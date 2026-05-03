@@ -36,6 +36,10 @@ npm run dev:admin
 
 微信小程序开发请用微信开发者工具打开 `apps/wechat-miniapp`。
 
+## 项目进度
+
+当前进度记录见 `docs/project-progress.md`。每完成实施计划中的任务后，应同步更新该文档和实施计划状态。
+
 ## 执行约束
 
 开发任务必须遵循 `agent.md` 和 `docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md`，按实施计划逐个任务推进，并在验证后更新任务状态。
