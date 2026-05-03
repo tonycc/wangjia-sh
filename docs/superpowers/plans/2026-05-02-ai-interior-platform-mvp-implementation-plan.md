@@ -352,7 +352,26 @@ uv run pytest tests/test_health.py -v
 - 测试: `apps/api/tests/domains/test_render_status.py`
 - 测试: `apps/api/tests/api/test_openapi_contract.py`
 
-- [ ] **步骤 1: 定义渲染任务状态**
+**任务级开发计划:**
+
+- [x] 确认只执行 `任务 2`，不实现数据库、业务服务或真实接口行为。
+- [x] 先编写渲染状态枚举测试和 OpenAPI 契约测试，运行并确认因 schema/路由缺失而失败。
+- [x] 定义后端 Pydantic schema、渲染状态枚举和契约路由，所有外部 API 路由显式声明 `response_model`。
+- [x] 添加 OpenAPI 导出脚本，将 FastAPI schema 写入 `packages/api-client/openapi.json`。
+- [x] 添加 `packages/api-client`，配置 `openapi-typescript` 生成类型，并实现 `request.ts` 与 `client.ts` 请求边界。
+- [x] 添加 `packages/shared-contracts` 中的非 DTO 业务常量。
+- [x] 运行后端契约测试、OpenAPI 导出、TypeScript 生成和类型检查，验证通过后更新本任务状态。
+- [x] 记录验证结果并提交本任务变更。
+
+验证记录:
+
+- `cd apps/api && uv run pytest tests/test_health.py tests/domains/test_render_status.py tests/api/test_openapi_contract.py -v`: 5 passed
+- `cd apps/api && uv run python scripts/export_openapi.py`: 已写入 `packages/api-client/openapi.json`
+- `cd packages/api-client && npm run generate`: 已生成 `src/generated/schema.d.ts`
+- `cd packages/api-client && npm run typecheck`: 通过
+- `cd packages/shared-contracts && npm run typecheck`: 通过
+
+- [x] **步骤 1: 定义渲染任务状态**
 
 状态必须精确为:
 
@@ -367,37 +386,37 @@ FAILED
 EXPIRED
 ```
 
-- [ ] **步骤 2: 定义后端 Pydantic Schema**
+- [x] **步骤 2: 定义后端 Pydantic Schema**
 
 创建 `FloorPlanSnapshot`、`StructureSnapshot`、`StyleTemplate`、`RenderJob`、`RenderScene`、`RenderAsset` 和 `ConsultLead` Schema。
 
-- [ ] **步骤 3: 在路由中显式绑定响应模型**
+- [x] **步骤 3: 在路由中显式绑定响应模型**
 
 每个对小程序和管理端开放的 API 都必须声明 `response_model` 或等价响应 schema，确保 OpenAPI 输出可作为前端契约来源。
 
-- [ ] **步骤 4: 导出 OpenAPI schema**
+- [x] **步骤 4: 导出 OpenAPI schema**
 
 创建 `apps/api/scripts/export_openapi.py`，从 FastAPI app 导出 `openapi.json`，并写入 `packages/api-client/openapi.json`。
 
-- [ ] **步骤 5: 生成 TypeScript API 类型**
+- [x] **步骤 5: 生成 TypeScript API 类型**
 
 在 `packages/api-client` 中配置生成脚本，通过 `openapi-typescript` 从 `openapi.json` 生成 `src/generated/schema.d.ts`。生成文件不手工修改。
 
-- [ ] **步骤 6: 实现前端请求边界**
+- [x] **步骤 6: 实现前端请求边界**
 
 `packages/api-client/src/client.ts` 暴露基于生成类型的 API 调用封装；`request.ts` 定义请求适配边界。管理端可使用 fetch/openapi-fetch，小程序侧通过 `wx.request` 适配，不手写 API request / response DTO。
 
-- [ ] **步骤 7: 添加共享业务常量**
+- [x] **步骤 7: 添加共享业务常量**
 
 在 `packages/shared-contracts` 中只放非 API DTO 的业务常量，例如风格 code、前端展示分组、轮询间隔等跨端常量。不得在这里镜像后端响应对象，也不得把后台可配置项固化成前端常量。
 
-- [ ] **步骤 8: 添加契约一致性测试**
+- [x] **步骤 8: 添加契约一致性测试**
 
 添加后端测试，断言渲染状态枚举包含且仅包含约定值，并保持约定顺序。
 
 添加 OpenAPI 测试，断言核心接口出现在 schema 中，并包含 `RenderJob`、`RenderScene`、`RenderAsset`、`ConsultLead` 等核心 schema。
 
-- [ ] **步骤 9: 运行 Schema 与生成测试**
+- [x] **步骤 9: 运行 Schema 与生成测试**
 
 运行:
 

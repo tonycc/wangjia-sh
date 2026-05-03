@@ -1,0 +1,66 @@
+from enum import StrEnum
+
+from pydantic import BaseModel, Field
+
+from app.domains.floorplans.schemas import FloorPlanSnapshot, StructureSnapshot
+from app.domains.styles.schemas import StyleTemplate
+
+
+class RenderJobStatus(StrEnum):
+    CREATED = "CREATED"
+    PLAN_RESOLVED = "PLAN_RESOLVED"
+    STRUCTURE_READY = "STRUCTURE_READY"
+    RENDERING = "RENDERING"
+    PARTIAL_READY = "PARTIAL_READY"
+    SUCCEEDED = "SUCCEEDED"
+    FAILED = "FAILED"
+    EXPIRED = "EXPIRED"
+
+
+class RenderSceneStatus(StrEnum):
+    PENDING = "PENDING"
+    RENDERING = "RENDERING"
+    SUCCEEDED = "SUCCEEDED"
+    FAILED = "FAILED"
+
+
+class CreateRenderJobRequest(BaseModel):
+    plan_id: str
+    style_template_id: str
+
+
+class RenderAsset(BaseModel):
+    id: str
+    scene_id: str
+    image_url: str
+    width: int
+    height: int
+    provider_request_id: str | None = None
+
+
+class RenderScene(BaseModel):
+    id: str
+    job_id: str
+    room_type: str
+    status: RenderSceneStatus
+    assets: list[RenderAsset] = Field(default_factory=list)
+    failure_reason: str | None = None
+
+
+class RenderJob(BaseModel):
+    id: str
+    user_id: str
+    status: RenderJobStatus
+    floor_plan_snapshot: FloorPlanSnapshot | None = None
+    structure_snapshot: StructureSnapshot | None = None
+    style_template: StyleTemplate | None = None
+    scenes: list[RenderScene] = Field(default_factory=list)
+    completed_scene_count: int = 0
+    failed_scene_count: int = 0
+    failure_summary: str | None = None
+
+
+class RetryRenderSceneResponse(BaseModel):
+    scene_id: str
+    status: RenderSceneStatus
+    retry_count: int

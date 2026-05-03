@@ -1,0 +1,1378 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "AI Interior Rendering API",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/healthz": {
+      "get": {
+        "summary": "Healthz",
+        "operationId": "healthz_healthz_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Healthz Healthz Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/mock-wechat-login": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Mock Wechat Login",
+        "operationId": "mock_wechat_login_api_v1_auth_mock_wechat_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MockWechatLoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSession"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/me/phone": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Bind Phone",
+        "operationId": "bind_phone_api_v1_users_me_phone_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BindPhoneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentUser"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "List Admin Users",
+        "operationId": "list_admin_users_api_v1_admin_users_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CurrentUser"
+                  },
+                  "type": "array",
+                  "title": "Response List Admin Users Api V1 Admin Users Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/floorplans/search": {
+      "get": {
+        "tags": [
+          "floorplans"
+        ],
+        "summary": "Search Floorplans",
+        "operationId": "search_floorplans_api_v1_floorplans_search_get",
+        "parameters": [
+          {
+            "name": "city",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "title": "City"
+            }
+          },
+          {
+            "name": "community",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Community"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Keyword"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FloorPlanSearchResult"
+                  },
+                  "title": "Response Search Floorplans Api V1 Floorplans Search Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/floorplans/{plan_id}/snapshots": {
+      "post": {
+        "tags": [
+          "floorplans"
+        ],
+        "summary": "Create Floorplan Snapshot",
+        "operationId": "create_floorplan_snapshot_api_v1_floorplans__plan_id__snapshots_post",
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Plan Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateSnapshotResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/style-templates": {
+      "get": {
+        "tags": [
+          "styles"
+        ],
+        "summary": "List Style Templates",
+        "operationId": "list_style_templates_api_v1_style_templates_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StyleTemplate"
+                  },
+                  "type": "array",
+                  "title": "Response List Style Templates Api V1 Style Templates Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/style-templates/{template_id}": {
+      "patch": {
+        "tags": [
+          "styles"
+        ],
+        "summary": "Update Style Template",
+        "operationId": "update_style_template_api_v1_admin_style_templates__template_id__patch",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateStyleTemplateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StyleTemplate"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/render-jobs": {
+      "post": {
+        "tags": [
+          "rendering"
+        ],
+        "summary": "Create Render Job",
+        "operationId": "create_render_job_api_v1_render_jobs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRenderJobRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenderJob"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/render-jobs/{job_id}": {
+      "get": {
+        "tags": [
+          "rendering"
+        ],
+        "summary": "Get Render Job",
+        "operationId": "get_render_job_api_v1_render_jobs__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenderJob"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/render-jobs": {
+      "get": {
+        "tags": [
+          "rendering"
+        ],
+        "summary": "List Admin Render Jobs",
+        "operationId": "list_admin_render_jobs_api_v1_admin_render_jobs_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RenderJob"
+                  },
+                  "type": "array",
+                  "title": "Response List Admin Render Jobs Api V1 Admin Render Jobs Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/render-scenes/{scene_id}/retry": {
+      "post": {
+        "tags": [
+          "rendering"
+        ],
+        "summary": "Retry Render Scene",
+        "operationId": "retry_render_scene_api_v1_admin_render_scenes__scene_id__retry_post",
+        "parameters": [
+          {
+            "name": "scene_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Scene Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetryRenderSceneResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/render-jobs/{job_id}/leads": {
+      "post": {
+        "tags": [
+          "leads"
+        ],
+        "summary": "Create Consult Lead",
+        "operationId": "create_consult_lead_api_v1_render_jobs__job_id__leads_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateConsultLeadRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultLead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/leads": {
+      "get": {
+        "tags": [
+          "leads"
+        ],
+        "summary": "List Admin Leads",
+        "operationId": "list_admin_leads_api_v1_admin_leads_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "name": "style_template_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Style Template Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConsultLead"
+                  },
+                  "title": "Response List Admin Leads Api V1 Admin Leads Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AuthSession": {
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "session_token": {
+            "type": "string",
+            "title": "Session Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "session_token"
+        ],
+        "title": "AuthSession"
+      },
+      "BindPhoneRequest": {
+        "properties": {
+          "phone": {
+            "type": "string",
+            "pattern": "^1\\d{10}$",
+            "title": "Phone",
+            "examples": [
+              "13800000000"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "phone"
+        ],
+        "title": "BindPhoneRequest"
+      },
+      "ConsultLead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "render_job_id": {
+            "type": "string",
+            "title": "Render Job Id"
+          },
+          "plan_snapshot_id": {
+            "type": "string",
+            "title": "Plan Snapshot Id"
+          },
+          "style_template_id": {
+            "type": "string",
+            "title": "Style Template Id"
+          },
+          "phone": {
+            "type": "string",
+            "title": "Phone"
+          },
+          "contact_name": {
+            "type": "string",
+            "title": "Contact Name"
+          },
+          "city": {
+            "type": "string",
+            "title": "City"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "default": "new"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "render_job_id",
+          "plan_snapshot_id",
+          "style_template_id",
+          "phone",
+          "contact_name",
+          "city"
+        ],
+        "title": "ConsultLead"
+      },
+      "CreateConsultLeadRequest": {
+        "properties": {
+          "phone": {
+            "type": "string",
+            "pattern": "^1\\d{10}$",
+            "title": "Phone",
+            "examples": [
+              "13800000000"
+            ]
+          },
+          "contact_name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Contact Name"
+          },
+          "city": {
+            "type": "string",
+            "minLength": 1,
+            "title": "City"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "phone",
+          "contact_name",
+          "city"
+        ],
+        "title": "CreateConsultLeadRequest"
+      },
+      "CreateRenderJobRequest": {
+        "properties": {
+          "plan_id": {
+            "type": "string",
+            "title": "Plan Id"
+          },
+          "style_template_id": {
+            "type": "string",
+            "title": "Style Template Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan_id",
+          "style_template_id"
+        ],
+        "title": "CreateRenderJobRequest"
+      },
+      "CreateSnapshotResponse": {
+        "properties": {
+          "floor_plan_snapshot": {
+            "$ref": "#/components/schemas/FloorPlanSnapshot"
+          },
+          "structure_snapshot": {
+            "$ref": "#/components/schemas/StructureSnapshot"
+          }
+        },
+        "type": "object",
+        "required": [
+          "floor_plan_snapshot",
+          "structure_snapshot"
+        ],
+        "title": "CreateSnapshotResponse"
+      },
+      "CurrentUser": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "openid": {
+            "type": "string",
+            "title": "Openid"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "openid"
+        ],
+        "title": "CurrentUser"
+      },
+      "FloorPlanSearchResult": {
+        "properties": {
+          "plan_id": {
+            "type": "string",
+            "title": "Plan Id"
+          },
+          "city": {
+            "type": "string",
+            "title": "City"
+          },
+          "community_name": {
+            "type": "string",
+            "title": "Community Name"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "area_square_meters": {
+            "type": "number",
+            "title": "Area Square Meters"
+          },
+          "room_summary": {
+            "type": "string",
+            "title": "Room Summary"
+          },
+          "thumbnail_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan_id",
+          "city",
+          "community_name",
+          "name",
+          "area_square_meters",
+          "room_summary"
+        ],
+        "title": "FloorPlanSearchResult"
+      },
+      "FloorPlanSnapshot": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "source_plan_id": {
+            "type": "string",
+            "title": "Source Plan Id"
+          },
+          "city": {
+            "type": "string",
+            "title": "City"
+          },
+          "community_name": {
+            "type": "string",
+            "title": "Community Name"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "area_square_meters": {
+            "type": "number",
+            "title": "Area Square Meters"
+          },
+          "room_summary": {
+            "type": "string",
+            "title": "Room Summary"
+          },
+          "raw_snapshot_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Snapshot Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "source_plan_id",
+          "city",
+          "community_name",
+          "name",
+          "area_square_meters",
+          "room_summary"
+        ],
+        "title": "FloorPlanSnapshot"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "MockWechatLoginRequest": {
+        "properties": {
+          "openid": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Openid",
+            "examples": [
+              "mock-openid-001"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "openid"
+        ],
+        "title": "MockWechatLoginRequest"
+      },
+      "RenderAsset": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "scene_id": {
+            "type": "string",
+            "title": "Scene Id"
+          },
+          "image_url": {
+            "type": "string",
+            "title": "Image Url"
+          },
+          "width": {
+            "type": "integer",
+            "title": "Width"
+          },
+          "height": {
+            "type": "integer",
+            "title": "Height"
+          },
+          "provider_request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "scene_id",
+          "image_url",
+          "width",
+          "height"
+        ],
+        "title": "RenderAsset"
+      },
+      "RenderJob": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RenderJobStatus"
+          },
+          "floor_plan_snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FloorPlanSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "structure_snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StructureSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "style_template": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StyleTemplate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scenes": {
+            "items": {
+              "$ref": "#/components/schemas/RenderScene"
+            },
+            "type": "array",
+            "title": "Scenes"
+          },
+          "completed_scene_count": {
+            "type": "integer",
+            "title": "Completed Scene Count",
+            "default": 0
+          },
+          "failed_scene_count": {
+            "type": "integer",
+            "title": "Failed Scene Count",
+            "default": 0
+          },
+          "failure_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Summary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "status"
+        ],
+        "title": "RenderJob"
+      },
+      "RenderJobStatus": {
+        "type": "string",
+        "enum": [
+          "CREATED",
+          "PLAN_RESOLVED",
+          "STRUCTURE_READY",
+          "RENDERING",
+          "PARTIAL_READY",
+          "SUCCEEDED",
+          "FAILED",
+          "EXPIRED"
+        ],
+        "title": "RenderJobStatus"
+      },
+      "RenderScene": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "room_type": {
+            "type": "string",
+            "title": "Room Type"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RenderSceneStatus"
+          },
+          "assets": {
+            "items": {
+              "$ref": "#/components/schemas/RenderAsset"
+            },
+            "type": "array",
+            "title": "Assets"
+          },
+          "failure_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "job_id",
+          "room_type",
+          "status"
+        ],
+        "title": "RenderScene"
+      },
+      "RenderSceneStatus": {
+        "type": "string",
+        "enum": [
+          "PENDING",
+          "RENDERING",
+          "SUCCEEDED",
+          "FAILED"
+        ],
+        "title": "RenderSceneStatus"
+      },
+      "RetryRenderSceneResponse": {
+        "properties": {
+          "scene_id": {
+            "type": "string",
+            "title": "Scene Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RenderSceneStatus"
+          },
+          "retry_count": {
+            "type": "integer",
+            "title": "Retry Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scene_id",
+          "status",
+          "retry_count"
+        ],
+        "title": "RetryRenderSceneResponse"
+      },
+      "StructureSnapshot": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "floor_plan_snapshot_id": {
+            "type": "string",
+            "title": "Floor Plan Snapshot Id"
+          },
+          "rooms": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Rooms"
+          },
+          "walls": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Walls"
+          },
+          "openings": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Openings"
+          },
+          "element_mesh_summary": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Element Mesh Summary"
+          },
+          "raw_snapshot_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Snapshot Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "floor_plan_snapshot_id"
+        ],
+        "title": "StructureSnapshot"
+      },
+      "StyleTemplate": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "prompt_config": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Prompt Config"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name",
+          "description",
+          "enabled",
+          "prompt_config"
+        ],
+        "title": "StyleTemplate"
+      },
+      "UpdateStyleTemplateRequest": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "prompt_config": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Config"
+          }
+        },
+        "type": "object",
+        "title": "UpdateStyleTemplateRequest"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

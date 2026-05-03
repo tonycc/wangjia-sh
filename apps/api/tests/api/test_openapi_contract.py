@@ -1,0 +1,49 @@
+from app.main import app
+
+
+def test_openapi_contains_core_mvp_paths() -> None:
+    schema = app.openapi()
+
+    expected_paths = {
+        "/api/v1/auth/mock-wechat-login",
+        "/api/v1/users/me/phone",
+        "/api/v1/floorplans/search",
+        "/api/v1/floorplans/{plan_id}/snapshots",
+        "/api/v1/style-templates",
+        "/api/v1/render-jobs",
+        "/api/v1/render-jobs/{job_id}",
+        "/api/v1/render-jobs/{job_id}/leads",
+        "/api/v1/admin/render-jobs",
+        "/api/v1/admin/leads",
+        "/api/v1/admin/style-templates/{template_id}",
+        "/api/v1/admin/render-scenes/{scene_id}/retry",
+    }
+
+    assert expected_paths.issubset(schema["paths"].keys())
+
+
+def test_openapi_contains_core_response_schemas() -> None:
+    schema = app.openapi()
+
+    component_schemas = schema["components"]["schemas"]
+
+    for schema_name in ["RenderJob", "RenderScene", "RenderAsset", "ConsultLead"]:
+        assert schema_name in component_schemas
+
+
+def test_core_routes_declare_response_models() -> None:
+    schema = app.openapi()
+
+    route_checks = [
+        ("post", "/api/v1/render-jobs", "RenderJob"),
+        ("get", "/api/v1/render-jobs/{job_id}", "RenderJob"),
+        ("post", "/api/v1/render-jobs/{job_id}/leads", "ConsultLead"),
+        ("get", "/api/v1/admin/leads", "ConsultLead"),
+    ]
+
+    for method, path, schema_name in route_checks:
+        responses = schema["paths"][path][method]["responses"]
+        success_response = responses.get("200") or responses.get("201")
+        assert success_response is not None
+        response_schema = success_response["content"]["application/json"]["schema"]
+        assert schema_name in str(response_schema)
