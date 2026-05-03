@@ -442,7 +442,24 @@ npm run typecheck
 - 新增: `apps/api/app/db/migrations/env.py`
 - 新增: `apps/api/tests/db/test_models.py`
 
-- [ ] **步骤 1: 定义 SQLAlchemy 模型**
+**任务级开发计划:**
+
+- [x] 确认只执行 `任务 3`，不实现任务 4 及后续业务服务。
+- [x] 先编写 SQLAlchemy metadata 测试，运行并确认因 `app.db` 缺失而失败。
+- [x] 实现 `db/base.py`、`db/session.py` 和 `db/models.py`，定义核心表、关系、唯一约束和渲染状态约束。
+- [x] 配置 `alembic.ini` 和 `app/db/migrations/env.py`，从模型 metadata 读取迁移目标。
+- [x] 运行 Alembic autogenerate 生成初始迁移，并检查迁移包含所有核心表。
+- [x] 运行模型元数据测试和现有后端契约测试，验证通过后更新本任务状态。
+- [x] 记录验证结果并提交本任务变更。
+
+验证记录:
+
+- `cd apps/api && uv run pytest tests/test_health.py tests/domains/test_render_status.py tests/api/test_openapi_contract.py tests/db/test_models.py -v`: 9 passed
+- `cd apps/api && uv run alembic revision --autogenerate -m "create core tables"`: 本机 5432 PostgreSQL 凭据不匹配，未生成迁移
+- `cd apps/api && AI_INTERIOR_DATABASE_URL=sqlite:////private/tmp/wangjia-sh-task3-alembic.db uv run alembic revision --autogenerate -m "create core tables"`: 已生成 `app/db/migrations/versions/853441a9030a_create_core_tables.py`
+- `cd apps/api && AI_INTERIOR_DATABASE_URL=sqlite:////private/tmp/wangjia-sh-task3-upgrade.db uv run alembic upgrade head`: 通过
+
+- [x] **步骤 1: 定义 SQLAlchemy 模型**
 
 创建以下模型:
 
@@ -456,7 +473,7 @@ npm run typecheck
 - `RenderAsset`
 - `ConsultLead`
 
-- [ ] **步骤 2: 添加关键约束**
+- [x] **步骤 2: 添加关键约束**
 
 添加以下约束:
 
@@ -468,11 +485,11 @@ npm run typecheck
 - `RenderAsset` 关联 `RenderScene`
 - `ConsultLead` 关联 `User`，可选关联 `RenderJob`
 
-- [ ] **步骤 3: 配置 Alembic**
+- [x] **步骤 3: 配置 Alembic**
 
 配置 Alembic，从 `apps/api/app/db/models.py` 导入 model metadata。
 
-- [ ] **步骤 4: 生成初始迁移**
+- [x] **步骤 4: 生成初始迁移**
 
 运行:
 
@@ -483,7 +500,7 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 预期: migration 中包含所有核心表。
 
-- [ ] **步骤 5: 测试模型元数据**
+- [x] **步骤 5: 测试模型元数据**
 
 添加 `apps/api/tests/db/test_models.py`，验证 SQLAlchemy metadata 中存在所有核心表名。
 

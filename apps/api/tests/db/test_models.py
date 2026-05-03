@@ -1,0 +1,69 @@
+from sqlalchemy import CheckConstraint, UniqueConstraint
+
+from app.db import models as _models  # noqa: F401
+from app.db.base import Base
+
+
+def test_metadata_contains_core_tables() -> None:
+    assert set(Base.metadata.tables) >= {
+        "users",
+        "daily_quota_ledger",
+        "floor_plan_snapshots",
+        "structure_snapshots",
+        "style_templates",
+        "render_jobs",
+        "render_scenes",
+        "render_assets",
+        "consult_leads",
+    }
+
+
+def test_unique_constraints_are_declared() -> None:
+    users = Base.metadata.tables["users"]
+    style_templates = Base.metadata.tables["style_templates"]
+
+    user_unique_columns = {
+        tuple(constraint.columns.keys())
+        for constraint in users.constraints
+        if isinstance(constraint, UniqueConstraint)
+    }
+    style_unique_columns = {
+        tuple(constraint.columns.keys())
+        for constraint in style_templates.constraints
+        if isinstance(constraint, UniqueConstraint)
+    }
+
+    assert ("openid",) in user_unique_columns
+    assert ("code",) in style_unique_columns
+
+
+def test_render_job_status_check_constraint_matches_contract() -> None:
+    render_jobs = Base.metadata.tables["render_jobs"]
+    check_constraints = [
+        constraint
+        for constraint in render_jobs.constraints
+        if isinstance(constraint, CheckConstraint)
+    ]
+
+    assert any("status" in str(constraint.sqltext) for constraint in check_constraints)
+    assert any("PARTIAL_READY" in str(constraint.sqltext) for constraint in check_constraints)
+
+
+def test_core_foreign_keys_are_declared() -> None:
+    metadata = Base.metadata
+
+    expected_foreign_keys = {
+        "daily_quota_ledger": {"users.id", "render_jobs.id"},
+        "structure_snapshots": {"floor_plan_snapshots.id"},
+        "render_jobs": {"users.id", "floor_plan_snapshots.id", "structure_snapshots.id", "style_templates.id"},
+        "render_scenes": {"render_jobs.id"},
+        "render_assets": {"render_scenes.id"},
+        "consult_leads": {"users.id", "render_jobs.id", "floor_plan_snapshots.id", "style_templates.id"},
+    }
+
+    for table_name, expected_targets in expected_foreign_keys.items():
+        actual_targets = {
+            f"{foreign_key.column.table.name}.{foreign_key.column.name}"
+            for foreign_key in metadata.tables[table_name].foreign_keys
+        }
+        assert expected_targets.issubset(actual_targets)

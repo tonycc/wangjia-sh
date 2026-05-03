@@ -1,0 +1,193 @@
+from datetime import UTC, datetime, date
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import (
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    JSON,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.base import Base
+from app.domains.rendering.schemas import RenderJobStatus
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+class TimestampMixin:
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utcnow,
+        onupdate=utcnow,
+    )
+
+
+class User(TimestampMixin, Base):
+    __tablename__ = "users"
+    __table_args__ = (UniqueConstraint("openid", name="uq_users_openid"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    openid: Mapped[str] = mapped_column(String(128), nullable=False)
+    phone: Mapped[str | None] = mapped_column(String(32))
+
+    quota_entries: Mapped[list["DailyQuotaLedger"]] = relationship(back_populates="user")
+    render_jobs: Mapped[list["RenderJob"]] = relationship(back_populates="user")
+    consult_leads: Mapped[list["ConsultLead"]] = relationship(back_populates="user")
+
+
+class DailyQuotaLedger(TimestampMixin, Base):
+    __tablename__ = "daily_quota_ledger"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    render_job_id: Mapped[str | None] = mapped_column(ForeignKey("render_jobs.id"))
+    quota_date: Mapped[date] = mapped_column(Date, nullable=False)
+    delta: Mapped[int] = mapped_column(Integer, nullable=False)
+    reason: Mapped[str] = mapped_column(String(64), nullable=False)
+
+    user: Mapped[User] = relationship(back_populates="quota_entries")
+    render_job: Mapped["RenderJob | None"] = relationship(back_populates="quota_entries")
+
+
+class FloorPlanSnapshot(TimestampMixin, Base):
+    __tablename__ = "floor_plan_snapshots"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    source_plan_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    city: Mapped[str] = mapped_column(String(64), nullable=False)
+    community_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    area_square_meters: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    room_summary: Mapped[str] = mapped_column(String(128), nullable=False)
+    raw_snapshot_url: Mapped[str | None] = mapped_column(Text)
+
+    structure_snapshots: Mapped[list["StructureSnapshot"]] = relationship(
+        back_populates="floor_plan_snapshot"
+    )
+    render_jobs: Mapped[list["RenderJob"]] = relationship(back_populates="floor_plan_snapshot")
+    consult_leads: Mapped[list["ConsultLead"]] = relationship(back_populates="floor_plan_snapshot")
+
+
+class StructureSnapshot(TimestampMixin, Base):
+    __tablename__ = "structure_snapshots"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    floor_plan_snapshot_id: Mapped[str] = mapped_column(
+        ForeignKey("floor_plan_snapshots.id"),
+        nullable=False,
+    )
+    rooms: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    walls: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    openings: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    element_mesh_summary: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    raw_snapshot_url: Mapped[str | None] = mapped_column(Text)
+
+    floor_plan_snapshot: Mapped[FloorPlanSnapshot] = relationship(
+        back_populates="structure_snapshots"
+    )
+    render_jobs: Mapped[list["RenderJob"]] = relationship(back_populates="structure_snapshot")
+
+
+class StyleTemplate(TimestampMixin, Base):
+    __tablename__ = "style_templates"
+    __table_args__ = (UniqueConstraint("code", name="uq_style_templates_code"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    code: Mapped[str] = mapped_column(String(64), nullable=False)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    enabled: Mapped[bool] = mapped_column(default=True, nullable=False)
+    prompt_config: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+    render_jobs: Mapped[list["RenderJob"]] = relationship(back_populates="style_template")
+    consult_leads: Mapped[list["ConsultLead"]] = relationship(back_populates="style_template")
+
+
+class RenderJob(TimestampMixin, Base):
+    __tablename__ = "render_jobs"
+    __table_args__ = (
+        CheckConstraint(
+            "status in ("
+            "'CREATED', 'PLAN_RESOLVED', 'STRUCTURE_READY', 'RENDERING', "
+            "'PARTIAL_READY', 'SUCCEEDED', 'FAILED', 'EXPIRED'"
+            ")",
+            name="ck_render_jobs_status",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    floor_plan_snapshot_id: Mapped[str | None] = mapped_column(ForeignKey("floor_plan_snapshots.id"))
+    structure_snapshot_id: Mapped[str | None] = mapped_column(ForeignKey("structure_snapshots.id"))
+    style_template_id: Mapped[str] = mapped_column(ForeignKey("style_templates.id"), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default=RenderJobStatus.CREATED.value)
+    failure_summary: Mapped[str | None] = mapped_column(Text)
+
+    user: Mapped[User] = relationship(back_populates="render_jobs")
+    floor_plan_snapshot: Mapped[FloorPlanSnapshot | None] = relationship(back_populates="render_jobs")
+    structure_snapshot: Mapped[StructureSnapshot | None] = relationship(back_populates="render_jobs")
+    style_template: Mapped[StyleTemplate] = relationship(back_populates="render_jobs")
+    quota_entries: Mapped[list[DailyQuotaLedger]] = relationship(back_populates="render_job")
+    scenes: Mapped[list["RenderScene"]] = relationship(back_populates="render_job")
+    consult_leads: Mapped[list["ConsultLead"]] = relationship(back_populates="render_job")
+
+
+class RenderScene(TimestampMixin, Base):
+    __tablename__ = "render_scenes"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    render_job_id: Mapped[str] = mapped_column(ForeignKey("render_jobs.id"), nullable=False)
+    room_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="PENDING")
+    failure_reason: Mapped[str | None] = mapped_column(Text)
+    retry_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+    render_job: Mapped[RenderJob] = relationship(back_populates="scenes")
+    assets: Mapped[list["RenderAsset"]] = relationship(back_populates="scene")
+
+
+class RenderAsset(TimestampMixin, Base):
+    __tablename__ = "render_assets"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    render_scene_id: Mapped[str] = mapped_column(ForeignKey("render_scenes.id"), nullable=False)
+    image_url: Mapped[str] = mapped_column(Text, nullable=False)
+    width: Mapped[int] = mapped_column(Integer, nullable=False)
+    height: Mapped[int] = mapped_column(Integer, nullable=False)
+    provider_request_id: Mapped[str | None] = mapped_column(String(128))
+
+    scene: Mapped[RenderScene] = relationship(back_populates="assets")
+
+
+class ConsultLead(TimestampMixin, Base):
+    __tablename__ = "consult_leads"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    render_job_id: Mapped[str | None] = mapped_column(ForeignKey("render_jobs.id"))
+    floor_plan_snapshot_id: Mapped[str] = mapped_column(
+        ForeignKey("floor_plan_snapshots.id"),
+        nullable=False,
+    )
+    style_template_id: Mapped[str] = mapped_column(ForeignKey("style_templates.id"), nullable=False)
+    phone: Mapped[str] = mapped_column(String(32), nullable=False)
+    contact_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    city: Mapped[str] = mapped_column(String(64), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(32), default="new", nullable=False)
+
+    user: Mapped[User] = relationship(back_populates="consult_leads")
+    render_job: Mapped[RenderJob | None] = relationship(back_populates="consult_leads")
+    floor_plan_snapshot: Mapped[FloorPlanSnapshot] = relationship(back_populates="consult_leads")
+    style_template: Mapped[StyleTemplate] = relationship(back_populates="consult_leads")
