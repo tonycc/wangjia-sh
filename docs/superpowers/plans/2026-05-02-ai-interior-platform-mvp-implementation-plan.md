@@ -1,0 +1,966 @@
+# AI 装修渲染平台 MVP 实施计划
+
+> **给 agentic workers 的要求:** 必需子技能: 使用 `superpowers:subagent-driven-development`（推荐）或 `superpowers:executing-plans` 按任务逐项执行本计划。所有步骤使用复选框（`- [ ]`）语法追踪进度。
+
+**目标:** 搭建微信小程序 + Vue 管理端 + FastAPI 后端的 MVP 基础，让用户可以选择酷家乐户型、选择固定风格、生成一组 AI 装修效果图，并提交装修咨询线索。
+
+**架构:** 使用模块化 monorepo。FastAPI 作为权威 API 服务，PostgreSQL 保存持久业务状态，Redis/Celery 执行异步渲染任务，对象存储承载图片与快照，Vue 3 构建管理端，微信原生小程序承载 C 端体验。MVP 先使用模拟酷家乐和模拟 AI 适配器，同时保留真实接入的替换边界。
+
+**技术栈:** Python 3.12、FastAPI、Pydantic v2、SQLAlchemy 2.x、Alembic、PostgreSQL、Redis、Celery、Vue 3、Vite、TypeScript、Element Plus、微信原生小程序 TypeScript。
+
+---
+
+## 1. 范围与执行策略
+
+这是一份平台级 MVP 总实施计划，覆盖多个可以独立验证的子系统:
+
+- 后端 API 与领域模型
+- 酷家乐模拟 / 真实适配器边界
+- 渲染编排与 worker 流水线
+- 微信小程序用户主流程
+- Vue 管理端运营流程
+- 存储、可观测性与运维控制
+
+实施应按纵向业务切片推进。第一条可运行切片必须使用模拟适配器，并跑通以下链路:
+
+`模拟登录 -> 绑定手机号 -> 搜索模拟户型 -> 选择风格 -> 创建渲染任务 -> 轮询状态 -> 查看模拟结果 -> 提交线索 -> 管理端查看线索`
+
+第一条闭环跑通后，再为真实酷家乐接入、真实 AI 供应商接入、mesh 渲染增强分别拆出更细的子计划。
+
+## 2. 目标仓库结构
+
+创建 monorepo，顶层目录如下:
+
+```text
+apps/
+  api/
+  admin-web/
+  wechat-miniapp/
+packages/
+  api-client/
+  shared-contracts/
+infra/
+  docker/
+docs/
+  product/
+    prototypes/
+  superpowers/
+    specs/
+    plans/
+```
+
+### 后端文件结构
+
+```text
+apps/api/
+  pyproject.toml
+  alembic.ini
+  app/
+    main.py
+    core/config.py
+    core/errors.py
+    core/security.py
+    db/base.py
+    db/session.py
+    db/models.py
+    db/migrations/
+    domains/users/
+    domains/quotas/
+    domains/floorplans/
+    domains/styles/
+    domains/rendering/
+    domains/leads/
+    integrations/kujiale/
+    integrations/ai_render/
+    workers/celery_app.py
+    workers/tasks.py
+  tests/
+```
+
+### 管理端文件结构
+
+```text
+apps/admin-web/
+  package.json
+  index.html
+  src/
+    main.ts
+    app.vue
+    router.ts
+    api/
+    stores/
+    views/dashboard/
+    views/render-jobs/
+    views/style-templates/
+    views/leads/
+    views/users/
+```
+
+### 微信小程序文件结构
+
+```text
+apps/wechat-miniapp/
+  package.json
+  miniprogram/
+    app.ts
+    app.json
+    app.wxss
+    pages/login/
+    pages/phone-bind/
+    pages/plan-search/
+    pages/style-select/
+    pages/render-wait/
+    pages/render-result/
+    pages/lead-submit/
+    services/
+    models/
+```
+
+### API 客户端与共享常量文件结构
+
+```text
+packages/api-client/
+  package.json
+  openapi.json
+  src/
+    generated/
+      schema.d.ts
+    client.ts
+    request.ts
+
+packages/shared-contracts/
+  package.json
+  src/
+    style-codes.ts
+    render-business-rules.ts
+```
+
+API request / response 类型不在 `shared-contracts` 中手写维护。它们以后端 FastAPI 暴露的 OpenAPI schema 为唯一来源，生成到 `packages/api-client` 后供管理端和小程序使用。`shared-contracts` 只保存少量非接口 DTO 的业务常量。
+
+## 3. 里程碑
+
+### 里程碑 0: 产品原型与字段确认
+
+产出: 小程序主流程原型、Web 管理端工作台原型、页面字段矩阵、接口依赖清单。
+
+### 里程碑 1: 项目基础设施
+
+产出: 仓库结构、本地开发服务、API 健康检查、管理端 shell、小程序 shell。
+
+### 里程碑 2: 后端领域核心
+
+产出: 数据库表结构、任务状态机、配额流水、风格模板、模拟户型快照。
+
+### 里程碑 3: 模拟端到端产品闭环
+
+产出: 小程序可以创建并轮询 模拟渲染任务，管理端可以查看任务和线索。
+
+### 里程碑 4: Worker 流水线与质量检查
+
+产出: Celery worker 模拟场景生成、模拟 AI 渲染、质量检查和部分成功。
+
+### 里程碑 5: 真实集成准备
+
+产出: 适配器接口、样本录制、对象存储集成、可观测性、真实接入 检查清单。
+
+## 4. 任务清单
+
+### 任务 0: 产品原型与页面字段确认
+
+**文件:**
+
+- 新增: `docs/product/prototypes/wechat-miniapp-prototype.md`
+- 新增: `docs/product/prototypes/admin-web-prototype.md`
+- 新增: `docs/product/prototypes/page-field-matrix.md`
+- 新增: `docs/product/prototypes/html/index.html`
+- 新增: `docs/product/prototypes/html/styles.css`
+- 新增: `docs/product/prototypes/html/app.js`
+- 修改: `docs/superpowers/specs/2026-05-02-ai-interior-platform-product-design.md`
+
+- [x] **步骤 1: 梳理小程序页面流程**
+
+确认小程序 MVP 页面和跳转关系:
+
+- 登录页
+- 手机号绑定页
+- 户型搜索页
+- 户型确认页
+- 风格选择页
+- 生成等待页
+- 结果页
+- 咨询留资页
+
+每个页面必须说明页面目标、主操作、次操作、入口、出口、异常状态和空状态。
+
+- [x] **步骤 2: 梳理 Web 管理端页面流程**
+
+确认管理端 MVP 页面和操作关系:
+
+- Dashboard
+- 用户列表
+- 渲染任务列表
+- 渲染任务详情
+- 风格模板管理
+- 线索管理
+- 配置中心
+- LLM / AI 供应商配置
+- 每日免费额度配置
+- 渲染策略配置
+- 酷家乐接入配置
+- 运营开关配置
+- 失败重试和人工恢复入口
+
+每个页面必须说明页面目标、筛选条件、表格字段、详情字段、可执行操作和权限边界。
+
+- [x] **步骤 3: 建立页面字段矩阵**
+
+创建 `docs/product/prototypes/page-field-matrix.md`，按页面列出:
+
+- 页面名称
+- 使用场景
+- 需要展示的字段
+- 需要提交的字段
+- 依赖的 API
+- 依赖的状态枚举
+- 加载态、空态、失败态
+- 是否属于 MVP 必需
+
+- [x] **步骤 4: 标记接口契约输入**
+
+从页面字段矩阵中反推后端 API schema 输入，明确任务 2 中必须覆盖的核心 request / response:
+
+- 用户登录与手机号绑定
+- 户型搜索和户型快照
+- 风格模板列表
+- 渲染任务创建和轮询
+- 渲染结果展示
+- 咨询线索提交
+- 管理端任务、用户、线索和风格模板查询
+- 管理端失败场景重试
+- 管理端 LLM / AI 供应商配置读取和保存
+- 管理端免费额度、渲染策略、酷家乐模式和运营开关配置读取和保存
+
+- [x] **步骤 5: 约束 MVP 范围**
+
+检查原型不包含以下非 MVP 能力:
+
+- 用户上传户型图
+- 自由文本风格输入
+- 支付
+- 用户任务中心
+- 复杂内容社区
+- 完整 RBAC 配置后台
+- 明文展示或保存真实密钥
+
+- [x] **步骤 6: 原型评审并更新产品设计文档**
+
+将确认后的页面流程和关键字段同步回产品设计文档，确保产品设计、技术架构和实施计划一致。
+
+- [x] **步骤 7: 生成 HTML 产品原型**
+
+创建可直接用浏览器打开的静态 HTML 原型，包含:
+
+- 小程序主流程视图
+- Web 管理端工作台视图
+- LLM / AI 供应商、每日额度、渲染策略、酷家乐接入、运营开关独立配置页面
+- 页面字段矩阵入口
+
+HTML 原型只用于产品评审，不作为正式前端实现代码。
+
+预期: 小程序和管理端的页面流、字段、状态、接口依赖都已明确，并获得确认后再进入任务 1。
+
+### 任务 1: 初始化 Monorepo 与开发工具
+
+**文件:**
+
+- 新增: `apps/api/pyproject.toml`
+- 新增: `apps/api/app/main.py`
+- 新增: `apps/api/app/core/config.py`
+- 新增: `apps/api/tests/test_health.py`
+- 新增: `package.json`
+- 新增: `apps/admin-web/package.json`
+- 新增: `apps/admin-web/src/main.ts`
+- 新增: `apps/wechat-miniapp/package.json`
+- 新增: `infra/docker/docker-compose.local.yml`
+- 新增: `.env.example`
+- 新增: `README.md`
+
+- [ ] **步骤 1: 创建后端 package 骨架**
+
+创建 `apps/api/pyproject.toml`，包含 FastAPI、SQLAlchemy、Alembic、pytest、httpx、Celery、Redis、Pydantic settings 和 Ruff。
+
+- [ ] **步骤 2: 添加 API 配置**
+
+创建 `apps/api/app/core/config.py`，定义 `Settings` 对象，包含 `database_url`、`redis_url`、`object_storage_bucket`、`kujiale_mode` 和 `ai_renderer_mode`。
+
+- [ ] **步骤 3: 添加健康检查接口**
+
+创建 `apps/api/app/main.py`，初始化 FastAPI app，并添加 `GET /healthz`，返回:
+
+```json
+{"status":"ok","service":"ai-interior-api"}
+```
+
+- [ ] **步骤 4: 编写后端健康检查测试**
+
+创建 `apps/api/tests/test_health.py`，验证 `GET /healthz` 返回状态码 `200`，且响应体 `status == "ok"`。
+
+- [ ] **步骤 5: 添加本地 Docker 服务**
+
+创建 `infra/docker/docker-compose.local.yml`，包含 PostgreSQL、Redis 和 MinIO 兼容对象存储。
+
+- [ ] **步骤 6: 添加前端和 workspace package**
+
+创建根目录 `package.json`，配置 npm workspaces 覆盖 `apps/admin-web`、`apps/wechat-miniapp` 和 `packages/*`。创建最小版 `apps/admin-web/package.json` 和 `apps/wechat-miniapp/package.json`，包含 `dev`、`typecheck` 和 `lint` 脚本。
+
+- [ ] **步骤 7: 运行基础验证**
+
+运行:
+
+```bash
+cd apps/api
+uv run pytest tests/test_health.py -v
+```
+
+预期: 健康检查测试 通过。
+
+### 任务 2: 定义 API Schema 与生成式客户端
+
+**文件:**
+
+- 新增: `packages/api-client/package.json`
+- 新增: `packages/api-client/openapi.json`
+- 新增: `packages/api-client/src/generated/schema.d.ts`
+- 新增: `packages/api-client/src/client.ts`
+- 新增: `packages/api-client/src/request.ts`
+- 新增: `packages/shared-contracts/src/style-codes.ts`
+- 新增: `packages/shared-contracts/src/render-business-rules.ts`
+- 新增: `apps/api/scripts/export_openapi.py`
+- 新增: `apps/api/app/domains/rendering/schemas.py`
+- 新增: `apps/api/app/domains/floorplans/schemas.py`
+- 新增: `apps/api/app/domains/styles/schemas.py`
+- 新增: `apps/api/app/domains/leads/schemas.py`
+- 测试: `apps/api/tests/domains/test_render_status.py`
+- 测试: `apps/api/tests/api/test_openapi_contract.py`
+
+- [ ] **步骤 1: 定义渲染任务状态**
+
+状态必须精确为:
+
+```text
+CREATED
+PLAN_RESOLVED
+STRUCTURE_READY
+RENDERING
+PARTIAL_READY
+SUCCEEDED
+FAILED
+EXPIRED
+```
+
+- [ ] **步骤 2: 定义后端 Pydantic Schema**
+
+创建 `FloorPlanSnapshot`、`StructureSnapshot`、`StyleTemplate`、`RenderJob`、`RenderScene`、`RenderAsset` 和 `ConsultLead` Schema。
+
+- [ ] **步骤 3: 在路由中显式绑定响应模型**
+
+每个对小程序和管理端开放的 API 都必须声明 `response_model` 或等价响应 schema，确保 OpenAPI 输出可作为前端契约来源。
+
+- [ ] **步骤 4: 导出 OpenAPI schema**
+
+创建 `apps/api/scripts/export_openapi.py`，从 FastAPI app 导出 `openapi.json`，并写入 `packages/api-client/openapi.json`。
+
+- [ ] **步骤 5: 生成 TypeScript API 类型**
+
+在 `packages/api-client` 中配置生成脚本，通过 `openapi-typescript` 从 `openapi.json` 生成 `src/generated/schema.d.ts`。生成文件不手工修改。
+
+- [ ] **步骤 6: 实现前端请求边界**
+
+`packages/api-client/src/client.ts` 暴露基于生成类型的 API 调用封装；`request.ts` 定义请求适配边界。管理端可使用 fetch/openapi-fetch，小程序侧通过 `wx.request` 适配，不手写 API request / response DTO。
+
+- [ ] **步骤 7: 添加共享业务常量**
+
+在 `packages/shared-contracts` 中只放非 API DTO 的业务常量，例如风格 code、前端展示分组、轮询间隔等跨端常量。不得在这里镜像后端响应对象，也不得把后台可配置项固化成前端常量。
+
+- [ ] **步骤 8: 添加契约一致性测试**
+
+添加后端测试，断言渲染状态枚举包含且仅包含约定值，并保持约定顺序。
+
+添加 OpenAPI 测试，断言核心接口出现在 schema 中，并包含 `RenderJob`、`RenderScene`、`RenderAsset`、`ConsultLead` 等核心 schema。
+
+- [ ] **步骤 9: 运行 Schema 与生成测试**
+
+运行:
+
+```bash
+cd apps/api
+uv run pytest tests/domains/test_render_status.py -v
+uv run pytest tests/api/test_openapi_contract.py -v
+cd ../../packages/api-client
+npm run generate
+npm run typecheck
+```
+
+预期: 枚举一致性测试通过，OpenAPI schema 可导出，TypeScript API 类型可生成且类型检查通过。
+
+### 任务 3: 实现数据库模型与迁移
+
+**文件:**
+
+- 新增: `apps/api/app/db/base.py`
+- 新增: `apps/api/app/db/session.py`
+- 新增: `apps/api/app/db/models.py`
+- 新增: `apps/api/alembic.ini`
+- 新增: `apps/api/app/db/migrations/env.py`
+- 新增: `apps/api/tests/db/test_models.py`
+
+- [ ] **步骤 1: 定义 SQLAlchemy 模型**
+
+创建以下模型:
+
+- `User`
+- `DailyQuotaLedger`
+- `FloorPlanSnapshot`
+- `StructureSnapshot`
+- `StyleTemplate`
+- `RenderJob`
+- `RenderScene`
+- `RenderAsset`
+- `ConsultLead`
+
+- [ ] **步骤 2: 添加关键约束**
+
+添加以下约束:
+
+- `User.openid` 唯一
+- `StyleTemplate.code` 唯一
+- `RenderJob.status` 约束为渲染任务状态枚举
+- `DailyQuotaLedger` 关联 `User`，可选关联 `RenderJob`
+- `RenderScene` 关联 `RenderJob`
+- `RenderAsset` 关联 `RenderScene`
+- `ConsultLead` 关联 `User`，可选关联 `RenderJob`
+
+- [ ] **步骤 3: 配置 Alembic**
+
+配置 Alembic，从 `apps/api/app/db/models.py` 导入 model metadata。
+
+- [ ] **步骤 4: 生成初始迁移**
+
+运行:
+
+```bash
+cd apps/api
+uv run alembic revision --autogenerate -m "create core tables"
+```
+
+预期: migration 中包含所有核心表。
+
+- [ ] **步骤 5: 测试模型元数据**
+
+添加 `apps/api/tests/db/test_models.py`，验证 SQLAlchemy metadata 中存在所有核心表名。
+
+### 任务 4: 实现模拟酷家乐适配器与快照流程
+
+**文件:**
+
+- 新增: `apps/api/app/integrations/kujiale/base.py`
+- 新增: `apps/api/app/integrations/kujiale/mock.py`
+- 新增: `apps/api/app/integrations/kujiale/schemas.py`
+- 新增: `apps/api/app/domains/floorplans/service.py`
+- 新增: `apps/api/app/domains/floorplans/router.py`
+- 新增: `apps/api/tests/integrations/test_kujiale_mock.py`
+
+- [ ] **步骤 1: 定义 `KujialeAdapter` 协议**
+
+定义方法:
+
+- `search_floorplans(query) -> list[KujialeFloorPlan]`
+- `get_floorplan(plan_id) -> KujialeFloorPlanDetail`
+- `get_structure_mesh(plan_id) -> KujialeStructureMesh`
+
+- [ ] **步骤 2: 实现模拟适配器**
+
+返回确定性的模拟数据，包含:
+
+- 一个城市
+- 一个小区
+- 两个户型
+- 一个结构 mesh，包含 rooms、walls、openings 和 element mesh summary
+
+- [ ] **步骤 3: 实现户型服务**
+
+实现服务方法:
+
+- `search_floorplans`
+- `create_floorplan_snapshot`
+- `create_structure_snapshot`
+
+- [ ] **步骤 4: 添加 API 路由**
+
+添加路由:
+
+- `GET /api/v1/floorplans/search`
+- `POST /api/v1/floorplans/{plan_id}/snapshots`
+
+- [ ] **步骤 5: 测试模拟适配器**
+
+验证模拟搜索 返回稳定的 plan ID，且 mesh 响应包含 `roomInfoList`、`wallProfile`、`holeInfoList` 和 `elementMeshInfoList`。
+
+### 任务 5: 实现用户身份与每日额度
+
+**文件:**
+
+- 新增: `apps/api/app/domains/users/router.py`
+- 新增: `apps/api/app/domains/users/service.py`
+- 新增: `apps/api/app/domains/quotas/service.py`
+- 新增: `apps/api/app/domains/quotas/schemas.py`
+- 测试: `apps/api/tests/domains/test_quota_service.py`
+
+- [ ] **步骤 1: 实现模拟微信登录接口**
+
+MVP 本地模式创建:
+
+- `POST /api/v1/auth/mock-wechat-login`
+- 请求: `{"openid":"mock-openid-001"}`
+- 响应: 用户 ID 和 session token
+
+- [ ] **步骤 2: 实现手机号绑定接口**
+
+创建:
+
+- `POST /api/v1/users/me/phone`
+- 请求: `{"phone":"13800000000"}`
+
+- [ ] **步骤 3: 实现额度读取接口**
+
+创建:
+
+- `GET /api/v1/quotas/me/today`
+- response 包含 `daily_limit`、`used` 和 `remaining`
+
+- [ ] **步骤 4: 实现额度扣减服务**
+
+通过写入 PostgreSQL 中的 `DailyQuotaLedger` 扣减额度。当剩余额度为 0 时必须拒绝扣减。
+
+- [ ] **步骤 5: 测试额度行为**
+
+编写测试覆盖:
+
+- 第一次扣减成功
+- 达到配置的每日上限后剩余额度为 0
+- 超额扣减抛出领域错误
+- 使用相同 渲染任务 ID 重复扣减时具备幂等性
+
+### 任务 6: 实现风格模板
+
+**文件:**
+
+- 新增: `apps/api/app/domains/styles/router.py`
+- 新增: `apps/api/app/domains/styles/service.py`
+- 新增: `apps/api/app/domains/styles/seed.py`
+- 测试: `apps/api/tests/domains/test_style_templates.py`
+
+- [ ] **步骤 1: 定义初始模板**
+
+初始化三个模板:
+
+- `modern_minimal`
+- `warm_wood`
+- `light_luxury`
+
+- [ ] **步骤 2: 添加公开列表接口**
+
+创建:
+
+- `GET /api/v1/style-templates`
+
+只返回启用状态的模板。
+
+- [ ] **步骤 3: 添加管理端更新接口**
+
+创建:
+
+- `PATCH /api/v1/admin/style-templates/{template_id}`
+
+允许更新名称、描述、启用状态和 prompt/config JSON。
+
+- [ ] **步骤 4: 测试启用状态过滤**
+
+验证停用模板不会从小程序侧接口返回。
+
+### 任务 7: 实现渲染任务状态机
+
+**文件:**
+
+- 新增: `apps/api/app/domains/rendering/state_machine.py`
+- 新增: `apps/api/app/domains/rendering/service.py`
+- 新增: `apps/api/app/domains/rendering/router.py`
+- 测试: `apps/api/tests/domains/test_render_state_machine.py`
+- 测试: `apps/api/tests/domains/test_render_job_creation.py`
+
+- [ ] **步骤 1: 定义允许的状态流转**
+
+允许:
+
+- `CREATED -> PLAN_RESOLVED`
+- `PLAN_RESOLVED -> STRUCTURE_READY`
+- `STRUCTURE_READY -> RENDERING`
+- `RENDERING -> PARTIAL_READY`
+- `RENDERING -> SUCCEEDED`
+- `RENDERING -> FAILED`
+- `PARTIAL_READY -> SUCCEEDED`
+- `PARTIAL_READY -> FAILED`
+- 任意非终态 active 状态 -> `EXPIRED`
+
+- [ ] **步骤 2: 测试非法状态流转**
+
+验证 `SUCCEEDED -> RENDERING` 和 `FAILED -> SUCCEEDED` 会被拒绝。
+
+- [ ] **步骤 3: 实现创建渲染任务接口**
+
+创建:
+
+- `POST /api/v1/render-jobs`
+
+请求包含:
+
+- `plan_id`
+- `style_template_id`
+
+行为:
+
+- 扣减额度
+- 创建或复用快照
+- 创建一个 `RenderJob`
+- 至少为 `living_room` 和 `master_bedroom` 创建初始 `RenderScene` 行
+- 入队 worker 任务
+
+- [ ] **步骤 4: 实现轮询接口**
+
+创建:
+
+- `GET /api/v1/render-jobs/{job_id}`
+
+响应包含:
+
+- job 状态
+- 场景状态
+- render asset URL
+- 失败摘要
+
+### 任务 8: 实现 Celery Worker 与模拟 AI 渲染
+
+**文件:**
+
+- 新增: `apps/api/app/workers/celery_app.py`
+- 新增: `apps/api/app/workers/tasks.py`
+- 新增: `apps/api/app/domains/rendering/pipeline.py`
+- 新增: `apps/api/app/integrations/ai_render/base.py`
+- 新增: `apps/api/app/integrations/ai_render/mock.py`
+- 测试: `apps/api/tests/workers/test_mock_render_pipeline.py`
+
+- [ ] **步骤 1: 配置 Celery**
+
+使用 Redis broker，并配置队列:
+
+- `default`
+- `kujiale`
+- `render`
+- `ai`
+- `quality`
+
+- [ ] **步骤 2: 实现模拟 AI 适配器**
+
+为每个场景返回确定性的模拟图片资产元数据:
+
+- image URL
+- width
+- height
+- provider request ID
+
+- [ ] **步骤 3: 实现渲染流水线**
+
+流水线阶段:
+
+- 标记 job 为 `PLAN_RESOLVED`
+- 标记 job 为 `STRUCTURE_READY`
+- 标记 job 为 `RENDERING`
+- 渲染场景
+- 写入 `RenderAsset`
+- 标记 job 为 `PARTIAL_READY` 或 `SUCCEEDED`
+
+- [ ] **步骤 4: 添加部分成功测试**
+
+配置模拟 AI 让一个场景失败、一个场景成功。验证 job 变为 `PARTIAL_READY`，存在一个 asset，且失败场景有失败原因。
+
+### 任务 9: 实现咨询线索提交
+
+**文件:**
+
+- 新增: `apps/api/app/domains/leads/router.py`
+- 新增: `apps/api/app/domains/leads/service.py`
+- 测试: `apps/api/tests/domains/test_leads.py`
+
+- [ ] **步骤 1: 添加线索提交接口**
+
+创建:
+
+- `POST /api/v1/render-jobs/{job_id}/leads`
+
+请求包含:
+
+- phone
+- contact name
+- city
+- note
+
+- [ ] **步骤 2: 将线索关联到渲染任务**
+
+持久化 `ConsultLead`，包含用户 ID、渲染任务 ID、plan snapshot ID、style template ID 和联系方式字段。
+
+- [ ] **步骤 3: 添加管理端线索列表接口**
+
+创建:
+
+- `GET /api/v1/admin/leads`
+
+支持过滤:
+
+- status
+- date range
+- style template
+
+- [ ] **步骤 4: 测试线索关联**
+
+验证提交后的线索可以通过管理端接口查到，并带有关联渲染任务和 user。
+
+### 任务 10: 构建微信小程序模拟流程
+
+**文件:**
+
+- 新增: `apps/wechat-miniapp/miniprogram/services/api.ts`
+- 新增: `apps/wechat-miniapp/miniprogram/models/render.ts`
+- 新增: `apps/wechat-miniapp/miniprogram/pages/login/*`
+- 新增: `apps/wechat-miniapp/miniprogram/pages/phone-bind/*`
+- 新增: `apps/wechat-miniapp/miniprogram/pages/plan-search/*`
+- 新增: `apps/wechat-miniapp/miniprogram/pages/style-select/*`
+- 新增: `apps/wechat-miniapp/miniprogram/pages/render-wait/*`
+- 新增: `apps/wechat-miniapp/miniprogram/pages/render-result/*`
+- 新增: `apps/wechat-miniapp/miniprogram/pages/lead-submit/*`
+
+- [ ] **步骤 1: 构建 API service wrapper**
+
+创建类型化请求封装，负责存储 session token 并调用 FastAPI base URL。
+
+- [ ] **步骤 2: 实现登录和手机号绑定页面**
+
+本地模式使用模拟登录，手机号在 MVP 阶段手动输入。
+
+- [ ] **步骤 3: 实现户型搜索页面**
+
+调用 `GET /api/v1/floorplans/search`，展示模拟户型卡片，并跳转到风格选择。
+
+- [ ] **步骤 4: 实现风格选择页面**
+
+调用 `GET /api/v1/style-templates`，展示 3 个风格模板，并创建渲染任务。
+
+- [ ] **步骤 5: 实现等待页**
+
+每 `3` 秒轮询 `GET /api/v1/render-jobs/{job_id}`，直到状态变为 `PARTIAL_READY`、`SUCCEEDED`、`FAILED` 或 `EXPIRED`。
+
+- [ ] **步骤 6: 实现结果页和线索页**
+
+展示 render assets，并通过 `POST /api/v1/render-jobs/{job_id}/leads` 提交线索。
+
+### 任务 11: 构建 Vue 管理端 MVP
+
+**文件:**
+
+- 新增: `apps/admin-web/src/api/client.ts`
+- 新增: `apps/admin-web/src/router.ts`
+- 新增: `apps/admin-web/src/views/dashboard/index.vue`
+- 新增: `apps/admin-web/src/views/render-jobs/index.vue`
+- 新增: `apps/admin-web/src/views/render-jobs/detail.vue`
+- 新增: `apps/admin-web/src/views/style-templates/index.vue`
+- 新增: `apps/admin-web/src/views/leads/index.vue`
+- 新增: `apps/admin-web/src/views/users/index.vue`
+
+- [ ] **步骤 1: 创建管理端布局**
+
+创建克制、清晰的中后台 UI，侧边栏包含 dashboard、render jobs、styles、leads 和 users。
+
+- [ ] **步骤 2: 实现渲染任务列表**
+
+调用 `GET /api/v1/admin/render-jobs`，展示状态、用户、风格、场景数量、创建时间和失败摘要。
+
+- [ ] **步骤 3: 实现渲染任务详情**
+
+展示 job 元数据、场景、assets、失败信息，以及失败场景的重试按钮。
+
+- [ ] **步骤 4: 实现风格模板管理**
+
+展示模板列表，允许更新启用状态和 prompt/config。
+
+- [ ] **步骤 5: 实现线索列表**
+
+展示已提交线索，包括用户、手机号、渲染任务、风格和跟进状态。
+
+### 任务 12: 添加管理端重试与人工恢复能力
+
+**文件:**
+
+- 修改: `apps/api/app/domains/rendering/router.py`
+- 修改: `apps/api/app/domains/rendering/service.py`
+- 修改: `apps/admin-web/src/views/render-jobs/detail.vue`
+- 测试: `apps/api/tests/domains/test_scene_retry.py`
+
+- [ ] **步骤 1: 添加场景重试接口**
+
+创建:
+
+- `POST /api/v1/admin/render-scenes/{scene_id}/retry`
+
+行为:
+
+- 将失败场景重置为待渲染状态
+- 为该场景入队渲染任务
+- 保留已有成功 assets
+
+- [ ] **步骤 2: 测试重试行为**
+
+创建一个失败场景，调用重试接口，验证重试次数增加且任务已入队。
+
+- [ ] **步骤 3: 添加管理端重试按钮**
+
+只在失败场景上展示重试操作。
+
+### 任务 13: 添加存储抽象
+
+**文件:**
+
+- 新增: `apps/api/app/core/storage.py`
+- 新增: `apps/api/app/core/storage_local.py`
+- 新增: `apps/api/app/core/storage_s3.py`
+- 测试: `apps/api/tests/core/test_storage.py`
+
+- [ ] **步骤 1: 定义存储接口**
+
+方法:
+
+- `put_json(path, data) -> StorageObject`
+- `put_bytes(path, content_type, data) -> StorageObject`
+- `signed_url(path, expires_seconds) -> str`
+
+- [ ] **步骤 2: 实现本地存储**
+
+开发模式下将文件写入本地目录。
+
+- [ ] **步骤 3: 实现 S3 兼容存储**
+
+通过环境变量读取 endpoint、bucket、region、access key 和 secret key。
+
+- [ ] **步骤 4: 串联快照和渲染资产**
+
+通过存储接口保存酷家乐原始响应和模拟渲染产物。
+
+### 任务 14: 添加可观测性与运维护栏
+
+**文件:**
+
+- 新增: `apps/api/app/core/logging.py`
+- 新增: `apps/api/app/core/metrics.py`
+- 修改: `apps/api/app/main.py`
+- 修改: `apps/api/app/workers/tasks.py`
+- 测试: `apps/api/tests/core/test_trace_id.py`
+
+- [ ] **步骤 1: 添加结构化日志**
+
+输出 JSON 日志，包含:
+
+- `trace_id`
+- `render_job_id`
+- `user_id`
+- `event`
+- `duration_ms`
+- `error_code`
+
+- [ ] **步骤 2: 添加 追踪 ID middleware**
+
+读取请求中的 `X-Trace-Id`，若不存在则生成新的 追踪 ID。
+
+- [ ] **步骤 3: 记录 worker 阶段日志**
+
+记录每个 渲染阶段 的开始和结束，并带上相同 渲染任务 ID。
+
+- [ ] **步骤 4: 添加基础 指标接口**
+
+暴露 `GET /internal/metrics`，在本地 MVP 格式中返回进程健康和队列相关计数。
+
+### 任务 15: 端到端 Demo 与文档
+
+**文件:**
+
+- 新增: `docs/runbooks/local-development.md`
+- 新增: `docs/runbooks/mvp-demo-script.md`
+- 新增: `docs/api/openapi-notes.md`
+- 修改: `README.md`
+
+- [ ] **步骤 1: 编写本地开发运行手册**
+
+包含以下命令:
+
+- 启动 Docker 服务
+- 运行 API 测试
+- 启动 API
+- 启动 Celery worker
+- 启动管理端
+- 打开小程序开发工具
+
+- [ ] **步骤 2: 编写 MVP 演示脚本**
+
+演示路径:
+
+1. 模拟登录
+2. 绑定手机号
+3. 搜索户型
+4. 选择风格
+5. 创建渲染任务
+6. 等待模拟结果
+7. 提交线索
+8. 在管理端查看线索
+
+- [ ] **步骤 3: 运行完整验证**
+
+运行后端测试、管理端类型检查、小程序类型检查。
+
+预期:
+
+- 后端测试套件通过
+- 管理端类型检查通过
+- 小程序类型检查通过
+- 本地演示链路可通过模拟适配器跑通
+
+## 5. 本计划通过后需要拆出的子计划
+
+在实现真实外部集成前，创建以下详细子计划:
+
+- `real-kujiale-integration-plan.md`: 鉴权、API 映射、限流、样本录制、协议约束下的数据持久化
+- `real-ai-renderer-integration-plan.md`: 供应商选择、请求 Schema、重试、成本追踪、供应商失败降级
+- `mesh-rendering-enrichment-plan.md`: 空间模型构建、控制图生成、Blender worker、质量评分
+- `production-hardening-plan.md`: RBAC、审计日志、生产存储、可观测性、部署流水线
+
+## 6. 验证清单
+
+- [ ] 需求文档覆盖: 小程序、管理端、后端、额度、渲染任务、线索提交都已对应到任务。
+- [ ] 产品设计覆盖: `RenderJob`、`RenderScene`、部分成功、快照、风格模板、管理端恢复都已对应到任务。
+- [ ] 技术架构覆盖: FastAPI、Vue、微信小程序、PostgreSQL、Redis、Celery、对象存储、适配器、可观测性都已对应到任务。
+- [ ] MVP 可以在没有真实酷家乐和真实 AI 供应商的情况下运行。
+- [ ] 真实集成边界明确，并隔离在适配器后面。
+- [ ] 没有任何实施任务依赖隐藏密钥。
+
+## 7. 执行方式
+
+计划通过后，有两种执行方式:
+
+1. 并行子代理执行（推荐）: 每个任务派一个新 agent 执行，主线程做审查和集成，适合并行推进。
+2. 当前会话顺序执行: 在当前会话按任务顺序推进，每完成一批给出检查点，节奏更稳但更慢。

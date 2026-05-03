@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI 装修渲染平台产品原型</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Product Prototype</p>
+          <h1>AI 装修渲染平台</h1>
+        </div>
+        <nav class="mode-tabs" aria-label="原型视图切换">
+          <button class="tab-button is-active" data-view="miniapp">小程序</button>
+          <button class="tab-button" data-view="admin">Web 管理端</button>
+          <button class="tab-button" data-view="matrix">字段矩阵</button>
+        </nav>
+      </header>
+
+      <main>
+        <section class="view-panel is-active" id="view-miniapp">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">Mini Program</p>
+              <h2>用户从选户型到提交咨询</h2>
+            </div>
+            <p class="section-note">低保真流程原型，聚焦页面目标、关键字段和状态流转。</p>
+          </div>
+
+          <div class="mobile-flow">
+            <aside class="flow-rail" aria-label="小程序页面导航">
+              <button class="flow-step is-active" data-screen="login">1 登录</button>
+              <button class="flow-step" data-screen="phone">2 绑定手机号</button>
+              <button class="flow-step" data-screen="search">3 搜索户型</button>
+              <button class="flow-step" data-screen="confirm">4 确认户型</button>
+              <button class="flow-step" data-screen="style">5 选择风格</button>
+              <button class="flow-step" data-screen="waiting">6 等待生成</button>
+              <button class="flow-step" data-screen="result">7 查看结果</button>
+              <button class="flow-step" data-screen="lead">8 提交咨询</button>
+            </aside>
+
+            <div class="phone-frame" aria-live="polite">
+              <div class="phone-status">
+                <span>09:41</span>
+                <span>WeChat</span>
+              </div>
+
+              <article class="phone-screen is-active" data-screen-panel="login">
+                <div class="hero-visual">
+                  <div class="floorplan-tile">
+                    <span></span><span></span><span></span><span></span>
+                  </div>
+                </div>
+                <h3>用你的户型生成装修效果图</h3>
+                <p>选择酷家乐户型和固定风格，快速查看一组房间效果图。</p>
+                <button class="primary-action">微信授权登录</button>
+                <button class="text-action">查看隐私协议</button>
+              </article>
+
+              <article class="phone-screen" data-screen-panel="phone">
+                <h3>绑定手机号</h3>
+                <p>手机号用于咨询回访和线索关联。</p>
+                <label class="field-label">手机号</label>
+                <div class="input-box">138 0000 0000</div>
+                <button class="primary-action">确认绑定</button>
+                <button class="text-action">返回</button>
+              </article>
+
+              <article class="phone-screen" data-screen-panel="search">
+                <h3>搜索户型</h3>
+                <div class="quota-strip">今日剩余免费次数 2 次</div>
+                <div class="input-box">上海市</div>
+                <div class="input-box">输入小区名称</div>
+                <div class="input-box">输入户型关键词</div>
+                <button class="primary-action">搜索户型</button>
+                <div class="mini-list">
+                  <button class="mini-item">
+                    <strong>阳光花园 A2 户型</strong>
+                    <span>89m² · 3室2厅1卫</span>
+                  </button>
+                  <button class="mini-item">
+                    <strong>阳光花园 B1 户型</strong>
+                    <span>112m² · 3室2厅2卫</span>
+                  </button>
+                </div>
+              </article>
+
+              <article class="phone-screen" data-screen-panel="confirm">
+                <h3>确认户型</h3>
+                <div class="floorplan-preview">
+                  <div class="room room-a">客厅</div>
+                  <div class="room room-b">主卧</div>
+                  <div class="room room-c">厨房</div>
+                  <div class="room room-d">次卧</div>
+                </div>
+                <dl class="detail-list">
+                  <div><dt>小区</dt><dd>阳光花园</dd></div>
+                  <div><dt>面积</dt><dd>89m²</dd></div>
+                  <div><dt>户型</dt><dd>3室2厅1卫</dd></div>
+                </dl>
+                <button class="primary-action">确认并继续</button>
+                <button class="text-action">重新搜索</button>
+              </article>
+
+              <article class="phone-screen" data-screen-panel="style">
+                <h3>选择装修风格</h3>
+                <div class="style-card is-selected">
+                  <strong>现代简约</strong>
+                  <span>明亮、干净、适合小户型</span>
+                </div>
+                <div class="style-card">
+                  <strong>奶油原木</strong>
+                  <span>柔和、温暖、适合家庭居住</span>
+                </div>
+                <div class="style-card">
+                  <strong>轻奢灰调</strong>
+                  <span>克制、有质感、偏成熟</span>
+                </div>
+                <button class="primary-action">开始生成</button>
+              </article>
+
+              <article class="phone-screen" data-screen-panel="waiting">
+                <h3>正在生成效果图</h3>
+                <p>正在解析空间结构并生成房间视角。</p>
+                <div class="progress-ring">62%</div>
+                <dl class="detail-list">
+                  <div><dt>状态</dt><dd>RENDERING</dd></div>
+                  <div><dt>已完成</dt><dd>1 / 3 房间</dd></div>
+                  <div><dt>等待</dt><dd>74 秒</dd></div>
+                </dl>
+                <button class="secondary-action">继续等待</button>
+              </article>
+
+              <article class="phone-screen" data-screen-panel="result">
+                <h3>生成结果</h3>
+                <div class="result-grid">
+                  <div class="render-thumb">客厅</div>
+                  <div class="render-thumb">主卧</div>
+                  <div class="render-thumb muted">厨房处理中</div>
+                </div>
+                <div class="quota-strip">部分结果已完成，可先查看成功房间。</div>
+                <button class="primary-action">提交装修咨询</button>
+                <button class="text-action">重新选择风格</button>
+              </article>
+
+              <article class="phone-screen" data-screen-panel="lead">
+                <h3>提交咨询</h3>
+                <p>我们会根据户型和风格结果安排顾问联系。</p>
+                <label class="field-label">联系人</label>
+                <div class="input-box">王先生</div>
+                <label class="field-label">城市</label>
+                <div class="input-box">上海</div>
+                <label class="field-label">备注</label>
+                <div class="textarea-box">希望了解半包预算和设计方案</div>
+                <button class="primary-action">确认提交</button>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <section class="view-panel" id="view-admin">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">Admin Web</p>
+              <h2>运营工作台与配置页面</h2>
+            </div>
+            <p class="section-note">中后台低保真原型，覆盖任务排查、线索管理和 LLM / AI 配置。</p>
+          </div>
+
+          <div class="admin-layout">
+            <aside class="admin-nav">
+              <button class="admin-link is-active" data-admin="dashboard">Dashboard</button>
+              <button class="admin-link" data-admin="jobs">渲染任务</button>
+              <button class="admin-link" data-admin="detail">任务详情</button>
+              <button class="admin-link" data-admin="styles">风格模板</button>
+              <button class="admin-link" data-admin="leads">线索管理</button>
+              <button class="admin-link" data-admin="config-ai">LLM / AI 配置</button>
+              <button class="admin-link" data-admin="config-quota">免费额度配置</button>
+              <button class="admin-link" data-admin="config-rendering">渲染策略配置</button>
+              <button class="admin-link" data-admin="config-kujiale">酷家乐接入配置</button>
+              <button class="admin-link" data-admin="config-flags">运营开关配置</button>
+            </aside>
+
+            <div class="admin-surface">
+              <article class="admin-page is-active" data-admin-panel="dashboard">
+                <div class="page-title">
+                  <h3>Dashboard</h3>
+                  <button class="outline-button">今日</button>
+                </div>
+                <div class="metric-grid">
+                  <div class="metric"><span>今日任务</span><strong>128</strong></div>
+                  <div class="metric"><span>成功率</span><strong>86%</strong></div>
+                  <div class="metric"><span>部分成功</span><strong>14</strong></div>
+                  <div class="metric"><span>线索数</span><strong>32</strong></div>
+                </div>
+                <div class="table-card">
+                  <h4>异常摘要</h4>
+                  <div class="table-row"><span>AI 超时</span><span>8 次</span><span>查看任务</span></div>
+                  <div class="table-row"><span>酷家乐失败</span><span>3 次</span><span>查看接口</span></div>
+                  <div class="table-row"><span>队列积压</span><span>render: 24</span><span>查看 worker</span></div>
+                </div>
+              </article>
+
+              <article class="admin-page" data-admin-panel="jobs">
+                <div class="page-title">
+                  <h3>渲染任务列表</h3>
+                  <button class="outline-button">筛选失败任务</button>
+                </div>
+                <div class="filter-bar">
+                  <span>状态: RENDERING</span>
+                  <span>风格: 现代简约</span>
+                  <span>供应商: 默认</span>
+                </div>
+                <div class="table-card">
+                  <div class="table-head"><span>任务</span><span>用户</span><span>状态</span><span>场景</span><span>耗时</span></div>
+                  <div class="table-row"><span>JOB-1024</span><span>138****0000</span><span>PARTIAL_READY</span><span>2/3</span><span>124s</span></div>
+                  <div class="table-row"><span>JOB-1025</span><span>136****9988</span><span>FAILED</span><span>0/2</span><span>98s</span></div>
+                  <div class="table-row"><span>JOB-1026</span><span>139****1212</span><span>SUCCEEDED</span><span>3/3</span><span>88s</span></div>
+                </div>
+              </article>
+
+              <article class="admin-page" data-admin-panel="detail">
+                <div class="page-title">
+                  <h3>任务详情 JOB-1024</h3>
+                  <button class="danger-button">重试失败场景</button>
+                </div>
+                <div class="detail-grid">
+                  <div class="info-box"><span>用户</span><strong>138****0000</strong></div>
+                  <div class="info-box"><span>户型</span><strong>阳光花园 A2</strong></div>
+                  <div class="info-box"><span>风格</span><strong>现代简约</strong></div>
+                  <div class="info-box"><span>供应商</span><strong>默认 AI</strong></div>
+                </div>
+                <div class="table-card">
+                  <h4>场景列表</h4>
+                  <div class="table-row"><span>客厅</span><span>SUCCEEDED</span><span>1 张图</span><span>查看</span></div>
+                  <div class="table-row"><span>主卧</span><span>SUCCEEDED</span><span>1 张图</span><span>查看</span></div>
+                  <div class="table-row"><span>厨房</span><span>FAILED</span><span>AI_TIMEOUT</span><span>重试</span></div>
+                </div>
+              </article>
+
+              <article class="admin-page" data-admin-panel="styles">
+                <div class="page-title">
+                  <h3>风格模板</h3>
+                  <button class="outline-button">新增模板</button>
+                </div>
+                <div class="template-grid">
+                  <div class="template-card"><strong>现代简约</strong><span>启用 · 排序 1</span></div>
+                  <div class="template-card"><strong>奶油原木</strong><span>启用 · 排序 2</span></div>
+                  <div class="template-card"><strong>轻奢灰调</strong><span>停用 · 排序 3</span></div>
+                </div>
+              </article>
+
+              <article class="admin-page" data-admin-panel="leads">
+                <div class="page-title">
+                  <h3>线索管理</h3>
+                  <button class="outline-button">筛选 NEW</button>
+                </div>
+                <div class="table-card">
+                  <div class="table-head"><span>线索</span><span>手机号</span><span>城市</span><span>状态</span><span>任务</span></div>
+                  <div class="table-row"><span>LEAD-501</span><span>138****0000</span><span>上海</span><span>NEW</span><span>JOB-1024</span></div>
+                  <div class="table-row"><span>LEAD-502</span><span>136****9988</span><span>杭州</span><span>CONTACTED</span><span>JOB-1022</span></div>
+                </div>
+              </article>
+
+              <article class="admin-page" data-admin-panel="config-ai">
+                <div class="page-title">
+                  <h3>LLM / AI 供应商配置</h3>
+                  <button class="outline-button">查看变更记录</button>
+                </div>
+                <div class="config-grid">
+                  <section class="config-panel">
+                    <h4>默认供应商</h4>
+                    <label>供应商名称</label>
+                    <div class="input-box">Vertex Image Provider</div>
+                    <label>默认模型</label>
+                    <div class="input-box">image-render-v1</div>
+                    <label>API endpoint</label>
+                    <div class="input-box">https://api.provider.example</div>
+                  </section>
+                  <section class="config-panel">
+                    <h4>安全与调用限制</h4>
+                    <label>密钥状态</label>
+                    <div class="safe-key">已配置 · **** 9F2A</div>
+                    <label>超时时间</label>
+                    <div class="input-box">60 秒</div>
+                    <label>并发上限</label>
+                    <div class="input-box">8</div>
+                  </section>
+                  <section class="config-panel wide">
+                    <h4>操作</h4>
+                    <div class="config-actions">
+                      <button class="secondary-action">测试连接</button>
+                      <button class="outline-button">重新录入密钥</button>
+                      <button class="outline-button">设为默认供应商</button>
+                    </div>
+                  </section>
+                </div>
+              </article>
+
+              <article class="admin-page" data-admin-panel="config-quota">
+                <div class="page-title">
+                  <h3>每日免费额度配置</h3>
+                  <button class="outline-button">查看变更记录</button>
+                </div>
+                <div class="config-grid">
+                  <section class="config-panel">
+                    <h4>默认额度</h4>
+                    <label>默认免费次数</label>
+                    <div class="input-box">2 次 / 天</div>
+                    <label>额度限制</label>
+                    <div class="toggle-row"><span>已启用</span><span class="toggle on"></span></div>
+                  </section>
+                  <section class="config-panel">
+                    <h4>保护规则</h4>
+                    <label>单用户每日最大任务数</label>
+                    <div class="input-box">2</div>
+                    <label>超限提示</label>
+                    <div class="input-box">今日免费次数已用完</div>
+                  </section>
+                </div>
+              </article>
+
+              <article class="admin-page" data-admin-panel="config-rendering">
+                <div class="page-title">
+                  <h3>渲染策略配置</h3>
+                  <button class="outline-button">恢复默认</button>
+                </div>
+                <div class="config-grid">
+                  <section class="config-panel">
+                    <h4>生成范围</h4>
+                    <label>默认房间</label>
+                    <div class="input-box">客厅、主卧、厨房</div>
+                    <label>每房间图片数</label>
+                    <div class="input-box">1</div>
+                  </section>
+                  <section class="config-panel">
+                    <h4>等待与重试</h4>
+                    <label>等待页轮询间隔</label>
+                    <div class="input-box">3 秒</div>
+                    <label>会话等待预算</label>
+                    <div class="input-box">180 秒</div>
+                    <label>最大场景重试次数</label>
+                    <div class="input-box">2</div>
+                  </section>
+                  <section class="config-panel wide">
+                    <h4>质量策略</h4>
+                    <div class="switch-list">
+                      <div><span>质量检查</span><span class="toggle on"></span></div>
+                      <div><span>部分成功展示</span><span class="toggle on"></span></div>
+                    </div>
+                  </section>
+                </div>
+              </article>
+
+              <article class="admin-page" data-admin-panel="config-kujiale">
+                <div class="page-title">
+                  <h3>酷家乐接入配置</h3>
+                  <button class="outline-button">测试连接</button>
+                </div>
+                <div class="config-grid">
+                  <section class="config-panel">
+                    <h4>接入模式</h4>
+                    <label>当前模式</label>
+                    <div class="input-box">mock</div>
+                    <label>API endpoint</label>
+                    <div class="input-box">https://openapi.kujiale.example</div>
+                  </section>
+                  <section class="config-panel">
+                    <h4>凭证与限流</h4>
+                    <label>app ID 摘要</label>
+                    <div class="input-box">app_****_21</div>
+                    <label>密钥状态</label>
+                    <div class="safe-key">未启用真实接口</div>
+                    <label>每分钟请求上限</label>
+                    <div class="input-box">120</div>
+                  </section>
+                </div>
+              </article>
+
+              <article class="admin-page" data-admin-panel="config-flags">
+                <div class="page-title">
+                  <h3>运营开关配置</h3>
+                  <button class="outline-button">预览前台提示</button>
+                </div>
+                <div class="config-grid">
+                  <section class="config-panel">
+                    <h4>前台入口</h4>
+                    <div class="switch-list">
+                      <div><span>小程序生成入口</span><span class="toggle on"></span></div>
+                      <div><span>咨询留资入口</span><span class="toggle on"></span></div>
+                      <div><span>风格模板展示</span><span class="toggle on"></span></div>
+                    </div>
+                  </section>
+                  <section class="config-panel">
+                    <h4>任务处理</h4>
+                    <div class="switch-list">
+                      <div><span>部分成功结果展示</span><span class="toggle on"></span></div>
+                      <div><span>异常任务自动重试</span><span class="toggle"></span></div>
+                    </div>
+                    <label>维护公告</label>
+                    <div class="input-box">系统维护中，请稍后再试</div>
+                  </section>
+                </div>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <section class="view-panel" id="view-matrix">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">Contract Inputs</p>
+              <h2>页面字段矩阵</h2>
+            </div>
+            <p class="section-note">这里展示任务 2 定义 OpenAPI schema 时需要优先覆盖的接口。</p>
+          </div>
+
+          <div class="matrix-layout">
+            <section class="table-card">
+              <h3>小程序必需接口</h3>
+              <div class="api-row"><strong>登录</strong><span>POST /api/v1/auth/mock-wechat-login</span></div>
+              <div class="api-row"><strong>绑定手机号</strong><span>POST /api/v1/users/me/phone</span></div>
+              <div class="api-row"><strong>户型搜索</strong><span>GET /api/v1/floorplans/search</span></div>
+              <div class="api-row"><strong>创建任务</strong><span>POST /api/v1/render-jobs</span></div>
+              <div class="api-row"><strong>轮询结果</strong><span>GET /api/v1/render-jobs/{job_id}</span></div>
+              <div class="api-row"><strong>提交线索</strong><span>POST /api/v1/render-jobs/{job_id}/leads</span></div>
+            </section>
+            <section class="table-card">
+              <h3>管理端必需接口</h3>
+              <div class="api-row"><strong>任务管理</strong><span>GET /api/v1/admin/render-jobs</span></div>
+              <div class="api-row"><strong>场景重试</strong><span>POST /api/v1/admin/render-scenes/{scene_id}/retry</span></div>
+              <div class="api-row"><strong>线索管理</strong><span>GET /api/v1/admin/leads</span></div>
+              <div class="api-row"><strong>AI 配置</strong><span>GET /api/v1/admin/config/ai-providers</span></div>
+              <div class="api-row"><strong>渲染策略</strong><span>GET /api/v1/admin/config/rendering</span></div>
+              <div class="api-row"><strong>运营开关</strong><span>GET /api/v1/admin/config/feature-flags</span></div>
+            </section>
+            <section class="table-card">
+              <h3>必须支持的状态</h3>
+              <div class="status-cloud">
+                <span>CREATED</span>
+                <span>RENDERING</span>
+                <span>PARTIAL_READY</span>
+                <span>SUCCEEDED</span>
+                <span>FAILED</span>
+                <span>EXPIRED</span>
+                <span>MOCK</span>
+                <span>REAL</span>
+              </div>
+            </section>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
