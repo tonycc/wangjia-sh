@@ -1,0 +1,16 @@
+{
+  "name": "@ai-interior/wechat-miniapp",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "echo \"Open apps/wechat-miniapp in WeChat DevTools\"",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint miniprogram --ext .ts"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.11.1",
+    "miniprogram-api-typings": "^4.0.8",
+    "typescript": "^5.6.2",
+    "typescript-eslint": "^8.7.0"
+  }
+}

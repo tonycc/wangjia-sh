@@ -1,0 +1,18 @@
+{
+  "name": "ai-interior-platform",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "npm@10.0.0",
+  "workspaces": [
+    "apps/admin-web",
+    "apps/wechat-miniapp",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:admin": "npm --workspace apps/admin-web run dev",
+    "typecheck:admin": "npm --workspace apps/admin-web run typecheck",
+    "typecheck:wechat": "npm --workspace apps/wechat-miniapp run typecheck",
+    "lint:admin": "npm --workspace apps/admin-web run lint",
+    "lint:wechat": "npm --workspace apps/wechat-miniapp run lint"
+  }
+}

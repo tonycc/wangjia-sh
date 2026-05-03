@@ -285,15 +285,24 @@ HTML 原型只用于产品评审，不作为正式前端实现代码。
 - 新增: `.env.example`
 - 新增: `README.md`
 
-- [ ] **步骤 1: 创建后端 package 骨架**
+**任务级开发计划:**
+
+- [x] 确认从 `任务 1` 开始执行，不推进 `任务 2` 及后续任务。
+- [x] 先创建后端 `pyproject.toml` 和健康检查测试，运行测试确认因 `app.main` 未实现而失败。
+- [x] 实现最小 FastAPI app 和配置对象，使健康检查测试通过。
+- [x] 添加本地 Docker 服务、根 workspace、管理端 package、小程序 package、`.env.example` 和 `README.md`。
+- [x] 运行 `cd apps/api && uv run pytest tests/test_health.py -v`，验证通过后更新本任务步骤状态。
+- [x] 记录验证结果并提交本任务变更。
+
+- [x] **步骤 1: 创建后端 package 骨架**
 
 创建 `apps/api/pyproject.toml`，包含 FastAPI、SQLAlchemy、Alembic、pytest、httpx、Celery、Redis、Pydantic settings 和 Ruff。
 
-- [ ] **步骤 2: 添加 API 配置**
+- [x] **步骤 2: 添加 API 配置**
 
 创建 `apps/api/app/core/config.py`，定义 `Settings` 对象，包含 `database_url`、`redis_url`、`object_storage_bucket`、`kujiale_mode` 和 `ai_renderer_mode`。
 
-- [ ] **步骤 3: 添加健康检查接口**
+- [x] **步骤 3: 添加健康检查接口**
 
 创建 `apps/api/app/main.py`，初始化 FastAPI app，并添加 `GET /healthz`，返回:
 
@@ -301,19 +310,19 @@ HTML 原型只用于产品评审，不作为正式前端实现代码。
 {"status":"ok","service":"ai-interior-api"}
 ```
 
-- [ ] **步骤 4: 编写后端健康检查测试**
+- [x] **步骤 4: 编写后端健康检查测试**
 
 创建 `apps/api/tests/test_health.py`，验证 `GET /healthz` 返回状态码 `200`，且响应体 `status == "ok"`。
 
-- [ ] **步骤 5: 添加本地 Docker 服务**
+- [x] **步骤 5: 添加本地 Docker 服务**
 
 创建 `infra/docker/docker-compose.local.yml`，包含 PostgreSQL、Redis 和 MinIO 兼容对象存储。
 
-- [ ] **步骤 6: 添加前端和 workspace package**
+- [x] **步骤 6: 添加前端和 workspace package**
 
 创建根目录 `package.json`，配置 npm workspaces 覆盖 `apps/admin-web`、`apps/wechat-miniapp` 和 `packages/*`。创建最小版 `apps/admin-web/package.json` 和 `apps/wechat-miniapp/package.json`，包含 `dev`、`typecheck` 和 `lint` 脚本。
 
-- [ ] **步骤 7: 运行基础验证**
+- [x] **步骤 7: 运行基础验证**
 
 运行:
 
