@@ -666,17 +666,20 @@ MVP 本地模式创建:
 
 ### 任务 7: 实现渲染任务状态机
 
-状态: 未开始（下一项）
+状态: 已完成
+
+任务级实施计划: [2026-05-04-task-7-render-job-state-machine-implementation-plan.md](2026-05-04-task-7-render-job-state-machine-implementation-plan.md)
 
 **文件:**
 
 - 新增: `apps/api/app/domains/rendering/state_machine.py`
 - 新增: `apps/api/app/domains/rendering/service.py`
-- 新增: `apps/api/app/domains/rendering/router.py`
+- 修改: `apps/api/app/domains/rendering/router.py`
 - 测试: `apps/api/tests/domains/test_render_state_machine.py`
 - 测试: `apps/api/tests/domains/test_render_job_creation.py`
+- 测试: `apps/api/tests/api/test_render_job_routes.py`
 
-- [ ] **步骤 1: 定义允许的状态流转**
+- [x] **步骤 1: 定义允许的状态流转**
 
 允许:
 
@@ -690,11 +693,11 @@ MVP 本地模式创建:
 - `PARTIAL_READY -> FAILED`
 - 任意非终态 active 状态 -> `EXPIRED`
 
-- [ ] **步骤 2: 测试非法状态流转**
+- [x] **步骤 2: 测试非法状态流转**
 
 验证 `SUCCEEDED -> RENDERING` 和 `FAILED -> SUCCEEDED` 会被拒绝。
 
-- [ ] **步骤 3: 实现创建渲染任务接口**
+- [x] **步骤 3: 实现创建渲染任务接口**
 
 创建:
 
@@ -713,7 +716,7 @@ MVP 本地模式创建:
 - 至少为 `living_room` 和 `master_bedroom` 创建初始 `RenderScene` 行
 - 入队 worker 任务
 
-- [ ] **步骤 4: 实现轮询接口**
+- [x] **步骤 4: 实现轮询接口**
 
 创建:
 
@@ -728,7 +731,7 @@ MVP 本地模式创建:
 
 ### 任务 8: 实现 Celery Worker 与模拟 AI 渲染
 
-状态: 未开始
+状态: 未开始（下一项）
 
 **文件:**
 

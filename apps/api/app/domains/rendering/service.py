@@ -1,0 +1,269 @@
+from typing import Protocol
+from uuid import uuid4
+
+from sqlalchemy import desc, select
+from sqlalchemy.orm import Session, selectinload
+
+from app.db import models as db_models
+from app.domains.floorplans.schemas import FloorPlanSnapshot, StructureSnapshot
+from app.domains.floorplans.service import FloorPlanService
+from app.domains.quotas.service import QuotaExceededError, QuotaService
+from app.domains.rendering.schemas import (
+    CreateRenderJobRequest,
+    RenderAsset,
+    RenderJob,
+    RenderJobStatus,
+    RenderScene,
+    RenderSceneStatus,
+)
+from app.domains.rendering.state_machine import ensure_render_job_transition_allowed
+from app.domains.styles.schemas import StyleTemplate
+from app.domains.styles.seed import seed_default_style_templates
+
+INITIAL_RENDER_SCENE_ROOM_TYPES = ("living_room", "master_bedroom")
+
+
+class RenderJobNotFoundError(Exception):
+    pass
+
+
+class StyleTemplateUnavailableError(Exception):
+    pass
+
+
+class RenderJobQueue(Protocol):
+    def enqueue_render_job(self, job_id: str) -> None:
+        pass
+
+
+class NoopRenderJobQueue:
+    def enqueue_render_job(self, job_id: str) -> None:
+        return None
+
+
+class RenderJobService:
+    def __init__(
+        self,
+        db_session: Session,
+        floorplan_service: FloorPlanService,
+        quota_service: QuotaService,
+        queue: RenderJobQueue,
+    ) -> None:
+        self.db_session = db_session
+        self.floorplan_service = floorplan_service
+        self.quota_service = quota_service
+        self.queue = queue
+
+    def create_render_job(
+        self,
+        user_id: str,
+        request: CreateRenderJobRequest,
+    ) -> RenderJob:
+        quota = self.quota_service.get_today_quota(user_id)
+        if quota.remaining <= 0:
+            raise QuotaExceededError(user_id)
+
+        style_template = self._get_available_style_template(request.style_template_id)
+        floorplan_snapshot, structure_snapshot = self._resolve_snapshots(request.plan_id)
+
+        job = db_models.RenderJob(
+            id=str(uuid4()),
+            user_id=user_id,
+            floor_plan_snapshot_id=floorplan_snapshot.id,
+            structure_snapshot_id=structure_snapshot.id,
+            style_template_id=style_template.id,
+            status=self._creation_ready_status().value,
+        )
+        self.db_session.add(job)
+        self.db_session.flush()
+
+        for room_type in INITIAL_RENDER_SCENE_ROOM_TYPES:
+            self.db_session.add(
+                db_models.RenderScene(
+                    id=str(uuid4()),
+                    render_job_id=job.id,
+                    room_type=room_type,
+                    status=RenderSceneStatus.PENDING.value,
+                )
+            )
+
+        self.db_session.commit()
+        self.quota_service.deduct_for_render_job(user_id=user_id, render_job_id=job.id)
+        self.queue.enqueue_render_job(job.id)
+        return self.get_render_job(user_id=user_id, job_id=job.id)
+
+    def get_render_job(self, user_id: str, job_id: str) -> RenderJob:
+        job = self.db_session.scalar(
+            select(db_models.RenderJob)
+            .where(
+                db_models.RenderJob.id == job_id,
+                db_models.RenderJob.user_id == user_id,
+            )
+            .options(
+                selectinload(db_models.RenderJob.floor_plan_snapshot),
+                selectinload(db_models.RenderJob.structure_snapshot),
+                selectinload(db_models.RenderJob.style_template),
+                selectinload(db_models.RenderJob.scenes).selectinload(
+                    db_models.RenderScene.assets
+                ),
+            )
+        )
+        if job is None:
+            raise RenderJobNotFoundError(job_id)
+        return self._to_render_job_schema(job)
+
+    def _creation_ready_status(self) -> RenderJobStatus:
+        ensure_render_job_transition_allowed(
+            RenderJobStatus.CREATED,
+            RenderJobStatus.PLAN_RESOLVED,
+        )
+        ensure_render_job_transition_allowed(
+            RenderJobStatus.PLAN_RESOLVED,
+            RenderJobStatus.STRUCTURE_READY,
+        )
+        return RenderJobStatus.STRUCTURE_READY
+
+    def _get_available_style_template(self, template_id: str) -> db_models.StyleTemplate:
+        seed_default_style_templates(self.db_session)
+        style_template = self.db_session.get(db_models.StyleTemplate, template_id)
+        if style_template is None or not style_template.enabled:
+            raise StyleTemplateUnavailableError(template_id)
+        return style_template
+
+    def _resolve_snapshots(
+        self,
+        plan_id: str,
+    ) -> tuple[db_models.FloorPlanSnapshot, db_models.StructureSnapshot]:
+        reusable_snapshots = self._find_reusable_snapshots(plan_id)
+        if reusable_snapshots is not None:
+            return reusable_snapshots
+
+        created = self.floorplan_service.create_snapshots(plan_id)
+        floorplan_snapshot = self.db_session.get(
+            db_models.FloorPlanSnapshot,
+            created.floor_plan_snapshot.id,
+        )
+        structure_snapshot = self.db_session.get(
+            db_models.StructureSnapshot,
+            created.structure_snapshot.id,
+        )
+        if floorplan_snapshot is None or structure_snapshot is None:
+            raise RuntimeError("created snapshots are missing from the current session")
+        return floorplan_snapshot, structure_snapshot
+
+    def _find_reusable_snapshots(
+        self,
+        plan_id: str,
+    ) -> tuple[db_models.FloorPlanSnapshot, db_models.StructureSnapshot] | None:
+        floorplan_snapshot = self.db_session.scalar(
+            select(db_models.FloorPlanSnapshot)
+            .where(db_models.FloorPlanSnapshot.source_plan_id == plan_id)
+            .order_by(desc(db_models.FloorPlanSnapshot.created_at))
+        )
+        if floorplan_snapshot is None:
+            return None
+
+        structure_snapshot = self.db_session.scalar(
+            select(db_models.StructureSnapshot)
+            .where(
+                db_models.StructureSnapshot.floor_plan_snapshot_id == floorplan_snapshot.id
+            )
+            .order_by(desc(db_models.StructureSnapshot.created_at))
+        )
+        if structure_snapshot is None:
+            return None
+        return floorplan_snapshot, structure_snapshot
+
+    def _to_render_job_schema(self, job: db_models.RenderJob) -> RenderJob:
+        scenes = sorted(job.scenes, key=lambda scene: scene.room_type)
+        completed_scene_count = sum(
+            scene.status == RenderSceneStatus.SUCCEEDED.value for scene in scenes
+        )
+        failed_scene_count = sum(
+            scene.status == RenderSceneStatus.FAILED.value for scene in scenes
+        )
+        return RenderJob(
+            id=job.id,
+            user_id=job.user_id,
+            status=RenderJobStatus(job.status),
+            floor_plan_snapshot=self._to_floorplan_snapshot_schema(
+                job.floor_plan_snapshot
+            ),
+            structure_snapshot=self._to_structure_snapshot_schema(job.structure_snapshot),
+            style_template=self._to_style_template_schema(job.style_template),
+            scenes=[self._to_render_scene_schema(scene) for scene in scenes],
+            completed_scene_count=completed_scene_count,
+            failed_scene_count=failed_scene_count,
+            failure_summary=job.failure_summary,
+        )
+
+    def _to_floorplan_snapshot_schema(
+        self,
+        floorplan: db_models.FloorPlanSnapshot | None,
+    ) -> FloorPlanSnapshot | None:
+        if floorplan is None:
+            return None
+        return FloorPlanSnapshot(
+            id=floorplan.id,
+            source_plan_id=floorplan.source_plan_id,
+            city=floorplan.city,
+            community_name=floorplan.community_name,
+            name=floorplan.name,
+            area_square_meters=float(floorplan.area_square_meters),
+            room_summary=floorplan.room_summary,
+            raw_snapshot_url=floorplan.raw_snapshot_url,
+        )
+
+    def _to_structure_snapshot_schema(
+        self,
+        structure: db_models.StructureSnapshot | None,
+    ) -> StructureSnapshot | None:
+        if structure is None:
+            return None
+        return StructureSnapshot(
+            id=structure.id,
+            floor_plan_snapshot_id=structure.floor_plan_snapshot_id,
+            rooms=structure.rooms,
+            walls=structure.walls,
+            openings=structure.openings,
+            element_mesh_summary=structure.element_mesh_summary,
+            raw_snapshot_url=structure.raw_snapshot_url,
+        )
+
+    def _to_style_template_schema(
+        self,
+        style_template: db_models.StyleTemplate | None,
+    ) -> StyleTemplate | None:
+        if style_template is None:
+            return None
+        return StyleTemplate(
+            id=style_template.id,
+            code=style_template.code,
+            name=style_template.name,
+            description=style_template.description,
+            enabled=style_template.enabled,
+            prompt_config=style_template.prompt_config,
+        )
+
+    def _to_render_scene_schema(self, scene: db_models.RenderScene) -> RenderScene:
+        return RenderScene(
+            id=scene.id,
+            job_id=scene.render_job_id,
+            room_type=scene.room_type,
+            status=RenderSceneStatus(scene.status),
+            assets=[
+                self._to_render_asset_schema(asset)
+                for asset in sorted(scene.assets, key=lambda asset: asset.id)
+            ],
+            failure_reason=scene.failure_reason,
+        )
+
+    def _to_render_asset_schema(self, asset: db_models.RenderAsset) -> RenderAsset:
+        return RenderAsset(
+            id=asset.id,
+            scene_id=asset.render_scene_id,
+            image_url=asset.image_url,
+            width=asset.width,
+            height=asset.height,
+            provider_request_id=asset.provider_request_id,
+        )

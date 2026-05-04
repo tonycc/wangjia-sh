@@ -1,0 +1,239 @@
+from collections.abc import Sequence
+
+import pytest
+from sqlalchemy import create_engine, func, select
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.db import models as db_models
+from app.db.base import Base
+from app.domains.floorplans.service import FloorPlanNotFoundError, FloorPlanService
+from app.domains.quotas.service import QuotaExceededError, QuotaService
+from app.domains.rendering.schemas import (
+    CreateRenderJobRequest,
+    RenderJobStatus,
+    RenderSceneStatus,
+)
+from app.domains.rendering.service import (
+    RenderJobNotFoundError,
+    RenderJobService,
+    StyleTemplateUnavailableError,
+)
+from app.domains.styles.seed import seed_default_style_templates
+from app.integrations.kujiale.mock import MockKujialeAdapter
+
+
+class FakeRenderJobQueue:
+    def __init__(self) -> None:
+        self.enqueued_job_ids: list[str] = []
+
+    def enqueue_render_job(self, job_id: str) -> None:
+        self.enqueued_job_ids.append(job_id)
+
+
+@pytest.fixture
+def db_session() -> Session:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    session = session_factory()
+    try:
+        yield session
+    finally:
+        session.close()
+
+
+@pytest.fixture
+def user(db_session: Session) -> db_models.User:
+    user = db_models.User(id="user-001", openid="mock-openid-001")
+    db_session.add(user)
+    db_session.commit()
+    return user
+
+
+def build_service(
+    db_session: Session,
+    daily_limit: int = 2,
+) -> tuple[RenderJobService, FakeRenderJobQueue]:
+    queue = FakeRenderJobQueue()
+    floorplan_service = FloorPlanService(
+        db_session=db_session,
+        adapter=MockKujialeAdapter(),
+    )
+    quota_service = QuotaService(db_session=db_session, daily_limit=daily_limit)
+    service = RenderJobService(
+        db_session=db_session,
+        floorplan_service=floorplan_service,
+        quota_service=quota_service,
+        queue=queue,
+    )
+    return service, queue
+
+
+def create_request(
+    plan_id: str = "kjl-sz-sunshine-a2",
+    style_template_id: str = "style-modern-minimal",
+) -> CreateRenderJobRequest:
+    return CreateRenderJobRequest(
+        plan_id=plan_id,
+        style_template_id=style_template_id,
+    )
+
+
+def room_types(scenes: Sequence) -> list[str]:
+    return [scene.room_type for scene in scenes]
+
+
+def test_create_render_job_persists_job_scenes_quota_and_queue(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service, queue = build_service(db_session)
+
+    job = service.create_render_job(user.id, create_request())
+
+    render_job_count = db_session.scalar(select(func.count()).select_from(db_models.RenderJob))
+    scene_count = db_session.scalar(select(func.count()).select_from(db_models.RenderScene))
+    ledger_count = db_session.scalar(
+        select(func.count()).select_from(db_models.DailyQuotaLedger)
+    )
+    ledger = db_session.scalar(select(db_models.DailyQuotaLedger))
+
+    assert render_job_count == 1
+    assert scene_count == 2
+    assert ledger_count == 1
+    assert ledger is not None
+    assert ledger.render_job_id == job.id
+    assert queue.enqueued_job_ids == [job.id]
+    assert job.user_id == user.id
+    assert job.status == RenderJobStatus.STRUCTURE_READY
+    assert job.floor_plan_snapshot is not None
+    assert job.floor_plan_snapshot.source_plan_id == "kjl-sz-sunshine-a2"
+    assert job.structure_snapshot is not None
+    assert job.structure_snapshot.rooms
+    assert job.style_template is not None
+    assert job.style_template.code == "modern_minimal"
+    assert room_types(job.scenes) == ["living_room", "master_bedroom"]
+    assert [scene.status for scene in job.scenes] == [
+        RenderSceneStatus.PENDING,
+        RenderSceneStatus.PENDING,
+    ]
+    assert job.completed_scene_count == 0
+    assert job.failed_scene_count == 0
+
+
+def test_create_render_job_reuses_existing_snapshots(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    FloorPlanService(db_session=db_session, adapter=MockKujialeAdapter()).create_snapshots(
+        "kjl-sz-sunshine-a2"
+    )
+    service, _ = build_service(db_session)
+
+    job = service.create_render_job(user.id, create_request())
+
+    floorplan_count = db_session.scalar(
+        select(func.count()).select_from(db_models.FloorPlanSnapshot)
+    )
+    structure_count = db_session.scalar(
+        select(func.count()).select_from(db_models.StructureSnapshot)
+    )
+
+    assert floorplan_count == 1
+    assert structure_count == 1
+    assert job.floor_plan_snapshot is not None
+    assert job.floor_plan_snapshot.source_plan_id == "kjl-sz-sunshine-a2"
+
+
+def test_get_render_job_returns_nested_assets_and_scene_counts(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service, _ = build_service(db_session)
+    created = service.create_render_job(user.id, create_request())
+    scenes = db_session.scalars(
+        select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == created.id)
+    ).all()
+    scenes[0].status = RenderSceneStatus.SUCCEEDED.value
+    scenes[1].status = RenderSceneStatus.FAILED.value
+    scenes[1].failure_reason = "渲染供应商超时"
+    db_session.add(
+        db_models.RenderAsset(
+            id="asset-001",
+            render_scene_id=scenes[0].id,
+            image_url="https://example.test/render.jpg",
+            width=1024,
+            height=768,
+            provider_request_id="provider-001",
+        )
+    )
+    db_session.commit()
+
+    job = service.get_render_job(user.id, created.id)
+
+    assert job.id == created.id
+    assert job.completed_scene_count == 1
+    assert job.failed_scene_count == 1
+    assert job.scenes[0].assets[0].image_url == "https://example.test/render.jpg"
+    assert job.scenes[1].failure_reason == "渲染供应商超时"
+
+
+def test_create_render_job_rejects_when_quota_is_exceeded(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service, _ = build_service(db_session, daily_limit=0)
+
+    with pytest.raises(QuotaExceededError):
+        service.create_render_job(user.id, create_request())
+
+    render_job_count = db_session.scalar(select(func.count()).select_from(db_models.RenderJob))
+    assert render_job_count == 0
+
+
+def test_create_render_job_rejects_unavailable_style_template(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    seed_default_style_templates(db_session)
+    disabled_template = db_session.get(db_models.StyleTemplate, "style-modern-minimal")
+    assert disabled_template is not None
+    disabled_template.enabled = False
+    db_session.commit()
+    service, _ = build_service(db_session)
+
+    with pytest.raises(StyleTemplateUnavailableError):
+        service.create_render_job(user.id, create_request())
+
+    with pytest.raises(StyleTemplateUnavailableError):
+        service.create_render_job(
+            user.id,
+            create_request(style_template_id="not-found"),
+        )
+
+
+def test_create_render_job_raises_floorplan_not_found(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service, _ = build_service(db_session)
+
+    with pytest.raises(FloorPlanNotFoundError):
+        service.create_render_job(user.id, create_request(plan_id="not-found"))
+
+
+def test_get_render_job_raises_not_found_for_unknown_or_other_user_job(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    other_user = db_models.User(id="user-002", openid="mock-openid-002")
+    db_session.add(other_user)
+    db_session.commit()
+    service, _ = build_service(db_session)
+    created = service.create_render_job(user.id, create_request())
+
+    with pytest.raises(RenderJobNotFoundError):
+        service.get_render_job(user.id, "not-found")
+
+    with pytest.raises(RenderJobNotFoundError):
+        service.get_render_job(other_user.id, created.id)

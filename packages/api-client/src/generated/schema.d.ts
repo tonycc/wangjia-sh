@@ -809,7 +809,9 @@ export interface operations {
     create_render_job_api_v1_render_jobs_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Mock-User-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -842,7 +844,9 @@ export interface operations {
     get_render_job_api_v1_render_jobs__job_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Mock-User-Id"?: string | null;
+            };
             path: {
                 job_id: string;
             };
