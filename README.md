@@ -42,4 +42,4 @@ npm run dev:admin
 
 ## 执行约束
 
-开发任务必须遵循 `agent.md` 和 `docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md`，按实施计划逐个任务推进，并在验证后更新任务状态。
+开发任务必须遵循 `AGENTS.md` 和 `docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md`，按实施计划逐个任务推进，并在验证后更新任务状态。
