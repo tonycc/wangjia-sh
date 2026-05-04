@@ -1,0 +1,70 @@
+from collections.abc import Generator
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.db.base import Base
+from app.db.session import get_db_session
+from app.main import app
+
+
+@pytest.fixture
+def client() -> Generator[TestClient, None, None]:
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+    def override_db_session() -> Generator[Session, None, None]:
+        session = session_factory()
+        try:
+            yield session
+        finally:
+            session.close()
+
+    app.dependency_overrides[get_db_session] = override_db_session
+    try:
+        yield TestClient(app)
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_search_floorplans_route_returns_stable_mock_results(client: TestClient) -> None:
+    response = client.get(
+        "/api/v1/floorplans/search",
+        params={"city": "深圳", "community": "阳光花园"},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert [item["plan_id"] for item in payload] == [
+        "kjl-sz-sunshine-a2",
+        "kjl-sz-sunshine-b1",
+    ]
+
+
+def test_create_floorplan_snapshot_route_returns_snapshots(client: TestClient) -> None:
+    response = client.post("/api/v1/floorplans/kjl-sz-sunshine-a2/snapshots")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["floor_plan_snapshot"]["source_plan_id"] == "kjl-sz-sunshine-a2"
+    assert (
+        payload["structure_snapshot"]["floor_plan_snapshot_id"]
+        == payload["floor_plan_snapshot"]["id"]
+    )
+    assert payload["structure_snapshot"]["rooms"]
+
+
+def test_create_floorplan_snapshot_route_returns_404_for_unknown_plan(
+    client: TestClient,
+) -> None:
+    response = client.post("/api/v1/floorplans/not-found/snapshots")
+
+    assert response.status_code == 404
