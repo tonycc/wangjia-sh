@@ -7,6 +7,7 @@ def test_openapi_contains_core_mvp_paths() -> None:
     expected_paths = {
         "/api/v1/auth/mock-wechat-login",
         "/api/v1/users/me/phone",
+        "/api/v1/quotas/me/today",
         "/api/v1/floorplans/search",
         "/api/v1/floorplans/{plan_id}/snapshots",
         "/api/v1/style-templates",

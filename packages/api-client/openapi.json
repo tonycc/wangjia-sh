@@ -75,15 +75,33 @@
         ],
         "summary": "Bind Phone",
         "operationId": "bind_phone_api_v1_users_me_phone_post",
+        "parameters": [
+          {
+            "name": "X-Mock-User-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Mock-User-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/BindPhoneRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -127,6 +145,55 @@
                   },
                   "type": "array",
                   "title": "Response List Admin Users Api V1 Admin Users Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/quotas/me/today": {
+      "get": {
+        "tags": [
+          "quotas"
+        ],
+        "summary": "Get My Today Quota",
+        "operationId": "get_my_today_quota_api_v1_quotas_me_today_get",
+        "parameters": [
+          {
+            "name": "X-Mock-User-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Mock-User-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotaSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -966,6 +1033,29 @@
           "openid"
         ],
         "title": "MockWechatLoginRequest"
+      },
+      "QuotaSummary": {
+        "properties": {
+          "daily_limit": {
+            "type": "integer",
+            "title": "Daily Limit"
+          },
+          "used": {
+            "type": "integer",
+            "title": "Used"
+          },
+          "remaining": {
+            "type": "integer",
+            "title": "Remaining"
+          }
+        },
+        "type": "object",
+        "required": [
+          "daily_limit",
+          "used",
+          "remaining"
+        ],
+        "title": "QuotaSummary"
       },
       "RenderAsset": {
         "properties": {

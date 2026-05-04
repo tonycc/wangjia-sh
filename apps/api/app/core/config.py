@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     object_storage_bucket: str = "ai-interior-local"
     kujiale_mode: str = "mock"
     ai_renderer_mode: str = "mock"
+    daily_free_quota: int = 1
 
     model_config = SettingsConfigDict(env_prefix="AI_INTERIOR_", env_file=".env")
 
