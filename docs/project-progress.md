@@ -1,13 +1,13 @@
 # 项目进度报告
 
-- 更新时间: 2026-05-03
+- 更新时间: 2026-05-04
 - 当前分支: `main`
-- 进度基线提交: `0239ab6 Add database models and initial migration`
+- 进度基线提交: 待提交（任务 6 已在工作区完成）
 - 进度口径: 以 `docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md` 为准。
 
 ## 总体状态
 
-当前项目已完成 `任务 0` 到 `任务 3`，共完成 4 / 16 个计划任务。项目已从产品原型阶段进入后端基础设施与领域核心建设阶段。
+当前项目已完成 `任务 0` 到 `任务 6`，共完成 7 / 16 个计划任务。项目已从用户身份和每日额度阶段推进到风格模板阶段。
 
 已完成内容主要包括:
 
@@ -15,8 +15,11 @@
 - Monorepo 基础结构、FastAPI 健康检查、本地 Docker compose、前端 workspace package。
 - 后端 API schema、OpenAPI 契约、TypeScript API client 生成流程和共享业务常量。
 - SQLAlchemy 核心数据模型、Alembic 配置和初始迁移。
+- 模拟酷家乐适配器、户型搜索服务、户型快照与结构快照持久化、户型 API 路由实现。
+- 模拟微信登录、手机号绑定、今日额度查询和额度扣减服务。
+- 三个默认风格模板、风格模板启用过滤、公开列表接口和管理端更新接口。
 
-当前尚未跑通业务闭环。任务 2 中的 API 路由目前用于 OpenAPI 契约声明，实际业务行为仍返回 `501 Not Implemented`，将在后续任务中逐步实现。
+当前尚未跑通业务闭环。户型搜索、快照、用户身份、额度和风格模板能力已具备模拟实现；渲染任务、worker 和线索流程仍将在后续任务中逐步实现。
 
 ## 已完成任务
 
@@ -121,6 +124,85 @@ AI_INTERIOR_DATABASE_URL=sqlite:////private/tmp/wangjia-sh-task3-merged-upgrade.
 
 结果: 后端测试通过，`9 passed`；Alembic 临时库迁移验证通过。
 
+### 任务 4: 实现模拟酷家乐适配器与快照流程
+
+状态: 已完成。
+
+产出:
+
+- `KujialeAdapter` 协议。
+- 确定性的 `MockKujialeAdapter`，包含深圳阳光花园两个模拟户型。
+- 模拟结构 mesh，包含 `roomInfoList`、`wallProfile`、`holeInfoList` 和 `elementMeshInfoList`。
+- `FloorPlanService`，支持户型搜索、户型快照和结构快照持久化。
+- `GET /api/v1/floorplans/search` 实际 mock 搜索实现。
+- `POST /api/v1/floorplans/{plan_id}/snapshots` 实际快照创建实现。
+- 适配器、服务和路由测试。
+
+验证:
+
+```sh
+cd apps/api
+uv run pytest tests/test_health.py tests/domains/test_render_status.py tests/api/test_openapi_contract.py tests/db/test_models.py tests/integrations/test_kujiale_mock.py tests/domains/test_floorplan_service.py tests/api/test_floorplan_routes.py -v
+uv run ruff check app/domains/floorplans/router.py app/domains/floorplans/service.py app/integrations/kujiale tests/integrations/test_kujiale_mock.py tests/domains/test_floorplan_service.py tests/api/test_floorplan_routes.py
+```
+
+结果: 后端任务 4 验证集合通过，`21 passed`；任务 4 涉及文件的 Ruff 检查通过。
+
+### 任务 5: 实现用户身份与每日额度
+
+状态: 已完成。
+
+产出:
+
+- `daily_free_quota` 配置和 `.env.example` 示例。
+- `UserService`，支持模拟微信登录、用户复用和手机号绑定。
+- `QuotaService`，支持今日额度查询、渲染任务额度扣减、超额拒绝和同一渲染任务 ID 幂等扣减。
+- `POST /api/v1/auth/mock-wechat-login` 实际 mock 登录实现。
+- `POST /api/v1/users/me/phone` 实际手机号绑定实现，MVP 使用 `X-Mock-User-Id` header。
+- `GET /api/v1/quotas/me/today` 今日额度查询接口。
+- OpenAPI 导出结果和 `packages/api-client` 生成类型同步更新。
+- 用户服务、额度服务和用户/额度路由测试。
+
+验证:
+
+```sh
+cd apps/api
+uv run pytest tests/test_health.py tests/domains/test_render_status.py tests/api/test_openapi_contract.py tests/db/test_models.py tests/integrations/test_kujiale_mock.py tests/domains/test_floorplan_service.py tests/api/test_floorplan_routes.py tests/domains/test_user_service.py tests/domains/test_quota_service.py tests/api/test_user_quota_routes.py -v
+uv run ruff check app/core/config.py app/domains/users app/domains/quotas app/main.py tests/domains/test_user_service.py tests/domains/test_quota_service.py tests/api/test_user_quota_routes.py
+
+cd ../../packages/api-client
+npm run typecheck
+```
+
+结果: 后端任务 5 验证集合通过，`36 passed`；任务 5 涉及文件的 Ruff 检查通过；API client 类型检查通过。
+
+### 任务 6: 实现风格模板
+
+状态: 已完成。
+
+产出:
+
+- `DEFAULT_STYLE_TEMPLATES` 初始模板数据，包含 `modern_minimal`、`warm_wood` 和 `light_luxury`。
+- `seed_default_style_templates` 幂等种子写入，保留管理端已有修改。
+- `StyleTemplateService`，支持启用模板过滤、管理端字段更新和不存在模板错误。
+- `GET /api/v1/style-templates` 实际公开列表接口，只返回启用模板。
+- `PATCH /api/v1/admin/style-templates/{template_id}` 实际管理端更新接口，支持更新名称、描述、启用状态和 `prompt_config`。
+- OpenAPI 导出结果和 `packages/api-client` 生成类型同步检查。
+- 风格模板领域层和路由层测试。
+
+验证:
+
+```sh
+cd apps/api
+uv run pytest tests/domains/test_style_templates.py tests/api/test_style_template_routes.py tests/api/test_openapi_contract.py -v
+uv run ruff check app/domains/styles tests/domains/test_style_templates.py tests/api/test_style_template_routes.py
+
+cd ../../packages/api-client
+npm run typecheck
+```
+
+结果: 后端任务 6 范围测试通过，`13 passed`；任务 6 涉及文件的 Ruff 检查通过；API client 类型检查通过。
+
 ## 当前环境问题
 
 - Docker daemon 未运行，暂时无法启动 `infra/docker/docker-compose.local.yml` 中的 PostgreSQL、Redis 和 MinIO。
@@ -129,14 +211,8 @@ AI_INTERIOR_DATABASE_URL=sqlite:////private/tmp/wangjia-sh-task3-merged-upgrade.
 
 ## 下一步
 
-下一项任务是 `任务 4: 实现模拟酷家乐适配器与快照流程`。
+下一项任务是 `任务 7: 实现渲染任务状态机`。
 
-按 `agent.md` 要求，开始任务 4 前必须先制定任务级开发计划，并继续按以下顺序执行:
+按 `AGENTS.md` 要求，开始任务 7 前必须先创建独立任务级实施计划，并在主实施计划中关联。
 
-1. 定义 `KujialeAdapter` 协议。
-2. 实现确定性的 mock 酷家乐适配器。
-3. 实现户型搜索与快照服务。
-4. 接入户型相关 API 路由。
-5. 添加并运行 mock 适配器测试。
-
-任务 4 不应提前实现用户登录、额度扣减、渲染状态机或 worker 流水线。
+任务 7 应继续按主实施计划推进渲染任务状态机，不应提前实现 worker 流水线、AI 渲染回调或前端流程。

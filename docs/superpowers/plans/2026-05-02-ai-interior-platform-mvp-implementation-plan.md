@@ -167,6 +167,8 @@ API request / response 类型不在 `shared-contracts` 中手写维护。它们�
 
 ### 任务 0: 产品原型与页面字段确认
 
+状态: 已完成
+
 **文件:**
 
 - 新增: `docs/product/prototypes/wechat-miniapp-prototype.md`
@@ -271,6 +273,8 @@ HTML 原型只用于产品评审，不作为正式前端实现代码。
 
 ### 任务 1: 初始化 Monorepo 与开发工具
 
+状态: 已完成
+
 **文件:**
 
 - 新增: `apps/api/pyproject.toml`
@@ -334,6 +338,8 @@ uv run pytest tests/test_health.py -v
 预期: 健康检查测试 通过。
 
 ### 任务 2: 定义 API Schema 与生成式客户端
+
+状态: 已完成
 
 **文件:**
 
@@ -433,6 +439,8 @@ npm run typecheck
 
 ### 任务 3: 实现数据库模型与迁移
 
+状态: 已完成
+
 **文件:**
 
 - 新增: `apps/api/app/db/base.py`
@@ -506,16 +514,22 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 ### 任务 4: 实现模拟酷家乐适配器与快照流程
 
+状态: 已完成
+
+任务级实施计划: [2026-05-04-task-4-kujiale-mock-snapshots-implementation-plan.md](2026-05-04-task-4-kujiale-mock-snapshots-implementation-plan.md)
+
 **文件:**
 
 - 新增: `apps/api/app/integrations/kujiale/base.py`
 - 新增: `apps/api/app/integrations/kujiale/mock.py`
 - 新增: `apps/api/app/integrations/kujiale/schemas.py`
 - 新增: `apps/api/app/domains/floorplans/service.py`
-- 新增: `apps/api/app/domains/floorplans/router.py`
+- 修改: `apps/api/app/domains/floorplans/router.py`
 - 新增: `apps/api/tests/integrations/test_kujiale_mock.py`
+- 新增: `apps/api/tests/domains/test_floorplan_service.py`
+- 新增: `apps/api/tests/api/test_floorplan_routes.py`
 
-- [ ] **步骤 1: 定义 `KujialeAdapter` 协议**
+- [x] **步骤 1: 定义 `KujialeAdapter` 协议**
 
 定义方法:
 
@@ -523,7 +537,7 @@ uv run alembic revision --autogenerate -m "create core tables"
 - `get_floorplan(plan_id) -> KujialeFloorPlanDetail`
 - `get_structure_mesh(plan_id) -> KujialeStructureMesh`
 
-- [ ] **步骤 2: 实现模拟适配器**
+- [x] **步骤 2: 实现模拟适配器**
 
 返回确定性的模拟数据，包含:
 
@@ -532,7 +546,7 @@ uv run alembic revision --autogenerate -m "create core tables"
 - 两个户型
 - 一个结构 mesh，包含 rooms、walls、openings 和 element mesh summary
 
-- [ ] **步骤 3: 实现户型服务**
+- [x] **步骤 3: 实现户型服务**
 
 实现服务方法:
 
@@ -540,28 +554,41 @@ uv run alembic revision --autogenerate -m "create core tables"
 - `create_floorplan_snapshot`
 - `create_structure_snapshot`
 
-- [ ] **步骤 4: 添加 API 路由**
+- [x] **步骤 4: 添加 API 路由**
 
 添加路由:
 
 - `GET /api/v1/floorplans/search`
 - `POST /api/v1/floorplans/{plan_id}/snapshots`
 
-- [ ] **步骤 5: 测试模拟适配器**
+- [x] **步骤 5: 测试模拟适配器**
 
 验证模拟搜索 返回稳定的 plan ID，且 mesh 响应包含 `roomInfoList`、`wallProfile`、`holeInfoList` 和 `elementMeshInfoList`。
 
 ### 任务 5: 实现用户身份与每日额度
 
+状态: 已完成
+
+任务级实施计划: [2026-05-04-task-5-user-identity-daily-quota-implementation-plan.md](2026-05-04-task-5-user-identity-daily-quota-implementation-plan.md)
+
 **文件:**
 
-- 新增: `apps/api/app/domains/users/router.py`
+- 修改: `apps/api/app/core/config.py`
+- 修改: `.env.example`
+- 修改: `apps/api/app/domains/users/router.py`
 - 新增: `apps/api/app/domains/users/service.py`
+- 新增: `apps/api/app/domains/quotas/router.py`
 - 新增: `apps/api/app/domains/quotas/service.py`
 - 新增: `apps/api/app/domains/quotas/schemas.py`
+- 修改: `apps/api/app/main.py`
+- 修改: `apps/api/tests/api/test_openapi_contract.py`
+- 生成: `packages/api-client/openapi.json`
+- 生成: `packages/api-client/src/generated/schema.d.ts`
+- 测试: `apps/api/tests/domains/test_user_service.py`
 - 测试: `apps/api/tests/domains/test_quota_service.py`
+- 测试: `apps/api/tests/api/test_user_quota_routes.py`
 
-- [ ] **步骤 1: 实现模拟微信登录接口**
+- [x] **步骤 1: 实现模拟微信登录接口**
 
 MVP 本地模式创建:
 
@@ -569,25 +596,25 @@ MVP 本地模式创建:
 - 请求: `{"openid":"mock-openid-001"}`
 - 响应: 用户 ID 和 session token
 
-- [ ] **步骤 2: 实现手机号绑定接口**
+- [x] **步骤 2: 实现手机号绑定接口**
 
 创建:
 
 - `POST /api/v1/users/me/phone`
 - 请求: `{"phone":"13800000000"}`
 
-- [ ] **步骤 3: 实现额度读取接口**
+- [x] **步骤 3: 实现额度读取接口**
 
 创建:
 
 - `GET /api/v1/quotas/me/today`
 - response 包含 `daily_limit`、`used` 和 `remaining`
 
-- [ ] **步骤 4: 实现额度扣减服务**
+- [x] **步骤 4: 实现额度扣减服务**
 
 通过写入 PostgreSQL 中的 `DailyQuotaLedger` 扣减额度。当剩余额度为 0 时必须拒绝扣减。
 
-- [ ] **步骤 5: 测试额度行为**
+- [x] **步骤 5: 测试额度行为**
 
 编写测试覆盖:
 
@@ -598,14 +625,18 @@ MVP 本地模式创建:
 
 ### 任务 6: 实现风格模板
 
+状态: 已完成
+
+任务级实施计划: [2026-05-04-task-6-style-templates-implementation-plan.md](2026-05-04-task-6-style-templates-implementation-plan.md)
+
 **文件:**
 
-- 新增: `apps/api/app/domains/styles/router.py`
+- 修改: `apps/api/app/domains/styles/router.py`
 - 新增: `apps/api/app/domains/styles/service.py`
 - 新增: `apps/api/app/domains/styles/seed.py`
 - 测试: `apps/api/tests/domains/test_style_templates.py`
 
-- [ ] **步骤 1: 定义初始模板**
+- [x] **步骤 1: 定义初始模板**
 
 初始化三个模板:
 
@@ -613,7 +644,7 @@ MVP 本地模式创建:
 - `warm_wood`
 - `light_luxury`
 
-- [ ] **步骤 2: 添加公开列表接口**
+- [x] **步骤 2: 添加公开列表接口**
 
 创建:
 
@@ -621,7 +652,7 @@ MVP 本地模式创建:
 
 只返回启用状态的模板。
 
-- [ ] **步骤 3: 添加管理端更新接口**
+- [x] **步骤 3: 添加管理端更新接口**
 
 创建:
 
@@ -629,11 +660,13 @@ MVP 本地模式创建:
 
 允许更新名称、描述、启用状态和 prompt/config JSON。
 
-- [ ] **步骤 4: 测试启用状态过滤**
+- [x] **步骤 4: 测试启用状态过滤**
 
 验证停用模板不会从小程序侧接口返回。
 
 ### 任务 7: 实现渲染任务状态机
+
+状态: 未开始（下一项）
 
 **文件:**
 
@@ -695,6 +728,8 @@ MVP 本地模式创建:
 
 ### 任务 8: 实现 Celery Worker 与模拟 AI 渲染
 
+状态: 未开始
+
 **文件:**
 
 - 新增: `apps/api/app/workers/celery_app.py`
@@ -740,6 +775,8 @@ MVP 本地模式创建:
 
 ### 任务 9: 实现咨询线索提交
 
+状态: 未开始
+
 **文件:**
 
 - 新增: `apps/api/app/domains/leads/router.py`
@@ -781,6 +818,8 @@ MVP 本地模式创建:
 
 ### 任务 10: 构建微信小程序模拟流程
 
+状态: 未开始
+
 **文件:**
 
 - 新增: `apps/wechat-miniapp/miniprogram/services/api.ts`
@@ -819,6 +858,8 @@ MVP 本地模式创建:
 
 ### 任务 11: 构建 Vue 管理端 MVP
 
+状态: 未开始
+
 **文件:**
 
 - 新增: `apps/admin-web/src/api/client.ts`
@@ -852,6 +893,8 @@ MVP 本地模式创建:
 
 ### 任务 12: 添加管理端重试与人工恢复能力
 
+状态: 未开始
+
 **文件:**
 
 - 修改: `apps/api/app/domains/rendering/router.py`
@@ -881,6 +924,8 @@ MVP 本地模式创建:
 
 ### 任务 13: 添加存储抽象
 
+状态: 未开始
+
 **文件:**
 
 - 新增: `apps/api/app/core/storage.py`
@@ -909,6 +954,8 @@ MVP 本地模式创建:
 通过存储接口保存酷家乐原始响应和模拟渲染产物。
 
 ### 任务 14: 添加可观测性与运维护栏
+
+状态: 未开始
 
 **文件:**
 
@@ -942,6 +989,8 @@ MVP 本地模式创建:
 暴露 `GET /internal/metrics`，在本地 MVP 格式中返回进程健康和队列相关计数。
 
 ### 任务 15: 端到端 Demo 与文档
+
+状态: 未开始
 
 **文件:**
 
