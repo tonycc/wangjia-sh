@@ -1,0 +1,95 @@
+:root {
+  color: #202722;
+  background: #f4f6f1;
+  font-family:
+    Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 1120px;
+  margin: 0;
+  background: #f4f6f1;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.page-title {
+  margin: 0;
+  color: #202722;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.page-subtitle {
+  margin-top: 6px;
+  color: #667166;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 18px 0;
+}
+
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.metric-card {
+  min-height: 112px;
+  padding: 18px;
+  background: #ffffff;
+  border: 1px solid #dde5d9;
+  border-radius: 8px;
+}
+
+.metric-label {
+  color: #667166;
+  font-size: 13px;
+}
+
+.metric-value {
+  margin-top: 14px;
+  color: #1f6f52;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.content-panel {
+  padding: 18px;
+  background: #ffffff;
+  border: 1px solid #dde5d9;
+  border-radius: 8px;
+}
+
+.muted {
+  color: #667166;
+}
+
+.code-text {
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 12px;
+  word-break: break-all;
+}

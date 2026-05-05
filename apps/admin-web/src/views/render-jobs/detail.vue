@@ -1,0 +1,240 @@
+<template>
+  <section>
+    <div class="toolbar">
+      <div>
+        <h1 class="page-title">渲染任务详情</h1>
+        <div class="page-subtitle">查看任务、户型、风格、场景和渲染资产。</div>
+      </div>
+      <el-button @click="goBack">返回列表</el-button>
+    </div>
+
+    <el-alert v-if="errorMessage" :title="errorMessage" type="warning" show-icon :closable="false" class="detail-alert" />
+
+    <div v-if="job" class="detail-grid">
+      <div class="content-panel">
+        <div class="panel-title">基础信息</div>
+        <el-descriptions :column="1" border>
+          <el-descriptions-item label="任务 ID">
+            <span class="code-text">{{ job.id }}</span>
+          </el-descriptions-item>
+          <el-descriptions-item label="用户 ID">
+            <span class="code-text">{{ job.user_id }}</span>
+          </el-descriptions-item>
+          <el-descriptions-item label="状态">
+            <el-tag :type="getStatusType(job.status)" effect="plain">{{ getStatusText(job.status) }}</el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="完成 / 失败">
+            {{ job.completed_scene_count }} / {{ job.failed_scene_count }}
+          </el-descriptions-item>
+          <el-descriptions-item label="失败摘要">{{ job.failure_summary || "无" }}</el-descriptions-item>
+        </el-descriptions>
+      </div>
+
+      <div class="content-panel">
+        <div class="panel-title">户型与风格</div>
+        <el-descriptions :column="1" border>
+          <el-descriptions-item label="户型">
+            {{ job.floor_plan_snapshot?.community_name ?? "未返回" }} · {{ job.floor_plan_snapshot?.name ?? "未返回" }}
+          </el-descriptions-item>
+          <el-descriptions-item label="面积">
+            {{ job.floor_plan_snapshot?.area_square_meters ?? "-" }}㎡
+          </el-descriptions-item>
+          <el-descriptions-item label="房间">
+            {{ job.floor_plan_snapshot?.room_summary ?? "未返回" }}
+          </el-descriptions-item>
+          <el-descriptions-item label="结构摘要">
+            房间 {{ job.structure_snapshot?.rooms?.length ?? 0 }} / 墙体 {{ job.structure_snapshot?.walls?.length ?? 0 }} / 门窗 {{ job.structure_snapshot?.openings?.length ?? 0 }}
+          </el-descriptions-item>
+          <el-descriptions-item label="风格">{{ job.style_template?.name ?? "未返回" }}</el-descriptions-item>
+        </el-descriptions>
+      </div>
+    </div>
+
+    <div class="content-panel detail-section">
+      <div class="panel-title">场景列表</div>
+      <el-table :data="job?.scenes ?? []" empty-text="暂无场景" stripe>
+        <el-table-column prop="room_type" label="房间" width="140" />
+        <el-table-column label="状态" width="120">
+          <template #default="{ row }">
+            <el-tag :type="getSceneStatusType(row.status)" effect="plain">{{ getSceneStatusText(row.status) }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="资产数" width="90">
+          <template #default="{ row }">{{ row.assets?.length ?? 0 }}</template>
+        </el-table-column>
+        <el-table-column label="失败原因" min-width="180">
+          <template #default="{ row }">{{ row.failure_reason || "无" }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="130">
+          <template #default="{ row }">
+            <el-button
+              link
+              type="primary"
+              :disabled="row.status !== 'FAILED'"
+              :loading="retryingSceneId === row.id"
+              @click="handleRetry(row.id)"
+            >
+              重试
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
+
+    <div class="content-panel detail-section">
+      <div class="panel-title">渲染资产</div>
+      <el-table :data="assets" empty-text="暂无资产" stripe>
+        <el-table-column label="资产 ID" min-width="220">
+          <template #default="{ row }">
+            <span class="code-text">{{ row.id }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="尺寸" width="120">
+          <template #default="{ row }">{{ row.width }} × {{ row.height }}</template>
+        </el-table-column>
+        <el-table-column label="图片地址" min-width="260">
+          <template #default="{ row }">
+            <span class="code-text">{{ row.image_url }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="Provider Request" min-width="180">
+          <template #default="{ row }">{{ row.provider_request_id || "无" }}</template>
+        </el-table-column>
+      </el-table>
+    </div>
+  </section>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, ref } from "vue";
+import { useRouter } from "vue-router";
+
+import {
+  getAdminRenderJob,
+  getErrorMessage,
+  retryRenderScene,
+  type RenderAsset,
+  type RenderJob,
+  type RenderJobStatus,
+  type RenderSceneStatus,
+} from "../../api/client";
+
+const props = defineProps<{
+  jobId: string;
+}>();
+
+const router = useRouter();
+const job = ref<RenderJob | null>(null);
+const errorMessage = ref("");
+const retryingSceneId = ref("");
+
+const assets = computed<RenderAsset[]>(() => (job.value?.scenes ?? []).flatMap((scene) => scene.assets ?? []));
+
+function getStatusText(status: RenderJobStatus): string {
+  const textMap: Record<RenderJobStatus, string> = {
+    CREATED: "已创建",
+    EXPIRED: "已过期",
+    FAILED: "失败",
+    PARTIAL_READY: "部分成功",
+    PLAN_RESOLVED: "户型已解析",
+    RENDERING: "生成中",
+    STRUCTURE_READY: "结构就绪",
+    SUCCEEDED: "成功",
+  };
+  return textMap[status];
+}
+
+function getStatusType(status: RenderJobStatus): "danger" | "info" | "primary" | "success" | "warning" {
+  if (status === "SUCCEEDED") {
+    return "success";
+  }
+  if (status === "FAILED" || status === "EXPIRED") {
+    return "danger";
+  }
+  if (status === "PARTIAL_READY") {
+    return "warning";
+  }
+  if (status === "RENDERING") {
+    return "primary";
+  }
+  return "info";
+}
+
+function getSceneStatusText(status: RenderSceneStatus): string {
+  const textMap: Record<RenderSceneStatus, string> = {
+    FAILED: "失败",
+    PENDING: "等待中",
+    RENDERING: "生成中",
+    SUCCEEDED: "成功",
+  };
+  return textMap[status];
+}
+
+function getSceneStatusType(status: RenderSceneStatus): "danger" | "info" | "primary" | "success" {
+  if (status === "SUCCEEDED") {
+    return "success";
+  }
+  if (status === "FAILED") {
+    return "danger";
+  }
+  if (status === "RENDERING") {
+    return "primary";
+  }
+  return "info";
+}
+
+function goBack(): void {
+  void router.push("/render-jobs");
+}
+
+async function loadJob(): Promise<void> {
+  errorMessage.value = "";
+
+  try {
+    job.value = await getAdminRenderJob(props.jobId);
+  } catch (error) {
+    job.value = null;
+    errorMessage.value = getErrorMessage(error, "渲染任务详情加载失败");
+  }
+}
+
+async function handleRetry(sceneId: string): Promise<void> {
+  retryingSceneId.value = sceneId;
+  errorMessage.value = "";
+
+  try {
+    await retryRenderScene(sceneId);
+    await loadJob();
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error, "场景重试失败");
+  } finally {
+    retryingSceneId.value = "";
+  }
+}
+
+onMounted(() => {
+  void loadJob();
+});
+</script>
+
+<style scoped>
+.detail-alert {
+  margin-bottom: 14px;
+}
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.detail-section {
+  margin-top: 16px;
+}
+
+.panel-title {
+  margin-bottom: 14px;
+  font-size: 16px;
+  font-weight: 700;
+}
+</style>

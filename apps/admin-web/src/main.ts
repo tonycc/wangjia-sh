@@ -1,14 +1,9 @@
-import { createApp, h } from "vue";
+import { createApp } from "vue";
 import ElementPlus from "element-plus";
 import "element-plus/dist/index.css";
 
-const AppShell = {
-  render() {
-    return h("main", { class: "admin-shell" }, [
-      h("h1", "AI 装修渲染平台管理端"),
-      h("p", "MVP 管理端工程骨架已初始化。"),
-    ]);
-  },
-};
+import App from "./app.vue";
+import router from "./router";
+import "./styles.css";
 
-createApp(AppShell).use(ElementPlus).mount("#app");
+createApp(App).use(router).use(ElementPlus).mount("#app");
