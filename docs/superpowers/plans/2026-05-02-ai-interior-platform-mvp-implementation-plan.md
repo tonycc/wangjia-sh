@@ -731,18 +731,22 @@ MVP 本地模式创建:
 
 ### 任务 8: 实现 Celery Worker 与模拟 AI 渲染
 
-状态: 未开始（下一项）
+状态: 已完成
+
+任务级实施计划: [2026-05-04-task-8-celery-mock-ai-rendering-implementation-plan.md](2026-05-04-task-8-celery-mock-ai-rendering-implementation-plan.md)
 
 **文件:**
 
 - 新增: `apps/api/app/workers/celery_app.py`
 - 新增: `apps/api/app/workers/tasks.py`
 - 新增: `apps/api/app/domains/rendering/pipeline.py`
+- 新增: `apps/api/app/integrations/ai_render/__init__.py`
 - 新增: `apps/api/app/integrations/ai_render/base.py`
 - 新增: `apps/api/app/integrations/ai_render/mock.py`
+- 新增: `apps/api/app/workers/__init__.py`
 - 测试: `apps/api/tests/workers/test_mock_render_pipeline.py`
 
-- [ ] **步骤 1: 配置 Celery**
+- [x] **步骤 1: 配置 Celery**
 
 使用 Redis broker，并配置队列:
 
@@ -752,7 +756,7 @@ MVP 本地模式创建:
 - `ai`
 - `quality`
 
-- [ ] **步骤 2: 实现模拟 AI 适配器**
+- [x] **步骤 2: 实现模拟 AI 适配器**
 
 为每个场景返回确定性的模拟图片资产元数据:
 
@@ -761,7 +765,7 @@ MVP 本地模式创建:
 - height
 - provider request ID
 
-- [ ] **步骤 3: 实现渲染流水线**
+- [x] **步骤 3: 实现渲染流水线**
 
 流水线阶段:
 
@@ -772,13 +776,13 @@ MVP 本地模式创建:
 - 写入 `RenderAsset`
 - 标记 job 为 `PARTIAL_READY` 或 `SUCCEEDED`
 
-- [ ] **步骤 4: 添加部分成功测试**
+- [x] **步骤 4: 添加部分成功测试**
 
 配置模拟 AI 让一个场景失败、一个场景成功。验证 job 变为 `PARTIAL_READY`，存在一个 asset，且失败场景有失败原因。
 
 ### 任务 9: 实现咨询线索提交
 
-状态: 未开始
+状态: 未开始（下一项）
 
 **文件:**
 

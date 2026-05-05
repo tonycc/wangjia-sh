@@ -1,13 +1,13 @@
 # 项目进度报告
 
-- 更新时间: 2026-05-04
+- 更新时间: 2026-05-05
 - 当前分支: `main`
-- 进度基线提交: 待提交（任务 7 已在工作区完成）
+- 进度基线提交: 待提交（任务 8 已在工作区完成）
 - 进度口径: 以 `docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md` 为准。
 
 ## 总体状态
 
-当前项目已完成 `任务 0` 到 `任务 7`，共完成 8 / 16 个计划任务。项目已从风格模板阶段推进到渲染任务状态机阶段。
+当前项目已完成 `任务 0` 到 `任务 8`，共完成 9 / 16 个计划任务。项目已从渲染任务状态机阶段推进到 worker 模拟渲染阶段。
 
 已完成内容主要包括:
 
@@ -19,8 +19,9 @@
 - 模拟微信登录、手机号绑定、今日额度查询和额度扣减服务。
 - 三个默认风格模板、风格模板启用过滤、公开列表接口和管理端更新接口。
 - 渲染任务状态机、渲染任务创建服务、初始场景创建、额度扣减串联和任务轮询接口。
+- Celery worker 骨架、模拟 AI 渲染适配器、渲染流水线、成功/部分成功/失败状态汇总和模拟资产写入。
 
-当前尚未跑通业务闭环。户型搜索、快照、用户身份、额度、风格模板和渲染任务创建能力已具备模拟实现；worker 渲染流水线和线索流程仍将在后续任务中逐步实现。
+当前已具备从用户、额度、户型、风格到 worker 模拟渲染的后端主链路雏形。线索流程、前端流程、管理端恢复能力和存储抽象仍将在后续任务中逐步实现。
 
 ## 已完成任务
 
@@ -231,6 +232,32 @@ npm run typecheck
 
 结果: 后端任务 7 范围测试通过，`33 passed`；任务 7 涉及文件的 Ruff 检查通过；API client 类型检查通过。
 
+### 任务 8: 实现 Celery Worker 与模拟 AI 渲染
+
+状态: 已完成。
+
+产出:
+
+- `AiRenderAdapter` 协议、`AiRenderRequest`、`AiRenderResult` 和 `AiRenderError`。
+- `MockAiRenderAdapter`，支持确定性模拟图片元数据和按 room type 配置失败。
+- `RenderPipeline`，支持从 `STRUCTURE_READY` 推进到 `RENDERING`，调用模拟渲染，写入 `RenderAsset`，并汇总为 `SUCCEEDED`、`PARTIAL_READY` 或 `FAILED`。
+- Celery app 配置，使用 Redis broker，并声明 `default`、`kujiale`、`render`、`ai` 和 `quality` 队列。
+- `process_render_job` worker task 和 `CeleryRenderJobQueue` 入队适配器。
+- worker 侧测试覆盖模拟适配器、成功流水线、部分成功流水线、全部失败流水线、Celery 队列配置和 eager task 执行。
+
+验证:
+
+```sh
+cd apps/api
+uv run pytest tests/workers/test_mock_render_pipeline.py tests/domains/test_render_state_machine.py tests/domains/test_render_job_creation.py tests/api/test_render_job_routes.py tests/api/test_openapi_contract.py -v
+uv run ruff check app/integrations/ai_render app/domains/rendering/pipeline.py app/workers tests/workers/test_mock_render_pipeline.py
+
+cd ../../packages/api-client
+npm run typecheck
+```
+
+结果: 后端任务 8 范围测试通过，`40 passed`；任务 8 涉及文件的 Ruff 检查通过；API client 类型检查通过。
+
 ## 当前环境问题
 
 - Docker daemon 未运行，暂时无法启动 `infra/docker/docker-compose.local.yml` 中的 PostgreSQL、Redis 和 MinIO。
@@ -239,8 +266,8 @@ npm run typecheck
 
 ## 下一步
 
-下一项任务是 `任务 8: 实现 Celery Worker 与模拟 AI 渲染`。
+下一项任务是 `任务 9: 实现咨询线索提交`。
 
-按 `AGENTS.md` 要求，开始任务 8 前必须先创建独立任务级实施计划，并在主实施计划中关联。
+按 `AGENTS.md` 要求，开始任务 9 前必须先创建独立任务级实施计划，并在主实施计划中关联。
 
-任务 8 应继续按主实施计划推进 worker 渲染流水线，不应提前实现线索提交、前端流程或管理端恢复能力。
+任务 9 应继续按主实施计划推进咨询线索提交，不应提前实现前端流程、管理端恢复能力或存储抽象。
