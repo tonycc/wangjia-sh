@@ -2,12 +2,12 @@
 
 - 更新时间: 2026-05-05
 - 当前分支: `main`
-- 进度基线提交: 待提交（任务 8 已在工作区完成）
+- 进度基线提交: 待提交（任务 9 已在工作区完成）
 - 进度口径: 以 `docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md` 为准。
 
 ## 总体状态
 
-当前项目已完成 `任务 0` 到 `任务 8`，共完成 9 / 16 个计划任务。项目已从渲染任务状态机阶段推进到 worker 模拟渲染阶段。
+当前项目已完成 `任务 0` 到 `任务 9`，共完成 10 / 16 个计划任务。项目已从 worker 模拟渲染阶段推进到咨询线索提交阶段。
 
 已完成内容主要包括:
 
@@ -20,8 +20,9 @@
 - 三个默认风格模板、风格模板启用过滤、公开列表接口和管理端更新接口。
 - 渲染任务状态机、渲染任务创建服务、初始场景创建、额度扣减串联和任务轮询接口。
 - Celery worker 骨架、模拟 AI 渲染适配器、渲染流水线、成功/部分成功/失败状态汇总和模拟资产写入。
+- 咨询线索提交、渲染任务归属校验、线索与用户/任务/户型快照/风格模板关联，以及管理端线索列表过滤查询。
 
-当前已具备从用户、额度、户型、风格到 worker 模拟渲染的后端主链路雏形。线索流程、前端流程、管理端恢复能力和存储抽象仍将在后续任务中逐步实现。
+当前已具备从用户、额度、户型、风格、worker 模拟渲染到咨询线索提交的后端主链路雏形。前端流程、管理端恢复能力和存储抽象仍将在后续任务中逐步实现。
 
 ## 已完成任务
 
@@ -258,6 +259,32 @@ npm run typecheck
 
 结果: 后端任务 8 范围测试通过，`40 passed`；任务 8 涉及文件的 Ruff 检查通过；API client 类型检查通过。
 
+### 任务 9: 实现咨询线索提交
+
+状态: 已完成。
+
+产出:
+
+- `LeadService`，支持创建咨询线索、校验渲染任务归属、管理端列表过滤和 schema 转换。
+- `POST /api/v1/render-jobs/{job_id}/leads` 实际提交接口，MVP 使用 `X-Mock-User-Id` header 识别当前用户。
+- `GET /api/v1/admin/leads` 实际管理端列表接口，支持 `status`、`date_from`、`date_to` 和 `style_template_id` 过滤。
+- 线索持久化关联 `user_id`、`render_job_id`、`floor_plan_snapshot_id`、`style_template_id` 和联系方式字段。
+- OpenAPI 导出结果和 `packages/api-client` 生成类型同步更新。
+- 线索领域层和 API 路由测试。
+
+验证:
+
+```sh
+cd apps/api
+uv run pytest tests/domains/test_leads.py tests/api/test_lead_routes.py tests/api/test_openapi_contract.py -v
+uv run ruff check app/domains/leads tests/domains/test_leads.py tests/api/test_lead_routes.py
+
+cd ../../packages/api-client
+npm run typecheck
+```
+
+结果: 后端任务 9 范围测试通过，`9 passed`；任务 9 涉及文件的 Ruff 检查通过；API client 类型检查通过。
+
 ## 当前环境问题
 
 - Docker daemon 未运行，暂时无法启动 `infra/docker/docker-compose.local.yml` 中的 PostgreSQL、Redis 和 MinIO。
@@ -266,8 +293,8 @@ npm run typecheck
 
 ## 下一步
 
-下一项任务是 `任务 9: 实现咨询线索提交`。
+下一项任务是 `任务 10: 构建微信小程序模拟流程`。
 
-按 `AGENTS.md` 要求，开始任务 9 前必须先创建独立任务级实施计划，并在主实施计划中关联。
+按 `AGENTS.md` 要求，开始任务 10 前必须先创建独立任务级实施计划，并在主实施计划中关联。
 
-任务 9 应继续按主实施计划推进咨询线索提交，不应提前实现前端流程、管理端恢复能力或存储抽象。
+任务 10 应继续按主实施计划推进微信小程序模拟流程，不应提前实现管理端恢复能力、场景重试或存储抽象。

@@ -782,15 +782,18 @@ MVP 本地模式创建:
 
 ### 任务 9: 实现咨询线索提交
 
-状态: 未开始（下一项）
+状态: 已完成
+
+任务级实施计划: [2026-05-05-task-9-consult-leads-implementation-plan.md](2026-05-05-task-9-consult-leads-implementation-plan.md)
 
 **文件:**
 
-- 新增: `apps/api/app/domains/leads/router.py`
+- 修改: `apps/api/app/domains/leads/router.py`
 - 新增: `apps/api/app/domains/leads/service.py`
 - 测试: `apps/api/tests/domains/test_leads.py`
+- 测试: `apps/api/tests/api/test_lead_routes.py`
 
-- [ ] **步骤 1: 添加线索提交接口**
+- [x] **步骤 1: 添加线索提交接口**
 
 创建:
 
@@ -803,11 +806,11 @@ MVP 本地模式创建:
 - city
 - note
 
-- [ ] **步骤 2: 将线索关联到渲染任务**
+- [x] **步骤 2: 将线索关联到渲染任务**
 
 持久化 `ConsultLead`，包含用户 ID、渲染任务 ID、plan snapshot ID、style template ID 和联系方式字段。
 
-- [ ] **步骤 3: 添加管理端线索列表接口**
+- [x] **步骤 3: 添加管理端线索列表接口**
 
 创建:
 
@@ -819,13 +822,13 @@ MVP 本地模式创建:
 - date range
 - style template
 
-- [ ] **步骤 4: 测试线索关联**
+- [x] **步骤 4: 测试线索关联**
 
 验证提交后的线索可以通过管理端接口查到，并带有关联渲染任务和 user。
 
 ### 任务 10: 构建微信小程序模拟流程
 
-状态: 未开始
+状态: 未开始（下一项）
 
 **文件:**
 

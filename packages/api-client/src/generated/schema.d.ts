@@ -928,7 +928,9 @@ export interface operations {
     create_consult_lead_api_v1_render_jobs__job_id__leads_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Mock-User-Id"?: string | null;
+            };
             path: {
                 job_id: string;
             };

@@ -1,8 +1,19 @@
-from fastapi import APIRouter, HTTPException, Query, status
+from datetime import date
+from typing import Annotated
 
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from sqlalchemy.orm import Session
+
+from app.db.session import get_db_session
 from app.domains.leads.schemas import ConsultLead, CreateConsultLeadRequest
+from app.domains.leads.service import LeadService
+from app.domains.rendering.service import RenderJobNotFoundError
 
 router = APIRouter(tags=["leads"])
+
+
+def get_lead_service(db_session: Annotated[Session, Depends(get_db_session)]) -> LeadService:
+    return LeadService(db_session=db_session)
 
 
 @router.post(
@@ -10,15 +21,31 @@ router = APIRouter(tags=["leads"])
     response_model=ConsultLead,
     status_code=status.HTTP_201_CREATED,
 )
-def create_consult_lead(job_id: str, _: CreateConsultLeadRequest) -> ConsultLead:
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED)
+def create_consult_lead(
+    job_id: str,
+    request: CreateConsultLeadRequest,
+    service: Annotated[LeadService, Depends(get_lead_service)],
+    mock_user_id: Annotated[str | None, Header(alias="X-Mock-User-Id")] = None,
+) -> ConsultLead:
+    if mock_user_id is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
+    try:
+        return service.create_lead(mock_user_id, job_id, request)
+    except RenderJobNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
 
 
 @router.get("/api/v1/admin/leads", response_model=list[ConsultLead])
 def list_admin_leads(
+    service: Annotated[LeadService, Depends(get_lead_service)],
     lead_status: str | None = Query(default=None, alias="status"),
-    date_from: str | None = None,
-    date_to: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
     style_template_id: str | None = None,
 ) -> list[ConsultLead]:
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED)
+    return service.list_admin_leads(
+        status=lead_status,
+        date_from=date_from,
+        date_to=date_to,
+        style_template_id=style_template_id,
+    )
