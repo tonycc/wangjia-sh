@@ -1,0 +1,13 @@
+<view class="page login-page">
+  <view class="section-title">AI 装修渲染</view>
+  <view class="section-note">使用模拟微信身份进入 MVP 流程。</view>
+
+  <view class="panel login-panel">
+    <view class="login-meta">当前模式</view>
+    <view class="login-value">本地模拟登录</view>
+    <button class="primary-button" loading="{{loading}}" disabled="{{loading}}" bindtap="handleLogin">
+      {{loading ? "登录中" : "模拟微信登录"}}
+    </button>
+    <view wx:if="{{errorMessage}}" class="error-text">{{errorMessage}}</view>
+  </view>
+</view>

@@ -1,0 +1,52 @@
+.search-panel {
+  margin-top: 28rpx;
+}
+
+.result-list {
+  margin-top: 24rpx;
+}
+
+.empty-panel {
+  padding: 28rpx;
+  background: #ffffff;
+  border: 1rpx solid #dfe7dc;
+  border-radius: 8rpx;
+  color: #637066;
+}
+
+.plan-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 148rpx;
+  margin-bottom: 18rpx;
+  padding: 24rpx;
+  background: #ffffff;
+  border: 1rpx solid #dfe7dc;
+  border-radius: 8rpx;
+}
+
+.card-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.card-title {
+  font-size: 30rpx;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.card-meta {
+  margin-top: 8rpx;
+  color: #637066;
+  font-size: 24rpx;
+  line-height: 1.45;
+}
+
+.card-action {
+  margin-left: 18rpx;
+  color: #1f7a5a;
+  font-size: 26rpx;
+  font-weight: 700;
+}

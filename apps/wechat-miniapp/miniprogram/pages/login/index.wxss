@@ -1,0 +1,21 @@
+.login-page {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.login-panel {
+  margin-top: 42rpx;
+}
+
+.login-meta {
+  color: #637066;
+  font-size: 24rpx;
+}
+
+.login-value {
+  margin-top: 8rpx;
+  color: #1e2520;
+  font-size: 34rpx;
+  font-weight: 700;
+}

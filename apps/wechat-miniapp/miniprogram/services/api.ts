@@ -1,0 +1,243 @@
+import type { components, paths } from "../../../../packages/api-client/src/generated/schema";
+
+export const API_BASE_URL = "http://127.0.0.1:8000";
+export const DEFAULT_MOCK_OPENID = "mock-openid-miniapp-001";
+
+export const MINIAPP_STORAGE_KEYS = {
+  latestRenderJob: "ai-interior-latest-render-job",
+  selectedPlan: "ai-interior-selected-plan",
+  session: "ai-interior-session",
+} as const;
+
+export type AuthSession = components["schemas"]["AuthSession"];
+export type CurrentUser = components["schemas"]["CurrentUser"];
+export type QuotaSummary = components["schemas"]["QuotaSummary"];
+export type FloorPlanSearchResult = components["schemas"]["FloorPlanSearchResult"];
+export type StyleTemplate = components["schemas"]["StyleTemplate"];
+export type RenderJob = components["schemas"]["RenderJob"];
+export type ConsultLead = components["schemas"]["ConsultLead"];
+export type CreateConsultLeadRequest = components["schemas"]["CreateConsultLeadRequest"];
+
+export type FloorPlanSearchQuery =
+  paths["/api/v1/floorplans/search"]["get"]["parameters"]["query"];
+
+type BindPhoneResponse =
+  paths["/api/v1/users/me/phone"]["post"]["responses"][200]["content"]["application/json"];
+type StyleTemplatesResponse =
+  paths["/api/v1/style-templates"]["get"]["responses"][200]["content"]["application/json"];
+type CreateRenderJobRequest =
+  paths["/api/v1/render-jobs"]["post"]["requestBody"]["content"]["application/json"];
+type CreateRenderJobResponse =
+  paths["/api/v1/render-jobs"]["post"]["responses"][201]["content"]["application/json"];
+type GetRenderJobResponse =
+  paths["/api/v1/render-jobs/{job_id}"]["get"]["responses"][200]["content"]["application/json"];
+type SubmitConsultLeadResponse =
+  paths["/api/v1/render-jobs/{job_id}/leads"]["post"]["responses"][201]["content"]["application/json"];
+
+type HttpMethod = "GET" | "POST";
+
+interface ApiRequestOptions {
+  method: HttpMethod;
+  path: string;
+  auth?: boolean;
+  body?: unknown;
+  query?: Record<string, string | number | boolean | null | undefined>;
+}
+
+function readStorage<TValue>(key: string): TValue | null {
+  try {
+    const value = wx.getStorageSync(key) as TValue | "";
+    return value === "" ? null : value;
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage<TValue>(key: string, value: TValue): void {
+  wx.setStorageSync(key, value);
+}
+
+export function getSession(): AuthSession | null {
+  return readStorage<AuthSession>(MINIAPP_STORAGE_KEYS.session);
+}
+
+export function saveSession(session: AuthSession): void {
+  writeStorage(MINIAPP_STORAGE_KEYS.session, session);
+}
+
+export function clearSession(): void {
+  wx.removeStorageSync(MINIAPP_STORAGE_KEYS.session);
+}
+
+export function saveSelectedPlan(plan: FloorPlanSearchResult): void {
+  writeStorage(MINIAPP_STORAGE_KEYS.selectedPlan, plan);
+}
+
+export function getSelectedPlan(): FloorPlanSearchResult | null {
+  return readStorage<FloorPlanSearchResult>(MINIAPP_STORAGE_KEYS.selectedPlan);
+}
+
+export function saveLatestRenderJob(job: RenderJob): void {
+  writeStorage(MINIAPP_STORAGE_KEYS.latestRenderJob, job);
+}
+
+export function getLatestRenderJob(): RenderJob | null {
+  return readStorage<RenderJob>(MINIAPP_STORAGE_KEYS.latestRenderJob);
+}
+
+export function getErrorMessage(error: unknown, fallback = "操作失败"): string {
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
+function requireSession(): AuthSession {
+  const session = getSession();
+
+  if (!session) {
+    throw new Error("请先完成模拟登录");
+  }
+
+  return session;
+}
+
+function buildUrl(path: string, query?: ApiRequestOptions["query"]): string {
+  const url = `${API_BASE_URL}${path}`;
+
+  if (!query) {
+    return url;
+  }
+
+  const search = Object.entries(query)
+    .filter(([, value]) => value !== undefined && value !== null && value !== "")
+    .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`)
+    .join("&");
+
+  return search ? `${url}?${search}` : url;
+}
+
+function getValidationMessage(item: unknown): string {
+  if (typeof item !== "object" || item === null || !("msg" in item)) {
+    return "请求参数不正确";
+  }
+
+  const message = (item as { msg?: unknown }).msg;
+  return typeof message === "string" ? message : "请求参数不正确";
+}
+
+function formatApiError(statusCode: number, data: unknown): string {
+  if (typeof data === "object" && data !== null && "detail" in data) {
+    const detail = (data as { detail?: unknown }).detail;
+
+    if (typeof detail === "string") {
+      return detail;
+    }
+
+    if (Array.isArray(detail) && detail.length > 0) {
+      return detail.map(getValidationMessage).join("；");
+    }
+  }
+
+  return `接口请求失败（${statusCode}）`;
+}
+
+function request<TResponse>(options: ApiRequestOptions): Promise<TResponse> {
+  const header: Record<string, string> = {
+    "content-type": "application/json",
+  };
+  const data = options.body as WechatMiniprogram.IAnyObject | string | ArrayBuffer | undefined;
+
+  if (options.auth) {
+    header["X-Mock-User-Id"] = requireSession().user_id;
+  }
+
+  return new Promise<TResponse>((resolve, reject) => {
+    wx.request({
+      data,
+      header,
+      method: options.method,
+      url: buildUrl(options.path, options.query),
+      fail(error) {
+        reject(new Error(error.errMsg || "网络请求失败"));
+      },
+      success(response) {
+        if (response.statusCode >= 200 && response.statusCode < 300) {
+          resolve(response.data as TResponse);
+          return;
+        }
+
+        reject(new Error(formatApiError(response.statusCode, response.data)));
+      },
+    });
+  });
+}
+
+export async function mockWechatLogin(openid = DEFAULT_MOCK_OPENID): Promise<AuthSession> {
+  const session = await request<AuthSession>({
+    body: { openid },
+    method: "POST",
+    path: "/api/v1/auth/mock-wechat-login",
+  });
+
+  saveSession(session);
+  return session;
+}
+
+export function bindPhone(phone: string): Promise<BindPhoneResponse> {
+  return request<BindPhoneResponse>({
+    auth: true,
+    body: { phone },
+    method: "POST",
+    path: "/api/v1/users/me/phone",
+  });
+}
+
+export function getTodayQuota(): Promise<QuotaSummary> {
+  return request<QuotaSummary>({
+    auth: true,
+    method: "GET",
+    path: "/api/v1/quotas/me/today",
+  });
+}
+
+export function searchFloorplans(query: FloorPlanSearchQuery): Promise<FloorPlanSearchResult[]> {
+  return request<FloorPlanSearchResult[]>({
+    method: "GET",
+    path: "/api/v1/floorplans/search",
+    query,
+  });
+}
+
+export function listStyleTemplates(): Promise<StyleTemplatesResponse> {
+  return request<StyleTemplatesResponse>({
+    method: "GET",
+    path: "/api/v1/style-templates",
+  });
+}
+
+export function createRenderJob(body: CreateRenderJobRequest): Promise<CreateRenderJobResponse> {
+  return request<CreateRenderJobResponse>({
+    auth: true,
+    body,
+    method: "POST",
+    path: "/api/v1/render-jobs",
+  });
+}
+
+export function getRenderJob(jobId: string): Promise<GetRenderJobResponse> {
+  return request<GetRenderJobResponse>({
+    auth: true,
+    method: "GET",
+    path: `/api/v1/render-jobs/${jobId}`,
+  });
+}
+
+export function submitConsultLead(
+  jobId: string,
+  body: CreateConsultLeadRequest,
+): Promise<SubmitConsultLeadResponse> {
+  return request<SubmitConsultLeadResponse>({
+    auth: true,
+    body,
+    method: "POST",
+    path: `/api/v1/render-jobs/${jobId}/leads`,
+  });
+}

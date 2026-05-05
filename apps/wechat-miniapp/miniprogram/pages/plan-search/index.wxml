@@ -1,0 +1,40 @@
+<view class="page">
+  <view class="section-title">选择户型</view>
+  <view class="section-note">按城市和小区搜索模拟酷家乐户型。</view>
+
+  <view class="panel search-panel">
+    <view class="field">
+      <text class="field-label">城市</text>
+      <input class="field-input" value="{{city}}" placeholder="例如 上海" bindinput="handleCityInput" />
+    </view>
+    <view class="field">
+      <text class="field-label">小区</text>
+      <input class="field-input" value="{{community}}" placeholder="例如 阳光花园" bindinput="handleCommunityInput" />
+    </view>
+    <view class="field">
+      <text class="field-label">关键词</text>
+      <input class="field-input" value="{{keyword}}" placeholder="户型名，可不填" bindinput="handleKeywordInput" />
+    </view>
+    <button class="primary-button" loading="{{loading}}" disabled="{{loading}}" bindtap="handleSearch">
+      {{loading ? "搜索中" : "搜索户型"}}
+    </button>
+    <view wx:if="{{errorMessage}}" class="error-text">{{errorMessage}}</view>
+  </view>
+
+  <view class="result-list">
+    <view wx:if="{{searched && plans.length === 0 && !loading}}" class="empty-panel">没有找到匹配户型</view>
+    <view
+      wx:for="{{plans}}"
+      wx:key="plan_id"
+      class="plan-card"
+      data-plan-id="{{item.plan_id}}"
+      bindtap="handleSelectPlan"
+    >
+      <view class="card-main">
+        <view class="card-title">{{item.community_name}} · {{item.name}}</view>
+        <view class="card-meta">{{item.city}} / {{item.area_square_meters}}㎡ / {{item.room_summary}}</view>
+      </view>
+      <view class="card-action">选择</view>
+    </view>
+  </view>
+</view>

@@ -1,0 +1,28 @@
+<view class="page">
+  <view class="section-title">选择装修风格</view>
+  <view class="section-note" wx:if="{{plan}}">{{plan.community_name}} · {{plan.name}}，{{plan.area_square_meters}}㎡。</view>
+  <view class="quota-strip" wx:if="{{quota}}">
+    今日剩余免费次数：{{quota.remaining}} / {{quota.daily_limit}}
+  </view>
+
+  <view wx:if="{{loading}}" class="panel status-text">正在加载风格模板</view>
+  <view wx:if="{{errorMessage}}" class="error-text">{{errorMessage}}</view>
+
+  <view class="style-list">
+    <view
+      wx:for="{{styles}}"
+      wx:key="id"
+      class="style-card {{selectedStyleId === item.id ? 'style-card-selected' : ''}}"
+      data-style-id="{{item.id}}"
+      bindtap="handleSelectStyle"
+    >
+      <view class="style-title">{{item.name}}</view>
+      <view class="style-code">{{item.code}}</view>
+      <view class="style-desc">{{item.description}}</view>
+    </view>
+  </view>
+
+  <button class="primary-button" loading="{{creating}}" disabled="{{creating || !selectedStyleId}}" bindtap="handleCreateJob">
+    {{creating ? "创建中" : "开始生成"}}
+  </button>
+</view>

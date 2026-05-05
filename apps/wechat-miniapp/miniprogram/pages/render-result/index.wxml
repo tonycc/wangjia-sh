@@ -1,0 +1,36 @@
+<view class="page">
+  <view class="section-title">生成结果</view>
+  <view class="section-note">{{statusText}}，{{progressText}}</view>
+
+  <view class="panel result-summary" wx:if="{{job}}">
+    <view class="summary-row">
+      <text class="summary-label">户型</text>
+      <text class="summary-value">{{job.floor_plan_snapshot ? job.floor_plan_snapshot.name : "未返回"}}</text>
+    </view>
+    <view class="summary-row">
+      <text class="summary-label">风格</text>
+      <text class="summary-value">{{job.style_template ? job.style_template.name : "未返回"}}</text>
+    </view>
+    <view class="summary-row">
+      <text class="summary-label">失败数</text>
+      <text class="summary-value">{{job.failed_scene_count}}</text>
+    </view>
+    <view wx:if="{{job.failure_summary}}" class="failure-summary">{{job.failure_summary}}</view>
+  </view>
+
+  <view wx:if="{{loading}}" class="panel status-text">正在刷新结果</view>
+  <view wx:if="{{errorMessage}}" class="error-text">{{errorMessage}}</view>
+
+  <view class="asset-list">
+    <view wx:if="{{!loading && resultAssets.length === 0}}" class="empty-panel">暂无可展示的结果图</view>
+    <view wx:for="{{resultAssets}}" wx:key="id" class="asset-card">
+      <image wx:if="{{item.previewable}}" class="result-image" mode="aspectFill" src="{{item.imageUrl}}" />
+      <view wx:else class="mock-image-placeholder">模拟结果图</view>
+      <view class="asset-meta">{{item.sizeText}}</view>
+      <view class="asset-url">{{item.imageUrl}}</view>
+    </view>
+  </view>
+
+  <button class="primary-button" bindtap="handleSubmitLead">预约装修咨询</button>
+  <button class="secondary-button" loading="{{loading}}" disabled="{{loading}}" bindtap="handleRefresh">刷新结果</button>
+</view>

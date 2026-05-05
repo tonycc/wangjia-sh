@@ -1,0 +1,15 @@
+<view class="page wait-page">
+  <view class="section-title">正在生成效果图</view>
+  <view class="section-note">系统会自动刷新任务状态。</view>
+
+  <view class="panel wait-panel">
+    <view class="status-pill">{{statusText}}</view>
+    <view class="progress-text">{{progressText}}</view>
+    <view class="job-id">任务 ID：{{jobId}}</view>
+    <view wx:if="{{errorMessage}}" class="error-text">{{errorMessage}}</view>
+  </view>
+
+  <button class="secondary-button" bindtap="handleRefresh" loading="{{loading}}" disabled="{{loading}}">
+    立即刷新
+  </button>
+</view>

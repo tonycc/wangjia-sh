@@ -828,7 +828,9 @@ MVP 本地模式创建:
 
 ### 任务 10: 构建微信小程序模拟流程
 
-状态: 未开始（下一项）
+状态: 已完成
+
+任务级实施计划: [2026-05-05-task-10-wechat-miniapp-mock-flow-implementation-plan.md](2026-05-05-task-10-wechat-miniapp-mock-flow-implementation-plan.md)
 
 **文件:**
 
@@ -842,33 +844,33 @@ MVP 本地模式创建:
 - 新增: `apps/wechat-miniapp/miniprogram/pages/render-result/*`
 - 新增: `apps/wechat-miniapp/miniprogram/pages/lead-submit/*`
 
-- [ ] **步骤 1: 构建 API service wrapper**
+- [x] **步骤 1: 构建 API service wrapper**
 
 创建类型化请求封装，负责存储 session token 并调用 FastAPI base URL。
 
-- [ ] **步骤 2: 实现登录和手机号绑定页面**
+- [x] **步骤 2: 实现登录和手机号绑定页面**
 
 本地模式使用模拟登录，手机号在 MVP 阶段手动输入。
 
-- [ ] **步骤 3: 实现户型搜索页面**
+- [x] **步骤 3: 实现户型搜索页面**
 
 调用 `GET /api/v1/floorplans/search`，展示模拟户型卡片，并跳转到风格选择。
 
-- [ ] **步骤 4: 实现风格选择页面**
+- [x] **步骤 4: 实现风格选择页面**
 
 调用 `GET /api/v1/style-templates`，展示 3 个风格模板，并创建渲染任务。
 
-- [ ] **步骤 5: 实现等待页**
+- [x] **步骤 5: 实现等待页**
 
 每 `3` 秒轮询 `GET /api/v1/render-jobs/{job_id}`，直到状态变为 `PARTIAL_READY`、`SUCCEEDED`、`FAILED` 或 `EXPIRED`。
 
-- [ ] **步骤 6: 实现结果页和线索页**
+- [x] **步骤 6: 实现结果页和线索页**
 
 展示 render assets，并通过 `POST /api/v1/render-jobs/{job_id}/leads` 提交线索。
 
 ### 任务 11: 构建 Vue 管理端 MVP
 
-状态: 未开始
+状态: 未开始（下一项）
 
 **文件:**
 

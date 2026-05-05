@@ -1,0 +1,10 @@
+.success-panel {
+  margin-top: 32rpx;
+}
+
+.success-title {
+  margin-bottom: 12rpx;
+  color: #1f7a5a;
+  font-size: 34rpx;
+  font-weight: 700;
+}
