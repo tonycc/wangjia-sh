@@ -3,6 +3,7 @@ from uuid import uuid4
 
 from sqlalchemy.orm import Session
 
+from app.core.storage import Storage
 from app.db import models as db_models
 from app.domains.floorplans.schemas import (
     CreateSnapshotResponse,
@@ -19,9 +20,15 @@ class FloorPlanNotFoundError(Exception):
 
 
 class FloorPlanService:
-    def __init__(self, db_session: Session, adapter: KujialeAdapter) -> None:
+    def __init__(
+        self,
+        db_session: Session,
+        adapter: KujialeAdapter,
+        storage: Storage | None = None,
+    ) -> None:
         self.db_session = db_session
         self.adapter = adapter
+        self.storage = storage
 
     def search_floorplans(
         self,
@@ -44,6 +51,18 @@ class FloorPlanService:
             self.db_session.rollback()
             raise FloorPlanNotFoundError(plan_id) from error
 
+        floorplan_raw_url = floorplan.raw_snapshot_url
+        mesh_raw_url = mesh.raw_snapshot_url
+        if self.storage is not None:
+            floorplan_raw_url = self.storage.put_json(
+                f"kujiale/floorplans/{plan_id}/raw.json",
+                floorplan.model_dump(mode="json"),
+            ).url
+            mesh_raw_url = self.storage.put_json(
+                f"kujiale/floorplans/{plan_id}/mesh.json",
+                mesh.model_dump(mode="json"),
+            ).url
+
         floorplan_row = db_models.FloorPlanSnapshot(
             id=str(uuid4()),
             source_plan_id=floorplan.plan_id,
@@ -52,7 +71,7 @@ class FloorPlanService:
             name=floorplan.name,
             area_square_meters=Decimal(str(floorplan.area_square_meters)),
             room_summary=floorplan.room_summary,
-            raw_snapshot_url=floorplan.raw_snapshot_url,
+            raw_snapshot_url=floorplan_raw_url,
         )
         structure_row = db_models.StructureSnapshot(
             id=str(uuid4()),
@@ -61,7 +80,7 @@ class FloorPlanService:
             walls=mesh.wallProfile,
             openings=mesh.holeInfoList,
             element_mesh_summary=mesh.elementMeshInfoList,
-            raw_snapshot_url=mesh.raw_snapshot_url,
+            raw_snapshot_url=mesh_raw_url,
         )
 
         self.db_session.add(floorplan_row)

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
+from app.core.storage import build_storage
 from app.db.session import get_db_session
 from app.domains.floorplans.schemas import CreateSnapshotResponse, FloorPlanSearchResult
 from app.domains.floorplans.service import FloorPlanNotFoundError, FloorPlanService
@@ -22,8 +23,13 @@ def get_kujiale_adapter(settings: Annotated[Settings, Depends(get_settings)]) ->
 def get_floorplan_service(
     db_session: Annotated[Session, Depends(get_db_session)],
     adapter: Annotated[KujialeAdapter, Depends(get_kujiale_adapter)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> FloorPlanService:
-    return FloorPlanService(db_session=db_session, adapter=adapter)
+    return FloorPlanService(
+        db_session=db_session,
+        adapter=adapter,
+        storage=build_storage(settings),
+    )
 
 
 @router.get("/api/v1/floorplans/search", response_model=list[FloorPlanSearchResult])

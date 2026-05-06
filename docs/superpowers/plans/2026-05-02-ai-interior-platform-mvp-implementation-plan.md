@@ -940,7 +940,9 @@ MVP 本地模式创建:
 
 ### 任务 13: 添加存储抽象
 
-状态: 未开始（下一项）
+状态: 已完成
+
+任务级实施计划: [2026-05-06-task-13-storage-abstraction-implementation-plan.md](2026-05-06-task-13-storage-abstraction-implementation-plan.md)
 
 **文件:**
 
@@ -949,7 +951,7 @@ MVP 本地模式创建:
 - 新增: `apps/api/app/core/storage_s3.py`
 - 测试: `apps/api/tests/core/test_storage.py`
 
-- [ ] **步骤 1: 定义存储接口**
+- [x] **步骤 1: 定义存储接口**
 
 方法:
 
@@ -957,21 +959,21 @@ MVP 本地模式创建:
 - `put_bytes(path, content_type, data) -> StorageObject`
 - `signed_url(path, expires_seconds) -> str`
 
-- [ ] **步骤 2: 实现本地存储**
+- [x] **步骤 2: 实现本地存储**
 
 开发模式下将文件写入本地目录。
 
-- [ ] **步骤 3: 实现 S3 兼容存储**
+- [x] **步骤 3: 实现 S3 兼容存储**
 
 通过环境变量读取 endpoint、bucket、region、access key 和 secret key。
 
-- [ ] **步骤 4: 串联快照和渲染资产**
+- [x] **步骤 4: 串联快照和渲染资产**
 
 通过存储接口保存酷家乐原始响应和模拟渲染产物。
 
 ### 任务 14: 添加可观测性与运维护栏
 
-状态: 未开始
+状态: 未开始（下一项）
 
 **文件:**
 

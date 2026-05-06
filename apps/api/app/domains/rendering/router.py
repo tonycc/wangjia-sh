@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
+from app.core.storage import build_storage
 from app.db.session import get_db_session
 from app.domains.floorplans.service import FloorPlanNotFoundError, FloorPlanService
 from app.domains.quotas.service import QuotaExceededError, QuotaService
@@ -33,6 +34,7 @@ def get_render_job_service(
     floorplan_service = FloorPlanService(
         db_session=db_session,
         adapter=MockKujialeAdapter(),
+        storage=build_storage(settings),
     )
     quota_service = QuotaService(
         db_session=db_session,

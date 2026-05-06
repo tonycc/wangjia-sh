@@ -1,6 +1,7 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.storage import Storage
 from app.db import models as db_models
 from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
 from app.domains.rendering.service import RenderJobNotFoundError
@@ -12,9 +13,15 @@ from app.integrations.ai_render.base import AiRenderAdapter, AiRenderError, AiRe
 
 
 class RenderPipeline:
-    def __init__(self, db_session: Session, renderer: AiRenderAdapter) -> None:
+    def __init__(
+        self,
+        db_session: Session,
+        renderer: AiRenderAdapter,
+        storage: Storage | None = None,
+    ) -> None:
         self.db_session = db_session
         self.renderer = renderer
+        self.storage = storage
 
     def run(self, job_id: str) -> None:
         job = self._get_job(job_id)
@@ -74,11 +81,19 @@ class RenderPipeline:
                 scene.failure_reason = str(error)
                 continue
 
+            image_url = result.image_url
+            if self.storage is not None:
+                image_url = self.storage.put_bytes(
+                    f"render-jobs/{job.id}/scenes/{scene.id}.jpg",
+                    "image/jpeg",
+                    result.image_url.encode("utf-8"),
+                ).url
+
             self.db_session.add(
                 db_models.RenderAsset(
                     id=f"asset-{scene.id}",
                     render_scene_id=scene.id,
-                    image_url=result.image_url,
+                    image_url=image_url,
                     width=result.width,
                     height=result.height,
                     provider_request_id=result.provider_request_id,
