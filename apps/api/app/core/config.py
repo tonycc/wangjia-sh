@@ -5,7 +5,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    database_url: str = "postgresql+psycopg://ai_interior:ai_interior@localhost:5432/ai_interior"
+    database_url: str = "postgresql+psycopg://ai_interior:ai_interior@localhost:15432/ai_interior"
     redis_url: str = "redis://localhost:6379/0"
     object_storage_backend: Literal["local", "s3"] = "local"
     object_storage_bucket: str = "ai-interior-local"
