@@ -10,6 +10,7 @@
   ],
   "scripts": {
     "dev:admin": "npm --workspace apps/admin-web run dev",
+    "start:local": "scripts/start-local.sh",
     "typecheck:admin": "npm --workspace apps/admin-web run typecheck",
     "typecheck:wechat": "npm --workspace apps/wechat-miniapp run typecheck",
     "lint:admin": "npm --workspace apps/admin-web run lint",

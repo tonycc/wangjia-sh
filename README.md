@@ -23,10 +23,24 @@ docs/               产品、架构、计划和原型文档
 
 ## 本地开发
 
-启动本地依赖服务：
+首次安装前端依赖：
 
 ```sh
-docker compose -f infra/docker/docker-compose.local.yml up -d
+npm install
+```
+
+一键启动本地 Docker 依赖、数据库迁移、API、worker 和管理端：
+
+```sh
+npm run start:local
+```
+
+微信小程序开发请用微信开发者工具打开 `apps/wechat-miniapp`。
+
+只检查启动脚本环境，不启动服务：
+
+```sh
+npm run start:local -- --check
 ```
 
 运行后端测试：
@@ -36,21 +50,6 @@ cd apps/api
 uv run pytest tests
 uv run ruff check app tests
 ```
-
-启动 API：
-
-```sh
-cd apps/api
-uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-```
-
-启动管理端开发服务：
-
-```sh
-npm run dev:admin
-```
-
-微信小程序开发请用微信开发者工具打开 `apps/wechat-miniapp`。
 
 ## 项目进度
 

@@ -1,92 +1,57 @@
-# 本地开发运行手册
+# 本地启动操作
 
-本手册用于在本机运行 AI 装修渲染平台 MVP。当前 MVP 使用模拟酷家乐和模拟 AI 渲染适配器，不需要真实外部密钥。
+本文件只说明如何把 MVP 服务在本机启动起来，方便人工操作。当前项目使用模拟酷家乐和模拟 AI 渲染，不需要真实外部密钥。
 
-## 1. 前置条件
+## 1. 首次准备
+
+确认本机已安装:
 
 - Python 3.12 或更高版本
 - `uv`
 - Node.js 20 或更高版本
 - npm 10 或更高版本
-- Docker Desktop 或兼容 Docker 环境
+- Docker Desktop
 - 微信开发者工具
 
-## 2. 安装依赖
-
-在仓库根目录安装前端 workspace 依赖:
+首次使用时，在仓库根目录安装前端依赖:
 
 ```sh
 npm install
 ```
 
-后端依赖由 `uv` 按 `apps/api/pyproject.toml` 管理，首次运行命令时会自动创建虚拟环境。
-
-## 3. 启动本地依赖服务
-
-```sh
-docker compose -f infra/docker/docker-compose.local.yml up -d
-```
-
-本地依赖包含 PostgreSQL、Redis 和 MinIO 兼容对象存储。若 Docker 服务不可用，仍可用 SQLite 测试套件验证大部分后端逻辑。
-
-## 4. 运行后端测试
-
-```sh
-cd apps/api
-uv run pytest tests
-uv run ruff check app tests
-```
-
-## 5. 启动 API
-
-```sh
-cd apps/api
-uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-```
-
-常用检查:
-
-```sh
-curl http://127.0.0.1:8000/healthz
-curl http://127.0.0.1:8000/internal/metrics
-```
-
-Swagger UI:
-
-```text
-http://127.0.0.1:8000/docs
-```
-
-## 6. 启动 Celery worker
-
-```sh
-cd apps/api
-uv run celery -A app.workers.tasks:celery_app worker --loglevel=INFO -Q default,kujiale,render,ai,quality
-```
-
-当前 API 本地创建渲染任务时仍使用 Noop 队列边界；worker 和渲染流水线已可独立运行。若演示任务没有自动进入结果态，可按 `docs/runbooks/mvp-demo-script.md` 中的本地 pipeline 命令手动处理指定 `job_id`。
-
-## 7. 启动管理端
+## 2. 一键启动
 
 在仓库根目录运行:
 
 ```sh
-npm run dev:admin
+npm run start:local
 ```
 
-默认地址:
-
-```text
-http://localhost:5173/
-```
-
-管理端会调用 `http://127.0.0.1:8000`。如需切换 API 地址，设置:
+等同于:
 
 ```sh
-VITE_API_BASE_URL=http://127.0.0.1:8000 npm run dev:admin
+scripts/start-local.sh
 ```
 
-## 8. 打开微信小程序
+脚本会自动执行:
+
+1. 启动 PostgreSQL、Redis 和 MinIO。
+2. 执行数据库迁移。
+3. 启动 API。
+4. 启动 Celery worker。
+5. 启动管理端。
+
+PostgreSQL 在容器内仍是 `5432`，本机访问端口为 `15432`，用于避开本机已有 PostgreSQL 占用 `5432` 的情况。
+
+## 3. 打开页面
+
+脚本启动后访问:
+
+```text
+API: http://127.0.0.1:8000
+API 文档: http://127.0.0.1:8000/docs
+管理端: http://localhost:5173/
+```
 
 用微信开发者工具打开:
 
@@ -94,34 +59,36 @@ VITE_API_BASE_URL=http://127.0.0.1:8000 npm run dev:admin
 apps/wechat-miniapp
 ```
 
-当前小程序默认 API 地址为:
+在微信开发者工具中建议关闭合法域名校验，方便访问本地 API:
 
 ```text
 http://127.0.0.1:8000
 ```
 
-微信开发者工具中如遇本地请求限制，请关闭合法域名校验或使用开发工具本地调试能力。
+## 4. 检查脚本
 
-## 9. 常用验证命令
-
-在仓库根目录运行:
+如果只想检查环境和关键文件是否齐全，不启动服务:
 
 ```sh
-cd apps/api && uv run pytest tests && uv run ruff check app tests
-npm --workspace apps/admin-web run typecheck
-npm --workspace apps/admin-web run lint
-npm --workspace apps/admin-web run build
-npm --workspace apps/wechat-miniapp run typecheck
-npm --workspace apps/wechat-miniapp run lint
-git diff --check
+npm run start:local -- --check
 ```
 
-## 10. 本地数据与对象文件
+如果打开小程序时报 `pages/login/index.js` 不存在，检查 TypeScript 编译配置:
 
-默认对象存储后端为 `local`，对象文件写入:
-
-```text
-/private/tmp/ai-interior-storage
+```sh
+npm --workspace apps/wechat-miniapp run validate:project
 ```
 
-该目录不属于仓库，不应提交。切换到 S3 兼容存储时使用 `AI_INTERIOR_OBJECT_STORAGE_*` 环境变量配置 endpoint、bucket、region、access key 和 secret key。
+## 5. 人工操作
+
+服务启动后，按 [MVP 演示操作](mvp-demo-script.md) 执行小程序和管理端操作。
+
+## 6. 停止服务
+
+按 `Ctrl+C` 会停止本脚本启动的 API、worker 和管理端。若 API 或管理端在运行脚本前已经启动，脚本会复用它们，不会在退出时关闭它们。
+
+Docker 里的 PostgreSQL、Redis 和 MinIO 会继续运行。需要停止本地依赖时，在仓库根目录执行:
+
+```sh
+docker compose -f infra/docker/docker-compose.local.yml down
+```
