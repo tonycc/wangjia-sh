@@ -973,7 +973,9 @@ MVP 本地模式创建:
 
 ### 任务 14: 添加可观测性与运维护栏
 
-状态: 未开始（下一项）
+状态: 已完成
+
+任务级实施计划: [2026-05-06-task-14-observability-run-guardrails-implementation-plan.md](2026-05-06-task-14-observability-run-guardrails-implementation-plan.md)
 
 **文件:**
 
@@ -983,7 +985,7 @@ MVP 本地模式创建:
 - 修改: `apps/api/app/workers/tasks.py`
 - 测试: `apps/api/tests/core/test_trace_id.py`
 
-- [ ] **步骤 1: 添加结构化日志**
+- [x] **步骤 1: 添加结构化日志**
 
 输出 JSON 日志，包含:
 
@@ -994,21 +996,21 @@ MVP 本地模式创建:
 - `duration_ms`
 - `error_code`
 
-- [ ] **步骤 2: 添加 追踪 ID middleware**
+- [x] **步骤 2: 添加 追踪 ID middleware**
 
 读取请求中的 `X-Trace-Id`，若不存在则生成新的 追踪 ID。
 
-- [ ] **步骤 3: 记录 worker 阶段日志**
+- [x] **步骤 3: 记录 worker 阶段日志**
 
 记录每个 渲染阶段 的开始和结束，并带上相同 渲染任务 ID。
 
-- [ ] **步骤 4: 添加基础 指标接口**
+- [x] **步骤 4: 添加基础 指标接口**
 
 暴露 `GET /internal/metrics`，在本地 MVP 格式中返回进程健康和队列相关计数。
 
 ### 任务 15: 端到端 Demo 与文档
 
-状态: 未开始
+状态: 未开始（下一项）
 
 **文件:**
 

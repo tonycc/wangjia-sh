@@ -1,6 +1,12 @@
+from time import perf_counter
+
 from fastapi import FastAPI
+from starlette.requests import Request
+from starlette.responses import Response
 
 from app.core.config import get_settings
+from app.core.logging import bind_trace_id, log_event, new_trace_id, reset_trace_id
+from app.core.metrics import get_metrics_snapshot, record_http_request
 from app.domains.floorplans.router import router as floorplans_router
 from app.domains.leads.router import router as leads_router
 from app.domains.quotas.router import router as quotas_router
@@ -13,9 +19,41 @@ def create_app() -> FastAPI:
     get_settings()
     app = FastAPI(title="AI Interior Rendering API", version="0.1.0")
 
+    @app.middleware("http")
+    async def trace_id_middleware(request: Request, call_next) -> Response:
+        trace_id = request.headers.get("X-Trace-Id") or new_trace_id()
+        token = bind_trace_id(trace_id)
+        started_at = perf_counter()
+        status_code = 500
+        error_code: str | None = None
+        try:
+            response = await call_next(request)
+            status_code = response.status_code
+            response.headers["X-Trace-Id"] = trace_id
+            return response
+        except Exception as error:
+            error_code = error.__class__.__name__
+            raise
+        finally:
+            duration_ms = int((perf_counter() - started_at) * 1000)
+            record_http_request()
+            log_event(
+                "http.request",
+                duration_ms=duration_ms,
+                error_code=error_code,
+                method=request.method,
+                path=request.url.path,
+                status_code=status_code,
+            )
+            reset_trace_id(token)
+
     @app.get("/healthz")
     def healthz() -> dict[str, str]:
         return {"status": "ok", "service": "ai-interior-api"}
+
+    @app.get("/internal/metrics")
+    def internal_metrics() -> dict:
+        return get_metrics_snapshot()
 
     app.include_router(users_router)
     app.include_router(quotas_router)
