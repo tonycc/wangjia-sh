@@ -6,6 +6,7 @@
 
 - [本地开发运行手册](docs/runbooks/local-development.md)
 - [MVP 演示脚本](docs/runbooks/mvp-demo-script.md)
+- [MVP 验收指导文档](docs/runbooks/mvp-acceptance-guide.md)
 - [OpenAPI 与 API Client 说明](docs/api/openapi-notes.md)
 - [MVP 主实施计划](docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md)
 
