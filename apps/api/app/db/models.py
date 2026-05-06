@@ -1,14 +1,14 @@
-from datetime import UTC, datetime, date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
+    JSON,
     CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
     Integer,
-    JSON,
     Numeric,
     String,
     Text,
@@ -128,15 +128,21 @@ class RenderJob(TimestampMixin, Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
-    floor_plan_snapshot_id: Mapped[str | None] = mapped_column(ForeignKey("floor_plan_snapshots.id"))
+    floor_plan_snapshot_id: Mapped[str | None] = mapped_column(
+        ForeignKey("floor_plan_snapshots.id")
+    )
     structure_snapshot_id: Mapped[str | None] = mapped_column(ForeignKey("structure_snapshots.id"))
     style_template_id: Mapped[str] = mapped_column(ForeignKey("style_templates.id"), nullable=False)
     status: Mapped[str] = mapped_column(String(32), default=RenderJobStatus.CREATED.value)
     failure_summary: Mapped[str | None] = mapped_column(Text)
 
     user: Mapped[User] = relationship(back_populates="render_jobs")
-    floor_plan_snapshot: Mapped[FloorPlanSnapshot | None] = relationship(back_populates="render_jobs")
-    structure_snapshot: Mapped[StructureSnapshot | None] = relationship(back_populates="render_jobs")
+    floor_plan_snapshot: Mapped[FloorPlanSnapshot | None] = relationship(
+        back_populates="render_jobs"
+    )
+    structure_snapshot: Mapped[StructureSnapshot | None] = relationship(
+        back_populates="render_jobs"
+    )
     style_template: Mapped[StyleTemplate] = relationship(back_populates="render_jobs")
     quota_entries: Mapped[list[DailyQuotaLedger]] = relationship(back_populates="render_job")
     scenes: Mapped[list["RenderScene"]] = relationship(back_populates="render_job")

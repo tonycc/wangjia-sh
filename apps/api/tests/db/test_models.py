@@ -55,10 +55,20 @@ def test_core_foreign_keys_are_declared() -> None:
     expected_foreign_keys = {
         "daily_quota_ledger": {"users.id", "render_jobs.id"},
         "structure_snapshots": {"floor_plan_snapshots.id"},
-        "render_jobs": {"users.id", "floor_plan_snapshots.id", "structure_snapshots.id", "style_templates.id"},
+        "render_jobs": {
+            "users.id",
+            "floor_plan_snapshots.id",
+            "structure_snapshots.id",
+            "style_templates.id",
+        },
         "render_scenes": {"render_jobs.id"},
         "render_assets": {"render_scenes.id"},
-        "consult_leads": {"users.id", "render_jobs.id", "floor_plan_snapshots.id", "style_templates.id"},
+        "consult_leads": {
+            "users.id",
+            "render_jobs.id",
+            "floor_plan_snapshots.id",
+            "style_templates.id",
+        },
     }
 
     for table_name, expected_targets in expected_foreign_keys.items():

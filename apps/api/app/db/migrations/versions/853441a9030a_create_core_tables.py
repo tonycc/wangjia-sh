@@ -6,9 +6,8 @@ Create Date: 2026-05-03 23:48:50.979415
 """
 from collections.abc import Sequence
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision: str = '853441a9030a'
 down_revision: str | None = None
@@ -75,7 +74,11 @@ def upgrade() -> None:
     sa.Column('failure_summary', sa.Text(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
-    sa.CheckConstraint("status in ('CREATED', 'PLAN_RESOLVED', 'STRUCTURE_READY', 'RENDERING', 'PARTIAL_READY', 'SUCCEEDED', 'FAILED', 'EXPIRED')", name='ck_render_jobs_status'),
+    sa.CheckConstraint(
+        "status in ('CREATED', 'PLAN_RESOLVED', 'STRUCTURE_READY', 'RENDERING', "
+        "'PARTIAL_READY', 'SUCCEEDED', 'FAILED', 'EXPIRED')",
+        name='ck_render_jobs_status',
+    ),
     sa.ForeignKeyConstraint(['floor_plan_snapshot_id'], ['floor_plan_snapshots.id'], ),
     sa.ForeignKeyConstraint(['structure_snapshot_id'], ['structure_snapshots.id'], ),
     sa.ForeignKeyConstraint(['style_template_id'], ['style_templates.id'], ),

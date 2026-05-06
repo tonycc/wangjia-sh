@@ -20,8 +20,10 @@ ALLOWED_RENDER_JOB_TRANSITIONS = frozenset(
         (RenderJobStatus.RENDERING, RenderJobStatus.PARTIAL_READY),
         (RenderJobStatus.RENDERING, RenderJobStatus.SUCCEEDED),
         (RenderJobStatus.RENDERING, RenderJobStatus.FAILED),
+        (RenderJobStatus.PARTIAL_READY, RenderJobStatus.RENDERING),
         (RenderJobStatus.PARTIAL_READY, RenderJobStatus.SUCCEEDED),
         (RenderJobStatus.PARTIAL_READY, RenderJobStatus.FAILED),
+        (RenderJobStatus.FAILED, RenderJobStatus.RENDERING),
     }
     | {(status, RenderJobStatus.EXPIRED) for status in ACTIVE_RENDER_JOB_STATUSES}
 )

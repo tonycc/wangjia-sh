@@ -15,6 +15,7 @@ from app.domains.rendering.schemas import (
     RenderJobStatus,
     RenderScene,
     RenderSceneStatus,
+    RetryRenderSceneResponse,
 )
 from app.domains.rendering.state_machine import ensure_render_job_transition_allowed
 from app.domains.styles.schemas import StyleTemplate
@@ -24,6 +25,14 @@ INITIAL_RENDER_SCENE_ROOM_TYPES = ("living_room", "master_bedroom")
 
 
 class RenderJobNotFoundError(Exception):
+    pass
+
+
+class RenderSceneNotFoundError(Exception):
+    pass
+
+
+class RenderSceneNotRetryableError(Exception):
     pass
 
 
@@ -111,6 +120,61 @@ class RenderJobService:
         if job is None:
             raise RenderJobNotFoundError(job_id)
         return self._to_render_job_schema(job)
+
+    def list_admin_render_jobs(self) -> list[RenderJob]:
+        jobs = self.db_session.scalars(
+            select(db_models.RenderJob)
+            .order_by(desc(db_models.RenderJob.created_at))
+            .options(
+                selectinload(db_models.RenderJob.floor_plan_snapshot),
+                selectinload(db_models.RenderJob.structure_snapshot),
+                selectinload(db_models.RenderJob.style_template),
+                selectinload(db_models.RenderJob.scenes).selectinload(
+                    db_models.RenderScene.assets
+                ),
+            )
+        ).all()
+        return [self._to_render_job_schema(job) for job in jobs]
+
+    def retry_failed_scene(self, scene_id: str) -> RetryRenderSceneResponse:
+        scene = self.db_session.scalar(
+            select(db_models.RenderScene)
+            .where(db_models.RenderScene.id == scene_id)
+            .options(selectinload(db_models.RenderScene.render_job))
+        )
+        if scene is None:
+            raise RenderSceneNotFoundError(scene_id)
+        if scene.status != RenderSceneStatus.FAILED.value:
+            raise RenderSceneNotRetryableError(scene_id)
+
+        job = scene.render_job
+        current_job_status = RenderJobStatus(job.status)
+        if current_job_status not in {
+            RenderJobStatus.FAILED,
+            RenderJobStatus.PARTIAL_READY,
+            RenderJobStatus.RENDERING,
+        }:
+            raise RenderSceneNotRetryableError(scene_id)
+
+        if current_job_status != RenderJobStatus.RENDERING:
+            ensure_render_job_transition_allowed(
+                current_job_status,
+                RenderJobStatus.RENDERING,
+            )
+            job.status = RenderJobStatus.RENDERING.value
+
+        scene.status = RenderSceneStatus.PENDING.value
+        scene.failure_reason = None
+        scene.retry_count += 1
+        job.failure_summary = None
+
+        self.db_session.commit()
+        self.queue.enqueue_render_job(job.id)
+        return RetryRenderSceneResponse(
+            scene_id=scene.id,
+            status=RenderSceneStatus.PENDING,
+            retry_count=scene.retry_count,
+        )
 
     def _creation_ready_status(self) -> RenderJobStatus:
         ensure_render_job_transition_allowed(

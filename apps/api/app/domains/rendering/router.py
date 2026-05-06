@@ -16,6 +16,8 @@ from app.domains.rendering.service import (
     NoopRenderJobQueue,
     RenderJobNotFoundError,
     RenderJobService,
+    RenderSceneNotFoundError,
+    RenderSceneNotRetryableError,
     StyleTemplateUnavailableError,
 )
 from app.domains.users.service import UserNotFoundError
@@ -79,13 +81,23 @@ def get_render_job(
 
 
 @router.get("/api/v1/admin/render-jobs", response_model=list[RenderJob])
-def list_admin_render_jobs() -> list[RenderJob]:
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED)
+def list_admin_render_jobs(
+    service: Annotated[RenderJobService, Depends(get_render_job_service)],
+) -> list[RenderJob]:
+    return service.list_admin_render_jobs()
 
 
 @router.post(
     "/api/v1/admin/render-scenes/{scene_id}/retry",
     response_model=RetryRenderSceneResponse,
 )
-def retry_render_scene(scene_id: str) -> RetryRenderSceneResponse:
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED)
+def retry_render_scene(
+    scene_id: str,
+    service: Annotated[RenderJobService, Depends(get_render_job_service)],
+) -> RetryRenderSceneResponse:
+    try:
+        return service.retry_failed_scene(scene_id)
+    except RenderSceneNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
+    except RenderSceneNotRetryableError as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT) from error

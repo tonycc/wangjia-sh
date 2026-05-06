@@ -68,14 +68,15 @@
         <el-table-column label="操作" width="130">
           <template #default="{ row }">
             <el-button
+              v-if="row.status === 'FAILED'"
               link
               type="primary"
-              :disabled="row.status !== 'FAILED'"
               :loading="retryingSceneId === row.id"
               @click="handleRetry(row.id)"
             >
               重试
             </el-button>
+            <span v-else class="muted">不可重试</span>
           </template>
         </el-table-column>
       </el-table>
@@ -106,6 +107,7 @@
 </template>
 
 <script setup lang="ts">
+import { ElMessage } from "element-plus";
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 
@@ -204,6 +206,7 @@ async function handleRetry(sceneId: string): Promise<void> {
 
   try {
     await retryRenderScene(sceneId);
+    ElMessage.success("失败场景已重新入队");
     await loadJob();
   } catch (error) {
     errorMessage.value = getErrorMessage(error, "场景重试失败");

@@ -1,0 +1,171 @@
+from collections.abc import Callable, Generator
+from dataclasses import dataclass
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.db import models as db_models
+from app.db.base import Base
+from app.db.session import get_db_session
+from app.domains.floorplans.service import FloorPlanService
+from app.domains.quotas.service import QuotaService
+from app.domains.rendering.router import get_render_job_service
+from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
+from app.domains.rendering.service import RenderJobService
+from app.integrations.kujiale.mock import MockKujialeAdapter
+from app.main import app
+
+
+class FakeRenderJobQueue:
+    def __init__(self) -> None:
+        self.enqueued_job_ids: list[str] = []
+
+    def enqueue_render_job(self, job_id: str) -> None:
+        self.enqueued_job_ids.append(job_id)
+
+
+@dataclass
+class SceneRetryApiContext:
+    client: TestClient
+    queue: FakeRenderJobQueue
+    session_factory: Callable[[], Session]
+
+
+@pytest.fixture
+def context() -> Generator[SceneRetryApiContext, None, None]:
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    queue = FakeRenderJobQueue()
+
+    def override_db_session() -> Generator[Session, None, None]:
+        session = session_factory()
+        try:
+            yield session
+        finally:
+            session.close()
+
+    def override_render_job_service() -> Generator[RenderJobService, None, None]:
+        session = session_factory()
+        try:
+            yield RenderJobService(
+                db_session=session,
+                floorplan_service=FloorPlanService(
+                    db_session=session,
+                    adapter=MockKujialeAdapter(),
+                ),
+                quota_service=QuotaService(db_session=session, daily_limit=3),
+                queue=queue,
+            )
+        finally:
+            session.close()
+
+    app.dependency_overrides[get_db_session] = override_db_session
+    app.dependency_overrides[get_render_job_service] = override_render_job_service
+    try:
+        yield SceneRetryApiContext(
+            client=TestClient(app),
+            queue=queue,
+            session_factory=session_factory,
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+
+def login(client: TestClient) -> dict:
+    response = client.post(
+        "/api/v1/auth/mock-wechat-login",
+        json={"openid": "mock-openid-scene-retry-route-001"},
+    )
+    assert response.status_code == 200
+    return response.json()
+
+
+def create_render_job(client: TestClient, user_id: str) -> dict:
+    response = client.post(
+        "/api/v1/render-jobs",
+        headers={"X-Mock-User-Id": user_id},
+        json={
+            "plan_id": "kjl-sz-sunshine-a2",
+            "style_template_id": "style-modern-minimal",
+        },
+    )
+    assert response.status_code == 201
+    return response.json()
+
+
+def mark_first_scene_failed(
+    session_factory: Callable[[], Session],
+    job_id: str,
+) -> tuple[str, str]:
+    session = session_factory()
+    try:
+        job = session.get(db_models.RenderJob, job_id)
+        assert job is not None
+        scenes = session.scalars(
+            select(db_models.RenderScene)
+            .where(db_models.RenderScene.render_job_id == job_id)
+            .order_by(db_models.RenderScene.room_type)
+        ).all()
+        assert len(scenes) == 2
+        failed_scene = scenes[0]
+        pending_scene = scenes[1]
+        failed_scene.status = RenderSceneStatus.FAILED.value
+        failed_scene.failure_reason = "供应商超时"
+        job.status = RenderJobStatus.FAILED.value
+        job.failure_summary = "1 个场景渲染失败"
+        session.commit()
+        return failed_scene.id, pending_scene.id
+    finally:
+        session.close()
+
+
+def test_admin_render_jobs_list_returns_created_jobs(context: SceneRetryApiContext) -> None:
+    session = login(context.client)
+    created = create_render_job(context.client, session["user_id"])
+
+    response = context.client.get("/api/v1/admin/render-jobs")
+
+    assert response.status_code == 200
+    assert [job["id"] for job in response.json()] == [created["id"]]
+
+
+def test_retry_failed_scene_route_resets_scene_and_enqueues_job(
+    context: SceneRetryApiContext,
+) -> None:
+    session = login(context.client)
+    created = create_render_job(context.client, session["user_id"])
+    failed_scene_id, _ = mark_first_scene_failed(context.session_factory, created["id"])
+
+    response = context.client.post(f"/api/v1/admin/render-scenes/{failed_scene_id}/retry")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "scene_id": failed_scene_id,
+        "status": RenderSceneStatus.PENDING,
+        "retry_count": 1,
+    }
+    assert context.queue.enqueued_job_ids == [created["id"], created["id"]]
+
+
+def test_retry_failed_scene_route_returns_404_or_409(
+    context: SceneRetryApiContext,
+) -> None:
+    session = login(context.client)
+    created = create_render_job(context.client, session["user_id"])
+    _, pending_scene_id = mark_first_scene_failed(context.session_factory, created["id"])
+
+    unknown_response = context.client.post("/api/v1/admin/render-scenes/not-found/retry")
+    non_failed_response = context.client.post(
+        f"/api/v1/admin/render-scenes/{pending_scene_id}/retry"
+    )
+
+    assert unknown_response.status_code == 404
+    assert non_failed_response.status_code == 409
