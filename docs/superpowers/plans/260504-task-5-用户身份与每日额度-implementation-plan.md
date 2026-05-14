@@ -42,7 +42,7 @@
 - 测试: `apps/api/tests/api/test_user_quota_routes.py`
 - 修改: `docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md`
 - 修改: `docs/project-progress.md`
-- 修改: `docs/superpowers/plans/2026-05-04-task-5-user-identity-daily-quota-implementation-plan.md`
+- 修改: `docs/superpowers/plans/260504-task-5-用户身份与每日额度-implementation-plan.md`
 
 ## 数据契约
 
@@ -306,7 +306,7 @@ npm run typecheck
 
 - 修改: `docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md`
 - 修改: `docs/project-progress.md`
-- 修改: `docs/superpowers/plans/2026-05-04-task-5-user-identity-daily-quota-implementation-plan.md`
+- 修改: `docs/superpowers/plans/260504-task-5-用户身份与每日额度-implementation-plan.md`
 
 - [x] **步骤 1: 运行任务 5 验证集合**
 

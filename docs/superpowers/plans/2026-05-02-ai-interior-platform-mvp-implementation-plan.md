@@ -516,7 +516,7 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 状态: 已完成
 
-任务级实施计划: [2026-05-04-task-4-kujiale-mock-snapshots-implementation-plan.md](2026-05-04-task-4-kujiale-mock-snapshots-implementation-plan.md)
+任务级实施计划: [260504-task-4-模拟酷家乐适配器与快照流程-implementation-plan.md](260504-task-4-模拟酷家乐适配器与快照流程-implementation-plan.md)
 
 **文件:**
 
@@ -569,7 +569,7 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 状态: 已完成
 
-任务级实施计划: [2026-05-04-task-5-user-identity-daily-quota-implementation-plan.md](2026-05-04-task-5-user-identity-daily-quota-implementation-plan.md)
+任务级实施计划: [260504-task-5-用户身份与每日额度-implementation-plan.md](260504-task-5-用户身份与每日额度-implementation-plan.md)
 
 **文件:**
 
@@ -627,7 +627,7 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-任务级实施计划: [2026-05-04-task-6-style-templates-implementation-plan.md](2026-05-04-task-6-style-templates-implementation-plan.md)
+任务级实施计划: [260504-task-6-风格模板-implementation-plan.md](260504-task-6-风格模板-implementation-plan.md)
 
 **文件:**
 
@@ -668,7 +668,7 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-任务级实施计划: [2026-05-04-task-7-render-job-state-machine-implementation-plan.md](2026-05-04-task-7-render-job-state-machine-implementation-plan.md)
+任务级实施计划: [260504-task-7-渲染任务状态机-implementation-plan.md](260504-task-7-渲染任务状态机-implementation-plan.md)
 
 **文件:**
 
@@ -733,7 +733,7 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-任务级实施计划: [2026-05-04-task-8-celery-mock-ai-rendering-implementation-plan.md](2026-05-04-task-8-celery-mock-ai-rendering-implementation-plan.md)
+任务级实施计划: [260504-task-8-CeleryWorker与模拟AI渲染-implementation-plan.md](260504-task-8-CeleryWorker与模拟AI渲染-implementation-plan.md)
 
 **文件:**
 
@@ -784,7 +784,7 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-任务级实施计划: [2026-05-05-task-9-consult-leads-implementation-plan.md](2026-05-05-task-9-consult-leads-implementation-plan.md)
+任务级实施计划: [260505-task-9-咨询线索提交-implementation-plan.md](260505-task-9-咨询线索提交-implementation-plan.md)
 
 **文件:**
 
@@ -830,7 +830,7 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-任务级实施计划: [2026-05-05-task-10-wechat-miniapp-mock-flow-implementation-plan.md](2026-05-05-task-10-wechat-miniapp-mock-flow-implementation-plan.md)
+任务级实施计划: [260505-task-10-微信小程序模拟流程-implementation-plan.md](260505-task-10-微信小程序模拟流程-implementation-plan.md)
 
 **文件:**
 
@@ -872,7 +872,7 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-任务级实施计划: [2026-05-05-task-11-admin-web-mvp-implementation-plan.md](2026-05-05-task-11-admin-web-mvp-implementation-plan.md)
+任务级实施计划: [260505-task-11-Vue管理端MVP-implementation-plan.md](260505-task-11-Vue管理端MVP-implementation-plan.md)
 
 **文件:**
 
@@ -909,7 +909,7 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-任务级实施计划: [2026-05-06-task-12-admin-retry-recovery-implementation-plan.md](2026-05-06-task-12-admin-retry-recovery-implementation-plan.md)
+任务级实施计划: [260506-task-12-管理端重试与人工恢复能力-implementation-plan.md](260506-task-12-管理端重试与人工恢复能力-implementation-plan.md)
 
 **文件:**
 
@@ -942,7 +942,7 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-任务级实施计划: [2026-05-06-task-13-storage-abstraction-implementation-plan.md](2026-05-06-task-13-storage-abstraction-implementation-plan.md)
+任务级实施计划: [260506-task-13-存储抽象-implementation-plan.md](260506-task-13-存储抽象-implementation-plan.md)
 
 **文件:**
 
@@ -975,7 +975,7 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-任务级实施计划: [2026-05-06-task-14-observability-run-guardrails-implementation-plan.md](2026-05-06-task-14-observability-run-guardrails-implementation-plan.md)
+任务级实施计划: [260506-task-14-可观测性与运维护栏-implementation-plan.md](260506-task-14-可观测性与运维护栏-implementation-plan.md)
 
 **文件:**
 
@@ -1012,7 +1012,7 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-任务级实施计划: [2026-05-06-task-15-e2e-demo-docs-implementation-plan.md](2026-05-06-task-15-e2e-demo-docs-implementation-plan.md)
+任务级实施计划: [260506-task-15-端到端Demo与文档-implementation-plan.md](260506-task-15-端到端Demo与文档-implementation-plan.md)
 
 **文件:**
 

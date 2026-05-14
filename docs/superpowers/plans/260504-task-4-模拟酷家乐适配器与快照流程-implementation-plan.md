@@ -265,7 +265,7 @@ uv run pytest tests/api/test_floorplan_routes.py tests/api/test_openapi_contract
 
 - 修改: `docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md`
 - 修改: `docs/project-progress.md`
-- 修改: `docs/superpowers/plans/2026-05-04-task-4-kujiale-mock-snapshots-implementation-plan.md`
+- 修改: `docs/superpowers/plans/260504-task-4-模拟酷家乐适配器与快照流程-implementation-plan.md`
 
 - [x] **步骤 1: 运行任务 4 验证集合**
 

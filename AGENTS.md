@@ -75,7 +75,7 @@ docs/superpowers/plans/
 文件命名统一使用：
 
 ```text
-YYYY-MM-DD-task-<任务编号>-<任务英文短名>-implementation-plan.md
+YYMMDD-task-<任务编号>-<任务中文短名>-implementation-plan.md
 ```
 
 主实施计划中的对应任务必须包含 `任务级实施计划:` 行，使用相对链接指向该独立文件。不得只在对话中说明任务计划，也不得只把任务级计划写在主实施计划正文里。

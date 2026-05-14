@@ -304,7 +304,7 @@ uv run pytest tests/workers/test_mock_render_pipeline.py -v
 **文件：**
 
 - 修改：`docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md`
-- 修改：`docs/superpowers/plans/2026-05-04-task-8-celery-mock-ai-rendering-implementation-plan.md`
+- 修改：`docs/superpowers/plans/260504-task-8-CeleryWorker与模拟AI渲染-implementation-plan.md`
 - 修改：`docs/project-progress.md`
 
 - [x] **步骤 1：运行后端任务范围测试**

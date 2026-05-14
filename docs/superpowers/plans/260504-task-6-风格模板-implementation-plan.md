@@ -197,7 +197,7 @@ uv run pytest tests/api/test_style_template_routes.py -v
 - 按需修改：`packages/api-client/openapi.json`
 - 按需修改：`packages/api-client/src/generated/schema.d.ts`
 - 修改：`docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md`
-- 修改：`docs/superpowers/plans/2026-05-04-task-6-style-templates-implementation-plan.md`
+- 修改：`docs/superpowers/plans/260504-task-6-风格模板-implementation-plan.md`
 - 修改：`docs/project-progress.md`
 
 - [x] **步骤 1：运行后端任务范围测试**
