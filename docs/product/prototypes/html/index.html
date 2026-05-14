@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>AI 装修渲染平台产品原型</title>
     <link rel="stylesheet" href="./styles.css" />
+    <script src="./assets-placeholder.js"></script>
   </head>
   <body>
     <div class="app-shell">
@@ -456,5 +457,27 @@
     </div>
 
     <script src="./app.js"></script>
-  </body>
+  
+  <script>
+    // Initialize high-fidelity placeholder images
+    document.addEventListener('DOMContentLoaded', () => {
+      if (typeof PLACEHOLDERS !== 'undefined') {
+        const hero = document.querySelector('.hero-visual');
+        if (hero) hero.style.backgroundImage = `url('${PLACEHOLDERS.hero}')`;
+        
+        const style1 = document.getElementById('style-1-thumb');
+        if (style1) style1.style.backgroundImage = `url('${PLACEHOLDERS.style1}')`;
+        
+        const style2 = document.getElementById('style-2-thumb');
+        if (style2) style2.style.backgroundImage = `url('${PLACEHOLDERS.style2}')`;
+        
+        const result1 = document.getElementById('result-1');
+        if (result1) result1.style.backgroundImage = `url('${PLACEHOLDERS.result1}')`;
+        
+        const result2 = document.getElementById('result-2');
+        if (result2) result2.style.backgroundImage = `url('${PLACEHOLDERS.result2}')`;
+      }
+    });
+  </script>
+</body>
 </html>
