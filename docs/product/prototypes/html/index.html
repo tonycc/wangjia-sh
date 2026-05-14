@@ -7,7 +7,30 @@
     <link rel="stylesheet" href="./styles.css" />
     <script src="./assets-placeholder.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+      /* Fallback internal icons using CSS borders and simple geometry to avoid external requests being blocked */
+      .icon-signal { display: inline-block; width: 12px; height: 10px; background: linear-gradient(to top, currentColor 100%, transparent 0) 0 100%/3px 4px no-repeat, linear-gradient(to top, currentColor 100%, transparent 0) 4px 100%/3px 7px no-repeat, linear-gradient(to top, currentColor 100%, transparent 0) 8px 100%/3px 10px no-repeat; }
+      .icon-wifi { display: inline-block; width: 14px; height: 10px; border-top: 3px double currentColor; border-radius: 50% 50% 0 0; position: relative; }
+      .icon-wifi::after { content: ''; position: absolute; bottom: 0; left: 5px; width: 4px; height: 4px; background: currentColor; border-radius: 50%; }
+      .icon-battery { display: inline-block; width: 16px; height: 8px; border: 1px solid currentColor; border-radius: 2px; position: relative; padding: 1px; }
+      .icon-battery::before { content: ''; display: block; width: 100%; height: 100%; background: currentColor; }
+      .icon-battery::after { content: ''; position: absolute; right: -3px; top: 2px; width: 2px; height: 4px; background: currentColor; border-radius: 0 1px 1px 0; }
+      .icon-back { display: inline-block; width: 10px; height: 10px; border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
+      .icon-more { display: inline-flex; gap: 3px; align-items: center; justify-content: center; width: 24px; height: 24px; }
+      .icon-more::before, .icon-more::after, .icon-more span { content: ''; display: block; width: 4px; height: 4px; background: currentColor; border-radius: 50%; }
+      .icon-search { display: inline-block; width: 12px; height: 12px; border: 2px solid currentColor; border-radius: 50%; position: relative; margin-right: 4px; }
+      .icon-search::after { content: ''; position: absolute; bottom: -4px; right: -4px; width: 6px; height: 2px; background: currentColor; transform: rotate(45deg); }
+      .icon-gem { display: inline-block; width: 12px; height: 12px; clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%); background: currentColor; }
+      .icon-pin { display: inline-block; width: 10px; height: 14px; border: 2px solid currentColor; border-radius: 5px 5px 50% 50%; position: relative; margin-right: 2px; }
+      .icon-pin::after { content: ''; position: absolute; top: 3px; left: 2px; width: 2px; height: 2px; background: currentColor; border-radius: 50%; }
+      .icon-check { display: inline-block; width: 12px; height: 6px; border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg) translateY(-2px); }
+      .icon-wait { display: inline-block; width: 12px; height: 14px; border-top: 2px solid currentColor; border-bottom: 2px solid currentColor; position: relative; margin-right: 4px; }
+      .icon-wait::before { content: ''; position: absolute; left: 1px; right: 1px; top: 0; bottom: 0; border-left: 2px solid transparent; border-right: 2px solid transparent; background: currentColor; clip-path: polygon(0 0, 100% 0, 50% 50%, 100% 100%, 0 100%, 50% 50%); }
+      .icon-close { display: inline-block; width: 14px; height: 14px; position: relative; }
+      .icon-close::before, .icon-close::after { content: ''; position: absolute; top: 6px; left: 0; width: 14px; height: 2px; background: currentColor; }
+      .icon-close::before { transform: rotate(45deg); }
+      .icon-close::after { transform: rotate(-45deg); }
+    </style>
   </head>
   <body>
     <div class="app-shell">
@@ -49,9 +72,9 @@
               <div class="phone-status">
                 <span class="time">09:41</span>
                 <div class="icons">
-                  <i class="fa-solid fa-signal"></i>
-                  <i class="fa-solid fa-wifi"></i>
-                  <i class="fa-solid fa-battery-full"></i>
+                  <i class="icon-signal"></i>
+                  <i class="icon-wifi"></i>
+                  <i class="icon-battery"></i>
                 </div>
               </div>
 
@@ -70,7 +93,7 @@
               <!-- 2. 绑定手机号: 极简表单 -->
               <article class="phone-screen page-screen" data-screen-panel="phone">
                 <header class="nav-bar">
-                  <button class="icon-btn"><i class="fa-solid fa-chevron-left"></i></button>
+                  <button class="icon-btn"><i class="icon-back"></i></button>
                   <span class="nav-title">验证身份</span>
                   <div class="icon-btn placeholder"></div>
                 </header>
@@ -95,12 +118,12 @@
               <article class="phone-screen page-screen" data-screen-panel="search">
                 <header class="nav-bar blurred">
                   <span class="nav-title align-left">寻找户型</span>
-                  <div class="quota-badge"><i class="fa-solid fa-gem"></i> 今日剩余 2 次</div>
+                  <div class="quota-badge"><i class="icon-gem"></i> 今日剩余 2 次</div>
                 </header>
                 
                 <div class="search-header">
                   <div class="search-box">
-                    <i class="fa-solid fa-search"></i>
+                    <i class="icon-search"></i>
                     <input type="text" placeholder="搜索城市、小区或户型..." value="上海 阳光花园" readonly>
                   </div>
                 </div>
@@ -112,7 +135,7 @@
                       <div class="property-info">
                         <div class="tags"><span class="tag">89m²</span><span class="tag">3室2厅</span></div>
                         <h4>阳光花园 A2 户型</h4>
-                        <p class="address"><i class="fa-solid fa-location-dot"></i> 上海市 浦东新区</p>
+                        <p class="address"><i class="icon-pin"></i> 上海市 浦东新区</p>
                       </div>
                     </div>
                     
@@ -121,7 +144,7 @@
                       <div class="property-info">
                         <div class="tags"><span class="tag">112m²</span><span class="tag">3室2厅</span></div>
                         <h4>阳光花园 B1 户型</h4>
-                        <p class="address"><i class="fa-solid fa-location-dot"></i> 上海市 浦东新区</p>
+                        <p class="address"><i class="icon-pin"></i> 上海市 浦东新区</p>
                       </div>
                     </div>
                   </div>
@@ -131,9 +154,9 @@
               <!-- 4. 确认户型: 空间解析展示 -->
               <article class="phone-screen page-screen bg-soft" data-screen-panel="confirm">
                 <header class="nav-bar transparent">
-                  <button class="icon-btn"><i class="fa-solid fa-chevron-left"></i></button>
+                  <button class="icon-btn"><i class="icon-back"></i></button>
                   <span class="nav-title"></span>
-                  <button class="icon-btn"><i class="fa-solid fa-ellipsis"></i></button>
+                  <button class="icon-btn"><i class="icon-more"><span></span></i></button>
                 </header>
                 
                 <div class="page-content overlap-top">
@@ -173,7 +196,7 @@
               <!-- 5. 选择风格: 沉浸式横向画廊 -->
               <article class="phone-screen page-screen" data-screen-panel="style">
                 <header class="nav-bar blurred">
-                  <button class="icon-btn"><i class="fa-solid fa-chevron-left"></i></button>
+                  <button class="icon-btn"><i class="icon-back"></i></button>
                   <span class="nav-title align-left">美学定义</span>
                 </header>
                 
@@ -185,7 +208,7 @@
                     <!-- 风格卡片 1 -->
                     <div class="style-card selected">
                       <div class="style-img" id="style-1-thumb">
-                        <div class="check-circle"><i class="fa-solid fa-check"></i></div>
+                        <div class="check-circle"><i class="icon-check"></i></div>
                       </div>
                       <div class="style-meta">
                         <h4>现代雅致 <span>Modern Elegant</span></h4>
@@ -238,7 +261,7 @@
               <!-- 7. 查看结果: 杂志排版 -->
               <article class="phone-screen page-screen bg-soft" data-screen-panel="result">
                 <header class="nav-bar blurred">
-                  <button class="icon-btn"><i class="fa-solid fa-chevron-left"></i></button>
+                  <button class="icon-btn"><i class="icon-back"></i></button>
                   <span class="nav-title">空间叙事</span>
                 </header>
                 
@@ -252,7 +275,7 @@
                       <div class="badge-tag small">主卧</div>
                     </div>
                     <div class="result-item skeleton">
-                      <i class="fa-solid fa-hourglass-half"></i>
+                      <i class="icon-wait"></i>
                       <span>厨房生成中</span>
                     </div>
                   </div>
@@ -270,7 +293,7 @@
                 <div class="immersive-bg" id="lead-bg"></div>
                 <div class="immersive-overlay"></div>
                 <header class="nav-bar transparent light-text">
-                  <button class="icon-btn"><i class="fa-solid fa-xmark"></i></button>
+                  <button class="icon-btn"><i class="icon-close"></i></button>
                 </header>
                 
                 <div class="bottom-sheet lead-sheet">
@@ -309,8 +332,7 @@
             <p class="section-note">运营人员的数据管理与监控中枢。</p>
           </div>
           <div class="admin-layout" style="text-align:center; padding: 100px; color: var(--muted);">
-             <i class="fa-solid fa-laptop-code" style="font-size: 48px; margin-bottom: 24px; opacity: 0.5;"></i>
-             <h3>B 端管理后台暂未进行高保真重构</h3>
+             <h3 style="font-size: 24px; margin-bottom: 16px;">B 端管理后台暂未进行高保真重构</h3>
              <p>当前任务专注 C 端小程序的极致美学体验。</p>
           </div>
         </section>
