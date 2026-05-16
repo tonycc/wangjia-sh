@@ -1,15 +1,9 @@
-import { getErrorMessage, getSession, mockWechatLogin } from "../../services/api";
+import { getErrorMessage, mockWechatLogin } from "../../services/api";
 
 Page({
   data: {
     errorMessage: "",
     loading: false,
-  },
-
-  onLoad() {
-    if (getSession()) {
-      wx.redirectTo({ url: "/pages/phone-bind/index" });
-    }
   },
 
   async handleLogin() {

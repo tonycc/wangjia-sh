@@ -1,11 +1,19 @@
-<view class="page">
-  <view class="section-title">选择装修风格</view>
-  <view class="section-note" wx:if="{{plan}}">{{plan.community_name}} · {{plan.name}}，{{plan.area_square_meters}}㎡。</view>
-  <view class="quota-strip" wx:if="{{quota}}">
-    今日剩余免费次数：{{quota.remaining}} / {{quota.daily_limit}}
+<view class="screen style-page">
+  <view class="plan-summary soft-card" wx:if="{{plan}}">
+    <view class="summary-floorplan">
+      <image class="floorplan-image" mode="aspectFit" src="/assets/images/floorplan-a2.png" />
+    </view>
+    <view class="summary-copy">
+      <view class="summary-title">{{plan.name}}</view>
+      <view class="summary-meta">{{plan.room_summary}} · {{plan.area_square_meters}}㎡</view>
+      <view class="summary-quota" wx:if="{{quota}}">剩余渲染次数 {{quota.remaining}}/{{quota.daily_limit}}</view>
+    </view>
   </view>
 
-  <view wx:if="{{loading}}" class="panel status-text">正在加载风格模板</view>
+  <view class="style-heading">选择您喜欢的装修风格</view>
+  <view class="style-note">AI 将基于所选风格生成空间效果图</view>
+
+  <view wx:if="{{loading}}" class="soft-card loading-card">正在加载风格模板</view>
   <view wx:if="{{errorMessage}}" class="error-text">{{errorMessage}}</view>
 
   <view class="style-list">
@@ -16,13 +24,21 @@
       data-style-id="{{item.id}}"
       bindtap="handleSelectStyle"
     >
-      <view class="style-title">{{item.name}}</view>
-      <view class="style-code">{{item.code}}</view>
-      <view class="style-desc">{{item.description}}</view>
+      <view class="style-image-wrap">
+        <image class="image-cover" mode="aspectFill" src="{{item.imageUrl}}" />
+      </view>
+      <view class="style-copy">
+        <view class="style-title-row">
+          <text class="style-title">{{item.displayName}}</text>
+          <text wx:if="{{item.badge}}" class="style-badge">{{item.badge}}</text>
+        </view>
+        <view class="style-desc">{{item.displayDescription}}</view>
+      </view>
+      <view class="style-check {{selectedStyleId === item.id ? 'style-check-active' : ''}}"></view>
     </view>
   </view>
 
-  <button class="primary-button" loading="{{creating}}" disabled="{{creating || !selectedStyleId}}" bindtap="handleCreateJob">
-    {{creating ? "创建中" : "开始生成"}}
+  <button class="forest-button start-button" loading="{{creating}}" disabled="{{creating || !selectedStyleId}}" bindtap="handleCreateJob">
+    {{creating ? "创建中" : "开始 AI 渲染（消耗 2 次）"}}
   </button>
 </view>

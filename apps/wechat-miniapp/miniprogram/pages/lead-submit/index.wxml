@@ -1,40 +1,61 @@
-<view class="page">
-  <view class="section-title">预约装修咨询</view>
-  <view class="section-note">提交后，管理端可以在线索列表中查看本次咨询。</view>
-
-  <view wx:if="{{submitted}}" class="panel success-panel">
-    <view class="success-title">线索已提交</view>
-    <view class="status-text">线索 ID：{{leadId}}</view>
-    <button class="primary-button" bindtap="handleBackToSearch">返回选择户型</button>
+<view class="screen lead-page">
+  <image class="lead-hero" mode="aspectFill" src="/assets/images/interior-modern.jpg" />
+  <view class="lead-copy">
+    <view class="lead-title">为您提供更专业的设计建议</view>
+    <view class="lead-note">提交后将有设计顾问联系您，基于本次效果图继续优化方案。</view>
   </view>
 
-  <view wx:else class="panel">
+  <view wx:if="{{submitted}}" class="soft-card success-panel">
+    <view class="success-mark"></view>
+    <view class="success-title">咨询已提交</view>
+    <view class="status-text">我们会尽快安排专属设计顾问回访</view>
+    <view class="lead-number">编号：{{leadId}}</view>
+    <button class="forest-button" bindtap="handleBackToSearch">返回首页</button>
+  </view>
+
+  <view wx:else class="soft-card form-card">
+    <view class="summary-strip">
+      <view class="summary-floorplan">
+        <image class="floorplan-image" mode="aspectFit" src="/assets/images/floorplan-a2.png" />
+      </view>
+      <view class="summary-text">
+        <view>阳光花园 A2</view>
+        <text>3室2厅1卫 · 89m²</text>
+      </view>
+      <image class="summary-thumb" mode="aspectFill" src="/assets/images/interior-modern.jpg" />
+    </view>
+
     <view class="field">
-      <text class="field-label">联系人</text>
-      <input class="field-input" value="{{contactName}}" placeholder="请输入联系人" bindinput="handleContactNameInput" />
+      <text class="field-label">称呼</text>
+      <input class="field-input" value="{{contactName}}" placeholder="请输入您的称呼" bindinput="handleContactNameInput" />
+    </view>
+    <view class="field">
+      <text class="field-label">所在城市</text>
+      <input class="field-input" value="{{city}}" placeholder="请选择所在城市" bindinput="handleCityInput" />
     </view>
     <view class="field">
       <text class="field-label">手机号</text>
-      <input
-        class="field-input"
-        type="number"
-        maxlength="11"
-        value="{{phone}}"
-        placeholder="请输入手机号"
-        bindinput="handlePhoneInput"
-      />
+      <view class="phone-input-wrap">
+        <text class="country-code">+86</text>
+        <view class="divider"></view>
+        <input
+          class="phone-input"
+          type="number"
+          maxlength="11"
+          value="{{phone}}"
+          placeholder="请输入手机号"
+          bindinput="handlePhoneInput"
+        />
+      </view>
     </view>
     <view class="field">
-      <text class="field-label">城市</text>
-      <input class="field-input" value="{{city}}" placeholder="请输入城市" bindinput="handleCityInput" />
+      <text class="field-label">备注（选填）</text>
+      <textarea class="field-textarea" value="{{note}}" placeholder="请描述您的需求或关注点，如风格、预算等" bindinput="handleNoteInput" />
     </view>
-    <view class="field">
-      <text class="field-label">备注</text>
-      <textarea class="field-textarea" value="{{note}}" placeholder="可补充装修诉求" bindinput="handleNoteInput" />
-    </view>
-    <button class="primary-button" loading="{{submitting}}" disabled="{{submitting}}" bindtap="handleSubmit">
-      {{submitting ? "提交中" : "提交咨询"}}
+    <button class="forest-button" loading="{{submitting}}" disabled="{{submitting}}" bindtap="handleSubmit">
+      {{submitting ? "提交中" : "提交专属咨询"}}
     </button>
     <view wx:if="{{errorMessage}}" class="error-text">{{errorMessage}}</view>
+    <view class="privacy-note">我们将严格保护您的隐私信息，仅用于提供设计服务</view>
   </view>
 </view>

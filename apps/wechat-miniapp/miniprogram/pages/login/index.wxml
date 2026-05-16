@@ -1,13 +1,44 @@
-<view class="page login-page">
-  <view class="section-title">AI 装修渲染</view>
-  <view class="section-note">使用模拟微信身份进入 MVP 流程。</view>
+<view class="login-page">
+  <image class="login-hero" mode="aspectFill" src="/assets/images/login-hero.jpg" />
+  <view class="login-shade"></view>
 
-  <view class="panel login-panel">
-    <view class="login-meta">当前模式</view>
-    <view class="login-value">本地模拟登录</view>
-    <button class="primary-button" loading="{{loading}}" disabled="{{loading}}" bindtap="handleLogin">
-      {{loading ? "登录中" : "模拟微信登录"}}
+  <view class="login-content">
+    <view class="brand-block">
+      <view class="brand-mark"></view>
+      <view>
+        <view class="brand-name">WANGJIA AI INTERIOR</view>
+        <view class="brand-subtitle">AI 装修渲染平台</view>
+      </view>
+    </view>
+
+    <view class="hero-copy">
+      <view class="hero-kicker">让户型</view>
+      <view class="hero-title">先看见</view>
+      <view class="hero-title">理想的家</view>
+      <view class="hero-line"></view>
+      <view class="hero-desc">从配套户型到 AI 空间效果图，先预览客厅、卧室与厨房的完整装修气质。</view>
+    </view>
+
+    <view class="feature-row">
+      <view class="feature-item">
+        <view class="feature-icon feature-icon-render"></view>
+        <view class="feature-label">高颜值渲染</view>
+      </view>
+      <view class="feature-item">
+        <view class="feature-icon feature-icon-style"></view>
+        <view class="feature-label">多风格选择</view>
+      </view>
+      <view class="feature-item">
+        <view class="feature-icon feature-icon-privacy"></view>
+        <view class="feature-label">隐私安全保障</view>
+      </view>
+    </view>
+
+    <button class="login-button forest-button" loading="{{loading}}" disabled="{{loading}}" bindtap="handleLogin">
+      <text class="wechat-dot">微</text>
+      {{loading ? "登录中" : "微信快捷登录"}}
     </button>
-    <view wx:if="{{errorMessage}}" class="error-text">{{errorMessage}}</view>
+    <view wx:if="{{errorMessage}}" class="login-error">{{errorMessage}}</view>
+    <view class="login-agreement">登录即同意《用户协议》与《隐私政策》</view>
   </view>
 </view>

@@ -4,6 +4,7 @@ import {
   getRenderJob,
   saveLatestRenderJob,
 } from "../../services/api";
+import type { RenderJob, RenderJobStatus } from "../../models/render";
 import {
   getRenderJobStatusText,
   getSceneProgressText,
@@ -13,6 +14,32 @@ import {
 let pollingTimer: number | null = null;
 let hasRedirected = false;
 
+type StageState = "active" | "done" | "pending";
+
+interface StageItem {
+  label: string;
+  state: StageState;
+  statusText: string;
+}
+
+const ROOM_TYPE_TEXT: Record<string, string> = {
+  bedroom: "卧室",
+  kitchen: "厨房",
+  living_room: "客厅",
+  restaurant: "餐厅",
+};
+
+const STATUS_PROGRESS: Record<RenderJobStatus, number> = {
+  CREATED: 18,
+  EXPIRED: 100,
+  FAILED: 100,
+  PARTIAL_READY: 88,
+  PLAN_RESOLVED: 34,
+  RENDERING: 62,
+  STRUCTURE_READY: 48,
+  SUCCEEDED: 100,
+};
+
 function stopPolling(): void {
   if (pollingTimer !== null) {
     clearInterval(pollingTimer);
@@ -20,12 +47,92 @@ function stopPolling(): void {
   }
 }
 
+function getRoomText(roomType?: string): string {
+  if (!roomType) {
+    return "客厅";
+  }
+
+  return ROOM_TYPE_TEXT[roomType] ?? roomType;
+}
+
+function getCurrentSpace(job: RenderJob): string {
+  const scenes = job.scenes ?? [];
+  const activeScene =
+    scenes.find((scene) => scene.status === "RENDERING") ??
+    scenes.find((scene) => scene.status === "PENDING") ??
+    scenes[0];
+
+  return getRoomText(activeScene?.room_type);
+}
+
+function getProgressPercent(job: RenderJob): number {
+  const total = job.scenes?.length ?? 0;
+
+  if (job.status === "RENDERING" && total > 0) {
+    return Math.max(62, Math.round((job.completed_scene_count / total) * 100));
+  }
+
+  return STATUS_PROGRESS[job.status];
+}
+
+function isAtLeast(status: RenderJobStatus, statuses: RenderJobStatus[]): boolean {
+  return statuses.includes(status);
+}
+
+function buildStageItems(status: RenderJobStatus): StageItem[] {
+  const planDone = isAtLeast(status, [
+    "PLAN_RESOLVED",
+    "STRUCTURE_READY",
+    "RENDERING",
+    "PARTIAL_READY",
+    "SUCCEEDED",
+    "FAILED",
+    "EXPIRED",
+  ]);
+  const structureDone = isAtLeast(status, [
+    "STRUCTURE_READY",
+    "RENDERING",
+    "PARTIAL_READY",
+    "SUCCEEDED",
+    "FAILED",
+    "EXPIRED",
+  ]);
+  const renderDone = isAtLeast(status, ["PARTIAL_READY", "SUCCEEDED", "FAILED", "EXPIRED"]);
+  const qualityDone = status === "SUCCEEDED" || status === "PARTIAL_READY";
+
+  return [
+    {
+      label: "户型快照",
+      state: planDone ? "done" : "active",
+      statusText: planDone ? "已完成" : "进行中",
+    },
+    {
+      label: "结构解析",
+      state: structureDone ? "done" : planDone ? "active" : "pending",
+      statusText: structureDone ? "已完成" : planDone ? "进行中" : "等待中",
+    },
+    {
+      label: "AI 渲染中",
+      state: renderDone ? "done" : structureDone ? "active" : "pending",
+      statusText: renderDone ? "已完成" : structureDone ? "进行中" : "等待中",
+    },
+    {
+      label: "质检优化",
+      state: qualityDone ? "done" : renderDone ? "active" : "pending",
+      statusText: qualityDone ? "已完成" : renderDone ? "进行中" : "等待中",
+    },
+  ];
+}
+
 Page({
   data: {
+    currentSpace: "客厅",
     errorMessage: "",
     jobId: "",
     loading: false,
+    progressPercent: 18,
     progressText: "正在提交渲染任务",
+    stageItems: buildStageItems("CREATED"),
     statusText: "已创建",
   },
 
@@ -71,7 +178,10 @@ Page({
       saveLatestRenderJob(job);
 
       this.setData({
+        currentSpace: getCurrentSpace(job),
+        progressPercent: getProgressPercent(job),
         progressText: getSceneProgressText(job),
+        stageItems: buildStageItems(job.status),
         statusText: getRenderJobStatusText(job.status),
       });
 

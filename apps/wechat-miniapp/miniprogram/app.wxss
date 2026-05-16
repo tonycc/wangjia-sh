@@ -1,7 +1,7 @@
 page {
   min-height: 100vh;
-  background: #f5f7f2;
-  color: #1e2520;
+  background: #f7f6f1;
+  color: #151a17;
   font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
   font-size: 28rpx;
 }
@@ -18,9 +18,39 @@ button {
   border-radius: 8rpx;
 }
 
+button::after {
+  border: 0;
+}
+
 .page {
   min-height: 100vh;
   padding: 32rpx 28rpx 48rpx;
+}
+
+.screen {
+  min-height: 100vh;
+  padding: 32rpx 28rpx 48rpx;
+  background: #f7f6f1;
+  color: #151a17;
+}
+
+.screen-header {
+  padding: 20rpx 4rpx 28rpx;
+  text-align: center;
+}
+
+.screen-title {
+  color: #111713;
+  font-size: 32rpx;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.screen-subtitle {
+  margin-top: 10rpx;
+  color: #71776f;
+  font-size: 22rpx;
+  line-height: 1.45;
 }
 
 .section-title {
@@ -31,17 +61,25 @@ button {
 }
 
 .section-note {
-  color: #637066;
+  color: #6b736d;
   font-size: 26rpx;
   line-height: 1.55;
+}
+
+.soft-card {
+  background: #ffffff;
+  border: 1rpx solid #e7e4dc;
+  border-radius: 16rpx;
+  box-shadow: 0 10rpx 28rpx rgba(34, 44, 38, 0.08);
 }
 
 .panel {
   margin-top: 24rpx;
   padding: 28rpx;
   background: #ffffff;
-  border: 1rpx solid #dfe7dc;
-  border-radius: 8rpx;
+  border: 1rpx solid #e7e4dc;
+  border-radius: 16rpx;
+  box-shadow: 0 10rpx 28rpx rgba(34, 44, 38, 0.08);
 }
 
 .field {
@@ -51,20 +89,21 @@ button {
 .field-label {
   display: block;
   margin-bottom: 10rpx;
-  color: #47524a;
+  color: #49514b;
   font-size: 24rpx;
 }
 
+.muted-input,
 .field-input,
 .field-textarea {
   width: 100%;
-  min-height: 84rpx;
-  padding: 0 22rpx;
-  background: #f8faf6;
-  border: 1rpx solid #d7dfd5;
-  border-radius: 8rpx;
-  color: #1e2520;
-  font-size: 28rpx;
+  min-height: 76rpx;
+  padding: 0 24rpx;
+  background: #fbfaf7;
+  border: 1rpx solid #e5e1d8;
+  border-radius: 12rpx;
+  color: #202620;
+  font-size: 26rpx;
 }
 
 .field-textarea {
@@ -73,25 +112,77 @@ button {
   line-height: 1.5;
 }
 
+.forest-button,
 .primary-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
+  height: 92rpx;
   margin-top: 28rpx;
-  background: #1f7a5a;
+  background: #0f5c45;
   color: #ffffff;
-  font-size: 28rpx;
-  font-weight: 600;
+  border-radius: 46rpx;
+  font-size: 30rpx;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .secondary-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
+  height: 76rpx;
   margin-top: 18rpx;
-  background: #edf3eb;
-  color: #1f5f47;
-  font-size: 28rpx;
+  background: #eff4ef;
+  color: #0f5c45;
+  border: 1rpx solid #d8e2d8;
+  border-radius: 38rpx;
+  font-size: 26rpx;
+  line-height: 1;
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14rpx;
+}
+
+.chip {
+  min-width: 84rpx;
+  height: 56rpx;
+  padding: 0 22rpx;
+  background: #ffffff;
+  border: 1rpx solid #e5e1d8;
+  border-radius: 12rpx;
+  color: #333a34;
+  font-size: 24rpx;
+  line-height: 56rpx;
+  text-align: center;
+}
+
+.chip-active {
+  background: #edf7f2;
+  border-color: #0f5c45;
+  color: #0f5c45;
+  font-weight: 700;
+}
+
+.image-cover {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.floorplan-image {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 .status-text {
-  color: #637066;
+  color: #6b736d;
   font-size: 24rpx;
   line-height: 1.5;
 }

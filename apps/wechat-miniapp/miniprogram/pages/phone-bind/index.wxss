@@ -1,3 +1,133 @@
-.panel {
-  margin-top: 32rpx;
+.phone-bind-page {
+  background: #fbfaf7;
+}
+
+.bind-card {
+  margin-top: 36rpx;
+  padding: 34rpx 28rpx 30rpx;
+}
+
+.avatar {
+  width: 96rpx;
+  height: 96rpx;
+  margin: 0 auto 24rpx;
+  background: linear-gradient(135deg, #efe0cf, #b98967);
+  border: 6rpx solid #ffffff;
+  border-radius: 50%;
+  color: #ffffff;
+  font-size: 38rpx;
+  font-weight: 700;
+  line-height: 96rpx;
+  text-align: center;
+  box-shadow: 0 10rpx 24rpx rgba(80, 68, 48, 0.18);
+}
+
+.auth-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
+  color: #171d18;
+  font-size: 30rpx;
+  font-weight: 700;
+}
+
+.status-dot {
+  width: 18rpx;
+  height: 18rpx;
+  background: #0f5c45;
+  border-radius: 50%;
+}
+
+.auth-note {
+  margin-top: 10rpx;
+  color: #7a8079;
+  font-size: 24rpx;
+  text-align: center;
+}
+
+.phone-field {
+  margin-top: 42rpx;
+}
+
+.phone-input-wrap {
+  display: flex;
+  align-items: center;
+  min-height: 76rpx;
+  padding: 0 22rpx;
+  background: #fbfaf7;
+  border: 1rpx solid #e5e1d8;
+  border-radius: 12rpx;
+}
+
+.country-code {
+  color: #111713;
+  font-size: 26rpx;
+  font-weight: 700;
+}
+
+.divider {
+  width: 1rpx;
+  height: 28rpx;
+  margin: 0 22rpx;
+  background: #ddd8cc;
+}
+
+.phone-input {
+  flex: 1;
+  min-width: 0;
+  color: #202620;
+  font-size: 26rpx;
+}
+
+.quota-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 72rpx;
+  margin-top: 28rpx;
+  padding: 0 24rpx;
+  background: #eef4f0;
+  border-radius: 12rpx;
+  color: #0f5c45;
+  font-size: 25rpx;
+  font-weight: 700;
+}
+
+.quota-value {
+  font-size: 30rpx;
+}
+
+.privacy-list {
+  margin-top: 22rpx;
+  padding: 18rpx 22rpx;
+  background: #f6f4ef;
+  border-radius: 12rpx;
+}
+
+.privacy-item,
+.agree-row {
+  display: flex;
+  align-items: center;
+  color: #626b63;
+  font-size: 23rpx;
+  line-height: 1.8;
+}
+
+.privacy-dot,
+.agree-dot {
+  width: 16rpx;
+  height: 16rpx;
+  margin-right: 12rpx;
+  border-radius: 50%;
+  background: #d7e7df;
+}
+
+.agree-row {
+  margin-top: 26rpx;
+  color: #415048;
+}
+
+.agree-dot {
+  background: #0f5c45;
 }

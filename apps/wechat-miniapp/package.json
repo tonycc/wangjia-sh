@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "echo \"Open apps/wechat-miniapp in WeChat DevTools\"",
     "validate:project": "node scripts/validate-project-config.mjs",
+    "validate:ui": "node scripts/validate-ui-contract.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint miniprogram --ext .ts"
   },

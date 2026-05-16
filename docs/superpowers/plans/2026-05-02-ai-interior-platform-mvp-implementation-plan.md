@@ -169,14 +169,18 @@ API request / response 类型不在 `shared-contracts` 中手写维护。它们�
 
 状态: 已完成
 
+任务级实施计划: [260514-task-0-高保真原型-implementation-plan.md](260514-task-0-高保真原型-implementation-plan.md)
+
+进度说明: 低保真页面流程、字段矩阵、MVP 范围确认已完成；旧静态 HTML 原型已于 2026-05-14 删除以避免与最终 UI 设计稿混淆；C 端最终 UI 设计稿已沉淀到 `docs/product/prototypes/final-ui/`，并已通过任务 16 完成小程序落地验收。Web 管理端不再补做高保真原型，后续直接按技术架构要求使用 Vue 3 + Element Plus 实施，页面结构固定为左侧导航栏 + 右侧内容区域。
+
 **文件:**
 
 - 新增: `docs/product/prototypes/wechat-miniapp-prototype.md`
 - 新增: `docs/product/prototypes/admin-web-prototype.md`
 - 新增: `docs/product/prototypes/page-field-matrix.md`
-- 新增: `docs/product/prototypes/html/index.html`
-- 新增: `docs/product/prototypes/html/styles.css`
-- 新增: `docs/product/prototypes/html/app.js`
+- 新增: `docs/product/prototypes/final-ui/README.md`
+- 新增: `docs/product/prototypes/final-ui/wechat-miniapp-final-ui.png`
+- 新增: `docs/superpowers/plans/260514-task-0-高保真原型-implementation-plan.md`
 - 修改: `docs/superpowers/specs/2026-05-02-ai-interior-platform-product-design.md`
 
 - [x] **步骤 1: 梳理小程序页面流程**
@@ -185,12 +189,11 @@ API request / response 类型不在 `shared-contracts` 中手写维护。它们�
 
 - 登录页
 - 手机号绑定页
-- 户型搜索页
-- 户型确认页
+- 选择户型页
 - 风格选择页
-- 生成等待页
-- 结果页
-- 咨询留资页
+- AI 渲染中页
+- 渲染结果页
+- 提交咨询页
 
 每个页面必须说明页面目标、主操作、次操作、入口、出口、异常状态和空状态。
 
@@ -258,18 +261,72 @@ API request / response 类型不在 `shared-contracts` 中手写维护。它们�
 
 将确认后的页面流程和关键字段同步回产品设计文档，确保产品设计、技术架构和实施计划一致。
 
-- [x] **步骤 7: 生成 HTML 产品原型**
+- [x] **步骤 7: 处理旧静态 HTML 产品原型**
 
-创建可直接用浏览器打开的静态 HTML 原型，包含:
+旧版可直接用浏览器打开的静态 HTML 原型曾用于产品评审，覆盖:
 
 - 小程序主流程视图
 - Web 管理端工作台视图
 - LLM / AI 供应商、每日额度、渲染策略、酷家乐接入、运营开关独立配置页面
 - 页面字段矩阵入口
 
-HTML 原型只用于产品评审，不作为正式前端实现代码。
+最终 C 端 UI 设计稿确认后，旧静态 HTML 原型已删除，避免后续开发误以其作为视觉和交互基准。正式小程序高保真落地以 `docs/product/prototypes/final-ui/` 和任务 16 为准。
 
-预期: 小程序和管理端的页面流、字段、状态、接口依赖都已明确，并获得确认后再进入任务 1。
+- [x] **步骤 8: 完成小程序高保真原型**
+
+基于已确认的小程序 MVP 主流程，完成高保真视觉与交互表达，覆盖:
+
+- 登录页
+- 手机号绑定页
+- 选择户型页
+- 风格选择页
+- AI 渲染中页
+- 渲染结果页
+- 提交咨询页
+
+高保真原型必须保留低保真阶段确认的字段、状态、异常入口和 MVP 范围约束。
+
+- [x] **步骤 9: 确认 Web 管理端实施基准**
+
+Web 管理端不再补做高保真静态原型。后续实现直接基于以下文档和架构要求推进:
+
+- `docs/product/prototypes/admin-web-prototype.md`
+- `docs/product/prototypes/page-field-matrix.md`
+- `docs/superpowers/specs/2026-05-02-ai-interior-platform-technical-architecture.md`
+
+实现时采用 Vue 3 + Element Plus，整体页面结构固定为:
+
+```text
+左侧导航栏 + 右侧内容区域
+```
+
+管理端页面覆盖:
+
+- Dashboard
+- 用户列表
+- 渲染任务列表
+- 渲染任务详情
+- 风格模板管理
+- 线索管理
+- LLM / AI 供应商配置
+- 每日免费额度配置
+- 渲染策略配置
+- 酷家乐接入配置
+- 运营开关配置
+
+管理端实现必须体现运营工作台的信息密度、筛选入口、状态标识、危险操作边界和密钥脱敏展示约束。
+
+- [x] **步骤 10: 原型与实施基准评审**
+
+围绕最终设计稿、低保真原型和后续实现验证:
+
+- C 端最终 UI 设计稿与任务 16 范围一致。
+- 小程序 7 个页面步骤在实际小程序实现中切换正常。
+- 管理端后续实施不依赖高保真静态原型，直接使用 Element Plus 左侧导航栏 + 右侧内容区域结构。
+- 管理端页面字段矩阵、产品设计文档和技术架构保持一致。
+- 页面无明显遮挡、空白、溢出或不可读文本的验收要求移入后续管理端实现任务。
+
+预期: 小程序和管理端的页面流、字段、状态、接口依赖都已明确，C 端最终 UI 设计稿和后续小程序实现已通过验证；Web 管理端明确不再需要高保真原型，后续直接按 Element Plus 中后台结构实施。因此任务 0 可标记为已完成。
 
 ### 任务 1: 初始化 Monorepo 与开发工具
 
@@ -1038,7 +1095,7 @@ MVP 本地模式创建:
 
 1. 模拟登录
 2. 绑定手机号
-3. 搜索户型
+3. 选择户型
 4. 选择风格
 5. 创建渲染任务
 6. 等待模拟结果
@@ -1055,6 +1112,72 @@ MVP 本地模式创建:
 - 管理端类型检查通过
 - 小程序类型检查通过
 - 本地演示链路可通过模拟适配器跑通
+
+### 任务 16: 微信小程序高保真 UI 落地
+
+状态: 已完成
+
+任务级实施计划: [260514-task-16-微信小程序高保真UI落地-implementation-plan.md](260514-task-16-微信小程序高保真UI落地-implementation-plan.md)
+
+**文件:**
+
+- 修改: `docs/product/prototypes/wechat-miniapp-prototype.md`
+- 修改: `docs/product/prototypes/page-field-matrix.md`
+- 修改: `apps/wechat-miniapp/package.json`
+- 新增: `apps/wechat-miniapp/scripts/validate-ui-contract.mjs`
+- 修改: `apps/wechat-miniapp/miniprogram/app.wxss`
+- 新增: `apps/wechat-miniapp/miniprogram/assets/images/*`
+- 修改: `apps/wechat-miniapp/miniprogram/pages/login/*`
+- 修改: `apps/wechat-miniapp/miniprogram/pages/phone-bind/*`
+- 修改: `apps/wechat-miniapp/miniprogram/pages/plan-search/*`
+- 修改: `apps/wechat-miniapp/miniprogram/pages/style-select/*`
+- 修改: `apps/wechat-miniapp/miniprogram/pages/render-wait/*`
+- 修改: `apps/wechat-miniapp/miniprogram/pages/render-result/*`
+- 修改: `apps/wechat-miniapp/miniprogram/pages/lead-submit/*`
+
+- [x] **步骤 1: 同步最终小程序页面流程**
+
+将产品原型文档和页面字段矩阵同步为最终 7 页流程:
+
+```text
+登录首页 -> 绑定手机号 -> 选择户型 -> 选择风格 -> AI 渲染中 -> 渲染结果 -> 提交咨询
+```
+
+删除独立“确认户型”页面概念，将确认动作合并到“选择户型”页底部按钮。
+
+- [x] **步骤 2: 建立高保真视觉基建和素材**
+
+在小程序全局样式中统一深绿色主按钮、白色卡片、细边框、轻阴影、输入框、图片比例容器，并准备室内图、风格图和户型图静态素材。
+
+- [x] **步骤 3: 还原登录首页与绑定手机号页**
+
+按最终 UI 设计稿实现深色全屏登录首页和白底绑定手机号页，保留现有模拟登录、手机号绑定和跳转逻辑。
+
+- [x] **步骤 4: 重构选择户型页**
+
+将现有 `plan-search` 页面改为最终“选择户型”页，省市选择与小区输入框同一行，不展示自动关联数据，不外露第三方名称、密钥、接口字段或技术状态。
+
+- [x] **步骤 5: 还原选择风格页**
+
+按最终设计稿展示已选户型摘要、风格卡片和“开始 AI 渲染（消耗 2 次）”按钮，保留现有风格模板加载和渲染任务创建逻辑。
+
+- [x] **步骤 6: 还原 AI 渲染中、渲染结果和提交咨询页**
+
+按最终设计稿实现进度页、结果画廊和咨询表单，保留渲染任务轮询、结果读取和线索提交逻辑。
+
+- [x] **步骤 7: 验证并更新计划状态**
+
+执行小程序项目校验、UI 契约验证、类型检查、lint、`git diff --check`，并使用微信开发者工具手动验收完整链路。验证通过后再更新任务 16 和项目进度状态。
+
+自动验证结果（2026-05-16）:
+
+- `npm --prefix apps/wechat-miniapp run validate:project`: 通过
+- `npm --prefix apps/wechat-miniapp run validate:ui`: 通过
+- `npm --prefix apps/wechat-miniapp run typecheck`: 通过
+- `npm --prefix apps/wechat-miniapp run lint`: 通过
+- `git diff --check`: 通过
+
+手动验收结果（2026-05-16）: 微信开发者工具已完成 7 页主链路验收。此前反馈的登录页自动跳转、默认导航栏、按钮文字居中、业务页重复内容标题等问题已修复。
 
 ## 5. 本计划通过后需要拆出的子计划
 

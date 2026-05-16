@@ -1,7 +1,8 @@
-import type { RenderJob } from "../../models/render";
+import type { RenderJob, RenderScene } from "../../models/render";
 import {
   getRenderAssets,
   getRenderJobStatusText,
+  getSceneStatusText,
   getSceneProgressText,
 } from "../../models/render";
 import {
@@ -14,17 +15,55 @@ import {
 interface ResultAssetView {
   id: string;
   imageUrl: string;
-  previewable: boolean;
+  roomName: string;
   sizeText: string;
+  statusText: string;
+}
+
+const FALLBACK_IMAGES = [
+  "/assets/images/interior-modern.jpg",
+  "/assets/images/interior-natural.jpg",
+  "/assets/images/interior-urban.jpg",
+];
+
+const ROOM_TYPE_TEXT: Record<string, string> = {
+  bedroom: "主卧",
+  kitchen: "厨房",
+  living_room: "客厅",
+  restaurant: "餐厅",
+};
+
+function getRoomName(scene: RenderScene, index: number): string {
+  return ROOM_TYPE_TEXT[scene.room_type] ?? `空间 ${index + 1}`;
 }
 
 function toResultAssets(job: RenderJob): ResultAssetView[] {
-  return getRenderAssets(job).map((asset) => ({
-    id: asset.id,
-    imageUrl: asset.image_url,
-    previewable: asset.image_url.startsWith("http://") || asset.image_url.startsWith("https://"),
-    sizeText: `${asset.width} × ${asset.height}`,
-  }));
+  const scenes = job.scenes ?? [];
+
+  if (scenes.length === 0) {
+    return getRenderAssets(job).map((asset, index) => ({
+      id: asset.id,
+      imageUrl: asset.image_url.startsWith("http") ? asset.image_url : FALLBACK_IMAGES[index % FALLBACK_IMAGES.length],
+      roomName: `空间 ${index + 1}`,
+      sizeText: `${asset.width} × ${asset.height}`,
+      statusText: "完成",
+    }));
+  }
+
+  return scenes.map((scene, index) => {
+    const asset = scene.assets?.[0];
+    const previewable =
+      asset !== undefined &&
+      (asset.image_url.startsWith("http://") || asset.image_url.startsWith("https://"));
+
+    return {
+      id: asset?.id ?? scene.id,
+      imageUrl: previewable ? asset.image_url : FALLBACK_IMAGES[index % FALLBACK_IMAGES.length],
+      roomName: getRoomName(scene, index),
+      sizeText: asset ? `${asset.width} × ${asset.height}` : "本地预览图",
+      statusText: getSceneStatusText(scene),
+    };
+  });
 }
 
 Page({
@@ -33,9 +72,12 @@ Page({
     job: null as RenderJob | null,
     jobId: "",
     loading: false,
+    primaryAsset: null as ResultAssetView | null,
     progressText: "等待结果",
     resultAssets: [] as ResultAssetView[],
+    successCount: 0,
     statusText: "已创建",
+    totalCount: 0,
   },
 
   onLoad(options: Record<string, string | undefined>) {
@@ -71,6 +113,10 @@ Page({
     });
   },
 
+  handleBackHome() {
+    wx.reLaunch({ url: "/pages/plan-search/index" });
+  },
+
   async loadJob() {
     const jobId = this.data.jobId;
 
@@ -97,11 +143,17 @@ Page({
   },
 
   renderJob(job: RenderJob) {
+    const resultAssets = toResultAssets(job);
+    const totalCount = job.scenes?.length ?? resultAssets.length;
+
     this.setData({
       job,
+      primaryAsset: resultAssets[0] ?? null,
       progressText: getSceneProgressText(job),
-      resultAssets: toResultAssets(job),
+      resultAssets,
       statusText: getRenderJobStatusText(job.status),
+      successCount: job.completed_scene_count,
+      totalCount,
     });
   },
 });

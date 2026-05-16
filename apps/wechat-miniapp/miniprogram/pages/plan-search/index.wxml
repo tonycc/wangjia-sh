@@ -1,40 +1,70 @@
-<view class="page">
-  <view class="section-title">选择户型</view>
-  <view class="section-note">按城市和小区搜索模拟酷家乐户型。</view>
-
-  <view class="panel search-panel">
-    <view class="field">
-      <text class="field-label">城市</text>
-      <input class="field-input" value="{{city}}" placeholder="例如 上海" bindinput="handleCityInput" />
+<view class="screen plan-page">
+  <view class="search-row soft-card">
+    <view class="city-select" bindtap="handleCityTap">
+      <text class="pin-dot"></text>{{city}}
     </view>
-    <view class="field">
-      <text class="field-label">小区</text>
-      <input class="field-input" value="{{community}}" placeholder="例如 阳光花园" bindinput="handleCommunityInput" />
-    </view>
-    <view class="field">
-      <text class="field-label">关键词</text>
-      <input class="field-input" value="{{keyword}}" placeholder="户型名，可不填" bindinput="handleKeywordInput" />
-    </view>
-    <button class="primary-button" loading="{{loading}}" disabled="{{loading}}" bindtap="handleSearch">
-      {{loading ? "搜索中" : "搜索户型"}}
-    </button>
-    <view wx:if="{{errorMessage}}" class="error-text">{{errorMessage}}</view>
+    <view class="search-divider"></view>
+    <input
+      class="community-input"
+      value="{{community}}"
+      placeholder="输入小区名"
+      bindinput="handleCommunityInput"
+      bindblur="handleSearch"
+    />
   </view>
 
+  <view class="filter-panel">
+    <view class="filter-title">筛选户型</view>
+    <view class="filter-line">
+      <view class="filter-label">房型</view>
+      <view class="chip-row">
+        <view
+          wx:for="{{roomOptions}}"
+          wx:key="*this"
+          class="chip {{selectedRoom === item ? 'chip-active' : ''}}"
+          data-value="{{item}}"
+          bindtap="handleRoomFilterTap"
+        >{{item}}</view>
+      </view>
+    </view>
+    <view class="filter-line">
+      <view class="filter-label">面积</view>
+      <view class="chip-row">
+        <view
+          wx:for="{{areaRanges}}"
+          wx:key="*this"
+          class="chip {{selectedAreaRange === item ? 'chip-active' : ''}}"
+          data-value="{{item}}"
+          bindtap="handleAreaFilterTap"
+        >{{item}}</view>
+      </view>
+    </view>
+  </view>
+
+  <view class="result-title">匹配到 {{plans.length}} 个户型</view>
+  <view wx:if="{{loading}}" class="soft-card loading-card">正在查找合适户型</view>
+  <view wx:if="{{errorMessage}}" class="error-text">{{errorMessage}}</view>
+
   <view class="result-list">
-    <view wx:if="{{searched && plans.length === 0 && !loading}}" class="empty-panel">没有找到匹配户型</view>
+    <view wx:if="{{searched && plans.length === 0 && !loading}}" class="empty-panel soft-card">没有找到匹配户型</view>
     <view
       wx:for="{{plans}}"
       wx:key="plan_id"
-      class="plan-card"
+      class="plan-card soft-card {{selectedPlanKey === item.plan_id ? 'plan-card-selected' : ''}}"
       data-plan-id="{{item.plan_id}}"
       bindtap="handleSelectPlan"
     >
-      <view class="card-main">
-        <view class="card-title">{{item.community_name}} · {{item.name}}</view>
-        <view class="card-meta">{{item.city}} / {{item.area_square_meters}}㎡ / {{item.room_summary}}</view>
+      <view class="floorplan-box">
+        <image class="floorplan-image" mode="aspectFit" src="{{item.floorplanImage}}" />
       </view>
-      <view class="card-action">选择</view>
+      <view class="card-main">
+        <view class="card-title">{{item.name}}</view>
+        <view class="card-meta">{{item.room_summary}} · {{item.area_square_meters}}㎡</view>
+        <view class="community-name">{{item.community_name}}</view>
+      </view>
+      <view class="select-ring {{selectedPlanKey === item.plan_id ? 'select-ring-active' : ''}}"></view>
     </view>
   </view>
+
+  <button class="forest-button next-button" disabled="{{!selectedPlanKey}}" bindtap="handleNext">下一步</button>
 </view>

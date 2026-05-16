@@ -1,14 +1,27 @@
-<view class="page wait-page">
-  <view class="section-title">正在生成效果图</view>
-  <view class="section-note">系统会自动刷新任务状态。</view>
-
-  <view class="panel wait-panel">
-    <view class="status-pill">{{statusText}}</view>
-    <view class="progress-text">{{progressText}}</view>
-    <view class="job-id">任务 ID：{{jobId}}</view>
-    <view wx:if="{{errorMessage}}" class="error-text">{{errorMessage}}</view>
+<view class="screen wait-page">
+  <view class="wait-hero">
+    <view class="wait-title">正在为您生成理想的家</view>
+    <view class="wait-note">预计剩余 3 分钟</view>
+    <view class="progress-ring">
+      <view class="progress-number">{{progressPercent}}%</view>
+      <view class="progress-label">{{statusText}}</view>
+    </view>
+    <image class="wait-image" mode="aspectFill" src="/assets/images/interior-modern.jpg" />
   </view>
 
+  <view class="soft-card stage-card">
+    <view class="current-space">当前空间：{{currentSpace}}</view>
+    <view class="stage-list">
+      <view wx:for="{{stageItems}}" wx:key="label" class="stage-item stage-{{item.state}}">
+        <view class="stage-dot"></view>
+        <view class="stage-label">{{item.label}}</view>
+        <view class="stage-status">{{item.statusText}}</view>
+      </view>
+    </view>
+    <view class="stage-hint">渲染完成后将自动为您跳转结果页</view>
+  </view>
+
+  <view wx:if="{{errorMessage}}" class="error-text">{{errorMessage}}</view>
   <button class="secondary-button" bindtap="handleRefresh" loading="{{loading}}" disabled="{{loading}}">
     立即刷新
   </button>

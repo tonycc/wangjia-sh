@@ -1,29 +1,108 @@
-.search-panel {
+.plan-page {
+  padding-bottom: 168rpx;
+}
+
+.search-row {
+  display: flex;
+  align-items: center;
+  min-height: 76rpx;
+  padding: 0 20rpx;
+}
+
+.city-select {
+  display: flex;
+  align-items: center;
+  flex: 0 0 172rpx;
+  color: #152018;
+  font-size: 25rpx;
+  font-weight: 700;
+}
+
+.pin-dot {
+  width: 16rpx;
+  height: 16rpx;
+  margin-right: 12rpx;
+  background: #0f5c45;
+  border-radius: 50%;
+}
+
+.search-divider {
+  width: 1rpx;
+  height: 30rpx;
+  margin-right: 18rpx;
+  background: #e5e1d8;
+}
+
+.community-input {
+  flex: 1;
+  min-width: 0;
+  color: #202620;
+  font-size: 25rpx;
+}
+
+.filter-panel {
+  margin-top: 26rpx;
+}
+
+.filter-title {
+  color: #161c18;
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
+.filter-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 18rpx;
+  margin-top: 18rpx;
+}
+
+.filter-label {
+  flex: 0 0 66rpx;
+  height: 56rpx;
+  color: #4e5750;
+  font-size: 24rpx;
+  line-height: 56rpx;
+}
+
+.result-title {
   margin-top: 28rpx;
+  color: #161c18;
+  font-size: 27rpx;
+  font-weight: 700;
 }
 
 .result-list {
-  margin-top: 24rpx;
+  margin-top: 16rpx;
 }
 
+.loading-card,
 .empty-panel {
   padding: 28rpx;
-  background: #ffffff;
-  border: 1rpx solid #dfe7dc;
-  border-radius: 8rpx;
-  color: #637066;
+  color: #6b736d;
+  font-size: 25rpx;
 }
 
 .plan-card {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  min-height: 148rpx;
-  margin-bottom: 18rpx;
-  padding: 24rpx;
-  background: #ffffff;
-  border: 1rpx solid #dfe7dc;
-  border-radius: 8rpx;
+  min-height: 132rpx;
+  margin-bottom: 16rpx;
+  padding: 18rpx 20rpx;
+}
+
+.plan-card-selected {
+  border-color: #0f5c45;
+  box-shadow: 0 10rpx 26rpx rgba(15, 92, 69, 0.12);
+}
+
+.floorplan-box {
+  width: 118rpx;
+  height: 92rpx;
+  margin-right: 22rpx;
+  overflow: hidden;
+  background: #f4f2eb;
+  border-radius: 10rpx;
 }
 
 .card-main {
@@ -32,21 +111,49 @@
 }
 
 .card-title {
-  font-size: 30rpx;
+  color: #161c18;
+  font-size: 28rpx;
   font-weight: 700;
   line-height: 1.35;
 }
 
 .card-meta {
   margin-top: 8rpx;
-  color: #637066;
+  color: #6b736d;
   font-size: 24rpx;
   line-height: 1.45;
 }
 
-.card-action {
+.community-name {
+  margin-top: 4rpx;
+  color: #8b8a82;
+  font-size: 22rpx;
+}
+
+.select-ring {
+  width: 32rpx;
+  height: 32rpx;
   margin-left: 18rpx;
-  color: #1f7a5a;
-  font-size: 26rpx;
-  font-weight: 700;
+  border: 3rpx solid #b9bdb5;
+  border-radius: 50%;
+}
+
+.select-ring-active {
+  border-color: #0f5c45;
+  background: #0f5c45;
+  box-shadow: inset 0 0 0 8rpx #ffffff;
+}
+
+.next-button {
+  position: fixed;
+  left: 28rpx;
+  right: 28rpx;
+  bottom: 34rpx;
+  width: auto;
+  margin-top: 0;
+}
+
+.next-button[disabled] {
+  background: #acb6af;
+  color: rgba(255, 255, 255, 0.8);
 }

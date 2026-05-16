@@ -1,36 +1,38 @@
-<view class="page">
-  <view class="section-title">生成结果</view>
-  <view class="section-note">{{statusText}}，{{progressText}}</view>
+<view class="screen result-page">
+  <view class="result-status soft-card" wx:if="{{job}}">
+    <view class="status-check"></view>
+    <view class="status-copy">
+      <view class="status-title">部分空间渲染成功</view>
+      <view class="status-note">{{progressText}}，请稍后刷新查看完整结果</view>
+    </view>
+    <view class="success-pill">{{successCount}}/{{totalCount}} 成功</view>
+  </view>
 
-  <view class="panel result-summary" wx:if="{{job}}">
-    <view class="summary-row">
-      <text class="summary-label">户型</text>
-      <text class="summary-value">{{job.floor_plan_snapshot ? job.floor_plan_snapshot.name : "未返回"}}</text>
+  <view wx:if="{{primaryAsset}}" class="primary-result">
+    <image class="image-cover" mode="aspectFill" src="{{primaryAsset.imageUrl}}" />
+    <view class="primary-label">{{primaryAsset.roomName}} · {{job && job.style_template ? job.style_template.name : "现代雅致"}}</view>
+  </view>
+
+  <view class="asset-grid">
+    <view wx:if="{{!loading && resultAssets.length === 0}}" class="empty-panel soft-card">暂无可展示的结果图</view>
+    <view wx:for="{{resultAssets}}" wx:key="id" class="asset-card">
+      <image class="image-cover" mode="aspectFill" src="{{item.imageUrl}}" />
+      <view class="asset-room">{{item.roomName}}</view>
+      <view class="asset-status">{{item.statusText}}</view>
     </view>
-    <view class="summary-row">
-      <text class="summary-label">风格</text>
-      <text class="summary-value">{{job.style_template ? job.style_template.name : "未返回"}}</text>
-    </view>
-    <view class="summary-row">
-      <text class="summary-label">失败数</text>
-      <text class="summary-value">{{job.failed_scene_count}}</text>
-    </view>
+  </view>
+
+  <view class="soft-card info-card" wx:if="{{job}}">
+    <view class="info-title">本次渲染信息</view>
+    <view class="info-line">户型：{{job.floor_plan_snapshot ? job.floor_plan_snapshot.name : "未返回"}}</view>
+    <view class="info-line">风格：{{job.style_template ? job.style_template.name : "未返回"}}</view>
     <view wx:if="{{job.failure_summary}}" class="failure-summary">{{job.failure_summary}}</view>
   </view>
 
-  <view wx:if="{{loading}}" class="panel status-text">正在刷新结果</view>
+  <view wx:if="{{loading}}" class="soft-card status-text loading-card">正在刷新结果</view>
   <view wx:if="{{errorMessage}}" class="error-text">{{errorMessage}}</view>
 
-  <view class="asset-list">
-    <view wx:if="{{!loading && resultAssets.length === 0}}" class="empty-panel">暂无可展示的结果图</view>
-    <view wx:for="{{resultAssets}}" wx:key="id" class="asset-card">
-      <image wx:if="{{item.previewable}}" class="result-image" mode="aspectFill" src="{{item.imageUrl}}" />
-      <view wx:else class="mock-image-placeholder">模拟结果图</view>
-      <view class="asset-meta">{{item.sizeText}}</view>
-      <view class="asset-url">{{item.imageUrl}}</view>
-    </view>
-  </view>
-
-  <button class="primary-button" bindtap="handleSubmitLead">预约装修咨询</button>
+  <button class="forest-button" bindtap="handleSubmitLead">咨询设计师，优化方案</button>
+  <button class="secondary-button" bindtap="handleBackHome">返回首页</button>
   <button class="secondary-button" loading="{{loading}}" disabled="{{loading}}" bindtap="handleRefresh">刷新结果</button>
 </view>

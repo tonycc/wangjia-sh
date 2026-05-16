@@ -22,8 +22,7 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 登录页 | 建立微信用户身份 | 产品名称、价值说明、隐私协议入口 | `openid` 或微信登录凭证 | `POST /api/v1/auth/mock-wechat-login` | 登录态 | 加载、授权失败、网络失败 | 是 |
 | 手机号绑定页 | 获取咨询转化联系方式 | 用户标识、手机号输入框、绑定说明 | `phone` | `POST /api/v1/users/me/phone` | 手机号绑定状态 | 加载、格式错误、绑定失败 | 是 |
-| 户型搜索页 | 搜索酷家乐户型 | 城市、小区关键词、户型关键词、剩余免费次数、户型卡片 | `city`、`community_keyword`、`layout_keyword` | `GET /api/v1/users/me/quota`、`GET /api/v1/floorplans/search` | 额度状态、搜索状态 | 加载、空结果、接口失败 | 是 |
-| 户型确认页 | 确认选中户型并创建快照 | 小区、城市、户型名、面积、房室厅卫、缩略图、房间摘要 | `plan_id` | `POST /api/v1/floorplans/{plan_id}/snapshots` | 快照状态 | 加载、结构不可用、快照失败 | 是 |
+| 选择户型页 | 按省市、小区关键词和筛选条件选择户型 | 省市、小区关键词、房型筛选、面积筛选、匹配数量、户型名称、房室厅卫、面积、小区名称、缩略图、选中状态 | `city`、`community_keyword`、`room_filter`、`area_filter`、`selected_plan_id` | `GET /api/v1/users/me/quota`、`GET /api/v1/floorplans/search` | 额度状态、搜索状态、选中状态 | 加载、空结果、户型服务失败、搜索超时 | 是 |
 | 风格选择页 | 选择固定风格并创建渲染任务 | 已选户型、剩余次数、风格名称、描述、预览图、适用说明 | `floorplan_snapshot_id`、`style_template_id` | `GET /api/v1/users/me/quota`、`GET /api/v1/style-templates`、`POST /api/v1/render-jobs` | 额度状态、模板启用状态 | 加载、模板为空、次数不足、创建失败 | 是 |
 | 生成等待页 | 轮询渲染任务状态 | 任务状态、已完成房间数、总房间数、已等待时长、风格名、户型摘要 | 无 | `GET /api/v1/render-jobs/{job_id}` | `CREATED`、`PLAN_RESOLVED`、`STRUCTURE_READY`、`RENDERING`、`PARTIAL_READY`、`SUCCEEDED`、`FAILED`、`EXPIRED` | 轮询中、轮询失败、超时、任务不存在 | 是 |
 | 结果页 | 展示成功或部分成功结果 | 户型摘要、风格名、任务状态、房间类型、图片 URL、场景状态、失败摘要 | 无 | `GET /api/v1/render-jobs/{job_id}` | 任务状态、场景状态、资产状态 | 图片加载失败、无可展示图片、部分成功 | 是 |
@@ -63,7 +62,7 @@
 ### 4.2 户型与快照
 
 - `GET /api/v1/floorplans/search`
-  - request: `city`、`community_keyword`、`layout_keyword`
+  - request: `city`、`community_keyword`、`room_filter`、`area_filter`
   - response: `plan_id`、`city`、`community_name`、`layout_name`、`area`、`rooms_summary`、`thumbnail_url`
 - `POST /api/v1/floorplans/{plan_id}/snapshots`
   - response: `floorplan_snapshot_id`、`structure_snapshot_id`、`plan_summary`、`structure_available`

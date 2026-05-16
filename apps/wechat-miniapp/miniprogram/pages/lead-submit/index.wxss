@@ -1,10 +1,135 @@
+.lead-page {
+  background: #fbfaf7;
+}
+
+.lead-hero {
+  width: 100%;
+  height: 192rpx;
+  border-radius: 18rpx;
+}
+
+.lead-copy {
+  margin-top: 20rpx;
+}
+
+.lead-title {
+  color: #171d18;
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
+.lead-note {
+  margin-top: 8rpx;
+  color: #777e76;
+  font-size: 23rpx;
+  line-height: 1.45;
+}
+
 .success-panel {
-  margin-top: 32rpx;
+  margin-top: 28rpx;
+  padding: 34rpx 28rpx;
+  text-align: center;
+}
+
+.success-mark {
+  width: 62rpx;
+  height: 62rpx;
+  margin: 0 auto 18rpx;
+  background: #0f5c45;
+  border-radius: 50%;
 }
 
 .success-title {
   margin-bottom: 12rpx;
-  color: #1f7a5a;
+  color: #0f5c45;
   font-size: 34rpx;
   font-weight: 700;
+}
+
+.lead-number {
+  margin-top: 14rpx;
+  color: #8a8e87;
+  font-size: 22rpx;
+}
+
+.form-card {
+  margin-top: 24rpx;
+  padding: 20rpx 22rpx 24rpx;
+}
+
+.summary-strip {
+  display: flex;
+  align-items: center;
+  min-height: 96rpx;
+  padding-bottom: 18rpx;
+  border-bottom: 1rpx solid #eeece5;
+}
+
+.summary-floorplan {
+  width: 92rpx;
+  height: 70rpx;
+  overflow: hidden;
+  background: #f4f2eb;
+  border-radius: 10rpx;
+}
+
+.summary-text {
+  flex: 1;
+  min-width: 0;
+  margin-left: 16rpx;
+  color: #171d18;
+  font-size: 24rpx;
+  font-weight: 700;
+}
+
+.summary-text text {
+  display: block;
+  margin-top: 6rpx;
+  color: #777e76;
+  font-size: 20rpx;
+  font-weight: 400;
+}
+
+.summary-thumb {
+  width: 92rpx;
+  height: 62rpx;
+  border-radius: 8rpx;
+}
+
+.phone-input-wrap {
+  display: flex;
+  align-items: center;
+  min-height: 76rpx;
+  padding: 0 22rpx;
+  background: #fbfaf7;
+  border: 1rpx solid #e5e1d8;
+  border-radius: 12rpx;
+}
+
+.country-code {
+  color: #111713;
+  font-size: 26rpx;
+  font-weight: 700;
+}
+
+.divider {
+  width: 1rpx;
+  height: 28rpx;
+  margin: 0 22rpx;
+  background: #ddd8cc;
+}
+
+.phone-input {
+  flex: 1;
+  min-width: 0;
+  color: #202620;
+  font-size: 26rpx;
+}
+
+.privacy-note {
+  margin-top: 18rpx;
+  color: #8a8e87;
+  font-size: 20rpx;
+  line-height: 1.4;
+  text-align: center;
 }
