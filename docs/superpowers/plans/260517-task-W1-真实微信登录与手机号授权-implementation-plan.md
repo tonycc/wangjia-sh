@@ -1,6 +1,6 @@
 # 任务 W1: 真实微信登录与手机号授权实施计划
 
-状态: 未开始
+状态: 已完成
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -15,6 +15,7 @@
 ## 涉及文件或模块
 
 - 修改: `apps/api/app/core/config.py`
+- 修改: `.env.example`
 - 修改: `apps/api/app/domains/users/schemas.py`
 - 修改: `apps/api/app/domains/users/router.py`
 - 修改: `apps/api/app/domains/users/service.py`
@@ -43,7 +44,7 @@
 
 ## 开发步骤
 
-- [ ] **步骤 1: 建立 W1 分支和基线验证**
+- [x] **步骤 1: 建立 W1 分支和基线验证**
 
   从 `main` 创建本地分支:
 
@@ -66,7 +67,7 @@
 
   预期: 当前基线通过。
 
-- [ ] **步骤 2: 编写失败的后端契约测试**
+- [x] **步骤 2: 编写失败的后端契约测试**
 
   新增 `apps/api/tests/api/test_wechat_auth_routes.py`，覆盖以下行为:
 
@@ -85,7 +86,7 @@
 
   预期: 失败，原因是微信登录和手机号授权路由不存在。
 
-- [ ] **步骤 3: 实现微信集成 client 边界**
+- [x] **步骤 3: 实现微信集成 client 边界**
 
   新增 `apps/api/app/integrations/wechat/client.py`:
 
@@ -102,7 +103,7 @@
   - `wechat_app_secret: str | None = None`
   - `wechat_mock_mode: bool = True`
 
-- [ ] **步骤 4: 扩展用户 schema 和 service**
+- [x] **步骤 4: 扩展用户 schema 和 service**
 
   `apps/api/app/domains/users/schemas.py` 新增:
 
@@ -120,7 +121,7 @@
 
   现有 `mock_wechat_login` 继续返回兼容的 `AuthSession`，并正确设置 `phone_bound`。
 
-- [ ] **步骤 5: 添加微信登录和手机号授权路由**
+- [x] **步骤 5: 添加微信登录和手机号授权路由**
 
   `apps/api/app/domains/users/router.py` 新增:
 
@@ -139,7 +140,7 @@
 
   预期: 通过。
 
-- [ ] **步骤 6: 导出 OpenAPI 并生成 API client**
+- [x] **步骤 6: 导出 OpenAPI 并生成 API client**
 
   执行:
 
@@ -156,7 +157,7 @@
   - `packages/api-client/openapi.json` 包含 `/api/v1/auth/wechat-login` 和 `/api/v1/users/me/phone/wechat`。
   - `packages/api-client/src/generated/schema.d.ts` 包含 `WechatLoginRequest` 和 `WechatPhoneBindRequest`。
 
-- [ ] **步骤 7: 扩展小程序 API service**
+- [x] **步骤 7: 扩展小程序 API service**
 
   `apps/wechat-miniapp/miniprogram/services/api.ts` 新增:
 
@@ -169,7 +170,7 @@
   - `mockWechatLogin`
   - `bindPhone`
 
-- [ ] **步骤 8: 改造登录页**
+- [x] **步骤 8: 改造登录页**
 
   `apps/wechat-miniapp/miniprogram/pages/login/index.ts`:
 
@@ -183,7 +184,7 @@
   - 按当前高保真设计保留“微信快捷登录”按钮。
   - 不展示 openid、session、接口路径或技术状态。
 
-- [ ] **步骤 9: 改造手机号绑定页**
+- [x] **步骤 9: 改造手机号绑定页**
 
   `apps/wechat-miniapp/miniprogram/pages/phone-bind/index.wxml`:
 
@@ -196,7 +197,7 @@
   - 用户拒绝授权时展示 `需要授权手机号后继续`。
   - mock 模式继续使用 `handleSubmit` 手动绑定手机号。
 
-- [ ] **步骤 10: 更新小程序 UI 契约验证**
+- [x] **步骤 10: 更新小程序 UI 契约验证**
 
   `apps/wechat-miniapp/scripts/validate-ui-contract.mjs` 增加检查:
 
@@ -205,7 +206,7 @@
   - C 端页面不出现 `openid`、`session_token`、接口路径、`AppSecret`、真实密钥。
   - mock 手动手机号输入仅允许绑定页出现，并带有 mock 模式说明。
 
-- [ ] **步骤 11: 自动验证**
+- [x] **步骤 11: 自动验证**
 
   执行:
 
@@ -223,7 +224,7 @@
   git diff --check
   ```
 
-- [ ] **步骤 12: 更新计划和进度文档**
+- [x] **步骤 12: 更新计划和进度文档**
 
   验证通过后:
 

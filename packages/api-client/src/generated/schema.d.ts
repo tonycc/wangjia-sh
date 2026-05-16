@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Internal Metrics */
+        get: operations["internal_metrics_internal_metrics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/mock-wechat-login": {
         parameters: {
             query?: never;
@@ -38,6 +55,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/wechat-login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Wechat Login */
+        post: operations["wechat_login_api_v1_auth_wechat_login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/me/phone": {
         parameters: {
             query?: never;
@@ -49,6 +83,23 @@ export interface paths {
         put?: never;
         /** Bind Phone */
         post: operations["bind_phone_api_v1_users_me_phone_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/phone/wechat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bind Wechat Phone */
+        post: operations["bind_wechat_phone_api_v1_users_me_phone_wechat_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -269,6 +320,11 @@ export interface components {
             user_id: string;
             /** Session Token */
             session_token: string;
+            /**
+             * Phone Bound
+             * @default false
+             */
+            phone_bound: boolean;
         };
         /** BindPhoneRequest */
         BindPhoneRequest: {
@@ -537,6 +593,22 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /** WechatLoginRequest */
+        WechatLoginRequest: {
+            /**
+             * Code
+             * @example login-code-001
+             */
+            code: string;
+        };
+        /** WechatPhoneBindRequest */
+        WechatPhoneBindRequest: {
+            /**
+             * Code
+             * @example phone-code-001
+             */
+            code: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -563,6 +635,28 @@ export interface operations {
                 content: {
                     "application/json": {
                         [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    internal_metrics_internal_metrics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
                     };
                 };
             };
@@ -601,6 +695,39 @@ export interface operations {
             };
         };
     };
+    wechat_login_api_v1_auth_wechat_login_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WechatLoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthSession"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     bind_phone_api_v1_users_me_phone_post: {
         parameters: {
             query?: never;
@@ -613,6 +740,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["BindPhoneRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentUser"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bind_wechat_phone_api_v1_users_me_phone_wechat_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Mock-User-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WechatPhoneBindRequest"];
             };
         };
         responses: {

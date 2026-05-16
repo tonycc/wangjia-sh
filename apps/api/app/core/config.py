@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     kujiale_mode: str = "mock"
     ai_renderer_mode: str = "mock"
     daily_free_quota: int = 1
+    wechat_app_id: str | None = None
+    wechat_app_secret: str | None = None
+    wechat_mock_mode: bool = True
 
     model_config = SettingsConfigDict(env_prefix="AI_INTERIOR_", env_file=".env")
 

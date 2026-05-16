@@ -27,6 +27,26 @@
         }
       }
     },
+    "/internal/metrics": {
+      "get": {
+        "summary": "Internal Metrics",
+        "operationId": "internal_metrics_internal_metrics_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Internal Metrics Internal Metrics Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/mock-wechat-login": {
       "post": {
         "tags": [
@@ -39,6 +59,47 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/MockWechatLoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSession"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/wechat-login": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Wechat Login",
+        "operationId": "wechat_login_api_v1_auth_wechat_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WechatLoginRequest"
               }
             }
           },
@@ -99,6 +160,65 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/BindPhoneRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentUser"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/me/phone/wechat": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Bind Wechat Phone",
+        "operationId": "bind_wechat_phone_api_v1_users_me_phone_wechat_post",
+        "parameters": [
+          {
+            "name": "X-Mock-User-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Mock-User-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WechatPhoneBindRequest"
               }
             }
           }
@@ -760,6 +880,11 @@
           "session_token": {
             "type": "string",
             "title": "Session Token"
+          },
+          "phone_bound": {
+            "type": "boolean",
+            "title": "Phone Bound",
+            "default": false
           }
         },
         "type": "object",
@@ -1514,6 +1639,40 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "WechatLoginRequest": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Code",
+            "examples": [
+              "login-code-001"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "WechatLoginRequest"
+      },
+      "WechatPhoneBindRequest": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Code",
+            "examples": [
+              "phone-code-001"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "WechatPhoneBindRequest"
       }
     }
   }

@@ -1,8 +1,8 @@
 # 项目进度报告
 
 - 更新时间: 2026-05-17
-- 当前分支: `main`
-- 进度基线提交: `f79eb3d`（任务 16 和任务 17 已本地合并）
+- 当前分支: `codex/w1-wechat-auth`
+- 进度基线提交: `89ab3c5`（微信端全功能任务 W1 任务级计划已创建）
 - 进度口径: 以 `docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md` 为准。
 
 ## 总体状态
@@ -25,6 +25,37 @@
 当前已具备从用户、额度、户型、风格、worker 模拟渲染到咨询线索提交的后端主链路和既有前端 MVP 雏形。
 小程序最终 UI 设计稿已经确认，既有小程序模拟流程已升级为高保真 C 端体验；微信开发者工具完整链路验收已完成。
 Web 管理端不再补做高保真原型，后续实现直接按技术架构使用 Vue 3 + Element Plus，采用左侧导航栏 + 右侧内容区域。
+
+## 微信端全功能计划
+
+状态: 任务 W1 已完成，任务 W2 未开始（下一项）。
+
+任务 W1 已完成内容:
+
+- 后端新增 `POST /api/v1/auth/wechat-login` 和 `POST /api/v1/users/me/phone/wechat`，保留本地 mock 登录与手动手机号绑定降级路径。
+- 新增微信集成 client 边界、mock client、微信配置项、`.env.example` 占位和 W1 后端契约测试；测试中不访问真实微信网络。
+- `AuthSession` 新增 `phone_bound`，小程序登录成功后可根据手机号绑定状态进入绑定页或户型选择页。
+- 已导出 OpenAPI，并重新生成 `packages/api-client/src/generated/schema.d.ts`。
+- 小程序登录页接入 `wx.login` 真实模式路径，手机号绑定页接入 `open-type="getPhoneNumber"` 真实授权路径，同时保留本地 mock 手动手机号输入。
+- 小程序 UI 契约验证已覆盖微信快捷登录、手机号授权入口、mock 模式说明和 C 端敏感技术信息禁止外露。
+
+任务 W1 验证已通过:
+
+```sh
+cd apps/api
+uv run pytest tests/api/test_wechat_auth_routes.py -v
+uv run pytest tests/api/test_user_quota_routes.py -v
+uv run ruff check app tests
+cd ../..
+npm --prefix packages/api-client run typecheck
+npm --prefix apps/wechat-miniapp run validate:project
+npm --prefix apps/wechat-miniapp run validate:ui
+npm --prefix apps/wechat-miniapp run typecheck
+npm --prefix apps/wechat-miniapp run lint
+git diff --check
+```
+
+下一步: 按微信端全功能计划创建并确认任务 W2 的任务级实施计划，然后实施小程序会话、路由守卫与环境配置。
 
 ## 任务状态摘要
 

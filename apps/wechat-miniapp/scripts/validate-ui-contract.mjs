@@ -34,6 +34,8 @@ const requiredPageSnippets = {
   ],
   "miniprogram/pages/phone-bind/index.wxml": [
     "微信授权已成功",
+    'open-type="getPhoneNumber"',
+    "本地 mock 模式",
     "本次渲染免费次数",
     "确认并继续",
   ],
@@ -64,6 +66,10 @@ const forbiddenVisibleSnippets = [
   "任务 ID",
   "planId",
   "/api/",
+  "openid",
+  "session_token",
+  "AppSecret",
+  "真实密钥",
 ];
 
 const visiblePageFiles = Object.keys(requiredPageSnippets);
@@ -111,10 +117,24 @@ const loginScript = readText("miniprogram/pages/login/index.ts");
 if (loginScript.includes('redirectTo({ url: "/pages/phone-bind/index" })')) {
   failures.push("登录首页不应在 onLoad 自动跳过品牌登录页");
 }
+for (const snippet of ["wx.login", "wechatLogin", "phone_bound"]) {
+  if (!loginScript.includes(snippet)) {
+    failures.push(`登录首页脚本缺少真实微信登录链路: ${snippet}`);
+  }
+}
 
 const loginPageConfig = readText("miniprogram/pages/login/index.json");
 if (!loginPageConfig.includes('"navigationStyle": "custom"')) {
   failures.push("登录首页必须使用自定义全屏导航，避免默认导航栏压低品牌首屏");
+}
+
+const phoneBindMarkup = readText("miniprogram/pages/phone-bind/index.wxml");
+const phoneBindScript = readText("miniprogram/pages/phone-bind/index.ts");
+if (!phoneBindMarkup.includes('bindgetphonenumber="handleGetPhoneNumber"')) {
+  failures.push("手机号绑定页缺少微信手机号授权事件绑定");
+}
+if (!phoneBindScript.includes("bindWechatPhone")) {
+  failures.push("手机号绑定页脚本缺少微信手机号授权绑定接口调用");
 }
 
 if (failures.length > 0) {

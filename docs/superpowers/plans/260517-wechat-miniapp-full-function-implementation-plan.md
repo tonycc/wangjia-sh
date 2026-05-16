@@ -61,19 +61,20 @@
 
 ### 任务 W1: 真实微信登录与手机号授权
 
-状态: 进行中
+状态: 已完成
 
 任务级实施计划: [260517-task-W1-真实微信登录与手机号授权-implementation-plan.md](260517-task-W1-真实微信登录与手机号授权-implementation-plan.md)
 
 **文件:**
 
 - 修改: `apps/api/app/core/config.py`
+- 修改: `.env.example`
 - 修改: `apps/api/app/domains/users/schemas.py`
 - 修改: `apps/api/app/domains/users/router.py`
 - 修改: `apps/api/app/domains/users/service.py`
+- 新增: `apps/api/app/integrations/wechat/__init__.py`
 - 新增: `apps/api/app/integrations/wechat/client.py`
 - 新增: `apps/api/tests/api/test_wechat_auth_routes.py`
-- 修改: `apps/api/scripts/export_openapi.py`
 - 生成: `packages/api-client/openapi.json`
 - 生成: `packages/api-client/src/generated/schema.d.ts`
 - 修改: `apps/wechat-miniapp/miniprogram/services/api.ts`
@@ -82,7 +83,7 @@
 - 修改: `apps/wechat-miniapp/miniprogram/pages/phone-bind/index.ts`
 - 修改: `apps/wechat-miniapp/miniprogram/pages/phone-bind/index.wxml`
 
-- [ ] **步骤 1: 定义后端微信登录契约测试**
+- [x] **步骤 1: 定义后端微信登录契约测试**
 
   新增 `apps/api/tests/api/test_wechat_auth_routes.py`，覆盖:
 
@@ -100,7 +101,7 @@
 
   预期: 先失败，失败原因是路由或 schema 不存在。
 
-- [ ] **步骤 2: 实现微信集成边界**
+- [x] **步骤 2: 实现微信集成边界**
 
   新增 `apps/api/app/integrations/wechat/client.py`，提供:
 
@@ -121,7 +122,7 @@
   uv run pytest tests/api/test_wechat_auth_routes.py -v
   ```
 
-- [ ] **步骤 3: 添加真实微信登录和手机号绑定路由**
+- [x] **步骤 3: 添加真实微信登录和手机号绑定路由**
 
   在 `apps/api/app/domains/users/router.py` 新增:
 
@@ -130,7 +131,7 @@
 
   保留 `POST /api/v1/auth/mock-wechat-login` 和 `POST /api/v1/users/me/phone` 作为本地开发降级路径。
 
-- [ ] **步骤 4: 导出 OpenAPI 并生成 API client**
+- [x] **步骤 4: 导出 OpenAPI 并生成 API client**
 
   执行:
 
@@ -144,7 +145,7 @@
 
   预期: `packages/api-client/src/generated/schema.d.ts` 出现微信登录和手机号授权 schema。
 
-- [ ] **步骤 5: 改造小程序登录页**
+- [x] **步骤 5: 改造小程序登录页**
 
   `apps/wechat-miniapp/miniprogram/pages/login/index.ts` 使用:
 
@@ -152,13 +153,13 @@
   - 本地降级: 当配置为 mock 模式时继续调用 `mockWechatLogin()`。
   - 登录成功后根据 `phone_bound` 或当前用户手机号状态跳转绑定手机号页或选择户型页。
 
-- [ ] **步骤 6: 改造小程序手机号绑定页**
+- [x] **步骤 6: 改造小程序手机号绑定页**
 
   `apps/wechat-miniapp/miniprogram/pages/phone-bind/index.wxml` 使用微信手机号授权按钮；`index.ts` 从事件中读取手机号授权 `code`，调用后端 `bindWechatPhone(code)`。
 
   本地开发模式继续保留手动输入手机号，并明确只在 mock 模式展示。
 
-- [ ] **步骤 7: 验证**
+- [x] **步骤 7: 验证**
 
   执行:
 
@@ -175,7 +176,7 @@
 
 ### 任务 W2: 小程序会话、路由守卫与环境配置
 
-状态: 未开始
+状态: 未开始（下一项）
 
 任务级实施计划: 未创建
 
