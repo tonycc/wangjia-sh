@@ -1,6 +1,6 @@
 # 项目进度报告
 
-- 更新时间: 2026-05-16
+- 更新时间: 2026-05-17
 - 当前分支: `main`
 - 进度基线提交: `f79eb3d`（任务 16 和任务 17 已本地合并）
 - 进度口径: 以 `docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md` 为准。
@@ -368,4 +368,4 @@ npm run typecheck
 
 ## 下一步
 
-下一步可以基于新的产品/架构要求拆出下一项计划任务。主实施计划中预留的候选方向包括真实酷家乐接入、真实 AI 渲染供应商接入、空间模型增强和生产化加固。
+下一步优先进入微信端全功能阶段。对应计划已拆出为 `docs/superpowers/plans/260517-wechat-miniapp-full-function-implementation-plan.md`，覆盖真实微信登录、手机号授权、任务中心、订阅消息、分享、完整状态和发布验收。

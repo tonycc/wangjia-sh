@@ -1236,6 +1236,7 @@ MVP 本地模式创建:
 
 在实现真实外部集成前，创建以下详细子计划:
 
+- [微信端全功能实施计划](260517-wechat-miniapp-full-function-implementation-plan.md): 真实微信登录、手机号授权、任务中心、订阅消息、分享、完整状态和发布验收。
 - `real-kujiale-integration-plan.md`: 鉴权、API 映射、限流、样本录制、协议约束下的数据持久化
 - `real-ai-renderer-integration-plan.md`: 供应商选择、请求 Schema、重试、成本追踪、供应商失败降级
 - `mesh-rendering-enrichment-plan.md`: 空间模型构建、控制图生成、Blender worker、质量评分
