@@ -369,3 +369,5 @@ npm run typecheck
 ## 下一步
 
 下一步优先进入微信端全功能阶段。对应计划已拆出为 `docs/superpowers/plans/260517-wechat-miniapp-full-function-implementation-plan.md`，覆盖真实微信登录、手机号授权、任务中心、订阅消息、分享、完整状态和发布验收。
+
+当前微信端全功能阶段已进入 `任务 W1: 真实微信登录与手机号授权` 的计划确认环节，任务级实施计划为 `docs/superpowers/plans/260517-task-W1-真实微信登录与手机号授权-implementation-plan.md`。
