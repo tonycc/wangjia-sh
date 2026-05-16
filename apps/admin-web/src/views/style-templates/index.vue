@@ -1,21 +1,28 @@
 <template>
-  <section>
-    <h1 class="page-title">风格模板</h1>
-    <div class="page-subtitle">管理小程序展示的风格名称、描述、启用状态和 prompt/config。</div>
-
-    <div class="toolbar">
-      <div class="muted">当前列表来自公开风格模板接口，仅包含已启用模板。</div>
-      <el-button type="primary" :loading="loading" @click="loadStyles">刷新</el-button>
+  <section class="ops-page">
+    <div class="ops-toolbar">
+      <div>
+        <h1 class="page-title">模板配置</h1>
+        <div class="page-subtitle">管理小程序展示的风格名称、描述、启用状态和 Prompt 摘要。</div>
+      </div>
+      <el-button type="primary" :loading="loading" @click="loadStyles">刷新模板</el-button>
     </div>
 
     <el-alert v-if="errorMessage" :title="errorMessage" type="warning" show-icon :closable="false" class="styles-alert" />
 
     <div class="content-panel">
-      <el-table :data="styles" empty-text="暂无风格模板" stripe>
-        <el-table-column prop="code" label="Code" width="160" />
-        <el-table-column prop="name" label="名称" width="160" />
-        <el-table-column prop="description" label="描述" min-width="260" />
-        <el-table-column label="启用" width="100">
+      <div class="panel-heading">
+        <div class="panel-title">风格模板</div>
+        <div class="status-note">保存修改会调用管理端模板更新接口，不展示任何真实供应商密钥。</div>
+      </div>
+      <el-table :data="styles" empty-text="暂无风格模板" stripe class="data-table">
+        <el-table-column prop="code" label="Code" width="150" />
+        <el-table-column prop="name" label="名称" width="150" />
+        <el-table-column prop="description" label="描述" min-width="240" />
+        <el-table-column label="Prompt 摘要" min-width="220">
+          <template #default="{ row }">{{ getPromptSummary(row.prompt_config) }}</template>
+        </el-table-column>
+        <el-table-column label="启用状态" width="120">
           <template #default="{ row }">
             <el-tag :type="row.enabled ? 'success' : 'info'" effect="plain">{{ row.enabled ? "启用" : "停用" }}</el-tag>
           </template>
@@ -28,7 +35,7 @@
       </el-table>
     </div>
 
-    <el-dialog v-model="editorVisible" title="编辑风格模板" width="720px">
+    <el-dialog v-model="editorVisible" title="编辑模板配置" width="720px">
       <el-form v-if="editingStyle" label-width="96px">
         <el-form-item label="模板 ID">
           <span class="code-text">{{ editingStyle.id }}</span>
@@ -48,7 +55,7 @@
       </el-form>
       <template #footer>
         <el-button @click="editorVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="saveStyle">保存</el-button>
+        <el-button type="primary" :loading="saving" @click="saveStyle">保存修改</el-button>
       </template>
     </el-dialog>
   </section>
@@ -77,6 +84,11 @@ const form = reactive({
   name: "",
   promptConfigJson: "{}",
 });
+
+function getPromptSummary(promptConfig: Record<string, unknown>): string {
+  const keys = Object.keys(promptConfig);
+  return keys.length > 0 ? keys.slice(0, 4).join(" / ") : "未配置";
+}
 
 function openEditor(style: StyleTemplate): void {
   editingStyle.value = style;

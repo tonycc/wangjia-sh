@@ -1,9 +1,9 @@
 <template>
-  <section>
-    <div class="toolbar">
+  <section class="ops-page">
+    <div class="ops-toolbar">
       <div>
-        <h1 class="page-title">渲染任务详情</h1>
-        <div class="page-subtitle">查看任务、户型、风格、场景和渲染资产。</div>
+        <h1 class="page-title">任务排查</h1>
+        <div class="page-subtitle">查看任务、户型、风格、场景、资产、失败原因和外部请求摘要。</div>
       </div>
       <el-button @click="goBack">返回列表</el-button>
     </div>
@@ -18,7 +18,7 @@
             <span class="code-text">{{ job.id }}</span>
           </el-descriptions-item>
           <el-descriptions-item label="用户 ID">
-            <span class="code-text">{{ job.user_id }}</span>
+            <span class="sensitive-text">{{ job.user_id }}</span>
           </el-descriptions-item>
           <el-descriptions-item label="状态">
             <el-tag :type="getStatusType(job.status)" effect="plain">{{ getStatusText(job.status) }}</el-tag>
@@ -50,9 +50,12 @@
       </div>
     </div>
 
-    <div class="content-panel detail-section">
-      <div class="panel-title">场景列表</div>
-      <el-table :data="job?.scenes ?? []" empty-text="暂无场景" stripe>
+    <div class="content-panel">
+      <div class="panel-heading">
+        <div class="panel-title">重试失败场景</div>
+        <div class="danger-note">操作边界: 只有失败场景展示重试按钮，成功场景不允许重复入队。</div>
+      </div>
+      <el-table :data="job?.scenes ?? []" empty-text="暂无场景" stripe class="data-table">
         <el-table-column prop="room_type" label="房间" width="140" />
         <el-table-column label="状态" width="120">
           <template #default="{ row }">
@@ -62,15 +65,15 @@
         <el-table-column label="资产数" width="90">
           <template #default="{ row }">{{ row.assets?.length ?? 0 }}</template>
         </el-table-column>
-        <el-table-column label="失败原因" min-width="180">
+        <el-table-column label="失败原因" min-width="220">
           <template #default="{ row }">{{ row.failure_reason || "无" }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="130">
+        <el-table-column label="操作" width="150">
           <template #default="{ row }">
             <el-button
               v-if="row.status === 'FAILED'"
-              link
-              type="primary"
+              type="warning"
+              size="small"
               :loading="retryingSceneId === row.id"
               @click="handleRetry(row.id)"
             >
@@ -82,9 +85,12 @@
       </el-table>
     </div>
 
-    <div class="content-panel detail-section">
-      <div class="panel-title">渲染资产</div>
-      <el-table :data="assets" empty-text="暂无资产" stripe>
+    <div class="content-panel">
+      <div class="panel-heading">
+        <div class="panel-title">渲染资产</div>
+        <el-tag effect="plain" type="info">外部请求只展示摘要</el-tag>
+      </div>
+      <el-table :data="assets" empty-text="暂无资产" stripe class="data-table">
         <el-table-column label="资产 ID" min-width="220">
           <template #default="{ row }">
             <span class="code-text">{{ row.id }}</span>
@@ -98,7 +104,7 @@
             <span class="code-text">{{ row.image_url }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="Provider Request" min-width="180">
+        <el-table-column label="外部请求" min-width="180">
           <template #default="{ row }">{{ row.provider_request_id || "无" }}</template>
         </el-table-column>
       </el-table>
@@ -229,15 +235,5 @@ onMounted(() => {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
-}
-
-.detail-section {
-  margin-top: 16px;
-}
-
-.panel-title {
-  margin-bottom: 14px;
-  font-size: 16px;
-  font-weight: 700;
 }
 </style>

@@ -1179,6 +1179,59 @@ MVP 本地模式创建:
 
 手动验收结果（2026-05-16）: 微信开发者工具已完成 7 页主链路验收。此前反馈的登录页自动跳转、默认导航栏、按钮文字居中、业务页重复内容标题等问题已修复。
 
+### 任务 17: 管理端 Element Plus 中后台实施
+
+状态: 已完成
+
+任务级实施计划: [260516-task-17-管理端ElementPlus实施-implementation-plan.md](260516-task-17-管理端ElementPlus实施-implementation-plan.md)
+
+**文件:**
+
+- 修改: `apps/admin-web/src/app.vue`
+- 修改: `apps/admin-web/src/styles.css`
+- 修改: `apps/admin-web/src/views/dashboard/index.vue`
+- 修改: `apps/admin-web/src/views/render-jobs/index.vue`
+- 修改: `apps/admin-web/src/views/render-jobs/detail.vue`
+- 修改: `apps/admin-web/src/views/style-templates/index.vue`
+- 修改: `apps/admin-web/src/views/leads/index.vue`
+- 修改: `apps/admin-web/src/views/users/index.vue`
+- 可能新增: `apps/admin-web/scripts/validate-ui-contract.mjs`
+- 修改: `apps/admin-web/package.json`
+
+- [x] **步骤 1: 建立管理端 UI 契约验证**
+
+先新增 `validate:ui` 脚本并验证它能在当前实现下暴露任务 17 尚未完成的结构和文案问题。
+
+- [x] **步骤 2: 收敛管理端应用外壳**
+
+基于 Element Plus 固定左侧导航栏 + 右侧内容区域，不补做 Web 管理端高保真原型，不创建营销式 hero 或静态展示页。
+
+- [x] **步骤 3: 统一管理端全局样式**
+
+建立中后台通用的页面标题、工具栏、筛选栏、指标卡、内容面板、表格密度、状态标签和脱敏字段样式。
+
+- [x] **步骤 4: 优化 Dashboard、渲染任务、风格模板、线索和用户页面**
+
+按照页面字段矩阵和现有 API，提升运营信息密度、筛选入口、状态标识、空态/失败态和危险操作边界。
+
+- [x] **步骤 5: 通过管理端 UI 契约验证**
+
+执行 `validate:ui`，覆盖核心页面入口、关键运营文案和敏感信息禁止明文展示约束。
+
+- [x] **步骤 6: 验证并更新计划状态**
+
+执行管理端 `typecheck`、`lint`、`build`、UI 契约验证和页面运行检查。验证通过后再更新本文档、任务级实施计划和项目进度。
+
+自动验证结果（2026-05-16）:
+
+- `npm --prefix apps/admin-web run validate:ui`: 通过
+- `npm --prefix apps/admin-web run typecheck`: 通过
+- `npm --prefix apps/admin-web run lint`: 通过
+- `npm --prefix apps/admin-web run build`: 通过
+- `git diff --check`: 通过
+
+页面验收结果（2026-05-16）: 本地管理端 `/`、`/render-jobs`、`/render-jobs/mock-job-id`、`/style-templates`、`/leads`、`/users` 均通过浏览器布局检查。页面保留固定左侧导航栏和右侧内容区域，标题匹配，无页面级横向溢出，无侧边栏与内容区重叠。
+
 ## 5. 本计划通过后需要拆出的子计划
 
 在实现真实外部集成前，创建以下详细子计划:

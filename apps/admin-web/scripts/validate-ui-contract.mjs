@@ -1,0 +1,86 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+const root = resolve(import.meta.dirname, "..");
+
+const checks = [
+  {
+    file: "src/app.vue",
+    required: [
+      "ops-shell",
+      "ops-sidebar",
+      "ops-content",
+      "ops-page-header",
+      "Dashboard",
+      "渲染任务",
+      "风格模板",
+      "线索管理",
+      "用户列表",
+    ],
+  },
+  {
+    file: "src/styles.css",
+    required: [
+      ".ops-page",
+      ".ops-toolbar",
+      ".filter-bar",
+      ".metric-card",
+      ".content-panel",
+      ".data-table",
+      ".sensitive-text",
+    ],
+  },
+  {
+    file: "src/views/dashboard/index.vue",
+    required: ["运营概览", "今日任务", "转化线索", "接口健康", "最近渲染任务", "最近咨询线索"],
+  },
+  {
+    file: "src/views/render-jobs/index.vue",
+    required: ["筛选条件", "任务状态", "失败摘要", "等待时长", "查看详情"],
+  },
+  {
+    file: "src/views/render-jobs/detail.vue",
+    required: ["任务排查", "操作边界", "重试失败场景", "失败原因", "外部请求"],
+  },
+  {
+    file: "src/views/style-templates/index.vue",
+    required: ["模板配置", "启用状态", "Prompt 摘要", "保存修改"],
+  },
+  {
+    file: "src/views/leads/index.vue",
+    required: ["线索跟进", "手机号脱敏", "跟进状态", "关联任务"],
+  },
+  {
+    file: "src/views/users/index.vue",
+    required: ["用户运营", "openid 摘要", "剩余额度", "手机号脱敏"],
+  },
+];
+
+const forbiddenFragments = ["sk-", "app_secret", "明文密钥", "完整密钥", "13800000000"];
+
+const failures = [];
+
+for (const check of checks) {
+  const content = readFileSync(resolve(root, check.file), "utf8");
+  for (const fragment of check.required) {
+    if (!content.includes(fragment)) {
+      failures.push(`${check.file} 缺少: ${fragment}`);
+    }
+  }
+
+  for (const fragment of forbiddenFragments) {
+    if (content.includes(fragment)) {
+      failures.push(`${check.file} 不应包含敏感明文片段: ${fragment}`);
+    }
+  }
+}
+
+if (failures.length > 0) {
+  console.error("管理端 UI 契约验证失败:");
+  for (const failure of failures) {
+    console.error(`- ${failure}`);
+  }
+  process.exit(1);
+}
+
+console.log("管理端 UI 契约验证通过");

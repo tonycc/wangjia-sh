@@ -26,10 +26,16 @@ a {
   text-decoration: none;
 }
 
+.ops-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
 .page-title {
   margin: 0;
   color: #202722;
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 700;
   line-height: 1.3;
 }
@@ -41,12 +47,23 @@ a {
   line-height: 1.5;
 }
 
+.ops-toolbar,
 .toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin: 18px 0;
+}
+
+.filter-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.toolbar {
+  margin: 0;
 }
 
 .metric-grid {
@@ -77,11 +94,41 @@ a {
   line-height: 1;
 }
 
+.metric-extra {
+  margin-top: 10px;
+  color: #667166;
+  font-size: 12px;
+}
+
 .content-panel {
   padding: 18px;
   background: #ffffff;
   border: 1px solid #dde5d9;
   border-radius: 8px;
+}
+
+.panel-title {
+  margin-bottom: 14px;
+  color: #202722;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.data-table .el-table__header th {
+  color: #4e5b51;
+  font-weight: 700;
+}
+
+.data-table .el-table__cell {
+  vertical-align: top;
 }
 
 .muted {
@@ -92,4 +139,30 @@ a {
   font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   font-size: 12px;
   word-break: break-all;
+}
+
+.sensitive-text {
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  color: #3b4a40;
+  font-size: 12px;
+}
+
+.status-note {
+  color: #667166;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.danger-note {
+  color: #9b341d;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.compact-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }

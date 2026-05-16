@@ -1,47 +1,61 @@
 <template>
-  <section>
-    <h1 class="page-title">渲染任务</h1>
-    <div class="page-subtitle">监控所有渲染任务状态、场景完成数量和失败摘要。</div>
+  <section class="ops-page">
+    <div class="ops-toolbar">
+      <div>
+        <h1 class="page-title">渲染任务</h1>
+        <div class="page-subtitle">监控所有渲染任务状态、场景完成数量、等待时长和失败摘要。</div>
+      </div>
+      <el-button type="primary" :loading="loading" @click="loadJobs">刷新任务</el-button>
+    </div>
 
-    <div class="toolbar">
-      <el-select v-model="statusFilter" clearable placeholder="任务状态" style="width: 180px">
-        <el-option v-for="status in statusOptions" :key="status" :label="getStatusText(status)" :value="status" />
-      </el-select>
-      <el-button type="primary" :loading="loading" @click="loadJobs">刷新</el-button>
+    <div class="content-panel">
+      <div class="panel-heading">
+        <div class="panel-title">筛选条件</div>
+        <div class="status-note">当前 MVP API 未返回创建时间，等待时长以“未返回”提示展示。</div>
+      </div>
+      <div class="filter-bar">
+        <el-select v-model="statusFilter" clearable placeholder="任务状态" style="width: 180px">
+          <el-option v-for="status in statusOptions" :key="status" :label="getStatusText(status)" :value="status" />
+        </el-select>
+        <el-checkbox v-model="failedOnly">仅看失败场景</el-checkbox>
+      </div>
     </div>
 
     <el-alert v-if="errorMessage" :title="errorMessage" type="warning" show-icon :closable="false" class="jobs-alert" />
 
     <div class="content-panel">
-      <el-table :data="filteredJobs" empty-text="暂无渲染任务" stripe>
-        <el-table-column label="任务 ID" min-width="220">
+      <el-table :data="filteredJobs" empty-text="暂无渲染任务" stripe class="data-table">
+        <el-table-column label="任务 ID" min-width="150">
           <template #default="{ row }">
             <router-link class="code-text" :to="`/render-jobs/${row.id}`">{{ row.id }}</router-link>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="130">
+        <el-table-column label="任务状态" width="100">
           <template #default="{ row }">
             <el-tag :type="getStatusType(row.status)" effect="plain">{{ getStatusText(row.status) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="用户" min-width="180">
+        <el-table-column label="用户" min-width="100">
           <template #default="{ row }">
-            <span class="code-text">{{ row.user_id }}</span>
+            <span class="sensitive-text">{{ row.user_id }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="风格" min-width="140">
+        <el-table-column label="风格" min-width="90">
           <template #default="{ row }">{{ row.style_template?.name ?? "未返回" }}</template>
         </el-table-column>
-        <el-table-column label="场景" width="120">
+        <el-table-column label="场景" width="70">
           <template #default="{ row }">{{ row.completed_scene_count }}/{{ row.scenes?.length ?? 0 }}</template>
         </el-table-column>
-        <el-table-column prop="failed_scene_count" label="失败" width="90" />
-        <el-table-column label="失败摘要" min-width="200">
+        <el-table-column prop="failed_scene_count" label="失败" width="60" />
+        <el-table-column label="等待时长" width="90">
+          <template #default>MVP 未返回</template>
+        </el-table-column>
+        <el-table-column label="失败摘要" min-width="130">
           <template #default="{ row }">{{ row.failure_summary || "无" }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="110" fixed="right">
+        <el-table-column label="操作" width="70">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openDetail(row.id)">详情</el-button>
+            <el-button link type="primary" @click="openDetail(row.id)">查看详情</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -65,6 +79,7 @@ const jobs = ref<RenderJob[]>([]);
 const loading = ref(false);
 const errorMessage = ref("");
 const statusFilter = ref<RenderJobStatus | "">("");
+const failedOnly = ref(false);
 
 const statusOptions: RenderJobStatus[] = [
   "CREATED",
@@ -78,11 +93,11 @@ const statusOptions: RenderJobStatus[] = [
 ];
 
 const filteredJobs = computed(() => {
-  if (!statusFilter.value) {
-    return jobs.value;
-  }
-
-  return jobs.value.filter((job) => job.status === statusFilter.value);
+  return jobs.value.filter((job) => {
+    const matchesStatus = !statusFilter.value || job.status === statusFilter.value;
+    const matchesFailure = !failedOnly.value || job.failed_scene_count > 0;
+    return matchesStatus && matchesFailure;
+  });
 });
 
 function getStatusText(status: RenderJobStatus): string {

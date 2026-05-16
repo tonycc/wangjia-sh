@@ -1,13 +1,13 @@
 # 项目进度报告
 
 - 更新时间: 2026-05-16
-- 当前分支: `codex/task-16-wechat-ui`
-- 进度基线提交: 待提交（任务 9 已在工作区完成）
+- 当前分支: `codex/task-17-admin-element-plus`
+- 进度基线提交: `659e29b`（任务 16 本地提交）
 - 进度口径: 以 `docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md` 为准。
 
 ## 总体状态
 
-当前项目中 `任务 0` 到 `任务 16` 已完成。完整完成口径按 17 / 17 个计划任务计算。
+当前项目中 `任务 0` 到 `任务 17` 已完成。完整完成口径按 18 / 18 个计划任务计算。
 
 已完成内容主要包括:
 
@@ -76,6 +76,42 @@ Web 管理端不再补做高保真原型，后续实现直接按技术架构使�
   - 登录按钮文字垂直居中。
   - 绑定手机号、选择户型、选择风格、AI 渲染中、渲染结果、提交咨询页面已去掉内容区重复标题。
 - 微信开发者工具完整 7 页链路验收已由用户确认完成。
+
+### 任务 17: 管理端 Element Plus 中后台实施
+
+状态: 已完成。
+
+任务级实施计划:
+
+- `docs/superpowers/plans/260516-task-17-管理端ElementPlus实施-implementation-plan.md`
+
+计划产出:
+
+- 基于 Element Plus 的左侧导航栏 + 右侧内容区域管理端应用外壳。
+- Dashboard、渲染任务、风格模板、线索管理和用户列表页面的信息密度与运营状态展示优化。
+- 管理端 UI 契约验证或等价自动验证记录。
+- 管理端本地页面运行检查记录。
+
+已完成:
+
+- 已确认 Web 管理端不补做高保真原型，直接基于现有 Vue 3 + Element Plus 架构实施。
+- 已创建任务 17 独立任务级实施计划，并在主实施计划中关联。
+- 已将管理端应用外壳收敛为 Element Plus 左侧导航栏 + 右侧内容区域。
+- 已优化 Dashboard、渲染任务列表、渲染任务详情、风格模板、线索管理和用户列表页面。
+- 已新增管理端 `validate:ui` 契约验证，覆盖核心页面入口、运营文案和敏感明文禁止项。
+- 自动验证已通过:
+  - `npm --prefix apps/admin-web run validate:ui`
+  - `npm --prefix apps/admin-web run typecheck`
+  - `npm --prefix apps/admin-web run lint`
+  - `npm --prefix apps/admin-web run build`
+  - `git diff --check`
+- 浏览器页面验收已通过:
+  - `/`
+  - `/render-jobs`
+  - `/render-jobs/mock-job-id`
+  - `/style-templates`
+  - `/leads`
+  - `/users`
 
 ### 任务 1: 初始化 Monorepo 与开发工具
 
@@ -332,8 +368,4 @@ npm run typecheck
 
 ## 下一步
 
-下一项任务是 `任务 10: 构建微信小程序模拟流程`。
-
-按 `AGENTS.md` 要求，开始任务 10 前必须先创建独立任务级实施计划，并在主实施计划中关联。
-
-任务 10 应继续按主实施计划推进微信小程序模拟流程，不应提前实现管理端恢复能力、场景重试或存储抽象。
+下一步可以在本地提交任务 17，或基于新的产品/架构要求拆出下一项计划任务。

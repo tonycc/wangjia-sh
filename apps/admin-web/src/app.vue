@@ -1,11 +1,14 @@
 <template>
-  <el-container class="admin-shell">
-    <el-aside class="admin-sidebar" width="224px">
-      <div class="brand-block">
-        <div class="brand-title">AI 装修</div>
-        <div class="brand-subtitle">运营管理端</div>
+  <el-container class="ops-shell">
+    <el-aside class="ops-sidebar" width="232px">
+      <div class="ops-brand">
+        <div class="ops-brand-mark">WJ</div>
+        <div>
+          <div class="ops-brand-title">WANGJIA AI</div>
+          <div class="ops-brand-subtitle">装修渲染运营台</div>
+        </div>
       </div>
-      <el-menu :default-active="activePath" router class="side-menu">
+      <el-menu :default-active="activePath" router class="ops-side-menu">
         <el-menu-item index="/">
           <el-icon><DataBoard /></el-icon>
           <span>Dashboard</span>
@@ -27,16 +30,23 @@
           <span>用户列表</span>
         </el-menu-item>
       </el-menu>
+      <div class="ops-sidebar-footer">
+        <div>环境</div>
+        <el-tag effect="plain" type="info">Local Mock API</el-tag>
+      </div>
     </el-aside>
-    <el-container>
-      <el-header class="admin-header">
+    <el-container class="ops-content">
+      <el-header class="ops-page-header">
         <div>
-          <div class="header-title">AI 装修渲染平台</div>
-          <div class="header-subtitle">MVP 运营工作台</div>
+          <div class="ops-header-title">{{ pageMeta.title }}</div>
+          <div class="ops-header-subtitle">{{ pageMeta.subtitle }}</div>
         </div>
-        <el-tag effect="plain" type="success">Mock API</el-tag>
+        <div class="ops-header-actions">
+          <el-tag effect="plain" type="success">敏感信息脱敏展示</el-tag>
+          <el-button :icon="Refresh" plain>运营入口</el-button>
+        </div>
       </el-header>
-      <el-main class="admin-main">
+      <el-main class="ops-main">
         <router-view />
       </el-main>
     </el-container>
@@ -44,11 +54,38 @@
 </template>
 
 <script setup lang="ts">
-import { Brush, DataBoard, Monitor, Tickets, User } from "@element-plus/icons-vue";
+import { Brush, DataBoard, Monitor, Refresh, Tickets, User } from "@element-plus/icons-vue";
 import { computed } from "vue";
 import { useRoute } from "vue-router";
 
 const route = useRoute();
+const pageMetaMap = {
+  "/": {
+    subtitle: "跟踪任务生成、线索转化、风格模板和接口健康。",
+    title: "运营概览",
+  },
+  "/leads": {
+    subtitle: "查看咨询线索、手机号脱敏字段和关联渲染任务。",
+    title: "线索跟进",
+  },
+  "/render-jobs": {
+    subtitle: "监控渲染任务状态、失败摘要和人工恢复入口。",
+    title: "渲染任务",
+  },
+  "/render-jobs/detail": {
+    subtitle: "查看场景、资产、失败原因和重试操作边界。",
+    title: "任务排查",
+  },
+  "/style-templates": {
+    subtitle: "管理小程序展示风格、启用状态和 Prompt 摘要。",
+    title: "模板配置",
+  },
+  "/users": {
+    subtitle: "查询模拟微信用户、openid 摘要和手机号绑定状态。",
+    title: "用户运营",
+  },
+};
+
 const activePath = computed(() => {
   if (route.path.startsWith("/render-jobs")) {
     return "/render-jobs";
@@ -56,76 +93,125 @@ const activePath = computed(() => {
 
   return route.path;
 });
+
+const pageMeta = computed(() => {
+  if (route.path.startsWith("/render-jobs/")) {
+    return pageMetaMap["/render-jobs/detail"];
+  }
+
+  return pageMetaMap[activePath.value as keyof typeof pageMetaMap] ?? pageMetaMap["/"];
+});
 </script>
 
 <style scoped>
-.admin-shell {
+.ops-shell {
   min-height: 100vh;
 }
 
-.admin-sidebar {
+.ops-sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
   background: #17251d;
   color: #ffffff;
 }
 
-.brand-block {
-  padding: 22px 20px;
+.ops-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 22px 18px;
   border-bottom: 1px solid rgb(255 255 255 / 10%);
 }
 
-.brand-title {
-  font-size: 20px;
+.ops-brand-mark {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  background: #ffffff;
+  border-radius: 6px;
+  color: #173c2d;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.ops-brand-title {
+  font-size: 15px;
   font-weight: 700;
   line-height: 1.2;
 }
 
-.brand-subtitle {
+.ops-brand-subtitle {
   margin-top: 6px;
   color: #a8b8ac;
   font-size: 12px;
 }
 
-.side-menu {
+.ops-side-menu {
   border-right: 0;
   background: transparent;
 }
 
-.side-menu :deep(.el-menu-item) {
+.ops-side-menu :deep(.el-menu-item) {
   color: #d9e5dc;
 }
 
-.side-menu :deep(.el-menu-item.is-active) {
+.ops-side-menu :deep(.el-menu-item.is-active) {
   background: #234d3c;
   color: #ffffff;
 }
 
-.side-menu :deep(.el-menu-item:hover) {
+.ops-side-menu :deep(.el-menu-item:hover) {
   background: #20362a;
 }
 
-.admin-header {
+.ops-sidebar-footer {
+  position: absolute;
+  right: 18px;
+  bottom: 18px;
+  left: 18px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 68px;
-  padding: 0 28px;
+  gap: 8px;
+  color: #a8b8ac;
+  font-size: 12px;
+}
+
+.ops-content {
+  min-width: 0;
+}
+
+.ops-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 72px;
+  padding: 0 30px;
   background: #ffffff;
   border-bottom: 1px solid #dde5d9;
 }
 
-.header-title {
+.ops-header-title {
   font-size: 16px;
   font-weight: 700;
 }
 
-.header-subtitle {
+.ops-header-subtitle {
   margin-top: 4px;
   color: #667166;
   font-size: 12px;
 }
 
-.admin-main {
-  padding: 26px 28px 40px;
+.ops-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ops-main {
+  padding: 24px 30px 40px;
   background: #f4f6f1;
 }
 </style>
