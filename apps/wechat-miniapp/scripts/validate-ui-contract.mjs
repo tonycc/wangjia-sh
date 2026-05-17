@@ -31,6 +31,10 @@ const requiredPageSnippets = {
     "WANGJIA AI INTERIOR",
     "让户型",
     "微信快捷登录",
+    "agreement-check",
+    "handleToggleAgreement",
+    "handleOpenAgreement",
+    "handleOpenPrivacyPolicy",
   ],
   "miniprogram/pages/phone-bind/index.wxml": [
     "微信授权已成功",
@@ -57,6 +61,16 @@ const requiredPageSnippets = {
     "选择您喜欢的装修风格",
     "开始 AI 渲染（消耗 2 次）",
   ],
+  "miniprogram/pages/user-agreement/index.wxml": [
+    "用户协议",
+    "平台服务说明",
+    "用户授权说明",
+  ],
+  "miniprogram/pages/privacy-policy/index.wxml": [
+    "隐私政策",
+    "信息收集范围",
+    "用户权利说明",
+  ],
 };
 
 const forbiddenVisibleSnippets = [
@@ -70,6 +84,7 @@ const forbiddenVisibleSnippets = [
   "session_token",
   "AppSecret",
   "真实密钥",
+  "13800000000",
 ];
 
 const visiblePageFiles = Object.keys(requiredPageSnippets);
@@ -93,6 +108,11 @@ for (const className of requiredGlobalClasses) {
 }
 
 for (const [file, snippets] of Object.entries(requiredPageSnippets)) {
+  if (!existsSync(join(root, file))) {
+    failures.push(`缺少页面文件: ${file}`);
+    continue;
+  }
+
   const source = readText(file);
   for (const snippet of snippets) {
     if (!source.includes(snippet)) {
@@ -102,6 +122,10 @@ for (const [file, snippets] of Object.entries(requiredPageSnippets)) {
 }
 
 for (const file of visiblePageFiles) {
+  if (!existsSync(join(root, file))) {
+    continue;
+  }
+
   const source = readText(file);
   if (source.includes("screen-header") || source.includes("screen-title")) {
     failures.push(`${file} 不应包含内容区重复页面标题`);
@@ -122,10 +146,25 @@ for (const snippet of ["wx.login", "wechatLogin", "phone_bound"]) {
     failures.push(`登录首页脚本缺少真实微信登录链路: ${snippet}`);
   }
 }
+for (const snippet of ["agreed", "handleToggleAgreement", "handleOpenAgreement", "handleOpenPrivacyPolicy"]) {
+  if (!loginScript.includes(snippet)) {
+    failures.push(`登录首页脚本缺少登录前同意状态: ${snippet}`);
+  }
+}
+if (!loginScript.includes("请先阅读并同意用户协议与隐私政策")) {
+  failures.push("登录首页脚本缺少未同意协议时的拦截提示");
+}
 
 const loginPageConfig = readText("miniprogram/pages/login/index.json");
 if (!loginPageConfig.includes('"navigationStyle": "custom"')) {
   failures.push("登录首页必须使用自定义全屏导航，避免默认导航栏压低品牌首屏");
+}
+
+const appJson = readText("miniprogram/app.json");
+for (const page of ["pages/user-agreement/index", "pages/privacy-policy/index"]) {
+  if (!appJson.includes(page)) {
+    failures.push(`app.json 缺少协议页面注册: ${page}`);
+  }
 }
 
 const phoneBindMarkup = readText("miniprogram/pages/phone-bind/index.wxml");

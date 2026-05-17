@@ -26,11 +26,32 @@ function wxLogin(): Promise<string> {
 
 Page({
   data: {
+    agreed: false,
     errorMessage: "",
     loading: false,
   },
 
+  handleToggleAgreement() {
+    this.setData({
+      agreed: !this.data.agreed,
+      errorMessage: "",
+    });
+  },
+
+  handleOpenAgreement() {
+    wx.navigateTo({ url: "/pages/user-agreement/index" });
+  },
+
+  handleOpenPrivacyPolicy() {
+    wx.navigateTo({ url: "/pages/privacy-policy/index" });
+  },
+
   async handleLogin() {
+    if (!this.data.agreed) {
+      this.setData({ errorMessage: "请先阅读并同意用户协议与隐私政策" });
+      return;
+    }
+
     this.setData({
       errorMessage: "",
       loading: true,

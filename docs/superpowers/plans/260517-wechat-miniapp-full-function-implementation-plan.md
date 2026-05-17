@@ -240,16 +240,18 @@
 
 ### 任务 W3: 用户协议、隐私政策与同意状态
 
-状态: 进行中
+状态: 已完成
 
 任务级实施计划: [260517-task-W3-用户协议隐私政策与同意状态-implementation-plan.md](260517-task-W3-用户协议隐私政策与同意状态-implementation-plan.md)
 
 **文件:**
 
 - 新增: `apps/wechat-miniapp/miniprogram/pages/user-agreement/index.json`
+- 新增: `apps/wechat-miniapp/miniprogram/pages/user-agreement/index.ts`
 - 新增: `apps/wechat-miniapp/miniprogram/pages/user-agreement/index.wxml`
 - 新增: `apps/wechat-miniapp/miniprogram/pages/user-agreement/index.wxss`
 - 新增: `apps/wechat-miniapp/miniprogram/pages/privacy-policy/index.json`
+- 新增: `apps/wechat-miniapp/miniprogram/pages/privacy-policy/index.ts`
 - 新增: `apps/wechat-miniapp/miniprogram/pages/privacy-policy/index.wxml`
 - 新增: `apps/wechat-miniapp/miniprogram/pages/privacy-policy/index.wxss`
 - 修改: `apps/wechat-miniapp/miniprogram/app.json`
@@ -257,15 +259,15 @@
 - 修改: `apps/wechat-miniapp/miniprogram/pages/login/index.wxml`
 - 修改: `apps/wechat-miniapp/scripts/validate-ui-contract.mjs`
 
-- [ ] **步骤 1: 新增协议页面**
+- [x] **步骤 1: 新增协议页面**
 
   新增用户协议和隐私政策页面，内容使用项目通用说明，不包含真实公司未确认条款、真实密钥、真实用户信息或外部供应商密钥。
 
-- [ ] **步骤 2: 登录页增加同意状态**
+- [x] **步骤 2: 登录页增加同意状态**
 
   登录页必须在用户勾选同意后才允许发起微信快捷登录。协议和隐私政策入口可点击跳转。
 
-- [ ] **步骤 3: 增加 UI 契约验证**
+- [x] **步骤 3: 增加 UI 契约验证**
 
   `validate-ui-contract.mjs` 检查:
 
@@ -273,7 +275,7 @@
   - `app.json` 注册协议和隐私政策页面。
   - 协议页面不包含真实密钥和真实个人信息。
 
-- [ ] **步骤 4: 验证**
+- [x] **步骤 4: 验证**
 
   ```sh
   npm --prefix apps/wechat-miniapp run validate:ui
@@ -283,7 +285,7 @@
 
 ### 任务 W4: 用户侧任务中心与断点恢复
 
-状态: 未开始
+状态: 未开始（下一项）
 
 任务级实施计划: 未创建
 

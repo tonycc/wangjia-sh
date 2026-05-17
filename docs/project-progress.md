@@ -2,7 +2,7 @@
 
 - 更新时间: 2026-05-17
 - 当前分支: `codex/w3-agreements-privacy`
-- 进度基线提交: `fbb135c`（任务 W2 小程序会话、路由守卫与环境配置已完成）
+- 进度基线提交: `9cf0024`（任务 W3 任务级计划已创建并确认）
 - 进度口径: 以 `docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md` 为准。
 
 ## 总体状态
@@ -28,7 +28,7 @@ Web 管理端不再补做高保真原型，后续实现直接按技术架构使�
 
 ## 微信端全功能计划
 
-状态: 任务 W1 和任务 W2 已完成，任务 W3 进行中（任务级计划待确认）。
+状态: 任务 W1、任务 W2 和任务 W3 已完成，任务 W4 未开始（下一项）。
 
 任务 W1 已完成内容:
 
@@ -76,13 +76,25 @@ npm --prefix apps/wechat-miniapp run lint
 git diff --check
 ```
 
-任务 W3 当前进展:
+任务 W3 已完成内容:
 
-- 已创建任务级实施计划 `docs/superpowers/plans/260517-task-W3-用户协议隐私政策与同意状态-implementation-plan.md`。
-- 已在微信端全功能计划中关联 W3 任务级实施计划。
-- 计划将新增用户协议、隐私政策页面，并在登录前增加主动勾选同意状态。
+- 已创建并执行任务级实施计划 `docs/superpowers/plans/260517-task-W3-用户协议隐私政策与同意状态-implementation-plan.md`。
+- 已新增用户协议页面和隐私政策页面，并在 `app.json` 中注册。
+- 登录页已增加主动勾选同意状态，未勾选时不发起微信快捷登录并展示提示。
+- 登录页协议和隐私政策入口可点击跳转到对应页面。
+- `validate-ui-contract.mjs` 已覆盖协议页面注册、登录页同意状态、协议页面敏感信息禁止外露。
 
-下一步: 确认 W3 任务级实施计划后，开始实施用户协议、隐私政策与同意状态。
+任务 W3 验证已通过:
+
+```sh
+npm --prefix apps/wechat-miniapp run validate:project
+npm --prefix apps/wechat-miniapp run validate:ui
+npm --prefix apps/wechat-miniapp run typecheck
+npm --prefix apps/wechat-miniapp run lint
+git diff --check
+```
+
+下一步: 创建并确认任务 W4 的任务级实施计划，然后实施用户侧任务中心与断点恢复。
 
 ## 任务状态摘要
 

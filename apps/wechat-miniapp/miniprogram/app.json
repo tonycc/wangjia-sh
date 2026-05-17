@@ -1,6 +1,8 @@
 {
   "pages": [
     "pages/login/index",
+    "pages/user-agreement/index",
+    "pages/privacy-policy/index",
     "pages/phone-bind/index",
     "pages/plan-search/index",
     "pages/style-select/index",

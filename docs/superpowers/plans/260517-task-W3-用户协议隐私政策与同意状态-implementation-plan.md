@@ -1,6 +1,6 @@
 # 任务 W3: 用户协议、隐私政策与同意状态实施计划
 
-状态: 未开始
+状态: 已完成
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -15,9 +15,11 @@
 ## 涉及文件或模块
 
 - 新增: `apps/wechat-miniapp/miniprogram/pages/user-agreement/index.json`
+- 新增: `apps/wechat-miniapp/miniprogram/pages/user-agreement/index.ts`
 - 新增: `apps/wechat-miniapp/miniprogram/pages/user-agreement/index.wxml`
 - 新增: `apps/wechat-miniapp/miniprogram/pages/user-agreement/index.wxss`
 - 新增: `apps/wechat-miniapp/miniprogram/pages/privacy-policy/index.json`
+- 新增: `apps/wechat-miniapp/miniprogram/pages/privacy-policy/index.ts`
 - 新增: `apps/wechat-miniapp/miniprogram/pages/privacy-policy/index.wxml`
 - 新增: `apps/wechat-miniapp/miniprogram/pages/privacy-policy/index.wxss`
 - 修改: `apps/wechat-miniapp/miniprogram/app.json`
@@ -39,7 +41,7 @@
 
 ## 开发步骤
 
-- [ ] **步骤 1: 建立 W3 分支并记录基线**
+- [x] **步骤 1: 建立 W3 分支并记录基线**
 
   当前分支应为:
 
@@ -61,7 +63,7 @@
 
   预期: 当前基线通过；如 `project.config.json` 仍是唯一未提交本地改动，不纳入 W3 提交。
 
-- [ ] **步骤 2: 先更新 UI 契约，制造 W3 预期失败**
+- [x] **步骤 2: 先更新 UI 契约，制造 W3 预期失败**
 
   修改 `apps/wechat-miniapp/scripts/validate-ui-contract.mjs`，新增检查:
 
@@ -78,7 +80,7 @@
 
   预期: 失败，原因是页面未注册且登录页缺少同意状态。
 
-- [ ] **步骤 3: 新增用户协议页面**
+- [x] **步骤 3: 新增用户协议页面**
 
   新增 `apps/wechat-miniapp/miniprogram/pages/user-agreement/index.json`:
 
@@ -86,6 +88,12 @@
   {
     "navigationBarTitleText": "用户协议"
   }
+  ```
+
+  新增 `index.ts`:
+
+  ```ts
+  Page({});
   ```
 
   新增 `index.wxml`，内容包含:
@@ -99,7 +107,7 @@
 
   新增 `index.wxss`，沿用 `#fbfaf7` 背景、深绿色标题和 28rpx 正文字号，避免营销化大 hero。
 
-- [ ] **步骤 4: 新增隐私政策页面**
+- [x] **步骤 4: 新增隐私政策页面**
 
   新增 `apps/wechat-miniapp/miniprogram/pages/privacy-policy/index.json`:
 
@@ -107,6 +115,12 @@
   {
     "navigationBarTitleText": "隐私政策"
   }
+  ```
+
+  新增 `index.ts`:
+
+  ```ts
+  Page({});
   ```
 
   新增 `index.wxml`，内容包含:
@@ -120,7 +134,7 @@
 
   新增 `index.wxss`，与用户协议页保持同一视觉结构。
 
-- [ ] **步骤 5: 注册协议页面路由**
+- [x] **步骤 5: 注册协议页面路由**
 
   修改 `apps/wechat-miniapp/miniprogram/app.json`，将两个页面加入 `pages`:
 
@@ -131,7 +145,7 @@
 
   放在 `pages/login/index` 之后，保持登录相关页面聚合。
 
-- [ ] **步骤 6: 登录页增加主动同意状态**
+- [x] **步骤 6: 登录页增加主动同意状态**
 
   修改 `apps/wechat-miniapp/miniprogram/pages/login/index.ts`:
 
@@ -141,7 +155,7 @@
   - 新增 `handleOpenPrivacyPolicy()`，跳转 `/pages/privacy-policy/index`。
   - `handleLogin()` 开头如果未同意，设置 `errorMessage: "请先阅读并同意用户协议与隐私政策"` 并返回，不调用 `wx.login` 或 mock 登录。
 
-- [ ] **步骤 7: 登录页 WXML/WXSS 接入勾选 UI**
+- [x] **步骤 7: 登录页 WXML/WXSS 接入勾选 UI**
 
   修改 `apps/wechat-miniapp/miniprogram/pages/login/index.wxml`:
 
@@ -159,7 +173,7 @@
   - 新增 `.agreement-link`
   - 文案字号控制在 `21rpx` 到 `23rpx`，保证小屏不溢出。
 
-- [ ] **步骤 8: 自动验证**
+- [x] **步骤 8: 自动验证**
 
   执行:
 
@@ -173,7 +187,7 @@
 
   预期: 全部通过。
 
-- [ ] **步骤 9: 更新计划和进度文档**
+- [x] **步骤 9: 更新计划和进度文档**
 
   验证通过后:
 

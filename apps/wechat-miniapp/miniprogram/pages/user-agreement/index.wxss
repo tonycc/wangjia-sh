@@ -1,0 +1,44 @@
+.agreement-page {
+  min-height: 100vh;
+  padding: 34rpx 28rpx 56rpx;
+  background: #fbfaf7;
+  color: #18211b;
+}
+
+.agreement-shell {
+  padding: 34rpx 30rpx 38rpx;
+  background: #ffffff;
+  border: 1rpx solid #e8e2d7;
+  border-radius: 14rpx;
+  box-shadow: 0 16rpx 36rpx rgba(66, 57, 42, 0.08);
+}
+
+.agreement-title {
+  color: #0f5c45;
+  font-size: 38rpx;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.agreement-updated {
+  margin-top: 12rpx;
+  color: #7a8079;
+  font-size: 23rpx;
+}
+
+.agreement-section {
+  margin-top: 34rpx;
+}
+
+.section-title {
+  color: #18211b;
+  font-size: 29rpx;
+  font-weight: 700;
+}
+
+.section-text {
+  margin-top: 14rpx;
+  color: #505952;
+  font-size: 26rpx;
+  line-height: 1.75;
+}
