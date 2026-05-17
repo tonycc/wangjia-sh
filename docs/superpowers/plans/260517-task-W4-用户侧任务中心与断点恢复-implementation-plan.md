@@ -1,12 +1,12 @@
 # 任务 W4: 用户侧任务中心与断点恢复实施计划
 
-状态: 未开始
+状态: 进行中
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 新增用户侧渲染任务中心和任务详情页，让用户离开等待页后仍可查看历史任务、恢复等待或进入结果页。
 
-**Architecture:** 后端在现有渲染任务领域新增当前用户任务列表 API，不新增数据库表，复用 `render_jobs`、`render_scenes`、`floor_plan_snapshots`、`style_templates` 关系。API 契约仍以后端 Pydantic schema 和 FastAPI 路由为源，导出 OpenAPI 后生成 `packages/api-client` 类型，小程序通过 `services/api.ts` 消费生成类型。小程序新增 `task-list` 和 `task-detail` 页面，并将等待页超时后的“稍后查看”导向任务中心。
+**Architecture:** 后端在现有渲染任务领域新增当前用户任务列表 API，不新增数据库表，复用 `render_jobs`、`render_scenes`、`floor_plan_snapshots`、`style_templates` 关系。API 契约仍以后端 Pydantic schema 和 FastAPI 路由为源，导出 OpenAPI 后生成 `packages/api-client` 类型，小程序通过 `services/api.ts` 消费生成类型。小程序新增 `task-list` 和 `task-detail` 页面，并将等待页超时后的“稍后查看”导向任务中心；底部 tab 导航不在 W4 启用，作为 W4.5 单独实施。
 
 **Tech Stack:** FastAPI、Pydantic v2、SQLAlchemy、pytest、OpenAPI、微信原生小程序 TypeScript/WXML/WXSS、现有 `wx.request` API 适配层。
 
@@ -43,6 +43,7 @@
 
 - 上游依赖: W2 的 session/路由守卫、现有 `GET /api/v1/render-jobs/{job_id}` 详情 API 和本地最新任务缓存。
 - 下游影响: W5 等待页与结果页完整状态会复用任务中心入口和任务详情页。
+- 下游影响: W4.5 底部 tab 导航会把 `task-list` 提升为 `任务` tab，W4 页面不能依赖等待页 query 才能正常加载。
 - API 契约影响: 新增 `GET /api/v1/users/me/render-jobs`，新增列表查询参数 `status` 和列表响应 schema。
 - 数据库影响: 不新增表，不新增 migration；新增 schema 字段 `created_at`、`updated_at` 来源于已有 `TimestampMixin`。
 - 安全影响: 当前接口继续使用现有 `X-Mock-User-Id` 认证边界，只返回当前用户任务，不泄露其他用户任务。
@@ -228,6 +229,7 @@
   页面行为:
 
   - `onLoad` 调用 `guardProtectedPage({ requirePhoneBound: true })`。
+  - 页面必须能作为独立入口运行，为 W4.5 提升为 `任务` tab 预留；不得依赖等待页传参。
   - 筛选项:
     - 全部: 不传 status。
     - 进行中: 前端聚合 `CREATED`、`PLAN_RESOLVED`、`STRUCTURE_READY`、`RENDERING`，可先请求全部后本地过滤。
@@ -322,7 +324,7 @@
   验证通过后:
 
   - 将本计划状态改为 `已完成`。
-  - 将 `docs/superpowers/plans/260517-wechat-miniapp-full-function-implementation-plan.md` 中 W4 状态改为 `已完成`，W5 标记为 `未开始（下一项）`。
+  - 将 `docs/superpowers/plans/260517-wechat-miniapp-full-function-implementation-plan.md` 中 W4 状态改为 `已完成`，W4.5 标记为 `未开始（下一项）`，W5 保持 `未开始`。
   - 在 `docs/project-progress.md` 记录 W4 完成内容和验证结果。
 
 ## 验证方式
@@ -340,6 +342,7 @@
 ## 风险与约束
 
 - 本任务只做当前用户任务列表和断点恢复，不做任务删除、批量管理、支付或重新生成。
+- 本任务不启用底部 tab 导航；底部 tab 已纳入 W4.5，开始 W4.5 前必须另建任务级实施计划。
 - 列表筛选先以后端单状态过滤和前端聚合多状态实现，避免为很小范围引入复杂查询 DSL。
 - `RenderJob.created_at`、`updated_at` 是现有数据库字段暴露到 schema，不需要 migration。
 - 小程序页面必须继续遵守 W2 的登录和手机号绑定守卫。

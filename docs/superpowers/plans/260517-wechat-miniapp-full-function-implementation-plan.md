@@ -26,6 +26,7 @@
 - 小程序缺少完整受保护路由守卫、session 过期处理和环境化 API 配置。
 - 用户协议和隐私政策只有入口文案，没有独立页面和同意状态。
 - MVP 不提供用户侧任务中心，用户离开等待页后只能依赖本地最新任务缓存。
+- 小程序最终需要底部 tab 导航，目前仍是主流程页面串联。
 - 结果页缺少图片预览、分享、订阅通知、重复咨询保护和更完整的转化状态。
 - 微信端缺少发布前专用验证清单和真实微信能力降级路径。
 
@@ -38,6 +39,7 @@
 - 小程序受保护路由、session 恢复和 API 环境配置。
 - 用户协议、隐私政策和登录前同意状态。
 - 用户侧任务中心、历史任务列表、任务详情和等待页断点恢复。
+- 底部 tab 导航，将首页、任务中心和我的页面收敛为最终信息架构。
 - 渲染等待、结果展示和咨询提交的失败态、超时态、部分成功态强化。
 - 结果图片预览、分享入口和订阅消息授权。
 - 微信端 UI 契约验证、自动验证、微信开发者工具验收和发布检查。
@@ -304,6 +306,12 @@
 - 修改: `apps/wechat-miniapp/miniprogram/pages/render-result/index.ts`
 - 修改: `apps/wechat-miniapp/miniprogram/services/api.ts`
 
+**边界说明:**
+
+- W4 只新增可独立访问的任务中心和任务详情页，不启用底部 tab。
+- 任务中心页面的结构、入口和文案需按未来 `任务` tab 首页预留，不依赖等待页 query 才能运行。
+- 底部 tab 导航作为 W4.5 单独实施，避免把任务中心能力和全局导航改造混在同一次任务内。
+
 - [ ] **步骤 1: 添加用户任务列表 API 测试**
 
   新增测试覆盖:
@@ -371,6 +379,59 @@
   cd apps/api
   uv run pytest tests/api/test_user_render_job_routes.py -v
   cd ../..
+  npm --prefix apps/wechat-miniapp run validate:project
+  npm --prefix apps/wechat-miniapp run validate:ui
+  npm --prefix apps/wechat-miniapp run typecheck
+  npm --prefix apps/wechat-miniapp run lint
+  git diff --check
+  ```
+
+### 任务 W4.5: 底部 Tab 导航
+
+状态: 未开始（下一项）
+
+任务级实施计划: 未创建
+
+**文件:**
+
+- 修改: `apps/wechat-miniapp/miniprogram/app.json`
+- 新增或修改: `apps/wechat-miniapp/miniprogram/pages/home/*`
+- 修改: `apps/wechat-miniapp/miniprogram/pages/task-list/*`
+- 新增或修改: `apps/wechat-miniapp/miniprogram/pages/profile/*`
+- 新增或修改: `apps/wechat-miniapp/miniprogram/assets/tabbar/*`
+- 修改: `apps/wechat-miniapp/miniprogram/pages/render-result/index.ts`
+- 修改: `apps/wechat-miniapp/miniprogram/pages/lead-submit/index.ts`
+- 修改: `apps/wechat-miniapp/scripts/validate-project-config.mjs`
+- 修改: `apps/wechat-miniapp/scripts/validate-ui-contract.mjs`
+
+**执行前置:**
+
+- 必须先完成 W4 的用户侧任务中心与断点恢复。
+- 开始 W4.5 前必须新建独立任务级实施计划，并在本任务下替换 `任务级实施计划: 未创建`。
+
+- [ ] **步骤 1: 定义底部 tab 信息架构**
+
+  tab 结构固定为:
+
+  - 首页: 户型搜索、风格选择和开始渲染入口。
+  - 任务: W4 已完成的任务中心。
+  - 我的: 登录状态、手机号绑定状态、协议隐私入口和基础账号信息。
+
+- [ ] **步骤 2: 注册 tabBar 与页面**
+
+  在 `app.json` 配置 `tabBar`，并注册或调整首页、任务和我的页面。tab icon 必须使用本地非敏感静态资源，不引用远程地址。
+
+- [ ] **步骤 3: 调整导航方式**
+
+  从渲染完成、咨询提交和账号相关页面返回主入口时，按目标页使用 `wx.switchTab` 或 `wx.reLaunch`，避免 tab 页被 `navigateTo` 堆叠。
+
+- [ ] **步骤 4: 补充项目和 UI 契约验证**
+
+  `validate-project-config.mjs` 必须校验 `tabBar` 存在、tab 页面注册完整；`validate-ui-contract.mjs` 必须覆盖 `首页`、`任务`、`我的` 三个 tab 文案和入口。
+
+- [ ] **步骤 5: 验证**
+
+  ```sh
   npm --prefix apps/wechat-miniapp run validate:project
   npm --prefix apps/wechat-miniapp run validate:ui
   npm --prefix apps/wechat-miniapp run typecheck
