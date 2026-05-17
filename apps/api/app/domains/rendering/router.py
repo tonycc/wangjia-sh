@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
@@ -11,6 +11,8 @@ from app.domains.quotas.service import QuotaExceededError, QuotaService
 from app.domains.rendering.schemas import (
     CreateRenderJobRequest,
     RenderJob,
+    RenderJobListItem,
+    RenderJobStatus,
     RetryRenderSceneResponse,
 )
 from app.domains.rendering.service import (
@@ -80,6 +82,17 @@ def get_render_job(
         return service.get_render_job(mock_user_id, job_id)
     except RenderJobNotFoundError as error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
+
+
+@router.get("/api/v1/users/me/render-jobs", response_model=list[RenderJobListItem])
+def list_user_render_jobs(
+    service: Annotated[RenderJobService, Depends(get_render_job_service)],
+    status_filter: Annotated[RenderJobStatus | None, Query(alias="status")] = None,
+    mock_user_id: Annotated[str | None, Header(alias="X-Mock-User-Id")] = None,
+) -> list[RenderJobListItem]:
+    if mock_user_id is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
+    return service.list_user_render_jobs(mock_user_id, status_filter)
 
 
 @router.get("/api/v1/admin/render-jobs", response_model=list[RenderJob])

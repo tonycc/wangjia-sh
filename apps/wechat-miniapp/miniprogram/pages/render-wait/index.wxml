@@ -21,6 +21,14 @@
     <view class="stage-hint">渲染完成后将自动为您跳转结果页</view>
   </view>
 
+  <view wx:if="{{waitBudgetExceeded}}" class="soft-card resume-card">
+    <view class="resume-title">当前任务仍在生成</view>
+    <view class="resume-note">可以继续等待，也可以稍后到任务中心查看。</view>
+    <button class="forest-button resume-primary" bindtap="handleContinueWait">继续等待</button>
+    <button class="secondary-button" bindtap="handleOpenTaskCenter">到任务中心查看</button>
+    <button class="secondary-button" bindtap="handleSubmitLead">提交咨询</button>
+  </view>
+
   <view wx:if="{{errorMessage}}" class="error-text">{{errorMessage}}</view>
   <button class="secondary-button" bindtap="handleRefresh" loading="{{loading}}" disabled="{{loading}}">
     立即刷新

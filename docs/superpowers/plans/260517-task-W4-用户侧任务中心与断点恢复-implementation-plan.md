@@ -1,6 +1,6 @@
 # 任务 W4: 用户侧任务中心与断点恢复实施计划
 
-状态: 进行中
+状态: 已完成
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -51,7 +51,7 @@
 
 ## 开发步骤
 
-- [ ] **步骤 1: 建立 W4 分支并记录基线**
+- [x] **步骤 1: 建立 W4 分支并记录基线**
 
   当前分支应为:
 
@@ -76,7 +76,7 @@
 
   预期: 当前基线通过；`apps/wechat-miniapp/project.config.json` 如仍为唯一未提交本地改动，不纳入 W4 提交。
 
-- [ ] **步骤 2: 编写失败的后端用户任务列表契约测试**
+- [x] **步骤 2: 编写失败的后端用户任务列表契约测试**
 
   新增 `apps/api/tests/api/test_user_render_job_routes.py`，覆盖:
 
@@ -96,7 +96,7 @@
 
   预期: 失败，原因是 `/api/v1/users/me/render-jobs` 路由不存在。
 
-- [ ] **步骤 3: 扩展后端 schema**
+- [x] **步骤 3: 扩展后端 schema**
 
   修改 `apps/api/app/domains/rendering/schemas.py`:
 
@@ -123,7 +123,7 @@
 
   说明: 列表项不返回 `structure_snapshot` 和完整 `scenes`，降低小程序任务中心首屏数据量；任务详情继续调用现有详情 API。
 
-- [ ] **步骤 4: 实现后端 service 列表能力**
+- [x] **步骤 4: 实现后端 service 列表能力**
 
   修改 `apps/api/app/domains/rendering/service.py`:
 
@@ -135,7 +135,7 @@
   - 新增 `_to_render_job_list_item_schema(job)` 复用完成/失败场景数量统计。
   - `_to_render_job_schema(job)` 同步填充 `created_at`、`updated_at`。
 
-- [ ] **步骤 5: 新增用户任务列表路由**
+- [x] **步骤 5: 新增用户任务列表路由**
 
   修改 `apps/api/app/domains/rendering/router.py`:
 
@@ -164,7 +164,7 @@
 
   预期: 全部通过。
 
-- [ ] **步骤 6: 导出 OpenAPI 并生成 API client**
+- [x] **步骤 6: 导出 OpenAPI 并生成 API client**
 
   执行:
 
@@ -181,7 +181,7 @@
   - `packages/api-client/openapi.json` 包含 `/api/v1/users/me/render-jobs`。
   - `packages/api-client/src/generated/schema.d.ts` 包含 `RenderJobListItem`。
 
-- [ ] **步骤 7: 扩展小程序 API service**
+- [x] **步骤 7: 扩展小程序 API service**
 
   修改 `apps/wechat-miniapp/miniprogram/services/api.ts`:
 
@@ -195,7 +195,7 @@
   - 新增 `listUserRenderJobs(status?: RenderJobStatusFilter): Promise<RenderJobListItem[]>`。
   - 方法使用 `GET /api/v1/users/me/render-jobs`，`auth: true`，按需传 `query: { status }`。
 
-- [ ] **步骤 8: 更新小程序项目和 UI 契约红灯**
+- [x] **步骤 8: 更新小程序项目和 UI 契约红灯**
 
   修改 `apps/wechat-miniapp/scripts/validate-project-config.mjs`:
 
@@ -217,7 +217,7 @@
 
   预期: 失败，原因是任务中心和任务详情页面尚未创建、等待页超时入口尚未展示。
 
-- [ ] **步骤 9: 新增任务中心页面**
+- [x] **步骤 9: 新增任务中心页面**
 
   新增:
 
@@ -241,7 +241,7 @@
     - 其他任务进入 `/pages/task-detail/index?jobId=...`。
   - 空态展示 `暂无任务`。
 
-- [ ] **步骤 10: 新增任务详情页面**
+- [x] **步骤 10: 新增任务详情页面**
 
   新增:
 
@@ -260,7 +260,7 @@
   - `handleContinueWait()` 跳转 `/pages/render-wait/index?jobId=...`。
   - `handleBackToTasks()` 跳转 `/pages/task-list/index`。
 
-- [ ] **步骤 11: 等待页断点恢复**
+- [x] **步骤 11: 等待页断点恢复**
 
   修改 `apps/wechat-miniapp/miniprogram/pages/render-wait/index.ts`:
 
@@ -283,9 +283,9 @@
 
   修改 `index.wxss`:
 
-  - 新增 `.resume-actions` 和紧凑按钮样式。
+  - 新增 `.resume-card` 和 `.resume-primary` 操作区样式。
 
-- [ ] **步骤 12: 注册页面并补齐结果页入口**
+- [x] **步骤 12: 注册页面并补齐结果页入口**
 
   修改 `apps/wechat-miniapp/miniprogram/app.json`，注册:
 
@@ -299,7 +299,7 @@
 
   如 WXML 增加任务中心按钮，保持按钮文案为 `查看任务中心`。
 
-- [ ] **步骤 13: 自动验证**
+- [x] **步骤 13: 自动验证**
 
   执行:
 
@@ -319,7 +319,7 @@
 
   预期: 全部通过。
 
-- [ ] **步骤 14: 更新计划和进度文档**
+- [x] **步骤 14: 更新计划和进度文档**
 
   验证通过后:
 

@@ -137,6 +137,7 @@ Page({
     progressText: "正在提交渲染任务",
     stageItems: buildStageItems("CREATED"),
     statusText: "已创建",
+    waitBudgetExceeded: false,
   },
 
   onLoad(options: Record<string, string | undefined>) {
@@ -169,18 +170,49 @@ Page({
     await this.pollJob();
   },
 
+  handleContinueWait() {
+    waitStartedAt = Date.now();
+    hasRedirected = false;
+    this.setData({
+      errorMessage: "",
+      waitBudgetExceeded: false,
+    });
+    void this.pollJob();
+    stopPolling();
+    pollingTimer = setInterval(() => {
+      void this.pollJob();
+    }, env.pollingIntervalMs);
+  },
+
+  handleOpenTaskCenter() {
+    wx.navigateTo({ url: "/pages/task-list/index" });
+  },
+
+  handleSubmitLead() {
+    if (!this.data.jobId) {
+      this.setData({ errorMessage: "缺少渲染任务 ID" });
+      return;
+    }
+
+    wx.navigateTo({
+      url: `/pages/lead-submit/index?jobId=${encodeURIComponent(this.data.jobId)}`,
+    });
+  },
+
   async pollJob() {
     const jobId = this.data.jobId;
 
-    if (!jobId || hasRedirected) {
+    if (!jobId || hasRedirected || this.data.waitBudgetExceeded) {
       return;
     }
 
     if (waitStartedAt > 0 && Date.now() - waitStartedAt > env.renderWaitBudgetMs) {
       stopPolling();
       this.setData({
-        errorMessage: "渲染等待时间较长，请稍后刷新查看结果",
+        errorMessage: "",
         loading: false,
+        progressText: "任务仍在后台生成",
+        waitBudgetExceeded: true,
       });
       return;
     }
@@ -200,6 +232,7 @@ Page({
         progressText: getSceneProgressText(job),
         stageItems: buildStageItems(job.status),
         statusText: getRenderJobStatusText(job.status),
+        waitBudgetExceeded: false,
       });
 
       if (isRenderJobReadyOrTerminal(job.status)) {

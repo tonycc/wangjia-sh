@@ -122,6 +122,10 @@ Page({
     wx.reLaunch({ url: "/pages/plan-search/index" });
   },
 
+  handleOpenTaskCenter() {
+    wx.navigateTo({ url: "/pages/task-list/index" });
+  },
+
   async loadJob() {
     const jobId = this.data.jobId;
 

@@ -122,3 +122,25 @@
   font-size: 22rpx;
   text-align: center;
 }
+
+.resume-card {
+  margin-top: 18rpx;
+  padding: 26rpx;
+}
+
+.resume-title {
+  color: #18201a;
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
+.resume-note {
+  margin-top: 10rpx;
+  color: #6b736d;
+  font-size: 24rpx;
+  line-height: 1.5;
+}
+
+.resume-primary {
+  margin-top: 22rpx;
+}

@@ -21,6 +21,8 @@ export type QuotaSummary = components["schemas"]["QuotaSummary"];
 export type FloorPlanSearchResult = components["schemas"]["FloorPlanSearchResult"];
 export type StyleTemplate = components["schemas"]["StyleTemplate"];
 export type RenderJob = components["schemas"]["RenderJob"];
+export type RenderJobListItem = components["schemas"]["RenderJobListItem"];
+export type RenderJobStatusFilter = components["schemas"]["RenderJobStatus"];
 export type ConsultLead = components["schemas"]["ConsultLead"];
 export type CreateConsultLeadRequest = components["schemas"]["CreateConsultLeadRequest"];
 
@@ -41,6 +43,8 @@ type CreateRenderJobResponse =
   paths["/api/v1/render-jobs"]["post"]["responses"][201]["content"]["application/json"];
 type GetRenderJobResponse =
   paths["/api/v1/render-jobs/{job_id}"]["get"]["responses"][200]["content"]["application/json"];
+type ListUserRenderJobsResponse =
+  paths["/api/v1/users/me/render-jobs"]["get"]["responses"][200]["content"]["application/json"];
 type SubmitConsultLeadResponse =
   paths["/api/v1/render-jobs/{job_id}/leads"]["post"]["responses"][201]["content"]["application/json"];
 
@@ -245,6 +249,17 @@ export function getRenderJob(jobId: string): Promise<GetRenderJobResponse> {
     auth: true,
     method: "GET",
     path: `/api/v1/render-jobs/${jobId}`,
+  });
+}
+
+export function listUserRenderJobs(
+  status?: RenderJobStatusFilter,
+): Promise<ListUserRenderJobsResponse> {
+  return request<ListUserRenderJobsResponse>({
+    auth: true,
+    method: "GET",
+    path: "/api/v1/users/me/render-jobs",
+    query: status ? { status } : undefined,
   });
 }
 

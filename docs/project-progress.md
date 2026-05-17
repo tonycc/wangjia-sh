@@ -1,6 +1,6 @@
 # 项目进度报告
 
-- 更新时间: 2026-05-17
+- 更新时间: 2026-05-18
 - 当前分支: `codex/w4-task-center-resume`
 - 进度基线提交: `aa2973a`（任务 W3 用户协议、隐私政策与同意状态已完成）
 - 进度口径: 以 `docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md` 为准。
@@ -28,7 +28,7 @@ Web 管理端不再补做高保真原型，后续实现直接按技术架构使�
 
 ## 微信端全功能计划
 
-状态: 任务 W1、任务 W2 和任务 W3 已完成，任务 W4 进行中；底部 tab 导航已确认为 W4.5，排在 W4 完成后实施。
+状态: 任务 W1、任务 W2、任务 W3 和任务 W4 已完成；底部 tab 导航已确认为 W4.5，作为下一项实施。
 
 任务 W1 已完成内容:
 
@@ -94,12 +94,33 @@ npm --prefix apps/wechat-miniapp run lint
 git diff --check
 ```
 
-任务 W4 当前进展:
+任务 W4 已完成内容:
 
-- 已创建任务级实施计划 `docs/superpowers/plans/260517-task-W4-用户侧任务中心与断点恢复-implementation-plan.md`。
-- 已在微信端全功能计划中关联 W4 任务级实施计划。
-- 计划将新增当前用户渲染任务列表 API、任务中心页面、任务详情页面和等待页断点恢复入口。
+- 已创建并执行任务级实施计划 `docs/superpowers/plans/260517-task-W4-用户侧任务中心与断点恢复-implementation-plan.md`。
+- 后端新增 `GET /api/v1/users/me/render-jobs` 当前用户任务列表 API，支持当前用户隔离和单状态过滤。
+- `RenderJob` schema 已暴露 `created_at`、`updated_at`，新增 `RenderJobListItem` 列表响应 schema。
+- 已导出 OpenAPI，并重新生成 `packages/api-client/src/generated/schema.d.ts`。
+- 小程序 `services/api.ts` 已新增 `listUserRenderJobs()`。
+- 小程序已新增任务中心页面和任务详情页面，支持全部、进行中、已完成、失败筛选，以及继续等待、查看结果和返回任务中心。
+- 渲染等待页超过等待预算后已提供继续等待、任务中心查看和提交咨询入口。
+- 渲染结果页已新增查看任务中心入口。
 - 已确认 W4 不启用底部 tab，但任务中心页面按未来 `任务` tab 独立入口预留。
+
+任务 W4 验证已通过:
+
+```sh
+cd apps/api
+uv run pytest tests/api/test_user_render_job_routes.py -v
+uv run pytest tests/api/test_render_job_routes.py -v
+uv run ruff check app tests
+cd ../..
+npm --prefix packages/api-client run typecheck
+npm --prefix apps/wechat-miniapp run validate:project
+npm --prefix apps/wechat-miniapp run validate:ui
+npm --prefix apps/wechat-miniapp run typecheck
+npm --prefix apps/wechat-miniapp run lint
+git diff --check
+```
 
 任务 W4.5 当前计划:
 
@@ -107,7 +128,7 @@ git diff --check
 - 计划在 W4 完成后实施 `首页 / 任务 / 我的` 三个底部 tab。
 - W4.5 开始前仍需创建独立任务级实施计划，并在主计划中关联。
 
-下一步: 开始实施 W4 用户侧任务中心与断点恢复，完成后再进入 W4.5 底部 tab 导航。
+下一步: 创建 W4.5 独立任务级实施计划，并实施底部 tab 导航。
 
 ## 任务状态摘要
 

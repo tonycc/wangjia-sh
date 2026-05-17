@@ -56,10 +56,25 @@ const requiredPageSnippets = {
   "miniprogram/pages/render-wait/index.wxml": [
     "正在为您生成理想的家",
     "当前空间",
+    "任务中心查看",
+    "继续等待",
   ],
   "miniprogram/pages/style-select/index.wxml": [
     "选择您喜欢的装修风格",
     "开始 AI 渲染（消耗 2 次）",
+  ],
+  "miniprogram/pages/task-list/index.wxml": [
+    "任务中心",
+    "全部",
+    "进行中",
+    "查看详情",
+  ],
+  "miniprogram/pages/task-detail/index.wxml": [
+    "任务详情",
+    "户型信息",
+    "场景进度",
+    "查看结果",
+    "继续等待",
   ],
   "miniprogram/pages/user-agreement/index.wxml": [
     "用户协议",

@@ -1,0 +1,54 @@
+<view class="screen task-list-page">
+  <view class="task-hero">
+    <view class="section-title">任务中心</view>
+    <view class="section-note">查看历史渲染进度，继续等待或进入已完成结果。</view>
+  </view>
+
+  <view class="filter-tabs" data-contract="全部 进行中 已完成 失败">
+    <view
+      wx:for="{{filters}}"
+      wx:key="key"
+      class="filter-tab {{activeFilter === item.key ? 'filter-tab-active' : ''}}"
+      data-filter="{{item.key}}"
+      bindtap="handleFilterTap"
+    >
+      {{item.label}}
+    </view>
+  </view>
+
+  <view wx:if="{{loading}}" class="soft-card loading-card">正在加载任务</view>
+  <view wx:if="{{errorMessage}}" class="error-text">{{errorMessage}}</view>
+
+  <view class="task-list">
+    <view
+      wx:for="{{jobs}}"
+      wx:key="id"
+      class="soft-card task-card"
+      data-job-id="{{item.id}}"
+      data-can-view-result="{{item.canViewResult}}"
+      bindtap="handleOpenTask"
+    >
+      <view class="task-card-main">
+        <view class="task-title">{{item.title}}</view>
+        <view class="task-meta">{{item.metaText}}</view>
+        <view class="task-style">{{item.styleText}}</view>
+      </view>
+      <view class="task-side">
+        <view class="status-pill status-{{item.statusTone}}">{{item.statusText}}</view>
+        <view class="task-time">{{item.updatedText}}</view>
+      </view>
+      <view class="task-progress">{{item.progressText}}</view>
+      <view class="task-action">查看详情</view>
+    </view>
+  </view>
+
+  <view wx:if="{{!loading && jobs.length === 0}}" class="soft-card empty-panel">
+    <view class="empty-title">{{emptyText}}</view>
+    <view class="empty-note">选择户型后即可创建新的 AI 渲染任务。</view>
+    <button class="secondary-button empty-action" bindtap="handleCreateTask">去选择户型</button>
+  </view>
+
+  <button class="secondary-button" loading="{{loading}}" disabled="{{loading}}" bindtap="handleRefresh">
+    刷新任务
+  </button>
+</view>

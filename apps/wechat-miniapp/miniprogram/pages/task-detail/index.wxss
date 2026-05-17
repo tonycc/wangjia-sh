@@ -1,0 +1,101 @@
+.task-detail-page {
+  background: #fbfaf7;
+}
+
+.detail-status {
+  padding: 28rpx;
+}
+
+.detail-title {
+  color: #18201a;
+  font-size: 32rpx;
+  font-weight: 700;
+}
+
+.detail-state {
+  margin-top: 14rpx;
+  color: #0f5c45;
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
+.detail-progress {
+  margin-top: 8rpx;
+  color: #6b736d;
+  font-size: 24rpx;
+  line-height: 1.5;
+}
+
+.info-card,
+.scene-card,
+.loading-card {
+  margin-top: 18rpx;
+  padding: 24rpx;
+}
+
+.info-title {
+  color: #18201a;
+  font-size: 26rpx;
+  font-weight: 700;
+}
+
+.info-line {
+  margin-top: 12rpx;
+  color: #656d66;
+  font-size: 24rpx;
+  line-height: 1.45;
+}
+
+.scene-empty {
+  margin-top: 18rpx;
+  color: #8a8e87;
+  font-size: 24rpx;
+}
+
+.scene-item {
+  display: grid;
+  grid-template-columns: 22rpx 1fr auto;
+  gap: 16rpx;
+  align-items: center;
+  min-height: 64rpx;
+  border-bottom: 1rpx solid #eeece5;
+}
+
+.scene-item:last-child {
+  border-bottom: 0;
+}
+
+.scene-dot {
+  width: 16rpx;
+  height: 16rpx;
+  background: #0f5c45;
+  border-radius: 50%;
+}
+
+.scene-main {
+  min-width: 0;
+}
+
+.scene-name {
+  color: #18201a;
+  font-size: 25rpx;
+  font-weight: 700;
+}
+
+.scene-error {
+  margin-top: 4rpx;
+  color: #b23434;
+  font-size: 22rpx;
+  line-height: 1.35;
+}
+
+.scene-status {
+  color: #0f5c45;
+  font-size: 23rpx;
+  font-weight: 700;
+}
+
+.forest-button[disabled] {
+  background: #acb6af;
+  color: rgba(255, 255, 255, 0.8);
+}

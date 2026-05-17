@@ -8,6 +8,8 @@
     "pages/style-select/index",
     "pages/render-wait/index",
     "pages/render-result/index",
+    "pages/task-list/index",
+    "pages/task-detail/index",
     "pages/lead-submit/index"
   ],
   "window": {

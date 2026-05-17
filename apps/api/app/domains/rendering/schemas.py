@@ -1,3 +1,4 @@
+from datetime import datetime
 from enum import StrEnum
 
 from pydantic import BaseModel, Field
@@ -58,6 +59,20 @@ class RenderJob(BaseModel):
     completed_scene_count: int = 0
     failed_scene_count: int = 0
     failure_summary: str | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class RenderJobListItem(BaseModel):
+    id: str
+    status: RenderJobStatus
+    floor_plan_snapshot: FloorPlanSnapshot | None = None
+    style_template: StyleTemplate | None = None
+    completed_scene_count: int = 0
+    failed_scene_count: int = 0
+    failure_summary: str | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
 
 
 class RetryRenderSceneResponse(BaseModel):

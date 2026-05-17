@@ -1,0 +1,37 @@
+<view class="screen task-detail-page">
+  <view class="soft-card detail-status">
+    <view class="detail-title">任务详情</view>
+    <view class="detail-state">{{statusText}}</view>
+    <view class="detail-progress">{{progressText}}</view>
+  </view>
+
+  <view wx:if="{{errorMessage}}" class="error-text">{{errorMessage}}</view>
+  <view wx:if="{{loading}}" class="soft-card loading-card">正在刷新任务详情</view>
+
+  <view class="soft-card info-card">
+    <view class="info-title">户型信息</view>
+    <view class="info-line">小区：{{communityText}}</view>
+    <view class="info-line">户型：{{planText}}</view>
+    <view class="info-line">面积：{{areaText}}</view>
+    <view class="info-line">风格：{{styleText}}</view>
+  </view>
+
+  <view class="soft-card scene-card">
+    <view class="info-title">场景进度</view>
+    <view wx:if="{{sceneItems.length === 0}}" class="scene-empty">暂无场景进度</view>
+    <view wx:for="{{sceneItems}}" wx:key="id" class="scene-item">
+      <view class="scene-dot"></view>
+      <view class="scene-main">
+        <view class="scene-name">{{item.name}}</view>
+        <view wx:if="{{item.failureReason}}" class="scene-error">{{item.failureReason}}</view>
+      </view>
+      <view class="scene-status">{{item.statusText}}</view>
+    </view>
+  </view>
+
+  <button class="forest-button" bindtap="handleViewResult" disabled="{{!canViewResult}}">
+    查看结果
+  </button>
+  <button class="secondary-button" bindtap="handleContinueWait">继续等待</button>
+  <button class="secondary-button" bindtap="handleBackToTasks">返回任务中心</button>
+</view>

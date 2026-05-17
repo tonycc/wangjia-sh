@@ -242,6 +242,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/me/render-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List User Render Jobs */
+        get: operations["list_user_render_jobs_api_v1_users_me_render_jobs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/render-jobs": {
         parameters: {
             query?: never;
@@ -492,6 +509,34 @@ export interface components {
             failed_scene_count: number;
             /** Failure Summary */
             failure_summary?: string | null;
+            /** Created At */
+            created_at?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /** RenderJobListItem */
+        RenderJobListItem: {
+            /** Id */
+            id: string;
+            status: components["schemas"]["RenderJobStatus"];
+            floor_plan_snapshot?: components["schemas"]["FloorPlanSnapshot"] | null;
+            style_template?: components["schemas"]["StyleTemplate"] | null;
+            /**
+             * Completed Scene Count
+             * @default 0
+             */
+            completed_scene_count: number;
+            /**
+             * Failed Scene Count
+             * @default 0
+             */
+            failed_scene_count: number;
+            /** Failure Summary */
+            failure_summary?: string | null;
+            /** Created At */
+            created_at?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
         };
         /**
          * RenderJobStatus
@@ -1023,6 +1068,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RenderJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_user_render_jobs_api_v1_users_me_render_jobs_get: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["RenderJobStatus"] | null;
+            };
+            header?: {
+                "X-Mock-User-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenderJobListItem"][];
                 };
             };
             /** @description Validation Error */

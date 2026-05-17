@@ -12,6 +12,7 @@ from app.domains.rendering.schemas import (
     CreateRenderJobRequest,
     RenderAsset,
     RenderJob,
+    RenderJobListItem,
     RenderJobStatus,
     RenderScene,
     RenderSceneStatus,
@@ -120,6 +121,27 @@ class RenderJobService:
         if job is None:
             raise RenderJobNotFoundError(job_id)
         return self._to_render_job_schema(job)
+
+    def list_user_render_jobs(
+        self,
+        user_id: str,
+        status: RenderJobStatus | None = None,
+    ) -> list[RenderJobListItem]:
+        query = select(db_models.RenderJob).where(db_models.RenderJob.user_id == user_id)
+        if status is not None:
+            query = query.where(db_models.RenderJob.status == status.value)
+
+        jobs = self.db_session.scalars(
+            query.order_by(
+                desc(db_models.RenderJob.updated_at),
+                desc(db_models.RenderJob.created_at),
+            ).options(
+                selectinload(db_models.RenderJob.floor_plan_snapshot),
+                selectinload(db_models.RenderJob.style_template),
+                selectinload(db_models.RenderJob.scenes),
+            )
+        ).all()
+        return [self._to_render_job_list_item_schema(job) for job in jobs]
 
     def list_admin_render_jobs(self) -> list[RenderJob]:
         jobs = self.db_session.scalars(
@@ -259,6 +281,33 @@ class RenderJobService:
             completed_scene_count=completed_scene_count,
             failed_scene_count=failed_scene_count,
             failure_summary=job.failure_summary,
+            created_at=job.created_at,
+            updated_at=job.updated_at,
+        )
+
+    def _to_render_job_list_item_schema(
+        self,
+        job: db_models.RenderJob,
+    ) -> RenderJobListItem:
+        scenes = sorted(job.scenes, key=lambda scene: scene.room_type)
+        completed_scene_count = sum(
+            scene.status == RenderSceneStatus.SUCCEEDED.value for scene in scenes
+        )
+        failed_scene_count = sum(
+            scene.status == RenderSceneStatus.FAILED.value for scene in scenes
+        )
+        return RenderJobListItem(
+            id=job.id,
+            status=RenderJobStatus(job.status),
+            floor_plan_snapshot=self._to_floorplan_snapshot_schema(
+                job.floor_plan_snapshot
+            ),
+            style_template=self._to_style_template_schema(job.style_template),
+            completed_scene_count=completed_scene_count,
+            failed_scene_count=failed_scene_count,
+            failure_summary=job.failure_summary,
+            created_at=job.created_at,
+            updated_at=job.updated_at,
         )
 
     def _to_floorplan_snapshot_schema(

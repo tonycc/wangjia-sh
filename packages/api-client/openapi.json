@@ -630,6 +630,75 @@
         }
       }
     },
+    "/api/v1/users/me/render-jobs": {
+      "get": {
+        "tags": [
+          "rendering"
+        ],
+        "summary": "List User Render Jobs",
+        "operationId": "list_user_render_jobs_api_v1_users_me_render_jobs_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RenderJobStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "X-Mock-User-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Mock-User-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RenderJobListItem"
+                  },
+                  "title": "Response List User Render Jobs Api V1 Users Me Render Jobs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/render-jobs": {
       "get": {
         "tags": [
@@ -1348,6 +1417,30 @@
               }
             ],
             "title": "Failure Summary"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
           }
         },
         "type": "object",
@@ -1357,6 +1450,88 @@
           "status"
         ],
         "title": "RenderJob"
+      },
+      "RenderJobListItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RenderJobStatus"
+          },
+          "floor_plan_snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FloorPlanSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "style_template": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StyleTemplate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "completed_scene_count": {
+            "type": "integer",
+            "title": "Completed Scene Count",
+            "default": 0
+          },
+          "failed_scene_count": {
+            "type": "integer",
+            "title": "Failed Scene Count",
+            "default": 0
+          },
+          "failure_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Summary"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "RenderJobListItem"
       },
       "RenderJobStatus": {
         "type": "string",

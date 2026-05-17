@@ -33,6 +33,7 @@
   <view wx:if="{{errorMessage}}" class="error-text">{{errorMessage}}</view>
 
   <button class="forest-button" bindtap="handleSubmitLead">咨询设计师，优化方案</button>
+  <button class="secondary-button" bindtap="handleOpenTaskCenter">查看任务中心</button>
   <button class="secondary-button" bindtap="handleBackHome">返回首页</button>
   <button class="secondary-button" loading="{{loading}}" disabled="{{loading}}" bindtap="handleRefresh">刷新结果</button>
 </view>

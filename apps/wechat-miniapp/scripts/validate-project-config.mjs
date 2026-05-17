@@ -22,6 +22,12 @@ const protectedPages = [
   "pages/render-wait/index",
   "pages/render-result/index",
   "pages/lead-submit/index",
+  "pages/task-list/index",
+  "pages/task-detail/index",
+];
+const requiredPages = [
+  "pages/task-list/index",
+  "pages/task-detail/index",
 ];
 
 function readText(filePath) {
@@ -76,6 +82,12 @@ for (const page of protectedPages) {
   const pageScript = readText(pageScriptPath);
   if (!pageScript.includes("requirePhoneBound") && !pageScript.includes("guardProtectedPage")) {
     errors.push(`${page}.ts: 缺少登录与手机号绑定守卫`);
+  }
+}
+
+for (const page of requiredPages) {
+  if (!appJson.pages?.includes(page)) {
+    errors.push(`app.json 缺少页面注册: ${page}`);
   }
 }
 
