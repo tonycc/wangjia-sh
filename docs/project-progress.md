@@ -1,8 +1,8 @@
 # 项目进度报告
 
 - 更新时间: 2026-05-17
-- 当前分支: `codex/w2-miniapp-session-env`
-- 进度基线提交: `bea85cc`（任务 W2 任务级计划已创建并确认）
+- 当前分支: `codex/w3-agreements-privacy`
+- 进度基线提交: `fbb135c`（任务 W2 小程序会话、路由守卫与环境配置已完成）
 - 进度口径: 以 `docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md` 为准。
 
 ## 总体状态
@@ -28,7 +28,7 @@ Web 管理端不再补做高保真原型，后续实现直接按技术架构使�
 
 ## 微信端全功能计划
 
-状态: 任务 W1 和任务 W2 已完成，任务 W3 未开始（下一项）。
+状态: 任务 W1 和任务 W2 已完成，任务 W3 进行中（任务级计划待确认）。
 
 任务 W1 已完成内容:
 
@@ -76,7 +76,13 @@ npm --prefix apps/wechat-miniapp run lint
 git diff --check
 ```
 
-下一步: 创建并确认任务 W3 的任务级实施计划，然后实施用户协议、隐私政策与同意状态。
+任务 W3 当前进展:
+
+- 已创建任务级实施计划 `docs/superpowers/plans/260517-task-W3-用户协议隐私政策与同意状态-implementation-plan.md`。
+- 已在微信端全功能计划中关联 W3 任务级实施计划。
+- 计划将新增用户协议、隐私政策页面，并在登录前增加主动勾选同意状态。
+
+下一步: 确认 W3 任务级实施计划后，开始实施用户协议、隐私政策与同意状态。
 
 ## 任务状态摘要
 
