@@ -11,6 +11,7 @@ import {
   getRenderJob,
   saveLatestRenderJob,
 } from "../../services/api";
+import { guardProtectedPage } from "../../services/session";
 
 interface ResultAssetView {
   id: string;
@@ -81,6 +82,10 @@ Page({
   },
 
   onLoad(options: Record<string, string | undefined>) {
+    if (!guardProtectedPage({ requirePhoneBound: true })) {
+      return;
+    }
+
     const latestJob = getLatestRenderJob();
     const jobId = options.jobId ? decodeURIComponent(options.jobId) : latestJob?.id ?? "";
 

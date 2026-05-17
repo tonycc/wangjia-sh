@@ -1,17 +1,21 @@
 import type { components, paths } from "../../../../packages/api-client/src/generated/schema";
+import { env } from "../config/env";
+import {
+  clearSession,
+  getSession,
+  saveSession,
+  type AuthSession,
+} from "./session";
 
-export const API_BASE_URL = "http://127.0.0.1:8000";
 export const DEFAULT_MOCK_OPENID = "mock-openid-miniapp-001";
-export type WechatAuthMode = "mock" | "real";
-export const WECHAT_AUTH_MODE: WechatAuthMode = "mock";
 
 export const MINIAPP_STORAGE_KEYS = {
   latestRenderJob: "ai-interior-latest-render-job",
   selectedPlan: "ai-interior-selected-plan",
-  session: "ai-interior-session",
 } as const;
 
-export type AuthSession = components["schemas"]["AuthSession"];
+export { clearSession, getSession, saveSession };
+export type { AuthSession };
 export type CurrentUser = components["schemas"]["CurrentUser"];
 export type QuotaSummary = components["schemas"]["QuotaSummary"];
 export type FloorPlanSearchResult = components["schemas"]["FloorPlanSearchResult"];
@@ -63,18 +67,6 @@ function writeStorage<TValue>(key: string, value: TValue): void {
   wx.setStorageSync(key, value);
 }
 
-export function getSession(): AuthSession | null {
-  return readStorage<AuthSession>(MINIAPP_STORAGE_KEYS.session);
-}
-
-export function saveSession(session: AuthSession): void {
-  writeStorage(MINIAPP_STORAGE_KEYS.session, session);
-}
-
-export function clearSession(): void {
-  wx.removeStorageSync(MINIAPP_STORAGE_KEYS.session);
-}
-
 export function saveSelectedPlan(plan: FloorPlanSearchResult): void {
   writeStorage(MINIAPP_STORAGE_KEYS.selectedPlan, plan);
 }
@@ -99,14 +91,14 @@ function requireSession(): AuthSession {
   const session = getSession();
 
   if (!session) {
-    throw new Error("请先完成模拟登录");
+    throw new Error("请先登录");
   }
 
   return session;
 }
 
 function buildUrl(path: string, query?: ApiRequestOptions["query"]): string {
-  const url = `${API_BASE_URL}${path}`;
+  const url = `${env.apiBaseUrl}${path}`;
 
   if (!query) {
     return url;

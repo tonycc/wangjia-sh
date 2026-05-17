@@ -4,15 +4,18 @@ import {
   getRenderJob,
   saveLatestRenderJob,
 } from "../../services/api";
+import { env } from "../../config/env";
 import type { RenderJob, RenderJobStatus } from "../../models/render";
 import {
   getRenderJobStatusText,
   getSceneProgressText,
   isRenderJobReadyOrTerminal,
 } from "../../models/render";
+import { guardProtectedPage } from "../../services/session";
 
 let pollingTimer: number | null = null;
 let hasRedirected = false;
+let waitStartedAt = 0;
 
 type StageState = "active" | "done" | "pending";
 
@@ -137,8 +140,13 @@ Page({
   },
 
   onLoad(options: Record<string, string | undefined>) {
+    if (!guardProtectedPage({ requirePhoneBound: true })) {
+      return;
+    }
+
     const jobId = options.jobId ? decodeURIComponent(options.jobId) : getLatestRenderJob()?.id ?? "";
     hasRedirected = false;
+    waitStartedAt = Date.now();
 
     if (!jobId) {
       this.setData({ errorMessage: "缺少渲染任务 ID" });
@@ -150,7 +158,7 @@ Page({
     stopPolling();
     pollingTimer = setInterval(() => {
       void this.pollJob();
-    }, 3000);
+    }, env.pollingIntervalMs);
   },
 
   onUnload() {
@@ -165,6 +173,15 @@ Page({
     const jobId = this.data.jobId;
 
     if (!jobId || hasRedirected) {
+      return;
+    }
+
+    if (waitStartedAt > 0 && Date.now() - waitStartedAt > env.renderWaitBudgetMs) {
+      stopPolling();
+      this.setData({
+        errorMessage: "渲染等待时间较长，请稍后刷新查看结果",
+        loading: false,
+      });
       return;
     }
 

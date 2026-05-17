@@ -1,23 +1,21 @@
 import {
-  WECHAT_AUTH_MODE,
   bindPhone,
   bindWechatPhone,
   getErrorMessage,
-  getSession,
 } from "../../services/api";
+import { env } from "../../config/env";
+import { requireLogin } from "../../services/session";
 
 Page({
   data: {
     errorMessage: "",
-    isRealAuthMode: WECHAT_AUTH_MODE === "real",
+    isRealAuthMode: env.wechatAuthMode === "real",
     loading: false,
     phone: "13800000000",
   },
 
   onLoad() {
-    if (!getSession()) {
-      wx.redirectTo({ url: "/pages/login/index" });
-    }
+    requireLogin();
   },
 
   handlePhoneInput(event: WechatMiniprogram.Input) {

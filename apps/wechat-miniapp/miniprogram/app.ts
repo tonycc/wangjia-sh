@@ -1,5 +1,7 @@
+import { env } from "./config/env";
+
 App({
   globalData: {
-    apiBaseUrl: "http://127.0.0.1:8000",
+    apiBaseUrl: env.apiBaseUrl,
   },
 });

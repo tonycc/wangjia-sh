@@ -7,6 +7,7 @@ import {
   listStyleTemplates,
   saveLatestRenderJob,
 } from "../../services/api";
+import { guardProtectedPage } from "../../services/session";
 
 type StyleView = StyleTemplate & {
   badge: string;
@@ -62,6 +63,10 @@ Page({
   },
 
   async onLoad() {
+    if (!guardProtectedPage({ requirePhoneBound: true })) {
+      return;
+    }
+
     const plan = getSelectedPlan();
 
     if (!plan) {

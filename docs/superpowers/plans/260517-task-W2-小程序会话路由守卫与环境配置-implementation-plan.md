@@ -1,6 +1,6 @@
 # 任务 W2: 小程序会话、路由守卫与环境配置实施计划
 
-状态: 未开始
+状态: 已完成
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -40,7 +40,7 @@
 
 ## 开发步骤
 
-- [ ] **步骤 1: 建立 W2 分支并记录基线**
+- [x] **步骤 1: 建立 W2 分支并记录基线**
 
   当前分支应为:
 
@@ -62,7 +62,7 @@
 
   预期: 当前真实测试改动不阻断基线验证。如 `project.config.json` 因微信开发者工具追加 `libVersion` 缺少末尾换行导致 `git diff --check` 失败，先只补末尾换行，不回退 AppID。
 
-- [ ] **步骤 2: 先更新项目校验，制造 W2 预期失败**
+- [x] **步骤 2: 先更新项目校验，制造 W2 预期失败**
 
   修改 `apps/wechat-miniapp/scripts/validate-project-config.mjs`，新增检查:
 
@@ -79,7 +79,7 @@
 
   预期: 失败，原因是 `config/env.ts` 和页面守卫尚未实现。
 
-- [ ] **步骤 3: 新增环境配置**
+- [x] **步骤 3: 新增环境配置**
 
   新增 `apps/wechat-miniapp/miniprogram/config/env.ts`:
 
@@ -96,7 +96,7 @@
 
   说明: `wechatAuthMode` 先保留当前真实测试值 `real`；如需回到本地 mock，只改此处为 `mock`。
 
-- [ ] **步骤 4: 新增 session 服务**
+- [x] **步骤 4: 新增 session 服务**
 
   新增 `apps/wechat-miniapp/miniprogram/services/session.ts`，集中提供:
 
@@ -116,7 +116,7 @@
   - `requireLogin()` 缺失或过期时跳转 `/pages/login/index`。
   - `requirePhoneBound()` 未绑定手机号时跳转 `/pages/phone-bind/index`。
 
-- [ ] **步骤 5: 收敛 API service**
+- [x] **步骤 5: 收敛 API service**
 
   修改 `apps/wechat-miniapp/miniprogram/services/api.ts`:
 
@@ -126,7 +126,7 @@
   - 保留 `mockWechatLogin`、`wechatLogin`、`bindPhone`、`bindWechatPhone` 等业务 API 方法。
   - `requireSession()` 报错文案从 `请先完成模拟登录` 改为 `请先登录`。
 
-- [ ] **步骤 6: 调整登录页和手机号绑定页**
+- [x] **步骤 6: 调整登录页和手机号绑定页**
 
   修改 `apps/wechat-miniapp/miniprogram/pages/login/index.ts`:
 
@@ -140,7 +140,7 @@
   - `isRealAuthMode` 使用 `env.wechatAuthMode === "real"`。
   - `onLoad` 使用 `requireLogin()`，登录缺失时跳回登录页。
 
-- [ ] **步骤 7: 给业务页面增加受保护路由守卫**
+- [x] **步骤 7: 给业务页面增加受保护路由守卫**
 
   在以下页面 `onLoad` 开头调用 `requirePhoneBound()` 或 `guardProtectedPage({ requirePhoneBound: true })`，返回 `false` 时立即停止后续数据请求:
 
@@ -152,7 +152,7 @@
 
   保持现有页面参数、缓存读取和跳转路径不变。
 
-- [ ] **步骤 8: 使用环境配置更新 app 和等待页**
+- [x] **步骤 8: 使用环境配置更新 app 和等待页**
 
   修改 `apps/wechat-miniapp/miniprogram/app.ts`:
 
@@ -164,7 +164,7 @@
   - 轮询间隔使用 `env.pollingIntervalMs`。
   - 增加 `renderWaitBudgetMs` 超时判断的最小实现: 超过预算后停止轮询并展示 `渲染等待时间较长，请稍后刷新查看结果`，不自动清理任务缓存。
 
-- [ ] **步骤 9: 自动验证**
+- [x] **步骤 9: 自动验证**
 
   执行:
 
@@ -178,7 +178,7 @@
 
   预期: 全部通过。
 
-- [ ] **步骤 10: 更新计划和进度文档**
+- [x] **步骤 10: 更新计划和进度文档**
 
   验证通过后:
 

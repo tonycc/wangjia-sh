@@ -1,5 +1,6 @@
 import type { FloorPlanSearchResult } from "../../services/api";
 import { getErrorMessage, saveSelectedPlan, searchFloorplans } from "../../services/api";
+import { guardProtectedPage } from "../../services/session";
 
 type FloorPlanView = FloorPlanSearchResult & {
   floorplanImage: string;
@@ -56,6 +57,10 @@ Page({
   },
 
   onLoad() {
+    if (!guardProtectedPage({ requirePhoneBound: true })) {
+      return;
+    }
+
     void this.handleSearch();
   },
 

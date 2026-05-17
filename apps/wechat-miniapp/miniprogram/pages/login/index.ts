@@ -1,10 +1,10 @@
 import {
-  WECHAT_AUTH_MODE,
   getErrorMessage,
   mockWechatLogin,
   wechatLogin,
   type AuthSession,
 } from "../../services/api";
+import { env } from "../../config/env";
 
 function wxLogin(): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -39,7 +39,7 @@ Page({
     try {
       let session: AuthSession;
 
-      if (WECHAT_AUTH_MODE === "real") {
+      if (env.wechatAuthMode === "real") {
         const code = await wxLogin();
         session = await wechatLogin(code);
       } else {

@@ -176,7 +176,7 @@
 
 ### 任务 W2: 小程序会话、路由守卫与环境配置
 
-状态: 进行中
+状态: 已完成
 
 任务级实施计划: [260517-task-W2-小程序会话路由守卫与环境配置-implementation-plan.md](260517-task-W2-小程序会话路由守卫与环境配置-implementation-plan.md)
 
@@ -189,7 +189,7 @@
 - 修改: `apps/wechat-miniapp/miniprogram/pages/*/index.ts`
 - 修改: `apps/wechat-miniapp/scripts/validate-project-config.mjs`
 
-- [ ] **步骤 1: 新增环境配置**
+- [x] **步骤 1: 新增环境配置**
 
   新增 `config/env.ts`，包含:
 
@@ -200,7 +200,7 @@
 
   `services/api.ts` 不再硬编码 `http://127.0.0.1:8000`。
 
-- [ ] **步骤 2: 新增 session 服务**
+- [x] **步骤 2: 新增 session 服务**
 
   新增 `services/session.ts`，统一管理:
 
@@ -209,7 +209,7 @@
   - `requireLogin()`。
   - `requirePhoneBound()`。
 
-- [ ] **步骤 3: 增加受保护页面守卫**
+- [x] **步骤 3: 增加受保护页面守卫**
 
   对以下页面增加入口守卫:
 
@@ -221,7 +221,7 @@
   - 后续新增的 `task-list`
   - 后续新增的 `task-detail`
 
-- [ ] **步骤 4: 更新项目校验**
+- [x] **步骤 4: 更新项目校验**
 
   `validate-project-config.mjs` 检查:
 
@@ -229,7 +229,7 @@
   - 所有业务页面在守卫清单中。
   - `services/api.ts` 不再出现硬编码 API base URL。
 
-- [ ] **步骤 5: 验证**
+- [x] **步骤 5: 验证**
 
   ```sh
   npm --prefix apps/wechat-miniapp run validate:project
@@ -240,7 +240,7 @@
 
 ### 任务 W3: 用户协议、隐私政策与同意状态
 
-状态: 未开始
+状态: 未开始（下一项）
 
 任务级实施计划: 未创建
 

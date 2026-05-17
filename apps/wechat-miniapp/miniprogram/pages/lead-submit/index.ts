@@ -4,6 +4,7 @@ import {
   getSelectedPlan,
   submitConsultLead,
 } from "../../services/api";
+import { guardProtectedPage } from "../../services/session";
 
 Page({
   data: {
@@ -19,6 +20,10 @@ Page({
   },
 
   onLoad(options: Record<string, string | undefined>) {
+    if (!guardProtectedPage({ requirePhoneBound: true })) {
+      return;
+    }
+
     const latestJob = getLatestRenderJob();
     const selectedPlan = getSelectedPlan();
     const jobId = options.jobId ? decodeURIComponent(options.jobId) : latestJob?.id ?? "";
