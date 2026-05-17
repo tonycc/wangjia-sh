@@ -1,8 +1,8 @@
 # 项目进度报告
 
 - 更新时间: 2026-05-17
-- 当前分支: `codex/w1-wechat-auth`
-- 进度基线提交: `89ab3c5`（微信端全功能任务 W1 任务级计划已创建）
+- 当前分支: `codex/w2-miniapp-session-env`
+- 进度基线提交: `86fdcba`（任务 W1 真实微信登录与手机号授权已完成）
 - 进度口径: 以 `docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md` 为准。
 
 ## 总体状态
@@ -28,7 +28,7 @@ Web 管理端不再补做高保真原型，后续实现直接按技术架构使�
 
 ## 微信端全功能计划
 
-状态: 任务 W1 已完成，任务 W2 未开始（下一项）。
+状态: 任务 W1 已完成，任务 W2 进行中（任务级计划待确认）。
 
 任务 W1 已完成内容:
 
@@ -55,7 +55,13 @@ npm --prefix apps/wechat-miniapp run lint
 git diff --check
 ```
 
-下一步: 按微信端全功能计划创建并确认任务 W2 的任务级实施计划，然后实施小程序会话、路由守卫与环境配置。
+任务 W2 当前进展:
+
+- 已创建任务级实施计划 `docs/superpowers/plans/260517-task-W2-小程序会话路由守卫与环境配置-implementation-plan.md`。
+- 已在微信端全功能计划中关联 W2 任务级实施计划。
+- 当前真实测试配置改动会在 W2 中迁移到 `config/env.ts`，不回退真实 AppID 和 `real` 登录模式。
+
+下一步: 确认 W2 任务级实施计划后，开始实施小程序会话、路由守卫与环境配置。
 
 ## 任务状态摘要
 
