@@ -2,7 +2,7 @@
 
 - 更新时间: 2026-05-18
 - 当前分支: `codex/w4-task-center-resume`
-- 进度基线提交: `aa2973a`（任务 W3 用户协议、隐私政策与同意状态已完成）
+- 进度基线提交: `20ebf71`（任务 W4 用户侧任务中心与断点恢复已完成）
 - 进度口径: 以 `docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md` 为准。
 
 ## 总体状态
