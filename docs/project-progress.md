@@ -132,6 +132,7 @@ git diff --check
 - 已修复微信开发者工具不支持 tabBar SVG 图标的问题，并将项目校验扩展为只允许 `.png`、`.jpg`、`.jpeg`。
 - 已将登录后、手机号绑定后、结果页、等待页、任务详情页和咨询成功后的 tab 页跳转调整为 `wx.switchTab`。
 - 已补充 `validate-project-config.mjs` 和 `validate-ui-contract.mjs` 对 tabBar、profile 页面和 tab 文案的校验。
+- 用户反馈原生 tabBar 只在首页 tab 展示后，已新增修复计划 `docs/superpowers/plans/260518-task-W4.5-fix-全页面底部导航-implementation-plan.md`，将改为自定义底部导航组件覆盖所有核心业务页。
 
 任务 W4.5 验证已通过:
 
