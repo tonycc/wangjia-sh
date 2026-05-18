@@ -582,22 +582,27 @@
 
 ### 任务 W7: 订阅消息与分享能力
 
-状态: 未开始（下一项）
+状态: 进行中
 
-任务级实施计划: 未创建
+任务级实施计划: [260518-task-W7-订阅消息与分享能力-implementation-plan.md](260518-task-W7-订阅消息与分享能力-implementation-plan.md)
 
 **文件:**
 
+- 修改: `.env.example`
 - 修改: `apps/api/app/core/config.py`
 - 新增: `apps/api/app/integrations/wechat/subscribe_message.py`
 - 修改: `apps/api/app/domains/rendering/service.py`
 - 修改: `apps/api/app/workers/tasks.py`
 - 新增: `apps/api/tests/integrations/test_wechat_subscribe_message.py`
+- 修改: `apps/api/tests/workers/test_mock_render_pipeline.py`
 - 修改: `apps/wechat-miniapp/miniprogram/config/env.ts`
+- 新增: `apps/wechat-miniapp/miniprogram/services/subscribe-message.ts`
 - 修改: `apps/wechat-miniapp/miniprogram/pages/style-select/index.ts`
-- 修改: `apps/wechat-miniapp/miniprogram/pages/render-wait/index.ts`
 - 修改: `apps/wechat-miniapp/miniprogram/pages/render-result/index.ts`
 - 修改: `apps/wechat-miniapp/miniprogram/pages/render-result/index.wxml`
+- 修改: `apps/wechat-miniapp/miniprogram/pages/render-result/index.wxss`
+- 修改: `apps/wechat-miniapp/scripts/validate-project-config.mjs`
+- 修改: `apps/wechat-miniapp/scripts/validate-ui-contract.mjs`
 
 - [ ] **步骤 1: 定义订阅消息配置**
 
