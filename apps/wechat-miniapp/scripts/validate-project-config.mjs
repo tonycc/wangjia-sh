@@ -29,12 +29,26 @@ const requiredPages = [
   "pages/task-list/index",
   "pages/task-detail/index",
 ];
-const requiredTabPages = [
+const bottomTabPages = [
   "pages/plan-search/index",
+  "pages/style-select/index",
+  "pages/render-wait/index",
+  "pages/render-result/index",
+  "pages/lead-submit/index",
   "pages/task-list/index",
+  "pages/task-detail/index",
   "pages/profile/index",
 ];
 const allowedTabIconExtensions = new Set([".png", ".jpg", ".jpeg"]);
+const bottomTabComponentPath = path.join(miniprogramRoot, "components/bottom-tab/index");
+const tabIconPaths = [
+  "assets/tabbar/home.png",
+  "assets/tabbar/home-active.png",
+  "assets/tabbar/tasks.png",
+  "assets/tabbar/tasks-active.png",
+  "assets/tabbar/profile.png",
+  "assets/tabbar/profile-active.png",
+];
 
 function readText(filePath) {
   return readFileSync(filePath, "utf8");
@@ -97,39 +111,41 @@ for (const page of requiredPages) {
   }
 }
 
-if (!appJson.tabBar || !Array.isArray(appJson.tabBar.list)) {
-  errors.push("app.json 缺少底部 tabBar 配置");
-} else {
-  const tabItems = appJson.tabBar.list;
-  const tabPagePaths = tabItems.map((item) => item.pagePath);
-  for (const page of requiredTabPages) {
-    if (!tabPagePaths.includes(page)) {
-      errors.push(`tabBar 缺少页面: ${page}`);
-    }
+if (appJson.tabBar) {
+  errors.push("app.json 不应使用原生 tabBar，请使用 components/bottom-tab 覆盖所有业务页");
+}
+
+if (appJson.usingComponents?.["bottom-tab"] !== "/components/bottom-tab/index") {
+  errors.push("app.json 缺少全局 bottom-tab 组件注册");
+}
+
+for (const extension of [".json", ".ts", ".wxml", ".wxss"]) {
+  if (!existsSync(`${bottomTabComponentPath}${extension}`)) {
+    errors.push(`components/bottom-tab/index${extension}: 缺少底部导航组件文件`);
+  }
+}
+
+for (const page of bottomTabPages) {
+  const pageMarkupPath = path.join(miniprogramRoot, `${page}.wxml`);
+  if (!existsSync(pageMarkupPath)) {
+    continue;
   }
 
-  for (const item of tabItems) {
-    for (const field of ["text", "iconPath", "selectedIconPath"]) {
-      if (!item[field]) {
-        errors.push(`tabBar ${item.pagePath ?? "未知页面"} 缺少字段: ${field}`);
-      }
-    }
+  const pageMarkup = readText(pageMarkupPath);
+  if (!pageMarkup.includes("<bottom-tab")) {
+    errors.push(`${page}.wxml: 缺少全页面底部导航组件`);
+  }
+}
 
-    for (const field of ["iconPath", "selectedIconPath"]) {
-      if (!item[field]) {
-        continue;
-      }
+for (const icon of tabIconPaths) {
+  const iconPath = path.join(miniprogramRoot, icon);
+  if (!existsSync(iconPath)) {
+    errors.push(`bottom-tab 图标不存在: ${icon}`);
+  }
 
-      const iconPath = path.join(miniprogramRoot, item[field]);
-      if (!existsSync(iconPath)) {
-        errors.push(`tabBar 图标不存在: ${item[field]}`);
-      }
-
-      const extension = path.extname(item[field]).toLowerCase();
-      if (!allowedTabIconExtensions.has(extension)) {
-        errors.push(`tabBar 图标格式不支持: ${item[field]}，仅支持 .png、.jpg、.jpeg`);
-      }
-    }
+  const extension = path.extname(icon).toLowerCase();
+  if (!allowedTabIconExtensions.has(extension)) {
+    errors.push(`bottom-tab 图标格式不支持: ${icon}，仅支持 .png、.jpg、.jpeg`);
   }
 }
 

@@ -37,7 +37,7 @@ Page({
 
     try {
       await bindWechatPhone(code);
-      wx.switchTab({ url: "/pages/plan-search/index" });
+      wx.reLaunch({ url: "/pages/plan-search/index" });
     } catch (error) {
       this.setData({
         errorMessage: getErrorMessage(error, "手机号授权失败"),
@@ -62,7 +62,7 @@ Page({
 
     try {
       await bindPhone(phone);
-      wx.switchTab({ url: "/pages/plan-search/index" });
+      wx.reLaunch({ url: "/pages/plan-search/index" });
     } catch (error) {
       this.setData({
         errorMessage: getErrorMessage(error, "手机号绑定失败"),

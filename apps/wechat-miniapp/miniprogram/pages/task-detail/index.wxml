@@ -1,4 +1,4 @@
-<view class="screen task-detail-page">
+<view class="screen screen-with-tab task-detail-page">
   <view class="soft-card detail-status">
     <view class="detail-title">任务详情</view>
     <view class="detail-state">{{statusText}}</view>
@@ -34,4 +34,5 @@
   </button>
   <button class="secondary-button" bindtap="handleContinueWait">继续等待</button>
   <button class="secondary-button" bindtap="handleBackToTasks">返回任务中心</button>
+  <bottom-tab active="tasks" />
 </view>

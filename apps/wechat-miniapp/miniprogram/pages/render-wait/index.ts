@@ -185,7 +185,7 @@ Page({
   },
 
   handleOpenTaskCenter() {
-    wx.switchTab({ url: "/pages/task-list/index" });
+    wx.reLaunch({ url: "/pages/task-list/index" });
   },
 
   handleSubmitLead() {

@@ -68,7 +68,7 @@ Page({
       }
 
       if (session.phone_bound) {
-        wx.switchTab({ url: "/pages/plan-search/index" });
+        wx.reLaunch({ url: "/pages/plan-search/index" });
       } else {
         wx.navigateTo({ url: "/pages/phone-bind/index" });
       }

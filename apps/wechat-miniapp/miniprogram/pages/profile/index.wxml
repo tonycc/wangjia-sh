@@ -1,4 +1,4 @@
-<view class="screen profile-page">
+<view class="screen screen-with-tab profile-page">
   <view class="profile-hero">
     <view class="avatar-mark">王</view>
     <view class="profile-copy">
@@ -36,4 +36,5 @@
   </view>
 
   <button class="secondary-button logout-button" bindtap="handleLogout">退出登录</button>
+  <bottom-tab active="profile" />
 </view>

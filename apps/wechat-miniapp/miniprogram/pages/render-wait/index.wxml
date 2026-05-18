@@ -1,4 +1,4 @@
-<view class="screen wait-page">
+<view class="screen screen-with-tab wait-page">
   <view class="wait-hero">
     <view class="wait-title">正在为您生成理想的家</view>
     <view class="wait-note">预计剩余 3 分钟</view>
@@ -33,4 +33,5 @@
   <button class="secondary-button" bindtap="handleRefresh" loading="{{loading}}" disabled="{{loading}}">
     立即刷新
   </button>
+  <bottom-tab active="home" />
 </view>

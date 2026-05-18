@@ -1,4 +1,4 @@
-<view class="screen style-page">
+<view class="screen screen-with-tab style-page">
   <view class="plan-summary soft-card" wx:if="{{plan}}">
     <view class="summary-floorplan">
       <image class="floorplan-image" mode="aspectFit" src="/assets/images/floorplan-a2.png" />
@@ -41,4 +41,5 @@
   <button class="forest-button start-button" loading="{{creating}}" disabled="{{creating || !selectedStyleId}}" bindtap="handleCreateJob">
     {{creating ? "创建中" : "开始 AI 渲染（消耗 2 次）"}}
   </button>
+  <bottom-tab active="home" />
 </view>

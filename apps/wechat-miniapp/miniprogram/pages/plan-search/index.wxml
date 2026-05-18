@@ -1,4 +1,4 @@
-<view class="screen plan-page">
+<view class="screen screen-with-tab plan-page">
   <view class="search-row soft-card">
     <view class="city-select" bindtap="handleCityTap">
       <text class="pin-dot"></text>{{city}}
@@ -67,4 +67,5 @@
   </view>
 
   <button class="forest-button next-button" disabled="{{!selectedPlanKey}}" bindtap="handleNext">下一步</button>
+  <bottom-tab active="home" />
 </view>

@@ -23,6 +23,11 @@ const requiredGlobalClasses = [
 ];
 
 const requiredPageSnippets = {
+  "miniprogram/components/bottom-tab/index.wxml": [
+    "首页",
+    "任务",
+    "我的",
+  ],
   "miniprogram/pages/lead-submit/index.wxml": [
     "为您提供更专业的设计建议",
     "提交专属咨询",
@@ -188,9 +193,29 @@ for (const page of ["pages/user-agreement/index", "pages/privacy-policy/index"])
     failures.push(`app.json 缺少协议页面注册: ${page}`);
   }
 }
-for (const snippet of ["tabBar", "首页", "任务", "我的"]) {
-  if (!appJson.includes(snippet)) {
-    failures.push(`app.json 缺少底部 tab 配置: ${snippet}`);
+if (appJson.includes('"tabBar"')) {
+  failures.push("app.json 不应使用原生 tabBar，请使用全页面 bottom-tab 组件");
+}
+if (!appJson.includes('"bottom-tab"')) {
+  failures.push("app.json 缺少 bottom-tab 全局组件注册");
+}
+
+for (const file of [
+  "miniprogram/pages/plan-search/index.wxml",
+  "miniprogram/pages/style-select/index.wxml",
+  "miniprogram/pages/render-wait/index.wxml",
+  "miniprogram/pages/render-result/index.wxml",
+  "miniprogram/pages/lead-submit/index.wxml",
+  "miniprogram/pages/task-list/index.wxml",
+  "miniprogram/pages/task-detail/index.wxml",
+  "miniprogram/pages/profile/index.wxml",
+]) {
+  if (!existsSync(join(root, file))) {
+    continue;
+  }
+
+  if (!readText(file).includes("<bottom-tab")) {
+    failures.push(`${file} 缺少全页面底部导航组件`);
   }
 }
 

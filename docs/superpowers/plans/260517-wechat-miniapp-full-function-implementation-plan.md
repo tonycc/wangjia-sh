@@ -392,17 +392,21 @@
 
 任务级实施计划: [260518-task-W4.5-底部Tab导航-implementation-plan.md](260518-task-W4.5-底部Tab导航-implementation-plan.md)
 
+修复计划: [260518-task-W4.5-fix-全页面底部导航-implementation-plan.md](260518-task-W4.5-fix-全页面底部导航-implementation-plan.md)
+
 **文件:**
 
 - 修改: `apps/wechat-miniapp/miniprogram/app.json`
+- 新增: `apps/wechat-miniapp/miniprogram/components/bottom-tab/*`
 - 修改: `apps/wechat-miniapp/miniprogram/pages/plan-search/*`
+- 修改: `apps/wechat-miniapp/miniprogram/pages/style-select/*`
+- 修改: `apps/wechat-miniapp/miniprogram/pages/render-wait/*`
+- 修改: `apps/wechat-miniapp/miniprogram/pages/render-result/*`
 - 修改: `apps/wechat-miniapp/miniprogram/pages/task-list/*`
+- 修改: `apps/wechat-miniapp/miniprogram/pages/task-detail/*`
+- 修改: `apps/wechat-miniapp/miniprogram/pages/lead-submit/*`
 - 新增: `apps/wechat-miniapp/miniprogram/pages/profile/*`
 - 新增: `apps/wechat-miniapp/miniprogram/assets/tabbar/*`
-- 修改: `apps/wechat-miniapp/miniprogram/pages/render-wait/index.ts`
-- 修改: `apps/wechat-miniapp/miniprogram/pages/render-result/index.ts`
-- 修改: `apps/wechat-miniapp/miniprogram/pages/task-detail/index.ts`
-- 修改: `apps/wechat-miniapp/miniprogram/pages/lead-submit/index.ts`
 - 修改: `apps/wechat-miniapp/scripts/validate-project-config.mjs`
 - 修改: `apps/wechat-miniapp/scripts/validate-ui-contract.mjs`
 
@@ -419,17 +423,17 @@
   - 任务: W4 已完成的任务中心。
   - 我的: 登录状态、手机号绑定状态、协议隐私入口和基础账号信息。
 
-- [x] **步骤 2: 注册 tabBar 与页面**
+- [x] **步骤 2: 注册底部导航组件与页面**
 
-  在 `app.json` 配置 `tabBar`，并注册或调整首页、任务和我的页面。tab icon 必须使用本地非敏感静态资源，不引用远程地址。
+  最终实现为自定义 `bottom-tab` 组件，并在登录后的核心业务页面挂载。由于微信原生 `tabBar` 只显示在 tab 页，`app.json` 不再保留原生 `tabBar` 配置。tab icon 使用本地 PNG 静态资源，不引用远程地址。
 
 - [x] **步骤 3: 调整导航方式**
 
-  从渲染完成、咨询提交和账号相关页面返回主入口时，按目标页使用 `wx.switchTab` 或 `wx.reLaunch`，避免 tab 页被 `navigateTo` 堆叠。
+  从渲染完成、咨询提交和账号相关页面返回主入口时，使用 `wx.reLaunch` 进入首页、任务或我的入口，避免页面栈残留。
 
 - [x] **步骤 4: 补充项目和 UI 契约验证**
 
-  `validate-project-config.mjs` 必须校验 `tabBar` 存在、tab 页面注册完整；`validate-ui-contract.mjs` 必须覆盖 `首页`、`任务`、`我的` 三个 tab 文案和入口。
+  `validate-project-config.mjs` 必须校验 `bottom-tab` 全局组件注册、核心业务页挂载和 PNG 图标存在；`validate-ui-contract.mjs` 必须覆盖 `首页`、`任务`、`我的` 三个导航文案和入口。
 
 - [x] **步骤 5: 验证**
 

@@ -1,4 +1,4 @@
-<view class="screen result-page">
+<view class="screen screen-with-tab result-page">
   <view class="result-status soft-card" wx:if="{{job}}">
     <view class="status-check"></view>
     <view class="status-copy">
@@ -36,4 +36,5 @@
   <button class="secondary-button" bindtap="handleOpenTaskCenter">查看任务中心</button>
   <button class="secondary-button" bindtap="handleBackHome">返回首页</button>
   <button class="secondary-button" loading="{{loading}}" disabled="{{loading}}" bindtap="handleRefresh">刷新结果</button>
+  <bottom-tab active="home" />
 </view>

@@ -1,4 +1,4 @@
-<view class="screen lead-page">
+<view class="screen screen-with-tab lead-page">
   <image class="lead-hero" mode="aspectFill" src="/assets/images/interior-modern.jpg" />
   <view class="lead-copy">
     <view class="lead-title">为您提供更专业的设计建议</view>
@@ -58,4 +58,5 @@
     <view wx:if="{{errorMessage}}" class="error-text">{{errorMessage}}</view>
     <view class="privacy-note">我们将严格保护您的隐私信息，仅用于提供设计服务</view>
   </view>
+  <bottom-tab active="home" />
 </view>

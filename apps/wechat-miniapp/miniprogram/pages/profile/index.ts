@@ -33,11 +33,11 @@ Page({
   },
 
   handleGoHome() {
-    wx.switchTab({ url: "/pages/plan-search/index" });
+    wx.reLaunch({ url: "/pages/plan-search/index" });
   },
 
   handleGoTasks() {
-    wx.switchTab({ url: "/pages/task-list/index" });
+    wx.reLaunch({ url: "/pages/task-list/index" });
   },
 
   handleOpenAgreement() {
