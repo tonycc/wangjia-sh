@@ -388,17 +388,17 @@
 
 ### 任务 W4.5: 底部 Tab 导航
 
-状态: 未开始（下一项）
+状态: 进行中
 
-任务级实施计划: 未创建
+任务级实施计划: [260518-task-W4.5-底部Tab导航-implementation-plan.md](260518-task-W4.5-底部Tab导航-implementation-plan.md)
 
 **文件:**
 
 - 修改: `apps/wechat-miniapp/miniprogram/app.json`
-- 新增或修改: `apps/wechat-miniapp/miniprogram/pages/home/*`
+- 修改: `apps/wechat-miniapp/miniprogram/pages/plan-search/*`
 - 修改: `apps/wechat-miniapp/miniprogram/pages/task-list/*`
-- 新增或修改: `apps/wechat-miniapp/miniprogram/pages/profile/*`
-- 新增或修改: `apps/wechat-miniapp/miniprogram/assets/tabbar/*`
+- 新增: `apps/wechat-miniapp/miniprogram/pages/profile/*`
+- 新增: `apps/wechat-miniapp/miniprogram/assets/tabbar/*`
 - 修改: `apps/wechat-miniapp/miniprogram/pages/render-result/index.ts`
 - 修改: `apps/wechat-miniapp/miniprogram/pages/lead-submit/index.ts`
 - 修改: `apps/wechat-miniapp/scripts/validate-project-config.mjs`

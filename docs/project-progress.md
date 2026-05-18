@@ -125,10 +125,11 @@ git diff --check
 任务 W4.5 当前计划:
 
 - 已在微信端全功能计划中新增 W4.5 `底部 Tab 导航`。
+- 已创建任务级实施计划 `docs/superpowers/plans/260518-task-W4.5-底部Tab导航-implementation-plan.md`，并在微信端全功能计划中关联。
 - 计划在 W4 完成后实施 `首页 / 任务 / 我的` 三个底部 tab。
-- W4.5 开始前仍需创建独立任务级实施计划，并在主计划中关联。
+- 本任务复用 `pages/plan-search/index` 作为首页 tab，复用 W4 `pages/task-list/index` 作为任务 tab，新增 `pages/profile/index` 作为我的 tab。
 
-下一步: 创建 W4.5 独立任务级实施计划，并实施底部 tab 导航。
+下一步: 按 W4.5 任务级实施计划实现底部 tab 导航。
 
 ## 任务状态摘要
 
