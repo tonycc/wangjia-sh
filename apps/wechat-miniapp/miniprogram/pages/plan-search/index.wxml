@@ -51,7 +51,7 @@
       wx:for="{{plans}}"
       wx:key="plan_id"
       class="plan-card soft-card {{selectedPlanKey === item.plan_id ? 'plan-card-selected' : ''}}"
-      data-plan-id="{{item.plan_id}}"
+      data-plan-key="{{item.plan_id}}"
       bindtap="handleSelectPlan"
     >
       <view class="floorplan-box">

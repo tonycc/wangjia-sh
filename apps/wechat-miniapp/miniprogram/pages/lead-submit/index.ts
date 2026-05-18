@@ -35,7 +35,7 @@ Page({
     });
 
     if (!jobId) {
-      this.setData({ errorMessage: "缺少渲染任务 ID" });
+      this.setData({ errorMessage: "暂时无法找到渲染任务" });
     }
   },
 
@@ -63,7 +63,7 @@ Page({
     const note = this.data.note.trim();
 
     if (!jobId) {
-      this.setData({ errorMessage: "缺少渲染任务 ID" });
+      this.setData({ errorMessage: "暂时无法找到渲染任务" });
       return;
     }
 

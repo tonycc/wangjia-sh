@@ -139,7 +139,7 @@ Page({
   },
 
   handleSelectPlan(event: WechatMiniprogram.TouchEvent) {
-    const selectedPlanKey = String(event.currentTarget.dataset.planId ?? "");
+    const selectedPlanKey = String(event.currentTarget.dataset.planKey ?? "");
     this.setData({ selectedPlanKey });
   },
 
@@ -153,7 +153,7 @@ Page({
 
     saveSelectedPlan(plan);
     wx.navigateTo({
-      url: `/pages/style-select/index?planId=${encodeURIComponent(plan.plan_id)}`,
+      url: "/pages/style-select/index",
     });
   },
 });

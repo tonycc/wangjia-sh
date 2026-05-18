@@ -11,7 +11,7 @@ Page({
     errorMessage: "",
     isRealAuthMode: env.wechatAuthMode === "real",
     loading: false,
-    phone: "13800000000",
+    phone: "",
   },
 
   onLoad() {

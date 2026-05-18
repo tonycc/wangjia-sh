@@ -62,6 +62,7 @@ const requiredPageSnippets = {
     "我的",
     "账号状态",
     "手机号",
+    "退出登录",
     "用户协议",
     "隐私政策",
   ],
@@ -108,6 +109,7 @@ const requiredPageSnippets = {
     "任务详情",
     "户型信息",
     "场景进度",
+    "返回任务中心",
     "查看结果",
     "继续等待",
   ],
@@ -138,6 +140,20 @@ const forbiddenVisibleSnippets = [
 ];
 
 const visiblePageFiles = Object.keys(requiredPageSnippets);
+const coreScriptFiles = [
+  "miniprogram/pages/login/index.ts",
+  "miniprogram/pages/phone-bind/index.ts",
+  "miniprogram/pages/plan-search/index.ts",
+  "miniprogram/pages/style-select/index.ts",
+  "miniprogram/pages/render-wait/index.ts",
+  "miniprogram/pages/render-result/index.ts",
+  "miniprogram/pages/lead-submit/index.ts",
+  "miniprogram/pages/lead-success/index.ts",
+  "miniprogram/pages/task-list/index.ts",
+  "miniprogram/pages/task-detail/index.ts",
+  "miniprogram/pages/profile/index.ts",
+  "miniprogram/services/subscribe-message.ts",
+];
 const failures = [];
 
 function readText(relativePath) {
@@ -183,6 +199,19 @@ for (const file of visiblePageFiles) {
   for (const snippet of forbiddenVisibleSnippets) {
     if (source.includes(snippet)) {
       failures.push(`${file} 包含 C 端禁止外露文案: ${snippet}`);
+    }
+  }
+}
+
+for (const file of coreScriptFiles) {
+  if (!existsSync(join(root, file))) {
+    continue;
+  }
+
+  const source = readText(file);
+  for (const snippet of forbiddenVisibleSnippets) {
+    if (source.includes(snippet)) {
+      failures.push(`${file} 包含 C 端禁止外露片段: ${snippet}`);
     }
   }
 }
@@ -281,11 +310,24 @@ if (!renderResultScript.includes("onShareAppMessage")) {
 }
 const shareFunctionMatch = renderResultScript.match(/onShareAppMessage\(\)[\s\S]*?return\s*\{[\s\S]*?\};/);
 if (shareFunctionMatch) {
+  if (!shareFunctionMatch[0].includes('path: "/pages/plan-search/index"')) {
+    failures.push("渲染结果页分享路径必须固定为首页");
+  }
   for (const snippet of ["jobId", "user_id", "openid", "session_token"]) {
     if (shareFunctionMatch[0].includes(snippet)) {
       failures.push(`渲染结果页分享函数不应包含敏感路径或身份片段: ${snippet}`);
     }
   }
+}
+const subscribeMessageScript = existsSync(join(root, subscribeMessageScriptPath))
+  ? readText(subscribeMessageScriptPath)
+  : "";
+if (
+  subscribeMessageScript &&
+  (!subscribeMessageScript.includes("complete()") ||
+    subscribeMessageScript.includes("reject("))
+) {
+  failures.push("订阅消息授权封装必须使用 complete() 容错且不向业务流程抛出拒绝");
 }
 
 if (failures.length > 0) {

@@ -639,7 +639,7 @@
 
 ### 任务 W8: 微信端发布验证与开发者工具验收
 
-状态: 进行中
+状态: 阻塞（待开发者工具手动验收）
 
 任务级实施计划: [260518-task-W8-微信端发布验证与开发者工具验收-implementation-plan.md](260518-task-W8-微信端发布验证与开发者工具验收-implementation-plan.md)
 
@@ -648,10 +648,16 @@
 - 新增: `docs/runbooks/wechat-miniapp-release-checklist.md`
 - 修改: `apps/wechat-miniapp/scripts/validate-project-config.mjs`
 - 修改: `apps/wechat-miniapp/scripts/validate-ui-contract.mjs`
+- 修改: `apps/wechat-miniapp/miniprogram/pages/phone-bind/index.ts`
+- 修改: `apps/wechat-miniapp/miniprogram/pages/plan-search/index.ts`
+- 修改: `apps/wechat-miniapp/miniprogram/pages/plan-search/index.wxml`
+- 修改: `apps/wechat-miniapp/miniprogram/pages/render-wait/index.ts`
+- 修改: `apps/wechat-miniapp/miniprogram/pages/render-result/index.ts`
+- 修改: `apps/wechat-miniapp/miniprogram/pages/lead-submit/index.ts`
 - 修改: `docs/project-progress.md`
 - 修改: `docs/superpowers/plans/260517-wechat-miniapp-full-function-implementation-plan.md`
 
-- [ ] **步骤 1: 增强项目配置验证**
+- [x] **步骤 1: 增强项目配置验证**
 
   `validate-project-config.mjs` 检查:
 
@@ -660,14 +666,14 @@
   - 业务页都在受保护路由清单中。
   - 不包含真实密钥、AppSecret、手机号样例明文。
 
-- [ ] **步骤 2: 增强 UI 契约验证**
+- [x] **步骤 2: 增强 UI 契约验证**
 
   `validate-ui-contract.mjs` 检查:
 
   - 登录、协议、手机号授权、户型、风格、等待、结果、咨询、任务中心、任务详情、提交成功页关键文案。
   - C 端页面不暴露第三方户型库品牌、`AppKey`、接口路径、内部 `planId`、真实密钥。
 
-- [ ] **步骤 3: 编写发布检查手册**
+- [x] **步骤 3: 编写发布检查手册**
 
   新增 `docs/runbooks/wechat-miniapp-release-checklist.md`，包含:
 
@@ -680,7 +686,7 @@
   - 订阅消息和分享验收。
   - 隐私与敏感信息检查。
 
-- [ ] **步骤 4: 执行自动验证**
+- [x] **步骤 4: 执行自动验证**
 
   ```sh
   npm --prefix apps/wechat-miniapp run validate:project
@@ -697,6 +703,8 @@
   ```text
   登录 -> 协议确认 -> 手机号授权 -> 选择户型 -> 选择风格 -> 创建任务 -> 订阅提醒 -> 等待页 -> 离开后从任务中心恢复 -> 查看结果 -> 分享 -> 提交咨询 -> 成功页
   ```
+
+  当前状态: 自动验证已通过，开发者工具手动验收待用户确认。
 
   手动验收通过后，更新本文档、项目进度报告和所有任务级实施计划状态。
 

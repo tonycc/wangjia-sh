@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const repoRoot = path.resolve(projectRoot, "../..");
 const projectConfigPath = path.join(projectRoot, "project.config.json");
 const projectConfig = JSON.parse(readFileSync(projectConfigPath, "utf8"));
 const miniprogramRoot = path.join(projectRoot, projectConfig.miniprogramRoot ?? "miniprogram");
@@ -20,6 +21,28 @@ const compilerPlugins = Array.isArray(projectConfig.setting?.useCompilerPlugins)
   : [];
 const hasTypescriptCompiler = compilerPlugins.includes("typescript");
 const errors = [];
+const expectedPages = [
+  "pages/login/index",
+  "pages/user-agreement/index",
+  "pages/privacy-policy/index",
+  "pages/phone-bind/index",
+  "pages/plan-search/index",
+  "pages/style-select/index",
+  "pages/render-wait/index",
+  "pages/render-result/index",
+  "pages/task-list/index",
+  "pages/task-detail/index",
+  "pages/profile/index",
+  "pages/lead-submit/index",
+  "pages/lead-success/index",
+];
+const publicPages = [
+  "pages/login/index",
+  "pages/user-agreement/index",
+  "pages/privacy-policy/index",
+  "pages/phone-bind/index",
+  "pages/profile/index",
+];
 const protectedPages = [
   "pages/plan-search/index",
   "pages/style-select/index",
@@ -35,6 +58,10 @@ const requiredPages = [
   "pages/task-detail/index",
   "pages/lead-success/index",
 ];
+const releaseChecklistPath = path.join(
+  repoRoot,
+  "docs/runbooks/wechat-miniapp-release-checklist.md",
+);
 const bottomTabPages = [
   "pages/plan-search/index",
   "pages/style-select/index",
@@ -59,6 +86,36 @@ const tabIconPaths = [
 
 function readText(filePath) {
   return readFileSync(filePath, "utf8");
+}
+
+function assertNoSensitiveSnippets(label, source) {
+  for (const snippet of ["AppSecret", "真实密钥", "13800000000", "session_token"]) {
+    if (source.includes(snippet)) {
+      errors.push(`${label}: 不应包含敏感信息或固定测试数据 ${snippet}`);
+    }
+  }
+}
+
+const actualPages = appJson.pages ?? [];
+if (actualPages.length !== expectedPages.length) {
+  errors.push("app.json 页面数量与微信端发布清单不一致");
+}
+for (const page of expectedPages) {
+  if (!actualPages.includes(page)) {
+    errors.push(`app.json 缺少页面注册: ${page}`);
+  }
+}
+for (const page of actualPages) {
+  if (!expectedPages.includes(page)) {
+    errors.push(`app.json 包含未纳入发布清单的页面: ${page}`);
+  }
+  if (!protectedPages.includes(page) && !publicPages.includes(page)) {
+    errors.push(`${page}: 未纳入受保护页面或公开页面白名单`);
+  }
+}
+
+if (!existsSync(releaseChecklistPath)) {
+  errors.push("缺少微信端发布检查手册: docs/runbooks/wechat-miniapp-release-checklist.md");
 }
 
 for (const page of appJson.pages ?? []) {
@@ -98,6 +155,18 @@ if (!existsSync(envConfigPath)) {
       errors.push(`config/env.ts: 缺少环境配置字段 ${field}`);
     }
   }
+}
+
+assertNoSensitiveSnippets("project.config.json", readText(projectConfigPath));
+assertNoSensitiveSnippets("app.json", readText(appJsonPath));
+if (existsSync(envConfigPath)) {
+  assertNoSensitiveSnippets("config/env.ts", readText(envConfigPath));
+}
+if (existsSync(apiServicePath)) {
+  assertNoSensitiveSnippets("services/api.ts", readText(apiServicePath));
+}
+if (existsSync(subscribeMessageServicePath)) {
+  assertNoSensitiveSnippets("services/subscribe-message.ts", readText(subscribeMessageServicePath));
 }
 
 if (!existsSync(subscribeMessageServicePath)) {

@@ -28,7 +28,7 @@ Web 管理端不再补做高保真原型，后续实现直接按技术架构使�
 
 ## 微信端全功能计划
 
-状态: 任务 W1、任务 W2、任务 W3、任务 W4、任务 W4.5、任务 W5、任务 W6 和任务 W7 已完成；任务 W8 微信端发布验证与开发者工具验收已创建任务级实施计划，准备进入实现。
+状态: 任务 W1、任务 W2、任务 W3、任务 W4、任务 W4.5、任务 W5、任务 W6 和任务 W7 已完成；任务 W8 微信端发布验证与开发者工具验收自动验证已通过，开发者工具手动验收待用户确认。
 
 任务 W1 已完成内容:
 
@@ -215,13 +215,26 @@ npm --prefix apps/wechat-miniapp run lint
 git diff --check
 ```
 
-任务 W8 当前计划:
+任务 W8 当前状态:
 
 - 已创建任务级实施计划 `docs/superpowers/plans/260518-task-W8-微信端发布验证与开发者工具验收-implementation-plan.md`，并在微信端全功能计划中关联。
-- 本任务将增强微信端项目配置校验、UI 契约校验，并新增发布检查手册。
-- 开发者工具手动验收需要用户确认；未确认前不得把手动验收标记为已完成。
+- 已增强小程序项目配置校验，覆盖 `app.json` 页面注册、公开/受保护页面边界、发布检查手册存在性和敏感信息扫描。
+- 已增强小程序 UI 契约校验，覆盖关键页面文案、订阅消息容错、结果页安全分享路径和 C 端敏感信息禁止外露。
+- 已新增 `docs/runbooks/wechat-miniapp-release-checklist.md`，用于 Mock 模式、Real WeChat 模式、主链路、异常态、订阅、分享和隐私检查的开发者工具验收。
+- 已移除小程序可见或脚本校验范围内的固定测试手机号、内部 `planId` 绑定和“任务 ID”类对客提示。
+- 自动验证已通过；开发者工具手动验收仍需用户按 runbook 确认，未确认前不得把 W8 标记为已完成。
 
-下一步: 确认 W8 任务级实施计划后，开始微信端发布验证与开发者工具验收实现。
+任务 W8 自动验证已通过:
+
+```sh
+npm --prefix apps/wechat-miniapp run validate:project
+npm --prefix apps/wechat-miniapp run validate:ui
+npm --prefix apps/wechat-miniapp run typecheck
+npm --prefix apps/wechat-miniapp run lint
+git diff --check
+```
+
+下一步: 用户按 `docs/runbooks/wechat-miniapp-release-checklist.md` 在微信开发者工具完成手动验收并确认结果；确认通过后再将 W8 和微信端全功能计划标记为已完成。
 
 ## 任务状态摘要
 
@@ -565,6 +578,4 @@ npm run typecheck
 
 ## 下一步
 
-下一步优先进入微信端全功能阶段。对应计划已拆出为 `docs/superpowers/plans/260517-wechat-miniapp-full-function-implementation-plan.md`，覆盖真实微信登录、手机号授权、任务中心、订阅消息、分享、完整状态和发布验收。
-
-当前微信端全功能阶段已进入 `任务 W1: 真实微信登录与手机号授权` 的计划确认环节，任务级实施计划为 `docs/superpowers/plans/260517-task-W1-真实微信登录与手机号授权-implementation-plan.md`。
+微信端全功能阶段已推进至 `任务 W8: 微信端发布验证与开发者工具验收`。当前自动验证已通过，剩余工作是用户按 `docs/runbooks/wechat-miniapp-release-checklist.md` 在微信开发者工具完成手动验收并确认结果。

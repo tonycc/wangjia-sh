@@ -139,7 +139,7 @@ Page({
     const jobId = options.jobId ? decodeURIComponent(options.jobId) : latestJob?.id ?? "";
 
     if (!jobId) {
-      this.setData({ errorMessage: "缺少渲染任务 ID" });
+      this.setData({ errorMessage: "暂时无法找到渲染任务" });
       return;
     }
 
@@ -168,7 +168,7 @@ Page({
 
   handleSubmitLead() {
     if (!this.data.jobId) {
-      this.setData({ errorMessage: "缺少渲染任务 ID" });
+      this.setData({ errorMessage: "暂时无法找到渲染任务" });
       return;
     }
 
@@ -187,7 +187,7 @@ Page({
 
   handleContinueWait() {
     if (!this.data.jobId) {
-      this.setData({ errorMessage: "缺少渲染任务 ID" });
+      this.setData({ errorMessage: "暂时无法找到渲染任务" });
       return;
     }
 
