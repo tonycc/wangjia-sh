@@ -1,6 +1,6 @@
 # 任务 W5: 渲染等待与结果页完整状态实施计划
 
-状态: 进行中
+状态: 已完成
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -35,7 +35,7 @@
 
 ## 开发步骤
 
-- [ ] **步骤 1: 记录基线并确认本地敏感配置不入提交**
+- [x] **步骤 1: 记录基线并确认本地敏感配置不入提交**
 
   运行:
 
@@ -53,7 +53,7 @@
   - 当前小程序验证通过。
   - `apps/wechat-miniapp/project.config.json` 如仍为唯一未提交本地配置改动，不纳入 W5 提交。
 
-- [ ] **步骤 2: 更新 UI 契约形成 W5 红灯**
+- [x] **步骤 2: 更新 UI 契约形成 W5 红灯**
 
   修改 `apps/wechat-miniapp/scripts/validate-ui-contract.mjs`:
 
@@ -80,7 +80,7 @@
 
   预期: 失败，原因是等待页和结果页尚未包含 W5 状态文案与动作入口。
 
-- [ ] **步骤 3: 扩展渲染状态模型**
+- [x] **步骤 3: 扩展渲染状态模型**
 
   修改 `apps/wechat-miniapp/miniprogram/models/render.ts`:
 
@@ -91,7 +91,7 @@
   - 新增 `getWaitStatusCopy(status)`，返回 `title`、`note`、`tone`，用于等待页分状态展示。
   - 新增 `getResultStatusCopy(job)`，返回 `title`、`note`、`tone`，用于结果页区分全部成功、部分成功、失败、过期、生成中和空结果。
 
-- [ ] **步骤 4: 补齐等待页完整状态**
+- [x] **步骤 4: 补齐等待页完整状态**
 
   修改 `apps/wechat-miniapp/miniprogram/pages/render-wait/index.ts`:
 
@@ -116,7 +116,7 @@
 
   - 增加 `wait-tone-failed`、`wait-tone-warning`、`terminal-actions` 样式。
 
-- [ ] **步骤 5: 补齐结果页完整状态与图片预览**
+- [x] **步骤 5: 补齐结果页完整状态与图片预览**
 
   修改 `apps/wechat-miniapp/miniprogram/pages/render-result/index.ts`:
 
@@ -146,7 +146,7 @@
   - 增加成功、警告、失败状态样式。
   - 增加图片预览提示和操作区样式。
 
-- [ ] **步骤 6: 验证 W5 实现**
+- [x] **步骤 6: 验证 W5 实现**
 
   执行:
 
@@ -160,7 +160,7 @@
 
   预期: 全部通过。
 
-- [ ] **步骤 7: 更新计划和进度文档**
+- [x] **步骤 7: 更新计划和进度文档**
 
   验证通过后:
 

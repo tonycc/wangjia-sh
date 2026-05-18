@@ -1,21 +1,26 @@
 import type { RenderJob, RenderScene } from "../../models/render";
 import {
   getRenderAssets,
-  getRenderJobStatusText,
+  getResultStatusCopy,
   getSceneStatusText,
   getSceneProgressText,
+  isRenderJobInProgress,
 } from "../../models/render";
 import {
+  createRenderJob,
+  type FloorPlanSearchResult,
   getErrorMessage,
   getLatestRenderJob,
   getRenderJob,
   saveLatestRenderJob,
+  saveSelectedPlan,
 } from "../../services/api";
 import { guardProtectedPage } from "../../services/session";
 
 interface ResultAssetView {
   id: string;
   imageUrl: string;
+  previewUrl: string;
   roomName: string;
   sizeText: string;
   statusText: string;
@@ -38,46 +43,89 @@ function getRoomName(scene: RenderScene, index: number): string {
   return ROOM_TYPE_TEXT[scene.room_type] ?? `空间 ${index + 1}`;
 }
 
+function getDisplayImageUrl(imageUrl: string, index: number): string {
+  if (imageUrl.startsWith("http://") || imageUrl.startsWith("https://")) {
+    return imageUrl;
+  }
+
+  return FALLBACK_IMAGES[index % FALLBACK_IMAGES.length];
+}
+
 function toResultAssets(job: RenderJob): ResultAssetView[] {
   const scenes = job.scenes ?? [];
 
   if (scenes.length === 0) {
     return getRenderAssets(job).map((asset, index) => ({
       id: asset.id,
-      imageUrl: asset.image_url.startsWith("http") ? asset.image_url : FALLBACK_IMAGES[index % FALLBACK_IMAGES.length],
+      imageUrl: getDisplayImageUrl(asset.image_url, index),
+      previewUrl: getDisplayImageUrl(asset.image_url, index),
       roomName: `空间 ${index + 1}`,
       sizeText: `${asset.width} × ${asset.height}`,
       statusText: "完成",
     }));
   }
 
-  return scenes.map((scene, index) => {
+  return scenes.flatMap((scene, index) => {
     const asset = scene.assets?.[0];
-    const previewable =
-      asset !== undefined &&
-      (asset.image_url.startsWith("http://") || asset.image_url.startsWith("https://"));
+
+    if (!asset) {
+      return [];
+    }
+
+    const imageUrl = getDisplayImageUrl(asset.image_url, index);
 
     return {
-      id: asset?.id ?? scene.id,
-      imageUrl: previewable ? asset.image_url : FALLBACK_IMAGES[index % FALLBACK_IMAGES.length],
+      id: asset.id,
+      imageUrl,
+      previewUrl: imageUrl,
       roomName: getRoomName(scene, index),
-      sizeText: asset ? `${asset.width} × ${asset.height}` : "本地预览图",
+      sizeText: `${asset.width} × ${asset.height}`,
       statusText: getSceneStatusText(scene),
     };
   });
 }
 
+function toSelectedPlan(job: RenderJob): FloorPlanSearchResult | null {
+  const snapshot = job.floor_plan_snapshot;
+
+  if (!snapshot) {
+    return null;
+  }
+
+  return {
+    area_square_meters: snapshot.area_square_meters,
+    city: snapshot.city,
+    community_name: snapshot.community_name,
+    name: snapshot.name,
+    plan_id: snapshot.source_plan_id,
+    room_summary: snapshot.room_summary,
+    thumbnail_url: snapshot.raw_snapshot_url,
+  };
+}
+
+function canRegenerateJob(job: RenderJob): boolean {
+  return Boolean(job.floor_plan_snapshot?.source_plan_id && job.style_template?.id);
+}
+
 Page({
   data: {
+    canContinueWait: false,
+    canRegenerate: false,
+    canSubmitLead: false,
     errorMessage: "",
+    imageLoadErrorVisible: false,
     job: null as RenderJob | null,
     jobId: "",
     loading: false,
+    previewUrls: [] as string[],
     primaryAsset: null as ResultAssetView | null,
     progressText: "等待结果",
+    regenerating: false,
     resultAssets: [] as ResultAssetView[],
+    resultNote: "等待任务结果同步",
+    resultTitle: "任务仍在生成",
+    resultTone: "active",
     successCount: 0,
-    statusText: "已创建",
     totalCount: 0,
   },
 
@@ -126,6 +174,92 @@ Page({
     wx.reLaunch({ url: "/pages/task-list/index" });
   },
 
+  handleContinueWait() {
+    if (!this.data.jobId) {
+      this.setData({ errorMessage: "缺少渲染任务 ID" });
+      return;
+    }
+
+    wx.redirectTo({
+      url: `/pages/render-wait/index?jobId=${encodeURIComponent(this.data.jobId)}`,
+    });
+  },
+
+  handlePreviewImage(event: WechatMiniprogram.TouchEvent) {
+    const previewUrl = String(event.currentTarget.dataset.previewUrl ?? "");
+
+    if (!previewUrl || this.data.previewUrls.length === 0) {
+      return;
+    }
+
+    wx.previewImage({
+      current: previewUrl,
+      urls: this.data.previewUrls,
+    });
+  },
+
+  handleImageError() {
+    this.setData({
+      imageLoadErrorVisible: true,
+      resultNote: "图片加载失败，请刷新结果或稍后再试。",
+    });
+  },
+
+  handleChoosePlan() {
+    wx.reLaunch({ url: "/pages/plan-search/index" });
+  },
+
+  handleChooseStyle() {
+    const job = this.data.job;
+
+    if (!job) {
+      this.setData({ errorMessage: "请先刷新任务结果" });
+      return;
+    }
+
+    const selectedPlan = toSelectedPlan(job);
+
+    if (!selectedPlan) {
+      this.setData({ errorMessage: "缺少户型快照，请重新选择户型" });
+      return;
+    }
+
+    saveSelectedPlan(selectedPlan);
+    wx.navigateTo({ url: "/pages/style-select/index" });
+  },
+
+  async handleRegenerate() {
+    const job = this.data.job;
+
+    if (!job?.floor_plan_snapshot?.source_plan_id || !job.style_template?.id) {
+      this.setData({ errorMessage: "缺少户型或风格信息，请重新选择后再生成" });
+      return;
+    }
+
+    this.setData({
+      errorMessage: "",
+      regenerating: true,
+    });
+
+    try {
+      const nextJob = await createRenderJob({
+        plan_id: job.floor_plan_snapshot.source_plan_id,
+        style_template_id: job.style_template.id,
+      });
+
+      saveLatestRenderJob(nextJob);
+      wx.redirectTo({
+        url: `/pages/render-wait/index?jobId=${encodeURIComponent(nextJob.id)}`,
+      });
+    } catch (error) {
+      this.setData({
+        errorMessage: getErrorMessage(error, "重新生成失败"),
+      });
+    } finally {
+      this.setData({ regenerating: false });
+    }
+  },
+
   async loadJob() {
     const jobId = this.data.jobId;
 
@@ -153,14 +287,22 @@ Page({
 
   renderJob(job: RenderJob) {
     const resultAssets = toResultAssets(job);
+    const statusCopy = getResultStatusCopy(job);
     const totalCount = job.scenes?.length ?? resultAssets.length;
 
     this.setData({
+      canContinueWait: isRenderJobInProgress(job.status),
+      canRegenerate: !isRenderJobInProgress(job.status) && canRegenerateJob(job),
+      canSubmitLead: !isRenderJobInProgress(job.status),
+      imageLoadErrorVisible: false,
       job,
+      previewUrls: resultAssets.map((asset) => asset.previewUrl),
       primaryAsset: resultAssets[0] ?? null,
       progressText: getSceneProgressText(job),
+      resultNote: statusCopy.note,
       resultAssets,
-      statusText: getRenderJobStatusText(job.status),
+      resultTitle: statusCopy.title,
+      resultTone: statusCopy.tone,
       successCount: job.completed_scene_count,
       totalCount,
     });

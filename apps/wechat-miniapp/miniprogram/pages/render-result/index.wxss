@@ -17,6 +17,22 @@
   border-radius: 50%;
 }
 
+.result-tone-warning .status-check {
+  background: #b26b22;
+}
+
+.result-tone-failed .status-check {
+  background: #b23434;
+}
+
+.result-tone-active .status-check {
+  background: #2f6c86;
+}
+
+.result-tone-neutral .status-check {
+  background: #65706a;
+}
+
 .status-copy {
   flex: 1;
   min-width: 0;
@@ -64,6 +80,18 @@
   font-weight: 700;
 }
 
+.preview-hint {
+  position: absolute;
+  right: 18rpx;
+  bottom: 18rpx;
+  padding: 8rpx 16rpx;
+  background: rgba(15, 92, 69, 0.88);
+  border-radius: 999rpx;
+  color: #fff;
+  font-size: 21rpx;
+  font-weight: 700;
+}
+
 .asset-grid {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
@@ -77,6 +105,11 @@
   overflow: hidden;
   background: #f3f1ea;
   border-radius: 14rpx;
+}
+
+.asset-card:active,
+.primary-result:active {
+  opacity: 0.88;
 }
 
 .asset-room {

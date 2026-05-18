@@ -1,7 +1,10 @@
-<view class="screen screen-with-tab wait-page">
-  <view class="wait-hero">
-    <view class="wait-title">正在为您生成理想的家</view>
-    <view class="wait-note">预计剩余 3 分钟</view>
+<view class="screen screen-with-tab wait-page wait-tone-{{waitTone}}">
+  <view
+    class="wait-hero"
+    data-contract-states="正在为您生成理想的家 正在解析户型 正在生成效果图 生成失败 任务已过期"
+  >
+    <view class="wait-title">{{waitTitle}}</view>
+    <view class="wait-note">{{waitNote}}</view>
     <view class="progress-ring">
       <view class="progress-number">{{progressPercent}}%</view>
       <view class="progress-label">{{statusText}}</view>
@@ -18,7 +21,16 @@
         <view class="stage-status">{{item.statusText}}</view>
       </view>
     </view>
-    <view class="stage-hint">渲染完成后将自动为您跳转结果页</view>
+    <view wx:if="{{!terminalActionVisible}}" class="stage-hint">渲染完成后将自动为您跳转结果页</view>
+    <view wx:else class="stage-hint">任务未继续生成，可查看结果详情或重新选择户型</view>
+  </view>
+
+  <view wx:if="{{terminalActionVisible}}" class="soft-card resume-card terminal-actions">
+    <view class="resume-title">{{waitTitle}}</view>
+    <view class="resume-note">{{waitNote}}</view>
+    <button class="forest-button resume-primary" bindtap="handleViewResult">查看结果</button>
+    <button class="secondary-button" bindtap="handleOpenTaskCenter">任务中心查看</button>
+    <button class="secondary-button" bindtap="handleChoosePlan">重新选择户型</button>
   </view>
 
   <view wx:if="{{waitBudgetExceeded}}" class="soft-card resume-card">
@@ -29,8 +41,26 @@
     <button class="secondary-button" bindtap="handleSubmitLead">提交咨询</button>
   </view>
 
+  <view
+    wx:if="{{networkRetryCount > 0 && !waitBudgetExceeded && !terminalActionVisible}}"
+    class="soft-card resume-card network-actions"
+  >
+    <view class="resume-title">网络波动</view>
+    <view class="resume-note">任务状态同步失败，渲染任务仍会保留在任务中心。</view>
+    <button class="forest-button resume-primary" bindtap="handleRefresh" loading="{{loading}}" disabled="{{loading}}">
+      立即刷新
+    </button>
+    <button class="secondary-button" bindtap="handleOpenTaskCenter">任务中心查看</button>
+  </view>
+
   <view wx:if="{{errorMessage}}" class="error-text">{{errorMessage}}</view>
-  <button class="secondary-button" bindtap="handleRefresh" loading="{{loading}}" disabled="{{loading}}">
+  <button
+    wx:if="{{networkRetryCount == 0 && !waitBudgetExceeded && !terminalActionVisible}}"
+    class="secondary-button"
+    bindtap="handleRefresh"
+    loading="{{loading}}"
+    disabled="{{loading}}"
+  >
     立即刷新
   </button>
   <bottom-tab active="home" />

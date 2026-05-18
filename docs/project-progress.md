@@ -28,7 +28,7 @@ Web 管理端不再补做高保真原型，后续实现直接按技术架构使�
 
 ## 微信端全功能计划
 
-状态: 任务 W1、任务 W2、任务 W3、任务 W4 和任务 W4.5 已完成；下一项为任务 W5 渲染等待与结果页完整状态。
+状态: 任务 W1、任务 W2、任务 W3、任务 W4、任务 W4.5 和任务 W5 已完成；下一项为任务 W6 咨询转化闭环与重复提交保护。
 
 任务 W1 已完成内容:
 
@@ -144,13 +144,27 @@ npm --prefix apps/wechat-miniapp run lint
 git diff --check
 ```
 
-任务 W5 当前计划:
+任务 W5 已完成内容:
 
 - 已创建任务级实施计划 `docs/superpowers/plans/260518-task-W5-渲染等待与结果页完整状态-implementation-plan.md`，并在微信端全功能计划中关联。
 - 本任务只增强小程序渲染等待页和结果页状态，不修改后端 API、数据库或生成式 API client。
-- 计划补齐生成中、部分成功、失败、过期、空结果、图片加载失败、网络刷新失败、图片预览、重新选择和重新生成入口。
+- 已补齐渲染等待页状态模型，区分正在创建任务、正在解析户型、正在生成效果图、部分成功、失败、过期、轮询网络失败和等待超出预算。
+- 已补齐渲染结果页状态模型，区分全部成功、部分成功、无可展示图片、图片加载失败、任务失败和任务仍在生成。
+- 已新增结果图片点击预览能力，调用 `wx.previewImage` 打开可预览图片列表。
+- 已新增重新选择户型、重新选择风格和重新生成入口；重新生成会创建一单新渲染任务，不调用管理端 retry 接口。
+- 已扩展小程序 UI 契约，覆盖 W5 关键状态文案和操作入口。
 
-下一步: 确认 W5 任务级实施计划后，开始实现渲染等待与结果页完整状态。
+任务 W5 验证已通过:
+
+```sh
+npm --prefix apps/wechat-miniapp run validate:project
+npm --prefix apps/wechat-miniapp run validate:ui
+npm --prefix apps/wechat-miniapp run typecheck
+npm --prefix apps/wechat-miniapp run lint
+git diff --check
+```
+
+下一步: 创建任务 W6 任务级实施计划，开始咨询转化闭环与重复提交保护。
 
 ## 任务状态摘要
 

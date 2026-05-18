@@ -1,26 +1,40 @@
-<view class="screen screen-with-tab result-page">
+<view class="screen screen-with-tab result-page result-tone-{{resultTone}}">
   <view class="result-status soft-card" wx:if="{{job}}">
     <view class="status-check"></view>
-    <view class="status-copy">
-      <view class="status-title">部分空间渲染成功</view>
-      <view class="status-note">{{progressText}}，请稍后刷新查看完整结果</view>
+    <view class="status-copy" data-contract-states="全部空间渲染完成 部分空间渲染成功 生成失败 任务仍在生成">
+      <view class="status-title">{{resultTitle}}</view>
+      <view class="status-note">{{resultNote}}</view>
     </view>
-    <view class="success-pill">{{successCount}}/{{totalCount}} 成功</view>
+    <view wx:if="{{totalCount > 0}}" class="success-pill">{{successCount}}/{{totalCount}} 成功</view>
   </view>
 
-  <view wx:if="{{primaryAsset}}" class="primary-result">
-    <image class="image-cover" mode="aspectFill" src="{{primaryAsset.imageUrl}}" />
+  <view
+    wx:if="{{primaryAsset}}"
+    class="primary-result"
+    data-preview-url="{{primaryAsset.previewUrl}}"
+    bindtap="handlePreviewImage"
+  >
+    <image class="image-cover" mode="aspectFill" src="{{primaryAsset.imageUrl}}" binderror="handleImageError" />
     <view class="primary-label">{{primaryAsset.roomName}} · {{job && job.style_template ? job.style_template.name : "现代雅致"}}</view>
+    <view class="preview-hint">点击图片预览</view>
   </view>
 
   <view class="asset-grid">
     <view wx:if="{{!loading && resultAssets.length === 0}}" class="empty-panel soft-card">暂无可展示的结果图</view>
-    <view wx:for="{{resultAssets}}" wx:key="id" class="asset-card">
-      <image class="image-cover" mode="aspectFill" src="{{item.imageUrl}}" />
+    <view
+      wx:for="{{resultAssets}}"
+      wx:key="id"
+      class="asset-card"
+      data-preview-url="{{item.previewUrl}}"
+      bindtap="handlePreviewImage"
+    >
+      <image class="image-cover" mode="aspectFill" src="{{item.imageUrl}}" binderror="handleImageError" />
       <view class="asset-room">{{item.roomName}}</view>
       <view class="asset-status">{{item.statusText}}</view>
     </view>
   </view>
+
+  <view wx:if="{{imageLoadErrorVisible}}" class="error-text">图片加载失败，请刷新结果或稍后再试</view>
 
   <view class="soft-card info-card" wx:if="{{job}}">
     <view class="info-title">本次渲染信息</view>
@@ -32,8 +46,19 @@
   <view wx:if="{{loading}}" class="soft-card status-text loading-card">正在刷新结果</view>
   <view wx:if="{{errorMessage}}" class="error-text">{{errorMessage}}</view>
 
-  <button class="forest-button" bindtap="handleSubmitLead">咨询设计师，优化方案</button>
+  <button wx:if="{{canSubmitLead}}" class="forest-button" bindtap="handleSubmitLead">咨询设计师，优化方案</button>
+  <button wx:if="{{canContinueWait}}" class="forest-button" bindtap="handleContinueWait">继续等待</button>
   <button class="secondary-button" bindtap="handleOpenTaskCenter">查看任务中心</button>
+  <button class="secondary-button" bindtap="handleChoosePlan">重新选择户型</button>
+  <button class="secondary-button" bindtap="handleChooseStyle">重新选择风格</button>
+  <button
+    class="secondary-button"
+    loading="{{regenerating}}"
+    disabled="{{regenerating || !canRegenerate}}"
+    bindtap="handleRegenerate"
+  >
+    重新生成
+  </button>
   <button class="secondary-button" bindtap="handleBackHome">返回首页</button>
   <button class="secondary-button" loading="{{loading}}" disabled="{{loading}}" bindtap="handleRefresh">刷新结果</button>
   <bottom-tab active="home" />
