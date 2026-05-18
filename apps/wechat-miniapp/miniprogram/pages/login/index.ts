@@ -67,9 +67,11 @@ Page({
         session = await mockWechatLogin();
       }
 
-      wx.navigateTo({
-        url: session.phone_bound ? "/pages/plan-search/index" : "/pages/phone-bind/index",
-      });
+      if (session.phone_bound) {
+        wx.switchTab({ url: "/pages/plan-search/index" });
+      } else {
+        wx.navigateTo({ url: "/pages/phone-bind/index" });
+      }
     } catch (error) {
       this.setData({
         errorMessage: getErrorMessage(error, "微信登录失败，请稍后重试"),

@@ -43,6 +43,13 @@ const requiredPageSnippets = {
     "本次渲染免费次数",
     "确认并继续",
   ],
+  "miniprogram/pages/profile/index.wxml": [
+    "我的",
+    "账号状态",
+    "手机号",
+    "用户协议",
+    "隐私政策",
+  ],
   "miniprogram/pages/plan-search/index.wxml": [
     "筛选户型",
     "匹配到",
@@ -179,6 +186,11 @@ const appJson = readText("miniprogram/app.json");
 for (const page of ["pages/user-agreement/index", "pages/privacy-policy/index"]) {
   if (!appJson.includes(page)) {
     failures.push(`app.json 缺少协议页面注册: ${page}`);
+  }
+}
+for (const snippet of ["tabBar", "首页", "任务", "我的"]) {
+  if (!appJson.includes(snippet)) {
+    failures.push(`app.json 缺少底部 tab 配置: ${snippet}`);
   }
 }
 

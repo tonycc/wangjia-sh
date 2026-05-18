@@ -106,7 +106,7 @@ Page({
   },
 
   handleBackToTasks() {
-    wx.redirectTo({ url: "/pages/task-list/index" });
+    wx.switchTab({ url: "/pages/task-list/index" });
   },
 
   async loadJob() {

@@ -28,7 +28,7 @@ Web 管理端不再补做高保真原型，后续实现直接按技术架构使�
 
 ## 微信端全功能计划
 
-状态: 任务 W1、任务 W2、任务 W3 和任务 W4 已完成；底部 tab 导航已确认为 W4.5，作为下一项实施。
+状态: 任务 W1、任务 W2、任务 W3、任务 W4 和任务 W4.5 已完成；下一项为任务 W5 渲染等待与结果页完整状态。
 
 任务 W1 已完成内容:
 
@@ -122,14 +122,27 @@ npm --prefix apps/wechat-miniapp run lint
 git diff --check
 ```
 
-任务 W4.5 当前计划:
+任务 W4.5 已完成内容:
 
-- 已在微信端全功能计划中新增 W4.5 `底部 Tab 导航`。
-- 已创建任务级实施计划 `docs/superpowers/plans/260518-task-W4.5-底部Tab导航-implementation-plan.md`，并在微信端全功能计划中关联。
-- 计划在 W4 完成后实施 `首页 / 任务 / 我的` 三个底部 tab。
-- 本任务复用 `pages/plan-search/index` 作为首页 tab，复用 W4 `pages/task-list/index` 作为任务 tab，新增 `pages/profile/index` 作为我的 tab。
+- 已创建并执行任务级实施计划 `docs/superpowers/plans/260518-task-W4.5-底部Tab导航-implementation-plan.md`。
+- 已在 `app.json` 配置底部 `首页 / 任务 / 我的` tab。
+- 已复用 `pages/plan-search/index` 作为首页 tab，复用 W4 `pages/task-list/index` 作为任务 tab。
+- 已新增 `pages/profile/index` 我的页面，展示账号状态、手机号状态、协议入口、隐私政策入口和退出登录。
+- 已新增本地 tabBar 图标资源，不引用远程地址。
+- 已将登录后、手机号绑定后、结果页、等待页、任务详情页和咨询成功后的 tab 页跳转调整为 `wx.switchTab`。
+- 已补充 `validate-project-config.mjs` 和 `validate-ui-contract.mjs` 对 tabBar、profile 页面和 tab 文案的校验。
 
-下一步: 按 W4.5 任务级实施计划实现底部 tab 导航。
+任务 W4.5 验证已通过:
+
+```sh
+npm --prefix apps/wechat-miniapp run validate:project
+npm --prefix apps/wechat-miniapp run validate:ui
+npm --prefix apps/wechat-miniapp run typecheck
+npm --prefix apps/wechat-miniapp run lint
+git diff --check
+```
+
+下一步: 创建 W5 独立任务级实施计划，并实施渲染等待与结果页完整状态。
 
 ## 任务状态摘要
 

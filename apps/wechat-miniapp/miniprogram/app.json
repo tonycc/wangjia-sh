@@ -10,6 +10,7 @@
     "pages/render-result/index",
     "pages/task-list/index",
     "pages/task-detail/index",
+    "pages/profile/index",
     "pages/lead-submit/index"
   ],
   "window": {
@@ -17,6 +18,32 @@
     "navigationBarBackgroundColor": "#ffffff",
     "navigationBarTextStyle": "black",
     "navigationBarTitleText": "AI 装修"
+  },
+  "tabBar": {
+    "color": "#6b736d",
+    "selectedColor": "#0f5c45",
+    "backgroundColor": "#fbfaf7",
+    "borderStyle": "white",
+    "list": [
+      {
+        "pagePath": "pages/plan-search/index",
+        "text": "首页",
+        "iconPath": "assets/tabbar/home.svg",
+        "selectedIconPath": "assets/tabbar/home-active.svg"
+      },
+      {
+        "pagePath": "pages/task-list/index",
+        "text": "任务",
+        "iconPath": "assets/tabbar/tasks.svg",
+        "selectedIconPath": "assets/tabbar/tasks-active.svg"
+      },
+      {
+        "pagePath": "pages/profile/index",
+        "text": "我的",
+        "iconPath": "assets/tabbar/profile.svg",
+        "selectedIconPath": "assets/tabbar/profile-active.svg"
+      }
+    ]
   },
   "style": "v2",
   "sitemapLocation": "sitemap.json"

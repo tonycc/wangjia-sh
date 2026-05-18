@@ -1,0 +1,39 @@
+<view class="screen profile-page">
+  <view class="profile-hero">
+    <view class="avatar-mark">王</view>
+    <view class="profile-copy">
+      <view class="section-title">我的</view>
+      <view class="section-note">{{accountMark}}</view>
+    </view>
+  </view>
+
+  <view class="soft-card status-card">
+    <view class="card-title">账号状态</view>
+    <view class="status-row">
+      <view class="status-label">登录状态</view>
+      <view class="status-value">{{accountStatus}}</view>
+    </view>
+    <view class="status-row">
+      <view class="status-label">手机号</view>
+      <view class="status-value">{{phoneStatus}}</view>
+    </view>
+  </view>
+
+  <view class="quick-grid">
+    <button class="quick-action" bindtap="handleGoHome">开始渲染</button>
+    <button class="quick-action" bindtap="handleGoTasks">查看任务</button>
+  </view>
+
+  <view class="soft-card link-card">
+    <view class="link-row" bindtap="handleOpenAgreement">
+      <view>用户协议</view>
+      <view class="link-arrow">›</view>
+    </view>
+    <view class="link-row" bindtap="handleOpenPrivacyPolicy">
+      <view>隐私政策</view>
+      <view class="link-arrow">›</view>
+    </view>
+  </view>
+
+  <button class="secondary-button logout-button" bindtap="handleLogout">退出登录</button>
+</view>

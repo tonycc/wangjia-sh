@@ -29,6 +29,11 @@ const requiredPages = [
   "pages/task-list/index",
   "pages/task-detail/index",
 ];
+const requiredTabPages = [
+  "pages/plan-search/index",
+  "pages/task-list/index",
+  "pages/profile/index",
+];
 
 function readText(filePath) {
   return readFileSync(filePath, "utf8");
@@ -88,6 +93,37 @@ for (const page of protectedPages) {
 for (const page of requiredPages) {
   if (!appJson.pages?.includes(page)) {
     errors.push(`app.json 缺少页面注册: ${page}`);
+  }
+}
+
+if (!appJson.tabBar || !Array.isArray(appJson.tabBar.list)) {
+  errors.push("app.json 缺少底部 tabBar 配置");
+} else {
+  const tabItems = appJson.tabBar.list;
+  const tabPagePaths = tabItems.map((item) => item.pagePath);
+  for (const page of requiredTabPages) {
+    if (!tabPagePaths.includes(page)) {
+      errors.push(`tabBar 缺少页面: ${page}`);
+    }
+  }
+
+  for (const item of tabItems) {
+    for (const field of ["text", "iconPath", "selectedIconPath"]) {
+      if (!item[field]) {
+        errors.push(`tabBar ${item.pagePath ?? "未知页面"} 缺少字段: ${field}`);
+      }
+    }
+
+    for (const field of ["iconPath", "selectedIconPath"]) {
+      if (!item[field]) {
+        continue;
+      }
+
+      const iconPath = path.join(miniprogramRoot, item[field]);
+      if (!existsSync(iconPath)) {
+        errors.push(`tabBar 图标不存在: ${item[field]}`);
+      }
+    }
   }
 }
 

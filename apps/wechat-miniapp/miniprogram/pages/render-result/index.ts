@@ -119,11 +119,11 @@ Page({
   },
 
   handleBackHome() {
-    wx.reLaunch({ url: "/pages/plan-search/index" });
+    wx.switchTab({ url: "/pages/plan-search/index" });
   },
 
   handleOpenTaskCenter() {
-    wx.navigateTo({ url: "/pages/task-list/index" });
+    wx.switchTab({ url: "/pages/task-list/index" });
   },
 
   async loadJob() {

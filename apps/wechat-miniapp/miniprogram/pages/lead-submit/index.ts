@@ -109,6 +109,6 @@ Page({
   },
 
   handleBackToSearch() {
-    wx.reLaunch({ url: "/pages/plan-search/index" });
+    wx.switchTab({ url: "/pages/plan-search/index" });
   },
 });
