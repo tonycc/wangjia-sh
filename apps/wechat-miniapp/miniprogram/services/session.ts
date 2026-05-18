@@ -1,6 +1,10 @@
 import type { components } from "../../../../packages/api-client/src/generated/schema";
 
-export type AuthSession = components["schemas"]["AuthSession"];
+type GeneratedAuthSession = components["schemas"]["AuthSession"];
+
+export type AuthSession = GeneratedAuthSession & {
+  phone?: string | null;
+};
 
 const SESSION_STORAGE_KEY = "ai-interior-session";
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -51,6 +55,20 @@ export function saveSession(session: AuthSession): void {
   writeStorage<StoredAuthSession>(SESSION_STORAGE_KEY, {
     ...session,
     saved_at: Date.now(),
+  });
+}
+
+export function saveSessionPhone(phone: string | null): void {
+  const session = readStorage<StoredAuthSession>(SESSION_STORAGE_KEY);
+
+  if (!session) {
+    return;
+  }
+
+  writeStorage<StoredAuthSession>(SESSION_STORAGE_KEY, {
+    ...session,
+    phone,
+    saved_at: session.saved_at ?? Date.now(),
   });
 }
 

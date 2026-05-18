@@ -4,7 +4,7 @@ import {
   getErrorMessage,
 } from "../../services/api";
 import { env } from "../../config/env";
-import { requireLogin } from "../../services/session";
+import { requireLogin, saveSessionPhone } from "../../services/session";
 
 Page({
   data: {
@@ -36,7 +36,8 @@ Page({
     });
 
     try {
-      await bindWechatPhone(code);
+      const user = await bindWechatPhone(code);
+      saveSessionPhone(user.phone ?? null);
       wx.reLaunch({ url: "/pages/plan-search/index" });
     } catch (error) {
       this.setData({
@@ -61,7 +62,8 @@ Page({
     });
 
     try {
-      await bindPhone(phone);
+      const user = await bindPhone(phone);
+      saveSessionPhone(user.phone ?? null);
       wx.reLaunch({ url: "/pages/plan-search/index" });
     } catch (error) {
       this.setData({

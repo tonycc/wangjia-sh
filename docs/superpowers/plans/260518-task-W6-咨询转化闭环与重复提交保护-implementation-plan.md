@@ -1,6 +1,6 @@
 # 任务 W6: 咨询转化闭环与重复提交保护实施计划
 
-状态: 进行中
+状态: 已完成
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -47,7 +47,7 @@
 
 ## 开发步骤
 
-- [ ] **步骤 1: 记录基线并确认本地敏感配置不入提交**
+- [x] **步骤 1: 记录基线并确认本地敏感配置不入提交**
 
   运行:
 
@@ -69,7 +69,7 @@
   - 当前咨询接口、小程序校验和空白检查通过。
   - `apps/wechat-miniapp/project.config.json` 仍为本地 AppID 配置改动，不纳入 W6 提交。
 
-- [ ] **步骤 2: 增加后端幂等提交红灯测试**
+- [x] **步骤 2: 增加后端幂等提交红灯测试**
 
   修改 `apps/api/tests/api/test_lead_routes.py`:
 
@@ -94,7 +94,7 @@
 
   预期: 失败，原因是响应模型尚无 `duplicated`，重复提交仍会创建多条线索。
 
-- [ ] **步骤 3: 实现后端线索幂等提交**
+- [x] **步骤 3: 实现后端线索幂等提交**
 
   修改 `apps/api/app/domains/leads/schemas.py`:
 
@@ -122,7 +122,7 @@
 
   预期: 通过。
 
-- [ ] **步骤 4: 导出 OpenAPI 并生成 API client**
+- [x] **步骤 4: 导出 OpenAPI 并生成 API client**
 
   运行:
 
@@ -140,7 +140,7 @@
   - `packages/api-client/src/generated/schema.d.ts` 包含 `SubmitConsultLeadResponse` 和 `duplicated` 字段。
   - 不手工修改 `packages/api-client/src/generated/*`。
 
-- [ ] **步骤 5: 更新小程序 UI 契约形成 W6 红灯**
+- [x] **步骤 5: 更新小程序 UI 契约形成 W6 红灯**
 
   修改 `apps/wechat-miniapp/scripts/validate-project-config.mjs`:
 
@@ -167,7 +167,7 @@
 
   预期: 失败，原因是 `lead-success` 页面尚未创建，咨询页仍有固定测试手机号默认值。
 
-- [ ] **步骤 6: 小程序保存并读取已绑定手机号**
+- [x] **步骤 6: 小程序保存并读取已绑定手机号**
 
   修改 `apps/wechat-miniapp/miniprogram/services/session.ts`:
 
@@ -194,7 +194,7 @@
 
   预期: 通过。
 
-- [ ] **步骤 7: 新增咨询提交成功页并调整提交跳转**
+- [x] **步骤 7: 新增咨询提交成功页并调整提交跳转**
 
   新增 `apps/wechat-miniapp/miniprogram/pages/lead-success/*`:
 
@@ -223,7 +223,7 @@
 
   预期: 通过。
 
-- [ ] **步骤 8: 验证 W6 全链路**
+- [x] **步骤 8: 验证 W6 全链路**
 
   执行:
 
@@ -243,7 +243,7 @@
 
   预期: 全部通过。
 
-- [ ] **步骤 9: 更新计划和进度文档**
+- [x] **步骤 9: 更新计划和进度文档**
 
   验证通过后:
 

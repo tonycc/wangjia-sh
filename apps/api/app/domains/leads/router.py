@@ -5,7 +5,11 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db_session
-from app.domains.leads.schemas import ConsultLead, CreateConsultLeadRequest
+from app.domains.leads.schemas import (
+    ConsultLead,
+    CreateConsultLeadRequest,
+    SubmitConsultLeadResponse,
+)
 from app.domains.leads.service import LeadService
 from app.domains.rendering.service import RenderJobNotFoundError
 
@@ -18,7 +22,7 @@ def get_lead_service(db_session: Annotated[Session, Depends(get_db_session)]) ->
 
 @router.post(
     "/api/v1/render-jobs/{job_id}/leads",
-    response_model=ConsultLead,
+    response_model=SubmitConsultLeadResponse,
     status_code=status.HTTP_201_CREATED,
 )
 def create_consult_lead(
@@ -26,7 +30,7 @@ def create_consult_lead(
     request: CreateConsultLeadRequest,
     service: Annotated[LeadService, Depends(get_lead_service)],
     mock_user_id: Annotated[str | None, Header(alias="X-Mock-User-Id")] = None,
-) -> ConsultLead:
+) -> SubmitConsultLeadResponse:
     if mock_user_id is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
     try:

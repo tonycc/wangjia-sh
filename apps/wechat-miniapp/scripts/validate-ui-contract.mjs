@@ -30,7 +30,17 @@ const requiredPageSnippets = {
   ],
   "miniprogram/pages/lead-submit/index.wxml": [
     "为您提供更专业的设计建议",
+    "已绑定手机号",
     "提交专属咨询",
+    "我们将严格保护您的隐私信息",
+  ],
+  "miniprogram/pages/lead-success/index.wxml": [
+    "咨询已提交",
+    "我们已收到您的咨询",
+    "预计联系时间",
+    "返回效果图",
+    "返回首页",
+    "<bottom-tab",
   ],
   "miniprogram/pages/login/index.wxml": [
     "WANGJIA AI INTERIOR",
@@ -218,6 +228,7 @@ for (const file of [
   "miniprogram/pages/render-wait/index.wxml",
   "miniprogram/pages/render-result/index.wxml",
   "miniprogram/pages/lead-submit/index.wxml",
+  "miniprogram/pages/lead-success/index.wxml",
   "miniprogram/pages/task-list/index.wxml",
   "miniprogram/pages/task-detail/index.wxml",
   "miniprogram/pages/profile/index.wxml",
@@ -238,6 +249,11 @@ if (!phoneBindMarkup.includes('bindgetphonenumber="handleGetPhoneNumber"')) {
 }
 if (!phoneBindScript.includes("bindWechatPhone")) {
   failures.push("手机号绑定页脚本缺少微信手机号授权绑定接口调用");
+}
+
+const leadSubmitScript = readText("miniprogram/pages/lead-submit/index.ts");
+if (leadSubmitScript.includes("13800000000")) {
+  failures.push("咨询提交页脚本不应默认使用固定测试手机号");
 }
 
 if (failures.length > 0) {

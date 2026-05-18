@@ -94,6 +94,26 @@ def test_create_lead_route_persists_links_and_admin_list_returns_it(
     assert [item["id"] for item in list_response.json()] == [lead["id"]]
 
 
+def test_create_lead_route_is_idempotent_for_same_user_and_job(
+    client: TestClient,
+) -> None:
+    session = login(client)
+    job = create_render_job(client, session["user_id"])
+
+    first_lead = submit_lead(client, session["user_id"], job["id"])
+    second_lead = submit_lead(client, session["user_id"], job["id"])
+    list_response = client.get("/api/v1/admin/leads")
+    leads_for_job = [
+        lead for lead in list_response.json() if lead["render_job_id"] == job["id"]
+    ]
+
+    assert first_lead["duplicated"] is False
+    assert second_lead["duplicated"] is True
+    assert second_lead["id"] == first_lead["id"]
+    assert list_response.status_code == 200
+    assert len(leads_for_job) == 1
+
+
 def test_create_lead_route_requires_mock_user_header(client: TestClient) -> None:
     response = client.post(
         "/api/v1/render-jobs/not-found/leads",

@@ -612,6 +612,37 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** SubmitConsultLeadResponse */
+        SubmitConsultLeadResponse: {
+            /** Id */
+            id: string;
+            /** User Id */
+            user_id: string;
+            /** Render Job Id */
+            render_job_id: string;
+            /** Plan Snapshot Id */
+            plan_snapshot_id: string;
+            /** Style Template Id */
+            style_template_id: string;
+            /** Phone */
+            phone: string;
+            /** Contact Name */
+            contact_name: string;
+            /** City */
+            city: string;
+            /** Note */
+            note?: string | null;
+            /**
+             * Status
+             * @default new
+             */
+            status: string;
+            /**
+             * Duplicated
+             * @default false
+             */
+            duplicated: boolean;
+        };
         /** UpdateStyleTemplateRequest */
         UpdateStyleTemplateRequest: {
             /** Name */
@@ -1188,7 +1219,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConsultLead"];
+                    "application/json": components["schemas"]["SubmitConsultLeadResponse"];
                 };
             };
             /** @description Validation Error */

@@ -28,7 +28,13 @@ def test_openapi_contains_core_response_schemas() -> None:
 
     component_schemas = schema["components"]["schemas"]
 
-    for schema_name in ["RenderJob", "RenderScene", "RenderAsset", "ConsultLead"]:
+    for schema_name in [
+        "RenderJob",
+        "RenderScene",
+        "RenderAsset",
+        "ConsultLead",
+        "SubmitConsultLeadResponse",
+    ]:
         assert schema_name in component_schemas
 
 
@@ -38,7 +44,7 @@ def test_core_routes_declare_response_models() -> None:
     route_checks = [
         ("post", "/api/v1/render-jobs", "RenderJob"),
         ("get", "/api/v1/render-jobs/{job_id}", "RenderJob"),
-        ("post", "/api/v1/render-jobs/{job_id}/leads", "ConsultLead"),
+        ("post", "/api/v1/render-jobs/{job_id}/leads", "SubmitConsultLeadResponse"),
         ("get", "/api/v1/admin/leads", "ConsultLead"),
     ]
 

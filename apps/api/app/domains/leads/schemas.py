@@ -19,3 +19,7 @@ class ConsultLead(BaseModel):
     city: str
     note: str | None = None
     status: str = "new"
+
+
+class SubmitConsultLeadResponse(ConsultLead):
+    duplicated: bool = False

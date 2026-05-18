@@ -4,7 +4,7 @@ import {
   getSelectedPlan,
   submitConsultLead,
 } from "../../services/api";
-import { guardProtectedPage } from "../../services/session";
+import { getSession, guardProtectedPage } from "../../services/session";
 
 Page({
   data: {
@@ -12,10 +12,8 @@ Page({
     contactName: "王先生",
     errorMessage: "",
     jobId: "",
-    leadId: "",
     note: "",
-    phone: "13800000000",
-    submitted: false,
+    phone: "",
     submitting: false,
   },
 
@@ -26,12 +24,14 @@ Page({
 
     const latestJob = getLatestRenderJob();
     const selectedPlan = getSelectedPlan();
+    const session = getSession();
     const jobId = options.jobId ? decodeURIComponent(options.jobId) : latestJob?.id ?? "";
     const city = latestJob?.floor_plan_snapshot?.city ?? selectedPlan?.city ?? this.data.city;
 
     this.setData({
       city,
       jobId,
+      phone: session?.phone ?? "",
     });
 
     if (!jobId) {
@@ -95,9 +95,10 @@ Page({
         phone,
       });
 
-      this.setData({
-        leadId: lead.id,
-        submitted: true,
+      wx.redirectTo({
+        url: `/pages/lead-success/index?jobId=${encodeURIComponent(jobId)}&duplicated=${
+          lead.duplicated ? "1" : "0"
+        }`,
       });
     } catch (error) {
       this.setData({
@@ -108,7 +109,4 @@ Page({
     }
   },
 
-  handleBackToSearch() {
-    wx.reLaunch({ url: "/pages/plan-search/index" });
-  },
 });

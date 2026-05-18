@@ -28,7 +28,7 @@ Web 管理端不再补做高保真原型，后续实现直接按技术架构使�
 
 ## 微信端全功能计划
 
-状态: 任务 W1、任务 W2、任务 W3、任务 W4、任务 W4.5 和任务 W5 已完成；任务 W6 咨询转化闭环与重复提交保护已创建任务级实施计划，准备进入实现。
+状态: 任务 W1、任务 W2、任务 W3、任务 W4、任务 W4.5、任务 W5 和任务 W6 已完成；下一项为任务 W7 订阅消息与分享能力。
 
 任务 W1 已完成内容:
 
@@ -164,13 +164,33 @@ npm --prefix apps/wechat-miniapp run lint
 git diff --check
 ```
 
-任务 W6 当前计划:
+任务 W6 已完成内容:
 
 - 已创建任务级实施计划 `docs/superpowers/plans/260518-task-W6-咨询转化闭环与重复提交保护-implementation-plan.md`，并在微信端全功能计划中关联。
-- 本任务将补齐咨询提交幂等保护、API 响应 `duplicated` 标记、绑定手机号默认填充和咨询提交成功页。
-- 本任务不修改数据库结构；先通过服务层幂等查询保证同一用户同一渲染任务重复提交不产生多条线索。
+- 已新增 `SubmitConsultLeadResponse`，咨询提交响应包含 `duplicated` 标记。
+- 后端已按同一 `user_id + render_job_id` 查询已有线索，重复提交返回同一条线索，不再创建多条记录。
+- 已导出 OpenAPI 并重新生成 `packages/api-client/src/generated/schema.d.ts`。
+- 小程序手机号绑定成功后会把手机号写入本地 session，咨询页默认读取已绑定手机号，不再默认展示固定测试手机号。
+- 已新增 `pages/lead-success/index` 咨询提交成功页，展示预计联系时间、返回效果图和返回首页入口，不展示内部线索编号。
+- 已扩展小程序项目配置和 UI 契约校验，覆盖咨询成功页注册、底部导航、关键文案和固定测试手机号禁止项。
 
-下一步: 确认 W6 任务级实施计划后，开始实现咨询转化闭环与重复提交保护。
+任务 W6 验证已通过:
+
+```sh
+cd apps/api
+uv run pytest tests/api/test_lead_routes.py -v
+uv run pytest tests/api/test_openapi_contract.py -v
+uv run ruff check app tests
+cd ../..
+npm --prefix packages/api-client run typecheck
+npm --prefix apps/wechat-miniapp run validate:project
+npm --prefix apps/wechat-miniapp run validate:ui
+npm --prefix apps/wechat-miniapp run typecheck
+npm --prefix apps/wechat-miniapp run lint
+git diff --check
+```
+
+下一步: 创建任务 W7 任务级实施计划，开始订阅消息与分享能力。
 
 ## 任务状态摘要
 

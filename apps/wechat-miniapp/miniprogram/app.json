@@ -11,7 +11,8 @@
     "pages/task-list/index",
     "pages/task-detail/index",
     "pages/profile/index",
-    "pages/lead-submit/index"
+    "pages/lead-submit/index",
+    "pages/lead-success/index"
   ],
   "window": {
     "backgroundColor": "#f5f7f2",

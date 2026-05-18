@@ -1,0 +1,67 @@
+.lead-success-page {
+  background: #fbfaf7;
+}
+
+.success-card {
+  padding: 42rpx 30rpx;
+  text-align: center;
+}
+
+.success-mark {
+  width: 76rpx;
+  height: 76rpx;
+  margin: 0 auto 22rpx;
+  background: #0f5c45;
+  border: 8rpx solid #dceee6;
+  border-radius: 50%;
+}
+
+.success-title {
+  color: #0f5c45;
+  font-size: 34rpx;
+  font-weight: 700;
+}
+
+.success-note {
+  margin-top: 14rpx;
+  color: #5f6861;
+  font-size: 24rpx;
+  line-height: 1.55;
+}
+
+.time-panel {
+  margin-top: 26rpx;
+  padding: 22rpx;
+  background: #f1f6ef;
+  border-radius: 14rpx;
+}
+
+.time-label {
+  color: #6f776f;
+  font-size: 22rpx;
+}
+
+.time-value {
+  margin-top: 8rpx;
+  color: #132019;
+  font-size: 30rpx;
+  font-weight: 700;
+}
+
+.next-card {
+  margin-top: 20rpx;
+  padding: 24rpx;
+}
+
+.next-title {
+  color: #161c18;
+  font-size: 26rpx;
+  font-weight: 700;
+}
+
+.next-line {
+  margin-top: 12rpx;
+  color: #6d756f;
+  font-size: 23rpx;
+  line-height: 1.5;
+}

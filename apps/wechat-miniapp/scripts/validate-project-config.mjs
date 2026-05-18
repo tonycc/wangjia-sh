@@ -22,12 +22,14 @@ const protectedPages = [
   "pages/render-wait/index",
   "pages/render-result/index",
   "pages/lead-submit/index",
+  "pages/lead-success/index",
   "pages/task-list/index",
   "pages/task-detail/index",
 ];
 const requiredPages = [
   "pages/task-list/index",
   "pages/task-detail/index",
+  "pages/lead-success/index",
 ];
 const bottomTabPages = [
   "pages/plan-search/index",
@@ -35,6 +37,7 @@ const bottomTabPages = [
   "pages/render-wait/index",
   "pages/render-result/index",
   "pages/lead-submit/index",
+  "pages/lead-success/index",
   "pages/task-list/index",
   "pages/task-detail/index",
   "pages/profile/index",

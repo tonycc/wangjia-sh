@@ -1,0 +1,24 @@
+<view class="screen screen-with-tab lead-success-page">
+  <view class="soft-card success-card">
+    <view class="success-mark"></view>
+    <view class="success-title">咨询已提交</view>
+    <view class="success-note">
+      {{duplicated ? "我们已收到您的咨询，请勿重复提交。" : "我们已收到您的咨询，设计顾问会结合效果图为您继续优化方案。"}}
+    </view>
+    <view class="time-panel">
+      <view class="time-label">预计联系时间</view>
+      <view class="time-value">1 个工作日内</view>
+    </view>
+  </view>
+
+  <view class="soft-card next-card">
+    <view class="next-title">接下来</view>
+    <view class="next-line">保持电话畅通，设计顾问会优先核对户型、风格和空间需求。</view>
+    <view class="next-line">也可以先返回效果图，继续查看已生成的空间结果。</view>
+  </view>
+
+  <view wx:if="{{errorMessage}}" class="error-text">{{errorMessage}}</view>
+  <button class="forest-button" bindtap="handleBackToResult">返回效果图</button>
+  <button class="secondary-button" bindtap="handleBackHome">返回首页</button>
+  <bottom-tab active="home" />
+</view>
