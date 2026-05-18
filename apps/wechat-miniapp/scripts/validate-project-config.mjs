@@ -10,6 +10,10 @@ const appJsonPath = path.join(miniprogramRoot, "app.json");
 const appJson = JSON.parse(readFileSync(appJsonPath, "utf8"));
 const envConfigPath = path.join(miniprogramRoot, "config/env.ts");
 const apiServicePath = path.join(miniprogramRoot, "services/api.ts");
+const subscribeMessageServicePath = path.join(
+  miniprogramRoot,
+  "services/subscribe-message.ts",
+);
 
 const compilerPlugins = Array.isArray(projectConfig.setting?.useCompilerPlugins)
   ? projectConfig.setting.useCompilerPlugins
@@ -82,11 +86,22 @@ if (!existsSync(envConfigPath)) {
   errors.push("config/env.ts: 缺少小程序环境配置文件");
 } else {
   const envConfig = readText(envConfigPath);
-  for (const field of ["apiBaseUrl", "wechatAuthMode", "pollingIntervalMs", "renderWaitBudgetMs"]) {
+  for (const field of [
+    "apiBaseUrl",
+    "wechatAuthMode",
+    "pollingIntervalMs",
+    "renderWaitBudgetMs",
+    "subscribeMessageEnabled",
+    "subscribeMessageTemplateRenderDone",
+  ]) {
     if (!envConfig.includes(field)) {
       errors.push(`config/env.ts: 缺少环境配置字段 ${field}`);
     }
   }
+}
+
+if (!existsSync(subscribeMessageServicePath)) {
+  errors.push("services/subscribe-message.ts: 缺少订阅消息授权封装");
 }
 
 if (existsSync(apiServicePath)) {

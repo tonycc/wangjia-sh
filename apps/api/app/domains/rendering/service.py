@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from typing import Protocol
 from uuid import uuid4
 
@@ -41,6 +42,13 @@ class StyleTemplateUnavailableError(Exception):
     pass
 
 
+@dataclass(frozen=True)
+class RenderDoneNotificationContext:
+    completed_scene_count: int
+    openid: str
+    status: str
+
+
 class RenderJobQueue(Protocol):
     def enqueue_render_job(self, job_id: str) -> None:
         pass
@@ -49,6 +57,37 @@ class RenderJobQueue(Protocol):
 class NoopRenderJobQueue:
     def enqueue_render_job(self, job_id: str) -> None:
         return None
+
+
+def get_render_done_notification_context(
+    db_session: Session,
+    job_id: str,
+) -> RenderDoneNotificationContext | None:
+    job = db_session.scalar(
+        select(db_models.RenderJob)
+        .where(db_models.RenderJob.id == job_id)
+        .options(
+            selectinload(db_models.RenderJob.user),
+            selectinload(db_models.RenderJob.scenes),
+        )
+    )
+    if job is None:
+        return None
+
+    if job.status not in {
+        RenderJobStatus.PARTIAL_READY.value,
+        RenderJobStatus.SUCCEEDED.value,
+    }:
+        return None
+
+    completed_scene_count = sum(
+        scene.status == RenderSceneStatus.SUCCEEDED.value for scene in job.scenes
+    )
+    return RenderDoneNotificationContext(
+        completed_scene_count=completed_scene_count,
+        openid=job.user.openid,
+        status=job.status,
+    )
 
 
 class RenderJobService:

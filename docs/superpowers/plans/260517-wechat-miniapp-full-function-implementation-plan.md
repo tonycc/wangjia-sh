@@ -582,7 +582,7 @@
 
 ### 任务 W7: 订阅消息与分享能力
 
-状态: 进行中
+状态: 已完成
 
 任务级实施计划: [260518-task-W7-订阅消息与分享能力-implementation-plan.md](260518-task-W7-订阅消息与分享能力-implementation-plan.md)
 
@@ -604,7 +604,7 @@
 - 修改: `apps/wechat-miniapp/scripts/validate-project-config.mjs`
 - 修改: `apps/wechat-miniapp/scripts/validate-ui-contract.mjs`
 
-- [ ] **步骤 1: 定义订阅消息配置**
+- [x] **步骤 1: 定义订阅消息配置**
 
   后端配置新增:
 
@@ -613,19 +613,19 @@
 
   不提交真实模板 ID。
 
-- [ ] **步骤 2: 小程序发起订阅授权**
+- [x] **步骤 2: 小程序发起订阅授权**
 
   创建渲染任务成功后，小程序调用 `wx.requestSubscribeMessage` 请求“渲染完成提醒”。用户拒绝时不阻断主流程。
 
-- [ ] **步骤 3: 后端发送渲染完成通知**
+- [x] **步骤 3: 后端发送渲染完成通知**
 
   worker 在任务进入 `SUCCEEDED` 或 `PARTIAL_READY` 后，如用户已授权且配置启用，则调用微信订阅消息发送边界。测试使用 mock client，不访问真实微信网络。
 
-- [ ] **步骤 4: 结果页分享**
+- [x] **步骤 4: 结果页分享**
 
   结果页实现 `onShareAppMessage`，分享内容不包含真实手机号、完整用户 ID、内部任务 ID 或敏感 URL。分享路径只带受控短 token 或安全 job ref，若后端尚未提供短 token，则仅分享小程序首页。
 
-- [ ] **步骤 5: 验证**
+- [x] **步骤 5: 验证**
 
   ```sh
   cd apps/api
@@ -639,7 +639,7 @@
 
 ### 任务 W8: 微信端发布验证与开发者工具验收
 
-状态: 未开始
+状态: 未开始（下一项）
 
 任务级实施计划: 未创建
 

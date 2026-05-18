@@ -16,6 +16,7 @@ import {
   saveSelectedPlan,
 } from "../../services/api";
 import { guardProtectedPage } from "../../services/session";
+import { requestRenderDoneSubscription } from "../../services/subscribe-message";
 
 interface ResultAssetView {
   id: string;
@@ -151,6 +152,16 @@ Page({
     void this.loadJob();
   },
 
+  onShareAppMessage() {
+    const imageUrl = this.data.primaryAsset?.previewUrl ?? "/assets/images/interior-modern.jpg";
+
+    return {
+      imageUrl,
+      path: "/pages/plan-search/index",
+      title: "我刚生成了家的装修效果图",
+    };
+  },
+
   async handleRefresh() {
     await this.loadJob();
   },
@@ -248,6 +259,7 @@ Page({
       });
 
       saveLatestRenderJob(nextJob);
+      await requestRenderDoneSubscription();
       wx.redirectTo({
         url: `/pages/render-wait/index?jobId=${encodeURIComponent(nextJob.id)}`,
       });

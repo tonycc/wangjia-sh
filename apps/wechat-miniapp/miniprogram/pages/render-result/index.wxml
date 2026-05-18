@@ -48,6 +48,7 @@
 
   <button wx:if="{{canSubmitLead}}" class="forest-button" bindtap="handleSubmitLead">咨询设计师，优化方案</button>
   <button wx:if="{{canContinueWait}}" class="forest-button" bindtap="handleContinueWait">继续等待</button>
+  <button class="secondary-button share-button" open-type="share">分享效果图</button>
   <button class="secondary-button" bindtap="handleOpenTaskCenter">查看任务中心</button>
   <button class="secondary-button" bindtap="handleChoosePlan">重新选择户型</button>
   <button class="secondary-button" bindtap="handleChooseStyle">重新选择风格</button>

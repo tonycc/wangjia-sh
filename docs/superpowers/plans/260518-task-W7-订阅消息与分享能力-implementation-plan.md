@@ -1,6 +1,6 @@
 # 任务 W7: 订阅消息与分享能力实施计划
 
-状态: 进行中
+状态: 已完成
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -42,7 +42,7 @@
 
 ## 开发步骤
 
-- [ ] **步骤 1: 记录基线并确认本地敏感配置不入提交**
+- [x] **步骤 1: 记录基线并确认本地敏感配置不入提交**
 
   运行:
 
@@ -64,7 +64,7 @@
   - 当前 worker、小程序校验和空白检查通过。
   - `apps/wechat-miniapp/project.config.json` 仍为本地 AppID 配置改动，不纳入 W7 提交。
 
-- [ ] **步骤 2: 增加后端订阅消息红灯测试**
+- [x] **步骤 2: 增加后端订阅消息红灯测试**
 
   新增 `apps/api/tests/integrations/test_wechat_subscribe_message.py`:
 
@@ -89,7 +89,7 @@
 
   预期: 失败，原因是订阅消息 client、配置项和 worker 通知逻辑尚不存在。
 
-- [ ] **步骤 3: 实现后端订阅消息发送边界**
+- [x] **步骤 3: 实现后端订阅消息发送边界**
 
   修改 `apps/api/app/core/config.py`:
 
@@ -117,7 +117,7 @@
 
   预期: 通过。
 
-- [ ] **步骤 4: worker 在渲染完成后发送提醒**
+- [x] **步骤 4: worker 在渲染完成后发送提醒**
 
   修改 `apps/api/app/domains/rendering/service.py`:
 
@@ -141,7 +141,7 @@
 
   预期: 通过。
 
-- [ ] **步骤 5: 更新小程序订阅与分享契约形成红灯**
+- [x] **步骤 5: 更新小程序订阅与分享契约形成红灯**
 
   修改 `apps/wechat-miniapp/scripts/validate-project-config.mjs`:
 
@@ -151,7 +151,7 @@
   修改 `apps/wechat-miniapp/scripts/validate-ui-contract.mjs`:
 
   - 检查 `style-select/index.ts` 包含 `requestRenderDoneSubscription` 和 `wx.requestSubscribeMessage` 的间接封装调用。
-  - 检查 `render-result/index.ts` 包含 `onShareAppMessage`，且不包含 `jobId=`、`user_id`、`openid`、`session_token`。
+  - 检查 `render-result/index.ts` 包含 `onShareAppMessage`，且分享函数返回路径不包含 `jobId`、`user_id`、`openid`、`session_token`。
   - 检查 `render-result/index.wxml` 包含 `open-type="share"` 和 `分享效果图`。
 
   运行:
@@ -163,7 +163,7 @@
 
   预期: 失败，原因是订阅 helper、环境字段和分享入口尚未实现。
 
-- [ ] **步骤 6: 小程序创建任务后请求订阅授权**
+- [x] **步骤 6: 小程序创建任务后请求订阅授权**
 
   修改 `apps/wechat-miniapp/miniprogram/config/env.ts`:
 
@@ -195,7 +195,7 @@
 
   预期: 通过。
 
-- [ ] **步骤 7: 结果页增加安全分享入口**
+- [x] **步骤 7: 结果页增加安全分享入口**
 
   修改 `apps/wechat-miniapp/miniprogram/pages/render-result/index.ts`:
 
@@ -224,7 +224,7 @@
 
   预期: 通过。
 
-- [ ] **步骤 8: 验证 W7 全链路**
+- [x] **步骤 8: 验证 W7 全链路**
 
   执行:
 
@@ -243,7 +243,7 @@
 
   预期: 全部通过。
 
-- [ ] **步骤 9: 更新计划和进度文档**
+- [x] **步骤 9: 更新计划和进度文档**
 
   验证通过后:
 

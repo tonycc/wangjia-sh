@@ -8,6 +8,7 @@ import {
   saveLatestRenderJob,
 } from "../../services/api";
 import { guardProtectedPage } from "../../services/session";
+import { requestRenderDoneSubscription } from "../../services/subscribe-message";
 
 type StyleView = StyleTemplate & {
   badge: string;
@@ -124,6 +125,7 @@ Page({
       });
 
       saveLatestRenderJob(job);
+      await requestRenderDoneSubscription();
       wx.navigateTo({
         url: `/pages/render-wait/index?jobId=${encodeURIComponent(job.id)}`,
       });

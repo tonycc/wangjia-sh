@@ -205,3 +205,84 @@ def test_process_render_job_task_runs_pipeline_in_eager_mode(
     assert job is not None
     assert job.status == RenderJobStatus.SUCCEEDED.value
     assert asset_count == 2
+
+
+def test_process_render_job_sends_subscribe_message_when_job_succeeds(
+    db_session: Session,
+    user: db_models.User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    job_id = create_render_job(db_session, user)
+    sent_messages: list[object] = []
+
+    class RecordingSubscribeMessageClient:
+        def send_render_done(self, message: object) -> None:
+            sent_messages.append(message)
+
+    monkeypatch.setattr(worker_tasks, "SessionLocal", lambda: db_session)
+    monkeypatch.setattr(
+        worker_tasks,
+        "build_subscribe_message_client",
+        lambda settings: RecordingSubscribeMessageClient(),
+    )
+    monkeypatch.setattr(
+        worker_tasks,
+        "get_settings",
+        lambda: Settings(
+            wechat_subscribe_message_enabled=True,
+            wechat_subscribe_template_render_done="template-render-done",
+        ),
+    )
+    celery_app.conf.task_always_eager = True
+    celery_app.conf.task_eager_propagates = True
+
+    try:
+        worker_tasks.process_render_job.delay(job_id)
+    finally:
+        celery_app.conf.task_always_eager = False
+        celery_app.conf.task_eager_propagates = False
+
+    assert len(sent_messages) == 1
+    message = sent_messages[0]
+    assert message.openid == user.openid
+    assert message.template_id == "template-render-done"
+    assert message.status == RenderJobStatus.SUCCEEDED.value
+    assert message.completed_scene_count == 2
+
+
+def test_process_render_job_skips_subscribe_message_when_disabled(
+    db_session: Session,
+    user: db_models.User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    job_id = create_render_job(db_session, user)
+    sent_messages: list[object] = []
+
+    class RecordingSubscribeMessageClient:
+        def send_render_done(self, message: object) -> None:
+            sent_messages.append(message)
+
+    monkeypatch.setattr(worker_tasks, "SessionLocal", lambda: db_session)
+    monkeypatch.setattr(
+        worker_tasks,
+        "build_subscribe_message_client",
+        lambda settings: None,
+    )
+    monkeypatch.setattr(
+        worker_tasks,
+        "get_settings",
+        lambda: Settings(
+            wechat_subscribe_message_enabled=False,
+            wechat_subscribe_template_render_done="template-render-done",
+        ),
+    )
+    celery_app.conf.task_always_eager = True
+    celery_app.conf.task_eager_propagates = True
+
+    try:
+        worker_tasks.process_render_job.delay(job_id)
+    finally:
+        celery_app.conf.task_always_eager = False
+        celery_app.conf.task_eager_propagates = False
+
+    assert sent_messages == []

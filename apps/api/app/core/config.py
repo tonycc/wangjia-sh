@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     wechat_app_id: str | None = None
     wechat_app_secret: str | None = None
     wechat_mock_mode: bool = True
+    wechat_subscribe_message_enabled: bool = False
+    wechat_subscribe_template_render_done: str | None = None
 
     model_config = SettingsConfigDict(env_prefix="AI_INTERIOR_", env_file=".env")
 

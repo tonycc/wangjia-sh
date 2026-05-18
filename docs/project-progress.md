@@ -28,7 +28,7 @@ Web 管理端不再补做高保真原型，后续实现直接按技术架构使�
 
 ## 微信端全功能计划
 
-状态: 任务 W1、任务 W2、任务 W3、任务 W4、任务 W4.5、任务 W5 和任务 W6 已完成；任务 W7 订阅消息与分享能力已创建任务级实施计划，准备进入实现。
+状态: 任务 W1、任务 W2、任务 W3、任务 W4、任务 W4.5、任务 W5、任务 W6 和任务 W7 已完成；下一项为任务 W8 微信端发布验证与开发者工具验收。
 
 任务 W1 已完成内容:
 
@@ -190,13 +190,32 @@ npm --prefix apps/wechat-miniapp run lint
 git diff --check
 ```
 
-任务 W7 当前计划:
+任务 W7 已完成内容:
 
 - 已创建任务级实施计划 `docs/superpowers/plans/260518-task-W7-订阅消息与分享能力-implementation-plan.md`，并在微信端全功能计划中关联。
-- 本任务将补齐后端渲染完成订阅消息发送边界、worker 完成后提醒、小程序创建任务后请求订阅授权，以及结果页安全分享入口。
-- 本任务不修改数据库结构，不新增 HTTP API 契约；分享路径固定到首页，不携带内部任务或用户标识。
+- 已新增后端微信订阅消息发送边界和 mock client，测试不访问真实微信网络。
+- 已新增订阅消息配置项和 `.env.example` 占位，不提交真实模板 ID。
+- worker 在渲染任务进入 `SUCCEEDED` 或 `PARTIAL_READY` 后会尝试发送渲染完成提醒；发送失败只记录日志，不影响渲染任务状态。
+- 小程序创建渲染任务和重新生成任务后会请求渲染完成订阅授权；用户拒绝或环境未配置时不阻断主流程。
+- 渲染结果页已新增微信分享入口，分享路径固定到首页，不携带内部任务 ID、用户 ID、openid、session token 或接口路径。
+- 已扩展小程序项目配置和 UI 契约校验，覆盖订阅配置、授权封装、创建任务后授权调用和结果页安全分享。
 
-下一步: 确认 W7 任务级实施计划后，开始实现订阅消息与分享能力。
+任务 W7 验证已通过:
+
+```sh
+cd apps/api
+uv run pytest tests/integrations/test_wechat_subscribe_message.py -v
+uv run pytest tests/workers/test_mock_render_pipeline.py -v
+uv run ruff check app tests
+cd ../..
+npm --prefix apps/wechat-miniapp run validate:project
+npm --prefix apps/wechat-miniapp run validate:ui
+npm --prefix apps/wechat-miniapp run typecheck
+npm --prefix apps/wechat-miniapp run lint
+git diff --check
+```
+
+下一步: 创建任务 W8 任务级实施计划，开始微信端发布验证与开发者工具验收。
 
 ## 任务状态摘要
 

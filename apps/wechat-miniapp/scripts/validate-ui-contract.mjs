@@ -77,6 +77,7 @@ const requiredPageSnippets = {
     "任务仍在生成",
     "点击图片预览",
     "咨询设计师，优化方案",
+    "分享效果图",
     "重新选择户型",
     "重新选择风格",
     "重新生成",
@@ -254,6 +255,37 @@ if (!phoneBindScript.includes("bindWechatPhone")) {
 const leadSubmitScript = readText("miniprogram/pages/lead-submit/index.ts");
 if (leadSubmitScript.includes("13800000000")) {
   failures.push("咨询提交页脚本不应默认使用固定测试手机号");
+}
+
+const styleSelectScript = readText("miniprogram/pages/style-select/index.ts");
+const subscribeMessageScriptPath = "miniprogram/services/subscribe-message.ts";
+if (!existsSync(join(root, subscribeMessageScriptPath))) {
+  failures.push("小程序缺少订阅消息授权封装");
+} else {
+  const subscribeMessageScript = readText(subscribeMessageScriptPath);
+  if (!subscribeMessageScript.includes("wx.requestSubscribeMessage")) {
+    failures.push("订阅消息授权封装缺少 wx.requestSubscribeMessage");
+  }
+}
+if (!styleSelectScript.includes("requestRenderDoneSubscription")) {
+  failures.push("选择风格页创建任务后应请求渲染完成订阅授权");
+}
+
+const renderResultMarkup = readText("miniprogram/pages/render-result/index.wxml");
+const renderResultScript = readText("miniprogram/pages/render-result/index.ts");
+if (!renderResultMarkup.includes('open-type="share"')) {
+  failures.push("渲染结果页缺少微信分享按钮");
+}
+if (!renderResultScript.includes("onShareAppMessage")) {
+  failures.push("渲染结果页脚本缺少 onShareAppMessage");
+}
+const shareFunctionMatch = renderResultScript.match(/onShareAppMessage\(\)[\s\S]*?return\s*\{[\s\S]*?\};/);
+if (shareFunctionMatch) {
+  for (const snippet of ["jobId", "user_id", "openid", "session_token"]) {
+    if (shareFunctionMatch[0].includes(snippet)) {
+      failures.push(`渲染结果页分享函数不应包含敏感路径或身份片段: ${snippet}`);
+    }
+  }
 }
 
 if (failures.length > 0) {

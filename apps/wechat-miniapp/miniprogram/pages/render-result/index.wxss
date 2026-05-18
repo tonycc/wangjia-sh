@@ -112,6 +112,11 @@
   opacity: 0.88;
 }
 
+.share-button {
+  color: #0f5c45;
+  font-weight: 700;
+}
+
 .asset-room {
   position: absolute;
   left: 10rpx;
