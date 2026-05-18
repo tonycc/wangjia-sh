@@ -515,9 +515,9 @@
 
 ### 任务 W6: 咨询转化闭环与重复提交保护
 
-状态: 未开始（下一项）
+状态: 进行中
 
-任务级实施计划: 未创建
+任务级实施计划: [260518-task-W6-咨询转化闭环与重复提交保护-implementation-plan.md](260518-task-W6-咨询转化闭环与重复提交保护-implementation-plan.md)
 
 **文件:**
 
@@ -525,13 +525,19 @@
 - 修改: `apps/api/app/domains/leads/router.py`
 - 修改: `apps/api/app/domains/leads/schemas.py`
 - 新增或修改: `apps/api/tests/api/test_lead_routes.py`
+- 修改: `apps/api/tests/api/test_openapi_contract.py`
 - 生成: `packages/api-client/openapi.json`
 - 生成: `packages/api-client/src/generated/schema.d.ts`
+- 修改: `apps/wechat-miniapp/miniprogram/services/api.ts`
+- 修改: `apps/wechat-miniapp/miniprogram/services/session.ts`
+- 修改: `apps/wechat-miniapp/miniprogram/pages/phone-bind/index.ts`
 - 修改: `apps/wechat-miniapp/miniprogram/pages/lead-submit/index.ts`
 - 修改: `apps/wechat-miniapp/miniprogram/pages/lead-submit/index.wxml`
 - 修改: `apps/wechat-miniapp/miniprogram/pages/lead-submit/index.wxss`
 - 新增: `apps/wechat-miniapp/miniprogram/pages/lead-success/*`
 - 修改: `apps/wechat-miniapp/miniprogram/app.json`
+- 修改: `apps/wechat-miniapp/scripts/validate-project-config.mjs`
+- 修改: `apps/wechat-miniapp/scripts/validate-ui-contract.mjs`
 
 - [ ] **步骤 1: 后端增加重复线索保护测试**
 
