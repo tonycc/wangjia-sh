@@ -128,7 +128,8 @@ git diff --check
 - 已在 `app.json` 配置底部 `首页 / 任务 / 我的` tab。
 - 已复用 `pages/plan-search/index` 作为首页 tab，复用 W4 `pages/task-list/index` 作为任务 tab。
 - 已新增 `pages/profile/index` 我的页面，展示账号状态、手机号状态、协议入口、隐私政策入口和退出登录。
-- 已新增本地 tabBar 图标资源，不引用远程地址。
+- 已新增本地 PNG tabBar 图标资源，不引用远程地址。
+- 已修复微信开发者工具不支持 tabBar SVG 图标的问题，并将项目校验扩展为只允许 `.png`、`.jpg`、`.jpeg`。
 - 已将登录后、手机号绑定后、结果页、等待页、任务详情页和咨询成功后的 tab 页跳转调整为 `wx.switchTab`。
 - 已补充 `validate-project-config.mjs` 和 `validate-ui-contract.mjs` 对 tabBar、profile 页面和 tab 文案的校验。
 

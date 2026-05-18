@@ -34,6 +34,7 @@ const requiredTabPages = [
   "pages/task-list/index",
   "pages/profile/index",
 ];
+const allowedTabIconExtensions = new Set([".png", ".jpg", ".jpeg"]);
 
 function readText(filePath) {
   return readFileSync(filePath, "utf8");
@@ -122,6 +123,11 @@ if (!appJson.tabBar || !Array.isArray(appJson.tabBar.list)) {
       const iconPath = path.join(miniprogramRoot, item[field]);
       if (!existsSync(iconPath)) {
         errors.push(`tabBar 图标不存在: ${item[field]}`);
+      }
+
+      const extension = path.extname(item[field]).toLowerCase();
+      if (!allowedTabIconExtensions.has(extension)) {
+        errors.push(`tabBar 图标格式不支持: ${item[field]}，仅支持 .png、.jpg、.jpeg`);
       }
     }
   }

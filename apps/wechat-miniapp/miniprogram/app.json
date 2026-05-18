@@ -28,20 +28,20 @@
       {
         "pagePath": "pages/plan-search/index",
         "text": "首页",
-        "iconPath": "assets/tabbar/home.svg",
-        "selectedIconPath": "assets/tabbar/home-active.svg"
+        "iconPath": "assets/tabbar/home.png",
+        "selectedIconPath": "assets/tabbar/home-active.png"
       },
       {
         "pagePath": "pages/task-list/index",
         "text": "任务",
-        "iconPath": "assets/tabbar/tasks.svg",
-        "selectedIconPath": "assets/tabbar/tasks-active.svg"
+        "iconPath": "assets/tabbar/tasks.png",
+        "selectedIconPath": "assets/tabbar/tasks-active.png"
       },
       {
         "pagePath": "pages/profile/index",
         "text": "我的",
-        "iconPath": "assets/tabbar/profile.svg",
-        "selectedIconPath": "assets/tabbar/profile-active.svg"
+        "iconPath": "assets/tabbar/profile.png",
+        "selectedIconPath": "assets/tabbar/profile-active.png"
       }
     ]
   },
