@@ -52,6 +52,14 @@
 
     <div class="content-panel">
       <div class="panel-heading">
+        <div class="panel-title">户型结构预览</div>
+        <el-tag effect="plain" type="info">结构数据摘要</el-tag>
+      </div>
+      <StructurePreview :structure="job?.structure_snapshot ?? null" />
+    </div>
+
+    <div class="content-panel">
+      <div class="panel-heading">
         <div class="panel-title">重试失败场景</div>
         <div class="danger-note">操作边界: 只有失败场景展示重试按钮，成功场景不允许重复入队。</div>
       </div>
@@ -87,9 +95,30 @@
 
     <div class="content-panel">
       <div class="panel-heading">
-        <div class="panel-title">渲染资产</div>
+        <div class="panel-title">渲染结果预览</div>
         <el-tag effect="plain" type="info">外部请求只展示摘要</el-tag>
       </div>
+      <div v-if="assets.length > 0" class="asset-preview-grid">
+        <div v-for="asset in assets" :key="asset.id" class="asset-preview-item">
+          <el-image
+            v-if="isPreviewableImage(asset.image_url)"
+            :src="asset.image_url"
+            class="asset-preview-image"
+            fit="cover"
+            lazy
+          />
+          <div v-else class="asset-preview-placeholder">
+            <span>图片预览不可用</span>
+            <small>{{ getAssetUrlScheme(asset.image_url) }}</small>
+          </div>
+          <div class="asset-preview-meta">
+            <span>{{ asset.width }} × {{ asset.height }}</span>
+            <strong>{{ asset.provider_request_id || "无外部请求 ID" }}</strong>
+          </div>
+        </div>
+      </div>
+      <div v-else class="asset-empty muted">暂无可预览的渲染结果。</div>
+      <div class="asset-table-title">资产明细</div>
       <el-table :data="assets" empty-text="暂无资产" stripe class="data-table">
         <el-table-column label="资产 ID" min-width="220">
           <template #default="{ row }">
@@ -126,6 +155,7 @@ import {
   type RenderJobStatus,
   type RenderSceneStatus,
 } from "../../api/client";
+import StructurePreview from "./structure-preview.vue";
 
 const props = defineProps<{
   jobId: string;
@@ -196,6 +226,15 @@ function goBack(): void {
   void router.push("/render-jobs");
 }
 
+function isPreviewableImage(imageUrl: string): boolean {
+  return /^(https?:\/\/|data:image\/|\/)/.test(imageUrl);
+}
+
+function getAssetUrlScheme(imageUrl: string): string {
+  const [scheme] = imageUrl.split(":");
+  return scheme && scheme !== imageUrl ? `${scheme}://` : "未返回 URL";
+}
+
 async function loadJob(): Promise<void> {
   errorMessage.value = "";
 
@@ -236,5 +275,74 @@ onMounted(() => {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
+}
+
+.asset-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.asset-preview-item {
+  min-width: 0;
+  overflow: hidden;
+  background: #f8faf7;
+  border: 1px solid #dde5d9;
+  border-radius: 8px;
+}
+
+.asset-preview-image,
+.asset-preview-placeholder {
+  display: block;
+  width: 100%;
+  height: 152px;
+}
+
+.asset-preview-placeholder {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 8px;
+  color: #667166;
+  font-size: 13px;
+}
+
+.asset-preview-placeholder small {
+  color: #8a948c;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 11px;
+}
+
+.asset-preview-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  color: #667166;
+  font-size: 12px;
+}
+
+.asset-preview-meta strong {
+  min-width: 0;
+  overflow: hidden;
+  color: #202722;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.asset-empty {
+  margin-bottom: 16px;
+}
+
+.asset-table-title {
+  margin-bottom: 12px;
+  color: #202722;
+  font-size: 13px;
+  font-weight: 700;
 }
 </style>

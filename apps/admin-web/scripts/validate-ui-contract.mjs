@@ -40,7 +40,20 @@ const checks = [
   },
   {
     file: "src/views/render-jobs/detail.vue",
-    required: ["任务排查", "操作边界", "重试失败场景", "失败原因", "外部请求"],
+    required: [
+      "任务排查",
+      "操作边界",
+      "重试失败场景",
+      "失败原因",
+      "外部请求",
+      "户型结构预览",
+      "结构数据摘要",
+      "渲染结果预览",
+    ],
+  },
+  {
+    file: "src/views/render-jobs/structure-preview.vue",
+    required: ["空间", "墙体", "门窗", "结构件", "查看 mesh 原始快照"],
   },
   {
     file: "src/views/style-templates/index.vue",
@@ -53,6 +66,10 @@ const checks = [
   {
     file: "src/views/users/index.vue",
     required: ["用户运营", "openid 摘要", "剩余额度", "手机号脱敏"],
+  },
+  {
+    file: "vite.config.ts",
+    required: ["VITE_API_PROXY_TARGET", "proxy", "\"/api\"", "\"/local-storage\""],
   },
 ];
 
