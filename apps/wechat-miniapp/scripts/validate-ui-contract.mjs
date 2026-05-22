@@ -71,6 +71,20 @@ const requiredPageSnippets = {
     "匹配到",
     "下一步",
   ],
+  "miniprogram/pages/floorplan-confirm/index.wxml": [
+    "2D",
+    "3D",
+    "准确的空间名称生成的效果图精准度更高",
+    "选择空间名称",
+    "客餐厅",
+    "主卧",
+    "厨房",
+    "卫生间",
+    "下一步",
+    "关闭",
+    "panel-close-icon",
+    'wx:if="{{showRoomNamePanel}}"',
+  ],
   "miniprogram/pages/render-result/index.wxml": [
     "全部空间渲染完成",
     "部分空间渲染成功",
@@ -144,6 +158,7 @@ const coreScriptFiles = [
   "miniprogram/pages/login/index.ts",
   "miniprogram/pages/phone-bind/index.ts",
   "miniprogram/pages/plan-search/index.ts",
+  "miniprogram/pages/floorplan-confirm/index.ts",
   "miniprogram/pages/style-select/index.ts",
   "miniprogram/pages/render-wait/index.ts",
   "miniprogram/pages/render-result/index.ts",
@@ -254,6 +269,7 @@ if (!appJson.includes('"bottom-tab"')) {
 
 for (const file of [
   "miniprogram/pages/plan-search/index.wxml",
+  "miniprogram/pages/floorplan-confirm/index.wxml",
   "miniprogram/pages/style-select/index.wxml",
   "miniprogram/pages/render-wait/index.wxml",
   "miniprogram/pages/render-result/index.wxml",
@@ -287,6 +303,181 @@ if (leadSubmitScript.includes("13800000000")) {
 }
 
 const styleSelectScript = readText("miniprogram/pages/style-select/index.ts");
+const floorplanConfirmMarkup = readText("miniprogram/pages/floorplan-confirm/index.wxml");
+const floorplanConfirmScript = readText("miniprogram/pages/floorplan-confirm/index.ts");
+const floorplanConfirmStyle = readText("miniprogram/pages/floorplan-confirm/index.wxss");
+for (const snippet of ["forest-button", "next-step-button", "下一步"]) {
+  if (!floorplanConfirmMarkup.includes(snippet)) {
+    failures.push(`确认户型页下一步按钮缺少统一样式或文案: ${snippet}`);
+  }
+}
+for (const className of ["back-action", "confirm-action"]) {
+  if (new RegExp(`class="[^"]*\\b${className}\\b`).test(floorplanConfirmMarkup)) {
+    failures.push(`确认户型页不应保留旧底部操作按钮: ${className}`);
+  }
+}
+for (const snippet of ["showRoomNamePanel", "handleCloseRoomNamePanel"]) {
+  if (!floorplanConfirmScript.includes(snippet)) {
+    failures.push(`确认户型页缺少空间名称弹窗交互: ${snippet}`);
+  }
+}
+for (const snippet of ["createFloorplanSnapshot", "structure_snapshot", "rooms: []"]) {
+  if (!floorplanConfirmScript.includes(snippet)) {
+    failures.push(`确认户型页必须使用后端户型结构数据: ${snippet}`);
+  }
+}
+for (const snippet of ["onShow()", "this.data.plan", "void this.loadStructure(this.data.plan)"]) {
+  if (!floorplanConfirmScript.includes(snippet)) {
+    failures.push(`确认户型页显示时必须重新拉取后端 mesh 数据: ${snippet}`);
+  }
+}
+for (const snippet of [
+  "canvasTransformStyle",
+  "threeRotationX",
+  "threeRotationY",
+  "handleViewportTouchStart",
+  "handleViewportTouchMove",
+  "handleViewportTouchEnd",
+  "startSingleFingerRotation",
+  "startPinchZoom",
+  "updatePinchZoom",
+  "updateThreeRotation",
+  "THREE_TOUCH_PITCH_SENSITIVITY",
+]) {
+  if (!floorplanConfirmScript.includes(snippet)) {
+    failures.push(`确认户型页缺少触摸旋转缩放交互: ${snippet}`);
+  }
+}
+for (const snippet of ["startThreeRotationX", "startThreeRotationY", "deltaY"]) {
+  if (!floorplanConfirmScript.includes(snippet)) {
+    failures.push(`确认户型页 3D 视图必须支持多角度旋转: ${snippet}`);
+  }
+}
+for (const snippet of [
+  'bindtouchstart="handleViewportTouchStart"',
+  'catchtouchmove="handleViewportTouchMove"',
+  'bindtouchend="handleViewportTouchEnd"',
+  'bindtouchcancel="handleViewportTouchEnd"',
+]) {
+  if (!floorplanConfirmMarkup.includes(snippet)) {
+    failures.push(`确认户型页缺少触摸手势绑定: ${snippet}`);
+  }
+}
+for (const snippet of ["canvas-toolbar", "handleZoomIn", "handleZoomOut", "handleRotateLeft", "handleRotateRight"]) {
+  if (floorplanConfirmMarkup.includes(snippet) || floorplanConfirmScript.includes(snippet)) {
+    failures.push(`确认户型页不应保留按钮式旋转缩放控件: ${snippet}`);
+  }
+}
+for (const snippet of ["threejs-miniprogram", "createScopedThreejs", "renderThreeStructure"]) {
+  if (!floorplanConfirmScript.includes(snippet)) {
+    failures.push(`确认户型页缺少 Three.js 结构视图接入: ${snippet}`);
+  }
+}
+for (const snippet of ['type="webgl"', 'id="structure-webgl"', "structure-webgl"]) {
+  if (!floorplanConfirmMarkup.includes(snippet) && !floorplanConfirmStyle.includes(snippet)) {
+    failures.push(`确认户型页缺少 WebGL 3D 视图: ${snippet}`);
+  }
+}
+for (const snippet of ["roomContour", "styleText", "toRoomPoints", "buildGeometryBounds"]) {
+  if (!floorplanConfirmScript.includes(snippet)) {
+    failures.push(`确认户型页必须用后端 mesh 几何构造户型图: ${snippet}`);
+  }
+}
+for (const snippet of [
+  "wallSegments",
+  "openingSegments",
+  "structureElements",
+  "structureFaces",
+  "toWallSegments",
+  "toOpeningSegments",
+  "toStructureElements",
+  "toStructureFaces",
+  "Point3D",
+  "toProjectedStructureFace",
+]) {
+  if (!floorplanConfirmScript.includes(snippet)) {
+    failures.push(`确认户型页必须展示后端 mesh 结构构件: ${snippet}`);
+  }
+}
+for (const snippet of ["wall-line", "opening-line", "structure-element"]) {
+  if (!floorplanConfirmMarkup.includes(snippet) && !floorplanConfirmStyle.includes(snippet)) {
+    failures.push(`确认户型页结构图层缺少样式或标记: ${snippet}`);
+  }
+}
+for (const snippet of [
+  "structure-face",
+  "structure-face-wall",
+  "structure-face-opening",
+  "structure-face-pillar",
+  "structure-face-beam",
+]) {
+  if (!floorplanConfirmMarkup.includes(snippet) && !floorplanConfirmStyle.includes(snippet)) {
+    failures.push(`确认户型页 3D 结构视图缺少立体面片: ${snippet}`);
+  }
+}
+if (floorplanConfirmMarkup.includes("structure-room")) {
+  failures.push("确认户型页 3D 视图不应只渲染平面 structure-room");
+}
+for (const snippet of ["DEFAULT_ROOMS", "cloneRooms", "8.83㎡", "29.50㎡", "layoutClass"]) {
+  if (floorplanConfirmScript.includes(snippet)) {
+    failures.push(`确认户型页脚本不应保留静态空间数据: ${snippet}`);
+  }
+}
+const namePanelStyleMatch = floorplanConfirmStyle.match(/\.name-panel\s*\{[\s\S]*?\n\}/);
+if (!namePanelStyleMatch) {
+  failures.push("确认户型页缺少空间名称弹窗样式: .name-panel");
+} else {
+  for (const snippet of [
+    "bottom: 0;",
+    "left: 0;",
+    "right: 0;",
+    "border-radius: 28rpx 28rpx 0 0;",
+  ]) {
+    if (!namePanelStyleMatch[0].includes(snippet)) {
+      failures.push(`确认户型页空间名称弹窗未贴底: ${snippet}`);
+    }
+  }
+}
+const panelCloseStyleMatch = floorplanConfirmStyle.match(/\.panel-close\s*\{[\s\S]*?\n\}/);
+if (!panelCloseStyleMatch) {
+  failures.push("确认户型页缺少空间名称弹窗关闭按钮样式: .panel-close");
+} else {
+  for (const snippet of [
+    "position: absolute;",
+    "top: 22rpx;",
+    "right: 24rpx;",
+    "width: 44rpx;",
+    "height: 28rpx;",
+    "background: #f2f3f1;",
+    "border-radius: 999rpx;",
+  ]) {
+    if (!panelCloseStyleMatch[0].includes(snippet)) {
+      failures.push(`确认户型页关闭按钮未使用胶囊样式: ${snippet}`);
+    }
+  }
+}
+const panelCloseIconStyleMatch = floorplanConfirmStyle.match(/\.panel-close-icon\s*\{[\s\S]*?\n\}/);
+if (!panelCloseIconStyleMatch) {
+  failures.push("确认户型页缺少空间名称弹窗关闭图标样式: .panel-close-icon");
+} else {
+  for (const snippet of ["font-size: 18rpx;", "font-weight: 700;"]) {
+    if (!panelCloseIconStyleMatch[0].includes(snippet)) {
+      failures.push(`确认户型页关闭图标样式不符合胶囊按钮: ${snippet}`);
+    }
+  }
+}
+const apiServiceScript = readText("miniprogram/services/api.ts");
+for (const snippet of [
+  "今日免费生成次数已用完，请明天再试。",
+  "服务暂时不可用，请稍后再试。",
+]) {
+  if (!apiServiceScript.includes(snippet)) {
+    failures.push(`小程序 API 错误提示缺少用户友好文案: ${snippet}`);
+  }
+}
+if (apiServiceScript.includes("接口请求失败（")) {
+  failures.push("小程序 API 错误提示不应直接展示状态码式系统错误");
+}
 const subscribeMessageScriptPath = "miniprogram/services/subscribe-message.ts";
 if (!existsSync(join(root, subscribeMessageScriptPath))) {
   failures.push("小程序缺少订阅消息授权封装");

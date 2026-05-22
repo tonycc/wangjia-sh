@@ -5,6 +5,7 @@
     "pages/privacy-policy/index",
     "pages/phone-bind/index",
     "pages/plan-search/index",
+    "pages/floorplan-confirm/index",
     "pages/style-select/index",
     "pages/render-wait/index",
     "pages/render-result/index",

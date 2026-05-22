@@ -11,6 +11,7 @@ const appJsonPath = path.join(miniprogramRoot, "app.json");
 const appJson = JSON.parse(readFileSync(appJsonPath, "utf8"));
 const envConfigPath = path.join(miniprogramRoot, "config/env.ts");
 const apiServicePath = path.join(miniprogramRoot, "services/api.ts");
+const sessionServicePath = path.join(miniprogramRoot, "services/session.ts");
 const subscribeMessageServicePath = path.join(
   miniprogramRoot,
   "services/subscribe-message.ts",
@@ -20,6 +21,8 @@ const compilerPlugins = Array.isArray(projectConfig.setting?.useCompilerPlugins)
   ? projectConfig.setting.useCompilerPlugins
   : [];
 const hasTypescriptCompiler = compilerPlugins.includes("typescript");
+const hasRuntimeDependencies = existsSync(path.join(projectRoot, "package.json")) &&
+  Object.keys(JSON.parse(readFileSync(path.join(projectRoot, "package.json"), "utf8")).dependencies ?? {}).length > 0;
 const errors = [];
 const expectedPages = [
   "pages/login/index",
@@ -27,6 +30,7 @@ const expectedPages = [
   "pages/privacy-policy/index",
   "pages/phone-bind/index",
   "pages/plan-search/index",
+  "pages/floorplan-confirm/index",
   "pages/style-select/index",
   "pages/render-wait/index",
   "pages/render-result/index",
@@ -45,6 +49,7 @@ const publicPages = [
 ];
 const protectedPages = [
   "pages/plan-search/index",
+  "pages/floorplan-confirm/index",
   "pages/style-select/index",
   "pages/render-wait/index",
   "pages/render-result/index",
@@ -64,6 +69,7 @@ const releaseChecklistPath = path.join(
 );
 const bottomTabPages = [
   "pages/plan-search/index",
+  "pages/floorplan-confirm/index",
   "pages/style-select/index",
   "pages/render-wait/index",
   "pages/render-result/index",
@@ -89,7 +95,7 @@ function readText(filePath) {
 }
 
 function assertNoSensitiveSnippets(label, source) {
-  for (const snippet of ["AppSecret", "真实密钥", "13800000000", "session_token"]) {
+  for (const snippet of ["AppSecret", "真实密钥", "13800000000", "mock-session:", "wechat-session:"]) {
     if (source.includes(snippet)) {
       errors.push(`${label}: 不应包含敏感信息或固定测试数据 ${snippet}`);
     }
@@ -139,6 +145,22 @@ if (!appJsExists && appTsExists && !hasTypescriptCompiler) {
   errors.push("app.ts: 只有 .ts 小程序入口，但 project.config.json 未启用 typescript 编译插件");
 }
 
+if (hasRuntimeDependencies) {
+  const npmRelations = Array.isArray(projectConfig.setting?.packNpmRelationList)
+    ? projectConfig.setting.packNpmRelationList
+    : [];
+  const hasRootNpmRelation = npmRelations.some((relation) =>
+    relation?.packageJsonPath === "./package.json" &&
+      relation?.miniprogramNpmDistDir === "./miniprogram"
+  );
+
+  if (projectConfig.setting?.packNpmManually !== true || !hasRootNpmRelation) {
+    errors.push(
+      "project.config.json: 小程序运行时依赖位于项目根目录时必须启用手动 npm 构建映射",
+    );
+  }
+}
+
 if (!existsSync(envConfigPath)) {
   errors.push("config/env.ts: 缺少小程序环境配置文件");
 } else {
@@ -154,6 +176,9 @@ if (!existsSync(envConfigPath)) {
     if (!envConfig.includes(field)) {
       errors.push(`config/env.ts: 缺少环境配置字段 ${field}`);
     }
+  }
+  if (!envConfig.includes('wechatAuthMode: "mock"')) {
+    errors.push("config/env.ts: 本地默认登录模式必须使用 mock，避免开发环境误调真实微信登录接口");
   }
 }
 
@@ -177,6 +202,13 @@ if (existsSync(apiServicePath)) {
   const apiService = readText(apiServicePath);
   if (apiService.includes("http://127.0.0.1:8000")) {
     errors.push("services/api.ts: 不应硬编码 API base URL，请使用 config/env.ts");
+  }
+}
+
+if (existsSync(sessionServicePath)) {
+  const sessionService = readText(sessionServicePath);
+  if (!sessionService.includes("phone_bound: Boolean(phone) || session.phone_bound")) {
+    errors.push("services/session.ts: 绑定手机号后必须同步更新 phone_bound，避免守卫跳回绑定页");
   }
 }
 

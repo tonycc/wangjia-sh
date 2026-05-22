@@ -40,6 +40,7 @@ pnpm-debug.log*
 
 # WeChat Mini Program generated/local files
 apps/wechat-miniapp/miniprogram_npm/
+apps/wechat-miniapp/miniprogram/miniprogram_npm/
 apps/wechat-miniapp/project.private.config.json
 
 # Local runtime storage

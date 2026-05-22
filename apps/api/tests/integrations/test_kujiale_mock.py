@@ -1,5 +1,9 @@
+import json
+from pathlib import Path
+
 import pytest
 
+from app.integrations.kujiale import mock as kujiale_mock
 from app.integrations.kujiale.base import KujialeAdapter
 from app.integrations.kujiale.mock import MockKujialeAdapter
 from app.integrations.kujiale.schemas import (
@@ -55,6 +59,109 @@ def test_mock_get_structure_mesh_returns_provider_shaped_sections() -> None:
     assert mesh.wallProfile
     assert mesh.holeInfoList
     assert mesh.elementMeshInfoList
+    assert all("roomContour" in room for room in mesh.roomInfoList)
+    assert all("displayOrder" in room for room in mesh.roomInfoList)
+
+
+def test_mock_curved_wall_is_attached_to_left_wall() -> None:
+    adapter = MockKujialeAdapter()
+
+    mesh = adapter.get_structure_mesh("kjl-sz-sunshine-a2")
+    line_walls = [
+        wall["location"]
+        for wall in mesh.wallProfile
+        if wall.get("location", {}).get("tp") == "LS2"
+    ]
+    vertical_walls = [
+        wall
+        for wall in line_walls
+        if wall["p0"]["x"] == wall["p1"]["x"]
+    ]
+    left_wall = min(vertical_walls, key=lambda wall: wall["p0"]["x"])
+    left_wall_x = left_wall["p0"]["x"]
+    left_wall_min_y = min(left_wall["p0"]["y"], left_wall["p1"]["y"])
+    left_wall_max_y = max(left_wall["p0"]["y"], left_wall["p1"]["y"])
+    expected_center_y = (left_wall_min_y + left_wall_max_y) / 2
+    expected_radius = (left_wall_max_y - left_wall_min_y) / 2
+
+    arc_walls = [
+        wall["location"]
+        for wall in mesh.wallProfile
+        if wall.get("location", {}).get("tp") == "ARC2"
+    ]
+
+    assert arc_walls
+    for arc_wall in arc_walls:
+        assert arc_wall["circle"]["c"]["x"] == pytest.approx(left_wall_x)
+        assert arc_wall["circle"]["c"]["y"] == pytest.approx(expected_center_y)
+        assert arc_wall["circle"]["r"] == pytest.approx(expected_radius)
+
+
+def test_mock_meshes_are_loaded_from_external_json_file() -> None:
+    mesh_path = Path(kujiale_mock.__file__).with_name("mock_meshes.json")
+    source = Path(kujiale_mock.__file__).read_text(encoding="utf-8")
+
+    assert mesh_path.exists()
+    assert "MOCK_MESHES = {" not in source
+    json.loads(mesh_path.read_text(encoding="utf-8"))
+    loaded_meshes = kujiale_mock._load_mock_meshes()
+    assert sorted(loaded_meshes) == ["kjl-sz-sunshine-a2", "kjl-sz-sunshine-b1"]
+    assert all(mesh.roomInfoList for mesh in loaded_meshes.values())
+
+
+def test_mock_structure_mesh_reflects_json_file_updates(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    mesh_path = tmp_path / "mock_meshes.json"
+
+    def write_mesh(room_name: str) -> None:
+        mesh_path.write_text(
+            json.dumps(
+                {
+                    "dynamic-plan": {
+                        "plan_id": "dynamic-plan",
+                        "roomInfoList": [
+                            {
+                                "roomId": "room-1",
+                                "name": room_name,
+                                "roomType": "bedroom",
+                                "area": 8.0,
+                                "displayOrder": 0,
+                                "roomContour": {
+                                    "curves": [
+                                        {
+                                            "tp": "LS2",
+                                            "p0": {"x": 0, "y": 0},
+                                            "p1": {"x": 100, "y": 0},
+                                        },
+                                        {
+                                            "tp": "LS2",
+                                            "p0": {"x": 100, "y": 0},
+                                            "p1": {"x": 100, "y": 100},
+                                        },
+                                    ],
+                                },
+                            }
+                        ],
+                        "wallProfile": [],
+                        "holeInfoList": [],
+                        "elementMeshInfoList": [],
+                        "raw_snapshot_url": "mock://dynamic-plan/mesh.json",
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    monkeypatch.setattr(kujiale_mock, "MOCK_MESHES_PATH", mesh_path)
+    adapter = MockKujialeAdapter()
+
+    write_mesh("旧名称")
+    assert adapter.get_structure_mesh("dynamic-plan").roomInfoList[0]["name"] == "旧名称"
+
+    write_mesh("新名称")
+    assert adapter.get_structure_mesh("dynamic-plan").roomInfoList[0]["name"] == "新名称"
 
 
 def test_mock_raises_key_error_for_unknown_plan_id() -> None:
