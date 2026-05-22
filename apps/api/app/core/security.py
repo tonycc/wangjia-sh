@@ -3,6 +3,7 @@ from typing import Annotated, Literal
 from fastapi import Depends, Header, HTTPException, status
 
 from app.core.config import Settings, get_settings
+from app.core.tenancy import TenantContext, get_default_tenant_context
 
 SessionTokenKind = Literal["mock", "wechat"]
 
@@ -34,10 +35,12 @@ def get_current_user_id(
 def require_admin_token(
     settings: Annotated[Settings, Depends(get_settings)],
     authorization: Annotated[str | None, Header(alias="Authorization")] = None,
-) -> None:
+) -> TenantContext:
     token = _extract_bearer_token(authorization)
     if token is None or token != settings.admin_api_token:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
+
+    return get_default_tenant_context()
 
 
 def _extract_bearer_token(authorization: str | None) -> str | None:
