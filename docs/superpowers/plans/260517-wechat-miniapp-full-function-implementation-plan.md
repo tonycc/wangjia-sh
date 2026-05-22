@@ -639,7 +639,7 @@
 
 ### 任务 W8: 微信端发布验证与开发者工具验收
 
-状态: 阻塞（待开发者工具手动验收）
+状态: 已完成
 
 任务级实施计划: [260518-task-W8-微信端发布验证与开发者工具验收-implementation-plan.md](260518-task-W8-微信端发布验证与开发者工具验收-implementation-plan.md)
 
@@ -696,7 +696,7 @@
   git diff --check
   ```
 
-- [ ] **步骤 5: 微信开发者工具手动验收**
+- [x] **步骤 5: 微信开发者工具手动验收**
 
   验收路径:
 
@@ -704,9 +704,161 @@
   登录 -> 协议确认 -> 手机号授权 -> 选择户型 -> 选择风格 -> 创建任务 -> 订阅提醒 -> 等待页 -> 离开后从任务中心恢复 -> 查看结果 -> 分享 -> 提交咨询 -> 成功页
   ```
 
-  当前状态: 自动验证已通过，开发者工具手动验收待用户确认。
+  当前状态: 自动验证已通过，开发者工具手动验收已由用户确认通过（2026-05-19）。
 
-  手动验收通过后，更新本文档、项目进度报告和所有任务级实施计划状态。
+  手动验收通过后，已更新本文档、项目进度报告和任务级实施计划状态。
+
+### 任务 W9: 户型确认与空间命名 UI
+
+状态: 已完成
+
+任务级实施计划: [260520-task-W9-户型确认与空间命名UI-implementation-plan.md](260520-task-W9-户型确认与空间命名UI-implementation-plan.md)
+
+设计文档: [2026-05-20-wechat-floorplan-confirm-space-naming-design.md](../specs/2026-05-20-wechat-floorplan-confirm-space-naming-design.md)
+
+**文件:**
+
+- 新增: `apps/wechat-miniapp/miniprogram/pages/floorplan-confirm/*`
+- 修改: `apps/wechat-miniapp/miniprogram/app.json`
+- 修改: `apps/wechat-miniapp/miniprogram/pages/plan-search/index.ts`
+- 修改: `apps/wechat-miniapp/scripts/validate-project-config.mjs`
+- 修改: `apps/wechat-miniapp/scripts/validate-ui-contract.mjs`
+
+- [x] **步骤 1: 确认产品设计**
+
+  已确认采用独立“确认户型”页。用户从选择户型进入该页，确认空间命名后再进入选择风格。
+
+- [x] **步骤 2: 明确空间命名交互**
+
+  用户选中空间后，在底部直接选择预设空间名称，不提供手工输入。
+
+- [x] **步骤 3: 新增设计文档和任务级计划**
+
+  已新增设计文档和任务级实施计划，并明确本任务不修改后端 API、OpenAPI、API client 或数据库。
+
+- [x] **步骤 4: 更新校验脚本形成红灯**
+
+  项目校验和 UI 契约校验需要覆盖新页面注册、页面守卫、底部导航和关键文案。
+
+- [x] **步骤 5: 新增确认户型页面**
+
+  新增 2D 户型结构、轻量 3D 结构预览、空间选择和名称选择器。
+
+- [x] **步骤 6: 串联选择户型到确认户型再到选择风格**
+
+  `plan-search` 下一步改为跳转确认户型页，确认页点击“确定”后进入 `style-select`。
+
+- [x] **步骤 7: 验证并同步状态**
+
+  执行小程序项目校验、UI 契约验证、类型检查、lint 和 `git diff --check`。验证通过后再更新 W9 状态和任务级计划状态。
+
+验证结果（2026-05-20）:
+
+- `npm --prefix apps/wechat-miniapp run validate:project`: 通过。
+- `npm --prefix apps/wechat-miniapp run validate:ui`: 通过。
+- `npm --prefix apps/wechat-miniapp run typecheck`: 通过。
+- `npm --prefix apps/wechat-miniapp run lint`: 通过。
+- `git diff --check`: 通过。
+
+### 任务 W9.1: 空间名称弹窗交互优化
+
+状态: 已完成
+
+任务级实施计划: [260520-task-W9.1-空间名称弹窗交互优化-implementation-plan.md](260520-task-W9.1-空间名称弹窗交互优化-implementation-plan.md)
+
+目标: 确认户型页默认不显示空间名称选择器，用户点击空间后才弹出名称选择窗口，并在弹窗右上角提供关闭按钮。
+
+- [x] 更新 UI 契约形成红灯。
+- [x] 调整确认户型页本地状态和弹窗关闭交互。
+- [x] 执行验证并同步任务状态。
+
+验证结果（2026-05-20）:
+
+- `npm --prefix apps/wechat-miniapp run validate:project`: 通过。
+- `npm --prefix apps/wechat-miniapp run validate:ui`: 通过。
+- `npm --prefix apps/wechat-miniapp run typecheck`: 通过。
+- `npm --prefix apps/wechat-miniapp run lint`: 通过。
+- `git diff --check`: 通过。
+
+### 任务 W9.2: 空间名称弹窗贴底
+
+状态: 已完成
+
+任务级实施计划: [260520-task-W9.2-空间名称弹窗贴底-implementation-plan.md](260520-task-W9.2-空间名称弹窗贴底-implementation-plan.md)
+
+目标: 将确认户型页空间名称选择弹窗贴在页面最底端，作为覆盖底部操作区的 bottom sheet。
+
+- [x] 更新 UI 契约形成红灯。
+- [x] 调整确认户型页弹窗样式。
+- [x] 执行验证并同步任务状态。
+
+验证结果（2026-05-20）:
+
+- `npm --prefix apps/wechat-miniapp run validate:project`: 通过。
+- `npm --prefix apps/wechat-miniapp run validate:ui`: 通过。
+- `npm --prefix apps/wechat-miniapp run typecheck`: 通过。
+- `npm --prefix apps/wechat-miniapp run lint`: 通过。
+- `git diff --check`: 通过。
+
+### 任务 W9.3: 空间名称弹窗关闭图标
+
+状态: 已完成
+
+任务级实施计划: [260520-task-W9.3-空间名称关闭图标-implementation-plan.md](260520-task-W9.3-空间名称关闭图标-implementation-plan.md)
+
+目标: 将确认户型页空间名称弹窗右上角关闭按钮改为更小的图标按钮，并固定在弹窗右上角。
+
+- [x] 更新 UI 契约形成红灯。
+- [x] 调整确认户型页关闭按钮结构和样式。
+- [x] 执行验证并同步任务状态。
+
+验证结果（2026-05-20）:
+
+- `npm --prefix apps/wechat-miniapp run validate:project`: 通过。
+- `npm --prefix apps/wechat-miniapp run validate:ui`: 通过。
+- `npm --prefix apps/wechat-miniapp run typecheck`: 通过。
+- `npm --prefix apps/wechat-miniapp run lint`: 通过。
+- `git diff --check`: 通过。
+
+### 任务 W9.4: 空间名称关闭胶囊样式
+
+状态: 已完成
+
+任务级实施计划: [260520-task-W9.4-空间名称关闭胶囊样式-implementation-plan.md](260520-task-W9.4-空间名称关闭胶囊样式-implementation-plan.md)
+
+目标: 将确认户型页空间名称弹窗右上角关闭按钮调整为浅灰横向胶囊样式，关闭图标居中展示。
+
+- [x] 更新 UI 契约形成红灯。
+- [x] 调整确认户型页关闭按钮胶囊样式。
+- [x] 执行验证并同步任务状态。
+
+验证结果（2026-05-20）:
+
+- `npm --prefix apps/wechat-miniapp run validate:project`: 通过。
+- `npm --prefix apps/wechat-miniapp run validate:ui`: 通过。
+- `npm --prefix apps/wechat-miniapp run typecheck`: 通过。
+- `npm --prefix apps/wechat-miniapp run lint`: 通过。
+- `git diff --check`: 通过。
+
+### 任务 W9.5: 空间名称关闭胶囊缩小
+
+状态: 已完成
+
+任务级实施计划: [260520-task-W9.5-空间名称关闭胶囊缩小-implementation-plan.md](260520-task-W9.5-空间名称关闭胶囊缩小-implementation-plan.md)
+
+目标: 缩小确认户型页空间名称弹窗右上角关闭胶囊，让按钮尺寸与关闭图标大小更匹配。
+
+- [x] 更新 UI 契约形成红灯。
+- [x] 调整确认户型页关闭胶囊尺寸。
+- [x] 执行验证并同步任务状态。
+
+验证结果（2026-05-20）:
+
+- `npm --prefix apps/wechat-miniapp run validate:project`: 通过。
+- `npm --prefix apps/wechat-miniapp run validate:ui`: 通过。
+- `npm --prefix apps/wechat-miniapp run typecheck`: 通过。
+- `npm --prefix apps/wechat-miniapp run lint`: 通过。
+- `git diff --check`: 通过。
 
 ## 5. 总体验证清单
 

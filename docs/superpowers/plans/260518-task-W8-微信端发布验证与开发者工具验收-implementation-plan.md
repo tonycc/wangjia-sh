@@ -1,6 +1,6 @@
 # 任务 W8: 微信端发布验证与开发者工具验收实施计划
 
-状态: 阻塞（待开发者工具手动验收）
+状态: 已完成
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -161,8 +161,8 @@
 
   因开发者工具里的真实微信能力需要人工确认，本步骤不伪造验收结果:
 
-  - 如果用户已在微信开发者工具完成 W8 手动验收并确认通过，则在本计划、主计划和 `docs/project-progress.md` 中记录“用户确认通过”及确认日期。
-  - 如果当前无法人工验收，则本计划只能记录“自动验证已通过，开发者工具手动验收待用户确认”，不得把手动验收标为已完成。
+  - 用户已在微信开发者工具完成 W8 手动验收并确认通过，本计划、微信端全功能计划和 `docs/project-progress.md` 已记录“用户确认通过”及确认日期。
+  - 当前不存在未确认的 W8 人工验收项。
   - 手动验收路径:
 
     ```text
@@ -174,10 +174,8 @@
   自动验证通过后:
 
   - 将本计划中已自动完成的步骤标为完成。
-  - 将 `docs/superpowers/plans/260517-wechat-miniapp-full-function-implementation-plan.md` 中 W8 状态更新为真实状态:
-    - 手动验收未确认时: `阻塞（待开发者工具手动验收）`。
-    - 手动验收已确认时: `已完成`。
-  - 在 `docs/project-progress.md` 记录自动验证结果、手动验收状态和下一步建议。
+  - 将 `docs/superpowers/plans/260517-wechat-miniapp-full-function-implementation-plan.md` 中 W8 状态更新为 `已完成`。
+  - 在 `docs/project-progress.md` 记录自动验证结果、手动验收通过状态和下一步建议。
 
 ## 验证方式
 
@@ -191,8 +189,8 @@
 ## 手动验收状态
 
 - 自动验证已通过。
-- 开发者工具手动验收待用户确认。
-- 当前不得将 W8 标记为 `已完成`，需用户按 `docs/runbooks/wechat-miniapp-release-checklist.md` 完成验收后再更新状态。
+- 开发者工具手动验收已由用户确认通过（2026-05-19）。
+- W8 已具备自动验证和人工验收闭环，可标记为 `已完成`。
 
 ## 风险与约束
 
