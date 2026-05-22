@@ -40,6 +40,7 @@ const STATUS_PROGRESS: Record<RenderJobStatus, number> = {
   FAILED: 100,
   PARTIAL_READY: 88,
   PLAN_RESOLVED: 34,
+  QUEUED: 54,
   RENDERING: 62,
   STRUCTURE_READY: 48,
   SUCCEEDED: 100,
@@ -88,6 +89,7 @@ function buildStageItems(status: RenderJobStatus): StageItem[] {
   const planDone = isAtLeast(status, [
     "PLAN_RESOLVED",
     "STRUCTURE_READY",
+    "QUEUED",
     "RENDERING",
     "PARTIAL_READY",
     "SUCCEEDED",
@@ -96,6 +98,7 @@ function buildStageItems(status: RenderJobStatus): StageItem[] {
   ]);
   const structureDone = isAtLeast(status, [
     "STRUCTURE_READY",
+    "QUEUED",
     "RENDERING",
     "PARTIAL_READY",
     "SUCCEEDED",

@@ -6,6 +6,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.core.config import Settings, get_settings
 from app.db.base import Base
 from app.db.session import get_db_session
 from app.main import app
@@ -28,7 +29,11 @@ def client() -> Generator[TestClient, None, None]:
         finally:
             session.close()
 
+    def override_settings() -> Settings:
+        return Settings(wechat_mock_mode=True)
+
     app.dependency_overrides[get_db_session] = override_db_session
+    app.dependency_overrides[get_settings] = override_settings
     try:
         yield TestClient(app)
     finally:
@@ -39,6 +44,10 @@ def wechat_login(client: TestClient, code: str = "login-code-001") -> dict:
     response = client.post("/api/v1/auth/wechat-login", json={"code": code})
     assert response.status_code == 200
     return response.json()
+
+
+def user_auth_headers(session: dict) -> dict[str, str]:
+    return {"Authorization": f"Bearer {session['session_token']}"}
 
 
 def test_wechat_login_route_returns_user_id_session_token_and_phone_state(
@@ -78,7 +87,7 @@ def test_bind_wechat_phone_route_uses_mock_user_header(client: TestClient) -> No
 
     response = client.post(
         "/api/v1/users/me/phone/wechat",
-        headers={"X-Mock-User-Id": session["user_id"]},
+        headers=user_auth_headers(session),
         json={"code": "phone-code-001"},
     )
 
@@ -86,7 +95,7 @@ def test_bind_wechat_phone_route_uses_mock_user_header(client: TestClient) -> No
     payload = response.json()
     assert payload["id"] == session["user_id"]
     assert payload["openid"] == "mock-openid-001"
-    assert payload["phone"] == "13800000000"
+    assert payload["phone"] == "138****0000"
 
 
 def test_bind_wechat_phone_route_returns_400_when_code_exchange_fails(
@@ -96,7 +105,7 @@ def test_bind_wechat_phone_route_returns_400_when_code_exchange_fails(
 
     response = client.post(
         "/api/v1/users/me/phone/wechat",
-        headers={"X-Mock-User-Id": session["user_id"]},
+        headers=user_auth_headers(session),
         json={"code": "phone-code-fail"},
     )
 

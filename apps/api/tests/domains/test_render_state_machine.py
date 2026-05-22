@@ -13,7 +13,8 @@ from app.domains.rendering.state_machine import (
     [
         (RenderJobStatus.CREATED, RenderJobStatus.PLAN_RESOLVED),
         (RenderJobStatus.PLAN_RESOLVED, RenderJobStatus.STRUCTURE_READY),
-        (RenderJobStatus.STRUCTURE_READY, RenderJobStatus.RENDERING),
+        (RenderJobStatus.STRUCTURE_READY, RenderJobStatus.QUEUED),
+        (RenderJobStatus.QUEUED, RenderJobStatus.RENDERING),
         (RenderJobStatus.RENDERING, RenderJobStatus.PARTIAL_READY),
         (RenderJobStatus.RENDERING, RenderJobStatus.SUCCEEDED),
         (RenderJobStatus.RENDERING, RenderJobStatus.FAILED),
@@ -22,6 +23,7 @@ from app.domains.rendering.state_machine import (
         (RenderJobStatus.CREATED, RenderJobStatus.EXPIRED),
         (RenderJobStatus.PLAN_RESOLVED, RenderJobStatus.EXPIRED),
         (RenderJobStatus.STRUCTURE_READY, RenderJobStatus.EXPIRED),
+        (RenderJobStatus.QUEUED, RenderJobStatus.EXPIRED),
         (RenderJobStatus.RENDERING, RenderJobStatus.EXPIRED),
         (RenderJobStatus.PARTIAL_READY, RenderJobStatus.EXPIRED),
     ],

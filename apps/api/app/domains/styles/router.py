@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.security import require_admin_token
 from app.db.session import get_db_session
 from app.domains.styles.schemas import StyleTemplate, UpdateStyleTemplateRequest
 from app.domains.styles.service import StyleTemplateNotFoundError, StyleTemplateService
@@ -28,6 +29,7 @@ def update_style_template(
     template_id: str,
     request: UpdateStyleTemplateRequest,
     service: Annotated[StyleTemplateService, Depends(get_style_template_service)],
+    _admin: Annotated[None, Depends(require_admin_token)] = None,
 ) -> StyleTemplate:
     try:
         return service.update_template(template_id, request)

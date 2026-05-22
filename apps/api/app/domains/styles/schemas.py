@@ -1,9 +1,17 @@
+from enum import StrEnum
+
 from pydantic import BaseModel
+
+
+class StyleCode(StrEnum):
+    MODERN_MINIMAL = "modern_minimal"
+    WARM_WOOD = "warm_wood"
+    LIGHT_LUXURY = "light_luxury"
 
 
 class StyleTemplate(BaseModel):
     id: str
-    code: str
+    code: StyleCode
     name: str
     description: str
     enabled: bool

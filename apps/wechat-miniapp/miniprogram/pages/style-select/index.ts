@@ -1,5 +1,6 @@
 import type { FloorPlanSearchResult, QuotaSummary, StyleTemplate } from "../../services/api";
 import {
+  createIdempotencyKey,
   createRenderJob,
   getErrorMessage,
   getSelectedPlan,
@@ -54,6 +55,7 @@ function toStyleView(style: StyleTemplate): StyleView {
 
 Page({
   data: {
+    createJobIdempotencyKey: "",
     creating: false,
     errorMessage: "",
     loading: false,
@@ -100,6 +102,7 @@ Page({
 
   handleSelectStyle(event: WechatMiniprogram.TouchEvent) {
     this.setData({
+      createJobIdempotencyKey: "",
       selectedStyleId: String(event.currentTarget.dataset.styleId ?? ""),
     });
   },
@@ -113,18 +116,26 @@ Page({
       return;
     }
 
+    const idempotencyKey =
+      this.data.createJobIdempotencyKey || createIdempotencyKey("miniapp-create-render-job");
+
     this.setData({
+      createJobIdempotencyKey: idempotencyKey,
       creating: true,
       errorMessage: "",
     });
 
     try {
-      const job = await createRenderJob({
-        plan_id: plan.plan_id,
-        style_template_id: styleTemplateId,
-      });
+      const job = await createRenderJob(
+        {
+          plan_id: plan.plan_id,
+          style_template_id: styleTemplateId,
+        },
+        { idempotencyKey },
+      );
 
       saveLatestRenderJob(job);
+      this.setData({ createJobIdempotencyKey: "" });
       await requestRenderDoneSubscription();
       wx.navigateTo({
         url: `/pages/render-wait/index?jobId=${encodeURIComponent(job.id)}`,

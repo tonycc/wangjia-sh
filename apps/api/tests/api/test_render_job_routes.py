@@ -1,4 +1,5 @@
-from collections.abc import Generator
+from collections.abc import Callable, Generator
+from dataclasses import dataclass
 
 import pytest
 from fastapi.testclient import TestClient
@@ -6,14 +7,23 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.core.config import Settings, get_settings
 from app.db.base import Base
 from app.db.session import get_db_session
 from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
 from app.main import app
+from app.workers import tasks as worker_tasks
 
 
-@pytest.fixture
-def client() -> Generator[TestClient, None, None]:
+@dataclass
+class RenderJobRouteContext:
+    client: TestClient
+    session_factory: Callable[[], Session]
+
+
+def build_render_job_route_context(
+    settings: Settings | None = None,
+) -> RenderJobRouteContext:
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -29,9 +39,23 @@ def client() -> Generator[TestClient, None, None]:
         finally:
             session.close()
 
+    test_settings = settings or Settings(
+        daily_free_quota=1,
+        render_job_queue_backend="noop",
+    )
     app.dependency_overrides[get_db_session] = override_db_session
+    app.dependency_overrides[get_settings] = lambda: test_settings
+    return RenderJobRouteContext(
+        client=TestClient(app),
+        session_factory=session_factory,
+    )
+
+
+@pytest.fixture
+def client() -> Generator[TestClient, None, None]:
+    context = build_render_job_route_context()
     try:
-        yield TestClient(app)
+        yield context.client
     finally:
         app.dependency_overrides.clear()
 
@@ -45,14 +69,18 @@ def login(client: TestClient) -> dict:
     return response.json()
 
 
+def user_auth_headers(session: dict) -> dict[str, str]:
+    return {"Authorization": f"Bearer {session['session_token']}"}
+
+
 def create_render_job(
     client: TestClient,
-    user_id: str,
+    session: dict,
     plan_id: str = "kjl-sz-sunshine-a2",
 ) -> dict:
     response = client.post(
         "/api/v1/render-jobs",
-        headers={"X-Mock-User-Id": user_id},
+        headers=user_auth_headers(session),
         json={
             "plan_id": plan_id,
             "style_template_id": "style-modern-minimal",
@@ -67,14 +95,14 @@ def test_create_render_job_route_returns_initial_job_and_consumes_quota(
 ) -> None:
     session = login(client)
 
-    payload = create_render_job(client, session["user_id"])
+    payload = create_render_job(client, session)
     quota_response = client.get(
         "/api/v1/quotas/me/today",
-        headers={"X-Mock-User-Id": session["user_id"]},
+        headers=user_auth_headers(session),
     )
 
     assert payload["user_id"] == session["user_id"]
-    assert payload["status"] == RenderJobStatus.STRUCTURE_READY
+    assert payload["status"] == RenderJobStatus.QUEUED
     assert payload["floor_plan_snapshot"]["source_plan_id"] == "kjl-sz-sunshine-a2"
     assert payload["structure_snapshot"]["rooms"]
     assert payload["style_template"]["code"] == "modern_minimal"
@@ -92,22 +120,105 @@ def test_create_render_job_route_returns_initial_job_and_consumes_quota(
     assert quota_response.json()["remaining"] == 0
 
 
+def test_create_render_job_route_enqueues_celery_task_when_configured(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    context = build_render_job_route_context(
+        settings=Settings(render_job_queue_backend="celery"),
+    )
+    enqueued_job_ids: list[str] = []
+    monkeypatch.setattr(
+        worker_tasks.process_render_job,
+        "delay",
+        lambda job_id: enqueued_job_ids.append(job_id),
+    )
+
+    try:
+        session = login(context.client)
+        payload = create_render_job(context.client, session)
+    finally:
+        app.dependency_overrides.clear()
+
+    assert enqueued_job_ids == [payload["id"]]
+
+
+def test_create_render_job_route_runs_inline_pipeline_when_configured(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    settings = Settings(
+        render_job_queue_backend="inline",
+        object_storage_local_root=str(tmp_path),
+        object_storage_public_base_url="http://assets.test",
+    )
+    context = build_render_job_route_context(settings=settings)
+    monkeypatch.setattr(worker_tasks, "SessionLocal", context.session_factory)
+
+    try:
+        session = login(context.client)
+        payload = create_render_job(context.client, session)
+    finally:
+        app.dependency_overrides.clear()
+
+    assert payload["status"] == RenderJobStatus.SUCCEEDED
+    assert payload["completed_scene_count"] == 2
+    assert payload["failed_scene_count"] == 0
+    assert all(scene["status"] == RenderSceneStatus.SUCCEEDED for scene in payload["scenes"])
+    assert all(scene["assets"] for scene in payload["scenes"])
+
+
+def test_create_render_job_route_is_idempotent_with_idempotency_key(
+    client: TestClient,
+) -> None:
+    session = login(client)
+    headers = {
+        **user_auth_headers(session),
+        "Idempotency-Key": "miniapp-create-job-001",
+    }
+
+    first_response = client.post(
+        "/api/v1/render-jobs",
+        headers=headers,
+        json={
+            "plan_id": "kjl-sz-sunshine-a2",
+            "style_template_id": "style-modern-minimal",
+        },
+    )
+    second_response = client.post(
+        "/api/v1/render-jobs",
+        headers=headers,
+        json={
+            "plan_id": "kjl-sz-sunshine-a2",
+            "style_template_id": "style-modern-minimal",
+        },
+    )
+    quota_response = client.get(
+        "/api/v1/quotas/me/today",
+        headers=user_auth_headers(session),
+    )
+
+    assert first_response.status_code == 201
+    assert second_response.status_code == 201
+    assert second_response.json()["id"] == first_response.json()["id"]
+    assert quota_response.json()["used"] == 1
+
+
 def test_get_render_job_route_returns_created_job_for_owner(
     client: TestClient,
 ) -> None:
     session = login(client)
-    created = create_render_job(client, session["user_id"])
+    created = create_render_job(client, session)
 
     response = client.get(
         f"/api/v1/render-jobs/{created['id']}",
-        headers={"X-Mock-User-Id": session["user_id"]},
+        headers=user_auth_headers(session),
     )
 
     assert response.status_code == 200
     payload = response.json()
     assert payload["id"] == created["id"]
     assert payload["user_id"] == session["user_id"]
-    assert payload["status"] == RenderJobStatus.STRUCTURE_READY
+    assert payload["status"] == RenderJobStatus.QUEUED
 
 
 def test_render_job_routes_require_mock_user_header(client: TestClient) -> None:
@@ -124,12 +235,27 @@ def test_render_job_routes_require_mock_user_header(client: TestClient) -> None:
     assert get_response.status_code == 401
 
 
+def test_render_job_routes_reject_forged_mock_user_header(client: TestClient) -> None:
+    session = login(client)
+
+    response = client.post(
+        "/api/v1/render-jobs",
+        headers={"X-Mock-User-Id": session["user_id"]},
+        json={
+            "plan_id": "kjl-sz-sunshine-a2",
+            "style_template_id": "style-modern-minimal",
+        },
+    )
+
+    assert response.status_code == 401
+
+
 def test_get_render_job_route_returns_404_for_unknown_job(client: TestClient) -> None:
     session = login(client)
 
     response = client.get(
         "/api/v1/render-jobs/not-found",
-        headers={"X-Mock-User-Id": session["user_id"]},
+        headers=user_auth_headers(session),
     )
 
     assert response.status_code == 404
@@ -142,7 +268,7 @@ def test_create_render_job_route_returns_404_for_unknown_plan(
 
     response = client.post(
         "/api/v1/render-jobs",
-        headers={"X-Mock-User-Id": session["user_id"]},
+        headers=user_auth_headers(session),
         json={
             "plan_id": "not-found",
             "style_template_id": "style-modern-minimal",
@@ -152,19 +278,24 @@ def test_create_render_job_route_returns_404_for_unknown_plan(
     assert response.status_code == 404
 
 
-def test_create_render_job_route_returns_409_when_quota_exceeded(
-    client: TestClient,
-) -> None:
-    session = login(client)
-    create_render_job(client, session["user_id"])
-
-    response = client.post(
-        "/api/v1/render-jobs",
-        headers={"X-Mock-User-Id": session["user_id"]},
-        json={
-            "plan_id": "kjl-sz-sunshine-a2",
-            "style_template_id": "style-modern-minimal",
-        },
+def test_create_render_job_route_returns_409_when_quota_exceeded() -> None:
+    context = build_render_job_route_context(
+        Settings(render_job_queue_backend="noop", daily_free_quota=1)
     )
+    try:
+        session = login(context.client)
+        create_render_job(context.client, session)
+
+        response = context.client.post(
+            "/api/v1/render-jobs",
+            headers=user_auth_headers(session),
+            json={
+                "plan_id": "kjl-sz-sunshine-a2",
+                "style_template_id": "style-modern-minimal",
+            },
+        )
+    finally:
+        app.dependency_overrides.clear()
 
     assert response.status_code == 409
+    assert response.json()["detail"] == "今日免费生成次数已用完，请明天再试。"

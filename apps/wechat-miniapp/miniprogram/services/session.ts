@@ -68,6 +68,7 @@ export function saveSessionPhone(phone: string | null): void {
   writeStorage<StoredAuthSession>(SESSION_STORAGE_KEY, {
     ...session,
     phone,
+    phone_bound: Boolean(phone) || session.phone_bound,
     saved_at: session.saved_at ?? Date.now(),
   });
 }

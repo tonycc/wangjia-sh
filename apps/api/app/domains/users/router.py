@@ -1,9 +1,10 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
+from app.core.security import get_current_user_id, require_admin_token
 from app.db.session import get_db_session
 from app.domains.users.schemas import (
     AuthSession,
@@ -60,12 +61,10 @@ def wechat_login(
 def bind_phone(
     request: BindPhoneRequest,
     service: Annotated[UserService, Depends(get_user_service)],
-    mock_user_id: Annotated[str | None, Header(alias="X-Mock-User-Id")] = None,
+    current_user_id: Annotated[str, Depends(get_current_user_id)] = "",
 ) -> CurrentUser:
-    if mock_user_id is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
     try:
-        return service.bind_phone(mock_user_id, request.phone)
+        return service.bind_phone(current_user_id, request.phone)
     except UserNotFoundError as error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
 
@@ -75,10 +74,8 @@ def bind_wechat_phone(
     request: WechatPhoneBindRequest,
     service: Annotated[UserService, Depends(get_user_service)],
     wechat_client: Annotated[WechatClient, Depends(get_wechat_client)],
-    mock_user_id: Annotated[str | None, Header(alias="X-Mock-User-Id")] = None,
+    current_user_id: Annotated[str, Depends(get_current_user_id)] = "",
 ) -> CurrentUser:
-    if mock_user_id is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
     try:
         identity = wechat_client.exchange_phone_code(request.code)
     except WechatClientError as error:
@@ -87,11 +84,14 @@ def bind_wechat_phone(
             detail="手机号授权失败",
         ) from error
     try:
-        return service.bind_wechat_phone(mock_user_id, identity.phone)
+        return service.bind_wechat_phone(current_user_id, identity.phone)
     except UserNotFoundError as error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
 
 
 @router.get("/api/v1/admin/users", response_model=list[CurrentUser])
-def list_admin_users() -> list[CurrentUser]:
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED)
+def list_admin_users(
+    service: Annotated[UserService, Depends(get_user_service)],
+    _admin: Annotated[None, Depends(require_admin_token)] = None,
+) -> list[CurrentUser]:
+    return service.list_admin_users()

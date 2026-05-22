@@ -3,9 +3,11 @@ from collections.abc import Generator
 from types import SimpleNamespace
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core.config import Settings, get_settings
 from app.core.storage import StoragePathError, build_storage
 from app.core.storage_local import LocalStorage
 from app.core.storage_s3 import S3Storage
@@ -18,6 +20,7 @@ from app.domains.rendering.schemas import CreateRenderJobRequest
 from app.domains.rendering.service import NoopRenderJobQueue, RenderJobService
 from app.integrations.ai_render.mock import MockAiRenderAdapter
 from app.integrations.kujiale.mock import MockKujialeAdapter
+from app.main import app
 
 
 class FakeS3Client:
@@ -80,6 +83,54 @@ def test_local_storage_rejects_unsafe_paths(tmp_path) -> None:
     for unsafe_path in ["", "/absolute/path.json", "../escape.json", "safe/../escape.json"]:
         with pytest.raises(StoragePathError):
             storage.put_json(unsafe_path, {"unsafe": True})
+
+
+def test_local_storage_route_serves_files_from_configured_root(tmp_path) -> None:
+    stored = LocalStorage(
+        root=tmp_path,
+        public_base_url="http://testserver/local-storage",
+    ).put_bytes("renders/scene.jpg", "image/jpeg", b"fake-image")
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        object_storage_backend="local",
+        object_storage_local_root=str(tmp_path),
+        object_storage_public_base_url="http://testserver/local-storage",
+    )
+    try:
+        with TestClient(app) as client:
+            response = client.get(stored.url.removeprefix("http://testserver"))
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert response.content == b"fake-image"
+    assert response.headers["content-type"] == "image/jpeg"
+
+
+def test_local_storage_route_rejects_missing_unsafe_and_non_local_paths(tmp_path) -> None:
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        object_storage_backend="local",
+        object_storage_local_root=str(tmp_path),
+    )
+    try:
+        client = TestClient(app)
+        missing_response = client.get("/local-storage/not-found.jpg")
+        unsafe_response = client.get("/local-storage/../secret.txt")
+    finally:
+        app.dependency_overrides.clear()
+
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        object_storage_backend="s3",
+        object_storage_local_root=str(tmp_path),
+    )
+    try:
+        with TestClient(app) as client:
+            non_local_response = client.get("/local-storage/renders/scene.jpg")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert missing_response.status_code == 404
+    assert unsafe_response.status_code == 404
+    assert non_local_response.status_code == 404
 
 
 def test_s3_storage_puts_objects_and_generates_signed_urls() -> None:

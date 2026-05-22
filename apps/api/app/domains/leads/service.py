@@ -4,6 +4,8 @@ from uuid import uuid4
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
+from app.core.privacy import hash_phone, mask_phone
 from app.db import models as db_models
 from app.domains.leads.schemas import (
     ConsultLead,
@@ -48,6 +50,7 @@ class LeadService:
             floor_plan_snapshot_id=job.floor_plan_snapshot_id,
             style_template_id=job.style_template_id,
             phone=request.phone,
+            phone_hash=hash_phone(request.phone, get_settings().phone_hash_secret),
             contact_name=request.contact_name,
             city=request.city,
             note=request.note,
@@ -91,7 +94,7 @@ class LeadService:
             render_job_id=lead.render_job_id,
             plan_snapshot_id=lead.floor_plan_snapshot_id,
             style_template_id=lead.style_template_id,
-            phone=lead.phone,
+            phone=mask_phone(lead.phone),
             contact_name=lead.contact_name,
             city=lead.city,
             note=lead.note,

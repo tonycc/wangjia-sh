@@ -45,14 +45,18 @@ def login(client: TestClient, openid: str = "mock-openid-user-jobs-001") -> dict
     return response.json()
 
 
+def user_auth_headers(session: dict) -> dict[str, str]:
+    return {"Authorization": f"Bearer {session['session_token']}"}
+
+
 def create_render_job(
     client: TestClient,
-    user_id: str,
+    session: dict,
     plan_id: str = "kjl-sz-sunshine-a2",
 ) -> dict:
     response = client.post(
         "/api/v1/render-jobs",
-        headers={"X-Mock-User-Id": user_id},
+        headers=user_auth_headers(session),
         json={
             "plan_id": plan_id,
             "style_template_id": "style-modern-minimal",
@@ -72,11 +76,11 @@ def test_list_user_render_jobs_returns_current_user_jobs(
     client: TestClient,
 ) -> None:
     session = login(client)
-    created = create_render_job(client, session["user_id"])
+    created = create_render_job(client, session)
 
     response = client.get(
         "/api/v1/users/me/render-jobs",
-        headers={"X-Mock-User-Id": session["user_id"]},
+        headers=user_auth_headers(session),
     )
 
     assert response.status_code == 200
@@ -84,7 +88,7 @@ def test_list_user_render_jobs_returns_current_user_jobs(
     assert len(payload) == 1
     item = payload[0]
     assert item["id"] == created["id"]
-    assert item["status"] == RenderJobStatus.STRUCTURE_READY
+    assert item["status"] == RenderJobStatus.QUEUED
     assert item["floor_plan_snapshot"]["source_plan_id"] == "kjl-sz-sunshine-a2"
     assert item["style_template"]["code"] == "modern_minimal"
     assert item["completed_scene_count"] == 0
@@ -101,12 +105,12 @@ def test_list_user_render_jobs_does_not_return_other_users_jobs(
 ) -> None:
     user_a = login(client, "mock-openid-user-jobs-a")
     user_b = login(client, "mock-openid-user-jobs-b")
-    user_a_job = create_render_job(client, user_a["user_id"])
-    user_b_job = create_render_job(client, user_b["user_id"])
+    user_a_job = create_render_job(client, user_a)
+    user_b_job = create_render_job(client, user_b)
 
     response = client.get(
         "/api/v1/users/me/render-jobs",
-        headers={"X-Mock-User-Id": user_a["user_id"]},
+        headers=user_auth_headers(user_a),
     )
 
     assert response.status_code == 200
@@ -119,16 +123,16 @@ def test_list_user_render_jobs_supports_status_filter(
     client: TestClient,
 ) -> None:
     session = login(client)
-    created = create_render_job(client, session["user_id"])
+    created = create_render_job(client, session)
 
     matching_response = client.get(
         "/api/v1/users/me/render-jobs",
-        headers={"X-Mock-User-Id": session["user_id"]},
-        params={"status": RenderJobStatus.STRUCTURE_READY},
+        headers=user_auth_headers(session),
+        params={"status": RenderJobStatus.QUEUED},
     )
     failed_response = client.get(
         "/api/v1/users/me/render-jobs",
-        headers={"X-Mock-User-Id": session["user_id"]},
+        headers=user_auth_headers(session),
         params={"status": RenderJobStatus.FAILED},
     )
 

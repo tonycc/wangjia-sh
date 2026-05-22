@@ -54,3 +54,19 @@ def test_core_routes_declare_response_models() -> None:
         assert success_response is not None
         response_schema = success_response["content"]["application/json"]["schema"]
         assert schema_name in str(response_schema)
+
+
+def test_openapi_exposes_style_code_enum() -> None:
+    schema = app.openapi()
+
+    style_code_schema = schema["components"]["schemas"]["StyleCode"]
+    style_template_schema = schema["components"]["schemas"]["StyleTemplate"]
+
+    assert style_code_schema["enum"] == [
+        "modern_minimal",
+        "warm_wood",
+        "light_luxury",
+    ]
+    assert style_template_schema["properties"]["code"]["$ref"] == (
+        "#/components/schemas/StyleCode"
+    )

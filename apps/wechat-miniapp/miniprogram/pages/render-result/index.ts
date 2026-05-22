@@ -7,6 +7,7 @@ import {
   isRenderJobInProgress,
 } from "../../models/render";
 import {
+  createIdempotencyKey,
   createRenderJob,
   type FloorPlanSearchResult,
   getErrorMessage,
@@ -121,6 +122,7 @@ Page({
     previewUrls: [] as string[],
     primaryAsset: null as ResultAssetView | null,
     progressText: "等待结果",
+    regenerateIdempotencyKey: "",
     regenerating: false,
     resultAssets: [] as ResultAssetView[],
     resultNote: "等待任务结果同步",
@@ -247,18 +249,26 @@ Page({
       return;
     }
 
+    const idempotencyKey =
+      this.data.regenerateIdempotencyKey || createIdempotencyKey("miniapp-regenerate-render-job");
+
     this.setData({
       errorMessage: "",
+      regenerateIdempotencyKey: idempotencyKey,
       regenerating: true,
     });
 
     try {
-      const nextJob = await createRenderJob({
-        plan_id: job.floor_plan_snapshot.source_plan_id,
-        style_template_id: job.style_template.id,
-      });
+      const nextJob = await createRenderJob(
+        {
+          plan_id: job.floor_plan_snapshot.source_plan_id,
+          style_template_id: job.style_template.id,
+        },
+        { idempotencyKey },
+      );
 
       saveLatestRenderJob(nextJob);
+      this.setData({ regenerateIdempotencyKey: "" });
       await requestRenderDoneSubscription();
       wx.redirectTo({
         url: `/pages/render-wait/index?jobId=${encodeURIComponent(nextJob.id)}`,

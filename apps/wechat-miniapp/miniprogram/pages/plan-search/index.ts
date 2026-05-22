@@ -153,7 +153,7 @@ Page({
 
     saveSelectedPlan(plan);
     wx.navigateTo({
-      url: "/pages/style-select/index",
+      url: "/pages/floorplan-confirm/index",
     });
   },
 });

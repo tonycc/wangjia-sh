@@ -4,7 +4,7 @@ import {
   getSelectedPlan,
   submitConsultLead,
 } from "../../services/api";
-import { getSession, guardProtectedPage } from "../../services/session";
+import { guardProtectedPage } from "../../services/session";
 
 Page({
   data: {
@@ -24,14 +24,12 @@ Page({
 
     const latestJob = getLatestRenderJob();
     const selectedPlan = getSelectedPlan();
-    const session = getSession();
     const jobId = options.jobId ? decodeURIComponent(options.jobId) : latestJob?.id ?? "";
     const city = latestJob?.floor_plan_snapshot?.city ?? selectedPlan?.city ?? this.data.city;
 
     this.setData({
       city,
       jobId,
-      phone: session?.phone ?? "",
     });
 
     if (!jobId) {

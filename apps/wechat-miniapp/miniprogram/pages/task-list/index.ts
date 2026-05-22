@@ -38,6 +38,7 @@ const RUNNING_STATUSES: RenderJobStatus[] = [
   "CREATED",
   "PLAN_RESOLVED",
   "STRUCTURE_READY",
+  "QUEUED",
   "RENDERING",
 ];
 const DONE_STATUSES: RenderJobStatus[] = ["SUCCEEDED", "PARTIAL_READY"];

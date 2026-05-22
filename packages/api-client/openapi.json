@@ -138,7 +138,7 @@
         "operationId": "bind_phone_api_v1_users_me_phone_post",
         "parameters": [
           {
-            "name": "X-Mock-User-Id",
+            "name": "Authorization",
             "in": "header",
             "required": false,
             "schema": {
@@ -150,7 +150,7 @@
                   "type": "null"
                 }
               ],
-              "title": "X-Mock-User-Id"
+              "title": "Authorization"
             }
           }
         ],
@@ -197,7 +197,7 @@
         "operationId": "bind_wechat_phone_api_v1_users_me_phone_wechat_post",
         "parameters": [
           {
-            "name": "X-Mock-User-Id",
+            "name": "Authorization",
             "in": "header",
             "required": false,
             "schema": {
@@ -209,7 +209,7 @@
                   "type": "null"
                 }
               ],
-              "title": "X-Mock-User-Id"
+              "title": "Authorization"
             }
           }
         ],
@@ -254,17 +254,45 @@
         ],
         "summary": "List Admin Users",
         "operationId": "list_admin_users_api_v1_admin_users_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/CurrentUser"
                   },
-                  "type": "array",
                   "title": "Response List Admin Users Api V1 Admin Users Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -281,7 +309,7 @@
         "operationId": "get_my_today_quota_api_v1_quotas_me_today_get",
         "parameters": [
           {
-            "name": "X-Mock-User-Id",
+            "name": "Authorization",
             "in": "header",
             "required": false,
             "schema": {
@@ -293,7 +321,7 @@
                   "type": "null"
                 }
               ],
-              "title": "X-Mock-User-Id"
+              "title": "Authorization"
             }
           }
         ],
@@ -477,6 +505,22 @@
               "type": "string",
               "title": "Template Id"
             }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
           }
         ],
         "requestBody": {
@@ -522,7 +566,24 @@
         "operationId": "create_render_job_api_v1_render_jobs_post",
         "parameters": [
           {
-            "name": "X-Mock-User-Id",
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "Authorization",
             "in": "header",
             "required": false,
             "schema": {
@@ -534,7 +595,7 @@
                   "type": "null"
                 }
               ],
-              "title": "X-Mock-User-Id"
+              "title": "Authorization"
             }
           }
         ],
@@ -590,7 +651,7 @@
             }
           },
           {
-            "name": "X-Mock-User-Id",
+            "name": "Authorization",
             "in": "header",
             "required": false,
             "schema": {
@@ -602,7 +663,7 @@
                   "type": "null"
                 }
               ],
-              "title": "X-Mock-User-Id"
+              "title": "Authorization"
             }
           }
         ],
@@ -655,7 +716,7 @@
             }
           },
           {
-            "name": "X-Mock-User-Id",
+            "name": "Authorization",
             "in": "header",
             "required": false,
             "schema": {
@@ -667,7 +728,7 @@
                   "type": "null"
                 }
               ],
-              "title": "X-Mock-User-Id"
+              "title": "Authorization"
             }
           }
         ],
@@ -706,17 +767,45 @@
         ],
         "summary": "List Admin Render Jobs",
         "operationId": "list_admin_render_jobs_api_v1_admin_render_jobs_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/RenderJob"
                   },
-                  "type": "array",
                   "title": "Response List Admin Render Jobs Api V1 Admin Render Jobs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -739,6 +828,22 @@
             "schema": {
               "type": "string",
               "title": "Scene Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
             }
           }
         ],
@@ -784,7 +889,7 @@
             }
           },
           {
-            "name": "X-Mock-User-Id",
+            "name": "Authorization",
             "in": "header",
             "required": false,
             "schema": {
@@ -796,7 +901,7 @@
                   "type": "null"
                 }
               ],
-              "title": "X-Mock-User-Id"
+              "title": "Authorization"
             }
           }
         ],
@@ -906,6 +1011,22 @@
                 }
               ],
               "title": "Style Template Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
             }
           }
         ],
@@ -1539,6 +1660,7 @@
           "CREATED",
           "PLAN_RESOLVED",
           "STRUCTURE_READY",
+          "QUEUED",
           "RENDERING",
           "PARTIAL_READY",
           "SUCCEEDED",
@@ -1685,6 +1807,15 @@
         ],
         "title": "StructureSnapshot"
       },
+      "StyleCode": {
+        "type": "string",
+        "enum": [
+          "modern_minimal",
+          "warm_wood",
+          "light_luxury"
+        ],
+        "title": "StyleCode"
+      },
       "StyleTemplate": {
         "properties": {
           "id": {
@@ -1692,8 +1823,7 @@
             "title": "Id"
           },
           "code": {
-            "type": "string",
-            "title": "Code"
+            "$ref": "#/components/schemas/StyleCode"
           },
           "name": {
             "type": "string",

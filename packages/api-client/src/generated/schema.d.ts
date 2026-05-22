@@ -542,7 +542,7 @@ export interface components {
          * RenderJobStatus
          * @enum {string}
          */
-        RenderJobStatus: "CREATED" | "PLAN_RESOLVED" | "STRUCTURE_READY" | "RENDERING" | "PARTIAL_READY" | "SUCCEEDED" | "FAILED" | "EXPIRED";
+        RenderJobStatus: "CREATED" | "PLAN_RESOLVED" | "STRUCTURE_READY" | "QUEUED" | "RENDERING" | "PARTIAL_READY" | "SUCCEEDED" | "FAILED" | "EXPIRED";
         /** RenderScene */
         RenderScene: {
             /** Id */
@@ -595,12 +595,16 @@ export interface components {
             /** Raw Snapshot Url */
             raw_snapshot_url?: string | null;
         };
+        /**
+         * StyleCode
+         * @enum {string}
+         */
+        StyleCode: "modern_minimal" | "warm_wood" | "light_luxury";
         /** StyleTemplate */
         StyleTemplate: {
             /** Id */
             id: string;
-            /** Code */
-            code: string;
+            code: components["schemas"]["StyleCode"];
             /** Name */
             name: string;
             /** Description */
@@ -808,7 +812,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                "X-Mock-User-Id"?: string | null;
+                Authorization?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -843,7 +847,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                "X-Mock-User-Id"?: string | null;
+                Authorization?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -877,7 +881,9 @@ export interface operations {
     list_admin_users_api_v1_admin_users_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -892,13 +898,22 @@ export interface operations {
                     "application/json": components["schemas"]["CurrentUser"][];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     get_my_today_quota_api_v1_quotas_me_today_get: {
         parameters: {
             query?: never;
             header?: {
-                "X-Mock-User-Id"?: string | null;
+                Authorization?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -1012,7 +1027,9 @@ export interface operations {
     update_style_template_api_v1_admin_style_templates__template_id__patch: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path: {
                 template_id: string;
             };
@@ -1048,7 +1065,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                "X-Mock-User-Id"?: string | null;
+                "Idempotency-Key"?: string | null;
+                Authorization?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -1083,7 +1101,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                "X-Mock-User-Id"?: string | null;
+                Authorization?: string | null;
             };
             path: {
                 job_id: string;
@@ -1118,7 +1136,7 @@ export interface operations {
                 status?: components["schemas"]["RenderJobStatus"] | null;
             };
             header?: {
-                "X-Mock-User-Id"?: string | null;
+                Authorization?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -1148,7 +1166,9 @@ export interface operations {
     list_admin_render_jobs_api_v1_admin_render_jobs_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1163,12 +1183,23 @@ export interface operations {
                     "application/json": components["schemas"]["RenderJob"][];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     retry_render_scene_api_v1_admin_render_scenes__scene_id__retry_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path: {
                 scene_id: string;
             };
@@ -1200,7 +1231,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                "X-Mock-User-Id"?: string | null;
+                Authorization?: string | null;
             };
             path: {
                 job_id: string;
@@ -1241,7 +1272,9 @@ export interface operations {
                 date_to?: string | null;
                 style_template_id?: string | null;
             };
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };

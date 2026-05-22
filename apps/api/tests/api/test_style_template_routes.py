@@ -52,11 +52,16 @@ def test_list_style_templates_seeds_and_returns_enabled_templates(
     assert payload[0]["enabled"] is True
 
 
+def admin_auth_headers() -> dict[str, str]:
+    return {"Authorization": "Bearer local-admin-token"}
+
+
 def test_admin_can_disable_template_and_public_list_filters_it(
     client: TestClient,
 ) -> None:
     patch_response = client.patch(
         "/api/v1/admin/style-templates/style-warm-wood",
+        headers=admin_auth_headers(),
         json={"enabled": False},
     )
     list_response = client.get("/api/v1/style-templates")
@@ -75,6 +80,7 @@ def test_admin_update_style_template_returns_updated_template(
 ) -> None:
     response = client.patch(
         "/api/v1/admin/style-templates/style-light-luxury",
+        headers=admin_auth_headers(),
         json={
             "name": "柔光轻奢",
             "description": "更克制的轻奢表达。",
@@ -97,11 +103,23 @@ def test_admin_update_style_template_returns_updated_template(
     assert payload["prompt_config"]["lighting"] == "柔和层次光"
 
 
+def test_admin_update_style_template_requires_admin_token(
+    client: TestClient,
+) -> None:
+    response = client.patch(
+        "/api/v1/admin/style-templates/style-light-luxury",
+        json={"name": "柔光轻奢"},
+    )
+
+    assert response.status_code == 401
+
+
 def test_admin_update_style_template_returns_404_for_unknown_template(
     client: TestClient,
 ) -> None:
     response = client.patch(
         "/api/v1/admin/style-templates/not-found",
+        headers=admin_auth_headers(),
         json={"name": "不存在"},
     )
 

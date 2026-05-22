@@ -46,10 +46,27 @@ def test_bind_phone_updates_user_and_returns_current_user(db_session: Session) -
     session = service.mock_wechat_login("mock-openid-001")
 
     user = service.bind_phone(session.user_id, "13800000000")
+    stored = db_session.get(db_models.User, session.user_id)
 
     assert user.id == session.user_id
     assert user.openid == "mock-openid-001"
-    assert user.phone == "13800000000"
+    assert user.phone == "138****0000"
+    assert stored is not None
+    assert stored.phone == "13800000000"
+    assert stored.phone_hash
+    assert stored.phone_hash != "13800000000"
+
+
+def test_list_admin_users_returns_masked_phone(db_session: Session) -> None:
+    service = UserService(db_session=db_session)
+    session = service.mock_wechat_login("mock-openid-001")
+    service.bind_phone(session.user_id, "13800000000")
+
+    users = service.list_admin_users()
+
+    assert len(users) == 1
+    assert users[0].id == session.user_id
+    assert users[0].phone == "138****0000"
 
 
 def test_bind_phone_raises_not_found_for_unknown_user(db_session: Session) -> None:

@@ -16,7 +16,9 @@ ALLOWED_RENDER_JOB_TRANSITIONS = frozenset(
     {
         (RenderJobStatus.CREATED, RenderJobStatus.PLAN_RESOLVED),
         (RenderJobStatus.PLAN_RESOLVED, RenderJobStatus.STRUCTURE_READY),
+        (RenderJobStatus.STRUCTURE_READY, RenderJobStatus.QUEUED),
         (RenderJobStatus.STRUCTURE_READY, RenderJobStatus.RENDERING),
+        (RenderJobStatus.QUEUED, RenderJobStatus.RENDERING),
         (RenderJobStatus.RENDERING, RenderJobStatus.PARTIAL_READY),
         (RenderJobStatus.RENDERING, RenderJobStatus.SUCCEEDED),
         (RenderJobStatus.RENDERING, RenderJobStatus.FAILED),

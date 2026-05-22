@@ -10,6 +10,10 @@ type CreateRenderJobRequest =
 type RenderJobResponse =
   paths["/api/v1/render-jobs/{job_id}"]["get"]["responses"][200]["content"]["application/json"];
 
+interface CreateRenderJobOptions {
+  idempotencyKey?: string;
+}
+
 type CreateConsultLeadRequest =
   paths["/api/v1/render-jobs/{job_id}/leads"]["post"]["requestBody"]["content"]["application/json"];
 
@@ -24,11 +28,17 @@ export const apiClient = {
     });
   },
 
-  createRenderJob(body: CreateRenderJobRequest): Promise<RenderJobResponse> {
+  createRenderJob(
+    body: CreateRenderJobRequest,
+    options?: CreateRenderJobOptions,
+  ): Promise<RenderJobResponse> {
     return apiRequest<RenderJobResponse>({
       method: "POST",
       path: "/api/v1/render-jobs",
       body,
+      headers: options?.idempotencyKey
+        ? { "Idempotency-Key": options.idempotencyKey }
+        : undefined,
     });
   },
 

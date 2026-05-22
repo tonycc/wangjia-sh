@@ -1,20 +1,25 @@
+from datetime import UTC, datetime, timedelta
+from uuid import UUID
+
 import pytest
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
+from app.core.storage import StorageObject
 from app.db import models as db_models
 from app.db.base import Base
 from app.domains.floorplans.service import FloorPlanService
 from app.domains.quotas.service import QuotaService
 from app.domains.rendering.pipeline import RenderPipeline
+from app.domains.rendering.quality import BasicQualityChecker
 from app.domains.rendering.schemas import (
     CreateRenderJobRequest,
     RenderJobStatus,
     RenderSceneStatus,
 )
 from app.domains.rendering.service import NoopRenderJobQueue, RenderJobService
-from app.integrations.ai_render.base import AiRenderError, AiRenderRequest
+from app.integrations.ai_render.base import AiRenderError, AiRenderRequest, AiRenderResult
 from app.integrations.ai_render.mock import MockAiRenderAdapter
 from app.integrations.kujiale.mock import MockKujialeAdapter
 from app.workers import tasks as worker_tasks
@@ -174,6 +179,235 @@ def test_render_pipeline_marks_job_failed_when_all_scenes_fail(
     assert asset_count == 0
 
 
+def test_render_pipeline_stores_renderer_image_bytes_when_available(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    job_id = create_render_job(db_session, user)
+    stored_objects: list[tuple[str, str, bytes]] = []
+
+    class BytesRenderer:
+        def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
+            return AiRenderResult(
+                image_url=f"openai://images/{request.scene_id}",
+                image_bytes=b"real-image-bytes",
+                mime_type="image/png",
+                width=1024,
+                height=1024,
+                provider_request_id=f"openai-{request.scene_id}",
+            )
+
+    class RecordingStorage:
+        def put_json(self, path: str, data: object) -> StorageObject:
+            raise AssertionError("put_json should not be used by render pipeline")
+
+        def put_bytes(
+            self,
+            path: str,
+            content_type: str,
+            data: bytes,
+        ) -> StorageObject:
+            stored_objects.append((path, content_type, data))
+            return StorageObject(
+                path=path,
+                url=f"http://assets.test/{path}",
+                content_type=content_type,
+                size_bytes=len(data),
+            )
+
+        def signed_url(self, path: str, expires_seconds: int) -> str:
+            return f"http://assets.test/{path}"
+
+    pipeline = RenderPipeline(
+        db_session=db_session,
+        renderer=BytesRenderer(),
+        storage=RecordingStorage(),
+    )
+
+    pipeline.run(job_id)
+
+    assets = db_session.scalars(select(db_models.RenderAsset)).all()
+    scene_objects = [
+        stored_object for stored_object in stored_objects if "/scenes/" in stored_object[0]
+    ]
+
+    assert len(scene_objects) == 2
+    assert all(content_type == "image/png" for _, content_type, _ in scene_objects)
+    assert all(data == b"real-image-bytes" for _, _, data in scene_objects)
+    assert all(path.endswith(".png") for path, _, _ in scene_objects)
+    assert {asset.image_url for asset in assets} == {
+        f"http://assets.test/{path}" for path, _, _ in scene_objects
+    }
+
+
+def test_render_pipeline_uses_uuid_sized_asset_ids(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    job_id = create_render_job(db_session, user)
+    pipeline = RenderPipeline(db_session=db_session, renderer=MockAiRenderAdapter())
+
+    pipeline.run(job_id)
+
+    assets = db_session.scalars(select(db_models.RenderAsset)).all()
+
+    assert len(assets) == 2
+    assert all(len(asset.id) == 36 for asset in assets)
+    assert all(str(UUID(asset.id)) == asset.id for asset in assets)
+
+
+def test_render_pipeline_passes_stored_control_maps_to_renderer(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    job_id = create_render_job(db_session, user)
+    stored_objects: list[tuple[str, str, bytes]] = []
+    captured_requests: list[AiRenderRequest] = []
+
+    class CapturingRenderer:
+        def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
+            captured_requests.append(request)
+            return AiRenderResult(
+                image_url=f"openai://images/{request.scene_id}",
+                image_bytes=b"scene-image-bytes",
+                mime_type="image/png",
+                width=1024,
+                height=1024,
+                provider_request_id=f"openai-{request.scene_id}",
+            )
+
+    class RecordingStorage:
+        def put_json(self, path: str, data: object) -> StorageObject:
+            raise AssertionError("put_json should not be used by render pipeline")
+
+        def put_bytes(
+            self,
+            path: str,
+            content_type: str,
+            data: bytes,
+        ) -> StorageObject:
+            stored_objects.append((path, content_type, data))
+            return StorageObject(
+                path=path,
+                url=f"http://assets.test/{path}",
+                content_type=content_type,
+                size_bytes=len(data),
+            )
+
+        def signed_url(self, path: str, expires_seconds: int) -> str:
+            return f"http://assets.test/{path}?expires={expires_seconds}"
+
+    pipeline = RenderPipeline(
+        db_session=db_session,
+        renderer=CapturingRenderer(),
+        storage=RecordingStorage(),
+    )
+
+    pipeline.run(job_id)
+
+    control_map_paths = [
+        path for path, _, _ in stored_objects if "/control-maps/" in path
+    ]
+    assert control_map_paths == [
+        f"render-jobs/{job_id}/control-maps/room-mask.png",
+        f"render-jobs/{job_id}/control-maps/wall-lines.png",
+        f"render-jobs/{job_id}/control-maps/opening-overlay.png",
+    ]
+    assert len(captured_requests) == 2
+    for request in captured_requests:
+        assert [control_map.name for control_map in request.control_maps] == [
+            "room-mask",
+            "wall-lines",
+            "opening-overlay",
+        ]
+        assert [control_map.url for control_map in request.control_maps] == [
+            f"http://assets.test/{path}" for path in control_map_paths
+        ]
+        assert any(
+            "structural wall segment(s)" in constraint
+            for constraint in getattr(request, "layout_constraints", [])
+        )
+        assert any(
+            "Preserve opening layout" in constraint
+            for constraint in getattr(request, "layout_constraints", [])
+        )
+
+
+def test_render_pipeline_marks_scene_failed_when_quality_rejects_invalid_dimensions(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    job_id = create_render_job(db_session, user)
+
+    class TinyRenderer:
+        def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
+            return AiRenderResult(
+                image_url=f"mock://render-jobs/{request.job_id}/scenes/{request.scene_id}.jpg",
+                width=64,
+                height=64,
+                provider_request_id=f"tiny-{request.scene_id}",
+            )
+
+    pipeline = RenderPipeline(
+        db_session=db_session,
+        renderer=TinyRenderer(),
+        quality_checker=BasicQualityChecker(min_width=512, min_height=512),
+    )
+
+    pipeline.run(job_id)
+
+    job = db_session.get(db_models.RenderJob, job_id)
+    scenes = db_session.scalars(
+        select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == job_id)
+    ).all()
+    asset_count = db_session.scalar(select(func.count()).select_from(db_models.RenderAsset))
+
+    assert job is not None
+    assert job.status == RenderJobStatus.FAILED.value
+    assert asset_count == 0
+    assert [scene.status for scene in scenes] == [
+        RenderSceneStatus.FAILED.value,
+        RenderSceneStatus.FAILED.value,
+    ]
+    assert all("asset_dimensions_invalid" in scene.failure_reason for scene in scenes)
+
+
+def test_render_pipeline_marks_scene_failed_when_quality_rejects_missing_image_data(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    job_id = create_render_job(db_session, user)
+
+    class MissingImageRenderer:
+        def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
+            return AiRenderResult(
+                image_url="",
+                image_bytes=None,
+                width=1024,
+                height=768,
+                provider_request_id=f"missing-{request.scene_id}",
+            )
+
+    pipeline = RenderPipeline(
+        db_session=db_session,
+        renderer=MissingImageRenderer(),
+        quality_checker=BasicQualityChecker(),
+    )
+
+    pipeline.run(job_id)
+
+    job = db_session.get(db_models.RenderJob, job_id)
+    scenes = db_session.scalars(
+        select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == job_id)
+    ).all()
+    asset_count = db_session.scalar(select(func.count()).select_from(db_models.RenderAsset))
+
+    assert job is not None
+    assert job.status == RenderJobStatus.FAILED.value
+    assert asset_count == 0
+    assert all("asset_missing" in scene.failure_reason for scene in scenes)
+
+
 def test_celery_app_uses_redis_broker_and_declares_worker_queues() -> None:
     queue_names = {queue.name for queue in celery_app.conf.task_queues}
 
@@ -183,6 +417,45 @@ def test_celery_app_uses_redis_broker_and_declares_worker_queues() -> None:
     assert celery_app.conf.task_default_queue == "default"
 
 
+def test_celery_app_declares_expiry_beat_schedule() -> None:
+    schedule = celery_app.conf.beat_schedule
+
+    assert "expire-stale-render-jobs" in schedule
+    assert schedule["expire-stale-render-jobs"]["task"] == (
+        "app.workers.tasks.expire_stale_render_jobs"
+    )
+    assert schedule["expire-stale-render-jobs"]["options"]["queue"] == "default"
+
+
+def test_expire_stale_render_jobs_task_expires_active_jobs(
+    db_session: Session,
+    user: db_models.User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    job_id = create_render_job(db_session, user)
+    job = db_session.get(db_models.RenderJob, job_id)
+    assert job is not None
+    job.updated_at = datetime.now(UTC) - timedelta(minutes=45)
+    db_session.commit()
+    monkeypatch.setattr(worker_tasks, "SessionLocal", lambda: db_session)
+    monkeypatch.setattr(
+        worker_tasks,
+        "get_settings",
+        lambda: Settings(render_job_expire_after_minutes=30),
+    )
+    celery_app.conf.task_always_eager = True
+    celery_app.conf.task_eager_propagates = True
+
+    try:
+        expired_count = worker_tasks.expire_stale_render_jobs.delay().get()
+    finally:
+        celery_app.conf.task_always_eager = False
+        celery_app.conf.task_eager_propagates = False
+
+    assert expired_count == 1
+    assert db_session.get(db_models.RenderJob, job_id).status == RenderJobStatus.EXPIRED.value
+
+
 def test_process_render_job_task_runs_pipeline_in_eager_mode(
     db_session: Session,
     user: db_models.User,
@@ -190,6 +463,11 @@ def test_process_render_job_task_runs_pipeline_in_eager_mode(
 ) -> None:
     job_id = create_render_job(db_session, user)
     monkeypatch.setattr(worker_tasks, "SessionLocal", lambda: db_session)
+    monkeypatch.setattr(
+        worker_tasks,
+        "get_settings",
+        lambda: Settings(ai_renderer_mode="mock"),
+    )
     celery_app.conf.task_always_eager = True
     celery_app.conf.task_eager_propagates = True
 
@@ -229,6 +507,7 @@ def test_process_render_job_sends_subscribe_message_when_job_succeeds(
         worker_tasks,
         "get_settings",
         lambda: Settings(
+            ai_renderer_mode="mock",
             wechat_subscribe_message_enabled=True,
             wechat_subscribe_template_render_done="template-render-done",
         ),
@@ -272,6 +551,7 @@ def test_process_render_job_skips_subscribe_message_when_disabled(
         worker_tasks,
         "get_settings",
         lambda: Settings(
+            ai_renderer_mode="mock",
             wechat_subscribe_message_enabled=False,
             wechat_subscribe_template_render_done="template-render-done",
         ),

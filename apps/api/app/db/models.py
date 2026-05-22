@@ -40,6 +40,7 @@ class User(TimestampMixin, Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     openid: Mapped[str] = mapped_column(String(128), nullable=False)
     phone: Mapped[str | None] = mapped_column(String(32))
+    phone_hash: Mapped[str | None] = mapped_column(String(64))
 
     quota_entries: Mapped[list["DailyQuotaLedger"]] = relationship(back_populates="user")
     render_jobs: Mapped[list["RenderJob"]] = relationship(back_populates="user")
@@ -48,6 +49,14 @@ class User(TimestampMixin, Base):
 
 class DailyQuotaLedger(TimestampMixin, Base):
     __tablename__ = "daily_quota_ledger"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "quota_date",
+            "render_job_id",
+            name="uq_daily_quota_ledger_user_date_render_job",
+        ),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
@@ -117,9 +126,14 @@ class StyleTemplate(TimestampMixin, Base):
 class RenderJob(TimestampMixin, Base):
     __tablename__ = "render_jobs"
     __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "idempotency_key",
+            name="uq_render_jobs_user_idempotency_key",
+        ),
         CheckConstraint(
             "status in ("
-            "'CREATED', 'PLAN_RESOLVED', 'STRUCTURE_READY', 'RENDERING', "
+            "'CREATED', 'PLAN_RESOLVED', 'STRUCTURE_READY', 'QUEUED', 'RENDERING', "
             "'PARTIAL_READY', 'SUCCEEDED', 'FAILED', 'EXPIRED'"
             ")",
             name="ck_render_jobs_status",
@@ -133,6 +147,7 @@ class RenderJob(TimestampMixin, Base):
     )
     structure_snapshot_id: Mapped[str | None] = mapped_column(ForeignKey("structure_snapshots.id"))
     style_template_id: Mapped[str] = mapped_column(ForeignKey("style_templates.id"), nullable=False)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128))
     status: Mapped[str] = mapped_column(String(32), default=RenderJobStatus.CREATED.value)
     failure_summary: Mapped[str | None] = mapped_column(Text)
 
@@ -188,6 +203,7 @@ class ConsultLead(TimestampMixin, Base):
     )
     style_template_id: Mapped[str] = mapped_column(ForeignKey("style_templates.id"), nullable=False)
     phone: Mapped[str] = mapped_column(String(32), nullable=False)
+    phone_hash: Mapped[str | None] = mapped_column(String(64))
     contact_name: Mapped[str] = mapped_column(String(64), nullable=False)
     city: Mapped[str] = mapped_column(String(64), nullable=False)
     note: Mapped[str | None] = mapped_column(Text)

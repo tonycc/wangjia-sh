@@ -19,6 +19,8 @@ export type { AuthSession };
 export type CurrentUser = components["schemas"]["CurrentUser"];
 export type QuotaSummary = components["schemas"]["QuotaSummary"];
 export type FloorPlanSearchResult = components["schemas"]["FloorPlanSearchResult"];
+export type CreateSnapshotResponse = components["schemas"]["CreateSnapshotResponse"];
+export type StructureSnapshot = components["schemas"]["StructureSnapshot"];
 export type StyleTemplate = components["schemas"]["StyleTemplate"];
 export type RenderJob = components["schemas"]["RenderJob"];
 export type RenderJobListItem = components["schemas"]["RenderJobListItem"];
@@ -37,6 +39,8 @@ type WechatLoginResponse =
   paths["/api/v1/auth/wechat-login"]["post"]["responses"][200]["content"]["application/json"];
 type StyleTemplatesResponse =
   paths["/api/v1/style-templates"]["get"]["responses"][200]["content"]["application/json"];
+type CreateFloorplanSnapshotResponse =
+  paths["/api/v1/floorplans/{plan_id}/snapshots"]["post"]["responses"][200]["content"]["application/json"];
 type CreateRenderJobRequest =
   paths["/api/v1/render-jobs"]["post"]["requestBody"]["content"]["application/json"];
 type CreateRenderJobResponse =
@@ -50,12 +54,29 @@ type SubmitConsultLeadResponse =
 
 type HttpMethod = "GET" | "POST";
 
+const FRIENDLY_STATUS_MESSAGES: Record<number, string> = {
+  400: "提交内容有误，请检查后再试。",
+  401: "登录状态已失效，请重新登录。",
+  403: "当前账号暂无权限执行此操作。",
+  404: "没有找到相关内容，请返回后重试。",
+  409: "今日免费生成次数已用完，请明天再试。",
+  500: "服务暂时不可用，请稍后再试。",
+  502: "服务暂时不可用，请稍后再试。",
+  503: "服务暂时不可用，请稍后再试。",
+  504: "服务暂时不可用，请稍后再试。",
+};
+
 interface ApiRequestOptions {
   method: HttpMethod;
   path: string;
   auth?: boolean;
   body?: unknown;
+  headers?: Record<string, string>;
   query?: Record<string, string | number | boolean | null | undefined>;
+}
+
+interface CreateRenderJobOptions {
+  idempotencyKey?: string;
 }
 
 function readStorage<TValue>(key: string): TValue | null {
@@ -89,6 +110,11 @@ export function getLatestRenderJob(): RenderJob | null {
 
 export function getErrorMessage(error: unknown, fallback = "操作失败"): string {
   return error instanceof Error && error.message ? error.message : fallback;
+}
+
+export function createIdempotencyKey(scope: string): string {
+  const suffix = Math.random().toString(36).slice(2, 10);
+  return `${scope}-${Date.now()}-${suffix}`;
 }
 
 function requireSession(): AuthSession {
@@ -138,7 +164,7 @@ function formatApiError(statusCode: number, data: unknown): string {
     }
   }
 
-  return `接口请求失败（${statusCode}）`;
+  return FRIENDLY_STATUS_MESSAGES[statusCode] ?? "操作暂时失败，请稍后再试。";
 }
 
 function request<TResponse>(options: ApiRequestOptions): Promise<TResponse> {
@@ -148,7 +174,11 @@ function request<TResponse>(options: ApiRequestOptions): Promise<TResponse> {
   const data = options.body as WechatMiniprogram.IAnyObject | string | ArrayBuffer | undefined;
 
   if (options.auth) {
-    header["X-Mock-User-Id"] = requireSession().user_id;
+    const session = requireSession();
+    header.Authorization = `Bearer ${session.session_token}`;
+  }
+  if (options.headers) {
+    Object.assign(header, options.headers);
   }
 
   return new Promise<TResponse>((resolve, reject) => {
@@ -228,6 +258,13 @@ export function searchFloorplans(query: FloorPlanSearchQuery): Promise<FloorPlan
   });
 }
 
+export function createFloorplanSnapshot(planId: string): Promise<CreateFloorplanSnapshotResponse> {
+  return request<CreateFloorplanSnapshotResponse>({
+    method: "POST",
+    path: `/api/v1/floorplans/${encodeURIComponent(planId)}/snapshots`,
+  });
+}
+
 export function listStyleTemplates(): Promise<StyleTemplatesResponse> {
   return request<StyleTemplatesResponse>({
     method: "GET",
@@ -235,10 +272,16 @@ export function listStyleTemplates(): Promise<StyleTemplatesResponse> {
   });
 }
 
-export function createRenderJob(body: CreateRenderJobRequest): Promise<CreateRenderJobResponse> {
+export function createRenderJob(
+  body: CreateRenderJobRequest,
+  options?: CreateRenderJobOptions,
+): Promise<CreateRenderJobResponse> {
   return request<CreateRenderJobResponse>({
     auth: true,
     body,
+    headers: options?.idempotencyKey
+      ? { "Idempotency-Key": options.idempotencyKey }
+      : undefined,
     method: "POST",
     path: "/api/v1/render-jobs",
   });

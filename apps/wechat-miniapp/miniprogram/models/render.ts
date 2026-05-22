@@ -19,6 +19,7 @@ export const RENDER_JOB_STATUS_TEXT: Record<RenderJobStatus, string> = {
   FAILED: "生成失败",
   PARTIAL_READY: "部分完成",
   PLAN_RESOLVED: "户型已解析",
+  QUEUED: "排队中",
   RENDERING: "生成中",
   STRUCTURE_READY: "空间结构已就绪",
   SUCCEEDED: "生成完成",
@@ -42,6 +43,7 @@ export const WAITING_RENDER_STATUSES: RenderJobStatus[] = [
   "CREATED",
   "PLAN_RESOLVED",
   "STRUCTURE_READY",
+  "QUEUED",
   "RENDERING",
 ];
 
@@ -106,6 +108,17 @@ export function getWaitStatusCopy(status: RenderJobStatus): RenderStatusCopy {
         tone: "active",
       };
     case "STRUCTURE_READY":
+      return {
+        note: "空间结构已准备好，正在等待渲染 worker 接收任务。",
+        title: "等待渲染资源",
+        tone: "active",
+      };
+    case "QUEUED":
+      return {
+        note: "任务已进入渲染队列，worker 接收后会开始生成效果图。",
+        title: "任务排队中",
+        tone: "active",
+      };
     case "RENDERING":
       return {
         note: "正在生成效果图，完成后会自动跳转结果页。",
