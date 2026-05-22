@@ -112,6 +112,10 @@ const requiredPageSnippets = {
   "miniprogram/pages/style-select/index.wxml": [
     "选择您喜欢的装修风格",
     "开始 AI 渲染（消耗 2 次）",
+    "正在为你准备效果图",
+    "不用反复点击",
+    "创建完成后会自动进入生成进度",
+    "creation-progress",
   ],
   "miniprogram/pages/task-list/index.wxml": [
     "任务中心",

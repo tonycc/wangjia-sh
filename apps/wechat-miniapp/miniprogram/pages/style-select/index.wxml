@@ -38,8 +38,40 @@
     </view>
   </view>
 
-  <button class="forest-button start-button" loading="{{creating}}" disabled="{{creating || !selectedStyleId}}" bindtap="handleCreateJob">
-    {{creating ? "创建中" : "开始 AI 渲染（消耗 2 次）"}}
+  <view wx:if="{{creating}}" class="creation-panel">
+    <view class="creation-header">
+      <view>
+        <view class="creation-title">正在为你准备效果图</view>
+        <view class="creation-note">{{creationStepDetail}}</view>
+      </view>
+      <view class="creation-timer">{{creationElapsedSeconds}} 秒</view>
+    </view>
+
+    <view class="creation-progress">
+      <view class="creation-progress-bar" style="width: {{creationProgressPercent}}%;"></view>
+    </view>
+
+    <view class="creation-helper">不用反复点击，创建完成后会自动进入生成进度</view>
+
+    <view class="creation-step-list">
+      <view
+        wx:for="{{creationSteps}}"
+        wx:for-index="index"
+        wx:key="label"
+        class="creation-step {{index < creationStepIndex ? 'creation-step-done' : ''}} {{index === creationStepIndex ? 'creation-step-active' : ''}}"
+      >
+        <view class="creation-step-dot"></view>
+        <view class="creation-step-label">{{item.label}}</view>
+      </view>
+    </view>
+
+    <button class="forest-button creation-button" loading="{{true}}" disabled="{{true}}">
+      创建中
+    </button>
+  </view>
+
+  <button wx:else class="forest-button start-button" disabled="{{!selectedStyleId}}" bindtap="handleCreateJob">
+    开始 AI 渲染（消耗 2 次）
   </button>
   <bottom-tab active="home" />
 </view>
