@@ -1,9 +1,10 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
+from app.core.security import get_current_user_id
 from app.db.session import get_db_session
 from app.domains.quotas.schemas import QuotaSummary
 from app.domains.quotas.service import QuotaService
@@ -22,11 +23,9 @@ def get_quota_service(
 @router.get("/api/v1/quotas/me/today", response_model=QuotaSummary)
 def get_my_today_quota(
     service: Annotated[QuotaService, Depends(get_quota_service)],
-    mock_user_id: Annotated[str | None, Header(alias="X-Mock-User-Id")] = None,
+    current_user_id: Annotated[str, Depends(get_current_user_id)] = "",
 ) -> QuotaSummary:
-    if mock_user_id is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
     try:
-        return service.get_today_quota(mock_user_id)
+        return service.get_today_quota(current_user_id)
     except UserNotFoundError as error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error

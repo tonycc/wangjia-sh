@@ -7,6 +7,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://ai_interior:ai_interior@localhost:15432/ai_interior"
     redis_url: str = "redis://localhost:6379/0"
+    render_job_queue_backend: Literal["noop", "celery", "inline"] = "noop"
     object_storage_backend: Literal["local", "s3"] = "local"
     object_storage_bucket: str = "ai-interior-local"
     object_storage_local_root: str = "/private/tmp/ai-interior-storage"
@@ -16,8 +17,24 @@ class Settings(BaseSettings):
     object_storage_access_key_id: str | None = None
     object_storage_secret_access_key: str | None = None
     kujiale_mode: str = "mock"
-    ai_renderer_mode: str = "mock"
+    ai_renderer_mode: Literal["mock", "openai"] = "mock"
+    openai_api_key: str | None = None
+    openai_base_url: str = "https://api.openai.com/v1"
+    openai_image_model: str = "gpt-image-2"
+    openai_image_size: str = "1024x1024"
+    openai_image_quality: str = "low"
+    openai_image_output_format: Literal["jpeg", "png", "webp"] = "jpeg"
+    openai_request_timeout_seconds: float = 120.0
+    render_job_expire_after_minutes: int = 30
+    render_job_expiry_check_interval_seconds: int = 300
     daily_free_quota: int = 1
+    admin_api_token: str = "local-admin-token"
+    phone_hash_secret: str = "local-phone-hash-secret"
+    wechat_app_id: str | None = None
+    wechat_app_secret: str | None = None
+    wechat_mock_mode: bool = True
+    wechat_subscribe_message_enabled: bool = False
+    wechat_subscribe_template_render_done: str | None = None
 
     model_config = SettingsConfigDict(env_prefix="AI_INTERIOR_", env_file=".env")
 

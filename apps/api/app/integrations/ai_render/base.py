@@ -1,6 +1,13 @@
 from typing import Protocol
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+
+class AiRenderControlMap(BaseModel):
+    name: str
+    url: str
+    content_type: str
+    size_bytes: int
 
 
 class AiRenderRequest(BaseModel):
@@ -8,10 +15,14 @@ class AiRenderRequest(BaseModel):
     scene_id: str
     room_type: str
     style_code: str
+    control_maps: list[AiRenderControlMap] = Field(default_factory=list)
+    layout_constraints: list[str] = Field(default_factory=list)
 
 
 class AiRenderResult(BaseModel):
     image_url: str
+    image_bytes: bytes | None = None
+    mime_type: str = "image/jpeg"
     width: int
     height: int
     provider_request_id: str

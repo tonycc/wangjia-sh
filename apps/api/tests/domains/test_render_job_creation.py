@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import create_engine, func, select
@@ -105,7 +106,7 @@ def test_create_render_job_persists_job_scenes_quota_and_queue(
     assert ledger.render_job_id == job.id
     assert queue.enqueued_job_ids == [job.id]
     assert job.user_id == user.id
-    assert job.status == RenderJobStatus.STRUCTURE_READY
+    assert job.status == RenderJobStatus.QUEUED
     assert job.floor_plan_snapshot is not None
     assert job.floor_plan_snapshot.source_plan_id == "kjl-sz-sunshine-a2"
     assert job.structure_snapshot is not None
@@ -119,6 +120,86 @@ def test_create_render_job_persists_job_scenes_quota_and_queue(
     ]
     assert job.completed_scene_count == 0
     assert job.failed_scene_count == 0
+
+
+def test_expire_stale_jobs_marks_active_jobs_expired(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service, _ = build_service(db_session)
+    now = datetime(2026, 5, 18, 12, 0, tzinfo=UTC)
+    stale_queued = service.create_render_job(user.id, create_request())
+    fresh_queued = service.create_render_job(
+        user.id,
+        create_request(plan_id="kjl-sz-sunshine-b1"),
+    )
+    stale_rendering = db_models.RenderJob(
+        id="job-rendering-stale",
+        user_id=user.id,
+        style_template_id="style-modern-minimal",
+        status=RenderJobStatus.RENDERING.value,
+        updated_at=now - timedelta(minutes=45),
+    )
+    terminal_job = db_models.RenderJob(
+        id="job-succeeded-stale",
+        user_id=user.id,
+        style_template_id="style-modern-minimal",
+        status=RenderJobStatus.SUCCEEDED.value,
+        updated_at=now - timedelta(minutes=45),
+    )
+    db_session.add_all([stale_rendering, terminal_job])
+    db_session.commit()
+
+    stale_queued_row = db_session.get(db_models.RenderJob, stale_queued.id)
+    fresh_queued_row = db_session.get(db_models.RenderJob, fresh_queued.id)
+    assert stale_queued_row is not None
+    assert fresh_queued_row is not None
+    stale_queued_row.updated_at = now - timedelta(minutes=45)
+    fresh_queued_row.updated_at = now - timedelta(minutes=5)
+    db_session.commit()
+
+    expired_count = service.expire_stale_jobs(now=now, expire_after_minutes=30)
+
+    assert expired_count == 2
+    assert db_session.get(db_models.RenderJob, stale_queued.id).status == (
+        RenderJobStatus.EXPIRED.value
+    )
+    assert db_session.get(db_models.RenderJob, "job-rendering-stale").status == (
+        RenderJobStatus.EXPIRED.value
+    )
+    assert db_session.get(db_models.RenderJob, fresh_queued.id).status == (
+        RenderJobStatus.QUEUED.value
+    )
+    assert db_session.get(db_models.RenderJob, "job-succeeded-stale").status == (
+        RenderJobStatus.SUCCEEDED.value
+    )
+
+
+def test_create_render_job_reuses_existing_job_for_same_idempotency_key(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service, queue = build_service(db_session)
+
+    first = service.create_render_job(
+        user.id,
+        create_request(),
+        idempotency_key="create-job-key-001",
+    )
+    second = service.create_render_job(
+        user.id,
+        create_request(),
+        idempotency_key="create-job-key-001",
+    )
+    render_job_count = db_session.scalar(select(func.count()).select_from(db_models.RenderJob))
+    ledger_count = db_session.scalar(
+        select(func.count()).select_from(db_models.DailyQuotaLedger)
+    )
+
+    assert second.id == first.id
+    assert render_job_count == 1
+    assert ledger_count == 1
+    assert queue.enqueued_job_ids == [first.id]
 
 
 def test_create_render_job_reuses_existing_snapshots(

@@ -1,5 +1,6 @@
 import type { FloorPlanSearchResult } from "../../services/api";
 import { getErrorMessage, saveSelectedPlan, searchFloorplans } from "../../services/api";
+import { guardProtectedPage } from "../../services/session";
 
 type FloorPlanView = FloorPlanSearchResult & {
   floorplanImage: string;
@@ -56,6 +57,10 @@ Page({
   },
 
   onLoad() {
+    if (!guardProtectedPage({ requirePhoneBound: true })) {
+      return;
+    }
+
     void this.handleSearch();
   },
 
@@ -134,7 +139,7 @@ Page({
   },
 
   handleSelectPlan(event: WechatMiniprogram.TouchEvent) {
-    const selectedPlanKey = String(event.currentTarget.dataset.planId ?? "");
+    const selectedPlanKey = String(event.currentTarget.dataset.planKey ?? "");
     this.setData({ selectedPlanKey });
   },
 
@@ -148,7 +153,7 @@ Page({
 
     saveSelectedPlan(plan);
     wx.navigateTo({
-      url: `/pages/style-select/index?planId=${encodeURIComponent(plan.plan_id)}`,
+      url: "/pages/floorplan-confirm/index",
     });
   },
 });

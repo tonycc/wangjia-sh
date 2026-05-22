@@ -80,6 +80,12 @@
   font-size: 26rpx;
 }
 
+.mock-mode-note {
+  margin-top: 12rpx;
+  color: #7a8079;
+  font-size: 22rpx;
+}
+
 .quota-card {
   display: flex;
   justify-content: space-between;

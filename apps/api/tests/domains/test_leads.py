@@ -98,6 +98,8 @@ def test_create_lead_persists_render_job_user_plan_and_style_links(
     assert stored.floor_plan_snapshot_id == job.floor_plan_snapshot_id
     assert stored.style_template_id == job.style_template_id
     assert stored.phone == "13800000000"
+    assert stored.phone_hash
+    assert stored.phone_hash != "13800000000"
     assert stored.contact_name == "王先生"
     assert stored.city == "深圳"
     assert stored.note == "希望周末联系"
@@ -106,6 +108,7 @@ def test_create_lead_persists_render_job_user_plan_and_style_links(
     assert lead.render_job_id == job.id
     assert lead.plan_snapshot_id == job.floor_plan_snapshot_id
     assert lead.style_template_id == job.style_template_id
+    assert lead.phone == "138****0000"
 
 
 def test_create_lead_rejects_unknown_or_other_user_render_job(

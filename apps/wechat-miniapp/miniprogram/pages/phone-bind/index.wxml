@@ -4,21 +4,24 @@
     <view class="auth-title">微信授权已成功 <text class="status-dot"></text></view>
     <view class="auth-note">为保障账号安全，请绑定手机号</view>
 
-    <view class="field phone-field">
-      <text class="field-label">手机号</text>
-      <view class="phone-input-wrap">
-        <text class="country-code">+86</text>
-        <view class="divider"></view>
-        <input
-          class="phone-input"
-          type="number"
-          maxlength="11"
-          value="{{phone}}"
-          placeholder="请输入手机号"
-          bindinput="handlePhoneInput"
-        />
+    <block wx:if="{{!isRealAuthMode}}">
+      <view class="field phone-field">
+        <text class="field-label">手机号</text>
+        <view class="phone-input-wrap">
+          <text class="country-code">+86</text>
+          <view class="divider"></view>
+          <input
+            class="phone-input"
+            type="number"
+            maxlength="11"
+            value="{{phone}}"
+            placeholder="请输入手机号"
+            bindinput="handlePhoneInput"
+          />
+        </view>
       </view>
-    </view>
+      <view class="mock-mode-note">本地 mock 模式下使用测试手机号完成账号验证</view>
+    </block>
 
     <view class="quota-card">
       <text>本次渲染免费次数</text>
@@ -33,7 +36,17 @@
 
     <view class="agree-row"><text class="agree-dot"></text>我已阅读并同意《用户协议》与《隐私政策》</view>
 
-    <button class="forest-button" loading="{{loading}}" disabled="{{loading}}" bindtap="handleSubmit">
+    <button
+      wx:if="{{isRealAuthMode}}"
+      class="forest-button"
+      loading="{{loading}}"
+      disabled="{{loading}}"
+      open-type="getPhoneNumber"
+      bindgetphonenumber="handleGetPhoneNumber"
+    >
+      {{loading ? "授权中" : "确认并继续"}}
+    </button>
+    <button wx:else class="forest-button" loading="{{loading}}" disabled="{{loading}}" bindtap="handleSubmit">
       {{loading ? "绑定中" : "确认并继续"}}
     </button>
     <view wx:if="{{errorMessage}}" class="error-text">{{errorMessage}}</view>

@@ -4,15 +4,20 @@ import {
   getRenderJob,
   saveLatestRenderJob,
 } from "../../services/api";
+import { env } from "../../config/env";
 import type { RenderJob, RenderJobStatus } from "../../models/render";
 import {
   getRenderJobStatusText,
   getSceneProgressText,
-  isRenderJobReadyOrTerminal,
+  getWaitStatusCopy,
+  isRenderJobFailed,
+  isRenderJobResultReady,
 } from "../../models/render";
+import { guardProtectedPage } from "../../services/session";
 
 let pollingTimer: number | null = null;
 let hasRedirected = false;
+let waitStartedAt = 0;
 
 type StageState = "active" | "done" | "pending";
 
@@ -35,6 +40,7 @@ const STATUS_PROGRESS: Record<RenderJobStatus, number> = {
   FAILED: 100,
   PARTIAL_READY: 88,
   PLAN_RESOLVED: 34,
+  QUEUED: 54,
   RENDERING: 62,
   STRUCTURE_READY: 48,
   SUCCEEDED: 100,
@@ -83,6 +89,7 @@ function buildStageItems(status: RenderJobStatus): StageItem[] {
   const planDone = isAtLeast(status, [
     "PLAN_RESOLVED",
     "STRUCTURE_READY",
+    "QUEUED",
     "RENDERING",
     "PARTIAL_READY",
     "SUCCEEDED",
@@ -91,6 +98,7 @@ function buildStageItems(status: RenderJobStatus): StageItem[] {
   ]);
   const structureDone = isAtLeast(status, [
     "STRUCTURE_READY",
+    "QUEUED",
     "RENDERING",
     "PARTIAL_READY",
     "SUCCEEDED",
@@ -130,18 +138,29 @@ Page({
     errorMessage: "",
     jobId: "",
     loading: false,
+    networkRetryCount: 0,
     progressPercent: 18,
     progressText: "正在提交渲染任务",
     stageItems: buildStageItems("CREATED"),
     statusText: "已创建",
+    terminalActionVisible: false,
+    waitBudgetExceeded: false,
+    waitNote: "预计剩余 3 分钟",
+    waitTitle: "正在为您生成理想的家",
+    waitTone: "active",
   },
 
   onLoad(options: Record<string, string | undefined>) {
+    if (!guardProtectedPage({ requirePhoneBound: true })) {
+      return;
+    }
+
     const jobId = options.jobId ? decodeURIComponent(options.jobId) : getLatestRenderJob()?.id ?? "";
     hasRedirected = false;
+    waitStartedAt = Date.now();
 
     if (!jobId) {
-      this.setData({ errorMessage: "缺少渲染任务 ID" });
+      this.setData({ errorMessage: "暂时无法找到渲染任务" });
       return;
     }
 
@@ -150,7 +169,7 @@ Page({
     stopPolling();
     pollingTimer = setInterval(() => {
       void this.pollJob();
-    }, 3000);
+    }, env.pollingIntervalMs);
   },
 
   onUnload() {
@@ -161,10 +180,71 @@ Page({
     await this.pollJob();
   },
 
+  handleContinueWait() {
+    waitStartedAt = Date.now();
+    hasRedirected = false;
+    this.setData({
+      errorMessage: "",
+      networkRetryCount: 0,
+      terminalActionVisible: false,
+      waitBudgetExceeded: false,
+    });
+    void this.pollJob();
+    stopPolling();
+    pollingTimer = setInterval(() => {
+      void this.pollJob();
+    }, env.pollingIntervalMs);
+  },
+
+  handleOpenTaskCenter() {
+    wx.reLaunch({ url: "/pages/task-list/index" });
+  },
+
+  handleViewResult() {
+    if (!this.data.jobId) {
+      this.setData({ errorMessage: "暂时无法找到渲染任务" });
+      return;
+    }
+
+    wx.redirectTo({
+      url: `/pages/render-result/index?jobId=${encodeURIComponent(this.data.jobId)}`,
+    });
+  },
+
+  handleChoosePlan() {
+    wx.reLaunch({ url: "/pages/plan-search/index" });
+  },
+
+  handleSubmitLead() {
+    if (!this.data.jobId) {
+      this.setData({ errorMessage: "暂时无法找到渲染任务" });
+      return;
+    }
+
+    wx.navigateTo({
+      url: `/pages/lead-submit/index?jobId=${encodeURIComponent(this.data.jobId)}`,
+    });
+  },
+
   async pollJob() {
     const jobId = this.data.jobId;
 
-    if (!jobId || hasRedirected) {
+    if (!jobId || hasRedirected || this.data.waitBudgetExceeded) {
+      return;
+    }
+
+    if (waitStartedAt > 0 && Date.now() - waitStartedAt > env.renderWaitBudgetMs) {
+      stopPolling();
+      this.setData({
+        errorMessage: "",
+        loading: false,
+        progressText: "任务仍在后台生成",
+        terminalActionVisible: false,
+        waitBudgetExceeded: true,
+        waitNote: "网络或渲染耗时较长，任务仍会在后台继续。",
+        waitTitle: "任务仍在生成",
+        waitTone: "warning",
+      });
       return;
     }
 
@@ -176,25 +256,45 @@ Page({
     try {
       const job = await getRenderJob(jobId);
       saveLatestRenderJob(job);
+      const statusCopy = getWaitStatusCopy(job.status);
 
       this.setData({
         currentSpace: getCurrentSpace(job),
+        errorMessage: "",
+        networkRetryCount: 0,
         progressPercent: getProgressPercent(job),
         progressText: getSceneProgressText(job),
         stageItems: buildStageItems(job.status),
         statusText: getRenderJobStatusText(job.status),
+        terminalActionVisible: isRenderJobFailed(job.status),
+        waitBudgetExceeded: false,
+        waitNote: statusCopy.note,
+        waitTitle: statusCopy.title,
+        waitTone: statusCopy.tone,
       });
 
-      if (isRenderJobReadyOrTerminal(job.status)) {
+      if (isRenderJobResultReady(job.status)) {
         hasRedirected = true;
         stopPolling();
         wx.redirectTo({
           url: `/pages/render-result/index?jobId=${encodeURIComponent(job.id)}`,
         });
+        return;
+      }
+
+      if (isRenderJobFailed(job.status)) {
+        stopPolling();
       }
     } catch (error) {
+      const errorMessage = getErrorMessage(error, "任务状态刷新失败");
+
       this.setData({
-        errorMessage: getErrorMessage(error, "任务状态刷新失败"),
+        errorMessage,
+        networkRetryCount: this.data.networkRetryCount + 1,
+        terminalActionVisible: false,
+        waitNote: errorMessage,
+        waitTitle: "网络波动",
+        waitTone: "warning",
       });
     } finally {
       this.setData({ loading: false });

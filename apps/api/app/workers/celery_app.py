@@ -12,6 +12,13 @@ def create_celery_app() -> Celery:
     app.conf.update(
         task_default_queue="default",
         task_queues=tuple(Queue(queue_name) for queue_name in WORKER_QUEUE_NAMES),
+        beat_schedule={
+            "expire-stale-render-jobs": {
+                "task": "app.workers.tasks.expire_stale_render_jobs",
+                "schedule": settings.render_job_expiry_check_interval_seconds,
+                "options": {"queue": "default"},
+            },
+        },
     )
     return app
 

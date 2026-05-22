@@ -1,5 +1,5 @@
 .plan-page {
-  padding-bottom: 168rpx;
+  padding-bottom: calc(320rpx + env(safe-area-inset-bottom));
 }
 
 .search-row {
@@ -148,7 +148,7 @@
   position: fixed;
   left: 28rpx;
   right: 28rpx;
-  bottom: 34rpx;
+  bottom: calc(150rpx + env(safe-area-inset-bottom));
   width: auto;
   margin-top: 0;
 }

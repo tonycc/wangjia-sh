@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Internal Metrics */
+        get: operations["internal_metrics_internal_metrics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/mock-wechat-login": {
         parameters: {
             query?: never;
@@ -38,6 +55,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/wechat-login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Wechat Login */
+        post: operations["wechat_login_api_v1_auth_wechat_login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/me/phone": {
         parameters: {
             query?: never;
@@ -49,6 +83,23 @@ export interface paths {
         put?: never;
         /** Bind Phone */
         post: operations["bind_phone_api_v1_users_me_phone_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/phone/wechat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bind Wechat Phone */
+        post: operations["bind_wechat_phone_api_v1_users_me_phone_wechat_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -191,6 +242,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/me/render-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List User Render Jobs */
+        get: operations["list_user_render_jobs_api_v1_users_me_render_jobs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/render-jobs": {
         parameters: {
             query?: never;
@@ -269,6 +337,11 @@ export interface components {
             user_id: string;
             /** Session Token */
             session_token: string;
+            /**
+             * Phone Bound
+             * @default false
+             */
+            phone_bound: boolean;
         };
         /** BindPhoneRequest */
         BindPhoneRequest: {
@@ -436,12 +509,40 @@ export interface components {
             failed_scene_count: number;
             /** Failure Summary */
             failure_summary?: string | null;
+            /** Created At */
+            created_at?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /** RenderJobListItem */
+        RenderJobListItem: {
+            /** Id */
+            id: string;
+            status: components["schemas"]["RenderJobStatus"];
+            floor_plan_snapshot?: components["schemas"]["FloorPlanSnapshot"] | null;
+            style_template?: components["schemas"]["StyleTemplate"] | null;
+            /**
+             * Completed Scene Count
+             * @default 0
+             */
+            completed_scene_count: number;
+            /**
+             * Failed Scene Count
+             * @default 0
+             */
+            failed_scene_count: number;
+            /** Failure Summary */
+            failure_summary?: string | null;
+            /** Created At */
+            created_at?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
         };
         /**
          * RenderJobStatus
          * @enum {string}
          */
-        RenderJobStatus: "CREATED" | "PLAN_RESOLVED" | "STRUCTURE_READY" | "RENDERING" | "PARTIAL_READY" | "SUCCEEDED" | "FAILED" | "EXPIRED";
+        RenderJobStatus: "CREATED" | "PLAN_RESOLVED" | "STRUCTURE_READY" | "QUEUED" | "RENDERING" | "PARTIAL_READY" | "SUCCEEDED" | "FAILED" | "EXPIRED";
         /** RenderScene */
         RenderScene: {
             /** Id */
@@ -494,12 +595,16 @@ export interface components {
             /** Raw Snapshot Url */
             raw_snapshot_url?: string | null;
         };
+        /**
+         * StyleCode
+         * @enum {string}
+         */
+        StyleCode: "modern_minimal" | "warm_wood" | "light_luxury";
         /** StyleTemplate */
         StyleTemplate: {
             /** Id */
             id: string;
-            /** Code */
-            code: string;
+            code: components["schemas"]["StyleCode"];
             /** Name */
             name: string;
             /** Description */
@@ -510,6 +615,37 @@ export interface components {
             prompt_config: {
                 [key: string]: unknown;
             };
+        };
+        /** SubmitConsultLeadResponse */
+        SubmitConsultLeadResponse: {
+            /** Id */
+            id: string;
+            /** User Id */
+            user_id: string;
+            /** Render Job Id */
+            render_job_id: string;
+            /** Plan Snapshot Id */
+            plan_snapshot_id: string;
+            /** Style Template Id */
+            style_template_id: string;
+            /** Phone */
+            phone: string;
+            /** Contact Name */
+            contact_name: string;
+            /** City */
+            city: string;
+            /** Note */
+            note?: string | null;
+            /**
+             * Status
+             * @default new
+             */
+            status: string;
+            /**
+             * Duplicated
+             * @default false
+             */
+            duplicated: boolean;
         };
         /** UpdateStyleTemplateRequest */
         UpdateStyleTemplateRequest: {
@@ -537,6 +673,22 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /** WechatLoginRequest */
+        WechatLoginRequest: {
+            /**
+             * Code
+             * @example login-code-001
+             */
+            code: string;
+        };
+        /** WechatPhoneBindRequest */
+        WechatPhoneBindRequest: {
+            /**
+             * Code
+             * @example phone-code-001
+             */
+            code: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -563,6 +715,28 @@ export interface operations {
                 content: {
                     "application/json": {
                         [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    internal_metrics_internal_metrics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
                     };
                 };
             };
@@ -601,11 +775,44 @@ export interface operations {
             };
         };
     };
+    wechat_login_api_v1_auth_wechat_login_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WechatLoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthSession"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     bind_phone_api_v1_users_me_phone_post: {
         parameters: {
             query?: never;
             header?: {
-                "X-Mock-User-Id"?: string | null;
+                Authorization?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -636,10 +843,47 @@ export interface operations {
             };
         };
     };
+    bind_wechat_phone_api_v1_users_me_phone_wechat_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WechatPhoneBindRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentUser"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_admin_users_api_v1_admin_users_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -654,13 +898,22 @@ export interface operations {
                     "application/json": components["schemas"]["CurrentUser"][];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     get_my_today_quota_api_v1_quotas_me_today_get: {
         parameters: {
             query?: never;
             header?: {
-                "X-Mock-User-Id"?: string | null;
+                Authorization?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -774,7 +1027,9 @@ export interface operations {
     update_style_template_api_v1_admin_style_templates__template_id__patch: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path: {
                 template_id: string;
             };
@@ -810,7 +1065,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                "X-Mock-User-Id"?: string | null;
+                "Idempotency-Key"?: string | null;
+                Authorization?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -845,7 +1101,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                "X-Mock-User-Id"?: string | null;
+                Authorization?: string | null;
             };
             path: {
                 job_id: string;
@@ -874,10 +1130,45 @@ export interface operations {
             };
         };
     };
+    list_user_render_jobs_api_v1_users_me_render_jobs_get: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["RenderJobStatus"] | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenderJobListItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_admin_render_jobs_api_v1_admin_render_jobs_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -892,12 +1183,23 @@ export interface operations {
                     "application/json": components["schemas"]["RenderJob"][];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     retry_render_scene_api_v1_admin_render_scenes__scene_id__retry_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path: {
                 scene_id: string;
             };
@@ -929,7 +1231,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                "X-Mock-User-Id"?: string | null;
+                Authorization?: string | null;
             };
             path: {
                 job_id: string;
@@ -948,7 +1250,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConsultLead"];
+                    "application/json": components["schemas"]["SubmitConsultLeadResponse"];
                 };
             };
             /** @description Validation Error */
@@ -970,7 +1272,9 @@ export interface operations {
                 date_to?: string | null;
                 style_template_id?: string | null;
             };
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };

@@ -44,6 +44,10 @@ def login(client: TestClient) -> dict:
     return response.json()
 
 
+def user_auth_headers(session: dict) -> dict[str, str]:
+    return {"Authorization": f"Bearer {session['session_token']}"}
+
+
 def test_mock_wechat_login_route_returns_user_id_and_session_token(
     client: TestClient,
 ) -> None:
@@ -58,7 +62,7 @@ def test_bind_phone_route_uses_mock_user_header(client: TestClient) -> None:
 
     response = client.post(
         "/api/v1/users/me/phone",
-        headers={"X-Mock-User-Id": session["user_id"]},
+        headers=user_auth_headers(session),
         json={"phone": "13800000000"},
     )
 
@@ -66,7 +70,31 @@ def test_bind_phone_route_uses_mock_user_header(client: TestClient) -> None:
     payload = response.json()
     assert payload["id"] == session["user_id"]
     assert payload["openid"] == "mock-openid-001"
-    assert payload["phone"] == "13800000000"
+    assert payload["phone"] == "138****0000"
+
+
+def test_admin_users_route_returns_masked_phone(client: TestClient) -> None:
+    session = login(client)
+    bind_response = client.post(
+        "/api/v1/users/me/phone",
+        headers=user_auth_headers(session),
+        json={"phone": "13800000000"},
+    )
+
+    response = client.get(
+        "/api/v1/admin/users",
+        headers={"Authorization": "Bearer local-admin-token"},
+    )
+
+    assert bind_response.status_code == 200
+    assert response.status_code == 200
+    assert response.json()[0]["phone"] == "138****0000"
+
+
+def test_admin_users_route_requires_admin_token(client: TestClient) -> None:
+    response = client.get("/api/v1/admin/users")
+
+    assert response.status_code == 401
 
 
 def test_bind_phone_route_returns_401_without_mock_user_header(
@@ -80,6 +108,20 @@ def test_bind_phone_route_returns_401_without_mock_user_header(
     assert response.status_code == 401
 
 
+def test_bind_phone_route_rejects_forged_mock_user_header(
+    client: TestClient,
+) -> None:
+    session = login(client)
+
+    response = client.post(
+        "/api/v1/users/me/phone",
+        headers={"X-Mock-User-Id": session["user_id"]},
+        json={"phone": "13800000000"},
+    )
+
+    assert response.status_code == 401
+
+
 def test_get_today_quota_route_returns_limit_usage_and_remaining(
     client: TestClient,
 ) -> None:
@@ -87,7 +129,7 @@ def test_get_today_quota_route_returns_limit_usage_and_remaining(
 
     response = client.get(
         "/api/v1/quotas/me/today",
-        headers={"X-Mock-User-Id": session["user_id"]},
+        headers=user_auth_headers(session),
     )
 
     assert response.status_code == 200

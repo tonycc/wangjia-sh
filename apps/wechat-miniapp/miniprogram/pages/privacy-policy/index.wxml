@@ -1,0 +1,41 @@
+<view class="privacy-page">
+  <view class="privacy-shell">
+    <view class="privacy-title">隐私政策</view>
+    <view class="privacy-updated">更新日期：2026 年 5 月 17 日</view>
+
+    <view class="privacy-section">
+      <view class="section-title">信息收集范围</view>
+      <view class="section-text">
+        为完成账号登录、手机号校验、户型检索、渲染任务创建和装修咨询提交，我们会在您主动授权或提交时处理必要信息。
+      </view>
+    </view>
+
+    <view class="privacy-section">
+      <view class="section-title">信息使用目的</view>
+      <view class="section-text">
+        相关信息仅用于识别账号、保障服务安全、生成空间效果图、保存任务状态、响应咨询需求和改进产品体验。
+      </view>
+    </view>
+
+    <view class="privacy-section">
+      <view class="section-title">信息存储与保护</view>
+      <view class="section-text">
+        我们会采取访问控制、最小必要使用和日志审计等措施保护数据。除完成服务所需外，不会主动公开您的个人信息。
+      </view>
+    </view>
+
+    <view class="privacy-section">
+      <view class="section-title">第三方共享说明</view>
+      <view class="section-text">
+        在生成装修效果图或提供咨询服务时，可能需要与必要服务组件协作处理任务数据。我们会尽量减少共享范围，并避免传递无关信息。
+      </view>
+    </view>
+
+    <view class="privacy-section">
+      <view class="section-title">用户权利说明</view>
+      <view class="section-text">
+        您可以通过小程序内咨询入口联系我们，要求查询、更正或删除与您相关的咨询记录，并了解相关信息处理情况。
+      </view>
+    </view>
+  </view>
+</view>

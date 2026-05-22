@@ -9,8 +9,10 @@
     "packages/*"
   ],
   "scripts": {
+    "check:openapi-drift": "npm --workspace packages/shared-contracts run check:openapi-drift",
     "dev:admin": "npm --workspace apps/admin-web run dev",
     "start:local": "scripts/start-local.sh",
+    "start:local:full": "scripts/start-local.sh --full",
     "typecheck:admin": "npm --workspace apps/admin-web run typecheck",
     "typecheck:wechat": "npm --workspace apps/wechat-miniapp run typecheck",
     "lint:admin": "npm --workspace apps/admin-web run lint",

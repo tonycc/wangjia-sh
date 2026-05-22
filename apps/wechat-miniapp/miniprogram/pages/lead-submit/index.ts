@@ -4,6 +4,7 @@ import {
   getSelectedPlan,
   submitConsultLead,
 } from "../../services/api";
+import { guardProtectedPage } from "../../services/session";
 
 Page({
   data: {
@@ -11,14 +12,16 @@ Page({
     contactName: "王先生",
     errorMessage: "",
     jobId: "",
-    leadId: "",
     note: "",
-    phone: "13800000000",
-    submitted: false,
+    phone: "",
     submitting: false,
   },
 
   onLoad(options: Record<string, string | undefined>) {
+    if (!guardProtectedPage({ requirePhoneBound: true })) {
+      return;
+    }
+
     const latestJob = getLatestRenderJob();
     const selectedPlan = getSelectedPlan();
     const jobId = options.jobId ? decodeURIComponent(options.jobId) : latestJob?.id ?? "";
@@ -30,7 +33,7 @@ Page({
     });
 
     if (!jobId) {
-      this.setData({ errorMessage: "缺少渲染任务 ID" });
+      this.setData({ errorMessage: "暂时无法找到渲染任务" });
     }
   },
 
@@ -58,7 +61,7 @@ Page({
     const note = this.data.note.trim();
 
     if (!jobId) {
-      this.setData({ errorMessage: "缺少渲染任务 ID" });
+      this.setData({ errorMessage: "暂时无法找到渲染任务" });
       return;
     }
 
@@ -90,9 +93,10 @@ Page({
         phone,
       });
 
-      this.setData({
-        leadId: lead.id,
-        submitted: true,
+      wx.redirectTo({
+        url: `/pages/lead-success/index?jobId=${encodeURIComponent(jobId)}&duplicated=${
+          lead.duplicated ? "1" : "0"
+        }`,
       });
     } catch (error) {
       this.setData({
@@ -103,7 +107,4 @@ Page({
     }
   },
 
-  handleBackToSearch() {
-    wx.reLaunch({ url: "/pages/plan-search/index" });
-  },
 });

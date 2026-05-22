@@ -1,0 +1,34 @@
+<view class="agreement-page">
+  <view class="agreement-shell">
+    <view class="agreement-title">用户协议</view>
+    <view class="agreement-updated">更新日期：2026 年 5 月 17 日</view>
+
+    <view class="agreement-section">
+      <view class="section-title">平台服务说明</view>
+      <view class="section-text">
+        本平台提供户型检索、装修风格选择、AI 空间效果图生成和装修咨询提交等服务。您使用本服务时，应保证提交的信息真实、准确，并仅用于合法、合理的装修咨询场景。
+      </view>
+    </view>
+
+    <view class="agreement-section">
+      <view class="section-title">用户授权说明</view>
+      <view class="section-text">
+        当您点击微信快捷登录、手机号授权或提交咨询时，即表示您授权平台为完成登录、账号安全校验、渲染任务创建和咨询服务处理必要信息。
+      </view>
+    </view>
+
+    <view class="agreement-section">
+      <view class="section-title">AI 渲染结果说明</view>
+      <view class="section-text">
+        AI 效果图用于装修灵感预览和方案沟通，不代表最终施工交付结果。实际装修效果会受到户型结构、材料、预算、施工工艺和现场条件影响。
+      </view>
+    </view>
+
+    <view class="agreement-section">
+      <view class="section-title">账号与安全说明</view>
+      <view class="section-text">
+        请妥善保管您的微信账号和手机号授权能力。若发现异常使用、信息错误或需要删除咨询记录，请通过小程序内咨询入口联系我们。
+      </view>
+    </view>
+  </view>
+</view>

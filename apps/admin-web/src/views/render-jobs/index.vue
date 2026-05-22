@@ -85,6 +85,7 @@ const statusOptions: RenderJobStatus[] = [
   "CREATED",
   "PLAN_RESOLVED",
   "STRUCTURE_READY",
+  "QUEUED",
   "RENDERING",
   "PARTIAL_READY",
   "SUCCEEDED",
@@ -107,6 +108,7 @@ function getStatusText(status: RenderJobStatus): string {
     FAILED: "失败",
     PARTIAL_READY: "部分成功",
     PLAN_RESOLVED: "户型已解析",
+    QUEUED: "排队中",
     RENDERING: "生成中",
     STRUCTURE_READY: "结构就绪",
     SUCCEEDED: "成功",
@@ -124,7 +126,7 @@ function getStatusType(status: RenderJobStatus): "danger" | "info" | "primary" |
   if (status === "PARTIAL_READY") {
     return "warning";
   }
-  if (status === "RENDERING") {
+  if (status === "QUEUED" || status === "RENDERING") {
     return "primary";
   }
   return "info";

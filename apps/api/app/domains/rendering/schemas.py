@@ -1,3 +1,4 @@
+from datetime import datetime
 from enum import StrEnum
 
 from pydantic import BaseModel, Field
@@ -10,6 +11,7 @@ class RenderJobStatus(StrEnum):
     CREATED = "CREATED"
     PLAN_RESOLVED = "PLAN_RESOLVED"
     STRUCTURE_READY = "STRUCTURE_READY"
+    QUEUED = "QUEUED"
     RENDERING = "RENDERING"
     PARTIAL_READY = "PARTIAL_READY"
     SUCCEEDED = "SUCCEEDED"
@@ -58,6 +60,20 @@ class RenderJob(BaseModel):
     completed_scene_count: int = 0
     failed_scene_count: int = 0
     failure_summary: str | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class RenderJobListItem(BaseModel):
+    id: str
+    status: RenderJobStatus
+    floor_plan_snapshot: FloorPlanSnapshot | None = None
+    style_template: StyleTemplate | None = None
+    completed_scene_count: int = 0
+    failed_scene_count: int = 0
+    failure_summary: str | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
 
 
 class RetryRenderSceneResponse(BaseModel):

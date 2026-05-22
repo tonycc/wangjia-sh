@@ -1,0 +1,163 @@
+from dataclasses import dataclass
+from typing import Protocol
+from urllib.parse import urlparse
+
+from app.db import models as db_models
+from app.domains.rendering.schemas import RenderSceneStatus
+from app.integrations.ai_render.base import AiRenderResult
+
+
+@dataclass(frozen=True)
+class QualityIssue:
+    scene_id: str | None
+    code: str
+    message: str
+
+
+class QualityCheckError(Exception):
+    def __init__(self, issues: list[QualityIssue]) -> None:
+        self.issues = issues
+        super().__init__(
+            "; ".join(f"{issue.code}: {issue.message}" for issue in issues)
+        )
+
+
+class QualityChecker(Protocol):
+    def check_render_result(self, scene_id: str, result: AiRenderResult) -> None:
+        pass
+
+    def check_asset(
+        self,
+        scene_id: str,
+        image_url: str,
+        width: int,
+        height: int,
+    ) -> None:
+        pass
+
+    def check_job(self, job: db_models.RenderJob) -> None:
+        pass
+
+
+class BasicQualityChecker:
+    def __init__(
+        self,
+        min_width: int = 256,
+        min_height: int = 256,
+        require_public_url: bool = True,
+    ) -> None:
+        self.min_width = min_width
+        self.min_height = min_height
+        self.require_public_url = require_public_url
+
+    def check_render_result(self, scene_id: str, result: AiRenderResult) -> None:
+        issues = self._dimension_issues(
+            scene_id=scene_id,
+            width=result.width,
+            height=result.height,
+        )
+        if result.image_bytes == b"":
+            issues.append(
+                QualityIssue(
+                    scene_id=scene_id,
+                    code="asset_empty",
+                    message="renderer returned empty image bytes",
+                )
+            )
+        if not result.image_url and result.image_bytes is None:
+            issues.append(
+                QualityIssue(
+                    scene_id=scene_id,
+                    code="asset_missing",
+                    message="renderer returned neither image URL nor image bytes",
+                )
+            )
+        self._raise_if_needed(issues)
+
+    def check_asset(
+        self,
+        scene_id: str,
+        image_url: str,
+        width: int,
+        height: int,
+    ) -> None:
+        issues = self._dimension_issues(scene_id=scene_id, width=width, height=height)
+        if not image_url:
+            issues.append(
+                QualityIssue(
+                    scene_id=scene_id,
+                    code="asset_url_missing",
+                    message="render asset URL is empty",
+                )
+            )
+        elif self.require_public_url and not self._is_public_url(image_url):
+            issues.append(
+                QualityIssue(
+                    scene_id=scene_id,
+                    code="asset_url_unreachable",
+                    message=f"render asset URL is not publicly accessible: {image_url}",
+                )
+            )
+        self._raise_if_needed(issues)
+
+    def check_job(self, job: db_models.RenderJob) -> None:
+        issues: list[QualityIssue] = []
+        for scene in job.scenes:
+            if (
+                scene.status == RenderSceneStatus.SUCCEEDED.value
+                and len(scene.assets) == 0
+            ):
+                issues.append(
+                    QualityIssue(
+                        scene_id=scene.id,
+                        code="scene_asset_missing",
+                        message=f"succeeded scene has no assets: {scene.id}",
+                    )
+                )
+            for asset in scene.assets:
+                issues.extend(
+                    self._dimension_issues(
+                        scene_id=scene.id,
+                        width=asset.width,
+                        height=asset.height,
+                    )
+                )
+                if self.require_public_url and not self._is_public_url(asset.image_url):
+                    issues.append(
+                        QualityIssue(
+                            scene_id=scene.id,
+                            code="asset_url_unreachable",
+                            message=(
+                                "render asset URL is not publicly accessible: "
+                                f"{asset.image_url}"
+                            ),
+                        )
+                    )
+        self._raise_if_needed(issues)
+
+    def _dimension_issues(
+        self,
+        scene_id: str,
+        width: int,
+        height: int,
+    ) -> list[QualityIssue]:
+        if width >= self.min_width and height >= self.min_height:
+            return []
+        return [
+            QualityIssue(
+                scene_id=scene_id,
+                code="asset_dimensions_invalid",
+                message=(
+                    f"render asset dimensions {width}x{height} are smaller than "
+                    f"{self.min_width}x{self.min_height}"
+                ),
+            )
+        ]
+
+    def _is_public_url(self, image_url: str) -> bool:
+        parsed = urlparse(image_url)
+        return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
+
+    def _raise_if_needed(self, issues: list[QualityIssue]) -> None:
+        if issues:
+            raise QualityCheckError(issues)

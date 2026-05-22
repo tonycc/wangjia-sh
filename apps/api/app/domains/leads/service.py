@@ -4,8 +4,14 @@ from uuid import uuid4
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
+from app.core.privacy import hash_phone, mask_phone
 from app.db import models as db_models
-from app.domains.leads.schemas import ConsultLead, CreateConsultLeadRequest
+from app.domains.leads.schemas import (
+    ConsultLead,
+    CreateConsultLeadRequest,
+    SubmitConsultLeadResponse,
+)
 from app.domains.rendering.service import RenderJobNotFoundError
 
 
@@ -18,7 +24,7 @@ class LeadService:
         user_id: str,
         job_id: str,
         request: CreateConsultLeadRequest,
-    ) -> ConsultLead:
+    ) -> SubmitConsultLeadResponse:
         job = self.db_session.scalar(
             select(db_models.RenderJob).where(
                 db_models.RenderJob.id == job_id,
@@ -28,6 +34,15 @@ class LeadService:
         if job is None:
             raise RenderJobNotFoundError(job_id)
 
+        existing_lead = self.db_session.scalar(
+            select(db_models.ConsultLead).where(
+                db_models.ConsultLead.user_id == user_id,
+                db_models.ConsultLead.render_job_id == job.id,
+            )
+        )
+        if existing_lead is not None:
+            return self._to_submit_schema(existing_lead, duplicated=True)
+
         lead = db_models.ConsultLead(
             id=str(uuid4()),
             user_id=user_id,
@@ -35,6 +50,7 @@ class LeadService:
             floor_plan_snapshot_id=job.floor_plan_snapshot_id,
             style_template_id=job.style_template_id,
             phone=request.phone,
+            phone_hash=hash_phone(request.phone, get_settings().phone_hash_secret),
             contact_name=request.contact_name,
             city=request.city,
             note=request.note,
@@ -43,7 +59,7 @@ class LeadService:
         self.db_session.add(lead)
         self.db_session.commit()
         self.db_session.refresh(lead)
-        return self._to_schema(lead)
+        return self._to_submit_schema(lead, duplicated=False)
 
     def list_admin_leads(
         self,
@@ -78,9 +94,19 @@ class LeadService:
             render_job_id=lead.render_job_id,
             plan_snapshot_id=lead.floor_plan_snapshot_id,
             style_template_id=lead.style_template_id,
-            phone=lead.phone,
+            phone=mask_phone(lead.phone),
             contact_name=lead.contact_name,
             city=lead.city,
             note=lead.note,
             status=lead.status,
+        )
+
+    def _to_submit_schema(
+        self,
+        lead: db_models.ConsultLead,
+        duplicated: bool,
+    ) -> SubmitConsultLeadResponse:
+        return SubmitConsultLeadResponse(
+            **self._to_schema(lead).model_dump(),
+            duplicated=duplicated,
         )

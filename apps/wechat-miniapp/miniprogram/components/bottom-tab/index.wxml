@@ -1,0 +1,14 @@
+<view class="bottom-tab">
+  <view class="tab-item {{active === 'home' ? 'tab-item-active' : ''}}" data-key="home" bindtap="handleTap">
+    <image class="tab-icon" src="{{active === 'home' ? '/assets/tabbar/home-active.png' : '/assets/tabbar/home.png'}}" />
+    <text>首页</text>
+  </view>
+  <view class="tab-item {{active === 'tasks' ? 'tab-item-active' : ''}}" data-key="tasks" bindtap="handleTap">
+    <image class="tab-icon" src="{{active === 'tasks' ? '/assets/tabbar/tasks-active.png' : '/assets/tabbar/tasks.png'}}" />
+    <text>任务</text>
+  </view>
+  <view class="tab-item {{active === 'profile' ? 'tab-item-active' : ''}}" data-key="profile" bindtap="handleTap">
+    <image class="tab-icon" src="{{active === 'profile' ? '/assets/tabbar/profile-active.png' : '/assets/tabbar/profile.png'}}" />
+    <text>我的</text>
+  </view>
+</view>

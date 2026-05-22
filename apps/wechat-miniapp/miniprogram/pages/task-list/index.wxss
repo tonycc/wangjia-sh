@@ -1,0 +1,145 @@
+.task-list-page {
+  background: #fbfaf7;
+}
+
+.task-hero {
+  padding: 8rpx 4rpx 22rpx;
+}
+
+.filter-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10rpx;
+  margin: 8rpx 0 22rpx;
+}
+
+.filter-tab {
+  height: 62rpx;
+  background: #ffffff;
+  border: 1rpx solid #e5e1d8;
+  border-radius: 12rpx;
+  color: #4e5750;
+  font-size: 23rpx;
+  font-weight: 700;
+  line-height: 62rpx;
+  text-align: center;
+}
+
+.filter-tab-active {
+  background: #edf7f2;
+  border-color: #0f5c45;
+  color: #0f5c45;
+}
+
+.task-list {
+  margin-top: 14rpx;
+}
+
+.task-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 14rpx 18rpx;
+  margin-bottom: 16rpx;
+  padding: 24rpx;
+}
+
+.task-card-main {
+  min-width: 0;
+}
+
+.task-title {
+  color: #161c18;
+  font-size: 28rpx;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.task-meta,
+.task-style,
+.task-progress,
+.task-time {
+  color: #6b736d;
+  font-size: 23rpx;
+  line-height: 1.45;
+}
+
+.task-meta {
+  margin-top: 8rpx;
+}
+
+.task-style {
+  margin-top: 4rpx;
+}
+
+.task-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.status-pill {
+  min-width: 104rpx;
+  padding: 8rpx 16rpx;
+  border-radius: 999rpx;
+  font-size: 21rpx;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.status-running {
+  background: #edf7f2;
+  color: #0f5c45;
+}
+
+.status-done {
+  background: #f3eee3;
+  color: #6d5b39;
+}
+
+.status-failed {
+  background: #f8eded;
+  color: #b23434;
+}
+
+.task-time {
+  margin-top: 10rpx;
+  white-space: nowrap;
+}
+
+.task-progress {
+  grid-column: 1 / 2;
+}
+
+.task-action {
+  grid-column: 2 / 3;
+  color: #0f5c45;
+  font-size: 23rpx;
+  font-weight: 700;
+  text-align: right;
+}
+
+.loading-card,
+.empty-panel {
+  padding: 28rpx;
+  color: #6b736d;
+  font-size: 24rpx;
+}
+
+.empty-title {
+  color: #18201a;
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
+.empty-note {
+  margin-top: 10rpx;
+  color: #6b736d;
+  font-size: 24rpx;
+  line-height: 1.5;
+}
+
+.empty-action {
+  margin-top: 22rpx;
+}

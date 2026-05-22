@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "check:openapi-drift": "node scripts/check-openapi-drift.mjs",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

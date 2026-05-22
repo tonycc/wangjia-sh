@@ -1,6 +1,7 @@
 import type { components, paths } from "../../../../packages/api-client/src/generated/schema";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000";
+const ADMIN_API_TOKEN = import.meta.env.VITE_ADMIN_API_TOKEN || "local-admin-token";
 
 export type AdminUser = components["schemas"]["CurrentUser"];
 export type ConsultLead = components["schemas"]["ConsultLead"];
@@ -109,6 +110,7 @@ async function apiRequest<TResponse>(options: ApiRequestOptions): Promise<TRespo
   const response = await fetch(buildUrl(options.path, options.query), {
     method: options.method,
     headers: {
+      Authorization: `Bearer ${ADMIN_API_TOKEN}`,
       "content-type": "application/json",
     },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),

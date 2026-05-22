@@ -1,0 +1,97 @@
+.profile-page {
+  background: #fbfaf7;
+}
+
+.profile-hero {
+  display: flex;
+  align-items: center;
+  padding: 16rpx 4rpx 28rpx;
+}
+
+.avatar-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 108rpx;
+  height: 108rpx;
+  margin-right: 22rpx;
+  background: #e3c8ad;
+  border: 8rpx solid #ffffff;
+  border-radius: 50%;
+  color: #ffffff;
+  font-size: 46rpx;
+  font-weight: 700;
+  box-shadow: 0 16rpx 34rpx rgba(34, 44, 38, 0.1);
+}
+
+.profile-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.status-card,
+.link-card {
+  padding: 24rpx;
+}
+
+.card-title {
+  color: #18201a;
+  font-size: 27rpx;
+  font-weight: 700;
+}
+
+.status-row,
+.link-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 72rpx;
+  border-bottom: 1rpx solid #eeece5;
+}
+
+.status-row:last-child,
+.link-row:last-child {
+  border-bottom: 0;
+}
+
+.status-label,
+.link-row {
+  color: #505852;
+  font-size: 24rpx;
+}
+
+.status-value {
+  color: #0f5c45;
+  font-size: 24rpx;
+  font-weight: 700;
+}
+
+.quick-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16rpx;
+  margin: 20rpx 0;
+}
+
+.quick-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 82rpx;
+  background: #0f5c45;
+  color: #ffffff;
+  border-radius: 41rpx;
+  font-size: 26rpx;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.link-arrow {
+  color: #a0a69f;
+  font-size: 36rpx;
+  line-height: 1;
+}
+
+.logout-button {
+  margin-top: 22rpx;
+}

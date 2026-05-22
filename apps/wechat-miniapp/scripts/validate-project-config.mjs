@@ -3,17 +3,126 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const repoRoot = path.resolve(projectRoot, "../..");
 const projectConfigPath = path.join(projectRoot, "project.config.json");
 const projectConfig = JSON.parse(readFileSync(projectConfigPath, "utf8"));
 const miniprogramRoot = path.join(projectRoot, projectConfig.miniprogramRoot ?? "miniprogram");
 const appJsonPath = path.join(miniprogramRoot, "app.json");
 const appJson = JSON.parse(readFileSync(appJsonPath, "utf8"));
+const envConfigPath = path.join(miniprogramRoot, "config/env.ts");
+const apiServicePath = path.join(miniprogramRoot, "services/api.ts");
+const sessionServicePath = path.join(miniprogramRoot, "services/session.ts");
+const subscribeMessageServicePath = path.join(
+  miniprogramRoot,
+  "services/subscribe-message.ts",
+);
 
 const compilerPlugins = Array.isArray(projectConfig.setting?.useCompilerPlugins)
   ? projectConfig.setting.useCompilerPlugins
   : [];
 const hasTypescriptCompiler = compilerPlugins.includes("typescript");
+const hasRuntimeDependencies = existsSync(path.join(projectRoot, "package.json")) &&
+  Object.keys(JSON.parse(readFileSync(path.join(projectRoot, "package.json"), "utf8")).dependencies ?? {}).length > 0;
 const errors = [];
+const expectedPages = [
+  "pages/login/index",
+  "pages/user-agreement/index",
+  "pages/privacy-policy/index",
+  "pages/phone-bind/index",
+  "pages/plan-search/index",
+  "pages/floorplan-confirm/index",
+  "pages/style-select/index",
+  "pages/render-wait/index",
+  "pages/render-result/index",
+  "pages/task-list/index",
+  "pages/task-detail/index",
+  "pages/profile/index",
+  "pages/lead-submit/index",
+  "pages/lead-success/index",
+];
+const publicPages = [
+  "pages/login/index",
+  "pages/user-agreement/index",
+  "pages/privacy-policy/index",
+  "pages/phone-bind/index",
+  "pages/profile/index",
+];
+const protectedPages = [
+  "pages/plan-search/index",
+  "pages/floorplan-confirm/index",
+  "pages/style-select/index",
+  "pages/render-wait/index",
+  "pages/render-result/index",
+  "pages/lead-submit/index",
+  "pages/lead-success/index",
+  "pages/task-list/index",
+  "pages/task-detail/index",
+];
+const requiredPages = [
+  "pages/task-list/index",
+  "pages/task-detail/index",
+  "pages/lead-success/index",
+];
+const releaseChecklistPath = path.join(
+  repoRoot,
+  "docs/runbooks/wechat-miniapp-release-checklist.md",
+);
+const bottomTabPages = [
+  "pages/plan-search/index",
+  "pages/floorplan-confirm/index",
+  "pages/style-select/index",
+  "pages/render-wait/index",
+  "pages/render-result/index",
+  "pages/lead-submit/index",
+  "pages/lead-success/index",
+  "pages/task-list/index",
+  "pages/task-detail/index",
+  "pages/profile/index",
+];
+const allowedTabIconExtensions = new Set([".png", ".jpg", ".jpeg"]);
+const bottomTabComponentPath = path.join(miniprogramRoot, "components/bottom-tab/index");
+const tabIconPaths = [
+  "assets/tabbar/home.png",
+  "assets/tabbar/home-active.png",
+  "assets/tabbar/tasks.png",
+  "assets/tabbar/tasks-active.png",
+  "assets/tabbar/profile.png",
+  "assets/tabbar/profile-active.png",
+];
+
+function readText(filePath) {
+  return readFileSync(filePath, "utf8");
+}
+
+function assertNoSensitiveSnippets(label, source) {
+  for (const snippet of ["AppSecret", "真实密钥", "13800000000", "mock-session:", "wechat-session:"]) {
+    if (source.includes(snippet)) {
+      errors.push(`${label}: 不应包含敏感信息或固定测试数据 ${snippet}`);
+    }
+  }
+}
+
+const actualPages = appJson.pages ?? [];
+if (actualPages.length !== expectedPages.length) {
+  errors.push("app.json 页面数量与微信端发布清单不一致");
+}
+for (const page of expectedPages) {
+  if (!actualPages.includes(page)) {
+    errors.push(`app.json 缺少页面注册: ${page}`);
+  }
+}
+for (const page of actualPages) {
+  if (!expectedPages.includes(page)) {
+    errors.push(`app.json 包含未纳入发布清单的页面: ${page}`);
+  }
+  if (!protectedPages.includes(page) && !publicPages.includes(page)) {
+    errors.push(`${page}: 未纳入受保护页面或公开页面白名单`);
+  }
+}
+
+if (!existsSync(releaseChecklistPath)) {
+  errors.push("缺少微信端发布检查手册: docs/runbooks/wechat-miniapp-release-checklist.md");
+}
 
 for (const page of appJson.pages ?? []) {
   const pagePath = path.join(miniprogramRoot, page);
@@ -34,6 +143,129 @@ const appTsExists = existsSync(path.join(miniprogramRoot, "app.ts"));
 
 if (!appJsExists && appTsExists && !hasTypescriptCompiler) {
   errors.push("app.ts: 只有 .ts 小程序入口，但 project.config.json 未启用 typescript 编译插件");
+}
+
+if (hasRuntimeDependencies) {
+  const npmRelations = Array.isArray(projectConfig.setting?.packNpmRelationList)
+    ? projectConfig.setting.packNpmRelationList
+    : [];
+  const hasRootNpmRelation = npmRelations.some((relation) =>
+    relation?.packageJsonPath === "./package.json" &&
+      relation?.miniprogramNpmDistDir === "./miniprogram"
+  );
+
+  if (projectConfig.setting?.packNpmManually !== true || !hasRootNpmRelation) {
+    errors.push(
+      "project.config.json: 小程序运行时依赖位于项目根目录时必须启用手动 npm 构建映射",
+    );
+  }
+}
+
+if (!existsSync(envConfigPath)) {
+  errors.push("config/env.ts: 缺少小程序环境配置文件");
+} else {
+  const envConfig = readText(envConfigPath);
+  for (const field of [
+    "apiBaseUrl",
+    "wechatAuthMode",
+    "pollingIntervalMs",
+    "renderWaitBudgetMs",
+    "subscribeMessageEnabled",
+    "subscribeMessageTemplateRenderDone",
+  ]) {
+    if (!envConfig.includes(field)) {
+      errors.push(`config/env.ts: 缺少环境配置字段 ${field}`);
+    }
+  }
+  if (!envConfig.includes('wechatAuthMode: "mock"')) {
+    errors.push("config/env.ts: 本地默认登录模式必须使用 mock，避免开发环境误调真实微信登录接口");
+  }
+}
+
+assertNoSensitiveSnippets("project.config.json", readText(projectConfigPath));
+assertNoSensitiveSnippets("app.json", readText(appJsonPath));
+if (existsSync(envConfigPath)) {
+  assertNoSensitiveSnippets("config/env.ts", readText(envConfigPath));
+}
+if (existsSync(apiServicePath)) {
+  assertNoSensitiveSnippets("services/api.ts", readText(apiServicePath));
+}
+if (existsSync(subscribeMessageServicePath)) {
+  assertNoSensitiveSnippets("services/subscribe-message.ts", readText(subscribeMessageServicePath));
+}
+
+if (!existsSync(subscribeMessageServicePath)) {
+  errors.push("services/subscribe-message.ts: 缺少订阅消息授权封装");
+}
+
+if (existsSync(apiServicePath)) {
+  const apiService = readText(apiServicePath);
+  if (apiService.includes("http://127.0.0.1:8000")) {
+    errors.push("services/api.ts: 不应硬编码 API base URL，请使用 config/env.ts");
+  }
+}
+
+if (existsSync(sessionServicePath)) {
+  const sessionService = readText(sessionServicePath);
+  if (!sessionService.includes("phone_bound: Boolean(phone) || session.phone_bound")) {
+    errors.push("services/session.ts: 绑定手机号后必须同步更新 phone_bound，避免守卫跳回绑定页");
+  }
+}
+
+for (const page of protectedPages) {
+  const pageScriptPath = path.join(miniprogramRoot, `${page}.ts`);
+  if (!existsSync(pageScriptPath)) {
+    continue;
+  }
+
+  const pageScript = readText(pageScriptPath);
+  if (!pageScript.includes("requirePhoneBound") && !pageScript.includes("guardProtectedPage")) {
+    errors.push(`${page}.ts: 缺少登录与手机号绑定守卫`);
+  }
+}
+
+for (const page of requiredPages) {
+  if (!appJson.pages?.includes(page)) {
+    errors.push(`app.json 缺少页面注册: ${page}`);
+  }
+}
+
+if (appJson.tabBar) {
+  errors.push("app.json 不应使用原生 tabBar，请使用 components/bottom-tab 覆盖所有业务页");
+}
+
+if (appJson.usingComponents?.["bottom-tab"] !== "/components/bottom-tab/index") {
+  errors.push("app.json 缺少全局 bottom-tab 组件注册");
+}
+
+for (const extension of [".json", ".ts", ".wxml", ".wxss"]) {
+  if (!existsSync(`${bottomTabComponentPath}${extension}`)) {
+    errors.push(`components/bottom-tab/index${extension}: 缺少底部导航组件文件`);
+  }
+}
+
+for (const page of bottomTabPages) {
+  const pageMarkupPath = path.join(miniprogramRoot, `${page}.wxml`);
+  if (!existsSync(pageMarkupPath)) {
+    continue;
+  }
+
+  const pageMarkup = readText(pageMarkupPath);
+  if (!pageMarkup.includes("<bottom-tab")) {
+    errors.push(`${page}.wxml: 缺少全页面底部导航组件`);
+  }
+}
+
+for (const icon of tabIconPaths) {
+  const iconPath = path.join(miniprogramRoot, icon);
+  if (!existsSync(iconPath)) {
+    errors.push(`bottom-tab 图标不存在: ${icon}`);
+  }
+
+  const extension = path.extname(icon).toLowerCase();
+  if (!allowedTabIconExtensions.has(extension)) {
+    errors.push(`bottom-tab 图标格式不支持: ${icon}，仅支持 .png、.jpg、.jpeg`);
+  }
 }
 
 if (errors.length > 0) {

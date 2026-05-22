@@ -1,8 +1,15 @@
+import json
+from copy import deepcopy
+from pathlib import Path
+from typing import Any
+
 from app.integrations.kujiale.schemas import (
     KujialeFloorPlan,
     KujialeFloorPlanDetail,
     KujialeStructureMesh,
 )
+
+MOCK_MESHES_PATH = Path(__file__).with_name("mock_meshes.json")
 
 MOCK_FLOORPLANS = [
     KujialeFloorPlanDetail(
@@ -27,48 +34,138 @@ MOCK_FLOORPLANS = [
     ),
 ]
 
-MOCK_MESHES = {
-    "kjl-sz-sunshine-a2": KujialeStructureMesh(
-        plan_id="kjl-sz-sunshine-a2",
-        roomInfoList=[
-            {"roomId": "living-room", "name": "客餐厅", "roomType": "living_room", "area": 28.4},
-            {"roomId": "master-bedroom", "name": "主卧", "roomType": "bedroom", "area": 15.2},
-        ],
-        wallProfile=[
-            {"wallId": "wall-1", "start": [0, 0], "end": [6400, 0], "thickness": 200},
-            {"wallId": "wall-2", "start": [6400, 0], "end": [6400, 5200], "thickness": 200},
-        ],
-        holeInfoList=[
-            {"holeId": "door-1", "type": "door", "wallId": "wall-1", "width": 900},
-            {"holeId": "window-1", "type": "window", "wallId": "wall-2", "width": 1600},
-        ],
-        elementMeshInfoList=[
-            {"elementId": "column-1", "type": "column", "roomId": "living-room"},
-            {"elementId": "beam-1", "type": "beam", "roomId": "master-bedroom"},
-        ],
-        raw_snapshot_url="mock://kujiale/floorplans/kjl-sz-sunshine-a2/mesh.json",
-    ),
-    "kjl-sz-sunshine-b1": KujialeStructureMesh(
-        plan_id="kjl-sz-sunshine-b1",
-        roomInfoList=[
-            {"roomId": "living-room", "name": "客厅", "roomType": "living_room", "area": 31.6},
-            {"roomId": "master-bedroom", "name": "主卧", "roomType": "bedroom", "area": 17.8},
-        ],
-        wallProfile=[
-            {"wallId": "wall-1", "start": [0, 0], "end": [7200, 0], "thickness": 200},
-            {"wallId": "wall-2", "start": [7200, 0], "end": [7200, 5800], "thickness": 200},
-        ],
-        holeInfoList=[
-            {"holeId": "door-1", "type": "door", "wallId": "wall-1", "width": 900},
-            {"holeId": "window-1", "type": "window", "wallId": "wall-2", "width": 1800},
-        ],
-        elementMeshInfoList=[
-            {"elementId": "column-1", "type": "column", "roomId": "living-room"},
-            {"elementId": "beam-1", "type": "beam", "roomId": "master-bedroom"},
-        ],
-        raw_snapshot_url="mock://kujiale/floorplans/kjl-sz-sunshine-b1/mesh.json",
-    ),
-}
+
+def _known_plan_ids() -> list[str]:
+    return [plan.plan_id for plan in MOCK_FLOORPLANS]
+
+
+def _is_mapping(value: Any) -> bool:
+    return isinstance(value, dict)
+
+
+def _is_mesh_payload(value: Any) -> bool:
+    return _is_mapping(value) and any(
+        key in value
+        for key in [
+            "roomInfoList",
+            "wallProfile",
+            "holeInfoList",
+            "elementMeshInfoList",
+        ]
+    )
+
+
+def _is_provider_envelope(value: Any) -> bool:
+    return (
+        _is_mapping(value)
+        and _is_mapping(value.get("d"))
+        and isinstance(value["d"].get("structureInfos"), list)
+    )
+
+
+def _to_string(value: Any, fallback: str) -> str:
+    return value.strip() if isinstance(value, str) and value.strip() else fallback
+
+
+def _to_provider_room(info: dict[str, Any], index: int) -> dict[str, Any]:
+    contour = info.get("roomContour") or info.get("geomLoop2d")
+    return {
+        "roomId": _to_string(info.get("id"), f"room-{index + 1}"),
+        "name": _to_string(info.get("roomName") or info.get("name"), "未命名空间"),
+        "roomType": _to_string(info.get("roomType"), "unknown"),
+        "area": info.get("area"),
+        "displayOrder": index,
+        "roomContour": contour,
+    }
+
+
+def _provider_envelope_to_mesh_payload(
+    payload: dict[str, Any],
+    plan_id: str,
+) -> dict[str, Any]:
+    structure_infos = payload["d"]["structureInfos"]
+    rooms = [
+        _to_provider_room(info, index)
+        for index, info in enumerate(
+            item for item in structure_infos if _is_mapping(item) and item.get("tp") == "room"
+        )
+    ]
+    walls = [
+        item
+        for item in structure_infos
+        if _is_mapping(item) and item.get("tp") == "wall"
+    ]
+    openings = [
+        item
+        for item in structure_infos
+        if _is_mapping(item) and item.get("tp") in {"opening", "door", "window"}
+    ]
+    elements = [
+        item
+        for item in structure_infos
+        if _is_mapping(item)
+        and item.get("tp") not in {"wall", "room", "opening", "door", "window"}
+    ]
+    return {
+        "plan_id": plan_id,
+        "roomInfoList": rooms,
+        "wallProfile": walls,
+        "holeInfoList": openings,
+        "elementMeshInfoList": elements,
+        "raw_snapshot_url": f"mock://kujiale/floorplans/{plan_id}/mesh.json",
+    }
+
+
+def _mesh_payload_with_plan_id(payload: dict[str, Any], plan_id: str) -> dict[str, Any]:
+    mesh_payload = deepcopy(payload)
+    mesh_payload.setdefault("plan_id", plan_id)
+    mesh_payload.setdefault("raw_snapshot_url", f"mock://kujiale/floorplans/{plan_id}/mesh.json")
+    return mesh_payload
+
+
+def _payload_to_meshes(raw_meshes: Any) -> dict[str, KujialeStructureMesh]:
+    if _is_provider_envelope(raw_meshes):
+        return {
+            plan_id: KujialeStructureMesh(
+                **_provider_envelope_to_mesh_payload(raw_meshes, plan_id)
+            )
+            for plan_id in _known_plan_ids()
+        }
+
+    if _is_mesh_payload(raw_meshes):
+        plan_id = _to_string(raw_meshes.get("plan_id"), _known_plan_ids()[0])
+        return {
+            plan_id: KujialeStructureMesh(
+                **_mesh_payload_with_plan_id(raw_meshes, plan_id)
+            )
+        }
+
+    if not _is_mapping(raw_meshes):
+        raise TypeError("mock mesh data must be an object")
+
+    meshes: dict[str, KujialeStructureMesh] = {}
+    for plan_id, payload in raw_meshes.items():
+        if not _is_mapping(payload):
+            continue
+        if _is_provider_envelope(payload):
+            meshes[str(plan_id)] = KujialeStructureMesh(
+                **_provider_envelope_to_mesh_payload(payload, str(plan_id))
+            )
+            continue
+        if _is_mesh_payload(payload):
+            meshes[str(plan_id)] = KujialeStructureMesh(
+                **_mesh_payload_with_plan_id(payload, str(plan_id))
+            )
+
+    if not meshes:
+        raise ValueError("mock mesh data does not contain any supported mesh payload")
+
+    return meshes
+
+
+def _load_mock_meshes() -> dict[str, KujialeStructureMesh]:
+    raw_meshes = json.loads(MOCK_MESHES_PATH.read_text(encoding="utf-8"))
+    return _payload_to_meshes(raw_meshes)
 
 
 class MockKujialeAdapter:
@@ -114,6 +211,6 @@ class MockKujialeAdapter:
 
     def get_structure_mesh(self, plan_id: str) -> KujialeStructureMesh:
         try:
-            return MOCK_MESHES[plan_id]
+            return _load_mock_meshes()[plan_id]
         except KeyError:
             raise KeyError(plan_id) from None

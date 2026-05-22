@@ -1,7 +1,10 @@
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Protocol
 from uuid import uuid4
 
 from sqlalchemy import desc, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.db import models as db_models
@@ -12,12 +15,16 @@ from app.domains.rendering.schemas import (
     CreateRenderJobRequest,
     RenderAsset,
     RenderJob,
+    RenderJobListItem,
     RenderJobStatus,
     RenderScene,
     RenderSceneStatus,
     RetryRenderSceneResponse,
 )
-from app.domains.rendering.state_machine import ensure_render_job_transition_allowed
+from app.domains.rendering.state_machine import (
+    ACTIVE_RENDER_JOB_STATUSES,
+    ensure_render_job_transition_allowed,
+)
 from app.domains.styles.schemas import StyleTemplate
 from app.domains.styles.seed import seed_default_style_templates
 
@@ -40,6 +47,13 @@ class StyleTemplateUnavailableError(Exception):
     pass
 
 
+@dataclass(frozen=True)
+class RenderDoneNotificationContext:
+    completed_scene_count: int
+    openid: str
+    status: str
+
+
 class RenderJobQueue(Protocol):
     def enqueue_render_job(self, job_id: str) -> None:
         pass
@@ -48,6 +62,37 @@ class RenderJobQueue(Protocol):
 class NoopRenderJobQueue:
     def enqueue_render_job(self, job_id: str) -> None:
         return None
+
+
+def get_render_done_notification_context(
+    db_session: Session,
+    job_id: str,
+) -> RenderDoneNotificationContext | None:
+    job = db_session.scalar(
+        select(db_models.RenderJob)
+        .where(db_models.RenderJob.id == job_id)
+        .options(
+            selectinload(db_models.RenderJob.user),
+            selectinload(db_models.RenderJob.scenes),
+        )
+    )
+    if job is None:
+        return None
+
+    if job.status not in {
+        RenderJobStatus.PARTIAL_READY.value,
+        RenderJobStatus.SUCCEEDED.value,
+    }:
+        return None
+
+    completed_scene_count = sum(
+        scene.status == RenderSceneStatus.SUCCEEDED.value for scene in job.scenes
+    )
+    return RenderDoneNotificationContext(
+        completed_scene_count=completed_scene_count,
+        openid=job.user.openid,
+        status=job.status,
+    )
 
 
 class RenderJobService:
@@ -67,7 +112,14 @@ class RenderJobService:
         self,
         user_id: str,
         request: CreateRenderJobRequest,
+        idempotency_key: str | None = None,
     ) -> RenderJob:
+        idempotency_key = self._normalize_idempotency_key(idempotency_key)
+        if idempotency_key is not None:
+            existing_job = self._find_job_by_idempotency_key(user_id, idempotency_key)
+            if existing_job is not None:
+                return self.get_render_job(user_id=user_id, job_id=existing_job.id)
+
         quota = self.quota_service.get_today_quota(user_id)
         if quota.remaining <= 0:
             raise QuotaExceededError(user_id)
@@ -81,6 +133,7 @@ class RenderJobService:
             floor_plan_snapshot_id=floorplan_snapshot.id,
             structure_snapshot_id=structure_snapshot.id,
             style_template_id=style_template.id,
+            idempotency_key=idempotency_key,
             status=self._creation_ready_status().value,
         )
         self.db_session.add(job)
@@ -96,9 +149,18 @@ class RenderJobService:
                 )
             )
 
-        self.db_session.commit()
+        try:
+            self.db_session.commit()
+        except IntegrityError:
+            self.db_session.rollback()
+            if idempotency_key is not None:
+                existing_job = self._find_job_by_idempotency_key(user_id, idempotency_key)
+                if existing_job is not None:
+                    return self.get_render_job(user_id=user_id, job_id=existing_job.id)
+            raise
         self.quota_service.deduct_for_render_job(user_id=user_id, render_job_id=job.id)
         self.queue.enqueue_render_job(job.id)
+        self.db_session.expire_all()
         return self.get_render_job(user_id=user_id, job_id=job.id)
 
     def get_render_job(self, user_id: str, job_id: str) -> RenderJob:
@@ -121,6 +183,27 @@ class RenderJobService:
             raise RenderJobNotFoundError(job_id)
         return self._to_render_job_schema(job)
 
+    def list_user_render_jobs(
+        self,
+        user_id: str,
+        status: RenderJobStatus | None = None,
+    ) -> list[RenderJobListItem]:
+        query = select(db_models.RenderJob).where(db_models.RenderJob.user_id == user_id)
+        if status is not None:
+            query = query.where(db_models.RenderJob.status == status.value)
+
+        jobs = self.db_session.scalars(
+            query.order_by(
+                desc(db_models.RenderJob.updated_at),
+                desc(db_models.RenderJob.created_at),
+            ).options(
+                selectinload(db_models.RenderJob.floor_plan_snapshot),
+                selectinload(db_models.RenderJob.style_template),
+                selectinload(db_models.RenderJob.scenes),
+            )
+        ).all()
+        return [self._to_render_job_list_item_schema(job) for job in jobs]
+
     def list_admin_render_jobs(self) -> list[RenderJob]:
         jobs = self.db_session.scalars(
             select(db_models.RenderJob)
@@ -135,6 +218,31 @@ class RenderJobService:
             )
         ).all()
         return [self._to_render_job_schema(job) for job in jobs]
+
+    def expire_stale_jobs(
+        self,
+        now: datetime,
+        expire_after_minutes: int,
+    ) -> int:
+        cutoff = now - timedelta(minutes=expire_after_minutes)
+        active_status_values = [status.value for status in ACTIVE_RENDER_JOB_STATUSES]
+        jobs = self.db_session.scalars(
+            select(db_models.RenderJob).where(
+                db_models.RenderJob.status.in_(active_status_values),
+                db_models.RenderJob.updated_at <= cutoff,
+            )
+        ).all()
+
+        for job in jobs:
+            ensure_render_job_transition_allowed(
+                RenderJobStatus(job.status),
+                RenderJobStatus.EXPIRED,
+            )
+            job.status = RenderJobStatus.EXPIRED.value
+            job.failure_summary = f"任务超过 {expire_after_minutes} 分钟未完成，已过期"
+
+        self.db_session.commit()
+        return len(jobs)
 
     def retry_failed_scene(self, scene_id: str) -> RetryRenderSceneResponse:
         scene = self.db_session.scalar(
@@ -185,7 +293,29 @@ class RenderJobService:
             RenderJobStatus.PLAN_RESOLVED,
             RenderJobStatus.STRUCTURE_READY,
         )
-        return RenderJobStatus.STRUCTURE_READY
+        ensure_render_job_transition_allowed(
+            RenderJobStatus.STRUCTURE_READY,
+            RenderJobStatus.QUEUED,
+        )
+        return RenderJobStatus.QUEUED
+
+    def _normalize_idempotency_key(self, idempotency_key: str | None) -> str | None:
+        if idempotency_key is None:
+            return None
+        normalized = idempotency_key.strip()
+        return normalized or None
+
+    def _find_job_by_idempotency_key(
+        self,
+        user_id: str,
+        idempotency_key: str,
+    ) -> db_models.RenderJob | None:
+        return self.db_session.scalar(
+            select(db_models.RenderJob).where(
+                db_models.RenderJob.user_id == user_id,
+                db_models.RenderJob.idempotency_key == idempotency_key,
+            )
+        )
 
     def _get_available_style_template(self, template_id: str) -> db_models.StyleTemplate:
         seed_default_style_templates(self.db_session)
@@ -259,6 +389,33 @@ class RenderJobService:
             completed_scene_count=completed_scene_count,
             failed_scene_count=failed_scene_count,
             failure_summary=job.failure_summary,
+            created_at=job.created_at,
+            updated_at=job.updated_at,
+        )
+
+    def _to_render_job_list_item_schema(
+        self,
+        job: db_models.RenderJob,
+    ) -> RenderJobListItem:
+        scenes = sorted(job.scenes, key=lambda scene: scene.room_type)
+        completed_scene_count = sum(
+            scene.status == RenderSceneStatus.SUCCEEDED.value for scene in scenes
+        )
+        failed_scene_count = sum(
+            scene.status == RenderSceneStatus.FAILED.value for scene in scenes
+        )
+        return RenderJobListItem(
+            id=job.id,
+            status=RenderJobStatus(job.status),
+            floor_plan_snapshot=self._to_floorplan_snapshot_schema(
+                job.floor_plan_snapshot
+            ),
+            style_template=self._to_style_template_schema(job.style_template),
+            completed_scene_count=completed_scene_count,
+            failed_scene_count=failed_scene_count,
+            failure_summary=job.failure_summary,
+            created_at=job.created_at,
+            updated_at=job.updated_at,
         )
 
     def _to_floorplan_snapshot_schema(

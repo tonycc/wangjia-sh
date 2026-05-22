@@ -5,7 +5,7 @@
 ## 当前基准
 
 - 设计稿: [wechat-miniapp-final-ui.png](wechat-miniapp-final-ui.png)
-- 对应任务: [260514-task-16-微信小程序高保真UI落地-implementation-plan.md](../../../superpowers/plans/260514-task-16-微信小程序高保真UI落地-implementation-plan.md)
+- 对应任务: 微信小程序高保真 UI 落地
 
 ## 页面流程
 

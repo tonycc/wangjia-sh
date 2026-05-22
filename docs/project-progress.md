@@ -1,9 +1,11 @@
-# 项目进度报告
+# 项目阶段性进度盘点
 
-- 更新时间: 2026-05-17
-- 当前分支: `main`
-- 进度基线提交: `f79eb3d`（任务 16 和任务 17 已本地合并）
-- 进度口径: 以 `docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md` 为准。
+- 更新时间: 2026-05-19
+- 报告性质: 阶段性盘点 / 历史归档，不作为实时任务状态源。
+- 实时状态源: [AI 装修渲染平台 MVP 实施计划](superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md)。
+- 维护规则: 本文件仅在阶段性盘点时更新；实时状态以主计划、代码和提交历史为准。
+
+以下内容保留历史盘点口径，可能滞后于实时任务状态源。
 
 ## 总体状态
 
@@ -26,6 +28,208 @@
 小程序最终 UI 设计稿已经确认，既有小程序模拟流程已升级为高保真 C 端体验；微信开发者工具完整链路验收已完成。
 Web 管理端不再补做高保真原型，后续实现直接按技术架构使用 Vue 3 + Element Plus，采用左侧导航栏 + 右侧内容区域。
 
+## 微信端全功能进展
+
+状态: 任务 W1、任务 W2、任务 W3、任务 W4、任务 W4.5、任务 W5、任务 W6、任务 W7 和任务 W8 已完成；任务 W8 微信端发布验证与开发者工具验收已通过自动验证和开发者工具手动验收。
+
+任务 W1 已完成内容:
+
+- 后端新增 `POST /api/v1/auth/wechat-login` 和 `POST /api/v1/users/me/phone/wechat`，保留本地 mock 登录与手动手机号绑定降级路径。
+- 新增微信集成 client 边界、mock client、微信配置项、`.env.example` 占位和 W1 后端契约测试；测试中不访问真实微信网络。
+- `AuthSession` 新增 `phone_bound`，小程序登录成功后可根据手机号绑定状态进入绑定页或户型选择页。
+- 已导出 OpenAPI，并重新生成 `packages/api-client/src/generated/schema.d.ts`。
+- 小程序登录页接入 `wx.login` 真实模式路径，手机号绑定页接入 `open-type="getPhoneNumber"` 真实授权路径，同时保留本地 mock 手动手机号输入。
+- 小程序 UI 契约验证已覆盖微信快捷登录、手机号授权入口、mock 模式说明和 C 端敏感技术信息禁止外露。
+
+任务 W1 验证已通过:
+
+```sh
+cd apps/api
+uv run pytest tests/api/test_wechat_auth_routes.py -v
+uv run pytest tests/api/test_user_quota_routes.py -v
+uv run ruff check app tests
+cd ../..
+npm --prefix packages/api-client run typecheck
+npm --prefix apps/wechat-miniapp run validate:project
+npm --prefix apps/wechat-miniapp run validate:ui
+npm --prefix apps/wechat-miniapp run typecheck
+npm --prefix apps/wechat-miniapp run lint
+git diff --check
+```
+
+任务 W2 已完成内容:
+
+- 新增 `apps/wechat-miniapp/miniprogram/config/env.ts`，集中维护 API base URL、微信登录模式、轮询间隔和等待预算。
+- 新增 `apps/wechat-miniapp/miniprogram/services/session.ts`，统一管理 session 读写、7 天本地过期、登录守卫和手机号绑定守卫。
+- `services/api.ts` 已收敛为请求与业务 API 层，不再硬编码 API base URL 或微信登录模式。
+- 登录页和手机号绑定页已改为读取 `env.wechatAuthMode`，真实测试模式保留为 `real`。
+- 选择户型、选择风格、渲染等待、渲染结果、提交咨询页面已增加登录和手机号绑定守卫。
+- 渲染等待页轮询间隔和等待预算已读取环境配置。
+- `validate-project-config.mjs` 已补充环境配置、API base URL 和业务页面守卫校验。
+
+任务 W2 验证已通过:
+
+```sh
+npm --prefix apps/wechat-miniapp run validate:project
+npm --prefix apps/wechat-miniapp run validate:ui
+npm --prefix apps/wechat-miniapp run typecheck
+npm --prefix apps/wechat-miniapp run lint
+git diff --check
+```
+
+任务 W3 已完成内容:
+
+- 已新增用户协议页面和隐私政策页面，并在 `app.json` 中注册。
+- 登录页已增加主动勾选同意状态，未勾选时不发起微信快捷登录并展示提示。
+- 登录页协议和隐私政策入口可点击跳转到对应页面。
+- `validate-ui-contract.mjs` 已覆盖协议页面注册、登录页同意状态、协议页面敏感信息禁止外露。
+
+任务 W3 验证已通过:
+
+```sh
+npm --prefix apps/wechat-miniapp run validate:project
+npm --prefix apps/wechat-miniapp run validate:ui
+npm --prefix apps/wechat-miniapp run typecheck
+npm --prefix apps/wechat-miniapp run lint
+git diff --check
+```
+
+任务 W4 已完成内容:
+
+- 后端新增 `GET /api/v1/users/me/render-jobs` 当前用户任务列表 API，支持当前用户隔离和单状态过滤。
+- `RenderJob` schema 已暴露 `created_at`、`updated_at`，新增 `RenderJobListItem` 列表响应 schema。
+- 已导出 OpenAPI，并重新生成 `packages/api-client/src/generated/schema.d.ts`。
+- 小程序 `services/api.ts` 已新增 `listUserRenderJobs()`。
+- 小程序已新增任务中心页面和任务详情页面，支持全部、进行中、已完成、失败筛选，以及继续等待、查看结果和返回任务中心。
+- 渲染等待页超过等待预算后已提供继续等待、任务中心查看和提交咨询入口。
+- 渲染结果页已新增查看任务中心入口。
+- 已确认 W4 不启用底部 tab，但任务中心页面按未来 `任务` tab 独立入口预留。
+
+任务 W4 验证已通过:
+
+```sh
+cd apps/api
+uv run pytest tests/api/test_user_render_job_routes.py -v
+uv run pytest tests/api/test_render_job_routes.py -v
+uv run ruff check app tests
+cd ../..
+npm --prefix packages/api-client run typecheck
+npm --prefix apps/wechat-miniapp run validate:project
+npm --prefix apps/wechat-miniapp run validate:ui
+npm --prefix apps/wechat-miniapp run typecheck
+npm --prefix apps/wechat-miniapp run lint
+git diff --check
+```
+
+任务 W4.5 已完成内容:
+
+- 已先在 `app.json` 配置原生底部 `首页 / 任务 / 我的` tab，后因原生 tabBar 不能覆盖普通流程页，改为自定义 `bottom-tab` 组件。
+- 已复用 `pages/plan-search/index` 作为首页入口，复用 W4 `pages/task-list/index` 作为任务入口。
+- 已新增 `pages/profile/index` 我的页面，展示账号状态、手机号状态、协议入口、隐私政策入口和退出登录。
+- 已新增本地 PNG tabBar 图标资源，不引用远程地址。
+- 已修复微信开发者工具不支持 tabBar SVG 图标的问题，并将项目校验扩展为只允许 `.png`、`.jpg`、`.jpeg`。
+- 已将登录后、手机号绑定后、结果页、等待页、任务详情页、我的页快捷入口和咨询成功后的主入口跳转调整为 `wx.reLaunch`。
+- 已补充 `validate-project-config.mjs` 和 `validate-ui-contract.mjs` 对 `bottom-tab` 组件、核心业务页挂载和 tab 文案的校验。
+- 已完成全页面底部导航修复，自定义底部导航组件已覆盖选择户型、选择风格、等待页、结果页、咨询页、任务中心、任务详情和我的页面。
+
+任务 W4.5 验证已通过:
+
+```sh
+npm --prefix apps/wechat-miniapp run validate:project
+npm --prefix apps/wechat-miniapp run validate:ui
+npm --prefix apps/wechat-miniapp run typecheck
+npm --prefix apps/wechat-miniapp run lint
+git diff --check
+```
+
+任务 W5 已完成内容:
+
+- 本任务只增强小程序渲染等待页和结果页状态，不修改后端 API、数据库或生成式 API client。
+- 已补齐渲染等待页状态模型，区分正在创建任务、正在解析户型、正在生成效果图、部分成功、失败、过期、轮询网络失败和等待超出预算。
+- 已补齐渲染结果页状态模型，区分全部成功、部分成功、无可展示图片、图片加载失败、任务失败和任务仍在生成。
+- 已新增结果图片点击预览能力，调用 `wx.previewImage` 打开可预览图片列表。
+- 已新增重新选择户型、重新选择风格和重新生成入口；重新生成会创建一单新渲染任务，不调用管理端 retry 接口。
+- 已扩展小程序 UI 契约，覆盖 W5 关键状态文案和操作入口。
+
+任务 W5 验证已通过:
+
+```sh
+npm --prefix apps/wechat-miniapp run validate:project
+npm --prefix apps/wechat-miniapp run validate:ui
+npm --prefix apps/wechat-miniapp run typecheck
+npm --prefix apps/wechat-miniapp run lint
+git diff --check
+```
+
+任务 W6 已完成内容:
+
+- 已新增 `SubmitConsultLeadResponse`，咨询提交响应包含 `duplicated` 标记。
+- 后端已按同一 `user_id + render_job_id` 查询已有线索，重复提交返回同一条线索，不再创建多条记录。
+- 已导出 OpenAPI 并重新生成 `packages/api-client/src/generated/schema.d.ts`。
+- 小程序手机号绑定成功后会把手机号写入本地 session，咨询页默认读取已绑定手机号，不再默认展示固定测试手机号。
+- 已新增 `pages/lead-success/index` 咨询提交成功页，展示预计联系时间、返回效果图和返回首页入口，不展示内部线索编号。
+- 已扩展小程序项目配置和 UI 契约校验，覆盖咨询成功页注册、底部导航、关键文案和固定测试手机号禁止项。
+
+任务 W6 验证已通过:
+
+```sh
+cd apps/api
+uv run pytest tests/api/test_lead_routes.py -v
+uv run pytest tests/api/test_openapi_contract.py -v
+uv run ruff check app tests
+cd ../..
+npm --prefix packages/api-client run typecheck
+npm --prefix apps/wechat-miniapp run validate:project
+npm --prefix apps/wechat-miniapp run validate:ui
+npm --prefix apps/wechat-miniapp run typecheck
+npm --prefix apps/wechat-miniapp run lint
+git diff --check
+```
+
+任务 W7 已完成内容:
+
+- 已新增后端微信订阅消息发送边界和 mock client，测试不访问真实微信网络。
+- 已新增订阅消息配置项和 `.env.example` 占位，不提交真实模板 ID。
+- worker 在渲染任务进入 `SUCCEEDED` 或 `PARTIAL_READY` 后会尝试发送渲染完成提醒；发送失败只记录日志，不影响渲染任务状态。
+- 小程序创建渲染任务和重新生成任务后会请求渲染完成订阅授权；用户拒绝或环境未配置时不阻断主流程。
+- 渲染结果页已新增微信分享入口，分享路径固定到首页，不携带内部任务 ID、用户 ID、openid、session token 或接口路径。
+- 已扩展小程序项目配置和 UI 契约校验，覆盖订阅配置、授权封装、创建任务后授权调用和结果页安全分享。
+
+任务 W7 验证已通过:
+
+```sh
+cd apps/api
+uv run pytest tests/integrations/test_wechat_subscribe_message.py -v
+uv run pytest tests/workers/test_mock_render_pipeline.py -v
+uv run ruff check app tests
+cd ../..
+npm --prefix apps/wechat-miniapp run validate:project
+npm --prefix apps/wechat-miniapp run validate:ui
+npm --prefix apps/wechat-miniapp run typecheck
+npm --prefix apps/wechat-miniapp run lint
+git diff --check
+```
+
+任务 W8 当前状态:
+
+- 已增强小程序项目配置校验，覆盖 `app.json` 页面注册、公开/受保护页面边界、发布检查手册存在性和敏感信息扫描。
+- 已增强小程序 UI 契约校验，覆盖关键页面文案、订阅消息容错、结果页安全分享路径和 C 端敏感信息禁止外露。
+- 已新增 `docs/runbooks/wechat-miniapp-release-checklist.md`，用于 Mock 模式、Real WeChat 模式、主链路、异常态、订阅、分享和隐私检查的开发者工具验收。
+- 已移除小程序可见或脚本校验范围内的固定测试手机号、内部 `planId` 绑定和“任务 ID”类对客提示。
+- 自动验证已通过；开发者工具手动验收已由用户确认通过（2026-05-19），W8 已标记为已完成。
+
+任务 W8 自动验证已通过:
+
+```sh
+npm --prefix apps/wechat-miniapp run validate:project
+npm --prefix apps/wechat-miniapp run validate:ui
+npm --prefix apps/wechat-miniapp run typecheck
+npm --prefix apps/wechat-miniapp run lint
+git diff --check
+```
+
+下一步: 微信端全功能已收口完成，后续进入提交/PR 整理或按产品风险继续推进 O7/O8。
+
 ## 任务状态摘要
 
 ### 任务 0: 产品原型与页面字段确认
@@ -46,10 +250,6 @@ Web 管理端不再补做高保真原型，后续实现直接按技术架构使�
 ### 任务 16: 微信小程序高保真 UI 落地
 
 状态: 已完成。
-
-任务级实施计划:
-
-- `docs/superpowers/plans/260514-task-16-微信小程序高保真UI落地-implementation-plan.md`
 
 计划产出:
 
@@ -81,10 +281,6 @@ Web 管理端不再补做高保真原型，后续实现直接按技术架构使�
 
 状态: 已完成。
 
-任务级实施计划:
-
-- `docs/superpowers/plans/260516-task-17-管理端ElementPlus实施-implementation-plan.md`
-
 计划产出:
 
 - 基于 Element Plus 的左侧导航栏 + 右侧内容区域管理端应用外壳。
@@ -95,7 +291,6 @@ Web 管理端不再补做高保真原型，后续实现直接按技术架构使�
 已完成:
 
 - 已确认 Web 管理端不补做高保真原型，直接基于现有 Vue 3 + Element Plus 架构实施。
-- 已创建任务 17 独立任务级实施计划，并在主实施计划中关联。
 - 已将管理端应用外壳收敛为 Element Plus 左侧导航栏 + 右侧内容区域。
 - 已优化 Dashboard、渲染任务列表、渲染任务详情、风格模板、线索管理和用户列表页面。
 - 已新增管理端 `validate:ui` 契约验证，覆盖核心页面入口、运营文案和敏感明文禁止项。
@@ -368,6 +563,4 @@ npm run typecheck
 
 ## 下一步
 
-下一步优先进入微信端全功能阶段。对应计划已拆出为 `docs/superpowers/plans/260517-wechat-miniapp-full-function-implementation-plan.md`，覆盖真实微信登录、手机号授权、任务中心、订阅消息、分享、完整状态和发布验收。
-
-当前微信端全功能阶段已进入 `任务 W1: 真实微信登录与手机号授权` 的计划确认环节，任务级实施计划为 `docs/superpowers/plans/260517-task-W1-真实微信登录与手机号授权-implementation-plan.md`。
+微信端全功能阶段 `任务 W8: 微信端发布验证与开发者工具验收` 已完成。自动验证已通过，开发者工具手动验收已由用户确认通过（2026-05-19）。

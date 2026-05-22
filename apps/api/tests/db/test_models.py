@@ -18,9 +18,19 @@ def test_metadata_contains_core_tables() -> None:
     }
 
 
+def test_metadata_contains_phone_privacy_columns() -> None:
+    users = Base.metadata.tables["users"]
+    consult_leads = Base.metadata.tables["consult_leads"]
+
+    assert "phone_hash" in users.columns
+    assert "phone_hash" in consult_leads.columns
+
+
 def test_unique_constraints_are_declared() -> None:
     users = Base.metadata.tables["users"]
     style_templates = Base.metadata.tables["style_templates"]
+    daily_quota_ledger = Base.metadata.tables["daily_quota_ledger"]
+    render_jobs = Base.metadata.tables["render_jobs"]
 
     user_unique_columns = {
         tuple(constraint.columns.keys())
@@ -32,9 +42,21 @@ def test_unique_constraints_are_declared() -> None:
         for constraint in style_templates.constraints
         if isinstance(constraint, UniqueConstraint)
     }
+    quota_unique_columns = {
+        tuple(constraint.columns.keys())
+        for constraint in daily_quota_ledger.constraints
+        if isinstance(constraint, UniqueConstraint)
+    }
+    render_job_unique_columns = {
+        tuple(constraint.columns.keys())
+        for constraint in render_jobs.constraints
+        if isinstance(constraint, UniqueConstraint)
+    }
 
     assert ("openid",) in user_unique_columns
     assert ("code",) in style_unique_columns
+    assert ("user_id", "quota_date", "render_job_id") in quota_unique_columns
+    assert ("user_id", "idempotency_key") in render_job_unique_columns
 
 
 def test_render_job_status_check_constraint_matches_contract() -> None:

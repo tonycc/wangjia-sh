@@ -23,37 +23,123 @@ const requiredGlobalClasses = [
 ];
 
 const requiredPageSnippets = {
+  "miniprogram/components/bottom-tab/index.wxml": [
+    "首页",
+    "任务",
+    "我的",
+  ],
   "miniprogram/pages/lead-submit/index.wxml": [
     "为您提供更专业的设计建议",
+    "已绑定手机号",
     "提交专属咨询",
+    "我们将严格保护您的隐私信息",
+  ],
+  "miniprogram/pages/lead-success/index.wxml": [
+    "咨询已提交",
+    "我们已收到您的咨询",
+    "预计联系时间",
+    "返回效果图",
+    "返回首页",
+    "<bottom-tab",
   ],
   "miniprogram/pages/login/index.wxml": [
     "WANGJIA AI INTERIOR",
     "让户型",
     "微信快捷登录",
+    "agreement-check",
+    "handleToggleAgreement",
+    "handleOpenAgreement",
+    "handleOpenPrivacyPolicy",
   ],
   "miniprogram/pages/phone-bind/index.wxml": [
     "微信授权已成功",
+    'open-type="getPhoneNumber"',
+    "本地 mock 模式",
     "本次渲染免费次数",
     "确认并继续",
+  ],
+  "miniprogram/pages/profile/index.wxml": [
+    "我的",
+    "账号状态",
+    "手机号",
+    "退出登录",
+    "用户协议",
+    "隐私政策",
   ],
   "miniprogram/pages/plan-search/index.wxml": [
     "筛选户型",
     "匹配到",
     "下一步",
   ],
+  "miniprogram/pages/floorplan-confirm/index.wxml": [
+    "2D",
+    "3D",
+    "准确的空间名称生成的效果图精准度更高",
+    "选择空间名称",
+    "客餐厅",
+    "主卧",
+    "厨房",
+    "卫生间",
+    "下一步",
+    "关闭",
+    "panel-close-icon",
+    'wx:if="{{showRoomNamePanel}}"',
+  ],
   "miniprogram/pages/render-result/index.wxml": [
+    "全部空间渲染完成",
     "部分空间渲染成功",
+    "生成失败",
+    "任务仍在生成",
+    "点击图片预览",
     "咨询设计师，优化方案",
+    "分享效果图",
+    "重新选择户型",
+    "重新选择风格",
+    "重新生成",
     "返回首页",
   ],
   "miniprogram/pages/render-wait/index.wxml": [
     "正在为您生成理想的家",
+    "正在解析户型",
+    "正在生成效果图",
     "当前空间",
+    "网络波动",
+    "生成失败",
+    "任务已过期",
+    "任务中心查看",
+    "继续等待",
   ],
   "miniprogram/pages/style-select/index.wxml": [
     "选择您喜欢的装修风格",
     "开始 AI 渲染（消耗 2 次）",
+    "正在为你准备效果图",
+    "不用反复点击",
+    "创建完成后会自动进入生成进度",
+    "creation-progress",
+  ],
+  "miniprogram/pages/task-list/index.wxml": [
+    "任务中心",
+    "全部",
+    "进行中",
+    "查看详情",
+  ],
+  "miniprogram/pages/task-detail/index.wxml": [
+    "任务详情",
+    "户型信息",
+    "场景进度",
+    "返回任务中心",
+    "查看结果",
+    "继续等待",
+  ],
+  "miniprogram/pages/user-agreement/index.wxml": [
+    "用户协议",
+    "平台服务说明",
+    "用户授权说明",
+  ],
+  "miniprogram/pages/privacy-policy/index.wxml": [
+    "隐私政策",
+    "信息收集范围",
+    "用户权利说明",
   ],
 };
 
@@ -64,9 +150,29 @@ const forbiddenVisibleSnippets = [
   "任务 ID",
   "planId",
   "/api/",
+  "openid",
+  "session_token",
+  "AppSecret",
+  "真实密钥",
+  "13800000000",
 ];
 
 const visiblePageFiles = Object.keys(requiredPageSnippets);
+const coreScriptFiles = [
+  "miniprogram/pages/login/index.ts",
+  "miniprogram/pages/phone-bind/index.ts",
+  "miniprogram/pages/plan-search/index.ts",
+  "miniprogram/pages/floorplan-confirm/index.ts",
+  "miniprogram/pages/style-select/index.ts",
+  "miniprogram/pages/render-wait/index.ts",
+  "miniprogram/pages/render-result/index.ts",
+  "miniprogram/pages/lead-submit/index.ts",
+  "miniprogram/pages/lead-success/index.ts",
+  "miniprogram/pages/task-list/index.ts",
+  "miniprogram/pages/task-detail/index.ts",
+  "miniprogram/pages/profile/index.ts",
+  "miniprogram/services/subscribe-message.ts",
+];
 const failures = [];
 
 function readText(relativePath) {
@@ -87,6 +193,11 @@ for (const className of requiredGlobalClasses) {
 }
 
 for (const [file, snippets] of Object.entries(requiredPageSnippets)) {
+  if (!existsSync(join(root, file))) {
+    failures.push(`缺少页面文件: ${file}`);
+    continue;
+  }
+
   const source = readText(file);
   for (const snippet of snippets) {
     if (!source.includes(snippet)) {
@@ -96,6 +207,10 @@ for (const [file, snippets] of Object.entries(requiredPageSnippets)) {
 }
 
 for (const file of visiblePageFiles) {
+  if (!existsSync(join(root, file))) {
+    continue;
+  }
+
   const source = readText(file);
   if (source.includes("screen-header") || source.includes("screen-title")) {
     failures.push(`${file} 不应包含内容区重复页面标题`);
@@ -107,14 +222,307 @@ for (const file of visiblePageFiles) {
   }
 }
 
+for (const file of coreScriptFiles) {
+  if (!existsSync(join(root, file))) {
+    continue;
+  }
+
+  const source = readText(file);
+  for (const snippet of forbiddenVisibleSnippets) {
+    if (source.includes(snippet)) {
+      failures.push(`${file} 包含 C 端禁止外露片段: ${snippet}`);
+    }
+  }
+}
+
 const loginScript = readText("miniprogram/pages/login/index.ts");
 if (loginScript.includes('redirectTo({ url: "/pages/phone-bind/index" })')) {
   failures.push("登录首页不应在 onLoad 自动跳过品牌登录页");
+}
+for (const snippet of ["wx.login", "wechatLogin", "phone_bound"]) {
+  if (!loginScript.includes(snippet)) {
+    failures.push(`登录首页脚本缺少真实微信登录链路: ${snippet}`);
+  }
+}
+for (const snippet of ["agreed", "handleToggleAgreement", "handleOpenAgreement", "handleOpenPrivacyPolicy"]) {
+  if (!loginScript.includes(snippet)) {
+    failures.push(`登录首页脚本缺少登录前同意状态: ${snippet}`);
+  }
+}
+if (!loginScript.includes("请先阅读并同意用户协议与隐私政策")) {
+  failures.push("登录首页脚本缺少未同意协议时的拦截提示");
 }
 
 const loginPageConfig = readText("miniprogram/pages/login/index.json");
 if (!loginPageConfig.includes('"navigationStyle": "custom"')) {
   failures.push("登录首页必须使用自定义全屏导航，避免默认导航栏压低品牌首屏");
+}
+
+const appJson = readText("miniprogram/app.json");
+for (const page of ["pages/user-agreement/index", "pages/privacy-policy/index"]) {
+  if (!appJson.includes(page)) {
+    failures.push(`app.json 缺少协议页面注册: ${page}`);
+  }
+}
+if (appJson.includes('"tabBar"')) {
+  failures.push("app.json 不应使用原生 tabBar，请使用全页面 bottom-tab 组件");
+}
+if (!appJson.includes('"bottom-tab"')) {
+  failures.push("app.json 缺少 bottom-tab 全局组件注册");
+}
+
+for (const file of [
+  "miniprogram/pages/plan-search/index.wxml",
+  "miniprogram/pages/floorplan-confirm/index.wxml",
+  "miniprogram/pages/style-select/index.wxml",
+  "miniprogram/pages/render-wait/index.wxml",
+  "miniprogram/pages/render-result/index.wxml",
+  "miniprogram/pages/lead-submit/index.wxml",
+  "miniprogram/pages/lead-success/index.wxml",
+  "miniprogram/pages/task-list/index.wxml",
+  "miniprogram/pages/task-detail/index.wxml",
+  "miniprogram/pages/profile/index.wxml",
+]) {
+  if (!existsSync(join(root, file))) {
+    continue;
+  }
+
+  if (!readText(file).includes("<bottom-tab")) {
+    failures.push(`${file} 缺少全页面底部导航组件`);
+  }
+}
+
+const phoneBindMarkup = readText("miniprogram/pages/phone-bind/index.wxml");
+const phoneBindScript = readText("miniprogram/pages/phone-bind/index.ts");
+if (!phoneBindMarkup.includes('bindgetphonenumber="handleGetPhoneNumber"')) {
+  failures.push("手机号绑定页缺少微信手机号授权事件绑定");
+}
+if (!phoneBindScript.includes("bindWechatPhone")) {
+  failures.push("手机号绑定页脚本缺少微信手机号授权绑定接口调用");
+}
+
+const leadSubmitScript = readText("miniprogram/pages/lead-submit/index.ts");
+if (leadSubmitScript.includes("13800000000")) {
+  failures.push("咨询提交页脚本不应默认使用固定测试手机号");
+}
+
+const styleSelectScript = readText("miniprogram/pages/style-select/index.ts");
+const floorplanConfirmMarkup = readText("miniprogram/pages/floorplan-confirm/index.wxml");
+const floorplanConfirmScript = readText("miniprogram/pages/floorplan-confirm/index.ts");
+const floorplanConfirmStyle = readText("miniprogram/pages/floorplan-confirm/index.wxss");
+for (const snippet of ["forest-button", "next-step-button", "下一步"]) {
+  if (!floorplanConfirmMarkup.includes(snippet)) {
+    failures.push(`确认户型页下一步按钮缺少统一样式或文案: ${snippet}`);
+  }
+}
+for (const className of ["back-action", "confirm-action"]) {
+  if (new RegExp(`class="[^"]*\\b${className}\\b`).test(floorplanConfirmMarkup)) {
+    failures.push(`确认户型页不应保留旧底部操作按钮: ${className}`);
+  }
+}
+for (const snippet of ["showRoomNamePanel", "handleCloseRoomNamePanel"]) {
+  if (!floorplanConfirmScript.includes(snippet)) {
+    failures.push(`确认户型页缺少空间名称弹窗交互: ${snippet}`);
+  }
+}
+for (const snippet of ["createFloorplanSnapshot", "structure_snapshot", "rooms: []"]) {
+  if (!floorplanConfirmScript.includes(snippet)) {
+    failures.push(`确认户型页必须使用后端户型结构数据: ${snippet}`);
+  }
+}
+for (const snippet of ["onShow()", "this.data.plan", "void this.loadStructure(this.data.plan)"]) {
+  if (!floorplanConfirmScript.includes(snippet)) {
+    failures.push(`确认户型页显示时必须重新拉取后端 mesh 数据: ${snippet}`);
+  }
+}
+for (const snippet of [
+  "canvasTransformStyle",
+  "threeRotationX",
+  "threeRotationY",
+  "handleViewportTouchStart",
+  "handleViewportTouchMove",
+  "handleViewportTouchEnd",
+  "startSingleFingerRotation",
+  "startPinchZoom",
+  "updatePinchZoom",
+  "updateThreeRotation",
+  "THREE_TOUCH_PITCH_SENSITIVITY",
+]) {
+  if (!floorplanConfirmScript.includes(snippet)) {
+    failures.push(`确认户型页缺少触摸旋转缩放交互: ${snippet}`);
+  }
+}
+for (const snippet of ["startThreeRotationX", "startThreeRotationY", "deltaY"]) {
+  if (!floorplanConfirmScript.includes(snippet)) {
+    failures.push(`确认户型页 3D 视图必须支持多角度旋转: ${snippet}`);
+  }
+}
+for (const snippet of [
+  'bindtouchstart="handleViewportTouchStart"',
+  'catchtouchmove="handleViewportTouchMove"',
+  'bindtouchend="handleViewportTouchEnd"',
+  'bindtouchcancel="handleViewportTouchEnd"',
+]) {
+  if (!floorplanConfirmMarkup.includes(snippet)) {
+    failures.push(`确认户型页缺少触摸手势绑定: ${snippet}`);
+  }
+}
+for (const snippet of ["canvas-toolbar", "handleZoomIn", "handleZoomOut", "handleRotateLeft", "handleRotateRight"]) {
+  if (floorplanConfirmMarkup.includes(snippet) || floorplanConfirmScript.includes(snippet)) {
+    failures.push(`确认户型页不应保留按钮式旋转缩放控件: ${snippet}`);
+  }
+}
+for (const snippet of ["threejs-miniprogram", "createScopedThreejs", "renderThreeStructure"]) {
+  if (!floorplanConfirmScript.includes(snippet)) {
+    failures.push(`确认户型页缺少 Three.js 结构视图接入: ${snippet}`);
+  }
+}
+for (const snippet of ['type="webgl"', 'id="structure-webgl"', "structure-webgl"]) {
+  if (!floorplanConfirmMarkup.includes(snippet) && !floorplanConfirmStyle.includes(snippet)) {
+    failures.push(`确认户型页缺少 WebGL 3D 视图: ${snippet}`);
+  }
+}
+for (const snippet of ["roomContour", "styleText", "toRoomPoints", "buildGeometryBounds"]) {
+  if (!floorplanConfirmScript.includes(snippet)) {
+    failures.push(`确认户型页必须用后端 mesh 几何构造户型图: ${snippet}`);
+  }
+}
+for (const snippet of [
+  "wallSegments",
+  "openingSegments",
+  "structureElements",
+  "structureFaces",
+  "toWallSegments",
+  "toOpeningSegments",
+  "toStructureElements",
+  "toStructureFaces",
+  "Point3D",
+  "toProjectedStructureFace",
+]) {
+  if (!floorplanConfirmScript.includes(snippet)) {
+    failures.push(`确认户型页必须展示后端 mesh 结构构件: ${snippet}`);
+  }
+}
+for (const snippet of ["wall-line", "opening-line", "structure-element"]) {
+  if (!floorplanConfirmMarkup.includes(snippet) && !floorplanConfirmStyle.includes(snippet)) {
+    failures.push(`确认户型页结构图层缺少样式或标记: ${snippet}`);
+  }
+}
+for (const snippet of [
+  "structure-face",
+  "structure-face-wall",
+  "structure-face-opening",
+  "structure-face-pillar",
+  "structure-face-beam",
+]) {
+  if (!floorplanConfirmMarkup.includes(snippet) && !floorplanConfirmStyle.includes(snippet)) {
+    failures.push(`确认户型页 3D 结构视图缺少立体面片: ${snippet}`);
+  }
+}
+if (floorplanConfirmMarkup.includes("structure-room")) {
+  failures.push("确认户型页 3D 视图不应只渲染平面 structure-room");
+}
+for (const snippet of ["DEFAULT_ROOMS", "cloneRooms", "8.83㎡", "29.50㎡", "layoutClass"]) {
+  if (floorplanConfirmScript.includes(snippet)) {
+    failures.push(`确认户型页脚本不应保留静态空间数据: ${snippet}`);
+  }
+}
+const namePanelStyleMatch = floorplanConfirmStyle.match(/\.name-panel\s*\{[\s\S]*?\n\}/);
+if (!namePanelStyleMatch) {
+  failures.push("确认户型页缺少空间名称弹窗样式: .name-panel");
+} else {
+  for (const snippet of [
+    "bottom: 0;",
+    "left: 0;",
+    "right: 0;",
+    "border-radius: 28rpx 28rpx 0 0;",
+  ]) {
+    if (!namePanelStyleMatch[0].includes(snippet)) {
+      failures.push(`确认户型页空间名称弹窗未贴底: ${snippet}`);
+    }
+  }
+}
+const panelCloseStyleMatch = floorplanConfirmStyle.match(/\.panel-close\s*\{[\s\S]*?\n\}/);
+if (!panelCloseStyleMatch) {
+  failures.push("确认户型页缺少空间名称弹窗关闭按钮样式: .panel-close");
+} else {
+  for (const snippet of [
+    "position: absolute;",
+    "top: 22rpx;",
+    "right: 24rpx;",
+    "width: 44rpx;",
+    "height: 28rpx;",
+    "background: #f2f3f1;",
+    "border-radius: 999rpx;",
+  ]) {
+    if (!panelCloseStyleMatch[0].includes(snippet)) {
+      failures.push(`确认户型页关闭按钮未使用胶囊样式: ${snippet}`);
+    }
+  }
+}
+const panelCloseIconStyleMatch = floorplanConfirmStyle.match(/\.panel-close-icon\s*\{[\s\S]*?\n\}/);
+if (!panelCloseIconStyleMatch) {
+  failures.push("确认户型页缺少空间名称弹窗关闭图标样式: .panel-close-icon");
+} else {
+  for (const snippet of ["font-size: 18rpx;", "font-weight: 700;"]) {
+    if (!panelCloseIconStyleMatch[0].includes(snippet)) {
+      failures.push(`确认户型页关闭图标样式不符合胶囊按钮: ${snippet}`);
+    }
+  }
+}
+const apiServiceScript = readText("miniprogram/services/api.ts");
+for (const snippet of [
+  "今日免费生成次数已用完，请明天再试。",
+  "服务暂时不可用，请稍后再试。",
+]) {
+  if (!apiServiceScript.includes(snippet)) {
+    failures.push(`小程序 API 错误提示缺少用户友好文案: ${snippet}`);
+  }
+}
+if (apiServiceScript.includes("接口请求失败（")) {
+  failures.push("小程序 API 错误提示不应直接展示状态码式系统错误");
+}
+const subscribeMessageScriptPath = "miniprogram/services/subscribe-message.ts";
+if (!existsSync(join(root, subscribeMessageScriptPath))) {
+  failures.push("小程序缺少订阅消息授权封装");
+} else {
+  const subscribeMessageScript = readText(subscribeMessageScriptPath);
+  if (!subscribeMessageScript.includes("wx.requestSubscribeMessage")) {
+    failures.push("订阅消息授权封装缺少 wx.requestSubscribeMessage");
+  }
+}
+if (!styleSelectScript.includes("requestRenderDoneSubscription")) {
+  failures.push("选择风格页创建任务后应请求渲染完成订阅授权");
+}
+
+const renderResultMarkup = readText("miniprogram/pages/render-result/index.wxml");
+const renderResultScript = readText("miniprogram/pages/render-result/index.ts");
+if (!renderResultMarkup.includes('open-type="share"')) {
+  failures.push("渲染结果页缺少微信分享按钮");
+}
+if (!renderResultScript.includes("onShareAppMessage")) {
+  failures.push("渲染结果页脚本缺少 onShareAppMessage");
+}
+const shareFunctionMatch = renderResultScript.match(/onShareAppMessage\(\)[\s\S]*?return\s*\{[\s\S]*?\};/);
+if (shareFunctionMatch) {
+  if (!shareFunctionMatch[0].includes('path: "/pages/plan-search/index"')) {
+    failures.push("渲染结果页分享路径必须固定为首页");
+  }
+  for (const snippet of ["jobId", "user_id", "openid", "session_token"]) {
+    if (shareFunctionMatch[0].includes(snippet)) {
+      failures.push(`渲染结果页分享函数不应包含敏感路径或身份片段: ${snippet}`);
+    }
+  }
+}
+const subscribeMessageScript = existsSync(join(root, subscribeMessageScriptPath))
+  ? readText(subscribeMessageScriptPath)
+  : "";
+if (
+  subscribeMessageScript &&
+  (!subscribeMessageScript.includes("complete()") ||
+    subscribeMessageScript.includes("reject("))
+) {
+  failures.push("订阅消息授权封装必须使用 complete() 容错且不向业务流程抛出拒绝");
 }
 
 if (failures.length > 0) {

@@ -44,10 +44,18 @@ def login(client: TestClient, openid: str = "mock-openid-lead-route-001") -> dic
     return response.json()
 
 
-def create_render_job(client: TestClient, user_id: str) -> dict:
+def user_auth_headers(session: dict) -> dict[str, str]:
+    return {"Authorization": f"Bearer {session['session_token']}"}
+
+
+def admin_auth_headers() -> dict[str, str]:
+    return {"Authorization": "Bearer local-admin-token"}
+
+
+def create_render_job(client: TestClient, session: dict) -> dict:
     response = client.post(
         "/api/v1/render-jobs",
-        headers={"X-Mock-User-Id": user_id},
+        headers=user_auth_headers(session),
         json={
             "plan_id": "kjl-sz-sunshine-a2",
             "style_template_id": "style-modern-minimal",
@@ -57,10 +65,10 @@ def create_render_job(client: TestClient, user_id: str) -> dict:
     return response.json()
 
 
-def submit_lead(client: TestClient, user_id: str, job_id: str) -> dict:
+def submit_lead(client: TestClient, session: dict, job_id: str) -> dict:
     response = client.post(
         f"/api/v1/render-jobs/{job_id}/leads",
-        headers={"X-Mock-User-Id": user_id},
+        headers=user_auth_headers(session),
         json={
             "phone": "13800000000",
             "contact_name": "王先生",
@@ -76,22 +84,43 @@ def test_create_lead_route_persists_links_and_admin_list_returns_it(
     client: TestClient,
 ) -> None:
     session = login(client)
-    job = create_render_job(client, session["user_id"])
+    job = create_render_job(client, session)
 
-    lead = submit_lead(client, session["user_id"], job["id"])
-    list_response = client.get("/api/v1/admin/leads")
+    lead = submit_lead(client, session, job["id"])
+    list_response = client.get("/api/v1/admin/leads", headers=admin_auth_headers())
 
     assert lead["user_id"] == session["user_id"]
     assert lead["render_job_id"] == job["id"]
     assert lead["plan_snapshot_id"] == job["floor_plan_snapshot"]["id"]
     assert lead["style_template_id"] == job["style_template"]["id"]
-    assert lead["phone"] == "13800000000"
+    assert lead["phone"] == "138****0000"
     assert lead["contact_name"] == "王先生"
     assert lead["city"] == "深圳"
     assert lead["note"] == "希望周末联系"
     assert lead["status"] == "new"
     assert list_response.status_code == 200
+    assert list_response.json()[0]["phone"] == "138****0000"
     assert [item["id"] for item in list_response.json()] == [lead["id"]]
+
+
+def test_create_lead_route_is_idempotent_for_same_user_and_job(
+    client: TestClient,
+) -> None:
+    session = login(client)
+    job = create_render_job(client, session)
+
+    first_lead = submit_lead(client, session, job["id"])
+    second_lead = submit_lead(client, session, job["id"])
+    list_response = client.get("/api/v1/admin/leads", headers=admin_auth_headers())
+    leads_for_job = [
+        lead for lead in list_response.json() if lead["render_job_id"] == job["id"]
+    ]
+
+    assert first_lead["duplicated"] is False
+    assert second_lead["duplicated"] is True
+    assert second_lead["id"] == first_lead["id"]
+    assert list_response.status_code == 200
+    assert len(leads_for_job) == 1
 
 
 def test_create_lead_route_requires_mock_user_header(client: TestClient) -> None:
@@ -108,16 +137,39 @@ def test_create_lead_route_requires_mock_user_header(client: TestClient) -> None
     assert response.status_code == 401
 
 
+def test_create_lead_route_rejects_forged_mock_user_header(client: TestClient) -> None:
+    session = login(client)
+
+    response = client.post(
+        "/api/v1/render-jobs/not-found/leads",
+        headers={"X-Mock-User-Id": session["user_id"]},
+        json={
+            "phone": "13800000000",
+            "contact_name": "王先生",
+            "city": "深圳",
+            "note": "希望周末联系",
+        },
+    )
+
+    assert response.status_code == 401
+
+
+def test_admin_leads_route_requires_admin_token(client: TestClient) -> None:
+    response = client.get("/api/v1/admin/leads")
+
+    assert response.status_code == 401
+
+
 def test_create_lead_route_returns_404_for_unknown_or_other_user_job(
     client: TestClient,
 ) -> None:
     session = login(client)
     other_session = login(client, openid="mock-openid-lead-route-002")
-    job = create_render_job(client, session["user_id"])
+    job = create_render_job(client, session)
 
     unknown_response = client.post(
         "/api/v1/render-jobs/not-found/leads",
-        headers={"X-Mock-User-Id": session["user_id"]},
+        headers=user_auth_headers(session),
         json={
             "phone": "13800000000",
             "contact_name": "王先生",
@@ -127,7 +179,7 @@ def test_create_lead_route_returns_404_for_unknown_or_other_user_job(
     )
     other_user_response = client.post(
         f"/api/v1/render-jobs/{job['id']}/leads",
-        headers={"X-Mock-User-Id": other_session["user_id"]},
+        headers=user_auth_headers(other_session),
         json={
             "phone": "13800000000",
             "contact_name": "王先生",

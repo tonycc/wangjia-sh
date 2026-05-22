@@ -25,33 +25,6 @@
   line-height: 1.45;
 }
 
-.success-panel {
-  margin-top: 28rpx;
-  padding: 34rpx 28rpx;
-  text-align: center;
-}
-
-.success-mark {
-  width: 62rpx;
-  height: 62rpx;
-  margin: 0 auto 18rpx;
-  background: #0f5c45;
-  border-radius: 50%;
-}
-
-.success-title {
-  margin-bottom: 12rpx;
-  color: #0f5c45;
-  font-size: 34rpx;
-  font-weight: 700;
-}
-
-.lead-number {
-  margin-top: 14rpx;
-  color: #8a8e87;
-  font-size: 22rpx;
-}
-
 .form-card {
   margin-top: 24rpx;
   padding: 20rpx 22rpx 24rpx;
@@ -104,6 +77,13 @@
   background: #fbfaf7;
   border: 1rpx solid #e5e1d8;
   border-radius: 12rpx;
+}
+
+.field-helper {
+  margin-bottom: 10rpx;
+  color: #7b8279;
+  font-size: 21rpx;
+  line-height: 1.35;
 }
 
 .country-code {

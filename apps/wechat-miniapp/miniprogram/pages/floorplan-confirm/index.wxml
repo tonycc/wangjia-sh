@@ -1,0 +1,119 @@
+<view class="screen screen-with-tab floorplan-confirm-page">
+  <view wx:if="{{errorMessage}}" class="error-panel">
+    <view class="error-text">{{errorMessage}}</view>
+    <button class="secondary-button" bindtap="handleBack">返回选择户型</button>
+  </view>
+
+  <view wx:else class="confirm-canvas">
+    <view class="mode-switch">
+      <view
+        class="mode-option {{viewMode === '2d' ? 'mode-option-active' : ''}}"
+        data-mode="2d"
+        bindtap="handleSwitchMode"
+      >2D</view>
+      <view
+        class="mode-option {{viewMode === '3d' ? 'mode-option-active' : ''}}"
+        data-mode="3d"
+        bindtap="handleSwitchMode"
+      >3D</view>
+    </view>
+
+    <view class="naming-tip">
+      <view class="tip-icon">i</view>
+      <view class="tip-copy">准确的空间名称生成的效果图精准度更高</view>
+    </view>
+
+    <view wx:if="{{loading}}" class="loading-panel soft-card">正在加载户型结构</view>
+
+    <view
+      wx:if="{{viewMode === '2d'}}"
+      class="floorplan-stage"
+      style="{{canvasTransformStyle}}"
+      bindtouchstart="handleViewportTouchStart"
+      catchtouchmove="handleViewportTouchMove"
+      bindtouchend="handleViewportTouchEnd"
+      bindtouchcancel="handleViewportTouchEnd"
+    >
+      <view
+        wx:for="{{rooms}}"
+        wx:key="id"
+        class="plan-room {{item.typeClass}} {{selectedRoomId === item.id ? 'plan-room-selected' : ''}}"
+        style="{{item.planStyleText}}"
+        data-room-id="{{item.id}}"
+        bindtap="handleSelectRoom"
+      >
+        <view class="room-label">{{item.name}}</view>
+        <view class="room-area">{{item.areaText}}</view>
+      </view>
+      <view
+        wx:for="{{structureElements}}"
+        wx:key="id"
+        class="structure-element {{item.kindClass}}"
+        style="{{item.styleText}}"
+      ></view>
+      <view
+        wx:for="{{wallSegments}}"
+        wx:key="id"
+        class="plan-line wall-line {{item.kindClass}}"
+        style="{{item.styleText}}"
+      ></view>
+      <view
+        wx:for="{{openingSegments}}"
+        wx:key="id"
+        class="plan-line opening-line {{item.kindClass}}"
+        style="{{item.styleText}}"
+      ></view>
+    </view>
+
+    <view
+      wx:if="{{viewMode === '3d'}}"
+      class="structure-stage"
+    >
+      <canvas
+        id="structure-webgl"
+        class="structure-webgl"
+        type="webgl"
+        disable-scroll="true"
+        bindtouchstart="handleViewportTouchStart"
+        catchtouchmove="handleViewportTouchMove"
+        bindtouchend="handleViewportTouchEnd"
+        bindtouchcancel="handleViewportTouchEnd"
+      ></canvas>
+    </view>
+
+    <view wx:if="{{showRoomNamePanel}}" class="name-panel">
+      <view class="name-panel-head">
+        <view>
+          <view class="panel-title">选择空间名称</view>
+          <view class="panel-subtitle">当前选中：{{selectedRoomName}} {{selectedRoomAreaText}}</view>
+        </view>
+        <button
+          aria-label="关闭"
+          class="panel-close"
+          bindtap="handleCloseRoomNamePanel"
+        >
+          <text class="panel-close-icon">×</text>
+        </button>
+      </view>
+      <view class="name-grid" data-contract-room-names="客餐厅 主卧 厨房 卫生间">
+        <view
+          wx:for="{{roomNameOptions}}"
+          wx:key="*this"
+          class="name-chip {{selectedRoomName === item ? 'name-chip-active' : ''}}"
+          data-name="{{item}}"
+          bindtap="handleSelectRoomName"
+        >{{item}}</view>
+      </view>
+    </view>
+
+    <view class="confirm-actions">
+      <button
+        class="forest-button next-step-button"
+        disabled="{{loading || rooms.length === 0}}"
+        bindtap="handleConfirm"
+      >下一步</button>
+    </view>
+  </view>
+
+  <bottom-tab active="home" />
+</view>

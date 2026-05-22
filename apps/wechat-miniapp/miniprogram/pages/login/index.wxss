@@ -147,10 +147,50 @@
   text-align: center;
 }
 
-.login-agreement {
+.login-agreement-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 12rpx;
   margin-top: 22rpx;
   color: rgba(255, 255, 255, 0.86);
-  font-size: 22rpx;
+  font-size: 21rpx;
   line-height: 1.45;
   text-align: center;
+}
+
+.agreement-check {
+  position: relative;
+  flex: 0 0 28rpx;
+  width: 28rpx;
+  height: 28rpx;
+  margin-top: 2rpx;
+  border: 2rpx solid rgba(255, 255, 255, 0.76);
+  border-radius: 50%;
+}
+
+.agree-checked {
+  background: #0f9f72;
+  border-color: #0f9f72;
+}
+
+.agree-checked::after {
+  position: absolute;
+  top: 5rpx;
+  left: 8rpx;
+  width: 8rpx;
+  height: 14rpx;
+  border: solid #ffffff;
+  border-width: 0 3rpx 3rpx 0;
+  content: "";
+  transform: rotate(45deg);
+}
+
+.agreement-copy {
+  max-width: 560rpx;
+}
+
+.agreement-link {
+  color: #ffffff;
+  font-weight: 700;
 }

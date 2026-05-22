@@ -1,5 +1,5 @@
 {
-  "appid": "wx01d4e44bbc0ef851",
+  "appid": "wx45c678b5087cefe1",
   "compileType": "miniprogram",
   "miniprogramRoot": "miniprogram/",
   "projectname": "ai-interior-wechat-miniapp",
@@ -13,8 +13,13 @@
     "compileWorklet": false,
     "uglifyFileName": false,
     "uploadWithSourceMap": true,
-    "packNpmManually": false,
-    "packNpmRelationList": [],
+    "packNpmManually": true,
+    "packNpmRelationList": [
+      {
+        "packageJsonPath": "./package.json",
+        "miniprogramNpmDistDir": "./miniprogram"
+      }
+    ],
     "minifyWXSS": true,
     "minifyWXML": true,
     "localPlugins": false,
@@ -36,5 +41,6 @@
     "ignore": [],
     "include": []
   },
-  "editorSetting": {}
+  "editorSetting": {},
+  "libVersion": "3.14.0"
 }

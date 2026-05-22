@@ -39,6 +39,14 @@
       {{loading ? "登录中" : "微信快捷登录"}}
     </button>
     <view wx:if="{{errorMessage}}" class="login-error">{{errorMessage}}</view>
-    <view class="login-agreement">登录即同意《用户协议》与《隐私政策》</view>
+    <view class="login-agreement-row" bindtap="handleToggleAgreement">
+      <view class="agreement-check {{agreed ? 'agree-checked' : ''}}"></view>
+      <view class="agreement-copy">
+        我已阅读并同意
+        <text class="agreement-link" catchtap="handleOpenAgreement">《用户协议》</text>
+        与
+        <text class="agreement-link" catchtap="handleOpenPrivacyPolicy">《隐私政策》</text>
+      </view>
+    </view>
   </view>
 </view>

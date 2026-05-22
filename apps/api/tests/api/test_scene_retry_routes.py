@@ -88,10 +88,18 @@ def login(client: TestClient) -> dict:
     return response.json()
 
 
-def create_render_job(client: TestClient, user_id: str) -> dict:
+def user_auth_headers(session: dict) -> dict[str, str]:
+    return {"Authorization": f"Bearer {session['session_token']}"}
+
+
+def admin_auth_headers() -> dict[str, str]:
+    return {"Authorization": "Bearer local-admin-token"}
+
+
+def create_render_job(client: TestClient, session: dict) -> dict:
     response = client.post(
         "/api/v1/render-jobs",
-        headers={"X-Mock-User-Id": user_id},
+        headers=user_auth_headers(session),
         json={
             "plan_id": "kjl-sz-sunshine-a2",
             "style_template_id": "style-modern-minimal",
@@ -129,9 +137,12 @@ def mark_first_scene_failed(
 
 def test_admin_render_jobs_list_returns_created_jobs(context: SceneRetryApiContext) -> None:
     session = login(context.client)
-    created = create_render_job(context.client, session["user_id"])
+    created = create_render_job(context.client, session)
 
-    response = context.client.get("/api/v1/admin/render-jobs")
+    response = context.client.get(
+        "/api/v1/admin/render-jobs",
+        headers=admin_auth_headers(),
+    )
 
     assert response.status_code == 200
     assert [job["id"] for job in response.json()] == [created["id"]]
@@ -141,10 +152,13 @@ def test_retry_failed_scene_route_resets_scene_and_enqueues_job(
     context: SceneRetryApiContext,
 ) -> None:
     session = login(context.client)
-    created = create_render_job(context.client, session["user_id"])
+    created = create_render_job(context.client, session)
     failed_scene_id, _ = mark_first_scene_failed(context.session_factory, created["id"])
 
-    response = context.client.post(f"/api/v1/admin/render-scenes/{failed_scene_id}/retry")
+    response = context.client.post(
+        f"/api/v1/admin/render-scenes/{failed_scene_id}/retry",
+        headers=admin_auth_headers(),
+    )
 
     assert response.status_code == 200
     assert response.json() == {
@@ -159,13 +173,31 @@ def test_retry_failed_scene_route_returns_404_or_409(
     context: SceneRetryApiContext,
 ) -> None:
     session = login(context.client)
-    created = create_render_job(context.client, session["user_id"])
+    created = create_render_job(context.client, session)
     _, pending_scene_id = mark_first_scene_failed(context.session_factory, created["id"])
 
-    unknown_response = context.client.post("/api/v1/admin/render-scenes/not-found/retry")
+    unknown_response = context.client.post(
+        "/api/v1/admin/render-scenes/not-found/retry",
+        headers=admin_auth_headers(),
+    )
     non_failed_response = context.client.post(
-        f"/api/v1/admin/render-scenes/{pending_scene_id}/retry"
+        f"/api/v1/admin/render-scenes/{pending_scene_id}/retry",
+        headers=admin_auth_headers(),
     )
 
     assert unknown_response.status_code == 404
     assert non_failed_response.status_code == 409
+
+
+def test_admin_render_jobs_list_requires_admin_token(context: SceneRetryApiContext) -> None:
+    response = context.client.get("/api/v1/admin/render-jobs")
+
+    assert response.status_code == 401
+
+
+def test_retry_failed_scene_route_requires_admin_token(
+    context: SceneRetryApiContext,
+) -> None:
+    response = context.client.post("/api/v1/admin/render-scenes/not-found/retry")
+
+    assert response.status_code == 401

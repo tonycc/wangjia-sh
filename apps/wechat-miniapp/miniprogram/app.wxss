@@ -34,6 +34,10 @@ button::after {
   color: #151a17;
 }
 
+.screen-with-tab {
+  padding-bottom: calc(190rpx + env(safe-area-inset-bottom));
+}
+
 .screen-header {
   padding: 20rpx 4rpx 28rpx;
   text-align: center;

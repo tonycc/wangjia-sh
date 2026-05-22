@@ -27,6 +27,26 @@
         }
       }
     },
+    "/internal/metrics": {
+      "get": {
+        "summary": "Internal Metrics",
+        "operationId": "internal_metrics_internal_metrics_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Internal Metrics Internal Metrics Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/mock-wechat-login": {
       "post": {
         "tags": [
@@ -68,6 +88,47 @@
         }
       }
     },
+    "/api/v1/auth/wechat-login": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Wechat Login",
+        "operationId": "wechat_login_api_v1_auth_wechat_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WechatLoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSession"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/users/me/phone": {
       "post": {
         "tags": [
@@ -77,7 +138,7 @@
         "operationId": "bind_phone_api_v1_users_me_phone_post",
         "parameters": [
           {
-            "name": "X-Mock-User-Id",
+            "name": "Authorization",
             "in": "header",
             "required": false,
             "schema": {
@@ -89,7 +150,7 @@
                   "type": "null"
                 }
               ],
-              "title": "X-Mock-User-Id"
+              "title": "Authorization"
             }
           }
         ],
@@ -127,6 +188,65 @@
         }
       }
     },
+    "/api/v1/users/me/phone/wechat": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Bind Wechat Phone",
+        "operationId": "bind_wechat_phone_api_v1_users_me_phone_wechat_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WechatPhoneBindRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentUser"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/users": {
       "get": {
         "tags": [
@@ -134,17 +254,45 @@
         ],
         "summary": "List Admin Users",
         "operationId": "list_admin_users_api_v1_admin_users_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/CurrentUser"
                   },
-                  "type": "array",
                   "title": "Response List Admin Users Api V1 Admin Users Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -161,7 +309,7 @@
         "operationId": "get_my_today_quota_api_v1_quotas_me_today_get",
         "parameters": [
           {
-            "name": "X-Mock-User-Id",
+            "name": "Authorization",
             "in": "header",
             "required": false,
             "schema": {
@@ -173,7 +321,7 @@
                   "type": "null"
                 }
               ],
-              "title": "X-Mock-User-Id"
+              "title": "Authorization"
             }
           }
         ],
@@ -357,6 +505,22 @@
               "type": "string",
               "title": "Template Id"
             }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
           }
         ],
         "requestBody": {
@@ -402,7 +566,24 @@
         "operationId": "create_render_job_api_v1_render_jobs_post",
         "parameters": [
           {
-            "name": "X-Mock-User-Id",
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "Authorization",
             "in": "header",
             "required": false,
             "schema": {
@@ -414,7 +595,7 @@
                   "type": "null"
                 }
               ],
-              "title": "X-Mock-User-Id"
+              "title": "Authorization"
             }
           }
         ],
@@ -470,7 +651,7 @@
             }
           },
           {
-            "name": "X-Mock-User-Id",
+            "name": "Authorization",
             "in": "header",
             "required": false,
             "schema": {
@@ -482,7 +663,7 @@
                   "type": "null"
                 }
               ],
-              "title": "X-Mock-User-Id"
+              "title": "Authorization"
             }
           }
         ],
@@ -510,6 +691,75 @@
         }
       }
     },
+    "/api/v1/users/me/render-jobs": {
+      "get": {
+        "tags": [
+          "rendering"
+        ],
+        "summary": "List User Render Jobs",
+        "operationId": "list_user_render_jobs_api_v1_users_me_render_jobs_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RenderJobStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RenderJobListItem"
+                  },
+                  "title": "Response List User Render Jobs Api V1 Users Me Render Jobs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/render-jobs": {
       "get": {
         "tags": [
@@ -517,17 +767,45 @@
         ],
         "summary": "List Admin Render Jobs",
         "operationId": "list_admin_render_jobs_api_v1_admin_render_jobs_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/RenderJob"
                   },
-                  "type": "array",
                   "title": "Response List Admin Render Jobs Api V1 Admin Render Jobs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -550,6 +828,22 @@
             "schema": {
               "type": "string",
               "title": "Scene Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
             }
           }
         ],
@@ -595,7 +889,7 @@
             }
           },
           {
-            "name": "X-Mock-User-Id",
+            "name": "Authorization",
             "in": "header",
             "required": false,
             "schema": {
@@ -607,7 +901,7 @@
                   "type": "null"
                 }
               ],
-              "title": "X-Mock-User-Id"
+              "title": "Authorization"
             }
           }
         ],
@@ -627,7 +921,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConsultLead"
+                  "$ref": "#/components/schemas/SubmitConsultLeadResponse"
                 }
               }
             }
@@ -718,6 +1012,22 @@
               ],
               "title": "Style Template Id"
             }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
           }
         ],
         "responses": {
@@ -760,6 +1070,11 @@
           "session_token": {
             "type": "string",
             "title": "Session Token"
+          },
+          "phone_bound": {
+            "type": "boolean",
+            "title": "Phone Bound",
+            "default": false
           }
         },
         "type": "object",
@@ -1223,6 +1538,30 @@
               }
             ],
             "title": "Failure Summary"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
           }
         },
         "type": "object",
@@ -1233,12 +1572,95 @@
         ],
         "title": "RenderJob"
       },
+      "RenderJobListItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RenderJobStatus"
+          },
+          "floor_plan_snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FloorPlanSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "style_template": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StyleTemplate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "completed_scene_count": {
+            "type": "integer",
+            "title": "Completed Scene Count",
+            "default": 0
+          },
+          "failed_scene_count": {
+            "type": "integer",
+            "title": "Failed Scene Count",
+            "default": 0
+          },
+          "failure_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Summary"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "RenderJobListItem"
+      },
       "RenderJobStatus": {
         "type": "string",
         "enum": [
           "CREATED",
           "PLAN_RESOLVED",
           "STRUCTURE_READY",
+          "QUEUED",
           "RENDERING",
           "PARTIAL_READY",
           "SUCCEEDED",
@@ -1385,6 +1807,15 @@
         ],
         "title": "StructureSnapshot"
       },
+      "StyleCode": {
+        "type": "string",
+        "enum": [
+          "modern_minimal",
+          "warm_wood",
+          "light_luxury"
+        ],
+        "title": "StyleCode"
+      },
       "StyleTemplate": {
         "properties": {
           "id": {
@@ -1392,8 +1823,7 @@
             "title": "Id"
           },
           "code": {
-            "type": "string",
-            "title": "Code"
+            "$ref": "#/components/schemas/StyleCode"
           },
           "name": {
             "type": "string",
@@ -1423,6 +1853,75 @@
           "prompt_config"
         ],
         "title": "StyleTemplate"
+      },
+      "SubmitConsultLeadResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "render_job_id": {
+            "type": "string",
+            "title": "Render Job Id"
+          },
+          "plan_snapshot_id": {
+            "type": "string",
+            "title": "Plan Snapshot Id"
+          },
+          "style_template_id": {
+            "type": "string",
+            "title": "Style Template Id"
+          },
+          "phone": {
+            "type": "string",
+            "title": "Phone"
+          },
+          "contact_name": {
+            "type": "string",
+            "title": "Contact Name"
+          },
+          "city": {
+            "type": "string",
+            "title": "City"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "default": "new"
+          },
+          "duplicated": {
+            "type": "boolean",
+            "title": "Duplicated",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "render_job_id",
+          "plan_snapshot_id",
+          "style_template_id",
+          "phone",
+          "contact_name",
+          "city"
+        ],
+        "title": "SubmitConsultLeadResponse"
       },
       "UpdateStyleTemplateRequest": {
         "properties": {
@@ -1514,6 +2013,40 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "WechatLoginRequest": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Code",
+            "examples": [
+              "login-code-001"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "WechatLoginRequest"
+      },
+      "WechatPhoneBindRequest": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Code",
+            "examples": [
+              "phone-code-001"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "WechatPhoneBindRequest"
       }
     }
   }

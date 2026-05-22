@@ -1,0 +1,36 @@
+.bottom-tab {
+  position: fixed;
+  z-index: 80;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  min-height: 106rpx;
+  padding: 10rpx 18rpx calc(10rpx + env(safe-area-inset-bottom));
+  background: rgba(251, 250, 247, 0.98);
+  border-top: 1rpx solid #e5e1d8;
+  box-shadow: 0 -12rpx 30rpx rgba(34, 44, 38, 0.08);
+}
+
+.tab-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  color: #6b736d;
+  font-size: 21rpx;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.tab-item-active {
+  color: #0f5c45;
+}
+
+.tab-icon {
+  width: 46rpx;
+  height: 46rpx;
+  margin-bottom: 6rpx;
+}
