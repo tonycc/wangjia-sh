@@ -2,8 +2,8 @@
 
 - 更新时间: 2026-05-19
 - 报告性质: 阶段性盘点 / 历史归档，不作为实时任务状态源。
-- 实时状态源: [AI 装修渲染平台 MVP 实施计划](superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md) 和 [后 MVP 系统优化总计划](superpowers/plans/260518-post-mvp-system-optimization-plan.md)。
-- 维护规则: 本文件仅在阶段性盘点时更新；分支、提交和单任务复选框状态以计划文档和任务级实施计划为准。
+- 实时状态源: [AI 装修渲染平台 MVP 实施计划](superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md)。
+- 维护规则: 本文件仅在阶段性盘点时更新；实时状态以主计划、代码和提交历史为准。
 
 以下内容保留历史盘点口径，可能滞后于实时任务状态源。
 
@@ -28,7 +28,7 @@
 小程序最终 UI 设计稿已经确认，既有小程序模拟流程已升级为高保真 C 端体验；微信开发者工具完整链路验收已完成。
 Web 管理端不再补做高保真原型，后续实现直接按技术架构使用 Vue 3 + Element Plus，采用左侧导航栏 + 右侧内容区域。
 
-## 微信端全功能计划
+## 微信端全功能进展
 
 状态: 任务 W1、任务 W2、任务 W3、任务 W4、任务 W4.5、任务 W5、任务 W6、任务 W7 和任务 W8 已完成；任务 W8 微信端发布验证与开发者工具验收已通过自动验证和开发者工具手动验收。
 
@@ -59,7 +59,6 @@ git diff --check
 
 任务 W2 已完成内容:
 
-- 已创建并执行任务级实施计划 `docs/superpowers/plans/260517-task-W2-小程序会话路由守卫与环境配置-implementation-plan.md`。
 - 新增 `apps/wechat-miniapp/miniprogram/config/env.ts`，集中维护 API base URL、微信登录模式、轮询间隔和等待预算。
 - 新增 `apps/wechat-miniapp/miniprogram/services/session.ts`，统一管理 session 读写、7 天本地过期、登录守卫和手机号绑定守卫。
 - `services/api.ts` 已收敛为请求与业务 API 层，不再硬编码 API base URL 或微信登录模式。
@@ -80,7 +79,6 @@ git diff --check
 
 任务 W3 已完成内容:
 
-- 已创建并执行任务级实施计划 `docs/superpowers/plans/260517-task-W3-用户协议隐私政策与同意状态-implementation-plan.md`。
 - 已新增用户协议页面和隐私政策页面，并在 `app.json` 中注册。
 - 登录页已增加主动勾选同意状态，未勾选时不发起微信快捷登录并展示提示。
 - 登录页协议和隐私政策入口可点击跳转到对应页面。
@@ -98,7 +96,6 @@ git diff --check
 
 任务 W4 已完成内容:
 
-- 已创建并执行任务级实施计划 `docs/superpowers/plans/260517-task-W4-用户侧任务中心与断点恢复-implementation-plan.md`。
 - 后端新增 `GET /api/v1/users/me/render-jobs` 当前用户任务列表 API，支持当前用户隔离和单状态过滤。
 - `RenderJob` schema 已暴露 `created_at`、`updated_at`，新增 `RenderJobListItem` 列表响应 schema。
 - 已导出 OpenAPI，并重新生成 `packages/api-client/src/generated/schema.d.ts`。
@@ -126,7 +123,6 @@ git diff --check
 
 任务 W4.5 已完成内容:
 
-- 已创建并执行任务级实施计划 `docs/superpowers/plans/260518-task-W4.5-底部Tab导航-implementation-plan.md`。
 - 已先在 `app.json` 配置原生底部 `首页 / 任务 / 我的` tab，后因原生 tabBar 不能覆盖普通流程页，改为自定义 `bottom-tab` 组件。
 - 已复用 `pages/plan-search/index` 作为首页入口，复用 W4 `pages/task-list/index` 作为任务入口。
 - 已新增 `pages/profile/index` 我的页面，展示账号状态、手机号状态、协议入口、隐私政策入口和退出登录。
@@ -134,7 +130,7 @@ git diff --check
 - 已修复微信开发者工具不支持 tabBar SVG 图标的问题，并将项目校验扩展为只允许 `.png`、`.jpg`、`.jpeg`。
 - 已将登录后、手机号绑定后、结果页、等待页、任务详情页、我的页快捷入口和咨询成功后的主入口跳转调整为 `wx.reLaunch`。
 - 已补充 `validate-project-config.mjs` 和 `validate-ui-contract.mjs` 对 `bottom-tab` 组件、核心业务页挂载和 tab 文案的校验。
-- 已完成修复计划 `docs/superpowers/plans/260518-task-W4.5-fix-全页面底部导航-implementation-plan.md`，自定义底部导航组件已覆盖选择户型、选择风格、等待页、结果页、咨询页、任务中心、任务详情和我的页面。
+- 已完成全页面底部导航修复，自定义底部导航组件已覆盖选择户型、选择风格、等待页、结果页、咨询页、任务中心、任务详情和我的页面。
 
 任务 W4.5 验证已通过:
 
@@ -148,7 +144,6 @@ git diff --check
 
 任务 W5 已完成内容:
 
-- 已创建任务级实施计划 `docs/superpowers/plans/260518-task-W5-渲染等待与结果页完整状态-implementation-plan.md`，并在微信端全功能计划中关联。
 - 本任务只增强小程序渲染等待页和结果页状态，不修改后端 API、数据库或生成式 API client。
 - 已补齐渲染等待页状态模型，区分正在创建任务、正在解析户型、正在生成效果图、部分成功、失败、过期、轮询网络失败和等待超出预算。
 - 已补齐渲染结果页状态模型，区分全部成功、部分成功、无可展示图片、图片加载失败、任务失败和任务仍在生成。
@@ -168,7 +163,6 @@ git diff --check
 
 任务 W6 已完成内容:
 
-- 已创建任务级实施计划 `docs/superpowers/plans/260518-task-W6-咨询转化闭环与重复提交保护-implementation-plan.md`，并在微信端全功能计划中关联。
 - 已新增 `SubmitConsultLeadResponse`，咨询提交响应包含 `duplicated` 标记。
 - 后端已按同一 `user_id + render_job_id` 查询已有线索，重复提交返回同一条线索，不再创建多条记录。
 - 已导出 OpenAPI 并重新生成 `packages/api-client/src/generated/schema.d.ts`。
@@ -194,7 +188,6 @@ git diff --check
 
 任务 W7 已完成内容:
 
-- 已创建任务级实施计划 `docs/superpowers/plans/260518-task-W7-订阅消息与分享能力-implementation-plan.md`，并在微信端全功能计划中关联。
 - 已新增后端微信订阅消息发送边界和 mock client，测试不访问真实微信网络。
 - 已新增订阅消息配置项和 `.env.example` 占位，不提交真实模板 ID。
 - worker 在渲染任务进入 `SUCCEEDED` 或 `PARTIAL_READY` 后会尝试发送渲染完成提醒；发送失败只记录日志，不影响渲染任务状态。
@@ -219,7 +212,6 @@ git diff --check
 
 任务 W8 当前状态:
 
-- 已创建任务级实施计划 `docs/superpowers/plans/260518-task-W8-微信端发布验证与开发者工具验收-implementation-plan.md`，并在微信端全功能计划中关联。
 - 已增强小程序项目配置校验，覆盖 `app.json` 页面注册、公开/受保护页面边界、发布检查手册存在性和敏感信息扫描。
 - 已增强小程序 UI 契约校验，覆盖关键页面文案、订阅消息容错、结果页安全分享路径和 C 端敏感信息禁止外露。
 - 已新增 `docs/runbooks/wechat-miniapp-release-checklist.md`，用于 Mock 模式、Real WeChat 模式、主链路、异常态、订阅、分享和隐私检查的开发者工具验收。
@@ -236,7 +228,7 @@ npm --prefix apps/wechat-miniapp run lint
 git diff --check
 ```
 
-下一步: 微信端全功能计划已收口完成，后续进入提交/PR 整理或按产品风险继续推进 O7/O8。
+下一步: 微信端全功能已收口完成，后续进入提交/PR 整理或按产品风险继续推进 O7/O8。
 
 ## 任务状态摘要
 
@@ -258,10 +250,6 @@ git diff --check
 ### 任务 16: 微信小程序高保真 UI 落地
 
 状态: 已完成。
-
-任务级实施计划:
-
-- `docs/superpowers/plans/260514-task-16-微信小程序高保真UI落地-implementation-plan.md`
 
 计划产出:
 
@@ -293,10 +281,6 @@ git diff --check
 
 状态: 已完成。
 
-任务级实施计划:
-
-- `docs/superpowers/plans/260516-task-17-管理端ElementPlus实施-implementation-plan.md`
-
 计划产出:
 
 - 基于 Element Plus 的左侧导航栏 + 右侧内容区域管理端应用外壳。
@@ -307,7 +291,6 @@ git diff --check
 已完成:
 
 - 已确认 Web 管理端不补做高保真原型，直接基于现有 Vue 3 + Element Plus 架构实施。
-- 已创建任务 17 独立任务级实施计划，并在主实施计划中关联。
 - 已将管理端应用外壳收敛为 Element Plus 左侧导航栏 + 右侧内容区域。
 - 已优化 Dashboard、渲染任务列表、渲染任务详情、风格模板、线索管理和用户列表页面。
 - 已新增管理端 `validate:ui` 契约验证，覆盖核心页面入口、运营文案和敏感明文禁止项。

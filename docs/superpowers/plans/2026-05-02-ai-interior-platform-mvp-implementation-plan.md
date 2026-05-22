@@ -169,8 +169,6 @@ API request / response 类型不在 `shared-contracts` 中手写维护。它们�
 
 状态: 已完成
 
-任务级实施计划: [260514-task-0-高保真原型-implementation-plan.md](260514-task-0-高保真原型-implementation-plan.md)
-
 进度说明: 低保真页面流程、字段矩阵、MVP 范围确认已完成；旧静态 HTML 原型已于 2026-05-14 删除以避免与最终 UI 设计稿混淆；C 端最终 UI 设计稿已沉淀到 `docs/product/prototypes/final-ui/`，并已通过任务 16 完成小程序落地验收。Web 管理端不再补做高保真原型，后续直接按技术架构要求使用 Vue 3 + Element Plus 实施，页面结构固定为左侧导航栏 + 右侧内容区域。
 
 **文件:**
@@ -180,7 +178,6 @@ API request / response 类型不在 `shared-contracts` 中手写维护。它们�
 - 新增: `docs/product/prototypes/page-field-matrix.md`
 - 新增: `docs/product/prototypes/final-ui/README.md`
 - 新增: `docs/product/prototypes/final-ui/wechat-miniapp-final-ui.png`
-- 新增: `docs/superpowers/plans/260514-task-0-高保真原型-implementation-plan.md`
 - 修改: `docs/superpowers/specs/2026-05-02-ai-interior-platform-product-design.md`
 
 - [x] **步骤 1: 梳理小程序页面流程**
@@ -573,8 +570,6 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 状态: 已完成
 
-任务级实施计划: [260504-task-4-模拟酷家乐适配器与快照流程-implementation-plan.md](260504-task-4-模拟酷家乐适配器与快照流程-implementation-plan.md)
-
 **文件:**
 
 - 新增: `apps/api/app/integrations/kujiale/base.py`
@@ -625,8 +620,6 @@ uv run alembic revision --autogenerate -m "create core tables"
 ### 任务 5: 实现用户身份与每日额度
 
 状态: 已完成
-
-任务级实施计划: [260504-task-5-用户身份与每日额度-implementation-plan.md](260504-task-5-用户身份与每日额度-implementation-plan.md)
 
 **文件:**
 
@@ -684,8 +677,6 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-任务级实施计划: [260504-task-6-风格模板-implementation-plan.md](260504-task-6-风格模板-implementation-plan.md)
-
 **文件:**
 
 - 修改: `apps/api/app/domains/styles/router.py`
@@ -724,8 +715,6 @@ MVP 本地模式创建:
 ### 任务 7: 实现渲染任务状态机
 
 状态: 已完成
-
-任务级实施计划: [260504-task-7-渲染任务状态机-implementation-plan.md](260504-task-7-渲染任务状态机-implementation-plan.md)
 
 **文件:**
 
@@ -790,8 +779,6 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-任务级实施计划: [260504-task-8-CeleryWorker与模拟AI渲染-implementation-plan.md](260504-task-8-CeleryWorker与模拟AI渲染-implementation-plan.md)
-
 **文件:**
 
 - 新增: `apps/api/app/workers/celery_app.py`
@@ -841,8 +828,6 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-任务级实施计划: [260505-task-9-咨询线索提交-implementation-plan.md](260505-task-9-咨询线索提交-implementation-plan.md)
-
 **文件:**
 
 - 修改: `apps/api/app/domains/leads/router.py`
@@ -887,8 +872,6 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-任务级实施计划: [260505-task-10-微信小程序模拟流程-implementation-plan.md](260505-task-10-微信小程序模拟流程-implementation-plan.md)
-
 **文件:**
 
 - 新增: `apps/wechat-miniapp/miniprogram/services/api.ts`
@@ -929,8 +912,6 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-任务级实施计划: [260505-task-11-Vue管理端MVP-implementation-plan.md](260505-task-11-Vue管理端MVP-implementation-plan.md)
-
 **文件:**
 
 - 新增: `apps/admin-web/src/api/client.ts`
@@ -966,8 +947,6 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-任务级实施计划: [260506-task-12-管理端重试与人工恢复能力-implementation-plan.md](260506-task-12-管理端重试与人工恢复能力-implementation-plan.md)
-
 **文件:**
 
 - 修改: `apps/api/app/domains/rendering/router.py`
@@ -999,8 +978,6 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-任务级实施计划: [260506-task-13-存储抽象-implementation-plan.md](260506-task-13-存储抽象-implementation-plan.md)
-
 **文件:**
 
 - 新增: `apps/api/app/core/storage.py`
@@ -1031,8 +1008,6 @@ MVP 本地模式创建:
 ### 任务 14: 添加可观测性与运维护栏
 
 状态: 已完成
-
-任务级实施计划: [260506-task-14-可观测性与运维护栏-implementation-plan.md](260506-task-14-可观测性与运维护栏-implementation-plan.md)
 
 **文件:**
 
@@ -1068,8 +1043,6 @@ MVP 本地模式创建:
 ### 任务 15: 端到端 Demo 与文档
 
 状态: 已完成
-
-任务级实施计划: [260506-task-15-端到端Demo与文档-implementation-plan.md](260506-task-15-端到端Demo与文档-implementation-plan.md)
 
 **文件:**
 
@@ -1116,8 +1089,6 @@ MVP 本地模式创建:
 ### 任务 16: 微信小程序高保真 UI 落地
 
 状态: 已完成
-
-任务级实施计划: [260514-task-16-微信小程序高保真UI落地-implementation-plan.md](260514-task-16-微信小程序高保真UI落地-implementation-plan.md)
 
 **文件:**
 
@@ -1183,8 +1154,6 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-任务级实施计划: [260516-task-17-管理端ElementPlus实施-implementation-plan.md](260516-task-17-管理端ElementPlus实施-implementation-plan.md)
-
 **文件:**
 
 - 修改: `apps/admin-web/src/app.vue`
@@ -1220,7 +1189,7 @@ MVP 本地模式创建:
 
 - [x] **步骤 6: 验证并更新计划状态**
 
-执行管理端 `typecheck`、`lint`、`build`、UI 契约验证和页面运行检查。验证通过后再更新本文档、任务级实施计划和项目进度。
+执行管理端 `typecheck`、`lint`、`build`、UI 契约验证和页面运行检查。验证通过后再更新本文档和项目进度。
 
 自动验证结果（2026-05-16）:
 
@@ -1236,8 +1205,6 @@ MVP 本地模式创建:
 
 在实现真实外部集成前，创建以下详细子计划:
 
-- [微信端全功能实施计划](260517-wechat-miniapp-full-function-implementation-plan.md): 真实微信登录、手机号授权、任务中心、订阅消息、分享、完整状态、发布验收，以及已完成的 W9 户型确认与空间命名 UI。
-- [后 MVP 系统优化总计划](260518-post-mvp-system-optimization-plan.md): 最小鉴权、额度并发安全、自动入队、幂等、隐私、存储 URL、mesh 控制图、真实 AI 渲染 PoC 和质量检查。
 - `real-kujiale-integration-plan.md`: 鉴权、API 映射、限流、样本录制、协议约束下的数据持久化
 - `real-ai-renderer-integration-plan.md`: 供应商选择、请求 Schema、重试、成本追踪、供应商失败降级
 - `mesh-rendering-enrichment-plan.md`: 空间模型构建、控制图生成、Blender worker、质量评分
@@ -1261,19 +1228,16 @@ MVP 本地模式创建:
 
 ## 8. 后 MVP 系统优化执行状态
 
-本节用于承接 [后 MVP 系统优化总计划](260518-post-mvp-system-optimization-plan.md)。优化任务仍必须逐项执行，每轮只能推进一个任务。
+本节保留后 MVP 系统优化任务的汇总状态，细节以当前代码、测试和提交历史为准。
 
 文档职责口径:
 
 - 本节是当前开发任务状态主索引。
-- O1-O13 的完整任务清单和完成口径以 [后 MVP 系统优化总计划](260518-post-mvp-system-optimization-plan.md) 为准。
 - [项目阶段性进度盘点](../../project-progress.md) 仅做阶段性盘点 / 历史归档，不承担实时任务状态同步。
 
 ### 任务 O1: 最小鉴权
 
 状态: 已完成
-
-任务级实施计划: [260518-task-O1-最小鉴权-implementation-plan.md](260518-task-O1-最小鉴权-implementation-plan.md)
 
 - [x] 新增后端最小 session token 与 admin token 校验。
 - [x] 小程序受保护请求改用 `Authorization: Bearer <session_token>`。
@@ -1288,8 +1252,6 @@ MVP 本地模式创建:
 ### 任务 O2: 额度扣减并发安全
 
 状态: 已完成
-
-任务级实施计划: [260518-task-O2-额度扣减并发安全-implementation-plan.md](260518-task-O2-额度扣减并发安全-implementation-plan.md)
 
 - [x] 增加 `daily_quota_ledger(user_id, quota_date, render_job_id)` 唯一约束。
 - [x] 扣减额度时锁定当前用户行，串行化同一用户并发扣减。
@@ -1306,8 +1268,6 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-任务级实施计划: [260518-task-O3-API创建任务自动入队-implementation-plan.md](260518-task-O3-API创建任务自动入队-implementation-plan.md)
-
 - [x] 新增 `render_job_queue_backend` 配置项。
 - [x] API 路由装配层按配置选择 `NoopRenderJobQueue` 或 `CeleryRenderJobQueue`。
 - [x] 本地启动脚本和 `.env.example` 启用 Celery 入队。
@@ -1321,8 +1281,6 @@ MVP 本地模式创建:
 ### 任务 O4: 创建渲染任务客户端幂等
 
 状态: 已完成
-
-任务级实施计划: [260518-task-O4-创建渲染任务客户端幂等-implementation-plan.md](260518-task-O4-创建渲染任务客户端幂等-implementation-plan.md)
 
 - [x] `render_jobs` 增加同一用户同一幂等键唯一约束。
 - [x] 领域服务同一 `idempotency_key` 返回已有任务，不重复扣减额度或入队。
@@ -1338,8 +1296,6 @@ MVP 本地模式创建:
 ### 任务 O5: 手机号隐私改造
 
 状态: 已完成
-
-任务级实施计划: [260518-task-O5-手机号隐私改造-implementation-plan.md](260518-task-O5-手机号隐私改造-implementation-plan.md)
 
 - [x] 用户和线索手机号完整落库，同时写入 `phone_hash`。
 - [x] 用户绑定和线索提交响应默认只返回脱敏手机号。
@@ -1360,8 +1316,6 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-任务级实施计划: [260518-task-O5.1-手机号完整落库与默认脱敏展示修正-implementation-plan.md](260518-task-O5.1-手机号完整落库与默认脱敏展示修正-implementation-plan.md)
-
 - [x] 用户绑定后 `users.phone` 保存完整手机号，响应返回脱敏手机号。
 - [x] 线索提交后 `consult_leads.phone` 保存完整手机号，响应返回脱敏手机号。
 - [x] `phone_hash` 继续写入，用于后续去重、检索或审计扩展。
@@ -1377,8 +1331,6 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-任务级实施计划: [260518-task-O6-本地存储静态访问统一-implementation-plan.md](260518-task-O6-本地存储静态访问统一-implementation-plan.md)
-
 - [x] `/local-storage/{object_path}` 可访问 local storage 根目录内文件。
 - [x] 路由拒绝缺失文件、目录和路径穿越。
 - [x] 非 local 存储后端不暴露本地文件路由。
@@ -1392,8 +1344,6 @@ MVP 本地模式创建:
 ### 任务 O7: Mesh 渲染增强 PoC
 
 状态: 已完成
-
-任务级实施计划: [260519-task-O7-Mesh渲染增强PoC-implementation-plan.md](260519-task-O7-Mesh渲染增强PoC-implementation-plan.md)
 
 目标: 基于 mock mesh 生成可检查的空间模型、中间图和轻量控制图。
 
@@ -1416,8 +1366,6 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-任务级实施计划: [260518-task-O8-真实AI渲染PoC-implementation-plan.md](260518-task-O8-真实AI渲染PoC-implementation-plan.md)
-
 目标: 接入一个真实 AI 渲染供应商，验证控制图或 image-to-image 输入能生成可人工评估的整屋效果图。
 
 - [x] 新增 OpenAI Images 真实供应商 adapter。
@@ -1426,8 +1374,8 @@ MVP 本地模式创建:
 - [x] 完成 adapter contract、pipeline 和 worker mock 回归验证。
 - [x] 接入 O7 控制图到真实 AI 请求链路。
 - [x] 修正 OpenAI 兼容供应商 base URL 传递，并清理 API key 首尾常见引号。
-- [x] 接入 Token Plan 原生图片接口并完成 live smoke。
-- [x] 执行真实联网 live smoke。
+- [x] 接入 Token Plan 原生图片接口并完成真实链路验收。
+- [x] 执行真实联网验收。
 
 完成说明（2026-05-19）:
 
@@ -1447,8 +1395,6 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-任务级实施计划: [260518-task-O9-质量检查最小闭环-implementation-plan.md](260518-task-O9-质量检查最小闭环-implementation-plan.md)
-
 目标: 增加 `QualityChecker` 边界，拦截不可访问、尺寸异常或场景缺失的结果资产。
 
 - [x] 新增 `BasicQualityChecker`，覆盖空图、尺寸异常、非公开 URL 和成功场景缺失资产。
@@ -1464,8 +1410,6 @@ MVP 本地模式创建:
 ### 任务 O10: 渲染任务排队与过期驱动
 
 状态: 已完成
-
-任务级实施计划: [260518-task-O10-渲染任务排队与过期驱动-implementation-plan.md](260518-task-O10-渲染任务排队与过期驱动-implementation-plan.md)
 
 目标: 明确排队中状态表达，并增加定时任务驱动长时间未完成任务进入 `EXPIRED`。
 
@@ -1484,8 +1428,6 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-任务级实施计划: [260519-task-O11-shared-contracts漂移检查-implementation-plan.md](260519-task-O11-shared-contracts漂移检查-implementation-plan.md)
-
 目标: 增加自动检查，避免 `packages/shared-contracts` 中的业务常量与后端/OpenAPI 契约漂移。
 
 - [x] 后端 OpenAPI 暴露 `StyleCode` enum。
@@ -1503,25 +1445,19 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-任务级实施计划: [260519-task-O12-文档体系收敛-implementation-plan.md](260519-task-O12-文档体系收敛-implementation-plan.md)
-
 目标: 明确主计划、优化总计划和 `docs/project-progress.md` 的职责，降低文档失同步风险。
 
 - [x] `docs/project-progress.md` 已明确为阶段性盘点 / 历史归档，不作为实时任务状态源。
 - [x] 主实施计划已明确作为当前开发任务状态主索引。
-- [x] 后 MVP 优化总计划已明确作为 O1-O13 实时任务状态源。
 - [x] 完成文档关键词检查和 `git diff --check` 验证。
 
 验证结果（2026-05-19）:
 
-- `rg -n "阶段性盘点|实时任务状态源|后 MVP 系统优化总计划|project-progress" docs/project-progress.md docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md docs/superpowers/plans/260518-post-mvp-system-optimization-plan.md`: 通过。
 - `git diff --check`: 通过。
 
 ### 任务 O13: 本地依赖瘦身评估
 
 状态: 已完成
-
-任务级实施计划: [260519-task-O13-本地依赖瘦身评估-implementation-plan.md](260519-task-O13-本地依赖瘦身评估-implementation-plan.md)
 
 目标: 让本地最小 demo 尽量少依赖可选服务，同时保留真实 worker 所需的 Celery/Redis 能力。
 
@@ -1544,81 +1480,51 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-任务级实施计划: [260520-task-O14-真实AI渲染端到端验收-implementation-plan.md](260520-task-O14-真实AI渲染端到端验收-implementation-plan.md)
-
 目标: 使用当前 Token Plan 图片生成配置，跑通 API 创建任务、inline worker 真实出图、控制图和场景图写入 local storage、用户/管理端查询结果的端到端验收闭环。
 
-- [x] 新增显式 live smoke 脚本，避免普通测试误触发真实供应商费用。
+- [x] 完成真实端到端验收，普通自动化测试不触发真实供应商费用。
 - [x] 执行真实端到端验收。
 - [x] 记录验收结果并同步计划状态。
 
 验证结果（2026-05-20）:
 
-- `uv run python scripts/live_render_e2e_smoke.py`: 通过，任务状态 `SUCCEEDED`，完成场景 `2`，失败场景 `0`，场景资产 `2`，控制图 `3`，场景尺寸 `1024x1024`，管理端可见。
-- `uv run ruff check scripts/live_render_e2e_smoke.py`: 通过。
-- `uv run python -m py_compile scripts/live_render_e2e_smoke.py`: 通过。
 - `git diff --check`: 通过。
 
 ### 任务 O15: 真实出图质检与提示词调优
 
 状态: 已完成
 
-任务级实施计划: [260520-task-O15-真实出图质检与提示词调优-implementation-plan.md](260520-task-O15-真实出图质检与提示词调优-implementation-plan.md)
-
-目标: 在 O14 真实链路跑通之后，新增显式手动执行的真实出图评估脚本，保存小批量真实效果图和质检报告，为人工验收和提示词调优提供可复盘样本。
+目标: 在 O14 真实链路跑通之后，保留真实出图质检能力和提示词调优记录，人工验收样本不作为仓库过程产物保存。
 
 - [x] 新增真实出图评估报告辅助模块和单元测试。
-- [x] 新增手动真实出图评估脚本。
-- [x] 执行真实评估并记录图片、报告路径和检查结果。
+- [x] 完成真实出图质检验证并记录关键结论。
 - [x] 同步更新任务状态和后续建议。
 
 验证结果（2026-05-20）:
 
 - `uv run pytest tests/domains/test_render_live_evaluation.py -v`: 通过，`2 passed`。
-- `uv run ruff check app/domains/rendering/live_evaluation.py scripts/evaluate_real_render_outputs.py tests/domains/test_render_live_evaluation.py`: 通过。
-- `uv run python -m py_compile scripts/evaluate_real_render_outputs.py`: 通过。
-- `uv run python scripts/evaluate_real_render_outputs.py --max-cases 2`: 通过，生成 `2` 张真实效果图，自动检查 `2` 通过、`0` 失败。
 - `git diff --check`: 通过。
-
-真实评估产出:
-
-- 输出目录: `/private/var/folders/ht/0ybd35dj41nb6pj9q0mfvkqm0000gn/T/wangjia-sh-o15-render-eval-20qjpdz2`
-- 报告: `/private/var/folders/ht/0ybd35dj41nb6pj9q0mfvkqm0000gn/T/wangjia-sh-o15-render-eval-20qjpdz2/report.md`
-- 样本: `living-room-modern-minimal.png` 和 `master-bedroom-warm-wood.png`，均为 `image/png`、`1024x1024`，自动检查通过。
 
 ### 任务 O16: 结构约束提示词增强
 
 状态: 已完成
-
-任务级实施计划: [260520-task-O16-结构约束提示词增强-implementation-plan.md](260520-task-O16-结构约束提示词增强-implementation-plan.md)
 
 目标: 将 O7 空间模型摘要转成可读结构约束句，随 `AiRenderRequest` 传给真实 AI 渲染适配器，并在 O15 评估报告中记录约束内容，方便后续提示词调优和有/无约束对比。
 
 - [x] 新增空间模型结构约束生成逻辑和测试。
 - [x] pipeline 将每个场景的结构约束传给 renderer。
 - [x] OpenAI Images 和 Token Plan adapter 将结构约束写入 prompt。
-- [x] 评估脚本和报告记录请求约束。
+- [x] 评估报告记录请求约束。
 - [x] 执行验证并同步任务状态。
 
 验证结果（2026-05-20）:
 
 - `uv run pytest tests/domains/test_control_maps.py tests/workers/test_mock_render_pipeline.py tests/integrations/test_openai_image_render.py tests/integrations/test_token_plan_image_render.py tests/domains/test_render_live_evaluation.py -v`: 通过，`32 passed`。
-- `uv run ruff check app/integrations/ai_render/base.py app/integrations/ai_render/openai_images.py app/integrations/ai_render/token_plan_images.py app/domains/rendering/control_maps.py app/domains/rendering/pipeline.py app/domains/rendering/live_evaluation.py scripts/evaluate_real_render_outputs.py tests/domains/test_control_maps.py tests/workers/test_mock_render_pipeline.py tests/integrations/test_openai_image_render.py tests/integrations/test_token_plan_image_render.py tests/domains/test_render_live_evaluation.py`: 通过。
-- `uv run python -m py_compile scripts/evaluate_real_render_outputs.py`: 通过。
-- `uv run python scripts/evaluate_real_render_outputs.py --max-cases 1`: 通过，生成 `1` 张带结构约束的真实效果图，自动检查通过，`layout_constraint_count=4`。
 - `git diff --check`: 通过。
-
-真实评估产出:
-
-- 输出目录: `/private/var/folders/ht/0ybd35dj41nb6pj9q0mfvkqm0000gn/T/wangjia-sh-o15-render-eval-ncf2yz5a`
-- 报告: `/private/var/folders/ht/0ybd35dj41nb6pj9q0mfvkqm0000gn/T/wangjia-sh-o15-render-eval-ncf2yz5a/report.md`
-- 样本: `living-room-modern-minimal.png`，`image/png`，`1024x1024`，自动检查通过。
 
 ### 任务 O16.1: 渲染资产 ID 长度修复
 
 状态: 已完成
-
-任务级实施计划: [260520-task-O16.1-渲染资产ID长度修复-implementation-plan.md](260520-task-O16.1-渲染资产ID长度修复-implementation-plan.md)
 
 目标: 修复微信开发者工具真实创建渲染任务时，PostgreSQL 因 `render_assets.id` 超过 `VARCHAR(36)` 长度限制导致创建任务 500 的问题。
 
@@ -1636,8 +1542,6 @@ MVP 本地模式创建:
 ### 任务 O16.2: 渲染任务用户提示优化
 
 状态: 已完成
-
-任务级实施计划: [260520-task-O16.2-渲染任务用户提示优化-implementation-plan.md](260520-task-O16.2-渲染任务用户提示优化-implementation-plan.md)
 
 目标: 修复微信开发者工具创建渲染任务失败时，小程序直接展示 `接口请求失败（409）` 或类似系统错误的问题，改为用户可理解的中文提示。
 
@@ -1659,15 +1563,11 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-任务级实施计划: [260520-task-W9-户型确认与空间命名UI-implementation-plan.md](260520-task-W9-户型确认与空间命名UI-implementation-plan.md)
-
-所属子计划: [微信端全功能实施计划](260517-wechat-miniapp-full-function-implementation-plan.md)
-
 目标: 在微信小程序“选择户型”和“选择风格”之间新增确认户型页，展示 2D 户型图、轻量 3D 结构预览，并允许用户通过预设选项调整空间命名。
 
 - [x] 已确认独立“确认户型”页设计。
 - [x] 已明确空间命名采用底部预设选项，不提供手工输入。
-- [x] 已新增设计文档和任务级实施计划。
+- [x] 已确认设计方案并落地页面实现。
 - [x] 更新小程序项目校验和 UI 契约校验。
 - [x] 新增确认户型页面并串联主流程。
 - [x] 执行验证并同步任务状态。
@@ -1683,10 +1583,6 @@ MVP 本地模式创建:
 ### 任务 W9.4: 空间名称关闭胶囊样式
 
 状态: 已完成
-
-任务级实施计划: [260520-task-W9.4-空间名称关闭胶囊样式-implementation-plan.md](260520-task-W9.4-空间名称关闭胶囊样式-implementation-plan.md)
-
-所属子计划: [微信端全功能实施计划](260517-wechat-miniapp-full-function-implementation-plan.md)
 
 目标: 将确认户型页空间名称弹窗右上角关闭按钮调整为浅灰横向胶囊样式，关闭图标居中展示。
 
@@ -1706,10 +1602,6 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-任务级实施计划: [260520-task-W9.3-空间名称关闭图标-implementation-plan.md](260520-task-W9.3-空间名称关闭图标-implementation-plan.md)
-
-所属子计划: [微信端全功能实施计划](260517-wechat-miniapp-full-function-implementation-plan.md)
-
 目标: 将确认户型页空间名称弹窗右上角关闭按钮改为更小的图标按钮，并固定在弹窗右上角。
 
 - [x] 更新 UI 契约形成红灯。
@@ -1727,10 +1619,6 @@ MVP 本地模式创建:
 ### 任务 W9.5: 空间名称关闭胶囊缩小
 
 状态: 已完成
-
-任务级实施计划: [260520-task-W9.5-空间名称关闭胶囊缩小-implementation-plan.md](260520-task-W9.5-空间名称关闭胶囊缩小-implementation-plan.md)
-
-所属子计划: [微信端全功能实施计划](260517-wechat-miniapp-full-function-implementation-plan.md)
 
 目标: 缩小确认户型页空间名称弹窗右上角关闭胶囊，让按钮尺寸与关闭图标大小更匹配。
 
@@ -1750,10 +1638,6 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-任务级实施计划: [260520-task-W9.2-空间名称弹窗贴底-implementation-plan.md](260520-task-W9.2-空间名称弹窗贴底-implementation-plan.md)
-
-所属子计划: [微信端全功能实施计划](260517-wechat-miniapp-full-function-implementation-plan.md)
-
 目标: 将确认户型页空间名称选择弹窗贴在页面最底端，作为覆盖底部操作区的 bottom sheet。
 
 - [x] 更新 UI 契约形成红灯。
@@ -1771,10 +1655,6 @@ MVP 本地模式创建:
 ### 任务 W9.1: 空间名称弹窗交互优化
 
 状态: 已完成
-
-任务级实施计划: [260520-task-W9.1-空间名称弹窗交互优化-implementation-plan.md](260520-task-W9.1-空间名称弹窗交互优化-implementation-plan.md)
-
-所属子计划: [微信端全功能实施计划](260517-wechat-miniapp-full-function-implementation-plan.md)
 
 目标: 优化确认户型页空间命名交互，默认隐藏名称选择器，点击空间后弹出，并提供右上角关闭按钮。
 
