@@ -8,7 +8,7 @@ from app.db import models as db_models
 from app.db.base import Base
 from app.domains.floorplans.service import FloorPlanService
 from app.domains.leads.schemas import CreateConsultLeadRequest
-from app.domains.leads.service import LeadService
+from app.domains.leads.service import EmptyLeadUpdateError, LeadService
 from app.domains.quotas.service import QuotaService
 from app.domains.rendering.schemas import CreateRenderJobRequest
 from app.domains.rendering.service import (
@@ -164,3 +164,81 @@ def test_list_admin_leads_filters_by_status_style_and_date_range(
     assert [lead.id for lead in new_leads] == [warm_lead.id]
     assert [lead.id for lead in warm_style_leads] == [warm_lead.id]
     assert [lead.id for lead in date_filtered_leads] == [warm_lead.id]
+
+
+def test_update_admin_lead_status_creates_followup(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    job = create_render_job(db_session, user)
+    service = LeadService(db_session=db_session)
+    lead = service.create_lead(user.id, job.id, create_lead_request())
+
+    updated = service.update_admin_lead(
+        lead_id=lead.id,
+        status="contacted",
+        follow_up_note="已电话联系，用户希望周末回访",
+        operator_id="admin-local",
+    )
+
+    assert updated.status == "contacted"
+    assert updated.followups[0].note == "已电话联系，用户希望周末回访"
+    assert updated.followups[0].tenant_id == "system_default"
+    assert updated.phone == "138****0000"
+
+
+def test_update_admin_lead_returns_new_followup_with_non_expiring_session() -> None:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    session_factory = sessionmaker(
+        bind=engine,
+        autoflush=False,
+        autocommit=False,
+        expire_on_commit=False,
+    )
+    session = session_factory()
+    try:
+        user = db_models.User(id="user-non-expiring-001", openid="mock-openid-non-expiring")
+        session.add(user)
+        session.commit()
+        job = create_render_job(session, user)
+        service = LeadService(db_session=session)
+        lead = service.create_lead(user.id, job.id, create_lead_request())
+
+        updated = service.update_admin_lead(
+            lead_id=lead.id,
+            status="contacted",
+            follow_up_note="非过期 session 立即返回跟进",
+            operator_id="admin-local",
+        )
+
+        assert updated.status == "contacted"
+        assert len(updated.followups) == 1
+        assert updated.followups[0].note == "非过期 session 立即返回跟进"
+    finally:
+        session.close()
+
+
+def test_update_admin_lead_rejects_empty_update_without_creating_followup(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    job = create_render_job(db_session, user)
+    service = LeadService(db_session=db_session)
+    lead = service.create_lead(user.id, job.id, create_lead_request())
+
+    with pytest.raises(EmptyLeadUpdateError):
+        service.update_admin_lead(
+            lead_id=lead.id,
+            status=None,
+            follow_up_note=None,
+            operator_id="admin-local",
+        )
+
+    followup_count = db_session.scalar(
+        select(func.count()).select_from(db_models.ConsultLeadFollowUp)
+    )
+    stored = db_session.get(db_models.ConsultLead, lead.id)
+    assert followup_count == 0
+    assert stored is not None
+    assert stored.status == "new"

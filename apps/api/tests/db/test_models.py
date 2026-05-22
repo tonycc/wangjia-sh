@@ -15,6 +15,7 @@ def test_metadata_contains_core_tables() -> None:
         "render_scenes",
         "render_assets",
         "consult_leads",
+        "consult_lead_followups",
     }
 
 
@@ -91,6 +92,7 @@ def test_core_foreign_keys_are_declared() -> None:
             "floor_plan_snapshots.id",
             "style_templates.id",
         },
+        "consult_lead_followups": {"consult_leads.id"},
     }
 
     for table_name, expected_targets in expected_foreign_keys.items():
@@ -99,3 +101,30 @@ def test_core_foreign_keys_are_declared() -> None:
             for foreign_key in metadata.tables[table_name].foreign_keys
         }
         assert expected_targets.issubset(actual_targets)
+
+
+def test_consult_lead_followups_table_contains_tracking_columns() -> None:
+    followups = Base.metadata.tables["consult_lead_followups"]
+
+    assert followups.columns["tenant_id"].nullable is False
+    assert followups.columns["lead_id"].nullable is False
+    assert followups.columns["operator_id"].nullable is False
+    assert followups.columns["status"].nullable is False
+    assert "note" in followups.columns
+    assert "created_at" in followups.columns
+    assert "updated_at" in followups.columns
+
+
+def test_consult_lead_followups_declares_tenant_lead_created_index() -> None:
+    followups = Base.metadata.tables["consult_lead_followups"]
+
+    index_columns = {
+        index.name: tuple(column.name for column in index.columns)
+        for index in followups.indexes
+    }
+
+    assert index_columns["ix_consult_lead_followups_tenant_lead_created"] == (
+        "tenant_id",
+        "lead_id",
+        "created_at",
+    )

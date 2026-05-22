@@ -8,6 +8,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
@@ -16,6 +17,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db.base import Base
 from app.domains.rendering.schemas import RenderJobStatus
 
@@ -213,3 +215,32 @@ class ConsultLead(TimestampMixin, Base):
     render_job: Mapped[RenderJob | None] = relationship(back_populates="consult_leads")
     floor_plan_snapshot: Mapped[FloorPlanSnapshot] = relationship(back_populates="consult_leads")
     style_template: Mapped[StyleTemplate] = relationship(back_populates="consult_leads")
+    followups: Mapped[list["ConsultLeadFollowUp"]] = relationship(
+        back_populates="lead",
+        order_by="ConsultLeadFollowUp.created_at, ConsultLeadFollowUp.id",
+    )
+
+
+class ConsultLeadFollowUp(TimestampMixin, Base):
+    __tablename__ = "consult_lead_followups"
+    __table_args__ = (
+        Index(
+            "ix_consult_lead_followups_tenant_lead_created",
+            "tenant_id",
+            "lead_id",
+            "created_at",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+        default=DEFAULT_TENANT_ID,
+    )
+    lead_id: Mapped[str] = mapped_column(ForeignKey("consult_leads.id"), nullable=False)
+    operator_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text)
+
+    lead: Mapped[ConsultLead] = relationship(back_populates="followups")

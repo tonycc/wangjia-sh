@@ -16,6 +16,7 @@ def test_openapi_contains_core_mvp_paths() -> None:
         "/api/v1/render-jobs/{job_id}/leads",
         "/api/v1/admin/render-jobs",
         "/api/v1/admin/leads",
+        "/api/v1/admin/leads/{lead_id}",
         "/api/v1/admin/style-templates/{template_id}",
         "/api/v1/admin/render-scenes/{scene_id}/retry",
     }
@@ -33,7 +34,10 @@ def test_openapi_contains_core_response_schemas() -> None:
         "RenderScene",
         "RenderAsset",
         "ConsultLead",
+        "ConsultLeadDetail",
+        "ConsultLeadFollowUp",
         "SubmitConsultLeadResponse",
+        "UpdateConsultLeadRequest",
     ]:
         assert schema_name in component_schemas
 
@@ -46,6 +50,8 @@ def test_core_routes_declare_response_models() -> None:
         ("get", "/api/v1/render-jobs/{job_id}", "RenderJob"),
         ("post", "/api/v1/render-jobs/{job_id}/leads", "SubmitConsultLeadResponse"),
         ("get", "/api/v1/admin/leads", "ConsultLead"),
+        ("get", "/api/v1/admin/leads/{lead_id}", "ConsultLeadDetail"),
+        ("patch", "/api/v1/admin/leads/{lead_id}", "ConsultLeadDetail"),
     ]
 
     for method, path, schema_name in route_checks:
@@ -54,6 +60,29 @@ def test_core_routes_declare_response_models() -> None:
         assert success_response is not None
         response_schema = success_response["content"]["application/json"]["schema"]
         assert schema_name in str(response_schema)
+
+
+def test_openapi_exposes_admin_lead_detail_and_update_contract() -> None:
+    schema = app.openapi()
+
+    lead_detail_path = schema["paths"]["/api/v1/admin/leads/{lead_id}"]
+    update_request = lead_detail_path["patch"]["requestBody"]["content"][
+        "application/json"
+    ]["schema"]
+    component_schemas = schema["components"]["schemas"]
+
+    assert update_request["$ref"] == "#/components/schemas/UpdateConsultLeadRequest"
+    assert component_schemas["ConsultLeadDetail"]["properties"]["followups"]["items"][
+        "$ref"
+    ] == "#/components/schemas/ConsultLeadFollowUp"
+    assert component_schemas["UpdateConsultLeadRequest"]["properties"]["status"]["anyOf"][0][
+        "enum"
+    ] == [
+        "new",
+        "contacted",
+        "invalid",
+        "closed",
+    ]
 
 
 def test_openapi_exposes_style_code_enum() -> None:

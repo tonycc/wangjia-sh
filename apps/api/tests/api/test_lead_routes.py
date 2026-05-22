@@ -103,6 +103,120 @@ def test_create_lead_route_persists_links_and_admin_list_returns_it(
     assert [item["id"] for item in list_response.json()] == [lead["id"]]
 
 
+def test_get_admin_lead_route_returns_detail_and_followups(
+    client: TestClient,
+) -> None:
+    session = login(client)
+    job = create_render_job(client, session)
+    lead = submit_lead(client, session, job["id"])
+
+    detail_response = client.get(
+        f"/api/v1/admin/leads/{lead['id']}",
+        headers=admin_auth_headers(),
+    )
+
+    assert detail_response.status_code == 200
+    detail = detail_response.json()
+    assert detail["id"] == lead["id"]
+    assert detail["phone"] == "138****0000"
+    assert detail["followups"] == []
+
+
+def test_patch_admin_lead_route_updates_status_and_adds_followup(
+    client: TestClient,
+) -> None:
+    session = login(client)
+    job = create_render_job(client, session)
+    lead = submit_lead(client, session, job["id"])
+
+    update_response = client.patch(
+        f"/api/v1/admin/leads/{lead['id']}",
+        headers=admin_auth_headers(),
+        json={
+            "status": "contacted",
+            "follow_up_note": "已电话联系，用户希望周末回访",
+        },
+    )
+
+    assert update_response.status_code == 200
+    updated = update_response.json()
+    assert updated["status"] == "contacted"
+    assert updated["phone"] == "138****0000"
+    assert len(updated["followups"]) == 1
+    assert updated["followups"][0]["tenant_id"] == "system_default"
+    assert updated["followups"][0]["operator_id"] == "local-admin"
+    assert updated["followups"][0]["status"] == "contacted"
+    assert updated["followups"][0]["note"] == "已电话联系，用户希望周末回访"
+
+
+def test_patch_admin_lead_route_rejects_invalid_status(client: TestClient) -> None:
+    session = login(client)
+    job = create_render_job(client, session)
+    lead = submit_lead(client, session, job["id"])
+
+    response = client.patch(
+        f"/api/v1/admin/leads/{lead['id']}",
+        headers=admin_auth_headers(),
+        json={"status": "pending"},
+    )
+
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {},
+        {"status": None, "follow_up_note": None},
+        {"follow_up_note": "   "},
+    ],
+)
+def test_patch_admin_lead_route_rejects_empty_updates(
+    client: TestClient,
+    payload: dict,
+) -> None:
+    session = login(client)
+    job = create_render_job(client, session)
+    lead = submit_lead(client, session, job["id"])
+
+    response = client.patch(
+        f"/api/v1/admin/leads/{lead['id']}",
+        headers=admin_auth_headers(),
+        json=payload,
+    )
+    detail_response = client.get(
+        f"/api/v1/admin/leads/{lead['id']}",
+        headers=admin_auth_headers(),
+    )
+
+    assert response.status_code == 422
+    assert detail_response.status_code == 200
+    assert detail_response.json()["followups"] == []
+
+
+def test_admin_lead_detail_route_requires_admin_token(client: TestClient) -> None:
+    response = client.get("/api/v1/admin/leads/not-found")
+
+    assert response.status_code == 401
+
+
+def test_admin_lead_detail_and_update_routes_return_404_for_unknown_lead(
+    client: TestClient,
+) -> None:
+    detail_response = client.get(
+        "/api/v1/admin/leads/not-found",
+        headers=admin_auth_headers(),
+    )
+    update_response = client.patch(
+        "/api/v1/admin/leads/not-found",
+        headers=admin_auth_headers(),
+        json={"status": "contacted"},
+    )
+
+    assert detail_response.status_code == 404
+    assert update_response.status_code == 404
+
+
 def test_create_lead_route_is_idempotent_for_same_user_and_job(
     client: TestClient,
 ) -> None:

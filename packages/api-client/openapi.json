@@ -1057,6 +1057,130 @@
           }
         }
       }
+    },
+    "/api/v1/admin/leads/{lead_id}": {
+      "get": {
+        "tags": [
+          "leads"
+        ],
+        "summary": "Get Admin Lead",
+        "operationId": "get_admin_lead_api_v1_admin_leads__lead_id__get",
+        "parameters": [
+          {
+            "name": "lead_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Lead Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultLeadDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "leads"
+        ],
+        "summary": "Update Admin Lead",
+        "operationId": "update_admin_lead_api_v1_admin_leads__lead_id__patch",
+        "parameters": [
+          {
+            "name": "lead_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Lead Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateConsultLeadRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultLeadDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1148,6 +1272,12 @@
           },
           "status": {
             "type": "string",
+            "enum": [
+              "new",
+              "contacted",
+              "invalid",
+              "closed"
+            ],
             "title": "Status",
             "default": "new"
           }
@@ -1164,6 +1294,139 @@
           "city"
         ],
         "title": "ConsultLead"
+      },
+      "ConsultLeadDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "render_job_id": {
+            "type": "string",
+            "title": "Render Job Id"
+          },
+          "plan_snapshot_id": {
+            "type": "string",
+            "title": "Plan Snapshot Id"
+          },
+          "style_template_id": {
+            "type": "string",
+            "title": "Style Template Id"
+          },
+          "phone": {
+            "type": "string",
+            "title": "Phone"
+          },
+          "contact_name": {
+            "type": "string",
+            "title": "Contact Name"
+          },
+          "city": {
+            "type": "string",
+            "title": "City"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "contacted",
+              "invalid",
+              "closed"
+            ],
+            "title": "Status",
+            "default": "new"
+          },
+          "followups": {
+            "items": {
+              "$ref": "#/components/schemas/ConsultLeadFollowUp"
+            },
+            "type": "array",
+            "title": "Followups"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "render_job_id",
+          "plan_snapshot_id",
+          "style_template_id",
+          "phone",
+          "contact_name",
+          "city"
+        ],
+        "title": "ConsultLeadDetail"
+      },
+      "ConsultLeadFollowUp": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "tenant_id": {
+            "type": "string",
+            "title": "Tenant Id"
+          },
+          "lead_id": {
+            "type": "string",
+            "title": "Lead Id"
+          },
+          "operator_id": {
+            "type": "string",
+            "title": "Operator Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "contacted",
+              "invalid",
+              "closed"
+            ],
+            "title": "Status"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "tenant_id",
+          "lead_id",
+          "operator_id",
+          "status",
+          "created_at"
+        ],
+        "title": "ConsultLeadFollowUp"
       },
       "CreateConsultLeadRequest": {
         "properties": {
@@ -1901,6 +2164,12 @@
           },
           "status": {
             "type": "string",
+            "enum": [
+              "new",
+              "contacted",
+              "invalid",
+              "closed"
+            ],
             "title": "Status",
             "default": "new"
           },
@@ -1922,6 +2191,41 @@
           "city"
         ],
         "title": "SubmitConsultLeadResponse"
+      },
+      "UpdateConsultLeadRequest": {
+        "properties": {
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "new",
+                  "contacted",
+                  "invalid",
+                  "closed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "follow_up_note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Follow Up Note"
+          }
+        },
+        "type": "object",
+        "title": "UpdateConsultLeadRequest"
       },
       "UpdateStyleTemplateRequest": {
         "properties": {

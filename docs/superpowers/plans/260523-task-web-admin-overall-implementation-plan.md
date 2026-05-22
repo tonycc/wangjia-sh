@@ -26,8 +26,8 @@
 | --- | --- | --- | --- |
 | 0 | 收口当前管理端详情增强 | 已完成 | 已验证并提交 |
 | 1 | 单租户上下文与多租户预留基线 | 已完成 | 为后续新增表和审计提供默认租户边界 |
-| 2 | 线索详情与跟进后端 API | 未开始（下一项） | 支持详情、状态更新、备注记录 |
-| 3 | 管理端线索跟进 UI | 未开始 | 支持客服运营闭环 |
+| 2 | 线索详情与跟进后端 API | 已完成 | 支持详情、状态更新、备注记录 |
+| 3 | 管理端线索跟进 UI | 未开始（下一项） | 支持客服运营闭环 |
 | 4 | 渲染任务列表与详情排查增强 | 未开始 | 补时间、耗时、状态时间线和中间产物入口 |
 | 5 | 用户详情与用户运营 | 未开始 | 补用户详情、任务、线索和额度视图 |
 | 6 | Dashboard 聚合指标 | 未开始 | 后端聚合指标和前端展示 |
@@ -241,7 +241,9 @@
 
 ## 5. Task 2: 线索详情与跟进后端 API
 
-**状态:** 未开始（下一项）
+**状态:** 已完成
+
+**任务级实施计划:** [260523-task-2-lead-detail-followups-implementation-plan.md](260523-task-2-lead-detail-followups-implementation-plan.md)
 
 **目标:** 支持管理端查看单条线索详情、更新线索状态、添加跟进备注，并保留默认租户上下文。
 
@@ -265,7 +267,7 @@
 
 **Steps:**
 
-- [ ] **Step 2.1: 写领域层失败测试**
+- [x] **Step 2.1: 写领域层失败测试**
 
   Add tests in `apps/api/tests/domains/test_leads.py`:
 
@@ -288,7 +290,7 @@
 
   如果现有 fixture 名称不同，执行前先按当前测试文件里的 fixture 命名补齐 `create_lead_fixture`。
 
-- [ ] **Step 2.2: 运行领域测试确认失败**
+- [x] **Step 2.2: 运行领域测试确认失败**
 
   Run:
 
@@ -299,7 +301,7 @@
 
   Expected: 因 `update_admin_lead` 或 schema 不存在失败。
 
-- [ ] **Step 2.3: 新增 model 和 migration**
+- [x] **Step 2.3: 新增 model 和 migration**
 
   在 `apps/api/app/db/models.py` 新增 `ConsultLeadFollowUp`:
 
@@ -338,7 +340,7 @@
   )
   ```
 
-- [ ] **Step 2.4: 新增 schema**
+- [x] **Step 2.4: 新增 schema**
 
   In `apps/api/app/domains/leads/schemas.py`:
 
@@ -367,7 +369,7 @@
       follow_up_note: str | None = Field(default=None, max_length=1000)
   ```
 
-- [ ] **Step 2.5: 实现 service 和 router**
+- [x] **Step 2.5: 实现 service 和 router**
 
   Add service methods:
 
@@ -430,7 +432,7 @@
 
   Operator ID in local token phase can be `"local-admin"` until formal admin auth is implemented.
 
-- [ ] **Step 2.6: API route tests**
+- [x] **Step 2.6: API route tests**
 
   Add route tests covering:
 
@@ -439,7 +441,7 @@
   - Invalid status returns 422.
   - Missing admin token returns 401 or 403 according to current security behavior.
 
-- [ ] **Step 2.7: 验证后端与契约**
+- [x] **Step 2.7: 验证后端与契约**
 
   Run:
 
@@ -459,7 +461,7 @@
 
 ## 6. Task 3: 管理端线索跟进 UI
 
-**状态:** 未开始
+**状态:** 未开始（下一项）
 
 **目标:** 让客服在管理端完成线索查看、状态更新、备注添加和关联任务跳转。
 

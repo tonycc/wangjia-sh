@@ -5,13 +5,16 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.security import get_current_user_id, require_admin_token
+from app.core.tenancy import TenantContext
 from app.db.session import get_db_session
 from app.domains.leads.schemas import (
     ConsultLead,
+    ConsultLeadDetail,
     CreateConsultLeadRequest,
     SubmitConsultLeadResponse,
+    UpdateConsultLeadRequest,
 )
-from app.domains.leads.service import LeadService
+from app.domains.leads.service import EmptyLeadUpdateError, LeadNotFoundError, LeadService
 from app.domains.rendering.service import RenderJobNotFoundError
 
 router = APIRouter(tags=["leads"])
@@ -41,7 +44,7 @@ def create_consult_lead(
 @router.get("/api/v1/admin/leads", response_model=list[ConsultLead])
 def list_admin_leads(
     service: Annotated[LeadService, Depends(get_lead_service)],
-    _admin: Annotated[None, Depends(require_admin_token)] = None,
+    _admin: Annotated[TenantContext, Depends(require_admin_token)] = None,
     lead_status: str | None = Query(default=None, alias="status"),
     date_from: date | None = None,
     date_to: date | None = None,
@@ -53,3 +56,38 @@ def list_admin_leads(
         date_to=date_to,
         style_template_id=style_template_id,
     )
+
+
+@router.get("/api/v1/admin/leads/{lead_id}", response_model=ConsultLeadDetail)
+def get_admin_lead(
+    lead_id: str,
+    service: Annotated[LeadService, Depends(get_lead_service)],
+    _admin: Annotated[TenantContext, Depends(require_admin_token)] = None,
+) -> ConsultLeadDetail:
+    try:
+        return service.get_admin_lead(lead_id)
+    except LeadNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
+
+
+@router.patch("/api/v1/admin/leads/{lead_id}", response_model=ConsultLeadDetail)
+def update_admin_lead(
+    lead_id: str,
+    request: UpdateConsultLeadRequest,
+    service: Annotated[LeadService, Depends(get_lead_service)],
+    _admin: Annotated[TenantContext, Depends(require_admin_token)] = None,
+) -> ConsultLeadDetail:
+    try:
+        return service.update_admin_lead(
+            lead_id=lead_id,
+            status=request.status,
+            follow_up_note=request.follow_up_note,
+            operator_id="local-admin",
+        )
+    except EmptyLeadUpdateError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(error),
+        ) from error
+    except LeadNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
