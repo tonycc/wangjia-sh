@@ -73,6 +73,19 @@ def user_auth_headers(session: dict) -> dict[str, str]:
     return {"Authorization": f"Bearer {session['session_token']}"}
 
 
+def admin_auth_headers() -> dict[str, str]:
+    return {"Authorization": "Bearer local-admin-token"}
+
+
+def login_with_openid(client: TestClient, openid: str) -> dict:
+    response = client.post(
+        "/api/v1/auth/mock-wechat-login",
+        json={"openid": openid},
+    )
+    assert response.status_code == 200
+    return response.json()
+
+
 def create_render_job(
     client: TestClient,
     session: dict,
@@ -219,6 +232,35 @@ def test_get_render_job_route_returns_created_job_for_owner(
     assert payload["id"] == created["id"]
     assert payload["user_id"] == session["user_id"]
     assert payload["status"] == RenderJobStatus.QUEUED
+
+
+def test_admin_get_render_job_route_can_read_any_job(client: TestClient) -> None:
+    owner_session = login_with_openid(client, "mock-openid-render-owner")
+    other_session = login_with_openid(client, "mock-openid-render-other")
+    created = create_render_job(client, owner_session)
+
+    admin_response = client.get(
+        f"/api/v1/admin/render-jobs/{created['id']}",
+        headers=admin_auth_headers(),
+    )
+    other_user_response = client.get(
+        f"/api/v1/admin/render-jobs/{created['id']}",
+        headers=user_auth_headers(other_session),
+    )
+    missing_admin_response = client.get(f"/api/v1/admin/render-jobs/{created['id']}")
+    not_found_response = client.get(
+        "/api/v1/admin/render-jobs/not-found",
+        headers=admin_auth_headers(),
+    )
+
+    assert admin_response.status_code == 200
+    payload = admin_response.json()
+    assert payload["id"] == created["id"]
+    assert payload["user_id"] == owner_session["user_id"]
+    assert payload["status"] == RenderJobStatus.QUEUED
+    assert other_user_response.status_code == 401
+    assert missing_admin_response.status_code == 401
+    assert not_found_response.status_code == 404
 
 
 def test_render_job_routes_require_mock_user_header(client: TestClient) -> None:

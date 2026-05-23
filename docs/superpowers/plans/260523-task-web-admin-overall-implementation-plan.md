@@ -28,8 +28,8 @@
 | 1 | 单租户上下文与多租户预留基线 | 已完成 | 为后续新增表和审计提供默认租户边界 |
 | 2 | 线索详情与跟进后端 API | 已完成 | 支持详情、状态更新、备注记录 |
 | 3 | 管理端线索跟进 UI | 已完成 | 支持客服运营闭环 |
-| 4 | 渲染任务列表与详情排查增强 | 未开始（下一项） | 补时间、耗时、状态时间线和中间产物入口 |
-| 5 | 用户详情与用户运营 | 未开始 | 补用户详情、任务、线索和额度视图 |
+| 4 | 渲染任务列表与详情排查增强 | 已完成 | 补时间、耗时、状态时间线和中间产物入口 |
+| 5 | 用户详情与用户运营 | 未开始（下一项） | 补用户详情、任务、线索和额度视图 |
 | 6 | Dashboard 聚合指标 | 未开始 | 后端聚合指标和前端展示 |
 | 7 | 管理端登录、权限与审计基础 | 未开始 | 从本地 token 过渡到管理员会话 |
 | 8 | 配置中心第一阶段 | 未开始 | 免费额度、渲染策略、运营开关 |
@@ -583,13 +583,15 @@
 
 ## 7. Task 4: 渲染任务列表与详情排查增强
 
-**状态:** 未开始（下一项）
+**状态:** 已完成
+
+**任务级实施计划:** [260523-task-4-render-job-diagnostics-implementation-plan.md](260523-task-4-render-job-diagnostics-implementation-plan.md)
 
 **目标:** 补齐任务列表时间、耗时、结果入口，并让详情页支持独立详情 API、状态时间线和中间产物入口。
 
 **Files:**
 
-- Modify: `apps/api/app/domains/rendering/schemas.py`
+- Inspect: `apps/api/app/domains/rendering/schemas.py`（已有任务时间字段，无需改动）
 - Modify: `apps/api/app/domains/rendering/service.py`
 - Modify: `apps/api/app/domains/rendering/router.py`
 - Test: `apps/api/tests/api/test_render_job_routes.py`
@@ -600,12 +602,12 @@
 
 **Steps:**
 
-- [ ] Add `GET /api/v1/admin/render-jobs/{job_id}` backend route with admin token.
-- [ ] Add API test proving admin can read any task and non-admin cannot.
-- [ ] Update admin client `getAdminRenderJob` to call the detail endpoint instead of loading the whole list.
-- [ ] Add list columns: 创建时间、更新时间、耗时、结果入口.
-- [ ] Add detail sections rendered from admin detail fields: `created_at`, `updated_at`, `status`, `scenes`, `assets`, `failure_summary`, `structure_snapshot.raw_snapshot_url`.
-- [ ] Run:
+- [x] Add `GET /api/v1/admin/render-jobs/{job_id}` backend route with admin token.
+- [x] Add API test proving admin can read any task and non-admin cannot.
+- [x] Update admin client `getAdminRenderJob` to call the detail endpoint instead of loading the whole list.
+- [x] Add list columns: 创建时间、更新时间、耗时、结果入口.
+- [x] Add detail sections rendered from admin detail fields: `created_at`, `updated_at`, `status`, `scenes`, `assets`, `failure_summary`, `structure_snapshot.raw_snapshot_url`.
+- [x] Run:
 
   ```sh
   cd apps/api
@@ -628,7 +630,7 @@
 
 ## 8. Task 5: 用户详情与用户运营
 
-**状态:** 未开始
+**状态:** 未开始（下一项）
 
 **目标:** 支持查看单个用户的基础信息、额度状态、任务和线索记录。
 

@@ -36,13 +36,17 @@ const checks = [
   },
   {
     file: "src/views/render-jobs/index.vue",
-    required: ["筛选条件", "任务状态", "失败摘要", "等待时长", "查看详情"],
+    required: ["筛选条件", "任务状态", "失败摘要", "创建时间", "更新时间", "耗时", "结果入口", "查看详情"],
   },
   {
     file: "src/views/render-jobs/detail.vue",
     required: [
       "任务排查",
       "操作边界",
+      "创建时间",
+      "更新时间",
+      "状态时间线",
+      "中间产物入口",
       "重试失败场景",
       "失败原因",
       "外部请求",

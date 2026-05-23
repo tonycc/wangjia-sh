@@ -164,21 +164,16 @@ class RenderJobService:
         return self.get_render_job(user_id=user_id, job_id=job.id)
 
     def get_render_job(self, user_id: str, job_id: str) -> RenderJob:
-        job = self.db_session.scalar(
-            select(db_models.RenderJob)
-            .where(
-                db_models.RenderJob.id == job_id,
-                db_models.RenderJob.user_id == user_id,
-            )
-            .options(
-                selectinload(db_models.RenderJob.floor_plan_snapshot),
-                selectinload(db_models.RenderJob.structure_snapshot),
-                selectinload(db_models.RenderJob.style_template),
-                selectinload(db_models.RenderJob.scenes).selectinload(
-                    db_models.RenderScene.assets
-                ),
-            )
+        job = self._find_render_job_with_details(
+            job_id=job_id,
+            user_id=user_id,
         )
+        if job is None:
+            raise RenderJobNotFoundError(job_id)
+        return self._to_render_job_schema(job)
+
+    def get_admin_render_job(self, job_id: str) -> RenderJob:
+        job = self._find_render_job_with_details(job_id=job_id)
         if job is None:
             raise RenderJobNotFoundError(job_id)
         return self._to_render_job_schema(job)
@@ -314,6 +309,26 @@ class RenderJobService:
             select(db_models.RenderJob).where(
                 db_models.RenderJob.user_id == user_id,
                 db_models.RenderJob.idempotency_key == idempotency_key,
+            )
+        )
+
+    def _find_render_job_with_details(
+        self,
+        job_id: str,
+        user_id: str | None = None,
+    ) -> db_models.RenderJob | None:
+        query = select(db_models.RenderJob).where(db_models.RenderJob.id == job_id)
+        if user_id is not None:
+            query = query.where(db_models.RenderJob.user_id == user_id)
+
+        return self.db_session.scalar(
+            query.options(
+                selectinload(db_models.RenderJob.floor_plan_snapshot),
+                selectinload(db_models.RenderJob.structure_snapshot),
+                selectinload(db_models.RenderJob.style_template),
+                selectinload(db_models.RenderJob.scenes).selectinload(
+                    db_models.RenderScene.assets
+                ),
             )
         )
 

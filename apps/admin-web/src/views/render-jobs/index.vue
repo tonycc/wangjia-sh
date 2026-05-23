@@ -3,7 +3,7 @@
     <div class="ops-toolbar">
       <div>
         <h1 class="page-title">渲染任务</h1>
-        <div class="page-subtitle">监控所有渲染任务状态、场景完成数量、等待时长和失败摘要。</div>
+        <div class="page-subtitle">监控所有渲染任务状态、场景完成数量、耗时、结果入口和失败摘要。</div>
       </div>
       <el-button type="primary" :loading="loading" @click="loadJobs">刷新任务</el-button>
     </div>
@@ -11,7 +11,7 @@
     <div class="content-panel">
       <div class="panel-heading">
         <div class="panel-title">筛选条件</div>
-        <div class="status-note">当前 MVP API 未返回创建时间，等待时长以“未返回”提示展示。</div>
+        <div class="status-note">按任务状态和失败场景快速定位排查对象。</div>
       </div>
       <div class="filter-bar">
         <el-select v-model="statusFilter" clearable placeholder="任务状态" style="width: 180px">
@@ -47,8 +47,28 @@
           <template #default="{ row }">{{ row.completed_scene_count }}/{{ row.scenes?.length ?? 0 }}</template>
         </el-table-column>
         <el-table-column prop="failed_scene_count" label="失败" width="60" />
-        <el-table-column label="等待时长" width="90">
-          <template #default>MVP 未返回</template>
+        <el-table-column label="创建时间" min-width="150">
+          <template #default="{ row }">{{ formatDateTime(row.created_at) }}</template>
+        </el-table-column>
+        <el-table-column label="更新时间" min-width="150">
+          <template #default="{ row }">{{ formatDateTime(row.updated_at) }}</template>
+        </el-table-column>
+        <el-table-column label="耗时" width="100">
+          <template #default="{ row }">{{ formatDuration(row.created_at, row.updated_at) }}</template>
+        </el-table-column>
+        <el-table-column label="结果入口" min-width="120">
+          <template #default="{ row }">
+            <el-link
+              v-if="getResultAssetUrl(row)"
+              :href="getResultAssetUrl(row)"
+              target="_blank"
+              type="primary"
+              :underline="false"
+            >
+              查看结果
+            </el-link>
+            <span v-else class="muted">暂无结果</span>
+          </template>
         </el-table-column>
         <el-table-column label="失败摘要" min-width="130">
           <template #default="{ row }">{{ row.failure_summary || "无" }}</template>
@@ -70,6 +90,7 @@ import { useRouter } from "vue-router";
 import {
   getErrorMessage,
   listAdminRenderJobs,
+  type RenderAsset,
   type RenderJob,
   type RenderJobStatus,
 } from "../../api/client";
@@ -134,6 +155,61 @@ function getStatusType(status: RenderJobStatus): "danger" | "info" | "primary" |
 
 function openDetail(jobId: string): void {
   void router.push(`/render-jobs/${jobId}`);
+}
+
+function formatDateTime(value: string | null | undefined): string {
+  if (!value) {
+    return "未返回";
+  }
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return "未返回";
+  }
+
+  return date.toLocaleString("zh-CN", { hour12: false });
+}
+
+function formatDuration(start: string | null | undefined, end: string | null | undefined): string {
+  if (!start || !end) {
+    return "未返回";
+  }
+
+  const startTime = new Date(start).getTime();
+  const endTime = new Date(end).getTime();
+  if (Number.isNaN(startTime) || Number.isNaN(endTime) || endTime < startTime) {
+    return "未返回";
+  }
+
+  const totalSeconds = Math.floor((endTime - startTime) / 1000);
+  if (totalSeconds < 60) {
+    return `${totalSeconds} 秒`;
+  }
+
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  if (minutes < 60) {
+    return `${minutes} 分 ${seconds} 秒`;
+  }
+
+  const hours = Math.floor(minutes / 60);
+  return `${hours} 小时 ${minutes % 60} 分`;
+}
+
+function isPreviewableImage(imageUrl: string): boolean {
+  return /^(https?:\/\/|data:image\/|\/)/.test(imageUrl);
+}
+
+function getResultAsset(job: RenderJob): RenderAsset | null {
+  return (
+    job.scenes
+      ?.flatMap((scene) => scene.assets ?? [])
+      .find((asset) => isPreviewableImage(asset.image_url)) ?? null
+  );
+}
+
+function getResultAssetUrl(job: RenderJob): string | undefined {
+  return getResultAsset(job)?.image_url;
 }
 
 async function loadJobs(): Promise<void> {

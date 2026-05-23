@@ -26,6 +26,9 @@
           <el-descriptions-item label="完成 / 失败">
             {{ job.completed_scene_count }} / {{ job.failed_scene_count }}
           </el-descriptions-item>
+          <el-descriptions-item label="创建时间">{{ formatDateTime(job.created_at) }}</el-descriptions-item>
+          <el-descriptions-item label="更新时间">{{ formatDateTime(job.updated_at) }}</el-descriptions-item>
+          <el-descriptions-item label="耗时">{{ formatDuration(job.created_at, job.updated_at) }}</el-descriptions-item>
           <el-descriptions-item label="失败摘要">{{ job.failure_summary || "无" }}</el-descriptions-item>
         </el-descriptions>
       </div>
@@ -48,6 +51,57 @@
           <el-descriptions-item label="风格">{{ job.style_template?.name ?? "未返回" }}</el-descriptions-item>
         </el-descriptions>
       </div>
+    </div>
+
+    <div class="content-panel">
+      <div class="panel-heading">
+        <div class="panel-title">状态时间线</div>
+        <el-tag effect="plain" type="info">由任务与场景状态派生</el-tag>
+      </div>
+      <div v-if="timelineItems.length > 0" class="timeline-list">
+        <div v-for="item in timelineItems" :key="item.id" class="timeline-item">
+          <div class="timeline-marker" />
+          <div class="timeline-content">
+            <strong>{{ item.title }}</strong>
+            <span>{{ item.time }}</span>
+            <small>{{ item.description }}</small>
+          </div>
+        </div>
+      </div>
+      <div v-else class="muted">未返回</div>
+    </div>
+
+    <div class="content-panel">
+      <div class="panel-heading">
+        <div class="panel-title">中间产物入口</div>
+        <el-tag effect="plain" type="info">原始快照链接</el-tag>
+      </div>
+      <el-descriptions :column="1" border>
+        <el-descriptions-item label="结构快照">
+          <el-link
+            v-if="job?.structure_snapshot?.raw_snapshot_url"
+            :href="job.structure_snapshot.raw_snapshot_url"
+            target="_blank"
+            type="primary"
+            :underline="false"
+          >
+            查看结构快照
+          </el-link>
+          <span v-else class="muted">未返回</span>
+        </el-descriptions-item>
+        <el-descriptions-item label="户型快照">
+          <el-link
+            v-if="job?.floor_plan_snapshot?.raw_snapshot_url"
+            :href="job.floor_plan_snapshot.raw_snapshot_url"
+            target="_blank"
+            type="primary"
+            :underline="false"
+          >
+            查看户型快照
+          </el-link>
+          <span v-else class="muted">未返回</span>
+        </el-descriptions-item>
+      </el-descriptions>
     </div>
 
     <div class="content-panel">
@@ -143,7 +197,7 @@
 
 <script setup lang="ts">
 import { ElMessage } from "element-plus";
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 
 import {
@@ -165,8 +219,41 @@ const router = useRouter();
 const job = ref<RenderJob | null>(null);
 const errorMessage = ref("");
 const retryingSceneId = ref("");
+let currentRequestId = 0;
 
 const assets = computed<RenderAsset[]>(() => (job.value?.scenes ?? []).flatMap((scene) => scene.assets ?? []));
+
+const timelineItems = computed(() => {
+  if (!job.value) {
+    return [];
+  }
+
+  const items = [
+    {
+      description: "任务创建并进入渲染链路",
+      id: "created",
+      time: formatDateTime(job.value.created_at),
+      title: "创建时间",
+    },
+    {
+      description: `当前任务状态: ${getStatusText(job.value.status)}`,
+      id: "updated",
+      time: formatDateTime(job.value.updated_at),
+      title: "更新时间",
+    },
+  ];
+
+  for (const scene of job.value.scenes ?? []) {
+    items.push({
+      description: `${scene.room_type}: ${getSceneStatusText(scene.status)}`,
+      id: scene.id,
+      time: formatDateTime(job.value.updated_at),
+      title: "场景状态",
+    });
+  }
+
+  return items;
+});
 
 function getStatusText(status: RenderJobStatus): string {
   const textMap: Record<RenderJobStatus, string> = {
@@ -235,12 +322,60 @@ function getAssetUrlScheme(imageUrl: string): string {
   return scheme && scheme !== imageUrl ? `${scheme}://` : "未返回 URL";
 }
 
+function formatDateTime(value: string | null | undefined): string {
+  if (!value) {
+    return "未返回";
+  }
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return "未返回";
+  }
+
+  return date.toLocaleString("zh-CN", { hour12: false });
+}
+
+function formatDuration(start: string | null | undefined, end: string | null | undefined): string {
+  if (!start || !end) {
+    return "未返回";
+  }
+
+  const startTime = new Date(start).getTime();
+  const endTime = new Date(end).getTime();
+  if (Number.isNaN(startTime) || Number.isNaN(endTime) || endTime < startTime) {
+    return "未返回";
+  }
+
+  const totalSeconds = Math.floor((endTime - startTime) / 1000);
+  if (totalSeconds < 60) {
+    return `${totalSeconds} 秒`;
+  }
+
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  if (minutes < 60) {
+    return `${minutes} 分 ${seconds} 秒`;
+  }
+
+  const hours = Math.floor(minutes / 60);
+  return `${hours} 小时 ${minutes % 60} 分`;
+}
+
 async function loadJob(): Promise<void> {
+  const requestId = currentRequestId + 1;
+  currentRequestId = requestId;
   errorMessage.value = "";
 
   try {
-    job.value = await getAdminRenderJob(props.jobId);
+    const nextJob = await getAdminRenderJob(props.jobId);
+    if (requestId !== currentRequestId) {
+      return;
+    }
+    job.value = nextJob;
   } catch (error) {
+    if (requestId !== currentRequestId) {
+      return;
+    }
     job.value = null;
     errorMessage.value = getErrorMessage(error, "渲染任务详情加载失败");
   }
@@ -264,6 +399,13 @@ async function handleRetry(sceneId: string): Promise<void> {
 onMounted(() => {
   void loadJob();
 });
+
+watch(
+  () => props.jobId,
+  () => {
+    void loadJob();
+  },
+);
 </script>
 
 <style scoped>
@@ -344,5 +486,41 @@ onMounted(() => {
   color: #202722;
   font-size: 13px;
   font-weight: 700;
+}
+
+.timeline-list {
+  display: grid;
+  gap: 12px;
+}
+
+.timeline-item {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  gap: 10px;
+}
+
+.timeline-marker {
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  background: #1f7a5f;
+  border-radius: 50%;
+}
+
+.timeline-content {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.timeline-content strong {
+  color: #202722;
+  font-size: 13px;
+}
+
+.timeline-content span,
+.timeline-content small {
+  color: #667166;
+  font-size: 12px;
 }
 </style>

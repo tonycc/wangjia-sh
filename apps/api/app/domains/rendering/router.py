@@ -122,6 +122,18 @@ def list_admin_render_jobs(
     return service.list_admin_render_jobs()
 
 
+@router.get("/api/v1/admin/render-jobs/{job_id}", response_model=RenderJob)
+def get_admin_render_job(
+    job_id: str,
+    service: Annotated[RenderJobService, Depends(get_render_job_service)],
+    _admin: Annotated[None, Depends(require_admin_token)] = None,
+) -> RenderJob:
+    try:
+        return service.get_admin_render_job(job_id)
+    except RenderJobNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
+
+
 @router.post(
     "/api/v1/admin/render-scenes/{scene_id}/retry",
     response_model=RetryRenderSceneResponse,

@@ -20,6 +20,8 @@ type AdminUsersResponse =
   paths["/api/v1/admin/users"]["get"]["responses"][200]["content"]["application/json"];
 type AdminRenderJobsResponse =
   paths["/api/v1/admin/render-jobs"]["get"]["responses"][200]["content"]["application/json"];
+type AdminRenderJobDetailResponse =
+  paths["/api/v1/admin/render-jobs/{job_id}"]["get"]["responses"][200]["content"]["application/json"];
 type StyleTemplatesResponse =
   paths["/api/v1/style-templates"]["get"]["responses"][200]["content"]["application/json"];
 type UpdateStyleTemplateResponse =
@@ -148,15 +150,11 @@ export function listAdminRenderJobs(): Promise<AdminRenderJobsResponse> {
   });
 }
 
-export async function getAdminRenderJob(jobId: string): Promise<RenderJob> {
-  const jobs = await listAdminRenderJobs();
-  const job = jobs.find((item) => item.id === jobId);
-
-  if (!job) {
-    throw new ApiClientError("未找到渲染任务", 404);
-  }
-
-  return job;
+export function getAdminRenderJob(jobId: string): Promise<AdminRenderJobDetailResponse> {
+  return apiRequest<AdminRenderJobDetailResponse>({
+    method: "GET",
+    path: `/api/v1/admin/render-jobs/${encodeURIComponent(jobId)}`,
+  });
 }
 
 export function retryRenderScene(sceneId: string): Promise<RetryRenderSceneResponseBody> {
