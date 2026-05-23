@@ -29,8 +29,8 @@
 | 2 | 线索详情与跟进后端 API | 已完成 | 支持详情、状态更新、备注记录 |
 | 3 | 管理端线索跟进 UI | 已完成 | 支持客服运营闭环 |
 | 4 | 渲染任务列表与详情排查增强 | 已完成 | 补时间、耗时、状态时间线和中间产物入口 |
-| 5 | 用户详情与用户运营 | 未开始（下一项） | 补用户详情、任务、线索和额度视图 |
-| 6 | Dashboard 聚合指标 | 未开始 | 后端聚合指标和前端展示 |
+| 5 | 用户详情与用户运营 | 已完成 | 补用户详情、任务、线索和额度视图 |
+| 6 | Dashboard 聚合指标 | 未开始（下一项） | 后端聚合指标和前端展示 |
 | 7 | 管理端登录、权限与审计基础 | 未开始 | 从本地 token 过渡到管理员会话 |
 | 8 | 配置中心第一阶段 | 未开始 | 免费额度、渲染策略、运营开关 |
 | 9 | 外部接入配置中心 | 未开始 | AI 供应商和酷家乐配置 |
@@ -630,7 +630,9 @@
 
 ## 8. Task 5: 用户详情与用户运营
 
-**状态:** 未开始（下一项）
+**状态:** 已完成
+
+**任务级实施计划:** [260523-task-5-user-detail-operations-implementation-plan.md](260523-task-5-user-detail-operations-implementation-plan.md)
 
 **目标:** 支持查看单个用户的基础信息、额度状态、任务和线索记录。
 
@@ -647,12 +649,12 @@
 
 **Steps:**
 
-- [ ] Add `GET /api/v1/admin/users/{user_id}` returning user detail, quota summary, recent jobs and recent leads.
-- [ ] Add API route tests for success, not found and missing admin token.
-- [ ] Regenerate API client.
-- [ ] Add user detail route and page.
-- [ ] Link user list rows to detail page.
-- [ ] Run backend and admin validation commands.
+- [x] Add `GET /api/v1/admin/users/{user_id}` returning user detail, quota summary, recent jobs and recent leads.
+- [x] Add API route tests for success, not found and missing admin token.
+- [x] Regenerate API client.
+- [x] Add user detail route and page.
+- [x] Link user list rows to detail page.
+- [x] Run backend and admin validation commands.
 
 **验收标准:**
 
@@ -662,7 +664,7 @@
 
 ## 9. Task 6: Dashboard 聚合指标
 
-**状态:** 未开始
+**状态:** 未开始（下一项）
 
 **目标:** 用后端聚合指标替代前端从多个列表临时计算的 Dashboard。
 

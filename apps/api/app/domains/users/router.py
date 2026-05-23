@@ -7,6 +7,7 @@ from app.core.config import Settings, get_settings
 from app.core.security import get_current_user_id, require_admin_token
 from app.db.session import get_db_session
 from app.domains.users.schemas import (
+    AdminUserDetail,
     AuthSession,
     BindPhoneRequest,
     CurrentUser,
@@ -95,3 +96,15 @@ def list_admin_users(
     _admin: Annotated[None, Depends(require_admin_token)] = None,
 ) -> list[CurrentUser]:
     return service.list_admin_users()
+
+
+@router.get("/api/v1/admin/users/{user_id}", response_model=AdminUserDetail)
+def get_admin_user(
+    user_id: str,
+    service: Annotated[UserService, Depends(get_user_service)],
+    _admin: Annotated[None, Depends(require_admin_token)] = None,
+) -> AdminUserDetail:
+    try:
+        return service.get_admin_user_detail(user_id)
+    except UserNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error

@@ -1,13 +1,19 @@
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from sqlalchemy import desc, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import get_settings
 from app.core.privacy import hash_phone, mask_phone
 from app.core.security import create_session_token
 from app.db import models as db_models
-from app.domains.users.schemas import AuthSession, CurrentUser
+from app.domains.floorplans.schemas import FloorPlanSnapshot
+from app.domains.leads.schemas import ConsultLead
+from app.domains.quotas.schemas import QuotaSummary
+from app.domains.rendering.schemas import RenderJobListItem, RenderJobStatus, RenderSceneStatus
+from app.domains.styles.schemas import StyleTemplate
+from app.domains.users.schemas import AdminUserDetail, AuthSession, CurrentUser
 
 
 class UserNotFoundError(Exception):
@@ -51,6 +57,35 @@ class UserService:
         ).all()
         return [self._to_current_user(user) for user in users]
 
+    def get_admin_user_detail(self, user_id: str) -> AdminUserDetail:
+        user = self.get_user(user_id)
+        settings = get_settings()
+        quota = self._get_today_quota(user_id, settings.daily_free_quota)
+        jobs = self.db_session.scalars(
+            select(db_models.RenderJob)
+            .where(db_models.RenderJob.user_id == user_id)
+            .order_by(desc(db_models.RenderJob.created_at))
+            .limit(5)
+            .options(
+                selectinload(db_models.RenderJob.floor_plan_snapshot),
+                selectinload(db_models.RenderJob.style_template),
+                selectinload(db_models.RenderJob.scenes),
+            )
+        ).all()
+        leads = self.db_session.scalars(
+            select(db_models.ConsultLead)
+            .where(db_models.ConsultLead.user_id == user_id)
+            .order_by(desc(db_models.ConsultLead.created_at))
+            .limit(5)
+        ).all()
+        return AdminUserDetail(
+            **self._to_current_user(user).model_dump(),
+            phone_bound=self._is_phone_bound(user),
+            quota=quota,
+            recent_render_jobs=[self._to_render_job_list_item(job) for job in jobs],
+            recent_leads=[self._to_consult_lead(lead) for lead in leads],
+        )
+
     def get_user(self, user_id: str) -> db_models.User:
         user = self.db_session.get(db_models.User, user_id)
         if user is None:
@@ -75,3 +110,85 @@ class UserService:
 
     def _is_phone_bound(self, user: db_models.User) -> bool:
         return user.phone_hash is not None or user.phone is not None
+
+    def _to_render_job_list_item(self, job: db_models.RenderJob) -> RenderJobListItem:
+        scenes = sorted(job.scenes, key=lambda scene: scene.room_type)
+        completed_scene_count = sum(
+            scene.status == RenderSceneStatus.SUCCEEDED.value for scene in scenes
+        )
+        failed_scene_count = sum(
+            scene.status == RenderSceneStatus.FAILED.value for scene in scenes
+        )
+        return RenderJobListItem(
+            id=job.id,
+            status=RenderJobStatus(job.status),
+            floor_plan_snapshot=self._to_floorplan_snapshot(job.floor_plan_snapshot),
+            style_template=self._to_style_template(job.style_template),
+            completed_scene_count=completed_scene_count,
+            failed_scene_count=failed_scene_count,
+            failure_summary=job.failure_summary,
+            created_at=job.created_at,
+            updated_at=job.updated_at,
+        )
+
+    def _to_floorplan_snapshot(
+        self,
+        floorplan: db_models.FloorPlanSnapshot | None,
+    ) -> FloorPlanSnapshot | None:
+        if floorplan is None:
+            return None
+        return FloorPlanSnapshot(
+            id=floorplan.id,
+            source_plan_id=floorplan.source_plan_id,
+            city=floorplan.city,
+            community_name=floorplan.community_name,
+            name=floorplan.name,
+            area_square_meters=float(floorplan.area_square_meters),
+            room_summary=floorplan.room_summary,
+            raw_snapshot_url=floorplan.raw_snapshot_url,
+        )
+
+    def _to_style_template(
+        self,
+        style_template: db_models.StyleTemplate | None,
+    ) -> StyleTemplate | None:
+        if style_template is None:
+            return None
+        return StyleTemplate(
+            id=style_template.id,
+            code=style_template.code,
+            name=style_template.name,
+            description=style_template.description,
+            enabled=style_template.enabled,
+            prompt_config=style_template.prompt_config,
+        )
+
+    def _to_consult_lead(self, lead: db_models.ConsultLead) -> ConsultLead:
+        return ConsultLead(
+            id=lead.id,
+            user_id=lead.user_id,
+            render_job_id=lead.render_job_id,
+            plan_snapshot_id=lead.floor_plan_snapshot_id,
+            style_template_id=lead.style_template_id,
+            phone=mask_phone(lead.phone),
+            contact_name=lead.contact_name,
+            city=lead.city,
+            note=lead.note,
+            status=lead.status,
+        )
+
+    def _get_today_quota(self, user_id: str, daily_limit: int) -> QuotaSummary:
+        quota_date = datetime.now(UTC).date()
+        entries = self.db_session.scalars(
+            select(db_models.DailyQuotaLedger).where(
+                db_models.DailyQuotaLedger.user_id == user_id,
+                db_models.DailyQuotaLedger.quota_date == quota_date,
+                db_models.DailyQuotaLedger.delta < 0,
+            )
+        ).all()
+        used = abs(sum(entry.delta for entry in entries))
+        return QuotaSummary(
+            daily_limit=daily_limit,
+            used=used,
+            remaining=max(daily_limit - used, 0),
+        )

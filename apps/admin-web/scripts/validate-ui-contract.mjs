@@ -73,7 +73,11 @@ const checks = [
   },
   {
     file: "src/views/users/index.vue",
-    required: ["用户运营", "openid 摘要", "剩余额度", "手机号脱敏"],
+    required: ["用户运营", "openid 摘要", "剩余额度", "手机号脱敏", "查看详情"],
+  },
+  {
+    file: "src/views/users/detail.vue",
+    required: ["用户详情", "绑定状态", "今日额度", "最近渲染任务", "最近咨询线索", "返回列表"],
   },
   {
     file: "vite.config.ts",

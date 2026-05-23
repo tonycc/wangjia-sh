@@ -16,6 +16,7 @@ def test_openapi_contains_core_mvp_paths() -> None:
         "/api/v1/render-jobs/{job_id}/leads",
         "/api/v1/admin/render-jobs",
         "/api/v1/admin/render-jobs/{job_id}",
+        "/api/v1/admin/users/{user_id}",
         "/api/v1/admin/leads",
         "/api/v1/admin/leads/{lead_id}",
         "/api/v1/admin/style-templates/{template_id}",
@@ -39,6 +40,7 @@ def test_openapi_contains_core_response_schemas() -> None:
         "ConsultLeadFollowUp",
         "SubmitConsultLeadResponse",
         "UpdateConsultLeadRequest",
+        "AdminUserDetail",
     ]:
         assert schema_name in component_schemas
 
@@ -51,6 +53,7 @@ def test_core_routes_declare_response_models() -> None:
         ("get", "/api/v1/render-jobs/{job_id}", "RenderJob"),
         ("post", "/api/v1/render-jobs/{job_id}/leads", "SubmitConsultLeadResponse"),
         ("get", "/api/v1/admin/render-jobs/{job_id}", "RenderJob"),
+        ("get", "/api/v1/admin/users/{user_id}", "AdminUserDetail"),
         ("get", "/api/v1/admin/leads", "ConsultLead"),
         ("get", "/api/v1/admin/leads/{lead_id}", "ConsultLeadDetail"),
         ("patch", "/api/v1/admin/leads/{lead_id}", "ConsultLeadDetail"),
@@ -85,6 +88,25 @@ def test_openapi_exposes_admin_lead_detail_and_update_contract() -> None:
         "invalid",
         "closed",
     ]
+
+
+def test_openapi_exposes_admin_user_detail_contract() -> None:
+    schema = app.openapi()
+
+    user_detail_path = schema["paths"]["/api/v1/admin/users/{user_id}"]
+    success_response = user_detail_path["get"]["responses"]["200"]["content"][
+        "application/json"
+    ]["schema"]
+    detail_schema = schema["components"]["schemas"]["AdminUserDetail"]
+
+    assert success_response["$ref"] == "#/components/schemas/AdminUserDetail"
+    assert detail_schema["properties"]["quota"]["$ref"] == "#/components/schemas/QuotaSummary"
+    assert detail_schema["properties"]["recent_render_jobs"]["items"]["$ref"] == (
+        "#/components/schemas/RenderJobListItem"
+    )
+    assert detail_schema["properties"]["recent_leads"]["items"]["$ref"] == (
+        "#/components/schemas/ConsultLead"
+    )
 
 
 def test_openapi_exposes_style_code_enum() -> None:

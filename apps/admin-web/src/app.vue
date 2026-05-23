@@ -88,6 +88,10 @@ const pageMetaMap = {
     subtitle: "查询模拟微信用户、openid 摘要和手机号绑定状态。",
     title: "用户运营",
   },
+  "/users/detail": {
+    subtitle: "查看手机号绑定状态、今日额度、最近渲染任务和最近咨询线索。",
+    title: "用户详情",
+  },
 };
 
 const activePath = computed(() => {
@@ -96,6 +100,9 @@ const activePath = computed(() => {
   }
   if (route.path.startsWith("/leads")) {
     return "/leads";
+  }
+  if (route.path.startsWith("/users")) {
+    return "/users";
   }
 
   return route.path;
@@ -107,6 +114,9 @@ const pageMeta = computed(() => {
   }
   if (route.path.startsWith("/leads/")) {
     return pageMetaMap["/leads/detail"];
+  }
+  if (route.path.startsWith("/users/")) {
+    return pageMetaMap["/users/detail"];
   }
 
   return pageMetaMap[activePath.value as keyof typeof pageMetaMap] ?? pageMetaMap["/"];

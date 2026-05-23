@@ -33,6 +33,11 @@ const router = createRouter({
       component: () => import("./views/users/index.vue"),
       path: "/users",
     },
+    {
+      component: () => import("./views/users/detail.vue"),
+      path: "/users/:userId",
+      props: true,
+    },
   ],
 });
 

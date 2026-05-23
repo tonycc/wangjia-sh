@@ -300,6 +300,64 @@
         }
       }
     },
+    "/api/v1/admin/users/{user_id}": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Get Admin User",
+        "operationId": "get_admin_user_api_v1_admin_users__user_id__get",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/quotas/me/today": {
       "get": {
         "tags": [
@@ -1243,6 +1301,58 @@
   },
   "components": {
     "schemas": {
+      "AdminUserDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "openid": {
+            "type": "string",
+            "title": "Openid"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "phone_bound": {
+            "type": "boolean",
+            "title": "Phone Bound"
+          },
+          "quota": {
+            "$ref": "#/components/schemas/QuotaSummary"
+          },
+          "recent_render_jobs": {
+            "items": {
+              "$ref": "#/components/schemas/RenderJobListItem"
+            },
+            "type": "array",
+            "title": "Recent Render Jobs"
+          },
+          "recent_leads": {
+            "items": {
+              "$ref": "#/components/schemas/ConsultLead"
+            },
+            "type": "array",
+            "title": "Recent Leads"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "openid",
+          "phone_bound",
+          "quota"
+        ],
+        "title": "AdminUserDetail"
+      },
       "AuthSession": {
         "properties": {
           "user_id": {
