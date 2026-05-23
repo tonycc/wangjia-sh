@@ -11,7 +11,7 @@
     <div class="content-panel">
       <div class="panel-heading">
         <div class="panel-title">筛选条件</div>
-        <div class="status-note">手机号脱敏展示；跟进状态当前只支持查询，不在本任务内修改。</div>
+        <div class="status-note">手机号脱敏展示；进入详情页可更新跟进状态和备注。</div>
       </div>
       <div class="filter-bar">
         <el-select v-model="statusFilter" clearable placeholder="跟进状态" style="width: 160px">
@@ -32,7 +32,7 @@
       <el-table :data="leads" empty-text="暂无咨询线索" stripe class="data-table">
         <el-table-column label="线索 ID" min-width="220">
           <template #default="{ row }">
-            <span class="code-text">{{ row.id }}</span>
+            <router-link class="code-text" :to="`/leads/${row.id}`">{{ row.id }}</router-link>
           </template>
         </el-table-column>
         <el-table-column label="用户" min-width="180">

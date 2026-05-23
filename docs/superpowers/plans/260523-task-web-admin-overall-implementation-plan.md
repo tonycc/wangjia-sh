@@ -27,8 +27,8 @@
 | 0 | 收口当前管理端详情增强 | 已完成 | 已验证并提交 |
 | 1 | 单租户上下文与多租户预留基线 | 已完成 | 为后续新增表和审计提供默认租户边界 |
 | 2 | 线索详情与跟进后端 API | 已完成 | 支持详情、状态更新、备注记录 |
-| 3 | 管理端线索跟进 UI | 未开始（下一项） | 支持客服运营闭环 |
-| 4 | 渲染任务列表与详情排查增强 | 未开始 | 补时间、耗时、状态时间线和中间产物入口 |
+| 3 | 管理端线索跟进 UI | 已完成 | 支持客服运营闭环 |
+| 4 | 渲染任务列表与详情排查增强 | 未开始（下一项） | 补时间、耗时、状态时间线和中间产物入口 |
 | 5 | 用户详情与用户运营 | 未开始 | 补用户详情、任务、线索和额度视图 |
 | 6 | Dashboard 聚合指标 | 未开始 | 后端聚合指标和前端展示 |
 | 7 | 管理端登录、权限与审计基础 | 未开始 | 从本地 token 过渡到管理员会话 |
@@ -461,7 +461,9 @@
 
 ## 6. Task 3: 管理端线索跟进 UI
 
-**状态:** 未开始（下一项）
+**状态:** 已完成
+
+**任务级实施计划:** [260523-task-3-admin-lead-followup-ui-implementation-plan.md](260523-task-3-admin-lead-followup-ui-implementation-plan.md)
 
 **目标:** 让客服在管理端完成线索查看、状态更新、备注添加和关联任务跳转。
 
@@ -475,7 +477,7 @@
 
 **Steps:**
 
-- [ ] **Step 3.1: 写 UI 契约失败检查**
+- [x] **Step 3.1: 写 UI 契约失败检查**
 
   Extend `apps/admin-web/scripts/validate-ui-contract.mjs`:
 
@@ -495,7 +497,7 @@
 
   Expected: 因 `src/views/leads/detail.vue` 不存在失败。
 
-- [ ] **Step 3.2: 增加 API client 方法**
+- [x] **Step 3.2: 增加 API client 方法**
 
   In `apps/admin-web/src/api/client.ts` add typed methods:
 
@@ -522,7 +524,7 @@
   }
   ```
 
-- [ ] **Step 3.3: 增加路由**
+- [x] **Step 3.3: 增加路由**
 
   In `apps/admin-web/src/router.ts`:
 
@@ -534,7 +536,7 @@
   }
   ```
 
-- [ ] **Step 3.4: 列表增加详情入口**
+- [x] **Step 3.4: 列表增加详情入口**
 
   In `apps/admin-web/src/views/leads/index.vue`, turn lead ID or operation column into:
 
@@ -542,7 +544,7 @@
   <router-link class="code-text" :to="`/leads/${row.id}`">{{ row.id }}</router-link>
   ```
 
-- [ ] **Step 3.5: 创建线索详情页**
+- [x] **Step 3.5: 创建线索详情页**
 
   Implement `apps/admin-web/src/views/leads/detail.vue` with:
 
@@ -554,7 +556,7 @@
   - 跟进记录列表。
   - 关联渲染任务链接。
 
-- [ ] **Step 3.6: 管理端验证**
+- [x] **Step 3.6: 管理端验证**
 
   Run:
 
@@ -568,7 +570,7 @@
 
   Expected: 全部通过。
 
-- [ ] **Step 3.7: 浏览器验收**
+- [x] **Step 3.7: 浏览器验收**
 
   Open: `http://127.0.0.1:5173/leads`
 
@@ -581,7 +583,7 @@
 
 ## 7. Task 4: 渲染任务列表与详情排查增强
 
-**状态:** 未开始
+**状态:** 未开始（下一项）
 
 **目标:** 补齐任务列表时间、耗时、结果入口，并让详情页支持独立详情 API、状态时间线和中间产物入口。
 

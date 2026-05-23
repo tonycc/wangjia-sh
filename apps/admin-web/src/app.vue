@@ -65,8 +65,12 @@ const pageMetaMap = {
     title: "运营概览",
   },
   "/leads": {
-    subtitle: "查看咨询线索、手机号脱敏字段和关联渲染任务。",
+    subtitle: "查看咨询线索、手机号脱敏字段、跟进记录和关联渲染任务。",
     title: "线索跟进",
+  },
+  "/leads/detail": {
+    subtitle: "查看线索详情、跟进记录和关联渲染任务。",
+    title: "线索详情",
   },
   "/render-jobs": {
     subtitle: "监控渲染任务状态、失败摘要和人工恢复入口。",
@@ -90,6 +94,9 @@ const activePath = computed(() => {
   if (route.path.startsWith("/render-jobs")) {
     return "/render-jobs";
   }
+  if (route.path.startsWith("/leads")) {
+    return "/leads";
+  }
 
   return route.path;
 });
@@ -97,6 +104,9 @@ const activePath = computed(() => {
 const pageMeta = computed(() => {
   if (route.path.startsWith("/render-jobs/")) {
     return pageMetaMap["/render-jobs/detail"];
+  }
+  if (route.path.startsWith("/leads/")) {
+    return pageMetaMap["/leads/detail"];
   }
 
   return pageMetaMap[activePath.value as keyof typeof pageMetaMap] ?? pageMetaMap["/"];

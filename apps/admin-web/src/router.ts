@@ -25,6 +25,11 @@ const router = createRouter({
       path: "/leads",
     },
     {
+      component: () => import("./views/leads/detail.vue"),
+      path: "/leads/:leadId",
+      props: true,
+    },
+    {
       component: () => import("./views/users/index.vue"),
       path: "/users",
     },

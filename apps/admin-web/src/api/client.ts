@@ -5,6 +5,7 @@ const ADMIN_API_TOKEN = import.meta.env.VITE_ADMIN_API_TOKEN || "local-admin-tok
 
 export type AdminUser = components["schemas"]["CurrentUser"];
 export type ConsultLead = components["schemas"]["ConsultLead"];
+export type ConsultLeadDetail = components["schemas"]["ConsultLeadDetail"];
 export type RenderAsset = components["schemas"]["RenderAsset"];
 export type RenderJob = components["schemas"]["RenderJob"];
 export type RenderJobStatus = components["schemas"]["RenderJobStatus"];
@@ -12,6 +13,7 @@ export type RenderScene = components["schemas"]["RenderScene"];
 export type RenderSceneStatus = components["schemas"]["RenderSceneStatus"];
 export type RetryRenderSceneResponse = components["schemas"]["RetryRenderSceneResponse"];
 export type StyleTemplate = components["schemas"]["StyleTemplate"];
+export type UpdateConsultLeadRequest = components["schemas"]["UpdateConsultLeadRequest"];
 export type UpdateStyleTemplateRequest = components["schemas"]["UpdateStyleTemplateRequest"];
 
 type AdminUsersResponse =
@@ -28,6 +30,10 @@ type AdminLeadsQuery =
   paths["/api/v1/admin/leads"]["get"]["parameters"]["query"];
 type AdminLeadsResponse =
   paths["/api/v1/admin/leads"]["get"]["responses"][200]["content"]["application/json"];
+type AdminLeadDetailResponse =
+  paths["/api/v1/admin/leads/{lead_id}"]["get"]["responses"][200]["content"]["application/json"];
+type UpdateAdminLeadResponse =
+  paths["/api/v1/admin/leads/{lead_id}"]["patch"]["responses"][200]["content"]["application/json"];
 
 type HttpMethod = "GET" | "PATCH" | "POST";
 
@@ -183,5 +189,23 @@ export function listAdminLeads(query: AdminLeadsQuery = {}): Promise<AdminLeadsR
     method: "GET",
     path: "/api/v1/admin/leads",
     query,
+  });
+}
+
+export function getAdminLead(leadId: string): Promise<AdminLeadDetailResponse> {
+  return apiRequest<AdminLeadDetailResponse>({
+    method: "GET",
+    path: `/api/v1/admin/leads/${encodeURIComponent(leadId)}`,
+  });
+}
+
+export function updateAdminLead(
+  leadId: string,
+  body: UpdateConsultLeadRequest,
+): Promise<UpdateAdminLeadResponse> {
+  return apiRequest<UpdateAdminLeadResponse>({
+    body,
+    method: "PATCH",
+    path: `/api/v1/admin/leads/${encodeURIComponent(leadId)}`,
   });
 }

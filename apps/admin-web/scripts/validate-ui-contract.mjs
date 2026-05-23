@@ -64,6 +64,10 @@ const checks = [
     required: ["线索跟进", "手机号脱敏", "跟进状态", "关联任务"],
   },
   {
+    file: "src/views/leads/detail.vue",
+    required: ["线索详情", "跟进状态", "跟进备注", "保存跟进", "关联渲染任务"],
+  },
+  {
     file: "src/views/users/index.vue",
     required: ["用户运营", "openid 摘要", "剩余额度", "手机号脱敏"],
   },
