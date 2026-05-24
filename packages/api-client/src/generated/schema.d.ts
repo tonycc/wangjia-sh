@@ -379,6 +379,40 @@ export interface paths {
         patch: operations["update_admin_lead_api_v1_admin_leads__lead_id__patch"];
         trace?: never;
     };
+    "/api/v1/admin/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Login Admin Route */
+        post: operations["login_admin_route_api_v1_admin_auth_login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Current Admin Route */
+        get: operations["get_current_admin_route_api_v1_admin_auth_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/dashboard/summary": {
         parameters: {
             query?: never;
@@ -448,6 +482,19 @@ export interface components {
             recent_render_jobs?: components["schemas"]["RenderJobListItem"][];
             /** Recent Leads */
             recent_leads?: components["schemas"]["ConsultLead"][];
+        };
+        /** AdminLoginRequest */
+        AdminLoginRequest: {
+            /** Username */
+            username: string;
+            /** Password */
+            password: string;
+        };
+        /** AdminLoginResponse */
+        AdminLoginResponse: {
+            admin: components["schemas"]["CurrentAdmin"];
+            /** Session Token */
+            session_token: string;
         };
         /** AdminUserDetail */
         AdminUserDetail: {
@@ -589,6 +636,22 @@ export interface components {
         CreateSnapshotResponse: {
             floor_plan_snapshot: components["schemas"]["FloorPlanSnapshot"];
             structure_snapshot: components["schemas"]["StructureSnapshot"];
+        };
+        /** CurrentAdmin */
+        CurrentAdmin: {
+            /** Id */
+            id: string;
+            /** Tenant Id */
+            tenant_id: string;
+            /** Username */
+            username: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "read-only" | "customer-service" | "task-ops" | "config-admin" | "super-admin";
         };
         /** CurrentUser */
         CurrentUser: {
@@ -1618,6 +1681,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConsultLeadDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    login_admin_route_api_v1_admin_auth_login_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminLoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminLoginResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_current_admin_route_api_v1_admin_auth_me_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentAdmin"];
                 };
             };
             /** @description Validation Error */

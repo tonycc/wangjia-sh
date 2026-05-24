@@ -239,7 +239,12 @@ class RenderJobService:
         self.db_session.commit()
         return len(jobs)
 
-    def retry_failed_scene(self, scene_id: str) -> RetryRenderSceneResponse:
+    def retry_failed_scene(
+        self,
+        scene_id: str,
+        commit: bool = True,
+        enqueue: bool = True,
+    ) -> RetryRenderSceneResponse:
         scene = self.db_session.scalar(
             select(db_models.RenderScene)
             .where(db_models.RenderScene.id == scene_id)
@@ -271,8 +276,13 @@ class RenderJobService:
         scene.retry_count += 1
         job.failure_summary = None
 
-        self.db_session.commit()
-        self.queue.enqueue_render_job(job.id)
+        if commit:
+            self.db_session.commit()
+        else:
+            self.db_session.flush()
+
+        if enqueue:
+            self.queue.enqueue_render_job(job.id)
         return RetryRenderSceneResponse(
             scene_id=scene.id,
             status=RenderSceneStatus.PENDING,

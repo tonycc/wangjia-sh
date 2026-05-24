@@ -31,8 +31,8 @@
 | 4 | 渲染任务列表与详情排查增强 | 已完成 | 补时间、耗时、状态时间线和中间产物入口 |
 | 5 | 用户详情与用户运营 | 已完成 | 补用户详情、任务、线索和额度视图 |
 | 6 | Dashboard 聚合指标 | 已完成 | 后端聚合指标和前端展示 |
-| 7 | 管理端登录、权限与审计基础 | 未开始（下一项） | 从本地 token 过渡到管理员会话 |
-| 8 | 配置中心第一阶段 | 未开始 | 免费额度、渲染策略、运营开关 |
+| 7 | 管理端登录、权限与审计基础 | 已完成 | 从本地 token 过渡到管理员会话 |
+| 8 | 配置中心第一阶段 | 未开始（下一项） | 免费额度、渲染策略、运营开关 |
 | 9 | 外部接入配置中心 | 未开始 | AI 供应商和酷家乐配置 |
 | 10 | 预生产验收与发布准备 | 未开始 | 环境、检查清单、端到端验收 |
 
@@ -695,7 +695,9 @@
 
 ## 10. Task 7: 管理端登录、权限与审计基础
 
-**状态:** 未开始
+**状态:** 已完成
+
+**任务级实施计划:** [260524-task-7-admin-auth-audit-implementation-plan.md](260524-task-7-admin-auth-audit-implementation-plan.md)
 
 **目标:** 从本地固定 admin token 过渡到可追溯的管理员身份、角色权限和审计事件。
 
@@ -714,13 +716,13 @@
 
 **Steps:**
 
-- [ ] Create admin user/session/audit models with `tenant_id`.
-- [ ] Add local admin login endpoint for development.
-- [ ] Add role checks: read-only, customer-service, task-ops, config-admin, super-admin.
-- [ ] Record audit events for lead update, scene retry and style template update.
-- [ ] Add login page and route guard in admin web.
-- [ ] Preserve local token fallback only for local development if explicitly configured.
-- [ ] Run backend auth/audit tests and admin validations.
+- [x] Create admin user/session/audit models with `tenant_id`.
+- [x] Add local admin login endpoint for development.
+- [x] Add role checks: read-only, customer-service, task-ops, config-admin, super-admin.
+- [x] Record audit events for lead update, scene retry and style template update.
+- [x] Add login page and route guard in admin web.
+- [x] Preserve local token fallback only for local development if explicitly configured.
+- [x] Run backend auth/audit tests and admin validations.
 
 **验收标准:**
 
@@ -730,7 +732,7 @@
 
 ## 11. Task 8: 配置中心第一阶段
 
-**状态:** 未开始
+**状态:** 未开始（下一项）
 
 **目标:** 落地免费额度、渲染策略和运营开关配置，控制成本和前台体验。
 

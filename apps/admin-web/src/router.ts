@@ -1,8 +1,23 @@
 import { createRouter, createWebHistory } from "vue-router";
 
+import { hasAdminCredential } from "./api/client";
+
+function getSafeRedirect(value: unknown): string {
+  if (typeof value !== "string" || value.startsWith("/login") || value.startsWith("//")) {
+    return "/";
+  }
+
+  return value.startsWith("/") ? value : "/";
+}
+
 const router = createRouter({
   history: createWebHistory(),
   routes: [
+    {
+      component: () => import("./views/login/index.vue"),
+      meta: { public: true },
+      path: "/login",
+    },
     {
       component: () => import("./views/dashboard/index.vue"),
       path: "/",
@@ -39,6 +54,23 @@ const router = createRouter({
       props: true,
     },
   ],
+});
+
+router.beforeEach((to) => {
+  const hasCredential = hasAdminCredential();
+
+  if (to.path === "/login" && hasCredential) {
+    return getSafeRedirect(to.query.redirect);
+  }
+
+  if (!to.meta.public && !hasCredential) {
+    return {
+      path: "/login",
+      query: { redirect: to.fullPath },
+    };
+  }
+
+  return true;
 });
 
 export default router;

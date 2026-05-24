@@ -4,9 +4,12 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
-from app.core.security import get_current_user_id, require_admin_token
+from app.core.security import get_current_user_id, require_admin_roles, require_admin_token
 from app.core.storage import build_storage
+from app.db import models as db_models
 from app.db.session import get_db_session
+from app.domains.admin.audit import AdminAuditService
+from app.domains.admin.auth import AdminPrincipal
 from app.domains.floorplans.service import FloorPlanNotFoundError, FloorPlanService
 from app.domains.quotas.service import QuotaExceededError, QuotaService
 from app.domains.rendering.schemas import (
@@ -117,7 +120,7 @@ def list_user_render_jobs(
 @router.get("/api/v1/admin/render-jobs", response_model=list[RenderJob])
 def list_admin_render_jobs(
     service: Annotated[RenderJobService, Depends(get_render_job_service)],
-    _admin: Annotated[None, Depends(require_admin_token)] = None,
+    _admin: Annotated[AdminPrincipal, Depends(require_admin_token)] = None,
 ) -> list[RenderJob]:
     return service.list_admin_render_jobs()
 
@@ -126,7 +129,7 @@ def list_admin_render_jobs(
 def get_admin_render_job(
     job_id: str,
     service: Annotated[RenderJobService, Depends(get_render_job_service)],
-    _admin: Annotated[None, Depends(require_admin_token)] = None,
+    _admin: Annotated[AdminPrincipal, Depends(require_admin_token)] = None,
 ) -> RenderJob:
     try:
         return service.get_admin_render_job(job_id)
@@ -141,10 +144,28 @@ def get_admin_render_job(
 def retry_render_scene(
     scene_id: str,
     service: Annotated[RenderJobService, Depends(get_render_job_service)],
-    _admin: Annotated[None, Depends(require_admin_token)] = None,
+    db_session: Annotated[Session, Depends(get_db_session)] = None,
+    admin: Annotated[
+        AdminPrincipal,
+        Depends(require_admin_roles("task-ops")),
+    ] = None,
 ) -> RetryRenderSceneResponse:
     try:
-        return service.retry_failed_scene(scene_id)
+        response = service.retry_failed_scene(scene_id, commit=False, enqueue=False)
+        scene = db_session.get(db_models.RenderScene, scene_id)
+        AdminAuditService(db_session).record_event(
+            admin_user_id=admin.admin_user_id,
+            tenant_id=admin.tenant_id,
+            action="render_scene.retry",
+            target_type="render_scene",
+            target_id=scene_id,
+            metadata={"retry_count": response.retry_count},
+            allow_missing_admin_user=admin.is_token_fallback,
+        )
+        db_session.commit()
+        if scene is not None:
+            service.queue.enqueue_render_job(scene.render_job_id)
+        return response
     except RenderSceneNotFoundError as error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
     except RenderSceneNotRetryableError as error:

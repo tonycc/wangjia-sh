@@ -25,6 +25,7 @@ class StyleTemplateService:
         self,
         template_id: str,
         request: UpdateStyleTemplateRequest,
+        commit: bool = True,
     ) -> StyleTemplate:
         seed_default_style_templates(self.db_session)
         template = self.db_session.get(db_models.StyleTemplate, template_id)
@@ -40,7 +41,10 @@ class StyleTemplateService:
         if request.prompt_config is not None:
             template.prompt_config = request.prompt_config
 
-        self.db_session.commit()
+        if commit:
+            self.db_session.commit()
+        else:
+            self.db_session.flush()
         self.db_session.refresh(template)
         return self._to_schema(template)
 

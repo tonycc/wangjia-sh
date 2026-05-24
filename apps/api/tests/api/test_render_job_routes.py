@@ -42,6 +42,7 @@ def build_render_job_route_context(
     test_settings = settings or Settings(
         daily_free_quota=1,
         render_job_queue_backend="noop",
+        admin_api_token="local-admin-token",
     )
     app.dependency_overrides[get_db_session] = override_db_session
     app.dependency_overrides[get_settings] = lambda: test_settings

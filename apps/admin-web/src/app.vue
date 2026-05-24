@@ -1,5 +1,6 @@
 <template>
-  <el-container class="ops-shell">
+  <router-view v-if="isLoginRoute" />
+  <el-container v-else class="ops-shell">
     <el-aside class="ops-sidebar" width="232px">
       <div class="ops-brand">
         <div class="ops-brand-mark">WJ</div>
@@ -107,6 +108,8 @@ const activePath = computed(() => {
 
   return route.path;
 });
+
+const isLoginRoute = computed(() => route.path === "/login");
 
 const pageMeta = computed(() => {
   if (route.path.startsWith("/render-jobs/")) {

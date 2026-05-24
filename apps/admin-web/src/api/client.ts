@@ -1,10 +1,14 @@
 import type { components, paths } from "../../../../packages/api-client/src/generated/schema";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
-const ADMIN_API_TOKEN = import.meta.env.VITE_ADMIN_API_TOKEN || "local-admin-token";
+const ADMIN_SESSION_STORAGE_KEY = "wangjia-admin-session-token";
+const ADMIN_API_TOKEN = import.meta.env.VITE_ADMIN_API_TOKEN || "";
 
 export type AdminUser = components["schemas"]["CurrentUser"];
+export type CurrentAdmin = components["schemas"]["CurrentAdmin"];
 export type AdminDashboardSummary = components["schemas"]["AdminDashboardSummary"];
+export type AdminLoginRequest = components["schemas"]["AdminLoginRequest"];
+export type AdminLoginResponse = components["schemas"]["AdminLoginResponse"];
 export type AdminUserDetail = components["schemas"]["AdminUserDetail"];
 export type ConsultLead = components["schemas"]["ConsultLead"];
 export type ConsultLeadDetail = components["schemas"]["ConsultLeadDetail"];
@@ -43,6 +47,10 @@ type AdminLeadDetailResponse =
   paths["/api/v1/admin/leads/{lead_id}"]["get"]["responses"][200]["content"]["application/json"];
 type UpdateAdminLeadResponse =
   paths["/api/v1/admin/leads/{lead_id}"]["patch"]["responses"][200]["content"]["application/json"];
+type AdminLoginResponseBody =
+  paths["/api/v1/admin/auth/login"]["post"]["responses"][200]["content"]["application/json"];
+type CurrentAdminResponse =
+  paths["/api/v1/admin/auth/me"]["get"]["responses"][200]["content"]["application/json"];
 
 type HttpMethod = "GET" | "PATCH" | "POST";
 
@@ -50,6 +58,7 @@ interface ApiRequestOptions {
   method: HttpMethod;
   path: string;
   body?: unknown;
+  includeAuth?: boolean;
   query?: Record<string, string | number | boolean | null | undefined>;
 }
 
@@ -61,6 +70,50 @@ export class ApiClientError extends Error {
     super(message);
     this.name = "ApiClientError";
   }
+}
+
+function getStoredAdminSessionToken(): string {
+  if (typeof window === "undefined") {
+    return "";
+  }
+
+  return window.localStorage.getItem(ADMIN_SESSION_STORAGE_KEY) ?? "";
+}
+
+function getAdminCredential(): string {
+  return getStoredAdminSessionToken() || ADMIN_API_TOKEN;
+}
+
+function redirectToLoginAfterUnauthorized(): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+
+  const currentPath = `${window.location.pathname}${window.location.search}`;
+  const loginPath = currentPath.startsWith("/login")
+    ? "/login"
+    : `/login?redirect=${encodeURIComponent(currentPath)}`;
+  window.location.assign(loginPath);
+}
+
+export function setAdminSessionToken(token: string): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+
+  window.localStorage.setItem(ADMIN_SESSION_STORAGE_KEY, token);
+}
+
+export function clearAdminSessionToken(): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+
+  window.localStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
+}
+
+export function hasAdminCredential(): boolean {
+  return Boolean(getAdminCredential());
 }
 
 function buildUrl(path: string, query?: ApiRequestOptions["query"]): string {
@@ -122,17 +175,30 @@ function formatApiError(statusCode: number, data: unknown): string {
 }
 
 async function apiRequest<TResponse>(options: ApiRequestOptions): Promise<TResponse> {
+  const shouldIncludeAuth = options.includeAuth !== false;
+  const storedSessionToken = getStoredAdminSessionToken();
+  const credential = shouldIncludeAuth ? storedSessionToken || ADMIN_API_TOKEN : "";
+  const headers: HeadersInit = {
+    "content-type": "application/json",
+  };
+
+  if (credential) {
+    headers.Authorization = `Bearer ${credential}`;
+  }
+
   const response = await fetch(buildUrl(options.path, options.query), {
     method: options.method,
-    headers: {
-      Authorization: `Bearer ${ADMIN_API_TOKEN}`,
-      "content-type": "application/json",
-    },
+    headers,
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
   const data = await parseResponse(response);
 
   if (!response.ok) {
+    if (response.status === 401 && shouldIncludeAuth && storedSessionToken) {
+      clearAdminSessionToken();
+      redirectToLoginAfterUnauthorized();
+    }
+
     throw new ApiClientError(formatApiError(response.status, data), response.status);
   }
 
@@ -141,6 +207,22 @@ async function apiRequest<TResponse>(options: ApiRequestOptions): Promise<TRespo
 
 export function getErrorMessage(error: unknown, fallback = "操作失败"): string {
   return error instanceof Error && error.message ? error.message : fallback;
+}
+
+export function adminLogin(body: AdminLoginRequest): Promise<AdminLoginResponseBody> {
+  return apiRequest<AdminLoginResponseBody>({
+    body,
+    includeAuth: false,
+    method: "POST",
+    path: "/api/v1/admin/auth/login",
+  });
+}
+
+export function getCurrentAdmin(): Promise<CurrentAdminResponse> {
+  return apiRequest<CurrentAdminResponse>({
+    method: "GET",
+    path: "/api/v1/admin/auth/me",
+  });
 }
 
 export function listAdminUsers(): Promise<AdminUsersResponse> {

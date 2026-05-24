@@ -4,6 +4,7 @@ from typing import Any
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -123,6 +124,72 @@ class StyleTemplate(TimestampMixin, Base):
 
     render_jobs: Mapped[list["RenderJob"]] = relationship(back_populates="style_template")
     consult_leads: Mapped[list["ConsultLead"]] = relationship(back_populates="style_template")
+
+
+class AdminUser(TimestampMixin, Base):
+    __tablename__ = "admin_users"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "username", name="uq_admin_users_tenant_username"),
+        Index("ix_admin_users_tenant_role", "tenant_id", "role"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+        default=DEFAULT_TENANT_ID,
+    )
+    username: Mapped[str] = mapped_column(String(64), nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    display_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    role: Mapped[str] = mapped_column(String(32), nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+    sessions: Mapped[list["AdminSession"]] = relationship(back_populates="admin_user")
+    audit_events: Mapped[list["AdminAuditEvent"]] = relationship(back_populates="admin_user")
+
+
+class AdminSession(TimestampMixin, Base):
+    __tablename__ = "admin_sessions"
+    __table_args__ = (
+        UniqueConstraint("token_hash", name="uq_admin_sessions_token_hash"),
+        Index("ix_admin_sessions_admin_user_expires", "admin_user_id", "expires_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+        default=DEFAULT_TENANT_ID,
+    )
+    admin_user_id: Mapped[str] = mapped_column(ForeignKey("admin_users.id"), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    admin_user: Mapped[AdminUser] = relationship(back_populates="sessions")
+
+
+class AdminAuditEvent(TimestampMixin, Base):
+    __tablename__ = "admin_audit_events"
+    __table_args__ = (
+        Index("ix_admin_audit_events_tenant_created", "tenant_id", "created_at"),
+        Index("ix_admin_audit_events_action_target", "action", "target_type", "target_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+        default=DEFAULT_TENANT_ID,
+    )
+    admin_user_id: Mapped[str] = mapped_column(ForeignKey("admin_users.id"), nullable=False)
+    action: Mapped[str] = mapped_column(String(64), nullable=False)
+    target_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    target_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+    admin_user: Mapped[AdminUser] = relationship(back_populates="audit_events")
 
 
 class RenderJob(TimestampMixin, Base):

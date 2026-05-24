@@ -28,7 +28,10 @@ class Settings(BaseSettings):
     render_job_expire_after_minutes: int = 30
     render_job_expiry_check_interval_seconds: int = 300
     daily_free_quota: int = 1
-    admin_api_token: str = "local-admin-token"
+    admin_api_token: str | None = None
+    admin_local_username: str = "local-admin"
+    admin_local_password: str | None = None
+    admin_local_display_name: str = "本地管理员"
     phone_hash_secret: str = "local-phone-hash-secret"
     wechat_app_id: str | None = None
     wechat_app_secret: str | None = None

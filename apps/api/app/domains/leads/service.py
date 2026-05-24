@@ -111,6 +111,7 @@ class LeadService:
         status: LeadStatus | None,
         follow_up_note: str | None,
         operator_id: str,
+        commit: bool = True,
     ) -> ConsultLeadDetail:
         normalized_note = follow_up_note.strip() if follow_up_note is not None else None
         if follow_up_note is not None and normalized_note == "":
@@ -131,7 +132,10 @@ class LeadService:
                 note=normalized_note,
             )
         )
-        self.db_session.commit()
+        if commit:
+            self.db_session.commit()
+        else:
+            self.db_session.flush()
         return self.get_admin_lead(lead.id)
 
     def _get_admin_lead_or_raise(self, lead_id: str) -> db_models.ConsultLead:
