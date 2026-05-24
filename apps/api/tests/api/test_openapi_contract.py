@@ -16,6 +16,7 @@ def test_openapi_contains_core_mvp_paths() -> None:
         "/api/v1/render-jobs/{job_id}/leads",
         "/api/v1/admin/render-jobs",
         "/api/v1/admin/render-jobs/{job_id}",
+        "/api/v1/admin/dashboard/summary",
         "/api/v1/admin/users/{user_id}",
         "/api/v1/admin/leads",
         "/api/v1/admin/leads/{lead_id}",
@@ -41,6 +42,8 @@ def test_openapi_contains_core_response_schemas() -> None:
         "SubmitConsultLeadResponse",
         "UpdateConsultLeadRequest",
         "AdminUserDetail",
+        "AdminDashboardSummary",
+        "AdminDashboardApiHealth",
     ]:
         assert schema_name in component_schemas
 
@@ -53,6 +56,7 @@ def test_core_routes_declare_response_models() -> None:
         ("get", "/api/v1/render-jobs/{job_id}", "RenderJob"),
         ("post", "/api/v1/render-jobs/{job_id}/leads", "SubmitConsultLeadResponse"),
         ("get", "/api/v1/admin/render-jobs/{job_id}", "RenderJob"),
+        ("get", "/api/v1/admin/dashboard/summary", "AdminDashboardSummary"),
         ("get", "/api/v1/admin/users/{user_id}", "AdminUserDetail"),
         ("get", "/api/v1/admin/leads", "ConsultLead"),
         ("get", "/api/v1/admin/leads/{lead_id}", "ConsultLeadDetail"),
@@ -105,6 +109,27 @@ def test_openapi_exposes_admin_user_detail_contract() -> None:
         "#/components/schemas/RenderJobListItem"
     )
     assert detail_schema["properties"]["recent_leads"]["items"]["$ref"] == (
+        "#/components/schemas/ConsultLead"
+    )
+
+
+def test_openapi_exposes_admin_dashboard_summary_contract() -> None:
+    schema = app.openapi()
+
+    dashboard_path = schema["paths"]["/api/v1/admin/dashboard/summary"]
+    success_response = dashboard_path["get"]["responses"]["200"]["content"][
+        "application/json"
+    ]["schema"]
+    summary_schema = schema["components"]["schemas"]["AdminDashboardSummary"]
+
+    assert success_response["$ref"] == "#/components/schemas/AdminDashboardSummary"
+    assert summary_schema["properties"]["api_health"]["$ref"] == (
+        "#/components/schemas/AdminDashboardApiHealth"
+    )
+    assert summary_schema["properties"]["recent_render_jobs"]["items"]["$ref"] == (
+        "#/components/schemas/RenderJobListItem"
+    )
+    assert summary_schema["properties"]["recent_leads"]["items"]["$ref"] == (
         "#/components/schemas/ConsultLead"
     )
 

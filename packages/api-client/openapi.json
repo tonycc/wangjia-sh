@@ -1297,10 +1297,148 @@
           }
         }
       }
+    },
+    "/api/v1/admin/dashboard/summary": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Admin Dashboard Summary",
+        "operationId": "get_admin_dashboard_summary_api_v1_admin_dashboard_summary_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDashboardSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AdminDashboardApiHealth": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status",
+            "default": "ok"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "后端聚合指标可用"
+          }
+        },
+        "type": "object",
+        "title": "AdminDashboardApiHealth"
+      },
+      "AdminDashboardLeadCounts": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "default": 0
+          },
+          "by_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "new",
+                "contacted",
+                "invalid",
+                "closed"
+              ]
+            },
+            "type": "object",
+            "title": "By Status"
+          }
+        },
+        "type": "object",
+        "title": "AdminDashboardLeadCounts"
+      },
+      "AdminDashboardSummary": {
+        "properties": {
+          "task_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/RenderJobStatus"
+            },
+            "type": "object",
+            "title": "Task Counts"
+          },
+          "failed_scene_count": {
+            "type": "integer",
+            "title": "Failed Scene Count",
+            "default": 0
+          },
+          "lead_counts": {
+            "$ref": "#/components/schemas/AdminDashboardLeadCounts"
+          },
+          "enabled_style_count": {
+            "type": "integer",
+            "title": "Enabled Style Count",
+            "default": 0
+          },
+          "api_health": {
+            "$ref": "#/components/schemas/AdminDashboardApiHealth"
+          },
+          "recent_render_jobs": {
+            "items": {
+              "$ref": "#/components/schemas/RenderJobListItem"
+            },
+            "type": "array",
+            "title": "Recent Render Jobs"
+          },
+          "recent_leads": {
+            "items": {
+              "$ref": "#/components/schemas/ConsultLead"
+            },
+            "type": "array",
+            "title": "Recent Leads"
+          }
+        },
+        "type": "object",
+        "title": "AdminDashboardSummary"
+      },
       "AdminUserDetail": {
         "properties": {
           "id": {

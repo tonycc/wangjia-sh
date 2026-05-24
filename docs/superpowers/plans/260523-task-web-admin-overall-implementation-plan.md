@@ -30,8 +30,8 @@
 | 3 | 管理端线索跟进 UI | 已完成 | 支持客服运营闭环 |
 | 4 | 渲染任务列表与详情排查增强 | 已完成 | 补时间、耗时、状态时间线和中间产物入口 |
 | 5 | 用户详情与用户运营 | 已完成 | 补用户详情、任务、线索和额度视图 |
-| 6 | Dashboard 聚合指标 | 未开始（下一项） | 后端聚合指标和前端展示 |
-| 7 | 管理端登录、权限与审计基础 | 未开始 | 从本地 token 过渡到管理员会话 |
+| 6 | Dashboard 聚合指标 | 已完成 | 后端聚合指标和前端展示 |
+| 7 | 管理端登录、权限与审计基础 | 未开始（下一项） | 从本地 token 过渡到管理员会话 |
 | 8 | 配置中心第一阶段 | 未开始 | 免费额度、渲染策略、运营开关 |
 | 9 | 外部接入配置中心 | 未开始 | AI 供应商和酷家乐配置 |
 | 10 | 预生产验收与发布准备 | 未开始 | 环境、检查清单、端到端验收 |
@@ -664,7 +664,9 @@
 
 ## 9. Task 6: Dashboard 聚合指标
 
-**状态:** 未开始（下一项）
+**状态:** 已完成
+
+**任务级实施计划:** [260523-task-6-dashboard-summary-implementation-plan.md](260523-task-6-dashboard-summary-implementation-plan.md)
 
 **目标:** 用后端聚合指标替代前端从多个列表临时计算的 Dashboard。
 
@@ -679,12 +681,12 @@
 
 **Steps:**
 
-- [ ] Add `GET /api/v1/admin/dashboard/summary`.
-- [ ] Return task counts, failed scene count, lead counts, enabled style count and API health summary.
-- [ ] Add API tests with seeded data.
-- [ ] Update Dashboard to call summary endpoint.
-- [ ] Keep fallback error panels for partial failures.
-- [ ] Run backend tests, OpenAPI drift check and admin validations.
+- [x] Add `GET /api/v1/admin/dashboard/summary`.
+- [x] Return task counts, failed scene count, lead counts, enabled style count and API health summary.
+- [x] Add API tests with seeded data.
+- [x] Update Dashboard to call summary endpoint.
+- [x] Keep fallback error panels for partial failures.
+- [x] Run backend tests, OpenAPI drift check and admin validations.
 
 **验收标准:**
 

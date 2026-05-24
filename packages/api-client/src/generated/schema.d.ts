@@ -379,10 +379,76 @@ export interface paths {
         patch: operations["update_admin_lead_api_v1_admin_leads__lead_id__patch"];
         trace?: never;
     };
+    "/api/v1/admin/dashboard/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Admin Dashboard Summary */
+        get: operations["get_admin_dashboard_summary_api_v1_admin_dashboard_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AdminDashboardApiHealth */
+        AdminDashboardApiHealth: {
+            /**
+             * Status
+             * @default ok
+             * @constant
+             */
+            status: "ok";
+            /**
+             * Message
+             * @default 后端聚合指标可用
+             */
+            message: string;
+        };
+        /** AdminDashboardLeadCounts */
+        AdminDashboardLeadCounts: {
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+            /** By Status */
+            by_status?: {
+                [key: string]: number;
+            };
+        };
+        /** AdminDashboardSummary */
+        AdminDashboardSummary: {
+            /** Task Counts */
+            task_counts?: {
+                [key: string]: number;
+            };
+            /**
+             * Failed Scene Count
+             * @default 0
+             */
+            failed_scene_count: number;
+            lead_counts?: components["schemas"]["AdminDashboardLeadCounts"];
+            /**
+             * Enabled Style Count
+             * @default 0
+             */
+            enabled_style_count: number;
+            api_health?: components["schemas"]["AdminDashboardApiHealth"];
+            /** Recent Render Jobs */
+            recent_render_jobs?: components["schemas"]["RenderJobListItem"][];
+            /** Recent Leads */
+            recent_leads?: components["schemas"]["ConsultLead"][];
+        };
         /** AdminUserDetail */
         AdminUserDetail: {
             /** Id */
@@ -1552,6 +1618,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConsultLeadDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_admin_dashboard_summary_api_v1_admin_dashboard_summary_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminDashboardSummary"];
                 };
             };
             /** @description Validation Error */

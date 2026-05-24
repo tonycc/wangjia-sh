@@ -4,11 +4,13 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
 const ADMIN_API_TOKEN = import.meta.env.VITE_ADMIN_API_TOKEN || "local-admin-token";
 
 export type AdminUser = components["schemas"]["CurrentUser"];
+export type AdminDashboardSummary = components["schemas"]["AdminDashboardSummary"];
 export type AdminUserDetail = components["schemas"]["AdminUserDetail"];
 export type ConsultLead = components["schemas"]["ConsultLead"];
 export type ConsultLeadDetail = components["schemas"]["ConsultLeadDetail"];
 export type RenderAsset = components["schemas"]["RenderAsset"];
 export type RenderJob = components["schemas"]["RenderJob"];
+export type RenderJobListItem = components["schemas"]["RenderJobListItem"];
 export type RenderJobStatus = components["schemas"]["RenderJobStatus"];
 export type RenderScene = components["schemas"]["RenderScene"];
 export type RenderSceneStatus = components["schemas"]["RenderSceneStatus"];
@@ -19,6 +21,8 @@ export type UpdateStyleTemplateRequest = components["schemas"]["UpdateStyleTempl
 
 type AdminUsersResponse =
   paths["/api/v1/admin/users"]["get"]["responses"][200]["content"]["application/json"];
+type AdminDashboardSummaryResponse =
+  paths["/api/v1/admin/dashboard/summary"]["get"]["responses"][200]["content"]["application/json"];
 type AdminUserDetailResponse =
   paths["/api/v1/admin/users/{user_id}"]["get"]["responses"][200]["content"]["application/json"];
 type AdminRenderJobsResponse =
@@ -143,6 +147,13 @@ export function listAdminUsers(): Promise<AdminUsersResponse> {
   return apiRequest<AdminUsersResponse>({
     method: "GET",
     path: "/api/v1/admin/users",
+  });
+}
+
+export function getAdminDashboardSummary(): Promise<AdminDashboardSummaryResponse> {
+  return apiRequest<AdminDashboardSummaryResponse>({
+    method: "GET",
+    path: "/api/v1/admin/dashboard/summary",
   });
 }
 

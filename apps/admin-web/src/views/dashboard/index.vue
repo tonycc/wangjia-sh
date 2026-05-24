@@ -3,7 +3,7 @@
     <div class="ops-toolbar">
       <div>
         <h1 class="page-title">运营概览</h1>
-        <div class="page-subtitle">按 MVP 链路聚合渲染任务、转化线索、接口健康和风格模板启用状态。</div>
+        <div class="page-subtitle">按后端聚合指标展示渲染任务、转化线索、接口健康和风格模板启用状态。</div>
       </div>
       <el-button type="primary" :loading="loading" @click="loadDashboard">刷新数据</el-button>
     </div>
@@ -32,7 +32,7 @@
           <div class="panel-title">最近渲染任务</div>
           <el-tag effect="plain" type="info">任务状态分布</el-tag>
         </div>
-        <el-table :data="jobs.slice(0, 6)" empty-text="暂无渲染任务" size="small" class="data-table">
+        <el-table :data="jobs" empty-text="暂无渲染任务" size="small" class="data-table">
           <el-table-column label="任务 ID" min-width="180">
             <template #default="{ row }">
               <router-link class="code-text" :to="`/render-jobs/${row.id}`">{{ row.id }}</router-link>
@@ -57,8 +57,12 @@
           <div class="panel-title">最近咨询线索</div>
           <el-tag effect="plain" type="success">手机号脱敏</el-tag>
         </div>
-        <el-table :data="leads.slice(0, 6)" empty-text="暂无咨询线索" size="small" class="data-table">
-          <el-table-column prop="contact_name" label="联系人" width="120" />
+        <el-table :data="leads" empty-text="暂无咨询线索" size="small" class="data-table">
+          <el-table-column label="联系人" width="120">
+            <template #default="{ row }">
+              <router-link class="code-text" :to="`/leads/${row.id}`">{{ row.contact_name }}</router-link>
+            </template>
+          </el-table-column>
           <el-table-column label="手机号" width="150">
             <template #default="{ row }">
               <span class="sensitive-text">{{ maskPhone(row.phone) }}</span>
@@ -80,35 +84,44 @@
 import { computed, onMounted, ref } from "vue";
 
 import {
+  getAdminDashboardSummary,
   getErrorMessage,
-  listAdminLeads,
-  listAdminRenderJobs,
-  listStyleTemplates,
+  type AdminDashboardSummary,
   type ConsultLead,
-  type RenderJob,
+  type RenderJobListItem,
   type RenderJobStatus,
-  type StyleTemplate,
 } from "../../api/client";
 
-const jobs = ref<RenderJob[]>([]);
+const jobs = ref<RenderJobListItem[]>([]);
 const leads = ref<ConsultLead[]>([]);
-const styles = ref<StyleTemplate[]>([]);
 const errors = ref<string[]>([]);
 const loading = ref(false);
+const summary = ref<AdminDashboardSummary | null>(null);
+const jobStatuses: RenderJobStatus[] = [
+  "CREATED",
+  "PLAN_RESOLVED",
+  "STRUCTURE_READY",
+  "QUEUED",
+  "RENDERING",
+  "PARTIAL_READY",
+  "SUCCEEDED",
+  "FAILED",
+  "EXPIRED",
+];
 
 const metrics = computed(() => [
-  { extra: "MVP 当前列表返回总量", label: "今日任务", value: jobs.value.length },
+  { extra: "后端聚合指标返回总量", label: "今日任务", value: jobStatuses.reduce((total, status) => total + countJobs(status), 0) },
   { extra: "状态为成功的渲染任务", label: "成功任务", value: countJobs("SUCCEEDED") },
   { extra: "可先交付部分房间效果", label: "部分成功", value: countJobs("PARTIAL_READY") },
   { extra: "需要排查或人工恢复", label: "失败任务", value: countJobs("FAILED") },
-  { extra: "小程序咨询表单提交量", label: "转化线索", value: leads.value.length },
-  { extra: "正在小程序展示的模板", label: "启用风格", value: styles.value.filter((style) => style.enabled).length },
-  { extra: errors.value.length > 0 ? "有接口加载失败" : "列表接口可访问", label: "接口健康", value: errors.value.length > 0 ? "需关注" : "正常" },
-  { extra: "失败场景重试入口在详情页", label: "失败场景", value: jobs.value.reduce((total, job) => total + job.failed_scene_count, 0) },
+  { extra: "小程序咨询表单提交量", label: "转化线索", value: summary.value?.lead_counts?.total ?? 0 },
+  { extra: "正在小程序展示的模板", label: "启用风格", value: summary.value?.enabled_style_count ?? 0 },
+  { extra: summary.value?.api_health?.message ?? "等待后端聚合接口返回", label: "接口健康", value: summary.value?.api_health?.status === "ok" ? "正常" : "需关注" },
+  { extra: "失败场景重试入口在详情页", label: "失败场景", value: summary.value?.failed_scene_count ?? 0 },
 ]);
 
 function countJobs(status: RenderJobStatus): number {
-  return jobs.value.filter((job) => job.status === status).length;
+  return summary.value?.task_counts?.[status] ?? 0;
 }
 
 function getJobStatusText(status: RenderJobStatus): string {
@@ -150,34 +163,19 @@ async function loadDashboard(): Promise<void> {
   loading.value = true;
   errors.value = [];
 
-  const [jobsResult, leadsResult, stylesResult] = await Promise.allSettled([
-    listAdminRenderJobs(),
-    listAdminLeads(),
-    listStyleTemplates(),
-  ]);
-
-  if (jobsResult.status === "fulfilled") {
-    jobs.value = jobsResult.value;
-  } else {
+  try {
+    const nextSummary = await getAdminDashboardSummary();
+    summary.value = nextSummary;
+    jobs.value = nextSummary.recent_render_jobs ?? [];
+    leads.value = nextSummary.recent_leads ?? [];
+  } catch (error) {
+    summary.value = null;
     jobs.value = [];
-    errors.value.push(`渲染任务加载失败：${getErrorMessage(jobsResult.reason)}`);
-  }
-
-  if (leadsResult.status === "fulfilled") {
-    leads.value = leadsResult.value;
-  } else {
     leads.value = [];
-    errors.value.push(`线索加载失败：${getErrorMessage(leadsResult.reason)}`);
+    errors.value.push(`后端聚合指标加载失败：${getErrorMessage(error)}`);
+  } finally {
+    loading.value = false;
   }
-
-  if (stylesResult.status === "fulfilled") {
-    styles.value = stylesResult.value;
-  } else {
-    styles.value = [];
-    errors.value.push(`风格模板加载失败：${getErrorMessage(stylesResult.reason)}`);
-  }
-
-  loading.value = false;
 }
 
 onMounted(() => {

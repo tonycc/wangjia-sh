@@ -32,7 +32,16 @@ const checks = [
   },
   {
     file: "src/views/dashboard/index.vue",
-    required: ["运营概览", "今日任务", "转化线索", "接口健康", "最近渲染任务", "最近咨询线索"],
+    forbidden: ["listAdminRenderJobs", "listAdminLeads", "listStyleTemplates"],
+    required: [
+      "运营概览",
+      "后端聚合指标",
+      "今日任务",
+      "转化线索",
+      "接口健康",
+      "最近渲染任务",
+      "最近咨询线索",
+    ],
   },
   {
     file: "src/views/render-jobs/index.vue",
@@ -94,6 +103,12 @@ for (const check of checks) {
   for (const fragment of check.required) {
     if (!content.includes(fragment)) {
       failures.push(`${check.file} 缺少: ${fragment}`);
+    }
+  }
+
+  for (const fragment of check.forbidden ?? []) {
+    if (content.includes(fragment)) {
+      failures.push(`${check.file} 不应包含临时聚合接口: ${fragment}`);
     }
   }
 
