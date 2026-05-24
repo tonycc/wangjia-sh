@@ -192,6 +192,26 @@ class AdminAuditEvent(TimestampMixin, Base):
     admin_user: Mapped[AdminUser] = relationship(back_populates="audit_events")
 
 
+class AdminConfig(TimestampMixin, Base):
+    __tablename__ = "admin_configs"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "key", name="uq_admin_configs_tenant_key"),
+        Index("ix_admin_configs_tenant_key", "tenant_id", "key"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+        default=DEFAULT_TENANT_ID,
+    )
+    key: Mapped[str] = mapped_column(String(64), nullable=False)
+    value_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    updated_by_admin_user_id: Mapped[str | None] = mapped_column(ForeignKey("admin_users.id"))
+
+    updated_by_admin_user: Mapped[AdminUser | None] = relationship()
+
+
 class RenderJob(TimestampMixin, Base):
     __tablename__ = "render_jobs"
     __table_args__ = (

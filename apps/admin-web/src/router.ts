@@ -53,6 +53,18 @@ const router = createRouter({
       path: "/users/:userId",
       props: true,
     },
+    {
+      component: () => import("./views/config/quota.vue"),
+      path: "/config/quota",
+    },
+    {
+      component: () => import("./views/config/rendering.vue"),
+      path: "/config/rendering",
+    },
+    {
+      component: () => import("./views/config/feature-flags.vue"),
+      path: "/config/feature-flags",
+    },
   ],
 });
 

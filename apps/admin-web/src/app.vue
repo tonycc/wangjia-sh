@@ -30,6 +30,10 @@
           <el-icon><User /></el-icon>
           <span>用户列表</span>
         </el-menu-item>
+        <el-menu-item index="/config/quota">
+          <el-icon><Setting /></el-icon>
+          <span>配置中心</span>
+        </el-menu-item>
       </el-menu>
       <div class="ops-sidebar-footer">
         <div>环境</div>
@@ -55,7 +59,7 @@
 </template>
 
 <script setup lang="ts">
-import { Brush, DataBoard, Monitor, Refresh, Tickets, User } from "@element-plus/icons-vue";
+import { Brush, DataBoard, Monitor, Refresh, Setting, Tickets, User } from "@element-plus/icons-vue";
 import { computed } from "vue";
 import { useRoute } from "vue-router";
 
@@ -93,6 +97,18 @@ const pageMetaMap = {
     subtitle: "查看手机号绑定状态、今日额度、最近渲染任务和最近咨询线索。",
     title: "用户详情",
   },
+  "/config/quota": {
+    subtitle: "管理默认租户的每日免费渲染额度。",
+    title: "免费额度配置",
+  },
+  "/config/rendering": {
+    subtitle: "管理队列、渲染模式和任务过期策略。",
+    title: "渲染策略配置",
+  },
+  "/config/feature-flags": {
+    subtitle: "管理咨询线索、重试入口和订阅通知开关。",
+    title: "运营开关配置",
+  },
 };
 
 const activePath = computed(() => {
@@ -104,6 +120,9 @@ const activePath = computed(() => {
   }
   if (route.path.startsWith("/users")) {
     return "/users";
+  }
+  if (route.path.startsWith("/config")) {
+    return "/config/quota";
   }
 
   return route.path;
@@ -120,6 +139,12 @@ const pageMeta = computed(() => {
   }
   if (route.path.startsWith("/users/")) {
     return pageMetaMap["/users/detail"];
+  }
+  if (route.path === "/config/rendering") {
+    return pageMetaMap["/config/rendering"];
+  }
+  if (route.path === "/config/feature-flags") {
+    return pageMetaMap["/config/feature-flags"];
   }
 
   return pageMetaMap[activePath.value as keyof typeof pageMetaMap] ?? pageMetaMap["/"];

@@ -430,6 +430,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/config/quota": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Admin Quota Config */
+        get: operations["get_admin_quota_config_api_v1_admin_config_quota_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Admin Quota Config */
+        patch: operations["update_admin_quota_config_api_v1_admin_config_quota_patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/config/rendering": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Admin Rendering Config */
+        get: operations["get_admin_rendering_config_api_v1_admin_config_rendering_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Admin Rendering Config */
+        patch: operations["update_admin_rendering_config_api_v1_admin_config_rendering_patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/config/feature-flags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Admin Feature Flags Config */
+        get: operations["get_admin_feature_flags_config_api_v1_admin_config_feature_flags_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Admin Feature Flags Config */
+        patch: operations["update_admin_feature_flags_config_api_v1_admin_config_feature_flags_patch"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -483,6 +537,15 @@ export interface components {
             /** Recent Leads */
             recent_leads?: components["schemas"]["ConsultLead"][];
         };
+        /** AdminFeatureFlagsConfig */
+        AdminFeatureFlagsConfig: {
+            /** Consult Lead Enabled */
+            consult_lead_enabled: boolean;
+            /** Render Retry Enabled */
+            render_retry_enabled: boolean;
+            /** Wechat Subscribe Message Enabled */
+            wechat_subscribe_message_enabled: boolean;
+        };
         /** AdminLoginRequest */
         AdminLoginRequest: {
             /** Username */
@@ -495,6 +558,28 @@ export interface components {
             admin: components["schemas"]["CurrentAdmin"];
             /** Session Token */
             session_token: string;
+        };
+        /** AdminQuotaConfig */
+        AdminQuotaConfig: {
+            /** Daily Free Quota */
+            daily_free_quota: number;
+        };
+        /** AdminRenderingConfig */
+        AdminRenderingConfig: {
+            /**
+             * Render Job Queue Backend
+             * @enum {string}
+             */
+            render_job_queue_backend: "noop" | "inline" | "celery";
+            /**
+             * Ai Renderer Mode
+             * @enum {string}
+             */
+            ai_renderer_mode: "mock" | "openai";
+            /** Render Job Expire After Minutes */
+            render_job_expire_after_minutes: number;
+            /** Render Job Expiry Check Interval Seconds */
+            render_job_expiry_check_interval_seconds: number;
         };
         /** AdminUserDetail */
         AdminUserDetail: {
@@ -897,6 +982,31 @@ export interface components {
              * @default false
              */
             duplicated: boolean;
+        };
+        /** UpdateAdminFeatureFlagsConfigRequest */
+        UpdateAdminFeatureFlagsConfigRequest: {
+            /** Consult Lead Enabled */
+            consult_lead_enabled?: boolean | null;
+            /** Render Retry Enabled */
+            render_retry_enabled?: boolean | null;
+            /** Wechat Subscribe Message Enabled */
+            wechat_subscribe_message_enabled?: boolean | null;
+        };
+        /** UpdateAdminQuotaConfigRequest */
+        UpdateAdminQuotaConfigRequest: {
+            /** Daily Free Quota */
+            daily_free_quota: number;
+        };
+        /** UpdateAdminRenderingConfigRequest */
+        UpdateAdminRenderingConfigRequest: {
+            /** Render Job Queue Backend */
+            render_job_queue_backend?: ("noop" | "inline" | "celery") | null;
+            /** Ai Renderer Mode */
+            ai_renderer_mode?: ("mock" | "openai") | null;
+            /** Render Job Expire After Minutes */
+            render_job_expire_after_minutes?: number | null;
+            /** Render Job Expiry Check Interval Seconds */
+            render_job_expiry_check_interval_seconds?: number | null;
         };
         /** UpdateConsultLeadRequest */
         UpdateConsultLeadRequest: {
@@ -1776,6 +1886,204 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminDashboardSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_admin_quota_config_api_v1_admin_config_quota_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminQuotaConfig"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_admin_quota_config_api_v1_admin_config_quota_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAdminQuotaConfigRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminQuotaConfig"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_admin_rendering_config_api_v1_admin_config_rendering_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRenderingConfig"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_admin_rendering_config_api_v1_admin_config_rendering_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAdminRenderingConfigRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRenderingConfig"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_admin_feature_flags_config_api_v1_admin_config_feature_flags_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminFeatureFlagsConfig"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_admin_feature_flags_config_api_v1_admin_config_feature_flags_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAdminFeatureFlagsConfigRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminFeatureFlagsConfig"];
                 };
             };
             /** @description Validation Error */

@@ -9,6 +9,9 @@ export type CurrentAdmin = components["schemas"]["CurrentAdmin"];
 export type AdminDashboardSummary = components["schemas"]["AdminDashboardSummary"];
 export type AdminLoginRequest = components["schemas"]["AdminLoginRequest"];
 export type AdminLoginResponse = components["schemas"]["AdminLoginResponse"];
+export type AdminFeatureFlagsConfig = components["schemas"]["AdminFeatureFlagsConfig"];
+export type AdminQuotaConfig = components["schemas"]["AdminQuotaConfig"];
+export type AdminRenderingConfig = components["schemas"]["AdminRenderingConfig"];
 export type AdminUserDetail = components["schemas"]["AdminUserDetail"];
 export type ConsultLead = components["schemas"]["ConsultLead"];
 export type ConsultLeadDetail = components["schemas"]["ConsultLeadDetail"];
@@ -20,6 +23,12 @@ export type RenderScene = components["schemas"]["RenderScene"];
 export type RenderSceneStatus = components["schemas"]["RenderSceneStatus"];
 export type RetryRenderSceneResponse = components["schemas"]["RetryRenderSceneResponse"];
 export type StyleTemplate = components["schemas"]["StyleTemplate"];
+export type UpdateAdminFeatureFlagsConfigRequest =
+  components["schemas"]["UpdateAdminFeatureFlagsConfigRequest"];
+export type UpdateAdminQuotaConfigRequest =
+  components["schemas"]["UpdateAdminQuotaConfigRequest"];
+export type UpdateAdminRenderingConfigRequest =
+  components["schemas"]["UpdateAdminRenderingConfigRequest"];
 export type UpdateConsultLeadRequest = components["schemas"]["UpdateConsultLeadRequest"];
 export type UpdateStyleTemplateRequest = components["schemas"]["UpdateStyleTemplateRequest"];
 
@@ -51,6 +60,18 @@ type AdminLoginResponseBody =
   paths["/api/v1/admin/auth/login"]["post"]["responses"][200]["content"]["application/json"];
 type CurrentAdminResponse =
   paths["/api/v1/admin/auth/me"]["get"]["responses"][200]["content"]["application/json"];
+type AdminQuotaConfigResponse =
+  paths["/api/v1/admin/config/quota"]["get"]["responses"][200]["content"]["application/json"];
+type UpdateAdminQuotaConfigResponse =
+  paths["/api/v1/admin/config/quota"]["patch"]["responses"][200]["content"]["application/json"];
+type AdminRenderingConfigResponse =
+  paths["/api/v1/admin/config/rendering"]["get"]["responses"][200]["content"]["application/json"];
+type UpdateAdminRenderingConfigResponse =
+  paths["/api/v1/admin/config/rendering"]["patch"]["responses"][200]["content"]["application/json"];
+type AdminFeatureFlagsConfigResponse =
+  paths["/api/v1/admin/config/feature-flags"]["get"]["responses"][200]["content"]["application/json"];
+type UpdateAdminFeatureFlagsConfigResponse =
+  paths["/api/v1/admin/config/feature-flags"]["patch"]["responses"][200]["content"]["application/json"];
 
 type HttpMethod = "GET" | "PATCH" | "POST";
 
@@ -222,6 +243,57 @@ export function getCurrentAdmin(): Promise<CurrentAdminResponse> {
   return apiRequest<CurrentAdminResponse>({
     method: "GET",
     path: "/api/v1/admin/auth/me",
+  });
+}
+
+export function getAdminQuotaConfig(): Promise<AdminQuotaConfigResponse> {
+  return apiRequest<AdminQuotaConfigResponse>({
+    method: "GET",
+    path: "/api/v1/admin/config/quota",
+  });
+}
+
+export function updateAdminQuotaConfig(
+  body: UpdateAdminQuotaConfigRequest,
+): Promise<UpdateAdminQuotaConfigResponse> {
+  return apiRequest<UpdateAdminQuotaConfigResponse>({
+    body,
+    method: "PATCH",
+    path: "/api/v1/admin/config/quota",
+  });
+}
+
+export function getAdminRenderingConfig(): Promise<AdminRenderingConfigResponse> {
+  return apiRequest<AdminRenderingConfigResponse>({
+    method: "GET",
+    path: "/api/v1/admin/config/rendering",
+  });
+}
+
+export function updateAdminRenderingConfig(
+  body: UpdateAdminRenderingConfigRequest,
+): Promise<UpdateAdminRenderingConfigResponse> {
+  return apiRequest<UpdateAdminRenderingConfigResponse>({
+    body,
+    method: "PATCH",
+    path: "/api/v1/admin/config/rendering",
+  });
+}
+
+export function getAdminFeatureFlagsConfig(): Promise<AdminFeatureFlagsConfigResponse> {
+  return apiRequest<AdminFeatureFlagsConfigResponse>({
+    method: "GET",
+    path: "/api/v1/admin/config/feature-flags",
+  });
+}
+
+export function updateAdminFeatureFlagsConfig(
+  body: UpdateAdminFeatureFlagsConfigRequest,
+): Promise<UpdateAdminFeatureFlagsConfigResponse> {
+  return apiRequest<UpdateAdminFeatureFlagsConfigResponse>({
+    body,
+    method: "PATCH",
+    path: "/api/v1/admin/config/feature-flags",
   });
 }
 

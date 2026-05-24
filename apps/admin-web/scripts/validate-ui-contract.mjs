@@ -18,6 +18,7 @@ const checks = [
       "风格模板",
       "线索管理",
       "用户列表",
+      "配置中心",
     ],
   },
   {
@@ -33,6 +34,9 @@ const checks = [
       "getCurrentAdmin",
       "/api/v1/admin/auth/login",
       "/api/v1/admin/auth/me",
+      "/api/v1/admin/config/quota",
+      "/api/v1/admin/config/rendering",
+      "/api/v1/admin/config/feature-flags",
       "headers.Authorization",
     ],
     forbidden: ["local-admin-token"],
@@ -46,6 +50,9 @@ const checks = [
       "router.beforeEach",
       "query: { redirect: to.fullPath }",
       "getSafeRedirect",
+      "/config/quota",
+      "/config/rendering",
+      "/config/feature-flags",
     ],
   },
   {
@@ -133,6 +140,18 @@ const checks = [
   {
     file: "src/views/users/detail.vue",
     required: ["用户详情", "绑定状态", "今日额度", "最近渲染任务", "最近咨询线索", "返回列表"],
+  },
+  {
+    file: "src/views/config/quota.vue",
+    required: ["免费额度配置", "每日免费渲染次数", "二次确认", "保存配置"],
+  },
+  {
+    file: "src/views/config/rendering.vue",
+    required: ["渲染策略配置", "任务队列后端", "AI 渲染模式", "二次确认", "保存配置"],
+  },
+  {
+    file: "src/views/config/feature-flags.vue",
+    required: ["运营开关配置", "咨询线索入口", "失败场景重试", "二次确认", "保存配置"],
   },
   {
     file: "vite.config.ts",

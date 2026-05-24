@@ -32,8 +32,8 @@
 | 5 | 用户详情与用户运营 | 已完成 | 补用户详情、任务、线索和额度视图 |
 | 6 | Dashboard 聚合指标 | 已完成 | 后端聚合指标和前端展示 |
 | 7 | 管理端登录、权限与审计基础 | 已完成 | 从本地 token 过渡到管理员会话 |
-| 8 | 配置中心第一阶段 | 未开始（下一项） | 免费额度、渲染策略、运营开关 |
-| 9 | 外部接入配置中心 | 未开始 | AI 供应商和酷家乐配置 |
+| 8 | 配置中心第一阶段 | 已完成 | 免费额度、渲染策略、运营开关 |
+| 9 | 外部接入配置中心 | 未开始（下一项） | AI 供应商和酷家乐配置 |
 | 10 | 预生产验收与发布准备 | 未开始 | 环境、检查清单、端到端验收 |
 
 ## 2. 文件与模块边界
@@ -732,7 +732,9 @@
 
 ## 11. Task 8: 配置中心第一阶段
 
-**状态:** 未开始（下一项）
+**状态:** 已完成
+
+**任务级实施计划:** [260524-task-8-admin-config-center-implementation-plan.md](260524-task-8-admin-config-center-implementation-plan.md)
 
 **目标:** 落地免费额度、渲染策略和运营开关配置，控制成本和前台体验。
 
@@ -750,13 +752,13 @@
 
 **Steps:**
 
-- [ ] Add tenant-aware config storage with global defaults.
-- [ ] Add quota config GET/PATCH.
-- [ ] Add rendering strategy config GET/PATCH.
-- [ ] Add feature flags config GET/PATCH.
-- [ ] Add config pages with二次确认 for high-risk changes.
-- [ ] Write audit events for every config save.
-- [ ] Run backend and admin validations.
+- [x] Add tenant-aware config storage with global defaults.
+- [x] Add quota config GET/PATCH.
+- [x] Add rendering strategy config GET/PATCH.
+- [x] Add feature flags config GET/PATCH.
+- [x] Add config pages with二次确认 for high-risk changes.
+- [x] Write audit events for every config save.
+- [x] Run backend and admin validations.
 
 **验收标准:**
 
@@ -766,7 +768,7 @@
 
 ## 12. Task 9: 外部接入配置中心
 
-**状态:** 未开始
+**状态:** 未开始（下一项）
 
 **目标:** 管理 AI 供应商和酷家乐接入模式，为真实供应商联调做准备。
 

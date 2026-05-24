@@ -19,6 +19,9 @@ def test_openapi_contains_core_mvp_paths() -> None:
         "/api/v1/admin/render-jobs",
         "/api/v1/admin/render-jobs/{job_id}",
         "/api/v1/admin/dashboard/summary",
+        "/api/v1/admin/config/quota",
+        "/api/v1/admin/config/rendering",
+        "/api/v1/admin/config/feature-flags",
         "/api/v1/admin/users/{user_id}",
         "/api/v1/admin/leads",
         "/api/v1/admin/leads/{lead_id}",
@@ -49,6 +52,12 @@ def test_openapi_contains_core_response_schemas() -> None:
         "AdminUserDetail",
         "AdminDashboardSummary",
         "AdminDashboardApiHealth",
+        "AdminQuotaConfig",
+        "UpdateAdminQuotaConfigRequest",
+        "AdminRenderingConfig",
+        "UpdateAdminRenderingConfigRequest",
+        "AdminFeatureFlagsConfig",
+        "UpdateAdminFeatureFlagsConfigRequest",
     ]:
         assert schema_name in component_schemas
 
@@ -64,6 +73,12 @@ def test_core_routes_declare_response_models() -> None:
         ("get", "/api/v1/admin/auth/me", "CurrentAdmin"),
         ("get", "/api/v1/admin/render-jobs/{job_id}", "RenderJob"),
         ("get", "/api/v1/admin/dashboard/summary", "AdminDashboardSummary"),
+        ("get", "/api/v1/admin/config/quota", "AdminQuotaConfig"),
+        ("patch", "/api/v1/admin/config/quota", "AdminQuotaConfig"),
+        ("get", "/api/v1/admin/config/rendering", "AdminRenderingConfig"),
+        ("patch", "/api/v1/admin/config/rendering", "AdminRenderingConfig"),
+        ("get", "/api/v1/admin/config/feature-flags", "AdminFeatureFlagsConfig"),
+        ("patch", "/api/v1/admin/config/feature-flags", "AdminFeatureFlagsConfig"),
         ("get", "/api/v1/admin/users/{user_id}", "AdminUserDetail"),
         ("get", "/api/v1/admin/leads", "ConsultLead"),
         ("get", "/api/v1/admin/leads/{lead_id}", "ConsultLeadDetail"),
@@ -155,3 +170,44 @@ def test_openapi_exposes_style_code_enum() -> None:
     assert style_template_schema["properties"]["code"]["$ref"] == (
         "#/components/schemas/StyleCode"
     )
+
+
+def test_openapi_exposes_admin_config_contracts() -> None:
+    schema = app.openapi()
+
+    component_schemas = schema["components"]["schemas"]
+    rendering_schema = component_schemas["AdminRenderingConfig"]["properties"]
+    update_rendering_schema = component_schemas["UpdateAdminRenderingConfigRequest"][
+        "properties"
+    ]
+    feature_flags_schema = component_schemas["AdminFeatureFlagsConfig"]["properties"]
+
+    assert schema["paths"]["/api/v1/admin/config/quota"]["patch"]["requestBody"]["content"][
+        "application/json"
+    ]["schema"]["$ref"] == "#/components/schemas/UpdateAdminQuotaConfigRequest"
+    assert schema["paths"]["/api/v1/admin/config/rendering"]["patch"]["requestBody"][
+        "content"
+    ]["application/json"]["schema"]["$ref"] == (
+        "#/components/schemas/UpdateAdminRenderingConfigRequest"
+    )
+    assert schema["paths"]["/api/v1/admin/config/feature-flags"]["patch"]["requestBody"][
+        "content"
+    ]["application/json"]["schema"]["$ref"] == (
+        "#/components/schemas/UpdateAdminFeatureFlagsConfigRequest"
+    )
+    assert rendering_schema["render_job_queue_backend"]["enum"] == [
+        "noop",
+        "inline",
+        "celery",
+    ]
+    assert rendering_schema["ai_renderer_mode"]["enum"] == ["mock", "openai"]
+    assert update_rendering_schema["render_job_queue_backend"]["anyOf"][0]["enum"] == [
+        "noop",
+        "inline",
+        "celery",
+    ]
+    assert sorted(feature_flags_schema.keys()) == [
+        "consult_lead_enabled",
+        "render_retry_enabled",
+        "wechat_subscribe_message_enabled",
+    ]

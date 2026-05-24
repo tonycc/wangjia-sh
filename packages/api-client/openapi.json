@@ -1436,6 +1436,324 @@
           }
         }
       }
+    },
+    "/api/v1/admin/config/quota": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Admin Quota Config",
+        "operationId": "get_admin_quota_config_api_v1_admin_config_quota_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminQuotaConfig"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Update Admin Quota Config",
+        "operationId": "update_admin_quota_config_api_v1_admin_config_quota_patch",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAdminQuotaConfigRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminQuotaConfig"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/config/rendering": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Admin Rendering Config",
+        "operationId": "get_admin_rendering_config_api_v1_admin_config_rendering_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRenderingConfig"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Update Admin Rendering Config",
+        "operationId": "update_admin_rendering_config_api_v1_admin_config_rendering_patch",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAdminRenderingConfigRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRenderingConfig"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/config/feature-flags": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Admin Feature Flags Config",
+        "operationId": "get_admin_feature_flags_config_api_v1_admin_config_feature_flags_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminFeatureFlagsConfig"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Update Admin Feature Flags Config",
+        "operationId": "update_admin_feature_flags_config_api_v1_admin_config_feature_flags_patch",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAdminFeatureFlagsConfigRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminFeatureFlagsConfig"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1529,6 +1847,29 @@
         "type": "object",
         "title": "AdminDashboardSummary"
       },
+      "AdminFeatureFlagsConfig": {
+        "properties": {
+          "consult_lead_enabled": {
+            "type": "boolean",
+            "title": "Consult Lead Enabled"
+          },
+          "render_retry_enabled": {
+            "type": "boolean",
+            "title": "Render Retry Enabled"
+          },
+          "wechat_subscribe_message_enabled": {
+            "type": "boolean",
+            "title": "Wechat Subscribe Message Enabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "consult_lead_enabled",
+          "render_retry_enabled",
+          "wechat_subscribe_message_enabled"
+        ],
+        "title": "AdminFeatureFlagsConfig"
+      },
       "AdminLoginRequest": {
         "properties": {
           "username": {
@@ -1567,6 +1908,62 @@
           "session_token"
         ],
         "title": "AdminLoginResponse"
+      },
+      "AdminQuotaConfig": {
+        "properties": {
+          "daily_free_quota": {
+            "type": "integer",
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Daily Free Quota"
+          }
+        },
+        "type": "object",
+        "required": [
+          "daily_free_quota"
+        ],
+        "title": "AdminQuotaConfig"
+      },
+      "AdminRenderingConfig": {
+        "properties": {
+          "render_job_queue_backend": {
+            "type": "string",
+            "enum": [
+              "noop",
+              "inline",
+              "celery"
+            ],
+            "title": "Render Job Queue Backend"
+          },
+          "ai_renderer_mode": {
+            "type": "string",
+            "enum": [
+              "mock",
+              "openai"
+            ],
+            "title": "Ai Renderer Mode"
+          },
+          "render_job_expire_after_minutes": {
+            "type": "integer",
+            "maximum": 240.0,
+            "minimum": 5.0,
+            "title": "Render Job Expire After Minutes"
+          },
+          "render_job_expiry_check_interval_seconds": {
+            "type": "integer",
+            "maximum": 3600.0,
+            "minimum": 30.0,
+            "title": "Render Job Expiry Check Interval Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "render_job_queue_backend",
+          "ai_renderer_mode",
+          "render_job_expire_after_minutes",
+          "render_job_expiry_check_interval_seconds"
+        ],
+        "title": "AdminRenderingConfig"
       },
       "AdminUserDetail": {
         "properties": {
@@ -2666,6 +3063,123 @@
           "city"
         ],
         "title": "SubmitConsultLeadResponse"
+      },
+      "UpdateAdminFeatureFlagsConfigRequest": {
+        "properties": {
+          "consult_lead_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consult Lead Enabled"
+          },
+          "render_retry_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Render Retry Enabled"
+          },
+          "wechat_subscribe_message_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wechat Subscribe Message Enabled"
+          }
+        },
+        "type": "object",
+        "title": "UpdateAdminFeatureFlagsConfigRequest"
+      },
+      "UpdateAdminQuotaConfigRequest": {
+        "properties": {
+          "daily_free_quota": {
+            "type": "integer",
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Daily Free Quota"
+          }
+        },
+        "type": "object",
+        "required": [
+          "daily_free_quota"
+        ],
+        "title": "UpdateAdminQuotaConfigRequest"
+      },
+      "UpdateAdminRenderingConfigRequest": {
+        "properties": {
+          "render_job_queue_backend": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "noop",
+                  "inline",
+                  "celery"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Render Job Queue Backend"
+          },
+          "ai_renderer_mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "mock",
+                  "openai"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Renderer Mode"
+          },
+          "render_job_expire_after_minutes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 240.0,
+                "minimum": 5.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Render Job Expire After Minutes"
+          },
+          "render_job_expiry_check_interval_seconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3600.0,
+                "minimum": 30.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Render Job Expiry Check Interval Seconds"
+          }
+        },
+        "type": "object",
+        "title": "UpdateAdminRenderingConfigRequest"
       },
       "UpdateConsultLeadRequest": {
         "properties": {
