@@ -33,8 +33,8 @@
 | 6 | Dashboard 聚合指标 | 已完成 | 后端聚合指标和前端展示 |
 | 7 | 管理端登录、权限与审计基础 | 已完成 | 从本地 token 过渡到管理员会话 |
 | 8 | 配置中心第一阶段 | 已完成 | 免费额度、渲染策略、运营开关 |
-| 9 | 外部接入配置中心 | 进行中 | AI 供应商和酷家乐配置 |
-| 10 | 预生产验收与发布准备 | 未开始 | 环境、检查清单、端到端验收 |
+| 9 | 外部接入配置中心 | 已完成 | AI 供应商和酷家乐配置 |
+| 10 | 预生产验收与发布准备 | 已完成 | 环境、检查清单、端到端验收 |
 
 ## 2. 文件与模块边界
 
@@ -800,7 +800,9 @@
 
 ## 13. Task 10: 预生产验收与发布准备
 
-**状态:** 未开始（下一项）
+**状态:** 已完成
+
+**任务级实施计划:** [260525-task-10-preprod-release-readiness-implementation-plan.md](260525-task-10-preprod-release-readiness-implementation-plan.md)
 
 **目标:** 让管理端可以进入预生产联调和发布前验收。
 
@@ -812,10 +814,10 @@
 
 **Steps:**
 
-- [ ] Document environment variables for admin API target, admin auth, object storage and provider modes.
-- [ ] Add preprod checklist covering login, tasks, leads, users, templates, config and audit.
-- [ ] Verify admin web against preprod-like local mode.
-- [ ] Run full validation:
+- [x] Document environment variables for admin API target, admin auth, object storage and provider modes.
+- [x] Add preprod checklist covering login, tasks, leads, users, templates, config and audit.
+- [x] Verify admin web against preprod-like local mode.
+- [x] Run full validation:
 
   ```sh
   cd apps/api

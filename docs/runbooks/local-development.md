@@ -1,6 +1,6 @@
 # 本地启动操作
 
-本文件只说明如何把 MVP 服务在本机启动起来，方便人工操作。当前项目使用模拟酷家乐和模拟 AI 渲染，不需要真实外部密钥。
+本文件只说明如何把 MVP 服务在本机启动起来，方便人工操作。默认 mock 模式使用模拟酷家乐和模拟 AI 渲染，不需要真实外部密钥。
 
 ## 1. 首次准备
 
@@ -19,7 +19,126 @@
 npm install
 ```
 
-## 2. 轻量一键启动
+## 2. 管理端预生产联调环境变量
+
+管理端预生产联调涉及 API target、管理端登录、对象存储、供应商模式和供应商密钥。所有本地私密配置只允许写入本机未提交的 `.env`、当前 shell 环境变量，或通过管理端配置中心录入，不要提交到仓库。
+
+仓库根目录 `.env.example` 只是示例模板，不应写入真实凭证。后端服务读取 `AI_INTERIOR_` 环境变量；使用 `scripts/start-local.sh` 时，可在启动命令前传入变量或先在 shell 中 `export`。如果单独在 `apps/api` 目录启动 API，`Settings` 也会读取该目录下未提交的 `.env`。管理端 Vite 读取仓库根目录或启动命令中的 `VITE_` 变量。
+
+### 2.1 API target
+
+管理端开发服务默认把 `/api` 和 `/local-storage` 代理到 `http://127.0.0.1:8000`。如需连接其他预生产 API，在仓库根目录启动管理端时显式指定:
+
+```sh
+VITE_API_PROXY_TARGET=http://127.0.0.1:8000 npm --workspace apps/admin-web run dev -- --host 127.0.0.1 --port 5173 --strictPort
+```
+
+如果前端构建产物直接访问完整 API 地址，可使用:
+
+```sh
+VITE_API_BASE_URL=http://127.0.0.1:8000 npm --workspace apps/admin-web run build
+```
+
+### 2.2 管理端认证
+
+本地管理端支持账号密码登录和静态 token fallback。预生产验收优先使用账号密码登录:
+
+```sh
+AI_INTERIOR_ADMIN_LOCAL_USERNAME=local-admin
+AI_INTERIOR_ADMIN_LOCAL_PASSWORD=请写入本机私密密码
+AI_INTERIOR_ADMIN_LOCAL_DISPLAY_NAME=本地管理员
+```
+
+如需临时使用 token fallback，可在当前 shell 或 `apps/api/.env` 写入后端 token，并在管理端启动时传入同值:
+
+```sh
+AI_INTERIOR_ADMIN_API_TOKEN=请写入本机私密token
+VITE_ADMIN_API_TOKEN=请写入本机私密token npm --workspace apps/admin-web run dev -- --host 127.0.0.1 --port 5173 --strictPort
+```
+
+不要把真实 token、用户名密码或任何生产账号信息写入 Markdown、测试快照或提交记录。
+
+### 2.3 对象存储
+
+默认本地对象存储使用本机目录，适合 mock 和预生产前的联调:
+
+```sh
+AI_INTERIOR_OBJECT_STORAGE_BACKEND=local
+AI_INTERIOR_OBJECT_STORAGE_LOCAL_ROOT=/private/tmp/wangjia-sh-local-storage
+AI_INTERIOR_OBJECT_STORAGE_PUBLIC_BASE_URL=http://127.0.0.1:8000/local-storage
+```
+
+如需调试 S3 兼容存储，先启动完整模式和 MinIO:
+
+```sh
+scripts/start-local.sh --full --with-minio
+```
+
+再通过当前 shell 或 `apps/api/.env` 配置:
+
+```sh
+AI_INTERIOR_OBJECT_STORAGE_BACKEND=s3
+AI_INTERIOR_OBJECT_STORAGE_BUCKET=ai-interior-local
+AI_INTERIOR_OBJECT_STORAGE_ENDPOINT_URL=http://localhost:9000
+AI_INTERIOR_OBJECT_STORAGE_REGION=us-east-1
+AI_INTERIOR_OBJECT_STORAGE_ACCESS_KEY_ID=请写入本机对象存储访问标识
+AI_INTERIOR_OBJECT_STORAGE_SECRET_ACCESS_KEY=请写入本机对象存储访问密钥
+```
+
+MinIO 的本地示例账号只用于本机联调。真实对象存储凭证必须只写入本地 `.env` 或由运维侧注入。
+
+### 2.4 供应商模式和密钥
+
+mock 模式不需要真实酷家乐、微信或 AI 供应商密钥:
+
+```sh
+AI_INTERIOR_KUJIALE_MODE=mock
+AI_INTERIOR_AI_RENDERER_MODE=mock
+AI_INTERIOR_WECHAT_MOCK_MODE=true
+```
+
+真实 AI 渲染供应商联调时，后端 worker 需要读取 OpenAI 兼容配置:
+
+```sh
+AI_INTERIOR_AI_RENDERER_MODE=openai
+AI_INTERIOR_OPENAI_API_KEY=请写入本机供应商密钥
+AI_INTERIOR_OPENAI_BASE_URL=https://api.openai.com/v1
+AI_INTERIOR_OPENAI_IMAGE_MODEL=gpt-image-2
+AI_INTERIOR_OPENAI_IMAGE_SIZE=1024x1024
+AI_INTERIOR_OPENAI_IMAGE_QUALITY=low
+AI_INTERIOR_OPENAI_IMAGE_OUTPUT_FORMAT=jpeg
+AI_INTERIOR_OPENAI_REQUEST_TIMEOUT_SECONDS=120
+```
+
+真实酷家乐联调时，先切换模式，再通过管理端「配置中心 / 酷家乐接入」录入 App Key 和 App Secret，或由后续预生产环境的配置中心写入:
+
+```sh
+AI_INTERIOR_KUJIALE_MODE=real
+```
+
+真实供应商密钥和配置不得提交到仓库。需要人工测试连接时，在管理端配置中心保存后点击「测试连接」，并确认页面只展示密钥配置状态，不展示明文密钥。
+
+### 2.5 推荐启动顺序
+
+mock 模式预生产验收可直接运行:
+
+```sh
+npm run start:local
+```
+
+完整 worker、Redis、PostgreSQL 和可选 MinIO 联调使用:
+
+```sh
+scripts/start-local.sh --full --with-minio
+```
+
+如需单独启动管理端并指定 API target:
+
+```sh
+VITE_API_PROXY_TARGET=http://127.0.0.1:8000 npm --workspace apps/admin-web run dev -- --host 127.0.0.1 --port 5173 --strictPort
+```
+
+## 3. 轻量一键启动
 
 在仓库根目录运行:
 
@@ -44,7 +163,7 @@ scripts/start-local.sh
 
 轻量模式不启动 Docker、PostgreSQL、Redis、Celery worker 或 MinIO，适合本地快速跑通 mock demo。
 
-## 3. 完整 worker 模式
+## 4. 完整 worker 模式
 
 如需调试真实异步 worker、Redis broker 或 PostgreSQL 行为，在仓库根目录运行:
 
@@ -76,7 +195,7 @@ scripts/start-local.sh --full --with-minio
 
 此时会额外启动 MinIO，控制台端口为 `9001`，S3 API 端口为 `9000`。
 
-## 4. 打开页面
+## 5. 打开页面
 
 脚本启动后访问:
 
@@ -98,7 +217,7 @@ apps/wechat-miniapp
 http://127.0.0.1:8000
 ```
 
-## 5. 检查脚本
+## 6. 检查脚本
 
 如果只想检查环境和关键文件是否齐全，不启动服务:
 
@@ -124,11 +243,13 @@ scripts/start-local.sh --full --with-minio --check
 npm --workspace apps/wechat-miniapp run validate:project
 ```
 
-## 6. 人工操作
+## 7. 人工操作
 
 服务启动后，按 [MVP 演示操作](mvp-demo-script.md) 执行小程序和管理端操作。
 
-## 7. 停止服务
+管理端预生产验收按 [管理端预生产验收清单](admin-web-preprod-checklist.md) 逐项执行。
+
+## 8. 停止服务
 
 按 `Ctrl+C` 会停止本脚本启动的 API、worker 和管理端。若 API 或管理端在运行脚本前已经启动，脚本会复用它们，不会在退出时关闭它们。
 
