@@ -40,14 +40,14 @@ npm run start:local
 
 确认:
 
-- API: `http://127.0.0.1:8000`
-- API 文档: `http://127.0.0.1:8000/docs`
+- API: `http://127.0.0.1:8001`
+- API 文档: `http://127.0.0.1:8001/docs`
 - 管理端: `http://localhost:5173/`
 
 健康检查:
 
 ```sh
-curl http://127.0.0.1:8000/healthz
+curl http://127.0.0.1:8001/healthz
 ```
 
 如需停止 Docker 依赖:
@@ -67,7 +67,7 @@ apps/wechat-miniapp
 本地联调时:
 
 - 开启不校验合法域名、web-view、TLS 版本以及 HTTPS 证书。
-- API 地址使用 `http://127.0.0.1:8000`。
+- API 地址使用 `http://127.0.0.1:8001`。
 - 确认 `project.config.json` 里的 AppID 只保留在本地，不提交。
 
 ## 5. 自动验证

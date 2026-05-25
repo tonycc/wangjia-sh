@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 按已确认的 Web 管理端产品方案，分阶段完成运营闭环、任务排查、用户运营、配置中心、登录权限和预生产验收能力。
+**Goal:** 按已确认的 Web 管理端产品方案，分阶段完成运营闭环、任务排查、用户运营、配置中心、登录权限、本地验收和生产准备能力。
 
 **Architecture:** 管理端继续使用 Vue 3 + Element Plus，以 FastAPI OpenAPI 作为唯一 API 契约来源。当前按单租户交付，服务端保留默认租户上下文，后续新增数据、配置、审计和异步任务时避免锁死单租户。
 
@@ -34,7 +34,7 @@
 | 7 | 管理端登录、权限与审计基础 | 已完成 | 从本地 token 过渡到管理员会话 |
 | 8 | 配置中心第一阶段 | 已完成 | 免费额度、渲染策略、运营开关 |
 | 9 | 外部接入配置中心 | 已完成 | AI 供应商和酷家乐配置 |
-| 10 | 预生产验收与发布准备 | 已完成 | 环境、检查清单、端到端验收 |
+| 10 | 本地验收与生产准备 | 已完成 | 环境、检查清单、端到端验收 |
 
 ## 2. 文件与模块边界
 
@@ -798,25 +798,25 @@
 - mock/real 切换需要二次确认。
 - 测试连接结果可追溯。
 
-## 13. Task 10: 预生产验收与发布准备
+## 13. Task 10: 本地验收与生产准备
 
 **状态:** 已完成
 
-**任务级实施计划:** [260525-task-10-preprod-release-readiness-implementation-plan.md](260525-task-10-preprod-release-readiness-implementation-plan.md)
+**任务级实施计划:** [260525-task-10-local-acceptance-production-readiness-implementation-plan.md](260525-task-10-local-acceptance-production-readiness-implementation-plan.md)
 
-**目标:** 让管理端可以进入预生产联调和发布前验收。
+**目标:** 让管理端可以进入本地验收和生产发布准备。
 
 **Files:**
 
 - Modify: `docs/runbooks/local-development.md`
-- Create: `docs/runbooks/admin-web-preprod-checklist.md`
+- Create: `docs/runbooks/admin-web-local-acceptance-checklist.md`
 - Modify: `docs/project-progress.md`
 
 **Steps:**
 
 - [x] Document environment variables for admin API target, admin auth, object storage and provider modes.
-- [x] Add preprod checklist covering login, tasks, leads, users, templates, config and audit.
-- [x] Verify admin web against preprod-like local mode.
+- [x] Add local acceptance checklist covering login, tasks, leads, users, templates, config and audit.
+- [x] Verify admin web against local mode.
 - [x] Run full validation:
 
   ```sh
@@ -835,7 +835,7 @@
 
 **验收标准:**
 
-- 管理端关键页面在预生产配置下可访问。
+- 管理端关键页面在本地配置下可访问。
 - 小程序创建的任务和线索能在管理端闭环查看和处理。
 - 发布前检查清单可直接交给人工验收。
 
