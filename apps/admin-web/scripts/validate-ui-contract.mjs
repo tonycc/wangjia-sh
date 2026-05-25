@@ -25,7 +25,6 @@ const checks = [
     file: "src/api/client.ts",
     required: [
       "ADMIN_SESSION_STORAGE_KEY",
-      "VITE_ADMIN_API_TOKEN",
       "setAdminSessionToken",
       "clearAdminSessionToken",
       "hasAdminCredential",
@@ -169,7 +168,8 @@ const checks = [
   },
   {
     file: "vite.config.ts",
-    required: ["VITE_API_PROXY_TARGET", "proxy", "\"/api\"", "\"/local-storage\""],
+    required: ["VITE_API_PROXY_TARGET", "proxy", "\"/api\""],
+    forbidden: ["\"/local-storage\""],
   },
 ];
 

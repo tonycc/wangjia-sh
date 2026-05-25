@@ -9,7 +9,7 @@ API_DIR="$ROOT_DIR/apps/api"
 api_pid=""
 worker_pid=""
 admin_pid=""
-mode="lite"
+mode="local"
 check_only="false"
 with_minio="false"
 api_host="${AI_INTERIOR_LOCAL_API_HOST:-${API_HOST:-127.0.0.1}}"
@@ -21,17 +21,14 @@ admin_base_url="http://localhost:${admin_port}"
 usage() {
   cat <<'EOF'
 用法:
-  scripts/start-local.sh                         启动轻量本地 demo（默认）
-  scripts/start-local.sh --lite                  启动轻量本地 demo
-  scripts/start-local.sh --full                  启动完整本地服务（PostgreSQL、Redis、worker）
-  scripts/start-local.sh --full --with-minio     完整模式下额外启动 MinIO
-  scripts/start-local.sh --check                 只检查轻量模式所需命令和关键文件
-  scripts/start-local.sh --full --check          只检查完整模式所需命令和关键文件
+  scripts/start-local.sh                         启动本地服务（PostgreSQL、Redis、worker）
+  scripts/start-local.sh --full                  兼容旧命令，等同于默认本地服务
+  scripts/start-local.sh --with-minio            额外启动 MinIO
+  scripts/start-local.sh --check                 只检查本地模式所需命令和关键文件
   scripts/start-local.sh --help                  显示帮助
 
 模式说明:
-  lite: 使用 SQLite、local storage 和 inline mock 渲染队列，不启动 Docker 或 Celery worker。
-  full: 使用 PostgreSQL、Redis 和 Celery worker，保留真实异步 worker 调试路径。
+  local: 使用 PostgreSQL、Redis、Celery worker 和 S3 后端；除酷家乐外不启用运行时 mock/fallback。
 
 启动后:
   API:    http://127.0.0.1:8001
@@ -66,13 +63,14 @@ parse_args() {
   while [ "$#" -gt 0 ]; do
     case "$1" in
       "--lite")
-        mode="lite"
+        printf "%s\n" "轻量 mock 模式已删除；请直接运行 scripts/start-local.sh。" >&2
+        exit 64
         ;;
       "--full")
-        mode="full"
+        mode="local"
         ;;
       "--with-minio")
-        mode="full"
+        mode="local"
         with_minio="true"
         ;;
       "--check")
@@ -90,24 +88,21 @@ parse_args() {
     shift
   done
 
-  if [ "$mode" = "lite" ] && [ "$with_minio" = "true" ]; then
-    printf "%s\n" "--with-minio 只能和 --full 一起使用" >&2
-    exit 64
-  fi
 }
 
 configure_mode() {
-  if [ "$mode" = "lite" ]; then
-    export AI_INTERIOR_DATABASE_URL="${AI_INTERIOR_DATABASE_URL:-sqlite:////private/tmp/wangjia-sh-local-lite.db}"
-    export AI_INTERIOR_RENDER_JOB_QUEUE_BACKEND="${AI_INTERIOR_RENDER_JOB_QUEUE_BACKEND:-inline}"
-    export AI_INTERIOR_OBJECT_STORAGE_BACKEND="${AI_INTERIOR_OBJECT_STORAGE_BACKEND:-local}"
-    export AI_INTERIOR_OBJECT_STORAGE_LOCAL_ROOT="${AI_INTERIOR_OBJECT_STORAGE_LOCAL_ROOT:-/private/tmp/wangjia-sh-local-storage}"
-    export AI_INTERIOR_OBJECT_STORAGE_PUBLIC_BASE_URL="${AI_INTERIOR_OBJECT_STORAGE_PUBLIC_BASE_URL:-${api_base_url}/local-storage}"
-  else
-    export AI_INTERIOR_DATABASE_URL="${AI_INTERIOR_DATABASE_URL:-postgresql+psycopg://ai_interior:ai_interior@localhost:15432/ai_interior}"
-    export AI_INTERIOR_REDIS_URL="${AI_INTERIOR_REDIS_URL:-redis://localhost:6379/0}"
-    export AI_INTERIOR_RENDER_JOB_QUEUE_BACKEND="${AI_INTERIOR_RENDER_JOB_QUEUE_BACKEND:-celery}"
-    export AI_INTERIOR_OBJECT_STORAGE_BACKEND="${AI_INTERIOR_OBJECT_STORAGE_BACKEND:-local}"
+  export AI_INTERIOR_DATABASE_URL="${AI_INTERIOR_DATABASE_URL:-postgresql+psycopg://ai_interior:ai_interior@localhost:15432/ai_interior}"
+  export AI_INTERIOR_REDIS_URL="${AI_INTERIOR_REDIS_URL:-redis://localhost:6379/0}"
+  export AI_INTERIOR_RENDER_JOB_QUEUE_BACKEND="${AI_INTERIOR_RENDER_JOB_QUEUE_BACKEND:-celery}"
+  export AI_INTERIOR_OBJECT_STORAGE_BACKEND="${AI_INTERIOR_OBJECT_STORAGE_BACKEND:-s3}"
+  export AI_INTERIOR_OBJECT_STORAGE_BUCKET="${AI_INTERIOR_OBJECT_STORAGE_BUCKET:-ai-interior-local}"
+
+  if [ "$with_minio" = "true" ]; then
+    export AI_INTERIOR_OBJECT_STORAGE_ENDPOINT_URL="${AI_INTERIOR_OBJECT_STORAGE_ENDPOINT_URL:-http://localhost:9000}"
+    export AI_INTERIOR_OBJECT_STORAGE_REGION="${AI_INTERIOR_OBJECT_STORAGE_REGION:-us-east-1}"
+    export AI_INTERIOR_OBJECT_STORAGE_ACCESS_KEY_ID="${AI_INTERIOR_OBJECT_STORAGE_ACCESS_KEY_ID:-minioadmin}"
+    export AI_INTERIOR_OBJECT_STORAGE_SECRET_ACCESS_KEY="${AI_INTERIOR_OBJECT_STORAGE_SECRET_ACCESS_KEY:-minioadmin}"
+    export AI_INTERIOR_OBJECT_STORAGE_PUBLIC_BASE_URL="${AI_INTERIOR_OBJECT_STORAGE_PUBLIC_BASE_URL:-http://localhost:9000/${AI_INTERIOR_OBJECT_STORAGE_BUCKET}}"
   fi
 }
 
@@ -147,10 +142,8 @@ run_checks() {
   require_file "$ROOT_DIR/apps/admin-web/package.json"
   require_file "$ROOT_DIR/apps/wechat-miniapp/project.config.json"
 
-  if [ "$mode" = "full" ]; then
-    require_command docker
-    require_file "$COMPOSE_FILE"
-  fi
+  require_command docker
+  require_file "$COMPOSE_FILE"
 }
 
 http_ok() {
@@ -181,11 +174,6 @@ EOF
 }
 
 start_docker_dependencies() {
-  if [ "$mode" = "lite" ]; then
-    log "轻量模式跳过 Docker 依赖"
-    return
-  fi
-
   local compose_args=(-f "$COMPOSE_FILE")
   local services=(postgres redis)
 
@@ -199,11 +187,6 @@ start_docker_dependencies() {
 }
 
 start_worker_if_needed() {
-  if [ "$mode" = "lite" ]; then
-    log "轻量模式使用 inline 渲染队列，不启动 Celery worker"
-    return
-  fi
-
   log "启动 Celery worker"
   (
     cd "$API_DIR"
@@ -223,12 +206,10 @@ print_ready_message() {
 按 Ctrl+C 停止本脚本启动的 API、worker 和管理端。
 EOF
 
-  if [ "$mode" = "full" ]; then
-    cat <<'EOF'
+  cat <<'EOF'
 Docker 依赖会继续运行；如需停止依赖，执行:
   docker compose -f infra/docker/docker-compose.local.yml down
 EOF
-  fi
 }
 
 parse_args "$@"

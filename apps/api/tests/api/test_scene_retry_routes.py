@@ -7,6 +7,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.core.config import Settings, get_settings
 from app.db import models as db_models
 from app.db.base import Base
 from app.db.session import get_db_session
@@ -15,7 +16,9 @@ from app.domains.quotas.service import QuotaService
 from app.domains.rendering.router import get_render_job_service
 from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
 from app.domains.rendering.service import RenderJobService
+from app.domains.users.router import get_wechat_client
 from app.integrations.kujiale.mock import MockKujialeAdapter
+from app.integrations.wechat.client import WechatLoginIdentity, WechatPhoneIdentity
 from app.main import app
 
 
@@ -25,6 +28,14 @@ class FakeRenderJobQueue:
 
     def enqueue_render_job(self, job_id: str) -> None:
         self.enqueued_job_ids.append(job_id)
+
+
+class FakeWechatClient:
+    def exchange_login_code(self, code: str) -> WechatLoginIdentity:
+        return WechatLoginIdentity(openid=code)
+
+    def exchange_phone_code(self, code: str) -> WechatPhoneIdentity:
+        return WechatPhoneIdentity(phone="13800000000")
 
 
 @dataclass
@@ -68,7 +79,12 @@ def context() -> Generator[SceneRetryApiContext, None, None]:
             session.close()
 
     app.dependency_overrides[get_db_session] = override_db_session
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        admin_local_username="local-admin",
+        admin_local_password="local-admin-password"
+    )
     app.dependency_overrides[get_render_job_service] = override_render_job_service
+    app.dependency_overrides[get_wechat_client] = lambda: FakeWechatClient()
     try:
         yield SceneRetryApiContext(
             client=TestClient(app),
@@ -81,8 +97,8 @@ def context() -> Generator[SceneRetryApiContext, None, None]:
 
 def login(client: TestClient) -> dict:
     response = client.post(
-        "/api/v1/auth/mock-wechat-login",
-        json={"openid": "mock-openid-scene-retry-route-001"},
+        "/api/v1/auth/wechat-login",
+        json={"code": "wechat-openid-scene-retry-route-001"},
     )
     assert response.status_code == 200
     return response.json()
@@ -92,8 +108,13 @@ def user_auth_headers(session: dict) -> dict[str, str]:
     return {"Authorization": f"Bearer {session['session_token']}"}
 
 
-def admin_auth_headers() -> dict[str, str]:
-    return {"Authorization": "Bearer local-admin-token"}
+def admin_auth_headers(client: TestClient) -> dict[str, str]:
+    response = client.post(
+        "/api/v1/admin/auth/login",
+        json={"username": "local-admin", "password": "local-admin-password"},
+    )
+    assert response.status_code == 200
+    return {"Authorization": f"Bearer {response.json()['session_token']}"}
 
 
 def create_render_job(client: TestClient, session: dict) -> dict:
@@ -141,7 +162,7 @@ def test_admin_render_jobs_list_returns_created_jobs(context: SceneRetryApiConte
 
     response = context.client.get(
         "/api/v1/admin/render-jobs",
-        headers=admin_auth_headers(),
+        headers=admin_auth_headers(context.client),
     )
 
     assert response.status_code == 200
@@ -157,7 +178,7 @@ def test_retry_failed_scene_route_resets_scene_and_enqueues_job(
 
     response = context.client.post(
         f"/api/v1/admin/render-scenes/{failed_scene_id}/retry",
-        headers=admin_auth_headers(),
+        headers=admin_auth_headers(context.client),
     )
 
     assert response.status_code == 200
@@ -178,11 +199,11 @@ def test_retry_failed_scene_route_returns_404_or_409(
 
     unknown_response = context.client.post(
         "/api/v1/admin/render-scenes/not-found/retry",
-        headers=admin_auth_headers(),
+        headers=admin_auth_headers(context.client),
     )
     non_failed_response = context.client.post(
         f"/api/v1/admin/render-scenes/{pending_scene_id}/retry",
-        headers=admin_auth_headers(),
+        headers=admin_auth_headers(context.client),
     )
 
     assert unknown_response.status_code == 404

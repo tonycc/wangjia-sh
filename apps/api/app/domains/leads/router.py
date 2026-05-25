@@ -100,7 +100,6 @@ def update_admin_lead(
                 "status": request.status,
                 "has_follow_up_note": request.follow_up_note is not None,
             },
-            allow_missing_admin_user=admin.is_token_fallback,
         )
         db_session.commit()
         return updated

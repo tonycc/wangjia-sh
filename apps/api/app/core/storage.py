@@ -35,13 +35,6 @@ def normalize_storage_path(path: str) -> str:
 
 def build_storage(settings: Any, s3_client: Any | None = None) -> Storage:
     backend = settings.object_storage_backend
-    if backend == "local":
-        from app.core.storage_local import LocalStorage
-
-        return LocalStorage(
-            root=settings.object_storage_local_root,
-            public_base_url=settings.object_storage_public_base_url,
-        )
     if backend == "s3":
         from app.core.storage_s3 import S3Storage
 
@@ -50,6 +43,7 @@ def build_storage(settings: Any, s3_client: Any | None = None) -> Storage:
             bucket=settings.object_storage_bucket,
             client=s3_client,
             endpoint_url=settings.object_storage_endpoint_url,
+            public_base_url=settings.object_storage_public_base_url,
             region=settings.object_storage_region,
             secret_access_key=settings.object_storage_secret_access_key,
         )

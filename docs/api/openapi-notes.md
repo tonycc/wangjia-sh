@@ -43,8 +43,8 @@ npm --workspace packages/api-client run typecheck
 
 用户与额度:
 
-- `POST /api/v1/auth/mock-wechat-login`
-- `POST /api/v1/users/me/phone`
+- `POST /api/v1/auth/wechat-login`
+- `POST /api/v1/users/me/phone/wechat`
 - `GET /api/v1/quotas/me/today`
 - `GET /api/v1/admin/users`
 

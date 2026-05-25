@@ -5,7 +5,6 @@ from sqlalchemy.orm import Session
 
 from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db import models as db_models
-from app.domains.admin.auth import hash_password
 
 
 class AdminAuditService:
@@ -20,23 +19,9 @@ class AdminAuditService:
         target_id: str,
         metadata: dict[str, Any] | None = None,
         tenant_id: str = DEFAULT_TENANT_ID,
-        allow_missing_admin_user: bool = False,
     ) -> db_models.AdminAuditEvent:
         if self.db_session.get(db_models.AdminUser, admin_user_id) is None:
-            if not allow_missing_admin_user:
-                raise ValueError(f"Unknown admin user: {admin_user_id}")
-            self.db_session.add(
-                db_models.AdminUser(
-                    id=admin_user_id,
-                    tenant_id=tenant_id,
-                    username=f"{admin_user_id}-audit-placeholder",
-                    password_hash=hash_password("token-fallback-disabled"),
-                    display_name="固定管理端 Token",
-                    role="super-admin",
-                    active=False,
-                )
-            )
-            self.db_session.flush()
+            raise ValueError(f"Unknown admin user: {admin_user_id}")
 
         event = db_models.AdminAuditEvent(
             id=str(uuid4()),

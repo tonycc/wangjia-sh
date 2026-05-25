@@ -1,4 +1,4 @@
-from typing import Annotated, Literal
+from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException, status
 from sqlalchemy.orm import Session
@@ -8,20 +8,14 @@ from app.db.session import get_db_session
 from app.domains.admin.auth import (
     AdminPrincipal,
     ensure_admin_has_role,
-    principal_from_token_fallback,
     resolve_admin_session,
 )
 
-SessionTokenKind = Literal["mock", "wechat"]
-
-SESSION_TOKEN_PREFIXES: dict[SessionTokenKind, str] = {
-    "mock": "mock-session",
-    "wechat": "wechat-session",
-}
+SESSION_TOKEN_PREFIX = "wechat-session"
 
 
-def create_session_token(user_id: str, token_kind: SessionTokenKind) -> str:
-    return f"{SESSION_TOKEN_PREFIXES[token_kind]}:{user_id}"
+def create_session_token(user_id: str) -> str:
+    return f"{SESSION_TOKEN_PREFIX}:{user_id}"
 
 
 def get_current_user_id(
@@ -31,10 +25,9 @@ def get_current_user_id(
     if token is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
 
-    for prefix in SESSION_TOKEN_PREFIXES.values():
-        marker = f"{prefix}:"
-        if token.startswith(marker) and token.removeprefix(marker):
-            return token.removeprefix(marker)
+    marker = f"{SESSION_TOKEN_PREFIX}:"
+    if token.startswith(marker) and token.removeprefix(marker):
+        return token.removeprefix(marker)
 
     raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
 
@@ -49,8 +42,6 @@ def require_admin_token(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
 
     principal = resolve_admin_session(db_session, token)
-    if principal is None:
-        principal = principal_from_token_fallback(settings, token)
     if principal is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
 

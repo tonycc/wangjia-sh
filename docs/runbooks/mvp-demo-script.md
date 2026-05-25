@@ -5,8 +5,8 @@
 ## 1. 小程序操作
 
 1. 打开微信开发者工具中的小程序首页。
-2. 点击“模拟微信登录”。
-3. 在手机号绑定页输入或保留 `13800000000`，点击完成绑定。
+2. 勾选协议后点击微信快捷登录。
+3. 在手机号绑定页点击微信手机号授权。
 4. 在户型搜索页保留默认城市和小区，点击搜索户型。
 5. 选择任意户型。
 6. 选择任意风格模板。
@@ -15,16 +15,12 @@
 
 ## 2. 如果等待页没有出结果
 
-当前本地 API 创建渲染任务时使用 Noop 队列边界。如果等待页没有自动进入结果页，用上一步记录的 `jobId` 手动触发一次模拟渲染。
+当前本地链路必须由 Celery worker 调用真实 AI 供应商并写入 S3 兼容对象存储。如果等待页没有自动进入结果页，优先检查:
 
-另开一个终端运行:
-
-```sh
-cd apps/api
-uv run python -c "from app.core.config import get_settings; from app.core.storage import build_storage; from app.db.session import SessionLocal; from app.domains.rendering.pipeline import RenderPipeline; from app.integrations.ai_render.mock import MockAiRenderAdapter; session = SessionLocal(); RenderPipeline(db_session=session, renderer=MockAiRenderAdapter(), storage=build_storage(get_settings())).run('<替换为 jobId>'); session.close()"
-```
-
-回到小程序等待页，点击刷新或等待下一次轮询。
+1. Celery worker 是否仍在运行。
+2. `AI_INTERIOR_OPENAI_API_KEY`、`AI_INTERIOR_OPENAI_BASE_URL` 和图片模型配置是否正确。
+3. S3 bucket、endpoint、访问密钥和公开访问地址是否正确。
+4. 管理端渲染任务详情中的失败原因。
 
 ## 3. 提交线索
 
@@ -51,7 +47,7 @@ http://localhost:5173/
 
 ## 5. 本次演示通过标准
 
-- 小程序可以完成登录、绑定手机号、搜索户型、选择风格、创建渲染任务。
+- 小程序可以完成微信登录、手机号授权、搜索户型、选择风格、创建渲染任务。
 - 小程序可以进入结果页。
 - 小程序可以提交咨询线索。
 - 管理端可以看到刚提交的线索。

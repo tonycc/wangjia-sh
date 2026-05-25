@@ -3,7 +3,7 @@
     <div class="ops-toolbar">
       <div>
         <h1 class="page-title">渲染策略配置</h1>
-        <div class="page-subtitle">控制队列模式、AI 渲染模式和任务过期节奏，保存前会进行二次确认。</div>
+        <div class="page-subtitle">查看真实渲染依赖并配置任务过期节奏，保存前会进行二次确认。</div>
       </div>
       <div class="filter-bar">
         <el-button @click="goConfig('/config/quota')">免费额度</el-button>
@@ -23,10 +23,10 @@
       </div>
       <el-form label-position="top" class="config-form">
         <el-form-item label="任务队列后端">
-          <el-segmented v-model="form.render_job_queue_backend" :options="queueOptions" />
+          <el-tag type="success" effect="plain">{{ form.render_job_queue_backend }}</el-tag>
         </el-form-item>
         <el-form-item label="AI 渲染模式">
-          <el-segmented v-model="form.ai_renderer_mode" :options="rendererOptions" />
+          <el-tag type="success" effect="plain">{{ form.ai_renderer_mode }}</el-tag>
         </el-form-item>
         <el-form-item label="任务过期分钟数">
           <el-input-number v-model="form.render_job_expire_after_minutes" :min="5" :max="240" controls-position="right" />
@@ -64,13 +64,11 @@ const config = ref<AdminRenderingConfig | null>(null);
 const loading = ref(false);
 const saving = ref(false);
 const errorMessage = ref("");
-const queueOptions = ["noop", "inline", "celery"];
-const rendererOptions = ["mock", "openai"];
 const form = reactive({
-  ai_renderer_mode: "mock" as AdminRenderingConfig["ai_renderer_mode"],
+  ai_renderer_mode: "openai" as AdminRenderingConfig["ai_renderer_mode"],
   render_job_expire_after_minutes: 30,
   render_job_expiry_check_interval_seconds: 300,
-  render_job_queue_backend: "noop" as AdminRenderingConfig["render_job_queue_backend"],
+  render_job_queue_backend: "celery" as AdminRenderingConfig["render_job_queue_backend"],
 });
 
 function syncForm(nextConfig: AdminRenderingConfig): void {

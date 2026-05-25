@@ -2,8 +2,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-RenderJobQueueBackend = Literal["noop", "inline", "celery"]
-AiRendererMode = Literal["mock", "openai"]
+RenderJobQueueBackend = Literal["celery"]
+AiRendererMode = Literal["openai"]
 OpenAIImageOutputFormat = Literal["jpeg", "png", "webp"]
 KujialeMode = Literal["mock", "real"]
 

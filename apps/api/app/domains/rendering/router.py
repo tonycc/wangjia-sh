@@ -20,7 +20,6 @@ from app.domains.rendering.schemas import (
     RetryRenderSceneResponse,
 )
 from app.domains.rendering.service import (
-    NoopRenderJobQueue,
     RenderJobNotFoundError,
     RenderJobQueue,
     RenderJobService,
@@ -35,15 +34,9 @@ router = APIRouter(tags=["rendering"])
 
 
 def build_render_job_queue(settings: Settings) -> RenderJobQueue:
-    if settings.render_job_queue_backend == "inline":
-        from app.workers.tasks import InlineRenderJobQueue
+    from app.workers.tasks import CeleryRenderJobQueue
 
-        return InlineRenderJobQueue(settings=settings)
-    if settings.render_job_queue_backend == "celery":
-        from app.workers.tasks import CeleryRenderJobQueue
-
-        return CeleryRenderJobQueue()
-    return NoopRenderJobQueue()
+    return CeleryRenderJobQueue()
 
 
 def get_render_job_service(
@@ -160,7 +153,6 @@ def retry_render_scene(
             target_type="render_scene",
             target_id=scene_id,
             metadata={"retry_count": response.retry_count},
-            allow_missing_admin_user=admin.is_token_fallback,
         )
         db_session.commit()
         if scene is not None:

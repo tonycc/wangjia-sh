@@ -14,7 +14,10 @@ from app.db.session import get_db_session
 from app.domains.admin.audit import AdminAuditService
 from app.domains.admin.auth import hash_password
 from app.domains.rendering.schemas import RenderSceneStatus
+from app.domains.users.router import get_wechat_client
+from app.integrations.wechat.client import WechatLoginIdentity, WechatPhoneIdentity
 from app.main import app
+from app.workers import tasks as worker_tasks
 from tests.api.test_lead_routes import create_render_job, submit_lead
 from tests.api.test_scene_retry_routes import mark_first_scene_failed
 
@@ -23,6 +26,14 @@ from tests.api.test_scene_retry_routes import mark_first_scene_failed
 class AdminAuthRouteContext:
     client: TestClient
     session_factory: Callable[[], Session]
+
+
+class FakeWechatClient:
+    def exchange_login_code(self, code: str) -> WechatLoginIdentity:
+        return WechatLoginIdentity(openid=code)
+
+    def exchange_phone_code(self, code: str) -> WechatPhoneIdentity:
+        return WechatPhoneIdentity(phone="13800000000")
 
 
 @pytest.fixture
@@ -42,18 +53,21 @@ def context() -> Generator[AdminAuthRouteContext, None, None]:
         finally:
             session.close()
 
+    original_delay = worker_tasks.process_render_job.delay
+    worker_tasks.process_render_job.delay = lambda job_id: None
     app.dependency_overrides[get_db_session] = override_db_session
     app.dependency_overrides[get_settings] = lambda: Settings(
-        admin_api_token=None,
         admin_local_username="local-admin",
         admin_local_password="local-admin-password",
     )
+    app.dependency_overrides[get_wechat_client] = lambda: FakeWechatClient()
     try:
         yield AdminAuthRouteContext(
             client=TestClient(app),
             session_factory=session_factory,
         )
     finally:
+        worker_tasks.process_render_job.delay = original_delay
         app.dependency_overrides.clear()
 
 
@@ -70,10 +84,10 @@ def admin_login_headers(
     return {"Authorization": f"Bearer {response.json()['session_token']}"}
 
 
-def mock_user_login(client: TestClient, openid: str = "mock-openid-admin-auth") -> dict:
+def wechat_user_login(client: TestClient, openid: str = "wechat-openid-admin-auth") -> dict:
     response = client.post(
-        "/api/v1/auth/mock-wechat-login",
-        json={"openid": openid},
+        "/api/v1/auth/wechat-login",
+        json={"code": openid},
     )
     assert response.status_code == 200
     return response.json()
@@ -114,7 +128,6 @@ def test_admin_login_rejects_invalid_password(context: AdminAuthRouteContext) ->
 
 def test_admin_login_requires_explicit_local_password(context: AdminAuthRouteContext) -> None:
     app.dependency_overrides[get_settings] = lambda: Settings(
-        admin_api_token=None,
         admin_local_username="local-admin",
         admin_local_password=None,
     )
@@ -144,7 +157,7 @@ def test_read_only_admin_can_access_read_routes_but_not_high_risk_routes(
         session.commit()
 
     headers = admin_login_headers(context.client, "readonly", "local-admin-password")
-    user_session = mock_user_login(context.client)
+    user_session = wechat_user_login(context.client)
     job = create_render_job(context.client, user_session)
     lead = submit_lead(context.client, user_session, job["id"])
     failed_scene_id, _ = mark_first_scene_failed(context.session_factory, job["id"])
@@ -174,7 +187,7 @@ def test_read_only_admin_can_access_read_routes_but_not_high_risk_routes(
 def test_role_authorized_high_risk_routes_write_audit_events(
     context: AdminAuthRouteContext,
 ) -> None:
-    user_session = mock_user_login(context.client)
+    user_session = wechat_user_login(context.client)
     job = create_render_job(context.client, user_session)
     lead = submit_lead(context.client, user_session, job["id"])
     failed_scene_id, _ = mark_first_scene_failed(context.session_factory, job["id"])
@@ -212,37 +225,11 @@ def test_role_authorized_high_risk_routes_write_audit_events(
     assert [event.tenant_id for event in events] == ["system_default"] * 3
 
 
-def test_fallback_audit_placeholder_does_not_block_local_admin_login(
-    context: AdminAuthRouteContext,
-) -> None:
-    app.dependency_overrides[get_settings] = lambda: Settings(
-        admin_api_token="local-admin-token",
-        admin_local_username="local-admin",
-        admin_local_password="local-admin-password",
-    )
-    user_session = mock_user_login(context.client, "mock-openid-admin-auth-fallback")
-    job = create_render_job(context.client, user_session)
-    lead = submit_lead(context.client, user_session, job["id"])
-
-    update_response = context.client.patch(
-        f"/api/v1/admin/leads/{lead['id']}",
-        headers={"Authorization": "Bearer local-admin-token"},
-        json={"status": "contacted"},
-    )
-    login_response = context.client.post(
-        "/api/v1/admin/auth/login",
-        json={"username": "local-admin", "password": "local-admin-password"},
-    )
-
-    assert update_response.status_code == 200
-    assert login_response.status_code == 200
-
-
 def test_audit_failure_rolls_back_high_risk_route_changes(
     context: AdminAuthRouteContext,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    user_session = mock_user_login(context.client, "mock-openid-admin-auth-audit-failure")
+    user_session = wechat_user_login(context.client, "wechat-openid-admin-auth-audit-failure")
     job = create_render_job(context.client, user_session)
     lead = submit_lead(context.client, user_session, job["id"])
     failed_scene_id, _ = mark_first_scene_failed(context.session_factory, job["id"])

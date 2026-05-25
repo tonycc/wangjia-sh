@@ -6,10 +6,22 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.core.config import Settings, get_settings
 from app.db.base import Base
 from app.db.session import get_db_session
 from app.domains.rendering.schemas import RenderJobStatus
+from app.domains.users.router import get_wechat_client
+from app.integrations.wechat.client import WechatLoginIdentity, WechatPhoneIdentity
 from app.main import app
+from app.workers import tasks as worker_tasks
+
+
+class FakeWechatClient:
+    def exchange_login_code(self, code: str) -> WechatLoginIdentity:
+        return WechatLoginIdentity(openid=code)
+
+    def exchange_phone_code(self, code: str) -> WechatPhoneIdentity:
+        return WechatPhoneIdentity(phone="13800000000")
 
 
 @pytest.fixture
@@ -29,17 +41,24 @@ def client() -> Generator[TestClient, None, None]:
         finally:
             session.close()
 
+    original_delay = worker_tasks.process_render_job.delay
+    worker_tasks.process_render_job.delay = lambda job_id: None
     app.dependency_overrides[get_db_session] = override_db_session
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        admin_local_password="local-admin-password"
+    )
+    app.dependency_overrides[get_wechat_client] = lambda: FakeWechatClient()
     try:
         yield TestClient(app)
     finally:
+        worker_tasks.process_render_job.delay = original_delay
         app.dependency_overrides.clear()
 
 
-def login(client: TestClient, openid: str = "mock-openid-user-jobs-001") -> dict:
+def login(client: TestClient, openid: str = "wechat-openid-user-jobs-001") -> dict:
     response = client.post(
-        "/api/v1/auth/mock-wechat-login",
-        json={"openid": openid},
+        "/api/v1/auth/wechat-login",
+        json={"code": openid},
     )
     assert response.status_code == 200
     return response.json()
@@ -66,7 +85,7 @@ def create_render_job(
     return response.json()
 
 
-def test_list_user_render_jobs_requires_mock_user_header(client: TestClient) -> None:
+def test_list_user_render_jobs_requires_wechat_session(client: TestClient) -> None:
     response = client.get("/api/v1/users/me/render-jobs")
 
     assert response.status_code == 401
@@ -103,8 +122,8 @@ def test_list_user_render_jobs_returns_current_user_jobs(
 def test_list_user_render_jobs_does_not_return_other_users_jobs(
     client: TestClient,
 ) -> None:
-    user_a = login(client, "mock-openid-user-jobs-a")
-    user_b = login(client, "mock-openid-user-jobs-b")
+    user_a = login(client, "wechat-openid-user-jobs-a")
+    user_b = login(client, "wechat-openid-user-jobs-b")
     user_a_job = create_render_job(client, user_a)
     user_b_job = create_render_job(client, user_b)
 

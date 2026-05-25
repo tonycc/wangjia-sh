@@ -167,7 +167,6 @@ if (!existsSync(envConfigPath)) {
   const envConfig = readText(envConfigPath);
   for (const field of [
     "apiBaseUrl",
-    "wechatAuthMode",
     "pollingIntervalMs",
     "renderWaitBudgetMs",
     "subscribeMessageEnabled",
@@ -176,9 +175,6 @@ if (!existsSync(envConfigPath)) {
     if (!envConfig.includes(field)) {
       errors.push(`config/env.ts: 缺少环境配置字段 ${field}`);
     }
-  }
-  if (!envConfig.includes('wechatAuthMode: "mock"')) {
-    errors.push("config/env.ts: 本地默认登录模式必须使用 mock，避免开发环境误调真实微信登录接口");
   }
 }
 

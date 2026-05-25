@@ -47,47 +47,6 @@
         }
       }
     },
-    "/api/v1/auth/mock-wechat-login": {
-      "post": {
-        "tags": [
-          "users"
-        ],
-        "summary": "Mock Wechat Login",
-        "operationId": "mock_wechat_login_api_v1_auth_mock_wechat_login_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MockWechatLoginRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthSession"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/auth/wechat-login": {
       "post": {
         "tags": [
@@ -112,65 +71,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AuthSession"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/users/me/phone": {
-      "post": {
-        "tags": [
-          "users"
-        ],
-        "summary": "Bind Phone",
-        "operationId": "bind_phone_api_v1_users_me_phone_post",
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BindPhoneRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CurrentUser"
                 }
               }
             }
@@ -2072,10 +1972,7 @@
         "properties": {
           "ai_renderer_mode": {
             "type": "string",
-            "enum": [
-              "mock",
-              "openai"
-            ],
+            "const": "openai",
             "title": "Ai Renderer Mode"
           },
           "openai_base_url": {
@@ -2324,19 +2221,12 @@
         "properties": {
           "render_job_queue_backend": {
             "type": "string",
-            "enum": [
-              "noop",
-              "inline",
-              "celery"
-            ],
+            "const": "celery",
             "title": "Render Job Queue Backend"
           },
           "ai_renderer_mode": {
             "type": "string",
-            "enum": [
-              "mock",
-              "openai"
-            ],
+            "const": "openai",
             "title": "Ai Renderer Mode"
           },
           "render_job_expire_after_minutes": {
@@ -2435,23 +2325,6 @@
           "session_token"
         ],
         "title": "AuthSession"
-      },
-      "BindPhoneRequest": {
-        "properties": {
-          "phone": {
-            "type": "string",
-            "pattern": "^1\\d{10}$",
-            "title": "Phone",
-            "examples": [
-              "13800000000"
-            ]
-          }
-        },
-        "type": "object",
-        "required": [
-          "phone"
-        ],
-        "title": "BindPhoneRequest"
       },
       "ConsultLead": {
         "properties": {
@@ -2914,23 +2787,6 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
-      },
-      "MockWechatLoginRequest": {
-        "properties": {
-          "openid": {
-            "type": "string",
-            "minLength": 1,
-            "title": "Openid",
-            "examples": [
-              "mock-openid-001"
-            ]
-          }
-        },
-        "type": "object",
-        "required": [
-          "openid"
-        ],
-        "title": "MockWechatLoginRequest"
       },
       "ProviderConnectionTestResult": {
         "properties": {
@@ -3493,10 +3349,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "mock",
-                  "openai"
-                ]
+                "const": "openai"
               },
               {
                 "type": "null"
@@ -3695,11 +3548,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "noop",
-                  "inline",
-                  "celery"
-                ]
+                "const": "celery"
               },
               {
                 "type": "null"
@@ -3711,10 +3560,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "mock",
-                  "openai"
-                ]
+                "const": "openai"
               },
               {
                 "type": "null"

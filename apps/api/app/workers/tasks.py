@@ -11,12 +11,10 @@ from app.domains.quotas.service import QuotaService
 from app.domains.rendering.pipeline import RenderPipeline
 from app.domains.rendering.quality import BasicQualityChecker
 from app.domains.rendering.service import (
-    NoopRenderJobQueue,
     RenderJobService,
     get_render_done_notification_context,
 )
 from app.integrations.ai_render.base import AiRenderAdapter
-from app.integrations.ai_render.mock import MockAiRenderAdapter
 from app.integrations.ai_render.openai_images import OpenAIImagesRenderAdapter
 from app.integrations.ai_render.token_plan_images import TokenPlanImagesRenderAdapter
 from app.integrations.kujiale.mock import MockKujialeAdapter
@@ -42,31 +40,27 @@ def build_subscribe_message_client(settings) -> WechatSubscribeMessageClient | N
 
 
 def build_ai_renderer(settings) -> AiRenderAdapter:
-    if settings.ai_renderer_mode == "mock":
-        return MockAiRenderAdapter()
-    if settings.ai_renderer_mode == "openai":
-        if not settings.openai_api_key:
-            raise RuntimeError("AI_INTERIOR_OPENAI_API_KEY is required for openai renderer")
-        if is_token_plan_base_url(settings.openai_base_url):
-            return TokenPlanImagesRenderAdapter(
-                api_key=settings.openai_api_key,
-                endpoint_url=TokenPlanImagesRenderAdapter.endpoint_from_compatible_base_url(
-                    settings.openai_base_url
-                ),
-                model=settings.openai_image_model,
-                size=settings.openai_image_size,
-                timeout_seconds=settings.openai_request_timeout_seconds,
-            )
-        return OpenAIImagesRenderAdapter(
+    if not settings.openai_api_key:
+        raise RuntimeError("AI_INTERIOR_OPENAI_API_KEY is required for openai renderer")
+    if is_token_plan_base_url(settings.openai_base_url):
+        return TokenPlanImagesRenderAdapter(
             api_key=settings.openai_api_key,
-            base_url=settings.openai_base_url,
+            endpoint_url=TokenPlanImagesRenderAdapter.endpoint_from_compatible_base_url(
+                settings.openai_base_url
+            ),
             model=settings.openai_image_model,
             size=settings.openai_image_size,
-            quality=settings.openai_image_quality,
-            output_format=settings.openai_image_output_format,
             timeout_seconds=settings.openai_request_timeout_seconds,
         )
-    raise RuntimeError(f"unsupported ai renderer mode: {settings.ai_renderer_mode}")
+    return OpenAIImagesRenderAdapter(
+        api_key=settings.openai_api_key,
+        base_url=settings.openai_base_url,
+        model=settings.openai_image_model,
+        size=settings.openai_image_size,
+        quality=settings.openai_image_quality,
+        output_format=settings.openai_image_output_format,
+        timeout_seconds=settings.openai_request_timeout_seconds,
+    )
 
 
 def is_token_plan_base_url(base_url: str) -> bool:
@@ -153,7 +147,7 @@ def expire_stale_render_jobs() -> int:
                 db_session=db_session,
                 daily_limit=settings.daily_free_quota,
             ),
-            queue=NoopRenderJobQueue(),
+            queue=CeleryRenderJobQueue(),
         ).expire_stale_jobs(
             now=datetime.now(UTC),
             expire_after_minutes=settings.render_job_expire_after_minutes,
@@ -167,11 +161,3 @@ def expire_stale_render_jobs() -> int:
 class CeleryRenderJobQueue:
     def enqueue_render_job(self, job_id: str) -> None:
         process_render_job.delay(job_id)
-
-
-class InlineRenderJobQueue:
-    def __init__(self, settings) -> None:
-        self.settings = settings
-
-    def enqueue_render_job(self, job_id: str) -> None:
-        _run_render_job_pipeline(job_id=job_id, settings=self.settings)

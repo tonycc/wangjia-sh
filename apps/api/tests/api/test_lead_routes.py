@@ -6,9 +6,21 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.core.config import Settings, get_settings
 from app.db.base import Base
 from app.db.session import get_db_session
+from app.domains.users.router import get_wechat_client
+from app.integrations.wechat.client import WechatLoginIdentity, WechatPhoneIdentity
 from app.main import app
+from app.workers import tasks as worker_tasks
+
+
+class FakeWechatClient:
+    def exchange_login_code(self, code: str) -> WechatLoginIdentity:
+        return WechatLoginIdentity(openid=code)
+
+    def exchange_phone_code(self, code: str) -> WechatPhoneIdentity:
+        return WechatPhoneIdentity(phone="13800000000")
 
 
 @pytest.fixture
@@ -28,17 +40,25 @@ def client() -> Generator[TestClient, None, None]:
         finally:
             session.close()
 
+    original_delay = worker_tasks.process_render_job.delay
+    worker_tasks.process_render_job.delay = lambda job_id: None
     app.dependency_overrides[get_db_session] = override_db_session
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        admin_local_username="local-admin",
+        admin_local_password="local-admin-password"
+    )
+    app.dependency_overrides[get_wechat_client] = lambda: FakeWechatClient()
     try:
         yield TestClient(app)
     finally:
+        worker_tasks.process_render_job.delay = original_delay
         app.dependency_overrides.clear()
 
 
-def login(client: TestClient, openid: str = "mock-openid-lead-route-001") -> dict:
+def login(client: TestClient, openid: str = "wechat-openid-lead-route-001") -> dict:
     response = client.post(
-        "/api/v1/auth/mock-wechat-login",
-        json={"openid": openid},
+        "/api/v1/auth/wechat-login",
+        json={"code": openid},
     )
     assert response.status_code == 200
     return response.json()
@@ -48,8 +68,13 @@ def user_auth_headers(session: dict) -> dict[str, str]:
     return {"Authorization": f"Bearer {session['session_token']}"}
 
 
-def admin_auth_headers() -> dict[str, str]:
-    return {"Authorization": "Bearer local-admin-token"}
+def admin_auth_headers(client: TestClient) -> dict[str, str]:
+    response = client.post(
+        "/api/v1/admin/auth/login",
+        json={"username": "local-admin", "password": "local-admin-password"},
+    )
+    assert response.status_code == 200
+    return {"Authorization": f"Bearer {response.json()['session_token']}"}
 
 
 def create_render_job(client: TestClient, session: dict) -> dict:
@@ -87,7 +112,7 @@ def test_create_lead_route_persists_links_and_admin_list_returns_it(
     job = create_render_job(client, session)
 
     lead = submit_lead(client, session, job["id"])
-    list_response = client.get("/api/v1/admin/leads", headers=admin_auth_headers())
+    list_response = client.get("/api/v1/admin/leads", headers=admin_auth_headers(client))
 
     assert lead["user_id"] == session["user_id"]
     assert lead["render_job_id"] == job["id"]
@@ -112,7 +137,7 @@ def test_get_admin_lead_route_returns_detail_and_followups(
 
     detail_response = client.get(
         f"/api/v1/admin/leads/{lead['id']}",
-        headers=admin_auth_headers(),
+        headers=admin_auth_headers(client),
     )
 
     assert detail_response.status_code == 200
@@ -131,7 +156,7 @@ def test_patch_admin_lead_route_updates_status_and_adds_followup(
 
     update_response = client.patch(
         f"/api/v1/admin/leads/{lead['id']}",
-        headers=admin_auth_headers(),
+        headers=admin_auth_headers(client),
         json={
             "status": "contacted",
             "follow_up_note": "已电话联系，用户希望周末回访",
@@ -144,7 +169,7 @@ def test_patch_admin_lead_route_updates_status_and_adds_followup(
     assert updated["phone"] == "138****0000"
     assert len(updated["followups"]) == 1
     assert updated["followups"][0]["tenant_id"] == "system_default"
-    assert updated["followups"][0]["operator_id"] == "local-admin"
+    assert updated["followups"][0]["operator_id"] == "admin-local"
     assert updated["followups"][0]["status"] == "contacted"
     assert updated["followups"][0]["note"] == "已电话联系，用户希望周末回访"
 
@@ -156,7 +181,7 @@ def test_patch_admin_lead_route_rejects_invalid_status(client: TestClient) -> No
 
     response = client.patch(
         f"/api/v1/admin/leads/{lead['id']}",
-        headers=admin_auth_headers(),
+        headers=admin_auth_headers(client),
         json={"status": "pending"},
     )
 
@@ -181,12 +206,12 @@ def test_patch_admin_lead_route_rejects_empty_updates(
 
     response = client.patch(
         f"/api/v1/admin/leads/{lead['id']}",
-        headers=admin_auth_headers(),
+        headers=admin_auth_headers(client),
         json=payload,
     )
     detail_response = client.get(
         f"/api/v1/admin/leads/{lead['id']}",
-        headers=admin_auth_headers(),
+        headers=admin_auth_headers(client),
     )
 
     assert response.status_code == 422
@@ -205,11 +230,11 @@ def test_admin_lead_detail_and_update_routes_return_404_for_unknown_lead(
 ) -> None:
     detail_response = client.get(
         "/api/v1/admin/leads/not-found",
-        headers=admin_auth_headers(),
+        headers=admin_auth_headers(client),
     )
     update_response = client.patch(
         "/api/v1/admin/leads/not-found",
-        headers=admin_auth_headers(),
+        headers=admin_auth_headers(client),
         json={"status": "contacted"},
     )
 
@@ -225,7 +250,7 @@ def test_create_lead_route_is_idempotent_for_same_user_and_job(
 
     first_lead = submit_lead(client, session, job["id"])
     second_lead = submit_lead(client, session, job["id"])
-    list_response = client.get("/api/v1/admin/leads", headers=admin_auth_headers())
+    list_response = client.get("/api/v1/admin/leads", headers=admin_auth_headers(client))
     leads_for_job = [
         lead for lead in list_response.json() if lead["render_job_id"] == job["id"]
     ]
@@ -237,7 +262,7 @@ def test_create_lead_route_is_idempotent_for_same_user_and_job(
     assert len(leads_for_job) == 1
 
 
-def test_create_lead_route_requires_mock_user_header(client: TestClient) -> None:
+def test_create_lead_route_requires_wechat_session(client: TestClient) -> None:
     response = client.post(
         "/api/v1/render-jobs/not-found/leads",
         json={
@@ -251,7 +276,7 @@ def test_create_lead_route_requires_mock_user_header(client: TestClient) -> None
     assert response.status_code == 401
 
 
-def test_create_lead_route_rejects_forged_mock_user_header(client: TestClient) -> None:
+def test_create_lead_route_rejects_forged_user_header(client: TestClient) -> None:
     session = login(client)
 
     response = client.post(
@@ -278,7 +303,7 @@ def test_create_lead_route_returns_404_for_unknown_or_other_user_job(
     client: TestClient,
 ) -> None:
     session = login(client)
-    other_session = login(client, openid="mock-openid-lead-route-002")
+    other_session = login(client, openid="wechat-openid-lead-route-002")
     job = create_render_job(client, session)
 
     unknown_response = client.post(

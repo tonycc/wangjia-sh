@@ -5,8 +5,8 @@ def test_openapi_contains_core_mvp_paths() -> None:
     schema = app.openapi()
 
     expected_paths = {
-        "/api/v1/auth/mock-wechat-login",
-        "/api/v1/users/me/phone",
+        "/api/v1/auth/wechat-login",
+        "/api/v1/users/me/phone/wechat",
         "/api/v1/quotas/me/today",
         "/api/v1/floorplans/search",
         "/api/v1/floorplans/{plan_id}/snapshots",
@@ -34,6 +34,7 @@ def test_openapi_contains_core_mvp_paths() -> None:
     }
 
     assert expected_paths.issubset(schema["paths"].keys())
+    assert "/api/v1/auth/mock-wechat-login" not in schema["paths"]
 
 
 def test_openapi_contains_core_response_schemas() -> None:
@@ -214,17 +215,11 @@ def test_openapi_exposes_admin_config_contracts() -> None:
     ]["application/json"]["schema"]["$ref"] == (
         "#/components/schemas/UpdateAdminFeatureFlagsConfigRequest"
     )
-    assert rendering_schema["render_job_queue_backend"]["enum"] == [
-        "noop",
-        "inline",
-        "celery",
-    ]
-    assert rendering_schema["ai_renderer_mode"]["enum"] == ["mock", "openai"]
-    assert update_rendering_schema["render_job_queue_backend"]["anyOf"][0]["enum"] == [
-        "noop",
-        "inline",
-        "celery",
-    ]
+    assert rendering_schema["render_job_queue_backend"]["const"] == "celery"
+    assert rendering_schema["ai_renderer_mode"]["const"] == "openai"
+    assert update_rendering_schema["render_job_queue_backend"]["anyOf"][0][
+        "const"
+    ] == "celery"
     assert sorted(feature_flags_schema.keys()) == [
         "consult_lead_enabled",
         "render_retry_enabled",
@@ -255,7 +250,7 @@ def test_openapi_exposes_provider_config_contracts() -> None:
     ]["application/json"]["schema"]["$ref"] == (
         "#/components/schemas/UpdateAdminKujialeConfigRequest"
     )
-    assert ai_schema["ai_renderer_mode"]["enum"] == ["mock", "openai"]
+    assert ai_schema["ai_renderer_mode"]["const"] == "openai"
     assert "api_key_configured" in ai_schema
     assert "api_key" not in ai_schema
     assert "api_key" in update_ai_schema

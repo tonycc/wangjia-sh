@@ -28,12 +28,6 @@ interface ResultAssetView {
   statusText: string;
 }
 
-const FALLBACK_IMAGES = [
-  "/assets/images/interior-modern.jpg",
-  "/assets/images/interior-natural.jpg",
-  "/assets/images/interior-urban.jpg",
-];
-
 const ROOM_TYPE_TEXT: Record<string, string> = {
   bedroom: "主卧",
   kitchen: "厨房",
@@ -45,26 +39,24 @@ function getRoomName(scene: RenderScene, index: number): string {
   return ROOM_TYPE_TEXT[scene.room_type] ?? `空间 ${index + 1}`;
 }
 
-function getDisplayImageUrl(imageUrl: string, index: number): string {
-  if (imageUrl.startsWith("http://") || imageUrl.startsWith("https://")) {
-    return imageUrl;
-  }
-
-  return FALLBACK_IMAGES[index % FALLBACK_IMAGES.length];
+function isDisplayableImageUrl(imageUrl: string): boolean {
+  return imageUrl.startsWith("http://") || imageUrl.startsWith("https://");
 }
 
 function toResultAssets(job: RenderJob): ResultAssetView[] {
   const scenes = job.scenes ?? [];
 
   if (scenes.length === 0) {
-    return getRenderAssets(job).map((asset, index) => ({
-      id: asset.id,
-      imageUrl: getDisplayImageUrl(asset.image_url, index),
-      previewUrl: getDisplayImageUrl(asset.image_url, index),
-      roomName: `空间 ${index + 1}`,
-      sizeText: `${asset.width} × ${asset.height}`,
-      statusText: "完成",
-    }));
+    return getRenderAssets(job)
+      .filter((asset) => isDisplayableImageUrl(asset.image_url))
+      .map((asset, index) => ({
+        id: asset.id,
+        imageUrl: asset.image_url,
+        previewUrl: asset.image_url,
+        roomName: `空间 ${index + 1}`,
+        sizeText: `${asset.width} × ${asset.height}`,
+        statusText: "完成",
+      }));
   }
 
   return scenes.flatMap((scene, index) => {
@@ -74,12 +66,14 @@ function toResultAssets(job: RenderJob): ResultAssetView[] {
       return [];
     }
 
-    const imageUrl = getDisplayImageUrl(asset.image_url, index);
+    if (!isDisplayableImageUrl(asset.image_url)) {
+      return [];
+    }
 
     return {
       id: asset.id,
-      imageUrl,
-      previewUrl: imageUrl,
+      imageUrl: asset.image_url,
+      previewUrl: asset.image_url,
       roomName: getRoomName(scene, index),
       sizeText: `${asset.width} × ${asset.height}`,
       statusText: getSceneStatusText(scene),

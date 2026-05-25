@@ -26,7 +26,7 @@
 
       <el-form label-position="top" class="config-form">
         <el-form-item label="AI 渲染模式">
-          <el-segmented v-model="form.ai_renderer_mode" :options="rendererOptions" />
+          <el-tag type="success" effect="plain">{{ form.ai_renderer_mode }}</el-tag>
         </el-form-item>
         <el-form-item label="Base URL">
           <el-input v-model.trim="form.openai_base_url" />
@@ -102,11 +102,10 @@ const loading = ref(false);
 const saving = ref(false);
 const testing = ref(false);
 const errorMessage = ref("");
-const rendererOptions = ["mock", "openai"];
 const qualityOptions = ["low", "medium", "high"];
 const formatOptions = ["jpeg", "png", "webp"];
 const form = reactive({
-  ai_renderer_mode: "mock" as AdminAiProviderConfig["ai_renderer_mode"],
+  ai_renderer_mode: "openai" as AdminAiProviderConfig["ai_renderer_mode"],
   apiKeyInput: "",
   openai_base_url: "",
   openai_image_model: "",

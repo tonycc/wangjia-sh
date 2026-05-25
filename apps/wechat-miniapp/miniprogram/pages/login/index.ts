@@ -1,10 +1,8 @@
 import {
   getErrorMessage,
-  mockWechatLogin,
   wechatLogin,
   type AuthSession,
 } from "../../services/api";
-import { env } from "../../config/env";
 
 function wxLogin(): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -58,14 +56,8 @@ Page({
     });
 
     try {
-      let session: AuthSession;
-
-      if (env.wechatAuthMode === "real") {
-        const code = await wxLogin();
-        session = await wechatLogin(code);
-      } else {
-        session = await mockWechatLogin();
-      }
+      const code = await wxLogin();
+      const session: AuthSession = await wechatLogin(code);
 
       if (session.phone_bound) {
         wx.reLaunch({ url: "/pages/plan-search/index" });

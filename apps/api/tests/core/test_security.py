@@ -7,7 +7,7 @@ from sqlalchemy.pool import StaticPool
 from app.core.config import Settings
 from app.core.security import require_admin_token
 from app.db.base import Base
-from app.domains.admin.auth import AdminPrincipal
+from app.domains.admin.auth import AdminLoginRequest, AdminPrincipal, login_admin
 
 
 @pytest.fixture
@@ -23,18 +23,28 @@ def db_session():
         yield session
 
 
-def test_require_admin_token_returns_admin_principal_for_configured_fallback(
+def test_require_admin_token_returns_admin_principal_for_session_token(
     db_session,
 ) -> None:
+    settings = Settings(
+        admin_local_password="local-admin-password",
+        admin_local_username="local-admin",
+    )
+    session = login_admin(
+        db_session,
+        settings,
+        AdminLoginRequest(username="local-admin", password="local-admin-password"),
+    )
+
     principal = require_admin_token(
-        settings=Settings(admin_api_token="test-admin-token"),
+        settings=settings,
         db_session=db_session,
-        authorization="Bearer test-admin-token",
+        authorization=f"Bearer {session.session_token}",
     )
 
     assert isinstance(principal, AdminPrincipal)
     assert principal.tenant_id == "system_default"
-    assert principal.admin_user_id == "local-admin"
+    assert principal.admin_user_id == "admin-local"
     assert principal.role == "super-admin"
 
 
@@ -53,7 +63,7 @@ def test_require_admin_token_rejects_missing_or_invalid_token(
 ) -> None:
     with pytest.raises(HTTPException) as exc_info:
         require_admin_token(
-            settings=Settings(admin_api_token="test-admin-token"),
+            settings=Settings(),
             db_session=db_session,
             authorization=authorization,
         )
@@ -61,10 +71,10 @@ def test_require_admin_token_rejects_missing_or_invalid_token(
     assert exc_info.value.status_code == status.HTTP_401_UNAUTHORIZED
 
 
-def test_require_admin_token_rejects_fallback_when_config_is_absent(db_session) -> None:
+def test_require_admin_token_rejects_removed_fixed_token_fallback(db_session) -> None:
     with pytest.raises(HTTPException) as exc_info:
         require_admin_token(
-            settings=Settings(admin_api_token=None),
+            settings=Settings(),
             db_session=db_session,
             authorization="Bearer local-admin-token",
         )

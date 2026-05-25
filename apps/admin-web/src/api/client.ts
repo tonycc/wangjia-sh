@@ -2,7 +2,6 @@ import type { components, paths } from "../../../../packages/api-client/src/gene
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
 const ADMIN_SESSION_STORAGE_KEY = "wangjia-admin-session-token";
-const ADMIN_API_TOKEN = import.meta.env.VITE_ADMIN_API_TOKEN || "";
 
 export type AdminUser = components["schemas"]["CurrentUser"];
 export type CurrentAdmin = components["schemas"]["CurrentAdmin"];
@@ -121,7 +120,7 @@ function getStoredAdminSessionToken(): string {
 }
 
 function getAdminCredential(): string {
-  return getStoredAdminSessionToken() || ADMIN_API_TOKEN;
+  return getStoredAdminSessionToken();
 }
 
 function redirectToLoginAfterUnauthorized(): void {
@@ -217,7 +216,7 @@ function formatApiError(statusCode: number, data: unknown): string {
 async function apiRequest<TResponse>(options: ApiRequestOptions): Promise<TResponse> {
   const shouldIncludeAuth = options.includeAuth !== false;
   const storedSessionToken = getStoredAdminSessionToken();
-  const credential = shouldIncludeAuth ? storedSessionToken || ADMIN_API_TOKEN : "";
+  const credential = shouldIncludeAuth ? storedSessionToken : "";
   const headers: HeadersInit = {
     "content-type": "application/json",
   };

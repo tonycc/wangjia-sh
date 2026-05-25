@@ -126,30 +126,3 @@ class WechatClient:
         errcode = payload.get("errcode", 0)
         if isinstance(errcode, int) and errcode != 0:
             raise WechatClientError("微信接口返回错误")
-
-
-class MockWechatClient(WechatClient):
-    def __init__(
-        self,
-        *,
-        login_identities: dict[str, WechatLoginIdentity] | None = None,
-        phone_identities: dict[str, WechatPhoneIdentity] | None = None,
-    ) -> None:
-        self.login_identities = login_identities or {
-            "login-code-001": WechatLoginIdentity(openid="mock-openid-001"),
-        }
-        self.phone_identities = phone_identities or {
-            "phone-code-001": WechatPhoneIdentity(phone="13800000000"),
-        }
-
-    def exchange_login_code(self, code: str) -> WechatLoginIdentity:
-        identity = self.login_identities.get(code)
-        if identity is None:
-            raise WechatClientError("mock 微信登录 code 无效")
-        return identity
-
-    def exchange_phone_code(self, code: str) -> WechatPhoneIdentity:
-        identity = self.phone_identities.get(code)
-        if identity is None:
-            raise WechatClientError("mock 微信手机号 code 无效")
-        return identity

@@ -28,10 +28,6 @@ CONFIG_KEY_AI_PROVIDERS = "ai_providers"
 CONFIG_KEY_KUJIALE = "kujiale"
 
 
-class ProductionLocalOnlyConfigError(ValueError):
-    pass
-
-
 class AdminConfigService:
     def __init__(self, db_session: Session, settings: Settings) -> None:
         self.db_session = db_session
@@ -61,7 +57,6 @@ class AdminConfigService:
             **self._get_config_value(CONFIG_KEY_RENDERING),
             **request.model_dump(exclude_none=True),
         }
-        self._validate_production_safe_config(CONFIG_KEY_RENDERING, value)
         self._upsert_config(CONFIG_KEY_RENDERING, value, admin_user_id)
         return AdminRenderingConfig(**value)
 
@@ -96,19 +91,11 @@ class AdminConfigService:
         }
         if request.api_key is not None:
             value["api_key"] = _normalize_secret(request.api_key)
-        self._validate_production_safe_config(CONFIG_KEY_AI_PROVIDERS, value)
         self._upsert_config(CONFIG_KEY_AI_PROVIDERS, value, admin_user_id)
         return self._build_ai_provider_config(value)
 
     def test_ai_provider_connection(self) -> ProviderConnectionTestResult:
         value = self._get_config_value(CONFIG_KEY_AI_PROVIDERS)
-        mode = value["ai_renderer_mode"]
-        if mode == "mock":
-            return ProviderConnectionTestResult(
-                provider=CONFIG_KEY_AI_PROVIDERS,
-                success=True,
-                message="mock mode connection is ready",
-            )
         if not _secret_configured(value.get("api_key")):
             return ProviderConnectionTestResult(
                 provider=CONFIG_KEY_AI_PROVIDERS,
@@ -137,7 +124,6 @@ class AdminConfigService:
             value["app_key"] = _normalize_secret(request.app_key)
         if request.app_secret is not None:
             value["app_secret"] = _normalize_secret(request.app_secret)
-        self._validate_production_safe_config(CONFIG_KEY_KUJIALE, value)
         self._upsert_config(CONFIG_KEY_KUJIALE, value, admin_user_id)
         return self._build_kujiale_config(value)
 
@@ -270,30 +256,6 @@ class AdminConfigService:
             app_key_configured=_secret_configured(value.get("app_key")),
             app_secret_configured=_secret_configured(value.get("app_secret")),
         )
-
-    def _validate_production_safe_config(self, key: str, value: dict[str, Any]) -> None:
-        if self.settings.environment != "production":
-            return
-
-        if (
-            key == CONFIG_KEY_RENDERING
-            and value.get("render_job_queue_backend") in {"noop", "inline"}
-        ):
-            raise ProductionLocalOnlyConfigError(
-                "production environment does not allow local rendering queue backends"
-            )
-        if key == CONFIG_KEY_RENDERING and value.get("ai_renderer_mode") == "mock":
-            raise ProductionLocalOnlyConfigError(
-                "production environment does not allow mock AI renderer mode"
-            )
-        if key == CONFIG_KEY_AI_PROVIDERS and value.get("ai_renderer_mode") == "mock":
-            raise ProductionLocalOnlyConfigError(
-                "production environment does not allow mock AI renderer mode"
-            )
-        if key == CONFIG_KEY_KUJIALE and value.get("kujiale_mode") == "mock":
-            raise ProductionLocalOnlyConfigError(
-                "production environment does not allow mock Kujiale mode"
-            )
 
 
 def _normalize_secret(secret: str | None) -> str | None:

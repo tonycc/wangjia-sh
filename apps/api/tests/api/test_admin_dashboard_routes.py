@@ -67,14 +67,14 @@ def test_admin_dashboard_summary_returns_aggregated_metrics() -> None:
         assert second_lead_response.status_code == 201
         update_response = context.client.patch(
             f"/api/v1/admin/leads/{second_lead_response.json()['id']}",
-            headers=admin_auth_headers(),
+            headers=admin_auth_headers(context.client),
             json={"status": "contacted", "follow_up_note": "已电话沟通"},
         )
         assert update_response.status_code == 200
 
         response = context.client.get(
             "/api/v1/admin/dashboard/summary",
-            headers=admin_auth_headers(),
+            headers=admin_auth_headers(context.client),
         )
 
         assert response.status_code == 200
@@ -101,6 +101,7 @@ def test_admin_dashboard_summary_returns_aggregated_metrics() -> None:
     finally:
         from app.main import app
 
+        context.restore_delay()
         app.dependency_overrides.clear()
 
 
@@ -114,4 +115,5 @@ def test_admin_dashboard_summary_requires_admin_token() -> None:
     finally:
         from app.main import app
 
+        context.restore_delay()
         app.dependency_overrides.clear()

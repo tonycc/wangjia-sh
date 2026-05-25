@@ -11,6 +11,8 @@ from app.core.config import Settings, get_settings
 from app.db.base import Base
 from app.db.session import get_db_session
 from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
+from app.domains.users.router import get_wechat_client
+from app.integrations.wechat.client import WechatLoginIdentity, WechatPhoneIdentity
 from app.main import app
 from app.workers import tasks as worker_tasks
 
@@ -18,7 +20,17 @@ from app.workers import tasks as worker_tasks
 @dataclass
 class RenderJobRouteContext:
     client: TestClient
+    enqueued_job_ids: list[str]
+    restore_delay: Callable[[], None]
     session_factory: Callable[[], Session]
+
+
+class FakeWechatClient:
+    def exchange_login_code(self, code: str) -> WechatLoginIdentity:
+        return WechatLoginIdentity(openid=code)
+
+    def exchange_phone_code(self, code: str) -> WechatPhoneIdentity:
+        return WechatPhoneIdentity(phone="13800000000")
 
 
 def build_render_job_route_context(
@@ -40,14 +52,20 @@ def build_render_job_route_context(
             session.close()
 
     test_settings = settings or Settings(
+        admin_local_password="local-admin-password",
+        admin_local_username="local-admin",
         daily_free_quota=1,
-        render_job_queue_backend="noop",
-        admin_api_token="local-admin-token",
     )
+    enqueued_job_ids: list[str] = []
+    original_delay = worker_tasks.process_render_job.delay
+    worker_tasks.process_render_job.delay = lambda job_id: enqueued_job_ids.append(job_id)
     app.dependency_overrides[get_db_session] = override_db_session
     app.dependency_overrides[get_settings] = lambda: test_settings
+    app.dependency_overrides[get_wechat_client] = lambda: FakeWechatClient()
     return RenderJobRouteContext(
         client=TestClient(app),
+        enqueued_job_ids=enqueued_job_ids,
+        restore_delay=lambda: setattr(worker_tasks.process_render_job, "delay", original_delay),
         session_factory=session_factory,
     )
 
@@ -58,13 +76,14 @@ def client() -> Generator[TestClient, None, None]:
     try:
         yield context.client
     finally:
+        context.restore_delay()
         app.dependency_overrides.clear()
 
 
 def login(client: TestClient) -> dict:
     response = client.post(
-        "/api/v1/auth/mock-wechat-login",
-        json={"openid": "mock-openid-render-001"},
+        "/api/v1/auth/wechat-login",
+        json={"code": "wechat-openid-render-001"},
     )
     assert response.status_code == 200
     return response.json()
@@ -74,14 +93,19 @@ def user_auth_headers(session: dict) -> dict[str, str]:
     return {"Authorization": f"Bearer {session['session_token']}"}
 
 
-def admin_auth_headers() -> dict[str, str]:
-    return {"Authorization": "Bearer local-admin-token"}
+def admin_auth_headers(client: TestClient) -> dict[str, str]:
+    response = client.post(
+        "/api/v1/admin/auth/login",
+        json={"username": "local-admin", "password": "local-admin-password"},
+    )
+    assert response.status_code == 200
+    return {"Authorization": f"Bearer {response.json()['session_token']}"}
 
 
 def login_with_openid(client: TestClient, openid: str) -> dict:
     response = client.post(
-        "/api/v1/auth/mock-wechat-login",
-        json={"openid": openid},
+        "/api/v1/auth/wechat-login",
+        json={"code": openid},
     )
     assert response.status_code == 200
     return response.json()
@@ -135,50 +159,23 @@ def test_create_render_job_route_returns_initial_job_and_consumes_quota(
 
 
 def test_create_render_job_route_enqueues_celery_task_when_configured(
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     context = build_render_job_route_context(
-        settings=Settings(render_job_queue_backend="celery"),
-    )
-    enqueued_job_ids: list[str] = []
-    monkeypatch.setattr(
-        worker_tasks.process_render_job,
-        "delay",
-        lambda job_id: enqueued_job_ids.append(job_id),
+        settings=Settings(
+            admin_local_password="local-admin-password",
+            admin_local_username="local-admin",
+            render_job_queue_backend="celery",
+        ),
     )
 
     try:
         session = login(context.client)
         payload = create_render_job(context.client, session)
     finally:
+        context.restore_delay()
         app.dependency_overrides.clear()
 
-    assert enqueued_job_ids == [payload["id"]]
-
-
-def test_create_render_job_route_runs_inline_pipeline_when_configured(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path,
-) -> None:
-    settings = Settings(
-        render_job_queue_backend="inline",
-        object_storage_local_root=str(tmp_path),
-        object_storage_public_base_url="http://assets.test",
-    )
-    context = build_render_job_route_context(settings=settings)
-    monkeypatch.setattr(worker_tasks, "SessionLocal", context.session_factory)
-
-    try:
-        session = login(context.client)
-        payload = create_render_job(context.client, session)
-    finally:
-        app.dependency_overrides.clear()
-
-    assert payload["status"] == RenderJobStatus.SUCCEEDED
-    assert payload["completed_scene_count"] == 2
-    assert payload["failed_scene_count"] == 0
-    assert all(scene["status"] == RenderSceneStatus.SUCCEEDED for scene in payload["scenes"])
-    assert all(scene["assets"] for scene in payload["scenes"])
+    assert context.enqueued_job_ids == [payload["id"]]
 
 
 def test_create_render_job_route_is_idempotent_with_idempotency_key(
@@ -242,7 +239,7 @@ def test_admin_get_render_job_route_can_read_any_job(client: TestClient) -> None
 
     admin_response = client.get(
         f"/api/v1/admin/render-jobs/{created['id']}",
-        headers=admin_auth_headers(),
+        headers=admin_auth_headers(client),
     )
     other_user_response = client.get(
         f"/api/v1/admin/render-jobs/{created['id']}",
@@ -251,7 +248,7 @@ def test_admin_get_render_job_route_can_read_any_job(client: TestClient) -> None
     missing_admin_response = client.get(f"/api/v1/admin/render-jobs/{created['id']}")
     not_found_response = client.get(
         "/api/v1/admin/render-jobs/not-found",
-        headers=admin_auth_headers(),
+        headers=admin_auth_headers(client),
     )
 
     assert admin_response.status_code == 200
@@ -264,7 +261,7 @@ def test_admin_get_render_job_route_can_read_any_job(client: TestClient) -> None
     assert not_found_response.status_code == 404
 
 
-def test_render_job_routes_require_mock_user_header(client: TestClient) -> None:
+def test_render_job_routes_require_wechat_session(client: TestClient) -> None:
     create_response = client.post(
         "/api/v1/render-jobs",
         json={
@@ -278,7 +275,7 @@ def test_render_job_routes_require_mock_user_header(client: TestClient) -> None:
     assert get_response.status_code == 401
 
 
-def test_render_job_routes_reject_forged_mock_user_header(client: TestClient) -> None:
+def test_render_job_routes_reject_forged_user_header(client: TestClient) -> None:
     session = login(client)
 
     response = client.post(
@@ -322,9 +319,7 @@ def test_create_render_job_route_returns_404_for_unknown_plan(
 
 
 def test_create_render_job_route_returns_409_when_quota_exceeded() -> None:
-    context = build_render_job_route_context(
-        Settings(render_job_queue_backend="noop", daily_free_quota=1)
-    )
+    context = build_render_job_route_context(Settings(daily_free_quota=1))
     try:
         session = login(context.client)
         create_render_job(context.client, session)
@@ -338,6 +333,7 @@ def test_create_render_job_route_returns_409_when_quota_exceeded() -> None:
             },
         )
     finally:
+        context.restore_delay()
         app.dependency_overrides.clear()
 
     assert response.status_code == 409

@@ -6,9 +6,21 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.core.config import Settings, get_settings
 from app.db.base import Base
 from app.db.session import get_db_session
+from app.domains.users.router import get_wechat_client
+from app.integrations.wechat.client import WechatLoginIdentity, WechatPhoneIdentity
 from app.main import app
+from app.workers import tasks as worker_tasks
+
+
+class FakeWechatClient:
+    def exchange_login_code(self, code: str) -> WechatLoginIdentity:
+        return WechatLoginIdentity(openid=code)
+
+    def exchange_phone_code(self, code: str) -> WechatPhoneIdentity:
+        return WechatPhoneIdentity(phone="13800000000")
 
 
 @pytest.fixture
@@ -28,17 +40,25 @@ def client() -> Generator[TestClient, None, None]:
         finally:
             session.close()
 
+    original_delay = worker_tasks.process_render_job.delay
+    worker_tasks.process_render_job.delay = lambda job_id: None
     app.dependency_overrides[get_db_session] = override_db_session
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        admin_local_username="local-admin",
+        admin_local_password="local-admin-password"
+    )
+    app.dependency_overrides[get_wechat_client] = lambda: FakeWechatClient()
     try:
         yield TestClient(app)
     finally:
+        worker_tasks.process_render_job.delay = original_delay
         app.dependency_overrides.clear()
 
 
 def login(client: TestClient) -> dict:
     response = client.post(
-        "/api/v1/auth/mock-wechat-login",
-        json={"openid": "mock-openid-001"},
+        "/api/v1/auth/wechat-login",
+        json={"code": "wechat-openid-001"},
     )
     assert response.status_code == 200
     return response.json()
@@ -48,14 +68,10 @@ def user_auth_headers(session: dict) -> dict[str, str]:
     return {"Authorization": f"Bearer {session['session_token']}"}
 
 
-def admin_auth_headers() -> dict[str, str]:
-    return {"Authorization": "Bearer local-admin-token"}
-
-
 def login_with_openid(client: TestClient, openid: str) -> dict:
     response = client.post(
-        "/api/v1/auth/mock-wechat-login",
-        json={"openid": openid},
+        "/api/v1/auth/wechat-login",
+        json={"code": openid},
     )
     assert response.status_code == 200
     return response.json()
@@ -89,42 +105,51 @@ def submit_lead(client: TestClient, session: dict, job_id: str, phone: str) -> d
     return response.json()
 
 
-def test_mock_wechat_login_route_returns_user_id_and_session_token(
+def admin_auth_headers_for(client: TestClient) -> dict[str, str]:
+    response = client.post(
+        "/api/v1/admin/auth/login",
+        json={"username": "local-admin", "password": "local-admin-password"},
+    )
+    assert response.status_code == 200
+    return {"Authorization": f"Bearer {response.json()['session_token']}"}
+
+
+def test_wechat_login_route_returns_user_id_and_session_token(
     client: TestClient,
 ) -> None:
     payload = login(client)
 
     assert payload["user_id"]
-    assert payload["session_token"] == f"mock-session:{payload['user_id']}"
+    assert payload["session_token"] == f"wechat-session:{payload['user_id']}"
 
 
-def test_bind_phone_route_uses_mock_user_header(client: TestClient) -> None:
+def test_bind_wechat_phone_route_uses_wechat_session(client: TestClient) -> None:
     session = login(client)
 
     response = client.post(
-        "/api/v1/users/me/phone",
+        "/api/v1/users/me/phone/wechat",
         headers=user_auth_headers(session),
-        json={"phone": "13800000000"},
+        json={"code": "wechat-phone-code-001"},
     )
 
     assert response.status_code == 200
     payload = response.json()
     assert payload["id"] == session["user_id"]
-    assert payload["openid"] == "mock-openid-001"
+    assert payload["openid"] == "wechat-openid-001"
     assert payload["phone"] == "138****0000"
 
 
 def test_admin_users_route_returns_masked_phone(client: TestClient) -> None:
     session = login(client)
     bind_response = client.post(
-        "/api/v1/users/me/phone",
+        "/api/v1/users/me/phone/wechat",
         headers=user_auth_headers(session),
-        json={"phone": "13800000000"},
+        json={"code": "wechat-phone-code-001"},
     )
 
     response = client.get(
         "/api/v1/admin/users",
-        headers={"Authorization": "Bearer local-admin-token"},
+        headers=admin_auth_headers_for(client),
     )
 
     assert bind_response.status_code == 200
@@ -141,12 +166,12 @@ def test_admin_users_route_requires_admin_token(client: TestClient) -> None:
 def test_admin_user_detail_route_returns_quota_jobs_and_leads(
     client: TestClient,
 ) -> None:
-    session = login_with_openid(client, "mock-openid-user-detail-001")
-    other_session = login_with_openid(client, "mock-openid-user-detail-002")
+    session = login_with_openid(client, "wechat-openid-user-detail-001")
+    other_session = login_with_openid(client, "wechat-openid-user-detail-002")
     bind_response = client.post(
-        "/api/v1/users/me/phone",
+        "/api/v1/users/me/phone/wechat",
         headers=user_auth_headers(session),
-        json={"phone": "13800000000"},
+        json={"code": "wechat-phone-code-001"},
     )
     job = create_render_job(client, session)
     other_job = create_render_job(client, other_session)
@@ -155,19 +180,19 @@ def test_admin_user_detail_route_returns_quota_jobs_and_leads(
 
     response = client.get(
         f"/api/v1/admin/users/{session['user_id']}",
-        headers=admin_auth_headers(),
+        headers=admin_auth_headers_for(client),
     )
     missing_token_response = client.get(f"/api/v1/admin/users/{session['user_id']}")
     not_found_response = client.get(
         "/api/v1/admin/users/not-found",
-        headers=admin_auth_headers(),
+        headers=admin_auth_headers_for(client),
     )
 
     assert bind_response.status_code == 200
     assert response.status_code == 200
     payload = response.json()
     assert payload["id"] == session["user_id"]
-    assert payload["openid"] == "mock-openid-user-detail-001"
+    assert payload["openid"] == "wechat-openid-user-detail-001"
     assert payload["phone"] == "138****0000"
     assert payload["phone_bound"] is True
     assert payload["quota"] == {"daily_limit": 1, "used": 1, "remaining": 0}
@@ -181,26 +206,26 @@ def test_admin_user_detail_route_returns_quota_jobs_and_leads(
     assert not_found_response.status_code == 404
 
 
-def test_bind_phone_route_returns_401_without_mock_user_header(
+def test_bind_wechat_phone_route_returns_401_without_wechat_session(
     client: TestClient,
 ) -> None:
     response = client.post(
-        "/api/v1/users/me/phone",
-        json={"phone": "13800000000"},
+        "/api/v1/users/me/phone/wechat",
+        json={"code": "wechat-phone-code-001"},
     )
 
     assert response.status_code == 401
 
 
-def test_bind_phone_route_rejects_forged_mock_user_header(
+def test_bind_wechat_phone_route_rejects_forged_user_header(
     client: TestClient,
 ) -> None:
     session = login(client)
 
     response = client.post(
-        "/api/v1/users/me/phone",
+        "/api/v1/users/me/phone/wechat",
         headers={"X-Mock-User-Id": session["user_id"]},
-        json={"phone": "13800000000"},
+        json={"code": "wechat-phone-code-001"},
     )
 
     assert response.status_code == 401

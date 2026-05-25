@@ -54,7 +54,6 @@ const requiredPageSnippets = {
   "miniprogram/pages/phone-bind/index.wxml": [
     "微信授权已成功",
     'open-type="getPhoneNumber"',
-    "本地 mock 模式",
     "本次渲染免费次数",
     "确认并继续",
   ],

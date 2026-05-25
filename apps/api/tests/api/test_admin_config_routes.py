@@ -41,12 +41,9 @@ def context() -> Generator[AdminConfigRouteContext, None, None]:
 
     app.dependency_overrides[get_db_session] = override_db_session
     app.dependency_overrides[get_settings] = lambda: Settings(
-        admin_api_token="fixed-admin-token",
         admin_local_username="local-admin",
         admin_local_password="local-admin-password",
         daily_free_quota=3,
-        render_job_queue_backend="inline",
-        ai_renderer_mode="mock",
         render_job_expire_after_minutes=45,
         render_job_expiry_check_interval_seconds=120,
         wechat_subscribe_message_enabled=True,
@@ -109,8 +106,8 @@ def test_get_admin_configs_returns_settings_defaults(context: AdminConfigRouteCo
     assert quota_response.json() == {"daily_free_quota": 3}
     assert rendering_response.status_code == 200
     assert rendering_response.json() == {
-        "render_job_queue_backend": "inline",
-        "ai_renderer_mode": "mock",
+        "render_job_queue_backend": "celery",
+        "ai_renderer_mode": "openai",
         "render_job_expire_after_minutes": 45,
         "render_job_expiry_check_interval_seconds": 120,
     }
@@ -170,15 +167,15 @@ def test_patch_rendering_config_preserves_unspecified_fields(
     second_response = context.client.patch(
         "/api/v1/admin/config/rendering",
         headers=headers,
-        json={"render_job_queue_backend": "noop"},
+        json={"render_job_expire_after_minutes": 120},
     )
 
     assert first_response.status_code == 200
     assert second_response.status_code == 200
     assert second_response.json() == {
-        "render_job_queue_backend": "noop",
+        "render_job_queue_backend": "celery",
         "ai_renderer_mode": "openai",
-        "render_job_expire_after_minutes": 90,
+        "render_job_expire_after_minutes": 120,
         "render_job_expiry_check_interval_seconds": 60,
     }
 
@@ -191,21 +188,10 @@ def test_patch_rendering_config_preserves_unspecified_fields(
         {"ai_renderer_mode": "mock"},
     ],
 )
-def test_production_rejects_local_only_rendering_config_updates(
+def test_rendering_config_rejects_removed_local_only_values(
     context: AdminConfigRouteContext,
     payload: dict[str, str],
 ) -> None:
-    app.dependency_overrides[get_settings] = lambda: Settings(
-        environment="production",
-        admin_api_token=None,
-        admin_local_username="local-admin",
-        admin_local_password="local-admin-password",
-        wechat_mock_mode=False,
-        kujiale_mode="real",
-        ai_renderer_mode="openai",
-        render_job_queue_backend="celery",
-        object_storage_backend="s3",
-    )
     headers = admin_login_headers(context.client)
 
     response = context.client.patch(
@@ -214,8 +200,7 @@ def test_production_rejects_local_only_rendering_config_updates(
         json=payload,
     )
 
-    assert response.status_code == 400
-    assert "production" in response.json()["detail"].lower()
+    assert response.status_code == 422
 
 
 def test_patch_feature_flags_config_saves_value(
@@ -306,7 +291,7 @@ def test_config_admin_can_patch_config(context: AdminConfigRouteContext) -> None
     assert response.json() == {"daily_free_quota": 5}
 
 
-def test_fixed_token_fallback_can_patch_config_with_placeholder_admin(
+def test_fixed_token_fallback_is_not_accepted(
     context: AdminConfigRouteContext,
 ) -> None:
     response = context.client.patch(
@@ -315,20 +300,7 @@ def test_fixed_token_fallback_can_patch_config_with_placeholder_admin(
         json={"daily_free_quota": 6},
     )
 
-    assert response.status_code == 200
-    with context.session_factory() as session:
-        saved_config = session.scalar(
-            select(db_models.AdminConfig).where(db_models.AdminConfig.key == "quota")
-        )
-        placeholder = session.get(db_models.AdminUser, "local-admin")
-        audit_event = session.scalar(select(db_models.AdminAuditEvent))
-
-    assert saved_config is not None
-    assert saved_config.updated_by_admin_user_id is None
-    assert placeholder is not None
-    assert placeholder.active is False
-    assert audit_event is not None
-    assert audit_event.admin_user_id == "local-admin"
+    assert response.status_code == 401
 
 
 def test_audit_failure_rolls_back_config_update(

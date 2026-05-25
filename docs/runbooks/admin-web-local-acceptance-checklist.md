@@ -10,16 +10,16 @@
 npm install
 ```
 
-- [ ] 启动 mock 模式本地服务:
+- [ ] 启动本地服务:
 
 ```sh
 npm run start:local
 ```
 
-- [ ] 如需完整 worker、Redis、PostgreSQL 和对象存储联调，启动完整模式:
+- [ ] 如需同时启动本地 MinIO，使用:
 
 ```sh
-scripts/start-local.sh --full --with-minio
+scripts/start-local.sh --with-minio
 ```
 
 - [ ] 打开管理端:
@@ -44,7 +44,7 @@ http://127.0.0.1:8001/docs
 - [ ] 登录失败时页面展示错误提示，不泄露后端堆栈或 token。
 - [ ] 刷新页面后登录态仍可用。
 - [ ] 清除浏览器 localStorage 后再次访问受保护页面会回到登录页。
-- [ ] 非配置管理员账号不能执行配置写操作；如启用 token fallback，仅用于本地临时验收，并确认审计记录归属符合预期。
+- [ ] 非配置管理员账号不能执行配置写操作；管理端不再支持固定 token fallback。
 
 ## 3. Dashboard
 
@@ -115,12 +115,12 @@ http://127.0.0.1:8001/docs
 ### 8.2 渲染策略
 
 - [ ] 渲染策略配置页可正常加载。
-- [ ] 任务队列后端可展示 `noop`、`inline` 或 `celery` 当前值。
-- [ ] AI 渲染模式可展示 `mock` 或 `openai` 当前值。
+- [ ] 任务队列后端展示 `celery`。
+- [ ] AI 渲染模式展示 `openai`。
 - [ ] 任务过期时间和过期检查间隔展示当前值。
 - [ ] 修改配置后有二次确认。
 - [ ] 保存成功后刷新页面仍展示新值。
-- [ ] mock 模式下不要求真实供应商密钥。
+- [ ] 未配置真实 AI 供应商密钥时，测试连接或任务执行会返回明确失败。
 - [ ] 保存后产生配置变更审计记录。
 
 ### 8.3 运营开关
@@ -130,7 +130,7 @@ http://127.0.0.1:8001/docs
 - [ ] 失败场景重试开关可保存。
 - [ ] 微信订阅消息开关可保存。
 - [ ] 保存成功后刷新页面仍展示新值。
-- [ ] 开关变化对小程序 mock 主链路表现符合预期。
+- [ ] 开关变化对小程序真实登录主链路表现符合预期。
 - [ ] 保存后产生配置变更审计记录。
 
 ### 8.4 AI 供应商
@@ -138,7 +138,6 @@ http://127.0.0.1:8001/docs
 - [ ] AI 供应商配置页可正常加载。
 - [ ] 页面展示当前 AI 渲染模式和密钥配置状态。
 - [ ] API Key 输入框仅用于重置，不回显已有密钥明文。
-- [ ] mock 模式测试连接可通过或返回明确说明。
 - [ ] openai 模式必须先在本地 `.env` 或配置中心录入测试密钥。
 - [ ] 真实密钥保存后页面只展示已配置状态，不展示密钥明文。
 - [ ] 点击测试连接后展示成功或失败结果。
@@ -162,13 +161,7 @@ http://127.0.0.1:8001/docs
 - [ ] 执行一次配置中心保存操作。
 - [ ] 执行一次供应商测试连接操作。
 - [ ] 执行一次线索跟进保存操作。
-- [ ] 使用 SQLite 本地库时，在仓库根目录查询最近审计记录:
-
-```sh
-sqlite3 /private/tmp/wangjia-sh-local-lite.db "select action, target_type, target_id, created_at from admin_audit_events order by created_at desc limit 10;"
-```
-
-- [ ] 使用完整 worker 模式 PostgreSQL 时，查询最近审计记录:
+- [ ] 使用 PostgreSQL 查询最近审计记录:
 
 ```sh
 docker compose -f infra/docker/docker-compose.local.yml exec postgres psql -U ai_interior -d ai_interior -c "select action, target_type, target_id, created_at from admin_audit_events order by created_at desc limit 10;"
@@ -177,13 +170,13 @@ docker compose -f infra/docker/docker-compose.local.yml exec postgres psql -U ai
 - [ ] 审计记录包含操作类型、目标类型、目标 ID 和创建时间。
 - [ ] 审计记录不包含真实密钥、完整手机号或供应商明文凭证。
 
-## 10. 小程序 mock 主链路闭环
+## 10. 小程序主链路闭环
 
 - [ ] 用微信开发者工具打开 `apps/wechat-miniapp`。
-- [ ] 确认小程序 mock 登录可进入主流程。
+- [ ] 确认小程序微信登录可进入主流程。
 - [ ] 选择户型后可进入风格选择。
 - [ ] 选择风格后可创建渲染任务。
-- [ ] mock 渲染任务可进入等待页并最终进入结果页。
+- [ ] 渲染任务经 Celery worker 和 AI 供应商处理后可进入结果页。
 - [ ] 结果页可提交咨询线索。
 - [ ] 提交后管理端 Dashboard 指标更新或最近线索可见。
 - [ ] 管理端渲染任务列表可看到该任务。

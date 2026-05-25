@@ -38,23 +38,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/auth/mock-wechat-login": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Mock Wechat Login */
-        post: operations["mock_wechat_login_api_v1_auth_mock_wechat_login_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/auth/wechat-login": {
         parameters: {
             query?: never;
@@ -66,23 +49,6 @@ export interface paths {
         put?: never;
         /** Wechat Login */
         post: operations["wechat_login_api_v1_auth_wechat_login_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/users/me/phone": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Bind Phone */
-        post: operations["bind_phone_api_v1_users_me_phone_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -562,9 +528,9 @@ export interface components {
         AdminAiProviderConfig: {
             /**
              * Ai Renderer Mode
-             * @enum {string}
+             * @constant
              */
-            ai_renderer_mode: "mock" | "openai";
+            ai_renderer_mode: "openai";
             /** Openai Base Url */
             openai_base_url: string;
             /** Openai Image Model */
@@ -675,14 +641,14 @@ export interface components {
         AdminRenderingConfig: {
             /**
              * Render Job Queue Backend
-             * @enum {string}
+             * @constant
              */
-            render_job_queue_backend: "noop" | "inline" | "celery";
+            render_job_queue_backend: "celery";
             /**
              * Ai Renderer Mode
-             * @enum {string}
+             * @constant
              */
-            ai_renderer_mode: "mock" | "openai";
+            ai_renderer_mode: "openai";
             /** Render Job Expire After Minutes */
             render_job_expire_after_minutes: number;
             /** Render Job Expiry Check Interval Seconds */
@@ -715,14 +681,6 @@ export interface components {
              * @default false
              */
             phone_bound: boolean;
-        };
-        /** BindPhoneRequest */
-        BindPhoneRequest: {
-            /**
-             * Phone
-             * @example 13800000000
-             */
-            phone: string;
         };
         /** ConsultLead */
         ConsultLead: {
@@ -894,14 +852,6 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
-        };
-        /** MockWechatLoginRequest */
-        MockWechatLoginRequest: {
-            /**
-             * Openid
-             * @example mock-openid-001
-             */
-            openid: string;
         };
         /** ProviderConnectionTestResult */
         ProviderConnectionTestResult: {
@@ -1105,7 +1055,7 @@ export interface components {
         /** UpdateAdminAiProviderConfigRequest */
         UpdateAdminAiProviderConfigRequest: {
             /** Ai Renderer Mode */
-            ai_renderer_mode?: ("mock" | "openai") | null;
+            ai_renderer_mode?: "openai" | null;
             /** Openai Base Url */
             openai_base_url?: string | null;
             /** Openai Image Model */
@@ -1147,9 +1097,9 @@ export interface components {
         /** UpdateAdminRenderingConfigRequest */
         UpdateAdminRenderingConfigRequest: {
             /** Render Job Queue Backend */
-            render_job_queue_backend?: ("noop" | "inline" | "celery") | null;
+            render_job_queue_backend?: "celery" | null;
             /** Ai Renderer Mode */
-            ai_renderer_mode?: ("mock" | "openai") | null;
+            ai_renderer_mode?: "openai" | null;
             /** Render Job Expire After Minutes */
             render_job_expire_after_minutes?: number | null;
             /** Render Job Expiry Check Interval Seconds */
@@ -1257,39 +1207,6 @@ export interface operations {
             };
         };
     };
-    mock_wechat_login_api_v1_auth_mock_wechat_login_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MockWechatLoginRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AuthSession"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     wechat_login_api_v1_auth_wechat_login_post: {
         parameters: {
             query?: never;
@@ -1310,41 +1227,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthSession"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    bind_phone_api_v1_users_me_phone_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BindPhoneRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CurrentUser"];
                 };
             };
             /** @description Validation Error */

@@ -37,7 +37,7 @@
       </el-menu>
       <div class="ops-sidebar-footer">
         <div>环境</div>
-        <el-tag effect="plain" type="info">Local Mock API</el-tag>
+        <el-tag effect="plain" type="info">Local API</el-tag>
       </div>
     </el-aside>
     <el-container class="ops-content">
@@ -90,7 +90,7 @@ const pageMetaMap = {
     title: "模板配置",
   },
   "/users": {
-    subtitle: "查询模拟微信用户、openid 摘要和手机号绑定状态。",
+    subtitle: "查询微信用户、openid 摘要和手机号绑定状态。",
     title: "用户运营",
   },
   "/users/detail": {
@@ -102,7 +102,7 @@ const pageMetaMap = {
     title: "免费额度配置",
   },
   "/config/rendering": {
-    subtitle: "管理队列、渲染模式和任务过期策略。",
+    subtitle: "查看队列、渲染模式并管理任务过期策略。",
     title: "渲染策略配置",
   },
   "/config/feature-flags": {
@@ -110,7 +110,7 @@ const pageMetaMap = {
     title: "运营开关配置",
   },
   "/config/ai-providers": {
-    subtitle: "管理 AI 供应商模式、图片参数、密钥状态和测试连接。",
+    subtitle: "管理 AI 供应商图片参数、密钥状态和测试连接。",
     title: "AI 供应商配置",
   },
   "/config/kujiale": {

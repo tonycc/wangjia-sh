@@ -37,7 +37,6 @@ from app.domains.admin.config_service import (
     CONFIG_KEY_QUOTA,
     CONFIG_KEY_RENDERING,
     AdminConfigService,
-    ProductionLocalOnlyConfigError,
 )
 from app.domains.admin.dashboard import AdminDashboardService, AdminDashboardSummary
 
@@ -118,15 +117,10 @@ def update_admin_rendering_config(
         Depends(require_admin_roles("config-admin")),
     ] = None,
 ) -> AdminRenderingConfig:
-    try:
-        updated = AdminConfigService(db_session, settings).update_rendering_config(
-            request,
-            _get_config_updated_by_admin_user_id(admin),
-        )
-    except ProductionLocalOnlyConfigError as error:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)
-        ) from error
+    updated = AdminConfigService(db_session, settings).update_rendering_config(
+        request,
+        _get_config_updated_by_admin_user_id(admin),
+    )
     _record_config_audit(
         db_session,
         admin,
@@ -190,15 +184,10 @@ def update_admin_ai_provider_config(
     ] = None,
 ) -> AdminAiProviderConfig:
     service = AdminConfigService(db_session, settings)
-    try:
-        updated = service.update_ai_provider_config(
-            request,
-            _get_config_updated_by_admin_user_id(admin),
-        )
-    except ProductionLocalOnlyConfigError as error:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)
-        ) from error
+    updated = service.update_ai_provider_config(
+        request,
+        _get_config_updated_by_admin_user_id(admin),
+    )
     _record_provider_config_update_audit(
         db_session,
         admin,
@@ -259,15 +248,10 @@ def update_admin_kujiale_config(
     ] = None,
 ) -> AdminKujialeConfig:
     service = AdminConfigService(db_session, settings)
-    try:
-        updated = service.update_kujiale_config(
-            request,
-            _get_config_updated_by_admin_user_id(admin),
-        )
-    except ProductionLocalOnlyConfigError as error:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)
-        ) from error
+    updated = service.update_kujiale_config(
+        request,
+        _get_config_updated_by_admin_user_id(admin),
+    )
     _record_provider_config_update_audit(
         db_session,
         admin,
@@ -330,7 +314,6 @@ def _record_config_audit(
         target_type="admin_config",
         target_id=key,
         metadata={"fields": fields},
-        allow_missing_admin_user=admin.is_token_fallback,
     )
 
 
@@ -358,7 +341,6 @@ def _record_provider_config_update_audit(
             ),
             **secret_status,
         },
-        allow_missing_admin_user=admin.is_token_fallback,
     )
 
 
@@ -383,7 +365,6 @@ def _record_provider_config_test_audit(
             "success": result.success,
             "message": result.message,
         },
-        allow_missing_admin_user=admin.is_token_fallback,
     )
 
 
@@ -401,6 +382,4 @@ def _sanitize_provider_changed_fields(
 
 
 def _get_config_updated_by_admin_user_id(admin: AdminPrincipal) -> str | None:
-    if admin.is_token_fallback:
-        return None
     return admin.admin_user_id

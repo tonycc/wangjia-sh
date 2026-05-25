@@ -10,11 +10,13 @@ class S3Storage:
         bucket: str,
         region: str,
         endpoint_url: str | None,
+        public_base_url: str | None,
         access_key_id: str | None,
         secret_access_key: str | None,
         client: Any | None = None,
     ) -> None:
         self.bucket = bucket
+        self.public_base_url = public_base_url.rstrip("/") if public_base_url else None
         self.client = client or self._create_client(
             access_key_id=access_key_id,
             endpoint_url=endpoint_url,
@@ -36,7 +38,7 @@ class S3Storage:
         )
         return StorageObject(
             path=normalized_path,
-            url=f"s3://{self.bucket}/{normalized_path}",
+            url=self._object_url(normalized_path),
             content_type=content_type,
             size_bytes=len(data),
         )
@@ -71,3 +73,8 @@ class S3Storage:
             endpoint_url=endpoint_url,
             region_name=region,
         )
+
+    def _object_url(self, path: str) -> str:
+        if self.public_base_url:
+            return f"{self.public_base_url}/{path}"
+        return f"s3://{self.bucket}/{path}"

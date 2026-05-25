@@ -48,11 +48,9 @@ def context() -> Generator[AdminProviderConfigRouteContext, None, None]:
 
     app.dependency_overrides[get_db_session] = override_db_session
     app.dependency_overrides[get_settings] = lambda: Settings(
-        admin_api_token="fixed-admin-token",
         admin_local_username="local-admin",
         admin_local_password="local-admin-password",
         kujiale_mode="mock",
-        ai_renderer_mode="mock",
         openai_api_key=None,
         openai_base_url="https://compatible-provider.test/v1",
         openai_image_model="gpt-image-2",
@@ -121,7 +119,7 @@ def test_get_provider_configs_returns_defaults_without_secret_fields(
 
     assert ai_response.status_code == 200
     assert ai_response.json() == {
-        "ai_renderer_mode": "mock",
+        "ai_renderer_mode": "openai",
         "openai_base_url": "https://compatible-provider.test/v1",
         "openai_image_model": "gpt-image-2",
         "openai_image_size": "1024x1024",
@@ -232,20 +230,9 @@ def test_patch_ai_provider_config_can_clear_key(
     assert saved_config.value_json["api_key"] is None
 
 
-def test_production_rejects_mock_ai_provider_config_update(
+def test_ai_provider_config_rejects_removed_mock_mode(
     context: AdminProviderConfigRouteContext,
 ) -> None:
-    app.dependency_overrides[get_settings] = lambda: Settings(
-        environment="production",
-        admin_api_token=None,
-        admin_local_username="local-admin",
-        admin_local_password="local-admin-password",
-        wechat_mock_mode=False,
-        kujiale_mode="real",
-        ai_renderer_mode="openai",
-        render_job_queue_backend="celery",
-        object_storage_backend="s3",
-    )
     headers = admin_login_headers(context.client)
 
     response = context.client.patch(
@@ -254,8 +241,7 @@ def test_production_rejects_mock_ai_provider_config_update(
         json={"ai_renderer_mode": "mock"},
     )
 
-    assert response.status_code == 400
-    assert "production" in response.json()["detail"].lower()
+    assert response.status_code == 422
 
 
 def test_ai_provider_connection_test_uses_local_state_and_writes_sanitized_audit(
@@ -263,26 +249,15 @@ def test_ai_provider_connection_test_uses_local_state_and_writes_sanitized_audit
 ) -> None:
     headers = admin_login_headers(context.client)
 
-    mock_response = context.client.post(
-        "/api/v1/admin/config/ai-providers/test",
-        headers=headers,
-    )
-    context.client.patch(
-        "/api/v1/admin/config/ai-providers",
-        headers=headers,
-        json={"ai_renderer_mode": "openai"},
-    )
-    openai_response = context.client.post(
+    missing_key_response = context.client.post(
         "/api/v1/admin/config/ai-providers/test",
         headers=headers,
     )
 
-    assert mock_response.status_code == 200
-    assert mock_response.json()["success"] is True
-    assert mock_response.json()["provider"] == "ai_providers"
-    assert openai_response.status_code == 200
-    assert openai_response.json()["success"] is False
-    assert "api key" in openai_response.json()["message"].lower()
+    assert missing_key_response.status_code == 200
+    assert missing_key_response.json()["success"] is False
+    assert missing_key_response.json()["provider"] == "ai_providers"
+    assert "api key" in missing_key_response.json()["message"].lower()
     with context.session_factory() as session:
         audit_event = session.scalars(
             select(db_models.AdminAuditEvent)
@@ -349,32 +324,6 @@ def test_patch_kujiale_config_preserves_fields_resets_secret_and_sanitizes_audit
     assert audit_event.metadata_json["app_key_configured"] is True
     assert audit_event.metadata_json["app_secret_configured"] is True
     assert_no_secret_values(audit_event.metadata_json)
-
-
-def test_production_rejects_mock_kujiale_config_update(
-    context: AdminProviderConfigRouteContext,
-) -> None:
-    app.dependency_overrides[get_settings] = lambda: Settings(
-        environment="production",
-        admin_api_token=None,
-        admin_local_username="local-admin",
-        admin_local_password="local-admin-password",
-        wechat_mock_mode=False,
-        kujiale_mode="real",
-        ai_renderer_mode="openai",
-        render_job_queue_backend="celery",
-        object_storage_backend="s3",
-    )
-    headers = admin_login_headers(context.client)
-
-    response = context.client.patch(
-        "/api/v1/admin/config/kujiale",
-        headers=headers,
-        json={"kujiale_mode": "mock"},
-    )
-
-    assert response.status_code == 400
-    assert "production" in response.json()["detail"].lower()
 
 
 def test_kujiale_connection_test_uses_local_state_and_writes_sanitized_audit(

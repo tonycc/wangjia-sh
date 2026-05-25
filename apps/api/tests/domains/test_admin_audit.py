@@ -18,13 +18,24 @@ def test_admin_audit_service_records_default_tenant_admin_target_and_metadata() 
     session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
     with session_factory() as session:
+        session.add(
+            db_models.AdminUser(
+                id="admin-local",
+                tenant_id=DEFAULT_TENANT_ID,
+                username="local-admin",
+                password_hash="hash",
+                display_name="本地管理员",
+                role="super-admin",
+                active=True,
+            )
+        )
+        session.flush()
         event = AdminAuditService(session).record_event(
             admin_user_id="admin-local",
             action="lead.update",
             target_type="lead",
             target_id="lead-001",
             metadata={"status": "contacted"},
-            allow_missing_admin_user=True,
         )
         event_id = event.id
         session.commit()
@@ -40,3 +51,26 @@ def test_admin_audit_service_records_default_tenant_admin_target_and_metadata() 
     assert saved.target_type == "lead"
     assert saved.target_id == "lead-001"
     assert saved.metadata_json == {"status": "contacted"}
+
+
+def test_admin_audit_service_rejects_missing_admin_user() -> None:
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+    with session_factory() as session:
+        try:
+            AdminAuditService(session).record_event(
+                admin_user_id="missing-admin",
+                action="lead.update",
+                target_type="lead",
+                target_id="lead-001",
+            )
+        except ValueError as error:
+            assert "Unknown admin user" in str(error)
+        else:
+            raise AssertionError("missing admin user should be rejected")

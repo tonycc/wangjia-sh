@@ -59,11 +59,6 @@ class RenderJobQueue(Protocol):
         pass
 
 
-class NoopRenderJobQueue:
-    def enqueue_render_job(self, job_id: str) -> None:
-        return None
-
-
 def get_render_done_notification_context(
     db_session: Session,
     job_id: str,

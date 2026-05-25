@@ -18,10 +18,6 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           target: apiProxyTarget,
         },
-        "/local-storage": {
-          changeOrigin: true,
-          target: apiProxyTarget,
-        },
       },
     },
   };

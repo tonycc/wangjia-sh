@@ -46,7 +46,6 @@ def update_style_template(
             target_type="style_template",
             target_id=template_id,
             metadata={"fields": request.model_dump(exclude_none=True)},
-            allow_missing_admin_user=admin.is_token_fallback,
         )
         db_session.commit()
         return updated

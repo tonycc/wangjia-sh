@@ -24,26 +24,15 @@ class UserService:
     def __init__(self, db_session: Session) -> None:
         self.db_session = db_session
 
-    def mock_wechat_login(self, openid: str) -> AuthSession:
-        user = self._get_or_create_by_openid(openid)
-        return AuthSession(
-            user_id=user.id,
-            session_token=create_session_token(user.id, "mock"),
-            phone_bound=self._is_phone_bound(user),
-        )
-
     def wechat_login(self, openid: str) -> AuthSession:
         user = self._get_or_create_by_openid(openid)
         return AuthSession(
             user_id=user.id,
-            session_token=create_session_token(user.id, "wechat"),
+            session_token=create_session_token(user.id),
             phone_bound=self._is_phone_bound(user),
         )
 
     def bind_wechat_phone(self, user_id: str, phone: str) -> CurrentUser:
-        return self.bind_phone(user_id, phone)
-
-    def bind_phone(self, user_id: str, phone: str) -> CurrentUser:
         user = self.get_user(user_id)
         user.phone = phone
         user.phone_hash = hash_phone(phone, get_settings().phone_hash_secret)

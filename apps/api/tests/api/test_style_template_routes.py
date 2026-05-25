@@ -6,6 +6,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.core.config import Settings, get_settings
 from app.db.base import Base
 from app.db.session import get_db_session
 from app.main import app
@@ -29,6 +30,10 @@ def client() -> Generator[TestClient, None, None]:
             session.close()
 
     app.dependency_overrides[get_db_session] = override_db_session
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        admin_local_username="local-admin",
+        admin_local_password="local-admin-password"
+    )
     try:
         yield TestClient(app)
     finally:
@@ -52,8 +57,13 @@ def test_list_style_templates_seeds_and_returns_enabled_templates(
     assert payload[0]["enabled"] is True
 
 
-def admin_auth_headers() -> dict[str, str]:
-    return {"Authorization": "Bearer local-admin-token"}
+def admin_auth_headers(client: TestClient) -> dict[str, str]:
+    response = client.post(
+        "/api/v1/admin/auth/login",
+        json={"username": "local-admin", "password": "local-admin-password"},
+    )
+    assert response.status_code == 200
+    return {"Authorization": f"Bearer {response.json()['session_token']}"}
 
 
 def test_admin_can_disable_template_and_public_list_filters_it(
@@ -61,7 +71,7 @@ def test_admin_can_disable_template_and_public_list_filters_it(
 ) -> None:
     patch_response = client.patch(
         "/api/v1/admin/style-templates/style-warm-wood",
-        headers=admin_auth_headers(),
+        headers=admin_auth_headers(client),
         json={"enabled": False},
     )
     list_response = client.get("/api/v1/style-templates")
@@ -80,7 +90,7 @@ def test_admin_update_style_template_returns_updated_template(
 ) -> None:
     response = client.patch(
         "/api/v1/admin/style-templates/style-light-luxury",
-        headers=admin_auth_headers(),
+        headers=admin_auth_headers(client),
         json={
             "name": "柔光轻奢",
             "description": "更克制的轻奢表达。",
@@ -119,7 +129,7 @@ def test_admin_update_style_template_returns_404_for_unknown_template(
 ) -> None:
     response = client.patch(
         "/api/v1/admin/style-templates/not-found",
-        headers=admin_auth_headers(),
+        headers=admin_auth_headers(client),
         json={"name": "不存在"},
     )
 

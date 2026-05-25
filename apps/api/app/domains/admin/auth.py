@@ -58,7 +58,6 @@ class AdminPrincipal:
     username: str
     display_name: str
     role: str
-    is_token_fallback: bool = False
 
 
 class InvalidAdminCredentialsError(Exception):
@@ -178,21 +177,6 @@ def resolve_admin_session(db_session: Session, token: str) -> AdminPrincipal | N
         username=admin.username,
         display_name=admin.display_name,
         role=admin.role,
-    )
-
-
-def principal_from_token_fallback(settings: Settings, token: str) -> AdminPrincipal | None:
-    if settings.admin_api_token is None:
-        return None
-    if not hmac.compare_digest(token, settings.admin_api_token):
-        return None
-    return AdminPrincipal(
-        admin_user_id="local-admin",
-        tenant_id=DEFAULT_TENANT_ID,
-        username="token-fallback",
-        display_name="固定管理端 Token",
-        role="super-admin",
-        is_token_fallback=True,
     )
 
 

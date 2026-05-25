@@ -12,11 +12,15 @@ from app.domains.leads.service import EmptyLeadUpdateError, LeadService
 from app.domains.quotas.service import QuotaService
 from app.domains.rendering.schemas import CreateRenderJobRequest
 from app.domains.rendering.service import (
-    NoopRenderJobQueue,
     RenderJobNotFoundError,
     RenderJobService,
 )
 from app.integrations.kujiale.mock import MockKujialeAdapter
+
+
+class FakeRenderJobQueue:
+    def enqueue_render_job(self, job_id: str) -> None:
+        pass
 
 
 @pytest.fixture
@@ -51,7 +55,7 @@ def create_render_job(
             adapter=MockKujialeAdapter(),
         ),
         quota_service=QuotaService(db_session=db_session, daily_limit=5),
-        queue=NoopRenderJobQueue(),
+        queue=FakeRenderJobQueue(),
     )
     created = render_job_service.create_render_job(
         user.id,

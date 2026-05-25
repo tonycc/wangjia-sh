@@ -111,11 +111,3 @@ class WechatSubscribeMessageClient:
         if status == "PARTIAL_READY":
             return "部分完成"
         return "已完成"
-
-
-class MockWechatSubscribeMessageClient:
-    def __init__(self) -> None:
-        self.sent_messages: list[RenderDoneSubscribeMessage] = []
-
-    def send_render_done(self, message: RenderDoneSubscribeMessage) -> None:
-        self.sent_messages.append(message)

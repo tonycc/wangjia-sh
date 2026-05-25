@@ -1,5 +1,4 @@
 from app.integrations.wechat.client import (
-    MockWechatClient,
     WechatClient,
     WechatClientError,
     WechatLoginIdentity,
@@ -7,7 +6,6 @@ from app.integrations.wechat.client import (
 )
 
 __all__ = [
-    "MockWechatClient",
     "WechatClient",
     "WechatClientError",
     "WechatLoginIdentity",

@@ -18,12 +18,59 @@ from app.domains.rendering.schemas import (
     RenderJobStatus,
     RenderSceneStatus,
 )
-from app.domains.rendering.service import NoopRenderJobQueue, RenderJobService
+from app.domains.rendering.service import RenderJobService
 from app.integrations.ai_render.base import AiRenderError, AiRenderRequest, AiRenderResult
-from app.integrations.ai_render.mock import MockAiRenderAdapter
 from app.integrations.kujiale.mock import MockKujialeAdapter
 from app.workers import tasks as worker_tasks
 from app.workers.celery_app import WORKER_QUEUE_NAMES, celery_app
+
+
+class FakeRenderJobQueue:
+    def enqueue_render_job(self, job_id: str) -> None:
+        pass
+
+
+class FakeAiRenderAdapter:
+    def __init__(self, failing_room_types: set[str] | None = None) -> None:
+        self.failing_room_types = failing_room_types or set()
+
+    def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
+        if request.room_type in self.failing_room_types:
+            raise AiRenderError(f"render failed for {request.room_type}")
+        return AiRenderResult(
+            image_url=f"openai://images/{request.scene_id}",
+            image_bytes=b"real-image-bytes",
+            mime_type="image/jpeg",
+            width=1024,
+            height=768,
+            provider_request_id=f"openai-{request.scene_id}",
+        )
+
+
+class RecordingStorage:
+    def put_json(self, path: str, data: object) -> StorageObject:
+        return StorageObject(
+            path=path,
+            url=f"https://assets.test/{path}",
+            content_type="application/json",
+            size_bytes=2,
+        )
+
+    def put_bytes(
+        self,
+        path: str,
+        content_type: str,
+        data: bytes,
+    ) -> StorageObject:
+        return StorageObject(
+            path=path,
+            url=f"https://assets.test/{path}",
+            content_type=content_type,
+            size_bytes=len(data),
+        )
+
+    def signed_url(self, path: str, expires_seconds: int) -> str:
+        return f"https://assets.test/{path}?expires={expires_seconds}"
 
 
 @pytest.fixture
@@ -40,7 +87,7 @@ def db_session() -> Session:
 
 @pytest.fixture
 def user(db_session: Session) -> db_models.User:
-    user = db_models.User(id="user-001", openid="mock-openid-worker-001")
+    user = db_models.User(id="user-001", openid="wechat-openid-worker-001")
     db_session.add(user)
     db_session.commit()
     return user
@@ -54,7 +101,7 @@ def create_render_job(db_session: Session, user: db_models.User) -> str:
             adapter=MockKujialeAdapter(),
         ),
         quota_service=QuotaService(db_session=db_session, daily_limit=3),
-        queue=NoopRenderJobQueue(),
+        queue=FakeRenderJobQueue(),
     )
     job = service.create_render_job(
         user.id,
@@ -66,42 +113,12 @@ def create_render_job(db_session: Session, user: db_models.User) -> str:
     return job.id
 
 
-def test_mock_ai_render_adapter_returns_deterministic_asset_metadata() -> None:
-    adapter = MockAiRenderAdapter()
-    request = AiRenderRequest(
-        job_id="job-001",
-        scene_id="scene-001",
-        room_type="living_room",
-        style_code="modern_minimal",
-    )
-
-    result = adapter.render_scene(request)
-
-    assert result.image_url == "mock://render-jobs/job-001/scenes/scene-001.jpg"
-    assert result.width == 1024
-    assert result.height == 768
-    assert result.provider_request_id == "mock-job-001-scene-001"
-
-
-def test_mock_ai_render_adapter_can_fail_configured_room_types() -> None:
-    adapter = MockAiRenderAdapter(failing_room_types={"master_bedroom"})
-    request = AiRenderRequest(
-        job_id="job-001",
-        scene_id="scene-002",
-        room_type="master_bedroom",
-        style_code="modern_minimal",
-    )
-
-    with pytest.raises(AiRenderError, match="master_bedroom"):
-        adapter.render_scene(request)
-
-
 def test_render_pipeline_marks_job_succeeded_when_all_scenes_succeed(
     db_session: Session,
     user: db_models.User,
 ) -> None:
     job_id = create_render_job(db_session, user)
-    pipeline = RenderPipeline(db_session=db_session, renderer=MockAiRenderAdapter())
+    pipeline = RenderPipeline(db_session=db_session, renderer=FakeAiRenderAdapter())
 
     pipeline.run(job_id)
 
@@ -128,7 +145,7 @@ def test_render_pipeline_marks_job_partial_ready_when_some_scenes_fail(
     job_id = create_render_job(db_session, user)
     pipeline = RenderPipeline(
         db_session=db_session,
-        renderer=MockAiRenderAdapter(failing_room_types={"master_bedroom"}),
+        renderer=FakeAiRenderAdapter(failing_room_types={"master_bedroom"}),
     )
 
     pipeline.run(job_id)
@@ -145,9 +162,7 @@ def test_render_pipeline_marks_job_partial_ready_when_some_scenes_fail(
     assert job.failure_summary == "1 个场景渲染失败"
     assert scene_by_room["living_room"].status == RenderSceneStatus.SUCCEEDED.value
     assert scene_by_room["master_bedroom"].status == RenderSceneStatus.FAILED.value
-    assert scene_by_room["master_bedroom"].failure_reason == (
-        "mock render failed for master_bedroom"
-    )
+    assert scene_by_room["master_bedroom"].failure_reason == "render failed for master_bedroom"
     assert asset_count == 1
 
 
@@ -158,7 +173,7 @@ def test_render_pipeline_marks_job_failed_when_all_scenes_fail(
     job_id = create_render_job(db_session, user)
     pipeline = RenderPipeline(
         db_session=db_session,
-        renderer=MockAiRenderAdapter(failing_room_types={"living_room", "master_bedroom"}),
+        renderer=FakeAiRenderAdapter(failing_room_types={"living_room", "master_bedroom"}),
     )
 
     pipeline.run(job_id)
@@ -245,7 +260,7 @@ def test_render_pipeline_uses_uuid_sized_asset_ids(
     user: db_models.User,
 ) -> None:
     job_id = create_render_job(db_session, user)
-    pipeline = RenderPipeline(db_session=db_session, renderer=MockAiRenderAdapter())
+    pipeline = RenderPipeline(db_session=db_session, renderer=FakeAiRenderAdapter())
 
     pipeline.run(job_id)
 
@@ -342,7 +357,7 @@ def test_render_pipeline_marks_scene_failed_when_quality_rejects_invalid_dimensi
     class TinyRenderer:
         def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
             return AiRenderResult(
-                image_url=f"mock://render-jobs/{request.job_id}/scenes/{request.scene_id}.jpg",
+                image_url=f"openai://images/{request.scene_id}",
                 width=64,
                 height=64,
                 provider_request_id=f"tiny-{request.scene_id}",
@@ -463,11 +478,9 @@ def test_process_render_job_task_runs_pipeline_in_eager_mode(
 ) -> None:
     job_id = create_render_job(db_session, user)
     monkeypatch.setattr(worker_tasks, "SessionLocal", lambda: db_session)
-    monkeypatch.setattr(
-        worker_tasks,
-        "get_settings",
-        lambda: Settings(ai_renderer_mode="mock"),
-    )
+    monkeypatch.setattr(worker_tasks, "get_settings", lambda: Settings())
+    monkeypatch.setattr(worker_tasks, "build_ai_renderer", lambda settings: FakeAiRenderAdapter())
+    monkeypatch.setattr(worker_tasks, "build_storage", lambda settings: RecordingStorage())
     celery_app.conf.task_always_eager = True
     celery_app.conf.task_eager_propagates = True
 
@@ -503,11 +516,12 @@ def test_process_render_job_sends_subscribe_message_when_job_succeeds(
         "build_subscribe_message_client",
         lambda settings: RecordingSubscribeMessageClient(),
     )
+    monkeypatch.setattr(worker_tasks, "build_ai_renderer", lambda settings: FakeAiRenderAdapter())
+    monkeypatch.setattr(worker_tasks, "build_storage", lambda settings: RecordingStorage())
     monkeypatch.setattr(
         worker_tasks,
         "get_settings",
         lambda: Settings(
-            ai_renderer_mode="mock",
             wechat_subscribe_message_enabled=True,
             wechat_subscribe_template_render_done="template-render-done",
         ),
@@ -547,11 +561,12 @@ def test_process_render_job_skips_subscribe_message_when_disabled(
         "build_subscribe_message_client",
         lambda settings: None,
     )
+    monkeypatch.setattr(worker_tasks, "build_ai_renderer", lambda settings: FakeAiRenderAdapter())
+    monkeypatch.setattr(worker_tasks, "build_storage", lambda settings: RecordingStorage())
     monkeypatch.setattr(
         worker_tasks,
         "get_settings",
         lambda: Settings(
-            ai_renderer_mode="mock",
             wechat_subscribe_message_enabled=False,
             wechat_subscribe_template_render_done="template-render-done",
         ),

@@ -46,46 +46,6 @@
   text-align: center;
 }
 
-.phone-field {
-  margin-top: 42rpx;
-}
-
-.phone-input-wrap {
-  display: flex;
-  align-items: center;
-  min-height: 76rpx;
-  padding: 0 22rpx;
-  background: #fbfaf7;
-  border: 1rpx solid #e5e1d8;
-  border-radius: 12rpx;
-}
-
-.country-code {
-  color: #111713;
-  font-size: 26rpx;
-  font-weight: 700;
-}
-
-.divider {
-  width: 1rpx;
-  height: 28rpx;
-  margin: 0 22rpx;
-  background: #ddd8cc;
-}
-
-.phone-input {
-  flex: 1;
-  min-width: 0;
-  color: #202620;
-  font-size: 26rpx;
-}
-
-.mock-mode-note {
-  margin-top: 12rpx;
-  color: #7a8079;
-  font-size: 22rpx;
-}
-
 .quota-card {
   display: flex;
   justify-content: space-between;

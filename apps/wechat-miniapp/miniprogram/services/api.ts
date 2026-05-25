@@ -7,8 +7,6 @@ import {
   type AuthSession,
 } from "./session";
 
-export const DEFAULT_MOCK_OPENID = "mock-openid-miniapp-001";
-
 export const MINIAPP_STORAGE_KEYS = {
   latestRenderJob: "ai-interior-latest-render-job",
   selectedPlan: "ai-interior-selected-plan",
@@ -31,8 +29,6 @@ export type CreateConsultLeadRequest = components["schemas"]["CreateConsultLeadR
 export type FloorPlanSearchQuery =
   paths["/api/v1/floorplans/search"]["get"]["parameters"]["query"];
 
-type BindPhoneResponse =
-  paths["/api/v1/users/me/phone"]["post"]["responses"][200]["content"]["application/json"];
 type BindWechatPhoneResponse =
   paths["/api/v1/users/me/phone/wechat"]["post"]["responses"][200]["content"]["application/json"];
 type WechatLoginResponse =
@@ -202,17 +198,6 @@ function request<TResponse>(options: ApiRequestOptions): Promise<TResponse> {
   });
 }
 
-export async function mockWechatLogin(openid = DEFAULT_MOCK_OPENID): Promise<AuthSession> {
-  const session = await request<AuthSession>({
-    body: { openid },
-    method: "POST",
-    path: "/api/v1/auth/mock-wechat-login",
-  });
-
-  saveSession(session);
-  return session;
-}
-
 export async function wechatLogin(code: string): Promise<AuthSession> {
   const session = await request<WechatLoginResponse>({
     body: { code },
@@ -222,15 +207,6 @@ export async function wechatLogin(code: string): Promise<AuthSession> {
 
   saveSession(session);
   return session;
-}
-
-export function bindPhone(phone: string): Promise<BindPhoneResponse> {
-  return request<BindPhoneResponse>({
-    auth: true,
-    body: { phone },
-    method: "POST",
-    path: "/api/v1/users/me/phone",
-  });
 }
 
 export function bindWechatPhone(code: string): Promise<BindWechatPhoneResponse> {

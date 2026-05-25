@@ -9,7 +9,25 @@ from sqlalchemy.pool import StaticPool
 from app.core.config import Settings, get_settings
 from app.db.base import Base
 from app.db.session import get_db_session
+from app.domains.users.router import get_wechat_client
+from app.integrations.wechat.client import (
+    WechatClientError,
+    WechatLoginIdentity,
+    WechatPhoneIdentity,
+)
 from app.main import app
+
+
+class FakeWechatClient:
+    def exchange_login_code(self, code: str) -> WechatLoginIdentity:
+        if code == "login-code-fail":
+            raise WechatClientError("login failed")
+        return WechatLoginIdentity(openid="wechat-openid-001")
+
+    def exchange_phone_code(self, code: str) -> WechatPhoneIdentity:
+        if code == "phone-code-fail":
+            raise WechatClientError("phone failed")
+        return WechatPhoneIdentity(phone="13800000000")
 
 
 @pytest.fixture
@@ -29,11 +47,9 @@ def client() -> Generator[TestClient, None, None]:
         finally:
             session.close()
 
-    def override_settings() -> Settings:
-        return Settings(wechat_mock_mode=True)
-
     app.dependency_overrides[get_db_session] = override_db_session
-    app.dependency_overrides[get_settings] = override_settings
+    app.dependency_overrides[get_settings] = lambda: Settings()
+    app.dependency_overrides[get_wechat_client] = lambda: FakeWechatClient()
     try:
         yield TestClient(app)
     finally:
@@ -82,7 +98,7 @@ def test_wechat_login_route_returns_400_when_code_exchange_fails(
     assert response.json()["detail"] == "微信登录失败"
 
 
-def test_bind_wechat_phone_route_uses_mock_user_header(client: TestClient) -> None:
+def test_bind_wechat_phone_route_uses_wechat_session(client: TestClient) -> None:
     session = wechat_login(client)
 
     response = client.post(
@@ -94,7 +110,7 @@ def test_bind_wechat_phone_route_uses_mock_user_header(client: TestClient) -> No
     assert response.status_code == 200
     payload = response.json()
     assert payload["id"] == session["user_id"]
-    assert payload["openid"] == "mock-openid-001"
+    assert payload["openid"] == "wechat-openid-001"
     assert payload["phone"] == "138****0000"
 
 
