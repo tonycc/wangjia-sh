@@ -1,6 +1,6 @@
 # 本地开发环境
 
-本仓库当前只维护 `local` 和 `production` 两类环境口径。本地环境不再提供轻量 mock 闭环，除酷家乐外均走真实依赖路径，目的是让 Redis、Celery、S3、微信和 AI 供应商配置问题在本地及时暴露。
+本仓库当前只维护 `local` 和 `production` 两类环境口径。本地环境不再提供轻量替身闭环，除酷家乐临时样本外均走真实依赖路径，目的是让 Redis、Celery、S3、微信和 AI 供应商配置问题在本地及时暴露。
 
 ## 1. 前置依赖
 
@@ -101,7 +101,7 @@ API 文档: http://127.0.0.1:8001/docs
 管理端: http://localhost:5173/
 ```
 
-管理端开发服务只代理 `/api` 到 API；本地 `/local-storage` 已删除。
+管理端开发服务只代理 `/api` 到 API；旧的本地文件暴露路径已删除。
 
 ## 4. 小程序联调
 
@@ -133,4 +133,4 @@ npm run start:local -- --check
 docker compose -f infra/docker/docker-compose.local.yml down
 ```
 
-Mock 与 fallback 边界见 [Mock 与 fallback 清单](mock-and-fallback-inventory.md)。
+运行时替身边界见 [运行时替身清单](runtime-substitutes.md)。

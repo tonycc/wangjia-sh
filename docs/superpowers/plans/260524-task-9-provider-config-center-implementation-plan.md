@@ -8,7 +8,7 @@
 
 ## 1. 目标
 
-在配置中心中补齐 AI 供应商和酷家乐接入配置，支持 mock/real 模式切换、密钥状态查看、密钥重置和测试连接；任何接口和页面都不得回显密钥明文。
+在配置中心中补齐 AI 供应商和酷家乐接入配置，支持酷家乐临时样本 / real 模式切换、密钥状态查看、密钥重置和测试连接；任何接口和页面都不得回显密钥明文。
 
 ## 2. 涉及文件或模块
 
@@ -36,7 +36,7 @@
 
   - `GET /api/v1/admin/config/ai-providers` 返回 AI 渲染模式、base URL、模型、图片参数和 `api_key_configured`，不返回密钥明文。
   - `PATCH /api/v1/admin/config/ai-providers` 可切换 `ai_renderer_mode`、更新 base URL/model/size/quality/output_format/timeout，并可通过 `api_key` 重置密钥状态。
-  - `POST /api/v1/admin/config/ai-providers/test` 返回 mock 测试成功；openai 模式未配置密钥时返回失败结果。
+  - `POST /api/v1/admin/config/ai-providers/test` 在 openai 模式未配置密钥时返回失败结果，配置完整后按真实供应商路径测试。
   - `GET/PATCH/POST /api/v1/admin/config/kujiale` 支持酷家乐 mode、app key 状态、app secret 重置和测试连接结果。
   - read-only 管理员不能 PATCH；config-admin 可以 PATCH；PATCH 和 test 写审计，审计 metadata 不包含密钥明文。
 
@@ -69,7 +69,7 @@
 
   测试连接第一阶段只做本地可验证状态：
 
-  - mock 模式返回成功。
+  - 酷家乐临时样本模式返回成功。
   - real/openai 模式必须检查必要密钥状态，否则返回失败结果。
   - 不在测试中访问真实供应商网络。
 
@@ -124,7 +124,7 @@
   页面必须包含：
 
   - 密钥状态，不展示密钥明文。
-  - mock/real 模式切换。
+  - 酷家乐临时样本 / real 模式切换。
   - 密钥重置输入框。
   - 保存二次确认。
   - 测试连接按钮和结果展示。
@@ -156,7 +156,7 @@
 
   - `/config/ai-providers` 和 `/config/kujiale` 可打开。
   - 页面不显示任何密钥明文。
-  - 测试连接按钮展示 mock 成功或未配置密钥失败。
+  - 测试连接按钮展示临时样本成功或未配置密钥失败。
   - 通过 API 保存配置后，审计 metadata 不包含密钥明文。
 
 - [x] **Step 9.10: 提交任务改动**

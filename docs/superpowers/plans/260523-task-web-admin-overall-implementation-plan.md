@@ -685,7 +685,7 @@
 - [x] Return task counts, failed scene count, lead counts, enabled style count and API health summary.
 - [x] Add API tests with seeded data.
 - [x] Update Dashboard to call summary endpoint.
-- [x] Keep fallback error panels for partial failures.
+- [x] Keep error panels for partial failures.
 - [x] Run backend tests, OpenAPI drift check and admin validations.
 
 **验收标准:**
@@ -721,7 +721,7 @@
 - [x] Add role checks: read-only, customer-service, task-ops, config-admin, super-admin.
 - [x] Record audit events for lead update, scene retry and style template update.
 - [x] Add login page and route guard in admin web.
-- [x] Preserve local token fallback only for local development if explicitly configured.
+- [x] Use admin session token from username/password login，不再保留固定 token 兜底。
 - [x] Run backend auth/audit tests and admin validations.
 
 **验收标准:**
@@ -795,7 +795,7 @@
 **验收标准:**
 
 - 不展示密钥明文。
-- mock/real 切换需要二次确认。
+- 酷家乐临时样本 / real 切换需要二次确认。
 - 测试连接结果可追溯。
 
 ## 13. Task 10: 本地验收与生产准备

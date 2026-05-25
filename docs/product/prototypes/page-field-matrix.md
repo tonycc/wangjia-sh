@@ -20,8 +20,8 @@
 
 | 页面 | 使用场景 | 展示字段 | 提交字段 | 依赖 API | 依赖状态 | 页面状态 | MVP 必需 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 登录页 | 建立微信用户身份 | 产品名称、价值说明、隐私协议入口 | `openid` 或微信登录凭证 | `POST /api/v1/auth/mock-wechat-login` | 登录态 | 加载、授权失败、网络失败 | 是 |
-| 手机号绑定页 | 获取咨询转化联系方式 | 用户标识、手机号输入框、绑定说明 | `phone` | `POST /api/v1/users/me/phone` | 手机号绑定状态 | 加载、格式错误、绑定失败 | 是 |
+| 登录页 | 建立微信用户身份 | 产品名称、价值说明、隐私协议入口 | 微信登录凭证 `code` | `POST /api/v1/auth/wechat-login` | 登录态 | 加载、授权失败、网络失败 | 是 |
+| 手机号绑定页 | 获取咨询转化联系方式 | 用户标识、微信手机号授权按钮、绑定说明 | 微信手机号授权凭证 `code` | `POST /api/v1/users/me/phone/wechat` | 手机号绑定状态 | 加载、授权失败、绑定失败 | 是 |
 | 选择户型页 | 按省市、小区关键词和筛选条件选择户型 | 省市、小区关键词、房型筛选、面积筛选、匹配数量、户型名称、房室厅卫、面积、小区名称、缩略图、选中状态 | `city`、`community_keyword`、`room_filter`、`area_filter`、`selected_plan_id` | `GET /api/v1/users/me/quota`、`GET /api/v1/floorplans/search` | 额度状态、搜索状态、选中状态 | 加载、空结果、户型服务失败、搜索超时 | 是 |
 | 风格选择页 | 选择固定风格并创建渲染任务 | 已选户型、剩余次数、风格名称、描述、预览图、适用说明 | `floorplan_snapshot_id`、`style_template_id` | `GET /api/v1/users/me/quota`、`GET /api/v1/style-templates`、`POST /api/v1/render-jobs` | 额度状态、模板启用状态 | 加载、模板为空、次数不足、创建失败 | 是 |
 | 生成等待页 | 轮询渲染任务状态 | 任务状态、已完成房间数、总房间数、已等待时长、风格名、户型摘要 | 无 | `GET /api/v1/render-jobs/{job_id}` | `CREATED`、`PLAN_RESOLVED`、`STRUCTURE_READY`、`RENDERING`、`PARTIAL_READY`、`SUCCEEDED`、`FAILED`、`EXPIRED` | 轮询中、轮询失败、超时、任务不存在 | 是 |
@@ -50,11 +50,11 @@
 
 ### 4.1 用户与额度
 
-- `POST /api/v1/auth/mock-wechat-login`
-  - request: `openid`
+- `POST /api/v1/auth/wechat-login`
+  - request: `code`
   - response: `user_id`、`session_token`、`phone_bound`
-- `POST /api/v1/users/me/phone`
-  - request: `phone`
+- `POST /api/v1/users/me/phone/wechat`
+  - request: `code`
   - response: `user_id`、`phone_masked`、`phone_bound`
 - `GET /api/v1/users/me/quota`
   - response: `daily_free_limit`、`used_count`、`remaining_count`、`quota_date`

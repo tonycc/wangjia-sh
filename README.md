@@ -1,6 +1,6 @@
 # AI 装修渲染平台
 
-本仓库用于构建微信小程序、Vue 管理端和 FastAPI 后端组成的 AI 装修渲染平台 MVP。当前阶段以模拟酷家乐和模拟 AI 渲染适配器跑通产品闭环。
+本仓库用于构建微信小程序、Vue 管理端和 FastAPI 后端组成的 AI 装修渲染平台 MVP。当前阶段只保留酷家乐临时样本数据；微信登录、手机号授权、渲染队列、AI 渲染、对象存储和管理端认证均按真实依赖路径运行。
 
 ## 文档入口
 
@@ -66,4 +66,4 @@ git diff --check
 
 ## 执行约束
 
-开发任务必须遵循 `AGENTS.md` 和 `docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md`，按实施计划逐个任务推进，并在验证后更新任务状态。
+开发任务必须遵循 `AGENTS.md`。中大型任务、里程碑任务或用户明确要求规划时，以 [MVP 主实施计划](docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md) 为准逐项推进；小范围功能、样式、文案或缺陷修复可直接实现并验证。

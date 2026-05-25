@@ -25,7 +25,6 @@
   在 `docs/runbooks/local-development.md` 补充管理端本地验收和生产配置相关环境变量：
 
   - `AI_INTERIOR_DATABASE_URL`
-  - `AI_INTERIOR_ADMIN_API_TOKEN`
   - `AI_INTERIOR_ADMIN_LOCAL_USERNAME`
   - `AI_INTERIOR_ADMIN_LOCAL_PASSWORD`
   - `AI_INTERIOR_OBJECT_STORAGE_*`
@@ -33,9 +32,8 @@
   - `AI_INTERIOR_AI_RENDERER_MODE`
   - `AI_INTERIOR_OPENAI_*`
   - `VITE_API_PROXY_TARGET`
-  - `VITE_ADMIN_API_TOKEN`
 
-  文档必须说明 mock 模式不需要真实外部密钥，真实供应商联调必须只通过本地 `.env` 或配置中心录入密钥，不提交到仓库。
+  文档必须说明除酷家乐临时样本外，本地验收需要真实外部依赖配置；真实供应商联调必须只通过本地 `.env` 或配置中心录入密钥，不提交到仓库。
 
 - [x] **Step 10.2: 新增管理端本地验收清单**
 
@@ -49,7 +47,7 @@
   - 风格模板。
   - 配置中心：免费额度、渲染策略、运营开关、AI 供应商、酷家乐接入。
   - 审计记录。
-  - 与小程序 mock 主链路的闭环检查。
+  - 与小程序主链路的闭环检查。
   - 发布前自动验证命令。
 
 - [x] **Step 10.3: 更新项目阶段性进度**

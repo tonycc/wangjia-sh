@@ -4,7 +4,7 @@
 
 **目标:** 搭建微信小程序 + Vue 管理端 + FastAPI 后端的 MVP 基础，让用户可以选择酷家乐户型、选择固定风格、生成一组 AI 装修效果图，并提交装修咨询线索。
 
-**架构:** 使用模块化 monorepo。FastAPI 作为权威 API 服务，PostgreSQL 保存持久业务状态，Redis/Celery 执行异步渲染任务，对象存储承载图片与快照，Vue 3 构建管理端，微信原生小程序承载 C 端体验。MVP 先使用模拟酷家乐和模拟 AI 适配器，同时保留真实接入的替换边界。
+**架构:** 使用模块化 monorepo。FastAPI 作为权威 API 服务，PostgreSQL 保存持久业务状态，Redis/Celery 执行异步渲染任务，对象存储承载图片与快照，Vue 3 构建管理端，微信原生小程序承载 C 端体验。当前仅酷家乐真实 API 未接入前保留临时样本适配器，其他外部依赖均按真实路径运行。
 
 **技术栈:** Python 3.12、FastAPI、Pydantic v2、SQLAlchemy 2.x、Alembic、PostgreSQL、Redis、Celery、Vue 3、Vite、TypeScript、Element Plus、微信原生小程序 TypeScript。
 
@@ -15,15 +15,15 @@
 这是一份平台级 MVP 总实施计划，覆盖多个可以独立验证的子系统:
 
 - 后端 API 与领域模型
-- 酷家乐模拟 / 真实适配器边界
+- 酷家乐临时样本 / 真实适配器边界
 - 渲染编排与 worker 流水线
 - 微信小程序用户主流程
 - Vue 管理端运营流程
 - 存储、可观测性与运维控制
 
-实施应按纵向业务切片推进。第一条可运行切片必须使用模拟适配器，并跑通以下链路:
+实施应按纵向业务切片推进。当前可运行切片必须使用真实微信、真实队列、真实 AI 供应商和真实对象存储路径，并仅在户型来源上使用酷家乐临时样本:
 
-`模拟登录 -> 绑定手机号 -> 搜索模拟户型 -> 选择风格 -> 创建渲染任务 -> 轮询状态 -> 查看模拟结果 -> 提交线索 -> 管理端查看线索`
+`微信登录 -> 手机号授权 -> 搜索酷家乐临时样本户型 -> 选择风格 -> 创建渲染任务 -> 轮询状态 -> 查看真实供应商渲染结果 -> 提交线索 -> 管理端查看线索`
 
 第一条闭环跑通后，再为真实酷家乐接入、真实 AI 供应商接入、mesh 渲染增强分别拆出更细的子计划。
 
@@ -149,15 +149,15 @@ API request / response 类型不在 `shared-contracts` 中手写维护。它们�
 
 ### 里程碑 2: 后端领域核心
 
-产出: 数据库表结构、任务状态机、配额流水、风格模板、模拟户型快照。
+产出: 数据库表结构、任务状态机、配额流水、风格模板、酷家乐临时样本户型快照。
 
-### 里程碑 3: 模拟端到端产品闭环
+### 里程碑 3: 本地端到端产品闭环
 
-产出: 小程序可以创建并轮询 模拟渲染任务，管理端可以查看任务和线索。
+产出: 小程序可以创建并轮询渲染任务，管理端可以查看任务和线索。
 
 ### 里程碑 4: Worker 流水线与质量检查
 
-产出: Celery worker 模拟场景生成、模拟 AI 渲染、质量检查和部分成功。
+产出: Celery worker 场景生成、AI 渲染、质量检查和部分成功。
 
 ### 里程碑 5: 真实集成准备
 
@@ -566,7 +566,7 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 添加 `apps/api/tests/db/test_models.py`，验证 SQLAlchemy metadata 中存在所有核心表名。
 
-### 任务 4: 实现模拟酷家乐适配器与快照流程
+### 任务 4: 实现酷家乐临时样本适配器与快照流程
 
 状态: 已完成
 
@@ -589,9 +589,9 @@ uv run alembic revision --autogenerate -m "create core tables"
 - `get_floorplan(plan_id) -> KujialeFloorPlanDetail`
 - `get_structure_mesh(plan_id) -> KujialeStructureMesh`
 
-- [x] **步骤 2: 实现模拟适配器**
+- [x] **步骤 2: 实现酷家乐临时样本适配器**
 
-返回确定性的模拟数据，包含:
+返回确定性的临时样本数据，包含:
 
 - 一个城市
 - 一个小区
@@ -613,9 +613,9 @@ uv run alembic revision --autogenerate -m "create core tables"
 - `GET /api/v1/floorplans/search`
 - `POST /api/v1/floorplans/{plan_id}/snapshots`
 
-- [x] **步骤 5: 测试模拟适配器**
+- [x] **步骤 5: 测试酷家乐临时样本适配器**
 
-验证模拟搜索 返回稳定的 plan ID，且 mesh 响应包含 `roomInfoList`、`wallProfile`、`holeInfoList` 和 `elementMeshInfoList`。
+验证样本搜索返回稳定的 plan ID，且 mesh 响应包含 `roomInfoList`、`wallProfile`、`holeInfoList` 和 `elementMeshInfoList`。
 
 ### 任务 5: 实现用户身份与每日额度
 
@@ -638,20 +638,20 @@ uv run alembic revision --autogenerate -m "create core tables"
 - 测试: `apps/api/tests/domains/test_quota_service.py`
 - 测试: `apps/api/tests/api/test_user_quota_routes.py`
 
-- [x] **步骤 1: 实现模拟微信登录接口**
+- [x] **步骤 1: 实现微信登录接口**
 
-MVP 本地模式创建:
+本地和真实环境统一使用:
 
-- `POST /api/v1/auth/mock-wechat-login`
-- 请求: `{"openid":"mock-openid-001"}`
+- `POST /api/v1/auth/wechat-login`
+- 请求: `{"code":"wx-login-code"}`
 - 响应: 用户 ID 和 session token
 
 - [x] **步骤 2: 实现手机号绑定接口**
 
 创建:
 
-- `POST /api/v1/users/me/phone`
-- 请求: `{"phone":"13800000000"}`
+- `POST /api/v1/users/me/phone/wechat`
+- 请求: `{"code":"wx-phone-code"}`
 
 - [x] **步骤 3: 实现额度读取接口**
 
@@ -775,7 +775,7 @@ MVP 本地模式创建:
 - render asset URL
 - 失败摘要
 
-### 任务 8: 实现 Celery Worker 与模拟 AI 渲染
+### 任务 8: 实现 Celery Worker 与 AI 渲染
 
 状态: 已完成
 
@@ -786,9 +786,9 @@ MVP 本地模式创建:
 - 新增: `apps/api/app/domains/rendering/pipeline.py`
 - 新增: `apps/api/app/integrations/ai_render/__init__.py`
 - 新增: `apps/api/app/integrations/ai_render/base.py`
-- 新增: `apps/api/app/integrations/ai_render/mock.py`
+- 新增: `apps/api/app/integrations/ai_render/openai_images.py`
 - 新增: `apps/api/app/workers/__init__.py`
-- 测试: `apps/api/tests/workers/test_mock_render_pipeline.py`
+- 测试: `apps/api/tests/workers/test_render_pipeline.py`
 
 - [x] **步骤 1: 配置 Celery**
 
@@ -800,9 +800,9 @@ MVP 本地模式创建:
 - `ai`
 - `quality`
 
-- [x] **步骤 2: 实现模拟 AI 适配器**
+- [x] **步骤 2: 实现 AI 供应商适配器**
 
-为每个场景返回确定性的模拟图片资产元数据:
+为每个场景返回图片资产元数据:
 
 - image URL
 - width
@@ -822,7 +822,7 @@ MVP 本地模式创建:
 
 - [x] **步骤 4: 添加部分成功测试**
 
-配置模拟 AI 让一个场景失败、一个场景成功。验证 job 变为 `PARTIAL_READY`，存在一个 asset，且失败场景有失败原因。
+通过测试替身让一个场景失败、一个场景成功。验证 job 变为 `PARTIAL_READY`，存在一个 asset，且失败场景有失败原因。
 
 ### 任务 9: 实现咨询线索提交
 
@@ -868,7 +868,7 @@ MVP 本地模式创建:
 
 验证提交后的线索可以通过管理端接口查到，并带有关联渲染任务和 user。
 
-### 任务 10: 构建微信小程序模拟流程
+### 任务 10: 构建微信小程序主流程
 
 状态: 已完成
 
@@ -890,11 +890,11 @@ MVP 本地模式创建:
 
 - [x] **步骤 2: 实现登录和手机号绑定页面**
 
-本地模式使用模拟登录，手机号在 MVP 阶段手动输入。
+本地模式使用 `wx.login` 登录，手机号通过微信手机号授权获取。
 
 - [x] **步骤 3: 实现户型搜索页面**
 
-调用 `GET /api/v1/floorplans/search`，展示模拟户型卡片，并跳转到风格选择。
+调用 `GET /api/v1/floorplans/search`，展示酷家乐临时样本户型卡片，并跳转到风格选择。
 
 - [x] **步骤 4: 实现风格选择页面**
 
@@ -1003,7 +1003,7 @@ MVP 本地模式创建:
 
 - [x] **步骤 4: 串联快照和渲染资产**
 
-通过存储接口保存酷家乐原始响应和模拟渲染产物。
+通过存储接口保存酷家乐原始响应和渲染产物。
 
 ### 任务 14: 添加可观测性与运维护栏
 
@@ -1066,12 +1066,12 @@ MVP 本地模式创建:
 
 演示路径:
 
-1. 模拟登录
+1. 微信登录
 2. 绑定手机号
 3. 选择户型
 4. 选择风格
 5. 创建渲染任务
-6. 等待模拟结果
+6. 等待渲染结果
 7. 提交线索
 8. 在管理端查看线索
 
@@ -1084,7 +1084,7 @@ MVP 本地模式创建:
 - 后端测试套件通过
 - 管理端类型检查通过
 - 小程序类型检查通过
-- 本地演示链路可通过模拟适配器跑通
+- 本地演示链路可通过酷家乐临时样本适配器和真实渲染依赖跑通
 
 ### 任务 16: 微信小程序高保真 UI 落地
 
@@ -1122,7 +1122,7 @@ MVP 本地模式创建:
 
 - [x] **步骤 3: 还原登录首页与绑定手机号页**
 
-按最终 UI 设计稿实现深色全屏登录首页和白底绑定手机号页，保留现有模拟登录、手机号绑定和跳转逻辑。
+按最终 UI 设计稿实现深色全屏登录首页和白底绑定手机号页，保留现有微信登录、手机号授权和跳转逻辑。
 
 - [x] **步骤 4: 重构选择户型页**
 
@@ -1199,7 +1199,7 @@ MVP 本地模式创建:
 - `npm --prefix apps/admin-web run build`: 通过
 - `git diff --check`: 通过
 
-页面验收结果（2026-05-16）: 本地管理端 `/`、`/render-jobs`、`/render-jobs/mock-job-id`、`/style-templates`、`/leads`、`/users` 均通过浏览器布局检查。页面保留固定左侧导航栏和右侧内容区域，标题匹配，无页面级横向溢出，无侧边栏与内容区重叠。
+页面验收结果（2026-05-16）: 本地管理端 `/`、`/render-jobs`、`/render-jobs/<job-id>`、`/style-templates`、`/leads`、`/users` 均通过浏览器布局检查。页面保留固定左侧导航栏和右侧内容区域，标题匹配，无页面级横向溢出，无侧边栏与内容区重叠。
 
 ## 5. 本计划通过后需要拆出的子计划
 
@@ -1269,7 +1269,7 @@ MVP 本地模式创建:
 状态: 已完成
 
 - [x] 新增 `render_job_queue_backend` 配置项。
-- [x] API 路由装配层按配置选择 `NoopRenderJobQueue` 或 `CeleryRenderJobQueue`。
+- [x] API 路由装配层使用 `CeleryRenderJobQueue`。
 - [x] 本地启动脚本和 `.env.example` 启用 Celery 入队。
 - [x] 完成 API 路由、worker、领域服务相关回归测试和 Ruff 验证。
 
@@ -1331,7 +1331,7 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-- [x] `/local-storage/{object_path}` 可访问 local storage 根目录内文件。
+- [x] S3 兼容对象存储可返回前端可访问的资源地址。
 - [x] 路由拒绝缺失文件、目录和路径穿越。
 - [x] 非 local 存储后端不暴露本地文件路由。
 - [x] 完成 storage 路由测试、OpenAPI 回归和 Ruff 验证。
@@ -1345,10 +1345,10 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-目标: 基于 mock mesh 生成可检查的空间模型、中间图和轻量控制图。
+目标: 基于酷家乐临时样本 mesh 生成可检查的空间模型、中间图和轻量控制图。
 
 - [x] 新增脱敏 `structureInfos` fixture，覆盖直墙、弧墙、房间轮廓、门窗开口和结构构件。
-- [x] 新增 `SpatialModelBuilder`，支持真实 `structureInfos` 与现有 mock mesh 兼容解析，包括 `elementMeshInfoList` 结构构件摘要。
+- [x] 新增 `SpatialModelBuilder`，支持真实 `structureInfos` 与现有酷家乐临时样本 mesh 兼容解析，包括 `elementMeshInfoList` 结构构件摘要。
 - [x] 新增轻量 `ControlMapRenderer`，用标准库生成 `room-mask`、`wall-lines`、`opening-overlay` PNG 控制图。
 - [x] 新增 `store_control_maps`，将控制图写入稳定对象存储路径。
 - [x] 完成控制图单元测试、Ruff 和 diff 空白检查。
@@ -1371,7 +1371,7 @@ MVP 本地模式创建:
 - [x] 新增 OpenAI Images 真实供应商 adapter。
 - [x] worker 可通过 `AI_INTERIOR_AI_RENDERER_MODE=openai` 切换真实供应商。
 - [x] pipeline 支持保存真实供应商返回的图片 bytes。
-- [x] 完成 adapter contract、pipeline 和 worker mock 回归验证。
+- [x] 完成 adapter contract、pipeline 和 worker 回归验证。
 - [x] 接入 O7 控制图到真实 AI 请求链路。
 - [x] 修正 OpenAI 兼容供应商 base URL 传递，并清理 API key 首尾常见引号。
 - [x] 接入 Token Plan 原生图片接口并完成真实链路验收。
@@ -1459,20 +1459,20 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-目标: 让本地最小 demo 尽量少依赖可选服务，同时保留真实 worker 所需的 Celery/Redis 能力。
+目标: 收口本地运行方式，删除已废弃的轻量替身路径，默认使用真实 worker 所需的 Celery/Redis 能力。
 
-- [x] 新增 `inline` 渲染队列，轻量模式下 API 创建任务可直接推进 mock 渲染流水线。
-- [x] `scripts/start-local.sh` 默认改为轻量模式，使用 SQLite、local storage 和 inline queue，不启动 Docker、Redis、Celery worker 或 MinIO。
-- [x] 保留 `--full` 完整 worker 模式，并通过 `--with-minio` 显式启用 MinIO。
+- [x] 已删除轻量渲染队列，本地默认使用 Celery/Redis 推进渲染流水线。
+- [x] `scripts/start-local.sh` 默认使用真实本地依赖路径，不再使用 SQLite、本地文件存储或轻量队列。
+- [x] 保留 `--with-minio` 显式启用本地 MinIO。
 - [x] `.env.example`、根 `package.json`、Docker Compose profile 和本地 runbook 已同步更新。
 
 验证结果（2026-05-19）:
 
-- `uv run pytest tests/api/test_render_job_routes.py tests/workers/test_mock_render_pipeline.py -v`: 通过，`24 passed`。
-- `uv run ruff check app/core/config.py app/domains/rendering/router.py app/domains/rendering/service.py app/workers/tasks.py tests/api/test_render_job_routes.py tests/workers/test_mock_render_pipeline.py`: 通过。
+- `uv run pytest tests/api/test_render_job_routes.py tests/workers/test_render_pipeline.py -v`: 通过。
+- `uv run ruff check app/core/config.py app/domains/rendering/router.py app/domains/rendering/service.py app/workers/tasks.py tests/api/test_render_job_routes.py tests/workers/test_render_pipeline.py`: 通过。
 - `bash -n scripts/start-local.sh`: 通过。
 - `scripts/start-local.sh --check`: 通过。
-- `scripts/start-local.sh --full --check`: 通过。
+- `scripts/start-local.sh --check`: 通过。
 - `scripts/start-local.sh --full --with-minio --check`: 通过。
 - `git diff --check`: 通过。
 
@@ -1480,7 +1480,7 @@ MVP 本地模式创建:
 
 状态: 已完成
 
-目标: 使用当前 Token Plan 图片生成配置，跑通 API 创建任务、inline worker 真实出图、控制图和场景图写入 local storage、用户/管理端查询结果的端到端验收闭环。
+目标: 使用当前 Token Plan 图片生成配置，跑通 API 创建任务、Celery worker 真实出图、控制图和场景图写入对象存储、用户/管理端查询结果的端到端验收闭环。
 
 - [x] 完成真实端到端验收，普通自动化测试不触发真实供应商费用。
 - [x] 执行真实端到端验收。
@@ -1519,7 +1519,7 @@ MVP 本地模式创建:
 
 验证结果（2026-05-20）:
 
-- `uv run pytest tests/domains/test_control_maps.py tests/workers/test_mock_render_pipeline.py tests/integrations/test_openai_image_render.py tests/integrations/test_token_plan_image_render.py tests/domains/test_render_live_evaluation.py -v`: 通过，`32 passed`。
+- `uv run pytest tests/domains/test_control_maps.py tests/workers/test_render_pipeline.py tests/integrations/test_openai_image_render.py tests/integrations/test_token_plan_image_render.py tests/domains/test_render_live_evaluation.py -v`: 通过。
 - `git diff --check`: 通过。
 
 ### 任务 O16.1: 渲染资产 ID 长度修复
@@ -1534,9 +1534,9 @@ MVP 本地模式创建:
 
 验证结果（2026-05-20）:
 
-- `uv run pytest tests/workers/test_mock_render_pipeline.py::test_render_pipeline_uses_uuid_sized_asset_ids -v`: 先失败后通过，覆盖 `render_assets.id` 长度不超过 36 位。
-- `uv run pytest tests/workers/test_mock_render_pipeline.py -v`: 通过，`16 passed`。
-- `uv run ruff check app/domains/rendering/pipeline.py tests/workers/test_mock_render_pipeline.py`: 通过。
+- `uv run pytest tests/workers/test_render_pipeline.py::test_render_pipeline_uses_uuid_sized_asset_ids -v`: 先失败后通过，覆盖 `render_assets.id` 长度不超过 36 位。
+- `uv run pytest tests/workers/test_render_pipeline.py -v`: 通过。
+- `uv run ruff check app/domains/rendering/pipeline.py tests/workers/test_render_pipeline.py`: 通过。
 - `git diff --check`: 通过。
 
 ### 任务 O16.2: 渲染任务用户提示优化

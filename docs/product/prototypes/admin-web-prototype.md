@@ -456,7 +456,7 @@ Web Admin
 
 展示字段:
 
-- 当前模式: `mock` 或 `real`
+- 当前模式: `temporary_sample` 或 `real`
 - app ID 摘要
 - 密钥状态
 - API endpoint
@@ -477,7 +477,7 @@ Web Admin
 
 - 保存配置
 - 测试连接
-- 切换 mock / real 模式
+- 切换临时样本 / real 模式
 
 安全约束:
 

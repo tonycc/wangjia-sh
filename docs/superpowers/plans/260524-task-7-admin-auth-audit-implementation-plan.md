@@ -98,7 +98,7 @@
 
 - [x] **Step 7.5: 改造 admin 鉴权依赖**
 
-  在 `apps/api/app/core/security.py` 中让 `require_admin_token` 返回可追溯的 `AdminPrincipal`，优先验证 admin session token；保留本地固定 token fallback，仅当 `admin_api_token` 配置存在时可用。新增角色依赖：
+  在 `apps/api/app/core/security.py` 中让 `require_admin_token` 返回可追溯的 `AdminPrincipal`，统一验证 admin session token，不再保留本地固定 token 兜底。新增角色依赖：
 
   - `require_admin_roles(...)`
   - read-only: 只读。
@@ -148,7 +148,7 @@
 
   - 新增 `adminLogin()`、`getCurrentAdmin()`。
   - 支持从 `localStorage` 读取 admin session token。
-  - 保留 `VITE_ADMIN_API_TOKEN` 静态 token fallback，但不再默认写死 `local-admin-token`。
+  - 使用 admin session token 作为管理端鉴权凭证，不再保留静态 token 兜底。
   - 提供 `setAdminSessionToken()`、`clearAdminSessionToken()`。
 
 - [x] **Step 7.10: 新增登录页和路由守卫**
