@@ -12,6 +12,11 @@ admin_pid=""
 mode="lite"
 check_only="false"
 with_minio="false"
+api_host="${AI_INTERIOR_LOCAL_API_HOST:-${API_HOST:-127.0.0.1}}"
+api_port="${AI_INTERIOR_LOCAL_API_PORT:-${API_PORT:-8001}}"
+admin_port="${AI_INTERIOR_LOCAL_ADMIN_PORT:-${ADMIN_PORT:-5173}}"
+api_base_url="http://${api_host}:${api_port}"
+admin_base_url="http://localhost:${admin_port}"
 
 usage() {
   cat <<'EOF'
@@ -29,9 +34,13 @@ usage() {
   full: 使用 PostgreSQL、Redis 和 Celery worker，保留真实异步 worker 调试路径。
 
 启动后:
-  API:    http://127.0.0.1:8000
+  API:    http://127.0.0.1:8001
   管理端: http://localhost:5173/
   小程序: 用微信开发者工具打开 apps/wechat-miniapp
+
+常用端口覆盖:
+  API_PORT=8002 scripts/start-local.sh
+  ADMIN_PORT=5174 scripts/start-local.sh
 EOF
 }
 
@@ -93,7 +102,7 @@ configure_mode() {
     export AI_INTERIOR_RENDER_JOB_QUEUE_BACKEND="${AI_INTERIOR_RENDER_JOB_QUEUE_BACKEND:-inline}"
     export AI_INTERIOR_OBJECT_STORAGE_BACKEND="${AI_INTERIOR_OBJECT_STORAGE_BACKEND:-local}"
     export AI_INTERIOR_OBJECT_STORAGE_LOCAL_ROOT="${AI_INTERIOR_OBJECT_STORAGE_LOCAL_ROOT:-/private/tmp/wangjia-sh-local-storage}"
-    export AI_INTERIOR_OBJECT_STORAGE_PUBLIC_BASE_URL="${AI_INTERIOR_OBJECT_STORAGE_PUBLIC_BASE_URL:-http://127.0.0.1:8000/local-storage}"
+    export AI_INTERIOR_OBJECT_STORAGE_PUBLIC_BASE_URL="${AI_INTERIOR_OBJECT_STORAGE_PUBLIC_BASE_URL:-${api_base_url}/local-storage}"
   else
     export AI_INTERIOR_DATABASE_URL="${AI_INTERIOR_DATABASE_URL:-postgresql+psycopg://ai_interior:ai_interior@localhost:15432/ai_interior}"
     export AI_INTERIOR_REDIS_URL="${AI_INTERIOR_REDIS_URL:-redis://localhost:6379/0}"
@@ -148,6 +157,29 @@ http_ok() {
   curl -fsS "$1" >/dev/null 2>&1
 }
 
+port_in_use() {
+  if command -v lsof >/dev/null 2>&1; then
+    lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
+    return
+  fi
+
+  (echo >"/dev/tcp/${api_host}/$1") >/dev/null 2>&1
+}
+
+print_port_conflict() {
+  cat >&2 <<EOF
+${api_base_url} 已被其他服务占用，但它不是当前项目 API。
+
+处理方式二选一:
+  1. 停止占用 ${api_port} 端口的服务后重新运行 scripts/start-local.sh
+  2. 使用其他端口启动:
+     API_PORT=8002 ADMIN_PORT=5174 scripts/start-local.sh
+
+排查占用进程:
+  lsof -nP -iTCP:${api_port} -sTCP:LISTEN
+EOF
+}
+
 start_docker_dependencies() {
   if [ "$mode" = "lite" ]; then
     log "轻量模式跳过 Docker 依赖"
@@ -184,8 +216,8 @@ print_ready_message() {
   cat <<EOF
 
 本地服务启动中（模式: ${mode}）:
-  API:    http://127.0.0.1:8000
-  管理端: http://localhost:5173/
+  API:    ${api_base_url}
+  管理端: ${admin_base_url}/
   小程序: 用微信开发者工具打开 apps/wechat-miniapp
 
 按 Ctrl+C 停止本脚本启动的 API、worker 和管理端。
@@ -218,26 +250,32 @@ log "执行数据库迁移"
   uv run alembic upgrade head
 )
 
-if http_ok "http://127.0.0.1:8000/healthz"; then
-  log "API 已在 8000 端口运行，复用现有服务"
+if http_ok "${api_base_url}/healthz"; then
+  log "API 已在 ${api_port} 端口运行，复用现有服务"
+elif port_in_use "$api_port"; then
+  print_port_conflict
+  exit 1
 else
   log "启动 API"
   (
     cd "$API_DIR"
-    uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+    uv run uvicorn app.main:app --reload --host "$api_host" --port "$api_port"
   ) &
   api_pid=$!
 fi
 
 start_worker_if_needed
 
-if http_ok "http://127.0.0.1:5173/"; then
-  log "管理端已在 5173 端口运行，复用现有服务"
+if http_ok "${admin_base_url}/"; then
+  log "管理端已在 ${admin_port} 端口运行，复用现有服务"
 else
   log "启动管理端"
   (
     cd "$ROOT_DIR"
-    npm --workspace apps/admin-web run dev -- --port 5173 --strictPort
+    if [ -z "${VITE_API_PROXY_TARGET:-}" ] && [ -z "${VITE_API_BASE_URL:-}" ]; then
+      export VITE_API_PROXY_TARGET="$api_base_url"
+    fi
+    npm --workspace apps/admin-web run dev -- --port "$admin_port" --strictPort
   ) &
   admin_pid=$!
 fi
