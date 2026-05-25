@@ -65,6 +65,14 @@ const router = createRouter({
       component: () => import("./views/config/feature-flags.vue"),
       path: "/config/feature-flags",
     },
+    {
+      component: () => import("./views/config/ai-providers.vue"),
+      path: "/config/ai-providers",
+    },
+    {
+      component: () => import("./views/config/kujiale.vue"),
+      path: "/config/kujiale",
+    },
   ],
 });
 

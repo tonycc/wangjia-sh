@@ -8,10 +8,15 @@ from app.core.config import Settings
 from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db import models as db_models
 from app.domains.admin.config_schemas import (
+    AdminAiProviderConfig,
     AdminFeatureFlagsConfig,
+    AdminKujialeConfig,
     AdminQuotaConfig,
     AdminRenderingConfig,
+    ProviderConnectionTestResult,
+    UpdateAdminAiProviderConfigRequest,
     UpdateAdminFeatureFlagsConfigRequest,
+    UpdateAdminKujialeConfigRequest,
     UpdateAdminQuotaConfigRequest,
     UpdateAdminRenderingConfigRequest,
 )
@@ -19,6 +24,8 @@ from app.domains.admin.config_schemas import (
 CONFIG_KEY_QUOTA = "quota"
 CONFIG_KEY_RENDERING = "rendering"
 CONFIG_KEY_FEATURE_FLAGS = "feature_flags"
+CONFIG_KEY_AI_PROVIDERS = "ai_providers"
+CONFIG_KEY_KUJIALE = "kujiale"
 
 
 class AdminConfigService:
@@ -67,6 +74,92 @@ class AdminConfigService:
         }
         self._upsert_config(CONFIG_KEY_FEATURE_FLAGS, value, admin_user_id)
         return AdminFeatureFlagsConfig(**value)
+
+    def get_ai_provider_config(self) -> AdminAiProviderConfig:
+        return self._build_ai_provider_config(
+            self._get_config_value(CONFIG_KEY_AI_PROVIDERS)
+        )
+
+    def update_ai_provider_config(
+        self,
+        request: UpdateAdminAiProviderConfigRequest,
+        admin_user_id: str | None,
+    ) -> AdminAiProviderConfig:
+        value = {
+            **self._get_config_value(CONFIG_KEY_AI_PROVIDERS),
+            **request.model_dump(exclude_none=True, exclude={"api_key"}),
+        }
+        if request.api_key is not None:
+            value["api_key"] = _normalize_secret(request.api_key)
+        self._upsert_config(CONFIG_KEY_AI_PROVIDERS, value, admin_user_id)
+        return self._build_ai_provider_config(value)
+
+    def test_ai_provider_connection(self) -> ProviderConnectionTestResult:
+        value = self._get_config_value(CONFIG_KEY_AI_PROVIDERS)
+        mode = value["ai_renderer_mode"]
+        if mode == "mock":
+            return ProviderConnectionTestResult(
+                provider=CONFIG_KEY_AI_PROVIDERS,
+                success=True,
+                message="mock mode connection is ready",
+            )
+        if not _secret_configured(value.get("api_key")):
+            return ProviderConnectionTestResult(
+                provider=CONFIG_KEY_AI_PROVIDERS,
+                success=False,
+                message="openai api key is not configured",
+            )
+        return ProviderConnectionTestResult(
+            provider=CONFIG_KEY_AI_PROVIDERS,
+            success=True,
+            message="openai configuration is ready; no external network request was made",
+        )
+
+    def get_kujiale_config(self) -> AdminKujialeConfig:
+        return self._build_kujiale_config(self._get_config_value(CONFIG_KEY_KUJIALE))
+
+    def update_kujiale_config(
+        self,
+        request: UpdateAdminKujialeConfigRequest,
+        admin_user_id: str | None,
+    ) -> AdminKujialeConfig:
+        value = {
+            **self._get_config_value(CONFIG_KEY_KUJIALE),
+            **request.model_dump(exclude_none=True, exclude={"app_secret"}),
+        }
+        if request.app_key is not None:
+            value["app_key"] = _normalize_secret(request.app_key)
+        if request.app_secret is not None:
+            value["app_secret"] = _normalize_secret(request.app_secret)
+        self._upsert_config(CONFIG_KEY_KUJIALE, value, admin_user_id)
+        return self._build_kujiale_config(value)
+
+    def test_kujiale_connection(self) -> ProviderConnectionTestResult:
+        value = self._get_config_value(CONFIG_KEY_KUJIALE)
+        mode = value["kujiale_mode"]
+        if mode == "mock":
+            return ProviderConnectionTestResult(
+                provider=CONFIG_KEY_KUJIALE,
+                success=True,
+                message="mock mode connection is ready",
+            )
+        if not _secret_configured(value.get("app_key")):
+            return ProviderConnectionTestResult(
+                provider=CONFIG_KEY_KUJIALE,
+                success=False,
+                message="kujiale app key is not configured",
+            )
+        if not _secret_configured(value.get("app_secret")):
+            return ProviderConnectionTestResult(
+                provider=CONFIG_KEY_KUJIALE,
+                success=False,
+                message="kujiale app secret is not configured",
+            )
+        return ProviderConnectionTestResult(
+            provider=CONFIG_KEY_KUJIALE,
+            success=True,
+            message="kujiale configuration is ready; no external network request was made",
+        )
 
     def _get_config_value(self, key: str) -> dict[str, Any]:
         config = self._find_config(key)
@@ -124,4 +217,60 @@ class AdminConfigService:
                     self.settings.wechat_subscribe_message_enabled
                 ),
             }
+        if key == CONFIG_KEY_AI_PROVIDERS:
+            return {
+                "ai_renderer_mode": self.settings.ai_renderer_mode,
+                "openai_base_url": self.settings.openai_base_url,
+                "openai_image_model": self.settings.openai_image_model,
+                "openai_image_size": self.settings.openai_image_size,
+                "openai_image_quality": self.settings.openai_image_quality,
+                "openai_image_output_format": self.settings.openai_image_output_format,
+                "openai_request_timeout_seconds": (
+                    self.settings.openai_request_timeout_seconds
+                ),
+                "api_key": _normalize_secret(self.settings.openai_api_key),
+            }
+        if key == CONFIG_KEY_KUJIALE:
+            return {
+                "kujiale_mode": (
+                    "mock" if self.settings.kujiale_mode == "mock" else "real"
+                ),
+                "app_key": None,
+                "app_secret": None,
+            }
         raise ValueError(f"Unknown admin config key: {key}")
+
+    def _build_ai_provider_config(self, value: dict[str, Any]) -> AdminAiProviderConfig:
+        return AdminAiProviderConfig(
+            **{
+                key: value[key]
+                for key in [
+                    "ai_renderer_mode",
+                    "openai_base_url",
+                    "openai_image_model",
+                    "openai_image_size",
+                    "openai_image_quality",
+                    "openai_image_output_format",
+                    "openai_request_timeout_seconds",
+                ]
+            },
+            api_key_configured=_secret_configured(value.get("api_key")),
+        )
+
+    def _build_kujiale_config(self, value: dict[str, Any]) -> AdminKujialeConfig:
+        return AdminKujialeConfig(
+            kujiale_mode=value["kujiale_mode"],
+            app_key_configured=_secret_configured(value.get("app_key")),
+            app_secret_configured=_secret_configured(value.get("app_secret")),
+        )
+
+
+def _normalize_secret(secret: str | None) -> str | None:
+    if secret is None:
+        return None
+    normalized = secret.strip()
+    return normalized or None
+
+
+def _secret_configured(secret: Any) -> bool:
+    return isinstance(secret, str) and bool(secret.strip())

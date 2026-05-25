@@ -6,12 +6,15 @@ const ADMIN_API_TOKEN = import.meta.env.VITE_ADMIN_API_TOKEN || "";
 
 export type AdminUser = components["schemas"]["CurrentUser"];
 export type CurrentAdmin = components["schemas"]["CurrentAdmin"];
+export type AdminAiProviderConfig = components["schemas"]["AdminAiProviderConfig"];
 export type AdminDashboardSummary = components["schemas"]["AdminDashboardSummary"];
 export type AdminLoginRequest = components["schemas"]["AdminLoginRequest"];
 export type AdminLoginResponse = components["schemas"]["AdminLoginResponse"];
 export type AdminFeatureFlagsConfig = components["schemas"]["AdminFeatureFlagsConfig"];
+export type AdminKujialeConfig = components["schemas"]["AdminKujialeConfig"];
 export type AdminQuotaConfig = components["schemas"]["AdminQuotaConfig"];
 export type AdminRenderingConfig = components["schemas"]["AdminRenderingConfig"];
+export type ProviderConnectionTestResult = components["schemas"]["ProviderConnectionTestResult"];
 export type AdminUserDetail = components["schemas"]["AdminUserDetail"];
 export type ConsultLead = components["schemas"]["ConsultLead"];
 export type ConsultLeadDetail = components["schemas"]["ConsultLeadDetail"];
@@ -25,6 +28,10 @@ export type RetryRenderSceneResponse = components["schemas"]["RetryRenderSceneRe
 export type StyleTemplate = components["schemas"]["StyleTemplate"];
 export type UpdateAdminFeatureFlagsConfigRequest =
   components["schemas"]["UpdateAdminFeatureFlagsConfigRequest"];
+export type UpdateAdminAiProviderConfigRequest =
+  components["schemas"]["UpdateAdminAiProviderConfigRequest"];
+export type UpdateAdminKujialeConfigRequest =
+  components["schemas"]["UpdateAdminKujialeConfigRequest"];
 export type UpdateAdminQuotaConfigRequest =
   components["schemas"]["UpdateAdminQuotaConfigRequest"];
 export type UpdateAdminRenderingConfigRequest =
@@ -72,6 +79,18 @@ type AdminFeatureFlagsConfigResponse =
   paths["/api/v1/admin/config/feature-flags"]["get"]["responses"][200]["content"]["application/json"];
 type UpdateAdminFeatureFlagsConfigResponse =
   paths["/api/v1/admin/config/feature-flags"]["patch"]["responses"][200]["content"]["application/json"];
+type AdminAiProviderConfigResponse =
+  paths["/api/v1/admin/config/ai-providers"]["get"]["responses"][200]["content"]["application/json"];
+type UpdateAdminAiProviderConfigResponse =
+  paths["/api/v1/admin/config/ai-providers"]["patch"]["responses"][200]["content"]["application/json"];
+type TestAdminAiProviderConfigResponse =
+  paths["/api/v1/admin/config/ai-providers/test"]["post"]["responses"][200]["content"]["application/json"];
+type AdminKujialeConfigResponse =
+  paths["/api/v1/admin/config/kujiale"]["get"]["responses"][200]["content"]["application/json"];
+type UpdateAdminKujialeConfigResponse =
+  paths["/api/v1/admin/config/kujiale"]["patch"]["responses"][200]["content"]["application/json"];
+type TestAdminKujialeConfigResponse =
+  paths["/api/v1/admin/config/kujiale/test"]["post"]["responses"][200]["content"]["application/json"];
 
 type HttpMethod = "GET" | "PATCH" | "POST";
 
@@ -294,6 +313,54 @@ export function updateAdminFeatureFlagsConfig(
     body,
     method: "PATCH",
     path: "/api/v1/admin/config/feature-flags",
+  });
+}
+
+export function getAdminAiProviderConfig(): Promise<AdminAiProviderConfigResponse> {
+  return apiRequest<AdminAiProviderConfigResponse>({
+    method: "GET",
+    path: "/api/v1/admin/config/ai-providers",
+  });
+}
+
+export function updateAdminAiProviderConfig(
+  body: UpdateAdminAiProviderConfigRequest,
+): Promise<UpdateAdminAiProviderConfigResponse> {
+  return apiRequest<UpdateAdminAiProviderConfigResponse>({
+    body,
+    method: "PATCH",
+    path: "/api/v1/admin/config/ai-providers",
+  });
+}
+
+export function testAdminAiProviderConfig(): Promise<TestAdminAiProviderConfigResponse> {
+  return apiRequest<TestAdminAiProviderConfigResponse>({
+    method: "POST",
+    path: "/api/v1/admin/config/ai-providers/test",
+  });
+}
+
+export function getAdminKujialeConfig(): Promise<AdminKujialeConfigResponse> {
+  return apiRequest<AdminKujialeConfigResponse>({
+    method: "GET",
+    path: "/api/v1/admin/config/kujiale",
+  });
+}
+
+export function updateAdminKujialeConfig(
+  body: UpdateAdminKujialeConfigRequest,
+): Promise<UpdateAdminKujialeConfigResponse> {
+  return apiRequest<UpdateAdminKujialeConfigResponse>({
+    body,
+    method: "PATCH",
+    path: "/api/v1/admin/config/kujiale",
+  });
+}
+
+export function testAdminKujialeConfig(): Promise<TestAdminKujialeConfigResponse> {
+  return apiRequest<TestAdminKujialeConfigResponse>({
+    method: "POST",
+    path: "/api/v1/admin/config/kujiale/test",
   });
 }
 

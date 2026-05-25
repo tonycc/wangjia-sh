@@ -109,6 +109,14 @@ const pageMetaMap = {
     subtitle: "管理咨询线索、重试入口和订阅通知开关。",
     title: "运营开关配置",
   },
+  "/config/ai-providers": {
+    subtitle: "管理 AI 供应商模式、图片参数、密钥状态和测试连接。",
+    title: "AI 供应商配置",
+  },
+  "/config/kujiale": {
+    subtitle: "管理酷家乐接入模式、密钥状态和本地连接检查。",
+    title: "酷家乐接入配置",
+  },
 };
 
 const activePath = computed(() => {
@@ -145,6 +153,12 @@ const pageMeta = computed(() => {
   }
   if (route.path === "/config/feature-flags") {
     return pageMetaMap["/config/feature-flags"];
+  }
+  if (route.path === "/config/ai-providers") {
+    return pageMetaMap["/config/ai-providers"];
+  }
+  if (route.path === "/config/kujiale") {
+    return pageMetaMap["/config/kujiale"];
   }
 
   return pageMetaMap[activePath.value as keyof typeof pageMetaMap] ?? pageMetaMap["/"];

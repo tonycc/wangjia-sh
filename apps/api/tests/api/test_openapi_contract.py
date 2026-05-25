@@ -22,6 +22,10 @@ def test_openapi_contains_core_mvp_paths() -> None:
         "/api/v1/admin/config/quota",
         "/api/v1/admin/config/rendering",
         "/api/v1/admin/config/feature-flags",
+        "/api/v1/admin/config/ai-providers",
+        "/api/v1/admin/config/ai-providers/test",
+        "/api/v1/admin/config/kujiale",
+        "/api/v1/admin/config/kujiale/test",
         "/api/v1/admin/users/{user_id}",
         "/api/v1/admin/leads",
         "/api/v1/admin/leads/{lead_id}",
@@ -58,6 +62,11 @@ def test_openapi_contains_core_response_schemas() -> None:
         "UpdateAdminRenderingConfigRequest",
         "AdminFeatureFlagsConfig",
         "UpdateAdminFeatureFlagsConfigRequest",
+        "AdminAiProviderConfig",
+        "UpdateAdminAiProviderConfigRequest",
+        "AdminKujialeConfig",
+        "UpdateAdminKujialeConfigRequest",
+        "ProviderConnectionTestResult",
     ]:
         assert schema_name in component_schemas
 
@@ -79,6 +88,16 @@ def test_core_routes_declare_response_models() -> None:
         ("patch", "/api/v1/admin/config/rendering", "AdminRenderingConfig"),
         ("get", "/api/v1/admin/config/feature-flags", "AdminFeatureFlagsConfig"),
         ("patch", "/api/v1/admin/config/feature-flags", "AdminFeatureFlagsConfig"),
+        ("get", "/api/v1/admin/config/ai-providers", "AdminAiProviderConfig"),
+        ("patch", "/api/v1/admin/config/ai-providers", "AdminAiProviderConfig"),
+        (
+            "post",
+            "/api/v1/admin/config/ai-providers/test",
+            "ProviderConnectionTestResult",
+        ),
+        ("get", "/api/v1/admin/config/kujiale", "AdminKujialeConfig"),
+        ("patch", "/api/v1/admin/config/kujiale", "AdminKujialeConfig"),
+        ("post", "/api/v1/admin/config/kujiale/test", "ProviderConnectionTestResult"),
         ("get", "/api/v1/admin/users/{user_id}", "AdminUserDetail"),
         ("get", "/api/v1/admin/leads", "ConsultLead"),
         ("get", "/api/v1/admin/leads/{lead_id}", "ConsultLeadDetail"),
@@ -211,3 +230,39 @@ def test_openapi_exposes_admin_config_contracts() -> None:
         "render_retry_enabled",
         "wechat_subscribe_message_enabled",
     ]
+
+
+def test_openapi_exposes_provider_config_contracts() -> None:
+    schema = app.openapi()
+
+    component_schemas = schema["components"]["schemas"]
+    ai_schema = component_schemas["AdminAiProviderConfig"]["properties"]
+    update_ai_schema = component_schemas["UpdateAdminAiProviderConfigRequest"][
+        "properties"
+    ]
+    kujiale_schema = component_schemas["AdminKujialeConfig"]["properties"]
+    update_kujiale_schema = component_schemas["UpdateAdminKujialeConfigRequest"][
+        "properties"
+    ]
+
+    assert schema["paths"]["/api/v1/admin/config/ai-providers"]["patch"][
+        "requestBody"
+    ]["content"]["application/json"]["schema"]["$ref"] == (
+        "#/components/schemas/UpdateAdminAiProviderConfigRequest"
+    )
+    assert schema["paths"]["/api/v1/admin/config/kujiale"]["patch"]["requestBody"][
+        "content"
+    ]["application/json"]["schema"]["$ref"] == (
+        "#/components/schemas/UpdateAdminKujialeConfigRequest"
+    )
+    assert ai_schema["ai_renderer_mode"]["enum"] == ["mock", "openai"]
+    assert "api_key_configured" in ai_schema
+    assert "api_key" not in ai_schema
+    assert "api_key" in update_ai_schema
+    assert kujiale_schema["kujiale_mode"]["enum"] == ["mock", "real"]
+    assert "app_key_configured" in kujiale_schema
+    assert "app_secret_configured" in kujiale_schema
+    assert "app_key" not in kujiale_schema
+    assert "app_secret" not in kujiale_schema
+    assert "app_key" in update_kujiale_schema
+    assert "app_secret" in update_kujiale_schema

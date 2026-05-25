@@ -33,7 +33,7 @@
 | 6 | Dashboard 聚合指标 | 已完成 | 后端聚合指标和前端展示 |
 | 7 | 管理端登录、权限与审计基础 | 已完成 | 从本地 token 过渡到管理员会话 |
 | 8 | 配置中心第一阶段 | 已完成 | 免费额度、渲染策略、运营开关 |
-| 9 | 外部接入配置中心 | 未开始（下一项） | AI 供应商和酷家乐配置 |
+| 9 | 外部接入配置中心 | 进行中 | AI 供应商和酷家乐配置 |
 | 10 | 预生产验收与发布准备 | 未开始 | 环境、检查清单、端到端验收 |
 
 ## 2. 文件与模块边界
@@ -768,7 +768,9 @@
 
 ## 12. Task 9: 外部接入配置中心
 
-**状态:** 未开始（下一项）
+**状态:** 已完成
+
+**任务级实施计划:** [260524-task-9-provider-config-center-implementation-plan.md](260524-task-9-provider-config-center-implementation-plan.md)
 
 **目标:** 管理 AI 供应商和酷家乐接入模式，为真实供应商联调做准备。
 
@@ -783,12 +785,12 @@
 
 **Steps:**
 
-- [ ] Add AI provider config list/update/test endpoints.
-- [ ] Add Kujiale config get/update/test endpoints.
-- [ ] Ensure secret fields only support reset and masked display.
-- [ ] Add provider pages with密钥状态、测试连接 and二次确认.
-- [ ] Add audit logs for mode switch and secret reset.
-- [ ] Run backend and admin validations.
+- [x] Add AI provider config list/update/test endpoints.
+- [x] Add Kujiale config get/update/test endpoints.
+- [x] Ensure secret fields only support reset and masked display.
+- [x] Add provider pages with密钥状态、测试连接 and二次确认.
+- [x] Add audit logs for mode switch and secret reset.
+- [x] Run backend and admin validations.
 
 **验收标准:**
 
@@ -798,7 +800,7 @@
 
 ## 13. Task 10: 预生产验收与发布准备
 
-**状态:** 未开始
+**状态:** 未开始（下一项）
 
 **目标:** 让管理端可以进入预生产联调和发布前验收。
 

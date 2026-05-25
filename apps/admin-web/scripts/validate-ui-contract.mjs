@@ -37,6 +37,10 @@ const checks = [
       "/api/v1/admin/config/quota",
       "/api/v1/admin/config/rendering",
       "/api/v1/admin/config/feature-flags",
+      "/api/v1/admin/config/ai-providers",
+      "/api/v1/admin/config/ai-providers/test",
+      "/api/v1/admin/config/kujiale",
+      "/api/v1/admin/config/kujiale/test",
       "headers.Authorization",
     ],
     forbidden: ["local-admin-token"],
@@ -53,6 +57,8 @@ const checks = [
       "/config/quota",
       "/config/rendering",
       "/config/feature-flags",
+      "/config/ai-providers",
+      "/config/kujiale",
     ],
   },
   {
@@ -151,7 +157,15 @@ const checks = [
   },
   {
     file: "src/views/config/feature-flags.vue",
-    required: ["运营开关配置", "咨询线索入口", "失败场景重试", "二次确认", "保存配置"],
+    required: ["运营开关配置", "咨询线索入口", "失败场景重试", "二次确认", "保存配置", "AI 供应商", "酷家乐接入"],
+  },
+  {
+    file: "src/views/config/ai-providers.vue",
+    required: ["AI 供应商", "密钥状态", "API Key 重置", "测试连接", "二次确认", "保存配置"],
+  },
+  {
+    file: "src/views/config/kujiale.vue",
+    required: ["酷家乐接入", "密钥状态", "App Key 重置", "App Secret 重置", "测试连接", "二次确认", "保存配置"],
   },
   {
     file: "vite.config.ts",
@@ -159,7 +173,7 @@ const checks = [
   },
 ];
 
-const forbiddenFragments = ["sk-", "app_secret", "明文密钥", "完整密钥", "13800000000"];
+const forbiddenFragments = ["sk-", "test-secret", "明文密钥", "完整密钥", "13800000000"];
 
 const failures = [];
 

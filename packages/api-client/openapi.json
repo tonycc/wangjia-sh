@@ -1754,10 +1754,379 @@
           }
         }
       }
+    },
+    "/api/v1/admin/config/ai-providers": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Admin Ai Provider Config",
+        "operationId": "get_admin_ai_provider_config_api_v1_admin_config_ai_providers_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAiProviderConfig"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Update Admin Ai Provider Config",
+        "operationId": "update_admin_ai_provider_config_api_v1_admin_config_ai_providers_patch",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAdminAiProviderConfigRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAiProviderConfig"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/config/ai-providers/test": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Test Admin Ai Provider Config",
+        "operationId": "test_admin_ai_provider_config_api_v1_admin_config_ai_providers_test_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderConnectionTestResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/config/kujiale": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Admin Kujiale Config",
+        "operationId": "get_admin_kujiale_config_api_v1_admin_config_kujiale_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminKujialeConfig"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Update Admin Kujiale Config",
+        "operationId": "update_admin_kujiale_config_api_v1_admin_config_kujiale_patch",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAdminKujialeConfigRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminKujialeConfig"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/config/kujiale/test": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Test Admin Kujiale Config",
+        "operationId": "test_admin_kujiale_config_api_v1_admin_config_kujiale_test_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderConnectionTestResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AdminAiProviderConfig": {
+        "properties": {
+          "ai_renderer_mode": {
+            "type": "string",
+            "enum": [
+              "mock",
+              "openai"
+            ],
+            "title": "Ai Renderer Mode"
+          },
+          "openai_base_url": {
+            "type": "string",
+            "title": "Openai Base Url"
+          },
+          "openai_image_model": {
+            "type": "string",
+            "title": "Openai Image Model"
+          },
+          "openai_image_size": {
+            "type": "string",
+            "title": "Openai Image Size"
+          },
+          "openai_image_quality": {
+            "type": "string",
+            "title": "Openai Image Quality"
+          },
+          "openai_image_output_format": {
+            "type": "string",
+            "enum": [
+              "jpeg",
+              "png",
+              "webp"
+            ],
+            "title": "Openai Image Output Format"
+          },
+          "openai_request_timeout_seconds": {
+            "type": "number",
+            "maximum": 600.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Openai Request Timeout Seconds"
+          },
+          "api_key_configured": {
+            "type": "boolean",
+            "title": "Api Key Configured"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ai_renderer_mode",
+          "openai_base_url",
+          "openai_image_model",
+          "openai_image_size",
+          "openai_image_quality",
+          "openai_image_output_format",
+          "openai_request_timeout_seconds",
+          "api_key_configured"
+        ],
+        "title": "AdminAiProviderConfig"
+      },
       "AdminDashboardApiHealth": {
         "properties": {
           "status": {
@@ -1869,6 +2238,33 @@
           "wechat_subscribe_message_enabled"
         ],
         "title": "AdminFeatureFlagsConfig"
+      },
+      "AdminKujialeConfig": {
+        "properties": {
+          "kujiale_mode": {
+            "type": "string",
+            "enum": [
+              "mock",
+              "real"
+            ],
+            "title": "Kujiale Mode"
+          },
+          "app_key_configured": {
+            "type": "boolean",
+            "title": "App Key Configured"
+          },
+          "app_secret_configured": {
+            "type": "boolean",
+            "title": "App Secret Configured"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kujiale_mode",
+          "app_key_configured",
+          "app_secret_configured"
+        ],
+        "title": "AdminKujialeConfig"
       },
       "AdminLoginRequest": {
         "properties": {
@@ -2536,6 +2932,33 @@
         ],
         "title": "MockWechatLoginRequest"
       },
+      "ProviderConnectionTestResult": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "ai_providers",
+              "kujiale"
+            ],
+            "title": "Provider"
+          },
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "success",
+          "message"
+        ],
+        "title": "ProviderConnectionTestResult"
+      },
       "QuotaSummary": {
         "properties": {
           "daily_limit": {
@@ -3064,6 +3487,111 @@
         ],
         "title": "SubmitConsultLeadResponse"
       },
+      "UpdateAdminAiProviderConfigRequest": {
+        "properties": {
+          "ai_renderer_mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "mock",
+                  "openai"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Renderer Mode"
+          },
+          "openai_base_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openai Base Url"
+          },
+          "openai_image_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openai Image Model"
+          },
+          "openai_image_size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openai Image Size"
+          },
+          "openai_image_quality": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openai Image Quality"
+          },
+          "openai_image_output_format": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "jpeg",
+                  "png",
+                  "webp"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openai Image Output Format"
+          },
+          "openai_request_timeout_seconds": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 600.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openai Request Timeout Seconds"
+          },
+          "api_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          }
+        },
+        "type": "object",
+        "title": "UpdateAdminAiProviderConfigRequest"
+      },
       "UpdateAdminFeatureFlagsConfigRequest": {
         "properties": {
           "consult_lead_enabled": {
@@ -3102,6 +3630,49 @@
         },
         "type": "object",
         "title": "UpdateAdminFeatureFlagsConfigRequest"
+      },
+      "UpdateAdminKujialeConfigRequest": {
+        "properties": {
+          "kujiale_mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "mock",
+                  "real"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kujiale Mode"
+          },
+          "app_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Key"
+          },
+          "app_secret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Secret"
+          }
+        },
+        "type": "object",
+        "title": "UpdateAdminKujialeConfigRequest"
       },
       "UpdateAdminQuotaConfigRequest": {
         "properties": {

@@ -4,6 +4,8 @@ from pydantic import BaseModel, Field
 
 RenderJobQueueBackend = Literal["noop", "inline", "celery"]
 AiRendererMode = Literal["mock", "openai"]
+OpenAIImageOutputFormat = Literal["jpeg", "png", "webp"]
+KujialeMode = Literal["mock", "real"]
 
 
 class AdminQuotaConfig(BaseModel):
@@ -38,3 +40,43 @@ class UpdateAdminFeatureFlagsConfigRequest(BaseModel):
     consult_lead_enabled: bool | None = None
     render_retry_enabled: bool | None = None
     wechat_subscribe_message_enabled: bool | None = None
+
+
+class AdminAiProviderConfig(BaseModel):
+    ai_renderer_mode: AiRendererMode
+    openai_base_url: str
+    openai_image_model: str
+    openai_image_size: str
+    openai_image_quality: str
+    openai_image_output_format: OpenAIImageOutputFormat
+    openai_request_timeout_seconds: float = Field(gt=0, le=600)
+    api_key_configured: bool
+
+
+class UpdateAdminAiProviderConfigRequest(BaseModel):
+    ai_renderer_mode: AiRendererMode | None = None
+    openai_base_url: str | None = None
+    openai_image_model: str | None = None
+    openai_image_size: str | None = None
+    openai_image_quality: str | None = None
+    openai_image_output_format: OpenAIImageOutputFormat | None = None
+    openai_request_timeout_seconds: float | None = Field(default=None, gt=0, le=600)
+    api_key: str | None = None
+
+
+class AdminKujialeConfig(BaseModel):
+    kujiale_mode: KujialeMode
+    app_key_configured: bool
+    app_secret_configured: bool
+
+
+class UpdateAdminKujialeConfigRequest(BaseModel):
+    kujiale_mode: KujialeMode | None = None
+    app_key: str | None = None
+    app_secret: str | None = None
+
+
+class ProviderConnectionTestResult(BaseModel):
+    provider: Literal["ai_providers", "kujiale"]
+    success: bool
+    message: str

@@ -8,6 +8,8 @@
       <div class="filter-bar">
         <el-button @click="goConfig('/config/quota')">免费额度</el-button>
         <el-button @click="goConfig('/config/rendering')">渲染策略</el-button>
+        <el-button @click="goConfig('/config/ai-providers')">AI 供应商</el-button>
+        <el-button @click="goConfig('/config/kujiale')">酷家乐接入</el-button>
         <el-button type="primary" :loading="loading" @click="loadConfig">刷新</el-button>
       </div>
     </div>

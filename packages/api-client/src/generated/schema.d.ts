@@ -484,10 +484,105 @@ export interface paths {
         patch: operations["update_admin_feature_flags_config_api_v1_admin_config_feature_flags_patch"];
         trace?: never;
     };
+    "/api/v1/admin/config/ai-providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Admin Ai Provider Config */
+        get: operations["get_admin_ai_provider_config_api_v1_admin_config_ai_providers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Admin Ai Provider Config */
+        patch: operations["update_admin_ai_provider_config_api_v1_admin_config_ai_providers_patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/config/ai-providers/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test Admin Ai Provider Config */
+        post: operations["test_admin_ai_provider_config_api_v1_admin_config_ai_providers_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/config/kujiale": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Admin Kujiale Config */
+        get: operations["get_admin_kujiale_config_api_v1_admin_config_kujiale_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Admin Kujiale Config */
+        patch: operations["update_admin_kujiale_config_api_v1_admin_config_kujiale_patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/config/kujiale/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test Admin Kujiale Config */
+        post: operations["test_admin_kujiale_config_api_v1_admin_config_kujiale_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AdminAiProviderConfig */
+        AdminAiProviderConfig: {
+            /**
+             * Ai Renderer Mode
+             * @enum {string}
+             */
+            ai_renderer_mode: "mock" | "openai";
+            /** Openai Base Url */
+            openai_base_url: string;
+            /** Openai Image Model */
+            openai_image_model: string;
+            /** Openai Image Size */
+            openai_image_size: string;
+            /** Openai Image Quality */
+            openai_image_quality: string;
+            /**
+             * Openai Image Output Format
+             * @enum {string}
+             */
+            openai_image_output_format: "jpeg" | "png" | "webp";
+            /** Openai Request Timeout Seconds */
+            openai_request_timeout_seconds: number;
+            /** Api Key Configured */
+            api_key_configured: boolean;
+        };
         /** AdminDashboardApiHealth */
         AdminDashboardApiHealth: {
             /**
@@ -545,6 +640,18 @@ export interface components {
             render_retry_enabled: boolean;
             /** Wechat Subscribe Message Enabled */
             wechat_subscribe_message_enabled: boolean;
+        };
+        /** AdminKujialeConfig */
+        AdminKujialeConfig: {
+            /**
+             * Kujiale Mode
+             * @enum {string}
+             */
+            kujiale_mode: "mock" | "real";
+            /** App Key Configured */
+            app_key_configured: boolean;
+            /** App Secret Configured */
+            app_secret_configured: boolean;
         };
         /** AdminLoginRequest */
         AdminLoginRequest: {
@@ -796,6 +903,18 @@ export interface components {
              */
             openid: string;
         };
+        /** ProviderConnectionTestResult */
+        ProviderConnectionTestResult: {
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "ai_providers" | "kujiale";
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+        };
         /** QuotaSummary */
         QuotaSummary: {
             /** Daily Limit */
@@ -983,6 +1102,25 @@ export interface components {
              */
             duplicated: boolean;
         };
+        /** UpdateAdminAiProviderConfigRequest */
+        UpdateAdminAiProviderConfigRequest: {
+            /** Ai Renderer Mode */
+            ai_renderer_mode?: ("mock" | "openai") | null;
+            /** Openai Base Url */
+            openai_base_url?: string | null;
+            /** Openai Image Model */
+            openai_image_model?: string | null;
+            /** Openai Image Size */
+            openai_image_size?: string | null;
+            /** Openai Image Quality */
+            openai_image_quality?: string | null;
+            /** Openai Image Output Format */
+            openai_image_output_format?: ("jpeg" | "png" | "webp") | null;
+            /** Openai Request Timeout Seconds */
+            openai_request_timeout_seconds?: number | null;
+            /** Api Key */
+            api_key?: string | null;
+        };
         /** UpdateAdminFeatureFlagsConfigRequest */
         UpdateAdminFeatureFlagsConfigRequest: {
             /** Consult Lead Enabled */
@@ -991,6 +1129,15 @@ export interface components {
             render_retry_enabled?: boolean | null;
             /** Wechat Subscribe Message Enabled */
             wechat_subscribe_message_enabled?: boolean | null;
+        };
+        /** UpdateAdminKujialeConfigRequest */
+        UpdateAdminKujialeConfigRequest: {
+            /** Kujiale Mode */
+            kujiale_mode?: ("mock" | "real") | null;
+            /** App Key */
+            app_key?: string | null;
+            /** App Secret */
+            app_secret?: string | null;
         };
         /** UpdateAdminQuotaConfigRequest */
         UpdateAdminQuotaConfigRequest: {
@@ -2084,6 +2231,200 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminFeatureFlagsConfig"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_admin_ai_provider_config_api_v1_admin_config_ai_providers_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAiProviderConfig"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_admin_ai_provider_config_api_v1_admin_config_ai_providers_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAdminAiProviderConfigRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAiProviderConfig"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_admin_ai_provider_config_api_v1_admin_config_ai_providers_test_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderConnectionTestResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_admin_kujiale_config_api_v1_admin_config_kujiale_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminKujialeConfig"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_admin_kujiale_config_api_v1_admin_config_kujiale_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAdminKujialeConfigRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminKujialeConfig"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_admin_kujiale_config_api_v1_admin_config_kujiale_test_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderConnectionTestResult"];
                 };
             };
             /** @description Validation Error */
