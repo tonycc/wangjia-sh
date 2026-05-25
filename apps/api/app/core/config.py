@@ -1,10 +1,12 @@
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    environment: Literal["local", "production"] = "local"
     database_url: str = "postgresql+psycopg://ai_interior:ai_interior@localhost:15432/ai_interior"
     redis_url: str = "redis://localhost:6379/0"
     render_job_queue_backend: Literal["noop", "celery", "inline"] = "noop"
@@ -16,7 +18,7 @@ class Settings(BaseSettings):
     object_storage_region: str = "us-east-1"
     object_storage_access_key_id: str | None = None
     object_storage_secret_access_key: str | None = None
-    kujiale_mode: str = "mock"
+    kujiale_mode: Literal["mock", "real"] = "mock"
     ai_renderer_mode: Literal["mock", "openai"] = "mock"
     openai_api_key: str | None = None
     openai_base_url: str = "https://api.openai.com/v1"
@@ -40,6 +42,32 @@ class Settings(BaseSettings):
     wechat_subscribe_template_render_done: str | None = None
 
     model_config = SettingsConfigDict(env_prefix="AI_INTERIOR_", env_file=".env")
+
+    @model_validator(mode="after")
+    def reject_local_only_settings_in_production(self) -> "Settings":
+        if self.environment != "production":
+            return self
+
+        invalid_fields: list[str] = []
+        if self.wechat_mock_mode:
+            invalid_fields.append("wechat_mock_mode must be false")
+        if self.kujiale_mode == "mock":
+            invalid_fields.append("kujiale_mode must be real")
+        if self.ai_renderer_mode == "mock":
+            invalid_fields.append("ai_renderer_mode must be openai")
+        if self.render_job_queue_backend in {"noop", "inline"}:
+            invalid_fields.append("render_job_queue_backend must be celery")
+        if self.object_storage_backend == "local":
+            invalid_fields.append("object_storage_backend must be s3")
+        if self.admin_api_token:
+            invalid_fields.append("admin_api_token must be unset")
+
+        if invalid_fields:
+            raise ValueError(
+                "production environment forbids unsafe local settings: "
+                + "; ".join(invalid_fields)
+            )
+        return self
 
 
 @lru_cache

@@ -183,6 +183,41 @@ def test_patch_rendering_config_preserves_unspecified_fields(
     }
 
 
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"render_job_queue_backend": "noop"},
+        {"render_job_queue_backend": "inline"},
+        {"ai_renderer_mode": "mock"},
+    ],
+)
+def test_production_rejects_local_only_rendering_config_updates(
+    context: AdminConfigRouteContext,
+    payload: dict[str, str],
+) -> None:
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        environment="production",
+        admin_api_token=None,
+        admin_local_username="local-admin",
+        admin_local_password="local-admin-password",
+        wechat_mock_mode=False,
+        kujiale_mode="real",
+        ai_renderer_mode="openai",
+        render_job_queue_backend="celery",
+        object_storage_backend="s3",
+    )
+    headers = admin_login_headers(context.client)
+
+    response = context.client.patch(
+        "/api/v1/admin/config/rendering",
+        headers=headers,
+        json=payload,
+    )
+
+    assert response.status_code == 400
+    assert "production" in response.json()["detail"].lower()
+
+
 def test_patch_feature_flags_config_saves_value(
     context: AdminConfigRouteContext,
 ) -> None:

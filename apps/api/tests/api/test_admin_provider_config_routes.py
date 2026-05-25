@@ -232,6 +232,32 @@ def test_patch_ai_provider_config_can_clear_key(
     assert saved_config.value_json["api_key"] is None
 
 
+def test_production_rejects_mock_ai_provider_config_update(
+    context: AdminProviderConfigRouteContext,
+) -> None:
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        environment="production",
+        admin_api_token=None,
+        admin_local_username="local-admin",
+        admin_local_password="local-admin-password",
+        wechat_mock_mode=False,
+        kujiale_mode="real",
+        ai_renderer_mode="openai",
+        render_job_queue_backend="celery",
+        object_storage_backend="s3",
+    )
+    headers = admin_login_headers(context.client)
+
+    response = context.client.patch(
+        "/api/v1/admin/config/ai-providers",
+        headers=headers,
+        json={"ai_renderer_mode": "mock"},
+    )
+
+    assert response.status_code == 400
+    assert "production" in response.json()["detail"].lower()
+
+
 def test_ai_provider_connection_test_uses_local_state_and_writes_sanitized_audit(
     context: AdminProviderConfigRouteContext,
 ) -> None:
@@ -323,6 +349,32 @@ def test_patch_kujiale_config_preserves_fields_resets_secret_and_sanitizes_audit
     assert audit_event.metadata_json["app_key_configured"] is True
     assert audit_event.metadata_json["app_secret_configured"] is True
     assert_no_secret_values(audit_event.metadata_json)
+
+
+def test_production_rejects_mock_kujiale_config_update(
+    context: AdminProviderConfigRouteContext,
+) -> None:
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        environment="production",
+        admin_api_token=None,
+        admin_local_username="local-admin",
+        admin_local_password="local-admin-password",
+        wechat_mock_mode=False,
+        kujiale_mode="real",
+        ai_renderer_mode="openai",
+        render_job_queue_backend="celery",
+        object_storage_backend="s3",
+    )
+    headers = admin_login_headers(context.client)
+
+    response = context.client.patch(
+        "/api/v1/admin/config/kujiale",
+        headers=headers,
+        json={"kujiale_mode": "mock"},
+    )
+
+    assert response.status_code == 400
+    assert "production" in response.json()["detail"].lower()
 
 
 def test_kujiale_connection_test_uses_local_state_and_writes_sanitized_audit(

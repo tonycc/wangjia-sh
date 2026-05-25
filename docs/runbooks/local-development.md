@@ -13,6 +13,8 @@
 
 仓库不维护独立 `dev` 或 `staging` 环境。多人共享联调或上线彩排如果后续需要，应作为新的部署任务单独补充。
 
+mock 与 fallback 的完整清单见 [Mock 与 fallback 清单](mock-and-fallback-inventory.md)。本地可以使用 mock；生产环境通过 `AI_INTERIOR_ENVIRONMENT=production` 启用配置保护，拒绝本地 mock、inline/noop 队列、本地对象存储和管理端 token fallback。
+
 ## 1. 首次准备
 
 确认本机已安装:
@@ -35,6 +37,18 @@ npm install
 本地开发和生产部署都会涉及 API target、管理端登录、对象存储、供应商模式和供应商密钥。所有本地私密配置只允许写入本机未提交的 `.env`、当前 shell 环境变量，或通过管理端配置中心录入，不要提交到仓库。
 
 仓库根目录 `.env.example` 只是示例模板，不应写入真实凭证。后端服务读取 `AI_INTERIOR_` 环境变量；使用 `scripts/start-local.sh` 时，可在启动命令前传入变量或先在 shell 中 `export`。如果单独在 `apps/api` 目录启动 API，`Settings` 也会读取该目录下未提交的 `.env`。管理端 Vite 读取仓库根目录或启动命令中的 `VITE_` 变量。
+
+本地默认使用:
+
+```sh
+AI_INTERIOR_ENVIRONMENT=local
+```
+
+生产部署必须显式使用:
+
+```sh
+AI_INTERIOR_ENVIRONMENT=production
+```
 
 ### 2.1 API target
 
@@ -69,7 +83,7 @@ AI_INTERIOR_ADMIN_API_TOKEN=请写入本机私密token
 VITE_ADMIN_API_TOKEN=请写入本机私密token npm --workspace apps/admin-web run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-生产环境应使用部署系统或 Secret Manager 注入管理员初始账号和密钥，不要把真实 token、用户名密码或任何生产账号信息写入 Markdown、测试快照或提交记录。
+生产环境应使用部署系统或 Secret Manager 注入管理员初始账号和密钥，不要把真实 token、用户名密码或任何生产账号信息写入 Markdown、测试快照或提交记录。`AI_INTERIOR_ENVIRONMENT=production` 会拒绝非空的 `AI_INTERIOR_ADMIN_API_TOKEN`，避免生产继续使用本地 token fallback。
 
 ### 2.3 对象存储
 
