@@ -3,11 +3,33 @@
     class="wait-hero"
     data-contract-states="正在为您生成理想的家 正在解析户型 正在生成效果图 生成失败 任务已过期"
   >
-    <view class="wait-title">{{waitTitle}}</view>
+    <view class="hero-title-row">
+      <view class="title-spark">✦</view>
+      <view class="wait-title">{{waitTitle}}</view>
+      <view class="title-spark">✦</view>
+    </view>
     <view class="wait-note">{{waitNote}}</view>
-    <view class="status-orb">
-      <view class="status-title">{{progressStatusText}}</view>
-      <view class="status-subtitle">{{statusDetailText}}</view>
+
+    <view class="status-orbit">
+      <view class="orbit-ring"></view>
+      <view class="orbit-point orbit-point-left"></view>
+      <view class="orbit-point orbit-point-right"></view>
+      <view class="status-orb">
+        <view class="status-icon">
+          <view class="status-icon-roof"></view>
+          <view class="status-icon-body">
+            <view class="status-icon-door"></view>
+          </view>
+          <view class="status-icon-badge"></view>
+        </view>
+        <view class="status-title">{{progressStatusText}}</view>
+        <view class="orb-divider">
+          <view class="orb-line"></view>
+          <view class="orb-star">✦</view>
+          <view class="orb-line"></view>
+        </view>
+        <view class="status-subtitle">{{statusDetailText}}</view>
+      </view>
     </view>
 
     <view class="stage-flow">
@@ -16,7 +38,9 @@
       </view>
       <view class="stage-steps">
         <view wx:for="{{stageItems}}" wx:key="label" class="stage-step stage-{{item.state}}">
-          <view class="stage-node"></view>
+          <view class="stage-node">
+            <view wx:if="{{item.state == 'done'}}" class="stage-check">✓</view>
+          </view>
           <view class="stage-step-label">{{item.label}}</view>
         </view>
       </view>
@@ -24,10 +48,16 @@
   </view>
 
   <view class="soft-card status-card">
-    <view class="stage-summary" data-contract-copy="当前空间">{{currentSpaceText}}</view>
-    <view class="stage-support">{{renderedSceneCountText}}</view>
-    <view wx:if="{{!terminalActionVisible}}" class="stage-hint">渲染完成后将自动为您跳转结果页</view>
-    <view wx:else class="stage-hint">任务未继续生成，可查看结果详情或重新选择户型</view>
+    <view class="status-card-icon">
+      <view class="card-icon-frame"></view>
+      <view class="card-icon-badge"></view>
+    </view>
+    <view class="status-card-copy">
+      <view class="stage-summary" data-contract-copy="当前空间">{{currentSpaceText}}</view>
+      <view class="stage-support">{{renderedSceneCountText}}</view>
+      <view wx:if="{{!terminalActionVisible}}" class="stage-hint">渲染完成后将自动为您跳转结果页</view>
+      <view wx:else class="stage-hint">任务未继续生成，可查看结果详情或重新选择户型</view>
+    </view>
   </view>
 
   <view wx:if="{{terminalActionVisible}}" class="soft-card resume-card terminal-actions">
@@ -61,12 +91,13 @@
   <view wx:if="{{errorMessage}}" class="error-text">{{errorMessage}}</view>
   <button
     wx:if="{{networkRetryCount == 0 && !waitBudgetExceeded && !terminalActionVisible}}"
-    class="secondary-button"
+    class="secondary-button wait-refresh-button"
     bindtap="handleRefresh"
     loading="{{loading}}"
     disabled="{{loading}}"
   >
-    立即刷新
+    <text class="refresh-icon">↻</text>
+    <text>立即刷新</text>
   </button>
   <bottom-tab active="home" />
 </view>

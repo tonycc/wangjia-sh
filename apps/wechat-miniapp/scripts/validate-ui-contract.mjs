@@ -505,8 +505,14 @@ for (const snippet of [
   }
 }
 for (const snippet of [
+  "hero-title-row",
+  "title-spark",
+  "status-orbit",
+  "orbit-point",
   "status-orb",
+  "status-icon",
   "status-title",
+  "orb-divider",
   "status-subtitle",
   "stage-flow",
   "stage-progress-track",
@@ -514,11 +520,84 @@ for (const snippet of [
   "stage-steps",
   "stage-step",
   "stage-node",
+  "stage-check",
   "status-card",
+  "status-card-icon",
   "stage-summary",
+  "wait-refresh-button",
 ]) {
   if (!renderWaitMarkup.includes(snippet) && !renderWaitStyle.includes(snippet)) {
     failures.push(`生成中页缺少无百分比进度 UI: ${snippet}`);
+  }
+}
+const renderWaitStyleBlocks = [
+  {
+    selector: ".wait-page",
+    snippets: [
+      "padding: 70rpx 0 calc(190rpx + env(safe-area-inset-bottom));",
+      "background: radial-gradient(circle at 50% 18%, rgba(245, 232, 206, 0.82) 0%, rgba(251, 250, 247, 0) 43%), linear-gradient(180deg, #fbfaf7 0%, #f1f0e8 100%);",
+    ],
+  },
+  {
+    selector: ".wait-title",
+    snippets: [
+      "font-family: \"Songti SC\", \"STSong\", serif;",
+      "font-size: 46rpx;",
+      "color: #0c4b35;",
+    ],
+  },
+  {
+    selector: ".status-orbit",
+    snippets: [
+      "width: 460rpx;",
+      "height: 460rpx;",
+      "margin: 48rpx auto 0;",
+    ],
+  },
+  {
+    selector: ".status-orb",
+    snippets: [
+      "width: 356rpx;",
+      "height: 356rpx;",
+      "border-radius: 50%;",
+    ],
+  },
+  {
+    selector: ".stage-flow",
+    snippets: [
+      "width: 616rpx;",
+      "margin: 48rpx auto 0;",
+    ],
+  },
+  {
+    selector: ".status-card",
+    snippets: [
+      "width: calc(100vw - 112rpx);",
+      "min-height: 168rpx;",
+      "margin: 56rpx auto 0;",
+    ],
+  },
+  {
+    selector: ".wait-refresh-button",
+    snippets: [
+      "width: 510rpx;",
+      "height: 72rpx;",
+      "margin: 46rpx auto 0;",
+    ],
+  },
+];
+for (const { selector, snippets } of renderWaitStyleBlocks) {
+  const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const styleMatch = renderWaitStyle.match(new RegExp(`${escapedSelector}\\s*\\{[\\s\\S]*?\\n\\}`));
+  if (!styleMatch) {
+    failures.push(`生成中页缺少目标效果图样式块: ${selector}`);
+    continue;
+  }
+
+  for (const snippet of snippets) {
+    if (!styleMatch[0].includes(snippet)) {
+      failures.push(`生成中页 ${selector} 与效果图比例不一致: ${snippet}`);
+    }
   }
 }
 for (const snippet of [
