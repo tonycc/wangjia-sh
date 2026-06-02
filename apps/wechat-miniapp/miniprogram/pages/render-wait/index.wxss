@@ -60,10 +60,43 @@
   line-height: 1.05;
 }
 
+.progress-primary-text {
+  color: #141a16;
+  font-size: 42rpx;
+  font-weight: 700;
+  line-height: 1.05;
+}
+
 .progress-label {
   margin-top: 8rpx;
   color: #626b63;
   font-size: 23rpx;
+}
+
+.progress-meter {
+  position: relative;
+  z-index: 1;
+  width: 320rpx;
+  height: 12rpx;
+  margin: 26rpx auto 0;
+  overflow: hidden;
+  background: rgba(232, 227, 215, 0.88);
+  border-radius: 999rpx;
+}
+
+.progress-meter-fill {
+  width: 18%;
+  height: 100%;
+  background: linear-gradient(90deg, #0f5c45 0%, #3f8b71 100%);
+  border-radius: inherit;
+}
+
+.wait-tone-warning .progress-meter-fill {
+  background: linear-gradient(90deg, #b26b22 0%, #d69a45 100%);
+}
+
+.wait-tone-failed .progress-meter-fill {
+  background: linear-gradient(90deg, #b23434 0%, #d9625d 100%);
 }
 
 .wait-image {

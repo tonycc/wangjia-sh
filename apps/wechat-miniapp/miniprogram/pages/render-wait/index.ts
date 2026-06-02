@@ -86,6 +86,58 @@ function getProgressPercent(job: RenderJob): number {
   return STATUS_PROGRESS[job.status];
 }
 
+function isProgressPercentVisible(status: RenderJobStatus): boolean {
+  return status === "RENDERING" || status === "PARTIAL_READY" || status === "SUCCEEDED";
+}
+
+function getProgressPrimaryText(job: RenderJob): string {
+  if (isProgressPercentVisible(job.status)) {
+    return `${getProgressPercent(job)}%`;
+  }
+
+  return getRenderJobStatusText(job.status);
+}
+
+function getProgressLabelText(job: RenderJob): string {
+  if (job.status === "CREATED") {
+    return "任务已提交";
+  }
+
+  if (job.status === "PLAN_RESOLVED") {
+    return "正在解析结构";
+  }
+
+  if (job.status === "STRUCTURE_READY" || job.status === "QUEUED") {
+    return "等待渲染资源";
+  }
+
+  if (job.status === "RENDERING") {
+    return getSceneProgressText(job);
+  }
+
+  return getRenderJobStatusText(job.status);
+}
+
+function getProgressMeterStyle(job: RenderJob): string {
+  return `width: ${getProgressPercent(job)}%;`;
+}
+
+function getCurrentSpaceText(job: RenderJob): string {
+  if (job.status === "RENDERING") {
+    return `当前空间：${getCurrentSpace(job)}`;
+  }
+
+  if (isRenderJobResultReady(job.status)) {
+    return getSceneProgressText(job);
+  }
+
+  if (isRenderJobFailed(job.status)) {
+    return "任务未继续生成";
+  }
+
+  return "等待渲染资源分配";
+}
+
 function isAtLeast(status: RenderJobStatus, statuses: RenderJobStatus[]): boolean {
   return statuses.includes(status);
 }
@@ -140,11 +192,16 @@ function buildStageItems(status: RenderJobStatus): StageItem[] {
 Page({
   data: {
     currentSpace: "客厅",
+    currentSpaceText: "等待渲染资源分配",
     errorMessage: "",
     jobId: "",
     loading: false,
     networkRetryCount: 0,
+    progressLabelText: "任务已提交",
+    progressMeterStyle: "width: 18%;",
     progressPercent: 18,
+    progressPercentVisible: false,
+    progressPrimaryText: "已创建",
     progressText: "正在提交渲染任务",
     stageItems: buildStageItems("CREATED"),
     statusText: "已创建",
@@ -256,6 +313,10 @@ Page({
       this.setData({
         errorMessage: "",
         loading: false,
+        progressLabelText: "后台继续生成",
+        progressMeterStyle: "width: 96%;",
+        progressPercentVisible: false,
+        progressPrimaryText: "生成中",
         progressText: "任务仍在后台生成",
         terminalActionVisible: false,
         waitBudgetExceeded: true,
@@ -278,9 +339,14 @@ Page({
 
       this.setData({
         currentSpace: getCurrentSpace(job),
+        currentSpaceText: getCurrentSpaceText(job),
         errorMessage: "",
         networkRetryCount: 0,
+        progressLabelText: getProgressLabelText(job),
+        progressMeterStyle: getProgressMeterStyle(job),
         progressPercent: getProgressPercent(job),
+        progressPercentVisible: isProgressPercentVisible(job.status),
+        progressPrimaryText: getProgressPrimaryText(job),
         progressText: getSceneProgressText(job),
         stageItems: buildStageItems(job.status),
         statusText: getRenderJobStatusText(job.status),

@@ -340,7 +340,9 @@ const styleSelectScript = readText("miniprogram/pages/style-select/index.ts");
 const floorplanConfirmMarkup = readText("miniprogram/pages/floorplan-confirm/index.wxml");
 const floorplanConfirmScript = readText("miniprogram/pages/floorplan-confirm/index.ts");
 const floorplanConfirmStyle = readText("miniprogram/pages/floorplan-confirm/index.wxss");
+const renderWaitMarkup = readText("miniprogram/pages/render-wait/index.wxml");
 const renderWaitScript = readText("miniprogram/pages/render-wait/index.ts");
+const renderWaitStyle = readText("miniprogram/pages/render-wait/index.wxss");
 for (const snippet of ["forest-button", "next-step-button", "下一步"]) {
   if (!floorplanConfirmMarkup.includes(snippet)) {
     failures.push(`确认户型页下一步按钮缺少统一样式或文案: ${snippet}`);
@@ -498,6 +500,26 @@ for (const snippet of [
 ]) {
   if (!renderWaitScript.includes(snippet)) {
     failures.push(`生成中页必须使用后端场景进度计算渲染百分比: ${snippet}`);
+  }
+}
+for (const snippet of [
+  "progressPercentVisible",
+  "progressPrimaryText",
+  "getProgressPrimaryText",
+  "isProgressPercentVisible",
+]) {
+  if (!renderWaitScript.includes(snippet)) {
+    failures.push(`生成中页排队阶段不应直接显示固定百分比: ${snippet}`);
+  }
+}
+for (const snippet of [
+  'wx:if="{{progressPercentVisible}}"',
+  'wx:else',
+  "progress-primary-text",
+  "progress-meter-fill",
+]) {
+  if (!renderWaitMarkup.includes(snippet) && !renderWaitStyle.includes(snippet)) {
+    failures.push(`生成中页缺少排队/渲染分态 UI: ${snippet}`);
   }
 }
 const namePanelStyleMatch = floorplanConfirmStyle.match(/\.name-panel\s*\{[\s\S]*?\n\}/);
