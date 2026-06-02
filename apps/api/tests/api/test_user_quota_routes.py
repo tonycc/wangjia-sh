@@ -206,6 +206,27 @@ def test_admin_user_detail_route_returns_quota_jobs_and_leads(
     assert not_found_response.status_code == 404
 
 
+def test_admin_user_detail_uses_saved_quota_config(client: TestClient) -> None:
+    headers = admin_auth_headers_for(client)
+    session = login_with_openid(client, "wechat-openid-user-quota-config-001")
+
+    config_response = client.patch(
+        "/api/v1/admin/config/quota",
+        headers=headers,
+        json={"daily_free_quota": 4},
+    )
+    job = create_render_job(client, session)
+    response = client.get(
+        f"/api/v1/admin/users/{session['user_id']}",
+        headers=headers,
+    )
+
+    assert config_response.status_code == 200
+    assert job["id"]
+    assert response.status_code == 200
+    assert response.json()["quota"] == {"daily_limit": 4, "used": 1, "remaining": 3}
+
+
 def test_bind_wechat_phone_route_returns_401_without_wechat_session(
     client: TestClient,
 ) -> None:
@@ -243,3 +264,24 @@ def test_get_today_quota_route_returns_limit_usage_and_remaining(
 
     assert response.status_code == 200
     assert response.json() == {"daily_limit": 1, "used": 0, "remaining": 1}
+
+
+def test_get_today_quota_route_uses_saved_admin_quota_config(
+    client: TestClient,
+) -> None:
+    headers = admin_auth_headers_for(client)
+    session = login_with_openid(client, "wechat-openid-quota-config-001")
+
+    config_response = client.patch(
+        "/api/v1/admin/config/quota",
+        headers=headers,
+        json={"daily_free_quota": 6},
+    )
+    response = client.get(
+        "/api/v1/quotas/me/today",
+        headers=user_auth_headers(session),
+    )
+
+    assert config_response.status_code == 200
+    assert response.status_code == 200
+    assert response.json() == {"daily_limit": 6, "used": 0, "remaining": 6}

@@ -10,6 +10,7 @@ from app.db import models as db_models
 from app.db.session import get_db_session
 from app.domains.admin.audit import AdminAuditService
 from app.domains.admin.auth import AdminPrincipal
+from app.domains.admin.config_service import get_effective_daily_free_quota
 from app.domains.floorplans.service import FloorPlanNotFoundError, FloorPlanService
 from app.domains.quotas.service import QuotaExceededError, QuotaService
 from app.domains.rendering.schemas import (
@@ -50,7 +51,7 @@ def get_render_job_service(
     )
     quota_service = QuotaService(
         db_session=db_session,
-        daily_limit=settings.daily_free_quota,
+        daily_limit=get_effective_daily_free_quota(db_session, settings),
     )
     return RenderJobService(
         db_session=db_session,

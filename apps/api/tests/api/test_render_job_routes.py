@@ -334,3 +334,34 @@ def test_create_render_job_route_returns_409_when_quota_exceeded() -> None:
 
     assert response.status_code == 409
     assert response.json()["detail"] == "今日免费生成次数已用完，请明天再试。"
+
+
+def test_create_render_job_route_uses_saved_admin_quota_config() -> None:
+    context = build_render_job_route_context(
+        Settings(
+            admin_local_password="local-admin-password",
+            admin_local_username="local-admin",
+            daily_free_quota=1,
+        )
+    )
+    try:
+        session = login(context.client)
+        config_response = context.client.patch(
+            "/api/v1/admin/config/quota",
+            headers=admin_auth_headers(context.client),
+            json={"daily_free_quota": 2},
+        )
+        first_job = create_render_job(context.client, session, plan_id="kjl-sz-sunshine-a2")
+        second_job = create_render_job(context.client, session, plan_id="kjl-sz-sunshine-b1")
+        quota_response = context.client.get(
+            "/api/v1/quotas/me/today",
+            headers=user_auth_headers(session),
+        )
+    finally:
+        context.restore_delay()
+        app.dependency_overrides.clear()
+
+    assert config_response.status_code == 200
+    assert first_job["id"] != second_job["id"]
+    assert quota_response.status_code == 200
+    assert quota_response.json() == {"daily_limit": 2, "used": 2, "remaining": 0}

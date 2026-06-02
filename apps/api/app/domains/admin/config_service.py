@@ -28,6 +28,10 @@ CONFIG_KEY_AI_PROVIDERS = "ai_providers"
 CONFIG_KEY_KUJIALE = "kujiale"
 
 
+def get_effective_daily_free_quota(db_session: Session, settings: Settings) -> int:
+    return AdminConfigService(db_session, settings).get_quota_config().daily_free_quota
+
+
 class AdminConfigService:
     def __init__(self, db_session: Session, settings: Settings) -> None:
         self.db_session = db_session
