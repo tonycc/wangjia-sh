@@ -162,6 +162,19 @@ Page({
     await this.loadJob();
   },
 
+  async onPullDownRefresh() {
+    if (!guardProtectedPage({ requirePhoneBound: true })) {
+      wx.stopPullDownRefresh();
+      return;
+    }
+
+    try {
+      await this.handleRefresh();
+    } finally {
+      wx.stopPullDownRefresh();
+    }
+  },
+
   handleSubmitLead() {
     if (!this.data.jobId) {
       this.setData({ errorMessage: "暂时无法找到渲染任务" });

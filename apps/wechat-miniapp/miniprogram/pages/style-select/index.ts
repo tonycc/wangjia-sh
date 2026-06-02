@@ -116,6 +116,28 @@ Page({
       return;
     }
 
+    await this.loadStyleData();
+  },
+
+  async onPullDownRefresh() {
+    if (!guardProtectedPage({ requirePhoneBound: true })) {
+      wx.stopPullDownRefresh();
+      return;
+    }
+
+    if (this.data.creating) {
+      wx.stopPullDownRefresh();
+      return;
+    }
+
+    try {
+      await this.loadStyleData();
+    } finally {
+      wx.stopPullDownRefresh();
+    }
+  },
+
+  async loadStyleData() {
     const plan = getSelectedPlan();
 
     if (!plan) {
@@ -124,6 +146,7 @@ Page({
     }
 
     this.setData({
+      errorMessage: "",
       loading: true,
       plan,
     });

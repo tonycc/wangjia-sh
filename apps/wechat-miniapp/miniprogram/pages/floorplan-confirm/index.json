@@ -1,3 +1,4 @@
 {
+  "enablePullDownRefresh": true,
   "navigationBarTitleText": "确认户型图"
 }

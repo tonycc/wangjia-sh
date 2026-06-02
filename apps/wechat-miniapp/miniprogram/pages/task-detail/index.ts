@@ -83,6 +83,19 @@ Page({
     await this.loadJob();
   },
 
+  async onPullDownRefresh() {
+    if (!guardProtectedPage({ requirePhoneBound: true })) {
+      wx.stopPullDownRefresh();
+      return;
+    }
+
+    try {
+      await this.handleRefresh();
+    } finally {
+      wx.stopPullDownRefresh();
+    }
+  },
+
   handleViewResult() {
     if (!this.data.jobId) {
       this.setData({ errorMessage: "缺少渲染任务" });

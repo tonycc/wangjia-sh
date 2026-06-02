@@ -180,6 +180,19 @@ Page({
     await this.pollJob();
   },
 
+  async onPullDownRefresh() {
+    if (!guardProtectedPage({ requirePhoneBound: true })) {
+      wx.stopPullDownRefresh();
+      return;
+    }
+
+    try {
+      await this.handleRefresh();
+    } finally {
+      wx.stopPullDownRefresh();
+    }
+  },
+
   handleContinueWait() {
     waitStartedAt = Date.now();
     hasRedirected = false;

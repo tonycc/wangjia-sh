@@ -32,6 +32,19 @@ Page({
     this.refreshSessionView();
   },
 
+  onPullDownRefresh() {
+    if (!guardProtectedPage({ requirePhoneBound: true })) {
+      wx.stopPullDownRefresh();
+      return;
+    }
+
+    try {
+      this.refreshSessionView();
+    } finally {
+      wx.stopPullDownRefresh();
+    }
+  },
+
   handleGoHome() {
     wx.reLaunch({ url: "/pages/plan-search/index" });
   },

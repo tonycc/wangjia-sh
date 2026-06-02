@@ -151,6 +151,19 @@ Page({
     await this.loadJobs();
   },
 
+  async onPullDownRefresh() {
+    if (!guardProtectedPage({ requirePhoneBound: true })) {
+      wx.stopPullDownRefresh();
+      return;
+    }
+
+    try {
+      await this.handleRefresh();
+    } finally {
+      wx.stopPullDownRefresh();
+    }
+  },
+
   handleOpenTask(event: WechatMiniprogram.TouchEvent) {
     const jobId = String(event.currentTarget.dataset.jobId ?? "");
     const canViewResult = String(event.currentTarget.dataset.canViewResult) === "true";

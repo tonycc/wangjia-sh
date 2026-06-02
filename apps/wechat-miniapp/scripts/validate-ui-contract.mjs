@@ -291,6 +291,37 @@ for (const file of [
   }
 }
 
+for (const page of [
+  "miniprogram/pages/plan-search",
+  "miniprogram/pages/floorplan-confirm",
+  "miniprogram/pages/style-select",
+  "miniprogram/pages/render-wait",
+  "miniprogram/pages/render-result",
+  "miniprogram/pages/task-list",
+  "miniprogram/pages/task-detail",
+  "miniprogram/pages/profile",
+]) {
+  const configPath = `${page}/index.json`;
+  const scriptPath = `${page}/index.ts`;
+
+  if (!existsSync(join(root, configPath)) || !existsSync(join(root, scriptPath))) {
+    continue;
+  }
+
+  const pageConfig = readText(configPath);
+  const pageScript = readText(scriptPath);
+
+  if (!pageConfig.includes('"enablePullDownRefresh": true')) {
+    failures.push(`${page} 必须开启下拉刷新配置`);
+  }
+  if (!pageScript.includes("onPullDownRefresh")) {
+    failures.push(`${page} 必须实现下拉刷新生命周期`);
+  }
+  if (!pageScript.includes("wx.stopPullDownRefresh")) {
+    failures.push(`${page} 下拉刷新结束后必须停止系统刷新动画`);
+  }
+}
+
 const phoneBindMarkup = readText("miniprogram/pages/phone-bind/index.wxml");
 const phoneBindScript = readText("miniprogram/pages/phone-bind/index.ts");
 if (!phoneBindMarkup.includes('bindgetphonenumber="handleGetPhoneNumber"')) {

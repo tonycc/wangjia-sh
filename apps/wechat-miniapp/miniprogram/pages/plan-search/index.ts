@@ -64,6 +64,19 @@ Page({
     void this.handleSearch();
   },
 
+  async onPullDownRefresh() {
+    if (!guardProtectedPage({ requirePhoneBound: true })) {
+      wx.stopPullDownRefresh();
+      return;
+    }
+
+    try {
+      await this.handleSearch();
+    } finally {
+      wx.stopPullDownRefresh();
+    }
+  },
+
   handleCityTap() {
     const city = this.data.city === "上海市" ? "深圳市" : "上海市";
     this.setData({ city }, () => {
