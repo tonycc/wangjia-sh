@@ -121,6 +121,29 @@ def test_create_render_job_persists_job_scenes_quota_and_queue(
     assert job.failed_scene_count == 0
 
 
+def test_create_render_job_uses_room_name_overrides(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service, _ = build_service(db_session)
+
+    job = service.create_render_job(
+        user.id,
+        CreateRenderJobRequest(
+            plan_id="kjl-sz-sunshine-a2",
+            style_template_id="style-modern-minimal",
+            room_name_overrides=[
+                {
+                    "room_id": "843",
+                    "name": "客餐厅",
+                }
+            ],
+        ),
+    )
+
+    assert room_types(job.scenes) == ["客餐厅"]
+
+
 def test_expire_stale_jobs_marks_active_jobs_expired(
     db_session: Session,
     user: db_models.User,

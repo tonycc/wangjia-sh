@@ -192,6 +192,18 @@ def test_openapi_exposes_style_code_enum() -> None:
     )
 
 
+def test_openapi_exposes_render_job_room_name_overrides_contract() -> None:
+    schema = app.openapi()
+
+    request_schema = schema["components"]["schemas"]["CreateRenderJobRequest"]
+    override_schema = schema["components"]["schemas"]["RenderRoomNameOverride"]
+
+    assert request_schema["properties"]["room_name_overrides"]["items"]["$ref"] == (
+        "#/components/schemas/RenderRoomNameOverride"
+    )
+    assert override_schema["required"] == ["room_id", "name"]
+
+
 def test_openapi_exposes_admin_config_contracts() -> None:
     schema = app.openapi()
 

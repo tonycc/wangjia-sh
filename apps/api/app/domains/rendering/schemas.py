@@ -26,9 +26,15 @@ class RenderSceneStatus(StrEnum):
     FAILED = "FAILED"
 
 
+class RenderRoomNameOverride(BaseModel):
+    room_id: str = Field(min_length=1, max_length=128)
+    name: str = Field(min_length=1, max_length=64)
+
+
 class CreateRenderJobRequest(BaseModel):
     plan_id: str
     style_template_id: str
+    room_name_overrides: list[RenderRoomNameOverride] = Field(default_factory=list)
 
 
 class RenderAsset(BaseModel):

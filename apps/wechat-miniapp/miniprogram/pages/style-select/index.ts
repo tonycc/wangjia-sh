@@ -4,6 +4,7 @@ import {
   createRenderJob,
   getErrorMessage,
   getSelectedPlan,
+  getSelectedRoomNameOverrides,
   getTodayQuota,
   listStyleTemplates,
   saveLatestRenderJob,
@@ -225,6 +226,7 @@ Page({
       const job = await createRenderJob(
         {
           plan_id: plan.plan_id,
+          room_name_overrides: getSelectedRoomNameOverrides(),
           style_template_id: styleTemplateId,
         },
         { idempotencyKey },

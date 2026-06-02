@@ -10,6 +10,7 @@ import {
 export const MINIAPP_STORAGE_KEYS = {
   latestRenderJob: "ai-interior-latest-render-job",
   selectedPlan: "ai-interior-selected-plan",
+  selectedRoomNameOverrides: "ai-interior-selected-room-name-overrides",
 } as const;
 
 export { clearSession, getSession, saveSession };
@@ -25,6 +26,11 @@ export type RenderJobListItem = components["schemas"]["RenderJobListItem"];
 export type RenderJobStatusFilter = components["schemas"]["RenderJobStatus"];
 export type ConsultLead = components["schemas"]["ConsultLead"];
 export type CreateConsultLeadRequest = components["schemas"]["CreateConsultLeadRequest"];
+
+export interface SelectedRoomNameOverride {
+  name: string;
+  room_id: string;
+}
 
 export type FloorPlanSearchQuery =
   paths["/api/v1/floorplans/search"]["get"]["parameters"]["query"];
@@ -94,6 +100,16 @@ export function saveSelectedPlan(plan: FloorPlanSearchResult): void {
 
 export function getSelectedPlan(): FloorPlanSearchResult | null {
   return readStorage<FloorPlanSearchResult>(MINIAPP_STORAGE_KEYS.selectedPlan);
+}
+
+export function saveSelectedRoomNameOverrides(overrides: SelectedRoomNameOverride[]): void {
+  writeStorage(MINIAPP_STORAGE_KEYS.selectedRoomNameOverrides, overrides);
+}
+
+export function getSelectedRoomNameOverrides(): SelectedRoomNameOverride[] {
+  return readStorage<SelectedRoomNameOverride[]>(
+    MINIAPP_STORAGE_KEYS.selectedRoomNameOverrides,
+  ) ?? [];
 }
 
 export function saveLatestRenderJob(job: RenderJob): void {

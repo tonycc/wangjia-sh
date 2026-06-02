@@ -1,6 +1,11 @@
 import type { FloorPlanSearchResult, StructureSnapshot } from "../../services/api";
 import { createScopedThreejs } from "threejs-miniprogram";
-import { createFloorplanSnapshot, getErrorMessage, getSelectedPlan } from "../../services/api";
+import {
+  createFloorplanSnapshot,
+  getErrorMessage,
+  getSelectedPlan,
+  saveSelectedRoomNameOverrides,
+} from "../../services/api";
 import { guardProtectedPage } from "../../services/session";
 
 type ViewMode = "2d" | "3d";
@@ -1785,6 +1790,12 @@ Page({
       return;
     }
 
+    saveSelectedRoomNameOverrides(
+      this.data.rooms.map((room) => ({
+        name: room.name,
+        room_id: room.id,
+      })),
+    );
     wx.navigateTo({ url: "/pages/style-select/index" });
   },
 });

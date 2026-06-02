@@ -136,7 +136,11 @@ class RenderJobService:
         self.db_session.add(job)
         self.db_session.flush()
 
-        for room_type in self._resolve_initial_scene_room_types(structure_snapshot):
+        room_name_overrides = self._resolve_room_name_overrides(request)
+        for room_type in self._resolve_initial_scene_room_types(
+            structure_snapshot,
+            room_name_overrides,
+        ):
             self.db_session.add(
                 db_models.RenderScene(
                     id=str(uuid4()),
@@ -476,21 +480,41 @@ class RenderJobService:
     def _resolve_initial_scene_room_types(
         self,
         structure_snapshot: db_models.StructureSnapshot,
+        room_name_overrides: Mapping[str, str],
     ) -> list[str]:
-        room_types = [
-            room_type
-            for index, room in enumerate(structure_snapshot.rooms or [])
-            if (room_type := self._room_type_from_structure_room(room, index)) is not None
-        ]
+        room_types: list[str] = []
+        for index, room in enumerate(structure_snapshot.rooms or []):
+            room_type = self._room_type_from_structure_room(
+                room,
+                index,
+                room_name_overrides,
+            )
+            if room_type is not None:
+                room_types.append(room_type)
         return room_types or [FALLBACK_RENDER_SCENE_ROOM_TYPE]
+
+    def _resolve_room_name_overrides(
+        self,
+        request: CreateRenderJobRequest,
+    ) -> dict[str, str]:
+        return {
+            override.room_id.strip(): override.name.strip()
+            for override in request.room_name_overrides
+            if override.room_id.strip() and override.name.strip()
+        }
 
     def _room_type_from_structure_room(
         self,
         room: object,
         index: int,
+        room_name_overrides: Mapping[str, str],
     ) -> str | None:
         if not isinstance(room, Mapping):
             return None
+
+        room_id = self._room_id_from_structure_room(room, index)
+        if room_id in room_name_overrides:
+            return room_name_overrides[room_id]
 
         room_type = self._clean_room_value(
             room.get("roomType") or room.get("room_type") or room.get("type")
@@ -504,6 +528,17 @@ class RenderJobService:
         if room_type:
             return room_type
         return f"空间 {index + 1}"
+
+    def _room_id_from_structure_room(
+        self,
+        room: Mapping,
+        index: int,
+    ) -> str:
+        return (
+            self._clean_room_value(room.get("roomId"))
+            or self._clean_room_value(room.get("id"))
+            or f"room-{index + 1}"
+        )
 
     def _clean_room_value(self, value: object) -> str | None:
         if not isinstance(value, str):

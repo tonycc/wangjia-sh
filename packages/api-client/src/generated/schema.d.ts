@@ -781,6 +781,8 @@ export interface components {
             plan_id: string;
             /** Style Template Id */
             style_template_id: string;
+            /** Room Name Overrides */
+            room_name_overrides?: components["schemas"]["RenderRoomNameOverride"][];
         };
         /** CreateSnapshotResponse */
         CreateSnapshotResponse: {
@@ -947,6 +949,13 @@ export interface components {
          * @enum {string}
          */
         RenderJobStatus: "CREATED" | "PLAN_RESOLVED" | "STRUCTURE_READY" | "QUEUED" | "RENDERING" | "PARTIAL_READY" | "SUCCEEDED" | "FAILED" | "EXPIRED";
+        /** RenderRoomNameOverride */
+        RenderRoomNameOverride: {
+            /** Room Id */
+            room_id: string;
+            /** Name */
+            name: string;
+        };
         /** RenderScene */
         RenderScene: {
             /** Id */

@@ -2578,6 +2578,13 @@
           "style_template_id": {
             "type": "string",
             "title": "Style Template Id"
+          },
+          "room_name_overrides": {
+            "items": {
+              "$ref": "#/components/schemas/RenderRoomNameOverride"
+            },
+            "type": "array",
+            "title": "Room Name Overrides"
           }
         },
         "type": "object",
@@ -3082,6 +3089,28 @@
           "EXPIRED"
         ],
         "title": "RenderJobStatus"
+      },
+      "RenderRoomNameOverride": {
+        "properties": {
+          "room_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Room Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "room_id",
+          "name"
+        ],
+        "title": "RenderRoomNameOverride"
       },
       "RenderScene": {
         "properties": {

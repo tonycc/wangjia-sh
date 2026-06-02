@@ -337,6 +337,7 @@ if (leadSubmitScript.includes("13800000000")) {
 }
 
 const styleSelectScript = readText("miniprogram/pages/style-select/index.ts");
+const miniappApiScript = readText("miniprogram/services/api.ts");
 const floorplanConfirmMarkup = readText("miniprogram/pages/floorplan-confirm/index.wxml");
 const floorplanConfirmScript = readText("miniprogram/pages/floorplan-confirm/index.ts");
 const floorplanConfirmStyle = readText("miniprogram/pages/floorplan-confirm/index.wxss");
@@ -356,6 +357,25 @@ for (const className of ["back-action", "confirm-action"]) {
 for (const snippet of ["showRoomNamePanel", "handleCloseRoomNamePanel"]) {
   if (!floorplanConfirmScript.includes(snippet)) {
     failures.push(`确认户型页缺少空间名称弹窗交互: ${snippet}`);
+  }
+}
+for (const snippet of ["saveSelectedRoomNameOverrides", "room_id:", "name: room.name"]) {
+  if (!floorplanConfirmScript.includes(snippet)) {
+    failures.push(`确认户型页必须保存用户选择的空间命名: ${snippet}`);
+  }
+}
+for (const snippet of [
+  "selectedRoomNameOverrides",
+  "saveSelectedRoomNameOverrides",
+  "getSelectedRoomNameOverrides",
+]) {
+  if (!miniappApiScript.includes(snippet)) {
+    failures.push(`小程序 API 存储缺少空间命名覆盖链路: ${snippet}`);
+  }
+}
+for (const snippet of ["getSelectedRoomNameOverrides", "room_name_overrides"]) {
+  if (!styleSelectScript.includes(snippet)) {
+    failures.push(`风格选择页创建任务必须提交空间命名覆盖: ${snippet}`);
   }
 }
 for (const snippet of ["createFloorplanSnapshot", "structure_snapshot", "rooms: []"]) {

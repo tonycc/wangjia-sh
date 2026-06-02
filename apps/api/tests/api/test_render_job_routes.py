@@ -154,6 +154,30 @@ def test_create_render_job_route_returns_initial_job_and_consumes_quota(
     assert quota_response.json()["remaining"] == 0
 
 
+def test_create_render_job_route_uses_room_name_overrides(
+    client: TestClient,
+) -> None:
+    session = login_with_openid(client, "wechat-openid-render-room-name-001")
+
+    response = client.post(
+        "/api/v1/render-jobs",
+        headers=user_auth_headers(session),
+        json={
+            "plan_id": "kjl-sz-sunshine-a2",
+            "style_template_id": "style-modern-minimal",
+            "room_name_overrides": [
+                {
+                    "room_id": "843",
+                    "name": "客餐厅",
+                }
+            ],
+        },
+    )
+
+    assert response.status_code == 201
+    assert [scene["room_type"] for scene in response.json()["scenes"]] == ["客餐厅"]
+
+
 def test_create_render_job_route_enqueues_celery_task_when_configured(
 ) -> None:
     context = build_render_job_route_context(
