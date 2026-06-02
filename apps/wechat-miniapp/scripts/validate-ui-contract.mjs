@@ -340,6 +340,7 @@ const styleSelectScript = readText("miniprogram/pages/style-select/index.ts");
 const floorplanConfirmMarkup = readText("miniprogram/pages/floorplan-confirm/index.wxml");
 const floorplanConfirmScript = readText("miniprogram/pages/floorplan-confirm/index.ts");
 const floorplanConfirmStyle = readText("miniprogram/pages/floorplan-confirm/index.wxss");
+const renderWaitScript = readText("miniprogram/pages/render-wait/index.ts");
 for (const snippet of ["forest-button", "next-step-button", "下一步"]) {
   if (!floorplanConfirmMarkup.includes(snippet)) {
     failures.push(`确认户型页下一步按钮缺少统一样式或文案: ${snippet}`);
@@ -487,6 +488,16 @@ if (floorplanConfirmMarkup.includes("structure-room")) {
 for (const snippet of ["DEFAULT_ROOMS", "cloneRooms", "8.83㎡", "29.50㎡", "layoutClass"]) {
   if (floorplanConfirmScript.includes(snippet)) {
     failures.push(`确认户型页脚本不应保留静态空间数据: ${snippet}`);
+  }
+}
+for (const snippet of [
+  "RENDERING_PROGRESS_BASE",
+  "RENDERING_PROGRESS_RANGE",
+  "completedSceneCount",
+  "job.failed_scene_count",
+]) {
+  if (!renderWaitScript.includes(snippet)) {
+    failures.push(`生成中页必须使用后端场景进度计算渲染百分比: ${snippet}`);
   }
 }
 const namePanelStyleMatch = floorplanConfirmStyle.match(/\.name-panel\s*\{[\s\S]*?\n\}/);

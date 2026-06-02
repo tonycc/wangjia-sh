@@ -255,6 +255,77 @@ def test_render_pipeline_stores_renderer_image_bytes_when_available(
     }
 
 
+def test_render_pipeline_commits_rendering_progress_for_polling(
+    tmp_path,
+) -> None:
+    engine = create_engine(f"sqlite:///{tmp_path / 'render-progress.db'}")
+    Base.metadata.create_all(engine)
+    session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    setup_session = session_factory()
+    try:
+        user = db_models.User(id="user-progress-001", openid="wechat-openid-progress-001")
+        setup_session.add(user)
+        setup_session.commit()
+        job_id = create_render_job(setup_session, user)
+    finally:
+        setup_session.close()
+
+    observed_progress: list[tuple[str, dict[str, str]]] = []
+
+    class ObservingRenderer:
+        def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
+            observer_session = session_factory()
+            try:
+                job = observer_session.get(db_models.RenderJob, job_id)
+                scenes = observer_session.scalars(
+                    select(db_models.RenderScene)
+                    .where(db_models.RenderScene.render_job_id == job_id)
+                    .order_by(db_models.RenderScene.room_type)
+                ).all()
+                assert job is not None
+                observed_progress.append(
+                    (
+                        job.status,
+                        {scene.room_type: scene.status for scene in scenes},
+                    )
+                )
+            finally:
+                observer_session.close()
+
+            return AiRenderResult(
+                image_url=f"openai://images/{request.scene_id}",
+                image_bytes=b"real-image-bytes",
+                mime_type="image/jpeg",
+                width=1024,
+                height=768,
+                provider_request_id=f"openai-{request.scene_id}",
+            )
+
+    pipeline_session = session_factory()
+    try:
+        RenderPipeline(db_session=pipeline_session, renderer=ObservingRenderer()).run(job_id)
+    finally:
+        pipeline_session.close()
+        engine.dispose()
+
+    assert observed_progress == [
+        (
+            RenderJobStatus.RENDERING.value,
+            {
+                "living_room": RenderSceneStatus.RENDERING.value,
+                "master_bedroom": RenderSceneStatus.PENDING.value,
+            },
+        ),
+        (
+            RenderJobStatus.RENDERING.value,
+            {
+                "living_room": RenderSceneStatus.SUCCEEDED.value,
+                "master_bedroom": RenderSceneStatus.RENDERING.value,
+            },
+        ),
+    ]
+
+
 def test_render_pipeline_uses_uuid_sized_asset_ids(
     db_session: Session,
     user: db_models.User,

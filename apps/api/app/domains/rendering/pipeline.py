@@ -54,6 +54,7 @@ class RenderPipeline:
             return
 
         self._advance_to_rendering(job)
+        self.db_session.commit()
         self._render_scenes(job)
         self._summarize_job(job)
         self.db_session.commit()
@@ -98,6 +99,7 @@ class RenderPipeline:
                 continue
 
             scene.status = RenderSceneStatus.RENDERING.value
+            self.db_session.commit()
             try:
                 result = self.renderer.render_scene(
                     AiRenderRequest(
@@ -116,6 +118,7 @@ class RenderPipeline:
             except AiRenderError as error:
                 scene.status = RenderSceneStatus.FAILED.value
                 scene.failure_reason = str(error)
+                self.db_session.commit()
                 continue
 
             try:
@@ -125,6 +128,7 @@ class RenderPipeline:
             except QualityCheckError as error:
                 scene.status = RenderSceneStatus.FAILED.value
                 scene.failure_reason = str(error)
+                self.db_session.commit()
                 continue
 
             asset = db_models.RenderAsset(
@@ -138,6 +142,7 @@ class RenderPipeline:
             scene.assets.append(asset)
             scene.status = RenderSceneStatus.SUCCEEDED.value
             scene.failure_reason = None
+            self.db_session.commit()
 
         try:
             self._check_job(job)

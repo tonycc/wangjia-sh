@@ -45,6 +45,8 @@ const STATUS_PROGRESS: Record<RenderJobStatus, number> = {
   STRUCTURE_READY: 48,
   SUCCEEDED: 100,
 };
+const RENDERING_PROGRESS_BASE = STATUS_PROGRESS.RENDERING;
+const RENDERING_PROGRESS_RANGE = 34;
 
 function stopPolling(): void {
   if (pollingTimer !== null) {
@@ -75,7 +77,10 @@ function getProgressPercent(job: RenderJob): number {
   const total = job.scenes?.length ?? 0;
 
   if (job.status === "RENDERING" && total > 0) {
-    return Math.max(62, Math.round((job.completed_scene_count / total) * 100));
+    const completedSceneCount = job.completed_scene_count + job.failed_scene_count;
+    const renderingProgress =
+      RENDERING_PROGRESS_BASE + (completedSceneCount / total) * RENDERING_PROGRESS_RANGE;
+    return Math.min(96, Math.round(renderingProgress));
   }
 
   return STATUS_PROGRESS[job.status];
