@@ -215,8 +215,8 @@ def test_render_pipeline_stores_real_renderer_bytes_to_s3(
 
     assets = db_session.scalars(select(db_models.RenderAsset)).all()
     scene_put_calls = [call for call in client.put_calls if "/scenes/" in call["Key"]]
-    assert len(assets) == 2
-    assert len(scene_put_calls) == 2
+    assert len(assets) == 1
+    assert len(scene_put_calls) == 1
     assert all(call["Body"] == b"real-image-bytes" for call in scene_put_calls)
     assert {asset.image_url for asset in assets} == {
         f"s3://ai-interior-test/{call['Key']}" for call in scene_put_calls

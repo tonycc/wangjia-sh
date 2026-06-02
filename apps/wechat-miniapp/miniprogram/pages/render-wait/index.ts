@@ -55,7 +55,7 @@ function stopPolling(): void {
 
 function getRoomText(roomType?: string): string {
   if (!roomType) {
-    return "客厅";
+    return "当前空间";
   }
 
   return ROOM_TYPE_TEXT[roomType] ?? roomType;
@@ -277,7 +277,7 @@ function buildStageItems(status: RenderJobStatus): StageItem[] {
 
 Page({
   data: {
-    currentSpace: "客厅",
+    currentSpace: "当前空间",
     currentSpaceText: "等待渲染资源分配",
     errorMessage: "",
     jobId: "",

@@ -622,6 +622,11 @@ for (const snippet of [
     failures.push(`生成中页不应显示百分比或排队状态旧 UI: ${snippet}`);
   }
 }
+for (const snippet of ['return "客厅";', 'currentSpace: "客厅"']) {
+  if (renderWaitScript.includes(snippet)) {
+    failures.push(`生成中页不应把未知渲染空间默认成客厅: ${snippet}`);
+  }
+}
 const namePanelStyleMatch = floorplanConfirmStyle.match(/\.name-panel\s*\{[\s\S]*?\n\}/);
 if (!namePanelStyleMatch) {
   failures.push("确认户型页缺少空间名称弹窗样式: .name-panel");

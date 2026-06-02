@@ -144,12 +144,8 @@ def test_create_render_job_route_returns_initial_job_and_consumes_quota(
     assert payload["floor_plan_snapshot"]["source_plan_id"] == "kjl-sz-sunshine-a2"
     assert payload["structure_snapshot"]["rooms"]
     assert payload["style_template"]["code"] == "modern_minimal"
-    assert [scene["room_type"] for scene in payload["scenes"]] == [
-        "living_room",
-        "master_bedroom",
-    ]
+    assert [scene["room_type"] for scene in payload["scenes"]] == ["未命名"]
     assert [scene["status"] for scene in payload["scenes"]] == [
-        RenderSceneStatus.PENDING,
         RenderSceneStatus.PENDING,
     ]
     assert payload["completed_scene_count"] == 0

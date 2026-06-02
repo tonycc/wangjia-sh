@@ -36,7 +36,7 @@ const ROOM_TYPE_TEXT: Record<string, string> = {
 };
 
 function getRoomName(scene: RenderScene, index: number): string {
-  return ROOM_TYPE_TEXT[scene.room_type] ?? `空间 ${index + 1}`;
+  return ROOM_TYPE_TEXT[scene.room_type] || scene.room_type || `空间 ${index + 1}`;
 }
 
 function isDisplayableImageUrl(imageUrl: string): boolean {

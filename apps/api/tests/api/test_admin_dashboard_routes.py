@@ -81,7 +81,7 @@ def test_admin_dashboard_summary_returns_aggregated_metrics() -> None:
         payload = response.json()
         assert payload["task_counts"]["SUCCEEDED"] == 1
         assert payload["task_counts"]["FAILED"] == 1
-        assert payload["failed_scene_count"] == 2
+        assert payload["failed_scene_count"] == 1
         assert payload["lead_counts"]["total"] == 2
         assert payload["lead_counts"]["by_status"]["new"] == 1
         assert payload["lead_counts"]["by_status"]["contacted"] == 1

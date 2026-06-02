@@ -143,11 +143,18 @@ def mark_first_scene_failed(
             .where(db_models.RenderScene.render_job_id == job_id)
             .order_by(db_models.RenderScene.room_type)
         ).all()
-        assert len(scenes) == 2
+        assert scenes
         failed_scene = scenes[0]
-        pending_scene = scenes[1]
+        pending_scene = db_models.RenderScene(
+            id="scene-pending-for-retry-route",
+            render_job_id=job_id,
+            room_type="补充空间",
+            status=RenderSceneStatus.PENDING.value,
+        )
         failed_scene.status = RenderSceneStatus.FAILED.value
         failed_scene.failure_reason = "供应商超时"
+        session.add(pending_scene)
+        session.flush()
         job.status = RenderJobStatus.FAILED.value
         job.failure_summary = "1 个场景渲染失败"
         session.commit()

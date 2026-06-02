@@ -100,7 +100,7 @@ def test_create_render_job_persists_job_scenes_quota_and_queue(
     ledger = db_session.scalar(select(db_models.DailyQuotaLedger))
 
     assert render_job_count == 1
-    assert scene_count == 2
+    assert scene_count == 1
     assert ledger_count == 1
     assert ledger is not None
     assert ledger.render_job_id == job.id
@@ -113,9 +113,8 @@ def test_create_render_job_persists_job_scenes_quota_and_queue(
     assert job.structure_snapshot.rooms
     assert job.style_template is not None
     assert job.style_template.code == "modern_minimal"
-    assert room_types(job.scenes) == ["living_room", "master_bedroom"]
+    assert room_types(job.scenes) == ["未命名"]
     assert [scene.status for scene in job.scenes] == [
-        RenderSceneStatus.PENDING,
         RenderSceneStatus.PENDING,
     ]
     assert job.completed_scene_count == 0
@@ -235,13 +234,20 @@ def test_get_render_job_returns_nested_assets_and_scene_counts(
     scenes = db_session.scalars(
         select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == created.id)
     ).all()
-    scenes[0].status = RenderSceneStatus.SUCCEEDED.value
-    scenes[1].status = RenderSceneStatus.FAILED.value
-    scenes[1].failure_reason = "渲染供应商超时"
+    succeeded_scene = scenes[0]
+    failed_scene = db_models.RenderScene(
+        id="scene-failed-001",
+        render_job_id=created.id,
+        room_type="补充空间",
+        status=RenderSceneStatus.FAILED.value,
+        failure_reason="渲染供应商超时",
+    )
+    succeeded_scene.status = RenderSceneStatus.SUCCEEDED.value
+    db_session.add(failed_scene)
     db_session.add(
         db_models.RenderAsset(
             id="asset-001",
-            render_scene_id=scenes[0].id,
+            render_scene_id=succeeded_scene.id,
             image_url="https://example.test/render.jpg",
             width=1024,
             height=768,
@@ -255,8 +261,9 @@ def test_get_render_job_returns_nested_assets_and_scene_counts(
     assert job.id == created.id
     assert job.completed_scene_count == 1
     assert job.failed_scene_count == 1
-    assert job.scenes[0].assets[0].image_url == "https://example.test/render.jpg"
-    assert job.scenes[1].failure_reason == "渲染供应商超时"
+    scene_by_id = {scene.id: scene for scene in job.scenes}
+    assert scene_by_id[succeeded_scene.id].assets[0].image_url == "https://example.test/render.jpg"
+    assert scene_by_id[failed_scene.id].failure_reason == "渲染供应商超时"
 
 
 def test_create_render_job_rejects_when_quota_is_exceeded(

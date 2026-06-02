@@ -1,5 +1,5 @@
 from datetime import UTC, datetime, timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import create_engine, func, select
@@ -93,7 +93,11 @@ def user(db_session: Session) -> db_models.User:
     return user
 
 
-def create_render_job(db_session: Session, user: db_models.User) -> str:
+def create_render_job(
+    db_session: Session,
+    user: db_models.User,
+    room_types: tuple[str, ...] = ("living_room", "master_bedroom"),
+) -> str:
     service = RenderJobService(
         db_session=db_session,
         floorplan_service=FloorPlanService(
@@ -110,6 +114,22 @@ def create_render_job(db_session: Session, user: db_models.User) -> str:
             style_template_id="style-modern-minimal",
         ),
     )
+    existing_scenes = db_session.scalars(
+        select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == job.id)
+    ).all()
+    for scene in existing_scenes:
+        db_session.delete(scene)
+    db_session.flush()
+    for room_type in room_types:
+        db_session.add(
+            db_models.RenderScene(
+                id=str(uuid4()),
+                render_job_id=job.id,
+                room_type=room_type,
+                status=RenderSceneStatus.PENDING.value,
+            )
+        )
+    db_session.commit()
     return job.id
 
 

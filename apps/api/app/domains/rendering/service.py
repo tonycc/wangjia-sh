@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Protocol
@@ -28,7 +29,8 @@ from app.domains.rendering.state_machine import (
 from app.domains.styles.schemas import StyleTemplate
 from app.domains.styles.seed import seed_default_style_templates
 
-INITIAL_RENDER_SCENE_ROOM_TYPES = ("living_room", "master_bedroom")
+FALLBACK_RENDER_SCENE_ROOM_TYPE = "空间 1"
+UNKNOWN_ROOM_TYPE_VALUES = {"unknown", "未命名空间", ""}
 
 
 class RenderJobNotFoundError(Exception):
@@ -134,7 +136,7 @@ class RenderJobService:
         self.db_session.add(job)
         self.db_session.flush()
 
-        for room_type in INITIAL_RENDER_SCENE_ROOM_TYPES:
+        for room_type in self._resolve_initial_scene_room_types(structure_snapshot):
             self.db_session.add(
                 db_models.RenderScene(
                     id=str(uuid4()),
@@ -470,6 +472,44 @@ class RenderJobService:
             element_mesh_summary=structure.element_mesh_summary,
             raw_snapshot_url=structure.raw_snapshot_url,
         )
+
+    def _resolve_initial_scene_room_types(
+        self,
+        structure_snapshot: db_models.StructureSnapshot,
+    ) -> list[str]:
+        room_types = [
+            room_type
+            for index, room in enumerate(structure_snapshot.rooms or [])
+            if (room_type := self._room_type_from_structure_room(room, index)) is not None
+        ]
+        return room_types or [FALLBACK_RENDER_SCENE_ROOM_TYPE]
+
+    def _room_type_from_structure_room(
+        self,
+        room: object,
+        index: int,
+    ) -> str | None:
+        if not isinstance(room, Mapping):
+            return None
+
+        room_type = self._clean_room_value(
+            room.get("roomType") or room.get("room_type") or room.get("type")
+        )
+        room_name = self._clean_room_value(room.get("name") or room.get("roomName"))
+
+        if room_type and room_type.casefold() not in UNKNOWN_ROOM_TYPE_VALUES:
+            return room_type
+        if room_name:
+            return room_name
+        if room_type:
+            return room_type
+        return f"空间 {index + 1}"
+
+    def _clean_room_value(self, value: object) -> str | None:
+        if not isinstance(value, str):
+            return None
+        cleaned = value.strip()
+        return cleaned or None
 
     def _to_style_template_schema(
         self,

@@ -87,12 +87,18 @@ def mark_job_partial_ready_with_one_failed_scene(
         .where(db_models.RenderScene.render_job_id == job.id)
         .order_by(db_models.RenderScene.room_type)
     ).all()
-    assert len(scenes) == 2
+    assert scenes
     failed_scene = scenes[0]
-    succeeded_scene = scenes[1]
+    succeeded_scene = db_models.RenderScene(
+        id="scene-succeeded-for-retry",
+        render_job_id=job.id,
+        room_type="补充空间",
+        status=RenderSceneStatus.SUCCEEDED.value,
+    )
     failed_scene.status = RenderSceneStatus.FAILED.value
     failed_scene.failure_reason = "供应商超时"
-    succeeded_scene.status = RenderSceneStatus.SUCCEEDED.value
+    db_session.add(succeeded_scene)
+    db_session.flush()
     db_session.add(
         db_models.RenderAsset(
             id="asset-succeeded-scene",

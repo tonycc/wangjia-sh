@@ -1,4 +1,4 @@
-export const DEFAULT_RENDER_ROOM_TYPES = ["living_room", "master_bedroom"] as const;
+export const FALLBACK_RENDER_ROOM_TYPE = "空间 1" as const;
 
 export const RENDER_POLLING_INTERVAL_MS = 3000;
 
