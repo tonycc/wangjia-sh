@@ -7,9 +7,7 @@ import {
 import { env } from "../../config/env";
 import type { RenderJob, RenderJobStatus } from "../../models/render";
 import {
-  getRenderJobStatusText,
   getSceneProgressText,
-  getWaitStatusCopy,
   isRenderJobFailed,
   isRenderJobResultReady,
 } from "../../models/render";
@@ -34,7 +32,7 @@ const ROOM_TYPE_TEXT: Record<string, string> = {
   restaurant: "餐厅",
 };
 
-const STATUS_PROGRESS: Record<RenderJobStatus, number> = {
+const STAGE_PROGRESS: Record<RenderJobStatus, number> = {
   CREATED: 18,
   EXPIRED: 100,
   FAILED: 100,
@@ -45,8 +43,8 @@ const STATUS_PROGRESS: Record<RenderJobStatus, number> = {
   STRUCTURE_READY: 48,
   SUCCEEDED: 100,
 };
-const RENDERING_PROGRESS_BASE = STATUS_PROGRESS.RENDERING;
-const RENDERING_PROGRESS_RANGE = 34;
+const RENDERING_STAGE_BASE = STAGE_PROGRESS.RENDERING;
+const RENDERING_STAGE_RANGE = 34;
 
 function stopPolling(): void {
   if (pollingTimer !== null) {
@@ -73,53 +71,141 @@ function getCurrentSpace(job: RenderJob): string {
   return getRoomText(activeScene?.room_type);
 }
 
-function getProgressPercent(job: RenderJob): number {
+function getStageProgressValue(job: RenderJob): number {
   const total = job.scenes?.length ?? 0;
 
   if (job.status === "RENDERING" && total > 0) {
     const completedSceneCount = job.completed_scene_count + job.failed_scene_count;
-    const renderingProgress =
-      RENDERING_PROGRESS_BASE + (completedSceneCount / total) * RENDERING_PROGRESS_RANGE;
-    return Math.min(96, Math.round(renderingProgress));
+    const renderingStage =
+      RENDERING_STAGE_BASE + (completedSceneCount / total) * RENDERING_STAGE_RANGE;
+    return Math.min(96, Math.round(renderingStage));
   }
 
-  return STATUS_PROGRESS[job.status];
+  return STAGE_PROGRESS[job.status];
 }
 
-function isProgressPercentVisible(status: RenderJobStatus): boolean {
-  return status === "RENDERING" || status === "PARTIAL_READY" || status === "SUCCEEDED";
+function getStageProgressStyle(job: RenderJob): string {
+  return `width: ${getStageProgressValue(job)}%;`;
 }
 
-function getProgressPrimaryText(job: RenderJob): string {
-  if (isProgressPercentVisible(job.status)) {
-    return `${getProgressPercent(job)}%`;
+function getWaitStatusTitle(status: RenderJobStatus): string {
+  if (
+    status === "CREATED" ||
+    status === "PLAN_RESOLVED" ||
+    status === "STRUCTURE_READY" ||
+    status === "QUEUED"
+  ) {
+    return "准备渲染";
   }
 
-  return getRenderJobStatusText(job.status);
+  if (status === "RENDERING") {
+    return "正在渲染";
+  }
+
+  if (status === "PARTIAL_READY") {
+    return "部分完成";
+  }
+
+  if (status === "SUCCEEDED") {
+    return "渲染完成";
+  }
+
+  if (status === "EXPIRED") {
+    return "任务已过期";
+  }
+
+  return "生成失败";
 }
 
-function getProgressLabelText(job: RenderJob): string {
+function getWaitStatusDetail(job: RenderJob): string {
   if (job.status === "CREATED") {
     return "任务已提交";
   }
 
   if (job.status === "PLAN_RESOLVED") {
-    return "正在解析结构";
+    return "正在解析户型结构";
   }
 
   if (job.status === "STRUCTURE_READY" || job.status === "QUEUED") {
-    return "等待渲染资源";
+    return "等待资源分配";
   }
 
   if (job.status === "RENDERING") {
+    return `正在生成${getCurrentSpace(job)}效果图`;
+  }
+
+  if (job.status === "PARTIAL_READY") {
+    return "已有部分空间完成生成";
+  }
+
+  if (job.status === "SUCCEEDED") {
+    return "全部空间已完成";
+  }
+
+  return job.failure_summary ?? "任务状态已停止";
+}
+
+function getWaitHeroTitle(status: RenderJobStatus): string {
+  if (status === "FAILED") {
+    return "生成失败";
+  }
+
+  if (status === "EXPIRED") {
+    return "任务已过期";
+  }
+
+  if (status === "SUCCEEDED" || status === "PARTIAL_READY") {
+    return "效果图已生成";
+  }
+
+  return "正在为您生成理想的家";
+}
+
+function getWaitHeroNote(job: RenderJob): string {
+  if (job.status === "RENDERING") {
+    return "正在生成空间效果图，完成后会自动更新。";
+  }
+
+  if (job.status === "SUCCEEDED" || job.status === "PARTIAL_READY") {
+    return "正在为您打开结果页。";
+  }
+
+  if (job.status === "FAILED" || job.status === "EXPIRED") {
+    return job.failure_summary ?? "可查看结果详情或重新选择户型。";
+  }
+
+  return "正在准备渲染资源，任务开始后会自动更新。";
+}
+
+function getWaitTone(status: RenderJobStatus): string {
+  if (status === "SUCCEEDED") {
+    return "success";
+  }
+
+  if (status === "PARTIAL_READY" || status === "EXPIRED") {
+    return "warning";
+  }
+
+  if (status === "FAILED") {
+    return "failed";
+  }
+
+  return "active";
+}
+
+function getRenderedSceneCountText(job: RenderJob): string {
+  const total = job.scenes?.length ?? 0;
+
+  if (job.status === "RENDERING" && total > 0) {
+    const handledSceneCount = job.completed_scene_count + job.failed_scene_count;
+    return `已处理 ${handledSceneCount}/${total} 个空间`;
+  }
+
+  if (isRenderJobResultReady(job.status) || isRenderJobFailed(job.status)) {
     return getSceneProgressText(job);
   }
 
-  return getRenderJobStatusText(job.status);
-}
-
-function getProgressMeterStyle(job: RenderJob): string {
-  return `width: ${getProgressPercent(job)}%;`;
+  return "任务开始后会显示当前渲染空间";
 }
 
 function getCurrentSpaceText(job: RenderJob): string {
@@ -197,17 +283,15 @@ Page({
     jobId: "",
     loading: false,
     networkRetryCount: 0,
-    progressLabelText: "任务已提交",
-    progressMeterStyle: "width: 18%;",
-    progressPercent: 18,
-    progressPercentVisible: false,
-    progressPrimaryText: "已创建",
+    progressStatusText: "准备渲染",
     progressText: "正在提交渲染任务",
+    renderedSceneCountText: "任务开始后会显示当前渲染空间",
     stageItems: buildStageItems("CREATED"),
-    statusText: "已创建",
+    stageProgressStyle: "width: 18%;",
+    statusDetailText: "任务已提交",
     terminalActionVisible: false,
     waitBudgetExceeded: false,
-    waitNote: "预计剩余 3 分钟",
+    waitNote: "正在准备渲染资源，任务开始后会自动更新。",
     waitTitle: "正在为您生成理想的家",
     waitTone: "active",
   },
@@ -311,13 +395,14 @@ Page({
     if (waitStartedAt > 0 && Date.now() - waitStartedAt > env.renderWaitBudgetMs) {
       stopPolling();
       this.setData({
+        currentSpaceText: "任务仍会在后台继续",
         errorMessage: "",
         loading: false,
-        progressLabelText: "后台继续生成",
-        progressMeterStyle: "width: 96%;",
-        progressPercentVisible: false,
-        progressPrimaryText: "生成中",
+        progressStatusText: "后台生成",
         progressText: "任务仍在后台生成",
+        renderedSceneCountText: "可以稍后到任务中心查看",
+        stageProgressStyle: "width: 96%;",
+        statusDetailText: "耗时较长",
         terminalActionVisible: false,
         waitBudgetExceeded: true,
         waitNote: "网络或渲染耗时较长，任务仍会在后台继续。",
@@ -335,26 +420,23 @@ Page({
     try {
       const job = await getRenderJob(jobId);
       saveLatestRenderJob(job);
-      const statusCopy = getWaitStatusCopy(job.status);
 
       this.setData({
         currentSpace: getCurrentSpace(job),
         currentSpaceText: getCurrentSpaceText(job),
         errorMessage: "",
         networkRetryCount: 0,
-        progressLabelText: getProgressLabelText(job),
-        progressMeterStyle: getProgressMeterStyle(job),
-        progressPercent: getProgressPercent(job),
-        progressPercentVisible: isProgressPercentVisible(job.status),
-        progressPrimaryText: getProgressPrimaryText(job),
+        progressStatusText: getWaitStatusTitle(job.status),
         progressText: getSceneProgressText(job),
+        renderedSceneCountText: getRenderedSceneCountText(job),
         stageItems: buildStageItems(job.status),
-        statusText: getRenderJobStatusText(job.status),
+        stageProgressStyle: getStageProgressStyle(job),
+        statusDetailText: getWaitStatusDetail(job),
         terminalActionVisible: isRenderJobFailed(job.status),
         waitBudgetExceeded: false,
-        waitNote: statusCopy.note,
-        waitTitle: statusCopy.title,
-        waitTone: statusCopy.tone,
+        waitNote: getWaitHeroNote(job),
+        waitTitle: getWaitHeroTitle(job.status),
+        waitTone: getWaitTone(job.status),
       });
 
       if (isRenderJobResultReady(job.status)) {
@@ -375,6 +457,8 @@ Page({
       this.setData({
         errorMessage,
         networkRetryCount: this.data.networkRetryCount + 1,
+        progressStatusText: "网络波动",
+        statusDetailText: "同步失败",
         terminalActionVisible: false,
         waitNote: errorMessage,
         waitTitle: "网络波动",

@@ -5,19 +5,18 @@
   >
     <view class="wait-title">{{waitTitle}}</view>
     <view class="wait-note">{{waitNote}}</view>
-    <view class="progress-ring">
-      <view wx:if="{{progressPercentVisible}}" class="progress-number">{{progressPrimaryText}}</view>
-      <view wx:else class="progress-primary-text">{{progressPrimaryText}}</view>
-      <view class="progress-label">{{progressLabelText}}</view>
+    <view class="status-orb">
+      <view class="status-title">{{progressStatusText}}</view>
+      <view class="status-subtitle">{{statusDetailText}}</view>
     </view>
-    <view class="progress-meter">
-      <view class="progress-meter-fill" style="{{progressMeterStyle}}"></view>
+    <view class="stage-progress-track">
+      <view class="stage-progress-fill" style="{{stageProgressStyle}}"></view>
     </view>
-    <image class="wait-image" mode="aspectFill" src="/assets/images/interior-modern.jpg" />
   </view>
 
-  <view class="soft-card stage-card">
-    <view class="current-space" data-contract-copy="当前空间">{{currentSpaceText}}</view>
+  <view class="soft-card stage-flow-card">
+    <view class="stage-summary" data-contract-copy="当前空间">{{currentSpaceText}}</view>
+    <view class="stage-support">{{renderedSceneCountText}}</view>
     <view class="stage-list">
       <view wx:for="{{stageItems}}" wx:key="label" class="stage-item stage-{{item.state}}">
         <view class="stage-dot"></view>

@@ -493,33 +493,48 @@ for (const snippet of ["DEFAULT_ROOMS", "cloneRooms", "8.83㎡", "29.50㎡", "la
   }
 }
 for (const snippet of [
-  "RENDERING_PROGRESS_BASE",
-  "RENDERING_PROGRESS_RANGE",
-  "completedSceneCount",
-  "job.failed_scene_count",
+  "getWaitStatusTitle",
+  "getWaitStatusDetail",
+  "getStageProgressStyle",
+  "progressStatusText",
+  "stageProgressStyle",
+  "renderedSceneCountText",
 ]) {
   if (!renderWaitScript.includes(snippet)) {
-    failures.push(`生成中页必须使用后端场景进度计算渲染百分比: ${snippet}`);
+    failures.push(`生成中页必须用状态和阶段进度替代百分比: ${snippet}`);
   }
 }
 for (const snippet of [
-  "progressPercentVisible",
-  "progressPrimaryText",
-  "getProgressPrimaryText",
-  "isProgressPercentVisible",
-]) {
-  if (!renderWaitScript.includes(snippet)) {
-    failures.push(`生成中页排队阶段不应直接显示固定百分比: ${snippet}`);
-  }
-}
-for (const snippet of [
-  'wx:if="{{progressPercentVisible}}"',
-  'wx:else',
-  "progress-primary-text",
-  "progress-meter-fill",
+  "status-orb",
+  "status-title",
+  "status-subtitle",
+  "stage-progress-track",
+  "stage-progress-fill",
+  "stage-flow-card",
+  "stage-summary",
 ]) {
   if (!renderWaitMarkup.includes(snippet) && !renderWaitStyle.includes(snippet)) {
-    failures.push(`生成中页缺少排队/渲染分态 UI: ${snippet}`);
+    failures.push(`生成中页缺少无百分比进度 UI: ${snippet}`);
+  }
+}
+for (const snippet of [
+  "progressPercent",
+  "progressPercentVisible",
+  "progressPrimaryText",
+  "progress-number",
+  "progress-ring",
+  "{{progressPercent}}",
+  "getProgressPrimaryText",
+  "isProgressPercentVisible",
+  "getRenderJobStatusText",
+  "排队中",
+]) {
+  if (
+    renderWaitMarkup.includes(snippet) ||
+    renderWaitScript.includes(snippet) ||
+    renderWaitStyle.includes(snippet)
+  ) {
+    failures.push(`生成中页不应显示百分比或排队状态旧 UI: ${snippet}`);
   }
 }
 const namePanelStyleMatch = floorplanConfirmStyle.match(/\.name-panel\s*\{[\s\S]*?\n\}/);
