@@ -381,6 +381,38 @@ for (const snippet of ['type="webgl"', 'id="structure-webgl"', "structure-webgl"
     failures.push(`确认户型页缺少 WebGL 3D 视图: ${snippet}`);
   }
 }
+const structureStageStyleMatch = floorplanConfirmStyle.match(/\.structure-stage\s*\{[\s\S]*?\n\}/);
+if (!structureStageStyleMatch) {
+  failures.push("确认户型页缺少 3D 全屏展示容器样式: .structure-stage");
+} else {
+  for (const snippet of [
+    "width: 704rpx;",
+    "max-width: calc(100vw - 44rpx);",
+    "height: 880rpx;",
+    "margin: 150rpx auto 0;",
+    "padding: 0;",
+    "overflow: hidden;",
+  ]) {
+    if (!structureStageStyleMatch[0].includes(snippet)) {
+      failures.push(`确认户型页 3D 视图未采用 2D 同款全屏展示区域: ${snippet}`);
+    }
+  }
+}
+const structureWebglStyleMatch = floorplanConfirmStyle.match(/\.structure-webgl\s*\{[\s\S]*?\n\}/);
+if (!structureWebglStyleMatch) {
+  failures.push("确认户型页缺少 3D WebGL canvas 样式: .structure-webgl");
+} else {
+  for (const snippet of [
+    "width: 100%;",
+    "height: 100%;",
+    "background: transparent;",
+    "box-shadow: none;",
+  ]) {
+    if (!structureWebglStyleMatch[0].includes(snippet)) {
+      failures.push(`确认户型页 3D 画布不应保留小预览底色或阴影: ${snippet}`);
+    }
+  }
+}
 for (const snippet of ["roomContour", "styleText", "toRoomPoints", "buildGeometryBounds"]) {
   if (!floorplanConfirmScript.includes(snippet)) {
     failures.push(`确认户型页必须用后端 mesh 几何构造户型图: ${snippet}`);
