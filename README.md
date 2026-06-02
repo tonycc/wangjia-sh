@@ -29,7 +29,7 @@ docs/               产品、架构、计划和原型文档
 npm install
 ```
 
-一键启动本地 Docker 依赖、数据库迁移、API、worker 和管理端：
+一键启动本地 Docker 依赖、MinIO、数据库迁移、API、worker 和管理端：
 
 ```sh
 npm run start:local

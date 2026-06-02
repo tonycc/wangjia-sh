@@ -21,7 +21,7 @@ npm install
 
 ## 2. 必要配置
 
-私密配置只写入本机未提交的 `.env`、当前 shell 环境变量或管理端配置中心。不要提交真实密钥、真实手机号、openid、session token 或生产账号信息。
+私密配置只写入本机未提交的 `apps/api/.env`、当前 shell 环境变量或管理端配置中心。API 和 worker 从 `apps/api` 目录启动，因此后端配置文件应放在 `apps/api/.env`；不要提交真实密钥、真实手机号、openid、session token 或生产账号信息。
 
 本地基础配置:
 
@@ -83,12 +83,18 @@ AI_INTERIOR_OBJECT_STORAGE_SECRET_ACCESS_KEY=请写入本机对象存储访问�
 npm run start:local
 ```
 
-脚本会启动 PostgreSQL、Redis、执行迁移、启动 API、启动 Celery worker 和管理端。
+脚本会启动 PostgreSQL、Redis、执行迁移、启动 API、启动 Celery worker 和管理端。当对象存储 endpoint 为空或指向 `localhost:9000` / `127.0.0.1:9000` 时，脚本会自动启动本地 MinIO 并创建 `AI_INTERIOR_OBJECT_STORAGE_BUCKET` 对应的 bucket。
 
-如需同时启动本地 MinIO:
+如需显式启用本地 MinIO:
 
 ```sh
 scripts/start-local.sh --with-minio
+```
+
+如果要连接外部 S3 兼容对象存储而不是本地 MinIO:
+
+```sh
+scripts/start-local.sh --no-minio
 ```
 
 `--full` 仍兼容旧命令，但现在等同于默认本地模式。`--lite` 已删除。
@@ -99,6 +105,7 @@ scripts/start-local.sh --with-minio
 API: http://127.0.0.1:8001
 API 文档: http://127.0.0.1:8001/docs
 管理端: http://localhost:5173/
+MinIO Console: http://127.0.0.1:9001/
 ```
 
 管理端开发服务只代理 `/api` 到 API；旧的本地文件暴露路径已删除。

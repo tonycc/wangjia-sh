@@ -1472,8 +1472,7 @@ uv run alembic revision --autogenerate -m "create core tables"
 - `uv run ruff check app/core/config.py app/domains/rendering/router.py app/domains/rendering/service.py app/workers/tasks.py tests/api/test_render_job_routes.py tests/workers/test_render_pipeline.py`: 通过。
 - `bash -n scripts/start-local.sh`: 通过。
 - `scripts/start-local.sh --check`: 通过。
-- `scripts/start-local.sh --check`: 通过。
-- `scripts/start-local.sh --full --with-minio --check`: 通过。
+- `scripts/start-local.sh --with-minio --check`: 通过。
 - `git diff --check`: 通过。
 
 ### 任务 O14: 真实 AI 渲染端到端验收

@@ -5,13 +5,14 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 COMPOSE_FILE="$ROOT_DIR/infra/docker/docker-compose.local.yml"
 API_DIR="$ROOT_DIR/apps/api"
+API_ENV_FILE="$API_DIR/.env"
 
 api_pid=""
 worker_pid=""
 admin_pid=""
 mode="local"
 check_only="false"
-with_minio="false"
+with_minio="auto"
 api_host="${AI_INTERIOR_LOCAL_API_HOST:-${API_HOST:-127.0.0.1}}"
 api_port="${AI_INTERIOR_LOCAL_API_PORT:-${API_PORT:-8001}}"
 admin_port="${AI_INTERIOR_LOCAL_ADMIN_PORT:-${ADMIN_PORT:-5173}}"
@@ -21,14 +22,16 @@ admin_base_url="http://localhost:${admin_port}"
 usage() {
   cat <<'EOF'
 用法:
-  scripts/start-local.sh                         启动本地服务（PostgreSQL、Redis、worker）
+  scripts/start-local.sh                         启动本地服务（PostgreSQL、Redis、MinIO、worker）
   scripts/start-local.sh --full                  兼容旧命令，等同于默认本地服务
-  scripts/start-local.sh --with-minio            额外启动 MinIO
+  scripts/start-local.sh --with-minio            显式启动 MinIO 并创建本地 bucket
+  scripts/start-local.sh --no-minio              使用外部 S3，不启动 MinIO
   scripts/start-local.sh --check                 只检查本地模式所需命令和关键文件
   scripts/start-local.sh --help                  显示帮助
 
 模式说明:
-  local: 使用 PostgreSQL、Redis、Celery worker 和 S3 后端；除酷家乐外不启用运行时 mock/fallback。
+  local: 使用 PostgreSQL、Redis、Celery worker 和 S3 后端；除酷家乐临时样本外不启用运行时替身。
+  当对象存储 endpoint 为空或指向 localhost:9000 时，脚本会自动启动本地 MinIO。
 
 启动后:
   API:    http://127.0.0.1:8001
@@ -59,11 +62,43 @@ require_file() {
   fi
 }
 
+env_file_value() {
+  local key="$1"
+  if [ ! -f "$API_ENV_FILE" ]; then
+    return
+  fi
+
+  awk -F= -v key="$key" '
+    $1 == key {
+      value = substr($0, length(key) + 2)
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", value)
+      gsub(/^"|"$/, "", value)
+      print value
+    }
+  ' "$API_ENV_FILE" | tail -n 1
+}
+
+setting_value() {
+  local key="$1"
+  local fallback="${2:-}"
+  local value="${!key:-}"
+
+  if [ -z "$value" ]; then
+    value="$(env_file_value "$key")"
+  fi
+
+  if [ -z "$value" ]; then
+    value="$fallback"
+  fi
+
+  printf "%s" "$value"
+}
+
 parse_args() {
   while [ "$#" -gt 0 ]; do
     case "$1" in
       "--lite")
-        printf "%s\n" "轻量 mock 模式已删除；请直接运行 scripts/start-local.sh。" >&2
+        printf "%s\n" "轻量替身模式已删除；请直接运行 scripts/start-local.sh。" >&2
         exit 64
         ;;
       "--full")
@@ -72,6 +107,10 @@ parse_args() {
       "--with-minio")
         mode="local"
         with_minio="true"
+        ;;
+      "--no-minio")
+        mode="local"
+        with_minio="false"
         ;;
       "--check")
         check_only="true"
@@ -96,6 +135,23 @@ configure_mode() {
   export AI_INTERIOR_RENDER_JOB_QUEUE_BACKEND="${AI_INTERIOR_RENDER_JOB_QUEUE_BACKEND:-celery}"
   export AI_INTERIOR_OBJECT_STORAGE_BACKEND="${AI_INTERIOR_OBJECT_STORAGE_BACKEND:-s3}"
   export AI_INTERIOR_OBJECT_STORAGE_BUCKET="${AI_INTERIOR_OBJECT_STORAGE_BUCKET:-ai-interior-local}"
+
+  local storage_backend
+  local storage_endpoint
+  storage_backend="$(setting_value AI_INTERIOR_OBJECT_STORAGE_BACKEND s3)"
+  storage_endpoint="$(setting_value AI_INTERIOR_OBJECT_STORAGE_ENDPOINT_URL)"
+
+  if [ "$with_minio" = "auto" ]; then
+    if [ "$storage_backend" = "s3" ] && {
+      [ -z "$storage_endpoint" ] ||
+        [ "$storage_endpoint" = "http://localhost:9000" ] ||
+        [ "$storage_endpoint" = "http://127.0.0.1:9000" ];
+    }; then
+      with_minio="true"
+    else
+      with_minio="false"
+    fi
+  fi
 
   if [ "$with_minio" = "true" ]; then
     export AI_INTERIOR_OBJECT_STORAGE_ENDPOINT_URL="${AI_INTERIOR_OBJECT_STORAGE_ENDPOINT_URL:-http://localhost:9000}"
@@ -186,6 +242,52 @@ start_docker_dependencies() {
   docker compose "${compose_args[@]}" up -d "${services[@]}"
 }
 
+wait_for_minio() {
+  if [ "$with_minio" != "true" ]; then
+    return
+  fi
+
+  log "等待 MinIO 就绪"
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    if curl -fsS "http://127.0.0.1:9000/minio/health/ready" >/dev/null 2>&1; then
+      return
+    fi
+    sleep 1
+  done
+
+  printf "MinIO 未在 9000 端口就绪，请检查 Docker 日志。\n" >&2
+  exit 1
+}
+
+ensure_minio_bucket() {
+  if [ "$with_minio" != "true" ]; then
+    return
+  fi
+
+  log "确认 MinIO bucket"
+  (
+    cd "$API_DIR"
+    uv run python -c '
+from app.core.config import get_settings
+import boto3
+import botocore
+
+s = get_settings()
+c = boto3.client(
+    "s3",
+    aws_access_key_id=s.object_storage_access_key_id,
+    aws_secret_access_key=s.object_storage_secret_access_key,
+    endpoint_url=s.object_storage_endpoint_url,
+    region_name=s.object_storage_region,
+)
+try:
+    c.head_bucket(Bucket=s.object_storage_bucket)
+except botocore.exceptions.ClientError:
+    c.create_bucket(Bucket=s.object_storage_bucket)
+'
+  )
+}
+
 start_worker_if_needed() {
   log "启动 Celery worker"
   (
@@ -224,6 +326,8 @@ fi
 trap cleanup INT TERM EXIT
 
 start_docker_dependencies
+wait_for_minio
+ensure_minio_bucket
 
 log "执行数据库迁移"
 (

@@ -19,8 +19,9 @@
 
 1. Celery worker 是否仍在运行。
 2. `AI_INTERIOR_OPENAI_API_KEY`、`AI_INTERIOR_OPENAI_BASE_URL` 和图片模型配置是否正确。
-3. S3 bucket、endpoint、访问密钥和公开访问地址是否正确。
-4. 管理端渲染任务详情中的失败原因。
+3. MinIO 或外部 S3 是否可访问，`AI_INTERIOR_OBJECT_STORAGE_BUCKET` 对应 bucket 是否存在。
+4. S3 endpoint、访问密钥和公开访问地址是否正确。
+5. 管理端渲染任务详情中的失败原因。
 
 ## 3. 提交线索
 
