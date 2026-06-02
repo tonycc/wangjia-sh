@@ -9,21 +9,23 @@
       <view class="status-title">{{progressStatusText}}</view>
       <view class="status-subtitle">{{statusDetailText}}</view>
     </view>
-    <view class="stage-progress-track">
-      <view class="stage-progress-fill" style="{{stageProgressStyle}}"></view>
+
+    <view class="stage-flow">
+      <view class="stage-progress-track">
+        <view class="stage-progress-fill" style="{{stageProgressStyle}}"></view>
+      </view>
+      <view class="stage-steps">
+        <view wx:for="{{stageItems}}" wx:key="label" class="stage-step stage-{{item.state}}">
+          <view class="stage-node"></view>
+          <view class="stage-step-label">{{item.label}}</view>
+        </view>
+      </view>
     </view>
   </view>
 
-  <view class="soft-card stage-flow-card">
+  <view class="soft-card status-card">
     <view class="stage-summary" data-contract-copy="当前空间">{{currentSpaceText}}</view>
     <view class="stage-support">{{renderedSceneCountText}}</view>
-    <view class="stage-list">
-      <view wx:for="{{stageItems}}" wx:key="label" class="stage-item stage-{{item.state}}">
-        <view class="stage-dot"></view>
-        <view class="stage-label">{{item.label}}</view>
-        <view class="stage-status">{{item.statusText}}</view>
-      </view>
-    </view>
     <view wx:if="{{!terminalActionVisible}}" class="stage-hint">渲染完成后将自动为您跳转结果页</view>
     <view wx:else class="stage-hint">任务未继续生成，可查看结果详情或重新选择户型</view>
   </view>

@@ -4,7 +4,7 @@
 
 .wait-hero {
   position: relative;
-  min-height: 438rpx;
+  min-height: 548rpx;
   overflow: hidden;
   text-align: center;
 }
@@ -24,32 +24,34 @@
 .status-orb {
   position: relative;
   z-index: 1;
-  width: 236rpx;
-  height: 236rpx;
-  margin: 44rpx auto 0;
+  width: 248rpx;
+  height: 248rpx;
+  margin: 46rpx auto 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: rgba(255, 255, 255, 0.86);
-  border: 10rpx solid rgba(15, 92, 69, 0.86);
+  background: rgba(255, 255, 255, 0.9);
+  border: 2rpx solid rgba(15, 92, 69, 0.16);
   border-radius: 50%;
-  box-shadow: 0 18rpx 42rpx rgba(34, 44, 38, 0.1);
+  box-shadow: 0 20rpx 48rpx rgba(34, 44, 38, 0.1), inset 0 0 0 12rpx rgba(15, 92, 69, 0.08);
 }
 
 .wait-tone-success .status-orb {
-  border-color: #0f6b4f;
+  border-color: rgba(15, 107, 79, 0.18);
   background: rgba(248, 252, 249, 0.92);
 }
 
 .wait-tone-warning .status-orb {
-  border-color: #b26b22;
+  border-color: rgba(178, 107, 34, 0.18);
   background: rgba(255, 250, 240, 0.94);
+  box-shadow: 0 20rpx 48rpx rgba(34, 44, 38, 0.1), inset 0 0 0 12rpx rgba(178, 107, 34, 0.1);
 }
 
 .wait-tone-failed .status-orb {
-  border-color: #b23434;
+  border-color: rgba(178, 52, 52, 0.18);
   background: rgba(255, 248, 248, 0.94);
+  box-shadow: 0 20rpx 48rpx rgba(34, 44, 38, 0.1), inset 0 0 0 12rpx rgba(178, 52, 52, 0.1);
 }
 
 .status-title {
@@ -65,12 +67,17 @@
   font-size: 23rpx;
 }
 
-.stage-progress-track {
+.stage-flow {
   position: relative;
   z-index: 1;
-  width: 376rpx;
-  height: 12rpx;
-  margin: 30rpx auto 0;
+  width: 616rpx;
+  max-width: calc(100vw - 64rpx);
+  margin: 34rpx auto 0;
+}
+
+.stage-progress-track {
+  position: relative;
+  height: 10rpx;
   overflow: hidden;
   background: rgba(232, 227, 215, 0.88);
   border-radius: 999rpx;
@@ -91,8 +98,60 @@
   background: linear-gradient(90deg, #b23434 0%, #d9625d 100%);
 }
 
-.stage-flow-card {
-  margin-top: -8rpx;
+.stage-steps {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin-top: -18rpx;
+}
+
+.stage-step {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: #8a8e87;
+  font-size: 21rpx;
+}
+
+.stage-node {
+  width: 26rpx;
+  height: 26rpx;
+  background: #fbfaf7;
+  border: 3rpx solid #c9cec5;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+
+.stage-done .stage-node,
+.stage-active .stage-node {
+  background: #0f5c45;
+  border-color: #0f5c45;
+}
+
+.stage-active .stage-node {
+  box-shadow: 0 0 0 8rpx rgba(15, 92, 69, 0.1);
+}
+
+.stage-step-label {
+  margin-top: 14rpx;
+  max-width: 116rpx;
+  overflow: hidden;
+  color: inherit;
+  font-weight: 600;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stage-done .stage-step-label,
+.stage-active .stage-step-label {
+  color: #18201a;
+}
+
+.status-card {
+  margin-top: -18rpx;
   padding: 28rpx;
 }
 
@@ -106,49 +165,6 @@
   margin-top: 8rpx;
   color: #707970;
   font-size: 23rpx;
-}
-
-.stage-list {
-  margin-top: 22rpx;
-}
-
-.stage-item {
-  display: grid;
-  grid-template-columns: 24rpx 1fr auto;
-  gap: 16rpx;
-  align-items: center;
-  min-height: 52rpx;
-  border-bottom: 1rpx solid #eeece5;
-  color: #7a8079;
-  font-size: 23rpx;
-}
-
-.stage-item:last-child {
-  border-bottom: 0;
-}
-
-.stage-dot {
-  width: 16rpx;
-  height: 16rpx;
-  border: 2rpx solid #c6cbc3;
-  border-radius: 50%;
-}
-
-.stage-done .stage-dot,
-.stage-active .stage-dot {
-  background: #0f5c45;
-  border-color: #0f5c45;
-}
-
-.stage-done .stage-label,
-.stage-active .stage-label {
-  color: #18201a;
-  font-weight: 700;
-}
-
-.stage-active .stage-status {
-  color: #0f5c45;
-  font-weight: 700;
 }
 
 .stage-hint {

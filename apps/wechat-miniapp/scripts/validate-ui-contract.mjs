@@ -508,9 +508,13 @@ for (const snippet of [
   "status-orb",
   "status-title",
   "status-subtitle",
+  "stage-flow",
   "stage-progress-track",
   "stage-progress-fill",
-  "stage-flow-card",
+  "stage-steps",
+  "stage-step",
+  "stage-node",
+  "status-card",
   "stage-summary",
 ]) {
   if (!renderWaitMarkup.includes(snippet) && !renderWaitStyle.includes(snippet)) {
@@ -527,6 +531,8 @@ for (const snippet of [
   "getProgressPrimaryText",
   "isProgressPercentVisible",
   "getRenderJobStatusText",
+  "stage-item",
+  "stage-status",
   "排队中",
 ]) {
   if (

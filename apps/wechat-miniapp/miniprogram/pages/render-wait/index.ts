@@ -263,7 +263,7 @@ function buildStageItems(status: RenderJobStatus): StageItem[] {
       statusText: structureDone ? "已完成" : planDone ? "进行中" : "等待中",
     },
     {
-      label: "AI 渲染中",
+      label: "AI渲染",
       state: renderDone ? "done" : structureDone ? "active" : "pending",
       statusText: renderDone ? "已完成" : structureDone ? "进行中" : "等待中",
     },
