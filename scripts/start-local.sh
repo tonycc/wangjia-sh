@@ -269,6 +269,7 @@ ensure_minio_bucket() {
     cd "$API_DIR"
     uv run python -c '
 from app.core.config import get_settings
+import json
 import boto3
 import botocore
 
@@ -284,6 +285,19 @@ try:
     c.head_bucket(Bucket=s.object_storage_bucket)
 except botocore.exceptions.ClientError:
     c.create_bucket(Bucket=s.object_storage_bucket)
+
+policy = {
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Effect": "Allow",
+            "Principal": "*",
+            "Action": ["s3:GetObject"],
+            "Resource": ["arn:aws:s3:::%s/*" % s.object_storage_bucket],
+        }
+    ],
+}
+c.put_bucket_policy(Bucket=s.object_storage_bucket, Policy=json.dumps(policy))
 '
   )
 }

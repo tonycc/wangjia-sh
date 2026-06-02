@@ -1,5 +1,6 @@
 import json
 from collections.abc import Generator
+from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine, select
@@ -75,6 +76,15 @@ def test_storage_path_normalization_rejects_unsafe_paths() -> None:
     for unsafe_path in ["", "/absolute/path.json", "../escape.json", "safe/../escape.json"]:
         with pytest.raises(StoragePathError):
             normalize_storage_path(unsafe_path)
+
+
+def test_start_local_configures_minio_bucket_public_read_policy() -> None:
+    script = Path(__file__).resolve().parents[4] / "scripts" / "start-local.sh"
+    source = script.read_text(encoding="utf-8")
+
+    assert "put_bucket_policy" in source
+    assert '"s3:GetObject"' in source
+    assert '"arn:aws:s3:::%s/*" % s.object_storage_bucket' in source
 
 
 def test_s3_storage_puts_objects_and_generates_signed_urls() -> None:
