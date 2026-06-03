@@ -1,66 +1,99 @@
-<view class="screen screen-with-tab result-page result-tone-{{resultTone}}">
-  <view class="result-status soft-card" wx:if="{{job}}">
-    <view class="status-check"></view>
-    <view class="status-copy" data-contract-states="全部空间渲染完成 部分空间渲染成功 生成失败 任务仍在生成">
-      <view class="status-title">{{resultTitle}}</view>
-      <view class="status-note">{{resultNote}}</view>
-    </view>
-    <view wx:if="{{totalCount > 0}}" class="success-pill">{{successCount}}/{{totalCount}} 成功</view>
-  </view>
-
-  <view
-    wx:if="{{primaryAsset}}"
-    class="primary-result"
-    data-preview-url="{{primaryAsset.previewUrl}}"
-    bindtap="handlePreviewImage"
-  >
-    <image class="image-cover" mode="aspectFill" src="{{primaryAsset.imageUrl}}" binderror="handleImageError" />
-    <view class="primary-label">{{primaryAsset.roomName}} · {{job && job.style_template ? job.style_template.name : "现代雅致"}}</view>
-    <view class="preview-hint">点击图片预览</view>
-  </view>
-
-  <view class="asset-grid">
-    <view wx:if="{{!loading && resultAssets.length === 0}}" class="empty-panel soft-card">暂无可展示的结果图</view>
+<view class="screen result-page result-tone-{{resultTone}}">
+  <view wx:if="{{activeAsset}}" class="result-hero" data-preview-url="{{activeAsset.previewUrl}}" bindtap="handlePreviewImage">
+    <image class="hero-image" mode="aspectFill" src="{{activeAsset.imageUrl}}" binderror="handleImageError" />
+    <view class="hero-shade"></view>
     <view
-      wx:for="{{resultAssets}}"
-      wx:key="id"
-      class="asset-card"
-      data-preview-url="{{item.previewUrl}}"
-      bindtap="handlePreviewImage"
+      class="result-pill"
+      data-contract-states="全部空间渲染完成 部分空间渲染成功 生成失败 任务仍在生成"
     >
-      <image class="image-cover" mode="aspectFill" src="{{item.imageUrl}}" binderror="handleImageError" />
-      <view class="asset-room">{{item.roomName}}</view>
-      <view class="asset-status">{{item.statusText}}</view>
+      <view class="pill-dot"></view>
+      <text>{{resultStatusBadgeText}}</text>
+    </view>
+    <view class="preview-icon" aria-hidden="true"></view>
+    <view class="hero-copy">
+      <view class="hero-room">
+        <text>{{activeAsset.roomName}}</text>
+        <view class="current-tag">当前查看</view>
+      </view>
+      <view class="hero-meta">{{heroMetaText}}</view>
     </view>
   </view>
 
-  <view wx:if="{{imageLoadErrorVisible}}" class="error-text">图片加载失败，请刷新结果或稍后再试</view>
-
-  <view class="soft-card info-card" wx:if="{{job}}">
-    <view class="info-title">本次渲染信息</view>
-    <view class="info-line">户型：{{job.floor_plan_snapshot ? job.floor_plan_snapshot.name : "未返回"}}</view>
-    <view class="info-line">风格：{{job.style_template ? job.style_template.name : "未返回"}}</view>
-    <view wx:if="{{job.failure_summary}}" class="failure-summary">{{job.failure_summary}}</view>
+  <view wx:else class="empty-hero soft-card">
+    <view class="empty-title">{{resultTitle}}</view>
+    <view class="empty-note">{{resultNote}}</view>
   </view>
 
-  <view wx:if="{{loading}}" class="soft-card status-text loading-card">正在刷新结果</view>
-  <view wx:if="{{errorMessage}}" class="error-text">{{errorMessage}}</view>
+  <view class="space-tabs">
+    <view
+      wx:for="{{sceneTabs}}"
+      wx:key="id"
+      class="space-tab {{item.isActive ? 'space-tab-active' : ''}} {{item.isReady ? '' : 'space-tab-pending'}}"
+      data-asset-id="{{item.isReady ? item.id : ''}}"
+      bindtap="handleSelectSpace"
+    >
+      <image wx:if="{{item.isReady}}" class="space-image" mode="aspectFill" src="{{item.imageUrl}}" binderror="handleImageError" />
+      <view wx:else class="space-pending-copy">
+        <view>{{item.roomName}}</view>
+        <view>{{item.statusText}}</view>
+      </view>
+      <view wx:if="{{item.isReady}}" class="space-label">{{item.roomName}}</view>
+    </view>
+  </view>
 
-  <button wx:if="{{canSubmitLead}}" class="forest-button" bindtap="handleSubmitLead">咨询设计师，优化方案</button>
-  <button wx:if="{{canContinueWait}}" class="forest-button" bindtap="handleContinueWait">继续等待</button>
-  <button class="secondary-button share-button" open-type="share">分享效果图</button>
-  <button class="secondary-button" bindtap="handleOpenTaskCenter">查看任务中心</button>
-  <button class="secondary-button" bindtap="handleChoosePlan">重新选择户型</button>
-  <button class="secondary-button" bindtap="handleChooseStyle">重新选择风格</button>
-  <button
-    class="secondary-button"
-    loading="{{regenerating}}"
-    disabled="{{regenerating || !canRegenerate}}"
-    bindtap="handleRegenerate"
-  >
-    重新生成
-  </button>
-  <button class="secondary-button" bindtap="handleBackHome">返回首页</button>
-  <button class="secondary-button" loading="{{loading}}" disabled="{{loading}}" bindtap="handleRefresh">刷新结果</button>
-  <bottom-tab active="home" />
+  <view wx:if="{{!loading && resultAssets.length === 0}}" class="empty-panel soft-card">暂无可展示的结果图</view>
+  <view wx:if="{{imageLoadErrorVisible}}" class="error-text result-error">图片加载失败，请刷新结果或稍后再试</view>
+  <view wx:if="{{loading}}" class="soft-card status-text loading-card">正在刷新结果</view>
+  <view wx:if="{{errorMessage}}" class="error-text result-error">{{errorMessage}}</view>
+
+  <view class="result-summary soft-card" wx:if="{{job}}">
+    <view class="summary-head">
+      <view class="summary-title">本次方案概览</view>
+      <view class="summary-state">{{resultStateText}}</view>
+    </view>
+    <view class="summary-note">{{resultNote}}</view>
+    <view wx:if="{{job.failure_summary}}" class="failure-summary">{{job.failure_summary}}</view>
+    <view class="summary-facts">
+      <view class="summary-fact">
+        <view class="fact-name">户型</view>
+        <view class="fact-value">{{planSummaryText}}</view>
+      </view>
+      <view class="summary-fact">
+        <view class="fact-name">风格</view>
+        <view class="fact-value">{{styleName}}</view>
+      </view>
+      <view class="summary-fact">
+        <view class="fact-name">完成</view>
+        <view class="fact-value">{{completionText}}</view>
+      </view>
+    </view>
+  </view>
+
+  <view class="bottom-action-bar">
+    <view class="quick-actions">
+      <button class="quick-action" open-type="share">
+        <view class="action-icon action-icon-share"></view>
+        <text>分享</text>
+      </button>
+      <button
+        class="quick-action"
+        loading="{{regenerating}}"
+        disabled="{{regenerating || !canRegenerate}}"
+        bindtap="handleRegenerate"
+      >
+        <view class="action-icon action-icon-redo"></view>
+        <text>重做</text>
+      </button>
+      <button class="quick-action" bindtap="handleOpenTaskCenter">
+        <view class="action-icon action-icon-list"></view>
+        <text>任务</text>
+      </button>
+    </view>
+
+    <button wx:if="{{canSubmitLead}}" class="primary-result-action" bindtap="handleSubmitLead">
+      咨询设计师，优化方案
+    </button>
+    <button wx:else class="primary-result-action" bindtap="handleContinueWait">继续等待</button>
+    <view class="home-link" bindtap="handleBackHome">返回首页</view>
+  </view>
 </view>

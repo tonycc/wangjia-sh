@@ -72,7 +72,6 @@ const bottomTabPages = [
   "pages/floorplan-confirm/index",
   "pages/style-select/index",
   "pages/render-wait/index",
-  "pages/render-result/index",
   "pages/lead-submit/index",
   "pages/lead-success/index",
   "pages/task-list/index",

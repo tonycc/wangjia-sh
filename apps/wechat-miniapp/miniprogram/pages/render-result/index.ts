@@ -28,6 +28,16 @@ interface ResultAssetView {
   statusText: string;
 }
 
+interface ResultSpaceTabView {
+  id: string;
+  imageUrl: string;
+  isActive: boolean;
+  isReady: boolean;
+  previewUrl: string;
+  roomName: string;
+  statusText: string;
+}
+
 const ROOM_TYPE_TEXT: Record<string, string> = {
   bedroom: "主卧",
   kitchen: "厨房",
@@ -81,6 +91,46 @@ function toResultAssets(job: RenderJob): ResultAssetView[] {
   });
 }
 
+function toResultSpaceTabs(job: RenderJob, activeAssetId: string): ResultSpaceTabView[] {
+  const scenes = job.scenes ?? [];
+
+  if (scenes.length === 0) {
+    return toResultAssets(job).map((asset) => ({
+      id: asset.id,
+      imageUrl: asset.imageUrl,
+      isActive: asset.id === activeAssetId,
+      isReady: true,
+      previewUrl: asset.previewUrl,
+      roomName: asset.roomName,
+      statusText: asset.statusText,
+    }));
+  }
+
+  return scenes.map((scene, index) => {
+    const asset = scene.assets?.find((item) => isDisplayableImageUrl(item.image_url));
+    const isReady = Boolean(asset);
+    const tabId = asset?.id ?? scene.id;
+
+    return {
+      id: tabId,
+      imageUrl: asset?.image_url ?? "",
+      isActive: isReady && tabId === activeAssetId,
+      isReady,
+      previewUrl: asset?.image_url ?? "",
+      roomName: getRoomName(scene, index),
+      statusText: getSceneStatusText(scene),
+    };
+  });
+}
+
+function getActiveAsset(resultAssets: ResultAssetView[], activeAssetId: string): ResultAssetView | null {
+  if (resultAssets.length === 0) {
+    return null;
+  }
+
+  return resultAssets.find((asset) => asset.id === activeAssetId) ?? resultAssets[0];
+}
+
 function toSelectedPlan(job: RenderJob): FloorPlanSearchResult | null {
   const snapshot = job.floor_plan_snapshot;
 
@@ -103,25 +153,76 @@ function canRegenerateJob(job: RenderJob): boolean {
   return Boolean(job.floor_plan_snapshot?.source_plan_id && job.style_template?.id);
 }
 
+function getStatusBadgeText(successCount: number, totalCount: number, fallback: string): string {
+  if (totalCount > 0) {
+    return `${successCount}/${totalCount} 空间已生成`;
+  }
+
+  return fallback;
+}
+
+function getSummaryStateText(job: RenderJob): string {
+  switch (job.status) {
+    case "SUCCEEDED":
+      return "全部完成";
+    case "PARTIAL_READY":
+      return "部分完成";
+    case "FAILED":
+      return "生成失败";
+    case "EXPIRED":
+      return "已过期";
+    default:
+      return isRenderJobInProgress(job.status) ? "生成中" : "已同步";
+  }
+}
+
+function getStyleName(job: RenderJob | null): string {
+  return job?.style_template?.name ?? "已选风格";
+}
+
+function getPlanSummaryText(job: RenderJob | null): string {
+  const snapshot = job?.floor_plan_snapshot;
+
+  if (!snapshot) {
+    return "户型信息同步中";
+  }
+
+  const area = snapshot.area_square_meters ? `${Math.round(snapshot.area_square_meters)}㎡` : "";
+  const roomSummary = snapshot.room_summary ?? "";
+
+  return [area, roomSummary].filter(Boolean).join(" · ") || snapshot.name;
+}
+
+function getPlanNameText(job: RenderJob | null): string {
+  return job?.floor_plan_snapshot?.name ?? "已选户型";
+}
+
 Page({
   data: {
+    activeAsset: null as ResultAssetView | null,
     canContinueWait: false,
     canRegenerate: false,
     canSubmitLead: false,
+    completionText: "等待同步",
     errorMessage: "",
+    heroMetaText: "点击图片可全屏预览",
     imageLoadErrorVisible: false,
     job: null as RenderJob | null,
     jobId: "",
     loading: false,
+    planSummaryText: "户型信息同步中",
     previewUrls: [] as string[],
-    primaryAsset: null as ResultAssetView | null,
     progressText: "等待结果",
     regenerateIdempotencyKey: "",
     regenerating: false,
     resultAssets: [] as ResultAssetView[],
     resultNote: "等待任务结果同步",
+    resultStateText: "生成中",
+    resultStatusBadgeText: "任务仍在生成",
     resultTitle: "任务仍在生成",
     resultTone: "active",
+    sceneTabs: [] as ResultSpaceTabView[],
+    styleName: "已选风格",
     successCount: 0,
     totalCount: 0,
   },
@@ -149,7 +250,7 @@ Page({
   },
 
   onShareAppMessage() {
-    const imageUrl = this.data.primaryAsset?.previewUrl ?? "/assets/images/interior-modern.jpg";
+    const imageUrl = this.data.activeAsset?.previewUrl ?? "/assets/images/interior-modern.jpg";
 
     return {
       imageUrl,
@@ -202,6 +303,27 @@ Page({
 
     wx.redirectTo({
       url: `/pages/render-wait/index?jobId=${encodeURIComponent(this.data.jobId)}`,
+    });
+  },
+
+  handleSelectSpace(event: WechatMiniprogram.TouchEvent) {
+    const job = this.data.job;
+    const assetId = String(event.currentTarget.dataset.assetId ?? "");
+
+    if (!job || !assetId) {
+      return;
+    }
+
+    const activeAsset = getActiveAsset(this.data.resultAssets, assetId);
+
+    if (!activeAsset) {
+      return;
+    }
+
+    this.setData({
+      activeAsset,
+      heroMetaText: `${this.data.styleName} · ${getPlanNameText(this.data.job)} · 点击图片可全屏预览`,
+      sceneTabs: toResultSpaceTabs(job, activeAsset.id),
     });
   },
 
@@ -318,21 +440,33 @@ Page({
     const resultAssets = toResultAssets(job);
     const statusCopy = getResultStatusCopy(job);
     const totalCount = job.scenes?.length ?? resultAssets.length;
+    const previousActiveAssetId = this.data.activeAsset?.id ?? "";
+    const activeAsset = getActiveAsset(resultAssets, previousActiveAssetId);
+    const activeAssetId = activeAsset?.id ?? "";
+    const successCount = job.completed_scene_count;
+    const styleName = getStyleName(job);
 
     this.setData({
+      activeAsset,
       canContinueWait: isRenderJobInProgress(job.status),
       canRegenerate: !isRenderJobInProgress(job.status) && canRegenerateJob(job),
       canSubmitLead: !isRenderJobInProgress(job.status),
+      completionText: totalCount > 0 ? `${successCount}/${totalCount} 空间` : getSceneProgressText(job),
+      heroMetaText: `${styleName} · ${getPlanNameText(job)} · 点击图片可全屏预览`,
       imageLoadErrorVisible: false,
       job,
+      planSummaryText: getPlanSummaryText(job),
       previewUrls: resultAssets.map((asset) => asset.previewUrl),
-      primaryAsset: resultAssets[0] ?? null,
       progressText: getSceneProgressText(job),
       resultNote: statusCopy.note,
       resultAssets,
+      resultStateText: getSummaryStateText(job),
+      resultStatusBadgeText: getStatusBadgeText(successCount, totalCount, statusCopy.title),
       resultTitle: statusCopy.title,
       resultTone: statusCopy.tone,
-      successCount: job.completed_scene_count,
+      sceneTabs: toResultSpaceTabs(job, activeAssetId),
+      styleName,
+      successCount,
       totalCount,
     });
   },
