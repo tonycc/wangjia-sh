@@ -1,7 +1,7 @@
 .result-page {
   position: relative;
   min-height: 100vh;
-  padding: 24rpx 24rpx calc(258rpx + env(safe-area-inset-bottom));
+  padding: 24rpx 24rpx calc(410rpx + env(safe-area-inset-bottom));
   overflow-x: hidden;
   background: #fbfaf7;
 }
@@ -357,10 +357,10 @@
 .bottom-action-bar {
   position: fixed;
   right: 0;
-  bottom: 0;
+  bottom: calc(106rpx + env(safe-area-inset-bottom));
   left: 0;
-  z-index: 20;
-  padding: 26rpx 28rpx calc(34rpx + env(safe-area-inset-bottom));
+  z-index: 60;
+  padding: 22rpx 28rpx 20rpx;
   background: rgba(251, 250, 247, 0.96);
   border-top: 1rpx solid #ebe7dc;
   box-shadow: 0 -12rpx 28rpx rgba(34, 44, 38, 0.08);

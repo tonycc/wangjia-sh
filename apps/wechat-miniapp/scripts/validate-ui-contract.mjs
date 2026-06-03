@@ -98,6 +98,7 @@ const requiredPageSnippets = {
     "重做",
     "任务",
     "返回首页",
+    "<bottom-tab",
   ],
   "miniprogram/pages/render-wait/index.wxml": [
     "正在为您生成理想的家",
@@ -277,6 +278,7 @@ for (const file of [
   "miniprogram/pages/floorplan-confirm/index.wxml",
   "miniprogram/pages/style-select/index.wxml",
   "miniprogram/pages/render-wait/index.wxml",
+  "miniprogram/pages/render-result/index.wxml",
   "miniprogram/pages/lead-submit/index.wxml",
   "miniprogram/pages/lead-success/index.wxml",
   "miniprogram/pages/task-list/index.wxml",

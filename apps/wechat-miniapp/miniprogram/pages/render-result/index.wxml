@@ -96,4 +96,5 @@
     <button wx:else class="primary-result-action" bindtap="handleContinueWait">继续等待</button>
     <view class="home-link" bindtap="handleBackHome">返回首页</view>
   </view>
+  <bottom-tab active="home" />
 </view>

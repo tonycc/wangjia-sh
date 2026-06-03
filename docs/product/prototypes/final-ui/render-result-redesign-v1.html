@@ -149,9 +149,10 @@
 
       .content {
         height: calc(100% - 86px);
-        overflow: hidden;
+        overflow-x: hidden;
+        overflow-y: auto;
         position: relative;
-        padding-bottom: 128px;
+        padding-bottom: 214px;
       }
 
       .hero {
@@ -395,9 +396,9 @@
       .bottom-bar {
         position: absolute;
         right: 0;
-        bottom: 0;
+        bottom: 64px;
         left: 0;
-        padding: 13px 14px 22px;
+        padding: 11px 14px 10px;
         background: rgba(251, 250, 247, 0.96);
         border-top: 1px solid #ebe7dc;
         box-shadow: 0 -12px 28px rgba(34, 44, 38, 0.08);
@@ -481,9 +482,100 @@
       .safe-line {
         width: 110px;
         height: 4px;
-        margin: 12px auto 0;
+        margin: 8px auto 0;
         background: #141714;
         border-radius: 999px;
+      }
+
+      .tab-bar {
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        height: 64px;
+        padding: 5px 18px 0;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        background: rgba(251, 250, 247, 0.98);
+        border-top: 1px solid #e5e1d8;
+        box-shadow: 0 -12px 30px rgba(34, 44, 38, 0.08);
+      }
+
+      .tab-item {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-width: 0;
+        color: #6b736d;
+        font-size: 11px;
+        font-weight: 700;
+        line-height: 1.2;
+      }
+
+      .tab-item.active {
+        color: #0f5c45;
+      }
+
+      .tab-bar .safe-line {
+        position: absolute;
+        right: 0;
+        bottom: 5px;
+        left: 0;
+      }
+
+      .tab-icon {
+        width: 23px;
+        height: 23px;
+        margin-bottom: 3px;
+        position: relative;
+      }
+
+      .tab-home::before,
+      .tab-task::before,
+      .tab-profile::before {
+        content: "";
+        position: absolute;
+        inset: 4px;
+        border: 2px solid currentColor;
+      }
+
+      .tab-home::before {
+        border-radius: 3px 3px 6px 6px;
+        transform: translateY(3px);
+      }
+
+      .tab-home::after {
+        content: "";
+        position: absolute;
+        top: 3px;
+        left: 6px;
+        width: 11px;
+        height: 11px;
+        border-top: 2px solid currentColor;
+        border-left: 2px solid currentColor;
+        transform: rotate(45deg);
+      }
+
+      .tab-task::before {
+        border-radius: 3px;
+        box-shadow: inset 0 6px 0 #fbfaf7, inset 0 9px 0 currentColor;
+      }
+
+      .tab-profile::before {
+        border-radius: 50%;
+        transform: translateY(-4px) scale(0.62);
+      }
+
+      .tab-profile::after {
+        content: "";
+        position: absolute;
+        right: 4px;
+        bottom: 3px;
+        left: 4px;
+        height: 11px;
+        border: 2px solid currentColor;
+        border-radius: 12px 12px 4px 4px;
       }
     </style>
   </head>
@@ -568,6 +660,20 @@
             </div>
             <div class="primary-button">咨询设计师，优化方案</div>
             <div class="home-link">返回首页</div>
+          </section>
+          <section class="tab-bar" aria-label="底部导航">
+            <div class="tab-item active">
+              <div class="tab-icon tab-home"></div>
+              <div>首页</div>
+            </div>
+            <div class="tab-item">
+              <div class="tab-icon tab-task"></div>
+              <div>任务</div>
+            </div>
+            <div class="tab-item">
+              <div class="tab-icon tab-profile"></div>
+              <div>我的</div>
+            </div>
             <div class="safe-line"></div>
           </section>
         </div>
