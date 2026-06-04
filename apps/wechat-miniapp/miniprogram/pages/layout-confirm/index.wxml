@@ -1,0 +1,141 @@
+<view class="screen screen-with-tab layout-confirm-page">
+  <view wx:if="{{errorMessage}}" class="error-panel">
+    <view class="error-text">{{errorMessage}}</view>
+  </view>
+
+  <view wx:else class="layout-canvas">
+    <view class="mode-switch">
+      <view
+        class="mode-option {{viewMode === '2d' ? 'mode-option-active' : ''}}"
+        data-mode="2d"
+        bindtap="handleSwitchMode"
+      >2D</view>
+      <view
+        class="mode-option {{viewMode === '3d' ? 'mode-option-active' : ''}}"
+        data-mode="3d"
+        bindtap="handleSwitchMode"
+      >3D</view>
+    </view>
+
+    <view class="layout-tip">
+      <view class="tip-icon"></view>
+      <view class="tip-copy">
+        <view>AI 已根据户型与风格生成布局预览</view>
+        <view class="style-pill">已选 {{styleName}}</view>
+      </view>
+    </view>
+
+    <view wx:if="{{loading}}" class="loading-panel soft-card">正在生成户型布局</view>
+
+    <view
+      wx:if="{{viewMode === '2d'}}"
+      class="layout-stage"
+      style="{{canvasTransformStyle}}"
+      bindtouchstart="handleViewportTouchStart"
+      catchtouchmove="handleViewportTouchMove"
+      bindtouchend="handleViewportTouchEnd"
+      bindtouchcancel="handleViewportTouchEnd"
+    >
+      <view
+        wx:for="{{rooms}}"
+        wx:key="id"
+        class="layout-room {{item.typeClass}}"
+        style="{{item.planStyleText}}"
+      >
+        <view class="room-label">{{item.name}}</view>
+        <view class="room-area">{{item.areaText}}</view>
+      </view>
+      <view
+        wx:for="{{furnitureItems}}"
+        wx:key="id"
+        class="layout-furniture {{item.kindClass}}"
+        style="{{item.styleText}}"
+      >
+        <view class="furniture-label">{{item.label}}</view>
+      </view>
+      <view
+        wx:for="{{structureElements}}"
+        wx:key="id"
+        class="structure-element {{item.kindClass}}"
+        style="{{item.styleText}}"
+      ></view>
+      <view
+        wx:for="{{wallSegments}}"
+        wx:key="id"
+        class="layout-line wall-line {{item.kindClass}}"
+        style="{{item.styleText}}"
+      ></view>
+      <view
+        wx:for="{{openingSegments}}"
+        wx:key="id"
+        class="layout-line opening-line {{item.kindClass}}"
+        style="{{item.styleText}}"
+      ></view>
+    </view>
+
+    <view
+      wx:if="{{viewMode === '3d'}}"
+      class="layout-stage layout-stage-3d"
+      style="{{threeTransformStyle}}"
+      bindtouchstart="handleViewportTouchStart"
+      catchtouchmove="handleViewportTouchMove"
+      bindtouchend="handleViewportTouchEnd"
+      bindtouchcancel="handleViewportTouchEnd"
+    >
+      <view
+        wx:for="{{rooms}}"
+        wx:key="id"
+        class="layout-room layout-room-3d {{item.typeClass}}"
+        style="{{item.planStyleText}}"
+      >
+        <view class="room-label">{{item.name}}</view>
+        <view class="room-area">{{item.areaText}}</view>
+      </view>
+      <view
+        wx:for="{{furnitureItems}}"
+        wx:key="id"
+        class="layout-furniture layout-furniture-3d {{item.kindClass}}"
+        style="{{item.styleText}}"
+      >
+        <view class="furniture-label">{{item.label}}</view>
+      </view>
+      <view
+        wx:for="{{wallSegments}}"
+        wx:key="id"
+        class="layout-line wall-line {{item.kindClass}}"
+        style="{{item.styleText}}"
+      ></view>
+    </view>
+
+    <view class="layout-toolbar">
+      <view class="toolbar-action">
+        <view class="toolbar-icon toolbar-icon-more"></view>
+        <view>更多</view>
+      </view>
+      <view class="toolbar-action toolbar-action-active">
+        <view class="toolbar-icon toolbar-icon-layout"></view>
+        <view>布局</view>
+      </view>
+      <view class="toolbar-action">
+        <view class="toolbar-icon toolbar-icon-space"></view>
+        <view>空间</view>
+      </view>
+      <view class="toolbar-action">
+        <view class="toolbar-icon toolbar-icon-product"></view>
+        <view>商品</view>
+      </view>
+      <button
+        class="render-action"
+        data-contract-action="createRenderJob"
+        loading="{{creating}}"
+        disabled="{{creating || loading || rooms.length === 0}}"
+        bindtap="handleCreateRenderJob"
+      >
+        <view class="render-icon"></view>
+        <view>渲染</view>
+      </button>
+    </view>
+  </view>
+
+  <bottom-tab active="home" />
+</view>

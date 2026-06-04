@@ -11,6 +11,7 @@ export const MINIAPP_STORAGE_KEYS = {
   latestRenderJob: "ai-interior-latest-render-job",
   selectedPlan: "ai-interior-selected-plan",
   selectedRoomNameOverrides: "ai-interior-selected-room-name-overrides",
+  selectedStyleTemplate: "ai-interior-selected-style-template",
 } as const;
 
 export { clearSession, getSession, saveSession };
@@ -110,6 +111,14 @@ export function getSelectedRoomNameOverrides(): SelectedRoomNameOverride[] {
   return readStorage<SelectedRoomNameOverride[]>(
     MINIAPP_STORAGE_KEYS.selectedRoomNameOverrides,
   ) ?? [];
+}
+
+export function saveSelectedStyleTemplate(style: StyleTemplate): void {
+  writeStorage(MINIAPP_STORAGE_KEYS.selectedStyleTemplate, style);
+}
+
+export function getSelectedStyleTemplate(): StyleTemplate | null {
+  return readStorage<StyleTemplate>(MINIAPP_STORAGE_KEYS.selectedStyleTemplate);
 }
 
 export function saveLatestRenderJob(job: RenderJob): void {

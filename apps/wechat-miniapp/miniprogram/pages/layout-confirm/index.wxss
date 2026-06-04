@@ -1,0 +1,464 @@
+.layout-confirm-page {
+  min-height: 100vh;
+  padding: 0 0 calc(330rpx + env(safe-area-inset-bottom));
+  background: #f7f8fa;
+}
+
+.layout-canvas {
+  position: relative;
+  min-height: 1180rpx;
+  padding: 32rpx 22rpx 250rpx;
+  background:
+    linear-gradient(#e6e9ec 1rpx, transparent 1rpx),
+    linear-gradient(90deg, #e6e9ec 1rpx, transparent 1rpx),
+    #f7f8fa;
+  background-size: 52rpx 52rpx;
+}
+
+.error-panel {
+  padding: 32rpx 28rpx;
+}
+
+.mode-switch {
+  position: absolute;
+  z-index: 5;
+  top: 32rpx;
+  left: 28rpx;
+  display: flex;
+  padding: 8rpx;
+  background: rgba(255, 255, 255, 0.94);
+  border-radius: 999rpx;
+  box-shadow: 0 10rpx 26rpx rgba(34, 44, 38, 0.09);
+}
+
+.mode-option {
+  min-width: 86rpx;
+  height: 66rpx;
+  padding: 0 22rpx;
+  border-radius: 999rpx;
+  color: #989d9a;
+  font-size: 30rpx;
+  font-weight: 800;
+  line-height: 66rpx;
+  text-align: center;
+}
+
+.mode-option-active {
+  background: #e9ecea;
+  color: #151a17;
+}
+
+.layout-tip {
+  position: absolute;
+  z-index: 5;
+  top: 46rpx;
+  right: 24rpx;
+  left: 250rpx;
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  color: #3c433e;
+  font-size: 24rpx;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.tip-icon {
+  flex: 0 0 34rpx;
+  width: 34rpx;
+  height: 34rpx;
+  background: #2e3030;
+  border-radius: 50%;
+}
+
+.tip-icon::after {
+  content: "";
+  display: block;
+  width: 10rpx;
+  height: 10rpx;
+  margin: 12rpx auto 0;
+  background: #ffffff;
+  border-radius: 50%;
+}
+
+.tip-copy {
+  min-width: 0;
+}
+
+.style-pill {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  margin-top: 8rpx;
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.92);
+  color: #0f5c45;
+  font-size: 21rpx;
+  font-weight: 800;
+}
+
+.loading-panel {
+  position: absolute;
+  z-index: 8;
+  top: 148rpx;
+  right: 28rpx;
+  left: 28rpx;
+  padding: 24rpx;
+  color: #4d554f;
+  font-size: 26rpx;
+  font-weight: 700;
+  text-align: center;
+}
+
+.layout-stage {
+  position: relative;
+  width: 704rpx;
+  max-width: calc(100vw - 44rpx);
+  height: 880rpx;
+  margin: 188rpx auto 0;
+  overflow: visible;
+  transform-origin: center center;
+  transition: transform 0.18s ease;
+}
+
+.layout-stage-3d {
+  margin-top: 204rpx;
+  transform-origin: center center;
+}
+
+.layout-room {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #eee1ca;
+  color: #ffffff;
+  text-align: center;
+  text-shadow: 0 2rpx 5rpx rgba(0, 0, 0, 0.48);
+}
+
+.layout-room-3d {
+  box-shadow: inset 0 0 0 2rpx rgba(255, 255, 255, 0.18), 0 14rpx 0 rgba(70, 74, 70, 0.5);
+}
+
+.room-type-bathroom {
+  background: #dce2df;
+}
+
+.room-type-kitchen {
+  background: #d5c6aa;
+}
+
+.room-type-balcony {
+  background: #ded0b2;
+}
+
+.room-type-living-room {
+  background: #ead9ba;
+}
+
+.room-label {
+  max-width: 100%;
+  padding: 0 10rpx;
+  font-size: 27rpx;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.room-area {
+  margin-top: 8rpx;
+  font-size: 23rpx;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.layout-furniture {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: rgba(118, 91, 70, 0.74);
+  border: 3rpx solid rgba(92, 68, 50, 0.8);
+  border-radius: 10rpx;
+  color: #ffffff;
+  font-size: 20rpx;
+  font-weight: 800;
+  line-height: 1;
+  text-align: center;
+  text-shadow: 0 2rpx 4rpx rgba(0, 0, 0, 0.35);
+}
+
+.layout-furniture-3d {
+  box-shadow: 0 12rpx 0 rgba(74, 56, 42, 0.52);
+}
+
+.furniture-label {
+  transform: scale(0.88);
+}
+
+.layout-furniture-bed {
+  background: #8b7b69;
+  border-radius: 14rpx;
+}
+
+.layout-furniture-bed::before {
+  content: "";
+  position: absolute;
+  top: 8rpx;
+  right: 12rpx;
+  left: 12rpx;
+  height: 22%;
+  background: rgba(255, 255, 255, 0.36);
+  border-radius: 8rpx;
+}
+
+.layout-furniture-wardrobe,
+.layout-furniture-cabinet {
+  background: #7b6a58;
+}
+
+.layout-furniture-sofa {
+  background: #aa7b67;
+  border-radius: 18rpx;
+}
+
+.layout-furniture-coffee,
+.layout-furniture-dining {
+  background: #8e6f4f;
+  border-radius: 50%;
+}
+
+.layout-furniture-tv {
+  background: #5e554c;
+  border-radius: 6rpx;
+}
+
+.layout-furniture-shower,
+.layout-furniture-vanity {
+  background: #b8c4c1;
+  border-color: #8f9d99;
+}
+
+.layout-furniture-chair,
+.layout-furniture-plant {
+  background: #8f8a6d;
+  border-radius: 50%;
+}
+
+.layout-furniture-island,
+.layout-furniture-desk,
+.layout-furniture-carpet {
+  background: rgba(148, 122, 86, 0.72);
+}
+
+.layout-line {
+  position: absolute;
+  height: 7rpx;
+  border-radius: 999rpx;
+  pointer-events: none;
+  transform-origin: 0 50%;
+}
+
+.wall-line {
+  z-index: 8;
+  background: #4e534f;
+  box-shadow: 0 1rpx 0 rgba(255, 255, 255, 0.18);
+}
+
+.opening-line {
+  z-index: 9;
+  height: 11rpx;
+  background: #f7f8fa;
+  border-radius: 999rpx;
+}
+
+.opening-type-door {
+  background: #f1b96a;
+}
+
+.opening-type-window {
+  height: 9rpx;
+  background: #ffffff;
+  box-shadow: 0 0 0 2rpx rgba(82, 91, 86, 0.72);
+}
+
+.structure-element {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+  background: rgba(118, 126, 119, 0.22);
+  border: 3rpx solid rgba(78, 83, 79, 0.75);
+}
+
+.structure-element-pillar,
+.structure-element-chimney {
+  background: rgba(86, 96, 88, 0.38);
+}
+
+.structure-element-beam {
+  background: rgba(231, 157, 63, 0.22);
+  border-color: rgba(183, 113, 34, 0.7);
+}
+
+.structure-element-floorhole {
+  background: rgba(255, 255, 255, 0.52);
+  border-style: dashed;
+  border-color: rgba(82, 91, 86, 0.7);
+}
+
+.layout-toolbar {
+  position: fixed;
+  z-index: 60;
+  right: 36rpx;
+  bottom: calc(128rpx + env(safe-area-inset-bottom));
+  left: 36rpx;
+  min-height: 132rpx;
+  padding: 18rpx 18rpx;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr) 128rpx;
+  align-items: center;
+  gap: 4rpx;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1rpx solid rgba(229, 225, 216, 0.86);
+  border-radius: 999rpx;
+  box-shadow: 0 14rpx 34rpx rgba(34, 44, 38, 0.08);
+}
+
+.toolbar-action {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #242a25;
+  font-size: 25rpx;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.toolbar-action-active {
+  color: #0f5c45;
+}
+
+.toolbar-icon {
+  position: relative;
+  width: 42rpx;
+  height: 42rpx;
+  margin-bottom: 10rpx;
+}
+
+.toolbar-icon::before,
+.toolbar-icon::after {
+  content: "";
+  position: absolute;
+}
+
+.toolbar-icon-more::before {
+  inset: 6rpx;
+  border: 5rpx solid currentColor;
+  border-radius: 6rpx;
+  box-shadow: inset 0 9rpx 0 #ffffff, inset 0 14rpx 0 currentColor;
+}
+
+.toolbar-icon-layout::before {
+  inset: 5rpx;
+  border: 5rpx solid currentColor;
+  box-shadow: 15rpx 0 0 -4rpx #ffffff, 15rpx 0 0 0 currentColor;
+}
+
+.toolbar-icon-space::before {
+  left: 4rpx;
+  top: 5rpx;
+  width: 12rpx;
+  height: 30rpx;
+  border: 5rpx solid currentColor;
+}
+
+.toolbar-icon-space::after {
+  right: 4rpx;
+  top: 5rpx;
+  width: 13rpx;
+  height: 13rpx;
+  border: 5rpx solid currentColor;
+  box-shadow: 0 17rpx 0 -5rpx #ffffff, 0 17rpx 0 0 currentColor;
+}
+
+.toolbar-icon-product::before {
+  right: 5rpx;
+  bottom: 5rpx;
+  left: 5rpx;
+  height: 20rpx;
+  border: 5rpx solid currentColor;
+  border-radius: 6rpx;
+}
+
+.toolbar-icon-product::after {
+  top: 4rpx;
+  left: 12rpx;
+  width: 18rpx;
+  height: 14rpx;
+  border: 5rpx solid currentColor;
+  border-bottom: 0;
+  border-radius: 8rpx 8rpx 0 0;
+}
+
+.render-action {
+  width: 112rpx;
+  height: 112rpx;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #f7b13d 0%, #df5e43 100%);
+  border-radius: 50%;
+  color: #ffffff;
+  font-size: 24rpx;
+  font-weight: 800;
+  line-height: 1.1;
+  box-shadow: 0 12rpx 28rpx rgba(223, 94, 67, 0.28);
+}
+
+.render-action[disabled] {
+  background: #d9d9d4;
+  color: rgba(255, 255, 255, 0.8);
+  box-shadow: none;
+}
+
+.render-icon {
+  position: relative;
+  width: 40rpx;
+  height: 34rpx;
+  margin-bottom: 8rpx;
+  border: 5rpx solid currentColor;
+  border-radius: 8rpx;
+}
+
+.render-icon::before {
+  content: "";
+  position: absolute;
+  top: 7rpx;
+  left: 10rpx;
+  width: 10rpx;
+  height: 10rpx;
+  border: 4rpx solid currentColor;
+  border-radius: 50%;
+}
+
+.render-icon::after {
+  content: "";
+  position: absolute;
+  top: -13rpx;
+  right: -13rpx;
+  width: 14rpx;
+  height: 14rpx;
+  border-top: 4rpx solid currentColor;
+  border-right: 4rpx solid currentColor;
+}

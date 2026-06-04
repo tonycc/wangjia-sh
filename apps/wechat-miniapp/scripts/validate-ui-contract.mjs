@@ -113,11 +113,20 @@ const requiredPageSnippets = {
   ],
   "miniprogram/pages/style-select/index.wxml": [
     "选择您喜欢的装修风格",
-    "开始 AI 渲染（消耗 2 次）",
-    "正在为你准备效果图",
-    "不用反复点击",
-    "创建完成后会自动进入生成进度",
-    "creation-progress",
+    "下一步：查看户型布局",
+  ],
+  "miniprogram/pages/layout-confirm/index.wxml": [
+    "2D",
+    "3D",
+    "AI 已根据户型与风格生成布局预览",
+    "更多",
+    "布局",
+    "空间",
+    "商品",
+    "渲染",
+    "layout-furniture",
+    "createRenderJob",
+    "<bottom-tab",
   ],
   "miniprogram/pages/task-list/index.wxml": [
     "任务中心",
@@ -166,6 +175,7 @@ const coreScriptFiles = [
   "miniprogram/pages/plan-search/index.ts",
   "miniprogram/pages/floorplan-confirm/index.ts",
   "miniprogram/pages/style-select/index.ts",
+  "miniprogram/pages/layout-confirm/index.ts",
   "miniprogram/pages/render-wait/index.ts",
   "miniprogram/pages/render-result/index.ts",
   "miniprogram/pages/lead-submit/index.ts",
@@ -277,6 +287,7 @@ for (const file of [
   "miniprogram/pages/plan-search/index.wxml",
   "miniprogram/pages/floorplan-confirm/index.wxml",
   "miniprogram/pages/style-select/index.wxml",
+  "miniprogram/pages/layout-confirm/index.wxml",
   "miniprogram/pages/render-wait/index.wxml",
   "miniprogram/pages/render-result/index.wxml",
   "miniprogram/pages/lead-submit/index.wxml",
@@ -298,6 +309,7 @@ for (const page of [
   "miniprogram/pages/plan-search",
   "miniprogram/pages/floorplan-confirm",
   "miniprogram/pages/style-select",
+  "miniprogram/pages/layout-confirm",
   "miniprogram/pages/render-wait",
   "miniprogram/pages/render-result",
   "miniprogram/pages/task-list",
@@ -369,16 +381,39 @@ for (const snippet of ["saveSelectedRoomNameOverrides", "room_id:", "name: room.
 }
 for (const snippet of [
   "selectedRoomNameOverrides",
+  "selectedStyleTemplate",
   "saveSelectedRoomNameOverrides",
   "getSelectedRoomNameOverrides",
+  "saveSelectedStyleTemplate",
+  "getSelectedStyleTemplate",
 ]) {
   if (!miniappApiScript.includes(snippet)) {
-    failures.push(`小程序 API 存储缺少空间命名覆盖链路: ${snippet}`);
+    failures.push(`小程序 API 存储缺少布局确认链路: ${snippet}`);
   }
 }
-for (const snippet of ["getSelectedRoomNameOverrides", "room_name_overrides"]) {
+for (const snippet of ["saveSelectedStyleTemplate", "/pages/layout-confirm/index"]) {
   if (!styleSelectScript.includes(snippet)) {
-    failures.push(`风格选择页创建任务必须提交空间命名覆盖: ${snippet}`);
+    failures.push(`风格选择页必须保存风格并进入布局确认页: ${snippet}`);
+  }
+}
+if (styleSelectScript.includes("createRenderJob")) {
+  failures.push("风格选择页不应直接创建渲染任务，应先进入户型布局确认页");
+}
+const layoutConfirmScriptPath = "miniprogram/pages/layout-confirm/index.ts";
+if (existsSync(join(root, layoutConfirmScriptPath))) {
+  const layoutConfirmScript = readText(layoutConfirmScriptPath);
+  for (const snippet of [
+    "createRenderJob",
+    "createFloorplanSnapshot",
+    "getSelectedStyleTemplate",
+    "getSelectedRoomNameOverrides",
+    "room_name_overrides",
+    "requestRenderDoneSubscription",
+    "/pages/render-wait/index",
+  ]) {
+    if (!layoutConfirmScript.includes(snippet)) {
+      failures.push(`户型布局确认页必须在确认后创建渲染任务: ${snippet}`);
+    }
   }
 }
 for (const snippet of ["createFloorplanSnapshot", "structure_snapshot", "rooms: []"]) {
@@ -714,8 +749,11 @@ if (!existsSync(join(root, subscribeMessageScriptPath))) {
     failures.push("订阅消息授权封装缺少 wx.requestSubscribeMessage");
   }
 }
-if (!styleSelectScript.includes("requestRenderDoneSubscription")) {
-  failures.push("选择风格页创建任务后应请求渲染完成订阅授权");
+if (existsSync(join(root, layoutConfirmScriptPath))) {
+  const layoutConfirmScript = readText(layoutConfirmScriptPath);
+  if (!layoutConfirmScript.includes("requestRenderDoneSubscription")) {
+    failures.push("户型布局确认页创建任务后应请求渲染完成订阅授权");
+  }
 }
 
 const renderResultMarkup = readText("miniprogram/pages/render-result/index.wxml");
