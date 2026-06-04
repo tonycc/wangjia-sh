@@ -119,6 +119,8 @@ const requiredPageSnippets = {
     "2D",
     "3D",
     "AI 已根据户型与风格生成布局预览",
+    'type="webgl"',
+    "layout-webgl",
     "更多",
     "布局",
     "空间",
@@ -223,6 +225,9 @@ if (existsSync(join(root, layoutConfirmWxmlPath))) {
   const layoutConfirmWxml = readText(layoutConfirmWxmlPath);
   if (/<button[\s>][\s\S]*class="render-action"/.test(layoutConfirmWxml)) {
     failures.push("户型布局确认页渲染入口不应使用原生 button，避免默认按钮样式撑开底部工具条");
+  }
+  if (!layoutConfirmWxml.includes('id="layout-webgl"')) {
+    failures.push("户型布局确认页 3D 视图必须使用 WebGL 画布展示真实三维结构");
   }
 }
 
@@ -425,6 +430,16 @@ if (existsSync(join(root, layoutConfirmScriptPath))) {
   }
   if (!layoutConfirmScript.includes("toLayoutPreview(snapshots.structure_snapshot, getSelectedRoomNameOverrides())")) {
     failures.push("户型布局确认页生成家具布局时必须使用确认户型页保存的空间命名");
+  }
+  for (const snippet of [
+    "createScopedThreejs",
+    "threeSceneData",
+    "renderThreeLayout",
+    "addFurnitureBox",
+  ]) {
+    if (!layoutConfirmScript.includes(snippet)) {
+      failures.push(`户型布局确认页 3D 视图必须渲染 WebGL 家具布局: ${snippet}`);
+    }
   }
 }
 for (const snippet of ["createFloorplanSnapshot", "structure_snapshot", "rooms: []"]) {

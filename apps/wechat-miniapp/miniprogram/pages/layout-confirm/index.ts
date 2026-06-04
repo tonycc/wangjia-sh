@@ -4,6 +4,7 @@ import type {
   StructureSnapshot,
   StyleTemplate,
 } from "../../services/api";
+import { createScopedThreejs } from "threejs-miniprogram";
 import {
   createFloorplanSnapshot,
   createIdempotencyKey,
@@ -41,6 +42,7 @@ type LayoutElement = {
 };
 
 type LayoutFurniture = {
+  bounds: GeometryBounds;
   id: string;
   kindClass: string;
   label: string;
@@ -52,6 +54,7 @@ type LayoutPreview = {
   openingSegments: LayoutLine[];
   rooms: LayoutRoom[];
   structureElements: LayoutElement[];
+  threeSceneData: ThreeSceneData | null;
   wallSegments: LayoutLine[];
 };
 
@@ -77,6 +80,52 @@ type RoomGeometry = {
   typeClass: string;
 };
 
+type ThreeFloor = {
+  areaText: string;
+  id: string;
+  name: string;
+  points: Point2D[];
+  roomId: string;
+};
+
+type ThreeWall = {
+  bottom: number;
+  id: string;
+  p0: Point2D;
+  p1: Point2D;
+  top: number;
+};
+
+type ThreeFurniture = {
+  bounds: GeometryBounds;
+  id: string;
+  kindClass: string;
+  label: string;
+};
+
+type ThreeSceneData = {
+  bounds: GeometryBounds;
+  floors: ThreeFloor[];
+  furnitureItems: ThreeFurniture[];
+  walls: ThreeWall[];
+};
+
+type ThreeRuntime = {
+  camera: {
+    updateProjectionMatrix(): void;
+    zoom: number;
+  };
+  modelGroup: {
+    rotation: {
+      set(x: number, y: number, z: number): void;
+    };
+  };
+  renderer: {
+    render(scene: unknown, camera: unknown): void;
+  };
+  scene: unknown;
+};
+
 type TouchPoint = {
   x: number;
   y: number;
@@ -96,10 +145,17 @@ const ARC_SEGMENT_COUNT = 18;
 const GEOMETRY_PADDING_RATIO = 0.04;
 const LAYOUT_STAGE_HEIGHT = 800;
 const LAYOUT_STAGE_WIDTH = 660;
+const LAYOUT_WEBGL_STAGE_HEIGHT = 800;
+const LAYOUT_WEBGL_STAGE_WIDTH = 660;
 const MAX_CANVAS_SCALE = 1.8;
 const MIN_CANVAS_SCALE = 0.7;
 const TOUCH_ROTATION_SENSITIVITY = 0.28;
 const THREE_TOUCH_PITCH_SENSITIVITY = 0.18;
+const THREE_CAMERA_HEIGHT = 5.2;
+const THREE_CAMERA_WIDTH = 6.8;
+const THREE_FLOOR_THICKNESS = 0.035;
+const THREE_FURNITURE_BASE_HEIGHT = 0.18;
+const THREE_WALL_THICKNESS = 0.07;
 
 function getString(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
@@ -444,25 +500,25 @@ function getRoomSemantic(room: RoomGeometry): string {
   return `${room.name} ${room.typeClass}`.toLowerCase();
 }
 
-function toFurnitureStyle(
+function toFurnitureBounds(
   room: RoomGeometry,
-  globalBounds: GeometryBounds,
   xRatio: number,
   yRatio: number,
   widthRatio: number,
   heightRatio: number,
-): string {
-  const box = toStageBox(room.bounds, globalBounds);
-  const width = Math.max((box.maxX - box.minX) * widthRatio, 20);
-  const height = Math.max((box.maxY - box.minY) * heightRatio, 18);
-  const left = box.minX + (box.maxX - box.minX) * xRatio - width / 2;
-  const top = box.minY + (box.maxY - box.minY) * yRatio - height / 2;
-  return [
-    `left: ${toRpx(left)}`,
-    `top: ${toRpx(top)}`,
-    `width: ${toRpx(width)}`,
-    `height: ${toRpx(height)}`,
-  ].join("; ");
+): GeometryBounds {
+  const roomWidth = room.bounds.maxX - room.bounds.minX;
+  const roomHeight = room.bounds.maxY - room.bounds.minY;
+  const width = Math.max(roomWidth * widthRatio, 1);
+  const height = Math.max(roomHeight * heightRatio, 1);
+  const centerX = room.bounds.minX + roomWidth * xRatio;
+  const centerY = room.bounds.minY + roomHeight * yRatio;
+  return {
+    maxX: centerX + width / 2,
+    maxY: centerY + height / 2,
+    minX: centerX - width / 2,
+    minY: centerY - height / 2,
+  };
 }
 
 function toFurnitureItem(
@@ -473,11 +529,13 @@ function toFurnitureItem(
   label: string,
   ratios: [number, number, number, number],
 ): LayoutFurniture {
+  const bounds = toFurnitureBounds(room, ...ratios);
   return {
+    bounds,
     id: `${room.id}-${kindClass}-${index}`,
     kindClass,
     label,
-    styleText: toFurnitureStyle(room, globalBounds, ...ratios),
+    styleText: toStageBoxStyle(bounds, globalBounds),
   };
 }
 
@@ -644,6 +702,61 @@ function toStructureElements(elements: Record<string, unknown>[], globalBounds: 
     .filter((element): element is LayoutElement => element !== null);
 }
 
+function toThreeWalls(walls: Record<string, unknown>[]): ThreeWall[] {
+  const seenLocations = new Set<string>();
+  const threeWalls: ThreeWall[] = [];
+
+  for (const wall of walls) {
+    const location = getRecord(wall.location);
+    const locationKey = location ? JSON.stringify(location) : "";
+
+    if (!location || seenLocations.has(locationKey)) {
+      continue;
+    }
+    seenLocations.add(locationKey);
+
+    const wallId = getString(wall.wallId) || getString(wall.id) || `wall-${threeWalls.length + 1}`;
+    for (const [index, segment] of toSegments(toWallPoints(wall)).entries()) {
+      threeWalls.push({
+        bottom: 0,
+        id: `${wallId}-${index}`,
+        p0: segment.p0,
+        p1: segment.p1,
+        top: 0,
+      });
+    }
+  }
+
+  return threeWalls;
+}
+
+function toThreeSceneData(
+  bounds: GeometryBounds,
+  rooms: RoomGeometry[],
+  walls: Record<string, unknown>[],
+  furnitureItems: LayoutFurniture[],
+): ThreeSceneData {
+  return {
+    bounds,
+    floors: rooms
+      .filter((room) => room.points.length >= 3)
+      .map((room) => ({
+        areaText: room.areaText,
+        id: `${room.id}-floor`,
+        name: room.name,
+        points: room.points,
+        roomId: room.id,
+      })),
+    furnitureItems: furnitureItems.map((item) => ({
+      bounds: item.bounds,
+      id: item.id,
+      kindClass: item.kindClass,
+      label: item.label,
+    })),
+    walls: toThreeWalls(walls),
+  };
+}
+
 function toLayoutPreview(
   structureSnapshot: StructureSnapshot,
   roomNameOverrides: SelectedRoomNameOverride[] = [],
@@ -665,14 +778,16 @@ function toLayoutPreview(
       openingSegments: [],
       rooms: [],
       structureElements: [],
+      threeSceneData: null,
       wallSegments: [],
     };
   }
 
   const expandedBounds = expandBounds(globalBounds);
   const roomGeometries = toLayoutRooms(sourceRooms, roomNameOverrides);
+  const furnitureItems = roomGeometries.flatMap((room) => toRoomFurniture(room, expandedBounds));
   return {
-    furnitureItems: roomGeometries.flatMap((room) => toRoomFurniture(room, expandedBounds)),
+    furnitureItems,
     openingSegments: toOpeningSegments(sourceOpenings, expandedBounds),
     rooms: roomGeometries.map((room) => ({
       areaText: room.areaText,
@@ -683,8 +798,85 @@ function toLayoutPreview(
       typeClass: room.typeClass,
     })),
     structureElements: toStructureElements(sourceElements, expandedBounds),
+    threeSceneData: toThreeSceneData(expandedBounds, roomGeometries, sourceWalls, furnitureItems),
     wallSegments: toWallSegments(sourceWalls, expandedBounds),
   };
+}
+
+function getThreeWorldScale(bounds: GeometryBounds): number {
+  const width = Math.max(bounds.maxX - bounds.minX, 1);
+  const height = Math.max(bounds.maxY - bounds.minY, 1);
+  return 5.2 / Math.max(width, height);
+}
+
+function getThreeDefaultTop(bounds: GeometryBounds): number {
+  const width = Math.max(bounds.maxX - bounds.minX, 1);
+  const height = Math.max(bounds.maxY - bounds.minY, 1);
+  return Math.max(width, height) * 0.24;
+}
+
+function toThreePoint(point: Point2D, bounds: GeometryBounds, scale: number): { x: number; z: number } {
+  const centerX = (bounds.minX + bounds.maxX) / 2;
+  const centerY = (bounds.minY + bounds.maxY) / 2;
+  return {
+    x: (point.x - centerX) * scale,
+    z: (point.y - centerY) * scale,
+  };
+}
+
+function toThreeHeight(value: number, scale: number): number {
+  return Math.max(0, value * scale);
+}
+
+function toThreeBox(bounds: GeometryBounds, sceneBounds: GeometryBounds, scale: number): GeometryBounds {
+  const min = toThreePoint({ x: bounds.minX, y: bounds.minY }, sceneBounds, scale);
+  const max = toThreePoint({ x: bounds.maxX, y: bounds.maxY }, sceneBounds, scale);
+  return {
+    maxX: Math.max(min.x, max.x),
+    maxY: Math.max(min.z, max.z),
+    minX: Math.min(min.x, max.x),
+    minY: Math.min(min.z, max.z),
+  };
+}
+
+function getThreeFurnitureHeight(kindClass: string): number {
+  if (kindClass.includes("wardrobe") || kindClass.includes("cabinet")) {
+    return THREE_FURNITURE_BASE_HEIGHT * 2.2;
+  }
+
+  if (kindClass.includes("tv")) {
+    return THREE_FURNITURE_BASE_HEIGHT * 0.8;
+  }
+
+  if (kindClass.includes("bed") || kindClass.includes("sofa")) {
+    return THREE_FURNITURE_BASE_HEIGHT * 1.25;
+  }
+
+  return THREE_FURNITURE_BASE_HEIGHT;
+}
+
+function getThreeFurnitureColor(kindClass: string): number {
+  if (kindClass.includes("sofa")) {
+    return 0xaa7b67;
+  }
+
+  if (kindClass.includes("bed")) {
+    return 0x8b7b69;
+  }
+
+  if (kindClass.includes("dining") || kindClass.includes("coffee")) {
+    return 0x8e6f4f;
+  }
+
+  if (kindClass.includes("shower") || kindClass.includes("vanity")) {
+    return 0xb8c4c1;
+  }
+
+  if (kindClass.includes("plant") || kindClass.includes("chair")) {
+    return 0x8f8a6d;
+  }
+
+  return 0x7b6a58;
 }
 
 function getTouchPoint(touch: WechatMiniprogram.TouchDetail): TouchPoint {
@@ -722,6 +914,7 @@ Page({
     styleName: "已选风格",
     threeRotationX: 58,
     threeRotationZ: -18,
+    threeSceneData: null as ThreeSceneData | null,
     threeTransformStyle: toThreeTransformStyle(1, 58, -18),
     viewMode: "2d" as ViewMode,
     wallSegments: [] as LayoutLine[],
@@ -736,6 +929,8 @@ Page({
     startThreeRotationX: 58,
     startThreeRotationZ: -18,
   } as GestureState,
+
+  threeRuntime: null as ThreeRuntime | null,
 
   onLoad() {
     if (!guardProtectedPage({ requirePhoneBound: true })) {
@@ -786,6 +981,7 @@ Page({
   },
 
   async loadLayout(plan: FloorPlanSearchResult) {
+    this.threeRuntime = null;
     this.setData({
       errorMessage: "",
       furnitureItems: [],
@@ -793,6 +989,7 @@ Page({
       openingSegments: [],
       rooms: [],
       structureElements: [],
+      threeSceneData: null,
       wallSegments: [],
     });
 
@@ -814,7 +1011,12 @@ Page({
         openingSegments: preview.openingSegments,
         rooms: preview.rooms,
         structureElements: preview.structureElements,
+        threeSceneData: preview.threeSceneData,
         wallSegments: preview.wallSegments,
+      }, () => {
+        if (this.data.viewMode === "3d") {
+          this.renderThreeLayout();
+        }
       });
     } catch (error) {
       this.setData({
@@ -831,7 +1033,11 @@ Page({
       return;
     }
 
-    this.setData({ viewMode });
+    this.setData({ viewMode }, () => {
+      if (viewMode === "3d") {
+        this.renderThreeLayout();
+      }
+    });
   },
 
   handleViewportTouchStart(event: WechatMiniprogram.TouchEvent) {
@@ -955,6 +1161,184 @@ Page({
       threeRotationX,
       threeRotationZ,
       threeTransformStyle: toThreeTransformStyle(canvasScale, threeRotationX, threeRotationZ),
+    });
+    this.updateThreeViewport(canvasScale, threeRotationX, threeRotationZ);
+  },
+
+  updateThreeViewport(scale: number, rotationX: number, rotationZ: number) {
+    if (!this.threeRuntime) {
+      this.renderThreeLayout();
+      return;
+    }
+
+    this.threeRuntime.camera.zoom = scale;
+    this.threeRuntime.camera.updateProjectionMatrix();
+    this.threeRuntime.modelGroup.rotation.set(
+      (rotationX * Math.PI) / 180,
+      (rotationZ * Math.PI) / 180,
+      0,
+    );
+    this.threeRuntime.renderer.render(this.threeRuntime.scene, this.threeRuntime.camera);
+  },
+
+  renderThreeLayout() {
+    if (this.data.viewMode !== "3d" || !this.data.threeSceneData) {
+      return;
+    }
+
+    wx.nextTick(() => {
+      wx.createSelectorQuery()
+        .select("#layout-webgl")
+        .fields({ node: true, size: true })
+        .exec((results) => {
+          const result = results[0] as { height?: number; node?: { height: number; width: number }; width?: number } | undefined;
+          const canvas = result?.node;
+
+          if (!canvas || !this.data.threeSceneData) {
+            return;
+          }
+
+          const pixelRatio = wx.getSystemInfoSync().pixelRatio;
+          const canvasWidth = Math.max(1, Math.round(result?.width ?? LAYOUT_WEBGL_STAGE_WIDTH));
+          const canvasHeight = Math.max(1, Math.round(result?.height ?? LAYOUT_WEBGL_STAGE_HEIGHT));
+          canvas.width = Math.round(canvasWidth * pixelRatio);
+          canvas.height = Math.round(canvasHeight * pixelRatio);
+
+          const THREE = createScopedThreejs(canvas);
+          const scene = new THREE.Scene();
+          const camera = new THREE.OrthographicCamera(
+            -THREE_CAMERA_WIDTH / 2,
+            THREE_CAMERA_WIDTH / 2,
+            THREE_CAMERA_HEIGHT / 2,
+            -THREE_CAMERA_HEIGHT / 2,
+            0.1,
+            100,
+          );
+          camera.position.set(4.8, 4.2, 5.6);
+          camera.lookAt(0, 0, 0);
+          camera.zoom = this.data.canvasScale;
+          camera.updateProjectionMatrix();
+
+          const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, canvas });
+          renderer.setPixelRatio(pixelRatio);
+          renderer.setSize(canvasWidth, canvasHeight);
+          renderer.setClearColor(0xf7f8fa, 0);
+
+          scene.add(new THREE.AmbientLight(0xffffff, 0.76));
+          const light = new THREE.DirectionalLight(0xffffff, 0.92);
+          light.position.set(3.6, 7.2, 4.8);
+          scene.add(light);
+
+          const sceneData = this.data.threeSceneData;
+          const modelGroup = new THREE.Group();
+          const worldScale = getThreeWorldScale(sceneData.bounds);
+          const defaultTop = getThreeDefaultTop(sceneData.bounds);
+          const floorMaterial = new THREE.MeshLambertMaterial({
+            color: 0xead9ba,
+            side: THREE.DoubleSide,
+          });
+          const wallMaterial = new THREE.MeshLambertMaterial({ color: 0x58605a });
+          const edgeMaterial = new THREE.LineBasicMaterial({ color: 0x323833 });
+
+          const addEdges = (
+            geometry: InstanceType<typeof THREE.BoxGeometry>,
+            target: InstanceType<typeof THREE.Mesh>,
+          ) => {
+            const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry), edgeMaterial);
+            edges.position.set(
+              target.position.x as number,
+              target.position.y as number,
+              target.position.z as number,
+            );
+            edges.rotation.set(
+              target.rotation.x as number,
+              target.rotation.y as number,
+              target.rotation.z as number,
+            );
+            modelGroup.add(edges);
+          };
+
+          const addSegmentBox = (segment: ThreeWall) => {
+            const start = toThreePoint(segment.p0, sceneData.bounds, worldScale);
+            const end = toThreePoint(segment.p1, sceneData.bounds, worldScale);
+            const deltaX = end.x - start.x;
+            const deltaZ = end.z - start.z;
+            const length = Math.max(Math.sqrt(deltaX * deltaX + deltaZ * deltaZ), 0.02);
+            const rawTop = segment.top > segment.bottom ? segment.top : defaultTop;
+            const bottom = toThreeHeight(segment.bottom, worldScale);
+            const height = Math.max(toThreeHeight(rawTop - segment.bottom, worldScale), 0.1);
+            const geometry = new THREE.BoxGeometry(length, height, THREE_WALL_THICKNESS);
+            const mesh = new THREE.Mesh(geometry, wallMaterial);
+            mesh.position.set((start.x + end.x) / 2, bottom + height / 2, (start.z + end.z) / 2);
+            mesh.rotation.set(0, -Math.atan2(deltaZ, deltaX), 0);
+            modelGroup.add(mesh);
+            addEdges(geometry, mesh);
+          };
+
+          const addFurnitureBox = (item: ThreeFurniture) => {
+            const box = toThreeBox(item.bounds, sceneData.bounds, worldScale);
+            const width = Math.max(box.maxX - box.minX, 0.08);
+            const depth = Math.max(box.maxY - box.minY, 0.08);
+            const height = getThreeFurnitureHeight(item.kindClass);
+            const material = new THREE.MeshLambertMaterial({
+              color: getThreeFurnitureColor(item.kindClass),
+            });
+            const geometry = new THREE.BoxGeometry(width, height, depth);
+            const mesh = new THREE.Mesh(geometry, material);
+            mesh.position.set(
+              (box.minX + box.maxX) / 2,
+              THREE_FLOOR_THICKNESS + height / 2,
+              (box.minY + box.maxY) / 2,
+            );
+            modelGroup.add(mesh);
+            addEdges(geometry, mesh);
+          };
+
+          for (const floor of sceneData.floors) {
+            const firstPoint = floor.points[0];
+
+            if (!firstPoint) {
+              continue;
+            }
+
+            const firstWorldPoint = toThreePoint(firstPoint, sceneData.bounds, worldScale);
+            const shape = new THREE.Shape();
+            shape.moveTo(firstWorldPoint.x, firstWorldPoint.z);
+            for (const point of floor.points.slice(1)) {
+              const worldPoint = toThreePoint(point, sceneData.bounds, worldScale);
+              shape.lineTo(worldPoint.x, worldPoint.z);
+            }
+            shape.lineTo(firstWorldPoint.x, firstWorldPoint.z);
+
+            const geometry = new THREE.ShapeGeometry(shape);
+            const mesh = new THREE.Mesh(geometry, floorMaterial);
+            mesh.rotation.set(-Math.PI / 2, 0, 0);
+            mesh.position.set(0, THREE_FLOOR_THICKNESS, 0);
+            modelGroup.add(mesh);
+          }
+
+          for (const wall of sceneData.walls) {
+            addSegmentBox(wall);
+          }
+
+          for (const furniture of sceneData.furnitureItems) {
+            addFurnitureBox(furniture);
+          }
+
+          modelGroup.rotation.set(
+            (this.data.threeRotationX * Math.PI) / 180,
+            (this.data.threeRotationZ * Math.PI) / 180,
+            0,
+          );
+          scene.add(modelGroup);
+          renderer.render(scene, camera);
+          this.threeRuntime = {
+            camera,
+            modelGroup,
+            renderer,
+            scene,
+          };
+        });
     });
   },
 

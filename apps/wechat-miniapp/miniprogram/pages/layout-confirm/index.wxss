@@ -122,11 +122,6 @@
   transition: transform 0.18s ease;
 }
 
-.layout-stage-3d {
-  margin-top: 188rpx;
-  transform-origin: center center;
-}
-
 .layout-room {
   position: absolute;
   z-index: 1;
@@ -143,6 +138,22 @@
 
 .layout-room-3d {
   box-shadow: inset 0 0 0 2rpx rgba(255, 255, 255, 0.18), 0 14rpx 0 rgba(70, 74, 70, 0.5);
+}
+
+.layout-webgl-stage {
+  position: relative;
+  width: 660rpx;
+  max-width: calc(100vw - 64rpx);
+  height: 800rpx;
+  margin: 178rpx auto 0;
+  overflow: visible;
+}
+
+.layout-webgl {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: transparent;
 }
 
 .room-type-bathroom {

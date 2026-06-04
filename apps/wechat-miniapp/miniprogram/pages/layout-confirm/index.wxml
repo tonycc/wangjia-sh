@@ -75,36 +75,18 @@
 
     <view
       wx:if="{{viewMode === '3d'}}"
-      class="layout-stage layout-stage-3d"
-      style="{{threeTransformStyle}}"
+      class="layout-webgl-stage"
       bindtouchstart="handleViewportTouchStart"
       catchtouchmove="handleViewportTouchMove"
       bindtouchend="handleViewportTouchEnd"
       bindtouchcancel="handleViewportTouchEnd"
     >
-      <view
-        wx:for="{{rooms}}"
-        wx:key="id"
-        class="layout-room layout-room-3d {{item.typeClass}}"
-        style="{{item.planStyleText}}"
-      >
-        <view class="room-label">{{item.name}}</view>
-        <view class="room-area">{{item.areaText}}</view>
-      </view>
-      <view
-        wx:for="{{furnitureItems}}"
-        wx:key="id"
-        class="layout-furniture layout-furniture-3d {{item.kindClass}}"
-        style="{{item.styleText}}"
-      >
-        <view class="furniture-label">{{item.label}}</view>
-      </view>
-      <view
-        wx:for="{{wallSegments}}"
-        wx:key="id"
-        class="layout-line wall-line {{item.kindClass}}"
-        style="{{item.styleText}}"
-      ></view>
+      <canvas
+        id="layout-webgl"
+        class="layout-webgl"
+        type="webgl"
+        disable-scroll="true"
+      ></canvas>
     </view>
 
     <view class="layout-toolbar">
