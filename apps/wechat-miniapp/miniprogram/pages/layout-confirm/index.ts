@@ -1,4 +1,9 @@
-import type { FloorPlanSearchResult, StructureSnapshot, StyleTemplate } from "../../services/api";
+import type {
+  FloorPlanSearchResult,
+  SelectedRoomNameOverride,
+  StructureSnapshot,
+  StyleTemplate,
+} from "../../services/api";
 import {
   createFloorplanSnapshot,
   createIdempotencyKey,
@@ -427,6 +432,14 @@ function toSegments(points: Point2D[]): Array<{ p0: Point2D; p1: Point2D }> {
   return segments;
 }
 
+function toRoomNameOverrideMap(overrides: SelectedRoomNameOverride[]): Map<string, string> {
+  return new Map(
+    overrides
+      .map((override) => [override.room_id, getString(override.name)] as const)
+      .filter(([, name]) => Boolean(name)),
+  );
+}
+
 function getRoomSemantic(room: RoomGeometry): string {
   return `${room.name} ${room.typeClass}`.toLowerCase();
 }
@@ -521,7 +534,12 @@ function toRoomFurniture(room: RoomGeometry, globalBounds: GeometryBounds): Layo
   ];
 }
 
-function toLayoutRooms(sourceRooms: Record<string, unknown>[]): RoomGeometry[] {
+function toLayoutRooms(
+  sourceRooms: Record<string, unknown>[],
+  roomNameOverrides: SelectedRoomNameOverride[] = [],
+): RoomGeometry[] {
+  const overrideNames = toRoomNameOverrideMap(roomNameOverrides);
+
   return sourceRooms
     .map((room, index): RoomGeometry | null => {
       const points = toRoomPoints(room);
@@ -533,6 +551,8 @@ function toLayoutRooms(sourceRooms: Record<string, unknown>[]): RoomGeometry[] {
 
       const id = getString(room.roomId) || getString(room.id) || `room-${index + 1}`;
       const roomType = getString(room.roomType) || getString(room.room_type) || "";
+      const roomName = overrideNames.get(id) || getString(room.name) ||
+        getString(room.roomName) || "未命名空间";
       return {
         areaText: formatAreaText(
           getNumber(room.area) ??
@@ -541,7 +561,7 @@ function toLayoutRooms(sourceRooms: Record<string, unknown>[]): RoomGeometry[] {
         ),
         bounds,
         id,
-        name: getString(room.name) || getString(room.roomName) || "未命名空间",
+        name: roomName,
         points,
         sortOrder: getNumber(room.displayOrder) ?? getNumber(room.display_order) ?? index,
         typeClass: `room-type-${toClassSuffix(roomType) || "unknown"}`,
@@ -624,7 +644,10 @@ function toStructureElements(elements: Record<string, unknown>[], globalBounds: 
     .filter((element): element is LayoutElement => element !== null);
 }
 
-function toLayoutPreview(structureSnapshot: StructureSnapshot): LayoutPreview {
+function toLayoutPreview(
+  structureSnapshot: StructureSnapshot,
+  roomNameOverrides: SelectedRoomNameOverride[] = [],
+): LayoutPreview {
   const sourceRooms = getRecordList(structureSnapshot.rooms);
   const sourceWalls = getRecordList(structureSnapshot.walls);
   const sourceOpenings = getRecordList(structureSnapshot.openings);
@@ -647,7 +670,7 @@ function toLayoutPreview(structureSnapshot: StructureSnapshot): LayoutPreview {
   }
 
   const expandedBounds = expandBounds(globalBounds);
-  const roomGeometries = toLayoutRooms(sourceRooms);
+  const roomGeometries = toLayoutRooms(sourceRooms, roomNameOverrides);
   return {
     furnitureItems: roomGeometries.flatMap((room) => toRoomFurniture(room, expandedBounds)),
     openingSegments: toOpeningSegments(sourceOpenings, expandedBounds),
@@ -775,7 +798,7 @@ Page({
 
     try {
       const snapshots = await createFloorplanSnapshot(plan.plan_id);
-      const preview = toLayoutPreview(snapshots.structure_snapshot);
+      const preview = toLayoutPreview(snapshots.structure_snapshot, getSelectedRoomNameOverrides());
 
       if (preview.rooms.length === 0) {
         this.setData({

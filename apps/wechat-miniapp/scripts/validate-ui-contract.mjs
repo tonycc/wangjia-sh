@@ -423,6 +423,9 @@ if (existsSync(join(root, layoutConfirmScriptPath))) {
       failures.push(`户型布局确认页必须在确认后创建渲染任务: ${snippet}`);
     }
   }
+  if (!layoutConfirmScript.includes("toLayoutPreview(snapshots.structure_snapshot, getSelectedRoomNameOverrides())")) {
+    failures.push("户型布局确认页生成家具布局时必须使用确认户型页保存的空间命名");
+  }
 }
 for (const snippet of ["createFloorplanSnapshot", "structure_snapshot", "rooms: []"]) {
   if (!floorplanConfirmScript.includes(snippet)) {
