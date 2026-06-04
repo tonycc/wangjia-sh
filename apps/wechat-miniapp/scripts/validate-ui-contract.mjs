@@ -218,6 +218,14 @@ for (const [file, snippets] of Object.entries(requiredPageSnippets)) {
   }
 }
 
+const layoutConfirmWxmlPath = "miniprogram/pages/layout-confirm/index.wxml";
+if (existsSync(join(root, layoutConfirmWxmlPath))) {
+  const layoutConfirmWxml = readText(layoutConfirmWxmlPath);
+  if (/<button[\s>][\s\S]*class="render-action"/.test(layoutConfirmWxml)) {
+    failures.push("户型布局确认页渲染入口不应使用原生 button，避免默认按钮样式撑开底部工具条");
+  }
+}
+
 for (const file of visiblePageFiles) {
   if (!existsSync(join(root, file))) {
     continue;

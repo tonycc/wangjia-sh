@@ -89,8 +89,8 @@ type GestureState = {
 
 const ARC_SEGMENT_COUNT = 18;
 const GEOMETRY_PADDING_RATIO = 0.04;
-const LAYOUT_STAGE_HEIGHT = 880;
-const LAYOUT_STAGE_WIDTH = 704;
+const LAYOUT_STAGE_HEIGHT = 800;
+const LAYOUT_STAGE_WIDTH = 660;
 const MAX_CANVAS_SCALE = 1.8;
 const MIN_CANVAS_SCALE = 0.7;
 const TOUCH_ROTATION_SENSITIVITY = 0.28;
@@ -938,6 +938,10 @@ Page({
   async handleCreateRenderJob() {
     const plan = this.data.plan;
     const style = this.data.style;
+
+    if (this.data.creating || this.data.loading || this.data.rooms.length === 0) {
+      return;
+    }
 
     if (!plan || !style) {
       this.setData({ errorMessage: "请先选择户型和风格" });

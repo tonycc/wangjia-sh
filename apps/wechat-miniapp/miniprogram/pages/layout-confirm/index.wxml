@@ -124,16 +124,14 @@
         <view class="toolbar-icon toolbar-icon-product"></view>
         <view>商品</view>
       </view>
-      <button
-        class="render-action"
+      <view
+        class="render-action {{creating || loading || rooms.length === 0 ? 'render-action-disabled' : ''}}"
         data-contract-action="createRenderJob"
-        loading="{{creating}}"
-        disabled="{{creating || loading || rooms.length === 0}}"
         bindtap="handleCreateRenderJob"
       >
         <view class="render-icon"></view>
-        <view>渲染</view>
-      </button>
+        <view>{{creating ? "创建中" : "渲染"}}</view>
+      </view>
     </view>
   </view>
 
