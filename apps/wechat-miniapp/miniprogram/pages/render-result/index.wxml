@@ -84,10 +84,6 @@
         <view class="action-icon action-icon-redo"></view>
         <text>重做</text>
       </button>
-      <button class="quick-action" bindtap="handleOpenTaskCenter">
-        <view class="action-icon action-icon-list"></view>
-        <text>任务</text>
-      </button>
     </view>
 
     <button wx:if="{{canSubmitLead}}" class="primary-result-action" bindtap="handleSubmitLead">

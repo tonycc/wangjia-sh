@@ -96,7 +96,6 @@ const requiredPageSnippets = {
     "咨询设计师，优化方案",
     "分享",
     "重做",
-    "任务",
     "返回首页",
     "<bottom-tab",
   ],
@@ -228,6 +227,14 @@ if (existsSync(join(root, layoutConfirmWxmlPath))) {
   }
   if (!layoutConfirmWxml.includes('id="layout-webgl"')) {
     failures.push("户型布局确认页 3D 视图必须使用 WebGL 画布展示真实三维结构");
+  }
+}
+
+const renderResultWxmlPath = "miniprogram/pages/render-result/index.wxml";
+if (existsSync(join(root, renderResultWxmlPath))) {
+  const renderResultWxml = readText(renderResultWxmlPath);
+  if (renderResultWxml.includes("action-icon-list") || renderResultWxml.includes("handleOpenTaskCenter")) {
+    failures.push("渲染结果页底部快捷操作不应保留重复的任务按钮，避免右侧露出半个按钮");
   }
 }
 

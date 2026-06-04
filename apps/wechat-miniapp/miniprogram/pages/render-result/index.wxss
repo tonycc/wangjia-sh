@@ -369,7 +369,7 @@
 .quick-actions {
   margin-bottom: 20rpx;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16rpx;
 }
 
@@ -439,21 +439,6 @@
   border-bottom: 7rpx solid transparent;
   border-left: 9rpx solid #0f5c45;
   transform: rotate(-24deg);
-}
-
-.action-icon-list::before {
-  inset: 4rpx;
-  border: 4rpx solid #0f5c45;
-  border-radius: 4rpx;
-}
-
-.action-icon-list::after {
-  top: 10rpx;
-  right: 8rpx;
-  left: 8rpx;
-  height: 4rpx;
-  background: #0f5c45;
-  box-shadow: 0 8rpx 0 #0f5c45;
 }
 
 .primary-result-action {

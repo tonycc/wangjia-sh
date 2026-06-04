@@ -291,10 +291,6 @@ Page({
     wx.reLaunch({ url: "/pages/plan-search/index" });
   },
 
-  handleOpenTaskCenter() {
-    wx.reLaunch({ url: "/pages/task-list/index" });
-  },
-
   handleContinueWait() {
     if (!this.data.jobId) {
       this.setData({ errorMessage: "暂时无法找到渲染任务" });
