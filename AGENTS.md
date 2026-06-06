@@ -2,27 +2,54 @@
 
 ## 项目结构与模块组织
 
-本仓库包含 AI 装修渲染平台的产品文档、静态 HTML 原型，以及按 MVP 实施计划逐步新增的应用源码。
+本仓库包含 AI 装修渲染平台的产品文档、后端 API、管理端 Web、微信小程序、共享契约包、生成的 API client，以及供应链扩展相关规格和实施计划。
 
 - `docs/superpowers/specs/` 存放需求、产品设计、技术架构等规格文档。
-- `docs/superpowers/plans/` 存放 MVP 实施计划，后续开发必须以该计划为准。
+- `docs/superpowers/plans/` 存放 MVP 与供应链扩展实施计划，计划型开发必须以对应计划为准。
 - `docs/product/prototypes/` 存放产品原型说明文档。
 - `docs/product/prototypes/html/` 存放可运行的静态原型，包括 `index.html`、`styles.css` 和 `app.js`。
+- `apps/api/` 存放 FastAPI 后端服务、SQLAlchemy models、Alembic migrations、Celery worker、集成适配与 pytest 测试。
+- `apps/admin-web/` 存放 Vue 3 + TypeScript 管理端应用。
+- `apps/wechat-miniapp/` 存放微信小程序源码、页面、组件、服务封装和项目配置。
+- `packages/api-client/` 存放 OpenAPI 导出的 `openapi.json` 与由 `openapi-typescript` 生成的类型。
+- `packages/shared-contracts/` 存放前后端共享的业务常量、契约校验脚本和漂移检查。
+- `scripts/` 存放本地联调脚本，例如 `scripts/start-local.sh`。
 
-新增文档应放在相关规格、计划或原型目录下。除非实施计划明确要求，不要提前新增应用源码目录。
+新增文档应放在相关规格、计划或原型目录下。新增应用源码目录、领域模块、数据库表或 API 契约时，应先确认当前请求或对应实施计划确实覆盖该范围。
 
 ## 构建、测试与本地开发命令
 
-当前仓库尚未配置包管理器、构建系统或自动化测试框架。HTML 原型使用原生 HTML/CSS/JavaScript。
+当前仓库使用 npm workspaces 管理前端/共享包，后端使用 uv 管理 Python 依赖。没有统一的一键全量验证命令，开发时应根据影响范围选择命令。
 
-- 直接用浏览器打开 `docs/product/prototypes/html/index.html`，查看静态原型。
-- 如需本地静态服务，可运行：
+常用命令：
+
+```sh
+npm run start:local
+npm run start:local:full
+npm run dev:admin
+npm run typecheck:admin
+npm run typecheck:wechat
+npm run lint:admin
+npm run lint:wechat
+npm run check:openapi-drift
+
+cd apps/api && uv run pytest
+cd apps/api && uv run ruff check .
+cd apps/api && uv run alembic upgrade head
+cd apps/api && uv run python scripts/export_openapi.py
+
+npm --workspace packages/api-client run generate
+npm --workspace packages/api-client run typecheck
+npm --workspace packages/shared-contracts run typecheck
+```
+
+静态 HTML 原型仍可直接用浏览器打开 `docs/product/prototypes/html/index.html`；如需本地静态服务，可运行：
 
 ```sh
 python3 -m http.server 8000 --directory docs/product/prototypes/html
 ```
 
-除非后续构建流程明确规定，不要提交生成产物或编译输出。
+除非构建流程明确要求，不要提交 `dist/`、缓存、测试临时文件或其他编译输出。`packages/api-client/src/generated/*` 是生成产物，只能通过生成脚本更新。
 
 ## 编码风格与命名约定
 
@@ -30,11 +57,21 @@ Markdown 文档应使用清晰标题、短段落和相对链接。所有项目�
 
 静态原型中的 HTML/CSS/JS 使用两个空格缩进。HTML 优先使用语义化标签；CSS 类名应描述用途，例如 `phone-screen`、`admin-panel`、`primary-action`。JavaScript 使用 `const`、小函数和 `data-*` 属性管理视图切换。
 
+后端 Python 遵循现有 FastAPI domain 分层、SQLAlchemy 2 写法、Pydantic schema 和 ruff 配置。新增数据库结构必须同时包含 model、migration 和测试。
+
+管理端 Vue 代码使用 TypeScript、Vue Router、Pinia 和现有 API client；样式与组件应保持当前管理端的工作台风格。微信小程序代码放在 `apps/wechat-miniapp/miniprogram/` 下，页面由 `.json`、`.wxml`、`.wxss`、`.ts` 配套维护。
+
 ## 测试指南
 
-当前没有自动化测试。修改文档后，应手动检查标题层级和相对链接。修改原型后，应打开 HTML 原型并验证顶部视图切换、小程序流程步骤和管理端导航是否正常。
+修改文档后，应手动检查标题层级、相对链接、章节编号和过时引用。修改规格或计划时，还应检查主 spec、L3 reference、phase plan 之间的术语、接口、表名和退出条件是否一致。
 
-后续如果加入自动化测试，请在本文件补充测试命令，并将测试文件放在靠近被测源码的位置。
+修改后端后，至少运行受影响的 pytest；涉及公共 model、migration、鉴权、API 契约或状态机时，应扩大到相关 domain/API 测试，并运行 ruff。涉及数据库结构时必须运行 Alembic upgrade。
+
+修改 API request、response、枚举或 OpenAPI 契约后，应执行 OpenAPI 导出、重新生成 `packages/api-client` 类型，并运行契约漂移检查和受影响前端 typecheck。
+
+修改管理端后，应运行 `npm run typecheck:admin`，必要时运行 `npm run lint:admin` 和 `npm --workspace apps/admin-web run validate:ui`。修改微信小程序后，应运行 `npm run typecheck:wechat`，必要时运行 `npm run lint:wechat`、`validate:project` 和 `validate:ui`。
+
+修改原型后，应打开 HTML 原型并验证顶部视图切换、小程序流程步骤和管理端导航是否正常。
 
 ## 提交与 Pull Request 规范
 
@@ -44,11 +81,19 @@ Pull Request 应包含变更摘要、影响路径、已执行的验证步骤。�
 
 ## Agent 专用说明
 
-本文件同时作为仓库级入口说明和 agent 开发执行约束。开发时应参考 `docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md` 的既有范围和架构，但除非用户明确要求生成实施计划，否则不需要为每次修改新建任务级实施计划。不要擅自扩大范围、手工修改生成的 API client，或提交任何密钥与敏感信息。
+本文件同时作为仓库级入口说明和 agent 开发执行约束。开发时应参考当前任务对应的主规格与实施计划，但除非用户明确要求生成实施计划，否则不需要为每次修改新建任务级实施计划。不要擅自扩大范围、手工修改生成的 API client，或提交任何密钥与敏感信息。
 
 实施计划作为中大型任务、里程碑任务和用户明确要求规划时的执行依据：
 
 - [AI 装修渲染平台 MVP 实施计划](docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md)
+- [供应链能力扩展设计文档](docs/superpowers/specs/2026-06-05-supply-chain-extension-design.md)
+- [供应链能力扩展 L3 Reference](docs/superpowers/specs/2026-06-05-supply-chain-extension-l3-reference.md)
+- [P0-01 身份基础实施计划](docs/superpowers/plans/2026-06-05-p0-01-identity-foundation.md)
+- [P0-02 认证 Token 与权限实施计划](docs/superpowers/plans/2026-06-05-p0-02-auth-token-permission.md)
+- [P0-03 供应链认证 UI 外壳实施计划](docs/superpowers/plans/2026-06-05-p0-03-supply-auth-ui-shell.md)
+- [P0-04 租户角色管理 UI 实施计划](docs/superpowers/plans/2026-06-05-p0-04-tenant-role-management-ui.md)
+
+供应链扩展当前以已提交的文档基线为准。Phase 0 必须按 P0-01 → P0-02 → P0-03 → P0-04 顺序推进；P0-04 是 Phase 1 启动前置。供应链 IAM 采用干净切换策略，不为旧 `admin_users/admin_sessions` 保留兼容桥接。
 
 ### 1. 严格按照实施计划执行
 
@@ -76,7 +121,7 @@ docs/superpowers/plans/
 文件命名统一使用：
 
 ```text
-YYMMDD-task-<任务编号>-<任务中文短名>-implementation-plan.md
+YYYY-MM-DD-task-<任务编号>-<任务英文短名>-implementation-plan.md
 ```
 
 当且仅当已经创建任务级实施计划时，主实施计划中的对应任务应包含 `任务级实施计划:` 行，使用相对链接指向该独立文件。不得只在对话中说明计划，也不得只把任务级计划写在主实施计划正文里。
@@ -187,6 +232,8 @@ YYMMDD-task-<任务编号>-<任务中文短名>-implementation-plan.md
 docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md
 docs/superpowers/plans/YYYY-MM-DD-task-<任务编号>-<任务英文短名>-implementation-plan.md
 ```
+
+供应链扩展 Phase 0 的阶段级计划文件为 `docs/superpowers/plans/2026-06-05-p0-*.md`。如果后续需要为某个 P0 步骤拆分任务级实施计划，仍应放在 `docs/superpowers/plans/`，并在对应 P0 plan 中补充链接和状态。
 
 ### 14. 交付说明
 
