@@ -44,6 +44,41 @@ const router = createRouter({
           component: () => import("./views/tenant-admin/MemberRoles.vue"),
           meta: { permission: "tenant:member:manage" },
         },
+        {
+          path: "materials/list",
+          component: () => import("./views/material/MaterialList.vue"),
+          meta: { permission: "material:read" },
+        },
+        {
+          path: "materials/detail/:id",
+          component: () => import("./views/material/MaterialDetail.vue"),
+          meta: { permission: "material:read" },
+        },
+        {
+          path: "materials/categories",
+          component: () => import("./views/material/CategoryTree.vue"),
+          meta: { permission: "material:write" },
+        },
+        {
+          path: "materials/brands",
+          component: () => import("./views/material/BrandList.vue"),
+          meta: { permission: "material:write" },
+        },
+        {
+          path: "materials/products",
+          component: () => import("./views/material/ProductList.vue"),
+          meta: { permission: "material:write" },
+        },
+        {
+          path: "materials/skus",
+          component: () => import("./views/material/SkuList.vue"),
+          meta: { permission: "material:write" },
+        },
+        {
+          path: "materials/price-lists",
+          component: () => import("./views/material/PriceListEditor.vue"),
+          meta: { permission: "material:price:write" },
+        },
       ],
     },
     {

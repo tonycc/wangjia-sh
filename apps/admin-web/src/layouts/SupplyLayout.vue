@@ -17,6 +17,12 @@ interface MenuItem {
 
 const allMenuItems: MenuItem[] = [
   { path: "/supply", label: "工作台" },
+  { path: "/supply/materials/list", label: "材料库", permission: "material:read" },
+  { path: "/supply/materials/categories", label: "类目管理", permission: "material:write" },
+  { path: "/supply/materials/brands", label: "品牌管理", permission: "material:write" },
+  { path: "/supply/materials/products", label: "产品管理", permission: "material:write" },
+  { path: "/supply/materials/skus", label: "SKU 管理", permission: "material:write" },
+  { path: "/supply/materials/price-lists", label: "价格表", permission: "material:price:write" },
   { path: "/supply/roles", label: "角色管理", permission: "tenant:role:manage" },
   { path: "/supply/members", label: "成员授权", permission: "tenant:member:manage" },
   { path: "/supply/sessions", label: "我的会话" },

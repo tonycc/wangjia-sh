@@ -348,3 +348,16 @@ from app.domains.identity.models import (  # noqa: E402, F401
     TenantModuleAccess,
     UserSession,
 )
+
+# Material domain models
+from app.domains.material.models import (  # noqa: E402, F401
+    MaterialBrand,
+    MaterialCategory,
+    MaterialPriceList,
+    MaterialPriceListItem,
+    MaterialProduct,
+    MaterialSku,
+)
+
+# Outbox model
+from app.domains.outbox.models import OutboxEvent  # noqa: E402, F401
