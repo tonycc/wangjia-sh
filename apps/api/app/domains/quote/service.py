@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.domains.identity.audit_schemas import SubjectScope
 from app.domains.identity.audit_service import IdentityAuditService
+from app.domains.outbox.service import OutboxService
 from app.domains.quote.errors import (
     BomItemNotFoundError,
     QuoteNotFoundError,
@@ -26,6 +27,7 @@ from app.domains.quote.schemas import (
     QuoteProjectListItem,
     QuoteSceneResponse,
 )
+from app.domains.quote.su_schemas import SuIngestPayload
 
 
 def _make_audit_data(
@@ -50,6 +52,7 @@ class QuoteService:
     def __init__(self, db_session: Session) -> None:
         self.db_session = db_session
         self._audit = IdentityAuditService(db_session)
+        self._outbox = OutboxService(db_session)
 
     # ------------------------------------------------------------------
     # List
@@ -320,6 +323,214 @@ class QuoteService:
                 subject, "quote.delete", "quotes_project", project.id
             ),
         )
+
+    # ------------------------------------------------------------------
+    # SU Ingestion
+    # ------------------------------------------------------------------
+    def ingest_su_payload(
+        self, tenant_id: str, payload: SuIngestPayload, subject
+    ) -> dict:
+        """Process SU plugin push in a single transaction."""
+        # 1. Check idempotency - if same idempotency_key exists, return existing
+        existing_import = self.db_session.scalar(
+            select(QuoteImport).where(
+                QuoteImport.tenant_id == tenant_id,
+                QuoteImport.idempotency_key == payload.idempotency_key,
+            )
+        )
+        if existing_import is not None:
+            return {
+                "quote_id": existing_import.quote_project_id,
+                "import_id": existing_import.id,
+                "web_url": f"/supply/quote/{existing_import.quote_project_id}",
+            }
+
+        # 2. Upsert project (find by code or create)
+        existing_project = self.db_session.scalar(
+            select(QuoteProject).where(
+                QuoteProject.tenant_id == tenant_id,
+                QuoteProject.code == payload.project.code,
+                QuoteProject.deleted_at.is_(None),
+            )
+        )
+        if existing_project is not None:
+            # Update project info
+            existing_project.name = payload.project.name
+            existing_project.client_name = payload.project.client_name
+            existing_project.address = payload.project.address
+            existing_project.updated_by = subject.identity_user_id
+            project = existing_project
+        else:
+            project = QuoteProject(
+                id=str(uuid4()),
+                tenant_id=tenant_id,
+                code=payload.project.code,
+                name=payload.project.name,
+                client_name=payload.project.client_name,
+                address=payload.project.address,
+                status="active",
+                created_by=subject.identity_user_id,
+                updated_by=subject.identity_user_id,
+            )
+            self.db_session.add(project)
+
+        # 3. Supersede previous active import
+        prev_active = self.db_session.scalar(
+            select(QuoteImport).where(
+                QuoteImport.quote_project_id == project.id,
+                QuoteImport.tenant_id == tenant_id,
+                QuoteImport.status == "active",
+            )
+        )
+        if prev_active is not None:
+            prev_active.status = "superseded"
+            prev_active.updated_by = subject.identity_user_id
+
+        # 4. Create new import
+        new_import = QuoteImport(
+            id=str(uuid4()),
+            tenant_id=tenant_id,
+            quote_project_id=project.id,
+            idempotency_key=payload.idempotency_key,
+            status="active",
+            protocol_version=payload.protocol_version,
+            plugin_version=payload.plugin_meta.plugin_version,
+            su_version=payload.plugin_meta.su_version,
+            created_by=subject.identity_user_id,
+            updated_by=subject.identity_user_id,
+        )
+        self.db_session.add(new_import)
+
+        # 5. Inherit mappings from previous batch
+        if prev_active is not None:
+            inherited = self._inherit_mappings(prev_active, tenant_id)
+        else:
+            inherited = {}
+            self._inherit_conflicts = []
+
+        # 6. Write scenes and bom
+        scene_count = 0
+        bom_count = 0
+        for scene_data in payload.scenes:
+            scene = QuoteScene(
+                id=str(uuid4()),
+                tenant_id=tenant_id,
+                import_id=new_import.id,
+                code=scene_data.code,
+                name=scene_data.name,
+                area_m2=scene_data.area_m2,
+                sort_order=scene_data.sort_order,
+                created_by=subject.identity_user_id,
+                updated_by=subject.identity_user_id,
+            )
+            self.db_session.add(scene)
+            scene_count += 1
+
+            for bom_data in scene_data.bom:
+                tag = bom_data.material_tag
+                mapping = inherited.get(tag, {})
+                bom = BomItem(
+                    id=str(uuid4()),
+                    tenant_id=tenant_id,
+                    scene_id=scene.id,
+                    import_id=new_import.id,
+                    surface_type=bom_data.surface,
+                    material_tag=tag,
+                    quantity=bom_data.quantity,
+                    unit=bom_data.unit,
+                    mapped_sku_id=mapping.get("mapped_sku_id"),
+                    sku_code_snapshot=mapping.get("sku_code_snapshot"),
+                    sku_name_snapshot=mapping.get("sku_name_snapshot"),
+                    brand_name_snapshot=mapping.get("brand_name_snapshot"),
+                    unit_price_snapshot=mapping.get("unit_price_snapshot"),
+                    price_list_id_snapshot=mapping.get("price_list_id_snapshot"),
+                    created_by=subject.identity_user_id,
+                    updated_by=subject.identity_user_id,
+                )
+                self.db_session.add(bom)
+                bom_count += 1
+
+        self.db_session.flush()
+
+        # 7. Write outbox
+        self._outbox.write_event(
+            tenant_id=tenant_id,
+            event_type="quote.ingested",
+            aggregate_id=new_import.id,
+            payload={
+                "quote_id": project.id,
+                "import_id": new_import.id,
+                "tenant_id": tenant_id,
+                "scene_count": scene_count,
+                "bom_count": bom_count,
+                "imported_by": subject.identity_user_id,
+                "mapping_inherit_conflicts": self._inherit_conflicts,
+            },
+        )
+
+        # 8. Audit
+        self._audit.record_event(
+            **_make_audit_data(
+                subject, "quote.ingest", "quote_import", new_import.id
+            ),
+        )
+
+        return {
+            "quote_id": project.id,
+            "import_id": new_import.id,
+            "web_url": f"/supply/quote/{project.id}",
+        }
+
+    def _inherit_mappings(
+        self, prev_import, tenant_id: str
+    ) -> dict[str, dict]:
+        """Return dict of material_tag -> snapshot dict from previous import's mapped bom items."""
+        if prev_import is None:
+            self._inherit_conflicts = []
+            return {}
+
+        # Get all mapped bom items from previous active import
+        mapped_items = self.db_session.scalars(
+            select(BomItem).where(
+                BomItem.import_id == prev_import.id,
+                BomItem.tenant_id == tenant_id,
+                BomItem.mapped_sku_id.isnot(None),
+                BomItem.deleted_at.is_(None),
+            )
+        ).all()
+
+        # Group by material_tag, detect conflicts
+        by_tag: dict[str, list[BomItem]] = {}
+        for item in mapped_items:
+            by_tag.setdefault(item.material_tag, []).append(item)
+
+        result: dict[str, dict] = {}
+        conflicts: list[str] = []
+
+        for tag, items in by_tag.items():
+            # Check if all items with this tag map to the same SKU
+            sku_ids = {item.mapped_sku_id for item in items}
+            prices = [
+                str(item.unit_price_snapshot) if item.unit_price_snapshot is not None else None
+                for item in items
+            ]
+            price_set = set(prices)
+
+            if len(sku_ids) == 1 and len(price_set) == 1:
+                item = items[0]
+                result[tag] = {
+                    "mapped_sku_id": item.mapped_sku_id,
+                    "sku_code_snapshot": item.sku_code_snapshot,
+                    "sku_name_snapshot": item.sku_name_snapshot,
+                    "brand_name_snapshot": item.brand_name_snapshot,
+                    "unit_price_snapshot": item.unit_price_snapshot,
+                    "price_list_id_snapshot": item.price_list_id_snapshot,
+                }
+            else:
+                conflicts.append(tag)
+
+        self._inherit_conflicts = conflicts
+        return result
 
     # ------------------------------------------------------------------
     # Internal helpers
