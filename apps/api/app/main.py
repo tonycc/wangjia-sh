@@ -7,8 +7,8 @@ from starlette.responses import Response
 from app.core.config import get_settings
 from app.core.logging import bind_trace_id, log_event, new_trace_id, reset_trace_id
 from app.core.metrics import get_metrics_snapshot, record_http_request
-from app.domains.admin.router import router as admin_router
 from app.domains.floorplans.router import router as floorplans_router
+from app.domains.identity.router import router as identity_router
 from app.domains.leads.router import router as leads_router
 from app.domains.quotas.router import router as quotas_router
 from app.domains.rendering.router import router as rendering_router
@@ -56,13 +56,13 @@ def create_app() -> FastAPI:
     def internal_metrics() -> dict:
         return get_metrics_snapshot()
 
+    app.include_router(identity_router)
     app.include_router(users_router)
     app.include_router(quotas_router)
     app.include_router(floorplans_router)
     app.include_router(styles_router)
     app.include_router(rendering_router)
     app.include_router(leads_router)
-    app.include_router(admin_router)
 
     return app
 

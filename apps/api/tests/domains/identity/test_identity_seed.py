@@ -1,0 +1,159 @@
+import pytest
+from sqlalchemy import create_engine, func, select
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.domains.identity.base import _AuditedBase
+from app.domains.identity.models import (
+    AppClient,
+    Permission,
+    Role,
+    RolePermission,
+    Tenant,
+    TenantModuleAccess,
+)
+from app.domains.identity.seed import (
+    _PERMISSIONS,
+    _PLATFORM_ADMIN_PERMISSIONS,
+    _TENANT_ADMIN_PERMISSIONS,
+    DEFAULT_TENANT_ID,
+    seed_identity,
+)
+
+
+@pytest.fixture
+def db_session():
+    engine = create_engine("sqlite:///:memory:")
+    _AuditedBase.metadata.create_all(engine)
+    session_factory = sessionmaker(bind=engine)
+    with session_factory() as session:
+        yield session
+
+
+class TestSeed:
+    def test_creates_default_tenant(self, db_session: Session):
+        seed_identity(db_session)
+        tenant = db_session.scalar(
+            select(Tenant).where(Tenant.id == DEFAULT_TENANT_ID)
+        )
+        assert tenant is not None
+        assert tenant.code == "system_default"
+        assert tenant.status == "active"
+
+    def test_default_tenant_is_idempotent(self, db_session: Session):
+        seed_identity(db_session)
+        seed_identity(db_session)
+        count = db_session.scalar(
+            select(func.count(Tenant.id)).where(Tenant.id == DEFAULT_TENANT_ID)
+        )
+        assert count == 1
+
+    def test_creates_5_app_clients(self, db_session: Session):
+        seed_identity(db_session)
+        clients = list(db_session.scalars(select(AppClient)).all())
+        assert len(clients) == 5
+        client_ids = {c.client_id for c in clients}
+        assert "platform-admin-web" in client_ids
+        assert "supply-web" in client_ids
+        assert "su-plugin" in client_ids
+        assert "wechat-mini-app" in client_ids
+        assert "wechat-h5" in client_ids
+
+    def test_enabled_clients_are_enabled(self, db_session: Session):
+        seed_identity(db_session)
+        clients = db_session.scalars(
+            select(AppClient).where(AppClient.enabled.is_(True))
+        ).all()
+        enabled_ids = {c.client_id for c in clients}
+        assert "platform-admin-web" in enabled_ids
+        assert "supply-web" in enabled_ids
+        assert "su-plugin" in enabled_ids
+
+    def test_wechat_clients_are_disabled(self, db_session: Session):
+        seed_identity(db_session)
+        clients = db_session.scalars(
+            select(AppClient).where(AppClient.enabled.is_(False))
+        ).all()
+        disabled_ids = {c.client_id for c in clients}
+        assert "wechat-mini-app" in disabled_ids
+        assert "wechat-h5" in disabled_ids
+
+    def test_creates_15_permissions(self, db_session: Session):
+        seed_identity(db_session)
+        perms = list(db_session.scalars(select(Permission)).all())
+        assert len(perms) == 15
+        codes = {p.code for p in perms}
+        expected_codes = {code for code, _, _ in _PERMISSIONS}
+        assert codes == expected_codes
+
+    def test_permissions_are_idempotent(self, db_session: Session):
+        seed_identity(db_session)
+        seed_identity(db_session)
+        count = db_session.scalar(select(func.count(Permission.id)))
+        assert count == 15
+
+    def test_creates_2_seed_roles(self, db_session: Session):
+        seed_identity(db_session)
+        roles = db_session.scalars(
+            select(Role).where(Role.is_system.is_(True))
+        ).all()
+        assert len(roles) == 2
+        role_codes = {r.code for r in roles}
+        assert "platform-admin" in role_codes
+        assert "tenant-admin" in role_codes
+
+    def test_platform_admin_has_platform_permissions(self, db_session: Session):
+        seed_identity(db_session)
+        role = db_session.scalar(
+            select(Role).where(Role.code == "platform-admin")
+        )
+        assert role is not None
+        assert role.scope == "platform"
+        assert role.tenant_id is None
+
+        rps = db_session.scalars(
+            select(RolePermission).where(RolePermission.role_id == role.id)
+        ).all()
+        bound_codes = {
+            db_session.scalar(
+                select(Permission.code).where(Permission.id == rp.permission_id)
+            )
+            for rp in rps
+        }
+        assert bound_codes == _PLATFORM_ADMIN_PERMISSIONS
+
+    def test_tenant_admin_has_tenant_permissions(self, db_session: Session):
+        seed_identity(db_session)
+        role = db_session.scalar(
+            select(Role).where(Role.code == "tenant-admin")
+        )
+        assert role is not None
+        assert role.scope == "tenant"
+        assert role.tenant_id is None
+
+        rps = db_session.scalars(
+            select(RolePermission).where(RolePermission.role_id == role.id)
+        ).all()
+        bound_codes = {
+            db_session.scalar(
+                select(Permission.code).where(Permission.id == rp.permission_id)
+            )
+            for rp in rps
+        }
+        assert bound_codes == _TENANT_ADMIN_PERMISSIONS
+
+    def test_creates_supply_module_access(self, db_session: Session):
+        seed_identity(db_session)
+        access = db_session.scalar(
+            select(TenantModuleAccess).where(
+                TenantModuleAccess.tenant_id == DEFAULT_TENANT_ID,
+                TenantModuleAccess.module_code == "supply",
+            )
+        )
+        assert access is not None
+        assert access.enabled is True
+
+    def test_app_clients_are_idempotent(self, db_session: Session):
+        seed_identity(db_session)
+        seed_identity(db_session)
+        count = db_session.scalar(select(func.count(AppClient.id)))
+        assert count == 5

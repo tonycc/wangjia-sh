@@ -6,7 +6,6 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.core.security import get_current_user_id
 from app.db.session import get_db_session
-from app.domains.admin.config_service import get_effective_daily_free_quota
 from app.domains.quotas.schemas import QuotaSummary
 from app.domains.quotas.service import QuotaService
 from app.domains.users.service import UserNotFoundError
@@ -20,7 +19,7 @@ def get_quota_service(
 ) -> QuotaService:
     return QuotaService(
         db_session=db_session,
-        daily_limit=get_effective_daily_free_quota(db_session, settings),
+        daily_limit=settings.daily_free_quota,
     )
 
 

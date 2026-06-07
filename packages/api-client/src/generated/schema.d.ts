@@ -38,6 +38,280 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Login */
+        post: operations["login_api_v1_auth_login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh */
+        post: operations["refresh_api_v1_auth_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Logout */
+        post: operations["logout_api_v1_auth_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/select-tenant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Select Tenant */
+        post: operations["select_tenant_api_v1_auth_select_tenant_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/switch-entry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Switch Entry */
+        post: operations["switch_entry_api_v1_auth_switch_entry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Me */
+        get: operations["get_me_api_v1_identity_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/me/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List My Sessions */
+        get: operations["list_my_sessions_api_v1_identity_me_sessions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/me/sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke My Session */
+        delete: operations["revoke_my_session_api_v1_identity_me_sessions__session_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/tenants/{tenant_id}/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Tenant Member Sessions */
+        get: operations["list_tenant_member_sessions_api_v1_identity_tenants__tenant_id__sessions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/tenants/{tenant_id}/sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke Tenant Member Session */
+        delete: operations["revoke_tenant_member_session_api_v1_identity_tenants__tenant_id__sessions__session_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/tenants/{tenant_id}/modules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Tenant Modules */
+        get: operations["get_tenant_modules_api_v1_identity_tenants__tenant_id__modules_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/tenants/{tenant_id}/modules/{module_code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Tenant Module */
+        put: operations["set_tenant_module_api_v1_identity_tenants__tenant_id__modules__module_code__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/tenants/{tenant_id}/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Tenant Roles */
+        get: operations["list_tenant_roles_api_v1_identity_tenants__tenant_id__roles_get"];
+        put?: never;
+        /** Create Tenant Role */
+        post: operations["create_tenant_role_api_v1_identity_tenants__tenant_id__roles_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/tenants/{tenant_id}/roles/{role_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Tenant Role */
+        delete: operations["delete_tenant_role_api_v1_identity_tenants__tenant_id__roles__role_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Tenant Role */
+        patch: operations["update_tenant_role_api_v1_identity_tenants__tenant_id__roles__role_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/identity/tenants/{tenant_id}/memberships": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Tenant Members */
+        get: operations["list_tenant_members_api_v1_identity_tenants__tenant_id__memberships_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/tenants/{tenant_id}/memberships/{member_id}/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Member Roles */
+        put: operations["set_member_roles_api_v1_identity_tenants__tenant_id__memberships__member_id__roles_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/wechat-login": {
         parameters: {
             query?: never;
@@ -66,40 +340,6 @@ export interface paths {
         put?: never;
         /** Bind Wechat Phone */
         post: operations["bind_wechat_phone_api_v1_users_me_phone_wechat_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/users": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Admin Users */
-        get: operations["list_admin_users_api_v1_admin_users_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/users/{user_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Admin User */
-        get: operations["get_admin_user_api_v1_admin_users__user_id__get"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -174,23 +414,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/style-templates/{template_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Update Style Template */
-        patch: operations["update_style_template_api_v1_admin_style_templates__template_id__patch"];
-        trace?: never;
-    };
     "/api/v1/render-jobs": {
         parameters: {
             query?: never;
@@ -242,57 +465,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/render-jobs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Admin Render Jobs */
-        get: operations["list_admin_render_jobs_api_v1_admin_render_jobs_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/render-jobs/{job_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Admin Render Job */
-        get: operations["get_admin_render_job_api_v1_admin_render_jobs__job_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/render-scenes/{scene_id}/retry": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Retry Render Scene */
-        post: operations["retry_render_scene_api_v1_admin_render_scenes__scene_id__retry_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/render-jobs/{job_id}/leads": {
         parameters: {
             query?: never;
@@ -310,366 +482,10 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/leads": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Admin Leads */
-        get: operations["list_admin_leads_api_v1_admin_leads_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/leads/{lead_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Admin Lead */
-        get: operations["get_admin_lead_api_v1_admin_leads__lead_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Update Admin Lead */
-        patch: operations["update_admin_lead_api_v1_admin_leads__lead_id__patch"];
-        trace?: never;
-    };
-    "/api/v1/admin/auth/login": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Login Admin Route */
-        post: operations["login_admin_route_api_v1_admin_auth_login_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/auth/me": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Current Admin Route */
-        get: operations["get_current_admin_route_api_v1_admin_auth_me_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/dashboard/summary": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Admin Dashboard Summary */
-        get: operations["get_admin_dashboard_summary_api_v1_admin_dashboard_summary_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/config/quota": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Admin Quota Config */
-        get: operations["get_admin_quota_config_api_v1_admin_config_quota_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Update Admin Quota Config */
-        patch: operations["update_admin_quota_config_api_v1_admin_config_quota_patch"];
-        trace?: never;
-    };
-    "/api/v1/admin/config/rendering": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Admin Rendering Config */
-        get: operations["get_admin_rendering_config_api_v1_admin_config_rendering_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Update Admin Rendering Config */
-        patch: operations["update_admin_rendering_config_api_v1_admin_config_rendering_patch"];
-        trace?: never;
-    };
-    "/api/v1/admin/config/feature-flags": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Admin Feature Flags Config */
-        get: operations["get_admin_feature_flags_config_api_v1_admin_config_feature_flags_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Update Admin Feature Flags Config */
-        patch: operations["update_admin_feature_flags_config_api_v1_admin_config_feature_flags_patch"];
-        trace?: never;
-    };
-    "/api/v1/admin/config/ai-providers": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Admin Ai Provider Config */
-        get: operations["get_admin_ai_provider_config_api_v1_admin_config_ai_providers_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Update Admin Ai Provider Config */
-        patch: operations["update_admin_ai_provider_config_api_v1_admin_config_ai_providers_patch"];
-        trace?: never;
-    };
-    "/api/v1/admin/config/ai-providers/test": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Test Admin Ai Provider Config */
-        post: operations["test_admin_ai_provider_config_api_v1_admin_config_ai_providers_test_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/config/kujiale": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Admin Kujiale Config */
-        get: operations["get_admin_kujiale_config_api_v1_admin_config_kujiale_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Update Admin Kujiale Config */
-        patch: operations["update_admin_kujiale_config_api_v1_admin_config_kujiale_patch"];
-        trace?: never;
-    };
-    "/api/v1/admin/config/kujiale/test": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Test Admin Kujiale Config */
-        post: operations["test_admin_kujiale_config_api_v1_admin_config_kujiale_test_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** AdminAiProviderConfig */
-        AdminAiProviderConfig: {
-            /**
-             * Ai Renderer Mode
-             * @constant
-             */
-            ai_renderer_mode: "openai";
-            /** Openai Base Url */
-            openai_base_url: string;
-            /** Openai Image Model */
-            openai_image_model: string;
-            /** Openai Image Size */
-            openai_image_size: string;
-            /** Openai Image Quality */
-            openai_image_quality: string;
-            /**
-             * Openai Image Output Format
-             * @enum {string}
-             */
-            openai_image_output_format: "jpeg" | "png" | "webp";
-            /** Openai Request Timeout Seconds */
-            openai_request_timeout_seconds: number;
-            /** Api Key Configured */
-            api_key_configured: boolean;
-        };
-        /** AdminDashboardApiHealth */
-        AdminDashboardApiHealth: {
-            /**
-             * Status
-             * @default ok
-             * @constant
-             */
-            status: "ok";
-            /**
-             * Message
-             * @default 后端聚合指标可用
-             */
-            message: string;
-        };
-        /** AdminDashboardLeadCounts */
-        AdminDashboardLeadCounts: {
-            /**
-             * Total
-             * @default 0
-             */
-            total: number;
-            /** By Status */
-            by_status?: {
-                [key: string]: number;
-            };
-        };
-        /** AdminDashboardSummary */
-        AdminDashboardSummary: {
-            /** Task Counts */
-            task_counts?: {
-                [key: string]: number;
-            };
-            /**
-             * Failed Scene Count
-             * @default 0
-             */
-            failed_scene_count: number;
-            lead_counts?: components["schemas"]["AdminDashboardLeadCounts"];
-            /**
-             * Enabled Style Count
-             * @default 0
-             */
-            enabled_style_count: number;
-            api_health?: components["schemas"]["AdminDashboardApiHealth"];
-            /** Recent Render Jobs */
-            recent_render_jobs?: components["schemas"]["RenderJobListItem"][];
-            /** Recent Leads */
-            recent_leads?: components["schemas"]["ConsultLead"][];
-        };
-        /** AdminFeatureFlagsConfig */
-        AdminFeatureFlagsConfig: {
-            /** Consult Lead Enabled */
-            consult_lead_enabled: boolean;
-            /** Render Retry Enabled */
-            render_retry_enabled: boolean;
-            /** Wechat Subscribe Message Enabled */
-            wechat_subscribe_message_enabled: boolean;
-        };
-        /** AdminKujialeConfig */
-        AdminKujialeConfig: {
-            /**
-             * Kujiale Mode
-             * @enum {string}
-             */
-            kujiale_mode: "mock" | "real";
-            /** App Key Configured */
-            app_key_configured: boolean;
-            /** App Secret Configured */
-            app_secret_configured: boolean;
-        };
-        /** AdminLoginRequest */
-        AdminLoginRequest: {
-            /** Username */
-            username: string;
-            /** Password */
-            password: string;
-        };
-        /** AdminLoginResponse */
-        AdminLoginResponse: {
-            admin: components["schemas"]["CurrentAdmin"];
-            /** Session Token */
-            session_token: string;
-        };
-        /** AdminQuotaConfig */
-        AdminQuotaConfig: {
-            /** Daily Free Quota */
-            daily_free_quota: number;
-        };
-        /** AdminRenderingConfig */
-        AdminRenderingConfig: {
-            /**
-             * Render Job Queue Backend
-             * @constant
-             */
-            render_job_queue_backend: "celery";
-            /**
-             * Ai Renderer Mode
-             * @constant
-             */
-            ai_renderer_mode: "openai";
-            /** Render Job Expire After Minutes */
-            render_job_expire_after_minutes: number;
-            /** Render Job Expiry Check Interval Seconds */
-            render_job_expiry_check_interval_seconds: number;
-        };
-        /** AdminUserDetail */
-        AdminUserDetail: {
-            /** Id */
-            id: string;
-            /** Openid */
-            openid: string;
-            /** Phone */
-            phone?: string | null;
-            /** Phone Bound */
-            phone_bound: boolean;
-            quota: components["schemas"]["QuotaSummary"];
-            /** Recent Render Jobs */
-            recent_render_jobs?: components["schemas"]["RenderJobListItem"][];
-            /** Recent Leads */
-            recent_leads?: components["schemas"]["ConsultLead"][];
-        };
         /** AuthSession */
         AuthSession: {
             /** User Id */
@@ -681,85 +497,6 @@ export interface components {
              * @default false
              */
             phone_bound: boolean;
-        };
-        /** ConsultLead */
-        ConsultLead: {
-            /** Id */
-            id: string;
-            /** User Id */
-            user_id: string;
-            /** Render Job Id */
-            render_job_id: string;
-            /** Plan Snapshot Id */
-            plan_snapshot_id: string;
-            /** Style Template Id */
-            style_template_id: string;
-            /** Phone */
-            phone: string;
-            /** Contact Name */
-            contact_name: string;
-            /** City */
-            city: string;
-            /** Note */
-            note?: string | null;
-            /**
-             * Status
-             * @default new
-             * @enum {string}
-             */
-            status: "new" | "contacted" | "invalid" | "closed";
-        };
-        /** ConsultLeadDetail */
-        ConsultLeadDetail: {
-            /** Id */
-            id: string;
-            /** User Id */
-            user_id: string;
-            /** Render Job Id */
-            render_job_id: string;
-            /** Plan Snapshot Id */
-            plan_snapshot_id: string;
-            /** Style Template Id */
-            style_template_id: string;
-            /** Phone */
-            phone: string;
-            /** Contact Name */
-            contact_name: string;
-            /** City */
-            city: string;
-            /** Note */
-            note?: string | null;
-            /**
-             * Status
-             * @default new
-             * @enum {string}
-             */
-            status: "new" | "contacted" | "invalid" | "closed";
-            /** Followups */
-            followups?: components["schemas"]["ConsultLeadFollowUp"][];
-        };
-        /** ConsultLeadFollowUp */
-        ConsultLeadFollowUp: {
-            /** Id */
-            id: string;
-            /** Tenant Id */
-            tenant_id: string;
-            /** Lead Id */
-            lead_id: string;
-            /** Operator Id */
-            operator_id: string;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "new" | "contacted" | "invalid" | "closed";
-            /** Note */
-            note?: string | null;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
         };
         /** CreateConsultLeadRequest */
         CreateConsultLeadRequest: {
@@ -784,26 +521,21 @@ export interface components {
             /** Room Name Overrides */
             room_name_overrides?: components["schemas"]["RenderRoomNameOverride"][];
         };
+        /** CreateRoleRequest */
+        CreateRoleRequest: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description?: string | null;
+            /** Permissions */
+            permissions?: string[];
+        };
         /** CreateSnapshotResponse */
         CreateSnapshotResponse: {
             floor_plan_snapshot: components["schemas"]["FloorPlanSnapshot"];
             structure_snapshot: components["schemas"]["StructureSnapshot"];
-        };
-        /** CurrentAdmin */
-        CurrentAdmin: {
-            /** Id */
-            id: string;
-            /** Tenant Id */
-            tenant_id: string;
-            /** Username */
-            username: string;
-            /** Display Name */
-            display_name: string;
-            /**
-             * Role
-             * @enum {string}
-             */
-            role: "read-only" | "customer-service" | "task-ops" | "config-admin" | "super-admin";
         };
         /** CurrentUser */
         CurrentUser: {
@@ -855,17 +587,107 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
-        /** ProviderConnectionTestResult */
-        ProviderConnectionTestResult: {
+        /** LoginRequest */
+        LoginRequest: {
+            /** Username */
+            username: string;
+            /** Password */
+            password: string;
+            /** Client Id */
+            client_id: string;
+            /** Tenant Id */
+            tenant_id?: string | null;
+        };
+        /** LoginResponse */
+        LoginResponse: {
+            /** Access Token */
+            access_token: string;
+            /** Refresh Token */
+            refresh_token: string;
+            /** Expires In */
+            expires_in: number;
+            subject: components["schemas"]["TokenSubject"];
+        };
+        /** MeResponse */
+        MeResponse: {
+            /** Identity User Id */
+            identity_user_id: string;
+            /** Username */
+            username?: string | null;
+            /** Display Name */
+            display_name?: string | null;
+            /** Subject Scope */
+            subject_scope: string;
+            tenant?: components["schemas"]["TenantInfo"] | null;
+            membership?: components["schemas"]["MembershipInfo"] | null;
+            /** Client Id */
+            client_id: string;
+            /** Client Type */
+            client_type: string;
+            /** Roles */
+            roles?: string[];
+            /** Permissions */
+            permissions?: string[];
+            /** Modules Enabled */
+            modules_enabled?: string[];
+            /** Session Id */
+            session_id: string;
             /**
-             * Provider
-             * @enum {string}
+             * Session Expires At
+             * Format: date-time
              */
-            provider: "ai_providers" | "kujiale";
-            /** Success */
-            success: boolean;
-            /** Message */
-            message: string;
+            session_expires_at: string;
+        };
+        /** MemberInfo */
+        MemberInfo: {
+            /** Membership Id */
+            membership_id: string;
+            /** Identity User Id */
+            identity_user_id: string;
+            /** Display Name */
+            display_name?: string | null;
+            /** Email */
+            email: string;
+            /** Status */
+            status: string;
+            /** Roles */
+            roles?: string[];
+            /**
+             * Joined At
+             * Format: date-time
+             */
+            joined_at: string;
+        };
+        /** MembershipInfo */
+        MembershipInfo: {
+            /** Id */
+            id: string;
+            /**
+             * Joined At
+             * Format: date-time
+             */
+            joined_at: string;
+        };
+        /** MembershipsResponse */
+        MembershipsResponse: {
+            /** Members */
+            members: components["schemas"]["MemberInfo"][];
+        };
+        /** ModuleAccessItem */
+        ModuleAccessItem: {
+            /** Module Code */
+            module_code: string;
+            /** Enabled */
+            enabled: boolean;
+            /** Enabled At */
+            enabled_at?: string | null;
+            /** Disabled At */
+            disabled_at?: string | null;
+        };
+        /** ModuleAccessListResponse */
+        ModuleAccessListResponse: {
+            /** Modules */
+            modules: components["schemas"]["ModuleAccessItem"][];
         };
         /** QuotaSummary */
         QuotaSummary: {
@@ -875,6 +697,11 @@ export interface components {
             used: number;
             /** Remaining */
             remaining: number;
+        };
+        /** RefreshRequest */
+        RefreshRequest: {
+            /** Refresh Token */
+            refresh_token: string;
         };
         /** RenderAsset */
         RenderAsset: {
@@ -975,13 +802,73 @@ export interface components {
          * @enum {string}
          */
         RenderSceneStatus: "PENDING" | "RENDERING" | "SUCCEEDED" | "FAILED";
-        /** RetryRenderSceneResponse */
-        RetryRenderSceneResponse: {
-            /** Scene Id */
-            scene_id: string;
-            status: components["schemas"]["RenderSceneStatus"];
-            /** Retry Count */
-            retry_count: number;
+        /** RoleListResponse */
+        RoleListResponse: {
+            /** Roles */
+            roles: components["schemas"]["RoleResponse"][];
+        };
+        /** RoleResponse */
+        RoleResponse: {
+            /** Id */
+            id: string;
+            /** Code */
+            code: string;
+            /** Scope */
+            scope: string;
+            /** Name */
+            name: string;
+            /** Is System */
+            is_system: boolean;
+            /** Tenant Id */
+            tenant_id?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Permissions */
+            permissions?: string[];
+        };
+        /** SelectTenantRequest */
+        SelectTenantRequest: {
+            /** Tenant Id */
+            tenant_id: string;
+        };
+        /** SessionItem */
+        SessionItem: {
+            /** Id */
+            id: string;
+            /** Client Id */
+            client_id: string;
+            /** Client Type */
+            client_type: string;
+            /** Device Label */
+            device_label?: string | null;
+            /** User Agent */
+            user_agent?: string | null;
+            /** Ip Address */
+            ip_address?: string | null;
+            /**
+             * Issued At
+             * Format: date-time
+             */
+            issued_at: string;
+            /**
+             * Last Seen At
+             * Format: date-time
+             */
+            last_seen_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Is Current */
+            is_current: boolean;
+            /** Revoked At */
+            revoked_at?: string | null;
+        };
+        /** SessionsResponse */
+        SessionsResponse: {
+            /** Sessions */
+            sessions: components["schemas"]["SessionItem"][];
         };
         /** StructureSnapshot */
         StructureSnapshot: {
@@ -1061,78 +948,57 @@ export interface components {
              */
             duplicated: boolean;
         };
-        /** UpdateAdminAiProviderConfigRequest */
-        UpdateAdminAiProviderConfigRequest: {
-            /** Ai Renderer Mode */
-            ai_renderer_mode?: "openai" | null;
-            /** Openai Base Url */
-            openai_base_url?: string | null;
-            /** Openai Image Model */
-            openai_image_model?: string | null;
-            /** Openai Image Size */
-            openai_image_size?: string | null;
-            /** Openai Image Quality */
-            openai_image_quality?: string | null;
-            /** Openai Image Output Format */
-            openai_image_output_format?: ("jpeg" | "png" | "webp") | null;
-            /** Openai Request Timeout Seconds */
-            openai_request_timeout_seconds?: number | null;
-            /** Api Key */
-            api_key?: string | null;
+        /** SwitchEntryRequest */
+        SwitchEntryRequest: {
+            /** Target Client Id */
+            target_client_id: string;
+            /** Target Tenant Id */
+            target_tenant_id?: string | null;
         };
-        /** UpdateAdminFeatureFlagsConfigRequest */
-        UpdateAdminFeatureFlagsConfigRequest: {
-            /** Consult Lead Enabled */
-            consult_lead_enabled?: boolean | null;
-            /** Render Retry Enabled */
-            render_retry_enabled?: boolean | null;
-            /** Wechat Subscribe Message Enabled */
-            wechat_subscribe_message_enabled?: boolean | null;
+        /** TenantInfo */
+        TenantInfo: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Code */
+            code: string;
         };
-        /** UpdateAdminKujialeConfigRequest */
-        UpdateAdminKujialeConfigRequest: {
-            /** Kujiale Mode */
-            kujiale_mode?: ("mock" | "real") | null;
-            /** App Key */
-            app_key?: string | null;
-            /** App Secret */
-            app_secret?: string | null;
+        /** TokenSubject */
+        TokenSubject: {
+            /** Identity User Id */
+            identity_user_id: string;
+            /** Tenant Id */
+            tenant_id?: string | null;
+            /** Membership Id */
+            membership_id?: string | null;
+            /** Subject Scope */
+            subject_scope: string;
+            /** Client Id */
+            client_id: string;
+            /** Roles */
+            roles?: string[];
+            /** Permissions */
+            permissions?: string[];
         };
-        /** UpdateAdminQuotaConfigRequest */
-        UpdateAdminQuotaConfigRequest: {
-            /** Daily Free Quota */
-            daily_free_quota: number;
+        /** UpdateMemberRolesRequest */
+        UpdateMemberRolesRequest: {
+            /** Role Ids */
+            role_ids: string[];
         };
-        /** UpdateAdminRenderingConfigRequest */
-        UpdateAdminRenderingConfigRequest: {
-            /** Render Job Queue Backend */
-            render_job_queue_backend?: "celery" | null;
-            /** Ai Renderer Mode */
-            ai_renderer_mode?: "openai" | null;
-            /** Render Job Expire After Minutes */
-            render_job_expire_after_minutes?: number | null;
-            /** Render Job Expiry Check Interval Seconds */
-            render_job_expiry_check_interval_seconds?: number | null;
+        /** UpdateModuleAccessRequest */
+        UpdateModuleAccessRequest: {
+            /** Enabled */
+            enabled: boolean;
         };
-        /** UpdateConsultLeadRequest */
-        UpdateConsultLeadRequest: {
-            /** Status */
-            status?: ("new" | "contacted" | "invalid" | "closed") | null;
-            /** Follow Up Note */
-            follow_up_note?: string | null;
-        };
-        /** UpdateStyleTemplateRequest */
-        UpdateStyleTemplateRequest: {
+        /** UpdateRoleRequest */
+        UpdateRoleRequest: {
             /** Name */
             name?: string | null;
             /** Description */
             description?: string | null;
-            /** Enabled */
-            enabled?: boolean | null;
-            /** Prompt Config */
-            prompt_config?: {
-                [key: string]: unknown;
-            } | null;
+            /** Permissions */
+            permissions?: string[] | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -1216,6 +1082,613 @@ export interface operations {
             };
         };
     };
+    login_api_v1_auth_login_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_api_v1_auth_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefreshRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    logout_api_v1_auth_logout_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    select_tenant_api_v1_auth_select_tenant_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelectTenantRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    switch_entry_api_v1_auth_switch_entry_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwitchEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_me_api_v1_identity_me_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_my_sessions_api_v1_identity_me_sessions_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_my_session_api_v1_identity_me_sessions__session_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tenant_member_sessions_api_v1_identity_tenants__tenant_id__sessions_get: {
+        parameters: {
+            query: {
+                member_id: string;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_tenant_member_session_api_v1_identity_tenants__tenant_id__sessions__session_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                tenant_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_tenant_modules_api_v1_identity_tenants__tenant_id__modules_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModuleAccessListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_tenant_module_api_v1_identity_tenants__tenant_id__modules__module_code__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                tenant_id: string;
+                module_code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateModuleAccessRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModuleAccessItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tenant_roles_api_v1_identity_tenants__tenant_id__roles_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_tenant_role_api_v1_identity_tenants__tenant_id__roles_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_tenant_role_api_v1_identity_tenants__tenant_id__roles__role_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                tenant_id: string;
+                role_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_tenant_role_api_v1_identity_tenants__tenant_id__roles__role_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                tenant_id: string;
+                role_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tenant_members_api_v1_identity_tenants__tenant_id__memberships_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MembershipsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_member_roles_api_v1_identity_tenants__tenant_id__memberships__member_id__roles_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                tenant_id: string;
+                member_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMemberRolesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     wechat_login_api_v1_auth_wechat_login_post: {
         parameters: {
             query?: never;
@@ -1271,70 +1744,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CurrentUser"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_admin_users_api_v1_admin_users_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CurrentUser"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_admin_user_api_v1_admin_users__user_id__get: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path: {
-                user_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminUserDetail"];
                 };
             };
             /** @description Validation Error */
@@ -1463,43 +1872,6 @@ export interface operations {
             };
         };
     };
-    update_style_template_api_v1_admin_style_templates__template_id__patch: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path: {
-                template_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateStyleTemplateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StyleTemplate"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     create_render_job_api_v1_render_jobs_post: {
         parameters: {
             query?: never;
@@ -1602,103 +1974,6 @@ export interface operations {
             };
         };
     };
-    list_admin_render_jobs_api_v1_admin_render_jobs_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RenderJob"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_admin_render_job_api_v1_admin_render_jobs__job_id__get: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path: {
-                job_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RenderJob"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    retry_render_scene_api_v1_admin_render_scenes__scene_id__retry_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path: {
-                scene_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RetryRenderSceneResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     create_consult_lead_api_v1_render_jobs__job_id__leads_post: {
         parameters: {
             query?: never;
@@ -1723,599 +1998,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SubmitConsultLeadResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_admin_leads_api_v1_admin_leads_get: {
-        parameters: {
-            query?: {
-                status?: string | null;
-                date_from?: string | null;
-                date_to?: string | null;
-                style_template_id?: string | null;
-            };
-            header?: {
-                Authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ConsultLead"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_admin_lead_api_v1_admin_leads__lead_id__get: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path: {
-                lead_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ConsultLeadDetail"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_admin_lead_api_v1_admin_leads__lead_id__patch: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path: {
-                lead_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateConsultLeadRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ConsultLeadDetail"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    login_admin_route_api_v1_admin_auth_login_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AdminLoginRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminLoginResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_current_admin_route_api_v1_admin_auth_me_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CurrentAdmin"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_admin_dashboard_summary_api_v1_admin_dashboard_summary_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminDashboardSummary"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_admin_quota_config_api_v1_admin_config_quota_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminQuotaConfig"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_admin_quota_config_api_v1_admin_config_quota_patch: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateAdminQuotaConfigRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminQuotaConfig"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_admin_rendering_config_api_v1_admin_config_rendering_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminRenderingConfig"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_admin_rendering_config_api_v1_admin_config_rendering_patch: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateAdminRenderingConfigRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminRenderingConfig"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_admin_feature_flags_config_api_v1_admin_config_feature_flags_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminFeatureFlagsConfig"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_admin_feature_flags_config_api_v1_admin_config_feature_flags_patch: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateAdminFeatureFlagsConfigRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminFeatureFlagsConfig"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_admin_ai_provider_config_api_v1_admin_config_ai_providers_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminAiProviderConfig"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_admin_ai_provider_config_api_v1_admin_config_ai_providers_patch: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateAdminAiProviderConfigRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminAiProviderConfig"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    test_admin_ai_provider_config_api_v1_admin_config_ai_providers_test_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProviderConnectionTestResult"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_admin_kujiale_config_api_v1_admin_config_kujiale_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminKujialeConfig"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_admin_kujiale_config_api_v1_admin_config_kujiale_patch: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateAdminKujialeConfigRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminKujialeConfig"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    test_admin_kujiale_config_api_v1_admin_config_kujiale_test_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProviderConnectionTestResult"];
                 };
             };
             /** @description Validation Error */

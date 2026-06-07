@@ -2,7 +2,7 @@
 
 > **Agent 执行要求:** REQUIRED SUB-SKILL: 使用 `superpowers:subagent-driven-development`(推荐)或 `superpowers:executing-plans` 按任务逐项实施本计划。步骤使用 checkbox(`- [ ]`)跟踪状态。
 
-状态: 未开始
+状态: 已完成
 
 **目标:** 在 supply-web 入口内提供租户管理员可用的角色与成员授权页面,让 Phase 1 开始前可以在租户内创建材料管理员、算量员等业务角色并绑定给成员。
 

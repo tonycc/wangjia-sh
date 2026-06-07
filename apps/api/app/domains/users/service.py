@@ -8,7 +8,6 @@ from app.core.config import get_settings
 from app.core.privacy import hash_phone, mask_phone
 from app.core.security import create_session_token
 from app.db import models as db_models
-from app.domains.admin.config_service import get_effective_daily_free_quota
 from app.domains.floorplans.schemas import FloorPlanSnapshot
 from app.domains.leads.schemas import ConsultLead
 from app.domains.quotas.schemas import QuotaSummary
@@ -52,7 +51,7 @@ class UserService:
         settings = get_settings()
         quota = self._get_today_quota(
             user_id,
-            get_effective_daily_free_quota(self.db_session, settings),
+            settings.daily_free_quota,
         )
         jobs = self.db_session.scalars(
             select(db_models.RenderJob)

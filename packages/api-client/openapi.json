@@ -47,6 +47,1053 @@
         }
       }
     },
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": [
+          "auth-identity"
+        ],
+        "summary": "Login",
+        "operationId": "login_api_v1_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "tags": [
+          "auth-identity"
+        ],
+        "summary": "Refresh",
+        "operationId": "refresh_api_v1_auth_refresh_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "tags": [
+          "auth-identity"
+        ],
+        "summary": "Logout",
+        "operationId": "logout_api_v1_auth_logout_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/select-tenant": {
+      "post": {
+        "tags": [
+          "auth-identity"
+        ],
+        "summary": "Select Tenant",
+        "operationId": "select_tenant_api_v1_auth_select_tenant_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelectTenantRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/switch-entry": {
+      "post": {
+        "tags": [
+          "auth-identity"
+        ],
+        "summary": "Switch Entry",
+        "operationId": "switch_entry_api_v1_auth_switch_entry_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwitchEntryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/identity/me": {
+      "get": {
+        "tags": [
+          "auth-identity"
+        ],
+        "summary": "Get Me",
+        "operationId": "get_me_api_v1_identity_me_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/identity/me/sessions": {
+      "get": {
+        "tags": [
+          "auth-identity"
+        ],
+        "summary": "List My Sessions",
+        "operationId": "list_my_sessions_api_v1_identity_me_sessions_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/identity/me/sessions/{session_id}": {
+      "delete": {
+        "tags": [
+          "auth-identity"
+        ],
+        "summary": "Revoke My Session",
+        "operationId": "revoke_my_session_api_v1_identity_me_sessions__session_id__delete",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/identity/tenants/{tenant_id}/sessions": {
+      "get": {
+        "tags": [
+          "auth-identity"
+        ],
+        "summary": "List Tenant Member Sessions",
+        "operationId": "list_tenant_member_sessions_api_v1_identity_tenants__tenant_id__sessions_get",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "member_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Member Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/identity/tenants/{tenant_id}/sessions/{session_id}": {
+      "delete": {
+        "tags": [
+          "auth-identity"
+        ],
+        "summary": "Revoke Tenant Member Session",
+        "operationId": "revoke_tenant_member_session_api_v1_identity_tenants__tenant_id__sessions__session_id__delete",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/identity/tenants/{tenant_id}/modules": {
+      "get": {
+        "tags": [
+          "auth-identity"
+        ],
+        "summary": "Get Tenant Modules",
+        "operationId": "get_tenant_modules_api_v1_identity_tenants__tenant_id__modules_get",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleAccessListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/identity/tenants/{tenant_id}/modules/{module_code}": {
+      "put": {
+        "tags": [
+          "auth-identity"
+        ],
+        "summary": "Set Tenant Module",
+        "operationId": "set_tenant_module_api_v1_identity_tenants__tenant_id__modules__module_code__put",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "module_code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Module Code"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateModuleAccessRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleAccessItem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/identity/tenants/{tenant_id}/roles": {
+      "get": {
+        "tags": [
+          "auth-identity"
+        ],
+        "summary": "List Tenant Roles",
+        "operationId": "list_tenant_roles_api_v1_identity_tenants__tenant_id__roles_get",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "auth-identity"
+        ],
+        "summary": "Create Tenant Role",
+        "operationId": "create_tenant_role_api_v1_identity_tenants__tenant_id__roles_post",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRoleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/identity/tenants/{tenant_id}/roles/{role_id}": {
+      "patch": {
+        "tags": [
+          "auth-identity"
+        ],
+        "summary": "Update Tenant Role",
+        "operationId": "update_tenant_role_api_v1_identity_tenants__tenant_id__roles__role_id__patch",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "role_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Role Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRoleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "auth-identity"
+        ],
+        "summary": "Delete Tenant Role",
+        "operationId": "delete_tenant_role_api_v1_identity_tenants__tenant_id__roles__role_id__delete",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "role_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Role Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/identity/tenants/{tenant_id}/memberships": {
+      "get": {
+        "tags": [
+          "auth-identity"
+        ],
+        "summary": "List Tenant Members",
+        "operationId": "list_tenant_members_api_v1_identity_tenants__tenant_id__memberships_get",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MembershipsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/identity/tenants/{tenant_id}/memberships/{member_id}/roles": {
+      "put": {
+        "tags": [
+          "auth-identity"
+        ],
+        "summary": "Set Member Roles",
+        "operationId": "set_member_roles_api_v1_identity_tenants__tenant_id__memberships__member_id__roles_put",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "member_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Member Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMemberRolesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberInfo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/wechat-login": {
       "post": {
         "tags": [
@@ -130,117 +1177,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CurrentUser"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/admin/users": {
-      "get": {
-        "tags": [
-          "users"
-        ],
-        "summary": "List Admin Users",
-        "operationId": "list_admin_users_api_v1_admin_users_get",
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/CurrentUser"
-                  },
-                  "title": "Response List Admin Users Api V1 Admin Users Get"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/admin/users/{user_id}": {
-      "get": {
-        "tags": [
-          "users"
-        ],
-        "summary": "Get Admin User",
-        "operationId": "get_admin_user_api_v1_admin_users__user_id__get",
-        "parameters": [
-          {
-            "name": "user_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "User Id"
-            }
-          },
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminUserDetail"
                 }
               }
             }
@@ -440,74 +1376,6 @@
                   },
                   "type": "array",
                   "title": "Response List Style Templates Api V1 Style Templates Get"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/admin/style-templates/{template_id}": {
-      "patch": {
-        "tags": [
-          "styles"
-        ],
-        "summary": "Update Style Template",
-        "operationId": "update_style_template_api_v1_admin_style_templates__template_id__patch",
-        "parameters": [
-          {
-            "name": "template_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Template Id"
-            }
-          },
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateStyleTemplateRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StyleTemplate"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -718,175 +1586,6 @@
         }
       }
     },
-    "/api/v1/admin/render-jobs": {
-      "get": {
-        "tags": [
-          "rendering"
-        ],
-        "summary": "List Admin Render Jobs",
-        "operationId": "list_admin_render_jobs_api_v1_admin_render_jobs_get",
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/RenderJob"
-                  },
-                  "title": "Response List Admin Render Jobs Api V1 Admin Render Jobs Get"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/admin/render-jobs/{job_id}": {
-      "get": {
-        "tags": [
-          "rendering"
-        ],
-        "summary": "Get Admin Render Job",
-        "operationId": "get_admin_render_job_api_v1_admin_render_jobs__job_id__get",
-        "parameters": [
-          {
-            "name": "job_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Job Id"
-            }
-          },
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RenderJob"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/admin/render-scenes/{scene_id}/retry": {
-      "post": {
-        "tags": [
-          "rendering"
-        ],
-        "summary": "Retry Render Scene",
-        "operationId": "retry_render_scene_api_v1_admin_render_scenes__scene_id__retry_post",
-        "parameters": [
-          {
-            "name": "scene_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Scene Id"
-            }
-          },
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RetryRenderSceneResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/render-jobs/{job_id}/leads": {
       "post": {
         "tags": [
@@ -954,1355 +1653,10 @@
           }
         }
       }
-    },
-    "/api/v1/admin/leads": {
-      "get": {
-        "tags": [
-          "leads"
-        ],
-        "summary": "List Admin Leads",
-        "operationId": "list_admin_leads_api_v1_admin_leads_get",
-        "parameters": [
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Status"
-            }
-          },
-          {
-            "name": "date_from",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "date"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Date From"
-            }
-          },
-          {
-            "name": "date_to",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "date"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Date To"
-            }
-          },
-          {
-            "name": "style_template_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Style Template Id"
-            }
-          },
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ConsultLead"
-                  },
-                  "title": "Response List Admin Leads Api V1 Admin Leads Get"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/admin/leads/{lead_id}": {
-      "get": {
-        "tags": [
-          "leads"
-        ],
-        "summary": "Get Admin Lead",
-        "operationId": "get_admin_lead_api_v1_admin_leads__lead_id__get",
-        "parameters": [
-          {
-            "name": "lead_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Lead Id"
-            }
-          },
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConsultLeadDetail"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "patch": {
-        "tags": [
-          "leads"
-        ],
-        "summary": "Update Admin Lead",
-        "operationId": "update_admin_lead_api_v1_admin_leads__lead_id__patch",
-        "parameters": [
-          {
-            "name": "lead_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Lead Id"
-            }
-          },
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateConsultLeadRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConsultLeadDetail"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/admin/auth/login": {
-      "post": {
-        "tags": [
-          "admin"
-        ],
-        "summary": "Login Admin Route",
-        "operationId": "login_admin_route_api_v1_admin_auth_login_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdminLoginRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminLoginResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/admin/auth/me": {
-      "get": {
-        "tags": [
-          "admin"
-        ],
-        "summary": "Get Current Admin Route",
-        "operationId": "get_current_admin_route_api_v1_admin_auth_me_get",
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CurrentAdmin"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/admin/dashboard/summary": {
-      "get": {
-        "tags": [
-          "admin"
-        ],
-        "summary": "Get Admin Dashboard Summary",
-        "operationId": "get_admin_dashboard_summary_api_v1_admin_dashboard_summary_get",
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminDashboardSummary"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/admin/config/quota": {
-      "get": {
-        "tags": [
-          "admin"
-        ],
-        "summary": "Get Admin Quota Config",
-        "operationId": "get_admin_quota_config_api_v1_admin_config_quota_get",
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminQuotaConfig"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "patch": {
-        "tags": [
-          "admin"
-        ],
-        "summary": "Update Admin Quota Config",
-        "operationId": "update_admin_quota_config_api_v1_admin_config_quota_patch",
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateAdminQuotaConfigRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminQuotaConfig"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/admin/config/rendering": {
-      "get": {
-        "tags": [
-          "admin"
-        ],
-        "summary": "Get Admin Rendering Config",
-        "operationId": "get_admin_rendering_config_api_v1_admin_config_rendering_get",
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminRenderingConfig"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "patch": {
-        "tags": [
-          "admin"
-        ],
-        "summary": "Update Admin Rendering Config",
-        "operationId": "update_admin_rendering_config_api_v1_admin_config_rendering_patch",
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateAdminRenderingConfigRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminRenderingConfig"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/admin/config/feature-flags": {
-      "get": {
-        "tags": [
-          "admin"
-        ],
-        "summary": "Get Admin Feature Flags Config",
-        "operationId": "get_admin_feature_flags_config_api_v1_admin_config_feature_flags_get",
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminFeatureFlagsConfig"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "patch": {
-        "tags": [
-          "admin"
-        ],
-        "summary": "Update Admin Feature Flags Config",
-        "operationId": "update_admin_feature_flags_config_api_v1_admin_config_feature_flags_patch",
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateAdminFeatureFlagsConfigRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminFeatureFlagsConfig"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/admin/config/ai-providers": {
-      "get": {
-        "tags": [
-          "admin"
-        ],
-        "summary": "Get Admin Ai Provider Config",
-        "operationId": "get_admin_ai_provider_config_api_v1_admin_config_ai_providers_get",
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminAiProviderConfig"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "patch": {
-        "tags": [
-          "admin"
-        ],
-        "summary": "Update Admin Ai Provider Config",
-        "operationId": "update_admin_ai_provider_config_api_v1_admin_config_ai_providers_patch",
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateAdminAiProviderConfigRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminAiProviderConfig"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/admin/config/ai-providers/test": {
-      "post": {
-        "tags": [
-          "admin"
-        ],
-        "summary": "Test Admin Ai Provider Config",
-        "operationId": "test_admin_ai_provider_config_api_v1_admin_config_ai_providers_test_post",
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProviderConnectionTestResult"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/admin/config/kujiale": {
-      "get": {
-        "tags": [
-          "admin"
-        ],
-        "summary": "Get Admin Kujiale Config",
-        "operationId": "get_admin_kujiale_config_api_v1_admin_config_kujiale_get",
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminKujialeConfig"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "patch": {
-        "tags": [
-          "admin"
-        ],
-        "summary": "Update Admin Kujiale Config",
-        "operationId": "update_admin_kujiale_config_api_v1_admin_config_kujiale_patch",
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateAdminKujialeConfigRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminKujialeConfig"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/admin/config/kujiale/test": {
-      "post": {
-        "tags": [
-          "admin"
-        ],
-        "summary": "Test Admin Kujiale Config",
-        "operationId": "test_admin_kujiale_config_api_v1_admin_config_kujiale_test_post",
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProviderConnectionTestResult"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
     }
   },
   "components": {
     "schemas": {
-      "AdminAiProviderConfig": {
-        "properties": {
-          "ai_renderer_mode": {
-            "type": "string",
-            "const": "openai",
-            "title": "Ai Renderer Mode"
-          },
-          "openai_base_url": {
-            "type": "string",
-            "title": "Openai Base Url"
-          },
-          "openai_image_model": {
-            "type": "string",
-            "title": "Openai Image Model"
-          },
-          "openai_image_size": {
-            "type": "string",
-            "title": "Openai Image Size"
-          },
-          "openai_image_quality": {
-            "type": "string",
-            "title": "Openai Image Quality"
-          },
-          "openai_image_output_format": {
-            "type": "string",
-            "enum": [
-              "jpeg",
-              "png",
-              "webp"
-            ],
-            "title": "Openai Image Output Format"
-          },
-          "openai_request_timeout_seconds": {
-            "type": "number",
-            "maximum": 600.0,
-            "exclusiveMinimum": 0.0,
-            "title": "Openai Request Timeout Seconds"
-          },
-          "api_key_configured": {
-            "type": "boolean",
-            "title": "Api Key Configured"
-          }
-        },
-        "type": "object",
-        "required": [
-          "ai_renderer_mode",
-          "openai_base_url",
-          "openai_image_model",
-          "openai_image_size",
-          "openai_image_quality",
-          "openai_image_output_format",
-          "openai_request_timeout_seconds",
-          "api_key_configured"
-        ],
-        "title": "AdminAiProviderConfig"
-      },
-      "AdminDashboardApiHealth": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "const": "ok",
-            "title": "Status",
-            "default": "ok"
-          },
-          "message": {
-            "type": "string",
-            "title": "Message",
-            "default": "后端聚合指标可用"
-          }
-        },
-        "type": "object",
-        "title": "AdminDashboardApiHealth"
-      },
-      "AdminDashboardLeadCounts": {
-        "properties": {
-          "total": {
-            "type": "integer",
-            "title": "Total",
-            "default": 0
-          },
-          "by_status": {
-            "additionalProperties": {
-              "type": "integer"
-            },
-            "propertyNames": {
-              "enum": [
-                "new",
-                "contacted",
-                "invalid",
-                "closed"
-              ]
-            },
-            "type": "object",
-            "title": "By Status"
-          }
-        },
-        "type": "object",
-        "title": "AdminDashboardLeadCounts"
-      },
-      "AdminDashboardSummary": {
-        "properties": {
-          "task_counts": {
-            "additionalProperties": {
-              "type": "integer"
-            },
-            "propertyNames": {
-              "$ref": "#/components/schemas/RenderJobStatus"
-            },
-            "type": "object",
-            "title": "Task Counts"
-          },
-          "failed_scene_count": {
-            "type": "integer",
-            "title": "Failed Scene Count",
-            "default": 0
-          },
-          "lead_counts": {
-            "$ref": "#/components/schemas/AdminDashboardLeadCounts"
-          },
-          "enabled_style_count": {
-            "type": "integer",
-            "title": "Enabled Style Count",
-            "default": 0
-          },
-          "api_health": {
-            "$ref": "#/components/schemas/AdminDashboardApiHealth"
-          },
-          "recent_render_jobs": {
-            "items": {
-              "$ref": "#/components/schemas/RenderJobListItem"
-            },
-            "type": "array",
-            "title": "Recent Render Jobs"
-          },
-          "recent_leads": {
-            "items": {
-              "$ref": "#/components/schemas/ConsultLead"
-            },
-            "type": "array",
-            "title": "Recent Leads"
-          }
-        },
-        "type": "object",
-        "title": "AdminDashboardSummary"
-      },
-      "AdminFeatureFlagsConfig": {
-        "properties": {
-          "consult_lead_enabled": {
-            "type": "boolean",
-            "title": "Consult Lead Enabled"
-          },
-          "render_retry_enabled": {
-            "type": "boolean",
-            "title": "Render Retry Enabled"
-          },
-          "wechat_subscribe_message_enabled": {
-            "type": "boolean",
-            "title": "Wechat Subscribe Message Enabled"
-          }
-        },
-        "type": "object",
-        "required": [
-          "consult_lead_enabled",
-          "render_retry_enabled",
-          "wechat_subscribe_message_enabled"
-        ],
-        "title": "AdminFeatureFlagsConfig"
-      },
-      "AdminKujialeConfig": {
-        "properties": {
-          "kujiale_mode": {
-            "type": "string",
-            "enum": [
-              "mock",
-              "real"
-            ],
-            "title": "Kujiale Mode"
-          },
-          "app_key_configured": {
-            "type": "boolean",
-            "title": "App Key Configured"
-          },
-          "app_secret_configured": {
-            "type": "boolean",
-            "title": "App Secret Configured"
-          }
-        },
-        "type": "object",
-        "required": [
-          "kujiale_mode",
-          "app_key_configured",
-          "app_secret_configured"
-        ],
-        "title": "AdminKujialeConfig"
-      },
-      "AdminLoginRequest": {
-        "properties": {
-          "username": {
-            "type": "string",
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Username"
-          },
-          "password": {
-            "type": "string",
-            "maxLength": 255,
-            "minLength": 1,
-            "title": "Password"
-          }
-        },
-        "type": "object",
-        "required": [
-          "username",
-          "password"
-        ],
-        "title": "AdminLoginRequest"
-      },
-      "AdminLoginResponse": {
-        "properties": {
-          "admin": {
-            "$ref": "#/components/schemas/CurrentAdmin"
-          },
-          "session_token": {
-            "type": "string",
-            "title": "Session Token"
-          }
-        },
-        "type": "object",
-        "required": [
-          "admin",
-          "session_token"
-        ],
-        "title": "AdminLoginResponse"
-      },
-      "AdminQuotaConfig": {
-        "properties": {
-          "daily_free_quota": {
-            "type": "integer",
-            "maximum": 20.0,
-            "minimum": 0.0,
-            "title": "Daily Free Quota"
-          }
-        },
-        "type": "object",
-        "required": [
-          "daily_free_quota"
-        ],
-        "title": "AdminQuotaConfig"
-      },
-      "AdminRenderingConfig": {
-        "properties": {
-          "render_job_queue_backend": {
-            "type": "string",
-            "const": "celery",
-            "title": "Render Job Queue Backend"
-          },
-          "ai_renderer_mode": {
-            "type": "string",
-            "const": "openai",
-            "title": "Ai Renderer Mode"
-          },
-          "render_job_expire_after_minutes": {
-            "type": "integer",
-            "maximum": 240.0,
-            "minimum": 5.0,
-            "title": "Render Job Expire After Minutes"
-          },
-          "render_job_expiry_check_interval_seconds": {
-            "type": "integer",
-            "maximum": 3600.0,
-            "minimum": 30.0,
-            "title": "Render Job Expiry Check Interval Seconds"
-          }
-        },
-        "type": "object",
-        "required": [
-          "render_job_queue_backend",
-          "ai_renderer_mode",
-          "render_job_expire_after_minutes",
-          "render_job_expiry_check_interval_seconds"
-        ],
-        "title": "AdminRenderingConfig"
-      },
-      "AdminUserDetail": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "openid": {
-            "type": "string",
-            "title": "Openid"
-          },
-          "phone": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Phone"
-          },
-          "phone_bound": {
-            "type": "boolean",
-            "title": "Phone Bound"
-          },
-          "quota": {
-            "$ref": "#/components/schemas/QuotaSummary"
-          },
-          "recent_render_jobs": {
-            "items": {
-              "$ref": "#/components/schemas/RenderJobListItem"
-            },
-            "type": "array",
-            "title": "Recent Render Jobs"
-          },
-          "recent_leads": {
-            "items": {
-              "$ref": "#/components/schemas/ConsultLead"
-            },
-            "type": "array",
-            "title": "Recent Leads"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "openid",
-          "phone_bound",
-          "quota"
-        ],
-        "title": "AdminUserDetail"
-      },
       "AuthSession": {
         "properties": {
           "user_id": {
@@ -2325,209 +1679,6 @@
           "session_token"
         ],
         "title": "AuthSession"
-      },
-      "ConsultLead": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "user_id": {
-            "type": "string",
-            "title": "User Id"
-          },
-          "render_job_id": {
-            "type": "string",
-            "title": "Render Job Id"
-          },
-          "plan_snapshot_id": {
-            "type": "string",
-            "title": "Plan Snapshot Id"
-          },
-          "style_template_id": {
-            "type": "string",
-            "title": "Style Template Id"
-          },
-          "phone": {
-            "type": "string",
-            "title": "Phone"
-          },
-          "contact_name": {
-            "type": "string",
-            "title": "Contact Name"
-          },
-          "city": {
-            "type": "string",
-            "title": "City"
-          },
-          "note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Note"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "new",
-              "contacted",
-              "invalid",
-              "closed"
-            ],
-            "title": "Status",
-            "default": "new"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "user_id",
-          "render_job_id",
-          "plan_snapshot_id",
-          "style_template_id",
-          "phone",
-          "contact_name",
-          "city"
-        ],
-        "title": "ConsultLead"
-      },
-      "ConsultLeadDetail": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "user_id": {
-            "type": "string",
-            "title": "User Id"
-          },
-          "render_job_id": {
-            "type": "string",
-            "title": "Render Job Id"
-          },
-          "plan_snapshot_id": {
-            "type": "string",
-            "title": "Plan Snapshot Id"
-          },
-          "style_template_id": {
-            "type": "string",
-            "title": "Style Template Id"
-          },
-          "phone": {
-            "type": "string",
-            "title": "Phone"
-          },
-          "contact_name": {
-            "type": "string",
-            "title": "Contact Name"
-          },
-          "city": {
-            "type": "string",
-            "title": "City"
-          },
-          "note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Note"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "new",
-              "contacted",
-              "invalid",
-              "closed"
-            ],
-            "title": "Status",
-            "default": "new"
-          },
-          "followups": {
-            "items": {
-              "$ref": "#/components/schemas/ConsultLeadFollowUp"
-            },
-            "type": "array",
-            "title": "Followups"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "user_id",
-          "render_job_id",
-          "plan_snapshot_id",
-          "style_template_id",
-          "phone",
-          "contact_name",
-          "city"
-        ],
-        "title": "ConsultLeadDetail"
-      },
-      "ConsultLeadFollowUp": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "tenant_id": {
-            "type": "string",
-            "title": "Tenant Id"
-          },
-          "lead_id": {
-            "type": "string",
-            "title": "Lead Id"
-          },
-          "operator_id": {
-            "type": "string",
-            "title": "Operator Id"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "new",
-              "contacted",
-              "invalid",
-              "closed"
-            ],
-            "title": "Status"
-          },
-          "note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Note"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Created At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "tenant_id",
-          "lead_id",
-          "operator_id",
-          "status",
-          "created_at"
-        ],
-        "title": "ConsultLeadFollowUp"
       },
       "CreateConsultLeadRequest": {
         "properties": {
@@ -2594,6 +1745,46 @@
         ],
         "title": "CreateRenderJobRequest"
       },
+      "CreateRoleRequest": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Permissions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name"
+        ],
+        "title": "CreateRoleRequest"
+      },
       "CreateSnapshotResponse": {
         "properties": {
           "floor_plan_snapshot": {
@@ -2609,46 +1800,6 @@
           "structure_snapshot"
         ],
         "title": "CreateSnapshotResponse"
-      },
-      "CurrentAdmin": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "tenant_id": {
-            "type": "string",
-            "title": "Tenant Id"
-          },
-          "username": {
-            "type": "string",
-            "title": "Username"
-          },
-          "display_name": {
-            "type": "string",
-            "title": "Display Name"
-          },
-          "role": {
-            "type": "string",
-            "enum": [
-              "read-only",
-              "customer-service",
-              "task-ops",
-              "config-admin",
-              "super-admin"
-            ],
-            "title": "Role"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "tenant_id",
-          "username",
-          "display_name",
-          "role"
-        ],
-        "title": "CurrentAdmin"
       },
       "CurrentUser": {
         "properties": {
@@ -2795,32 +1946,319 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
-      "ProviderConnectionTestResult": {
+      "LoginRequest": {
         "properties": {
-          "provider": {
+          "username": {
             "type": "string",
-            "enum": [
-              "ai_providers",
-              "kujiale"
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Username"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Password"
+          },
+          "client_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Client Id"
+          },
+          "tenant_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Provider"
-          },
-          "success": {
-            "type": "boolean",
-            "title": "Success"
-          },
-          "message": {
-            "type": "string",
-            "title": "Message"
+            "title": "Tenant Id"
           }
         },
         "type": "object",
         "required": [
-          "provider",
-          "success",
-          "message"
+          "username",
+          "password",
+          "client_id"
         ],
-        "title": "ProviderConnectionTestResult"
+        "title": "LoginRequest"
+      },
+      "LoginResponse": {
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "title": "Access Token"
+          },
+          "refresh_token": {
+            "type": "string",
+            "title": "Refresh Token"
+          },
+          "expires_in": {
+            "type": "integer",
+            "title": "Expires In"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/TokenSubject"
+          }
+        },
+        "type": "object",
+        "required": [
+          "access_token",
+          "refresh_token",
+          "expires_in",
+          "subject"
+        ],
+        "title": "LoginResponse"
+      },
+      "MeResponse": {
+        "properties": {
+          "identity_user_id": {
+            "type": "string",
+            "title": "Identity User Id"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "subject_scope": {
+            "type": "string",
+            "title": "Subject Scope"
+          },
+          "tenant": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TenantInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "membership": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MembershipInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "client_id": {
+            "type": "string",
+            "title": "Client Id"
+          },
+          "client_type": {
+            "type": "string",
+            "title": "Client Type"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Roles"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Permissions"
+          },
+          "modules_enabled": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Modules Enabled"
+          },
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "session_expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Session Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "identity_user_id",
+          "subject_scope",
+          "client_id",
+          "client_type",
+          "session_id",
+          "session_expires_at"
+        ],
+        "title": "MeResponse"
+      },
+      "MemberInfo": {
+        "properties": {
+          "membership_id": {
+            "type": "string",
+            "title": "Membership Id"
+          },
+          "identity_user_id": {
+            "type": "string",
+            "title": "Identity User Id"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Roles"
+          },
+          "joined_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Joined At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "membership_id",
+          "identity_user_id",
+          "email",
+          "status",
+          "joined_at"
+        ],
+        "title": "MemberInfo"
+      },
+      "MembershipInfo": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "joined_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Joined At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "joined_at"
+        ],
+        "title": "MembershipInfo"
+      },
+      "MembershipsResponse": {
+        "properties": {
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/MemberInfo"
+            },
+            "type": "array",
+            "title": "Members"
+          }
+        },
+        "type": "object",
+        "required": [
+          "members"
+        ],
+        "title": "MembershipsResponse"
+      },
+      "ModuleAccessItem": {
+        "properties": {
+          "module_code": {
+            "type": "string",
+            "title": "Module Code"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "enabled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled At"
+          },
+          "disabled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disabled At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "module_code",
+          "enabled"
+        ],
+        "title": "ModuleAccessItem"
+      },
+      "ModuleAccessListResponse": {
+        "properties": {
+          "modules": {
+            "items": {
+              "$ref": "#/components/schemas/ModuleAccessItem"
+            },
+            "type": "array",
+            "title": "Modules"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modules"
+        ],
+        "title": "ModuleAccessListResponse"
       },
       "QuotaSummary": {
         "properties": {
@@ -2844,6 +2282,19 @@
           "remaining"
         ],
         "title": "QuotaSummary"
+      },
+      "RefreshRequest": {
+        "properties": {
+          "refresh_token": {
+            "type": "string",
+            "title": "Refresh Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "refresh_token"
+        ],
+        "title": "RefreshRequest"
       },
       "RenderAsset": {
         "properties": {
@@ -3167,27 +2618,203 @@
         ],
         "title": "RenderSceneStatus"
       },
-      "RetryRenderSceneResponse": {
+      "RoleListResponse": {
         "properties": {
-          "scene_id": {
-            "type": "string",
-            "title": "Scene Id"
-          },
-          "status": {
-            "$ref": "#/components/schemas/RenderSceneStatus"
-          },
-          "retry_count": {
-            "type": "integer",
-            "title": "Retry Count"
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/RoleResponse"
+            },
+            "type": "array",
+            "title": "Roles"
           }
         },
         "type": "object",
         "required": [
-          "scene_id",
-          "status",
-          "retry_count"
+          "roles"
         ],
-        "title": "RetryRenderSceneResponse"
+        "title": "RoleListResponse"
+      },
+      "RoleResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "is_system": {
+            "type": "boolean",
+            "title": "Is System"
+          },
+          "tenant_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tenant Id"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Permissions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "scope",
+          "name",
+          "is_system"
+        ],
+        "title": "RoleResponse"
+      },
+      "SelectTenantRequest": {
+        "properties": {
+          "tenant_id": {
+            "type": "string",
+            "title": "Tenant Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tenant_id"
+        ],
+        "title": "SelectTenantRequest"
+      },
+      "SessionItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "client_id": {
+            "type": "string",
+            "title": "Client Id"
+          },
+          "client_type": {
+            "type": "string",
+            "title": "Client Type"
+          },
+          "device_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Label"
+          },
+          "user_agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Agent"
+          },
+          "ip_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip Address"
+          },
+          "issued_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Issued At"
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Seen At"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "is_current": {
+            "type": "boolean",
+            "title": "Is Current"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "client_id",
+          "client_type",
+          "issued_at",
+          "last_seen_at",
+          "expires_at",
+          "is_current"
+        ],
+        "title": "SessionItem"
+      },
+      "SessionsResponse": {
+        "properties": {
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/SessionItem"
+            },
+            "type": "array",
+            "title": "Sessions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sessions"
+        ],
+        "title": "SessionsResponse"
       },
       "StructureSnapshot": {
         "properties": {
@@ -3372,21 +2999,13 @@
         ],
         "title": "SubmitConsultLeadResponse"
       },
-      "UpdateAdminAiProviderConfigRequest": {
+      "SwitchEntryRequest": {
         "properties": {
-          "ai_renderer_mode": {
-            "anyOf": [
-              {
-                "type": "string",
-                "const": "openai"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ai Renderer Mode"
+          "target_client_id": {
+            "type": "string",
+            "title": "Target Client Id"
           },
-          "openai_base_url": {
+          "target_tenant_id": {
             "anyOf": [
               {
                 "type": "string"
@@ -3395,274 +3014,127 @@
                 "type": "null"
               }
             ],
-            "title": "Openai Base Url"
-          },
-          "openai_image_model": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Openai Image Model"
-          },
-          "openai_image_size": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Openai Image Size"
-          },
-          "openai_image_quality": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Openai Image Quality"
-          },
-          "openai_image_output_format": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "jpeg",
-                  "png",
-                  "webp"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Openai Image Output Format"
-          },
-          "openai_request_timeout_seconds": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 600.0,
-                "exclusiveMinimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Openai Request Timeout Seconds"
-          },
-          "api_key": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Api Key"
-          }
-        },
-        "type": "object",
-        "title": "UpdateAdminAiProviderConfigRequest"
-      },
-      "UpdateAdminFeatureFlagsConfigRequest": {
-        "properties": {
-          "consult_lead_enabled": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Consult Lead Enabled"
-          },
-          "render_retry_enabled": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Render Retry Enabled"
-          },
-          "wechat_subscribe_message_enabled": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Wechat Subscribe Message Enabled"
-          }
-        },
-        "type": "object",
-        "title": "UpdateAdminFeatureFlagsConfigRequest"
-      },
-      "UpdateAdminKujialeConfigRequest": {
-        "properties": {
-          "kujiale_mode": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "mock",
-                  "real"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Kujiale Mode"
-          },
-          "app_key": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "App Key"
-          },
-          "app_secret": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "App Secret"
-          }
-        },
-        "type": "object",
-        "title": "UpdateAdminKujialeConfigRequest"
-      },
-      "UpdateAdminQuotaConfigRequest": {
-        "properties": {
-          "daily_free_quota": {
-            "type": "integer",
-            "maximum": 20.0,
-            "minimum": 0.0,
-            "title": "Daily Free Quota"
+            "title": "Target Tenant Id"
           }
         },
         "type": "object",
         "required": [
-          "daily_free_quota"
+          "target_client_id"
         ],
-        "title": "UpdateAdminQuotaConfigRequest"
+        "title": "SwitchEntryRequest"
       },
-      "UpdateAdminRenderingConfigRequest": {
+      "TenantInfo": {
         "properties": {
-          "render_job_queue_backend": {
-            "anyOf": [
-              {
-                "type": "string",
-                "const": "celery"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Render Job Queue Backend"
+          "id": {
+            "type": "string",
+            "title": "Id"
           },
-          "ai_renderer_mode": {
-            "anyOf": [
-              {
-                "type": "string",
-                "const": "openai"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ai Renderer Mode"
+          "name": {
+            "type": "string",
+            "title": "Name"
           },
-          "render_job_expire_after_minutes": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 240.0,
-                "minimum": 5.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Render Job Expire After Minutes"
-          },
-          "render_job_expiry_check_interval_seconds": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 3600.0,
-                "minimum": 30.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Render Job Expiry Check Interval Seconds"
+          "code": {
+            "type": "string",
+            "title": "Code"
           }
         },
         "type": "object",
-        "title": "UpdateAdminRenderingConfigRequest"
+        "required": [
+          "id",
+          "name",
+          "code"
+        ],
+        "title": "TenantInfo"
       },
-      "UpdateConsultLeadRequest": {
+      "TokenSubject": {
         "properties": {
-          "status": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "new",
-                  "contacted",
-                  "invalid",
-                  "closed"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Status"
+          "identity_user_id": {
+            "type": "string",
+            "title": "Identity User Id"
           },
-          "follow_up_note": {
+          "tenant_id": {
             "anyOf": [
               {
-                "type": "string",
-                "maxLength": 1000
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Follow Up Note"
+            "title": "Tenant Id"
+          },
+          "membership_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Membership Id"
+          },
+          "subject_scope": {
+            "type": "string",
+            "title": "Subject Scope"
+          },
+          "client_id": {
+            "type": "string",
+            "title": "Client Id"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Roles"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Permissions"
           }
         },
         "type": "object",
-        "title": "UpdateConsultLeadRequest"
+        "required": [
+          "identity_user_id",
+          "subject_scope",
+          "client_id"
+        ],
+        "title": "TokenSubject"
       },
-      "UpdateStyleTemplateRequest": {
+      "UpdateMemberRolesRequest": {
+        "properties": {
+          "role_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Role Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role_ids"
+        ],
+        "title": "UpdateMemberRolesRequest"
+      },
+      "UpdateModuleAccessRequest": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "UpdateModuleAccessRequest"
+      },
+      "UpdateRoleRequest": {
         "properties": {
           "name": {
             "anyOf": [
@@ -3686,32 +3158,23 @@
             ],
             "title": "Description"
           },
-          "enabled": {
+          "permissions": {
             "anyOf": [
               {
-                "type": "boolean"
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Enabled"
-          },
-          "prompt_config": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Prompt Config"
+            "title": "Permissions"
           }
         },
         "type": "object",
-        "title": "UpdateStyleTemplateRequest"
+        "title": "UpdateRoleRequest"
       },
       "ValidationError": {
         "properties": {

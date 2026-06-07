@@ -1,93 +1,100 @@
 import { createRouter, createWebHistory } from "vue-router";
-
-import { hasAdminCredential } from "./api/client";
-
-function getSafeRedirect(value: unknown): string {
-  if (typeof value !== "string" || value.startsWith("/login") || value.startsWith("//")) {
-    return "/";
-  }
-
-  return value.startsWith("/") ? value : "/";
-}
+import { useAuthStore } from "./stores/auth";
+import { useIdentityStore } from "./stores/identity";
 
 const router = createRouter({
   history: createWebHistory(),
   routes: [
     {
-      component: () => import("./views/login/index.vue"),
-      meta: { public: true },
       path: "/login",
+      name: "login",
+      component: () => import("./views/auth/Login.vue"),
+      meta: { public: true },
     },
     {
-      component: () => import("./views/dashboard/index.vue"),
-      path: "/",
+      path: "/select-tenant",
+      name: "tenant-select",
+      component: () => import("./views/auth/TenantSelect.vue"),
+      meta: { public: true },
     },
     {
-      component: () => import("./views/render-jobs/index.vue"),
-      path: "/render-jobs",
+      path: "/select-entry",
+      name: "select-entry",
+      component: () => import("./views/auth/EntrySelect.vue"),
     },
     {
-      component: () => import("./views/render-jobs/detail.vue"),
-      path: "/render-jobs/:jobId",
-      props: true,
+      path: "/supply",
+      component: () => import("./layouts/SupplyLayout.vue"),
+      children: [
+        {
+          path: "",
+          component: () => import("./views/supply/SupplyHome.vue"),
+        },
+        {
+          path: "sessions",
+          component: () => import("./views/identity/MySessions.vue"),
+        },
+        {
+          path: "roles",
+          component: () => import("./views/tenant-admin/RoleManagement.vue"),
+          meta: { permission: "tenant:role:manage" },
+        },
+        {
+          path: "members",
+          component: () => import("./views/tenant-admin/MemberRoles.vue"),
+          meta: { permission: "tenant:member:manage" },
+        },
+      ],
     },
     {
-      component: () => import("./views/style-templates/index.vue"),
-      path: "/style-templates",
+      path: "/platform",
+      component: () => import("./views/supply/SupplyHome.vue"),
+      meta: { scope: "platform" },
     },
     {
-      component: () => import("./views/leads/index.vue"),
-      path: "/leads",
-    },
-    {
-      component: () => import("./views/leads/detail.vue"),
-      path: "/leads/:leadId",
-      props: true,
-    },
-    {
-      component: () => import("./views/users/index.vue"),
-      path: "/users",
-    },
-    {
-      component: () => import("./views/users/detail.vue"),
-      path: "/users/:userId",
-      props: true,
-    },
-    {
-      component: () => import("./views/config/quota.vue"),
-      path: "/config/quota",
-    },
-    {
-      component: () => import("./views/config/rendering.vue"),
-      path: "/config/rendering",
-    },
-    {
-      component: () => import("./views/config/feature-flags.vue"),
-      path: "/config/feature-flags",
-    },
-    {
-      component: () => import("./views/config/ai-providers.vue"),
-      path: "/config/ai-providers",
-    },
-    {
-      component: () => import("./views/config/kujiale.vue"),
-      path: "/config/kujiale",
+      path: "/:pathMatch(.*)*",
+      redirect: "/login",
     },
   ],
 });
 
-router.beforeEach((to) => {
-  const hasCredential = hasAdminCredential();
+router.beforeEach(async (to) => {
+  const auth = useAuthStore();
+  const identity = useIdentityStore();
 
-  if (to.path === "/login" && hasCredential) {
-    return getSafeRedirect(to.query.redirect);
+  if (to.meta.public) {
+    if (to.path === "/login" && auth.isAuthenticated) {
+      const subj = auth.subject;
+      if (subj?.subject_scope === "tenant") return "/supply";
+      if (subj?.subject_scope === "platform") return "/platform";
+      return "/select-entry";
+    }
+    return true;
   }
 
-  if (!to.meta.public && !hasCredential) {
-    return {
-      path: "/login",
-      query: { redirect: to.fullPath },
-    };
+  if (!auth.isAuthenticated) {
+    return { path: "/login", query: { redirect: to.fullPath, client: to.query.client } };
+  }
+
+  if (!identity.me && !identity.loading) {
+    await identity.loadIdentity();
+  }
+
+  if (to.meta.scope === "platform" && identity.subjectScope !== "platform") {
+    return "/select-entry";
+  }
+  if (to.path.startsWith("/supply") && identity.subjectScope !== "tenant") {
+    return "/select-entry";
+  }
+
+  const requiredPermission = to.meta.permission as string | undefined;
+  if (requiredPermission && !identity.hasPermission(requiredPermission)) {
+    return "/supply";
+  }
+
+  if (to.path === "/select-entry") {
+    if (identity.subjectScope === "tenant") return "/supply";
+    if (identity.subjectScope === "platform") return "/platform";
   }
 
   return true;

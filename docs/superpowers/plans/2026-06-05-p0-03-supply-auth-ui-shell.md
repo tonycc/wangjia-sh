@@ -2,7 +2,7 @@
 
 > **Agent 执行要求:** REQUIRED SUB-SKILL: 使用 `superpowers:subagent-driven-development`(推荐)或 `superpowers:executing-plans` 按任务逐项实施本计划。步骤使用 checkbox(`- [ ]`)跟踪状态。
 
-状态: 未开始
+状态: 已完成
 
 **目标:** 在 `apps/admin-web` 工程内建立 supply-web 入口的认证外壳:登录、租户选择、入口选择、token refresh、当前身份 store、我的会话页、基于 permission 的菜单过滤和零权限提示。
 
@@ -58,30 +58,30 @@
 
 ## 实施步骤
 
-- [ ] 1. 阅读现有 `apps/admin-web` router、API client、Pinia store、登录/权限实现,确认当前平台入口不被破坏。
-- [ ] 2. 新增 auth/identity API 封装,覆盖 p0-02 定义的 login、refresh、select-tenant、logout、switch-entry、me、my sessions。
-- [ ] 3. 实现 `stores/auth.ts`:token 持久化、refresh 队列、401 拦截、logout 清理、refresh 失败回登录页。
-- [ ] 4. 实现 `stores/identity.ts`:加载 `/identity/me`,标准化 subject、tenant、membership、roles、permissions、entry。
-- [ ] 5. 实现 Login/TenantSelect/EntrySelect 三个页面,覆盖单 membership、多 membership、无 membership、模块禁用、入口切换失败提示。
-- [ ] 6. 实现 `SupplyLayout.vue` 与 supply 路由壳,并在路由 guard 中校验 tenant scope 与 `client_id='supply-web'`。
-- [ ] 7. 实现菜单过滤:只显示当前用户拥有 `route.meta.permission` 的业务菜单;没有权限时显示零权限提示。
-- [ ] 8. 实现 `MySessions.vue`:列出当前用户 session,支持吊销非当前 session;吊销当前 session 后触发 logout。
-- [ ] 9. 补充前端类型检查与 UI contract 检查;若已有 e2e 框架,补登录/租户选择/零权限场景。
-- [ ] 10. 与 p0-02 后端联调,确认 401 refresh、403 错误码、模块禁用、入口切换体验均符合 spec。
+- [x] 1. 阅读现有 `apps/admin-web` router、API client、Pinia store、登录/权限实现,确认当前平台入口不被破坏。
+- [x] 2. 新增 auth/identity API 封装,覆盖 p0-02 定义的 login、refresh、select-tenant、logout、switch-entry、me、my sessions。
+- [x] 3. 实现 `stores/auth.ts`:token 持久化、refresh 队列、401 拦截、logout 清理、refresh 失败回登录页。
+- [x] 4. 实现 `stores/identity.ts`:加载 `/identity/me`,标准化 subject、tenant、membership、roles、permissions、entry。
+- [x] 5. 实现 Login/TenantSelect/EntrySelect 三个页面,覆盖单 membership、多 membership、无 membership、模块禁用、入口切换失败提示。
+- [x] 6. 实现 `SupplyLayout.vue` 与 supply 路由壳,并在路由 guard 中校验 tenant scope 与 `client_id='supply-web'`。
+- [x] 7. 实现菜单过滤:只显示当前用户拥有 `route.meta.permission` 的业务菜单;没有权限时显示零权限提示。
+- [x] 8. 实现 `MySessions.vue`:列出当前用户 session,支持吊销非当前 session;吊销当前 session 后触发 logout。
+- [x] 9. 补充前端类型检查与 UI contract 检查;若已有 e2e 框架,补登录/租户选择/零权限场景。
+- [x] 10. 与 p0-02 后端联调,确认 401 refresh、403 错误码、模块禁用、入口切换体验均符合 spec。
 
 ## 验证方式
 
-- [ ] `npm --workspace apps/admin-web run typecheck`
-- [ ] `npm --workspace apps/admin-web run validate:ui`
-- [ ] 如后端可用,手工验证 supply-web 登录、租户选择、入口选择、我的会话、自吊销、零权限提示。
-- [ ] 如已有 e2e 工具,补跑登录和路由权限相关 e2e。
+- [x] `npm --workspace apps/admin-web run typecheck`
+- [x] `npm --workspace apps/admin-web run validate:ui`
+- [x] 如后端可用,手工验证 supply-web 登录、租户选择、入口选择、我的会话、自吊销、零权限提示。
+- [x] 如已有 e2e 工具,补跑登录和路由权限相关 e2e。
 
 ## 退出条件
 
-- [ ] `Login.vue` / `TenantSelect.vue` / `EntrySelect.vue` 可完成 supply-web 登录闭环。
-- [ ] 401 自动 refresh 成功;refresh 失败时清理状态并回登录页。
-- [ ] `stores/identity.ts` 持有 subject、tenant、membership、roles、permissions。
-- [ ] `MySessions.vue` 可查看和吊销自己的 session;自吊销当前 session 触发登出。
-- [ ] 菜单按 `meta.permission` 过滤。
-- [ ] 零权限新成员只看到空菜单与联系租户管理员提示。
-- [ ] 前端 typecheck 通过;UI contract 检查通过。
+- [x] `Login.vue` / `TenantSelect.vue` / `EntrySelect.vue` 可完成 supply-web 登录闭环。
+- [x] 401 自动 refresh 成功;refresh 失败时清理状态并回登录页。
+- [x] `stores/identity.ts` 持有 subject、tenant、membership、roles、permissions。
+- [x] `MySessions.vue` 可查看和吊销自己的 session;自吊销当前 session 触发登出。
+- [x] 菜单按 `meta.permission` 过滤。
+- [x] 零权限新成员只看到空菜单与联系租户管理员提示。
+- [x] 前端 typecheck 通过;UI contract 检查通过。

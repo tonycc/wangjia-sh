@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     wechat_app_secret: str | None = None
     wechat_subscribe_message_enabled: bool = False
     wechat_subscribe_template_render_done: str | None = None
+    jwt_secret_key: str = "local-dev-jwt-secret-change-in-production"
+    jwt_algorithm: str = "HS256"
+    jwt_access_token_expire_minutes: int = 15
+    jwt_refresh_token_expire_days: int = 30
 
     model_config = SettingsConfigDict(env_prefix="AI_INTERIOR_", env_file=".env")
 

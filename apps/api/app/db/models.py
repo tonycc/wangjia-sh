@@ -331,3 +331,20 @@ class ConsultLeadFollowUp(TimestampMixin, Base):
     note: Mapped[str | None] = mapped_column(Text)
 
     lead: Mapped[ConsultLead] = relationship(back_populates="followups")
+
+
+# Identity domain models — imported so Alembic can discover them during autogenerate
+from app.domains.identity.models import (  # noqa: E402, F401
+    AppClient,
+    IdentityAuditEvent,
+    IdentityUser,
+    Permission,
+    RefreshToken,
+    Role,
+    RolePermission,
+    Tenant,
+    TenantMembership,
+    TenantMembershipRole,
+    TenantModuleAccess,
+    UserSession,
+)

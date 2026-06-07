@@ -1,0 +1,159 @@
+<script setup lang="ts">
+import { ref, computed } from "vue";
+import { useRouter, useRoute } from "vue-router";
+import { useAuthStore } from "../../stores/auth";
+import { useIdentityStore } from "../../stores/identity";
+import { getErrorMessage, type LoginRequest } from "../../api/client";
+
+const router = useRouter();
+const route = useRoute();
+const auth = useAuthStore();
+const identity = useIdentityStore();
+
+const form = ref<{ username: string; password: string }>({ username: "", password: "" });
+const isSubmitting = ref(false);
+const errorMessage = ref("");
+const clientId = computed(() => (route.query.client as string) || "platform-admin-web");
+
+const rules = {
+  username: [{ required: true, message: "请输入用户名", trigger: "blur" }],
+  password: [{ required: true, message: "请输入密码", trigger: "blur" }],
+};
+
+async function submit() {
+  errorMessage.value = "";
+  isSubmitting.value = true;
+  try {
+    const req: LoginRequest = {
+      username: form.value.username,
+      password: form.value.password,
+      client_id: clientId.value,
+    };
+    const resp = await auth.login(req);
+    if (resp.subject.subject_scope === "tenant") {
+      await identity.loadIdentity();
+      const redirect = getSafeRedirect();
+      router.replace(redirect || "/supply");
+    } else {
+      await identity.loadIdentity();
+      const redirect = getSafeRedirect();
+      router.replace(redirect || "/platform");
+    }
+  } catch (err) {
+    const msg = getErrorMessage(err, "登录失败");
+    if (msg.includes("TENANT_SELECTION_REQUIRED")) {
+      sessionStorage.setItem("login-username", form.value.username);
+      sessionStorage.setItem("login-password", form.value.password);
+      router.replace({ name: "tenant-select", query: { client: clientId.value } });
+      return;
+    }
+    errorMessage.value = msg;
+  } finally {
+    isSubmitting.value = false;
+  }
+}
+
+function getSafeRedirect(): string | null {
+  const raw = route.query.redirect;
+  if (typeof raw !== "string" || raw.startsWith("/login") || raw.startsWith("//")) {
+    return null;
+  }
+  return raw;
+}
+</script>
+
+<template>
+  <div class="login-page">
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="login-logo">WJ</div>
+        <h1>WANGJIA AI</h1>
+        <p>AI 装修渲染平台</p>
+      </div>
+      <el-form
+        :model="form"
+        :rules="rules"
+        label-position="top"
+        @submit.prevent="submit"
+      >
+        <el-form-item label="用户名" prop="username">
+          <el-input v-model="form.username" placeholder="邮箱或用户名" />
+        </el-form-item>
+        <el-form-item label="密码" prop="password">
+          <el-input
+            v-model="form.password"
+            type="password"
+            placeholder="输入密码"
+            show-password
+          />
+        </el-form-item>
+        <el-alert
+          v-if="errorMessage"
+          :title="errorMessage"
+          type="error"
+          show-icon
+          class="login-error"
+        />
+        <el-button
+          type="primary"
+          class="login-submit"
+          :loading="isSubmitting"
+          @click="submit"
+        >
+          登录
+        </el-button>
+      </el-form>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.login-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f4f6f1;
+}
+.login-card {
+  width: 400px;
+  padding: 48px 40px;
+  background: #fff;
+  border: 1px solid #dde5d9;
+  border-radius: 8px;
+}
+.login-brand {
+  text-align: center;
+  margin-bottom: 32px;
+}
+.login-logo {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 12px;
+  background: #17251d;
+  color: #fff;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  font-weight: 700;
+}
+.login-brand h1 {
+  font-size: 20px;
+  font-weight: 700;
+  color: #202722;
+  margin: 0 0 4px;
+}
+.login-brand p {
+  font-size: 13px;
+  color: #667166;
+  margin: 0;
+}
+.login-error {
+  margin-bottom: 16px;
+}
+.login-submit {
+  width: 100%;
+}
+</style>

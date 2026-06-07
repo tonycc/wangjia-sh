@@ -93,14 +93,6 @@ def user_auth_headers(session: dict) -> dict[str, str]:
     return {"Authorization": f"Bearer {session['session_token']}"}
 
 
-def admin_auth_headers(client: TestClient) -> dict[str, str]:
-    response = client.post(
-        "/api/v1/admin/auth/login",
-        json={"username": "local-admin", "password": "local-admin-password"},
-    )
-    assert response.status_code == 200
-    return {"Authorization": f"Bearer {response.json()['session_token']}"}
-
 
 def login_with_openid(client: TestClient, openid: str) -> dict:
     response = client.post(
@@ -252,35 +244,6 @@ def test_get_render_job_route_returns_created_job_for_owner(
     assert payload["status"] == RenderJobStatus.QUEUED
 
 
-def test_admin_get_render_job_route_can_read_any_job(client: TestClient) -> None:
-    owner_session = login_with_openid(client, "mock-openid-render-owner")
-    other_session = login_with_openid(client, "mock-openid-render-other")
-    created = create_render_job(client, owner_session)
-
-    admin_response = client.get(
-        f"/api/v1/admin/render-jobs/{created['id']}",
-        headers=admin_auth_headers(client),
-    )
-    other_user_response = client.get(
-        f"/api/v1/admin/render-jobs/{created['id']}",
-        headers=user_auth_headers(other_session),
-    )
-    missing_admin_response = client.get(f"/api/v1/admin/render-jobs/{created['id']}")
-    not_found_response = client.get(
-        "/api/v1/admin/render-jobs/not-found",
-        headers=admin_auth_headers(client),
-    )
-
-    assert admin_response.status_code == 200
-    payload = admin_response.json()
-    assert payload["id"] == created["id"]
-    assert payload["user_id"] == owner_session["user_id"]
-    assert payload["status"] == RenderJobStatus.QUEUED
-    assert other_user_response.status_code == 401
-    assert missing_admin_response.status_code == 401
-    assert not_found_response.status_code == 404
-
-
 def test_render_job_routes_require_wechat_session(client: TestClient) -> None:
     create_response = client.post(
         "/api/v1/render-jobs",
@@ -360,21 +323,12 @@ def test_create_render_job_route_returns_409_when_quota_exceeded() -> None:
     assert response.json()["detail"] == "今日免费生成次数已用完，请明天再试。"
 
 
-def test_create_render_job_route_uses_saved_admin_quota_config() -> None:
+def test_create_render_job_route_respects_env_daily_free_quota() -> None:
     context = build_render_job_route_context(
-        Settings(
-            admin_local_password="local-admin-password",
-            admin_local_username="local-admin",
-            daily_free_quota=1,
-        )
+        Settings(daily_free_quota=2),
     )
     try:
         session = login(context.client)
-        config_response = context.client.patch(
-            "/api/v1/admin/config/quota",
-            headers=admin_auth_headers(context.client),
-            json={"daily_free_quota": 2},
-        )
         first_job = create_render_job(context.client, session, plan_id="kjl-sz-sunshine-a2")
         second_job = create_render_job(context.client, session, plan_id="kjl-sz-sunshine-b1")
         quota_response = context.client.get(
@@ -385,7 +339,6 @@ def test_create_render_job_route_uses_saved_admin_quota_config() -> None:
         context.restore_delay()
         app.dependency_overrides.clear()
 
-    assert config_response.status_code == 200
     assert first_job["id"] != second_job["id"]
     assert quota_response.status_code == 200
     assert quota_response.json() == {"daily_limit": 2, "used": 2, "remaining": 0}

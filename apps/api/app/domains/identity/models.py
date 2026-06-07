@@ -1,0 +1,289 @@
+from datetime import datetime
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.domains.identity.base import PlatformBase, now_utc
+
+
+class IdentityUser(PlatformBase):
+    __tablename__ = "identity_users"
+
+    email: Mapped[str] = mapped_column(String(255), nullable=False)
+    username: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    display_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="active"
+    )
+    platform_permission_version: Mapped[int] = mapped_column(
+        Integer, default=1, nullable=False
+    )
+    last_login_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    mfa_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    __table_args__ = (
+        UniqueConstraint("email", name="uq_identity_users_email"),
+        Index("ix_identity_users_status", "status"),
+    )
+
+
+class Tenant(PlatformBase):
+    __tablename__ = "tenants"
+
+    code: Mapped[str] = mapped_column(String(64), nullable=False)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="active")
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    __table_args__ = (UniqueConstraint("code", name="uq_tenants_code"),)
+
+
+class TenantMembership(PlatformBase):
+    __tablename__ = "tenant_memberships"
+
+    identity_user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("identity_users.id"), nullable=False
+    )
+    tenant_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("tenants.id"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(16), default="active")
+    permission_version: Mapped[int] = mapped_column(
+        Integer, default=1, nullable=False
+    )
+    joined_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=now_utc
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "identity_user_id", "tenant_id", name="uq_membership_user_tenant"
+        ),
+        Index("ix_membership_tenant_status", "tenant_id", "status"),
+    )
+
+
+class TenantModuleAccess(PlatformBase):
+    __tablename__ = "tenant_module_access"
+
+    tenant_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("tenants.id"), nullable=False
+    )
+    module_code: Mapped[str] = mapped_column(String(32), nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    enabled_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    disabled_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id", "module_code", name="uq_module_access_tenant_module"
+        ),
+    )
+
+
+class AppClient(PlatformBase):
+    __tablename__ = "app_clients"
+
+    client_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    client_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    display_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    __table_args__ = (
+        UniqueConstraint("client_id", name="uq_app_clients_client_id"),
+    )
+
+
+class Role(PlatformBase):
+    __tablename__ = "roles"
+
+    tenant_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("tenants.id"), nullable=True
+    )
+    code: Mapped[str] = mapped_column(String(64), nullable=False)
+    scope: Mapped[str] = mapped_column(String(16), nullable=False)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_system: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+    __table_args__ = (
+        Index(
+            "uq_roles_platform_code",
+            "code",
+            unique=True,
+            postgresql_where=text("tenant_id IS NULL"),
+        ),
+        Index(
+            "uq_roles_tenant_code",
+            "tenant_id",
+            "code",
+            unique=True,
+            postgresql_where=text("tenant_id IS NOT NULL"),
+        ),
+        Index("ix_roles_tenant", "tenant_id"),
+    )
+
+
+class Permission(PlatformBase):
+    __tablename__ = "permissions"
+
+    code: Mapped[str] = mapped_column(String(64), nullable=False)
+    scope: Mapped[str] = mapped_column(String(16), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    __table_args__ = (UniqueConstraint("code", name="uq_permissions_code"),)
+
+
+class RolePermission(PlatformBase):
+    __tablename__ = "role_permissions"
+
+    role_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("roles.id"), nullable=False
+    )
+    permission_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("permissions.id"), nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("role_id", "permission_id", name="uq_role_permission"),
+    )
+
+
+class TenantMembershipRole(PlatformBase):
+    __tablename__ = "tenant_membership_roles"
+
+    membership_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("tenant_memberships.id"), nullable=False
+    )
+    role_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("roles.id"), nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("membership_id", "role_id", name="uq_membership_role"),
+        Index("ix_membership_role_membership", "membership_id"),
+        Index("ix_membership_role_role", "role_id"),
+    )
+
+
+class UserSession(PlatformBase):
+    __tablename__ = "user_sessions"
+
+    identity_user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("identity_users.id"), nullable=False
+    )
+    tenant_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("tenants.id"), nullable=True
+    )
+    membership_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("tenant_memberships.id"), nullable=True
+    )
+    client_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    client_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    device_label: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    user_agent: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ip_address: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    issued_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=now_utc
+    )
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=now_utc
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    revoked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    revoked_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+    __table_args__ = (
+        Index("ix_sessions_user_revoked", "identity_user_id", "revoked_at"),
+        Index("ix_sessions_tenant", "tenant_id"),
+    )
+
+
+class RefreshToken(PlatformBase):
+    __tablename__ = "refresh_tokens"
+
+    session_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("user_sessions.id"), nullable=False
+    )
+    token_hash: Mapped[str] = mapped_column(String(128), nullable=False)
+    parent_token_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("refresh_tokens.id"), nullable=True
+    )
+    issued_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=now_utc
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    used_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    revoked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    __table_args__ = (
+        UniqueConstraint("token_hash", name="uq_refresh_tokens_hash"),
+        Index("ix_refresh_session", "session_id"),
+    )
+
+
+class IdentityAuditEvent(PlatformBase):
+    __tablename__ = "identity_audit_events"
+
+    subject_scope: Mapped[str] = mapped_column(String(16), nullable=False)
+    identity_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("identity_users.id"), nullable=True
+    )
+    client_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    client_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    tenant_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("tenants.id"), nullable=True
+    )
+    membership_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("tenant_memberships.id"), nullable=True
+    )
+    action: Mapped[str] = mapped_column(String(64), nullable=False)
+    target_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    target_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    payload_diff: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    result: Mapped[str] = mapped_column(String(16), nullable=False)
+    error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    trace_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    ip_address: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    user_agent: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    __table_args__ = (
+        Index(
+            "ix_identity_audit_subject_time",
+            "subject_scope",
+            "identity_user_id",
+            "created_at",
+        ),
+        Index("ix_identity_audit_tenant_time", "tenant_id", "created_at"),
+        Index("ix_identity_audit_action_time", "action", "created_at"),
+        Index("ix_identity_audit_trace", "trace_id"),
+    )

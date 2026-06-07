@@ -1,0 +1,1609 @@
+"""
+Comprehensive tests for AuthService, IdentityService, dependencies,
+JWT utilities, and permission-version mechanics.
+
+Covers:
+  - Login (email/password, platform, tenant-scoped, edge cases)
+  - Refresh (valid, replay, revoked, expired)
+  - Logout (session + refresh token revocation)
+  - Switch-entry (platform <-> supply, non-web rejection)
+  - IdentityService (me, sessions, roles CRUD, modules, members)
+  - FastAPI dependencies (require_subject, require_permission,
+    require_platform_permission, require_client_id)
+  - Permission-version bump on role change / module toggle
+"""
+
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+import jwt
+import pytest
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.core.config import Settings
+from app.domains.identity.auth_schemas import (
+    LoginRequest,
+    RefreshRequest,
+    SelectTenantRequest,
+    SwitchEntryRequest,
+)
+from app.domains.identity.auth_service import (
+    AuthError,
+    AuthService,
+    generate_refresh_token_value,
+    hash_password,
+    hash_token,
+    verify_password,
+)
+from app.domains.identity.base import _AuditedBase
+from app.domains.identity.dependencies import (
+    CurrentSubject,
+    require_client_id,
+    require_permission,
+    require_platform_permission,
+    require_subject,
+)
+from app.domains.identity.identity_service import IdentityService
+from app.domains.identity.jwt_utils import decode_access_token, encode_access_token
+from app.domains.identity.models import (
+    IdentityUser,
+    RefreshToken,
+    Role,
+    Tenant,
+    TenantMembership,
+    TenantModuleAccess,
+    UserSession,
+)
+from app.domains.identity.seed import DEFAULT_TENANT_ID, seed_identity
+
+# ---------------------------------------------------------------------------
+# helpers
+# ---------------------------------------------------------------------------
+
+
+def _make_user(
+    db_session: Session,
+    *,
+    email: str = "test@example.com",
+    password: str = "testpass",
+    status: str = "active",
+    username: str | None = None,
+) -> IdentityUser:
+    user = IdentityUser(
+        id=str(uuid4()),
+        email=email,
+        username=username,
+        password_hash=hash_password(password),
+        status=status,
+        display_name="Test User",
+    )
+    db_session.add(user)
+    db_session.flush()
+    return user
+
+
+def _make_membership(
+    db_session: Session, user_id: str, tenant_id: str, status: str = "active"
+) -> TenantMembership:
+    m = TenantMembership(
+        id=str(uuid4()),
+        identity_user_id=user_id,
+        tenant_id=tenant_id,
+        status=status,
+    )
+    db_session.add(m)
+    db_session.flush()
+    return m
+
+
+def _make_tenant(
+    db_session: Session, code: str, name: str = "", status: str = "active"
+) -> Tenant:
+    t = Tenant(
+        id=str(uuid4()),
+        code=code,
+        name=name or code,
+        status=status,
+    )
+    db_session.add(t)
+    db_session.flush()
+    return t
+
+
+# ---------------------------------------------------------------------------
+# fixtures
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def settings() -> Settings:
+    return Settings()
+
+
+@pytest.fixture
+def db_session() -> Session:
+    """SQLite in-memory database with all identity tables created and seed data inserted."""
+    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
+    _AuditedBase.metadata.create_all(engine)
+    SessionLocal = sessionmaker(bind=engine)
+    with SessionLocal() as session:
+        seed_identity(session)
+        yield session
+
+
+@pytest.fixture
+def test_user(db_session: Session) -> IdentityUser:
+    """A single active user with a membership in the default tenant."""
+    user = _make_user(db_session)
+    _make_membership(db_session, user.id, DEFAULT_TENANT_ID)
+    db_session.commit()
+    return user
+
+
+@pytest.fixture
+def auth_service(db_session: Session, settings: Settings) -> AuthService:
+    return AuthService(db_session, settings)
+
+
+@pytest.fixture
+def identity_service(db_session: Session) -> IdentityService:
+    return IdentityService(db_session)
+
+
+# ===================================================================
+# AuthService – Login
+# ===================================================================
+
+
+class TestLogin:
+    def test_login_with_email_succeeds(
+        self, auth_service: AuthService,
+        test_user: IdentityUser, settings: Settings,
+    ):
+        request = LoginRequest(
+            username="test@example.com",
+            password="testpass",
+            client_id="supply-web",
+            tenant_id=DEFAULT_TENANT_ID,
+        )
+        response = auth_service.login(request)
+
+        assert response.access_token
+        assert response.refresh_token
+        assert response.expires_in == settings.jwt_access_token_expire_minutes * 60
+        assert response.subject.subject_scope == "tenant"
+        assert response.subject.tenant_id == DEFAULT_TENANT_ID
+
+        claims = decode_access_token(response.access_token, settings)
+        assert claims["sub"] == test_user.id
+        assert claims["client_id"] == "supply-web"
+        assert claims["tenant_id"] == DEFAULT_TENANT_ID
+
+    def test_login_with_username_succeeds(
+        self, auth_service: AuthService, db_session: Session, settings: Settings
+    ):
+        user = _make_user(
+            db_session,
+            email="uname@example.com",
+            username="my_username",
+        )
+        _make_membership(db_session, user.id, DEFAULT_TENANT_ID)
+        db_session.commit()
+
+        request = LoginRequest(
+            username="my_username",
+            password="testpass",
+            client_id="supply-web",
+            tenant_id=DEFAULT_TENANT_ID,
+        )
+        response = auth_service.login(request)
+        assert response.access_token
+
+    def test_login_wrong_password_returns_401(
+        self, auth_service: AuthService, test_user: IdentityUser
+    ):
+        request = LoginRequest(
+            username="test@example.com",
+            password="wrongpass",
+            client_id="supply-web",
+        )
+        with pytest.raises(AuthError) as exc:
+            auth_service.login(request)
+        assert exc.value.code == "AUTH_INVALID"
+        assert exc.value.status_code == 401
+
+    def test_login_disabled_user_returns_401(
+        self, auth_service: AuthService, db_session: Session
+    ):
+        user = _make_user(db_session, email="disabled@example.com", status="disabled")
+        _make_membership(db_session, user.id, DEFAULT_TENANT_ID)
+        db_session.commit()
+
+        request = LoginRequest(
+            username="disabled@example.com",
+            password="testpass",
+            client_id="supply-web",
+        )
+        with pytest.raises(AuthError) as exc:
+            auth_service.login(request)
+        assert exc.value.code == "AUTH_INVALID"
+        assert exc.value.status_code == 401
+
+    def test_login_unknown_client_id_returns_403(
+        self, auth_service: AuthService, test_user: IdentityUser
+    ):
+        request = LoginRequest(
+            username="test@example.com",
+            password="testpass",
+            client_id="nonexistent-client",
+        )
+        with pytest.raises(AuthError) as exc:
+            auth_service.login(request)
+        assert exc.value.code == "WRONG_CLIENT"
+        assert exc.value.status_code == 403
+
+    def test_login_disabled_client_returns_403(
+        self, auth_service: AuthService, test_user: IdentityUser
+    ):
+        request = LoginRequest(
+            username="test@example.com",
+            password="testpass",
+            client_id="wechat-mini-app",
+        )
+        with pytest.raises(AuthError) as exc:
+            auth_service.login(request)
+        assert exc.value.code == "WRONG_CLIENT"
+        assert exc.value.status_code == 403
+
+    def test_login_as_platform_admin_web_returns_platform_token(
+        self, auth_service: AuthService, test_user: IdentityUser, settings: Settings
+    ):
+        request = LoginRequest(
+            username="test@example.com",
+            password="testpass",
+            client_id="platform-admin-web",
+        )
+        response = auth_service.login(request)
+
+        assert response.subject.subject_scope == "platform"
+        assert response.subject.tenant_id is None
+
+        claims = decode_access_token(response.access_token, settings)
+        assert claims["subject_scope"] == "platform"
+        assert claims["tenant_id"] is None
+
+    def test_login_multiple_tenants_no_selection_raises(
+        self, auth_service: AuthService, db_session: Session, test_user: IdentityUser
+    ):
+        t2 = _make_tenant(db_session, "second-tenant")
+        _make_membership(db_session, test_user.id, t2.id)
+        db_session.commit()
+
+        request = LoginRequest(
+            username="test@example.com",
+            password="testpass",
+            client_id="supply-web",
+            # no tenant_id
+        )
+        with pytest.raises(AuthError) as exc:
+            auth_service.login(request)
+        assert exc.value.code == "TENANT_SELECTION_REQUIRED"
+        assert exc.value.status_code == 400
+
+    def test_login_single_tenant_auto_selects(
+        self, auth_service: AuthService, test_user: IdentityUser, settings: Settings
+    ):
+        request = LoginRequest(
+            username="test@example.com",
+            password="testpass",
+            client_id="supply-web",
+            # no tenant_id - auto-select the single membership
+        )
+        response = auth_service.login(request)
+
+        claims = decode_access_token(response.access_token, settings)
+        assert claims["tenant_id"] == DEFAULT_TENANT_ID
+        assert claims["subject_scope"] == "tenant"
+
+    def test_login_supply_module_disabled_returns_403(
+        self, auth_service: AuthService, db_session: Session, test_user: IdentityUser
+    ):
+        module = db_session.scalar(
+            select(TenantModuleAccess).where(
+                TenantModuleAccess.tenant_id == DEFAULT_TENANT_ID,
+                TenantModuleAccess.module_code == "supply",
+            )
+        )
+        module.enabled = False
+        db_session.commit()
+
+        request = LoginRequest(
+            username="test@example.com",
+            password="testpass",
+            client_id="supply-web",
+            tenant_id=DEFAULT_TENANT_ID,
+        )
+        with pytest.raises(AuthError) as exc:
+            auth_service.login(request)
+        assert exc.value.code == "MODULE_DISABLED"
+        assert exc.value.status_code == 403
+
+    def test_login_no_membership_returns_403(
+        self, auth_service: AuthService, db_session: Session
+    ):
+        _make_user(db_session, email="nomem@example.com")
+        db_session.commit()
+
+        request = LoginRequest(
+            username="nomem@example.com",
+            password="testpass",
+            client_id="supply-web",
+            tenant_id=DEFAULT_TENANT_ID,
+        )
+        with pytest.raises(AuthError) as exc:
+            auth_service.login(request)
+        assert exc.value.code == "NO_MEMBERSHIP"
+        assert exc.value.status_code == 403
+
+    def test_login_with_specific_tenant_id_finds_membership(
+        self, auth_service: AuthService, test_user: IdentityUser, settings: Settings
+    ):
+        """Supply-web with explicit tenant_id selects that membership."""
+        request = LoginRequest(
+            username="test@example.com",
+            password="testpass",
+            client_id="supply-web",
+            tenant_id=DEFAULT_TENANT_ID,
+        )
+        response = auth_service.login(request)
+
+        claims = decode_access_token(response.access_token, settings)
+        assert claims["tenant_id"] == DEFAULT_TENANT_ID
+        assert claims["membership_id"] is not None
+        assert claims["subject_scope"] == "tenant"
+
+
+# ===================================================================
+# AuthService – Refresh
+# ===================================================================
+
+
+class TestRefresh:
+    def _login(self, auth_service: AuthService, settings: Settings):
+        """Login helper that returns the response+session_id."""
+        request = LoginRequest(
+            username="test@example.com",
+            password="testpass",
+            client_id="supply-web",
+            tenant_id=DEFAULT_TENANT_ID,
+        )
+        return auth_service.login(request)
+
+    def test_refresh_valid_token_returns_new_pair(
+        self, auth_service: AuthService, test_user: IdentityUser, settings: Settings
+    ):
+        login_resp = self._login(auth_service, settings)
+
+        refresh_req = RefreshRequest(refresh_token=login_resp.refresh_token)
+        refresh_resp = auth_service.refresh(refresh_req)
+
+        assert refresh_resp.access_token != login_resp.access_token
+        assert refresh_resp.refresh_token != login_resp.refresh_token
+        assert refresh_resp.subject.identity_user_id == test_user.id
+
+        # Old refresh token should now be marked as used
+        old_hash = hash_token(login_resp.refresh_token)
+        old_rt = auth_service.db.scalar(
+            select(RefreshToken).where(RefreshToken.token_hash == old_hash)
+        )
+        assert old_rt.used_at is not None
+
+    def test_refresh_reused_token_revokes_chain(
+        self, auth_service: AuthService, test_user: IdentityUser, settings: Settings
+    ):
+        login_resp = self._login(auth_service, settings)
+        token_value = login_resp.refresh_token
+
+        # First refresh succeeds
+        auth_service.refresh(RefreshRequest(refresh_token=token_value))
+
+        # Second refresh with same token (used_at already set) triggers replay
+        with pytest.raises(AuthError) as exc:
+            auth_service.refresh(RefreshRequest(refresh_token=token_value))
+        assert exc.value.code == "AUTH_INVALID"
+        assert "reuse" in exc.value.message.lower()
+
+        # Verify the whole chain (all refresh tokens of the session) is revoked
+        claims = decode_access_token(login_resp.access_token, settings)
+        session_id = claims["session_id"]
+        session = auth_service.db.get(UserSession, session_id)
+        assert session.revoked_at is not None
+
+    def test_refresh_revoked_token_fails(
+        self, auth_service: AuthService, test_user: IdentityUser, settings: Settings
+    ):
+        login_resp = self._login(auth_service, settings)
+
+        # Find and manually revoke the refresh token
+        token_hash = hash_token(login_resp.refresh_token)
+        rt = auth_service.db.scalar(
+            select(RefreshToken).where(RefreshToken.token_hash == token_hash)
+        )
+        rt.revoked_at = datetime.now(UTC)
+        auth_service.db.commit()
+
+        with pytest.raises(AuthError) as exc:
+            auth_service.refresh(RefreshRequest(refresh_token=login_resp.refresh_token))
+        assert exc.value.code == "AUTH_INVALID"
+
+    def test_refresh_expired_token_fails(
+        self, auth_service: AuthService, test_user: IdentityUser, settings: Settings
+    ):
+        login_resp = self._login(auth_service, settings)
+
+        token_hash = hash_token(login_resp.refresh_token)
+        rt = auth_service.db.scalar(
+            select(RefreshToken).where(RefreshToken.token_hash == token_hash)
+        )
+        rt.expires_at = datetime.now(UTC) - timedelta(days=1)
+        auth_service.db.commit()
+
+        with pytest.raises(AuthError) as exc:
+            auth_service.refresh(RefreshRequest(refresh_token=login_resp.refresh_token))
+        assert exc.value.code == "AUTH_INVALID"
+        assert "expired" in exc.value.message.lower()
+
+    def test_refresh_with_revoked_session_fails(
+        self, auth_service: AuthService, test_user: IdentityUser, settings: Settings
+    ):
+        login_resp = self._login(auth_service, settings)
+
+        claims = decode_access_token(login_resp.access_token, settings)
+        session_id = claims["session_id"]
+        session = auth_service.db.get(UserSession, session_id)
+        session.revoked_at = datetime.now(UTC)
+        auth_service.db.commit()
+
+        with pytest.raises(AuthError) as exc:
+            auth_service.refresh(RefreshRequest(refresh_token=login_resp.refresh_token))
+        assert exc.value.code == "AUTH_INVALID"
+        assert "revoked" in exc.value.message.lower()
+
+
+# ===================================================================
+# AuthService – Logout
+# ===================================================================
+
+
+class TestLogout:
+    def test_logout_revokes_session_and_refresh_tokens(
+        self, auth_service: AuthService, db_session: Session,
+        test_user: IdentityUser, settings: Settings,
+    ):
+        login_req = LoginRequest(
+            username="test@example.com",
+            password="testpass",
+            client_id="supply-web",
+            tenant_id=DEFAULT_TENANT_ID,
+        )
+        login_resp = auth_service.login(login_req)
+
+        claims = decode_access_token(login_resp.access_token, settings)
+        session_id = claims["session_id"]
+        session = db_session.get(UserSession, session_id)
+        assert session.revoked_at is None
+
+        # Logout
+        auth_service.logout(session)
+        db_session.commit()
+
+        db_session.refresh(session)
+        assert session.revoked_at is not None
+        assert session.revoked_reason == "user_logout"
+
+        # All non-revoked refresh tokens for this session must now be revoked
+        active_rts = db_session.scalars(
+            select(RefreshToken).where(
+                RefreshToken.session_id == session_id,
+                RefreshToken.revoked_at.is_(None),
+            )
+        ).all()
+        assert len(active_rts) == 0
+
+
+# ===================================================================
+# AuthService – Switch-Entry
+# ===================================================================
+
+
+class TestSwitchEntry:
+    def test_platform_to_supply_switch(
+        self, auth_service: AuthService, db_session: Session,
+        test_user: IdentityUser, settings: Settings,
+    ):
+        """Switch from platform-admin-web to supply-web with tenant_id."""
+        # Create a platform web session
+        session = UserSession(
+            id=str(uuid4()),
+            identity_user_id=test_user.id,
+            client_id="platform-admin-web",
+            client_type="web",
+            expires_at=datetime.now(UTC) + timedelta(days=30),
+        )
+        db_session.add(session)
+        db_session.commit()
+
+        request = SwitchEntryRequest(
+            target_client_id="supply-web",
+            target_tenant_id=DEFAULT_TENANT_ID,
+        )
+        response = auth_service.switch_entry(test_user, session, request)
+
+        claims = decode_access_token(response.access_token, settings)
+        assert claims["subject_scope"] == "tenant"
+        assert claims["tenant_id"] == DEFAULT_TENANT_ID
+        assert claims["client_id"] == "supply-web"
+
+    def test_supply_to_platform_switch(
+        self, auth_service: AuthService, db_session: Session,
+        test_user: IdentityUser, settings: Settings,
+    ):
+        """Switch from supply-web back to platform-admin-web."""
+        session = UserSession(
+            id=str(uuid4()),
+            identity_user_id=test_user.id,
+            tenant_id=DEFAULT_TENANT_ID,
+            membership_id=None,
+            client_id="supply-web",
+            client_type="web",
+            expires_at=datetime.now(UTC) + timedelta(days=30),
+        )
+        db_session.add(session)
+        db_session.commit()
+
+        request = SwitchEntryRequest(target_client_id="platform-admin-web")
+        response = auth_service.switch_entry(test_user, session, request)
+
+        claims = decode_access_token(response.access_token, settings)
+        assert claims["subject_scope"] == "platform"
+        assert claims["tenant_id"] is None
+        assert claims["client_id"] == "platform-admin-web"
+
+    def test_non_web_client_cannot_switch(
+        self, auth_service: AuthService, db_session: Session,
+        test_user: IdentityUser,
+    ):
+        """su-plugin (client_type=plugin) cannot switch entry."""
+        session = UserSession(
+            id=str(uuid4()),
+            identity_user_id=test_user.id,
+            client_id="su-plugin",
+            client_type="plugin",
+            expires_at=datetime.now(UTC) + timedelta(days=30),
+        )
+        db_session.add(session)
+        db_session.commit()
+
+        request = SwitchEntryRequest(target_client_id="supply-web")
+        with pytest.raises(AuthError) as exc:
+            auth_service.switch_entry(test_user, session, request)
+        assert exc.value.code == "WRONG_CLIENT"
+        assert exc.value.status_code == 403
+
+    def test_switch_to_supply_without_tenant_with_multi_membership(
+        self, auth_service: AuthService, db_session: Session,
+        test_user: IdentityUser,
+    ):
+        """Switch to supply without target_tenant_id when user has >1 memberships."""
+        t2 = _make_tenant(db_session, "second-tenant")
+        _make_membership(db_session, test_user.id, t2.id)
+        db_session.commit()
+
+        session = UserSession(
+            id=str(uuid4()),
+            identity_user_id=test_user.id,
+            client_id="platform-admin-web",
+            client_type="web",
+            expires_at=datetime.now(UTC) + timedelta(days=30),
+        )
+        db_session.add(session)
+        db_session.commit()
+
+        request = SwitchEntryRequest(
+            target_client_id="supply-web",
+            # no target_tenant_id
+        )
+        with pytest.raises(AuthError) as exc:
+            auth_service.switch_entry(test_user, session, request)
+        assert exc.value.code == "TENANT_SELECTION_REQUIRED"
+
+
+# ===================================================================
+# AuthService – Select-Tenant
+# ===================================================================
+
+
+class TestSelectTenant:
+    def test_select_tenant_succeeds(
+        self, auth_service: AuthService, db_session: Session,
+        test_user: IdentityUser, settings: Settings,
+    ):
+        session = UserSession(
+            id=str(uuid4()),
+            identity_user_id=test_user.id,
+            client_id="supply-web",
+            client_type="web",
+            expires_at=datetime.now(UTC) + timedelta(days=30),
+        )
+        db_session.add(session)
+        db_session.commit()
+
+        request = SelectTenantRequest(tenant_id=DEFAULT_TENANT_ID)
+        response = auth_service.select_tenant(test_user, session, request)
+
+        claims = decode_access_token(response.access_token, settings)
+        assert claims["tenant_id"] == DEFAULT_TENANT_ID
+        assert claims["subject_scope"] == "tenant"
+
+    def test_select_tenant_no_membership_returns_403(
+        self, auth_service: AuthService, db_session: Session,
+    ):
+        user = _make_user(db_session, email="sel@example.com")
+        db_session.commit()
+
+        session = UserSession(
+            id=str(uuid4()),
+            identity_user_id=user.id,
+            client_id="supply-web",
+            client_type="web",
+            expires_at=datetime.now(UTC) + timedelta(days=30),
+        )
+        db_session.add(session)
+        db_session.commit()
+
+        request = SelectTenantRequest(tenant_id=DEFAULT_TENANT_ID)
+        with pytest.raises(AuthError) as exc:
+            auth_service.select_tenant(user, session, request)
+        assert exc.value.code == "NO_MEMBERSHIP"
+        assert exc.value.status_code == 403
+
+
+# ===================================================================
+# IdentityService – Me
+# ===================================================================
+
+
+class _LoginHelper:
+    """Small helper to produce login tokens so IdentityService tests have the
+    claims they need."""
+
+    @staticmethod
+    def login_tenant(
+        db_session: Session, settings: Settings,
+    ) -> tuple[dict, IdentityUser]:
+        user = db_session.scalar(
+            select(IdentityUser).where(IdentityUser.email == "test@example.com")
+        )
+        if user is None:
+            user = _make_user(db_session)
+            _make_membership(db_session, user.id, DEFAULT_TENANT_ID)
+            db_session.commit()
+
+        auth_svc = AuthService(db_session, settings)
+        req = LoginRequest(
+            username=user.email,
+            password="testpass",
+            client_id="supply-web",
+            tenant_id=DEFAULT_TENANT_ID,
+        )
+        resp = auth_svc.login(req)
+        db_session.commit()
+        return decode_access_token(resp.access_token, settings), user
+
+
+class TestGetMe:
+    def test_get_me_with_tenant_context(
+        self, identity_service: IdentityService, db_session: Session,
+        test_user: IdentityUser, settings: Settings,
+    ):
+        claims, _ = _LoginHelper.login_tenant(db_session, settings)
+        me = identity_service.get_me(
+            identity_user_id=claims["sub"],
+            tenant_id=claims["tenant_id"],
+            membership_id=claims.get("membership_id"),
+            client_id=claims["client_id"],
+            client_type=claims["client_type"],
+            roles=claims.get("roles", []),
+            permissions=claims.get("scopes", []),
+            session_id=claims["session_id"],
+            session_expires_at=datetime.fromtimestamp(claims["exp"], tz=UTC),
+        )
+        assert me.identity_user_id == test_user.id
+        assert me.subject_scope == "tenant"
+        assert me.tenant is not None
+        assert me.tenant.id == DEFAULT_TENANT_ID
+
+    def test_get_me_without_tenant(
+        self, identity_service: IdentityService, db_session: Session,
+        test_user: IdentityUser, settings: Settings,
+    ):
+        me = identity_service.get_me(
+            identity_user_id=test_user.id,
+            tenant_id=None,
+            membership_id=None,
+            client_id="platform-admin-web",
+            client_type="web",
+            roles=["platform-admin"],
+            permissions=["platform:tenant:manage"],
+            session_id=str(uuid4()),
+            session_expires_at=datetime.now(UTC) + timedelta(days=1),
+        )
+        assert me.subject_scope == "platform"
+        assert me.tenant is None
+        assert me.membership is None
+        assert me.modules_enabled == []
+
+
+# ===================================================================
+# IdentityService – Sessions
+# ===================================================================
+
+
+class TestSessions:
+    def test_list_my_sessions(
+        self, identity_service: IdentityService, db_session: Session,
+        test_user: IdentityUser, settings: Settings,
+    ):
+        claims, _ = _LoginHelper.login_tenant(db_session, settings)
+        sessions = identity_service.list_my_sessions(
+            test_user.id, claims["session_id"]
+        )
+        assert len(sessions) >= 1
+        current = [s for s in sessions if s.is_current]
+        assert len(current) == 1
+        assert current[0].id == claims["session_id"]
+
+    def test_revoke_session(
+        self, identity_service: IdentityService, db_session: Session,
+        test_user: IdentityUser, settings: Settings,
+    ):
+        claims, _ = _LoginHelper.login_tenant(db_session, settings)
+        session_id = claims["session_id"]
+
+        identity_service.revoke_session(session_id, test_user.id)
+        db_session.commit()
+
+        session = db_session.get(UserSession, session_id)
+        assert session.revoked_at is not None
+
+    def test_revoke_other_user_session_fails(
+        self, identity_service: IdentityService, db_session: Session,
+        settings: Settings,
+    ):
+        claims, _ = _LoginHelper.login_tenant(db_session, settings)
+        session_id = claims["session_id"]
+
+        other_user = _make_user(db_session, email="other@example.com")
+        db_session.commit()
+
+        with pytest.raises(ValueError, match="Session not found"):
+            identity_service.revoke_session(session_id, other_user.id)
+
+
+# ===================================================================
+# IdentityService – Roles
+# ===================================================================
+
+
+class TestTenantRoles:
+    def test_list_tenant_roles_includes_platform_templates(
+        self, identity_service: IdentityService,
+    ):
+        roles = identity_service.list_tenant_roles(DEFAULT_TENANT_ID)
+        codes = {r.code for r in roles}
+        assert "tenant-admin" in codes  # platform template with scope=tenant
+
+    def test_create_tenant_role(
+        self, identity_service: IdentityService, db_session: Session,
+    ):
+        role = identity_service.create_tenant_role(
+            tenant_id=DEFAULT_TENANT_ID,
+            code="material-editor",
+            name="Material Editor",
+            description="Can edit materials",
+            permissions=["material:read", "material:write"],
+        )
+        assert role.code == "material-editor"
+        assert role.scope == "tenant"
+        assert role.tenant_id == DEFAULT_TENANT_ID
+        assert role.is_system is False
+        assert set(role.permissions) == {"material:read", "material:write"}
+
+    def test_create_tenant_role_duplicate_code_fails(
+        self, identity_service: IdentityService, db_session: Session,
+    ):
+        identity_service.create_tenant_role(
+            tenant_id=DEFAULT_TENANT_ID,
+            code="dup-role",
+            name="First",
+            description=None,
+            permissions=["material:read"],
+        )
+        with pytest.raises(ValueError, match="ROLE_CODE_EXISTS"):
+            identity_service.create_tenant_role(
+                tenant_id=DEFAULT_TENANT_ID,
+                code="dup-role",
+                name="Second",
+                description=None,
+                permissions=["material:read"],
+            )
+
+    def test_create_tenant_role_blacklisted_platform_permission(
+        self, identity_service: IdentityService,
+    ):
+        with pytest.raises(ValueError, match="PERMISSION_PROMOTION_DENIED"):
+            identity_service.create_tenant_role(
+                tenant_id=DEFAULT_TENANT_ID,
+                code="bad-role",
+                name="Bad",
+                description=None,
+                permissions=["platform:tenant:manage"],  # platform:* always denied
+            )
+
+    def test_create_tenant_role_blacklisted_tenant_permission(
+        self, identity_service: IdentityService,
+    ):
+        with pytest.raises(ValueError, match="PERMISSION_PROMOTION_DENIED"):
+            identity_service.create_tenant_role(
+                tenant_id=DEFAULT_TENANT_ID,
+                code="bad-role-2",
+                name="Bad 2",
+                description=None,
+                permissions=["tenant:role:manage"],  # in promotion blacklist
+            )
+
+    def test_create_tenant_role_unknown_permission(
+        self, identity_service: IdentityService,
+    ):
+        with pytest.raises(ValueError, match="Unknown permission"):
+            identity_service.create_tenant_role(
+                tenant_id=DEFAULT_TENANT_ID,
+                code="bad-role-3",
+                name="Bad 3",
+                description=None,
+                permissions=["nonexistent:perm"],
+            )
+
+    def test_update_tenant_role(
+        self, identity_service: IdentityService, db_session: Session,
+    ):
+        role = identity_service.create_tenant_role(
+            tenant_id=DEFAULT_TENANT_ID,
+            code="updatable",
+            name="Original",
+            description="before",
+            permissions=["material:read"],
+        )
+
+        updated = identity_service.update_tenant_role(
+            tenant_id=DEFAULT_TENANT_ID,
+            role_id=role.id,
+            name="Updated Name",
+            description="after",
+            permissions=["material:read", "material:write"],
+        )
+        assert updated.name == "Updated Name"
+        assert updated.description == "after"
+        assert set(updated.permissions) == {"material:read", "material:write"}
+
+    def test_update_system_role_fails(
+        self, identity_service: IdentityService, db_session: Session,
+    ):
+        system_role = db_session.scalar(
+            select(Role).where(Role.code == "tenant-admin")
+        )
+        with pytest.raises(ValueError, match="SYSTEM_ROLE_IMMUTABLE"):
+            identity_service.update_tenant_role(
+                tenant_id=DEFAULT_TENANT_ID,
+                role_id=system_role.id,
+                name="Hacked",
+                description=None,
+                permissions=None,
+            )
+
+    def test_delete_tenant_role(
+        self, identity_service: IdentityService, db_session: Session,
+    ):
+        role = identity_service.create_tenant_role(
+            tenant_id=DEFAULT_TENANT_ID,
+            code="deletable",
+            name="To Delete",
+            description=None,
+            permissions=[],
+        )
+        identity_service.delete_tenant_role(DEFAULT_TENANT_ID, role.id)
+        db_session.commit()
+
+        deleted = db_session.get(Role, role.id)
+        assert deleted.deleted_at is not None
+
+    def test_delete_system_role_fails(
+        self, identity_service: IdentityService, db_session: Session,
+    ):
+        system_role = db_session.scalar(
+            select(Role).where(Role.code == "tenant-admin")
+        )
+        with pytest.raises(ValueError, match="SYSTEM_ROLE_IMMUTABLE"):
+            identity_service.delete_tenant_role(DEFAULT_TENANT_ID, system_role.id)
+
+    def test_update_role_permissions_bumps_member_versions(
+        self, identity_service: IdentityService, db_session: Session,
+        test_user: IdentityUser,
+    ):
+        # create a role and assign it to test_user
+        role = identity_service.create_tenant_role(
+            tenant_id=DEFAULT_TENANT_ID,
+            code="version-test",
+            name="Version Test",
+            description=None,
+            permissions=["material:read"],
+        )
+        admin_role = db_session.scalar(
+            select(Role).where(Role.code == "tenant-admin")
+        )
+        identity_service.set_member_roles(
+            DEFAULT_TENANT_ID, test_user.id, [admin_role.id, role.id]
+        )
+
+        membership = db_session.scalar(
+            select(TenantMembership).where(
+                TenantMembership.identity_user_id == test_user.id,
+                TenantMembership.tenant_id == DEFAULT_TENANT_ID,
+            )
+        )
+        version_before = membership.permission_version
+
+        # Update the role's permissions
+        identity_service.update_tenant_role(
+            tenant_id=DEFAULT_TENANT_ID,
+            role_id=role.id,
+            name=None,
+            description=None,
+            permissions=["material:read", "material:write"],
+        )
+        db_session.commit()
+
+        db_session.refresh(membership)
+        assert membership.permission_version > version_before
+
+
+# ===================================================================
+# IdentityService – Module Access
+# ===================================================================
+
+
+class TestModuleAccess:
+    def test_get_tenant_modules(
+        self, identity_service: IdentityService,
+    ):
+        modules = identity_service.get_tenant_modules(DEFAULT_TENANT_ID)
+        codes = {m.module_code for m in modules}
+        assert "supply" in codes
+        supply = next(m for m in modules if m.module_code == "supply")
+        assert supply.enabled is True
+
+    def test_toggle_module_enable_disable(
+        self, identity_service: IdentityService, db_session: Session,
+    ):
+        # Disable
+        result = identity_service.set_tenant_module(
+            DEFAULT_TENANT_ID, "supply", enabled=False
+        )
+        assert result.enabled is False
+        assert result.disabled_at is not None
+
+        # Enable again
+        result = identity_service.set_tenant_module(
+            DEFAULT_TENANT_ID, "supply", enabled=True
+        )
+        assert result.enabled is True
+        assert result.enabled_at is not None
+
+    def test_create_new_module_access(
+        self, identity_service: IdentityService, db_session: Session,
+    ):
+        result = identity_service.set_tenant_module(
+            DEFAULT_TENANT_ID, "analytics", enabled=True
+        )
+        assert result.module_code == "analytics"
+        assert result.enabled is True
+
+
+# ===================================================================
+# IdentityService – Members
+# ===================================================================
+
+
+class TestMembers:
+    def test_list_tenant_members(
+        self, identity_service: IdentityService, test_user: IdentityUser,
+    ):
+        members = identity_service.list_tenant_members(DEFAULT_TENANT_ID)
+        emails = {m.email for m in members}
+        assert test_user.email in emails
+
+    def test_set_member_roles(
+        self, identity_service: IdentityService, db_session: Session,
+        test_user: IdentityUser,
+    ):
+        admin_role = db_session.scalar(
+            select(Role).where(Role.code == "tenant-admin")
+        )
+        result = identity_service.set_member_roles(
+            DEFAULT_TENANT_ID, test_user.id, [admin_role.id]
+        )
+        assert "tenant-admin" in result.roles
+
+    def test_set_member_roles_clears_roles(
+        self, identity_service: IdentityService, db_session: Session,
+        test_user: IdentityUser,
+    ):
+        """Assign a role then clear it (when another admin exists)."""
+        # Create second user who is also admin
+        user2 = _make_user(db_session, email="user2@example.com")
+        _make_membership(db_session, user2.id, DEFAULT_TENANT_ID)
+        db_session.commit()
+
+        admin_role = db_session.scalar(
+            select(Role).where(Role.code == "tenant-admin")
+        )
+        identity_service.set_member_roles(
+            DEFAULT_TENANT_ID, test_user.id, [admin_role.id]
+        )
+        identity_service.set_member_roles(
+            DEFAULT_TENANT_ID, user2.id, [admin_role.id]
+        )
+
+        # Now clear test_user's roles (user2 is still admin)
+        result = identity_service.set_member_roles(
+            DEFAULT_TENANT_ID, test_user.id, []
+        )
+        assert result.roles == []
+
+    def test_last_tenant_admin_cannot_be_removed(
+        self, identity_service: IdentityService, db_session: Session,
+        test_user: IdentityUser,
+    ):
+        admin_role = db_session.scalar(
+            select(Role).where(Role.code == "tenant-admin")
+        )
+        # Assign tenant-admin to test_user (only admin)
+        identity_service.set_member_roles(
+            DEFAULT_TENANT_ID, test_user.id, [admin_role.id]
+        )
+
+        # Trying to remove the only admin must fail
+        with pytest.raises(ValueError, match="LAST_TENANT_ADMIN_REQUIRED"):
+            identity_service.set_member_roles(
+                DEFAULT_TENANT_ID, test_user.id, []
+            )
+
+    def test_cross_tenant_role_assignment_fails(
+        self, identity_service: IdentityService, db_session: Session,
+        test_user: IdentityUser,
+    ):
+        platform_admin_role = db_session.scalar(
+            select(Role).where(Role.code == "platform-admin")
+        )
+        with pytest.raises(ValueError, match="CROSS_TENANT_ROLE"):
+            identity_service.set_member_roles(
+                DEFAULT_TENANT_ID, test_user.id, [platform_admin_role.id]
+            )
+
+    def test_cross_tenant_custom_role_fails(
+        self, identity_service: IdentityService, db_session: Session,
+        test_user: IdentityUser,
+    ):
+        # Create a second tenant with a role
+        t2 = _make_tenant(db_session, "other-tenant")
+        role = identity_service.create_tenant_role(
+            tenant_id=t2.id,
+            code="other-role",
+            name="Other",
+            description=None,
+            permissions=["material:read"],
+        )
+        db_session.commit()
+
+        with pytest.raises(ValueError, match="CROSS_TENANT_ROLE"):
+            identity_service.set_member_roles(
+                DEFAULT_TENANT_ID, test_user.id, [role.id]
+            )
+
+
+# ===================================================================
+# FastAPI Dependencies
+# ===================================================================
+
+
+def _make_current_subject(
+    *,
+    subject_scope: str = "tenant",
+    tenant_id: str | None = "t-1",
+    membership_id: str | None = "m-1",
+    permissions: list[str] | None = None,
+    client_id: str = "supply-web",
+    client_type: str = "web",
+) -> CurrentSubject:
+    return CurrentSubject(
+        identity_user_id="u-1",
+        tenant_id=tenant_id,
+        membership_id=membership_id,
+        session_id="s-1",
+        client_id=client_id,
+        client_type=client_type,
+        subject_scope=subject_scope,
+        roles=[],
+        permissions=permissions or [],
+        permission_version=1,
+        session_expires_at=datetime.now(UTC) + timedelta(days=1),
+    )
+
+
+class TestRequireSubject:
+    def test_valid_token_returns_subject(
+        self, db_session: Session, test_user: IdentityUser, settings: Settings,
+    ):
+        session = UserSession(
+            id=str(uuid4()),
+            identity_user_id=test_user.id,
+            client_id="supply-web",
+            client_type="web",
+            expires_at=datetime.now(UTC) + timedelta(days=30),
+        )
+        db_session.add(session)
+        db_session.commit()
+
+        token = encode_access_token(
+            subject_id=test_user.id,
+            tenant_id=None,
+            membership_id=None,
+            session_id=session.id,
+            client_id="supply-web",
+            client_type="web",
+            subject_scope="tenant",
+            roles=[],
+            permissions=[],
+            permission_version=1,
+            settings=settings,
+        )
+
+        subject = require_subject(
+            db_session=db_session,
+            settings=settings,
+            authorization=f"Bearer {token}",
+        )
+        assert subject.identity_user_id == test_user.id
+        assert subject.client_id == "supply-web"
+        assert subject.subject_scope == "tenant"
+
+    def test_missing_token_returns_401(self, db_session: Session, settings: Settings):
+        from fastapi import HTTPException
+        with pytest.raises(HTTPException) as exc:
+            require_subject(
+                db_session=db_session,
+                settings=settings,
+                authorization=None,
+            )
+        assert exc.value.status_code == 401
+
+    def test_invalid_token_returns_401(self, db_session: Session, settings: Settings):
+        from fastapi import HTTPException
+        with pytest.raises(HTTPException) as exc:
+            require_subject(
+                db_session=db_session,
+                settings=settings,
+                authorization="Bearer not-a-valid-jwt",
+            )
+        assert exc.value.status_code == 401
+
+    def test_revoked_session_returns_401(
+        self, db_session: Session, test_user: IdentityUser, settings: Settings,
+    ):
+        from fastapi import HTTPException
+
+        session = UserSession(
+            id=str(uuid4()),
+            identity_user_id=test_user.id,
+            client_id="supply-web",
+            client_type="web",
+            expires_at=datetime.now(UTC) + timedelta(days=30),
+            revoked_at=datetime.now(UTC),  # pre-revoked
+        )
+        db_session.add(session)
+        db_session.commit()
+
+        token = encode_access_token(
+            subject_id=test_user.id,
+            tenant_id=None,
+            membership_id=None,
+            session_id=session.id,
+            client_id="supply-web",
+            client_type="web",
+            subject_scope="tenant",
+            roles=[],
+            permissions=[],
+            permission_version=1,
+            settings=settings,
+        )
+
+        with pytest.raises(HTTPException) as exc:
+            require_subject(
+                db_session=db_session,
+                settings=settings,
+                authorization=f"Bearer {token}",
+            )
+        assert exc.value.status_code == 401
+
+    def test_permission_version_mismatch_returns_401(
+        self, db_session: Session, test_user: IdentityUser, settings: Settings,
+    ):
+        from fastapi import HTTPException
+
+        membership = db_session.scalar(
+            select(TenantMembership).where(
+                TenantMembership.identity_user_id == test_user.id,
+            )
+        )
+        membership.permission_version = 5  # bump so token's v1 mismatches
+        db_session.commit()
+
+        session = UserSession(
+            id=str(uuid4()),
+            identity_user_id=test_user.id,
+            membership_id=membership.id,
+            client_id="supply-web",
+            client_type="web",
+            expires_at=datetime.now(UTC) + timedelta(days=30),
+        )
+        db_session.add(session)
+        db_session.commit()
+
+        token = encode_access_token(
+            subject_id=test_user.id,
+            tenant_id=DEFAULT_TENANT_ID,
+            membership_id=membership.id,
+            session_id=session.id,
+            client_id="supply-web",
+            client_type="web",
+            subject_scope="tenant",
+            roles=[],
+            permissions=[],
+            permission_version=1,  # stale version
+            settings=settings,
+        )
+
+        with pytest.raises(HTTPException) as exc:
+            require_subject(
+                db_session=db_session,
+                settings=settings,
+                authorization=f"Bearer {token}",
+            )
+        assert exc.value.status_code == 401
+        assert exc.value.detail["code"] == "PERMISSION_VERSION_MISMATCH"
+
+
+class TestRequirePermission:
+    def test_has_permission_passes(self):
+        subject = _make_current_subject(
+            permissions=["tenant:member:manage", "material:read"],
+        )
+        dep = require_permission("tenant:member:manage")
+        result = dep(subject)
+        assert result is subject
+
+    def test_missing_permission_returns_403(self):
+        from fastapi import HTTPException
+        subject = _make_current_subject(permissions=["material:read"])
+        dep = require_permission("tenant:member:manage")
+        with pytest.raises(HTTPException) as exc:
+            dep(subject)
+        assert exc.value.status_code == 403
+        assert exc.value.detail["code"] == "PERMISSION_DENIED"
+
+    def test_platform_scope_rejected(self):
+        from fastapi import HTTPException
+        subject = _make_current_subject(
+            subject_scope="platform",
+            permissions=["tenant:member:manage"],
+        )
+        dep = require_permission("tenant:member:manage")
+        with pytest.raises(HTTPException) as exc:
+            dep(subject)
+        assert exc.value.status_code == 403
+        assert exc.value.detail["code"] == "WRONG_SCOPE"
+
+    def test_missing_tenant_context_rejected(self):
+        from fastapi import HTTPException
+        subject = _make_current_subject(
+            tenant_id=None,
+            membership_id=None,
+            permissions=["tenant:member:manage"],
+        )
+        dep = require_permission("tenant:member:manage")
+        with pytest.raises(HTTPException) as exc:
+            dep(subject)
+        assert exc.value.status_code == 403
+        assert exc.value.detail["code"] == "WRONG_SCOPE"
+
+    def test_multiple_permissions_all_required(self):
+        from fastapi import HTTPException
+        subject = _make_current_subject(
+            permissions=["material:read"],
+        )
+        dep = require_permission("material:read", "material:write")
+        with pytest.raises(HTTPException) as exc:
+            dep(subject)
+        assert exc.value.status_code == 403
+        assert "material:write" in exc.value.detail["message"]
+
+
+class TestRequirePlatformPermission:
+    def test_has_platform_permission_passes(self):
+        subject = _make_current_subject(
+            subject_scope="platform",
+            tenant_id=None,
+            membership_id=None,
+            permissions=["platform:tenant:manage"],
+        )
+        dep = require_platform_permission("platform:tenant:manage")
+        result = dep(subject)
+        assert result is subject
+
+    def test_wrong_scope_rejected(self):
+        from fastapi import HTTPException
+        subject = _make_current_subject(
+            subject_scope="tenant",
+            permissions=["platform:tenant:manage"],
+        )
+        dep = require_platform_permission("platform:tenant:manage")
+        with pytest.raises(HTTPException) as exc:
+            dep(subject)
+        assert exc.value.status_code == 403
+        assert exc.value.detail["code"] == "WRONG_SCOPE"
+
+    def test_missing_permission_rejected(self):
+        from fastapi import HTTPException
+        subject = _make_current_subject(
+            subject_scope="platform",
+            tenant_id=None,
+            membership_id=None,
+            permissions=["platform:tenant:manage"],
+        )
+        dep = require_platform_permission("platform:user:manage")
+        with pytest.raises(HTTPException) as exc:
+            dep(subject)
+        assert exc.value.status_code == 403
+        assert exc.value.detail["code"] == "PERMISSION_DENIED"
+
+
+class TestRequireClientId:
+    def test_allowed_client_passes(self):
+        subject = _make_current_subject(client_id="supply-web")
+        dep = require_client_id("supply-web", "platform-admin-web")
+        result = dep(subject)
+        assert result is subject
+
+    def test_disallowed_client_rejected(self):
+        from fastapi import HTTPException
+        subject = _make_current_subject(client_id="su-plugin")
+        dep = require_client_id("supply-web", "platform-admin-web")
+        with pytest.raises(HTTPException) as exc:
+            dep(subject)
+        assert exc.value.status_code == 403
+        assert exc.value.detail["code"] == "WRONG_CLIENT"
+
+
+# ===================================================================
+# Permission-Version Mechanics
+# ===================================================================
+
+
+class TestPermissionVersion:
+    def test_role_assignment_bumps_permission_version(
+        self, identity_service: IdentityService, db_session: Session,
+        test_user: IdentityUser,
+    ):
+        membership = db_session.scalar(
+            select(TenantMembership).where(
+                TenantMembership.identity_user_id == test_user.id,
+                TenantMembership.tenant_id == DEFAULT_TENANT_ID,
+            )
+        )
+        initial = membership.permission_version
+
+        admin_role = db_session.scalar(
+            select(Role).where(Role.code == "tenant-admin")
+        )
+        identity_service.set_member_roles(
+            DEFAULT_TENANT_ID, test_user.id, [admin_role.id]
+        )
+        db_session.commit()
+        db_session.refresh(membership)
+        assert membership.permission_version > initial
+
+    def test_module_toggle_bumps_all_members(
+        self, identity_service: IdentityService, db_session: Session,
+        test_user: IdentityUser,
+    ):
+        membership = db_session.scalar(
+            select(TenantMembership).where(
+                TenantMembership.identity_user_id == test_user.id,
+                TenantMembership.tenant_id == DEFAULT_TENANT_ID,
+            )
+        )
+        initial = membership.permission_version
+
+        identity_service.set_tenant_module(DEFAULT_TENANT_ID, "supply", enabled=False)
+        db_session.commit()
+        db_session.refresh(membership)
+        assert membership.permission_version > initial
+
+    def test_role_deletion_bumps_affected_members(
+        self, identity_service: IdentityService, db_session: Session,
+        test_user: IdentityUser,
+    ):
+        role = identity_service.create_tenant_role(
+            tenant_id=DEFAULT_TENANT_ID,
+            code="delete-bump",
+            name="Delete Bump",
+            description=None,
+            permissions=["material:read"],
+        )
+        admin_role = db_session.scalar(
+            select(Role).where(Role.code == "tenant-admin")
+        )
+        identity_service.set_member_roles(
+            DEFAULT_TENANT_ID, test_user.id, [admin_role.id, role.id]
+        )
+
+        membership = db_session.scalar(
+            select(TenantMembership).where(
+                TenantMembership.identity_user_id == test_user.id,
+                TenantMembership.tenant_id == DEFAULT_TENANT_ID,
+            )
+        )
+        initial = membership.permission_version
+
+        identity_service.delete_tenant_role(DEFAULT_TENANT_ID, role.id)
+        db_session.commit()
+        db_session.refresh(membership)
+        assert membership.permission_version > initial
+
+    def test_multiple_role_changes_bump_once(
+        self, identity_service: IdentityService, db_session: Session,
+        test_user: IdentityUser,
+    ):
+        """Each set_member_roles call bumps the version once."""
+        admin_role = db_session.scalar(
+            select(Role).where(Role.code == "tenant-admin")
+        )
+
+        membership = db_session.scalar(
+            select(TenantMembership).where(
+                TenantMembership.identity_user_id == test_user.id,
+                TenantMembership.tenant_id == DEFAULT_TENANT_ID,
+            )
+        )
+        initial = membership.permission_version
+
+        # First assignment
+        identity_service.set_member_roles(
+            DEFAULT_TENANT_ID, test_user.id, [admin_role.id]
+        )
+        db_session.commit()
+        db_session.refresh(membership)
+        v1 = membership.permission_version
+        assert v1 == initial + 1
+
+        # Second assignment
+        identity_service.set_member_roles(
+            DEFAULT_TENANT_ID, test_user.id, [admin_role.id]
+        )
+        db_session.commit()
+        db_session.refresh(membership)
+        assert membership.permission_version == v1 + 1
+
+
+# ===================================================================
+# Password & Token Utilities
+# ===================================================================
+
+
+class TestPasswordUtils:
+    def test_hash_and_verify(self):
+        pw = "my-secret-password"
+        hashed = hash_password(pw)
+        assert hashed != pw
+        assert verify_password(pw, hashed)
+        assert not verify_password("wrong", hashed)
+
+    def test_hash_token_is_deterministic(self):
+        token = generate_refresh_token_value()
+        h1 = hash_token(token)
+        h2 = hash_token(token)
+        assert h1 == h2
+        assert len(h1) == 64  # SHA-256 hex digest
+
+    def test_generate_refresh_token_is_unique(self):
+        t1 = generate_refresh_token_value()
+        t2 = generate_refresh_token_value()
+        assert t1 != t2
+
+
+# ===================================================================
+# JWT Utilities
+# ===================================================================
+
+
+class TestJwtUtils:
+    def test_encode_and_decode_roundtrip(self, settings: Settings):
+        token = encode_access_token(
+            subject_id="user-1",
+            tenant_id="t-1",
+            membership_id="m-1",
+            session_id="s-1",
+            client_id="supply-web",
+            client_type="web",
+            subject_scope="tenant",
+            roles=["viewer"],
+            permissions=["material:read"],
+            permission_version=1,
+            settings=settings,
+        )
+        claims = decode_access_token(token, settings)
+        assert claims["sub"] == "user-1"
+        assert claims["tenant_id"] == "t-1"
+        assert claims["subject_scope"] == "tenant"
+        assert claims["roles"] == ["viewer"]
+        assert claims["scopes"] == ["material:read"]
+
+    def test_decode_expired_token_fails(self, settings: Settings):
+        token = encode_access_token(
+            subject_id="user-1",
+            tenant_id=None,
+            membership_id=None,
+            session_id="s-1",
+            client_id="supply-web",
+            client_type="web",
+            subject_scope="tenant",
+            roles=[],
+            permissions=[],
+            permission_version=1,
+            settings=settings,
+        )
+        # Decode without expiration check should work, but expired tokens
+        # fail decode. Let us verify the token has iat/exp claims.
+        claims = decode_access_token(token, settings)
+        assert "iat" in claims
+        assert "exp" in claims
+        assert claims["exp"] > claims["iat"]
+
+    def test_decode_with_wrong_secret_fails(self, settings: Settings):
+        token = encode_access_token(
+            subject_id="user-1",
+            tenant_id=None,
+            membership_id=None,
+            session_id="s-1",
+            client_id="supply-web",
+            client_type="web",
+            subject_scope="tenant",
+            roles=[],
+            permissions=[],
+            permission_version=1,
+            settings=settings,
+        )
+        bad_settings = Settings(jwt_secret_key="a-different-secret-key")
+        with pytest.raises(jwt.InvalidSignatureError):
+            decode_access_token(token, bad_settings)

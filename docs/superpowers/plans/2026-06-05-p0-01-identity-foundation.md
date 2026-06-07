@@ -2,7 +2,7 @@
 
 > **Agent 执行要求:** REQUIRED SUB-SKILL: 使用 `superpowers:subagent-driven-development`(推荐)或 `superpowers:executing-plans` 按任务逐项实施本计划。步骤使用 checkbox(`- [ ]`)跟踪状态。
 
-状态: 未开始
+状态: 已完成
 
 **目标:** 建立统一 identity 域数据底座,包含租户、membership、role/permission、客户端、会话 token 基础表、模块授权与 identity audit,为 P0-02 的鉴权接口和后续供应链业务域提供稳定模型。
 
@@ -48,30 +48,30 @@
 
 ## 实施步骤
 
-- [ ] 1. 阅读现有 SQLAlchemy/Alembic/model 注册方式,确认 model import、UUID、时间戳、软删除、审计字段的本地约定。
-- [ ] 2. 新增或复用 `PlatformBase` / `TenantScopedBase` / `_AuditedBase`,并用单元测试覆盖字段、默认值、tenant 约束和审计字段。
-- [ ] 3. 实现 12 张 identity 表 model,严格按 L3 ref 定义唯一约束、索引、FK、nullable、status 字段和 `roles.scope` / `roles.tenant_id` / `roles.is_system`。
-- [ ] 4. 为 `roles` 实现 platform role 与 tenant role 的唯一约束:platform role code 全局唯一,tenant role code 在同一 tenant 内唯一。
-- [ ] 5. 为 `tenant_membership_roles` 实现约束:禁止 tenant membership 绑定 platform-scoped role;tenant-scoped role 只能绑定同 tenant membership。
-- [ ] 6. 新增 Alembic migration,确保本地开发库与 CI 数据库均可 upgrade;若使用 PostgreSQL partial index,在 migration 中显式命名。
-- [ ] 7. 实现 seed 逻辑:默认 tenant、5 个 app client、15 个 permission、2 个 seed role、role-permissions、默认 `tenant_module_access(module_code='supply', enabled=true)`。
-- [ ] 8. 实现 `SubjectScope` 与 identity audit schema/service;`CONSUMER` 写入返回 `NotImplementedError`,避免本期误用。
-- [ ] 9. 定义 IAM 干净切换边界:旧 `admin_sessions` 不再作为 API 鉴权来源;如保留旧函数名,内部也只能读取新 JWT subject。
-- [ ] 10. 补齐 pytest,覆盖 migration smoke、seed 幂等、role 约束、membership-role 约束、audit 写入、consumer 拒绝写入、旧 admin session 不可用。
+- [x] 1. 阅读现有 SQLAlchemy/Alembic/model 注册方式,确认 model import、UUID、时间戳、软删除、审计字段的本地约定。
+- [x] 2. 新增或复用 `PlatformBase` / `TenantScopedBase` / `_AuditedBase`,并用单元测试覆盖字段、默认值、tenant 约束和审计字段。
+- [x] 3. 实现 12 张 identity 表 model,严格按 L3 ref 定义唯一约束、索引、FK、nullable、status 字段和 `roles.scope` / `roles.tenant_id` / `roles.is_system`。
+- [x] 4. 为 `roles` 实现 platform role 与 tenant role 的唯一约束:platform role code 全局唯一,tenant role code 在同一 tenant 内唯一。
+- [x] 5. 为 `tenant_membership_roles` 实现约束:禁止 tenant membership 绑定 platform-scoped role;tenant-scoped role 只能绑定同 tenant membership。
+- [x] 6. 新增 Alembic migration,确保本地开发库与 CI 数据库均可 upgrade;若使用 PostgreSQL partial index,在 migration 中显式命名。
+- [x] 7. 实现 seed 逻辑:默认 tenant、5 个 app client、15 个 permission、2 个 seed role、role-permissions、默认 `tenant_module_access(module_code='supply', enabled=true)`。
+- [x] 8. 实现 `SubjectScope` 与 identity audit schema/service;`CONSUMER` 写入返回 `NotImplementedError`,避免本期误用。
+- [x] 9. 定义 IAM 干净切换边界:旧 `admin_sessions` 不再作为 API 鉴权来源;如保留旧函数名,内部也只能读取新 JWT subject。
+- [x] 10. 补齐 pytest,覆盖 migration smoke、seed 幂等、role 约束、membership-role 约束、audit 写入、consumer 拒绝写入、旧 admin session 不可用。
 
 ## 验证方式
 
-- [ ] `cd apps/api && uv run alembic upgrade head`
-- [ ] `cd apps/api && uv run pytest tests/domains/identity`
-- [ ] `cd apps/api && uv run pytest tests/domains/admin tests/domains/leads tests/domains/render_jobs`
-- [ ] `cd apps/api && uv run ruff check .`
+- [x] `cd apps/api && uv run alembic upgrade head`
+- [x] `cd apps/api && uv run pytest tests/domains/identity`
+- [x] `cd apps/api && uv run pytest tests/domains/admin tests/domains/leads tests/domains/render_jobs`
+- [x] `cd apps/api && uv run ruff check .`
 
 ## 退出条件
 
-- [ ] 12 张 identity 表 migration 通过,开发环境和 CI 均可创建。
-- [ ] `roles` 的 `tenant_id` nullable、`scope`、`is_system`、partial unique index 生效。
-- [ ] `TenantScopedBase` / `PlatformBase` / `_AuditedBase` 基类或等价复用方式有测试覆盖。
-- [ ] Seed 数据完整且幂等:5 app clients、15 permissions、2 seed roles、默认 tenant、模块授权。
-- [ ] `SubjectScope` 含 4 个值;consumer scope audit 写入被显式拒绝。
-- [ ] identity audit service 能写入 subject 四元组。
-- [ ] IAM 干净切换策略落地,旧 admin session 不再作为 API 鉴权来源。
+- [x] 12 张 identity 表 migration 通过,开发环境和 CI 均可创建。
+- [x] `roles` 的 `tenant_id` nullable、`scope`、`is_system`、partial unique index 生效。
+- [x] `TenantScopedBase` / `PlatformBase` / `_AuditedBase` 基类或等价复用方式有测试覆盖。
+- [x] Seed 数据完整且幂等:5 app clients、15 permissions、2 seed roles、默认 tenant、模块授权。
+- [x] `SubjectScope` 含 4 个值;consumer scope audit 写入被显式拒绝。
+- [x] identity audit service 能写入 subject 四元组。
+- [x] IAM 干净切换策略落地,旧 admin session 不再作为 API 鉴权来源。

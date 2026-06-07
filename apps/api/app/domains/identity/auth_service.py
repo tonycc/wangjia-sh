@@ -1,0 +1,614 @@
+import secrets
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+import bcrypt
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
+
+from app.core.config import Settings
+from app.domains.identity.auth_schemas import (
+    LoginRequest,
+    LoginResponse,
+    RefreshRequest,
+    SelectTenantRequest,
+    SwitchEntryRequest,
+    TenantOption,
+    TokenSubject,
+)
+from app.domains.identity.jwt_utils import encode_access_token
+from app.domains.identity.models import (
+    AppClient,
+    IdentityUser,
+    Permission,
+    RefreshToken,
+    Role,
+    RolePermission,
+    Tenant,
+    TenantMembership,
+    TenantMembershipRole,
+    TenantModuleAccess,
+    UserSession,
+)
+
+
+class AuthError(Exception):
+    def __init__(
+        self, code: str, message: str, status_code: int = 400,
+        detail: dict | None = None,
+    ) -> None:
+        self.code = code
+        self.message = message
+        self.status_code = status_code
+        self.detail = detail
+
+
+def hash_password(password: str) -> str:
+    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+
+
+def verify_password(password: str, password_hash: str) -> bool:
+    return bcrypt.checkpw(password.encode("utf-8"), password_hash.encode("utf-8"))
+
+
+def generate_refresh_token_value() -> str:
+    return secrets.token_urlsafe(48)
+
+
+def hash_token(token: str) -> str:
+    import hashlib
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+class AuthService:
+    def __init__(self, db_session: Session, settings: Settings) -> None:
+        self.db = db_session
+        self.settings = settings
+
+    # ------------------------------------------------------------------
+    # login
+    # ------------------------------------------------------------------
+    def login(self, request: LoginRequest) -> LoginResponse:
+        client = self._get_enabled_client(request.client_id)
+        if client is None:
+            raise AuthError("WRONG_CLIENT", "Unknown or disabled client", 403)
+
+        user = self._find_user(request.username)
+        if user is None or not verify_password(request.password, user.password_hash):
+            raise AuthError("AUTH_INVALID", "Invalid credentials", 401)
+
+        if user.status != "active":
+            raise AuthError("AUTH_INVALID", "Account is disabled or locked", 401)
+
+        # Platform client: ignore tenant_id, issue platform token
+        if client.client_type == "web" and client.client_id == "platform-admin-web":
+            return self._issue_platform_token(user, client)
+
+        # Tenant-scoped client: resolve membership
+        return self._issue_tenant_token(user, client, request.tenant_id)
+
+    # ------------------------------------------------------------------
+    # refresh
+    # ------------------------------------------------------------------
+    def refresh(self, request: RefreshRequest) -> LoginResponse:
+        token_hash = hash_token(request.refresh_token)
+        rt = self.db.scalar(
+            select(RefreshToken).where(RefreshToken.token_hash == token_hash)
+        )
+        if rt is None:
+            raise AuthError("AUTH_INVALID", "Refresh token not found", 401)
+        if rt.revoked_at is not None:
+            self._revoke_token_chain(rt)
+            raise AuthError("AUTH_INVALID", "Token reuse detected — chain revoked", 401)
+        if rt.used_at is not None:
+            self._revoke_token_chain(rt)
+            raise AuthError("AUTH_INVALID", "Token reuse detected — chain revoked", 401)
+        expires_at = rt.expires_at
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=UTC)
+        if expires_at < datetime.now(UTC):
+            raise AuthError("AUTH_INVALID", "Refresh token expired", 401)
+
+        session = self.db.get(UserSession, rt.session_id)
+        if session is None or session.revoked_at is not None:
+            raise AuthError("AUTH_INVALID", "Session revoked", 401)
+
+        user = self.db.get(IdentityUser, session.identity_user_id)
+        if user is None or user.status != "active":
+            raise AuthError("AUTH_INVALID", "Account inactive", 401)
+
+        # Check permission version match
+        if session.membership_id:
+            membership = self.db.get(TenantMembership, session.membership_id)
+            if membership and membership.permission_version != getattr(
+                session, "_permission_version_at_issue", membership.permission_version
+            ):
+                raise AuthError(
+                    "PERMISSION_VERSION_MISMATCH",
+                    "Permission version changed, please re-login",
+                    401,
+                )
+
+        # Mark old token used
+        rt.used_at = datetime.now(UTC)
+        self.db.flush()
+
+        # Collect permissions and roles
+        roles, permissions = self._resolve_permissions(
+            user.id, session.tenant_id, session.membership_id
+        )
+
+        return self._create_token_response(
+            user=user,
+            session=session,
+            roles=roles,
+            permissions=permissions,
+            membership_id=session.membership_id,
+            client=AppClient(
+                client_id=session.client_id, client_type=session.client_type
+            ),
+            tenant_id=session.tenant_id,
+        )
+
+    # ------------------------------------------------------------------
+    # logout
+    # ------------------------------------------------------------------
+    def logout(self, session: UserSession) -> None:
+        session.revoked_at = datetime.now(UTC)
+        session.revoked_reason = "user_logout"
+        self.db.execute(
+            update(RefreshToken)
+            .where(
+                RefreshToken.session_id == session.id,
+                RefreshToken.revoked_at.is_(None),
+            )
+            .values(revoked_at=datetime.now(UTC))
+        )
+
+    # ------------------------------------------------------------------
+    # select-tenant
+    # ------------------------------------------------------------------
+    def select_tenant(
+        self, user: IdentityUser, session: UserSession, request: SelectTenantRequest
+    ) -> LoginResponse:
+        client = self._get_enabled_client(session.client_id)
+        if client is None:
+            raise AuthError("WRONG_CLIENT", "Unknown client", 403)
+
+        membership = self.db.scalar(
+            select(TenantMembership).where(
+                TenantMembership.identity_user_id == user.id,
+                TenantMembership.tenant_id == request.tenant_id,
+                TenantMembership.status == "active",
+            )
+        )
+        if membership is None:
+            raise AuthError("NO_MEMBERSHIP", "No active membership", 403)
+
+        tenant = self.db.get(Tenant, request.tenant_id)
+        if tenant is None or tenant.status != "active":
+            raise AuthError("NO_MEMBERSHIP", "Tenant not found or suspended", 403)
+
+        session.tenant_id = tenant.id
+        session.membership_id = membership.id
+        self.db.flush()
+
+        roles, permissions = self._resolve_permissions(
+            user.id, tenant.id, membership.id
+        )
+        return self._create_token_response(
+            user=user,
+            session=session,
+            roles=roles,
+            permissions=permissions,
+            membership_id=membership.id,
+            client=client,
+            tenant_id=tenant.id,
+        )
+
+    # ------------------------------------------------------------------
+    # switch-entry
+    # ------------------------------------------------------------------
+    def switch_entry(
+        self, user: IdentityUser, session: UserSession, request: SwitchEntryRequest
+    ) -> LoginResponse:
+        if session.client_type != "web":
+            raise AuthError("WRONG_CLIENT", "Only web clients can switch entry", 403)
+
+        target_client = self._get_enabled_client(request.target_client_id)
+        if target_client is None or target_client.client_type != "web":
+            raise AuthError("WRONG_CLIENT", "Invalid target client", 403)
+
+        # Rule 1: switch to platform-admin-web
+        if request.target_client_id == "platform-admin-web":
+            return self._issue_platform_token(user, target_client, new_session=False)
+
+        # Rule 2-5: switch to supply-web
+        if request.target_client_id == "supply-web":
+            return self._switch_to_supply(user, session, request, target_client)
+
+        raise AuthError("WRONG_CLIENT", "Unsupported target client", 403)
+
+    # ------------------------------------------------------------------
+    # helpers
+    # ------------------------------------------------------------------
+    def _find_user(self, username: str) -> IdentityUser | None:
+        return self.db.scalar(
+            select(IdentityUser).where(
+                IdentityUser.email == username
+            )
+        ) or self.db.scalar(
+            select(IdentityUser).where(IdentityUser.username == username)
+        )
+
+    def _get_enabled_client(self, client_id: str) -> AppClient | None:
+        return self.db.scalar(
+            select(AppClient).where(
+                AppClient.client_id == client_id,
+                AppClient.enabled.is_(True),
+            )
+        )
+
+    def _get_active_memberships(self, user_id: str) -> list[TenantMembership]:
+        return list(
+            self.db.scalars(
+                select(TenantMembership).where(
+                    TenantMembership.identity_user_id == user_id,
+                    TenantMembership.status == "active",
+                )
+            ).all()
+        )
+
+    def _resolve_permissions(
+        self,
+        user_id: str,
+        tenant_id: str | None,
+        membership_id: str | None,
+    ) -> tuple[list[str], list[str]]:
+        """Return (roles, permissions) for a user in context."""
+        roles: list[str] = []
+        permissions: list[str] = []
+
+        if membership_id is None:
+            # Platform scope: resolve platform role bindings
+            platform_roles = list(
+                self.db.scalars(
+                    select(Role).where(
+                        Role.tenant_id.is_(None),
+                        Role.scope == "platform",
+                    )
+                ).all()
+            )
+            roles = [r.code for r in platform_roles]
+            permission_set: set[str] = set()
+            for role in platform_roles:
+                rps = self.db.scalars(
+                    select(Permission.code)
+                    .select_from(RolePermission)
+                    .join(Permission, Permission.id == RolePermission.permission_id)
+                    .where(RolePermission.role_id == role.id)
+                ).all()
+                permission_set.update(rps)
+            permissions = list(permission_set)
+        else:
+            # Tenant scope: resolve via membership_roles
+            role_ids = list(
+                self.db.scalars(
+                    select(TenantMembershipRole.role_id).where(
+                        TenantMembershipRole.membership_id == membership_id
+                    )
+                ).all()
+            )
+            resolved_roles = (
+                list(self.db.scalars(
+                    select(Role).where(Role.id.in_(role_ids))
+                ).all())
+                if role_ids
+                else []
+            )
+            roles = [r.code for r in resolved_roles]
+            permission_set: set[str] = set()
+            for r in resolved_roles:
+                rps = self.db.scalars(
+                    select(Permission.code)
+                    .select_from(RolePermission)
+                    .join(Permission, Permission.id == RolePermission.permission_id)
+                    .where(RolePermission.role_id == r.id)
+                ).all()
+                permission_set.update(rps)
+            permissions = list(permission_set)
+
+        return roles, permissions
+
+    def _resolve_permission_version(
+        self, membership_id: str | None
+    ) -> int:
+        if membership_id is None:
+            return 1
+        membership = self.db.get(TenantMembership, membership_id)
+        return membership.permission_version if membership else 1
+
+    def _issue_platform_token(
+        self,
+        user: IdentityUser,
+        client: AppClient,
+        new_session: bool = True,
+    ) -> LoginResponse:
+        roles, permissions = self._resolve_permissions(
+            user.id, tenant_id=None, membership_id=None
+        )
+        return self._create_token_response(
+            user=user,
+            session=None,
+            roles=roles,
+            permissions=permissions,
+            membership_id=None,
+            client=client,
+            tenant_id=None,
+            new_session=new_session,
+        )
+
+    def _issue_tenant_token(
+        self,
+        user: IdentityUser,
+        client: AppClient,
+        requested_tenant_id: str | None,
+    ) -> LoginResponse:
+        memberships = self._get_active_memberships(user.id)
+
+        if not memberships:
+            raise AuthError("NO_MEMBERSHIP", "No active membership", 403)
+
+        if requested_tenant_id:
+            membership = next(
+                (m for m in memberships if m.tenant_id == requested_tenant_id), None
+            )
+            if membership is None:
+                raise AuthError(
+                    "NO_MEMBERSHIP", "No active membership in this tenant", 403
+                )
+            tenant = self.db.get(Tenant, requested_tenant_id)
+            if tenant is None or tenant.status != "active":
+                raise AuthError(
+                    "NO_MEMBERSHIP", "Tenant not found or suspended", 403
+                )
+            # Check module access
+            module = self.db.scalar(
+                select(TenantModuleAccess).where(
+                    TenantModuleAccess.tenant_id == tenant.id,
+                    TenantModuleAccess.module_code == "supply",
+                )
+            )
+            if client.client_id != "platform-admin-web":
+                if module is None or not module.enabled:
+                    raise AuthError(
+                        "MODULE_DISABLED",
+                        "Supply chain module not enabled for this tenant",
+                        403,
+                    )
+
+            roles, permissions = self._resolve_permissions(
+                user.id, tenant.id, membership.id
+            )
+            return self._create_token_response(
+                user=user,
+                session=None,
+                roles=roles,
+                permissions=permissions,
+                membership_id=membership.id,
+                client=client,
+                tenant_id=tenant.id,
+            )
+
+        # Multiple memberships, no tenant_id provided
+        if len(memberships) > 1:
+            tenants = self.db.scalars(
+                select(Tenant).where(
+                    Tenant.id.in_([m.tenant_id for m in memberships])
+                )
+            ).all()
+            tenant_map = {t.id: t for t in tenants}
+            options = []
+            for m in memberships:
+                t = tenant_map.get(m.tenant_id)
+                if t:
+                    options.append(
+                        TenantOption(
+                            tenant_id=t.id,
+                            tenant_name=t.name,
+                            roles=[],  # roles resolved on actual login
+                        )
+                    )
+            raise AuthError(
+                "TENANT_SELECTION_REQUIRED",
+                "Please select a tenant",
+                400,
+                detail={"available_tenants": [o.model_dump() for o in options]},
+            )
+
+        # Single membership — auto-select
+        membership = memberships[0]
+        tenant = self.db.get(Tenant, membership.tenant_id)
+        if tenant is None or tenant.status != "active":
+            raise AuthError("NO_MEMBERSHIP", "Tenant not found or suspended", 403)
+
+        return self._create_token_response(
+            user=user,
+            session=None,
+            roles=[],
+            permissions=[],
+            membership_id=membership.id,
+            client=client,
+            tenant_id=tenant.id,
+        )
+
+    def _switch_to_supply(
+        self,
+        user: IdentityUser,
+        session: UserSession,
+        request: SwitchEntryRequest,
+        target_client: AppClient,
+    ) -> LoginResponse:
+        memberships = self._get_active_memberships(user.id)
+        if not memberships:
+            raise AuthError("NO_MEMBERSHIP", "No active membership", 403)
+
+        if request.target_tenant_id:
+            membership = next(
+                (m for m in memberships if m.tenant_id == request.target_tenant_id),
+                None,
+            )
+            if membership is None:
+                raise AuthError(
+                    "NO_MEMBERSHIP", "No active membership in this tenant", 403
+                )
+            return self._finish_supply_switch(
+                user, membership, target_client, request.target_tenant_id
+            )
+
+        if len(memberships) > 1:
+            tenants = self.db.scalars(
+                select(Tenant).where(
+                    Tenant.id.in_([m.tenant_id for m in memberships])
+                )
+            ).all()
+            tenant_map = {t.id: t for t in tenants}
+            options = [
+                TenantOption(
+                    tenant_id=t.id,
+                    tenant_name=t.name,
+                    roles=[],
+                )
+                for m in memberships
+                if (t := tenant_map.get(m.tenant_id))
+            ]
+            raise AuthError(
+                "TENANT_SELECTION_REQUIRED",
+                "Please select a tenant",
+                400,
+                detail={"available_tenants": [o.model_dump() for o in options]},
+            )
+
+        # Single membership — auto-select
+        membership = memberships[0]
+        return self._finish_supply_switch(
+            user, membership, target_client, membership.tenant_id
+        )
+
+    def _finish_supply_switch(
+        self,
+        user: IdentityUser,
+        membership: TenantMembership,
+        client: AppClient,
+        tenant_id: str,
+    ) -> LoginResponse:
+        module = self.db.scalar(
+            select(TenantModuleAccess).where(
+                TenantModuleAccess.tenant_id == tenant_id,
+                TenantModuleAccess.module_code == "supply",
+            )
+        )
+        if module is None or not module.enabled:
+            raise AuthError(
+                "MODULE_DISABLED",
+                "Supply chain module not enabled for this tenant",
+                403,
+            )
+
+        roles, permissions = self._resolve_permissions(
+            user.id, tenant_id, membership.id
+        )
+        return self._create_token_response(
+            user=user,
+            session=None,
+            roles=roles,
+            permissions=permissions,
+            membership_id=membership.id,
+            client=client,
+            tenant_id=tenant_id,
+        )
+
+    def _create_token_response(
+        self,
+        *,
+        user: IdentityUser,
+        session: UserSession | None,
+        roles: list[str],
+        permissions: list[str],
+        membership_id: str | None,
+        client: AppClient,
+        tenant_id: str | None,
+        new_session: bool = True,
+    ) -> LoginResponse:
+        if new_session or session is None:
+            session = UserSession(
+                id=str(uuid4()),
+                identity_user_id=user.id,
+                tenant_id=tenant_id,
+                membership_id=membership_id,
+                client_id=client.client_id,
+                client_type=client.client_type,
+                expires_at=datetime.now(UTC)
+                + timedelta(days=self.settings.jwt_refresh_token_expire_days),
+            )
+            self.db.add(session)
+            self.db.flush()
+
+        subject_scope = "platform" if tenant_id is None else "tenant"
+        permission_version = self._resolve_permission_version(membership_id)
+
+        access_token = encode_access_token(
+            subject_id=user.id,
+            tenant_id=tenant_id,
+            membership_id=membership_id,
+            session_id=session.id,
+            client_id=client.client_id,
+            client_type=client.client_type,
+            subject_scope=subject_scope,
+            roles=roles,
+            permissions=permissions,
+            permission_version=permission_version,
+            settings=self.settings,
+        )
+
+        refresh_value = generate_refresh_token_value()
+        rt = RefreshToken(
+            id=str(uuid4()),
+            session_id=session.id,
+            token_hash=hash_token(refresh_value),
+            parent_token_id=None,
+            expires_at=datetime.now(UTC)
+            + timedelta(days=self.settings.jwt_refresh_token_expire_days),
+        )
+        self.db.add(rt)
+        self.db.flush()
+
+        user.last_login_at = datetime.now(UTC)
+        self.db.flush()
+
+        return LoginResponse(
+            access_token=access_token,
+            refresh_token=refresh_value,
+            expires_in=self.settings.jwt_access_token_expire_minutes * 60,
+            subject=TokenSubject(
+                identity_user_id=user.id,
+                tenant_id=tenant_id,
+                membership_id=membership_id,
+                subject_scope=subject_scope,
+                client_id=client.client_id,
+                roles=roles,
+                permissions=permissions,
+            ),
+        )
+
+    def _revoke_token_chain(self, rt: RefreshToken) -> None:
+        session_id = rt.session_id
+        self.db.execute(
+            update(RefreshToken)
+            .where(RefreshToken.session_id == session_id)
+            .values(revoked_at=datetime.now(UTC))
+        )
+        session = self.db.get(UserSession, session_id)
+        if session:
+            session.revoked_at = datetime.now(UTC)
+            session.revoked_reason = "token_reuse_detected"

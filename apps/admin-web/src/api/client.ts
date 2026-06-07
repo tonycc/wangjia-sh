@@ -1,105 +1,8 @@
-import type { components, paths } from "../../../../packages/api-client/src/generated/schema";
-
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
-const ADMIN_SESSION_STORAGE_KEY = "wangjia-admin-session-token";
-
-export type AdminUser = components["schemas"]["CurrentUser"];
-export type CurrentAdmin = components["schemas"]["CurrentAdmin"];
-export type AdminAiProviderConfig = components["schemas"]["AdminAiProviderConfig"];
-export type AdminDashboardSummary = components["schemas"]["AdminDashboardSummary"];
-export type AdminLoginRequest = components["schemas"]["AdminLoginRequest"];
-export type AdminLoginResponse = components["schemas"]["AdminLoginResponse"];
-export type AdminFeatureFlagsConfig = components["schemas"]["AdminFeatureFlagsConfig"];
-export type AdminKujialeConfig = components["schemas"]["AdminKujialeConfig"];
-export type AdminQuotaConfig = components["schemas"]["AdminQuotaConfig"];
-export type AdminRenderingConfig = components["schemas"]["AdminRenderingConfig"];
-export type ProviderConnectionTestResult = components["schemas"]["ProviderConnectionTestResult"];
-export type AdminUserDetail = components["schemas"]["AdminUserDetail"];
-export type ConsultLead = components["schemas"]["ConsultLead"];
-export type ConsultLeadDetail = components["schemas"]["ConsultLeadDetail"];
-export type RenderAsset = components["schemas"]["RenderAsset"];
-export type RenderJob = components["schemas"]["RenderJob"];
-export type RenderJobListItem = components["schemas"]["RenderJobListItem"];
-export type RenderJobStatus = components["schemas"]["RenderJobStatus"];
-export type RenderScene = components["schemas"]["RenderScene"];
-export type RenderSceneStatus = components["schemas"]["RenderSceneStatus"];
-export type RetryRenderSceneResponse = components["schemas"]["RetryRenderSceneResponse"];
-export type StyleTemplate = components["schemas"]["StyleTemplate"];
-export type UpdateAdminFeatureFlagsConfigRequest =
-  components["schemas"]["UpdateAdminFeatureFlagsConfigRequest"];
-export type UpdateAdminAiProviderConfigRequest =
-  components["schemas"]["UpdateAdminAiProviderConfigRequest"];
-export type UpdateAdminKujialeConfigRequest =
-  components["schemas"]["UpdateAdminKujialeConfigRequest"];
-export type UpdateAdminQuotaConfigRequest =
-  components["schemas"]["UpdateAdminQuotaConfigRequest"];
-export type UpdateAdminRenderingConfigRequest =
-  components["schemas"]["UpdateAdminRenderingConfigRequest"];
-export type UpdateConsultLeadRequest = components["schemas"]["UpdateConsultLeadRequest"];
-export type UpdateStyleTemplateRequest = components["schemas"]["UpdateStyleTemplateRequest"];
-
-type AdminUsersResponse =
-  paths["/api/v1/admin/users"]["get"]["responses"][200]["content"]["application/json"];
-type AdminDashboardSummaryResponse =
-  paths["/api/v1/admin/dashboard/summary"]["get"]["responses"][200]["content"]["application/json"];
-type AdminUserDetailResponse =
-  paths["/api/v1/admin/users/{user_id}"]["get"]["responses"][200]["content"]["application/json"];
-type AdminRenderJobsResponse =
-  paths["/api/v1/admin/render-jobs"]["get"]["responses"][200]["content"]["application/json"];
-type AdminRenderJobDetailResponse =
-  paths["/api/v1/admin/render-jobs/{job_id}"]["get"]["responses"][200]["content"]["application/json"];
-type StyleTemplatesResponse =
-  paths["/api/v1/style-templates"]["get"]["responses"][200]["content"]["application/json"];
-type UpdateStyleTemplateResponse =
-  paths["/api/v1/admin/style-templates/{template_id}"]["patch"]["responses"][200]["content"]["application/json"];
-type RetryRenderSceneResponseBody =
-  paths["/api/v1/admin/render-scenes/{scene_id}/retry"]["post"]["responses"][200]["content"]["application/json"];
-type AdminLeadsQuery =
-  paths["/api/v1/admin/leads"]["get"]["parameters"]["query"];
-type AdminLeadsResponse =
-  paths["/api/v1/admin/leads"]["get"]["responses"][200]["content"]["application/json"];
-type AdminLeadDetailResponse =
-  paths["/api/v1/admin/leads/{lead_id}"]["get"]["responses"][200]["content"]["application/json"];
-type UpdateAdminLeadResponse =
-  paths["/api/v1/admin/leads/{lead_id}"]["patch"]["responses"][200]["content"]["application/json"];
-type AdminLoginResponseBody =
-  paths["/api/v1/admin/auth/login"]["post"]["responses"][200]["content"]["application/json"];
-type CurrentAdminResponse =
-  paths["/api/v1/admin/auth/me"]["get"]["responses"][200]["content"]["application/json"];
-type AdminQuotaConfigResponse =
-  paths["/api/v1/admin/config/quota"]["get"]["responses"][200]["content"]["application/json"];
-type UpdateAdminQuotaConfigResponse =
-  paths["/api/v1/admin/config/quota"]["patch"]["responses"][200]["content"]["application/json"];
-type AdminRenderingConfigResponse =
-  paths["/api/v1/admin/config/rendering"]["get"]["responses"][200]["content"]["application/json"];
-type UpdateAdminRenderingConfigResponse =
-  paths["/api/v1/admin/config/rendering"]["patch"]["responses"][200]["content"]["application/json"];
-type AdminFeatureFlagsConfigResponse =
-  paths["/api/v1/admin/config/feature-flags"]["get"]["responses"][200]["content"]["application/json"];
-type UpdateAdminFeatureFlagsConfigResponse =
-  paths["/api/v1/admin/config/feature-flags"]["patch"]["responses"][200]["content"]["application/json"];
-type AdminAiProviderConfigResponse =
-  paths["/api/v1/admin/config/ai-providers"]["get"]["responses"][200]["content"]["application/json"];
-type UpdateAdminAiProviderConfigResponse =
-  paths["/api/v1/admin/config/ai-providers"]["patch"]["responses"][200]["content"]["application/json"];
-type TestAdminAiProviderConfigResponse =
-  paths["/api/v1/admin/config/ai-providers/test"]["post"]["responses"][200]["content"]["application/json"];
-type AdminKujialeConfigResponse =
-  paths["/api/v1/admin/config/kujiale"]["get"]["responses"][200]["content"]["application/json"];
-type UpdateAdminKujialeConfigResponse =
-  paths["/api/v1/admin/config/kujiale"]["patch"]["responses"][200]["content"]["application/json"];
-type TestAdminKujialeConfigResponse =
-  paths["/api/v1/admin/config/kujiale/test"]["post"]["responses"][200]["content"]["application/json"];
-
-type HttpMethod = "GET" | "PATCH" | "POST";
-
-interface ApiRequestOptions {
-  method: HttpMethod;
-  path: string;
-  body?: unknown;
-  includeAuth?: boolean;
-  query?: Record<string, string | number | boolean | null | undefined>;
-}
+const AUTH_STORAGE_KEYS = {
+  accessToken: "wangjia-access-token",
+  refreshToken: "wangjia-refresh-token",
+};
 
 export class ApiClientError extends Error {
   constructor(
@@ -111,119 +14,96 @@ export class ApiClientError extends Error {
   }
 }
 
-function getStoredAdminSessionToken(): string {
-  if (typeof window === "undefined") {
-    return "";
-  }
-
-  return window.localStorage.getItem(ADMIN_SESSION_STORAGE_KEY) ?? "";
+function getStoredToken(key: string): string | null {
+  if (typeof window === "undefined") return null;
+  return window.localStorage.getItem(key);
 }
 
-function getAdminCredential(): string {
-  return getStoredAdminSessionToken();
+function setStoredToken(key: string, value: string): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(key, value);
 }
 
-function redirectToLoginAfterUnauthorized(): void {
-  if (typeof window === "undefined") {
-    return;
-  }
-
-  const currentPath = `${window.location.pathname}${window.location.search}`;
-  const loginPath = currentPath.startsWith("/login")
-    ? "/login"
-    : `/login?redirect=${encodeURIComponent(currentPath)}`;
-  window.location.assign(loginPath);
+function removeStoredToken(key: string): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.removeItem(key);
 }
 
-export function setAdminSessionToken(token: string): void {
-  if (typeof window === "undefined") {
-    return;
-  }
-
-  window.localStorage.setItem(ADMIN_SESSION_STORAGE_KEY, token);
+export function getAccessToken(): string | null {
+  return getStoredToken(AUTH_STORAGE_KEYS.accessToken);
 }
 
-export function clearAdminSessionToken(): void {
-  if (typeof window === "undefined") {
-    return;
-  }
-
-  window.localStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
+export function getRefreshToken(): string | null {
+  return getStoredToken(AUTH_STORAGE_KEYS.refreshToken);
 }
 
-export function hasAdminCredential(): boolean {
-  return Boolean(getAdminCredential());
+export function setTokens(accessToken: string, refreshToken: string): void {
+  setStoredToken(AUTH_STORAGE_KEYS.accessToken, accessToken);
+  setStoredToken(AUTH_STORAGE_KEYS.refreshToken, refreshToken);
 }
 
-function buildUrl(path: string, query?: ApiRequestOptions["query"]): string {
+export function clearTokens(): void {
+  removeStoredToken(AUTH_STORAGE_KEYS.accessToken);
+  removeStoredToken(AUTH_STORAGE_KEYS.refreshToken);
+}
+
+export function hasAuthCredential(): boolean {
+  return Boolean(getAccessToken());
+}
+
+function buildUrl(path: string, query?: Record<string, string | undefined>): string {
   const url = `${API_BASE_URL}${path}`;
-
-  if (!query) {
-    return url;
-  }
-
+  if (!query) return url;
   const search = Object.entries(query)
-    .filter(([, value]) => value !== undefined && value !== null && value !== "")
-    .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`)
+    .filter(([, v]) => v !== undefined)
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v!)}`)
     .join("&");
-
   return search ? `${url}?${search}` : url;
 }
 
 async function parseResponse(response: Response): Promise<unknown> {
   const text = await response.text();
-
-  if (!text) {
-    return undefined;
-  }
-
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
-}
-
-function getValidationMessage(item: unknown): string {
-  if (typeof item !== "object" || item === null || !("msg" in item)) {
-    return "请求参数不正确";
-  }
-
-  const message = (item as { msg?: unknown }).msg;
-  return typeof message === "string" ? message : "请求参数不正确";
+  if (!text) return undefined;
+  try { return JSON.parse(text) as unknown; } catch { return text; }
 }
 
 function formatApiError(statusCode: number, data: unknown): string {
-  if (statusCode === 501) {
-    return "后端接口暂未实现";
-  }
-
   if (typeof data === "object" && data !== null && "detail" in data) {
-    const detail = (data as { detail?: unknown }).detail;
-
-    if (typeof detail === "string") {
-      return detail;
-    }
-
-    if (Array.isArray(detail) && detail.length > 0) {
-      return detail.map(getValidationMessage).join("；");
+    const d = (data as { detail?: unknown }).detail;
+    if (typeof d === "string") return d;
+    if (typeof d === "object" && d !== null && "message" in d) {
+      return String((d as { message: unknown }).message ?? `接口请求失败（${statusCode}）`);
     }
   }
-
+  if (statusCode === 501) return "后端接口暂未实现";
   return `接口请求失败（${statusCode}）`;
 }
 
-async function apiRequest<TResponse>(options: ApiRequestOptions): Promise<TResponse> {
-  const shouldIncludeAuth = options.includeAuth !== false;
-  const storedSessionToken = getStoredAdminSessionToken();
-  const credential = shouldIncludeAuth ? storedSessionToken : "";
-  const headers: HeadersInit = {
-    "content-type": "application/json",
-  };
+type HttpMethod = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 
-  if (credential) {
-    headers.Authorization = `Bearer ${credential}`;
-  }
+interface ApiRequestOptions {
+  method: HttpMethod;
+  path: string;
+  body?: unknown;
+  includeAuth?: boolean;
+  query?: Record<string, string | undefined>;
+}
+
+export function getErrorMessage(error: unknown, fallback = "操作失败"): string {
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
+let onUnauthorized: (() => void) | null = null;
+
+export function setOnUnauthorized(handler: () => void): void {
+  onUnauthorized = handler;
+}
+
+export async function apiRequest<TResponse>(options: ApiRequestOptions): Promise<TResponse> {
+  const shouldIncludeAuth = options.includeAuth !== false;
+  const token = shouldIncludeAuth ? getAccessToken() : null;
+  const headers: HeadersInit = { "content-type": "application/json" };
+  if (token) headers.Authorization = `Bearer ${token}`;
 
   const response = await fetch(buildUrl(options.path, options.query), {
     method: options.method,
@@ -233,218 +113,253 @@ async function apiRequest<TResponse>(options: ApiRequestOptions): Promise<TRespo
   const data = await parseResponse(response);
 
   if (!response.ok) {
-    if (response.status === 401 && shouldIncludeAuth && storedSessionToken) {
-      clearAdminSessionToken();
-      redirectToLoginAfterUnauthorized();
+    if (response.status === 401 && shouldIncludeAuth && token && onUnauthorized) {
+      onUnauthorized();
     }
-
     throw new ApiClientError(formatApiError(response.status, data), response.status);
   }
 
   return data as TResponse;
 }
 
-export function getErrorMessage(error: unknown, fallback = "操作失败"): string {
-  return error instanceof Error && error.message ? error.message : fallback;
+// ---------------------------------------------------------------------------
+// Auth API
+// ---------------------------------------------------------------------------
+export interface LoginRequest {
+  username: string;
+  password: string;
+  client_id: string;
+  tenant_id?: string | null;
 }
 
-export function adminLogin(body: AdminLoginRequest): Promise<AdminLoginResponseBody> {
-  return apiRequest<AdminLoginResponseBody>({
+export interface TokenSubject {
+  identity_user_id: string;
+  tenant_id: string | null;
+  membership_id: string | null;
+  subject_scope: string;
+  client_id: string;
+  roles: string[];
+  permissions: string[];
+}
+
+export interface LoginResponse {
+  access_token: string;
+  refresh_token: string;
+  expires_in: number;
+  subject: TokenSubject;
+}
+
+export function authLogin(body: LoginRequest): Promise<LoginResponse> {
+  return apiRequest<LoginResponse>({
     body,
     includeAuth: false,
     method: "POST",
-    path: "/api/v1/admin/auth/login",
+    path: "/api/v1/auth/login",
   });
 }
 
-export function getCurrentAdmin(): Promise<CurrentAdminResponse> {
-  return apiRequest<CurrentAdminResponse>({
-    method: "GET",
-    path: "/api/v1/admin/auth/me",
-  });
-}
-
-export function getAdminQuotaConfig(): Promise<AdminQuotaConfigResponse> {
-  return apiRequest<AdminQuotaConfigResponse>({
-    method: "GET",
-    path: "/api/v1/admin/config/quota",
-  });
-}
-
-export function updateAdminQuotaConfig(
-  body: UpdateAdminQuotaConfigRequest,
-): Promise<UpdateAdminQuotaConfigResponse> {
-  return apiRequest<UpdateAdminQuotaConfigResponse>({
-    body,
-    method: "PATCH",
-    path: "/api/v1/admin/config/quota",
-  });
-}
-
-export function getAdminRenderingConfig(): Promise<AdminRenderingConfigResponse> {
-  return apiRequest<AdminRenderingConfigResponse>({
-    method: "GET",
-    path: "/api/v1/admin/config/rendering",
-  });
-}
-
-export function updateAdminRenderingConfig(
-  body: UpdateAdminRenderingConfigRequest,
-): Promise<UpdateAdminRenderingConfigResponse> {
-  return apiRequest<UpdateAdminRenderingConfigResponse>({
-    body,
-    method: "PATCH",
-    path: "/api/v1/admin/config/rendering",
-  });
-}
-
-export function getAdminFeatureFlagsConfig(): Promise<AdminFeatureFlagsConfigResponse> {
-  return apiRequest<AdminFeatureFlagsConfigResponse>({
-    method: "GET",
-    path: "/api/v1/admin/config/feature-flags",
-  });
-}
-
-export function updateAdminFeatureFlagsConfig(
-  body: UpdateAdminFeatureFlagsConfigRequest,
-): Promise<UpdateAdminFeatureFlagsConfigResponse> {
-  return apiRequest<UpdateAdminFeatureFlagsConfigResponse>({
-    body,
-    method: "PATCH",
-    path: "/api/v1/admin/config/feature-flags",
-  });
-}
-
-export function getAdminAiProviderConfig(): Promise<AdminAiProviderConfigResponse> {
-  return apiRequest<AdminAiProviderConfigResponse>({
-    method: "GET",
-    path: "/api/v1/admin/config/ai-providers",
-  });
-}
-
-export function updateAdminAiProviderConfig(
-  body: UpdateAdminAiProviderConfigRequest,
-): Promise<UpdateAdminAiProviderConfigResponse> {
-  return apiRequest<UpdateAdminAiProviderConfigResponse>({
-    body,
-    method: "PATCH",
-    path: "/api/v1/admin/config/ai-providers",
-  });
-}
-
-export function testAdminAiProviderConfig(): Promise<TestAdminAiProviderConfigResponse> {
-  return apiRequest<TestAdminAiProviderConfigResponse>({
+export function authRefresh(refreshToken: string): Promise<LoginResponse> {
+  return apiRequest<LoginResponse>({
+    body: { refresh_token: refreshToken },
+    includeAuth: false,
     method: "POST",
-    path: "/api/v1/admin/config/ai-providers/test",
+    path: "/api/v1/auth/refresh",
   });
 }
 
-export function getAdminKujialeConfig(): Promise<AdminKujialeConfigResponse> {
-  return apiRequest<AdminKujialeConfigResponse>({
-    method: "GET",
-    path: "/api/v1/admin/config/kujiale",
-  });
+export function authLogout(): Promise<void> {
+  return apiRequest<void>({ method: "POST", path: "/api/v1/auth/logout" });
 }
 
-export function updateAdminKujialeConfig(
-  body: UpdateAdminKujialeConfigRequest,
-): Promise<UpdateAdminKujialeConfigResponse> {
-  return apiRequest<UpdateAdminKujialeConfigResponse>({
-    body,
-    method: "PATCH",
-    path: "/api/v1/admin/config/kujiale",
-  });
-}
-
-export function testAdminKujialeConfig(): Promise<TestAdminKujialeConfigResponse> {
-  return apiRequest<TestAdminKujialeConfigResponse>({
+export function authSelectTenant(tenantId: string): Promise<LoginResponse> {
+  return apiRequest<LoginResponse>({
+    body: { tenant_id: tenantId },
     method: "POST",
-    path: "/api/v1/admin/config/kujiale/test",
+    path: "/api/v1/auth/select-tenant",
   });
 }
 
-export function listAdminUsers(): Promise<AdminUsersResponse> {
-  return apiRequest<AdminUsersResponse>({
+export interface SwitchEntryRequest {
+  target_client_id: string;
+  target_tenant_id?: string | null;
+}
+
+export function authSwitchEntry(body: SwitchEntryRequest): Promise<LoginResponse> {
+  return apiRequest<LoginResponse>({ body, method: "POST", path: "/api/v1/auth/switch-entry" });
+}
+
+// ---------------------------------------------------------------------------
+// Identity API
+// ---------------------------------------------------------------------------
+export interface TenantInfo {
+  id: string;
+  name: string;
+  code: string;
+}
+
+export interface MembershipInfo {
+  id: string;
+  joined_at: string;
+}
+
+export interface MeResponse {
+  identity_user_id: string;
+  username: string | null;
+  display_name: string | null;
+  subject_scope: string;
+  tenant: TenantInfo | null;
+  membership: MembershipInfo | null;
+  client_id: string;
+  client_type: string;
+  roles: string[];
+  permissions: string[];
+  modules_enabled: string[];
+  session_id: string;
+  session_expires_at: string;
+}
+
+export function getIdentityMe(): Promise<MeResponse> {
+  return apiRequest<MeResponse>({ method: "GET", path: "/api/v1/identity/me" });
+}
+
+export interface SessionItem {
+  id: string;
+  client_id: string;
+  client_type: string;
+  device_label: string | null;
+  user_agent: string | null;
+  ip_address: string | null;
+  issued_at: string;
+  last_seen_at: string;
+  expires_at: string;
+  is_current: boolean;
+  revoked_at: string | null;
+}
+
+export interface SessionsResponse {
+  sessions: SessionItem[];
+}
+
+export function listMySessions(): Promise<SessionsResponse> {
+  return apiRequest<SessionsResponse>({ method: "GET", path: "/api/v1/identity/me/sessions" });
+}
+
+export function revokeMySession(sessionId: string): Promise<void> {
+  return apiRequest<void>({
+    method: "DELETE",
+    path: `/api/v1/identity/me/sessions/${encodeURIComponent(sessionId)}`,
+  });
+}
+
+export interface ModuleAccessItem {
+  module_code: string;
+  enabled: boolean;
+  enabled_at: string | null;
+  disabled_at: string | null;
+}
+
+export interface ModuleAccessListResponse {
+  modules: ModuleAccessItem[];
+}
+
+export function getTenantModules(tenantId: string): Promise<ModuleAccessListResponse> {
+  return apiRequest<ModuleAccessListResponse>({
     method: "GET",
-    path: "/api/v1/admin/users",
+    path: `/api/v1/identity/tenants/${encodeURIComponent(tenantId)}/modules`,
   });
 }
 
-export function getAdminDashboardSummary(): Promise<AdminDashboardSummaryResponse> {
-  return apiRequest<AdminDashboardSummaryResponse>({
+export function setTenantModule(
+  tenantId: string, moduleCode: string, enabled: boolean,
+): Promise<ModuleAccessItem> {
+  return apiRequest<ModuleAccessItem>({
+    body: { enabled },
+    method: "PUT",
+    path: `/api/v1/identity/tenants/${encodeURIComponent(tenantId)}/modules/${encodeURIComponent(moduleCode)}`,
+  });
+}
+
+export interface RoleItem {
+  id: string;
+  code: string;
+  scope: string;
+  name: string;
+  is_system: boolean;
+  tenant_id: string | null;
+  description: string | null;
+  permissions: string[];
+}
+
+export interface RoleListResponse {
+  roles: RoleItem[];
+}
+
+export function listTenantRoles(tenantId: string): Promise<RoleListResponse> {
+  return apiRequest<RoleListResponse>({
     method: "GET",
-    path: "/api/v1/admin/dashboard/summary",
+    path: `/api/v1/identity/tenants/${encodeURIComponent(tenantId)}/roles`,
   });
 }
 
-export function getAdminUser(userId: string): Promise<AdminUserDetailResponse> {
-  return apiRequest<AdminUserDetailResponse>({
+export interface CreateRoleRequest {
+  code: string;
+  name: string;
+  description?: string | null;
+  permissions: string[];
+}
+
+export function createTenantRole(
+  tenantId: string, body: CreateRoleRequest,
+): Promise<RoleListResponse> {
+  return apiRequest<RoleListResponse>({
+    body, method: "POST",
+    path: `/api/v1/identity/tenants/${encodeURIComponent(tenantId)}/roles`,
+  });
+}
+
+export function updateTenantRole(
+  tenantId: string, roleId: string, body: { name?: string; description?: string; permissions?: string[] },
+): Promise<RoleListResponse> {
+  return apiRequest<RoleListResponse>({
+    body, method: "PATCH",
+    path: `/api/v1/identity/tenants/${encodeURIComponent(tenantId)}/roles/${encodeURIComponent(roleId)}`,
+  });
+}
+
+export function deleteTenantRole(tenantId: string, roleId: string): Promise<void> {
+  return apiRequest<void>({
+    method: "DELETE",
+    path: `/api/v1/identity/tenants/${encodeURIComponent(tenantId)}/roles/${encodeURIComponent(roleId)}`,
+  });
+}
+
+export interface MemberInfo {
+  membership_id: string;
+  identity_user_id: string;
+  display_name: string | null;
+  email: string;
+  status: string;
+  roles: string[];
+  joined_at: string;
+}
+
+export interface MembershipsResponse {
+  members: MemberInfo[];
+}
+
+export function listTenantMembers(tenantId: string): Promise<MembershipsResponse> {
+  return apiRequest<MembershipsResponse>({
     method: "GET",
-    path: `/api/v1/admin/users/${encodeURIComponent(userId)}`,
+    path: `/api/v1/identity/tenants/${encodeURIComponent(tenantId)}/memberships`,
   });
 }
 
-export function listAdminRenderJobs(): Promise<AdminRenderJobsResponse> {
-  return apiRequest<AdminRenderJobsResponse>({
-    method: "GET",
-    path: "/api/v1/admin/render-jobs",
-  });
-}
-
-export function getAdminRenderJob(jobId: string): Promise<AdminRenderJobDetailResponse> {
-  return apiRequest<AdminRenderJobDetailResponse>({
-    method: "GET",
-    path: `/api/v1/admin/render-jobs/${encodeURIComponent(jobId)}`,
-  });
-}
-
-export function retryRenderScene(sceneId: string): Promise<RetryRenderSceneResponseBody> {
-  return apiRequest<RetryRenderSceneResponseBody>({
-    method: "POST",
-    path: `/api/v1/admin/render-scenes/${sceneId}/retry`,
-  });
-}
-
-export function listStyleTemplates(): Promise<StyleTemplatesResponse> {
-  return apiRequest<StyleTemplatesResponse>({
-    method: "GET",
-    path: "/api/v1/style-templates",
-  });
-}
-
-export function updateStyleTemplate(
-  templateId: string,
-  body: UpdateStyleTemplateRequest,
-): Promise<UpdateStyleTemplateResponse> {
-  return apiRequest<UpdateStyleTemplateResponse>({
-    body,
-    method: "PATCH",
-    path: `/api/v1/admin/style-templates/${templateId}`,
-  });
-}
-
-export function listAdminLeads(query: AdminLeadsQuery = {}): Promise<AdminLeadsResponse> {
-  return apiRequest<AdminLeadsResponse>({
-    method: "GET",
-    path: "/api/v1/admin/leads",
-    query,
-  });
-}
-
-export function getAdminLead(leadId: string): Promise<AdminLeadDetailResponse> {
-  return apiRequest<AdminLeadDetailResponse>({
-    method: "GET",
-    path: `/api/v1/admin/leads/${encodeURIComponent(leadId)}`,
-  });
-}
-
-export function updateAdminLead(
-  leadId: string,
-  body: UpdateConsultLeadRequest,
-): Promise<UpdateAdminLeadResponse> {
-  return apiRequest<UpdateAdminLeadResponse>({
-    body,
-    method: "PATCH",
-    path: `/api/v1/admin/leads/${encodeURIComponent(leadId)}`,
+export function setMemberRoles(
+  tenantId: string, memberId: string, roleIds: string[],
+): Promise<MemberInfo> {
+  return apiRequest<MemberInfo>({
+    body: { role_ids: roleIds },
+    method: "PUT",
+    path: `/api/v1/identity/tenants/${encodeURIComponent(tenantId)}/memberships/${encodeURIComponent(memberId)}/roles`,
   });
 }
