@@ -750,6 +750,35 @@ class TestGetCurrentPrice:
         # Should return the one from the newer (later effective_from) price list
         assert result[0] == Decimal("20.00")
 
+    def test_same_effective_from_uses_created_at_tiebreaker(
+        self, service: MaterialService,
+    ):
+        sku_id = _create_sku(service, "SKU-TIE", "Tiebreaker")
+        today = date.today()
+        # Create two price lists with the same effective_from
+        pl1_data = PriceListCreate(
+            code="PL-FIRST",
+            name="First Created",
+            effective_from=today,
+            items=[PriceListItemCreate(sku_id=sku_id, unit_price=Decimal("15.00"))],
+        )
+        pl1 = service.create_price_list(TENANT_ID, pl1_data, _make_subject())
+        service.publish_price_list(TENANT_ID, pl1.id, _make_subject())
+
+        pl2_data = PriceListCreate(
+            code="PL-SECOND",
+            name="Second Created",
+            effective_from=today,
+            items=[PriceListItemCreate(sku_id=sku_id, unit_price=Decimal("25.00"))],
+        )
+        pl2 = service.create_price_list(TENANT_ID, pl2_data, _make_subject())
+        service.publish_price_list(TENANT_ID, pl2.id, _make_subject())
+
+        result = service.get_current_price(sku_id, TENANT_ID)
+        assert result is not None
+        # Same effective_from — should pick the one created later
+        assert result[0] == Decimal("25.00")
+
 
 # ===================================================================
 # Search

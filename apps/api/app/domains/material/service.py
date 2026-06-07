@@ -907,7 +907,10 @@ class MaterialService:
                         MaterialPriceList.effective_to >= today,
                     ),
                 )
-                .order_by(desc(MaterialPriceList.effective_from))
+                .order_by(
+                    desc(MaterialPriceList.effective_from),
+                    desc(MaterialPriceList.created_at),
+                )
                 .limit(1)
                 .correlate(MaterialSku)
                 .scalar_subquery()
@@ -1127,7 +1130,8 @@ class MaterialService:
                 ),
             )
             .order_by(
-                desc(MaterialPriceList.effective_from)
+                desc(MaterialPriceList.effective_from),
+                desc(MaterialPriceList.created_at),
             )
             .limit(1)
         ).first()
