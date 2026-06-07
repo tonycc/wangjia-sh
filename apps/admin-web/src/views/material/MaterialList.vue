@@ -59,7 +59,7 @@ function handlePageSizeChange(size: number) {
 }
 
 function goDetail(skuId: string) {
-  router.push(`/supply/materials/${encodeURIComponent(skuId)}`);
+  router.push(`/supply/materials/detail/${encodeURIComponent(skuId)}`);
 }
 
 function categoryPathText(paths: { name: string }[]): string {

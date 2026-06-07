@@ -53,7 +53,7 @@ def get_material_service(
 
 
 # ---------------------------------------------------------------------------
-# Search & Detail
+# Search
 # ---------------------------------------------------------------------------
 @router.get(
     "/api/v1/supply/materials",
@@ -87,32 +87,11 @@ def search_materials(
     )
 
 
-@router.get(
-    "/api/v1/supply/materials/{sku_id}",
-    response_model=MaterialDetailResponse,
-)
-def get_material_detail(
-    sku_id: str,
-    subject: Annotated[
-        CurrentSubject,
-        Depends(require_permission("material:read")),
-    ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
-) -> MaterialDetailResponse:
-    try:
-        return service.get_material_detail(subject.tenant_id, sku_id)
-    except SkuNotFoundError as error:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={"code": "SKU_NOT_FOUND", "message": str(error)},
-        ) from error
-
-
 # ---------------------------------------------------------------------------
-# Category
+# Category  (must be registered BEFORE /api/v1/supply/materials/{sku_id})
 # ---------------------------------------------------------------------------
 @router.get(
-    "/api/v1/supply/categories",
+    "/api/v1/supply/materials/categories",
     response_model=list[CategoryResponse],
 )
 def list_categories(
@@ -126,7 +105,7 @@ def list_categories(
 
 
 @router.get(
-    "/api/v1/supply/categories/tree",
+    "/api/v1/supply/materials/categories/tree",
     response_model=CategoryTreeResponse,
 )
 def get_category_tree(
@@ -140,7 +119,7 @@ def get_category_tree(
 
 
 @router.post(
-    "/api/v1/supply/categories",
+    "/api/v1/supply/materials/categories",
     response_model=CategoryResponse,
     status_code=status.HTTP_201_CREATED,
 )
@@ -170,7 +149,7 @@ def create_category(
 
 
 @router.get(
-    "/api/v1/supply/categories/{category_id}",
+    "/api/v1/supply/materials/categories/{category_id}",
     response_model=CategoryResponse,
 )
 def get_category(
@@ -193,7 +172,7 @@ def get_category(
 
 
 @router.patch(
-    "/api/v1/supply/categories/{category_id}",
+    "/api/v1/supply/materials/categories/{category_id}",
     response_model=CategoryResponse,
 )
 def update_category(
@@ -220,7 +199,7 @@ def update_category(
 
 
 @router.delete(
-    "/api/v1/supply/categories/{category_id}",
+    "/api/v1/supply/materials/categories/{category_id}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
 def delete_category(
@@ -251,7 +230,7 @@ def delete_category(
 # Brand
 # ---------------------------------------------------------------------------
 @router.get(
-    "/api/v1/supply/brands",
+    "/api/v1/supply/materials/brands",
     response_model=list[BrandResponse],
 )
 def list_brands(
@@ -265,7 +244,7 @@ def list_brands(
 
 
 @router.post(
-    "/api/v1/supply/brands",
+    "/api/v1/supply/materials/brands",
     response_model=BrandResponse,
     status_code=status.HTTP_201_CREATED,
 )
@@ -290,7 +269,7 @@ def create_brand(
 
 
 @router.get(
-    "/api/v1/supply/brands/{brand_id}",
+    "/api/v1/supply/materials/brands/{brand_id}",
     response_model=BrandResponse,
 )
 def get_brand(
@@ -313,7 +292,7 @@ def get_brand(
 
 
 @router.patch(
-    "/api/v1/supply/brands/{brand_id}",
+    "/api/v1/supply/materials/brands/{brand_id}",
     response_model=BrandResponse,
 )
 def update_brand(
@@ -340,7 +319,7 @@ def update_brand(
 
 
 @router.delete(
-    "/api/v1/supply/brands/{brand_id}",
+    "/api/v1/supply/materials/brands/{brand_id}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
 def delete_brand(
@@ -371,7 +350,7 @@ def delete_brand(
 # Product
 # ---------------------------------------------------------------------------
 @router.get(
-    "/api/v1/supply/products",
+    "/api/v1/supply/materials/products",
     response_model=list[ProductResponse],
 )
 def list_products(
@@ -393,7 +372,7 @@ def list_products(
 
 
 @router.post(
-    "/api/v1/supply/products",
+    "/api/v1/supply/materials/products",
     response_model=ProductResponse,
     status_code=status.HTTP_201_CREATED,
 )
@@ -426,7 +405,7 @@ def create_product(
 
 
 @router.get(
-    "/api/v1/supply/products/{product_id}",
+    "/api/v1/supply/materials/products/{product_id}",
     response_model=ProductResponse,
 )
 def get_product(
@@ -449,7 +428,7 @@ def get_product(
 
 
 @router.patch(
-    "/api/v1/supply/products/{product_id}",
+    "/api/v1/supply/materials/products/{product_id}",
     response_model=ProductResponse,
 )
 def update_product(
@@ -484,7 +463,7 @@ def update_product(
 
 
 @router.delete(
-    "/api/v1/supply/products/{product_id}",
+    "/api/v1/supply/materials/products/{product_id}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
 def delete_product(
@@ -515,7 +494,7 @@ def delete_product(
 # SKU
 # ---------------------------------------------------------------------------
 @router.get(
-    "/api/v1/supply/skus",
+    "/api/v1/supply/materials/skus",
     response_model=list[SkuResponse],
 )
 def list_skus(
@@ -535,7 +514,7 @@ def list_skus(
 
 
 @router.post(
-    "/api/v1/supply/skus",
+    "/api/v1/supply/materials/skus",
     response_model=SkuResponse,
     status_code=status.HTTP_201_CREATED,
 )
@@ -565,7 +544,7 @@ def create_sku(
 
 
 @router.get(
-    "/api/v1/supply/skus/{sku_id}",
+    "/api/v1/supply/materials/skus/{sku_id}",
     response_model=SkuResponse,
 )
 def get_sku(
@@ -588,7 +567,7 @@ def get_sku(
 
 
 @router.patch(
-    "/api/v1/supply/skus/{sku_id}",
+    "/api/v1/supply/materials/skus/{sku_id}",
     response_model=SkuResponse,
 )
 def update_sku(
@@ -615,7 +594,7 @@ def update_sku(
 
 
 @router.delete(
-    "/api/v1/supply/skus/{sku_id}",
+    "/api/v1/supply/materials/skus/{sku_id}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
 def delete_sku(
@@ -630,6 +609,32 @@ def delete_sku(
     try:
         service.delete_sku(subject.tenant_id, sku_id, subject)
         db.commit()
+    except SkuNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "SKU_NOT_FOUND", "message": str(error)},
+        ) from error
+
+
+# ---------------------------------------------------------------------------
+# Detail  (MUST be registered AFTER all /api/v1/supply/materials/<literal>
+#          paths so that "categories", "brands", "products", "skus" are
+#          not captured as {sku_id})
+# ---------------------------------------------------------------------------
+@router.get(
+    "/api/v1/supply/materials/{sku_id}",
+    response_model=MaterialDetailResponse,
+)
+def get_material_detail(
+    sku_id: str,
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_permission("material:read")),
+    ],
+    service: Annotated[MaterialService, Depends(get_material_service)],
+) -> MaterialDetailResponse:
+    try:
+        return service.get_material_detail(subject.tenant_id, sku_id)
     except SkuNotFoundError as error:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

@@ -45,6 +45,10 @@ from app.domains.material.schemas import (
     ProductCreate,
     ProductResponse,
     ProductUpdate,
+    SearchBrandInfo,
+    SearchCategoryPathItem,
+    SearchPriceInfo,
+    SearchProductInfo,
     SkuCreate,
     SkuResponse,
     SkuUpdate,
@@ -96,7 +100,7 @@ class MaterialService:
         for cat in all_cats:
             by_parent.setdefault(cat.parent_id, []).append(cat)
         tree = self._build_category_tree(None, by_parent)
-        return CategoryTreeResponse(items=tree)
+        return CategoryTreeResponse(categories=tree)
 
     def _build_category_tree(
         self,
@@ -638,7 +642,7 @@ class MaterialService:
         self.db_session.flush()
         self._outbox.write_event(
             tenant_id=tenant_id,
-            event_type="price_list.published",
+            event_type="material.price_list_published",
             aggregate_id=pl.id,
             payload={
                 "price_list_id": pl.id,
@@ -878,6 +882,39 @@ class MaterialService:
         if status is not None:
             stmt = stmt.where(MaterialSku.status == status)
 
+        # Price range filter: correlated subquery for current effective price
+        if min_price is not None or max_price is not None:
+            today = date.today()
+            price_subq = (
+                select(MaterialPriceListItem.unit_price)
+                .select_from(MaterialPriceListItem)
+                .join(
+                    MaterialPriceList,
+                    MaterialPriceListItem.price_list_id
+                    == MaterialPriceList.id,
+                )
+                .where(
+                    MaterialPriceListItem.sku_id == MaterialSku.id,
+                    MaterialPriceListItem.tenant_id == tenant_id,
+                    MaterialPriceList.tenant_id == tenant_id,
+                    MaterialPriceList.status == "published",
+                    MaterialPriceList.effective_from <= today,
+                    MaterialPriceList.deleted_at.is_(None),
+                    or_(
+                        MaterialPriceList.effective_to.is_(None),
+                        MaterialPriceList.effective_to >= today,
+                    ),
+                )
+                .order_by(desc(MaterialPriceList.effective_from))
+                .limit(1)
+                .correlate(MaterialSku)
+                .scalar_subquery()
+            )
+            if min_price is not None:
+                stmt = stmt.where(price_subq >= min_price)
+            if max_price is not None:
+                stmt = stmt.where(price_subq <= max_price)
+
         # Count total
         count_stmt = stmt.with_only_columns(
             func.count(),
@@ -891,28 +928,61 @@ class MaterialService:
             stmt.offset(offset).limit(page_size)
         ).all()
 
+        # Build category lookup for computing category_path per result
+        cat_map: dict[str, MaterialCategory] = {}
+        if rows:
+            all_cats = self.db_session.scalars(
+                select(MaterialCategory).where(
+                    MaterialCategory.tenant_id == tenant_id,
+                    MaterialCategory.deleted_at.is_(None),
+                )
+            ).all()
+            cat_map = {c.id: c for c in all_cats}
+
+        def _build_cat_path(cat_id: str) -> list[SearchCategoryPathItem]:
+            path: list[SearchCategoryPathItem] = []
+            current_id: str | None = cat_id
+            while current_id is not None:
+                cat = cat_map.get(current_id)
+                if cat is None:
+                    break
+                path.append(
+                    SearchCategoryPathItem(id=cat.id, name=cat.name)
+                )
+                current_id = cat.parent_id
+            path.reverse()
+            return path
+
         items: list[MaterialSearchItem] = []
         for row in rows:
-            price_info = self.get_current_price(row.sku_id, tenant_id)
+            price_tuple = self.get_current_price(row.sku_id, tenant_id)
+            current_price = None
+            if price_tuple:
+                current_price = SearchPriceInfo(
+                    amount=price_tuple[0],
+                    currency=price_tuple[1],
+                    price_list_id=price_tuple[3],
+                )
             items.append(
                 MaterialSearchItem(
                     sku_id=row.sku_id,
-                    sku_code=row.sku_code,
-                    sku_name=row.sku_name,
+                    code=row.sku_code,
+                    name=row.sku_name,
+                    product=SearchProductInfo(
+                        id=row.product_id,
+                        name=row.product_name,
+                        code=row.product_code,
+                    ),
+                    brand=SearchBrandInfo(
+                        id=row.brand_id,
+                        name=row.brand_name,
+                    ),
+                    category_path=_build_cat_path(row.category_id),
                     spec=row.spec,
                     unit=row.unit,
-                    sku_status=row.sku_status,
-                    product_id=row.product_id,
-                    product_code=row.product_code,
-                    product_name=row.product_name,
-                    product_status=row.product_status,
-                    brand_id=row.brand_id,
-                    brand_name=row.brand_name,
-                    category_id=row.category_id,
-                    category_name=row.category_name,
-                    current_price=price_info[0] if price_info else None,
-                    currency=price_info[1] if price_info else None,
-                    effective_date=price_info[2] if price_info else None,
+                    current_price=current_price,
+                    primary_image_url=None,
+                    status=row.sku_status,
                 )
             )
 

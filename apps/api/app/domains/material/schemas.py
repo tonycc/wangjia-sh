@@ -192,24 +192,40 @@ class PriceListResponse(BaseModel):
 # ---------------------------------------------------------------------------
 # Search & Detail
 # ---------------------------------------------------------------------------
+class SearchProductInfo(BaseModel):
+    id: str
+    name: str
+    code: str
+
+
+class SearchBrandInfo(BaseModel):
+    id: str
+    name: str
+
+
+class SearchCategoryPathItem(BaseModel):
+    id: str
+    name: str
+
+
+class SearchPriceInfo(BaseModel):
+    amount: Decimal
+    currency: str
+    price_list_id: str
+
+
 class MaterialSearchItem(BaseModel):
     sku_id: str
-    sku_code: str
-    sku_name: str
+    code: str
+    name: str
+    product: SearchProductInfo
+    brand: SearchBrandInfo
+    category_path: list[SearchCategoryPathItem] = Field(default_factory=list)
     spec: str | None = None
     unit: str
-    sku_status: str
-    product_id: str
-    product_code: str
-    product_name: str
-    product_status: str
-    brand_id: str
-    brand_name: str
-    category_id: str
-    category_name: str
-    current_price: Decimal | None = None
-    currency: str | None = None
-    effective_date: date | None = None
+    current_price: SearchPriceInfo | None = None
+    primary_image_url: str | None = None
+    status: str
 
 
 class MaterialSearchResponse(BaseModel):
@@ -267,4 +283,4 @@ class MaterialDetailResponse(BaseModel):
 # Category Tree
 # ---------------------------------------------------------------------------
 class CategoryTreeResponse(BaseModel):
-    items: list[CategoryResponse] = Field(default_factory=list)
+    categories: list[CategoryResponse] = Field(default_factory=list)

@@ -8,7 +8,7 @@ const route = useRoute();
 const router = useRouter();
 const store = useMaterialStore();
 
-const skuId = route.params.skuId as string;
+const skuId = route.params.id as string;
 
 function categoryPathText(paths: { name: string }[]): string {
   return paths.map((p) => p.name).join(" / ") || "-";
