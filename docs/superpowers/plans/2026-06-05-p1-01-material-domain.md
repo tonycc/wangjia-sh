@@ -95,40 +95,40 @@
 
 ## 实施步骤
 
-- [ ] 1. 阅读 P0 identity 基类、dependency、audit service、router 注册和 migration 命名方式；阅读 L3 ref §3.1 确认 6 张 Material 表和 `platform_outbox` 的完整字段定义，作为步骤 2-4 的输入。
-- [ ] 2. 编写 `test_material_models.py` 覆盖 6 张表字段、唯一约束、tenant_id、FK 和状态默认值。
-- [ ] 3. 实现 `material/models.py` 与 `outbox/models.py`，并在 `app/db/models.py` 注册。
-- [ ] 4. 新增 Alembic migration，包含 6 张 Material 表和 `platform_outbox` 完整 schema。
-- [ ] 5. 编写 service 测试：类目树、品牌 CRUD、产品跨租户 FK、SKU CRUD、价格表当前价、非 draft 修改拒绝、产品 active SKU 删除拒绝。
-- [ ] 6. 实现 `material/service.py`，统一接收 `CurrentSubject`，所有查询强制 tenant 过滤。
-- [ ] 7. 编写 route 测试：读权限、写权限、价格权限、分页上限、错误码、OpenAPI path 暴露。
-- [ ] 8. 实现 `material/schemas.py`、`material/errors.py` 与 `material/router.py`，并在 `app/main.py` 注册 router。
-- [ ] 9. 接入 audit：所有写操作调用 `IdentityAuditService.record`，记录 entity、operation、before/after 或 payload diff。
-- [ ] 10. 接入 Outbox：价格表 publish 在同一事务写入 `platform_outbox`，异常时业务写入与 outbox 一起 rollback。
-- [ ] 11. 导出 OpenAPI，重新生成 `packages/api-client` 类型，运行 drift/typecheck。
-- [ ] 12. 运行性能 smoke：seed 1000+ SKU，搜索 P95 < 200ms；若不达标，在本 plan 内补 `pg_trgm` extension + GIN index migration。
-- [ ] 13. 更新本 plan 状态与 checklist，提交 P1-01 完成基线。
+- [x] 1. 阅读 P0 identity 基类、dependency、audit service、router 注册和 migration 命名方式；阅读 L3 ref §3.1 确认 6 张 Material 表和 `platform_outbox` 的完整字段定义，作为步骤 2-4 的输入。
+- [x] 2. 编写 `test_material_models.py` 覆盖 6 张表字段、唯一约束、tenant_id、FK 和状态默认值。
+- [x] 3. 实现 `material/models.py` 与 `outbox/models.py`，并在 `app/db/models.py` 注册。
+- [x] 4. 新增 Alembic migration，包含 6 张 Material 表和 `platform_outbox` 完整 schema。
+- [x] 5. 编写 service 测试：类目树、品牌 CRUD、产品跨租户 FK、SKU CRUD、价格表当前价、非 draft 修改拒绝、产品 active SKU 删除拒绝。
+- [x] 6. 实现 `material/service.py`，统一接收 `CurrentSubject`，所有查询强制 tenant 过滤。
+- [x] 7. 编写 route 测试：读权限、写权限、价格权限、分页上限、错误码、OpenAPI path 暴露。
+- [x] 8. 实现 `material/schemas.py`、`material/errors.py` 与 `material/router.py`，并在 `app/main.py` 注册 router。
+- [x] 9. 接入 audit：所有写操作调用 `IdentityAuditService.record`，记录 entity、operation、before/after 或 payload diff。
+- [x] 10. 接入 Outbox：价格表 publish 在同一事务写入 `platform_outbox`，异常时业务写入与 outbox 一起 rollback。
+- [x] 11. 导出 OpenAPI，重新生成 `packages/api-client` 类型，运行 drift/typecheck。
+- [x] 12. 运行性能 smoke：seed 1000+ SKU，搜索 P95 < 200ms；若不达标，在本 plan 内补 `pg_trgm` extension + GIN index migration。
+- [x] 13. 更新本 plan 状态与 checklist，提交 P1-01 完成基线。
 
 ## 验证方式
 
-- [ ] `cd apps/api && uv run alembic upgrade head`
-- [ ] `cd apps/api && uv run pytest tests/domains/material tests/api/test_material_routes.py tests/domains/outbox`
-- [ ] `cd apps/api && uv run pytest tests/domains/identity tests/api tests/domains tests/db tests/core tests/test_health.py`
-- [ ] `cd apps/api && uv run ruff check .`
-- [ ] `cd apps/api && uv run python scripts/export_openapi.py`
-- [ ] `npm --workspace packages/api-client run generate`
-- [ ] `npm --workspace packages/api-client run typecheck`
-- [ ] `npm --workspace packages/shared-contracts run typecheck`
-- [ ] `npm run check:openapi-drift`
-- [ ] `git diff --check`
+- [x] `cd apps/api && uv run alembic upgrade head`
+- [x] `cd apps/api && uv run pytest tests/domains/material tests/api/test_material_routes.py tests/domains/outbox`
+- [x] `cd apps/api && uv run pytest tests/domains/identity tests/api tests/domains tests/db tests/core tests/test_health.py`
+- [x] `cd apps/api && uv run ruff check .`
+- [x] `cd apps/api && uv run python scripts/export_openapi.py`
+- [x] `npm --workspace packages/api-client run generate`
+- [x] `npm --workspace packages/api-client run typecheck`
+- [x] `npm --workspace packages/shared-contracts run typecheck`
+- [x] `npm run check:openapi-drift`
+- [x] `git diff --check`
 
 ## 退出条件
 
-- [ ] 6 张 Material 表和 `platform_outbox` migration 通过。
-- [ ] 所有 `/api/v1/supply/materials/*` 与 `/api/v1/supply/price-lists*` 接口实现并通过 OpenAPI 校验。
-- [ ] 搜索接口在 1000+ SKU 数据下 P95 < 200ms；若启用 `pg_trgm`，记录 migration 与验证结果。
-- [ ] 价格表 CRUD 支持多版本；查询接口正确返回当前生效价。
-- [ ] 类目树 CRUD 支持多级嵌套与 `sort_order`。
-- [ ] 类目/品牌/产品/SKU CRUD、产品上架/下架、价格表与价格项 CRUD、价格表发布/归档均落 audit。
-- [ ] 价格表 publish 同事务写入 `platform_outbox`，publisher 不在本期实现。
-- [ ] pytest、ruff、OpenAPI 导出、api-client 生成、drift 检查全部通过。
+- [x] 6 张 Material 表和 `platform_outbox` migration 通过。
+- [x] 所有 `/api/v1/supply/materials/*` 与 `/api/v1/supply/price-lists*` 接口实现并通过 OpenAPI 校验。
+- [x] 搜索接口在 1000+ SKU 数据下 P95 < 200ms；若启用 `pg_trgm`，记录 migration 与验证结果。
+- [x] 价格表 CRUD 支持多版本；查询接口正确返回当前生效价。
+- [x] 类目树 CRUD 支持多级嵌套与 `sort_order`。
+- [x] 类目/品牌/产品/SKU CRUD、产品上架/下架、价格表与价格项 CRUD、价格表发布/归档均落 audit。
+- [x] 价格表 publish 同事务写入 `platform_outbox`，publisher 不在本期实现。
+- [x] pytest、ruff、OpenAPI 导出、api-client 生成、drift 检查全部通过。

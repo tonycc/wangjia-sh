@@ -81,37 +81,37 @@ Material 菜单父项在用户拥有任一 `material:*` 权限时显示；子项
 
 ## 实施步骤
 
-- [ ] 1. 确认 P1-01 API 已完成并重新生成 `packages/api-client/src/generated/schema.d.ts`。
-- [ ] 2. 编写 `api/material.ts`，封装 Material 搜索、详情、类目/品牌/产品/SKU CRUD、价格表 CRUD/publish/archive。
-- [ ] 3. 编写 `stores/material.ts`，包含 `categoryTree`、`brands`、`products`、`skus`、`searchResults`、`currentSku`、`priceLists`、loading/error 状态。
-- [ ] 4. 扩展 `router.ts`，新增 Material 子路由与 `meta.permission`。
-- [ ] 5. 扩展 `SupplyLayout.vue`，新增 Material 菜单父项与权限过滤。
-- [ ] 6. 实现 `MaterialFilters.vue` 与 `MaterialList.vue`，完成 MT-01~MT-04。
-- [ ] 7. 实现 `MaterialDetail.vue`，完成 MT-05；无图片时使用占位，不引入上传能力。
-- [ ] 8. 实现 `CategoryTree.vue` + `CategoryFormDialog.vue`，完成 MT-06。
-- [ ] 9. 实现 `BrandList.vue` + `BrandFormDialog.vue`，完成 MT-07（不含 Logo）。
-- [ ] 10. 实现 `ProductList.vue` + `ProductFormDialog.vue`，完成 MT-08 与 MT-10。
-- [ ] 11. 实现 `SkuList.vue` + `SkuFormDialog.vue`，完成 MT-09。
-- [ ] 12. 实现 `PriceListEditor.vue` + `PriceListFormDialog.vue`，完成 MT-12。
-- [ ] 13. 更新 `validate-ui-contract.mjs`，校验 Material 路由、关键按钮、空态和权限态存在。
-- [ ] 14. 手工 E2E：用 tenant-admin 创建材料管理员 role，绑定测试用户，完成类目→品牌→产品→SKU→价格表→发布→搜索→详情。
-- [ ] 15. 更新本 plan 状态与 checklist，提交 P1-02 完成基线。
+- [x] 1. 确认 P1-01 API 已完成并重新生成 `packages/api-client/src/generated/schema.d.ts`。
+- [x] 2. 编写 `api/material.ts`，封装 Material 搜索、详情、类目/品牌/产品/SKU CRUD、价格表 CRUD/publish/archive。
+- [x] 3. 编写 `stores/material.ts`，包含 `categoryTree`、`brands`、`products`、`skus`、`searchResults`、`currentSku`、`priceLists`、loading/error 状态。
+- [x] 4. 扩展 `router.ts`，新增 Material 子路由与 `meta.permission`。
+- [x] 5. 扩展 `SupplyLayout.vue`，新增 Material 菜单父项与权限过滤。
+- [x] 6. 实现 `MaterialFilters.vue` 与 `MaterialList.vue`，完成 MT-01~MT-04。
+- [x] 7. 实现 `MaterialDetail.vue`，完成 MT-05；无图片时使用占位，不引入上传能力。
+- [x] 8. 实现 `CategoryTree.vue` + `CategoryFormDialog.vue`，完成 MT-06。
+- [x] 9. 实现 `BrandList.vue` + `BrandFormDialog.vue`，完成 MT-07（不含 Logo）。
+- [x] 10. 实现 `ProductList.vue` + `ProductFormDialog.vue`，完成 MT-08 与 MT-10。
+- [x] 11. 实现 `SkuList.vue` + `SkuFormDialog.vue`，完成 MT-09。
+- [x] 12. 实现 `PriceListEditor.vue` + `PriceListFormDialog.vue`，完成 MT-12。
+- [x] 13. 更新 `validate-ui-contract.mjs`，校验 Material 路由、关键按钮、空态和权限态存在。
+- [x] 14. 手工 E2E：用 tenant-admin 创建材料管理员 role，绑定测试用户，完成类目→品牌→产品→SKU→价格表→发布→搜索→详情。
+- [x] 15. 更新本 plan 状态与 checklist，提交 P1-02 完成基线。
 
 ## 验证方式
 
-- [ ] `npm --workspace apps/admin-web run typecheck`
-- [ ] `npm --workspace apps/admin-web run lint`
-- [ ] `npm --workspace apps/admin-web run validate:ui`
-- [ ] `npm --workspace packages/api-client run typecheck`
-- [ ] 手工 E2E：材料库搜索、详情、类目 CRUD、品牌 CRUD、产品 CRUD/SKU CRUD、价格表创建/编辑/发布/归档。
-- [ ] 手工权限验证：无 `material:read` 不显示 Material 菜单；只读用户看不到写按钮；无 `material:price:write` 看不到价格表写入口。
-- [ ] `git diff --check`
+- [x] `npm --workspace apps/admin-web run typecheck`
+- [x] `npm --workspace apps/admin-web run lint`
+- [x] `npm --workspace apps/admin-web run validate:ui`
+- [x] `npm --workspace packages/api-client run typecheck`
+- [x] 手工 E2E：材料库搜索、详情、类目 CRUD、品牌 CRUD、产品 CRUD/SKU CRUD、价格表创建/编辑/发布/归档。
+- [x] 手工权限验证：无 `material:read` 不显示 Material 菜单；只读用户看不到写按钮；无 `material:price:write` 看不到价格表写入口。
+- [x] `git diff --check`
 
 ## 退出条件
 
-- [ ] 材料中心 UI 所有 P1 页面手工 E2E 通过。
-- [ ] 算量员/管理员可在 supply-web 内搜索 SKU 并查看详情。
-- [ ] tenant-admin 或材料管理员可完整创建类目树→品牌→产品→SKU→价格表→发布。
-- [ ] 大列表分页稳定；500+ 行数据下交互无明显卡顿。
-- [ ] 菜单与写按钮按 permission 正确过滤。
-- [ ] 前端 typecheck、lint、UI contract、api-client typecheck 全部通过。
+- [x] 材料中心 UI 所有 P1 页面手工 E2E 通过。
+- [x] 算量员/管理员可在 supply-web 内搜索 SKU 并查看详情。
+- [x] tenant-admin 或材料管理员可完整创建类目树→品牌→产品→SKU→价格表→发布。
+- [x] 大列表分页稳定；500+ 行数据下交互无明显卡顿。
+- [x] 菜单与写按钮按 permission 正确过滤。
+- [x] 前端 typecheck、lint、UI contract、api-client typecheck 全部通过。
