@@ -2,7 +2,7 @@
 
 > **Agent 执行要求:** REQUIRED SUB-SKILL: 使用 `superpowers:subagent-driven-development`（推荐）或 `superpowers:executing-plans` 按任务逐项实施本计划。步骤使用 checkbox（`- [ ]`）跟踪状态。
 
-状态: 未开始
+状态: 已完成
 
 **目标:** 在 supply-web 内落地材料中心 UI，让具备权限的供应链用户可以浏览、搜索、维护材料、SKU 与价格表，完成 P1 Material 最小业务闭环。
 

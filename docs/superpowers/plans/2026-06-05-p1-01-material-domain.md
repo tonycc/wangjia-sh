@@ -2,7 +2,7 @@
 
 > **Agent 执行要求:** REQUIRED SUB-SKILL: 使用 `superpowers:subagent-driven-development`（推荐）或 `superpowers:executing-plans` 按任务逐项实施本计划。步骤使用 checkbox（`- [ ]`）跟踪状态。
 
-状态: 未开始
+状态: 已完成
 
 **目标:** 建立供应链 Material 后端最小闭环，支持类目、品牌、产品、SKU、价格表与当前生效价查询，为 P1 UI 和 P2 报价 SKU 映射提供稳定 API。
 
