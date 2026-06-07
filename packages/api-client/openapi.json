@@ -1526,71 +1526,13 @@
         }
       }
     },
-    "/api/v1/supply/materials/{sku_id}": {
-      "get": {
-        "tags": [
-          "material"
-        ],
-        "summary": "Get Material Detail",
-        "operationId": "get_material_detail_api_v1_supply_materials__sku_id__get",
-        "parameters": [
-          {
-            "name": "sku_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Sku Id"
-            }
-          },
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MaterialDetailResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/supply/categories": {
+    "/api/v1/supply/materials/categories": {
       "get": {
         "tags": [
           "material"
         ],
         "summary": "List Categories",
-        "operationId": "list_categories_api_v1_supply_categories_get",
+        "operationId": "list_categories_api_v1_supply_materials_categories_get",
         "parameters": [
           {
             "name": "Authorization",
@@ -1619,7 +1561,7 @@
                   "items": {
                     "$ref": "#/components/schemas/CategoryResponse"
                   },
-                  "title": "Response List Categories Api V1 Supply Categories Get"
+                  "title": "Response List Categories Api V1 Supply Materials Categories Get"
                 }
               }
             }
@@ -1641,7 +1583,7 @@
           "material"
         ],
         "summary": "Create Category",
-        "operationId": "create_category_api_v1_supply_categories_post",
+        "operationId": "create_category_api_v1_supply_materials_categories_post",
         "parameters": [
           {
             "name": "Authorization",
@@ -1694,13 +1636,13 @@
         }
       }
     },
-    "/api/v1/supply/categories/tree": {
+    "/api/v1/supply/materials/categories/tree": {
       "get": {
         "tags": [
           "material"
         ],
         "summary": "Get Category Tree",
-        "operationId": "get_category_tree_api_v1_supply_categories_tree_get",
+        "operationId": "get_category_tree_api_v1_supply_materials_categories_tree_get",
         "parameters": [
           {
             "name": "Authorization",
@@ -1743,13 +1685,13 @@
         }
       }
     },
-    "/api/v1/supply/categories/{category_id}": {
+    "/api/v1/supply/materials/categories/{category_id}": {
       "get": {
         "tags": [
           "material"
         ],
         "summary": "Get Category",
-        "operationId": "get_category_api_v1_supply_categories__category_id__get",
+        "operationId": "get_category_api_v1_supply_materials_categories__category_id__get",
         "parameters": [
           {
             "name": "category_id",
@@ -1805,7 +1747,7 @@
           "material"
         ],
         "summary": "Update Category",
-        "operationId": "update_category_api_v1_supply_categories__category_id__patch",
+        "operationId": "update_category_api_v1_supply_materials_categories__category_id__patch",
         "parameters": [
           {
             "name": "category_id",
@@ -1871,7 +1813,7 @@
           "material"
         ],
         "summary": "Delete Category",
-        "operationId": "delete_category_api_v1_supply_categories__category_id__delete",
+        "operationId": "delete_category_api_v1_supply_materials_categories__category_id__delete",
         "parameters": [
           {
             "name": "category_id",
@@ -1916,13 +1858,13 @@
         }
       }
     },
-    "/api/v1/supply/brands": {
+    "/api/v1/supply/materials/brands": {
       "get": {
         "tags": [
           "material"
         ],
         "summary": "List Brands",
-        "operationId": "list_brands_api_v1_supply_brands_get",
+        "operationId": "list_brands_api_v1_supply_materials_brands_get",
         "parameters": [
           {
             "name": "Authorization",
@@ -1951,7 +1893,7 @@
                   "items": {
                     "$ref": "#/components/schemas/BrandResponse"
                   },
-                  "title": "Response List Brands Api V1 Supply Brands Get"
+                  "title": "Response List Brands Api V1 Supply Materials Brands Get"
                 }
               }
             }
@@ -1973,7 +1915,7 @@
           "material"
         ],
         "summary": "Create Brand",
-        "operationId": "create_brand_api_v1_supply_brands_post",
+        "operationId": "create_brand_api_v1_supply_materials_brands_post",
         "parameters": [
           {
             "name": "Authorization",
@@ -2026,13 +1968,13 @@
         }
       }
     },
-    "/api/v1/supply/brands/{brand_id}": {
+    "/api/v1/supply/materials/brands/{brand_id}": {
       "get": {
         "tags": [
           "material"
         ],
         "summary": "Get Brand",
-        "operationId": "get_brand_api_v1_supply_brands__brand_id__get",
+        "operationId": "get_brand_api_v1_supply_materials_brands__brand_id__get",
         "parameters": [
           {
             "name": "brand_id",
@@ -2088,7 +2030,7 @@
           "material"
         ],
         "summary": "Update Brand",
-        "operationId": "update_brand_api_v1_supply_brands__brand_id__patch",
+        "operationId": "update_brand_api_v1_supply_materials_brands__brand_id__patch",
         "parameters": [
           {
             "name": "brand_id",
@@ -2154,7 +2096,7 @@
           "material"
         ],
         "summary": "Delete Brand",
-        "operationId": "delete_brand_api_v1_supply_brands__brand_id__delete",
+        "operationId": "delete_brand_api_v1_supply_materials_brands__brand_id__delete",
         "parameters": [
           {
             "name": "brand_id",
@@ -2199,13 +2141,13 @@
         }
       }
     },
-    "/api/v1/supply/products": {
+    "/api/v1/supply/materials/products": {
       "get": {
         "tags": [
           "material"
         ],
         "summary": "List Products",
-        "operationId": "list_products_api_v1_supply_products_get",
+        "operationId": "list_products_api_v1_supply_materials_products_get",
         "parameters": [
           {
             "name": "category_id",
@@ -2282,7 +2224,7 @@
                   "items": {
                     "$ref": "#/components/schemas/ProductResponse"
                   },
-                  "title": "Response List Products Api V1 Supply Products Get"
+                  "title": "Response List Products Api V1 Supply Materials Products Get"
                 }
               }
             }
@@ -2304,7 +2246,7 @@
           "material"
         ],
         "summary": "Create Product",
-        "operationId": "create_product_api_v1_supply_products_post",
+        "operationId": "create_product_api_v1_supply_materials_products_post",
         "parameters": [
           {
             "name": "Authorization",
@@ -2357,13 +2299,13 @@
         }
       }
     },
-    "/api/v1/supply/products/{product_id}": {
+    "/api/v1/supply/materials/products/{product_id}": {
       "get": {
         "tags": [
           "material"
         ],
         "summary": "Get Product",
-        "operationId": "get_product_api_v1_supply_products__product_id__get",
+        "operationId": "get_product_api_v1_supply_materials_products__product_id__get",
         "parameters": [
           {
             "name": "product_id",
@@ -2419,7 +2361,7 @@
           "material"
         ],
         "summary": "Update Product",
-        "operationId": "update_product_api_v1_supply_products__product_id__patch",
+        "operationId": "update_product_api_v1_supply_materials_products__product_id__patch",
         "parameters": [
           {
             "name": "product_id",
@@ -2485,7 +2427,7 @@
           "material"
         ],
         "summary": "Delete Product",
-        "operationId": "delete_product_api_v1_supply_products__product_id__delete",
+        "operationId": "delete_product_api_v1_supply_materials_products__product_id__delete",
         "parameters": [
           {
             "name": "product_id",
@@ -2530,13 +2472,13 @@
         }
       }
     },
-    "/api/v1/supply/skus": {
+    "/api/v1/supply/materials/skus": {
       "get": {
         "tags": [
           "material"
         ],
         "summary": "List Skus",
-        "operationId": "list_skus_api_v1_supply_skus_get",
+        "operationId": "list_skus_api_v1_supply_materials_skus_get",
         "parameters": [
           {
             "name": "product_id",
@@ -2597,7 +2539,7 @@
                   "items": {
                     "$ref": "#/components/schemas/SkuResponse"
                   },
-                  "title": "Response List Skus Api V1 Supply Skus Get"
+                  "title": "Response List Skus Api V1 Supply Materials Skus Get"
                 }
               }
             }
@@ -2619,7 +2561,7 @@
           "material"
         ],
         "summary": "Create Sku",
-        "operationId": "create_sku_api_v1_supply_skus_post",
+        "operationId": "create_sku_api_v1_supply_materials_skus_post",
         "parameters": [
           {
             "name": "Authorization",
@@ -2672,13 +2614,13 @@
         }
       }
     },
-    "/api/v1/supply/skus/{sku_id}": {
+    "/api/v1/supply/materials/skus/{sku_id}": {
       "get": {
         "tags": [
           "material"
         ],
         "summary": "Get Sku",
-        "operationId": "get_sku_api_v1_supply_skus__sku_id__get",
+        "operationId": "get_sku_api_v1_supply_materials_skus__sku_id__get",
         "parameters": [
           {
             "name": "sku_id",
@@ -2734,7 +2676,7 @@
           "material"
         ],
         "summary": "Update Sku",
-        "operationId": "update_sku_api_v1_supply_skus__sku_id__patch",
+        "operationId": "update_sku_api_v1_supply_materials_skus__sku_id__patch",
         "parameters": [
           {
             "name": "sku_id",
@@ -2800,7 +2742,7 @@
           "material"
         ],
         "summary": "Delete Sku",
-        "operationId": "delete_sku_api_v1_supply_skus__sku_id__delete",
+        "operationId": "delete_sku_api_v1_supply_materials_skus__sku_id__delete",
         "parameters": [
           {
             "name": "sku_id",
@@ -2831,6 +2773,64 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supply/materials/{sku_id}": {
+      "get": {
+        "tags": [
+          "material"
+        ],
+        "summary": "Get Material Detail",
+        "operationId": "get_material_detail_api_v1_supply_materials__sku_id__get",
+        "parameters": [
+          {
+            "name": "sku_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Sku Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaterialDetailResponse"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -3975,12 +3975,12 @@
       },
       "CategoryTreeResponse": {
         "properties": {
-          "items": {
+          "categories": {
             "items": {
               "$ref": "#/components/schemas/CategoryResponse"
             },
             "type": "array",
-            "title": "Items"
+            "title": "Categories"
           }
         },
         "type": "object",
@@ -4188,6 +4188,57 @@
         ],
         "title": "CurrentUser"
       },
+      "DetailBrandInfo": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "code"
+        ],
+        "title": "DetailBrandInfo"
+      },
+      "DetailProductInfo": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name",
+          "status"
+        ],
+        "title": "DetailProductInfo"
+      },
       "FloorPlanSearchResult": {
         "properties": {
           "plan_id": {
@@ -4377,13 +4428,13 @@
             "type": "string",
             "title": "Sku Id"
           },
-          "sku_code": {
+          "code": {
             "type": "string",
-            "title": "Sku Code"
+            "title": "Code"
           },
-          "sku_name": {
+          "name": {
             "type": "string",
-            "title": "Sku Name"
+            "title": "Name"
           },
           "spec": {
             "anyOf": [
@@ -4400,63 +4451,15 @@
             "type": "string",
             "title": "Unit"
           },
-          "sku_status": {
+          "status": {
             "type": "string",
-            "title": "Sku Status"
+            "title": "Status"
           },
-          "product_id": {
-            "type": "string",
-            "title": "Product Id"
+          "product": {
+            "$ref": "#/components/schemas/DetailProductInfo"
           },
-          "product_code": {
-            "type": "string",
-            "title": "Product Code"
-          },
-          "product_name": {
-            "type": "string",
-            "title": "Product Name"
-          },
-          "product_status": {
-            "type": "string",
-            "title": "Product Status"
-          },
-          "product_description": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Product Description"
-          },
-          "brand_id": {
-            "type": "string",
-            "title": "Brand Id"
-          },
-          "brand_code": {
-            "type": "string",
-            "title": "Brand Code"
-          },
-          "brand_name": {
-            "type": "string",
-            "title": "Brand Name"
-          },
-          "brand_country": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Brand Country"
-          },
-          "category_id": {
-            "type": "string",
-            "title": "Category Id"
+          "brand": {
+            "$ref": "#/components/schemas/DetailBrandInfo"
           },
           "category_path": {
             "items": {
@@ -4475,71 +4478,61 @@
               }
             ]
           },
-          "created_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created At"
-          },
-          "updated_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Updated At"
+          "price_history": {
+            "items": {
+              "$ref": "#/components/schemas/MaterialPriceInfo"
+            },
+            "type": "array",
+            "title": "Price History"
           }
         },
         "type": "object",
         "required": [
           "sku_id",
-          "sku_code",
-          "sku_name",
+          "code",
+          "name",
           "unit",
-          "sku_status",
-          "product_id",
-          "product_code",
-          "product_name",
-          "product_status",
-          "brand_id",
-          "brand_code",
-          "brand_name",
-          "category_id"
+          "status",
+          "product",
+          "brand"
         ],
         "title": "MaterialDetailResponse"
       },
       "MaterialPriceInfo": {
         "properties": {
-          "price_list_id": {
+          "amount": {
             "type": "string",
-            "title": "Price List Id"
-          },
-          "price_list_name": {
-            "type": "string",
-            "title": "Price List Name"
-          },
-          "unit_price": {
-            "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-            "title": "Unit Price"
+            "title": "Amount"
           },
           "currency": {
             "type": "string",
             "title": "Currency"
           },
-          "effective_from": {
+          "price_list_id": {
             "type": "string",
-            "format": "date",
+            "title": "Price List Id"
+          },
+          "price_list_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price List Name"
+          },
+          "effective_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Effective From"
           },
           "effective_to": {
@@ -4557,11 +4550,9 @@
         },
         "type": "object",
         "required": [
-          "price_list_id",
-          "price_list_name",
-          "unit_price",
+          "amount",
           "currency",
-          "effective_from"
+          "price_list_id"
         ],
         "title": "MaterialPriceInfo"
       },
@@ -4571,13 +4562,26 @@
             "type": "string",
             "title": "Sku Id"
           },
-          "sku_code": {
+          "code": {
             "type": "string",
-            "title": "Sku Code"
+            "title": "Code"
           },
-          "sku_name": {
+          "name": {
             "type": "string",
-            "title": "Sku Name"
+            "title": "Name"
+          },
+          "product": {
+            "$ref": "#/components/schemas/SearchProductInfo"
+          },
+          "brand": {
+            "$ref": "#/components/schemas/SearchBrandInfo"
+          },
+          "category_path": {
+            "items": {
+              "$ref": "#/components/schemas/SearchCategoryPathItem"
+            },
+            "type": "array",
+            "title": "Category Path"
           },
           "spec": {
             "anyOf": [
@@ -4594,55 +4598,17 @@
             "type": "string",
             "title": "Unit"
           },
-          "sku_status": {
-            "type": "string",
-            "title": "Sku Status"
-          },
-          "product_id": {
-            "type": "string",
-            "title": "Product Id"
-          },
-          "product_code": {
-            "type": "string",
-            "title": "Product Code"
-          },
-          "product_name": {
-            "type": "string",
-            "title": "Product Name"
-          },
-          "product_status": {
-            "type": "string",
-            "title": "Product Status"
-          },
-          "brand_id": {
-            "type": "string",
-            "title": "Brand Id"
-          },
-          "brand_name": {
-            "type": "string",
-            "title": "Brand Name"
-          },
-          "category_id": {
-            "type": "string",
-            "title": "Category Id"
-          },
-          "category_name": {
-            "type": "string",
-            "title": "Category Name"
-          },
           "current_price": {
             "anyOf": [
               {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+                "$ref": "#/components/schemas/SearchPriceInfo"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Current Price"
+            ]
           },
-          "currency": {
+          "primary_image_url": {
             "anyOf": [
               {
                 "type": "string"
@@ -4651,36 +4617,22 @@
                 "type": "null"
               }
             ],
-            "title": "Currency"
+            "title": "Primary Image Url"
           },
-          "effective_date": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Effective Date"
+          "status": {
+            "type": "string",
+            "title": "Status"
           }
         },
         "type": "object",
         "required": [
           "sku_id",
-          "sku_code",
-          "sku_name",
+          "code",
+          "name",
+          "product",
+          "brand",
           "unit",
-          "sku_status",
-          "product_id",
-          "product_code",
-          "product_name",
-          "product_status",
-          "brand_id",
-          "brand_name",
-          "category_id",
-          "category_name"
+          "status"
         ],
         "title": "MaterialSearchItem"
       },
@@ -5842,6 +5794,89 @@
           "is_system"
         ],
         "title": "RoleResponse"
+      },
+      "SearchBrandInfo": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "SearchBrandInfo"
+      },
+      "SearchCategoryPathItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "SearchCategoryPathItem"
+      },
+      "SearchPriceInfo": {
+        "properties": {
+          "amount": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "price_list_id": {
+            "type": "string",
+            "title": "Price List Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "amount",
+          "currency",
+          "price_list_id"
+        ],
+        "title": "SearchPriceInfo"
+      },
+      "SearchProductInfo": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "code"
+        ],
+        "title": "SearchProductInfo"
       },
       "SelectTenantRequest": {
         "properties": {

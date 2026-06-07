@@ -896,12 +896,11 @@ class TestMaterialDetail:
 
         detail = service.get_material_detail(TENANT_ID, sku.id)
         assert detail.sku_id == sku.id
-        assert detail.sku_code == "DETAIL-SKU"
-        assert detail.product_id == prod.id
-        assert detail.product_code == "DETAIL-PROD"
-        assert detail.brand_id == brand_id
-        assert detail.brand_name == "Detail Brand"
-        assert detail.category_id == cat_id
+        assert detail.code == "DETAIL-SKU"
+        assert detail.product.id == prod.id
+        assert detail.product.code == "DETAIL-PROD"
+        assert detail.brand.id == brand_id
+        assert detail.brand.name == "Detail Brand"
         assert len(detail.category_path) >= 1
 
 

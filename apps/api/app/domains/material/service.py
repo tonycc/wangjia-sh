@@ -34,6 +34,8 @@ from app.domains.material.schemas import (
     CategoryResponse,
     CategoryTreeResponse,
     CategoryUpdate,
+    DetailBrandInfo,
+    DetailProductInfo,
     MaterialDetailResponse,
     MaterialPriceInfo,
     MaterialSearchItem,
@@ -1009,35 +1011,68 @@ class MaterialService:
         current_price = None
         if price_tuple:
             current_price = MaterialPriceInfo(
+                amount=str(price_tuple[0]),
+                currency=price_tuple[1],
                 price_list_id=price_tuple[3],
                 price_list_name=price_tuple[4],
-                unit_price=price_tuple[0],
-                currency=price_tuple[1],
                 effective_from=price_tuple[2],
                 effective_to=price_tuple[5],
             )
 
+        # Price history (all published prices for this SKU)
+        history_rows = self.db_session.execute(
+            select(
+                MaterialPriceListItem.unit_price,
+                MaterialPriceListItem.currency,
+                MaterialPriceList.effective_from,
+                MaterialPriceList.id,
+                MaterialPriceList.name,
+                MaterialPriceList.effective_to,
+            )
+            .join(
+                MaterialPriceList,
+                MaterialPriceList.id == MaterialPriceListItem.price_list_id,
+            )
+            .where(
+                MaterialPriceListItem.sku_id == sku_id,
+                MaterialPriceList.tenant_id == tenant_id,
+                MaterialPriceList.status == "published",
+            )
+            .order_by(MaterialPriceList.effective_from.desc())
+        ).all()
+        price_history = [
+            MaterialPriceInfo(
+                amount=str(r.unit_price),
+                currency=r.currency,
+                price_list_id=r.id,
+                price_list_name=r.name,
+                effective_from=r.effective_from,
+                effective_to=r.effective_to,
+            )
+            for r in history_rows
+        ]
+
         return MaterialDetailResponse(
             sku_id=sku.id,
-            sku_code=sku.code,
-            sku_name=sku.name,
+            code=sku.code,
+            name=sku.name,
             spec=sku.spec,
             unit=sku.unit,
-            sku_status=sku.status,
-            product_id=product.id,
-            product_code=product.code,
-            product_name=product.name,
-            product_status=product.status,
-            product_description=product.description,
-            brand_id=brand.id,
-            brand_code=brand.code,
-            brand_name=brand.name,
-            brand_country=brand.country,
-            category_id=category.id,
+            status=sku.status,
+            product=DetailProductInfo(
+                id=product.id,
+                code=product.code,
+                name=product.name,
+                status=product.status,
+            ),
+            brand=DetailBrandInfo(
+                id=brand.id,
+                name=brand.name,
+                code=brand.code,
+            ),
             category_path=category_path,
             current_price=current_price,
-            created_at=sku.created_at,
-            updated_at=sku.updated_at,
+            price_history=price_history,
         )
 
     def _build_category_path(

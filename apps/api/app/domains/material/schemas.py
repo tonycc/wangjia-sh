@@ -242,41 +242,39 @@ class CategoryPathItem(BaseModel):
 
 
 class MaterialPriceInfo(BaseModel):
-    price_list_id: str
-    price_list_name: str
-    unit_price: Decimal
+    amount: str
     currency: str
-    effective_from: date
+    price_list_id: str
+    price_list_name: str | None = None
+    effective_from: date | None = None
     effective_to: date | None = None
 
 
+class DetailProductInfo(BaseModel):
+    id: str
+    code: str
+    name: str
+    status: str
+
+
+class DetailBrandInfo(BaseModel):
+    id: str
+    name: str
+    code: str
+
+
 class MaterialDetailResponse(BaseModel):
-    # SKU
     sku_id: str
-    sku_code: str
-    sku_name: str
+    code: str
+    name: str
     spec: str | None = None
     unit: str
-    sku_status: str
-    # Product
-    product_id: str
-    product_code: str
-    product_name: str
-    product_status: str
-    product_description: str | None = None
-    # Brand
-    brand_id: str
-    brand_code: str
-    brand_name: str
-    brand_country: str | None = None
-    # Category path
-    category_id: str
+    status: str
+    product: DetailProductInfo
+    brand: DetailBrandInfo
     category_path: list[CategoryPathItem] = Field(default_factory=list)
-    # Current price
     current_price: MaterialPriceInfo | None = None
-    # Timestamps
-    created_at: datetime | None = None
-    updated_at: datetime | None = None
+    price_history: list[MaterialPriceInfo] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------

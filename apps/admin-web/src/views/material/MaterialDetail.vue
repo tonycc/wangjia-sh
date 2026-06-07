@@ -19,7 +19,7 @@ function formatPrice(amount: string, currency: string): string {
 }
 
 function goBack() {
-  router.push("/supply/materials");
+  router.push("/supply/materials/list");
 }
 
 onMounted(async () => {
@@ -34,7 +34,7 @@ onMounted(async () => {
 <template>
   <div class="material-detail-page">
     <el-breadcrumb separator="/">
-      <el-breadcrumb-item :to="{ path: '/supply/materials' }">材料库</el-breadcrumb-item>
+      <el-breadcrumb-item :to="{ path: '/supply/materials/list' }">材料库</el-breadcrumb-item>
       <el-breadcrumb-item>SKU 详情</el-breadcrumb-item>
     </el-breadcrumb>
 
