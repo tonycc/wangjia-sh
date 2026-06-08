@@ -5,12 +5,12 @@ from uuid import uuid4
 from sqlalchemy import desc, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.domains.identity.audit_schemas import SubjectScope
-from app.domains.identity.audit_service import IdentityAuditService
-from app.domains.outbox.service import OutboxService
 from app.core.config import get_settings
 from app.core.storage import build_storage
+from app.domains.identity.audit_schemas import SubjectScope
+from app.domains.identity.audit_service import IdentityAuditService
 from app.domains.material.service import MaterialService
+from app.domains.outbox.service import OutboxService
 from app.domains.quote.errors import (
     BomItemNotFoundError,
     PriceNotAvailableError,
@@ -544,7 +544,13 @@ class QuoteService:
     VALID_EXPORT_TEMPLATES = {"detailed", "summary", "simple"}
 
     def create_export(
-        self, tenant_id: str, quote_id: str, format: str, template: str, subject
+        self,
+        tenant_id: str,
+        quote_id: str,
+        format: str,
+        template: str,
+        subject,
+        celery_task_id: str | None = None,
     ) -> dict:
         """Create an export record. Returns export dict."""
         # Verify quote exists and belongs to tenant
@@ -567,6 +573,7 @@ class QuoteService:
             format=format,
             template=template,
             status="pending",
+            celery_task_id=celery_task_id,
             created_by=subject.identity_user_id,
             updated_by=subject.identity_user_id,
         )
@@ -581,6 +588,20 @@ class QuoteService:
         )
 
         return self._to_export_response(export)
+
+    def set_export_task_id(
+        self, tenant_id: str, quote_id: str, export_id: str, task_id: str
+    ) -> None:
+        """Store the Celery task id on an existing export record."""
+        export = self.db_session.scalar(
+            select(QuoteExport).where(
+                QuoteExport.id == export_id,
+                QuoteExport.quote_project_id == quote_id,
+                QuoteExport.tenant_id == tenant_id,
+            )
+        )
+        if export is not None:
+            export.celery_task_id = task_id
 
     def get_export_status(
         self, tenant_id: str, quote_id: str, export_id: str

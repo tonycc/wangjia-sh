@@ -265,8 +265,8 @@ class TestDefaultValues:
 
     def test_no_redis_always_allows(self):
         """When redis_client is None, rate limiter allows all requests."""
-        from app.domains.quote.rate_limit import QuoteSuRateLimiter
         from app.core.config import Settings
+        from app.domains.quote.rate_limit import QuoteSuRateLimiter
 
         settings = Settings()
         limiter = QuoteSuRateLimiter(settings=settings, redis_client=None)
@@ -283,13 +283,13 @@ class TestDefaultValues:
 class TestKeyFormat:
     def test_key_contains_session_id(self):
         """Rate limit key includes the session_id."""
-        from app.domains.quote.rate_limit import QuoteSuRateLimiter
         from app.core.config import Settings
+        from app.domains.quote.rate_limit import QuoteSuRateLimiter
 
         settings = Settings()
         limiter = QuoteSuRateLimiter(settings=settings, redis_client=None)
 
         # Check the key format by inspecting the method logic
-        key = f"quote:su:rate:test-session-12345"
+        key = "quote:su:rate:test-session-12345"
         assert "quote:su:rate:" in key
         assert "test-session-12345" in key

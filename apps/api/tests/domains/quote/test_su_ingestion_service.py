@@ -23,11 +23,11 @@ from app.domains.quote.models import (
     QuoteScene,
 )
 from app.domains.quote.su_schemas import (
+    SuBomItem,
     SuIngestPayload,
     SuPluginMeta,
     SuProject,
     SuScene,
-    SuBomItem,
 )
 
 TENANT_A = "test-tenant-a"

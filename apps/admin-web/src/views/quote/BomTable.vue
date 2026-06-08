@@ -33,6 +33,10 @@ function isUnmapped(item: BomItemResponse): boolean {
   return !item.mapped_sku_id;
 }
 
+function tableRowClassName({ row }: { row: BomItemResponse }): string {
+  return isUnmapped(row) ? "unmapped-row" : "";
+}
+
 function formatPrice(val: string | null | undefined): string {
   if (!val) return "-";
   return `¥ ${parseFloat(val).toFixed(2)}`;
@@ -45,7 +49,7 @@ function formatPrice(val: string | null | undefined): string {
       :data="bomItems"
       style="width: 100%"
       size="small"
-      :row-class-name="({ row }: { row: BomItemResponse }) => isUnmapped(row) ? 'unmapped-row' : ''"
+      :row-class-name="tableRowClassName"
     >
       <el-table-column prop="surface_type" label="表面类型" width="110" />
       <el-table-column prop="material_tag" label="材料标签" min-width="150" />

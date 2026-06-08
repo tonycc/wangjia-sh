@@ -11,8 +11,8 @@ from app.domains.floorplans.router import router as floorplans_router
 from app.domains.identity.router import router as identity_router
 from app.domains.leads.router import router as leads_router
 from app.domains.material.router import router as material_router
-from app.domains.quote.router import router as quote_router
 from app.domains.quotas.router import router as quotas_router
+from app.domains.quote.router import router as quote_router
 from app.domains.rendering.router import router as rendering_router
 from app.domains.styles.router import router as styles_router
 from app.domains.users.router import router as users_router

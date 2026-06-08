@@ -1,6 +1,8 @@
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from redis import Redis
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -12,8 +14,10 @@ from app.domains.identity.dependencies import (
     require_subject,
 )
 from app.domains.identity.models import TenantModuleAccess
+from app.domains.material.errors import SkuNotFoundError
 from app.domains.quote.errors import (
     BomItemNotFoundError,
+    PriceNotAvailableError,
     QuoteNotFoundError,
 )
 from app.domains.quote.rate_limit import QuoteSuRateLimiter
@@ -21,7 +25,7 @@ from app.domains.quote.schemas import (
     BomItemResponse,
     BomItemUpdate,
     CreateExportRequest,
-    ExportStatusResponse,
+    MapSkuRequest,
     QuoteDetailResponse,
     QuoteListResponse,
     QuoteProjectListItem,
@@ -29,6 +33,9 @@ from app.domains.quote.schemas import (
 from app.domains.quote.service import QuoteService
 from app.domains.quote.su_adapter import SuAdapter
 from app.domains.quote.su_schemas import SuIngestPayload
+from app.workers.quote_export_tasks import export_quote
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["quote"])
 
@@ -37,6 +44,18 @@ def get_quote_service(
     db_session: Annotated[Session, Depends(get_db_session)],
 ) -> QuoteService:
     return QuoteService(db_session=db_session)
+
+
+def _build_redis_client(settings: Settings) -> Redis | None:
+    """Create a Redis client from settings. Returns None on connection failure
+    so rate limiting degrades gracefully when Redis is unavailable."""
+    try:
+        client = Redis.from_url(settings.redis_url, socket_connect_timeout=2)
+        client.ping()
+        return client
+    except Exception:
+        logger.warning("Redis unavailable at %s, rate limiting disabled", settings.redis_url)
+        return None
 
 
 # ---------------------------------------------------------------------------
@@ -257,11 +276,11 @@ def su_ingest_quote(
     project with scenes and bill-of-materials items. Rate-limited to 60
     requests per minute per session.
     """
-    # Rate limit check
-    # TODO: pass a real Redis client once a connection pool is available
+    # Build rate limiter with real Redis client
+    redis_client = _build_redis_client(settings)
     rate_limiter = QuoteSuRateLimiter(
         settings=settings,
-        redis_client=None,
+        redis_client=redis_client,
     )
     allowed, retry = rate_limiter.check_rate_limit(subject.session_id)
     if not allowed:
@@ -310,10 +329,27 @@ def create_export(
     db: Annotated[Session, Depends(get_db_session)],
 ):
     try:
+        # Create the export record (tentative celery_task_id)
         result = service.create_export(
             subject.tenant_id, quote_id, body.format, body.template, subject
         )
         db.commit()
+
+        # Dispatch Celery task and store its id in the export record
+        try:
+            task = export_quote.delay(
+                result["id"], subject.tenant_id, quote_id
+            )
+            service.set_export_task_id(
+                subject.tenant_id, quote_id, result["id"], task.id
+            )
+            db.commit()
+            result["celery_task_id"] = task.id
+        except Exception:
+            logger.exception("Failed to dispatch export task for %s", result["id"])
+            # Export record is already committed as 'pending'; task will be
+            # picked up by a retry or manual intervention.
+
         return result
     except ValueError as error:
         raise HTTPException(
@@ -345,4 +381,40 @@ def get_export_status(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "NOT_FOUND", "message": str(error)},
+        ) from error
+
+
+# ---------------------------------------------------------------------------
+# SKU Mapping
+# ---------------------------------------------------------------------------
+@router.post(
+    "/api/v1/supply/quotes/{quote_id}/bom/{item_id}/mapping",
+    response_model=BomItemResponse,
+)
+def map_bom_to_sku(
+    quote_id: str,
+    item_id: str,
+    body: MapSkuRequest,
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_permission("quote:write")),
+    ],
+    service: Annotated[QuoteService, Depends(get_quote_service)],
+    db: Annotated[Session, Depends(get_db_session)],
+) -> BomItemResponse:
+    try:
+        result = service.map_bom_item_to_sku(
+            subject.tenant_id, quote_id, item_id, body.sku_id, subject
+        )
+        db.commit()
+        return BomItemResponse(**result)
+    except (QuoteNotFoundError, BomItemNotFoundError, SkuNotFoundError) as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "NOT_FOUND", "message": str(error)},
+        ) from error
+    except PriceNotAvailableError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "PRICE_NOT_AVAILABLE", "message": str(error)},
         ) from error

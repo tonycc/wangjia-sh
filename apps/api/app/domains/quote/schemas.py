@@ -12,6 +12,10 @@ class BomItemUpdate(BaseModel):
     notes: str | None = None
 
 
+class MapSkuRequest(BaseModel):
+    sku_id: str
+
+
 # ---------------------------------------------------------------------------
 # Response models
 # ---------------------------------------------------------------------------

@@ -3922,6 +3922,272 @@
         }
       }
     },
+    "/api/v1/su/quotes": {
+      "post": {
+        "tags": [
+          "quote"
+        ],
+        "summary": "Su Ingest Quote",
+        "description": "SU plugin push endpoint. Idempotent.\n\nAccepts a SketchUp model export payload, creates or updates a quote\nproject with scenes and bill-of-materials items. Rate-limited to 60\nrequests per minute per session.",
+        "operationId": "su_ingest_quote_api_v1_su_quotes_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuIngestPayload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supply/quotes/{quote_id}/exports": {
+      "post": {
+        "tags": [
+          "quote"
+        ],
+        "summary": "Create Export",
+        "operationId": "create_export_api_v1_supply_quotes__quote_id__exports_post",
+        "parameters": [
+          {
+            "name": "quote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Quote Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateExportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supply/quotes/{quote_id}/exports/{export_id}": {
+      "get": {
+        "tags": [
+          "quote"
+        ],
+        "summary": "Get Export Status",
+        "operationId": "get_export_status_api_v1_supply_quotes__quote_id__exports__export_id__get",
+        "parameters": [
+          {
+            "name": "quote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Quote Id"
+            }
+          },
+          {
+            "name": "export_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Export Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supply/quotes/{quote_id}/bom/{item_id}/mapping": {
+      "post": {
+        "tags": [
+          "quote"
+        ],
+        "summary": "Map Bom To Sku",
+        "operationId": "map_bom_to_sku_api_v1_supply_quotes__quote_id__bom__item_id__mapping_post",
+        "parameters": [
+          {
+            "name": "quote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Quote Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MapSkuRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BomItemResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/render-jobs/{job_id}/leads": {
       "post": {
         "tags": [
@@ -4583,6 +4849,24 @@
         ],
         "title": "CreateConsultLeadRequest"
       },
+      "CreateExportRequest": {
+        "properties": {
+          "format": {
+            "type": "string",
+            "title": "Format"
+          },
+          "template": {
+            "type": "string",
+            "title": "Template",
+            "default": "detailed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "format"
+        ],
+        "title": "CreateExportRequest"
+      },
       "CreateRenderJobRequest": {
         "properties": {
           "plan_id": {
@@ -4926,6 +5210,19 @@
           "subject"
         ],
         "title": "LoginResponse"
+      },
+      "MapSkuRequest": {
+        "properties": {
+          "sku_id": {
+            "type": "string",
+            "title": "Sku Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sku_id"
+        ],
+        "title": "MapSkuRequest"
       },
       "MaterialDetailResponse": {
         "properties": {
@@ -7054,6 +7351,178 @@
           "prompt_config"
         ],
         "title": "StyleTemplate"
+      },
+      "SuBomItem": {
+        "properties": {
+          "surface": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Surface"
+          },
+          "material_tag": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Material Tag"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "unit": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Unit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "surface",
+          "material_tag",
+          "quantity",
+          "unit"
+        ],
+        "title": "SuBomItem"
+      },
+      "SuIngestPayload": {
+        "properties": {
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Idempotency Key"
+          },
+          "protocol_version": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Protocol Version"
+          },
+          "project": {
+            "$ref": "#/components/schemas/SuProject"
+          },
+          "plugin_meta": {
+            "$ref": "#/components/schemas/SuPluginMeta"
+          },
+          "scenes": {
+            "items": {
+              "$ref": "#/components/schemas/SuScene"
+            },
+            "type": "array",
+            "title": "Scenes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "idempotency_key",
+          "protocol_version",
+          "project",
+          "plugin_meta",
+          "scenes"
+        ],
+        "title": "SuIngestPayload"
+      },
+      "SuPluginMeta": {
+        "properties": {
+          "su_version": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Su Version"
+          },
+          "plugin_version": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Plugin Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "su_version",
+          "plugin_version"
+        ],
+        "title": "SuPluginMeta"
+      },
+      "SuProject": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Name"
+          },
+          "client_name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Client Name"
+          },
+          "address": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Address"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "client_name",
+          "address"
+        ],
+        "title": "SuProject"
+      },
+      "SuScene": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Name"
+          },
+          "area_m2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              }
+            ],
+            "title": "Area M2"
+          },
+          "sort_order": {
+            "type": "integer",
+            "title": "Sort Order",
+            "default": 0
+          },
+          "bom": {
+            "items": {
+              "$ref": "#/components/schemas/SuBomItem"
+            },
+            "type": "array",
+            "title": "Bom"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "area_m2"
+        ],
+        "title": "SuScene"
       },
       "SubmitConsultLeadResponse": {
         "properties": {
