@@ -8,12 +8,17 @@ from sqlalchemy.orm import Session
 from app.domains.identity.audit_schemas import SubjectScope
 from app.domains.identity.audit_service import IdentityAuditService
 from app.domains.outbox.service import OutboxService
+from app.core.config import get_settings
+from app.core.storage import build_storage
+from app.domains.material.service import MaterialService
 from app.domains.quote.errors import (
     BomItemNotFoundError,
+    PriceNotAvailableError,
     QuoteNotFoundError,
 )
 from app.domains.quote.models import (
     BomItem,
+    QuoteExport,
     QuoteImport,
     QuoteProject,
     QuoteScene,
@@ -531,6 +536,151 @@ class QuoteService:
 
         self._inherit_conflicts = conflicts
         return result
+
+    # ------------------------------------------------------------------
+    # Export
+    # ------------------------------------------------------------------
+    VALID_EXPORT_FORMATS = {"excel", "pdf"}
+    VALID_EXPORT_TEMPLATES = {"detailed", "summary", "simple"}
+
+    def create_export(
+        self, tenant_id: str, quote_id: str, format: str, template: str, subject
+    ) -> dict:
+        """Create an export record. Returns export dict."""
+        # Verify quote exists and belongs to tenant
+        project = self._get_project_or_raise(quote_id, tenant_id)
+
+        # Validate format and template
+        if format not in self.VALID_EXPORT_FORMATS:
+            raise ValueError(
+                f"Invalid format: {format}. Must be one of {self.VALID_EXPORT_FORMATS}"
+            )
+        if template not in self.VALID_EXPORT_TEMPLATES:
+            raise ValueError(
+                f"Invalid template: {template}. Must be one of {self.VALID_EXPORT_TEMPLATES}"
+            )
+
+        export = QuoteExport(
+            id=str(uuid4()),
+            tenant_id=tenant_id,
+            quote_project_id=quote_id,
+            format=format,
+            template=template,
+            status="pending",
+            created_by=subject.identity_user_id,
+            updated_by=subject.identity_user_id,
+        )
+        self.db_session.add(export)
+        self.db_session.flush()
+
+        # Audit: quote.export.request
+        self._audit.record_event(
+            **_make_audit_data(
+                subject, "quote.export.request", "quote_export", export.id
+            ),
+        )
+
+        return self._to_export_response(export)
+
+    def get_export_status(
+        self, tenant_id: str, quote_id: str, export_id: str
+    ) -> dict:
+        """Get export status with download URL if completed."""
+        export = self.db_session.scalar(
+            select(QuoteExport).where(
+                QuoteExport.id == export_id,
+                QuoteExport.quote_project_id == quote_id,
+                QuoteExport.tenant_id == tenant_id,
+            )
+        )
+        if export is None:
+            raise QuoteNotFoundError(f"Export {export_id} not found")
+
+        result = self._to_export_response(export)
+
+        # If completed, generate signed URL
+        if export.status == "completed" and export.file_object_id:
+            try:
+                storage = build_storage(get_settings())
+                result["file_url"] = storage.signed_url(
+                    export.file_object_id, expires_seconds=3600
+                )
+            except Exception:
+                result["file_url"] = None
+
+        return result
+
+    @staticmethod
+    def _to_export_response(export: QuoteExport) -> dict:
+        return {
+            "id": export.id,
+            "quote_project_id": export.quote_project_id,
+            "format": export.format,
+            "template": export.template,
+            "status": export.status,
+            "file_url": None,
+            "error_message": export.error_message,
+            "created_at": export.created_at.isoformat() if export.created_at else None,
+            "completed_at": None,  # Will be set by Celery task
+        }
+
+    # ------------------------------------------------------------------
+    # SKU Mapping
+    # ------------------------------------------------------------------
+    def map_bom_item_to_sku(
+        self, tenant_id: str, quote_id: str, item_id: str, sku_id: str, subject
+    ) -> dict:
+        """Map a BoM item to a Material SKU and write price snapshot."""
+        # 1. Get the bom item, verify it belongs to the quote and tenant
+        bom = self._get_bom_item_or_raise(item_id, tenant_id)
+
+        # Verify bom belongs to quote_id (via import -> project)
+        project = self._get_project_or_raise(quote_id, tenant_id)
+
+        bom_import = self.db_session.scalar(
+            select(QuoteImport).where(
+                QuoteImport.id == bom.import_id,
+                QuoteImport.tenant_id == tenant_id,
+            )
+        )
+        if bom_import is None or bom_import.quote_project_id != quote_id:
+            raise BomItemNotFoundError(item_id)
+
+        # 2. Get SKU (validates tenant scope via MaterialService)
+        material_svc = MaterialService(self.db_session)
+        sku = material_svc._get_sku_or_raise(sku_id, tenant_id)
+
+        # 3. Get SKU product and brand for snapshot
+        product = material_svc._get_product_or_raise(sku.product_id, tenant_id)
+        brand = material_svc._get_brand_or_raise(product.brand_id, tenant_id)
+
+        # 4. Get current price
+        price = material_svc.get_current_price(sku_id, tenant_id)
+        if price is None:
+            raise PriceNotAvailableError(sku_id)
+
+        # 5. Write snapshot
+        bom.mapped_sku_id = sku.id
+        bom.sku_code_snapshot = sku.code
+        bom.sku_name_snapshot = sku.name
+        bom.brand_name_snapshot = brand.name
+        bom.unit_price_snapshot = price[0]  # unit_price
+        bom.price_list_id_snapshot = price[3]  # price_list_id
+        bom.updated_by = subject.identity_user_id
+        bom.version += 1
+
+        self.db_session.flush()
+
+        # 6. Audit
+        self._audit.record_event(
+            **_make_audit_data(
+                subject, "quote.bom.map_sku", "quote_bom_item", bom.id
+            ),
+        )
+
+        # 7. Return updated bom with computed subtotal
+        subtotal = self._compute_subtotal(bom)
+        return self._to_bom_item_response(bom)
 
     # ------------------------------------------------------------------
     # Internal helpers

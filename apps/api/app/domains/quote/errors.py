@@ -26,3 +26,15 @@ class QuoteCodeExistsError(Exception):
     def __init__(self, code: str) -> None:
         self.code = code
         super().__init__(f"Quote project code already exists: {code}")
+
+
+class ExportNotFoundError(Exception):
+    def __init__(self, export_id: str) -> None:
+        self.export_id = export_id
+        super().__init__(f"Export not found: {export_id}")
+
+
+class PriceNotAvailableError(Exception):
+    def __init__(self, sku_id: str) -> None:
+        self.sku_id = sku_id
+        super().__init__(f"No current price available for SKU: {sku_id}")

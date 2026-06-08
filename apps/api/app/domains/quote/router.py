@@ -20,6 +20,8 @@ from app.domains.quote.rate_limit import QuoteSuRateLimiter
 from app.domains.quote.schemas import (
     BomItemResponse,
     BomItemUpdate,
+    CreateExportRequest,
+    ExportStatusResponse,
     QuoteDetailResponse,
     QuoteListResponse,
     QuoteProjectListItem,
@@ -288,3 +290,59 @@ def su_ingest_quote(
     result = service.ingest_su_payload(subject.tenant_id, payload, subject)
     db.commit()
     return result
+
+
+# ---------------------------------------------------------------------------
+# Export
+# ---------------------------------------------------------------------------
+@router.post(
+    "/api/v1/supply/quotes/{quote_id}/exports",
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def create_export(
+    quote_id: str,
+    body: CreateExportRequest,
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_permission("quote:export")),
+    ],
+    service: Annotated[QuoteService, Depends(get_quote_service)],
+    db: Annotated[Session, Depends(get_db_session)],
+):
+    try:
+        result = service.create_export(
+            subject.tenant_id, quote_id, body.format, body.template, subject
+        )
+        db.commit()
+        return result
+    except ValueError as error:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "INVALID_PARAMETER", "message": str(error)},
+        ) from error
+    except QuoteNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "NOT_FOUND", "message": str(error)},
+        ) from error
+
+
+@router.get(
+    "/api/v1/supply/quotes/{quote_id}/exports/{export_id}",
+)
+def get_export_status(
+    quote_id: str,
+    export_id: str,
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_permission("quote:export")),
+    ],
+    service: Annotated[QuoteService, Depends(get_quote_service)],
+):
+    try:
+        return service.get_export_status(subject.tenant_id, quote_id, export_id)
+    except QuoteNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "NOT_FOUND", "message": str(error)},
+        ) from error
