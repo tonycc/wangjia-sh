@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>报价单 - {{ project_info.get('code', '') }}</title>
+<style>
+  @page {
+    size: A4;
+    margin: 15mm;
+    @bottom-right {
+      content: "第 " counter(page) " 页 / 共 " counter(pages) " 页";
+      font-size: 9px;
+      color: #888;
+    }
+  }
+  body {
+    font-family: 'Noto Sans CJK SC', 'WenQuanYi Micro Hei', 'SimSun', sans-serif;
+    color: #333;
+    font-size: 11px;
+  }
+  .cover {
+    text-align: center;
+    padding-top: 60mm;
+  }
+  .cover h1 {
+    font-size: 28px;
+    margin-bottom: 20mm;
+    letter-spacing: 4px;
+  }
+  .cover .info {
+    font-size: 14px;
+    line-height: 2.5;
+  }
+  .cover .info span {
+    display: inline-block;
+    min-width: 80px;
+    text-align: right;
+    margin-right: 8px;
+    color: #666;
+  }
+  .section-title {
+    font-size: 14px;
+    font-weight: bold;
+    margin-top: 10mm;
+    margin-bottom: 4mm;
+    border-bottom: 2px solid #333;
+    padding-bottom: 2mm;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 6mm;
+  }
+  th {
+    background-color: #D9E1F2;
+    font-weight: bold;
+    padding: 4px 6px;
+    border: 1px solid #999;
+    font-size: 10px;
+    text-align: center;
+  }
+  td {
+    padding: 3px 6px;
+    border: 1px solid #ccc;
+    font-size: 10px;
+  }
+  td.num {
+    text-align: right;
+  }
+  .scene-header {
+    background-color: #F2F2F2;
+    font-weight: bold;
+  }
+  .summary-section {
+    margin-top: 8mm;
+  }
+  .summary-table td {
+    font-weight: bold;
+  }
+  .stamp {
+    position: fixed;
+    right: 18mm;
+    bottom: 18mm;
+    width: 48mm;
+    height: 28mm;
+    border: 1px dashed #999;
+    text-align: center;
+    padding: 4mm;
+    font-size: 10px;
+    color: #999;
+  }
+  .stamp .label {
+    display: block;
+    margin-top: 2mm;
+    font-size: 12px;
+  }
+  .footer-info {
+    position: fixed;
+    bottom: 5mm;
+    left: 15mm;
+    font-size: 9px;
+    color: #888;
+  }
+</style>
+</head>
+<body>
+
+<!-- Cover page -->
+<div class="cover">
+  <h1>报 价 单</h1>
+  <div class="info">
+    <div><span>项目编号:</span> {{ project_info.get('code', '') }}</div>
+    <div><span>项目名称:</span> {{ project_info.get('name', '') }}</div>
+    <div><span>客户名称:</span> {{ project_info.get('client_name', '') }}</div>
+    <div><span>项目地址:</span> {{ project_info.get('address', '') }}</div>
+  </div>
+</div>
+
+<!-- Page break after cover -->
+<div style="page-break-before: always;"></div>
+
+<!-- Project summary -->
+<div class="section-title">项目概况</div>
+<table>
+  <tr><td style="width: 80px; font-weight: bold;">项目编号</td><td>{{ project_info.get('code', '') }}</td></tr>
+  <tr><td style="font-weight: bold;">项目名称</td><td>{{ project_info.get('name', '') }}</td></tr>
+  <tr><td style="font-weight: bold;">客户名称</td><td>{{ project_info.get('client_name', '') }}</td></tr>
+  <tr><td style="font-weight: bold;">项目地址</td><td>{{ project_info.get('address', '') }}</td></tr>
+</table>
+
+<!-- Bom detail grouped by scene -->
+{% set scenes = {} %}
+{% for item in bom_data %}
+  {% set scene = item.get('scene', '默认') %}
+  {% if scene not in scenes %}
+    {% set _ = scenes.update({scene: []}) %}
+  {% endif %}
+  {% set _ = scenes[scene].append(item) %}
+{% endfor %}
+
+{% for scene_name, items in scenes.items() %}
+<div class="section-title">{{ scene_name }}</div>
+<table>
+  <thead>
+    <tr>
+      <th>部位</th>
+      <th>材料标签</th>
+      <th>数量</th>
+      <th>单位</th>
+      <th>SKU编码</th>
+      <th>SKU名称</th>
+      <th>品牌</th>
+      <th>单价</th>
+      <th>小计</th>
+      <th>备注</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for item in items %}
+    <tr>
+      <td>{{ item.get('surface', '') }}</td>
+      <td>{{ item.get('material_tag', '') }}</td>
+      <td class="num">{{ item.get('quantity', '') }}</td>
+      <td>{{ item.get('unit', '') }}</td>
+      <td>{{ item.get('sku_code', '') or '（未映射）' }}</td>
+      <td>{{ item.get('sku_name', '') or '（未映射）' }}</td>
+      <td>{{ item.get('brand', '') or '（未映射）' }}</td>
+      <td class="num">{{ item.get('unit_price', '') }}</td>
+      <td class="num">{{ item.get('subtotal', '') }}</td>
+      <td>{{ item.get('notes', '') }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endfor %}
+
+<!-- Summary -->
+<div class="summary-section">
+  <table class="summary-table">
+    <tr>
+      <td style="width: 200px;">合计金额</td>
+      <td class="num">{{ project_info.get('total_amount', '') }}</td>
+    </tr>
+  </table>
+</div>
+
+<!-- Seal placeholder -->
+<div class="stamp">
+  <span class="label">盖章位</span>
+  Seal Placeholder
+</div>
+
+<div class="footer-info">
+  本报价单由系统自动生成
+</div>
+
+</body>
+</html>

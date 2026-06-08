@@ -363,3 +363,22 @@ export function setMemberRoles(
     path: `/api/v1/identity/tenants/${encodeURIComponent(tenantId)}/memberships/${encodeURIComponent(memberId)}/roles`,
   });
 }
+
+export function listTenantMemberSessions(
+  tenantId: string, memberId: string,
+): Promise<SessionsResponse> {
+  return apiRequest<SessionsResponse>({
+    method: "GET",
+    path: `/api/v1/identity/tenants/${encodeURIComponent(tenantId)}/sessions`,
+    query: { member_id: memberId },
+  });
+}
+
+export function revokeTenantMemberSession(
+  tenantId: string, sessionId: string,
+): Promise<void> {
+  return apiRequest<void>({
+    method: "DELETE",
+    path: `/api/v1/identity/tenants/${encodeURIComponent(tenantId)}/sessions/${encodeURIComponent(sessionId)}`,
+  });
+}

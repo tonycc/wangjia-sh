@@ -220,15 +220,23 @@ def revoke_my_session(
 def list_tenant_member_sessions(
     tenant_id: str,
     member_id: str,
-    _subject: Annotated[
+    subject: Annotated[
         CurrentSubject,
         Depends(require_permission("tenant:member:manage")),
     ],
     identity: Annotated[IdentityService, Depends(get_identity_service)],
 ) -> SessionsResponse:
-    return SessionsResponse(
-        sessions=identity.list_member_sessions(tenant_id, member_id)
-    )
+    if tenant_id != subject.tenant_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "NOT_FOUND", "message": "Tenant not found"},
+        )
+    try:
+        return SessionsResponse(
+            sessions=identity.list_member_sessions(tenant_id, member_id)
+        )
+    except ValueError:
+        return SessionsResponse(sessions=[])
 
 
 @router.delete(
@@ -238,13 +246,18 @@ def list_tenant_member_sessions(
 def revoke_tenant_member_session(
     tenant_id: str,
     session_id: str,
-    _subject: Annotated[
+    subject: Annotated[
         CurrentSubject,
         Depends(require_permission("tenant:member:manage")),
     ],
     identity: Annotated[IdentityService, Depends(get_identity_service)],
     db: Annotated[Session, Depends(get_db_session)],
 ) -> None:
+    if tenant_id != subject.tenant_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "NOT_FOUND", "message": "Tenant not found"},
+        )
     identity.revoke_member_session(session_id, tenant_id)
     db.commit()
 

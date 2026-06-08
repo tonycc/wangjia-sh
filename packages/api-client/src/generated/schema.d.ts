@@ -768,6 +768,150 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/supply/quotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Quotes */
+        get: operations["list_quotes_api_v1_supply_quotes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/quotes/{quote_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Quote Detail */
+        get: operations["get_quote_detail_api_v1_supply_quotes__quote_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Quote */
+        delete: operations["delete_quote_api_v1_supply_quotes__quote_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/quotes/{quote_id}/bom/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Bom Item */
+        patch: operations["update_bom_item_api_v1_supply_quotes__quote_id__bom__item_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/supply/quotes/{quote_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Archive Quote */
+        post: operations["archive_quote_api_v1_supply_quotes__quote_id__archive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/su/quotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Su Ingest Quote
+         * @description SU plugin push endpoint. Idempotent.
+         *
+         *     Accepts a SketchUp model export payload, creates or updates a quote
+         *     project with scenes and bill-of-materials items. Rate-limited to 60
+         *     requests per minute per session.
+         */
+        post: operations["su_ingest_quote_api_v1_su_quotes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/quotes/{quote_id}/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Export */
+        post: operations["create_export_api_v1_supply_quotes__quote_id__exports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/quotes/{quote_id}/exports/{export_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Export Status */
+        get: operations["get_export_status_api_v1_supply_quotes__quote_id__exports__export_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/quotes/{quote_id}/bom/{item_id}/mapping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Map Bom To Sku */
+        post: operations["map_bom_to_sku_api_v1_supply_quotes__quote_id__bom__item_id__mapping_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/render-jobs/{job_id}/leads": {
         parameters: {
             query?: never;
@@ -800,6 +944,42 @@ export interface components {
              * @default false
              */
             phone_bound: boolean;
+        };
+        /** BomItemResponse */
+        BomItemResponse: {
+            /** Id */
+            id: string;
+            /** Scene Id */
+            scene_id: string;
+            /** Surface Type */
+            surface_type: string;
+            /** Material Tag */
+            material_tag: string;
+            /** Quantity */
+            quantity: string;
+            /** Unit */
+            unit: string;
+            /** Mapped Sku Id */
+            mapped_sku_id?: string | null;
+            /** Sku Code Snapshot */
+            sku_code_snapshot?: string | null;
+            /** Sku Name Snapshot */
+            sku_name_snapshot?: string | null;
+            /** Brand Name Snapshot */
+            brand_name_snapshot?: string | null;
+            /** Unit Price Snapshot */
+            unit_price_snapshot?: string | null;
+            /** Subtotal */
+            subtotal?: string | null;
+            /** Notes */
+            notes?: string | null;
+        };
+        /** BomItemUpdate */
+        BomItemUpdate: {
+            /** Quantity */
+            quantity?: number | string | null;
+            /** Notes */
+            notes?: string | null;
         };
         /** BrandCreate */
         BrandCreate: {
@@ -919,6 +1099,16 @@ export interface components {
             /** Note */
             note?: string | null;
         };
+        /** CreateExportRequest */
+        CreateExportRequest: {
+            /** Format */
+            format: string;
+            /**
+             * Template
+             * @default detailed
+             */
+            template: string;
+        };
         /** CreateRenderJobRequest */
         CreateRenderJobRequest: {
             /** Plan Id */
@@ -1034,6 +1224,11 @@ export interface components {
             /** Expires In */
             expires_in: number;
             subject: components["schemas"]["TokenSubject"];
+        };
+        /** MapSkuRequest */
+        MapSkuRequest: {
+            /** Sku Id */
+            sku_id: string;
         };
         /** MaterialDetailResponse */
         MaterialDetailResponse: {
@@ -1321,6 +1516,98 @@ export interface components {
             used: number;
             /** Remaining */
             remaining: number;
+        };
+        /** QuoteDetailResponse */
+        QuoteDetailResponse: {
+            /** Id */
+            id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Client Name */
+            client_name: string;
+            /** Address */
+            address: string;
+            /** Status */
+            status: string;
+            active_import?: components["schemas"]["QuoteImportInfo"] | null;
+            /** Scenes */
+            scenes?: components["schemas"]["QuoteSceneResponse"][];
+            /** Total Amount */
+            total_amount?: string | null;
+            /**
+             * Unmapped Count
+             * @default 0
+             */
+            unmapped_count: number;
+            /**
+             * Bom Count
+             * @default 0
+             */
+            bom_count: number;
+            /** Created At */
+            created_at?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /** QuoteImportInfo */
+        QuoteImportInfo: {
+            /** Id */
+            id: string;
+            /** Status */
+            status: string;
+            /** Protocol Version */
+            protocol_version: string;
+            /** Plugin Version */
+            plugin_version: string;
+            /** Su Version */
+            su_version: string;
+            /** Created At */
+            created_at?: string | null;
+        };
+        /** QuoteListResponse */
+        QuoteListResponse: {
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Items */
+            items?: components["schemas"]["QuoteProjectListItem"][];
+        };
+        /** QuoteProjectListItem */
+        QuoteProjectListItem: {
+            /** Id */
+            id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Client Name */
+            client_name: string;
+            /** Status */
+            status: string;
+            /** Created At */
+            created_at?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /** QuoteSceneResponse */
+        QuoteSceneResponse: {
+            /** Id */
+            id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Area M2 */
+            area_m2: string;
+            /** Sort Order */
+            sort_order: number;
+            /** Bom Items */
+            bom_items?: components["schemas"]["BomItemResponse"][];
         };
         /** RefreshRequest */
         RefreshRequest: {
@@ -1619,6 +1906,62 @@ export interface components {
             prompt_config: {
                 [key: string]: unknown;
             };
+        };
+        /** SuBomItem */
+        SuBomItem: {
+            /** Surface */
+            surface: string;
+            /** Material Tag */
+            material_tag: string;
+            /** Quantity */
+            quantity: number | string;
+            /** Unit */
+            unit: string;
+        };
+        /** SuIngestPayload */
+        SuIngestPayload: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Protocol Version */
+            protocol_version: string;
+            project: components["schemas"]["SuProject"];
+            plugin_meta: components["schemas"]["SuPluginMeta"];
+            /** Scenes */
+            scenes: components["schemas"]["SuScene"][];
+        };
+        /** SuPluginMeta */
+        SuPluginMeta: {
+            /** Su Version */
+            su_version: string;
+            /** Plugin Version */
+            plugin_version: string;
+        };
+        /** SuProject */
+        SuProject: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Client Name */
+            client_name: string;
+            /** Address */
+            address: string;
+        };
+        /** SuScene */
+        SuScene: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Area M2 */
+            area_m2: number | string;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order: number;
+            /** Bom */
+            bom?: components["schemas"]["SuBomItem"][];
         };
         /** SubmitConsultLeadResponse */
         SubmitConsultLeadResponse: {
@@ -3717,6 +4060,325 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RenderJobListItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_quotes_api_v1_supply_quotes_get: {
+        parameters: {
+            query?: {
+                keyword?: string | null;
+                status?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuoteListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_quote_detail_api_v1_supply_quotes__quote_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                quote_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuoteDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_quote_api_v1_supply_quotes__quote_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                quote_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_bom_item_api_v1_supply_quotes__quote_id__bom__item_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                quote_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BomItemUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BomItemResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    archive_quote_api_v1_supply_quotes__quote_id__archive_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                quote_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuoteProjectListItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    su_ingest_quote_api_v1_su_quotes_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuIngestPayload"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_export_api_v1_supply_quotes__quote_id__exports_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                quote_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateExportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_export_status_api_v1_supply_quotes__quote_id__exports__export_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                quote_id: string;
+                export_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    map_bom_to_sku_api_v1_supply_quotes__quote_id__bom__item_id__mapping_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                quote_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MapSkuRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BomItemResponse"];
                 };
             };
             /** @description Validation Error */
