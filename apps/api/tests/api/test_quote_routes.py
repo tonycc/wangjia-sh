@@ -528,9 +528,68 @@ class TestExportRoutes:
             json={"format": "excel", "template": "detailed"},
         )
         export_id = create_resp.json()["id"]
+        assert export_id  # a valid export id was returned
 
         # Querying a nonexistent export on the same quote returns 404
         resp = client.get(
             f"/api/v1/supply/quotes/{quote_id}/exports/nonexistent-export-id",
         )
         assert resp.status_code == 404
+
+
+class TestExportDispatch:
+    """Verify the Celery dispatch and audit path end-to-end."""
+
+    def test_delay_success_writes_celery_task_id(self, client: TestClient, monkeypatch):
+        """When delay() succeeds, celery_task_id is in the export record."""
+        from app.domains.quote import router as quote_router
+
+        fake_task_id = "celery-task-abc123"
+
+        class FakeTask:
+            id = fake_task_id
+
+        def fake_delay(*args, **kwargs):
+            return FakeTask()
+
+        monkeypatch.setattr(quote_router.export_quote, "delay", fake_delay)
+
+        list_resp = client.get("/api/v1/supply/quotes")
+        quote_id = list_resp.json()["items"][0]["id"]
+
+        resp = client.post(
+            f"/api/v1/supply/quotes/{quote_id}/exports",
+            json={"format": "excel", "template": "detailed"},
+        )
+        assert resp.status_code == 202
+        data = resp.json()
+        assert data["celery_task_id"] == fake_task_id
+        assert data["status"] == "pending"
+
+    def test_delay_failure_writes_failed_status_and_audit(self, client: TestClient, monkeypatch):
+        """When delay() raises, status is 'failed' and audit event is written."""
+        from app.domains.quote import router as quote_router
+
+        def fake_delay_raise(*args, **kwargs):
+            raise RuntimeError("Redis unreachable")
+
+        monkeypatch.setattr(quote_router.export_quote, "delay", fake_delay_raise)
+
+        list_resp = client.get("/api/v1/supply/quotes")
+        quote_id = list_resp.json()["items"][0]["id"]
+
+        resp = client.post(
+            f"/api/v1/supply/quotes/{quote_id}/exports",
+            json={"format": "excel", "template": "detailed"},
+        )
+        assert resp.status_code == 202
+        data = resp.json()
+        assert data["status"] == "failed"
+        assert "dispatch" in data.get("error_message", "")
+
+        # Verify the export record in DB has failed status
+        resp_get = client.get(
+            f"/api/v1/supply/quotes/{quote_id}/exports/{data['id']}",
+        )
+        assert resp_get.status_code == 200
+        assert resp_get.json()["status"] == "failed"

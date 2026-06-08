@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
 from app.domains.identity.base import _AuditedBase
-from app.domains.identity.models import AppClient, Tenant
+from app.domains.identity.models import AppClient, IdentityAuditEvent, Tenant
 from app.domains.quote.models import (
     BomItem,
     QuoteExport,
@@ -261,6 +261,16 @@ class TestExportTask:
         assert updated.file_object_id is not None
         assert "exports/quotes" in updated.file_object_id
         assert updated.file_object_id.endswith(".xlsx")
+        assert updated.completed_at is not None
+
+        # Verify audit event was written
+        audit_event = db_session.scalar(
+            select(IdentityAuditEvent).where(
+                IdentityAuditEvent.target_id == export.id,
+                IdentityAuditEvent.action == "quote.export.complete",
+            )
+        )
+        assert audit_event is not None, "quote.export.complete audit must exist"
 
     def test_export_task_storage_key_correct(
         self, db_session: Session, monkeypatch: pytest.MonkeyPatch
@@ -337,6 +347,17 @@ class TestExportTask:
         assert updated is not None
         assert updated.status == "failed"
         assert "Simulated render failure" in updated.error_message
+        assert updated.completed_at is not None
+
+        # Verify audit event was written
+        audit_event = db_session.scalar(
+            select(IdentityAuditEvent).where(
+                IdentityAuditEvent.target_id == export.id,
+                IdentityAuditEvent.action == "quote.export.fail",
+            )
+        )
+        assert audit_event is not None, "quote.export.fail audit must exist"
+        assert audit_event.error_code == "RuntimeError"
 
     def test_export_task_handles_weasyprint_error(
         self, db_session: Session, monkeypatch: pytest.MonkeyPatch
