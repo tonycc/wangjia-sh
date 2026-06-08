@@ -6,6 +6,7 @@ import { useQuoteStore } from "../../stores/quote";
 import { useIdentityStore } from "../../stores/identity";
 import { getErrorMessage } from "../../api/client";
 import BomTable from "./BomTable.vue";
+import ExportDialog from "./ExportDialog.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -13,8 +14,11 @@ const store = useQuoteStore();
 const identity = useIdentityStore();
 
 const canWrite = identity.hasPermission("quote:write");
+const canExport = identity.hasPermission("quote:export");
 
 const quoteId = computed(() => route.params.id as string);
+
+const exportDialogVisible = ref(false);
 
 const notFound = ref(false);
 
@@ -115,13 +119,22 @@ watch(quoteId, () => {
           &larr; 返回报价列表
         </el-button>
       </div>
-      <el-button
-        v-if="canWrite && store.currentQuote?.status === 'active'"
-        type="warning"
-        @click="handleArchive"
-      >
-        归档项目
-      </el-button>
+      <div class="toolbar-actions">
+        <el-button
+          v-if="canExport"
+          type="primary"
+          @click="exportDialogVisible = true"
+        >
+          导出
+        </el-button>
+        <el-button
+          v-if="canWrite && store.currentQuote?.status === 'active'"
+          type="warning"
+          @click="handleArchive"
+        >
+          归档项目
+        </el-button>
+      </div>
     </div>
 
     <!-- 404 / Error -->
@@ -272,6 +285,7 @@ watch(quoteId, () => {
               v-if="scene.bom_items && scene.bom_items.length > 0"
               :bom-items="scene.bom_items"
               :can-write="canWrite"
+              :quote-id="quoteId"
             />
             <el-empty
               v-else
@@ -282,6 +296,12 @@ watch(quoteId, () => {
         </el-collapse>
       </div>
     </template>
+
+    <ExportDialog
+      v-if="canExport"
+      v-model:visible="exportDialogVisible"
+      :quote-id="quoteId"
+    />
   </div>
 </template>
 
@@ -290,6 +310,11 @@ watch(quoteId, () => {
   display: flex;
   flex-direction: column;
   gap: 18px;
+}
+.toolbar-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
 }
 .info-grid {
   display: grid;

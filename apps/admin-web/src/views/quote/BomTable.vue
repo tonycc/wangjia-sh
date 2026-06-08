@@ -2,10 +2,12 @@
 import { ref } from "vue";
 import { useQuoteStore, type BomItemResponse } from "../../stores/quote";
 import BomEditDialog from "./BomEditDialog.vue";
+import SkuMappingDialog from "./SkuMappingDialog.vue";
 
 defineProps<{
   bomItems: BomItemResponse[];
   canWrite: boolean;
+  quoteId: string;
 }>();
 
 const store = useQuoteStore();
@@ -13,10 +15,18 @@ const store = useQuoteStore();
 const editDialogVisible = ref(false);
 const editingItem = ref<BomItemResponse | null>(null);
 
+const mappingDialogVisible = ref(false);
+const mappingItem = ref<BomItemResponse | null>(null);
+
 function openEdit(item: BomItemResponse) {
   editingItem.value = item;
   store.initBomDraft(item);
   editDialogVisible.value = true;
+}
+
+function openMapping(item: BomItemResponse) {
+  mappingItem.value = item;
+  mappingDialogVisible.value = true;
 }
 
 function isUnmapped(item: BomItemResponse): boolean {
@@ -72,10 +82,13 @@ function formatPrice(val: string | null | undefined): string {
           {{ row.notes || "-" }}
         </template>
       </el-table-column>
-      <el-table-column v-if="canWrite" label="操作" width="80" fixed="right">
+      <el-table-column v-if="canWrite" label="操作" width="145" fixed="right">
         <template #default="{ row }">
           <el-button size="small" text @click="openEdit(row)">
             编辑
+          </el-button>
+          <el-button size="small" text type="primary" @click="openMapping(row)">
+            映射
           </el-button>
         </template>
       </el-table-column>
@@ -90,6 +103,14 @@ function formatPrice(val: string | null | undefined): string {
     <BomEditDialog
       v-model:visible="editDialogVisible"
       :item="editingItem"
+    />
+
+    <SkuMappingDialog
+      v-if="canWrite"
+      v-model:visible="mappingDialogVisible"
+      :item="mappingItem"
+      :quote-id="quoteId"
+      @mapped="mappingDialogVisible = false"
     />
   </div>
 </template>

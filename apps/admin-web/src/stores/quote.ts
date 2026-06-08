@@ -7,7 +7,11 @@ import {
   updateBomItem,
   archiveQuote,
   deleteQuote,
+  mapBomToSku as apiMapBomToSku,
+  createExport,
+  getExportStatus,
   type BomItemUpdateData,
+  type ExportStatusResponse,
 } from "../api/quote";
 
 export interface QuoteProjectListItem {
@@ -197,6 +201,66 @@ export const useQuoteStore = defineStore("quote", () => {
     }
   }
 
+  // ---- SKU Mapping ----
+  const mappingLoading = ref(false);
+
+  async function mapBomToSku(quoteId: string, itemId: string, skuId: string) {
+    mappingLoading.value = true;
+    error.value = "";
+    try {
+      const updated = await apiMapBomToSku(quoteId, itemId, skuId);
+      // Update the bom item in the current quote
+      if (currentQuote.value?.scenes) {
+        for (const scene of currentQuote.value.scenes) {
+          if (scene.bom_items) {
+            const idx = scene.bom_items.findIndex((b) => b.id === itemId);
+            if (idx >= 0) {
+              scene.bom_items[idx] = updated;
+            }
+          }
+        }
+      }
+      return updated;
+    } catch (err) {
+      error.value = getErrorMessage(err);
+      throw err;
+    } finally {
+      mappingLoading.value = false;
+    }
+  }
+
+  // ---- Export ----
+  const exportJobs = ref<ExportStatusResponse[]>([]);
+  const exportLoading = ref(false);
+
+  async function requestExport(quoteId: string, format: string, template: string) {
+    exportLoading.value = true;
+    error.value = "";
+    try {
+      const job = await createExport(quoteId, {
+        format: format as "excel" | "pdf",
+        template: template as "detailed" | "summary" | "simple",
+      });
+      exportJobs.value.unshift(job);
+      return job;
+    } catch (err) {
+      error.value = getErrorMessage(err);
+      throw err;
+    } finally {
+      exportLoading.value = false;
+    }
+  }
+
+  async function pollExportStatus(quoteId: string, exportId: string) {
+    const job = await getExportStatus(quoteId, exportId);
+    // Replace the job in the list
+    const idx = exportJobs.value.findIndex((j) => j.id === exportId);
+    if (idx >= 0) {
+      exportJobs.value[idx] = job;
+    }
+    return job;
+  }
+
   return {
     quotes,
     total,
@@ -216,5 +280,11 @@ export const useQuoteStore = defineStore("quote", () => {
     remove,
     resetFilters,
     initBomDraft,
+    mappingLoading,
+    mapBomToSku,
+    exportJobs,
+    exportLoading,
+    requestExport,
+    pollExportStatus,
   };
 });

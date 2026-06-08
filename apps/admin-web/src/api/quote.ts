@@ -78,3 +78,63 @@ export function deleteQuote(quoteId: string) {
     path: `/api/v1/supply/quotes/${encodeURIComponent(quoteId)}`,
   });
 }
+
+// ---------------------------------------------------------------------------
+// SKU Mapping
+// ---------------------------------------------------------------------------
+export interface MapSkuRequest {
+  sku_id: string;
+}
+
+export function mapBomToSku(
+  quoteId: string,
+  itemId: string,
+  skuId: string,
+): Promise<import("../../../../packages/api-client/src/generated/schema").components["schemas"]["BomItemResponse"]> {
+  return apiRequest({
+    method: "POST",
+    path: `/api/v1/supply/quotes/${encodeURIComponent(quoteId)}/bom/${encodeURIComponent(itemId)}/mapping`,
+    body: { sku_id: skuId },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Export
+// ---------------------------------------------------------------------------
+export interface CreateExportRequest {
+  format: "excel" | "pdf";
+  template: "detailed" | "summary" | "simple";
+}
+
+export interface ExportStatusResponse {
+  id: string;
+  quote_project_id: string;
+  format: string;
+  template: string;
+  status: "pending" | "processing" | "completed" | "failed";
+  file_url: string | null;
+  error_message: string | null;
+  created_at: string | null;
+  completed_at: string | null;
+}
+
+export function createExport(
+  quoteId: string,
+  data: CreateExportRequest,
+): Promise<ExportStatusResponse> {
+  return apiRequest<ExportStatusResponse>({
+    method: "POST",
+    path: `/api/v1/supply/quotes/${encodeURIComponent(quoteId)}/exports`,
+    body: data,
+  });
+}
+
+export function getExportStatus(
+  quoteId: string,
+  exportId: string,
+): Promise<ExportStatusResponse> {
+  return apiRequest<ExportStatusResponse>({
+    method: "GET",
+    path: `/api/v1/supply/quotes/${encodeURIComponent(quoteId)}/exports/${encodeURIComponent(exportId)}`,
+  });
+}
