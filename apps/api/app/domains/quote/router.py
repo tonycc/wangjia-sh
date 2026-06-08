@@ -346,9 +346,17 @@ def create_export(
             db.commit()
             result["celery_task_id"] = task.id
         except Exception:
-            logger.exception("Failed to dispatch export task for %s", result["id"])
-            # Export record is already committed as 'pending'; task will be
-            # picked up by a retry or manual intervention.
+            logger.exception(
+                "Failed to dispatch export task for %s, marking as failed",
+                result["id"],
+            )
+            service.mark_export_failed(
+                subject.tenant_id, quote_id, result["id"],
+                "Export task dispatch failed",
+            )
+            db.commit()
+            result["status"] = "failed"
+            result["error_message"] = "Export task dispatch failed"
 
         return result
     except ValueError as error:

@@ -134,7 +134,7 @@ class TestTableExistence:
 # ===================================================================
 class TestUniqueConstraints:
     def test_project_code_unique_per_tenant(self, db_session: Session):
-        p1 = _create_project(db_session, code="PROJ001")
+        _create_project(db_session, code="PROJ001")
         db_session.flush()
 
         p2 = QuoteProject(
@@ -150,7 +150,7 @@ class TestUniqueConstraints:
             db_session.flush()
 
     def test_project_same_code_different_tenant_allowed(self, db_session: Session):
-        p1 = _create_project(db_session, code="PROJ001")
+        _create_project(db_session, code="PROJ001")
         db_session.flush()
 
         p2 = QuoteProject(
@@ -166,7 +166,7 @@ class TestUniqueConstraints:
 
     def test_import_idempotency_key_unique_per_tenant(self, db_session: Session):
         project = _create_project(db_session)
-        imp1 = _create_import(db_session, project, idempotency_key="KEY001")
+        _create_import(db_session, project, idempotency_key="KEY001")
         db_session.flush()
 
         imp2 = QuoteImport(
@@ -184,7 +184,7 @@ class TestUniqueConstraints:
 
     def test_import_same_idempotency_key_different_tenant_allowed(self, db_session: Session):
         project = _create_project(db_session)
-        imp1 = _create_import(db_session, project, idempotency_key="KEY001")
+        _create_import(db_session, project, idempotency_key="KEY001")
         db_session.flush()
 
         project2 = QuoteProject(

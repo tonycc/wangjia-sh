@@ -1,12 +1,15 @@
 """Celery task for quote export rendering and upload."""
 
 from datetime import UTC, datetime
+from uuid import uuid4
 
 from sqlalchemy import select
 
 from app.core.config import get_settings
 from app.core.storage import build_storage
 from app.db.session import SessionLocal
+from app.domains.identity.audit_schemas import SubjectScope
+from app.domains.identity.models import IdentityAuditEvent
 from app.domains.quote.export import render_excel, render_pdf
 from app.domains.quote.models import BomItem, QuoteExport, QuoteImport, QuoteProject, QuoteScene
 from app.workers.celery_app import celery_app
@@ -26,13 +29,16 @@ def export_quote(export_id: str, tenant_id: str, quote_id: str) -> None:
     settings = get_settings()
     db = SessionLocal()
 
-    try:
-        export = db.scalar(
-            select(QuoteExport).where(QuoteExport.id == export_id)
-        )
-        if export is None:
-            return
+    export = db.scalar(
+        select(QuoteExport).where(QuoteExport.id == export_id)
+    )
+    if export is None:
+        db.close()
+        return
 
+    created_by = export.created_by
+
+    try:
         # Update status -> processing
         export.status = "processing"
         db.commit()
@@ -59,20 +65,61 @@ def export_quote(export_id: str, tenant_id: str, quote_id: str) -> None:
         obj = storage.put_bytes(path, content_type, content)
 
         # Update -> completed
+        now = datetime.now(UTC)
         export.status = "completed"
         export.file_object_id = obj.path
-        export.updated_at = datetime.now(UTC)
+        export.completed_at = now
+        export.updated_at = now
+
+        # Audit: quote.export.complete
+        _write_export_audit(
+            db, tenant_id, created_by, "quote.export.complete", export_id
+        )
         db.commit()
 
     except Exception as exc:
-        if export is not None:
-            export.status = "failed"
-            export.error_message = str(exc)[:500]
-            export.updated_at = datetime.now(UTC)
-            db.commit()
+        now = datetime.now(UTC)
+        export.status = "failed"
+        export.error_message = str(exc)[:500]
+        export.completed_at = now
+        export.updated_at = now
+
+        # Audit: quote.export.fail
+        _write_export_audit(
+            db, tenant_id, created_by, "quote.export.fail", export_id,
+            error_code=exc.__class__.__name__,
+        )
+        db.commit()
         raise  # Celery will retry based on max_retries
     finally:
         db.close()
+
+
+def _write_export_audit(
+    db,
+    tenant_id: str,
+    created_by: str | None,
+    action: str,
+    export_id: str,
+    error_code: str | None = None,
+) -> None:
+    """Write an identity audit event for the export lifecycle."""
+    event = IdentityAuditEvent(
+        id=str(uuid4()),
+        subject_scope=SubjectScope.TENANT.value,
+        identity_user_id=created_by,
+        client_id="supply-web",
+        client_type="admin",
+        tenant_id=tenant_id,
+        action=action,
+        target_type="quote_export",
+        target_id=export_id,
+        result="success" if error_code is None else "failed",
+        error_code=error_code,
+        trace_id="",
+    )
+    db.add(event)
+    db.flush()
 
 
 # ---------------------------------------------------------------------------

@@ -287,7 +287,7 @@ class TestKeyFormat:
         from app.domains.quote.rate_limit import QuoteSuRateLimiter
 
         settings = Settings()
-        limiter = QuoteSuRateLimiter(settings=settings, redis_client=None)
+        QuoteSuRateLimiter(settings=settings, redis_client=None)
 
         # Check the key format by inspecting the method logic
         key = "quote:su:rate:test-session-12345"

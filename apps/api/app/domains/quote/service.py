@@ -554,7 +554,7 @@ class QuoteService:
     ) -> dict:
         """Create an export record. Returns export dict."""
         # Verify quote exists and belongs to tenant
-        project = self._get_project_or_raise(quote_id, tenant_id)
+        self._get_project_or_raise(quote_id, tenant_id)
 
         # Validate format and template
         if format not in self.VALID_EXPORT_FORMATS:
@@ -588,6 +588,22 @@ class QuoteService:
         )
 
         return self._to_export_response(export)
+
+    def mark_export_failed(
+        self, tenant_id: str, quote_id: str, export_id: str, error_message: str
+    ) -> None:
+        """Mark an export as failed (e.g. when Celery dispatch fails)."""
+        export = self.db_session.scalar(
+            select(QuoteExport).where(
+                QuoteExport.id == export_id,
+                QuoteExport.quote_project_id == quote_id,
+                QuoteExport.tenant_id == tenant_id,
+            )
+        )
+        if export is not None:
+            export.status = "failed"
+            export.error_message = error_message
+            export.completed_at = datetime.now(UTC)
 
     def set_export_task_id(
         self, tenant_id: str, quote_id: str, export_id: str, task_id: str
@@ -642,7 +658,7 @@ class QuoteService:
             "file_url": None,
             "error_message": export.error_message,
             "created_at": export.created_at.isoformat() if export.created_at else None,
-            "completed_at": None,  # Will be set by Celery task
+            "completed_at": export.completed_at.isoformat() if export.completed_at else None,
         }
 
     # ------------------------------------------------------------------
@@ -656,7 +672,7 @@ class QuoteService:
         bom = self._get_bom_item_or_raise(item_id, tenant_id)
 
         # Verify bom belongs to quote_id (via import -> project)
-        project = self._get_project_or_raise(quote_id, tenant_id)
+        self._get_project_or_raise(quote_id, tenant_id)
 
         bom_import = self.db_session.scalar(
             select(QuoteImport).where(
@@ -700,7 +716,7 @@ class QuoteService:
         )
 
         # 7. Return updated bom with computed subtotal
-        subtotal = self._compute_subtotal(bom)
+        self._compute_subtotal(bom)
         return self._to_bom_item_response(bom)
 
     # ------------------------------------------------------------------

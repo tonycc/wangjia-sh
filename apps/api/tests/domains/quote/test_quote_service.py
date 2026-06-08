@@ -18,6 +18,7 @@ from app.domains.identity.models import (
     IdentityAuditEvent,
     Tenant,
 )
+from app.domains.quote.errors import BomItemNotFoundError, QuoteNotFoundError
 from app.domains.quote.models import (
     BomItem,
     QuoteImport,
@@ -171,7 +172,8 @@ def _create_project(
         (scene_ids[1], "wall", "ceramic_tile_white", Decimal("45.0"), "m2",
          None, None, None, None, None, None),  # unmapped
         (scene_ids[1], "counter", "quartz_counter_grey", Decimal("6.0"), "m",
-         "sku-004", "CT-004", "Quartz Counter Grey", "Caesarstone", Decimal("800.00"), "Urgent order"),
+         "sku-004", "CT-004", "Quartz Counter Grey", "Caesarstone",
+         Decimal("800.00"), "Urgent order"),
     ]
     for (scene_id, surface_type, material_tag, qty, unit,
          sku_id, sku_code, sku_name, brand, price, notes) in bom_data:
@@ -319,7 +321,7 @@ class TestListQuotes:
         assert result["total"] == 25
 
     def test_list_deleted_not_shown(self, service):
-        proj1 = _create_project(service, "Q-VISIBLE", "Visible")
+        _create_project(service, "Q-VISIBLE", "Visible")
         proj2 = _create_project(service, "Q-DELETED", "Deleted")
         # Soft-delete the second project
         p2 = service._get_project_or_raise(proj2.id, TENANT_A)
@@ -427,7 +429,7 @@ class TestGetQuoteDetail:
         assert result["total_amount"] is None
 
     def test_detail_not_found(self, service):
-        with pytest.raises(Exception):  # QuoteNotFoundError
+        with pytest.raises(QuoteNotFoundError):
             service.get_quote_detail(TENANT_A, "nonexistent-id")
 
 
@@ -485,7 +487,7 @@ class TestUpdateBomItem:
         from app.domains.quote.schemas import BomItemUpdate
 
         data = BomItemUpdate(quantity=Decimal("10"))
-        with pytest.raises(Exception):  # BomItemNotFoundError
+        with pytest.raises(BomItemNotFoundError):
             service.update_bom_item(
                 TENANT_A, proj.id, "nonexistent-bom-id", data, _make_subject()
             )
@@ -500,10 +502,12 @@ class TestUpdateBomItem:
         from app.domains.quote.schemas import BomItemUpdate
 
         data = BomItemUpdate(quantity=Decimal("10"))
-        with pytest.raises(Exception):  # BomItemNotFoundError (bom not in proj2)
+        with pytest.raises(BomItemNotFoundError):
+            # bom item exists but belongs to a different quote
             service.update_bom_item(
                 TENANT_A, proj2.id, item_from_p1["id"], data, _make_subject()
             )
+
 
 
 # ===================================================================
@@ -521,7 +525,7 @@ class TestArchiveQuote:
         assert result["items"][0]["code"] == "Q-ARCH"
 
     def test_archive_not_found(self, service):
-        with pytest.raises(Exception):  # QuoteNotFoundError
+        with pytest.raises(QuoteNotFoundError):
             service.archive_quote(TENANT_A, "nonexistent-id", _make_subject())
 
     def test_archive_already_archived(self, service):
@@ -559,7 +563,7 @@ class TestDeleteQuote:
         assert deleted.deleted_at is not None
 
     def test_delete_not_found(self, service):
-        with pytest.raises(Exception):  # QuoteNotFoundError
+        with pytest.raises(QuoteNotFoundError):
             service.delete_quote(TENANT_A, "nonexistent-id", _make_subject())
 
 
@@ -578,7 +582,7 @@ class TestCrossTenantIsolation:
 
     def test_project_404_for_other_tenant_detail(self, service):
         proj_b = _create_project(service, "Q-BONLY", "B Only", tenant_id=TENANT_B)
-        with pytest.raises(Exception):  # QuoteNotFoundError
+        with pytest.raises(QuoteNotFoundError):
             service.get_quote_detail(TENANT_A, proj_b.id)
 
     def test_bom_item_404_for_other_tenant(self, service):
@@ -590,19 +594,20 @@ class TestCrossTenantIsolation:
         from app.domains.quote.schemas import BomItemUpdate
 
         data = BomItemUpdate(quantity=Decimal("10"))
-        with pytest.raises(Exception):  # BomItemNotFoundError
+        with pytest.raises(QuoteNotFoundError):
+            # project is invisible to tenant A, validated before bom item
             service.update_bom_item(
                 TENANT_A, proj_b.id, item_b["id"], data, _make_subject()
             )
 
     def test_archive_cross_tenant_404(self, service):
         proj_b = _create_project(service, "Q-BARCH", "B Archive", tenant_id=TENANT_B)
-        with pytest.raises(Exception):  # QuoteNotFoundError
+        with pytest.raises(QuoteNotFoundError):
             service.archive_quote(TENANT_A, proj_b.id, _make_subject())
 
     def test_delete_cross_tenant_404(self, service):
         proj_b = _create_project(service, "Q-BDEL", "B Delete", tenant_id=TENANT_B)
-        with pytest.raises(Exception):  # QuoteNotFoundError
+        with pytest.raises(QuoteNotFoundError):
             service.delete_quote(TENANT_A, proj_b.id, _make_subject())
 
 

@@ -7,6 +7,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
+from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -446,7 +447,7 @@ class TestSecondPush:
         r1 = service.ingest_su_payload(TENANT_A, p1, subject)
 
         p2 = _make_su_payload(idempotency_key="preserve-v2", project_code="PRJ-003")
-        r2 = service.ingest_su_payload(TENANT_A, p2, subject)
+        service.ingest_su_payload(TENANT_A, p2, subject)
 
         imports = service.db_session.scalars(
             select(QuoteImport).where(
@@ -464,7 +465,7 @@ class TestSecondPush:
         subject = _make_subject()
 
         p1 = _make_su_payload(idempotency_key="fresh-v1", project_code="PRJ-004")
-        r1 = service.ingest_su_payload(TENANT_A, p1, subject)
+        service.ingest_su_payload(TENANT_A, p1, subject)
 
         # Second push with more scenes
         payload2 = _make_su_payload(idempotency_key="fresh-v2", project_code="PRJ-004")
@@ -806,8 +807,8 @@ class TestErrorFlows:
 
     def test_missing_idempotency_key(self, service):
         """Payload without idempotency_key should fail validation (Pydantic)."""
-        subject = _make_subject()
-        with pytest.raises(Exception):
+        _make_subject()
+        with pytest.raises(ValidationError):
             SuIngestPayload(
                 # missing idempotency_key
                 protocol_version="v1",
@@ -826,8 +827,8 @@ class TestErrorFlows:
 
     def test_missing_project(self, service):
         """Payload without project should fail validation."""
-        subject = _make_subject()
-        with pytest.raises(Exception):
+        _make_subject()
+        with pytest.raises(ValidationError):
             SuIngestPayload(
                 idempotency_key="err-no-proj",
                 protocol_version="v1",
@@ -841,8 +842,8 @@ class TestErrorFlows:
 
     def test_missing_project_code(self, service):
         """Payload with project but no code should fail validation."""
-        subject = _make_subject()
-        with pytest.raises(Exception):
+        _make_subject()
+        with pytest.raises(ValidationError):
             SuIngestPayload(
                 idempotency_key="err-no-code",
                 protocol_version="v1",
@@ -861,8 +862,8 @@ class TestErrorFlows:
 
     def test_missing_scene_code(self, service):
         """Payload with scene but no code should fail validation."""
-        subject = _make_subject()
-        with pytest.raises(Exception):
+        _make_subject()
+        with pytest.raises(ValidationError):
             SuIngestPayload(
                 idempotency_key="err-no-scene-code",
                 protocol_version="v1",
