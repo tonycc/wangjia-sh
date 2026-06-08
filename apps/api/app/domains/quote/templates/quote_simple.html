@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>报价单 - {{ project_info.get('code', '') }}</title>
+<style>
+  @page {
+    size: A4;
+    margin: 15mm;
+    @bottom-right {
+      content: "第 " counter(page) " 页 / 共 " counter(pages) " 页";
+      font-size: 9px;
+      color: #888;
+    }
+  }
+  body {
+    font-family: 'Noto Sans CJK SC', 'WenQuanYi Micro Hei', 'SimSun', sans-serif;
+    color: #333;
+    font-size: 11px;
+  }
+  h1 {
+    font-size: 20px;
+    text-align: center;
+    margin-bottom: 6mm;
+    letter-spacing: 4px;
+  }
+  .info-line {
+    font-size: 12px;
+    margin-bottom: 2mm;
+  }
+  .info-line strong {
+    display: inline-block;
+    min-width: 70px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 4mm;
+    margin-bottom: 6mm;
+  }
+  th {
+    background-color: #D9E1F2;
+    font-weight: bold;
+    padding: 4px 6px;
+    border: 1px solid #999;
+    font-size: 10px;
+    text-align: center;
+  }
+  td {
+    padding: 3px 6px;
+    border: 1px solid #ccc;
+    font-size: 10px;
+  }
+  td.num {
+    text-align: right;
+  }
+  .total-row td {
+    font-weight: bold;
+    background-color: #F2F2F2;
+  }
+  .stamp {
+    position: fixed;
+    right: 18mm;
+    bottom: 18mm;
+    width: 48mm;
+    height: 28mm;
+    border: 1px dashed #999;
+    text-align: center;
+    padding: 4mm;
+    font-size: 10px;
+    color: #999;
+  }
+  .stamp .label {
+    display: block;
+    margin-top: 2mm;
+    font-size: 12px;
+  }
+</style>
+</head>
+<body>
+
+<h1>报 价 单</h1>
+
+<div class="info-line"><strong>项目名称:</strong> {{ project_info.get('name', '') }}</div>
+<div class="info-line"><strong>客户名称:</strong> {{ project_info.get('client_name', '') }}</div>
+<div class="info-line"><strong>项目地址:</strong> {{ project_info.get('address', '') }}</div>
+
+<table>
+  <thead>
+    <tr>
+      <th>材料标签</th>
+      <th>数量</th>
+      <th>单位</th>
+      <th>单价</th>
+      <th>小计</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for item in bom_data %}
+    <tr>
+      <td>{{ item.get('material_tag', '') }}</td>
+      <td class="num">{{ item.get('quantity', '') }}</td>
+      <td>{{ item.get('unit', '') }}</td>
+      <td class="num">{{ item.get('unit_price', '') }}</td>
+      <td class="num">{{ item.get('subtotal', '') }}</td>
+    </tr>
+    {% endfor %}
+    <tr class="total-row">
+      <td colspan="4" style="text-align: right;">合计</td>
+      <td class="num">{{ project_info.get('total_amount', '') }}</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="stamp">
+  <span class="label">盖章位</span>
+  Seal Placeholder
+</div>
+
+</body>
+</html>

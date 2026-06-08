@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>报价汇总 - {{ project_info.get('code', '') }}</title>
+<style>
+  @page {
+    size: A4;
+    margin: 15mm;
+    @bottom-right {
+      content: "第 " counter(page) " 页 / 共 " counter(pages) " 页";
+      font-size: 9px;
+      color: #888;
+    }
+  }
+  body {
+    font-family: 'Noto Sans CJK SC', 'WenQuanYi Micro Hei', 'SimSun', sans-serif;
+    color: #333;
+    font-size: 11px;
+  }
+  h1 {
+    font-size: 20px;
+    text-align: center;
+    margin-bottom: 8mm;
+    letter-spacing: 4px;
+  }
+  .info-table {
+    margin-bottom: 6mm;
+  }
+  .info-table td {
+    padding: 2px 8px;
+    font-size: 12px;
+  }
+  .info-table .label {
+    font-weight: bold;
+    width: 80px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 6mm;
+  }
+  th {
+    background-color: #D9E1F2;
+    font-weight: bold;
+    padding: 4px 6px;
+    border: 1px solid #999;
+    font-size: 10px;
+    text-align: center;
+  }
+  td {
+    padding: 3px 6px;
+    border: 1px solid #ccc;
+    font-size: 10px;
+  }
+  td.num {
+    text-align: right;
+  }
+  .total-row td {
+    font-weight: bold;
+    background-color: #F2F2F2;
+  }
+  .stamp {
+    position: fixed;
+    right: 18mm;
+    bottom: 18mm;
+    width: 48mm;
+    height: 28mm;
+    border: 1px dashed #999;
+    text-align: center;
+    padding: 4mm;
+    font-size: 10px;
+    color: #999;
+  }
+  .stamp .label {
+    display: block;
+    margin-top: 2mm;
+    font-size: 12px;
+  }
+</style>
+</head>
+<body>
+
+<h1>报 价 汇 总</h1>
+
+<table class="info-table">
+  <tr>
+    <td class="label">项目编号:</td>
+    <td>{{ project_info.get('code', '') }}</td>
+    <td class="label">项目名称:</td>
+    <td>{{ project_info.get('name', '') }}</td>
+  </tr>
+  <tr>
+    <td class="label">客户名称:</td>
+    <td>{{ project_info.get('client_name', '') }}</td>
+    <td class="label">项目地址:</td>
+    <td>{{ project_info.get('address', '') }}</td>
+  </tr>
+</table>
+
+{% set aggregated = {} %}
+{% for item in bom_data %}
+  {% set tag = item.get('material_tag', '') %}
+  {% if tag not in aggregated %}
+    {% set _ = aggregated.update({tag: {
+      'material_tag': tag,
+      'surface': item.get('surface', ''),
+      'total_qty': 0,
+      'unit': item.get('unit', ''),
+      'sku_code': item.get('sku_code', ''),
+      'sku_name': item.get('sku_name', ''),
+      'brand': item.get('brand', ''),
+      'unit_price': item.get('unit_price'),
+      'total_subtotal': 0,
+    }}) %}
+  {% endif %}
+  {% set qty = item.get('quantity') %}
+  {% if qty is not none %}
+    {% set _ = aggregated[tag].update({'total_qty': aggregated[tag]['total_qty'] + (qty | float)}) %}
+  {% endif %}
+  {% set sub = item.get('subtotal') %}
+  {% if sub is not none %}
+    {% set _ = aggregated[tag].update({'total_subtotal': aggregated[tag]['total_subtotal'] + (sub | float)}) %}
+  {% endif %}
+{% endfor %}
+
+<table>
+  <thead>
+    <tr>
+      <th>材料标签</th>
+      <th>部位</th>
+      <th>总数量</th>
+      <th>单位</th>
+      <th>SKU编码</th>
+      <th>SKU名称</th>
+      <th>品牌</th>
+      <th>单价</th>
+      <th>小计</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for agg in aggregated.values() %}
+    <tr>
+      <td>{{ agg.material_tag }}</td>
+      <td>{{ agg.surface }}</td>
+      <td class="num">{{ agg.total_qty }}</td>
+      <td>{{ agg.unit }}</td>
+      <td>{{ agg.sku_code or '（未映射）' }}</td>
+      <td>{{ agg.sku_name or '（未映射）' }}</td>
+      <td>{{ agg.brand or '（未映射）' }}</td>
+      <td class="num">{{ agg.unit_price }}</td>
+      <td class="num">{{ agg.total_subtotal }}</td>
+    </tr>
+    {% endfor %}
+    <tr class="total-row">
+      <td colspan="8" style="text-align: right;">合计</td>
+      <td class="num">{{ project_info.get('total_amount', '') }}</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="stamp">
+  <span class="label">盖章位</span>
+  Seal Placeholder
+</div>
+
+</body>
+</html>
