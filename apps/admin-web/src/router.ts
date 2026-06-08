@@ -44,6 +44,22 @@ const router = createRouter({
           component: () => import("./views/tenant-admin/MemberRoles.vue"),
           meta: { permission: "tenant:member:manage" },
         },
+        // /supply/members/sessions — member SU session management (differs from /supply/sessions which is the current user's own sessions)
+        {
+          path: "members/sessions",
+          component: () => import("./views/tenant-admin/MemberSessions.vue"),
+          meta: { permission: "tenant:member:manage" },
+        },
+        {
+          path: "quote/list",
+          component: () => import("./views/quote/QuoteList.vue"),
+          meta: { permission: "quote:read" },
+        },
+        {
+          path: "quote/:id",
+          component: () => import("./views/quote/QuoteDetail.vue"),
+          meta: { permission: "quote:read" },
+        },
         {
           path: "materials/list",
           component: () => import("./views/material/MaterialList.vue"),

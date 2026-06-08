@@ -25,6 +25,8 @@ const allMenuItems: MenuItem[] = [
   { path: "/supply/materials/price-lists", label: "价格表", permission: "material:price:write" },
   { path: "/supply/roles", label: "角色管理", permission: "tenant:role:manage" },
   { path: "/supply/members", label: "成员授权", permission: "tenant:member:manage" },
+  { path: "/supply/members/sessions", label: "成员会话", permission: "tenant:member:manage" },
+  { path: "/supply/quote/list", label: "报价管理", permission: "quote:read" },
   { path: "/supply/sessions", label: "我的会话" },
 ];
 
