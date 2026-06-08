@@ -16,7 +16,13 @@ from app.workers.celery_app import celery_app
 
 
 @celery_app.task(name="quote.export", queue="default", max_retries=3)
-def export_quote(export_id: str, tenant_id: str, quote_id: str) -> None:
+def export_quote(
+    export_id: str,
+    tenant_id: str,
+    quote_id: str,
+    client_id: str = "supply-web",
+    client_type: str = "web",
+) -> None:
     """Celery task to render and upload a quote export.
 
     Lifecycle: pending -> processing -> completed | failed.
@@ -25,6 +31,8 @@ def export_quote(export_id: str, tenant_id: str, quote_id: str) -> None:
         export_id: UUID of the QuoteExport record.
         tenant_id: Tenant UUID.
         quote_id: UUID of the QuoteProject.
+        client_id: Original client id from the subject who requested the export.
+        client_type: Original client type from the subject.
     """
     settings = get_settings()
     db = SessionLocal()
@@ -73,7 +81,8 @@ def export_quote(export_id: str, tenant_id: str, quote_id: str) -> None:
 
         # Audit: quote.export.complete
         _write_export_audit(
-            db, tenant_id, created_by, "quote.export.complete", export_id
+            db, tenant_id, created_by, "quote.export.complete", export_id,
+            client_id=client_id, client_type=client_type,
         )
         db.commit()
 
@@ -88,6 +97,7 @@ def export_quote(export_id: str, tenant_id: str, quote_id: str) -> None:
         _write_export_audit(
             db, tenant_id, created_by, "quote.export.fail", export_id,
             error_code=exc.__class__.__name__,
+            client_id=client_id, client_type=client_type,
         )
         db.commit()
         raise  # Celery will retry based on max_retries
@@ -102,14 +112,16 @@ def _write_export_audit(
     action: str,
     export_id: str,
     error_code: str | None = None,
+    client_id: str = "supply-web",
+    client_type: str = "web",
 ) -> None:
     """Write an identity audit event for the export lifecycle."""
     event = IdentityAuditEvent(
         id=str(uuid4()),
         subject_scope=SubjectScope.TENANT.value,
         identity_user_id=created_by,
-        client_id="supply-web",
-        client_type="admin",
+        client_id=client_id,
+        client_type=client_type,
         tenant_id=tenant_id,
         action=action,
         target_type="quote_export",

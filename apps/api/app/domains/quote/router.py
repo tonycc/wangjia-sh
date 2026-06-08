@@ -338,7 +338,9 @@ def create_export(
         # Dispatch Celery task and store its id in the export record
         try:
             task = export_quote.delay(
-                result["id"], subject.tenant_id, quote_id
+                result["id"], subject.tenant_id, quote_id,
+                client_id=subject.client_id,
+                client_type=subject.client_type,
             )
             service.set_export_task_id(
                 subject.tenant_id, quote_id, result["id"], task.id
@@ -353,6 +355,7 @@ def create_export(
             service.mark_export_failed(
                 subject.tenant_id, quote_id, result["id"],
                 "Export task dispatch failed",
+                subject=subject,
             )
             db.commit()
             result["status"] = "failed"

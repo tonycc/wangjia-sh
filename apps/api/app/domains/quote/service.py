@@ -590,7 +590,8 @@ class QuoteService:
         return self._to_export_response(export)
 
     def mark_export_failed(
-        self, tenant_id: str, quote_id: str, export_id: str, error_message: str
+        self, tenant_id: str, quote_id: str, export_id: str,
+        error_message: str, subject=None,
     ) -> None:
         """Mark an export as failed (e.g. when Celery dispatch fails)."""
         export = self.db_session.scalar(
@@ -604,6 +605,12 @@ class QuoteService:
             export.status = "failed"
             export.error_message = error_message
             export.completed_at = datetime.now(UTC)
+            if subject is not None:
+                self._audit.record_event(
+                    **_make_audit_data(
+                        subject, "quote.export.fail", "quote_export", export.id,
+                    ),
+                )
 
     def set_export_task_id(
         self, tenant_id: str, quote_id: str, export_id: str, task_id: str

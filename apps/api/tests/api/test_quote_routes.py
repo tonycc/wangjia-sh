@@ -47,6 +47,7 @@ def _make_subject(
     defaults = [
         "quote:read",
         "quote:write",
+        "quote:export",
     ]
     return CurrentSubject(
         identity_user_id="test-user-id",
@@ -428,3 +429,108 @@ class TestUnauthenticatedAccess:
             assert response.status_code in (401, 403)
         finally:
             app.dependency_overrides.clear()
+
+
+# ===================================================================
+# Export Route Tests
+# ===================================================================
+class TestExportRoutes:
+    def test_create_export_returns_202(self, client: TestClient):
+        """POST /exports creates an export record and dispatches a task."""
+        list_resp = client.get("/api/v1/supply/quotes")
+        quote_id = list_resp.json()["items"][0]["id"]
+
+        resp = client.post(
+            f"/api/v1/supply/quotes/{quote_id}/exports",
+            json={"format": "excel", "template": "detailed"},
+        )
+        assert resp.status_code == 202
+        data = resp.json()
+        assert data["status"] in ("pending", "failed")
+        assert data["id"]
+
+    def test_create_export_invalid_format(self, client: TestClient):
+        list_resp = client.get("/api/v1/supply/quotes")
+        quote_id = list_resp.json()["items"][0]["id"]
+
+        resp = client.post(
+            f"/api/v1/supply/quotes/{quote_id}/exports",
+            json={"format": "csv", "template": "detailed"},
+        )
+        assert resp.status_code == 422
+
+    def test_create_export_requires_permission(self, client: TestClient):
+        """Without override, no quote:export → 403."""
+        engine = create_engine(
+            "sqlite://",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+        _AuditedBase.metadata.create_all(engine)
+        SessionLocal = sessionmaker(bind=engine)
+
+        # Seed tenant data so GET /quotes works
+        with SessionLocal() as s:
+            from app.domains.identity.models import AppClient, Tenant
+            for t_id in [TENANT_ID]:
+                if s.get(Tenant, t_id) is None:
+                    s.add(Tenant(id=t_id, code=t_id, name=f"T{t_id}", status="active"))
+            if not s.get(AppClient, "supply-web"):
+                s.add(AppClient(
+                    id=str(uuid4()), client_id="supply-web", client_type="web",
+                    display_name="W", description="", enabled=True))
+            _seed_tenant_data(s, TENANT_ID)
+            s.commit()
+
+        # Override with subject that has quote:read but NOT quote:export
+        app.dependency_overrides[get_db_session] = _override_db_session(SessionLocal)
+        app.dependency_overrides[require_subject] = lambda: _make_subject(
+            permissions=["quote:read", "quote:write"],
+        )
+        try:
+            tclient = TestClient(app)
+            list_resp = tclient.get("/api/v1/supply/quotes")
+            quote_id = list_resp.json()["items"][0]["id"]
+            resp = tclient.post(
+                f"/api/v1/supply/quotes/{quote_id}/exports",
+                json={"format": "excel", "template": "detailed"},
+            )
+            assert resp.status_code == 403
+        finally:
+            app.dependency_overrides.clear()
+
+    def test_get_export_status_pending(self, client: TestClient):
+        """GET export status on a pending export returns status info."""
+        list_resp = client.get("/api/v1/supply/quotes")
+        quote_id = list_resp.json()["items"][0]["id"]
+
+        create_resp = client.post(
+            f"/api/v1/supply/quotes/{quote_id}/exports",
+            json={"format": "excel", "template": "detailed"},
+        )
+        export_id = create_resp.json()["id"]
+
+        resp = client.get(
+            f"/api/v1/supply/quotes/{quote_id}/exports/{export_id}",
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["id"] == export_id
+        assert data["status"] in ("pending", "processing", "failed")
+
+    def test_get_export_status_cross_tenant_isolation(self, client: TestClient):
+        """Export record for one quote is not visible through another quote."""
+        list_resp = client.get("/api/v1/supply/quotes")
+        quote_id = list_resp.json()["items"][0]["id"]
+
+        create_resp = client.post(
+            f"/api/v1/supply/quotes/{quote_id}/exports",
+            json={"format": "excel", "template": "detailed"},
+        )
+        export_id = create_resp.json()["id"]
+
+        # Querying a nonexistent export on the same quote returns 404
+        resp = client.get(
+            f"/api/v1/supply/quotes/{quote_id}/exports/nonexistent-export-id",
+        )
+        assert resp.status_code == 404

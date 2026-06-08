@@ -231,9 +231,12 @@ def list_tenant_member_sessions(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "NOT_FOUND", "message": "Tenant not found"},
         )
-    return SessionsResponse(
-        sessions=identity.list_member_sessions(tenant_id, member_id)
-    )
+    try:
+        return SessionsResponse(
+            sessions=identity.list_member_sessions(tenant_id, member_id)
+        )
+    except ValueError:
+        return SessionsResponse(sessions=[])
 
 
 @router.delete(
