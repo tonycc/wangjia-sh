@@ -1,49 +1,95 @@
+/* =====================================================================
+ * Design Tokens — Light Neutral System
+ * ===================================================================== */
 :root {
-  color: #202722;
-  background: #f4f6f1;
-  font-family:
-    Inter,
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    sans-serif;
+  /* ---- Grayscale ---- */
+  --color-bg-base: #FFFFFF;
+  --color-bg-page: #F9FAFB;
+  --color-bg-subtle: #F3F4F6;
+  --color-border: #E5E7EB;
+  --color-border-strong: #D1D5DB;
+  --color-text-muted: #9CA3AF;
+  --color-text-secondary: #6B7280;
+  --color-text-primary: #374151;
+  --color-text-heading: #111827;
+
+  /* ---- Functional ---- */
+  --color-primary: #2563EB;
+  --color-primary-light: #EFF6FF;
+  --color-success: #10B981;
+  --color-warning: #F59E0B;
+  --color-danger: #EF4444;
+
+  /* ---- Typography ---- */
+  --font-size-heading: 20px;
+  --font-size-title: 14px;
+  --font-size-body: 13px;
+  --font-size-caption: 12px;
+  --font-size-badge: 11px;
+  --font-size-metric: 28px;
+  --font-weight-heading: 700;
+  --font-weight-title: 600;
+  --font-weight-body: 400;
+  --font-weight-badge: 500;
+  --font-weight-metric: 700;
+
+  /* ---- Spacing ---- */
+  --spacing-page: 24px 28px;
+  --spacing-card: 16px;
+  --spacing-section: 20px;
+
+  /* ---- Radius ---- */
+  --radius-card: 10px;
+  --radius-button: 8px;
+  --radius-tag: 6px;
+
+  /* ---- Element Plus Overrides ---- */
+  --el-color-primary: #2563EB;
+  --el-border-radius-base: 8px;
+  --el-border-color: #E5E7EB;
+  --el-fill-color-light: #F9FAFB;
+  --el-text-color-regular: #374151;
+  --el-text-color-secondary: #6B7280;
+  --el-font-size-base: 13px;
+  --el-component-size: 34px;
+
+  /* ---- Base ---- */
+  color: #374151;
+  background: #F9FAFB;
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
 
-* {
-  box-sizing: border-box;
-}
+* { box-sizing: border-box; }
 
 body {
   min-width: 1120px;
   margin: 0;
-  background: #f4f6f1;
+  background: #F9FAFB;
 }
 
-a {
-  color: inherit;
-  text-decoration: none;
-}
+a { color: inherit; text-decoration: none; }
 
+/* ---- Shared Layout Utilities ---- */
 .ops-page {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--spacing-section);
 }
 
 .page-title {
   margin: 0;
-  color: #202722;
-  font-size: 20px;
-  font-weight: 700;
+  color: var(--color-text-heading);
+  font-size: var(--font-size-heading);
+  font-weight: var(--font-weight-heading);
   line-height: 1.3;
 }
 
 .page-subtitle {
   margin-top: 6px;
-  color: #667166;
-  font-size: 13px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-body);
   line-height: 1.5;
 }
 
@@ -62,56 +108,28 @@ a {
   gap: 10px;
 }
 
-.toolbar {
-  margin: 0;
-}
+.toolbar { margin: 0; }
 
+/* ---- Metric Grid ---- */
 .metric-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
-  margin-top: 18px;
 }
 
-.metric-card {
-  min-height: 112px;
-  padding: 18px;
-  background: #ffffff;
-  border: 1px solid #dde5d9;
-  border-radius: 8px;
-}
-
-.metric-label {
-  color: #667166;
-  font-size: 13px;
-}
-
-.metric-value {
-  margin-top: 14px;
-  color: #1f6f52;
-  font-size: 30px;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.metric-extra {
-  margin-top: 10px;
-  color: #667166;
-  font-size: 12px;
-}
-
+/* ---- Content Panel ---- */
 .content-panel {
-  padding: 18px;
-  background: #ffffff;
-  border: 1px solid #dde5d9;
-  border-radius: 8px;
+  padding: var(--spacing-card);
+  background: var(--color-bg-base);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
 }
 
 .panel-title {
   margin-bottom: 14px;
-  color: #202722;
-  font-size: 15px;
-  font-weight: 700;
+  color: var(--color-text-heading);
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-title);
 }
 
 .panel-heading {
@@ -122,40 +140,46 @@ a {
   margin-bottom: 14px;
 }
 
+/* ---- Table ---- */
 .data-table .el-table__header th {
-  color: #4e5b51;
-  font-weight: 700;
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-title);
+  font-size: var(--font-size-badge);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  background: var(--color-bg-page);
 }
 
 .data-table .el-table__cell {
   vertical-align: top;
+  padding: 12px 16px;
 }
 
-.muted {
-  color: #667166;
-}
+/* ---- Text Tokens ---- */
+.muted { color: var(--color-text-muted); }
 
 .code-text {
-  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-family: 'SF Mono', 'Menlo', monospace;
   font-size: 12px;
+  color: var(--color-text-secondary);
   word-break: break-all;
 }
 
 .sensitive-text {
-  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-  color: #3b4a40;
+  font-family: 'SF Mono', 'Menlo', monospace;
   font-size: 12px;
+  color: var(--color-text-secondary);
 }
 
 .status-note {
-  color: #667166;
-  font-size: 12px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
   line-height: 1.5;
 }
 
 .danger-note {
-  color: #9b341d;
-  font-size: 12px;
+  color: var(--color-danger);
+  font-size: var(--font-size-caption);
   line-height: 1.5;
 }
 
@@ -166,3 +190,87 @@ a {
   padding: 0;
   list-style: none;
 }
+
+/* ---- Status Tags ---- */
+.status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: var(--radius-tag);
+  font-size: var(--font-size-badge);
+  font-weight: var(--font-weight-badge);
+  line-height: 1.6;
+}
+
+.status-tag::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.status-tag.success { background: #DCFCE7; color: #15803D; }
+.status-tag.success::before { background: #16A34A; }
+.status-tag.processing { background: #DBEAFE; color: #1D4ED8; }
+.status-tag.processing::before { background: #2563EB; }
+.status-tag.new { background: #EDE9FE; color: #6D28D9; }
+.status-tag.new::before { background: #7C3AED; }
+.status-tag.pending { background: #FEF3C7; color: #92400E; }
+.status-tag.pending::before { background: #F59E0B; }
+.status-tag.failed { background: #FEE2E2; color: #B91C1C; }
+.status-tag.failed::before { background: #DC2626; }
+.status-tag.closed { background: #F3F4F6; color: #6B7280; }
+.status-tag.closed::before { background: #9CA3AF; }
+
+/* ---- Metric Card ---- */
+.metric-card {
+  padding: 18px;
+  background: var(--color-bg-base);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+.metric-label {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.metric-value {
+  margin-top: 12px;
+  color: var(--color-text-heading);
+  font-size: var(--font-size-metric);
+  font-weight: var(--font-weight-metric);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.metric-extra {
+  margin-top: 8px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+/* ---- Buttons ---- */
+.btn-primary {
+  background: #111827;
+  color: #fff;
+  border: none;
+  border-radius: var(--radius-button);
+  padding: 8px 18px;
+  font-size: var(--font-size-body);
+  cursor: pointer;
+}
+.btn-primary:hover { background: #1f2937; }
+
+.btn-secondary {
+  background: var(--color-bg-base);
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-button);
+  padding: 8px 18px;
+  font-size: var(--font-size-body);
+  cursor: pointer;
+}
+.btn-secondary:hover { background: var(--color-bg-subtle); }
