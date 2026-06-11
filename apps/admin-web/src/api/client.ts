@@ -382,3 +382,40 @@ export function revokeTenantMemberSession(
     path: `/api/v1/identity/tenants/${encodeURIComponent(tenantId)}/sessions/${encodeURIComponent(sessionId)}`,
   });
 }
+
+// ---------------------------------------------------------------------------
+// Admin Leads API
+// ---------------------------------------------------------------------------
+export interface ConsultLead {
+  id: string;
+  user_id: string;
+  render_job_id: string;
+  plan_snapshot_id: string;
+  style_template_id: string;
+  phone: string;
+  contact_name: string;
+  city: string;
+  note: string | null;
+  status: string;
+  created_at?: string;
+}
+
+export function listAdminLeads(): Promise<ConsultLead[]> {
+  return apiRequest<ConsultLead[]>({ method: "GET", path: "/api/v1/admin/leads" });
+}
+
+// ---------------------------------------------------------------------------
+// Style Templates API
+// ---------------------------------------------------------------------------
+export interface StyleTemplate {
+  id: string;
+  code: string;
+  name: string;
+  description: string;
+  enabled: boolean;
+  prompt_config: Record<string, unknown>;
+}
+
+export function listStyleTemplates(): Promise<StyleTemplate[]> {
+  return apiRequest<StyleTemplate[]>({ method: "GET", path: "/api/v1/style-templates" });
+}
