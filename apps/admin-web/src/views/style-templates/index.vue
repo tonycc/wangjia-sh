@@ -103,7 +103,7 @@ const thumbColors = [
 ];
 
 const filteredStyles = computed(() => {
-  return styles.value.filter((s) => {
+  return styles.value.filter((s: StyleTemplate) => {
     const matchSearch = !search.value || s.name.toLowerCase().includes(search.value.trim().toLowerCase());
     const matchEnabled = !enabledFilter.value
       || (enabledFilter.value === "enabled" && s.enabled)

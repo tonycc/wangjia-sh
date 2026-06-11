@@ -135,10 +135,10 @@ let pieChart: echarts.ECharts | null = null;
 const metrics = computed(() => {
   const s = summary.value;
   return [
-    { label: "今日渲染", value: s?.task_counts ? Object.values(s.task_counts).reduce((a: number, b: number) => a + b, 0) : 0, change: "较昨日", trend: "—" as const },
-    { label: "渲染成功率", value: formatPercent(s), change: "近7日", trend: "—" as const },
-    { label: "新增线索", value: s?.lead_counts?.total ?? 0, change: "今日", trend: "—" as const },
-    { label: "活跃用户", value: summary.value ? 1 : 0, change: "今日", trend: "—" as const },
+    { label: "今日渲染", value: s?.task_counts ? Object.values(s.task_counts).reduce((a: number, b: number) => a + b, 0) : 0, change: "较昨日", trend: "—" },
+    { label: "渲染成功率", value: formatPercent(s), change: "近7日", trend: "—" },
+    { label: "新增线索", value: s?.lead_counts?.total ?? 0, change: "今日", trend: "—" },
+    { label: "活跃用户", value: summary.value ? 1 : 0, change: "今日", trend: "—" },
   ];
 });
 

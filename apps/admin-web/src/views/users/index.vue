@@ -66,7 +66,7 @@ const errorMessage = ref("");
 const filteredUsers = computed(() => {
   const val = keyword.value.trim().toLowerCase();
   if (!val) return users.value;
-  return users.value.filter((u) =>
+  return users.value.filter((u: AdminUser) =>
     [u.id, u.openid, u.phone ?? ""].some((f) => f.toLowerCase().includes(val)),
   );
 });

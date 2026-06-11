@@ -109,7 +109,7 @@ const statusTabs = [
 ];
 
 const filteredJobs = computed(() => {
-  return jobs.value.filter((job) => {
+  return jobs.value.filter((job: RenderJob) => {
     const matchStatus = !statusFilter.value || job.status === statusFilter.value;
     const matchFailure = !failedOnly.value || (job.failed_scene_count ?? 0) > 0;
     const s = search.value.trim().toLowerCase();
@@ -120,7 +120,7 @@ const filteredJobs = computed(() => {
 
 function getStatusCount(statusKey: string): number {
   if (!statusKey) return jobs.value.length;
-  return jobs.value.filter(j => j.status === statusKey).length;
+  return jobs.value.filter((j: RenderJob) => j.status === statusKey).length;
 }
 
 function getJobStatusText(status: RenderJobStatus): string {

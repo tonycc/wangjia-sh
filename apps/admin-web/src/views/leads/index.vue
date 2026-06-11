@@ -91,7 +91,7 @@ const statusTabs = [
 ];
 
 const filteredLeads = computed(() => {
-  return leads.value.filter((lead) => {
+  return leads.value.filter((lead: ConsultLead) => {
     const matchStatus = !statusFilter.value || lead.status === statusFilter.value;
     const s = search.value.trim().toLowerCase();
     const matchSearch = !s || lead.phone.toLowerCase().includes(s);
@@ -101,7 +101,7 @@ const filteredLeads = computed(() => {
 
 function getStatusCount(statusKey: string): number {
   if (!statusKey) return leads.value.length;
-  return leads.value.filter(l => l.status === statusKey).length;
+  return leads.value.filter((l: ConsultLead) => l.status === statusKey).length;
 }
 
 function getLeadStatusText(status: string): string {
@@ -125,7 +125,7 @@ function maskPhone(phone: string): string {
 }
 
 function getStyleName(templateId: string): string {
-  return styles.value.find((s) => s.id === templateId)?.name ?? "—";
+  return styles.value.find((s: StyleTemplate) => s.id === templateId)?.name ?? "—";
 }
 
 function formatRelative(iso: string | null | undefined): string {
