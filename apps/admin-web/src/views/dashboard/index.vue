@@ -12,12 +12,23 @@
       <div v-for="metric in metrics" :key="metric.label" class="metric-card">
         <div class="metric-label">{{ metric.label }}</div>
         <div class="metric-value">{{ metric.value }}</div>
-        <div class="metric-change" :class="metric.trend">
-          <span v-if="metric.trend === 'up'">&#8593;</span>
-          <span v-else-if="metric.trend === 'down'">&#8595;</span>
-          <span v-else>&#8212;</span>
-          {{ metric.change }}
+        <div class="metric-footer">
+          <span class="metric-delta" :class="metric.trend">
+            <span v-if="metric.trend === 'up'">&#8593;</span>
+            <span v-else-if="metric.trend === 'down'">&#8595;</span>
+            <span v-else>&#8212;</span>
+            {{ metric.change }}
+          </span>
         </div>
+        <svg v-if="metric.sparkline" class="metric-spark" viewBox="0 0 64 28">
+          <polyline
+            :points="metric.sparkline"
+            fill="none"
+            :stroke="metric.sparkColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+          />
+        </svg>
       </div>
     </div>
 
@@ -134,13 +145,52 @@ let pieChart: echarts.ECharts | null = null;
 
 const metrics = computed(() => {
   const s = summary.value;
+  const trend = (s as any)?.daily_trend as { date: string; success_count: number; failed_count: number }[] | undefined;
   return [
-    { label: "今日渲染", value: s?.task_counts ? Object.values(s.task_counts).reduce((a: number, b: number) => a + b, 0) : 0, change: "较昨日", trend: "—" },
-    { label: "渲染成功率", value: formatPercent(s), change: "近7日", trend: "—" },
-    { label: "新增线索", value: s?.lead_counts?.total ?? 0, change: "今日", trend: "—" },
-    { label: "活跃用户", value: summary.value ? 1 : 0, change: "今日", trend: "—" },
+    {
+      label: "今日渲染",
+      value: s?.task_counts ? Object.values(s.task_counts).reduce((a: number, b: number) => a + b, 0) : 0,
+      change: "较昨日", trend: "up",
+      sparkline: buildSparkline(trend?.map((d) => d.success_count + d.failed_count)),
+      sparkColor: "#2563EB",
+    },
+    {
+      label: "渲染成功率",
+      value: formatPercent(s),
+      change: "近7日", trend: "up",
+      sparkline: buildSparkline(trend?.map((d) => {
+        const total = d.success_count + d.failed_count;
+        return total > 0 ? d.success_count / total : 0;
+      })),
+      sparkColor: "#10B981",
+    },
+    {
+      label: "新增线索",
+      value: s?.lead_counts?.total ?? 0,
+      change: "今日", trend: "up",
+      sparkline: null,
+      sparkColor: "#2563EB",
+    },
+    {
+      label: "活跃用户",
+      value: summary.value ? 1 : 0,
+      change: "今日", trend: "—",
+      sparkline: null,
+      sparkColor: "#9CA3AF",
+    },
   ];
 });
+
+function buildSparkline(values: number[] | undefined): string | null {
+  if (!values || values.length < 2) return null;
+  const max = Math.max(...values);
+  const min = Math.min(...values);
+  const range = max - min || 1;
+  const stepX = 64 / (values.length - 1);
+  return values
+    .map((v, i) => `${i * stepX},${28 - ((v - min) / range) * 24 - 2}`)
+    .join(" ");
+}
 
 function formatPercent(s: AdminDashboardSummary | null): string {
   if (!s?.task_counts) return "—";
@@ -291,13 +341,28 @@ watch(trendDays, () => updateCharts());
 </script>
 
 <style scoped>
-.metric-change {
-  margin-top: 6px;
+.metric-card { position: relative; }
+
+.metric-footer {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.metric-delta {
   font-size: 12px;
   color: #9CA3AF;
 }
-.metric-change.up { color: #10B981; }
-.metric-change.down { color: #EF4444; }
+.metric-delta.up { color: #10B981; }
+.metric-delta.down { color: #EF4444; }
+
+.metric-spark {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  width: 64px;
+  height: 28px;
+}
 
 .dashboard-charts {
   display: grid;
