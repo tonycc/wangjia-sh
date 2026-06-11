@@ -28,7 +28,7 @@ const menuGroups = ref<MenuGroup[]>([
     items: [
       { path: "/supply/admin", label: "运营概览", permission: "admin:read" },
       { path: "/supply/admin/render-jobs", label: "渲染任务", permission: "admin:read" },
-      { path: "/supply/admin/leads", label: "线索管理", permission: "admin:read" },
+      { path: "/supply/admin/leads", label: "线索管理", permission: "admin:leads:write" },
       { path: "/supply/admin/users", label: "用户管理", permission: "admin:read" },
     ],
   },
@@ -36,8 +36,8 @@ const menuGroups = ref<MenuGroup[]>([
     label: "模板 & 配置",
     collapsed: false,
     items: [
-      { path: "/supply/admin/style-templates", label: "风格模板", permission: "admin:read" },
-      { path: "/supply/admin/config", label: "运营配置", permission: "admin:read" },
+      { path: "/supply/admin/style-templates", label: "风格模板", permission: "admin:config:write" },
+      { path: "/supply/admin/config", label: "运营配置", permission: "admin:config:write" },
     ],
   },
   {
@@ -105,11 +105,11 @@ const userInitial = computed(() => username.value.charAt(0).toUpperCase());
       <div class="sidebar-nav">
         <template v-for="(group, gi) in menuGroups" :key="group.label">
           <div v-if="hasVisibleItems(group)" class="nav-group">
-            <button class="nav-group-label" @click="toggleGroup(gi)">
+            <button class="nav-group-label" @click="toggleGroup(gi)" :aria-expanded="!group.collapsed">
               <span>{{ group.label }}</span>
               <svg
                 class="nav-group-chevron"
-                :class="{ rotated: group.collapsed }"
+                :class="{ rotated: !group.collapsed }"
                 width="12" height="12" viewBox="0 0 12 12"
               >
                 <path d="M4 2L8 6L4 10" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/>
@@ -119,7 +119,7 @@ const userInitial = computed(() => username.value.charAt(0).toUpperCase());
               <router-link
                 v-for="item in group.items"
                 :key="item.path"
-                v-show="!item.permission || identity.hasPermission(item.permission)"
+                v-if="!item.permission || identity.hasPermission(item.permission)"
                 :to="item.path"
                 class="nav-item"
                 :class="{ active: activePath === item.path }"
@@ -222,6 +222,10 @@ const userInitial = computed(() => username.value.charAt(0).toUpperCase());
   border-radius: 6px;
 }
 .nav-group-label:hover { color: var(--color-text-secondary); }
+.nav-group-label:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
 
 .nav-group-chevron {
   color: var(--color-text-muted);
@@ -242,6 +246,10 @@ const userInitial = computed(() => username.value.charAt(0).toUpperCase());
 .nav-item:hover {
   background: var(--color-bg-subtle);
   color: var(--color-text-primary);
+}
+.nav-item:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
 }
 .nav-item.active {
   background: var(--color-primary-light);
@@ -297,6 +305,10 @@ const userInitial = computed(() => username.value.charAt(0).toUpperCase());
   cursor: pointer;
 }
 .logout-btn:hover { color: var(--color-text-primary); }
+.logout-btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
 
 /* ---- Header ---- */
 .supply-header {
