@@ -95,16 +95,6 @@ const router = createRouter({
           component: () => import("./views/material/PriceListEditor.vue"),
           meta: { permission: "material:price:write" },
         },
-        {
-          path: "admin/users",
-          component: () => import("./views/users/index.vue"),
-          meta: { permission: "admin:read" },
-        },
-        {
-          path: "admin/users/:id",
-          component: () => import("./views/users/index.vue"),
-          meta: { permission: "admin:read" },
-        },
       ],
     },
     {
