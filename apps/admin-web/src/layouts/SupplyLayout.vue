@@ -116,16 +116,16 @@ const userInitial = computed(() => username.value.charAt(0).toUpperCase());
               </svg>
             </button>
             <template v-if="!group.collapsed">
-              <router-link
-                v-for="item in group.items"
-                :key="item.path"
-                v-if="!item.permission || identity.hasPermission(item.permission)"
-                :to="item.path"
-                class="nav-item"
-                :class="{ active: activePath === item.path }"
-              >
-                {{ item.label }}
-              </router-link>
+              <template v-for="item in group.items" :key="item.path">
+                <router-link
+                  v-if="!item.permission || identity.hasPermission(item.permission)"
+                  :to="item.path"
+                  class="nav-item"
+                  :class="{ active: activePath === item.path }"
+                >
+                  {{ item.label }}
+                </router-link>
+              </template>
             </template>
           </div>
         </template>

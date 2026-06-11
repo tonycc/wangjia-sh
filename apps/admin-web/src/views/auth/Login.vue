@@ -13,7 +13,7 @@ const identity = useIdentityStore();
 const form = ref<{ username: string; password: string }>({ username: "", password: "" });
 const isSubmitting = ref(false);
 const errorMessage = ref("");
-const clientId = computed(() => (route.query.client as string) || "platform-admin-web");
+const clientId = computed(() => (route.query.client as string) || "supply-web");
 
 const rules = {
   username: [{ required: true, message: "请输入用户名", trigger: "blur" }],
