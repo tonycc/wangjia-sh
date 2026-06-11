@@ -44,13 +44,13 @@
   --radius-tag: 6px;
 
   /* ---- Element Plus Overrides ---- */
-  --el-color-primary: #2563EB;
-  --el-border-radius-base: 8px;
-  --el-border-color: #E5E7EB;
-  --el-fill-color-light: #F9FAFB;
-  --el-text-color-regular: #374151;
-  --el-text-color-secondary: #6B7280;
-  --el-font-size-base: 13px;
+  --el-color-primary: var(--color-primary);
+  --el-border-radius-base: var(--radius-button);
+  --el-border-color: var(--color-border);
+  --el-fill-color-light: var(--color-bg-page);
+  --el-text-color-regular: var(--color-text-primary);
+  --el-text-color-secondary: var(--color-text-secondary);
+  --el-font-size-base: var(--font-size-body);
   --el-component-size: 34px;
 
   /* ---- Base ---- */
