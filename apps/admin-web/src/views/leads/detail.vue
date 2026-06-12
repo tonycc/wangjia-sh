@@ -1,17 +1,13 @@
 <template>
   <section class="ops-page">
-    <div class="ops-toolbar">
-      <div>
-        <h1 class="page-title">线索详情</h1>
-      </div>
-      <el-button @click="goBack">返回列表</el-button>
-    </div>
-
     <el-alert v-if="errorMessage" :title="errorMessage" type="warning" show-icon :closable="false" class="detail-alert" />
 
     <div v-loading="loading" class="lead-detail-grid">
       <div class="content-panel">
-        <div class="panel-title">基础信息</div>
+        <div class="panel-toolbar">
+          <div class="panel-title">基础信息</div>
+          <el-button @click="goBack">返回列表</el-button>
+        </div>
         <el-descriptions v-if="lead" :column="1" border>
           <el-descriptions-item label="线索 ID">
             <span class="code-text">{{ lead.id }}</span>
@@ -102,7 +98,7 @@
 <script setup lang="ts">
 import { ElMessage } from "element-plus";
 import { computed, onMounted, ref, watch } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 
 import {
   getAdminLead,
@@ -113,11 +109,9 @@ import {
 
 type LeadStatus = ConsultLeadDetail["status"];
 
-const props = defineProps<{
-  leadId: string;
-}>();
-
+const route = useRoute();
 const router = useRouter();
+const leadId = route.params.id as string;
 const lead = ref<ConsultLeadDetail | null>(null);
 const loading = ref(false);
 const saving = ref(false);
@@ -183,7 +177,7 @@ function goBack(): void {
 
 async function loadLead(): Promise<void> {
   const requestId = loadRequestId.value + 1;
-  const requestedLeadId = props.leadId;
+  const requestedLeadId = leadId;
   loadRequestId.value = requestId;
   loading.value = true;
   errorMessage.value = "";
@@ -191,18 +185,18 @@ async function loadLead(): Promise<void> {
 
   try {
     const nextLead = await getAdminLead(requestedLeadId);
-    if (requestId !== loadRequestId.value || requestedLeadId !== props.leadId) {
+    if (requestId !== loadRequestId.value || requestedLeadId !== leadId) {
       return;
     }
     syncForm(nextLead);
   } catch (error) {
-    if (requestId !== loadRequestId.value || requestedLeadId !== props.leadId) {
+    if (requestId !== loadRequestId.value || requestedLeadId !== leadId) {
       return;
     }
     lead.value = null;
     errorMessage.value = getErrorMessage(error, "线索详情加载失败");
   } finally {
-    if (requestId === loadRequestId.value && requestedLeadId === props.leadId) {
+    if (requestId === loadRequestId.value && requestedLeadId === leadId) {
       loading.value = false;
     }
   }
@@ -217,13 +211,13 @@ async function saveFollowUp(): Promise<void> {
   errorMessage.value = "";
 
   try {
-    const currentLeadId = props.leadId;
+    const currentLeadId = leadId;
     const note = followUpNote.value.trim();
     const updatedLead = await updateAdminLead(currentLeadId, {
       follow_up_note: note || null,
       status: formStatus.value,
     });
-    if (currentLeadId !== props.leadId) {
+    if (currentLeadId !== leadId) {
       return;
     }
     syncForm(updatedLead);
@@ -241,7 +235,7 @@ onMounted(() => {
 });
 
 watch(
-  () => props.leadId,
+  () => leadId,
   () => {
     void loadLead();
   },

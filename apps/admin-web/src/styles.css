@@ -93,12 +93,20 @@ a { color: inherit; text-decoration: none; }
   line-height: 1.5;
 }
 
-.ops-toolbar,
-.toolbar {
+.panel-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.panel-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
+  margin-bottom: 14px;
 }
 
 .filter-bar {

@@ -86,11 +86,6 @@ const router = createRouter({
           meta: { permission: "material:write" },
         },
         {
-          path: "materials/price-lists",
-          component: () => import("./views/material/PriceListEditor.vue"),
-          meta: { permission: "material:price:write" },
-        },
-        {
           path: "admin",
           component: () => import("./views/dashboard/index.vue"),
           meta: { title: "运营概览", permission: "admin:read" },
@@ -103,6 +98,7 @@ const router = createRouter({
         {
           path: "admin/render-jobs/:id",
           component: () => import("./views/render-jobs/detail.vue"),
+          props: (route) => ({ jobId: route.params.id }),
           meta: { title: "任务详情", permission: "admin:read" },
         },
         {
@@ -113,6 +109,7 @@ const router = createRouter({
         {
           path: "admin/leads/:id",
           component: () => import("./views/leads/detail.vue"),
+          props: (route) => ({ leadId: route.params.id }),
           meta: { title: "线索详情", permission: "admin:leads:write" },
         },
         {
@@ -123,6 +120,7 @@ const router = createRouter({
         {
           path: "admin/users/:id",
           component: () => import("./views/users/detail.vue"),
+          props: (route) => ({ userId: route.params.id }),
           meta: { title: "用户详情", permission: "admin:read" },
         },
         {

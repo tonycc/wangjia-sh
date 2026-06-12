@@ -113,30 +113,6 @@ watch(quoteId, () => {
 
 <template>
   <div class="quote-detail-page">
-    <div class="ops-toolbar">
-      <div>
-        <el-button text @click="router.push('/supply/quote/list')">
-          &larr; 返回报价列表
-        </el-button>
-      </div>
-      <div class="toolbar-actions">
-        <el-button
-          v-if="canExport"
-          type="primary"
-          @click="exportDialogVisible = true"
-        >
-          导出
-        </el-button>
-        <el-button
-          v-if="canWrite && store.currentQuote?.status === 'active'"
-          type="warning"
-          @click="handleArchive"
-        >
-          归档项目
-        </el-button>
-      </div>
-    </div>
-
     <!-- 404 / Error -->
     <div v-if="notFound && !store.detailLoading" class="content-panel">
       <el-empty description="报价项目不存在">
@@ -162,6 +138,27 @@ watch(quoteId, () => {
 
       <!-- Project Info Card -->
       <div v-if="store.currentQuote" class="content-panel">
+        <div class="panel-toolbar">
+          <el-button text @click="router.push('/supply/quote/list')">
+            &larr; 返回报价列表
+          </el-button>
+          <div class="toolbar-actions">
+            <el-button
+              v-if="canExport"
+              type="primary"
+              @click="exportDialogVisible = true"
+            >
+              导出
+            </el-button>
+            <el-button
+              v-if="canWrite && store.currentQuote?.status === 'active'"
+              type="warning"
+              @click="handleArchive"
+            >
+              归档项目
+            </el-button>
+          </div>
+        </div>
         <h3 class="panel-title">项目信息</h3>
         <div class="info-grid">
           <div class="info-item">

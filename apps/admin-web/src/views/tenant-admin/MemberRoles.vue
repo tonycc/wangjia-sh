@@ -88,13 +88,6 @@ onMounted(load);
 
 <template>
   <div class="member-mgmt">
-    <div class="ops-toolbar">
-      <div>
-        <h2 class="page-title">成员授权</h2>
-        <p class="page-subtitle">管理本租户成员及其角色绑定</p>
-      </div>
-    </div>
-
     <el-alert
       v-if="errorMsg"
       :title="errorMsg"

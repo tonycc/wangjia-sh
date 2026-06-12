@@ -1,13 +1,5 @@
 <template>
   <section class="ops-page">
-    <div class="ops-toolbar">
-      <div>
-        <h1 class="page-title">运营概览</h1>
-        <div class="page-subtitle">渲染任务、转化线索和系统健康状态一目了然。</div>
-      </div>
-      <el-button type="primary" :loading="loading" @click="loadDashboard">刷新数据</el-button>
-    </div>
-
     <div class="metric-grid">
       <div v-for="metric in metrics" :key="metric.label" class="metric-card">
         <div class="metric-label">{{ metric.label }}</div>

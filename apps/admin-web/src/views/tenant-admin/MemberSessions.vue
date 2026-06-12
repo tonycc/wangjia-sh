@@ -103,13 +103,6 @@ onMounted(() => {
 
 <template>
   <div class="member-sessions-page">
-    <div class="ops-toolbar">
-      <div>
-        <h2 class="page-title">成员会话</h2>
-        <p class="page-subtitle">查看和管理本租户成员的活跃登录会话</p>
-      </div>
-    </div>
-
     <el-alert
       v-if="errorMsg"
       :title="errorMsg"

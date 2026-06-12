@@ -1,13 +1,5 @@
 <template>
   <section class="ops-page">
-    <div class="ops-toolbar">
-      <div>
-        <h1 class="page-title">线索管理</h1>
-        <div class="page-subtitle">小程序咨询线索、手机号脱敏和跟进状态管理。</div>
-      </div>
-      <el-button type="primary" :loading="loading" @click="loadLeads">刷新线索</el-button>
-    </div>
-
     <div class="content-panel filter-panel">
       <div class="status-tabs">
         <button

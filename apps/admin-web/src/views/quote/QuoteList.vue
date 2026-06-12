@@ -109,13 +109,6 @@ onMounted(() => {
 
 <template>
   <div class="quote-list-page">
-    <div class="ops-toolbar">
-      <div>
-        <h2 class="page-title">报价管理</h2>
-        <p class="page-subtitle">管理客户的报价项目及材料清单</p>
-      </div>
-    </div>
-
     <el-alert
       v-if="store.error"
       :title="store.error"

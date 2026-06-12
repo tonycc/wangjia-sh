@@ -1,13 +1,5 @@
 <template>
   <section class="ops-page">
-    <div class="ops-toolbar">
-      <div>
-        <h1 class="page-title">渲染任务</h1>
-        <div class="page-subtitle">监控所有渲染任务状态、场景完成数量和耗时。</div>
-      </div>
-      <el-button type="primary" :loading="loading" @click="loadJobs">刷新任务</el-button>
-    </div>
-
     <div class="content-panel filter-panel">
       <div class="status-tabs">
         <button

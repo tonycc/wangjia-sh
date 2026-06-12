@@ -1,13 +1,5 @@
 <template>
   <section class="ops-page">
-    <div class="ops-toolbar">
-      <div>
-        <h1 class="page-title">风格模板</h1>
-        <div class="page-subtitle">管理小程序展示的风格模板、启用状态和 Prompt 配置。</div>
-      </div>
-      <el-button type="primary" :loading="loading" @click="loadStyles">刷新模板</el-button>
-    </div>
-
     <div class="content-panel filter-panel">
       <div class="filter-row">
         <el-input v-model="search" placeholder="搜索模板名称" clearable style="width: 240px" size="small" />

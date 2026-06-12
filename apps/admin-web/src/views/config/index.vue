@@ -1,12 +1,5 @@
 <template>
   <section class="ops-page">
-    <div class="ops-toolbar">
-      <div>
-        <h1 class="page-title">运营配置</h1>
-        <div class="page-subtitle">管理系统参数、AI 供应商、渲染策略和小程序配置。</div>
-      </div>
-    </div>
-
     <div class="config-layout">
       <nav class="config-subnav">
         <a

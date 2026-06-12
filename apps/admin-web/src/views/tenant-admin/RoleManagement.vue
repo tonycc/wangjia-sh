@@ -111,14 +111,6 @@ onMounted(load);
 
 <template>
   <div class="role-mgmt">
-    <div class="ops-toolbar">
-      <div>
-        <h2 class="page-title">角色管理</h2>
-        <p class="page-subtitle">管理本租户的自定义角色和权限组合</p>
-      </div>
-      <el-button type="primary" @click="openCreate">新建角色</el-button>
-    </div>
-
     <el-alert
       v-if="errorMsg"
       :title="errorMsg"
@@ -129,6 +121,9 @@ onMounted(load);
     />
 
     <div class="content-panel">
+      <div class="panel-actions">
+        <el-button type="primary" @click="openCreate">新建角色</el-button>
+      </div>
       <el-table :data="roles" v-loading="loading" style="width: 100%">
         <el-table-column prop="name" label="角色名称" min-width="140" />
         <el-table-column prop="code" label="Code" width="160" />

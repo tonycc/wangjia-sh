@@ -1,15 +1,9 @@
 <template>
   <section class="ops-page">
-    <div class="ops-toolbar">
-      <div>
-        <h1 class="page-title">用户管理</h1>
-        <div class="page-subtitle">微信用户、openid 摘要、手机号脱敏和详情入口。</div>
-      </div>
-      <el-button type="primary" :loading="loading" @click="loadUsers">刷新用户</el-button>
-    </div>
-
     <div class="content-panel filter-panel">
-      <el-input v-model="keyword" clearable placeholder="搜索用户 ID / OpenID / 手机号" style="max-width: 320px" size="small" />
+      <div class="filter-row">
+        <el-input v-model="keyword" clearable placeholder="搜索用户 ID / OpenID / 手机号" style="max-width: 320px" size="small" />
+      </div>
     </div>
 
     <el-alert v-if="errorMessage" :title="errorMessage" type="warning" show-icon :closable="false" />
@@ -122,6 +116,7 @@ onMounted(() => { void loadUsers(); });
 
 <style scoped>
 .filter-panel { margin-bottom: 0; }
+.filter-row { display: flex; align-items: center; gap: 12px; }
 
 .copy-target { cursor: pointer; }
 .copy-target:hover { color: #2563EB; }

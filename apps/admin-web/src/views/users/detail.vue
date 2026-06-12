@@ -1,17 +1,13 @@
 <template>
   <section class="ops-page">
-    <div class="ops-toolbar">
-      <div>
-        <h1 class="page-title">用户详情</h1>
-      </div>
-      <el-button @click="goBack">返回列表</el-button>
-    </div>
-
     <el-alert v-if="errorMessage" :title="errorMessage" type="warning" show-icon :closable="false" class="detail-alert" />
 
     <div v-loading="loading" class="user-detail-grid">
       <div class="content-panel">
-        <div class="panel-title">基础信息</div>
+        <div class="panel-toolbar">
+          <div class="panel-title">基础信息</div>
+          <el-button @click="goBack">返回列表</el-button>
+        </div>
         <el-descriptions v-if="user" :column="1" border>
           <el-descriptions-item label="用户 ID">
             <span class="code-text">{{ user.id }}</span>
@@ -121,7 +117,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 
 import {
   getAdminUser,
@@ -131,9 +127,8 @@ import {
   type RenderJobStatus,
 } from "../../api/client";
 
-const props = defineProps<{
-  userId: string;
-}>();
+const route = useRoute();
+const userId = route.params.id as string;
 
 type RecentRenderJob = NonNullable<UserDetail["recent_render_jobs"]>[number];
 type LeadStatus = ConsultLead["status"];
@@ -215,7 +210,7 @@ function goBack(): void {
 
 async function loadUser(): Promise<void> {
   const requestId = loadRequestId.value + 1;
-  const requestedUserId = props.userId;
+  const requestedUserId = userId;
   loadRequestId.value = requestId;
   loading.value = true;
   errorMessage.value = "";
@@ -223,17 +218,17 @@ async function loadUser(): Promise<void> {
 
   try {
     const nextUser = await getAdminUser(requestedUserId);
-    if (requestId !== loadRequestId.value || requestedUserId !== props.userId) {
+    if (requestId !== loadRequestId.value || requestedUserId !== userId) {
       return;
     }
     user.value = nextUser;
   } catch (error) {
-    if (requestId !== loadRequestId.value || requestedUserId !== props.userId) {
+    if (requestId !== loadRequestId.value || requestedUserId !== userId) {
       return;
     }
     errorMessage.value = getErrorMessage(error, "用户详情加载失败");
   } finally {
-    if (requestId === loadRequestId.value && requestedUserId === props.userId) {
+    if (requestId === loadRequestId.value && requestedUserId === userId) {
       loading.value = false;
     }
   }
@@ -244,7 +239,7 @@ onMounted(() => {
 });
 
 watch(
-  () => props.userId,
+  () => userId,
   () => {
     void loadUser();
   },
