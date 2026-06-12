@@ -18,17 +18,12 @@ const router = createRouter({
       meta: { public: true },
     },
     {
-      path: "/select-entry",
-      name: "select-entry",
-      component: () => import("./views/auth/EntrySelect.vue"),
-    },
-    {
       path: "/supply",
       component: () => import("./layouts/SupplyLayout.vue"),
       children: [
         {
           path: "",
-          component: () => import("./views/supply/SupplyHome.vue"),
+          redirect: "/supply/admin",
         },
         {
           path: "sessions",
@@ -161,9 +156,9 @@ router.beforeEach(async (to) => {
   if (to.meta.public) {
     if (to.path === "/login" && auth.isAuthenticated) {
       const subj = auth.subject;
-      if (subj?.subject_scope === "tenant") return "/supply";
+      if (subj?.subject_scope === "tenant") return "/supply/admin";
       if (subj?.subject_scope === "platform") return "/platform";
-      return "/select-entry";
+      return "/supply/admin";
     }
     return true;
   }
@@ -177,20 +172,15 @@ router.beforeEach(async (to) => {
   }
 
   if (to.meta.scope === "platform" && identity.subjectScope !== "platform") {
-    return "/select-entry";
+    return "/supply";
   }
   if (to.path.startsWith("/supply") && identity.subjectScope !== "tenant") {
-    return "/select-entry";
+    return "/platform";
   }
 
   const requiredPermission = to.meta.permission as string | undefined;
   if (requiredPermission && !identity.hasPermission(requiredPermission)) {
     return "/supply";
-  }
-
-  if (to.path === "/select-entry") {
-    if (identity.subjectScope === "tenant") return "/supply";
-    if (identity.subjectScope === "platform") return "/platform";
   }
 
   return true;

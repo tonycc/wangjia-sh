@@ -1,8 +1,26 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { type Component, computed, ref, onMounted, onBeforeUnmount } from "vue";
 import { useRouter, useRoute } from "vue-router";
 import { useAuthStore } from "../stores/auth";
 import { useIdentityStore } from "../stores/identity";
+import {
+  DataAnalysis,
+  Picture,
+  Document,
+  User,
+  Brush,
+  Setting,
+  Box,
+  Folder,
+  PriceTag,
+  Grid,
+  ScaleToOriginal,
+  Money,
+  Key,
+  UserFilled,
+  Link,
+  Coin,
+} from "@element-plus/icons-vue";
 
 const router = useRouter();
 const route = useRoute();
@@ -18,45 +36,49 @@ interface MenuGroup {
 interface MenuItem {
   path: string;
   label: string;
-  icon?: string;
+  icon?: Component;
   permission?: string;
 }
 
 const menuGroups = ref<MenuGroup[]>([
   {
-    label: "运营管理",
+    label: "概览",
     collapsed: false,
     items: [
-      { path: "/supply/admin", label: "运营概览", icon: "📊", permission: "admin:read" },
-      { path: "/supply/admin/render-jobs", label: "渲染任务", icon: "🖼", permission: "admin:read" },
-      { path: "/supply/admin/leads", label: "线索管理", icon: "📋", permission: "admin:leads:write" },
-      { path: "/supply/admin/users", label: "用户管理", icon: "👥", permission: "admin:read" },
+      { path: "/supply/admin", label: "运营概览", icon: DataAnalysis, permission: "admin:read" },
     ],
   },
   {
-    label: "模板 & 配置",
+    label: "业务管理",
     collapsed: false,
     items: [
-      { path: "/supply/admin/style-templates", label: "风格模板", icon: "🎨", permission: "admin:config:write" },
-      { path: "/supply/admin/config", label: "运营配置", icon: "⚙️", permission: "admin:config:write" },
+      { path: "/supply/admin/render-jobs", label: "渲染任务", icon: Picture, permission: "admin:read" },
+      { path: "/supply/quote/list", label: "报价管理", icon: Coin, permission: "quote:read" },
+      { path: "/supply/admin/leads", label: "线索管理", icon: Document, permission: "admin:leads:write" },
+      { path: "/supply/admin/users", label: "用户管理", icon: User, permission: "admin:read" },
     ],
   },
   {
-    label: "供应链",
+    label: "材料管理",
     collapsed: false,
     items: [
-      { path: "/supply", label: "工作台", icon: "🏠" },
-      { path: "/supply/materials/list", label: "材料库", icon: "📦", permission: "material:read" },
-      { path: "/supply/materials/categories", label: "类目管理", icon: "📂", permission: "material:write" },
-      { path: "/supply/materials/brands", label: "品牌管理", icon: "🏷", permission: "material:write" },
-      { path: "/supply/materials/products", label: "产品管理", icon: "🧱", permission: "material:write" },
-      { path: "/supply/materials/skus", label: "SKU 管理", icon: "📐", permission: "material:write" },
-      { path: "/supply/materials/price-lists", label: "价格表", icon: "💰", permission: "material:price:write" },
-      { path: "/supply/roles", label: "角色管理", icon: "🔑", permission: "tenant:role:manage" },
-      { path: "/supply/members", label: "成员授权", icon: "👤", permission: "tenant:member:manage" },
-      { path: "/supply/members/sessions", label: "成员会话", icon: "🔗", permission: "tenant:member:manage" },
-      { path: "/supply/quote/list", label: "报价管理", icon: "💵", permission: "quote:read" },
-      { path: "/supply/sessions", label: "我的会话", icon: "📄" },
+      { path: "/supply/materials/list", label: "材料库", icon: Box, permission: "material:read" },
+      { path: "/supply/materials/categories", label: "类目管理", icon: Folder, permission: "material:write" },
+      { path: "/supply/materials/brands", label: "品牌管理", icon: PriceTag, permission: "material:write" },
+      { path: "/supply/materials/products", label: "产品管理", icon: Grid, permission: "material:write" },
+      { path: "/supply/materials/skus", label: "SKU 管理", icon: ScaleToOriginal, permission: "material:write" },
+      { path: "/supply/materials/price-lists", label: "价格表", icon: Money, permission: "material:price:write" },
+    ],
+  },
+  {
+    label: "系统设置",
+    collapsed: false,
+    items: [
+      { path: "/supply/admin/style-templates", label: "风格模板", icon: Brush, permission: "admin:config:write" },
+      { path: "/supply/admin/config", label: "运营配置", icon: Setting, permission: "admin:config:write" },
+      { path: "/supply/roles", label: "角色管理", icon: Key, permission: "tenant:role:manage" },
+      { path: "/supply/members", label: "成员管理", icon: UserFilled, permission: "tenant:member:manage" },
+      { path: "/supply/members/sessions", label: "成员会话", icon: Link, permission: "tenant:member:manage" },
     ],
   },
 ]);
@@ -73,14 +95,15 @@ function hasVisibleItems(group: MenuGroup): boolean {
 
 const activePath = computed(() => {
   const p = route.path;
-  // Match admin/config sub-routes to /supply/admin/config
-  if (p.startsWith("/supply/admin/config")) return "/supply/admin/config";
+  let best = "";
   for (const group of menuGroups.value) {
     for (const item of group.items) {
-      if (item.path !== "/supply" && p.startsWith(item.path)) return item.path;
+      if (p.startsWith(item.path) && item.path.length > best.length) {
+        best = item.path;
+      }
     }
   }
-  return p === "/supply" ? p : "/supply";
+  return best || "/supply/admin";
 });
 
 async function handleLogout() {
@@ -93,6 +116,21 @@ const username = computed(
 );
 
 const userInitial = computed(() => username.value.charAt(0).toUpperCase());
+
+const userMenuOpen = ref(false);
+function toggleUserMenu() {
+  userMenuOpen.value = !userMenuOpen.value;
+}
+function closeUserMenu() {
+  userMenuOpen.value = false;
+}
+
+function onDocClick(e: MouseEvent) {
+  const el = (e.target as HTMLElement).closest?.(".header-user-menu");
+  if (!el) userMenuOpen.value = false;
+}
+onMounted(() => document.addEventListener("click", onDocClick));
+onBeforeUnmount(() => document.removeEventListener("click", onDocClick));
 </script>
 
 <template>
@@ -124,7 +162,7 @@ const userInitial = computed(() => username.value.charAt(0).toUpperCase());
                   class="nav-item"
                   :class="{ active: activePath === item.path }"
                 >
-                  <span v-if="item.icon" class="nav-icon">{{ item.icon }}</span>
+                  <component :is="item.icon" v-if="item.icon" class="nav-icon" />
                   {{ item.label }}
                 </router-link>
               </template>
@@ -133,22 +171,32 @@ const userInitial = computed(() => username.value.charAt(0).toUpperCase());
         </template>
       </div>
 
-      <div class="sidebar-footer">
-        <div class="sidebar-user">
-          <div class="user-avatar">{{ userInitial }}</div>
-          <div class="user-info">
-            <span class="user-name">{{ username }}</span>
-            <span class="user-tenant">{{ identity.tenant?.name }}</span>
-          </div>
-        </div>
-        <button class="logout-btn" @click="handleLogout">退出登录</button>
-      </div>
     </el-aside>
 
     <el-container>
       <el-header class="supply-header" height="56px">
         <div class="header-left">
           <span class="header-title">{{ route.meta.title || '' }}</span>
+        </div>
+        <div class="header-right">
+          <div class="header-user-menu">
+            <button class="header-user-btn" @click="toggleUserMenu">
+              <div class="user-avatar">{{ userInitial }}</div>
+              <span class="user-name">{{ username }}</span>
+              <svg class="dropdown-arrow" :class="{ open: userMenuOpen }" width="12" height="12" viewBox="0 0 12 12">
+                <path d="M3 5L6 8L9 5" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+              </svg>
+            </button>
+            <div v-if="userMenuOpen" class="user-dropdown">
+              <div class="dropdown-user-info">
+                <span class="dropdown-name">{{ username }}</span>
+                <span class="dropdown-tenant">{{ identity.tenant?.name }}</span>
+              </div>
+              <div class="dropdown-divider"></div>
+              <button class="dropdown-item" @click="closeUserMenu(); router.push('/supply/sessions')">我的会话</button>
+              <button class="dropdown-item logout" @click="handleLogout">退出登录</button>
+            </div>
+          </div>
         </div>
       </el-header>
       <el-main class="supply-main">
@@ -249,9 +297,8 @@ const userInitial = computed(() => username.value.charAt(0).toUpperCase());
 }
 
 .nav-icon {
-  font-size: 14px;
-  width: 20px;
-  text-align: center;
+  width: 18px;
+  height: 18px;
   flex-shrink: 0;
 }
 .nav-item:hover {
@@ -268,17 +315,41 @@ const userInitial = computed(() => username.value.charAt(0).toUpperCase());
   font-weight: 500;
 }
 
-/* ---- Footer ---- */
-.sidebar-footer {
-  padding: 12px 16px;
-  border-top: 1px solid #F3F4F6;
-}
-.sidebar-user {
+/* ---- Header ---- */
+.supply-header {
+  background: var(--color-bg-base);
+  border-bottom: 1px solid var(--color-border);
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
+  justify-content: space-between;
+  padding: 0 28px;
+  position: sticky;
+  top: 0;
+  z-index: 10;
 }
+.header-left { display: flex; align-items: center; gap: 8px; }
+.header-title {
+  font-size: var(--font-size-heading);
+  font-weight: var(--font-weight-heading);
+  color: var(--color-text-heading);
+}
+.header-right { display: flex; align-items: center; }
+
+/* ---- User Menu ---- */
+.header-user-menu { position: relative; }
+.header-user-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+  color: var(--color-text-secondary);
+  transition: background 0.1s;
+}
+.header-user-btn:hover { background: var(--color-bg-subtle); }
 .user-avatar {
   width: 28px;
   height: 28px;
@@ -292,53 +363,69 @@ const userInitial = computed(() => username.value.charAt(0).toUpperCase());
   font-weight: 600;
   flex-shrink: 0;
 }
-.user-info {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.user-name {
+.header-user-btn .user-name {
   font-size: 13px;
   color: var(--color-text-primary);
+  max-width: 120px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.user-tenant {
+.dropdown-arrow {
+  color: var(--color-text-muted);
+  transition: transform 0.15s;
+}
+.dropdown-arrow.open { transform: rotate(180deg); }
+
+.user-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 180px;
+  background: var(--color-bg-base);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+  padding: 4px 0;
+  z-index: 100;
+}
+.dropdown-user-info {
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dropdown-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+}
+.dropdown-tenant {
   font-size: 11px;
   color: var(--color-text-muted);
 }
-.logout-btn {
-  background: none;
+.dropdown-divider {
+  height: 1px;
+  background: var(--color-border);
+  margin: 4px 0;
+}
+.dropdown-item {
+  display: block;
+  width: 100%;
+  padding: 8px 14px;
   border: none;
-  padding: 0;
-  font-size: 12px;
-  color: var(--color-text-muted);
+  background: none;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  text-align: left;
   cursor: pointer;
 }
-.logout-btn:hover { color: var(--color-text-primary); }
-.logout-btn:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
+.dropdown-item:hover {
+  background: var(--color-bg-subtle);
+  color: var(--color-text-primary);
 }
-
-/* ---- Header ---- */
-.supply-header {
-  background: var(--color-bg-base);
-  border-bottom: 1px solid var(--color-border);
-  display: flex;
-  align-items: center;
-  padding: 0 28px;
-  position: sticky;
-  top: 0;
-  z-index: 10;
-}
-.header-left { display: flex; align-items: center; gap: 8px; }
-.header-title {
-  font-size: var(--font-size-heading);
-  font-weight: var(--font-weight-heading);
-  color: var(--color-text-heading);
-}
+.dropdown-item.logout { color: #EF4444; }
+.dropdown-item.logout:hover { background: #FEF2F2; color: #DC2626; }
 
 /* ---- Main ---- */
 .supply-main {
