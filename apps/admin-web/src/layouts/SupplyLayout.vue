@@ -18,6 +18,7 @@ interface MenuGroup {
 interface MenuItem {
   path: string;
   label: string;
+  icon?: string;
   permission?: string;
 }
 
@@ -26,36 +27,36 @@ const menuGroups = ref<MenuGroup[]>([
     label: "运营管理",
     collapsed: false,
     items: [
-      { path: "/supply/admin", label: "运营概览", permission: "admin:read" },
-      { path: "/supply/admin/render-jobs", label: "渲染任务", permission: "admin:read" },
-      { path: "/supply/admin/leads", label: "线索管理", permission: "admin:leads:write" },
-      { path: "/supply/admin/users", label: "用户管理", permission: "admin:read" },
+      { path: "/supply/admin", label: "运营概览", icon: "📊", permission: "admin:read" },
+      { path: "/supply/admin/render-jobs", label: "渲染任务", icon: "🖼", permission: "admin:read" },
+      { path: "/supply/admin/leads", label: "线索管理", icon: "📋", permission: "admin:leads:write" },
+      { path: "/supply/admin/users", label: "用户管理", icon: "👥", permission: "admin:read" },
     ],
   },
   {
     label: "模板 & 配置",
     collapsed: false,
     items: [
-      { path: "/supply/admin/style-templates", label: "风格模板", permission: "admin:config:write" },
-      { path: "/supply/admin/config", label: "运营配置", permission: "admin:config:write" },
+      { path: "/supply/admin/style-templates", label: "风格模板", icon: "🎨", permission: "admin:config:write" },
+      { path: "/supply/admin/config", label: "运营配置", icon: "⚙️", permission: "admin:config:write" },
     ],
   },
   {
     label: "供应链",
     collapsed: false,
     items: [
-      { path: "/supply", label: "工作台" },
-      { path: "/supply/materials/list", label: "材料库", permission: "material:read" },
-      { path: "/supply/materials/categories", label: "类目管理", permission: "material:write" },
-      { path: "/supply/materials/brands", label: "品牌管理", permission: "material:write" },
-      { path: "/supply/materials/products", label: "产品管理", permission: "material:write" },
-      { path: "/supply/materials/skus", label: "SKU 管理", permission: "material:write" },
-      { path: "/supply/materials/price-lists", label: "价格表", permission: "material:price:write" },
-      { path: "/supply/roles", label: "角色管理", permission: "tenant:role:manage" },
-      { path: "/supply/members", label: "成员授权", permission: "tenant:member:manage" },
-      { path: "/supply/members/sessions", label: "成员会话", permission: "tenant:member:manage" },
-      { path: "/supply/quote/list", label: "报价管理", permission: "quote:read" },
-      { path: "/supply/sessions", label: "我的会话" },
+      { path: "/supply", label: "工作台", icon: "🏠" },
+      { path: "/supply/materials/list", label: "材料库", icon: "📦", permission: "material:read" },
+      { path: "/supply/materials/categories", label: "类目管理", icon: "📂", permission: "material:write" },
+      { path: "/supply/materials/brands", label: "品牌管理", icon: "🏷", permission: "material:write" },
+      { path: "/supply/materials/products", label: "产品管理", icon: "🧱", permission: "material:write" },
+      { path: "/supply/materials/skus", label: "SKU 管理", icon: "📐", permission: "material:write" },
+      { path: "/supply/materials/price-lists", label: "价格表", icon: "💰", permission: "material:price:write" },
+      { path: "/supply/roles", label: "角色管理", icon: "🔑", permission: "tenant:role:manage" },
+      { path: "/supply/members", label: "成员授权", icon: "👤", permission: "tenant:member:manage" },
+      { path: "/supply/members/sessions", label: "成员会话", icon: "🔗", permission: "tenant:member:manage" },
+      { path: "/supply/quote/list", label: "报价管理", icon: "💵", permission: "quote:read" },
+      { path: "/supply/sessions", label: "我的会话", icon: "📄" },
     ],
   },
 ]);
@@ -123,6 +124,7 @@ const userInitial = computed(() => username.value.charAt(0).toUpperCase());
                   class="nav-item"
                   :class="{ active: activePath === item.path }"
                 >
+                  <span v-if="item.icon" class="nav-icon">{{ item.icon }}</span>
                   {{ item.label }}
                 </router-link>
               </template>
@@ -170,10 +172,11 @@ const userInitial = computed(() => username.value.charAt(0).toUpperCase());
 }
 
 .sidebar-brand {
-  padding: 20px 18px;
+  padding: 16px 20px;
   display: flex;
   align-items: center;
   gap: 10px;
+  border-bottom: 1px solid #F3F4F6;
 }
 
 .brand-logo {
@@ -200,7 +203,7 @@ const userInitial = computed(() => username.value.charAt(0).toUpperCase());
 .sidebar-nav {
   flex: 1;
   overflow-y: auto;
-  padding: 8px 10px;
+  padding: 12px 0;
 }
 
 .nav-group { margin-bottom: 4px; }
@@ -210,16 +213,15 @@ const userInitial = computed(() => username.value.charAt(0).toUpperCase());
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  padding: 6px 10px;
+  padding: 8px 20px 4px;
   border: none;
   background: none;
   color: var(--color-text-muted);
   font-size: var(--font-size-badge);
-  font-weight: 500;
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.5px;
   cursor: pointer;
-  border-radius: 6px;
 }
 .nav-group-label:hover { color: var(--color-text-secondary); }
 .nav-group-label:focus-visible {
@@ -232,16 +234,25 @@ const userInitial = computed(() => username.value.charAt(0).toUpperCase());
   transition: transform 0.15s;
   flex-shrink: 0;
 }
-.nav-group-chevron.rotated { transform: rotate(-90deg); }
+.nav-group-chevron.rotated { transform: rotate(90deg); }
 
 .nav-item {
   display: flex;
   align-items: center;
-  padding: 7px 10px;
+  gap: 10px;
+  padding: 7px 20px;
+  margin: 1px 8px;
   border-radius: 6px;
   font-size: var(--font-size-body);
   color: var(--color-text-secondary);
   transition: background 0.1s, color 0.1s;
+}
+
+.nav-icon {
+  font-size: 14px;
+  width: 20px;
+  text-align: center;
+  flex-shrink: 0;
 }
 .nav-item:hover {
   background: var(--color-bg-subtle);
@@ -254,12 +265,13 @@ const userInitial = computed(() => username.value.charAt(0).toUpperCase());
 .nav-item.active {
   background: var(--color-primary-light);
   color: var(--color-primary);
+  font-weight: 500;
 }
 
 /* ---- Footer ---- */
 .sidebar-footer {
-  padding: 14px 16px;
-  border-top: 1px solid var(--color-border);
+  padding: 12px 16px;
+  border-top: 1px solid #F3F4F6;
 }
 .sidebar-user {
   display: flex;
