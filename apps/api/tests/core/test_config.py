@@ -38,3 +38,31 @@ def test_kujiale_mock_remains_available_until_real_integration_exists() -> None:
     settings = Settings(kujiale_mode="mock")
 
     assert settings.kujiale_mode == "mock"
+
+
+class TestProductionSecretValidation:
+    def test_production_rejects_default_jwt_secret(self) -> None:
+        with pytest.raises(ValidationError, match="jwt_secret_key"):
+            Settings(
+                environment="production",
+                phone_hash_secret="real-secret",
+            )
+
+    def test_production_rejects_default_phone_hash_secret(self) -> None:
+        with pytest.raises(ValidationError, match="phone_hash_secret"):
+            Settings(
+                environment="production",
+                jwt_secret_key="real-jwt-secret",
+            )
+
+    def test_production_accepts_explicit_secrets(self) -> None:
+        settings = Settings(
+            environment="production",
+            jwt_secret_key="real-jwt-secret-at-least-32-chars-long",
+            phone_hash_secret="real-phone-hash-secret",
+        )
+        assert settings.environment == "production"
+
+    def test_local_allows_default_secrets(self) -> None:
+        settings = Settings(environment="local")
+        assert settings.jwt_secret_key == "local-dev-jwt-secret-change-in-production"

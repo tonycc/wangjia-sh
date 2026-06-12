@@ -1,14 +1,18 @@
+from contextlib import asynccontextmanager
 from time import perf_counter
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
 
 from app.core.config import get_settings
 from app.core.logging import bind_trace_id, log_event, new_trace_id, reset_trace_id
 from app.core.metrics import get_metrics_snapshot, record_http_request
+from app.db.session import SessionLocal
 from app.domains.floorplans.router import router as floorplans_router
 from app.domains.identity.router import router as identity_router
+from app.domains.identity.seed import seed_identity
 from app.domains.leads.router import router as leads_router
 from app.domains.material.router import router as material_router
 from app.domains.quotas.router import router as quotas_router
@@ -18,9 +22,28 @@ from app.domains.styles.router import router as styles_router
 from app.domains.users.router import router as users_router
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    settings = get_settings()
+    db = SessionLocal()
+    try:
+        seed_identity(db, environment=settings.environment)
+    finally:
+        db.close()
+    yield
+
+
 def create_app() -> FastAPI:
-    get_settings()
-    app = FastAPI(title="AI Interior Rendering API", version="0.1.0")
+    settings = get_settings()
+    app = FastAPI(title="AI Interior Rendering API", version="0.1.0", lifespan=lifespan)
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[o.strip() for o in settings.cors_allowed_origins.split(",") if o.strip()],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
     @app.middleware("http")
     async def trace_id_middleware(request: Request, call_next) -> Response:

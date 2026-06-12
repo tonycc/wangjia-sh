@@ -1,7 +1,13 @@
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_INSECURE_DEFAULTS = {
+    "jwt_secret_key": "local-dev-jwt-secret-change-in-production",
+    "phone_hash_secret": "local-phone-hash-secret",
+}
 
 
 class Settings(BaseSettings):
@@ -40,8 +46,21 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     jwt_access_token_expire_minutes: int = 15
     jwt_refresh_token_expire_days: int = 30
+    cors_allowed_origins: str = "http://localhost:5173,http://localhost:5174"
 
     model_config = SettingsConfigDict(env_prefix="AI_INTERIOR_", env_file=".env")
+
+    @model_validator(mode="after")
+    def _reject_insecure_defaults_in_production(self) -> "Settings":
+        if self.environment != "production":
+            return self
+        bad = [k for k, v in _INSECURE_DEFAULTS.items() if getattr(self, k) == v]
+        if bad:
+            raise ValueError(
+                f"Production requires explicit secrets for: {', '.join(bad)}. "
+                f"Set them via environment variables (AI_INTERIOR_ prefix)."
+            )
+        return self
 
 
 @lru_cache
