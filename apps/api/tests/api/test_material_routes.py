@@ -32,7 +32,6 @@ def _make_subject(*, permissions: list[str] | None = None) -> CurrentSubject:
     defaults = [
         "material:read",
         "material:write",
-        "material:price:write",
     ]
     return CurrentSubject(
         identity_user_id="test-user-id",
@@ -150,8 +149,6 @@ class TestSearchMaterialsRoute:
                 "category_id": "some-cat-id",
                 "brand_id": "some-brand-id",
                 "status": "active",
-                "min_price": 0,
-                "max_price": 1000,
             },
         )
         assert response.status_code == 200
@@ -497,85 +494,6 @@ class TestMaterialDetailRoute:
 
 # ===================================================================
 # Price List Routes
-# ===================================================================
-class TestPriceListRoutes:
-    def test_list_price_lists_returns_200(self, client: TestClient):
-        response = client.get("/api/v1/supply/price-lists")
-        assert response.status_code == 200
-        assert isinstance(response.json(), list)
-
-    def test_create_price_list_returns_201(self, client: TestClient):
-        response = client.post(
-            "/api/v1/supply/price-lists",
-            json={
-                "code": "API-PL-1",
-                "name": "API Price List 1",
-                "effective_from": "2026-01-01",
-            },
-        )
-        assert response.status_code == 201
-        data = response.json()
-        assert data["code"] == "API-PL-1"
-        assert data["status"] == "draft"
-
-    def test_create_price_list_duplicate_returns_409(self, client: TestClient):
-        payload = {
-            "code": "API-PL-DUP",
-            "name": "Duplicate",
-            "effective_from": "2026-01-01",
-        }
-        client.post("/api/v1/supply/price-lists", json=payload)
-        response = client.post("/api/v1/supply/price-lists", json=payload)
-        assert response.status_code == 409
-
-    def test_get_price_list_returns_404_for_unknown(self, client: TestClient):
-        response = client.get(
-            "/api/v1/supply/price-lists/nonexistent-id"
-        )
-        assert response.status_code == 404
-
-    def test_publish_price_list_returns_200(self, client: TestClient):
-        create_resp = client.post(
-            "/api/v1/supply/price-lists",
-            json={
-                "code": "API-PL-PUB",
-                "name": "To Publish",
-                "effective_from": "2026-01-01",
-            },
-        )
-        pl_id = create_resp.json()["id"]
-        response = client.post(
-            f"/api/v1/supply/price-lists/{pl_id}/publish"
-        )
-        assert response.status_code == 200
-        assert response.json()["status"] == "published"
-
-    def test_archive_price_list_returns_200(self, client: TestClient):
-        create_resp = client.post(
-            "/api/v1/supply/price-lists",
-            json={
-                "code": "API-PL-ARCH",
-                "name": "To Archive",
-                "effective_from": "2026-01-01",
-            },
-        )
-        pl_id = create_resp.json()["id"]
-        client.post(f"/api/v1/supply/price-lists/{pl_id}/publish")
-        response = client.post(
-            f"/api/v1/supply/price-lists/{pl_id}/archive"
-        )
-        assert response.status_code == 200
-        assert response.json()["status"] == "archived"
-
-    def test_list_price_lists_with_status_filter(self, client: TestClient):
-        response = client.get(
-            "/api/v1/supply/price-lists", params={"status": "draft"}
-        )
-        assert response.status_code == 200
-        for pl in response.json():
-            assert pl["status"] == "draft"
-
-
 # ===================================================================
 # Auth / Unauthenticated Tests
 # ===================================================================

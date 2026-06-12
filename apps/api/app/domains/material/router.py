@@ -14,8 +14,6 @@ from app.domains.material.errors import (
     CodeExistsError,
     MaterialInUseError,
     MaterialNotFoundError,
-    PriceListNotDraftError,
-    PriceListNotFoundError,
     ProductNotFoundError,
     SkuNotFoundError,
 )
@@ -29,11 +27,6 @@ from app.domains.material.schemas import (
     CategoryUpdate,
     MaterialDetailResponse,
     MaterialSearchResponse,
-    PriceListCreate,
-    PriceListItemCreate,
-    PriceListItemResponse,
-    PriceListResponse,
-    PriceListUpdate,
     ProductCreate,
     ProductResponse,
     ProductUpdate,
@@ -69,8 +62,6 @@ def search_materials(
     category_id: str | None = None,
     brand_id: str | None = None,
     status: str | None = None,
-    min_price: float | None = None,
-    max_price: float | None = None,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
 ) -> MaterialSearchResponse:
@@ -80,8 +71,6 @@ def search_materials(
         category_id=category_id,
         brand_id=brand_id,
         status=status,
-        min_price=min_price,
-        max_price=max_price,
         page=page,
         page_size=page_size,
     )
@@ -639,276 +628,4 @@ def get_material_detail(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "SKU_NOT_FOUND", "message": str(error)},
-        ) from error
-
-
-# ---------------------------------------------------------------------------
-# Price List
-# ---------------------------------------------------------------------------
-@router.get(
-    "/api/v1/supply/price-lists",
-    response_model=list[PriceListResponse],
-)
-def list_price_lists(
-    subject: Annotated[
-        CurrentSubject,
-        Depends(require_permission("material:read")),
-    ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
-    status_filter: str | None = Query(default=None, alias="status"),
-) -> list[PriceListResponse]:
-    return service.list_price_lists(
-        tenant_id=subject.tenant_id,
-        status=status_filter,
-    )
-
-
-@router.post(
-    "/api/v1/supply/price-lists",
-    response_model=PriceListResponse,
-    status_code=status.HTTP_201_CREATED,
-)
-def create_price_list(
-    data: PriceListCreate,
-    subject: Annotated[
-        CurrentSubject,
-        Depends(require_permission("material:price:write")),
-    ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
-    db: Annotated[Session, Depends(get_db_session)],
-) -> PriceListResponse:
-    try:
-        result = service.create_price_list(
-            subject.tenant_id, data, subject
-        )
-        db.commit()
-        return result
-    except CodeExistsError as error:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={"code": "CODE_EXISTS", "message": str(error)},
-        ) from error
-    except SkuNotFoundError as error:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={"code": "SKU_NOT_FOUND", "message": str(error)},
-        ) from error
-
-
-@router.get(
-    "/api/v1/supply/price-lists/{price_list_id}",
-    response_model=PriceListResponse,
-)
-def get_price_list(
-    price_list_id: str,
-    subject: Annotated[
-        CurrentSubject,
-        Depends(require_permission("material:read")),
-    ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
-) -> PriceListResponse:
-    try:
-        return service._get_price_list_with_items(
-            price_list_id, subject.tenant_id
-        )
-    except PriceListNotFoundError as error:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={
-                "code": "PRICE_LIST_NOT_FOUND",
-                "message": str(error),
-            },
-        ) from error
-
-
-@router.patch(
-    "/api/v1/supply/price-lists/{price_list_id}",
-    response_model=PriceListResponse,
-)
-def update_price_list(
-    price_list_id: str,
-    data: PriceListUpdate,
-    subject: Annotated[
-        CurrentSubject,
-        Depends(require_permission("material:price:write")),
-    ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
-    db: Annotated[Session, Depends(get_db_session)],
-) -> PriceListResponse:
-    try:
-        result = service.update_price_list(
-            subject.tenant_id, price_list_id, data, subject
-        )
-        db.commit()
-        return result
-    except PriceListNotFoundError as error:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={
-                "code": "PRICE_LIST_NOT_FOUND",
-                "message": str(error),
-            },
-        ) from error
-    except PriceListNotDraftError as error:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={
-                "code": "PRICE_LIST_NOT_DRAFT",
-                "message": str(error),
-            },
-        ) from error
-
-
-@router.post(
-    "/api/v1/supply/price-lists/{price_list_id}/publish",
-    response_model=PriceListResponse,
-)
-def publish_price_list(
-    price_list_id: str,
-    subject: Annotated[
-        CurrentSubject,
-        Depends(require_permission("material:price:write")),
-    ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
-    db: Annotated[Session, Depends(get_db_session)],
-) -> PriceListResponse:
-    try:
-        result = service.publish_price_list(
-            subject.tenant_id, price_list_id, subject
-        )
-        db.commit()
-        return result
-    except PriceListNotFoundError as error:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={
-                "code": "PRICE_LIST_NOT_FOUND",
-                "message": str(error),
-            },
-        ) from error
-    except PriceListNotDraftError as error:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={
-                "code": "PRICE_LIST_NOT_DRAFT",
-                "message": str(error),
-            },
-        ) from error
-
-
-@router.post(
-    "/api/v1/supply/price-lists/{price_list_id}/archive",
-    response_model=PriceListResponse,
-)
-def archive_price_list(
-    price_list_id: str,
-    subject: Annotated[
-        CurrentSubject,
-        Depends(require_permission("material:price:write")),
-    ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
-    db: Annotated[Session, Depends(get_db_session)],
-) -> PriceListResponse:
-    try:
-        result = service.archive_price_list(
-            subject.tenant_id, price_list_id, subject
-        )
-        db.commit()
-        return result
-    except PriceListNotFoundError as error:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={
-                "code": "PRICE_LIST_NOT_FOUND",
-                "message": str(error),
-            },
-        ) from error
-
-
-@router.post(
-    "/api/v1/supply/price-lists/{price_list_id}/items",
-    response_model=PriceListItemResponse,
-    status_code=status.HTTP_201_CREATED,
-)
-def add_price_list_item(
-    price_list_id: str,
-    data: PriceListItemCreate,
-    subject: Annotated[
-        CurrentSubject,
-        Depends(require_permission("material:price:write")),
-    ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
-    db: Annotated[Session, Depends(get_db_session)],
-) -> PriceListItemResponse:
-    try:
-        result = service.add_price_item(
-            subject.tenant_id, price_list_id, data, subject
-        )
-        db.commit()
-        return result
-    except PriceListNotFoundError as error:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={
-                "code": "PRICE_LIST_NOT_FOUND",
-                "message": str(error),
-            },
-        ) from error
-    except PriceListNotDraftError as error:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={
-                "code": "PRICE_LIST_NOT_DRAFT",
-                "message": str(error),
-            },
-        ) from error
-    except SkuNotFoundError as error:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={"code": "SKU_NOT_FOUND", "message": str(error)},
-        ) from error
-
-
-@router.delete(
-    "/api/v1/supply/price-lists/{price_list_id}/items/{item_id}",
-    status_code=status.HTTP_204_NO_CONTENT,
-)
-def remove_price_list_item(
-    price_list_id: str,
-    item_id: str,
-    subject: Annotated[
-        CurrentSubject,
-        Depends(require_permission("material:price:write")),
-    ],
-    service: Annotated[MaterialService, Depends(get_material_service)],
-    db: Annotated[Session, Depends(get_db_session)],
-) -> None:
-    try:
-        service.remove_price_item(
-            subject.tenant_id, price_list_id, item_id, subject
-        )
-        db.commit()
-    except PriceListNotFoundError as error:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={
-                "code": "PRICE_LIST_NOT_FOUND",
-                "message": str(error),
-            },
-        ) from error
-    except PriceListNotDraftError as error:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={
-                "code": "PRICE_LIST_NOT_DRAFT",
-                "message": str(error),
-            },
-        ) from error
-    except MaterialNotFoundError as error:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={
-                "code": "PRICE_ITEM_NOT_FOUND",
-                "message": str(error),
-            },
         ) from error

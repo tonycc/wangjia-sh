@@ -14,10 +14,6 @@ function categoryPathText(paths: { name: string }[]): string {
   return paths.map((p) => p.name).join(" / ") || "-";
 }
 
-function formatPrice(amount: string, currency: string): string {
-  return `${currency} ${amount}`;
-}
-
 function goBack() {
   router.push("/supply/materials/list");
 }
@@ -122,34 +118,6 @@ onMounted(async () => {
           <p class="category-path">{{ categoryPathText(store.currentSku.category_path) }}</p>
         </div>
 
-        <!-- Current Price -->
-        <div class="content-panel">
-          <h3 class="panel-title">当前价格</h3>
-          <div v-if="store.currentSku.current_price" class="current-price">
-            <span class="price-amount">
-              {{ formatPrice(store.currentSku.current_price.amount, store.currentSku.current_price.currency) }}
-            </span>
-          </div>
-          <p v-else class="muted">暂无生效价</p>
-        </div>
-
-        <!-- Price History -->
-        <div class="content-panel">
-          <h3 class="panel-title">价格历史</h3>
-          <el-table
-            v-if="store.currentSku.price_history.length > 0"
-            :data="store.currentSku.price_history"
-            style="width: 100%"
-          >
-            <el-table-column label="价格" width="160">
-              <template #default="{ row }">
-                {{ formatPrice(row.amount, row.currency) }}
-              </template>
-            </el-table-column>
-            <el-table-column prop="price_list_id" label="价目表 ID" width="200" />
-          </el-table>
-          <p v-else class="muted">暂无价格历史</p>
-        </div>
       </template>
 
       <div v-else-if="!store.detailLoading" class="content-panel">
@@ -189,11 +157,6 @@ onMounted(async () => {
 .category-path {
   font-size: 14px;
   color: #202722;
-}
-.current-price .price-amount {
-  font-size: 24px;
-  font-weight: 700;
-  color: #1f6f52;
 }
 .back-wrap {
   margin-top: 8px;

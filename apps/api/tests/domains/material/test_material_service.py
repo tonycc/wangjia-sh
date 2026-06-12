@@ -4,8 +4,6 @@ price-list lifecycle, and error handling.
 """
 
 from dataclasses import dataclass
-from datetime import date, timedelta
-from decimal import Decimal
 from uuid import uuid4
 
 import pytest
@@ -23,8 +21,6 @@ from app.domains.material.errors import (
     CategoryNotFoundError,
     CodeExistsError,
     MaterialInUseError,
-    PriceListNotDraftError,
-    PriceListNotFoundError,
     ProductNotFoundError,
     SkuNotFoundError,
 )
@@ -36,9 +32,6 @@ from app.domains.material.schemas import (
     BrandUpdate,
     CategoryCreate,
     CategoryUpdate,
-    PriceListCreate,
-    PriceListItemCreate,
-    PriceListUpdate,
     ProductCreate,
     ProductUpdate,
     SkuCreate,
@@ -485,307 +478,13 @@ class TestSkuCRUD:
         with pytest.raises(SkuNotFoundError):
             service._get_sku_or_raise("nonexistent", TENANT_ID)
 
-
-# ===================================================================
-# Price List Lifecycle
-# ===================================================================
-class TestPriceListLifecycle:
-    def test_create_draft_price_list(self, service: MaterialService):
-        data = PriceListCreate(
-            code="PL-DRAFT",
-            name="Draft Price List",
-            effective_from=date.today(),
-        )
-        result = service.create_price_list(TENANT_ID, data, _make_subject())
-        assert result.code == "PL-DRAFT"
-        assert result.status == "draft"
-        assert result.effective_from == date.today()
-
-    def test_create_price_list_with_items(self, service: MaterialService):
-        sku_id = _create_sku(service, "SKU-PL1", "SKU for PL")
-        data = PriceListCreate(
-            code="PL-WITH-ITEMS",
-            name="With Items",
-            effective_from=date.today(),
-            items=[PriceListItemCreate(sku_id=sku_id, unit_price=Decimal("99.99"))],
-        )
-        result = service.create_price_list(TENANT_ID, data, _make_subject())
-        assert len(result.items) == 1
-        assert result.items[0].unit_price == Decimal("99.99")
-        assert result.items[0].sku_id == sku_id
-
-    def test_create_price_list_invalid_sku(self, service: MaterialService):
-        data = PriceListCreate(
-            code="PL-BAD-SKU",
-            name="Bad SKU",
-            effective_from=date.today(),
-            items=[
-                PriceListItemCreate(
-                    sku_id="nonexistent", unit_price=Decimal("10.00")
-                )
-            ],
-        )
+    def test_sku_not_found(self, service: MaterialService):
         with pytest.raises(SkuNotFoundError):
-            service.create_price_list(TENANT_ID, data, _make_subject())
+            service._get_sku_or_raise("nonexistent", TENANT_ID)
 
-    def test_create_price_list_duplicate_code(self, service: MaterialService):
-        data = PriceListCreate(
-            code="DUP-PL", name="First", effective_from=date.today()
-        )
-        service.create_price_list(TENANT_ID, data, _make_subject())
-        with pytest.raises(CodeExistsError):
-            service.create_price_list(TENANT_ID, data, _make_subject())
-
-    def test_update_draft_price_list(self, service: MaterialService):
-        data = PriceListCreate(
-            code="PL-UPD", name="Original", effective_from=date.today()
-        )
-        pl = service.create_price_list(TENANT_ID, data, _make_subject())
-        upd = PriceListUpdate(
-            name="Updated PL", effective_to=date.today() + timedelta(days=30)
-        )
-        result = service.update_price_list(TENANT_ID, pl.id, upd, _make_subject())
-        assert result.name == "Updated PL"
-        assert result.effective_to == date.today() + timedelta(days=30)
-
-    def test_update_non_draft_price_list_fails(self, service: MaterialService):
-        data = PriceListCreate(
-            code="PL-PUB-UPD", name="Published", effective_from=date.today()
-        )
-        pl = service.create_price_list(TENANT_ID, data, _make_subject())
-        service.publish_price_list(TENANT_ID, pl.id, _make_subject())
-        upd = PriceListUpdate(name="Try Update")
-        with pytest.raises(PriceListNotDraftError):
-            service.update_price_list(TENANT_ID, pl.id, upd, _make_subject())
-
-    def test_publish_price_list(self, service: MaterialService):
-        data = PriceListCreate(
-            code="PL-PUB", name="To Publish", effective_from=date.today()
-        )
-        pl = service.create_price_list(TENANT_ID, data, _make_subject())
-        result = service.publish_price_list(TENANT_ID, pl.id, _make_subject())
-        assert result.status == "published"
-
-    def test_publish_non_draft_price_list_fails(self, service: MaterialService):
-        data = PriceListCreate(
-            code="PL-PUB2", name="Publish Twice", effective_from=date.today()
-        )
-        pl = service.create_price_list(TENANT_ID, data, _make_subject())
-        service.publish_price_list(TENANT_ID, pl.id, _make_subject())
-        with pytest.raises(PriceListNotDraftError):
-            service.publish_price_list(TENANT_ID, pl.id, _make_subject())
-
-    def test_archive_price_list(self, service: MaterialService):
-        data = PriceListCreate(
-            code="PL-ARCH", name="To Archive", effective_from=date.today()
-        )
-        pl = service.create_price_list(TENANT_ID, data, _make_subject())
-        service.publish_price_list(TENANT_ID, pl.id, _make_subject())
-        result = service.archive_price_list(TENANT_ID, pl.id, _make_subject())
-        assert result.status == "archived"
-
-    def test_list_price_lists(self, service: MaterialService):
-        data1 = PriceListCreate(
-            code="PL-L1", name="List 1", effective_from=date.today()
-        )
-        data2 = PriceListCreate(
-            code="PL-L2", name="List 2", effective_from=date.today()
-        )
-        service.create_price_list(TENANT_ID, data1, _make_subject())
-        service.create_price_list(TENANT_ID, data2, _make_subject())
-        result = service.list_price_lists(TENANT_ID)
-        assert len(result) == 2
-
-    def test_list_price_lists_filter_status(self, service: MaterialService):
-        data = PriceListCreate(
-            code="PL-STAT", name="Status Filter", effective_from=date.today()
-        )
-        service.create_price_list(TENANT_ID, data, _make_subject())
-        result = service.list_price_lists(TENANT_ID, status="draft")
-        assert all(pl.status == "draft" for pl in result)
-
-    def test_get_price_list_with_items(self, service: MaterialService):
-        data = PriceListCreate(
-            code="PL-GET", name="Get", effective_from=date.today()
-        )
-        pl = service.create_price_list(TENANT_ID, data, _make_subject())
-        result = service._get_price_list_with_items(pl.id, TENANT_ID)
-        assert result.id == pl.id
-
-    def test_price_list_not_found(self, service: MaterialService):
-        with pytest.raises(PriceListNotFoundError):
-            service._get_price_list_or_raise("nonexistent", TENANT_ID)
-
-
-# ===================================================================
-# Price List Items
-# ===================================================================
-class TestPriceListItems:
-    def test_add_item_to_draft(self, service: MaterialService):
-        pl_data = PriceListCreate(
-            code="PL-ADD-ITEM", name="Add Item", effective_from=date.today()
-        )
-        pl = service.create_price_list(TENANT_ID, pl_data, _make_subject())
-        sku_id = _create_sku(service, "SKU-ADD", "SKU Add")
-        from app.domains.material.schemas import PriceListItemCreate
-        result = service.add_price_item(
-            TENANT_ID,
-            pl.id,
-            PriceListItemCreate(sku_id=sku_id, unit_price=Decimal("50.00")),
-            _make_subject(),
-        )
-        assert result.sku_id == sku_id
-        assert result.unit_price == Decimal("50.00")
-
-    def test_remove_item_from_draft(self, service: MaterialService, db_session: Session):
-        sku_id = _create_sku(service, "SKU-REM", "SKU Remove")
-        data = PriceListCreate(
-            code="PL-REM-ITEM",
-            name="Remove Item",
-            effective_from=date.today(),
-            items=[PriceListItemCreate(sku_id=sku_id, unit_price=Decimal("25.00"))],
-        )
-        pl = service.create_price_list(TENANT_ID, data, _make_subject())
-        item_id = pl.items[0].id
-        service.remove_price_item(TENANT_ID, pl.id, item_id, _make_subject())
-        db_session.flush()
-
-        pl_after = service._get_price_list_with_items(pl.id, TENANT_ID)
-        assert len(pl_after.items) == 0
-
-    def test_add_item_to_non_draft_fails(self, service: MaterialService):
-        pl_data = PriceListCreate(
-            code="PL-NOADD", name="No Add", effective_from=date.today()
-        )
-        pl = service.create_price_list(TENANT_ID, pl_data, _make_subject())
-        service.publish_price_list(TENANT_ID, pl.id, _make_subject())
-        sku_id = _create_sku(service, "SKU-NOADD", "SKU")
-        from app.domains.material.schemas import PriceListItemCreate
-        with pytest.raises(PriceListNotDraftError):
-            service.add_price_item(
-                TENANT_ID,
-                pl.id,
-                PriceListItemCreate(sku_id=sku_id, unit_price=Decimal("1.00")),
-                _make_subject(),
-            )
-
-
-# ===================================================================
-# get_current_price
-# ===================================================================
-class TestGetCurrentPrice:
-    def test_returns_none_when_no_price(self, service: MaterialService):
-        sku_id = _create_sku(service, "SKU-NOPRICE", "No Price")
-        result = service.get_current_price(sku_id, TENANT_ID)
-        assert result is None
-
-    def test_returns_none_when_not_published(self, service: MaterialService):
-        sku_id = _create_sku(service, "SKU-DRAFT-PR", "Draft Price")
-        data = PriceListCreate(
-            code="PL-DRAFT-PR",
-            name="Draft Prices",
-            effective_from=date.today(),
-            items=[PriceListItemCreate(sku_id=sku_id, unit_price=Decimal("88.00"))],
-        )
-        service.create_price_list(TENANT_ID, data, _make_subject())
-        # Price list is still draft, so get_current_price returns None
-        result = service.get_current_price(sku_id, TENANT_ID)
-        assert result is None
-
-    def test_returns_price_when_published(self, service: MaterialService):
-        sku_id = _create_sku(service, "SKU-PUB-PR", "Published Price")
-        data = PriceListCreate(
-            code="PL-PUB-PR",
-            name="Published Prices",
-            effective_from=date.today(),
-            items=[PriceListItemCreate(sku_id=sku_id, unit_price=Decimal("123.45"))],
-        )
-        pl = service.create_price_list(TENANT_ID, data, _make_subject())
-        service.publish_price_list(TENANT_ID, pl.id, _make_subject())
-
-        result = service.get_current_price(sku_id, TENANT_ID)
-        assert result is not None
-        assert result[0] == Decimal("123.45")  # unit_price
-        assert result[1] == "CNY"  # currency
-        assert result[3] == pl.id  # price_list_id
-
-    def test_returns_none_when_expired(self, service: MaterialService):
-        sku_id = _create_sku(service, "SKU-EXP", "Expired")
-        data = PriceListCreate(
-            code="PL-EXP",
-            name="Expired List",
-            effective_from=date.today() - timedelta(days=30),
-            effective_to=date.today() - timedelta(days=1),
-            items=[PriceListItemCreate(sku_id=sku_id, unit_price=Decimal("50.00"))],
-        )
-        pl = service.create_price_list(TENANT_ID, data, _make_subject())
-        service.publish_price_list(TENANT_ID, pl.id, _make_subject())
-
-        result = service.get_current_price(sku_id, TENANT_ID)
-        assert result is None
-
-    def test_returns_latest_when_multiple(self, service: MaterialService):
-        sku_id = _create_sku(service, "SKU-MULTI", "Multiple Prices")
-        # Create two price lists, publish both
-        pl1_data = PriceListCreate(
-            code="PL-OLDER",
-            name="Older",
-            effective_from=date.today() - timedelta(days=10),
-            items=[PriceListItemCreate(sku_id=sku_id, unit_price=Decimal("10.00"))],
-        )
-        pl1 = service.create_price_list(TENANT_ID, pl1_data, _make_subject())
-        service.publish_price_list(TENANT_ID, pl1.id, _make_subject())
-
-        pl2_data = PriceListCreate(
-            code="PL-NEWER",
-            name="Newer",
-            effective_from=date.today(),
-            items=[PriceListItemCreate(sku_id=sku_id, unit_price=Decimal("20.00"))],
-        )
-        pl2 = service.create_price_list(TENANT_ID, pl2_data, _make_subject())
-        service.publish_price_list(TENANT_ID, pl2.id, _make_subject())
-
-        result = service.get_current_price(sku_id, TENANT_ID)
-        assert result is not None
-        # Should return the one from the newer (later effective_from) price list
-        assert result[0] == Decimal("20.00")
-
-    def test_same_effective_from_uses_created_at_tiebreaker(
-        self, service: MaterialService,
-    ):
-        sku_id = _create_sku(service, "SKU-TIE", "Tiebreaker")
-        today = date.today()
-        # Create two price lists with the same effective_from
-        pl1_data = PriceListCreate(
-            code="PL-FIRST",
-            name="First Created",
-            effective_from=today,
-            items=[PriceListItemCreate(sku_id=sku_id, unit_price=Decimal("15.00"))],
-        )
-        pl1 = service.create_price_list(TENANT_ID, pl1_data, _make_subject())
-        service.publish_price_list(TENANT_ID, pl1.id, _make_subject())
-
-        pl2_data = PriceListCreate(
-            code="PL-SECOND",
-            name="Second Created",
-            effective_from=today,
-            items=[PriceListItemCreate(sku_id=sku_id, unit_price=Decimal("25.00"))],
-        )
-        pl2 = service.create_price_list(TENANT_ID, pl2_data, _make_subject())
-        service.publish_price_list(TENANT_ID, pl2.id, _make_subject())
-
-        result = service.get_current_price(sku_id, TENANT_ID)
-        assert result is not None
-        # Same effective_from — should pick the one created later
-        assert result[0] == Decimal("25.00")
-
-
-# ===================================================================
-# Search
-# ===================================================================
 class TestSearchMaterials:
     def _setup_search_data(self, service: MaterialService):
-        """Create a full hierarchy: category -> brand -> product -> sku -> price."""
+        """Create a full hierarchy: category -> brand -> product -> sku."""
         cat_id = _create_cat(service, "SRCH-CAT", "Building Materials")
         brand_id = _create_brand(service, "SRCH-BR", "Acme Corp")
         prod_id = _create_product(service, "SRCH-PROD", "Cement")
@@ -841,35 +540,6 @@ class TestSearchMaterials:
         self._setup_search_data(service)
         result = service.search_materials(TENANT_ID, status="active")
         assert result.total >= 1
-
-    def test_search_filter_by_price_range(self, service: MaterialService):
-        sku_id, _, _ = self._setup_search_data(service)
-        # Create a published price for the SKU
-        pl_data = PriceListCreate(
-            code="PL-SRCH-PRICE",
-            name="Search Price",
-            effective_from=date.today(),
-            items=[PriceListItemCreate(sku_id=sku_id, unit_price=Decimal("150.00"))],
-        )
-        pl = service.create_price_list(TENANT_ID, pl_data, _make_subject())
-        service.publish_price_list(TENANT_ID, pl.id, _make_subject())
-
-        result = service.search_materials(TENANT_ID, min_price=100, max_price=200)
-        assert result.total >= 1
-
-    def test_search_price_range_no_match(self, service: MaterialService):
-        sku_id, _, _ = self._setup_search_data(service)
-        pl_data = PriceListCreate(
-            code="PL-NO-MATCH",
-            name="No Match",
-            effective_from=date.today(),
-            items=[PriceListItemCreate(sku_id=sku_id, unit_price=Decimal("10.00"))],
-        )
-        pl = service.create_price_list(TENANT_ID, pl_data, _make_subject())
-        service.publish_price_list(TENANT_ID, pl.id, _make_subject())
-
-        result = service.search_materials(TENANT_ID, min_price=500)
-        assert result.total == 0
 
     def test_search_pagination(self, service: MaterialService):
         """Create 5 SKUs and test pagination with page_size=2."""
@@ -954,10 +624,6 @@ class TestErrorMessages:
         err = SkuNotFoundError("sku-abc")
         assert "sku-abc" in str(err)
 
-    def test_price_list_not_found_message(self):
-        err = PriceListNotFoundError("pl-xyz")
-        assert "pl-xyz" in str(err)
-
     def test_code_exists_message(self):
         err = CodeExistsError("Category", "CAT001")
         assert "Category" in str(err)
@@ -967,10 +633,6 @@ class TestErrorMessages:
         err = MaterialInUseError("prod-1")
         assert "prod-1" in str(err)
 
-    def test_price_list_not_draft_message(self):
-        err = PriceListNotDraftError("pl-1", "published")
-        assert "pl-1" in str(err)
-        assert "published" in str(err)
 
 
 # ===================================================================

@@ -12,8 +12,6 @@ from app.domains.material.errors import (
     CodeExistsError,
     MaterialInUseError,
     MaterialNotFoundError,
-    PriceListNotDraftError,
-    PriceListNotFoundError,
     ProductNotFoundError,
     SkuNotFoundError,
 )
@@ -37,19 +35,13 @@ from app.domains.material.schemas import (
     DetailBrandInfo,
     DetailProductInfo,
     MaterialDetailResponse,
-    MaterialPriceInfo,
     MaterialSearchItem,
     MaterialSearchResponse,
-    PriceListCreate,
-    PriceListItemResponse,
-    PriceListResponse,
-    PriceListUpdate,
     ProductCreate,
     ProductResponse,
     ProductUpdate,
     SearchBrandInfo,
     SearchCategoryPathItem,
-    SearchPriceInfo,
     SearchProductInfo,
     SkuCreate,
     SkuResponse,
@@ -552,278 +544,6 @@ class MaterialService:
             updated_at=sku.updated_at,
         )
 
-    # ------------------------------------------------------------------
-    # Price List
-    # ------------------------------------------------------------------
-    def list_price_lists(
-        self,
-        tenant_id: str,
-        status: str | None = None,
-    ) -> list[PriceListResponse]:
-        stmt = select(MaterialPriceList).where(
-            MaterialPriceList.tenant_id == tenant_id,
-            MaterialPriceList.deleted_at.is_(None),
-        )
-        if status is not None:
-            stmt = stmt.where(MaterialPriceList.status == status)
-        stmt = stmt.order_by(desc(MaterialPriceList.effective_from))
-        price_lists = self.db_session.scalars(stmt).all()
-        return [
-            self._to_price_list_response(pl) for pl in price_lists
-        ]
-
-    def create_price_list(
-        self, tenant_id: str, data: PriceListCreate, subject
-    ) -> PriceListResponse:
-        self._check_code_unique(
-            MaterialPriceList, tenant_id, data.code, "PriceList"
-        )
-        price_list = MaterialPriceList(
-            id=str(uuid4()),
-            tenant_id=tenant_id,
-            code=data.code,
-            name=data.name,
-            effective_from=data.effective_from,
-            effective_to=data.effective_to,
-            status="draft",
-            created_by=subject.identity_user_id,
-            updated_by=subject.identity_user_id,
-        )
-        self.db_session.add(price_list)
-        self.db_session.flush()
-        # Create items
-        for item_data in data.items:
-            self._add_price_item(price_list.id, tenant_id, item_data)
-        self._audit.record_event(
-            **_make_audit_data(
-                subject,
-                "price_list.create",
-                "material_price_list",
-                price_list.id,
-            ),
-        )
-        return self._get_price_list_with_items(price_list.id, tenant_id)
-
-    def update_price_list(
-        self,
-        tenant_id: str,
-        price_list_id: str,
-        data: PriceListUpdate,
-        subject,
-    ) -> PriceListResponse:
-        pl = self._get_price_list_or_raise(price_list_id, tenant_id)
-        if pl.status != "draft":
-            raise PriceListNotDraftError(price_list_id, pl.status)
-        changes = data.model_dump(exclude_unset=True)
-        if not changes:
-            return self._get_price_list_with_items(price_list_id, tenant_id)
-        for field, value in changes.items():
-            setattr(pl, field, value)
-        pl.updated_by = subject.identity_user_id
-        pl.version += 1
-        self.db_session.flush()
-        self._audit.record_event(
-            **_make_audit_data(
-                subject,
-                "price_list.update",
-                "material_price_list",
-                pl.id,
-            ),
-        )
-        return self._get_price_list_with_items(price_list_id, tenant_id)
-
-    def publish_price_list(
-        self, tenant_id: str, price_list_id: str, subject
-    ) -> PriceListResponse:
-        pl = self._get_price_list_or_raise(price_list_id, tenant_id)
-        if pl.status != "draft":
-            raise PriceListNotDraftError(price_list_id, pl.status)
-        pl.status = "published"
-        pl.updated_by = subject.identity_user_id
-        pl.version += 1
-        self.db_session.flush()
-        self._outbox.write_event(
-            tenant_id=tenant_id,
-            event_type="material.price_list_published",
-            aggregate_id=pl.id,
-            payload={
-                "price_list_id": pl.id,
-                "code": pl.code,
-                "name": pl.name,
-                "effective_from": pl.effective_from.isoformat(),
-                "effective_to": pl.effective_to.isoformat()
-                if pl.effective_to
-                else None,
-            },
-        )
-        self._audit.record_event(
-            **_make_audit_data(
-                subject,
-                "price_list.publish",
-                "material_price_list",
-                pl.id,
-            ),
-        )
-        return self._get_price_list_with_items(price_list_id, tenant_id)
-
-    def archive_price_list(
-        self, tenant_id: str, price_list_id: str, subject
-    ) -> PriceListResponse:
-        pl = self._get_price_list_or_raise(price_list_id, tenant_id)
-        pl.status = "archived"
-        pl.updated_by = subject.identity_user_id
-        pl.version += 1
-        self.db_session.flush()
-        self._audit.record_event(
-            **_make_audit_data(
-                subject,
-                "price_list.archive",
-                "material_price_list",
-                pl.id,
-            ),
-        )
-        return self._get_price_list_with_items(price_list_id, tenant_id)
-
-    def _get_price_list_or_raise(
-        self, price_list_id: str, tenant_id: str
-    ) -> MaterialPriceList:
-        pl = self.db_session.scalar(
-            select(MaterialPriceList).where(
-                MaterialPriceList.id == price_list_id,
-                MaterialPriceList.tenant_id == tenant_id,
-                MaterialPriceList.deleted_at.is_(None),
-            )
-        )
-        if pl is None:
-            raise PriceListNotFoundError(price_list_id)
-        return pl
-
-    def _get_price_list_with_items(
-        self, price_list_id: str, tenant_id: str
-    ) -> PriceListResponse:
-        pl = self._get_price_list_or_raise(price_list_id, tenant_id)
-        items = self._list_price_items(price_list_id, tenant_id)
-        return PriceListResponse(
-            id=pl.id,
-            code=pl.code,
-            name=pl.name,
-            effective_from=pl.effective_from,
-            effective_to=pl.effective_to,
-            status=pl.status,
-            items=items,
-            created_at=pl.created_at,
-            updated_at=pl.updated_at,
-        )
-
-    def _add_price_item(
-        self, price_list_id: str, tenant_id: str, data
-    ) -> MaterialPriceListItem:
-        sku = self._get_sku_or_raise(data.sku_id, tenant_id)
-        item = MaterialPriceListItem(
-            id=str(uuid4()),
-            tenant_id=tenant_id,
-            price_list_id=price_list_id,
-            sku_id=sku.id,
-            unit_price=data.unit_price,
-            currency=data.currency or "CNY",
-            notes=data.notes,
-        )
-        self.db_session.add(item)
-        return item
-
-    def add_price_item(
-        self, tenant_id: str, price_list_id: str, data, subject
-    ) -> PriceListItemResponse:
-        pl = self._get_price_list_or_raise(price_list_id, tenant_id)
-        if pl.status != "draft":
-            raise PriceListNotDraftError(price_list_id, pl.status)
-        item = self._add_price_item(price_list_id, tenant_id, data)
-        self.db_session.flush()
-        self._audit.record_event(
-            **_make_audit_data(
-                subject,
-                "price_item.create",
-                "material_price_item",
-                item.id,
-            ),
-        )
-        return self._to_price_item_response(item)
-
-    def remove_price_item(
-        self, tenant_id: str, price_list_id: str, item_id: str, subject
-    ) -> None:
-        pl = self._get_price_list_or_raise(price_list_id, tenant_id)
-        if pl.status != "draft":
-            raise PriceListNotDraftError(price_list_id, pl.status)
-        item = self._get_price_item_or_raise(item_id, price_list_id, tenant_id)
-        self.db_session.delete(item)
-        self.db_session.flush()
-        self._audit.record_event(
-            **_make_audit_data(
-                subject,
-                "price_item.delete",
-                "material_price_item",
-                item.id,
-            ),
-        )
-
-    def _list_price_items(
-        self, price_list_id: str, tenant_id: str
-    ) -> list[PriceListItemResponse]:
-        items = self.db_session.scalars(
-            select(MaterialPriceListItem).where(
-                MaterialPriceListItem.price_list_id == price_list_id,
-                MaterialPriceListItem.tenant_id == tenant_id,
-            )
-        ).all()
-        return [self._to_price_item_response(i) for i in items]
-
-    def _get_price_item_or_raise(
-        self, item_id: str, price_list_id: str, tenant_id: str
-    ) -> MaterialPriceListItem:
-        item = self.db_session.scalar(
-            select(MaterialPriceListItem).where(
-                MaterialPriceListItem.id == item_id,
-                MaterialPriceListItem.price_list_id == price_list_id,
-                MaterialPriceListItem.tenant_id == tenant_id,
-            )
-        )
-        if item is None:
-            raise MaterialNotFoundError(item_id)
-        return item
-
-    def _to_price_item_response(
-        self, item: MaterialPriceListItem
-    ) -> PriceListItemResponse:
-        return PriceListItemResponse(
-            id=item.id,
-            price_list_id=item.price_list_id,
-            sku_id=item.sku_id,
-            unit_price=item.unit_price,
-            currency=item.currency,
-            notes=item.notes,
-            created_at=item.created_at,
-        )
-
-    def _to_price_list_response(
-        self, pl: MaterialPriceList
-    ) -> PriceListResponse:
-        items = self._list_price_items(pl.id, pl.tenant_id)
-        return PriceListResponse(
-            id=pl.id,
-            code=pl.code,
-            name=pl.name,
-            effective_from=pl.effective_from,
-            effective_to=pl.effective_to,
-            status=pl.status,
-            items=items,
-            created_at=pl.created_at,
-            updated_at=pl.updated_at,
-        )
-
-    # ------------------------------------------------------------------
-    # Search & Detail
-    # ------------------------------------------------------------------
     def search_materials(
         self,
         tenant_id: str,
@@ -831,8 +551,6 @@ class MaterialService:
         category_id: str | None = None,
         brand_id: str | None = None,
         status: str | None = None,
-        min_price: float | None = None,
-        max_price: float | None = None,
         page: int = 1,
         page_size: int = 20,
     ) -> MaterialSearchResponse:
@@ -884,42 +602,6 @@ class MaterialService:
         if status is not None:
             stmt = stmt.where(MaterialSku.status == status)
 
-        # Price range filter: correlated subquery for current effective price
-        if min_price is not None or max_price is not None:
-            today = date.today()
-            price_subq = (
-                select(MaterialPriceListItem.unit_price)
-                .select_from(MaterialPriceListItem)
-                .join(
-                    MaterialPriceList,
-                    MaterialPriceListItem.price_list_id
-                    == MaterialPriceList.id,
-                )
-                .where(
-                    MaterialPriceListItem.sku_id == MaterialSku.id,
-                    MaterialPriceListItem.tenant_id == tenant_id,
-                    MaterialPriceList.tenant_id == tenant_id,
-                    MaterialPriceList.status == "published",
-                    MaterialPriceList.effective_from <= today,
-                    MaterialPriceList.deleted_at.is_(None),
-                    or_(
-                        MaterialPriceList.effective_to.is_(None),
-                        MaterialPriceList.effective_to >= today,
-                    ),
-                )
-                .order_by(
-                    desc(MaterialPriceList.effective_from),
-                    desc(MaterialPriceList.created_at),
-                )
-                .limit(1)
-                .correlate(MaterialSku)
-                .scalar_subquery()
-            )
-            if min_price is not None:
-                stmt = stmt.where(price_subq >= min_price)
-            if max_price is not None:
-                stmt = stmt.where(price_subq <= max_price)
-
         # Count total
         count_stmt = stmt.with_only_columns(
             func.count(),
@@ -960,14 +642,6 @@ class MaterialService:
 
         items: list[MaterialSearchItem] = []
         for row in rows:
-            price_tuple = self.get_current_price(row.sku_id, tenant_id)
-            current_price = None
-            if price_tuple:
-                current_price = SearchPriceInfo(
-                    amount=price_tuple[0],
-                    currency=price_tuple[1],
-                    price_list_id=price_tuple[3],
-                )
             items.append(
                 MaterialSearchItem(
                     sku_id=row.sku_id,
@@ -985,7 +659,6 @@ class MaterialService:
                     category_path=_build_cat_path(row.category_id),
                     spec=row.spec,
                     unit=row.unit,
-                    current_price=current_price,
                     primary_image_url=None,
                     status=row.sku_status,
                 )
@@ -1009,52 +682,6 @@ class MaterialService:
         # Build category path
         category_path = self._build_category_path(category, tenant_id)
 
-        # Current price
-        price_tuple = self.get_current_price(sku_id, tenant_id)
-        current_price = None
-        if price_tuple:
-            current_price = MaterialPriceInfo(
-                amount=str(price_tuple[0]),
-                currency=price_tuple[1],
-                price_list_id=price_tuple[3],
-                price_list_name=price_tuple[4],
-                effective_from=price_tuple[2],
-                effective_to=price_tuple[5],
-            )
-
-        # Price history (all published prices for this SKU)
-        history_rows = self.db_session.execute(
-            select(
-                MaterialPriceListItem.unit_price,
-                MaterialPriceListItem.currency,
-                MaterialPriceList.effective_from,
-                MaterialPriceList.id,
-                MaterialPriceList.name,
-                MaterialPriceList.effective_to,
-            )
-            .join(
-                MaterialPriceList,
-                MaterialPriceList.id == MaterialPriceListItem.price_list_id,
-            )
-            .where(
-                MaterialPriceListItem.sku_id == sku_id,
-                MaterialPriceList.tenant_id == tenant_id,
-                MaterialPriceList.status == "published",
-            )
-            .order_by(MaterialPriceList.effective_from.desc())
-        ).all()
-        price_history = [
-            MaterialPriceInfo(
-                amount=str(r.unit_price),
-                currency=r.currency,
-                price_list_id=r.id,
-                price_list_name=r.name,
-                effective_from=r.effective_from,
-                effective_to=r.effective_to,
-            )
-            for r in history_rows
-        ]
-
         return MaterialDetailResponse(
             sku_id=sku.id,
             code=sku.code,
@@ -1074,8 +701,6 @@ class MaterialService:
                 code=brand.code,
             ),
             category_path=category_path,
-            current_price=current_price,
-            price_history=price_history,
         )
 
     def _build_category_path(

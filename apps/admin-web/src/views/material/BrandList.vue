@@ -84,14 +84,6 @@ onMounted(async () => {
 
 <template>
   <div class="brand-page">
-    <div class="ops-toolbar">
-      <div>
-        <h2 class="page-title">品牌管理</h2>
-        <p class="page-subtitle">管理材料品牌</p>
-      </div>
-      <el-button type="primary" @click="openCreate">新建品牌</el-button>
-    </div>
-
     <el-alert
       v-if="errorMsg"
       :title="errorMsg"
@@ -101,6 +93,9 @@ onMounted(async () => {
     />
 
     <div class="content-panel">
+      <div class="panel-actions">
+        <el-button type="primary" @click="openCreate">新建品牌</el-button>
+      </div>
       <el-table :data="store.brands" v-loading="store.brandsLoading" style="width: 100%">
         <el-table-column label="品牌编号" width="140">
           <template #default="{ row }">

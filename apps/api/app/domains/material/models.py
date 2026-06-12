@@ -108,3 +108,5 @@ class MaterialPriceListItem(TenantScopedBase):
         UniqueConstraint("price_list_id", "sku_id", name="uq_price_item_list_sku"),
         Index("ix_price_items_tenant_sku", "tenant_id", "sku_id"),
     )
+
+

@@ -197,7 +197,7 @@ const checks = [
     file: "src/styles.css",
     required: [
       ".ops-page",
-      ".ops-toolbar",
+      ".panel-actions",
       ".metric-card",
       ".content-panel",
     ],

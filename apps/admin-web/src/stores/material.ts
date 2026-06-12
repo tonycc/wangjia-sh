@@ -20,11 +20,6 @@ import {
   createSku,
   updateSku,
   deleteSku,
-  listPriceLists,
-  createPriceList,
-  updatePriceList,
-  publishPriceList,
-  archivePriceList,
   type MaterialSearchItem,
   type MaterialSearchParams,
   type MaterialDetailResponse,
@@ -32,7 +27,6 @@ import {
   type BrandItem,
   type ProductItem,
   type SkuItem,
-  type PriceList,
 } from "../api/material";
 
 export const useMaterialStore = defineStore("material", () => {
@@ -60,10 +54,6 @@ export const useMaterialStore = defineStore("material", () => {
   // SKUs
   const skus = ref<SkuItem[]>([]);
   const skusLoading = ref(false);
-
-  // Price Lists
-  const priceLists = ref<PriceList[]>([]);
-  const priceListsLoading = ref(false);
 
   const error = ref("");
 
@@ -207,39 +197,6 @@ export const useMaterialStore = defineStore("material", () => {
     await loadSkus();
   }
 
-  // ---- Price Lists ----
-  async function loadPriceLists(params?: Parameters<typeof listPriceLists>[0]) {
-    priceListsLoading.value = true;
-    try {
-      const resp = await listPriceLists(params);
-      priceLists.value = resp.price_lists;
-    } catch (err) {
-      error.value = getErrorMessage(err);
-    } finally {
-      priceListsLoading.value = false;
-    }
-  }
-
-  async function addPriceList(data: Parameters<typeof createPriceList>[0]) {
-    await createPriceList(data);
-    await loadPriceLists();
-  }
-
-  async function editPriceList(id: string, data: Parameters<typeof updatePriceList>[1]) {
-    await updatePriceList(id, data);
-    await loadPriceLists();
-  }
-
-  async function publishPrice(id: string) {
-    await publishPriceList(id);
-    await loadPriceLists();
-  }
-
-  async function archivePrice(id: string) {
-    await archivePriceList(id);
-    await loadPriceLists();
-  }
-
   function clearError() { error.value = ""; }
 
   return {
@@ -249,14 +206,12 @@ export const useMaterialStore = defineStore("material", () => {
     brands, brandsLoading,
     products, productsLoading,
     skus, skusLoading,
-    priceLists, priceListsLoading,
     error,
     search, loadDetail,
     loadCategories, addCategory, editCategory, removeCategory,
     loadBrands, addBrand, editBrand, removeBrand,
     loadProducts, addProduct, editProduct, removeProduct,
     loadSkus, addSku, editSku, removeSku,
-    loadPriceLists, addPriceList, editPriceList, publishPrice, archivePrice,
     clearError,
   };
 });

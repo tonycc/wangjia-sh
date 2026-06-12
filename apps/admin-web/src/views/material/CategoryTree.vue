@@ -113,14 +113,6 @@ onMounted(async () => {
 
 <template>
   <div class="category-page">
-    <div class="ops-toolbar">
-      <div>
-        <h2 class="page-title">类目管理</h2>
-        <p class="page-subtitle">管理材料类目层级结构</p>
-      </div>
-      <el-button type="primary" @click="openCreate()">新建类目</el-button>
-    </div>
-
     <el-alert
       v-if="errorMsg"
       :title="errorMsg"
@@ -130,6 +122,9 @@ onMounted(async () => {
     />
 
     <div class="content-panel">
+      <div class="panel-actions">
+        <el-button type="primary" @click="openCreate()">新建类目</el-button>
+      </div>
       <el-table
         :data="flattenTree(store.categoryTree)"
         v-loading="store.categoriesLoading"

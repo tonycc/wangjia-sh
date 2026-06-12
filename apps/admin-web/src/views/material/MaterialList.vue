@@ -11,8 +11,6 @@ const keyword = ref("");
 const categoryId = ref("");
 const brandId = ref("");
 const status = ref("");
-const minPrice = ref("");
-const maxPrice = ref("");
 const currentPage = ref(1);
 const pageSize = ref(20);
 
@@ -26,8 +24,6 @@ async function doSearch() {
       category_id: categoryId.value || undefined,
       brand_id: brandId.value || undefined,
       status: status.value || undefined,
-      min_price: minPrice.value || undefined,
-      max_price: maxPrice.value || undefined,
       page: currentPage.value,
       page_size: pageSize.value,
     });
@@ -41,8 +37,6 @@ function resetFilters() {
   categoryId.value = "";
   brandId.value = "";
   status.value = "";
-  minPrice.value = "";
-  maxPrice.value = "";
   currentPage.value = 1;
   doSearch();
 }
@@ -66,11 +60,6 @@ function categoryPathText(paths: { name: string }[]): string {
   return paths.map((p) => p.name).join(" / ") || "-";
 }
 
-function formatPrice(price: { amount: string; currency: string } | null): string {
-  if (!price) return "暂无生效价";
-  return `${price.currency} ${price.amount}`;
-}
-
 onMounted(() => {
   doSearch();
 });
@@ -78,13 +67,6 @@ onMounted(() => {
 
 <template>
   <div class="material-list-page">
-    <div class="ops-toolbar">
-      <div>
-        <h2 class="page-title">材料库</h2>
-        <p class="page-subtitle">管理全部 SKU 材料价格与属性</p>
-      </div>
-    </div>
-
     <el-alert
       v-if="errorMsg"
       :title="errorMsg"
@@ -131,20 +113,6 @@ onMounted(() => {
           <el-option label="停用" value="inactive" />
           <el-option label="草稿" value="draft" />
         </el-select>
-        <el-input
-          v-model="minPrice"
-          placeholder="最低价"
-          clearable
-          style="width: 120px"
-          @keyup.enter="doSearch"
-        />
-        <el-input
-          v-model="maxPrice"
-          placeholder="最高价"
-          clearable
-          style="width: 120px"
-          @keyup.enter="doSearch"
-        />
         <el-button type="primary" @click="doSearch">搜索</el-button>
         <el-button @click="resetFilters">重置</el-button>
       </div>
@@ -173,13 +141,6 @@ onMounted(() => {
           <template #default="{ row }">{{ row.spec || "-" }}</template>
         </el-table-column>
         <el-table-column prop="unit" label="单位" width="70" />
-        <el-table-column label="当前价格" width="140">
-          <template #default="{ row }">
-            <span :class="{ 'muted': !row.current_price }">
-              {{ formatPrice(row.current_price) }}
-            </span>
-          </template>
-        </el-table-column>
         <el-table-column label="状态" width="90">
           <template #default="{ row }">
             <el-tag v-if="row.status === 'active'" type="success" size="small">启用</el-tag>

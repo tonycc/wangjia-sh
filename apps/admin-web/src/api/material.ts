@@ -8,8 +8,6 @@ export interface MaterialSearchParams {
   category_id?: string;
   brand_id?: string;
   status?: string;
-  min_price?: string;
-  max_price?: string;
   page?: number;
   page_size?: number;
 }
@@ -17,12 +15,6 @@ export interface MaterialSearchParams {
 export interface CategoryPathItem {
   id: string;
   name: string;
-}
-
-export interface MaterialPriceInfo {
-  amount: string;
-  currency: string;
-  price_list_id: string;
 }
 
 export interface MaterialSearchItem {
@@ -34,7 +26,6 @@ export interface MaterialSearchItem {
   category_path: CategoryPathItem[];
   spec: string | null;
   unit: string;
-  current_price: MaterialPriceInfo | null;
   primary_image_url: string | null;
   status: string;
 }
@@ -54,8 +45,6 @@ export function searchMaterials(
     category_id: params.category_id || undefined,
     brand_id: params.brand_id || undefined,
     status: params.status || undefined,
-    min_price: params.min_price || undefined,
-    max_price: params.max_price || undefined,
     page: params.page?.toString() || undefined,
     page_size: params.page_size?.toString() || undefined,
   };
@@ -74,8 +63,6 @@ export interface MaterialDetailResponse {
   product: { id: string; name: string; code: string; status: string };
   brand: { id: string; name: string; code: string };
   category_path: CategoryPathItem[];
-  current_price: MaterialPriceInfo | null;
-  price_history: MaterialPriceInfo[];
 }
 
 export function getMaterialDetail(skuId: string): Promise<MaterialDetailResponse> {
@@ -104,7 +91,7 @@ export interface CategoryTreeResponse {
 
 export function listCategories(): Promise<CategoryTreeResponse> {
   return apiRequest<CategoryTreeResponse>({
-    method: "GET", path: "/api/v1/supply/materials/categories",
+    method: "GET", path: "/api/v1/supply/materials/categories/tree",
   });
 }
 
@@ -272,71 +259,5 @@ export function deleteSku(id: string): Promise<void> {
   return apiRequest<void>({
     method: "DELETE",
     path: `/api/v1/supply/materials/skus/${encodeURIComponent(id)}`,
-  });
-}
-
-// ---------------------------------------------------------------------------
-// Price Lists
-// ---------------------------------------------------------------------------
-export interface PriceListItem {
-  id: string;
-  sku_id: string;
-  unit_price: string;
-  currency: string;
-  notes: string | null;
-  sku_code?: string;
-  sku_name?: string;
-}
-
-export interface PriceList {
-  id: string;
-  code: string;
-  name: string;
-  effective_from: string;
-  effective_to: string | null;
-  status: string;
-  items: PriceListItem[];
-}
-
-export interface PriceListListResponse {
-  price_lists: PriceList[];
-}
-
-export function listPriceLists(
-  params?: { status?: string },
-): Promise<PriceListListResponse> {
-  return apiRequest<PriceListListResponse>({
-    method: "GET", path: "/api/v1/supply/price-lists", query: params as Record<string, string | undefined>,
-  });
-}
-
-export function createPriceList(body: {
-  code: string; name: string; effective_from: string; effective_to?: string; items?: { sku_id: string; unit_price: string; notes?: string }[];
-}): Promise<PriceList> {
-  return apiRequest<PriceList>({
-    body, method: "POST", path: "/api/v1/supply/price-lists",
-  });
-}
-
-export function updatePriceList(
-  id: string, body: { name?: string; effective_from?: string; effective_to?: string },
-): Promise<PriceList> {
-  return apiRequest<PriceList>({
-    body, method: "PATCH",
-    path: `/api/v1/supply/price-lists/${encodeURIComponent(id)}`,
-  });
-}
-
-export function publishPriceList(id: string): Promise<PriceList> {
-  return apiRequest<PriceList>({
-    method: "POST",
-    path: `/api/v1/supply/price-lists/${encodeURIComponent(id)}/publish`,
-  });
-}
-
-export function archivePriceList(id: string): Promise<PriceList> {
-  return apiRequest<PriceList>({
-    method: "POST",
-    path: `/api/v1/supply/price-lists/${encodeURIComponent(id)}/archive`,
   });
 }

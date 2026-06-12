@@ -93,14 +93,6 @@ onMounted(async () => {
 
 <template>
   <div class="sku-page">
-    <div class="ops-toolbar">
-      <div>
-        <h2 class="page-title">SKU 管理</h2>
-        <p class="page-subtitle">管理单个库存单位（SKU）</p>
-      </div>
-      <el-button type="primary" @click="openCreate">新建 SKU</el-button>
-    </div>
-
     <el-alert
       v-if="errorMsg"
       :title="errorMsg"
@@ -110,6 +102,9 @@ onMounted(async () => {
     />
 
     <div class="content-panel">
+      <div class="panel-actions">
+        <el-button type="primary" @click="openCreate">新建 SKU</el-button>
+      </div>
       <el-table :data="store.skus" v-loading="store.skusLoading" style="width: 100%">
         <el-table-column label="SKU 编号" width="140">
           <template #default="{ row }">

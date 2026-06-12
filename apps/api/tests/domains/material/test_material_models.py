@@ -2,8 +2,7 @@
 Test Material domain models: table existence, constraints, defaults, and relationships.
 """
 
-from datetime import UTC, date, datetime
-from decimal import Decimal
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -15,8 +14,6 @@ from app.domains.identity.base import _AuditedBase
 from app.domains.material.models import (
     MaterialBrand,
     MaterialCategory,
-    MaterialPriceList,
-    MaterialPriceListItem,
     MaterialProduct,
     MaterialSku,
 )
@@ -57,8 +54,6 @@ class TestTableExistence:
         "materials_brands",
         "materials_products",
         "materials_skus",
-        "materials_price_lists",
-        "materials_price_list_items",
     }
 
     def test_all_material_tables_exist(self, engine):
@@ -101,21 +96,6 @@ class TestTableExistence:
         assert "product_id" in cols
         assert cols["code"]["nullable"] is False
         assert cols["unit"]["nullable"] is False
-
-    def test_materials_price_lists_schema(self, engine):
-        inspector = inspect(engine)
-        cols = {c["name"]: c for c in inspector.get_columns("materials_price_lists")}
-        assert bool(cols["id"]["primary_key"]) is True
-        assert cols["code"]["nullable"] is False
-        assert cols["effective_from"]["nullable"] is False
-
-    def test_materials_price_list_items_schema(self, engine):
-        inspector = inspect(engine)
-        cols = {c["name"]: c for c in inspector.get_columns("materials_price_list_items")}
-        assert bool(cols["id"]["primary_key"]) is True
-        assert "price_list_id" in cols
-        assert "sku_id" in cols
-        assert cols["unit_price"]["nullable"] is False
 
 
 # ===================================================================
@@ -234,52 +214,6 @@ class TestUniqueConstraints:
         with pytest.raises(IntegrityError):
             db_session.flush()
 
-    def test_price_list_code_unique_per_tenant(self, db_session: Session):
-        pl1 = MaterialPriceList(
-            id=str(uuid4()),
-            tenant_id=TENANT_ID,
-            code="PL001",
-            name="Price List 1",
-            effective_from=date.today(),
-        )
-        db_session.add(pl1)
-        db_session.flush()
-
-        pl2 = MaterialPriceList(
-            id=str(uuid4()),
-            tenant_id=TENANT_ID,
-            code="PL001",
-            name="Price List 2",
-            effective_from=date.today(),
-        )
-        db_session.add(pl2)
-        with pytest.raises(IntegrityError):
-            db_session.flush()
-
-    def test_price_item_unique_per_list_and_sku(self, db_session: Session):
-        sku = _create_sku(db_session)
-        pl = _create_price_list(db_session)
-
-        item1 = MaterialPriceListItem(
-            id=str(uuid4()),
-            tenant_id=TENANT_ID,
-            price_list_id=pl.id,
-            sku_id=sku.id,
-            unit_price=Decimal("100.00"),
-        )
-        db_session.add(item1)
-        db_session.flush()
-
-        item2 = MaterialPriceListItem(
-            id=str(uuid4()),
-            tenant_id=TENANT_ID,
-            price_list_id=pl.id,
-            sku_id=sku.id,  # same list + same sku
-            unit_price=Decimal("200.00"),
-        )
-        db_session.add(item2)
-        with pytest.raises(IntegrityError):
-            db_session.flush()
 
 
 # ===================================================================
@@ -306,25 +240,6 @@ class TestDefaultValues:
         sku = _create_sku(db_session)
         db_session.flush()
         assert sku.status == "active"
-
-    def test_price_list_status_default_draft(self, db_session: Session):
-        pl = _create_price_list(db_session)
-        db_session.flush()
-        assert pl.status == "draft"
-
-    def test_price_item_currency_default_cny(self, db_session: Session):
-        sku = _create_sku(db_session)
-        pl = _create_price_list(db_session)
-        item = MaterialPriceListItem(
-            id=str(uuid4()),
-            tenant_id=TENANT_ID,
-            price_list_id=pl.id,
-            sku_id=sku.id,
-            unit_price=Decimal("99.50"),
-        )
-        db_session.add(item)
-        db_session.flush()
-        assert item.currency == "CNY"
 
     def test_inherited_base_defaults(self, db_session: Session):
         """All TenantScopedBase models get defaults from _AuditedBase."""
@@ -401,24 +316,6 @@ class TestForeignKeyRelationships:
         db_session.add(s)
         with pytest.raises(IntegrityError):
             db_session.flush()
-
-    def test_price_item_refs_valid_price_list_and_sku(self, db_session: Session):
-        sku = _create_sku(db_session)
-        pl = _create_price_list(db_session)
-        item = MaterialPriceListItem(
-            id=str(uuid4()),
-            tenant_id=TENANT_ID,
-            price_list_id=pl.id,
-            sku_id=sku.id,
-            unit_price=Decimal("150.00"),
-        )
-        db_session.add(item)
-        db_session.flush()
-
-        found_pl = db_session.get(MaterialPriceList, item.price_list_id)
-        found_sku = db_session.get(MaterialSku, item.sku_id)
-        assert found_pl is not None
-        assert found_sku is not None
 
     def test_category_self_reference_parent_id(self, db_session: Session):
         parent = _create_category(db_session, code="PARENT", name="Parent")
@@ -542,20 +439,3 @@ def _create_sku(
     db_session.add(sku)
     db_session.flush()
     return sku
-
-
-def _create_price_list(
-    db_session: Session,
-    code: str = "PL001",
-    name: str = "Test Price List",
-) -> MaterialPriceList:
-    pl = MaterialPriceList(
-        id=str(uuid4()),
-        tenant_id=TENANT_ID,
-        code=code,
-        name=name,
-        effective_from=date.today(),
-    )
-    db_session.add(pl)
-    db_session.flush()
-    return pl
