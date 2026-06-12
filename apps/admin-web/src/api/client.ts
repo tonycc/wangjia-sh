@@ -338,11 +338,14 @@ export function deleteTenantRole(tenantId: string, roleId: string): Promise<void
 export interface MemberInfo {
   membership_id: string;
   identity_user_id: string;
+  username: string | null;
   display_name: string | null;
   email: string;
   status: string;
   roles: string[];
   joined_at: string;
+  last_login_at: string | null;
+  mfa_enabled: boolean;
 }
 
 export interface MembershipsResponse {

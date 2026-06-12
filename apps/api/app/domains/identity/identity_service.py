@@ -415,11 +415,14 @@ class IdentityService:
                 MemberInfo(
                     membership_id=m.id,
                     identity_user_id=user.id,
+                    username=user.username,
                     display_name=user.display_name,
                     email=user.email,
                     status=m.status,
                     roles=[r.code for r in resolved_roles],
                     joined_at=m.joined_at,
+                    last_login_at=user.last_login_at,
+                    mfa_enabled=user.mfa_enabled,
                 )
             )
         return result

@@ -106,16 +106,17 @@ onMounted(load);
 
     <div class="content-panel">
       <el-table :data="members" v-loading="loading" style="width: 100%">
-        <el-table-column label="成员" min-width="160">
+        <el-table-column label="成员" min-width="180">
           <template #default="{ row }">
             <div>
               <div class="member-name">
-                {{ row.display_name || row.email }}
+                {{ row.display_name || row.username || row.email }}
                 <el-tag v-if="isTenantAdmin(row)" size="small" type="warning" class="ml-8">
                   管理员
                 </el-tag>
               </div>
-              <div class="member-email">{{ row.email }}</div>
+              <div class="member-meta">{{ row.email }}</div>
+              <div v-if="row.username" class="member-meta">用户名: {{ row.username }}</div>
             </div>
           </template>
         </el-table-column>
@@ -138,9 +139,20 @@ onMounted(load);
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="加入时间" width="120">
+        <el-table-column label="MFA" width="70" align="center">
           <template #default="{ row }">
-            {{ row.joined_at ? new Date(row.joined_at).toLocaleDateString() : "-" }}
+            <el-tag v-if="row.mfa_enabled" type="success" size="small">已开</el-tag>
+            <span v-else class="text-muted">—</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="最近登录" width="140">
+          <template #default="{ row }">
+            {{ row.last_login_at ? new Date(row.last_login_at).toLocaleString() : "从未登录" }}
+          </template>
+        </el-table-column>
+        <el-table-column label="加入时间" width="140">
+          <template #default="{ row }">
+            {{ row.joined_at ? new Date(row.joined_at).toLocaleString() : "-" }}
           </template>
         </el-table-column>
         <el-table-column label="操作" width="100">
@@ -196,9 +208,12 @@ onMounted(load);
   font-weight: 600;
   color: #202722;
 }
-.member-email {
+.member-meta {
   font-size: 12px;
   color: #667166;
+}
+.text-muted {
+  color: #9CA3AF;
 }
 .role-tag {
   margin: 2px 4px 2px 0;

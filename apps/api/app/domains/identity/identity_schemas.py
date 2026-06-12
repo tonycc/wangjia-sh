@@ -104,11 +104,14 @@ class UpdateRoleRequest(BaseModel):
 class MemberInfo(BaseModel):
     membership_id: str
     identity_user_id: str
+    username: str | None = None
     display_name: str | None = None
     email: str
     status: str
     roles: list[str] = Field(default_factory=list)
     joined_at: datetime
+    last_login_at: datetime | None = None
+    mfa_enabled: bool = False
 
 
 class MembershipsResponse(BaseModel):
