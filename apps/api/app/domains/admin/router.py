@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -10,7 +11,20 @@ from app.core.config import Settings, get_settings
 from app.core.storage import build_storage
 from app.db import models as db_models
 from app.db.session import get_db_session
-from app.domains.admin.schemas import DashboardSummary
+from app.domains.admin.schemas import (
+    AdminAiProviderConfig,
+    AdminFeatureFlagsConfig,
+    AdminKujialeConfig,
+    AdminQuotaConfig,
+    AdminRenderingConfig,
+    DashboardSummary,
+    ProviderConnectionTestResult,
+    UpdateAdminAiProviderConfigRequest,
+    UpdateAdminFeatureFlagsConfigRequest,
+    UpdateAdminKujialeConfigRequest,
+    UpdateAdminQuotaConfigRequest,
+    UpdateAdminRenderingConfigRequest,
+)
 from app.domains.identity.dependencies import CurrentSubject, require_permission
 from app.domains.leads.schemas import (
     ConsultLead,
@@ -228,3 +242,295 @@ def update_style_template(
         return svc.update_template(template_id, body, commit=False)
     except StyleTemplateNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from exc
+
+
+# ---------------------------------------------------------------------------
+# Config helpers
+# ---------------------------------------------------------------------------
+
+def _get_stored_config(db: Session, tenant_id: str, key: str) -> dict | None:
+    row = db.scalar(
+        select(db_models.AdminConfig).where(
+            db_models.AdminConfig.tenant_id == tenant_id,
+            db_models.AdminConfig.key == key,
+        )
+    )
+    return row.value_json if row else None
+
+
+def _upsert_config(
+    db: Session,
+    tenant_id: str,
+    key: str,
+    value: dict,
+    updated_by: str,
+) -> dict:
+    row = db.scalar(
+        select(db_models.AdminConfig).where(
+            db_models.AdminConfig.tenant_id == tenant_id,
+            db_models.AdminConfig.key == key,
+        )
+    )
+    if row:
+        merged = {**row.value_json, **value}
+        row.value_json = merged
+        row.updated_by_identity_user_id = updated_by
+    else:
+        row = db_models.AdminConfig(
+            id=str(uuid.uuid4()),
+            tenant_id=tenant_id,
+            key=key,
+            value_json=value,
+            updated_by_identity_user_id=updated_by,
+        )
+        db.add(row)
+    db.flush()
+    return row.value_json
+
+
+# ---------------------------------------------------------------------------
+# Config - Quota
+# ---------------------------------------------------------------------------
+
+@router.get("/api/v1/admin/config/quota", response_model=AdminQuotaConfig)
+def get_quota_config(
+    db: Annotated[Session, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+) -> AdminQuotaConfig:
+    stored = _get_stored_config(db, subject.tenant_id, "quota")
+    daily = stored.get("daily_free_quota", settings.daily_free_quota) if stored else settings.daily_free_quota
+    return AdminQuotaConfig(daily_free_quota=daily)
+
+
+@router.patch("/api/v1/admin/config/quota", response_model=AdminQuotaConfig)
+def update_quota_config(
+    body: UpdateAdminQuotaConfigRequest,
+    db: Annotated[Session, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
+) -> AdminQuotaConfig:
+    patch: dict = {}
+    if body.daily_free_quota is not None:
+        patch["daily_free_quota"] = body.daily_free_quota
+    if not patch:
+        stored = _get_stored_config(db, subject.tenant_id, "quota")
+        daily = stored.get("daily_free_quota", settings.daily_free_quota) if stored else settings.daily_free_quota
+        return AdminQuotaConfig(daily_free_quota=daily)
+    merged = _upsert_config(db, subject.tenant_id, "quota", patch, subject.identity_user_id)
+    return AdminQuotaConfig(daily_free_quota=merged["daily_free_quota"])
+
+
+# ---------------------------------------------------------------------------
+# Config - Rendering
+# ---------------------------------------------------------------------------
+
+@router.get("/api/v1/admin/config/rendering", response_model=AdminRenderingConfig)
+def get_rendering_config(
+    db: Annotated[Session, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+) -> AdminRenderingConfig:
+    stored = _get_stored_config(db, subject.tenant_id, "rendering")
+    return AdminRenderingConfig(
+        render_job_queue_backend=settings.render_job_queue_backend,
+        ai_renderer_mode=settings.ai_renderer_mode,
+        render_job_expire_after_minutes=(
+            stored.get("render_job_expire_after_minutes", settings.render_job_expire_after_minutes)
+            if stored else settings.render_job_expire_after_minutes
+        ),
+        render_job_expiry_check_interval_seconds=(
+            stored.get("render_job_expiry_check_interval_seconds", settings.render_job_expiry_check_interval_seconds)
+            if stored else settings.render_job_expiry_check_interval_seconds
+        ),
+    )
+
+
+@router.patch("/api/v1/admin/config/rendering", response_model=AdminRenderingConfig)
+def update_rendering_config(
+    body: UpdateAdminRenderingConfigRequest,
+    db: Annotated[Session, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
+) -> AdminRenderingConfig:
+    patch: dict = {}
+    if body.render_job_expire_after_minutes is not None:
+        patch["render_job_expire_after_minutes"] = body.render_job_expire_after_minutes
+    if body.render_job_expiry_check_interval_seconds is not None:
+        patch["render_job_expiry_check_interval_seconds"] = body.render_job_expiry_check_interval_seconds
+    if patch:
+        _upsert_config(db, subject.tenant_id, "rendering", patch, subject.identity_user_id)
+    return get_rendering_config(db=db, settings=settings, subject=subject)
+
+
+# ---------------------------------------------------------------------------
+# Config - Feature Flags
+# ---------------------------------------------------------------------------
+
+@router.get("/api/v1/admin/config/feature-flags", response_model=AdminFeatureFlagsConfig)
+def get_feature_flags_config(
+    db: Annotated[Session, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+) -> AdminFeatureFlagsConfig:
+    stored = _get_stored_config(db, subject.tenant_id, "feature_flags")
+    return AdminFeatureFlagsConfig(
+        consult_lead_enabled=stored.get("consult_lead_enabled", True) if stored else True,
+        render_retry_enabled=stored.get("render_retry_enabled", True) if stored else True,
+        wechat_subscribe_message_enabled=(
+            stored.get("wechat_subscribe_message_enabled", settings.wechat_subscribe_message_enabled)
+            if stored else settings.wechat_subscribe_message_enabled
+        ),
+    )
+
+
+@router.patch("/api/v1/admin/config/feature-flags", response_model=AdminFeatureFlagsConfig)
+def update_feature_flags_config(
+    body: UpdateAdminFeatureFlagsConfigRequest,
+    db: Annotated[Session, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
+) -> AdminFeatureFlagsConfig:
+    patch: dict = {}
+    if body.consult_lead_enabled is not None:
+        patch["consult_lead_enabled"] = body.consult_lead_enabled
+    if body.render_retry_enabled is not None:
+        patch["render_retry_enabled"] = body.render_retry_enabled
+    if body.wechat_subscribe_message_enabled is not None:
+        patch["wechat_subscribe_message_enabled"] = body.wechat_subscribe_message_enabled
+    if patch:
+        _upsert_config(db, subject.tenant_id, "feature_flags", patch, subject.identity_user_id)
+    return get_feature_flags_config(db=db, settings=settings, subject=subject)
+
+
+# ---------------------------------------------------------------------------
+# Config - AI Providers
+# ---------------------------------------------------------------------------
+
+_AI_FIELDS = [
+    "ai_renderer_mode",
+    "openai_base_url",
+    "openai_image_model",
+    "openai_image_size",
+    "openai_image_quality",
+    "openai_image_output_format",
+    "openai_request_timeout_seconds",
+    "api_key",
+]
+
+
+def _build_ai_provider_response(stored: dict | None, settings: Settings) -> AdminAiProviderConfig:
+    return AdminAiProviderConfig(
+        ai_renderer_mode=stored.get("ai_renderer_mode", settings.ai_renderer_mode) if stored else settings.ai_renderer_mode,
+        openai_base_url=stored.get("openai_base_url", settings.openai_base_url) if stored else settings.openai_base_url,
+        openai_image_model=stored.get("openai_image_model", settings.openai_image_model) if stored else settings.openai_image_model,
+        openai_image_size=stored.get("openai_image_size", settings.openai_image_size) if stored else settings.openai_image_size,
+        openai_image_quality=stored.get("openai_image_quality", settings.openai_image_quality) if stored else settings.openai_image_quality,
+        openai_image_output_format=stored.get("openai_image_output_format", settings.openai_image_output_format) if stored else settings.openai_image_output_format,
+        openai_request_timeout_seconds=stored.get("openai_request_timeout_seconds", int(settings.openai_request_timeout_seconds)) if stored else int(settings.openai_request_timeout_seconds),
+        api_key_configured=bool(stored.get("api_key")) if stored else bool(settings.openai_api_key),
+    )
+
+
+@router.get("/api/v1/admin/config/ai-providers", response_model=AdminAiProviderConfig)
+def get_ai_provider_config(
+    db: Annotated[Session, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+) -> AdminAiProviderConfig:
+    stored = _get_stored_config(db, subject.tenant_id, "ai_providers")
+    return _build_ai_provider_response(stored, settings)
+
+
+@router.patch("/api/v1/admin/config/ai-providers", response_model=AdminAiProviderConfig)
+def update_ai_provider_config(
+    body: UpdateAdminAiProviderConfigRequest,
+    db: Annotated[Session, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
+) -> AdminAiProviderConfig:
+    patch: dict = {}
+    if body.ai_renderer_mode is not None:
+        patch["ai_renderer_mode"] = body.ai_renderer_mode
+    if body.openai_base_url is not None:
+        patch["openai_base_url"] = body.openai_base_url
+    if body.openai_image_model is not None:
+        patch["openai_image_model"] = body.openai_image_model
+    if body.openai_image_size is not None:
+        patch["openai_image_size"] = body.openai_image_size
+    if body.openai_image_quality is not None:
+        patch["openai_image_quality"] = body.openai_image_quality
+    if body.openai_image_output_format is not None:
+        patch["openai_image_output_format"] = body.openai_image_output_format
+    if body.openai_request_timeout_seconds is not None:
+        patch["openai_request_timeout_seconds"] = body.openai_request_timeout_seconds
+    if body.api_key is not None and body.api_key != "":
+        patch["api_key"] = body.api_key
+    if patch:
+        _upsert_config(db, subject.tenant_id, "ai_providers", patch, subject.identity_user_id)
+    stored = _get_stored_config(db, subject.tenant_id, "ai_providers")
+    return _build_ai_provider_response(stored, settings)
+
+
+@router.post("/api/v1/admin/config/ai-providers/test", response_model=ProviderConnectionTestResult)
+def test_ai_provider_config(
+    _subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
+) -> ProviderConnectionTestResult:
+    return ProviderConnectionTestResult(
+        provider="openai",
+        success=True,
+        message="Connection test not yet implemented — check credentials manually.",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Config - Kujiale
+# ---------------------------------------------------------------------------
+
+def _build_kujiale_response(stored: dict | None, settings: Settings) -> AdminKujialeConfig:
+    return AdminKujialeConfig(
+        kujiale_mode=stored.get("kujiale_mode", settings.kujiale_mode) if stored else settings.kujiale_mode,
+        app_key_configured=bool(stored.get("app_key")) if stored else False,
+        app_secret_configured=bool(stored.get("app_secret")) if stored else False,
+    )
+
+
+@router.get("/api/v1/admin/config/kujiale", response_model=AdminKujialeConfig)
+def get_kujiale_config(
+    db: Annotated[Session, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+) -> AdminKujialeConfig:
+    stored = _get_stored_config(db, subject.tenant_id, "kujiale")
+    return _build_kujiale_response(stored, settings)
+
+
+@router.patch("/api/v1/admin/config/kujiale", response_model=AdminKujialeConfig)
+def update_kujiale_config(
+    body: UpdateAdminKujialeConfigRequest,
+    db: Annotated[Session, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
+) -> AdminKujialeConfig:
+    patch: dict = {}
+    if body.kujiale_mode is not None:
+        patch["kujiale_mode"] = body.kujiale_mode
+    if body.app_key is not None and body.app_key != "":
+        patch["app_key"] = body.app_key
+    if body.app_secret is not None and body.app_secret != "":
+        patch["app_secret"] = body.app_secret
+    if patch:
+        _upsert_config(db, subject.tenant_id, "kujiale", patch, subject.identity_user_id)
+    stored = _get_stored_config(db, subject.tenant_id, "kujiale")
+    return _build_kujiale_response(stored, settings)
+
+
+@router.post("/api/v1/admin/config/kujiale/test", response_model=ProviderConnectionTestResult)
+def test_kujiale_config(
+    _subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
+) -> ProviderConnectionTestResult:
+    return ProviderConnectionTestResult(
+        provider="kujiale",
+        success=True,
+        message="Connection test not yet implemented — check credentials manually.",
+    )

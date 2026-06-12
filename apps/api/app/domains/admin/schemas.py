@@ -14,3 +14,79 @@ class DashboardSummary(BaseModel):
     api_health: dict[str, str]
     recent_render_jobs: list[RenderJob]
     recent_leads: list[ConsultLead]
+
+
+# ---------------------------------------------------------------------------
+# Admin Config schemas
+# ---------------------------------------------------------------------------
+
+class AdminQuotaConfig(BaseModel):
+    daily_free_quota: int
+
+
+class UpdateAdminQuotaConfigRequest(BaseModel):
+    daily_free_quota: int | None = None
+
+
+class AdminRenderingConfig(BaseModel):
+    render_job_queue_backend: str
+    ai_renderer_mode: str
+    render_job_expire_after_minutes: int
+    render_job_expiry_check_interval_seconds: int
+
+
+class UpdateAdminRenderingConfigRequest(BaseModel):
+    render_job_expire_after_minutes: int | None = None
+    render_job_expiry_check_interval_seconds: int | None = None
+
+
+class AdminFeatureFlagsConfig(BaseModel):
+    consult_lead_enabled: bool
+    render_retry_enabled: bool
+    wechat_subscribe_message_enabled: bool
+
+
+class UpdateAdminFeatureFlagsConfigRequest(BaseModel):
+    consult_lead_enabled: bool | None = None
+    render_retry_enabled: bool | None = None
+    wechat_subscribe_message_enabled: bool | None = None
+
+
+class AdminAiProviderConfig(BaseModel):
+    ai_renderer_mode: str
+    openai_base_url: str
+    openai_image_model: str
+    openai_image_size: str
+    openai_image_quality: str
+    openai_image_output_format: str
+    openai_request_timeout_seconds: int
+    api_key_configured: bool
+
+
+class UpdateAdminAiProviderConfigRequest(BaseModel):
+    ai_renderer_mode: str | None = None
+    openai_base_url: str | None = None
+    openai_image_model: str | None = None
+    openai_image_size: str | None = None
+    openai_image_quality: str | None = None
+    openai_image_output_format: str | None = None
+    openai_request_timeout_seconds: int | None = None
+    api_key: str | None = None
+
+
+class AdminKujialeConfig(BaseModel):
+    kujiale_mode: str
+    app_key_configured: bool
+    app_secret_configured: bool
+
+
+class UpdateAdminKujialeConfigRequest(BaseModel):
+    kujiale_mode: str | None = None
+    app_key: str | None = None
+    app_secret: str | None = None
+
+
+class ProviderConnectionTestResult(BaseModel):
+    provider: str
+    success: bool
+    message: str
