@@ -8,6 +8,9 @@
 # Local agent/workflow state
 .superpowers/
 .worktrees/
+.claude/
+.playwright-mcp/
+test-results/
 
 # Environment and secrets
 .env
