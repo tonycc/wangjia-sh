@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { type Component, computed, ref, onMounted, onBeforeUnmount } from "vue";
+import { type Component, computed, ref, markRaw, onMounted, onBeforeUnmount } from "vue";
 import { useRouter, useRoute } from "vue-router";
 import { useAuthStore } from "../stores/auth";
 import { useIdentityStore } from "../stores/identity";
@@ -21,6 +21,13 @@ import {
   Link,
   Coin,
 } from "@element-plus/icons-vue";
+
+const icons = {
+  DataAnalysis, Picture, Document, User, Brush, Setting,
+  Box, Folder, PriceTag, Grid, ScaleToOriginal, Money,
+  Key, UserFilled, Link, Coin,
+};
+for (const v of Object.values(icons)) markRaw(v);
 
 const router = useRouter();
 const route = useRoute();
