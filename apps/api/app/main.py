@@ -10,6 +10,7 @@ from app.core.config import get_settings
 from app.core.logging import bind_trace_id, log_event, new_trace_id, reset_trace_id
 from app.core.metrics import get_metrics_snapshot, record_http_request
 from app.db.session import SessionLocal
+from app.domains.admin.router import router as admin_router
 from app.domains.floorplans.router import router as floorplans_router
 from app.domains.identity.router import router as identity_router
 from app.domains.identity.seed import seed_identity
@@ -90,6 +91,7 @@ def create_app() -> FastAPI:
     app.include_router(rendering_router)
     app.include_router(quote_router)
     app.include_router(leads_router)
+    app.include_router(admin_router)
 
     return app
 
