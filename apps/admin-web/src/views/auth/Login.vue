@@ -13,7 +13,7 @@ const identity = useIdentityStore();
 const form = ref<{ username: string; password: string }>({ username: "", password: "" });
 const isSubmitting = ref(false);
 const errorMessage = ref("");
-const clientId = computed(() => (route.query.client as string) || "platform-admin-web");
+const clientId = computed(() => (route.query.client as string) || "supply-web");
 
 const rules = {
   username: [{ required: true, message: "请输入用户名", trigger: "blur" }],
@@ -113,14 +113,14 @@ function getSafeRedirect(): string | null {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #f4f6f1;
+  background: #F9FAFB;
 }
 .login-card {
   width: 400px;
   padding: 48px 40px;
   background: #fff;
-  border: 1px solid #dde5d9;
-  border-radius: 8px;
+  border: 1px solid #E5E7EB;
+  border-radius: 10px;
 }
 .login-brand {
   text-align: center;
@@ -130,7 +130,7 @@ function getSafeRedirect(): string | null {
   width: 56px;
   height: 56px;
   margin: 0 auto 12px;
-  background: #17251d;
+  background: #111827;
   color: #fff;
   border-radius: 12px;
   display: flex;
@@ -142,12 +142,12 @@ function getSafeRedirect(): string | null {
 .login-brand h1 {
   font-size: 20px;
   font-weight: 700;
-  color: #202722;
+  color: #111827;
   margin: 0 0 4px;
 }
 .login-brand p {
   font-size: 13px;
-  color: #667166;
+  color: #9CA3AF;
   margin: 0;
 }
 .login-error {

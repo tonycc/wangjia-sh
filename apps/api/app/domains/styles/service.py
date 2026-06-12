@@ -13,6 +13,14 @@ class StyleTemplateService:
     def __init__(self, db_session: Session) -> None:
         self.db_session = db_session
 
+    def list_all_templates(self) -> list[StyleTemplate]:
+        templates = seed_default_style_templates(self.db_session)
+        return [
+            self._to_schema(template)
+            for template in templates
+            if template.code in DEFAULT_STYLE_TEMPLATE_ORDER
+        ]
+
     def list_enabled_templates(self) -> list[StyleTemplate]:
         templates = seed_default_style_templates(self.db_session)
         return [

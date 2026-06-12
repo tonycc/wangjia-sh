@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard 设计</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; background: #f9fafb; color: #111; }
+
+  /* Sidebar (compact for context) */
+  .layout { display: flex; min-height: 100vh; }
+  .sidebar {
+    width: 240px; background: #fff; border-right: 1px solid #e5e7eb;
+    display: flex; flex-direction: column; flex-shrink: 0; position: fixed;
+    top: 0; bottom: 0; left: 0; z-index: 10;
+  }
+  .logo-area {
+    padding: 16px 20px; border-bottom: 1px solid #f3f4f6;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .logo-icon {
+    width: 32px; height: 32px; background: #111; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-size: 13px; font-weight: 700;
+  }
+  .logo-text { font-size: 14px; font-weight: 600; color: #111; }
+  .nav { flex: 1; padding: 12px 0; overflow-y: auto; }
+  .group-label {
+    padding: 8px 20px 4px; font-size: 11px; font-weight: 600;
+    color: #9ca3af; text-transform: uppercase; letter-spacing: 0.5px;
+  }
+  .menu-item {
+    padding: 7px 20px; font-size: 13px; color: #4b5563; cursor: pointer;
+    display: flex; align-items: center; gap: 10px; margin: 1px 8px;
+    border-radius: 6px;
+  }
+  .menu-item:hover { background: #f3f4f6; color: #111; }
+  .menu-item.active { background: #eff6ff; color: #2563eb; font-weight: 500; }
+  .menu-icon { font-size: 14px; width: 20px; text-align: center; }
+  .user-area {
+    padding: 12px 16px; border-top: 1px solid #f3f4f6;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .avatar {
+    width: 32px; height: 32px; border-radius: 50%; background: #e5e7eb;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 600; color: #6b7280;
+  }
+  .user-name { font-size: 13px; font-weight: 500; color: #111; }
+  .user-role { font-size: 11px; color: #9ca3af; }
+
+  /* Main */
+  .main { flex: 1; margin-left: 240px; }
+  .header {
+    padding: 20px 28px; background: #fff; border-bottom: 1px solid #e5e7eb;
+    display: flex; justify-content: space-between; align-items: center;
+    position: sticky; top: 0; z-index: 5;
+  }
+  .page-title { font-size: 20px; font-weight: 700; color: #111; }
+  .page-desc { font-size: 12px; color: #9ca3af; margin-top: 2px; }
+  .header-actions { display: flex; gap: 8px; align-items: center; }
+  .btn {
+    padding: 7px 16px; border-radius: 8px; font-size: 13px; font-weight: 500;
+    cursor: pointer; border: none; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .btn-primary { background: #111; color: #fff; }
+  .btn-secondary { background: #fff; color: #374151; border: 1px solid #d1d5db; }
+  .btn-icon { font-size: 14px; }
+  .last-update { font-size: 11px; color: #9ca3af; }
+
+  .content { padding: 24px 28px; }
+
+  /* Metric Cards */
+  .metrics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+  .metric-card {
+    background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 16px 18px;
+    position: relative;
+  }
+  .metric-label { font-size: 12px; color: #6b7280; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+  .metric-value { font-size: 28px; font-weight: 700; color: #111; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .metric-footer { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .metric-delta { font-size: 11px; font-weight: 500; display: inline-flex; align-items: center; gap: 2px; }
+  .delta-up { color: #10b981; }
+  .delta-down { color: #ef4444; }
+  .delta-flat { color: #9ca3af; }
+  .metric-period { font-size: 11px; color: #9ca3af; }
+  .metric-spark {
+    position: absolute; right: 16px; bottom: 16px; width: 64px; height: 28px;
+  }
+  .metric-spark svg { width: 100%; height: 100%; }
+
+  /* Charts row */
+  .charts-row { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; margin-bottom: 20px; }
+  .chart-card {
+    background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 18px 20px;
+  }
+  .chart-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+  .chart-title { font-size: 14px; font-weight: 600; color: #111; }
+  .chart-tabs { display: flex; gap: 4px; }
+  .chart-tab {
+    padding: 4px 10px; border-radius: 6px; font-size: 12px; color: #6b7280;
+    cursor: pointer; background: transparent;
+  }
+  .chart-tab.active { background: #f3f4f6; color: #111; font-weight: 500; }
+  .chart-body { height: 200px; position: relative; }
+
+  /* Bar chart */
+  .bar-chart { display: flex; align-items: flex-end; gap: 6px; height: 100%; padding: 0 4px; }
+  .bar-group { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .bar-wrapper { width: 100%; display: flex; align-items: flex-end; gap: 2px; height: 170px; }
+  .bar {
+    flex: 1; border-radius: 3px 3px 0 0; transition: height 0.3s; min-height: 2px;
+  }
+  .bar-success { background: #2563eb; }
+  .bar-failed { background: #fbbf24; }
+  .bar-label { font-size: 10px; color: #9ca3af; text-align: center; }
+
+  /* Donut chart placeholder */
+  .donut-area { display: flex; align-items: center; justify-content: center; height: 100%; gap: 20px; }
+  .donut-ring {
+    width: 140px; height: 140px; border-radius: 50%; position: relative;
+    background: conic-gradient(#2563eb 0deg 230deg, #10b981 230deg 300deg, #f59e0b 300deg 340deg, #ef4444 340deg 360deg);
+  }
+  .donut-hole {
+    position: absolute; top: 24px; left: 24px; right: 24px; bottom: 24px;
+    background: #fff; border-radius: 50%; display: flex; align-items: center;
+    justify-content: center; flex-direction: column;
+  }
+  .donut-total { font-size: 22px; font-weight: 700; color: #111; }
+  .donut-label { font-size: 11px; color: #9ca3af; }
+  .donut-legend { display: flex; flex-direction: column; gap: 8px; }
+  .legend-item { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #374151; }
+  .legend-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .legend-value { font-weight: 600; color: #111; margin-left: auto; padding-left: 12px; }
+
+  /* Tables row */
+  .tables-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .table-card {
+    background: #fff; border: 1px solid #e5e7eb; border-radius: 10px;
+    overflow: hidden;
+  }
+  .table-header {
+    padding: 14px 18px; display: flex; justify-content: space-between; align-items: center;
+    border-bottom: 1px solid #f3f4f6;
+  }
+  .table-title { font-size: 14px; font-weight: 600; color: #111; }
+  .table-link { font-size: 12px; color: #2563eb; cursor: pointer; text-decoration: none; }
+  .table-link:hover { text-decoration: underline; }
+  table.data-table { width: 100%; border-collapse: collapse; }
+  table.data-table th {
+    text-align: left; padding: 8px 18px; font-size: 11px; font-weight: 600;
+    color: #9ca3af; text-transform: uppercase; letter-spacing: 0.3px;
+    background: #f9fafb; border-bottom: 1px solid #f3f4f6;
+  }
+  table.data-table td {
+    padding: 10px 18px; font-size: 13px; color: #374151;
+    border-bottom: 1px solid #f9fafb;
+  }
+  table.data-table tr:last-child td { border-bottom: none; }
+  table.data-table tr:hover { background: #f9fafb; }
+  .tag {
+    display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 6px;
+    font-size: 11px; font-weight: 500;
+  }
+  .tag-success { background: #dcfce7; color: #15803d; }
+  .tag-processing { background: #dbeafe; color: #1d4ed8; }
+  .tag-failed { background: #fee2e2; color: #b91c1c; }
+  .tag-pending { background: #fef3c7; color: #92400e; }
+  .tag-new { background: #ede9fe; color: #6d28d9; }
+  .mono { font-family: 'SF Mono', 'Menlo', monospace; font-size: 12px; color: #6b7280; }
+  .text-muted { color: #9ca3af; }
+
+  /* Annotation layer */
+  .annotation {
+    background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px;
+    padding: 12px 16px; margin-bottom: 20px; font-size: 13px; color: #92400e;
+    display: flex; align-items: flex-start; gap: 8px;
+  }
+  .annotation-icon { font-size: 16px; flex-shrink: 0; margin-top: 1px; }
+  .section-label {
+    font-size: 11px; font-weight: 600; color: #9ca3af; text-transform: uppercase;
+    letter-spacing: 0.5px; margin-bottom: 12px;
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <!-- Sidebar -->
+  <div class="sidebar">
+    <div class="logo-area">
+      <div class="logo-icon">W</div>
+      <div class="logo-text">WANGJIA AI</div>
+    </div>
+    <div class="nav">
+      <div class="group-label">运营管理</div>
+      <div class="menu-item active"><span class="menu-icon">📊</span>运营概览</div>
+      <div class="menu-item"><span class="menu-icon">🖼</span>渲染任务</div>
+      <div class="menu-item"><span class="menu-icon">📋</span>线索管理</div>
+      <div class="menu-item"><span class="menu-icon">👥</span>用户管理</div>
+      <div class="group-label">模板 & 配置</div>
+      <div class="menu-item"><span class="menu-icon">🎨</span>风格模板</div>
+      <div class="menu-item"><span class="menu-icon">⚙️</span>运营配置</div>
+      <div class="group-label">供应链</div>
+      <div class="menu-item"><span class="menu-icon">📦</span>材料管理</div>
+      <div class="menu-item"><span class="menu-icon">💰</span>报价管理</div>
+      <div class="menu-item"><span class="menu-icon">📄</span>订单管理</div>
+    </div>
+    <div class="user-area">
+      <div class="avatar">管</div>
+      <div>
+        <div class="user-name">管理员</div>
+        <div class="user-role">运营主管</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <div class="main">
+    <div class="header">
+      <div>
+        <div class="page-title">运营概览</div>
+        <div class="page-desc">数据每 5 分钟自动刷新</div>
+      </div>
+      <div class="header-actions">
+        <span class="last-update">更新于 09:42</span>
+        <button class="btn btn-secondary"><span class="btn-icon">↻</span> 刷新</button>
+      </div>
+    </div>
+
+    <div class="content">
+      <!-- Annotation -->
+      <div class="annotation">
+        <span class="annotation-icon">💡</span>
+        <div>
+          <strong>设计说明：</strong>Dashboard 从原来的「8 指标卡 + 2 表格」调整为「4 核心指标 + 趋势图 + 状态分布 + 2 快览表」。
+          原 8 张指标卡信息密度低且无趋势感，新版精简为 4 个核心 KPI，趋势通过图表展现。ECharts 已在依赖中但未使用，新版正式启用。
+        </div>
+      </div>
+
+      <!-- KPI Metrics -->
+      <div class="section-label">核心指标</div>
+      <div class="metrics-grid">
+        <div class="metric-card">
+          <div class="metric-label">今日渲染</div>
+          <div class="metric-value">128</div>
+          <div class="metric-footer">
+            <span class="metric-delta delta-up">↑ 12%</span>
+            <span class="metric-period">vs 昨日</span>
+          </div>
+          <div class="metric-spark">
+            <svg viewBox="0 0 64 28"><polyline points="0,22 10,18 20,14 30,20 40,10 50,8 64,12" fill="none" stroke="#2563eb" stroke-width="1.5" stroke-linecap="round"/></svg>
+          </div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">渲染成功率</div>
+          <div class="metric-value">94.2%</div>
+          <div class="metric-footer">
+            <span class="metric-delta delta-up">↑ 2.1%</span>
+            <span class="metric-period">vs 昨日</span>
+          </div>
+          <div class="metric-spark">
+            <svg viewBox="0 0 64 28"><polyline points="0,20 10,18 20,15 30,16 40,12 50,10 64,8" fill="none" stroke="#10b981" stroke-width="1.5" stroke-linecap="round"/></svg>
+          </div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">新增线索</div>
+          <div class="metric-value">23</div>
+          <div class="metric-footer">
+            <span class="metric-delta delta-up">↑ 8</span>
+            <span class="metric-period">较昨日</span>
+          </div>
+          <div class="metric-spark">
+            <svg viewBox="0 0 64 28"><polyline points="0,24 10,20 20,22 30,16 40,18 50,12 64,10" fill="none" stroke="#2563eb" stroke-width="1.5" stroke-linecap="round"/></svg>
+          </div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">活跃用户</div>
+          <div class="metric-value">89</div>
+          <div class="metric-footer">
+            <span class="metric-delta delta-flat">— 持平</span>
+            <span class="metric-period">7 日均值</span>
+          </div>
+          <div class="metric-spark">
+            <svg viewBox="0 0 64 28"><polyline points="0,14 10,15 20,14 30,13 40,14 50,14 64,13" fill="none" stroke="#9ca3af" stroke-width="1.5" stroke-linecap="round"/></svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- Charts -->
+      <div class="section-label">数据趋势</div>
+      <div class="charts-row">
+        <!-- Bar chart: 7-day render trend -->
+        <div class="chart-card">
+          <div class="chart-header">
+            <div class="chart-title">渲染趋势</div>
+            <div class="chart-tabs">
+              <span class="chart-tab active">7 天</span>
+              <span class="chart-tab">30 天</span>
+            </div>
+          </div>
+          <div class="chart-body">
+            <div class="bar-chart">
+              <div class="bar-group">
+                <div class="bar-wrapper">
+                  <div class="bar bar-success" style="height:55%"></div>
+                  <div class="bar bar-failed" style="height:8%"></div>
+                </div>
+                <div class="bar-label">6/5</div>
+              </div>
+              <div class="bar-group">
+                <div class="bar-wrapper">
+                  <div class="bar bar-success" style="height:62%"></div>
+                  <div class="bar bar-failed" style="height:5%"></div>
+                </div>
+                <div class="bar-label">6/6</div>
+              </div>
+              <div class="bar-group">
+                <div class="bar-wrapper">
+                  <div class="bar bar-success" style="height:48%"></div>
+                  <div class="bar bar-failed" style="height:12%"></div>
+                </div>
+                <div class="bar-label">6/7</div>
+              </div>
+              <div class="bar-group">
+                <div class="bar-wrapper">
+                  <div class="bar bar-success" style="height:75%"></div>
+                  <div class="bar bar-failed" style="height:6%"></div>
+                </div>
+                <div class="bar-label">6/8</div>
+              </div>
+              <div class="bar-group">
+                <div class="bar-wrapper">
+                  <div class="bar bar-success" style="height:88%"></div>
+                  <div class="bar bar-failed" style="height:4%"></div>
+                </div>
+                <div class="bar-label">6/9</div>
+              </div>
+              <div class="bar-group">
+                <div class="bar-wrapper">
+                  <div class="bar bar-success" style="height:92%"></div>
+                  <div class="bar bar-failed" style="height:3%"></div>
+                </div>
+                <div class="bar-label">6/10</div>
+              </div>
+              <div class="bar-group">
+                <div class="bar-wrapper">
+                  <div class="bar bar-success" style="height:70%"></div>
+                  <div class="bar bar-failed" style="height:5%"></div>
+                </div>
+                <div class="bar-label">6/11</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Donut: status distribution -->
+        <div class="chart-card">
+          <div class="chart-header">
+            <div class="chart-title">任务状态分布</div>
+          </div>
+          <div class="chart-body">
+            <div class="donut-area">
+              <div class="donut-ring">
+                <div class="donut-hole">
+                  <div class="donut-total">847</div>
+                  <div class="donut-label">总计</div>
+                </div>
+              </div>
+              <div class="donut-legend">
+                <div class="legend-item"><div class="legend-dot" style="background:#2563eb"></div>已完成<span class="legend-value">541</span></div>
+                <div class="legend-item"><div class="legend-dot" style="background:#10b981"></div>进行中<span class="legend-value">168</span></div>
+                <div class="legend-item"><div class="legend-dot" style="background:#f59e0b"></div>排队中<span class="legend-value">98</span></div>
+                <div class="legend-item"><div class="legend-dot" style="background:#ef4444"></div>失败<span class="legend-value">40</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick-view Tables -->
+      <div class="section-label">最近动态</div>
+      <div class="tables-row">
+        <!-- Recent Render Jobs -->
+        <div class="table-card">
+          <div class="table-header">
+            <div class="table-title">最近渲染任务</div>
+            <a class="table-link">查看全部 →</a>
+          </div>
+          <table class="data-table">
+            <thead>
+              <tr><th>ID</th><th>状态</th><th>用户</th><th>耗时</th><th>时间</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="mono">#4821</td>
+                <td><span class="tag tag-success">完成</span></td>
+                <td>138****2091</td>
+                <td>12s</td>
+                <td class="text-muted">2 分钟前</td>
+              </tr>
+              <tr>
+                <td class="mono">#4820</td>
+                <td><span class="tag tag-processing">渲染中</span></td>
+                <td>159****7733</td>
+                <td>—</td>
+                <td class="text-muted">5 分钟前</td>
+              </tr>
+              <tr>
+                <td class="mono">#4819</td>
+                <td><span class="tag tag-success">完成</span></td>
+                <td>136****4455</td>
+                <td>18s</td>
+                <td class="text-muted">8 分钟前</td>
+              </tr>
+              <tr>
+                <td class="mono">#4818</td>
+                <td><span class="tag tag-failed">失败</span></td>
+                <td>187****9012</td>
+                <td>3s</td>
+                <td class="text-muted">12 分钟前</td>
+              </tr>
+              <tr>
+                <td class="mono">#4817</td>
+                <td><span class="tag tag-success">完成</span></td>
+                <td>150****6688</td>
+                <td>15s</td>
+                <td class="text-muted">15 分钟前</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Recent Leads -->
+        <div class="table-card">
+          <div class="table-header">
+            <div class="table-title">最近线索</div>
+            <a class="table-link">查看全部 →</a>
+          </div>
+          <table class="data-table">
+            <thead>
+              <tr><th>手机号</th><th>状态</th><th>风格</th><th>时间</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>138****2091</td>
+                <td><span class="tag tag-new">新线索</span></td>
+                <td>现代简约</td>
+                <td class="text-muted">3 分钟前</td>
+              </tr>
+              <tr>
+                <td>159****7733</td>
+                <td><span class="tag tag-pending">待跟进</span></td>
+                <td>北欧风</td>
+                <td class="text-muted">18 分钟前</td>
+              </tr>
+              <tr>
+                <td>136****4455</td>
+                <td><span class="tag tag-success">已转化</span></td>
+                <td>轻奢风</td>
+                <td class="text-muted">1 小时前</td>
+              </tr>
+              <tr>
+                <td>187****9012</td>
+                <td><span class="tag tag-new">新线索</span></td>
+                <td>日式</td>
+                <td class="text-muted">2 小时前</td>
+              </tr>
+              <tr>
+                <td>150****6688</td>
+                <td><span class="tag tag-pending">待跟进</span></td>
+                <td>现代简约</td>
+                <td class="text-muted">3 小时前</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

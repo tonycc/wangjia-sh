@@ -1,3 +1,5 @@
+import type { components } from "../../../../packages/api-client/src/generated/schema";
+
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
 const AUTH_STORAGE_KEYS = {
   accessToken: "wangjia-access-token",
@@ -382,3 +384,117 @@ export function revokeTenantMemberSession(
     path: `/api/v1/identity/tenants/${encodeURIComponent(tenantId)}/sessions/${encodeURIComponent(sessionId)}`,
   });
 }
+
+// ============================================================================
+// Admin API (IAM auth)
+// ============================================================================
+
+// Types (defined inline since admin schemas may not be in generated OpenAPI types yet)
+export interface AdminDashboardSummary {
+  task_counts?: Record<string, number>;
+  failed_scene_count?: number;
+  enabled_style_count?: number;
+  lead_counts?: Record<string, number>;
+  api_health?: { message?: string; status?: string; };
+  recent_render_jobs?: RenderJobListItem[];
+  recent_leads?: ConsultLead[];
+}
+export interface AdminAiProviderConfig {
+  ai_renderer_mode: string;
+  openai_base_url: string;
+  openai_image_model: string;
+  openai_image_size: string;
+  openai_image_quality: string;
+  openai_image_output_format: string;
+  openai_request_timeout_seconds: number;
+  api_key_configured: boolean;
+}
+export interface AdminQuotaConfig { daily_free_quota: number; }
+export interface AdminRenderingConfig {
+  render_job_queue_backend: string;
+  ai_renderer_mode: string;
+  render_job_expire_after_minutes: number;
+  render_job_expiry_check_interval_seconds: number;
+}
+export interface AdminFeatureFlagsConfig {
+  consult_lead_enabled: boolean;
+  render_retry_enabled: boolean;
+  wechat_subscribe_message_enabled: boolean;
+}
+export interface AdminKujialeConfig {
+  kujiale_mode: string;
+  app_key_configured: boolean;
+  app_secret_configured: boolean;
+}
+export interface ProviderConnectionTestResult { provider: string; success: boolean; message: string; }
+export interface ConsultLead {
+  id: string; render_job_id: string; plan_snapshot_id: string;
+  style_template_id: string; user_id: string; status: string;
+  contact_name: string; phone: string; city: string;
+  note: string | null; created_at: string;
+}
+export interface ConsultLeadDetail extends ConsultLead {
+  followups: ConsultLeadFollowUp[];
+}
+export interface ConsultLeadFollowUp {
+  id: string; tenant_id: string; lead_id: string; operator_id: string;
+  status: string; note: string | null; created_at: string;
+}
+export interface AdminUserDetail {
+  id: string; openid: string; phone?: string | null; phone_bound: boolean;
+  quota: { daily_limit: number; used: number; remaining: number; };
+  recent_render_jobs?: RenderJobListItem[]; recent_leads?: ConsultLead[];
+}
+export type RenderAsset = components["schemas"]["RenderAsset"];
+export type RenderJob = components["schemas"]["RenderJob"];
+export type RenderJobListItem = components["schemas"]["RenderJobListItem"];
+export type RenderJobStatus = components["schemas"]["RenderJobStatus"];
+export type RenderScene = components["schemas"]["RenderScene"];
+export type RenderSceneStatus = components["schemas"]["RenderSceneStatus"];
+export type AdminUser = components["schemas"]["CurrentUser"];
+export type StyleTemplate = components["schemas"]["StyleTemplate"];
+export interface RetryRenderSceneResponse { scene_id: string; status: string; retry_count: number; }
+export interface UpdateAdminFeatureFlagsConfigRequest { consult_lead_enabled?: boolean; render_retry_enabled?: boolean; wechat_subscribe_message_enabled?: boolean; }
+export interface UpdateAdminAiProviderConfigRequest { ai_renderer_mode?: string; openai_base_url?: string; openai_image_model?: string; openai_image_size?: string; openai_image_quality?: string; openai_image_output_format?: string; openai_request_timeout_seconds?: number; api_key?: string; }
+export interface UpdateAdminKujialeConfigRequest { kujiale_mode?: string; app_key?: string; app_secret?: string; }
+export interface UpdateAdminQuotaConfigRequest { daily_free_quota?: number; }
+export interface UpdateAdminRenderingConfigRequest { render_job_expire_after_minutes?: number; render_job_expiry_check_interval_seconds?: number; }
+export interface UpdateConsultLeadRequest { status?: string | null; follow_up_note?: string | null; }
+export interface UpdateStyleTemplateRequest { name?: string | null; description?: string | null; enabled?: boolean | null; prompt_config?: Record<string, unknown> | null; }
+
+// Admin Dashboard
+export function getAdminDashboardSummary(): Promise<AdminDashboardSummary> {
+  return apiRequest({ method: "GET", path: "/api/v1/admin/dashboard/summary" });
+}
+
+// Admin Config
+export function getAdminQuotaConfig(): Promise<AdminQuotaConfig> { return apiRequest({ method: "GET", path: "/api/v1/admin/config/quota" }); }
+export function updateAdminQuotaConfig(body: UpdateAdminQuotaConfigRequest): Promise<AdminQuotaConfig> { return apiRequest({ body, method: "PATCH", path: "/api/v1/admin/config/quota" }); }
+export function getAdminRenderingConfig(): Promise<AdminRenderingConfig> { return apiRequest({ method: "GET", path: "/api/v1/admin/config/rendering" }); }
+export function updateAdminRenderingConfig(body: UpdateAdminRenderingConfigRequest): Promise<AdminRenderingConfig> { return apiRequest({ body, method: "PATCH", path: "/api/v1/admin/config/rendering" }); }
+export function getAdminFeatureFlagsConfig(): Promise<AdminFeatureFlagsConfig> { return apiRequest({ method: "GET", path: "/api/v1/admin/config/feature-flags" }); }
+export function updateAdminFeatureFlagsConfig(body: UpdateAdminFeatureFlagsConfigRequest): Promise<AdminFeatureFlagsConfig> { return apiRequest({ body, method: "PATCH", path: "/api/v1/admin/config/feature-flags" }); }
+export function getAdminAiProviderConfig(): Promise<AdminAiProviderConfig> { return apiRequest({ method: "GET", path: "/api/v1/admin/config/ai-providers" }); }
+export function updateAdminAiProviderConfig(body: UpdateAdminAiProviderConfigRequest): Promise<AdminAiProviderConfig> { return apiRequest({ body, method: "PATCH", path: "/api/v1/admin/config/ai-providers" }); }
+export function testAdminAiProviderConfig(): Promise<ProviderConnectionTestResult> { return apiRequest({ method: "POST", path: "/api/v1/admin/config/ai-providers/test" }); }
+export function getAdminKujialeConfig(): Promise<AdminKujialeConfig> { return apiRequest({ method: "GET", path: "/api/v1/admin/config/kujiale" }); }
+export function updateAdminKujialeConfig(body: UpdateAdminKujialeConfigRequest): Promise<AdminKujialeConfig> { return apiRequest({ body, method: "PATCH", path: "/api/v1/admin/config/kujiale" }); }
+export function testAdminKujialeConfig(): Promise<ProviderConnectionTestResult> { return apiRequest({ method: "POST", path: "/api/v1/admin/config/kujiale/test" }); }
+
+// Admin Users
+export function listAdminUsers(): Promise<AdminUser[]> { return apiRequest({ method: "GET", path: "/api/v1/admin/users" }); }
+export function getAdminUser(userId: string): Promise<AdminUserDetail> { return apiRequest({ method: "GET", path: `/api/v1/admin/users/${encodeURIComponent(userId)}` }); }
+
+// Admin Render Jobs
+export function listAdminRenderJobs(): Promise<RenderJobListItem[]> { return apiRequest({ method: "GET", path: "/api/v1/admin/render-jobs" }); }
+export function getAdminRenderJob(jobId: string): Promise<RenderJob> { return apiRequest({ method: "GET", path: `/api/v1/admin/render-jobs/${encodeURIComponent(jobId)}` }); }
+export function retryRenderScene(sceneId: string): Promise<RetryRenderSceneResponse> { return apiRequest({ method: "POST", path: `/api/v1/admin/render-scenes/${encodeURIComponent(sceneId)}/retry` }); }
+
+// Admin Leads
+export function listAdminLeads(query: Record<string, string | undefined> = {}): Promise<ConsultLead[]> { return apiRequest({ method: "GET", path: "/api/v1/admin/leads", query }); }
+export function getAdminLead(leadId: string): Promise<ConsultLeadDetail> { return apiRequest({ method: "GET", path: `/api/v1/admin/leads/${encodeURIComponent(leadId)}` }); }
+export function updateAdminLead(leadId: string, body: UpdateConsultLeadRequest): Promise<ConsultLeadDetail> { return apiRequest({ body, method: "PATCH", path: `/api/v1/admin/leads/${encodeURIComponent(leadId)}` }); }
+
+// Style Templates (admin)
+export function listStyleTemplates(): Promise<StyleTemplate[]> { return apiRequest({ method: "GET", path: "/api/v1/style-templates" }); }
+export function updateStyleTemplate(templateId: string, body: UpdateStyleTemplateRequest): Promise<StyleTemplate> { return apiRequest({ body, method: "PATCH", path: `/api/v1/admin/style-templates/${encodeURIComponent(templateId)}` }); }

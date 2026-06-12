@@ -95,6 +95,51 @@ const router = createRouter({
           component: () => import("./views/material/PriceListEditor.vue"),
           meta: { permission: "material:price:write" },
         },
+        {
+          path: "admin",
+          component: () => import("./views/dashboard/index.vue"),
+          meta: { title: "运营概览", permission: "admin:read" },
+        },
+        {
+          path: "admin/render-jobs",
+          component: () => import("./views/render-jobs/index.vue"),
+          meta: { title: "渲染任务", permission: "admin:read" },
+        },
+        {
+          path: "admin/render-jobs/:id",
+          component: () => import("./views/render-jobs/detail.vue"),
+          meta: { title: "任务详情", permission: "admin:read" },
+        },
+        {
+          path: "admin/leads",
+          component: () => import("./views/leads/index.vue"),
+          meta: { title: "线索管理", permission: "admin:leads:write" },
+        },
+        {
+          path: "admin/leads/:id",
+          component: () => import("./views/leads/detail.vue"),
+          meta: { title: "线索详情", permission: "admin:leads:write" },
+        },
+        {
+          path: "admin/users",
+          component: () => import("./views/users/index.vue"),
+          meta: { title: "用户管理", permission: "admin:read" },
+        },
+        {
+          path: "admin/users/:id",
+          component: () => import("./views/users/detail.vue"),
+          meta: { title: "用户详情", permission: "admin:read" },
+        },
+        {
+          path: "admin/style-templates",
+          component: () => import("./views/style-templates/index.vue"),
+          meta: { title: "风格模板", permission: "admin:config:write" },
+        },
+        {
+          path: "admin/config",
+          component: () => import("./views/config/index.vue"),
+          meta: { title: "运营配置", permission: "admin:config:write" },
+        },
       ],
     },
     {
