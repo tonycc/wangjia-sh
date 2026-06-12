@@ -46,7 +46,7 @@
         <el-table-column label="用户" min-width="140">
           <template #default="{ row }">
             <div class="cell-two-line">
-              <span class="sensitive-text">{{ (row.user_id || '').slice(0, 12) }}...</span>
+              <span class="sensitive-text">{{ ((row as any).user_id || '—').slice(0, 12) }}</span>
             </div>
           </template>
         </el-table-column>
@@ -89,11 +89,11 @@ import { computed, onMounted, ref } from "vue";
 import {
   getErrorMessage,
   listAdminRenderJobs,
-  type RenderJob,
+  type RenderJobListItem,
   type RenderJobStatus,
 } from "../../api/client";
 
-const jobs = ref<RenderJob[]>([]);
+const jobs = ref<RenderJobListItem[]>([]);
 const loading = ref(false);
 const errorMessage = ref("");
 const statusFilter = ref("");
@@ -109,18 +109,18 @@ const statusTabs = [
 ];
 
 const filteredJobs = computed(() => {
-  return jobs.value.filter((job: RenderJob) => {
+  return jobs.value.filter((job: RenderJobListItem) => {
     const matchStatus = !statusFilter.value || job.status === statusFilter.value;
     const matchFailure = !failedOnly.value || (job.failed_scene_count ?? 0) > 0;
     const s = search.value.trim().toLowerCase();
-    const matchSearch = !s || job.id.toLowerCase().includes(s) || (job.user_id ?? "").toLowerCase().includes(s);
+    const matchSearch = !s || job.id.toLowerCase().includes(s);
     return matchStatus && matchFailure && matchSearch;
   });
 });
 
 function getStatusCount(statusKey: string): number {
   if (!statusKey) return jobs.value.length;
-  return jobs.value.filter((j: RenderJob) => j.status === statusKey).length;
+  return jobs.value.filter((j: RenderJobListItem) => j.status === statusKey).length;
 }
 
 function getJobStatusText(status: RenderJobStatus): string {
