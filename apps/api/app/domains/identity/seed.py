@@ -5,6 +5,7 @@ from uuid import uuid4
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.domains.identity.auth_service import hash_password
 from app.domains.identity.models import (
     AppClient,
@@ -123,6 +124,8 @@ def seed_identity(db_session: Session, *, environment: str = "local") -> None:
     _seed_module_access(db_session)
     if environment == "local":
         _seed_dev_admin(db_session)
+    elif environment == "production":
+        _seed_initial_admin(db_session)
     db_session.commit()
 
 
@@ -256,6 +259,54 @@ def _seed_module_access(db_session: Session) -> None:
             enabled=True,
         )
     )
+    db_session.flush()
+
+
+def _seed_initial_admin(db_session: Session) -> None:
+    """Create the initial admin from config settings (production/staging)."""
+    settings = get_settings()
+    if not settings.admin_local_password:
+        return
+
+    username = settings.admin_local_username
+    existing = db_session.scalar(
+        select(IdentityUser).where(IdentityUser.username == username)
+    )
+    if existing is not None:
+        return
+
+    user = IdentityUser(
+        id=str(uuid4()),
+        email=f"{username}@internal",
+        username=username,
+        password_hash=hash_password(settings.admin_local_password),
+        display_name=settings.admin_local_display_name,
+        status="active",
+    )
+    db_session.add(user)
+    db_session.flush()
+
+    membership = TenantMembership(
+        id=str(uuid4()),
+        identity_user_id=user.id,
+        tenant_id=DEFAULT_TENANT_ID,
+        status="active",
+    )
+    db_session.add(membership)
+    db_session.flush()
+
+    for role_code in ("tenant-admin", "ops-admin"):
+        role = db_session.scalar(
+            select(Role).where(Role.code == role_code, Role.tenant_id.is_(None))
+        )
+        if role:
+            db_session.add(
+                TenantMembershipRole(
+                    id=str(uuid4()),
+                    membership_id=membership.id,
+                    role_id=role.id,
+                )
+            )
     db_session.flush()
 
 
