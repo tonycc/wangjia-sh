@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>剩余页面设计</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; background: #fafafa; color: #111; }
+  .page { max-width: 1400px; margin: 0 auto; padding: 40px 32px 80px; }
+  h1 { font-size: 24px; font-weight: 700; margin-bottom: 4px; }
+  .subtitle { font-size: 14px; color: #6b7280; margin-bottom: 48px; }
+  h2 { font-size: 20px; font-weight: 700; margin: 56px 0 8px; }
+  h2:first-of-type { margin-top: 0; }
+  .section-desc { font-size: 13px; color: #6b7280; margin-bottom: 20px; }
+  .change-note { background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; font-size: 12px; color: #92400e; }
+
+  /* Shared mockup frame */
+  .mockup-frame {
+    background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 12px;
+    overflow: hidden; margin-bottom: 32px;
+  }
+  .mockup-inner { display: flex; min-height: 520px; }
+  .mock-sidebar {
+    width: 220px; background: #fff; border-right: 1px solid #e5e7eb;
+    padding: 16px 0; flex-shrink: 0;
+  }
+  .mock-sidebar .logo { padding: 0 16px 12px; font-size: 13px; font-weight: 700; color: #111; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #f3f4f6; margin-bottom: 10px; }
+  .mock-sidebar .logo-icon { width: 26px; height: 26px; background: #111; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 11px; font-weight: 700; }
+  .mock-sidebar .gl { padding: 6px 16px 3px; font-size: 10px; font-weight: 600; color: #9ca3af; text-transform: uppercase; letter-spacing: 0.5px; }
+  .mock-sidebar .mi { padding: 5px 16px; font-size: 12px; color: #4b5563; margin: 1px 6px; border-radius: 5px; display: flex; align-items: center; gap: 8px; }
+  .mock-sidebar .mi:hover { background: #f3f4f6; }
+  .mock-sidebar .mi.active { background: #eff6ff; color: #2563eb; font-weight: 500; }
+  .mock-sidebar .mi-icon { font-size: 12px; width: 16px; text-align: center; }
+
+  .mock-main { flex: 1; display: flex; flex-direction: column; }
+  .mock-header { padding: 16px 24px; background: #fff; border-bottom: 1px solid #e5e7eb; display: flex; justify-content: space-between; align-items: center; }
+  .mock-header .pt { font-size: 18px; font-weight: 700; color: #111; }
+  .mock-header .pd { font-size: 11px; color: #9ca3af; margin-top: 1px; }
+  .mock-content { padding: 20px 24px; flex: 1; }
+
+  /* Shared components */
+  .btn { padding: 6px 14px; border-radius: 7px; font-size: 12px; font-weight: 500; cursor: pointer; border: none; display: inline-flex; align-items: center; gap: 5px; }
+  .btn-primary { background: #111; color: #fff; }
+  .btn-secondary { background: #fff; color: #374151; border: 1px solid #d1d5db; }
+  .btn-sm { padding: 4px 10px; font-size: 11px; }
+
+  .filter-bar { background: #fff; border: 1px solid #e5e7eb; border-radius: 9px; padding: 11px 14px; margin-bottom: 14px; display: flex; align-items: center; gap: 8px; }
+  .filter-input { padding: 5px 10px; border: 1px solid #e5e7eb; border-radius: 5px; font-size: 11px; color: #374151; width: 160px; outline: none; }
+  .filter-input::placeholder { color: #9ca3af; }
+  .filter-select { padding: 5px 24px 5px 8px; border: 1px solid #e5e7eb; border-radius: 5px; font-size: 11px; color: #374151; background: #fff; cursor: pointer; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 12 12'%3E%3Cpath d='M3 5l3 3 3-3' fill='none' stroke='%239ca3af' stroke-width='1.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 6px center; }
+  .filter-sep { width: 1px; height: 18px; background: #e5e7eb; }
+  .filter-label { font-size: 11px; color: #6b7280; }
+  .filter-spacer { flex: 1; }
+  .filter-count { font-size: 11px; color: #9ca3af; }
+
+  .status-tabs { display: flex; gap: 2px; margin-bottom: 14px; }
+  .status-tab { padding: 5px 12px; border-radius: 5px; font-size: 11px; font-weight: 500; color: #6b7280; cursor: pointer; display: flex; align-items: center; gap: 5px; }
+  .status-tab.active { background: #fff; color: #111; border: 1px solid #e5e7eb; }
+  .tab-count { background: #f3f4f6; padding: 1px 5px; border-radius: 8px; font-size: 9px; font-weight: 600; color: #6b7280; }
+  .status-tab.active .tab-count { background: #eff6ff; color: #2563eb; }
+
+  .table-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 9px; overflow: hidden; }
+  table.dt { width: 100%; border-collapse: collapse; }
+  table.dt th { text-align: left; padding: 8px 14px; font-size: 10px; font-weight: 600; color: #9ca3af; text-transform: uppercase; letter-spacing: 0.3px; background: #f9fafb; border-bottom: 1px solid #e5e7eb; }
+  table.dt td { padding: 10px 14px; font-size: 12px; color: #374151; border-bottom: 1px solid #f3f4f6; }
+  table.dt tr:last-child td { border-bottom: none; }
+  table.dt tr:hover { background: #f9fafb; }
+  .mono { font-family: 'SF Mono', monospace; font-size: 11px; color: #6b7280; }
+  .tag { display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 5px; font-size: 10px; font-weight: 500; }
+  .tag-dot { width: 5px; height: 5px; border-radius: 50%; }
+  .tag-success { background: #dcfce7; color: #15803d; }
+  .tag-success .tag-dot { background: #16a34a; }
+  .tag-processing { background: #dbeafe; color: #1d4ed8; }
+  .tag-processing .tag-dot { background: #2563eb; }
+  .tag-new { background: #ede9fe; color: #6d28d9; }
+  .tag-new .tag-dot { background: #7c3aed; }
+  .tag-pending { background: #fef3c7; color: #92400e; }
+  .tag-pending .tag-dot { background: #f59e0b; }
+  .tag-muted { background: #f3f4f6; color: #6b7280; }
+  .tag-active { background: #dcfce7; color: #15803d; }
+  .tag-disabled { background: #f3f4f6; color: #9ca3af; }
+  .text-muted { color: #9ca3af; }
+  .cell-double { display: flex; flex-direction: column; gap: 1px; }
+  .cell-primary { font-size: 12px; color: #374151; }
+  .cell-secondary { font-size: 10px; color: #9ca3af; }
+  .link { color: #2563eb; text-decoration: none; font-size: 11px; cursor: pointer; }
+  .link:hover { text-decoration: underline; }
+
+  .pagination { padding: 12px 14px; border-top: 1px solid #f3f4f6; display: flex; justify-content: space-between; align-items: center; }
+  .page-info { font-size: 11px; color: #6b7280; }
+  .page-nav { display: flex; gap: 3px; }
+  .page-btn { width: 28px; height: 28px; border-radius: 5px; border: 1px solid #e5e7eb; background: #fff; display: flex; align-items: center; justify-content: center; font-size: 11px; color: #374151; cursor: pointer; }
+  .page-btn.active { background: #111; color: #fff; border-color: #111; }
+  .page-btn.disabled { color: #d1d5db; }
+
+  /* Config specific */
+  .config-layout { display: grid; grid-template-columns: 200px 1fr; gap: 16px; }
+  .config-nav { background: #fff; border: 1px solid #e5e7eb; border-radius: 9px; padding: 8px; align-self: start; }
+  .config-nav-item { padding: 7px 12px; font-size: 12px; color: #4b5563; border-radius: 6px; cursor: pointer; margin-bottom: 2px; }
+  .config-nav-item:hover { background: #f3f4f6; }
+  .config-nav-item.active { background: #eff6ff; color: #2563eb; font-weight: 500; }
+  .config-panel { background: #fff; border: 1px solid #e5e7eb; border-radius: 9px; padding: 24px; }
+  .config-section { margin-bottom: 24px; }
+  .config-section:last-child { margin-bottom: 0; }
+  .config-section-title { font-size: 14px; font-weight: 600; color: #111; margin-bottom: 4px; }
+  .config-section-desc { font-size: 12px; color: #6b7280; margin-bottom: 16px; }
+  .config-row { display: flex; align-items: center; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #f3f4f6; }
+  .config-row:last-child { border-bottom: none; }
+  .config-label { font-size: 13px; color: #374151; }
+  .config-hint { font-size: 11px; color: #9ca3af; margin-top: 2px; }
+  .config-input { width: 120px; padding: 6px 10px; border: 1px solid #e5e7eb; border-radius: 6px; font-size: 13px; color: #111; text-align: right; }
+  .config-unit { font-size: 12px; color: #6b7280; margin-left: 6px; }
+  .config-actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 20px; border-top: 1px solid #e5e7eb; margin-top: 8px; }
+
+  /* Style template cards */
+  .template-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 16px; }
+  .template-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 9px; overflow: hidden; }
+  .template-thumb { height: 140px; background: linear-gradient(135deg, #e5e7eb 0%, #f3f4f6 100%); position: relative; display: flex; align-items: center; justify-content: center; }
+  .template-thumb-text { font-size: 36px; opacity: 0.3; }
+  .template-badge { position: absolute; top: 8px; right: 8px; }
+  .template-info { padding: 12px 14px; }
+  .template-name { font-size: 13px; font-weight: 600; color: #111; margin-bottom: 4px; }
+  .template-meta { font-size: 11px; color: #6b7280; display: flex; gap: 12px; }
+  .template-actions { padding: 0 14px 12px; display: flex; gap: 6px; }
+
+  /* Login page */
+  .login-frame { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 12px; overflow: hidden; height: 520px; display: flex; align-items: center; justify-content: center; margin-bottom: 32px; }
+  .login-card { width: 380px; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 40px 36px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
+  .login-brand { text-align: center; margin-bottom: 28px; }
+  .login-logo { width: 48px; height: 48px; margin: 0 auto 10px; background: #111; color: #fff; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 700; }
+  .login-title { font-size: 18px; font-weight: 700; color: #111; }
+  .login-subtitle { font-size: 12px; color: #9ca3af; margin-top: 2px; }
+  .form-group { margin-bottom: 16px; }
+  .form-label { display: block; font-size: 12px; font-weight: 500; color: #374151; margin-bottom: 6px; }
+  .form-input { width: 100%; padding: 9px 12px; border: 1px solid #e5e7eb; border-radius: 8px; font-size: 13px; color: #111; outline: none; }
+  .form-input:focus { border-color: #2563eb; box-shadow: 0 0 0 2px #eff6ff; }
+  .form-input::placeholder { color: #9ca3af; }
+  .login-btn { width: 100%; padding: 10px; background: #111; color: #fff; border: none; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; margin-top: 4px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>剩余页面设计</h1>
+  <p class="subtitle">线索管理 · 用户管理 · 风格模板 · 运营配置 · 登录页</p>
+
+  <!-- ==================== 线索管理 ==================== -->
+  <h2>1. 线索管理</h2>
+  <div class="section-desc">查看和管理小程序产生的用户线索</div>
+  <div class="change-note">
+    <strong>变化：</strong>原版 8 列表格 + 下拉筛选。新版：状态 Tab 筛选 + 搜索/风格组合筛选 + 精简为 6 列，风格名直接展示（无需额外 API 调用解析）。
+  </div>
+  <div class="mockup-frame">
+    <div class="mockup-inner">
+      <div class="mock-sidebar">
+        <div class="logo"><div class="logo-icon">W</div>WANGJIA AI</div>
+        <div class="gl">运营管理</div>
+        <div class="mi"><span class="mi-icon">📊</span>运营概览</div>
+        <div class="mi"><span class="mi-icon">🖼</span>渲染任务</div>
+        <div class="mi active"><span class="mi-icon">📋</span>线索管理</div>
+        <div class="mi"><span class="mi-icon">👥</span>用户管理</div>
+        <div class="gl">模板 & 配置</div>
+        <div class="mi"><span class="mi-icon">🎨</span>风格模板</div>
+        <div class="mi"><span class="mi-icon">⚙️</span>运营配置</div>
+      </div>
+      <div class="mock-main">
+        <div class="mock-header">
+          <div><div class="pt">线索管理</div><div class="pd">来自小程序的潜在客户线索</div></div>
+          <button class="btn btn-secondary">导出 CSV</button>
+        </div>
+        <div class="mock-content">
+          <div class="status-tabs">
+            <div class="status-tab active">全部<span class="tab-count">156</span></div>
+            <div class="status-tab">新线索<span class="tab-count">23</span></div>
+            <div class="status-tab">待跟进<span class="tab-count">45</span></div>
+            <div class="status-tab">已转化<span class="tab-count">78</span></div>
+            <div class="status-tab">已关闭<span class="tab-count">10</span></div>
+          </div>
+          <div class="filter-bar">
+            <input class="filter-input" placeholder="搜索手机号" />
+            <div class="filter-sep"></div>
+            <span class="filter-label">风格</span>
+            <select class="filter-select"><option>全部风格</option></select>
+            <div class="filter-spacer"></div>
+            <span class="filter-count">共 156 条</span>
+          </div>
+          <div class="table-card">
+            <table class="dt">
+              <thead><tr><th>手机号</th><th>状态</th><th>风格偏好</th><th>渲染次数</th><th>来源</th><th>创建时间</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td>138****2091</td>
+                  <td><span class="tag tag-new"><span class="tag-dot"></span>新线索</span></td>
+                  <td>现代简约</td>
+                  <td>3</td>
+                  <td class="text-muted">小程序</td>
+                  <td class="text-muted">10 分钟前</td>
+                </tr>
+                <tr>
+                  <td>159****7733</td>
+                  <td><span class="tag tag-pending"><span class="tag-dot"></span>待跟进</span></td>
+                  <td>北欧风</td>
+                  <td>7</td>
+                  <td class="text-muted">小程序</td>
+                  <td class="text-muted">2 小时前</td>
+                </tr>
+                <tr>
+                  <td>136****4455</td>
+                  <td><span class="tag tag-success"><span class="tag-dot"></span>已转化</span></td>
+                  <td>轻奢风</td>
+                  <td>12</td>
+                  <td class="text-muted">小程序</td>
+                  <td class="text-muted">昨天 14:22</td>
+                </tr>
+                <tr>
+                  <td>187****9012</td>
+                  <td><span class="tag tag-new"><span class="tag-dot"></span>新线索</span></td>
+                  <td>日式</td>
+                  <td>1</td>
+                  <td class="text-muted">小程序</td>
+                  <td class="text-muted">昨天 11:05</td>
+                </tr>
+                <tr>
+                  <td>150****6688</td>
+                  <td><span class="tag tag-muted"><span class="tag-dot"></span>已关闭</span></td>
+                  <td>现代简约</td>
+                  <td>2</td>
+                  <td class="text-muted">小程序</td>
+                  <td class="text-muted">3 天前</td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="pagination">
+              <div class="page-info">显示 1-20 / 共 156 条</div>
+              <div class="page-nav">
+                <div class="page-btn disabled">‹</div>
+                <div class="page-btn active">1</div>
+                <div class="page-btn">2</div>
+                <div class="page-btn">3</div>
+                <div class="page-btn">›</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 用户管理 ==================== -->
+  <h2>2. 用户管理</h2>
+  <div class="section-desc">查看小程序注册用户信息</div>
+  <div class="change-note">
+    <strong>变化：</strong>原版 6 列 + 关键词搜索。新版：搜索保留，表格列不变但 OpenID 展示优化为可点击复制的缩写，手机号脱敏保持一致，新增"最近活跃"列替代 updated_at。
+  </div>
+  <div class="mockup-frame">
+    <div class="mockup-inner">
+      <div class="mock-sidebar">
+        <div class="logo"><div class="logo-icon">W</div>WANGJIA AI</div>
+        <div class="gl">运营管理</div>
+        <div class="mi"><span class="mi-icon">📊</span>运营概览</div>
+        <div class="mi"><span class="mi-icon">🖼</span>渲染任务</div>
+        <div class="mi"><span class="mi-icon">📋</span>线索管理</div>
+        <div class="mi active"><span class="mi-icon">👥</span>用户管理</div>
+        <div class="gl">模板 & 配置</div>
+        <div class="mi"><span class="mi-icon">🎨</span>风格模板</div>
+        <div class="mi"><span class="mi-icon">⚙️</span>运营配置</div>
+      </div>
+      <div class="mock-main">
+        <div class="mock-header">
+          <div><div class="pt">用户管理</div><div class="pd">小程序注册用户列表</div></div>
+        </div>
+        <div class="mock-content">
+          <div class="filter-bar">
+            <input class="filter-input" style="width:240px" placeholder="搜索 ID / OpenID / 手机号" />
+            <div class="filter-spacer"></div>
+            <span class="filter-count">共 1,284 位用户</span>
+          </div>
+          <div class="table-card">
+            <table class="dt">
+              <thead><tr><th>用户 ID</th><th>OpenID</th><th>手机号</th><th>渲染次数</th><th>最近活跃</th><th>注册时间</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td class="mono">usr_a8f3…d21e</td>
+                  <td><span class="mono" style="cursor:pointer;text-decoration:underline dotted #9ca3af;" title="点击复制完整 OpenID">oWx4s…Kj7p</span></td>
+                  <td>138****2091</td>
+                  <td>47</td>
+                  <td class="text-muted">3 分钟前</td>
+                  <td class="text-muted">2025-12-08</td>
+                </tr>
+                <tr>
+                  <td class="mono">usr_b2c1…f4a8</td>
+                  <td><span class="mono" style="cursor:pointer;text-decoration:underline dotted #9ca3af;">oWx4s…Mn2q</span></td>
+                  <td>159****7733</td>
+                  <td>23</td>
+                  <td class="text-muted">1 小时前</td>
+                  <td class="text-muted">2026-01-15</td>
+                </tr>
+                <tr>
+                  <td class="mono">usr_d9e7…c3b2</td>
+                  <td><span class="mono" style="cursor:pointer;text-decoration:underline dotted #9ca3af;">oWx4s…Rf8w</span></td>
+                  <td>136****4455</td>
+                  <td>156</td>
+                  <td class="text-muted">昨天</td>
+                  <td class="text-muted">2025-09-22</td>
+                </tr>
+                <tr>
+                  <td class="mono">usr_e1f6…a5d9</td>
+                  <td><span class="mono" style="cursor:pointer;text-decoration:underline dotted #9ca3af;">oWx4s…Yt3x</span></td>
+                  <td>—</td>
+                  <td>5</td>
+                  <td class="text-muted">3 天前</td>
+                  <td class="text-muted">2026-03-01</td>
+                </tr>
+                <tr>
+                  <td class="mono">usr_c4b8…e7f1</td>
+                  <td><span class="mono" style="cursor:pointer;text-decoration:underline dotted #9ca3af;">oWx4s…Bz6n</span></td>
+                  <td>150****6688</td>
+                  <td>89</td>
+                  <td class="text-muted">5 天前</td>
+                  <td class="text-muted">2025-11-03</td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="pagination">
+              <div class="page-info">显示 1-20 / 共 1,284 位</div>
+              <div class="page-nav">
+                <div class="page-btn disabled">‹</div>
+                <div class="page-btn active">1</div>
+                <div class="page-btn">2</div>
+                <div class="page-btn">…</div>
+                <div class="page-btn">65</div>
+                <div class="page-btn">›</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 风格模板 ==================== -->
+  <h2>3. 风格模板</h2>
+  <div class="section-desc">管理 AI 渲染风格模板配置</div>
+  <div class="change-note">
+    <strong>变化：</strong>原版是纯表格列表。新版改为卡片网格展示（3列），每张卡片有缩略图预览区、模板名称、使用次数和状态标签。表格适合数据，卡片适合视觉内容——风格模板天然是视觉对象。
+  </div>
+  <div class="mockup-frame">
+    <div class="mockup-inner">
+      <div class="mock-sidebar">
+        <div class="logo"><div class="logo-icon">W</div>WANGJIA AI</div>
+        <div class="gl">运营管理</div>
+        <div class="mi"><span class="mi-icon">📊</span>运营概览</div>
+        <div class="mi"><span class="mi-icon">🖼</span>渲染任务</div>
+        <div class="mi"><span class="mi-icon">📋</span>线索管理</div>
+        <div class="mi"><span class="mi-icon">👥</span>用户管理</div>
+        <div class="gl">模板 & 配置</div>
+        <div class="mi active"><span class="mi-icon">🎨</span>风格模板</div>
+        <div class="mi"><span class="mi-icon">⚙️</span>运营配置</div>
+      </div>
+      <div class="mock-main">
+        <div class="mock-header">
+          <div><div class="pt">风格模板</div><div class="pd">管理 AI 渲染风格</div></div>
+          <button class="btn btn-primary">+ 新建模板</button>
+        </div>
+        <div class="mock-content">
+          <div class="filter-bar">
+            <input class="filter-input" placeholder="搜索模板名称" />
+            <div class="filter-sep"></div>
+            <span class="filter-label">状态</span>
+            <select class="filter-select"><option>全部</option><option>已启用</option><option>已禁用</option></select>
+            <div class="filter-spacer"></div>
+            <span class="filter-count">共 8 个模板</span>
+          </div>
+          <div class="template-grid">
+            <div class="template-card">
+              <div class="template-thumb" style="background:linear-gradient(135deg,#e8d5b7 0%,#f5ede0 100%)">
+                <span class="template-thumb-text">🏠</span>
+                <div class="template-badge"><span class="tag tag-active">已启用</span></div>
+              </div>
+              <div class="template-info">
+                <div class="template-name">现代简约</div>
+                <div class="template-meta"><span>使用 2,341 次</span><span>6 场景</span></div>
+              </div>
+              <div class="template-actions">
+                <button class="btn btn-secondary btn-sm">编辑</button>
+                <button class="btn btn-secondary btn-sm">预览</button>
+              </div>
+            </div>
+            <div class="template-card">
+              <div class="template-thumb" style="background:linear-gradient(135deg,#c8d8e4 0%,#e8eff5 100%)">
+                <span class="template-thumb-text">🌿</span>
+                <div class="template-badge"><span class="tag tag-active">已启用</span></div>
+              </div>
+              <div class="template-info">
+                <div class="template-name">北欧风</div>
+                <div class="template-meta"><span>使用 1,876 次</span><span>5 场景</span></div>
+              </div>
+              <div class="template-actions">
+                <button class="btn btn-secondary btn-sm">编辑</button>
+                <button class="btn btn-secondary btn-sm">预览</button>
+              </div>
+            </div>
+            <div class="template-card">
+              <div class="template-thumb" style="background:linear-gradient(135deg,#d4c5a9 0%,#e8dcc8 100%)">
+                <span class="template-thumb-text">✨</span>
+                <div class="template-badge"><span class="tag tag-active">已启用</span></div>
+              </div>
+              <div class="template-info">
+                <div class="template-name">轻奢风</div>
+                <div class="template-meta"><span>使用 945 次</span><span>4 场景</span></div>
+              </div>
+              <div class="template-actions">
+                <button class="btn btn-secondary btn-sm">编辑</button>
+                <button class="btn btn-secondary btn-sm">预览</button>
+              </div>
+            </div>
+            <div class="template-card">
+              <div class="template-thumb" style="background:linear-gradient(135deg,#d8cfc4 0%,#ece6dc 100%)">
+                <span class="template-thumb-text">🎎</span>
+                <div class="template-badge"><span class="tag tag-active">已启用</span></div>
+              </div>
+              <div class="template-info">
+                <div class="template-name">日式</div>
+                <div class="template-meta"><span>使用 678 次</span><span>4 场景</span></div>
+              </div>
+              <div class="template-actions">
+                <button class="btn btn-secondary btn-sm">编辑</button>
+                <button class="btn btn-secondary btn-sm">预览</button>
+              </div>
+            </div>
+            <div class="template-card">
+              <div class="template-thumb" style="background:linear-gradient(135deg,#e0d5c5 0%,#f0e8dc 100%)">
+                <span class="template-thumb-text">🏛</span>
+                <div class="template-badge"><span class="tag tag-disabled">已禁用</span></div>
+              </div>
+              <div class="template-info">
+                <div class="template-name">新中式</div>
+                <div class="template-meta"><span>使用 234 次</span><span>3 场景</span></div>
+              </div>
+              <div class="template-actions">
+                <button class="btn btn-secondary btn-sm">编辑</button>
+                <button class="btn btn-secondary btn-sm">启用</button>
+              </div>
+            </div>
+            <div class="template-card" style="border-style:dashed; display:flex; align-items:center; justify-content:center; min-height: 240px;">
+              <div style="text-align:center; color:#9ca3af;">
+                <div style="font-size:28px; margin-bottom:8px;">+</div>
+                <div style="font-size:12px;">新建模板</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 运营配置 ==================== -->
+  <h2>4. 运营配置</h2>
+  <div class="section-desc">系统运营参数配置</div>
+  <div class="change-note">
+    <strong>变化：</strong>原版 5 个配置页面通过顶部导航按钮切换，每页一个 form。新版改为左侧子导航 + 右侧表单面板的 settings 布局（参考 GitHub Settings），所有配置项在一个页面内分区展示，减少页面跳转。
+  </div>
+  <div class="mockup-frame">
+    <div class="mockup-inner">
+      <div class="mock-sidebar">
+        <div class="logo"><div class="logo-icon">W</div>WANGJIA AI</div>
+        <div class="gl">运营管理</div>
+        <div class="mi"><span class="mi-icon">📊</span>运营概览</div>
+        <div class="mi"><span class="mi-icon">🖼</span>渲染任务</div>
+        <div class="mi"><span class="mi-icon">📋</span>线索管理</div>
+        <div class="mi"><span class="mi-icon">👥</span>用户管理</div>
+        <div class="gl">模板 & 配置</div>
+        <div class="mi"><span class="mi-icon">🎨</span>风格模板</div>
+        <div class="mi active"><span class="mi-icon">⚙️</span>运营配置</div>
+      </div>
+      <div class="mock-main">
+        <div class="mock-header">
+          <div><div class="pt">运营配置</div><div class="pd">管理系统运营参数</div></div>
+        </div>
+        <div class="mock-content">
+          <div class="config-layout">
+            <div class="config-nav">
+              <div class="config-nav-item active">用量配额</div>
+              <div class="config-nav-item">AI 供应商</div>
+              <div class="config-nav-item">渲染参数</div>
+              <div class="config-nav-item">通知设置</div>
+              <div class="config-nav-item">小程序配置</div>
+            </div>
+            <div class="config-panel">
+              <div class="config-section">
+                <div class="config-section-title">用量配额</div>
+                <div class="config-section-desc">控制用户每日渲染次数上限</div>
+                <div class="config-row">
+                  <div>
+                    <div class="config-label">每日免费渲染次数</div>
+                    <div class="config-hint">用户每天免费可用的渲染次数</div>
+                  </div>
+                  <div style="display:flex;align-items:center;">
+                    <input class="config-input" value="5" />
+                    <span class="config-unit">次/天</span>
+                  </div>
+                </div>
+                <div class="config-row">
+                  <div>
+                    <div class="config-label">VIP 每日渲染次数</div>
+                    <div class="config-hint">付费用户每天可用的渲染次数</div>
+                  </div>
+                  <div style="display:flex;align-items:center;">
+                    <input class="config-input" value="50" />
+                    <span class="config-unit">次/天</span>
+                  </div>
+                </div>
+                <div class="config-row">
+                  <div>
+                    <div class="config-label">单任务最大场景数</div>
+                    <div class="config-hint">单次渲染请求的场景数量上限</div>
+                  </div>
+                  <div style="display:flex;align-items:center;">
+                    <input class="config-input" value="8" />
+                    <span class="config-unit">个</span>
+                  </div>
+                </div>
+              </div>
+              <div class="config-actions">
+                <button class="btn btn-secondary">重置</button>
+                <button class="btn btn-primary">保存更改</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 登录页 ==================== -->
+  <h2>5. 登录页</h2>
+  <div class="section-desc">管理后台登录入口</div>
+  <div class="change-note">
+    <strong>变化：</strong>配色从绿灰（#f4f6f1 背景 + #17251d logo）更新为中性灰白，logo 改为黑色圆角方块，整体与新设计系统一致。布局结构不变。
+  </div>
+  <div class="login-frame">
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="login-logo">W</div>
+        <div class="login-title">WANGJIA AI</div>
+        <div class="login-subtitle">AI 装修渲染平台</div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">用户名</label>
+        <input class="form-input" placeholder="邮箱或用户名" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">密码</label>
+        <input class="form-input" type="password" placeholder="输入密码" />
+      </div>
+      <button class="login-btn">登录</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>
