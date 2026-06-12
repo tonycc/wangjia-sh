@@ -1,18 +1,13 @@
 <template>
   <section class="ops-page">
-    <div class="ops-toolbar">
-      <div>
-        <h1 class="page-title">任务排查</h1>
-        <div class="page-subtitle">查看任务、户型、风格、场景、资产、失败原因和外部请求摘要。</div>
-      </div>
-      <el-button @click="goBack">返回列表</el-button>
-    </div>
-
     <el-alert v-if="errorMessage" :title="errorMessage" type="warning" show-icon :closable="false" class="detail-alert" />
 
     <div v-if="job" class="detail-grid">
       <div class="content-panel">
-        <div class="panel-title">基础信息</div>
+        <div class="panel-toolbar">
+          <div class="panel-title">基础信息</div>
+          <el-button @click="goBack">返回列表</el-button>
+        </div>
         <el-descriptions :column="1" border>
           <el-descriptions-item label="任务 ID">
             <span class="code-text">{{ job.id }}</span>
@@ -83,7 +78,7 @@
             :href="job.structure_snapshot.raw_snapshot_url"
             target="_blank"
             type="primary"
-            :underline="false"
+            underline="never"
           >
             查看结构快照
           </el-link>
@@ -95,7 +90,7 @@
             :href="job.floor_plan_snapshot.raw_snapshot_url"
             target="_blank"
             type="primary"
-            :underline="false"
+            underline="never"
           >
             查看户型快照
           </el-link>
@@ -198,7 +193,7 @@
 <script setup lang="ts">
 import { ElMessage } from "element-plus";
 import { computed, onMounted, ref, watch } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 
 import {
   getAdminRenderJob,
@@ -212,11 +207,9 @@ import {
 } from "../../api/client";
 import StructurePreview from "./structure-preview.vue";
 
-const props = defineProps<{
-  jobId: string;
-}>();
-
+const route = useRoute();
 const router = useRouter();
+const jobId = route.params.id as string;
 const job = ref<RenderJob | null>(null);
 const errorMessage = ref("");
 const retryingSceneId = ref("");
@@ -368,7 +361,7 @@ async function loadJob(): Promise<void> {
   errorMessage.value = "";
 
   try {
-    const nextJob = await getAdminRenderJob(props.jobId);
+    const nextJob = await getAdminRenderJob(jobId);
     if (requestId !== currentRequestId) {
       return;
     }
@@ -402,7 +395,7 @@ onMounted(() => {
 });
 
 watch(
-  () => props.jobId,
+  () => jobId,
   () => {
     void loadJob();
   },
