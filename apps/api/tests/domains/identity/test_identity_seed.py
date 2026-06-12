@@ -77,10 +77,10 @@ class TestSeed:
         assert "wechat-mini-app" in disabled_ids
         assert "wechat-h5" in disabled_ids
 
-    def test_creates_15_permissions(self, db_session: Session):
+    def test_creates_all_permissions(self, db_session: Session):
         seed_identity(db_session)
         perms = list(db_session.scalars(select(Permission)).all())
-        assert len(perms) == 15
+        assert len(perms) == len(_PERMISSIONS)
         codes = {p.code for p in perms}
         expected_codes = {code for code, _, _ in _PERMISSIONS}
         assert codes == expected_codes
@@ -89,17 +89,18 @@ class TestSeed:
         seed_identity(db_session)
         seed_identity(db_session)
         count = db_session.scalar(select(func.count(Permission.id)))
-        assert count == 15
+        assert count == len(_PERMISSIONS)
 
-    def test_creates_2_seed_roles(self, db_session: Session):
+    def test_creates_seed_roles(self, db_session: Session):
         seed_identity(db_session)
         roles = db_session.scalars(
             select(Role).where(Role.is_system.is_(True))
         ).all()
-        assert len(roles) == 2
+        assert len(roles) == 3
         role_codes = {r.code for r in roles}
         assert "platform-admin" in role_codes
         assert "tenant-admin" in role_codes
+        assert "ops-admin" in role_codes
 
     def test_platform_admin_has_platform_permissions(self, db_session: Session):
         seed_identity(db_session)

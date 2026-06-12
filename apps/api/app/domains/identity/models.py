@@ -37,6 +37,12 @@ class IdentityUser(PlatformBase):
 
     __table_args__ = (
         UniqueConstraint("email", name="uq_identity_users_email"),
+        Index(
+            "uq_identity_users_username",
+            "username",
+            unique=True,
+            postgresql_where=text("username IS NOT NULL"),
+        ),
         Index("ix_identity_users_status", "status"),
     )
 

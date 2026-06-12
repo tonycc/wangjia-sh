@@ -1,14 +1,20 @@
+from __future__ import annotations
+
 from uuid import uuid4
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.domains.identity.auth_service import hash_password
 from app.domains.identity.models import (
     AppClient,
+    IdentityUser,
     Permission,
     Role,
     RolePermission,
     Tenant,
+    TenantMembership,
+    TenantMembershipRole,
     TenantModuleAccess,
 )
 
@@ -70,6 +76,9 @@ _PERMISSIONS = [
     ("quote:export", "tenant", "报价导出"),
     ("quote:ingest", "tenant", "报价录入（SU 推送）"),
     ("analytics:dashboard:read", "tenant", "看板查看"),
+    ("admin:read", "tenant", "运营管理只读"),
+    ("admin:config:write", "tenant", "运营配置写入"),
+    ("admin:leads:write", "tenant", "线索管理写入"),
 ]
 
 _PLATFORM_ADMIN_PERMISSIONS = {
@@ -85,15 +94,35 @@ _TENANT_ADMIN_PERMISSIONS = {
     "tenant:invite",
 }
 
+_OPS_ADMIN_PERMISSIONS = {
+    "admin:read",
+    "admin:config:write",
+    "admin:leads:write",
+    "material:read",
+    "material:write",
+    "material:price:write",
+    "quote:read",
+    "quote:write",
+    "quote:export",
+    "quote:ingest",
+    "analytics:dashboard:read",
+}
+
+_DEV_ADMIN_EMAIL = "admin@wangjia.ai"
+_DEV_ADMIN_PASSWORD = "admin123"
+_DEV_ADMIN_DISPLAY_NAME = "管理员"
+
 _MODULE_SUPPLY = "supply"
 
 
-def seed_identity(db_session: Session) -> None:
+def seed_identity(db_session: Session, *, environment: str = "local") -> None:
     _seed_default_tenant(db_session)
     _seed_permissions(db_session)
     _seed_roles(db_session)
     _seed_app_clients(db_session)
     _seed_module_access(db_session)
+    if environment == "local":
+        _seed_dev_admin(db_session)
     db_session.commit()
 
 
@@ -163,6 +192,20 @@ def _seed_roles(db_session: Session) -> None:
         db_session.flush()
         _bind_role_permissions(db_session, role.id, _TENANT_ADMIN_PERMISSIONS)
 
+    if "ops-admin" not in existing_codes:
+        role = Role(
+            id=str(uuid4()),
+            tenant_id=None,
+            code="ops-admin",
+            scope="tenant",
+            name="运营管理员",
+            description="运营后台全部读写权限",
+            is_system=True,
+        )
+        db_session.add(role)
+        db_session.flush()
+        _bind_role_permissions(db_session, role.id, _OPS_ADMIN_PERMISSIONS)
+
 
 def _bind_role_permissions(
     db_session: Session, role_id: str, permission_codes: set[str]
@@ -213,4 +256,46 @@ def _seed_module_access(db_session: Session) -> None:
             enabled=True,
         )
     )
+    db_session.flush()
+
+
+def _seed_dev_admin(db_session: Session) -> None:
+    existing = db_session.scalar(
+        select(IdentityUser).where(IdentityUser.email == _DEV_ADMIN_EMAIL)
+    )
+    if existing is not None:
+        return
+
+    user = IdentityUser(
+        id=str(uuid4()),
+        email=_DEV_ADMIN_EMAIL,
+        password_hash=hash_password(_DEV_ADMIN_PASSWORD),
+        display_name=_DEV_ADMIN_DISPLAY_NAME,
+        status="active",
+    )
+    db_session.add(user)
+    db_session.flush()
+
+    membership = TenantMembership(
+        id=str(uuid4()),
+        identity_user_id=user.id,
+        tenant_id=DEFAULT_TENANT_ID,
+        status="active",
+    )
+    db_session.add(membership)
+    db_session.flush()
+
+    # Bind tenant-admin and ops-admin roles
+    for role_code in ("tenant-admin", "ops-admin"):
+        role = db_session.scalar(
+            select(Role).where(Role.code == role_code, Role.tenant_id.is_(None))
+        )
+        if role:
+            db_session.add(
+                TenantMembershipRole(
+                    id=str(uuid4()),
+                    membership_id=membership.id,
+                    role_id=role.id,
+                )
+            )
     db_session.flush()

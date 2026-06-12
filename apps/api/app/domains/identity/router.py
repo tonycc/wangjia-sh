@@ -125,7 +125,6 @@ def logout(
     session = db.get(UserSession, subject.session_id)
     if session:
         auth.logout(session)
-        db.commit()
 
 
 @router.post("/api/v1/auth/select-tenant", response_model=LoginResponse)
@@ -140,9 +139,7 @@ def select_tenant(
     if user is None or session is None:
         raise HTTPException(status_code=401)
     try:
-        resp = auth.select_tenant(user, session, request)
-        db.commit()
-        return resp
+        return auth.select_tenant(user, session, request)
     except AuthError as exc:
         _raise_from_auth_error(exc)
 
@@ -159,9 +156,7 @@ def switch_entry(
     if user is None or session is None:
         raise HTTPException(status_code=401)
     try:
-        resp = auth.switch_entry(user, session, request)
-        db.commit()
-        return resp
+        return auth.switch_entry(user, session, request)
     except AuthError as exc:
         _raise_from_auth_error(exc)
 
@@ -207,10 +202,8 @@ def revoke_my_session(
     session_id: str,
     subject: Annotated[CurrentSubject, Depends(require_subject)],
     identity: Annotated[IdentityService, Depends(get_identity_service)],
-    db: Annotated[Session, Depends(get_db_session)],
 ) -> None:
     identity.revoke_session(session_id, subject.identity_user_id)
-    db.commit()
 
 
 @router.get(
@@ -251,7 +244,6 @@ def revoke_tenant_member_session(
         Depends(require_permission("tenant:member:manage")),
     ],
     identity: Annotated[IdentityService, Depends(get_identity_service)],
-    db: Annotated[Session, Depends(get_db_session)],
 ) -> None:
     if tenant_id != subject.tenant_id:
         raise HTTPException(
@@ -259,7 +251,6 @@ def revoke_tenant_member_session(
             detail={"code": "NOT_FOUND", "message": "Tenant not found"},
         )
     identity.revoke_member_session(session_id, tenant_id)
-    db.commit()
 
 
 @router.get(
@@ -292,11 +283,8 @@ def set_tenant_module(
         Depends(require_platform_permission("platform:module:manage")),
     ],
     identity: Annotated[IdentityService, Depends(get_identity_service)],
-    db: Annotated[Session, Depends(get_db_session)],
 ) -> ModuleAccessItem:
-    result = identity.set_tenant_module(tenant_id, module_code, request.enabled)
-    db.commit()
-    return result
+    return identity.set_tenant_module(tenant_id, module_code, request.enabled)
 
 
 @router.get(
@@ -327,14 +315,12 @@ def create_tenant_role(
         Depends(require_permission("tenant:role:manage")),
     ],
     identity: Annotated[IdentityService, Depends(get_identity_service)],
-    db: Annotated[Session, Depends(get_db_session)],
 ) -> RoleListResponse:
     try:
         role = identity.create_tenant_role(
             tenant_id, request.code, request.name,
             request.description, request.permissions,
         )
-        db.commit()
         return RoleListResponse(roles=[role])
     except ValueError as exc:
         _raise_identity_error(str(exc))
@@ -353,14 +339,12 @@ def update_tenant_role(
         Depends(require_permission("tenant:role:manage")),
     ],
     identity: Annotated[IdentityService, Depends(get_identity_service)],
-    db: Annotated[Session, Depends(get_db_session)],
 ) -> RoleListResponse:
     try:
         role = identity.update_tenant_role(
             tenant_id, role_id, request.name,
             request.description, request.permissions,
         )
-        db.commit()
         return RoleListResponse(roles=[role])
     except ValueError as exc:
         _raise_identity_error(str(exc))
@@ -378,11 +362,9 @@ def delete_tenant_role(
         Depends(require_permission("tenant:role:manage")),
     ],
     identity: Annotated[IdentityService, Depends(get_identity_service)],
-    db: Annotated[Session, Depends(get_db_session)],
 ) -> None:
     try:
         identity.delete_tenant_role(tenant_id, role_id)
-        db.commit()
     except ValueError as exc:
         _raise_identity_error(str(exc))
 
@@ -417,13 +399,10 @@ def set_member_roles(
         Depends(require_permission("tenant:member:manage")),
     ],
     identity: Annotated[IdentityService, Depends(get_identity_service)],
-    db: Annotated[Session, Depends(get_db_session)],
 ) -> MemberInfo:
     try:
-        member = identity.set_member_roles(
+        return identity.set_member_roles(
             tenant_id, member_id, request.role_ids,
         )
-        db.commit()
-        return member
     except ValueError as exc:
         _raise_identity_error(str(exc))

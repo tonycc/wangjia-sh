@@ -367,76 +367,65 @@ class AuthService:
                 raise AuthError(
                     "NO_MEMBERSHIP", "No active membership in this tenant", 403
                 )
-            tenant = self.db.get(Tenant, requested_tenant_id)
-            if tenant is None or tenant.status != "active":
-                raise AuthError(
-                    "NO_MEMBERSHIP", "Tenant not found or suspended", 403
-                )
-            # Check module access
-            module = self.db.scalar(
-                select(TenantModuleAccess).where(
-                    TenantModuleAccess.tenant_id == tenant.id,
-                    TenantModuleAccess.module_code == "supply",
-                )
-            )
-            if client.client_id != "platform-admin-web":
-                if module is None or not module.enabled:
-                    raise AuthError(
-                        "MODULE_DISABLED",
-                        "Supply chain module not enabled for this tenant",
-                        403,
-                    )
-
-            roles, permissions = self._resolve_permissions(
-                user.id, tenant.id, membership.id
-            )
-            return self._create_token_response(
-                user=user,
-                session=None,
-                roles=roles,
-                permissions=permissions,
-                membership_id=membership.id,
-                client=client,
-                tenant_id=tenant.id,
-            )
-
-        # Multiple memberships, no tenant_id provided
-        if len(memberships) > 1:
+        elif len(memberships) > 1:
             tenants = self.db.scalars(
                 select(Tenant).where(
                     Tenant.id.in_([m.tenant_id for m in memberships])
                 )
             ).all()
             tenant_map = {t.id: t for t in tenants}
-            options = []
-            for m in memberships:
-                t = tenant_map.get(m.tenant_id)
-                if t:
-                    options.append(
-                        TenantOption(
-                            tenant_id=t.id,
-                            tenant_name=t.name,
-                            roles=[],  # roles resolved on actual login
-                        )
-                    )
+            options = [
+                TenantOption(
+                    tenant_id=t.id,
+                    tenant_name=t.name,
+                    roles=[],
+                )
+                for m in memberships
+                if (t := tenant_map.get(m.tenant_id))
+            ]
             raise AuthError(
                 "TENANT_SELECTION_REQUIRED",
                 "Please select a tenant",
                 400,
                 detail={"available_tenants": [o.model_dump() for o in options]},
             )
+        else:
+            membership = memberships[0]
 
-        # Single membership — auto-select
-        membership = memberships[0]
+        return self._validate_and_issue_tenant_token(user, client, membership)
+
+    def _validate_and_issue_tenant_token(
+        self,
+        user: IdentityUser,
+        client: AppClient,
+        membership: TenantMembership,
+    ) -> LoginResponse:
         tenant = self.db.get(Tenant, membership.tenant_id)
         if tenant is None or tenant.status != "active":
             raise AuthError("NO_MEMBERSHIP", "Tenant not found or suspended", 403)
 
+        if client.client_id != "platform-admin-web":
+            module = self.db.scalar(
+                select(TenantModuleAccess).where(
+                    TenantModuleAccess.tenant_id == tenant.id,
+                    TenantModuleAccess.module_code == "supply",
+                )
+            )
+            if module is None or not module.enabled:
+                raise AuthError(
+                    "MODULE_DISABLED",
+                    "Supply chain module not enabled for this tenant",
+                    403,
+                )
+
+        roles, permissions = self._resolve_permissions(
+            user.id, tenant.id, membership.id
+        )
         return self._create_token_response(
             user=user,
             session=None,
-            roles=[],
-            permissions=[],
+            roles=roles,
+            permissions=permissions,
             membership_id=membership.id,
             client=client,
             tenant_id=tenant.id,
@@ -462,8 +451,8 @@ class AuthService:
                 raise AuthError(
                     "NO_MEMBERSHIP", "No active membership in this tenant", 403
                 )
-            return self._finish_supply_switch(
-                user, membership, target_client, request.target_tenant_id
+            return self._validate_and_issue_tenant_token(
+                user, target_client, membership
             )
 
         if len(memberships) > 1:
@@ -491,41 +480,8 @@ class AuthService:
 
         # Single membership — auto-select
         membership = memberships[0]
-        return self._finish_supply_switch(
-            user, membership, target_client, membership.tenant_id
-        )
-
-    def _finish_supply_switch(
-        self,
-        user: IdentityUser,
-        membership: TenantMembership,
-        client: AppClient,
-        tenant_id: str,
-    ) -> LoginResponse:
-        module = self.db.scalar(
-            select(TenantModuleAccess).where(
-                TenantModuleAccess.tenant_id == tenant_id,
-                TenantModuleAccess.module_code == "supply",
-            )
-        )
-        if module is None or not module.enabled:
-            raise AuthError(
-                "MODULE_DISABLED",
-                "Supply chain module not enabled for this tenant",
-                403,
-            )
-
-        roles, permissions = self._resolve_permissions(
-            user.id, tenant_id, membership.id
-        )
-        return self._create_token_response(
-            user=user,
-            session=None,
-            roles=roles,
-            permissions=permissions,
-            membership_id=membership.id,
-            client=client,
-            tenant_id=tenant_id,
+        return self._validate_and_issue_tenant_token(
+            user, target_client, membership
         )
 
     def _create_token_response(

@@ -128,7 +128,7 @@ def db_session() -> Session:
     _AuditedBase.metadata.create_all(engine)
     SessionLocal = sessionmaker(bind=engine)
     with SessionLocal() as session:
-        seed_identity(session)
+        seed_identity(session, environment="test")
         yield session
 
 
