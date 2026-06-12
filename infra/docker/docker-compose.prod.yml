@@ -1,0 +1,56 @@
+services:
+  api:
+    build: ../../apps/api
+    environment:
+      AI_INTERIOR_ENVIRONMENT: production
+      AI_INTERIOR_DATABASE_URL: ${DATABASE_URL}
+      AI_INTERIOR_REDIS_URL: ${REDIS_URL}
+      AI_INTERIOR_JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      AI_INTERIOR_PHONE_HASH_SECRET: ${PHONE_HASH_SECRET}
+      AI_INTERIOR_CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+      AI_INTERIOR_WECHAT_APP_ID: ${WECHAT_APP_ID:-}
+      AI_INTERIOR_WECHAT_APP_SECRET: ${WECHAT_APP_SECRET:-}
+      AI_INTERIOR_OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      AI_INTERIOR_OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET:-}
+      AI_INTERIOR_OBJECT_STORAGE_ENDPOINT_URL: ${OBJECT_STORAGE_ENDPOINT_URL:-}
+      AI_INTERIOR_OBJECT_STORAGE_PUBLIC_BASE_URL: ${OBJECT_STORAGE_PUBLIC_BASE_URL:-}
+      AI_INTERIOR_OBJECT_STORAGE_ACCESS_KEY_ID: ${OBJECT_STORAGE_ACCESS_KEY_ID:-}
+      AI_INTERIOR_OBJECT_STORAGE_SECRET_ACCESS_KEY: ${OBJECT_STORAGE_SECRET_ACCESS_KEY:-}
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  celery-worker:
+    build: ../../apps/api
+    entrypoint: []
+    command: ["uv", "run", "celery", "-A", "app.workers.celery_app:celery_app", "worker", "--loglevel=info", "-Q", "default,kujiale,render,ai,quality"]
+    environment:
+      AI_INTERIOR_ENVIRONMENT: production
+      AI_INTERIOR_DATABASE_URL: ${DATABASE_URL}
+      AI_INTERIOR_REDIS_URL: ${REDIS_URL}
+      AI_INTERIOR_JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      AI_INTERIOR_PHONE_HASH_SECRET: ${PHONE_HASH_SECRET}
+      AI_INTERIOR_OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      AI_INTERIOR_OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET:-}
+      AI_INTERIOR_OBJECT_STORAGE_ENDPOINT_URL: ${OBJECT_STORAGE_ENDPOINT_URL:-}
+      AI_INTERIOR_OBJECT_STORAGE_PUBLIC_BASE_URL: ${OBJECT_STORAGE_PUBLIC_BASE_URL:-}
+      AI_INTERIOR_OBJECT_STORAGE_ACCESS_KEY_ID: ${OBJECT_STORAGE_ACCESS_KEY_ID:-}
+      AI_INTERIOR_OBJECT_STORAGE_SECRET_ACCESS_KEY: ${OBJECT_STORAGE_SECRET_ACCESS_KEY:-}
+    restart: unless-stopped
+
+  celery-beat:
+    build: ../../apps/api
+    entrypoint: []
+    command: ["uv", "run", "celery", "-A", "app.workers.celery_app:celery_app", "beat", "--loglevel=info"]
+    environment:
+      AI_INTERIOR_ENVIRONMENT: production
+      AI_INTERIOR_DATABASE_URL: ${DATABASE_URL}
+      AI_INTERIOR_REDIS_URL: ${REDIS_URL}
+      AI_INTERIOR_JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      AI_INTERIOR_PHONE_HASH_SECRET: ${PHONE_HASH_SECRET}
+    restart: unless-stopped

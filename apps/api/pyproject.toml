@@ -20,6 +20,7 @@ dependencies = [
   "redis>=5.0.8",
   "ruff>=0.6.8",
   "sqlalchemy>=2.0.35",
+  "gunicorn>=22.0.0",
   "uvicorn[standard]>=0.30.6",
 ]
 
