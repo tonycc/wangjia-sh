@@ -13,7 +13,7 @@ from app.domains.leads.schemas import ConsultLead
 from app.domains.quotas.schemas import QuotaSummary
 from app.domains.rendering.schemas import RenderJobListItem, RenderJobStatus, RenderSceneStatus
 from app.domains.styles.schemas import StyleTemplate
-from app.domains.users.schemas import AdminUserDetail, AuthSession, CurrentUser
+from app.domains.users.schemas import UserDetail, AuthSession, CurrentUser
 
 
 class UserNotFoundError(Exception):
@@ -40,13 +40,13 @@ class UserService:
         self.db_session.refresh(user)
         return self._to_current_user(user)
 
-    def list_admin_users(self) -> list[CurrentUser]:
+    def list_users(self) -> list[CurrentUser]:
         users = self.db_session.scalars(
             select(db_models.User).order_by(desc(db_models.User.created_at))
         ).all()
         return [self._to_current_user(user) for user in users]
 
-    def get_admin_user_detail(self, user_id: str) -> AdminUserDetail:
+    def get_user_detail(self, user_id: str) -> UserDetail:
         user = self.get_user(user_id)
         settings = get_settings()
         quota = self._get_today_quota(
@@ -70,7 +70,7 @@ class UserService:
             .order_by(desc(db_models.ConsultLead.created_at))
             .limit(5)
         ).all()
-        return AdminUserDetail(
+        return UserDetail(
             **self._to_current_user(user).model_dump(),
             phone_bound=self._is_phone_bound(user),
             quota=quota,

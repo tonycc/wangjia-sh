@@ -126,7 +126,7 @@ import { useRouter } from "vue-router";
 import {
   getAdminUser,
   getErrorMessage,
-  type AdminUserDetail,
+  type UserDetail,
   type ConsultLead,
   type RenderJobStatus,
 } from "../../api/client";
@@ -135,11 +135,11 @@ const props = defineProps<{
   userId: string;
 }>();
 
-type RecentRenderJob = NonNullable<AdminUserDetail["recent_render_jobs"]>[number];
+type RecentRenderJob = NonNullable<UserDetail["recent_render_jobs"]>[number];
 type LeadStatus = ConsultLead["status"];
 
 const router = useRouter();
-const user = ref<AdminUserDetail | null>(null);
+const user = ref<UserDetail | null>(null);
 const loading = ref(false);
 const errorMessage = ref("");
 const loadRequestId = ref(0);

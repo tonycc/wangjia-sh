@@ -140,11 +140,6 @@ class PriceListItemCreate(BaseModel):
     notes: str | None = None
 
 
-class PriceListItemUpdate(BaseModel):
-    unit_price: Decimal | None = Field(default=None, max_digits=12, decimal_places=2, ge=0)
-    currency: str | None = None
-    notes: str | None = None
-
 
 class PriceListItemResponse(BaseModel):
     model_config = {"from_attributes": True}

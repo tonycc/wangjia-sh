@@ -57,12 +57,12 @@ def test_bind_wechat_phone_updates_user_and_returns_current_user(db_session: Ses
     assert stored.phone_hash != "13800000000"
 
 
-def test_list_admin_users_returns_masked_phone(db_session: Session) -> None:
+def test_list_users_returns_masked_phone(db_session: Session) -> None:
     service = UserService(db_session=db_session)
     session = service.wechat_login("wechat-openid-001")
     service.bind_wechat_phone(session.user_id, "13800000000")
 
-    users = service.list_admin_users()
+    users = service.list_users()
 
     assert len(users) == 1
     assert users[0].id == session.user_id

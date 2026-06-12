@@ -98,14 +98,3 @@ class CreateExportRequest(BaseModel):
     template: str = "detailed"  # "detailed", "summary", "simple"
 
 
-class ExportStatusResponse(BaseModel):
-    model_config = {"from_attributes": True}
-    id: str
-    quote_project_id: str
-    format: str
-    template: str
-    status: str
-    file_url: str | None = None
-    error_message: str | None = None
-    created_at: datetime | None = None
-    completed_at: datetime | None = None

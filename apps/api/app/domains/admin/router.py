@@ -30,7 +30,7 @@ from app.domains.rendering.service import (
 )
 from app.domains.styles.schemas import StyleTemplate, UpdateStyleTemplateRequest
 from app.domains.styles.service import StyleTemplateNotFoundError, StyleTemplateService
-from app.domains.users.schemas import AdminUserDetail, CurrentUser
+from app.domains.users.schemas import UserDetail, CurrentUser
 from app.domains.users.service import UserNotFoundError, UserService
 from app.domains.floorplans.service import FloorPlanService
 from app.domains.quotas.service import QuotaService
@@ -142,21 +142,21 @@ def get_admin_render_job(
 # ---------------------------------------------------------------------------
 
 @router.get("/api/v1/admin/users", response_model=list[CurrentUser])
-def list_admin_users(
+def list_users(
     svc: Annotated[UserService, Depends(_get_user_service)],
     _subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
 ) -> list[CurrentUser]:
-    return svc.list_admin_users()
+    return svc.list_users()
 
 
-@router.get("/api/v1/admin/users/{user_id}", response_model=AdminUserDetail)
-def get_admin_user(
+@router.get("/api/v1/admin/users/{user_id}", response_model=UserDetail)
+def get_user_detail(
     user_id: str,
     svc: Annotated[UserService, Depends(_get_user_service)],
     _subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
-) -> AdminUserDetail:
+) -> UserDetail:
     try:
-        return svc.get_admin_user_detail(user_id)
+        return svc.get_user_detail(user_id)
     except UserNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from exc
 

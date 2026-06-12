@@ -25,7 +25,7 @@ class CurrentUser(BaseModel):
     phone: str | None = None
 
 
-class AdminUserDetail(CurrentUser):
+class UserDetail(CurrentUser):
     phone_bound: bool
     quota: QuotaSummary
     recent_render_jobs: list[RenderJobListItem] = Field(default_factory=list)

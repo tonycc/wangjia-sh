@@ -49,10 +49,6 @@ export function clearTokens(): void {
   removeStoredToken(AUTH_STORAGE_KEYS.refreshToken);
 }
 
-export function hasAuthCredential(): boolean {
-  return Boolean(getAccessToken());
-}
-
 function buildUrl(path: string, query?: Record<string, string | undefined>): string {
   const url = `${API_BASE_URL}${path}`;
   if (!query) return url;
@@ -253,34 +249,6 @@ export function revokeMySession(sessionId: string): Promise<void> {
   });
 }
 
-export interface ModuleAccessItem {
-  module_code: string;
-  enabled: boolean;
-  enabled_at: string | null;
-  disabled_at: string | null;
-}
-
-export interface ModuleAccessListResponse {
-  modules: ModuleAccessItem[];
-}
-
-export function getTenantModules(tenantId: string): Promise<ModuleAccessListResponse> {
-  return apiRequest<ModuleAccessListResponse>({
-    method: "GET",
-    path: `/api/v1/identity/tenants/${encodeURIComponent(tenantId)}/modules`,
-  });
-}
-
-export function setTenantModule(
-  tenantId: string, moduleCode: string, enabled: boolean,
-): Promise<ModuleAccessItem> {
-  return apiRequest<ModuleAccessItem>({
-    body: { enabled },
-    method: "PUT",
-    path: `/api/v1/identity/tenants/${encodeURIComponent(tenantId)}/modules/${encodeURIComponent(moduleCode)}`,
-  });
-}
-
 export interface RoleItem {
   id: string;
   code: string;
@@ -443,7 +411,7 @@ export interface ConsultLeadFollowUp {
   id: string; tenant_id: string; lead_id: string; operator_id: string;
   status: string; note: string | null; created_at: string;
 }
-export interface AdminUserDetail {
+export interface UserDetail {
   id: string; openid: string; phone?: string | null; phone_bound: boolean;
   quota: { daily_limit: number; used: number; remaining: number; };
   recent_render_jobs?: RenderJobListItem[]; recent_leads?: ConsultLead[];
@@ -486,7 +454,7 @@ export function testAdminKujialeConfig(): Promise<ProviderConnectionTestResult> 
 
 // Admin Users
 export function listAdminUsers(): Promise<AdminUser[]> { return apiRequest({ method: "GET", path: "/api/v1/admin/users" }); }
-export function getAdminUser(userId: string): Promise<AdminUserDetail> { return apiRequest({ method: "GET", path: `/api/v1/admin/users/${encodeURIComponent(userId)}` }); }
+export function getAdminUser(userId: string): Promise<UserDetail> { return apiRequest({ method: "GET", path: `/api/v1/admin/users/${encodeURIComponent(userId)}` }); }
 
 // Admin Render Jobs
 export function listAdminRenderJobs(): Promise<RenderJobListItem[]> { return apiRequest({ method: "GET", path: "/api/v1/admin/render-jobs" }); }
