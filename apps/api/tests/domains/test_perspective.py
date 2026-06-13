@@ -6,6 +6,7 @@ from app.domains.rendering.perspective import (
     build_room_edges,
     camera_for_room,
     project_point,
+    render_room_wireframe,
 )
 
 
@@ -80,3 +81,14 @@ def test_camera_for_room_eye_inside_bbox_at_eye_height() -> None:
     assert 0.0 <= cam.eye[0] <= 4.0               # within room x (meters)
     assert 0.0 <= cam.eye[2] <= 3.0               # within room z (meters)
     assert cam.width == 1280 and cam.height == 1280
+
+
+def test_render_room_wireframe_produces_png_with_lines() -> None:
+    png = render_room_wireframe(_square_room_model(), "living_room", width=512, height=512)
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"          # PNG signature
+    assert len(png) > 100
+
+
+def test_render_room_wireframe_unknown_room_is_blank_png() -> None:
+    png = render_room_wireframe(_square_room_model(), "no_such_room_xyz", width=256, height=256)
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"           # still a valid (blank) PNG

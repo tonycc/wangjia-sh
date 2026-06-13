@@ -1,7 +1,7 @@
 import math
 from dataclasses import dataclass
 
-from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
+from app.domains.rendering.control_maps import Point2D, RasterCanvas, RoomGeometry, SpatialModel
 
 Vec3 = tuple[float, float, float]
 
@@ -166,3 +166,21 @@ def camera_for_room(
         eye=eye, target=target, up=(0.0, 1.0, 0.0),
         fov_horizontal_rad=math.radians(fov_deg), width=width, height=height,
     )
+
+
+def render_room_wireframe(
+    model: SpatialModel, room_type: str, width: int = 1280, height: int = 1280,
+    ceiling_height: float = 2.8,
+) -> bytes:
+    """Render the target room's 3D wireframe to a black-on-white line PNG."""
+    room = _select_room(model.rooms, room_type)
+    canvas = RasterCanvas(width, height, (255, 255, 255))
+    if room is None:
+        return canvas.to_png()
+    camera = camera_for_room(room, width, height, eye_height=1.5)
+    for start, end in build_room_edges(model, room_type, ceiling_height):
+        p_start = project_point(start, camera)
+        p_end = project_point(end, camera)
+        if p_start is not None and p_end is not None:
+            canvas.draw_line(p_start, p_end, (0, 0, 0), thickness=3)
+    return canvas.to_png()
