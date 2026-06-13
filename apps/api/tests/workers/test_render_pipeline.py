@@ -362,7 +362,7 @@ def test_render_pipeline_uses_uuid_sized_asset_ids(
     assert all(str(UUID(asset.id)) == asset.id for asset in assets)
 
 
-def test_render_pipeline_passes_stored_control_maps_to_renderer(
+def test_render_pipeline_builds_prompt_and_skips_control_maps(
     db_session: Session,
     user: db_models.User,
 ) -> None:
@@ -379,19 +379,14 @@ def test_render_pipeline_passes_stored_control_maps_to_renderer(
                 mime_type="image/png",
                 width=1024,
                 height=1024,
-                provider_request_id=f"openai-{request.scene_id}",
+                provider_request_id=f"req-{request.scene_id}",
             )
 
     class RecordingStorage:
         def put_json(self, path: str, data: object) -> StorageObject:
             raise AssertionError("put_json should not be used by render pipeline")
 
-        def put_bytes(
-            self,
-            path: str,
-            content_type: str,
-            data: bytes,
-        ) -> StorageObject:
+        def put_bytes(self, path: str, content_type: str, data: bytes) -> StorageObject:
             stored_objects.append((path, content_type, data))
             return StorageObject(
                 path=path,
@@ -411,32 +406,13 @@ def test_render_pipeline_passes_stored_control_maps_to_renderer(
 
     pipeline.run(job_id)
 
-    control_map_paths = [
-        path for path, _, _ in stored_objects if "/control-maps/" in path
-    ]
-    assert control_map_paths == [
-        f"render-jobs/{job_id}/control-maps/room-mask.png",
-        f"render-jobs/{job_id}/control-maps/wall-lines.png",
-        f"render-jobs/{job_id}/control-maps/opening-overlay.png",
-    ]
+    assert not any("/control-maps/" in path for path, _, _ in stored_objects)
     assert len(captured_requests) == 2
     for request in captured_requests:
-        assert [control_map.name for control_map in request.control_maps] == [
-            "room-mask",
-            "wall-lines",
-            "opening-overlay",
-        ]
-        assert [control_map.url for control_map in request.control_maps] == [
-            f"http://assets.test/{path}" for path in control_map_paths
-        ]
-        assert any(
-            "structural wall segment(s)" in constraint
-            for constraint in getattr(request, "layout_constraints", [])
-        )
-        assert any(
-            "Preserve opening layout" in constraint
-            for constraint in getattr(request, "layout_constraints", [])
-        )
+        assert request.control_maps == []
+        assert "效果图" in request.prompt
+        assert "现代简约" in request.prompt
+        assert request.negative_prompt
 
 
 def test_render_pipeline_marks_scene_failed_when_quality_rejects_invalid_dimensions(

@@ -5,13 +5,8 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.storage import Storage
 from app.db import models as db_models
-from app.domains.rendering.control_maps import (
-    ControlMapRenderer,
-    LayoutConstraintBuilder,
-    SpatialModel,
-    SpatialModelBuilder,
-    store_control_maps,
-)
+from app.domains.rendering.control_maps import SpatialModel, SpatialModelBuilder
+from app.domains.rendering.prompt import RenderPromptBuilder
 from app.domains.rendering.quality import QualityChecker, QualityCheckError
 from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
 from app.domains.rendering.service import RenderJobNotFoundError
@@ -21,7 +16,6 @@ from app.domains.rendering.state_machine import (
 )
 from app.integrations.ai_render.base import (
     AiRenderAdapter,
-    AiRenderControlMap,
     AiRenderError,
     AiRenderRequest,
     AiRenderResult,
@@ -91,8 +85,7 @@ class RenderPipeline:
 
     def _render_scenes(self, job: db_models.RenderJob) -> None:
         spatial_model = self._prepare_spatial_model(job)
-        control_maps = self._prepare_control_maps(job, spatial_model)
-        constraint_builder = LayoutConstraintBuilder()
+        prompt_builder = RenderPromptBuilder()
         for scene in sorted(job.scenes, key=lambda render_scene: render_scene.room_type):
             scene_status = RenderSceneStatus(scene.status)
             if scene_status == RenderSceneStatus.SUCCEEDED:
@@ -101,18 +94,20 @@ class RenderPipeline:
             scene.status = RenderSceneStatus.RENDERING.value
             self.db_session.commit()
             try:
+                render_prompt = prompt_builder.build(
+                    model=spatial_model,
+                    room_type=scene.room_type,
+                    style_name=job.style_template.name,
+                    style_prompt_config=job.style_template.prompt_config,
+                )
                 result = self.renderer.render_scene(
                     AiRenderRequest(
                         job_id=job.id,
                         scene_id=scene.id,
                         room_type=scene.room_type,
                         style_code=job.style_template.code,
-                        control_maps=control_maps,
-                        layout_constraints=(
-                            constraint_builder.build(spatial_model, scene.room_type)
-                            if spatial_model is not None
-                            else []
-                        ),
+                        prompt=render_prompt.prompt,
+                        negative_prompt=render_prompt.negative_prompt,
                     )
                 )
             except AiRenderError as error:
@@ -182,29 +177,6 @@ class RenderPipeline:
         if job.structure_snapshot is None:
             return None
         return SpatialModelBuilder().build(self._structure_snapshot_source(job.structure_snapshot))
-
-    def _prepare_control_maps(
-        self,
-        job: db_models.RenderJob,
-        model: SpatialModel | None,
-    ) -> list[AiRenderControlMap]:
-        if self.storage is None or model is None:
-            return []
-
-        stored_maps = store_control_maps(
-            storage=self.storage,
-            job_id=job.id,
-            control_maps=ControlMapRenderer().render(model),
-        )
-        return [
-            AiRenderControlMap(
-                name=control_map.name,
-                url=control_map.url,
-                content_type=control_map.content_type,
-                size_bytes=control_map.size_bytes,
-            )
-            for control_map in stored_maps
-        ]
 
     def _structure_snapshot_source(
         self,
