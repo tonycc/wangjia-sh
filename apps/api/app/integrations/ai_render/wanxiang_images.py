@@ -72,8 +72,8 @@ class WanxiangImageRenderAdapter:
         return str(task_id)
 
     def _poll_task(self, task_id: str) -> str:
-        attempts = max(1, int(self.timeout_seconds / self.poll_interval_seconds))
-        for attempt in range(attempts):
+        deadline = time.monotonic() + self.timeout_seconds
+        while True:
             response = self.client.get(
                 f"{self.endpoint}{TASK_PATH_PREFIX}{task_id}",
                 headers={"Authorization": f"Bearer {self.api_key}"},
@@ -92,13 +92,15 @@ class WanxiangImageRenderAdapter:
                 return image_url
             if status == "FAILED":
                 raise AiRenderError(f"Wanxiang task failed: {output.get('message') or task_id}")
-            if attempt < attempts - 1:
-                self._sleep(self.poll_interval_seconds)
-        raise AiRenderError(
-            f"Wanxiang task did not complete within {self.timeout_seconds}s"
-        )
+            if time.monotonic() >= deadline:
+                raise AiRenderError(
+                    f"Wanxiang task did not complete within {self.timeout_seconds}s"
+                )
+            self._sleep(self.poll_interval_seconds)
 
     def _download(self, image_url: str) -> tuple[bytes, str]:
+        # DashScope returns a pre-signed OSS URL (valid ~24h); fetch it without the
+        # API bearer token so the key is never sent to the asset host.
         response = self.client.get(image_url)
         if response.status_code >= 400:
             raise AiRenderError(

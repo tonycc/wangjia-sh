@@ -73,3 +73,37 @@ def test_prompt_degrades_gracefully_without_geometry_or_style() -> None:
     assert "空间 1" in result.prompt
     assert "温暖原木" in result.prompt
     assert result.negative_prompt  # 仍有通用负向词
+
+
+def test_prompt_selects_matching_room_by_name_not_first() -> None:
+    model = SpatialModel(
+        rooms=[
+            RoomGeometry(
+                id="r1",
+                name="客厅",
+                room_type="living_room",
+                area=20.0,
+                polygon=[Point2D(0, 0), Point2D(5000, 0), Point2D(5000, 4000), Point2D(0, 4000)],
+            ),
+            RoomGeometry(
+                id="r2",
+                name="主卧",
+                room_type="",
+                area=12.0,
+                polygon=[Point2D(0, 0), Point2D(3000, 0), Point2D(3000, 2800), Point2D(0, 2800)],
+            ),
+        ],
+        walls=[],
+        openings=[],
+        structural_elements=[],
+    )
+    result = RenderPromptBuilder().build(
+        model=model,
+        room_type="主卧",
+        style_name="现代简约",
+        style_prompt_config=None,
+    )
+    # 应选中名称匹配的「主卧」(第二个房间), 而非默认回退到第一个房间「客厅」
+    assert "3.0m×2.8m" in result.prompt
+    assert "面积约12㎡" in result.prompt
+    assert "5.0m" not in result.prompt

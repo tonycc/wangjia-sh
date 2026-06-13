@@ -80,8 +80,13 @@ class RenderPromptBuilder:
         if not rooms:
             return None
         target = self._normalize(room_type)
+        if not target:
+            return rooms[0]
         for room in rooms:
             if self._normalize(room.room_type) == target:
+                return room
+        for room in rooms:
+            if self._normalize(room.name) == target:
                 return room
         return rooms[0]
 
