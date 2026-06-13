@@ -145,3 +145,24 @@ def build_room_edges(
         for i in range(4):
             edges.append((rect[i], rect[(i + 1) % 4]))
     return edges
+
+
+def camera_for_room(
+    room: RoomGeometry, width: int, height: int,
+    eye_height: float = 1.5, fov_deg: float = 60.0,
+) -> Camera:
+    """Place an eye-level camera near one corner looking toward the far side."""
+    xs = [p.x / 1000 for p in room.polygon]
+    zs = [p.y / 1000 for p in room.polygon]
+    min_x, max_x = min(xs), max(xs)
+    min_z, max_z = min(zs), max(zs)
+    eye = (
+        min_x + (max_x - min_x) * 0.12,
+        eye_height,
+        min_z + (max_z - min_z) * 0.12,
+    )
+    target = ((min_x + max_x) / 2, eye_height * 0.9, max_z)
+    return Camera(
+        eye=eye, target=target, up=(0.0, 1.0, 0.0),
+        fov_horizontal_rad=math.radians(fov_deg), width=width, height=height,
+    )

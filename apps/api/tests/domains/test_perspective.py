@@ -1,7 +1,12 @@
 import math
 
 from app.domains.rendering.control_maps import OpeningGeometry, Point2D, RoomGeometry, SpatialModel
-from app.domains.rendering.perspective import Camera, build_room_edges, project_point
+from app.domains.rendering.perspective import (
+    Camera,
+    build_room_edges,
+    camera_for_room,
+    project_point,
+)
 
 
 def _camera() -> Camera:
@@ -66,3 +71,12 @@ def test_build_room_edges_includes_opening_rect() -> None:
 
 def test_build_room_edges_unknown_room_returns_empty() -> None:
     assert build_room_edges(_square_room_model(), "no_such_room_xyz", ceiling_height=2.8) == []
+
+
+def test_camera_for_room_eye_inside_bbox_at_eye_height() -> None:
+    room = _square_room_model().rooms[0]
+    cam = camera_for_room(room, width=1280, height=1280)
+    assert abs(cam.eye[1] - 1.5) < 1e-6           # eye height 1.5m
+    assert 0.0 <= cam.eye[0] <= 4.0               # within room x (meters)
+    assert 0.0 <= cam.eye[2] <= 3.0               # within room z (meters)
+    assert cam.width == 1280 and cam.height == 1280
