@@ -13,6 +13,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
+# Python package index mirror.
+# pypi.org is unreliable from mainland China hosts: pip/uv receive an empty index
+# and fail with "No matching distribution found". The Docker *registry* mirror only
+# accelerates base-image pulls, NOT Python packages — those need this. Placed after
+# apt so the apt layer stays cached on rebuild. On Tencent Cloud you may switch to
+# the free intranet mirror https://mirrors.tencentyun.com/pypi/simple for speed.
+ENV PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple \
+    UV_DEFAULT_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple
+
 # Install Python dependencies
 COPY pyproject.toml uv.lock ./
 RUN pip install uv && uv sync --frozen
