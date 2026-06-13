@@ -13,7 +13,7 @@ from app.domains.leads.schemas import ConsultLead
 from app.domains.quotas.schemas import QuotaSummary
 from app.domains.rendering.schemas import RenderJobListItem, RenderJobStatus, RenderSceneStatus
 from app.domains.styles.schemas import StyleTemplate
-from app.domains.users.schemas import UserDetail, AuthSession, CurrentUser
+from app.domains.users.schemas import AuthSession, CurrentUser, UserDetail
 
 
 class UserNotFoundError(Exception):

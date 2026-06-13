@@ -11,7 +11,6 @@ from app.domains.material.errors import (
     CategoryNotFoundError,
     CodeExistsError,
     MaterialInUseError,
-    MaterialNotFoundError,
     ProductNotFoundError,
     SkuNotFoundError,
 )

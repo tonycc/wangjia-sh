@@ -25,11 +25,11 @@ from app.domains.admin.schemas import (
     UpdateAdminQuotaConfigRequest,
     UpdateAdminRenderingConfigRequest,
 )
+from app.domains.floorplans.service import FloorPlanService
 from app.domains.identity.dependencies import CurrentSubject, require_permission
 from app.domains.leads.schemas import (
     ConsultLead,
     ConsultLeadDetail,
-    LeadStatus,
     UpdateConsultLeadRequest,
 )
 from app.domains.leads.service import (
@@ -37,6 +37,7 @@ from app.domains.leads.service import (
     LeadNotFoundError,
     LeadService,
 )
+from app.domains.quotas.service import QuotaService
 from app.domains.rendering.schemas import RenderJob
 from app.domains.rendering.service import (
     RenderJobNotFoundError,
@@ -44,10 +45,8 @@ from app.domains.rendering.service import (
 )
 from app.domains.styles.schemas import StyleTemplate, UpdateStyleTemplateRequest
 from app.domains.styles.service import StyleTemplateNotFoundError, StyleTemplateService
-from app.domains.users.schemas import UserDetail, CurrentUser
+from app.domains.users.schemas import CurrentUser, UserDetail
 from app.domains.users.service import UserNotFoundError, UserService
-from app.domains.floorplans.service import FloorPlanService
-from app.domains.quotas.service import QuotaService
 from app.integrations.kujiale.mock import MockKujialeAdapter
 from app.workers.tasks import CeleryRenderJobQueue
 
@@ -299,7 +298,10 @@ def get_quota_config(
     subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
 ) -> AdminQuotaConfig:
     stored = _get_stored_config(db, subject.tenant_id, "quota")
-    daily = stored.get("daily_free_quota", settings.daily_free_quota) if stored else settings.daily_free_quota
+    daily = (
+        stored.get("daily_free_quota", settings.daily_free_quota)
+        if stored else settings.daily_free_quota
+    )
     return AdminQuotaConfig(daily_free_quota=daily)
 
 
@@ -315,7 +317,10 @@ def update_quota_config(
         patch["daily_free_quota"] = body.daily_free_quota
     if not patch:
         stored = _get_stored_config(db, subject.tenant_id, "quota")
-        daily = stored.get("daily_free_quota", settings.daily_free_quota) if stored else settings.daily_free_quota
+        daily = (
+            stored.get("daily_free_quota", settings.daily_free_quota)
+            if stored else settings.daily_free_quota
+        )
         return AdminQuotaConfig(daily_free_quota=daily)
     merged = _upsert_config(db, subject.tenant_id, "quota", patch, subject.identity_user_id)
     return AdminQuotaConfig(daily_free_quota=merged["daily_free_quota"])
@@ -340,7 +345,10 @@ def get_rendering_config(
             if stored else settings.render_job_expire_after_minutes
         ),
         render_job_expiry_check_interval_seconds=(
-            stored.get("render_job_expiry_check_interval_seconds", settings.render_job_expiry_check_interval_seconds)
+            stored.get(
+                "render_job_expiry_check_interval_seconds",
+                settings.render_job_expiry_check_interval_seconds,
+            )
             if stored else settings.render_job_expiry_check_interval_seconds
         ),
     )
@@ -357,7 +365,9 @@ def update_rendering_config(
     if body.render_job_expire_after_minutes is not None:
         patch["render_job_expire_after_minutes"] = body.render_job_expire_after_minutes
     if body.render_job_expiry_check_interval_seconds is not None:
-        patch["render_job_expiry_check_interval_seconds"] = body.render_job_expiry_check_interval_seconds
+        patch["render_job_expiry_check_interval_seconds"] = (
+            body.render_job_expiry_check_interval_seconds
+        )
     if patch:
         _upsert_config(db, subject.tenant_id, "rendering", patch, subject.identity_user_id)
     return get_rendering_config(db=db, settings=settings, subject=subject)
@@ -378,7 +388,10 @@ def get_feature_flags_config(
         consult_lead_enabled=stored.get("consult_lead_enabled", True) if stored else True,
         render_retry_enabled=stored.get("render_retry_enabled", True) if stored else True,
         wechat_subscribe_message_enabled=(
-            stored.get("wechat_subscribe_message_enabled", settings.wechat_subscribe_message_enabled)
+            stored.get(
+                "wechat_subscribe_message_enabled",
+                settings.wechat_subscribe_message_enabled,
+            )
             if stored else settings.wechat_subscribe_message_enabled
         ),
     )
@@ -421,13 +434,37 @@ _AI_FIELDS = [
 
 def _build_ai_provider_response(stored: dict | None, settings: Settings) -> AdminAiProviderConfig:
     return AdminAiProviderConfig(
-        ai_renderer_mode=stored.get("ai_renderer_mode", settings.ai_renderer_mode) if stored else settings.ai_renderer_mode,
-        openai_base_url=stored.get("openai_base_url", settings.openai_base_url) if stored else settings.openai_base_url,
-        openai_image_model=stored.get("openai_image_model", settings.openai_image_model) if stored else settings.openai_image_model,
-        openai_image_size=stored.get("openai_image_size", settings.openai_image_size) if stored else settings.openai_image_size,
-        openai_image_quality=stored.get("openai_image_quality", settings.openai_image_quality) if stored else settings.openai_image_quality,
-        openai_image_output_format=stored.get("openai_image_output_format", settings.openai_image_output_format) if stored else settings.openai_image_output_format,
-        openai_request_timeout_seconds=stored.get("openai_request_timeout_seconds", int(settings.openai_request_timeout_seconds)) if stored else int(settings.openai_request_timeout_seconds),
+        ai_renderer_mode=(
+            stored.get("ai_renderer_mode", settings.ai_renderer_mode)
+            if stored else settings.ai_renderer_mode
+        ),
+        openai_base_url=(
+            stored.get("openai_base_url", settings.openai_base_url)
+            if stored else settings.openai_base_url
+        ),
+        openai_image_model=(
+            stored.get("openai_image_model", settings.openai_image_model)
+            if stored else settings.openai_image_model
+        ),
+        openai_image_size=(
+            stored.get("openai_image_size", settings.openai_image_size)
+            if stored else settings.openai_image_size
+        ),
+        openai_image_quality=(
+            stored.get("openai_image_quality", settings.openai_image_quality)
+            if stored else settings.openai_image_quality
+        ),
+        openai_image_output_format=(
+            stored.get("openai_image_output_format", settings.openai_image_output_format)
+            if stored else settings.openai_image_output_format
+        ),
+        openai_request_timeout_seconds=(
+            stored.get(
+                "openai_request_timeout_seconds",
+                int(settings.openai_request_timeout_seconds),
+            )
+            if stored else int(settings.openai_request_timeout_seconds)
+        ),
         api_key_configured=bool(stored.get("api_key")) if stored else bool(settings.openai_api_key),
     )
 
@@ -489,7 +526,10 @@ def test_ai_provider_config(
 
 def _build_kujiale_response(stored: dict | None, settings: Settings) -> AdminKujialeConfig:
     return AdminKujialeConfig(
-        kujiale_mode=stored.get("kujiale_mode", settings.kujiale_mode) if stored else settings.kujiale_mode,
+        kujiale_mode=(
+            stored.get("kujiale_mode", settings.kujiale_mode)
+            if stored else settings.kujiale_mode
+        ),
         app_key_configured=bool(stored.get("app_key")) if stored else False,
         app_secret_configured=bool(stored.get("app_secret")) if stored else False,
     )

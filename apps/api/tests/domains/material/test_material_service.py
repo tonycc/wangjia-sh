@@ -478,10 +478,6 @@ class TestSkuCRUD:
         with pytest.raises(SkuNotFoundError):
             service._get_sku_or_raise("nonexistent", TENANT_ID)
 
-    def test_sku_not_found(self, service: MaterialService):
-        with pytest.raises(SkuNotFoundError):
-            service._get_sku_or_raise("nonexistent", TENANT_ID)
-
 class TestSearchMaterials:
     def _setup_search_data(self, service: MaterialService):
         """Create a full hierarchy: category -> brand -> product -> sku."""
