@@ -1,6 +1,8 @@
 import math
 from dataclasses import dataclass
 
+from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
+
 Vec3 = tuple[float, float, float]
 
 
@@ -59,3 +61,87 @@ def project_point(point: Vec3, camera: Camera) -> tuple[int, int] | None:
     px = round((ndc_x + 1.0) / 2.0 * camera.width)
     py = round((1.0 - ndc_y) / 2.0 * camera.height)
     return px, py
+
+
+Edge = tuple[Vec3, Vec3]
+
+
+def _normalize_room_type(value: str) -> str:
+    return value.replace("_", "").replace(" ", "").casefold()
+
+
+def _select_room(rooms: list[RoomGeometry], room_type: str) -> RoomGeometry | None:
+    if not rooms:
+        return None
+    target = _normalize_room_type(room_type)
+    if not target:
+        return rooms[0]
+    for room in rooms:
+        if _normalize_room_type(room.room_type) == target:
+            return room
+    for room in rooms:
+        if _normalize_room_type(room.name) == target:
+            return room
+    return None
+
+
+def _dist_point_to_segment(p: Point2D, a: Point2D, b: Point2D) -> float:
+    abx, aby = b.x - a.x, b.y - a.y
+    apx, apy = p.x - a.x, p.y - a.y
+    denom = abx * abx + aby * aby
+    t = 0.0 if denom == 0 else max(0.0, min(1.0, (apx * abx + apy * aby) / denom))
+    cx, cy = a.x + t * abx, a.y + t * aby
+    return math.hypot(p.x - cx, p.y - cy)
+
+
+def _point_near_polygon(point: Point2D, polygon: list[Point2D], tol: float) -> bool:
+    n = len(polygon)
+    return any(
+        _dist_point_to_segment(point, polygon[i], polygon[(i + 1) % n]) <= tol
+        for i in range(n)
+    )
+
+
+def _opening_height_range(kind: str, ceiling_height: float) -> tuple[float, float]:
+    if kind == "window":
+        return 0.9, min(2.2, ceiling_height)
+    return 0.0, min(2.1, ceiling_height)  # door / opening / default
+
+
+def build_room_edges(
+    model: SpatialModel, room_type: str, ceiling_height: float = 2.8
+) -> list[Edge]:
+    """Crude 3D wireframe of the target room: floor + ceiling loops, vertical posts,
+    and rectangles for openings (doors/windows) that lie on the room boundary.
+    2D mm coords map to 3D meters: (x/1000, height, y/1000)."""
+    room = _select_room(model.rooms, room_type)
+    if room is None or len(room.polygon) < 3:
+        return []
+    floor = [(p.x / 1000, 0.0, p.y / 1000) for p in room.polygon]
+    ceiling = [(p.x / 1000, ceiling_height, p.y / 1000) for p in room.polygon]
+    edges: list[Edge] = []
+    n = len(floor)
+    for i in range(n):
+        edges.append((floor[i], floor[(i + 1) % n]))
+        edges.append((ceiling[i], ceiling[(i + 1) % n]))
+        edges.append((floor[i], ceiling[i]))
+
+    for opening in model.openings:
+        if len(opening.points) < 2:
+            continue
+        a, b = opening.points[0], opening.points[-1]
+        if not (
+            _point_near_polygon(a, room.polygon, 300.0)
+            and _point_near_polygon(b, room.polygon, 300.0)
+        ):
+            continue
+        low, high = _opening_height_range(opening.kind, ceiling_height)
+        rect = [
+            (a.x / 1000, low, a.y / 1000),
+            (b.x / 1000, low, b.y / 1000),
+            (b.x / 1000, high, b.y / 1000),
+            (a.x / 1000, high, a.y / 1000),
+        ]
+        for i in range(4):
+            edges.append((rect[i], rect[(i + 1) % 4]))
+    return edges

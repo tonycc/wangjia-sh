@@ -1,6 +1,7 @@
 import math
 
-from app.domains.rendering.perspective import Camera, project_point
+from app.domains.rendering.control_maps import OpeningGeometry, Point2D, RoomGeometry, SpatialModel
+from app.domains.rendering.perspective import Camera, build_room_edges, project_point
 
 
 def _camera() -> Camera:
@@ -36,3 +37,32 @@ def test_horizontal_offsets_are_symmetric_about_center() -> None:
     px_b, _ = project_point((-0.5, 0.0, 5.0), _camera())
     assert (px_a - 100) == -(px_b - 100)
     assert px_a != px_b
+
+
+def _square_room_model(openings=None) -> SpatialModel:
+    room = RoomGeometry(
+        id="r1", name="客厅", room_type="living_room", area=12.0,
+        polygon=[Point2D(0, 0), Point2D(4000, 0), Point2D(4000, 3000), Point2D(0, 3000)],
+    )
+    return SpatialModel(rooms=[room], walls=[], openings=openings or [], structural_elements=[])
+
+
+def test_build_room_edges_shell_has_floor_ceiling_posts() -> None:
+    edges = build_room_edges(_square_room_model(), "living_room", ceiling_height=2.8)
+    # 4 floor + 4 ceiling + 4 vertical posts
+    assert len(edges) == 12
+    floor_y = {round(a[1], 3) for a, b in edges} | {round(b[1], 3) for a, b in edges}
+    assert 0.0 in floor_y and 2.8 in floor_y
+
+
+def test_build_room_edges_includes_opening_rect() -> None:
+    window = OpeningGeometry(
+        id="w1", kind="window",
+        points=[Point2D(4000, 1000), Point2D(4000, 2000)], host_ids=[],
+    )
+    edges = build_room_edges(_square_room_model([window]), "living_room", ceiling_height=2.8)
+    assert len(edges) == 16  # shell 12 + window rect 4
+
+
+def test_build_room_edges_unknown_room_returns_empty() -> None:
+    assert build_room_edges(_square_room_model(), "no_such_room_xyz", ceiling_height=2.8) == []
