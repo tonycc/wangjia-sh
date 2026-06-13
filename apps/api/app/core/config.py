@@ -34,8 +34,8 @@ class Settings(BaseSettings):
     ai_render_provider: Literal["openai", "wanxiang"] = "openai"
     wanxiang_api_key: str | None = None
     wanxiang_endpoint: str = "https://dashscope.aliyuncs.com"
-    wanxiang_model: str = ""
-    wanxiang_image_size: str = "1280*960"
+    wanxiang_model: str = "wan2.7-image-pro"
+    wanxiang_image_size: str = "1280*1280"
     wanxiang_poll_interval_seconds: float = 3.0
     wanxiang_request_timeout_seconds: float = 120.0
     render_job_expire_after_minutes: int = 30
