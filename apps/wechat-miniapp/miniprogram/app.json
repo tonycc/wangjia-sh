@@ -26,5 +26,6 @@
     "bottom-tab": "/components/bottom-tab/index"
   },
   "style": "v2",
+  "lazyCodeLoading": "requiredComponents",
   "sitemapLocation": "sitemap.json"
 }

@@ -7,7 +7,7 @@
     "compileHotReLoad": true,
     "enhance": true,
     "es6": true,
-    "minified": false,
+    "minified": true,
     "postcss": true,
     "urlCheck": false,
     "compileWorklet": false,
