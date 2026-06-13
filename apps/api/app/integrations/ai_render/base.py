@@ -15,6 +15,8 @@ class AiRenderRequest(BaseModel):
     scene_id: str
     room_type: str
     style_code: str
+    prompt: str = ""
+    negative_prompt: str = ""
     control_maps: list[AiRenderControlMap] = Field(default_factory=list)
     layout_constraints: list[str] = Field(default_factory=list)
 
