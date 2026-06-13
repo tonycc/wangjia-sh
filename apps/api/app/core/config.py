@@ -36,8 +36,7 @@ class Settings(BaseSettings):
     wanxiang_endpoint: str = "https://dashscope.aliyuncs.com"
     wanxiang_model: str = "wan2.7-image-pro"
     wanxiang_image_size: str = "1280*1280"
-    wanxiang_poll_interval_seconds: float = 3.0
-    wanxiang_request_timeout_seconds: float = 120.0
+    wanxiang_request_timeout_seconds: float = 300.0
     render_job_expire_after_minutes: int = 30
     render_job_expiry_check_interval_seconds: int = 300
     daily_free_quota: int = 1

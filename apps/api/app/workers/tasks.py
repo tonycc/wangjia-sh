@@ -50,7 +50,6 @@ def build_ai_renderer(settings) -> AiRenderAdapter:
             endpoint=settings.wanxiang_endpoint,
             model=settings.wanxiang_model,
             size=settings.wanxiang_image_size,
-            poll_interval_seconds=settings.wanxiang_poll_interval_seconds,
             timeout_seconds=settings.wanxiang_request_timeout_seconds,
         )
     if not settings.openai_api_key:
