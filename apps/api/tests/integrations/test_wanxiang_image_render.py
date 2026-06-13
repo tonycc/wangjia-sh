@@ -117,3 +117,28 @@ def test_wanxiang_adapter_raises_on_failed_task() -> None:
         adapter.render_scene(
             AiRenderRequest(job_id="j", scene_id="s", room_type="主卧", style_code="c", prompt="p")
         )
+
+
+def test_build_ai_renderer_selects_wanxiang_when_provider_is_wanxiang() -> None:
+    from app.core.config import Settings
+    from app.workers.tasks import build_ai_renderer
+
+    renderer = build_ai_renderer(
+        Settings(
+            ai_render_provider="wanxiang",
+            wanxiang_api_key="test-wanxiang-key",
+            wanxiang_model="wanx-test-model",
+        )
+    )
+    assert isinstance(renderer, WanxiangImageRenderAdapter)
+
+
+def test_build_ai_renderer_defaults_to_openai_provider() -> None:
+    from app.core.config import Settings
+    from app.integrations.ai_render.openai_images import OpenAIImagesRenderAdapter
+    from app.workers.tasks import build_ai_renderer
+
+    renderer = build_ai_renderer(
+        Settings(openai_api_key="test-openai-key", openai_base_url="https://api.openai.com/v1")
+    )
+    assert isinstance(renderer, OpenAIImagesRenderAdapter)

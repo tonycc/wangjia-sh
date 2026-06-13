@@ -17,6 +17,7 @@ from app.domains.rendering.service import (
 from app.integrations.ai_render.base import AiRenderAdapter
 from app.integrations.ai_render.openai_images import OpenAIImagesRenderAdapter
 from app.integrations.ai_render.token_plan_images import TokenPlanImagesRenderAdapter
+from app.integrations.ai_render.wanxiang_images import WanxiangImageRenderAdapter
 from app.integrations.kujiale.mock import MockKujialeAdapter
 from app.integrations.wechat.subscribe_message import (
     RenderDoneSubscribeMessage,
@@ -41,6 +42,17 @@ def build_subscribe_message_client(settings) -> WechatSubscribeMessageClient | N
 
 
 def build_ai_renderer(settings) -> AiRenderAdapter:
+    if settings.ai_render_provider == "wanxiang":
+        if not settings.wanxiang_api_key:
+            raise RuntimeError("AI_INTERIOR_WANXIANG_API_KEY is required for wanxiang renderer")
+        return WanxiangImageRenderAdapter(
+            api_key=settings.wanxiang_api_key,
+            endpoint=settings.wanxiang_endpoint,
+            model=settings.wanxiang_model,
+            size=settings.wanxiang_image_size,
+            poll_interval_seconds=settings.wanxiang_poll_interval_seconds,
+            timeout_seconds=settings.wanxiang_request_timeout_seconds,
+        )
     if not settings.openai_api_key:
         raise RuntimeError("AI_INTERIOR_OPENAI_API_KEY is required for openai renderer")
     if is_token_plan_base_url(settings.openai_base_url):

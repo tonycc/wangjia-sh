@@ -31,6 +31,13 @@ class Settings(BaseSettings):
     openai_image_quality: str = "low"
     openai_image_output_format: Literal["jpeg", "png", "webp"] = "jpeg"
     openai_request_timeout_seconds: float = 120.0
+    ai_render_provider: Literal["openai", "wanxiang"] = "openai"
+    wanxiang_api_key: str | None = None
+    wanxiang_endpoint: str = "https://dashscope.aliyuncs.com"
+    wanxiang_model: str = ""
+    wanxiang_image_size: str = "1280*960"
+    wanxiang_poll_interval_seconds: float = 3.0
+    wanxiang_request_timeout_seconds: float = 120.0
     render_job_expire_after_minutes: int = 30
     render_job_expiry_check_interval_seconds: int = 300
     daily_free_quota: int = 1
