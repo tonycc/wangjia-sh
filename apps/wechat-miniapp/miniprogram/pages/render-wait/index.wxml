@@ -40,6 +40,7 @@
         <view wx:for="{{stageItems}}" wx:key="label" class="stage-step stage-{{item.state}}">
           <view class="stage-node">
             <view wx:if="{{item.state == 'done'}}" class="stage-check">✓</view>
+            <view wx:elif="{{item.state == 'failed'}}" class="stage-cross">✕</view>
           </view>
           <view class="stage-step-label">{{item.label}}</view>
         </view>

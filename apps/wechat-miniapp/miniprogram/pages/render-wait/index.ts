@@ -17,7 +17,7 @@ let pollingTimer: number | null = null;
 let hasRedirected = false;
 let waitStartedAt = 0;
 
-type StageState = "active" | "done" | "pending";
+type StageState = "active" | "done" | "failed" | "pending";
 
 interface StageItem {
   label: string;
@@ -248,8 +248,17 @@ function buildStageItems(status: RenderJobStatus): StageItem[] {
     "FAILED",
     "EXPIRED",
   ]);
-  const renderDone = isAtLeast(status, ["PARTIAL_READY", "SUCCEEDED", "FAILED", "EXPIRED"]);
+  const renderDone = isAtLeast(status, ["PARTIAL_READY", "SUCCEEDED"]);
+  const renderEnded = isAtLeast(status, ["FAILED", "EXPIRED"]);
+  const renderReached = renderDone || renderEnded;
   const qualityDone = status === "SUCCEEDED" || status === "PARTIAL_READY";
+
+  function renderState(): StageState {
+    if (renderDone) return "done";
+    if (renderEnded) return "failed";
+    if (structureDone) return "active";
+    return "pending";
+  }
 
   return [
     {
@@ -264,13 +273,13 @@ function buildStageItems(status: RenderJobStatus): StageItem[] {
     },
     {
       label: "AI渲染",
-      state: renderDone ? "done" : structureDone ? "active" : "pending",
-      statusText: renderDone ? "已完成" : structureDone ? "进行中" : "等待中",
+      state: renderState(),
+      statusText: renderDone ? "已完成" : renderEnded ? "未完成" : structureDone ? "进行中" : "等待中",
     },
     {
       label: "质检优化",
-      state: qualityDone ? "done" : renderDone ? "active" : "pending",
-      statusText: qualityDone ? "已完成" : renderDone ? "进行中" : "等待中",
+      state: qualityDone ? "done" : renderReached ? "pending" : "pending",
+      statusText: qualityDone ? "已完成" : "等待中",
     },
   ];
 }

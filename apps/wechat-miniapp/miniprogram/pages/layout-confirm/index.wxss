@@ -332,7 +332,7 @@
   height: 132rpx;
   padding: 16rpx;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) 116rpx;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) 116rpx;
   align-items: center;
   gap: 0;
   overflow: hidden;
@@ -371,17 +371,14 @@
   position: absolute;
 }
 
-.toolbar-icon-more::before {
-  inset: 6rpx;
+.toolbar-icon-style::before {
+  left: 5rpx;
+  top: 5rpx;
+  width: 30rpx;
+  height: 30rpx;
   border: 5rpx solid currentColor;
-  border-radius: 6rpx;
-  box-shadow: inset 0 9rpx 0 #ffffff, inset 0 14rpx 0 currentColor;
-}
-
-.toolbar-icon-layout::before {
-  inset: 5rpx;
-  border: 5rpx solid currentColor;
-  box-shadow: 15rpx 0 0 -4rpx #ffffff, 15rpx 0 0 0 currentColor;
+  border-radius: 50%;
+  box-shadow: inset 7rpx 7rpx 0 currentColor, inset -7rpx -7rpx 0 currentColor;
 }
 
 .toolbar-icon-space::before {
@@ -430,13 +427,13 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #f7b13d 0%, #df5e43 100%);
+  background: linear-gradient(135deg, #1a8a5a 0%, #0f5c45 100%);
   border-radius: 50%;
   color: #ffffff;
   font-size: 24rpx;
   font-weight: 800;
   line-height: 1.1;
-  box-shadow: 0 12rpx 28rpx rgba(223, 94, 67, 0.28);
+  box-shadow: 0 12rpx 28rpx rgba(15, 92, 69, 0.28);
 }
 
 .render-action-disabled {
@@ -474,4 +471,247 @@
   height: 14rpx;
   border-top: 4rpx solid currentColor;
   border-right: 4rpx solid currentColor;
+}
+
+.space-panel-mask {
+  position: fixed;
+  z-index: 82;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.space-panel {
+  position: fixed;
+  z-index: 83;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  max-height: 56vh;
+  padding-bottom: calc(148rpx + env(safe-area-inset-bottom));
+  background: #ffffff;
+  border-radius: 36rpx 36rpx 0 0;
+  transform: translateY(100%);
+  transition: transform 0.24s ease;
+}
+
+.space-panel-visible {
+  transform: translateY(0);
+}
+
+.space-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 32rpx 32rpx 24rpx;
+}
+
+.space-panel-title {
+  color: #151a17;
+  font-size: 32rpx;
+  font-weight: 800;
+}
+
+.space-panel-close {
+  width: 48rpx;
+  height: 48rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #989d9a;
+  font-size: 32rpx;
+  font-weight: 700;
+}
+
+.space-panel-list {
+  max-height: 32vh;
+  padding: 0 28rpx;
+}
+
+.space-panel-item {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  padding: 24rpx 12rpx;
+  border-bottom: 1rpx solid #f0f1f0;
+}
+
+.space-panel-item:last-child {
+  border-bottom: 0;
+}
+
+.space-panel-item-icon {
+  flex: 0 0 56rpx;
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 14rpx;
+  background: #e9ecea;
+}
+
+.space-panel-item-icon.room-type-bathroom {
+  background: #dce2df;
+}
+
+.space-panel-item-icon.room-type-kitchen {
+  background: #d5c6aa;
+}
+
+.space-panel-item-icon.room-type-balcony {
+  background: #ded0b2;
+}
+
+.space-panel-item-icon.room-type-living-room {
+  background: #ead9ba;
+}
+
+.space-panel-item-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.space-panel-item-name {
+  color: #151a17;
+  font-size: 28rpx;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.space-panel-item-area {
+  margin-top: 4rpx;
+  color: #989d9a;
+  font-size: 24rpx;
+  font-weight: 600;
+}
+
+.space-panel-item-arrow {
+  flex: 0 0 32rpx;
+  color: #c8cdc9;
+  font-size: 36rpx;
+  font-weight: 600;
+  text-align: center;
+}
+
+.product-panel-mask {
+  position: fixed;
+  z-index: 82;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.product-panel {
+  position: fixed;
+  z-index: 83;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  max-height: 62vh;
+  padding-bottom: calc(148rpx + env(safe-area-inset-bottom));
+  background: #ffffff;
+  border-radius: 36rpx 36rpx 0 0;
+  transform: translateY(100%);
+  transition: transform 0.24s ease;
+}
+
+.product-panel-visible {
+  transform: translateY(0);
+}
+
+.product-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 32rpx 32rpx 24rpx;
+}
+
+.product-panel-title {
+  color: #151a17;
+  font-size: 32rpx;
+  font-weight: 800;
+}
+
+.product-panel-close {
+  width: 48rpx;
+  height: 48rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #989d9a;
+  font-size: 32rpx;
+  font-weight: 700;
+}
+
+.product-panel-list {
+  max-height: 40vh;
+  padding: 0 28rpx;
+}
+
+.product-category {
+  margin-bottom: 28rpx;
+}
+
+.product-category-title {
+  color: #6b736d;
+  font-size: 24rpx;
+  font-weight: 700;
+  margin-bottom: 16rpx;
+  padding-left: 4rpx;
+}
+
+.product-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16rpx;
+}
+
+.product-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10rpx;
+  padding: 20rpx 8rpx 16rpx;
+  background: #f7f8fa;
+  border: 2rpx solid transparent;
+  border-radius: 18rpx;
+}
+
+.product-card-selected {
+  border-color: #0f5c45;
+  background: #edf5f1;
+}
+
+.product-card-icon {
+  width: 56rpx;
+  height: 56rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.product-card-icon-inner {
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 10rpx;
+  background: #d5d9d6;
+}
+
+.icon-floor-wood { background: #c8a87c; }
+.icon-floor-tile { background: #c8ccc5; }
+.icon-floor-stone { background: #d5d0c8; }
+.icon-floor-laminate { background: #c8a87c; }
+
+.icon-wall-paint { background: #e8ded1; }
+.icon-wall-paper { background: #d8c8b8; }
+.icon-wall-panel { background: #c8b89a; }
+.icon-wall-tile { background: #c8ccc5; }
+
+.icon-furniture-sofa { background: #aa7b67; }
+.icon-furniture-bed { background: #8b7b69; }
+.icon-furniture-table { background: #8e6f4f; }
+.icon-furniture-cabinet { background: #7b6a58; }
+
+.product-card-name {
+  color: #3c433e;
+  font-size: 22rpx;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.2;
 }

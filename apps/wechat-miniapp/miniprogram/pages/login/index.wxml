@@ -35,7 +35,6 @@
     </view>
 
     <button class="login-button forest-button" loading="{{loading}}" disabled="{{loading}}" bindtap="handleLogin">
-      <text class="wechat-dot">微</text>
       {{loading ? "登录中" : "微信快捷登录"}}
     </button>
     <view wx:if="{{errorMessage}}" class="login-error">{{errorMessage}}</view>
