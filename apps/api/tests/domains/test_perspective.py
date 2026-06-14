@@ -111,3 +111,21 @@ def test_project_point_basis_stays_defined_when_view_parallel_to_up() -> None:
     b = project_point((-1.0, 5.0, 0.0), cam)
     assert a is not None and b is not None
     assert a != b  # basis did not collapse every point to centre
+
+
+def test_build_room_edges_selects_room_by_id() -> None:
+    small = RoomGeometry(
+        id="A", name="x", room_type="x", area=None,
+        polygon=[Point2D(0, 0), Point2D(2000, 0), Point2D(2000, 2000), Point2D(0, 2000)],
+    )
+    big = RoomGeometry(
+        id="B", name="y", room_type="y", area=None,
+        polygon=[Point2D(0, 0), Point2D(6000, 0), Point2D(6000, 4000), Point2D(0, 4000)],
+    )
+    model = SpatialModel(rooms=[small, big], walls=[], openings=[], structural_elements=[])
+    edges_a = build_room_edges(model, "irrelevant", room_id="A")
+    edges_b = build_room_edges(model, "irrelevant", room_id="B")
+    max_x_a = max(max(e[0][0], e[1][0]) for e in edges_a)
+    max_x_b = max(max(e[0][0], e[1][0]) for e in edges_b)
+    assert round(max_x_a, 1) == 2.0   # room A is 2m wide
+    assert round(max_x_b, 1) == 6.0   # room B is 6m wide

@@ -1,7 +1,13 @@
 import math
 from dataclasses import dataclass
 
-from app.domains.rendering.control_maps import Point2D, RasterCanvas, RoomGeometry, SpatialModel
+from app.domains.rendering.control_maps import (
+    Point2D,
+    RasterCanvas,
+    RoomGeometry,
+    SpatialModel,
+    select_target_room,
+)
 
 Vec3 = tuple[float, float, float]
 
@@ -70,29 +76,6 @@ def project_point(point: Vec3, camera: Camera) -> tuple[int, int] | None:
 Edge = tuple[Vec3, Vec3]
 
 
-def _normalize_room_type(value: str) -> str:
-    return value.replace("_", "").replace(" ", "").casefold()
-
-
-def _select_room(rooms: list[RoomGeometry], room_type: str) -> RoomGeometry | None:
-    if not rooms:
-        return None
-    target = _normalize_room_type(room_type)
-    if not target:
-        return rooms[0]
-    for room in rooms:
-        if _normalize_room_type(room.room_type) == target:
-            return room
-    for room in rooms:
-        if _normalize_room_type(room.name) == target:
-            return room
-    # No exact match (e.g. a user-renamed scene vs the mock room's "未命名"):
-    # fall back to the first room so we still draw a wireframe, matching
-    # RenderPromptBuilder._select_room's behaviour. (Multi-room data should match
-    # by room_type/name; index-based matching is a future refinement.)
-    return rooms[0]
-
-
 def _dist_point_to_segment(p: Point2D, a: Point2D, b: Point2D) -> float:
     abx, aby = b.x - a.x, b.y - a.y
     apx, apy = p.x - a.x, p.y - a.y
@@ -117,12 +100,13 @@ def _opening_height_range(kind: str, ceiling_height: float) -> tuple[float, floa
 
 
 def build_room_edges(
-    model: SpatialModel, room_type: str, ceiling_height: float = 2.8
+    model: SpatialModel, room_type: str, ceiling_height: float = 2.8,
+    room_id: str | None = None,
 ) -> list[Edge]:
     """Crude 3D wireframe of the target room: floor + ceiling loops, vertical posts,
     and rectangles for openings (doors/windows) that lie on the room boundary.
     2D mm coords map to 3D meters: (x/1000, height, y/1000)."""
-    room = _select_room(model.rooms, room_type)
+    room = select_target_room(model.rooms, room_id, room_type)
     if room is None or len(room.polygon) < 3:
         return []
     floor = [(p.x / 1000, 0.0, p.y / 1000) for p in room.polygon]
@@ -187,15 +171,15 @@ def camera_for_room(
 
 def render_room_wireframe(
     model: SpatialModel, room_type: str, width: int = 1280, height: int = 1280,
-    ceiling_height: float = 2.8,
+    ceiling_height: float = 2.8, room_id: str | None = None,
 ) -> bytes:
     """Render the target room's 3D wireframe to a black-on-white line PNG."""
-    room = _select_room(model.rooms, room_type)
+    room = select_target_room(model.rooms, room_id, room_type)
     canvas = RasterCanvas(width, height, (255, 255, 255))
     if room is None:
         return canvas.to_png()
     camera = camera_for_room(room, width, height, eye_height=1.5)
-    for start, end in build_room_edges(model, room_type, ceiling_height):
+    for start, end in build_room_edges(model, room_type, ceiling_height, room_id=room_id):
         p_start = project_point(start, camera)
         p_end = project_point(end, camera)
         if p_start is not None and p_end is not None:
