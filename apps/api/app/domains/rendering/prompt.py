@@ -2,7 +2,7 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import Any
 
-from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
+from app.domains.rendering.control_maps import Point2D, SpatialModel, select_target_room
 
 
 @dataclass(frozen=True)
@@ -22,6 +22,7 @@ class RenderPromptBuilder:
         style_name: str,
         style_prompt_config: dict[str, Any] | None,
         has_control_image: bool = False,
+        room_id: str | None = None,
     ) -> RenderPrompt:
         config = style_prompt_config or {}
         sentences = [f"为{room_type}生成一张写实室内设计效果图。"]
@@ -39,7 +40,7 @@ class RenderPromptBuilder:
         if isinstance(lighting, str) and lighting:
             sentences.append(f"灯光：{lighting}。")
 
-        geometry = self._geometry_sentence(model, room_type)
+        geometry = self._geometry_sentence(model, room_type, room_id)
         if geometry:
             sentences.append(geometry)
 
@@ -61,10 +62,12 @@ class RenderPromptBuilder:
 
         return RenderPrompt(prompt="".join(sentences), negative_prompt="、".join(negatives))
 
-    def _geometry_sentence(self, model: SpatialModel | None, room_type: str) -> str:
+    def _geometry_sentence(
+        self, model: SpatialModel | None, room_type: str, room_id: str | None
+    ) -> str:
         if model is None:
             return ""
-        room = self._select_room(model.rooms, room_type)
+        room = select_target_room(model.rooms, room_id, room_type)
         parts: list[str] = []
         if room is not None:
             footprint = self._footprint(room.polygon)
@@ -81,22 +84,6 @@ class RenderPromptBuilder:
             return ""
         return "空间信息：" + "，".join(parts) + "。"
 
-    def _select_room(
-        self, rooms: list[RoomGeometry], room_type: str
-    ) -> RoomGeometry | None:
-        if not rooms:
-            return None
-        target = self._normalize(room_type)
-        if not target:
-            return rooms[0]
-        for room in rooms:
-            if self._normalize(room.room_type) == target:
-                return room
-        for room in rooms:
-            if self._normalize(room.name) == target:
-                return room
-        return rooms[0]
-
     def _footprint(self, polygon: list[Point2D]) -> tuple[float, float] | None:
         if not polygon:
             return None
@@ -110,6 +97,3 @@ class RenderPromptBuilder:
         if not isinstance(value, list):
             return []
         return [item for item in value if isinstance(item, str) and item]
-
-    def _normalize(self, value: str) -> str:
-        return value.replace("_", "").replace(" ", "").casefold()

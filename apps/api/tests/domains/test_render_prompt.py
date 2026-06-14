@@ -116,3 +116,21 @@ def test_prompt_adds_structure_and_furnish_clause_when_control_image() -> None:
     )
     assert "参考图" in result.prompt          # 保结构指令
     assert "家具" in result.prompt            # 布置家具
+
+
+def test_prompt_geometry_selects_room_by_id() -> None:
+    a = RoomGeometry(
+        id="A", name="x", room_type="x", area=10.0,
+        polygon=[Point2D(0, 0), Point2D(2000, 0), Point2D(2000, 2000), Point2D(0, 2000)],
+    )
+    b = RoomGeometry(
+        id="B", name="y", room_type="y", area=24.0,
+        polygon=[Point2D(0, 0), Point2D(6000, 0), Point2D(6000, 4000), Point2D(0, 4000)],
+    )
+    model = SpatialModel(rooms=[a, b], walls=[], openings=[], structural_elements=[])
+    result = RenderPromptBuilder().build(
+        model=model, room_type="irrelevant", style_name="现代简约",
+        style_prompt_config=None, room_id="B",
+    )
+    assert "6.0m×4.0m" in result.prompt   # room B footprint
+    assert "面积约24㎡" in result.prompt
