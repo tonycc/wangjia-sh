@@ -715,3 +715,63 @@
   text-align: center;
   line-height: 1.2;
 }
+
+.colored-stage {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.colored-frame {
+  position: relative;
+  width: 100%;
+  line-height: 0;
+}
+
+.colored-image {
+  width: 100%;
+  border-radius: 16rpx;
+}
+
+.colored-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 4rpx 12rpx;
+  background: rgba(20, 28, 24, 0.62);
+  border-radius: 10rpx;
+  text-align: center;
+  line-height: 1.25;
+  pointer-events: none;
+}
+
+.colored-label-name {
+  color: #ffffff;
+  font-size: 22rpx;
+  font-weight: 600;
+}
+
+.colored-label-area {
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 18rpx;
+}
+
+.colored-compass {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  color: #1f2a24;
+  font-size: 24rpx;
+  font-weight: 700;
+  line-height: 44rpx;
+  text-align: center;
+}
+
+.colored-error {
+  margin-top: 32rpx;
+  color: #c0392b;
+  font-size: 26rpx;
+}

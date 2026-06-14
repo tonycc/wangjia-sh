@@ -5,9 +5,18 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.storage import build_storage
+from app.db import models as db_models
 from app.db.session import get_db_session
-from app.domains.floorplans.schemas import CreateSnapshotResponse, FloorPlanSearchResult
+from app.domains.floorplans.colored_preview_service import ColoredPreviewService
+from app.domains.floorplans.schemas import (
+    ColoredPreviewRequest,
+    ColoredPreviewResponse,
+    CreateSnapshotResponse,
+    FloorPlanSearchResult,
+)
 from app.domains.floorplans.service import FloorPlanNotFoundError, FloorPlanService
+from app.domains.rendering.control_maps import SpatialModelBuilder
+from app.domains.styles.seed import seed_default_style_templates
 from app.integrations.kujiale.base import KujialeAdapter
 from app.integrations.kujiale.mock import MockKujialeAdapter
 
@@ -51,3 +60,51 @@ def create_floorplan_snapshot(
         return service.create_snapshots(plan_id)
     except FloorPlanNotFoundError as error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
+
+
+@router.post(
+    "/api/v1/floorplans/{plan_id}/colored-preview",
+    response_model=ColoredPreviewResponse,
+)
+def generate_colored_preview(
+    plan_id: str,
+    request: ColoredPreviewRequest,
+    adapter: Annotated[KujialeAdapter, Depends(get_kujiale_adapter)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    db_session: Annotated[Session, Depends(get_db_session)],
+) -> ColoredPreviewResponse:
+    from app.workers.tasks import build_ai_renderer
+
+    seed_default_style_templates(db_session)
+    style = db_session.get(db_models.StyleTemplate, request.style_template_id)
+    style_name = style.name if style else "现代简约"
+    style_prompt_config = style.prompt_config if style else {}
+    room_name_overrides = {
+        item.room_id.strip(): item.name.strip()
+        for item in request.room_name_overrides
+        if item.room_id.strip() and item.name.strip()
+    }
+
+    def spatial_model_provider(pid: str):
+        # 与 FloorPlanService.create_snapshots 同一映射（service.py:79-82）
+        mesh = adapter.get_structure_mesh(pid)
+        source = {
+            "roomInfoList": mesh.roomInfoList,
+            "wallProfile": mesh.wallProfile,
+            "holeInfoList": mesh.holeInfoList,
+            "elementMeshInfoList": mesh.elementMeshInfoList,
+        }
+        return SpatialModelBuilder().build(source)
+
+    service = ColoredPreviewService(
+        spatial_model_provider=spatial_model_provider,
+        renderer=build_ai_renderer(settings),
+        storage=build_storage(settings),
+    )
+    try:
+        payload = service.generate(
+            plan_id, style_name, style_prompt_config, room_name_overrides
+        )
+    except KeyError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
+    return ColoredPreviewResponse(**payload)

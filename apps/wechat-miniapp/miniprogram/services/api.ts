@@ -25,7 +25,6 @@ export type StyleTemplate = components["schemas"]["StyleTemplate"];
 export type RenderJob = components["schemas"]["RenderJob"];
 export type RenderJobListItem = components["schemas"]["RenderJobListItem"];
 export type RenderJobStatusFilter = components["schemas"]["RenderJobStatus"];
-export type ConsultLead = components["schemas"]["ConsultLead"];
 export type CreateConsultLeadRequest = components["schemas"]["CreateConsultLeadRequest"];
 
 export interface SelectedRoomNameOverride {
@@ -263,6 +262,35 @@ export function createFloorplanSnapshot(planId: string): Promise<CreateFloorplan
   return request<CreateFloorplanSnapshotResponse>({
     method: "POST",
     path: `/api/v1/floorplans/${encodeURIComponent(planId)}/snapshots`,
+  });
+}
+
+export interface ColoredPreviewRoomLabel {
+  id: string;
+  name: string;
+  area_text: string;
+  cx: number;
+  cy: number;
+}
+
+export interface ColoredPreviewResponse {
+  image_url: string;
+  canvas: { width: number; height: number };
+  overlay: {
+    rooms: ColoredPreviewRoomLabel[];
+    compass: { cx: number; cy: number };
+  };
+}
+
+export function generateColoredPreview(
+  planId: string,
+  styleTemplateId: string,
+  roomNameOverrides: SelectedRoomNameOverride[],
+): Promise<ColoredPreviewResponse> {
+  return request<ColoredPreviewResponse>({
+    method: "POST",
+    path: `/api/v1/floorplans/${encodeURIComponent(planId)}/colored-preview`,
+    body: { style_template_id: styleTemplateId, room_name_overrides: roomNameOverrides },
   });
 }
 

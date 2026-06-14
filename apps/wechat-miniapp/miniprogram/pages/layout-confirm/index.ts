@@ -9,6 +9,7 @@ import {
   createFloorplanSnapshot,
   createIdempotencyKey,
   createRenderJob,
+  generateColoredPreview,
   getErrorMessage,
   getSelectedPlan,
   getSelectedRoomNameOverrides,
@@ -17,6 +18,14 @@ import {
 } from "../../services/api";
 import { guardProtectedPage } from "../../services/session";
 import { requestRenderDoneSubscription } from "../../services/subscribe-message";
+
+type ColoredOverlayRoom = {
+  id: string;
+  name: string;
+  areaText: string;
+  leftPct: number;
+  topPct: number;
+};
 
 type ViewMode = "2d" | "3d";
 
@@ -912,6 +921,11 @@ Page({
     structureElements: [] as LayoutElement[],
     style: null as StyleTemplate | null,
     styleName: "已选风格",
+    coloredImageUrl: "",
+    coloredOverlayRooms: [] as ColoredOverlayRoom[],
+    coloredCompass: null as { leftPct: number; topPct: number } | null,
+    coloredLoading: false,
+    coloredError: "",
     threeRotationX: 58,
     threeRotationZ: -18,
     threeSceneData: null as ThreeSceneData | null,
@@ -965,6 +979,18 @@ Page({
       styleName: getStyleName(style),
     });
     void this.loadLayout(plan);
+  },
+
+  onShow() {
+    const plan = this.data.plan;
+    if (!plan) {
+      return;
+    }
+    const style = getSelectedStyleTemplate();
+    if (style && style.id !== this.data.style?.id) {
+      this.setData({ style, styleName: getStyleName(style) });
+      void this.loadColoredPreview(plan, style);
+    }
   },
 
   async onPullDownRefresh() {
@@ -1026,10 +1052,49 @@ Page({
           this.renderThreeLayout();
         }
       });
+
+      const style = this.data.style;
+      if (style) {
+        void this.loadColoredPreview(plan, style);
+      }
     } catch (error) {
       this.setData({
         errorMessage: getErrorMessage(error, "户型布局加载失败"),
         loading: false,
+      });
+    }
+  },
+
+  async loadColoredPreview(plan: FloorPlanSearchResult, style: StyleTemplate) {
+    this.setData({ coloredLoading: true, coloredError: "", coloredImageUrl: "" });
+    try {
+      const preview = await generateColoredPreview(
+        plan.plan_id,
+        style.id,
+        getSelectedRoomNameOverrides(),
+      );
+      const width = preview.canvas.width || 1;
+      const height = preview.canvas.height || 1;
+      const rooms: ColoredOverlayRoom[] = preview.overlay.rooms.map((room) => ({
+        id: room.id,
+        name: room.name,
+        areaText: room.area_text,
+        leftPct: (room.cx / width) * 100,
+        topPct: (room.cy / height) * 100,
+      }));
+      this.setData({
+        coloredImageUrl: preview.image_url,
+        coloredOverlayRooms: rooms,
+        coloredCompass: {
+          leftPct: (preview.overlay.compass.cx / width) * 100,
+          topPct: (preview.overlay.compass.cy / height) * 100,
+        },
+        coloredLoading: false,
+      });
+    } catch (error) {
+      this.setData({
+        coloredError: getErrorMessage(error, "彩平图生成失败"),
+        coloredLoading: false,
       });
     }
   },

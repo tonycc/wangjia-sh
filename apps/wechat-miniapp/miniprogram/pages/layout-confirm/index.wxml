@@ -4,19 +4,6 @@
   </view>
 
   <view wx:else class="layout-canvas">
-    <view class="mode-switch">
-      <view
-        class="mode-option {{viewMode === '2d' ? 'mode-option-active' : ''}}"
-        data-mode="2d"
-        bindtap="handleSwitchMode"
-      >2D</view>
-      <view
-        class="mode-option {{viewMode === '3d' ? 'mode-option-active' : ''}}"
-        data-mode="3d"
-        bindtap="handleSwitchMode"
-      >3D</view>
-    </view>
-
     <view class="layout-tip">
       <view class="tip-icon"></view>
       <view class="tip-copy">
@@ -25,68 +12,26 @@
       </view>
     </view>
 
-    <view wx:if="{{loading}}" class="loading-panel soft-card">正在生成户型布局</view>
-
-    <view
-      wx:if="{{viewMode === '2d'}}"
-      class="layout-stage"
-      style="{{canvasTransformStyle}}"
-      bindtouchstart="handleViewportTouchStart"
-      catchtouchmove="handleViewportTouchMove"
-      bindtouchend="handleViewportTouchEnd"
-      bindtouchcancel="handleViewportTouchEnd"
-    >
-      <view
-        wx:for="{{rooms}}"
-        wx:key="id"
-        class="layout-room {{item.typeClass}}"
-        style="{{item.planStyleText}}"
-      >
-        <view class="room-label">{{item.name}}</view>
-        <view class="room-area">{{item.areaText}}</view>
+    <view wx:if="{{loading || coloredLoading}}" class="loading-panel soft-card">正在生成彩平图…</view>
+    <view wx:elif="{{coloredError}}" class="colored-error">{{coloredError}}</view>
+    <view wx:elif="{{coloredImageUrl}}" class="colored-stage">
+      <view class="colored-frame">
+        <image class="colored-image" src="{{coloredImageUrl}}" mode="widthFix" />
+        <view
+          wx:for="{{coloredOverlayRooms}}"
+          wx:key="id"
+          class="colored-label"
+          style="left: {{item.leftPct}}%; top: {{item.topPct}}%"
+        >
+          <view class="colored-label-name">{{item.name}}</view>
+          <view class="colored-label-area">{{item.areaText}}</view>
+        </view>
+        <view
+          wx:if="{{coloredCompass}}"
+          class="colored-compass"
+          style="left: {{coloredCompass.leftPct}}%; top: {{coloredCompass.topPct}}%"
+        >N</view>
       </view>
-      <view
-        wx:for="{{furnitureItems}}"
-        wx:key="id"
-        class="layout-furniture {{item.kindClass}}"
-        style="{{item.styleText}}"
-      >
-        <view class="furniture-label">{{item.label}}</view>
-      </view>
-      <view
-        wx:for="{{structureElements}}"
-        wx:key="id"
-        class="structure-element {{item.kindClass}}"
-        style="{{item.styleText}}"
-      ></view>
-      <view
-        wx:for="{{wallSegments}}"
-        wx:key="id"
-        class="layout-line wall-line {{item.kindClass}}"
-        style="{{item.styleText}}"
-      ></view>
-      <view
-        wx:for="{{openingSegments}}"
-        wx:key="id"
-        class="layout-line opening-line {{item.kindClass}}"
-        style="{{item.styleText}}"
-      ></view>
-    </view>
-
-    <view
-      wx:if="{{viewMode === '3d'}}"
-      class="layout-webgl-stage"
-      bindtouchstart="handleViewportTouchStart"
-      catchtouchmove="handleViewportTouchMove"
-      bindtouchend="handleViewportTouchEnd"
-      bindtouchcancel="handleViewportTouchEnd"
-    >
-      <canvas
-        id="layout-webgl"
-        class="layout-webgl"
-        type="webgl"
-        disable-scroll="true"
-      ></canvas>
     </view>
 
     <view class="layout-toolbar">

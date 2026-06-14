@@ -35,3 +35,42 @@ class StructureSnapshot(BaseModel):
 class CreateSnapshotResponse(BaseModel):
     floor_plan_snapshot: FloorPlanSnapshot
     structure_snapshot: StructureSnapshot
+
+
+class ColoredPreviewRoomLabel(BaseModel):
+    id: str
+    name: str
+    area_text: str
+    cx: int
+    cy: int
+
+
+class ColoredPreviewCompass(BaseModel):
+    cx: int
+    cy: int
+
+
+class ColoredPreviewOverlay(BaseModel):
+    rooms: list[ColoredPreviewRoomLabel]
+    compass: ColoredPreviewCompass
+
+
+class ColoredPreviewCanvas(BaseModel):
+    width: int
+    height: int
+
+
+class ColoredPreviewResponse(BaseModel):
+    image_url: str
+    canvas: ColoredPreviewCanvas
+    overlay: ColoredPreviewOverlay
+
+
+class ColoredPreviewRoomOverride(BaseModel):
+    room_id: str
+    name: str
+
+
+class ColoredPreviewRequest(BaseModel):
+    style_template_id: str
+    room_name_overrides: list[ColoredPreviewRoomOverride] = Field(default_factory=list)
