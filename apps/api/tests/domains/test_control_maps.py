@@ -151,3 +151,22 @@ def test_store_control_maps_writes_stable_storage_paths() -> None:
     assert [control_map.url for control_map in stored] == [
         f"http://assets.test/{path}" for path, _, _ in put_calls
     ]
+
+
+def test_select_target_room_prefers_id_then_type_then_single() -> None:
+    from app.domains.rendering.control_maps import (
+        Point2D,
+        RoomGeometry,
+        select_target_room,
+    )
+
+    poly = [Point2D(0, 0), Point2D(1, 0), Point2D(1, 1)]
+    a = RoomGeometry(id="A", name="客厅", room_type="living_room", area=None, polygon=poly)
+    b = RoomGeometry(id="B", name="主卧", room_type="master_bedroom", area=None, polygon=poly)
+
+    assert select_target_room([a, b], "B", "living_room") is b      # id wins
+    assert select_target_room([a, b], None, "主卧") is b            # name match
+    assert select_target_room([a, b], "nope", "master_bedroom") is b  # type match
+    assert select_target_room([a], "nope", "nope") is a            # single room
+    assert select_target_room([a, b], "nope", "nope") is None      # multi, no match
+    assert select_target_room([], "A", "x") is None                # empty

@@ -816,3 +816,31 @@ def encode_rgb_png(width: int, height: int, raw_rows: bytes) -> bytes:
             chunk(b"IEND", b""),
         ]
     )
+
+
+def _normalize_room_label(value: str) -> str:
+    return value.replace("_", "").replace(" ", "").casefold()
+
+
+def select_target_room(
+    rooms: list[RoomGeometry], room_id: str | None, room_type: str
+) -> RoomGeometry | None:
+    """Pick the geometry room for a scene: stable id first, then room_type/name,
+    then the sole room, else None (never silently return the wrong room)."""
+    if not rooms:
+        return None
+    if room_id:
+        for room in rooms:
+            if room.id == room_id:
+                return room
+    target = _normalize_room_label(room_type)
+    if target:
+        for room in rooms:
+            if _normalize_room_label(room.room_type) == target:
+                return room
+        for room in rooms:
+            if _normalize_room_label(room.name) == target:
+                return room
+    if len(rooms) == 1:
+        return rooms[0]
+    return None
