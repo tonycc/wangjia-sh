@@ -190,6 +190,7 @@ class RenderScene(TimestampMixin, Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     render_job_id: Mapped[str] = mapped_column(ForeignKey("render_jobs.id"), nullable=False)
     room_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    structure_room_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="PENDING")
     failure_reason: Mapped[str | None] = mapped_column(Text)
     retry_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

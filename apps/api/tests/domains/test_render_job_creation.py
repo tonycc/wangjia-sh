@@ -348,3 +348,13 @@ def test_get_render_job_raises_not_found_for_unknown_or_other_user_job(
 
     with pytest.raises(RenderJobNotFoundError):
         service.get_render_job(other_user.id, created.id)
+
+
+def test_render_scene_accepts_structure_room_id() -> None:
+    from app.db import models as db_models
+
+    scene = db_models.RenderScene(
+        id="s-1", render_job_id="j-1", room_type="客厅",
+        structure_room_id="843", status="PENDING",
+    )
+    assert scene.structure_room_id == "843"
