@@ -70,8 +70,15 @@ def test_build_room_edges_includes_opening_rect() -> None:
     assert len(edges) == 16  # shell 12 + window rect 4
 
 
-def test_build_room_edges_unknown_room_returns_empty() -> None:
-    assert build_room_edges(_square_room_model(), "no_such_room_xyz", ceiling_height=2.8) == []
+def test_build_room_edges_no_rooms_returns_empty() -> None:
+    empty = SpatialModel(rooms=[], walls=[], openings=[], structural_elements=[])
+    assert build_room_edges(empty, "anything", ceiling_height=2.8) == []
+
+
+def test_build_room_edges_unknown_room_type_falls_back_to_first_room() -> None:
+    # a user-renamed scene won't match the room's room_type/name; still draw a shell
+    edges = build_room_edges(_square_room_model(), "no_such_room_xyz", ceiling_height=2.8)
+    assert len(edges) == 12
 
 
 def test_camera_for_room_eye_inside_bbox_at_eye_height() -> None:
@@ -89,9 +96,10 @@ def test_render_room_wireframe_produces_png_with_lines() -> None:
     assert len(png) > 100
 
 
-def test_render_room_wireframe_unknown_room_is_blank_png() -> None:
-    png = render_room_wireframe(_square_room_model(), "no_such_room_xyz", width=256, height=256)
-    assert png[:8] == b"\x89PNG\r\n\x1a\n"           # still a valid (blank) PNG
+def test_render_room_wireframe_no_rooms_is_blank_png() -> None:
+    empty = SpatialModel(rooms=[], walls=[], openings=[], structural_elements=[])
+    png = render_room_wireframe(empty, "anything", width=256, height=256)
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"           # valid (blank) PNG when no rooms
 
 
 def test_project_point_basis_stays_defined_when_view_parallel_to_up() -> None:

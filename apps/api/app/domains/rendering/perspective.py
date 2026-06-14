@@ -86,7 +86,11 @@ def _select_room(rooms: list[RoomGeometry], room_type: str) -> RoomGeometry | No
     for room in rooms:
         if _normalize_room_type(room.name) == target:
             return room
-    return None
+    # No exact match (e.g. a user-renamed scene vs the mock room's "未命名"):
+    # fall back to the first room so we still draw a wireframe, matching
+    # RenderPromptBuilder._select_room's behaviour. (Multi-room data should match
+    # by room_type/name; index-based matching is a future refinement.)
+    return rooms[0]
 
 
 def _dist_point_to_segment(p: Point2D, a: Point2D, b: Point2D) -> float:
