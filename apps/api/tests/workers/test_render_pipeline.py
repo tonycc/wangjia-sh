@@ -362,7 +362,7 @@ def test_render_pipeline_uses_uuid_sized_asset_ids(
     assert all(str(UUID(asset.id)) == asset.id for asset in assets)
 
 
-def test_render_pipeline_builds_prompt_and_skips_control_maps(
+def test_render_pipeline_generates_wireframe_and_passes_control_image(
     db_session: Session,
     user: db_models.User,
 ) -> None:
@@ -374,7 +374,7 @@ def test_render_pipeline_builds_prompt_and_skips_control_maps(
         def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
             captured_requests.append(request)
             return AiRenderResult(
-                image_url=f"openai://images/{request.scene_id}",
+                image_url=f"wanxiang://images/{request.scene_id}",
                 image_bytes=b"scene-image-bytes",
                 mime_type="image/png",
                 width=1024,
@@ -389,30 +389,28 @@ def test_render_pipeline_builds_prompt_and_skips_control_maps(
         def put_bytes(self, path: str, content_type: str, data: bytes) -> StorageObject:
             stored_objects.append((path, content_type, data))
             return StorageObject(
-                path=path,
-                url=f"http://assets.test/{path}",
-                content_type=content_type,
-                size_bytes=len(data),
+                path=path, url=f"http://assets.test/{path}",
+                content_type=content_type, size_bytes=len(data),
             )
 
         def signed_url(self, path: str, expires_seconds: int) -> str:
             return f"http://assets.test/{path}?expires={expires_seconds}"
 
     pipeline = RenderPipeline(
-        db_session=db_session,
-        renderer=CapturingRenderer(),
-        storage=RecordingStorage(),
+        db_session=db_session, renderer=CapturingRenderer(), storage=RecordingStorage(),
     )
-
     pipeline.run(job_id)
 
-    assert not any("/control-maps/" in path for path, _, _ in stored_objects)
+    # a perspective wireframe control image was stored per scene
+    control_paths = [p for p, _, _ in stored_objects if "/control-maps/" in p]
+    assert len(control_paths) == 2
+    assert all(p.endswith(".png") for p in control_paths)
     assert len(captured_requests) == 2
     for request in captured_requests:
-        assert request.control_maps == []
-        assert "效果图" in request.prompt
+        assert request.control_image_bytes is not None
+        assert request.control_image_bytes[:8] == b"\x89PNG\r\n\x1a\n"
+        assert "参考图" in request.prompt
         assert "现代简约" in request.prompt
-        assert request.negative_prompt
 
 
 def test_render_pipeline_marks_scene_failed_when_quality_rejects_invalid_dimensions(

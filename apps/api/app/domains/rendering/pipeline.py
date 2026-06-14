@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.core.storage import Storage
 from app.db import models as db_models
 from app.domains.rendering.control_maps import SpatialModel, SpatialModelBuilder
+from app.domains.rendering.perspective import render_room_wireframe
 from app.domains.rendering.prompt import RenderPromptBuilder
 from app.domains.rendering.quality import QualityChecker, QualityCheckError
 from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
@@ -94,11 +95,23 @@ class RenderPipeline:
             scene.status = RenderSceneStatus.RENDERING.value
             self.db_session.commit()
             try:
+                control_png = (
+                    render_room_wireframe(spatial_model, scene.room_type)
+                    if spatial_model is not None
+                    else None
+                )
+                if control_png is not None and self.storage is not None:
+                    self.storage.put_bytes(
+                        f"render-jobs/{job.id}/control-maps/{scene.id}.png",
+                        "image/png",
+                        control_png,
+                    )
                 render_prompt = prompt_builder.build(
                     model=spatial_model,
                     room_type=scene.room_type,
                     style_name=job.style_template.name,
                     style_prompt_config=job.style_template.prompt_config,
+                    has_control_image=control_png is not None,
                 )
                 result = self.renderer.render_scene(
                     AiRenderRequest(
@@ -108,6 +121,7 @@ class RenderPipeline:
                         style_code=job.style_template.code,
                         prompt=render_prompt.prompt,
                         negative_prompt=render_prompt.negative_prompt,
+                        control_image_bytes=control_png,
                     )
                 )
             except AiRenderError as error:
