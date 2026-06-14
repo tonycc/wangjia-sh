@@ -144,3 +144,35 @@ def test_build_ai_renderer_defaults_to_openai_provider() -> None:
         Settings(openai_api_key="test-openai-key", openai_base_url="https://api.openai.com/v1")
     )
     assert isinstance(renderer, OpenAIImagesRenderAdapter)
+
+
+def test_wanxiang_adapter_sends_control_image_as_reference() -> None:
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        if request.url.path.endswith("/multimodal-generation/generation"):
+            return httpx.Response(
+                200,
+                json={
+                    "output": {"choices": [{"message": {"role": "assistant", "content": [
+                        {"image": "https://assets.test/out.png", "type": "image"}
+                    ]}}]},
+                    "usage": {"size": "1280*1280"},
+                    "request_id": "req-cm",
+                },
+            )
+        return httpx.Response(200, headers={"content-type": "image/png"}, content=b"img")
+
+    adapter = WanxiangImageRenderAdapter(
+        api_key="k", client=httpx.Client(transport=httpx.MockTransport(handler)),
+        model="wan2.7-image-pro", size="1280*1280",
+    )
+    adapter.render_scene(AiRenderRequest(
+        job_id="j", scene_id="s", room_type="客厅", style_code="modern_minimal",
+        prompt="客厅效果图", control_image_bytes=b"\x89PNG-fake", control_image_mime="image/png",
+    ))
+    body = json.loads(captured[0].content)
+    content = body["input"]["messages"][0]["content"]
+    assert content[0]["image"].startswith("data:image/png;base64,")
+    assert content[1]["text"] == "客厅效果图"

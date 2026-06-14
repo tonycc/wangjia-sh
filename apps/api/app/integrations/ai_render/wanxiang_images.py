@@ -1,3 +1,4 @@
+import base64
 from typing import Any
 
 import httpx
@@ -33,6 +34,11 @@ class WanxiangImageRenderAdapter:
 
     def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
         prompt = request.prompt or self._fallback_prompt(request)
+        content: list[dict[str, str]] = []
+        if request.control_image_bytes:
+            encoded = base64.b64encode(request.control_image_bytes).decode("ascii")
+            content.append({"image": f"data:{request.control_image_mime};base64,{encoded}"})
+        content.append({"text": prompt})
         parameters: dict[str, Any] = {"size": self.size, "n": 1}
         if request.negative_prompt:
             parameters["negative_prompt"] = request.negative_prompt
@@ -45,7 +51,7 @@ class WanxiangImageRenderAdapter:
             },
             json={
                 "model": self.model,
-                "input": {"messages": [{"role": "user", "content": [{"text": prompt}]}]},
+                "input": {"messages": [{"role": "user", "content": content}]},
                 "parameters": parameters,
             },
         )
@@ -54,12 +60,10 @@ class WanxiangImageRenderAdapter:
                 f"Wanxiang image generation failed with status {response.status_code}: "
                 f"{self._error_message(response)}"
             )
-
         payload = response.json()
         image_url = self._extract_image_url(payload)
         if image_url is None:
             raise AiRenderError("Wanxiang image generation response missing image URL")
-
         image_bytes, mime_type = self._download(image_url)
         width, height = self._dimensions(payload)
         provider_request_id = str(payload.get("request_id") or request.scene_id)
