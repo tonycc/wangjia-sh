@@ -2,6 +2,7 @@ import sys
 
 import pytest
 
+from app.core import config
 from app.core.config import get_settings
 
 
@@ -24,8 +25,12 @@ class FakeBoto3Module:
 @pytest.fixture(autouse=True)
 def isolate_test_settings(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setitem(sys.modules, "boto3", FakeBoto3Module())
+    # Tests must be hermetic: ignore the developer's local apps/api/.env so
+    # Settings() reflects code defaults, not local runtime overrides.
+    monkeypatch.setitem(config.Settings.model_config, "env_file", None)
     monkeypatch.setenv("AI_INTERIOR_DAILY_FREE_QUOTA", "1")
     monkeypatch.setenv("AI_INTERIOR_RENDER_JOB_QUEUE_BACKEND", "celery")
+    monkeypatch.setenv("AI_INTERIOR_OPENAI_API_KEY", "test-openai-key")
     get_settings.cache_clear()
     try:
         yield
