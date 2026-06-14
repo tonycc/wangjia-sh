@@ -137,7 +137,7 @@ class RenderJobService:
         self.db_session.flush()
 
         room_name_overrides = self._resolve_room_name_overrides(request)
-        for room_type in self._resolve_initial_scene_room_types(
+        for structure_room_id, room_type in self._resolve_initial_scene_rooms(
             structure_snapshot,
             room_name_overrides,
         ):
@@ -146,6 +146,7 @@ class RenderJobService:
                     id=str(uuid4()),
                     render_job_id=job.id,
                     room_type=room_type,
+                    structure_room_id=structure_room_id,
                     status=RenderSceneStatus.PENDING.value,
                 )
             )
@@ -477,21 +478,27 @@ class RenderJobService:
             raw_snapshot_url=structure.raw_snapshot_url,
         )
 
-    def _resolve_initial_scene_room_types(
+    def _resolve_initial_scene_rooms(
         self,
         structure_snapshot: db_models.StructureSnapshot,
         room_name_overrides: Mapping[str, str],
-    ) -> list[str]:
-        room_types: list[str] = []
+    ) -> list[tuple[str | None, str]]:
+        rooms: list[tuple[str | None, str]] = []
         for index, room in enumerate(structure_snapshot.rooms or []):
             room_type = self._room_type_from_structure_room(
                 room,
                 index,
                 room_name_overrides,
             )
-            if room_type is not None:
-                room_types.append(room_type)
-        return room_types or [FALLBACK_RENDER_SCENE_ROOM_TYPE]
+            if room_type is None:
+                continue
+            room_id = (
+                self._room_id_from_structure_room(room, index)
+                if isinstance(room, Mapping)
+                else None
+            )
+            rooms.append((room_id, room_type))
+        return rooms or [(None, FALLBACK_RENDER_SCENE_ROOM_TYPE)]
 
     def _resolve_room_name_overrides(
         self,
@@ -537,7 +544,7 @@ class RenderJobService:
         return (
             self._clean_room_value(room.get("roomId"))
             or self._clean_room_value(room.get("id"))
-            or f"room-{index + 1}"
+            or f"room-{index}"
         )
 
     def _clean_room_value(self, value: object) -> str | None:

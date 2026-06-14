@@ -358,3 +358,16 @@ def test_render_scene_accepts_structure_room_id() -> None:
         structure_room_id="843", status="PENDING",
     )
     assert scene.structure_room_id == "843"
+
+
+def test_create_render_job_stores_structure_room_id_from_mock(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service, _ = build_service(db_session)
+    job = service.create_render_job(user.id, create_request())
+    scenes = db_session.scalars(
+        select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == job.id)
+    ).all()
+    assert scenes
+    assert all(s.structure_room_id == "843" for s in scenes)
