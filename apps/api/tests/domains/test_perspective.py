@@ -92,3 +92,14 @@ def test_render_room_wireframe_produces_png_with_lines() -> None:
 def test_render_room_wireframe_unknown_room_is_blank_png() -> None:
     png = render_room_wireframe(_square_room_model(), "no_such_room_xyz", width=256, height=256)
     assert png[:8] == b"\x89PNG\r\n\x1a\n"           # still a valid (blank) PNG
+
+
+def test_project_point_basis_stays_defined_when_view_parallel_to_up() -> None:
+    cam = Camera(
+        eye=(0.0, 0.0, 0.0), target=(0.0, 5.0, 0.0), up=(0.0, 1.0, 0.0),
+        fov_horizontal_rad=math.radians(60), width=200, height=200,
+    )
+    a = project_point((1.0, 5.0, 0.0), cam)
+    b = project_point((-1.0, 5.0, 0.0), cam)
+    assert a is not None and b is not None
+    assert a != b  # basis did not collapse every point to centre

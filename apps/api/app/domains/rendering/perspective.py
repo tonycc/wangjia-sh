@@ -43,6 +43,10 @@ def project_point(point: Vec3, camera: Camera) -> tuple[int, int] | None:
     """Project a 3D world point to 2D pixel coords. None if behind the camera."""
     forward = _normalize(_sub(camera.target, camera.eye))
     right = _normalize(_cross(forward, camera.up))
+    if right == (0.0, 0.0, 0.0):
+        # view direction parallel to `up`: fall back to an alternate up axis so
+        # the basis stays well-defined instead of collapsing every point to centre.
+        right = _normalize(_cross(forward, (0.0, 0.0, 1.0)))
     true_up = _cross(right, forward)
 
     d = _sub(point, camera.eye)
@@ -129,6 +133,10 @@ def build_room_edges(
     for opening in model.openings:
         if len(opening.points) < 2:
             continue
+        # points[0]/points[-1] are the opening's segment endpoints; for some
+        # mock-mesh inputs these are the whole wall's endpoints, so the rect may
+        # span the full wall — placement on the right wall is correct, width is
+        # approximate.
         a, b = opening.points[0], opening.points[-1]
         if not (
             _point_near_polygon(a, room.polygon, 300.0)
@@ -149,9 +157,14 @@ def build_room_edges(
 
 def camera_for_room(
     room: RoomGeometry, width: int, height: int,
-    eye_height: float = 1.5, fov_deg: float = 60.0,
+    eye_height: float = 1.5, fov_deg: float = 72.0,
 ) -> Camera:
-    """Place an eye-level camera near one corner looking toward the far side."""
+    """Place an eye-level camera in a corner aimed at the room centroid.
+
+    Aiming at the centroid (rather than the far wall) keeps the room centred in
+    frame; the wide FOV captures more of the shell from inside. A single view
+    still only shows ~2-3 walls — openings on the other walls won't appear.
+    """
     xs = [p.x / 1000 for p in room.polygon]
     zs = [p.y / 1000 for p in room.polygon]
     min_x, max_x = min(xs), max(xs)
@@ -161,7 +174,7 @@ def camera_for_room(
         eye_height,
         min_z + (max_z - min_z) * 0.12,
     )
-    target = ((min_x + max_x) / 2, eye_height * 0.9, max_z)
+    target = ((min_x + max_x) / 2, eye_height * 0.8, (min_z + max_z) / 2)
     return Camera(
         eye=eye, target=target, up=(0.0, 1.0, 0.0),
         fov_horizontal_rad=math.radians(fov_deg), width=width, height=height,
