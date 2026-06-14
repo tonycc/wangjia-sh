@@ -107,3 +107,12 @@ def test_prompt_selects_matching_room_by_name_not_first() -> None:
     assert "3.0m×2.8m" in result.prompt
     assert "面积约12㎡" in result.prompt
     assert "5.0m" not in result.prompt
+
+
+def test_prompt_adds_structure_and_furnish_clause_when_control_image() -> None:
+    result = RenderPromptBuilder().build(
+        model=None, room_type="客厅", style_name="现代简约",
+        style_prompt_config=None, has_control_image=True,
+    )
+    assert "参考图" in result.prompt          # 保结构指令
+    assert "家具" in result.prompt            # 布置家具
