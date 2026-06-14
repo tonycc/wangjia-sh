@@ -96,7 +96,9 @@ class RenderPipeline:
             self.db_session.commit()
             try:
                 control_png = (
-                    render_room_wireframe(spatial_model, scene.room_type)
+                    render_room_wireframe(
+                        spatial_model, scene.room_type, room_id=scene.structure_room_id
+                    )
                     if spatial_model is not None
                     else None
                 )
@@ -112,6 +114,7 @@ class RenderPipeline:
                     style_name=job.style_template.name,
                     style_prompt_config=job.style_template.prompt_config,
                     has_control_image=control_png is not None,
+                    room_id=scene.structure_room_id,
                 )
                 result = self.renderer.render_scene(
                     AiRenderRequest(

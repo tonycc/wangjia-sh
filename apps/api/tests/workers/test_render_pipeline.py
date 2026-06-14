@@ -646,3 +646,57 @@ def test_process_render_job_skips_subscribe_message_when_disabled(
         celery_app.conf.task_eager_propagates = False
 
     assert sent_messages == []
+
+
+def test_render_pipeline_conditions_each_scene_on_its_own_room(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
+
+    job_id = create_render_job(db_session, user, room_types=("X",))
+    for scene in db_session.scalars(
+        select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == job_id)
+    ).all():
+        db_session.delete(scene)
+    db_session.flush()
+    db_session.add(db_models.RenderScene(
+        id=str(uuid4()), render_job_id=job_id, room_type="客厅",
+        structure_room_id="A", status=RenderSceneStatus.PENDING.value,
+    ))
+    db_session.add(db_models.RenderScene(
+        id=str(uuid4()), render_job_id=job_id, room_type="主卧",
+        structure_room_id="B", status=RenderSceneStatus.PENDING.value,
+    ))
+    db_session.commit()
+
+    captured: list[AiRenderRequest] = []
+
+    class CapturingRenderer:
+        def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
+            captured.append(request)
+            return AiRenderResult(
+                image_url="x://1", image_bytes=b"x", mime_type="image/png",
+                width=8, height=8, provider_request_id="r",
+            )
+
+    two = SpatialModel(
+        rooms=[
+            RoomGeometry(
+                id="A", name="客厅", room_type="x", area=4.0,
+                polygon=[Point2D(0, 0), Point2D(2000, 0), Point2D(2000, 2000), Point2D(0, 2000)],
+            ),
+            RoomGeometry(
+                id="B", name="主卧", room_type="y", area=24.0,
+                polygon=[Point2D(0, 0), Point2D(6000, 0), Point2D(6000, 4000), Point2D(0, 4000)],
+            ),
+        ],
+        walls=[], openings=[], structural_elements=[],
+    )
+    pipeline = RenderPipeline(db_session=db_session, renderer=CapturingRenderer())
+    pipeline._prepare_spatial_model = lambda job: two  # type: ignore[method-assign]
+    pipeline.run(job_id)
+
+    by_room = {r.room_type: r for r in captured}
+    assert "2.0m×2.0m" in by_room["客厅"].prompt   # scene A → room A footprint
+    assert "6.0m×4.0m" in by_room["主卧"].prompt   # scene B → room B footprint
