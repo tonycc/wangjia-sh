@@ -23,7 +23,11 @@
       <view class="tip-copy">准确的空间名称生成的效果图精准度更高</view>
     </view>
 
-    <view wx:if="{{loading}}" class="loading-panel soft-card">正在加载户型结构</view>
+    <view wx:if="{{loading}}" class="layout-loading">
+      <view class="layout-loading-spinner"></view>
+      <view class="layout-loading-text">正在加载户型结构</view>
+      <view class="layout-loading-hint">正在解析房间与墙体</view>
+    </view>
 
     <view
       wx:if="{{viewMode === '2d'}}"
