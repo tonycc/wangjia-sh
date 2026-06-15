@@ -134,3 +134,13 @@ def test_prompt_geometry_selects_room_by_id() -> None:
     )
     assert "6.0m×4.0m" in result.prompt   # room B footprint
     assert "面积约24㎡" in result.prompt
+
+
+def test_build_injects_furniture_plan_text() -> None:
+    model = SpatialModel(rooms=[], walls=[], openings=[], structural_elements=[])
+    result = RenderPromptBuilder().build(
+        model=model, room_type="儿童房", style_name="现代简约",
+        style_prompt_config={}, has_control_image=True,
+        furniture_plan_text="儿童房家具布置：儿童床放在远离窗户的一侧。",
+    )
+    assert "儿童床放在远离窗户的一侧" in result.prompt

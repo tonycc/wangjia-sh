@@ -4,6 +4,7 @@ from typing import Any
 from app.core.storage import Storage
 from app.domains.floorplans.colored_preview import compute_overlay, render_floorplan_lineart
 from app.domains.rendering.control_maps import SpatialModel
+from app.domains.rendering.furniture_plan import build_room_furniture_plan
 from app.integrations.ai_render.base import AiRenderAdapter, AiRenderRequest
 
 
@@ -11,6 +12,7 @@ def build_colored_prompt(
     style_name: str,
     style_prompt_config: dict[str, Any] | None,
     room_labels: list[str],
+    furniture_text: str = "",
 ) -> str:
     """Room-accurate colored-plan prompt. ``room_labels`` are the real rooms
     (after user name overrides); a single-room plan explicitly forbids internal
@@ -34,6 +36,8 @@ def build_colored_prompt(
             f"按参考图的房间分隔，共有 {len(labels)} 个房间：{'、'.join(labels)}。"
             "为每个房间按其名称对应的用途摆放合适的家具，不要新增参考图以外的墙体或分隔。"
         )
+    if furniture_text:
+        sentences.append(furniture_text)
     sentences.append(f"装修风格：{style_name}。")
     if style_keywords:
         sentences.append(f"风格关键词：{style_keywords}。")
@@ -70,13 +74,25 @@ class ColoredPreviewService:
         lineart, transform = render_floorplan_lineart(model, self.canvas_size)
         overlay = compute_overlay(model, transform, room_name_overrides)
         room_labels = [room["name"] for room in overlay["rooms"]]
+        overrides = room_name_overrides or {}
+        furniture_lines = []
+        for room in model.rooms:
+            if len(room.polygon) < 3:
+                continue
+            label = overrides.get(room.id) or room.name or room.room_type
+            line = build_room_furniture_plan(label, room, model.openings).to_prompt_text()
+            if line:
+                furniture_lines.append(line)
+        furniture_text = "".join(furniture_lines)
         result = self.renderer.render_scene(
             AiRenderRequest(
                 job_id=f"colored-{plan_id}",
                 scene_id=plan_id,
                 room_type="floorplan",
                 style_code="colored_preview",
-                prompt=build_colored_prompt(style_name, style_prompt_config, room_labels),
+                prompt=build_colored_prompt(
+                    style_name, style_prompt_config, room_labels, furniture_text
+                ),
                 control_image_bytes=lineart,
             )
         )

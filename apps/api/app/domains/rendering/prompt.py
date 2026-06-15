@@ -23,6 +23,7 @@ class RenderPromptBuilder:
         style_prompt_config: dict[str, Any] | None,
         has_control_image: bool = False,
         room_id: str | None = None,
+        furniture_plan_text: str = "",
     ) -> RenderPrompt:
         config = style_prompt_config or {}
         sentences = [f"为{room_type}生成一张写实室内设计效果图。"]
@@ -45,10 +46,15 @@ class RenderPromptBuilder:
             sentences.append(geometry)
 
         if has_control_image:
-            sentences.append(
-                "严格保持参考图中的墙体、门、窗位置与房间结构；"
-                "在此空间内布置合适的家具与软装。"
-            )
+            if furniture_plan_text:
+                sentences.append(
+                    "严格保持参考图中的墙体、门、窗位置与房间结构；" + furniture_plan_text
+                )
+            else:
+                sentences.append(
+                    "严格保持参考图中的墙体、门、窗位置与房间结构；"
+                    "在此空间内布置合适的家具与软装。"
+                )
 
         sentences.append(
             "要求：保留合理的房间比例与门窗位置，自然采光，材质统一，"

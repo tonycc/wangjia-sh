@@ -5,7 +5,12 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.storage import Storage
 from app.db import models as db_models
-from app.domains.rendering.control_maps import SpatialModel, SpatialModelBuilder
+from app.domains.rendering.control_maps import (
+    SpatialModel,
+    SpatialModelBuilder,
+    select_target_room,
+)
+from app.domains.rendering.furniture_plan import build_room_furniture_plan
 from app.domains.rendering.perspective import render_room_wireframe
 from app.domains.rendering.prompt import RenderPromptBuilder
 from app.domains.rendering.quality import QualityChecker, QualityCheckError
@@ -108,6 +113,15 @@ class RenderPipeline:
                         "image/png",
                         control_png,
                     )
+                furniture_plan_text = ""
+                if spatial_model is not None:
+                    target_room = select_target_room(
+                        spatial_model.rooms, scene.structure_room_id, scene.room_type
+                    )
+                    if target_room is not None:
+                        furniture_plan_text = build_room_furniture_plan(
+                            scene.room_type, target_room, spatial_model.openings
+                        ).to_prompt_text()
                 render_prompt = prompt_builder.build(
                     model=spatial_model,
                     room_type=scene.room_type,
@@ -115,6 +129,7 @@ class RenderPipeline:
                     style_prompt_config=job.style_template.prompt_config,
                     has_control_image=control_png is not None,
                     room_id=scene.structure_room_id,
+                    furniture_plan_text=furniture_plan_text,
                 )
                 result = self.renderer.render_scene(
                     AiRenderRequest(

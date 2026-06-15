@@ -75,3 +75,6 @@ def test_generate_returns_image_url_canvas_and_overlay() -> None:
     # room-accurate prompt: the real (overridden) room, single-room forbids internal walls
     assert "次卧" in req.prompt
     assert "隔墙" in req.prompt
+    # furniture plan injected (consistency with renders)
+    assert "次卧家具布置" in req.prompt
+    assert "床" in req.prompt and "衣柜" in req.prompt
