@@ -339,27 +339,6 @@ Page({
     }
   },
 
-  async onPullDownRefresh() {
-    if (!guardProtectedPage({ requirePhoneBound: true })) {
-      wx.stopPullDownRefresh();
-      return;
-    }
-
-    const plan = this.data.plan ?? getSelectedPlan();
-
-    if (!plan) {
-      this.setData({ errorMessage: "请先选择户型" });
-      wx.stopPullDownRefresh();
-      return;
-    }
-
-    try {
-      await this.loadLayout(plan);
-    } finally {
-      wx.stopPullDownRefresh();
-    }
-  },
-
   async loadLayout(plan: FloorPlanSearchResult) {
     this.setData({
       errorMessage: "",

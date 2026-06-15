@@ -115,7 +115,7 @@ const requiredPageSnippets = {
     "下一步：查看户型布局",
   ],
   "miniprogram/pages/layout-confirm/index.wxml": [
-    "彩平图",
+    "户型布局图",
     "AI 已根据户型与风格生成布局预览",
     "布局",
     "空间",
@@ -322,7 +322,6 @@ for (const page of [
   "miniprogram/pages/plan-search",
   "miniprogram/pages/floorplan-confirm",
   "miniprogram/pages/style-select",
-  "miniprogram/pages/layout-confirm",
   "miniprogram/pages/render-wait",
   "miniprogram/pages/render-result",
   "miniprogram/pages/task-list",

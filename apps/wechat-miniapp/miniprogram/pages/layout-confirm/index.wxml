@@ -12,26 +12,36 @@
       </view>
     </view>
 
-    <view wx:if="{{loading || coloredLoading}}" class="loading-panel soft-card">正在生成彩平图…</view>
+    <view wx:if="{{loading || coloredLoading}}" class="layout-loading">
+      <view class="layout-loading-spinner"></view>
+      <view class="layout-loading-text">正在生成户型布局图</view>
+      <view class="layout-loading-hint">AI 正在按【{{styleName}}】排布家具</view>
+    </view>
     <view wx:elif="{{coloredError}}" class="colored-error">{{coloredError}}</view>
     <view wx:elif="{{coloredImageUrl}}" class="colored-stage">
-      <view class="colored-frame">
-        <image class="colored-image" src="{{coloredImageUrl}}" mode="widthFix" />
-        <view
-          wx:for="{{coloredOverlayRooms}}"
-          wx:key="id"
-          class="colored-label"
-          style="left: {{item.leftPct}}%; top: {{item.topPct}}%"
+      <movable-area class="colored-area">
+        <movable-view
+          class="colored-view"
+          direction="all"
+          scale
+          scale-min="1"
+          scale-max="4"
+          out-of-bounds
         >
-          <view class="colored-label-name">{{item.name}}</view>
-          <view class="colored-label-area">{{item.areaText}}</view>
-        </view>
-        <view
-          wx:if="{{coloredCompass}}"
-          class="colored-compass"
-          style="left: {{coloredCompass.leftPct}}%; top: {{coloredCompass.topPct}}%"
-        >N</view>
-      </view>
+          <view class="colored-frame">
+            <image class="colored-image" src="{{coloredImageUrl}}" mode="widthFix" />
+            <view
+              wx:for="{{coloredOverlayRooms}}"
+              wx:key="id"
+              class="colored-label"
+              style="left: {{item.leftPct}}%; top: {{item.topPct}}%"
+            >
+              <view class="colored-label-name">{{item.name}}</view>
+              <view class="colored-label-area">{{item.areaText}}</view>
+            </view>
+          </view>
+        </movable-view>
+      </movable-area>
     </view>
 
     <view class="layout-toolbar">
