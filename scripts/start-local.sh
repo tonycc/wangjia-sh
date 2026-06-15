@@ -303,6 +303,18 @@ c.put_bucket_policy(Bucket=s.object_storage_bucket, Policy=json.dumps(policy))
 }
 
 start_worker_if_needed() {
+  local existing_pid
+  existing_pid=$(pgrep -f "celery -A app.workers.tasks:celery_app worker" 2>/dev/null || true)
+  if [ -n "$existing_pid" ]; then
+    log "终止已有 Celery worker (pid: $existing_pid)"
+    kill $existing_pid 2>/dev/null || true
+    sleep 1
+    # 如果还没退出，强制 kill
+    if kill -0 $existing_pid 2>/dev/null; then
+      kill -9 $existing_pid 2>/dev/null || true
+    fi
+  fi
+
   log "启动 Celery worker"
   (
     cd "$API_DIR"
