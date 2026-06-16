@@ -51,4 +51,6 @@ apps/wechat-miniapp/project.private.config.json
 # Local runtime storage
 .local/
 tmp/
+.tmp/
+outputs/
 *.log
