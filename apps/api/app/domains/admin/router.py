@@ -339,7 +339,6 @@ def get_rendering_config(
     stored = _get_stored_config(db, subject.tenant_id, "rendering")
     return AdminRenderingConfig(
         render_job_queue_backend=settings.render_job_queue_backend,
-        ai_renderer_mode=settings.ai_renderer_mode,
         render_job_expire_after_minutes=(
             stored.get("render_job_expire_after_minutes", settings.render_job_expire_after_minutes)
             if stored else settings.render_job_expire_after_minutes
@@ -421,7 +420,6 @@ def update_feature_flags_config(
 # ---------------------------------------------------------------------------
 
 _AI_FIELDS = [
-    "ai_renderer_mode",
     "openai_base_url",
     "openai_image_model",
     "openai_image_size",
@@ -434,10 +432,6 @@ _AI_FIELDS = [
 
 def _build_ai_provider_response(stored: dict | None, settings: Settings) -> AdminAiProviderConfig:
     return AdminAiProviderConfig(
-        ai_renderer_mode=(
-            stored.get("ai_renderer_mode", settings.ai_renderer_mode)
-            if stored else settings.ai_renderer_mode
-        ),
         openai_base_url=(
             stored.get("openai_base_url", settings.openai_base_url)
             if stored else settings.openai_base_url
@@ -487,8 +481,6 @@ def update_ai_provider_config(
     subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
 ) -> AdminAiProviderConfig:
     patch: dict = {}
-    if body.ai_renderer_mode is not None:
-        patch["ai_renderer_mode"] = body.ai_renderer_mode
     if body.openai_base_url is not None:
         patch["openai_base_url"] = body.openai_base_url
     if body.openai_image_model is not None:

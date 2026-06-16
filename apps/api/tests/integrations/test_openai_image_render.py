@@ -128,7 +128,6 @@ def test_openai_images_adapter_uses_configured_base_url() -> None:
 def test_worker_openai_renderer_uses_configured_base_url() -> None:
     renderer = build_ai_renderer(
         Settings(
-            ai_renderer_mode="openai",
             openai_api_key="test-openai-key",
             openai_base_url="https://compatible-provider.test/v1",
         )

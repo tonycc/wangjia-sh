@@ -30,7 +30,6 @@ class UpdateAdminQuotaConfigRequest(BaseModel):
 
 class AdminRenderingConfig(BaseModel):
     render_job_queue_backend: str
-    ai_renderer_mode: str
     render_job_expire_after_minutes: int
     render_job_expiry_check_interval_seconds: int
 
@@ -53,7 +52,6 @@ class UpdateAdminFeatureFlagsConfigRequest(BaseModel):
 
 
 class AdminAiProviderConfig(BaseModel):
-    ai_renderer_mode: str
     openai_base_url: str
     openai_image_model: str
     openai_image_size: str
@@ -64,7 +62,6 @@ class AdminAiProviderConfig(BaseModel):
 
 
 class UpdateAdminAiProviderConfigRequest(BaseModel):
-    ai_renderer_mode: str | None = None
     openai_base_url: str | None = None
     openai_image_model: str | None = None
     openai_image_size: str | None = None

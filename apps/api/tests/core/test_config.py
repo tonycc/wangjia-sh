@@ -8,7 +8,6 @@ from app.core.config import Settings
     ("field", "value", "expected"),
     [
         ("wechat_mock_mode", True, "wechat_mock_mode"),
-        ("ai_renderer_mode", "mock", "Input should be 'openai'"),
         ("render_job_queue_backend", "noop", "Input should be 'celery'"),
         ("render_job_queue_backend", "inline", "Input should be 'celery'"),
         ("object_storage_backend", "local", "Input should be 's3'"),
@@ -29,7 +28,6 @@ def test_default_settings_use_real_runtime_dependencies_except_kujiale_mock() ->
 
     assert settings.environment == "local"
     assert settings.kujiale_mode == "mock"
-    assert settings.ai_renderer_mode == "openai"
     assert settings.render_job_queue_backend == "celery"
     assert settings.object_storage_backend == "s3"
 

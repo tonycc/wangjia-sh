@@ -23,7 +23,6 @@ class Settings(BaseSettings):
     object_storage_access_key_id: str | None = None
     object_storage_secret_access_key: str | None = None
     kujiale_mode: Literal["mock", "real"] = "mock"
-    ai_renderer_mode: Literal["openai"] = "openai"
     openai_api_key: str | None = None
     openai_base_url: str = "https://api.openai.com/v1"
     openai_image_model: str = "gpt-image-2"

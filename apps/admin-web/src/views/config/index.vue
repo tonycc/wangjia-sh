@@ -45,9 +45,6 @@
             </el-tag>
           </div>
           <el-form label-position="top" class="config-form">
-            <el-form-item label="AI 渲染模式">
-              <el-tag type="success" effect="plain">{{ aiForm.ai_renderer_mode }}</el-tag>
-            </el-form-item>
             <el-form-item label="Base URL">
               <el-input v-model.trim="aiForm.openai_base_url" />
             </el-form-item>
@@ -94,9 +91,6 @@
           <el-form label-position="top" class="config-form">
             <el-form-item label="任务队列后端">
               <el-tag type="success" effect="plain">{{ renderingForm.render_job_queue_backend }}</el-tag>
-            </el-form-item>
-            <el-form-item label="AI 渲染模式">
-              <el-tag type="success" effect="plain">{{ renderingForm.ai_renderer_mode }}</el-tag>
             </el-form-item>
             <el-form-item label="任务过期分钟数">
               <el-input-number v-model="renderingForm.render_job_expire_after_minutes" :min="5" :max="240" controls-position="right" />
@@ -230,7 +224,7 @@ const aiLoading = ref(false), aiSaving = ref(false), aiTesting = ref(false);
 const aiConfig = ref<AdminAiProviderConfig | null>(null);
 const aiTestResult = ref<ProviderConnectionTestResult | null>(null);
 const aiForm = reactive({
-  ai_renderer_mode: "openai" as string, apiKeyInput: "", openai_base_url: "",
+  apiKeyInput: "", openai_base_url: "",
   openai_image_model: "", openai_image_output_format: "jpeg" as string,
   openai_image_quality: "low", openai_image_size: "1024x1024", openai_request_timeout_seconds: 120,
 });
@@ -238,7 +232,7 @@ const aiForm = reactive({
 async function loadAi() {
   aiLoading.value = true; aiTestResult.value = null;
   try { const c = await getAdminAiProviderConfig();
-    aiConfig.value = c; aiForm.ai_renderer_mode = c.ai_renderer_mode;
+    aiConfig.value = c;
     aiForm.openai_base_url = c.openai_base_url; aiForm.openai_image_model = c.openai_image_model;
     aiForm.openai_image_size = c.openai_image_size; aiForm.openai_image_quality = c.openai_image_quality;
     aiForm.openai_image_output_format = c.openai_image_output_format;
@@ -250,7 +244,7 @@ async function saveAi() {
   try { await ElMessageBox.confirm("保存 AI 供应商配置将影响后续渲染调用和成本。", "二次确认", { confirmButtonText: "确认保存", cancelButtonText: "取消", type: "warning" }); } catch { return; }
   aiSaving.value = true; aiTestResult.value = null;
   const body: UpdateAdminAiProviderConfigRequest = {
-    ai_renderer_mode: aiForm.ai_renderer_mode, openai_base_url: aiForm.openai_base_url,
+    openai_base_url: aiForm.openai_base_url,
     openai_image_model: aiForm.openai_image_model, openai_image_output_format: aiForm.openai_image_output_format,
     openai_image_quality: aiForm.openai_image_quality, openai_image_size: aiForm.openai_image_size,
     openai_request_timeout_seconds: aiForm.openai_request_timeout_seconds,
@@ -268,14 +262,13 @@ async function testAi() {
 // ---- Rendering ----
 const renderingLoading = ref(false), renderingSaving = ref(false);
 const renderingForm = reactive({
-  ai_renderer_mode: "openai" as string, render_job_expire_after_minutes: 30,
+  render_job_expire_after_minutes: 30,
   render_job_expiry_check_interval_seconds: 300, render_job_queue_backend: "celery" as string,
 });
 
 async function loadRendering() {
   renderingLoading.value = true;
   try { const c = await getAdminRenderingConfig();
-    renderingForm.ai_renderer_mode = c.ai_renderer_mode;
     renderingForm.render_job_expire_after_minutes = c.render_job_expire_after_minutes;
     renderingForm.render_job_expiry_check_interval_seconds = c.render_job_expiry_check_interval_seconds;
     renderingForm.render_job_queue_backend = c.render_job_queue_backend;

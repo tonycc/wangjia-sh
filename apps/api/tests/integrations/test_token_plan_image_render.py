@@ -92,7 +92,6 @@ def test_token_plan_images_adapter_generates_and_downloads_image_bytes() -> None
 def test_worker_selects_token_plan_adapter_for_token_plan_base_url() -> None:
     renderer = build_ai_renderer(
         Settings(
-            ai_renderer_mode="openai",
             openai_api_key="test-token-plan-key",
             openai_base_url="https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
             openai_image_model="qwen-image-2.0-pro",
@@ -105,7 +104,6 @@ def test_worker_selects_token_plan_adapter_for_token_plan_base_url() -> None:
 def test_worker_keeps_openai_adapter_for_non_token_plan_base_url() -> None:
     renderer = build_ai_renderer(
         Settings(
-            ai_renderer_mode="openai",
             openai_api_key="test-openai-key",
             openai_base_url="https://api.openai.com/v1",
             openai_image_model="gpt-image-2",
