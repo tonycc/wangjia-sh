@@ -26,13 +26,13 @@ def test_encrypt_without_key_raises(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_decrypt_with_wrong_key_raises(monkeypatch: pytest.MonkeyPatch) -> None:
-    from cryptography.fernet import Fernet
+    from cryptography.fernet import Fernet, InvalidToken
 
     from app.core.config import get_settings
 
     token = secret_crypto.encrypt("sk-secret-123")
     monkeypatch.setenv("AI_INTERIOR_CONFIG_ENCRYPTION_KEY", Fernet.generate_key().decode())
     get_settings.cache_clear()
-    with pytest.raises(Exception):
+    with pytest.raises(InvalidToken):
         secret_crypto.decrypt(token)
     get_settings.cache_clear()
