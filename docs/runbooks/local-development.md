@@ -31,8 +31,8 @@ AI_INTERIOR_DATABASE_URL=postgresql+psycopg://ai_interior:ai_interior@localhost:
 AI_INTERIOR_REDIS_URL=redis://localhost:6379/0
 AI_INTERIOR_RENDER_JOB_QUEUE_BACKEND=celery
 AI_INTERIOR_OBJECT_STORAGE_BACKEND=s3
-AI_INTERIOR_KUJIALE_MODE=mock
-AI_INTERIOR_AI_RENDERER_MODE=openai
+# 配置加密主密钥（保护后台存储的业务密钥）。生成: openssl rand -base64 32 | tr '+/' '-_'
+AI_INTERIOR_CONFIG_ENCRYPTION_KEY=请写入本机生成的加密主密钥
 ```
 
 管理端登录:
@@ -43,24 +43,14 @@ AI_INTERIOR_ADMIN_LOCAL_PASSWORD=请写入本机私密密码
 AI_INTERIOR_ADMIN_LOCAL_DISPLAY_NAME=本地管理员
 ```
 
-微信登录与手机号授权:
+业务运营配置不再写入 env —— 启动后在管理端「配置」页统一设置:
 
-```sh
-AI_INTERIOR_WECHAT_APP_ID=请写入本机测试 AppID
-AI_INTERIOR_WECHAT_APP_SECRET=请写入本机测试 AppSecret
-```
+- AI 供应商 + 密钥（OpenAI / 万相 model/endpoint/key）
+- 微信 AppID / AppSecret / 订阅消息模板 ID
+- 酷家乐 mode + app_key/app_secret
+- 每日免费额度、渲染过期/扫描参数、运营开关
 
-OpenAI 兼容图片生成:
-
-```sh
-AI_INTERIOR_OPENAI_API_KEY=请写入本机供应商密钥
-AI_INTERIOR_OPENAI_BASE_URL=https://api.openai.com/v1
-AI_INTERIOR_OPENAI_IMAGE_MODEL=gpt-image-2
-AI_INTERIOR_OPENAI_IMAGE_SIZE=1024x1024
-AI_INTERIOR_OPENAI_IMAGE_QUALITY=low
-AI_INTERIOR_OPENAI_IMAGE_OUTPUT_FORMAT=jpeg
-AI_INTERIOR_OPENAI_REQUEST_TIMEOUT_SECONDS=120
-```
+其中密钥在数据库中加密存储（由 `AI_INTERIOR_CONFIG_ENCRYPTION_KEY` 保护）。
 
 S3 兼容对象存储:
 

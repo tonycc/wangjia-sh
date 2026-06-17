@@ -18,7 +18,7 @@
 当前本地链路必须由 Celery worker 调用真实 AI 供应商并写入 S3 兼容对象存储。如果等待页没有自动进入结果页，优先检查:
 
 1. Celery worker 是否仍在运行。
-2. `AI_INTERIOR_OPENAI_API_KEY`、`AI_INTERIOR_OPENAI_BASE_URL` 和图片模型配置是否正确。
+2. 后台「配置」页的 AI 供应商与密钥（OpenAI / 万相）是否配置正确。
 3. MinIO 或外部 S3 是否可访问，`AI_INTERIOR_OBJECT_STORAGE_BUCKET` 对应 bucket 是否存在。
 4. S3 endpoint、访问密钥和公开访问地址是否正确。
 5. 管理端渲染任务详情中的失败原因。
