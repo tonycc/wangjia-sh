@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
+from app.core.runtime_config import get_effective_config
 from app.core.storage import build_storage
 from app.db import models as db_models
 from app.db.session import get_db_session
@@ -23,8 +24,10 @@ from app.integrations.kujiale.mock import MockKujialeAdapter
 router = APIRouter(tags=["floorplans"])
 
 
-def get_kujiale_adapter(settings: Annotated[Settings, Depends(get_settings)]) -> KujialeAdapter:
-    if settings.kujiale_mode == "mock":
+def get_kujiale_adapter(
+    db_session: Annotated[Session, Depends(get_db_session)],
+) -> KujialeAdapter:
+    if get_effective_config(db_session).kujiale_mode == "mock":
         return MockKujialeAdapter()
     raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED)
 
