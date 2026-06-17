@@ -379,22 +379,37 @@ export interface AdminAiProviderConfig {
   openai_image_output_format: string;
   openai_request_timeout_seconds: number;
   api_key_configured: boolean;
+  wanxiang_endpoint: string;
+  wanxiang_model: string;
+  wanxiang_image_size: string;
+  wanxiang_request_timeout_seconds: number;
+  wanxiang_api_key_configured: boolean;
+  customized_fields: string[];
 }
-export interface AdminQuotaConfig { daily_free_quota: number; }
+export interface AdminQuotaConfig { daily_free_quota: number; customized_fields: string[]; }
 export interface AdminRenderingConfig {
   render_job_queue_backend: string;
   render_job_expire_after_minutes: number;
   render_job_expiry_check_interval_seconds: number;
+  customized_fields: string[];
 }
 export interface AdminFeatureFlagsConfig {
   consult_lead_enabled: boolean;
   render_retry_enabled: boolean;
   wechat_subscribe_message_enabled: boolean;
+  customized_fields: string[];
 }
 export interface AdminKujialeConfig {
   kujiale_mode: string;
   app_key_configured: boolean;
   app_secret_configured: boolean;
+  customized_fields: string[];
+}
+export interface AdminWechatConfig {
+  wechat_app_id: string | null;
+  wechat_subscribe_template_render_done: string | null;
+  app_secret_configured: boolean;
+  customized_fields: string[];
 }
 export interface ProviderConnectionTestResult { provider: string; success: boolean; message: string; }
 export interface ConsultLead {
@@ -425,8 +440,9 @@ export type AdminUser = components["schemas"]["CurrentUser"];
 export type StyleTemplate = components["schemas"]["StyleTemplate"];
 export interface RetryRenderSceneResponse { scene_id: string; status: string; retry_count: number; }
 export interface UpdateAdminFeatureFlagsConfigRequest { consult_lead_enabled?: boolean; render_retry_enabled?: boolean; wechat_subscribe_message_enabled?: boolean; }
-export interface UpdateAdminAiProviderConfigRequest { ai_render_provider?: string; openai_base_url?: string; openai_image_model?: string; openai_image_size?: string; openai_image_quality?: string; openai_image_output_format?: string; openai_request_timeout_seconds?: number; api_key?: string; }
+export interface UpdateAdminAiProviderConfigRequest { ai_render_provider?: string; openai_base_url?: string; openai_image_model?: string; openai_image_size?: string; openai_image_quality?: string; openai_image_output_format?: string; openai_request_timeout_seconds?: number; api_key?: string; wanxiang_endpoint?: string; wanxiang_model?: string; wanxiang_image_size?: string; wanxiang_request_timeout_seconds?: number; wanxiang_api_key?: string; }
 export interface UpdateAdminKujialeConfigRequest { kujiale_mode?: string; app_key?: string; app_secret?: string; }
+export interface UpdateAdminWechatConfigRequest { wechat_app_id?: string; wechat_app_secret?: string; wechat_subscribe_template_render_done?: string; }
 export interface UpdateAdminQuotaConfigRequest { daily_free_quota?: number; }
 export interface UpdateAdminRenderingConfigRequest { render_job_expire_after_minutes?: number; render_job_expiry_check_interval_seconds?: number; }
 export interface UpdateConsultLeadRequest { status?: string | null; follow_up_note?: string | null; }
@@ -450,6 +466,8 @@ export function testAdminAiProviderConfig(): Promise<ProviderConnectionTestResul
 export function getAdminKujialeConfig(): Promise<AdminKujialeConfig> { return apiRequest({ method: "GET", path: "/api/v1/admin/config/kujiale" }); }
 export function updateAdminKujialeConfig(body: UpdateAdminKujialeConfigRequest): Promise<AdminKujialeConfig> { return apiRequest({ body, method: "PATCH", path: "/api/v1/admin/config/kujiale" }); }
 export function testAdminKujialeConfig(): Promise<ProviderConnectionTestResult> { return apiRequest({ method: "POST", path: "/api/v1/admin/config/kujiale/test" }); }
+export function getAdminWechatConfig(): Promise<AdminWechatConfig> { return apiRequest({ method: "GET", path: "/api/v1/admin/config/wechat" }); }
+export function updateAdminWechatConfig(body: UpdateAdminWechatConfigRequest): Promise<AdminWechatConfig> { return apiRequest({ body, method: "PATCH", path: "/api/v1/admin/config/wechat" }); }
 
 // Admin Users
 export function listAdminUsers(): Promise<AdminUser[]> { return apiRequest({ method: "GET", path: "/api/v1/admin/users" }); }
