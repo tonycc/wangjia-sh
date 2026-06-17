@@ -7,6 +7,8 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core.config import Settings, get_settings
+from app.core.tenancy import DEFAULT_TENANT_ID
+from app.db import models as db_models
 from app.db.base import Base
 from app.db.session import get_db_session
 from app.domains.users.router import get_wechat_client
@@ -132,8 +134,8 @@ def test_get_today_quota_route_returns_limit_usage_and_remaining(
     assert response.json() == {"daily_limit": 1, "used": 0, "remaining": 1}
 
 
-def test_get_today_quota_route_respects_env_daily_free_quota() -> None:
-    """Quota endpoint reflects Settings.daily_free_quota."""
+def test_get_today_quota_route_respects_admin_override() -> None:
+    """Quota endpoint reflects the admin daily_free_quota override via effective config."""
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -141,6 +143,18 @@ def test_get_today_quota_route_respects_env_daily_free_quota() -> None:
     )
     Base.metadata.create_all(engine)
     session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+    seed = session_factory()
+    seed.add(
+        db_models.AdminConfig(
+            id="cfg-quota",
+            tenant_id=DEFAULT_TENANT_ID,
+            key="quota",
+            value_json={"daily_free_quota": 6},
+        )
+    )
+    seed.commit()
+    seed.close()
 
     def override_db_session() -> Generator[Session, None, None]:
         session = session_factory()
@@ -150,7 +164,6 @@ def test_get_today_quota_route_respects_env_daily_free_quota() -> None:
             session.close()
 
     app.dependency_overrides[get_db_session] = override_db_session
-    app.dependency_overrides[get_settings] = lambda: Settings(daily_free_quota=6)
     app.dependency_overrides[get_wechat_client] = lambda: FakeWechatClient()
     try:
         client = TestClient(app)

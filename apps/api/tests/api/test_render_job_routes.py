@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core.config import Settings, get_settings
+from app.core.tenancy import DEFAULT_TENANT_ID
+from app.db import models as db_models
 from app.db.base import Base
 from app.db.session import get_db_session
 from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
@@ -323,10 +325,19 @@ def test_create_render_job_route_returns_409_when_quota_exceeded() -> None:
     assert response.json()["detail"] == "今日免费生成次数已用完，请明天再试。"
 
 
-def test_create_render_job_route_respects_env_daily_free_quota() -> None:
-    context = build_render_job_route_context(
-        Settings(daily_free_quota=2),
+def test_create_render_job_route_respects_admin_daily_free_quota() -> None:
+    context = build_render_job_route_context()
+    seed = context.session_factory()
+    seed.add(
+        db_models.AdminConfig(
+            id="cfg-quota",
+            tenant_id=DEFAULT_TENANT_ID,
+            key="quota",
+            value_json={"daily_free_quota": 2},
+        )
     )
+    seed.commit()
+    seed.close()
     try:
         session = login(context.client)
         first_job = create_render_job(context.client, session, plan_id="kjl-sz-sunshine-a2")

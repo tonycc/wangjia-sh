@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
+from app.core.runtime_config import get_effective_config
 from app.core.security import get_current_user_id
 from app.core.storage import build_storage
 from app.db.session import get_db_session
@@ -38,7 +39,7 @@ def get_render_job_service(
     )
     quota_service = QuotaService(
         db_session=db_session,
-        daily_limit=settings.daily_free_quota,
+        daily_limit=get_effective_config(db_session).daily_free_quota,
     )
     return RenderJobService(
         db_session=db_session,

@@ -4,6 +4,7 @@ import pytest
 
 from app.core import config
 from app.core.config import get_settings
+from app.core.runtime_config import invalidate_cache
 
 
 class FakeBoto3Client:
@@ -32,7 +33,9 @@ def isolate_test_settings(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("AI_INTERIOR_RENDER_JOB_QUEUE_BACKEND", "celery")
     monkeypatch.setenv("AI_INTERIOR_OPENAI_API_KEY", "test-openai-key")
     get_settings.cache_clear()
+    invalidate_cache()
     try:
         yield
     finally:
         get_settings.cache_clear()
+        invalidate_cache()

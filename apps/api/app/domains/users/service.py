@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import get_settings
 from app.core.privacy import hash_phone, mask_phone
+from app.core.runtime_config import get_effective_config
 from app.core.security import create_session_token
 from app.db import models as db_models
 from app.domains.floorplans.schemas import FloorPlanSnapshot
@@ -48,10 +49,10 @@ class UserService:
 
     def get_user_detail(self, user_id: str) -> UserDetail:
         user = self.get_user(user_id)
-        settings = get_settings()
+        cfg = get_effective_config(self.db_session)
         quota = self._get_today_quota(
             user_id,
-            settings.daily_free_quota,
+            cfg.daily_free_quota,
         )
         jobs = self.db_session.scalars(
             select(db_models.RenderJob)
