@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core import secret_crypto
 from app.core.config import Settings, get_settings
 from app.core.runtime_config import invalidate_cache
 from app.core.storage import build_storage
@@ -510,7 +511,7 @@ def update_ai_provider_config(
     if body.openai_request_timeout_seconds is not None:
         patch["openai_request_timeout_seconds"] = body.openai_request_timeout_seconds
     if body.api_key is not None and body.api_key != "":
-        patch["api_key"] = body.api_key
+        patch["api_key"] = secret_crypto.encrypt(body.api_key)
     if patch:
         _upsert_config(db, subject.tenant_id, "ai_providers", patch, subject.identity_user_id)
         invalidate_cache(subject.tenant_id)
@@ -565,9 +566,9 @@ def update_kujiale_config(
     if body.kujiale_mode is not None:
         patch["kujiale_mode"] = body.kujiale_mode
     if body.app_key is not None and body.app_key != "":
-        patch["app_key"] = body.app_key
+        patch["app_key"] = secret_crypto.encrypt(body.app_key)
     if body.app_secret is not None and body.app_secret != "":
-        patch["app_secret"] = body.app_secret
+        patch["app_secret"] = secret_crypto.encrypt(body.app_secret)
     if patch:
         _upsert_config(db, subject.tenant_id, "kujiale", patch, subject.identity_user_id)
         invalidate_cache(subject.tenant_id)

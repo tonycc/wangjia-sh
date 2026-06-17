@@ -144,3 +144,24 @@ def test_update_quota_config_takes_effect_in_effective_config(
     with ctx.session_factory() as session:
         cfg = get_effective_config(session, DEFAULT_TENANT_ID)
     assert cfg.daily_free_quota == 7
+
+
+def test_update_ai_provider_config_stores_api_key_as_ciphertext(
+    ctx: AdminConfigRouteContext,
+) -> None:
+    from app.core import secret_crypto
+    from app.db import models as db_models
+
+    ctx.client.patch(
+        "/api/v1/admin/config/ai-providers",
+        json={"api_key": "sk-plain-openai"},
+    )
+    with ctx.session_factory() as session:
+        row = (
+            session.query(db_models.AdminConfig)
+            .filter_by(tenant_id=DEFAULT_TENANT_ID, key="ai_providers")
+            .one()
+        )
+    stored = row.value_json["api_key"]
+    assert stored != "sk-plain-openai"
+    assert secret_crypto.decrypt(stored) == "sk-plain-openai"
