@@ -64,3 +64,9 @@ class TestProductionSecretValidation:
     def test_local_allows_default_secrets(self) -> None:
         settings = Settings(environment="local")
         assert settings.jwt_secret_key == "local-dev-jwt-secret-change-in-production"
+
+
+def test_config_encryption_key_field_defaults_to_none() -> None:
+    from app.core import config as config_module
+
+    assert config_module.Settings.model_fields["config_encryption_key"].default is None

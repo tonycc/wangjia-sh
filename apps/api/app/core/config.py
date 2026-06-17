@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     admin_local_password: str | None = None
     admin_local_display_name: str = "本地管理员"
     phone_hash_secret: str = "local-phone-hash-secret"
+    config_encryption_key: str | None = None
     wechat_app_id: str | None = None
     wechat_app_secret: str | None = None
     wechat_subscribe_message_enabled: bool = False

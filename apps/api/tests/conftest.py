@@ -32,6 +32,10 @@ def isolate_test_settings(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("AI_INTERIOR_DAILY_FREE_QUOTA", "1")
     monkeypatch.setenv("AI_INTERIOR_RENDER_JOB_QUEUE_BACKEND", "celery")
     monkeypatch.setenv("AI_INTERIOR_OPENAI_API_KEY", "test-openai-key")
+    monkeypatch.setenv(
+        "AI_INTERIOR_CONFIG_ENCRYPTION_KEY",
+        "1NGH5xCBC_U44d8aKu1fh-2i5ODCeU2JCPKQNCTyaVI=",  # 测试用固定 Fernet key
+    )
     get_settings.cache_clear()
     invalidate_cache()
     try:
