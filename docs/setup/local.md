@@ -80,7 +80,7 @@ be skipped automatically via `pytest.importorskip("weasyprint")`.
 
 ## Environment Variables
 
-Copy and customize `.env.example` if available, or set:
+Copy `apps/api/.env.example` to `apps/api/.env` and customize, or set:
 
 ```bash
 export AI_INTERIOR_DATABASE_URL="postgresql+psycopg://ai_interior:ai_interior@localhost:15432/ai_interior"
