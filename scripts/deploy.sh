@@ -66,6 +66,7 @@ if [ ! -f "$ENV_FILE" ]; then
   JWT_SECRET=$(openssl rand -hex 32)
   PHONE_SECRET=$(openssl rand -hex 32)
   ADMIN_PASS=$(openssl rand -hex 8)
+  CONFIG_KEY=$(openssl rand -base64 32 | tr '+/' '-_')
 
   cat > "$ENV_FILE" <<ENVEOF
 # ── PostgreSQL ───────────────────────────────────────────
@@ -86,29 +87,20 @@ OBJECT_STORAGE_REGION=us-east-1
 JWT_SECRET_KEY=${JWT_SECRET}
 PHONE_HASH_SECRET=${PHONE_SECRET}
 ADMIN_LOCAL_PASSWORD=${ADMIN_PASS}
+CONFIG_ENCRYPTION_KEY=${CONFIG_KEY}
 
 # ── CORS ──────────────────────────────────────────────────
 CORS_ALLOWED_ORIGINS=https://${DOMAIN}
 
-# ── WeChat ────────────────────────────────────────────────
-WECHAT_APP_ID=
-WECHAT_APP_SECRET=
-WECHAT_SUBSCRIBE_MESSAGE_ENABLED=false
-
-# ── AI Rendering ─────────────────────────────────────────
-OPENAI_API_KEY=
-OPENAI_BASE_URL=https://api.openai.com/v1
-
-# ── Kujiale ───────────────────────────────────────────────
-KUJIALE_MODE=real
+# 业务配置（AI 供应商 / 微信 / 酷家乐 / 额度 / 渲染参数）在后台「配置」页统一管理，不再写入 env。
 ENVEOF
 
   log "Generated $ENV_FILE with random secrets."
   echo ""
-  warn "IMPORTANT: Edit $ENV_FILE and fill in these values before continuing:"
-  echo "  - WECHAT_APP_ID / WECHAT_APP_SECRET  (WeChat miniapp credentials)"
-  echo "  - OPENAI_API_KEY                     (OpenAI API key)"
-  echo "  - CORS_ALLOWED_ORIGINS               (verify domain is correct)"
+  warn "IMPORTANT: Before continuing:"
+  echo "  - 确认 $ENV_FILE 中 CORS_ALLOWED_ORIGINS 域名正确"
+  echo "  - 备份 CONFIG_ENCRYPTION_KEY（丢失将无法解密后台已存密钥）"
+  echo "  - 启动后在后台「配置」页设置 AI 供应商 / 微信 / 酷家乐（含密钥）"
   echo ""
   echo "  Admin initial password:  ${ADMIN_PASS}"
   echo ""
