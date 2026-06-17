@@ -7,6 +7,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from app.core.config import get_settings
+from app.core.config_seed import seed_effective_config_from_env
 from app.core.logging import bind_trace_id, log_event, new_trace_id, reset_trace_id
 from app.core.metrics import get_metrics_snapshot, record_http_request
 from app.db.session import SessionLocal
@@ -29,6 +30,7 @@ async def lifespan(app: FastAPI):
     db = SessionLocal()
     try:
         seed_identity(db, environment=settings.environment)
+        seed_effective_config_from_env(db)
     finally:
         db.close()
     yield
