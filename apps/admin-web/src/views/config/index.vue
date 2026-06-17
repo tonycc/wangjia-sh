@@ -41,6 +41,14 @@
               <div class="panel-title">AI 供应商</div>
               <div class="status-note">管理渲染供应商、模型参数与密钥。</div>
             </div>
+            <div class="key-tags">
+              <el-tag effect="plain" :type="aiConfig?.api_key_configured ? 'success' : 'warning'">
+                OpenAI：{{ aiConfig?.api_key_configured ? '已配置' : '未配置' }}
+              </el-tag>
+              <el-tag effect="plain" :type="aiConfig?.wanxiang_api_key_configured ? 'success' : 'warning'">
+                万相：{{ aiConfig?.wanxiang_api_key_configured ? '已配置' : '未配置' }}
+              </el-tag>
+            </div>
           </div>
           <el-form label-position="top" class="config-form">
             <el-form-item>
@@ -49,9 +57,6 @@
             </el-form-item>
 
             <el-divider content-position="left">OpenAI</el-divider>
-            <el-tag effect="plain" :type="aiConfig?.api_key_configured ? 'success' : 'warning'">
-              OpenAI 密钥：{{ aiConfig?.api_key_configured ? '已配置' : '未配置' }}
-            </el-tag>
             <el-form-item label="Base URL">
               <el-input v-model.trim="aiForm.openai_base_url" />
             </el-form-item>
@@ -77,9 +82,6 @@
             </el-form-item>
 
             <el-divider content-position="left">万相 (wanxiang)</el-divider>
-            <el-tag effect="plain" :type="aiConfig?.wanxiang_api_key_configured ? 'success' : 'warning'">
-              万相密钥：{{ aiConfig?.wanxiang_api_key_configured ? '已配置' : '未配置' }}
-            </el-tag>
             <el-form-item label="万相密钥重置">
               <el-input v-model.trim="aiForm.wanxiangApiKeyInput" type="password" show-password autocomplete="new-password" placeholder="留空则保持当前密钥状态" />
             </el-form-item>
