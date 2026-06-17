@@ -4,6 +4,7 @@ from time import perf_counter
 from app.core.config import get_settings
 from app.core.logging import log_event, trace_context
 from app.core.metrics import record_worker_job
+from app.core.runtime_config import get_effective_config
 from app.core.storage import build_storage
 from app.db.session import SessionLocal
 from app.domains.floorplans.service import FloorPlanService
@@ -90,17 +91,18 @@ def process_render_job(job_id: str) -> None:
 
 def _run_render_job_pipeline(job_id: str, settings) -> None:
     db_session = SessionLocal()
+    cfg = get_effective_config(db_session)
     started_at = perf_counter()
     with trace_context(f"worker-{job_id}"):
         try:
             log_event("worker.render_job.start", render_job_id=job_id)
             RenderPipeline(
                 db_session=db_session,
-                renderer=build_ai_renderer(settings),
+                renderer=build_ai_renderer(cfg),
                 storage=build_storage(settings),
                 quality_checker=build_quality_checker(settings),
             ).run(job_id)
-            subscribe_client = build_subscribe_message_client(settings)
+            subscribe_client = build_subscribe_message_client(cfg)
             notification_context = (
                 get_render_done_notification_context(db_session, job_id)
                 if subscribe_client is not None
@@ -147,7 +149,7 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
 @celery_app.task(queue="default")
 def expire_stale_render_jobs() -> int:
     db_session = SessionLocal()
-    settings = get_settings()
+    cfg = get_effective_config(db_session)
     try:
         expired_count = RenderJobService(
             db_session=db_session,
@@ -157,12 +159,12 @@ def expire_stale_render_jobs() -> int:
             ),
             quota_service=QuotaService(
                 db_session=db_session,
-                daily_limit=settings.daily_free_quota,
+                daily_limit=cfg.daily_free_quota,
             ),
             queue=CeleryRenderJobQueue(),
         ).expire_stale_jobs(
             now=datetime.now(UTC),
-            expire_after_minutes=settings.render_job_expire_after_minutes,
+            expire_after_minutes=cfg.render_job_expire_after_minutes,
         )
         log_event("worker.render_job.expire_stale", expired_count=expired_count)
         return expired_count
