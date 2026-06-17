@@ -41,11 +41,17 @@ MANAGED_CONFIG: dict[str, list[ManagedField]] = {
         ManagedField("wanxiang_endpoint"),
         ManagedField("wanxiang_model"),
         ManagedField("wanxiang_image_size"),
+        ManagedField("wanxiang_request_timeout_seconds"),
     ],
     "kujiale": [
         ManagedField("kujiale_mode"),
         ManagedField("kujiale_app_key", secret=True, stored_key="app_key"),
         ManagedField("kujiale_app_secret", secret=True, stored_key="app_secret"),
+    ],
+    "wechat": [
+        ManagedField("wechat_app_id"),
+        ManagedField("wechat_app_secret", secret=True),
+        ManagedField("wechat_subscribe_template_render_done"),
     ],
 }
 

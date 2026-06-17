@@ -85,3 +85,14 @@ def test_registry_fields_all_exist_on_settings() -> None:
     for fields in MANAGED_CONFIG.values():
         for f in fields:
             assert hasattr(s, f.name), f.name
+
+
+def test_registry_has_wechat_group_with_secret_app_secret() -> None:
+    fields = {f.name: f for f in MANAGED_CONFIG["wechat"]}
+    assert set(fields) == {
+        "wechat_app_id",
+        "wechat_app_secret",
+        "wechat_subscribe_template_render_done",
+    }
+    assert fields["wechat_app_secret"].secret is True
+    assert fields["wechat_app_id"].secret is False
