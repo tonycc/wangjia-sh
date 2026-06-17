@@ -46,8 +46,13 @@ def test_db_override_takes_effect() -> None:
 
 
 def test_secret_override_passes_through_for_runtime() -> None:
+    from app.core import secret_crypto
+
     rows = [
-        _FakeRow("ai_providers", {"ai_render_provider": "wanxiang", "wanxiang_api_key": "sk-x"})
+        _FakeRow("ai_providers", {
+            "ai_render_provider": "wanxiang",
+            "wanxiang_api_key": secret_crypto.encrypt("sk-x"),
+        })
     ]
     cfg = get_effective_config(_FakeDB(rows), tenant_id="t-ai")
     assert cfg.ai_render_provider == "wanxiang"
@@ -57,14 +62,34 @@ def test_secret_override_passes_through_for_runtime() -> None:
 def test_stored_key_bridges_secret_to_settings_field() -> None:
     # admin 把 openai key 存为 "api_key"，库迈尔存为 "app_key"/"app_secret"，
     # 解析器需经 stored_key 映射回 Settings 字段名。
+    from app.core import secret_crypto
+
     rows = [
-        _FakeRow("ai_providers", {"api_key": "sk-openai"}),
-        _FakeRow("kujiale", {"app_key": "ak-1", "app_secret": "as-1"}),
+        _FakeRow("ai_providers", {"api_key": secret_crypto.encrypt("sk-openai")}),
+        _FakeRow("kujiale", {
+            "app_key": secret_crypto.encrypt("ak-1"),
+            "app_secret": secret_crypto.encrypt("as-1"),
+        }),
     ]
     cfg = get_effective_config(_FakeDB(rows), tenant_id="t-bridge")
     assert cfg.openai_api_key == "sk-openai"
     assert cfg.kujiale_app_key == "ak-1"
     assert cfg.kujiale_app_secret == "as-1"
+
+
+def test_secret_stored_as_ciphertext_is_decrypted() -> None:
+    from app.core import secret_crypto
+
+    token = secret_crypto.encrypt("sk-real-wanxiang")
+    rows = [_FakeRow("ai_providers", {"wanxiang_api_key": token})]
+    cfg = get_effective_config(_FakeDB(rows), tenant_id="t-dec")
+    assert cfg.wanxiang_api_key == "sk-real-wanxiang"
+
+
+def test_undecryptable_secret_degrades_to_default() -> None:
+    rows = [_FakeRow("ai_providers", {"wanxiang_api_key": "not-a-valid-token"})]
+    cfg = get_effective_config(_FakeDB(rows), tenant_id="t-bad")
+    assert cfg.wanxiang_api_key is None  # 跳过损坏密钥 → 回退默认
 
 
 def test_unmanaged_field_is_not_overridable() -> None:

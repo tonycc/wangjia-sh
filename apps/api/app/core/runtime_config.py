@@ -4,7 +4,9 @@ from threading import Lock
 
 from sqlalchemy import select
 
+from app.core import secret_crypto
 from app.core.config import Settings, get_settings
+from app.core.logging import log_event
 from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db import models as db_models
 
@@ -70,8 +72,17 @@ def _load_overrides(db, tenant_id: str) -> dict:
         stored = by_key.get(group) or {}
         for field in fields:
             key = field.stored_key or field.name
-            if stored.get(key) is not None:
-                overrides[field.name] = stored[key]
+            raw = stored.get(key)
+            if raw is None:
+                continue
+            if field.secret:
+                try:
+                    overrides[field.name] = secret_crypto.decrypt(raw)
+                except Exception:
+                    log_event("config.secret.decrypt_failed", field=field.name)
+                    continue
+            else:
+                overrides[field.name] = raw
     return overrides
 
 
