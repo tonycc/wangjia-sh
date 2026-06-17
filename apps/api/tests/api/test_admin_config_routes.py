@@ -1,0 +1,146 @@
+from collections.abc import Callable, Generator
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.core.runtime_config import get_effective_config
+from app.core.tenancy import DEFAULT_TENANT_ID
+from app.db.base import Base
+from app.db.session import get_db_session
+from app.domains.identity.dependencies import CurrentSubject, require_subject
+from app.main import app
+
+
+def _make_admin_subject() -> CurrentSubject:
+    return CurrentSubject(
+        identity_user_id="admin-user-id",
+        tenant_id=DEFAULT_TENANT_ID,
+        membership_id="admin-membership-id",
+        session_id="admin-session-id",
+        client_id="admin-web",
+        client_type="web",
+        subject_scope="tenant",
+        roles=[],
+        permissions=["admin:read", "admin:config:write"],
+        permission_version=1,
+        session_expires_at=datetime.now(UTC) + timedelta(days=1),
+    )
+
+
+@dataclass
+class AdminConfigRouteContext:
+    client: TestClient
+    session_factory: Callable[[], Session]
+
+
+@pytest.fixture
+def ctx() -> Generator[AdminConfigRouteContext, None, None]:
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+    def override_db_session() -> Generator[Session, None, None]:
+        # 镜像真实 get_db_session：成功提交，失败回滚（PATCH 持久化依赖于此）
+        session = session_factory()
+        try:
+            yield session
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
+        finally:
+            session.close()
+
+    app.dependency_overrides[get_db_session] = override_db_session
+    app.dependency_overrides[require_subject] = _make_admin_subject
+    try:
+        yield AdminConfigRouteContext(client=TestClient(app), session_factory=session_factory)
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_get_ai_provider_config_returns_provider_default(
+    ctx: AdminConfigRouteContext,
+) -> None:
+    response = ctx.client.get("/api/v1/admin/config/ai-providers")
+
+    assert response.status_code == 200
+    assert response.json()["ai_render_provider"] == "openai"
+
+
+def test_update_ai_provider_config_changes_provider(
+    ctx: AdminConfigRouteContext,
+) -> None:
+    response = ctx.client.patch(
+        "/api/v1/admin/config/ai-providers",
+        json={"ai_render_provider": "wanxiang"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["ai_render_provider"] == "wanxiang"
+    # 持久化：再次 GET 仍为 wanxiang
+    reget = ctx.client.get("/api/v1/admin/config/ai-providers")
+    assert reget.json()["ai_render_provider"] == "wanxiang"
+
+
+def test_update_ai_provider_config_rejects_unknown_provider(
+    ctx: AdminConfigRouteContext,
+) -> None:
+    response = ctx.client.patch(
+        "/api/v1/admin/config/ai-providers",
+        json={"ai_render_provider": "bogus"},
+    )
+
+    assert response.status_code == 422
+
+
+def test_update_ai_provider_config_takes_effect_in_effective_config(
+    ctx: AdminConfigRouteContext,
+) -> None:
+    ctx.client.patch(
+        "/api/v1/admin/config/ai-providers",
+        json={"ai_render_provider": "wanxiang", "api_key": "sk-admin-set"},
+    )
+
+    with ctx.session_factory() as session:
+        cfg = get_effective_config(session, DEFAULT_TENANT_ID)
+
+    assert cfg.ai_render_provider == "wanxiang"
+    assert cfg.openai_api_key == "sk-admin-set"  # 存为 "api_key"，解析器经 stored_key 桥接
+
+
+def test_update_ai_provider_config_masks_secret(
+    ctx: AdminConfigRouteContext,
+) -> None:
+    ctx.client.patch(
+        "/api/v1/admin/config/ai-providers",
+        json={"api_key": "sk-secret-123"},
+    )
+
+    body = ctx.client.get("/api/v1/admin/config/ai-providers").json()
+    assert body["api_key_configured"] is True
+    assert "sk-secret-123" not in str(body)  # 密文不回显
+
+
+def test_update_quota_config_takes_effect_in_effective_config(
+    ctx: AdminConfigRouteContext,
+) -> None:
+    response = ctx.client.patch(
+        "/api/v1/admin/config/quota",
+        json={"daily_free_quota": 7},
+    )
+    assert response.status_code == 200
+    assert response.json()["daily_free_quota"] == 7
+
+    with ctx.session_factory() as session:
+        cfg = get_effective_config(session, DEFAULT_TENANT_ID)
+    assert cfg.daily_free_quota == 7

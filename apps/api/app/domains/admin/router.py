@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
+from app.core.runtime_config import invalidate_cache
 from app.core.storage import build_storage
 from app.db import models as db_models
 from app.db.session import get_db_session
@@ -323,6 +324,7 @@ def update_quota_config(
         )
         return AdminQuotaConfig(daily_free_quota=daily)
     merged = _upsert_config(db, subject.tenant_id, "quota", patch, subject.identity_user_id)
+    invalidate_cache(subject.tenant_id)
     return AdminQuotaConfig(daily_free_quota=merged["daily_free_quota"])
 
 
@@ -369,6 +371,7 @@ def update_rendering_config(
         )
     if patch:
         _upsert_config(db, subject.tenant_id, "rendering", patch, subject.identity_user_id)
+        invalidate_cache(subject.tenant_id)
     return get_rendering_config(db=db, settings=settings, subject=subject)
 
 
@@ -412,6 +415,7 @@ def update_feature_flags_config(
         patch["wechat_subscribe_message_enabled"] = body.wechat_subscribe_message_enabled
     if patch:
         _upsert_config(db, subject.tenant_id, "feature_flags", patch, subject.identity_user_id)
+        invalidate_cache(subject.tenant_id)
     return get_feature_flags_config(db=db, settings=settings, subject=subject)
 
 
@@ -420,6 +424,7 @@ def update_feature_flags_config(
 # ---------------------------------------------------------------------------
 
 _AI_FIELDS = [
+    "ai_render_provider",
     "openai_base_url",
     "openai_image_model",
     "openai_image_size",
@@ -432,6 +437,10 @@ _AI_FIELDS = [
 
 def _build_ai_provider_response(stored: dict | None, settings: Settings) -> AdminAiProviderConfig:
     return AdminAiProviderConfig(
+        ai_render_provider=(
+            stored.get("ai_render_provider", settings.ai_render_provider)
+            if stored else settings.ai_render_provider
+        ),
         openai_base_url=(
             stored.get("openai_base_url", settings.openai_base_url)
             if stored else settings.openai_base_url
@@ -481,6 +490,13 @@ def update_ai_provider_config(
     subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
 ) -> AdminAiProviderConfig:
     patch: dict = {}
+    if body.ai_render_provider is not None:
+        if body.ai_render_provider not in ("openai", "wanxiang"):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="ai_render_provider must be 'openai' or 'wanxiang'",
+            )
+        patch["ai_render_provider"] = body.ai_render_provider
     if body.openai_base_url is not None:
         patch["openai_base_url"] = body.openai_base_url
     if body.openai_image_model is not None:
@@ -497,6 +513,7 @@ def update_ai_provider_config(
         patch["api_key"] = body.api_key
     if patch:
         _upsert_config(db, subject.tenant_id, "ai_providers", patch, subject.identity_user_id)
+        invalidate_cache(subject.tenant_id)
     stored = _get_stored_config(db, subject.tenant_id, "ai_providers")
     return _build_ai_provider_response(stored, settings)
 
@@ -553,6 +570,7 @@ def update_kujiale_config(
         patch["app_secret"] = body.app_secret
     if patch:
         _upsert_config(db, subject.tenant_id, "kujiale", patch, subject.identity_user_id)
+        invalidate_cache(subject.tenant_id)
     stored = _get_stored_config(db, subject.tenant_id, "kujiale")
     return _build_kujiale_response(stored, settings)
 

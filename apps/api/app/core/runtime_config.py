@@ -13,6 +13,7 @@ from app.db import models as db_models
 class ManagedField:
     name: str  # 必须是 Settings 的属性名
     secret: bool = False
+    stored_key: str | None = None  # AdminConfig.value_json 里的键名（默认同 name）
 
 
 # admin group key（与 AdminConfig.key 一致） -> 该组可被 DB 覆盖的字段
@@ -35,7 +36,7 @@ MANAGED_CONFIG: dict[str, list[ManagedField]] = {
         ManagedField("openai_image_quality"),
         ManagedField("openai_image_output_format"),
         ManagedField("openai_request_timeout_seconds"),
-        ManagedField("openai_api_key", secret=True),
+        ManagedField("openai_api_key", secret=True, stored_key="api_key"),
         ManagedField("wanxiang_api_key", secret=True),
         ManagedField("wanxiang_endpoint"),
         ManagedField("wanxiang_model"),
@@ -43,8 +44,8 @@ MANAGED_CONFIG: dict[str, list[ManagedField]] = {
     ],
     "kujiale": [
         ManagedField("kujiale_mode"),
-        ManagedField("kujiale_app_key", secret=True),
-        ManagedField("kujiale_app_secret", secret=True),
+        ManagedField("kujiale_app_key", secret=True, stored_key="app_key"),
+        ManagedField("kujiale_app_secret", secret=True, stored_key="app_secret"),
     ],
 }
 
@@ -62,8 +63,9 @@ def _load_overrides(db, tenant_id: str) -> dict:
     for group, fields in MANAGED_CONFIG.items():
         stored = by_key.get(group) or {}
         for field in fields:
-            if stored.get(field.name) is not None:
-                overrides[field.name] = stored[field.name]
+            key = field.stored_key or field.name
+            if stored.get(key) is not None:
+                overrides[field.name] = stored[key]
     return overrides
 
 

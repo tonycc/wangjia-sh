@@ -54,6 +54,19 @@ def test_secret_override_passes_through_for_runtime() -> None:
     assert cfg.wanxiang_api_key == "sk-x"
 
 
+def test_stored_key_bridges_secret_to_settings_field() -> None:
+    # admin 把 openai key 存为 "api_key"，库迈尔存为 "app_key"/"app_secret"，
+    # 解析器需经 stored_key 映射回 Settings 字段名。
+    rows = [
+        _FakeRow("ai_providers", {"api_key": "sk-openai"}),
+        _FakeRow("kujiale", {"app_key": "ak-1", "app_secret": "as-1"}),
+    ]
+    cfg = get_effective_config(_FakeDB(rows), tenant_id="t-bridge")
+    assert cfg.openai_api_key == "sk-openai"
+    assert cfg.kujiale_app_key == "ak-1"
+    assert cfg.kujiale_app_secret == "as-1"
+
+
 def test_unmanaged_field_is_not_overridable() -> None:
     rows = [_FakeRow("quota", {"jwt_secret_key": "hacked"})]
     cfg = get_effective_config(_FakeDB(rows), tenant_id="t-unmanaged")

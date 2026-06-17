@@ -52,6 +52,7 @@ class UpdateAdminFeatureFlagsConfigRequest(BaseModel):
 
 
 class AdminAiProviderConfig(BaseModel):
+    ai_render_provider: str
     openai_base_url: str
     openai_image_model: str
     openai_image_size: str
@@ -62,6 +63,7 @@ class AdminAiProviderConfig(BaseModel):
 
 
 class UpdateAdminAiProviderConfigRequest(BaseModel):
+    ai_render_provider: str | None = None
     openai_base_url: str | None = None
     openai_image_model: str | None = None
     openai_image_size: str | None = None
