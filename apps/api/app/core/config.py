@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     object_storage_access_key_id: str | None = None
     object_storage_secret_access_key: str | None = None
     kujiale_mode: Literal["mock", "real"] = "mock"
+    kujiale_app_key: str | None = None
+    kujiale_app_secret: str | None = None
     openai_api_key: str | None = None
     openai_base_url: str = "https://api.openai.com/v1"
     openai_image_model: str = "gpt-image-2"
@@ -47,6 +49,8 @@ class Settings(BaseSettings):
     wechat_app_secret: str | None = None
     wechat_subscribe_message_enabled: bool = False
     wechat_subscribe_template_render_done: str | None = None
+    consult_lead_enabled: bool = True
+    render_retry_enabled: bool = True
     jwt_secret_key: str = "local-dev-jwt-secret-change-in-production"
     jwt_algorithm: str = "HS256"
     jwt_access_token_expire_minutes: int = 15
