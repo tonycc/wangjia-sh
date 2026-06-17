@@ -21,7 +21,8 @@
             <el-tag effect="plain" type="info">system_default</el-tag>
           </div>
           <el-form label-position="top" class="config-form">
-            <el-form-item label="每日免费渲染次数">
+            <el-form-item>
+              <template #label>每日免费渲染次数 <SrcTag :fields="quotaConfig?.customized_fields" name="daily_free_quota" /></template>
               <el-input-number v-model="quotaForm.daily_free_quota" :min="0" :max="20" controls-position="right" />
             </el-form-item>
             <el-form-item>
@@ -38,16 +39,19 @@
           <div class="panel-heading">
             <div>
               <div class="panel-title">AI 供应商</div>
-              <div class="status-note">管理模型参数、密钥状态和测试连接。</div>
+              <div class="status-note">管理渲染供应商、模型参数与密钥。</div>
             </div>
-            <el-tag effect="plain" :type="aiConfig?.api_key_configured ? 'success' : 'warning'">
-              密钥：{{ aiConfig?.api_key_configured ? '已配置' : '未配置' }}
-            </el-tag>
           </div>
           <el-form label-position="top" class="config-form">
-            <el-form-item label="渲染供应商">
+            <el-form-item>
+              <template #label>渲染供应商 <SrcTag :fields="aiConfig?.customized_fields" name="ai_render_provider" /></template>
               <el-segmented v-model="aiForm.ai_render_provider" :options="['openai', 'wanxiang']" />
             </el-form-item>
+
+            <el-divider content-position="left">OpenAI</el-divider>
+            <el-tag effect="plain" :type="aiConfig?.api_key_configured ? 'success' : 'warning'">
+              OpenAI 密钥：{{ aiConfig?.api_key_configured ? '已配置' : '未配置' }}
+            </el-tag>
             <el-form-item label="Base URL">
               <el-input v-model.trim="aiForm.openai_base_url" />
             </el-form-item>
@@ -68,9 +72,32 @@
                 <el-input-number v-model="aiForm.openai_request_timeout_seconds" :min="1" :max="600" controls-position="right" />
               </el-form-item>
             </div>
-            <el-form-item label="API Key 重置">
+            <el-form-item label="OpenAI 密钥重置">
               <el-input v-model.trim="aiForm.apiKeyInput" type="password" show-password autocomplete="new-password" placeholder="留空则保持当前密钥状态" />
             </el-form-item>
+
+            <el-divider content-position="left">万相 (wanxiang)</el-divider>
+            <el-tag effect="plain" :type="aiConfig?.wanxiang_api_key_configured ? 'success' : 'warning'">
+              万相密钥：{{ aiConfig?.wanxiang_api_key_configured ? '已配置' : '未配置' }}
+            </el-tag>
+            <el-form-item label="万相密钥重置">
+              <el-input v-model.trim="aiForm.wanxiangApiKeyInput" type="password" show-password autocomplete="new-password" placeholder="留空则保持当前密钥状态" />
+            </el-form-item>
+            <el-form-item label="万相 Endpoint">
+              <el-input v-model.trim="aiForm.wanxiang_endpoint" />
+            </el-form-item>
+            <div class="form-grid">
+              <el-form-item label="万相模型">
+                <el-input v-model.trim="aiForm.wanxiang_model" />
+              </el-form-item>
+              <el-form-item label="万相图片尺寸">
+                <el-input v-model.trim="aiForm.wanxiang_image_size" />
+              </el-form-item>
+              <el-form-item label="万相超时秒数">
+                <el-input-number v-model="aiForm.wanxiang_request_timeout_seconds" :min="1" :max="600" controls-position="right" />
+              </el-form-item>
+            </div>
+
             <el-form-item>
               <div class="form-actions">
                 <el-button @click="loadAi">重置</el-button>
@@ -95,10 +122,12 @@
             <el-form-item label="任务队列后端">
               <el-tag type="success" effect="plain">{{ renderingForm.render_job_queue_backend }}</el-tag>
             </el-form-item>
-            <el-form-item label="任务过期分钟数">
+            <el-form-item>
+              <template #label>任务过期分钟数 <SrcTag :fields="renderingConfig?.customized_fields" name="render_job_expire_after_minutes" /></template>
               <el-input-number v-model="renderingForm.render_job_expire_after_minutes" :min="5" :max="240" controls-position="right" />
             </el-form-item>
-            <el-form-item label="过期扫描间隔秒数">
+            <el-form-item>
+              <template #label>过期扫描间隔秒数 <SrcTag :fields="renderingConfig?.customized_fields" name="render_job_expiry_check_interval_seconds" /></template>
               <el-input-number v-model="renderingForm.render_job_expiry_check_interval_seconds" :min="30" :max="3600" controls-position="right" />
             </el-form-item>
             <el-form-item>
@@ -119,13 +148,16 @@
             </div>
           </div>
           <el-form label-position="top" class="config-form">
-            <el-form-item label="咨询线索入口">
+            <el-form-item>
+              <template #label>咨询线索入口 <SrcTag :fields="flagsConfig?.customized_fields" name="consult_lead_enabled" /></template>
               <el-switch v-model="flagsForm.consult_lead_enabled" />
             </el-form-item>
-            <el-form-item label="失败场景重试">
+            <el-form-item>
+              <template #label>失败场景重试 <SrcTag :fields="flagsConfig?.customized_fields" name="render_retry_enabled" /></template>
               <el-switch v-model="flagsForm.render_retry_enabled" />
             </el-form-item>
-            <el-form-item label="微信订阅通知">
+            <el-form-item>
+              <template #label>微信订阅通知 <SrcTag :fields="flagsConfig?.customized_fields" name="wechat_subscribe_message_enabled" /></template>
               <el-switch v-model="flagsForm.wechat_subscribe_message_enabled" />
             </el-form-item>
             <el-form-item>
@@ -154,7 +186,8 @@
             </div>
           </div>
           <el-form label-position="top" class="config-form">
-            <el-form-item label="酷家乐模式">
+            <el-form-item>
+              <template #label>酷家乐模式 <SrcTag :fields="kujialeConfig?.customized_fields" name="kujiale_mode" /></template>
               <el-segmented v-model="kujialeForm.kujiale_mode" :options="['mock', 'real']" />
             </el-form-item>
             <div class="form-grid">
@@ -175,26 +208,71 @@
           </el-form>
           <el-alert v-if="kujialeTestResult" class="test-result" :title="kujialeTestResult.message" :type="kujialeTestResult.success ? 'success' : 'warning'" show-icon :closable="false" />
         </div>
+
+        <!-- WeChat -->
+        <div v-if="activeNav === 'wechat'" v-loading="wechatLoading" class="content-panel config-panel">
+          <div class="panel-heading">
+            <div>
+              <div class="panel-title">微信接入</div>
+              <div class="status-note">小程序 AppID、密钥与订阅消息模板。</div>
+            </div>
+            <el-tag effect="plain" :type="wechatConfig?.app_secret_configured ? 'success' : 'warning'">
+              App Secret：{{ wechatConfig?.app_secret_configured ? '已配置' : '未配置' }}
+            </el-tag>
+          </div>
+          <el-form label-position="top" class="config-form">
+            <el-form-item>
+              <template #label>App ID <SrcTag :fields="wechatConfig?.customized_fields" name="wechat_app_id" /></template>
+              <el-input v-model.trim="wechatForm.wechat_app_id" />
+            </el-form-item>
+            <el-form-item label="App Secret 重置">
+              <el-input v-model.trim="wechatForm.appSecretInput" type="password" show-password autocomplete="new-password" placeholder="留空则保持当前状态" />
+            </el-form-item>
+            <el-form-item>
+              <template #label>订阅消息模板 ID <SrcTag :fields="wechatConfig?.customized_fields" name="wechat_subscribe_template_render_done" /></template>
+              <el-input v-model.trim="wechatForm.wechat_subscribe_template_render_done" />
+            </el-form-item>
+            <el-form-item>
+              <div class="form-actions">
+                <el-button @click="loadWechat">重置</el-button>
+                <el-button type="primary" :loading="wechatSaving" @click="saveWechat">保存配置</el-button>
+              </div>
+            </el-form-item>
+          </el-form>
+        </div>
       </div>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from "vue";
-import { ElMessage, ElMessageBox } from "element-plus";
+import { h, reactive, ref, watch } from "vue";
+import { ElMessage, ElMessageBox, ElTag } from "element-plus";
 
 import {
   getAdminAiProviderConfig, getAdminFeatureFlagsConfig, getAdminKujialeConfig,
-  getAdminQuotaConfig, getAdminRenderingConfig, getErrorMessage,
+  getAdminQuotaConfig, getAdminRenderingConfig, getAdminWechatConfig, getErrorMessage,
   testAdminAiProviderConfig, testAdminKujialeConfig,
   updateAdminAiProviderConfig, updateAdminFeatureFlagsConfig,
   updateAdminKujialeConfig, updateAdminQuotaConfig, updateAdminRenderingConfig,
+  updateAdminWechatConfig,
   type AdminAiProviderConfig, type AdminFeatureFlagsConfig, type AdminKujialeConfig,
+  type AdminQuotaConfig, type AdminRenderingConfig, type AdminWechatConfig,
   type ProviderConnectionTestResult,
   type UpdateAdminAiProviderConfigRequest,
   type UpdateAdminKujialeConfigRequest,
+  type UpdateAdminWechatConfigRequest,
 } from "../../api/client";
+
+// 字段来源标签：在 customized_fields 中 → 已自定义，否则 → 默认
+const SrcTag = (props: { fields?: string[]; name: string }) => {
+  const custom = props.fields?.includes(props.name) ?? false;
+  return h(
+    ElTag,
+    { size: "small", type: custom ? "warning" : "info", effect: "plain" },
+    () => (custom ? "已自定义" : "默认"),
+  );
+};
 
 const activeNav = ref("quota");
 
@@ -204,21 +282,23 @@ const navItems = [
   { key: "rendering", label: "渲染参数" },
   { key: "feature-flags", label: "运营开关" },
   { key: "kujiale", label: "酷家乐接入" },
+  { key: "wechat", label: "微信接入" },
 ];
 
 // ---- Quota ----
 const quotaLoading = ref(false), quotaSaving = ref(false);
+const quotaConfig = ref<AdminQuotaConfig | null>(null);
 const quotaForm = reactive({ daily_free_quota: 1 });
 
 async function loadQuota() {
   quotaLoading.value = true;
-  try { const c = await getAdminQuotaConfig(); quotaForm.daily_free_quota = c.daily_free_quota; } catch {}
+  try { const c = await getAdminQuotaConfig(); quotaConfig.value = c; quotaForm.daily_free_quota = c.daily_free_quota; } catch {}
   quotaLoading.value = false;
 }
 async function saveQuota() {
   try { await ElMessageBox.confirm("保存免费额度配置将影响用户每日可创建渲染任务次数。", "二次确认", { confirmButtonText: "确认保存", cancelButtonText: "取消", type: "warning" }); } catch { return; }
   quotaSaving.value = true;
-  try { await updateAdminQuotaConfig({ daily_free_quota: quotaForm.daily_free_quota }); ElMessage.success("已保存"); } catch (e) { ElMessage.error(getErrorMessage(e)); }
+  try { await updateAdminQuotaConfig({ daily_free_quota: quotaForm.daily_free_quota }); ElMessage.success("已保存"); await loadQuota(); } catch (e) { ElMessage.error(getErrorMessage(e)); }
   quotaSaving.value = false;
 }
 
@@ -230,6 +310,8 @@ const aiForm = reactive({
   ai_render_provider: "openai", apiKeyInput: "", openai_base_url: "",
   openai_image_model: "", openai_image_output_format: "jpeg" as string,
   openai_image_quality: "low", openai_image_size: "1024x1024", openai_request_timeout_seconds: 120,
+  wanxiangApiKeyInput: "", wanxiang_endpoint: "", wanxiang_model: "",
+  wanxiang_image_size: "", wanxiang_request_timeout_seconds: 300,
 });
 
 async function loadAi() {
@@ -241,6 +323,9 @@ async function loadAi() {
     aiForm.openai_image_size = c.openai_image_size; aiForm.openai_image_quality = c.openai_image_quality;
     aiForm.openai_image_output_format = c.openai_image_output_format;
     aiForm.openai_request_timeout_seconds = c.openai_request_timeout_seconds; aiForm.apiKeyInput = "";
+    aiForm.wanxiang_endpoint = c.wanxiang_endpoint; aiForm.wanxiang_model = c.wanxiang_model;
+    aiForm.wanxiang_image_size = c.wanxiang_image_size;
+    aiForm.wanxiang_request_timeout_seconds = c.wanxiang_request_timeout_seconds; aiForm.wanxiangApiKeyInput = "";
   } catch {}
   aiLoading.value = false;
 }
@@ -253,9 +338,13 @@ async function saveAi() {
     openai_image_model: aiForm.openai_image_model, openai_image_output_format: aiForm.openai_image_output_format,
     openai_image_quality: aiForm.openai_image_quality, openai_image_size: aiForm.openai_image_size,
     openai_request_timeout_seconds: aiForm.openai_request_timeout_seconds,
+    wanxiang_endpoint: aiForm.wanxiang_endpoint, wanxiang_model: aiForm.wanxiang_model,
+    wanxiang_image_size: aiForm.wanxiang_image_size,
+    wanxiang_request_timeout_seconds: aiForm.wanxiang_request_timeout_seconds,
   };
   if (aiForm.apiKeyInput) body.api_key = aiForm.apiKeyInput;
-  try { await updateAdminAiProviderConfig(body); ElMessage.success("已保存"); } catch (e) { ElMessage.error(getErrorMessage(e)); }
+  if (aiForm.wanxiangApiKeyInput) body.wanxiang_api_key = aiForm.wanxiangApiKeyInput;
+  try { await updateAdminAiProviderConfig(body); ElMessage.success("已保存"); await loadAi(); } catch (e) { ElMessage.error(getErrorMessage(e)); }
   aiSaving.value = false;
 }
 async function testAi() {
@@ -266,6 +355,7 @@ async function testAi() {
 
 // ---- Rendering ----
 const renderingLoading = ref(false), renderingSaving = ref(false);
+const renderingConfig = ref<AdminRenderingConfig | null>(null);
 const renderingForm = reactive({
   render_job_expire_after_minutes: 30,
   render_job_expiry_check_interval_seconds: 300, render_job_queue_backend: "celery" as string,
@@ -274,6 +364,7 @@ const renderingForm = reactive({
 async function loadRendering() {
   renderingLoading.value = true;
   try { const c = await getAdminRenderingConfig();
+    renderingConfig.value = c;
     renderingForm.render_job_expire_after_minutes = c.render_job_expire_after_minutes;
     renderingForm.render_job_expiry_check_interval_seconds = c.render_job_expiry_check_interval_seconds;
     renderingForm.render_job_queue_backend = c.render_job_queue_backend;
@@ -283,17 +374,19 @@ async function loadRendering() {
 async function saveRendering() {
   try { await ElMessageBox.confirm("保存渲染策略配置将影响任务调度和过期判断。", "二次确认", { confirmButtonText: "确认保存", cancelButtonText: "取消", type: "warning" }); } catch { return; }
   renderingSaving.value = true;
-  try { await updateAdminRenderingConfig({ render_job_expire_after_minutes: renderingForm.render_job_expire_after_minutes, render_job_expiry_check_interval_seconds: renderingForm.render_job_expiry_check_interval_seconds }); ElMessage.success("已保存"); } catch (e) { ElMessage.error(getErrorMessage(e)); }
+  try { await updateAdminRenderingConfig({ render_job_expire_after_minutes: renderingForm.render_job_expire_after_minutes, render_job_expiry_check_interval_seconds: renderingForm.render_job_expiry_check_interval_seconds }); ElMessage.success("已保存"); await loadRendering(); } catch (e) { ElMessage.error(getErrorMessage(e)); }
   renderingSaving.value = false;
 }
 
 // ---- Feature Flags ----
 const flagsLoading = ref(false), flagsSaving = ref(false);
+const flagsConfig = ref<AdminFeatureFlagsConfig | null>(null);
 const flagsForm = reactive({ consult_lead_enabled: true, render_retry_enabled: true, wechat_subscribe_message_enabled: false });
 
 async function loadFlags() {
   flagsLoading.value = true;
   try { const c = await getAdminFeatureFlagsConfig();
+    flagsConfig.value = c;
     flagsForm.consult_lead_enabled = c.consult_lead_enabled;
     flagsForm.render_retry_enabled = c.render_retry_enabled;
     flagsForm.wechat_subscribe_message_enabled = c.wechat_subscribe_message_enabled;
@@ -303,7 +396,7 @@ async function loadFlags() {
 async function saveFlags() {
   try { await ElMessageBox.confirm("保存运营开关配置将影响小程序入口和用户通知。", "二次确认", { confirmButtonText: "确认保存", cancelButtonText: "取消", type: "warning" }); } catch { return; }
   flagsSaving.value = true;
-  try { await updateAdminFeatureFlagsConfig({ ...flagsForm }); ElMessage.success("已保存"); } catch (e) { ElMessage.error(getErrorMessage(e)); }
+  try { await updateAdminFeatureFlagsConfig({ ...flagsForm }); ElMessage.success("已保存"); await loadFlags(); } catch (e) { ElMessage.error(getErrorMessage(e)); }
   flagsSaving.value = false;
 }
 
@@ -327,7 +420,7 @@ async function saveKujiale() {
   const body: UpdateAdminKujialeConfigRequest = { kujiale_mode: kujialeForm.kujiale_mode };
   if (kujialeForm.appKeyInput) body.app_key = kujialeForm.appKeyInput;
   if (kujialeForm.appSecretInput) body.app_secret = kujialeForm.appSecretInput;
-  try { await updateAdminKujialeConfig(body); ElMessage.success("已保存"); } catch (e) { ElMessage.error(getErrorMessage(e)); }
+  try { await updateAdminKujialeConfig(body); ElMessage.success("已保存"); await loadKujiale(); } catch (e) { ElMessage.error(getErrorMessage(e)); }
   kujialeSaving.value = false;
 }
 async function testKujiale() {
@@ -336,7 +429,39 @@ async function testKujiale() {
   kujialeTesting.value = false;
 }
 
-onMounted(() => { void loadQuota(); });
+// ---- WeChat ----
+const wechatLoading = ref(false), wechatSaving = ref(false);
+const wechatConfig = ref<AdminWechatConfig | null>(null);
+const wechatForm = reactive({ wechat_app_id: "", appSecretInput: "", wechat_subscribe_template_render_done: "" });
+
+async function loadWechat() {
+  wechatLoading.value = true;
+  try { const c = await getAdminWechatConfig();
+    wechatConfig.value = c;
+    wechatForm.wechat_app_id = c.wechat_app_id ?? "";
+    wechatForm.wechat_subscribe_template_render_done = c.wechat_subscribe_template_render_done ?? "";
+    wechatForm.appSecretInput = "";
+  } catch {}
+  wechatLoading.value = false;
+}
+async function saveWechat() {
+  try { await ElMessageBox.confirm("保存微信接入配置将影响小程序登录与订阅消息。", "二次确认", { confirmButtonText: "确认保存", cancelButtonText: "取消", type: "warning" }); } catch { return; }
+  wechatSaving.value = true;
+  const body: UpdateAdminWechatConfigRequest = {
+    wechat_app_id: wechatForm.wechat_app_id,
+    wechat_subscribe_template_render_done: wechatForm.wechat_subscribe_template_render_done,
+  };
+  if (wechatForm.appSecretInput) body.wechat_app_secret = wechatForm.appSecretInput;
+  try { await updateAdminWechatConfig(body); ElMessage.success("已保存"); await loadWechat(); } catch (e) { ElMessage.error(getErrorMessage(e)); }
+  wechatSaving.value = false;
+}
+
+const loaders: Record<string, () => Promise<void>> = {
+  quota: loadQuota, "ai-providers": loadAi, rendering: loadRendering,
+  "feature-flags": loadFlags, kujiale: loadKujiale, wechat: loadWechat,
+};
+
+watch(activeNav, (key) => { void loaders[key]?.(); }, { immediate: true });
 </script>
 
 <style scoped>
