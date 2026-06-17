@@ -1,0 +1,92 @@
+import time
+from dataclasses import dataclass
+from threading import Lock
+
+from sqlalchemy import select
+
+from app.core.config import Settings, get_settings
+from app.core.tenancy import DEFAULT_TENANT_ID
+from app.db import models as db_models
+
+
+@dataclass(frozen=True)
+class ManagedField:
+    name: str  # 必须是 Settings 的属性名
+    secret: bool = False
+
+
+# admin group key（与 AdminConfig.key 一致） -> 该组可被 DB 覆盖的字段
+MANAGED_CONFIG: dict[str, list[ManagedField]] = {
+    "quota": [ManagedField("daily_free_quota")],
+    "rendering": [
+        ManagedField("render_job_expire_after_minutes"),
+        ManagedField("render_job_expiry_check_interval_seconds"),
+    ],
+    "feature_flags": [
+        ManagedField("consult_lead_enabled"),
+        ManagedField("render_retry_enabled"),
+        ManagedField("wechat_subscribe_message_enabled"),
+    ],
+    "ai_providers": [
+        ManagedField("ai_render_provider"),
+        ManagedField("openai_base_url"),
+        ManagedField("openai_image_model"),
+        ManagedField("openai_image_size"),
+        ManagedField("openai_image_quality"),
+        ManagedField("openai_image_output_format"),
+        ManagedField("openai_request_timeout_seconds"),
+        ManagedField("openai_api_key", secret=True),
+        ManagedField("wanxiang_api_key", secret=True),
+        ManagedField("wanxiang_endpoint"),
+        ManagedField("wanxiang_model"),
+        ManagedField("wanxiang_image_size"),
+    ],
+    "kujiale": [
+        ManagedField("kujiale_mode"),
+        ManagedField("kujiale_app_key", secret=True),
+        ManagedField("kujiale_app_secret", secret=True),
+    ],
+}
+
+_TTL_SECONDS = 30.0
+_cache: dict[str, tuple[float, Settings]] = {}
+_lock = Lock()
+
+
+def _load_overrides(db, tenant_id: str) -> dict:
+    rows = db.scalars(
+        select(db_models.AdminConfig).where(db_models.AdminConfig.tenant_id == tenant_id)
+    ).all()
+    by_key = {row.key: (row.value_json or {}) for row in rows}
+    overrides: dict = {}
+    for group, fields in MANAGED_CONFIG.items():
+        stored = by_key.get(group) or {}
+        for field in fields:
+            if stored.get(field.name) is not None:
+                overrides[field.name] = stored[field.name]
+    return overrides
+
+
+def get_effective_config(db, tenant_id: str = DEFAULT_TENANT_ID) -> Settings:
+    now = time.monotonic()
+    with _lock:
+        cached = _cache.get(tenant_id)
+        if cached and now - cached[0] < _TTL_SECONDS:
+            return cached[1]
+    base = get_settings()
+    try:
+        overrides = _load_overrides(db, tenant_id)
+    except Exception:
+        return base  # DB 不可用 → 回退 env（不缓存，下次重试）
+    effective = base.model_copy(update=overrides) if overrides else base
+    with _lock:
+        _cache[tenant_id] = (now, effective)
+    return effective
+
+
+def invalidate_cache(tenant_id: str | None = None) -> None:
+    with _lock:
+        if tenant_id is None:
+            _cache.clear()
+        else:
+            _cache.pop(tenant_id, None)

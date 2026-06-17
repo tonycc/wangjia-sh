@@ -1,0 +1,74 @@
+from app.core.runtime_config import (
+    MANAGED_CONFIG,
+    get_effective_config,
+    invalidate_cache,
+)
+
+
+class _FakeRow:
+    def __init__(self, key, value_json):
+        self.key = key
+        self.value_json = value_json
+
+
+class _FakeScalars:
+    def __init__(self, rows):
+        self._rows = rows
+
+    def all(self):
+        return self._rows
+
+
+class _FakeDB:
+    def __init__(self, rows, raise_exc=False):
+        self._rows = rows
+        self._raise = raise_exc
+
+    def scalars(self, _stmt):
+        if self._raise:
+            raise RuntimeError("db down")
+        return _FakeScalars(self._rows)
+
+
+def setup_function() -> None:
+    invalidate_cache()
+
+
+def test_no_overrides_returns_env_defaults() -> None:
+    cfg = get_effective_config(_FakeDB([]), tenant_id="t-none")
+    assert cfg.daily_free_quota == 1  # env default
+
+
+def test_db_override_takes_effect() -> None:
+    rows = [_FakeRow("quota", {"daily_free_quota": 9})]
+    cfg = get_effective_config(_FakeDB(rows), tenant_id="t-quota")
+    assert cfg.daily_free_quota == 9
+
+
+def test_secret_override_passes_through_for_runtime() -> None:
+    rows = [
+        _FakeRow("ai_providers", {"ai_render_provider": "wanxiang", "wanxiang_api_key": "sk-x"})
+    ]
+    cfg = get_effective_config(_FakeDB(rows), tenant_id="t-ai")
+    assert cfg.ai_render_provider == "wanxiang"
+    assert cfg.wanxiang_api_key == "sk-x"
+
+
+def test_unmanaged_field_is_not_overridable() -> None:
+    rows = [_FakeRow("quota", {"jwt_secret_key": "hacked"})]
+    cfg = get_effective_config(_FakeDB(rows), tenant_id="t-unmanaged")
+    assert cfg.jwt_secret_key != "hacked"  # not in registry → ignored
+
+
+def test_db_error_falls_back_to_env() -> None:
+    cfg = get_effective_config(_FakeDB([], raise_exc=True), tenant_id="t-err")
+    assert cfg.daily_free_quota == 1
+
+
+def test_registry_fields_all_exist_on_settings() -> None:
+    from app.core.config import Settings
+
+    s = Settings()
+    for fields in MANAGED_CONFIG.values():
+        for f in fields:
+            assert hasattr(s, f.name), f.name
