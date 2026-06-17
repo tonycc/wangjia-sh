@@ -371,6 +371,7 @@ export interface AdminDashboardSummary {
   recent_leads?: ConsultLead[];
 }
 export interface AdminAiProviderConfig {
+  ai_render_provider: string;
   openai_base_url: string;
   openai_image_model: string;
   openai_image_size: string;
@@ -424,7 +425,7 @@ export type AdminUser = components["schemas"]["CurrentUser"];
 export type StyleTemplate = components["schemas"]["StyleTemplate"];
 export interface RetryRenderSceneResponse { scene_id: string; status: string; retry_count: number; }
 export interface UpdateAdminFeatureFlagsConfigRequest { consult_lead_enabled?: boolean; render_retry_enabled?: boolean; wechat_subscribe_message_enabled?: boolean; }
-export interface UpdateAdminAiProviderConfigRequest { openai_base_url?: string; openai_image_model?: string; openai_image_size?: string; openai_image_quality?: string; openai_image_output_format?: string; openai_request_timeout_seconds?: number; api_key?: string; }
+export interface UpdateAdminAiProviderConfigRequest { ai_render_provider?: string; openai_base_url?: string; openai_image_model?: string; openai_image_size?: string; openai_image_quality?: string; openai_image_output_format?: string; openai_request_timeout_seconds?: number; api_key?: string; }
 export interface UpdateAdminKujialeConfigRequest { kujiale_mode?: string; app_key?: string; app_secret?: string; }
 export interface UpdateAdminQuotaConfigRequest { daily_free_quota?: number; }
 export interface UpdateAdminRenderingConfigRequest { render_job_expire_after_minutes?: number; render_job_expiry_check_interval_seconds?: number; }

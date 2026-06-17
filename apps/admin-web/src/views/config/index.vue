@@ -45,6 +45,9 @@
             </el-tag>
           </div>
           <el-form label-position="top" class="config-form">
+            <el-form-item label="渲染供应商">
+              <el-segmented v-model="aiForm.ai_render_provider" :options="['openai', 'wanxiang']" />
+            </el-form-item>
             <el-form-item label="Base URL">
               <el-input v-model.trim="aiForm.openai_base_url" />
             </el-form-item>
@@ -224,7 +227,7 @@ const aiLoading = ref(false), aiSaving = ref(false), aiTesting = ref(false);
 const aiConfig = ref<AdminAiProviderConfig | null>(null);
 const aiTestResult = ref<ProviderConnectionTestResult | null>(null);
 const aiForm = reactive({
-  apiKeyInput: "", openai_base_url: "",
+  ai_render_provider: "openai", apiKeyInput: "", openai_base_url: "",
   openai_image_model: "", openai_image_output_format: "jpeg" as string,
   openai_image_quality: "low", openai_image_size: "1024x1024", openai_request_timeout_seconds: 120,
 });
@@ -233,6 +236,7 @@ async function loadAi() {
   aiLoading.value = true; aiTestResult.value = null;
   try { const c = await getAdminAiProviderConfig();
     aiConfig.value = c;
+    aiForm.ai_render_provider = c.ai_render_provider;
     aiForm.openai_base_url = c.openai_base_url; aiForm.openai_image_model = c.openai_image_model;
     aiForm.openai_image_size = c.openai_image_size; aiForm.openai_image_quality = c.openai_image_quality;
     aiForm.openai_image_output_format = c.openai_image_output_format;
@@ -244,6 +248,7 @@ async function saveAi() {
   try { await ElMessageBox.confirm("保存 AI 供应商配置将影响后续渲染调用和成本。", "二次确认", { confirmButtonText: "确认保存", cancelButtonText: "取消", type: "warning" }); } catch { return; }
   aiSaving.value = true; aiTestResult.value = null;
   const body: UpdateAdminAiProviderConfigRequest = {
+    ai_render_provider: aiForm.ai_render_provider,
     openai_base_url: aiForm.openai_base_url,
     openai_image_model: aiForm.openai_image_model, openai_image_output_format: aiForm.openai_image_output_format,
     openai_image_quality: aiForm.openai_image_quality, openai_image_size: aiForm.openai_image_size,
