@@ -96,6 +96,19 @@ class UpdateAdminKujialeConfigRequest(BaseModel):
     app_secret: str | None = None
 
 
+class AdminWechatConfig(BaseModel):
+    wechat_app_id: str | None
+    wechat_subscribe_template_render_done: str | None
+    app_secret_configured: bool
+    customized_fields: list[str]
+
+
+class UpdateAdminWechatConfigRequest(BaseModel):
+    wechat_app_id: str | None = None
+    wechat_app_secret: str | None = None
+    wechat_subscribe_template_render_done: str | None = None
+
+
 class ProviderConnectionTestResult(BaseModel):
     provider: str
     success: bool

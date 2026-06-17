@@ -195,3 +195,24 @@ def test_ai_provider_wanxiang_key_takes_effect(ctx: AdminConfigRouteContext) -> 
         cfg = get_effective_config(session, DEFAULT_TENANT_ID)
     assert cfg.ai_render_provider == "wanxiang"
     assert cfg.wanxiang_api_key == "sk-wx-eff"
+
+
+def test_wechat_config_get_patch_and_masking(ctx: AdminConfigRouteContext) -> None:
+    base = ctx.client.get("/api/v1/admin/config/wechat").json()
+    assert base["app_secret_configured"] is False
+    assert base["customized_fields"] == []
+
+    resp = ctx.client.patch(
+        "/api/v1/admin/config/wechat",
+        json={"wechat_app_id": "wx-123", "wechat_app_secret": "sec-xyz"},
+    )
+    assert resp.status_code == 200
+    got = ctx.client.get("/api/v1/admin/config/wechat").json()
+    assert got["wechat_app_id"] == "wx-123"
+    assert got["app_secret_configured"] is True
+    assert "sec-xyz" not in str(got)
+
+    with ctx.session_factory() as session:
+        cfg = get_effective_config(session, DEFAULT_TENANT_ID)
+    assert cfg.wechat_app_id == "wx-123"
+    assert cfg.wechat_app_secret == "sec-xyz"

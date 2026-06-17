@@ -19,6 +19,7 @@ from app.domains.admin.schemas import (
     AdminKujialeConfig,
     AdminQuotaConfig,
     AdminRenderingConfig,
+    AdminWechatConfig,
     DashboardSummary,
     ProviderConnectionTestResult,
     UpdateAdminAiProviderConfigRequest,
@@ -26,6 +27,7 @@ from app.domains.admin.schemas import (
     UpdateAdminKujialeConfigRequest,
     UpdateAdminQuotaConfigRequest,
     UpdateAdminRenderingConfigRequest,
+    UpdateAdminWechatConfigRequest,
 )
 from app.domains.floorplans.service import FloorPlanService
 from app.domains.identity.dependencies import CurrentSubject, require_permission
@@ -629,3 +631,60 @@ def test_kujiale_config(
         success=True,
         message="Connection test not yet implemented — check credentials manually.",
     )
+
+
+# ---------------------------------------------------------------------------
+# Config - WeChat
+# ---------------------------------------------------------------------------
+
+def _build_wechat_response(stored: dict | None, settings: Settings) -> AdminWechatConfig:
+    return AdminWechatConfig(
+        wechat_app_id=(
+            stored.get("wechat_app_id", settings.wechat_app_id)
+            if stored else settings.wechat_app_id
+        ),
+        wechat_subscribe_template_render_done=(
+            stored.get(
+                "wechat_subscribe_template_render_done",
+                settings.wechat_subscribe_template_render_done,
+            )
+            if stored else settings.wechat_subscribe_template_render_done
+        ),
+        app_secret_configured=(
+            bool(stored.get("wechat_app_secret")) if stored else bool(settings.wechat_app_secret)
+        ),
+        customized_fields=list(stored.keys()) if stored else [],
+    )
+
+
+@router.get("/api/v1/admin/config/wechat", response_model=AdminWechatConfig)
+def get_wechat_config(
+    db: Annotated[Session, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+) -> AdminWechatConfig:
+    stored = _get_stored_config(db, subject.tenant_id, "wechat")
+    return _build_wechat_response(stored, settings)
+
+
+@router.patch("/api/v1/admin/config/wechat", response_model=AdminWechatConfig)
+def update_wechat_config(
+    body: UpdateAdminWechatConfigRequest,
+    db: Annotated[Session, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
+) -> AdminWechatConfig:
+    patch: dict = {}
+    if body.wechat_app_id is not None:
+        patch["wechat_app_id"] = body.wechat_app_id
+    if body.wechat_subscribe_template_render_done is not None:
+        patch["wechat_subscribe_template_render_done"] = (
+            body.wechat_subscribe_template_render_done
+        )
+    if body.wechat_app_secret is not None and body.wechat_app_secret != "":
+        patch["wechat_app_secret"] = secret_crypto.encrypt(body.wechat_app_secret)
+    if patch:
+        _upsert_config(db, subject.tenant_id, "wechat", patch, subject.identity_user_id)
+        invalidate_cache(subject.tenant_id)
+    stored = _get_stored_config(db, subject.tenant_id, "wechat")
+    return _build_wechat_response(stored, settings)
