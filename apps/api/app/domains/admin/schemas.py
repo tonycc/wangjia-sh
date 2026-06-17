@@ -22,6 +22,7 @@ class DashboardSummary(BaseModel):
 
 class AdminQuotaConfig(BaseModel):
     daily_free_quota: int
+    customized_fields: list[str]
 
 
 class UpdateAdminQuotaConfigRequest(BaseModel):
@@ -32,6 +33,7 @@ class AdminRenderingConfig(BaseModel):
     render_job_queue_backend: str
     render_job_expire_after_minutes: int
     render_job_expiry_check_interval_seconds: int
+    customized_fields: list[str]
 
 
 class UpdateAdminRenderingConfigRequest(BaseModel):
@@ -43,6 +45,7 @@ class AdminFeatureFlagsConfig(BaseModel):
     consult_lead_enabled: bool
     render_retry_enabled: bool
     wechat_subscribe_message_enabled: bool
+    customized_fields: list[str]
 
 
 class UpdateAdminFeatureFlagsConfigRequest(BaseModel):
@@ -88,6 +91,7 @@ class AdminKujialeConfig(BaseModel):
     kujiale_mode: str
     app_key_configured: bool
     app_secret_configured: bool
+    customized_fields: list[str]
 
 
 class UpdateAdminKujialeConfigRequest(BaseModel):

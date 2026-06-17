@@ -216,3 +216,11 @@ def test_wechat_config_get_patch_and_masking(ctx: AdminConfigRouteContext) -> No
         cfg = get_effective_config(session, DEFAULT_TENANT_ID)
     assert cfg.wechat_app_id == "wx-123"
     assert cfg.wechat_app_secret == "sec-xyz"
+
+
+def test_quota_config_reports_customized_fields(ctx: AdminConfigRouteContext) -> None:
+    base = ctx.client.get("/api/v1/admin/config/quota").json()
+    assert base["customized_fields"] == []
+    ctx.client.patch("/api/v1/admin/config/quota", json={"daily_free_quota": 5})
+    got = ctx.client.get("/api/v1/admin/config/quota").json()
+    assert got["customized_fields"] == ["daily_free_quota"]

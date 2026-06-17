@@ -306,7 +306,10 @@ def get_quota_config(
         stored.get("daily_free_quota", settings.daily_free_quota)
         if stored else settings.daily_free_quota
     )
-    return AdminQuotaConfig(daily_free_quota=daily)
+    return AdminQuotaConfig(
+        daily_free_quota=daily,
+        customized_fields=list(stored.keys()) if stored else [],
+    )
 
 
 @router.patch("/api/v1/admin/config/quota", response_model=AdminQuotaConfig)
@@ -325,10 +328,16 @@ def update_quota_config(
             stored.get("daily_free_quota", settings.daily_free_quota)
             if stored else settings.daily_free_quota
         )
-        return AdminQuotaConfig(daily_free_quota=daily)
+        return AdminQuotaConfig(
+        daily_free_quota=daily,
+        customized_fields=list(stored.keys()) if stored else [],
+    )
     merged = _upsert_config(db, subject.tenant_id, "quota", patch, subject.identity_user_id)
     invalidate_cache(subject.tenant_id)
-    return AdminQuotaConfig(daily_free_quota=merged["daily_free_quota"])
+    return AdminQuotaConfig(
+        daily_free_quota=merged["daily_free_quota"],
+        customized_fields=list(merged.keys()),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -355,6 +364,7 @@ def get_rendering_config(
             )
             if stored else settings.render_job_expiry_check_interval_seconds
         ),
+        customized_fields=list(stored.keys()) if stored else [],
     )
 
 
@@ -399,6 +409,7 @@ def get_feature_flags_config(
             )
             if stored else settings.wechat_subscribe_message_enabled
         ),
+        customized_fields=list(stored.keys()) if stored else [],
     )
 
 
@@ -588,6 +599,7 @@ def _build_kujiale_response(stored: dict | None, settings: Settings) -> AdminKuj
         ),
         app_key_configured=bool(stored.get("app_key")) if stored else False,
         app_secret_configured=bool(stored.get("app_secret")) if stored else False,
+        customized_fields=list(stored.keys()) if stored else [],
     )
 
 
