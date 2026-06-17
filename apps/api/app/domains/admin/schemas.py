@@ -60,6 +60,12 @@ class AdminAiProviderConfig(BaseModel):
     openai_image_output_format: str
     openai_request_timeout_seconds: int
     api_key_configured: bool
+    wanxiang_endpoint: str
+    wanxiang_model: str
+    wanxiang_image_size: str
+    wanxiang_request_timeout_seconds: int
+    wanxiang_api_key_configured: bool
+    customized_fields: list[str]
 
 
 class UpdateAdminAiProviderConfigRequest(BaseModel):
@@ -71,6 +77,11 @@ class UpdateAdminAiProviderConfigRequest(BaseModel):
     openai_image_output_format: str | None = None
     openai_request_timeout_seconds: int | None = None
     api_key: str | None = None
+    wanxiang_endpoint: str | None = None
+    wanxiang_model: str | None = None
+    wanxiang_image_size: str | None = None
+    wanxiang_request_timeout_seconds: int | None = None
+    wanxiang_api_key: str | None = None
 
 
 class AdminKujialeConfig(BaseModel):

@@ -433,7 +433,20 @@ _AI_FIELDS = [
     "openai_image_output_format",
     "openai_request_timeout_seconds",
     "api_key",
+    "wanxiang_endpoint",
+    "wanxiang_model",
+    "wanxiang_image_size",
+    "wanxiang_request_timeout_seconds",
+    "wanxiang_api_key",
 ]
+
+_AI_STORED_TO_FIELD = {"api_key": "openai_api_key"}
+
+
+def _customized_ai_fields(stored: dict | None) -> list[str]:
+    if not stored:
+        return []
+    return [_AI_STORED_TO_FIELD.get(k, k) for k in stored]
 
 
 def _build_ai_provider_response(stored: dict | None, settings: Settings) -> AdminAiProviderConfig:
@@ -470,6 +483,27 @@ def _build_ai_provider_response(stored: dict | None, settings: Settings) -> Admi
             if stored else int(settings.openai_request_timeout_seconds)
         ),
         api_key_configured=bool(stored.get("api_key")) if stored else bool(settings.openai_api_key),
+        wanxiang_endpoint=(
+            stored.get("wanxiang_endpoint", settings.wanxiang_endpoint)
+            if stored else settings.wanxiang_endpoint
+        ),
+        wanxiang_model=(
+            stored.get("wanxiang_model", settings.wanxiang_model)
+            if stored else settings.wanxiang_model
+        ),
+        wanxiang_image_size=(
+            stored.get("wanxiang_image_size", settings.wanxiang_image_size)
+            if stored else settings.wanxiang_image_size
+        ),
+        wanxiang_request_timeout_seconds=(
+            int(stored.get("wanxiang_request_timeout_seconds",
+                           int(settings.wanxiang_request_timeout_seconds)))
+            if stored else int(settings.wanxiang_request_timeout_seconds)
+        ),
+        wanxiang_api_key_configured=(
+            bool(stored.get("wanxiang_api_key")) if stored else bool(settings.wanxiang_api_key)
+        ),
+        customized_fields=_customized_ai_fields(stored),
     )
 
 
@@ -512,6 +546,16 @@ def update_ai_provider_config(
         patch["openai_request_timeout_seconds"] = body.openai_request_timeout_seconds
     if body.api_key is not None and body.api_key != "":
         patch["api_key"] = secret_crypto.encrypt(body.api_key)
+    if body.wanxiang_endpoint is not None:
+        patch["wanxiang_endpoint"] = body.wanxiang_endpoint
+    if body.wanxiang_model is not None:
+        patch["wanxiang_model"] = body.wanxiang_model
+    if body.wanxiang_image_size is not None:
+        patch["wanxiang_image_size"] = body.wanxiang_image_size
+    if body.wanxiang_request_timeout_seconds is not None:
+        patch["wanxiang_request_timeout_seconds"] = body.wanxiang_request_timeout_seconds
+    if body.wanxiang_api_key is not None and body.wanxiang_api_key != "":
+        patch["wanxiang_api_key"] = secret_crypto.encrypt(body.wanxiang_api_key)
     if patch:
         _upsert_config(db, subject.tenant_id, "ai_providers", patch, subject.identity_user_id)
         invalidate_cache(subject.tenant_id)

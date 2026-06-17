@@ -165,3 +165,33 @@ def test_update_ai_provider_config_stores_api_key_as_ciphertext(
     stored = row.value_json["api_key"]
     assert stored != "sk-plain-openai"
     assert secret_crypto.decrypt(stored) == "sk-plain-openai"
+
+
+def test_ai_provider_config_exposes_wanxiang_and_sources(
+    ctx: AdminConfigRouteContext,
+) -> None:
+    resp = ctx.client.get("/api/v1/admin/config/ai-providers").json()
+    assert resp["wanxiang_endpoint"] == "https://dashscope.aliyuncs.com"  # 默认
+    assert resp["wanxiang_api_key_configured"] is False
+    assert "wanxiang_model" not in resp["customized_fields"]
+
+    ctx.client.patch(
+        "/api/v1/admin/config/ai-providers",
+        json={"wanxiang_model": "wan2.6-t2i", "wanxiang_api_key": "sk-wx"},
+    )
+    resp2 = ctx.client.get("/api/v1/admin/config/ai-providers").json()
+    assert resp2["wanxiang_model"] == "wan2.6-t2i"
+    assert resp2["wanxiang_api_key_configured"] is True
+    assert "sk-wx" not in str(resp2)
+    assert "wanxiang_model" in resp2["customized_fields"]
+
+
+def test_ai_provider_wanxiang_key_takes_effect(ctx: AdminConfigRouteContext) -> None:
+    ctx.client.patch(
+        "/api/v1/admin/config/ai-providers",
+        json={"ai_render_provider": "wanxiang", "wanxiang_api_key": "sk-wx-eff"},
+    )
+    with ctx.session_factory() as session:
+        cfg = get_effective_config(session, DEFAULT_TENANT_ID)
+    assert cfg.ai_render_provider == "wanxiang"
+    assert cfg.wanxiang_api_key == "sk-wx-eff"
