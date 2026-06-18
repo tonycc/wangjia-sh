@@ -1,4 +1,4 @@
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import Fernet
 
 from app.core.config import get_settings
 
@@ -18,11 +18,3 @@ def encrypt(plaintext: str) -> str:
 
 def decrypt(token: str) -> str:
     return _fernet().decrypt(token.encode()).decode()
-
-
-def is_encrypted(value: str) -> bool:
-    try:
-        _fernet().decrypt(value.encode())
-        return True
-    except InvalidToken:
-        return False
