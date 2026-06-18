@@ -53,7 +53,7 @@
           <el-form label-position="top" class="config-form">
             <el-form-item>
               <template #label>渲染供应商 <SrcTag :fields="aiConfig?.customized_fields" name="ai_render_provider" /></template>
-              <el-segmented v-model="aiForm.ai_render_provider" :options="['openai', 'wanxiang']" />
+              <el-segmented v-model="aiForm.ai_render_provider" :options="['openai', 'wanxiang']" @change="onProviderChange" />
             </el-form-item>
 
             <el-divider content-position="left">OpenAI</el-divider>
@@ -353,6 +353,16 @@ async function testAi() {
   aiTesting.value = true;
   try { aiTestResult.value = await testAdminAiProviderConfig(); } catch (e) { ElMessage.error(getErrorMessage(e)); }
   aiTesting.value = false;
+}
+// 供应商是模式切换 —— 点击即保存生效，无需再点「保存配置」
+async function onProviderChange(val: string | number | boolean) {
+  try {
+    aiConfig.value = await updateAdminAiProviderConfig({ ai_render_provider: String(val) });
+    ElMessage.success(`已切换渲染供应商：${val}`);
+  } catch (e) {
+    ElMessage.error(getErrorMessage(e));
+    await loadAi();
+  }
 }
 
 // ---- Rendering ----
