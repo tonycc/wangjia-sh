@@ -59,19 +59,18 @@ def test_secret_override_passes_through_for_runtime() -> None:
     assert cfg.wanxiang_api_key == "sk-x"
 
 
-def test_stored_key_bridges_secret_to_settings_field() -> None:
-    # admin 把 openai key 存为 "api_key"，库迈尔存为 "app_key"/"app_secret"，
-    # 解析器需经 stored_key 映射回 Settings 字段名。
+def test_secret_fields_resolve_under_field_names() -> None:
+    # DB 键名与 Settings 字段名一致,解析器直接读取(无映射表)。
     from app.core import secret_crypto
 
     rows = [
-        _FakeRow("ai_providers", {"api_key": secret_crypto.encrypt("sk-openai")}),
+        _FakeRow("ai_providers", {"openai_api_key": secret_crypto.encrypt("sk-openai")}),
         _FakeRow("kujiale", {
-            "app_key": secret_crypto.encrypt("ak-1"),
-            "app_secret": secret_crypto.encrypt("as-1"),
+            "kujiale_app_key": secret_crypto.encrypt("ak-1"),
+            "kujiale_app_secret": secret_crypto.encrypt("as-1"),
         }),
     ]
-    cfg = get_effective_config(_FakeDB(rows), tenant_id="t-bridge")
+    cfg = get_effective_config(_FakeDB(rows), tenant_id="t-fields")
     assert cfg.openai_api_key == "sk-openai"
     assert cfg.kujiale_app_key == "ak-1"
     assert cfg.kujiale_app_secret == "as-1"

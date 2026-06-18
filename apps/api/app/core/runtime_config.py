@@ -13,9 +13,8 @@ from app.db import models as db_models
 
 @dataclass(frozen=True)
 class ManagedField:
-    name: str  # 必须是 Settings 的属性名
+    name: str  # 既是 Settings 的属性名,也是 AdminConfig.value_json 里的键名
     secret: bool = False
-    stored_key: str | None = None  # AdminConfig.value_json 里的键名（默认同 name）
 
 
 # admin group key（与 AdminConfig.key 一致） -> 该组可被 DB 覆盖的字段
@@ -38,7 +37,7 @@ MANAGED_CONFIG: dict[str, list[ManagedField]] = {
         ManagedField("openai_image_quality"),
         ManagedField("openai_image_output_format"),
         ManagedField("openai_request_timeout_seconds"),
-        ManagedField("openai_api_key", secret=True, stored_key="api_key"),
+        ManagedField("openai_api_key", secret=True),
         ManagedField("wanxiang_api_key", secret=True),
         ManagedField("wanxiang_endpoint"),
         ManagedField("wanxiang_model"),
@@ -47,8 +46,8 @@ MANAGED_CONFIG: dict[str, list[ManagedField]] = {
     ],
     "kujiale": [
         ManagedField("kujiale_mode"),
-        ManagedField("kujiale_app_key", secret=True, stored_key="app_key"),
-        ManagedField("kujiale_app_secret", secret=True, stored_key="app_secret"),
+        ManagedField("kujiale_app_key", secret=True),
+        ManagedField("kujiale_app_secret", secret=True),
     ],
     "wechat": [
         ManagedField("wechat_app_id"),
@@ -71,8 +70,7 @@ def _load_overrides(db, tenant_id: str) -> dict:
     for group, fields in MANAGED_CONFIG.items():
         stored = by_key.get(group) or {}
         for field in fields:
-            key = field.stored_key or field.name
-            raw = stored.get(key)
+            raw = stored.get(field.name)
             if raw is None:
                 continue
             if field.secret:

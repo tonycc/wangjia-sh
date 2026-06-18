@@ -455,13 +455,8 @@ _AI_FIELDS = [
     "wanxiang_api_key",
 ]
 
-_AI_STORED_TO_FIELD = {"api_key": "openai_api_key"}
-
-
 def _customized_ai_fields(stored: dict | None) -> list[str]:
-    if not stored:
-        return []
-    return [_AI_STORED_TO_FIELD.get(k, k) for k in stored]
+    return list(stored) if stored else []
 
 
 def _mask_secret(value: str | None) -> str:
@@ -516,8 +511,12 @@ def _build_ai_provider_response(stored: dict | None, settings: Settings) -> Admi
             )
             if stored else int(settings.openai_request_timeout_seconds)
         ),
-        api_key_configured=bool(stored.get("api_key")) if stored else bool(settings.openai_api_key),
-        api_key_masked=_mask_secret(_decrypt_stored(stored, "api_key") or settings.openai_api_key),
+        api_key_configured=(
+            bool(stored.get("openai_api_key")) if stored else bool(settings.openai_api_key)
+        ),
+        api_key_masked=_mask_secret(
+            _decrypt_stored(stored, "openai_api_key") or settings.openai_api_key
+        ),
         wanxiang_endpoint=(
             stored.get("wanxiang_endpoint", settings.wanxiang_endpoint)
             if stored else settings.wanxiang_endpoint
@@ -583,7 +582,7 @@ def update_ai_provider_config(
     if body.openai_request_timeout_seconds is not None:
         patch["openai_request_timeout_seconds"] = body.openai_request_timeout_seconds
     if body.api_key is not None and body.api_key != "":
-        patch["api_key"] = secret_crypto.encrypt(body.api_key)
+        patch["openai_api_key"] = secret_crypto.encrypt(body.api_key)
     if body.wanxiang_endpoint is not None:
         patch["wanxiang_endpoint"] = body.wanxiang_endpoint
     if body.wanxiang_model is not None:
@@ -648,10 +647,10 @@ def _build_kujiale_response(stored: dict | None, settings: Settings) -> AdminKuj
             stored.get("kujiale_mode", settings.kujiale_mode)
             if stored else settings.kujiale_mode
         ),
-        app_key_configured=bool(stored.get("app_key")) if stored else False,
-        app_key_masked=_mask_secret(_decrypt_stored(stored, "app_key")),
-        app_secret_configured=bool(stored.get("app_secret")) if stored else False,
-        app_secret_masked=_mask_secret(_decrypt_stored(stored, "app_secret")),
+        app_key_configured=bool(stored.get("kujiale_app_key")) if stored else False,
+        app_key_masked=_mask_secret(_decrypt_stored(stored, "kujiale_app_key")),
+        app_secret_configured=bool(stored.get("kujiale_app_secret")) if stored else False,
+        app_secret_masked=_mask_secret(_decrypt_stored(stored, "kujiale_app_secret")),
         customized_fields=list(stored.keys()) if stored else [],
     )
 
@@ -677,9 +676,9 @@ def update_kujiale_config(
     if body.kujiale_mode is not None:
         patch["kujiale_mode"] = body.kujiale_mode
     if body.app_key is not None and body.app_key != "":
-        patch["app_key"] = secret_crypto.encrypt(body.app_key)
+        patch["kujiale_app_key"] = secret_crypto.encrypt(body.app_key)
     if body.app_secret is not None and body.app_secret != "":
-        patch["app_secret"] = secret_crypto.encrypt(body.app_secret)
+        patch["kujiale_app_secret"] = secret_crypto.encrypt(body.app_secret)
     if patch:
         _upsert_config(db, subject.tenant_id, "kujiale", patch, subject.identity_user_id)
         invalidate_cache(subject.tenant_id)
@@ -762,14 +761,6 @@ def update_wechat_config(
 # Config - 重置/清除字段(回落到默认 / 清除已配置密钥)
 # ---------------------------------------------------------------------------
 
-# Settings 字段名 -> AdminConfig.value_json 里的存储键(仅有差异的需要映射)
-_FIELD_TO_STORED = {
-    "openai_api_key": "api_key",
-    "kujiale_app_key": "app_key",
-    "kujiale_app_secret": "app_secret",
-}
-
-
 @router.post("/api/v1/admin/config/{group}/reset")
 def reset_config_fields(
     group: str,
@@ -787,7 +778,7 @@ def reset_config_fields(
         )
     )
     if row and row.value_json:
-        drop = {_FIELD_TO_STORED.get(f, f) for f in body.fields}
+        drop = set(body.fields)
         row.value_json = {k: v for k, v in row.value_json.items() if k not in drop}
         row.updated_by_identity_user_id = subject.identity_user_id
         db.flush()

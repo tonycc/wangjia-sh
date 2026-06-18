@@ -163,7 +163,7 @@ def test_update_ai_provider_config_stores_api_key_as_ciphertext(
             .filter_by(tenant_id=DEFAULT_TENANT_ID, key="ai_providers")
             .one()
         )
-    stored = row.value_json["api_key"]
+    stored = row.value_json["openai_api_key"]
     assert stored != "sk-plain-openai"
     assert secret_crypto.decrypt(stored) == "sk-plain-openai"
 
@@ -246,7 +246,7 @@ def test_reset_clears_configured_secret(ctx: AdminConfigRouteContext) -> None:
     assert cfg.wanxiang_api_key is None
 
 
-def test_reset_clears_openai_key_via_stored_key(ctx: AdminConfigRouteContext) -> None:
+def test_reset_clears_openai_key(ctx: AdminConfigRouteContext) -> None:
     from app.db import models as db_models
 
     ctx.client.patch(
@@ -262,4 +262,4 @@ def test_reset_clears_openai_key_via_stored_key(ctx: AdminConfigRouteContext) ->
             .one_or_none()
         )
     stored = row.value_json if row else {}
-    assert "api_key" not in stored  # stored_key 映射后已删除
+    assert "openai_api_key" not in stored  # 已清除(DB 键名 == 字段名)
