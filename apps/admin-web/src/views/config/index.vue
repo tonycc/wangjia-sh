@@ -79,14 +79,22 @@
                 </el-form-item>
               </div>
               <el-form-item label="OpenAI 密钥重置">
-                <el-input v-model.trim="aiForm.apiKeyInput" type="password" show-password autocomplete="new-password" :placeholder="aiConfig?.api_key_masked ? ('当前 ' + aiConfig.api_key_masked + '，留空则保持不变') : (aiConfig?.api_key_configured ? '已配置，留空则保持不变' : '未配置，请输入 OpenAI 密钥')" />
+                <el-input v-model.trim="aiForm.apiKeyInput" type="password" show-password autocomplete="new-password" :placeholder="aiConfig?.api_key_masked ? ('当前 ' + aiConfig.api_key_masked + '，留空则保持不变') : (aiConfig?.api_key_configured ? '已配置，留空则保持不变' : '未配置，请输入 OpenAI 密钥')">
+                  <template v-if="aiConfig?.api_key_configured" #append>
+                    <el-button @click="clearSecret('ai-providers', 'openai_api_key', loadAi)">清除</el-button>
+                  </template>
+                </el-input>
               </el-form-item>
             </template>
 
             <!-- 万相 页签 -->
             <template v-if="aiForm.ai_render_provider === 'wanxiang'">
               <el-form-item label="万相密钥重置">
-                <el-input v-model.trim="aiForm.wanxiangApiKeyInput" type="password" show-password autocomplete="new-password" :placeholder="aiConfig?.wanxiang_api_key_masked ? ('当前 ' + aiConfig.wanxiang_api_key_masked + '，留空则保持不变') : (aiConfig?.wanxiang_api_key_configured ? '已配置，留空则保持不变' : '未配置，请输入万相密钥')" />
+                <el-input v-model.trim="aiForm.wanxiangApiKeyInput" type="password" show-password autocomplete="new-password" :placeholder="aiConfig?.wanxiang_api_key_masked ? ('当前 ' + aiConfig.wanxiang_api_key_masked + '，留空则保持不变') : (aiConfig?.wanxiang_api_key_configured ? '已配置，留空则保持不变' : '未配置，请输入万相密钥')">
+                  <template v-if="aiConfig?.wanxiang_api_key_configured" #append>
+                    <el-button @click="clearSecret('ai-providers', 'wanxiang_api_key', loadAi)">清除</el-button>
+                  </template>
+                </el-input>
               </el-form-item>
               <el-form-item label="万相 Endpoint">
                 <el-input v-model.trim="aiForm.wanxiang_endpoint" />
@@ -198,10 +206,18 @@
             </el-form-item>
             <div class="form-grid">
               <el-form-item label="App Key 重置">
-                <el-input v-model.trim="kujialeForm.appKeyInput" type="password" show-password autocomplete="new-password" :placeholder="kujialeConfig?.app_key_masked ? ('当前 ' + kujialeConfig.app_key_masked + '，留空则保持不变') : (kujialeConfig?.app_key_configured ? '已配置，留空则保持不变' : '未配置，请输入')" />
+                <el-input v-model.trim="kujialeForm.appKeyInput" type="password" show-password autocomplete="new-password" :placeholder="kujialeConfig?.app_key_masked ? ('当前 ' + kujialeConfig.app_key_masked + '，留空则保持不变') : (kujialeConfig?.app_key_configured ? '已配置，留空则保持不变' : '未配置，请输入')">
+                  <template v-if="kujialeConfig?.app_key_configured" #append>
+                    <el-button @click="clearSecret('kujiale', 'kujiale_app_key', loadKujiale)">清除</el-button>
+                  </template>
+                </el-input>
               </el-form-item>
               <el-form-item label="App Secret 重置">
-                <el-input v-model.trim="kujialeForm.appSecretInput" type="password" show-password autocomplete="new-password" :placeholder="kujialeConfig?.app_secret_masked ? ('当前 ' + kujialeConfig.app_secret_masked + '，留空则保持不变') : (kujialeConfig?.app_secret_configured ? '已配置，留空则保持不变' : '未配置，请输入')" />
+                <el-input v-model.trim="kujialeForm.appSecretInput" type="password" show-password autocomplete="new-password" :placeholder="kujialeConfig?.app_secret_masked ? ('当前 ' + kujialeConfig.app_secret_masked + '，留空则保持不变') : (kujialeConfig?.app_secret_configured ? '已配置，留空则保持不变' : '未配置，请输入')">
+                  <template v-if="kujialeConfig?.app_secret_configured" #append>
+                    <el-button @click="clearSecret('kujiale', 'kujiale_app_secret', loadKujiale)">清除</el-button>
+                  </template>
+                </el-input>
               </el-form-item>
             </div>
             <el-form-item>
@@ -232,7 +248,11 @@
               <el-input v-model.trim="wechatForm.wechat_app_id" />
             </el-form-item>
             <el-form-item label="App Secret 重置">
-              <el-input v-model.trim="wechatForm.appSecretInput" type="password" show-password autocomplete="new-password" :placeholder="wechatConfig?.app_secret_masked ? ('当前 ' + wechatConfig.app_secret_masked + '，留空则保持不变') : (wechatConfig?.app_secret_configured ? '已配置，留空则保持不变' : '未配置，请输入')" />
+              <el-input v-model.trim="wechatForm.appSecretInput" type="password" show-password autocomplete="new-password" :placeholder="wechatConfig?.app_secret_masked ? ('当前 ' + wechatConfig.app_secret_masked + '，留空则保持不变') : (wechatConfig?.app_secret_configured ? '已配置，留空则保持不变' : '未配置，请输入')">
+                <template v-if="wechatConfig?.app_secret_configured" #append>
+                  <el-button @click="clearSecret('wechat', 'wechat_app_secret', loadWechat)">清除</el-button>
+                </template>
+              </el-input>
             </el-form-item>
             <el-form-item>
               <template #label>订阅消息模板 ID <SrcTag :fields="wechatConfig?.customized_fields" name="wechat_subscribe_template_render_done" /></template>
@@ -261,7 +281,7 @@ import {
   testAdminAiProviderConfig, testAdminKujialeConfig,
   updateAdminAiProviderConfig, updateAdminFeatureFlagsConfig,
   updateAdminKujialeConfig, updateAdminQuotaConfig, updateAdminRenderingConfig,
-  updateAdminWechatConfig,
+  updateAdminWechatConfig, resetAdminConfigFields,
   type AdminAiProviderConfig, type AdminFeatureFlagsConfig, type AdminKujialeConfig,
   type AdminQuotaConfig, type AdminRenderingConfig, type AdminWechatConfig,
   type ProviderConnectionTestResult,
@@ -443,6 +463,17 @@ async function testKujiale() {
   kujialeTesting.value = true;
   try { kujialeTestResult.value = await testAdminKujialeConfig(); } catch (e) { ElMessage.error(getErrorMessage(e)); }
   kujialeTesting.value = false;
+}
+// 清除一个已配置的密钥(回落到未配置)
+async function clearSecret(group: string, field: string, reload: () => Promise<void>) {
+  try {
+    await ElMessageBox.confirm("确定清除此密钥?清除后该项将变为未配置。", "清除密钥", { confirmButtonText: "确认清除", cancelButtonText: "取消", type: "warning" });
+  } catch { return; }
+  try {
+    await resetAdminConfigFields(group, [field]);
+    ElMessage.success("已清除");
+    await reload();
+  } catch (e) { ElMessage.error(getErrorMessage(e)); }
 }
 
 // ---- WeChat ----

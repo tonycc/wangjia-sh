@@ -473,6 +473,7 @@ export function updateAdminKujialeConfig(body: UpdateAdminKujialeConfigRequest):
 export function testAdminKujialeConfig(): Promise<ProviderConnectionTestResult> { return apiRequest({ method: "POST", path: "/api/v1/admin/config/kujiale/test" }); }
 export function getAdminWechatConfig(): Promise<AdminWechatConfig> { return apiRequest({ method: "GET", path: "/api/v1/admin/config/wechat" }); }
 export function updateAdminWechatConfig(body: UpdateAdminWechatConfigRequest): Promise<AdminWechatConfig> { return apiRequest({ body, method: "PATCH", path: "/api/v1/admin/config/wechat" }); }
+export function resetAdminConfigFields(group: string, fields: string[]): Promise<{ ok: boolean }> { return apiRequest({ body: { fields }, method: "POST", path: `/api/v1/admin/config/${group}/reset` }); }
 
 // Admin Users
 export function listAdminUsers(): Promise<AdminUser[]> { return apiRequest({ method: "GET", path: "/api/v1/admin/users" }); }

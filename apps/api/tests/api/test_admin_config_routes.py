@@ -225,3 +225,41 @@ def test_quota_config_reports_customized_fields(ctx: AdminConfigRouteContext) ->
     ctx.client.patch("/api/v1/admin/config/quota", json={"daily_free_quota": 5})
     got = ctx.client.get("/api/v1/admin/config/quota").json()
     assert got["customized_fields"] == ["daily_free_quota"]
+
+
+def test_reset_clears_configured_secret(ctx: AdminConfigRouteContext) -> None:
+    ctx.client.patch(
+        "/api/v1/admin/config/ai-providers", json={"wanxiang_api_key": "sk-to-clear"}
+    )
+    assert (
+        ctx.client.get("/api/v1/admin/config/ai-providers").json()["wanxiang_api_key_configured"]
+        is True
+    )
+    resp = ctx.client.post(
+        "/api/v1/admin/config/ai-providers/reset", json={"fields": ["wanxiang_api_key"]}
+    )
+    assert resp.status_code == 200
+    got = ctx.client.get("/api/v1/admin/config/ai-providers").json()
+    assert got["wanxiang_api_key_configured"] is False  # 已清除
+    with ctx.session_factory() as session:
+        cfg = get_effective_config(session, DEFAULT_TENANT_ID)
+    assert cfg.wanxiang_api_key is None
+
+
+def test_reset_clears_openai_key_via_stored_key(ctx: AdminConfigRouteContext) -> None:
+    from app.db import models as db_models
+
+    ctx.client.patch(
+        "/api/v1/admin/config/ai-providers", json={"api_key": "sk-openai-clear"}
+    )
+    ctx.client.post(
+        "/api/v1/admin/config/ai-providers/reset", json={"fields": ["openai_api_key"]}
+    )
+    with ctx.session_factory() as session:
+        row = (
+            session.query(db_models.AdminConfig)
+            .filter_by(tenant_id=DEFAULT_TENANT_ID, key="ai_providers")
+            .one_or_none()
+        )
+    stored = row.value_json if row else {}
+    assert "api_key" not in stored  # stored_key 映射后已删除

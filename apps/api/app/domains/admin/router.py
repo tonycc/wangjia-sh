@@ -3,13 +3,14 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core import secret_crypto
 from app.core.config import Settings, get_settings
-from app.core.runtime_config import invalidate_cache
+from app.core.runtime_config import MANAGED_CONFIG, get_effective_config, invalidate_cache
 from app.core.storage import build_storage
 from app.db import models as db_models
 from app.db.session import get_db_session
@@ -22,6 +23,7 @@ from app.domains.admin.schemas import (
     AdminWechatConfig,
     DashboardSummary,
     ProviderConnectionTestResult,
+    ResetConfigFieldsRequest,
     UpdateAdminAiProviderConfigRequest,
     UpdateAdminFeatureFlagsConfigRequest,
     UpdateAdminKujialeConfigRequest,
@@ -599,15 +601,41 @@ def update_ai_provider_config(
     return _build_ai_provider_response(stored, settings)
 
 
+def _probe_ai_provider(cfg: Settings) -> ProviderConnectionTestResult:
+    """对生效供应商发起一次最小鉴权请求(列模型),验证密钥是否真的可用。"""
+    if cfg.ai_render_provider == "wanxiang":
+        provider, key = "wanxiang", cfg.wanxiang_api_key
+        url = cfg.wanxiang_endpoint.rstrip("/") + "/compatible-mode/v1/models"
+    else:
+        provider, key = "openai", cfg.openai_api_key
+        url = cfg.openai_base_url.rstrip("/") + "/models"
+    if not key:
+        return ProviderConnectionTestResult(provider=provider, success=False, message="未配置密钥")
+    try:
+        resp = httpx.get(url, headers={"Authorization": f"Bearer {key}"}, timeout=10.0)
+    except httpx.HTTPError as error:
+        return ProviderConnectionTestResult(
+            provider=provider, success=False, message=f"无法连接:{error.__class__.__name__}"
+        )
+    if resp.is_success:
+        return ProviderConnectionTestResult(
+            provider=provider, success=True, message="连接成功,密钥有效"
+        )
+    if resp.status_code in (401, 403):
+        return ProviderConnectionTestResult(
+            provider=provider, success=False, message=f"密钥被拒绝(HTTP {resp.status_code})"
+        )
+    return ProviderConnectionTestResult(
+        provider=provider, success=False, message=f"连接异常(HTTP {resp.status_code})"
+    )
+
+
 @router.post("/api/v1/admin/config/ai-providers/test", response_model=ProviderConnectionTestResult)
 def test_ai_provider_config(
-    _subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
+    db: Annotated[Session, Depends(get_db_session)],
+    subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
 ) -> ProviderConnectionTestResult:
-    return ProviderConnectionTestResult(
-        provider="openai",
-        success=True,
-        message="Connection test not yet implemented — check credentials manually.",
-    )
+    return _probe_ai_provider(get_effective_config(db, subject.tenant_id))
 
 
 # ---------------------------------------------------------------------------
@@ -728,3 +756,40 @@ def update_wechat_config(
         invalidate_cache(subject.tenant_id)
     stored = _get_stored_config(db, subject.tenant_id, "wechat")
     return _build_wechat_response(stored, settings)
+
+
+# ---------------------------------------------------------------------------
+# Config - 重置/清除字段(回落到默认 / 清除已配置密钥)
+# ---------------------------------------------------------------------------
+
+# Settings 字段名 -> AdminConfig.value_json 里的存储键(仅有差异的需要映射)
+_FIELD_TO_STORED = {
+    "openai_api_key": "api_key",
+    "kujiale_app_key": "app_key",
+    "kujiale_app_secret": "app_secret",
+}
+
+
+@router.post("/api/v1/admin/config/{group}/reset")
+def reset_config_fields(
+    group: str,
+    body: ResetConfigFieldsRequest,
+    db: Annotated[Session, Depends(get_db_session)],
+    subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
+) -> dict:
+    group = group.replace("-", "_")  # 路径用连字符,配置键用下划线
+    if group not in MANAGED_CONFIG:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    row = db.scalar(
+        select(db_models.AdminConfig).where(
+            db_models.AdminConfig.tenant_id == subject.tenant_id,
+            db_models.AdminConfig.key == group,
+        )
+    )
+    if row and row.value_json:
+        drop = {_FIELD_TO_STORED.get(f, f) for f in body.fields}
+        row.value_json = {k: v for k, v in row.value_json.items() if k not in drop}
+        row.updated_by_identity_user_id = subject.identity_user_id
+        db.flush()
+        invalidate_cache(subject.tenant_id)
+    return {"ok": True}

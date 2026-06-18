@@ -122,3 +122,7 @@ class ProviderConnectionTestResult(BaseModel):
     provider: str
     success: bool
     message: str
+
+
+class ResetConfigFieldsRequest(BaseModel):
+    fields: list[str]
