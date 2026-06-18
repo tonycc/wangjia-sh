@@ -79,14 +79,14 @@
                 </el-form-item>
               </div>
               <el-form-item label="OpenAI 密钥重置">
-                <el-input v-model.trim="aiForm.apiKeyInput" type="password" show-password autocomplete="new-password" placeholder="留空则保持当前密钥状态" />
+                <el-input v-model.trim="aiForm.apiKeyInput" type="password" show-password autocomplete="new-password" :placeholder="aiConfig?.api_key_masked ? ('当前 ' + aiConfig.api_key_masked + '，留空则保持不变') : (aiConfig?.api_key_configured ? '已配置，留空则保持不变' : '未配置，请输入 OpenAI 密钥')" />
               </el-form-item>
             </template>
 
             <!-- 万相 页签 -->
             <template v-if="aiForm.ai_render_provider === 'wanxiang'">
               <el-form-item label="万相密钥重置">
-                <el-input v-model.trim="aiForm.wanxiangApiKeyInput" type="password" show-password autocomplete="new-password" placeholder="留空则保持当前密钥状态" />
+                <el-input v-model.trim="aiForm.wanxiangApiKeyInput" type="password" show-password autocomplete="new-password" :placeholder="aiConfig?.wanxiang_api_key_masked ? ('当前 ' + aiConfig.wanxiang_api_key_masked + '，留空则保持不变') : (aiConfig?.wanxiang_api_key_configured ? '已配置，留空则保持不变' : '未配置，请输入万相密钥')" />
               </el-form-item>
               <el-form-item label="万相 Endpoint">
                 <el-input v-model.trim="aiForm.wanxiang_endpoint" />
@@ -198,10 +198,10 @@
             </el-form-item>
             <div class="form-grid">
               <el-form-item label="App Key 重置">
-                <el-input v-model.trim="kujialeForm.appKeyInput" type="password" show-password autocomplete="new-password" placeholder="留空则保持当前状态" />
+                <el-input v-model.trim="kujialeForm.appKeyInput" type="password" show-password autocomplete="new-password" :placeholder="kujialeConfig?.app_key_masked ? ('当前 ' + kujialeConfig.app_key_masked + '，留空则保持不变') : (kujialeConfig?.app_key_configured ? '已配置，留空则保持不变' : '未配置，请输入')" />
               </el-form-item>
               <el-form-item label="App Secret 重置">
-                <el-input v-model.trim="kujialeForm.appSecretInput" type="password" show-password autocomplete="new-password" placeholder="留空则保持当前状态" />
+                <el-input v-model.trim="kujialeForm.appSecretInput" type="password" show-password autocomplete="new-password" :placeholder="kujialeConfig?.app_secret_masked ? ('当前 ' + kujialeConfig.app_secret_masked + '，留空则保持不变') : (kujialeConfig?.app_secret_configured ? '已配置，留空则保持不变' : '未配置，请输入')" />
               </el-form-item>
             </div>
             <el-form-item>
@@ -232,7 +232,7 @@
               <el-input v-model.trim="wechatForm.wechat_app_id" />
             </el-form-item>
             <el-form-item label="App Secret 重置">
-              <el-input v-model.trim="wechatForm.appSecretInput" type="password" show-password autocomplete="new-password" placeholder="留空则保持当前状态" />
+              <el-input v-model.trim="wechatForm.appSecretInput" type="password" show-password autocomplete="new-password" :placeholder="wechatConfig?.app_secret_masked ? ('当前 ' + wechatConfig.app_secret_masked + '，留空则保持不变') : (wechatConfig?.app_secret_configured ? '已配置，留空则保持不变' : '未配置，请输入')" />
             </el-form-item>
             <el-form-item>
               <template #label>订阅消息模板 ID <SrcTag :fields="wechatConfig?.customized_fields" name="wechat_subscribe_template_render_done" /></template>

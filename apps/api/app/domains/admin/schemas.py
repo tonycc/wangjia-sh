@@ -63,11 +63,13 @@ class AdminAiProviderConfig(BaseModel):
     openai_image_output_format: str
     openai_request_timeout_seconds: int
     api_key_configured: bool
+    api_key_masked: str
     wanxiang_endpoint: str
     wanxiang_model: str
     wanxiang_image_size: str
     wanxiang_request_timeout_seconds: int
     wanxiang_api_key_configured: bool
+    wanxiang_api_key_masked: str
     customized_fields: list[str]
 
 
@@ -90,7 +92,9 @@ class UpdateAdminAiProviderConfigRequest(BaseModel):
 class AdminKujialeConfig(BaseModel):
     kujiale_mode: str
     app_key_configured: bool
+    app_key_masked: str
     app_secret_configured: bool
+    app_secret_masked: str
     customized_fields: list[str]
 
 
@@ -104,6 +108,7 @@ class AdminWechatConfig(BaseModel):
     wechat_app_id: str | None
     wechat_subscribe_template_render_done: str | None
     app_secret_configured: bool
+    app_secret_masked: str
     customized_fields: list[str]
 
 

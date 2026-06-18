@@ -379,11 +379,13 @@ export interface AdminAiProviderConfig {
   openai_image_output_format: string;
   openai_request_timeout_seconds: number;
   api_key_configured: boolean;
+  api_key_masked: string;
   wanxiang_endpoint: string;
   wanxiang_model: string;
   wanxiang_image_size: string;
   wanxiang_request_timeout_seconds: number;
   wanxiang_api_key_configured: boolean;
+  wanxiang_api_key_masked: string;
   customized_fields: string[];
 }
 export interface AdminQuotaConfig { daily_free_quota: number; customized_fields: string[]; }
@@ -402,13 +404,16 @@ export interface AdminFeatureFlagsConfig {
 export interface AdminKujialeConfig {
   kujiale_mode: string;
   app_key_configured: boolean;
+  app_key_masked: string;
   app_secret_configured: boolean;
+  app_secret_masked: string;
   customized_fields: string[];
 }
 export interface AdminWechatConfig {
   wechat_app_id: string | null;
   wechat_subscribe_template_render_done: string | null;
   app_secret_configured: boolean;
+  app_secret_masked: string;
   customized_fields: string[];
 }
 export interface ProviderConnectionTestResult { provider: string; success: boolean; message: string; }

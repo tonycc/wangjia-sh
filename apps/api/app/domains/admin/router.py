@@ -462,6 +462,25 @@ def _customized_ai_fields(stored: dict | None) -> list[str]:
     return [_AI_STORED_TO_FIELD.get(k, k) for k in stored]
 
 
+def _mask_secret(value: str | None) -> str:
+    """前 4 + 后 4，中间打码;太短则全打码,空则返回空串(=未配置)。"""
+    if not value:
+        return ""
+    if len(value) <= 8:
+        return "••••••••"
+    return f"{value[:4]}••••{value[-4:]}"
+
+
+def _decrypt_stored(stored: dict | None, key: str) -> str | None:
+    raw = stored.get(key) if stored else None
+    if not raw:
+        return None
+    try:
+        return secret_crypto.decrypt(raw)
+    except Exception:
+        return None
+
+
 def _build_ai_provider_response(stored: dict | None, settings: Settings) -> AdminAiProviderConfig:
     return AdminAiProviderConfig(
         ai_render_provider=(
@@ -496,6 +515,7 @@ def _build_ai_provider_response(stored: dict | None, settings: Settings) -> Admi
             if stored else int(settings.openai_request_timeout_seconds)
         ),
         api_key_configured=bool(stored.get("api_key")) if stored else bool(settings.openai_api_key),
+        api_key_masked=_mask_secret(_decrypt_stored(stored, "api_key") or settings.openai_api_key),
         wanxiang_endpoint=(
             stored.get("wanxiang_endpoint", settings.wanxiang_endpoint)
             if stored else settings.wanxiang_endpoint
@@ -515,6 +535,9 @@ def _build_ai_provider_response(stored: dict | None, settings: Settings) -> Admi
         ),
         wanxiang_api_key_configured=(
             bool(stored.get("wanxiang_api_key")) if stored else bool(settings.wanxiang_api_key)
+        ),
+        wanxiang_api_key_masked=_mask_secret(
+            _decrypt_stored(stored, "wanxiang_api_key") or settings.wanxiang_api_key
         ),
         customized_fields=_customized_ai_fields(stored),
     )
@@ -598,7 +621,9 @@ def _build_kujiale_response(stored: dict | None, settings: Settings) -> AdminKuj
             if stored else settings.kujiale_mode
         ),
         app_key_configured=bool(stored.get("app_key")) if stored else False,
+        app_key_masked=_mask_secret(_decrypt_stored(stored, "app_key")),
         app_secret_configured=bool(stored.get("app_secret")) if stored else False,
+        app_secret_masked=_mask_secret(_decrypt_stored(stored, "app_secret")),
         customized_fields=list(stored.keys()) if stored else [],
     )
 
@@ -664,6 +689,9 @@ def _build_wechat_response(stored: dict | None, settings: Settings) -> AdminWech
         ),
         app_secret_configured=(
             bool(stored.get("wechat_app_secret")) if stored else bool(settings.wechat_app_secret)
+        ),
+        app_secret_masked=_mask_secret(
+            _decrypt_stored(stored, "wechat_app_secret") or settings.wechat_app_secret
         ),
         customized_fields=list(stored.keys()) if stored else [],
     )

@@ -129,6 +129,7 @@ def test_update_ai_provider_config_masks_secret(
     body = ctx.client.get("/api/v1/admin/config/ai-providers").json()
     assert body["api_key_configured"] is True
     assert "sk-secret-123" not in str(body)  # 密文不回显
+    assert body["api_key_masked"] == "sk-s••••-123"  # 前4+后4,中间打码
 
 
 def test_update_quota_config_takes_effect_in_effective_config(
