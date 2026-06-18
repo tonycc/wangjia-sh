@@ -49,6 +49,10 @@ export function clearTokens(): void {
   removeStoredToken(AUTH_STORAGE_KEYS.refreshToken);
 }
 
+export function hasAuthCredential(): boolean {
+  return getAccessToken() !== null;
+}
+
 function buildUrl(path: string, query?: Record<string, string | undefined>): string {
   const url = `${API_BASE_URL}${path}`;
   if (!query) return url;

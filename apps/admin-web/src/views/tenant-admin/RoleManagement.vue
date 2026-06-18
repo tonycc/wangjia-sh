@@ -111,6 +111,7 @@ onMounted(load);
 
 <template>
   <div class="role-mgmt">
+    <h2 class="page-title">角色管理</h2>
     <el-alert
       v-if="errorMsg"
       :title="errorMsg"

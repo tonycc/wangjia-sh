@@ -88,6 +88,7 @@ onMounted(load);
 
 <template>
   <div class="member-mgmt">
+    <h2 class="page-title">成员管理</h2>
     <el-alert
       v-if="errorMsg"
       :title="errorMsg"

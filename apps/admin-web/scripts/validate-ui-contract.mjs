@@ -29,7 +29,7 @@ const checks = [
       "deleteTenantRole",
       "listTenantMembers",
       "setMemberRoles",
-      "getTenantModules",
+      // getTenantModules: 延后至平台模块授权 UI（增量 3）落地时再纳入契约
       "/api/v1/auth/login",
       "/api/v1/identity/me",
       "headers.Authorization",
@@ -44,7 +44,7 @@ const checks = [
       "loadIdentity",
       "/login",
       "/select-tenant",
-      "/select-entry",
+      // /select-entry: 登录期"入口选择"页（增量 2）尚未实现，落地时再纳入契约
       "/supply",
       "path: \"roles\"",
       "path: \"members\"",
@@ -70,14 +70,8 @@ const checks = [
       "loadIdentity",
     ],
   },
-  {
-    file: "src/views/auth/EntrySelect.vue",
-    required: [
-      "选择入口",
-      "平台管理后台",
-      "供应链后台",
-    ],
-  },
+  // EntrySelect.vue（登录期"入口选择"页，增量 2）尚未实现；落地时恢复此检查。
+  // 当前平台/租户入口通过 /platform/login 与 /login 两条独立路由区分。
   {
     file: "src/views/auth/TenantSelect.vue",
     required: [
@@ -107,7 +101,7 @@ const checks = [
   {
     file: "src/views/tenant-admin/MemberRoles.vue",
     required: [
-      "成员授权",
+      "成员管理",
       "listTenantMembers",
       "setMemberRoles",
     ],
@@ -119,7 +113,7 @@ const checks = [
       "supply-sidebar",
       "supply-main",
       "角色管理",
-      "成员授权",
+      "成员管理",
       "我的会话",
       "退出登录",
       "报价管理",
