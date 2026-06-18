@@ -56,49 +56,53 @@
               <el-segmented v-model="aiForm.ai_render_provider" :options="['openai', 'wanxiang']" @change="onProviderChange" />
             </el-form-item>
 
-            <el-divider content-position="left">OpenAI</el-divider>
-            <el-form-item label="Base URL">
-              <el-input v-model.trim="aiForm.openai_base_url" />
-            </el-form-item>
-            <el-form-item label="模型">
-              <el-input v-model.trim="aiForm.openai_image_model" />
-            </el-form-item>
-            <div class="form-grid">
-              <el-form-item label="图片尺寸">
-                <el-input v-model.trim="aiForm.openai_image_size" />
+            <!-- OpenAI 页签 -->
+            <template v-if="aiForm.ai_render_provider === 'openai'">
+              <el-form-item label="Base URL">
+                <el-input v-model.trim="aiForm.openai_base_url" />
               </el-form-item>
-              <el-form-item label="质量">
-                <el-segmented v-model="aiForm.openai_image_quality" :options="['low', 'medium', 'high']" />
+              <el-form-item label="模型">
+                <el-input v-model.trim="aiForm.openai_image_model" />
               </el-form-item>
-              <el-form-item label="输出格式">
-                <el-segmented v-model="aiForm.openai_image_output_format" :options="['jpeg', 'png', 'webp']" />
+              <div class="form-grid">
+                <el-form-item label="图片尺寸">
+                  <el-input v-model.trim="aiForm.openai_image_size" />
+                </el-form-item>
+                <el-form-item label="质量">
+                  <el-segmented v-model="aiForm.openai_image_quality" :options="['low', 'medium', 'high']" />
+                </el-form-item>
+                <el-form-item label="输出格式">
+                  <el-segmented v-model="aiForm.openai_image_output_format" :options="['jpeg', 'png', 'webp']" />
+                </el-form-item>
+                <el-form-item label="超时秒数">
+                  <el-input-number v-model="aiForm.openai_request_timeout_seconds" :min="1" :max="600" controls-position="right" />
+                </el-form-item>
+              </div>
+              <el-form-item label="OpenAI 密钥重置">
+                <el-input v-model.trim="aiForm.apiKeyInput" type="password" show-password autocomplete="new-password" placeholder="留空则保持当前密钥状态" />
               </el-form-item>
-              <el-form-item label="超时秒数">
-                <el-input-number v-model="aiForm.openai_request_timeout_seconds" :min="1" :max="600" controls-position="right" />
-              </el-form-item>
-            </div>
-            <el-form-item label="OpenAI 密钥重置">
-              <el-input v-model.trim="aiForm.apiKeyInput" type="password" show-password autocomplete="new-password" placeholder="留空则保持当前密钥状态" />
-            </el-form-item>
+            </template>
 
-            <el-divider content-position="left">万相 (wanxiang)</el-divider>
-            <el-form-item label="万相密钥重置">
-              <el-input v-model.trim="aiForm.wanxiangApiKeyInput" type="password" show-password autocomplete="new-password" placeholder="留空则保持当前密钥状态" />
-            </el-form-item>
-            <el-form-item label="万相 Endpoint">
-              <el-input v-model.trim="aiForm.wanxiang_endpoint" />
-            </el-form-item>
-            <div class="form-grid">
-              <el-form-item label="万相模型">
-                <el-input v-model.trim="aiForm.wanxiang_model" />
+            <!-- 万相 页签 -->
+            <template v-if="aiForm.ai_render_provider === 'wanxiang'">
+              <el-form-item label="万相密钥重置">
+                <el-input v-model.trim="aiForm.wanxiangApiKeyInput" type="password" show-password autocomplete="new-password" placeholder="留空则保持当前密钥状态" />
               </el-form-item>
-              <el-form-item label="万相图片尺寸">
-                <el-input v-model.trim="aiForm.wanxiang_image_size" />
+              <el-form-item label="万相 Endpoint">
+                <el-input v-model.trim="aiForm.wanxiang_endpoint" />
               </el-form-item>
-              <el-form-item label="万相超时秒数">
-                <el-input-number v-model="aiForm.wanxiang_request_timeout_seconds" :min="1" :max="600" controls-position="right" />
-              </el-form-item>
-            </div>
+              <div class="form-grid">
+                <el-form-item label="万相模型">
+                  <el-input v-model.trim="aiForm.wanxiang_model" />
+                </el-form-item>
+                <el-form-item label="万相图片尺寸">
+                  <el-input v-model.trim="aiForm.wanxiang_image_size" />
+                </el-form-item>
+                <el-form-item label="万相超时秒数">
+                  <el-input-number v-model="aiForm.wanxiang_request_timeout_seconds" :min="1" :max="600" controls-position="right" />
+                </el-form-item>
+              </div>
+            </template>
 
             <el-form-item>
               <div class="form-actions">
