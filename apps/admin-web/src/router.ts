@@ -9,7 +9,17 @@ const router = createRouter({
       path: "/login",
       name: "login",
       component: () => import("./views/auth/Login.vue"),
-      meta: { public: true },
+      meta: { public: true, clientId: "supply-web", loginSubtitle: "AI 装修渲染平台" },
+    },
+    {
+      path: "/platform/login",
+      name: "platform-login",
+      component: () => import("./views/auth/Login.vue"),
+      meta: {
+        public: true,
+        clientId: "platform-admin-web",
+        loginSubtitle: "平台管理后台",
+      },
     },
     {
       path: "/select-tenant",
@@ -137,7 +147,8 @@ const router = createRouter({
     },
     {
       path: "/platform",
-      component: () => import("./views/supply/SupplyHome.vue"),
+      name: "platform-home",
+      component: () => import("./views/platform/PlatformHome.vue"),
       meta: { scope: "platform" },
     },
     {
@@ -152,17 +163,17 @@ router.beforeEach(async (to) => {
   const identity = useIdentityStore();
 
   if (to.meta.public) {
-    if (to.path === "/login" && auth.isAuthenticated) {
-      const subj = auth.subject;
-      if (subj?.subject_scope === "tenant") return "/supply/admin";
-      if (subj?.subject_scope === "platform") return "/platform";
-      return "/supply/admin";
+    const isLoginPage = to.name === "login" || to.name === "platform-login";
+    if (isLoginPage && auth.isAuthenticated) {
+      return auth.subject?.subject_scope === "platform" ? "/platform" : "/supply/admin";
     }
     return true;
   }
 
   if (!auth.isAuthenticated) {
-    return { path: "/login", query: { redirect: to.fullPath, client: to.query.client } };
+    // Platform routes route to the platform login; everything else to the tenant login.
+    const loginPath = to.path.startsWith("/platform") ? "/platform/login" : "/login";
+    return { path: loginPath, query: { redirect: to.fullPath } };
   }
 
   if (!identity.me && !identity.loading) {

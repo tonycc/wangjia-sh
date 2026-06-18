@@ -13,7 +13,9 @@ const identity = useIdentityStore();
 const form = ref<{ username: string; password: string }>({ username: "", password: "" });
 const isSubmitting = ref(false);
 const errorMessage = ref("");
-const clientId = computed(() => (route.query.client as string) || "supply-web");
+// client_id is bound to the route (entry), not a user-editable query param.
+const clientId = computed(() => (route.meta.clientId as string) || "supply-web");
+const entrySubtitle = computed(() => (route.meta.loginSubtitle as string) || "AI 装修渲染平台");
 
 const rules = {
   username: [{ required: true, message: "请输入用户名", trigger: "blur" }],
@@ -44,7 +46,7 @@ async function submit() {
     if (msg.includes("TENANT_SELECTION_REQUIRED")) {
       sessionStorage.setItem("login-username", form.value.username);
       sessionStorage.setItem("login-password", form.value.password);
-      router.replace({ name: "tenant-select", query: { client: clientId.value } });
+      router.replace({ name: "tenant-select" });
       return;
     }
     errorMessage.value = msg;
@@ -68,7 +70,7 @@ function getSafeRedirect(): string | null {
       <div class="login-brand">
         <div class="login-logo">WJ</div>
         <h1>WANGJIA AI</h1>
-        <p>AI 装修渲染平台</p>
+        <p>{{ entrySubtitle }}</p>
       </div>
       <el-form
         :model="form"
