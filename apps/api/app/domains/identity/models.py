@@ -191,6 +191,32 @@ class TenantMembershipRole(PlatformBase):
     )
 
 
+class PlatformUserRole(PlatformBase):
+    """Binds an identity_user to a platform-scope role.
+
+    Platform subjects are membership-less, so platform role grants cannot live
+    in tenant_membership_roles. This is the only mechanism that designates a
+    platform administrator; a user with no row here gets no platform access.
+    """
+
+    __tablename__ = "platform_user_roles"
+
+    identity_user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("identity_users.id"), nullable=False
+    )
+    role_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("roles.id"), nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "identity_user_id", "role_id", name="uq_platform_user_role"
+        ),
+        Index("ix_platform_user_role_user", "identity_user_id"),
+        Index("ix_platform_user_role_role", "role_id"),
+    )
+
+
 class UserSession(PlatformBase):
     __tablename__ = "user_sessions"
 

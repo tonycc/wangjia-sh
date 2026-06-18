@@ -21,6 +21,7 @@ from app.domains.identity.models import (
     AppClient,
     IdentityUser,
     Permission,
+    PlatformUserRole,
     RefreshToken,
     Role,
     RolePermission,
@@ -270,10 +271,15 @@ class AuthService:
         permissions: list[str] = []
 
         if membership_id is None:
-            # Platform scope: resolve platform role bindings
+            # Platform scope: resolve THIS user's platform role bindings.
+            # Must filter by user_id — granting all platform roles to any
+            # authenticated user would make platform admin self-assignable.
             platform_roles = list(
                 self.db.scalars(
-                    select(Role).where(
+                    select(Role)
+                    .join(PlatformUserRole, PlatformUserRole.role_id == Role.id)
+                    .where(
+                        PlatformUserRole.identity_user_id == user_id,
                         Role.tenant_id.is_(None),
                         Role.scope == "platform",
                     )
@@ -337,6 +343,12 @@ class AuthService:
         roles, permissions = self._resolve_permissions(
             user.id, tenant_id=None, membership_id=None
         )
+        if not roles:
+            raise AuthError(
+                "NO_PLATFORM_ACCESS",
+                "User is not a platform administrator",
+                403,
+            )
         return self._create_token_response(
             user=user,
             session=None,
