@@ -250,6 +250,17 @@ export function getTodayQuota(): Promise<QuotaSummary> {
   });
 }
 
+export interface AppConfig {
+  consult_lead_enabled: boolean;
+}
+
+export function getAppConfig(): Promise<AppConfig> {
+  return request<AppConfig>({
+    method: "GET",
+    path: "/api/v1/app-config",
+  });
+}
+
 export function searchFloorplans(query: FloorPlanSearchQuery): Promise<FloorPlanSearchResult[]> {
   return request<FloorPlanSearchResult[]>({
     method: "GET",

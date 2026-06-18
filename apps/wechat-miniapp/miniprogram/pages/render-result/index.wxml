@@ -89,7 +89,7 @@
     <button wx:if="{{canSubmitLead}}" class="primary-result-action" bindtap="handleSubmitLead">
       咨询设计师，优化方案
     </button>
-    <button wx:else class="primary-result-action" bindtap="handleContinueWait">继续等待</button>
+    <button wx:elif="{{canContinueWait}}" class="primary-result-action" bindtap="handleContinueWait">继续等待</button>
     <view class="home-link" bindtap="handleBackHome">返回首页</view>
   </view>
   <bottom-tab active="home" />

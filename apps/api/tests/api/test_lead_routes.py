@@ -1,4 +1,5 @@
-from collections.abc import Generator
+from collections.abc import Callable, Generator
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -7,6 +8,8 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core.config import Settings, get_settings
+from app.core.tenancy import DEFAULT_TENANT_ID
+from app.db import models as db_models
 from app.db.base import Base
 from app.db.session import get_db_session
 from app.domains.users.router import get_wechat_client
@@ -24,15 +27,20 @@ class FakeWechatClient:
 
 
 @pytest.fixture
-def client() -> Generator[TestClient, None, None]:
+def session_factory() -> Callable[[], Session]:
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
     Base.metadata.create_all(engine)
-    session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    return sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
+
+@pytest.fixture
+def client(
+    session_factory: Callable[[], Session],
+) -> Generator[TestClient, None, None]:
     def override_db_session() -> Generator[Session, None, None]:
         session = session_factory()
         try:
@@ -158,6 +166,41 @@ def test_create_lead_route_rejects_forged_user_header(client: TestClient) -> Non
     )
 
     assert response.status_code == 401
+
+
+def seed_feature_flags(session_factory: Callable[[], Session], **flags: bool) -> None:
+    with session_factory() as session:
+        session.add(
+            db_models.AdminConfig(
+                id=str(uuid4()),
+                tenant_id=DEFAULT_TENANT_ID,
+                key="feature_flags",
+                value_json=flags,
+            )
+        )
+        session.commit()
+
+
+def test_create_lead_route_blocked_when_consult_lead_disabled(
+    client: TestClient,
+    session_factory: Callable[[], Session],
+) -> None:
+    seed_feature_flags(session_factory, consult_lead_enabled=False)
+    session = login(client)
+    job = create_render_job(client, session)
+
+    response = client.post(
+        f"/api/v1/render-jobs/{job['id']}/leads",
+        headers=user_auth_headers(session),
+        json={
+            "phone": "13800000000",
+            "contact_name": "王先生",
+            "city": "深圳",
+            "note": None,
+        },
+    )
+
+    assert response.status_code == 403
 
 
 def test_create_lead_route_returns_404_for_unknown_or_other_user_job(

@@ -10,6 +10,7 @@ import {
   createIdempotencyKey,
   createRenderJob,
   type FloorPlanSearchResult,
+  getAppConfig,
   getErrorMessage,
   getLatestRenderJob,
   getRenderJob,
@@ -204,6 +205,7 @@ Page({
     canRegenerate: false,
     canSubmitLead: false,
     completionText: "等待同步",
+    consultLeadEnabled: true,
     errorMessage: "",
     heroMetaText: "点击图片可全屏预览",
     imageLoadErrorVisible: false,
@@ -246,6 +248,7 @@ Page({
       this.renderJob(latestJob);
     }
 
+    void this.loadAppConfig();
     void this.loadJob();
   },
 
@@ -407,6 +410,21 @@ Page({
     }
   },
 
+  async loadAppConfig() {
+    try {
+      const config = await getAppConfig();
+      const job = this.data.job;
+
+      this.setData({
+        consultLeadEnabled: config.consult_lead_enabled,
+        canSubmitLead:
+          config.consult_lead_enabled && job !== null && !isRenderJobInProgress(job.status),
+      });
+    } catch {
+      // 配置拉取失败时保持默认（显示咨询入口）；后端仍会兜底拦截提交。
+    }
+  },
+
   async loadJob() {
     const jobId = this.data.jobId;
 
@@ -446,7 +464,7 @@ Page({
       activeAsset,
       canContinueWait: isRenderJobInProgress(job.status),
       canRegenerate: !isRenderJobInProgress(job.status) && canRegenerateJob(job),
-      canSubmitLead: !isRenderJobInProgress(job.status),
+      canSubmitLead: this.data.consultLeadEnabled && !isRenderJobInProgress(job.status),
       completionText: totalCount > 0 ? `${successCount}/${totalCount} 空间` : getSceneProgressText(job),
       heroMetaText: `${styleName} · ${getPlanNameText(job)} · 点击图片可全屏预览`,
       imageLoadErrorVisible: false,
