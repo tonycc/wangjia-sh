@@ -167,3 +167,23 @@ def test_get_wechat_client_resolves_credentials_from_db_admin_config() -> None:
         assert wechat_client.app_secret == "wx-db-secret"
     finally:
         session.close()
+
+
+def test_wechat_login_failure_logs_underlying_reason(client: TestClient, caplog) -> None:
+    """端点把 WechatClientError 吞成笼统 400, 但底层原因须记入结构化日志便于排查。"""
+    import json
+
+    caplog.set_level("INFO", logger="app.observability")
+
+    response = client.post("/api/v1/auth/wechat-login", json={"code": "login-code-fail"})
+
+    assert response.status_code == 400
+    events = [
+        json.loads(record.getMessage())
+        for record in caplog.records
+        if record.name == "app.observability"
+    ]
+    failed = [e for e in events if e["event"] == "auth.wechat_login.failed"]
+    assert failed, "应记录 auth.wechat_login.failed 事件"
+    assert failed[-1]["error_code"] == "WechatClientError"
+    assert failed[-1]["reason"] == "login failed"

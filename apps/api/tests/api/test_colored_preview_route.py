@@ -122,3 +122,37 @@ def test_colored_preview_builds_renderer_from_db_config(
     # 修复前: 端点传 env Settings → provider=openai; 修复后: DB → provider=wanxiang
     assert captured["provider"] == "wanxiang"
     assert captured["wanxiang_api_key"] == "wx-dashscope-key"
+
+
+def test_colored_preview_returns_503_and_logs_when_renderer_unconfigured(
+    monkeypatch, sqlite_session_factory, caplog
+) -> None:
+    """AI provider/key 未正确配置时, 构建 renderer 抛 RuntimeError →
+    端点返回干净的 503 并把底层原因记入结构化日志(不再是裸 500)。"""
+    import json
+
+    from app.workers import tasks as worker_tasks
+
+    def boom(cfg):  # noqa: ANN001
+        raise RuntimeError("AI_INTERIOR_WANXIANG_API_KEY is required for wanxiang renderer")
+
+    monkeypatch.setattr(worker_tasks, "build_ai_renderer", boom)
+    caplog.set_level("INFO", logger="app.observability")
+
+    client = TestClient(app)
+    resp = client.post(
+        "/api/v1/floorplans/p1/colored-preview",
+        json={"style_template_id": "missing-id", "room_name_overrides": []},
+    )
+
+    assert resp.status_code == 503
+    assert resp.json()["detail"] == "AI 渲染服务未配置"
+    events = [
+        json.loads(record.getMessage())
+        for record in caplog.records
+        if record.name == "app.observability"
+    ]
+    failed = [e for e in events if e["event"] == "floorplan.colored_preview.renderer_unavailable"]
+    assert failed, "应记录 floorplan.colored_preview.renderer_unavailable 事件"
+    assert failed[-1]["error_code"] == "RuntimeError"
+    assert "wanxiang" in failed[-1]["reason"]

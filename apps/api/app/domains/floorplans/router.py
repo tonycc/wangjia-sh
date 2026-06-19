@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
+from app.core.logging import log_event
 from app.core.runtime_config import get_effective_config
 from app.core.storage import build_storage
 from app.db import models as db_models
@@ -99,9 +100,21 @@ def generate_colored_preview(
         }
         return SpatialModelBuilder().build(source)
 
+    try:
+        renderer = build_ai_renderer(get_effective_config(db_session))
+    except RuntimeError as error:
+        log_event(
+            "floorplan.colored_preview.renderer_unavailable",
+            error_code=error.__class__.__name__,
+            reason=str(error),
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="AI 渲染服务未配置",
+        ) from error
     service = ColoredPreviewService(
         spatial_model_provider=spatial_model_provider,
-        renderer=build_ai_renderer(get_effective_config(db_session)),
+        renderer=renderer,
         storage=build_storage(settings),
     )
     try:
