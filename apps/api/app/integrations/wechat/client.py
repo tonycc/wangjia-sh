@@ -125,4 +125,5 @@ class WechatClient:
     def _raise_for_wechat_error(self, payload: dict[str, Any]) -> None:
         errcode = payload.get("errcode", 0)
         if isinstance(errcode, int) and errcode != 0:
-            raise WechatClientError("微信接口返回错误")
+            errmsg = payload.get("errmsg")
+            raise WechatClientError(f"微信接口返回错误: errcode={errcode}, errmsg={errmsg}")

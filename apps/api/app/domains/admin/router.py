@@ -70,7 +70,9 @@ def _get_render_service(
             adapter=MockKujialeAdapter(),
             storage=build_storage(settings),
         ),
-        quota_service=QuotaService(db_session=db, daily_limit=settings.daily_free_quota),
+        quota_service=QuotaService(
+            db_session=db, daily_limit=get_effective_config(db).daily_free_quota
+        ),
         queue=CeleryRenderJobQueue(),
     )
 

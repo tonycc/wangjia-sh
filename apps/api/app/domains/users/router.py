@@ -3,7 +3,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.core.config import Settings, get_settings
+from app.core.logging import log_event
+from app.core.runtime_config import get_effective_config
 from app.core.security import get_current_user_id
 from app.db.session import get_db_session
 from app.domains.users.schemas import (
@@ -22,7 +23,10 @@ def get_user_service(db_session: Annotated[Session, Depends(get_db_session)]) ->
     return UserService(db_session=db_session)
 
 
-def get_wechat_client(settings: Annotated[Settings, Depends(get_settings)]) -> WechatClient:
+def get_wechat_client(
+    db_session: Annotated[Session, Depends(get_db_session)],
+) -> WechatClient:
+    settings = get_effective_config(db_session)
     return WechatClient(
         app_id=settings.wechat_app_id,
         app_secret=settings.wechat_app_secret,
@@ -38,6 +42,11 @@ def wechat_login(
     try:
         identity = wechat_client.exchange_login_code(request.code)
     except WechatClientError as error:
+        log_event(
+            "auth.wechat_login.failed",
+            error_code=error.__class__.__name__,
+            reason=str(error),
+        )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="微信登录失败",
@@ -55,6 +64,12 @@ def bind_wechat_phone(
     try:
         identity = wechat_client.exchange_phone_code(request.code)
     except WechatClientError as error:
+        log_event(
+            "auth.wechat_phone_bind.failed",
+            user_id=current_user_id or None,
+            error_code=error.__class__.__name__,
+            reason=str(error),
+        )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="手机号授权失败",

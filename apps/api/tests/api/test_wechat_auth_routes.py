@@ -127,3 +127,63 @@ def test_bind_wechat_phone_route_returns_400_when_code_exchange_fails(
 
     assert response.status_code == 400
     assert response.json()["detail"] == "手机号授权失败"
+
+
+def test_get_wechat_client_resolves_credentials_from_db_admin_config() -> None:
+    """回归: 单一来源配置重构后, 微信凭据由 admin UI 写入 DB(admin_configs),
+    get_wechat_client 必须经 get_effective_config 解析 DB 配置, 而非读空的 env Settings,
+    否则 wechat-login 因 '微信 AppID 或 AppSecret 未配置' 返回 400。"""
+    import uuid
+
+    from app.core import secret_crypto
+    from app.core.tenancy import DEFAULT_TENANT_ID
+    from app.db import models as db_models
+
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    session = session_factory()
+    try:
+        session.add(
+            db_models.AdminConfig(
+                id=str(uuid.uuid4()),
+                tenant_id=DEFAULT_TENANT_ID,
+                key="wechat",
+                value_json={
+                    "wechat_app_id": "wx-db-appid",
+                    "wechat_app_secret": secret_crypto.encrypt("wx-db-secret"),
+                },
+            )
+        )
+        session.commit()
+
+        wechat_client = get_wechat_client(session)
+
+        assert wechat_client.app_id == "wx-db-appid"
+        assert wechat_client.app_secret == "wx-db-secret"
+    finally:
+        session.close()
+
+
+def test_wechat_login_failure_logs_underlying_reason(client: TestClient, caplog) -> None:
+    """端点把 WechatClientError 吞成笼统 400, 但底层原因须记入结构化日志便于排查。"""
+    import json
+
+    caplog.set_level("INFO", logger="app.observability")
+
+    response = client.post("/api/v1/auth/wechat-login", json={"code": "login-code-fail"})
+
+    assert response.status_code == 400
+    events = [
+        json.loads(record.getMessage())
+        for record in caplog.records
+        if record.name == "app.observability"
+    ]
+    failed = [e for e in events if e["event"] == "auth.wechat_login.failed"]
+    assert failed, "应记录 auth.wechat_login.failed 事件"
+    assert failed[-1]["error_code"] == "WechatClientError"
+    assert failed[-1]["reason"] == "login failed"
