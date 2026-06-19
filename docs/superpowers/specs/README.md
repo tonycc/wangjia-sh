@@ -11,11 +11,19 @@
 
 ## 当前实施计划入口
 
+供应链扩展 Phase 0–2 已落地；以下为各阶段实施计划：
+
 - [AI 装修渲染平台 MVP 实施计划](../plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md)
 - [供应链 P0-01 身份基础实施计划](../plans/2026-06-05-p0-01-identity-foundation.md)
 - [供应链 P0-02 认证 Token 与权限实施计划](../plans/2026-06-05-p0-02-auth-token-permission.md)
 - [供应链 P0-03 供应链认证 UI 外壳实施计划](../plans/2026-06-05-p0-03-supply-auth-ui-shell.md)
 - [供应链 P0-04 租户角色管理 UI 实施计划](../plans/2026-06-05-p0-04-tenant-role-management-ui.md)
+- [供应链 P1-01 物料域实施计划](../plans/2026-06-05-p1-01-material-domain.md)
+- [供应链 P1-02 物料供应 UI 实施计划](../plans/2026-06-05-p1-02-material-supply-ui.md)
+- [供应链 P2-01 报价域骨架实施计划](../plans/2026-06-05-p2-01-quote-domain-skeleton.md)
+- [供应链 P2-02 SU 接入实施计划](../plans/2026-06-05-p2-02-su-ingestion.md)
+- [供应链 P2-03 报价 BOM UI 实施计划](../plans/2026-06-05-p2-03-quote-supply-ui-bom.md)
+- [供应链 P2-04 物料映射与报价导出实施计划](../plans/2026-06-05-p2-04-material-mapping-export.md)
 
 ## 文档关系
 
@@ -24,7 +32,7 @@
   - **主 spec**（`-design.md`）：L1 战略 + L2 架构 + 不变量，版本权威 v3.0
   - **L3 reference**（`-l3-reference.md`）：L3 详细设计素材（API/字段/错误码/退出 checklist），配套 v3.0
 - 供应链扩展文档保持独立，不与基础规格合并为单一大文档；后续实施 plan 应引用本索引中的权威路径。
-- 供应链扩展当前以 v3.0 文档基线为准；Phase 0 必须按 P0-01 → P0-02 → P0-03 → P0-04 顺序推进，P0-04 是 Phase 1 启动前置。
+- 供应链扩展以 v3.0 文档基线为准；Phase 0（IAM）、Phase 1（物料域）、Phase 2（报价/BOM/导出）已落地，后续 Phase 推进顺序与计划入口以本索引及主 spec 为准。
 - 供应链 IAM 采用干净切换策略，不为旧 `admin_users/admin_sessions` 保留兼容桥接。
 
 ## 决策优先级

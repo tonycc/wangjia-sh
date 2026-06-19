@@ -7,7 +7,7 @@
 - `docs/superpowers/specs/` 存放需求、产品设计、技术架构等规格文档。
 - `docs/superpowers/plans/` 存放 MVP 与供应链扩展实施计划，计划型开发必须以对应计划为准。
 - `docs/product/prototypes/` 存放产品原型说明文档。
-- `docs/product/prototypes/html/` 存放可运行的静态原型，包括 `index.html`、`styles.css` 和 `app.js`。
+- `docs/product/prototypes/final-ui/` 存放当前已确认的 C 端小程序高保真 UI 设计稿（静态 HTML 原型已不再维护）。
 - `apps/api/` 存放 FastAPI 后端服务、SQLAlchemy models、Alembic migrations、Celery worker、集成适配与 pytest 测试。
 - `apps/admin-web/` 存放 Vue 3 + TypeScript 管理端应用。
 - `apps/wechat-miniapp/` 存放微信小程序源码、页面、组件、服务封装和项目配置。
@@ -43,11 +43,7 @@ npm --workspace packages/api-client run typecheck
 npm --workspace packages/shared-contracts run typecheck
 ```
 
-静态 HTML 原型仍可直接用浏览器打开 `docs/product/prototypes/html/index.html`；如需本地静态服务，可运行：
-
-```sh
-python3 -m http.server 8000 --directory docs/product/prototypes/html
-```
+C 端原型现以 `docs/product/prototypes/final-ui/` 下的高保真设计稿为基准，静态 HTML 原型已不再维护。
 
 除非构建流程明确要求，不要提交 `dist/`、缓存、测试临时文件或其他编译输出。`packages/api-client/src/generated/*` 是生成产物，只能通过生成脚本更新。
 
@@ -71,7 +67,7 @@ Markdown 文档应使用清晰标题、短段落和相对链接。所有项目�
 
 修改管理端后，应运行 `npm run typecheck:admin`，必要时运行 `npm run lint:admin` 和 `npm --workspace apps/admin-web run validate:ui`。修改微信小程序后，应运行 `npm run typecheck:wechat`，必要时运行 `npm run lint:wechat`、`validate:project` 和 `validate:ui`。
 
-修改原型后，应打开 HTML 原型并验证顶部视图切换、小程序流程步骤和管理端导航是否正常。
+修改原型说明文档后，应检查与 `docs/product/prototypes/final-ui/` 设计稿基准的一致性。
 
 ## 提交与 Pull Request 规范
 
@@ -88,12 +84,9 @@ Pull Request 应包含变更摘要、影响路径、已执行的验证步骤。�
 - [AI 装修渲染平台 MVP 实施计划](docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md)
 - [供应链能力扩展设计文档](docs/superpowers/specs/2026-06-05-supply-chain-extension-design.md)
 - [供应链能力扩展 L3 Reference](docs/superpowers/specs/2026-06-05-supply-chain-extension-l3-reference.md)
-- [P0-01 身份基础实施计划](docs/superpowers/plans/2026-06-05-p0-01-identity-foundation.md)
-- [P0-02 认证 Token 与权限实施计划](docs/superpowers/plans/2026-06-05-p0-02-auth-token-permission.md)
-- [P0-03 供应链认证 UI 外壳实施计划](docs/superpowers/plans/2026-06-05-p0-03-supply-auth-ui-shell.md)
-- [P0-04 租户角色管理 UI 实施计划](docs/superpowers/plans/2026-06-05-p0-04-tenant-role-management-ui.md)
+- 各 Phase 阶段级实施计划入口见 [Superpowers 规格文档索引](docs/superpowers/specs/README.md)，计划文件位于 `docs/superpowers/plans/`。
 
-供应链扩展当前以已提交的文档基线为准。Phase 0 必须按 P0-01 → P0-02 → P0-03 → P0-04 顺序推进；P0-04 是 Phase 1 启动前置。供应链 IAM 采用干净切换策略，不为旧 `admin_users/admin_sessions` 保留兼容桥接。
+供应链扩展以已提交的 v3.0 文档基线为准；Phase 0（IAM 基础）、Phase 1（物料域）、Phase 2（报价/BOM/导出）已落地，后续 Phase 的推进顺序与计划入口以 specs/README 索引为准。供应链 IAM 采用干净切换策略，不为旧 `admin_users/admin_sessions` 保留兼容桥接。
 
 ### 1. 严格按照实施计划执行
 
