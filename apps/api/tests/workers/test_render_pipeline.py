@@ -583,10 +583,11 @@ def test_process_render_job_sends_subscribe_message_when_job_succeeds(
     )
     monkeypatch.setattr(worker_tasks, "build_ai_renderer", lambda settings: FakeAiRenderAdapter())
     monkeypatch.setattr(worker_tasks, "build_storage", lambda settings: RecordingStorage())
+    # 渲染完成通知的开关/模板由 DB 配置(单一来源)经 get_effective_config 解析, 不再来自 env Settings
     monkeypatch.setattr(
         worker_tasks,
-        "get_settings",
-        lambda: Settings(
+        "get_effective_config",
+        lambda db_session, *args, **kwargs: Settings(
             wechat_subscribe_message_enabled=True,
             wechat_subscribe_template_render_done="template-render-done",
         ),

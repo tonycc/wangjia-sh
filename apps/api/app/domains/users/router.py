@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.core.config import Settings, get_settings
+from app.core.runtime_config import get_effective_config
 from app.core.security import get_current_user_id
 from app.db.session import get_db_session
 from app.domains.users.schemas import (
@@ -22,7 +22,10 @@ def get_user_service(db_session: Annotated[Session, Depends(get_db_session)]) ->
     return UserService(db_session=db_session)
 
 
-def get_wechat_client(settings: Annotated[Settings, Depends(get_settings)]) -> WechatClient:
+def get_wechat_client(
+    db_session: Annotated[Session, Depends(get_db_session)],
+) -> WechatClient:
+    settings = get_effective_config(db_session)
     return WechatClient(
         app_id=settings.wechat_app_id,
         app_secret=settings.wechat_app_secret,

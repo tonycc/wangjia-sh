@@ -101,7 +101,7 @@ def generate_colored_preview(
 
     service = ColoredPreviewService(
         spatial_model_provider=spatial_model_provider,
-        renderer=build_ai_renderer(settings),
+        renderer=build_ai_renderer(get_effective_config(db_session)),
         storage=build_storage(settings),
     )
     try:

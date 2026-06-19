@@ -118,7 +118,7 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
                             openid=notification_context.openid,
                             page="/pages/plan-search/index",
                             status=notification_context.status,
-                            template_id=settings.wechat_subscribe_template_render_done,
+                            template_id=cfg.wechat_subscribe_template_render_done,
                         )
                     )
                 except WechatSubscribeMessageError as error:
