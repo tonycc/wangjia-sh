@@ -5,13 +5,16 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.domains.identity.base import _AuditedBase
 from app.domains.identity.models import (
     AppClient,
+    IdentityUser,
     Permission,
+    PlatformUserRole,
     Role,
     RolePermission,
     Tenant,
     TenantModuleAccess,
 )
 from app.domains.identity.seed import (
+    _DEV_ADMIN_EMAIL,
     _PERMISSIONS,
     _PLATFORM_ADMIN_PERMISSIONS,
     _TENANT_ADMIN_PERMISSIONS,
@@ -158,3 +161,35 @@ class TestSeed:
         seed_identity(db_session)
         count = db_session.scalar(select(func.count(AppClient.id)))
         assert count == 5
+
+    def test_dev_admin_bound_as_platform_admin(self, db_session: Session):
+        seed_identity(db_session)  # local env seeds the dev admin
+        admin = db_session.scalar(
+            select(IdentityUser).where(IdentityUser.email == _DEV_ADMIN_EMAIL)
+        )
+        assert admin is not None
+        platform_role = db_session.scalar(
+            select(Role).where(
+                Role.code == "platform-admin", Role.tenant_id.is_(None)
+            )
+        )
+        binding = db_session.scalar(
+            select(PlatformUserRole).where(
+                PlatformUserRole.identity_user_id == admin.id,
+                PlatformUserRole.role_id == platform_role.id,
+            )
+        )
+        assert binding is not None
+
+    def test_platform_admin_binding_is_idempotent(self, db_session: Session):
+        seed_identity(db_session)
+        seed_identity(db_session)  # re-seed must not duplicate the binding
+        admin = db_session.scalar(
+            select(IdentityUser).where(IdentityUser.email == _DEV_ADMIN_EMAIL)
+        )
+        count = db_session.scalar(
+            select(func.count(PlatformUserRole.id)).where(
+                PlatformUserRole.identity_user_id == admin.id
+            )
+        )
+        assert count == 1

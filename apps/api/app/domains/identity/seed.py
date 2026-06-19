@@ -11,6 +11,7 @@ from app.domains.identity.models import (
     AppClient,
     IdentityUser,
     Permission,
+    PlatformUserRole,
     Role,
     RolePermission,
     Tenant,
@@ -232,6 +233,36 @@ def _bind_role_permissions(
     db_session.flush()
 
 
+def _bind_platform_admin(db_session: Session, user_id: str) -> None:
+    """Grant the platform-admin role to a user (idempotent).
+
+    This is the only thing that makes a user a platform administrator; without
+    a row here the platform entry rejects the login.
+    """
+    role = db_session.scalar(
+        select(Role).where(
+            Role.code == "platform-admin", Role.tenant_id.is_(None)
+        )
+    )
+    if role is None:
+        return
+    existing = db_session.scalar(
+        select(PlatformUserRole).where(
+            PlatformUserRole.identity_user_id == user_id,
+            PlatformUserRole.role_id == role.id,
+        )
+    )
+    if existing is None:
+        db_session.add(
+            PlatformUserRole(
+                id=str(uuid4()),
+                identity_user_id=user_id,
+                role_id=role.id,
+            )
+        )
+    db_session.flush()
+
+
 def _seed_app_clients(db_session: Session) -> None:
     existing = {
         c.client_id for c in db_session.scalars(select(AppClient)).all()
@@ -273,6 +304,8 @@ def _seed_initial_admin(db_session: Session) -> None:
         select(IdentityUser).where(IdentityUser.username == username)
     )
     if existing is not None:
+        # Repair the platform-admin binding for an already-seeded admin
+        _bind_platform_admin(db_session, existing.id)
         return
 
     user = IdentityUser(
@@ -307,6 +340,8 @@ def _seed_initial_admin(db_session: Session) -> None:
                     role_id=role.id,
                 )
             )
+    # Bootstrap: the seeded admin is also the first platform administrator
+    _bind_platform_admin(db_session, user.id)
     db_session.flush()
 
 
@@ -315,6 +350,8 @@ def _seed_dev_admin(db_session: Session) -> None:
         select(IdentityUser).where(IdentityUser.email == _DEV_ADMIN_EMAIL)
     )
     if existing is not None:
+        # Repair the platform-admin binding for an already-seeded admin
+        _bind_platform_admin(db_session, existing.id)
         return
 
     user = IdentityUser(
@@ -349,4 +386,6 @@ def _seed_dev_admin(db_session: Session) -> None:
                     role_id=role.id,
                 )
             )
+    # Bootstrap: the seeded dev admin is also the first platform administrator
+    _bind_platform_admin(db_session, user.id)
     db_session.flush()

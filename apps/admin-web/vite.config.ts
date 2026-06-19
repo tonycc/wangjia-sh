@@ -13,7 +13,7 @@ export default defineConfig(({ mode }) => {
     plugins: [vue()],
     server: {
       host: "0.0.0.0",
-      port: 5173,
+      port: Number(env.PORT) || 5173,
       proxy: {
         "/api": {
           changeOrigin: true,

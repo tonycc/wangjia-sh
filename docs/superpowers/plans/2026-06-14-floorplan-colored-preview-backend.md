@@ -6,7 +6,7 @@
 
 **Architecture:** 复用 `control_maps.CanvasTransform`（几何 mm→像素，固定画布）同时驱动**俯视线稿渲染**和**overlay 质心计算**（同一 transform 保证图与标注对齐）；线稿喂已合并的 `WanxiangImageRenderAdapter`（参考图 + 无文字 prompt）出彩平图；存 MinIO；返回图 URL + canvas 尺寸 + 房间标注。
 
-**Tech Stack:** FastAPI、`control_maps`（CanvasTransform/RasterCanvas）、`SpatialModelBuilder`、`WanxiangImageRenderAdapter`、对象存储。spike 已验证 AI 路子（`2026-06-14-floorplan-colored-preview-stage0-spike.md`）。
+**Tech Stack:** FastAPI、`control_maps`（CanvasTransform/RasterCanvas）、`SpatialModelBuilder`、`WanxiangImageRenderAdapter`、对象存储。spike 已验证 AI 路子。
 
 **Spec:** `docs/superpowers/specs/2026-06-14-floorplan-colored-preview-design.md`
 

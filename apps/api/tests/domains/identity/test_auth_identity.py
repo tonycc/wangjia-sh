@@ -48,6 +48,7 @@ from app.domains.identity.identity_service import IdentityService
 from app.domains.identity.jwt_utils import decode_access_token, encode_access_token
 from app.domains.identity.models import (
     IdentityUser,
+    PlatformUserRole,
     RefreshToken,
     Role,
     Tenant,
@@ -109,6 +110,17 @@ def _make_tenant(
     db_session.add(t)
     db_session.flush()
     return t
+
+
+def _bind_platform_admin(db_session: Session, user_id: str) -> None:
+    """Grant the seeded platform-admin role to a user (platform-scope binding)."""
+    role = db_session.scalar(
+        select(Role).where(Role.code == "platform-admin", Role.tenant_id.is_(None))
+    )
+    db_session.add(
+        PlatformUserRole(id=str(uuid4()), identity_user_id=user_id, role_id=role.id)
+    )
+    db_session.flush()
 
 
 # ---------------------------------------------------------------------------
@@ -257,8 +269,12 @@ class TestLogin:
         assert exc.value.status_code == 403
 
     def test_login_as_platform_admin_web_returns_platform_token(
-        self, auth_service: AuthService, test_user: IdentityUser, settings: Settings
+        self, auth_service: AuthService, db_session: Session,
+        test_user: IdentityUser, settings: Settings
     ):
+        _bind_platform_admin(db_session, test_user.id)
+        db_session.commit()
+
         request = LoginRequest(
             username="test@example.com",
             password="testpass",
@@ -268,10 +284,28 @@ class TestLogin:
 
         assert response.subject.subject_scope == "platform"
         assert response.subject.tenant_id is None
+        assert "platform-admin" in response.subject.roles
+        assert "platform:tenant:manage" in response.subject.permissions
 
         claims = decode_access_token(response.access_token, settings)
         assert claims["subject_scope"] == "platform"
         assert claims["tenant_id"] is None
+
+    def test_login_platform_admin_web_without_binding_rejected(
+        self, auth_service: AuthService, test_user: IdentityUser
+    ):
+        """A tenant-only user must NOT obtain a platform token just by passing
+        client_id=platform-admin-web — platform access requires an explicit
+        platform-admin binding."""
+        request = LoginRequest(
+            username="test@example.com",
+            password="testpass",
+            client_id="platform-admin-web",
+        )
+        with pytest.raises(AuthError) as exc:
+            auth_service.login(request)
+        assert exc.value.code == "NO_PLATFORM_ACCESS"
+        assert exc.value.status_code == 403
 
     def test_login_multiple_tenants_no_selection_raises(
         self, auth_service: AuthService, db_session: Session, test_user: IdentityUser
@@ -550,6 +584,7 @@ class TestSwitchEntry:
         test_user: IdentityUser, settings: Settings,
     ):
         """Switch from supply-web back to platform-admin-web."""
+        _bind_platform_admin(db_session, test_user.id)
         session = UserSession(
             id=str(uuid4()),
             identity_user_id=test_user.id,

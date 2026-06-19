@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
-import { useRouter, useRoute } from "vue-router";
+import { useRouter } from "vue-router";
 import { useAuthStore } from "../../stores/auth";
 import { useIdentityStore } from "../../stores/identity";
 import { ApiClientError, type LoginRequest } from "../../api/client";
 
 const router = useRouter();
-const route = useRoute();
 const auth = useAuthStore();
 const identity = useIdentityStore();
 
@@ -21,13 +20,14 @@ interface TenantOption {
 
 const options = ref<TenantOption[]>([]);
 
-const clientId = (route.query.client as string) || "supply-web";
+// Tenant selection is only reached from the tenant (supply-web) login flow.
+const clientId = "supply-web";
 const username = sessionStorage.getItem("login-username") || "";
 const password = sessionStorage.getItem("login-password") || "";
 
 onMounted(async () => {
   if (!username || !password) {
-    router.replace({ name: "login", query: { client: clientId } });
+    router.replace({ name: "login" });
     return;
   }
   sessionStorage.removeItem("login-username");
@@ -47,7 +47,7 @@ onMounted(async () => {
       }
       errorMsg.value = err.message;
     }
-    router.replace({ name: "login", query: { client: clientId } });
+    router.replace({ name: "login" });
   }
 });
 
@@ -95,7 +95,7 @@ function tryParseJson(str: string): Record<string, unknown> | null {
       <el-button
         class="back-btn"
         :loading="isSubmitting"
-        @click="router.replace({ name: 'login', query: { client: clientId } })"
+        @click="router.replace({ name: 'login' })"
       >
         返回登录
       </el-button>
