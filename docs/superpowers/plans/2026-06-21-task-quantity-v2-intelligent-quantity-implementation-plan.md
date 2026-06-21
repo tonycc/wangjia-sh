@@ -62,7 +62,7 @@
 
 ## 任务 2：SU v2 协议、模型版本同步与失败重试
 
-**状态：** 进行中
+**状态：** 已完成
 
 **文件：**
 - 新增：`apps/api/app/domains/quantity/su_schemas.py`、`su_adapter.py`、`rate_limit.py`
@@ -75,7 +75,7 @@
 - [x] **步骤 4：实现同步服务**：校验 `client_id='su-plugin'`、`quantity:ingest`、tenant module；写模型版本、树与初始运营版本；创建 `QuantitySyncFailure` 记录可重试失败。
 - [x] **步骤 5：后移 SKU 匹配继承**：SKU 匹配与快照由任务 3 的运营版本创建，不在无映射数据的任务 2 伪造；任务 3 按“组件编码 + 面/部品编码 + 材料标签”实现继承。
 - [x] **步骤 6：实现路由**：新增 `POST /api/v1/su/quantities` 与重试入口；旧 `/api/v1/su/quotes` 保持到任务 5 与 quote 领域一并删除。
-- [ ] **步骤 7：验证并提交**：运行上述 pytest、`uv run ruff check app/domains/quantity tests`；提交 `git commit -m "Add SU quantity v2 ingestion"`。
+- [x] **步骤 7：验证并提交**：运行上述 pytest、`uv run ruff check app/domains/quantity tests`；提交 `git commit -m "Add SU quantity v2 ingestion"`。
 
 ## 任务 3：运营版本、SKU 匹配、价格快照与对比
 
