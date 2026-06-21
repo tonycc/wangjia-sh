@@ -1,4 +1,4 @@
-from sqlalchemy import ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import JSON, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.domains.identity.base import TenantScopedBase
@@ -25,6 +25,7 @@ class QuantityModelVersion(TenantScopedBase):
     version_no: Mapped[int] = mapped_column(Integer, nullable=False)
     model_key: Mapped[str] = mapped_column(String(128), nullable=False)
     source_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="completed", nullable=False)
 
 
@@ -130,3 +131,5 @@ class QuantitySyncFailure(TenantScopedBase):
     project_code: Mapped[str] = mapped_column(String(64), nullable=False)
     error_code: Mapped[str] = mapped_column(String(64), nullable=False)
     error_message: Mapped[str] = mapped_column(Text, nullable=False)
+    retriable: Mapped[bool] = mapped_column(default=False, nullable=False)
+    payload_json: Mapped[dict | None] = mapped_column(JSON)

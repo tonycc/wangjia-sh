@@ -17,6 +17,7 @@ from app.domains.identity.router import router as identity_router
 from app.domains.identity.seed import seed_identity
 from app.domains.leads.router import router as leads_router
 from app.domains.material.router import router as material_router
+from app.domains.quantity.router import router as quantity_router
 from app.domains.quotas.router import router as quotas_router
 from app.domains.quote.router import router as quote_router
 from app.domains.rendering.router import router as rendering_router
@@ -91,6 +92,7 @@ def create_app() -> FastAPI:
     app.include_router(styles_router)
     app.include_router(rendering_router)
     app.include_router(quote_router)
+    app.include_router(quantity_router)
     app.include_router(leads_router)
     app.include_router(app_config_router)
     app.include_router(admin_router)

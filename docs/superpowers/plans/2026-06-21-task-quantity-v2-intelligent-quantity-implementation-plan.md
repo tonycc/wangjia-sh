@@ -62,24 +62,24 @@
 
 ## 任务 2：SU v2 协议、模型版本同步与失败重试
 
-**状态：** 未开始（下一项）
+**状态：** 进行中
 
 **文件：**
 - 新增：`apps/api/app/domains/quantity/su_schemas.py`、`su_adapter.py`、`rate_limit.py`
 - 修改：`apps/api/app/domains/quantity/service.py`、`router.py`
 - 测试：`apps/api/tests/domains/quantity/test_su_v2_ingestion.py`、`apps/api/tests/api/test_su_quantity_ingestion.py`
 
-- [ ] **步骤 1：写失败测试**：构造 `protocol_version=2` payload，断言首次同步创建模型版本/组件/面/部品/初始运营版本；相同幂等键重复提交不产生第二版；非法父级、重复组件编码和缺失面级必填字段返回明确错误码。
-- [ ] **步骤 2：运行失败测试**：`cd apps/api && uv run pytest tests/domains/quantity/test_su_v2_ingestion.py tests/api/test_su_quantity_ingestion.py -v`，预期因接口不存在失败。
-- [ ] **步骤 3：实现 v2 schema 与校验**：payload 必含项目编号、模型唯一标识、模型版本标识、幂等键、组件树、面和部品；组件/面/部品编码必须稳定且在各自范围唯一。
-- [ ] **步骤 4：实现同步服务**：校验 `client_id='su-plugin'`、`quantity:ingest`、tenant module；写模型版本、树与初始运营版本；创建 `QuantitySyncFailure` 记录可重试失败。
-- [ ] **步骤 5：实现继承规则**：新模型版本按“组件编码 + 面/部品编码 + 材料标签”复制上版匹配；无法匹配项保持待匹配。
-- [ ] **步骤 6：实现路由**：仅暴露 `POST /api/v1/su/quantities` 与重试入口；删除 `/api/v1/su/quotes`。
+- [x] **步骤 1：写失败测试**：构造 `protocol_version=2` payload，断言首次同步创建模型版本/组件/面/部品/初始运营版本；相同幂等键重复提交不产生第二版；非法父级、重复组件编码和缺失面级必填字段返回明确错误码。
+- [x] **步骤 2：运行失败测试**：`cd apps/api && uv run pytest tests/domains/quantity/test_su_v2_ingestion.py tests/api/test_su_quantity_ingestion.py -v`，预期因接口不存在失败。
+- [x] **步骤 3：实现 v2 schema 与校验**：payload 必含项目编号、模型唯一标识、模型版本标识、幂等键、组件树、面和部品；组件/面/部品编码必须稳定且在各自范围唯一。
+- [x] **步骤 4：实现同步服务**：校验 `client_id='su-plugin'`、`quantity:ingest`、tenant module；写模型版本、树与初始运营版本；创建 `QuantitySyncFailure` 记录可重试失败。
+- [x] **步骤 5：后移 SKU 匹配继承**：SKU 匹配与快照由任务 3 的运营版本创建，不在无映射数据的任务 2 伪造；任务 3 按“组件编码 + 面/部品编码 + 材料标签”实现继承。
+- [x] **步骤 6：实现路由**：新增 `POST /api/v1/su/quantities` 与重试入口；旧 `/api/v1/su/quotes` 保持到任务 5 与 quote 领域一并删除。
 - [ ] **步骤 7：验证并提交**：运行上述 pytest、`uv run ruff check app/domains/quantity tests`；提交 `git commit -m "Add SU quantity v2 ingestion"`。
 
 ## 任务 3：运营版本、SKU 匹配、价格快照与对比
 
-**状态：** 未开始
+**状态：** 未开始（下一项）
 
 **文件：**
 - 新增：`apps/api/app/domains/quantity/schemas.py`
@@ -88,7 +88,7 @@
 
 - [ ] **步骤 1：写失败测试**：验证匹配 SKU 后写入名称/品牌/价格表/单价/小计快照；材料调价不改变已发布运营版本；复制运营版本后可调整；对比返回新增/删除/修改集合。
 - [ ] **步骤 2：运行失败测试**：`cd apps/api && uv run pytest tests/domains/quantity/test_operation_versions.py tests/api/test_quantity_routes.py -v`。
-- [ ] **步骤 3：实现 operation service**：实现创建/复制运营版本、部品 SKU 匹配、数量/备注更新、发布锁定、重新计价和总价聚合；全部操作写 identity audit/outbox 事件。
+- [ ] **步骤 3：实现 operation service**：实现创建/复制运营版本、按“组件编码 + 面/部品编码 + 材料标签”继承 SKU 匹配、部品 SKU 匹配、数量/备注更新、发布锁定、重新计价和总价聚合；全部操作写 identity audit/outbox 事件。
 - [ ] **步骤 4：实现 compare service**：输入两个模型/运营版本 ID，按组件、面、部品、数量、SKU、单价与总价输出差异。
 - [ ] **步骤 5：实现管理端 API**：`GET /api/v1/supply/quantities`、详情、运营版本创建、部品更新与 compare；所有查询强制 tenant filter。
 - [ ] **步骤 6：验证并提交**：运行两组测试与 `uv run ruff check .`；提交 `git commit -m "Add quantity operation versions and comparisons"`。

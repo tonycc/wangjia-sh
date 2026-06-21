@@ -50,6 +50,7 @@ def test_model_version_and_component_code_are_unique_within_model(session):
         version_no=1,
         model_key="su-model-1",
         source_version="v1",
+        idempotency_key="idem-model-1",
     )
     session.add(model)
     session.flush()
@@ -90,6 +91,7 @@ def test_operation_version_belongs_to_its_model_version(session):
         version_no=1,
         model_key="su-model-1",
         source_version="v1",
+        idempotency_key="idem-model-1",
     )
     session.add(model)
     session.flush()
