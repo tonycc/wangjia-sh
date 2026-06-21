@@ -21,7 +21,8 @@
 - `apps/api/app/domains/quantity/export.py`、`templates/quantity_*.html`：含价/不含价 Excel、PDF 渲染。
 - `apps/api/app/domains/quantity/rate_limit.py`：SU 同步限流。
 - `apps/api/app/workers/quantity_export_tasks.py`：异步导出任务。
-- `apps/api/app/db/migrations/versions/<revision>_replace_quote_with_quantity_v2.py`：删除 `quotes_*` 表并创建 `quantities_*` 表。
+- `apps/api/app/db/migrations/versions/<revision>_create_quantity_v2_tables.py`：创建 `quantities_*` 表。
+- `apps/api/app/db/migrations/versions/<revision>_drop_legacy_quote_tables.py`：在旧运行时代码删除后清除 `quotes_*` 表。
 - `apps/api/tests/domains/quantity/`、`apps/api/tests/api/test_quantity_*.py`、`apps/api/tests/workers/test_quantity_export_tasks.py`：领域、路由和任务测试。
 - `apps/admin-web/src/api/quantity.ts`、`src/stores/quantity.ts`：智能算量 API 与状态。
 - `apps/admin-web/src/views/quantity/QuantityList.vue`、`QuantityDetail.vue`、`ComponentTree.vue`、`PartTable.vue`、`MaterialSummary.vue`、`FaceTable.vue`、`VersionCompare.vue`、`ExportDialog.vue`、`SyncFailurePanel.vue`：管理端模块组件。
@@ -42,21 +43,20 @@
 - `apps/api/app/domains/quote/`、`apps/api/tests/domains/quote/`、`apps/api/tests/api/test_quote_*`、`apps/api/tests/api/test_su_quote_ingestion.py`、`apps/api/tests/workers/test_quote_export_tasks.py`、`apps/api/app/workers/quote_export_tasks.py`。
 - `apps/admin-web/src/api/quote.ts`、`src/stores/quote.ts`、`src/views/quote/`。
 
-## 任务 1：领域切换基础、权限与数据库
+## 任务 1：智能算量领域基础、权限与数据库
 
 **文件：**
-- 新增：`apps/api/app/domains/quantity/models.py`、`apps/api/app/db/migrations/versions/<revision>_replace_quote_with_quantity_v2.py`
+- 新增：`apps/api/app/domains/quantity/models.py`、`apps/api/app/db/migrations/versions/<revision>_create_quantity_v2_tables.py`
 - 修改：`apps/api/app/db/models.py`、`apps/api/app/main.py`、`apps/api/app/domains/identity/seed.py`
-- 删除：`apps/api/app/domains/quote/models.py`
 - 测试：`apps/api/tests/domains/quantity/test_quantity_models.py`
 
 - [ ] **步骤 1：写失败模型测试**：断言同租户下 `sheet.project_code` 唯一、同算量单 `model_version` 唯一、组件编码在模型版本内唯一、运营版本引用同一模型版本。
 - [ ] **步骤 2：运行失败测试**：`cd apps/api && uv run pytest tests/domains/quantity/test_quantity_models.py -v`，预期因模块不存在失败。
 - [ ] **步骤 3：实现最小 ORM**：以 `TenantScopedBase` 创建 `quantities_sheets`、`quantities_model_versions`、`quantities_components`、`quantities_faces`、`quantities_parts`、`quantities_operation_versions`、`quantities_material_snapshots`、`quantities_exports`、`quantities_sync_failures`；显式添加 tenant 复合索引和唯一约束。
-- [ ] **步骤 4：实现干净切换 migration**：先按外键逆序删除 `quotes_bom_items`、`quotes_scenes`、`quotes_imports`、`quotes_exports`、`quotes_projects` 及索引，再建 `quantities_*` 表；downgrade 做反向操作。不得删除既有 Alembic 历史脚本。
-- [ ] **步骤 5：注册领域并替换权限**：移除 quote models/router import；seed `quantity:ingest/read/write/price:read/export`，移除 `quote:*`。
+- [ ] **步骤 4：实现基础 migration**：仅创建 `quantities_*` 表及索引；downgrade 仅删除这些新表。旧 `quotes_*` 表在任务 5 的应用切换完成后删除；不得删除既有 Alembic 历史脚本。
+- [ ] **步骤 5：注册新领域并增加权限**：注册 quantity models/router；seed `quantity:ingest/read/write/price:read/export`。旧 quote router 和 `quote:*` 仅在任务 5 前临时保留，不能被新代码引用。
 - [ ] **步骤 6：验证**：运行模型测试、`uv run alembic upgrade head`、`uv run ruff check app tests/domains/quantity`。
-- [ ] **步骤 7：提交**：`git add apps/api && git commit -m "Replace quote schema with quantity v2 foundation"`。
+- [ ] **步骤 7：提交**：`git add apps/api && git commit -m "Add quantity v2 domain foundation"`。
 
 ## 任务 2：SU v2 协议、模型版本同步与失败重试
 
@@ -105,15 +105,17 @@
 
 **文件：**
 - 删除：所有 `quote` 领域、quote tests、quote worker、管理端 quote API/store/views
-- 修改：`apps/api/app/main.py`、`apps/api/app/db/models.py`、`packages/api-client/openapi.json`、`packages/api-client/src/generated/schema.d.ts`
+- 新增：`apps/api/app/db/migrations/versions/<revision>_drop_legacy_quote_tables.py`
+- 修改：`apps/api/app/main.py`、`apps/api/app/db/models.py`、`apps/api/app/domains/identity/seed.py`、`packages/api-client/openapi.json`、`packages/api-client/src/generated/schema.d.ts`
 - 测试：`apps/api/tests/api/test_openapi_quantity_contract.py`
 
 - [ ] **步骤 1：写失败契约测试**：断言 OpenAPI 包含 `/api/v1/su/quantities` 与 `/api/v1/supply/quantities`，不包含 `/api/v1/su/quotes`、`/api/v1/supply/quotes` 或 `QuoteProject` schema。
 - [ ] **步骤 2：运行失败测试**：`cd apps/api && uv run pytest tests/api/test_openapi_quantity_contract.py -v`。
-- [ ] **步骤 3：删除旧实现引用**：删除 quote package、worker、测试和 router/model 注册；确保没有运行时 `quote:`、`/quotes` 或 `Quote*` 引用。
-- [ ] **步骤 4：导出并生成**：运行 `cd apps/api && uv run python scripts/export_openapi.py`，然后 `npm --workspace packages/api-client run generate`；不得手改生成文件。
-- [ ] **步骤 5：验证**：运行 OpenAPI 契约测试、`npm --workspace packages/api-client run typecheck`、`npm run check:openapi-drift`。
-- [ ] **步骤 6：提交**：`git commit -m "Remove legacy quote protocol and client types"`。
+- [ ] **步骤 3：删除旧实现引用**：删除 quote package、worker、测试和 router/model 注册，并从 seed 移除 `quote:*`；确保没有运行时 `quote:`、`/quotes` 或 `Quote*` 引用。
+- [ ] **步骤 4：实现清理 migration**：按外键逆序删除 `quotes_bom_items`、`quotes_scenes`、`quotes_imports`、`quotes_exports`、`quotes_projects` 及索引；downgrade 重建旧表定义仅用于迁移回退。
+- [ ] **步骤 5：导出并生成**：运行 `cd apps/api && uv run python scripts/export_openapi.py`，然后 `npm --workspace packages/api-client run generate`；不得手改生成文件。
+- [ ] **步骤 6：验证**：运行 OpenAPI 契约测试、`npm --workspace packages/api-client run typecheck`、`npm run check:openapi-drift`。
+- [ ] **步骤 7：提交**：`git commit -m "Remove legacy quote protocol and client types"`。
 
 ## 任务 6：管理端智能算量数据层与一级导航
 
