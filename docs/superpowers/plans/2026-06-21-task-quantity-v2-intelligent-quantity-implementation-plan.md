@@ -45,7 +45,7 @@
 
 ## 任务 1：智能算量领域基础、权限与数据库
 
-**状态：** 进行中
+**状态：** 已完成
 
 **文件：**
 - 新增：`apps/api/app/domains/quantity/models.py`、`apps/api/app/db/migrations/versions/<revision>_create_quantity_v2_tables.py`
@@ -58,11 +58,11 @@
 - [x] **步骤 4：实现基础 migration**：仅创建 `quantities_*` 表及索引；downgrade 仅删除这些新表。旧 `quotes_*` 表在任务 5 的应用切换完成后删除；不得删除既有 Alembic 历史脚本。
 - [x] **步骤 5：注册新领域 models 并增加权限**：注册 quantity models；seed `quantity:ingest/read/write/price:read/export`。quantity router 在任务 2 的 SU 接入时注册；旧 quote router 和 `quote:*` 仅在任务 5 前临时保留，不能被新代码引用。
 - [x] **步骤 6：验证**：运行模型测试、`uv run alembic upgrade head`、`uv run ruff check app tests/domains/quantity`。
-- [ ] **步骤 7：提交**：`git add apps/api && git commit -m "Add quantity v2 domain foundation"`。
+- [x] **步骤 7：提交**：`git add apps/api && git commit -m "Add quantity v2 domain foundation"`。
 
 ## 任务 2：SU v2 协议、模型版本同步与失败重试
 
-**状态：** 未开始
+**状态：** 未开始（下一项）
 
 **文件：**
 - 新增：`apps/api/app/domains/quantity/su_schemas.py`、`su_adapter.py`、`rate_limit.py`
