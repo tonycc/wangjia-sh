@@ -129,6 +129,39 @@ const checks = [
     ],
   },
   {
+    file: "src/router.ts",
+    required: [
+      "path: \"projects\"",
+      "projects/:id",
+      "项目管理",
+    ],
+  },
+  {
+    file: "src/layouts/SupplyLayout.vue",
+    required: [
+      "项目管理",
+      "/supply/projects",
+    ],
+  },
+  {
+    file: "src/views/projects/ProjectList.vue",
+    required: [
+      "新建项目",
+      "项目编号",
+      "项目名称",
+      "本期为模拟编号",
+      "已更新本次会话中的项目数据",
+    ],
+  },
+  {
+    file: "src/views/projects/ProjectDetail.vue",
+    required: [
+      "项目基础信息",
+      "SU 建模说明",
+      "SketchUp",
+    ],
+  },
+  {
     file: "src/api/quote.ts",
     required: [
       "MapSkuRequest",

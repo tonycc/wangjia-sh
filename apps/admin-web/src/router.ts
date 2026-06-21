@@ -61,6 +61,17 @@ const router = createRouter({
           meta: { permission: "quote:read" },
         },
         {
+          path: "projects",
+          component: () => import("./views/projects/ProjectList.vue"),
+          meta: { title: "项目管理", permission: "quote:read" },
+        },
+        {
+          path: "projects/:id",
+          component: () => import("./views/projects/ProjectDetail.vue"),
+          props: (route) => ({ projectId: route.params.id }),
+          meta: { title: "项目详情", permission: "quote:read" },
+        },
+        {
           path: "quote/:id",
           component: () => import("./views/quote/QuoteDetail.vue"),
           meta: { permission: "quote:read" },

@@ -1,7 +1,7 @@
 # 项目管理前端设计
 
 **日期：** 2026-06-21  
-**状态：** 已确认，待实施计划  
+**状态：** 已实施（前端 mock 模式）
 **范围：** `apps/admin-web` 的项目管理模块；本期只实现前端业务逻辑，不新增后端 API、数据库结构或 API 契约。
 
 ## 1. 背景与目标
@@ -137,4 +137,3 @@ ProjectRepository（统一接口）
 - 自动编号规则、跨日重置和同日流水递增。
 - 新建、必填校验、编辑及项目编号只读。
 - `npm run typecheck:admin`、`npm run lint:admin` 和 `npm --workspace apps/admin-web run validate:ui`。
-
