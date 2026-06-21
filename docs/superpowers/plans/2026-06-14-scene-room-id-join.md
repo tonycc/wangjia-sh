@@ -1,6 +1,8 @@
 # scene↔房间 room-id 关联 实现计划
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax.
+
+状态: 已完成
 
 **Goal:** 用稳定的 structure-room-id 把 `RenderScene` 关联到几何房间，取代不可靠的 `room_type` 字符串匹配 + 无条件 `rooms[0]` 回退（多房间会画错房间）。
 
@@ -32,7 +34,7 @@
 
 **Files:** Modify `app/db/models.py`、`tests/domains/test_render_job_creation.py`；Create migration.
 
-- [ ] **Step 1: 写失败测试** — 在 `apps/api/tests/domains/test_render_job_creation.py` 末尾追加（确认 scene 能持久化该列）：
+- [x] **Step 1: 写失败测试** — 在 `apps/api/tests/domains/test_render_job_creation.py` 末尾追加（确认 scene 能持久化该列）：
 
 ```python
 def test_render_scene_persists_structure_room_id(db_session) -> None:
@@ -59,16 +61,16 @@ def test_render_scene_persists_structure_room_id(db_session) -> None:
 
 > 注：该测试文件已有 `db_session` fixture（内存 sqlite，由 `Base.metadata.create_all` 建表，会自动含新列）。若 `RenderJob` 的必填字段与上面不符，按该文件已有的建 job 方式调整字段，关键是断言 `scene.structure_room_id`。
 
-- [ ] **Step 2: 跑测试确认失败** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains/test_render_job_creation.py::test_render_scene_persists_structure_room_id -v`（`structure_room_id` 不是有效字段 → TypeError）
+- [x] **Step 2: 跑测试确认失败** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains/test_render_job_creation.py::test_render_scene_persists_structure_room_id -v`（`structure_room_id` 不是有效字段 → TypeError）
 
-- [ ] **Step 3: 加列** — 在 `app/db/models.py` 的 `RenderScene` 类，`room_type` 行之后插入：
+- [x] **Step 3: 加列** — 在 `app/db/models.py` 的 `RenderScene` 类，`room_type` 行之后插入：
 
 ```python
     room_type: Mapped[str] = mapped_column(String(64), nullable=False)
     structure_room_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
 ```
 
-- [ ] **Step 4: 建 migration** — 创建 `app/db/migrations/versions/260614_add_scene_structure_room_id.py`：
+- [x] **Step 4: 建 migration** — 创建 `app/db/migrations/versions/260614_add_scene_structure_room_id.py`：
 
 ```python
 """add structure_room_id to render_scenes
@@ -100,7 +102,7 @@ def downgrade() -> None:
     op.drop_column("render_scenes", "structure_room_id")
 ```
 
-- [ ] **Step 5: 跑测试确认通过 + migration 链正确**
+- [x] **Step 5: 跑测试确认通过 + migration 链正确**
 
 ```bash
 uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains/test_render_job_creation.py -v
@@ -108,7 +110,7 @@ uv run --directory /Users/max/projects/wangjia-sh/apps/api alembic heads
 ```
 Expected: 测试 PASS；`alembic heads` 显示单一 head `260614_scene_room_id`（无多头）。
 
-- [ ] **Step 6: ruff + 提交**
+- [x] **Step 6: ruff + 提交**
 
 ```bash
 cd /Users/max/projects/wangjia-sh/apps/api && uv run ruff check app/db/models.py app/db/migrations/versions/260614_add_scene_structure_room_id.py tests/domains/test_render_job_creation.py
@@ -123,7 +125,7 @@ git commit -m "feat(render): persist structure_room_id on render scenes"
 
 **Files:** Modify `app/domains/rendering/control_maps.py`；Test `tests/domains/test_control_maps.py`
 
-- [ ] **Step 1: 写失败测试** — 在 `apps/api/tests/domains/test_control_maps.py` 末尾追加：
+- [x] **Step 1: 写失败测试** — 在 `apps/api/tests/domains/test_control_maps.py` 末尾追加：
 
 ```python
 def test_select_target_room_prefers_id_then_type_then_single() -> None:
@@ -150,9 +152,9 @@ def test_select_target_room_prefers_id_then_type_then_single() -> None:
     assert select_target_room([], "A", "x") is None
 ```
 
-- [ ] **Step 2: 跑测试确认失败** — `... pytest tests/domains/test_control_maps.py::test_select_target_room_prefers_id_then_type_then_single -v`
+- [x] **Step 2: 跑测试确认失败** — `... pytest tests/domains/test_control_maps.py::test_select_target_room_prefers_id_then_type_then_single -v`
 
-- [ ] **Step 3: 实现** — 在 `app/domains/rendering/control_maps.py` 中，紧跟 `RoomGeometry` 的 dataclass 定义之后（在 `WallGeometry` 之前，或文件靠后处只要在 `RoomGeometry` 之后皆可）追加：
+- [x] **Step 3: 实现** — 在 `app/domains/rendering/control_maps.py` 中，紧跟 `RoomGeometry` 的 dataclass 定义之后（在 `WallGeometry` 之前，或文件靠后处只要在 `RoomGeometry` 之后皆可）追加：
 
 ```python
 def _normalize_room_label(value: str) -> str:
@@ -185,9 +187,9 @@ def select_target_room(
 
 > 放置位置要求：必须在 `RoomGeometry` 定义之后（引用了它）。放文件末尾亦可。
 
-- [ ] **Step 4: 跑测试确认通过** — `... pytest tests/domains/test_control_maps.py -v`
+- [x] **Step 4: 跑测试确认通过** — `... pytest tests/domains/test_control_maps.py -v`
 
-- [ ] **Step 5: ruff + 提交**
+- [x] **Step 5: ruff + 提交**
 
 ```bash
 cd /Users/max/projects/wangjia-sh/apps/api && uv run ruff check app/domains/rendering/control_maps.py tests/domains/test_control_maps.py
@@ -202,7 +204,7 @@ git commit -m "feat(render): add shared select_target_room (id-first room select
 
 **Files:** Modify `app/domains/rendering/service.py`；Test `tests/domains/test_render_job_creation.py`
 
-- [ ] **Step 1: 写失败测试** — 在 `tests/domains/test_render_job_creation.py` 末尾追加（用 mock 户型创建任务，断言 scene 存了非空 structure_room_id "843"）：
+- [x] **Step 1: 写失败测试** — 在 `tests/domains/test_render_job_creation.py` 末尾追加（用 mock 户型创建任务，断言 scene 存了非空 structure_room_id "843"）：
 
 ```python
 def test_create_render_job_stores_structure_room_id_from_mock(db_session) -> None:
@@ -239,9 +241,9 @@ def test_create_render_job_stores_structure_room_id_from_mock(db_session) -> Non
     assert all(s.structure_room_id == "843" for s in scenes)
 ```
 
-- [ ] **Step 2: 跑测试确认失败** — `... pytest tests/domains/test_render_job_creation.py::test_create_render_job_stores_structure_room_id_from_mock -v`（当前 scene 的 structure_room_id 为 None）
+- [x] **Step 2: 跑测试确认失败** — `... pytest tests/domains/test_render_job_creation.py::test_create_render_job_stores_structure_room_id_from_mock -v`（当前 scene 的 structure_room_id 为 None）
 
-- [ ] **Step 3: 改 service**：
+- [x] **Step 3: 改 service**：
 
 (a) 在文件顶部常量区（`FALLBACK_RENDER_SCENE_ROOM_TYPE = "空间 1"` 附近）确认存在该常量（已存在，无需新增）。
 
@@ -318,9 +320,9 @@ def test_create_render_job_stores_structure_room_id_from_mock(db_session) -> Non
         )
 ```
 
-- [ ] **Step 4: 跑测试确认通过** — `... pytest tests/domains/test_render_job_creation.py -v`（含原有创建测试不回归）
+- [x] **Step 4: 跑测试确认通过** — `... pytest tests/domains/test_render_job_creation.py -v`（含原有创建测试不回归）
 
-- [ ] **Step 5: ruff + 提交**
+- [x] **Step 5: ruff + 提交**
 
 ```bash
 cd /Users/max/projects/wangjia-sh/apps/api && uv run ruff check app/domains/rendering/service.py tests/domains/test_render_job_creation.py
@@ -335,7 +337,7 @@ git commit -m "feat(render): store structure_room_id on scenes at creation"
 
 **Files:** Modify `app/domains/rendering/perspective.py`；Test `tests/domains/test_perspective.py`
 
-- [ ] **Step 1: 写失败测试** — 在 `tests/domains/test_perspective.py` 末尾追加（双房间，按 id 取各自房间 → 不同几何）：
+- [x] **Step 1: 写失败测试** — 在 `tests/domains/test_perspective.py` 末尾追加（双房间，按 id 取各自房间 → 不同几何）：
 
 ```python
 def test_build_room_edges_selects_room_by_id() -> None:
@@ -356,9 +358,9 @@ def test_build_room_edges_selects_room_by_id() -> None:
     assert round(max_x_b, 1) == 6.0   # room B is 6m wide
 ```
 
-- [ ] **Step 2: 跑测试确认失败** — `... pytest tests/domains/test_perspective.py::test_build_room_edges_selects_room_by_id -v`（`build_room_edges` 无 `room_id` 参数）
+- [x] **Step 2: 跑测试确认失败** — `... pytest tests/domains/test_perspective.py::test_build_room_edges_selects_room_by_id -v`（`build_room_edges` 无 `room_id` 参数）
 
-- [ ] **Step 3: 改 perspective**：
+- [x] **Step 3: 改 perspective**：
 
 (a) 顶部 import 加入 `select_target_room`（与现有 control_maps import 合并）：当前是 `from app.domains.rendering.control_maps import Point2D, RasterCanvas, RoomGeometry, SpatialModel`，改为加上 `select_target_room`：
 ```python
@@ -406,9 +408,9 @@ def render_room_wireframe(
     return canvas.to_png()
 ```
 
-- [ ] **Step 4: 跑测试确认通过** — `... pytest tests/domains/test_perspective.py -v`（新测试 + 原有测试全过；原有 `test_build_room_edges_unknown_room_type_falls_back_to_first_room` 仍成立——单房间无 id 时 select_target_room 回退该房间）
+- [x] **Step 4: 跑测试确认通过** — `... pytest tests/domains/test_perspective.py -v`（新测试 + 原有测试全过；原有 `test_build_room_edges_unknown_room_type_falls_back_to_first_room` 仍成立——单房间无 id 时 select_target_room 回退该房间）
 
-- [ ] **Step 5: ruff + 提交**
+- [x] **Step 5: ruff + 提交**
 
 ```bash
 cd /Users/max/projects/wangjia-sh/apps/api && uv run ruff check app/domains/rendering/perspective.py tests/domains/test_perspective.py
@@ -423,7 +425,7 @@ git commit -m "feat(render): select wireframe room by stable id via shared selec
 
 **Files:** Modify `app/domains/rendering/prompt.py`；Test `tests/domains/test_render_prompt.py`
 
-- [ ] **Step 1: 写失败测试** — 在 `tests/domains/test_render_prompt.py` 末尾追加（双房间，按 id 取 B 的尺寸）：
+- [x] **Step 1: 写失败测试** — 在 `tests/domains/test_render_prompt.py` 末尾追加（双房间，按 id 取 B 的尺寸）：
 
 ```python
 def test_prompt_geometry_selects_room_by_id() -> None:
@@ -446,9 +448,9 @@ def test_prompt_geometry_selects_room_by_id() -> None:
     assert "面积约24㎡" in result.prompt
 ```
 
-- [ ] **Step 2: 跑测试确认失败** — `... pytest tests/domains/test_render_prompt.py::test_prompt_geometry_selects_room_by_id -v`（`build` 无 `room_id`）
+- [x] **Step 2: 跑测试确认失败** — `... pytest tests/domains/test_render_prompt.py::test_prompt_geometry_selects_room_by_id -v`（`build` 无 `room_id`）
 
-- [ ] **Step 3: 改 prompt**：
+- [x] **Step 3: 改 prompt**：
 
 (a) 顶部 import 加 `select_target_room`：当前 `from app.domains.rendering.control_maps import SpatialModel`，改为：
 ```python
@@ -482,9 +484,9 @@ from app.domains.rendering.control_maps import SpatialModel, select_target_room
 ```
 并把 `build` 中调用 `geometry = self._geometry_sentence(model, room_type)` 改为 `geometry = self._geometry_sentence(model, room_type, room_id)`。
 
-- [ ] **Step 4: 跑测试确认通过** — `... pytest tests/domains/test_render_prompt.py -v`（新测试 + 原有全过；原有按 name 匹配「主卧」的测试仍成立——select_target_room 含 name 匹配）
+- [x] **Step 4: 跑测试确认通过** — `... pytest tests/domains/test_render_prompt.py -v`（新测试 + 原有全过；原有按 name 匹配「主卧」的测试仍成立——select_target_room 含 name 匹配）
 
-- [ ] **Step 5: ruff + 提交**
+- [x] **Step 5: ruff + 提交**
 
 ```bash
 cd /Users/max/projects/wangjia-sh/apps/api && uv run ruff check app/domains/rendering/prompt.py tests/domains/test_render_prompt.py
@@ -499,7 +501,7 @@ git commit -m "feat(render): prompt geometry selects room by stable id"
 
 **Files:** Modify `app/domains/rendering/pipeline.py`；Test `tests/workers/test_render_pipeline.py`
 
-- [ ] **Step 1: 写失败测试** — 在 `tests/workers/test_render_pipeline.py` 末尾追加（两个 scene 各带 structure_room_id，断言各自请求里的 prompt 含各自房间尺寸；用 CapturingRenderer 抓 request）：
+- [x] **Step 1: 写失败测试** — 在 `tests/workers/test_render_pipeline.py` 末尾追加（两个 scene 各带 structure_room_id，断言各自请求里的 prompt 含各自房间尺寸；用 CapturingRenderer 抓 request）：
 
 ```python
 def test_render_pipeline_conditions_each_scene_on_its_own_room(
@@ -559,9 +561,9 @@ def test_render_pipeline_conditions_each_scene_on_its_own_room(
 
 > 注：`create_render_job` 测试辅助函数已存在于该文件；`select`/`uuid4`/`RenderSceneStatus`/`db_models` 等已在文件顶部导入。
 
-- [ ] **Step 2: 跑测试确认失败** — `... pytest tests/workers/test_render_pipeline.py::test_render_pipeline_conditions_each_scene_on_its_own_room -v`（pipeline 还没把 room_id 传下去 → 两个 scene 都按 room_type 走，回退/匹配不到各自房间）
+- [x] **Step 2: 跑测试确认失败** — `... pytest tests/workers/test_render_pipeline.py::test_render_pipeline_conditions_each_scene_on_its_own_room -v`（pipeline 还没把 room_id 传下去 → 两个 scene 都按 room_type 走，回退/匹配不到各自房间）
 
-- [ ] **Step 3: 改 pipeline `_render_scenes`** — 把生成线框与构造 prompt 的两处调用加上 `room_id=scene.structure_room_id`：
+- [x] **Step 3: 改 pipeline `_render_scenes`** — 把生成线框与构造 prompt 的两处调用加上 `room_id=scene.structure_room_id`：
 
 把：
 ```python
@@ -604,9 +606,9 @@ def test_render_pipeline_conditions_each_scene_on_its_own_room(
                 )
 ```
 
-- [ ] **Step 4: 跑测试确认通过** — `... pytest tests/workers/test_render_pipeline.py -v`（整文件通过）
+- [x] **Step 4: 跑测试确认通过** — `... pytest tests/workers/test_render_pipeline.py -v`（整文件通过）
 
-- [ ] **Step 5: ruff + 提交**
+- [x] **Step 5: ruff + 提交**
 
 ```bash
 cd /Users/max/projects/wangjia-sh/apps/api && uv run ruff check app/domains/rendering/pipeline.py tests/workers/test_render_pipeline.py
@@ -621,14 +623,14 @@ git commit -m "feat(render): pipeline binds each scene to its own room via struc
 
 **Files:** 无
 
-- [ ] **Step 1: 全量 + ruff**
+- [x] **Step 1: 全量 + ruff**
 
 ```bash
 cd /Users/max/projects/wangjia-sh/apps/api && uv run pytest -q && uv run ruff check app/domains/rendering app/db/models.py tests/domains tests/workers/test_render_pipeline.py
 ```
 Expected: 全部 PASS；ruff 干净。
 
-- [ ] **Step 2: 真实 E2E（手动）** — 重启 worker，提交渲染，确认控制图非空、效果图忠实（单房间）。
+- [x] **Step 2: 真实 E2E（手动）** — 重启 worker，提交渲染，确认控制图非空、效果图忠实（单房间）。
 
 ## Self-Review 记录
 - **Spec 覆盖**：列+migration(T1)、select_target_room(T2)、service 存 id+对齐(T3)、perspective(T4)、prompt(T5)、pipeline(T6)、验证(T7)。

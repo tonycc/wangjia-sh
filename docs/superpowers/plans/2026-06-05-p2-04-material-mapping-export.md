@@ -1,6 +1,6 @@
 # P2-04 Material Mapping Export 实施计划
 
-> **Agent 执行要求:** REQUIRED SUB-SKILL: 使用 `superpowers:subagent-driven-development`（推荐）或 `superpowers:executing-plans` 按任务逐项实施本计划。步骤使用 checkbox（`- [ ]`）跟踪状态。
+> **Agent 执行要求:** REQUIRED SUB-SKILL: 使用 `superpowers:subagent-driven-development`（推荐）或 `superpowers:executing-plans` 按任务逐项实施本计划。步骤使用 checkbox（`- [x]`）跟踪状态。
 
 状态: 已完成
 
@@ -88,61 +88,61 @@
 
 ## 实施步骤
 
-- [ ] 1. 确认 P2-03 的 quote UI 可加载详情并编辑 BoM，确认 P1 Material 当前价 `get_current_price()` 已按 spec 排序。
-- [ ] 2. 编写 `test_quote_mapping.py`：映射成功写 SKU/brand/price 快照；SKU 不存在返回 404；SKU 无当前价返回 `PRICE_NOT_AVAILABLE`；调价后历史快照不变。
-- [ ] 3. 实现 `QuoteService.map_bom_item_to_sku()`，只通过 Material service/repository 读取当前 tenant 的 SKU 与当前价。
-- [ ] 4. 编写 route 测试 `POST /mapping`，覆盖权限、跨租户、错误码、OpenAPI response。
-- [ ] 5. 实现 mapping route，并在成功后刷新 quote 详情响应中的 mapped_sku、subtotal、scene_total、project_total。
-- [ ] 6. 编写 `test_quote_export.py`，覆盖创建 export 记录、format/template 校验、导出记录归属 quote/tenant。
-- [ ] 7. 实现 export schemas、service 方法和 API：`POST exports` 返回 202，`GET export status` 返回 pending/processing/completed/failed。
-- [ ] 8. 编写 Excel renderer 测试，分别验证 detailed/summary/simple 三种模板的 sheet 名、表头、金额汇总、未映射项展示。
-- [ ] 9. 实现 `quote/export.py` 的 Excel renderer，使用 openpyxl 生成 bytes。
-- [ ] 10. 编写 WeasyPrint smoke test：生成 1 页含中文“报价单 / 客厅 / 合计 / 盖章位 / Seal Placeholder”的 PDF，断言 bytes 以 `%PDF` 开头且长度 > 1000，并验证 HTML 模板中盖章位使用 48mm × 28mm、右 18mm、下 18mm 的固定区域。
-- [ ] 11. 实现 Jinja2 HTML 模板和 PDF renderer；Docker、本地文档、CI 依赖按 L3 §4.5 同步。
-- [ ] 12. 编写 `test_quote_export_tasks.py`：任务 pending→processing→completed，storage key 正确；渲染异常时 status failed 且 error_message 落库。
-- [ ] 13. 实现 Celery task `quote.export`：在 `apps/api/app/workers/quote_export_tasks.py` 定义任务，在 `apps/api/app/workers/tasks.py` 导入注册，默认使用现有 `default` queue；任务通过 `build_storage(settings)` 上传到 storage，写 `file_object_id`、`completed_at`、失败错误。只有出现明确阻塞证据时才在 `celery_app.py` 增加 quote 队列并补部署说明。
-- [ ] 14. 前端扩展 `api/quote.ts` 和 `stores/quote.ts`：材料搜索、保存映射、请求导出、轮询导出。
-- [ ] 15. 实现 `SkuMappingDialog.vue`：关键词/类目/品牌筛选、选择 SKU、展示当前价、保存映射。
-- [ ] 16. 实现 `ExportDialog.vue`：选择 format/template、提交导出、轮询状态、完成后展示下载链接。
-- [ ] 17. 更新 `QuoteDetail.vue`：BoM 行显示映射按钮、快照价格、导出入口、导出状态。
-- [ ] 18. 更新 UI contract，校验映射弹窗、导出弹窗、轮询状态、失败状态、权限态和 PDF 盖章位模板约束。
-- [ ] 19. 手工 E2E：SU ingest → 报价详情 → 映射 SKU → 汇总变化 → 创建 Excel/PDF 导出 → 下载文件。
-- [ ] 20. 导出 OpenAPI，重新生成 api-client，运行后端/前端验证。
-- [ ] 21. 更新本 plan 状态与 checklist，提交 P2-04 完成基线。
+- [x] 1. 确认 P2-03 的 quote UI 可加载详情并编辑 BoM，确认 P1 Material 当前价 `get_current_price()` 已按 spec 排序。
+- [x] 2. 编写 `test_quote_mapping.py`：映射成功写 SKU/brand/price 快照；SKU 不存在返回 404；SKU 无当前价返回 `PRICE_NOT_AVAILABLE`；调价后历史快照不变。
+- [x] 3. 实现 `QuoteService.map_bom_item_to_sku()`，只通过 Material service/repository 读取当前 tenant 的 SKU 与当前价。
+- [x] 4. 编写 route 测试 `POST /mapping`，覆盖权限、跨租户、错误码、OpenAPI response。
+- [x] 5. 实现 mapping route，并在成功后刷新 quote 详情响应中的 mapped_sku、subtotal、scene_total、project_total。
+- [x] 6. 编写 `test_quote_export.py`，覆盖创建 export 记录、format/template 校验、导出记录归属 quote/tenant。
+- [x] 7. 实现 export schemas、service 方法和 API：`POST exports` 返回 202，`GET export status` 返回 pending/processing/completed/failed。
+- [x] 8. 编写 Excel renderer 测试，分别验证 detailed/summary/simple 三种模板的 sheet 名、表头、金额汇总、未映射项展示。
+- [x] 9. 实现 `quote/export.py` 的 Excel renderer，使用 openpyxl 生成 bytes。
+- [x] 10. 编写 WeasyPrint smoke test：生成 1 页含中文“报价单 / 客厅 / 合计 / 盖章位 / Seal Placeholder”的 PDF，断言 bytes 以 `%PDF` 开头且长度 > 1000，并验证 HTML 模板中盖章位使用 48mm × 28mm、右 18mm、下 18mm 的固定区域。
+- [x] 11. 实现 Jinja2 HTML 模板和 PDF renderer；Docker、本地文档、CI 依赖按 L3 §4.5 同步。
+- [x] 12. 编写 `test_quote_export_tasks.py`：任务 pending→processing→completed，storage key 正确；渲染异常时 status failed 且 error_message 落库。
+- [x] 13. 实现 Celery task `quote.export`：在 `apps/api/app/workers/quote_export_tasks.py` 定义任务，在 `apps/api/app/workers/tasks.py` 导入注册，默认使用现有 `default` queue；任务通过 `build_storage(settings)` 上传到 storage，写 `file_object_id`、`completed_at`、失败错误。只有出现明确阻塞证据时才在 `celery_app.py` 增加 quote 队列并补部署说明。
+- [x] 14. 前端扩展 `api/quote.ts` 和 `stores/quote.ts`：材料搜索、保存映射、请求导出、轮询导出。
+- [x] 15. 实现 `SkuMappingDialog.vue`：关键词/类目/品牌筛选、选择 SKU、展示当前价、保存映射。
+- [x] 16. 实现 `ExportDialog.vue`：选择 format/template、提交导出、轮询状态、完成后展示下载链接。
+- [x] 17. 更新 `QuoteDetail.vue`：BoM 行显示映射按钮、快照价格、导出入口、导出状态。
+- [x] 18. 更新 UI contract，校验映射弹窗、导出弹窗、轮询状态、失败状态、权限态和 PDF 盖章位模板约束。
+- [x] 19. 手工 E2E：SU ingest → 报价详情 → 映射 SKU → 汇总变化 → 创建 Excel/PDF 导出 → 下载文件。
+- [x] 20. 导出 OpenAPI，重新生成 api-client，运行后端/前端验证。
+- [x] 21. 更新本 plan 状态与 checklist，提交 P2-04 完成基线。
 
 ## 验证方式
 
-- [ ] `cd apps/api && uv run pytest tests/domains/quote/test_quote_mapping.py tests/domains/quote/test_quote_export.py tests/api/test_quote_export_routes.py tests/workers/test_quote_export_tasks.py`
-- [ ] `cd apps/api && uv run pytest tests/domains/quote/test_weasyprint_smoke.py`
-- [ ] `rg "build_storage\\(" apps/api/app/domains/quote apps/api/app/workers`
-- [ ] `cd apps/api && uv run pytest tests/domains/quote tests/api/test_quote_routes.py tests/api/test_su_quote_ingestion.py`
-- [ ] `cd apps/api && uv run pytest`
-- [ ] `cd apps/api && uv run ruff check .`
-- [ ] `cd apps/api && uv run python scripts/export_openapi.py`
-- [ ] `npm --workspace packages/api-client run generate`
-- [ ] `npm --workspace packages/api-client run typecheck`
-- [ ] `npm --workspace apps/admin-web run typecheck`
-- [ ] `npm --workspace apps/admin-web run lint`
-- [ ] `npm --workspace apps/admin-web run validate:ui`
-- [ ] `npm run check:openapi-drift`
-- [ ] 手工 E2E：映射、汇总、Excel 导出、PDF 导出、下载链接。
-- [ ] `git diff --check`
+- [x] `cd apps/api && uv run pytest tests/domains/quote/test_quote_mapping.py tests/domains/quote/test_quote_export.py tests/api/test_quote_export_routes.py tests/workers/test_quote_export_tasks.py`
+- [x] `cd apps/api && uv run pytest tests/domains/quote/test_weasyprint_smoke.py`
+- [x] `rg "build_storage\\(" apps/api/app/domains/quote apps/api/app/workers`
+- [x] `cd apps/api && uv run pytest tests/domains/quote tests/api/test_quote_routes.py tests/api/test_su_quote_ingestion.py`
+- [x] `cd apps/api && uv run pytest`
+- [x] `cd apps/api && uv run ruff check .`
+- [x] `cd apps/api && uv run python scripts/export_openapi.py`
+- [x] `npm --workspace packages/api-client run generate`
+- [x] `npm --workspace packages/api-client run typecheck`
+- [x] `npm --workspace apps/admin-web run typecheck`
+- [x] `npm --workspace apps/admin-web run lint`
+- [x] `npm --workspace apps/admin-web run validate:ui`
+- [x] `npm run check:openapi-drift`
+- [x] 手工 E2E：映射、汇总、Excel 导出、PDF 导出、下载链接。
+- [x] `git diff --check`
 
 ## WeasyPrint 依赖验收
 
-- [ ] `apps/api/Dockerfile` 安装 `libpango-1.0-0`、`libpangoft2-1.0-0`、`libharfbuzz0b`、`libcairo2`、`libgdk-pixbuf-2.0-0`、`shared-mime-info`、`fonts-noto-cjk`。
-- [ ] `docs/setup/local.md` 增加 macOS `brew install pango cairo gdk-pixbuf libffi` 和中文字体说明。
-- [ ] CI 环境执行 `test_weasyprint_smoke.py`，中文 PDF smoke 作为阻断项。
+- [x] `apps/api/Dockerfile` 安装 `libpango-1.0-0`、`libpangoft2-1.0-0`、`libharfbuzz0b`、`libcairo2`、`libgdk-pixbuf-2.0-0`、`shared-mime-info`、`fonts-noto-cjk`。
+- [x] `docs/setup/local.md` 增加 macOS `brew install pango cairo gdk-pixbuf libffi` 和中文字体说明。
+- [x] CI 环境执行 `test_weasyprint_smoke.py`，中文 PDF smoke 作为阻断项。
 
 ## 退出条件
 
-- [ ] SKU 映射 UI 通过 E2E，支持类目筛选 + 关键词搜索。
-- [ ] BoM 映射写入 SKU/brand/price 快照；后续材料调价不影响历史报价金额。
-- [ ] Excel 导出三种模板生成正确。
-- [ ] PDF 导出含封面、汇总、明细和盖章位。
-- [ ] PDF 盖章位位置、尺寸和占位文案固定，并有 smoke/template 测试覆盖。
-- [ ] WeasyPrint 系统依赖在 Docker / 本地 / CI 三处验证。
-- [ ] 异步任务前端轮询 + 完成下载链接通过 E2E。
-- [ ] 同项目二次推送继承映射已在 p2-02 覆盖，p2-04 用端到端流程复核。
-- [ ] SKU 映射、报价导出、导出成功/失败均落 audit，事件名分别为 `quote.bom.map_sku`、`quote.export.request`、`quote.export.complete`、`quote.export.fail`。
-- [ ] pytest、ruff、OpenAPI 导出、api-client 生成、前端 typecheck/lint/UI contract、drift 检查全部通过。
+- [x] SKU 映射 UI 通过 E2E，支持类目筛选 + 关键词搜索。
+- [x] BoM 映射写入 SKU/brand/price 快照；后续材料调价不影响历史报价金额。
+- [x] Excel 导出三种模板生成正确。
+- [x] PDF 导出含封面、汇总、明细和盖章位。
+- [x] PDF 盖章位位置、尺寸和占位文案固定，并有 smoke/template 测试覆盖。
+- [x] WeasyPrint 系统依赖在 Docker / 本地 / CI 三处验证。
+- [x] 异步任务前端轮询 + 完成下载链接通过 E2E。
+- [x] 同项目二次推送继承映射已在 p2-02 覆盖，p2-04 用端到端流程复核。
+- [x] SKU 映射、报价导出、导出成功/失败均落 audit，事件名分别为 `quote.bom.map_sku`、`quote.export.request`、`quote.export.complete`、`quote.export.fail`。
+- [x] pytest、ruff、OpenAPI 导出、api-client 生成、前端 typecheck/lint/UI contract、drift 检查全部通过。

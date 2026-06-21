@@ -1,6 +1,6 @@
 # P0-04 租户角色管理 UI 实施计划
 
-> **Agent 执行要求:** REQUIRED SUB-SKILL: 使用 `superpowers:subagent-driven-development`(推荐)或 `superpowers:executing-plans` 按任务逐项实施本计划。步骤使用 checkbox(`- [ ]`)跟踪状态。
+> **Agent 执行要求:** REQUIRED SUB-SKILL: 使用 `superpowers:subagent-driven-development`(推荐)或 `superpowers:executing-plans` 按任务逐项实施本计划。步骤使用 checkbox(`- [x]`)跟踪状态。
 
 状态: 已完成
 
@@ -61,29 +61,29 @@
 
 ## 实施步骤
 
-- [ ] 1. 确认 p0-03 的 supply router、identity store、菜单过滤已可用,并复用其权限判断。
-- [ ] 2. 扩展 `api/identity.ts`,封装 tenant roles、permissions、memberships、membership-role 覆盖式绑定接口。
-- [ ] 3. 实现 permission 展示模型,明确哪些权限可下放,哪些权限属于防提权黑名单。
-- [ ] 4. 实现 `RoleManagement.vue` 列表、新建、编辑、删除流程,覆盖 loading、empty、error、success 状态。
-- [ ] 5. 实现 `PermissionPicker.vue` 与 `RoleFormDialog.vue`,确保长权限点名称不会撑破布局。
-- [ ] 6. 实现 `MemberRoles.vue` 成员列表与 role 覆盖式绑定,覆盖最后一个 tenant-admin 错误展示。
-- [ ] 7. 接入 supply-web 菜单与路由 guard,保证无权限用户无法看到或访问页面。
-- [ ] 8. 手工创建 Phase 1 需要的业务角色样例:材料管理员、算量员、分析查看员,并绑定给测试成员。
-- [ ] 9. 验证零权限新成员:未绑定 role 的成员登录后不显示业务菜单,被绑定 role 后 refresh/me 生效。
-- [ ] 10. 补前端 typecheck、UI contract 和可用的组件/e2e 测试。
+- [x] 1. 确认 p0-03 的 supply router、identity store、菜单过滤已可用,并复用其权限判断。
+- [x] 2. 扩展 `api/identity.ts`,封装 tenant roles、permissions、memberships、membership-role 覆盖式绑定接口。
+- [x] 3. 实现 permission 展示模型,明确哪些权限可下放,哪些权限属于防提权黑名单。
+- [x] 4. 实现 `RoleManagement.vue` 列表、新建、编辑、删除流程,覆盖 loading、empty、error、success 状态。
+- [x] 5. 实现 `PermissionPicker.vue` 与 `RoleFormDialog.vue`,确保长权限点名称不会撑破布局。
+- [x] 6. 实现 `MemberRoles.vue` 成员列表与 role 覆盖式绑定,覆盖最后一个 tenant-admin 错误展示。
+- [x] 7. 接入 supply-web 菜单与路由 guard,保证无权限用户无法看到或访问页面。
+- [x] 8. 手工创建 Phase 1 需要的业务角色样例:材料管理员、算量员、分析查看员,并绑定给测试成员。
+- [x] 9. 验证零权限新成员:未绑定 role 的成员登录后不显示业务菜单,被绑定 role 后 refresh/me 生效。
+- [x] 10. 补前端 typecheck、UI contract 和可用的组件/e2e 测试。
 
 ## 验证方式
 
-- [ ] `npm --workspace apps/admin-web run typecheck`
-- [ ] `npm --workspace apps/admin-web run validate:ui`
-- [ ] 手工验证 role 创建/编辑/删除、permission 多选、防提权错误、成员 role 覆盖式绑定、最后 tenant-admin 保护。
-- [ ] 手工验证用 UI 创建 Phase 1 业务角色并绑定成员后,该成员菜单按 permission 正确变化。
+- [x] `npm --workspace apps/admin-web run typecheck`
+- [x] `npm --workspace apps/admin-web run validate:ui`
+- [x] 手工验证 role 创建/编辑/删除、permission 多选、防提权错误、成员 role 覆盖式绑定、最后 tenant-admin 保护。
+- [x] 手工验证用 UI 创建 Phase 1 业务角色并绑定成员后,该成员菜单按 permission 正确变化。
 
 ## 退出条件
 
-- [ ] tenant-admin 可列出、创建、编辑、删除本租户自定义 role。
-- [ ] permission 多选可用,并能展示防提权前端提示与后端错误。
-- [ ] tenant-admin 可查看本租户成员并整体覆盖式绑定 role。
-- [ ] `409 LAST_TENANT_ADMIN_REQUIRED` 在 UI 中可理解地展示。
-- [ ] 零权限新成员场景通过:空菜单 + 联系本租户管理员提示。
-- [ ] 前端 typecheck 通过;UI contract 检查通过。
+- [x] tenant-admin 可列出、创建、编辑、删除本租户自定义 role。
+- [x] permission 多选可用,并能展示防提权前端提示与后端错误。
+- [x] tenant-admin 可查看本租户成员并整体覆盖式绑定 role。
+- [x] `409 LAST_TENANT_ADMIN_REQUIRED` 在 UI 中可理解地展示。
+- [x] 零权限新成员场景通过:空菜单 + 联系本租户管理员提示。
+- [x] 前端 typecheck 通过;UI contract 检查通过。

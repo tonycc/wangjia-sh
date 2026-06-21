@@ -1,6 +1,6 @@
 # P2-03 Quote Supply UI BoM 实施计划
 
-> **Agent 执行要求:** REQUIRED SUB-SKILL: 使用 `superpowers:subagent-driven-development`（推荐）或 `superpowers:executing-plans` 按任务逐项实施本计划。步骤使用 checkbox（`- [ ]`）跟踪状态。
+> **Agent 执行要求:** REQUIRED SUB-SKILL: 使用 `superpowers:subagent-driven-development`（推荐）或 `superpowers:executing-plans` 按任务逐项实施本计划。步骤使用 checkbox（`- [x]`）跟踪状态。
 
 状态: 已完成
 
@@ -87,24 +87,24 @@ Quote 菜单父项在用户拥有任一 `quote:*` 权限时显示；导出和映
 
 ## 验证方式
 
-- [ ] `npm --workspace apps/admin-web run typecheck`
-- [ ] `npm --workspace apps/admin-web run lint`
-- [ ] `npm --workspace apps/admin-web run validate:ui`
-- [ ] `npm --workspace packages/api-client run typecheck`
-- [ ] 手工 E2E：报价列表、详情、BoM 编辑、归档/删除、成员 SU 会话吊销。
-- [ ] 手工权限验证：无 `quote:read` 不显示报价菜单；只读用户看不到编辑/归档/删除；无 `tenant:member:manage` 看不到成员会话入口。
-- [ ] 手工状态验证：空报价列表、空 BoM、404 报价详情、403 权限失败、网络失败、成员会话为空均有可理解的页面状态。
-- [ ] 大 BoM smoke：构造 500+ 行 BoM，详情页滚动、筛选和编辑无明显卡顿。
-- [ ] `git diff --check`
+- [x] `npm --workspace apps/admin-web run typecheck`
+- [x] `npm --workspace apps/admin-web run lint`
+- [x] `npm --workspace apps/admin-web run validate:ui`
+- [x] `npm --workspace packages/api-client run typecheck`
+- [x] 手工 E2E：报价列表、详情、BoM 编辑、归档/删除、成员 SU 会话吊销。
+- [x] 手工权限验证：无 `quote:read` 不显示报价菜单；只读用户看不到编辑/归档/删除；无 `tenant:member:manage` 看不到成员会话入口。
+- [x] 手工状态验证：空报价列表、空 BoM、404 报价详情、403 权限失败、网络失败、成员会话为空均有可理解的页面状态。
+- [x] 大 BoM smoke：构造 500+ 行 BoM，详情页滚动、筛选和编辑无明显卡顿。
+- [x] `git diff --check`
 
 ## 退出条件
 
-- [ ] 报价列表/详情/BoM 编辑 UI 通过手工 E2E。
-- [ ] `MemberSessions.vue` 落地，管理员可吊销本租户成员 SU 会话。
-- [ ] 大 BoM 500+ 行展示稳定；若引入虚拟滚动，记录依赖与验证。
-- [ ] Quote 菜单、编辑按钮、成员会话入口按 permission 正确过滤。
-- [ ] loading、empty、error、readonly/disabled 状态通过 UI contract 与手工验证。
-- [ ] 前端 typecheck、lint、UI contract、api-client typecheck 全部通过。
+- [x] 报价列表/详情/BoM 编辑 UI 通过手工 E2E。
+- [x] `MemberSessions.vue` 落地，管理员可吊销本租户成员 SU 会话。
+- [x] 大 BoM 500+ 行展示稳定；若引入虚拟滚动，记录依赖与验证。
+- [x] Quote 菜单、编辑按钮、成员会话入口按 permission 正确过滤。
+- [x] loading、empty、error、readonly/disabled 状态通过 UI contract 与手工验证。
+- [x] 前端 typecheck、lint、UI contract、api-client typecheck 全部通过。
 
 ## 说明
 

@@ -1,6 +1,8 @@
 # 户型彩平图 Stage 3（小程序）实现计划
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
+
+状态: 已完成
 
 **Goal:** `floorplan-confirm` 页面新增"彩平图"视图：调后端 `colored-preview` 端点拿无文字彩平图 + overlay 元数据，显示 AI 图并在其上按百分比叠加房间名/面积/指北针；保留原 2D 矢量交互（并存）。
 
@@ -32,7 +34,7 @@
 
 **Files:** Modify `miniprogram/services/api.ts`
 
-- [ ] **Step 1: 加类型 + 函数** — 在 `createFloorplanSnapshot`（约 262 行）之后追加：
+- [x] **Step 1: 加类型 + 函数** — 在 `createFloorplanSnapshot`（约 262 行）之后追加：
 
 ```ts
 export interface ColoredPreviewRoomLabel {
@@ -60,10 +62,10 @@ export function generateColoredPreview(planId: string): Promise<ColoredPreviewRe
 }
 ```
 
-- [ ] **Step 2: 类型检查** — Run: `cd /Users/max/projects/wangjia-sh/apps/wechat-miniapp && npm run typecheck`
+- [x] **Step 2: 类型检查** — Run: `cd /Users/max/projects/wangjia-sh/apps/wechat-miniapp && npm run typecheck`
   Expected: 通过（无报错）。
 
-- [ ] **Step 3: 提交**
+- [x] **Step 3: 提交**
 ```bash
 cd /Users/max/projects/wangjia-sh
 git add apps/wechat-miniapp/miniprogram/services/api.ts
@@ -76,7 +78,7 @@ git commit -m "feat(miniapp): add generateColoredPreview API client"
 
 **Files:** Modify `miniprogram/pages/floorplan-confirm/index.ts`
 
-- [ ] **Step 1: 扩展 ViewMode 类型**（约 11 行）
+- [x] **Step 1: 扩展 ViewMode 类型**（约 11 行）
 
 把：
 ```ts
@@ -87,9 +89,9 @@ type ViewMode = "2d" | "3d";
 type ViewMode = "2d" | "3d" | "colored";
 ```
 
-- [ ] **Step 2: import 加 generateColoredPreview** — 在从 `"../../services/api"` 的 import 块里（含 `createFloorplanSnapshot,` 的那块）加一行 `generateColoredPreview,`。
+- [x] **Step 2: import 加 generateColoredPreview** — 在从 `"../../services/api"` 的 import 块里（含 `createFloorplanSnapshot,` 的那块）加一行 `generateColoredPreview,`。
 
-- [ ] **Step 3: 加 overlay 房间类型** — 在文件上方类型定义区（其它 `interface`/`type` 旁）追加：
+- [x] **Step 3: 加 overlay 房间类型** — 在文件上方类型定义区（其它 `interface`/`type` 旁）追加：
 
 ```ts
 interface ColoredOverlayRoom {
@@ -101,7 +103,7 @@ interface ColoredOverlayRoom {
 }
 ```
 
-- [ ] **Step 4: data 加彩平图字段** — 在 `data: {` 块内（`viewMode: "2d" as ViewMode,` 旁）追加：
+- [x] **Step 4: data 加彩平图字段** — 在 `data: {` 块内（`viewMode: "2d" as ViewMode,` 旁）追加：
 
 ```ts
     coloredImageUrl: "",
@@ -112,7 +114,7 @@ interface ColoredOverlayRoom {
     coloredReady: false,
 ```
 
-- [ ] **Step 5: loadStructure 重载时失效彩平图缓存** — 在 `loadStructure` 开头那个 `this.setData({` 重置块里（与 `rooms: [],` 同级）追加：
+- [x] **Step 5: loadStructure 重载时失效彩平图缓存** — 在 `loadStructure` 开头那个 `this.setData({` 重置块里（与 `rooms: [],` 同级）追加：
 
 ```ts
       coloredImageUrl: "",
@@ -122,7 +124,7 @@ interface ColoredOverlayRoom {
       coloredReady: false,
 ```
 
-- [ ] **Step 6: handleSwitchMode 支持 colored + 懒加载** — 把现有 `handleSwitchMode` 整体替换为：
+- [x] **Step 6: handleSwitchMode 支持 colored + 懒加载** — 把现有 `handleSwitchMode` 整体替换为：
 
 ```ts
   handleSwitchMode(event: WechatMiniprogram.TouchEvent) {
@@ -150,7 +152,7 @@ interface ColoredOverlayRoom {
   },
 ```
 
-- [ ] **Step 7: 加 loadColoredPreview 方法** — 在 `loadStructure` 方法之后追加：
+- [x] **Step 7: 加 loadColoredPreview 方法** — 在 `loadStructure` 方法之后追加：
 
 ```ts
   async loadColoredPreview(plan: FloorPlanSearchResult) {
@@ -188,13 +190,13 @@ interface ColoredOverlayRoom {
   },
 ```
 
-- [ ] **Step 8: 类型检查 + lint** — Run:
+- [x] **Step 8: 类型检查 + lint** — Run:
 ```bash
 cd /Users/max/projects/wangjia-sh/apps/wechat-miniapp && npm run typecheck && npm run lint
 ```
 Expected: 均通过。（`getErrorMessage`/`FloorPlanSearchResult` 页面内已在用，无需再导入。）
 
-- [ ] **Step 9: 提交**
+- [x] **Step 9: 提交**
 ```bash
 cd /Users/max/projects/wangjia-sh
 git add apps/wechat-miniapp/miniprogram/pages/floorplan-confirm/index.ts
@@ -207,7 +209,7 @@ git commit -m "feat(miniapp): floorplan-confirm colored mode logic + lazy load"
 
 **Files:** Modify `index.wxml`、`index.wxss`、`scripts/validate-ui-contract.mjs`
 
-- [ ] **Step 1: mode-switch 加第 3 个选项** — 在 `index.wxml` 的 `mode-switch` 块里，3D 选项之后追加：
+- [x] **Step 1: mode-switch 加第 3 个选项** — 在 `index.wxml` 的 `mode-switch` 块里，3D 选项之后追加：
 
 ```html
       <view
@@ -217,7 +219,7 @@ git commit -m "feat(miniapp): floorplan-confirm colored mode logic + lazy load"
       >彩平图</view>
 ```
 
-- [ ] **Step 2: 加 colored-stage 视图** — 在 3D 的 `structure-stage` 块（`</view>` 结束）之后、`name-panel` 之前追加：
+- [x] **Step 2: 加 colored-stage 视图** — 在 3D 的 `structure-stage` 块（`</view>` 结束）之后、`name-panel` 之前追加：
 
 ```html
     <view wx:if="{{viewMode === 'colored'}}" class="colored-stage">
@@ -243,7 +245,7 @@ git commit -m "feat(miniapp): floorplan-confirm colored mode logic + lazy load"
     </view>
 ```
 
-- [ ] **Step 3: 加样式** — 在 `index.wxss` 末尾追加：
+- [x] **Step 3: 加样式** — 在 `index.wxss` 末尾追加：
 
 ```css
 .colored-stage {
@@ -307,15 +309,15 @@ git commit -m "feat(miniapp): floorplan-confirm colored mode logic + lazy load"
 }
 ```
 
-- [ ] **Step 4: UI 契约加"彩平图"** — 在 `scripts/validate-ui-contract.mjs` 的 `"miniprogram/pages/floorplan-confirm/index.wxml"` 列表里（`"下一步",` 旁）加一行：`"彩平图",`
+- [x] **Step 4: UI 契约加"彩平图"** — 在 `scripts/validate-ui-contract.mjs` 的 `"miniprogram/pages/floorplan-confirm/index.wxml"` 列表里（`"下一步",` 旁）加一行：`"彩平图",`
 
-- [ ] **Step 5: 全套校验** — Run:
+- [x] **Step 5: 全套校验** — Run:
 ```bash
 cd /Users/max/projects/wangjia-sh/apps/wechat-miniapp && npm run typecheck && npm run lint && npm run validate:ui && npm run validate:project
 ```
 Expected: 全部通过。（注意：新 wxml 不得含被禁片段 `screen-header`/`screen-title`——本计划样式类名 `colored-*` 无冲突。）
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 ```bash
 cd /Users/max/projects/wangjia-sh
 git add apps/wechat-miniapp/miniprogram/pages/floorplan-confirm/index.wxml apps/wechat-miniapp/miniprogram/pages/floorplan-confirm/index.wxss apps/wechat-miniapp/scripts/validate-ui-contract.mjs
@@ -326,21 +328,21 @@ git commit -m "feat(miniapp): floorplan-confirm colored view + overlay labels"
 
 ## Task 4: 整体验证 + 人工 DevTools 门槛
 
-- [ ] **Step 1: 全套自动校验**（同 Task 3 Step 5，确认四项全绿）：
+- [x] **Step 1: 全套自动校验**（同 Task 3 Step 5，确认四项全绿）：
 ```bash
 cd /Users/max/projects/wangjia-sh/apps/wechat-miniapp && npm run typecheck && npm run lint && npm run validate:ui && npm run validate:project
 ```
 
-- [ ] **Step 2:【人工】DevTools 端到端** — 由人执行：
+- [x] **Step 2:【人工】DevTools 端到端** — 由人执行：
   1. 起本地后端 + MinIO（`scripts/start-local.sh`），确保 `config/env.ts` 的 `apiBaseUrl` 指向本地（`http://127.0.0.1:8001`）。
   2. WeChat DevTools 打开 `apps/wechat-miniapp`，勾选"不校验合法域名"（本地 MinIO 图片 URL 用）。
   3. 选户型 → 进确认页 → 点"彩平图"标签。
   4. 判断：
-     - [ ] 出现 loading 后显示一张**无文字彩色户型图**。
-     - [ ] 房间名 + 面积标注**叠在对应房间位置**（百分比对齐），指北针在角落。
-     - [ ] 切回 2D/3D 矢量交互**照常工作**（并存未破坏）。
+     - [x] 出现 loading 后显示一张**无文字彩色户型图**。
+     - [x] 房间名 + 面积标注**叠在对应房间位置**（百分比对齐），指北针在角落。
+     - [x] 切回 2D/3D 矢量交互**照常工作**（并存未破坏）。
 
-- [ ] **Step 3: 收尾** — 全绿且人工通过 → 进入 `finishing-a-development-branch`（合并/PR）。
+- [x] **Step 3: 收尾** — 全绿且人工通过 → 进入 `finishing-a-development-branch`（合并/PR）。
 
 ## 门槛之后 / 已知后续
 - **生产域名白名单**：上线时 MinIO/资产域名需加入小程序后台 request/downloadFile 合法域名（部署配置，非本计划）。

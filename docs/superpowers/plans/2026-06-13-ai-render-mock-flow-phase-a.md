@@ -1,6 +1,8 @@
 # AI 渲染管线 Phase A（通义万相文生图）实现计划
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
+
+状态: 已完成
 
 **Goal:** 让渲染管线用 mock 户型 + 真实通义万相文生图，逐房间产出几何/风格相关的室内效果图并端到端跑通。
 
@@ -42,7 +44,7 @@
 - Modify: `app/integrations/ai_render/base.py`
 - Test: `tests/integrations/test_ai_render_request.py`
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 创建 `tests/integrations/test_ai_render_request.py`：
 
@@ -71,12 +73,12 @@ def test_ai_render_request_accepts_prompt_fields() -> None:
     assert request.negative_prompt == "文字、水印"
 ```
 
-- [ ] **Step 2: 跑测试确认失败**
+- [x] **Step 2: 跑测试确认失败**
 
 Run: `cd apps/api && uv run pytest tests/integrations/test_ai_render_request.py -v`
 Expected: FAIL（`AiRenderRequest` 无 `prompt` 字段 → TypeError/ValidationError 或断言失败）
 
-- [ ] **Step 3: 加字段**
+- [x] **Step 3: 加字段**
 
 在 `app/integrations/ai_render/base.py` 的 `AiRenderRequest` 中，于 `style_code` 之后、`control_maps` 之前插入两行：
 
@@ -92,12 +94,12 @@ class AiRenderRequest(BaseModel):
     layout_constraints: list[str] = Field(default_factory=list)
 ```
 
-- [ ] **Step 4: 跑测试确认通过**
+- [x] **Step 4: 跑测试确认通过**
 
 Run: `cd apps/api && uv run pytest tests/integrations/test_ai_render_request.py -v`
 Expected: PASS（2 passed）
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add apps/api/app/integrations/ai_render/base.py apps/api/tests/integrations/test_ai_render_request.py
@@ -112,7 +114,7 @@ git commit -m "feat(render): add prompt/negative_prompt to AiRenderRequest"
 - Create: `app/domains/rendering/prompt.py`
 - Test: `tests/domains/test_render_prompt.py`
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 创建 `tests/domains/test_render_prompt.py`：
 
@@ -190,12 +192,12 @@ def test_prompt_degrades_gracefully_without_geometry_or_style() -> None:
     assert result.negative_prompt  # 仍有通用负向词
 ```
 
-- [ ] **Step 2: 跑测试确认失败**
+- [x] **Step 2: 跑测试确认失败**
 
 Run: `cd apps/api && uv run pytest tests/domains/test_render_prompt.py -v`
 Expected: FAIL（`app.domains.rendering.prompt` 模块不存在 → ImportError）
 
-- [ ] **Step 3: 实现 RenderPromptBuilder**
+- [x] **Step 3: 实现 RenderPromptBuilder**
 
 创建 `app/domains/rendering/prompt.py`：
 
@@ -305,12 +307,12 @@ class RenderPromptBuilder:
         return value.replace("_", "").replace(" ", "").casefold()
 ```
 
-- [ ] **Step 4: 跑测试确认通过**
+- [x] **Step 4: 跑测试确认通过**
 
 Run: `cd apps/api && uv run pytest tests/domains/test_render_prompt.py -v`
 Expected: PASS（2 passed）
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add apps/api/app/domains/rendering/prompt.py apps/api/tests/domains/test_render_prompt.py
@@ -325,7 +327,7 @@ git commit -m "feat(render): add RenderPromptBuilder for geometry+style prompts"
 - Create: `app/integrations/ai_render/wanxiang_images.py`
 - Test: `tests/integrations/test_wanxiang_image_render.py`
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 创建 `tests/integrations/test_wanxiang_image_render.py`：
 
@@ -449,12 +451,12 @@ def test_wanxiang_adapter_raises_on_failed_task() -> None:
         )
 ```
 
-- [ ] **Step 2: 跑测试确认失败**
+- [x] **Step 2: 跑测试确认失败**
 
 Run: `cd apps/api && uv run pytest tests/integrations/test_wanxiang_image_render.py -v`
 Expected: FAIL（`wanxiang_images` 模块不存在 → ImportError）
 
-- [ ] **Step 3: 实现适配器**
+- [x] **Step 3: 实现适配器**
 
 创建 `app/integrations/ai_render/wanxiang_images.py`：
 
@@ -600,12 +602,12 @@ class WanxiangImageRenderAdapter:
         return message if isinstance(message, str) else str(payload)
 ```
 
-- [ ] **Step 4: 跑测试确认通过**
+- [x] **Step 4: 跑测试确认通过**
 
 Run: `cd apps/api && uv run pytest tests/integrations/test_wanxiang_image_render.py -v`
 Expected: PASS（2 passed）
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add apps/api/app/integrations/ai_render/wanxiang_images.py apps/api/tests/integrations/test_wanxiang_image_render.py
@@ -621,7 +623,7 @@ git commit -m "feat(render): add WanxiangImageRenderAdapter (DashScope async tex
 - Modify: `app/workers/tasks.py`
 - Test: `tests/integrations/test_wanxiang_image_render.py`（追加）
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 在 `tests/integrations/test_wanxiang_image_render.py` 末尾追加：
 
@@ -651,12 +653,12 @@ def test_build_ai_renderer_defaults_to_openai_provider() -> None:
     assert isinstance(renderer, OpenAIImagesRenderAdapter)
 ```
 
-- [ ] **Step 2: 跑测试确认失败**
+- [x] **Step 2: 跑测试确认失败**
 
 Run: `cd apps/api && uv run pytest tests/integrations/test_wanxiang_image_render.py -k build_ai_renderer -v`
 Expected: FAIL（`Settings` 无 `ai_render_provider` → ValidationError）
 
-- [ ] **Step 3: 加配置**
+- [x] **Step 3: 加配置**
 
 在 `app/core/config.py` 的 `openai_request_timeout_seconds` 行之后插入：
 
@@ -671,7 +673,7 @@ Expected: FAIL（`Settings` 无 `ai_render_provider` → ValidationError）
     wanxiang_request_timeout_seconds: float = 120.0
 ```
 
-- [ ] **Step 4: 改 build_ai_renderer**
+- [x] **Step 4: 改 build_ai_renderer**
 
 在 `app/workers/tasks.py` 顶部 import 区追加：
 
@@ -717,12 +719,12 @@ def build_ai_renderer(settings) -> AiRenderAdapter:
     )
 ```
 
-- [ ] **Step 5: 跑测试确认通过**
+- [x] **Step 5: 跑测试确认通过**
 
 Run: `cd apps/api && uv run pytest tests/integrations/test_wanxiang_image_render.py tests/integrations/test_token_plan_image_render.py -v`
 Expected: PASS（全部通过，包含原 token_plan/openai 选择测试不回归）
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 git add apps/api/app/core/config.py apps/api/app/workers/tasks.py apps/api/tests/integrations/test_wanxiang_image_render.py
@@ -737,7 +739,7 @@ git commit -m "feat(render): add ai_render_provider switch with wanxiang config"
 - Modify: `app/domains/rendering/pipeline.py`
 - Test: `tests/workers/test_render_pipeline.py`（改写 1 个测试）
 
-- [ ] **Step 1: 改写失败测试**
+- [x] **Step 1: 改写失败测试**
 
 在 `tests/workers/test_render_pipeline.py` 中，把 `test_render_pipeline_passes_stored_control_maps_to_renderer`（约 365-439 行）整段**替换**为：
 
@@ -795,12 +797,12 @@ def test_render_pipeline_builds_prompt_and_skips_control_maps(
         assert request.negative_prompt
 ```
 
-- [ ] **Step 2: 跑测试确认失败**
+- [x] **Step 2: 跑测试确认失败**
 
 Run: `cd apps/api && uv run pytest tests/workers/test_render_pipeline.py::test_render_pipeline_builds_prompt_and_skips_control_maps -v`
 Expected: FAIL（当前 pipeline 仍生成 control-maps 且 `request.prompt` 为空）
 
-- [ ] **Step 3: 改 pipeline imports**
+- [x] **Step 3: 改 pipeline imports**
 
 在 `app/domains/rendering/pipeline.py` 顶部，把控制图相关 import 收窄，并加入 PromptBuilder。
 
@@ -846,7 +848,7 @@ from app.integrations.ai_render.base import (
 )
 ```
 
-- [ ] **Step 4: 改 `_render_scenes`**
+- [x] **Step 4: 改 `_render_scenes`**
 
 把 `_render_scenes` 方法开头的三行：
 
@@ -907,16 +909,16 @@ from app.integrations.ai_render.base import (
                 )
 ```
 
-- [ ] **Step 5: 删除 `_prepare_control_maps` 方法**
+- [x] **Step 5: 删除 `_prepare_control_maps` 方法**
 
 删除 `app/domains/rendering/pipeline.py` 中整个 `_prepare_control_maps` 方法（`def _prepare_control_maps(self, job, model) -> list[AiRenderControlMap]: ...` 到其 return 结束）。保留 `_prepare_spatial_model` 与 `_structure_snapshot_source`。
 
-- [ ] **Step 6: 跑改写后的测试确认通过**
+- [x] **Step 6: 跑改写后的测试确认通过**
 
 Run: `cd apps/api && uv run pytest tests/workers/test_render_pipeline.py -v`
 Expected: PASS（该文件全部通过）
 
-- [ ] **Step 7: 提交**
+- [x] **Step 7: 提交**
 
 ```bash
 git add apps/api/app/domains/rendering/pipeline.py apps/api/tests/workers/test_render_pipeline.py
@@ -931,7 +933,7 @@ git commit -m "feat(render): pipeline uses PromptBuilder and skips control-map g
 - Modify: `infra/docker/.env.production.example`
 - Modify: `infra/docker/docker-compose.prod.yml`
 
-- [ ] **Step 1: 文档化 .env.production.example**
+- [x] **Step 1: 文档化 .env.production.example**
 
 把 `infra/docker/.env.production.example` 的 AI Rendering 段（`# OPENAI_API_KEY=` 等注释）替换为：
 
@@ -946,7 +948,7 @@ git commit -m "feat(render): pipeline uses PromptBuilder and skips control-map g
 # OPENAI_BASE_URL=https://api.openai.com/v1
 ```
 
-- [ ] **Step 2: 注入 docker-compose（api + celery-worker）**
+- [x] **Step 2: 注入 docker-compose（api + celery-worker）**
 
 在 `infra/docker/docker-compose.prod.yml` 的 **api** 服务 environment 块中，`AI_INTERIOR_KUJIALE_MODE` 行之后插入：
 
@@ -960,12 +962,12 @@ git commit -m "feat(render): pipeline uses PromptBuilder and skips control-map g
 
 在 **celery-worker** 服务 environment 块中，`AI_INTERIOR_KUJIALE_MODE` 行之后插入同样的 5 行（worker 才是真正跑渲染的进程，必须有这些变量）。
 
-- [ ] **Step 3: 校验 compose YAML 合法**
+- [x] **Step 3: 校验 compose YAML 合法**
 
 Run: `cd apps/api && uv run python -c "import yaml; yaml.safe_load(open('../../infra/docker/docker-compose.prod.yml')); print('compose YAML ok')"`
 Expected: 输出 `compose YAML ok`（无 YAML 解析异常）
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 git add infra/docker/.env.production.example infra/docker/docker-compose.prod.yml
@@ -978,18 +980,18 @@ git commit -m "chore(deploy): wire wanxiang renderer env vars into compose and e
 
 **Files:** 无（验证任务）
 
-- [ ] **Step 1: 全量单测 + lint**
+- [x] **Step 1: 全量单测 + lint**
 
 Run: `cd apps/api && uv run pytest -q && uv run ruff check .`
 Expected: 全部测试 PASS；ruff 无报错（若 ruff 报未用 import，按提示清理后重跑）
 
-- [ ] **Step 2: 提交（如有 lint 修复）**
+- [x] **Step 2: 提交（如有 lint 修复）**
 
 ```bash
 git add -A && git commit -m "chore(render): lint cleanup for phase A" || echo "nothing to commit"
 ```
 
-- [ ] **Step 3: 真实端到端验收（手动，需真实 DashScope key）**
+- [x] **Step 3: 真实端到端验收（手动，需真实 DashScope key）**
 
 > 此步需要用户提供的真实凭证与运行中的服务（Postgres/Redis/MinIO），不在自动化范围内。本地或测试服务器执行：
 
@@ -1002,11 +1004,11 @@ git add -A && git commit -m "chore(render): lint cleanup for phase A" || echo "n
 3. 通过小程序或 `POST /api/v1/render-jobs`（mock plan，如 `kjl-sz-sunshine-a2`）创建一个渲染任务。
 4. 观察 worker 日志：每个场景应打印包含房间尺寸/门窗与风格关键词的 prompt（`worker.render_job.*` 事件）。
 5. 验收标准（对照 spec §2）：
-   - [ ] 每个房间得到一张真实万相出图（非占位）。
-   - [ ] `RenderAsset.image_url` 为可公开访问的 `https://.../assets/...`。
-   - [ ] 管理后台 `render-jobs/detail` 展示每房间图。
-   - [ ] 小程序 `render-result` 展示每房间图。
-   - [ ] 任务状态正确流转、配额正确扣减。
+   - [x] 每个房间得到一张真实万相出图（非占位）。
+   - [x] `RenderAsset.image_url` 为可公开访问的 `https://.../assets/...`。
+   - [x] 管理后台 `render-jobs/detail` 展示每房间图。
+   - [x] 小程序 `render-result` 展示每房间图。
+   - [x] 任务状态正确流转、配额正确扣减。
 
 ---
 

@@ -1,6 +1,8 @@
 # Admin Web UI 重构 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
+
+状态: 已完成
 
 **Goal:** Complete the admin-web UI redesign by wiring up missing routes, adding dashboard sparklines, and doing visual verification.
 
@@ -48,7 +50,7 @@ The following commits already implement 95% of the redesign:
 - Commit: `apps/admin-web/src/layouts/SupplyLayout.vue`
 - Commit: `apps/admin-web/src/views/auth/Login.vue`
 
-- [ ] **Step 1: Review and commit the two pending fixes**
+- [x] **Step 1: Review and commit the two pending fixes**
 
 The SupplyLayout change fixes v-for/v-if ordering (wraps in `<template v-for>`). The Login change fixes `clientId` default to `supply-web`.
 
@@ -64,7 +66,7 @@ git commit -m "fix: template v-for ordering and login clientId default"
 **Files:**
 - Modify: `apps/admin-web/src/router.ts`
 
-- [ ] **Step 1: Add all admin child routes**
+- [x] **Step 1: Add all admin child routes**
 
 Add these routes inside the `/supply` children array, before the existing `admin/config` route (before the line `path: "admin/config"`). Each route includes `meta.title` for the sticky header and `meta.permission` matching the sidebar's permission checks.
 
@@ -121,7 +123,7 @@ Also update the existing `admin/config` route to add `meta.title` and fix its pe
         },
 ```
 
-- [ ] **Step 2: Run type check**
+- [x] **Step 2: Run type check**
 
 ```bash
 cd apps/admin-web && npx vue-tsc --noEmit 2>&1 | head -30
@@ -129,7 +131,7 @@ cd apps/admin-web && npx vue-tsc --noEmit 2>&1 | head -30
 
 Expected: no type errors related to router changes.
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add apps/admin-web/src/router.ts
@@ -143,7 +145,7 @@ git commit -m "feat: add admin page routes with meta.title for all 6 operations 
 **Files:**
 - Modify: `apps/admin-web/src/views/dashboard/index.vue`
 
-- [ ] **Step 1: Add buildSparkline helper function**
+- [x] **Step 1: Add buildSparkline helper function**
 
 Add this function in the `<script setup>` section, near the other formatting helpers:
 
@@ -160,7 +162,7 @@ function buildSparkline(values: number[] | undefined): string | null {
 }
 ```
 
-- [ ] **Step 2: Update metrics computed to include sparkline data**
+- [x] **Step 2: Update metrics computed to include sparkline data**
 
 Replace the `metrics` computed with:
 
@@ -204,7 +206,7 @@ const metrics = computed(() => {
 });
 ```
 
-- [ ] **Step 3: Update metric card template with sparkline and footer**
+- [x] **Step 3: Update metric card template with sparkline and footer**
 
 Replace the metric-grid template block with:
 
@@ -234,7 +236,7 @@ Replace the metric-grid template block with:
     </div>
 ```
 
-- [ ] **Step 4: Update scoped CSS for sparklines**
+- [x] **Step 4: Update scoped CSS for sparklines**
 
 Replace the `.metric-change` CSS block with:
 
@@ -263,7 +265,7 @@ Replace the `.metric-change` CSS block with:
 }
 ```
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/admin-web/src/views/dashboard/index.vue
@@ -274,13 +276,13 @@ git commit -m "feat: add sparkline mini-charts to dashboard metric cards"
 
 ### Task 4: Visual verification
 
-- [ ] **Step 1: Start dev server**
+- [x] **Step 1: Start dev server**
 
 ```bash
 cd apps/admin-web && npm run dev
 ```
 
-- [ ] **Step 2: Verify all pages load**
+- [x] **Step 2: Verify all pages load**
 
 Open browser and check each route:
 - `/login` — Light Neutral colors, #F9FAFB background, #111827 logo
@@ -291,7 +293,7 @@ Open browser and check each route:
 - `/supply/admin/style-templates` — 3-column card grid with thumbnails, enable/disable badges
 - `/supply/admin/config` — Left subnav (5 items) + right panel form layout
 
-- [ ] **Step 3: Verify sidebar navigation**
+- [x] **Step 3: Verify sidebar navigation**
 
 Click each item in the sidebar and confirm:
 - Active item highlights with blue background (`#EFF6FF`)
@@ -299,7 +301,7 @@ Click each item in the sidebar and confirm:
 - Permission-gated items are hidden for non-admin users
 - Group collapse/expand with chevron animation works
 
-- [ ] **Step 4: Verify Element Plus theme consistency**
+- [x] **Step 4: Verify Element Plus theme consistency**
 
 Confirm Element Plus components follow the new theme:
 - Buttons use `#2563EB` primary color

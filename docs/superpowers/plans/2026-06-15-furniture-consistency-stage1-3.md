@@ -1,6 +1,8 @@
 # 家具一致性 Stage 1-3（规划器 + 双注入）实现计划
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
+
+状态: 已完成
 
 **Goal:** 用一个确定性家具布局规划器（产出"地标锚定"文字），把**同一份家具计划**注入彩平图和逐房间效果图两条 prompt，让两边「同一套家具 + 大致同位置」。
 
@@ -32,7 +34,7 @@
 
 **Files:** Create `app/domains/rendering/furniture_plan.py`; Test `tests/domains/test_furniture_plan.py`
 
-- [ ] **Step 1: 写失败测试** — 创建 `apps/api/tests/domains/test_furniture_plan.py`：
+- [x] **Step 1: 写失败测试** — 创建 `apps/api/tests/domains/test_furniture_plan.py`：
 
 ```python
 from app.domains.rendering.control_maps import OpeningGeometry, Point2D, RoomGeometry
@@ -81,9 +83,9 @@ def test_unknown_room_uses_default() -> None:
     assert plan.to_prompt_text()  # non-empty default
 ```
 
-- [ ] **Step 2: 跑测试确认失败** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains/test_furniture_plan.py -v`（模块不存在）
+- [x] **Step 2: 跑测试确认失败** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains/test_furniture_plan.py -v`（模块不存在）
 
-- [ ] **Step 3: 实现** — 创建 `apps/api/app/domains/rendering/furniture_plan.py`：
+- [x] **Step 3: 实现** — 创建 `apps/api/app/domains/rendering/furniture_plan.py`：
 
 ```python
 from collections.abc import Sequence
@@ -190,9 +192,9 @@ def build_room_furniture_plan(
     return RoomFurniturePlan(room_label=room_label, items=items, has_door=has_door)
 ```
 
-- [ ] **Step 4: 跑测试确认通过** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains/test_furniture_plan.py -v`
+- [x] **Step 4: 跑测试确认通过** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains/test_furniture_plan.py -v`
 
-- [ ] **Step 5: ruff + 提交**
+- [x] **Step 5: ruff + 提交**
 ```bash
 cd /Users/max/projects/wangjia-sh/apps/api && uv run ruff check app/domains/rendering/furniture_plan.py tests/domains/test_furniture_plan.py
 cd /Users/max/projects/wangjia-sh
@@ -206,7 +208,7 @@ git commit -m "feat(consistency): deterministic furniture-plan with landmark anc
 
 **Files:** Modify `app/domains/floorplans/colored_preview_service.py`; Test `tests/domains/test_colored_preview_service.py`
 
-- [ ] **Step 1: 更新测试** — 在 `apps/api/tests/domains/test_colored_preview_service.py` 的 `test_generate_returns_image_url_canvas_and_overlay` 末尾追加断言（家具计划进了彩平图 prompt）：
+- [x] **Step 1: 更新测试** — 在 `apps/api/tests/domains/test_colored_preview_service.py` 的 `test_generate_returns_image_url_canvas_and_overlay` 末尾追加断言（家具计划进了彩平图 prompt）：
 
 ```python
     # furniture plan injected (consistency with renders)
@@ -214,9 +216,9 @@ git commit -m "feat(consistency): deterministic furniture-plan with landmark anc
     assert "床" in req.prompt and "衣柜" in req.prompt
 ```
 
-- [ ] **Step 2: 跑测试确认失败** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains/test_colored_preview_service.py -v`
+- [x] **Step 2: 跑测试确认失败** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains/test_colored_preview_service.py -v`
 
-- [ ] **Step 3: 改 `build_colored_prompt` 接受家具文字** — 在 `colored_preview_service.py`：
+- [x] **Step 3: 改 `build_colored_prompt` 接受家具文字** — 在 `colored_preview_service.py`：
 
 签名改为：
 ```python
@@ -233,7 +235,7 @@ def build_colored_prompt(
         sentences.append(furniture_text)
 ```
 
-- [ ] **Step 4: `generate` 算每房间计划并传入** — 在 `generate` 里，`overlay = compute_overlay(...)` 之后、`render_scene` 之前加：
+- [x] **Step 4: `generate` 算每房间计划并传入** — 在 `generate` 里，`overlay = compute_overlay(...)` 之后、`render_scene` 之前加：
 
 ```python
         from app.domains.rendering.furniture_plan import build_room_furniture_plan
@@ -256,9 +258,9 @@ def build_colored_prompt(
                 ),
 ```
 
-- [ ] **Step 5: 跑测试确认通过 + ruff** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains/test_colored_preview_service.py -v` 然后 `uv run ruff check app/domains/floorplans/colored_preview_service.py`
+- [x] **Step 5: 跑测试确认通过 + ruff** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains/test_colored_preview_service.py -v` 然后 `uv run ruff check app/domains/floorplans/colored_preview_service.py`
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 ```bash
 cd /Users/max/projects/wangjia-sh
 git add apps/api/app/domains/floorplans/colored_preview_service.py apps/api/tests/domains/test_colored_preview_service.py
@@ -273,7 +275,7 @@ git commit -m "feat(consistency): inject furniture plan into colored-preview pro
 
 注意：`RenderPromptBuilder.build(...)` 返回 `RenderPrompt`（有 `.prompt` / `.negative_prompt` 两个 str 字段），断言要用 `result.prompt`。
 
-- [ ] **Step 1: 更新 prompt 测试** — 在 `tests/domains/test_render_prompt.py` 加一条：
+- [x] **Step 1: 更新 prompt 测试** — 在 `tests/domains/test_render_prompt.py` 加一条：
 
 ```python
 def test_build_injects_furniture_plan_text() -> None:
@@ -288,9 +290,9 @@ def test_build_injects_furniture_plan_text() -> None:
     assert "儿童床放在远离窗户的一侧" in result.prompt
 ```
 
-- [ ] **Step 2: 跑确认失败** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains -k furniture_plan_text -v`
+- [x] **Step 2: 跑确认失败** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains -k furniture_plan_text -v`
 
-- [ ] **Step 3: `RenderPromptBuilder.build` 加参数 + 注入** — 在 `prompt.py` 的 `build` 签名里、`room_id: str | None = None,` 之后加一行 `furniture_plan_text: str = "",`。然后把这段精确替换：
+- [x] **Step 3: `RenderPromptBuilder.build` 加参数 + 注入** — 在 `prompt.py` 的 `build` 签名里、`room_id: str | None = None,` 之后加一行 `furniture_plan_text: str = "",`。然后把这段精确替换：
 
 旧（原文）：
 ```python
@@ -314,7 +316,7 @@ def test_build_injects_furniture_plan_text() -> None:
                 )
 ```
 
-- [ ] **Step 4: pipeline 逐场景算计划并传入** — 在 `pipeline.py` `_render_scenes` 顶部 import：
+- [x] **Step 4: pipeline 逐场景算计划并传入** — 在 `pipeline.py` `_render_scenes` 顶部 import：
 ```python
 from app.domains.rendering.control_maps import select_target_room
 from app.domains.rendering.furniture_plan import build_room_furniture_plan
@@ -333,9 +335,9 @@ from app.domains.rendering.furniture_plan import build_room_furniture_plan
 ```
 并在 `prompt_builder.build(...)` 调用里加 `furniture_plan_text=furniture_plan_text,`。
 
-- [ ] **Step 5: 跑测试 + ruff** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains tests/workers -q` 然后 `uv run ruff check app/domains/rendering/prompt.py app/domains/rendering/pipeline.py`
+- [x] **Step 5: 跑测试 + ruff** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains tests/workers -q` 然后 `uv run ruff check app/domains/rendering/prompt.py app/domains/rendering/pipeline.py`
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 ```bash
 cd /Users/max/projects/wangjia-sh
 git add apps/api/app/domains/rendering/prompt.py apps/api/app/domains/rendering/pipeline.py apps/api/tests/domains/
@@ -346,7 +348,7 @@ git commit -m "feat(consistency): inject furniture plan into render prompt + pip
 
 ## Task 4: 一致性验证 + 全量 + E2E（Stage 3）
 
-- [ ] **Step 1: 离线一致性断言** — 跑下面命令，确认**同一房间在两条路产出完全相同的家具计划文字**：
+- [x] **Step 1: 离线一致性断言** — 跑下面命令，确认**同一房间在两条路产出完全相同的家具计划文字**：
 ```bash
 cd /Users/max/projects/wangjia-sh/apps/api && uv run python -c "
 from app.integrations.kujiale.mock import MockKujialeAdapter
@@ -364,9 +366,9 @@ print('IDENTICAL' if a==b else 'MISMATCH'); print(a)
 ```
 Expected: 打印 `IDENTICAL` + 一段含"书桌紧靠窗户""远离窗户""房门口留出通道"的文字。
 
-- [ ] **Step 2: 全量 + ruff** — 起 Postgres 后 `cd apps/api && uv run pytest -q && uv run ruff check app`。Expected: 全过、ruff 干净。
+- [x] **Step 2: 全量 + ruff** — 起 Postgres 后 `cd apps/api && uv run pytest -q && uv run ruff check app`。Expected: 全过、ruff 干净。
 
-- [ ] **Step 3: 真实 E2E（手动）** — 真实 key：① 跑彩平图端点拿 `colored.png`；② 对 mock 户型建渲染任务拿逐房间效果图。人眼比对：家具种类一致、书桌都在窗边、床都在远窗侧、风格一致 → 通过。
+- [x] **Step 3: 真实 E2E（手动）** — 真实 key：① 跑彩平图端点拿 `colored.png`；② 对 mock 户型建渲染任务拿逐房间效果图。人眼比对：家具种类一致、书桌都在窗边、床都在远窗侧、风格一致 → 通过。
 
 ## Self-Review 记录
 - **Spec 覆盖**：规划器(§3)+双注入(§2/§6)+spike 经验(地标锚定)已落到 `_placement_for`；§7 测试(目录/窗锚定/无窗回退/确定性/默认)+集成(两边含计划文字)+一致性断言(Task4 Step1)+E2E。

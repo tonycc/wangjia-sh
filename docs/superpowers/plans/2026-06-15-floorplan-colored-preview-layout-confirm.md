@@ -1,6 +1,8 @@
 # 户型彩平图（修正版）：替换 layout-confirm 布局图 + 风格化
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans. Steps use checkbox (`- [ ]`).
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans. Steps use checkbox (`- [x]`).
+
+状态: 已完成
 
 **Goal:** 把 `layout-confirm`（"户型布局"）页当前那张**假的矢量家具布局图**替换成**真正 AI 生成的、跟随所选风格的无文字彩平图**（带房间名/面积/指北针叠加）；保留 换风格/空间/商品/渲染 工具栏。
 
@@ -33,7 +35,7 @@
 
 **Files:** `colored_preview_service.py`；Test `tests/domains/test_colored_preview_service.py`
 
-- [ ] **Step 1: 改测试** — 把 `tests/domains/test_colored_preview_service.py` 里 `service.generate("plan-1")` 调用改为带风格参数，并断言 prompt 含风格：
+- [x] **Step 1: 改测试** — 把 `tests/domains/test_colored_preview_service.py` 里 `service.generate("plan-1")` 调用改为带风格参数，并断言 prompt 含风格：
 
 ```python
     result = service.generate(
@@ -49,9 +51,9 @@
     assert "原木" in req.prompt and "木饰面" in req.prompt
 ```
 
-- [ ] **Step 2: 跑测试确认失败** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains/test_colored_preview_service.py -v`（generate 签名不符）
+- [x] **Step 2: 跑测试确认失败** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains/test_colored_preview_service.py -v`（generate 签名不符）
 
-- [ ] **Step 3: 实现** — 在 `colored_preview_service.py`：删掉常量 `COLORED_PREVIEW_PROMPT`，加 prompt 构造函数并改签名：
+- [x] **Step 3: 实现** — 在 `colored_preview_service.py`：删掉常量 `COLORED_PREVIEW_PROMPT`，加 prompt 构造函数并改签名：
 
 ```python
 def build_colored_prompt(style_name: str, style_prompt_config: dict[str, Any] | None) -> str:
@@ -108,8 +110,8 @@ def build_colored_prompt(style_name: str, style_prompt_config: dict[str, Any] | 
         }
 ```
 
-- [ ] **Step 4: 跑测试确认通过** — 同 Step 2 命令。
-- [ ] **Step 5: ruff + 提交**
+- [x] **Step 4: 跑测试确认通过** — 同 Step 2 命令。
+- [x] **Step 5: ruff + 提交**
 ```bash
 cd /Users/max/projects/wangjia-sh/apps/api && uv run ruff check app/domains/floorplans/colored_preview_service.py tests/domains/test_colored_preview_service.py
 cd /Users/max/projects/wangjia-sh && git add apps/api/app/domains/floorplans/colored_preview_service.py apps/api/tests/domains/test_colored_preview_service.py && git commit -m "feat(floorplan): style-aware colored-preview prompt"
@@ -121,7 +123,7 @@ cd /Users/max/projects/wangjia-sh && git add apps/api/app/domains/floorplans/col
 
 **Files:** `schemas.py`、`router.py`；Test `tests/api/test_colored_preview_route.py`
 
-- [ ] **Step 1: 改路由测试** — body 带 style + 仍 monkeypatch generate（签名变 3 参）：
+- [x] **Step 1: 改路由测试** — body 带 style + 仍 monkeypatch generate（签名变 3 参）：
 
 ```python
     def _fake_generate(self, plan_id, style_name, style_prompt_config):  # noqa: ANN001
@@ -139,15 +141,15 @@ cd /Users/max/projects/wangjia-sh && git add apps/api/app/domains/floorplans/col
 ```
 （保留原有 body 断言。）
 
-- [ ] **Step 2: 跑测试确认失败** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/api/test_colored_preview_route.py -v`
+- [x] **Step 2: 跑测试确认失败** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/api/test_colored_preview_route.py -v`
 
-- [ ] **Step 3a: schema** — 在 `schemas.py` 加（`ColoredPreviewResponse` 旁）：
+- [x] **Step 3a: schema** — 在 `schemas.py` 加（`ColoredPreviewResponse` 旁）：
 ```python
 class ColoredPreviewRequest(BaseModel):
     style_template_id: str
 ```
 
-- [ ] **Step 3b: 端点** — `router.py`：import 区加
+- [x] **Step 3b: 端点** — `router.py`：import 区加
 ```python
 from app.db.session import get_db_session
 from app.domains.floorplans.schemas import ColoredPreviewRequest
@@ -197,8 +199,8 @@ def generate_colored_preview(
     return ColoredPreviewResponse(**payload)
 ```
 
-- [ ] **Step 4: 跑测试确认通过** — 同 Step 2。
-- [ ] **Step 5: ruff + 提交**
+- [x] **Step 4: 跑测试确认通过** — 同 Step 2。
+- [x] **Step 5: ruff + 提交**
 ```bash
 cd /Users/max/projects/wangjia-sh/apps/api && uv run ruff check app/domains/floorplans/schemas.py app/domains/floorplans/router.py tests/api/test_colored_preview_route.py
 cd /Users/max/projects/wangjia-sh && git add apps/api/app/domains/floorplans/schemas.py apps/api/app/domains/floorplans/router.py apps/api/tests/api/test_colored_preview_route.py && git commit -m "feat(floorplan): colored-preview endpoint resolves style"
@@ -210,7 +212,7 @@ cd /Users/max/projects/wangjia-sh && git add apps/api/app/domains/floorplans/sch
 
 **Files:** `miniprogram/services/api.ts`
 
-- [ ] **Step 1: 改 generateColoredPreview** —
+- [x] **Step 1: 改 generateColoredPreview** —
 ```ts
 export function generateColoredPreview(
   planId: string,
@@ -223,8 +225,8 @@ export function generateColoredPreview(
   });
 }
 ```
-- [ ] **Step 2: typecheck** — `cd /Users/max/projects/wangjia-sh/apps/wechat-miniapp && npm run typecheck`（期望 0 错）
-- [ ] **Step 3: 提交** — `git add apps/wechat-miniapp/miniprogram/services/api.ts && git commit -m "feat(miniapp): colored-preview client takes style id"`
+- [x] **Step 2: typecheck** — `cd /Users/max/projects/wangjia-sh/apps/wechat-miniapp && npm run typecheck`（期望 0 错）
+- [x] **Step 3: 提交** — `git add apps/wechat-miniapp/miniprogram/services/api.ts && git commit -m "feat(miniapp): colored-preview client takes style id"`
 
 ---
 
@@ -232,9 +234,9 @@ export function generateColoredPreview(
 
 **Files:** `pages/layout-confirm/index.ts`
 
-- [ ] **Step 1: import** — 从 `../../services/api` 的 import 块加 `generateColoredPreview,`。
+- [x] **Step 1: import** — 从 `../../services/api` 的 import 块加 `generateColoredPreview,`。
 
-- [ ] **Step 2: 加 overlay 类型 + data 字段** — 在文件类型区加：
+- [x] **Step 2: 加 overlay 类型 + data 字段** — 在文件类型区加：
 ```ts
 type ColoredOverlayRoom = {
   id: string;
@@ -253,7 +255,7 @@ type ColoredOverlayRoom = {
     coloredError: "",
 ```
 
-- [ ] **Step 3: loadLayout 成功后触发彩平图** — 在 `loadLayout` 的成功 `setData`（设置 `rooms` 的那个）之后、`renderThreeLayout()` 调用处附近，加：
+- [x] **Step 3: loadLayout 成功后触发彩平图** — 在 `loadLayout` 的成功 `setData`（设置 `rooms` 的那个）之后、`renderThreeLayout()` 调用处附近，加：
 ```ts
       const style = this.data.style;
       if (style) {
@@ -262,7 +264,7 @@ type ColoredOverlayRoom = {
 ```
 （`loadLayout(plan)` 调用时 `this.data.style` 已在 onLoad 设好。）
 
-- [ ] **Step 4: 加 loadColoredPreview 方法** — 在 `loadLayout` 之后加：
+- [x] **Step 4: 加 loadColoredPreview 方法** — 在 `loadLayout` 之后加：
 ```ts
   async loadColoredPreview(plan: FloorPlanSearchResult, style: StyleTemplate) {
     this.setData({ coloredLoading: true, coloredError: "", coloredImageUrl: "" });
@@ -295,7 +297,7 @@ type ColoredOverlayRoom = {
   },
 ```
 
-- [ ] **Step 5: onShow 换风格后重生成** — 在 `onLoad` 之后加 `onShow`（layout-confirm 当前无 onShow）：
+- [x] **Step 5: onShow 换风格后重生成** — 在 `onLoad` 之后加 `onShow`（layout-confirm 当前无 onShow）：
 ```ts
   onShow() {
     const plan = this.data.plan;
@@ -310,8 +312,8 @@ type ColoredOverlayRoom = {
   },
 ```
 
-- [ ] **Step 6: typecheck + lint** — `cd /Users/max/projects/wangjia-sh/apps/wechat-miniapp && npm run typecheck && npm run lint`（期望 0 错；`getErrorMessage`/`getSelectedStyleTemplate`/`getStyleName`/`StyleTemplate` 页面内已用。注：2D/3D 的 `handleSwitchMode`/three 代码暂留为无害死代码，WXML 不再绑定。）
-- [ ] **Step 7: 提交** — `git add apps/wechat-miniapp/miniprogram/pages/layout-confirm/index.ts && git commit -m "feat(miniapp): layout-confirm loads style-aware colored plan"`
+- [x] **Step 6: typecheck + lint** — `cd /Users/max/projects/wangjia-sh/apps/wechat-miniapp && npm run typecheck && npm run lint`（期望 0 错；`getErrorMessage`/`getSelectedStyleTemplate`/`getStyleName`/`StyleTemplate` 页面内已用。注：2D/3D 的 `handleSwitchMode`/three 代码暂留为无害死代码，WXML 不再绑定。）
+- [x] **Step 7: 提交** — `git add apps/wechat-miniapp/miniprogram/pages/layout-confirm/index.ts && git commit -m "feat(miniapp): layout-confirm loads style-aware colored plan"`
 
 ---
 
@@ -319,7 +321,7 @@ type ColoredOverlayRoom = {
 
 **Files:** `index.wxml`、`index.wxss`、`scripts/validate-ui-contract.mjs`
 
-- [ ] **Step 1: WXML 换视图** — 删除 `mode-switch` 整块、`layout-stage`（2D 矢量）整块、`layout-webgl-stage`（3D）整块；在 `layout-tip` 之后、`layout-toolbar` 之前插入：
+- [x] **Step 1: WXML 换视图** — 删除 `mode-switch` 整块、`layout-stage`（2D 矢量）整块、`layout-webgl-stage`（3D）整块；在 `layout-tip` 之后、`layout-toolbar` 之前插入：
 ```html
     <view wx:if="{{loading || coloredLoading}}" class="loading-panel soft-card">正在生成彩平图…</view>
     <view wx:elif="{{coloredError}}" class="colored-error">{{coloredError}}</view>
@@ -345,7 +347,7 @@ type ColoredOverlayRoom = {
 ```
 （删掉原本独立的 `<view wx:if="{{loading}}" ...>正在生成户型布局</view>`——已并入上面的 loading 行。）
 
-- [ ] **Step 2: wxss** — 在 `index.wxss` 末尾追加（与 floorplan 版同款）：
+- [x] **Step 2: wxss** — 在 `index.wxss` 末尾追加（与 floorplan 版同款）：
 ```css
 .colored-stage { width: 100%; display: flex; flex-direction: column; align-items: center; }
 .colored-frame { position: relative; width: 100%; line-height: 0; }
@@ -361,15 +363,15 @@ type ColoredOverlayRoom = {
 .colored-error { margin-top: 32rpx; color: #c0392b; font-size: 26rpx; }
 ```
 
-- [ ] **Step 3: 契约** — 在 `scripts/validate-ui-contract.mjs` 的 `layout-confirm/index.wxml` 列表里：删除 `"2D",`、`"3D",`、`'type="webgl"',`、`"layout-webgl",` 四项（已不在页面）；保留 `"AI 已根据户型与风格生成布局预览"`、`"布局"`、`"空间"`、`"商品"`；加一行 `"彩平图",`。
+- [x] **Step 3: 契约** — 在 `scripts/validate-ui-contract.mjs` 的 `layout-confirm/index.wxml` 列表里：删除 `"2D",`、`"3D",`、`'type="webgl"',`、`"layout-webgl",` 四项（已不在页面）；保留 `"AI 已根据户型与风格生成布局预览"`、`"布局"`、`"空间"`、`"商品"`；加一行 `"彩平图",`。
 
-- [ ] **Step 4: 全套校验** —
+- [x] **Step 4: 全套校验** —
 ```bash
 cd /Users/max/projects/wangjia-sh/apps/wechat-miniapp && npm run typecheck && npm run lint && npm run validate:ui && npm run validate:project
 ```
 Expected: 全过。（彩平图无文字，靠叠加显示房间名；"布局"文案仍在 tip。）
 
-- [ ] **Step 5: 提交** —
+- [x] **Step 5: 提交** —
 ```bash
 cd /Users/max/projects/wangjia-sh && git add apps/wechat-miniapp/miniprogram/pages/layout-confirm/index.wxml apps/wechat-miniapp/miniprogram/pages/layout-confirm/index.wxss apps/wechat-miniapp/scripts/validate-ui-contract.mjs && git commit -m "feat(miniapp): layout-confirm shows colored plan, drops 2D/3D"
 ```
@@ -378,10 +380,10 @@ cd /Users/max/projects/wangjia-sh && git add apps/wechat-miniapp/miniprogram/pag
 
 ## Task V：验证
 
-- [ ] **Step 1: 后端全量** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest -q`（Postgres 在跑）。期望全过。
-- [ ] **Step 2: 小程序四校验** — 同 M3 Step 4，全绿。
-- [ ] **Step 3:【人工】DevTools** — 选户型 → 选风格 → 进"户型布局"页：看到无文字**彩平图**（含家具/材质、跟随所选风格）+ 房间名/面积叠加；点"换风格"换一个风格再回来，彩平图**重新生成**为新风格；"渲染"按钮照常进入渲染。
-- [ ] **Step 4: 收尾** — 全绿 + 人工通过 → finishing-a-development-branch。
+- [x] **Step 1: 后端全量** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest -q`（Postgres 在跑）。期望全过。
+- [x] **Step 2: 小程序四校验** — 同 M3 Step 4，全绿。
+- [x] **Step 3:【人工】DevTools** — 选户型 → 选风格 → 进"户型布局"页：看到无文字**彩平图**（含家具/材质、跟随所选风格）+ 房间名/面积叠加；点"换风格"换一个风格再回来，彩平图**重新生成**为新风格；"渲染"按钮照常进入渲染。
+- [x] **Step 4: 收尾** — 全绿 + 人工通过 → finishing-a-development-branch。
 
 ## 门槛之后 / 已知后续
 - 清理 layout-confirm 残留的 2D/3D/webgl 死代码（renderThreeLayout / toLayoutPreview 家具部分 / handleSwitchMode）——本计划留作无害死码，后续单独清。

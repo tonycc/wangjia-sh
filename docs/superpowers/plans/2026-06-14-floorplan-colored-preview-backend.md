@@ -1,6 +1,8 @@
 # 户型彩平图 后端（Stage 1-2）实现计划
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
+
+状态: 已完成
 
 **Goal:** 一个后端端点：输入 plan_id → 生成无文字彩平图（AI）+ 对齐的 overlay 标注元数据 → 返回 `{image_url, canvas, overlay}`，供小程序叠加展示。
 
@@ -30,7 +32,7 @@
 
 **Files:** Create `app/domains/floorplans/colored_preview.py`; Test `tests/domains/test_colored_preview.py`
 
-- [ ] **Step 1: 写失败测试** — 创建 `apps/api/tests/domains/test_colored_preview.py`：
+- [x] **Step 1: 写失败测试** — 创建 `apps/api/tests/domains/test_colored_preview.py`：
 
 ```python
 from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
@@ -70,9 +72,9 @@ def test_compute_overlay_room_centroids_in_pixel_space() -> None:
     assert "compass" in overlay
 ```
 
-- [ ] **Step 2: 跑测试确认失败** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains/test_colored_preview.py -v`（模块不存在）
+- [x] **Step 2: 跑测试确认失败** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains/test_colored_preview.py -v`（模块不存在）
 
-- [ ] **Step 3: 实现** — 创建 `apps/api/app/domains/floorplans/colored_preview.py`：
+- [x] **Step 3: 实现** — 创建 `apps/api/app/domains/floorplans/colored_preview.py`：
 
 ```python
 from typing import Any
@@ -139,9 +141,9 @@ def compute_overlay(model: SpatialModel, transform: CanvasTransform) -> dict[str
     return {"rooms": rooms, "compass": compass}
 ```
 
-- [ ] **Step 4: 跑测试确认通过** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains/test_colored_preview.py -v`
+- [x] **Step 4: 跑测试确认通过** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains/test_colored_preview.py -v`
 
-- [ ] **Step 5: ruff + 提交**
+- [x] **Step 5: ruff + 提交**
 ```bash
 cd /Users/max/projects/wangjia-sh/apps/api && uv run ruff check app/domains/floorplans/colored_preview.py tests/domains/test_colored_preview.py
 cd /Users/max/projects/wangjia-sh
@@ -155,7 +157,7 @@ git commit -m "feat(floorplan): top-down lineart + aligned overlay metadata"
 
 **Files:** Create `app/domains/floorplans/colored_preview_service.py`; Test `tests/domains/test_colored_preview_service.py`
 
-- [ ] **Step 1: 写失败测试** — 创建 `apps/api/tests/domains/test_colored_preview_service.py`：
+- [x] **Step 1: 写失败测试** — 创建 `apps/api/tests/domains/test_colored_preview_service.py`：
 
 ```python
 from app.core.storage import StorageObject
@@ -217,9 +219,9 @@ def test_generate_returns_image_url_canvas_and_overlay() -> None:
     assert "不要" in req.prompt and "文字" in req.prompt  # no-text instruction
 ```
 
-- [ ] **Step 2: 跑测试确认失败** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains/test_colored_preview_service.py -v`
+- [x] **Step 2: 跑测试确认失败** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains/test_colored_preview_service.py -v`
 
-- [ ] **Step 3: 实现** — 创建 `apps/api/app/domains/floorplans/colored_preview_service.py`：
+- [x] **Step 3: 实现** — 创建 `apps/api/app/domains/floorplans/colored_preview_service.py`：
 
 ```python
 from collections.abc import Callable
@@ -278,9 +280,9 @@ class ColoredPreviewService:
         }
 ```
 
-- [ ] **Step 4: 跑测试确认通过** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains/test_colored_preview_service.py -v`
+- [x] **Step 4: 跑测试确认通过** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains/test_colored_preview_service.py -v`
 
-- [ ] **Step 5: ruff + 提交**
+- [x] **Step 5: ruff + 提交**
 ```bash
 cd /Users/max/projects/wangjia-sh/apps/api && uv run ruff check app/domains/floorplans/colored_preview_service.py tests/domains/test_colored_preview_service.py
 cd /Users/max/projects/wangjia-sh
@@ -294,7 +296,7 @@ git commit -m "feat(floorplan): colored-preview service (lineart→wan→store�
 
 **Files:** Modify `app/domains/floorplans/schemas.py`、`app/domains/floorplans/router.py`；Test `tests/api/test_floorplan_routes.py`（或新建）
 
-- [ ] **Step 1: 写失败测试** — 在 `apps/api/tests/api/`（若无 floorplan 路由测试则新建 `test_colored_preview_route.py`）：
+- [x] **Step 1: 写失败测试** — 在 `apps/api/tests/api/`（若无 floorplan 路由测试则新建 `test_colored_preview_route.py`）：
 
 ```python
 from fastapi.testclient import TestClient
@@ -323,9 +325,9 @@ def test_colored_preview_route_returns_payload(monkeypatch) -> None:
     assert body["overlay"]["rooms"][0]["name"] == "客厅"
 ```
 
-- [ ] **Step 2: 跑测试确认失败** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/api/test_colored_preview_route.py -v`（路由不存在 → 404）
+- [x] **Step 2: 跑测试确认失败** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/api/test_colored_preview_route.py -v`（路由不存在 → 404）
 
-- [ ] **Step 3a: 加 schema** — 在 `apps/api/app/domains/floorplans/schemas.py` 末尾追加：
+- [x] **Step 3a: 加 schema** — 在 `apps/api/app/domains/floorplans/schemas.py` 末尾追加：
 
 ```python
 class ColoredPreviewRoomLabel(BaseModel):
@@ -359,7 +361,7 @@ class ColoredPreviewResponse(BaseModel):
 
 （若 `schemas.py` 顶部未 import `BaseModel`，加 `from pydantic import BaseModel`。）
 
-- [ ] **Step 3b: 加端点** — 在 `apps/api/app/domains/floorplans/router.py`：
+- [x] **Step 3b: 加端点** — 在 `apps/api/app/domains/floorplans/router.py`：
 
 顶部 import 区加：
 ```python
@@ -402,9 +404,9 @@ def generate_colored_preview(
     return ColoredPreviewResponse(**service.generate(plan_id))
 ```
 
-- [ ] **Step 4: 跑测试确认通过** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/api/test_colored_preview_route.py -v`
+- [x] **Step 4: 跑测试确认通过** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/api/test_colored_preview_route.py -v`
 
-- [ ] **Step 5: ruff + 提交**
+- [x] **Step 5: ruff + 提交**
 ```bash
 cd /Users/max/projects/wangjia-sh/apps/api && uv run ruff check app/domains/floorplans/schemas.py app/domains/floorplans/router.py tests/api/test_colored_preview_route.py
 cd /Users/max/projects/wangjia-sh
@@ -416,8 +418,8 @@ git commit -m "feat(floorplan): add colored-preview endpoint"
 
 ## Task 4: 全量验证 + 真实 E2E
 
-- [ ] **Step 1: 全量 + ruff** — `cd apps/api && uv run pytest -q && uv run ruff check app/domains/floorplans`（Postgres 需在跑 → 起 `docker compose -f infra/docker/docker-compose.local.yml up -d postgres`）。Expected: 全过、ruff 干净。
-- [ ] **Step 2: 真实 E2E（手动）** — 起本地服务 + 真实 wan key，`curl -X POST http://127.0.0.1:8001/api/v1/floorplans/kjl-sz-sunshine-a2/colored-preview` → 看返回的 `image_url`（打开是无文字彩平图）+ `overlay` 坐标合理。
+- [x] **Step 1: 全量 + ruff** — `cd apps/api && uv run pytest -q && uv run ruff check app/domains/floorplans`（Postgres 需在跑 → 起 `docker compose -f infra/docker/docker-compose.local.yml up -d postgres`）。Expected: 全过、ruff 干净。
+- [x] **Step 2: 真实 E2E（手动）** — 起本地服务 + 真实 wan key，`curl -X POST http://127.0.0.1:8001/api/v1/floorplans/kjl-sz-sunshine-a2/colored-preview` → 看返回的 `image_url`（打开是无文字彩平图）+ `overlay` 坐标合理。
 
 ## 门槛之后
 后端端点跑通后，写 **Stage 3（小程序）计划**：`floorplan-confirm` 加"美化预览"按钮 → 调端点 → 显示图 + 按 overlay 叠加 房间名/面积/指北针（矢量布局保留）。

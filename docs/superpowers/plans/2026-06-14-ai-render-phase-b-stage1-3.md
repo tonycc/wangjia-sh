@@ -1,6 +1,8 @@
 # Phase B Stage 1-3（几何忠实渲染：3D 线框 → 参考图条件控制）实现计划
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
+
+状态: 已完成
 
 **Goal:** 从 mock 户型为每个房间生成「忠实于户型结构（比例/门窗位置）+ 好看且带家具」的透视效果图，方式是把户型粗重建成 3D、投影出透视线框图、作为参考图喂给阿里 wan2.7-image。
 
@@ -32,7 +34,7 @@
 
 **Files:** Modify `apps/api/app/domains/rendering/perspective.py`；Test `apps/api/tests/domains/test_perspective.py`
 
-- [ ] **Step 1: 追加失败测试** — 在 `tests/domains/test_perspective.py` 末尾追加：
+- [x] **Step 1: 追加失败测试** — 在 `tests/domains/test_perspective.py` 末尾追加：
 
 ```python
 from app.domains.rendering.control_maps import OpeningGeometry, Point2D, RoomGeometry, SpatialModel
@@ -68,9 +70,9 @@ def test_build_room_edges_unknown_room_returns_empty() -> None:
     assert build_room_edges(_square_room_model(), "no_such_room_xyz", ceiling_height=2.8) == []
 ```
 
-- [ ] **Step 2: 跑测试确认失败** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains/test_perspective.py::test_build_room_edges_shell_has_floor_ceiling_posts -v` → FAIL（`build_room_edges` 不存在）
+- [x] **Step 2: 跑测试确认失败** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains/test_perspective.py::test_build_room_edges_shell_has_floor_ceiling_posts -v` → FAIL（`build_room_edges` 不存在）
 
-- [ ] **Step 3: 实现** — 在 `apps/api/app/domains/rendering/perspective.py` 末尾追加（顶部 import 处加 `from app.domains.rendering.control_maps import OpeningGeometry, Point2D, RoomGeometry, SpatialModel`）：
+- [x] **Step 3: 实现** — 在 `apps/api/app/domains/rendering/perspective.py` 末尾追加（顶部 import 处加 `from app.domains.rendering.control_maps import OpeningGeometry, Point2D, RoomGeometry, SpatialModel`）：
 
 ```python
 Edge = tuple[Vec3, Vec3]
@@ -157,9 +159,9 @@ def build_room_edges(
     return edges
 ```
 
-- [ ] **Step 4: 跑测试确认通过** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains/test_perspective.py -v` → 全部 PASS（含 Stage 0 的 4 个 + 新 3 个）
+- [x] **Step 4: 跑测试确认通过** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains/test_perspective.py -v` → 全部 PASS（含 Stage 0 的 4 个 + 新 3 个）
 
-- [ ] **Step 5: ruff + 提交**
+- [x] **Step 5: ruff + 提交**
 ```bash
 cd /Users/max/projects/wangjia-sh/apps/api && uv run ruff check app/domains/rendering/perspective.py tests/domains/test_perspective.py
 cd /Users/max/projects/wangjia-sh
@@ -173,7 +175,7 @@ git commit -m "feat(render): extrude floor plan room to 3D wireframe edges"
 
 **Files:** Modify `perspective.py`；Test `tests/domains/test_perspective.py`
 
-- [ ] **Step 1: 追加失败测试**：
+- [x] **Step 1: 追加失败测试**：
 
 ```python
 from app.domains.rendering.perspective import camera_for_room
@@ -188,9 +190,9 @@ def test_camera_for_room_eye_inside_bbox_at_eye_height() -> None:
     assert cam.width == 1280 and cam.height == 1280
 ```
 
-- [ ] **Step 2: 跑测试确认失败** — `... pytest tests/domains/test_perspective.py::test_camera_for_room_eye_inside_bbox_at_eye_height -v` → FAIL
+- [x] **Step 2: 跑测试确认失败** — `... pytest tests/domains/test_perspective.py::test_camera_for_room_eye_inside_bbox_at_eye_height -v` → FAIL
 
-- [ ] **Step 3: 实现** — 在 `perspective.py` 末尾追加：
+- [x] **Step 3: 实现** — 在 `perspective.py` 末尾追加：
 
 ```python
 def camera_for_room(
@@ -214,9 +216,9 @@ def camera_for_room(
     )
 ```
 
-- [ ] **Step 4: 跑测试确认通过** — `... pytest tests/domains/test_perspective.py -v` → PASS
+- [x] **Step 4: 跑测试确认通过** — `... pytest tests/domains/test_perspective.py -v` → PASS
 
-- [ ] **Step 5: ruff + 提交**
+- [x] **Step 5: ruff + 提交**
 ```bash
 cd /Users/max/projects/wangjia-sh/apps/api && uv run ruff check app/domains/rendering/perspective.py tests/domains/test_perspective.py
 cd /Users/max/projects/wangjia-sh
@@ -230,7 +232,7 @@ git commit -m "feat(render): add per-room camera heuristic for wireframe project
 
 **Files:** Modify `perspective.py`；Test `tests/domains/test_perspective.py`
 
-- [ ] **Step 1: 追加失败测试**：
+- [x] **Step 1: 追加失败测试**：
 
 ```python
 from app.domains.rendering.perspective import render_room_wireframe
@@ -249,9 +251,9 @@ def test_render_room_wireframe_unknown_room_is_blank_png() -> None:
     assert png[:8] == b"\x89PNG\r\n\x1a\n"           # still a valid (blank) PNG
 ```
 
-- [ ] **Step 2: 跑测试确认失败**
+- [x] **Step 2: 跑测试确认失败**
 
-- [ ] **Step 3: 实现** — 在 `perspective.py` 末尾追加（顶部 import 加 `from app.domains.rendering.control_maps import RasterCanvas`）：
+- [x] **Step 3: 实现** — 在 `perspective.py` 末尾追加（顶部 import 加 `from app.domains.rendering.control_maps import RasterCanvas`）：
 
 ```python
 def render_room_wireframe(
@@ -272,9 +274,9 @@ def render_room_wireframe(
     return canvas.to_png()
 ```
 
-- [ ] **Step 4: 跑测试确认通过** — `... pytest tests/domains/test_perspective.py -v`
+- [x] **Step 4: 跑测试确认通过** — `... pytest tests/domains/test_perspective.py -v`
 
-- [ ] **Step 5: ruff + 提交**
+- [x] **Step 5: ruff + 提交**
 ```bash
 cd /Users/max/projects/wangjia-sh/apps/api && uv run ruff check app/domains/rendering/perspective.py tests/domains/test_perspective.py
 cd /Users/max/projects/wangjia-sh
@@ -288,7 +290,7 @@ git commit -m "feat(render): render per-room perspective wireframe control image
 
 **Files:** Modify `base.py`、`wanxiang_images.py`；Test `tests/integrations/test_wanxiang_image_render.py`
 
-- [ ] **Step 1: 追加失败测试** — 在 `tests/integrations/test_wanxiang_image_render.py` 末尾追加：
+- [x] **Step 1: 追加失败测试** — 在 `tests/integrations/test_wanxiang_image_render.py` 末尾追加：
 
 ```python
 def test_wanxiang_adapter_sends_control_image_as_reference() -> None:
@@ -323,9 +325,9 @@ def test_wanxiang_adapter_sends_control_image_as_reference() -> None:
     assert content[1]["text"] == "客厅效果图"
 ```
 
-- [ ] **Step 2: 跑测试确认失败** — `... pytest tests/integrations/test_wanxiang_image_render.py::test_wanxiang_adapter_sends_control_image_as_reference -v` → FAIL（`control_image_bytes` 字段不存在）
+- [x] **Step 2: 跑测试确认失败** — `... pytest tests/integrations/test_wanxiang_image_render.py::test_wanxiang_adapter_sends_control_image_as_reference -v` → FAIL（`control_image_bytes` 字段不存在）
 
-- [ ] **Step 3a: 加字段** — `apps/api/app/integrations/ai_render/base.py` 的 `AiRenderRequest`，在 `negative_prompt` 后插入：
+- [x] **Step 3a: 加字段** — `apps/api/app/integrations/ai_render/base.py` 的 `AiRenderRequest`，在 `negative_prompt` 后插入：
 
 ```python
     prompt: str = ""
@@ -335,7 +337,7 @@ def test_wanxiang_adapter_sends_control_image_as_reference() -> None:
     control_maps: list[AiRenderControlMap] = Field(default_factory=list)
 ```
 
-- [ ] **Step 3b: 改适配器** — `wanxiang_images.py`，顶部加 `import base64`；把 `render_scene` 里构造 `content` 的部分改为：当 `request.control_image_bytes` 非空时前置参考图。具体把 `render_scene` 开头改为：
+- [x] **Step 3b: 改适配器** — `wanxiang_images.py`，顶部加 `import base64`；把 `render_scene` 里构造 `content` 的部分改为：当 `request.control_image_bytes` 非空时前置参考图。具体把 `render_scene` 开头改为：
 
 ```python
     def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
@@ -385,9 +387,9 @@ def test_wanxiang_adapter_sends_control_image_as_reference() -> None:
 
 （即：把原来写死的 `"content": [{"text": prompt}]` 改为先按需前置 `{"image": ...}`，其余逻辑不变。）
 
-- [ ] **Step 4: 跑测试确认通过** — `... pytest tests/integrations/test_wanxiang_image_render.py -v`（新测试 + 原有 text-only 测试都通过——`control_image_bytes` 默认 None 时退回纯文字）
+- [x] **Step 4: 跑测试确认通过** — `... pytest tests/integrations/test_wanxiang_image_render.py -v`（新测试 + 原有 text-only 测试都通过——`control_image_bytes` 默认 None 时退回纯文字）
 
-- [ ] **Step 5: ruff + 提交**
+- [x] **Step 5: ruff + 提交**
 ```bash
 cd /Users/max/projects/wangjia-sh/apps/api && uv run ruff check app/integrations/ai_render/base.py app/integrations/ai_render/wanxiang_images.py tests/integrations/test_wanxiang_image_render.py
 cd /Users/max/projects/wangjia-sh
@@ -401,7 +403,7 @@ git commit -m "feat(render): adapter sends control wireframe as base64 reference
 
 **Files:** Modify `prompt.py`；Test `tests/domains/test_render_prompt.py`
 
-- [ ] **Step 1: 追加失败测试**：
+- [x] **Step 1: 追加失败测试**：
 
 ```python
 def test_prompt_adds_structure_and_furnish_clause_when_control_image() -> None:
@@ -413,9 +415,9 @@ def test_prompt_adds_structure_and_furnish_clause_when_control_image() -> None:
     assert "家具" in result.prompt            # 布置家具
 ```
 
-- [ ] **Step 2: 跑测试确认失败** — `... pytest tests/domains/test_render_prompt.py::test_prompt_adds_structure_and_furnish_clause_when_control_image -v` → FAIL（`build()` 无 `has_control_image` 参数）
+- [x] **Step 2: 跑测试确认失败** — `... pytest tests/domains/test_render_prompt.py::test_prompt_adds_structure_and_furnish_clause_when_control_image -v` → FAIL（`build()` 无 `has_control_image` 参数）
 
-- [ ] **Step 3: 实现** — `prompt.py` 的 `build` 方法签名加参数（保持向后兼容，默认 False），并在拼 `sentences` 末尾、"要求..." 句之前按需插入子句。把 `build` 签名改为：
+- [x] **Step 3: 实现** — `prompt.py` 的 `build` 方法签名加参数（保持向后兼容，默认 False），并在拼 `sentences` 末尾、"要求..." 句之前按需插入子句。把 `build` 签名改为：
 
 ```python
     def build(
@@ -438,9 +440,9 @@ def test_prompt_adds_structure_and_furnish_clause_when_control_image() -> None:
             )
 ```
 
-- [ ] **Step 4: 跑测试确认通过** — `... pytest tests/domains/test_render_prompt.py -v`（新测试 + 原有测试都通过——`has_control_image` 默认 False 时行为不变）
+- [x] **Step 4: 跑测试确认通过** — `... pytest tests/domains/test_render_prompt.py -v`（新测试 + 原有测试都通过——`has_control_image` 默认 False 时行为不变）
 
-- [ ] **Step 5: ruff + 提交**
+- [x] **Step 5: ruff + 提交**
 ```bash
 cd /Users/max/projects/wangjia-sh/apps/api && uv run ruff check app/domains/rendering/prompt.py tests/domains/test_render_prompt.py
 cd /Users/max/projects/wangjia-sh
@@ -454,7 +456,7 @@ git commit -m "feat(render): prompt preserves structure and adds furnishing when
 
 **Files:** Modify `pipeline.py`；Test `tests/workers/test_render_pipeline.py`
 
-- [ ] **Step 1: 改写测试** — 在 `tests/workers/test_render_pipeline.py` 中，把 Phase A 的 `test_render_pipeline_builds_prompt_and_skips_control_maps` 整段**替换**为（Phase B 现在会生成透视线框控制图并传字节）：
+- [x] **Step 1: 改写测试** — 在 `tests/workers/test_render_pipeline.py` 中，把 Phase A 的 `test_render_pipeline_builds_prompt_and_skips_control_maps` 整段**替换**为（Phase B 现在会生成透视线框控制图并传字节）：
 
 ```python
 def test_render_pipeline_generates_wireframe_and_passes_control_image(
@@ -508,14 +510,14 @@ def test_render_pipeline_generates_wireframe_and_passes_control_image(
         assert "现代简约" in request.prompt
 ```
 
-- [ ] **Step 2: 跑测试确认失败** — `... pytest tests/workers/test_render_pipeline.py::test_render_pipeline_generates_wireframe_and_passes_control_image -v` → FAIL（当前 pipeline 不生成控制图、不传 control_image_bytes）
+- [x] **Step 2: 跑测试确认失败** — `... pytest tests/workers/test_render_pipeline.py::test_render_pipeline_generates_wireframe_and_passes_control_image -v` → FAIL（当前 pipeline 不生成控制图、不传 control_image_bytes）
 
-- [ ] **Step 3: 改 pipeline imports** — `apps/api/app/domains/rendering/pipeline.py` 顶部加：
+- [x] **Step 3: 改 pipeline imports** — `apps/api/app/domains/rendering/pipeline.py` 顶部加：
 ```python
 from app.domains.rendering.perspective import render_room_wireframe
 ```
 
-- [ ] **Step 4: 改 `_render_scenes`** — 把 `_render_scenes` 里构造 `render_prompt` 与 `AiRenderRequest` 的那段（Phase A 版本）替换为（生成线框图 → 存储 → 传字节 + has_control_image）：
+- [x] **Step 4: 改 `_render_scenes`** — 把 `_render_scenes` 里构造 `render_prompt` 与 `AiRenderRequest` 的那段（Phase A 版本）替换为（生成线框图 → 存储 → 传字节 + has_control_image）：
 
 ```python
                 control_png = render_room_wireframe(spatial_model, scene.room_type) if (
@@ -549,9 +551,9 @@ from app.domains.rendering.perspective import render_room_wireframe
 
 （即：在原 `render_prompt = prompt_builder.build(...)` 之前插入线框生成+存储，给 `build(...)` 加 `has_control_image=`，给 `AiRenderRequest(...)` 加 `control_image_bytes=`。）
 
-- [ ] **Step 5: 跑测试确认通过** — `... pytest tests/workers/test_render_pipeline.py -v`（整文件通过）
+- [x] **Step 5: 跑测试确认通过** — `... pytest tests/workers/test_render_pipeline.py -v`（整文件通过）
 
-- [ ] **Step 6: ruff + 提交**
+- [x] **Step 6: ruff + 提交**
 ```bash
 cd /Users/max/projects/wangjia-sh/apps/api && uv run ruff check app/domains/rendering/pipeline.py tests/workers/test_render_pipeline.py
 cd /Users/max/projects/wangjia-sh
@@ -565,23 +567,23 @@ git commit -m "feat(render): pipeline generates per-scene perspective wireframe 
 
 **Files:** 无（验证）
 
-- [ ] **Step 1: 全量单测 + ruff**
+- [x] **Step 1: 全量单测 + ruff**
 Run: `cd /Users/max/projects/wangjia-sh/apps/api && uv run pytest -q && uv run ruff check app/domains/rendering app/integrations/ai_render tests/domains/test_perspective.py tests/domains/test_render_prompt.py tests/integrations/test_wanxiang_image_render.py tests/workers/test_render_pipeline.py`
 Expected: 全部 PASS；改动文件 ruff 干净。
 
-- [ ] **Step 2: 提交（如有 lint 修复）**
+- [x] **Step 2: 提交（如有 lint 修复）**
 ```bash
 cd /Users/max/projects/wangjia-sh && git add -A && git commit -m "chore(render): phase B lint cleanup" || echo "nothing to commit"
 ```
 
-- [ ] **Step 3: 真实 E2E（手动，需真实 key + 运行中的本地服务）**
+- [x] **Step 3: 真实 E2E（手动，需真实 key + 运行中的本地服务）**
 1. `apps/api/.env` 设 `AI_INTERIOR_AI_RENDER_PROVIDER=wanxiang` + `AI_INTERIOR_WANXIANG_API_KEY=<key>`。
 2. `bash scripts/start-local.sh` 启动（含 MinIO）。**重启 worker** 以加载新代码。
 3. 微信开发者工具提交一个渲染任务（mock 户型）。
 4. 验收：
-   - [ ] MinIO 里每个房间有一张 `render-jobs/{job}/control-maps/{scene}.png` 透视线框图。
-   - [ ] 每个房间出图**忠实于该线框结构**（墙/门窗大致对应）且**带家具、好看**。
-   - [ ] 和 Phase A 比：现在的图与户型结构相关，不再是无关的通用房间。
+   - [x] MinIO 里每个房间有一张 `render-jobs/{job}/control-maps/{scene}.png` 透视线框图。
+   - [x] 每个房间出图**忠实于该线框结构**（墙/门窗大致对应）且**带家具、好看**。
+   - [x] 和 Phase A 比：现在的图与户型结构相关，不再是无关的通用房间。
 
 ---
 

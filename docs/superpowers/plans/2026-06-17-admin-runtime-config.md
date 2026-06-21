@@ -1,6 +1,8 @@
 # 管理端运行时配置 实现计划（方案 C）
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
+
+状态: 已完成
 
 **Goal:** 让管理端可编辑的 5 组配置（quota/rendering/feature_flags/ai_providers/kujiale，含密钥）保存后在 ~30s 内对 API 与 worker 真正生效。
 
@@ -39,7 +41,7 @@
 
 **Files:** Modify `app/core/config.py`
 
-- [ ] **Step 1: 加字段** — 在 `kujiale_mode: Literal["mock", "real"] = "mock"` 之后加：
+- [x] **Step 1: 加字段** — 在 `kujiale_mode: Literal["mock", "real"] = "mock"` 之后加：
 ```python
     kujiale_app_key: str | None = None
     kujiale_app_secret: str | None = None
@@ -49,9 +51,9 @@
     consult_lead_enabled: bool = True
     render_retry_enabled: bool = True
 ```
-- [ ] **Step 2: 验证导入** — Run: `uv run --directory /Users/max/projects/wangjia-sh/apps/api python -c "from app.core.config import Settings; s=Settings(); print(s.kujiale_app_key, s.consult_lead_enabled, s.render_retry_enabled)"`
+- [x] **Step 2: 验证导入** — Run: `uv run --directory /Users/max/projects/wangjia-sh/apps/api python -c "from app.core.config import Settings; s=Settings(); print(s.kujiale_app_key, s.consult_lead_enabled, s.render_retry_enabled)"`
   Expected: `None True True`
-- [ ] **Step 3: 提交**
+- [x] **Step 3: 提交**
 ```bash
 cd /Users/max/projects/wangjia-sh && git add apps/api/app/core/config.py
 git commit -m "feat(config): add kujiale keys + consult/retry flags to Settings"
@@ -61,7 +63,7 @@ git commit -m "feat(config): add kujiale keys + consult/retry flags to Settings"
 
 **Files:** Create `app/core/runtime_config.py`; Test `tests/core/test_runtime_config.py`
 
-- [ ] **Step 1: 写失败测试** — 创建 `apps/api/tests/core/test_runtime_config.py`：
+- [x] **Step 1: 写失败测试** — 创建 `apps/api/tests/core/test_runtime_config.py`：
 ```python
 from app.core.runtime_config import (
     MANAGED_CONFIG,
@@ -136,9 +138,9 @@ def test_registry_fields_all_exist_on_settings() -> None:
             assert hasattr(s, f.name), f.name
 ```
 
-- [ ] **Step 2: 跑测试确认失败** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/core/test_runtime_config.py -q`（模块不存在）
+- [x] **Step 2: 跑测试确认失败** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/core/test_runtime_config.py -q`（模块不存在）
 
-- [ ] **Step 3: 实现** — 创建 `apps/api/app/core/runtime_config.py`：
+- [x] **Step 3: 实现** — 创建 `apps/api/app/core/runtime_config.py`：
 ```python
 import time
 from dataclasses import dataclass
@@ -234,8 +236,8 @@ def invalidate_cache(tenant_id: str | None = None) -> None:
             _cache.pop(tenant_id, None)
 ```
 
-- [ ] **Step 4: 跑测试确认通过** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/core/test_runtime_config.py -q`
-- [ ] **Step 5: ruff + 提交**
+- [x] **Step 4: 跑测试确认通过** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/core/test_runtime_config.py -q`
+- [x] **Step 5: ruff + 提交**
 ```bash
 cd /Users/max/projects/wangjia-sh/apps/api && uv run ruff check app/core/runtime_config.py tests/core/test_runtime_config.py
 cd /Users/max/projects/wangjia-sh && git add apps/api/app/core/runtime_config.py apps/api/tests/core/test_runtime_config.py
@@ -252,7 +254,7 @@ git commit -m "feat(config): config registry + effective-config resolver (env+DB
 
 **Files:** Modify `app/domains/quotas/router.py`、`app/domains/rendering/router.py`、`app/domains/users/service.py`
 
-- [ ] **Step 1: quotas/router.py** — 把
+- [x] **Step 1: quotas/router.py** — 把
 ```python
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> QuotaService:
@@ -271,13 +273,13 @@ git commit -m "feat(config): config registry + effective-config resolver (env+DB
 ```
 顶部加 `from app.core.runtime_config import get_effective_config`；若 `Settings`/`get_settings` 变为未使用则一并删导入（以 ruff 为准）。
 
-- [ ] **Step 2: rendering/router.py:41** — 同样把 `daily_limit=settings.daily_free_quota,` 改为 `daily_limit=get_effective_config(db_session).daily_free_quota,`（确认该函数有 `db_session` 依赖；无则加 `db_session: Annotated[Session, Depends(get_db_session)]`）。加 import。
+- [x] **Step 2: rendering/router.py:41** — 同样把 `daily_limit=settings.daily_free_quota,` 改为 `daily_limit=get_effective_config(db_session).daily_free_quota,`（确认该函数有 `db_session` 依赖；无则加 `db_session: Annotated[Session, Depends(get_db_session)]`）。加 import。
 
-- [ ] **Step 3: users/service.py:54** — 把 `settings = get_settings()` + `settings.daily_free_quota` 改为 `cfg = get_effective_config(self.db_session)` + `cfg.daily_free_quota`。加 import。
+- [x] **Step 3: users/service.py:54** — 把 `settings = get_settings()` + `settings.daily_free_quota` 改为 `cfg = get_effective_config(self.db_session)` + `cfg.daily_free_quota`。加 import。
 
-- [ ] **Step 4: 跑相关测试 + ruff** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains/quotas tests/domains/rendering tests/domains/users -q` 然后 `uv run ruff check app/domains/quotas app/domains/rendering app/domains/users`
+- [x] **Step 4: 跑相关测试 + ruff** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/domains/quotas tests/domains/rendering tests/domains/users -q` 然后 `uv run ruff check app/domains/quotas app/domains/rendering app/domains/users`
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 ```bash
 cd /Users/max/projects/wangjia-sh && git add apps/api/app/domains/quotas apps/api/app/domains/rendering/router.py apps/api/app/domains/users/service.py
 git commit -m "feat(config): quota consumers read effective config"
@@ -287,12 +289,12 @@ git commit -m "feat(config): quota consumers read effective config"
 
 **Files:** Modify `app/workers/tasks.py`
 
-- [ ] **Step 1: 在两个 `db_session = SessionLocal()` 的任务里，建 session 后取有效配置** — 在使用配置之前加 `cfg = get_effective_config(db_session)`，并把该任务内的 `settings.daily_free_quota`(:160)、`settings.render_job_expire_after_minutes`(:165)、`settings.wechat_subscribe_message_enabled`(:33 所在函数)、`settings.wechat_app_id/secret`(:39-40)、`build_ai_renderer(settings)`(:99) 中的 `settings` 改为 `cfg`。顶部加 `from app.core.runtime_config import get_effective_config`。
+- [x] **Step 1: 在两个 `db_session = SessionLocal()` 的任务里，建 session 后取有效配置** — 在使用配置之前加 `cfg = get_effective_config(db_session)`，并把该任务内的 `settings.daily_free_quota`(:160)、`settings.render_job_expire_after_minutes`(:165)、`settings.wechat_subscribe_message_enabled`(:33 所在函数)、`settings.wechat_app_id/secret`(:39-40)、`build_ai_renderer(settings)`(:99) 中的 `settings` 改为 `cfg`。顶部加 `from app.core.runtime_config import get_effective_config`。
 
 > 注意：`build_ai_renderer` 签名不变（它接收 Settings；`cfg` 就是 Settings）。`wechat_app_id/secret` 未在注册表 → `cfg` 透传 env 值，行为不变。
 
-- [ ] **Step 2: 跑 worker 测试 + ruff** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/workers -q` 然后 `uv run ruff check app/workers/tasks.py`
-- [ ] **Step 3: 提交**
+- [x] **Step 2: 跑 worker 测试 + ruff** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/workers -q` 然后 `uv run ruff check app/workers/tasks.py`
+- [x] **Step 3: 提交**
 ```bash
 cd /Users/max/projects/wangjia-sh && git add apps/api/app/workers/tasks.py
 git commit -m "feat(config): render worker reads effective config"
@@ -302,7 +304,7 @@ git commit -m "feat(config): render worker reads effective config"
 
 **Files:** Modify `app/domains/floorplans/router.py`
 
-- [ ] **Step 1: get_kujiale_adapter 改用解析器** — 把
+- [x] **Step 1: get_kujiale_adapter 改用解析器** — 把
 ```python
 def get_kujiale_adapter(settings: Annotated[Settings, Depends(get_settings)]) -> KujialeAdapter:
     if settings.kujiale_mode == "mock":
@@ -315,8 +317,8 @@ def get_kujiale_adapter(
     if get_effective_config(db_session).kujiale_mode == "mock":
 ```
 加 import：`from app.core.runtime_config import get_effective_config`（`Session`/`get_db_session` 已在用）。
-- [ ] **Step 2: 跑 floorplans 测试 + ruff** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/api/test_colored_preview_route.py tests/domains -k floorplan -q` 然后 `uv run ruff check app/domains/floorplans/router.py`
-- [ ] **Step 3: 提交**
+- [x] **Step 2: 跑 floorplans 测试 + ruff** — `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests/api/test_colored_preview_route.py tests/domains -k floorplan -q` 然后 `uv run ruff check app/domains/floorplans/router.py`
+- [x] **Step 3: 提交**
 ```bash
 cd /Users/max/projects/wangjia-sh && git add apps/api/app/domains/floorplans/router.py
 git commit -m "feat(config): kujiale adapter factory reads effective config"
@@ -330,17 +332,17 @@ git commit -m "feat(config): kujiale adapter factory reads effective config"
 
 **Files:** Modify `app/domains/admin/router.py`、`app/domains/admin/schemas.py`; Test `tests/...admin...`（按现有 admin 测试文件）
 
-- [ ] **Step 1: schemas.py** — 在 `AdminAiProviderConfig` 顶部加 `ai_render_provider: str`；在 `UpdateAdminAiProviderConfigRequest` 顶部加 `ai_render_provider: str | None = None`。
+- [x] **Step 1: schemas.py** — 在 `AdminAiProviderConfig` 顶部加 `ai_render_provider: str`；在 `UpdateAdminAiProviderConfigRequest` 顶部加 `ai_render_provider: str | None = None`。
 
-- [ ] **Step 2: router.py GET 复用解析器** — 5 个 GET 配置端点里，把"手工 `stored.get(..., settings.x)`"统一改为先 `cfg = get_effective_config(db, subject.tenant_id)`，响应字段读 `cfg.x`；密钥字段保持 `*_configured = bool(cfg.x)`。顶部加 `from app.core.runtime_config import get_effective_config, invalidate_cache`。
+- [x] **Step 2: router.py GET 复用解析器** — 5 个 GET 配置端点里，把"手工 `stored.get(..., settings.x)`"统一改为先 `cfg = get_effective_config(db, subject.tenant_id)`，响应字段读 `cfg.x`；密钥字段保持 `*_configured = bool(cfg.x)`。顶部加 `from app.core.runtime_config import get_effective_config, invalidate_cache`。
   - `_build_ai_provider_response`：加 `ai_render_provider=cfg.ai_render_provider`（用 cfg 替代 settings/stored 合并）。
   - `_AI_FIELDS` 加 `"ai_render_provider"`。
 
-- [ ] **Step 3: router.py PATCH 校验 + 失效缓存** — 每个 PATCH：在 `_upsert_config(...)` 之后加 `invalidate_cache(subject.tenant_id)`。ai-providers 的 PATCH：`if body.ai_render_provider is not None:` 时校验 `body.ai_render_provider in ("openai", "wanxiang")`(否则 `raise HTTPException(422)`) 再 `patch["ai_render_provider"] = body.ai_render_provider`。
+- [x] **Step 3: router.py PATCH 校验 + 失效缓存** — 每个 PATCH：在 `_upsert_config(...)` 之后加 `invalidate_cache(subject.tenant_id)`。ai-providers 的 PATCH：`if body.ai_render_provider is not None:` 时校验 `body.ai_render_provider in ("openai", "wanxiang")`(否则 `raise HTTPException(422)`) 再 `patch["ai_render_provider"] = body.ai_render_provider`。
 
-- [ ] **Step 4: 测试** — 更新/新增 admin 配置测试：PATCH `ai_render_provider="wanxiang"` 后 GET 返回 wanxiang；PATCH 非法 provider → 422；PATCH quota 后 `get_effective_config` 反映新值（同进程，因 invalidate）。跑 `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests -k admin -q`。
+- [x] **Step 4: 测试** — 更新/新增 admin 配置测试：PATCH `ai_render_provider="wanxiang"` 后 GET 返回 wanxiang；PATCH 非法 provider → 422；PATCH quota 后 `get_effective_config` 反映新值（同进程，因 invalidate）。跑 `uv run --directory /Users/max/projects/wangjia-sh/apps/api pytest tests -k admin -q`。
 
-- [ ] **Step 5: ruff + 提交**
+- [x] **Step 5: ruff + 提交**
 ```bash
 cd /Users/max/projects/wangjia-sh/apps/api && uv run ruff check app/domains/admin
 cd /Users/max/projects/wangjia-sh && git add apps/api/app/domains/admin apps/api/tests
@@ -351,15 +353,15 @@ git commit -m "feat(config): admin GET/PATCH use effective config + validate; ad
 
 **Files:** Modify `apps/admin-web/src/api/client.ts`、`src/views/config/index.vue`
 
-- [ ] **Step 1: client.ts** — `AdminAiProviderConfig` 加 `ai_render_provider: string;`；`UpdateAdminAiProviderConfigRequest` 加 `ai_render_provider?: string;`。
-- [ ] **Step 2: config/index.vue** — AI 供应商表单加一项：
+- [x] **Step 1: client.ts** — `AdminAiProviderConfig` 加 `ai_render_provider: string;`；`UpdateAdminAiProviderConfigRequest` 加 `ai_render_provider?: string;`。
+- [x] **Step 2: config/index.vue** — AI 供应商表单加一项：
 ```html
             <el-form-item label="渲染供应商">
               <el-segmented v-model="aiForm.ai_render_provider" :options="['openai', 'wanxiang']" />
             </el-form-item>
 ```
 `aiForm` reactive 默认加 `ai_render_provider: "openai" as string,`；`loadAi` 里加 `aiForm.ai_render_provider = c.ai_render_provider;`；`saveAi` body 加 `ai_render_provider: aiForm.ai_render_provider,`。
-- [ ] **Step 3: typecheck + 提交**
+- [x] **Step 3: typecheck + 提交**
 ```bash
 cd /Users/max/projects/wangjia-sh && npm run typecheck:admin
 git add apps/admin-web/src/api/client.ts apps/admin-web/src/views/config/index.vue
@@ -372,9 +374,9 @@ git commit -m "feat(admin-web): AI provider (openai|wanxiang) selector"
 
 ### Task 8: 验证
 
-- [ ] **Step 1: 全量 + ruff** — 起 Postgres 后 `cd apps/api && uv run pytest -q && uv run ruff check app tests`。Expected: 全过、ruff 干净。
-- [ ] **Step 2: admin-web typecheck + lint** — `cd /Users/max/projects/wangjia-sh && npm run typecheck:admin && npm run lint:admin`。
-- [ ] **Step 3: 真实 E2E（手动）** — 起本地后端 + 管理端;后台改 `ai_render_provider`/`daily_free_quota` 保存;~30s 内(或 API 立即,因 invalidate)新建渲染任务用新 provider、额度用新值。
+- [x] **Step 1: 全量 + ruff** — 起 Postgres 后 `cd apps/api && uv run pytest -q && uv run ruff check app tests`。Expected: 全过、ruff 干净。
+- [x] **Step 2: admin-web typecheck + lint** — `cd /Users/max/projects/wangjia-sh && npm run typecheck:admin && npm run lint:admin`。
+- [x] **Step 3: 真实 E2E（手动）** — 起本地后端 + 管理端;后台改 `ai_render_provider`/`daily_free_quota` 保存;~30s 内(或 API 立即,因 invalidate)新建渲染任务用新 provider、额度用新值。
 
 ## Self-Review 记录
 - **Spec 覆盖**：注册表+解析器(§2/Task2)、5 组(MANAGED_CONFIG)、消费方(§3/Task3-5)、后台复用+校验+provider(§4/Task6-7)、Settings 补字段(§5/Task1)、容错回退(Task2 实现+测试)、密钥脱敏(Task6 *_configured)、TTL(Task2)。密钥 v1 不加密(spec §6,未做加密=符合)。
