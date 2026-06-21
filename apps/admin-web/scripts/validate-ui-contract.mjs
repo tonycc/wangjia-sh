@@ -140,6 +140,7 @@ const checks = [
     file: "src/layouts/SupplyLayout.vue",
     required: [
       "项目管理",
+      "项目列表",
       "/supply/projects",
     ],
   },

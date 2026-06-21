@@ -60,10 +60,16 @@ const menuGroups = ref<MenuGroup[]>([
     collapsed: false,
     items: [
       { path: "/supply/admin/render-jobs", label: "渲染任务", icon: Picture, permission: "admin:read", module: "render" },
-      { path: "/supply/projects", label: "项目管理", icon: Folder, permission: "quote:read", module: "supply" },
       { path: "/supply/quote/list", label: "报价管理", icon: Coin, permission: "quote:read", module: "supply" },
       { path: "/supply/admin/leads", label: "线索管理", icon: Document, permission: "admin:leads:write", module: "ops" },
       { path: "/supply/admin/users", label: "用户管理", icon: User, permission: "admin:read", module: "ops" },
+    ],
+  },
+  {
+    label: "项目管理",
+    collapsed: false,
+    items: [
+      { path: "/supply/projects", label: "项目列表", icon: Folder, permission: "quote:read", module: "supply" },
     ],
   },
   {
