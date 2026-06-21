@@ -3,6 +3,7 @@
 **日期：** 2026-06-21
 **状态：** 已确认，待实施计划
 **范围：** 以智能算量 v2 替代现有报价管理与 SU v1 推送协议；涉及 SU 插件协议、后端领域/数据库/API、生成的 API client 和管理端。
+**实施计划：** [智能算量 v2 实施计划](../plans/2026-06-21-task-quantity-v2-intelligent-quantity-implementation-plan.md)
 
 ## 1. 目标与决策
 
