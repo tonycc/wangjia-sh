@@ -26,6 +26,14 @@ export const useIdentityStore = defineStore("identity", () => {
     return codes.some((c) => permissions.value.includes(c));
   }
 
+  function hasModule(code: string): boolean {
+    return modulesEnabled.value.includes(code);
+  }
+
+  function hasAnyModule(...codes: string[]): boolean {
+    return codes.some((c) => modulesEnabled.value.includes(c));
+  }
+
   async function loadIdentity(): Promise<MeResponse | null> {
     const auth = useAuthStore();
     if (!auth.isAuthenticated) {
@@ -64,6 +72,8 @@ export const useIdentityStore = defineStore("identity", () => {
     isTenant,
     hasPermission,
     hasAnyPermission,
+    hasModule,
+    hasAnyModule,
     loadIdentity,
     clearIdentity,
   };

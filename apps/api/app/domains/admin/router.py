@@ -32,7 +32,7 @@ from app.domains.admin.schemas import (
     UpdateAdminWechatConfigRequest,
 )
 from app.domains.floorplans.service import FloorPlanService
-from app.domains.identity.dependencies import CurrentSubject, require_permission
+from app.domains.identity.dependencies import CurrentSubject, require_module, require_permission
 from app.domains.leads.schemas import (
     ConsultLead,
     ConsultLeadDetail,
@@ -100,6 +100,7 @@ def get_dashboard_summary(
     lead_svc: Annotated[LeadService, Depends(_get_lead_service)],
     style_svc: Annotated[StyleTemplateService, Depends(_get_style_service)],
     _subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render", "ops"))],
 ) -> DashboardSummary:
     task_rows = db.execute(
         select(db_models.RenderJob.status, func.count())
@@ -142,6 +143,7 @@ def get_dashboard_summary(
 def list_admin_render_jobs(
     svc: Annotated[RenderJobService, Depends(_get_render_service)],
     _subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
 ) -> list[RenderJob]:
     return svc.list_admin_render_jobs()
 
@@ -151,6 +153,7 @@ def get_admin_render_job(
     job_id: str,
     svc: Annotated[RenderJobService, Depends(_get_render_service)],
     _subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
 ) -> RenderJob:
     try:
         return svc.get_admin_render_job(job_id)
@@ -166,6 +169,7 @@ def get_admin_render_job(
 def list_users(
     svc: Annotated[UserService, Depends(_get_user_service)],
     _subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("ops"))],
 ) -> list[CurrentUser]:
     return svc.list_users()
 
@@ -175,6 +179,7 @@ def get_user_detail(
     user_id: str,
     svc: Annotated[UserService, Depends(_get_user_service)],
     _subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("ops"))],
 ) -> UserDetail:
     try:
         return svc.get_user_detail(user_id)
@@ -190,6 +195,7 @@ def get_user_detail(
 def list_admin_leads(
     svc: Annotated[LeadService, Depends(_get_lead_service)],
     _subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("ops"))],
     lead_status: Annotated[str | None, Query(alias="status")] = None,
 ) -> list[ConsultLead]:
     return svc.list_admin_leads(status=lead_status)
@@ -200,6 +206,7 @@ def get_admin_lead(
     lead_id: str,
     svc: Annotated[LeadService, Depends(_get_lead_service)],
     _subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("ops"))],
 ) -> ConsultLeadDetail:
     try:
         return svc.get_admin_lead(lead_id)
@@ -213,6 +220,7 @@ def update_admin_lead(
     body: UpdateConsultLeadRequest,
     svc: Annotated[LeadService, Depends(_get_lead_service)],
     subject: Annotated[CurrentSubject, Depends(require_permission("admin:leads:write"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("ops"))],
 ) -> ConsultLeadDetail:
     try:
         return svc.update_admin_lead(
@@ -244,6 +252,7 @@ def update_style_template(
     body: UpdateStyleTemplateRequest,
     svc: Annotated[StyleTemplateService, Depends(_get_style_service)],
     _subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
 ) -> StyleTemplate:
     try:
         return svc.update_template(template_id, body, commit=False)
@@ -304,6 +313,7 @@ def get_quota_config(
     db: Annotated[Session, Depends(get_db_session)],
     settings: Annotated[Settings, Depends(get_settings)],
     subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render", "ops"))],
 ) -> AdminQuotaConfig:
     stored = _get_stored_config(db, subject.tenant_id, "quota")
     daily = (
@@ -322,6 +332,7 @@ def update_quota_config(
     db: Annotated[Session, Depends(get_db_session)],
     settings: Annotated[Settings, Depends(get_settings)],
     subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render", "ops"))],
 ) -> AdminQuotaConfig:
     patch: dict = {}
     if body.daily_free_quota is not None:
@@ -353,6 +364,7 @@ def get_rendering_config(
     db: Annotated[Session, Depends(get_db_session)],
     settings: Annotated[Settings, Depends(get_settings)],
     subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
 ) -> AdminRenderingConfig:
     stored = _get_stored_config(db, subject.tenant_id, "rendering")
     return AdminRenderingConfig(
@@ -378,6 +390,7 @@ def update_rendering_config(
     db: Annotated[Session, Depends(get_db_session)],
     settings: Annotated[Settings, Depends(get_settings)],
     subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
 ) -> AdminRenderingConfig:
     patch: dict = {}
     if body.render_job_expire_after_minutes is not None:
@@ -401,6 +414,7 @@ def get_feature_flags_config(
     db: Annotated[Session, Depends(get_db_session)],
     settings: Annotated[Settings, Depends(get_settings)],
     subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render", "ops"))],
 ) -> AdminFeatureFlagsConfig:
     stored = _get_stored_config(db, subject.tenant_id, "feature_flags")
     return AdminFeatureFlagsConfig(
@@ -423,6 +437,7 @@ def update_feature_flags_config(
     db: Annotated[Session, Depends(get_db_session)],
     settings: Annotated[Settings, Depends(get_settings)],
     subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render", "ops"))],
 ) -> AdminFeatureFlagsConfig:
     patch: dict = {}
     if body.consult_lead_enabled is not None:
@@ -551,6 +566,7 @@ def get_ai_provider_config(
     db: Annotated[Session, Depends(get_db_session)],
     settings: Annotated[Settings, Depends(get_settings)],
     subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
 ) -> AdminAiProviderConfig:
     stored = _get_stored_config(db, subject.tenant_id, "ai_providers")
     return _build_ai_provider_response(stored, settings)
@@ -562,6 +578,7 @@ def update_ai_provider_config(
     db: Annotated[Session, Depends(get_db_session)],
     settings: Annotated[Settings, Depends(get_settings)],
     subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
 ) -> AdminAiProviderConfig:
     patch: dict = {}
     if body.ai_render_provider is not None:
@@ -635,6 +652,7 @@ def _probe_ai_provider(cfg: Settings) -> ProviderConnectionTestResult:
 def test_ai_provider_config(
     db: Annotated[Session, Depends(get_db_session)],
     subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
 ) -> ProviderConnectionTestResult:
     return _probe_ai_provider(get_effective_config(db, subject.tenant_id))
 
@@ -662,6 +680,7 @@ def get_kujiale_config(
     db: Annotated[Session, Depends(get_db_session)],
     settings: Annotated[Settings, Depends(get_settings)],
     subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
 ) -> AdminKujialeConfig:
     stored = _get_stored_config(db, subject.tenant_id, "kujiale")
     return _build_kujiale_response(stored, settings)
@@ -673,6 +692,7 @@ def update_kujiale_config(
     db: Annotated[Session, Depends(get_db_session)],
     settings: Annotated[Settings, Depends(get_settings)],
     subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
 ) -> AdminKujialeConfig:
     patch: dict = {}
     if body.kujiale_mode is not None:
@@ -691,6 +711,7 @@ def update_kujiale_config(
 @router.post("/api/v1/admin/config/kujiale/test", response_model=ProviderConnectionTestResult)
 def test_kujiale_config(
     _subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
 ) -> ProviderConnectionTestResult:
     return ProviderConnectionTestResult(
         provider="kujiale",
@@ -731,6 +752,7 @@ def get_wechat_config(
     db: Annotated[Session, Depends(get_db_session)],
     settings: Annotated[Settings, Depends(get_settings)],
     subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render", "ops"))],
 ) -> AdminWechatConfig:
     stored = _get_stored_config(db, subject.tenant_id, "wechat")
     return _build_wechat_response(stored, settings)
@@ -742,6 +764,7 @@ def update_wechat_config(
     db: Annotated[Session, Depends(get_db_session)],
     settings: Annotated[Settings, Depends(get_settings)],
     subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render", "ops"))],
 ) -> AdminWechatConfig:
     patch: dict = {}
     if body.wechat_app_id is not None:
@@ -769,6 +792,7 @@ def reset_config_fields(
     body: ResetConfigFieldsRequest,
     db: Annotated[Session, Depends(get_db_session)],
     subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render", "ops"))],
 ) -> dict:
     group = group.replace("-", "_")  # 路径用连字符,配置键用下划线
     if group not in MANAGED_CONFIG:

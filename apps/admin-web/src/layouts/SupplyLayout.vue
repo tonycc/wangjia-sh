@@ -44,6 +44,7 @@ interface MenuItem {
   label: string;
   icon?: Component;
   permission?: string;
+  module?: string | string[];
 }
 
 const menuGroups = ref<MenuGroup[]>([
@@ -51,36 +52,36 @@ const menuGroups = ref<MenuGroup[]>([
     label: "概览",
     collapsed: false,
     items: [
-      { path: "/supply/admin", label: "运营概览", icon: DataAnalysis, permission: "admin:read" },
+      { path: "/supply/admin", label: "运营概览", icon: DataAnalysis, permission: "admin:read", module: ["render", "ops"] },
     ],
   },
   {
     label: "业务管理",
     collapsed: false,
     items: [
-      { path: "/supply/admin/render-jobs", label: "渲染任务", icon: Picture, permission: "admin:read" },
-      { path: "/supply/quote/list", label: "报价管理", icon: Coin, permission: "quote:read" },
-      { path: "/supply/admin/leads", label: "线索管理", icon: Document, permission: "admin:leads:write" },
-      { path: "/supply/admin/users", label: "用户管理", icon: User, permission: "admin:read" },
+      { path: "/supply/admin/render-jobs", label: "渲染任务", icon: Picture, permission: "admin:read", module: "render" },
+      { path: "/supply/quote/list", label: "报价管理", icon: Coin, permission: "quote:read", module: "supply" },
+      { path: "/supply/admin/leads", label: "线索管理", icon: Document, permission: "admin:leads:write", module: "ops" },
+      { path: "/supply/admin/users", label: "用户管理", icon: User, permission: "admin:read", module: "ops" },
     ],
   },
   {
     label: "材料管理",
     collapsed: false,
     items: [
-      { path: "/supply/materials/list", label: "材料库", icon: Box, permission: "material:read" },
-      { path: "/supply/materials/categories", label: "类目管理", icon: Folder, permission: "material:write" },
-      { path: "/supply/materials/brands", label: "品牌管理", icon: PriceTag, permission: "material:write" },
-      { path: "/supply/materials/products", label: "产品管理", icon: Grid, permission: "material:write" },
-      { path: "/supply/materials/skus", label: "SKU 管理", icon: ScaleToOriginal, permission: "material:write" },
+      { path: "/supply/materials/list", label: "材料库", icon: Box, permission: "material:read", module: "supply" },
+      { path: "/supply/materials/categories", label: "类目管理", icon: Folder, permission: "material:write", module: "supply" },
+      { path: "/supply/materials/brands", label: "品牌管理", icon: PriceTag, permission: "material:write", module: "supply" },
+      { path: "/supply/materials/products", label: "产品管理", icon: Grid, permission: "material:write", module: "supply" },
+      { path: "/supply/materials/skus", label: "SKU 管理", icon: ScaleToOriginal, permission: "material:write", module: "supply" },
     ],
   },
   {
     label: "系统设置",
     collapsed: false,
     items: [
-      { path: "/supply/admin/style-templates", label: "风格模板", icon: Brush, permission: "admin:config:write" },
-      { path: "/supply/admin/config", label: "运营配置", icon: Setting, permission: "admin:config:write" },
+      { path: "/supply/admin/style-templates", label: "风格模板", icon: Brush, permission: "admin:config:write", module: "render" },
+      { path: "/supply/admin/config", label: "运营配置", icon: Setting, permission: "admin:config:write", module: ["render", "ops"] },
       { path: "/supply/roles", label: "角色管理", icon: Key, permission: "tenant:role:manage" },
       { path: "/supply/members", label: "成员管理", icon: UserFilled, permission: "tenant:member:manage" },
       { path: "/supply/members/sessions", label: "成员会话", icon: Link, permission: "tenant:member:manage" },
@@ -92,10 +93,17 @@ function toggleGroup(index: number) {
   menuGroups.value[index].collapsed = !menuGroups.value[index].collapsed;
 }
 
+function isItemVisible(item: MenuItem): boolean {
+  if (item.permission && !identity.hasPermission(item.permission)) return false;
+  if (item.module) {
+    const codes = Array.isArray(item.module) ? item.module : [item.module];
+    if (!codes.some((c) => identity.hasModule(c))) return false;
+  }
+  return true;
+}
+
 function hasVisibleItems(group: MenuGroup): boolean {
-  return group.items.some(
-    (item) => !item.permission || identity.hasPermission(item.permission),
-  );
+  return group.items.some(isItemVisible);
 }
 
 const activePath = computed(() => {
@@ -162,7 +170,7 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocClick));
             <template v-if="!group.collapsed">
               <template v-for="item in group.items" :key="item.path">
                 <router-link
-                  v-if="!item.permission || identity.hasPermission(item.permission)"
+                  v-if="isItemVisible(item)"
                   :to="item.path"
                   class="nav-item"
                   :class="{ active: activePath === item.path }"

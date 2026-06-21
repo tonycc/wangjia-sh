@@ -417,16 +417,16 @@ class AuthService:
             raise AuthError("NO_MEMBERSHIP", "Tenant not found or suspended", 403)
 
         if client.client_id != "platform-admin-web":
-            module = self.db.scalar(
+            has_enabled = self.db.scalar(
                 select(TenantModuleAccess).where(
                     TenantModuleAccess.tenant_id == tenant.id,
-                    TenantModuleAccess.module_code == "supply",
+                    TenantModuleAccess.enabled.is_(True),
                 )
             )
-            if module is None or not module.enabled:
+            if has_enabled is None:
                 raise AuthError(
                     "MODULE_DISABLED",
-                    "Supply chain module not enabled for this tenant",
+                    "No modules enabled for this tenant",
                     403,
                 )
 

@@ -13,6 +13,7 @@ from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db.base import Base
 from app.db.session import get_db_session
 from app.domains.identity.dependencies import CurrentSubject, require_subject
+from app.domains.identity.models import TenantModuleAccess
 from app.main import app
 
 
@@ -47,6 +48,14 @@ def ctx() -> Generator[AdminConfigRouteContext, None, None]:
     )
     Base.metadata.create_all(engine)
     session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+    with session_factory() as seed_session:
+        for code in ("supply", "render", "ops"):
+            seed_session.add(TenantModuleAccess(
+                id=f"mod-{code}", tenant_id=DEFAULT_TENANT_ID,
+                module_code=code, enabled=True,
+            ))
+        seed_session.commit()
 
     def override_db_session() -> Generator[Session, None, None]:
         # 镜像真实 get_db_session：成功提交，失败回滚（PATCH 持久化依赖于此）

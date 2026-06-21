@@ -3,12 +3,13 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.db.session import get_db_session
 from app.domains.identity.jwt_utils import decode_access_token
-from app.domains.identity.models import TenantMembership, UserSession
+from app.domains.identity.models import TenantMembership, TenantModuleAccess, UserSession
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,6 +133,36 @@ def require_platform_permission(*permission_codes: str):
                         "message": f"Missing permission: {code}",
                     },
                 )
+        return subject
+
+    return dependency
+
+
+def require_module(*module_codes: str):
+    def dependency(
+        subject: Annotated[CurrentSubject, Depends(require_subject)],
+        db_session: Annotated[Session, Depends(get_db_session)],
+    ) -> CurrentSubject:
+        if not subject.tenant_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={"code": "WRONG_SCOPE", "message": "Tenant context required"},
+            )
+        enabled = db_session.scalar(
+            select(TenantModuleAccess).where(
+                TenantModuleAccess.tenant_id == subject.tenant_id,
+                TenantModuleAccess.module_code.in_(module_codes),
+                TenantModuleAccess.enabled.is_(True),
+            )
+        )
+        if enabled is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={
+                    "code": "MODULE_DISABLED",
+                    "message": f"Required module not enabled: {', '.join(module_codes)}",
+                },
+            )
         return subject
 
     return dependency

@@ -340,16 +340,16 @@ class TestLogin:
         assert claims["tenant_id"] == DEFAULT_TENANT_ID
         assert claims["subject_scope"] == "tenant"
 
-    def test_login_supply_module_disabled_returns_403(
+    def test_login_all_modules_disabled_returns_403(
         self, auth_service: AuthService, db_session: Session, test_user: IdentityUser
     ):
-        module = db_session.scalar(
+        modules = db_session.scalars(
             select(TenantModuleAccess).where(
                 TenantModuleAccess.tenant_id == DEFAULT_TENANT_ID,
-                TenantModuleAccess.module_code == "supply",
             )
-        )
-        module.enabled = False
+        ).all()
+        for module in modules:
+            module.enabled = False
         db_session.commit()
 
         request = LoginRequest(

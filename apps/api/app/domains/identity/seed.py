@@ -115,6 +115,10 @@ _DEV_ADMIN_PASSWORD = "admin123"
 _DEV_ADMIN_DISPLAY_NAME = "管理员"
 
 _MODULE_SUPPLY = "supply"
+_MODULE_RENDER = "render"
+_MODULE_OPS = "ops"
+
+_ALL_MODULES = [_MODULE_SUPPLY, _MODULE_RENDER, _MODULE_OPS]
 
 
 def seed_identity(db_session: Session, *, environment: str = "local") -> None:
@@ -274,22 +278,23 @@ def _seed_app_clients(db_session: Session) -> None:
 
 
 def _seed_module_access(db_session: Session) -> None:
-    existing = db_session.scalar(
-        select(TenantModuleAccess).where(
-            TenantModuleAccess.tenant_id == DEFAULT_TENANT_ID,
-            TenantModuleAccess.module_code == _MODULE_SUPPLY,
+    for module_code in _ALL_MODULES:
+        existing = db_session.scalar(
+            select(TenantModuleAccess).where(
+                TenantModuleAccess.tenant_id == DEFAULT_TENANT_ID,
+                TenantModuleAccess.module_code == module_code,
+            )
         )
-    )
-    if existing is not None:
-        return
-    db_session.add(
-        TenantModuleAccess(
-            id=str(uuid4()),
-            tenant_id=DEFAULT_TENANT_ID,
-            module_code=_MODULE_SUPPLY,
-            enabled=True,
+        if existing is not None:
+            continue
+        db_session.add(
+            TenantModuleAccess(
+                id=str(uuid4()),
+                tenant_id=DEFAULT_TENANT_ID,
+                module_code=module_code,
+                enabled=True,
+            )
         )
-    )
     db_session.flush()
 
 
