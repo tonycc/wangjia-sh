@@ -79,23 +79,23 @@
 
 ## 任务 3：运营版本、SKU 匹配、价格快照与对比
 
-**状态：** 未开始（下一项）
+**状态：** 已完成
 
 **文件：**
 - 新增：`apps/api/app/domains/quantity/schemas.py`
 - 修改：`apps/api/app/domains/quantity/service.py`、`router.py`
 - 测试：`apps/api/tests/domains/quantity/test_operation_versions.py`、`apps/api/tests/api/test_quantity_routes.py`
 
-- [ ] **步骤 1：写失败测试**：验证匹配 SKU 后写入名称/品牌/价格表/单价/小计快照；材料调价不改变已发布运营版本；复制运营版本后可调整；对比返回新增/删除/修改集合。
-- [ ] **步骤 2：运行失败测试**：`cd apps/api && uv run pytest tests/domains/quantity/test_operation_versions.py tests/api/test_quantity_routes.py -v`。
-- [ ] **步骤 3：实现 operation service**：实现创建/复制运营版本、按“组件编码 + 面/部品编码 + 材料标签”继承 SKU 匹配、部品 SKU 匹配、数量/备注更新、发布锁定、重新计价和总价聚合；全部操作写 identity audit/outbox 事件。
-- [ ] **步骤 4：实现 compare service**：输入两个模型/运营版本 ID，按组件、面、部品、数量、SKU、单价与总价输出差异。
-- [ ] **步骤 5：实现管理端 API**：`GET /api/v1/supply/quantities`、详情、运营版本创建、部品更新与 compare；所有查询强制 tenant filter。
-- [ ] **步骤 6：验证并提交**：运行两组测试与 `uv run ruff check .`；提交 `git commit -m "Add quantity operation versions and comparisons"`。
+- [x] **步骤 1：写失败测试**：验证匹配 SKU 后写入名称/品牌/价格表/单价/小计快照；材料调价不改变已发布运营版本；复制运营版本后可调整；对比返回新增/删除/修改集合。
+- [x] **步骤 2：运行失败测试**：`cd apps/api && uv run pytest tests/domains/quantity/test_operation_versions.py tests/api/test_quantity_routes.py -v`。
+- [x] **步骤 3：实现 operation service**：实现创建/复制运营版本、按“组件编码 + 面/部品编码 + 材料标签”继承 SKU 匹配、部品 SKU 匹配、数量/备注更新、发布锁定、重新计价和总价聚合；全部操作写 identity audit/outbox 事件。
+- [x] **步骤 4：实现 compare service**：输入两个模型/运营版本 ID，按组件、面、部品、数量、SKU、单价与总价输出差异。
+- [x] **步骤 5：实现管理端 API**：`GET /api/v1/supply/quantities`、详情、运营版本创建、部品更新与 compare；所有查询强制 tenant filter。
+- [x] **步骤 6：验证并提交**：运行两组测试与 `uv run ruff check .`；提交 `git commit -m "Add quantity operation versions and comparisons"`。
 
 ## 任务 4：价格脱敏、导出与异步任务
 
-**状态：** 未开始
+**状态：** 未开始（下一项）
 
 **文件：**
 - 新增：`apps/api/app/domains/quantity/export.py`、`templates/quantity_simple.html`、`templates/quantity_detailed.html`、`apps/api/app/workers/quantity_export_tasks.py`

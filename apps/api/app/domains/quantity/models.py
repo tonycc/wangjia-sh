@@ -99,6 +99,9 @@ class QuantityOperationVersion(TenantScopedBase):
     )
     version_no: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="draft", nullable=False)
+    source_operation_version_id: Mapped[str | None] = mapped_column(
+        ForeignKey("quantities_operation_versions.id")
+    )
 
 
 class QuantityMaterialSnapshot(TenantScopedBase):
@@ -106,11 +109,18 @@ class QuantityMaterialSnapshot(TenantScopedBase):
     operation_version_id: Mapped[str] = mapped_column(
         ForeignKey("quantities_operation_versions.id"), nullable=False
     )
-    part_id: Mapped[str] = mapped_column(ForeignKey("quantities_parts.id"), nullable=False)
+    part_id: Mapped[str | None] = mapped_column(ForeignKey("quantities_parts.id"))
+    face_id: Mapped[str | None] = mapped_column(ForeignKey("quantities_faces.id"))
     sku_id: Mapped[str | None] = mapped_column(String(36))
     sku_name: Mapped[str | None] = mapped_column(String(256))
+    brand_name: Mapped[str | None] = mapped_column(String(128))
+    price_list_id: Mapped[str | None] = mapped_column(String(36))
+    price_list_name: Mapped[str | None] = mapped_column(String(128))
+    currency: Mapped[str | None] = mapped_column(String(8))
     unit_price: Mapped[float | None] = mapped_column(Numeric(12, 2))
     quantity: Mapped[float] = mapped_column(Numeric(12, 4), nullable=False)
+    subtotal: Mapped[float | None] = mapped_column(Numeric(14, 2))
+    notes: Mapped[str | None] = mapped_column(Text)
 
 
 class QuantityExport(TenantScopedBase):
