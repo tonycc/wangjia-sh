@@ -45,20 +45,24 @@
 
 ## 任务 1：智能算量领域基础、权限与数据库
 
+**状态：** 进行中
+
 **文件：**
 - 新增：`apps/api/app/domains/quantity/models.py`、`apps/api/app/db/migrations/versions/<revision>_create_quantity_v2_tables.py`
-- 修改：`apps/api/app/db/models.py`、`apps/api/app/main.py`、`apps/api/app/domains/identity/seed.py`
+- 修改：`apps/api/app/db/models.py`、`apps/api/app/domains/identity/seed.py`
 - 测试：`apps/api/tests/domains/quantity/test_quantity_models.py`
 
-- [ ] **步骤 1：写失败模型测试**：断言同租户下 `sheet.project_code` 唯一、同算量单 `model_version` 唯一、组件编码在模型版本内唯一、运营版本引用同一模型版本。
-- [ ] **步骤 2：运行失败测试**：`cd apps/api && uv run pytest tests/domains/quantity/test_quantity_models.py -v`，预期因模块不存在失败。
-- [ ] **步骤 3：实现最小 ORM**：以 `TenantScopedBase` 创建 `quantities_sheets`、`quantities_model_versions`、`quantities_components`、`quantities_faces`、`quantities_parts`、`quantities_operation_versions`、`quantities_material_snapshots`、`quantities_exports`、`quantities_sync_failures`；显式添加 tenant 复合索引和唯一约束。
-- [ ] **步骤 4：实现基础 migration**：仅创建 `quantities_*` 表及索引；downgrade 仅删除这些新表。旧 `quotes_*` 表在任务 5 的应用切换完成后删除；不得删除既有 Alembic 历史脚本。
-- [ ] **步骤 5：注册新领域并增加权限**：注册 quantity models/router；seed `quantity:ingest/read/write/price:read/export`。旧 quote router 和 `quote:*` 仅在任务 5 前临时保留，不能被新代码引用。
-- [ ] **步骤 6：验证**：运行模型测试、`uv run alembic upgrade head`、`uv run ruff check app tests/domains/quantity`。
+- [x] **步骤 1：写失败模型测试**：断言同租户下 `sheet.project_code` 唯一、同算量单 `model_version` 唯一、组件编码在模型版本内唯一、运营版本引用同一模型版本。
+- [x] **步骤 2：运行失败测试**：`cd apps/api && uv run pytest tests/domains/quantity/test_quantity_models.py -v`，预期因模块不存在失败。
+- [x] **步骤 3：实现最小 ORM**：以 `TenantScopedBase` 创建 `quantities_sheets`、`quantities_model_versions`、`quantities_components`、`quantities_faces`、`quantities_parts`、`quantities_operation_versions`、`quantities_material_snapshots`、`quantities_exports`、`quantities_sync_failures`；显式添加 tenant 复合索引和唯一约束。
+- [x] **步骤 4：实现基础 migration**：仅创建 `quantities_*` 表及索引；downgrade 仅删除这些新表。旧 `quotes_*` 表在任务 5 的应用切换完成后删除；不得删除既有 Alembic 历史脚本。
+- [x] **步骤 5：注册新领域 models 并增加权限**：注册 quantity models；seed `quantity:ingest/read/write/price:read/export`。quantity router 在任务 2 的 SU 接入时注册；旧 quote router 和 `quote:*` 仅在任务 5 前临时保留，不能被新代码引用。
+- [x] **步骤 6：验证**：运行模型测试、`uv run alembic upgrade head`、`uv run ruff check app tests/domains/quantity`。
 - [ ] **步骤 7：提交**：`git add apps/api && git commit -m "Add quantity v2 domain foundation"`。
 
 ## 任务 2：SU v2 协议、模型版本同步与失败重试
+
+**状态：** 未开始
 
 **文件：**
 - 新增：`apps/api/app/domains/quantity/su_schemas.py`、`su_adapter.py`、`rate_limit.py`
@@ -75,6 +79,8 @@
 
 ## 任务 3：运营版本、SKU 匹配、价格快照与对比
 
+**状态：** 未开始
+
 **文件：**
 - 新增：`apps/api/app/domains/quantity/schemas.py`
 - 修改：`apps/api/app/domains/quantity/service.py`、`router.py`
@@ -89,6 +95,8 @@
 
 ## 任务 4：价格脱敏、导出与异步任务
 
+**状态：** 未开始
+
 **文件：**
 - 新增：`apps/api/app/domains/quantity/export.py`、`templates/quantity_simple.html`、`templates/quantity_detailed.html`、`apps/api/app/workers/quantity_export_tasks.py`
 - 修改：`apps/api/app/domains/quantity/schemas.py`、`router.py`、`service.py`、`apps/api/app/workers/celery_app.py`
@@ -102,6 +110,8 @@
 - [ ] **步骤 6：验证并提交**：运行测试、WeasyPrint smoke、`uv run ruff check .`；提交 `git commit -m "Add secure quantity exports"`。
 
 ## 任务 5：删除旧报价实现并更新 OpenAPI/client
+
+**状态：** 未开始
 
 **文件：**
 - 删除：所有 `quote` 领域、quote tests、quote worker、管理端 quote API/store/views
@@ -119,6 +129,8 @@
 
 ## 任务 6：管理端智能算量数据层与一级导航
 
+**状态：** 未开始
+
 **文件：**
 - 新增：`apps/admin-web/src/api/quantity.ts`、`src/stores/quantity.ts`、`src/stores/quantity.test.ts`
 - 修改：`apps/admin-web/package.json`、`vite.config.ts`、`src/router.ts`、`src/layouts/SupplyLayout.vue`、`scripts/validate-ui-contract.mjs`
@@ -134,6 +146,8 @@
 
 ## 任务 7：管理端算量单列表、详情和物料匹配
 
+**状态：** 未开始
+
 **文件：**
 - 新增：`apps/admin-web/src/views/quantity/QuantityList.vue`、`QuantityDetail.vue`、`ComponentTree.vue`、`PartTable.vue`、`SkuMappingDialog.vue`
 - 测试：`apps/admin-web/src/views/quantity/PartTable.test.ts`
@@ -147,6 +161,8 @@
 
 ## 任务 8：管理端汇总、面级明细、版本对比、重试与导出
 
+**状态：** 未开始
+
 **文件：**
 - 新增：`apps/admin-web/src/views/quantity/MaterialSummary.vue`、`FaceTable.vue`、`VersionCompare.vue`、`SyncFailurePanel.vue`、`ExportDialog.vue`
 - 测试：`apps/admin-web/src/views/quantity/VersionCompare.test.ts`
@@ -159,6 +175,8 @@
 - [ ] **步骤 6：验证并提交**：运行全部管理端测试、typecheck、lint、UI 校验和 `npm --workspace apps/admin-web run build`；提交 `git commit -m "Complete quantity versions and operations UI"`。
 
 ## 任务 9：删除旧文档引用与端到端验收
+
+**状态：** 未开始（下一项）
 
 **文件：**
 - 修改：`docs/superpowers/specs/README.md`、`docs/superpowers/specs/2026-06-05-supply-chain-extension-design.md`、`docs/superpowers/specs/2026-06-05-supply-chain-extension-l3-reference.md`、相关 P2 计划文档
