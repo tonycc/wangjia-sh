@@ -68,12 +68,12 @@ const router = createRouter({
         },
         {
           path: "quantities",
-          component: () => import("./views/quantity/QuantityRoutePlaceholder.vue"),
+          component: () => import("./views/quantity/QuantityList.vue"),
           meta: { title: "智能算量", permission: "quantity:read" },
         },
         {
           path: "quantities/:id",
-          component: () => import("./views/quantity/QuantityRoutePlaceholder.vue"),
+          component: () => import("./views/quantity/QuantityDetail.vue"),
           props: (route) => ({ sheetId: route.params.id }),
           meta: { title: "算量单详情", permission: "quantity:read" },
         },

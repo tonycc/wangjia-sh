@@ -146,22 +146,22 @@
 
 ## 任务 7：管理端算量单列表、详情和物料匹配
 
-**状态：** 未开始（下一项）
+**状态：** 已完成
 
 **文件：**
 - 新增：`apps/admin-web/src/views/quantity/QuantityList.vue`、`QuantityDetail.vue`、`ComponentTree.vue`、`PartTable.vue`、`SkuMappingDialog.vue`
 - 测试：`apps/admin-web/src/views/quantity/PartTable.test.ts`
 
-- [ ] **步骤 1：写失败组件测试**：渲染部品行，断言设计师可匹配 SKU 和调整数量/备注但不显示价格；运营人员同时看到单价与小计。
-- [ ] **步骤 2：运行失败测试**：`npm --workspace apps/admin-web run test -- src/views/quantity/PartTable.test.ts`。
-- [ ] **步骤 3：实现列表和筛选**：展示项目、当前版本、同步状态、未匹配数量和关联方案；无权限用户不可进入路由。
-- [ ] **步骤 4：实现详情主体**：实现版本选择、组件树联动部品表、材料 SKU 搜索/匹配、数量与备注保存。
-- [ ] **步骤 5：实现价格可见性**：仅 `quantity:price:read` 时渲染单价、小计、总价；无权限页面不请求含价导出。
-- [ ] **步骤 6：验证并提交**：运行页面测试、typecheck、lint、UI 校验；提交 `git commit -m "Add quantity sheet detail and material matching UI"`。
+- [x] **步骤 1：写失败组件测试**：渲染部品行，断言设计师可匹配 SKU 和调整数量/备注但不显示价格；运营人员同时看到单价与小计。
+- [x] **步骤 2：运行失败测试**：`npm --workspace apps/admin-web run test -- src/views/quantity/PartTable.test.ts`。
+- [x] **步骤 3：实现列表和筛选**：展示项目、当前版本、同步状态、未匹配数量和关联方案；无权限用户不可进入路由。
+- [x] **步骤 4：实现详情主体**：实现版本选择、组件树联动部品表、材料 SKU 搜索/匹配、数量与备注保存。
+- [x] **步骤 5：实现价格可见性**：仅 `quantity:price:read` 时渲染单价、小计、总价；无权限页面不请求含价导出。
+- [x] **步骤 6：验证并提交**：运行页面测试、typecheck、lint、UI 校验；提交 `git commit -m "Add quantity sheet detail and material matching UI"`。
 
 ## 任务 8：管理端汇总、面级明细、版本对比、重试与导出
 
-**状态：** 未开始
+**状态：** 未开始（下一项）
 
 **文件：**
 - 新增：`apps/admin-web/src/views/quantity/MaterialSummary.vue`、`FaceTable.vue`、`VersionCompare.vue`、`SyncFailurePanel.vue`、`ExportDialog.vue`

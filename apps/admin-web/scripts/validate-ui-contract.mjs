@@ -144,6 +144,33 @@ const checks = [
     ],
   },
   {
+    file: "src/views/quantity/QuantityList.vue",
+    required: [
+      "算量单列表",
+      "项目名称或编号",
+      "当前模型版本",
+      "查看详情",
+    ],
+  },
+  {
+    file: "src/views/quantity/QuantityDetail.vue",
+    required: [
+      "组件树",
+      "部品清单",
+      "复制运营版本",
+      "SkuMappingDialog",
+    ],
+  },
+  {
+    file: "src/views/quantity/PartTable.vue",
+    required: [
+      "匹配物料",
+      "canReadPrices",
+      "单价",
+      "小计",
+    ],
+  },
+  {
     file: "src/router.ts",
     required: [
       "path: \"quantities\"",
