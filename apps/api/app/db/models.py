@@ -304,12 +304,3 @@ from app.domains.quantity.models import (  # noqa: E402, F401
     QuantitySheet,
     QuantitySyncFailure,
 )
-
-# Quote domain models
-from app.domains.quote.models import (  # noqa: E402, F401
-    BomItem,
-    QuoteExport,
-    QuoteImport,
-    QuoteProject,
-    QuoteScene,
-)

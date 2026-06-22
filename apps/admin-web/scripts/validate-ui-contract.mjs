@@ -116,16 +116,6 @@ const checks = [
       "成员管理",
       "我的会话",
       "退出登录",
-      "报价管理",
-      "quote:read",
-    ],
-  },
-  {
-    file: "src/router.ts",
-    required: [
-      "quote/list",
-      "quote/:id",
-      "quote:read",
     ],
   },
   {
@@ -160,65 +150,6 @@ const checks = [
       "项目基础信息",
       "SU 建模说明",
       "SketchUp",
-    ],
-  },
-  {
-    file: "src/api/quote.ts",
-    required: [
-      "MapSkuRequest",
-      "sku_id",
-      "CreateExportRequest",
-      "ExportStatusResponse",
-      "/api/v1/supply/quotes",
-      "/bom/",
-      "/mapping",
-      "/exports",
-    ],
-  },
-  {
-    file: "src/views/quote/SkuMappingDialog.vue",
-    required: [
-      "选择材料 SKU",
-      "请输入关键词搜索材料",
-      "未找到匹配的材料",
-      "确认映射",
-      "searchMaterials",
-    ],
-  },
-  {
-    file: "src/views/quote/ExportDialog.vue",
-    required: [
-      "导出报价单",
-      "selectedFormat",
-      "selectedTemplate",
-      "requestExport",
-      "pollExportStatus",
-    ],
-  },
-  {
-    file: "src/views/quote/QuoteDetail.vue",
-    required: [
-      "quote:export",
-      "ExportDialog",
-      "导出",
-    ],
-  },
-  {
-    file: "src/views/quote/BomTable.vue",
-    required: [
-      "SkuMappingDialog",
-      "映射",
-    ],
-  },
-  {
-    file: "src/stores/quote.ts",
-    required: [
-      "mapBomToSku",
-      "requestExport",
-      "pollExportStatus",
-      "exportJobs",
-      "mappingLoading",
-      "exportLoading",
     ],
   },
   {

@@ -27,7 +27,6 @@ from app.integrations.wechat.subscribe_message import (
 )
 from app.workers.celery_app import celery_app
 from app.workers.quantity_export_tasks import export_quantity  # noqa: F401
-from app.workers.quote_export_tasks import export_quote  # noqa: F401
 
 
 def build_subscribe_message_client(settings) -> WechatSubscribeMessageClient | None:

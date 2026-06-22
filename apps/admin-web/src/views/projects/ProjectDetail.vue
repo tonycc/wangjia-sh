@@ -9,7 +9,7 @@ const router = useRouter();
 const identity = useIdentityStore();
 const store = useProjectStore();
 
-const canWrite = computed(() => identity.hasPermission("quote:write"));
+const canWrite = computed(() => identity.hasPermission("quantity:write"));
 
 function goBack() {
   router.push("/supply/projects");
@@ -58,7 +58,7 @@ onMounted(() => store.loadProject(props.projectId));
       <div class="content-panel su-guide">
         <h3 class="panel-title">SU 建模说明</h3>
         <p>设计师请使用项目编号 <strong>{{ store.currentProject.code }}</strong> 在 SketchUp 中建模。</p>
-        <p class="guide-note">后续接入 SU 推送后，报价与 BOM 将按该项目编号关联。本期仅展示前端模拟数据。</p>
+        <p class="guide-note">后续接入 SU 推送后，智能算量数据将按该项目编号关联。本期仅展示前端模拟数据。</p>
       </div>
     </template>
   </div>

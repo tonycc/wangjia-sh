@@ -111,7 +111,7 @@
 
 ## 任务 5：删除旧报价实现并更新 OpenAPI/client
 
-**状态：** 未开始（下一项）
+**状态：** 已完成
 
 **文件：**
 - 删除：所有 `quote` 领域、quote tests、quote worker、管理端 quote API/store/views
@@ -119,17 +119,17 @@
 - 修改：`apps/api/app/main.py`、`apps/api/app/db/models.py`、`apps/api/app/domains/identity/seed.py`、`packages/api-client/openapi.json`、`packages/api-client/src/generated/schema.d.ts`
 - 测试：`apps/api/tests/api/test_openapi_quantity_contract.py`
 
-- [ ] **步骤 1：写失败契约测试**：断言 OpenAPI 包含 `/api/v1/su/quantities` 与 `/api/v1/supply/quantities`，不包含 `/api/v1/su/quotes`、`/api/v1/supply/quotes` 或 `QuoteProject` schema。
-- [ ] **步骤 2：运行失败测试**：`cd apps/api && uv run pytest tests/api/test_openapi_quantity_contract.py -v`。
-- [ ] **步骤 3：删除旧实现引用**：删除 quote package、worker、测试和 router/model 注册，并从 seed 移除 `quote:*`；确保没有运行时 `quote:`、`/quotes` 或 `Quote*` 引用。
-- [ ] **步骤 4：实现清理 migration**：按外键逆序删除 `quotes_bom_items`、`quotes_scenes`、`quotes_imports`、`quotes_exports`、`quotes_projects` 及索引；downgrade 重建旧表定义仅用于迁移回退。
-- [ ] **步骤 5：导出并生成**：运行 `cd apps/api && uv run python scripts/export_openapi.py`，然后 `npm --workspace packages/api-client run generate`；不得手改生成文件。
-- [ ] **步骤 6：验证**：运行 OpenAPI 契约测试、`npm --workspace packages/api-client run typecheck`、`npm run check:openapi-drift`。
-- [ ] **步骤 7：提交**：`git commit -m "Remove legacy quote protocol and client types"`。
+- [x] **步骤 1：写失败契约测试**：断言 OpenAPI 包含 `/api/v1/su/quantities` 与 `/api/v1/supply/quantities`，不包含 `/api/v1/su/quotes`、`/api/v1/supply/quotes` 或 `QuoteProject` schema。
+- [x] **步骤 2：运行失败测试**：`cd apps/api && uv run pytest tests/api/test_openapi_quantity_contract.py -v`。
+- [x] **步骤 3：删除旧实现引用**：删除 quote package、worker、测试和 router/model 注册，并从 seed 移除 `quote:*`；确保没有运行时 `quote:`、`/quotes` 或 `Quote*` 引用。
+- [x] **步骤 4：实现清理 migration**：按外键逆序删除 `quotes_bom_items`、`quotes_scenes`、`quotes_imports`、`quotes_exports`、`quotes_projects` 及索引；downgrade 重建旧表定义仅用于迁移回退。
+- [x] **步骤 5：导出并生成**：运行 `cd apps/api && uv run python scripts/export_openapi.py`，然后 `npm --workspace packages/api-client run generate`；不得手改生成文件。
+- [x] **步骤 6：验证**：运行 OpenAPI 契约测试、`npm --workspace packages/api-client run typecheck`、`npm run check:openapi-drift`。
+- [x] **步骤 7：提交**：`git commit -m "Remove legacy quote protocol and client types"`。
 
 ## 任务 6：管理端智能算量数据层与一级导航
 
-**状态：** 未开始
+**状态：** 未开始（下一项）
 
 **文件：**
 - 新增：`apps/admin-web/src/api/quantity.ts`、`src/stores/quantity.ts`、`src/stores/quantity.test.ts`

@@ -19,7 +19,6 @@ from app.domains.leads.router import router as leads_router
 from app.domains.material.router import router as material_router
 from app.domains.quantity.router import router as quantity_router
 from app.domains.quotas.router import router as quotas_router
-from app.domains.quote.router import router as quote_router
 from app.domains.rendering.router import router as rendering_router
 from app.domains.styles.router import router as styles_router
 from app.domains.users.router import router as users_router
@@ -91,7 +90,6 @@ def create_app() -> FastAPI:
     app.include_router(material_router)
     app.include_router(styles_router)
     app.include_router(rendering_router)
-    app.include_router(quote_router)
     app.include_router(quantity_router)
     app.include_router(leads_router)
     app.include_router(app_config_router)
