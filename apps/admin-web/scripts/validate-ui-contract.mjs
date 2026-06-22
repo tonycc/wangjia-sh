@@ -135,6 +135,23 @@ const checks = [
     ],
   },
   {
+    file: "src/layouts/SupplyLayout.vue",
+    required: [
+      "智能算量",
+      "算量单列表",
+      "/supply/quantities",
+      "quantity:read",
+    ],
+  },
+  {
+    file: "src/router.ts",
+    required: [
+      "path: \"quantities\"",
+      "quantities/:id",
+      "quantity:read",
+    ],
+  },
+  {
     file: "src/views/projects/ProjectList.vue",
     required: [
       "新建项目",

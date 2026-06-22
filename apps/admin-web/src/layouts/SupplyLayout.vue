@@ -71,6 +71,13 @@ const menuGroups = ref<MenuGroup[]>([
     ],
   },
   {
+    label: "智能算量",
+    collapsed: false,
+    items: [
+      { path: "/supply/quantities", label: "算量单列表", icon: DataAnalysis, permission: "quantity:read", module: "supply" },
+    ],
+  },
+  {
     label: "材料管理",
     collapsed: false,
     items: [

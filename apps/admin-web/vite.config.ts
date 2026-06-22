@@ -11,6 +11,9 @@ export default defineConfig(({ mode }) => {
       chunkSizeWarningLimit: 1200,
     },
     plugins: [vue()],
+    test: {
+      environment: "jsdom",
+    },
     server: {
       host: "0.0.0.0",
       port: Number(env.PORT) || 5173,

@@ -129,24 +129,24 @@
 
 ## 任务 6：管理端智能算量数据层与一级导航
 
-**状态：** 未开始（下一项）
+**状态：** 已完成
 
 **文件：**
 - 新增：`apps/admin-web/src/api/quantity.ts`、`src/stores/quantity.ts`、`src/stores/quantity.test.ts`
 - 修改：`apps/admin-web/package.json`、`vite.config.ts`、`src/router.ts`、`src/layouts/SupplyLayout.vue`、`scripts/validate-ui-contract.mjs`
 - 删除：`apps/admin-web/src/api/quote.ts`、`src/stores/quote.ts`
 
-- [ ] **步骤 1：配置组件测试运行时**：安装 `@vue/test-utils` 与 `jsdom`，在 `vite.config.ts` 设置 Vitest 的 `environment: "jsdom"`，并保持现有 `test` script 为 `vitest run`。
-- [ ] **步骤 2：写失败 store 测试**：断言按筛选加载算量单、详情加载版本树、无价格权限时 store 不暴露价格字段、创建运营版本后刷新详情。
-- [ ] **步骤 3：运行失败测试**：`npm --workspace apps/admin-web run test -- src/stores/quantity.test.ts`。
-- [ ] **步骤 4：实现 typed API/store**：使用生成 client 类型封装列表、详情、部品更新、版本对比、重试和导出；不在浏览器保存价格脱敏前的原始响应。
-- [ ] **步骤 5：替换导航与路由**：移除报价管理项；新增一级“智能算量”导航组、`/supply/quantities` 和详情路由，使用 `quantity:read`。
-- [ ] **步骤 6：更新 UI 契约并删除旧 quote 断言**。
-- [ ] **步骤 7：验证并提交**：运行 Vitest、`npm run typecheck:admin`、`npm run lint:admin`、`npm --workspace apps/admin-web run validate:ui`；提交 `git commit -m "Add quantity module data layer and navigation"`。
+- [x] **步骤 1：配置组件测试运行时**：安装 `@vue/test-utils` 与 `jsdom`，在 `vite.config.ts` 设置 Vitest 的 `environment: "jsdom"`，并保持现有 `test` script 为 `vitest run`。
+- [x] **步骤 2：写失败 store 测试**：断言按筛选加载算量单、详情加载版本树、无价格权限时 store 不暴露价格字段、创建运营版本后刷新详情。
+- [x] **步骤 3：运行失败测试**：`npm --workspace apps/admin-web run test -- src/stores/quantity.test.ts`。
+- [x] **步骤 4：实现 typed API/store**：使用生成 client 类型封装列表、详情、部品更新、版本对比、重试和导出；不在浏览器保存价格脱敏前的原始响应。
+- [x] **步骤 5：替换导航与路由**：移除报价管理项；新增一级“智能算量”导航组、`/supply/quantities` 和详情路由，使用 `quantity:read`。
+- [x] **步骤 6：更新 UI 契约并删除旧 quote 断言**。
+- [x] **步骤 7：验证并提交**：运行 Vitest、`npm run typecheck:admin`、`npm run lint:admin`、`npm --workspace apps/admin-web run validate:ui`；提交 `git commit -m "Add quantity module data layer and navigation"`。
 
 ## 任务 7：管理端算量单列表、详情和物料匹配
 
-**状态：** 未开始
+**状态：** 未开始（下一项）
 
 **文件：**
 - 新增：`apps/admin-web/src/views/quantity/QuantityList.vue`、`QuantityDetail.vue`、`ComponentTree.vue`、`PartTable.vue`、`SkuMappingDialog.vue`
