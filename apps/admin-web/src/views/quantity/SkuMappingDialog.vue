@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
-import { searchMaterials, type MaterialSearchItem } from "../../api/material";
-import type { QuantityPart } from "../../api/quantity";
+import { useQuantityStore } from "../../stores/quantity";
+import type { QuantityPart, QuantitySkuCandidate } from "../../quantity/quantity.types";
 
 const props = defineProps<{ visible: boolean; part: QuantityPart | null }>();
 const emit = defineEmits<{ close: []; select: [skuId: string] }>();
+const store = useQuantityStore();
 
 const keyword = ref("");
-const results = ref<MaterialSearchItem[]>([]);
+const results = ref<QuantitySkuCandidate[]>([]);
 const loading = ref(false);
 const error = ref("");
 
@@ -19,7 +20,7 @@ async function search() {
   loading.value = true;
   error.value = "";
   try {
-    results.value = (await searchMaterials({ keyword: keyword.value, status: "active" })).items;
+    results.value = await store.searchSkus(keyword.value);
   } catch {
     error.value = "材料库查询失败";
   } finally {
@@ -36,7 +37,7 @@ async function search() {
       <p v-if="error" class="error">{{ error }}</p>
       <p v-else-if="loading" class="muted">正在加载材料…</p>
       <ul v-else class="sku-list">
-        <li v-for="sku in results" :key="sku.sku_id"><div><strong>{{ sku.name }}</strong><small>{{ sku.code }} · {{ sku.brand.name }}</small></div><button @click="emit('select', sku.sku_id)">确认映射</button></li>
+        <li v-for="sku in results" :key="sku.id"><div><strong>{{ sku.name }}</strong><small>{{ sku.code }} · {{ sku.brandName }} · {{ sku.spec }}</small></div><button @click="emit('select', sku.id)">确认映射</button></li>
         <li v-if="results.length === 0" class="muted">未找到匹配的材料</li>
       </ul>
     </section>

@@ -83,9 +83,9 @@ git commit -m "Add quantity mock repository"
 
 ## 任务 2：让 Store 与详情交互使用统一出口
 
-**状态：** 未开始（下一项）
+**状态：** 已完成
 
-- [ ] **步骤 1：写失败 Store 测试**：替换 `stores/quantity.test.ts` 中 API 函数 mock，mock `quantityRepository`，断言 `loadSheets`、`loadDetail`、`savePart`、`requestExport` 与 `retryFailure` 均调用 repository；继续断言无价格权限时 Store 去除 `unit_price`、`subtotal`、`price_list_name` 与 `total_amount`。
+- [x] **步骤 1：写失败 Store 测试**：替换 `stores/quantity.test.ts` 中 API 函数 mock，mock `quantityRepository`，断言 `loadSheets`、`loadDetail`、`savePart`、`requestExport` 与 `retryFailure` 均调用 repository；继续断言无价格权限时 Store 去除 `unit_price`、`subtotal`、`price_list_name` 与 `total_amount`。
 
 ```ts
 await store.loadDetail("quantity-sheet-001", false);
@@ -93,15 +93,15 @@ expect(quantityRepository.getSheet).toHaveBeenCalledWith("quantity-sheet-001");
 expect(store.currentSheet?.total_amount).toBeUndefined();
 ```
 
-- [ ] **步骤 2：运行失败测试**：执行 `npm --workspace apps/admin-web run test -- src/stores/quantity.test.ts`，预期因 Store 尚直接调用 API 而失败。
+- [x] **步骤 2：运行失败测试**：执行 `npm --workspace apps/admin-web run test -- src/stores/quantity.test.ts`，预期因 Store 尚直接调用 API 而失败。
 
-- [ ] **步骤 3：改造 Store**：把 `stores/quantity.ts` 的 API imports 替换为 `quantityRepository` 和 `quantity.types.ts`；保持现有 public action 名称与价格裁剪逻辑不变；新增 `searchSkus(keyword)`，返回 `quantityRepository.searchSkus(keyword)`。
+- [x] **步骤 3：改造 Store**：把 `stores/quantity.ts` 的 API imports 替换为 `quantityRepository` 和 `quantity.types.ts`；保持现有 public action 名称与价格裁剪逻辑不变；新增 `searchSkus(keyword)`，返回 `quantityRepository.searchSkus(keyword)`。
 
-- [ ] **步骤 4：改造详情类型与映射弹窗**：在 `QuantityDetail.vue` 从 `quantity.types.ts` 导入 `QuantityPart`；在 `SkuMappingDialog.vue` 调用 `useQuantityStore().searchSkus(keyword)`，使用 `QuantitySkuCandidate` 渲染编号、名称、品牌和规格，删除 `searchMaterials` 与 `MaterialSearchItem` 依赖。
+- [x] **步骤 4：改造详情类型与映射弹窗**：在 `QuantityDetail.vue` 从 `quantity.types.ts` 导入 `QuantityPart`；在 `SkuMappingDialog.vue` 调用 `useQuantityStore().searchSkus(keyword)`，使用 `QuantitySkuCandidate` 渲染编号、名称、品牌和规格，删除 `searchMaterials` 与 `MaterialSearchItem` 依赖。
 
-- [ ] **步骤 5：运行通过测试**：执行 `npm --workspace apps/admin-web run test -- src/stores/quantity.test.ts src/views/quantity/PartTable.test.ts`，预期全部通过。
+- [x] **步骤 5：运行通过测试**：执行 `npm --workspace apps/admin-web run test -- src/stores/quantity.test.ts src/views/quantity/PartTable.test.ts`，预期全部通过。
 
-- [ ] **步骤 6：提交**：
+- [x] **步骤 6：提交**：
 
 ```sh
 git add apps/admin-web/src/stores/quantity.ts apps/admin-web/src/stores/quantity.test.ts apps/admin-web/src/views/quantity/QuantityDetail.vue apps/admin-web/src/views/quantity/SkuMappingDialog.vue
@@ -110,7 +110,7 @@ git commit -m "Use quantity repository in admin flows"
 
 ## 任务 3：改造紧凑列表与 UI 验收
 
-**状态：** 未开始
+**状态：** 未开始（下一项）
 
 - [ ] **步骤 1：写失败列表组件测试**：新增 `QuantityList.test.ts`，挂载 Pinia Store 后断言默认显示“云栖样板间”和“望江府全屋改造”、含 `.data-table`、搜索“没有匹配”后显示空状态、页面文本中不出现 `Not Found`。
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import type { QuantityPart } from "../../api/quantity";
+import type { QuantityPart } from "../../quantity/quantity.types";
 import { useIdentityStore } from "../../stores/identity";
 import { useQuantityStore } from "../../stores/quantity";
 import ComponentTree from "./ComponentTree.vue";

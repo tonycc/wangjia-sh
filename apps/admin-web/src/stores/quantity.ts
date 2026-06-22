@@ -1,30 +1,20 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
-import { getErrorMessage } from "../api/client";
-import {
-  compareQuantityOperations,
-  createQuantityExport,
-  createQuantityOperationVersion,
-  getQuantitySheet,
-  listQuantityExports,
-  listQuantitySheets,
-  listQuantitySyncFailures,
-  retryQuantityFailure,
-  updateQuantityPart,
-  type QuantityComparison,
-  type QuantityExport,
-  type QuantityListFilters,
-  type QuantityOperationVersion,
-  type QuantityPart,
-  type QuantitySheetDetail,
-  type QuantitySheetListItem,
-  type QuantitySyncFailure,
-} from "../api/quantity";
-import type { components } from "../../../../packages/api-client/src/generated/schema";
-
-type OperationVersionInput = components["schemas"]["OperationVersionCreate"];
-type PartUpdateInput = components["schemas"]["PartOperationUpdate"];
-type ExportInput = components["schemas"]["QuantityExportCreate"];
+import { quantityRepository } from "../quantity/quantityRepository";
+import type {
+  QuantityComparison,
+  QuantityExport,
+  QuantityListFilters,
+  QuantityOperationVersion,
+  QuantityPart,
+  QuantitySkuCandidate,
+  QuantitySheetDetail,
+  QuantitySheetListItem,
+  QuantitySyncFailure,
+  OperationVersionInput,
+  PartUpdateInput,
+  ExportInput,
+} from "../quantity/quantity.types";
 
 function stripPriceFields(detail: QuantitySheetDetail): QuantitySheetDetail {
   const sanitized = { ...detail };
@@ -56,11 +46,11 @@ export const useQuantityStore = defineStore("quantity", () => {
     error.value = "";
     filters.value = nextFilters;
     try {
-      const response = await listQuantitySheets(nextFilters);
+      const response = await quantityRepository.listSheets(nextFilters);
       sheets.value = response.items;
       total.value = response.total;
     } catch (reason) {
-      error.value = getErrorMessage(reason, "加载算量单失败");
+      error.value = reason instanceof Error ? reason.message : "加载算量单失败";
     } finally {
       listLoading.value = false;
     }
@@ -70,11 +60,11 @@ export const useQuantityStore = defineStore("quantity", () => {
     detailLoading.value = true;
     error.value = "";
     try {
-      const response = await getQuantitySheet(sheetId);
+      const response = await quantityRepository.getSheet(sheetId);
       currentSheet.value = canReadPrices ? response : stripPriceFields(response);
     } catch (reason) {
       currentSheet.value = null;
-      error.value = getErrorMessage(reason, "加载算量详情失败");
+      error.value = reason instanceof Error ? reason.message : "加载算量详情失败";
     } finally {
       detailLoading.value = false;
     }
@@ -85,7 +75,7 @@ export const useQuantityStore = defineStore("quantity", () => {
     input: OperationVersionInput,
     canReadPrices: boolean,
   ): Promise<QuantityOperationVersion> {
-    const version = await createQuantityOperationVersion(sheetId, input);
+    const version = await quantityRepository.createOperationVersion(sheetId, input);
     await loadDetail(sheetId, canReadPrices);
     return version;
   }
@@ -97,7 +87,7 @@ export const useQuantityStore = defineStore("quantity", () => {
     input: PartUpdateInput,
     canReadPrices: boolean,
   ): Promise<QuantityPart> {
-    const part = await updateQuantityPart(sheetId, operationVersionId, partId, input);
+    const part = await quantityRepository.updatePart(sheetId, operationVersionId, partId, input);
     await loadDetail(sheetId, canReadPrices);
     return part;
   }
@@ -107,7 +97,7 @@ export const useQuantityStore = defineStore("quantity", () => {
     leftOperationVersionId: string,
     rightOperationVersionId: string,
   ) {
-    comparison.value = await compareQuantityOperations(
+    comparison.value = await quantityRepository.compareOperations(
       sheetId,
       leftOperationVersionId,
       rightOperationVersionId,
@@ -116,23 +106,27 @@ export const useQuantityStore = defineStore("quantity", () => {
 
   async function loadSupplementary(sheetId: string) {
     const [exportRecords, failures] = await Promise.all([
-      listQuantityExports(sheetId),
-      listQuantitySyncFailures(sheetId),
+      quantityRepository.listExports(sheetId),
+      quantityRepository.listSyncFailures(sheetId),
     ]);
     exports.value = exportRecords;
     syncFailures.value = failures;
   }
 
   async function requestExport(sheetId: string, input: ExportInput) {
-    const record = await createQuantityExport(sheetId, input);
+    const record = await quantityRepository.createExport(sheetId, input);
     exports.value = [record, ...exports.value];
     return record;
   }
 
   async function retryFailure(sheetId: string, failureId: string) {
-    const result = await retryQuantityFailure(sheetId, failureId);
+    const result = await quantityRepository.retryFailure(sheetId, failureId);
     await loadSupplementary(sheetId);
     return result;
+  }
+
+  async function searchSkus(keyword = ""): Promise<QuantitySkuCandidate[]> {
+    return quantityRepository.searchSkus(keyword);
   }
 
   return {
@@ -154,5 +148,6 @@ export const useQuantityStore = defineStore("quantity", () => {
     loadSupplementary,
     requestExport,
     retryFailure,
+    searchSkus,
   };
 });
