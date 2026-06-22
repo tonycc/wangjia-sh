@@ -11,6 +11,7 @@ from app.domains.material.service import MaterialService
 from app.domains.outbox.service import OutboxService
 from app.domains.quantity.models import (
     QuantityComponent,
+    QuantityExport,
     QuantityFace,
     QuantityMaterialSnapshot,
     QuantityModelVersion,
@@ -362,6 +363,65 @@ class QuantityService:
             )
         )
         return Decimal(total)
+
+    def create_export(
+        self,
+        tenant_id: str,
+        sheet_id: str,
+        operation_version_id: str,
+        format: str,
+        template: str,
+        include_prices: bool,
+        subject,
+    ) -> QuantityExport:
+        if format not in {"excel", "pdf"}:
+            raise ValueError("Invalid export format")
+        if template not in {"detailed", "simple"}:
+            raise ValueError("Invalid export template")
+        operation = self._get_operation(tenant_id, operation_version_id)
+        model = self.db_session.scalar(
+            select(QuantityModelVersion).where(
+                QuantityModelVersion.id == operation.model_version_id,
+                QuantityModelVersion.sheet_id == sheet_id,
+                QuantityModelVersion.tenant_id == tenant_id,
+            )
+        )
+        if model is None:
+            raise ValueError("Operation version does not belong to quantity sheet")
+        export = QuantityExport(
+            id=str(uuid4()),
+            tenant_id=tenant_id,
+            operation_version_id=operation_version_id,
+            format=format,
+            template=template,
+            include_prices=include_prices,
+            created_by=subject.identity_user_id,
+            updated_by=subject.identity_user_id,
+        )
+        self.db_session.add(export)
+        self.db_session.flush()
+        self._record_change(
+            subject,
+            "quantity.export.create",
+            export.id,
+            {"format": format, "include_prices": include_prices},
+        )
+        return export
+
+    def set_export_task_id(self, tenant_id: str, export_id: str, task_id: str) -> None:
+        export = self.get_export(tenant_id, export_id)
+        export.celery_task_id = task_id
+
+    def get_export(self, tenant_id: str, export_id: str) -> QuantityExport:
+        export = self.db_session.scalar(
+            select(QuantityExport).where(
+                QuantityExport.id == export_id,
+                QuantityExport.tenant_id == tenant_id,
+            )
+        )
+        if export is None:
+            raise ValueError("Quantity export not found")
+        return export
 
     def list_sheets(self, tenant_id: str) -> list[QuantitySheet]:
         return list(

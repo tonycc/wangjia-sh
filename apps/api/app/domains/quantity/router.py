@@ -12,6 +12,8 @@ from app.domains.quantity.schemas import (
     OperationVersionCreate,
     PartOperationUpdate,
     QuantityComparisonResponse,
+    QuantityExportCreate,
+    QuantityExportResponse,
     QuantityOperationVersionResponse,
     QuantityPartResponse,
     QuantitySheetDetailResponse,
@@ -20,6 +22,7 @@ from app.domains.quantity.schemas import (
 )
 from app.domains.quantity.service import QuantityService
 from app.domains.quantity.su_schemas import SuQuantityPayload
+from app.workers.quantity_export_tasks import export_quantity
 
 router = APIRouter(tags=["quantity"])
 
@@ -163,7 +166,11 @@ def list_quantity_sheets(
     return QuantitySheetListResponse(total=len(items), items=items)
 
 
-@router.get("/api/v1/supply/quantities/{sheet_id}", response_model=QuantitySheetDetailResponse)
+@router.get(
+    "/api/v1/supply/quantities/{sheet_id}",
+    response_model=QuantitySheetDetailResponse,
+    response_model_exclude_none=True,
+)
 def get_quantity_sheet(
     sheet_id: str,
     subject: Annotated[CurrentSubject, Depends(require_permission("quantity:read"))],
@@ -178,6 +185,7 @@ def get_quantity_sheet(
     model_versions = service.get_model_versions(subject.tenant_id, sheet.id)
     operation_versions = service.get_operation_versions(subject.tenant_id, sheet.id)
     active_operation_id = operation_versions[0].id if operation_versions else None
+    can_read_price = "quantity:price:read" in subject.permissions
     parts = []
     for part in service.get_parts_for_sheet(subject.tenant_id, sheet.id):
         snapshot = (
@@ -198,6 +206,9 @@ def get_quantity_sheet(
                 mapped_sku_id=snapshot.sku_id if snapshot else None,
                 mapped_sku_name=snapshot.sku_name if snapshot else None,
                 notes=snapshot.notes if snapshot else None,
+                unit_price=snapshot.unit_price if snapshot and can_read_price else None,
+                subtotal=snapshot.subtotal if snapshot and can_read_price else None,
+                price_list_name=snapshot.price_list_name if snapshot and can_read_price else None,
             )
         )
     return QuantitySheetDetailResponse(
@@ -225,6 +236,11 @@ def get_quantity_sheet(
             for operation in operation_versions
         ],
         parts=parts,
+        total_amount=(
+            service.get_operation_total(subject.tenant_id, active_operation_id)
+            if active_operation_id and can_read_price
+            else None
+        ),
     )
 
 
@@ -322,15 +338,59 @@ def compare_quantity_operations(
 ) -> QuantityComparisonResponse:
     try:
         service.get_sheet(subject.tenant_id, sheet_id)
+        comparison = service.compare_operation_versions(
+            subject.tenant_id, left_operation_version_id, right_operation_version_id
+        )
         return QuantityComparisonResponse(
-            **_redact_comparison_prices(
-                service.compare_operation_versions(
-                    subject.tenant_id, left_operation_version_id, right_operation_version_id
-                )
+            **(
+                comparison
+                if "quantity:price:read" in subject.permissions
+                else _redact_comparison_prices(comparison)
             )
         )
     except ValueError as error:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"code": "INVALID_VERSION_COMPARISON", "message": str(error)},
+        ) from error
+
+
+@router.post(
+    "/api/v1/supply/quantities/{sheet_id}/exports",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=QuantityExportResponse,
+    response_model_exclude_none=True,
+)
+def create_quantity_export(
+    sheet_id: str,
+    data: QuantityExportCreate,
+    subject: Annotated[CurrentSubject, Depends(require_permission("quantity:export"))],
+    service: Annotated[QuantityService, Depends(get_quantity_service)],
+    db_session: Annotated[Session, Depends(get_db_session)],
+) -> QuantityExportResponse:
+    if data.include_prices and "quantity:price:read" not in subject.permissions:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "PRICE_EXPORT_FORBIDDEN"},
+        )
+    try:
+        export = service.create_export(
+            subject.tenant_id,
+            sheet_id,
+            data.operation_version_id,
+            data.format,
+            data.template,
+            data.include_prices,
+            subject,
+        )
+        db_session.commit()
+        task = export_quantity.delay(export.id, subject.tenant_id, data.operation_version_id)
+        service.set_export_task_id(subject.tenant_id, export.id, task.id)
+        db_session.commit()
+        return QuantityExportResponse.model_validate(export, from_attributes=True)
+    except ValueError as error:
+        db_session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "INVALID_QUANTITY_EXPORT", "message": str(error)},
         ) from error

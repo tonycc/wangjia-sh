@@ -95,23 +95,23 @@
 
 ## 任务 4：价格脱敏、导出与异步任务
 
-**状态：** 未开始（下一项）
+**状态：** 已完成
 
 **文件：**
 - 新增：`apps/api/app/domains/quantity/export.py`、`templates/quantity_simple.html`、`templates/quantity_detailed.html`、`apps/api/app/workers/quantity_export_tasks.py`
 - 修改：`apps/api/app/domains/quantity/schemas.py`、`router.py`、`service.py`、`apps/api/app/workers/celery_app.py`
 - 测试：`apps/api/tests/api/test_quantity_price_visibility.py`、`apps/api/tests/domains/quantity/test_quantity_export.py`、`apps/api/tests/workers/test_quantity_export_tasks.py`
 
-- [ ] **步骤 1：写失败权限测试**：同一算量单中，无 `quantity:price:read` 的 subject 不得到单价/小计/总价/价格表字段，且只能请求不含价导出；有权限 subject 得到价格和含价导出。
-- [ ] **步骤 2：写失败导出测试**：断言 Excel/PDF 含组件、部品和材料汇总；不含价模板中不存在任何价格数字或总价标签。
-- [ ] **步骤 3：运行失败测试**：`cd apps/api && uv run pytest tests/api/test_quantity_price_visibility.py tests/domains/quantity/test_quantity_export.py tests/workers/test_quantity_export_tasks.py -v`。
-- [ ] **步骤 4：实现字段级脱敏**：在 schema 组装和 export service 中基于 `quantity:price:read` 删除价格字段；禁止仅在 Vue 层隐藏。
-- [ ] **步骤 5：实现异步导出和任务状态**：复用 storage/Celery 模式，记录导出版本、模板、是否含价、失败摘要和完成时间。
-- [ ] **步骤 6：验证并提交**：运行测试、WeasyPrint smoke、`uv run ruff check .`；提交 `git commit -m "Add secure quantity exports"`。
+- [x] **步骤 1：写失败权限测试**：同一算量单中，无 `quantity:price:read` 的 subject 不得到单价/小计/总价/价格表字段，且只能请求不含价导出；有权限 subject 得到价格和含价导出。
+- [x] **步骤 2：写失败导出测试**：断言 Excel/PDF 含组件、部品和材料汇总；不含价模板中不存在任何价格数字或总价标签。
+- [x] **步骤 3：运行失败测试**：`cd apps/api && uv run pytest tests/api/test_quantity_price_visibility.py tests/domains/quantity/test_quantity_export.py tests/workers/test_quantity_export_tasks.py -v`。
+- [x] **步骤 4：实现字段级脱敏**：在 schema 组装和 export service 中基于 `quantity:price:read` 删除价格字段；禁止仅在 Vue 层隐藏。
+- [x] **步骤 5：实现异步导出和任务状态**：复用 storage/Celery 模式，记录导出版本、模板、是否含价、失败摘要和完成时间。
+- [x] **步骤 6：验证并提交**：运行测试、WeasyPrint smoke、`uv run ruff check .`；提交 `git commit -m "Add secure quantity exports"`。
 
 ## 任务 5：删除旧报价实现并更新 OpenAPI/client
 
-**状态：** 未开始
+**状态：** 未开始（下一项）
 
 **文件：**
 - 删除：所有 `quote` 领域、quote tests、quote worker、管理端 quote API/store/views

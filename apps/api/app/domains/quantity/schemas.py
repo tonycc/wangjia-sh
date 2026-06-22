@@ -14,6 +14,24 @@ class PartOperationUpdate(BaseModel):
     notes: str | None = Field(default=None, max_length=1000)
 
 
+class QuantityExportCreate(BaseModel):
+    operation_version_id: str
+    format: str = "excel"
+    template: str = "detailed"
+    include_prices: bool = False
+
+
+class QuantityExportResponse(BaseModel):
+    id: str
+    operation_version_id: str
+    format: str
+    template: str
+    status: str
+    include_prices: bool
+    file_object_id: str | None = None
+    error_message: str | None = None
+
+
 class QuantitySheetListItem(BaseModel):
     id: str
     project_code: str
@@ -55,6 +73,9 @@ class QuantityPartResponse(BaseModel):
     mapped_sku_id: str | None = None
     mapped_sku_name: str | None = None
     notes: str | None = None
+    unit_price: Decimal | None = None
+    subtotal: Decimal | None = None
+    price_list_name: str | None = None
 
 
 class QuantitySheetDetailResponse(BaseModel):
@@ -65,6 +86,7 @@ class QuantitySheetDetailResponse(BaseModel):
     model_versions: list[QuantityModelVersionResponse]
     operation_versions: list[QuantityOperationVersionResponse]
     parts: list[QuantityPartResponse]
+    total_amount: Decimal | None = None
 
 
 class QuantityComparisonResponse(BaseModel):
