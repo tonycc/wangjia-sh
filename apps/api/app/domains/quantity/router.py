@@ -14,11 +14,13 @@ from app.domains.quantity.schemas import (
     QuantityComparisonResponse,
     QuantityExportCreate,
     QuantityExportResponse,
+    QuantityFaceResponse,
     QuantityOperationVersionResponse,
     QuantityPartResponse,
     QuantitySheetDetailResponse,
     QuantitySheetListItem,
     QuantitySheetListResponse,
+    QuantitySyncFailureResponse,
 )
 from app.domains.quantity.service import QuantityService
 from app.domains.quantity.su_schemas import SuQuantityPayload
@@ -184,10 +186,15 @@ def get_quantity_sheet(
         ) from error
     model_versions = service.get_model_versions(subject.tenant_id, sheet.id)
     operation_versions = service.get_operation_versions(subject.tenant_id, sheet.id)
-    active_operation_id = operation_versions[0].id if operation_versions else None
+    active_operation = operation_versions[0] if operation_versions else None
+    active_operation_id = active_operation.id if active_operation else None
     can_read_price = "quantity:price:read" in subject.permissions
     parts = []
-    for part in service.get_parts_for_sheet(subject.tenant_id, sheet.id):
+    for part in (
+        service.get_model_parts(subject.tenant_id, active_operation.model_version_id)
+        if active_operation
+        else []
+    ):
         snapshot = (
             service.get_part_snapshot(subject.tenant_id, active_operation_id, part.id)
             if active_operation_id
@@ -236,6 +243,20 @@ def get_quantity_sheet(
             for operation in operation_versions
         ],
         parts=parts,
+        faces=[
+            QuantityFaceResponse(
+                id=face.id,
+                component_id=face.component_id,
+                code=face.code,
+                material_tag=face.material_tag,
+                area_m2=face.area_m2,
+            )
+            for face in (
+                service.get_model_faces(subject.tenant_id, active_operation.model_version_id)
+                if active_operation
+                else []
+            )
+        ],
         total_amount=(
             service.get_operation_total(subject.tenant_id, active_operation_id)
             if active_operation_id and can_read_price
@@ -271,6 +292,83 @@ def create_operation_version(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"code": "INVALID_OPERATION_VERSION", "message": str(error)},
+        ) from error
+
+
+@router.get(
+    "/api/v1/supply/quantities/{sheet_id}/exports",
+    response_model=list[QuantityExportResponse],
+    response_model_exclude_none=True,
+)
+def list_quantity_exports(
+    sheet_id: str,
+    subject: Annotated[CurrentSubject, Depends(require_permission("quantity:read"))],
+    service: Annotated[QuantityService, Depends(get_quantity_service)],
+) -> list[QuantityExportResponse]:
+    service.get_sheet(subject.tenant_id, sheet_id)
+    own_exports_only = "quantity:price:read" not in subject.permissions
+    return [
+        QuantityExportResponse.model_validate(export, from_attributes=True)
+        for export in service.list_exports(
+            subject.tenant_id,
+            sheet_id,
+            subject.identity_user_id if own_exports_only else None,
+        )
+    ]
+
+
+@router.get(
+    "/api/v1/supply/quantities/{sheet_id}/sync-failures",
+    response_model=list[QuantitySyncFailureResponse],
+)
+def list_quantity_sync_failures(
+    sheet_id: str,
+    subject: Annotated[CurrentSubject, Depends(require_permission("quantity:read"))],
+    service: Annotated[QuantityService, Depends(get_quantity_service)],
+) -> list[QuantitySyncFailureResponse]:
+    sheet = service.get_sheet(subject.tenant_id, sheet_id)
+    return [
+        QuantitySyncFailureResponse.model_validate(failure, from_attributes=True)
+        for failure in service.list_sync_failures(subject.tenant_id, sheet.project_code)
+    ]
+
+
+@router.post("/api/v1/supply/quantities/{sheet_id}/sync-failures/{failure_id}/retry")
+def retry_quantity_sync_failure(
+    sheet_id: str,
+    failure_id: str,
+    subject: Annotated[CurrentSubject, Depends(require_permission("quantity:ingest"))],
+    service: Annotated[QuantityService, Depends(get_quantity_service)],
+    db_session: Annotated[Session, Depends(get_db_session)],
+) -> dict:
+    sheet = service.get_sheet(subject.tenant_id, sheet_id)
+    failure = db_session.scalar(
+        select(QuantitySyncFailure).where(
+            QuantitySyncFailure.id == failure_id,
+            QuantitySyncFailure.tenant_id == subject.tenant_id,
+            QuantitySyncFailure.project_code == sheet.project_code,
+        )
+    )
+    if failure is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail={"code": "SYNC_FAILURE_NOT_FOUND"}
+        )
+    if not failure.retriable or not failure.payload_json:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail={"code": "SYNC_FAILURE_NOT_RETRIABLE"}
+        )
+    try:
+        result = service.ingest(
+            subject.tenant_id, SuQuantityPayload.model_validate(failure.payload_json)
+        )
+        failure.retriable = False
+        db_session.commit()
+        return result
+    except ValueError as error:
+        db_session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": "INVALID_QUANTITY_PAYLOAD", "message": str(error)},
         ) from error
 
 

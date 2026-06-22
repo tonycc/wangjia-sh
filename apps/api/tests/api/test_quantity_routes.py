@@ -10,6 +10,7 @@ from app.db.session import get_db_session
 from app.domains.identity.base import _AuditedBase
 from app.domains.identity.dependencies import CurrentSubject, require_subject
 from app.domains.identity.models import Tenant, TenantModuleAccess
+from app.domains.quantity.models import QuantityExport, QuantitySyncFailure
 from app.domains.quantity.service import QuantityService
 from app.domains.quantity.su_schemas import SuQuantityPayload
 from app.main import app
@@ -40,6 +41,13 @@ def test_tenant_can_list_read_update_and_compare_quantity_operations():
                         "code": "component-1",
                         "name": "组件",
                         "component_type": "cabinet",
+                        "faces": [
+                            {
+                                "code": "face-1",
+                                "material_tag": "paint",
+                                "area_m2": 2.5,
+                            }
+                        ],
                         "parts": [
                             {
                                 "code": "part-1",
@@ -53,7 +61,32 @@ def test_tenant_can_list_read_update_and_compare_quantity_operations():
                 ],
             }
         )
-        QuantityService(db).ingest("tenant-routes", payload)
+        ingested = QuantityService(db).ingest("tenant-routes", payload)
+        operation = QuantityService(db).get_initial_operation_version(
+            "tenant-routes", ingested["model_version_id"]
+        )
+        db.add(
+            QuantityExport(
+                id="export-route",
+                tenant_id="tenant-routes",
+                operation_version_id=operation.id,
+                format="excel",
+                template="simple",
+                include_prices=False,
+                created_by="operator-1",
+            )
+        )
+        db.add(
+            QuantitySyncFailure(
+                id="failure-route",
+                tenant_id="tenant-routes",
+                project_code="XM-ROUTE",
+                error_code="TRANSIENT_SYNC_FAILURE",
+                error_message="timeout",
+                retriable=True,
+                payload_json=payload.model_dump(mode="json"),
+            )
+        )
         db.commit()
 
     def override_db():
@@ -69,7 +102,7 @@ def test_tenant_can_list_read_update_and_compare_quantity_operations():
         client_type="web",
         subject_scope="tenant",
         roles=[],
-        permissions=["quantity:read", "quantity:write"],
+        permissions=["quantity:read", "quantity:write", "quantity:export", "quantity:ingest"],
         permission_version=1,
         session_expires_at=datetime.now(UTC) + timedelta(hours=1),
     )
@@ -83,6 +116,7 @@ def test_tenant_can_list_read_update_and_compare_quantity_operations():
 
         detail = client.get(f"/api/v1/supply/quantities/{sheet_id}")
         assert detail.status_code == 200
+        assert detail.json()["faces"][0]["code"] == "face-1"
         operation_id = detail.json()["operation_versions"][0]["id"]
         part_id = detail.json()["parts"][0]["id"]
 
@@ -110,5 +144,16 @@ def test_tenant_can_list_read_update_and_compare_quantity_operations():
         assert comparison.status_code == 200
         assert comparison.json()["changed"]
         assert "unit_price" not in comparison.text
+
+        exports = client.get(f"/api/v1/supply/quantities/{sheet_id}/exports")
+        assert exports.status_code == 200
+        assert exports.json()[0]["id"] == "export-route"
+        failures = client.get(f"/api/v1/supply/quantities/{sheet_id}/sync-failures")
+        assert failures.status_code == 200
+        assert failures.json()[0]["id"] == "failure-route"
+        retried = client.post(
+            f"/api/v1/supply/quantities/{sheet_id}/sync-failures/failure-route/retry"
+        )
+        assert retried.status_code == 200
     finally:
         app.dependency_overrides.clear()

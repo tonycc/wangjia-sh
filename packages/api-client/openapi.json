@@ -3463,6 +3463,265 @@
         }
       }
     },
+    "/api/v1/supply/quantities/{sheet_id}/exports": {
+      "get": {
+        "tags": [
+          "quantity"
+        ],
+        "summary": "List Quantity Exports",
+        "operationId": "list_quantity_exports_api_v1_supply_quantities__sheet_id__exports_get",
+        "parameters": [
+          {
+            "name": "sheet_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Sheet Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/QuantityExportResponse"
+                  },
+                  "title": "Response List Quantity Exports Api V1 Supply Quantities  Sheet Id  Exports Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "quantity"
+        ],
+        "summary": "Create Quantity Export",
+        "operationId": "create_quantity_export_api_v1_supply_quantities__sheet_id__exports_post",
+        "parameters": [
+          {
+            "name": "sheet_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Sheet Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuantityExportCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuantityExportResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supply/quantities/{sheet_id}/sync-failures": {
+      "get": {
+        "tags": [
+          "quantity"
+        ],
+        "summary": "List Quantity Sync Failures",
+        "operationId": "list_quantity_sync_failures_api_v1_supply_quantities__sheet_id__sync_failures_get",
+        "parameters": [
+          {
+            "name": "sheet_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Sheet Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/QuantitySyncFailureResponse"
+                  },
+                  "title": "Response List Quantity Sync Failures Api V1 Supply Quantities  Sheet Id  Sync Failures Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supply/quantities/{sheet_id}/sync-failures/{failure_id}/retry": {
+      "post": {
+        "tags": [
+          "quantity"
+        ],
+        "summary": "Retry Quantity Sync Failure",
+        "operationId": "retry_quantity_sync_failure_api_v1_supply_quantities__sheet_id__sync_failures__failure_id__retry_post",
+        "parameters": [
+          {
+            "name": "sheet_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Sheet Id"
+            }
+          },
+          {
+            "name": "failure_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Failure Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Retry Quantity Sync Failure Api V1 Supply Quantities  Sheet Id  Sync Failures  Failure Id  Retry Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/supply/quantities/{sheet_id}/operation-versions/{operation_version_id}/parts/{part_id}": {
       "patch": {
         "tags": [
@@ -3608,74 +3867,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/QuantityComparisonResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/supply/quantities/{sheet_id}/exports": {
-      "post": {
-        "tags": [
-          "quantity"
-        ],
-        "summary": "Create Quantity Export",
-        "operationId": "create_quantity_export_api_v1_supply_quantities__sheet_id__exports_post",
-        "parameters": [
-          {
-            "name": "sheet_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Sheet Id"
-            }
-          },
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/QuantityExportCreate"
-              }
-            }
-          }
-        },
-        "responses": {
-          "202": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/QuantityExportResponse"
                 }
               }
             }
@@ -7416,6 +7607,40 @@
         ],
         "title": "QuantityExportResponse"
       },
+      "QuantityFaceResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "component_id": {
+            "type": "string",
+            "title": "Component Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "material_tag": {
+            "type": "string",
+            "title": "Material Tag"
+          },
+          "area_m2": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Area M2"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "component_id",
+          "code",
+          "material_tag",
+          "area_m2"
+        ],
+        "title": "QuantityFaceResponse"
+      },
       "QuantityModelVersionResponse": {
         "properties": {
           "id": {
@@ -7639,6 +7864,13 @@
             "type": "array",
             "title": "Parts"
           },
+          "faces": {
+            "items": {
+              "$ref": "#/components/schemas/QuantityFaceResponse"
+            },
+            "type": "array",
+            "title": "Faces"
+          },
           "total_amount": {
             "anyOf": [
               {
@@ -7734,6 +7966,39 @@
           "items"
         ],
         "title": "QuantitySheetListResponse"
+      },
+      "QuantitySyncFailureResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "project_code": {
+            "type": "string",
+            "title": "Project Code"
+          },
+          "error_code": {
+            "type": "string",
+            "title": "Error Code"
+          },
+          "error_message": {
+            "type": "string",
+            "title": "Error Message"
+          },
+          "retriable": {
+            "type": "boolean",
+            "title": "Retriable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "project_code",
+          "error_code",
+          "error_message",
+          "retriable"
+        ],
+        "title": "QuantitySyncFailureResponse"
       },
       "QuotaSummary": {
         "properties": {

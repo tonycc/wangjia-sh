@@ -163,6 +163,18 @@ class QuantityService:
             )
         )
 
+    def get_model_faces(self, tenant_id: str, model_version_id: str) -> list[QuantityFace]:
+        return list(
+            self.db_session.scalars(
+                select(QuantityFace)
+                .where(
+                    QuantityFace.tenant_id == tenant_id,
+                    QuantityFace.model_version_id == model_version_id,
+                )
+                .order_by(QuantityFace.code)
+            )
+        )
+
     def create_operation_version(
         self,
         tenant_id: str,
@@ -422,6 +434,43 @@ class QuantityService:
         if export is None:
             raise ValueError("Quantity export not found")
         return export
+
+    def list_exports(
+        self, tenant_id: str, sheet_id: str, created_by: str | None = None
+    ) -> list[QuantityExport]:
+        statement = (
+            select(QuantityExport)
+            .join(
+                QuantityOperationVersion,
+                QuantityExport.operation_version_id == QuantityOperationVersion.id,
+            )
+            .join(
+                QuantityModelVersion,
+                QuantityOperationVersion.model_version_id == QuantityModelVersion.id,
+            )
+            .where(
+                QuantityExport.tenant_id == tenant_id,
+                QuantityModelVersion.sheet_id == sheet_id,
+            )
+            .order_by(QuantityExport.created_at.desc())
+        )
+        if created_by is not None:
+            statement = statement.where(QuantityExport.created_by == created_by)
+        return list(self.db_session.scalars(statement))
+
+    def list_sync_failures(
+        self, tenant_id: str, project_code: str
+    ) -> list[QuantitySyncFailure]:
+        return list(
+            self.db_session.scalars(
+                select(QuantitySyncFailure)
+                .where(
+                    QuantitySyncFailure.tenant_id == tenant_id,
+                    QuantitySyncFailure.project_code == project_code,
+                )
+                .order_by(QuantitySyncFailure.created_at.desc())
+            )
+        )
 
     def list_sheets(self, tenant_id: str) -> list[QuantitySheet]:
         return list(

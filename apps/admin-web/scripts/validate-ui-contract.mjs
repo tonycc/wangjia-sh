@@ -171,6 +171,26 @@ const checks = [
     ],
   },
   {
+    file: "src/views/quantity/MaterialSummary.vue",
+    required: ["材料汇总", "已匹配 SKU", "canReadPrices"],
+  },
+  {
+    file: "src/views/quantity/FaceTable.vue",
+    required: ["面级明细", "面积（㎡）", "材料标签"],
+  },
+  {
+    file: "src/views/quantity/VersionCompare.vue",
+    required: ["版本对比", "单价", "canReadPrices"],
+  },
+  {
+    file: "src/views/quantity/SyncFailurePanel.vue",
+    required: ["同步异常", "重试", "retriable"],
+  },
+  {
+    file: "src/views/quantity/ExportDialog.vue",
+    required: ["导出算量单", "包含价格", "导出记录"],
+  },
+  {
     file: "src/router.ts",
     required: [
       "path: \"quantities\"",

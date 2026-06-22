@@ -6,8 +6,10 @@ export type QuantitySheetListResponse = components["schemas"]["QuantitySheetList
 export type QuantitySheetDetail = components["schemas"]["QuantitySheetDetailResponse"];
 export type QuantityOperationVersion = components["schemas"]["QuantityOperationVersionResponse"];
 export type QuantityPart = components["schemas"]["QuantityPartResponse"];
+export type QuantityFace = components["schemas"]["QuantityFaceResponse"];
 export type QuantityComparison = components["schemas"]["QuantityComparisonResponse"];
 export type QuantityExport = components["schemas"]["QuantityExportResponse"];
+export type QuantitySyncFailure = components["schemas"]["QuantitySyncFailureResponse"];
 
 export interface QuantityListFilters {
   keyword?: string;
@@ -73,10 +75,27 @@ export function compareQuantityOperations(
   });
 }
 
-export function retryQuantityFailure(failureId: string): Promise<Record<string, string>> {
+export function listQuantityExports(sheetId: string): Promise<QuantityExport[]> {
+  return apiRequest<QuantityExport[]>({
+    method: "GET",
+    path: `/api/v1/supply/quantities/${encodeURIComponent(sheetId)}/exports`,
+  });
+}
+
+export function listQuantitySyncFailures(sheetId: string): Promise<QuantitySyncFailure[]> {
+  return apiRequest<QuantitySyncFailure[]>({
+    method: "GET",
+    path: `/api/v1/supply/quantities/${encodeURIComponent(sheetId)}/sync-failures`,
+  });
+}
+
+export function retryQuantityFailure(
+  sheetId: string,
+  failureId: string,
+): Promise<Record<string, string>> {
   return apiRequest<Record<string, string>>({
     method: "POST",
-    path: `/api/v1/su/quantities/failures/${encodeURIComponent(failureId)}/retry`,
+    path: `/api/v1/supply/quantities/${encodeURIComponent(sheetId)}/sync-failures/${encodeURIComponent(failureId)}/retry`,
   });
 }
 

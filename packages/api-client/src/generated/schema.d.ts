@@ -783,6 +783,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/supply/quantities/{sheet_id}/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Quantity Exports */
+        get: operations["list_quantity_exports_api_v1_supply_quantities__sheet_id__exports_get"];
+        put?: never;
+        /** Create Quantity Export */
+        post: operations["create_quantity_export_api_v1_supply_quantities__sheet_id__exports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/quantities/{sheet_id}/sync-failures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Quantity Sync Failures */
+        get: operations["list_quantity_sync_failures_api_v1_supply_quantities__sheet_id__sync_failures_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/quantities/{sheet_id}/sync-failures/{failure_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Quantity Sync Failure */
+        post: operations["retry_quantity_sync_failure_api_v1_supply_quantities__sheet_id__sync_failures__failure_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/supply/quantities/{sheet_id}/operation-versions/{operation_version_id}/parts/{part_id}": {
         parameters: {
             query?: never;
@@ -811,23 +863,6 @@ export interface paths {
         get: operations["compare_quantity_operations_api_v1_supply_quantities__sheet_id__compare_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supply/quantities/{sheet_id}/exports": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Create Quantity Export */
-        post: operations["create_quantity_export_api_v1_supply_quantities__sheet_id__exports_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1937,6 +1972,19 @@ export interface components {
             /** Error Message */
             error_message?: string | null;
         };
+        /** QuantityFaceResponse */
+        QuantityFaceResponse: {
+            /** Id */
+            id: string;
+            /** Component Id */
+            component_id: string;
+            /** Code */
+            code: string;
+            /** Material Tag */
+            material_tag: string;
+            /** Area M2 */
+            area_m2: string;
+        };
         /** QuantityModelVersionResponse */
         QuantityModelVersionResponse: {
             /** Id */
@@ -2008,6 +2056,8 @@ export interface components {
             operation_versions: components["schemas"]["QuantityOperationVersionResponse"][];
             /** Parts */
             parts: components["schemas"]["QuantityPartResponse"][];
+            /** Faces */
+            faces?: components["schemas"]["QuantityFaceResponse"][];
             /** Total Amount */
             total_amount?: string | null;
         };
@@ -2032,6 +2082,19 @@ export interface components {
             total: number;
             /** Items */
             items: components["schemas"]["QuantitySheetListItem"][];
+        };
+        /** QuantitySyncFailureResponse */
+        QuantitySyncFailureResponse: {
+            /** Id */
+            id: string;
+            /** Project Code */
+            project_code: string;
+            /** Error Code */
+            error_code: string;
+            /** Error Message */
+            error_message: string;
+            /** Retriable */
+            retriable: boolean;
         };
         /** QuotaSummary */
         QuotaSummary: {
@@ -4585,6 +4648,145 @@ export interface operations {
             };
         };
     };
+    list_quantity_exports_api_v1_supply_quantities__sheet_id__exports_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                sheet_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuantityExportResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_quantity_export_api_v1_supply_quantities__sheet_id__exports_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                sheet_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuantityExportCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuantityExportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_quantity_sync_failures_api_v1_supply_quantities__sheet_id__sync_failures_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                sheet_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuantitySyncFailureResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_quantity_sync_failure_api_v1_supply_quantities__sheet_id__sync_failures__failure_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                sheet_id: string;
+                failure_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     update_quantity_part_api_v1_supply_quantities__sheet_id__operation_versions__operation_version_id__parts__part_id__patch: {
         parameters: {
             query?: never;
@@ -4647,43 +4849,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QuantityComparisonResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_quantity_export_api_v1_supply_quantities__sheet_id__exports_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path: {
-                sheet_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["QuantityExportCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["QuantityExportResponse"];
                 };
             };
             /** @description Validation Error */

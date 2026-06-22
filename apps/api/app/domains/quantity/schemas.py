@@ -32,6 +32,14 @@ class QuantityExportResponse(BaseModel):
     error_message: str | None = None
 
 
+class QuantitySyncFailureResponse(BaseModel):
+    id: str
+    project_code: str
+    error_code: str
+    error_message: str
+    retriable: bool
+
+
 class QuantitySheetListItem(BaseModel):
     id: str
     project_code: str
@@ -78,6 +86,14 @@ class QuantityPartResponse(BaseModel):
     price_list_name: str | None = None
 
 
+class QuantityFaceResponse(BaseModel):
+    id: str
+    component_id: str
+    code: str
+    material_tag: str
+    area_m2: Decimal
+
+
 class QuantitySheetDetailResponse(BaseModel):
     id: str
     project_code: str
@@ -86,6 +102,7 @@ class QuantitySheetDetailResponse(BaseModel):
     model_versions: list[QuantityModelVersionResponse]
     operation_versions: list[QuantityOperationVersionResponse]
     parts: list[QuantityPartResponse]
+    faces: list[QuantityFaceResponse] = Field(default_factory=list)
     total_amount: Decimal | None = None
 
 

@@ -6,15 +6,19 @@ import {
   createQuantityExport,
   createQuantityOperationVersion,
   getQuantitySheet,
+  listQuantityExports,
   listQuantitySheets,
+  listQuantitySyncFailures,
   retryQuantityFailure,
   updateQuantityPart,
   type QuantityComparison,
+  type QuantityExport,
   type QuantityListFilters,
   type QuantityOperationVersion,
   type QuantityPart,
   type QuantitySheetDetail,
   type QuantitySheetListItem,
+  type QuantitySyncFailure,
 } from "../api/quantity";
 import type { components } from "../../../../packages/api-client/src/generated/schema";
 
@@ -41,6 +45,8 @@ export const useQuantityStore = defineStore("quantity", () => {
   const filters = ref<QuantityListFilters>({});
   const currentSheet = ref<QuantitySheetDetail | null>(null);
   const comparison = ref<QuantityComparison | null>(null);
+  const exports = ref<QuantityExport[]>([]);
+  const syncFailures = ref<QuantitySyncFailure[]>([]);
   const listLoading = ref(false);
   const detailLoading = ref(false);
   const error = ref("");
@@ -108,12 +114,25 @@ export const useQuantityStore = defineStore("quantity", () => {
     );
   }
 
-  async function requestExport(sheetId: string, input: ExportInput) {
-    return createQuantityExport(sheetId, input);
+  async function loadSupplementary(sheetId: string) {
+    const [exportRecords, failures] = await Promise.all([
+      listQuantityExports(sheetId),
+      listQuantitySyncFailures(sheetId),
+    ]);
+    exports.value = exportRecords;
+    syncFailures.value = failures;
   }
 
-  async function retryFailure(failureId: string) {
-    return retryQuantityFailure(failureId);
+  async function requestExport(sheetId: string, input: ExportInput) {
+    const record = await createQuantityExport(sheetId, input);
+    exports.value = [record, ...exports.value];
+    return record;
+  }
+
+  async function retryFailure(sheetId: string, failureId: string) {
+    const result = await retryQuantityFailure(sheetId, failureId);
+    await loadSupplementary(sheetId);
+    return result;
   }
 
   return {
@@ -122,6 +141,8 @@ export const useQuantityStore = defineStore("quantity", () => {
     filters,
     currentSheet,
     comparison,
+    exports,
+    syncFailures,
     listLoading,
     detailLoading,
     error,
@@ -130,6 +151,7 @@ export const useQuantityStore = defineStore("quantity", () => {
     createOperationVersion,
     savePart,
     loadComparison,
+    loadSupplementary,
     requestExport,
     retryFailure,
   };

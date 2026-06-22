@@ -161,18 +161,19 @@
 
 ## 任务 8：管理端汇总、面级明细、版本对比、重试与导出
 
-**状态：** 未开始（下一项）
+**状态：** 已完成
 
 **文件：**
 - 新增：`apps/admin-web/src/views/quantity/MaterialSummary.vue`、`FaceTable.vue`、`VersionCompare.vue`、`SyncFailurePanel.vue`、`ExportDialog.vue`
-- 测试：`apps/admin-web/src/views/quantity/VersionCompare.test.ts`
+- 修改：`apps/api/app/domains/quantity/schemas.py`、`router.py`、`service.py`、`apps/admin-web/src/api/quantity.ts`、`src/stores/quantity.ts`、`QuantityDetail.vue`
+- 测试：`apps/api/tests/api/test_quantity_routes.py`、`apps/admin-web/src/views/quantity/VersionCompare.test.ts`
 
-- [ ] **步骤 1：写失败对比测试**：给定 API 差异响应，断言组件/面/部品/数量/SKU/价格差异分别显示；无价格权限不显示单价或总价差异。
-- [ ] **步骤 2：运行失败测试**：`npm --workspace apps/admin-web run test -- src/views/quantity/VersionCompare.test.ts`。
-- [ ] **步骤 3：实现材料汇总与面表**：按 SKU 汇总用量，按组件筛选面级明细；遵从价格权限。
-- [ ] **步骤 4：实现版本对比、失败面板和重试**：版本选择器调用 compare；失败原因可见，只有具备 `quantity:ingest` 的入口显示重试。
-- [ ] **步骤 5：实现导出交互**：运营人员可选含价/不含价模板，设计师只见不含价选项和自己的导出记录。
-- [ ] **步骤 6：验证并提交**：运行全部管理端测试、typecheck、lint、UI 校验和 `npm --workspace apps/admin-web run build`；提交 `git commit -m "Complete quantity versions and operations UI"`。
+- [x] **步骤 1：写失败对比测试**：给定 API 差异响应，断言组件/面/部品/数量/SKU/价格差异分别显示；无价格权限不显示单价或总价差异。
+- [x] **步骤 2：运行失败测试**：`npm --workspace apps/admin-web run test -- src/views/quantity/VersionCompare.test.ts`。
+- [x] **步骤 3：实现材料汇总与面表**：按 SKU 汇总用量，按组件筛选面级明细；遵从价格权限。
+- [x] **步骤 4：实现版本对比、失败面板和重试**：版本选择器调用 compare；失败原因可见，只有具备 `quantity:ingest` 的入口显示重试。
+- [x] **步骤 5：实现导出交互**：运营人员可选含价/不含价模板，设计师只见不含价选项和自己的导出记录。
+- [x] **步骤 6：验证并提交**：运行全部管理端测试、typecheck、lint、UI 校验和 `npm --workspace apps/admin-web run build`；提交 `git commit -m "Complete quantity versions and operations UI"`。
 
 ## 任务 9：删除旧文档引用与端到端验收
 
