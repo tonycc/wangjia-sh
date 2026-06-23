@@ -12,8 +12,8 @@ const PERMISSION_GROUPS: PermissionGroup[] = [
     codes: ["material:read", "material:write", "material:price:write"],
   },
   {
-    label: "报价管理",
-    codes: ["quote:read", "quote:write", "quote:export", "quote:ingest"],
+    label: "智能算量",
+    codes: ["quantity:read", "quantity:write", "quantity:price:read", "quantity:export", "quantity:ingest"],
   },
   {
     label: "数据看板",
@@ -25,10 +25,11 @@ const PERMISSION_LABELS: Record<string, string> = {
   "material:read": "材料读取",
   "material:write": "材料编辑",
   "material:price:write": "价格管理",
-  "quote:read": "报价查看",
-  "quote:write": "报价编辑",
-  "quote:export": "报价导出",
-  "quote:ingest": "SU 数据推送",
+  "quantity:read": "算量查看",
+  "quantity:write": "算量编辑",
+  "quantity:price:read": "查看价格",
+  "quantity:export": "算量导出",
+  "quantity:ingest": "SU 数据推送",
   "analytics:dashboard:read": "看板查看",
 };
 

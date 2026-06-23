@@ -397,6 +397,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/floorplans/{plan_id}/colored-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate Colored Preview */
+        post: operations["generate_colored_preview_api_v1_floorplans__plan_id__colored_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/supply/materials": {
         parameters: {
             query?: never;
@@ -596,110 +613,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/supply/price-lists": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Price Lists */
-        get: operations["list_price_lists_api_v1_supply_price_lists_get"];
-        put?: never;
-        /** Create Price List */
-        post: operations["create_price_list_api_v1_supply_price_lists_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supply/price-lists/{price_list_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Price List */
-        get: operations["get_price_list_api_v1_supply_price_lists__price_list_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Update Price List */
-        patch: operations["update_price_list_api_v1_supply_price_lists__price_list_id__patch"];
-        trace?: never;
-    };
-    "/api/v1/supply/price-lists/{price_list_id}/publish": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Publish Price List */
-        post: operations["publish_price_list_api_v1_supply_price_lists__price_list_id__publish_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supply/price-lists/{price_list_id}/archive": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Archive Price List */
-        post: operations["archive_price_list_api_v1_supply_price_lists__price_list_id__archive_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supply/price-lists/{price_list_id}/items": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Add Price List Item */
-        post: operations["add_price_list_item_api_v1_supply_price_lists__price_list_id__items_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supply/price-lists/{price_list_id}/items/{item_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Remove Price List Item */
-        delete: operations["remove_price_list_item_api_v1_supply_price_lists__price_list_id__items__item_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/style-templates": {
         parameters: {
             query?: never;
@@ -715,6 +628,23 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/style-templates/{template_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Style Template */
+        patch: operations["update_style_template_api_v1_style_templates__template_id__patch"];
         trace?: never;
     };
     "/api/v1/render-jobs": {
@@ -768,15 +698,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/supply/quotes": {
+    "/api/v1/su/quantities": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** List Quotes */
-        get: operations["list_quotes_api_v1_supply_quotes_get"];
+        get?: never;
+        put?: never;
+        /** Ingest Quantity */
+        post: operations["ingest_quantity_api_v1_su_quantities_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/su/quantities/failures/{failure_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Quantity Failure */
+        post: operations["retry_quantity_failure_api_v1_su_quantities_failures__failure_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/quantities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Quantity Sheets */
+        get: operations["list_quantity_sheets_api_v1_supply_quantities_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -785,108 +749,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/supply/quotes/{quote_id}": {
+    "/api/v1/supply/quantities/{sheet_id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Get Quote Detail */
-        get: operations["get_quote_detail_api_v1_supply_quotes__quote_id__get"];
-        put?: never;
-        post?: never;
-        /** Delete Quote */
-        delete: operations["delete_quote_api_v1_supply_quotes__quote_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supply/quotes/{quote_id}/bom/{item_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Update Bom Item */
-        patch: operations["update_bom_item_api_v1_supply_quotes__quote_id__bom__item_id__patch"];
-        trace?: never;
-    };
-    "/api/v1/supply/quotes/{quote_id}/archive": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Archive Quote */
-        post: operations["archive_quote_api_v1_supply_quotes__quote_id__archive_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/su/quotes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Su Ingest Quote
-         * @description SU plugin push endpoint. Idempotent.
-         *
-         *     Accepts a SketchUp model export payload, creates or updates a quote
-         *     project with scenes and bill-of-materials items. Rate-limited to 60
-         *     requests per minute per session.
-         */
-        post: operations["su_ingest_quote_api_v1_su_quotes_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supply/quotes/{quote_id}/exports": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Create Export */
-        post: operations["create_export_api_v1_supply_quotes__quote_id__exports_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/supply/quotes/{quote_id}/exports/{export_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Export Status */
-        get: operations["get_export_status_api_v1_supply_quotes__quote_id__exports__export_id__get"];
+        /** Get Quantity Sheet */
+        get: operations["get_quantity_sheet_api_v1_supply_quantities__sheet_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -895,7 +766,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/supply/quotes/{quote_id}/bom/{item_id}/mapping": {
+    "/api/v1/supply/quantities/{sheet_id}/operation-versions": {
         parameters: {
             query?: never;
             header?: never;
@@ -904,8 +775,94 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Map Bom To Sku */
-        post: operations["map_bom_to_sku_api_v1_supply_quotes__quote_id__bom__item_id__mapping_post"];
+        /** Create Operation Version */
+        post: operations["create_operation_version_api_v1_supply_quantities__sheet_id__operation_versions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/quantities/{sheet_id}/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Quantity Exports */
+        get: operations["list_quantity_exports_api_v1_supply_quantities__sheet_id__exports_get"];
+        put?: never;
+        /** Create Quantity Export */
+        post: operations["create_quantity_export_api_v1_supply_quantities__sheet_id__exports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/quantities/{sheet_id}/sync-failures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Quantity Sync Failures */
+        get: operations["list_quantity_sync_failures_api_v1_supply_quantities__sheet_id__sync_failures_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/quantities/{sheet_id}/sync-failures/{failure_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Quantity Sync Failure */
+        post: operations["retry_quantity_sync_failure_api_v1_supply_quantities__sheet_id__sync_failures__failure_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/quantities/{sheet_id}/operation-versions/{operation_version_id}/parts/{part_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Quantity Part */
+        patch: operations["update_quantity_part_api_v1_supply_quantities__sheet_id__operation_versions__operation_version_id__parts__part_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/supply/quantities/{sheet_id}/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Compare Quantity Operations */
+        get: operations["compare_quantity_operations_api_v1_supply_quantities__sheet_id__compare_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -929,10 +886,423 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/app-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get App Config */
+        get: operations["get_app_config_api_v1_app_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/dashboard/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Dashboard Summary */
+        get: operations["get_dashboard_summary_api_v1_admin_dashboard_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/render-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Admin Render Jobs */
+        get: operations["list_admin_render_jobs_api_v1_admin_render_jobs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/render-jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Admin Render Job */
+        get: operations["get_admin_render_job_api_v1_admin_render_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Users */
+        get: operations["list_users_api_v1_admin_users_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get User Detail */
+        get: operations["get_user_detail_api_v1_admin_users__user_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/leads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Admin Leads */
+        get: operations["list_admin_leads_api_v1_admin_leads_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/leads/{lead_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Admin Lead */
+        get: operations["get_admin_lead_api_v1_admin_leads__lead_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Admin Lead */
+        patch: operations["update_admin_lead_api_v1_admin_leads__lead_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/style-templates/{template_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Style Template */
+        patch: operations["update_style_template_api_v1_admin_style_templates__template_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/config/quota": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Quota Config */
+        get: operations["get_quota_config_api_v1_admin_config_quota_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Quota Config */
+        patch: operations["update_quota_config_api_v1_admin_config_quota_patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/config/rendering": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Rendering Config */
+        get: operations["get_rendering_config_api_v1_admin_config_rendering_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Rendering Config */
+        patch: operations["update_rendering_config_api_v1_admin_config_rendering_patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/config/feature-flags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Feature Flags Config */
+        get: operations["get_feature_flags_config_api_v1_admin_config_feature_flags_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Feature Flags Config */
+        patch: operations["update_feature_flags_config_api_v1_admin_config_feature_flags_patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/config/ai-providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Ai Provider Config */
+        get: operations["get_ai_provider_config_api_v1_admin_config_ai_providers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Ai Provider Config */
+        patch: operations["update_ai_provider_config_api_v1_admin_config_ai_providers_patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/config/ai-providers/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test Ai Provider Config */
+        post: operations["test_ai_provider_config_api_v1_admin_config_ai_providers_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/config/kujiale": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Kujiale Config */
+        get: operations["get_kujiale_config_api_v1_admin_config_kujiale_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Kujiale Config */
+        patch: operations["update_kujiale_config_api_v1_admin_config_kujiale_patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/config/kujiale/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test Kujiale Config */
+        post: operations["test_kujiale_config_api_v1_admin_config_kujiale_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/config/wechat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Wechat Config */
+        get: operations["get_wechat_config_api_v1_admin_config_wechat_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Wechat Config */
+        patch: operations["update_wechat_config_api_v1_admin_config_wechat_patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/config/{group}/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset Config Fields */
+        post: operations["reset_config_fields_api_v1_admin_config__group__reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AdminAiProviderConfig */
+        AdminAiProviderConfig: {
+            /** Ai Render Provider */
+            ai_render_provider: string;
+            /** Openai Base Url */
+            openai_base_url: string;
+            /** Openai Image Model */
+            openai_image_model: string;
+            /** Openai Image Size */
+            openai_image_size: string;
+            /** Openai Image Quality */
+            openai_image_quality: string;
+            /** Openai Image Output Format */
+            openai_image_output_format: string;
+            /** Openai Request Timeout Seconds */
+            openai_request_timeout_seconds: number;
+            /** Api Key Configured */
+            api_key_configured: boolean;
+            /** Api Key Masked */
+            api_key_masked: string;
+            /** Wanxiang Endpoint */
+            wanxiang_endpoint: string;
+            /** Wanxiang Model */
+            wanxiang_model: string;
+            /** Wanxiang Image Size */
+            wanxiang_image_size: string;
+            /** Wanxiang Request Timeout Seconds */
+            wanxiang_request_timeout_seconds: number;
+            /** Wanxiang Api Key Configured */
+            wanxiang_api_key_configured: boolean;
+            /** Wanxiang Api Key Masked */
+            wanxiang_api_key_masked: string;
+            /** Customized Fields */
+            customized_fields: string[];
+        };
+        /** AdminFeatureFlagsConfig */
+        AdminFeatureFlagsConfig: {
+            /** Consult Lead Enabled */
+            consult_lead_enabled: boolean;
+            /** Render Retry Enabled */
+            render_retry_enabled: boolean;
+            /** Wechat Subscribe Message Enabled */
+            wechat_subscribe_message_enabled: boolean;
+            /** Customized Fields */
+            customized_fields: string[];
+        };
+        /** AdminKujialeConfig */
+        AdminKujialeConfig: {
+            /** Kujiale Mode */
+            kujiale_mode: string;
+            /** App Key Configured */
+            app_key_configured: boolean;
+            /** App Key Masked */
+            app_key_masked: string;
+            /** App Secret Configured */
+            app_secret_configured: boolean;
+            /** App Secret Masked */
+            app_secret_masked: string;
+            /** Customized Fields */
+            customized_fields: string[];
+        };
+        /** AdminQuotaConfig */
+        AdminQuotaConfig: {
+            /** Daily Free Quota */
+            daily_free_quota: number;
+            /** Customized Fields */
+            customized_fields: string[];
+        };
+        /** AdminRenderingConfig */
+        AdminRenderingConfig: {
+            /** Render Job Queue Backend */
+            render_job_queue_backend: string;
+            /** Render Job Expire After Minutes */
+            render_job_expire_after_minutes: number;
+            /** Render Job Expiry Check Interval Seconds */
+            render_job_expiry_check_interval_seconds: number;
+            /** Customized Fields */
+            customized_fields: string[];
+        };
+        /** AdminWechatConfig */
+        AdminWechatConfig: {
+            /** Wechat App Id */
+            wechat_app_id: string | null;
+            /** Wechat Subscribe Template Render Done */
+            wechat_subscribe_template_render_done: string | null;
+            /** App Secret Configured */
+            app_secret_configured: boolean;
+            /** App Secret Masked */
+            app_secret_masked: string;
+            /** Customized Fields */
+            customized_fields: string[];
+        };
+        /**
+         * AppConfig
+         * @description Public, non-sensitive runtime flags the miniapp reads to toggle UI entries.
+         */
+        AppConfig: {
+            /** Consult Lead Enabled */
+            consult_lead_enabled: boolean;
+        };
         /** AuthSession */
         AuthSession: {
             /** User Id */
@@ -944,42 +1314,6 @@ export interface components {
              * @default false
              */
             phone_bound: boolean;
-        };
-        /** BomItemResponse */
-        BomItemResponse: {
-            /** Id */
-            id: string;
-            /** Scene Id */
-            scene_id: string;
-            /** Surface Type */
-            surface_type: string;
-            /** Material Tag */
-            material_tag: string;
-            /** Quantity */
-            quantity: string;
-            /** Unit */
-            unit: string;
-            /** Mapped Sku Id */
-            mapped_sku_id?: string | null;
-            /** Sku Code Snapshot */
-            sku_code_snapshot?: string | null;
-            /** Sku Name Snapshot */
-            sku_name_snapshot?: string | null;
-            /** Brand Name Snapshot */
-            brand_name_snapshot?: string | null;
-            /** Unit Price Snapshot */
-            unit_price_snapshot?: string | null;
-            /** Subtotal */
-            subtotal?: string | null;
-            /** Notes */
-            notes?: string | null;
-        };
-        /** BomItemUpdate */
-        BomItemUpdate: {
-            /** Quantity */
-            quantity?: number | string | null;
-            /** Notes */
-            notes?: string | null;
         };
         /** BrandCreate */
         BrandCreate: {
@@ -1085,6 +1419,139 @@ export interface components {
             /** Description */
             description?: string | null;
         };
+        /** ColoredPreviewCanvas */
+        ColoredPreviewCanvas: {
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+        };
+        /** ColoredPreviewCompass */
+        ColoredPreviewCompass: {
+            /** Cx */
+            cx: number;
+            /** Cy */
+            cy: number;
+        };
+        /** ColoredPreviewOverlay */
+        ColoredPreviewOverlay: {
+            /** Rooms */
+            rooms: components["schemas"]["ColoredPreviewRoomLabel"][];
+            compass: components["schemas"]["ColoredPreviewCompass"];
+        };
+        /** ColoredPreviewRequest */
+        ColoredPreviewRequest: {
+            /** Style Template Id */
+            style_template_id: string;
+            /** Room Name Overrides */
+            room_name_overrides?: components["schemas"]["ColoredPreviewRoomOverride"][];
+        };
+        /** ColoredPreviewResponse */
+        ColoredPreviewResponse: {
+            /** Image Url */
+            image_url: string;
+            canvas: components["schemas"]["ColoredPreviewCanvas"];
+            overlay: components["schemas"]["ColoredPreviewOverlay"];
+        };
+        /** ColoredPreviewRoomLabel */
+        ColoredPreviewRoomLabel: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Area Text */
+            area_text: string;
+            /** Cx */
+            cx: number;
+            /** Cy */
+            cy: number;
+        };
+        /** ColoredPreviewRoomOverride */
+        ColoredPreviewRoomOverride: {
+            /** Room Id */
+            room_id: string;
+            /** Name */
+            name: string;
+        };
+        /** ConsultLead */
+        ConsultLead: {
+            /** Id */
+            id: string;
+            /** User Id */
+            user_id: string;
+            /** Render Job Id */
+            render_job_id: string;
+            /** Plan Snapshot Id */
+            plan_snapshot_id: string;
+            /** Style Template Id */
+            style_template_id: string;
+            /** Phone */
+            phone: string;
+            /** Contact Name */
+            contact_name: string;
+            /** City */
+            city: string;
+            /** Note */
+            note?: string | null;
+            /**
+             * Status
+             * @default new
+             * @enum {string}
+             */
+            status: "new" | "contacted" | "invalid" | "closed";
+        };
+        /** ConsultLeadDetail */
+        ConsultLeadDetail: {
+            /** Id */
+            id: string;
+            /** User Id */
+            user_id: string;
+            /** Render Job Id */
+            render_job_id: string;
+            /** Plan Snapshot Id */
+            plan_snapshot_id: string;
+            /** Style Template Id */
+            style_template_id: string;
+            /** Phone */
+            phone: string;
+            /** Contact Name */
+            contact_name: string;
+            /** City */
+            city: string;
+            /** Note */
+            note?: string | null;
+            /**
+             * Status
+             * @default new
+             * @enum {string}
+             */
+            status: "new" | "contacted" | "invalid" | "closed";
+            /** Followups */
+            followups?: components["schemas"]["ConsultLeadFollowUp"][];
+        };
+        /** ConsultLeadFollowUp */
+        ConsultLeadFollowUp: {
+            /** Id */
+            id: string;
+            /** Tenant Id */
+            tenant_id: string;
+            /** Lead Id */
+            lead_id: string;
+            /** Operator Id */
+            operator_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "new" | "contacted" | "invalid" | "closed";
+            /** Note */
+            note?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** CreateConsultLeadRequest */
         CreateConsultLeadRequest: {
             /**
@@ -1098,16 +1565,6 @@ export interface components {
             city: string;
             /** Note */
             note?: string | null;
-        };
-        /** CreateExportRequest */
-        CreateExportRequest: {
-            /** Format */
-            format: string;
-            /**
-             * Template
-             * @default detailed
-             */
-            template: string;
         };
         /** CreateRenderJobRequest */
         CreateRenderJobRequest: {
@@ -1142,6 +1599,29 @@ export interface components {
             openid: string;
             /** Phone */
             phone?: string | null;
+        };
+        /** DashboardSummary */
+        DashboardSummary: {
+            /** Task Counts */
+            task_counts: {
+                [key: string]: number;
+            };
+            /** Failed Scene Count */
+            failed_scene_count: number;
+            /** Enabled Style Count */
+            enabled_style_count: number;
+            /** Lead Counts */
+            lead_counts: {
+                [key: string]: number;
+            };
+            /** Api Health */
+            api_health: {
+                [key: string]: string;
+            };
+            /** Recent Render Jobs */
+            recent_render_jobs: components["schemas"]["RenderJob"][];
+            /** Recent Leads */
+            recent_leads: components["schemas"]["ConsultLead"][];
         };
         /** DetailBrandInfo */
         DetailBrandInfo: {
@@ -1225,11 +1705,6 @@ export interface components {
             expires_in: number;
             subject: components["schemas"]["TokenSubject"];
         };
-        /** MapSkuRequest */
-        MapSkuRequest: {
-            /** Sku Id */
-            sku_id: string;
-        };
         /** MaterialDetailResponse */
         MaterialDetailResponse: {
             /** Sku Id */
@@ -1248,24 +1723,6 @@ export interface components {
             brand: components["schemas"]["DetailBrandInfo"];
             /** Category Path */
             category_path?: components["schemas"]["CategoryPathItem"][];
-            current_price?: components["schemas"]["MaterialPriceInfo"] | null;
-            /** Price History */
-            price_history?: components["schemas"]["MaterialPriceInfo"][];
-        };
-        /** MaterialPriceInfo */
-        MaterialPriceInfo: {
-            /** Amount */
-            amount: string;
-            /** Currency */
-            currency: string;
-            /** Price List Id */
-            price_list_id: string;
-            /** Price List Name */
-            price_list_name?: string | null;
-            /** Effective From */
-            effective_from?: string | null;
-            /** Effective To */
-            effective_to?: string | null;
         };
         /** MaterialSearchItem */
         MaterialSearchItem: {
@@ -1283,7 +1740,6 @@ export interface components {
             spec?: string | null;
             /** Unit */
             unit: string;
-            current_price?: components["schemas"]["SearchPriceInfo"] | null;
             /** Primary Image Url */
             primary_image_url?: string | null;
             /** Status */
@@ -1336,6 +1792,8 @@ export interface components {
             membership_id: string;
             /** Identity User Id */
             identity_user_id: string;
+            /** Username */
+            username?: string | null;
             /** Display Name */
             display_name?: string | null;
             /** Email */
@@ -1349,6 +1807,13 @@ export interface components {
              * Format: date-time
              */
             joined_at: string;
+            /** Last Login At */
+            last_login_at?: string | null;
+            /**
+             * Mfa Enabled
+             * @default false
+             */
+            mfa_enabled: boolean;
         };
         /** MembershipInfo */
         MembershipInfo: {
@@ -1381,85 +1846,21 @@ export interface components {
             /** Modules */
             modules: components["schemas"]["ModuleAccessItem"][];
         };
-        /** PriceListCreate */
-        PriceListCreate: {
-            /** Code */
-            code: string;
-            /** Name */
-            name: string;
-            /**
-             * Effective From
-             * Format: date
-             */
-            effective_from: string;
-            /** Effective To */
-            effective_to?: string | null;
-            /** Items */
-            items?: components["schemas"]["PriceListItemCreate"][];
+        /** OperationVersionCreate */
+        OperationVersionCreate: {
+            /** Model Version Id */
+            model_version_id: string;
+            /** Source Operation Version Id */
+            source_operation_version_id?: string | null;
         };
-        /** PriceListItemCreate */
-        PriceListItemCreate: {
+        /** PartOperationUpdate */
+        PartOperationUpdate: {
             /** Sku Id */
-            sku_id: string;
-            /** Unit Price */
-            unit_price: number | string;
-            /**
-             * Currency
-             * @default CNY
-             */
-            currency: string;
+            sku_id?: string | null;
+            /** Quantity */
+            quantity?: number | string | null;
             /** Notes */
             notes?: string | null;
-        };
-        /** PriceListItemResponse */
-        PriceListItemResponse: {
-            /** Id */
-            id: string;
-            /** Price List Id */
-            price_list_id: string;
-            /** Sku Id */
-            sku_id: string;
-            /** Unit Price */
-            unit_price: string;
-            /** Currency */
-            currency: string;
-            /** Notes */
-            notes?: string | null;
-            /** Created At */
-            created_at?: string | null;
-        };
-        /** PriceListResponse */
-        PriceListResponse: {
-            /** Id */
-            id: string;
-            /** Code */
-            code: string;
-            /** Name */
-            name: string;
-            /**
-             * Effective From
-             * Format: date
-             */
-            effective_from: string;
-            /** Effective To */
-            effective_to?: string | null;
-            /** Status */
-            status: string;
-            /** Items */
-            items?: components["schemas"]["PriceListItemResponse"][];
-            /** Created At */
-            created_at?: string | null;
-            /** Updated At */
-            updated_at?: string | null;
-        };
-        /** PriceListUpdate */
-        PriceListUpdate: {
-            /** Name */
-            name?: string | null;
-            /** Effective From */
-            effective_from?: string | null;
-            /** Effective To */
-            effective_to?: string | null;
         };
         /** ProductCreate */
         ProductCreate: {
@@ -1508,6 +1909,193 @@ export interface components {
             /** Status */
             status?: string | null;
         };
+        /** ProviderConnectionTestResult */
+        ProviderConnectionTestResult: {
+            /** Provider */
+            provider: string;
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+        };
+        /** QuantityComparisonResponse */
+        QuantityComparisonResponse: {
+            /** Added */
+            added?: {
+                [key: string]: unknown;
+            }[];
+            /** Deleted */
+            deleted?: {
+                [key: string]: unknown;
+            }[];
+            /** Changed */
+            changed?: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** QuantityExportCreate */
+        QuantityExportCreate: {
+            /** Operation Version Id */
+            operation_version_id: string;
+            /**
+             * Format
+             * @default excel
+             */
+            format: string;
+            /**
+             * Template
+             * @default detailed
+             */
+            template: string;
+            /**
+             * Include Prices
+             * @default false
+             */
+            include_prices: boolean;
+        };
+        /** QuantityExportResponse */
+        QuantityExportResponse: {
+            /** Id */
+            id: string;
+            /** Operation Version Id */
+            operation_version_id: string;
+            /** Format */
+            format: string;
+            /** Template */
+            template: string;
+            /** Status */
+            status: string;
+            /** Include Prices */
+            include_prices: boolean;
+            /** File Object Id */
+            file_object_id?: string | null;
+            /** Error Message */
+            error_message?: string | null;
+        };
+        /** QuantityFaceResponse */
+        QuantityFaceResponse: {
+            /** Id */
+            id: string;
+            /** Component Id */
+            component_id: string;
+            /** Code */
+            code: string;
+            /** Material Tag */
+            material_tag: string;
+            /** Area M2 */
+            area_m2: string;
+        };
+        /** QuantityModelVersionResponse */
+        QuantityModelVersionResponse: {
+            /** Id */
+            id: string;
+            /** Version No */
+            version_no: number;
+            /** Model Key */
+            model_key: string;
+            /** Source Version */
+            source_version: string;
+            /** Status */
+            status: string;
+        };
+        /** QuantityOperationVersionResponse */
+        QuantityOperationVersionResponse: {
+            /** Id */
+            id: string;
+            /** Model Version Id */
+            model_version_id: string;
+            /** Version No */
+            version_no: number;
+            /** Status */
+            status: string;
+        };
+        /** QuantityPartResponse */
+        QuantityPartResponse: {
+            /** Id */
+            id: string;
+            /** Component Id */
+            component_id: string;
+            /** Face Id */
+            face_id?: string | null;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Quantity */
+            quantity: string;
+            /** Unit */
+            unit: string;
+            /** Material Tag */
+            material_tag: string;
+            /** Mapped Sku Id */
+            mapped_sku_id?: string | null;
+            /** Mapped Sku Name */
+            mapped_sku_name?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Unit Price */
+            unit_price?: string | null;
+            /** Subtotal */
+            subtotal?: string | null;
+            /** Price List Name */
+            price_list_name?: string | null;
+        };
+        /** QuantitySheetDetailResponse */
+        QuantitySheetDetailResponse: {
+            /** Id */
+            id: string;
+            /** Project Code */
+            project_code: string;
+            /** Name */
+            name: string;
+            /** Status */
+            status: string;
+            /** Model Versions */
+            model_versions: components["schemas"]["QuantityModelVersionResponse"][];
+            /** Operation Versions */
+            operation_versions: components["schemas"]["QuantityOperationVersionResponse"][];
+            /** Parts */
+            parts: components["schemas"]["QuantityPartResponse"][];
+            /** Faces */
+            faces?: components["schemas"]["QuantityFaceResponse"][];
+            /** Total Amount */
+            total_amount?: string | null;
+        };
+        /** QuantitySheetListItem */
+        QuantitySheetListItem: {
+            /** Id */
+            id: string;
+            /** Project Code */
+            project_code: string;
+            /** Name */
+            name: string;
+            /** Status */
+            status: string;
+            /** Latest Model Version No */
+            latest_model_version_no?: number | null;
+            /** Latest Operation Version No */
+            latest_operation_version_no?: number | null;
+        };
+        /** QuantitySheetListResponse */
+        QuantitySheetListResponse: {
+            /** Total */
+            total: number;
+            /** Items */
+            items: components["schemas"]["QuantitySheetListItem"][];
+        };
+        /** QuantitySyncFailureResponse */
+        QuantitySyncFailureResponse: {
+            /** Id */
+            id: string;
+            /** Project Code */
+            project_code: string;
+            /** Error Code */
+            error_code: string;
+            /** Error Message */
+            error_message: string;
+            /** Retriable */
+            retriable: boolean;
+        };
         /** QuotaSummary */
         QuotaSummary: {
             /** Daily Limit */
@@ -1516,98 +2104,6 @@ export interface components {
             used: number;
             /** Remaining */
             remaining: number;
-        };
-        /** QuoteDetailResponse */
-        QuoteDetailResponse: {
-            /** Id */
-            id: string;
-            /** Code */
-            code: string;
-            /** Name */
-            name: string;
-            /** Client Name */
-            client_name: string;
-            /** Address */
-            address: string;
-            /** Status */
-            status: string;
-            active_import?: components["schemas"]["QuoteImportInfo"] | null;
-            /** Scenes */
-            scenes?: components["schemas"]["QuoteSceneResponse"][];
-            /** Total Amount */
-            total_amount?: string | null;
-            /**
-             * Unmapped Count
-             * @default 0
-             */
-            unmapped_count: number;
-            /**
-             * Bom Count
-             * @default 0
-             */
-            bom_count: number;
-            /** Created At */
-            created_at?: string | null;
-            /** Updated At */
-            updated_at?: string | null;
-        };
-        /** QuoteImportInfo */
-        QuoteImportInfo: {
-            /** Id */
-            id: string;
-            /** Status */
-            status: string;
-            /** Protocol Version */
-            protocol_version: string;
-            /** Plugin Version */
-            plugin_version: string;
-            /** Su Version */
-            su_version: string;
-            /** Created At */
-            created_at?: string | null;
-        };
-        /** QuoteListResponse */
-        QuoteListResponse: {
-            /** Total */
-            total: number;
-            /** Page */
-            page: number;
-            /** Page Size */
-            page_size: number;
-            /** Items */
-            items?: components["schemas"]["QuoteProjectListItem"][];
-        };
-        /** QuoteProjectListItem */
-        QuoteProjectListItem: {
-            /** Id */
-            id: string;
-            /** Code */
-            code: string;
-            /** Name */
-            name: string;
-            /** Client Name */
-            client_name: string;
-            /** Status */
-            status: string;
-            /** Created At */
-            created_at?: string | null;
-            /** Updated At */
-            updated_at?: string | null;
-        };
-        /** QuoteSceneResponse */
-        QuoteSceneResponse: {
-            /** Id */
-            id: string;
-            /** Code */
-            code: string;
-            /** Name */
-            name: string;
-            /** Area M2 */
-            area_m2: string;
-            /** Sort Order */
-            sort_order: number;
-            /** Bom Items */
-            bom_items?: components["schemas"]["BomItemResponse"][];
         };
         /** RefreshRequest */
         RefreshRequest: {
@@ -1713,6 +2209,11 @@ export interface components {
          * @enum {string}
          */
         RenderSceneStatus: "PENDING" | "RENDERING" | "SUCCEEDED" | "FAILED";
+        /** ResetConfigFieldsRequest */
+        ResetConfigFieldsRequest: {
+            /** Fields */
+            fields: string[];
+        };
         /** RoleListResponse */
         RoleListResponse: {
             /** Roles */
@@ -1750,15 +2251,6 @@ export interface components {
             id: string;
             /** Name */
             name: string;
-        };
-        /** SearchPriceInfo */
-        SearchPriceInfo: {
-            /** Amount */
-            amount: string;
-            /** Currency */
-            currency: string;
-            /** Price List Id */
-            price_list_id: string;
         };
         /** SearchProductInfo */
         SearchProductInfo: {
@@ -1907,61 +2399,61 @@ export interface components {
                 [key: string]: unknown;
             };
         };
-        /** SuBomItem */
-        SuBomItem: {
-            /** Surface */
-            surface: string;
+        /** SuQuantityComponent */
+        SuQuantityComponent: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Component Type */
+            component_type: string;
+            /** Faces */
+            faces?: components["schemas"]["SuQuantityFace"][];
+            /** Parts */
+            parts?: components["schemas"]["SuQuantityPart"][];
+        };
+        /** SuQuantityFace */
+        SuQuantityFace: {
+            /** Code */
+            code: string;
             /** Material Tag */
             material_tag: string;
+            /** Area M2 */
+            area_m2: number | string;
+        };
+        /** SuQuantityPart */
+        SuQuantityPart: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
             /** Quantity */
             quantity: number | string;
             /** Unit */
             unit: string;
+            /** Material Tag */
+            material_tag: string;
         };
-        /** SuIngestPayload */
-        SuIngestPayload: {
+        /** SuQuantityPayload */
+        SuQuantityPayload: {
+            /** Protocol Version */
+            protocol_version: number;
             /** Idempotency Key */
             idempotency_key: string;
-            /** Protocol Version */
-            protocol_version: string;
-            project: components["schemas"]["SuProject"];
-            plugin_meta: components["schemas"]["SuPluginMeta"];
-            /** Scenes */
-            scenes: components["schemas"]["SuScene"][];
+            project: components["schemas"]["SuQuantityProject"];
+            /** Model Key */
+            model_key: string;
+            /** Source Version */
+            source_version: string;
+            /** Components */
+            components: components["schemas"]["SuQuantityComponent"][];
         };
-        /** SuPluginMeta */
-        SuPluginMeta: {
-            /** Su Version */
-            su_version: string;
-            /** Plugin Version */
-            plugin_version: string;
-        };
-        /** SuProject */
-        SuProject: {
+        /** SuQuantityProject */
+        SuQuantityProject: {
             /** Code */
             code: string;
             /** Name */
             name: string;
-            /** Client Name */
-            client_name: string;
-            /** Address */
-            address: string;
-        };
-        /** SuScene */
-        SuScene: {
-            /** Code */
-            code: string;
-            /** Name */
-            name: string;
-            /** Area M2 */
-            area_m2: number | string;
-            /**
-             * Sort Order
-             * @default 0
-             */
-            sort_order: number;
-            /** Bom */
-            bom?: components["schemas"]["SuBomItem"][];
         };
         /** SubmitConsultLeadResponse */
         SubmitConsultLeadResponse: {
@@ -2028,6 +2520,81 @@ export interface components {
             /** Permissions */
             permissions?: string[];
         };
+        /** UpdateAdminAiProviderConfigRequest */
+        UpdateAdminAiProviderConfigRequest: {
+            /** Ai Render Provider */
+            ai_render_provider?: string | null;
+            /** Openai Base Url */
+            openai_base_url?: string | null;
+            /** Openai Image Model */
+            openai_image_model?: string | null;
+            /** Openai Image Size */
+            openai_image_size?: string | null;
+            /** Openai Image Quality */
+            openai_image_quality?: string | null;
+            /** Openai Image Output Format */
+            openai_image_output_format?: string | null;
+            /** Openai Request Timeout Seconds */
+            openai_request_timeout_seconds?: number | null;
+            /** Api Key */
+            api_key?: string | null;
+            /** Wanxiang Endpoint */
+            wanxiang_endpoint?: string | null;
+            /** Wanxiang Model */
+            wanxiang_model?: string | null;
+            /** Wanxiang Image Size */
+            wanxiang_image_size?: string | null;
+            /** Wanxiang Request Timeout Seconds */
+            wanxiang_request_timeout_seconds?: number | null;
+            /** Wanxiang Api Key */
+            wanxiang_api_key?: string | null;
+        };
+        /** UpdateAdminFeatureFlagsConfigRequest */
+        UpdateAdminFeatureFlagsConfigRequest: {
+            /** Consult Lead Enabled */
+            consult_lead_enabled?: boolean | null;
+            /** Render Retry Enabled */
+            render_retry_enabled?: boolean | null;
+            /** Wechat Subscribe Message Enabled */
+            wechat_subscribe_message_enabled?: boolean | null;
+        };
+        /** UpdateAdminKujialeConfigRequest */
+        UpdateAdminKujialeConfigRequest: {
+            /** Kujiale Mode */
+            kujiale_mode?: string | null;
+            /** App Key */
+            app_key?: string | null;
+            /** App Secret */
+            app_secret?: string | null;
+        };
+        /** UpdateAdminQuotaConfigRequest */
+        UpdateAdminQuotaConfigRequest: {
+            /** Daily Free Quota */
+            daily_free_quota?: number | null;
+        };
+        /** UpdateAdminRenderingConfigRequest */
+        UpdateAdminRenderingConfigRequest: {
+            /** Render Job Expire After Minutes */
+            render_job_expire_after_minutes?: number | null;
+            /** Render Job Expiry Check Interval Seconds */
+            render_job_expiry_check_interval_seconds?: number | null;
+        };
+        /** UpdateAdminWechatConfigRequest */
+        UpdateAdminWechatConfigRequest: {
+            /** Wechat App Id */
+            wechat_app_id?: string | null;
+            /** Wechat App Secret */
+            wechat_app_secret?: string | null;
+            /** Wechat Subscribe Template Render Done */
+            wechat_subscribe_template_render_done?: string | null;
+        };
+        /** UpdateConsultLeadRequest */
+        UpdateConsultLeadRequest: {
+            /** Status */
+            status?: ("new" | "contacted" | "invalid" | "closed") | null;
+            /** Follow Up Note */
+            follow_up_note?: string | null;
+        };
         /** UpdateMemberRolesRequest */
         UpdateMemberRolesRequest: {
             /** Role Ids */
@@ -2046,6 +2613,35 @@ export interface components {
             description?: string | null;
             /** Permissions */
             permissions?: string[] | null;
+        };
+        /** UpdateStyleTemplateRequest */
+        UpdateStyleTemplateRequest: {
+            /** Name */
+            name?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Prompt Config */
+            prompt_config?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** UserDetail */
+        UserDetail: {
+            /** Id */
+            id: string;
+            /** Openid */
+            openid: string;
+            /** Phone */
+            phone?: string | null;
+            /** Phone Bound */
+            phone_bound: boolean;
+            quota: components["schemas"]["QuotaSummary"];
+            /** Recent Render Jobs */
+            recent_render_jobs?: components["schemas"]["RenderJobListItem"][];
+            /** Recent Leads */
+            recent_leads?: components["schemas"]["ConsultLead"][];
         };
         /** ValidationError */
         ValidationError: {
@@ -2899,6 +3495,41 @@ export interface operations {
             };
         };
     };
+    generate_colored_preview_api_v1_floorplans__plan_id__colored_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ColoredPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ColoredPreviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     search_materials_api_v1_supply_materials_get: {
         parameters: {
             query?: {
@@ -2906,8 +3537,6 @@ export interface operations {
                 category_id?: string | null;
                 brand_id?: string | null;
                 status?: string | null;
-                min_price?: number | null;
-                max_price?: number | null;
                 page?: number;
                 page_size?: number;
             };
@@ -3678,282 +4307,11 @@ export interface operations {
             };
         };
     };
-    list_price_lists_api_v1_supply_price_lists_get: {
-        parameters: {
-            query?: {
-                status?: string | null;
-            };
-            header?: {
-                Authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PriceListResponse"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_price_list_api_v1_supply_price_lists_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PriceListCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PriceListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_price_list_api_v1_supply_price_lists__price_list_id__get: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path: {
-                price_list_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PriceListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_price_list_api_v1_supply_price_lists__price_list_id__patch: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path: {
-                price_list_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PriceListUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PriceListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    publish_price_list_api_v1_supply_price_lists__price_list_id__publish_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path: {
-                price_list_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PriceListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    archive_price_list_api_v1_supply_price_lists__price_list_id__archive_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path: {
-                price_list_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PriceListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    add_price_list_item_api_v1_supply_price_lists__price_list_id__items_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path: {
-                price_list_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PriceListItemCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PriceListItemResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    remove_price_list_item_api_v1_supply_price_lists__price_list_id__items__item_id__delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path: {
-                price_list_id: string;
-                item_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     list_style_templates_api_v1_style_templates_get: {
         parameters: {
-            query?: never;
+            query?: {
+                active_only?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3967,6 +4325,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StyleTemplate"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_style_template_api_v1_style_templates__template_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateStyleTemplateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StyleTemplate"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -4073,21 +4475,20 @@ export interface operations {
             };
         };
     };
-    list_quotes_api_v1_supply_quotes_get: {
+    ingest_quantity_api_v1_su_quantities_post: {
         parameters: {
-            query?: {
-                keyword?: string | null;
-                status?: string | null;
-                page?: number;
-                page_size?: number;
-            };
+            query?: never;
             header?: {
                 Authorization?: string | null;
             };
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuQuantityPayload"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -4095,7 +4496,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["QuoteListResponse"];
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */
@@ -4109,47 +4512,14 @@ export interface operations {
             };
         };
     };
-    get_quote_detail_api_v1_supply_quotes__quote_id__get: {
+    retry_quantity_failure_api_v1_su_quantities_failures__failure_id__retry_post: {
         parameters: {
             query?: never;
             header?: {
                 Authorization?: string | null;
             };
             path: {
-                quote_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["QuoteDetailResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_quote_api_v1_supply_quotes__quote_id__delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path: {
-                quote_id: string;
+                failure_id: string;
             };
             cookie?: never;
         };
@@ -4177,23 +4547,16 @@ export interface operations {
             };
         };
     };
-    update_bom_item_api_v1_supply_quotes__quote_id__bom__item_id__patch: {
+    list_quantity_sheets_api_v1_supply_quantities_get: {
         parameters: {
             query?: never;
             header?: {
                 Authorization?: string | null;
             };
-            path: {
-                quote_id: string;
-                item_id: string;
-            };
+            path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BomItemUpdate"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -4201,7 +4564,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BomItemResponse"];
+                    "application/json": components["schemas"]["QuantitySheetListResponse"];
                 };
             };
             /** @description Validation Error */
@@ -4215,14 +4578,14 @@ export interface operations {
             };
         };
     };
-    archive_quote_api_v1_supply_quotes__quote_id__archive_post: {
+    get_quantity_sheet_api_v1_supply_quantities__sheet_id__get: {
         parameters: {
             query?: never;
             header?: {
                 Authorization?: string | null;
             };
             path: {
-                quote_id: string;
+                sheet_id: string;
             };
             cookie?: never;
         };
@@ -4234,7 +4597,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["QuoteProjectListItem"];
+                    "application/json": components["schemas"]["QuantitySheetDetailResponse"];
                 };
             };
             /** @description Validation Error */
@@ -4248,20 +4611,55 @@ export interface operations {
             };
         };
     };
-    su_ingest_quote_api_v1_su_quotes_post: {
+    create_operation_version_api_v1_supply_quantities__sheet_id__operation_versions_post: {
         parameters: {
             query?: never;
             header?: {
                 Authorization?: string | null;
             };
-            path?: never;
+            path: {
+                sheet_id: string;
+            };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SuIngestPayload"];
+                "application/json": components["schemas"]["OperationVersionCreate"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuantityOperationVersionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_quantity_exports_api_v1_supply_quantities__sheet_id__exports_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                sheet_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -4269,7 +4667,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QuantityExportResponse"][];
                 };
             };
             /** @description Validation Error */
@@ -4283,20 +4681,20 @@ export interface operations {
             };
         };
     };
-    create_export_api_v1_supply_quotes__quote_id__exports_post: {
+    create_quantity_export_api_v1_supply_quantities__sheet_id__exports_post: {
         parameters: {
             query?: never;
             header?: {
                 Authorization?: string | null;
             };
             path: {
-                quote_id: string;
+                sheet_id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateExportRequest"];
+                "application/json": components["schemas"]["QuantityExportCreate"];
             };
         };
         responses: {
@@ -4306,7 +4704,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QuantityExportResponse"];
                 };
             };
             /** @description Validation Error */
@@ -4320,15 +4718,14 @@ export interface operations {
             };
         };
     };
-    get_export_status_api_v1_supply_quotes__quote_id__exports__export_id__get: {
+    list_quantity_sync_failures_api_v1_supply_quantities__sheet_id__sync_failures_get: {
         parameters: {
             query?: never;
             header?: {
                 Authorization?: string | null;
             };
             path: {
-                quote_id: string;
-                export_id: string;
+                sheet_id: string;
             };
             cookie?: never;
         };
@@ -4340,7 +4737,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["QuantitySyncFailureResponse"][];
                 };
             };
             /** @description Validation Error */
@@ -4354,21 +4751,58 @@ export interface operations {
             };
         };
     };
-    map_bom_to_sku_api_v1_supply_quotes__quote_id__bom__item_id__mapping_post: {
+    retry_quantity_sync_failure_api_v1_supply_quantities__sheet_id__sync_failures__failure_id__retry_post: {
         parameters: {
             query?: never;
             header?: {
                 Authorization?: string | null;
             };
             path: {
-                quote_id: string;
-                item_id: string;
+                sheet_id: string;
+                failure_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_quantity_part_api_v1_supply_quantities__sheet_id__operation_versions__operation_version_id__parts__part_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                sheet_id: string;
+                operation_version_id: string;
+                part_id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MapSkuRequest"];
+                "application/json": components["schemas"]["PartOperationUpdate"];
             };
         };
         responses: {
@@ -4378,7 +4812,43 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BomItemResponse"];
+                    "application/json": components["schemas"]["QuantityPartResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compare_quantity_operations_api_v1_supply_quantities__sheet_id__compare_get: {
+        parameters: {
+            query: {
+                left_operation_version_id: string;
+                right_operation_version_id: string;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                sheet_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuantityComparisonResponse"];
                 };
             };
             /** @description Validation Error */
@@ -4416,6 +4886,822 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SubmitConsultLeadResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_app_config_api_v1_app_config_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppConfig"];
+                };
+            };
+        };
+    };
+    get_dashboard_summary_api_v1_admin_dashboard_summary_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_admin_render_jobs_api_v1_admin_render_jobs_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenderJob"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_admin_render_job_api_v1_admin_render_jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenderJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_users_api_v1_admin_users_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentUser"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_user_detail_api_v1_admin_users__user_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_admin_leads_api_v1_admin_leads_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsultLead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_admin_lead_api_v1_admin_leads__lead_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                lead_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsultLeadDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_admin_lead_api_v1_admin_leads__lead_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                lead_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateConsultLeadRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsultLeadDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_style_template_api_v1_admin_style_templates__template_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateStyleTemplateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StyleTemplate"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_quota_config_api_v1_admin_config_quota_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminQuotaConfig"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_quota_config_api_v1_admin_config_quota_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAdminQuotaConfigRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminQuotaConfig"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_rendering_config_api_v1_admin_config_rendering_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRenderingConfig"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_rendering_config_api_v1_admin_config_rendering_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAdminRenderingConfigRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRenderingConfig"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_feature_flags_config_api_v1_admin_config_feature_flags_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminFeatureFlagsConfig"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_feature_flags_config_api_v1_admin_config_feature_flags_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAdminFeatureFlagsConfigRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminFeatureFlagsConfig"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_ai_provider_config_api_v1_admin_config_ai_providers_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAiProviderConfig"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_ai_provider_config_api_v1_admin_config_ai_providers_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAdminAiProviderConfigRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAiProviderConfig"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_ai_provider_config_api_v1_admin_config_ai_providers_test_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderConnectionTestResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_kujiale_config_api_v1_admin_config_kujiale_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminKujialeConfig"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_kujiale_config_api_v1_admin_config_kujiale_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAdminKujialeConfigRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminKujialeConfig"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_kujiale_config_api_v1_admin_config_kujiale_test_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderConnectionTestResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_wechat_config_api_v1_admin_config_wechat_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminWechatConfig"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_wechat_config_api_v1_admin_config_wechat_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAdminWechatConfigRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminWechatConfig"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_config_fields_api_v1_admin_config__group__reset_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetConfigFieldsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */

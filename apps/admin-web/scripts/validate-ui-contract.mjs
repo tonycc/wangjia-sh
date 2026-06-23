@@ -116,16 +116,6 @@ const checks = [
       "成员管理",
       "我的会话",
       "退出登录",
-      "报价管理",
-      "quote:read",
-    ],
-  },
-  {
-    file: "src/router.ts",
-    required: [
-      "quote/list",
-      "quote/:id",
-      "quote:read",
     ],
   },
   {
@@ -145,6 +135,103 @@ const checks = [
     ],
   },
   {
+    file: "src/layouts/SupplyLayout.vue",
+    required: [
+      "智能算量",
+      "算量单列表",
+      "/supply/quantities",
+      "quantity:read",
+    ],
+  },
+  {
+    file: "src/views/quantity/QuantityList.vue",
+    required: [
+      "算量单列表",
+      "项目名称或编号",
+      "当前模型版本",
+      "查看详情",
+      "data-action=\"material-matching\"",
+      "data-action=\"versions\"",
+      "data-action=\"exports\"",
+      "data-action=\"sync-failures\"",
+      "el-table",
+      "data-table",
+      "el-alert",
+    ],
+    forbidden: ["<table"],
+  },
+  {
+    file: "src/stores/quantity.ts",
+    required: ["quantityRepository", "searchSkus"],
+  },
+  {
+    file: "src/views/quantity/QuantityDetail.vue",
+    required: [
+      "方案总价",
+      "MaterialSummary",
+      "FaceTable",
+      "返回列表",
+    ],
+    forbidden: ["PartTable", "SkuMappingDialog", "ExportDialog", "SyncFailurePanel", "VersionCompare", "复制运营版本", "查看差异"],
+  },
+  {
+    file: "src/views/quantity/QuantityMaterialMatching.vue",
+    required: ["物料匹配", "PartTable", "SkuMappingDialog", "返回详情"],
+  },
+  {
+    file: "src/views/quantity/QuantityVersionManagement.vue",
+    required: ["版本管理", "VersionCompare", "复制运营版本", "返回详情"],
+  },
+  {
+    file: "src/views/quantity/QuantityExportManagement.vue",
+    required: ["导出管理", "ExportDialog", "创建导出", "返回详情"],
+  },
+  {
+    file: "src/views/quantity/QuantitySyncFailures.vue",
+    required: ["同步异常", "SyncFailurePanel", "返回详情"],
+  },
+  {
+    file: "src/views/quantity/PartTable.vue",
+    required: [
+      "匹配物料",
+      "canReadPrices",
+      "单价",
+      "小计",
+    ],
+  },
+  {
+    file: "src/views/quantity/MaterialSummary.vue",
+    required: ["材料汇总", "已匹配 SKU", "canReadPrices"],
+  },
+  {
+    file: "src/views/quantity/FaceTable.vue",
+    required: ["面级明细", "面积（㎡）", "材料标签"],
+  },
+  {
+    file: "src/views/quantity/VersionCompare.vue",
+    required: ["版本对比", "单价", "canReadPrices"],
+  },
+  {
+    file: "src/views/quantity/SyncFailurePanel.vue",
+    required: ["同步异常", "重试", "retriable"],
+  },
+  {
+    file: "src/views/quantity/ExportDialog.vue",
+    required: ["导出算量单", "包含价格", "导出记录"],
+  },
+  {
+    file: "src/router.ts",
+    required: [
+      "path: \"quantities\"",
+      "quantities/:id",
+      "quantities/:id/material-matching",
+      "quantities/:id/versions",
+      "quantities/:id/exports",
+      "quantities/:id/sync-failures",
+      "quantity:read",
+    ],
+  },
+  {
     file: "src/views/projects/ProjectList.vue",
     required: [
       "新建项目",
@@ -160,65 +247,6 @@ const checks = [
       "项目基础信息",
       "SU 建模说明",
       "SketchUp",
-    ],
-  },
-  {
-    file: "src/api/quote.ts",
-    required: [
-      "MapSkuRequest",
-      "sku_id",
-      "CreateExportRequest",
-      "ExportStatusResponse",
-      "/api/v1/supply/quotes",
-      "/bom/",
-      "/mapping",
-      "/exports",
-    ],
-  },
-  {
-    file: "src/views/quote/SkuMappingDialog.vue",
-    required: [
-      "选择材料 SKU",
-      "请输入关键词搜索材料",
-      "未找到匹配的材料",
-      "确认映射",
-      "searchMaterials",
-    ],
-  },
-  {
-    file: "src/views/quote/ExportDialog.vue",
-    required: [
-      "导出报价单",
-      "selectedFormat",
-      "selectedTemplate",
-      "requestExport",
-      "pollExportStatus",
-    ],
-  },
-  {
-    file: "src/views/quote/QuoteDetail.vue",
-    required: [
-      "quote:export",
-      "ExportDialog",
-      "导出",
-    ],
-  },
-  {
-    file: "src/views/quote/BomTable.vue",
-    required: [
-      "SkuMappingDialog",
-      "映射",
-    ],
-  },
-  {
-    file: "src/stores/quote.ts",
-    required: [
-      "mapBomToSku",
-      "requestExport",
-      "pollExportStatus",
-      "exportJobs",
-      "mappingLoading",
-      "exportLoading",
     ],
   },
   {

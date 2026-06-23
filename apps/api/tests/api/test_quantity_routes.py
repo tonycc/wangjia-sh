@@ -1,0 +1,159 @@
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.db.session import get_db_session
+from app.domains.identity.base import _AuditedBase
+from app.domains.identity.dependencies import CurrentSubject, require_subject
+from app.domains.identity.models import Tenant, TenantModuleAccess
+from app.domains.quantity.models import QuantityExport, QuantitySyncFailure
+from app.domains.quantity.service import QuantityService
+from app.domains.quantity.su_schemas import SuQuantityPayload
+from app.main import app
+
+
+def test_tenant_can_list_read_update_and_compare_quantity_operations():
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    _AuditedBase.metadata.create_all(engine)
+    Session = sessionmaker(bind=engine)
+    with Session() as db:
+        db.add(Tenant(id="tenant-routes", code="tenant-routes", name="T", status="active"))
+        db.add(
+            TenantModuleAccess(
+                id=str(uuid4()), tenant_id="tenant-routes", module_code="supply", enabled=True
+            )
+        )
+        payload = SuQuantityPayload.model_validate(
+            {
+                "protocol_version": 2,
+                "idempotency_key": "route-model",
+                "project": {"code": "XM-ROUTE", "name": "路由项目"},
+                "model_key": "route-model",
+                "source_version": "v1",
+                "components": [
+                    {
+                        "code": "component-1",
+                        "name": "组件",
+                        "component_type": "cabinet",
+                        "faces": [
+                            {
+                                "code": "face-1",
+                                "material_tag": "paint",
+                                "area_m2": 2.5,
+                            }
+                        ],
+                        "parts": [
+                            {
+                                "code": "part-1",
+                                "name": "部品",
+                                "quantity": 1,
+                                "unit": "套",
+                                "material_tag": "wood",
+                            }
+                        ],
+                    }
+                ],
+            }
+        )
+        ingested = QuantityService(db).ingest("tenant-routes", payload)
+        operation = QuantityService(db).get_initial_operation_version(
+            "tenant-routes", ingested["model_version_id"]
+        )
+        db.add(
+            QuantityExport(
+                id="export-route",
+                tenant_id="tenant-routes",
+                operation_version_id=operation.id,
+                format="excel",
+                template="simple",
+                include_prices=False,
+                created_by="operator-1",
+            )
+        )
+        db.add(
+            QuantitySyncFailure(
+                id="failure-route",
+                tenant_id="tenant-routes",
+                project_code="XM-ROUTE",
+                error_code="TRANSIENT_SYNC_FAILURE",
+                error_message="timeout",
+                retriable=True,
+                payload_json=payload.model_dump(mode="json"),
+            )
+        )
+        db.commit()
+
+    def override_db():
+        with Session() as db:
+            yield db
+
+    subject = CurrentSubject(
+        identity_user_id="operator-1",
+        tenant_id="tenant-routes",
+        membership_id="membership-1",
+        session_id="session-1",
+        client_id="admin-web",
+        client_type="web",
+        subject_scope="tenant",
+        roles=[],
+        permissions=["quantity:read", "quantity:write", "quantity:export", "quantity:ingest"],
+        permission_version=1,
+        session_expires_at=datetime.now(UTC) + timedelta(hours=1),
+    )
+    app.dependency_overrides[get_db_session] = override_db
+    app.dependency_overrides[require_subject] = lambda: subject
+    try:
+        client = TestClient(app)
+        listing = client.get("/api/v1/supply/quantities")
+        assert listing.status_code == 200
+        sheet_id = listing.json()["items"][0]["id"]
+
+        detail = client.get(f"/api/v1/supply/quantities/{sheet_id}")
+        assert detail.status_code == 200
+        assert detail.json()["faces"][0]["code"] == "face-1"
+        operation_id = detail.json()["operation_versions"][0]["id"]
+        part_id = detail.json()["parts"][0]["id"]
+
+        copied = client.post(
+            f"/api/v1/supply/quantities/{sheet_id}/operation-versions",
+            json={
+                "model_version_id": detail.json()["model_versions"][0]["id"],
+                "source_operation_version_id": operation_id,
+            },
+        )
+        assert copied.status_code == 201
+        updated = client.patch(
+            f"/api/v1/supply/quantities/{sheet_id}/operation-versions/{copied.json()['id']}/parts/{part_id}",
+            json={"quantity": 2, "notes": "调整数量"},
+        )
+        assert updated.status_code == 200
+
+        comparison = client.get(
+            f"/api/v1/supply/quantities/{sheet_id}/compare",
+            params={
+                "left_operation_version_id": operation_id,
+                "right_operation_version_id": copied.json()["id"],
+            },
+        )
+        assert comparison.status_code == 200
+        assert comparison.json()["changed"]
+        assert "unit_price" not in comparison.text
+
+        exports = client.get(f"/api/v1/supply/quantities/{sheet_id}/exports")
+        assert exports.status_code == 200
+        assert exports.json()[0]["id"] == "export-route"
+        failures = client.get(f"/api/v1/supply/quantities/{sheet_id}/sync-failures")
+        assert failures.status_code == 200
+        assert failures.json()[0]["id"] == "failure-route"
+        retried = client.post(
+            f"/api/v1/supply/quantities/{sheet_id}/sync-failures/failure-route/retry"
+        )
+        assert retried.status_code == 200
+    finally:
+        app.dependency_overrides.clear()

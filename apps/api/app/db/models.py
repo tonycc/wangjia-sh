@@ -293,12 +293,14 @@ from app.domains.material.models import (  # noqa: E402, F401
 
 # Outbox model
 from app.domains.outbox.models import OutboxEvent  # noqa: E402, F401
-
-# Quote domain models
-from app.domains.quote.models import (  # noqa: E402, F401
-    BomItem,
-    QuoteExport,
-    QuoteImport,
-    QuoteProject,
-    QuoteScene,
+from app.domains.quantity.models import (  # noqa: E402, F401
+    QuantityComponent,
+    QuantityExport,
+    QuantityFace,
+    QuantityMaterialSnapshot,
+    QuantityModelVersion,
+    QuantityOperationVersion,
+    QuantityPart,
+    QuantitySheet,
+    QuantitySyncFailure,
 )

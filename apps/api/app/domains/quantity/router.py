@@ -1,0 +1,494 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.db.session import get_db_session
+from app.domains.identity.dependencies import CurrentSubject, require_permission, require_subject
+from app.domains.identity.models import TenantModuleAccess
+from app.domains.quantity.models import QuantitySyncFailure
+from app.domains.quantity.schemas import (
+    OperationVersionCreate,
+    PartOperationUpdate,
+    QuantityComparisonResponse,
+    QuantityExportCreate,
+    QuantityExportResponse,
+    QuantityFaceResponse,
+    QuantityOperationVersionResponse,
+    QuantityPartResponse,
+    QuantitySheetDetailResponse,
+    QuantitySheetListItem,
+    QuantitySheetListResponse,
+    QuantitySyncFailureResponse,
+)
+from app.domains.quantity.service import QuantityService
+from app.domains.quantity.su_schemas import SuQuantityPayload
+from app.workers.quantity_export_tasks import export_quantity
+
+router = APIRouter(tags=["quantity"])
+
+
+def _redact_comparison_prices(comparison: dict) -> dict:
+    def redact_item(item: dict) -> dict:
+        return {key: value for key, value in item.items() if key != "unit_price"}
+
+    changed = []
+    for item in comparison["changed"]:
+        fields = [field for field in item["fields"] if field != "unit_price"]
+        if fields:
+            changed.append(
+                {
+                    "key": item["key"],
+                    "fields": fields,
+                    "before": redact_item(item["before"]),
+                    "after": redact_item(item["after"]),
+                }
+            )
+    return {
+        "added": [redact_item(item) for item in comparison["added"]],
+        "deleted": [redact_item(item) for item in comparison["deleted"]],
+        "changed": changed,
+    }
+
+
+def get_quantity_service(
+    db_session: Annotated[Session, Depends(get_db_session)],
+) -> QuantityService:
+    return QuantityService(db_session)
+
+
+def require_quantity_ingest_access():
+    def dependency(
+        subject: Annotated[CurrentSubject, Depends(require_subject)],
+        db_session: Annotated[Session, Depends(get_db_session)],
+    ) -> CurrentSubject:
+        if subject.client_id != "su-plugin":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN, detail={"code": "WRONG_CLIENT"}
+            )
+        if "quantity:ingest" not in subject.permissions:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN, detail={"code": "PERMISSION_DENIED"}
+            )
+        module = db_session.scalar(
+            select(TenantModuleAccess).where(
+                TenantModuleAccess.tenant_id == subject.tenant_id,
+                TenantModuleAccess.module_code == "supply",
+            )
+        )
+        if module is None or not module.enabled:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN, detail={"code": "MODULE_DISABLED"}
+            )
+        return subject
+
+    return dependency
+
+
+@router.post("/api/v1/su/quantities", status_code=status.HTTP_200_OK)
+def ingest_quantity(
+    payload: SuQuantityPayload,
+    subject: Annotated[CurrentSubject, Depends(require_quantity_ingest_access())],
+    service: Annotated[QuantityService, Depends(get_quantity_service)],
+    db_session: Annotated[Session, Depends(get_db_session)],
+) -> dict:
+    try:
+        result = service.ingest(subject.tenant_id, payload)
+        db_session.commit()
+        return result
+    except ValueError as error:
+        db_session.rollback()
+        db_session.add(
+            QuantitySyncFailure(
+                id=payload.idempotency_key,
+                tenant_id=subject.tenant_id,
+                project_code=payload.project.code,
+                error_code="INVALID_QUANTITY_PAYLOAD",
+                error_message=str(error),
+            )
+        )
+        db_session.commit()
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": "INVALID_QUANTITY_PAYLOAD", "message": str(error)},
+        ) from error
+
+
+@router.post("/api/v1/su/quantities/failures/{failure_id}/retry")
+def retry_quantity_failure(
+    failure_id: str,
+    subject: Annotated[CurrentSubject, Depends(require_quantity_ingest_access())],
+    service: Annotated[QuantityService, Depends(get_quantity_service)],
+    db_session: Annotated[Session, Depends(get_db_session)],
+) -> dict:
+    failure = db_session.scalar(
+        select(QuantitySyncFailure).where(
+            QuantitySyncFailure.id == failure_id,
+            QuantitySyncFailure.tenant_id == subject.tenant_id,
+        )
+    )
+    if failure is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail={"code": "SYNC_FAILURE_NOT_FOUND"}
+        )
+    if not failure.retriable or not failure.payload_json:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail={"code": "SYNC_FAILURE_NOT_RETRIABLE"}
+        )
+    payload = SuQuantityPayload.model_validate(failure.payload_json)
+    result = service.ingest(subject.tenant_id, payload)
+    failure.retriable = False
+    db_session.commit()
+    return result
+
+
+@router.get("/api/v1/supply/quantities", response_model=QuantitySheetListResponse)
+def list_quantity_sheets(
+    subject: Annotated[CurrentSubject, Depends(require_permission("quantity:read"))],
+    service: Annotated[QuantityService, Depends(get_quantity_service)],
+) -> QuantitySheetListResponse:
+    sheets = service.list_sheets(subject.tenant_id)
+    items = []
+    for sheet in sheets:
+        model_versions = service.get_model_versions(subject.tenant_id, sheet.id)
+        operation_versions = service.get_operation_versions(subject.tenant_id, sheet.id)
+        items.append(
+            QuantitySheetListItem(
+                id=sheet.id,
+                project_code=sheet.project_code,
+                name=sheet.name,
+                status=sheet.status,
+                latest_model_version_no=model_versions[0].version_no if model_versions else None,
+                latest_operation_version_no=operation_versions[0].version_no
+                if operation_versions
+                else None,
+            )
+        )
+    return QuantitySheetListResponse(total=len(items), items=items)
+
+
+@router.get(
+    "/api/v1/supply/quantities/{sheet_id}",
+    response_model=QuantitySheetDetailResponse,
+    response_model_exclude_none=True,
+)
+def get_quantity_sheet(
+    sheet_id: str,
+    subject: Annotated[CurrentSubject, Depends(require_permission("quantity:read"))],
+    service: Annotated[QuantityService, Depends(get_quantity_service)],
+) -> QuantitySheetDetailResponse:
+    try:
+        sheet = service.get_sheet(subject.tenant_id, sheet_id)
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail={"code": "QUANTITY_SHEET_NOT_FOUND"}
+        ) from error
+    model_versions = service.get_model_versions(subject.tenant_id, sheet.id)
+    operation_versions = service.get_operation_versions(subject.tenant_id, sheet.id)
+    active_operation = operation_versions[0] if operation_versions else None
+    active_operation_id = active_operation.id if active_operation else None
+    can_read_price = "quantity:price:read" in subject.permissions
+    parts = []
+    for part in (
+        service.get_model_parts(subject.tenant_id, active_operation.model_version_id)
+        if active_operation
+        else []
+    ):
+        snapshot = (
+            service.get_part_snapshot(subject.tenant_id, active_operation_id, part.id)
+            if active_operation_id
+            else None
+        )
+        parts.append(
+            QuantityPartResponse(
+                id=part.id,
+                component_id=part.component_id,
+                face_id=part.face_id,
+                code=part.code,
+                name=part.name,
+                quantity=snapshot.quantity if snapshot else part.quantity,
+                unit=part.unit,
+                material_tag=part.material_tag,
+                mapped_sku_id=snapshot.sku_id if snapshot else None,
+                mapped_sku_name=snapshot.sku_name if snapshot else None,
+                notes=snapshot.notes if snapshot else None,
+                unit_price=snapshot.unit_price if snapshot and can_read_price else None,
+                subtotal=snapshot.subtotal if snapshot and can_read_price else None,
+                price_list_name=snapshot.price_list_name if snapshot and can_read_price else None,
+            )
+        )
+    return QuantitySheetDetailResponse(
+        id=sheet.id,
+        project_code=sheet.project_code,
+        name=sheet.name,
+        status=sheet.status,
+        model_versions=[
+            {
+                "id": model.id,
+                "version_no": model.version_no,
+                "model_key": model.model_key,
+                "source_version": model.source_version,
+                "status": model.status,
+            }
+            for model in model_versions
+        ],
+        operation_versions=[
+            {
+                "id": operation.id,
+                "model_version_id": operation.model_version_id,
+                "version_no": operation.version_no,
+                "status": operation.status,
+            }
+            for operation in operation_versions
+        ],
+        parts=parts,
+        faces=[
+            QuantityFaceResponse(
+                id=face.id,
+                component_id=face.component_id,
+                code=face.code,
+                material_tag=face.material_tag,
+                area_m2=face.area_m2,
+            )
+            for face in (
+                service.get_model_faces(subject.tenant_id, active_operation.model_version_id)
+                if active_operation
+                else []
+            )
+        ],
+        total_amount=(
+            service.get_operation_total(subject.tenant_id, active_operation_id)
+            if active_operation_id and can_read_price
+            else None
+        ),
+    )
+
+
+@router.post(
+    "/api/v1/supply/quantities/{sheet_id}/operation-versions",
+    status_code=status.HTTP_201_CREATED,
+    response_model=QuantityOperationVersionResponse,
+)
+def create_operation_version(
+    sheet_id: str,
+    data: OperationVersionCreate,
+    subject: Annotated[CurrentSubject, Depends(require_permission("quantity:write"))],
+    service: Annotated[QuantityService, Depends(get_quantity_service)],
+    db_session: Annotated[Session, Depends(get_db_session)],
+) -> QuantityOperationVersionResponse:
+    try:
+        operation = service.create_operation_version(
+            tenant_id=subject.tenant_id,
+            sheet_id=sheet_id,
+            model_version_id=data.model_version_id,
+            source_operation_version_id=data.source_operation_version_id,
+            subject=subject,
+        )
+        db_session.commit()
+        return QuantityOperationVersionResponse.model_validate(operation, from_attributes=True)
+    except ValueError as error:
+        db_session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "INVALID_OPERATION_VERSION", "message": str(error)},
+        ) from error
+
+
+@router.get(
+    "/api/v1/supply/quantities/{sheet_id}/exports",
+    response_model=list[QuantityExportResponse],
+    response_model_exclude_none=True,
+)
+def list_quantity_exports(
+    sheet_id: str,
+    subject: Annotated[CurrentSubject, Depends(require_permission("quantity:read"))],
+    service: Annotated[QuantityService, Depends(get_quantity_service)],
+) -> list[QuantityExportResponse]:
+    service.get_sheet(subject.tenant_id, sheet_id)
+    own_exports_only = "quantity:price:read" not in subject.permissions
+    return [
+        QuantityExportResponse.model_validate(export, from_attributes=True)
+        for export in service.list_exports(
+            subject.tenant_id,
+            sheet_id,
+            subject.identity_user_id if own_exports_only else None,
+        )
+    ]
+
+
+@router.get(
+    "/api/v1/supply/quantities/{sheet_id}/sync-failures",
+    response_model=list[QuantitySyncFailureResponse],
+)
+def list_quantity_sync_failures(
+    sheet_id: str,
+    subject: Annotated[CurrentSubject, Depends(require_permission("quantity:read"))],
+    service: Annotated[QuantityService, Depends(get_quantity_service)],
+) -> list[QuantitySyncFailureResponse]:
+    sheet = service.get_sheet(subject.tenant_id, sheet_id)
+    return [
+        QuantitySyncFailureResponse.model_validate(failure, from_attributes=True)
+        for failure in service.list_sync_failures(subject.tenant_id, sheet.project_code)
+    ]
+
+
+@router.post("/api/v1/supply/quantities/{sheet_id}/sync-failures/{failure_id}/retry")
+def retry_quantity_sync_failure(
+    sheet_id: str,
+    failure_id: str,
+    subject: Annotated[CurrentSubject, Depends(require_permission("quantity:ingest"))],
+    service: Annotated[QuantityService, Depends(get_quantity_service)],
+    db_session: Annotated[Session, Depends(get_db_session)],
+) -> dict:
+    sheet = service.get_sheet(subject.tenant_id, sheet_id)
+    failure = db_session.scalar(
+        select(QuantitySyncFailure).where(
+            QuantitySyncFailure.id == failure_id,
+            QuantitySyncFailure.tenant_id == subject.tenant_id,
+            QuantitySyncFailure.project_code == sheet.project_code,
+        )
+    )
+    if failure is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail={"code": "SYNC_FAILURE_NOT_FOUND"}
+        )
+    if not failure.retriable or not failure.payload_json:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail={"code": "SYNC_FAILURE_NOT_RETRIABLE"}
+        )
+    try:
+        result = service.ingest(
+            subject.tenant_id, SuQuantityPayload.model_validate(failure.payload_json)
+        )
+        failure.retriable = False
+        db_session.commit()
+        return result
+    except ValueError as error:
+        db_session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": "INVALID_QUANTITY_PAYLOAD", "message": str(error)},
+        ) from error
+
+
+@router.patch(
+    "/api/v1/supply/quantities/{sheet_id}/operation-versions/{operation_version_id}/parts/{part_id}",
+    response_model=QuantityPartResponse,
+)
+def update_quantity_part(
+    sheet_id: str,
+    operation_version_id: str,
+    part_id: str,
+    data: PartOperationUpdate,
+    subject: Annotated[CurrentSubject, Depends(require_permission("quantity:write"))],
+    service: Annotated[QuantityService, Depends(get_quantity_service)],
+    db_session: Annotated[Session, Depends(get_db_session)],
+) -> QuantityPartResponse:
+    try:
+        service.get_sheet(subject.tenant_id, sheet_id)
+        snapshot = service.update_part(
+            subject.tenant_id,
+            operation_version_id,
+            part_id,
+            data.sku_id,
+            data.quantity,
+            data.notes,
+            subject,
+        )
+        part = service.get_model_parts(
+            subject.tenant_id,
+            service._get_operation(subject.tenant_id, operation_version_id).model_version_id,
+        )
+        selected = next(item for item in part if item.id == part_id)
+        db_session.commit()
+        return QuantityPartResponse(
+            id=selected.id,
+            component_id=selected.component_id,
+            face_id=selected.face_id,
+            code=selected.code,
+            name=selected.name,
+            quantity=snapshot.quantity,
+            unit=selected.unit,
+            material_tag=selected.material_tag,
+            mapped_sku_id=snapshot.sku_id,
+            mapped_sku_name=snapshot.sku_name,
+            notes=snapshot.notes,
+        )
+    except (StopIteration, ValueError) as error:
+        db_session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "INVALID_PART_UPDATE", "message": str(error)},
+        ) from error
+
+
+@router.get(
+    "/api/v1/supply/quantities/{sheet_id}/compare",
+    response_model=QuantityComparisonResponse,
+)
+def compare_quantity_operations(
+    sheet_id: str,
+    left_operation_version_id: str,
+    right_operation_version_id: str,
+    subject: Annotated[CurrentSubject, Depends(require_permission("quantity:read"))],
+    service: Annotated[QuantityService, Depends(get_quantity_service)],
+) -> QuantityComparisonResponse:
+    try:
+        service.get_sheet(subject.tenant_id, sheet_id)
+        comparison = service.compare_operation_versions(
+            subject.tenant_id, left_operation_version_id, right_operation_version_id
+        )
+        return QuantityComparisonResponse(
+            **(
+                comparison
+                if "quantity:price:read" in subject.permissions
+                else _redact_comparison_prices(comparison)
+            )
+        )
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "INVALID_VERSION_COMPARISON", "message": str(error)},
+        ) from error
+
+
+@router.post(
+    "/api/v1/supply/quantities/{sheet_id}/exports",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=QuantityExportResponse,
+    response_model_exclude_none=True,
+)
+def create_quantity_export(
+    sheet_id: str,
+    data: QuantityExportCreate,
+    subject: Annotated[CurrentSubject, Depends(require_permission("quantity:export"))],
+    service: Annotated[QuantityService, Depends(get_quantity_service)],
+    db_session: Annotated[Session, Depends(get_db_session)],
+) -> QuantityExportResponse:
+    if data.include_prices and "quantity:price:read" not in subject.permissions:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "PRICE_EXPORT_FORBIDDEN"},
+        )
+    try:
+        export = service.create_export(
+            subject.tenant_id,
+            sheet_id,
+            data.operation_version_id,
+            data.format,
+            data.template,
+            data.include_prices,
+            subject,
+        )
+        db_session.commit()
+        task = export_quantity.delay(export.id, subject.tenant_id, data.operation_version_id)
+        service.set_export_task_id(subject.tenant_id, export.id, task.id)
+        db_session.commit()
+        return QuantityExportResponse.model_validate(export, from_attributes=True)
+    except ValueError as error:
+        db_session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "INVALID_QUANTITY_EXPORT", "message": str(error)},
+        ) from error

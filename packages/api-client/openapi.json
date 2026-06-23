@@ -1358,6 +1358,58 @@
         }
       }
     },
+    "/api/v1/floorplans/{plan_id}/colored-preview": {
+      "post": {
+        "tags": [
+          "floorplans"
+        ],
+        "summary": "Generate Colored Preview",
+        "operationId": "generate_colored_preview_api_v1_floorplans__plan_id__colored_preview_post",
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Plan Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ColoredPreviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ColoredPreviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/supply/materials": {
       "get": {
         "tags": [
@@ -1428,38 +1480,6 @@
                 }
               ],
               "title": "Status"
-            }
-          },
-          {
-            "name": "min_price",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Min Price"
-            }
-          },
-          {
-            "name": "max_price",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Max Price"
             }
           },
           {
@@ -2845,500 +2865,6 @@
         }
       }
     },
-    "/api/v1/supply/price-lists": {
-      "get": {
-        "tags": [
-          "material"
-        ],
-        "summary": "List Price Lists",
-        "operationId": "list_price_lists_api_v1_supply_price_lists_get",
-        "parameters": [
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Status"
-            }
-          },
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/PriceListResponse"
-                  },
-                  "title": "Response List Price Lists Api V1 Supply Price Lists Get"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "material"
-        ],
-        "summary": "Create Price List",
-        "operationId": "create_price_list_api_v1_supply_price_lists_post",
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PriceListCreate"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PriceListResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/supply/price-lists/{price_list_id}": {
-      "get": {
-        "tags": [
-          "material"
-        ],
-        "summary": "Get Price List",
-        "operationId": "get_price_list_api_v1_supply_price_lists__price_list_id__get",
-        "parameters": [
-          {
-            "name": "price_list_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Price List Id"
-            }
-          },
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PriceListResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "patch": {
-        "tags": [
-          "material"
-        ],
-        "summary": "Update Price List",
-        "operationId": "update_price_list_api_v1_supply_price_lists__price_list_id__patch",
-        "parameters": [
-          {
-            "name": "price_list_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Price List Id"
-            }
-          },
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PriceListUpdate"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PriceListResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/supply/price-lists/{price_list_id}/publish": {
-      "post": {
-        "tags": [
-          "material"
-        ],
-        "summary": "Publish Price List",
-        "operationId": "publish_price_list_api_v1_supply_price_lists__price_list_id__publish_post",
-        "parameters": [
-          {
-            "name": "price_list_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Price List Id"
-            }
-          },
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PriceListResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/supply/price-lists/{price_list_id}/archive": {
-      "post": {
-        "tags": [
-          "material"
-        ],
-        "summary": "Archive Price List",
-        "operationId": "archive_price_list_api_v1_supply_price_lists__price_list_id__archive_post",
-        "parameters": [
-          {
-            "name": "price_list_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Price List Id"
-            }
-          },
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PriceListResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/supply/price-lists/{price_list_id}/items": {
-      "post": {
-        "tags": [
-          "material"
-        ],
-        "summary": "Add Price List Item",
-        "operationId": "add_price_list_item_api_v1_supply_price_lists__price_list_id__items_post",
-        "parameters": [
-          {
-            "name": "price_list_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Price List Id"
-            }
-          },
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PriceListItemCreate"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PriceListItemResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/supply/price-lists/{price_list_id}/items/{item_id}": {
-      "delete": {
-        "tags": [
-          "material"
-        ],
-        "summary": "Remove Price List Item",
-        "operationId": "remove_price_list_item_api_v1_supply_price_lists__price_list_id__items__item_id__delete",
-        "parameters": [
-          {
-            "name": "price_list_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Price List Id"
-            }
-          },
-          {
-            "name": "item_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Item Id"
-            }
-          },
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/style-templates": {
       "get": {
         "tags": [
@@ -3346,17 +2872,91 @@
         ],
         "summary": "List Style Templates",
         "operationId": "list_style_templates_api_v1_style_templates_get",
+        "parameters": [
+          {
+            "name": "active_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Active Only"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/StyleTemplate"
                   },
-                  "type": "array",
                   "title": "Response List Style Templates Api V1 Style Templates Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/style-templates/{template_id}": {
+      "patch": {
+        "tags": [
+          "styles"
+        ],
+        "summary": "Update Style Template",
+        "operationId": "update_style_template_api_v1_style_templates__template_id__patch",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateStyleTemplateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StyleTemplate"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -3567,69 +3167,14 @@
         }
       }
     },
-    "/api/v1/supply/quotes": {
-      "get": {
+    "/api/v1/su/quantities": {
+      "post": {
         "tags": [
-          "quote"
+          "quantity"
         ],
-        "summary": "List Quotes",
-        "operationId": "list_quotes_api_v1_supply_quotes_get",
+        "summary": "Ingest Quantity",
+        "operationId": "ingest_quantity_api_v1_su_quantities_post",
         "parameters": [
-          {
-            "name": "keyword",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Keyword"
-            }
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Status"
-            }
-          },
-          {
-            "name": "page",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "default": 1,
-              "title": "Page"
-            }
-          },
-          {
-            "name": "page_size",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 100,
-              "minimum": 1,
-              "default": 20,
-              "title": "Page Size"
-            }
-          },
           {
             "name": "Authorization",
             "in": "header",
@@ -3647,13 +3192,25 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuQuantityPayload"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/QuoteListResponse"
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Ingest Quantity Api V1 Su Quantities Post"
                 }
               }
             }
@@ -3671,77 +3228,21 @@
         }
       }
     },
-    "/api/v1/supply/quotes/{quote_id}": {
-      "get": {
+    "/api/v1/su/quantities/failures/{failure_id}/retry": {
+      "post": {
         "tags": [
-          "quote"
+          "quantity"
         ],
-        "summary": "Get Quote Detail",
-        "operationId": "get_quote_detail_api_v1_supply_quotes__quote_id__get",
+        "summary": "Retry Quantity Failure",
+        "operationId": "retry_quantity_failure_api_v1_su_quantities_failures__failure_id__retry_post",
         "parameters": [
           {
-            "name": "quote_id",
+            "name": "failure_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Quote Id"
-            }
-          },
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/QuoteDetailResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "quote"
-        ],
-        "summary": "Delete Quote",
-        "operationId": "delete_quote_api_v1_supply_quotes__quote_id__delete",
-        "parameters": [
-          {
-            "name": "quote_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Quote Id"
+              "title": "Failure Id"
             }
           },
           {
@@ -3769,7 +3270,7 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "title": "Response Delete Quote Api V1 Supply Quotes  Quote Id  Delete"
+                  "title": "Response Retry Quantity Failure Api V1 Su Quantities Failures  Failure Id  Retry Post"
                 }
               }
             }
@@ -3787,30 +3288,128 @@
         }
       }
     },
-    "/api/v1/supply/quotes/{quote_id}/bom/{item_id}": {
-      "patch": {
+    "/api/v1/supply/quantities": {
+      "get": {
         "tags": [
-          "quote"
+          "quantity"
         ],
-        "summary": "Update Bom Item",
-        "operationId": "update_bom_item_api_v1_supply_quotes__quote_id__bom__item_id__patch",
+        "summary": "List Quantity Sheets",
+        "operationId": "list_quantity_sheets_api_v1_supply_quantities_get",
         "parameters": [
           {
-            "name": "quote_id",
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuantitySheetListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supply/quantities/{sheet_id}": {
+      "get": {
+        "tags": [
+          "quantity"
+        ],
+        "summary": "Get Quantity Sheet",
+        "operationId": "get_quantity_sheet_api_v1_supply_quantities__sheet_id__get",
+        "parameters": [
+          {
+            "name": "sheet_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Quote Id"
+              "title": "Sheet Id"
             }
           },
           {
-            "name": "item_id",
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuantitySheetDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supply/quantities/{sheet_id}/operation-versions": {
+      "post": {
+        "tags": [
+          "quantity"
+        ],
+        "summary": "Create Operation Version",
+        "operationId": "create_operation_version_api_v1_supply_quantities__sheet_id__operation_versions_post",
+        "parameters": [
+          {
+            "name": "sheet_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Item Id"
+              "title": "Sheet Id"
             }
           },
           {
@@ -3835,18 +3434,18 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/BomItemUpdate"
+                "$ref": "#/components/schemas/OperationVersionCreate"
               }
             }
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BomItemResponse"
+                  "$ref": "#/components/schemas/QuantityOperationVersionResponse"
                 }
               }
             }
@@ -3864,21 +3463,21 @@
         }
       }
     },
-    "/api/v1/supply/quotes/{quote_id}/archive": {
-      "post": {
+    "/api/v1/supply/quantities/{sheet_id}/exports": {
+      "get": {
         "tags": [
-          "quote"
+          "quantity"
         ],
-        "summary": "Archive Quote",
-        "operationId": "archive_quote_api_v1_supply_quotes__quote_id__archive_post",
+        "summary": "List Quantity Exports",
+        "operationId": "list_quantity_exports_api_v1_supply_quantities__sheet_id__exports_get",
         "parameters": [
           {
-            "name": "quote_id",
+            "name": "sheet_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Quote Id"
+              "title": "Sheet Id"
             }
           },
           {
@@ -3904,7 +3503,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/QuoteProjectListItem"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/QuantityExportResponse"
+                  },
+                  "title": "Response List Quantity Exports Api V1 Supply Quantities  Sheet Id  Exports Get"
                 }
               }
             }
@@ -3920,81 +3523,21 @@
             }
           }
         }
-      }
-    },
-    "/api/v1/su/quotes": {
+      },
       "post": {
         "tags": [
-          "quote"
+          "quantity"
         ],
-        "summary": "Su Ingest Quote",
-        "description": "SU plugin push endpoint. Idempotent.\n\nAccepts a SketchUp model export payload, creates or updates a quote\nproject with scenes and bill-of-materials items. Rate-limited to 60\nrequests per minute per session.",
-        "operationId": "su_ingest_quote_api_v1_su_quotes_post",
+        "summary": "Create Quantity Export",
+        "operationId": "create_quantity_export_api_v1_supply_quantities__sheet_id__exports_post",
         "parameters": [
           {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SuIngestPayload"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/supply/quotes/{quote_id}/exports": {
-      "post": {
-        "tags": [
-          "quote"
-        ],
-        "summary": "Create Export",
-        "operationId": "create_export_api_v1_supply_quotes__quote_id__exports_post",
-        "parameters": [
-          {
-            "name": "quote_id",
+            "name": "sheet_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Quote Id"
+              "title": "Sheet Id"
             }
           },
           {
@@ -4019,7 +3562,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateExportRequest"
+                "$ref": "#/components/schemas/QuantityExportCreate"
               }
             }
           }
@@ -4029,7 +3572,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/QuantityExportResponse"
+                }
               }
             }
           },
@@ -4046,30 +3591,21 @@
         }
       }
     },
-    "/api/v1/supply/quotes/{quote_id}/exports/{export_id}": {
+    "/api/v1/supply/quantities/{sheet_id}/sync-failures": {
       "get": {
         "tags": [
-          "quote"
+          "quantity"
         ],
-        "summary": "Get Export Status",
-        "operationId": "get_export_status_api_v1_supply_quotes__quote_id__exports__export_id__get",
+        "summary": "List Quantity Sync Failures",
+        "operationId": "list_quantity_sync_failures_api_v1_supply_quantities__sheet_id__sync_failures_get",
         "parameters": [
           {
-            "name": "quote_id",
+            "name": "sheet_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Quote Id"
-            }
-          },
-          {
-            "name": "export_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Export Id"
+              "title": "Sheet Id"
             }
           },
           {
@@ -4094,7 +3630,13 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/QuantitySyncFailureResponse"
+                  },
+                  "title": "Response List Quantity Sync Failures Api V1 Supply Quantities  Sheet Id  Sync Failures Get"
+                }
               }
             }
           },
@@ -4111,30 +3653,108 @@
         }
       }
     },
-    "/api/v1/supply/quotes/{quote_id}/bom/{item_id}/mapping": {
+    "/api/v1/supply/quantities/{sheet_id}/sync-failures/{failure_id}/retry": {
       "post": {
         "tags": [
-          "quote"
+          "quantity"
         ],
-        "summary": "Map Bom To Sku",
-        "operationId": "map_bom_to_sku_api_v1_supply_quotes__quote_id__bom__item_id__mapping_post",
+        "summary": "Retry Quantity Sync Failure",
+        "operationId": "retry_quantity_sync_failure_api_v1_supply_quantities__sheet_id__sync_failures__failure_id__retry_post",
         "parameters": [
           {
-            "name": "quote_id",
+            "name": "sheet_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Quote Id"
+              "title": "Sheet Id"
             }
           },
           {
-            "name": "item_id",
+            "name": "failure_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Item Id"
+              "title": "Failure Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Retry Quantity Sync Failure Api V1 Supply Quantities  Sheet Id  Sync Failures  Failure Id  Retry Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supply/quantities/{sheet_id}/operation-versions/{operation_version_id}/parts/{part_id}": {
+      "patch": {
+        "tags": [
+          "quantity"
+        ],
+        "summary": "Update Quantity Part",
+        "operationId": "update_quantity_part_api_v1_supply_quantities__sheet_id__operation_versions__operation_version_id__parts__part_id__patch",
+        "parameters": [
+          {
+            "name": "sheet_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Sheet Id"
+            }
+          },
+          {
+            "name": "operation_version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Operation Version Id"
+            }
+          },
+          {
+            "name": "part_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Part Id"
             }
           },
           {
@@ -4159,7 +3779,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MapSkuRequest"
+                "$ref": "#/components/schemas/PartOperationUpdate"
               }
             }
           }
@@ -4170,7 +3790,83 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BomItemResponse"
+                  "$ref": "#/components/schemas/QuantityPartResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supply/quantities/{sheet_id}/compare": {
+      "get": {
+        "tags": [
+          "quantity"
+        ],
+        "summary": "Compare Quantity Operations",
+        "operationId": "compare_quantity_operations_api_v1_supply_quantities__sheet_id__compare_get",
+        "parameters": [
+          {
+            "name": "sheet_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Sheet Id"
+            }
+          },
+          {
+            "name": "left_operation_version_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Left Operation Version Id"
+            }
+          },
+          {
+            "name": "right_operation_version_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Right Operation Version Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuantityComparisonResponse"
                 }
               }
             }
@@ -4255,10 +3951,1646 @@
           }
         }
       }
+    },
+    "/api/v1/app-config": {
+      "get": {
+        "tags": [
+          "app-config"
+        ],
+        "summary": "Get App Config",
+        "operationId": "get_app_config_api_v1_app_config_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppConfig"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/dashboard/summary": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Dashboard Summary",
+        "operationId": "get_dashboard_summary_api_v1_admin_dashboard_summary_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/render-jobs": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Admin Render Jobs",
+        "operationId": "list_admin_render_jobs_api_v1_admin_render_jobs_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RenderJob"
+                  },
+                  "title": "Response List Admin Render Jobs Api V1 Admin Render Jobs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/render-jobs/{job_id}": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Admin Render Job",
+        "operationId": "get_admin_render_job_api_v1_admin_render_jobs__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenderJob"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Users",
+        "operationId": "list_users_api_v1_admin_users_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CurrentUser"
+                  },
+                  "title": "Response List Users Api V1 Admin Users Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{user_id}": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get User Detail",
+        "operationId": "get_user_detail_api_v1_admin_users__user_id__get",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/leads": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Admin Leads",
+        "operationId": "list_admin_leads_api_v1_admin_leads_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConsultLead"
+                  },
+                  "title": "Response List Admin Leads Api V1 Admin Leads Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/leads/{lead_id}": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Admin Lead",
+        "operationId": "get_admin_lead_api_v1_admin_leads__lead_id__get",
+        "parameters": [
+          {
+            "name": "lead_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Lead Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultLeadDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Update Admin Lead",
+        "operationId": "update_admin_lead_api_v1_admin_leads__lead_id__patch",
+        "parameters": [
+          {
+            "name": "lead_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Lead Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateConsultLeadRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultLeadDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/style-templates/{template_id}": {
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Update Style Template",
+        "operationId": "update_style_template_api_v1_admin_style_templates__template_id__patch",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateStyleTemplateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StyleTemplate"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/config/quota": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Quota Config",
+        "operationId": "get_quota_config_api_v1_admin_config_quota_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminQuotaConfig"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Update Quota Config",
+        "operationId": "update_quota_config_api_v1_admin_config_quota_patch",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAdminQuotaConfigRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminQuotaConfig"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/config/rendering": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Rendering Config",
+        "operationId": "get_rendering_config_api_v1_admin_config_rendering_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRenderingConfig"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Update Rendering Config",
+        "operationId": "update_rendering_config_api_v1_admin_config_rendering_patch",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAdminRenderingConfigRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRenderingConfig"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/config/feature-flags": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Feature Flags Config",
+        "operationId": "get_feature_flags_config_api_v1_admin_config_feature_flags_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminFeatureFlagsConfig"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Update Feature Flags Config",
+        "operationId": "update_feature_flags_config_api_v1_admin_config_feature_flags_patch",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAdminFeatureFlagsConfigRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminFeatureFlagsConfig"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/config/ai-providers": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Ai Provider Config",
+        "operationId": "get_ai_provider_config_api_v1_admin_config_ai_providers_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAiProviderConfig"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Update Ai Provider Config",
+        "operationId": "update_ai_provider_config_api_v1_admin_config_ai_providers_patch",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAdminAiProviderConfigRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAiProviderConfig"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/config/ai-providers/test": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Test Ai Provider Config",
+        "operationId": "test_ai_provider_config_api_v1_admin_config_ai_providers_test_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderConnectionTestResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/config/kujiale": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Kujiale Config",
+        "operationId": "get_kujiale_config_api_v1_admin_config_kujiale_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminKujialeConfig"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Update Kujiale Config",
+        "operationId": "update_kujiale_config_api_v1_admin_config_kujiale_patch",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAdminKujialeConfigRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminKujialeConfig"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/config/kujiale/test": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Test Kujiale Config",
+        "operationId": "test_kujiale_config_api_v1_admin_config_kujiale_test_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderConnectionTestResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/config/wechat": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Wechat Config",
+        "operationId": "get_wechat_config_api_v1_admin_config_wechat_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminWechatConfig"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Update Wechat Config",
+        "operationId": "update_wechat_config_api_v1_admin_config_wechat_patch",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAdminWechatConfigRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminWechatConfig"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/config/{group}/reset": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Reset Config Fields",
+        "operationId": "reset_config_fields_api_v1_admin_config__group__reset_post",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Group"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetConfigFieldsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Reset Config Fields Api V1 Admin Config  Group  Reset Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AdminAiProviderConfig": {
+        "properties": {
+          "ai_render_provider": {
+            "type": "string",
+            "title": "Ai Render Provider"
+          },
+          "openai_base_url": {
+            "type": "string",
+            "title": "Openai Base Url"
+          },
+          "openai_image_model": {
+            "type": "string",
+            "title": "Openai Image Model"
+          },
+          "openai_image_size": {
+            "type": "string",
+            "title": "Openai Image Size"
+          },
+          "openai_image_quality": {
+            "type": "string",
+            "title": "Openai Image Quality"
+          },
+          "openai_image_output_format": {
+            "type": "string",
+            "title": "Openai Image Output Format"
+          },
+          "openai_request_timeout_seconds": {
+            "type": "integer",
+            "title": "Openai Request Timeout Seconds"
+          },
+          "api_key_configured": {
+            "type": "boolean",
+            "title": "Api Key Configured"
+          },
+          "api_key_masked": {
+            "type": "string",
+            "title": "Api Key Masked"
+          },
+          "wanxiang_endpoint": {
+            "type": "string",
+            "title": "Wanxiang Endpoint"
+          },
+          "wanxiang_model": {
+            "type": "string",
+            "title": "Wanxiang Model"
+          },
+          "wanxiang_image_size": {
+            "type": "string",
+            "title": "Wanxiang Image Size"
+          },
+          "wanxiang_request_timeout_seconds": {
+            "type": "integer",
+            "title": "Wanxiang Request Timeout Seconds"
+          },
+          "wanxiang_api_key_configured": {
+            "type": "boolean",
+            "title": "Wanxiang Api Key Configured"
+          },
+          "wanxiang_api_key_masked": {
+            "type": "string",
+            "title": "Wanxiang Api Key Masked"
+          },
+          "customized_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Customized Fields"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ai_render_provider",
+          "openai_base_url",
+          "openai_image_model",
+          "openai_image_size",
+          "openai_image_quality",
+          "openai_image_output_format",
+          "openai_request_timeout_seconds",
+          "api_key_configured",
+          "api_key_masked",
+          "wanxiang_endpoint",
+          "wanxiang_model",
+          "wanxiang_image_size",
+          "wanxiang_request_timeout_seconds",
+          "wanxiang_api_key_configured",
+          "wanxiang_api_key_masked",
+          "customized_fields"
+        ],
+        "title": "AdminAiProviderConfig"
+      },
+      "AdminFeatureFlagsConfig": {
+        "properties": {
+          "consult_lead_enabled": {
+            "type": "boolean",
+            "title": "Consult Lead Enabled"
+          },
+          "render_retry_enabled": {
+            "type": "boolean",
+            "title": "Render Retry Enabled"
+          },
+          "wechat_subscribe_message_enabled": {
+            "type": "boolean",
+            "title": "Wechat Subscribe Message Enabled"
+          },
+          "customized_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Customized Fields"
+          }
+        },
+        "type": "object",
+        "required": [
+          "consult_lead_enabled",
+          "render_retry_enabled",
+          "wechat_subscribe_message_enabled",
+          "customized_fields"
+        ],
+        "title": "AdminFeatureFlagsConfig"
+      },
+      "AdminKujialeConfig": {
+        "properties": {
+          "kujiale_mode": {
+            "type": "string",
+            "title": "Kujiale Mode"
+          },
+          "app_key_configured": {
+            "type": "boolean",
+            "title": "App Key Configured"
+          },
+          "app_key_masked": {
+            "type": "string",
+            "title": "App Key Masked"
+          },
+          "app_secret_configured": {
+            "type": "boolean",
+            "title": "App Secret Configured"
+          },
+          "app_secret_masked": {
+            "type": "string",
+            "title": "App Secret Masked"
+          },
+          "customized_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Customized Fields"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kujiale_mode",
+          "app_key_configured",
+          "app_key_masked",
+          "app_secret_configured",
+          "app_secret_masked",
+          "customized_fields"
+        ],
+        "title": "AdminKujialeConfig"
+      },
+      "AdminQuotaConfig": {
+        "properties": {
+          "daily_free_quota": {
+            "type": "integer",
+            "title": "Daily Free Quota"
+          },
+          "customized_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Customized Fields"
+          }
+        },
+        "type": "object",
+        "required": [
+          "daily_free_quota",
+          "customized_fields"
+        ],
+        "title": "AdminQuotaConfig"
+      },
+      "AdminRenderingConfig": {
+        "properties": {
+          "render_job_queue_backend": {
+            "type": "string",
+            "title": "Render Job Queue Backend"
+          },
+          "render_job_expire_after_minutes": {
+            "type": "integer",
+            "title": "Render Job Expire After Minutes"
+          },
+          "render_job_expiry_check_interval_seconds": {
+            "type": "integer",
+            "title": "Render Job Expiry Check Interval Seconds"
+          },
+          "customized_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Customized Fields"
+          }
+        },
+        "type": "object",
+        "required": [
+          "render_job_queue_backend",
+          "render_job_expire_after_minutes",
+          "render_job_expiry_check_interval_seconds",
+          "customized_fields"
+        ],
+        "title": "AdminRenderingConfig"
+      },
+      "AdminWechatConfig": {
+        "properties": {
+          "wechat_app_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wechat App Id"
+          },
+          "wechat_subscribe_template_render_done": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wechat Subscribe Template Render Done"
+          },
+          "app_secret_configured": {
+            "type": "boolean",
+            "title": "App Secret Configured"
+          },
+          "app_secret_masked": {
+            "type": "string",
+            "title": "App Secret Masked"
+          },
+          "customized_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Customized Fields"
+          }
+        },
+        "type": "object",
+        "required": [
+          "wechat_app_id",
+          "wechat_subscribe_template_render_done",
+          "app_secret_configured",
+          "app_secret_masked",
+          "customized_fields"
+        ],
+        "title": "AdminWechatConfig"
+      },
+      "AppConfig": {
+        "properties": {
+          "consult_lead_enabled": {
+            "type": "boolean",
+            "title": "Consult Lead Enabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "consult_lead_enabled"
+        ],
+        "title": "AppConfig",
+        "description": "Public, non-sensitive runtime flags the miniapp reads to toggle UI entries."
+      },
       "AuthSession": {
         "properties": {
           "user_id": {
@@ -4281,156 +5613,6 @@
           "session_token"
         ],
         "title": "AuthSession"
-      },
-      "BomItemResponse": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "scene_id": {
-            "type": "string",
-            "title": "Scene Id"
-          },
-          "surface_type": {
-            "type": "string",
-            "title": "Surface Type"
-          },
-          "material_tag": {
-            "type": "string",
-            "title": "Material Tag"
-          },
-          "quantity": {
-            "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-            "title": "Quantity"
-          },
-          "unit": {
-            "type": "string",
-            "title": "Unit"
-          },
-          "mapped_sku_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Mapped Sku Id"
-          },
-          "sku_code_snapshot": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sku Code Snapshot"
-          },
-          "sku_name_snapshot": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sku Name Snapshot"
-          },
-          "brand_name_snapshot": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Brand Name Snapshot"
-          },
-          "unit_price_snapshot": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Unit Price Snapshot"
-          },
-          "subtotal": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Subtotal"
-          },
-          "notes": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Notes"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "scene_id",
-          "surface_type",
-          "material_tag",
-          "quantity",
-          "unit"
-        ],
-        "title": "BomItemResponse"
-      },
-      "BomItemUpdate": {
-        "properties": {
-          "quantity": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Quantity"
-          },
-          "notes": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Notes"
-          }
-        },
-        "type": "object",
-        "title": "BomItemUpdate"
       },
       "BrandCreate": {
         "properties": {
@@ -4809,6 +5991,357 @@
         "type": "object",
         "title": "CategoryUpdate"
       },
+      "ColoredPreviewCanvas": {
+        "properties": {
+          "width": {
+            "type": "integer",
+            "title": "Width"
+          },
+          "height": {
+            "type": "integer",
+            "title": "Height"
+          }
+        },
+        "type": "object",
+        "required": [
+          "width",
+          "height"
+        ],
+        "title": "ColoredPreviewCanvas"
+      },
+      "ColoredPreviewCompass": {
+        "properties": {
+          "cx": {
+            "type": "integer",
+            "title": "Cx"
+          },
+          "cy": {
+            "type": "integer",
+            "title": "Cy"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cx",
+          "cy"
+        ],
+        "title": "ColoredPreviewCompass"
+      },
+      "ColoredPreviewOverlay": {
+        "properties": {
+          "rooms": {
+            "items": {
+              "$ref": "#/components/schemas/ColoredPreviewRoomLabel"
+            },
+            "type": "array",
+            "title": "Rooms"
+          },
+          "compass": {
+            "$ref": "#/components/schemas/ColoredPreviewCompass"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rooms",
+          "compass"
+        ],
+        "title": "ColoredPreviewOverlay"
+      },
+      "ColoredPreviewRequest": {
+        "properties": {
+          "style_template_id": {
+            "type": "string",
+            "title": "Style Template Id"
+          },
+          "room_name_overrides": {
+            "items": {
+              "$ref": "#/components/schemas/ColoredPreviewRoomOverride"
+            },
+            "type": "array",
+            "title": "Room Name Overrides"
+          }
+        },
+        "type": "object",
+        "required": [
+          "style_template_id"
+        ],
+        "title": "ColoredPreviewRequest"
+      },
+      "ColoredPreviewResponse": {
+        "properties": {
+          "image_url": {
+            "type": "string",
+            "title": "Image Url"
+          },
+          "canvas": {
+            "$ref": "#/components/schemas/ColoredPreviewCanvas"
+          },
+          "overlay": {
+            "$ref": "#/components/schemas/ColoredPreviewOverlay"
+          }
+        },
+        "type": "object",
+        "required": [
+          "image_url",
+          "canvas",
+          "overlay"
+        ],
+        "title": "ColoredPreviewResponse"
+      },
+      "ColoredPreviewRoomLabel": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "area_text": {
+            "type": "string",
+            "title": "Area Text"
+          },
+          "cx": {
+            "type": "integer",
+            "title": "Cx"
+          },
+          "cy": {
+            "type": "integer",
+            "title": "Cy"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "area_text",
+          "cx",
+          "cy"
+        ],
+        "title": "ColoredPreviewRoomLabel"
+      },
+      "ColoredPreviewRoomOverride": {
+        "properties": {
+          "room_id": {
+            "type": "string",
+            "title": "Room Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "room_id",
+          "name"
+        ],
+        "title": "ColoredPreviewRoomOverride"
+      },
+      "ConsultLead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "render_job_id": {
+            "type": "string",
+            "title": "Render Job Id"
+          },
+          "plan_snapshot_id": {
+            "type": "string",
+            "title": "Plan Snapshot Id"
+          },
+          "style_template_id": {
+            "type": "string",
+            "title": "Style Template Id"
+          },
+          "phone": {
+            "type": "string",
+            "title": "Phone"
+          },
+          "contact_name": {
+            "type": "string",
+            "title": "Contact Name"
+          },
+          "city": {
+            "type": "string",
+            "title": "City"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "contacted",
+              "invalid",
+              "closed"
+            ],
+            "title": "Status",
+            "default": "new"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "render_job_id",
+          "plan_snapshot_id",
+          "style_template_id",
+          "phone",
+          "contact_name",
+          "city"
+        ],
+        "title": "ConsultLead"
+      },
+      "ConsultLeadDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "render_job_id": {
+            "type": "string",
+            "title": "Render Job Id"
+          },
+          "plan_snapshot_id": {
+            "type": "string",
+            "title": "Plan Snapshot Id"
+          },
+          "style_template_id": {
+            "type": "string",
+            "title": "Style Template Id"
+          },
+          "phone": {
+            "type": "string",
+            "title": "Phone"
+          },
+          "contact_name": {
+            "type": "string",
+            "title": "Contact Name"
+          },
+          "city": {
+            "type": "string",
+            "title": "City"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "contacted",
+              "invalid",
+              "closed"
+            ],
+            "title": "Status",
+            "default": "new"
+          },
+          "followups": {
+            "items": {
+              "$ref": "#/components/schemas/ConsultLeadFollowUp"
+            },
+            "type": "array",
+            "title": "Followups"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "render_job_id",
+          "plan_snapshot_id",
+          "style_template_id",
+          "phone",
+          "contact_name",
+          "city"
+        ],
+        "title": "ConsultLeadDetail"
+      },
+      "ConsultLeadFollowUp": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "tenant_id": {
+            "type": "string",
+            "title": "Tenant Id"
+          },
+          "lead_id": {
+            "type": "string",
+            "title": "Lead Id"
+          },
+          "operator_id": {
+            "type": "string",
+            "title": "Operator Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "contacted",
+              "invalid",
+              "closed"
+            ],
+            "title": "Status"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "tenant_id",
+          "lead_id",
+          "operator_id",
+          "status",
+          "created_at"
+        ],
+        "title": "ConsultLeadFollowUp"
+      },
       "CreateConsultLeadRequest": {
         "properties": {
           "phone": {
@@ -4848,24 +6381,6 @@
           "city"
         ],
         "title": "CreateConsultLeadRequest"
-      },
-      "CreateExportRequest": {
-        "properties": {
-          "format": {
-            "type": "string",
-            "title": "Format"
-          },
-          "template": {
-            "type": "string",
-            "title": "Template",
-            "default": "detailed"
-          }
-        },
-        "type": "object",
-        "required": [
-          "format"
-        ],
-        "title": "CreateExportRequest"
       },
       "CreateRenderJobRequest": {
         "properties": {
@@ -4976,6 +6491,64 @@
           "openid"
         ],
         "title": "CurrentUser"
+      },
+      "DashboardSummary": {
+        "properties": {
+          "task_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Task Counts"
+          },
+          "failed_scene_count": {
+            "type": "integer",
+            "title": "Failed Scene Count"
+          },
+          "enabled_style_count": {
+            "type": "integer",
+            "title": "Enabled Style Count"
+          },
+          "lead_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Lead Counts"
+          },
+          "api_health": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Api Health"
+          },
+          "recent_render_jobs": {
+            "items": {
+              "$ref": "#/components/schemas/RenderJob"
+            },
+            "type": "array",
+            "title": "Recent Render Jobs"
+          },
+          "recent_leads": {
+            "items": {
+              "$ref": "#/components/schemas/ConsultLead"
+            },
+            "type": "array",
+            "title": "Recent Leads"
+          }
+        },
+        "type": "object",
+        "required": [
+          "task_counts",
+          "failed_scene_count",
+          "enabled_style_count",
+          "lead_counts",
+          "api_health",
+          "recent_render_jobs",
+          "recent_leads"
+        ],
+        "title": "DashboardSummary"
       },
       "DetailBrandInfo": {
         "properties": {
@@ -5211,19 +6784,6 @@
         ],
         "title": "LoginResponse"
       },
-      "MapSkuRequest": {
-        "properties": {
-          "sku_id": {
-            "type": "string",
-            "title": "Sku Id"
-          }
-        },
-        "type": "object",
-        "required": [
-          "sku_id"
-        ],
-        "title": "MapSkuRequest"
-      },
       "MaterialDetailResponse": {
         "properties": {
           "sku_id": {
@@ -5269,23 +6829,6 @@
             },
             "type": "array",
             "title": "Category Path"
-          },
-          "current_price": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/MaterialPriceInfo"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "price_history": {
-            "items": {
-              "$ref": "#/components/schemas/MaterialPriceInfo"
-            },
-            "type": "array",
-            "title": "Price History"
           }
         },
         "type": "object",
@@ -5299,64 +6842,6 @@
           "brand"
         ],
         "title": "MaterialDetailResponse"
-      },
-      "MaterialPriceInfo": {
-        "properties": {
-          "amount": {
-            "type": "string",
-            "title": "Amount"
-          },
-          "currency": {
-            "type": "string",
-            "title": "Currency"
-          },
-          "price_list_id": {
-            "type": "string",
-            "title": "Price List Id"
-          },
-          "price_list_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Price List Name"
-          },
-          "effective_from": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Effective From"
-          },
-          "effective_to": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Effective To"
-          }
-        },
-        "type": "object",
-        "required": [
-          "amount",
-          "currency",
-          "price_list_id"
-        ],
-        "title": "MaterialPriceInfo"
       },
       "MaterialSearchItem": {
         "properties": {
@@ -5399,16 +6884,6 @@
           "unit": {
             "type": "string",
             "title": "Unit"
-          },
-          "current_price": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SearchPriceInfo"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "primary_image_url": {
             "anyOf": [
@@ -5580,6 +7055,17 @@
             "type": "string",
             "title": "Identity User Id"
           },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          },
           "display_name": {
             "anyOf": [
               {
@@ -5610,6 +7096,23 @@
             "type": "string",
             "format": "date-time",
             "title": "Joined At"
+          },
+          "last_login_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Login At"
+          },
+          "mfa_enabled": {
+            "type": "boolean",
+            "title": "Mfa Enabled",
+            "default": false
           }
         },
         "type": "object",
@@ -5715,81 +7218,64 @@
         ],
         "title": "ModuleAccessListResponse"
       },
-      "PriceListCreate": {
+      "OperationVersionCreate": {
         "properties": {
-          "code": {
+          "model_version_id": {
             "type": "string",
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Code"
+            "title": "Model Version Id"
           },
-          "name": {
-            "type": "string",
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Name"
-          },
-          "effective_from": {
-            "type": "string",
-            "format": "date",
-            "title": "Effective From"
-          },
-          "effective_to": {
+          "source_operation_version_id": {
             "anyOf": [
               {
-                "type": "string",
-                "format": "date"
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Effective To"
-          },
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/PriceListItemCreate"
-            },
-            "type": "array",
-            "title": "Items"
+            "title": "Source Operation Version Id"
           }
         },
         "type": "object",
         "required": [
-          "code",
-          "name",
-          "effective_from"
+          "model_version_id"
         ],
-        "title": "PriceListCreate"
+        "title": "OperationVersionCreate"
       },
-      "PriceListItemCreate": {
+      "PartOperationUpdate": {
         "properties": {
           "sku_id": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Sku Id"
           },
-          "unit_price": {
+          "quantity": {
             "anyOf": [
               {
                 "type": "number",
-                "minimum": 0.0
+                "exclusiveMinimum": 0.0
               },
               {
                 "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,10}|(?=[\\d.]{1,13}0*$)\\d{0,10}\\.\\d{0,2}0*$)"
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
               }
             ],
-            "title": "Unit Price"
-          },
-          "currency": {
-            "type": "string",
-            "title": "Currency",
-            "default": "CNY"
+            "title": "Quantity"
           },
           "notes": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 1000
               },
               {
                 "type": "null"
@@ -5799,188 +7285,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "sku_id",
-          "unit_price"
-        ],
-        "title": "PriceListItemCreate"
-      },
-      "PriceListItemResponse": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "price_list_id": {
-            "type": "string",
-            "title": "Price List Id"
-          },
-          "sku_id": {
-            "type": "string",
-            "title": "Sku Id"
-          },
-          "unit_price": {
-            "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-            "title": "Unit Price"
-          },
-          "currency": {
-            "type": "string",
-            "title": "Currency"
-          },
-          "notes": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Notes"
-          },
-          "created_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "price_list_id",
-          "sku_id",
-          "unit_price",
-          "currency"
-        ],
-        "title": "PriceListItemResponse"
-      },
-      "PriceListResponse": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "code": {
-            "type": "string",
-            "title": "Code"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "effective_from": {
-            "type": "string",
-            "format": "date",
-            "title": "Effective From"
-          },
-          "effective_to": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Effective To"
-          },
-          "status": {
-            "type": "string",
-            "title": "Status"
-          },
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/PriceListItemResponse"
-            },
-            "type": "array",
-            "title": "Items"
-          },
-          "created_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created At"
-          },
-          "updated_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Updated At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "code",
-          "name",
-          "effective_from",
-          "status"
-        ],
-        "title": "PriceListResponse"
-      },
-      "PriceListUpdate": {
-        "properties": {
-          "name": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 128,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
-          },
-          "effective_from": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Effective From"
-          },
-          "effective_to": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Effective To"
-          }
-        },
-        "type": "object",
-        "title": "PriceListUpdate"
+        "title": "PartOperationUpdate"
       },
       "ProductCreate": {
         "properties": {
@@ -6161,6 +7466,540 @@
         "type": "object",
         "title": "ProductUpdate"
       },
+      "ProviderConnectionTestResult": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "success",
+          "message"
+        ],
+        "title": "ProviderConnectionTestResult"
+      },
+      "QuantityComparisonResponse": {
+        "properties": {
+          "added": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Added"
+          },
+          "deleted": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Deleted"
+          },
+          "changed": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Changed"
+          }
+        },
+        "type": "object",
+        "title": "QuantityComparisonResponse"
+      },
+      "QuantityExportCreate": {
+        "properties": {
+          "operation_version_id": {
+            "type": "string",
+            "title": "Operation Version Id"
+          },
+          "format": {
+            "type": "string",
+            "title": "Format",
+            "default": "excel"
+          },
+          "template": {
+            "type": "string",
+            "title": "Template",
+            "default": "detailed"
+          },
+          "include_prices": {
+            "type": "boolean",
+            "title": "Include Prices",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "operation_version_id"
+        ],
+        "title": "QuantityExportCreate"
+      },
+      "QuantityExportResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "operation_version_id": {
+            "type": "string",
+            "title": "Operation Version Id"
+          },
+          "format": {
+            "type": "string",
+            "title": "Format"
+          },
+          "template": {
+            "type": "string",
+            "title": "Template"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "include_prices": {
+            "type": "boolean",
+            "title": "Include Prices"
+          },
+          "file_object_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Object Id"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "operation_version_id",
+          "format",
+          "template",
+          "status",
+          "include_prices"
+        ],
+        "title": "QuantityExportResponse"
+      },
+      "QuantityFaceResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "component_id": {
+            "type": "string",
+            "title": "Component Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "material_tag": {
+            "type": "string",
+            "title": "Material Tag"
+          },
+          "area_m2": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Area M2"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "component_id",
+          "code",
+          "material_tag",
+          "area_m2"
+        ],
+        "title": "QuantityFaceResponse"
+      },
+      "QuantityModelVersionResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "version_no": {
+            "type": "integer",
+            "title": "Version No"
+          },
+          "model_key": {
+            "type": "string",
+            "title": "Model Key"
+          },
+          "source_version": {
+            "type": "string",
+            "title": "Source Version"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "version_no",
+          "model_key",
+          "source_version",
+          "status"
+        ],
+        "title": "QuantityModelVersionResponse"
+      },
+      "QuantityOperationVersionResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "model_version_id": {
+            "type": "string",
+            "title": "Model Version Id"
+          },
+          "version_no": {
+            "type": "integer",
+            "title": "Version No"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "model_version_id",
+          "version_no",
+          "status"
+        ],
+        "title": "QuantityOperationVersionResponse"
+      },
+      "QuantityPartResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "component_id": {
+            "type": "string",
+            "title": "Component Id"
+          },
+          "face_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Face Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Quantity"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit"
+          },
+          "material_tag": {
+            "type": "string",
+            "title": "Material Tag"
+          },
+          "mapped_sku_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mapped Sku Id"
+          },
+          "mapped_sku_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mapped Sku Name"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
+          },
+          "subtotal": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtotal"
+          },
+          "price_list_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price List Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "component_id",
+          "code",
+          "name",
+          "quantity",
+          "unit",
+          "material_tag"
+        ],
+        "title": "QuantityPartResponse"
+      },
+      "QuantitySheetDetailResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "project_code": {
+            "type": "string",
+            "title": "Project Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "model_versions": {
+            "items": {
+              "$ref": "#/components/schemas/QuantityModelVersionResponse"
+            },
+            "type": "array",
+            "title": "Model Versions"
+          },
+          "operation_versions": {
+            "items": {
+              "$ref": "#/components/schemas/QuantityOperationVersionResponse"
+            },
+            "type": "array",
+            "title": "Operation Versions"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/QuantityPartResponse"
+            },
+            "type": "array",
+            "title": "Parts"
+          },
+          "faces": {
+            "items": {
+              "$ref": "#/components/schemas/QuantityFaceResponse"
+            },
+            "type": "array",
+            "title": "Faces"
+          },
+          "total_amount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Amount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "project_code",
+          "name",
+          "status",
+          "model_versions",
+          "operation_versions",
+          "parts"
+        ],
+        "title": "QuantitySheetDetailResponse"
+      },
+      "QuantitySheetListItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "project_code": {
+            "type": "string",
+            "title": "Project Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "latest_model_version_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Model Version No"
+          },
+          "latest_operation_version_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Operation Version No"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "project_code",
+          "name",
+          "status"
+        ],
+        "title": "QuantitySheetListItem"
+      },
+      "QuantitySheetListResponse": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/QuantitySheetListItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "items"
+        ],
+        "title": "QuantitySheetListResponse"
+      },
+      "QuantitySyncFailureResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "project_code": {
+            "type": "string",
+            "title": "Project Code"
+          },
+          "error_code": {
+            "type": "string",
+            "title": "Error Code"
+          },
+          "error_message": {
+            "type": "string",
+            "title": "Error Message"
+          },
+          "retriable": {
+            "type": "boolean",
+            "title": "Retriable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "project_code",
+          "error_code",
+          "error_message",
+          "retriable"
+        ],
+        "title": "QuantitySyncFailureResponse"
+      },
       "QuotaSummary": {
         "properties": {
           "daily_limit": {
@@ -6183,280 +8022,6 @@
           "remaining"
         ],
         "title": "QuotaSummary"
-      },
-      "QuoteDetailResponse": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "code": {
-            "type": "string",
-            "title": "Code"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "client_name": {
-            "type": "string",
-            "title": "Client Name"
-          },
-          "address": {
-            "type": "string",
-            "title": "Address"
-          },
-          "status": {
-            "type": "string",
-            "title": "Status"
-          },
-          "active_import": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/QuoteImportInfo"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "scenes": {
-            "items": {
-              "$ref": "#/components/schemas/QuoteSceneResponse"
-            },
-            "type": "array",
-            "title": "Scenes"
-          },
-          "total_amount": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Total Amount"
-          },
-          "unmapped_count": {
-            "type": "integer",
-            "title": "Unmapped Count",
-            "default": 0
-          },
-          "bom_count": {
-            "type": "integer",
-            "title": "Bom Count",
-            "default": 0
-          },
-          "created_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created At"
-          },
-          "updated_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Updated At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "code",
-          "name",
-          "client_name",
-          "address",
-          "status"
-        ],
-        "title": "QuoteDetailResponse"
-      },
-      "QuoteImportInfo": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "status": {
-            "type": "string",
-            "title": "Status"
-          },
-          "protocol_version": {
-            "type": "string",
-            "title": "Protocol Version"
-          },
-          "plugin_version": {
-            "type": "string",
-            "title": "Plugin Version"
-          },
-          "su_version": {
-            "type": "string",
-            "title": "Su Version"
-          },
-          "created_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "status",
-          "protocol_version",
-          "plugin_version",
-          "su_version"
-        ],
-        "title": "QuoteImportInfo"
-      },
-      "QuoteListResponse": {
-        "properties": {
-          "total": {
-            "type": "integer",
-            "title": "Total"
-          },
-          "page": {
-            "type": "integer",
-            "title": "Page"
-          },
-          "page_size": {
-            "type": "integer",
-            "title": "Page Size"
-          },
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/QuoteProjectListItem"
-            },
-            "type": "array",
-            "title": "Items"
-          }
-        },
-        "type": "object",
-        "required": [
-          "total",
-          "page",
-          "page_size"
-        ],
-        "title": "QuoteListResponse"
-      },
-      "QuoteProjectListItem": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "code": {
-            "type": "string",
-            "title": "Code"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "client_name": {
-            "type": "string",
-            "title": "Client Name"
-          },
-          "status": {
-            "type": "string",
-            "title": "Status"
-          },
-          "created_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created At"
-          },
-          "updated_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Updated At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "code",
-          "name",
-          "client_name",
-          "status"
-        ],
-        "title": "QuoteProjectListItem"
-      },
-      "QuoteSceneResponse": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "code": {
-            "type": "string",
-            "title": "Code"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "area_m2": {
-            "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-            "title": "Area M2"
-          },
-          "sort_order": {
-            "type": "integer",
-            "title": "Sort Order"
-          },
-          "bom_items": {
-            "items": {
-              "$ref": "#/components/schemas/BomItemResponse"
-            },
-            "type": "array",
-            "title": "Bom Items"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "code",
-          "name",
-          "area_m2",
-          "sort_order"
-        ],
-        "title": "QuoteSceneResponse"
       },
       "RefreshRequest": {
         "properties": {
@@ -6793,6 +8358,22 @@
         ],
         "title": "RenderSceneStatus"
       },
+      "ResetConfigFieldsRequest": {
+        "properties": {
+          "fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Fields"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fields"
+        ],
+        "title": "ResetConfigFieldsRequest"
+      },
       "RoleListResponse": {
         "properties": {
           "roles": {
@@ -6906,30 +8487,6 @@
           "name"
         ],
         "title": "SearchCategoryPathItem"
-      },
-      "SearchPriceInfo": {
-        "properties": {
-          "amount": {
-            "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-            "title": "Amount"
-          },
-          "currency": {
-            "type": "string",
-            "title": "Currency"
-          },
-          "price_list_id": {
-            "type": "string",
-            "title": "Price List Id"
-          }
-        },
-        "type": "object",
-        "required": [
-          "amount",
-          "currency",
-          "price_list_id"
-        ],
-        "title": "SearchPriceInfo"
       },
       "SearchProductInfo": {
         "properties": {
@@ -7352,17 +8909,90 @@
         ],
         "title": "StyleTemplate"
       },
-      "SuBomItem": {
+      "SuQuantityComponent": {
         "properties": {
-          "surface": {
+          "code": {
             "type": "string",
             "minLength": 1,
-            "title": "Surface"
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Name"
+          },
+          "component_type": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Component Type"
+          },
+          "faces": {
+            "items": {
+              "$ref": "#/components/schemas/SuQuantityFace"
+            },
+            "type": "array",
+            "title": "Faces"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/SuQuantityPart"
+            },
+            "type": "array",
+            "title": "Parts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "component_type"
+        ],
+        "title": "SuQuantityComponent"
+      },
+      "SuQuantityFace": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Code"
           },
           "material_tag": {
             "type": "string",
             "minLength": 1,
             "title": "Material Tag"
+          },
+          "area_m2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              }
+            ],
+            "title": "Area M2"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "material_tag",
+          "area_m2"
+        ],
+        "title": "SuQuantityFace"
+      },
+      "SuQuantityPart": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Name"
           },
           "quantity": {
             "anyOf": [
@@ -7380,74 +9010,67 @@
             "type": "string",
             "minLength": 1,
             "title": "Unit"
+          },
+          "material_tag": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Material Tag"
           }
         },
         "type": "object",
         "required": [
-          "surface",
-          "material_tag",
+          "code",
+          "name",
           "quantity",
-          "unit"
+          "unit",
+          "material_tag"
         ],
-        "title": "SuBomItem"
+        "title": "SuQuantityPart"
       },
-      "SuIngestPayload": {
+      "SuQuantityPayload": {
         "properties": {
+          "protocol_version": {
+            "type": "integer",
+            "title": "Protocol Version"
+          },
           "idempotency_key": {
             "type": "string",
             "minLength": 1,
             "title": "Idempotency Key"
           },
-          "protocol_version": {
-            "type": "string",
-            "minLength": 1,
-            "title": "Protocol Version"
-          },
           "project": {
-            "$ref": "#/components/schemas/SuProject"
+            "$ref": "#/components/schemas/SuQuantityProject"
           },
-          "plugin_meta": {
-            "$ref": "#/components/schemas/SuPluginMeta"
+          "model_key": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Model Key"
           },
-          "scenes": {
+          "source_version": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Source Version"
+          },
+          "components": {
             "items": {
-              "$ref": "#/components/schemas/SuScene"
+              "$ref": "#/components/schemas/SuQuantityComponent"
             },
             "type": "array",
-            "title": "Scenes"
+            "title": "Components"
           }
         },
         "type": "object",
         "required": [
-          "idempotency_key",
           "protocol_version",
+          "idempotency_key",
           "project",
-          "plugin_meta",
-          "scenes"
+          "model_key",
+          "source_version",
+          "components"
         ],
-        "title": "SuIngestPayload"
+        "title": "SuQuantityPayload"
       },
-      "SuPluginMeta": {
-        "properties": {
-          "su_version": {
-            "type": "string",
-            "minLength": 1,
-            "title": "Su Version"
-          },
-          "plugin_version": {
-            "type": "string",
-            "minLength": 1,
-            "title": "Plugin Version"
-          }
-        },
-        "type": "object",
-        "required": [
-          "su_version",
-          "plugin_version"
-        ],
-        "title": "SuPluginMeta"
-      },
-      "SuProject": {
+      "SuQuantityProject": {
         "properties": {
           "code": {
             "type": "string",
@@ -7458,71 +9081,14 @@
             "type": "string",
             "minLength": 1,
             "title": "Name"
-          },
-          "client_name": {
-            "type": "string",
-            "minLength": 1,
-            "title": "Client Name"
-          },
-          "address": {
-            "type": "string",
-            "minLength": 1,
-            "title": "Address"
           }
         },
         "type": "object",
         "required": [
           "code",
-          "name",
-          "client_name",
-          "address"
+          "name"
         ],
-        "title": "SuProject"
-      },
-      "SuScene": {
-        "properties": {
-          "code": {
-            "type": "string",
-            "minLength": 1,
-            "title": "Code"
-          },
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "title": "Name"
-          },
-          "area_m2": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
-              }
-            ],
-            "title": "Area M2"
-          },
-          "sort_order": {
-            "type": "integer",
-            "title": "Sort Order",
-            "default": 0
-          },
-          "bom": {
-            "items": {
-              "$ref": "#/components/schemas/SuBomItem"
-            },
-            "type": "array",
-            "title": "Bom"
-          }
-        },
-        "type": "object",
-        "required": [
-          "code",
-          "name",
-          "area_m2"
-        ],
-        "title": "SuScene"
+        "title": "SuQuantityProject"
       },
       "SubmitConsultLeadResponse": {
         "properties": {
@@ -7705,6 +9271,352 @@
         ],
         "title": "TokenSubject"
       },
+      "UpdateAdminAiProviderConfigRequest": {
+        "properties": {
+          "ai_render_provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Render Provider"
+          },
+          "openai_base_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openai Base Url"
+          },
+          "openai_image_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openai Image Model"
+          },
+          "openai_image_size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openai Image Size"
+          },
+          "openai_image_quality": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openai Image Quality"
+          },
+          "openai_image_output_format": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openai Image Output Format"
+          },
+          "openai_request_timeout_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openai Request Timeout Seconds"
+          },
+          "api_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          },
+          "wanxiang_endpoint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wanxiang Endpoint"
+          },
+          "wanxiang_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wanxiang Model"
+          },
+          "wanxiang_image_size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wanxiang Image Size"
+          },
+          "wanxiang_request_timeout_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wanxiang Request Timeout Seconds"
+          },
+          "wanxiang_api_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wanxiang Api Key"
+          }
+        },
+        "type": "object",
+        "title": "UpdateAdminAiProviderConfigRequest"
+      },
+      "UpdateAdminFeatureFlagsConfigRequest": {
+        "properties": {
+          "consult_lead_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consult Lead Enabled"
+          },
+          "render_retry_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Render Retry Enabled"
+          },
+          "wechat_subscribe_message_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wechat Subscribe Message Enabled"
+          }
+        },
+        "type": "object",
+        "title": "UpdateAdminFeatureFlagsConfigRequest"
+      },
+      "UpdateAdminKujialeConfigRequest": {
+        "properties": {
+          "kujiale_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kujiale Mode"
+          },
+          "app_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Key"
+          },
+          "app_secret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Secret"
+          }
+        },
+        "type": "object",
+        "title": "UpdateAdminKujialeConfigRequest"
+      },
+      "UpdateAdminQuotaConfigRequest": {
+        "properties": {
+          "daily_free_quota": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Free Quota"
+          }
+        },
+        "type": "object",
+        "title": "UpdateAdminQuotaConfigRequest"
+      },
+      "UpdateAdminRenderingConfigRequest": {
+        "properties": {
+          "render_job_expire_after_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Render Job Expire After Minutes"
+          },
+          "render_job_expiry_check_interval_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Render Job Expiry Check Interval Seconds"
+          }
+        },
+        "type": "object",
+        "title": "UpdateAdminRenderingConfigRequest"
+      },
+      "UpdateAdminWechatConfigRequest": {
+        "properties": {
+          "wechat_app_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wechat App Id"
+          },
+          "wechat_app_secret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wechat App Secret"
+          },
+          "wechat_subscribe_template_render_done": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wechat Subscribe Template Render Done"
+          }
+        },
+        "type": "object",
+        "title": "UpdateAdminWechatConfigRequest"
+      },
+      "UpdateConsultLeadRequest": {
+        "properties": {
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "new",
+                  "contacted",
+                  "invalid",
+                  "closed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "follow_up_note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Follow Up Note"
+          }
+        },
+        "type": "object",
+        "title": "UpdateConsultLeadRequest"
+      },
       "UpdateMemberRolesRequest": {
         "properties": {
           "role_ids": {
@@ -7775,6 +9687,109 @@
         },
         "type": "object",
         "title": "UpdateRoleRequest"
+      },
+      "UpdateStyleTemplateRequest": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "prompt_config": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Config"
+          }
+        },
+        "type": "object",
+        "title": "UpdateStyleTemplateRequest"
+      },
+      "UserDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "openid": {
+            "type": "string",
+            "title": "Openid"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "phone_bound": {
+            "type": "boolean",
+            "title": "Phone Bound"
+          },
+          "quota": {
+            "$ref": "#/components/schemas/QuotaSummary"
+          },
+          "recent_render_jobs": {
+            "items": {
+              "$ref": "#/components/schemas/RenderJobListItem"
+            },
+            "type": "array",
+            "title": "Recent Render Jobs"
+          },
+          "recent_leads": {
+            "items": {
+              "$ref": "#/components/schemas/ConsultLead"
+            },
+            "type": "array",
+            "title": "Recent Leads"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "openid",
+          "phone_bound",
+          "quota"
+        ],
+        "title": "UserDetail"
       },
       "ValidationError": {
         "properties": {
