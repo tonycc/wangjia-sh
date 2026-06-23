@@ -34,10 +34,10 @@ describe("QuantityList", () => {
     await flushPromises();
 
     expect(wrapper.text()).toContain("查看详情");
-    expect(wrapper.get('[data-action="material-matching"]').exists()).toBe(true);
-    expect(wrapper.get('[data-action="versions"]').exists()).toBe(true);
-    expect(wrapper.get('[data-action="exports"]').exists()).toBe(true);
-    expect(wrapper.get('[data-action="sync-failures"]').exists()).toBe(true);
+    expect(wrapper.find('[data-action="material-matching"]').exists()).toBe(true);
+    expect(wrapper.find('[data-action="versions"]').exists()).toBe(true);
+    expect(wrapper.find('[data-action="exports"]').exists()).toBe(true);
+    expect(wrapper.find('[data-action="sync-failures"]').exists()).toBe(true);
 
     await wrapper.get('[data-action="material-matching"]').trigger("click");
     expect(push).toHaveBeenCalledWith("/supply/quantities/quantity-sheet-001/material-matching");
