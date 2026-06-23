@@ -6,7 +6,6 @@ import type {
   QuantityExport,
   QuantityListFilters,
   QuantityOperationVersion,
-  QuantityPart,
   QuantityRepository,
   QuantitySheetDetail,
   QuantitySheetListItem,
