@@ -78,6 +78,30 @@ const router = createRouter({
           meta: { title: "算量单详情", permission: "quantity:read" },
         },
         {
+          path: "quantities/:id/material-matching",
+          component: () => import("./views/quantity/QuantityMaterialMatching.vue"),
+          props: (route) => ({ sheetId: route.params.id }),
+          meta: { title: "物料匹配", permission: "quantity:read" },
+        },
+        {
+          path: "quantities/:id/versions",
+          component: () => import("./views/quantity/QuantityVersionManagement.vue"),
+          props: (route) => ({ sheetId: route.params.id }),
+          meta: { title: "版本管理", permission: "quantity:read" },
+        },
+        {
+          path: "quantities/:id/exports",
+          component: () => import("./views/quantity/QuantityExportManagement.vue"),
+          props: (route) => ({ sheetId: route.params.id }),
+          meta: { title: "导出管理", permission: "quantity:read" },
+        },
+        {
+          path: "quantities/:id/sync-failures",
+          component: () => import("./views/quantity/QuantitySyncFailures.vue"),
+          props: (route) => ({ sheetId: route.params.id }),
+          meta: { title: "同步异常", permission: "quantity:read" },
+        },
+        {
           path: "materials/list",
           component: () => import("./views/material/MaterialList.vue"),
           meta: { permission: "material:read" },
