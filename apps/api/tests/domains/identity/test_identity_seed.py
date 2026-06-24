@@ -15,6 +15,7 @@ from app.domains.identity.models import (
 )
 from app.domains.identity.seed import (
     _DEV_ADMIN_EMAIL,
+    _OPS_ADMIN_PERMISSIONS,
     _PERMISSIONS,
     _PLATFORM_ADMIN_PERMISSIONS,
     _TENANT_ADMIN_PERMISSIONS,
@@ -144,6 +145,41 @@ class TestSeed:
             for rp in rps
         }
         assert bound_codes == _TENANT_ADMIN_PERMISSIONS
+
+    def test_existing_ops_admin_receives_newly_seeded_permissions(
+        self, db_session: Session
+    ):
+        seed_identity(db_session)
+        role = db_session.scalar(
+            select(Role).where(Role.code == "ops-admin", Role.tenant_id.is_(None))
+        )
+        assert role is not None
+        quantity_permissions = list(
+            db_session.scalars(
+                select(Permission).where(Permission.code.like("quantity:%"))
+            ).all()
+        )
+        for permission in quantity_permissions:
+            binding = db_session.scalar(
+                select(RolePermission).where(
+                    RolePermission.role_id == role.id,
+                    RolePermission.permission_id == permission.id,
+                )
+            )
+            assert binding is not None
+            db_session.delete(binding)
+        db_session.commit()
+
+        seed_identity(db_session)
+
+        bound_codes = set(
+            db_session.scalars(
+                select(Permission.code)
+                .join(RolePermission, RolePermission.permission_id == Permission.id)
+                .where(RolePermission.role_id == role.id)
+            ).all()
+        )
+        assert bound_codes == _OPS_ADMIN_PERMISSIONS
 
     def test_creates_supply_module_access(self, db_session: Session):
         seed_identity(db_session)

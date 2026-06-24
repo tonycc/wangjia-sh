@@ -216,6 +216,17 @@ def _seed_roles(db_session: Session) -> None:
         db_session.flush()
         _bind_role_permissions(db_session, role.id, _OPS_ADMIN_PERMISSIONS)
 
+    for role_code, permission_codes in {
+        "platform-admin": _PLATFORM_ADMIN_PERMISSIONS,
+        "tenant-admin": _TENANT_ADMIN_PERMISSIONS,
+        "ops-admin": _OPS_ADMIN_PERMISSIONS,
+    }.items():
+        role = db_session.scalar(
+            select(Role).where(Role.code == role_code, Role.tenant_id.is_(None))
+        )
+        if role is not None:
+            _bind_role_permissions(db_session, role.id, permission_codes)
+
 
 def _bind_role_permissions(
     db_session: Session, role_id: str, permission_codes: set[str]
