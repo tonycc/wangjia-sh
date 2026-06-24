@@ -1,8 +1,10 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.logging import log_event
 from app.core.runtime_config import get_effective_config
 from app.core.security import get_current_user_id
@@ -78,3 +80,26 @@ def bind_wechat_phone(
         return service.bind_wechat_phone(current_user_id, identity.phone)
     except UserNotFoundError as error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
+
+
+class DevLoginRequest(BaseModel):
+    openid: str = Field(default="dev-test-user", min_length=1)
+    phone: str | None = Field(default="13800000000")
+
+
+@router.post("/api/v1/auth/dev-login", response_model=AuthSession)
+def dev_login(
+    request: DevLoginRequest,
+    service: Annotated[UserService, Depends(get_user_service)],
+) -> AuthSession:
+    if get_settings().environment != "local":
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    session = service.wechat_login(request.openid)
+    if request.phone and not session.phone_bound:
+        service.bind_wechat_phone(session.user_id, request.phone)
+        session = AuthSession(
+            user_id=session.user_id,
+            session_token=session.session_token,
+            phone_bound=True,
+        )
+    return session

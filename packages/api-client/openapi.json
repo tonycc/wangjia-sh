@@ -1194,6 +1194,47 @@
         }
       }
     },
+    "/api/v1/auth/dev-login": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Dev Login",
+        "operationId": "dev_login_api_v1_auth_dev_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DevLoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSession"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/quotas/me/today": {
       "get": {
         "tags": [
@@ -6600,6 +6641,30 @@
           "status"
         ],
         "title": "DetailProductInfo"
+      },
+      "DevLoginRequest": {
+        "properties": {
+          "openid": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Openid",
+            "default": "dev-test-user"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone",
+            "default": "13800000000"
+          }
+        },
+        "type": "object",
+        "title": "DevLoginRequest"
       },
       "FloorPlanSearchResult": {
         "properties": {
