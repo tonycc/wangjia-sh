@@ -1,0 +1,104 @@
+<view class="home-page">
+  <!-- Immersive Hero Banner -->
+  <view class="hero" style="padding-top: {{statusBarHeight}}px;">
+    <view class="hero-bg"></view>
+    <view class="hero-stripes"></view>
+    <view class="hero-scrim-top"></view>
+    <view class="hero-scrim-bot"></view>
+
+    <!-- Brand row (on image, white) -->
+    <view class="brand-row">
+      <view class="brand-logo">Z</view>
+      <text class="brand-name">正煜智能 · 焕屋 AI</text>
+      <view class="brand-bell">
+        <view class="ico-bell"></view>
+      </view>
+    </view>
+
+    <text class="hero-placeholder">效果图占位 · 待替换</text>
+
+    <!-- Content (bottom-left, white on image) -->
+    <view class="hero-content">
+      <text class="hero-mono">AI · 30 秒出图</text>
+      <text class="hero-title">整屋设计</text>
+      <text class="hero-sub">一键生成 3D 装修效果图</text>
+      <button class="hero-cta" bindtap="handleGenerate">
+        <view class="cta-play"></view>
+        <text>去生成</text>
+      </button>
+    </view>
+  </view>
+
+  <!-- Content Sheet -->
+  <view class="sheet">
+    <!-- Quick Actions (no card wrapper) -->
+    <view class="actions-row">
+      <view class="action-item" data-key="floorplan" bindtap="handleActionTap">
+        <view class="action-icon">
+          <view class="ico-cam"></view>
+        </view>
+        <text class="action-label">户型出图</text>
+      </view>
+      <view class="action-item" data-key="measure" bindtap="handleActionTap">
+        <view class="action-icon">
+          <view class="ico-pin"></view>
+        </view>
+        <text class="action-label">免费量房</text>
+      </view>
+      <view class="action-item" data-key="checklist" bindtap="handleActionTap">
+        <view class="action-icon">
+          <view class="ico-list"></view>
+        </view>
+        <text class="action-label">装修清单</text>
+      </view>
+      <view class="action-item" data-key="smart" bindtap="handleActionTap">
+        <view class="action-icon">
+          <view class="ico-smarthome"></view>
+        </view>
+        <text class="action-label">智能家居</text>
+      </view>
+    </view>
+
+    <!-- Section Header -->
+    <view class="section-head">
+      <view class="section-bar"></view>
+      <text class="section-label">热门案例</text>
+      <text class="section-more" bindtap="handleViewMore">查看更多 ›</text>
+    </view>
+
+    <!-- Immersive Case Cards -->
+    <view class="case-list">
+      <view
+        wx:for="{{cases}}"
+        wx:key="id"
+        class="case-card"
+        data-id="{{item.id}}"
+        bindtap="handleCaseTap"
+      >
+        <image class="case-bg" src="{{item.cover}}" mode="aspectFill" />
+        <view class="case-scrim"></view>
+
+        <view class="case-top">
+          <view class="case-top-left">
+            <view class="case-style-tag">{{item.style}}</view>
+            <view class="case-area-tag">{{item.area}}</view>
+          </view>
+          <view class="case-likes-pill">
+            <view class="likes-heart-sm"></view>
+            <text>{{item.likes}}</text>
+          </view>
+        </view>
+
+        <view class="case-bot">
+          <view class="case-bot-left">
+            <text class="case-title">{{item.title}}</text>
+            <text class="case-mono">AI 效果图 · 待替换</text>
+          </view>
+          <text class="case-price">{{item.price}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <bottom-tab active="home" />
+</view>

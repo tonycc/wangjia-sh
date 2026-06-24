@@ -233,6 +233,20 @@ export async function wechatLogin(code: string): Promise<AuthSession> {
   return session;
 }
 
+export async function devLogin(
+  openid = "dev-test-user",
+  phone?: string,
+): Promise<AuthSession> {
+  const session = await request<WechatLoginResponse>({
+    body: { openid, ...(phone ? { phone } : {}) },
+    method: "POST",
+    path: "/api/v1/auth/dev-login",
+  });
+
+  saveSession(session);
+  return session;
+}
+
 export function bindWechatPhone(code: string): Promise<BindWechatPhoneResponse> {
   return request<BindWechatPhoneResponse>({
     auth: true,

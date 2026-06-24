@@ -1,14 +1,25 @@
 <view class="bottom-tab">
-  <view class="tab-item {{active === 'home' ? 'tab-item-active' : ''}}" data-key="home" bindtap="handleTap">
-    <image class="tab-icon" src="{{active === 'home' ? '/assets/tabbar/home-active.png' : '/assets/tabbar/home.png'}}" />
+  <view class="tab-item {{active === 'home' ? 'tab-active' : ''}}" data-key="home" bindtap="handleTap">
+    <view class="tab-icon-wrap">
+      <view class="ico-home-roof"></view>
+      <view class="ico-home-body"></view>
+    </view>
     <text>首页</text>
   </view>
-  <view class="tab-item {{active === 'tasks' ? 'tab-item-active' : ''}}" data-key="tasks" bindtap="handleTap">
-    <image class="tab-icon" src="{{active === 'tasks' ? '/assets/tabbar/tasks-active.png' : '/assets/tabbar/tasks.png'}}" />
-    <text>任务</text>
+  <view class="tab-item {{active === 'designs' ? 'tab-active' : ''}}" data-key="designs" bindtap="handleTap">
+    <view class="tab-icon-wrap ico-grid">
+      <view class="grid-dot"></view>
+      <view class="grid-dot"></view>
+      <view class="grid-dot"></view>
+      <view class="grid-dot"></view>
+    </view>
+    <text>我的设计</text>
   </view>
-  <view class="tab-item {{active === 'profile' ? 'tab-item-active' : ''}}" data-key="profile" bindtap="handleTap">
-    <image class="tab-icon" src="{{active === 'profile' ? '/assets/tabbar/profile-active.png' : '/assets/tabbar/profile.png'}}" />
+  <view class="tab-item {{active === 'profile' ? 'tab-active' : ''}}" data-key="profile" bindtap="handleTap">
+    <view class="tab-icon-wrap">
+      <view class="ico-user-head"></view>
+      <view class="ico-user-body"></view>
+    </view>
     <text>我的</text>
   </view>
 </view>

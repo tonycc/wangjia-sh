@@ -1,19 +1,24 @@
 import { clearSession, getSession, type AuthSession } from "../../services/api";
 import { guardProtectedPage } from "../../services/session";
 
-function getAccountMark(session: AuthSession | null): string {
-  if (!session?.user_id) {
-    return "未登录";
-  }
+function getAvatarLetter(session: AuthSession | null): string {
+  return session?.user_id ? "林" : "?";
+}
 
-  return `账号尾号 ${session.user_id.slice(-4)}`;
+function getUserName(session: AuthSession | null): string {
+  return session?.user_id ? "林女士" : "未登录";
 }
 
 Page({
   data: {
-    accountMark: "未登录",
-    accountStatus: "未登录",
-    phoneStatus: "未绑定",
+    appointmentCount: 3,
+    avatarLetter: "?",
+    designCount: 12,
+    favoriteCount: 8,
+    phoneVerified: false,
+    remainingQuota: 8,
+    statusBarHeight: 44,
+    userName: "未登录",
   },
 
   onLoad() {
@@ -21,6 +26,8 @@ Page({
       return;
     }
 
+    const { statusBarHeight } = wx.getWindowInfo();
+    this.setData({ statusBarHeight });
     this.refreshSessionView();
   },
 
@@ -45,20 +52,24 @@ Page({
     }
   },
 
-  handleGoHome() {
-    wx.reLaunch({ url: "/pages/plan-search/index" });
+  handleUpgrade() {
+    wx.showToast({ title: "会员功能开发中", icon: "none" });
   },
 
-  handleGoTasks() {
+  handleGoDesigns() {
     wx.reLaunch({ url: "/pages/task-list/index" });
   },
 
-  handleOpenAgreement() {
-    wx.navigateTo({ url: "/pages/user-agreement/index" });
+  handleGoFavorites() {
+    wx.showToast({ title: "收藏功能开发中", icon: "none" });
   },
 
-  handleOpenPrivacyPolicy() {
-    wx.navigateTo({ url: "/pages/privacy-policy/index" });
+  handleGoAppointments() {
+    wx.showToast({ title: "预约记录开发中", icon: "none" });
+  },
+
+  handleGoQuotes() {
+    wx.showToast({ title: "报价单开发中", icon: "none" });
   },
 
   handleLogout() {
@@ -70,9 +81,9 @@ Page({
     const session = getSession();
 
     this.setData({
-      accountMark: getAccountMark(session),
-      accountStatus: session ? "已登录" : "未登录",
-      phoneStatus: session?.phone_bound ? "已验证" : "未绑定",
+      avatarLetter: getAvatarLetter(session),
+      phoneVerified: Boolean(session?.phone_bound),
+      userName: getUserName(session),
     });
   },
 });

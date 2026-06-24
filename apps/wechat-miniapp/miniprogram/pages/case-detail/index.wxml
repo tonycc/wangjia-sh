@@ -1,0 +1,80 @@
+<view class="result-page">
+  <!-- Immersive Hero -->
+  <view class="hero-wrap" style="padding-top: {{statusBarHeight}}px;">
+    <image
+      wx:if="{{heroMode === 'image'}}"
+      class="hero-img"
+      src="{{heroImage}}"
+      mode="aspectFill"
+    />
+    <view wx:else class="hero-ph">
+      <view class="ph-icon"></view>
+      <text class="ph-title">{{placeholderTitle}}</text>
+      <text class="ph-sub">{{placeholderSub}}</text>
+    </view>
+
+    <!-- Nav overlay -->
+    <view class="nav-overlay" style="top: {{statusBarHeight}}px;">
+      <view class="nav-circle" bindtap="handleBack">
+        <view class="nav-arrow"></view>
+      </view>
+      <view class="nav-right">
+        <view class="nav-circle" bindtap="handleToggleFavorite">
+          <text class="nav-fav {{isFavorited ? 'nav-fav-active' : ''}}">{{isFavorited ? '♥' : '♡'}}</text>
+        </view>
+        <button class="nav-circle nav-share-circle" open-type="share">
+          <view class="nav-share-ico"></view>
+        </button>
+      </view>
+    </view>
+
+    <!-- Tag row -->
+    <view class="tag-row" style="top: {{statusBarHeight + 56}}px;">
+      <view class="tag-dark">效果图 · 待替换</view>
+      <view class="tag-toggle {{showFloorplan ? 'tag-toggle-on' : ''}}" bindtap="handleToggleFloorplan">
+        <view class="ico-grid-sm"></view>
+        <text>原始户型图</text>
+      </view>
+    </view>
+
+    <!-- Carousel arrows -->
+    <view wx:if="{{rooms.length > 1}}" class="carousel-arrow arrow-prev" bindtap="handlePrev">
+      <view class="chev chev-left"></view>
+    </view>
+    <view wx:if="{{rooms.length > 1}}" class="carousel-arrow arrow-next" bindtap="handleNext">
+      <view class="chev chev-right"></view>
+    </view>
+
+    <!-- Bottom info on hero -->
+    <view class="hero-info" wx:if="{{rooms.length > 0}}">
+      <view class="info-left">
+        <text class="room-title">{{activeRoom.roomName}}</text>
+        <text class="room-sub">{{subtitle}}</text>
+      </view>
+      <view class="counter-badge">{{counterText}}</view>
+    </view>
+  </view>
+
+  <!-- Error -->
+  <view wx:if="{{errorMessage}}" class="error-banner">{{errorMessage}}</view>
+
+  <!-- Bottom Room Strip -->
+  <view class="room-strip">
+    <scroll-view class="strip-scroll" scroll-x enhanced show-scrollbar="{{false}}">
+      <view class="strip-track">
+        <view
+          wx:for="{{rooms}}"
+          wx:key="id"
+          class="strip-item"
+          data-index="{{index}}"
+          bindtap="handleSelectIndex"
+        >
+          <view class="strip-thumb {{index === currentIndex ? 'strip-thumb-on' : ''}}">
+            <image class="strip-img" src="{{item.image}}" mode="aspectFill" />
+          </view>
+          <text class="strip-label {{index === currentIndex ? 'strip-label-on' : ''}}">{{item.roomName}}</text>
+        </view>
+      </view>
+    </scroll-view>
+  </view>
+</view>

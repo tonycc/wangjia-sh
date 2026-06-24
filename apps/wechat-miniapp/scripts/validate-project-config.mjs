@@ -25,6 +25,7 @@ const hasRuntimeDependencies = existsSync(path.join(projectRoot, "package.json")
   Object.keys(JSON.parse(readFileSync(path.join(projectRoot, "package.json"), "utf8")).dependencies ?? {}).length > 0;
 const errors = [];
 const expectedPages = [
+  "pages/home/index",
   "pages/login/index",
   "pages/user-agreement/index",
   "pages/privacy-policy/index",
@@ -35,6 +36,7 @@ const expectedPages = [
   "pages/layout-confirm/index",
   "pages/render-wait/index",
   "pages/render-result/index",
+  "pages/case-detail/index",
   "pages/task-list/index",
   "pages/task-detail/index",
   "pages/profile/index",
@@ -49,12 +51,14 @@ const publicPages = [
   "pages/profile/index",
 ];
 const protectedPages = [
+  "pages/home/index",
   "pages/plan-search/index",
   "pages/floorplan-confirm/index",
   "pages/style-select/index",
   "pages/layout-confirm/index",
   "pages/render-wait/index",
   "pages/render-result/index",
+  "pages/case-detail/index",
   "pages/lead-submit/index",
   "pages/lead-success/index",
   "pages/task-list/index",
@@ -70,6 +74,7 @@ const releaseChecklistPath = path.join(
   "docs/runbooks/wechat-miniapp-release-checklist.md",
 );
 const bottomTabPages = [
+  "pages/home/index",
   "pages/plan-search/index",
   "pages/floorplan-confirm/index",
   "pages/style-select/index",

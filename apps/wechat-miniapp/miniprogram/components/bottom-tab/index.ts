@@ -1,9 +1,9 @@
-type TabKey = "home" | "tasks" | "profile";
+type TabKey = "home" | "designs" | "profile";
 
 const TAB_URLS: Record<TabKey, string> = {
-  home: "/pages/plan-search/index",
+  home: "/pages/home/index",
+  designs: "/pages/task-list/index",
   profile: "/pages/profile/index",
-  tasks: "/pages/task-list/index",
 };
 
 Component({

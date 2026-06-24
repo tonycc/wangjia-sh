@@ -1,4 +1,4 @@
 {
   "enablePullDownRefresh": true,
-  "navigationBarTitleText": "渲染结果"
+  "navigationStyle": "custom"
 }

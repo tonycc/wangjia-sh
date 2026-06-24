@@ -1,4 +1,5 @@
 import {
+  devLogin,
   getErrorMessage,
   wechatLogin,
   type AuthSession,
@@ -56,8 +57,15 @@ Page({
     });
 
     try {
-      const code = await wxLogin();
-      const session: AuthSession = await wechatLogin(code);
+      const isDev = wx.getAccountInfoSync().miniProgram.envVersion === "develop";
+      let session: AuthSession;
+
+      if (isDev) {
+        session = await devLogin();
+      } else {
+        const code = await wxLogin();
+        session = await wechatLogin(code);
+      }
 
       if (session.phone_bound) {
         wx.reLaunch({ url: "/pages/plan-search/index" });

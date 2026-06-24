@@ -25,7 +25,7 @@ const requiredGlobalClasses = [
 const requiredPageSnippets = {
   "miniprogram/components/bottom-tab/index.wxml": [
     "首页",
-    "任务",
+    "我的设计",
     "我的",
   ],
   "miniprogram/pages/lead-submit/index.wxml": [
@@ -58,12 +58,12 @@ const requiredPageSnippets = {
     "确认并继续",
   ],
   "miniprogram/pages/profile/index.wxml": [
-    "我的",
-    "账号状态",
-    "手机号",
-    "退出登录",
-    "用户协议",
-    "隐私政策",
+    "个人中心",
+    "AI 生成额度",
+    "我的设计方案",
+    "我的收藏",
+    "预约记录",
+    "我的报价单",
   ],
   "miniprogram/pages/plan-search/index.wxml": [
     "筛选户型",
@@ -85,18 +85,12 @@ const requiredPageSnippets = {
     'wx:if="{{showRoomNamePanel}}"',
   ],
   "miniprogram/pages/render-result/index.wxml": [
-    "全部空间渲染完成",
-    "部分空间渲染成功",
-    "生成失败",
-    "任务仍在生成",
-    "result-hero",
-    "space-tabs",
-    "本次方案概览",
-    "bottom-action-bar",
-    "咨询设计师，优化方案",
-    "分享",
-    "重做",
-    "返回首页",
+    "hero-wrap",
+    "tag-row",
+    "AI 效果图 · 待替换",
+    "我的户型图",
+    "重新生成",
+    "room-strip",
     "<bottom-tab",
   ],
   "miniprogram/pages/render-wait/index.wxml": [

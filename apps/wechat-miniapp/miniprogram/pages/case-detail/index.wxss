@@ -1,0 +1,13 @@
+@import "../render-result/index.wxss";
+
+/* Case detail reuses the result viewer style; only the counter badge differs */
+.counter-badge {
+  flex-shrink: 0;
+  padding: 10rpx 24rpx;
+  background: rgba(255, 255, 255, 0.88);
+  border-radius: 28rpx;
+  box-shadow: 0 6rpx 18rpx -8rpx rgba(0, 0, 0, 0.3);
+  color: #2C2620;
+  font-size: 24rpx;
+  font-weight: 700;
+}

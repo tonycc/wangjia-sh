@@ -1,97 +1,372 @@
 .profile-page {
-  background: #fbfaf7;
+  min-height: 100vh;
+  background: #F7F3EC;
+  padding-bottom: calc(140rpx + env(safe-area-inset-bottom));
 }
 
-.profile-hero {
-  display: flex;
-  align-items: center;
-  padding: 16rpx 4rpx 28rpx;
+/* ── Header ── */
+.profile-header {
+  position: relative;
+  background: linear-gradient(180deg, #F1E9DA 0%, #F5EFE2 50%, #F7F3EC 100%);
+  padding: 0 40rpx 42rpx;
+  overflow: hidden;
 }
 
-.avatar-mark {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 108rpx;
-  height: 108rpx;
-  margin-right: 22rpx;
-  background: #e3c8ad;
-  border: 8rpx solid #ffffff;
+.header-glow {
+  position: absolute;
+  top: -40rpx;
+  right: -60rpx;
+  width: 260rpx;
+  height: 260rpx;
+  background: radial-gradient(circle, rgba(194, 96, 63, 0.22) 0%, transparent 70%);
   border-radius: 50%;
-  color: #ffffff;
-  font-size: 46rpx;
-  font-weight: 700;
-  box-shadow: 0 16rpx 34rpx rgba(34, 44, 38, 0.1);
 }
 
-.profile-copy {
-  min-width: 0;
-  flex: 1;
-}
-
-.status-card,
-.link-card {
-  padding: 24rpx;
-}
-
-.card-title {
-  color: #18201a;
-  font-size: 27rpx;
-  font-weight: 700;
-}
-
-.status-row,
-.link-row {
+/* ── Title Row ── */
+.title-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 72rpx;
-  border-bottom: 1rpx solid #eeece5;
+  position: relative;
+  z-index: 1;
+  margin-bottom: 28rpx;
 }
 
-.status-row:last-child,
-.link-row:last-child {
-  border-bottom: 0;
+.page-title {
+  color: #26221D;
+  font-family: "Noto Serif SC", "Songti SC", "STSong", serif;
+  font-size: 36rpx;
+  font-weight: 900;
 }
 
-.status-label,
-.link-row {
-  color: #505852;
-  font-size: 24rpx;
-}
-
-.status-value {
-  color: #0f5c45;
-  font-size: 24rpx;
-  font-weight: 700;
-}
-
-.quick-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16rpx;
-  margin: 20rpx 0;
-}
-
-.quick-action {
+.settings-btn {
+  width: 56rpx;
+  height: 56rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 82rpx;
-  background: #0f5c45;
-  color: #ffffff;
-  border-radius: 41rpx;
-  font-size: 26rpx;
-  font-weight: 700;
-  line-height: 1;
 }
 
-.link-arrow {
-  color: #a0a69f;
+.ico-gear {
+  position: relative;
+  width: 26rpx;
+  height: 26rpx;
+  border: 3rpx solid #857F76;
+  border-radius: 50%;
+}
+
+.ico-gear::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 8rpx;
+  height: 8rpx;
+  background: #857F76;
+  border-radius: 50%;
+}
+
+.ico-gear::after {
+  content: '';
+  position: absolute;
+  top: -6rpx;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 6rpx;
+  height: 6rpx;
+  background: #857F76;
+  border-radius: 2rpx;
+  box-shadow:
+    0 32rpx 0 0 #857F76,
+    16rpx 0 0 0 #857F76,
+    -16rpx 0 0 0 #857F76,
+    11rpx -11rpx 0 0 #857F76,
+    -11rpx 11rpx 0 0 #857F76,
+    11rpx 11rpx 0 0 #857F76,
+    -11rpx -11rpx 0 0 #857F76;
+}
+
+/* ── User Row ── */
+.user-row {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  position: relative;
+  z-index: 1;
+}
+
+.user-avatar {
+  width: 116rpx;
+  height: 116rpx;
+  background: linear-gradient(135deg, #C2603F, #A8442C);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.avatar-letter {
+  color: #FFFFFF;
+  font-size: 44rpx;
+  font-weight: 700;
+}
+
+.user-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.user-name {
+  display: block;
+  color: #26221D;
+  font-size: 34rpx;
+  font-weight: 700;
+}
+
+.verified-badge {
+  display: inline-flex;
+  margin-top: 8rpx;
+  padding: 4rpx 14rpx;
+  background: #C2603F;
+  border-radius: 20rpx;
+  color: #FFFFFF;
+  font-size: 20rpx;
+  font-weight: 600;
+}
+
+/* ── Sheet ── */
+.sheet {
+  position: relative;
+  margin-top: -28rpx;
+  border-radius: 44rpx 44rpx 0 0;
+  background: #F7F3EC;
+  padding: 28rpx 40rpx 0;
+  z-index: 3;
+}
+
+/* ── Quota Card ── */
+.quota-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24rpx 28rpx;
+  background: rgba(255, 255, 255, 0.65);
+  border: 1rpx solid #EFE7DA;
+  border-radius: 26rpx;
+  margin-bottom: 20rpx;
+}
+
+.quota-left {
+  min-width: 0;
+}
+
+.quota-label {
+  display: block;
+  color: #857F76;
+  font-size: 24rpx;
+}
+
+.quota-value {
+  margin-top: 6rpx;
+  color: #26221D;
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
+.quota-num {
+  color: #C2603F;
+  font-family: "Noto Serif SC", "Songti SC", "STSong", serif;
+  font-size: 36rpx;
+  font-weight: 900;
+}
+
+.quota-btn {
+  height: 64rpx;
+  padding: 0 28rpx;
+  margin: 0;
+  background: linear-gradient(95deg, #C2603F, #A8442C);
+  border-radius: 32rpx;
+  color: #FFFFFF;
+  font-size: 24rpx;
+  font-weight: 700;
+  line-height: 64rpx;
+  border: none;
+  flex-shrink: 0;
+}
+
+.quota-btn::after {
+  border: none;
+}
+
+/* ── Stats Card ── */
+.stats-card {
+  display: flex;
+  align-items: center;
+  padding: 28rpx 0;
+  background: #FFFFFF;
+  border: 1rpx solid #EFE7DA;
+  border-radius: 28rpx;
+  margin-bottom: 20rpx;
+}
+
+.stat-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6rpx;
+}
+
+.stat-num {
+  color: #26221D;
+  font-family: "Noto Serif SC", "Songti SC", "STSong", serif;
+  font-size: 38rpx;
+  font-weight: 900;
+}
+
+.stat-label {
+  color: #857F76;
+  font-size: 22rpx;
+}
+
+.stat-divider {
+  width: 1rpx;
+  height: 56rpx;
+  background: #F4EDE1;
+}
+
+/* ── Menu Card ── */
+.menu-card {
+  padding: 8rpx 0;
+  background: #FFFFFF;
+  border: 1rpx solid #EFE7DA;
+  border-radius: 28rpx;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  padding: 22rpx 28rpx;
+}
+
+.menu-line {
+  height: 1rpx;
+  margin: 0 28rpx;
+  background: #F4EDE1;
+}
+
+.menu-ico-wrap {
+  width: 60rpx;
+  height: 60rpx;
+  background: #F6E8E1;
+  border-radius: 14rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 18rpx;
+  flex-shrink: 0;
+}
+
+.menu-ico {
+  position: relative;
+}
+
+/* Grid icon (designs) */
+.ico-m-grid {
+  width: 10rpx;
+  height: 10rpx;
+  background: #C2603F;
+  border-radius: 2rpx;
+  box-shadow: 14rpx 0 0 0 #C2603F, 0 14rpx 0 0 #C2603F, 14rpx 14rpx 0 0 #C2603F;
+}
+
+/* Heart icon (favorites) */
+.ico-m-heart {
+  width: 22rpx;
+  height: 20rpx;
+}
+
+.ico-m-heart::before,
+.ico-m-heart::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  width: 11rpx;
+  height: 11rpx;
+  background: #C2603F;
+  border-radius: 50% 50% 0 0;
+}
+
+.ico-m-heart::before {
+  left: 0;
+  transform: rotate(-45deg);
+  transform-origin: bottom right;
+}
+
+.ico-m-heart::after {
+  right: 0;
+  transform: rotate(45deg);
+  transform-origin: bottom left;
+}
+
+/* Calendar icon (appointments) */
+.ico-m-cal {
+  width: 22rpx;
+  height: 20rpx;
+  border: 3rpx solid #C2603F;
+  border-radius: 3rpx;
+}
+
+.ico-m-cal::before {
+  content: '';
+  position: absolute;
+  top: 6rpx;
+  left: 3rpx;
+  right: 3rpx;
+  height: 3rpx;
+  background: #C2603F;
+}
+
+/* Document icon (quotes) */
+.ico-m-doc {
+  width: 18rpx;
+  height: 22rpx;
+  border: 3rpx solid #C2603F;
+  border-radius: 3rpx;
+}
+
+.ico-m-doc::before {
+  content: '';
+  position: absolute;
+  top: 6rpx;
+  left: 3rpx;
+  width: 8rpx;
+  height: 3rpx;
+  background: #C2603F;
+}
+
+.ico-m-doc::after {
+  content: '';
+  position: absolute;
+  top: 12rpx;
+  left: 3rpx;
+  width: 12rpx;
+  height: 3rpx;
+  background: #C2603F;
+}
+
+.menu-text {
+  flex: 1;
+  color: #26221D;
+  font-size: 28rpx;
+  font-weight: 500;
+}
+
+.menu-arrow {
+  color: #B3AA9D;
   font-size: 36rpx;
   line-height: 1;
-}
-
-.logout-button {
-  margin-top: 22rpx;
+  flex-shrink: 0;
 }
