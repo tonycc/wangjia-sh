@@ -9,15 +9,12 @@ API_ENV_FILE="$API_DIR/.env"
 
 api_pid=""
 worker_pid=""
-admin_pid=""
 mode="local"
 check_only="false"
 with_minio="auto"
 api_host="${AI_INTERIOR_LOCAL_API_HOST:-${API_HOST:-127.0.0.1}}"
 api_port="${AI_INTERIOR_LOCAL_API_PORT:-${API_PORT:-8001}}"
-admin_port="${AI_INTERIOR_LOCAL_ADMIN_PORT:-${ADMIN_PORT:-5173}}"
 api_base_url="http://${api_host}:${api_port}"
-admin_base_url="http://localhost:${admin_port}"
 
 usage() {
   cat <<'EOF'
@@ -35,12 +32,9 @@ usage() {
 
 启动后:
   API:    http://127.0.0.1:8001
-  管理端: http://localhost:5173/
-  小程序: 用微信开发者工具打开 apps/wechat-miniapp
 
 常用端口覆盖:
   API_PORT=8002 scripts/start-local.sh
-  ADMIN_PORT=5174 scripts/start-local.sh
 EOF
 }
 
@@ -166,7 +160,7 @@ cleanup() {
   local exit_code=$?
   trap - INT TERM EXIT
 
-  if [ -n "$api_pid$worker_pid$admin_pid" ]; then
+  if [ -n "$api_pid$worker_pid" ]; then
     printf "\n正在停止本地服务...\n"
   fi
 
@@ -178,11 +172,7 @@ cleanup() {
     kill "$worker_pid" >/dev/null 2>&1 || true
   fi
 
-  if [ -n "$admin_pid" ] && kill -0 "$admin_pid" >/dev/null 2>&1; then
-    kill "$admin_pid" >/dev/null 2>&1 || true
-  fi
-
-  for pid in "$api_pid" "$worker_pid" "$admin_pid"; do
+  for pid in "$api_pid" "$worker_pid"; do
     if [ -n "$pid" ]; then
       wait "$pid" >/dev/null 2>&1 || true
     fi
@@ -192,11 +182,8 @@ cleanup() {
 
 run_checks() {
   require_command curl
-  require_command npm
   require_command uv
   require_file "$API_DIR/alembic.ini"
-  require_file "$ROOT_DIR/apps/admin-web/package.json"
-  require_file "$ROOT_DIR/apps/wechat-miniapp/project.config.json"
 
   require_command docker
   require_file "$COMPOSE_FILE"
@@ -222,7 +209,7 @@ ${api_base_url} 已被其他服务占用，但它不是当前项目 API。
 处理方式二选一:
   1. 停止占用 ${api_port} 端口的服务后重新运行 scripts/start-local.sh
   2. 使用其他端口启动:
-     API_PORT=8002 ADMIN_PORT=5174 scripts/start-local.sh
+     API_PORT=8002 scripts/start-local.sh
 
 排查占用进程:
   lsof -nP -iTCP:${api_port} -sTCP:LISTEN
@@ -328,10 +315,8 @@ print_ready_message() {
 
 本地服务启动中（模式: ${mode}）:
   API:    ${api_base_url}
-  管理端: ${admin_base_url}/
-  小程序: 用微信开发者工具打开 apps/wechat-miniapp
 
-按 Ctrl+C 停止本脚本启动的 API、worker 和管理端。
+按 Ctrl+C 停止本脚本启动的 API 和 worker。
 EOF
 
   cat <<'EOF'
@@ -377,20 +362,6 @@ fi
 
 start_worker_if_needed
 
-if http_ok "${admin_base_url}/"; then
-  log "管理端已在 ${admin_port} 端口运行，复用现有服务"
-else
-  log "启动管理端"
-  (
-    cd "$ROOT_DIR"
-    if [ -z "${VITE_API_PROXY_TARGET:-}" ] && [ -z "${VITE_API_BASE_URL:-}" ]; then
-      export VITE_API_PROXY_TARGET="$api_base_url"
-    fi
-    npm --workspace apps/admin-web run dev -- --port "$admin_port" --strictPort
-  ) &
-  admin_pid=$!
-fi
-
 print_ready_message
 
 while :; do
@@ -403,12 +374,6 @@ while :; do
   if [ -n "$worker_pid" ] && ! kill -0 "$worker_pid" >/dev/null 2>&1; then
     echo "Celery worker 进程已退出"
     wait "$worker_pid" || true
-    exit 1
-  fi
-
-  if [ -n "$admin_pid" ] && ! kill -0 "$admin_pid" >/dev/null 2>&1; then
-    echo "管理端进程已退出"
-    wait "$admin_pid" || true
     exit 1
   fi
 
