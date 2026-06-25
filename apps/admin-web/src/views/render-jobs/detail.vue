@@ -6,7 +6,6 @@
       <div class="content-panel">
         <div class="panel-toolbar">
           <div class="panel-title">基础信息</div>
-          <el-button @click="goBack">返回列表</el-button>
         </div>
         <el-descriptions :column="1" border>
           <el-descriptions-item label="任务 ID">
@@ -193,7 +192,7 @@
 <script setup lang="ts">
 import { ElMessage } from "element-plus";
 import { computed, onMounted, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { useRoute } from "vue-router";
 
 import {
   getAdminRenderJob,
@@ -208,7 +207,6 @@ import {
 import StructurePreview from "./structure-preview.vue";
 
 const route = useRoute();
-const router = useRouter();
 const jobId = route.params.id as string;
 const job = ref<RenderJob | null>(null);
 const errorMessage = ref("");
@@ -301,10 +299,6 @@ function getSceneStatusType(status: RenderSceneStatus): "danger" | "info" | "pri
     return "primary";
   }
   return "info";
-}
-
-function goBack(): void {
-  void router.push("/supply/admin/render-jobs");
 }
 
 function isPreviewableImage(imageUrl: string): boolean {

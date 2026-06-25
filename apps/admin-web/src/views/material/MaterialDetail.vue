@@ -1,21 +1,16 @@
 <script setup lang="ts">
 import { onMounted } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { useRoute } from "vue-router";
 import { useMaterialStore } from "../../stores/material";
 import { getErrorMessage } from "../../api/client";
 
 const route = useRoute();
-const router = useRouter();
 const store = useMaterialStore();
 
 const skuId = route.params.id as string;
 
 function categoryPathText(paths: { name: string }[]): string {
   return paths.map((p) => p.name).join(" / ") || "-";
-}
-
-function goBack() {
-  router.push("/supply/materials/list");
 }
 
 onMounted(async () => {
@@ -124,10 +119,6 @@ onMounted(async () => {
         <p class="muted">未找到该 SKU 信息</p>
       </div>
     </div>
-
-    <div class="back-wrap">
-      <el-button @click="goBack">返回材料列表</el-button>
-    </div>
   </div>
 </template>
 
@@ -157,8 +148,5 @@ onMounted(async () => {
 .category-path {
   font-size: 14px;
   color: #202722;
-}
-.back-wrap {
-  margin-top: 8px;
 }
 </style>

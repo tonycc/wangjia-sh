@@ -28,11 +28,6 @@ onMounted(search);
 
 <template>
   <div class="ops-page quantity-list-page">
-    <div>
-      <h1 class="page-title">算量单列表</h1>
-      <p class="page-subtitle">查看 SU 同步的项目模型、运营版本与材料匹配进度。</p>
-    </div>
-
     <section class="content-panel">
       <div class="filter-bar">
         <el-input

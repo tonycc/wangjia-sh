@@ -28,7 +28,7 @@ describe("quantity operation pages", () => {
     const wrapper = mountPage(QuantityMaterialMatching);
     await flushPromises();
 
-    expect(wrapper.text()).toContain("返回详情");
+    expect(wrapper.text()).toContain("物料匹配");
     expect(wrapper.findComponent(PartTable).exists()).toBe(true);
     expect(wrapper.findComponent(SkuMappingDialog).exists()).toBe(true);
   });

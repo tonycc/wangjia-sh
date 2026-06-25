@@ -6,7 +6,6 @@
       <div class="content-panel">
         <div class="panel-toolbar">
           <div class="panel-title">基础信息</div>
-          <el-button @click="goBack">返回列表</el-button>
         </div>
         <el-descriptions v-if="user" :column="1" border>
           <el-descriptions-item label="用户 ID">
@@ -117,7 +116,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { useRoute } from "vue-router";
 
 import {
   getAdminUser,
@@ -133,7 +132,6 @@ const userId = route.params.id as string;
 type RecentRenderJob = NonNullable<UserDetail["recent_render_jobs"]>[number];
 type LeadStatus = ConsultLead["status"];
 
-const router = useRouter();
 const user = ref<UserDetail | null>(null);
 const loading = ref(false);
 const errorMessage = ref("");
@@ -202,10 +200,6 @@ function formatDateTime(value: RecentRenderJob["created_at"]): string {
   }
 
   return date.toLocaleString("zh-CN", { hour12: false });
-}
-
-function goBack(): void {
-  void router.push("/supply/admin/users");
 }
 
 async function loadUser(): Promise<void> {

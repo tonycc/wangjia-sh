@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { type Component, computed, ref, markRaw, onMounted, onBeforeUnmount } from "vue";
-import { useRouter, useRoute } from "vue-router";
+import { type RouteLocationNormalizedLoaded, type RouteLocationRaw, useRouter, useRoute } from "vue-router";
 import { useAuthStore } from "../stores/auth";
 import { useIdentityStore } from "../stores/identity";
 import {
@@ -44,6 +44,11 @@ interface MenuItem {
   icon?: Component;
   permission?: string;
   module?: string | string[];
+}
+
+interface HeaderBackConfig {
+  label: string;
+  to: RouteLocationRaw | ((route: RouteLocationNormalizedLoaded) => RouteLocationRaw);
 }
 
 const menuGroups = ref<MenuGroup[]>([
@@ -141,6 +146,14 @@ const username = computed(
 );
 
 const userInitial = computed(() => username.value.charAt(0).toUpperCase());
+const headerBack = computed(() => route.meta.backTo as HeaderBackConfig | undefined);
+
+function goHeaderBack() {
+  const config = headerBack.value;
+  if (!config) return;
+  const target = typeof config.to === "function" ? config.to(route) : config.to;
+  router.push(target);
+}
 
 const userMenuOpen = ref(false);
 function toggleUserMenu() {
@@ -199,8 +212,12 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocClick));
     </el-aside>
 
     <el-container>
-      <el-header class="supply-header" height="56px">
+      <el-header class="supply-header" height="48px">
         <div class="header-left">
+          <button v-if="headerBack" class="header-back-button" @click="goHeaderBack">
+            <span aria-hidden="true">‹</span>
+            {{ headerBack.label }}
+          </button>
           <span class="header-title">{{ route.meta.title || '' }}</span>
         </div>
         <div class="header-right">
@@ -347,18 +364,43 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocClick));
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 28px;
+  padding: 0 20px;
   position: sticky;
   top: 0;
   z-index: 10;
 }
-.header-left { display: flex; align-items: center; gap: 8px; }
+.header-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.header-back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px 0 6px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--color-text-secondary);
+  background: transparent;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-title);
+  cursor: pointer;
+}
+.header-back-button span {
+  font-size: 20px;
+  line-height: 1;
+}
+.header-back-button:hover {
+  color: var(--color-primary);
+  background: var(--color-primary-light);
+}
 .header-title {
-  font-size: var(--font-size-heading);
+  font-size: 18px;
   font-weight: var(--font-weight-heading);
   color: var(--color-text-heading);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.header-right { display: flex; align-items: center; }
+.header-right { display: flex; align-items: center; gap: 14px; }
 
 /* ---- User Menu ---- */
 .header-user-menu { position: relative; }
@@ -455,6 +497,6 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocClick));
 /* ---- Main ---- */
 .supply-main {
   background: var(--color-bg-page);
-  padding: 28px;
+  padding: 10px 14px 18px;
 }
 </style>

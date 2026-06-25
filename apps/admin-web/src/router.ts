@@ -2,6 +2,10 @@ import { createRouter, createWebHistory } from "vue-router";
 import { useAuthStore } from "./stores/auth";
 import { useIdentityStore } from "./stores/identity";
 
+type RouteWithIdParam = { params: { id?: unknown } };
+
+const quantityDetailPath = (route: RouteWithIdParam) => `/supply/quantities/${String(route.params.id || "")}`;
+
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
@@ -64,7 +68,11 @@ const router = createRouter({
           path: "projects/:id",
           component: () => import("./views/projects/ProjectDetail.vue"),
           props: (route) => ({ projectId: route.params.id }),
-          meta: { title: "项目详情", permission: "quantity:read" },
+          meta: {
+            title: "项目详情",
+            permission: "quantity:read",
+            backTo: { label: "返回项目列表", to: "/supply/projects" },
+          },
         },
         {
           path: "quantities",
@@ -75,31 +83,51 @@ const router = createRouter({
           path: "quantities/:id",
           component: () => import("./views/quantity/QuantityDetail.vue"),
           props: (route) => ({ sheetId: route.params.id }),
-          meta: { title: "算量单详情", permission: "quantity:read" },
+          meta: {
+            title: "算量单详情",
+            permission: "quantity:read",
+            backTo: { label: "返回算量列表", to: "/supply/quantities" },
+          },
         },
         {
           path: "quantities/:id/material-matching",
           component: () => import("./views/quantity/QuantityMaterialMatching.vue"),
           props: (route) => ({ sheetId: route.params.id }),
-          meta: { title: "物料匹配", permission: "quantity:read" },
+          meta: {
+            title: "物料匹配",
+            permission: "quantity:read",
+            backTo: { label: "返回算量详情", to: quantityDetailPath },
+          },
         },
         {
           path: "quantities/:id/versions",
           component: () => import("./views/quantity/QuantityVersionManagement.vue"),
           props: (route) => ({ sheetId: route.params.id }),
-          meta: { title: "版本管理", permission: "quantity:read" },
+          meta: {
+            title: "版本管理",
+            permission: "quantity:read",
+            backTo: { label: "返回算量详情", to: quantityDetailPath },
+          },
         },
         {
           path: "quantities/:id/exports",
           component: () => import("./views/quantity/QuantityExportManagement.vue"),
           props: (route) => ({ sheetId: route.params.id }),
-          meta: { title: "导出管理", permission: "quantity:read" },
+          meta: {
+            title: "导出管理",
+            permission: "quantity:read",
+            backTo: { label: "返回算量详情", to: quantityDetailPath },
+          },
         },
         {
           path: "quantities/:id/sync-failures",
           component: () => import("./views/quantity/QuantitySyncFailures.vue"),
           props: (route) => ({ sheetId: route.params.id }),
-          meta: { title: "同步异常", permission: "quantity:read" },
+          meta: {
+            title: "同步异常",
+            permission: "quantity:read",
+            backTo: { label: "返回算量详情", to: quantityDetailPath },
+          },
         },
         {
           path: "materials/list",
@@ -109,7 +137,11 @@ const router = createRouter({
         {
           path: "materials/detail/:id",
           component: () => import("./views/material/MaterialDetail.vue"),
-          meta: { permission: "material:read" },
+          meta: {
+            title: "材料详情",
+            permission: "material:read",
+            backTo: { label: "返回材料列表", to: "/supply/materials/list" },
+          },
         },
         {
           path: "materials/categories",
@@ -145,7 +177,11 @@ const router = createRouter({
           path: "admin/render-jobs/:id",
           component: () => import("./views/render-jobs/detail.vue"),
           props: (route) => ({ jobId: route.params.id }),
-          meta: { title: "任务详情", permission: "admin:read" },
+          meta: {
+            title: "任务详情",
+            permission: "admin:read",
+            backTo: { label: "返回任务列表", to: "/supply/admin/render-jobs" },
+          },
         },
         {
           path: "admin/leads",
@@ -156,7 +192,11 @@ const router = createRouter({
           path: "admin/leads/:id",
           component: () => import("./views/leads/detail.vue"),
           props: (route) => ({ leadId: route.params.id }),
-          meta: { title: "线索详情", permission: "admin:leads:write" },
+          meta: {
+            title: "线索详情",
+            permission: "admin:leads:write",
+            backTo: { label: "返回线索列表", to: "/supply/admin/leads" },
+          },
         },
         {
           path: "admin/users",
@@ -167,7 +207,11 @@ const router = createRouter({
           path: "admin/users/:id",
           component: () => import("./views/users/detail.vue"),
           props: (route) => ({ userId: route.params.id }),
-          meta: { title: "用户详情", permission: "admin:read" },
+          meta: {
+            title: "用户详情",
+            permission: "admin:read",
+            backTo: { label: "返回用户列表", to: "/supply/admin/users" },
+          },
         },
         {
           path: "admin/style-templates",

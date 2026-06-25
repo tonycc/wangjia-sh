@@ -6,7 +6,6 @@
       <div class="content-panel">
         <div class="panel-toolbar">
           <div class="panel-title">基础信息</div>
-          <el-button @click="goBack">返回列表</el-button>
         </div>
         <el-descriptions v-if="lead" :column="1" border>
           <el-descriptions-item label="线索 ID">
@@ -98,7 +97,7 @@
 <script setup lang="ts">
 import { ElMessage } from "element-plus";
 import { computed, onMounted, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { useRoute } from "vue-router";
 
 import {
   getAdminLead,
@@ -110,7 +109,6 @@ import {
 type LeadStatus = ConsultLeadDetail["status"];
 
 const route = useRoute();
-const router = useRouter();
 const leadId = route.params.id as string;
 const lead = ref<ConsultLeadDetail | null>(null);
 const loading = ref(false);
@@ -169,10 +167,6 @@ function resetDraft(): void {
   lead.value = null;
   formStatus.value = "new";
   followUpNote.value = "";
-}
-
-function goBack(): void {
-  void router.push("/supply/admin/leads");
 }
 
 async function loadLead(): Promise<void> {

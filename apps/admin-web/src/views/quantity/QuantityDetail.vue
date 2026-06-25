@@ -1,13 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, watch } from "vue";
-import { useRouter } from "vue-router";
 import { useIdentityStore } from "../../stores/identity";
 import { useQuantityStore } from "../../stores/quantity";
 import FaceTable from "./FaceTable.vue";
 import MaterialSummary from "./MaterialSummary.vue";
 
 const props = defineProps<{ sheetId: string }>();
-const router = useRouter();
 const store = useQuantityStore();
 const identity = useIdentityStore();
 const canReadPrices = computed(() => identity.hasPermission("quantity:price:read"));
@@ -22,10 +20,6 @@ watch(() => props.sheetId, () => void load());
 
 <template>
   <div class="quantity-detail-page">
-    <div class="page-actions">
-      <el-button @click="router.push('/supply/quantities')">返回列表</el-button>
-    </div>
-
     <section v-if="store.currentSheet" class="content-panel">
       <div class="sheet-heading">
         <div>
@@ -33,7 +27,9 @@ watch(() => props.sheetId, () => void load());
           <h2>{{ store.currentSheet.name }}</h2>
           <p class="muted">同步状态：{{ store.currentSheet.status }}</p>
         </div>
-        <div v-if="canReadPrices" class="total">方案总价 <strong>{{ store.currentSheet.total_amount || "--" }}</strong></div>
+        <div class="heading-actions">
+          <div v-if="canReadPrices" class="total">方案总价 <strong>{{ store.currentSheet.total_amount || "--" }}</strong></div>
+        </div>
       </div>
       <div class="version-row">
         <span>模型版本：</span>
@@ -53,15 +49,16 @@ watch(() => props.sheetId, () => void load());
 </template>
 
 <style scoped>
-.quantity-detail-page { display: grid; gap: 18px; }
+.quantity-detail-page { display: grid; gap: 10px; }
 .sheet-heading, .version-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
+.heading-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
 h2, p { margin: 0; }
 .eyebrow, .muted { color: var(--color-text-muted); }
-.total { color: var(--color-text-secondary); }
+.total { color: var(--color-text-secondary); text-align: right; }
 .total strong { display: block; color: var(--color-text-primary); font-size: 22px; }
 .version-row { justify-content: flex-start; flex-wrap: wrap; margin-top: 18px; }
 .version-tag { padding: 4px 8px; border-radius: 4px; color: var(--color-primary); background: var(--color-primary-light); }
-.summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .error { color: #dc2626; }
-@media (max-width: 900px) { .summary-grid { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .sheet-heading { align-items: flex-start; flex-direction: column; } .heading-actions { align-items: flex-start; } .total { text-align: left; } .summary-grid { grid-template-columns: 1fr; } }
 </style>

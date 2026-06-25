@@ -1,23 +1,9 @@
 <script setup lang="ts">
-import { onMounted, computed } from "vue";
-import { useRouter } from "vue-router";
-import { useIdentityStore } from "../../stores/identity";
+import { onMounted } from "vue";
 import { useProjectStore } from "../../stores/project";
 
 const props = defineProps<{ projectId: string }>();
-const router = useRouter();
-const identity = useIdentityStore();
 const store = useProjectStore();
-
-const canWrite = computed(() => identity.hasPermission("quantity:write"));
-
-function goBack() {
-  router.push("/supply/projects");
-}
-
-function editProject() {
-  router.push({ path: "/supply/projects", query: { edit: props.projectId } });
-}
 
 onMounted(() => store.loadProject(props.projectId));
 </script>
@@ -33,11 +19,6 @@ onMounted(() => store.loadProject(props.projectId));
     />
 
     <template v-else-if="store.currentProject">
-      <div class="page-actions">
-        <el-button @click="goBack">返回项目列表</el-button>
-        <el-button v-if="canWrite" type="primary" @click="editProject">编辑项目</el-button>
-      </div>
-
       <div class="content-panel">
         <h3 class="panel-title">项目基础信息</h3>
         <el-descriptions :column="2" border>
@@ -66,7 +47,6 @@ onMounted(() => store.loadProject(props.projectId));
 
 <style scoped>
 .project-detail-page { display: flex; flex-direction: column; gap: 18px; }
-.page-actions { display: flex; justify-content: flex-end; gap: 10px; }
 .panel-title { margin: 0 0 16px; font-size: 16px; color: var(--color-text-heading); }
 .su-guide p { margin: 0 0 8px; color: var(--color-text-secondary); }
 .su-guide .guide-note { margin-bottom: 0; color: var(--color-text-muted); font-size: 13px; }
