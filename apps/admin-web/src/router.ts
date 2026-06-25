@@ -225,7 +225,7 @@ router.beforeEach(async (to) => {
 
   const requiredPermission = to.meta.permission as string | undefined;
   if (requiredPermission && !identity.hasPermission(requiredPermission)) {
-    return "/supply";
+    return "/supply/sessions";
   }
 
   return true;

@@ -6,6 +6,7 @@ import { useAuthStore } from "./auth";
 export const useIdentityStore = defineStore("identity", () => {
   const me = ref<MeResponse | null>(null);
   const loading = ref(false);
+  let latestLoadRequest = 0;
 
   const identityUserId = computed(() => me.value?.identity_user_id ?? null);
   const subjectScope = computed(() => me.value?.subject_scope ?? null);
@@ -40,16 +41,23 @@ export const useIdentityStore = defineStore("identity", () => {
       me.value = null;
       return null;
     }
+    const requestId = ++latestLoadRequest;
     loading.value = true;
     try {
       const resp = await getIdentityMe();
-      me.value = resp;
+      if (requestId === latestLoadRequest) {
+        me.value = resp;
+      }
       return resp;
     } catch {
-      me.value = null;
+      if (requestId === latestLoadRequest) {
+        me.value = null;
+      }
       return null;
     } finally {
-      loading.value = false;
+      if (requestId === latestLoadRequest) {
+        loading.value = false;
+      }
     }
   }
 

@@ -115,7 +115,13 @@ export async function apiRequest<TResponse>(options: ApiRequestOptions): Promise
   const data = await parseResponse(response);
 
   if (!response.ok) {
-    if (response.status === 401 && shouldIncludeAuth && token && onUnauthorized) {
+    if (
+      response.status === 401
+      && shouldIncludeAuth
+      && token
+      && token === getAccessToken()
+      && onUnauthorized
+    ) {
       onUnauthorized();
     }
     throw new ApiClientError(formatApiError(response.status, data), response.status);
