@@ -29,17 +29,17 @@ describe("QuantityList", () => {
     expect(wrapper.text()).toContain("暂无算量单");
   });
 
-  it("opens every quantity workflow from the action column", async () => {
+  it("opens quantity workflows from the action column", async () => {
     const wrapper = mount(QuantityList, { global: { plugins: [ElementPlus] } });
     await flushPromises();
 
     expect(wrapper.text()).toContain("查看详情");
-    expect(wrapper.find('[data-action="material-matching"]').exists()).toBe(true);
+    expect(wrapper.find('[data-action="material-matching"]').exists()).toBe(false);
     expect(wrapper.find('[data-action="versions"]').exists()).toBe(true);
     expect(wrapper.find('[data-action="exports"]').exists()).toBe(true);
     expect(wrapper.find('[data-action="sync-failures"]').exists()).toBe(true);
 
-    await wrapper.get('[data-action="material-matching"]').trigger("click");
-    expect(push).toHaveBeenCalledWith("/supply/quantities/quantity-sheet-001/material-matching");
+    await wrapper.get('[data-action="versions"]').trigger("click");
+    expect(push).toHaveBeenCalledWith("/supply/quantities/quantity-sheet-001/versions");
   });
 });

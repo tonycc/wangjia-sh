@@ -6,6 +6,7 @@ import type {
   QuantityExport,
   QuantityListFilters,
   QuantityOperationVersion,
+  QuantityPart,
   QuantityRepository,
   QuantitySheetDetail,
   QuantitySheetListItem,
@@ -108,6 +109,11 @@ const sampleFailures: Record<string, QuantitySyncFailure[]> = {
   ],
 };
 
+type PartSnapshot = Partial<Pick<
+  QuantityPart,
+  "mapped_sku_id" | "mapped_sku_name" | "notes" | "price_list_name" | "quantity" | "subtotal" | "unit_price"
+>>;
+
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
@@ -129,10 +135,57 @@ function requireSheet(sheets: QuantitySheetDetail[], sheetId: string): QuantityS
   return sheet;
 }
 
+function createInitialSnapshots(sheets: QuantitySheetDetail[]): Record<string, Record<string, PartSnapshot>> {
+  return sheets.reduce<Record<string, Record<string, PartSnapshot>>>((result, sheet) => {
+    for (const operation of sheet.operation_versions) {
+      result[operation.id] = sheet.parts.reduce<Record<string, PartSnapshot>>((parts, part) => {
+        parts[part.id] = {
+          mapped_sku_id: part.mapped_sku_id,
+          mapped_sku_name: part.mapped_sku_name,
+          notes: part.notes,
+          price_list_name: part.price_list_name,
+          quantity: part.quantity,
+          subtotal: part.subtotal,
+          unit_price: part.unit_price,
+        };
+        return parts;
+      }, {});
+    }
+    return result;
+  }, {});
+}
+
+function requireOperation(sheet: QuantitySheetDetail, operationVersionId?: string): QuantityOperationVersion {
+  const operation = operationVersionId
+    ? sheet.operation_versions.find((item) => item.id === operationVersionId)
+    : sheet.operation_versions[0];
+  if (!operation) throw new Error("运营版本不存在");
+  return operation;
+}
+
+function buildSheetDetail(
+  sheet: QuantitySheetDetail,
+  snapshotsByOperation: Record<string, Record<string, PartSnapshot>>,
+  operationVersionId?: string,
+): QuantitySheetDetail {
+  const operation = requireOperation(sheet, operationVersionId);
+  const operationSnapshots = snapshotsByOperation[operation.id] ?? {};
+  const detail = clone(sheet);
+  detail.parts = sheet.parts.map((part) => ({
+    ...clone(part),
+    ...clone(operationSnapshots[part.id] ?? {}),
+  }));
+  detail.total_amount = detail.parts
+    .reduce((total, part) => total + Number(part.subtotal ?? 0), 0)
+    .toFixed(2);
+  return detail;
+}
+
 export function createMockQuantityRepository(): QuantityRepository {
   const sheets = clone(sampleSheets);
   const exportsBySheet = clone(sampleExports);
   const failuresBySheet = clone(sampleFailures);
+  const snapshotsByOperation = createInitialSnapshots(sheets);
   let exportSequence = 3;
   let operationSequence = 3;
 
@@ -147,8 +200,8 @@ export function createMockQuantityRepository(): QuantityRepository {
       return { total: items.length, items };
     },
 
-    async getSheet(sheetId: string) {
-      return clone(requireSheet(sheets, sheetId));
+    async getSheet(sheetId: string, operationVersionId?: string) {
+      return buildSheetDetail(requireSheet(sheets, sheetId), snapshotsByOperation, operationVersionId);
     },
 
     async createOperationVersion(sheetId: string, input: OperationVersionInput) {
@@ -162,32 +215,34 @@ export function createMockQuantityRepository(): QuantityRepository {
         status: "draft",
       };
       operationSequence += 1;
+      snapshotsByOperation[version.id] = input.source_operation_version_id
+        ? clone(snapshotsByOperation[input.source_operation_version_id] ?? {})
+        : {};
       sheet.operation_versions.unshift(version);
       return clone(version);
     },
 
     async updatePart(sheetId: string, operationVersionId: string, partId: string, input: PartUpdateInput) {
       const sheet = requireSheet(sheets, sheetId);
-      if (!sheet.operation_versions.some((item) => item.id === operationVersionId)) {
-        throw new Error("运营版本不存在");
-      }
+      requireOperation(sheet, operationVersionId);
       const part = sheet.parts.find((item) => item.id === partId);
       if (!part) throw new Error("部品不存在");
-      if (input.quantity !== undefined) part.quantity = String(input.quantity);
-      if (input.notes !== undefined) part.notes = input.notes;
+      const operationSnapshots = snapshotsByOperation[operationVersionId] ??= {};
+      const snapshot = operationSnapshots[part.id] ??= { quantity: part.quantity };
+      if (input.quantity !== undefined) snapshot.quantity = String(input.quantity);
+      if (input.notes !== undefined) snapshot.notes = input.notes;
       if (input.sku_id !== undefined) {
         const sku = skuCandidates.find((item) => item.id === input.sku_id);
         if (!sku) throw new Error("SKU 不存在");
-        part.mapped_sku_id = sku.id;
-        part.mapped_sku_name = sku.name;
-        part.unit_price = sku.unitPrice;
-        part.price_list_name = sku.priceListName;
-        part.subtotal = (Number(part.quantity) * Number(sku.unitPrice)).toFixed(2);
+        snapshot.mapped_sku_id = sku.id;
+        snapshot.mapped_sku_name = sku.name;
+        snapshot.unit_price = sku.unitPrice;
+        snapshot.price_list_name = sku.priceListName;
       }
-      sheet.total_amount = sheet.parts
-        .reduce((total, item) => total + Number(item.subtotal ?? 0), 0)
-        .toFixed(2);
-      return clone(part);
+      if (snapshot.unit_price !== undefined) {
+        snapshot.subtotal = (Number(snapshot.quantity ?? part.quantity) * Number(snapshot.unit_price)).toFixed(2);
+      }
+      return clone({ ...part, ...snapshot });
     },
 
     async compareOperations(sheetId: string, leftId: string, rightId: string) {

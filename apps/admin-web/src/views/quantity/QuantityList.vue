@@ -87,11 +87,10 @@ onMounted(search);
           </template>
         </el-table-column>
         <el-table-column label="关联方案" min-width="120">--</el-table-column>
-        <el-table-column label="操作" min-width="320">
+        <el-table-column label="操作" min-width="280">
           <template #default="{ row }">
             <div class="operation-actions">
               <el-button link type="primary" @click="router.push(`/supply/quantities/${row.id}`)">查看详情</el-button>
-              <el-button link type="primary" data-action="material-matching" @click="router.push(`/supply/quantities/${row.id}/material-matching`)">物料匹配</el-button>
               <el-button link type="primary" data-action="versions" @click="router.push(`/supply/quantities/${row.id}/versions`)">版本管理</el-button>
               <el-button link type="primary" data-action="exports" @click="router.push(`/supply/quantities/${row.id}/exports`)">导出管理</el-button>
               <el-button link type="primary" data-action="sync-failures" @click="router.push(`/supply/quantities/${row.id}/sync-failures`)">同步异常</el-button>

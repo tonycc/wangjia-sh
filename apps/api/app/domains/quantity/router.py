@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -177,6 +177,7 @@ def get_quantity_sheet(
     sheet_id: str,
     subject: Annotated[CurrentSubject, Depends(require_permission("quantity:read"))],
     service: Annotated[QuantityService, Depends(get_quantity_service)],
+    operation_version_id: Annotated[str | None, Query()] = None,
 ) -> QuantitySheetDetailResponse:
     try:
         sheet = service.get_sheet(subject.tenant_id, sheet_id)
@@ -186,7 +187,18 @@ def get_quantity_sheet(
         ) from error
     model_versions = service.get_model_versions(subject.tenant_id, sheet.id)
     operation_versions = service.get_operation_versions(subject.tenant_id, sheet.id)
-    active_operation = operation_versions[0] if operation_versions else None
+    if operation_version_id:
+        active_operation = next(
+            (operation for operation in operation_versions if operation.id == operation_version_id),
+            None,
+        )
+        if active_operation is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={"code": "QUANTITY_OPERATION_VERSION_NOT_FOUND"},
+            )
+    else:
+        active_operation = operation_versions[0] if operation_versions else None
     active_operation_id = active_operation.id if active_operation else None
     can_read_price = "quantity:price:read" in subject.permissions
     parts = []

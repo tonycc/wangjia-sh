@@ -29,10 +29,16 @@ export function listQuantitySheets(
   });
 }
 
-export function getQuantitySheet(sheetId: string): Promise<QuantitySheetDetail> {
+export function getQuantitySheet(
+  sheetId: string,
+  operationVersionId?: string,
+): Promise<QuantitySheetDetail> {
   return apiRequest<QuantitySheetDetail>({
     method: "GET",
     path: `/api/v1/supply/quantities/${encodeURIComponent(sheetId)}`,
+    query: {
+      operation_version_id: operationVersionId,
+    },
   });
 }
 

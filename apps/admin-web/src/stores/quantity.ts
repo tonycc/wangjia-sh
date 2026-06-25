@@ -56,11 +56,11 @@ export const useQuantityStore = defineStore("quantity", () => {
     }
   }
 
-  async function loadDetail(sheetId: string, canReadPrices: boolean) {
+  async function loadDetail(sheetId: string, canReadPrices: boolean, operationVersionId?: string) {
     detailLoading.value = true;
     error.value = "";
     try {
-      const response = await quantityRepository.getSheet(sheetId);
+      const response = await quantityRepository.getSheet(sheetId, operationVersionId);
       currentSheet.value = canReadPrices ? response : stripPriceFields(response);
     } catch (reason) {
       currentSheet.value = null;
@@ -88,7 +88,7 @@ export const useQuantityStore = defineStore("quantity", () => {
     canReadPrices: boolean,
   ): Promise<QuantityPart> {
     const part = await quantityRepository.updatePart(sheetId, operationVersionId, partId, input);
-    await loadDetail(sheetId, canReadPrices);
+    await loadDetail(sheetId, canReadPrices, operationVersionId);
     return part;
   }
 

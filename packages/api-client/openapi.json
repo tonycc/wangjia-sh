@@ -3396,6 +3396,22 @@
             }
           },
           {
+            "name": "operation_version_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Operation Version Id"
+            }
+          },
+          {
             "name": "Authorization",
             "in": "header",
             "required": false,

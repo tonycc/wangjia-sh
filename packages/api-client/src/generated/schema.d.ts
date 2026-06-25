@@ -4643,7 +4643,9 @@ export interface operations {
     };
     get_quantity_sheet_api_v1_supply_quantities__sheet_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                operation_version_id?: string | null;
+            };
             header?: {
                 Authorization?: string | null;
             };

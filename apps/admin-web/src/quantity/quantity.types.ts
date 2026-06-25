@@ -31,7 +31,7 @@ export interface QuantitySkuCandidate {
 
 export interface QuantityRepository {
   listSheets(filters?: QuantityListFilters): Promise<QuantitySheetListResponse>;
-  getSheet(sheetId: string): Promise<QuantitySheetDetail>;
+  getSheet(sheetId: string, operationVersionId?: string): Promise<QuantitySheetDetail>;
   createOperationVersion(
     sheetId: string,
     input: OperationVersionInput,

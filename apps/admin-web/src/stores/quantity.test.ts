@@ -58,9 +58,18 @@ describe("quantity store", () => {
 
     await store.loadDetail("quantity-sheet-001", false);
 
-    expect(quantityRepository.getSheet).toHaveBeenCalledWith("quantity-sheet-001");
+    expect(quantityRepository.getSheet).toHaveBeenCalledWith("quantity-sheet-001", undefined);
     expect(store.currentSheet?.parts[0].unit_price).toBeUndefined();
     expect(store.currentSheet?.total_amount).toBeUndefined();
+  });
+
+  it("loads detail for an explicit operation version", async () => {
+    vi.mocked(quantityRepository.getSheet).mockResolvedValue(detailWithPrices);
+    const store = useQuantityStore();
+
+    await store.loadDetail("quantity-sheet-001", true, "operation-v1");
+
+    expect(quantityRepository.getSheet).toHaveBeenCalledWith("quantity-sheet-001", "operation-v1");
   });
 
   it("uses repository actions for write flows and SKU search", async () => {

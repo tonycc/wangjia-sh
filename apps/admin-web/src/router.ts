@@ -5,6 +5,7 @@ import { useIdentityStore } from "./stores/identity";
 type RouteWithIdParam = { params: { id?: unknown } };
 
 const quantityDetailPath = (route: RouteWithIdParam) => `/supply/quantities/${String(route.params.id || "")}`;
+const queryString = (value: unknown) => (typeof value === "string" ? value : undefined);
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -82,7 +83,10 @@ const router = createRouter({
         {
           path: "quantities/:id",
           component: () => import("./views/quantity/QuantityDetail.vue"),
-          props: (route) => ({ sheetId: route.params.id }),
+          props: (route) => ({
+            sheetId: route.params.id,
+            operationVersionId: queryString(route.query.operationVersionId),
+          }),
           meta: {
             title: "算量单详情",
             permission: "quantity:read",
@@ -92,7 +96,10 @@ const router = createRouter({
         {
           path: "quantities/:id/material-matching",
           component: () => import("./views/quantity/QuantityMaterialMatching.vue"),
-          props: (route) => ({ sheetId: route.params.id }),
+          props: (route) => ({
+            sheetId: route.params.id,
+            operationVersionId: queryString(route.query.operationVersionId),
+          }),
           meta: {
             title: "物料匹配",
             permission: "quantity:read",

@@ -133,6 +133,18 @@ def test_tenant_can_list_read_update_and_compare_quantity_operations():
             json={"quantity": 2, "notes": "调整数量"},
         )
         assert updated.status_code == 200
+        original_detail = client.get(
+            f"/api/v1/supply/quantities/{sheet_id}",
+            params={"operation_version_id": operation_id},
+        )
+        copied_detail = client.get(
+            f"/api/v1/supply/quantities/{sheet_id}",
+            params={"operation_version_id": copied.json()["id"]},
+        )
+        assert original_detail.status_code == 200
+        assert copied_detail.status_code == 200
+        assert original_detail.json()["parts"][0]["quantity"] == "1.0000"
+        assert copied_detail.json()["parts"][0]["quantity"] == "2.0000"
 
         comparison = client.get(
             f"/api/v1/supply/quantities/{sheet_id}/compare",

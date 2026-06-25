@@ -29,4 +29,21 @@ describe("QuantityDetail", () => {
     expect(wrapper.findComponent(VersionCompare).exists()).toBe(false);
     expect(wrapper.text()).not.toContain("查看差异");
   });
+
+  it("shows quantity details grouped by component in the workspace table style", async () => {
+    const wrapper = shallowMount(QuantityDetail, { props: { sheetId: "quantity-sheet-001" } });
+    await flushPromises();
+
+    expect(wrapper.find(".quantity-component-table").exists()).toBe(true);
+    expect(wrapper.text()).toContain("按组件查看");
+    expect(wrapper.text()).toContain("名称 / 材质");
+    expect(wrapper.text()).toContain("产品信息");
+    expect(wrapper.text()).toContain("算量标签");
+    expect(wrapper.text()).toContain("面积 (㎡)");
+    expect(wrapper.text()).toContain("件数");
+    expect(wrapper.text()).toContain("组件 component-living");
+    expect(wrapper.text()).toContain("客厅墙面漆");
+    expect(wrapper.text()).toContain("乳胶漆-暖白");
+    expect(wrapper.text()).toContain("橡木餐桌");
+  });
 });
