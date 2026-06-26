@@ -1,19 +1,51 @@
 <view class="screen screen-with-tab plan-page">
-  <view class="search-row soft-card">
-    <view class="city-select" bindtap="handleCityTap">
-      <text class="pin-dot"></text>{{city}}
+  <view class="search-section">
+    <view class="picker-row soft-card">
+      <picker mode="selector" range="{{provinceNames}}" value="{{selectedProvinceIndex}}" bindchange="handleProvinceChange" disabled="{{areasLoading}}">
+        <view class="picker-cell">
+          <text class="pin-dot"></text>
+          <text>{{provinceNames[selectedProvinceIndex] || '选择省份'}}</text>
+          <text class="picker-arrow">▾</text>
+        </view>
+      </picker>
+      <view class="search-divider"></view>
+      <picker mode="selector" range="{{cityNames}}" value="{{selectedCityIndex}}" bindchange="handleCityChange" disabled="{{areasLoading}}">
+        <view class="picker-cell">
+          <text>{{cityNames[selectedCityIndex] || '选择城市'}}</text>
+          <text class="picker-arrow">▾</text>
+        </view>
+      </picker>
     </view>
-    <view class="search-divider"></view>
-    <input
-      class="community-input"
-      value="{{community}}"
-      placeholder="输入小区名"
-      bindinput="handleCommunityInput"
-      bindblur="handleSearch"
-    />
+
+    <view class="community-row soft-card">
+      <input
+        class="community-input"
+        value="{{communityKeyword}}"
+        placeholder="输入小区名搜索"
+        bindinput="handleCommunityInput"
+        bindconfirm="handleCommunitySearch"
+      />
+      <view class="search-btn" bindtap="handleCommunitySearch">
+        <text wx:if="{{communitySearchLoading}}">...</text>
+        <text wx:else>搜索</text>
+      </view>
+    </view>
+
+    <view wx:if="{{communityOptions.length > 0}}" class="community-dropdown soft-card">
+      <view
+        wx:for="{{communityOptions}}"
+        wx:key="community_id"
+        class="community-option"
+        data-index="{{index}}"
+        bindtap="handleSelectCommunity"
+      >
+        <text class="community-option-name">{{item.name}}</text>
+        <text class="community-option-area">{{item.city_name}}{{item.region_name ? ' · ' + item.region_name : ''}}</text>
+      </view>
+    </view>
   </view>
 
-  <view class="filter-panel">
+  <view wx:if="{{selectedCommunity}}" class="filter-panel">
     <view class="filter-title">筛选户型</view>
     <view class="filter-line">
       <view class="filter-label">房型</view>
@@ -41,7 +73,7 @@
     </view>
   </view>
 
-  <view class="result-title">匹配到 {{plans.length}} 个户型</view>
+  <view wx:if="{{searched}}" class="result-title">匹配到 {{plans.length}} 个户型</view>
   <view wx:if="{{loading}}" class="soft-card loading-card">正在查找合适户型</view>
   <view wx:if="{{errorMessage}}" class="error-text">{{errorMessage}}</view>
 

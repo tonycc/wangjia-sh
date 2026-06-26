@@ -2,20 +2,30 @@
   padding-bottom: calc(320rpx + env(safe-area-inset-bottom));
 }
 
-.search-row {
+.search-section {
+  position: relative;
+}
+
+.picker-row {
   display: flex;
   align-items: center;
   min-height: 76rpx;
   padding: 0 20rpx;
 }
 
-.city-select {
+.picker-cell {
   display: flex;
   align-items: center;
-  flex: 0 0 172rpx;
+  padding: 16rpx 0;
   color: #152018;
   font-size: 25rpx;
   font-weight: 700;
+}
+
+.picker-arrow {
+  margin-left: 8rpx;
+  color: #8b8a82;
+  font-size: 20rpx;
 }
 
 .pin-dot {
@@ -29,8 +39,16 @@
 .search-divider {
   width: 1rpx;
   height: 30rpx;
-  margin-right: 18rpx;
+  margin: 0 18rpx;
   background: #e5e1d8;
+}
+
+.community-row {
+  display: flex;
+  align-items: center;
+  min-height: 76rpx;
+  margin-top: 16rpx;
+  padding: 0 20rpx;
 }
 
 .community-input {
@@ -38,6 +56,49 @@
   min-width: 0;
   color: #202620;
   font-size: 25rpx;
+}
+
+.search-btn {
+  flex: 0 0 auto;
+  padding: 12rpx 24rpx;
+  margin-left: 12rpx;
+  background: #0f5c45;
+  border-radius: 8rpx;
+  color: #fff;
+  font-size: 24rpx;
+}
+
+.community-dropdown {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  margin-top: 4rpx;
+  max-height: 500rpx;
+  overflow-y: auto;
+}
+
+.community-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20rpx 24rpx;
+  border-bottom: 1rpx solid #f0ede5;
+}
+
+.community-option:last-child {
+  border-bottom: none;
+}
+
+.community-option-name {
+  color: #161c18;
+  font-size: 26rpx;
+  font-weight: 600;
+}
+
+.community-option-area {
+  color: #8b8a82;
+  font-size: 22rpx;
 }
 
 .filter-panel {
@@ -103,6 +164,11 @@
   overflow: hidden;
   background: #f4f2eb;
   border-radius: 10rpx;
+}
+
+.floorplan-image {
+  width: 100%;
+  height: 100%;
 }
 
 .card-main {

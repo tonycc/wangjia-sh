@@ -2,7 +2,11 @@ from collections.abc import Callable
 from typing import Any
 
 from app.core.storage import Storage
-from app.domains.floorplans.colored_preview import compute_overlay, render_floorplan_lineart
+from app.domains.floorplans.colored_preview import (
+    compute_overlay,
+    compute_room_position_labels,
+    render_floorplan_lineart,
+)
 from app.domains.rendering.control_maps import SpatialModel
 from app.domains.rendering.furniture_plan import build_room_furniture_plan
 from app.integrations.ai_render.base import AiRenderAdapter, AiRenderRequest
@@ -73,14 +77,18 @@ class ColoredPreviewService:
         model = self.spatial_model_provider(plan_id)
         lineart, transform = render_floorplan_lineart(model, self.canvas_size)
         overlay = compute_overlay(model, transform, room_name_overrides)
-        room_labels = [room["name"] for room in overlay["rooms"]]
         overrides = room_name_overrides or {}
+        position_labels = compute_room_position_labels(model, overrides)
+        room_labels = []
         furniture_lines = []
         for room in model.rooms:
             if len(room.polygon) < 3:
                 continue
-            label = overrides.get(room.id) or room.name or room.room_type
-            line = build_room_furniture_plan(label, room, model.openings).to_prompt_text()
+            tagged = position_labels.get(
+                room.id, overrides.get(room.id) or room.name or room.room_type
+            )
+            room_labels.append(tagged)
+            line = build_room_furniture_plan(tagged, room, model.openings).to_prompt_text()
             if line:
                 furniture_lines.append(line)
         furniture_text = "".join(furniture_lines)

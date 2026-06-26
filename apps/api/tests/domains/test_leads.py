@@ -15,6 +15,7 @@ from app.domains.rendering.service import (
     RenderJobNotFoundError,
     RenderJobService,
 )
+from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
 
 
@@ -53,6 +54,7 @@ def create_render_job(
         floorplan_service=FloorPlanService(
             db_session=db_session,
             adapter=MockKujialeAdapter(),
+            cache=KujialeCache(db_session),
         ),
         quota_service=QuotaService(db_session=db_session, daily_limit=5),
         queue=FakeRenderJobQueue(),

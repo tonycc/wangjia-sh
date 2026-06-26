@@ -22,6 +22,7 @@ from app.domains.rendering.service import (
     StyleTemplateUnavailableError,
 )
 from app.domains.users.service import UserNotFoundError
+from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
 from app.workers.tasks import CeleryRenderJobQueue
 
@@ -35,6 +36,7 @@ def get_render_job_service(
     floorplan_service = FloorPlanService(
         db_session=db_session,
         adapter=MockKujialeAdapter(),
+        cache=KujialeCache(db_session),
         storage=build_storage(settings),
     )
     quota_service = QuotaService(

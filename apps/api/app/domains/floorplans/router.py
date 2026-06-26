@@ -13,14 +13,19 @@ from app.domains.floorplans.colored_preview_service import ColoredPreviewService
 from app.domains.floorplans.schemas import (
     ColoredPreviewRequest,
     ColoredPreviewResponse,
+    CreateSnapshotRequest,
     CreateSnapshotResponse,
+    FloorPlanAreaCatalog,
+    FloorPlanCommunitySearchResult,
     FloorPlanSearchResult,
 )
 from app.domains.floorplans.service import FloorPlanNotFoundError, FloorPlanService
 from app.domains.rendering.control_maps import SpatialModelBuilder
 from app.domains.styles.seed import seed_default_style_templates
 from app.integrations.kujiale.base import KujialeAdapter
+from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
+from app.integrations.kujiale.real import RealKujialeAdapter
 
 router = APIRouter(tags=["floorplans"])
 
@@ -28,8 +33,16 @@ router = APIRouter(tags=["floorplans"])
 def get_kujiale_adapter(
     db_session: Annotated[Session, Depends(get_db_session)],
 ) -> KujialeAdapter:
-    if get_effective_config(db_session).kujiale_mode == "mock":
+    cfg = get_effective_config(db_session)
+    if cfg.kujiale_mode == "mock":
         return MockKujialeAdapter()
+    if cfg.kujiale_mode == "real":
+        if not cfg.kujiale_app_key or not cfg.kujiale_app_secret:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="酷家乐服务未配置",
+            )
+        return RealKujialeAdapter.from_settings(cfg)
     raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED)
 
 
@@ -41,27 +54,64 @@ def get_floorplan_service(
     return FloorPlanService(
         db_session=db_session,
         adapter=adapter,
+        cache=KujialeCache(db_session),
         storage=build_storage(settings),
     )
 
 
 @router.get("/api/v1/floorplans/search", response_model=list[FloorPlanSearchResult])
 def search_floorplans(
-    city: Annotated[str, Query(min_length=1)],
-    community: Annotated[str, Query(min_length=1)],
     service: Annotated[FloorPlanService, Depends(get_floorplan_service)],
+    city: str | None = None,
+    community: str | None = None,
     keyword: str | None = None,
+    area_id: int | None = None,
+    community_id: str | None = None,
+    spec_type: int | None = None,
+    area_type: int | None = None,
+    start: int = 0,
+    num: int = 20,
 ) -> list[FloorPlanSearchResult]:
-    return service.search_floorplans(city=city, community=community, keyword=keyword)
+    return service.search_floorplans(
+        city=city,
+        community=community,
+        keyword=keyword,
+        area_id=area_id,
+        community_id=community_id,
+        spec_type=spec_type,
+        area_type=area_type,
+        start=start,
+        num=num,
+    )
+
+
+@router.get("/api/v1/floorplans/areas", response_model=FloorPlanAreaCatalog)
+def list_floorplan_areas(
+    service: Annotated[FloorPlanService, Depends(get_floorplan_service)],
+) -> FloorPlanAreaCatalog:
+    return service.list_areas()
+
+
+@router.get(
+    "/api/v1/floorplans/communities/search",
+    response_model=list[FloorPlanCommunitySearchResult],
+)
+def search_floorplan_communities(
+    area_id: Annotated[int, Query(gt=0)],
+    keyword: Annotated[str, Query(min_length=2)],
+    service: Annotated[FloorPlanService, Depends(get_floorplan_service)],
+) -> list[FloorPlanCommunitySearchResult]:
+    return service.search_communities(area_id=area_id, keyword=keyword)
 
 
 @router.post("/api/v1/floorplans/{plan_id}/snapshots", response_model=CreateSnapshotResponse)
 def create_floorplan_snapshot(
     plan_id: str,
     service: Annotated[FloorPlanService, Depends(get_floorplan_service)],
+    body: CreateSnapshotRequest | None = None,
 ) -> CreateSnapshotResponse:
     try:
-        return service.create_snapshots(plan_id)
+        return service.create_snapshots(plan_id, plan_metadata=body)
     except FloorPlanNotFoundError as error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
 
@@ -73,7 +123,7 @@ def create_floorplan_snapshot(
 def generate_colored_preview(
     plan_id: str,
     request: ColoredPreviewRequest,
-    adapter: Annotated[KujialeAdapter, Depends(get_kujiale_adapter)],
+    floorplan_service: Annotated[FloorPlanService, Depends(get_floorplan_service)],
     settings: Annotated[Settings, Depends(get_settings)],
     db_session: Annotated[Session, Depends(get_db_session)],
 ) -> ColoredPreviewResponse:
@@ -90,8 +140,7 @@ def generate_colored_preview(
     }
 
     def spatial_model_provider(pid: str):
-        # 与 FloorPlanService.create_snapshots 同一映射（service.py:79-82）
-        mesh = adapter.get_structure_mesh(pid)
+        mesh = floorplan_service._resolve_structure(pid)
         source = {
             "roomInfoList": mesh.roomInfoList,
             "wallProfile": mesh.wallProfile,
@@ -112,13 +161,13 @@ def generate_colored_preview(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="AI 渲染服务未配置",
         ) from error
-    service = ColoredPreviewService(
+    preview_service = ColoredPreviewService(
         spatial_model_provider=spatial_model_provider,
         renderer=renderer,
         storage=build_storage(settings),
     )
     try:
-        payload = service.generate(
+        payload = preview_service.generate(
             plan_id, style_name, style_prompt_config, room_name_overrides
         )
     except KeyError as error:

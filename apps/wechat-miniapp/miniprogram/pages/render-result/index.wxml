@@ -6,7 +6,7 @@
       wx:if="{{heroMode === 'image'}}"
       class="hero-img"
       src="{{activeRoom.imageUrl}}"
-      mode="aspectFill"
+      mode="widthFix"
       bindlongpress="handleSaveImage"
     />
     <!-- Placeholder (render not ready, or floor-plan view) -->

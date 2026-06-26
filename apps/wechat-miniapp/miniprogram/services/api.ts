@@ -34,6 +34,10 @@ export interface SelectedRoomNameOverride {
 
 export type FloorPlanSearchQuery =
   paths["/api/v1/floorplans/search"]["get"]["parameters"]["query"];
+export type FloorPlanAreaCatalog =
+  paths["/api/v1/floorplans/areas"]["get"]["responses"][200]["content"]["application/json"];
+export type FloorPlanCommunitySearchResult =
+  paths["/api/v1/floorplans/communities/search"]["get"]["responses"][200]["content"]["application/json"][number];
 
 type BindWechatPhoneResponse =
   paths["/api/v1/users/me/phone/wechat"]["post"]["responses"][200]["content"]["application/json"];
@@ -283,10 +287,41 @@ export function searchFloorplans(query: FloorPlanSearchQuery): Promise<FloorPlan
   });
 }
 
-export function createFloorplanSnapshot(planId: string): Promise<CreateFloorplanSnapshotResponse> {
+export function listFloorplanAreas(): Promise<FloorPlanAreaCatalog> {
+  return request<FloorPlanAreaCatalog>({
+    method: "GET",
+    path: "/api/v1/floorplans/areas",
+  });
+}
+
+export function searchFloorplanCommunities(query: {
+  area_id: number;
+  keyword: string;
+}): Promise<FloorPlanCommunitySearchResult[]> {
+  return request<FloorPlanCommunitySearchResult[]>({
+    method: "GET",
+    path: "/api/v1/floorplans/communities/search",
+    query,
+  });
+}
+
+export function createFloorplanSnapshot(
+  planId: string,
+  metadata?: {
+    city?: string;
+    community_name?: string;
+    name?: string;
+    area_square_meters?: number;
+    room_summary?: string;
+    thumbnail_url?: string | null;
+    community_id?: string | null;
+    province?: string | null;
+  },
+): Promise<CreateFloorplanSnapshotResponse> {
   return request<CreateFloorplanSnapshotResponse>({
     method: "POST",
     path: `/api/v1/floorplans/${encodeURIComponent(planId)}/snapshots`,
+    body: metadata ?? {},
   });
 }
 

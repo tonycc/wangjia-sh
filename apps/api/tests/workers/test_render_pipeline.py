@@ -20,6 +20,7 @@ from app.domains.rendering.schemas import (
 )
 from app.domains.rendering.service import RenderJobService
 from app.integrations.ai_render.base import AiRenderError, AiRenderRequest, AiRenderResult
+from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
 from app.workers import tasks as worker_tasks
 from app.workers.celery_app import WORKER_QUEUE_NAMES, celery_app
@@ -103,6 +104,7 @@ def create_render_job(
         floorplan_service=FloorPlanService(
             db_session=db_session,
             adapter=MockKujialeAdapter(),
+            cache=KujialeCache(db_session),
         ),
         quota_service=QuotaService(db_session=db_session, daily_limit=3),
         queue=FakeRenderJobQueue(),

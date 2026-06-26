@@ -9,6 +9,8 @@ class KujialeFloorPlan(BaseModel):
     area_square_meters: float
     room_summary: str
     thumbnail_url: str | None = None
+    community_id: str | None = None
+    province: str | None = None
 
 
 class KujialeFloorPlanDetail(KujialeFloorPlan):

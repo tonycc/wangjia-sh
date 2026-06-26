@@ -3,6 +3,12 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
+from app.domains.floorplans.schemas import (
+    FloorPlanAreaCatalog,
+    FloorPlanCity,
+    FloorPlanCommunitySearchResult,
+    FloorPlanProvince,
+)
 from app.integrations.kujiale.schemas import (
     KujialeFloorPlan,
     KujialeFloorPlanDetail,
@@ -168,15 +174,75 @@ def _load_mock_meshes() -> dict[str, KujialeStructureMesh]:
     return _payload_to_meshes(raw_meshes)
 
 
+MOCK_AREA_CATALOG = FloorPlanAreaCatalog(
+    provinces=[
+        FloorPlanProvince(
+            id=440000,
+            name="广东省",
+            cities=[
+                FloorPlanCity(id=440100, name="广州市"),
+                FloorPlanCity(id=440300, name="深圳市"),
+            ],
+        ),
+        FloorPlanProvince(
+            id=310000,
+            name="上海市",
+            cities=[
+                FloorPlanCity(id=310100, name="上海市"),
+            ],
+        ),
+    ],
+)
+
+MOCK_COMMUNITIES = [
+    FloorPlanCommunitySearchResult(
+        community_id="community-sz-sunshine",
+        name="阳光花园",
+        province_id=440000,
+        province_name="广东省",
+        city_id=440300,
+        city_name="深圳市",
+        region_id=440305,
+        region_name="南山区",
+    ),
+    FloorPlanCommunitySearchResult(
+        community_id="community-sz-starlight",
+        name="星光小区",
+        province_id=440000,
+        province_name="广东省",
+        city_id=440300,
+        city_name="深圳市",
+        region_id=440304,
+        region_name="福田区",
+    ),
+    FloorPlanCommunitySearchResult(
+        community_id="community-gz-sunshine",
+        name="阳光城",
+        province_id=440000,
+        province_name="广东省",
+        city_id=440100,
+        city_name="广州市",
+        region_id=440106,
+        region_name="天河区",
+    ),
+]
+
+
 class MockKujialeAdapter:
     def search_floorplans(
         self,
-        city: str,
-        community: str,
+        city: str | None = None,
+        community: str | None = None,
         keyword: str | None = None,
+        area_id: int | None = None,
+        community_id: str | None = None,
+        spec_type: int | None = None,
+        area_type: int | None = None,
+        start: int = 0,
+        num: int = 20,
     ) -> list[KujialeFloorPlan]:
-        city_query = city.strip()
-        community_query = community.strip()
+        city_query = (city or "").strip()
+        community_query = (community or "").strip()
         keyword_query = keyword.strip().casefold() if keyword else ""
 
         results: list[KujialeFloorPlan] = []
@@ -214,3 +280,19 @@ class MockKujialeAdapter:
             return _load_mock_meshes()[plan_id]
         except KeyError:
             raise KeyError(plan_id) from None
+
+    def list_areas(self) -> FloorPlanAreaCatalog:
+        return MOCK_AREA_CATALOG
+
+    def search_communities(
+        self, area_id: int, keyword: str
+    ) -> list[FloorPlanCommunitySearchResult]:
+        keyword_query = keyword.strip()
+        return [
+            community
+            for community in MOCK_COMMUNITIES
+            if community.city_id == area_id and keyword_query in community.name
+        ]
+
+    def create_design(self, plan_id: str) -> str:
+        return plan_id

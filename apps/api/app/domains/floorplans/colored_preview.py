@@ -41,6 +41,39 @@ def _area_text(room: RoomGeometry) -> str:
     return f"{room.area:.1f}㎡"
 
 
+def compute_room_position_labels(
+    model: SpatialModel,
+    room_name_overrides: dict[str, str] | None = None,
+) -> dict[str, str]:
+    """Map room id → 'name（位置）' so the AI prompt disambiguates
+    which lineart partition corresponds to which room."""
+    overrides = room_name_overrides or {}
+    rooms = [r for r in model.rooms if len(r.polygon) >= 3]
+    if len(rooms) <= 1:
+        return {
+            r.id: overrides.get(r.id) or r.name or r.room_type for r in rooms
+        }
+    all_points = [p for r in rooms for p in r.polygon]
+    min_x = min(p.x for p in all_points)
+    max_x = max(p.x for p in all_points)
+    min_y = min(p.y for p in all_points)
+    max_y = max(p.y for p in all_points)
+    span_x = max(max_x - min_x, 1.0)
+    span_y = max(max_y - min_y, 1.0)
+    result: dict[str, str] = {}
+    for room in rooms:
+        name = overrides.get(room.id) or room.name or room.room_type
+        cx = sum(p.x for p in room.polygon) / len(room.polygon)
+        cy = sum(p.y for p in room.polygon) / len(room.polygon)
+        nx = (cx - min_x) / span_x
+        ny = (cy - min_y) / span_y
+        v = "上" if ny > 0.6 else ("下" if ny < 0.4 else "")
+        h = "右" if nx > 0.6 else ("左" if nx < 0.4 else "")
+        tag = h + v or "中间"
+        result[room.id] = f"{name}（{tag}）"
+    return result
+
+
 def compute_overlay(
     model: SpatialModel,
     transform: CanvasTransform,

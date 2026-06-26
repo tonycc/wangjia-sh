@@ -397,6 +397,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/floorplans/areas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Floorplan Areas */
+        get: operations["list_floorplan_areas_api_v1_floorplans_areas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/floorplans/communities/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search Floorplan Communities */
+        get: operations["search_floorplan_communities_api_v1_floorplans_communities_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/floorplans/{plan_id}/snapshots": {
         parameters: {
             query?: never;
@@ -1673,6 +1707,46 @@ export interface components {
              */
             phone: string | null;
         };
+        /** FloorPlanAreaCatalog */
+        FloorPlanAreaCatalog: {
+            /** Provinces */
+            provinces?: components["schemas"]["FloorPlanProvince"][];
+        };
+        /** FloorPlanCity */
+        FloorPlanCity: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /** FloorPlanCommunitySearchResult */
+        FloorPlanCommunitySearchResult: {
+            /** Community Id */
+            community_id: string;
+            /** Name */
+            name: string;
+            /** Province Id */
+            province_id?: number | null;
+            /** Province Name */
+            province_name?: string | null;
+            /** City Id */
+            city_id: number;
+            /** City Name */
+            city_name: string;
+            /** Region Id */
+            region_id?: number | null;
+            /** Region Name */
+            region_name?: string | null;
+        };
+        /** FloorPlanProvince */
+        FloorPlanProvince: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Cities */
+            cities?: components["schemas"]["FloorPlanCity"][];
+        };
         /** FloorPlanSearchResult */
         FloorPlanSearchResult: {
             /** Plan Id */
@@ -1689,6 +1763,15 @@ export interface components {
             room_summary: string;
             /** Thumbnail Url */
             thumbnail_url?: string | null;
+            /** Community Id */
+            community_id?: string | null;
+            /** Province */
+            province?: string | null;
+            /**
+             * Source
+             * @default kujiale
+             */
+            source: string;
         };
         /** FloorPlanSnapshot */
         FloorPlanSnapshot: {
@@ -3496,10 +3579,16 @@ export interface operations {
     };
     search_floorplans_api_v1_floorplans_search_get: {
         parameters: {
-            query: {
-                city: string;
-                community: string;
+            query?: {
+                city?: string | null;
+                community?: string | null;
                 keyword?: string | null;
+                area_id?: number | null;
+                community_id?: string | null;
+                spec_type?: number | null;
+                area_type?: number | null;
+                start?: number;
+                num?: number;
             };
             header?: never;
             path?: never;
@@ -3514,6 +3603,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FloorPlanSearchResult"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_floorplan_areas_api_v1_floorplans_areas_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FloorPlanAreaCatalog"];
+                };
+            };
+        };
+    };
+    search_floorplan_communities_api_v1_floorplans_communities_search_get: {
+        parameters: {
+            query: {
+                area_id: number;
+                keyword: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FloorPlanCommunitySearchResult"][];
                 };
             };
             /** @description Validation Error */

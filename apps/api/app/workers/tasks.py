@@ -19,6 +19,7 @@ from app.integrations.ai_render.base import AiRenderAdapter
 from app.integrations.ai_render.openai_images import OpenAIImagesRenderAdapter
 from app.integrations.ai_render.token_plan_images import TokenPlanImagesRenderAdapter
 from app.integrations.ai_render.wanxiang_images import WanxiangImageRenderAdapter
+from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
 from app.integrations.wechat.subscribe_message import (
     RenderDoneSubscribeMessage,
@@ -156,6 +157,7 @@ def expire_stale_render_jobs() -> int:
             floorplan_service=FloorPlanService(
                 db_session=db_session,
                 adapter=MockKujialeAdapter(),
+                cache=KujialeCache(db_session),
             ),
             quota_service=QuotaService(
                 db_session=db_session,

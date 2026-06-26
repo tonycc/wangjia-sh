@@ -172,3 +172,37 @@ def test_mock_raises_key_error_for_unknown_plan_id() -> None:
 
     with pytest.raises(KeyError):
         adapter.get_structure_mesh("not-found")
+
+
+def test_mock_list_areas_returns_provinces_with_cities() -> None:
+    adapter = MockKujialeAdapter()
+
+    catalog = adapter.list_areas()
+
+    assert len(catalog.provinces) >= 2
+    for province in catalog.provinces:
+        assert province.id > 0
+        assert province.name
+        assert province.cities
+        for city in province.cities:
+            assert city.id > 0
+            assert city.name
+
+
+def test_mock_search_communities_returns_matching_results() -> None:
+    adapter = MockKujialeAdapter()
+
+    results = adapter.search_communities(area_id=440300, keyword="阳光")
+
+    assert len(results) >= 1
+    assert results[0].community_id
+    assert results[0].name == "阳光花园"
+    assert results[0].city_id == 440300
+
+
+def test_mock_search_communities_returns_empty_for_no_match() -> None:
+    adapter = MockKujialeAdapter()
+
+    results = adapter.search_communities(area_id=440300, keyword="不存在的小区")
+
+    assert results == []

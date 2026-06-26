@@ -5,14 +5,23 @@ from sqlalchemy.orm import Session
 
 from app.core.storage import Storage
 from app.db import models as db_models
+from app.core.logging import log_event
 from app.domains.floorplans.schemas import (
+    CreateSnapshotRequest,
     CreateSnapshotResponse,
+    FloorPlanAreaCatalog,
+    FloorPlanCommunitySearchResult,
     FloorPlanSearchResult,
     FloorPlanSnapshot,
     StructureSnapshot,
 )
 from app.integrations.kujiale.base import KujialeAdapter
-from app.integrations.kujiale.schemas import KujialeFloorPlan
+from app.integrations.kujiale.cache import KujialeCache
+from app.integrations.kujiale.schemas import (
+    KujialeFloorPlan,
+    KujialeFloorPlanDetail,
+    KujialeStructureMesh,
+)
 
 
 class FloorPlanNotFoundError(Exception):
@@ -24,32 +33,53 @@ class FloorPlanService:
         self,
         db_session: Session,
         adapter: KujialeAdapter,
+        cache: KujialeCache,
         storage: Storage | None = None,
     ) -> None:
         self.db_session = db_session
         self.adapter = adapter
+        self.cache = cache
         self.storage = storage
 
     def search_floorplans(
         self,
-        city: str,
-        community: str,
+        city: str | None = None,
+        community: str | None = None,
         keyword: str | None = None,
+        area_id: int | None = None,
+        community_id: str | None = None,
+        spec_type: int | None = None,
+        area_type: int | None = None,
+        start: int = 0,
+        num: int = 20,
     ) -> list[FloorPlanSearchResult]:
+        if community_id:
+            cached = self.cache.get_floorplans_by_community(community_id)
+            if cached:
+                return [self._to_search_result(fp) for fp in cached]
+
         floorplans = self.adapter.search_floorplans(
             city=city,
             community=community,
             keyword=keyword,
+            area_id=area_id,
+            community_id=community_id,
+            spec_type=spec_type,
+            area_type=area_type,
+            start=start,
+            num=num,
         )
+        if floorplans:
+            self.cache.save_floorplans(floorplans)
         return [self._to_search_result(floorplan) for floorplan in floorplans]
 
-    def create_snapshots(self, plan_id: str) -> CreateSnapshotResponse:
-        try:
-            floorplan = self.adapter.get_floorplan(plan_id)
-            mesh = self.adapter.get_structure_mesh(plan_id)
-        except KeyError as error:
-            self.db_session.rollback()
-            raise FloorPlanNotFoundError(plan_id) from error
+    def create_snapshots(
+        self,
+        plan_id: str,
+        plan_metadata: CreateSnapshotRequest | None = None,
+    ) -> CreateSnapshotResponse:
+        floorplan = self._resolve_floorplan(plan_id, plan_metadata)
+        mesh = self._resolve_structure(plan_id)
 
         floorplan_raw_url = floorplan.raw_snapshot_url
         mesh_raw_url = mesh.raw_snapshot_url
@@ -94,6 +124,77 @@ class FloorPlanService:
             structure_snapshot=self._to_structure_snapshot(structure_row),
         )
 
+    def list_areas(self) -> FloorPlanAreaCatalog:
+        return self.adapter.list_areas()
+
+    def search_communities(
+        self, area_id: int, keyword: str
+    ) -> list[FloorPlanCommunitySearchResult]:
+        cached = self.cache.get_communities(area_id, keyword)
+        if cached:
+            return cached
+        results = self.adapter.search_communities(area_id=area_id, keyword=keyword)
+        if results:
+            self.cache.save_communities(results)
+        return results
+
+    def _resolve_floorplan(
+        self, plan_id: str, plan_metadata: CreateSnapshotRequest | None
+    ) -> KujialeFloorPlanDetail:
+        try:
+            return self.adapter.get_floorplan(plan_id)
+        except (KeyError, Exception) as error:
+            if plan_metadata is None:
+                self.db_session.rollback()
+                raise FloorPlanNotFoundError(plan_id) from error
+            log_event(
+                "floorplan.get_floorplan.fallback_to_metadata",
+                plan_id=plan_id,
+                reason=str(error),
+            )
+            return KujialeFloorPlanDetail(
+                plan_id=plan_id,
+                city=plan_metadata.city,
+                community_name=plan_metadata.community_name,
+                name=plan_metadata.name,
+                area_square_meters=plan_metadata.area_square_meters,
+                room_summary=plan_metadata.room_summary,
+                thumbnail_url=plan_metadata.thumbnail_url,
+                community_id=plan_metadata.community_id,
+                province=plan_metadata.province,
+            )
+
+    def _resolve_structure(self, plan_id: str) -> KujialeStructureMesh:
+        # Layer 1: local structure cache
+        cached = self.cache.get_structure(plan_id)
+        if cached:
+            return cached
+
+        # Layer 2: local design_id → call structure API directly
+        design_id = self.cache.get_design_id(plan_id)
+        if design_id:
+            try:
+                mesh = self.adapter.get_structure_mesh(design_id)
+                self.cache.save_structure(plan_id, mesh)
+                return mesh
+            except Exception:
+                pass
+
+        # Layer 3: create_design → get structure → save both
+        try:
+            design_id = self.adapter.create_design(plan_id)
+            self.cache.save_design_id(plan_id, design_id)
+            mesh = self.adapter.get_structure_mesh(design_id)
+            self.cache.save_structure(plan_id, mesh)
+            return mesh
+        except Exception as error:
+            log_event(
+                "floorplan.resolve_structure.failed",
+                plan_id=plan_id,
+                reason=str(error),
+            )
+            return KujialeStructureMesh(plan_id=plan_id)
+
     def _to_search_result(self, floorplan: KujialeFloorPlan) -> FloorPlanSearchResult:
         return FloorPlanSearchResult(
             plan_id=floorplan.plan_id,
@@ -103,6 +204,8 @@ class FloorPlanService:
             area_square_meters=floorplan.area_square_meters,
             room_summary=floorplan.room_summary,
             thumbnail_url=floorplan.thumbnail_url,
+            community_id=floorplan.community_id,
+            province=floorplan.province,
         )
 
     def _to_floorplan_snapshot(

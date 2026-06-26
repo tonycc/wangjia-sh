@@ -1303,7 +1303,16 @@ Page({
     });
 
     try {
-      const snapshots = await createFloorplanSnapshot(plan.plan_id);
+      const snapshots = await createFloorplanSnapshot(plan.plan_id, {
+        city: plan.city,
+        community_name: plan.community_name,
+        name: plan.name,
+        area_square_meters: plan.area_square_meters,
+        room_summary: plan.room_summary,
+        thumbnail_url: plan.thumbnail_url,
+        community_id: plan.community_id,
+        province: plan.province,
+      });
       const confirmStructure = toConfirmStructure(snapshots.structure_snapshot);
       const threeSceneData = toThreeSceneData(snapshots.structure_snapshot);
 

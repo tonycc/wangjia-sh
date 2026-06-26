@@ -20,6 +20,7 @@ from app.domains.rendering.service import (
     StyleTemplateUnavailableError,
 )
 from app.domains.styles.seed import seed_default_style_templates
+from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
 
 
@@ -59,6 +60,7 @@ def build_service(
     floorplan_service = FloorPlanService(
         db_session=db_session,
         adapter=MockKujialeAdapter(),
+        cache=KujialeCache(db_session),
     )
     quota_service = QuotaService(db_session=db_session, daily_limit=daily_limit)
     service = RenderJobService(
@@ -228,7 +230,7 @@ def test_create_render_job_reuses_existing_snapshots(
     db_session: Session,
     user: db_models.User,
 ) -> None:
-    FloorPlanService(db_session=db_session, adapter=MockKujialeAdapter()).create_snapshots(
+    FloorPlanService(db_session=db_session, adapter=MockKujialeAdapter(), cache=KujialeCache(db_session)).create_snapshots(
         "kjl-sz-sunshine-a2"
     )
     service, _ = build_service(db_session)

@@ -5,7 +5,9 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.db import models as db_models
 from app.db.base import Base
 from app.domains.floorplans.service import FloorPlanNotFoundError, FloorPlanService
+from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
+from app.integrations.kujiale.schemas import KujialeFloorPlanDetail
 
 
 @pytest.fixture
@@ -21,7 +23,7 @@ def db_session() -> Session:
 
 
 def test_search_floorplans_maps_mock_plans_to_api_schema(db_session: Session) -> None:
-    service = FloorPlanService(db_session=db_session, adapter=MockKujialeAdapter())
+    service = FloorPlanService(db_session=db_session, adapter=MockKujialeAdapter(), cache=KujialeCache(db_session))
 
     results = service.search_floorplans(city="深圳", community="阳光花园", keyword=None)
 
@@ -36,7 +38,7 @@ def test_search_floorplans_maps_mock_plans_to_api_schema(db_session: Session) ->
 def test_create_snapshots_persists_floorplan_and_structure(
     db_session: Session,
 ) -> None:
-    service = FloorPlanService(db_session=db_session, adapter=MockKujialeAdapter())
+    service = FloorPlanService(db_session=db_session, adapter=MockKujialeAdapter(), cache=KujialeCache(db_session))
 
     response = service.create_snapshots("kjl-sz-sunshine-a2")
 
@@ -63,7 +65,44 @@ def test_create_snapshots_persists_floorplan_and_structure(
 def test_create_snapshots_raises_not_found_for_unknown_plan(
     db_session: Session,
 ) -> None:
-    service = FloorPlanService(db_session=db_session, adapter=MockKujialeAdapter())
+    service = FloorPlanService(db_session=db_session, adapter=MockKujialeAdapter(), cache=KujialeCache(db_session))
 
     with pytest.raises(FloorPlanNotFoundError):
         service.create_snapshots("not-found")
+
+
+def test_create_snapshots_degrades_gracefully_when_mesh_unavailable(
+    db_session: Session,
+) -> None:
+    class AdapterThatRaisesOnMesh:
+        def search_floorplans(self, **kwargs):  # type: ignore[no-untyped-def]
+            return []
+
+        def list_areas(self):  # type: ignore[no-untyped-def]
+            ...
+
+        def search_communities(self, **kwargs):  # type: ignore[no-untyped-def]
+            return []
+
+        def get_floorplan(self, plan_id: str) -> KujialeFloorPlanDetail:
+            return KujialeFloorPlanDetail(
+                plan_id=plan_id,
+                city="测试",
+                community_name="测试小区",
+                name="测试户型",
+                area_square_meters=100,
+                room_summary="3室",
+            )
+
+        def get_structure_mesh(self, plan_id: str):  # type: ignore[no-untyped-def]
+            raise KeyError(plan_id)
+
+        def create_design(self, plan_id: str) -> str:
+            raise RuntimeError("unavailable")
+
+    service = FloorPlanService(
+        db_session=db_session, adapter=AdapterThatRaisesOnMesh(), cache=KujialeCache(db_session)
+    )
+    response = service.create_snapshots("missing-mesh")
+    assert response.floor_plan_snapshot.source_plan_id == "missing-mesh"
+    assert response.structure_snapshot.rooms == []

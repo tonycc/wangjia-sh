@@ -265,6 +265,71 @@ class ConsultLeadFollowUp(TimestampMixin, Base):
     lead: Mapped[ConsultLead] = relationship(back_populates="followups")
 
 
+# ---------------------------------------------------------------------------
+# Kujiale cache tables
+# ---------------------------------------------------------------------------
+
+
+class KujialeCommunity(TimestampMixin, Base):
+    __tablename__ = "kujiale_communities"
+    __table_args__ = (
+        Index("ix_kujiale_communities_city_id", "city_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    community_id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    province_id: Mapped[int | None] = mapped_column(Integer)
+    province_name: Mapped[str | None] = mapped_column(String(64))
+    city_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    city_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    region_id: Mapped[int | None] = mapped_column(Integer)
+    region_name: Mapped[str | None] = mapped_column(String(64))
+
+    floorplans: Mapped[list["KujialeFloorplan"]] = relationship(back_populates="community")
+
+
+class KujialeFloorplan(TimestampMixin, Base):
+    __tablename__ = "kujiale_floorplans"
+    __table_args__ = (
+        Index("ix_kujiale_floorplans_community_id", "community_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    plan_id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    community_id: Mapped[str | None] = mapped_column(
+        ForeignKey("kujiale_communities.community_id"),
+    )
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    area_square_meters: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    room_summary: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    thumbnail_url: Mapped[str | None] = mapped_column(Text)
+    province: Mapped[str | None] = mapped_column(String(64))
+    city: Mapped[str | None] = mapped_column(String(64))
+    design_id: Mapped[str | None] = mapped_column(String(64))
+
+    community: Mapped[KujialeCommunity | None] = relationship(back_populates="floorplans")
+    structure: Mapped["KujialeStructure | None"] = relationship(back_populates="floorplan")
+
+
+class KujialeStructure(TimestampMixin, Base):
+    __tablename__ = "kujiale_structures"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    plan_id: Mapped[str] = mapped_column(
+        ForeignKey("kujiale_floorplans.plan_id"),
+        unique=True,
+        nullable=False,
+    )
+    rooms: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    walls: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    openings: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    elements: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    raw_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+
+    floorplan: Mapped[KujialeFloorplan] = relationship(back_populates="structure")
+
+
 # Identity domain models — imported so Alembic can discover them during autogenerate
 from app.domains.identity.models import (  # noqa: E402, F401
     AppClient,

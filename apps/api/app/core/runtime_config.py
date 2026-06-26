@@ -48,6 +48,7 @@ MANAGED_CONFIG: dict[str, list[ManagedField]] = {
         ManagedField("kujiale_mode"),
         ManagedField("kujiale_app_key", secret=True),
         ManagedField("kujiale_app_secret", secret=True),
+        ManagedField("kujiale_appuid"),
     ],
     "wechat": [
         ManagedField("wechat_app_id"),

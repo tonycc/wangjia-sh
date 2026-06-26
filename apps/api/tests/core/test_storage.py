@@ -16,6 +16,7 @@ from app.domains.rendering.pipeline import RenderPipeline
 from app.domains.rendering.schemas import CreateRenderJobRequest
 from app.domains.rendering.service import RenderJobService
 from app.integrations.ai_render.base import AiRenderRequest, AiRenderResult
+from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
 
 
@@ -166,6 +167,7 @@ def test_floorplan_service_stores_raw_snapshots_to_s3(
     service = FloorPlanService(
         db_session=db_session,
         adapter=MockKujialeAdapter(),
+        cache=KujialeCache(db_session),
         storage=storage,
     )
 
@@ -195,6 +197,7 @@ def test_render_pipeline_stores_real_renderer_bytes_to_s3(
         floorplan_service=FloorPlanService(
             db_session=db_session,
             adapter=MockKujialeAdapter(),
+            cache=KujialeCache(db_session),
         ),
         quota_service=QuotaService(db_session=db_session, daily_limit=3),
         queue=FakeRenderJobQueue(),

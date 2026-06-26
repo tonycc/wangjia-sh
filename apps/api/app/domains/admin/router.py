@@ -53,6 +53,7 @@ from app.domains.styles.schemas import StyleTemplate, UpdateStyleTemplateRequest
 from app.domains.styles.service import StyleTemplateNotFoundError, StyleTemplateService
 from app.domains.users.schemas import CurrentUser, UserDetail
 from app.domains.users.service import UserNotFoundError, UserService
+from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
 from app.workers.tasks import CeleryRenderJobQueue
 
@@ -68,6 +69,7 @@ def _get_render_service(
         floorplan_service=FloorPlanService(
             db_session=db,
             adapter=MockKujialeAdapter(),
+            cache=KujialeCache(db),
             storage=build_storage(settings),
         ),
         quota_service=QuotaService(

@@ -11,15 +11,15 @@
   position: relative;
   flex: 1;
   min-height: 0;
-  overflow: hidden;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   background: linear-gradient(180deg, #D9D3C9 0%, #C5BBAD 55%, #B2A595 100%);
 }
 
 .hero-img {
-  position: absolute;
-  inset: 0;
   width: 100%;
-  height: 100%;
 }
 
 /* Placeholder */

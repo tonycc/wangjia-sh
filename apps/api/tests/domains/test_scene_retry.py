@@ -16,6 +16,7 @@ from app.domains.rendering.service import (
     RenderSceneNotFoundError,
     RenderSceneNotRetryableError,
 )
+from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
 
 
@@ -54,6 +55,7 @@ def build_service(db_session: Session) -> tuple[RenderJobService, FakeRenderJobQ
         floorplan_service=FloorPlanService(
             db_session=db_session,
             adapter=MockKujialeAdapter(),
+            cache=KujialeCache(db_session),
         ),
         quota_service=QuotaService(db_session=db_session, daily_limit=3),
         queue=queue,

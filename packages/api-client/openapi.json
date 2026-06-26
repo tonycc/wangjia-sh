@@ -1295,20 +1295,32 @@
           {
             "name": "city",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": "string",
-              "minLength": 1,
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
               "title": "City"
             }
           },
           {
             "name": "community",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": "string",
-              "minLength": 1,
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
               "title": "Community"
             }
           },
@@ -1327,6 +1339,90 @@
               ],
               "title": "Keyword"
             }
+          },
+          {
+            "name": "area_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Area Id"
+            }
+          },
+          {
+            "name": "community_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Community Id"
+            }
+          },
+          {
+            "name": "spec_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Spec Type"
+            }
+          },
+          {
+            "name": "area_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Area Type"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0,
+              "title": "Start"
+            }
+          },
+          {
+            "name": "num",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "title": "Num"
+            }
           }
         ],
         "responses": {
@@ -1340,6 +1436,84 @@
                     "$ref": "#/components/schemas/FloorPlanSearchResult"
                   },
                   "title": "Response Search Floorplans Api V1 Floorplans Search Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/floorplans/areas": {
+      "get": {
+        "tags": [
+          "floorplans"
+        ],
+        "summary": "List Floorplan Areas",
+        "operationId": "list_floorplan_areas_api_v1_floorplans_areas_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FloorPlanAreaCatalog"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/floorplans/communities/search": {
+      "get": {
+        "tags": [
+          "floorplans"
+        ],
+        "summary": "Search Floorplan Communities",
+        "operationId": "search_floorplan_communities_api_v1_floorplans_communities_search_get",
+        "parameters": [
+          {
+            "name": "area_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Area Id"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "title": "Keyword"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FloorPlanCommunitySearchResult"
+                  },
+                  "title": "Response Search Floorplan Communities Api V1 Floorplans Communities Search Get"
                 }
               }
             }
@@ -6682,6 +6856,134 @@
         "type": "object",
         "title": "DevLoginRequest"
       },
+      "FloorPlanAreaCatalog": {
+        "properties": {
+          "provinces": {
+            "items": {
+              "$ref": "#/components/schemas/FloorPlanProvince"
+            },
+            "type": "array",
+            "title": "Provinces"
+          }
+        },
+        "type": "object",
+        "title": "FloorPlanAreaCatalog"
+      },
+      "FloorPlanCity": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "FloorPlanCity"
+      },
+      "FloorPlanCommunitySearchResult": {
+        "properties": {
+          "community_id": {
+            "type": "string",
+            "title": "Community Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "province_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Province Id"
+          },
+          "province_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Province Name"
+          },
+          "city_id": {
+            "type": "integer",
+            "title": "City Id"
+          },
+          "city_name": {
+            "type": "string",
+            "title": "City Name"
+          },
+          "region_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region Id"
+          },
+          "region_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "community_id",
+          "name",
+          "city_id",
+          "city_name"
+        ],
+        "title": "FloorPlanCommunitySearchResult"
+      },
+      "FloorPlanProvince": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "cities": {
+            "items": {
+              "$ref": "#/components/schemas/FloorPlanCity"
+            },
+            "type": "array",
+            "title": "Cities"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "FloorPlanProvince"
+      },
       "FloorPlanSearchResult": {
         "properties": {
           "plan_id": {
@@ -6718,6 +7020,33 @@
               }
             ],
             "title": "Thumbnail Url"
+          },
+          "community_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Community Id"
+          },
+          "province": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Province"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "default": "kujiale"
           }
         },
         "type": "object",

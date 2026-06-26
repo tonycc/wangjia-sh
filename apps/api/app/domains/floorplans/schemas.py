@@ -9,6 +9,9 @@ class FloorPlanSearchResult(BaseModel):
     area_square_meters: float
     room_summary: str
     thumbnail_url: str | None = None
+    community_id: str | None = None
+    province: str | None = None
+    source: str = "kujiale"
 
 
 class FloorPlanSnapshot(BaseModel):
@@ -30,6 +33,17 @@ class StructureSnapshot(BaseModel):
     openings: list[dict] = Field(default_factory=list)
     element_mesh_summary: list[dict] = Field(default_factory=list)
     raw_snapshot_url: str | None = None
+
+
+class CreateSnapshotRequest(BaseModel):
+    city: str = ""
+    community_name: str = ""
+    name: str = ""
+    area_square_meters: float = 0
+    room_summary: str = ""
+    thumbnail_url: str | None = None
+    community_id: str | None = None
+    province: str | None = None
 
 
 class CreateSnapshotResponse(BaseModel):
@@ -64,6 +78,32 @@ class ColoredPreviewResponse(BaseModel):
     image_url: str
     canvas: ColoredPreviewCanvas
     overlay: ColoredPreviewOverlay
+
+
+class FloorPlanCity(BaseModel):
+    id: int
+    name: str
+
+
+class FloorPlanProvince(BaseModel):
+    id: int
+    name: str
+    cities: list[FloorPlanCity] = Field(default_factory=list)
+
+
+class FloorPlanAreaCatalog(BaseModel):
+    provinces: list[FloorPlanProvince] = Field(default_factory=list)
+
+
+class FloorPlanCommunitySearchResult(BaseModel):
+    community_id: str
+    name: str
+    province_id: int | None = None
+    province_name: str | None = None
+    city_id: int
+    city_name: str
+    region_id: int | None = None
+    region_name: str | None = None
 
 
 class ColoredPreviewRoomOverride(BaseModel):

@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     kujiale_mode: Literal["mock", "real"] = "mock"
     kujiale_app_key: str | None = None
     kujiale_app_secret: str | None = None
+    kujiale_appuid: str | None = None
     openai_api_key: str | None = None
     openai_base_url: str = "https://api.openai.com/v1"
     openai_image_model: str = "gpt-image-2"

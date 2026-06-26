@@ -68,3 +68,18 @@ def test_create_floorplan_snapshot_route_returns_404_for_unknown_plan(
     response = client.post("/api/v1/floorplans/not-found/snapshots")
 
     assert response.status_code == 404
+
+
+def test_list_floorplan_areas_route_returns_mock_catalog(client: TestClient) -> None:
+    response = client.get("/api/v1/floorplans/areas")
+    assert response.status_code == 200
+    assert response.json()["provinces"]
+
+
+def test_search_floorplan_communities_route_returns_results(client: TestClient) -> None:
+    response = client.get(
+        "/api/v1/floorplans/communities/search",
+        params={"area_id": 440300, "keyword": "阳光"},
+    )
+    assert response.status_code == 200
+    assert response.json()[0]["community_id"]
