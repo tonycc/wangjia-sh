@@ -230,9 +230,11 @@ def test_create_render_job_reuses_existing_snapshots(
     db_session: Session,
     user: db_models.User,
 ) -> None:
-    FloorPlanService(db_session=db_session, adapter=MockKujialeAdapter(), cache=KujialeCache(db_session)).create_snapshots(
-        "kjl-sz-sunshine-a2"
-    )
+    FloorPlanService(
+        db_session=db_session,
+        adapter=MockKujialeAdapter(),
+        cache=KujialeCache(db_session),
+    ).create_snapshots("kjl-sz-sunshine-a2")
     service, _ = build_service(db_session)
 
     job = service.create_render_job(user.id, create_request())

@@ -23,7 +23,9 @@ def db_session() -> Session:
 
 
 def test_search_floorplans_maps_mock_plans_to_api_schema(db_session: Session) -> None:
-    service = FloorPlanService(db_session=db_session, adapter=MockKujialeAdapter(), cache=KujialeCache(db_session))
+    service = FloorPlanService(
+        db_session=db_session, adapter=MockKujialeAdapter(), cache=KujialeCache(db_session)
+    )
 
     results = service.search_floorplans(city="深圳", community="阳光花园", keyword=None)
 
@@ -38,7 +40,9 @@ def test_search_floorplans_maps_mock_plans_to_api_schema(db_session: Session) ->
 def test_create_snapshots_persists_floorplan_and_structure(
     db_session: Session,
 ) -> None:
-    service = FloorPlanService(db_session=db_session, adapter=MockKujialeAdapter(), cache=KujialeCache(db_session))
+    service = FloorPlanService(
+        db_session=db_session, adapter=MockKujialeAdapter(), cache=KujialeCache(db_session)
+    )
 
     response = service.create_snapshots("kjl-sz-sunshine-a2")
 
@@ -65,7 +69,9 @@ def test_create_snapshots_persists_floorplan_and_structure(
 def test_create_snapshots_raises_not_found_for_unknown_plan(
     db_session: Session,
 ) -> None:
-    service = FloorPlanService(db_session=db_session, adapter=MockKujialeAdapter(), cache=KujialeCache(db_session))
+    service = FloorPlanService(
+        db_session=db_session, adapter=MockKujialeAdapter(), cache=KujialeCache(db_session)
+    )
 
     with pytest.raises(FloorPlanNotFoundError):
         service.create_snapshots("not-found")

@@ -180,15 +180,27 @@ class RealKujialeAdapter:
                 community_id=cached.community_id,
                 province=cached.province,
             )
+        # Not cached: search the API by plan_id as keyword to populate the cache.
+        self.search_floorplans(keyword=plan_id)
+        cached = self._plan_cache.get(plan_id)
+        if cached:
+            return KujialeFloorPlanDetail(
+                plan_id=cached.plan_id,
+                city=cached.city,
+                community_name=cached.community_name,
+                name=cached.name,
+                area_square_meters=cached.area_square_meters,
+                room_summary=cached.room_summary,
+                thumbnail_url=cached.thumbnail_url,
+                community_id=cached.community_id,
+                province=cached.province,
+            )
         raise KeyError(plan_id)
 
     def get_structure_mesh(self, plan_id: str) -> KujialeStructureMesh:
-        if not self._appuid:
-            return KujialeStructureMesh(plan_id=plan_id)
-
         params = {**self._auth_params(appuid=self._appuid), "plan_id": plan_id}
         resp = self._client.get(
-            f"{self.BASE_URL}/v2/floorplanstructure/data", params=params
+            f"{self.BASE_URL}/v2/floorplan/info", params=params
         )
         resp.raise_for_status()
         data = parse_kujiale_response(resp.json())
@@ -204,7 +216,7 @@ class RealKujialeAdapter:
         for item in infos:
             tp = item.get("tp", "")
             if tp == "room":
-                rooms.append(item)
+                rooms.append(self._map_room(item))
             elif tp == "wall":
                 walls.append(item)
             elif tp in ("door", "window", "opening"):
@@ -219,6 +231,17 @@ class RealKujialeAdapter:
             holeInfoList=openings,
             elementMeshInfoList=elements,
         )
+
+    @staticmethod
+    def _map_room(item: dict) -> dict:
+        name = item.get("roomName") or item.get("name") or "未命名空间"
+        return {
+            "roomId": item.get("id"),
+            "name": name,
+            "roomType": item.get("roomType", "unknown"),
+            "area": item.get("area"),
+            "roomContour": item.get("roomContour"),
+        }
 
     def create_design(self, plan_id: str) -> str:
         if not self._appuid:

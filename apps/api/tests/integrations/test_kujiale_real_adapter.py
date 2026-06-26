@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
@@ -314,7 +313,9 @@ STRUCTURE_INFOS_RESPONSE: dict[str, Any] = {
             "roomName": "客厅",
             "roomType": "living_room",
             "area": 35.84,
-            "roomContour": {"curves": [{"tp": "LS2", "p0": {"x": 0, "y": 0}, "p1": {"x": 100, "y": 0}}]},
+            "roomContour": {
+                "curves": [{"tp": "LS2", "p0": {"x": 0, "y": 0}, "p1": {"x": 100, "y": 0}}]
+            },
         },
         {
             "tp": "room",

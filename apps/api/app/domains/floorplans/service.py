@@ -3,9 +3,9 @@ from uuid import uuid4
 
 from sqlalchemy.orm import Session
 
+from app.core.logging import log_event
 from app.core.storage import Storage
 from app.db import models as db_models
-from app.core.logging import log_event
 from app.domains.floorplans.schemas import (
     CreateSnapshotRequest,
     CreateSnapshotResponse,
