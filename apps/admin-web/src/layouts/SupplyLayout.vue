@@ -10,11 +10,9 @@ import {
   User,
   Brush,
   Setting,
-  Box,
   Folder,
   PriceTag,
   Grid,
-  ScaleToOriginal,
   Key,
   UserFilled,
   Link,
@@ -22,7 +20,7 @@ import {
 
 const icons = {
   DataAnalysis, Picture, Document, User, Brush, Setting,
-  Box, Folder, PriceTag, Grid, ScaleToOriginal,
+  Folder, PriceTag, Grid,
   Key, UserFilled, Link,
 };
 for (const v of Object.values(icons)) markRaw(v);
@@ -83,14 +81,12 @@ const menuGroups = ref<MenuGroup[]>([
     ],
   },
   {
-    label: "材料管理",
+    label: "物料中心",
     collapsed: false,
     items: [
-      { path: "/supply/materials/list", label: "材料库", icon: Box, permission: "material:read", module: "supply" },
       { path: "/supply/materials/categories", label: "类目管理", icon: Folder, permission: "material:write", module: "supply" },
       { path: "/supply/materials/brands", label: "品牌管理", icon: PriceTag, permission: "material:write", module: "supply" },
       { path: "/supply/materials/products", label: "产品管理", icon: Grid, permission: "material:write", module: "supply" },
-      { path: "/supply/materials/skus", label: "SKU 管理", icon: ScaleToOriginal, permission: "material:write", module: "supply" },
     ],
   },
   {

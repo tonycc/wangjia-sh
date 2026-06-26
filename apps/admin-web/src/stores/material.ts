@@ -1,44 +1,14 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 import { getErrorMessage } from "../api/client";
+import { materialRepository } from "../material/materialRepository";
 import {
-  searchMaterials,
-  getMaterialDetail,
-  listCategories,
-  createCategory,
-  updateCategory,
-  deleteCategory,
-  listBrands,
-  createBrand,
-  updateBrand,
-  deleteBrand,
-  listProducts,
-  createProduct,
-  updateProduct,
-  deleteProduct,
-  listSkus,
-  createSku,
-  updateSku,
-  deleteSku,
-  type MaterialSearchItem,
-  type MaterialSearchParams,
-  type MaterialDetailResponse,
   type CategoryItem,
   type BrandItem,
   type ProductItem,
-  type SkuItem,
 } from "../api/material";
 
 export const useMaterialStore = defineStore("material", () => {
-  // Search
-  const searchResults = ref<MaterialSearchItem[]>([]);
-  const searchTotal = ref(0);
-  const searchLoading = ref(false);
-
-  // Detail
-  const currentSku = ref<MaterialDetailResponse | null>(null);
-  const detailLoading = ref(false);
-
   // Categories
   const categoryTree = ref<CategoryItem[]>([]);
   const categoriesLoading = ref(false);
@@ -49,47 +19,17 @@ export const useMaterialStore = defineStore("material", () => {
 
   // Products
   const products = ref<ProductItem[]>([]);
+  const currentProduct = ref<ProductItem | null>(null);
   const productsLoading = ref(false);
-
-  // SKUs
-  const skus = ref<SkuItem[]>([]);
-  const skusLoading = ref(false);
+  const productDetailLoading = ref(false);
 
   const error = ref("");
-
-  // ---- Search ----
-  async function search(params: MaterialSearchParams = {}) {
-    searchLoading.value = true;
-    error.value = "";
-    try {
-      const resp = await searchMaterials(params);
-      searchResults.value = resp.items;
-      searchTotal.value = resp.total;
-    } catch (err) {
-      error.value = getErrorMessage(err);
-    } finally {
-      searchLoading.value = false;
-    }
-  }
-
-  // ---- Detail ----
-  async function loadDetail(skuId: string) {
-    detailLoading.value = true;
-    error.value = "";
-    try {
-      currentSku.value = await getMaterialDetail(skuId);
-    } catch (err) {
-      error.value = getErrorMessage(err);
-    } finally {
-      detailLoading.value = false;
-    }
-  }
 
   // ---- Categories ----
   async function loadCategories() {
     categoriesLoading.value = true;
     try {
-      const resp = await listCategories();
+      const resp = await materialRepository.listCategories();
       categoryTree.value = resp.categories;
     } catch (err) {
       error.value = getErrorMessage(err);
@@ -98,18 +38,18 @@ export const useMaterialStore = defineStore("material", () => {
     }
   }
 
-  async function addCategory(data: Parameters<typeof createCategory>[0]) {
-    await createCategory(data);
+  async function addCategory(data: Parameters<typeof materialRepository.createCategory>[0]) {
+    await materialRepository.createCategory(data);
     await loadCategories();
   }
 
-  async function editCategory(id: string, data: Parameters<typeof updateCategory>[1]) {
-    await updateCategory(id, data);
+  async function editCategory(id: string, data: Parameters<typeof materialRepository.updateCategory>[1]) {
+    await materialRepository.updateCategory(id, data);
     await loadCategories();
   }
 
   async function removeCategory(id: string) {
-    await deleteCategory(id);
+    await materialRepository.deleteCategory(id);
     await loadCategories();
   }
 
@@ -117,7 +57,7 @@ export const useMaterialStore = defineStore("material", () => {
   async function loadBrands() {
     brandsLoading.value = true;
     try {
-      const resp = await listBrands();
+      const resp = await materialRepository.listBrands();
       brands.value = resp.brands;
     } catch (err) {
       error.value = getErrorMessage(err);
@@ -126,26 +66,26 @@ export const useMaterialStore = defineStore("material", () => {
     }
   }
 
-  async function addBrand(data: Parameters<typeof createBrand>[0]) {
-    await createBrand(data);
+  async function addBrand(data: Parameters<typeof materialRepository.createBrand>[0]) {
+    await materialRepository.createBrand(data);
     await loadBrands();
   }
 
-  async function editBrand(id: string, data: Parameters<typeof updateBrand>[1]) {
-    await updateBrand(id, data);
+  async function editBrand(id: string, data: Parameters<typeof materialRepository.updateBrand>[1]) {
+    await materialRepository.updateBrand(id, data);
     await loadBrands();
   }
 
   async function removeBrand(id: string) {
-    await deleteBrand(id);
+    await materialRepository.deleteBrand(id);
     await loadBrands();
   }
 
   // ---- Products ----
-  async function loadProducts(params?: Parameters<typeof listProducts>[0]) {
+  async function loadProducts(params?: Parameters<typeof materialRepository.listProducts>[0]) {
     productsLoading.value = true;
     try {
-      const resp = await listProducts(params);
+      const resp = await materialRepository.listProducts(params);
       products.value = resp.products;
     } catch (err) {
       error.value = getErrorMessage(err);
@@ -154,64 +94,44 @@ export const useMaterialStore = defineStore("material", () => {
     }
   }
 
-  async function addProduct(data: Parameters<typeof createProduct>[0]) {
-    await createProduct(data);
+  async function loadProduct(id: string) {
+    productDetailLoading.value = true;
+    error.value = "";
+    try {
+      currentProduct.value = await materialRepository.getProduct(id);
+    } catch (err) {
+      currentProduct.value = null;
+      error.value = getErrorMessage(err);
+    } finally {
+      productDetailLoading.value = false;
+    }
+  }
+
+  async function addProduct(data: Parameters<typeof materialRepository.createProduct>[0]) {
+    await materialRepository.createProduct(data);
     await loadProducts();
   }
 
-  async function editProduct(id: string, data: Parameters<typeof updateProduct>[1]) {
-    await updateProduct(id, data);
+  async function editProduct(id: string, data: Parameters<typeof materialRepository.updateProduct>[1]) {
+    await materialRepository.updateProduct(id, data);
     await loadProducts();
   }
 
   async function removeProduct(id: string) {
-    await deleteProduct(id);
+    await materialRepository.deleteProduct(id);
     await loadProducts();
-  }
-
-  // ---- SKUs ----
-  async function loadSkus(params?: Parameters<typeof listSkus>[0]) {
-    skusLoading.value = true;
-    try {
-      const resp = await listSkus(params);
-      skus.value = resp.skus;
-    } catch (err) {
-      error.value = getErrorMessage(err);
-    } finally {
-      skusLoading.value = false;
-    }
-  }
-
-  async function addSku(data: Parameters<typeof createSku>[0]) {
-    await createSku(data);
-    await loadSkus();
-  }
-
-  async function editSku(id: string, data: Parameters<typeof updateSku>[1]) {
-    await updateSku(id, data);
-    await loadSkus();
-  }
-
-  async function removeSku(id: string) {
-    await deleteSku(id);
-    await loadSkus();
   }
 
   function clearError() { error.value = ""; }
 
   return {
-    searchResults, searchTotal, searchLoading,
-    currentSku, detailLoading,
     categoryTree, categoriesLoading,
     brands, brandsLoading,
-    products, productsLoading,
-    skus, skusLoading,
+    products, currentProduct, productsLoading, productDetailLoading,
     error,
-    search, loadDetail,
     loadCategories, addCategory, editCategory, removeCategory,
     loadBrands, addBrand, editBrand, removeBrand,
-    loadProducts, addProduct, editProduct, removeProduct,
-    loadSkus, addSku, editSku, removeSku,
+    loadProducts, loadProduct, addProduct, editProduct, removeProduct,
     clearError,
   };
 });

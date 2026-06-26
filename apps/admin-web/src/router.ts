@@ -113,7 +113,7 @@ const router = createRouter({
           meta: {
             title: "版本管理",
             permission: "quantity:read",
-            backTo: { label: "返回算量详情", to: quantityDetailPath },
+            backTo: { label: "返回算量列表", to: "/supply/quantities" },
           },
         },
         {
@@ -137,20 +137,6 @@ const router = createRouter({
           },
         },
         {
-          path: "materials/list",
-          component: () => import("./views/material/MaterialList.vue"),
-          meta: { permission: "material:read" },
-        },
-        {
-          path: "materials/detail/:id",
-          component: () => import("./views/material/MaterialDetail.vue"),
-          meta: {
-            title: "材料详情",
-            permission: "material:read",
-            backTo: { label: "返回材料列表", to: "/supply/materials/list" },
-          },
-        },
-        {
           path: "materials/categories",
           component: () => import("./views/material/CategoryTree.vue"),
           meta: { permission: "material:write" },
@@ -166,9 +152,13 @@ const router = createRouter({
           meta: { permission: "material:write" },
         },
         {
-          path: "materials/skus",
-          component: () => import("./views/material/SkuList.vue"),
-          meta: { permission: "material:write" },
+          path: "materials/products/:id",
+          component: () => import("./views/material/ProductDetail.vue"),
+          meta: {
+            title: "产品详情",
+            permission: "material:write",
+            backTo: { label: "返回产品管理", to: "/supply/materials/products" },
+          },
         },
         {
           path: "admin",
