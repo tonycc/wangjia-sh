@@ -177,7 +177,7 @@
 
 ## 任务 9：删除旧文档引用与端到端验收
 
-**状态：** 进行中（步骤 1–4 已完成；步骤 5 待执行）
+**状态：** 已完成
 
 **文件：**
 - 修改：`docs/superpowers/specs/README.md`、`docs/superpowers/specs/2026-06-05-supply-chain-extension-design.md`、`docs/superpowers/specs/2026-06-05-supply-chain-extension-l3-reference.md`、相关 P2 计划文档
@@ -203,7 +203,9 @@
 - [x] **步骤 4：手动验收**：以设计师身份确认无价格字段/含价导出，以运营身份确认匹配、版本、总价、对比和重试；以 SU 插件身份提交 v2 payload。
 
   > **状态：已完成。** 用户已在本地全栈环境完成三视角手动验收。
-- [ ] **步骤 5：提交**：`git commit -m "Document intelligent quantity v2 cutover"`。
+- [x] **步骤 5：提交**：`git commit -m "Document intelligent quantity v2 cutover"`。
+
+  > **状态：已完成。** 按拆分提交为两个 commit：`b67c049 Refactor quantity list and drop sync-failure UI`（算量 v2 数量列表重构、同步失败 UI 移除、文档废弃标注、计划状态）、`19a7573 Fix kujiale structure mesh mapping and lint`（酷家乐 `get_structure_mesh`/`get_floorplan` 实现修复与 ruff 修复）。
 
   > **状态：未执行。** 步骤 3、4 未完成，按规范不在未验证情况下提交；待用户确认预存失败处理方式与手动验收后再提交。
 
