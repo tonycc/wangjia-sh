@@ -1,3 +1,4 @@
+from datetime import datetime
 from decimal import Decimal
 
 from pydantic import BaseModel, Field
@@ -45,8 +46,18 @@ class QuantitySheetListItem(BaseModel):
     project_code: str
     name: str
     status: str
+    linked_design_name: str | None = None
     latest_model_version_no: int | None = None
+    latest_model_source_version: str | None = None
     latest_operation_version_no: int | None = None
+    latest_operation_status: str | None = None
+    part_count: int = 0
+    matched_part_count: int = 0
+    unmatched_part_count: int = 0
+    match_rate: int = 0
+    total_amount: Decimal | None = None
+    last_synced_at: datetime | None = None
+    updated_at: datetime | None = None
 
 
 class QuantitySheetListResponse(BaseModel):

@@ -112,7 +112,18 @@ def test_tenant_can_list_read_update_and_compare_quantity_operations():
         client = TestClient(app)
         listing = client.get("/api/v1/supply/quantities")
         assert listing.status_code == 200
-        sheet_id = listing.json()["items"][0]["id"]
+        list_item = listing.json()["items"][0]
+        sheet_id = list_item["id"]
+        assert list_item["latest_model_source_version"] == "v1"
+        assert list_item["latest_operation_status"] == "draft"
+        assert list_item["part_count"] == 1
+        assert list_item["matched_part_count"] == 0
+        assert list_item["unmatched_part_count"] == 1
+        assert list_item["match_rate"] == 0
+        assert "sync_failure_message" not in list_item
+        assert list_item["last_synced_at"]
+        assert list_item["updated_at"]
+        assert "total_amount" not in listing.text
 
         detail = client.get(f"/api/v1/supply/quantities/{sheet_id}")
         assert detail.status_code == 200

@@ -11,7 +11,6 @@ import type {
   QuantitySheetDetail,
   QuantitySheetListItem,
   QuantitySkuCandidate,
-  QuantitySyncFailure,
 } from "./quantity.types";
 
 const skuCandidates: QuantitySkuCandidate[] = [
@@ -77,9 +76,9 @@ const sampleSheets: QuantitySheetDetail[] = [
     id: "quantity-sheet-002",
     project_code: "XM-20260620-001",
     name: "望江府全屋改造",
-    status: "sync_failed",
+    status: "active",
     model_versions: [
-      { id: "model-wj-v1", version_no: 1, model_key: "wangjiang-su-model", source_version: "2026.06.20", status: "failed" },
+      { id: "model-wj-v1", version_no: 1, model_key: "wangjiang-su-model", source_version: "2026.06.20", status: "completed" },
     ],
     operation_versions: [
       { id: "operation-wj-v1", model_version_id: "model-wj-v1", version_no: 1, status: "draft" },
@@ -92,7 +91,105 @@ const sampleSheets: QuantitySheetDetail[] = [
     ],
     total_amount: "0.00",
   },
+  {
+    id: "quantity-sheet-003",
+    project_code: "XM-20260625-001",
+    name: "翠湖天地精装",
+    status: "active",
+    model_versions: [
+      { id: "model-ch-v1", version_no: 1, model_key: "cuihu-su-model", source_version: "2026.06.25", status: "completed" },
+    ],
+    operation_versions: [
+      { id: "operation-ch-v1", model_version_id: "model-ch-v1", version_no: 1, status: "published" },
+    ],
+    parts: [
+      { id: "part-ch-tile", component_id: "component-ch-living", face_id: "face-ch-floor", code: "tile-living", name: "客厅地砖", quantity: "28.50", unit: "㎡", material_tag: "地砖-浅灰", mapped_sku_id: "sku-tile-gray", mapped_sku_name: "浅灰通体砖", unit_price: "128.00", subtotal: "3648.00", price_list_name: "2026 运营价目表" },
+      { id: "part-ch-table", component_id: "component-ch-dining", code: "table-dining", name: "餐桌", quantity: "1", unit: "张", material_tag: "餐桌-橡木", mapped_sku_id: "sku-table-oak", mapped_sku_name: "橡木餐桌", unit_price: "2899.00", subtotal: "2899.00", price_list_name: "2026 运营价目表" },
+    ],
+    faces: [
+      { id: "face-ch-floor", component_id: "component-ch-living", code: "living-floor", material_tag: "地砖-浅灰", area_m2: "26.80" },
+    ],
+    total_amount: "6547.00",
+  },
+  {
+    id: "quantity-sheet-004",
+    project_code: "XM-20260624-001",
+    name: "滨江一号主卫",
+    status: "active",
+    model_versions: [
+      { id: "model-bj-v1", version_no: 1, model_key: "binjiang-su-model", source_version: "2026.06.24", status: "completed" },
+    ],
+    operation_versions: [
+      { id: "operation-bj-v1", model_version_id: "model-bj-v1", version_no: 1, status: "draft" },
+    ],
+    parts: [
+      { id: "part-bj-tile", component_id: "component-bj-bath", face_id: "face-bj-floor", code: "tile-bath", name: "卫生间地砖", quantity: "6.20", unit: "㎡", material_tag: "瓷砖-灰", mapped_sku_id: "sku-tile-gray", mapped_sku_name: "浅灰通体砖", unit_price: "128.00", subtotal: "793.60", price_list_name: "2026 运营价目表" },
+      { id: "part-bj-paint", component_id: "component-bj-bath", face_id: "face-bj-wall", code: "paint-bath", name: "卫生间墙面漆", quantity: "22.00", unit: "㎡", material_tag: "防水漆-白", notes: "待选防水款" },
+    ],
+    faces: [
+      { id: "face-bj-floor", component_id: "component-bj-bath", code: "bath-floor", material_tag: "瓷砖-灰", area_m2: "5.60" },
+      { id: "face-bj-wall", component_id: "component-bj-bath", code: "bath-wall", material_tag: "防水漆-白", area_m2: "21.40" },
+    ],
+    total_amount: "793.60",
+  },
+  {
+    id: "quantity-sheet-005",
+    project_code: "XM-20260623-001",
+    name: "西溪公馆全屋",
+    status: "active",
+    model_versions: [
+      { id: "model-xx-v1", version_no: 1, model_key: "xixi-su-model", source_version: "2026.06.23", status: "completed" },
+    ],
+    operation_versions: [
+      { id: "operation-xx-v1", model_version_id: "model-xx-v1", version_no: 1, status: "draft" },
+    ],
+    parts: [
+      { id: "part-xx-tile", component_id: "component-xx-living", face_id: "face-xx-floor", code: "tile-living", name: "客厅地砖", quantity: "30.00", unit: "㎡", material_tag: "地砖-米黄" },
+      { id: "part-xx-paint", component_id: "component-xx-living", face_id: "face-xx-wall", code: "paint-living", name: "全屋墙面漆", quantity: "120.00", unit: "㎡", material_tag: "乳胶漆-白" },
+      { id: "part-xx-floor", component_id: "component-xx-bedroom", code: "floor-bedroom", name: "卧室地板", quantity: "18.00", unit: "㎡", material_tag: "复合地板" },
+    ],
+    faces: [
+      { id: "face-xx-floor", component_id: "component-xx-living", code: "living-floor", material_tag: "地砖-米黄", area_m2: "29.10" },
+    ],
+    total_amount: "0.00",
+  },
+  {
+    id: "quantity-sheet-006",
+    project_code: "XM-20260621-001",
+    name: "钱江府二期",
+    status: "active",
+    model_versions: [
+      { id: "model-qj-v2", version_no: 2, model_key: "qianjiang-su-model", source_version: "2026.06.21", status: "completed" },
+      { id: "model-qj-v1", version_no: 1, model_key: "qianjiang-su-model", source_version: "2026.06.18", status: "completed" },
+    ],
+    operation_versions: [
+      { id: "operation-qj-v2", model_version_id: "model-qj-v2", version_no: 2, status: "published" },
+      { id: "operation-qj-v1", model_version_id: "model-qj-v1", version_no: 1, status: "draft" },
+    ],
+    parts: [
+      { id: "part-qj-tile", component_id: "component-qj-living", face_id: "face-qj-floor", code: "tile-living", name: "客厅地砖", quantity: "35.00", unit: "㎡", material_tag: "地砖-浅灰", mapped_sku_id: "sku-tile-gray", mapped_sku_name: "浅灰通体砖", unit_price: "128.00", subtotal: "4480.00", price_list_name: "2026 运营价目表" },
+      { id: "part-qj-paint", component_id: "component-qj-living", face_id: "face-qj-wall", code: "paint-living", name: "墙面漆", quantity: "80.00", unit: "㎡", material_tag: "乳胶漆-暖白", notes: "色号待确认" },
+      { id: "part-qj-table", component_id: "component-qj-dining", code: "table-dining", name: "餐桌", quantity: "1", unit: "张", material_tag: "餐桌-橡木", mapped_sku_id: "sku-table-oak", mapped_sku_name: "橡木餐桌", unit_price: "2899.00", subtotal: "2899.00", price_list_name: "2026 运营价目表" },
+      { id: "part-qj-cabinet", component_id: "component-qj-kitchen", code: "cabinet-kitchen", name: "橱柜", quantity: "2.40", unit: "m", material_tag: "橱柜-多层板" },
+      { id: "part-qj-door", component_id: "component-qj-bedroom", code: "door-bedroom", name: "室内门", quantity: "3", unit: "樘", material_tag: "门-实木" },
+    ],
+    faces: [
+      { id: "face-qj-floor", component_id: "component-qj-living", code: "living-floor", material_tag: "地砖-浅灰", area_m2: "33.40" },
+      { id: "face-qj-wall", component_id: "component-qj-living", code: "living-wall", material_tag: "乳胶漆-暖白", area_m2: "78.20" },
+    ],
+    total_amount: "7379.00",
+  },
 ];
+
+// 列表层展示用的元数据：详情响应不携带推送/更新时间与关联方案名，故在此单独维护，便于演示筛选与时间差异。
+const sheetListMeta: Record<string, { linked_design_name: string | null; last_synced_at: string | null; updated_at: string | null }> = {
+  "quantity-sheet-001": { linked_design_name: "云栖样板间现代轻奢方案", last_synced_at: "2026-06-22T10:30:00Z", updated_at: "2026-06-22T11:00:00Z" },
+  "quantity-sheet-002": { linked_design_name: "望江府主卧改造方案", last_synced_at: "2026-06-20T14:12:00Z", updated_at: "2026-06-20T14:30:00Z" },
+  "quantity-sheet-003": { linked_design_name: "翠湖天地现代方案", last_synced_at: "2026-06-25T09:15:00Z", updated_at: "2026-06-25T09:40:00Z" },
+  "quantity-sheet-004": { linked_design_name: "滨江一号卫生间方案", last_synced_at: "2026-06-24T16:00:00Z", updated_at: "2026-06-25T08:30:00Z" },
+  "quantity-sheet-005": { linked_design_name: "西溪公馆全屋方案", last_synced_at: "2026-06-23T11:20:00Z", updated_at: "2026-06-23T11:25:00Z" },
+  "quantity-sheet-006": { linked_design_name: "钱江府二期轻奢方案", last_synced_at: "2026-06-21T13:00:00Z", updated_at: "2026-06-26T09:00:00Z" },
+};
 
 const sampleExports: Record<string, QuantityExport[]> = {
   "quantity-sheet-001": [
@@ -100,13 +197,6 @@ const sampleExports: Record<string, QuantityExport[]> = {
     { id: "export-002", operation_version_id: "operation-v2", format: "excel", template: "simple", status: "completed", include_prices: false },
   ],
   "quantity-sheet-002": [],
-};
-
-const sampleFailures: Record<string, QuantitySyncFailure[]> = {
-  "quantity-sheet-001": [],
-  "quantity-sheet-002": [
-    { id: "sync-failure-001", project_code: "XM-20260620-001", error_code: "MODEL_FACE_INCOMPLETE", error_message: "主卧模型缺少墙面面积数据", retriable: true },
-  ],
 };
 
 type PartSnapshot = Partial<Pick<
@@ -118,14 +208,33 @@ function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
-function toListItem(sheet: QuantitySheetDetail): QuantitySheetListItem {
+function toListItem(
+  sheet: QuantitySheetDetail,
+  snapshotsByOperation: Record<string, Record<string, PartSnapshot>>,
+): QuantitySheetListItem {
+  const model = sheet.model_versions[0];
+  const operation = sheet.operation_versions[0];
+  const snapshots = operation ? snapshotsByOperation[operation.id] ?? {} : {};
+  const matchedPartCount = sheet.parts.filter((part) => snapshots[part.id]?.mapped_sku_id).length;
+  const partCount = sheet.parts.length;
+  const meta = sheetListMeta[sheet.id] ?? { linked_design_name: null, last_synced_at: null, updated_at: null };
   return {
     id: sheet.id,
     project_code: sheet.project_code,
     name: sheet.name,
     status: sheet.status,
-    latest_model_version_no: sheet.model_versions[0]?.version_no ?? null,
-    latest_operation_version_no: sheet.operation_versions[0]?.version_no ?? null,
+    linked_design_name: meta.linked_design_name,
+    latest_model_version_no: model?.version_no ?? null,
+    latest_model_source_version: model?.source_version ?? null,
+    latest_operation_version_no: operation?.version_no ?? null,
+    latest_operation_status: operation?.status ?? null,
+    part_count: partCount,
+    matched_part_count: matchedPartCount,
+    unmatched_part_count: partCount - matchedPartCount,
+    match_rate: partCount > 0 ? Math.round((matchedPartCount / partCount) * 100) : 0,
+    total_amount: sheet.total_amount,
+    last_synced_at: meta.last_synced_at,
+    updated_at: meta.updated_at,
   };
 }
 
@@ -184,7 +293,6 @@ function buildSheetDetail(
 export function createMockQuantityRepository(): QuantityRepository {
   const sheets = clone(sampleSheets);
   const exportsBySheet = clone(sampleExports);
-  const failuresBySheet = clone(sampleFailures);
   const snapshotsByOperation = createInitialSnapshots(sheets);
   let exportSequence = 3;
   let operationSequence = 3;
@@ -196,7 +304,7 @@ export function createMockQuantityRepository(): QuantityRepository {
         .filter((sheet) => !filters.status || sheet.status === filters.status)
         .filter((sheet) => !keyword || [sheet.name, sheet.project_code]
           .some((value) => value.toLowerCase().includes(keyword)))
-        .map(toListItem);
+        .map((sheet) => toListItem(sheet, snapshotsByOperation));
       return { total: items.length, items };
     },
 
@@ -282,19 +390,6 @@ export function createMockQuantityRepository(): QuantityRepository {
       exportSequence += 1;
       (exportsBySheet[sheetId] ??= []).unshift(record);
       return clone(record);
-    },
-
-    async listSyncFailures(sheetId: string) {
-      requireSheet(sheets, sheetId);
-      return clone(failuresBySheet[sheetId] ?? []);
-    },
-
-    async retryFailure(sheetId: string, failureId: string) {
-      requireSheet(sheets, sheetId);
-      const failure = (failuresBySheet[sheetId] ?? []).find((item) => item.id === failureId);
-      if (!failure || !failure.retriable) throw new Error("同步失败项不可重试");
-      failure.retriable = false;
-      return { sheet_id: sheetId, failure_id: failureId, status: "retried" };
     },
 
     async searchSkus(keyword = "") {

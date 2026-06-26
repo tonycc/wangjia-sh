@@ -10,7 +10,6 @@ import type {
   QuantitySkuCandidate,
   QuantitySheetDetail,
   QuantitySheetListItem,
-  QuantitySyncFailure,
   OperationVersionInput,
   PartUpdateInput,
   ExportInput,
@@ -36,7 +35,6 @@ export const useQuantityStore = defineStore("quantity", () => {
   const currentSheet = ref<QuantitySheetDetail | null>(null);
   const comparison = ref<QuantityComparison | null>(null);
   const exports = ref<QuantityExport[]>([]);
-  const syncFailures = ref<QuantitySyncFailure[]>([]);
   const listLoading = ref(false);
   const detailLoading = ref(false);
   const error = ref("");
@@ -105,24 +103,13 @@ export const useQuantityStore = defineStore("quantity", () => {
   }
 
   async function loadSupplementary(sheetId: string) {
-    const [exportRecords, failures] = await Promise.all([
-      quantityRepository.listExports(sheetId),
-      quantityRepository.listSyncFailures(sheetId),
-    ]);
-    exports.value = exportRecords;
-    syncFailures.value = failures;
+    exports.value = await quantityRepository.listExports(sheetId);
   }
 
   async function requestExport(sheetId: string, input: ExportInput) {
     const record = await quantityRepository.createExport(sheetId, input);
     exports.value = [record, ...exports.value];
     return record;
-  }
-
-  async function retryFailure(sheetId: string, failureId: string) {
-    const result = await quantityRepository.retryFailure(sheetId, failureId);
-    await loadSupplementary(sheetId);
-    return result;
   }
 
   async function searchSkus(keyword = ""): Promise<QuantitySkuCandidate[]> {
@@ -136,7 +123,6 @@ export const useQuantityStore = defineStore("quantity", () => {
     currentSheet,
     comparison,
     exports,
-    syncFailures,
     listLoading,
     detailLoading,
     error,
@@ -147,7 +133,6 @@ export const useQuantityStore = defineStore("quantity", () => {
     loadComparison,
     loadSupplementary,
     requestExport,
-    retryFailure,
     searchSkus,
   };
 });

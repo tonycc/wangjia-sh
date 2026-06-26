@@ -1549,6 +1549,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CreateSnapshotRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -6678,6 +6695,70 @@
         ],
         "title": "CreateRoleRequest"
       },
+      "CreateSnapshotRequest": {
+        "properties": {
+          "city": {
+            "type": "string",
+            "title": "City",
+            "default": ""
+          },
+          "community_name": {
+            "type": "string",
+            "title": "Community Name",
+            "default": ""
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "default": ""
+          },
+          "area_square_meters": {
+            "type": "number",
+            "title": "Area Square Meters",
+            "default": 0
+          },
+          "room_summary": {
+            "type": "string",
+            "title": "Room Summary",
+            "default": ""
+          },
+          "thumbnail_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail Url"
+          },
+          "community_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Community Id"
+          },
+          "province": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Province"
+          }
+        },
+        "type": "object",
+        "title": "CreateSnapshotRequest"
+      },
       "CreateSnapshotResponse": {
         "properties": {
           "floor_plan_snapshot": {
@@ -8324,6 +8405,17 @@
             "type": "string",
             "title": "Status"
           },
+          "linked_design_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Design Name"
+          },
           "latest_model_version_no": {
             "anyOf": [
               {
@@ -8335,6 +8427,17 @@
             ],
             "title": "Latest Model Version No"
           },
+          "latest_model_source_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Model Source Version"
+          },
           "latest_operation_version_no": {
             "anyOf": [
               {
@@ -8345,6 +8448,73 @@
               }
             ],
             "title": "Latest Operation Version No"
+          },
+          "latest_operation_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Operation Status"
+          },
+          "part_count": {
+            "type": "integer",
+            "title": "Part Count",
+            "default": 0
+          },
+          "matched_part_count": {
+            "type": "integer",
+            "title": "Matched Part Count",
+            "default": 0
+          },
+          "unmatched_part_count": {
+            "type": "integer",
+            "title": "Unmatched Part Count",
+            "default": 0
+          },
+          "match_rate": {
+            "type": "integer",
+            "title": "Match Rate",
+            "default": 0
+          },
+          "total_amount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Amount"
+          },
+          "last_synced_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Synced At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
           }
         },
         "type": "object",

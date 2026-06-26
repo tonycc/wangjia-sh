@@ -8,6 +8,7 @@
 - [AI 装修渲染平台技术架构及选型文档](2026-05-02-ai-interior-platform-technical-architecture.md)
 - [供应链能力扩展设计文档](2026-06-05-supply-chain-extension-design.md) — **v3.0**（L1+L2 主 spec）
 - [供应链能力扩展 L3 详细设计参考](2026-06-05-supply-chain-extension-l3-reference.md) — **v3.0**（配套主 spec）
+- [智能算量 v2 设计](2026-06-21-intelligent-quantity-v2-design.md) — 取代旧 quote 域与 SU v1 协议，无兼容入口
 
 ## 当前实施计划入口
 
@@ -20,10 +21,14 @@
 - [供应链 P0-04 租户角色管理 UI 实施计划](../plans/2026-06-05-p0-04-tenant-role-management-ui.md)
 - [供应链 P1-01 物料域实施计划](../plans/2026-06-05-p1-01-material-domain.md)
 - [供应链 P1-02 物料供应 UI 实施计划](../plans/2026-06-05-p1-02-material-supply-ui.md)
-- [供应链 P2-01 报价域骨架实施计划](../plans/2026-06-05-p2-01-quote-domain-skeleton.md)
-- [供应链 P2-02 SU 接入实施计划](../plans/2026-06-05-p2-02-su-ingestion.md)
-- [供应链 P2-03 报价 BOM UI 实施计划](../plans/2026-06-05-p2-03-quote-supply-ui-bom.md)
-- [供应链 P2-04 物料映射与报价导出实施计划](../plans/2026-06-05-p2-04-material-mapping-export.md)
+- [智能算量 v2 实施计划](../plans/2026-06-21-task-quantity-v2-intelligent-quantity-implementation-plan.md) — 取代下列 P2 报价计划
+
+以下 P2 报价计划已废弃，仅作历史记录，不再作为开发依据（被智能算量 v2 干净切换取代）：
+
+- ~~[供应链 P2-01 报价域骨架实施计划](../plans/2026-06-05-p2-01-quote-domain-skeleton.md)~~ — 已废弃
+- ~~[供应链 P2-02 SU 接入实施计划](../plans/2026-06-05-p2-02-su-ingestion.md)~~ — 已废弃
+- ~~[供应链 P2-03 报价 BOM UI 实施计划](../plans/2026-06-05-p2-03-quote-supply-ui-bom.md)~~ — 已废弃
+- ~~[供应链 P2-04 物料映射与报价导出实施计划](../plans/2026-06-05-p2-04-material-mapping-export.md)~~ — 已废弃
 
 ## 文档关系
 
@@ -32,7 +37,7 @@
   - **主 spec**（`-design.md`）：L1 战略 + L2 架构 + 不变量，版本权威 v3.0
   - **L3 reference**（`-l3-reference.md`）：L3 详细设计素材（API/字段/错误码/退出 checklist），配套 v3.0
 - 供应链扩展文档保持独立，不与基础规格合并为单一大文档；后续实施 plan 应引用本索引中的权威路径。
-- 供应链扩展以 v3.0 文档基线为准；Phase 0（IAM）、Phase 1（物料域）、Phase 2（报价/BOM/导出）已落地，后续 Phase 推进顺序与计划入口以本索引及主 spec 为准。
+- 供应链扩展以 v3.0 文档基线为准；Phase 0（IAM）、Phase 1（物料域）已落地；原 Phase 2 报价/BOM/导出已被智能算量 v2 干净切换取代，无兼容入口，后续 Phase 推进顺序与计划入口以本索引及主 spec 为准。
 - 供应链 IAM 采用干净切换策略，不为旧 `admin_users/admin_sessions` 保留兼容桥接。
 
 ## 决策优先级

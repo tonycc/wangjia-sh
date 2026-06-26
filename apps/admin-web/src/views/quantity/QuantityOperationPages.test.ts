@@ -3,12 +3,10 @@ import { flushPromises, shallowMount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import QuantityExportManagement from "./QuantityExportManagement.vue";
 import QuantityMaterialMatching from "./QuantityMaterialMatching.vue";
-import QuantitySyncFailures from "./QuantitySyncFailures.vue";
 import QuantityVersionManagement from "./QuantityVersionManagement.vue";
 import ExportDialog from "./ExportDialog.vue";
 import PartTable from "./PartTable.vue";
 import SkuMappingDialog from "./SkuMappingDialog.vue";
-import SyncFailurePanel from "./SyncFailurePanel.vue";
 import VersionCompare from "./VersionCompare.vue";
 
 const push = vi.fn();
@@ -72,13 +70,5 @@ describe("quantity operation pages", () => {
 
     expect(wrapper.text()).toContain("导出管理");
     expect(wrapper.findComponent(ExportDialog).exists()).toBe(true);
-  });
-
-  it("loads retry controls in its own page", async () => {
-    const wrapper = mountPage(QuantitySyncFailures);
-    await flushPromises();
-
-    expect(wrapper.text()).toContain("同步异常");
-    expect(wrapper.findComponent(SyncFailurePanel).exists()).toBe(true);
   });
 });

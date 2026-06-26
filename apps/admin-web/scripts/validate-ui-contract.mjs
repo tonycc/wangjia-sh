@@ -152,7 +152,6 @@ const checks = [
       "查看详情",
       "data-action=\"versions\"",
       "data-action=\"exports\"",
-      "data-action=\"sync-failures\"",
       "el-table",
       "data-table",
       "el-alert",
@@ -175,7 +174,7 @@ const checks = [
       "面积 (㎡)",
       "件数",
     ],
-    forbidden: ["PartTable", "SkuMappingDialog", "ExportDialog", "SyncFailurePanel", "VersionCompare", "复制运营版本", "查看差异"],
+    forbidden: ["PartTable", "SkuMappingDialog", "ExportDialog", "VersionCompare", "复制运营版本", "查看差异"],
   },
   {
     file: "src/views/quantity/QuantityMaterialMatching.vue",
@@ -188,10 +187,6 @@ const checks = [
   {
     file: "src/views/quantity/QuantityExportManagement.vue",
     required: ["导出管理", "ExportDialog", "创建导出", "返回详情"],
-  },
-  {
-    file: "src/views/quantity/QuantitySyncFailures.vue",
-    required: ["同步异常", "SyncFailurePanel", "返回详情"],
   },
   {
     file: "src/views/quantity/PartTable.vue",
@@ -215,10 +210,6 @@ const checks = [
     required: ["版本对比", "单价", "canReadPrices"],
   },
   {
-    file: "src/views/quantity/SyncFailurePanel.vue",
-    required: ["同步异常", "重试", "retriable"],
-  },
-  {
     file: "src/views/quantity/ExportDialog.vue",
     required: ["导出算量单", "包含价格", "导出记录"],
   },
@@ -230,7 +221,6 @@ const checks = [
       "quantities/:id/material-matching",
       "quantities/:id/versions",
       "quantities/:id/exports",
-      "quantities/:id/sync-failures",
       "quantity:read",
     ],
   },

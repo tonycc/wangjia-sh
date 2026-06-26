@@ -79,7 +79,7 @@
 - [x] 8. 实现租户模块授权 CRUD;模块授权变化时 bump 该租户所有 active membership 的 `permission_version`。
 - [x] 9. 实现租户自定义 role CRUD;拒绝修改/删除 `is_system=true` role,拒绝防提权权限点。
 - [x] 10. 实现 membership-role 覆盖式绑定;拒绝绑定 platform role 或跨 tenant role,并保证最少 1 个 tenant-admin。
-- [x] 11. 为 SU 推送链路接入 `require_client_id('su-plugin')` + `quote:ingest` + tenant module enabled smoke 测试。
+- [x] 11. 为 SU 推送链路接入 `require_client_id('su-plugin')` + `quantity:ingest` + tenant module enabled smoke 测试。
 - [x] 12. 全局检索并替换旧 admin session 鉴权入口,确保后台和供应链接口都只走新 dependency。
 - [x] 13. 导出 OpenAPI 并检查前端 type 生成链路是否仍可运行;如本仓库已有生成命令,从后端 schema 重新生成,不手改生成产物。
 

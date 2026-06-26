@@ -5,14 +5,15 @@ describe("mock quantity repository", () => {
   it("provides filterable sample sheets for local acceptance", async () => {
     const repository = createMockQuantityRepository();
 
-    expect((await repository.listSheets()).items).toHaveLength(2);
+    expect((await repository.listSheets()).items).toHaveLength(6);
     expect((await repository.listSheets({ keyword: "云栖" })).items[0].project_code)
       .toBe("XM-20260618-001");
-    expect((await repository.listSheets({ status: "sync_failed" })).items[0].name)
-      .toBe("望江府全屋改造");
+    // 失败的推送不会落成算量单，因此已落库单都是 active，没有 sync_failed 单
+    expect((await repository.listSheets({ status: "active" })).items).toHaveLength(6);
+    expect((await repository.listSheets({ status: "sync_failed" })).items).toHaveLength(0);
   });
 
-  it("keeps SKU mapping, exports and retry state in the current mock session", async () => {
+  it("keeps SKU mapping and exports in the current mock session", async () => {
     const repository = createMockQuantityRepository();
 
     await repository.updatePart("quantity-sheet-001", "operation-v2", "part-paint", {
@@ -30,9 +31,6 @@ describe("mock quantity repository", () => {
     });
     expect((await repository.listExports("quantity-sheet-001")).map((item) => item.id))
       .toContain(exportRecord.id);
-
-    await repository.retryFailure("quantity-sheet-002", "sync-failure-001");
-    expect((await repository.listSyncFailures("quantity-sheet-002"))[0].retriable).toBe(false);
   });
 
   it("returns detail for the requested operation version", async () => {

@@ -95,7 +95,7 @@ v1.x 系列经历 8 轮迭代(IAM 模型定稿、scope 体系引入、状态机�
 - ✅ 平台管理员、供应链业务用户、SU 插件使用者共用同一身份中心,通过平台角色、租户 membership、客户端类型、权限点四维度区分
 - ✅ 业务表带 `tenant_id`,service 默认带租户过滤
 - ✅ 模块授权通过 `tenant_module_access` + permission code 控制
-- ✅ SU 插件不是用户类型而是客户端类型;能否使用由 `quote:ingest` 权限决定
+- ✅ SU 插件不是用户类型而是客户端类型;能否使用由 `quantity:ingest` 权限决定
 - ❌ 不落地完整 SaaS 商业化后台(套餐、计费、合同、租户自助开通)
 - ❌ 不实现多租户切换复杂 UI
 
@@ -110,8 +110,8 @@ v1.x 系列经历 8 轮迭代(IAM 模型定稿、scope 体系引入、状态机�
 
 > **复用现有基建,按既有架构添加新域,不引入额外技术栈**
 
-- 后端新增 4 个 domain:`app/domains/{identity, material, quote, analytics}/`
-- 前端 admin-web 扩展 6 组 views:`src/views/{auth, identity, tenant-admin, material, quote, analytics}/`
+- 后端新增供应链相关 domain:`app/domains/{identity, material, quantity, analytics}/`
+- 前端 admin-web 扩展供应链相关 views:`src/views/{auth, identity, tenant-admin, material, quantity, analytics}/`
 - 数据库新增表全部走 Alembic migration
 - 鉴权/租户模型升级为统一 IAM;其他基建复用现有 `app/core/*`
 - 不新增第二个后端语言、进程或数据库
@@ -149,7 +149,7 @@ SU 插件 (我方开发) ──────►│   Vue 3 SPA          │
                           ┌──────────▼───────────┐
                           │   apps/api (FastAPI) │
                           │  已有: leads / render-jobs / style-templates / admin / quotas
-                          │  新增: identity / material / quote / analytics
+                          │  新增: identity / material / quantity / analytics
                           │  横切: core/security · tenancy · storage · metrics
                           └──────────┬───────────┘
                                      │
@@ -166,7 +166,7 @@ SU 插件 (我方开发) ──────►│   Vue 3 SPA          │
 |---|---|---|
 | **identity**(新) | 统一 IAM、租户、membership、JWT/refresh、角色权限、会话 | 不承载业务数据 |
 | **material**(新) | 类目/品牌/产品/SKU/价格表 CRUD,材料浏览搜索 | 不参与算量,不直接处理 SU 推送 |
-| **quote**(新) | 接收 SU 推送、保存 BoM、SKU 映射、报价导出 | 不修改材料库内容(只读引用) |
+| **quantity** | 接收 SU v2 算量推送、保存模型/运营版本、SKU 映射、算量导出 | 不修改材料库内容(只读引用) |
 | **analytics**(新) | 订阅域事件、预聚合指标、提供看板数据 | 不直查业务表 |
 
 ### 1.3 设计原则
@@ -193,10 +193,10 @@ SU 插件 (我方开发) ──────►│   Vue 3 SPA          │
        ┌───────────────┼───────────────┐
        │               │               │
   ┌────┴────┐    ┌─────┴──────┐  ┌─────┴────────┐
-  │Material │    │ Quote      │  │  Analytics   │
+  │Material │    │ Quantity   │  │  Analytics   │
   └────┬────┘    └─────▲──────┘  └──────────────┘
        │               │
-       └───────────────┘ (Quote 引用 Material 做 SKU 映射 / 取价)
+       └───────────────┘ (Quantity 引用 Material 做 SKU 映射 / 取价)
 ```
 
 **依赖规则**:箭头不可逆。Material 不知道 Quote 存在;Analytics 通过事件订阅获取数据。
@@ -209,7 +209,7 @@ SU 插件 (我方开发) ──────►│   Vue 3 SPA          │
 |---|---|---|---|
 | **identity** | IdentityUser, Tenant, TenantMembership, TenantModuleAccess, AppClient, Role, Permission, UserSession, RefreshToken | 登录/refresh/logout/租户选择/入口切换/当前 subject 查询/会话列表与吊销/模块授权 CRUD | p0-01, p0-02 |
 | **material** | Category, Brand, Product, Sku, PriceList, PriceListItem | 浏览/搜索/详情/CRUD/价格表管理 | p1-01 |
-| **quote** | QuoteProject, QuoteImport, QuoteScene, BomItem, QuoteExport | SU 推送接收/BoM 编辑/SKU 映射/异步导出 | p2-01, p2-02, p2-04 |
+| **quantity** | QuantitySheet, QuantityModelVersion, QuantityComponent, QuantityFace, QuantityPart, QuantityOperationVersion, QuantityMaterialSnapshot, QuantityExport, QuantitySyncFailure | SU v2 算量接入/运营版本/SKU 映射/异步导出 | [智能算量 v2 设计](2026-06-21-intelligent-quantity-v2-design.md) |
 | **analytics** | MetricSnapshot, DashboardConfig, EventLog | 看板数据/指标查询 | p3-01, p3-02 |
 
 ### 2.3 关键设计取舍
@@ -219,11 +219,11 @@ SU 插件 (我方开发) ──────►│   Vue 3 SPA          │
 - Quote 引用 Material 时**冗余存储关键字段**(SKU 编号、名称、品牌、单价快照),不靠运行时 join
 - 调价不会让历史报价变化
 
-**② Quote 用"导入批次"做隐式版本管理**
-- SU 推送一次创建一个 `QuoteImport` 批次,旧批次自动标 `superseded`,数据不删
-- 默认查询过滤 active 批次
-- 新批次自动继承上批次相同 `material_tag` 的 SKU 映射
-- V2 暴露版本切换 UI 时数据已就绪,无需迁移
+**② Quantity 用"模型版本 + 运营版本"做显式版本管理**
+- SU v2 每次成功推送创建一个只读 `QuantityModelVersion`
+- 每个模型版本至少有一个可编辑的 `QuantityOperationVersion`
+- 新模型版本自动继承上一版本中相同"组件编码 + 面/部品编码 + 材料标签"的 SKU 映射
+- 历史模型版本与运营版本永久保留,用于版本选择、差异对比和导出追溯
 
 **③ Analytics 是"读模型"**
 - 各业务域通过 Outbox 表 + Celery Beat 发布领域事件,Analytics 异步消费落预聚合表
@@ -254,12 +254,12 @@ apps/api/app/
 │   │   └── tokens.py            ← JWT / refresh token 签发与校验
 │   ├── material/                ← 新增
 │   │   ├── models / schemas / service / router / public
-│   ├── quote/                   ← 新增
+│   ├── quantity/                ← 智能算量
 │   │   ├── models / schemas / service
-│   │   ├── su_adapter.py + su_router.py    ← /api/v1/su/*
-│   │   ├── router.py            ← /api/v1/supply/quotes/*
+│   │   ├── su_schemas.py        ← SU v2 payload schema
+│   │   ├── router.py            ← /api/v1/su/quantities + /api/v1/supply/quantities/*
 │   │   ├── export.py            ← Excel / PDF 导出
-│   │   └── public.py
+│   │   └── templates/
 │   └── analytics/               ← 新增
 │       ├── models / schemas / service / router
 │       ├── projections.py       ← 事件订阅 + 预聚合任务
@@ -281,39 +281,42 @@ apps/api/app/
 ### 3.1 概述
 
 - SU 插件由我方开发,已成型
-- 插件**仅推送 BoM 算量数据**(结构化 JSON),不推送 3D 模型文件
-- 主功能:根据 SU 模型生成场景化的"表面 / 材料标签 / 数量"清单
+- 插件**仅推送智能算量 v2 结构化 JSON**,不推送 3D 模型文件
+- 主功能:根据 SU 模型生成"组件 / 面级明细 / 部品 / 材料标签 / 数量"清单
+- 当前唯一有效协议为 `/api/v1/su/quantities` + `protocol_version=2`;历史 SU quote 协议和场景/BoM 数组式 payload 已删除,不得用于后续设计
 
 ### 3.2 同步数据内容
 
 | 类别 | 内容 | 用途 |
 |---|---|---|
-| 项目元数据 | 项目名、编号、地址、客户、推送人、推送时间 | 建 `QuoteProject` |
-| 场景列表 | 每个房间的名称、代码、面积 | 建 `QuoteScene` |
-| BoM 明细 | 每个表面的类型、材质标签、数量、单位 | 建 `BomItem` |
+| 项目与模型元数据 | 项目编号、项目名、模型标识、模型来源版本、幂等键 | 建 `QuantitySheet` 与 `QuantityModelVersion` |
+| 组件树 | 稳定组件编码、名称、组件类型 | 建 `QuantityComponent` |
+| 面级明细 | 稳定面编码、材质标签、面积 | 建 `QuantityFace` |
+| 部品清单 | 稳定部品编码、名称、数量、单位、材质标签 | 建 `QuantityPart` |
 
 ### 3.3 鉴权方针(概念)
 
 - SU 插件使用统一 IAM 的租户业务用户账号,登录时 `client_id='su-plugin'`
-- 推送鉴权链路要求:JWT 有效 + `client_id='su-plugin'` + membership active + 租户启用 `supply_chain` 模块 + 当前 subject 具备 `quote:ingest`
+- 推送鉴权链路要求:JWT 有效 + `client_id='su-plugin'` + membership active + 租户启用 `supply` 模块 + 当前 subject 具备 `quantity:ingest`
 - 多 membership 用户登录流程:**未传 tenant_id 时返回 400 + 候选列表,插件让用户选完后重试 login 一步完成绑定**(与 Web 入口共用统一模式)
 - 会话可在供应链后台独立识别(`client_id='su-plugin'`)与吊销
 
-> 具体 login/refresh/logout 接口签名、错误码、payload 格式见 **p0-02** + **p2-02** plan。
+> SU payload 以 [智能算量 v2 设计](2026-06-21-intelligent-quantity-v2-design.md#5-su-v2-同步协议) 和当前 `apps/api/app/domains/quantity/su_schemas.py` 为准。
 
 ### 3.4 推送幂等与版本
 
 - 同一 `idempotency_key` 重复推 → 返回已有结果
-- 同一 `project.code` + 不同 key → 新批次 active + 旧批次 superseded(保留)
-- 自动继承上一批次相同 `material_tag` 的 SKU 映射
-- 算量员手工编辑只作用于 active 批次;下次推送时该批次变 superseded,手工修改沉淀到历史
+- 同一 `project.code` + 不同 key → 同一算量单下创建新的只读模型版本
+- 每个模型版本创建初始运营版本;设计师和运营人员只修改运营版本
+- 自动继承上一模型版本中相同"组件编码 + 面/部品编码 + 材料标签"的 SKU 映射
+- 已发布或已导出的运营版本不可修改;继续调整时复制创建新运营版本
 
 ### 3.5 协议演进
 
-- payload 加 `protocol_version` 字段
-- `quote/su_adapter.py` 按 version 分发解析
-- 新增字段:插件先升级 → 后端兼容老格式 → 老插件继续可用
-- 破坏性变更:`su_adapter.py` 维护多版本 adapter
+- payload 必须包含数字型 `protocol_version`
+- 当前仅接受 `protocol_version=2`
+- 新增字段必须先更新智能算量 v2 契约、后端 `SuQuantityPayload`、OpenAPI、API client 和 SU 插件
+- 不保留 SU v1/quote 协议兼容桥接
 
 ---
 
@@ -323,7 +326,7 @@ apps/api/app/
 
 **核心组件**:
 - 新增 `app/domains/identity/` 统一处理登录、refresh、会话、租户 membership、角色权限
-- `app/core/security.py` 提供 4 个 dependency:`require_subject()`、`require_permission(*tenant_codes)`、`require_platform_permission(*platform_codes)`、`require_client_id(*allowed_client_ids)`(后者用于 SU 推送等强 client 约束的路由;SU 推送同时要求 `client_id='su-plugin'` 与 `quote:ingest`,见 §3.3 / §4.3)
+- `app/core/security.py` 提供 4 个 dependency:`require_subject()`、`require_permission(*tenant_codes)`、`require_platform_permission(*platform_codes)`、`require_client_id(*allowed_client_ids)`(后者用于 SU 推送等强 client 约束的路由;SU 推送同时要求 `client_id='su-plugin'` 与 `quantity:ingest`,见 §3.3)
 - `access_token` JWT 短有效期,`refresh_token` opaque + 服务端存 hash
 - `user_sessions` / `refresh_tokens` 表记录客户端、设备、吊销/轮换状态
 - 不再把 SU 插件会话写入 `admin_sessions`
@@ -365,7 +368,7 @@ apps/api/app/
 | 租户 | `tenant:role:manage` | 创建/修改/删除本租户自定义 role,绑定 permission |
 | 租户 | `tenant:invite` | 邀请新成员加入本租户 |
 | 租户 | `material:read` / `material:write` / `material:price:write` | 材料库相关 |
-| 租户 | `quote:read` / `quote:write` / `quote:export` / `quote:ingest` | 报价相关 |
+| 租户 | `quantity:read` / `quantity:write` / `quantity:price:read` / `quantity:export` / `quantity:ingest` | 智能算量相关 |
 | 租户 | `analytics:dashboard:read` | 看板查看 |
 
 **默认 seed 角色**(仅 2 个 — 平台预设):
@@ -716,7 +719,9 @@ apps/admin-web/src/
 | MT-16 | 收藏 | 普通用户 | P3+ | V2(需 C 端入口) |
 | MT-17 | C 端浏览入口 | 普通用户 | P3+ | 推迟到独立 spec |
 
-### 8.3 Quote 域
+### 8.3 Quote 域（已被智能算量 v2 取代）
+
+> 本节描述的旧 quote 域（`quotes_*` 表、`/api/v1/su/quotes`、`/api/v1/supply/quotes*`、`quote:*` 权限、QT-01..15 用户任务）已被智能算量 v2 干净切换删除，不保留兼容入口。当前算量能力以 §8.1 `quantity` 域与 [智能算量 v2 设计](2026-06-21-intelligent-quantity-v2-design.md) 为准。下表仅作历史设计记录，不得作为新设计或开发依据。
 
 | # | 功能 | 角色 | Phase | 描述 |
 |---|---|---|---|---|
@@ -819,7 +824,9 @@ apps/admin-web/src/
 
 **高层退出条件**:管理员能完整建一个类目树→品牌→产品→SKU→价格;搜索可用;material 域写操作 audit 覆盖;pytest/ruff 通过。
 
-### 9.4 Phase 2:Quote 域(2-3 周)
+### 9.4 Phase 2:Quote 域(2-3 周)（已被智能算量 v2 取代）
+
+> 本阶段原计划的 quote 域骨架、SU v1 接入、报价 UI 与映射导出均已被智能算量 v2 干净切换取代，对应 P2-01..04 计划已标记为已废弃。当前算量业务闭环以 [智能算量 v2 实施计划](../plans/2026-06-21-task-quantity-v2-intelligent-quantity-implementation-plan.md) 为准。下文仅作历史设计记录。
 
 **目标**:接入 SU 插件,把 BoM 算量数据变成可导出的报价单。**核心业务闭环**。
 
@@ -859,7 +866,7 @@ apps/admin-web/src/
 
 | 风险 | 触发 | 应对 |
 |---|---|---|
-| SU 插件输出格式变化 | 插件升级 | `su_adapter.py` 维护多版本 adapter |
+| SU 插件输出格式变化 | 插件升级 | 先更新智能算量 v2 契约、`SuQuantityPayload`、OpenAPI、API client 与插件版本,不保留旧 SU quote 协议兼容 |
 | 材料映射工作量大 | 用户实际推数据后才发现 | P2 内置"映射继承",V2 引入 AI 辅助 |
 | 搜索性能不达标 | P3 压测/真实数据上线后发现 | **P1 必做基线**:基础索引(`materials_skus.code` / `name` 等)+ 强制分页(默认 20,上限 100)+ 查询字段白名单(防滥用);**P3 优化**:pg_trgm gin 索引、只读副本、Meilisearch(详 p1-01 / L3 ref §3.3) |
 | 与现有 MVP 冲突 | 团队改了 core | 严格 domain 边界,每 plan 收口 |

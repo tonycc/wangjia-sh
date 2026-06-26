@@ -480,7 +480,7 @@ class IdentityAuditEvent(PlatformBase):
 - `/api/v1/identity/tenants/{tenant_id}/modules*` → `require_platform_permission('platform:module:manage')`
 - `/api/v1/identity/tenants/{tenant_id}/roles*` → tenant subject 使用 `require_permission('tenant:role:manage')`;platform subject 仅允许 bootstrap / 兜底 membership 操作,不直接维护租户自定义 role
 - `/api/v1/identity/tenants/{tenant_id}/memberships*` → tenant subject 使用 `require_permission('tenant:member:manage')` 或 `tenant:role:manage`;platform bootstrap / 兜底使用 `require_platform_permission('platform:membership:manage')`
-- `/api/v1/su/*` → `require_permission('quote:ingest')` + `require_client_id('su-plugin')` + 模块授权校验
+- `/api/v1/su/*` → `require_permission('quantity:ingest')` + `require_client_id('su-plugin')` + 模块授权校验
 
 ### 2.5 permission_version bump 规则与实现
 
@@ -744,7 +744,7 @@ audit 记录字段:
       "name": "高级算量员",
       "is_system": false,
       "tenant_id": "<this tenant>",
-      "permissions": ["material:read", "quote:read", "quote:write", "quote:export", "quote:ingest"]
+      "permissions": ["material:read", "quantity:read", "quantity:write", "quantity:export", "quantity:ingest"]
     }
   ]
 }
@@ -758,8 +758,8 @@ audit 记录字段:
 {
   "code": "高级算量员",  // 在该 tenant 内唯一
   "name": "高级算量员",
-  "description": "可推 SU + 编辑报价 + 看板",
-  "permissions": ["material:read", "quote:read", "quote:write", "quote:export", "quote:ingest", "analytics:dashboard:read"]
+  "description": "可推 SU + 编辑智能算量 + 看板",
+  "permissions": ["material:read", "quantity:read", "quantity:write", "quantity:export", "quantity:ingest", "analytics:dashboard:read"]
 }
 ```
 
@@ -822,23 +822,23 @@ audit 记录字段:
 2. 请求带 `client_id='su-plugin'` + `X-Client: su-plugin/<version>`,按场景提交 `tenant_id`:
    - 单 membership 用户:可不传,后端自动绑定
    - 多 membership 用户:必须传;若未传后端返回 `400 TENANT_SELECTION_REQUIRED`,插件 UI 让用户选完后重试 login
-3. 后端校验:用户在目标租户下存在 active membership、具备 `quote:ingest` 权限、目标租户已启用 `supply_chain` 模块
+3. 后端校验:用户在目标租户下存在 active membership、具备 `quantity:ingest` 权限、目标租户已启用 `supply` 模块
 4. 后端写入 `user_sessions` + `refresh_tokens`,返回 JWT access_token + opaque refresh_token,session 含 `device_label='SketchUp <机器名>'`
 5. 插件用系统级安全存储持久化 refresh_token:
    - Windows:Credential Manager
    - macOS:Keychain
    - Linux:libsecret(若有 DE 环境)
-6. 后续 SU 推送 `POST /api/v1/su/quotes` 用 `Authorization: Bearer <access_token>`;过期时调 `POST /api/v1/auth/refresh`
+6. 后续 SU 推送 `POST /api/v1/su/quantities` 用 `Authorization: Bearer <access_token>`;过期时调 `POST /api/v1/auth/refresh`
 7. 用户或管理员可在供应链后台"我的会话"/"成员会话"按 `client_id='su-plugin'` 独立吊销
 
 ### 2.10 SU 推送鉴权 5 项断言
 
-`POST /api/v1/su/quotes` 必须同时满足:
+`POST /api/v1/su/quantities` 必须同时满足:
 1. JWT 有效(`require_subject` 通过)
 2. `client_id='su-plugin'`(`require_client_id('su-plugin')` 通过)
 3. membership active(从 token 解析后查 DB 验证)
-4. 当前租户具备 `supply_chain` 模块授权(查 `tenant_module_access`)
-5. 当前 subject 具备 `quote:ingest` 权限(从 token claim 验证)
+4. 当前租户具备 `supply` 模块授权(查 `tenant_module_access`)
+5. 当前 subject 具备 `quantity:ingest` 权限(从 token claim 验证)
 
 任一不满足返回 401/403,错误码按 §1.2。
 
@@ -885,10 +885,11 @@ Phase 0 migration 必须 seed:
 | 租户(业务) | `material:read` | tenant |
 | 租户(业务) | `material:write` | tenant |
 | 租户(业务) | `material:price:write` | tenant |
-| 租户(业务) | `quote:read` | tenant |
-| 租户(业务) | `quote:write` | tenant |
-| 租户(业务) | `quote:export` | tenant |
-| 租户(业务) | `quote:ingest` | tenant |
+| 租户(业务) | `quantity:read` | tenant |
+| 租户(业务) | `quantity:write` | tenant |
+| 租户(业务) | `quantity:price:read` | tenant |
+| 租户(业务) | `quantity:export` | tenant |
+| 租户(业务) | `quantity:ingest` | tenant |
 | 租户(业务) | `analytics:dashboard:read` | tenant |
 
 **默认 roles(仅 2 个,均 `is_system=true`、`tenant_id=null`)**:
@@ -1325,286 +1326,94 @@ interface MaterialStore {
 
 ## 4. Phase 2 L3:Quote
 
-### 4.1 quote 域表 schema
+### 4.1 quote 域表 schema（已废弃）
 
-#### 4.1.1 `quotes_projects`
-
-```python
-class QuoteProject(TenantScopedBase):
-    __tablename__ = "quotes_projects"
-    code: Mapped[str] = mapped_column(String(64), nullable=False)  # 项目编号(SU 推送提供)
-    name: Mapped[str] = mapped_column(String(128), nullable=False)
-    client_name: Mapped[str | None] = mapped_column(String(128))
-    address: Mapped[str | None] = mapped_column(Text)
-    status: Mapped[str] = mapped_column(String(16), default="active")  # active|archived
-
-    __table_args__ = (UniqueConstraint("tenant_id", "code", name="uq_projects_tenant_code"),)
-```
-
-#### 4.1.2 `quotes_imports`
-
-```python
-class QuoteImport(TenantScopedBase):
-    __tablename__ = "quotes_imports"
-    quote_project_id: Mapped[str] = mapped_column(String(36), ForeignKey("quotes_projects.id"))
-    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
-    imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
-    imported_by: Mapped[str] = mapped_column(String(36))  # identity_user_id
-    plugin_version: Mapped[str | None] = mapped_column(String(32))
-    su_version: Mapped[str | None] = mapped_column(String(32))
-    protocol_version: Mapped[str] = mapped_column(String(16), default="v1")
-    status: Mapped[str] = mapped_column(String(16), default="active")  # active|superseded
-
-    __table_args__ = (
-        UniqueConstraint("tenant_id", "idempotency_key", name="uq_imports_idem"),
-        Index("ix_imports_project_status", "quote_project_id", "status"),
-    )
-```
-
-#### 4.1.3 `quotes_scenes`
-
-```python
-class QuoteScene(TenantScopedBase):
-    __tablename__ = "quotes_scenes"
-    import_id: Mapped[str] = mapped_column(String(36), ForeignKey("quotes_imports.id"))
-    code: Mapped[str] = mapped_column(String(64), nullable=False)
-    name: Mapped[str] = mapped_column(String(128), nullable=False)
-    area_m2: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
-    sort_order: Mapped[int] = mapped_column(Integer, default=0)
-
-    __table_args__ = (Index("ix_scenes_tenant_import", "tenant_id", "import_id"),)
-```
-
-#### 4.1.4 `quotes_bom_items`
-
-```python
-class BomItem(TenantScopedBase):
-    __tablename__ = "quotes_bom_items"
-    scene_id: Mapped[str] = mapped_column(String(36), ForeignKey("quotes_scenes.id"))
-    import_id: Mapped[str] = mapped_column(String(36), ForeignKey("quotes_imports.id"))
-    surface_type: Mapped[str] = mapped_column(String(32))  # floor|wall|ceiling|window|door|other
-    material_tag: Mapped[str] = mapped_column(String(128), nullable=False)  # SU 推送标签
-    quantity: Mapped[Decimal] = mapped_column(Numeric(12, 3), nullable=False)
-    unit: Mapped[str] = mapped_column(String(16), nullable=False)
-    # 映射后快照字段(算量员映射 SKU 时填充)
-    mapped_sku_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
-    sku_code_snapshot: Mapped[str | None] = mapped_column(String(64))
-    sku_name_snapshot: Mapped[str | None] = mapped_column(String(128))
-    brand_name_snapshot: Mapped[str | None] = mapped_column(String(128))
-    unit_price_snapshot: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
-    price_list_id_snapshot: Mapped[str | None] = mapped_column(String(36))
-    notes: Mapped[str | None] = mapped_column(Text)  # 算量员手工备注
-
-    __table_args__ = (
-        Index("ix_bom_tenant_scene", "tenant_id", "scene_id"),
-        Index("ix_bom_tenant_import", "tenant_id", "import_id"),
-        Index("ix_bom_tenant_mapped", "tenant_id", "mapped_sku_id"),
-    )
-```
-
-#### 4.1.5 `quotes_exports`
-
-```python
-class QuoteExport(TenantScopedBase):
-    __tablename__ = "quotes_exports"
-    quote_project_id: Mapped[str] = mapped_column(String(36), ForeignKey("quotes_projects.id"))
-    format: Mapped[str] = mapped_column(String(16), nullable=False)  # excel|pdf
-    template: Mapped[str] = mapped_column(String(32))  # detailed|summary|simple
-    status: Mapped[str] = mapped_column(String(16), default="pending")  # pending|processing|completed|failed
-    file_object_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("platform_file_objects.id"))
-    error_message: Mapped[str | None] = mapped_column(Text)
-    celery_task_id: Mapped[str | None] = mapped_column(String(64))
-    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-
-    __table_args__ = (Index("ix_exports_tenant_project", "tenant_id", "quote_project_id"),)
-```
-
-**租户 FK 约束**:
-- `quotes_imports.quote_project_id`、`quotes_scenes.import_id`、`quotes_bom_items.scene_id/import_id`、`quotes_exports.quote_project_id` 均必须校验被引用对象属于同一 `tenant_id`。
-- `quotes_bom_items.mapped_sku_id` 与 `price_list_id_snapshot` 写入时必须来自当前 tenant 的 Material 数据;跨租户引用返回 `404 NOT_FOUND`。
-- API 层所有 quote `{id}` / `{item_id}` / `{export_id}` 组合都必须按当前 `tenant_id` 过滤,禁止只按单 ID 查询。
+旧 quote 域表（`quotes_projects`、`quotes_imports`、`quotes_scenes`、`quotes_bom_items`、`quotes_exports`）已被智能算量 v2 干净切换删除，对应 Alembic 清理 migration 已按外键逆序 drop，不保留兼容表与桥接。当前算量域表为 `quantities_*`（算量单、模型版本、组件、面、部品、运营版本、材料快照、导出、同步失败），ORM 与字段以 `apps/api/app/domains/quantity/models.py` 和 [智能算量 v2 设计](2026-06-21-intelligent-quantity-v2-design.md) 为准，租户 FK 约束（跨租户引用返回 `404 NOT_FOUND`、所有 `{id}` 组合按 `tenant_id` 过滤）同样适用于 `quantities_*`。不得恢复或引用旧 `quotes_*` 表。
 
 ### 4.2 SU 推送接口完整规格
 
-#### `POST /api/v1/su/quotes`
+旧 SU v1 quote 推送格式已删除。后续设计和实现只能使用智能算量 v2 协议:
 
-**鉴权**:JWT + `client_id='su-plugin'` + `quote:ingest` + 租户启用 `supply_chain`
+- 接口: `POST /api/v1/su/quantities`
+- 鉴权:JWT + `client_id='su-plugin'` + `quantity:ingest` + 租户启用 `supply`
+- Payload schema: `apps/api/app/domains/quantity/su_schemas.py`
+- 设计依据:[智能算量 v2 设计 §5](2026-06-21-intelligent-quantity-v2-design.md#5-su-v2-同步协议)
 
-**Payload**:
+当前有效 payload 只允许以下顶层结构:
+
 ```json
 {
-  "idempotency_key": "su-2026-06-05-abc123",
-  "protocol_version": "v1",
+  "protocol_version": 2,
+  "idempotency_key": "su-2026-06-26-xm001-v3",
   "project": {
-    "code": "PRJ-2026-001",
-    "name": "府系 A 栋样板间",
-    "client_name": "保利地产",
-    "address": "..."
+    "code": "XM-20260626-001",
+    "name": "云栖样板间"
   },
-  "plugin_meta": {
-    "su_version": "2024",
-    "plugin_version": "1.2.0"
-  },
-  "scenes": [
+  "model_key": "yunqi-su-model",
+  "source_version": "2026.06.26-01",
+  "components": [
     {
-      "code": "living-room",
-      "name": "客厅",
-      "area_m2": 35.2,
-      "sort_order": 1,
-      "bom": [
-        { "surface": "floor", "material_tag": "瓷砖-800x800-A1", "quantity": 35.2, "unit": "m2" },
-        { "surface": "wall",  "material_tag": "乳胶漆-米白",     "quantity": 78.5, "unit": "m2" }
+      "code": "living-room-wall-001",
+      "name": "客厅墙面",
+      "component_type": "wall",
+      "faces": [
+        {
+          "code": "living-wall-face-a",
+          "material_tag": "乳胶漆-暖白",
+          "area_m2": 28.5
+        }
+      ],
+      "parts": [
+        {
+          "code": "paint-living-wall",
+          "name": "客厅墙面漆",
+          "quantity": 28.5,
+          "unit": "㎡",
+          "material_tag": "乳胶漆-暖白"
+        }
       ]
     }
   ]
 }
 ```
 
-**响应 200**:
+响应 200:
+
 ```json
 {
-  "quote_id": "<quote_project_id>",
-  "import_id": "<quote_import_id>",
-  "web_url": "https://.../supply/quote/<quote_project_id>"
+  "sheet_id": "<quantity_sheet_id>",
+  "model_version_id": "<quantity_model_version_id>"
 }
 ```
 
-**错误**:
-| 情况 | HTTP | 响应 |
-|---|---|---|
-| Token 无效/过期 | 401 | `AUTH_INVALID` |
-| 不是 SU 插件 client | 403 | `WRONG_CLIENT` |
-| 模块未启用 | 403 | `MODULE_DISABLED` |
-| 缺 `quote:ingest` 权限 | 403 | `PERMISSION_DENIED` |
-| Payload 格式错误 | 422 | Pydantic 校验错误详情 |
-| 数据库写入失败 | 500 | `INGEST_FAILED` + `trace_id` |
-| 限流(60/min/会话) | 429 | `RATE_LIMITED` + `retry_after_seconds` |
+禁止在新设计中继续引用历史 SU quote 推送入口、字符串型 v1 协议号、场景列表式 payload 或 BoM 数组式 payload。
 
 ### 4.3 SU 推送处理逻辑(事务内)
 
-1. 校验 JWT 完成 5 项断言(详 §2.10),从 token 取 `tenant_id` / `identity_user_id` / `membership_id`
-2. 按 `(tenant_id, idempotency_key)` 去重:同 key 已存在则直接返回已有 `{quote_id, import_id}`
-3. Pydantic schema 校验 payload
-4. 调 `QuoteService.ingest_su_payload(payload, subject)`,事务内:
-   - 找/建 `QuoteProject`(按 `tenant_id + project.code`)
-   - 锁定同 `quote_project_id` 的上一批 active `QuoteImport`,读取其 BoM SKU 映射快照(用于继承)
-   - 把同 `quote_project_id` 的旧 `QuoteImport.status` 改为 `superseded`
-   - 创建新 `QuoteImport`(`status='active'`,绑定 idempotency_key)
-   - 写入 `QuoteScene` 和 `BomItem`,全部绑定到新 `import_id`
-   - **自动继承上一批次相同 `material_tag` 的 SKU 映射**(使用已锁定旧批次的 bom_items 中相同 material_tag 的 mapped_sku_id 与价格快照,复制到新批次的对应行)
-   - 写入 outbox 事件 `quote.ingested`,payload `{quote_id, import_id, tenant_id, bom_count, scene_count}`
-5. 返回 `{quote_id, import_id, web_url}`
+1. 校验 JWT、`client_id='su-plugin'`、租户模块和 `quantity:ingest` 权限。
+2. 按 `(tenant_id, idempotency_key)` 去重:同 key 已存在则直接返回已有 `{sheet_id, model_version_id}`。
+3. Pydantic schema 校验 `SuQuantityPayload`。
+4. 调 `QuantityService.ingest(tenant_id, payload)`,事务内:
+   - 找/建 `QuantitySheet`(按 `tenant_id + project.code`)。
+   - 创建新的 `QuantityModelVersion`。
+   - 写入 `QuantityComponent`、`QuantityFace`、`QuantityPart`。
+   - 创建初始 `QuantityOperationVersion`。
+   - 对新模型版本继承上一模型版本中相同"组件编码 + 面/部品编码 + 材料标签"的 SKU 映射。
+5. 返回 `{sheet_id, model_version_id}`。
 
-**事务约束**:整个 ingest 在单一 `session.begin()` 内,Outbox 与业务表同事务。
+**幂等冲突处理**:同租户同 `idempotency_key` 必须返回已有模型版本,不得重复创建模型版本、组件、面或部品。
 
-**幂等冲突处理**:`UniqueConstraint("tenant_id", "idempotency_key")` 命中时捕获 `IntegrityError`,查回已有 `QuoteImport` 返回结果,不抛 500。
+### 4.4 supply quote API 详细规格（已废弃）
 
-### 4.4 supply quote API 详细规格
+旧 supply quote API（`GET/PATCH/POST/DELETE /api/v1/supply/quotes*`、`quote:read/write/export` 权限、`QuoteProject` 响应、BoM 行编辑与归档/软删）已被智能算量 v2 干净切换删除，不保留兼容入口。当前算量管理端 API 为：
 
-#### `GET /api/v1/supply/quotes`
+- 列表：`GET /api/v1/supply/quantities`（`quantity:read`）
+- 详情：`GET /api/v1/supply/quantities/{id}`（`QuantitySheetDetailResponse`）
+- 运营版本与部品更新：`quantity:write`
+- 版本对比：compare 接口
+- 导出：`POST /api/v1/supply/quantities/{id}/exports`（`quantity:export`，含价/不含价，价格字段按 `quantity:price:read` 字段级脱敏）
 
-**鉴权**:`require_permission('quote:read')`
-**Query**:`status`(active/archived)、`keyword`、`page`、`page_size`、`from_date` / `to_date`
-**响应**:报价项目列表(`QuoteProject` + 当前 active import 概览)
-
-#### `GET /api/v1/supply/quotes/{id}`
-
-**鉴权**:`require_permission('quote:read')`
-**响应 200**:
-```json
-{
-  "project": { "id": "...", "code": "...", "name": "...", "imported_at": "..." },
-  "import": { "id": "...", "plugin_version": "...", "status": "active" },
-  "scenes": [
-    {
-      "id": "...",
-      "code": "living-room",
-      "name": "客厅",
-      "area_m2": "35.2",
-      "bom_items": [
-        {
-          "id": "...",
-          "surface_type": "floor",
-          "material_tag": "瓷砖-800x800-A1",
-          "quantity": "35.2",
-          "unit": "m2",
-          "mapped_sku": {
-            "sku_id": "...",
-            "code": "TILE-800-A1",
-            "name": "瓷砖 800x800 A1",
-            "brand_name": "马可波罗",
-            "unit_price": "65.00",
-            "currency": "CNY"
-          },
-          "subtotal": "2288.00"
-        }
-      ],
-      "scene_total": "...",
-      "unmapped_count": 0
-    }
-  ],
-  "project_total": "...",
-  "currency": "CNY"
-}
-```
-
-#### `PATCH /api/v1/supply/quotes/{id}/bom/{item_id}`
-
-**鉴权**:`require_permission('quote:write')`
-**请求**:`{ "quantity"?: "35.0", "notes"?: "..." }`
-**响应 200**:更新后的 bom item
-
-#### `POST /api/v1/supply/quotes/{id}/bom/{item_id}/mapping`
-
-**鉴权**:`require_permission('quote:write')`
-**请求**:`{ "sku_id": "..." }`
-**响应 200**:
-- 服务端查 SKU + 当前生效价格,把快照字段(`sku_code_snapshot` / `sku_name_snapshot` / `brand_name_snapshot` / `unit_price_snapshot` / `price_list_id_snapshot`)写入 bom_item
-- 返回更新后的 bom_item
-
-#### `POST /api/v1/supply/quotes/{id}/exports`
-
-**鉴权**:`require_permission('quote:export')`
-**请求**:`{ "format": "excel|pdf", "template": "detailed|summary|simple" }`
-**响应 202**:
-```json
-{
-  "export_id": "...",
-  "status": "pending",
-  "poll_url": "/api/v1/supply/quotes/{id}/exports/{export_id}"
-}
-```
-
-异步走 Celery,前端轮询 `GET poll_url` 查 status。完成后 `status='completed'` 含 `download_url`(预签名 OSS URL,过期时间 1h)。
-
-#### `GET /api/v1/supply/quotes/{id}/exports/{export_id}`
-
-**鉴权**:`require_permission('quote:export')`
-**响应 200**:
-```json
-{
-  "export_id": "...",
-  "quote_id": "...",
-  "format": "excel",
-  "template": "detailed",
-  "status": "pending|processing|completed|failed",
-  "download_url": "https://signed-url-or-null",
-  "error_message": null,
-  "expires_at": "2026-06-05T12:00:00Z"
-}
-```
-**校验**:`export_id` 必须属于 URL 中的 quote project 与当前 tenant,否则返回 `404 NOT_FOUND`。
-
-#### `POST /api/v1/supply/quotes/{id}/archive`
-
-**鉴权**:`require_permission('quote:write')`
-**行为**:将 `QuoteProject.status` 改为 `archived`;物理保留 imports/scenes/bom/exports;记录 audit。
-
-#### `DELETE /api/v1/supply/quotes/{id}`
-
-**鉴权**:`require_permission('quote:write')`
-**行为**:软删除 quote project(`deleted_at=now`),默认列表不再返回;物理数据保留用于审计与恢复;记录 audit。
+接口、字段、错误码与状态机以 [智能算量 v2 设计](2026-06-21-intelligent-quantity-v2-design.md) 和当前 `apps/api/app/domains/quantity/` 实现为准，不得恢复或引用旧 supply quote API。
 
 ### 4.5 WeasyPrint 系统依赖完整列表
 
@@ -1632,112 +1441,29 @@ brew install pango cairo gdk-pixbuf libffi
 2. **本地启动文档**:`docs/setup/local.md` 加 macOS 指南
 3. **CI**:CI 容器或 base image 同样安装;在 `apps/api/tests/` 加 smoke test "生成 1 页含中文 PDF" 作为 CI 阻断点
 
-### 4.6 Excel/PDF 导出实现策略
+### 4.6 Excel/PDF 导出实现策略（已废弃）
 
-**Celery 任务**(`workers/quote_export_tasks.py`):
-```python
-@celery_app.task(bind=True, max_retries=3)
-def export_quote(self, export_id: str):
-    export = repo.get(export_id)
-    try:
-        export.status = "processing"
-        export.started_at = now_utc()
-        repo.save(export)
+旧 quote 导出 Celery 任务（`workers/quote_export_tasks.py`、`export_quote`、`quote_service.get_full`、`quote_{template}.html`、`exports/quotes/` 路径）已被智能算量 v2 干净切换删除。当前算量导出任务为 `apps/api/app/workers/quantity_export_tasks.py`，复用同一 `Storage`/Celery 模式，按 `quantity:price:read` 字段级脱敏生成含价/不含价 Excel/PDF，模板位于 `apps/api/app/domains/quantity/templates/`。异步任务状态、失败摘要与完成时间记录在 `quantities_exports`，详见 [智能算量 v2 设计](2026-06-21-intelligent-quantity-v2-design.md)。WeasyPrint 系统依赖（Docker/本地/CI 三处验证 + 中文 PDF smoke test）仍适用于 v2 导出。
 
-        quote = quote_service.get_full(export.quote_project_id, tenant_id=export.tenant_id)
+### 4.7 quote 前端（已废弃）
 
-        if export.format == "excel":
-            file_bytes = excel_renderer.render(quote, template=export.template)
-        elif export.format == "pdf":
-            html = jinja_env.get_template(f"quote_{export.template}.html").render(quote=quote)
-            file_bytes = weasyprint.HTML(string=html).write_pdf()
-
-        file_obj = storage.upload(
-            key=f"tenants/{export.tenant_id}/exports/quotes/{export.id}.{export.format}",
-            content=file_bytes,
-        )
-        export.file_object_id = file_obj.id
-        export.status = "completed"
-        export.completed_at = now_utc()
-        repo.save(export)
-    except Exception as e:
-        export.status = "failed"
-        export.error_message = str(e)
-        repo.save(export)
-        raise self.retry(exc=e, countdown=60)
-```
-
-**模板存放**:`apps/api/app/domains/quote/templates/` + Jinja2
-
-### 4.7 quote 前端
-
-**路由**:
-```ts
-{ path: '/supply/quote', meta: { title: '报价', permission: 'quote:read' }, children: [
-  { path: 'list', component: () => import('@/views/quote/QuoteList.vue') },
-  { path: ':id', component: () => import('@/views/quote/QuoteDetail.vue') },
-]}
-```
-
-**`stores/quote.ts` 字段**:
-```ts
-interface QuoteStore {
-  currentQuote: QuoteDetail | null
-  bomDraft: Map<string, Partial<BomItem>>  // 未保存的草稿,key 为 bom_item_id
-  unsavedMappings: Map<string, string>  // 未保存的 SKU 映射,key 为 bom_item_id,value 为 sku_id
-  exportJobs: ExportJob[]  // 进行中的导出任务
-
-  actions: {
-    fetchQuote(id): Promise<void>
-    updateBomItem(itemId, patch): void  // 本地草稿
-    saveBomItem(itemId): Promise<void>
-    mapSku(itemId, skuId): void  // 本地
-    saveMapping(itemId): Promise<void>
-    requestExport(quoteId, format, template): Promise<string>  // 返回 export_id
-    pollExport(exportId): Promise<ExportStatus>
-  }
-}
-```
+旧 quote 前端（`/supply/quote` 路由、`views/quote/*`、`stores/quote.ts`、本地 BoM 草稿）已被智能算量 v2 管理端干净切换删除。当前算量管理端为 `/supply/quantities` 路由、`views/quantity/*` 与 `stores/quantity.ts`，价格字段按 `quantity:price:read` 字段级脱敏，不得在浏览器保存脱敏前响应。详见 [智能算量 v2 设计](2026-06-21-intelligent-quantity-v2-design.md)。
 
 ### 4.8 P2 退出 checklist
 
-#### p2-01 退出
-- [ ] 5 张 quote 表 migration 通过
-- [ ] `platform_outbox` 表 migration 通过(若 P1 未创建,则由 p2-01 创建完整 schema;publisher 留 p3-01)
-- [ ] QuoteService 单元测试覆盖率 ≥ 80%
-- [ ] 事务边界规范落地:写 Outbox 与业务表同事务,异常 rollback,幂等冲突捕获
+P2 报价域（p2-01 骨架、p2-02 SU 接入、p2-03 报价 UI、p2-04 映射与导出）已被智能算量 v2 干净切换取代，下列旧 checklist 不再维护。当前算量域退出验收以 [智能算量 v2 实施计划](../plans/2026-06-21-task-quantity-v2-intelligent-quantity-implementation-plan.md) 任务 9 的完整验证为准：`quantities_*` 表 migration、`QuantityService` 单元/集成测试、SU v2 推送幂等与映射继承、字段级价格脱敏、Excel/PDF 含价/不含价导出、运营版本对比与 audit 覆盖。
 
-#### p2-02 退出
-- [ ] `POST /api/v1/su/quotes` 通过完整 e2e 测试(curl 模拟 SU 插件):正常流程、idempotency、多批次自动继承映射、错误码全覆盖
-- [ ] SU 插件鉴权 5 项断言每项有失败用例
-- [ ] 限流 60/min/会话 有压测验证
-- [ ] outbox 事件 `quote.ingested` 写入成功
+### 4.9 算量域监控指标
 
-#### p2-03 退出
-- [ ] 报价列表/详情/BoM 编辑 UI 通过手工 E2E
-- [ ] `MemberSessions.vue` 落地,管理员可吊销本租户成员的 SU 会话(实现 QT-15,需 `tenant:member:manage`)
-- [ ] 大 BoM(>500 行)滚动流畅(必要时启用 vue-virtual-scroller)
-- [ ] 算量员能完成"映射 → 汇总 → 导出"完整流程
-
-#### p2-04 退出
-- [ ] SKU 映射 UI 通过 E2E;支持类目筛选 + 关键词搜索
-- [ ] Excel 导出三种模板(detailed/summary/simple)生成正确
-- [ ] PDF 导出含封面 + 盖章位
-- [ ] WeasyPrint 系统依赖在 Docker / 本地 / CI 三处验证;CI smoke test 通过
-- [ ] 异步任务前端轮询 + 完成下载链接通过 E2E
-- [ ] BoM 与材料库的价格快照不被后续调价影响(用例:导出后改价格表,重新查报价金额不变)
-- [ ] 同项目二次推送时,新批次自动继承上次的 SKU 映射;旧批次数据物理保留
-- [ ] SKU 映射、报价导出、报价归档/删除操作均落 audit 记录(对应主 spec §4.4 quote 域清单)
-
-### 4.9 P2 监控指标
+> 命名以智能算量 v2 的 `quantity_*` 前缀为准；下表为 P3 落地时的指标素材，最终指标名以 analytics 域实现为准。
 
 | 指标 | 类型 | 标签 | 用途 |
 |---|---|---|---|
-| `quote_ingestions_total` | counter | `status`(success/failed), `tenant_id` | SU 同步成功率 |
-| `quote_ingestion_p95_ms` | histogram | - | ingest 性能 |
-| `quote_exports_total` | counter | `format`(excel/pdf), `status` | 导出量 |
-| `quote_export_duration_seconds` | histogram | `format` | 导出耗时 |
-| `material_mapping_rate` | gauge | `tenant_id` | 当前所有 BoM 项映射 SKU 的覆盖率(业务异常信号) |
+| `quantity_ingestions_total` | counter | `status`(success/failed), `tenant_id` | SU 同步成功率 |
+| `quantity_ingestion_p95_ms` | histogram | - | ingest 性能 |
+| `quantity_exports_total` | counter | `format`(excel/pdf), `status` | 导出量 |
+| `quantity_export_duration_seconds` | histogram | `format` | 导出耗时 |
+| `material_mapping_rate` | gauge | `tenant_id` | 当前所有部品映射 SKU 的覆盖率(业务异常信号) |
 
 **告警**:
 - SU 同步失败率 > 1% / 5min

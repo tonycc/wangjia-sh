@@ -143,26 +143,58 @@ def retry_quantity_failure(
     return result
 
 
-@router.get("/api/v1/supply/quantities", response_model=QuantitySheetListResponse)
+@router.get(
+    "/api/v1/supply/quantities",
+    response_model=QuantitySheetListResponse,
+    response_model_exclude_none=True,
+)
 def list_quantity_sheets(
     subject: Annotated[CurrentSubject, Depends(require_permission("quantity:read"))],
     service: Annotated[QuantityService, Depends(get_quantity_service)],
 ) -> QuantitySheetListResponse:
     sheets = service.list_sheets(subject.tenant_id)
     items = []
+    can_read_price = "quantity:price:read" in subject.permissions
     for sheet in sheets:
         model_versions = service.get_model_versions(subject.tenant_id, sheet.id)
         operation_versions = service.get_operation_versions(subject.tenant_id, sheet.id)
+        latest_model = model_versions[0] if model_versions else None
+        latest_operation = operation_versions[0] if operation_versions else None
+        parts = (
+            service.get_model_parts(subject.tenant_id, latest_operation.model_version_id)
+            if latest_operation
+            else []
+        )
+        matched_part_count = 0
+        if latest_operation:
+            for part in parts:
+                snapshot = service.get_part_snapshot(
+                    subject.tenant_id, latest_operation.id, part.id
+                )
+                if snapshot and snapshot.sku_id:
+                    matched_part_count += 1
+        part_count = len(parts)
         items.append(
             QuantitySheetListItem(
                 id=sheet.id,
                 project_code=sheet.project_code,
                 name=sheet.name,
                 status=sheet.status,
-                latest_model_version_no=model_versions[0].version_no if model_versions else None,
-                latest_operation_version_no=operation_versions[0].version_no
-                if operation_versions
+                latest_model_version_no=latest_model.version_no if latest_model else None,
+                latest_model_source_version=latest_model.source_version if latest_model else None,
+                latest_operation_version_no=latest_operation.version_no
+                if latest_operation
                 else None,
+                latest_operation_status=latest_operation.status if latest_operation else None,
+                part_count=part_count,
+                matched_part_count=matched_part_count,
+                unmatched_part_count=part_count - matched_part_count,
+                match_rate=round((matched_part_count / part_count) * 100) if part_count else 0,
+                total_amount=service.get_operation_total(subject.tenant_id, latest_operation.id)
+                if can_read_price and latest_operation
+                else None,
+                last_synced_at=latest_model.created_at if latest_model else None,
+                updated_at=sheet.updated_at,
             )
         )
     return QuantitySheetListResponse(total=len(items), items=items)

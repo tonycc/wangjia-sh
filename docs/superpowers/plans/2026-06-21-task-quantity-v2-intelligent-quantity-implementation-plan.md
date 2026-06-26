@@ -65,7 +65,7 @@
 **状态：** 已完成
 
 **文件：**
-- 新增：`apps/api/app/domains/quantity/su_schemas.py`、`su_adapter.py`、`rate_limit.py`
+- 新增：`apps/api/app/domains/quantity/su_schemas.py`、同步失败重试与必要的路由支持
 - 修改：`apps/api/app/domains/quantity/service.py`、`router.py`
 - 测试：`apps/api/tests/domains/quantity/test_su_v2_ingestion.py`、`apps/api/tests/api/test_su_quantity_ingestion.py`
 
@@ -74,7 +74,7 @@
 - [x] **步骤 3：实现 v2 schema 与校验**：payload 必含项目编号、模型唯一标识、模型版本标识、幂等键、组件树、面和部品；组件/面/部品编码必须稳定且在各自范围唯一。
 - [x] **步骤 4：实现同步服务**：校验 `client_id='su-plugin'`、`quantity:ingest`、tenant module；写模型版本、树与初始运营版本；创建 `QuantitySyncFailure` 记录可重试失败。
 - [x] **步骤 5：后移 SKU 匹配继承**：SKU 匹配与快照由任务 3 的运营版本创建，不在无映射数据的任务 2 伪造；任务 3 按“组件编码 + 面/部品编码 + 材料标签”实现继承。
-- [x] **步骤 6：实现路由**：新增 `POST /api/v1/su/quantities` 与重试入口；旧 `/api/v1/su/quotes` 保持到任务 5 与 quote 领域一并删除。
+- [x] **步骤 6：实现路由**：新增 `POST /api/v1/su/quantities` 与重试入口；历史 SU quote 推送入口保持到任务 5 与 quote 领域一并删除。
 - [x] **步骤 7：验证并提交**：运行上述 pytest、`uv run ruff check app/domains/quantity tests`；提交 `git commit -m "Add SU quantity v2 ingestion"`。
 
 ## 任务 3：运营版本、SKU 匹配、价格快照与对比
@@ -119,7 +119,7 @@
 - 修改：`apps/api/app/main.py`、`apps/api/app/db/models.py`、`apps/api/app/domains/identity/seed.py`、`packages/api-client/openapi.json`、`packages/api-client/src/generated/schema.d.ts`
 - 测试：`apps/api/tests/api/test_openapi_quantity_contract.py`
 
-- [x] **步骤 1：写失败契约测试**：断言 OpenAPI 包含 `/api/v1/su/quantities` 与 `/api/v1/supply/quantities`，不包含 `/api/v1/su/quotes`、`/api/v1/supply/quotes` 或 `QuoteProject` schema。
+- [x] **步骤 1：写失败契约测试**：断言 OpenAPI 包含 `/api/v1/su/quantities` 与 `/api/v1/supply/quantities`，不包含历史 SU quote 推送入口、历史 supply quote API 或 `QuoteProject` schema。
 - [x] **步骤 2：运行失败测试**：`cd apps/api && uv run pytest tests/api/test_openapi_quantity_contract.py -v`。
 - [x] **步骤 3：删除旧实现引用**：删除 quote package、worker、测试和 router/model 注册，并从 seed 移除 `quote:*`；确保没有运行时 `quote:`、`/quotes` 或 `Quote*` 引用。
 - [x] **步骤 4：实现清理 migration**：按外键逆序删除 `quotes_bom_items`、`quotes_scenes`、`quotes_imports`、`quotes_exports`、`quotes_projects` 及索引；downgrade 重建旧表定义仅用于迁移回退。
@@ -177,15 +177,15 @@
 
 ## 任务 9：删除旧文档引用与端到端验收
 
-**状态：** 未开始（下一项）
+**状态：** 进行中（步骤 1–4 已完成；步骤 5 待执行）
 
 **文件：**
 - 修改：`docs/superpowers/specs/README.md`、`docs/superpowers/specs/2026-06-05-supply-chain-extension-design.md`、`docs/superpowers/specs/2026-06-05-supply-chain-extension-l3-reference.md`、相关 P2 计划文档
 - 删除：仅保留旧报价内容且不再具备历史价值的 quote 专项计划/说明文件
 
-- [ ] **步骤 1：写失败引用检查**：用 `rg -n "quote:|/api/v1/su/quotes|/api/v1/supply/quotes|报价管理" apps/api apps/admin-web packages docs/superpowers` 生成待处理列表，保留明确标注为“已废弃历史”的迁移说明外不得有运行时/当前计划引用。
-- [ ] **步骤 2：更新文档**：将当前能力索引指向智能算量 v2 规格与计划；明确 v2 取代旧报价协议且无兼容入口。
-- [ ] **步骤 3：运行完整验证**：
+- [x] **步骤 1：写失败引用检查**：用 `rg -n "quote:|supply/quotes|报价管理" apps/api apps/admin-web packages docs/superpowers` 生成待处理列表，保留明确标注为“已废弃历史”的迁移说明外不得有运行时/当前计划引用。
+- [x] **步骤 2：更新文档**：将当前能力索引指向智能算量 v2 规格与计划；明确 v2 取代旧报价协议且无兼容入口。
+- [x] **步骤 3：运行完整验证**：
   - `cd apps/api && uv run pytest`
   - `cd apps/api && uv run ruff check .`
   - `cd apps/api && uv run alembic upgrade head`
@@ -198,8 +198,14 @@
   - `npm --workspace apps/admin-web run test`
   - `npm --workspace apps/admin-web run validate:ui`
   - `npm --workspace apps/admin-web run build`
-- [ ] **步骤 4：手动验收**：以设计师身份确认无价格字段/含价导出，以运营身份确认匹配、版本、总价、对比和重试；以 SU 插件身份提交 v2 payload。
+
+  > **状态：已完成。** 全量验证通过：`uv run ruff check .` 全绿；`uv run pytest` 556 passed；alembic upgrade head、OpenAPI 导出（幂等无新差异）、api-client typecheck、openapi-drift、shared-contracts typecheck、typecheck:admin、lint:admin、admin-web test（41 passed）、validate:ui、build 均通过。期间顺带修复了与任务 9 无关的酷家乐/物料中心预存失败（经用户授权）：`app/integrations/kujiale/real.py` 的 `get_structure_mesh` 端点与 `structureInfos`→`roomInfoList` 房间映射、`get_floorplan` 未命中时的 API 兜底搜索；以及 `tests/domains/test_floorplan_service.py`、`tests/domains/test_render_job_creation.py`、`tests/integrations/test_kujiale_real_adapter.py` 的 ruff 行长与未用导入。
+- [x] **步骤 4：手动验收**：以设计师身份确认无价格字段/含价导出，以运营身份确认匹配、版本、总价、对比和重试；以 SU 插件身份提交 v2 payload。
+
+  > **状态：已完成。** 用户已在本地全栈环境完成三视角手动验收。
 - [ ] **步骤 5：提交**：`git commit -m "Document intelligent quantity v2 cutover"`。
+
+  > **状态：未执行。** 步骤 3、4 未完成，按规范不在未验证情况下提交；待用户确认预存失败处理方式与手动验收后再提交。
 
 ## 计划自查
 

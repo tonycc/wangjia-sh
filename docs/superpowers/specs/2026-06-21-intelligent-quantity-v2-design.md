@@ -124,7 +124,7 @@ API response 不得向无 `quantity:price:read` 的 subject 返回单价、小�
 本次切换删除以下旧内容，不保留桥接：
 
 - `quote` 后端领域、旧 models/schemas/services/routers/tests/export worker；
-- `/api/v1/su/quotes` 与 `/api/v1/supply/quotes/*`；
+- 历史 SU quote 推送入口与历史 supply quote API；
 - `QuoteProject`、`QuoteImport`、`QuoteScene`、`BomItem`、`QuoteExport` 与对应旧表；新增 migration 负责删除旧表并创建智能算量新表；
 - 管理端“报价管理”菜单、路由、页面、store、API 封装、UI 验证；
 - `quote:*` 权限、旧 OpenAPI 契约、旧 API client 生成类型和相关文档。

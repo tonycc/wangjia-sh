@@ -8,7 +8,6 @@ export type QuantityPart = components["schemas"]["QuantityPartResponse"];
 export type QuantityFace = components["schemas"]["QuantityFaceResponse"];
 export type QuantityComparison = components["schemas"]["QuantityComparisonResponse"];
 export type QuantityExport = components["schemas"]["QuantityExportResponse"];
-export type QuantitySyncFailure = components["schemas"]["QuantitySyncFailureResponse"];
 export type OperationVersionInput = components["schemas"]["OperationVersionCreate"];
 export type PartUpdateInput = components["schemas"]["PartOperationUpdate"];
 export type ExportInput = components["schemas"]["QuantityExportCreate"];
@@ -49,7 +48,5 @@ export interface QuantityRepository {
   ): Promise<QuantityComparison>;
   listExports(sheetId: string): Promise<QuantityExport[]>;
   createExport(sheetId: string, input: ExportInput): Promise<QuantityExport>;
-  listSyncFailures(sheetId: string): Promise<QuantitySyncFailure[]>;
-  retryFailure(sheetId: string, failureId: string): Promise<Record<string, string>>;
   searchSkus(keyword?: string): Promise<QuantitySkuCandidate[]>;
 }

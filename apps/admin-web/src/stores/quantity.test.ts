@@ -10,8 +10,6 @@ vi.mock("../quantity/quantityRepository", () => ({
     compareOperations: vi.fn(),
     listExports: vi.fn(),
     createExport: vi.fn(),
-    listSyncFailures: vi.fn(),
-    retryFailure: vi.fn(),
     searchSkus: vi.fn(),
   },
 }));
@@ -43,6 +41,7 @@ describe("quantity store", () => {
     vi.mocked(quantityRepository.listSheets).mockResolvedValue({ total: 1, items: [{
       id: "quantity-sheet-001", project_code: "XM-20260618-001", name: "云栖样板间", status: "active",
       latest_model_version_no: 2, latest_operation_version_no: 2,
+      part_count: 3, matched_part_count: 2, unmatched_part_count: 1, match_rate: 67,
     }] });
     const store = useQuantityStore();
 
@@ -79,7 +78,6 @@ describe("quantity store", () => {
       id: "export-001", operation_version_id: "operation-v1", format: "excel", template: "simple", status: "pending", include_prices: false,
     });
     vi.mocked(quantityRepository.listExports).mockResolvedValue([]);
-    vi.mocked(quantityRepository.listSyncFailures).mockResolvedValue([]);
     vi.mocked(quantityRepository.searchSkus).mockResolvedValue([{
       id: "sku-1", code: "PAINT-1", name: "暖白漆", brandName: "立邦", spec: "18L", unit: "桶", unitPrice: "368.00", priceListName: "运营价目表",
     }]);

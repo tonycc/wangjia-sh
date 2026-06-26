@@ -127,16 +127,6 @@ const router = createRouter({
           },
         },
         {
-          path: "quantities/:id/sync-failures",
-          component: () => import("./views/quantity/QuantitySyncFailures.vue"),
-          props: (route) => ({ sheetId: route.params.id }),
-          meta: {
-            title: "同步异常",
-            permission: "quantity:read",
-            backTo: { label: "返回算量详情", to: quantityDetailPath },
-          },
-        },
-        {
           path: "materials/categories",
           component: () => import("./views/material/CategoryTree.vue"),
           meta: { permission: "material:write" },

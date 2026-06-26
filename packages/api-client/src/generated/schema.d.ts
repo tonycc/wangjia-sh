@@ -1637,6 +1637,40 @@ export interface components {
             /** Permissions */
             permissions?: string[];
         };
+        /** CreateSnapshotRequest */
+        CreateSnapshotRequest: {
+            /**
+             * City
+             * @default
+             */
+            city: string;
+            /**
+             * Community Name
+             * @default
+             */
+            community_name: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Area Square Meters
+             * @default 0
+             */
+            area_square_meters: number;
+            /**
+             * Room Summary
+             * @default
+             */
+            room_summary: string;
+            /** Thumbnail Url */
+            thumbnail_url?: string | null;
+            /** Community Id */
+            community_id?: string | null;
+            /** Province */
+            province?: string | null;
+        };
         /** CreateSnapshotResponse */
         CreateSnapshotResponse: {
             floor_plan_snapshot: components["schemas"]["FloorPlanSnapshot"];
@@ -2184,10 +2218,42 @@ export interface components {
             name: string;
             /** Status */
             status: string;
+            /** Linked Design Name */
+            linked_design_name?: string | null;
             /** Latest Model Version No */
             latest_model_version_no?: number | null;
+            /** Latest Model Source Version */
+            latest_model_source_version?: string | null;
             /** Latest Operation Version No */
             latest_operation_version_no?: number | null;
+            /** Latest Operation Status */
+            latest_operation_status?: string | null;
+            /**
+             * Part Count
+             * @default 0
+             */
+            part_count: number;
+            /**
+             * Matched Part Count
+             * @default 0
+             */
+            matched_part_count: number;
+            /**
+             * Unmatched Part Count
+             * @default 0
+             */
+            unmatched_part_count: number;
+            /**
+             * Match Rate
+             * @default 0
+             */
+            match_rate: number;
+            /** Total Amount */
+            total_amount?: string | null;
+            /** Last Synced At */
+            last_synced_at?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
         };
         /** QuantitySheetListResponse */
         QuantitySheetListResponse: {
@@ -3677,7 +3743,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CreateSnapshotRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

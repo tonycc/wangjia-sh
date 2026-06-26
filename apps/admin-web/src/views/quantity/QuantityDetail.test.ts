@@ -5,7 +5,6 @@ import QuantityDetail from "./QuantityDetail.vue";
 import ExportDialog from "./ExportDialog.vue";
 import PartTable from "./PartTable.vue";
 import SkuMappingDialog from "./SkuMappingDialog.vue";
-import SyncFailurePanel from "./SyncFailurePanel.vue";
 import VersionCompare from "./VersionCompare.vue";
 
 const push = vi.fn();
@@ -25,7 +24,6 @@ describe("QuantityDetail", () => {
     expect(wrapper.findComponent(PartTable).exists()).toBe(false);
     expect(wrapper.findComponent(SkuMappingDialog).exists()).toBe(false);
     expect(wrapper.findComponent(ExportDialog).exists()).toBe(false);
-    expect(wrapper.findComponent(SyncFailurePanel).exists()).toBe(false);
     expect(wrapper.findComponent(VersionCompare).exists()).toBe(false);
     expect(wrapper.text()).not.toContain("查看差异");
   });
