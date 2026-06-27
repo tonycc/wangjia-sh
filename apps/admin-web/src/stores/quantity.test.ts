@@ -10,7 +10,6 @@ vi.mock("../quantity/quantityRepository", () => ({
     compareOperations: vi.fn(),
     listExports: vi.fn(),
     createExport: vi.fn(),
-    searchSkus: vi.fn(),
   },
 }));
 
@@ -71,25 +70,19 @@ describe("quantity store", () => {
     expect(quantityRepository.getSheet).toHaveBeenCalledWith("quantity-sheet-001", "operation-v1");
   });
 
-  it("uses repository actions for write flows and SKU search", async () => {
+  it("uses repository actions for write flows", async () => {
     vi.mocked(quantityRepository.getSheet).mockResolvedValue(detailWithPrices);
     vi.mocked(quantityRepository.updatePart).mockResolvedValue(detailWithPrices.parts[0]);
     vi.mocked(quantityRepository.createExport).mockResolvedValue({
       id: "export-001", operation_version_id: "operation-v1", format: "excel", template: "simple", status: "pending", include_prices: false,
     });
     vi.mocked(quantityRepository.listExports).mockResolvedValue([]);
-    vi.mocked(quantityRepository.searchSkus).mockResolvedValue([{
-      id: "sku-1", code: "PAINT-1", name: "暖白漆", brandName: "立邦", spec: "18L", unit: "桶", unitPrice: "368.00", priceListName: "运营价目表",
-    }]);
     const store = useQuantityStore();
 
     await store.savePart("quantity-sheet-001", "operation-v1", "part-1", { notes: "复核" }, true);
     await store.requestExport("quantity-sheet-001", { operation_version_id: "operation-v1", format: "excel", template: "simple", include_prices: false });
-    const skus = await store.searchSkus("暖白");
 
     expect(quantityRepository.updatePart).toHaveBeenCalledWith("quantity-sheet-001", "operation-v1", "part-1", { notes: "复核" });
     expect(quantityRepository.createExport).toHaveBeenCalled();
-    expect(quantityRepository.searchSkus).toHaveBeenCalledWith("暖白");
-    expect(skus[0].name).toBe("暖白漆");
   });
 });

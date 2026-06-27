@@ -4,16 +4,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import QuantityDetail from "./QuantityDetail.vue";
 import ExportDialog from "./ExportDialog.vue";
 import PartTable from "./PartTable.vue";
-import SkuMappingDialog from "./SkuMappingDialog.vue";
 import VersionCompare from "./VersionCompare.vue";
 
 const push = vi.fn();
-vi.mock("vue-router", () => ({ useRouter: () => ({ push }) }));
+const replace = vi.fn();
+const currentRoute = { value: { query: {} as Record<string, string> } };
+vi.mock("vue-router", () => ({ useRouter: () => ({ push, replace, currentRoute }) }));
 
 describe("QuantityDetail", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     push.mockReset();
+    replace.mockReset();
+    currentRoute.value.query = {};
   });
 
   it("is a read-only quantity review page", async () => {
@@ -22,7 +25,6 @@ describe("QuantityDetail", () => {
 
     expect(wrapper.text()).toContain("云栖样板间");
     expect(wrapper.findComponent(PartTable).exists()).toBe(false);
-    expect(wrapper.findComponent(SkuMappingDialog).exists()).toBe(false);
     expect(wrapper.findComponent(ExportDialog).exists()).toBe(false);
     expect(wrapper.findComponent(VersionCompare).exists()).toBe(false);
     expect(wrapper.text()).not.toContain("查看差异");
@@ -43,5 +45,38 @@ describe("QuantityDetail", () => {
     expect(wrapper.text()).toContain("客厅墙面漆");
     expect(wrapper.text()).toContain("乳胶漆-暖白");
     expect(wrapper.text()).toContain("橡木餐桌");
+  });
+
+  it("renders operation version tabs and switches detail on tab click", async () => {
+    const wrapper = shallowMount(QuantityDetail, { props: { sheetId: "quantity-sheet-001" } });
+    await flushPromises();
+
+    const tabs = wrapper.findAll('[data-action^="version-tab:"]');
+    expect(tabs.length).toBe(2);
+    // 默认选中第一个运营版本 operation-v2（草稿）
+    const activeTab = wrapper.find(".version-tab.active");
+    expect(activeTab.exists()).toBe(true);
+    expect(activeTab.text()).toContain("运营 V2");
+    expect(activeTab.text()).toContain("草稿");
+    expect(replace).not.toHaveBeenCalled();
+
+    // 切换到 operation-v1（已发布）
+    await wrapper.get('[data-action="version-tab:operation-v1"]').trigger("click");
+    expect(replace).toHaveBeenCalledWith({
+      query: expect.objectContaining({ operationVersionId: "operation-v1" }),
+    });
+  });
+
+  it("reloads detail content when the active operation version changes", async () => {
+    const wrapper = shallowMount(QuantityDetail, { props: { sheetId: "quantity-sheet-001" } });
+    await flushPromises();
+    // 默认加载 operation-v2：客厅地砖面积 30.00
+    expect(wrapper.text()).toContain("30.00");
+    expect(wrapper.text()).not.toContain("32.50");
+
+    // 路由 query 变化后 prop 更新，触发重新加载 operation-v1
+    await wrapper.setProps({ sheetId: "quantity-sheet-001", operationVersionId: "operation-v1" });
+    await flushPromises();
+    expect(wrapper.text()).toContain("32.50");
   });
 });

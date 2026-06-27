@@ -5,7 +5,15 @@ import { useIdentityStore } from "./stores/identity";
 type RouteWithIdParam = { params: { id?: unknown } };
 
 const quantityDetailPath = (route: RouteWithIdParam) => `/supply/quantities/${String(route.params.id || "")}`;
+const quantityVersionPath = (route: RouteWithIdParam) => `/supply/quantities/${String(route.params.id || "")}/versions`;
 const queryString = (value: unknown) => (typeof value === "string" ? value : undefined);
+
+type RouteWithIdQuery = RouteWithIdParam & { query?: Record<string, unknown> };
+const isFromVersions = (route: RouteWithIdQuery) => queryString(route.query?.from) === "versions";
+const quantityDetailBackLabel = (route: RouteWithIdQuery) =>
+  isFromVersions(route) ? "返回版本管理" : "返回算量列表";
+const quantityDetailBackTo = (route: RouteWithIdQuery) =>
+  isFromVersions(route) ? quantityVersionPath(route) : "/supply/quantities";
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -90,7 +98,8 @@ const router = createRouter({
           meta: {
             title: "算量单详情",
             permission: "quantity:read",
-            backTo: { label: "返回算量列表", to: "/supply/quantities" },
+            // 从版本管理进入时返回版本管理，否则返回算量列表
+            backTo: { label: quantityDetailBackLabel, to: quantityDetailBackTo },
           },
         },
         {
@@ -103,7 +112,7 @@ const router = createRouter({
           meta: {
             title: "物料匹配",
             permission: "quantity:read",
-            backTo: { label: "返回算量详情", to: quantityDetailPath },
+            backTo: { label: "返回版本管理", to: quantityVersionPath },
           },
         },
         {

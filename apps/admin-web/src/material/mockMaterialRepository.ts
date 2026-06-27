@@ -272,6 +272,22 @@ function ensureUniqueCode(items: Array<{ code: string; deleted?: boolean }>, cod
   if (items.some((item) => item.code === code && !item.deleted)) throw new Error(message);
 }
 
+function collectCategoryDescendants(categories: CategoryRecord[], rootId: string): Set<string> {
+  const result = new Set<string>([rootId]);
+  let added = true;
+  while (added) {
+    added = false;
+    for (const category of categories) {
+      if (category.deleted || !category.parent_id) continue;
+      if (result.has(category.parent_id) && !result.has(category.id)) {
+        result.add(category.id);
+        added = true;
+      }
+    }
+  }
+  return result;
+}
+
 export function createMockMaterialRepository() {
   const categories = clone(sampleCategories);
   const brands = clone(sampleBrands);
@@ -363,6 +379,36 @@ export function createMockMaterialRepository() {
           && (!params.category_id || item.category_id === params.category_id)
           && (!params.brand_id || item.brand_id === params.brand_id)
           && (!params.status || item.status === params.status))),
+      };
+    },
+
+    async searchProducts(params: {
+      keyword?: string;
+      category_id?: string;
+      brand_id?: string;
+      status?: string;
+      page?: number;
+      page_size?: number;
+    } = {}): Promise<{ products: ProductItem[]; total: number; page: number; page_size: number }> {
+      const keyword = params.keyword?.trim().toLowerCase();
+      const categoryIds = params.category_id ? collectCategoryDescendants(categories, params.category_id) : null;
+      const matched = products.filter((item) => !item.deleted
+        && (!categoryIds || categoryIds.has(item.category_id))
+        && (!params.brand_id || item.brand_id === params.brand_id)
+        && (!params.status || item.status === params.status)
+        && (!keyword
+          || item.name.toLowerCase().includes(keyword)
+          || item.code.toLowerCase().includes(keyword)
+          || (item.model ?? "").toLowerCase().includes(keyword)
+          || (item.system_code ?? "").toLowerCase().includes(keyword)));
+      const page = Math.max(1, params.page ?? 1);
+      const pageSize = Math.max(1, params.page_size ?? 10);
+      const start = (page - 1) * pageSize;
+      return {
+        products: clone(matched.slice(start, start + pageSize)),
+        total: matched.length,
+        page,
+        page_size: pageSize,
       };
     },
 

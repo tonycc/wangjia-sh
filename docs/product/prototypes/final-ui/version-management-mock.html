@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>版本管理 · 高保真原型</title>
+<style>
+  :root {
+    --color-bg-base: #FFFFFF;
+    --color-bg-page: #F9FAFB;
+    --color-bg-subtle: #F3F4F6;
+    --color-border: #E5E7EB;
+    --color-border-strong: #D1D5DB;
+    --color-text-muted: #9CA3AF;
+    --color-text-secondary: #6B7280;
+    --color-text-primary: #374151;
+    --color-text-heading: #111827;
+    --color-primary: #2563EB;
+    --color-primary-light: #EFF6FF;
+    --color-success: #10B981;
+    --color-success-light: #DCFCE7;
+    --color-success-text: #15803D;
+    --color-danger: #EF4444;
+    --font-size-heading: 20px;
+    --font-size-title: 14px;
+    --font-size-body: 13px;
+    --font-size-caption: 12px;
+    --font-size-badge: 11px;
+    --font-weight-heading: 700;
+    --font-weight-title: 600;
+    --font-weight-badge: 500;
+    --radius-card: 10px;
+    --radius-button: 8px;
+    --radius-tag: 6px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    min-width: 1120px; margin: 0; background: var(--color-bg-page);
+    color: var(--color-text-primary);
+    font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
+    font-size: var(--font-size-body); line-height: 1.5;
+  }
+  .ops-page { padding: 24px 28px; max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+
+  /* content panel */
+  .content-panel {
+    padding: 16px; background: var(--color-bg-base);
+    border: 1px solid var(--color-border); border-radius: var(--radius-card);
+  }
+
+  /* filter-panel —— 对齐列表页 */
+  .filter-panel { display: flex; flex-direction: column; gap: 14px; }
+  .filter-panel.status-only { margin: -10px -14px -10px; padding: 8px 14px; background: var(--color-bg-base); border: 0; border-radius: 0; }
+
+  /* status-tabs —— 与列表页一致 */
+  .status-tabs { display: flex; gap: 0; border-bottom: 1px solid var(--color-border); }
+  .status-tab {
+    padding: 8px 16px; border: none; background: none; font-size: 13px; color: #6B7280; cursor: pointer;
+    border-bottom: 2px solid transparent; display: flex; align-items: center; gap: 6px; transition: color 0.15s, border-color 0.15s;
+  }
+  .status-tab:hover { color: #374151; }
+  .status-tab.active { color: #111827; border-bottom-color: #111827; }
+  .tab-count { font-size: 11px; background: #F3F4F6; padding: 1px 6px; border-radius: 10px; color: #6B7280; }
+  .status-tab.active .tab-count { background: #111827; color: #fff; }
+
+  /* filter-row —— 与列表页一致 */
+  .filter-row { display: flex; align-items: center; gap: 12px; }
+  .filter-divider { width: 1px; height: 20px; background: var(--color-border); }
+  .filter-spacer { flex: 1; }
+  .sel-info { color: var(--color-text-primary); font-size: var(--font-size-body); }
+  .sel-info b { color: var(--color-primary); }
+
+  /* buttons —— el-button 风格 */
+  .el-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    height: 32px; padding: 0 16px; border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-button); background: var(--color-bg-base);
+    color: var(--color-text-primary); font-size: var(--font-size-body); cursor: pointer; white-space: nowrap;
+  }
+  .el-btn:hover { background: var(--color-bg-subtle); }
+  .el-btn.primary { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
+  .el-btn.primary:hover { background: #1d4ed8; }
+  .el-btn.primary[disabled] { background: #93C5FD; border-color: #93C5FD; cursor: not-allowed; }
+  .el-btn.link { border: 0; background: none; height: auto; padding: 0; color: var(--color-primary); }
+  .el-btn.link:hover { background: none; text-decoration: underline; }
+  .el-btn.link.danger { color: var(--color-danger); }
+  .el-btn.small { height: 28px; padding: 0 12px; font-size: var(--font-size-badge); }
+
+  /* el-table 风格 */
+  table.version-table { width: 100%; border-collapse: collapse; }
+  .version-table th, .version-table td { padding: 12px 16px; border-bottom: 1px solid var(--color-border); text-align: left; vertical-align: middle; }
+  .version-table tr:last-child td { border-bottom: 0; }
+  .version-table th {
+    color: var(--color-text-secondary); font-size: var(--font-size-badge); font-weight: var(--font-weight-title);
+    text-transform: uppercase; letter-spacing: 0.5px; background: var(--color-bg-page);
+  }
+  .version-table .col-check { width: 44px; }
+  .version-table .col-actions { width: 220px; }
+  .version-table .col-active { width: 170px; }
+  .version-table strong { color: var(--color-text-heading); font-weight: var(--font-weight-title); font-size: var(--font-size-body); }
+  .version-table small { display: block; margin-top: 2px; color: var(--color-text-muted); font-size: var(--font-size-caption); }
+  .stack-cell { display: grid; gap: 4px; color: var(--color-text-secondary); line-height: 1.45; }
+  .version-cell { display: flex; align-items: center; gap: 8px; }
+
+  /* checkbox */
+  .v-checkbox { width: 16px; height: 16px; accent-color: var(--color-primary); cursor: pointer; }
+
+  /* tags —— el-tag 风格 */
+  .tag { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: var(--radius-tag); font-size: var(--font-size-badge); font-weight: var(--font-weight-badge); line-height: 1.6; }
+  .tag.info { background: var(--color-bg-subtle); color: var(--color-text-secondary); }
+  .tag.success { background: var(--color-success-light); color: var(--color-success-text); }
+  .tag.current { background: var(--color-primary-light); color: var(--color-primary); }
+  .inactive-label { color: var(--color-text-muted); font-size: var(--font-size-badge); }
+
+  /* row actions —— 与列表页 operation-actions 一致 */
+  .operation-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
+  .active-cell { display: flex; align-items: center; gap: 10px; }
+
+  /* el-dialog 模态弹窗 */
+  .dialog-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: flex; align-items: flex-start; justify-content: center; padding: 12vh 0; z-index: 2000; }
+  .dialog-overlay[hidden] { display: none; }
+  .el-dialog { width: 760px; max-width: calc(100vw - 60px); background: var(--color-bg-base); border-radius: 12px; box-shadow: 0 12px 40px rgba(0,0,0,0.18); overflow: hidden; }
+  .dialog-header { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--color-border); }
+  .dialog-header h3 { margin: 0; color: var(--color-text-heading); font-size: var(--font-size-title); font-weight: var(--font-weight-title); display: inline; }
+  .dialog-header .vs { color: var(--color-text-muted); font-size: var(--font-size-caption); margin-left: 10px; }
+  .dialog-close { border: 0; background: none; cursor: pointer; font-size: 20px; color: var(--color-text-muted); line-height: 1; padding: 0; }
+  .dialog-close:hover { color: var(--color-text-primary); }
+  .dialog-body { padding: 16px 20px; max-height: 56vh; overflow: auto; }
+  .dialog-footer { display: flex; justify-content: flex-end; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--color-border); }
+
+  /* diff table */
+  table.diff-table { width: 100%; border-collapse: collapse; }
+  .diff-table th, .diff-table td { padding: 10px 14px; border-bottom: 1px solid var(--color-border); text-align: left; font-size: var(--font-size-body); }
+  .diff-table tr:last-child td { border-bottom: 0; }
+  .diff-table th { color: var(--color-text-secondary); font-size: var(--font-size-badge); font-weight: var(--font-weight-title); text-transform: uppercase; letter-spacing: 0.5px; background: var(--color-bg-page); }
+  .diff-table .added { color: var(--color-success-text); font-weight: var(--font-weight-title); }
+  .diff-table .removed { color: var(--color-danger); font-weight: var(--font-weight-title); }
+</style>
+</head>
+<body>
+<div class="ops-page">
+
+  <!-- 顶部工具条：status-tabs + filter-row（对齐列表页 filter-panel） -->
+  <section class="content-panel filter-panel">
+    <div class="status-tabs">
+      <button class="status-tab active" data-tab="all">全部 <span class="tab-count" id="cnt-all">4</span></button>
+      <button class="status-tab" data-tab="draft">草稿 <span class="tab-count" id="cnt-draft">2</span></button>
+      <button class="status-tab" data-tab="published">已发布 <span class="tab-count" id="cnt-published">2</span></button>
+    </div>
+    <div class="filter-row">
+      <span class="sel-info" id="sel-info" hidden>已选 <b id="sel-count">0</b>/2 个版本</span>
+      <button class="el-btn small" id="clear-btn" hidden>清除选择</button>
+      <button class="el-btn primary small" id="compare-btn" disabled hidden>对比所选版本</button>
+      <div class="filter-spacer"></div>
+      <div class="filter-divider"></div>
+      <button class="el-btn primary" id="duplicate-btn">复制运营版本</button>
+    </div>
+  </section>
+
+  <!-- 版本列表表格（对齐列表页表格区，无 panel 标题） -->
+  <section class="content-panel">
+    <table class="version-table">
+      <thead>
+        <tr>
+          <th class="col-check"></th>
+          <th>运营版本</th>
+          <th>状态</th>
+          <th class="col-active">启用</th>
+          <th>模型版本 / 来源</th>
+          <th class="col-actions">操作</th>
+        </tr>
+      </thead>
+      <tbody id="version-body"></tbody>
+    </table>
+  </section>
+
+</div>
+
+<!-- 方案对比弹窗 -->
+<div class="dialog-overlay" id="compare-dialog" hidden>
+  <div class="el-dialog">
+    <div class="dialog-header">
+      <div><h3>方案对比</h3><span class="vs" id="vs-label"></span></div>
+      <button class="dialog-close" id="dialog-close">×</button>
+    </div>
+    <div class="dialog-body" id="diff-area"></div>
+    <div class="dialog-footer">
+      <button class="el-btn" id="dialog-ok">关闭</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const versions = [
+    { id: "v4", no: 4, status: "draft",     statusLabel: "草稿",   modelNo: 2, source: "2026.06.22", modelKey: "yunqi-su-model", active: true,  latest: true  },
+    { id: "v3", no: 3, status: "published", statusLabel: "已发布", modelNo: 2, source: "2026.06.22", modelKey: "yunqi-su-model", active: false, latest: false },
+    { id: "v2", no: 2, status: "draft",     statusLabel: "草稿",   modelNo: 1, source: "2026.06.18", modelKey: "yunqi-su-model", active: false, latest: false },
+    { id: "v1", no: 1, status: "published", statusLabel: "已发布", modelNo: 1, source: "2026.06.18", modelKey: "yunqi-su-model", active: false, latest: false },
+  ];
+  const selected = new Set();
+  let statusTab = "all";
+
+  function statusTag(v) {
+    return v.status === "published" ? `<span class="tag success">${v.statusLabel}</span>` : `<span class="tag info">${v.statusLabel}</span>`;
+  }
+  function activeCell(v) {
+    if (v.active) return `<span class="tag success">已启用</span><button class="el-btn link danger" data-act="disable" data-id="${v.id}">停用</button>`;
+    return `<span class="inactive-label">未启用</span><button class="el-btn link" data-act="enable" data-id="${v.id}">启用</button>`;
+  }
+  function matchBtn(v) {
+    return v.status === "draft"
+      ? `<button class="el-btn link" data-act="match" data-id="${v.id}">物料匹配</button>`
+      : `<button class="el-btn link" data-act="view" data-id="${v.id}">查看匹配</button>`;
+  }
+  function row(v) {
+    const checked = selected.has(v.id) ? "checked" : "";
+    const disableChk = !selected.has(v.id) && selected.size >= 2 ? "disabled" : "";
+    return `<tr data-id="${v.id}">
+      <td class="col-check"><input type="checkbox" class="v-checkbox" data-act="check" data-id="${v.id}" ${checked} ${disableChk} /></td>
+      <td><div class="version-cell"><strong>运营 V${v.no}</strong>${v.latest ? '<span class="tag current">当前</span>' : ""}</div></td>
+      <td>${statusTag(v)}</td>
+      <td><div class="active-cell">${activeCell(v)}</div></td>
+      <td><div class="stack-cell"><span>模型 V${v.modelNo} · ${v.source}</span><small>${v.modelKey}</small></div></td>
+      <td><div class="operation-actions"><button class="el-btn link" data-act="detail" data-id="${v.id}">详情</button>${matchBtn(v)}</div></td>
+    </tr>`;
+  }
+  function counts() {
+    return {
+      all: versions.length,
+      draft: versions.filter((v) => v.status === "draft").length,
+      published: versions.filter((v) => v.status === "published").length,
+    };
+  }
+  function renderCounts() {
+    const c = counts();
+    document.getElementById("cnt-all").textContent = c.all;
+    document.getElementById("cnt-draft").textContent = c.draft;
+    document.getElementById("cnt-published").textContent = c.published;
+  }
+  function render() {
+    const list = versions.filter((v) => statusTab === "all" || v.status === statusTab);
+    document.getElementById("version-body").innerHTML = list.map(row).join("");
+    renderCounts();
+    updateBar();
+  }
+  function updateBar() {
+    const n = selected.size;
+    document.getElementById("sel-info").hidden = n === 0;
+    document.getElementById("sel-count").textContent = n;
+    document.getElementById("clear-btn").hidden = n === 0;
+    document.getElementById("compare-btn").hidden = n === 0;
+    document.getElementById("compare-btn").disabled = n !== 2;
+  }
+  function openDialog(a, b) {
+    document.getElementById("vs-label").textContent = `运营 V${a.no} ⟷ 运营 V${b.no}`;
+    document.getElementById("diff-area").innerHTML = diffTable(a, b);
+    document.getElementById("compare-dialog").hidden = false;
+  }
+  function closeDialog() { document.getElementById("compare-dialog").hidden = true; }
+  function diffTable(a, b) {
+    return `<table class="diff-table">
+      <thead><tr><th>对象</th><th>变更项</th><th>变更前（V${a.no}）</th><th>变更后（V${b.no}）</th></tr></thead>
+      <tbody>
+        <tr><td>部品</td><td>数量</td><td>10</td><td class="added">12</td></tr>
+        <tr><td>部品</td><td>物料</td><td>SKU-A 立邦净味</td><td class="added">SKU-B 多乐士金装</td></tr>
+        <tr><td>部品</td><td>单价</td><td>¥120</td><td class="removed">¥135</td></tr>
+        <tr><td>部品</td><td>小计</td><td>¥1200</td><td class="added">¥1620</td></tr>
+      </tbody>
+    </table>`;
+  }
+
+  document.querySelector(".status-tabs").addEventListener("click", (e) => {
+    const tab = e.target.closest("[data-tab]");
+    if (!tab) return;
+    statusTab = tab.dataset.tab;
+    document.querySelectorAll(".status-tab").forEach((t) => t.classList.toggle("active", t === tab));
+    render();
+  });
+  document.getElementById("version-body").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-act]");
+    if (!btn) return;
+    const act = btn.dataset.act, id = btn.dataset.id;
+    const v = versions.find((x) => x.id === id);
+    if (act === "enable") { versions.forEach((x) => (x.active = x.id === id)); render(); }
+    else if (act === "disable") { v.active = false; render(); }
+    else if (act === "detail" || act === "map" || act === "view") { alert(`跳转：${act} → 运营 V${v.no}（operationVersionId=${id}）`); }
+  });
+  document.getElementById("version-body").addEventListener("change", (e) => {
+    if (e.target.dataset.act !== "check") return;
+    const id = e.target.dataset.id;
+    if (e.target.checked) { if (selected.size < 2) selected.add(id); }
+    else selected.delete(id);
+    render();
+  });
+  document.getElementById("clear-btn").addEventListener("click", () => { selected.clear(); render(); });
+  document.getElementById("compare-btn").addEventListener("click", () => {
+    const ids = [...selected];
+    if (ids.length !== 2) return;
+    openDialog(versions.find((x) => x.id === ids[0]), versions.find((x) => x.id === ids[1]));
+  });
+  document.getElementById("duplicate-btn").addEventListener("click", () => alert("复制运营版本"));
+  document.getElementById("dialog-close").addEventListener("click", closeDialog);
+  document.getElementById("dialog-ok").addEventListener("click", closeDialog);
+  document.getElementById("compare-dialog").addEventListener("click", (e) => { if (e.target.id === "compare-dialog") closeDialog(); });
+
+  render();
+</script>
+</body>
+</html>

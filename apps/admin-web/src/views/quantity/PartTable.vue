@@ -1,87 +1,216 @@
 <script setup lang="ts">
+import { ref } from "vue";
+import type { ProductItem } from "../../api/material";
 import type { QuantityPart } from "../../api/quantity";
+import ProductPicker from "./ProductPicker.vue";
 
-defineProps<{
+const props = defineProps<{
   parts: QuantityPart[];
   canWrite: boolean;
   canReadPrices: boolean;
 }>();
 
 const emit = defineEmits<{
-  map: [part: QuantityPart];
-  save: [part: QuantityPart, input: { quantity?: string; notes?: string }];
+  map: [part: QuantityPart, skuId: string | null];
+  save: [part: QuantityPart, input: { notes?: string }];
 }>();
 
-function saveQuantity(part: QuantityPart, event: Event) {
-  emit("save", part, { quantity: (event.target as HTMLInputElement).value });
+const openPartId = ref<string | null>(null);
+
+function togglePopover(part: QuantityPart, visible: boolean) {
+  openPartId.value = visible ? part.id : null;
 }
 
-function saveNotes(part: QuantityPart, event: Event) {
-  emit("save", part, { notes: (event.target as HTMLInputElement).value });
+function productLabel(product: ProductItem): string {
+  const suffix = product.model || product.system_code || product.code;
+  return `${product.name} · ${suffix}`;
+}
+
+function onSelectProduct(part: QuantityPart, product: ProductItem) {
+  emit("map", part, product.id);
+  openPartId.value = null;
+}
+
+function clearMapping(part: QuantityPart) {
+  emit("map", part, null);
+  openPartId.value = null;
+}
+
+function saveNotes(part: QuantityPart, value: string) {
+  emit("save", part, { notes: value });
 }
 </script>
 
 <template>
-  <div class="part-table-wrap">
-    <table class="part-table">
-      <thead>
-        <tr>
-          <th>部品</th>
-          <th>材料标签</th>
-          <th>数量</th>
-          <th>物料</th>
-          <th v-if="canReadPrices">单价</th>
-          <th v-if="canReadPrices">小计</th>
-          <th>备注</th>
-          <th v-if="canWrite">操作</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="part in parts" :key="part.id">
-          <td><strong>{{ part.name }}</strong><small>{{ part.code }}</small></td>
-          <td>{{ part.material_tag }}</td>
-          <td>
-            <input
-              v-if="canWrite"
-              class="quantity-input"
-              :value="part.quantity"
-              type="number"
-              min="0.0001"
-              @change="saveQuantity(part, $event)"
-            >
-            <span v-else>{{ part.quantity }}</span>
-            <span class="unit">{{ part.unit }}</span>
-          </td>
-          <td>{{ part.mapped_sku_name || "待匹配" }}</td>
-          <td v-if="canReadPrices">{{ part.unit_price || "--" }}</td>
-          <td v-if="canReadPrices">{{ part.subtotal || "--" }}</td>
-          <td>
-            <input
-              v-if="canWrite"
-              class="notes-input"
-              :value="part.notes || ''"
-              placeholder="填写备注"
-              @change="saveNotes(part, $event)"
-            >
-            <span v-else>{{ part.notes || "--" }}</span>
-          </td>
-          <td v-if="canWrite"><button class="link-button" @click="emit('map', part)">匹配物料</button></td>
-        </tr>
-        <tr v-if="parts.length === 0"><td :colspan="canReadPrices ? 8 : 6" class="empty">暂无部品</td></tr>
-      </tbody>
-    </table>
-  </div>
+  <el-table
+    class="data-table"
+    :data="props.parts"
+    empty-text="暂无部品"
+    size="small"
+    style="width: 100%"
+  >
+    <el-table-column label="部品" min-width="160">
+      <template #default="{ row }">
+        <div class="part-cell">
+          <strong>{{ row.name }}</strong>
+          <small>{{ row.code }}</small>
+        </div>
+      </template>
+    </el-table-column>
+    <el-table-column label="材料标签" min-width="120">
+      <template #default="{ row }">{{ row.material_tag }}</template>
+    </el-table-column>
+    <el-table-column label="数量" min-width="110">
+      <template #default="{ row }">
+        <div class="quantity-cell">
+          <span>{{ row.quantity }}</span>
+          <span class="unit">{{ row.unit }}</span>
+        </div>
+      </template>
+    </el-table-column>
+    <el-table-column label="物料" min-width="220">
+      <template #default="{ row }">
+        <div v-if="canWrite" class="material-cell">
+          <el-popover
+            :visible="openPartId === row.id"
+            placement="bottom-start"
+            :width="360"
+            trigger="click"
+            popper-class="product-picker-popper"
+            @update:visible="(val: boolean) => togglePopover(row, val)"
+          >
+            <template #reference>
+              <button
+                type="button"
+                class="sku-trigger"
+                :class="{ 'is-empty': !row.mapped_sku_id }"
+                data-action="open-picker"
+              >
+                <span v-if="row.mapped_sku_id" class="sku-trigger-label">{{ row.mapped_sku_name || row.mapped_sku_id }}</span>
+                <span v-else class="sku-trigger-label">选择物料中心产品</span>
+                <span class="sku-trigger-arrow" aria-hidden="true">▾</span>
+              </button>
+            </template>
+            <div v-if="openPartId === row.id" class="picker-host">
+              <ProductPicker @select="(product: ProductItem) => onSelectProduct(row, product)" />
+              <div v-if="row.mapped_sku_id" class="picker-actions">
+                <el-button link type="danger" size="small" data-action="clear-mapping" @click="clearMapping(row)">
+                  清除匹配
+                </el-button>
+              </div>
+            </div>
+          </el-popover>
+        </div>
+        <span v-else>{{ row.mapped_sku_name || "待匹配" }}</span>
+      </template>
+    </el-table-column>
+    <el-table-column v-if="canReadPrices" label="单价" min-width="100">
+      <template #default="{ row }">{{ row.unit_price || "--" }}</template>
+    </el-table-column>
+    <el-table-column v-if="canReadPrices" label="小计" min-width="100">
+      <template #default="{ row }">{{ row.subtotal || "--" }}</template>
+    </el-table-column>
+    <el-table-column label="备注" min-width="140">
+      <template #default="{ row }">
+        <el-input
+          v-if="canWrite"
+          class="notes-input"
+          :model-value="row.notes || ''"
+          placeholder="填写备注"
+          size="small"
+          @change="(val: string) => saveNotes(row, val)"
+        />
+        <span v-else>{{ row.notes || "--" }}</span>
+      </template>
+    </el-table-column>
+  </el-table>
 </template>
 
 <style scoped>
-.part-table-wrap { overflow-x: auto; }
-.part-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-th { text-align: left; color: var(--color-text-secondary); background: #f8fafc; font-weight: 600; }
-th, td { padding: 12px; border-bottom: 1px solid var(--color-border); white-space: nowrap; }
-td small { display: block; margin-top: 3px; color: var(--color-text-muted); }
-.unit { margin-left: 5px; color: var(--color-text-muted); }
-.quantity-input { width: 62px; }
-.notes-input { width: 120px; }
-.link-button { padding: 0; border: 0; background: none; color: var(--color-primary); cursor: pointer; }
-.empty { padding: 24px; text-align: center; color: var(--color-text-muted); }
+.part-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.part-cell small {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-badge);
+}
+
+.quantity-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.unit {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-badge);
+}
+
+.material-cell {
+  width: 100%;
+}
+
+.sku-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid var(--color-border, #e5e7eb);
+  border-radius: 6px;
+  background: var(--color-surface, #fff);
+  color: var(--color-text-primary, #111827);
+  font: inherit;
+  font-size: var(--font-size-body, 13px);
+  text-align: left;
+  cursor: pointer;
+}
+
+.sku-trigger:hover {
+  border-color: var(--color-primary, #2563eb);
+}
+
+.sku-trigger.is-empty {
+  color: var(--color-text-muted, #6b7280);
+}
+
+.sku-trigger-label {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.sku-trigger-arrow {
+  flex-shrink: 0;
+  color: var(--color-text-muted, #9ca3af);
+  font-size: var(--font-size-caption, 12px);
+}
+
+.picker-host {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.picker-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.notes-input {
+  width: 100%;
+}
+</style>
+
+<style>
+.product-picker-popper.el-popover.el-popper {
+  padding: 0;
+  overflow: visible;
+}
 </style>

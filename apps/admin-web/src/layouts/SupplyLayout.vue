@@ -45,7 +45,7 @@ interface MenuItem {
 }
 
 interface HeaderBackConfig {
-  label: string;
+  label: string | ((route: RouteLocationNormalizedLoaded) => string);
   to: RouteLocationRaw | ((route: RouteLocationNormalizedLoaded) => RouteLocationRaw);
 }
 
@@ -143,6 +143,11 @@ const username = computed(
 
 const userInitial = computed(() => username.value.charAt(0).toUpperCase());
 const headerBack = computed(() => route.meta.backTo as HeaderBackConfig | undefined);
+const headerBackLabel = computed(() => {
+  const config = headerBack.value;
+  if (!config) return "";
+  return typeof config.label === "function" ? config.label(route) : config.label;
+});
 
 function goHeaderBack() {
   const config = headerBack.value;
@@ -212,7 +217,7 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocClick));
         <div class="header-left">
           <button v-if="headerBack" class="header-back-button" @click="goHeaderBack">
             <span aria-hidden="true">‹</span>
-            {{ headerBack.label }}
+            {{ headerBackLabel }}
           </button>
           <span class="header-title">{{ route.meta.title || '' }}</span>
         </div>

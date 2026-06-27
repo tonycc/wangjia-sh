@@ -1,6 +1,7 @@
 import type {
   ExportInput,
   OperationVersionInput,
+  OperationVersionProgress,
   PartUpdateInput,
   QuantityComparison,
   QuantityExport,
@@ -10,41 +11,30 @@ import type {
   QuantityRepository,
   QuantitySheetDetail,
   QuantitySheetListItem,
-  QuantitySkuCandidate,
 } from "./quantity.types";
+import { materialRepository } from "../material/materialRepository";
 
-const skuCandidates: QuantitySkuCandidate[] = [
-  {
-    id: "sku-paint-white",
-    code: "PAINT-NW-18L",
-    name: "净味墙面漆·暖白",
-    brandName: "立邦",
-    spec: "18L / 桶",
-    unit: "桶",
-    unitPrice: "368.00",
-    priceListName: "2026 运营价目表",
-  },
-  {
-    id: "sku-tile-gray",
-    code: "TILE-GR-800",
-    name: "浅灰通体砖",
-    brandName: "东鹏",
-    spec: "800 × 800mm",
-    unit: "㎡",
-    unitPrice: "128.00",
-    priceListName: "2026 运营价目表",
-  },
-  {
-    id: "sku-table-oak",
-    code: "TABLE-OAK-1600",
-    name: "橡木餐桌",
-    brandName: "源氏木语",
-    spec: "1600 × 800mm",
-    unit: "张",
-    unitPrice: "2899.00",
-    priceListName: "2026 运营价目表",
-  },
-];
+// SKU 来源统一为物料中心产品：算量匹配直接选用物料中心模块维护的产品数据，
+// 价格按产品当前价冻结到运营版本快照。品牌名经物料中心类目/品牌接口解析。
+let brandNameCache: Record<string, string> | null = null;
+
+async function resolveBrandName(brandId: string): Promise<string> {
+  if (!brandNameCache) {
+    const brands = (await materialRepository.listBrands()).brands;
+    brandNameCache = Object.fromEntries(brands.map((item) => [item.id, item.name]));
+  }
+  return brandNameCache[brandId] ?? "集采价格表";
+}
+
+async function resolveSku(skuId: string) {
+  const product = await materialRepository.getProduct(skuId);
+  return {
+    mapped_sku_id: product.id,
+    mapped_sku_name: product.name,
+    unit_price: product.price ?? null,
+    price_list_name: await resolveBrandName(product.brand_id),
+  };
+}
 
 const sampleSheets: QuantitySheetDetail[] = [
   {
@@ -244,9 +234,20 @@ function requireSheet(sheets: QuantitySheetDetail[], sheetId: string): QuantityS
   return sheet;
 }
 
+// 不同运营版本基于不同模型版本复测，算量与价格存在差异；此处为初始快照按版本叠加的差异覆盖，
+// 用于在详情页切换运营版本时呈现可感知的明细变化。仅覆盖非匹配字段，不影响 matched_part_count。
+const initialSnapshotOverrides: Record<string, Record<string, PartSnapshot>> = {
+  // operation-v2（草稿，基于模型 V2 复测）相对 operation-v1（已发布基线）的算量差异
+  "operation-v2": {
+    "part-tile": { quantity: "30.00", subtotal: "3840.00" },
+    "part-paint": { quantity: "72.00" },
+  },
+};
+
 function createInitialSnapshots(sheets: QuantitySheetDetail[]): Record<string, Record<string, PartSnapshot>> {
   return sheets.reduce<Record<string, Record<string, PartSnapshot>>>((result, sheet) => {
     for (const operation of sheet.operation_versions) {
+      const overrides = initialSnapshotOverrides[operation.id] ?? {};
       result[operation.id] = sheet.parts.reduce<Record<string, PartSnapshot>>((parts, part) => {
         parts[part.id] = {
           mapped_sku_id: part.mapped_sku_id,
@@ -256,6 +257,7 @@ function createInitialSnapshots(sheets: QuantitySheetDetail[]): Record<string, R
           quantity: part.quantity,
           subtotal: part.subtotal,
           unit_price: part.unit_price,
+          ...clone(overrides[part.id] ?? {}),
         };
         return parts;
       }, {});
@@ -288,6 +290,23 @@ function buildSheetDetail(
     .reduce((total, part) => total + Number(part.subtotal ?? 0), 0)
     .toFixed(2);
   return detail;
+}
+
+function computeProgress(
+  sheet: QuantitySheetDetail,
+  snapshotsByOperation: Record<string, Record<string, PartSnapshot>>,
+  operationVersionId: string,
+): OperationVersionProgress {
+  const snapshots = snapshotsByOperation[operationVersionId] ?? {};
+  const partCount = sheet.parts.length;
+  const matchedPartCount = sheet.parts.filter((part) => snapshots[part.id]?.mapped_sku_id).length;
+  return {
+    operation_version_id: operationVersionId,
+    part_count: partCount,
+    matched_part_count: matchedPartCount,
+    unmatched_part_count: partCount - matchedPartCount,
+    match_rate: partCount > 0 ? Math.round((matchedPartCount / partCount) * 100) : 0,
+  };
 }
 
 export function createMockQuantityRepository(): QuantityRepository {
@@ -330,6 +349,22 @@ export function createMockQuantityRepository(): QuantityRepository {
       return clone(version);
     },
 
+    async publishOperationVersion(sheetId: string, operationVersionId: string) {
+      const sheet = requireSheet(sheets, sheetId);
+      const operation = sheet.operation_versions.find((item) => item.id === operationVersionId);
+      if (!operation) throw new Error("运营版本不存在");
+      if (operation.status !== "draft") throw new Error("仅草稿版本可发布");
+      operation.status = "published";
+      return clone(operation);
+    },
+
+    async listOperationVersionProgress(sheetId: string) {
+      const sheet = requireSheet(sheets, sheetId);
+      return sheet.operation_versions.map((operation) =>
+        computeProgress(sheet, snapshotsByOperation, operation.id),
+      );
+    },
+
     async updatePart(sheetId: string, operationVersionId: string, partId: string, input: PartUpdateInput) {
       const sheet = requireSheet(sheets, sheetId);
       requireOperation(sheet, operationVersionId);
@@ -340,12 +375,18 @@ export function createMockQuantityRepository(): QuantityRepository {
       if (input.quantity !== undefined) snapshot.quantity = String(input.quantity);
       if (input.notes !== undefined) snapshot.notes = input.notes;
       if (input.sku_id !== undefined) {
-        const sku = skuCandidates.find((item) => item.id === input.sku_id);
-        if (!sku) throw new Error("SKU 不存在");
-        snapshot.mapped_sku_id = sku.id;
-        snapshot.mapped_sku_name = sku.name;
-        snapshot.unit_price = sku.unitPrice;
-        snapshot.price_list_name = sku.priceListName;
+        if (input.sku_id === null) {
+          snapshot.mapped_sku_id = null;
+          snapshot.mapped_sku_name = null;
+          snapshot.unit_price = null;
+          snapshot.price_list_name = null;
+        } else {
+          const resolved = await resolveSku(input.sku_id);
+          snapshot.mapped_sku_id = resolved.mapped_sku_id;
+          snapshot.mapped_sku_name = resolved.mapped_sku_name;
+          snapshot.unit_price = resolved.unit_price;
+          snapshot.price_list_name = resolved.price_list_name;
+        }
       }
       if (snapshot.unit_price !== undefined) {
         snapshot.subtotal = (Number(snapshot.quantity ?? part.quantity) * Number(snapshot.unit_price)).toFixed(2);
@@ -390,12 +431,6 @@ export function createMockQuantityRepository(): QuantityRepository {
       exportSequence += 1;
       (exportsBySheet[sheetId] ??= []).unshift(record);
       return clone(record);
-    },
-
-    async searchSkus(keyword = "") {
-      const normalized = keyword.trim().toLowerCase();
-      return clone(skuCandidates.filter((sku) => !normalized || [sku.code, sku.name, sku.brandName]
-        .some((value) => value.toLowerCase().includes(normalized))));
     },
   };
 }

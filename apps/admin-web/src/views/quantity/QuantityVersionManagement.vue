@@ -1,61 +1,134 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
+import { ElMessage, ElMessageBox } from "element-plus";
+import { getErrorMessage } from "../../api/client";
 import { useIdentityStore } from "../../stores/identity";
 import { useQuantityStore } from "../../stores/quantity";
+import type { OperationVersionProgress } from "../../quantity/quantity.types";
 import VersionCompare from "./VersionCompare.vue";
 
 const props = defineProps<{ sheetId: string }>();
 const store = useQuantityStore();
 const identity = useIdentityStore();
 const router = useRouter();
-const leftOperationId = ref("");
-const rightOperationId = ref("");
+
+const statusFilter = ref<string>("all");
+const selectedForCompare = ref<string[]>([]);
+const compareDialogVisible = ref(false);
+const compareLoading = ref(false);
+
 const canWrite = computed(() => identity.hasPermission("quantity:write"));
 const canReadPrices = computed(() => identity.hasPermission("quantity:price:read"));
-const activeOperation = computed(() => store.currentSheet?.operation_versions[0] || null);
+
+const statusTabs = [
+  { key: "all", label: "全部" },
+  { key: "draft", label: "草稿" },
+  { key: "published", label: "已发布" },
+] as const;
+
 const versionRows = computed(() => {
   const sheet = store.currentSheet;
   if (!sheet) return [];
   return sheet.operation_versions.map((operation, index) => {
     const model = sheet.model_versions.find((item) => item.id === operation.model_version_id);
-    return {
-      operation,
-      model,
-      isLatest: index === 0,
-    };
+    return { operation, model, isLatest: index === 0 };
   });
 });
 
-async function load() {
-  await store.loadDetail(props.sheetId, canReadPrices.value);
-  const versions = store.currentSheet?.operation_versions || [];
-  leftOperationId.value = versions[1]?.id || versions[0]?.id || "";
-  rightOperationId.value = versions[0]?.id || "";
+const displayedRows = computed(() =>
+  versionRows.value.filter(
+    (row) => statusFilter.value === "all" || row.operation.status === statusFilter.value,
+  ),
+);
+
+function statusCount(key: string): number {
+  if (key === "all") return versionRows.value.length;
+  return versionRows.value.filter((row) => row.operation.status === key).length;
 }
 
-async function duplicateVersion() {
-  if (!activeOperation.value) return;
-  await store.createOperationVersion(props.sheetId, { model_version_id: activeOperation.value.model_version_id, source_operation_version_id: activeOperation.value.id }, canReadPrices.value);
-  await load();
+function isSelected(operationVersionId: string): boolean {
+  return selectedForCompare.value.includes(operationVersionId);
 }
 
-async function compareVersions() {
-  if (leftOperationId.value && rightOperationId.value) await store.loadComparison(props.sheetId, leftOperationId.value, rightOperationId.value);
+function onToggleCompare(operationVersionId: string, checked: boolean): void {
+  if (checked) {
+    if (selectedForCompare.value.length < 2) {
+      selectedForCompare.value = [...selectedForCompare.value, operationVersionId];
+    }
+  } else {
+    selectedForCompare.value = selectedForCompare.value.filter((id) => id !== operationVersionId);
+  }
 }
 
-function openDetail(operationVersionId: string) {
+function clearSelection(): void {
+  selectedForCompare.value = [];
+}
+
+const canCompare = computed(() => selectedForCompare.value.length === 2);
+
+async function openCompare(): Promise<void> {
+  if (!canCompare.value) return;
+  const [leftId, rightId] = selectedForCompare.value;
+  compareLoading.value = true;
+  try {
+    await store.loadComparison(props.sheetId, leftId, rightId);
+    compareDialogVisible.value = true;
+  } finally {
+    compareLoading.value = false;
+  }
+}
+
+async function duplicateVersion(): Promise<void> {
+  const latest = versionRows.value[0]?.operation;
+  if (!latest) return;
+  await store.createOperationVersion(
+    props.sheetId,
+    { model_version_id: latest.model_version_id, source_operation_version_id: latest.id },
+    canReadPrices.value,
+  );
+}
+
+function progressFor(operationVersionId: string): OperationVersionProgress | undefined {
+  return store.operationProgress[operationVersionId];
+}
+
+async function onPublish(operationVersionId: string): Promise<void> {
+  try {
+    await ElMessageBox.confirm(
+      "发布后该运营版本将不可再编辑，如需调整请复制新版本继续。",
+      "发布运营版本",
+      { confirmButtonText: "确认发布", cancelButtonText: "取消", type: "warning" },
+    );
+  } catch {
+    return;
+  }
+  try {
+    await store.publishVersion(props.sheetId, operationVersionId, canReadPrices.value);
+    ElMessage.success("运营版本已发布");
+  } catch (err) {
+    ElMessage.error(getErrorMessage(err, "发布失败"));
+  }
+}
+
+function openDetail(operationVersionId: string): void {
   void router.push({
     path: `/supply/quantities/${props.sheetId}`,
-    query: { operationVersionId },
+    query: { operationVersionId, from: "versions" },
   });
 }
 
-function openMaterialMatching(operationVersionId: string) {
+function openMaterialMatching(operationVersionId: string): void {
   void router.push({
     path: `/supply/quantities/${props.sheetId}/material-matching`,
     query: { operationVersionId },
   });
+}
+
+async function load(): Promise<void> {
+  await store.loadDetail(props.sheetId, canReadPrices.value);
+  await store.loadOperationProgress(props.sheetId);
+  selectedForCompare.value = [];
 }
 
 onMounted(() => void load());
@@ -63,15 +136,325 @@ watch(() => props.sheetId, () => void load());
 </script>
 
 <template>
-  <div class="quantity-operation-page">
-    <section v-if="store.currentSheet" class="content-panel page-heading"><div><p class="eyebrow">{{ store.currentSheet.project_code }}</p><h2>版本管理 · {{ store.currentSheet.name }}</h2><p class="muted">管理运营版本并对比模型数据和材料变更。</p></div><div class="heading-actions"><button v-if="canWrite && activeOperation" class="primary-action" @click="duplicateVersion">复制运营版本</button></div></section>
-    <p v-else-if="store.detailLoading" class="muted">正在加载运营版本…</p><p v-else-if="store.error" class="error">{{ store.error }}</p>
-    <section v-if="store.currentSheet" class="content-panel version-list-panel"><div class="panel-heading"><div><h3>版本列表</h3><p class="muted">从指定运营版本进入详情或物料匹配，避免默认使用最新版本。</p></div><span>{{ versionRows.length }} 个运营版本</span></div><table class="version-table"><thead><tr><th>运营版本</th><th>状态</th><th>模型版本</th><th>模型来源</th><th>操作</th></tr></thead><tbody><tr v-for="row in versionRows" :key="row.operation.id"><td><strong>运营 V{{ row.operation.version_no }}</strong><span v-if="row.isLatest" class="version-tag">当前</span></td><td>{{ row.operation.status }}</td><td>模型 V{{ row.model?.version_no ?? "--" }}</td><td><span>{{ row.model?.source_version ?? "--" }}</span><small>{{ row.model?.model_key ?? "--" }}</small></td><td><div class="row-actions"><button @click="openDetail(row.operation.id)">详情</button><button :disabled="row.operation.status !== 'draft'" @click="openMaterialMatching(row.operation.id)">物料匹配</button></div></td></tr><tr v-if="versionRows.length === 0"><td colspan="5" class="empty">暂无运营版本</td></tr></tbody></table></section>
-    <section v-if="store.currentSheet" class="content-panel compare-panel"><div><h3>运营版本对比</h3><p class="muted">选择两个运营版本比较模型数据与材料变更。</p></div><div class="compare-controls"><select v-model="leftOperationId"><option v-for="version in store.currentSheet.operation_versions" :key="version.id" :value="version.id">运营 V{{ version.version_no }}</option></select><span>对比</span><select v-model="rightOperationId"><option v-for="version in store.currentSheet.operation_versions" :key="version.id" :value="version.id">运营 V{{ version.version_no }}</option></select><button @click="compareVersions">查看差异</button></div></section>
-    <VersionCompare v-if="store.currentSheet" :comparison="store.comparison" :can-read-prices="canReadPrices" />
+  <div class="ops-page quantity-version-page">
+    <section class="content-panel filter-panel">
+      <div class="status-tabs">
+        <button
+          v-for="tab in statusTabs"
+          :key="tab.key"
+          class="status-tab"
+          :class="{ active: statusFilter === tab.key }"
+          @click="statusFilter = tab.key"
+        >
+          {{ tab.label }}
+          <span class="tab-count">{{ statusCount(tab.key) }}</span>
+        </button>
+      </div>
+      <div class="filter-row">
+        <span v-if="selectedForCompare.length > 0" class="sel-info">
+          已选 <b>{{ selectedForCompare.length }}</b>/2 个版本
+        </span>
+        <el-button
+          v-if="selectedForCompare.length > 0"
+          size="small"
+          @click="clearSelection"
+        >清除选择</el-button>
+        <el-button
+          v-if="selectedForCompare.length > 0"
+          size="small"
+          type="primary"
+          :disabled="!canCompare"
+          :loading="compareLoading"
+          data-action="compare"
+          @click="openCompare"
+        >对比所选版本</el-button>
+        <div class="filter-spacer"></div>
+        <div class="filter-divider"></div>
+        <el-button
+          v-if="canWrite && versionRows.length > 0"
+          type="primary"
+          data-action="duplicate"
+          @click="duplicateVersion"
+        >复制运营版本</el-button>
+      </div>
+    </section>
+
+    <section class="content-panel">
+      <el-alert
+        v-if="store.error"
+        :title="store.error"
+        class="table-error"
+        show-icon
+        type="error"
+      />
+      <el-table
+        v-loading="store.detailLoading"
+        :data="displayedRows"
+        class="data-table"
+        empty-text="暂无运营版本"
+        size="small"
+        style="width: 100%"
+      >
+        <el-table-column width="44" align="center" class-name="compare-col">
+          <template #default="{ row }">
+            <el-checkbox
+              class="compare-checkbox"
+              :model-value="isSelected(row.operation.id)"
+              @update:model-value="(val: string | number | boolean) => onToggleCompare(row.operation.id, Boolean(val))"
+            />
+          </template>
+        </el-table-column>
+        <el-table-column label="运营版本" min-width="140">
+          <template #default="{ row }">
+            <div class="version-cell">
+              <strong>运营 V{{ row.operation.version_no }}</strong>
+              <el-tag v-if="row.isLatest" size="small" type="primary">当前</el-tag>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" min-width="100">
+          <template #default="{ row }">
+            <el-tag
+              size="small"
+              :type="row.operation.status === 'published' ? 'success' : 'info'"
+              disable-transitions
+            >{{ row.operation.status === 'published' ? '已发布' : '草稿' }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="物料匹配进度" min-width="160">
+          <template #default="{ row }">
+            <div class="match-progress" data-action="match-progress">
+              <div class="match-progress-bar">
+                <span class="match-progress-fill" :style="{ width: `${progressFor(row.operation.id)?.match_rate ?? 0}%` }"></span>
+              </div>
+              <small class="match-progress-text">
+                {{ progressFor(row.operation.id)?.matched_part_count ?? 0 }}/{{ progressFor(row.operation.id)?.part_count ?? 0 }}
+                · {{ progressFor(row.operation.id)?.match_rate ?? 0 }}%
+              </small>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="模型版本 / 来源" min-width="200">
+          <template #default="{ row }">
+            <div class="stack-cell">
+              <span>模型 V{{ row.model?.version_no ?? '--' }} · {{ row.model?.source_version ?? '--' }}</span>
+              <small>{{ row.model?.model_key ?? '--' }}</small>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" min-width="220">
+          <template #default="{ row }">
+            <div class="operation-actions">
+              <el-button link type="primary" data-action="detail" @click="openDetail(row.operation.id)">详情</el-button>
+              <el-button
+                v-if="row.operation.status === 'draft'"
+                link
+                type="primary"
+                data-action="material-matching"
+                @click="openMaterialMatching(row.operation.id)"
+              >物料匹配</el-button>
+              <el-button
+                v-else
+                link
+                type="primary"
+                data-action="view-matching"
+                @click="openMaterialMatching(row.operation.id)"
+              >查看匹配</el-button>
+              <el-button
+                v-if="canWrite && row.operation.status === 'draft'"
+                link
+                type="primary"
+                data-action="publish"
+                @click="onPublish(row.operation.id)"
+              >发布</el-button>
+            </div>
+          </template>
+        </el-table-column>
+      </el-table>
+    </section>
+
+    <el-dialog
+      v-model="compareDialogVisible"
+      title="方案对比"
+      width="760px"
+    >
+      <VersionCompare :comparison="store.comparison" :can-read-prices="canReadPrices" />
+      <template #footer>
+        <el-button @click="compareDialogVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <style scoped>
-.quantity-operation-page { display: grid; gap: 10px; }.page-heading, .heading-actions, .compare-panel, .compare-controls { display: flex; align-items: center; gap: 12px; }.page-heading, .compare-panel { justify-content: space-between; }.heading-actions { justify-content: flex-end; flex-wrap: wrap; }.compare-controls button, select, .row-actions button { padding: 8px 12px; border: 1px solid var(--color-border); border-radius: 6px; background: #fff; cursor: pointer; }.row-actions button:disabled { color: var(--color-text-muted); cursor: not-allowed; background: var(--color-bg-subtle); }.eyebrow, .muted { color: var(--color-text-muted); } h2, h3, p { margin: 0; }.version-list-panel { padding: 0; overflow: hidden; }.version-list-panel .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 14px 16px; border-bottom: 1px solid var(--color-border); }.version-table { width: 100%; border-collapse: collapse; }.version-table th, .version-table td { padding: 11px 16px; border-bottom: 1px solid var(--color-border); text-align: left; }.version-table th { color: var(--color-text-secondary); font-size: var(--font-size-caption); font-weight: var(--font-weight-title); background: var(--color-bg-page); }.version-table strong { color: var(--color-text-heading); }.version-tag { display: inline-flex; margin-left: 8px; padding: 2px 7px; border-radius: var(--radius-tag); color: var(--color-primary); background: var(--color-primary-light); font-size: var(--font-size-caption); }.version-table small { display: block; margin-top: 2px; color: var(--color-text-muted); }.row-actions { display: flex; gap: 8px; }.empty { color: var(--color-text-muted); text-align: center !important; }.primary-action { padding: 8px 12px; border: 1px solid var(--color-primary); border-radius: 6px; color: #fff; background: var(--color-primary) !important; cursor: pointer; }.error { color: #dc2626; } @media (max-width: 900px) { .page-heading, .compare-panel, .version-list-panel .panel-heading { align-items: start; flex-direction: column; } .heading-actions, .compare-controls, .row-actions { flex-wrap: wrap; } }
+.quantity-version-page {
+  gap: var(--spacing-section);
+}
+
+.filter-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.status-tabs {
+  display: flex;
+  gap: 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.status-tab {
+  padding: 8px 16px;
+  border: none;
+  background: none;
+  font-size: 13px;
+  color: #6B7280;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.status-tab:hover {
+  color: #374151;
+}
+
+.status-tab.active {
+  color: #111827;
+  border-bottom-color: #111827;
+}
+
+.tab-count {
+  font-size: 11px;
+  background: #F3F4F6;
+  padding: 1px 6px;
+  border-radius: 10px;
+  color: #6B7280;
+}
+
+.status-tab.active .tab-count {
+  background: #111827;
+  color: #fff;
+}
+
+.filter-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.filter-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--color-border);
+}
+
+.filter-spacer {
+  flex: 1;
+}
+
+.sel-info {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+}
+
+.sel-info b {
+  color: var(--color-primary);
+}
+
+.table-error {
+  margin-bottom: 12px;
+}
+
+.version-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stack-cell {
+  display: grid;
+  gap: 4px;
+  color: var(--color-text-secondary);
+  line-height: 1.45;
+}
+
+.stack-cell small {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.match-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 120px;
+}
+
+.match-progress-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--color-border, #e5e7eb);
+  overflow: hidden;
+}
+
+.match-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--color-primary, #2563eb);
+  transition: width 0.2s ease;
+}
+
+.match-progress-text {
+  color: var(--color-text-muted, #6b7280);
+  font-size: var(--font-size-badge, 11px);
+  line-height: 1.2;
+}
+
+.operation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+}
+
+.compare-checkbox {
+  margin-right: 0;
+  height: auto;
+}
+
+.compare-checkbox :deep(.el-checkbox__label) {
+  display: none;
+}
+
+:deep(.compare-col) {
+  text-align: center;
+}
+
+:deep(.compare-col .cell) {
+  padding: 0;
+  overflow: visible;
+  text-align: center;
+}
+
+.compare-checkbox :deep(.el-checkbox__input.is-checked .el-checkbox__inner),
+.compare-checkbox :deep(.el-checkbox__input.is-indeterminate .el-checkbox__inner) {
+  background-color: var(--color-primary, #2563eb);
+  border-color: var(--color-primary, #2563eb);
+}
+
+.compare-checkbox :deep(.el-checkbox__inner) {
+  border-color: var(--color-border-strong, #d1d5db);
+}
+
+.compare-checkbox :deep(.el-checkbox__inner:hover) {
+  border-color: var(--color-primary, #2563eb);
+}
+
+.compare-checkbox :deep(.el-checkbox__input.is-checked + .el-checkbox__label) {
+  color: var(--color-primary, #2563eb);
+}
 </style>

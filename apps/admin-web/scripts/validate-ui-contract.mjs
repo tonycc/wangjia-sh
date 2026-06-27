@@ -160,7 +160,7 @@ const checks = [
   },
   {
     file: "src/stores/quantity.ts",
-    required: ["quantityRepository", "searchSkus"],
+    required: ["quantityRepository", "savePart", "requestExport"],
   },
   {
     file: "src/views/quantity/QuantityDetail.vue",
@@ -173,16 +173,18 @@ const checks = [
       "算量标签",
       "面积 (㎡)",
       "件数",
+      "运营版本",
+      "version-tab",
     ],
-    forbidden: ["PartTable", "SkuMappingDialog", "ExportDialog", "VersionCompare", "复制运营版本", "查看差异"],
+    forbidden: ["PartTable", "ExportDialog", "VersionCompare", "复制运营版本", "查看差异"],
   },
   {
     file: "src/views/quantity/QuantityMaterialMatching.vue",
-    required: ["物料匹配", "指定运营版本", "PartTable", "SkuMappingDialog"],
+    required: ["PartTable", "materialStore", "部品清单"],
   },
   {
     file: "src/views/quantity/QuantityVersionManagement.vue",
-    required: ["版本管理", "版本列表", "物料匹配", "VersionCompare", "复制运营版本"],
+    required: ["物料匹配", "VersionCompare", "复制运营版本", "对比所选版本", "物料匹配进度", "发布", "el-dialog"],
   },
   {
     file: "src/views/quantity/QuantityExportManagement.vue",
@@ -191,10 +193,21 @@ const checks = [
   {
     file: "src/views/quantity/PartTable.vue",
     required: [
-      "匹配物料",
+      "物料",
+      "el-popover",
+      "ProductPicker",
       "canReadPrices",
       "单价",
       "小计",
+    ],
+  },
+  {
+    file: "src/views/quantity/ProductPicker.vue",
+    required: [
+      "searchProducts",
+      "el-input",
+      "el-option",
+      "el-pagination",
     ],
   },
   {
@@ -207,7 +220,7 @@ const checks = [
   },
   {
     file: "src/views/quantity/VersionCompare.vue",
-    required: ["版本对比", "单价", "canReadPrices"],
+    required: ["单价", "canReadPrices", "diff-table"],
   },
   {
     file: "src/views/quantity/ExportDialog.vue",

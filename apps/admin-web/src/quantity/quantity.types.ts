@@ -12,20 +12,17 @@ export type OperationVersionInput = components["schemas"]["OperationVersionCreat
 export type PartUpdateInput = components["schemas"]["PartOperationUpdate"];
 export type ExportInput = components["schemas"]["QuantityExportCreate"];
 
+export interface OperationVersionProgress {
+  operation_version_id: string;
+  part_count: number;
+  matched_part_count: number;
+  unmatched_part_count: number;
+  match_rate: number;
+}
+
 export interface QuantityListFilters {
   keyword?: string;
   status?: string;
-}
-
-export interface QuantitySkuCandidate {
-  id: string;
-  code: string;
-  name: string;
-  brandName: string;
-  spec: string;
-  unit: string;
-  unitPrice: string;
-  priceListName: string;
 }
 
 export interface QuantityRepository {
@@ -35,6 +32,11 @@ export interface QuantityRepository {
     sheetId: string,
     input: OperationVersionInput,
   ): Promise<QuantityOperationVersion>;
+  publishOperationVersion(
+    sheetId: string,
+    operationVersionId: string,
+  ): Promise<QuantityOperationVersion>;
+  listOperationVersionProgress(sheetId: string): Promise<OperationVersionProgress[]>;
   updatePart(
     sheetId: string,
     operationVersionId: string,
@@ -48,5 +50,4 @@ export interface QuantityRepository {
   ): Promise<QuantityComparison>;
   listExports(sheetId: string): Promise<QuantityExport[]>;
   createExport(sheetId: string, input: ExportInput): Promise<QuantityExport>;
-  searchSkus(keyword?: string): Promise<QuantitySkuCandidate[]>;
 }

@@ -15,11 +15,56 @@ function value(item: Record<string, unknown>, field: string) { return String(ite
 </script>
 
 <template>
-  <section class="content-panel"><div class="heading"><div><h3>版本对比</h3><p>查看组件、部品、数量和物料的版本差异。</p></div></div>
-    <table><thead><tr><th>对象</th><th>变更项</th><th>变更前</th><th>变更后</th></tr></thead><tbody><tr v-for="row in rows" :key="row.key"><td>{{ row.key }}</td><td>{{ row.fields.map((field) => labels[field] || field).join("、") }}</td><td>{{ row.fields.map((field) => value(row.before, field)).join(" / ") }}</td><td>{{ row.fields.map((field) => value(row.after, field)).join(" / ") }}</td></tr><tr v-if="rows.length === 0"><td colspan="4" class="empty">请选择两个运营版本查看差异</td></tr></tbody></table>
-  </section>
+  <div class="version-compare">
+    <table class="diff-table">
+      <thead>
+        <tr>
+          <th>对象</th>
+          <th>变更项</th>
+          <th>变更前</th>
+          <th>变更后</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="row in rows" :key="row.key">
+          <td>{{ row.key }}</td>
+          <td>{{ row.fields.map((field) => labels[field] || field).join("、") }}</td>
+          <td>{{ row.fields.map((field) => value(row.before, field)).join(" / ") }}</td>
+          <td>{{ row.fields.map((field) => value(row.after, field)).join(" / ") }}</td>
+        </tr>
+        <tr v-if="rows.length === 0">
+          <td colspan="4" class="empty">在版本列表中勾选两个版本进行方案对比</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
 </template>
 
 <style scoped>
-h3, p { margin: 0; } p { color: var(--color-text-muted); } .heading { margin-bottom: 12px; } table { width: 100%; border-collapse: collapse; } th, td { padding: 10px; border-bottom: 1px solid var(--color-border); text-align: left; vertical-align: top; } th { color: var(--color-text-secondary); background: #f8fafc; } .empty { color: var(--color-text-muted); text-align: center; }
+.diff-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.diff-table th,
+.diff-table td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+}
+.diff-table tr:last-child td {
+  border-bottom: 0;
+}
+.diff-table th {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-badge);
+  font-weight: var(--font-weight-title);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  background: var(--color-bg-page);
+}
+.empty {
+  color: var(--color-text-muted);
+  text-align: center;
+}
 </style>

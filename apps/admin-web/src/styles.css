@@ -184,14 +184,16 @@ a { color: inherit; text-decoration: none; }
 
 /* ---- Quantity Module ---- */
 .quantity-detail-page,
-.quantity-operation-page {
+.quantity-operation-page,
+.quantity-matching-page {
   color: var(--color-text-primary);
   font-size: var(--font-size-body);
   line-height: 1.5;
 }
 
 .quantity-detail-page h2,
-.quantity-operation-page h2 {
+.quantity-operation-page h2,
+.quantity-matching-page h2 {
   color: var(--color-text-heading);
   font-size: var(--font-size-heading);
   font-weight: var(--font-weight-heading);
@@ -199,7 +201,8 @@ a { color: inherit; text-decoration: none; }
 }
 
 .quantity-detail-page h3,
-.quantity-operation-page h3 {
+.quantity-operation-page h3,
+.quantity-matching-page h3 {
   color: var(--color-text-heading);
   font-size: var(--font-size-title);
   font-weight: var(--font-weight-title);
@@ -208,8 +211,10 @@ a { color: inherit; text-decoration: none; }
 
 .quantity-detail-page h4,
 .quantity-operation-page h4,
+.quantity-matching-page h4,
 .quantity-detail-page strong,
-.quantity-operation-page strong {
+.quantity-operation-page strong,
+.quantity-matching-page strong {
   color: var(--color-text-heading);
   font-size: var(--font-size-body);
   font-weight: var(--font-weight-title);
@@ -217,25 +222,32 @@ a { color: inherit; text-decoration: none; }
 
 .quantity-detail-page p,
 .quantity-operation-page p,
+.quantity-matching-page p,
 .quantity-detail-page small,
-.quantity-operation-page small {
+.quantity-operation-page small,
+.quantity-matching-page small {
   font-size: var(--font-size-body);
   line-height: 1.5;
 }
 
 .quantity-detail-page small,
 .quantity-operation-page small,
+.quantity-matching-page small,
 .quantity-detail-page .eyebrow,
-.quantity-operation-page .eyebrow {
+.quantity-operation-page .eyebrow,
+.quantity-matching-page .eyebrow {
   font-size: var(--font-size-caption);
 }
 
 .quantity-detail-page button,
 .quantity-operation-page button,
+.quantity-matching-page button,
 .quantity-detail-page input,
 .quantity-operation-page input,
+.quantity-matching-page input,
 .quantity-detail-page select,
-.quantity-operation-page select {
+.quantity-operation-page select,
+.quantity-matching-page select {
   font: inherit;
 }
 

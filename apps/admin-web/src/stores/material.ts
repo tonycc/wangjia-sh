@@ -94,6 +94,10 @@ export const useMaterialStore = defineStore("material", () => {
     }
   }
 
+  async function searchProducts(params: Parameters<typeof materialRepository.searchProducts>[0]) {
+    return materialRepository.searchProducts(params);
+  }
+
   async function loadProduct(id: string) {
     productDetailLoading.value = true;
     error.value = "";
@@ -131,7 +135,7 @@ export const useMaterialStore = defineStore("material", () => {
     error,
     loadCategories, addCategory, editCategory, removeCategory,
     loadBrands, addBrand, editBrand, removeBrand,
-    loadProducts, loadProduct, addProduct, editProduct, removeProduct,
+    loadProducts, searchProducts, loadProduct, addProduct, editProduct, removeProduct,
     clearError,
   };
 });

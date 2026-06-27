@@ -7,10 +7,10 @@ import type {
   QuantityListFilters,
   QuantityOperationVersion,
   QuantityPart,
-  QuantitySkuCandidate,
   QuantitySheetDetail,
   QuantitySheetListItem,
   OperationVersionInput,
+  OperationVersionProgress,
   PartUpdateInput,
   ExportInput,
 } from "../quantity/quantity.types";
@@ -35,6 +35,7 @@ export const useQuantityStore = defineStore("quantity", () => {
   const currentSheet = ref<QuantitySheetDetail | null>(null);
   const comparison = ref<QuantityComparison | null>(null);
   const exports = ref<QuantityExport[]>([]);
+  const operationProgress = ref<Record<string, OperationVersionProgress>>({});
   const listLoading = ref(false);
   const detailLoading = ref(false);
   const error = ref("");
@@ -75,7 +76,26 @@ export const useQuantityStore = defineStore("quantity", () => {
   ): Promise<QuantityOperationVersion> {
     const version = await quantityRepository.createOperationVersion(sheetId, input);
     await loadDetail(sheetId, canReadPrices);
+    await loadOperationProgress(sheetId);
     return version;
+  }
+
+  async function publishVersion(
+    sheetId: string,
+    operationVersionId: string,
+    canReadPrices: boolean,
+  ): Promise<QuantityOperationVersion> {
+    const version = await quantityRepository.publishOperationVersion(sheetId, operationVersionId);
+    await loadDetail(sheetId, canReadPrices);
+    await loadOperationProgress(sheetId);
+    return version;
+  }
+
+  async function loadOperationProgress(sheetId: string): Promise<void> {
+    const list = await quantityRepository.listOperationVersionProgress(sheetId);
+    operationProgress.value = Object.fromEntries(
+      list.map((item) => [item.operation_version_id, item]),
+    );
   }
 
   async function savePart(
@@ -112,10 +132,6 @@ export const useQuantityStore = defineStore("quantity", () => {
     return record;
   }
 
-  async function searchSkus(keyword = ""): Promise<QuantitySkuCandidate[]> {
-    return quantityRepository.searchSkus(keyword);
-  }
-
   return {
     sheets,
     total,
@@ -123,16 +139,18 @@ export const useQuantityStore = defineStore("quantity", () => {
     currentSheet,
     comparison,
     exports,
+    operationProgress,
     listLoading,
     detailLoading,
     error,
     loadSheets,
     loadDetail,
     createOperationVersion,
+    publishVersion,
+    loadOperationProgress,
     savePart,
     loadComparison,
     loadSupplementary,
     requestExport,
-    searchSkus,
   };
 });

@@ -33,4 +33,33 @@ describe("router permission fallback", () => {
 
     expect(router.currentRoute.value.fullPath).toBe("/supply/sessions");
   });
+
+  describe("quantity detail back target", () => {
+    const resolveBack = () => {
+      const route = router.currentRoute.value;
+      const meta = route.meta.backTo as {
+        label: (r: typeof route) => string;
+        to: (r: typeof route) => string;
+      };
+      return { label: meta.label(route), to: meta.to(route) };
+    };
+
+    beforeEach(() => {
+      identity.hasPermission.mockImplementation((permission: string) => permission === "quantity:read");
+    });
+
+    it("returns to version management when entered from versions", async () => {
+      await router.push("/supply/quantities/quantity-sheet-001?from=versions");
+      const back = resolveBack();
+      expect(back.label).toBe("返回版本管理");
+      expect(back.to).toBe("/supply/quantities/quantity-sheet-001/versions");
+    });
+
+    it("returns to the quantity list by default", async () => {
+      await router.push("/supply/quantities/quantity-sheet-001");
+      const back = resolveBack();
+      expect(back.label).toBe("返回算量列表");
+      expect(back.to).toBe("/supply/quantities");
+    });
+  });
 });

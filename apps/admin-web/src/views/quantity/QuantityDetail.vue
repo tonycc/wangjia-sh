@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, watch } from "vue";
+import { useRouter } from "vue-router";
 import { useIdentityStore } from "../../stores/identity";
 import { useQuantityStore } from "../../stores/quantity";
 import type { QuantityPart } from "../../quantity/quantity.types";
@@ -7,7 +8,24 @@ import type { QuantityPart } from "../../quantity/quantity.types";
 const props = defineProps<{ sheetId: string; operationVersionId?: string }>();
 const store = useQuantityStore();
 const identity = useIdentityStore();
+const router = useRouter();
 const canReadPrices = computed(() => identity.hasPermission("quantity:price:read"));
+
+const operationVersions = computed(() => store.currentSheet?.operation_versions ?? []);
+// 当前展示的运营版本：优先取路由传入的 operationVersionId，缺省时回退到第一个版本。
+const activeVersionId = computed(() => props.operationVersionId ?? operationVersions.value[0]?.id);
+
+function selectVersion(versionId: string) {
+  if (versionId === activeVersionId.value) return;
+  // 通过路由 query 切换运营版本，触发 watch 重新加载对应版本明细。
+  router.replace({
+    query: { ...router.currentRoute.value.query, operationVersionId: versionId },
+  });
+}
+
+function versionStatusLabel(status: string): string {
+  return status === "draft" ? "草稿" : "已发布";
+}
 
 interface ComponentQuantityGroup {
   id: string;
@@ -99,8 +117,24 @@ watch(() => [props.sheetId, props.operationVersionId], () => void load());
       <div class="version-row">
         <span>模型版本：</span>
         <span v-for="version in store.currentSheet.model_versions" :key="version.id" class="version-tag">模型 V{{ version.version_no }}</span>
+        <span class="version-divider">|</span>
         <span>运营版本：</span>
-        <span v-for="version in store.currentSheet.operation_versions" :key="version.id" class="version-tag">运营 V{{ version.version_no }}</span>
+        <div class="version-tabs" role="tablist" :data-action="`version-tablist`">
+          <button
+            v-for="version in operationVersions"
+            :key="version.id"
+            type="button"
+            role="tab"
+            class="version-tab"
+            :class="{ active: version.id === activeVersionId }"
+            :data-action="`version-tab:${version.id}`"
+            :aria-selected="version.id === activeVersionId ? 'true' : 'false'"
+            @click="selectVersion(version.id)"
+          >
+            <span class="version-tab-label">运营 V{{ version.version_no }}</span>
+            <span class="version-tab-status" :data-status="version.status">{{ versionStatusLabel(version.status) }}</span>
+          </button>
+        </div>
       </div>
     </section>
     <p v-else-if="store.detailLoading" class="muted">正在加载算量详情…</p>
@@ -185,8 +219,20 @@ h2, p { margin: 0; }
 .eyebrow, .muted { color: var(--color-text-muted); }
 .total { color: var(--color-text-secondary); text-align: right; }
 .total strong { display: block; color: var(--color-text-primary); font-size: 22px; }
-.version-row { justify-content: flex-start; flex-wrap: wrap; margin-top: 18px; }
+.version-row { justify-content: flex-start; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
 .version-tag { padding: 4px 8px; border-radius: 4px; color: var(--color-primary); background: var(--color-primary-light); }
+.version-divider { color: var(--color-border); }
+.version-tabs { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.version-tab {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-tag);
+  background: var(--color-bg-base); color: var(--color-text-secondary);
+  font-size: var(--font-size-body); line-height: 1.4; cursor: pointer; transition: all 0.15s ease;
+}
+.version-tab:hover { border-color: var(--color-primary); color: var(--color-primary); }
+.version-tab.active { border-color: var(--color-primary); color: var(--color-primary); background: var(--color-primary-light); font-weight: var(--font-weight-title); }
+.version-tab-status { padding: 1px 6px; border-radius: var(--radius-tag); font-size: var(--font-size-caption); background: var(--color-bg-subtle); color: var(--color-text-muted); }
+.version-tab.active .version-tab-status { background: var(--color-primary); color: #fff; }
 .quantity-component-panel { padding: 0; overflow: hidden; }
 .quantity-component-panel .panel-heading { margin: 0; padding: 14px 16px; border-bottom: 1px solid var(--color-border); }
 h3 { margin: 0 0 4px; color: var(--color-text-heading); font-size: var(--font-size-title); }
