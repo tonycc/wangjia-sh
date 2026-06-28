@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from "vue";
+import { ref, computed, onMounted } from "vue";
 import { ElMessageBox } from "element-plus";
 import { useIdentityStore } from "../../stores/identity";
 import {
@@ -96,13 +96,17 @@ function findMemberName(memberId: string): string {
   return m?.display_name || m?.email || memberId;
 }
 
+const emptyText = computed(() =>
+  selectedMemberId.value ? "该成员暂无活跃会话" : "请选择一个成员以查看其会话",
+);
+
 onMounted(() => {
   loadMembers();
 });
 </script>
 
 <template>
-  <div class="member-sessions-page">
+  <div class="ops-page">
     <el-alert
       v-if="errorMsg"
       :title="errorMsg"
@@ -136,7 +140,7 @@ onMounted(() => {
     </div>
 
     <div class="content-panel">
-      <el-table :data="sessions" v-loading="loading" style="width: 100%">
+      <el-table :data="sessions" v-loading="loading" class="data-table" :empty-text="emptyText" style="width: 100%">
         <el-table-column label="成员" min-width="140">
           <template #default="{ row }">
             {{ findMemberName(selectedMemberId) }}
@@ -175,7 +179,7 @@ onMounted(() => {
             <el-tag v-else type="success" size="small">活跃</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="100">
+        <el-table-column label="操作" width="100" fixed="right">
           <template #default="{ row }">
             <el-button
               v-if="!row.revoked_at"
@@ -189,23 +193,9 @@ onMounted(() => {
           </template>
         </el-table-column>
       </el-table>
-
-      <el-empty
-        v-if="!loading && selectedMemberId && sessions.length === 0"
-        description="该成员暂无活跃会话"
-      />
-      <el-empty
-        v-if="!selectedMemberId"
-        description="请选择一个成员以查看其会话"
-      />
     </div>
   </div>
 </template>
 
 <style scoped>
-.member-sessions-page {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
 </style>

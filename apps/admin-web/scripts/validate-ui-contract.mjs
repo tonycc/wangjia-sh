@@ -82,7 +82,6 @@ const checks = [
   {
     file: "src/views/identity/MySessions.vue",
     required: [
-      "我的会话",
       "吊销",
       "listMySessions",
       "revokeMySession",
@@ -91,7 +90,6 @@ const checks = [
   {
     file: "src/views/tenant-admin/RoleManagement.vue",
     required: [
-      "角色管理",
       "新建角色",
       "listTenantRoles",
       "createTenantRole",
@@ -101,9 +99,17 @@ const checks = [
   {
     file: "src/views/tenant-admin/MemberRoles.vue",
     required: [
-      "成员管理",
       "listTenantMembers",
       "setMemberRoles",
+    ],
+  },
+  {
+    file: "src/router.ts",
+    required: [
+      'title: "角色管理"',
+      'title: "成员管理"',
+      'title: "我的会话"',
+      'title: "成员会话"',
     ],
   },
   {
@@ -139,7 +145,9 @@ const checks = [
     required: [
       "智能算量",
       "算量单列表",
+      "同步记录",
       "/supply/quantities",
+      "/supply/quantities/sync-records",
       "quantity:read",
     ],
   },
@@ -157,6 +165,30 @@ const checks = [
       "el-alert",
     ],
     forbidden: ["<table"],
+  },
+  {
+    file: "src/views/quantity/QuantitySyncRecords.vue",
+    required: [
+      "同步记录",
+      "搜索项目编号或设计名称",
+      "查看原始数据",
+      "data-action=\"view-payload\"",
+      "data-action=\"goto-sheet\"",
+      "el-table",
+      "data-table",
+    ],
+    forbidden: ["<table", "el-dialog"],
+  },
+  {
+    file: "src/views/quantity/QuantitySyncRecordDetail.vue",
+    required: [
+      "同步记录详情",
+      "原始数据",
+      "查看原始 JSON",
+      "quantity-component-table",
+      "tree-toggle",
+    ],
+    forbidden: ["el-table"],
   },
   {
     file: "src/stores/quantity.ts",
@@ -230,6 +262,8 @@ const checks = [
     file: "src/router.ts",
     required: [
       "path: \"quantities\"",
+      "quantities/sync-records",
+      "quantities/sync-records/:recordId",
       "quantities/:id",
       "quantities/:id/material-matching",
       "quantities/:id/versions",

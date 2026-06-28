@@ -9,6 +9,8 @@ import type {
   QuantityPart,
   QuantitySheetDetail,
   QuantitySheetListItem,
+  QuantitySyncRecord,
+  QuantitySyncRecordFilters,
   OperationVersionInput,
   OperationVersionProgress,
   PartUpdateInput,
@@ -36,8 +38,13 @@ export const useQuantityStore = defineStore("quantity", () => {
   const comparison = ref<QuantityComparison | null>(null);
   const exports = ref<QuantityExport[]>([]);
   const operationProgress = ref<Record<string, OperationVersionProgress>>({});
+  const syncRecords = ref<QuantitySyncRecord[]>([]);
+  const syncRecordsTotal = ref(0);
+  const currentSyncRecord = ref<QuantitySyncRecord | null>(null);
   const listLoading = ref(false);
   const detailLoading = ref(false);
+  const syncRecordsLoading = ref(false);
+  const syncRecordLoading = ref(false);
   const error = ref("");
 
   async function loadSheets(nextFilters: QuantityListFilters = filters.value) {
@@ -126,6 +133,33 @@ export const useQuantityStore = defineStore("quantity", () => {
     exports.value = await quantityRepository.listExports(sheetId);
   }
 
+  async function loadSyncRecords(filters: QuantitySyncRecordFilters = {}) {
+    syncRecordsLoading.value = true;
+    error.value = "";
+    try {
+      const response = await quantityRepository.listSyncRecords(filters);
+      syncRecords.value = response.items;
+      syncRecordsTotal.value = response.total;
+    } catch (reason) {
+      error.value = reason instanceof Error ? reason.message : "加载同步记录失败";
+    } finally {
+      syncRecordsLoading.value = false;
+    }
+  }
+
+  async function loadSyncRecord(recordId: string) {
+    syncRecordLoading.value = true;
+    error.value = "";
+    try {
+      currentSyncRecord.value = await quantityRepository.getSyncRecord(recordId);
+    } catch (reason) {
+      currentSyncRecord.value = null;
+      error.value = reason instanceof Error ? reason.message : "加载同步记录详情失败";
+    } finally {
+      syncRecordLoading.value = false;
+    }
+  }
+
   async function requestExport(sheetId: string, input: ExportInput) {
     const record = await quantityRepository.createExport(sheetId, input);
     exports.value = [record, ...exports.value];
@@ -140,8 +174,13 @@ export const useQuantityStore = defineStore("quantity", () => {
     comparison,
     exports,
     operationProgress,
+    syncRecords,
+    syncRecordsTotal,
+    currentSyncRecord,
     listLoading,
     detailLoading,
+    syncRecordsLoading,
+    syncRecordLoading,
     error,
     loadSheets,
     loadDetail,
@@ -152,5 +191,7 @@ export const useQuantityStore = defineStore("quantity", () => {
     loadComparison,
     loadSupplementary,
     requestExport,
+    loadSyncRecords,
+    loadSyncRecord,
   };
 });

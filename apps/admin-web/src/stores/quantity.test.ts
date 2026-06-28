@@ -10,6 +10,8 @@ vi.mock("../quantity/quantityRepository", () => ({
     compareOperations: vi.fn(),
     listExports: vi.fn(),
     createExport: vi.fn(),
+    listSyncRecords: vi.fn(),
+    getSyncRecord: vi.fn(),
   },
 }));
 
@@ -84,5 +86,88 @@ describe("quantity store", () => {
 
     expect(quantityRepository.updatePart).toHaveBeenCalledWith("quantity-sheet-001", "operation-v1", "part-1", { notes: "复核" });
     expect(quantityRepository.createExport).toHaveBeenCalled();
+  });
+
+  it("loads sync records through the repository", async () => {
+    vi.mocked(quantityRepository.listSyncRecords).mockResolvedValue({
+      total: 2,
+      items: [
+        {
+          id: "sync-001",
+          project_code: "XM-20260618-001",
+          sheet_id: "quantity-sheet-001",
+          status: "success",
+          model_source_version: "2026.06.18",
+          component_count: 12,
+          face_count: 28,
+          part_count: 3,
+          duration_ms: 1820,
+          error_code: null,
+          error_message: null,
+          retriable: false,
+          synced_at: "2026-06-18T10:30:00Z",
+          payload: {
+            su_plugin_version: "wangjia-su/1.4.2",
+            design_id: "design-yunqi-001",
+            design_name: "云栖样板间 A 户型",
+            model_key: "yunqi-su-model",
+            source_version: "2026.06.18",
+            file_size_kb: 8420,
+            component_count: 12,
+            face_count: 28,
+            part_count: 3,
+            checksum: "sha256:9a2c1f",
+            extras: {},
+          },
+        },
+      ],
+    });
+    const store = useQuantityStore();
+
+    await store.loadSyncRecords({ status: "success" });
+
+    expect(quantityRepository.listSyncRecords).toHaveBeenCalledWith({ status: "success" });
+    expect(store.syncRecordsTotal).toBe(2);
+    expect(store.syncRecords[0].project_code).toBe("XM-20260618-001");
+    expect(store.syncRecordsLoading).toBe(false);
+  });
+
+  it("loads a single sync record through the repository", async () => {
+    vi.mocked(quantityRepository.getSyncRecord).mockResolvedValue({
+      id: "sync-009",
+      project_code: "XM-20260625-001",
+      sheet_id: null,
+      status: "failed",
+      model_source_version: "2026.06.25",
+      component_count: 8,
+      face_count: 19,
+      part_count: 2,
+      duration_ms: 410,
+      error_code: "INGEST_PAYLOAD_TOO_LARGE",
+      error_message: "推送数据超过单次最大体积限制，请在 SU 插件中拆分模型后重试。",
+      retriable: false,
+      synced_at: "2026-06-25T15:50:00Z",
+      payload: {
+        su_plugin_version: "wangjia-su/1.4.3",
+        design_id: "design-cuihu-003",
+        design_name: "翠湖天地精装",
+        model_key: "cuihu-su-model",
+        source_version: "2026.06.25",
+        file_size_kb: 26540,
+        component_count: 8,
+        face_count: 19,
+        part_count: 2,
+        checksum: "sha256:ff2091",
+        extras: {},
+      },
+    });
+    const store = useQuantityStore();
+
+    await store.loadSyncRecord("sync-009");
+
+    expect(quantityRepository.getSyncRecord).toHaveBeenCalledWith("sync-009");
+    expect(store.currentSyncRecord?.id).toBe("sync-009");
+    expect(store.currentSyncRecord?.status).toBe("failed");
+    expect(store.syncRecordLoading).toBe(false);
   });
 });

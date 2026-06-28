@@ -88,4 +88,44 @@ describe("mock quantity repository", () => {
     await expect(repository.publishOperationVersion("quantity-sheet-001", "operation-v2"))
       .rejects.toThrow("仅草稿版本可发布");
   });
+
+  it("lists SU plugin sync records with status / keyword filters and newest first", async () => {
+    const repository = createMockQuantityRepository();
+    const all = await repository.listSyncRecords();
+    expect(all.total).toBe(9);
+    // 最近推送排在最前
+    expect(all.items[0].synced_at).toBe("2026-06-25T16:12:00Z");
+
+    const failed = await repository.listSyncRecords({ status: "failed" });
+    expect(failed.total).toBe(3);
+    expect(failed.items.every((record) => record.status === "failed")).toBe(true);
+    expect(failed.items.some((record) => record.retriable)).toBe(true);
+
+    const success = await repository.listSyncRecords({ status: "success" });
+    expect(success.total).toBe(6);
+
+    // keyword 同时匹配 project_code 与 design_name
+    const yunqi = await repository.listSyncRecords({ keyword: "云栖" });
+    expect(yunqi.total).toBe(2);
+    expect(yunqi.items.every((record) => record.project_code === "XM-20260618-001")).toBe(true);
+
+    const byCode = await repository.listSyncRecords({ keyword: "XM-20260621" });
+    expect(byCode.total).toBe(2);
+  });
+
+  it("returns a single sync record by id and throws when missing", async () => {
+    const repository = createMockQuantityRepository();
+    const record = await repository.getSyncRecord("sync-001");
+    expect(record.id).toBe("sync-001");
+    expect(record.project_code).toBe("XM-20260618-001");
+    expect(record.payload.su_plugin_version).toBe("wangjia-su/1.4.2");
+
+    // 失败记录同样可读取，携带异常原因
+    const failed = await repository.getSyncRecord("sync-009");
+    expect(failed.status).toBe("failed");
+    expect(failed.error_code).toBe("INGEST_PAYLOAD_TOO_LARGE");
+
+    await expect(repository.getSyncRecord("sync-does-not-exist"))
+      .rejects.toThrow("同步记录不存在");
+  });
 });

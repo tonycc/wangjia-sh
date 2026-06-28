@@ -110,8 +110,7 @@ onMounted(load);
 </script>
 
 <template>
-  <div class="role-mgmt">
-    <h2 class="page-title">角色管理</h2>
+  <div class="ops-page">
     <el-alert
       v-if="errorMsg"
       :title="errorMsg"
@@ -125,7 +124,7 @@ onMounted(load);
       <div class="panel-actions">
         <el-button type="primary" @click="openCreate">新建角色</el-button>
       </div>
-      <el-table :data="roles" v-loading="loading" style="width: 100%">
+      <el-table :data="roles" v-loading="loading" class="data-table" empty-text="暂无角色" style="width: 100%">
         <el-table-column prop="name" label="角色名称" min-width="140" />
         <el-table-column prop="code" label="Code" width="160" />
         <el-table-column label="类型" width="100">
@@ -149,7 +148,7 @@ onMounted(load);
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="160">
+        <el-table-column label="操作" width="160" fixed="right">
           <template #default="{ row }">
             <template v-if="row.is_system">
               <span class="muted">系统预设，不可修改</span>
@@ -178,11 +177,6 @@ onMounted(load);
 </template>
 
 <style scoped>
-.role-mgmt {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
 .perm-tag {
   margin: 2px 4px 2px 0;
 }

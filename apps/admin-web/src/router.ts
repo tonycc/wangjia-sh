@@ -9,11 +9,19 @@ const quantityVersionPath = (route: RouteWithIdParam) => `/supply/quantities/${S
 const queryString = (value: unknown) => (typeof value === "string" ? value : undefined);
 
 type RouteWithIdQuery = RouteWithIdParam & { query?: Record<string, unknown> };
-const isFromVersions = (route: RouteWithIdQuery) => queryString(route.query?.from) === "versions";
-const quantityDetailBackLabel = (route: RouteWithIdQuery) =>
-  isFromVersions(route) ? "返回版本管理" : "返回算量列表";
-const quantityDetailBackTo = (route: RouteWithIdQuery) =>
-  isFromVersions(route) ? quantityVersionPath(route) : "/supply/quantities";
+const detailBackFrom = (route: RouteWithIdQuery) => queryString(route.query?.from);
+const quantityDetailBackLabel = (route: RouteWithIdQuery) => {
+  const from = detailBackFrom(route);
+  if (from === "versions") return "返回版本管理";
+  if (from === "sync-records") return "返回同步记录";
+  return "返回算量列表";
+};
+const quantityDetailBackTo = (route: RouteWithIdQuery) => {
+  const from = detailBackFrom(route);
+  if (from === "versions") return quantityVersionPath(route);
+  if (from === "sync-records") return "/supply/quantities/sync-records";
+  return "/supply/quantities";
+};
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -51,22 +59,23 @@ const router = createRouter({
         {
           path: "sessions",
           component: () => import("./views/identity/MySessions.vue"),
+          meta: { title: "我的会话" },
         },
         {
           path: "roles",
           component: () => import("./views/tenant-admin/RoleManagement.vue"),
-          meta: { permission: "tenant:role:manage" },
+          meta: { title: "角色管理", permission: "tenant:role:manage" },
         },
         {
           path: "members",
           component: () => import("./views/tenant-admin/MemberRoles.vue"),
-          meta: { permission: "tenant:member:manage" },
+          meta: { title: "成员管理", permission: "tenant:member:manage" },
         },
         // /supply/members/sessions — member SU session management (differs from /supply/sessions which is the current user's own sessions)
         {
           path: "members/sessions",
           component: () => import("./views/tenant-admin/MemberSessions.vue"),
-          meta: { permission: "tenant:member:manage" },
+          meta: { title: "成员会话", permission: "tenant:member:manage" },
         },
         {
           path: "projects",
@@ -87,6 +96,21 @@ const router = createRouter({
           path: "quantities",
           component: () => import("./views/quantity/QuantityList.vue"),
           meta: { title: "智能算量", permission: "quantity:read" },
+        },
+        {
+          path: "quantities/sync-records",
+          component: () => import("./views/quantity/QuantitySyncRecords.vue"),
+          meta: { title: "同步记录", permission: "quantity:read" },
+        },
+        {
+          path: "quantities/sync-records/:recordId",
+          component: () => import("./views/quantity/QuantitySyncRecordDetail.vue"),
+          props: (route) => ({ recordId: String(route.params.recordId || "") }),
+          meta: {
+            title: "同步记录详情",
+            permission: "quantity:read",
+            backTo: { label: "返回同步记录", to: "/supply/quantities/sync-records" },
+          },
         },
         {
           path: "quantities/:id",

@@ -16,12 +16,13 @@ import {
   Key,
   UserFilled,
   Link,
+  Refresh,
 } from "@element-plus/icons-vue";
 
 const icons = {
   DataAnalysis, Picture, Document, User, Brush, Setting,
   Folder, PriceTag, Grid,
-  Key, UserFilled, Link,
+  Key, UserFilled, Link, Refresh,
 };
 for (const v of Object.values(icons)) markRaw(v);
 
@@ -78,6 +79,7 @@ const menuGroups = ref<MenuGroup[]>([
     collapsed: false,
     items: [
       { path: "/supply/quantities", label: "算量单列表", icon: DataAnalysis, permission: "quantity:read", module: "supply" },
+      { path: "/supply/quantities/sync-records", label: "同步记录", icon: Refresh, permission: "quantity:read", module: "supply" },
     ],
   },
   {

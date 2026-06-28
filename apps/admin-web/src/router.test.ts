@@ -5,7 +5,7 @@ const auth = {
   subject: null,
 };
 const identity = {
-  hasPermission: vi.fn(() => false),
+  hasPermission: vi.fn<(permission: string) => boolean>(() => false),
   loading: false,
   loadIdentity: vi.fn(),
   me: { identity_user_id: "tenant-user" },
@@ -60,6 +60,18 @@ describe("router permission fallback", () => {
       const back = resolveBack();
       expect(back.label).toBe("返回算量列表");
       expect(back.to).toBe("/supply/quantities");
+    });
+
+    it("returns to sync records when entered from sync records", async () => {
+      await router.push("/supply/quantities/quantity-sheet-001?from=sync-records");
+      const back = resolveBack();
+      expect(back.label).toBe("返回同步记录");
+      expect(back.to).toBe("/supply/quantities/sync-records");
+    });
+
+    it("exposes the sync records list route", async () => {
+      await router.push("/supply/quantities/sync-records");
+      expect(router.currentRoute.value.meta.title).toBe("同步记录");
     });
   });
 });

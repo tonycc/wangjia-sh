@@ -11,6 +11,9 @@ import type {
   QuantityRepository,
   QuantitySheetDetail,
   QuantitySheetListItem,
+  QuantitySyncModelComponent,
+  QuantitySyncRecord,
+  QuantitySyncRecordFilters,
 } from "./quantity.types";
 import { materialRepository } from "../material/materialRepository";
 
@@ -189,6 +192,315 @@ const sampleExports: Record<string, QuantityExport[]> = {
   "quantity-sheet-002": [],
 };
 
+// 失败推送未落库为算量单，但其原始模型仍可从对应设计成功落库的算量单回溯，
+// 用于在详情页展示推送过来的组件结构。
+const failedSyncModelSourceSheet: Record<string, string> = {
+  "sync-002": "quantity-sheet-001",
+  "sync-005": "quantity-sheet-006",
+  "sync-009": "quantity-sheet-003",
+};
+
+// 从已落库算量单的部件 / 面构造 SU 插件推送的原始模型组件结构（剥离匹配与价格字段）。
+function buildSyncModel(sourceSheetId: string | null): QuantitySyncModelComponent[] {
+  if (!sourceSheetId) return [];
+  const sheet = sampleSheets.find((item) => item.id === sourceSheetId);
+  if (!sheet) return [];
+  const components = new Map<string, QuantitySyncModelComponent>();
+  const ensure = (componentId: string): QuantitySyncModelComponent => {
+    let comp = components.get(componentId);
+    if (!comp) {
+      comp = { id: componentId, name: `组件 ${componentId}`, faces: [], parts: [] };
+      components.set(componentId, comp);
+    }
+    return comp;
+  };
+  for (const face of sheet.faces ?? []) {
+    ensure(face.component_id).faces.push({
+      id: face.id,
+      code: face.code,
+      material_tag: face.material_tag,
+      area_m2: face.area_m2,
+    });
+  }
+  for (const part of sheet.parts) {
+    ensure(part.component_id).parts.push({
+      id: part.id,
+      face_id: part.face_id ?? null,
+      code: part.code,
+      name: part.name,
+      quantity: part.quantity,
+      unit: part.unit,
+      material_tag: part.material_tag,
+    });
+  }
+  return Array.from(components.values());
+}
+
+// SU 算量插件推送的原始同步记录样本：成功推送落库为算量单，失败推送记录异常原因。
+// project_code 与 sampleSheets 对齐，便于从同步记录跳回算量单；失败记录 sheet_id 为 null。
+const sampleSyncRecords: QuantitySyncRecord[] = [
+  {
+    id: "sync-001",
+    project_code: "XM-20260618-001",
+    sheet_id: "quantity-sheet-001",
+    status: "success",
+    model_source_version: "2026.06.18",
+    component_count: 12,
+    face_count: 28,
+    part_count: 3,
+    duration_ms: 1820,
+    error_code: null,
+    error_message: null,
+    retriable: false,
+    synced_at: "2026-06-18T10:30:00Z",
+    payload: {
+      su_plugin_version: "wangjia-su/1.4.2",
+      design_id: "design-yunqi-001",
+      design_name: "云栖样板间 A 户型",
+      model_key: "yunqi-su-model",
+      source_version: "2026.06.18",
+      file_size_kb: 8420,
+      component_count: 12,
+      face_count: 28,
+      part_count: 3,
+      checksum: "sha256:9a2c1f",
+      extras: { sketchup_version: "2024.1", upload_channel: "plugin" },
+    },
+  },
+  {
+    id: "sync-002",
+    project_code: "XM-20260618-001",
+    sheet_id: null,
+    status: "failed",
+    model_source_version: "2026.06.18",
+    component_count: 12,
+    face_count: 28,
+    part_count: 3,
+    duration_ms: 540,
+    error_code: "INGEST_FACE_MESH_MISSING",
+    error_message: "面 face-floor 缺少网格数据，无法解析算量面。",
+    retriable: true,
+    synced_at: "2026-06-18T09:12:00Z",
+    payload: {
+      su_plugin_version: "wangjia-su/1.4.1",
+      design_id: "design-yunqi-001",
+      design_name: "云栖样板间 A 户型",
+      model_key: "yunqi-su-model",
+      source_version: "2026.06.18",
+      file_size_kb: 8398,
+      component_count: 12,
+      face_count: 28,
+      part_count: 3,
+      checksum: "sha256:7bd104",
+      extras: { sketchup_version: "2024.1", upload_channel: "plugin", failed_face: "face-floor" },
+    },
+  },
+  {
+    id: "sync-003",
+    project_code: "XM-20260620-001",
+    sheet_id: "quantity-sheet-002",
+    status: "success",
+    model_source_version: "2026.06.20",
+    component_count: 6,
+    face_count: 14,
+    part_count: 1,
+    duration_ms: 1320,
+    error_code: null,
+    error_message: null,
+    retriable: false,
+    synced_at: "2026-06-20T15:22:00Z",
+    payload: {
+      su_plugin_version: "wangjia-su/1.4.2",
+      design_id: "design-wangjiang-002",
+      design_name: "望江府全屋改造",
+      model_key: "wangjiang-su-model",
+      source_version: "2026.06.20",
+      file_size_kb: 6210,
+      component_count: 6,
+      face_count: 14,
+      part_count: 1,
+      checksum: "sha256:3ef9a0",
+      extras: { sketchup_version: "2024.0", upload_channel: "plugin" },
+    },
+  },
+  {
+    id: "sync-004",
+    project_code: "XM-20260621-001",
+    sheet_id: "quantity-sheet-006",
+    status: "success",
+    model_source_version: "2026.06.21",
+    component_count: 15,
+    face_count: 33,
+    part_count: 4,
+    duration_ms: 2100,
+    error_code: null,
+    error_message: null,
+    retriable: false,
+    synced_at: "2026-06-21T11:05:00Z",
+    payload: {
+      su_plugin_version: "wangjia-su/1.4.2",
+      design_id: "design-qianjiang-006",
+      design_name: "钱江府二期",
+      model_key: "qianjiang-su-model",
+      source_version: "2026.06.21",
+      file_size_kb: 9870,
+      component_count: 15,
+      face_count: 33,
+      part_count: 4,
+      checksum: "sha256:c0124e",
+      extras: { sketchup_version: "2024.1", upload_channel: "plugin" },
+    },
+  },
+  {
+    id: "sync-005",
+    project_code: "XM-20260621-001",
+    sheet_id: null,
+    status: "failed",
+    model_source_version: "2026.06.21",
+    component_count: 15,
+    face_count: 33,
+    part_count: 4,
+    duration_ms: 320,
+    error_code: "INGEST_AUTH_TOKEN_INVALID",
+    error_message: "SU 插件推送凭证已过期，请重新登录后重试。",
+    retriable: true,
+    synced_at: "2026-06-21T10:58:00Z",
+    payload: {
+      su_plugin_version: "wangjia-su/1.4.2",
+      design_id: "design-qianjiang-006",
+      design_name: "钱江府二期",
+      model_key: "qianjiang-su-model",
+      source_version: "2026.06.21",
+      file_size_kb: 9870,
+      component_count: 15,
+      face_count: 33,
+      part_count: 4,
+      checksum: "sha256:c0124e",
+      extras: { sketchup_version: "2024.1", upload_channel: "plugin", reason: "token_expired" },
+    },
+  },
+  {
+    id: "sync-006",
+    project_code: "XM-20260623-001",
+    sheet_id: "quantity-sheet-005",
+    status: "success",
+    model_source_version: "2026.06.23",
+    component_count: 9,
+    face_count: 22,
+    part_count: 3,
+    duration_ms: 1540,
+    error_code: null,
+    error_message: null,
+    retriable: false,
+    synced_at: "2026-06-23T14:40:00Z",
+    payload: {
+      su_plugin_version: "wangjia-su/1.4.3",
+      design_id: "design-xixi-005",
+      design_name: "西溪公馆全屋",
+      model_key: "xixi-su-model",
+      source_version: "2026.06.23",
+      file_size_kb: 7340,
+      component_count: 9,
+      face_count: 22,
+      part_count: 3,
+      checksum: "sha256:5aa1bd",
+      extras: { sketchup_version: "2024.1", upload_channel: "plugin" },
+    },
+  },
+  {
+    id: "sync-007",
+    project_code: "XM-20260624-001",
+    sheet_id: "quantity-sheet-004",
+    status: "success",
+    model_source_version: "2026.06.24",
+    component_count: 4,
+    face_count: 10,
+    part_count: 2,
+    duration_ms: 980,
+    error_code: null,
+    error_message: null,
+    retriable: false,
+    synced_at: "2026-06-24T09:30:00Z",
+    payload: {
+      su_plugin_version: "wangjia-su/1.4.3",
+      design_id: "design-binjiang-004",
+      design_name: "滨江一号主卫",
+      model_key: "binjiang-su-model",
+      source_version: "2026.06.24",
+      file_size_kb: 4120,
+      component_count: 4,
+      face_count: 10,
+      part_count: 2,
+      checksum: "sha256:18fe77",
+      extras: { sketchup_version: "2024.1", upload_channel: "plugin" },
+    },
+  },
+  {
+    id: "sync-008",
+    project_code: "XM-20260625-001",
+    sheet_id: "quantity-sheet-003",
+    status: "success",
+    model_source_version: "2026.06.25",
+    component_count: 8,
+    face_count: 19,
+    part_count: 2,
+    duration_ms: 1260,
+    error_code: null,
+    error_message: null,
+    retriable: false,
+    synced_at: "2026-06-25T16:12:00Z",
+    payload: {
+      su_plugin_version: "wangjia-su/1.4.3",
+      design_id: "design-cuihu-003",
+      design_name: "翠湖天地精装",
+      model_key: "cuihu-su-model",
+      source_version: "2026.06.25",
+      file_size_kb: 6780,
+      component_count: 8,
+      face_count: 19,
+      part_count: 2,
+      checksum: "sha256:e7c5b2",
+      extras: { sketchup_version: "2024.1", upload_channel: "plugin" },
+    },
+  },
+  {
+    id: "sync-009",
+    project_code: "XM-20260625-001",
+    sheet_id: null,
+    status: "failed",
+    model_source_version: "2026.06.25",
+    component_count: 8,
+    face_count: 19,
+    part_count: 2,
+    duration_ms: 410,
+    error_code: "INGEST_PAYLOAD_TOO_LARGE",
+    error_message: "推送数据超过单次最大体积限制，请在 SU 插件中拆分模型后重试。",
+    retriable: false,
+    synced_at: "2026-06-25T15:50:00Z",
+    payload: {
+      su_plugin_version: "wangjia-su/1.4.3",
+      design_id: "design-cuihu-003",
+      design_name: "翠湖天地精装",
+      model_key: "cuihu-su-model",
+      source_version: "2026.06.25",
+      file_size_kb: 26540,
+      component_count: 8,
+      face_count: 19,
+      part_count: 2,
+      checksum: "sha256:ff2091",
+      extras: { sketchup_version: "2024.1", upload_channel: "plugin", limit_kb: "20480" },
+    },
+  },
+];
+
+// 为每条同步记录注入推送过来的原始模型组件结构：成功记录取自身 sheet_id，
+// 失败记录取 failedSyncModelSourceSheet 回溯（sync-009 因体积超限未解析，留空）。
+for (const record of sampleSyncRecords) {
+  if (record.id === "sync-009") continue;
+  const sourceSheetId = record.sheet_id ?? failedSyncModelSourceSheet[record.id] ?? null;
+  record.payload.model = buildSyncModel(sourceSheetId);
+}
+
 type PartSnapshot = Partial<Pick<
   QuantityPart,
   "mapped_sku_id" | "mapped_sku_name" | "notes" | "price_list_name" | "quantity" | "subtotal" | "unit_price"
@@ -313,6 +625,7 @@ export function createMockQuantityRepository(): QuantityRepository {
   const sheets = clone(sampleSheets);
   const exportsBySheet = clone(sampleExports);
   const snapshotsByOperation = createInitialSnapshots(sheets);
+  const syncRecords = clone(sampleSyncRecords);
   let exportSequence = 3;
   let operationSequence = 3;
 
@@ -430,6 +743,24 @@ export function createMockQuantityRepository(): QuantityRepository {
       };
       exportSequence += 1;
       (exportsBySheet[sheetId] ??= []).unshift(record);
+      return clone(record);
+    },
+
+    async listSyncRecords(filters: QuantitySyncRecordFilters = {}) {
+      const keyword = filters.keyword?.trim().toLowerCase() ?? "";
+      const items = syncRecords
+        .filter((record) => !filters.status || record.status === filters.status)
+        .filter((record) => !keyword
+          || record.project_code.toLowerCase().includes(keyword)
+          || record.payload.design_name.toLowerCase().includes(keyword))
+        // 最近推送排在最前
+        .sort((a, b) => b.synced_at.localeCompare(a.synced_at));
+      return { total: items.length, items: clone(items) };
+    },
+
+    async getSyncRecord(recordId: string) {
+      const record = syncRecords.find((item) => item.id === recordId);
+      if (!record) throw new Error("同步记录不存在");
       return clone(record);
     },
   };

@@ -87,8 +87,7 @@ onMounted(load);
 </script>
 
 <template>
-  <div class="member-mgmt">
-    <h2 class="page-title">成员管理</h2>
+  <div class="ops-page">
     <el-alert
       v-if="errorMsg"
       :title="errorMsg"
@@ -99,7 +98,7 @@ onMounted(load);
     />
 
     <div class="content-panel">
-      <el-table :data="members" v-loading="loading" style="width: 100%">
+      <el-table :data="members" v-loading="loading" class="data-table" empty-text="暂无成员" style="width: 100%">
         <el-table-column label="成员" min-width="180">
           <template #default="{ row }">
             <div>
@@ -149,7 +148,7 @@ onMounted(load);
             {{ row.joined_at ? new Date(row.joined_at).toLocaleString() : "-" }}
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="100">
+        <el-table-column label="操作" width="100" fixed="right">
           <template #default="{ row }">
             <el-button size="small" @click="openRoleBinding(row)">
               编辑角色
@@ -193,21 +192,16 @@ onMounted(load);
 </template>
 
 <style scoped>
-.member-mgmt {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
 .member-name {
   font-weight: 600;
-  color: #202722;
+  color: var(--color-text-heading);
 }
 .member-meta {
   font-size: 12px;
-  color: #667166;
+  color: var(--color-text-secondary);
 }
 .text-muted {
-  color: #9CA3AF;
+  color: var(--color-text-muted);
 }
 .role-tag {
   margin: 2px 4px 2px 0;
@@ -220,7 +214,7 @@ onMounted(load);
 }
 .dialog-hint {
   font-size: 14px;
-  color: #667166;
+  color: var(--color-text-secondary);
   margin: 0 0 20px;
   line-height: 1.5;
 }

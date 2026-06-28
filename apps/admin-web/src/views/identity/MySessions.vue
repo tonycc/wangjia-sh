@@ -52,12 +52,9 @@ onMounted(load);
 </script>
 
 <template>
-  <div class="sessions-page">
-    <h2 class="page-title">我的会话</h2>
-    <p class="page-subtitle">管理您的活跃登录会话，可远程吊销不再使用的会话</p>
-
+  <div class="ops-page">
     <div class="content-panel">
-      <el-table :data="sessions" v-loading="loading" style="width: 100%">
+      <el-table :data="sessions" v-loading="loading" class="data-table" empty-text="暂无会话" style="width: 100%">
         <el-table-column prop="client_type" label="客户端类型" width="100" />
         <el-table-column prop="device_label" label="设备" />
         <el-table-column label="IP 地址" width="140">
@@ -76,7 +73,7 @@ onMounted(load);
             <el-tag v-else type="info" size="small">活跃</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="100">
+        <el-table-column label="操作" width="100" fixed="right">
           <template #default="{ row }">
             <el-button
               v-if="!row.revoked_at"

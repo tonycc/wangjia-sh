@@ -1,15 +1,15 @@
 <template>
   <section class="ops-page">
+    <el-alert v-if="errorMessage" :title="errorMessage" type="error" show-icon @close="errorMessage = ''" />
+
     <div class="content-panel filter-panel">
-      <div class="filter-row">
+      <div class="filter-bar">
         <el-input v-model="keyword" clearable placeholder="搜索用户 ID / OpenID / 手机号" style="max-width: 320px" size="small" />
       </div>
     </div>
 
-    <el-alert v-if="errorMessage" :title="errorMessage" type="warning" show-icon :closable="false" />
-
     <div class="content-panel">
-      <el-table :data="filteredUsers" empty-text="暂无用户数据" class="data-table">
+      <el-table :data="filteredUsers" v-loading="loading" empty-text="暂无用户数据" class="data-table">
         <el-table-column label="用户 ID" width="150">
           <template #default="{ row }">
             <span class="code-text" :title="row.id">{{ (row.id || '').slice(0, 8) }}...{{ (row.id || '').slice(-4) }}</span>
@@ -35,7 +35,7 @@
         </el-table-column>
         <el-table-column label="操作" width="80" fixed="right">
           <template #default="{ row }">
-            <router-link :to="`/supply/admin/users/${row.id}`" class="table-action">详情</router-link>
+            <el-button link type="primary" size="small" @click="goDetail(row)">详情</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -49,9 +49,11 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import { getErrorMessage, listAdminUsers, type AdminUser } from "../../api/client";
 
+const router = useRouter();
 const users = ref<AdminUser[]>([]);
 const keyword = ref("");
 const loading = ref(false);
@@ -92,6 +94,10 @@ function formatDate(iso: string | null | undefined): string {
   return d.toISOString().slice(0, 10);
 }
 
+function goDetail(row: AdminUser) {
+  router.push(`/supply/admin/users/${row.id}`);
+}
+
 async function copyText(text: string): Promise<void> {
   if (!text) return;
   try {
@@ -115,22 +121,6 @@ onMounted(() => { void loadUsers(); });
 </script>
 
 <style scoped>
-.filter-panel { margin-bottom: 0; }
-.filter-row { display: flex; align-items: center; gap: 12px; }
-
 .copy-target { cursor: pointer; }
-.copy-target:hover { color: #2563EB; }
-
-.table-action { color: #2563EB; font-size: 12px; }
-.table-action:hover { text-decoration: underline; }
-
-.table-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-top: 14px;
-  border-top: 1px solid #F3F4F6;
-  margin-top: 4px;
-}
-.footer-total { font-size: 12px; color: #9CA3AF; }
+.copy-target:hover { color: var(--color-primary); }
 </style>

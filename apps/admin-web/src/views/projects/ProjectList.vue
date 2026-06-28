@@ -120,7 +120,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="project-list-page">
+  <div class="ops-page">
     <el-alert
       v-if="store.error"
       :title="store.error"
@@ -154,7 +154,7 @@ onMounted(async () => {
     </div>
 
     <div class="content-panel">
-      <el-table :data="store.projects" v-loading="store.listLoading" style="width: 100%">
+      <el-table :data="store.projects" v-loading="store.listLoading" class="data-table" empty-text="暂无匹配项目" style="width: 100%">
         <el-table-column prop="code" label="项目编号" width="180">
           <template #default="{ row }"><span class="code-text">{{ row.code }}</span></template>
         </el-table-column>
@@ -178,8 +178,6 @@ onMounted(async () => {
           </template>
         </el-table-column>
       </el-table>
-
-      <el-empty v-if="store.projects.length === 0 && !store.listLoading" description="暂无匹配项目" />
     </div>
 
     <el-dialog v-model="dialogVisible" :title="dialogIsEdit ? '编辑项目' : '新建项目'" width="560px">
@@ -224,8 +222,6 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.project-list-page { display: flex; flex-direction: column; gap: 18px; }
-.filter-bar { display: flex; align-items: center; gap: 10px; }
 .create-button { margin-left: auto; }
 .form-error { margin-bottom: 14px; }
 .field-hint { margin-top: 6px; color: var(--color-text-muted); font-size: 12px; line-height: 1.4; }

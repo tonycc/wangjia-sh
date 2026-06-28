@@ -83,7 +83,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="brand-page">
+  <div class="ops-page">
     <el-alert
       v-if="errorMsg"
       :title="errorMsg"
@@ -96,7 +96,7 @@ onMounted(async () => {
       <div class="panel-actions">
         <el-button type="primary" @click="openCreate">新建品牌</el-button>
       </div>
-      <el-table :data="store.brands" v-loading="store.brandsLoading" style="width: 100%">
+      <el-table :data="store.brands" v-loading="store.brandsLoading" class="data-table" empty-text="暂无品牌" style="width: 100%">
         <el-table-column label="品牌编号" width="140">
           <template #default="{ row }">
             <span class="code-text">{{ row.code }}</span>
@@ -113,7 +113,7 @@ onMounted(async () => {
             <el-tag v-else size="small">{{ row.status }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="160">
+        <el-table-column label="操作" width="160" fixed="right">
           <template #default="{ row }">
             <el-button size="small" text @click="openEdit(row)">编辑</el-button>
             <el-button size="small" text type="danger" @click="handleDelete(row)">
@@ -152,9 +152,4 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.brand-page {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
 </style>

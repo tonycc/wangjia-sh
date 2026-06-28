@@ -1,5 +1,7 @@
 <template>
   <section class="ops-page">
+    <el-alert v-if="errorMessage" :title="errorMessage" type="error" show-icon @close="errorMessage = ''" />
+
     <div class="content-panel filter-panel">
       <div class="status-tabs">
         <button
@@ -12,17 +14,15 @@
           <span class="tab-count">{{ getStatusCount(tab.key) }}</span>
         </button>
       </div>
-      <div class="filter-row">
+      <div class="filter-bar">
         <el-input v-model="search" placeholder="搜索手机号 / 任务 ID" clearable style="width: 280px" size="small" />
         <div class="filter-divider"></div>
         <el-checkbox v-model="failedOnly" size="small">仅失败</el-checkbox>
       </div>
     </div>
 
-    <el-alert v-if="errorMessage" :title="errorMessage" type="warning" show-icon :closable="false" />
-
     <div class="content-panel">
-      <el-table :data="filteredJobs" empty-text="暂无渲染任务" class="data-table">
+      <el-table :data="filteredJobs" v-loading="loading" empty-text="暂无渲染任务" class="data-table">
         <el-table-column label="ID" width="110">
           <template #default="{ row }">
             <router-link class="code-text" :to="`/supply/admin/render-jobs/${row.id}`">
@@ -61,10 +61,7 @@
         </el-table-column>
         <el-table-column label="操作" width="120" fixed="right">
           <template #default="{ row }">
-            <router-link
-              :to="`/supply/admin/render-jobs/${row.id}`"
-              class="table-action"
-            >查看详情</router-link>
+            <el-button link type="primary" size="small" @click="goDetail(row)">查看详情</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -78,6 +75,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { useRouter } from "vue-router";
 import {
   getErrorMessage,
   listAdminRenderJobs,
@@ -85,6 +83,7 @@ import {
   type RenderJobStatus,
 } from "../../api/client";
 
+const router = useRouter();
 const jobs = ref<RenderJobListItem[]>([]);
 const loading = ref(false);
 const errorMessage = ref("");
@@ -133,6 +132,10 @@ function getJobStatusClass(status: RenderJobStatus): string {
   return "closed";
 }
 
+function goDetail(row: RenderJobListItem) {
+  router.push(`/supply/admin/render-jobs/${row.id}`);
+}
+
 function formatDuration(start: string | null | undefined, end: string | null | undefined): string {
   if (!start || !end) return "—";
   const s = new Date(start).getTime(), e = new Date(end).getTime();
@@ -166,55 +169,8 @@ onMounted(() => { void loadJobs(); });
 </script>
 
 <style scoped>
-.filter-panel { display: flex; flex-direction: column; gap: 14px; }
+.scene-failed { color: var(--color-danger); margin-left: 2px; font-size: var(--font-size-badge); }
+.scene-failed::before { content: '/'; color: var(--color-text-muted); }
 
-.status-tabs {
-  display: flex;
-  gap: 0;
-  border-bottom: 1px solid var(--color-border);
-}
-.status-tab {
-  padding: 8px 16px;
-  border: none;
-  background: none;
-  font-size: 13px;
-  color: #6B7280;
-  cursor: pointer;
-  border-bottom: 2px solid transparent;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  transition: color 0.15s, border-color 0.15s;
-}
-.status-tab:hover { color: #374151; }
-.status-tab.active { color: #111827; border-bottom-color: #111827; }
-.tab-count {
-  font-size: 11px;
-  background: #F3F4F6;
-  padding: 1px 6px;
-  border-radius: 10px;
-  color: #6B7280;
-}
-.status-tab.active .tab-count { background: #111827; color: #fff; }
-
-.filter-row { display: flex; align-items: center; gap: 12px; }
-.filter-divider { width: 1px; height: 20px; background: var(--color-border); }
-
-.scene-failed { color: #EF4444; margin-left: 2px; font-size: 11px; }
-.scene-failed::before { content: '/'; color: #9CA3AF; }
-
-.cell-two-line { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
-
-.table-action { color: #2563EB; font-size: 12px; cursor: pointer; }
-.table-action:hover { text-decoration: underline; }
-
-.table-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-top: 14px;
-  border-top: 1px solid #F3F4F6;
-  margin-top: 4px;
-}
-.footer-total { font-size: 12px; color: #9CA3AF; }
+.cell-two-line { display: flex; flex-direction: column; gap: 2px; font-size: var(--font-size-caption); }
 </style>

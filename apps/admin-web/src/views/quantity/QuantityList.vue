@@ -82,7 +82,15 @@ onMounted(search);
 </script>
 
 <template>
-  <div class="ops-page quantity-list-page">
+  <div class="ops-page">
+    <el-alert
+      v-if="store.error"
+      :title="store.error"
+      type="error"
+      show-icon
+      @close="store.error = ''"
+    />
+
     <section class="content-panel filter-panel">
       <div class="status-tabs">
         <button
@@ -96,7 +104,7 @@ onMounted(search);
           <span class="tab-count">{{ statusCount(tab.key) }}</span>
         </button>
       </div>
-      <div class="filter-row">
+      <div class="filter-bar">
         <el-input
           v-model="keyword"
           clearable
@@ -112,13 +120,6 @@ onMounted(search);
     </section>
 
     <section class="content-panel">
-      <el-alert
-        v-if="store.error"
-        :title="store.error"
-        class="table-error"
-        show-icon
-        type="error"
-      />
       <el-table
         v-loading="store.listLoading"
         :data="displayedSheets"
@@ -181,7 +182,7 @@ onMounted(search);
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="操作" min-width="280">
+        <el-table-column label="操作" min-width="280" fixed="right">
           <template #default="{ row }">
             <div class="operation-actions">
               <el-button link type="primary" @click="router.push(`/supply/quantities/${row.id}`)">查看详情</el-button>
@@ -196,84 +197,9 @@ onMounted(search);
 </template>
 
 <style scoped>
-.quantity-list-page {
-  gap: var(--spacing-section);
-}
-
-.filter-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.status-tabs {
-  display: flex;
-  gap: 0;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.status-tab {
-  padding: 8px 16px;
-  border: none;
-  background: none;
-  font-size: 13px;
-  color: #6B7280;
-  cursor: pointer;
-  border-bottom: 2px solid transparent;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  transition: color 0.15s, border-color 0.15s;
-}
-
-.status-tab:hover {
-  color: #374151;
-}
-
-.status-tab.active {
-  color: #111827;
-  border-bottom-color: #111827;
-}
-
-.tab-count {
-  font-size: 11px;
-  background: #F3F4F6;
-  padding: 1px 6px;
-  border-radius: 10px;
-  color: #6B7280;
-}
-
-.status-tab.active .tab-count {
-  background: #111827;
-  color: #fff;
-}
-
-.filter-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.filter-divider {
-  width: 1px;
-  height: 20px;
-  background: var(--color-border);
-}
-
-.table-error {
-  margin-bottom: 12px;
-}
-
 .project-cell {
   display: grid;
   gap: 3px;
-}
-
-.stack-cell {
-  display: grid;
-  gap: 4px;
-  color: var(--color-text-secondary);
-  line-height: 1.45;
 }
 
 .operation-version-row {
@@ -295,12 +221,12 @@ onMounted(search);
 }
 
 .match-pending {
-  color: #EF4444;
-  font-size: 11px;
+  color: var(--color-danger);
+  font-size: var(--font-size-badge);
 }
 
 .match-rate {
-  font-size: 11px;
+  font-size: var(--font-size-badge);
   color: var(--color-text-secondary);
 }
 

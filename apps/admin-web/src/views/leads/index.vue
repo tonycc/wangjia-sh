@@ -1,5 +1,7 @@
 <template>
   <section class="ops-page">
+    <el-alert v-if="errorMessage" :title="errorMessage" type="error" show-icon @close="errorMessage = ''" />
+
     <div class="content-panel filter-panel">
       <div class="status-tabs">
         <button
@@ -12,15 +14,13 @@
           <span class="tab-count">{{ getStatusCount(tab.key) }}</span>
         </button>
       </div>
-      <div class="filter-row">
+      <div class="filter-bar">
         <el-input v-model="search" placeholder="搜索手机号" clearable style="width: 240px" size="small" />
       </div>
     </div>
 
-    <el-alert v-if="errorMessage" :title="errorMessage" type="warning" show-icon :closable="false" />
-
     <div class="content-panel">
-      <el-table :data="filteredLeads" empty-text="暂无咨询线索" class="data-table">
+      <el-table :data="filteredLeads" v-loading="loading" empty-text="暂无咨询线索" class="data-table">
         <el-table-column label="手机号" width="130">
           <template #default="{ row }">
             <span class="sensitive-text">{{ maskPhone(row.phone) }}</span>
@@ -45,7 +45,7 @@
         </el-table-column>
         <el-table-column label="操作" width="80" fixed="right">
           <template #default="{ row }">
-            <router-link :to="`/supply/admin/leads/${row.id}`" class="table-action">详情</router-link>
+            <el-button link type="primary" size="small" @click="goDetail(row)">详情</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -59,6 +59,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { useRouter } from "vue-router";
 import {
   getErrorMessage,
   listAdminLeads,
@@ -67,6 +68,7 @@ import {
   type StyleTemplate,
 } from "../../api/client";
 
+const router = useRouter();
 const leads = ref<ConsultLead[]>([]);
 const styles = ref<StyleTemplate[]>([]);
 const loading = ref(false);
@@ -130,6 +132,10 @@ function formatRelative(iso: string | null | undefined): string {
   return `${Math.floor(diff / 86400000)}天前`;
 }
 
+function goDetail(row: ConsultLead) {
+  router.push(`/supply/admin/leads/${row.id}`);
+}
+
 async function loadStyles(): Promise<void> {
   try { styles.value = await listStyleTemplates(); } catch { styles.value = []; }
 }
@@ -150,49 +156,4 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.filter-panel { display: flex; flex-direction: column; gap: 14px; }
-
-.status-tabs {
-  display: flex;
-  gap: 0;
-  border-bottom: 1px solid var(--color-border);
-}
-.status-tab {
-  padding: 8px 16px;
-  border: none;
-  background: none;
-  font-size: 13px;
-  color: #6B7280;
-  cursor: pointer;
-  border-bottom: 2px solid transparent;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  transition: color 0.15s, border-color 0.15s;
-}
-.status-tab:hover { color: #374151; }
-.status-tab.active { color: #111827; border-bottom-color: #111827; }
-.tab-count {
-  font-size: 11px;
-  background: #F3F4F6;
-  padding: 1px 6px;
-  border-radius: 10px;
-  color: #6B7280;
-}
-.status-tab.active .tab-count { background: #111827; color: #fff; }
-
-.filter-row { display: flex; align-items: center; gap: 12px; }
-
-.table-action { color: #2563EB; font-size: 12px; cursor: pointer; }
-.table-action:hover { text-decoration: underline; }
-
-.table-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-top: 14px;
-  border-top: 1px solid #F3F4F6;
-  margin-top: 4px;
-}
-.footer-total { font-size: 12px; color: #9CA3AF; }
 </style>
