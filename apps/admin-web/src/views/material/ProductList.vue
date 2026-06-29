@@ -167,7 +167,7 @@ onMounted(async () => {
       @close="errorMsg = ''; store.clearError()"
     />
 
-    <section class="content-panel product-filter-panel">
+    <section class="content-panel filter-panel">
       <div class="filter-row" data-section="engineering-categories">
         <span class="filter-label">工程分类</span>
         <div class="filter-options">
@@ -220,7 +220,6 @@ onMounted(async () => {
     <section class="content-panel product-grid-panel" v-loading="store.productsLoading">
       <div class="panel-toolbar">
         <div>
-          <h2 class="panel-title">产品管理</h2>
           <p class="panel-subtitle">{{ filteredProducts.length }} 个产品</p>
         </div>
         <el-button type="primary" @click="openCreate">新建产品</el-button>
@@ -319,11 +318,6 @@ onMounted(async () => {
   gap: 14px;
 }
 
-.product-filter-panel {
-  display: grid;
-  gap: 12px;
-}
-
 .filter-row {
   display: grid;
   grid-template-columns: 92px 1fr;
@@ -375,12 +369,8 @@ onMounted(async () => {
   margin-bottom: 16px;
 }
 
-.panel-title {
-  margin: 0;
-}
-
 .panel-subtitle {
-  margin: 4px 0 0;
+  margin: 0;
   color: var(--color-text-muted);
   font-size: var(--font-size-caption);
 }

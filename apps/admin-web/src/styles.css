@@ -237,6 +237,12 @@ a { color: inherit; text-decoration: none; }
   letter-spacing: 0.5px;
   background: var(--color-bg-page);
 }
+/* Element Plus 给固定列单元格套了 background: inherit，会盖掉上面的表头底色，
+   导致右侧固定操作列表头变白、与其他列表头不一致；这里把固定列表头压回页面底色。 */
+.data-table .el-table__header-wrapper tr th.el-table-fixed-column--left,
+.data-table .el-table__header-wrapper tr th.el-table-fixed-column--right {
+  background: var(--color-bg-page);
+}
 
 .data-table .el-table__cell {
   vertical-align: top;

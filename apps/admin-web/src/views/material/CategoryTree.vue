@@ -142,7 +142,6 @@ onMounted(async () => {
 
     <section class="category-guide content-panel">
       <div>
-        <h2>类目管理</h2>
         <p>一级类目维护为产品管理页的工程分类；选中工程分类后，在右侧维护其下的材料类型。</p>
       </div>
     </section>
@@ -198,6 +197,7 @@ onMounted(async () => {
           :data="materialTypes"
           v-loading="store.categoriesLoading"
           row-key="id"
+          class="data-table"
           style="width: 100%"
         >
           <el-table-column prop="name" label="材料类型" min-width="160" />
@@ -276,14 +276,12 @@ onMounted(async () => {
   gap: 16px;
 }
 
-.category-guide h2,
 .panel-heading h3,
 .category-guide p,
 .panel-heading p {
   margin: 0;
 }
 
-.category-guide h2,
 .panel-heading h3 {
   color: var(--color-text-heading);
   font-size: var(--font-size-title);
@@ -370,6 +368,13 @@ onMounted(async () => {
   margin-top: 14px;
   padding-top: 14px;
   border-top: 1px solid var(--color-border);
+}
+
+/* 仅统一表头风格（灰底/大写），表体单元格保持 Element Plus 默认内边距与垂直对齐，
+   不受全局 .data-table 单元格规则影响，保留本页内容区独立风格。 */
+:deep(td.el-table__cell) {
+  padding: 8px 0;
+  vertical-align: middle;
 }
 
 @media (max-width: 1100px) {

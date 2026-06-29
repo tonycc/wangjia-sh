@@ -22,7 +22,7 @@
     </div>
 
     <div class="content-panel">
-      <el-table :data="filteredJobs" v-loading="loading" empty-text="暂无渲染任务" class="data-table">
+      <el-table :data="filteredJobs" v-loading="loading" empty-text="暂无渲染任务" class="data-table" style="width: 100%">
         <el-table-column label="ID" width="110">
           <template #default="{ row }">
             <router-link class="code-text" :to="`/supply/admin/render-jobs/${row.id}`">

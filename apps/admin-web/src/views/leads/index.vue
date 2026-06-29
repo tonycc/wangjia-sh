@@ -20,7 +20,7 @@
     </div>
 
     <div class="content-panel">
-      <el-table :data="filteredLeads" v-loading="loading" empty-text="暂无咨询线索" class="data-table">
+      <el-table :data="filteredLeads" v-loading="loading" empty-text="暂无咨询线索" class="data-table" style="width: 100%">
         <el-table-column label="手机号" width="130">
           <template #default="{ row }">
             <span class="sensitive-text">{{ maskPhone(row.phone) }}</span>

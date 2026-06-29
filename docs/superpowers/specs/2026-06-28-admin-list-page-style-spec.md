@@ -11,7 +11,7 @@
 1. **统一结构骨架**：所有列表页采用「页面根容器 → 筛选区 → 内容区（表格/网格）→ 弹窗」的统一层级，不再各自发明布局。
 2. **优先复用全局类**：先使用 `styles.css` 提供的工具类与组件类（`.ops-page`、`.content-panel`、`.filter-bar`、`.panel-actions`、`.panel-toolbar`、`.data-table`、`.status-tag`、`.code-text`、`.muted` 等），仅在页面特有语义处补充 scoped 样式。
 3. **只用 design token**：颜色、字号、圆角、间距必须引用 CSS 变量（`--color-*`、`--font-size-*`、`--radius-*`、`--spacing-*`），禁止在列表页内硬编码色值或字号。Element Plus 变量通过 `:root` 中的 `--el-*` 覆盖，不要在页面里再覆盖。
-4. **标题由布局承载**：列表页不在页面内重复渲染 H1 标题，页面标题统一由 `SupplyLayout` 顶栏 `route.meta.title` 承载；列表页内部仅可出现面板级标题（`.panel-title`）。
+4. **标题由布局承载**：列表页不在页面内重复渲染 H1/H2 页面标题，页面标题统一由 `SupplyLayout` 顶栏 `route.meta.title` 承载（顶栏 `.header-title` 渲染 `route.meta.title`）。**每条列表页路由必须配置 `meta.title`**，否则顶栏页面名称为空。列表页内部仅可出现面板级标题（`.panel-title`），且面板标题不得与 `meta.title` 重复。
 5. **最小可用闭环**：筛选 + 加载态 + 空态 + 错误提示 + 行操作必须成套出现，不允许只画表格而遗漏空态或加载态。
 
 ## 2. 页面骨架
@@ -186,6 +186,7 @@
 ## 10. UI 契约校验
 
 - 列表页如包含可被契约脚本校验的锚点（按钮文案、`data-action`、`class` 名），必须在 `apps/admin-web/scripts/validate-ui-contract.mjs` 中补齐 `required` 校验项。
+- 列表页路由的 `meta.title` 必须纳入 `validate-ui-contract.mjs` 的 `src/router.ts` 校验块（以 `title: "XXX"` 形式），确保顶栏页面名称不会因漏配而丢失。
 - 列表页禁止出现原生 `<table>`（契约脚本对部分页面已设 `forbidden: ["<table"]`，新页面同样遵守）。
 - 新增列表页需运行 `npm --workspace apps/admin-web run validate:ui` 与 `npm run typecheck:admin`，必要时运行 `npm run lint:admin`。
 
@@ -194,6 +195,7 @@
 新增/改动列表页时，按以下清单自检：
 
 - [ ] 根容器直接用 `.ops-page`，未叠加仅重申 gap 的冗余根 class。
+- [ ] 路由已配置 `meta.title`，顶栏显示页面名称；页内无与 `meta.title` 重复的页面级 H1/H2 标题（仅允许 `.panel-title` 面板标题）。
 - [ ] 筛选区包裹在 `.content-panel` 内，形态符合 §3 之一，水平容器用 `.filter-bar`/`.panel-actions`（未用 `.filter-row` 别名）。
 - [ ] 表格为 `<el-table class="data-table">`，含 `v-loading` 与 `empty-text` 空态（未外置 `<el-empty>`）。
 - [ ] 编号列用 `.code-text`，状态列用 `.status-tag` 或统一 `el-tag`，空值有占位。

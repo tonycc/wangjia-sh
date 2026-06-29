@@ -171,10 +171,8 @@ onMounted(async () => {
         <el-table-column prop="createdAt" label="创建时间" width="170" />
         <el-table-column label="操作" width="150" fixed="right">
           <template #default="{ row }">
-            <el-button text size="small" @click="goDetail(row)">详情</el-button>
-            <el-button v-if="canWrite" text size="small" type="primary" @click="openEdit(row)">
-              编辑
-            </el-button>
+            <el-button link type="primary" size="small" @click="goDetail(row)">详情</el-button>
+            <el-button v-if="canWrite" link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
           </template>
         </el-table-column>
       </el-table>

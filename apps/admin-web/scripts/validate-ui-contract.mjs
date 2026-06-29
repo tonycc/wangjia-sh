@@ -110,6 +110,9 @@ const checks = [
       'title: "成员管理"',
       'title: "我的会话"',
       'title: "成员会话"',
+      'title: "类目管理"',
+      'title: "品牌管理"',
+      'title: "产品管理"',
     ],
   },
   {

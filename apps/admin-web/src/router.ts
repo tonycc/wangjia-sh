@@ -162,17 +162,17 @@ const router = createRouter({
         {
           path: "materials/categories",
           component: () => import("./views/material/CategoryTree.vue"),
-          meta: { permission: "material:write" },
+          meta: { title: "类目管理", permission: "material:write" },
         },
         {
           path: "materials/brands",
           component: () => import("./views/material/BrandList.vue"),
-          meta: { permission: "material:write" },
+          meta: { title: "品牌管理", permission: "material:write" },
         },
         {
           path: "materials/products",
           component: () => import("./views/material/ProductList.vue"),
-          meta: { permission: "material:write" },
+          meta: { title: "产品管理", permission: "material:write" },
         },
         {
           path: "materials/products/:id",

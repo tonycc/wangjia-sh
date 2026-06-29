@@ -9,13 +9,13 @@
     </div>
 
     <div class="content-panel">
-      <el-table :data="filteredUsers" v-loading="loading" empty-text="暂无用户数据" class="data-table">
+      <el-table :data="filteredUsers" v-loading="loading" empty-text="暂无用户数据" class="data-table" style="width: 100%">
         <el-table-column label="用户 ID" width="150">
           <template #default="{ row }">
             <span class="code-text" :title="row.id">{{ (row.id || '').slice(0, 8) }}...{{ (row.id || '').slice(-4) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="OpenID" width="170">
+        <el-table-column label="OpenID" min-width="170">
           <template #default="{ row }">
             <span class="code-text copy-target" :title="'点击复制: ' + row.openid" @click="copyText(row.openid)">
               {{ summarizeOpenid(row.openid) }}
