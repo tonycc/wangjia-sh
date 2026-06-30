@@ -46,4 +46,4 @@ _PRESETS = (
 
 
 def get_model_presets() -> tuple[AiModelPreset, ...]:
-    return _PRESETS
+    return tuple(item.model_copy(deep=True) for item in _PRESETS)

@@ -460,13 +460,17 @@ class AiModelTestResult(BaseModel):
 
 `errors.py` 定义 `AiModelNotFoundError`、`AiModelNameConflictError`、`AiModelDefaultConflictError`、`AiModelNotVerifiedError` 和 `AiModelSecretMissingError`。
 
+质量修复要求：`get_model_presets()` 跨调用返回深拷贝隔离的预设值（包括嵌套 `parameters`）；运行时序列化证明 `AiModelResponse` 不输出额外传入的 `api_key`。
+
+质量修复红灯：隔离测试 `1 failed`，第二次调用返回的名称为“已污染”，确认预设对象跨调用共享。
+
 - [x] **Step 4: 验证预设和 schema**
 
 Run: `cd apps/api && uv run pytest tests/domains/ai_models/test_presets.py -v && uv run ruff check app/domains/ai_models`
 
 Expected: PASS，预设名称与协议断言通过。
 
-实际结果：定向测试 `18 passed`；`ai_models` 领域回归 `21 passed`；ruff 检查通过；后端全量 `602 passed, 2 warnings`。
+质量修复结果：隔离测试 `1 passed`；定向测试 `19 passed`；`ai_models` 领域回归 `22 passed`；ruff 检查通过；后端全量 `603 passed, 2 warnings`。
 
 - [x] **Step 5: 提交 Task 3**
 

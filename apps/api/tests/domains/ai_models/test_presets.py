@@ -96,6 +96,22 @@ def test_presets_expose_confirmed_configuration() -> None:
     }
 
 
+def test_presets_are_isolated_between_calls() -> None:
+    first = get_model_presets()
+    first_wanxiang = first[0]
+    first_wanxiang.name = "已污染"
+    first_wanxiang.parameters["nested"] = {"quality": {"value": "原始值"}}
+    first_wanxiang.parameters["nested"]["quality"]["value"] = "已污染"
+
+    second = get_model_presets()
+    second_wanxiang = second[0]
+
+    assert second_wanxiang.name == "通义万相"
+    assert second_wanxiang.parameters == {"image_size": "2K", "timeout_seconds": 300}
+    assert first_wanxiang is not second_wanxiang
+    assert first_wanxiang.parameters is not second_wanxiang.parameters
+
+
 @pytest.mark.parametrize(
     ("field", "invalid_value"),
     [
@@ -153,7 +169,14 @@ def test_response_rejects_invalid_verification_status_and_excludes_api_key() -> 
     with pytest.raises(ValidationError):
         AiModelResponse(**payload)
 
+    valid_payload = valid_response_payload()
+    valid_payload["api_key"] = "plain-secret"
+    response = AiModelResponse(**valid_payload)
+    serialized = response.model_dump()
+
     assert "api_key" not in AiModelResponse.model_fields
+    assert "api_key" not in serialized
+    assert "plain-secret" not in response.model_dump_json()
 
 
 @pytest.mark.parametrize(
