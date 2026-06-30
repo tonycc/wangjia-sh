@@ -1,27 +1,29 @@
 <view class="screen screen-with-tab plan-page">
   <view class="search-section">
-    <view class="picker-row soft-card">
-      <picker mode="selector" range="{{provinceNames}}" value="{{selectedProvinceIndex}}" bindchange="handleProvinceChange" disabled="{{areasLoading}}">
-        <view class="picker-cell">
-          <text class="pin-dot"></text>
-          <text>{{provinceNames[selectedProvinceIndex] || '选择省份'}}</text>
-          <text class="picker-arrow">▾</text>
-        </view>
-      </picker>
+    <view class="search-shell">
+      <view class="area-picker-group">
+        <picker
+          class="area-picker"
+          mode="multiSelector"
+          range="{{areaPickerRange}}"
+          value="{{areaPickerValue}}"
+          bindcolumnchange="handleAreaColumnChange"
+          bindchange="handleAreaChange"
+          bindcancel="handleAreaCancel"
+          disabled="{{areasLoading}}"
+        >
+          <view class="picker-cell picker-cell-city">
+            <text>{{cityNames[selectedCityIndex] || '城市'}}</text>
+            <text class="picker-arrow"></text>
+          </view>
+        </picker>
+      </view>
       <view class="search-divider"></view>
-      <picker mode="selector" range="{{cityNames}}" value="{{selectedCityIndex}}" bindchange="handleCityChange" disabled="{{areasLoading}}">
-        <view class="picker-cell">
-          <text>{{cityNames[selectedCityIndex] || '选择城市'}}</text>
-          <text class="picker-arrow">▾</text>
-        </view>
-      </picker>
-    </view>
-
-    <view class="community-row soft-card">
+      <view class="search-icon"></view>
       <input
         class="community-input"
         value="{{communityKeyword}}"
-        placeholder="输入小区名搜索"
+        placeholder="请输入小区"
         bindinput="handleCommunityInput"
         bindconfirm="handleCommunitySearch"
       />
@@ -73,28 +75,31 @@
     </view>
   </view>
 
-  <view wx:if="{{searched}}" class="result-title">匹配到 {{plans.length}} 个户型</view>
+  <view wx:if="{{searched}}" class="result-heading">
+    <view class="result-title">最新户型</view>
+    <view class="result-count">共 {{plans.length}} 个</view>
+  </view>
   <view wx:if="{{loading}}" class="soft-card loading-card">正在查找合适户型</view>
   <view wx:if="{{errorMessage}}" class="error-text">{{errorMessage}}</view>
 
-  <view class="result-list">
+  <view class="result-list plan-grid">
     <view wx:if="{{searched && plans.length === 0 && !loading}}" class="empty-panel soft-card">没有找到匹配户型</view>
     <view
       wx:for="{{plans}}"
       wx:key="plan_id"
-      class="plan-card soft-card {{selectedPlanKey === item.plan_id ? 'plan-card-selected' : ''}}"
+      class="plan-card {{selectedPlanKey === item.plan_id ? 'plan-card-selected' : ''}}"
       data-plan-key="{{item.plan_id}}"
       bindtap="handleSelectPlan"
     >
-      <view class="floorplan-box">
+      <view class="plan-image-shell">
         <image class="floorplan-image" mode="aspectFit" src="{{item.floorplanImage}}" />
+        <view wx:if="{{selectedPlanKey === item.plan_id}}" class="plan-selected-badge">✓</view>
       </view>
       <view class="card-main">
         <view class="card-title">{{item.name}}</view>
-        <view class="card-meta">{{item.room_summary}} · {{item.area_square_meters}}㎡</view>
+        <view class="card-meta">{{item.room_summary}} | {{item.area_square_meters}}㎡</view>
         <view class="community-name">{{item.community_name}}</view>
       </view>
-      <view class="select-ring {{selectedPlanKey === item.plan_id ? 'select-ring-active' : ''}}"></view>
     </view>
   </view>
 

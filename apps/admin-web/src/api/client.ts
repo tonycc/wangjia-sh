@@ -478,6 +478,7 @@ export function updateAdminFeatureFlagsConfig(body: UpdateAdminFeatureFlagsConfi
 export function getAdminAiProviderConfig(): Promise<AdminAiProviderConfig> { return apiRequest({ method: "GET", path: "/api/v1/admin/config/ai-providers" }); }
 export function updateAdminAiProviderConfig(body: UpdateAdminAiProviderConfigRequest): Promise<AdminAiProviderConfig> { return apiRequest({ body, method: "PATCH", path: "/api/v1/admin/config/ai-providers" }); }
 export function testAdminAiProviderConfig(): Promise<ProviderConnectionTestResult> { return apiRequest({ method: "POST", path: "/api/v1/admin/config/ai-providers/test" }); }
+export function testAdminAiProviderGenerationConfig(): Promise<ProviderConnectionTestResult> { return apiRequest({ method: "POST", path: "/api/v1/admin/config/ai-providers/test-generation" }); }
 export function getAdminKujialeConfig(): Promise<AdminKujialeConfig> { return apiRequest({ method: "GET", path: "/api/v1/admin/config/kujiale" }); }
 export function updateAdminKujialeConfig(body: UpdateAdminKujialeConfigRequest): Promise<AdminKujialeConfig> { return apiRequest({ body, method: "PATCH", path: "/api/v1/admin/config/kujiale" }); }
 export function testAdminKujialeConfig(): Promise<ProviderConnectionTestResult> { return apiRequest({ method: "POST", path: "/api/v1/admin/config/kujiale/test" }); }

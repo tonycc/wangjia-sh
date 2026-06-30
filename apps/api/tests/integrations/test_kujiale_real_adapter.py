@@ -432,7 +432,7 @@ class TestGetStructureMesh:
         def handler(request: httpx.Request) -> httpx.Response:
             params = _extract_params(request)
             assert params["plan_id"] == "PLAN-001"
-            assert "/v2/floorplan/info" in str(request.url)
+            assert "/v2/floorplanstructure/data" in str(request.url)
             return _ok_response(STRUCTURE_INFOS_RESPONSE)
 
         client = httpx.Client(transport=httpx.MockTransport(handler))

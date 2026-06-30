@@ -200,7 +200,7 @@ class RealKujialeAdapter:
     def get_structure_mesh(self, plan_id: str) -> KujialeStructureMesh:
         params = {**self._auth_params(appuid=self._appuid), "plan_id": plan_id}
         resp = self._client.get(
-            f"{self.BASE_URL}/v2/floorplan/info", params=params
+            f"{self.BASE_URL}/v2/floorplanstructure/data", params=params
         )
         resp.raise_for_status()
         data = parse_kujiale_response(resp.json())

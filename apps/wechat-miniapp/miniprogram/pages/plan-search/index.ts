@@ -53,6 +53,8 @@ Page({
     selectedProvinceIndex: 0,
     cityNames: [] as string[],
     selectedCityIndex: 0,
+    areaPickerRange: [[], []] as string[][],
+    areaPickerValue: [0, 0] as number[],
 
     communityKeyword: "",
     communityOptions: [] as FloorPlanCommunitySearchResult[],
@@ -106,6 +108,8 @@ Page({
         cityNames,
         selectedProvinceIndex: 0,
         selectedCityIndex: 0,
+        areaPickerRange: [provinceNames, cityNames],
+        areaPickerValue: [0, 0],
         areasLoading: false,
       });
     } catch {
@@ -123,15 +127,50 @@ Page({
     return cities[this.data.selectedCityIndex] ?? null;
   },
 
-  handleProvinceChange(event: WechatMiniprogram.PickerChange) {
-    const index = Number(event.detail.value);
+  handleAreaColumnChange(event: WechatMiniprogram.PickerColumnChange) {
+    const column = Number(event.detail.column);
+    const value = Number(event.detail.value);
     const provinces = this.data.provinces ?? [];
-    const province = provinces[index];
-    const cityNames = (province?.cities ?? []).map((c) => c.name);
+
+    if (column === 0) {
+      const cityNames = (provinces[value]?.cities ?? []).map((city) => city.name);
+      this.setData({
+        areaPickerRange: [this.data.provinceNames, cityNames],
+        areaPickerValue: [value, 0],
+      });
+      return;
+    }
+
     this.setData({
-      selectedProvinceIndex: index,
+      areaPickerValue: [this.data.areaPickerValue[0] ?? 0, value],
+    });
+  },
+
+  handleAreaChange(event: WechatMiniprogram.PickerChange) {
+    const value = event.detail.value as number[];
+    const provinceIndex = Number(value[0] ?? 0);
+    const provinces = this.data.provinces ?? [];
+    const cityNames = (provinces[provinceIndex]?.cities ?? []).map((city) => city.name);
+    const cityIndex = Math.min(Number(value[1] ?? 0), Math.max(cityNames.length - 1, 0));
+    const selectionChanged =
+      provinceIndex !== this.data.selectedProvinceIndex ||
+      cityIndex !== this.data.selectedCityIndex;
+
+    if (!selectionChanged) {
+      this.setData({
+        areaPickerRange: [this.data.provinceNames, cityNames],
+        areaPickerValue: [provinceIndex, cityIndex],
+        cityNames,
+      });
+      return;
+    }
+
+    this.setData({
+      selectedProvinceIndex: provinceIndex,
+      selectedCityIndex: cityIndex,
       cityNames,
-      selectedCityIndex: 0,
+      areaPickerRange: [this.data.provinceNames, cityNames],
+      areaPickerValue: [provinceIndex, cityIndex],
       communityKeyword: "",
       communityOptions: [],
       selectedCommunity: null,
@@ -143,18 +182,15 @@ Page({
     });
   },
 
-  handleCityChange(event: WechatMiniprogram.PickerChange) {
-    const index = Number(event.detail.value);
+  handleAreaCancel() {
+    const provinceIndex = this.data.selectedProvinceIndex;
+    const cityIndex = this.data.selectedCityIndex;
+    const provinces = this.data.provinces ?? [];
+    const cityNames = (provinces[provinceIndex]?.cities ?? []).map((city) => city.name);
     this.setData({
-      selectedCityIndex: index,
-      communityKeyword: "",
-      communityOptions: [],
-      selectedCommunity: null,
-      allPlans: [],
-      plans: [],
-      searched: false,
-      selectedPlanKey: "",
-      errorMessage: "",
+      cityNames,
+      areaPickerRange: [this.data.provinceNames, cityNames],
+      areaPickerValue: [provinceIndex, cityIndex],
     });
   },
 

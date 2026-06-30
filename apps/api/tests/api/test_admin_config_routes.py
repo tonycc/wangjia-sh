@@ -2,6 +2,7 @@ from collections.abc import Callable, Generator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -14,6 +15,8 @@ from app.db.base import Base
 from app.db.session import get_db_session
 from app.domains.identity.dependencies import CurrentSubject, require_subject
 from app.domains.identity.models import TenantModuleAccess
+from app.integrations.ai_render.base import AiRenderResult
+from app.integrations.ai_render.wanxiang_images import WanxiangImageRenderAdapter
 from app.main import app
 
 
@@ -205,6 +208,73 @@ def test_ai_provider_wanxiang_key_takes_effect(ctx: AdminConfigRouteContext) -> 
         cfg = get_effective_config(session, DEFAULT_TENANT_ID)
     assert cfg.ai_render_provider == "wanxiang"
     assert cfg.wanxiang_api_key == "sk-wx-eff"
+
+
+def test_wanxiang_connection_probe_only_reports_basic_model_visibility(
+    ctx: AdminConfigRouteContext,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ctx.client.patch(
+        "/api/v1/admin/config/ai-providers",
+        json={
+            "ai_render_provider": "wanxiang",
+            "wanxiang_api_key": "sk-wx-eff",
+            "wanxiang_endpoint": "https://dashscope.aliyuncs.com",
+            "wanxiang_model": "wan2.7-image-pro",
+        },
+    )
+    monkeypatch.setattr(
+        "app.domains.admin.router.httpx.get",
+        lambda *args, **kwargs: httpx.Response(
+            200,
+            json={"data": [{"id": "wan2.7-image-pro"}]},
+        ),
+    )
+
+    response = ctx.client.post("/api/v1/admin/config/ai-providers/test")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "provider": "wanxiang",
+        "success": True,
+        "message": "基础连接成功，已识别 wan2.7-image-pro；未验证图片生成权限",
+    }
+
+
+def test_wanxiang_generation_probe_uses_real_render_adapter(
+    ctx: AdminConfigRouteContext,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ctx.client.patch(
+        "/api/v1/admin/config/ai-providers",
+        json={
+            "ai_render_provider": "wanxiang",
+            "wanxiang_api_key": "sk-wx-eff",
+            "wanxiang_endpoint": "https://dashscope.aliyuncs.com",
+            "wanxiang_model": "wan2.7-image-pro",
+        },
+    )
+    monkeypatch.setattr(
+        WanxiangImageRenderAdapter,
+        "render_scene",
+        lambda self, request: AiRenderResult(
+            image_url="wanxiang://images/test-request",
+            image_bytes=b"image",
+            mime_type="image/png",
+            width=1024,
+            height=1024,
+            provider_request_id="test-request",
+        ),
+    )
+
+    response = ctx.client.post("/api/v1/admin/config/ai-providers/test-generation")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "provider": "wanxiang",
+        "success": True,
+        "message": "实际生成成功，wan2.7-image-pro 图片生成权限可用",
+    }
 
 
 def test_wechat_config_get_patch_and_masking(ctx: AdminConfigRouteContext) -> None:

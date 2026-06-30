@@ -116,11 +116,13 @@
               <div class="form-actions">
                 <el-button @click="loadAi">重置</el-button>
                 <el-button type="primary" :loading="aiSaving" @click="saveAi">保存配置</el-button>
-                <el-button :loading="aiTesting" @click="testAi">测试连接</el-button>
+                <el-button :loading="aiTesting" @click="testAi">基础连接测试</el-button>
+                <el-button v-if="aiForm.ai_render_provider === 'wanxiang'" type="warning" :loading="aiGenerationTesting" @click="testAiGeneration">实际生成测试</el-button>
               </div>
             </el-form-item>
           </el-form>
           <el-alert v-if="aiTestResult" class="test-result" :title="aiTestResult.message" :type="aiTestResult.success ? 'success' : 'warning'" show-icon :closable="false" />
+          <el-alert v-if="aiGenerationTestResult" class="test-result" :title="aiGenerationTestResult.message" :type="aiGenerationTestResult.success ? 'success' : 'warning'" show-icon :closable="false" />
         </div>
 
         <!-- Rendering -->
@@ -278,7 +280,7 @@ import { ElMessage, ElMessageBox, ElTag } from "element-plus";
 import {
   getAdminAiProviderConfig, getAdminFeatureFlagsConfig, getAdminKujialeConfig,
   getAdminQuotaConfig, getAdminRenderingConfig, getAdminWechatConfig, getErrorMessage,
-  testAdminAiProviderConfig, testAdminKujialeConfig,
+  testAdminAiProviderConfig, testAdminAiProviderGenerationConfig, testAdminKujialeConfig,
   updateAdminAiProviderConfig, updateAdminFeatureFlagsConfig,
   updateAdminKujialeConfig, updateAdminQuotaConfig, updateAdminRenderingConfig,
   updateAdminWechatConfig, resetAdminConfigFields,
@@ -329,9 +331,10 @@ async function saveQuota() {
 }
 
 // ---- AI Providers ----
-const aiLoading = ref(false), aiSaving = ref(false), aiTesting = ref(false);
+const aiLoading = ref(false), aiSaving = ref(false), aiTesting = ref(false), aiGenerationTesting = ref(false);
 const aiConfig = ref<AdminAiProviderConfig | null>(null);
 const aiTestResult = ref<ProviderConnectionTestResult | null>(null);
+const aiGenerationTestResult = ref<ProviderConnectionTestResult | null>(null);
 const aiForm = reactive({
   ai_render_provider: "openai", apiKeyInput: "", openai_base_url: "",
   openai_image_model: "", openai_image_output_format: "jpeg" as string,
@@ -341,7 +344,7 @@ const aiForm = reactive({
 });
 
 async function loadAi() {
-  aiLoading.value = true; aiTestResult.value = null;
+  aiLoading.value = true; aiTestResult.value = null; aiGenerationTestResult.value = null;
   try { const c = await getAdminAiProviderConfig();
     aiConfig.value = c;
     aiForm.ai_render_provider = c.ai_render_provider;
@@ -357,7 +360,7 @@ async function loadAi() {
 }
 async function saveAi() {
   try { await ElMessageBox.confirm("保存 AI 供应商配置将影响后续渲染调用和成本。", "二次确认", { confirmButtonText: "确认保存", cancelButtonText: "取消", type: "warning" }); } catch { return; }
-  aiSaving.value = true; aiTestResult.value = null;
+  aiSaving.value = true; aiTestResult.value = null; aiGenerationTestResult.value = null;
   const body: UpdateAdminAiProviderConfigRequest = {
     ai_render_provider: aiForm.ai_render_provider,
     openai_base_url: aiForm.openai_base_url,
@@ -377,6 +380,24 @@ async function testAi() {
   aiTesting.value = true;
   try { aiTestResult.value = await testAdminAiProviderConfig(); } catch (e) { ElMessage.error(getErrorMessage(e)); }
   aiTesting.value = false;
+}
+async function testAiGeneration() {
+  try {
+    await ElMessageBox.confirm(
+      "实际生成测试会调用万相生成 1 张 1K 测试图，成功时可能产生费用。确定继续吗？",
+      "确认实际生成测试",
+      { confirmButtonText: "确认测试", cancelButtonText: "取消", type: "warning" },
+    );
+  } catch { return; }
+  aiGenerationTesting.value = true;
+  aiGenerationTestResult.value = null;
+  try {
+    aiGenerationTestResult.value = await testAdminAiProviderGenerationConfig();
+  } catch (e) {
+    ElMessage.error(getErrorMessage(e));
+  } finally {
+    aiGenerationTesting.value = false;
+  }
 }
 // 供应商是模式切换 —— 点击即保存生效，无需再点「保存配置」
 async function onProviderChange(val: string | number | boolean) {

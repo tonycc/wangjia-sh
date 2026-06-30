@@ -37,6 +37,22 @@ const checks = [
     forbidden: ["local-admin-token"],
   },
   {
+    file: "src/api/client.ts",
+    required: [
+      "testAdminAiProviderGenerationConfig",
+      "/api/v1/admin/config/ai-providers/test-generation",
+    ],
+  },
+  {
+    file: "src/views/config/index.vue",
+    required: [
+      "基础连接测试",
+      "实际生成测试",
+      "testAiGeneration",
+      "成功时可能产生费用",
+    ],
+  },
+  {
     file: "src/router.ts",
     required: [
       "useAuthStore",

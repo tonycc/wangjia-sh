@@ -5,6 +5,7 @@ import {
   getAccessToken,
   setOnUnauthorized,
   setTokens,
+  testAdminAiProviderGenerationConfig,
 } from "./client";
 
 describe("api client unauthorized handling", () => {
@@ -51,5 +52,27 @@ describe("api client unauthorized handling", () => {
     });
     expect(onUnauthorized).toHaveBeenCalledOnce();
     expect(getAccessToken()).toBeNull();
+  });
+});
+
+describe("admin AI provider probes", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("calls the real-generation probe endpoint", async () => {
+    const fetchMock = vi.fn(() => Promise.resolve(new Response(JSON.stringify({
+      provider: "wanxiang",
+      success: true,
+      message: "实际生成成功",
+    }), { status: 200 })));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await testAdminAiProviderGenerationConfig();
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/admin/config/ai-providers/test-generation",
+      expect.objectContaining({ method: "POST" }),
+    );
   });
 });

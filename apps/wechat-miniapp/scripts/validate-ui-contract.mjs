@@ -67,7 +67,7 @@ const requiredPageSnippets = {
   ],
   "miniprogram/pages/plan-search/index.wxml": [
     "筛选户型",
-    "匹配到",
+    "最新户型",
     "下一步",
   ],
   "miniprogram/pages/floorplan-confirm/index.wxml": [
@@ -214,6 +214,62 @@ if (existsSync(join(root, layoutConfirmWxmlPath))) {
   const layoutConfirmWxml = readText(layoutConfirmWxmlPath);
   if (/<button[\s>][\s\S]*class="render-action"/.test(layoutConfirmWxml)) {
     failures.push("户型布局确认页渲染入口不应使用原生 button，避免默认按钮样式撑开底部工具条");
+  }
+}
+
+const planSearchMarkup = readText("miniprogram/pages/plan-search/index.wxml");
+const planSearchStyles = readText("miniprogram/pages/plan-search/index.wxss");
+const planSearchScript = readText("miniprogram/pages/plan-search/index.ts");
+for (const snippet of [
+  "search-shell",
+  "search-icon",
+  "plan-grid",
+  "plan-image-shell",
+  "plan-selected-badge",
+  "最新户型",
+]) {
+  if (!planSearchMarkup.includes(snippet)) {
+    failures.push(`选择户型页缺少参考图双列结构: ${snippet}`);
+  }
+}
+for (const snippet of [
+  'mode="multiSelector"',
+  'range="{{areaPickerRange}}"',
+  'value="{{areaPickerValue}}"',
+  'bindcolumnchange="handleAreaColumnChange"',
+  'bindchange="handleAreaChange"',
+  "{{cityNames[selectedCityIndex] || '城市'}}",
+]) {
+  if (!planSearchMarkup.includes(snippet)) {
+    failures.push(`选择户型页缺少省市联动选择器: ${snippet}`);
+  }
+}
+for (const snippet of [
+  "areaPickerRange",
+  "areaPickerValue",
+  "handleAreaColumnChange",
+  "handleAreaChange",
+]) {
+  if (!planSearchScript.includes(snippet)) {
+    failures.push(`选择户型页脚本缺少省市联动逻辑: ${snippet}`);
+  }
+}
+for (const snippet of [
+  'bindchange="handleProvinceChange"',
+  'bindchange="handleCityChange"',
+]) {
+  if (planSearchMarkup.includes(snippet)) {
+    failures.push(`选择户型页不应继续使用独立省市选择器: ${snippet}`);
+  }
+}
+for (const snippet of [
+  "grid-template-columns: repeat(2, minmax(0, 1fr));",
+  ".search-shell",
+  ".plan-image-shell",
+  ".plan-selected-badge",
+]) {
+  if (!planSearchStyles.includes(snippet)) {
+    failures.push(`选择户型页缺少参考图双列样式: ${snippet}`);
   }
 }
 

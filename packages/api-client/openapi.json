@@ -5226,6 +5226,55 @@
         }
       }
     },
+    "/api/v1/admin/config/ai-providers/test-generation": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Test Ai Provider Generation Config",
+        "operationId": "test_ai_provider_generation_config_api_v1_admin_config_ai_providers_test_generation_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderConnectionTestResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/config/kujiale": {
       "get": {
         "tags": [

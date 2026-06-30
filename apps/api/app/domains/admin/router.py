@@ -53,6 +53,8 @@ from app.domains.styles.schemas import StyleTemplate, UpdateStyleTemplateRequest
 from app.domains.styles.service import StyleTemplateNotFoundError, StyleTemplateService
 from app.domains.users.schemas import CurrentUser, UserDetail
 from app.domains.users.service import UserNotFoundError, UserService
+from app.integrations.ai_render.base import AiRenderError, AiRenderRequest
+from app.integrations.ai_render.wanxiang_images import WanxiangImageRenderAdapter
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
 from app.workers.tasks import CeleryRenderJobQueue
@@ -638,6 +640,35 @@ def _probe_ai_provider(cfg: Settings) -> ProviderConnectionTestResult:
             provider=provider, success=False, message=f"无法连接:{error.__class__.__name__}"
         )
     if resp.is_success:
+        if provider == "wanxiang":
+            try:
+                payload = resp.json()
+            except ValueError:
+                return ProviderConnectionTestResult(
+                    provider=provider,
+                    success=False,
+                    message="基础连接成功，但模型列表响应无法解析",
+                )
+            items = payload.get("data", []) if isinstance(payload, dict) else []
+            model_ids = {
+                str(item.get("id"))
+                for item in items
+                if isinstance(item, dict) and item.get("id")
+            }
+            if cfg.wanxiang_model not in model_ids:
+                return ProviderConnectionTestResult(
+                    provider=provider,
+                    success=False,
+                    message=f"基础连接成功，但未发现已配置模型 {cfg.wanxiang_model}",
+                )
+            return ProviderConnectionTestResult(
+                provider=provider,
+                success=True,
+                message=(
+                    f"基础连接成功，已识别 {cfg.wanxiang_model}；"
+                    "未验证图片生成权限"
+                ),
+            )
         return ProviderConnectionTestResult(
             provider=provider, success=True, message="连接成功,密钥有效"
         )
@@ -657,6 +688,63 @@ def test_ai_provider_config(
     _module: Annotated[CurrentSubject, Depends(require_module("render"))],
 ) -> ProviderConnectionTestResult:
     return _probe_ai_provider(get_effective_config(db, subject.tenant_id))
+
+
+def _probe_wanxiang_generation(cfg: Settings) -> ProviderConnectionTestResult:
+    if cfg.ai_render_provider != "wanxiang":
+        return ProviderConnectionTestResult(
+            provider=cfg.ai_render_provider,
+            success=False,
+            message="实际生成测试当前仅支持万相",
+        )
+    if not cfg.wanxiang_api_key:
+        return ProviderConnectionTestResult(
+            provider="wanxiang",
+            success=False,
+            message="未配置万相密钥",
+        )
+
+    adapter = WanxiangImageRenderAdapter(
+        api_key=cfg.wanxiang_api_key,
+        endpoint=cfg.wanxiang_endpoint,
+        model=cfg.wanxiang_model,
+        size="1K",
+        timeout_seconds=cfg.wanxiang_request_timeout_seconds,
+    )
+    try:
+        adapter.render_scene(
+            AiRenderRequest(
+                job_id="admin-config-generation-test",
+                scene_id=str(uuid.uuid4()),
+                room_type="配置检测",
+                style_code="test",
+                prompt="生成一张简洁的室内空间测试图",
+            )
+        )
+    except AiRenderError as error:
+        return ProviderConnectionTestResult(
+            provider="wanxiang",
+            success=False,
+            message=f"实际生成失败：{error}",
+        )
+
+    return ProviderConnectionTestResult(
+        provider="wanxiang",
+        success=True,
+        message=f"实际生成成功，{cfg.wanxiang_model} 图片生成权限可用",
+    )
+
+
+@router.post(
+    "/api/v1/admin/config/ai-providers/test-generation",
+    response_model=ProviderConnectionTestResult,
+)
+def test_ai_provider_generation_config(
+    db: Annotated[Session, Depends(get_db_session)],
+    subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
+) -> ProviderConnectionTestResult:
+    return _probe_wanxiang_generation(get_effective_config(db, subject.tenant_id))
 
 
 # ---------------------------------------------------------------------------
