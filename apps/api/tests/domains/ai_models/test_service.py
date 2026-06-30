@@ -1,9 +1,11 @@
+import logging
 import socket
 from collections.abc import Iterator
 from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import create_engine, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core import secret_crypto
@@ -407,6 +409,185 @@ def test_clear_api_key_takes_precedence_over_new_api_key(db_session: Session) ->
 
     assert db_session.get(AiModelConfig, "model-1").api_key_ciphertext == ""
     assert response.api_key_configured is False
+
+
+@pytest.mark.parametrize(
+    "data",
+    [AiModelUpdate(api_key=""), AiModelUpdate(api_key=None), AiModelUpdate()],
+    ids=["empty", "null", "missing"],
+)
+def test_empty_null_or_missing_api_key_preserves_secret_and_verification(
+    db_session: Session, data: AiModelUpdate
+) -> None:
+    entity = add_entity(
+        db_session,
+        model_id="model-1",
+        tenant_id="tenant-1",
+        name="One",
+        verification_status="passed",
+    )
+    original_ciphertext = entity.api_key_ciphertext
+
+    response = AiModelService(db_session).update_model(
+        tenant_id="tenant-1", model_id="model-1", data=data
+    )
+
+    db_session.refresh(entity)
+    assert entity.api_key_ciphertext == original_ciphertext
+    assert response.verification_status == "passed"
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "name",
+        "provider_preset",
+        "protocol",
+        "endpoint_mode",
+        "endpoint",
+        "model_id",
+        "parameters",
+    ],
+)
+def test_null_patch_fields_are_treated_as_unchanged(
+    db_session: Session, field: str
+) -> None:
+    entity = add_entity(
+        db_session,
+        model_id="model-1",
+        tenant_id="tenant-1",
+        name="One",
+        verification_status="passed",
+    )
+    original = {
+        "name": entity.name,
+        "provider_preset": entity.provider_preset,
+        "protocol": entity.protocol,
+        "endpoint_mode": entity.endpoint_mode,
+        "endpoint": entity.endpoint,
+        "model_id": entity.model_id,
+        "parameters": entity.parameters_json,
+    }
+
+    response = AiModelService(db_session).update_model(
+        tenant_id="tenant-1",
+        model_id="model-1",
+        data=AiModelUpdate(**{field: None}),
+    )
+
+    db_session.refresh(entity)
+    assert getattr(response, field) == original[field]
+    assert response.verification_status == "passed"
+    assert entity.name is not None
+    assert entity.endpoint is not None
+
+
+class _PostgresConstraintError(Exception):
+    def __init__(self, constraint_name: str) -> None:
+        self.diag = type("Diag", (), {"constraint_name": constraint_name})()
+        super().__init__(constraint_name)
+
+
+def test_set_default_maps_default_constraint_and_rolls_back(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    add_entity(
+        db_session,
+        model_id="model-1",
+        tenant_id="tenant-1",
+        name="One",
+        verification_status="passed",
+    )
+    original_commit = db_session.commit
+    integrity_error = IntegrityError(
+        "UPDATE ai_model_configs",
+        {},
+        _PostgresConstraintError("uq_ai_model_configs_tenant_default"),
+    )
+    monkeypatch.setattr(
+        db_session,
+        "commit",
+        lambda: (_ for _ in ()).throw(integrity_error),
+    )
+
+    with pytest.raises(AiModelDefaultConflictError) as exc_info:
+        AiModelService(db_session).set_default(
+            tenant_id="tenant-1", model_id="model-1"
+        )
+
+    assert exc_info.value.model_id == "model-1"
+    monkeypatch.setattr(db_session, "commit", original_commit)
+    assert db_session.scalar(select(func.count()).select_from(AiModelConfig)) == 1
+    assert db_session.get(AiModelConfig, "model-1").is_default is False
+
+
+def test_unknown_integrity_error_is_not_misreported_as_name_conflict(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original_commit = db_session.commit
+    integrity_error = IntegrityError(
+        "INSERT INTO ai_model_configs",
+        {},
+        _PostgresConstraintError("some_other_constraint"),
+    )
+    monkeypatch.setattr(
+        db_session,
+        "commit",
+        lambda: (_ for _ in ()).throw(integrity_error),
+    )
+
+    with pytest.raises(IntegrityError) as exc_info:
+        AiModelService(db_session).create_model(
+            tenant_id="tenant-1", data=create_payload()
+        )
+
+    assert exc_info.value is integrity_error
+    monkeypatch.setattr(db_session, "commit", original_commit)
+    assert db_session.scalar(select(func.count()).select_from(AiModelConfig)) == 0
+
+
+def test_corrupt_ciphertext_logs_model_id_without_secret(
+    db_session: Session, caplog: pytest.LogCaptureFixture
+) -> None:
+    entity = add_entity(
+        db_session,
+        model_id="model-1",
+        tenant_id="tenant-1",
+        name="One",
+    )
+    entity.api_key_ciphertext = "damaged-ciphertext"
+    db_session.commit()
+
+    with caplog.at_level(logging.WARNING, logger="app.domains.ai_models.service"):
+        response = AiModelService(db_session).get_model(
+            tenant_id="tenant-1", model_id="model-1"
+        )
+
+    assert response.api_key_masked == "****"
+    assert "model-1" in caplog.text
+    assert "damaged-ciphertext" not in caplog.text
+    assert "stored-key" not in caplog.text
+
+
+def test_secret_configuration_errors_are_not_silenced(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    add_entity(
+        db_session,
+        model_id="model-1",
+        tenant_id="tenant-1",
+        name="One",
+    )
+    monkeypatch.setattr(
+        secret_crypto,
+        "decrypt",
+        lambda value: (_ for _ in ()).throw(RuntimeError("missing config")),
+    )
+
+    with pytest.raises(RuntimeError, match="missing config"):
+        AiModelService(db_session).get_model(
+            tenant_id="tenant-1", model_id="model-1"
+        )
 
 
 def test_delete_non_default_model_succeeds(db_session: Session) -> None:

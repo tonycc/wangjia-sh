@@ -546,6 +546,22 @@ git add apps/api/app/domains/ai_models/service.py apps/api/tests/domains/ai_mode
 git commit -m "Implement AI model registry service"
 ```
 
+质量修复决策（2026-07-01）：
+
+- 按设计规格，PATCH 的 `api_key` 为空、`None` 或缺失时均保持原密钥，仅 `clear_api_key=true` 清除；clear 与 api_key 同时出现时 clear 优先。
+- Task 3 已确认的其它可空 PATCH 字段保持 `str | None` 契约；显式 `null` 与遗漏统一解释为“不修改”，不得写入数据库 NULL 或重置验证状态。
+- `IntegrityError` 仅按 PostgreSQL constraint name 或 SQLite 唯一约束消息精确转换：租户名称唯一冲突转 `AiModelNameConflictError`，租户默认部分唯一冲突转 `AiModelDefaultConflictError`，未知错误 rollback 后原样抛出。
+- 损坏密文仅捕获 `InvalidToken`，记录不含秘密值的 warning 并返回安全掩码；配置缺失等其它异常必须传播。
+- 先增加上述回归测试并确认当前实现 RED，再修改生产代码；最终重新执行服务定向、`ai_models` 全域、ruff、后端全量和 diff-check。
+
+质量修复验证结果（2026-07-01）：
+
+- RED：新增质量用例首次运行结果为 `12 failed, 2 passed`；失败分别覆盖空字符串密钥误替换、可空 PATCH 字段误写 NULL、默认唯一冲突未转换、未知完整性错误误报名称冲突、损坏密文无日志及配置错误被静默吞掉。
+- GREEN：服务定向测试 `37 passed`；`ai_models` 领域回归 `59 passed`。
+- Ruff：`uv run ruff check app/domains/ai_models tests/domains/ai_models/test_service.py` 输出 `All checks passed!`。
+- 后端全量：`640 passed, 2 warnings`；两条 warning 为既有 HTTP 状态码弃用提示和测试 JWT 密钥长度提示。
+- 质量结论：空值 PATCH 保持原值，clear 语义优先；名称与默认约束精确转换，未知 `IntegrityError` 原样抛出；所有写失败均 rollback；损坏密文日志只包含 model ID。
+
 ---
 
 ### Task 5: 合并 Alibaba Multimodal 适配器并实现协议工厂

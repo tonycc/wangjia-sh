@@ -1,5 +1,8 @@
+import logging
+from typing import Never
 from uuid import uuid4
 
+from cryptography.fernet import InvalidToken
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -27,6 +30,10 @@ CONNECTION_FIELDS = {
     "api_key",
     "clear_api_key",
 }
+NAME_UNIQUE_CONSTRAINT = "uq_ai_model_configs_tenant_name"
+DEFAULT_UNIQUE_CONSTRAINT = "uq_ai_model_configs_tenant_default"
+
+logger = logging.getLogger(__name__)
 
 
 def _reset_verification(entity: AiModelConfig) -> None:
@@ -46,7 +53,11 @@ def _to_response(entity: AiModelConfig) -> AiModelResponse:
     if entity.api_key_ciphertext:
         try:
             masked = _mask_secret(secret_crypto.decrypt(entity.api_key_ciphertext))
-        except Exception:
+        except InvalidToken:
+            logger.warning(
+                "AI model API key ciphertext is invalid: model_id=%s",
+                entity.id,
+            )
             masked = "****"
     return AiModelResponse(
         id=entity.id,
@@ -64,6 +75,39 @@ def _to_response(entity: AiModelConfig) -> AiModelResponse:
         last_tested_at=entity.last_tested_at,
         last_test_message=entity.last_test_message,
     )
+
+
+def _integrity_constraint_name(error: IntegrityError) -> str | None:
+    diag = getattr(error.orig, "diag", None)
+    constraint_name = getattr(diag, "constraint_name", None)
+    if constraint_name:
+        return str(constraint_name)
+
+    message = str(error.orig)
+    if NAME_UNIQUE_CONSTRAINT in message or (
+        "UNIQUE constraint failed: "
+        "ai_model_configs.tenant_id, ai_model_configs.name" in message
+    ):
+        return NAME_UNIQUE_CONSTRAINT
+    if DEFAULT_UNIQUE_CONSTRAINT in message or (
+        "UNIQUE constraint failed: ai_model_configs.tenant_id" in message
+    ):
+        return DEFAULT_UNIQUE_CONSTRAINT
+    return None
+
+
+def _raise_integrity_error(
+    error: IntegrityError,
+    *,
+    model_id: str,
+    name: str,
+) -> Never:
+    constraint_name = _integrity_constraint_name(error)
+    if constraint_name == NAME_UNIQUE_CONSTRAINT:
+        raise AiModelNameConflictError(name) from error
+    if constraint_name == DEFAULT_UNIQUE_CONSTRAINT:
+        raise AiModelDefaultConflictError(model_id) from error
+    raise error
 
 
 class AiModelService:
@@ -104,7 +148,7 @@ class AiModelService:
             self.db_session.commit()
         except IntegrityError as error:
             self.db_session.rollback()
-            raise AiModelNameConflictError(data.name) from error
+            _raise_integrity_error(error, model_id=entity.id, name=data.name)
         except Exception:
             self.db_session.rollback()
             raise
@@ -119,7 +163,7 @@ class AiModelService:
         data: AiModelUpdate,
     ) -> AiModelResponse:
         entity = self._get_entity(tenant_id=tenant_id, model_id=model_id)
-        changes = data.model_dump(exclude_unset=True)
+        changes = data.model_dump(exclude_unset=True, exclude_none=True)
         conflict_name = changes.get("name", entity.name)
 
         try:
@@ -149,7 +193,7 @@ class AiModelService:
                 if entity.api_key_ciphertext:
                     connection_changed = True
                 entity.api_key_ciphertext = ""
-            elif "api_key" in changes and changes["api_key"] is not None:
+            elif changes.get("api_key"):
                 new_api_key = changes["api_key"]
                 current_api_key = self._decrypt_secret(entity.api_key_ciphertext)
                 if current_api_key != new_api_key:
@@ -161,7 +205,7 @@ class AiModelService:
             self.db_session.commit()
         except IntegrityError as error:
             self.db_session.rollback()
-            raise AiModelNameConflictError(conflict_name) from error
+            _raise_integrity_error(error, model_id=model_id, name=conflict_name)
         except Exception:
             self.db_session.rollback()
             raise
@@ -200,6 +244,9 @@ class AiModelService:
                 self.db_session.flush()
             entity.is_default = True
             self.db_session.commit()
+        except IntegrityError as error:
+            self.db_session.rollback()
+            _raise_integrity_error(error, model_id=model_id, name=entity.name)
         except Exception:
             self.db_session.rollback()
             raise
