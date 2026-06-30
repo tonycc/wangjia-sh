@@ -483,13 +483,13 @@ git commit -m "Define AI model presets and contracts"
 
 ### Task 4: 实现模型配置服务
 
-**状态:** 未开始
+**状态:** 已完成
 
 **Files:**
 - Create: `apps/api/app/domains/ai_models/service.py`
 - Test: `apps/api/tests/domains/ai_models/test_service.py`
 
-- [ ] **Step 1: 编写 CRUD、加密与默认切换失败测试**
+- [x] **Step 1: 编写 CRUD、加密与默认切换失败测试**
 
 测试 fixture 使用 SQLite `Session`、真实 `secret_crypto.encrypt/decrypt` 和两个租户，并实现以下具名用例及精确断言：
 
@@ -501,13 +501,13 @@ git commit -m "Define AI model presets and contracts"
 - `test_set_default_switches_models_in_one_tenant_only`：切换 `t1` 默认模型后，`t1` 只有新模型为默认，`t2` 默认模型不变。
 - `test_delete_rejects_default_model`：删除默认模型抛 `AiModelDefaultConflictError`。
 
-- [ ] **Step 2: 运行服务测试确认红灯**
+- [x] **Step 2: 运行服务测试确认红灯**
 
 Run: `cd apps/api && uv run pytest tests/domains/ai_models/test_service.py -v`
 
 Expected: FAIL，提示 `AiModelService` 不存在。
 
-- [ ] **Step 3: 实现服务最小闭环**
+- [x] **Step 3: 实现服务最小闭环**
 
 `AiModelService` 必须提供 `list_models`、`get_model`、`create_model`、`update_model`、`delete_model`、`set_default` 和 `get_default_entity`。所有查询同时过滤 `tenant_id` 与模型 ID；查不到时抛 `AiModelNotFoundError`。`create_model` 使用 `uuid4()` 生成 ID，`delete_model` 仅删除 `is_default=False` 的实体。
 
@@ -524,13 +524,22 @@ def _reset_verification(entity: AiModelConfig) -> None:
 
 `create_model` 和 `update_model` 在落库前调用 `validate_public_https_url`；密钥使用 `secret_crypto.encrypt`。`set_default` 先检查 `verification_status == "passed"`，再在同一事务中把当前租户所有默认记录置为 `False`，最后设置目标记录为 `True`。
 
-- [ ] **Step 4: 运行服务测试与 ruff**
+- [x] **Step 4: 运行服务测试与 ruff**
 
 Run: `cd apps/api && uv run pytest tests/domains/ai_models/test_service.py -v && uv run ruff check app/domains/ai_models/service.py tests/domains/ai_models/test_service.py`
 
 Expected: PASS，7 个服务测试全部通过。
 
-- [ ] **Step 5: 提交 Task 4**
+验证结果（2026-07-01）：
+
+- 首次 RED：`uv run pytest tests/domains/ai_models/test_service.py -v` 按预期在收集阶段因 `ModuleNotFoundError: No module named 'app.domains.ai_models.service'` 失败。
+- 事务自审 RED：新增密钥加密失败回滚用例后，原实现会把名称留在 Session dirty state；扩大 `update_model` 事务边界后该用例通过。
+- GREEN：服务定向测试 `23 passed`；`ai_models` 领域回归 `45 passed`。
+- Ruff：`uv run ruff check app/domains/ai_models tests/domains/ai_models/test_service.py` 输出 `All checks passed!`。
+- 后端全量：`626 passed, 2 warnings`；两条 warning 为既有 HTTP 状态码弃用提示和测试 JWT 密钥长度提示。
+- 工作区检查：`git diff --check` 通过。
+
+- [x] **Step 5: 提交 Task 4**
 
 ```sh
 git add apps/api/app/domains/ai_models/service.py apps/api/tests/domains/ai_models/test_service.py
