@@ -1,0 +1,1022 @@
+# AI-001 AI 模型配置中心实施计划
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** 将运营端固定的 AI 供应商表单替换为可保存多套配置、测试连接并选择单一默认模型的 AI 模型配置中心。
+
+**Architecture:** 新增租户级 `ai_model_configs` 表和独立 `ai_models` domain，由服务层负责密钥加密、验证状态和默认模型事务。渲染主链路不再读取 `AdminConfig.ai_providers`，而是按任务租户读取默认模型，并通过协议工厂构建 Alibaba Multimodal 或 OpenAI Images 适配器。
+
+**Tech Stack:** FastAPI、SQLAlchemy 2、Alembic、Pydantic、httpx、pytest、Vue 3、TypeScript、Element Plus、Vitest、OpenAPI TypeScript
+
+**状态:** 未开始
+
+**设计规格:** [AI 模型配置中心设计](../specs/2026-06-30-ai-model-registry-design.md)
+
+---
+
+## 文件结构与职责
+
+### 后端新增文件
+
+- `apps/api/app/domains/ai_models/models.py`：模型配置持久化结构与数据库约束。
+- `apps/api/app/domains/ai_models/schemas.py`：预设、CRUD、测试结果和详情响应契约。
+- `apps/api/app/domains/ai_models/presets.py`：通义万相、百炼 Token Plan、OpenAI、自定义预设注册表。
+- `apps/api/app/domains/ai_models/errors.py`：领域异常。
+- `apps/api/app/domains/ai_models/service.py`：租户隔离 CRUD、密钥处理、验证状态、默认模型事务。
+- `apps/api/app/domains/ai_models/router.py`：管理端 REST API。
+- `apps/api/app/core/outbound_url.py`：公网 HTTPS URL 与 DNS/IP 安全校验。
+- `apps/api/app/integrations/ai_render/ali_multimodal.py`：统一通义万相和百炼 Token Plan 的图片生成协议。
+- `apps/api/app/integrations/ai_render/factory.py`：按模型协议构建 renderer。
+- `apps/api/app/db/migrations/versions/260630_create_ai_model_configs.py`：新表、检查约束和部分唯一索引。
+
+### 前端新增文件
+
+- `apps/admin-web/src/views/config/AiModelConfig.vue`：模型列表、空状态和页面级动作。
+- `apps/admin-web/src/views/config/AiModelDialog.vue`：新增/编辑模型弹窗。
+- `apps/admin-web/src/views/config/ai-model-form.ts`：预设填充、协议参数默认值和表单转换。
+- `apps/admin-web/src/views/config/AiModelConfig.test.ts`：页面状态与动作测试。
+- `apps/admin-web/src/views/config/ai-model-form.test.ts`：纯函数表单测试。
+
+### 主要修改文件
+
+- `apps/api/app/db/models.py`：导入新 domain model，供 Alembic 和测试发现。
+- `apps/api/app/main.py`：注册模型管理 router。
+- `apps/api/app/workers/tasks.py`：按任务租户默认模型构建 renderer。
+- `apps/api/app/domains/floorplans/router.py`：彩平图按当前租户默认模型构建 renderer。
+- `apps/api/app/domains/admin/router.py`、`schemas.py`：移除旧 AI 供应商配置 API。
+- `apps/admin-web/src/views/config/index.vue`：用 `AiModelConfig` 替换旧表单。
+- `apps/admin-web/src/api/client.ts`：新增模型管理 API 封装并移除旧封装。
+- `apps/admin-web/scripts/validate-ui-contract.mjs`：更新 UI 契约。
+- `packages/api-client/openapi.json`、`src/generated/schema.d.ts`：仅通过生成命令更新。
+
+---
+
+### Task 1: 新增模型配置表与迁移
+
+**状态:** 未开始
+
+**Files:**
+- Create: `apps/api/app/domains/ai_models/__init__.py`
+- Create: `apps/api/app/domains/ai_models/models.py`
+- Create: `apps/api/app/db/migrations/versions/260630_create_ai_model_configs.py`
+- Modify: `apps/api/app/db/models.py`
+- Test: `apps/api/tests/domains/ai_models/test_models.py`
+
+- [ ] **Step 1: 编写 model 失败测试**
+
+```python
+from sqlalchemy import create_engine, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.db.base import Base
+from app.db.models import RenderJob
+from app.domains.ai_models.models import AiModelConfig
+
+
+def test_tenant_can_have_only_one_default_model() -> None:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        db.add_all([
+            AiModelConfig.example(id="m1", tenant_id="t1", name="primary", is_default=True),
+            AiModelConfig.example(id="m2", tenant_id="t1", name="backup", is_default=True),
+        ])
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+        else:
+            raise AssertionError("expected unique default constraint")
+
+
+def test_different_tenants_can_each_have_default_model() -> None:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        db.add_all([
+            AiModelConfig.example(id="m1", tenant_id="t1", name="primary", is_default=True),
+            AiModelConfig.example(id="m2", tenant_id="t2", name="primary", is_default=True),
+        ])
+        db.commit()
+        assert len(db.scalars(select(AiModelConfig)).all()) == 2
+
+
+def test_render_job_records_tenant_id() -> None:
+    assert RenderJob.__table__.columns["tenant_id"].nullable is False
+```
+
+- [ ] **Step 2: 运行测试确认红灯**
+
+Run: `cd apps/api && uv run pytest tests/domains/ai_models/test_models.py -v`
+
+Expected: FAIL，提示 `app.domains.ai_models.models` 不存在。
+
+- [ ] **Step 3: 实现最小 model 与约束**
+
+```python
+# apps/api/app/domains/ai_models/models.py
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import JSON, Boolean, DateTime, Index, String, Text, UniqueConstraint, text
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.domains.identity.base import TenantScopedBase
+
+
+class AiModelConfig(TenantScopedBase):
+    __tablename__ = "ai_model_configs"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "name", name="uq_ai_model_configs_tenant_name"),
+        Index(
+            "uq_ai_model_configs_tenant_default",
+            "tenant_id",
+            unique=True,
+            sqlite_where=text("is_default = 1"),
+            postgresql_where=text("is_default = true"),
+        ),
+        Index("ix_ai_model_configs_tenant_updated", "tenant_id", "updated_at"),
+    )
+
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    provider_preset: Mapped[str] = mapped_column(String(32), nullable=False)
+    protocol: Mapped[str] = mapped_column(String(32), nullable=False)
+    endpoint_mode: Mapped[str] = mapped_column(String(16), nullable=False)
+    endpoint: Mapped[str] = mapped_column(Text, nullable=False)
+    model_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    api_key_ciphertext: Mapped[str] = mapped_column(Text, nullable=False)
+    parameters_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    verification_status: Mapped[str] = mapped_column(
+        String(16), default="unverified", nullable=False
+    )
+    last_tested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_test_message: Mapped[str | None] = mapped_column(Text)
+
+    @classmethod
+    def example(cls, *, id: str, tenant_id: str, name: str, is_default: bool) -> "AiModelConfig":
+        return cls(
+            id=id,
+            tenant_id=tenant_id,
+            name=name,
+            provider_preset="openai",
+            protocol="openai_images",
+            endpoint_mode="base_url",
+            endpoint="https://api.openai.com/v1",
+            model_id="gpt-image-2",
+            api_key_ciphertext="encrypted",
+            parameters_json={"image_size": "1024x1024"},
+            is_default=is_default,
+        )
+```
+
+在 `apps/api/app/db/models.py` 底部添加：
+
+```python
+from app.domains.ai_models.models import AiModelConfig  # noqa: E402, F401
+```
+
+迁移 `260630_create_ai_model_configs.py` 使用 `down_revision = "260626_kujiale_cache"`，创建与 model 一致的字段、租户名称唯一约束、租户更新时间索引和 PostgreSQL 部分唯一索引：
+
+```python
+op.create_index(
+    "uq_ai_model_configs_tenant_default",
+    "ai_model_configs",
+    ["tenant_id"],
+    unique=True,
+    postgresql_where=sa.text("is_default = true"),
+)
+```
+
+迁移头固定为 `revision = "260630_ai_models"`。同一 migration 为 `render_jobs` 增加非空 `tenant_id`：先用 `server_default="default"` 回填历史任务，创建 `ix_render_jobs_tenant_id`，再移除 server default。`RenderJob` model 同步增加 `tenant_id: Mapped[str]`，新任务必须由 route/service 显式传入 subject 租户。
+
+- [ ] **Step 4: 验证 model 和 migration**
+
+Run: `cd apps/api && uv run pytest tests/domains/ai_models/test_models.py -v`
+
+Expected: PASS，2 tests passed。
+
+Run: `cd apps/api && uv run alembic upgrade head`
+
+Expected: 成功升级到 `260630_ai_models`，数据库出现 `ai_model_configs` 表及 `render_jobs.tenant_id`。
+
+- [ ] **Step 5: 提交 Task 1**
+
+```sh
+git add apps/api/app/domains/ai_models apps/api/app/db/models.py apps/api/app/db/migrations/versions/260630_create_ai_model_configs.py apps/api/tests/domains/ai_models/test_models.py
+git commit -m "Add AI model configuration storage"
+```
+
+---
+
+### Task 2: 实现公网 HTTPS 请求地址校验
+
+**状态:** 未开始
+
+**Files:**
+- Create: `apps/api/app/core/outbound_url.py`
+- Test: `apps/api/tests/core/test_outbound_url.py`
+
+- [ ] **Step 1: 编写 URL 安全失败测试**
+
+```python
+import socket
+
+import pytest
+
+from app.core.outbound_url import UnsafeOutboundUrlError, validate_public_https_url
+
+
+@pytest.mark.parametrize("url", [
+    "http://api.example.com/v1",
+    "https://localhost/v1",
+    "https://127.0.0.1/v1",
+    "https://user:pass@api.example.com/v1",
+])
+def test_rejects_unsafe_urls(url: str) -> None:
+    with pytest.raises(UnsafeOutboundUrlError):
+        validate_public_https_url(url)
+
+
+def test_rejects_hostname_resolving_to_private_ip(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *args: [
+        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.8", 443))
+    ])
+    with pytest.raises(UnsafeOutboundUrlError):
+        validate_public_https_url("https://model.example.com/v1")
+
+
+def test_accepts_public_https(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *args: [
+        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))
+    ])
+    assert validate_public_https_url("https://api.example.com/v1") == "https://api.example.com/v1"
+```
+
+- [ ] **Step 2: 运行测试确认红灯**
+
+Run: `cd apps/api && uv run pytest tests/core/test_outbound_url.py -v`
+
+Expected: FAIL，提示 `app.core.outbound_url` 不存在。
+
+- [ ] **Step 3: 实现 URL 校验器**
+
+```python
+# apps/api/app/core/outbound_url.py
+import ipaddress
+import socket
+from urllib.parse import urlsplit
+
+
+class UnsafeOutboundUrlError(ValueError):
+    pass
+
+
+def validate_public_https_url(url: str) -> str:
+    normalized = url.strip().rstrip("/")
+    parsed = urlsplit(normalized)
+    if parsed.scheme != "https" or not parsed.hostname:
+        raise UnsafeOutboundUrlError("请求地址必须是公网 HTTPS URL")
+    if parsed.username or parsed.password:
+        raise UnsafeOutboundUrlError("请求地址不能包含用户名或密码")
+    if parsed.hostname.lower() == "localhost":
+        raise UnsafeOutboundUrlError("请求地址不能使用 localhost")
+    try:
+        addresses = socket.getaddrinfo(parsed.hostname, parsed.port or 443, type=socket.SOCK_STREAM)
+    except socket.gaierror as error:
+        raise UnsafeOutboundUrlError("请求地址域名无法解析") from error
+    for entry in addresses:
+        address = ipaddress.ip_address(entry[4][0])
+        if not address.is_global:
+            raise UnsafeOutboundUrlError("请求地址不能解析到内网或保留地址")
+    return normalized
+```
+
+- [ ] **Step 4: 运行安全测试与 ruff**
+
+Run: `cd apps/api && uv run pytest tests/core/test_outbound_url.py -v && uv run ruff check app/core/outbound_url.py tests/core/test_outbound_url.py`
+
+Expected: PASS，全部 URL 分类测试通过，ruff 无错误。
+
+- [ ] **Step 5: 提交 Task 2**
+
+```sh
+git add apps/api/app/core/outbound_url.py apps/api/tests/core/test_outbound_url.py
+git commit -m "Validate AI model outbound URLs"
+```
+
+---
+
+### Task 3: 定义预设、Schema 与领域错误
+
+**状态:** 未开始
+
+**Files:**
+- Create: `apps/api/app/domains/ai_models/presets.py`
+- Create: `apps/api/app/domains/ai_models/schemas.py`
+- Create: `apps/api/app/domains/ai_models/errors.py`
+- Test: `apps/api/tests/domains/ai_models/test_presets.py`
+
+- [ ] **Step 1: 编写预设失败测试**
+
+```python
+from app.domains.ai_models.presets import get_model_presets
+
+
+def test_presets_expose_confirmed_names_and_protocols() -> None:
+    presets = {item.code: item for item in get_model_presets()}
+    assert presets["wanxiang"].name == "通义万相"
+    assert presets["bailian_token_plan"].name == "百炼 Token Plan"
+    assert presets["bailian_token_plan"].protocol == "ali_multimodal"
+    assert presets["openai"].protocol == "openai_images"
+    assert presets["custom"].endpoint is None
+```
+
+- [ ] **Step 2: 运行测试确认红灯**
+
+Run: `cd apps/api && uv run pytest tests/domains/ai_models/test_presets.py -v`
+
+Expected: FAIL，提示预设模块不存在。
+
+- [ ] **Step 3: 实现预设与 Pydantic 契约**
+
+```python
+# presets.py
+from app.domains.ai_models.schemas import AiModelPreset
+
+_PRESETS = (
+    AiModelPreset(code="wanxiang", name="通义万相", protocol="ali_multimodal", endpoint="https://dashscope.aliyuncs.com", endpoint_mode="base_url", default_model_id="wan2.7-image-pro", parameters={"image_size": "2K", "timeout_seconds": 300}),
+    AiModelPreset(code="bailian_token_plan", name="百炼 Token Plan", protocol="ali_multimodal", endpoint=None, endpoint_mode="base_url", default_model_id="qwen-image-2.0-pro", parameters={"image_size": "1024*1024", "timeout_seconds": 300}),
+    AiModelPreset(code="openai", name="OpenAI", protocol="openai_images", endpoint="https://api.openai.com/v1", endpoint_mode="base_url", default_model_id="gpt-image-2", parameters={"image_size": "1024x1024", "quality": "low", "output_format": "jpeg", "timeout_seconds": 120}),
+    AiModelPreset(code="custom", name="自定义配置", protocol=None, endpoint=None, endpoint_mode="base_url", default_model_id=None, parameters={}),
+)
+
+
+def get_model_presets() -> tuple[AiModelPreset, ...]:
+    return _PRESETS
+```
+
+`schemas.py` 必须定义以下精确类型：
+
+```python
+from datetime import datetime
+from typing import Any, Literal
+from pydantic import BaseModel, Field
+
+AiProtocol = Literal["ali_multimodal", "openai_images"]
+EndpointMode = Literal["base_url", "full_url"]
+VerificationStatus = Literal["unverified", "passed", "failed"]
+
+class AiModelPreset(BaseModel):
+    code: str
+    name: str
+    protocol: AiProtocol | None
+    endpoint: str | None
+    endpoint_mode: EndpointMode
+    default_model_id: str | None
+    parameters: dict[str, Any]
+
+class AiModelCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    provider_preset: Literal["wanxiang", "bailian_token_plan", "openai", "custom"]
+    protocol: AiProtocol
+    endpoint_mode: EndpointMode
+    endpoint: str = Field(min_length=1)
+    model_id: str = Field(min_length=1, max_length=128)
+    api_key: str = Field(min_length=1)
+    parameters: dict[str, Any] = Field(default_factory=dict)
+
+class AiModelUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=128)
+    provider_preset: str | None = None
+    protocol: AiProtocol | None = None
+    endpoint_mode: EndpointMode | None = None
+    endpoint: str | None = None
+    model_id: str | None = None
+    api_key: str | None = None
+    clear_api_key: bool = False
+    parameters: dict[str, Any] | None = None
+
+class AiModelResponse(BaseModel):
+    id: str
+    name: str
+    provider_preset: str
+    protocol: AiProtocol
+    endpoint_mode: EndpointMode
+    endpoint: str
+    model_id: str
+    parameters: dict[str, Any]
+    api_key_configured: bool
+    api_key_masked: str
+    is_default: bool
+    verification_status: VerificationStatus
+    last_tested_at: datetime | None
+    last_test_message: str | None
+
+class AiModelTestResult(BaseModel):
+    success: bool
+    message: str
+    tested_at: datetime
+```
+
+`errors.py` 定义 `AiModelNotFoundError`、`AiModelNameConflictError`、`AiModelDefaultConflictError`、`AiModelNotVerifiedError` 和 `AiModelSecretMissingError`。
+
+- [ ] **Step 4: 验证预设和 schema**
+
+Run: `cd apps/api && uv run pytest tests/domains/ai_models/test_presets.py -v && uv run ruff check app/domains/ai_models`
+
+Expected: PASS，预设名称与协议断言通过。
+
+- [ ] **Step 5: 提交 Task 3**
+
+```sh
+git add apps/api/app/domains/ai_models apps/api/tests/domains/ai_models/test_presets.py
+git commit -m "Define AI model presets and contracts"
+```
+
+---
+
+### Task 4: 实现模型配置服务
+
+**状态:** 未开始
+
+**Files:**
+- Create: `apps/api/app/domains/ai_models/service.py`
+- Test: `apps/api/tests/domains/ai_models/test_service.py`
+
+- [ ] **Step 1: 编写 CRUD、加密与默认切换失败测试**
+
+测试 fixture 使用 SQLite `Session`、真实 `secret_crypto.encrypt/decrypt` 和两个租户，并实现以下具名用例及精确断言：
+
+- `test_create_encrypts_api_key_and_never_returns_plaintext`：以 `api_key="plain-key"` 创建后，断言数据库密文不等于 `plain-key`、解密结果等于 `plain-key`、响应只有 `api_key_configured` 和 `api_key_masked`。
+- `test_list_is_scoped_to_tenant`：分别创建 `t1`、`t2` 模型，断言 `list_models("t1")` 只返回 `t1` 模型。
+- `test_update_connection_field_resets_verification`：先把实体设为 `passed`，更新 `model_id` 后断言状态为 `unverified` 且最近测试字段为空。
+- `test_clear_api_key_resets_verification`：传 `clear_api_key=True` 后断言密文字段为空、状态为 `unverified`。
+- `test_set_default_requires_passed_verification`：未验证模型调用 `set_default` 抛 `AiModelNotVerifiedError`。
+- `test_set_default_switches_models_in_one_tenant_only`：切换 `t1` 默认模型后，`t1` 只有新模型为默认，`t2` 默认模型不变。
+- `test_delete_rejects_default_model`：删除默认模型抛 `AiModelDefaultConflictError`。
+
+- [ ] **Step 2: 运行服务测试确认红灯**
+
+Run: `cd apps/api && uv run pytest tests/domains/ai_models/test_service.py -v`
+
+Expected: FAIL，提示 `AiModelService` 不存在。
+
+- [ ] **Step 3: 实现服务最小闭环**
+
+`AiModelService` 必须提供 `list_models`、`get_model`、`create_model`、`update_model`、`delete_model`、`set_default` 和 `get_default_entity`。所有查询同时过滤 `tenant_id` 与模型 ID；查不到时抛 `AiModelNotFoundError`。`create_model` 使用 `uuid4()` 生成 ID，`delete_model` 仅删除 `is_default=False` 的实体。
+
+实现约束：
+
+```python
+CONNECTION_FIELDS = {"protocol", "endpoint_mode", "endpoint", "model_id", "api_key", "clear_api_key"}
+
+def _reset_verification(entity: AiModelConfig) -> None:
+    entity.verification_status = "unverified"
+    entity.last_tested_at = None
+    entity.last_test_message = None
+```
+
+`create_model` 和 `update_model` 在落库前调用 `validate_public_https_url`；密钥使用 `secret_crypto.encrypt`。`set_default` 先检查 `verification_status == "passed"`，再在同一事务中把当前租户所有默认记录置为 `False`，最后设置目标记录为 `True`。
+
+- [ ] **Step 4: 运行服务测试与 ruff**
+
+Run: `cd apps/api && uv run pytest tests/domains/ai_models/test_service.py -v && uv run ruff check app/domains/ai_models/service.py tests/domains/ai_models/test_service.py`
+
+Expected: PASS，7 个服务测试全部通过。
+
+- [ ] **Step 5: 提交 Task 4**
+
+```sh
+git add apps/api/app/domains/ai_models/service.py apps/api/tests/domains/ai_models/test_service.py
+git commit -m "Implement AI model registry service"
+```
+
+---
+
+### Task 5: 合并 Alibaba Multimodal 适配器并实现协议工厂
+
+**状态:** 未开始
+
+**Files:**
+- Create: `apps/api/app/integrations/ai_render/ali_multimodal.py`
+- Create: `apps/api/app/integrations/ai_render/factory.py`
+- Delete: `apps/api/app/integrations/ai_render/wanxiang_images.py`
+- Delete: `apps/api/app/integrations/ai_render/token_plan_images.py`
+- Test: `apps/api/tests/integrations/test_ali_multimodal_render.py`
+- Test: `apps/api/tests/integrations/test_ai_render_factory.py`
+- Modify: `apps/api/tests/integrations/test_wanxiang_image_render.py`
+- Modify: `apps/api/tests/integrations/test_token_plan_image_render.py`
+
+- [ ] **Step 1: 编写统一适配器和工厂失败测试**
+
+`test_ali_multimodal_render.py` 使用可注入的 `httpx.Client(MockTransport)`，实现并断言：
+
+- `test_ali_adapter_sends_prompt_control_image_and_negative_prompt`：首个 content 是 `data:image/png;base64,` 图片，第二个是 prompt，parameters 同时包含 `negative_prompt` 与 `n=1`。
+- `test_ali_adapter_accepts_dashscope_usage_size`：`usage.size="1280*1280"` 得到 `width=1280`、`height=1280`。
+- `test_ali_adapter_accepts_token_plan_width_height_usage`：`usage.width/height` 原样进入结果。
+- `test_ali_adapter_rejects_missing_image_url`：响应只有 text content 时抛 `AiRenderError`。
+- `test_ali_adapter_validates_download_url_before_get`：私网图片 URL 在执行 GET 前抛 `UnsafeOutboundUrlError`。
+
+`test_ai_render_factory.py` 实现并断言：
+
+- `test_factory_builds_ali_multimodal_adapter`：协议为 `ali_multimodal` 时返回统一适配器。
+- `test_factory_builds_openai_images_adapter`：协议为 `openai_images` 时返回 OpenAI adapter。
+- `test_factory_rejects_missing_secret`：密文为空时抛 `AiModelSecretMissingError`。
+- `test_factory_uses_full_url_without_appending_path`：完整地址不会重复追加生成路径。
+
+- [ ] **Step 2: 运行测试确认红灯**
+
+Run: `cd apps/api && uv run pytest tests/integrations/test_ali_multimodal_render.py tests/integrations/test_ai_render_factory.py -v`
+
+Expected: FAIL，统一适配器和工厂模块不存在。
+
+- [ ] **Step 3: 实现统一适配器**
+
+构造函数保留 client 注入：
+
+```python
+class AliMultimodalRenderAdapter:
+    def __init__(
+        self,
+        *,
+        api_key: str,
+        endpoint_url: str,
+        model: str,
+        size: str,
+        timeout_seconds: float,
+        client: httpx.Client | None = None,
+    ) -> None:
+        self.api_key = api_key.strip().strip("\"'“”‘’")
+        self.endpoint_url = endpoint_url
+        self.model = model
+        self.size = size.replace("x", "*")
+        self.client = client or httpx.Client(timeout=timeout_seconds, follow_redirects=False)
+```
+
+`render_scene` 合并现有两个适配器已经验证过的行为：控制图 base64、prompt、negative prompt、`n=1`、图片 URL 提取、`usage.size` 与 `usage.width/height` 尺寸解析、下载内容检查。生成请求和下载请求前都调用 `validate_public_https_url`。
+
+- [ ] **Step 4: 实现 renderer 工厂并删除 URL sniff**
+
+```python
+ALI_GENERATION_PATH = "/api/v1/services/aigc/multimodal-generation/generation"
+OPENAI_GENERATION_PATH = "/images/generations"
+
+def resolve_generation_url(protocol: str, endpoint_mode: str, endpoint: str) -> str:
+    if endpoint_mode == "full_url":
+        return validate_public_https_url(endpoint)
+    suffix = ALI_GENERATION_PATH if protocol == "ali_multimodal" else OPENAI_GENERATION_PATH
+    return validate_public_https_url(f"{endpoint.rstrip('/')}{suffix}")
+
+def build_ai_renderer_from_model(entity: AiModelConfig) -> AiRenderAdapter:
+    api_key = secret_crypto.decrypt(entity.api_key_ciphertext)
+    endpoint_url = resolve_generation_url(entity.protocol, entity.endpoint_mode, entity.endpoint)
+    if entity.protocol == "ali_multimodal":
+        return AliMultimodalRenderAdapter(
+            api_key=api_key,
+            endpoint_url=endpoint_url,
+            model=entity.model_id,
+            size=str(entity.parameters_json.get("image_size", "2K")),
+            timeout_seconds=float(entity.parameters_json.get("timeout_seconds", 300)),
+        )
+    return OpenAIImagesRenderAdapter(
+        api_key=api_key,
+        base_url=endpoint_url.removesuffix(OPENAI_GENERATION_PATH),
+        model=entity.model_id,
+        size=str(entity.parameters_json.get("image_size", "1024x1024")),
+        quality=str(entity.parameters_json.get("quality", "low")),
+        output_format=str(entity.parameters_json.get("output_format", "jpeg")),
+        timeout_seconds=float(entity.parameters_json.get("timeout_seconds", 120)),
+    )
+```
+
+删除 `is_token_plan_base_url`；旧两个测试文件中的有效断言迁移完成后删除旧 import 和重复测试内容。
+
+- [ ] **Step 5: 运行适配器回归测试**
+
+Run: `cd apps/api && uv run pytest tests/integrations/test_ali_multimodal_render.py tests/integrations/test_ai_render_factory.py tests/integrations/test_openai_image_render.py -v`
+
+Expected: PASS，统一适配器、工厂与 OpenAI 回归测试全部通过。
+
+- [ ] **Step 6: 提交 Task 5**
+
+```sh
+git add apps/api/app/integrations/ai_render apps/api/tests/integrations
+git commit -m "Unify image rendering protocol adapters"
+```
+
+---
+
+### Task 6: 实现连接测试、实际生成测试与管理 API
+
+**状态:** 未开始
+
+**Files:**
+- Create: `apps/api/app/domains/ai_models/router.py`
+- Modify: `apps/api/app/domains/ai_models/service.py`
+- Modify: `apps/api/app/main.py`
+- Modify: `apps/api/app/domains/admin/router.py`
+- Modify: `apps/api/app/domains/admin/schemas.py`
+- Test: `apps/api/tests/api/test_ai_model_routes.py`
+
+- [ ] **Step 1: 编写 API 失败测试**
+
+测试必须实现以下具名用例：
+
+- `test_list_presets_uses_confirmed_display_names`：断言响应包含“通义万相”“百炼 Token Plan”“OpenAI”“自定义配置”。
+- `test_create_list_get_update_model_without_returning_secret`：完成 POST/GET/PATCH 闭环，所有响应均不包含 `api_key` 或密文。
+- `test_other_tenant_cannot_read_or_modify_model`：另一租户 GET/PATCH/DELETE 均返回 404。
+- `test_connection_test_marks_model_passed`：mock 模型列表包含目标 ID，断言返回 success 且实体状态为 passed。
+- `test_connection_test_failure_marks_model_failed`：mock 401，断言返回失败且实体状态为 failed。
+- `test_generation_test_uses_real_protocol_adapter_mock`：patch renderer 的 `render_scene`，断言被调用一次且返回成功。
+- `test_set_default_requires_passed_status`：未验证模型返回 409。
+- `test_delete_default_returns_409`：默认模型 DELETE 返回 409。
+- `test_legacy_ai_provider_routes_are_removed`：四个旧 AI provider config endpoint 均返回 404。
+
+- [ ] **Step 2: 运行 API 测试确认红灯**
+
+Run: `cd apps/api && uv run pytest tests/api/test_ai_model_routes.py -v`
+
+Expected: FAIL，模型管理路由返回 404。
+
+- [ ] **Step 3: 实现连接测试服务方法**
+
+在 `AiModelService` 新增 `test_connection(tenant_id, model_id) -> AiModelTestResult` 与 `test_generation(tenant_id, model_id) -> AiModelTestResult`。两者必须先通过租户过滤取得实体并解密密钥；任何返回消息都不得拼接密钥或完整上游响应。
+
+连接测试地址规则：
+
+```python
+def resolve_models_url(protocol: str, endpoint_mode: str, endpoint: str) -> str:
+    base = endpoint.rstrip("/")
+    generation_path = ALI_GENERATION_PATH if protocol == "ali_multimodal" else OPENAI_GENERATION_PATH
+    if endpoint_mode == "full_url":
+        if not base.endswith(generation_path):
+            raise UnsafeOutboundUrlError("完整请求地址与所选协议不匹配")
+        base = base.removesuffix(generation_path)
+    suffix = "/compatible-mode/v1/models" if protocol == "ali_multimodal" else "/models"
+    return validate_public_https_url(f"{base}{suffix}")
+```
+
+使用 `httpx.Client(follow_redirects=False)` 请求模型列表。成功且包含目标 `model_id` 时记录 `passed`；401/403、缺少模型、网络错误或非法响应记录 `failed`。`last_test_message` 只保存脱敏中文摘要。
+
+实际生成测试调用 `build_ai_renderer_from_model`，使用 1K/低质量测试参数构造独立 adapter，不修改模型正常生产参数；捕获 `AiRenderError` 并返回结构化结果。
+
+- [ ] **Step 4: 实现管理 router**
+
+router 使用：
+
+```python
+router = APIRouter(prefix="/api/v1/admin", tags=["admin-ai-models"])
+WriteSubject = Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))]
+RenderModule = Annotated[CurrentSubject, Depends(require_module("render"))]
+```
+
+实现规格中定义的 9 个 endpoint。所有 service 调用传入 `subject.tenant_id`；写操作传入 `subject.identity_user_id`。领域异常映射到 404、409、422。
+
+在 `app/main.py` 注册 `ai_models_router`。从 `admin/router.py` 和 `admin/schemas.py` 移除 `/api/v1/admin/config/ai-providers*` 及其 schema，不保留兼容路由。
+
+- [ ] **Step 5: 运行 API 测试和 admin 回归**
+
+Run: `cd apps/api && uv run pytest tests/api/test_ai_model_routes.py tests/api/test_admin_config_routes.py -v`
+
+Expected: PASS；旧 AI provider 路由 404，其余 admin config 路由保持通过。
+
+- [ ] **Step 6: 提交 Task 6**
+
+```sh
+git add apps/api/app/domains/ai_models apps/api/app/domains/admin apps/api/app/main.py apps/api/tests/api/test_ai_model_routes.py apps/api/tests/api/test_admin_config_routes.py
+git commit -m "Add AI model management API"
+```
+
+---
+
+### Task 7: 将渲染主链路切换到租户默认模型
+
+**状态:** 未开始
+
+**Files:**
+- Modify: `apps/api/app/workers/tasks.py`
+- Modify: `apps/api/app/domains/floorplans/router.py`
+- Modify: `apps/api/app/domains/rendering/router.py`
+- Modify: `apps/api/app/domains/rendering/service.py`
+- Test: `apps/api/tests/workers/test_render_pipeline.py`
+- Test: `apps/api/tests/api/test_colored_preview_route.py`
+- Test: `apps/api/tests/api/test_render_job_routes.py`
+
+- [ ] **Step 1: 编写默认模型主链路失败测试**
+
+fixture 为两个租户分别创建默认模型，并实现以下具名测试：
+
+- `test_worker_uses_render_job_tenant_default_ai_model`：断言 renderer 工厂收到任务租户模型 ID。
+- `test_worker_does_not_fall_back_to_admin_config_ai_provider`：只写旧 JSON 配置且无默认模型时断言 worker 明确失败。
+- `test_colored_preview_uses_subject_tenant_default_ai_model`：断言彩平图使用登录 subject 租户模型。
+- `test_colored_preview_returns_503_without_default_ai_model`：断言状态码和中文 detail。
+- `test_create_render_job_returns_503_without_default_ai_model`：断言任务未写入、额度未扣减、队列未调用。
+
+所有断言禁止使用 `DEFAULT_TENANT_ID` 代替任务或 subject 租户。
+
+- [ ] **Step 2: 运行主链路测试确认红灯**
+
+Run: `cd apps/api && uv run pytest tests/workers/test_render_pipeline.py tests/api/test_colored_preview_route.py tests/api/test_render_job_routes.py -k "default_ai_model or tenant_default" -v`
+
+Expected: FAIL，当前代码仍从 `Settings` / `AdminConfig.ai_providers` 构建 renderer。
+
+- [ ] **Step 3: 实现默认模型解析**
+
+`workers/tasks.py` 必须先加载 `RenderJob` 并取得 Task 1 已新增的 `tenant_id`。渲染任务创建逻辑必须把 `subject.tenant_id` 写入新任务，禁止通过用户或默认租户间接猜测。
+
+核心流程：
+
+```python
+model_config = AiModelService(db_session).get_default_entity(render_job.tenant_id)
+if model_config is None:
+    raise RuntimeError("尚未配置默认 AI 模型")
+renderer = build_ai_renderer_from_model(model_config)
+```
+
+彩平图 route 使用 `subject.tenant_id` 获取默认模型。渲染任务创建接口在扣减额度和入队前检查默认模型，缺失时返回 503，避免创建必然失败的任务。
+
+- [ ] **Step 4: 运行主链路回归测试**
+
+Run: `cd apps/api && uv run pytest tests/workers/test_render_pipeline.py tests/api/test_colored_preview_route.py tests/api/test_render_job_routes.py -v`
+
+Expected: PASS，默认模型、租户隔离、无配置 503 和现有渲染状态测试全部通过。
+
+- [ ] **Step 5: 提交 Task 7**
+
+```sh
+git add apps/api/app/workers/tasks.py apps/api/app/domains/floorplans apps/api/app/domains/rendering apps/api/app/db apps/api/tests/workers/test_render_pipeline.py apps/api/tests/api/test_colored_preview_route.py apps/api/tests/api/test_render_job_routes.py
+git commit -m "Use tenant default AI model for rendering"
+```
+
+---
+
+### Task 8: 导出 OpenAPI 并生成 API client
+
+**状态:** 未开始
+
+**Files:**
+- Modify by generator: `packages/api-client/openapi.json`
+- Modify by generator: `packages/api-client/src/generated/schema.d.ts`
+- Modify: `apps/admin-web/src/api/client.ts`
+- Test: `apps/admin-web/src/api/client.test.ts`
+
+- [ ] **Step 1: 先写 admin client endpoint 测试**
+
+```typescript
+it("calls AI model CRUD and state endpoints", async () => {
+  await listAdminAiModels();
+  await testAdminAiModelConnection("m1");
+  await setAdminAiModelDefault("m1");
+  expect(fetchMock).toHaveBeenCalledWith(
+    "/api/v1/admin/ai-models/m1/set-default",
+    expect.objectContaining({ method: "POST" }),
+  );
+});
+```
+
+- [ ] **Step 2: 导出和生成契约**
+
+Run: `cd apps/api && uv run python scripts/export_openapi.py`
+
+Expected: 更新 `packages/api-client/openapi.json`，包含 `/api/v1/admin/ai-models`，不包含旧 `/api/v1/admin/config/ai-providers`。
+
+Run: `npm --workspace packages/api-client run generate`
+
+Expected: `schema.d.ts` 出现 `AiModelCreate`、`AiModelResponse`、`AiModelTestResult`。
+
+- [ ] **Step 3: 实现 admin client 封装**
+
+`client.ts` 使用生成的 `components["schemas"]` 类型，新增：
+
+```typescript
+export function listAdminAiModelPresets(): Promise<AiModelPreset[]>;
+export function listAdminAiModels(): Promise<AiModelResponse[]>;
+export function createAdminAiModel(body: AiModelCreate): Promise<AiModelResponse>;
+export function updateAdminAiModel(id: string, body: AiModelUpdate): Promise<AiModelResponse>;
+export function deleteAdminAiModel(id: string): Promise<void>;
+export function testAdminAiModelConnection(id: string): Promise<AiModelTestResult>;
+export function testAdminAiModelGeneration(id: string): Promise<AiModelTestResult>;
+export function setAdminAiModelDefault(id: string): Promise<AiModelResponse>;
+```
+
+删除旧 `getAdminAiProviderConfig`、`updateAdminAiProviderConfig`、`testAdminAiProviderConfig` 和 `testAdminAiProviderGenerationConfig`。
+
+- [ ] **Step 4: 验证 client 与契约漂移**
+
+Run: `npm --workspace apps/admin-web run test -- src/api/client.test.ts && npm run check:openapi-drift && npm --workspace packages/api-client run typecheck`
+
+Expected: PASS，client 测试、漂移检查和生成类型检查均通过。
+
+- [ ] **Step 5: 提交 Task 8**
+
+```sh
+git add apps/admin-web/src/api/client.ts apps/admin-web/src/api/client.test.ts packages/api-client/openapi.json packages/api-client/src/generated/schema.d.ts
+git commit -m "Generate AI model management client"
+```
+
+---
+
+### Task 9: 实现运营端 AI 模型配置页面
+
+**状态:** 未开始
+
+**Files:**
+- Create: `apps/admin-web/src/views/config/AiModelConfig.vue`
+- Create: `apps/admin-web/src/views/config/AiModelDialog.vue`
+- Create: `apps/admin-web/src/views/config/ai-model-form.ts`
+- Create: `apps/admin-web/src/views/config/AiModelConfig.test.ts`
+- Create: `apps/admin-web/src/views/config/ai-model-form.test.ts`
+- Modify: `apps/admin-web/src/views/config/index.vue`
+- Modify: `apps/admin-web/scripts/validate-ui-contract.mjs`
+
+- [ ] **Step 1: 编写表单纯函数失败测试**
+
+```typescript
+it("applies 百炼 Token Plan preset without classifying it as OpenAI", () => {
+  const form = applyPreset(emptyAiModelForm(), bailianPreset);
+  expect(form.provider_preset).toBe("bailian_token_plan");
+  expect(form.protocol).toBe("ali_multimodal");
+  expect(form.endpoint).toBe("");
+});
+
+it("does not send an empty API key when editing", () => {
+  const payload = toUpdatePayload({ ...existingForm, apiKeyInput: "" });
+  expect(payload).not.toHaveProperty("api_key");
+});
+```
+
+- [ ] **Step 2: 编写页面失败测试和 UI 契约**
+
+页面测试必须覆盖以下精确行为：
+
+- 模型列表没有默认项时显示“尚未配置默认 AI 模型”。
+- 点击“添加模型”后 `AiModelDialog` 的 `modelValue` 为 true。
+- 点击“实际生成测试”先调用 `ElMessageBox.confirm`，确认后才调用 API。
+- `verification_status !== "passed"` 时“设为默认”按钮不可用。
+- 默认模型卡片不渲染删除动作。
+
+在 `validate-ui-contract.mjs` 要求 `AiModelConfig.vue` 包含：
+
+```javascript
+required: ["AI 模型", "添加模型", "默认使用", "基础连接测试", "实际生成测试", "百炼 Token Plan"]
+```
+
+- [ ] **Step 3: 运行前端测试确认红灯**
+
+Run: `npm --workspace apps/admin-web run test -- src/views/config/ai-model-form.test.ts src/views/config/AiModelConfig.test.ts && npm --workspace apps/admin-web run validate:ui`
+
+Expected: FAIL，新组件和契约片段不存在。
+
+- [ ] **Step 4: 实现表单模型与弹窗**
+
+`ai-model-form.ts` 定义：
+
+```typescript
+export interface AiModelFormState {
+  id: string | null;
+  name: string;
+  provider_preset: string;
+  protocol: "ali_multimodal" | "openai_images";
+  endpoint_mode: "base_url" | "full_url";
+  endpoint: string;
+  model_id: string;
+  apiKeyInput: string;
+  parameters: Record<string, string | number>;
+}
+
+export function emptyAiModelForm(): AiModelFormState;
+export function applyPreset(form: AiModelFormState, preset: AiModelPreset): AiModelFormState;
+export function toCreatePayload(form: AiModelFormState): AiModelCreate;
+export function toUpdatePayload(form: AiModelFormState): AiModelUpdate;
+```
+
+`AiModelDialog.vue` 使用 Element Plus dialog，包含供应商预设/自定义配置切换、配置名称、协议、请求地址模式、请求地址、模型 ID、API Key 和折叠高级配置。footer 只提供“取消”和“保存模型”，保存不自动设为默认。
+
+- [ ] **Step 5: 实现模型列表与状态动作**
+
+`AiModelConfig.vue`：
+
+- 加载预设与模型列表；
+- 无默认模型时显示 warning alert；
+- 卡片显示默认、已验证、验证失败、未验证状态；
+- 保存后刷新列表；
+- 基础连接测试后刷新状态；
+- 实际生成测试弹出费用确认；
+- 设为默认弹出影响确认；
+- 默认模型不提供删除动作；
+- API 错误统一使用 `getErrorMessage`。
+
+在 `config/index.vue` 将旧 AI provider 表单替换为：
+
+```vue
+<AiModelConfig v-if="activeNav === 'ai-models'" />
+```
+
+导航项改为 `{ key: "ai-models", label: "AI 模型" }`，移除旧 AI 表单 state 和方法。
+
+- [ ] **Step 6: 验证管理端**
+
+Run: `npm --workspace apps/admin-web run test -- src/views/config/ai-model-form.test.ts src/views/config/AiModelConfig.test.ts`
+
+Expected: PASS，表单与页面测试全部通过。
+
+Run: `npm run typecheck:admin && npm --workspace apps/admin-web run lint && npm --workspace apps/admin-web run validate:ui`
+
+Expected: PASS，TypeScript、ESLint 和 UI 契约均无错误。
+
+- [ ] **Step 7: 提交 Task 9**
+
+```sh
+git add apps/admin-web/src/views/config apps/admin-web/scripts/validate-ui-contract.mjs
+git commit -m "Redesign AI model configuration UI"
+```
+
+---
+
+### Task 10: 全链路回归、真实 smoke 与文档收口
+
+**状态:** 未开始
+
+**Files:**
+- Modify: `docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md`
+- Modify: `docs/superpowers/plans/2026-06-30-task-ai-001-ai-model-registry-implementation-plan.md`
+- Modify: `docs/superpowers/specs/README.md`
+
+- [ ] **Step 1: 执行后端全量验证**
+
+Run: `cd apps/api && uv run pytest`
+
+Expected: 全部 pytest 通过；不得残留 `wanxiang_images`、`token_plan_images` 或旧 AI config API 的 ImportError。
+
+Run: `cd apps/api && uv run ruff check .`
+
+Expected: ruff 无错误。
+
+Run: `cd apps/api && uv run alembic upgrade head`
+
+Expected: 当前数据库升级到 AI model config migration，无 pending revision。
+
+- [ ] **Step 2: 执行前端与契约全量验证**
+
+Run: `npm --workspace apps/admin-web run test && npm run typecheck:admin && npm --workspace apps/admin-web run lint && npm --workspace apps/admin-web run validate:ui`
+
+Expected: 管理端测试、类型、lint 与 UI 契约全部通过。
+
+Run: `npm run check:openapi-drift && npm --workspace packages/api-client run typecheck && npm --workspace packages/shared-contracts run typecheck`
+
+Expected: OpenAPI 无漂移，共享契约和生成 client 类型检查通过。
+
+- [ ] **Step 3: 验证旧字段与旧适配器清理**
+
+Run: `rg -n "ai_render_provider|wanxiang_api_key|WanxiangImageRenderAdapter|TokenPlanImagesRenderAdapter|/config/ai-providers" apps packages --glob '!**/node_modules/**'`
+
+Expected: 无运行时代码引用；允许历史 migration 和明确标注的历史文档保留。
+
+- [ ] **Step 4: 人工配置默认模型并执行计费 smoke**
+
+通过运营端新增一个模型、执行基础连接测试并设为默认。实际生成测试必须由用户在费用确认框中主动确认后执行。
+
+Expected: 生成成功，页面显示最近测试结果；日志、响应和前端状态均不出现明文 API Key。
+
+- [ ] **Step 5: 同步计划状态**
+
+仅在 Step 1–4 全部通过后：
+
+- 在 `docs/superpowers/specs/README.md` 的当前权威规格中加入 `2026-06-30-ai-model-registry-design.md`，在当前实施计划入口加入本计划；
+- 将本计划 `状态` 更新为 `已完成`；
+- 勾选全部已完成步骤；
+- 将主计划任务 `O17` 更新为 `已完成` 并记录验证命令与结果；
+- 运行 `git diff --check`。
+
+- [ ] **Step 6: 提交 Task 10**
+
+```sh
+git add docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md docs/superpowers/plans/2026-06-30-task-ai-001-ai-model-registry-implementation-plan.md docs/superpowers/specs/README.md
+git commit -m "Complete AI model registry rollout"
+```
+
+---
+
+## 上下游影响
+
+- **上游配置:** 运营端不再写入 `AdminConfig.ai_providers`。
+- **渲染 worker:** 必须按 RenderJob 租户读取默认模型；无默认模型时任务不得入队。
+- **彩平图:** 使用当前登录 subject 的租户默认模型。
+- **API 契约:** 删除旧 AI provider config API，新增模型管理 API，属于破坏性变更。
+- **数据库:** 新增表和索引；不读取、不删除旧 JSON 配置数据。
+- **密钥:** 继续使用现有配置加密主密钥，明文只存在于单次请求内存。
+- **网络安全:** 所有模型生成地址和返回图片地址只允许公网 HTTPS。
+
+## 退出条件
+
+- [ ] Alembic 从当前 head 升级成功。
+- [ ] 后端 pytest 与 ruff 全量通过。
+- [ ] 管理端测试、typecheck、lint、UI 契约全量通过。
+- [ ] OpenAPI 导出、client 生成与漂移检查通过。
+- [ ] 每个渲染入口均按租户读取默认模型。
+- [ ] 未配置默认模型时返回明确 503。
+- [ ] 至少一个模型通过基础连接测试并设为默认。
+- [ ] 经用户确认后完成一次真实生成 smoke。
+- [ ] 日志、API 和前端均不泄露明文 API Key。

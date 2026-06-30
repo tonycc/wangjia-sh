@@ -1668,3 +1668,17 @@ uv run alembic revision --autogenerate -m "create core tables"
 - `npm --prefix apps/wechat-miniapp run typecheck`: 通过。
 - `npm --prefix apps/wechat-miniapp run lint`: 通过。
 - `git diff --check`: 通过。
+
+### 任务 O17: AI 模型配置中心
+
+状态: 未开始（下一项）
+
+任务级实施计划: [AI-001 AI 模型配置中心实施计划](2026-06-30-task-ai-001-ai-model-registry-implementation-plan.md)
+
+目标: 将固定 AI 供应商配置重构为租户级模型配置中心，支持多模型保存、基础连接验证、单一默认模型和按协议构建渲染适配器。
+
+- [ ] 新增 AI 模型配置表、迁移、密钥加密和默认模型约束。
+- [ ] 新增模型 CRUD、连接测试、实际生成测试和设为默认 API。
+- [ ] 合并 Alibaba Multimodal 适配器并切换渲染主链路。
+- [ ] 重构运营端 AI 模型配置页面。
+- [ ] 同步 OpenAPI、生成 client 并完成全链路验证。

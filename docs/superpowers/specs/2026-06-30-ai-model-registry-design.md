@@ -171,6 +171,8 @@
 
 模型的 `endpoint`、`endpoint_mode`、`protocol`、`model_id` 或 API Key 发生变化时，服务层必须将 `verification_status` 重置为 `unverified`，并清空最近测试信息。
 
+现有 `render_jobs` 缺少租户字段。为保证 worker 能在脱离 HTTP subject 后准确解析默认模型，本次 migration 同步增加 `render_jobs.tenant_id` 和索引；历史任务统一回填为默认租户，新创建任务必须写入当前 subject 的 `tenant_id`。
+
 ## 8. API 设计
 
 管理端 API 使用 `admin:config:write` 与 `render` 模块权限：
