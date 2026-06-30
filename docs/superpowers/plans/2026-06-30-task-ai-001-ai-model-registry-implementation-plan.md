@@ -281,7 +281,7 @@ Expected: FAIL，提示 `app.core.outbound_url` 不存在。
 # apps/api/app/core/outbound_url.py
 import ipaddress
 import socket
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 
 class UnsafeOutboundUrlError(ValueError):
@@ -289,24 +289,39 @@ class UnsafeOutboundUrlError(ValueError):
 
 
 def validate_public_https_url(url: str) -> str:
-    normalized = url.strip().rstrip("/")
-    parsed = urlsplit(normalized)
-    if parsed.scheme != "https" or not parsed.hostname:
+    try:
+        parsed = urlsplit(url.strip())
+        hostname = parsed.hostname
+        port = parsed.port or 443
+    except ValueError as error:
+        raise UnsafeOutboundUrlError("请求地址格式无效") from error
+    if parsed.scheme != "https" or not hostname:
         raise UnsafeOutboundUrlError("请求地址必须是公网 HTTPS URL")
-    if parsed.username or parsed.password:
+    if parsed.username is not None or parsed.password is not None:
         raise UnsafeOutboundUrlError("请求地址不能包含用户名或密码")
-    if parsed.hostname.lower() == "localhost":
+    if hostname.lower() == "localhost":
         raise UnsafeOutboundUrlError("请求地址不能使用 localhost")
     try:
-        addresses = socket.getaddrinfo(parsed.hostname, parsed.port or 443, type=socket.SOCK_STREAM)
-    except socket.gaierror as error:
+        addresses = socket.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
+    except (socket.gaierror, UnicodeError) as error:
         raise UnsafeOutboundUrlError("请求地址域名无法解析") from error
+    if not addresses:
+        raise UnsafeOutboundUrlError("请求地址域名未解析到任何 IP 地址")
     for entry in addresses:
-        address = ipaddress.ip_address(entry[4][0])
+        try:
+            address = ipaddress.ip_address(entry[4][0])
+        except ValueError as error:
+            raise UnsafeOutboundUrlError("请求地址解析结果不是有效 IP 地址") from error
         if not address.is_global:
             raise UnsafeOutboundUrlError("请求地址不能解析到内网或保留地址")
-    return normalized
+    return urlunsplit(parsed._replace(path=parsed.path.rstrip("/")))
 ```
+
+#### 质量修复要求
+
+- [x] 将非法 IPv6、非法端口、DNS Unicode 解析失败和不可解析 IP 统一收敛为中文 `UnsafeOutboundUrlError`，不得吞掉无关编程异常。
+- [x] DNS 返回空地址列表时 fail-closed；任一地址非公网或不可解析时拒绝。
+- [x] 仅移除 URL path 的尾斜杠，完整保留 query 和 fragment 语义，并补充公网 IPv6 接受测试。
 
 - [x] **Step 4: 运行安全测试与 ruff**
 
@@ -314,11 +329,13 @@ Run: `cd apps/api && uv run pytest tests/core/test_outbound_url.py -v && uv run 
 
 Expected: PASS，全部 URL 分类测试通过，ruff 无错误。
 
+质量修复验证（2026-07-01）：定向测试 18 个通过，core 回归 63 个通过，后端全量回归 581 个通过；ruff 与 `git diff --check` 通过。全量回归保留 2 条与本次修改无关的既有警告。
+
 - [x] **Step 5: 提交 Task 2**
 
 ```sh
-git add apps/api/app/core/outbound_url.py apps/api/tests/core/test_outbound_url.py
-git commit -m "Validate AI model outbound URLs"
+git add apps/api/app/core/outbound_url.py apps/api/tests/core/test_outbound_url.py docs/superpowers/plans/2026-06-30-task-ai-001-ai-model-registry-implementation-plan.md
+git commit -m "Harden outbound URL validation"
 ```
 
 ---

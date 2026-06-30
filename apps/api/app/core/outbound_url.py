@@ -1,6 +1,6 @@
 import ipaddress
 import socket
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 
 class UnsafeOutboundUrlError(ValueError):
@@ -8,27 +8,38 @@ class UnsafeOutboundUrlError(ValueError):
 
 
 def validate_public_https_url(url: str) -> str:
-    normalized = url.strip().rstrip("/")
-    parsed = urlsplit(normalized)
-    if parsed.scheme != "https" or not parsed.hostname:
+    try:
+        parsed = urlsplit(url.strip())
+        hostname = parsed.hostname
+        port = parsed.port or 443
+    except ValueError as error:
+        raise UnsafeOutboundUrlError("请求地址格式无效") from error
+
+    if parsed.scheme != "https" or not hostname:
         raise UnsafeOutboundUrlError("请求地址必须是公网 HTTPS URL")
     if parsed.username is not None or parsed.password is not None:
         raise UnsafeOutboundUrlError("请求地址不能包含用户名或密码")
-    if parsed.hostname.lower() == "localhost":
+    if hostname.lower() == "localhost":
         raise UnsafeOutboundUrlError("请求地址不能使用 localhost")
 
     try:
         addresses = socket.getaddrinfo(
-            parsed.hostname,
-            parsed.port or 443,
+            hostname,
+            port,
             type=socket.SOCK_STREAM,
         )
-    except socket.gaierror as error:
+    except (socket.gaierror, UnicodeError) as error:
         raise UnsafeOutboundUrlError("请求地址域名无法解析") from error
 
+    if not addresses:
+        raise UnsafeOutboundUrlError("请求地址域名未解析到任何 IP 地址")
+
     for entry in addresses:
-        address = ipaddress.ip_address(entry[4][0])
+        try:
+            address = ipaddress.ip_address(entry[4][0])
+        except ValueError as error:
+            raise UnsafeOutboundUrlError("请求地址解析结果不是有效 IP 地址") from error
         if not address.is_global:
             raise UnsafeOutboundUrlError("请求地址不能解析到内网或保留地址")
 
-    return normalized
+    return urlunsplit(parsed._replace(path=parsed.path.rstrip("/")))

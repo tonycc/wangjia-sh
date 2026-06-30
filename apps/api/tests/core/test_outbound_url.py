@@ -63,6 +63,103 @@ def test_converts_dns_resolution_failure_to_domain_error(
         validate_public_https_url("https://missing.example.com/v1")
 
 
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://[::1/v1",
+        "https://example.com:not-a-port/v1",
+        "https://example.com:65536/v1",
+    ],
+)
+def test_converts_malformed_url_to_domain_error(url: str) -> None:
+    with pytest.raises(UnsafeOutboundUrlError, match="请求地址"):
+        validate_public_https_url(url)
+
+
+def test_converts_dns_unicode_failure_to_domain_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail_resolution(*args: object, **kwargs: object) -> list[object]:
+        raise UnicodeError("invalid hostname")
+
+    monkeypatch.setattr(socket, "getaddrinfo", fail_resolution)
+
+    with pytest.raises(UnsafeOutboundUrlError, match="请求地址"):
+        validate_public_https_url("https://invalid-hostname.example.com/v1")
+
+
+def test_rejects_empty_dns_result(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *args, **kwargs: [])
+
+    with pytest.raises(UnsafeOutboundUrlError, match="请求地址"):
+        validate_public_https_url("https://empty.example.com/v1")
+
+
+def test_converts_unparseable_resolved_ip_to_domain_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda *args, **kwargs: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("not-an-ip", 443))
+        ],
+    )
+
+    with pytest.raises(UnsafeOutboundUrlError, match="请求地址"):
+        validate_public_https_url("https://invalid-address.example.com/v1")
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        (
+            "https://example.com/path?token=abc/",
+            "https://example.com/path?token=abc/",
+        ),
+        (
+            "https://example.com/path/?token=abc/#result/",
+            "https://example.com/path?token=abc/#result/",
+        ),
+    ],
+)
+def test_only_removes_trailing_slash_from_path(
+    monkeypatch: pytest.MonkeyPatch,
+    url: str,
+    expected: str,
+) -> None:
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda *args, **kwargs: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))
+        ],
+    )
+
+    assert validate_public_https_url(url) == expected
+
+
+def test_accepts_public_ipv6(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda *args, **kwargs: [
+            (
+                socket.AF_INET6,
+                socket.SOCK_STREAM,
+                6,
+                "",
+                ("2606:2800:220:1:248:1893:25c8:1946", 443, 0, 0),
+            )
+        ],
+    )
+
+    assert (
+        validate_public_https_url("https://example.com/v1/")
+        == "https://example.com/v1"
+    )
+
+
 def test_accepts_and_normalizes_public_https(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         socket,
