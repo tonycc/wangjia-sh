@@ -227,13 +227,13 @@ git commit -m "Add AI model configuration storage"
 
 ### Task 2: 实现公网 HTTPS 请求地址校验
 
-**状态:** 未开始
+**状态:** 已完成
 
 **Files:**
 - Create: `apps/api/app/core/outbound_url.py`
 - Test: `apps/api/tests/core/test_outbound_url.py`
 
-- [ ] **Step 1: 编写 URL 安全失败测试**
+- [x] **Step 1: 编写 URL 安全失败测试**
 
 ```python
 import socket
@@ -269,13 +269,13 @@ def test_accepts_public_https(monkeypatch: pytest.MonkeyPatch) -> None:
     assert validate_public_https_url("https://api.example.com/v1") == "https://api.example.com/v1"
 ```
 
-- [ ] **Step 2: 运行测试确认红灯**
+- [x] **Step 2: 运行测试确认红灯**
 
 Run: `cd apps/api && uv run pytest tests/core/test_outbound_url.py -v`
 
 Expected: FAIL，提示 `app.core.outbound_url` 不存在。
 
-- [ ] **Step 3: 实现 URL 校验器**
+- [x] **Step 3: 实现 URL 校验器**
 
 ```python
 # apps/api/app/core/outbound_url.py
@@ -308,13 +308,13 @@ def validate_public_https_url(url: str) -> str:
     return normalized
 ```
 
-- [ ] **Step 4: 运行安全测试与 ruff**
+- [x] **Step 4: 运行安全测试与 ruff**
 
 Run: `cd apps/api && uv run pytest tests/core/test_outbound_url.py -v && uv run ruff check app/core/outbound_url.py tests/core/test_outbound_url.py`
 
 Expected: PASS，全部 URL 分类测试通过，ruff 无错误。
 
-- [ ] **Step 5: 提交 Task 2**
+- [x] **Step 5: 提交 Task 2**
 
 ```sh
 git add apps/api/app/core/outbound_url.py apps/api/tests/core/test_outbound_url.py
