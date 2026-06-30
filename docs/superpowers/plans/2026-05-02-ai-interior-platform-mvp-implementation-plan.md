@@ -1671,7 +1671,7 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 ### 任务 O17: AI 模型配置中心
 
-状态: 未开始（下一项）
+状态: 进行中
 
 任务级实施计划: [AI-001 AI 模型配置中心实施计划](2026-06-30-task-ai-001-ai-model-registry-implementation-plan.md)
 

@@ -161,6 +161,7 @@ class RenderJob(TimestampMixin, Base):
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
     floor_plan_snapshot_id: Mapped[str | None] = mapped_column(
         ForeignKey("floor_plan_snapshots.id")
@@ -330,7 +331,8 @@ class KujialeStructure(TimestampMixin, Base):
     floorplan: Mapped[KujialeFloorplan] = relationship(back_populates="structure")
 
 
-# Identity domain models — imported so Alembic can discover them during autogenerate
+# Domain models — imported so Alembic can discover them during autogenerate
+from app.domains.ai_models.models import AiModelConfig  # noqa: E402, F401
 from app.domains.identity.models import (  # noqa: E402, F401
     AppClient,
     IdentityAuditEvent,

@@ -8,7 +8,7 @@
 
 **Tech Stack:** FastAPI、SQLAlchemy 2、Alembic、Pydantic、httpx、pytest、Vue 3、TypeScript、Element Plus、Vitest、OpenAPI TypeScript
 
-**状态:** 未开始
+**状态:** 进行中
 
 **设计规格:** [AI 模型配置中心设计](../specs/2026-06-30-ai-model-registry-design.md)
 
@@ -53,7 +53,7 @@
 
 ### Task 1: 新增模型配置表与迁移
 
-**状态:** 未开始
+**状态:** 已完成
 
 **Files:**
 - Create: `apps/api/app/domains/ai_models/__init__.py`
@@ -62,7 +62,7 @@
 - Modify: `apps/api/app/db/models.py`
 - Test: `apps/api/tests/domains/ai_models/test_models.py`
 
-- [ ] **Step 1: 编写 model 失败测试**
+- [x] **Step 1: 编写 model 失败测试**
 
 ```python
 from sqlalchemy import create_engine, select
@@ -74,13 +74,29 @@ from app.db.models import RenderJob
 from app.domains.ai_models.models import AiModelConfig
 
 
+def make_model(*, id: str, tenant_id: str, name: str, is_default: bool) -> AiModelConfig:
+    return AiModelConfig(
+        id=id,
+        tenant_id=tenant_id,
+        name=name,
+        provider_preset="openai",
+        protocol="openai_images",
+        endpoint_mode="base_url",
+        endpoint="https://api.openai.com/v1",
+        model_id="gpt-image-2",
+        api_key_ciphertext="encrypted",
+        parameters_json={"image_size": "1024x1024"},
+        is_default=is_default,
+    )
+
+
 def test_tenant_can_have_only_one_default_model() -> None:
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
     with Session(engine) as db:
         db.add_all([
-            AiModelConfig.example(id="m1", tenant_id="t1", name="primary", is_default=True),
-            AiModelConfig.example(id="m2", tenant_id="t1", name="backup", is_default=True),
+            make_model(id="m1", tenant_id="t1", name="primary", is_default=True),
+            make_model(id="m2", tenant_id="t1", name="backup", is_default=True),
         ])
         try:
             db.commit()
@@ -95,8 +111,8 @@ def test_different_tenants_can_each_have_default_model() -> None:
     Base.metadata.create_all(engine)
     with Session(engine) as db:
         db.add_all([
-            AiModelConfig.example(id="m1", tenant_id="t1", name="primary", is_default=True),
-            AiModelConfig.example(id="m2", tenant_id="t2", name="primary", is_default=True),
+            make_model(id="m1", tenant_id="t1", name="primary", is_default=True),
+            make_model(id="m2", tenant_id="t2", name="primary", is_default=True),
         ])
         db.commit()
         assert len(db.scalars(select(AiModelConfig)).all()) == 2
@@ -106,13 +122,13 @@ def test_render_job_records_tenant_id() -> None:
     assert RenderJob.__table__.columns["tenant_id"].nullable is False
 ```
 
-- [ ] **Step 2: 运行测试确认红灯**
+- [x] **Step 2: 运行测试确认红灯**
 
 Run: `cd apps/api && uv run pytest tests/domains/ai_models/test_models.py -v`
 
 Expected: FAIL，提示 `app.domains.ai_models.models` 不存在。
 
-- [ ] **Step 3: 实现最小 model 与约束**
+- [x] **Step 3: 实现最小 model 与约束**
 
 ```python
 # apps/api/app/domains/ai_models/models.py
@@ -153,22 +169,6 @@ class AiModelConfig(TenantScopedBase):
     )
     last_tested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_test_message: Mapped[str | None] = mapped_column(Text)
-
-    @classmethod
-    def example(cls, *, id: str, tenant_id: str, name: str, is_default: bool) -> "AiModelConfig":
-        return cls(
-            id=id,
-            tenant_id=tenant_id,
-            name=name,
-            provider_preset="openai",
-            protocol="openai_images",
-            endpoint_mode="base_url",
-            endpoint="https://api.openai.com/v1",
-            model_id="gpt-image-2",
-            api_key_ciphertext="encrypted",
-            parameters_json={"image_size": "1024x1024"},
-            is_default=is_default,
-        )
 ```
 
 在 `apps/api/app/db/models.py` 底部添加：
@@ -191,7 +191,7 @@ op.create_index(
 
 迁移头固定为 `revision = "260630_ai_models"`。同一 migration 为 `render_jobs` 增加非空 `tenant_id`：先用 `server_default="default"` 回填历史任务，创建 `ix_render_jobs_tenant_id`，再移除 server default。`RenderJob` model 同步增加 `tenant_id: Mapped[str]`，新任务必须由 route/service 显式传入 subject 租户。
 
-- [ ] **Step 4: 验证 model 和 migration**
+- [x] **Step 4: 验证 model 和 migration**
 
 Run: `cd apps/api && uv run pytest tests/domains/ai_models/test_models.py -v`
 
@@ -201,7 +201,15 @@ Run: `cd apps/api && uv run alembic upgrade head`
 
 Expected: 成功升级到 `260630_ai_models`，数据库出现 `ai_model_configs` 表及 `render_jobs.tenant_id`。
 
-- [ ] **Step 5: 提交 Task 1**
+验证结果（2026-06-30）：
+
+- RED：`/Users/max/projects/wangjia-sh/apps/api/.venv/bin/python -m pytest tests/domains/ai_models/test_models.py -v` 按预期因 `ModuleNotFoundError: app.domains.ai_models` 失败。
+- GREEN：同一定向 pytest 通过，`3 passed`。
+- Migration：`uv run alembic current` 输出 `260630_ai_models (head)`；`uv run alembic upgrade head` 退出码为 0。
+- Ruff：改动 Python 文件定向检查通过，输出 `All checks passed!`。
+- 迁移链与工作区：`alembic heads` 输出唯一 head `260630_ai_models`，`git diff --check` 通过。
+
+- [x] **Step 5: 提交 Task 1**
 
 ```sh
 git add apps/api/app/domains/ai_models apps/api/app/db/models.py apps/api/app/db/migrations/versions/260630_create_ai_model_configs.py apps/api/tests/domains/ai_models/test_models.py
