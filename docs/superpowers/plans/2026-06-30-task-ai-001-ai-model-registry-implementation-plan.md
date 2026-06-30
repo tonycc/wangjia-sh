@@ -292,9 +292,12 @@ def validate_public_https_url(url: str) -> str:
     try:
         parsed = urlsplit(url.strip())
         hostname = parsed.hostname
-        port = parsed.port or 443
+        parsed_port = parsed.port
     except ValueError as error:
         raise UnsafeOutboundUrlError("请求地址格式无效") from error
+    port = 443 if parsed_port is None else parsed_port
+    if not 1 <= port <= 65535:
+        raise UnsafeOutboundUrlError("请求地址端口必须在 1 到 65535 之间")
     if parsed.scheme != "https" or not hostname:
         raise UnsafeOutboundUrlError("请求地址必须是公网 HTTPS URL")
     if parsed.username is not None or parsed.password is not None:
@@ -322,6 +325,7 @@ def validate_public_https_url(url: str) -> str:
 - [x] 将非法 IPv6、非法端口、DNS Unicode 解析失败和不可解析 IP 统一收敛为中文 `UnsafeOutboundUrlError`，不得吞掉无关编程异常。
 - [x] DNS 返回空地址列表时 fail-closed；任一地址非公网或不可解析时拒绝。
 - [x] 仅移除 URL path 的尾斜杠，完整保留 query 和 fragment 语义，并补充公网 IPv6 接受测试。
+- [x] 显式端口必须在 `1..65535` 范围内；端口为 `0` 时拒绝，只有未提供端口时才回退到 `443`。
 
 - [x] **Step 4: 运行安全测试与 ruff**
 
@@ -329,13 +333,13 @@ Run: `cd apps/api && uv run pytest tests/core/test_outbound_url.py -v && uv run 
 
 Expected: PASS，全部 URL 分类测试通过，ruff 无错误。
 
-质量修复验证（2026-07-01）：定向测试 18 个通过，core 回归 63 个通过，后端全量回归 581 个通过；ruff 与 `git diff --check` 通过。全量回归保留 2 条与本次修改无关的既有警告。
+质量修复验证（2026-07-01）：定向测试 21 个通过，core 回归 66 个通过，后端全量回归 584 个通过；ruff 与 `git diff --check` 通过。全量回归保留 2 条与本次修改无关的既有警告。
 
 - [x] **Step 5: 提交 Task 2**
 
 ```sh
 git add apps/api/app/core/outbound_url.py apps/api/tests/core/test_outbound_url.py docs/superpowers/plans/2026-06-30-task-ai-001-ai-model-registry-implementation-plan.md
-git commit -m "Harden outbound URL validation"
+git commit -m "Reject invalid outbound URL ports"
 ```
 
 ---
@@ -588,6 +592,8 @@ class AliMultimodalRenderAdapter:
 ```
 
 `render_scene` 合并现有两个适配器已经验证过的行为：控制图 base64、prompt、negative prompt、`n=1`、图片 URL 提取、`usage.size` 与 `usage.width/height` 尺寸解析、下载内容检查。生成请求和下载请求前都调用 `validate_public_https_url`。
+
+安全约束：纯 validator 存在 DNS rebinding/TOCTOU 风险；Task 5/6 的真实 `httpx` 请求必须通过地址固定、受控 transport 或网络层 egress 防护，禁止请求阶段二次解析后绕过已校验地址。
 
 - [ ] **Step 4: 实现 renderer 工厂并删除 URL sniff**
 

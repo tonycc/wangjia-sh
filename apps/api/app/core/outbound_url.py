@@ -11,9 +11,13 @@ def validate_public_https_url(url: str) -> str:
     try:
         parsed = urlsplit(url.strip())
         hostname = parsed.hostname
-        port = parsed.port or 443
+        parsed_port = parsed.port
     except ValueError as error:
         raise UnsafeOutboundUrlError("请求地址格式无效") from error
+
+    port = 443 if parsed_port is None else parsed_port
+    if not 1 <= port <= 65535:
+        raise UnsafeOutboundUrlError("请求地址端口必须在 1 到 65535 之间")
 
     if parsed.scheme != "https" or not hostname:
         raise UnsafeOutboundUrlError("请求地址必须是公网 HTTPS URL")

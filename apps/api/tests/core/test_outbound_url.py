@@ -76,6 +76,19 @@ def test_converts_malformed_url_to_domain_error(url: str) -> None:
         validate_public_https_url(url)
 
 
+def test_rejects_explicit_zero_port(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda *args, **kwargs: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))
+        ],
+    )
+
+    with pytest.raises(UnsafeOutboundUrlError, match="请求地址"):
+        validate_public_https_url("https://example.com:0/v1")
+
+
 def test_converts_dns_unicode_failure_to_domain_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -158,6 +171,48 @@ def test_accepts_public_ipv6(monkeypatch: pytest.MonkeyPatch) -> None:
         validate_public_https_url("https://example.com/v1/")
         == "https://example.com/v1"
     )
+
+
+def test_accepts_public_ipv6_literal(monkeypatch: pytest.MonkeyPatch) -> None:
+    public_ipv6 = "2606:2800:220:1:248:1893:25c8:1946"
+
+    def resolve(host: str, port: int, **kwargs: object) -> list[object]:
+        assert (host, port) == (public_ipv6, 443)
+        return [
+            (
+                socket.AF_INET6,
+                socket.SOCK_STREAM,
+                6,
+                "",
+                (public_ipv6, 443, 0, 0),
+            )
+        ]
+
+    monkeypatch.setattr(socket, "getaddrinfo", resolve)
+
+    assert (
+        validate_public_https_url(f"https://[{public_ipv6}]/v1/")
+        == f"https://[{public_ipv6}]/v1"
+    )
+
+
+def test_rejects_loopback_ipv6_literal(monkeypatch: pytest.MonkeyPatch) -> None:
+    def resolve(host: str, port: int, **kwargs: object) -> list[object]:
+        assert (host, port) == ("::1", 443)
+        return [
+            (
+                socket.AF_INET6,
+                socket.SOCK_STREAM,
+                6,
+                "",
+                ("::1", 443, 0, 0),
+            )
+        ]
+
+    monkeypatch.setattr(socket, "getaddrinfo", resolve)
+
+    with pytest.raises(UnsafeOutboundUrlError, match="请求地址"):
+        validate_public_https_url("https://[::1]/v1")
 
 
 def test_accepts_and_normalizes_public_https(monkeypatch: pytest.MonkeyPatch) -> None:
