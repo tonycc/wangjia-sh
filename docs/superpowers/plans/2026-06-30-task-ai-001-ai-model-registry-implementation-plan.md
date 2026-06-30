@@ -346,7 +346,7 @@ git commit -m "Reject invalid outbound URL ports"
 
 ### Task 3: 定义预设、Schema 与领域错误
 
-**状态:** 未开始
+**状态:** 已完成
 
 **Files:**
 - Create: `apps/api/app/domains/ai_models/presets.py`
@@ -354,7 +354,7 @@ git commit -m "Reject invalid outbound URL ports"
 - Create: `apps/api/app/domains/ai_models/errors.py`
 - Test: `apps/api/tests/domains/ai_models/test_presets.py`
 
-- [ ] **Step 1: 编写预设失败测试**
+- [x] **Step 1: 编写预设失败测试**
 
 ```python
 from app.domains.ai_models.presets import get_model_presets
@@ -369,13 +369,15 @@ def test_presets_expose_confirmed_names_and_protocols() -> None:
     assert presets["custom"].endpoint is None
 ```
 
-- [ ] **Step 2: 运行测试确认红灯**
+- [x] **Step 2: 运行测试确认红灯**
 
 Run: `cd apps/api && uv run pytest tests/domains/ai_models/test_presets.py -v`
 
 Expected: FAIL，提示预设模块不存在。
 
-- [ ] **Step 3: 实现预设与 Pydantic 契约**
+实际结果：测试收集阶段因 `app.domains.ai_models.errors` 不存在而失败（符合预期红灯）。
+
+- [x] **Step 3: 实现预设与 Pydantic 契约**
 
 ```python
 # presets.py
@@ -458,13 +460,15 @@ class AiModelTestResult(BaseModel):
 
 `errors.py` 定义 `AiModelNotFoundError`、`AiModelNameConflictError`、`AiModelDefaultConflictError`、`AiModelNotVerifiedError` 和 `AiModelSecretMissingError`。
 
-- [ ] **Step 4: 验证预设和 schema**
+- [x] **Step 4: 验证预设和 schema**
 
 Run: `cd apps/api && uv run pytest tests/domains/ai_models/test_presets.py -v && uv run ruff check app/domains/ai_models`
 
 Expected: PASS，预设名称与协议断言通过。
 
-- [ ] **Step 5: 提交 Task 3**
+实际结果：定向测试 `18 passed`；`ai_models` 领域回归 `21 passed`；ruff 检查通过；后端全量 `602 passed, 2 warnings`。
+
+- [x] **Step 5: 提交 Task 3**
 
 ```sh
 git add apps/api/app/domains/ai_models apps/api/tests/domains/ai_models/test_presets.py
