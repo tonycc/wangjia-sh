@@ -189,7 +189,7 @@ op.create_index(
 )
 ```
 
-迁移头固定为 `revision = "260630_ai_models"`。同一 migration 为 `render_jobs` 增加非空 `tenant_id`：先用 `server_default="default"` 回填历史任务，创建 `ix_render_jobs_tenant_id`，再移除 server default。`RenderJob` model 同步增加 `tenant_id: Mapped[str]`，新任务必须由 route/service 显式传入 subject 租户。
+迁移头固定为 `revision = "260630_ai_models"`。同一 migration 为 `render_jobs` 增加非空 `tenant_id`：先用 `server_default="system_default"`（即 `DEFAULT_TENANT_ID`）回填历史任务，创建 `ix_render_jobs_tenant_id`，再移除 server default。`RenderJob` model 同步增加 `tenant_id: Mapped[str]`，新任务必须由 route/service 显式传入 subject 租户。
 
 - [x] **Step 4: 验证 model 和 migration**
 
@@ -208,6 +208,13 @@ Expected: 成功升级到 `260630_ai_models`，数据库出现 `ai_model_configs
 - Migration：`uv run alembic current` 输出 `260630_ai_models (head)`；`uv run alembic upgrade head` 退出码为 0。
 - Ruff：改动 Python 文件定向检查通过，输出 `All checks passed!`。
 - 迁移链与工作区：`alembic heads` 输出唯一 head `260630_ai_models`，`git diff --check` 通过。
+
+质量修复验证（2026-06-30）：
+
+- 新任务创建链路由 route 通过现有 `get_default_tenant_context` 显式传入 `tenant_id`，`RenderJobService.create_render_job` 不提供默认值；定向回归覆盖 model、route、创建服务、storage、leads、质量检查、场景重试和 worker pipeline，共 `63 passed`。
+- 后端全量测试通过，结果为 `563 passed, 2 warnings`；两条 warning 为既有 HTTP 状态码弃用提示和测试 JWT 密钥长度提示。
+- 改动 Python 文件定向 Ruff 检查通过，输出 `All checks passed!`；`git diff --check` 通过。
+- PostgreSQL migration 完成 downgrade 到 `260626_kujiale_cache` 后重新 upgrade head；当前 revision 为 `260630_ai_models`。既有 53 条渲染任务均回填为 `system_default`，`default` 和空租户记录均为 0。
 
 - [x] **Step 5: 提交 Task 1**
 

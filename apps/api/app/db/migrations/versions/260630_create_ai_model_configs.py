@@ -1,5 +1,8 @@
 """create AI model configurations
 
+This schema migration targets the repository's PostgreSQL deployment. SQLite
+is used by unit tests through ``Base.metadata.create_all`` rather than Alembic.
+
 Revision ID: 260630_ai_models
 Revises: 260626_kujiale_cache
 Create Date: 2026-06-30 00:00:00.000000
@@ -71,7 +74,7 @@ def upgrade() -> None:
             "tenant_id",
             sa.String(length=64),
             nullable=False,
-            server_default="default",
+            server_default="system_default",
         ),
     )
     op.create_index(

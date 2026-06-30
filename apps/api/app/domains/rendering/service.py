@@ -109,6 +109,8 @@ class RenderJobService:
         self,
         user_id: str,
         request: CreateRenderJobRequest,
+        *,
+        tenant_id: str,
         idempotency_key: str | None = None,
     ) -> RenderJob:
         idempotency_key = self._normalize_idempotency_key(idempotency_key)
@@ -126,6 +128,7 @@ class RenderJobService:
 
         job = db_models.RenderJob(
             id=str(uuid4()),
+            tenant_id=tenant_id,
             user_id=user_id,
             floor_plan_snapshot_id=floorplan_snapshot.id,
             structure_snapshot_id=structure_snapshot.id,

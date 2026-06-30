@@ -7,6 +7,7 @@ from app.core.config import Settings, get_settings
 from app.core.runtime_config import get_effective_config
 from app.core.security import get_current_user_id
 from app.core.storage import build_storage
+from app.core.tenancy import TenantContext, get_default_tenant_context
 from app.db.session import get_db_session
 from app.domains.floorplans.service import FloorPlanNotFoundError, FloorPlanService
 from app.domains.quotas.service import QuotaExceededError, QuotaService
@@ -59,6 +60,7 @@ def get_render_job_service(
 def create_render_job(
     request: CreateRenderJobRequest,
     service: Annotated[RenderJobService, Depends(get_render_job_service)],
+    tenant_context: Annotated[TenantContext, Depends(get_default_tenant_context)],
     idempotency_key: Annotated[
         str | None,
         Header(alias="Idempotency-Key", max_length=128),
@@ -69,6 +71,7 @@ def create_render_job(
         return service.create_render_job(
             current_user_id,
             request,
+            tenant_id=tenant_context.tenant_id,
             idempotency_key=idempotency_key,
         )
     except QuotaExceededError as error:

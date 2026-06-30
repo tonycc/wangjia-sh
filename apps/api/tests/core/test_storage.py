@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.storage import StoragePathError, build_storage, normalize_storage_path
 from app.core.storage_s3 import S3Storage
+from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db import models as db_models
 from app.db.base import Base
 from app.domains.floorplans.service import FloorPlanService
@@ -208,6 +209,7 @@ def test_render_pipeline_stores_real_renderer_bytes_to_s3(
             plan_id="kjl-sz-sunshine-a2",
             style_template_id="style-modern-minimal",
         ),
+        tenant_id=DEFAULT_TENANT_ID,
     )
     client = FakeS3Client()
     storage = S3Storage(

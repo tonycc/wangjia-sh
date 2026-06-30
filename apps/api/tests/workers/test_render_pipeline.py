@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
 from app.core.storage import StorageObject
+from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db import models as db_models
 from app.db.base import Base
 from app.domains.floorplans.service import FloorPlanService
@@ -115,6 +116,7 @@ def create_render_job(
             plan_id="kjl-sz-sunshine-a2",
             style_template_id="style-modern-minimal",
         ),
+        tenant_id=DEFAULT_TENANT_ID,
     )
     existing_scenes = db_session.scalars(
         select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == job.id)

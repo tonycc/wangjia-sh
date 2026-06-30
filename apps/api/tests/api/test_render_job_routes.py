@@ -148,6 +148,20 @@ def test_create_render_job_route_returns_initial_job_and_consumes_quota(
     assert quota_response.json()["remaining"] == 0
 
 
+def test_create_render_job_route_persists_default_tenant_context() -> None:
+    context = build_render_job_route_context()
+    try:
+        session = login(context.client)
+        payload = create_render_job(context.client, session)
+        with context.session_factory() as db:
+            persisted_job = db.get(db_models.RenderJob, payload["id"])
+            assert persisted_job is not None
+            assert persisted_job.tenant_id == DEFAULT_TENANT_ID
+    finally:
+        context.restore_delay()
+        app.dependency_overrides.clear()
+
+
 def test_create_render_job_route_uses_room_name_overrides(
     client: TestClient,
 ) -> None:

@@ -2,6 +2,7 @@ import pytest
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db import models as db_models
 from app.db.base import Base
 from app.domains.floorplans.service import FloorPlanService
@@ -74,6 +75,7 @@ def create_render_job(
             plan_id="kjl-sz-sunshine-a2",
             style_template_id="style-modern-minimal",
         ),
+        tenant_id=DEFAULT_TENANT_ID,
     )
     job = db_session.get(db_models.RenderJob, created.id)
     assert job is not None

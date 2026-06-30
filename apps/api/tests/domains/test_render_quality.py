@@ -1,5 +1,6 @@
 import pytest
 
+from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db import models as db_models
 from app.domains.rendering.quality import BasicQualityChecker, QualityCheckError
 from app.domains.rendering.schemas import RenderSceneStatus
@@ -62,6 +63,7 @@ def test_basic_quality_checker_rejects_succeeded_scene_without_assets() -> None:
     checker = BasicQualityChecker()
     job = db_models.RenderJob(
         id="job-001",
+        tenant_id=DEFAULT_TENANT_ID,
         user_id="user-001",
         style_template_id="style-modern-minimal",
         status="SUCCEEDED",
