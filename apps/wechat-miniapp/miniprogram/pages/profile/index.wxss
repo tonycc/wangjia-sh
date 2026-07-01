@@ -370,3 +370,21 @@
   line-height: 1;
   flex-shrink: 0;
 }
+
+/* ── Logout ── */
+.logout-btn {
+  margin-top: 28rpx;
+  padding: 26rpx 0;
+  background: #FFFFFF;
+  border: 1rpx solid #EFE7DA;
+  border-radius: 28rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.logout-text {
+  color: #D14B4B;
+  font-size: 28rpx;
+  font-weight: 500;
+}

@@ -52,4 +52,10 @@
     刷新任务
   </button>
   <bottom-tab active="designs" />
+
+  <login-sheet
+    visible="{{showLoginSheet}}"
+    bind:close="handleLoginClose"
+    bind:success="handleLoginSuccess"
+  />
 </view>

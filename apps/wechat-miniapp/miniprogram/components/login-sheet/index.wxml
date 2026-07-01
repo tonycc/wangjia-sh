@@ -1,0 +1,36 @@
+<view class="login-sheet" wx:if="{{visible}}">
+  <view class="overlay" bindtap="handleClose"></view>
+  <view class="sheet-card">
+    <view class="sheet-close" bindtap="handleClose">
+      <text class="close-icon">✕</text>
+    </view>
+
+    <view class="sheet-brand">
+      <view class="brand-avatar">煜</view>
+      <text class="brand-title">煜空间 AI</text>
+      <text class="brand-sub">查看你的专属装修方案</text>
+    </view>
+
+    <button
+      class="login-btn"
+      loading="{{loading}}"
+      disabled="{{loading || !agreed}}"
+      open-type="getPhoneNumber"
+      bindgetphonenumber="handleGetPhoneNumber"
+    >
+      <text>{{loading ? '授权中...' : '微信登录'}}</text>
+    </button>
+
+    <view class="agreement" bindtap="handleToggleAgreed">
+      <view class="checkbox {{agreed ? 'checkbox-on' : ''}}">
+        <text wx:if="{{agreed}}" class="check-mark">✓</text>
+      </view>
+      <text>点击即同意</text>
+      <text class="link" catch:tap="handleOpenAgreement">《用户协议》</text>
+      <text>和</text>
+      <text class="link" catch:tap="handleOpenPrivacy">《隐私政策》</text>
+    </view>
+
+    <view wx:if="{{errorMessage}}" class="error-text">{{errorMessage}}</view>
+  </view>
+</view>

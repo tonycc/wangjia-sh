@@ -20,8 +20,6 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 ENV_FILE="$PROJECT_DIR/infra/docker/.env.production"
 NGINX_CONF_SRC="$PROJECT_DIR/infra/nginx/default.conf"
-ADMIN_WEB_DIR="$PROJECT_DIR/apps/admin-web"
-ADMIN_DIST_DIR="/opt/wangjia-sh/admin-web/dist"
 
 # ── Prerequisites ────────────────────────────────────────
 log "Checking prerequisites..."
@@ -35,13 +33,6 @@ fi
 if ! docker compose version &> /dev/null 2>&1; then
   err "Docker Compose plugin is not available."
   exit 1
-fi
-
-if ! command -v node &> /dev/null; then
-  warn "Node.js not found — admin-web will be skipped (API only deployment)."
-  SKIP_ADMIN=true
-else
-  SKIP_ADMIN=false
 fi
 
 # ── Domain configuration ──────────────────────────────────
@@ -92,6 +83,11 @@ CONFIG_ENCRYPTION_KEY=${CONFIG_KEY}
 # ── CORS ──────────────────────────────────────────────────
 CORS_ALLOWED_ORIGINS=https://${DOMAIN}
 
+# ── Deploy ────────────────────────────────────────────────
+# WEB_CONCURRENCY=4
+API_IMAGE=ghcr.io/tonycc/wangjia-sh-api:latest
+ADMIN_WEB_IMAGE=ghcr.io/tonycc/wangjia-sh-admin-web:latest
+
 # 业务配置（AI 供应商 / 微信 / 酷家乐 / 额度 / 渲染参数）在后台「配置」页统一管理，不再写入 env。
 ENVEOF
 
@@ -99,6 +95,7 @@ ENVEOF
   echo ""
   warn "IMPORTANT: Before continuing:"
   echo "  - 确认 $ENV_FILE 中 CORS_ALLOWED_ORIGINS 域名正确"
+  echo "  - 确认 API_IMAGE / ADMIN_WEB_IMAGE 镜像地址正确（替换 ghcr.io/tonycc 为你的 GitHub 用户名）"
   echo "  - 备份 CONFIG_ENCRYPTION_KEY（丢失将无法解密后台已存密钥）"
   echo "  - 启动后在后台「配置」页设置 AI 供应商 / 微信 / 酷家乐（含密钥）"
   echo ""
@@ -108,10 +105,10 @@ ENVEOF
 fi
 
 # ── Build & Start Docker ──────────────────────────────────
-log "Building Docker images and starting services..."
+log "Pulling Docker images and starting services..."
 cd "$PROJECT_DIR/infra/docker"
 
-docker compose -f docker-compose.prod.yml --env-file .env.production build --pull
+docker compose -f docker-compose.prod.yml --env-file .env.production pull
 docker compose -f docker-compose.prod.yml --env-file .env.production up -d
 
 log "Waiting for services to be healthy..."
@@ -146,21 +143,6 @@ else
   warn "certbot not installed. For HTTPS, run:"
   echo "  apt install -y certbot python3-certbot-nginx"
   echo "  certbot --nginx -d $DOMAIN"
-fi
-
-# ── Build admin-web ────────────────────────────────────────
-if [ "$SKIP_ADMIN" = false ]; then
-  log "Building admin-web..."
-  cd "$ADMIN_WEB_DIR"
-  npm ci --production=false
-  npm run build
-
-  log "Deploying admin-web to $ADMIN_DIST_DIR ..."
-  sudo mkdir -p "$ADMIN_DIST_DIR"
-  sudo rm -rf "$ADMIN_DIST_DIR"/*
-  sudo cp -r dist/* "$ADMIN_DIST_DIR/"
-  sudo chown -R www-data:www-data /opt/wangjia-sh
-  log "admin-web deployed."
 fi
 
 # ── Done ───────────────────────────────────────────────────

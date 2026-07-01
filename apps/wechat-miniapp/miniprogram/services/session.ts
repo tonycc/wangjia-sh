@@ -78,25 +78,17 @@ export function clearSession(): void {
 }
 
 export function requireLogin(): AuthSession | null {
-  const session = getSession();
-
-  if (!session) {
-    wx.redirectTo({ url: "/pages/login/index" });
-    return null;
-  }
-
-  return session;
+  return getSession();
 }
 
 export function requirePhoneBound(): AuthSession | null {
-  const session = requireLogin();
+  const session = getSession();
 
   if (!session) {
     return null;
   }
 
   if (!session.phone_bound) {
-    wx.redirectTo({ url: "/pages/phone-bind/index" });
     return null;
   }
 

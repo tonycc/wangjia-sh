@@ -92,6 +92,11 @@
         <text class="menu-arrow">›</text>
       </view>
     </view>
+
+    <!-- Logout -->
+    <view class="logout-btn" wx:if="{{loggedIn}}" bindtap="handleLogout">
+      <text class="logout-text">退出登录</text>
+    </view>
   </view>
 
   <bottom-tab active="profile" />

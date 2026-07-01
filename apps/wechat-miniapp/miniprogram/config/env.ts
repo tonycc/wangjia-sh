@@ -15,14 +15,14 @@ const configs: Record<string, EnvConfig> = {
     subscribeMessageTemplateRenderDone: "",
   },
   trial: {
-    apiBaseUrl: "https://api.wangjia.ai",
+    apiBaseUrl: "https://zhengyu.nat300.top",
     pollingIntervalMs: 3000,
     renderWaitBudgetMs: 120000,
     subscribeMessageEnabled: false,
     subscribeMessageTemplateRenderDone: "",
   },
   release: {
-    apiBaseUrl: "https://api.wangjia.ai",
+    apiBaseUrl: "https://zhengyu.nat300.top",
     pollingIntervalMs: 3000,
     renderWaitBudgetMs: 120000,
     subscribeMessageEnabled: true,

@@ -1,5 +1,4 @@
 import { clearSession, getSession, type AuthSession } from "../../services/api";
-import { guardProtectedPage } from "../../services/session";
 
 function getAvatarLetter(session: AuthSession | null): string {
   return session?.user_id ? "林" : "?";
@@ -15,6 +14,7 @@ Page({
     avatarLetter: "?",
     designCount: 12,
     favoriteCount: 8,
+    loggedIn: false,
     phoneVerified: false,
     remainingQuota: 8,
     statusBarHeight: 44,
@@ -22,29 +22,16 @@ Page({
   },
 
   onLoad() {
-    if (!guardProtectedPage({ requirePhoneBound: true })) {
-      return;
-    }
-
     const { statusBarHeight } = wx.getWindowInfo();
     this.setData({ statusBarHeight });
     this.refreshSessionView();
   },
 
   onShow() {
-    if (!guardProtectedPage({ requirePhoneBound: true })) {
-      return;
-    }
-
     this.refreshSessionView();
   },
 
   onPullDownRefresh() {
-    if (!guardProtectedPage({ requirePhoneBound: true })) {
-      wx.stopPullDownRefresh();
-      return;
-    }
-
     try {
       this.refreshSessionView();
     } finally {
@@ -73,8 +60,17 @@ Page({
   },
 
   handleLogout() {
-    clearSession();
-    wx.reLaunch({ url: "/pages/login/index" });
+    wx.showModal({
+      title: "退出登录",
+      content: "退出后需重新登录才能使用。",
+      confirmText: "退出",
+      confirmColor: "#D14B4B",
+      success: (res) => {
+        if (!res.confirm) return;
+        clearSession();
+        this.refreshSessionView();
+      },
+    });
   },
 
   refreshSessionView() {
@@ -82,6 +78,7 @@ Page({
 
     this.setData({
       avatarLetter: getAvatarLetter(session),
+      loggedIn: !!session,
       phoneVerified: Boolean(session?.phone_bound),
       userName: getUserName(session),
     });

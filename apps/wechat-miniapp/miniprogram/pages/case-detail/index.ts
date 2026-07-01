@@ -1,5 +1,4 @@
 import { findShowcaseCase, type ShowcaseRoom } from "../../data/showcase-cases";
-import { guardProtectedPage } from "../../services/session";
 
 interface RoomView extends ShowcaseRoom {
   id: string;
@@ -26,10 +25,6 @@ Page({
   },
 
   onLoad(options: Record<string, string | undefined>) {
-    if (!guardProtectedPage({ requirePhoneBound: true })) {
-      return;
-    }
-
     const { statusBarHeight } = wx.getWindowInfo();
     this.setData({ statusBarHeight });
 

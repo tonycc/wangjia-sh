@@ -1,7 +1,6 @@
 {
   "pages": [
     "pages/home/index",
-    "pages/login/index",
     "pages/user-agreement/index",
     "pages/privacy-policy/index",
     "pages/phone-bind/index",
@@ -22,10 +21,11 @@
     "backgroundColor": "#F7F3EC",
     "navigationBarBackgroundColor": "#F7F3EC",
     "navigationBarTextStyle": "black",
-    "navigationBarTitleText": "焕屋 AI"
+    "navigationBarTitleText": "煜空间 AI"
   },
   "usingComponents": {
-    "bottom-tab": "/components/bottom-tab/index"
+    "bottom-tab": "/components/bottom-tab/index",
+    "login-sheet": "/components/login-sheet/index"
   },
   "style": "v2",
   "lazyCodeLoading": "requiredComponents",

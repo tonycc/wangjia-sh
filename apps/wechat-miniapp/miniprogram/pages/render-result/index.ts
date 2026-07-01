@@ -11,7 +11,6 @@ import {
   getRenderJob,
   saveLatestRenderJob,
 } from "../../services/api";
-import { guardProtectedPage } from "../../services/session";
 import { requestRenderDoneSubscription } from "../../services/subscribe-message";
 
 interface RoomView {
@@ -129,10 +128,6 @@ Page({
   },
 
   onLoad(options: Record<string, string | undefined>) {
-    if (!guardProtectedPage({ requirePhoneBound: true })) {
-      return;
-    }
-
     const { statusBarHeight } = wx.getWindowInfo();
     this.setData({ statusBarHeight });
 
@@ -164,11 +159,6 @@ Page({
   },
 
   async onPullDownRefresh() {
-    if (!guardProtectedPage({ requirePhoneBound: true })) {
-      wx.stopPullDownRefresh();
-      return;
-    }
-
     try {
       await this.loadJob();
     } finally {

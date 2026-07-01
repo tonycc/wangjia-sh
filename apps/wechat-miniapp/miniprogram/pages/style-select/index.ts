@@ -6,7 +6,6 @@ import {
   listStyleTemplates,
   saveSelectedStyleTemplate,
 } from "../../services/api";
-import { guardProtectedPage } from "../../services/session";
 
 type StyleView = StyleTemplate & {
   badge: string;
@@ -61,19 +60,10 @@ Page({
   },
 
   async onLoad() {
-    if (!guardProtectedPage({ requirePhoneBound: true })) {
-      return;
-    }
-
     await this.loadStyleData();
   },
 
   async onPullDownRefresh() {
-    if (!guardProtectedPage({ requirePhoneBound: true })) {
-      wx.stopPullDownRefresh();
-      return;
-    }
-
     try {
       await this.loadStyleData();
     } finally {

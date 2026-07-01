@@ -10,8 +10,6 @@ import {
   searchFloorplanCommunities,
   searchFloorplans,
 } from "../../services/api";
-import { guardProtectedPage } from "../../services/session";
-
 type FloorPlanView = FloorPlanSearchResult & {
   floorplanImage: string;
 };
@@ -76,19 +74,10 @@ Page({
   },
 
   onLoad() {
-    if (!guardProtectedPage({ requirePhoneBound: true })) {
-      return;
-    }
-
     void this.loadAreas();
   },
 
   async onPullDownRefresh() {
-    if (!guardProtectedPage({ requirePhoneBound: true })) {
-      wx.stopPullDownRefresh();
-      return;
-    }
-
     try {
       await this.loadAreas();
     } finally {

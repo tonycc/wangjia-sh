@@ -1,5 +1,3 @@
-import { guardProtectedPage } from "../../services/session";
-
 Page({
   data: {
     duplicated: false,
@@ -8,10 +6,6 @@ Page({
   },
 
   onLoad(options: Record<string, string | undefined>) {
-    if (!guardProtectedPage({ requirePhoneBound: true })) {
-      return;
-    }
-
     this.setData({
       duplicated: options.duplicated === "1",
       jobId: options.jobId ? decodeURIComponent(options.jobId) : "",

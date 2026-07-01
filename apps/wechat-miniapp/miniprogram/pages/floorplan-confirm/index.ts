@@ -6,7 +6,6 @@ import {
   getSelectedPlan,
   saveSelectedRoomNameOverrides,
 } from "../../services/api";
-import { guardProtectedPage } from "../../services/session";
 
 type ViewMode = "2d" | "3d";
 
@@ -1218,10 +1217,6 @@ Page({
   threeRuntime: null as ThreeRuntime | null,
 
   onLoad() {
-    if (!guardProtectedPage({ requirePhoneBound: true })) {
-      return;
-    }
-
     const plan = getSelectedPlan();
 
     if (!plan) {
@@ -1262,11 +1257,6 @@ Page({
   },
 
   async onPullDownRefresh() {
-    if (!guardProtectedPage({ requirePhoneBound: true })) {
-      wx.stopPullDownRefresh();
-      return;
-    }
-
     const plan = this.data.plan ?? getSelectedPlan();
 
     if (!plan) {

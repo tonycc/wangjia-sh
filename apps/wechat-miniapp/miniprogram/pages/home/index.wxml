@@ -9,15 +9,13 @@
     <!-- Brand row (on image, white) -->
     <view class="brand-row">
       <view class="brand-logo">Z</view>
-      <text class="brand-name">正煜智能 · 焕屋 AI</text>
+      <text class="brand-name">正煜智能 · 煜空间 AI</text>
       <view class="brand-bell">
         <view class="ico-bell"></view>
       </view>
     </view>
 
-    <text class="hero-placeholder">效果图占位 · 待替换</text>
-
-    <!-- Content (bottom-left, white on image) -->
+<!-- Content (bottom-left, white on image) -->
     <view class="hero-content">
       <text class="hero-mono">AI · 30 秒出图</text>
       <text class="hero-title">整屋设计</text>
@@ -92,7 +90,7 @@
         <view class="case-bot">
           <view class="case-bot-left">
             <text class="case-title">{{item.title}}</text>
-            <text class="case-mono">AI 效果图 · 待替换</text>
+
           </view>
           <text class="case-price">{{item.price}}</text>
         </view>
@@ -101,4 +99,10 @@
   </view>
 
   <bottom-tab active="home" />
+
+  <login-sheet
+    visible="{{showLoginSheet}}"
+    bind:close="handleLoginClose"
+    bind:success="handleLoginSuccess"
+  />
 </view>

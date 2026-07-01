@@ -30,7 +30,6 @@
 
     <!-- Tag row -->
     <view class="tag-row" style="top: {{statusBarHeight + 56}}px;">
-      <view class="tag-dark">效果图 · 待替换</view>
       <view class="tag-toggle {{showFloorplan ? 'tag-toggle-on' : ''}}" bindtap="handleToggleFloorplan">
         <view class="ico-grid-sm"></view>
         <text>原始户型图</text>

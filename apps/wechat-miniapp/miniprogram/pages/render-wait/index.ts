@@ -11,7 +11,7 @@ import {
   isRenderJobFailed,
   isRenderJobResultReady,
 } from "../../models/render";
-import { guardProtectedPage } from "../../services/session";
+
 
 let pollingTimer: number | null = null;
 let hasRedirected = false;
@@ -306,10 +306,6 @@ Page({
   },
 
   onLoad(options: Record<string, string | undefined>) {
-    if (!guardProtectedPage({ requirePhoneBound: true })) {
-      return;
-    }
-
     const jobId = options.jobId ? decodeURIComponent(options.jobId) : getLatestRenderJob()?.id ?? "";
     hasRedirected = false;
     waitStartedAt = Date.now();
@@ -336,11 +332,6 @@ Page({
   },
 
   async onPullDownRefresh() {
-    if (!guardProtectedPage({ requirePhoneBound: true })) {
-      wx.stopPullDownRefresh();
-      return;
-    }
-
     try {
       await this.handleRefresh();
     } finally {

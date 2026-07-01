@@ -15,7 +15,6 @@ import {
   getSelectedStyleTemplate,
   saveLatestRenderJob,
 } from "../../services/api";
-import { guardProtectedPage } from "../../services/session";
 import { requestRenderDoneSubscription } from "../../services/subscribe-message";
 
 type ColoredOverlayRoom = {
@@ -301,10 +300,6 @@ Page({
   },
 
   onLoad() {
-    if (!guardProtectedPage({ requirePhoneBound: true })) {
-      return;
-    }
-
     const plan = getSelectedPlan();
     const style = getSelectedStyleTemplate();
 

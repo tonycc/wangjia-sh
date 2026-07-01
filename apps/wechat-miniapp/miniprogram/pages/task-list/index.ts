@@ -5,7 +5,7 @@ import {
 } from "../../services/api";
 import type { RenderJobStatus } from "../../models/render";
 import { getRenderJobStatusText } from "../../models/render";
-import { guardProtectedPage } from "../../services/session";
+import { getSession } from "../../services/session";
 
 type TaskFilter = "all" | "running" | "done" | "failed";
 
@@ -122,13 +122,10 @@ Page({
     jobs: [] as TaskListItemView[],
     loading: false,
     rawJobs: [] as RenderJobListItem[],
+    showLoginSheet: false,
   },
 
   onLoad() {
-    if (!guardProtectedPage({ requirePhoneBound: true })) {
-      return;
-    }
-
     void this.loadJobs();
   },
 
@@ -152,11 +149,6 @@ Page({
   },
 
   async onPullDownRefresh() {
-    if (!guardProtectedPage({ requirePhoneBound: true })) {
-      wx.stopPullDownRefresh();
-      return;
-    }
-
     try {
       await this.handleRefresh();
     } finally {
@@ -181,7 +173,21 @@ Page({
   },
 
   handleCreateTask() {
+    if (!getSession()) {
+      this.setData({ showLoginSheet: true });
+      return;
+    }
+
     wx.reLaunch({ url: "/pages/plan-search/index" });
+  },
+
+  handleLoginSuccess() {
+    this.setData({ showLoginSheet: false });
+    wx.reLaunch({ url: "/pages/plan-search/index" });
+  },
+
+  handleLoginClose() {
+    this.setData({ showLoginSheet: false });
   },
 
   async loadJobs() {

@@ -1,0 +1,155 @@
+.login-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.sheet-card {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: #FFFFFF;
+  border-radius: 44rpx 44rpx 0 0;
+  padding: 40rpx 40rpx calc(40rpx + env(safe-area-inset-bottom));
+  text-align: center;
+}
+
+.sheet-close {
+  position: absolute;
+  top: 28rpx;
+  right: 28rpx;
+  width: 52rpx;
+  height: 52rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.close-icon {
+  color: #B3AA9D;
+  font-size: 28rpx;
+}
+
+/* ── Brand ── */
+.sheet-brand {
+  margin-bottom: 28rpx;
+}
+
+.brand-avatar {
+  width: 92rpx;
+  height: 92rpx;
+  margin: 0 auto 18rpx;
+  background: linear-gradient(135deg, #C2603F, #A8442C);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+  font-size: 40rpx;
+  font-weight: 700;
+}
+
+.brand-title {
+  display: block;
+  color: #26221D;
+  font-size: 34rpx;
+  font-weight: 700;
+  margin-bottom: 8rpx;
+}
+
+.brand-sub {
+  color: #857F76;
+  font-size: 24rpx;
+}
+
+/* ── Privacy ── */
+.privacy-list {
+  margin-bottom: 28rpx;
+  padding: 20rpx 28rpx;
+  background: #F7F3EC;
+  border-radius: 20rpx;
+  text-align: left;
+}
+
+.privacy-item {
+  color: #857F76;
+  font-size: 22rpx;
+  line-height: 1.8;
+}
+
+/* ── Button ── */
+.login-btn {
+  width: 100%;
+  height: 96rpx;
+  margin-bottom: 18rpx;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(95deg, #C2603F, #A8442C);
+  border-radius: 48rpx;
+  color: #FFFFFF;
+  font-size: 30rpx;
+  font-weight: 700;
+  border: none;
+  box-sizing: border-box;
+}
+
+.login-btn::after {
+  border: none;
+}
+
+.login-btn[disabled] {
+  opacity: 0.7;
+}
+
+/* ── Agreement ── */
+.agreement {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  color: #B3AA9D;
+  font-size: 20rpx;
+  margin-bottom: 8rpx;
+}
+
+.checkbox {
+  width: 28rpx;
+  height: 28rpx;
+  margin-right: 8rpx;
+  border: 2rpx solid #B3AA9D;
+  border-radius: 6rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.checkbox-on {
+  background: #C2603F;
+  border-color: #C2603F;
+}
+
+.check-mark {
+  color: #FFFFFF;
+  font-size: 18rpx;
+}
+
+.link {
+  color: #576B95;
+}
+
+/* ── Error ── */
+.error-text {
+  margin-top: 12rpx;
+  color: #D14B4B;
+  font-size: 24rpx;
+}

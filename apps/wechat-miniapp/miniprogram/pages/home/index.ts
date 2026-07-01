@@ -1,20 +1,34 @@
 import { SHOWCASE_CASES } from "../../data/showcase-cases";
-import { guardProtectedPage } from "../../services/session";
+import { getSession } from "../../services/session";
 
 Page({
   data: {
     cases: SHOWCASE_CASES,
+    showLoginSheet: false,
     statusBarHeight: 44,
   },
 
   onLoad() {
-    guardProtectedPage({ requirePhoneBound: true });
     const { statusBarHeight } = wx.getWindowInfo();
     this.setData({ statusBarHeight });
   },
 
   handleGenerate() {
+    if (getSession()) {
+      wx.reLaunch({ url: "/pages/plan-search/index" });
+      return;
+    }
+
+    this.setData({ showLoginSheet: true });
+  },
+
+  handleLoginSuccess() {
+    this.setData({ showLoginSheet: false });
     wx.reLaunch({ url: "/pages/plan-search/index" });
+  },
+
+  handleLoginClose() {
+    this.setData({ showLoginSheet: false });
   },
 
   handleActionTap(event: WechatMiniprogram.TouchEvent) {
@@ -22,6 +36,10 @@ Page({
 
     switch (key) {
       case "floorplan":
+        if (!getSession()) {
+          this.setData({ showLoginSheet: true });
+          return;
+        }
         wx.reLaunch({ url: "/pages/plan-search/index" });
         break;
       case "measure":

@@ -1,11 +1,10 @@
-# Shared AI_INTERIOR_* env for the api and celery-worker services (DRY).
+
 x-render-env: &render-env
   AI_INTERIOR_ENVIRONMENT: production
   AI_INTERIOR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-ai_interior}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-ai_interior}
   AI_INTERIOR_REDIS_URL: redis://redis:6379/0
   AI_INTERIOR_JWT_SECRET_KEY: ${JWT_SECRET_KEY}
   AI_INTERIOR_PHONE_HASH_SECRET: ${PHONE_HASH_SECRET}
-  # 配置加密主密钥（保护后台存储的业务密钥）；deploy.sh 自动生成并写入 .env.production
   AI_INTERIOR_CONFIG_ENCRYPTION_KEY: ${CONFIG_ENCRYPTION_KEY}
   AI_INTERIOR_OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET:-ai-interior-prod}
   AI_INTERIOR_OBJECT_STORAGE_ENDPOINT_URL: http://minio:9000
@@ -60,7 +59,7 @@ services:
       retries: 3
 
   api:
-    build: ../../apps/api
+    image: ${API_IMAGE:-ghcr.io/tonycc/wangjia-sh-api:latest}
     depends_on:
       postgres:
         condition: service_healthy
@@ -72,7 +71,6 @@ services:
       AI_INTERIOR_ADMIN_LOCAL_USERNAME: ${ADMIN_LOCAL_USERNAME:-admin}
       AI_INTERIOR_ADMIN_LOCAL_PASSWORD: ${ADMIN_LOCAL_PASSWORD}
       AI_INTERIOR_ADMIN_LOCAL_DISPLAY_NAME: ${ADMIN_LOCAL_DISPLAY_NAME:-管理员}
-      # 业务配置（AI / 微信 / 酷家乐 / 额度 / 渲染参数）在后台「配置」页统一管理
       WEB_CONCURRENCY: ${WEB_CONCURRENCY:-4}
     ports:
       - "127.0.0.1:8000:8000"
@@ -83,8 +81,19 @@ services:
       timeout: 5s
       retries: 3
 
+  admin-web:
+    image: ${ADMIN_WEB_IMAGE:-ghcr.io/tonycc/wangjia-sh-admin-web:latest}
+    ports:
+      - "127.0.0.1:8080:80"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80/admin/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
   celery-worker:
-    build: ../../apps/api
+    image: ${API_IMAGE:-ghcr.io/tonycc/wangjia-sh-api:latest}
     depends_on:
       postgres:
         condition: service_healthy
@@ -97,7 +106,7 @@ services:
     restart: unless-stopped
 
   celery-beat:
-    build: ../../apps/api
+    image: ${API_IMAGE:-ghcr.io/tonycc/wangjia-sh-api:latest}
     depends_on:
       postgres:
         condition: service_healthy
