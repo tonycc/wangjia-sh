@@ -53,7 +53,7 @@
 
 ### Task 1: 新增模型配置表与迁移
 
-**状态:** 进行中
+**状态:** 已完成
 
 **Files:**
 - Create: `apps/api/app/domains/ai_models/__init__.py`
