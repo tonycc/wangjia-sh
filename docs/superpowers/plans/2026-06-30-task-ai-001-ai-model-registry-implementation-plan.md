@@ -53,7 +53,7 @@
 
 ### Task 1: 新增模型配置表与迁移
 
-**状态:** 已完成
+**状态:** 进行中
 
 **Files:**
 - Create: `apps/api/app/domains/ai_models/__init__.py`
@@ -706,6 +706,26 @@ Task 5 验证结果（2026-07-01）：
 - Ruff：改动文件以及 `app tests` 全域均输出 `All checks passed!`。
 - 后端全量：`661 passed, 2 warnings`；warning 为既有 HTTP 422 常量弃用提示与测试 JWT 密钥长度提示。
 - 清理：生产代码和测试中不再引用 `WanxiangImageRenderAdapter`、`TokenPlanImagesRenderAdapter`、`is_token_plan_base_url`、`wanxiang_images` 或 `token_plan_images`；旧模块和重复测试已删除。
+
+Task 5 质量修复要求（2026-07-01）：
+
+- 为 `safe_http` 增加仅依赖 `httpcore`/`httpx` 公共异常层级的映射 context manager；pool 请求、response stream 迭代/关闭、pool 关闭/退出均映射到最具体的 `httpx` 异常，`UnsafeOutboundUrlError` 保持原样。
+- 所有上游响应必须流式、有界读取：`MAX_PROVIDER_JSON_BYTES = 2 * 1024 * 1024`、`MAX_IMAGE_BYTES = 25 * 1024 * 1024`、`MAX_ERROR_BODY_BYTES = 4096`。读取前校验 `Content-Length`，随后逐块累计并在越界时立即中止、关闭 response；Ali 生成 JSON/图片和 OpenAI JSON 均受限。
+- 上游非 2xx 错误只暴露固定文本与 HTTP 状态，不拼接上游 body/message、URL 或 secret；网络异常转不含敏感上下文的通用 `AiRenderError`。
+- OpenAI 仅接受 2xx；200 坏 JSON、非法/空 base64 均转 `AiRenderError`，base64 使用 `validate=True`；Ali 同步收紧网络异常和流式解析，安全 URL 异常继续原样传播。
+- admin 万相生成探测捕获 `AiRenderError` 与 `UnsafeOutboundUrlError` 并返回脱敏结构化失败；私网 endpoint 不得造成 500 或回显完整 URL/secret。
+- Ali/OpenAI adapter 仅关闭自身创建的 client；worker pipeline 和 admin probe 在成功/异常路径 finally 关闭 renderer，fake renderer 通过可选 `close` 兼容。`RenderPipeline` 不负责关闭注入资源。
+- 先逐类新增测试并确认 RED，再改生产代码；修复后重新执行计划组、全部 integrations、admin/workers、ruff、后端全量、旧符号扫描和 diff-check。质量修复完成前 Step 5/6 保持未完成，Task 6 不启动。
+
+Task 5 质量修复结果（2026-07-01）：
+
+- RED：异常映射用例确认 `httpcore.ConnectError` 原样泄漏；限额常量缺失先出现 2 个预期导入错误，补常量后有限读取、脱敏、严格解析与 adapter 生命周期共 `10 failed, 1 passed`；worker 成功/异常 close 共 `2 failed`；admin 私网 endpoint 与 finally close 共 `2 failed`。
+- GREEN：`safe_http` 定向 `4 passed`；统一 Ali、factory、安全 transport 与 OpenAI 计划组 `48 passed`；全部 integrations `85 passed`；admin config 与 workers `37 passed, 1 warning`。
+- 限额与脱敏：provider JSON 上限 2 MiB、图片上限 25 MiB、错误摘要上限 4096 bytes；生产实现对非 2xx 完全不读取/回显上游 body，因此错误摘要上限未被消费。JSON 与图片均先检查 `Content-Length`，再逐块累计，越界立即失败并由 stream context 关闭 response。
+- 异常与解析：`httpcore` timeout/network/protocol/unsupported/proxy 异常在请求、stream 迭代/关闭、pool 关闭/退出边界映射为最具体 `httpx` 异常并保留 cause；`UnsafeOutboundUrlError` 不映射。Ali/OpenAI 网络错误转换为脱敏 `AiRenderError`；OpenAI 仅接受 2xx，坏 JSON、非法或空 base64 均拒绝。
+- 生命周期：admin probe 在成功/失败路径关闭自建 adapter；worker pipeline 在成功/异常路径关闭 renderer，且通过可选 `close` 兼容 fake。Ali/OpenAI adapter 不关闭注入 client，仅关闭自身创建的 client。
+- Ruff：`uv run ruff check app tests` 输出 `All checks passed!`。
+- 后端全量：`676 passed, 2 warnings`；warning 为既有 HTTP 422 常量弃用提示与测试 JWT 密钥长度提示。
 
 ---
 

@@ -2,14 +2,73 @@ import ipaddress
 import socket
 import ssl
 from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from types import TracebackType
 
 import httpcore
 import httpx
 
 from app.core.outbound_url import UnsafeOutboundUrlError
+from app.integrations.ai_render.base import AiRenderError
+
+MAX_PROVIDER_JSON_BYTES = 2 * 1024 * 1024
+MAX_IMAGE_BYTES = 25 * 1024 * 1024
+MAX_ERROR_BODY_BYTES = 4096
 
 Resolver = Callable[[str, int], list[str]]
+
+HTTPCORE_EXCEPTION_MAP: tuple[tuple[type[Exception], type[httpx.HTTPError]], ...] = (
+    (httpcore.ConnectTimeout, httpx.ConnectTimeout),
+    (httpcore.ReadTimeout, httpx.ReadTimeout),
+    (httpcore.WriteTimeout, httpx.WriteTimeout),
+    (httpcore.PoolTimeout, httpx.PoolTimeout),
+    (httpcore.ConnectError, httpx.ConnectError),
+    (httpcore.ReadError, httpx.ReadError),
+    (httpcore.WriteError, httpx.WriteError),
+    (httpcore.ProxyError, httpx.ProxyError),
+    (httpcore.LocalProtocolError, httpx.LocalProtocolError),
+    (httpcore.RemoteProtocolError, httpx.RemoteProtocolError),
+    (httpcore.UnsupportedProtocol, httpx.UnsupportedProtocol),
+    (httpcore.ProtocolError, httpx.ProtocolError),
+    (httpcore.TimeoutException, httpx.TimeoutException),
+    (httpcore.NetworkError, httpx.NetworkError),
+)
+
+
+@contextmanager
+def map_httpcore_exceptions() -> Iterator[None]:
+    try:
+        yield
+    except Exception as error:
+        for source_type, target_type in HTTPCORE_EXCEPTION_MAP:
+            if isinstance(error, source_type):
+                raise target_type(str(error)) from error
+        raise
+
+
+def read_limited_response(
+    response: httpx.Response,
+    *,
+    max_bytes: int,
+    label: str,
+) -> bytes:
+    content_length = response.headers.get("content-length")
+    if content_length is not None:
+        try:
+            declared_size = int(content_length)
+        except ValueError:
+            declared_size = None
+        if declared_size is not None and declared_size > max_bytes:
+            raise AiRenderError(f"{label} exceeds size limit")
+
+    chunks: list[bytes] = []
+    total = 0
+    for chunk in response.iter_bytes():
+        total += len(chunk)
+        if total > max_bytes:
+            raise AiRenderError(f"{label} exceeds size limit")
+        chunks.append(chunk)
+    return b"".join(chunks)
 
 
 def resolve_addresses(host: str, port: int) -> list[str]:
@@ -74,12 +133,14 @@ class _ResponseStream(httpx.SyncByteStream):
         self._stream = stream
 
     def __iter__(self) -> Iterator[bytes]:
-        yield from self._stream
+        with map_httpcore_exceptions():
+            yield from self._stream
 
     def close(self) -> None:
         close = getattr(self._stream, "close", None)
         if close is not None:
-            close()
+            with map_httpcore_exceptions():
+                close()
 
 
 class SafeHTTPTransport(httpx.BaseTransport):
@@ -92,7 +153,8 @@ class SafeHTTPTransport(httpx.BaseTransport):
         )
 
     def __enter__(self) -> "SafeHTTPTransport":
-        self._pool.__enter__()
+        with map_httpcore_exceptions():
+            self._pool.__enter__()
         return self
 
     def __exit__(
@@ -101,23 +163,25 @@ class SafeHTTPTransport(httpx.BaseTransport):
         exc_value: BaseException | None = None,
         traceback: TracebackType | None = None,
     ) -> None:
-        self._pool.__exit__(exc_type, exc_value, traceback)
+        with map_httpcore_exceptions():
+            self._pool.__exit__(exc_type, exc_value, traceback)
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
-        response = self._pool.handle_request(
-            httpcore.Request(
-                method=request.method,
-                url=httpcore.URL(
-                    scheme=request.url.raw_scheme,
-                    host=request.url.raw_host,
-                    port=request.url.port,
-                    target=request.url.raw_path,
-                ),
-                headers=request.headers.raw,
-                content=request.stream,
-                extensions=request.extensions,
+        with map_httpcore_exceptions():
+            response = self._pool.handle_request(
+                httpcore.Request(
+                    method=request.method,
+                    url=httpcore.URL(
+                        scheme=request.url.raw_scheme,
+                        host=request.url.raw_host,
+                        port=request.url.port,
+                        target=request.url.raw_path,
+                    ),
+                    headers=request.headers.raw,
+                    content=request.stream,
+                    extensions=request.extensions,
+                )
             )
-        )
         return httpx.Response(
             status_code=response.status,
             headers=response.headers,
@@ -126,7 +190,8 @@ class SafeHTTPTransport(httpx.BaseTransport):
         )
 
     def close(self) -> None:
-        self._pool.close()
+        with map_httpcore_exceptions():
+            self._pool.close()
 
 
 def build_safe_http_client(

@@ -277,6 +277,62 @@ def test_wanxiang_generation_probe_uses_real_render_adapter(
     }
 
 
+def test_wanxiang_generation_probe_rejects_private_endpoint_without_500_or_leak(
+    ctx: AdminConfigRouteContext,
+) -> None:
+    secret = "sk-private-endpoint-secret"
+    endpoint = "https://127.0.0.1/private-generation"
+    ctx.client.patch(
+        "/api/v1/admin/config/ai-providers",
+        json={
+            "ai_render_provider": "wanxiang",
+            "wanxiang_api_key": secret,
+            "wanxiang_endpoint": endpoint,
+            "wanxiang_model": "wan2.7-image-pro",
+        },
+    )
+
+    response = ctx.client.post("/api/v1/admin/config/ai-providers/test-generation")
+
+    assert response.status_code == 200
+    assert response.json()["success"] is False
+    assert secret not in response.text
+    assert endpoint not in response.text
+
+
+def test_wanxiang_generation_probe_closes_adapter_on_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.core.config import Settings
+    from app.domains.admin import router as admin_router
+
+    close_calls = 0
+
+    class FailingAdapter:
+        def __init__(self, **kwargs) -> None:
+            pass
+
+        def render_scene(self, request) -> None:
+            raise RuntimeError("boom")
+
+        def close(self) -> None:
+            nonlocal close_calls
+            close_calls += 1
+
+    monkeypatch.setattr(admin_router, "AliMultimodalRenderAdapter", FailingAdapter)
+
+    with pytest.raises(RuntimeError, match="boom"):
+        admin_router._probe_wanxiang_generation(
+            Settings(
+                ai_render_provider="wanxiang",
+                wanxiang_api_key="key",
+                wanxiang_endpoint="https://dashscope.example",
+            )
+        )
+
+    assert close_calls == 1
+
+
 def test_wechat_config_get_patch_and_masking(ctx: AdminConfigRouteContext) -> None:
     base = ctx.client.get("/api/v1/admin/config/wechat").json()
     assert base["app_secret_configured"] is False

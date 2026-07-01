@@ -567,6 +567,50 @@ def test_process_render_job_task_runs_pipeline_in_eager_mode(
     assert asset_count == 2
 
 
+@pytest.mark.parametrize("pipeline_fails", [False, True])
+def test_run_render_job_pipeline_closes_renderer_on_success_and_failure(
+    monkeypatch: pytest.MonkeyPatch,
+    pipeline_fails: bool,
+) -> None:
+    close_calls = 0
+
+    class ClosingRenderer:
+        def close(self) -> None:
+            nonlocal close_calls
+            close_calls += 1
+
+    class FakeSession:
+        def close(self) -> None:
+            pass
+
+    class FakePipeline:
+        def __init__(self, **kwargs) -> None:
+            pass
+
+        def run(self, job_id: str) -> None:
+            if pipeline_fails:
+                raise RuntimeError("pipeline failed")
+
+    renderer = ClosingRenderer()
+    monkeypatch.setattr(worker_tasks, "SessionLocal", FakeSession)
+    monkeypatch.setattr(worker_tasks, "get_effective_config", lambda session: Settings())
+    monkeypatch.setattr(worker_tasks, "build_ai_renderer", lambda settings: renderer)
+    monkeypatch.setattr(worker_tasks, "build_storage", lambda settings: object())
+    monkeypatch.setattr(worker_tasks, "build_quality_checker", lambda settings: object())
+    monkeypatch.setattr(worker_tasks, "RenderPipeline", FakePipeline)
+    monkeypatch.setattr(worker_tasks, "build_subscribe_message_client", lambda settings: None)
+    monkeypatch.setattr(worker_tasks, "record_worker_job", lambda status: None)
+    monkeypatch.setattr(worker_tasks, "log_event", lambda *args, **kwargs: None)
+
+    if pipeline_fails:
+        with pytest.raises(RuntimeError, match="pipeline failed"):
+            worker_tasks._run_render_job_pipeline("job-1", Settings())
+    else:
+        worker_tasks._run_render_job_pipeline("job-1", Settings())
+
+    assert close_calls == 1
+
+
 def test_process_render_job_sends_subscribe_message_when_job_succeeds(
     db_session: Session,
     user: db_models.User,

@@ -8,7 +8,20 @@ import pytest
 from app.core.config import Settings
 from app.integrations.ai_render.base import AiRenderError, AiRenderRequest
 from app.integrations.ai_render.openai_images import OpenAIImagesRenderAdapter
+from app.integrations.ai_render.safe_http import MAX_PROVIDER_JSON_BYTES
 from app.workers.tasks import build_ai_renderer
+
+
+class TrackingStream(httpx.SyncByteStream):
+    def __init__(self, chunks: list[bytes]) -> None:
+        self.chunks = chunks
+        self.closed = False
+
+    def __iter__(self):
+        yield from self.chunks
+
+    def close(self) -> None:
+        self.closed = True
 
 
 @pytest.fixture(autouse=True)
@@ -309,3 +322,152 @@ def test_openai_images_adapter_raises_render_error_when_image_data_is_missing() 
                 style_code="modern_minimal",
             )
         )
+
+
+def test_openai_adapter_rejects_provider_content_length_over_limit_and_closes() -> None:
+    stream = TrackingStream([b"not-read"])
+    adapter = OpenAIImagesRenderAdapter(
+        api_key="key",
+        client=httpx.Client(
+            base_url="https://api.openai.test/v1",
+            transport=httpx.MockTransport(
+                lambda request: httpx.Response(
+                    200,
+                    headers={"content-length": str(MAX_PROVIDER_JSON_BYTES + 1)},
+                    stream=stream,
+                )
+            ),
+        ),
+    )
+
+    with pytest.raises(AiRenderError, match="exceeds size limit"):
+        adapter.render_scene(
+            AiRenderRequest(
+                job_id="job",
+                scene_id="scene",
+                room_type="living_room",
+                style_code="modern",
+            )
+        )
+
+    assert stream.closed is True
+
+
+def test_openai_adapter_rejects_bad_json_and_invalid_base64() -> None:
+    responses = iter(
+        [
+            httpx.Response(200, content=b"not-json"),
+            httpx.Response(200, json={"data": [{"b64_json": "!!!!"}]}),
+        ]
+    )
+    adapter = OpenAIImagesRenderAdapter(
+        api_key="key",
+        client=httpx.Client(
+            base_url="https://api.openai.test/v1",
+            transport=httpx.MockTransport(lambda request: next(responses)),
+        ),
+    )
+    request = AiRenderRequest(
+        job_id="job",
+        scene_id="scene",
+        room_type="living_room",
+        style_code="modern",
+    )
+
+    with pytest.raises(AiRenderError, match="invalid JSON"):
+        adapter.render_scene(request)
+    with pytest.raises(AiRenderError, match="invalid image data"):
+        adapter.render_scene(request)
+
+
+def test_openai_adapter_rejects_redirect_and_redacts_error_body() -> None:
+    secret = "sk-sensitive-upstream-body"
+    adapter = OpenAIImagesRenderAdapter(
+        api_key="key",
+        client=httpx.Client(
+            base_url="https://api.openai.test/v1",
+            transport=httpx.MockTransport(
+                lambda request: httpx.Response(302, text=secret)
+            ),
+        ),
+    )
+
+    with pytest.raises(AiRenderError) as captured:
+        adapter.render_scene(
+            AiRenderRequest(
+                job_id="job",
+                scene_id="scene",
+                room_type="living_room",
+                style_code="modern",
+            )
+        )
+
+    assert "302" in str(captured.value)
+    assert secret not in str(captured.value)
+
+
+def test_openai_adapter_converts_network_error_without_leaking_url() -> None:
+    secret = "secret-query-value"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError(f"failed {request.url}?token={secret}", request=request)
+
+    adapter = OpenAIImagesRenderAdapter(
+        api_key="key",
+        client=httpx.Client(
+            base_url="https://api.openai.test/v1",
+            transport=httpx.MockTransport(handler),
+        ),
+    )
+
+    with pytest.raises(AiRenderError) as captured:
+        adapter.render_scene(
+            AiRenderRequest(
+                job_id="job",
+                scene_id="scene",
+                room_type="living_room",
+                style_code="modern",
+            )
+        )
+
+    assert secret not in str(captured.value)
+    assert "api.openai.test" not in str(captured.value)
+
+
+def test_openai_adapter_only_closes_owned_client(monkeypatch: pytest.MonkeyPatch) -> None:
+    owned_client = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200)))
+    owned_close_calls = 0
+    injected_close_calls = 0
+    original_owned_close = owned_client.close
+
+    def close_owned() -> None:
+        nonlocal owned_close_calls
+        owned_close_calls += 1
+        original_owned_close()
+
+    monkeypatch.setattr(owned_client, "close", close_owned)
+    monkeypatch.setattr(
+        "app.integrations.ai_render.openai_images.build_safe_http_client",
+        lambda **kwargs: owned_client,
+    )
+    owned = OpenAIImagesRenderAdapter(api_key="key")
+    injected_client = httpx.Client(
+        transport=httpx.MockTransport(lambda request: httpx.Response(200))
+    )
+    original_injected_close = injected_client.close
+
+    def close_injected() -> None:
+        nonlocal injected_close_calls
+        injected_close_calls += 1
+        original_injected_close()
+
+    monkeypatch.setattr(injected_client, "close", close_injected)
+    injected = OpenAIImagesRenderAdapter(api_key="key", client=injected_client)
+
+    owned.close()
+    injected.close()
+
+    assert owned_close_calls == 1
+    assert injected_close_calls == 0
+    injected_client.close = original_injected_close
+    injected_client.close()

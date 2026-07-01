@@ -1,10 +1,11 @@
 import ssl
 
 import httpcore
+import httpx
 import pytest
 
 from app.core.outbound_url import UnsafeOutboundUrlError
-from app.integrations.ai_render.safe_http import SafeNetworkBackend
+from app.integrations.ai_render.safe_http import SafeHTTPTransport, SafeNetworkBackend
 
 
 class RecordingStream(httpcore.NetworkStream):
@@ -58,6 +59,18 @@ class RecordingConnector(httpcore.NetworkBackend):
         raise AssertionError("Unix sockets are not allowed")
 
 
+class FailingConnector(RecordingConnector):
+    def connect_tcp(
+        self,
+        host: str,
+        port: int,
+        timeout: float | None = None,
+        local_address: str | None = None,
+        socket_options=None,
+    ) -> httpcore.NetworkStream:
+        raise httpcore.ConnectError("connector failed")
+
+
 def test_safe_backend_rejects_rebinding_to_private_ip_without_connecting() -> None:
     connector = RecordingConnector()
     backend = SafeNetworkBackend(
@@ -98,3 +111,16 @@ def test_httpcore_pool_preserves_host_header_and_tls_sni() -> None:
     assert connector.hosts == ["8.8.8.8"]
     assert connector.stream.server_hostname == "model.example"
     assert b"Host: model.example" in b"".join(connector.stream.writes)
+
+
+def test_safe_transport_maps_httpcore_connect_error_to_httpx_error() -> None:
+    backend = SafeNetworkBackend(
+        resolver=lambda host, port: ["8.8.8.8"],
+        connector=FailingConnector(),
+    )
+    client = httpx.Client(transport=SafeHTTPTransport(network_backend=backend))
+
+    with pytest.raises(httpx.ConnectError) as captured:
+        client.get("https://model.example/generation")
+
+    assert isinstance(captured.value.__cause__, httpcore.ConnectError)

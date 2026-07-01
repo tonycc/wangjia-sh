@@ -8,6 +8,19 @@ import pytest
 from app.core.outbound_url import UnsafeOutboundUrlError
 from app.integrations.ai_render.ali_multimodal import AliMultimodalRenderAdapter
 from app.integrations.ai_render.base import AiRenderError, AiRenderRequest
+from app.integrations.ai_render.safe_http import MAX_IMAGE_BYTES, MAX_PROVIDER_JSON_BYTES
+
+
+class TrackingStream(httpx.SyncByteStream):
+    def __init__(self, chunks: list[bytes]) -> None:
+        self.chunks = chunks
+        self.closed = False
+
+    def __iter__(self):
+        yield from self.chunks
+
+    def close(self) -> None:
+        self.closed = True
 
 
 @pytest.fixture(autouse=True)
@@ -240,3 +253,112 @@ def test_ali_adapter_uses_fallback_prompt_size_and_scene_request_id() -> None:
     assert "1. Keep the door 2. Preserve the window" in prompt
     assert (result.width, result.height) == (2048, 1024)
     assert result.provider_request_id == "scene-1"
+
+
+def test_ali_adapter_rejects_image_content_length_over_limit_and_closes() -> None:
+    image_stream = TrackingStream([b"not-read"])
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            return httpx.Response(200, json=_success_payload())
+        return httpx.Response(
+            200,
+            headers={
+                "content-type": "image/png",
+                "content-length": str(MAX_IMAGE_BYTES + 1),
+            },
+            stream=image_stream,
+        )
+
+    with pytest.raises(AiRenderError, match="exceeds size limit"):
+        _adapter(handler).render_scene(_request())
+
+    assert image_stream.closed is True
+
+
+def test_ali_adapter_rejects_chunked_provider_json_over_limit_and_closes() -> None:
+    json_stream = TrackingStream([b"x" * MAX_PROVIDER_JSON_BYTES, b"x"])
+    adapter = _adapter(lambda request: httpx.Response(200, stream=json_stream))
+
+    with pytest.raises(AiRenderError, match="exceeds size limit"):
+        adapter.render_scene(_request())
+
+    assert json_stream.closed is True
+
+
+def test_ali_adapter_redacts_upstream_error_body() -> None:
+    secret = "sk-sensitive-upstream-body"
+    adapter = _adapter(lambda request: httpx.Response(401, text=secret))
+
+    with pytest.raises(AiRenderError) as captured:
+        adapter.render_scene(_request())
+
+    assert "401" in str(captured.value)
+    assert secret not in str(captured.value)
+
+
+def test_ali_adapter_converts_network_error_without_leaking_url() -> None:
+    secret = "secret-query-value"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError(f"failed {request.url}?token={secret}", request=request)
+
+    adapter = _adapter(handler)
+
+    with pytest.raises(AiRenderError) as captured:
+        adapter.render_scene(_request())
+
+    assert secret not in str(captured.value)
+    assert "model.example" not in str(captured.value)
+
+
+def test_ali_adapter_only_closes_owned_client(monkeypatch: pytest.MonkeyPatch) -> None:
+    owned_client = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200)))
+    owned_close_calls = 0
+    injected_close_calls = 0
+    original_owned_close = owned_client.close
+
+    def close_owned() -> None:
+        nonlocal owned_close_calls
+        owned_close_calls += 1
+        original_owned_close()
+
+    monkeypatch.setattr(owned_client, "close", close_owned)
+    monkeypatch.setattr(
+        "app.integrations.ai_render.ali_multimodal.build_safe_http_client",
+        lambda **kwargs: owned_client,
+    )
+    owned = AliMultimodalRenderAdapter(
+        api_key="key",
+        endpoint_url="https://model.example/generation",
+        model="model",
+        size="1K",
+        timeout_seconds=1,
+    )
+    injected_client = httpx.Client(
+        transport=httpx.MockTransport(lambda request: httpx.Response(200))
+    )
+    original_injected_close = injected_client.close
+
+    def close_injected() -> None:
+        nonlocal injected_close_calls
+        injected_close_calls += 1
+        original_injected_close()
+
+    monkeypatch.setattr(injected_client, "close", close_injected)
+    injected = AliMultimodalRenderAdapter(
+        api_key="key",
+        endpoint_url="https://model.example/generation",
+        model="model",
+        size="1K",
+        timeout_seconds=1,
+        client=injected_client,
+    )
+
+    owned.close()
+    injected.close()
+
+    assert owned_close_calls == 1
+    assert injected_close_calls == 0
+    injected_client.close = original_injected_close
+    injected_client.close()

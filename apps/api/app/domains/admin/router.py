@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core import secret_crypto
 from app.core.config import Settings, get_settings
+from app.core.outbound_url import UnsafeOutboundUrlError
 from app.core.runtime_config import MANAGED_CONFIG, get_effective_config, invalidate_cache
 from app.core.storage import build_storage
 from app.db import models as db_models
@@ -722,12 +723,14 @@ def _probe_wanxiang_generation(cfg: Settings) -> ProviderConnectionTestResult:
                 prompt="生成一张简洁的室内空间测试图",
             )
         )
-    except AiRenderError as error:
+    except (AiRenderError, UnsafeOutboundUrlError):
         return ProviderConnectionTestResult(
             provider="wanxiang",
             success=False,
-            message=f"实际生成失败：{error}",
+            message="实际生成失败：AI 渲染请求失败",
         )
+    finally:
+        adapter.close()
 
     return ProviderConnectionTestResult(
         provider="wanxiang",

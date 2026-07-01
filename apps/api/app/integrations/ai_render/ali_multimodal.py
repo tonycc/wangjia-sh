@@ -1,11 +1,17 @@
 import base64
+import json
 from typing import Any
 
 import httpx
 
 from app.core.outbound_url import validate_public_https_url
 from app.integrations.ai_render.base import AiRenderError, AiRenderRequest, AiRenderResult
-from app.integrations.ai_render.safe_http import build_safe_http_client
+from app.integrations.ai_render.safe_http import (
+    MAX_IMAGE_BYTES,
+    MAX_PROVIDER_JSON_BYTES,
+    build_safe_http_client,
+    read_limited_response,
+)
 
 ROOM_LABELS = {
     "living_room": "living room",
@@ -28,26 +34,36 @@ class AliMultimodalRenderAdapter:
         self.endpoint_url = endpoint_url
         self.model = model
         self.size = size.replace("x", "*")
+        self._owns_client = client is None
         self.client = client or build_safe_http_client(timeout_seconds=timeout_seconds)
 
     def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
         endpoint_url = validate_public_https_url(self.endpoint_url)
-        response = self.client.post(
-            endpoint_url,
-            headers={
-                "Authorization": f"Bearer {self.api_key}",
-                "Content-Type": "application/json",
-            },
-            json=self._request_payload(request),
-        )
-        if not 200 <= response.status_code < 300:
-            raise AiRenderError(
-                "Alibaba multimodal generation failed with status "
-                f"{response.status_code}: {self._error_message(response)}"
-            )
+        try:
+            with self.client.stream(
+                "POST",
+                endpoint_url,
+                headers={
+                    "Authorization": f"Bearer {self.api_key}",
+                    "Content-Type": "application/json",
+                },
+                json=self._request_payload(request),
+            ) as response:
+                if not 200 <= response.status_code < 300:
+                    raise AiRenderError(
+                        "Alibaba multimodal generation failed with status "
+                        f"{response.status_code}"
+                    )
+                response_bytes = read_limited_response(
+                    response,
+                    max_bytes=MAX_PROVIDER_JSON_BYTES,
+                    label="Alibaba multimodal generation response",
+                )
+        except httpx.HTTPError as error:
+            raise AiRenderError("Alibaba multimodal generation request failed") from error
 
         try:
-            payload = response.json()
+            payload = json.loads(response_bytes)
         except ValueError as error:
             raise AiRenderError("Alibaba multimodal generation returned invalid JSON") from error
         if not isinstance(payload, dict):
@@ -89,17 +105,32 @@ class AliMultimodalRenderAdapter:
 
     def _download(self, image_url: str) -> tuple[bytes, str]:
         safe_url = validate_public_https_url(image_url)
-        response = self.client.get(safe_url)
-        if not 200 <= response.status_code < 300:
-            raise AiRenderError(
-                f"Alibaba multimodal image download failed with status {response.status_code}"
-            )
-        if not response.content:
+        try:
+            with self.client.stream("GET", safe_url) as response:
+                if not 200 <= response.status_code < 300:
+                    raise AiRenderError(
+                        "Alibaba multimodal image download failed with status "
+                        f"{response.status_code}"
+                    )
+                mime_type = response.headers.get("content-type", "").split(";", maxsplit=1)[0]
+                if not mime_type.startswith("image/"):
+                    raise AiRenderError(
+                        "Alibaba multimodal image download returned non-image content"
+                    )
+                image_bytes = read_limited_response(
+                    response,
+                    max_bytes=MAX_IMAGE_BYTES,
+                    label="Alibaba multimodal image download",
+                )
+        except httpx.HTTPError as error:
+            raise AiRenderError("Alibaba multimodal image download request failed") from error
+        if not image_bytes:
             raise AiRenderError("Alibaba multimodal image download returned empty content")
-        mime_type = response.headers.get("content-type", "").split(";", maxsplit=1)[0]
-        if not mime_type.startswith("image/"):
-            raise AiRenderError("Alibaba multimodal image download returned non-image content")
-        return response.content, mime_type
+        return image_bytes, mime_type
+
+    def close(self) -> None:
+        if self._owns_client:
+            self.client.close()
 
     def _dimensions(self, payload: dict[str, Any]) -> tuple[int, int]:
         usage = payload.get("usage")
@@ -178,14 +209,3 @@ class AliMultimodalRenderAdapter:
             )
             prompt = f"{prompt} Floor-plan constraints: {constraints}"
         return prompt
-
-    def _error_message(self, response: httpx.Response) -> str:
-        try:
-            payload = response.json()
-        except ValueError:
-            return response.text
-        if isinstance(payload, dict):
-            message = payload.get("message")
-            if isinstance(message, str):
-                return message
-        return str(payload)

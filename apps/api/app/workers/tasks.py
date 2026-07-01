@@ -79,12 +79,14 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
     db_session = SessionLocal()
     cfg = get_effective_config(db_session)
     started_at = perf_counter()
+    renderer: AiRenderAdapter | None = None
     with trace_context(f"worker-{job_id}"):
         try:
             log_event("worker.render_job.start", render_job_id=job_id)
+            renderer = build_ai_renderer(cfg)
             RenderPipeline(
                 db_session=db_session,
-                renderer=build_ai_renderer(cfg),
+                renderer=renderer,
                 storage=build_storage(settings),
                 quality_checker=build_quality_checker(settings),
             ).run(job_id)
@@ -129,7 +131,12 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
             )
             raise
         finally:
-            db_session.close()
+            try:
+                close_renderer = getattr(renderer, "close", None)
+                if callable(close_renderer):
+                    close_renderer()
+            finally:
+                db_session.close()
 
 
 @celery_app.task(queue="default")
