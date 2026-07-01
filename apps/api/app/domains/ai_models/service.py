@@ -43,6 +43,7 @@ CONNECTION_FIELDS = {
 NAME_UNIQUE_CONSTRAINT = "uq_ai_model_configs_tenant_name"
 DEFAULT_UNIQUE_CONSTRAINT = "uq_ai_model_configs_tenant_default"
 
+
 logger = logging.getLogger(__name__)
 
 

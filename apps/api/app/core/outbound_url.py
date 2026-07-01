@@ -2,12 +2,16 @@ import ipaddress
 import socket
 from urllib.parse import urlsplit, urlunsplit
 
+from app.core.config import get_settings
+
 
 class UnsafeOutboundUrlError(ValueError):
     pass
 
 
-def validate_public_https_url(url: str) -> str:
+def validate_public_https_url(url: str, *, allow_private_ips: bool | None = None) -> str:
+    if allow_private_ips is None:
+        allow_private_ips = get_settings().environment == "local"
     try:
         parsed = urlsplit(url.strip())
         hostname = parsed.hostname
@@ -38,12 +42,13 @@ def validate_public_https_url(url: str) -> str:
     if not addresses:
         raise UnsafeOutboundUrlError("请求地址域名未解析到任何 IP 地址")
 
-    for entry in addresses:
-        try:
-            address = ipaddress.ip_address(entry[4][0])
-        except ValueError as error:
-            raise UnsafeOutboundUrlError("请求地址解析结果不是有效 IP 地址") from error
-        if not address.is_global:
-            raise UnsafeOutboundUrlError("请求地址不能解析到内网或保留地址")
+    if not allow_private_ips:
+        for entry in addresses:
+            try:
+                address = ipaddress.ip_address(entry[4][0])
+            except ValueError as error:
+                raise UnsafeOutboundUrlError("请求地址解析结果不是有效 IP 地址") from error
+            if not address.is_global:
+                raise UnsafeOutboundUrlError("请求地址不能解析到内网或保留地址")
 
     return urlunsplit(parsed._replace(path=parsed.path.rstrip("/")))

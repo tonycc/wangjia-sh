@@ -287,7 +287,11 @@ class KujialeCommunity(TimestampMixin, Base):
     region_id: Mapped[int | None] = mapped_column(Integer)
     region_name: Mapped[str | None] = mapped_column(String(64))
 
-    floorplans: Mapped[list["KujialeFloorplan"]] = relationship(back_populates="community")
+    floorplans: Mapped[list["KujialeFloorplan"]] = relationship(
+        "KujialeFloorplan",
+        primaryjoin="foreign(KujialeFloorplan.community_id) == KujialeCommunity.community_id",
+        back_populates="community",
+    )
 
 
 class KujialeFloorplan(TimestampMixin, Base):
@@ -298,9 +302,7 @@ class KujialeFloorplan(TimestampMixin, Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     plan_id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
-    community_id: Mapped[str | None] = mapped_column(
-        ForeignKey("kujiale_communities.community_id"),
-    )
+    community_id: Mapped[str | None] = mapped_column(String(64))
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     area_square_meters: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     room_summary: Mapped[str] = mapped_column(String(64), nullable=False, default="")
@@ -309,7 +311,11 @@ class KujialeFloorplan(TimestampMixin, Base):
     city: Mapped[str | None] = mapped_column(String(64))
     design_id: Mapped[str | None] = mapped_column(String(64))
 
-    community: Mapped[KujialeCommunity | None] = relationship(back_populates="floorplans")
+    community: Mapped[KujialeCommunity | None] = relationship(
+        "KujialeCommunity",
+        primaryjoin="foreign(KujialeFloorplan.community_id) == KujialeCommunity.community_id",
+        back_populates="floorplans",
+    )
     structure: Mapped["KujialeStructure | None"] = relationship(back_populates="floorplan")
 
 

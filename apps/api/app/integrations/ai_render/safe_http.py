@@ -8,6 +8,7 @@ from types import TracebackType
 import httpcore
 import httpx
 
+from app.core.config import get_settings
 from app.core.outbound_url import UnsafeOutboundUrlError
 from app.integrations.ai_render.base import AiRenderError
 
@@ -87,9 +88,13 @@ class SafeNetworkBackend(httpcore.NetworkBackend):
         *,
         resolver: Resolver = resolve_addresses,
         connector: httpcore.NetworkBackend | None = None,
+        allow_private_ips: bool | None = None,
     ) -> None:
         self._resolver = resolver
         self._connector = connector or httpcore.SyncBackend()
+        if allow_private_ips is None:
+            allow_private_ips = get_settings().environment == "local"
+        self._allow_private_ips = allow_private_ips
 
     def connect_tcp(
         self,
@@ -103,13 +108,14 @@ class SafeNetworkBackend(httpcore.NetworkBackend):
         if not addresses:
             raise UnsafeOutboundUrlError("请求地址域名未解析到任何 IP 地址")
 
-        for value in addresses:
-            try:
-                address = ipaddress.ip_address(value)
-            except ValueError as error:
-                raise UnsafeOutboundUrlError("请求地址解析结果不是有效 IP 地址") from error
-            if not address.is_global:
-                raise UnsafeOutboundUrlError("请求地址不能解析到内网或保留地址")
+        if not self._allow_private_ips:
+            for value in addresses:
+                try:
+                    address = ipaddress.ip_address(value)
+                except ValueError as error:
+                    raise UnsafeOutboundUrlError("请求地址解析结果不是有效 IP 地址") from error
+                if not address.is_global:
+                    raise UnsafeOutboundUrlError("请求地址不能解析到内网或保留地址")
 
         return self._connector.connect_tcp(
             addresses[0],
