@@ -132,6 +132,7 @@ const emit = defineEmits<{
 
 const draft = ref<AiModelFormState>(emptyAiModelForm());
 const presetCode = ref<AiModelPreset["code"]>("custom");
+const isInitializing = ref(false);
 
 const title = computed(() => (props.mode === "create" ? "添加模型" : "编辑模型"));
 
@@ -145,6 +146,7 @@ function cloneDraft(): AiModelFormState {
 watch(
   () => [props.form, props.modelValue] as const,
   () => {
+    isInitializing.value = true;
     draft.value = {
       ...props.form,
       parameters: { ...props.form.parameters },
@@ -155,6 +157,10 @@ watch(
 );
 
 watch(presetCode, (code) => {
+  if (isInitializing.value) {
+    isInitializing.value = false;
+    return;
+  }
   const preset = props.presets.find((item) => item.code === code);
   if (!preset) return;
   draft.value = applyPreset(draft.value, preset);
