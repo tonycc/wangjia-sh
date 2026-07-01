@@ -59,8 +59,8 @@ class AliMultimodalRenderAdapter:
                     max_bytes=MAX_PROVIDER_JSON_BYTES,
                     label="Alibaba multimodal generation response",
                 )
-        except httpx.HTTPError as error:
-            raise AiRenderError("Alibaba multimodal generation request failed") from error
+        except httpx.HTTPError:
+            raise AiRenderError("Alibaba multimodal generation request failed") from None
 
         try:
             payload = json.loads(response_bytes)
@@ -122,8 +122,8 @@ class AliMultimodalRenderAdapter:
                     max_bytes=MAX_IMAGE_BYTES,
                     label="Alibaba multimodal image download",
                 )
-        except httpx.HTTPError as error:
-            raise AiRenderError("Alibaba multimodal image download request failed") from error
+        except httpx.HTTPError:
+            raise AiRenderError("Alibaba multimodal image download request failed") from None
         if not image_bytes:
             raise AiRenderError("Alibaba multimodal image download returned empty content")
         return image_bytes, mime_type

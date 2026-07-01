@@ -63,8 +63,8 @@ class OpenAIImagesRenderAdapter:
                     max_bytes=MAX_PROVIDER_JSON_BYTES,
                     label="OpenAI image generation response",
                 )
-        except httpx.HTTPError as error:
-            raise AiRenderError("OpenAI image generation request failed") from error
+        except httpx.HTTPError:
+            raise AiRenderError("OpenAI image generation request failed") from None
 
         try:
             payload = json.loads(response_bytes)

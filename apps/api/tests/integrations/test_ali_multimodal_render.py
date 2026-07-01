@@ -1,6 +1,7 @@
 import base64
 import json
 import socket
+import traceback
 
 import httpx
 import pytest
@@ -308,8 +309,34 @@ def test_ali_adapter_converts_network_error_without_leaking_url() -> None:
     with pytest.raises(AiRenderError) as captured:
         adapter.render_scene(_request())
 
+    formatted = "".join(traceback.format_exception(captured.value))
+    assert captured.value.__cause__ is None
+    assert captured.value.__suppress_context__ is True
     assert secret not in str(captured.value)
     assert "model.example" not in str(captured.value)
+    assert secret not in formatted
+
+
+def test_ali_download_suppresses_sensitive_network_exception_chain() -> None:
+    secret = "secret-query-value"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            return httpx.Response(200, json=_success_payload())
+        raise httpx.ReadError(
+            f"failed https://assets.example/image.png?token={secret}",
+            request=request,
+        )
+
+    adapter = _adapter(handler)
+
+    with pytest.raises(AiRenderError) as captured:
+        adapter.render_scene(_request())
+
+    formatted = "".join(traceback.format_exception(captured.value))
+    assert captured.value.__cause__ is None
+    assert captured.value.__suppress_context__ is True
+    assert secret not in formatted
 
 
 def test_ali_adapter_only_closes_owned_client(monkeypatch: pytest.MonkeyPatch) -> None:

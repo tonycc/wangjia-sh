@@ -727,6 +727,20 @@ Task 5 质量修复结果（2026-07-01）：
 - Ruff：`uv run ruff check app tests` 输出 `All checks passed!`。
 - 后端全量：`676 passed, 2 warnings`；warning 为既有 HTTP 422 常量弃用提示与测试 JWT 密钥长度提示。
 
+Task 5 异常链脱敏要求（2026-07-01）：
+
+- adapter 边界把 `httpx.HTTPError` 转为通用 `AiRenderError` 时必须切断异常链；`AiRenderError.__cause__` 为 `None`、context 被抑制，格式化 traceback 不得包含上游异常中的签名 URL、query secret 或响应细节。
+- 分别以 OpenAI generation、Ali generation、Ali download 的 `ConnectError`/`ReadError` 覆盖该约束，先确认现有 `raise ... from error` RED，再使用 `raise AiRenderError(...) from None` 或等价实现修复。
+- `safe_http` 内部从 `httpcore` 到 `httpx` 的公共异常映射可继续保留 cause，最终必须由 adapter 边界切断；`UnsafeOutboundUrlError` 继续原样传播。
+- 质量修复完成前 Task 5 保持进行中、Step 5/6 保持未完成；Task 6 不启动。
+
+Task 5 异常链脱敏结果（2026-07-01）：
+
+- RED：OpenAI generation、Ali generation、Ali download 三条用例均确认 `AiRenderError.__cause__` 指向带 `token=secret-query-value` 的 `httpx` 异常，格式化 traceback 可包含敏感 URL。
+- GREEN：三处 adapter 网络异常边界改为 `raise AiRenderError(generic) from None`；三条脱敏定向用例 `3 passed`，确认 `__cause__ is None`、context 被抑制且 traceback 不含 secret。
+- 回归：计划 renderer 组 `49 passed`；全部 integrations `86 passed`；admin config 与 workers `37 passed, 1 warning`；后端全量 `677 passed, 2 warnings`。
+- Ruff、旧符号扫描与 diff-check 通过；`safe_http` 内部 cause 保留、`UnsafeOutboundUrlError` 原样传播、full URL/control maps 与 client 生命周期语义均未改变。
+
 ---
 
 ### Task 6: 实现连接测试、实际生成测试与管理 API

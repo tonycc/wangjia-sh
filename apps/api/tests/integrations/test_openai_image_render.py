@@ -1,6 +1,7 @@
 import base64
 import json
 import socket
+import traceback
 
 import httpx
 import pytest
@@ -430,8 +431,12 @@ def test_openai_adapter_converts_network_error_without_leaking_url() -> None:
             )
         )
 
+    formatted = "".join(traceback.format_exception(captured.value))
+    assert captured.value.__cause__ is None
+    assert captured.value.__suppress_context__ is True
     assert secret not in str(captured.value)
     assert "api.openai.test" not in str(captured.value)
+    assert secret not in formatted
 
 
 def test_openai_adapter_only_closes_owned_client(monkeypatch: pytest.MonkeyPatch) -> None:
