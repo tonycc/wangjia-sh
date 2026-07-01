@@ -1,4 +1,4 @@
-from functools import lru_cache
+import time
 from typing import Literal
 
 from pydantic import model_validator
@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     object_storage_endpoint_url: str | None = None
     object_storage_public_base_url: str | None = None
     object_storage_region: str = "us-east-1"
+    public_api_base_url: str | None = None  # 用于构造 storage 代理 URL 回退
     object_storage_access_key_id: str | None = None
     object_storage_secret_access_key: str | None = None
     kujiale_mode: Literal["mock", "real"] = "mock"
@@ -61,6 +62,23 @@ class Settings(BaseSettings):
         return self
 
 
-@lru_cache
+_settings_cache: tuple[float, Settings] | None = None
+_SETTINGS_CACHE_TTL = 5.0  # seconds — short enough to pick up .env changes quickly
+
+
 def get_settings() -> Settings:
-    return Settings()
+    global _settings_cache
+    now = time.monotonic()
+    if _settings_cache is not None and now - _settings_cache[0] < _SETTINGS_CACHE_TTL:
+        return _settings_cache[1]
+    s = Settings()
+    _settings_cache = (now, s)
+    return s
+
+
+def _clear_settings_cache() -> None:
+    global _settings_cache
+    _settings_cache = None
+
+
+get_settings.cache_clear = _clear_settings_cache  # type: ignore[attr-defined]

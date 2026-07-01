@@ -4,11 +4,14 @@ from time import perf_counter
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.requests import Request
-from starlette.responses import Response
+import anyio
+import httpx
+from starlette.responses import Response, StreamingResponse
 
 from app.core.config import get_settings
 from app.core.logging import bind_trace_id, log_event, new_trace_id, reset_trace_id
 from app.core.metrics import get_metrics_snapshot, record_http_request
+from app.core.storage import normalize_storage_path, StoragePathError
 from app.db.session import SessionLocal
 from app.domains.admin.router import router as admin_router
 from app.domains.ai_models.router import router as ai_models_router
@@ -83,6 +86,58 @@ def create_app() -> FastAPI:
     @app.get("/internal/metrics")
     def internal_metrics() -> dict:
         return get_metrics_snapshot()
+
+    async def _build_storage_proxy(path: str):
+        """Proxy a storage path through to the configured S3/MinIO backend."""
+        try:
+            safe_path = normalize_storage_path(path.lstrip("/"))
+        except StoragePathError:
+            return Response(status_code=404)
+
+        minio_url = (
+            f"{settings.object_storage_endpoint_url}"
+            f"/{settings.object_storage_bucket}"
+            f"/{safe_path}"
+        )
+
+        def _fetch():
+            client = httpx.Client(timeout=30)
+            resp = client.send(client.build_request("GET", minio_url), stream=True)
+            return resp
+
+        try:
+            upstream = await anyio.to_thread.run_sync(_fetch)
+        except httpx.RequestError:
+            return Response(status_code=502)
+
+        if upstream.status_code == 404:
+            upstream.close()
+            return Response(status_code=404)
+
+        async def _stream():
+            try:
+                for chunk in upstream.iter_bytes(chunk_size=65536):
+                    yield chunk
+            finally:
+                upstream.close()
+
+        return StreamingResponse(
+            _stream(),
+            status_code=upstream.status_code,
+            headers={
+                "Content-Type": upstream.headers.get("Content-Type", "application/octet-stream"),
+                "Cache-Control": "public, max-age=86400",
+            },
+            media_type=upstream.headers.get("Content-Type"),
+        )
+
+    @app.get("/storage/{path:path}")
+    async def storage_proxy(path: str):
+        return await _build_storage_proxy(path)
+
+    @app.get("/api/v1/storage/{path:path}")
+    async def storage_proxy_v1(path: str):
+        return await _build_storage_proxy(path)
 
     app.include_router(identity_router)
     app.include_router(users_router)

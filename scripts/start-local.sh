@@ -124,6 +124,14 @@ parse_args() {
 }
 
 configure_mode() {
+  # Source .env first so its values take precedence over script defaults.
+  if [ -f "$API_ENV_FILE" ]; then
+    set -a
+    # shellcheck source=/dev/null
+    . "$API_ENV_FILE"
+    set +a
+  fi
+
   export AI_INTERIOR_DATABASE_URL="${AI_INTERIOR_DATABASE_URL:-postgresql+psycopg://ai_interior:ai_interior@localhost:15432/ai_interior}"
   export AI_INTERIOR_REDIS_URL="${AI_INTERIOR_REDIS_URL:-redis://localhost:6379/0}"
   export AI_INTERIOR_RENDER_JOB_QUEUE_BACKEND="${AI_INTERIOR_RENDER_JOB_QUEUE_BACKEND:-celery}"

@@ -74,6 +74,9 @@ OBJECT_STORAGE_BUCKET=ai-interior-prod
 OBJECT_STORAGE_PUBLIC_BASE_URL=https://${DOMAIN}/assets
 OBJECT_STORAGE_REGION=us-east-1
 
+# ── API public URL (用于 storage 代理回退) ──────────────────
+PUBLIC_API_BASE_URL=https://${DOMAIN}
+
 # ── Security ──────────────────────────────────────────────
 JWT_SECRET_KEY=${JWT_SECRET}
 PHONE_HASH_SECRET=${PHONE_SECRET}

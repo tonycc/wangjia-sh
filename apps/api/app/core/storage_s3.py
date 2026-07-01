@@ -1,7 +1,40 @@
 import json
+import ipaddress
+import logging
 from typing import Any
+from urllib.parse import urlparse
 
 from app.core.storage import StorageObject, normalize_storage_path
+
+logger = logging.getLogger(__name__)
+
+# RFC 1918 / RFC 6598 / loopback / link-local blocks
+_LOOPBACK_NETS = (
+    ipaddress.ip_network("127.0.0.0/8"),
+    ipaddress.ip_network("::1/128"),
+)
+_PRIVATE_IPV4_NETS = (
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+    ipaddress.ip_network("100.64.0.0/10"),  # CGNAT
+)
+_LINK_LOCAL_NETS = (
+    ipaddress.ip_network("169.254.0.0/16"),
+    ipaddress.ip_network("fe80::/10"),
+)
+
+
+def _hostname_is_internal(hostname: str) -> bool:
+    """Return True if *hostname* is a loopback, link-local, or private-network address."""
+    try:
+        addr = ipaddress.ip_address(hostname)
+    except ValueError:
+        return False  # not an IP literal — assume it's a public DNS name
+    for net in _LOOPBACK_NETS + _LINK_LOCAL_NETS + _PRIVATE_IPV4_NETS:
+        if addr in net:
+            return True
+    return False
 
 
 class S3Storage:
@@ -14,8 +47,12 @@ class S3Storage:
         access_key_id: str | None,
         secret_access_key: str | None,
         client: Any | None = None,
+        api_public_base_url: str | None = None,
+        environment: str = "local",
     ) -> None:
         self.bucket = bucket
+        self.environment = environment
+        self.api_public_base_url = api_public_base_url.rstrip("/") if api_public_base_url else None
         self.public_base_url = public_base_url.rstrip("/") if public_base_url else None
         self.client = client or self._create_client(
             access_key_id=access_key_id,
@@ -75,6 +112,25 @@ class S3Storage:
         )
 
     def _object_url(self, path: str) -> str:
+        # Tier 1: dedicated public base URL (e.g. CDN / nginx → MinIO direct)
         if self.public_base_url:
-            return f"{self.public_base_url}/{path}"
+            parsed = urlparse(self.public_base_url)
+            if self.environment == "production" and _hostname_is_internal(parsed.hostname or ""):
+                logger.warning(
+                    "object_storage_public_base_url %r resolves to an internal IP; "
+                    "falling back to api_public_base_url",
+                    self.public_base_url,
+                )
+            else:
+                return f"{self.public_base_url}/{path}"
+
+        # Tier 2: API storage proxy — /storage/{path} on the API server
+        if self.api_public_base_url:
+            return f"{self.api_public_base_url}/storage/{path}"
+
+        # Tier 3: last resort — s3:// URI (not HTTP-accessible; frontend filters these out)
+        logger.warning(
+            "No public_base_url or api_public_base_url configured; "
+            "returning s3:// URI which is not HTTP-accessible"
+        )
         return f"s3://{self.bucket}/{path}"
