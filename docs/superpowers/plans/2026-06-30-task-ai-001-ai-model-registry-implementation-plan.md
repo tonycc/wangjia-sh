@@ -8,7 +8,7 @@
 
 **Tech Stack:** FastAPI、SQLAlchemy 2、Alembic、Pydantic、httpx、pytest、Vue 3、TypeScript、Element Plus、Vitest、OpenAPI TypeScript
 
-**状态:** 进行中
+**状态:** 已完成
 
 **设计规格:** [AI 模型配置中心设计](../specs/2026-06-30-ai-model-registry-design.md)
 
@@ -566,19 +566,29 @@ git commit -m "Implement AI model registry service"
 
 ### Task 5: 合并 Alibaba Multimodal 适配器并实现协议工厂
 
-**状态:** 未开始
+**状态:** 进行中
 
 **Files:**
 - Create: `apps/api/app/integrations/ai_render/ali_multimodal.py`
 - Create: `apps/api/app/integrations/ai_render/factory.py`
+- Create: `apps/api/app/integrations/ai_render/safe_http.py`
 - Delete: `apps/api/app/integrations/ai_render/wanxiang_images.py`
 - Delete: `apps/api/app/integrations/ai_render/token_plan_images.py`
+- Modify: `apps/api/app/integrations/ai_render/openai_images.py`
+- Modify: `apps/api/app/workers/tasks.py`
+- Modify: `apps/api/app/domains/admin/router.py`
+- Modify: `apps/api/pyproject.toml`
+- Modify: `apps/api/uv.lock`
 - Test: `apps/api/tests/integrations/test_ali_multimodal_render.py`
 - Test: `apps/api/tests/integrations/test_ai_render_factory.py`
-- Modify: `apps/api/tests/integrations/test_wanxiang_image_render.py`
-- Modify: `apps/api/tests/integrations/test_token_plan_image_render.py`
+- Test: `apps/api/tests/integrations/test_safe_http.py`
+- Modify: `apps/api/tests/integrations/test_openai_image_render.py`
+- Delete: `apps/api/tests/integrations/test_wanxiang_image_render.py`
+- Delete: `apps/api/tests/integrations/test_token_plan_image_render.py`
+- Modify: `apps/api/tests/api/test_admin_config_routes.py`
+- Modify: `apps/api/tests/workers/` 中受旧 renderer 工厂调用影响的测试
 
-- [ ] **Step 1: 编写统一适配器和工厂失败测试**
+- [x] **Step 1: 编写统一适配器和工厂失败测试**
 
 `test_ali_multimodal_render.py` 使用可注入的 `httpx.Client(MockTransport)`，实现并断言：
 
@@ -595,13 +605,17 @@ git commit -m "Implement AI model registry service"
 - `test_factory_rejects_missing_secret`：密文为空时抛 `AiModelSecretMissingError`。
 - `test_factory_uses_full_url_without_appending_path`：完整地址不会重复追加生成路径。
 
-- [ ] **Step 2: 运行测试确认红灯**
+`test_safe_http.py` 使用可注入 resolver/connector 边界实现并断言：连接阶段重新解析若包含私网地址则拒绝且不发起连接；解析为公网地址时 connector 接收已验证 IP 而非 hostname，并保留原 hostname 作为 Host/TLS SNI。
+
+- [x] **Step 2: 运行测试确认红灯**
 
 Run: `cd apps/api && uv run pytest tests/integrations/test_ali_multimodal_render.py tests/integrations/test_ai_render_factory.py -v`
 
 Expected: FAIL，统一适配器和工厂模块不存在。
 
-- [ ] **Step 3: 实现统一适配器**
+实际 RED（2026-07-01）：计划定向命令收集阶段出现 2 个预期错误，均为 `ModuleNotFoundError: app.integrations.ai_render.ali_multimodal`；安全 transport 定向测试另出现 1 个预期 `ModuleNotFoundError: app.integrations.ai_render.safe_http`。尚未写生产实现。
+
+- [x] **Step 3: 实现统一适配器**
 
 构造函数保留 client 注入：
 
@@ -626,9 +640,9 @@ class AliMultimodalRenderAdapter:
 
 `render_scene` 合并现有两个适配器已经验证过的行为：控制图 base64、prompt、negative prompt、`n=1`、图片 URL 提取、`usage.size` 与 `usage.width/height` 尺寸解析、下载内容检查。生成请求和下载请求前都调用 `validate_public_https_url`。
 
-安全约束：纯 validator 存在 DNS rebinding/TOCTOU 风险；Task 5/6 的真实 `httpx` 请求必须通过地址固定、受控 transport 或网络层 egress 防护，禁止请求阶段二次解析后绕过已校验地址。
+安全约束：纯 validator 存在 DNS rebinding/TOCTOU 风险；默认生产 client 使用受控 transport/network backend，在连接阶段解析全部地址、拒绝空结果或任一非公网地址、固定选择已验证 IP 建连，同时保留原 hostname 作为 HTTP Host 与 TLS SNI；禁止校验后再由底层对 hostname 做无约束二次解析。注入 `MockTransport` 的测试仍在 POST/GET 前执行 URL validator。
 
-- [ ] **Step 4: 实现 renderer 工厂并删除 URL sniff**
+- [x] **Step 4: 实现 renderer 工厂并删除 URL sniff**
 
 ```python
 ALI_GENERATION_PATH = "/api/v1/services/aigc/multimodal-generation/generation"
@@ -662,20 +676,36 @@ def build_ai_renderer_from_model(entity: AiModelConfig) -> AiRenderAdapter:
     )
 ```
 
-删除 `is_token_plan_base_url`；旧两个测试文件中的有效断言迁移完成后删除旧 import 和重复测试内容。
+删除 `is_token_plan_base_url`；`workers/tasks.py` 的 wanxiang 过渡分支显式构造 Alibaba generation URL，OpenAI 分支保持 OpenAI adapter，不再根据 Token Plan URL 猜测协议。`admin/router.py` 的万相生成探测迁移到统一 Alibaba adapter，并更新 monkeypatch 测试。旧两个测试文件中的有效断言迁移完成后删除旧 import 和重复测试内容。
 
-- [ ] **Step 5: 运行适配器回归测试**
+`OpenAIImagesRenderAdapter` 支持显式 `generation_url`：`endpoint_mode=full_url` 时生成 POST 精确命中配置 URL，不追加 `/images/generations`；若请求带 control maps，full URL 同样使用该完整 URL（不猜测 edits 派生路径）。旧 `base_url` 用法继续分别请求 `/images/generations` 和 `/images/edits`。
 
-Run: `cd apps/api && uv run pytest tests/integrations/test_ali_multimodal_render.py tests/integrations/test_ai_render_factory.py tests/integrations/test_openai_image_render.py -v`
+受控 transport 直接使用 `httpcore` public `ConnectionPool`/`NetworkBackend` 边界，因此将 `httpcore` 声明为直接依赖并更新 lockfile，避免依赖未声明的 `httpx` 传递依赖。
+
+- [x] **Step 5: 运行适配器回归测试**
+
+Run: `cd apps/api && uv run pytest tests/integrations/test_ali_multimodal_render.py tests/integrations/test_ai_render_factory.py tests/integrations/test_safe_http.py tests/integrations/test_openai_image_render.py -v`
 
 Expected: PASS，统一适配器、工厂与 OpenAI 回归测试全部通过。
 
-- [ ] **Step 6: 提交 Task 5**
+同时运行受影响的 admin config、worker 测试、全后端测试与 ruff，并用 `rg` 确认生产代码/测试不再引用 `WanxiangImageRenderAdapter`、`TokenPlanImagesRenderAdapter` 或 `is_token_plan_base_url`。
+
+- [x] **Step 6: 提交 Task 5**
 
 ```sh
-git add apps/api/app/integrations/ai_render apps/api/tests/integrations
+git add docs/superpowers/plans/2026-06-30-task-ai-001-ai-model-registry-implementation-plan.md apps/api/app/integrations/ai_render apps/api/app/workers/tasks.py apps/api/app/domains/admin/router.py apps/api/pyproject.toml apps/api/uv.lock apps/api/tests/integrations apps/api/tests/api/test_admin_config_routes.py
 git commit -m "Unify image rendering protocol adapters"
 ```
+
+Task 5 验证结果（2026-07-01）：
+
+- RED：统一 adapter/factory 计划定向测试在生产模块创建前出现 2 个预期 `ModuleNotFoundError`；安全 transport 定向测试另出现 1 个预期 `ModuleNotFoundError`。OpenAI full URL 请求捕获用例先因构造函数不支持 `generation_url` 出现 2 个预期 `TypeError`；worker 迁移用例先分别返回旧 Wanxiang/Token Plan adapter，2 个断言失败。
+- GREEN：统一 Ali、factory、安全 transport 与 OpenAI 回归共 `37 passed`；全部 integrations 共 `74 passed`；admin config 与 workers 受影响测试共 `33 passed, 1 warning`。
+- 安全 transport：默认生产 client 使用 `httpcore.ConnectionPool` 与受控 `NetworkBackend`；连接阶段重新解析全部地址，空结果或任一非公网地址均拒绝，connector 仅接收已验证 IP。结构性测试确认原 hostname 继续作为 HTTP Host 和 TLS SNI；redirect 与环境代理均关闭。`httpcore>=1.0.9` 已声明为直接依赖并同步 lockfile。
+- 协议迁移：worker 不再按 Token Plan URL 猜测协议；wanxiang 过渡分支与 admin 生成探测均使用统一 Ali adapter。OpenAI `base_url` 继续保留 generations/edits 路径语义，`full_url`（包括 control maps）精确请求配置 URL。
+- Ruff：改动文件以及 `app tests` 全域均输出 `All checks passed!`。
+- 后端全量：`661 passed, 2 warnings`；warning 为既有 HTTP 422 常量弃用提示与测试 JWT 密钥长度提示。
+- 清理：生产代码和测试中不再引用 `WanxiangImageRenderAdapter`、`TokenPlanImagesRenderAdapter`、`is_token_plan_base_url`、`wanxiang_images` 或 `token_plan_images`；旧模块和重复测试已删除。
 
 ---
 

@@ -53,8 +53,9 @@ from app.domains.styles.schemas import StyleTemplate, UpdateStyleTemplateRequest
 from app.domains.styles.service import StyleTemplateNotFoundError, StyleTemplateService
 from app.domains.users.schemas import CurrentUser, UserDetail
 from app.domains.users.service import UserNotFoundError, UserService
+from app.integrations.ai_render.ali_multimodal import AliMultimodalRenderAdapter
 from app.integrations.ai_render.base import AiRenderError, AiRenderRequest
-from app.integrations.ai_render.wanxiang_images import WanxiangImageRenderAdapter
+from app.integrations.ai_render.factory import ALI_GENERATION_PATH
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
 from app.workers.tasks import CeleryRenderJobQueue
@@ -704,9 +705,9 @@ def _probe_wanxiang_generation(cfg: Settings) -> ProviderConnectionTestResult:
             message="未配置万相密钥",
         )
 
-    adapter = WanxiangImageRenderAdapter(
+    adapter = AliMultimodalRenderAdapter(
         api_key=cfg.wanxiang_api_key,
-        endpoint=cfg.wanxiang_endpoint,
+        endpoint_url=f"{cfg.wanxiang_endpoint.rstrip('/')}{ALI_GENERATION_PATH}",
         model=cfg.wanxiang_model,
         size="1K",
         timeout_seconds=cfg.wanxiang_request_timeout_seconds,

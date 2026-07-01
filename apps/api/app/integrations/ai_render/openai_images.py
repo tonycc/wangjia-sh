@@ -3,7 +3,9 @@ from typing import Any
 
 import httpx
 
+from app.core.outbound_url import validate_public_https_url
 from app.integrations.ai_render.base import AiRenderError, AiRenderRequest, AiRenderResult
+from app.integrations.ai_render.safe_http import build_safe_http_client
 
 ROOM_LABELS = {
     "living_room": "living room",
@@ -22,12 +24,13 @@ class OpenAIImagesRenderAdapter:
         quality: str = "low",
         output_format: str = "jpeg",
         timeout_seconds: float = 120.0,
+        generation_url: str | None = None,
     ) -> None:
         self.api_key = api_key.strip().strip("\"'“”‘’")
-        self.client = client or httpx.Client(
-            base_url=base_url,
-            timeout=timeout_seconds,
+        self.client = client or build_safe_http_client(
+            base_url=base_url, timeout_seconds=timeout_seconds
         )
+        self.generation_url = generation_url
         self.model = model
         self.size = size
         self.quality = quality
@@ -35,8 +38,10 @@ class OpenAIImagesRenderAdapter:
 
     def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
         endpoint, payload = self._build_request(request)
+        request_url = self.generation_url or str(self.client.build_request("POST", endpoint).url)
+        request_url = validate_public_https_url(request_url)
         response = self.client.post(
-            endpoint,
+            request_url,
             headers={"Authorization": f"Bearer {self.api_key}"},
             json=payload,
         )

@@ -15,8 +15,8 @@ from app.db.base import Base
 from app.db.session import get_db_session
 from app.domains.identity.dependencies import CurrentSubject, require_subject
 from app.domains.identity.models import TenantModuleAccess
+from app.integrations.ai_render.ali_multimodal import AliMultimodalRenderAdapter
 from app.integrations.ai_render.base import AiRenderResult
-from app.integrations.ai_render.wanxiang_images import WanxiangImageRenderAdapter
 from app.main import app
 
 
@@ -255,7 +255,7 @@ def test_wanxiang_generation_probe_uses_real_render_adapter(
         },
     )
     monkeypatch.setattr(
-        WanxiangImageRenderAdapter,
+        AliMultimodalRenderAdapter,
         "render_scene",
         lambda self, request: AiRenderResult(
             image_url="wanxiang://images/test-request",

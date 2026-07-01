@@ -1,5 +1,6 @@
 import base64
 import json
+import socket
 
 import httpx
 import pytest
@@ -8,6 +9,17 @@ from app.core.config import Settings
 from app.integrations.ai_render.base import AiRenderError, AiRenderRequest
 from app.integrations.ai_render.openai_images import OpenAIImagesRenderAdapter
 from app.workers.tasks import build_ai_renderer
+
+
+@pytest.fixture(autouse=True)
+def public_dns(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda *args, **kwargs: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("8.8.8.8", 443))
+        ],
+    )
 
 
 def test_openai_images_adapter_posts_generation_request_and_decodes_image() -> None:
@@ -123,6 +135,51 @@ def test_openai_images_adapter_uses_configured_base_url() -> None:
     )
 
     assert str(adapter.client.base_url) == "https://compatible-provider.test/v1/"
+
+
+@pytest.mark.parametrize("with_control_maps", [False, True])
+def test_openai_images_adapter_posts_exact_full_generation_url(
+    with_control_maps: bool,
+) -> None:
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "id": "full-url-1",
+                "data": [{"b64_json": base64.b64encode(b"image").decode("ascii")}],
+            },
+        )
+
+    adapter = OpenAIImagesRenderAdapter(
+        api_key="key",
+        generation_url="https://provider.test/custom/image-operation",
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    control_maps = []
+    if with_control_maps:
+        control_maps = [
+            {
+                "name": "room-mask",
+                "url": "https://assets.test/room-mask.png",
+                "content_type": "image/png",
+                "size_bytes": 42,
+            }
+        ]
+
+    adapter.render_scene(
+        AiRenderRequest(
+            job_id="job-1",
+            scene_id="scene-1",
+            room_type="living_room",
+            style_code="modern_minimal",
+            control_maps=control_maps,
+        )
+    )
+
+    assert str(captured[0].url) == "https://provider.test/custom/image-operation"
 
 
 def test_worker_openai_renderer_uses_configured_base_url() -> None:

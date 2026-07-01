@@ -15,10 +15,10 @@ from app.domains.rendering.service import (
     RenderJobService,
     get_render_done_notification_context,
 )
+from app.integrations.ai_render.ali_multimodal import AliMultimodalRenderAdapter
 from app.integrations.ai_render.base import AiRenderAdapter
+from app.integrations.ai_render.factory import ALI_GENERATION_PATH
 from app.integrations.ai_render.openai_images import OpenAIImagesRenderAdapter
-from app.integrations.ai_render.token_plan_images import TokenPlanImagesRenderAdapter
-from app.integrations.ai_render.wanxiang_images import WanxiangImageRenderAdapter
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
 from app.integrations.wechat.subscribe_message import (
@@ -47,25 +47,15 @@ def build_ai_renderer(settings) -> AiRenderAdapter:
     if settings.ai_render_provider == "wanxiang":
         if not settings.wanxiang_api_key:
             raise RuntimeError("AI_INTERIOR_WANXIANG_API_KEY is required for wanxiang renderer")
-        return WanxiangImageRenderAdapter(
+        return AliMultimodalRenderAdapter(
             api_key=settings.wanxiang_api_key,
-            endpoint=settings.wanxiang_endpoint,
+            endpoint_url=f"{settings.wanxiang_endpoint.rstrip('/')}{ALI_GENERATION_PATH}",
             model=settings.wanxiang_model,
             size=settings.wanxiang_image_size,
             timeout_seconds=settings.wanxiang_request_timeout_seconds,
         )
     if not settings.openai_api_key:
         raise RuntimeError("AI_INTERIOR_OPENAI_API_KEY is required for openai renderer")
-    if is_token_plan_base_url(settings.openai_base_url):
-        return TokenPlanImagesRenderAdapter(
-            api_key=settings.openai_api_key,
-            endpoint_url=TokenPlanImagesRenderAdapter.endpoint_from_compatible_base_url(
-                settings.openai_base_url
-            ),
-            model=settings.openai_image_model,
-            size=settings.openai_image_size,
-            timeout_seconds=settings.openai_request_timeout_seconds,
-        )
     return OpenAIImagesRenderAdapter(
         api_key=settings.openai_api_key,
         base_url=settings.openai_base_url,
@@ -75,11 +65,6 @@ def build_ai_renderer(settings) -> AiRenderAdapter:
         output_format=settings.openai_image_output_format,
         timeout_seconds=settings.openai_request_timeout_seconds,
     )
-
-
-def is_token_plan_base_url(base_url: str) -> bool:
-    return "token-plan." in base_url and "maas.aliyuncs.com" in base_url
-
 
 def build_quality_checker(settings) -> BasicQualityChecker:
     return BasicQualityChecker()
