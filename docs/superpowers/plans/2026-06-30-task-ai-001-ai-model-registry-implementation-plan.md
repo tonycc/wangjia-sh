@@ -745,7 +745,9 @@ Task 5 异常链脱敏结果（2026-07-01）：
 
 ### Task 6: 实现连接测试、实际生成测试与管理 API
 
-**状态:** 未开始
+**状态:** 进行中
+
+**任务级实施计划:** [2026-07-01-task-ai-001-ai-model-management-api-implementation-plan.md](2026-07-01-task-ai-001-ai-model-management-api-implementation-plan.md)
 
 **Files:**
 - Create: `apps/api/app/domains/ai_models/router.py`
@@ -755,7 +757,7 @@ Task 5 异常链脱敏结果（2026-07-01）：
 - Modify: `apps/api/app/domains/admin/schemas.py`
 - Test: `apps/api/tests/api/test_ai_model_routes.py`
 
-- [ ] **Step 1: 编写 API 失败测试**
+- [x] **Step 1: 编写 API 失败测试**
 
 测试必须实现以下具名用例：
 
@@ -769,13 +771,15 @@ Task 5 异常链脱敏结果（2026-07-01）：
 - `test_delete_default_returns_409`：默认模型 DELETE 返回 409。
 - `test_legacy_ai_provider_routes_are_removed`：四个旧 AI provider config endpoint 均返回 404。
 
-- [ ] **Step 2: 运行 API 测试确认红灯**
+- [x] **Step 2: 运行 API 测试确认红灯**
 
 Run: `cd apps/api && uv run pytest tests/api/test_ai_model_routes.py -v`
 
 Expected: FAIL，模型管理路由返回 404。
 
-- [ ] **Step 3: 实现连接测试服务方法**
+实际 RED（2026-07-01）：`tests/api/test_ai_model_routes.py` 新增 9 个用例，当前全部按预期失败；`/api/v1/admin/ai-model-presets` 与 `/api/v1/admin/ai-models*` 均返回 `404`，同时旧 `/api/v1/admin/config/ai-providers*` 仍然可访问，`test_legacy_ai_provider_routes_are_removed` 断言到现状 `200`，验证缺口聚焦在新路由注册与旧路由移除。
+
+- [x] **Step 3: 实现连接测试服务方法**
 
 在 `AiModelService` 新增 `test_connection(tenant_id, model_id) -> AiModelTestResult` 与 `test_generation(tenant_id, model_id) -> AiModelTestResult`。两者必须先通过租户过滤取得实体并解密密钥；任何返回消息都不得拼接密钥或完整上游响应。
 
@@ -797,7 +801,7 @@ def resolve_models_url(protocol: str, endpoint_mode: str, endpoint: str) -> str:
 
 实际生成测试调用 `build_ai_renderer_from_model`，使用 1K/低质量测试参数构造独立 adapter，不修改模型正常生产参数；捕获 `AiRenderError` 并返回结构化结果。
 
-- [ ] **Step 4: 实现管理 router**
+- [x] **Step 4: 实现管理 router**
 
 router 使用：
 
@@ -811,11 +815,18 @@ RenderModule = Annotated[CurrentSubject, Depends(require_module("render"))]
 
 在 `app/main.py` 注册 `ai_models_router`。从 `admin/router.py` 和 `admin/schemas.py` 移除 `/api/v1/admin/config/ai-providers*` 及其 schema，不保留兼容路由。
 
-- [ ] **Step 5: 运行 API 测试和 admin 回归**
+- [x] **Step 5: 运行 API 测试和 admin 回归**
 
 Run: `cd apps/api && uv run pytest tests/api/test_ai_model_routes.py tests/api/test_admin_config_routes.py -v`
 
 Expected: PASS；旧 AI provider 路由 404，其余 admin config 路由保持通过。
+
+验证结果（2026-07-01）：
+
+- `uv run pytest tests/api/test_ai_model_routes.py tests/api/test_admin_config_routes.py -v`：`13 passed`
+- `uv run ruff check app/domains/ai_models app/domains/admin tests/api/test_ai_model_routes.py tests/api/test_admin_config_routes.py`：`All checks passed!`
+- 新增 `/api/v1/admin/ai-model-presets` 与 `/api/v1/admin/ai-models*` 已通过 CRUD、跨租户隔离、连接测试、实际生成测试、设默认与删除默认模型约束验证。
+- 旧 `/api/v1/admin/config/ai-providers*` 路由已返回 `404`；其余保留的 quota / wechat admin config 回归保持通过。
 
 - [ ] **Step 6: 提交 Task 6**
 
@@ -828,7 +839,9 @@ git commit -m "Add AI model management API"
 
 ### Task 7: 将渲染主链路切换到租户默认模型
 
-**状态:** 未开始
+**状态:** 进行中
+
+**任务级实施计划:** [2026-07-01-task-ai-001-tenant-default-rendering-implementation-plan.md](2026-07-01-task-ai-001-tenant-default-rendering-implementation-plan.md)
 
 **Files:**
 - Modify: `apps/api/app/workers/tasks.py`
@@ -839,7 +852,7 @@ git commit -m "Add AI model management API"
 - Test: `apps/api/tests/api/test_colored_preview_route.py`
 - Test: `apps/api/tests/api/test_render_job_routes.py`
 
-- [ ] **Step 1: 编写默认模型主链路失败测试**
+- [x] **Step 1: 编写默认模型主链路失败测试**
 
 fixture 为两个租户分别创建默认模型，并实现以下具名测试：
 
@@ -851,13 +864,15 @@ fixture 为两个租户分别创建默认模型，并实现以下具名测试：
 
 所有断言禁止使用 `DEFAULT_TENANT_ID` 代替任务或 subject 租户。
 
-- [ ] **Step 2: 运行主链路测试确认红灯**
+- [x] **Step 2: 运行主链路测试确认红灯**
 
 Run: `cd apps/api && uv run pytest tests/workers/test_render_pipeline.py tests/api/test_colored_preview_route.py tests/api/test_render_job_routes.py -k "default_ai_model or tenant_default" -v`
 
 Expected: FAIL，当前代码仍从 `Settings` / `AdminConfig.ai_providers` 构建 renderer。
 
-- [ ] **Step 3: 实现默认模型解析**
+实际 RED（2026-07-01）：新增 4 个定向用例后，`test_worker_uses_render_job_tenant_default_ai_model` 因 `workers/tasks.py` 还没有 `build_ai_renderer_from_model` 入口失败；`test_colored_preview_uses_subject_tenant_default_ai_model` 因 `floorplans/router.py` 尚未暴露默认模型构建点失败；`test_colored_preview_returns_503_without_default_ai_model` 仍触发真实 renderer 网络请求；`test_create_render_job_returns_503_without_default_ai_model` 仍返回 `201` 并创建任务。失败点与 Task 7 预期完全一致。
+
+- [x] **Step 3: 实现默认模型解析**
 
 `workers/tasks.py` 必须先加载 `RenderJob` 并取得 Task 1 已新增的 `tenant_id`。渲染任务创建逻辑必须把 `subject.tenant_id` 写入新任务，禁止通过用户或默认租户间接猜测。
 
@@ -872,11 +887,18 @@ renderer = build_ai_renderer_from_model(model_config)
 
 彩平图 route 使用 `subject.tenant_id` 获取默认模型。渲染任务创建接口在扣减额度和入队前检查默认模型，缺失时返回 503，避免创建必然失败的任务。
 
-- [ ] **Step 4: 运行主链路回归测试**
+- [x] **Step 4: 运行主链路回归测试**
 
 Run: `cd apps/api && uv run pytest tests/workers/test_render_pipeline.py tests/api/test_colored_preview_route.py tests/api/test_render_job_routes.py -v`
 
 Expected: PASS，默认模型、租户隔离、无配置 503 和现有渲染状态测试全部通过。
+
+验证结果（2026-07-01）：
+
+- `uv run pytest tests/workers/test_render_pipeline.py tests/api/test_colored_preview_route.py tests/api/test_render_job_routes.py -v`：`36 passed`
+- `uv run ruff check app/workers/tasks.py app/domains/floorplans/router.py app/domains/rendering/router.py app/domains/rendering/service.py tests/workers/test_render_pipeline.py tests/api/test_colored_preview_route.py tests/api/test_render_job_routes.py`：`All checks passed!`
+- worker 已按 `RenderJob.tenant_id` 解析默认模型，不再回退到旧 `AdminConfig.ai_providers`。
+- 彩平图 route 与渲染任务创建入口都已改为按当前租户检查默认模型；缺失时返回 `503` 和中文提示“尚未配置默认 AI 模型”。
 
 - [ ] **Step 5: 提交 Task 7**
 
@@ -889,7 +911,9 @@ git commit -m "Use tenant default AI model for rendering"
 
 ### Task 8: 导出 OpenAPI 并生成 API client
 
-**状态:** 未开始
+**状态:** 进行中
+
+**任务级实施计划:** [2026-07-01-task-ai-001-api-client-generation-implementation-plan.md](2026-07-01-task-ai-001-api-client-generation-implementation-plan.md)
 
 **Files:**
 - Modify by generator: `packages/api-client/openapi.json`
@@ -897,7 +921,7 @@ git commit -m "Use tenant default AI model for rendering"
 - Modify: `apps/admin-web/src/api/client.ts`
 - Test: `apps/admin-web/src/api/client.test.ts`
 
-- [ ] **Step 1: 先写 admin client endpoint 测试**
+- [x] **Step 1: 先写 admin client endpoint 测试**
 
 ```typescript
 it("calls AI model CRUD and state endpoints", async () => {
@@ -911,7 +935,7 @@ it("calls AI model CRUD and state endpoints", async () => {
 });
 ```
 
-- [ ] **Step 2: 导出和生成契约**
+- [x] **Step 2: 导出和生成契约**
 
 Run: `cd apps/api && uv run python scripts/export_openapi.py`
 
@@ -921,7 +945,15 @@ Run: `npm --workspace packages/api-client run generate`
 
 Expected: `schema.d.ts` 出现 `AiModelCreate`、`AiModelResponse`、`AiModelTestResult`。
 
-- [ ] **Step 3: 实现 admin client 封装**
+实际结果（2026-07-01）：
+
+- `uv run python scripts/export_openapi.py`：成功更新 `packages/api-client/openapi.json`
+- `npm --workspace packages/api-client run generate`：成功更新 `packages/api-client/src/generated/schema.d.ts`
+- `openapi.json` 已包含 `/api/v1/admin/ai-model-presets`、`/api/v1/admin/ai-models*`
+- `openapi.json` 已不再包含旧 `/api/v1/admin/config/ai-providers*`
+- `schema.d.ts` 已生成 `AiModelCreate`、`AiModelPreset`、`AiModelResponse`、`AiModelTestResult`、`AiModelUpdate`
+
+- [x] **Step 3: 实现 admin client 封装**
 
 `client.ts` 使用生成的 `components["schemas"]` 类型，新增：
 
@@ -938,11 +970,19 @@ export function setAdminAiModelDefault(id: string): Promise<AiModelResponse>;
 
 删除旧 `getAdminAiProviderConfig`、`updateAdminAiProviderConfig`、`testAdminAiProviderConfig` 和 `testAdminAiProviderGenerationConfig`。
 
-- [ ] **Step 4: 验证 client 与契约漂移**
+- [x] **Step 4: 验证 client 与契约漂移**
 
 Run: `npm --workspace apps/admin-web run test -- src/api/client.test.ts && npm run check:openapi-drift && npm --workspace packages/api-client run typecheck`
 
 Expected: PASS，client 测试、漂移检查和生成类型检查均通过。
+
+验证结果（2026-07-01）：
+
+- `npm --workspace apps/admin-web run test -- src/api/client.test.ts`：`3 passed`
+- `npm run check:openapi-drift`：`shared-contracts OpenAPI drift check passed`
+- `npm --workspace packages/api-client run typecheck`：通过
+- `apps/admin-web/src/api/client.ts` 已新增 `listAdminAiModelPresets`、`listAdminAiModels`、`createAdminAiModel`、`updateAdminAiModel`、`deleteAdminAiModel`、`testAdminAiModelConnection`、`testAdminAiModelGeneration`、`setAdminAiModelDefault`
+- 旧 `getAdminAiProviderConfig`、`updateAdminAiProviderConfig`、`testAdminAiProviderConfig`、`testAdminAiProviderGenerationConfig` 已移除
 
 - [ ] **Step 5: 提交 Task 8**
 
@@ -955,7 +995,9 @@ git commit -m "Generate AI model management client"
 
 ### Task 9: 实现运营端 AI 模型配置页面
 
-**状态:** 未开始
+**状态:** 进行中
+
+**任务级实施计划:** [2026-07-01-task-ai-001-ai-model-config-ui-implementation-plan.md](2026-07-01-task-ai-001-ai-model-config-ui-implementation-plan.md)
 
 **Files:**
 - Create: `apps/admin-web/src/views/config/AiModelConfig.vue`
@@ -966,7 +1008,7 @@ git commit -m "Generate AI model management client"
 - Modify: `apps/admin-web/src/views/config/index.vue`
 - Modify: `apps/admin-web/scripts/validate-ui-contract.mjs`
 
-- [ ] **Step 1: 编写表单纯函数失败测试**
+- [x] **Step 1: 编写表单纯函数失败测试**
 
 ```typescript
 it("applies 百炼 Token Plan preset without classifying it as OpenAI", () => {
@@ -982,7 +1024,7 @@ it("does not send an empty API key when editing", () => {
 });
 ```
 
-- [ ] **Step 2: 编写页面失败测试和 UI 契约**
+- [x] **Step 2: 编写页面失败测试和 UI 契约**
 
 页面测试必须覆盖以下精确行为：
 
@@ -998,13 +1040,19 @@ it("does not send an empty API key when editing", () => {
 required: ["AI 模型", "添加模型", "默认使用", "基础连接测试", "实际生成测试", "百炼 Token Plan"]
 ```
 
-- [ ] **Step 3: 运行前端测试确认红灯**
+- [x] **Step 3: 运行前端测试确认红灯**
 
 Run: `npm --workspace apps/admin-web run test -- src/views/config/ai-model-form.test.ts src/views/config/AiModelConfig.test.ts && npm --workspace apps/admin-web run validate:ui`
 
 Expected: FAIL，新组件和契约片段不存在。
 
-- [ ] **Step 4: 实现表单模型与弹窗**
+实际 RED（2026-07-01）：
+
+- `src/views/config/ai-model-form.test.ts` 因 `./ai-model-form` 不存在而失败。
+- `src/views/config/AiModelConfig.test.ts` 因 `./AiModelConfig.vue` 不存在而失败。
+- 失败点与 Task 9 预期一致，说明当前缺口集中在新表单纯函数、模型配置页组件和入口替换。
+
+- [x] **Step 4: 实现表单模型与弹窗**
 
 `ai-model-form.ts` 定义：
 
@@ -1029,7 +1077,7 @@ export function toUpdatePayload(form: AiModelFormState): AiModelUpdate;
 
 `AiModelDialog.vue` 使用 Element Plus dialog，包含供应商预设/自定义配置切换、配置名称、协议、请求地址模式、请求地址、模型 ID、API Key 和折叠高级配置。footer 只提供“取消”和“保存模型”，保存不自动设为默认。
 
-- [ ] **Step 5: 实现模型列表与状态动作**
+- [x] **Step 5: 实现模型列表与状态动作**
 
 `AiModelConfig.vue`：
 
@@ -1051,7 +1099,7 @@ export function toUpdatePayload(form: AiModelFormState): AiModelUpdate;
 
 导航项改为 `{ key: "ai-models", label: "AI 模型" }`，移除旧 AI 表单 state 和方法。
 
-- [ ] **Step 6: 验证管理端**
+- [x] **Step 6: 验证管理端**
 
 Run: `npm --workspace apps/admin-web run test -- src/views/config/ai-model-form.test.ts src/views/config/AiModelConfig.test.ts`
 
@@ -1060,6 +1108,15 @@ Expected: PASS，表单与页面测试全部通过。
 Run: `npm run typecheck:admin && npm --workspace apps/admin-web run lint && npm --workspace apps/admin-web run validate:ui`
 
 Expected: PASS，TypeScript、ESLint 和 UI 契约均无错误。
+
+验证结果（2026-07-01）：
+
+- `npm --workspace apps/admin-web run test -- src/views/config/ai-model-form.test.ts src/views/config/AiModelConfig.test.ts`：`8 passed`
+- `npm run typecheck:admin`：通过
+- `npm --workspace apps/admin-web run lint`：通过
+- `npm --workspace apps/admin-web run validate:ui`：`管理端 UI 契约验证通过`
+- 已新增 `AiModelConfig.vue`、`AiModelDialog.vue`、`ai-model-form.ts` 及对应测试文件。
+- `config/index.vue` 已用 `AiModelConfig` 替换旧 `AI 供应商` 表单入口，导航项切换为 `AI 模型`。
 
 - [ ] **Step 7: 提交 Task 9**
 
@@ -1072,14 +1129,16 @@ git commit -m "Redesign AI model configuration UI"
 
 ### Task 10: 全链路回归、真实 smoke 与文档收口
 
-**状态:** 未开始
+**状态:** 进行中
+
+**任务级实施计划:** [2026-07-01-task-ai-001-rollout-verification-implementation-plan.md](2026-07-01-task-ai-001-rollout-verification-implementation-plan.md)
 
 **Files:**
 - Modify: `docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md`
 - Modify: `docs/superpowers/plans/2026-06-30-task-ai-001-ai-model-registry-implementation-plan.md`
 - Modify: `docs/superpowers/specs/README.md`
 
-- [ ] **Step 1: 执行后端全量验证**
+- [x] **Step 1: 执行后端全量验证**
 
 Run: `cd apps/api && uv run pytest`
 
@@ -1093,7 +1152,7 @@ Run: `cd apps/api && uv run alembic upgrade head`
 
 Expected: 当前数据库升级到 AI model config migration，无 pending revision。
 
-- [ ] **Step 2: 执行前端与契约全量验证**
+- [x] **Step 2: 执行前端与契约全量验证**
 
 Run: `npm --workspace apps/admin-web run test && npm run typecheck:admin && npm --workspace apps/admin-web run lint && npm --workspace apps/admin-web run validate:ui`
 
@@ -1103,7 +1162,7 @@ Run: `npm run check:openapi-drift && npm --workspace packages/api-client run typ
 
 Expected: OpenAPI 无漂移，共享契约和生成 client 类型检查通过。
 
-- [ ] **Step 3: 验证旧字段与旧适配器清理**
+- [x] **Step 3: 验证旧字段与旧适配器清理**
 
 Run: `rg -n "ai_render_provider|wanxiang_api_key|WanxiangImageRenderAdapter|TokenPlanImagesRenderAdapter|/config/ai-providers" apps packages --glob '!**/node_modules/**'`
 
@@ -1124,6 +1183,14 @@ Expected: 生成成功，页面显示最近测试结果；日志、响应和前�
 - 勾选全部已完成步骤；
 - 将主计划任务 `O17` 更新为 `已完成` 并记录验证命令与结果；
 - 运行 `git diff --check`。
+
+验证结果（2026-07-01）：
+
+- 后端全量验证通过：`cd apps/api && uv run pytest` 结果为 `676 passed, 1 warning`；为完成收口，补充了默认模型测试种子，并将遗留测试迁移到新的模型工厂入口。
+- 后端静态校验通过：`cd apps/api && uv run ruff check .` 输出 `All checks passed!`；`cd apps/api && uv run alembic upgrade head` 成功。
+- 前端与契约验证通过：`npm --workspace apps/admin-web run test` 为 `71 passed`，`npm run typecheck:admin`、`npm --workspace apps/admin-web run lint`、`npm --workspace apps/admin-web run validate:ui`、`npm run check:openapi-drift`、`npm --workspace packages/api-client run typecheck`、`npm --workspace packages/shared-contracts run typecheck` 全部通过。
+- 残留引用扫描通过：`rg -n "ai_render_provider|wanxiang_api_key|WanxiangImageRenderAdapter|TokenPlanImagesRenderAdapter|/config/ai-providers" apps packages --glob '!**/node_modules/**'` 返回 `No matches found`。
+- 真实 smoke 尚未执行：需要用户在可用 AI 模型密钥环境中手动新增模型、测试连接、设为默认，并在确认费用后主动执行一次实际生成测试；在此之前 Task 10 保持 `进行中`。
 
 - [ ] **Step 6: 提交 Task 10**
 

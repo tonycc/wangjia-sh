@@ -1677,8 +1677,23 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 目标: 将固定 AI 供应商配置重构为租户级模型配置中心，支持多模型保存、基础连接验证、单一默认模型和按协议构建渲染适配器。
 
-- [ ] 新增 AI 模型配置表、迁移、密钥加密和默认模型约束。
-- [ ] 新增模型 CRUD、连接测试、实际生成测试和设为默认 API。
-- [ ] 合并 Alibaba Multimodal 适配器并切换渲染主链路。
-- [ ] 重构运营端 AI 模型配置页面。
+- [x] 新增 AI 模型配置表、迁移、密钥加密和默认模型约束。
+- [x] 新增模型 CRUD、连接测试、实际生成测试和设为默认 API。
+- [x] 合并 Alibaba Multimodal 适配器并切换渲染主链路。
+- [x] 重构运营端 AI 模型配置页面。
 - [ ] 同步 OpenAPI、生成 client 并完成全链路验证。
+
+验证记录（2026-07-01）：
+
+- `cd apps/api && uv run pytest`: `676 passed, 1 warning`。
+- `cd apps/api && uv run ruff check .`: `All checks passed!`。
+- `cd apps/api && uv run alembic upgrade head`: 通过。
+- `npm --workspace apps/admin-web run test`: `71 passed`。
+- `npm run typecheck:admin`: 通过。
+- `npm --workspace apps/admin-web run lint`: 通过。
+- `npm --workspace apps/admin-web run validate:ui`: 通过。
+- `npm run check:openapi-drift`: 通过。
+- `npm --workspace packages/api-client run typecheck`: 通过。
+- `npm --workspace packages/shared-contracts run typecheck`: 通过。
+- `rg -n "ai_render_provider|wanxiang_api_key|WanxiangImageRenderAdapter|TokenPlanImagesRenderAdapter|/config/ai-providers" apps packages --glob '!**/node_modules/**'`: `No matches found`。
+- 真实计费 smoke 仍待用户在可用密钥环境中确认费用后手动执行；完成前本任务保持 `进行中`。

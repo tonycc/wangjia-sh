@@ -23,6 +23,7 @@ from app.domains.rendering.service import (
 from app.domains.styles.seed import seed_default_style_templates
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
+from tests.helpers.ai_models import seed_default_ai_model
 
 
 class FakeRenderJobQueue:
@@ -51,6 +52,11 @@ def user(db_session: Session) -> db_models.User:
     db_session.add(user)
     db_session.commit()
     return user
+
+
+@pytest.fixture(autouse=True)
+def default_ai_model(db_session: Session) -> None:
+    seed_default_ai_model(db_session)
 
 
 def build_service(

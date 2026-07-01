@@ -18,6 +18,7 @@ from app.domains.rendering.schemas import (
     RenderJobStatus,
 )
 from app.domains.rendering.service import (
+    DefaultAiModelNotConfiguredError,
     RenderJobNotFoundError,
     RenderJobService,
     StyleTemplateUnavailableError,
@@ -78,6 +79,11 @@ def create_render_job(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="今日免费生成次数已用完，请明天再试。",
+        ) from error
+    except DefaultAiModelNotConfiguredError as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="尚未配置默认 AI 模型",
         ) from error
     except (
         FloorPlanNotFoundError,

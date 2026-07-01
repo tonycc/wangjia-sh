@@ -19,6 +19,7 @@ from app.domains.rendering.service import RenderJobService
 from app.integrations.ai_render.base import AiRenderRequest, AiRenderResult
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
+from tests.helpers.ai_models import seed_default_ai_model
 
 
 class FakeS3Client:
@@ -193,6 +194,7 @@ def test_render_pipeline_stores_real_renderer_bytes_to_s3(
     user = db_models.User(id="user-001", openid="wechat-openid-storage-001")
     db_session.add(user)
     db_session.commit()
+    seed_default_ai_model(db_session)
     service = RenderJobService(
         db_session=db_session,
         floorplan_service=FloorPlanService(

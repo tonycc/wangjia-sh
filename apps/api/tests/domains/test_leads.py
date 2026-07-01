@@ -18,6 +18,7 @@ from app.domains.rendering.service import (
 )
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
+from tests.helpers.ai_models import seed_default_ai_model
 
 
 class FakeRenderJobQueue:
@@ -43,6 +44,11 @@ def user(db_session: Session) -> db_models.User:
     db_session.add(user)
     db_session.commit()
     return user
+
+
+@pytest.fixture(autouse=True)
+def default_ai_model(db_session: Session) -> None:
+    seed_default_ai_model(db_session)
 
 
 def create_render_job(
@@ -209,6 +215,7 @@ def test_update_admin_lead_returns_new_followup_with_non_expiring_session() -> N
         user = db_models.User(id="user-non-expiring-001", openid="mock-openid-non-expiring")
         session.add(user)
         session.commit()
+        seed_default_ai_model(session)
         job = create_render_job(session, user)
         service = LeadService(db_session=session)
         lead = service.create_lead(user.id, job.id, create_lead_request())

@@ -9,12 +9,14 @@
 - [供应链能力扩展设计文档](2026-06-05-supply-chain-extension-design.md) — **v3.0**（L1+L2 主 spec）
 - [供应链能力扩展 L3 详细设计参考](2026-06-05-supply-chain-extension-l3-reference.md) — **v3.0**（配套主 spec）
 - [智能算量 v2 设计](2026-06-21-intelligent-quantity-v2-design.md) — 取代旧 quote 域与 SU v1 协议，无兼容入口
+- [AI 模型配置中心设计](2026-06-30-ai-model-registry-design.md) — AI 模型注册中心、租户默认模型与渲染协议工厂的权威设计说明
 
 ## 当前实施计划入口
 
 供应链扩展 Phase 0–2 已落地；以下为各阶段实施计划：
 
 - [AI 装修渲染平台 MVP 实施计划](../plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md)
+- [AI-001 AI 模型配置中心实施计划](../plans/2026-06-30-task-ai-001-ai-model-registry-implementation-plan.md)
 - [供应链 P0-01 身份基础实施计划](../plans/2026-06-05-p0-01-identity-foundation.md)
 - [供应链 P0-02 认证 Token 与权限实施计划](../plans/2026-06-05-p0-02-auth-token-permission.md)
 - [供应链 P0-03 供应链认证 UI 外壳实施计划](../plans/2026-06-05-p0-03-supply-auth-ui-shell.md)

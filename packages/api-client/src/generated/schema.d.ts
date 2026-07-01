@@ -954,6 +954,111 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/ai-model-presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Ai Model Presets */
+        get: operations["list_ai_model_presets_api_v1_admin_ai_model_presets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai-models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Ai Models */
+        get: operations["list_ai_models_api_v1_admin_ai_models_get"];
+        put?: never;
+        /** Create Ai Model */
+        post: operations["create_ai_model_api_v1_admin_ai_models_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai-models/{model_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Ai Model */
+        get: operations["get_ai_model_api_v1_admin_ai_models__model_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Ai Model */
+        delete: operations["delete_ai_model_api_v1_admin_ai_models__model_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Ai Model */
+        patch: operations["update_ai_model_api_v1_admin_ai_models__model_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/ai-models/{model_id}/test-connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test Ai Model Connection */
+        post: operations["test_ai_model_connection_api_v1_admin_ai_models__model_id__test_connection_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai-models/{model_id}/test-generation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test Ai Model Generation */
+        post: operations["test_ai_model_generation_api_v1_admin_ai_models__model_id__test_generation_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai-models/{model_id}/set-default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set Default Ai Model */
+        post: operations["set_default_ai_model_api_v1_admin_ai_models__model_id__set_default_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/dashboard/summary": {
         parameters: {
             query?: never;
@@ -1145,58 +1250,6 @@ export interface paths {
         patch: operations["update_feature_flags_config_api_v1_admin_config_feature_flags_patch"];
         trace?: never;
     };
-    "/api/v1/admin/config/ai-providers": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Ai Provider Config */
-        get: operations["get_ai_provider_config_api_v1_admin_config_ai_providers_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Update Ai Provider Config */
-        patch: operations["update_ai_provider_config_api_v1_admin_config_ai_providers_patch"];
-        trace?: never;
-    };
-    "/api/v1/admin/config/ai-providers/test": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Test Ai Provider Config */
-        post: operations["test_ai_provider_config_api_v1_admin_config_ai_providers_test_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/config/ai-providers/test-generation": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Test Ai Provider Generation Config */
-        post: operations["test_ai_provider_generation_config_api_v1_admin_config_ai_providers_test_generation_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/admin/config/kujiale": {
         parameters: {
             query?: never;
@@ -1271,41 +1324,6 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** AdminAiProviderConfig */
-        AdminAiProviderConfig: {
-            /** Ai Render Provider */
-            ai_render_provider: string;
-            /** Openai Base Url */
-            openai_base_url: string;
-            /** Openai Image Model */
-            openai_image_model: string;
-            /** Openai Image Size */
-            openai_image_size: string;
-            /** Openai Image Quality */
-            openai_image_quality: string;
-            /** Openai Image Output Format */
-            openai_image_output_format: string;
-            /** Openai Request Timeout Seconds */
-            openai_request_timeout_seconds: number;
-            /** Api Key Configured */
-            api_key_configured: boolean;
-            /** Api Key Masked */
-            api_key_masked: string;
-            /** Wanxiang Endpoint */
-            wanxiang_endpoint: string;
-            /** Wanxiang Model */
-            wanxiang_model: string;
-            /** Wanxiang Image Size */
-            wanxiang_image_size: string;
-            /** Wanxiang Request Timeout Seconds */
-            wanxiang_request_timeout_seconds: number;
-            /** Wanxiang Api Key Configured */
-            wanxiang_api_key_configured: boolean;
-            /** Wanxiang Api Key Masked */
-            wanxiang_api_key_masked: string;
-            /** Customized Fields */
-            customized_fields: string[];
-        };
         /** AdminFeatureFlagsConfig */
         AdminFeatureFlagsConfig: {
             /** Consult Lead Enabled */
@@ -1362,6 +1380,138 @@ export interface components {
             app_secret_masked: string;
             /** Customized Fields */
             customized_fields: string[];
+        };
+        /** AiModelCreate */
+        AiModelCreate: {
+            /** Name */
+            name: string;
+            /**
+             * Provider Preset
+             * @enum {string}
+             */
+            provider_preset: "wanxiang" | "bailian_token_plan" | "openai" | "custom";
+            /**
+             * Protocol
+             * @enum {string}
+             */
+            protocol: "ali_multimodal" | "openai_images";
+            /**
+             * Endpoint Mode
+             * @enum {string}
+             */
+            endpoint_mode: "base_url" | "full_url";
+            /** Endpoint */
+            endpoint: string;
+            /** Model Id */
+            model_id: string;
+            /** Api Key */
+            api_key: string;
+            /** Parameters */
+            parameters?: {
+                [key: string]: unknown;
+            };
+        };
+        /** AiModelPreset */
+        AiModelPreset: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Protocol */
+            protocol: ("ali_multimodal" | "openai_images") | null;
+            /** Endpoint */
+            endpoint: string | null;
+            /**
+             * Endpoint Mode
+             * @enum {string}
+             */
+            endpoint_mode: "base_url" | "full_url";
+            /** Default Model Id */
+            default_model_id: string | null;
+            /** Parameters */
+            parameters: {
+                [key: string]: unknown;
+            };
+        };
+        /** AiModelResponse */
+        AiModelResponse: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Provider Preset */
+            provider_preset: string;
+            /**
+             * Protocol
+             * @enum {string}
+             */
+            protocol: "ali_multimodal" | "openai_images";
+            /**
+             * Endpoint Mode
+             * @enum {string}
+             */
+            endpoint_mode: "base_url" | "full_url";
+            /** Endpoint */
+            endpoint: string;
+            /** Model Id */
+            model_id: string;
+            /** Parameters */
+            parameters: {
+                [key: string]: unknown;
+            };
+            /** Api Key Configured */
+            api_key_configured: boolean;
+            /** Api Key Masked */
+            api_key_masked: string;
+            /** Is Default */
+            is_default: boolean;
+            /**
+             * Verification Status
+             * @enum {string}
+             */
+            verification_status: "unverified" | "passed" | "failed";
+            /** Last Tested At */
+            last_tested_at: string | null;
+            /** Last Test Message */
+            last_test_message: string | null;
+        };
+        /** AiModelTestResult */
+        AiModelTestResult: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            /**
+             * Tested At
+             * Format: date-time
+             */
+            tested_at: string;
+        };
+        /** AiModelUpdate */
+        AiModelUpdate: {
+            /** Name */
+            name?: string | null;
+            /** Provider Preset */
+            provider_preset?: string | null;
+            /** Protocol */
+            protocol?: ("ali_multimodal" | "openai_images") | null;
+            /** Endpoint Mode */
+            endpoint_mode?: ("base_url" | "full_url") | null;
+            /** Endpoint */
+            endpoint?: string | null;
+            /** Model Id */
+            model_id?: string | null;
+            /** Api Key */
+            api_key?: string | null;
+            /**
+             * Clear Api Key
+             * @default false
+             */
+            clear_api_key: boolean;
+            /** Parameters */
+            parameters?: {
+                [key: string]: unknown;
+            } | null;
         };
         /**
          * AppConfig
@@ -2715,35 +2865,6 @@ export interface components {
             roles?: string[];
             /** Permissions */
             permissions?: string[];
-        };
-        /** UpdateAdminAiProviderConfigRequest */
-        UpdateAdminAiProviderConfigRequest: {
-            /** Ai Render Provider */
-            ai_render_provider?: string | null;
-            /** Openai Base Url */
-            openai_base_url?: string | null;
-            /** Openai Image Model */
-            openai_image_model?: string | null;
-            /** Openai Image Size */
-            openai_image_size?: string | null;
-            /** Openai Image Quality */
-            openai_image_quality?: string | null;
-            /** Openai Image Output Format */
-            openai_image_output_format?: string | null;
-            /** Openai Request Timeout Seconds */
-            openai_request_timeout_seconds?: number | null;
-            /** Api Key */
-            api_key?: string | null;
-            /** Wanxiang Endpoint */
-            wanxiang_endpoint?: string | null;
-            /** Wanxiang Model */
-            wanxiang_model?: string | null;
-            /** Wanxiang Image Size */
-            wanxiang_image_size?: string | null;
-            /** Wanxiang Request Timeout Seconds */
-            wanxiang_request_timeout_seconds?: number | null;
-            /** Wanxiang Api Key */
-            wanxiang_api_key?: string | null;
         };
         /** UpdateAdminFeatureFlagsConfigRequest */
         UpdateAdminFeatureFlagsConfigRequest: {
@@ -5212,6 +5333,303 @@ export interface operations {
             };
         };
     };
+    list_ai_model_presets_api_v1_admin_ai_model_presets_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiModelPreset"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_ai_models_api_v1_admin_ai_models_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiModelResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_ai_model_api_v1_admin_ai_models_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiModelCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiModelResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_ai_model_api_v1_admin_ai_models__model_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiModelResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_ai_model_api_v1_admin_ai_models__model_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_ai_model_api_v1_admin_ai_models__model_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiModelUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiModelResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_ai_model_connection_api_v1_admin_ai_models__model_id__test_connection_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiModelTestResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_ai_model_generation_api_v1_admin_ai_models__model_id__test_generation_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiModelTestResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_default_ai_model_api_v1_admin_ai_models__model_id__set_default_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiModelResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_dashboard_summary_api_v1_admin_dashboard_summary_get: {
         parameters: {
             query?: never;
@@ -5696,134 +6114,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminFeatureFlagsConfig"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_ai_provider_config_api_v1_admin_config_ai_providers_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminAiProviderConfig"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_ai_provider_config_api_v1_admin_config_ai_providers_patch: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateAdminAiProviderConfigRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminAiProviderConfig"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    test_ai_provider_config_api_v1_admin_config_ai_providers_test_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProviderConnectionTestResult"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    test_ai_provider_generation_config_api_v1_admin_config_ai_providers_test_generation_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProviderConnectionTestResult"];
                 };
             };
             /** @description Validation Error */

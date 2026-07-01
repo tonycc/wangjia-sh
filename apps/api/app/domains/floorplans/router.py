@@ -7,8 +7,11 @@ from app.core.config import Settings, get_settings
 from app.core.logging import log_event
 from app.core.runtime_config import get_effective_config
 from app.core.storage import build_storage
+from app.core.tenancy import TenantContext, get_default_tenant_context
 from app.db import models as db_models
 from app.db.session import get_db_session
+from app.domains.ai_models.errors import AiModelNotFoundError
+from app.domains.ai_models.service import AiModelService
 from app.domains.floorplans.colored_preview_service import ColoredPreviewService
 from app.domains.floorplans.schemas import (
     ColoredPreviewRequest,
@@ -22,6 +25,7 @@ from app.domains.floorplans.schemas import (
 from app.domains.floorplans.service import FloorPlanNotFoundError, FloorPlanService
 from app.domains.rendering.control_maps import SpatialModelBuilder
 from app.domains.styles.seed import seed_default_style_templates
+from app.integrations.ai_render.factory import build_ai_renderer_from_model
 from app.integrations.kujiale.base import KujialeAdapter
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
@@ -126,9 +130,8 @@ def generate_colored_preview(
     floorplan_service: Annotated[FloorPlanService, Depends(get_floorplan_service)],
     settings: Annotated[Settings, Depends(get_settings)],
     db_session: Annotated[Session, Depends(get_db_session)],
+    tenant_context: Annotated[TenantContext, Depends(get_default_tenant_context)],
 ) -> ColoredPreviewResponse:
-    from app.workers.tasks import build_ai_renderer
-
     seed_default_style_templates(db_session)
     style = db_session.get(db_models.StyleTemplate, request.style_template_id)
     style_name = style.name if style else "现代简约"
@@ -150,16 +153,19 @@ def generate_colored_preview(
         return SpatialModelBuilder().build(source)
 
     try:
-        renderer = build_ai_renderer(get_effective_config(db_session))
-    except RuntimeError as error:
+        model_config = AiModelService(db_session).get_default_entity(
+            tenant_id=tenant_context.tenant_id
+        )
+        renderer = build_ai_renderer_from_model(model_config)
+    except AiModelNotFoundError as error:
         log_event(
             "floorplan.colored_preview.renderer_unavailable",
             error_code=error.__class__.__name__,
-            reason=str(error),
+            reason="default_ai_model_missing",
         )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="AI 渲染服务未配置",
+            detail="尚未配置默认 AI 模型",
         ) from error
     preview_service = ColoredPreviewService(
         spatial_model_provider=spatial_model_provider,
@@ -172,4 +178,8 @@ def generate_colored_preview(
         )
     except KeyError as error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
+    finally:
+        close_renderer = getattr(renderer, "close", None)
+        if callable(close_renderer):
+            close_renderer()
     return ColoredPreviewResponse(**payload)

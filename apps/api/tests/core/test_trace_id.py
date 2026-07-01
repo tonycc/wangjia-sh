@@ -84,6 +84,22 @@ def test_worker_task_logs_start_and_finish_events(monkeypatch) -> None:
     monkeypatch.setattr(worker_tasks, "build_storage", lambda settings: None)
     monkeypatch.setattr(
         worker_tasks,
+        "get_render_job_tenant_id",
+        lambda db_session, job_id: "tenant-1",
+    )
+    monkeypatch.setattr(
+        worker_tasks,
+        "build_tenant_default_renderer",
+        lambda db_session, tenant_id: None,
+    )
+    monkeypatch.setattr(
+        worker_tasks,
+        "get_effective_config",
+        lambda db_session, tenant_id=None: None,
+    )
+    monkeypatch.setattr(worker_tasks, "build_subscribe_message_client", lambda settings: None)
+    monkeypatch.setattr(
+        worker_tasks,
         "log_event",
         lambda event, **kwargs: events.append({"event": event, **kwargs}),
     )

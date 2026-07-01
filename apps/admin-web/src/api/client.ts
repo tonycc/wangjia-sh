@@ -380,24 +380,6 @@ export interface AdminDashboardSummary {
   recent_render_jobs?: RenderJobListItem[];
   recent_leads?: ConsultLead[];
 }
-export interface AdminAiProviderConfig {
-  ai_render_provider: string;
-  openai_base_url: string;
-  openai_image_model: string;
-  openai_image_size: string;
-  openai_image_quality: string;
-  openai_image_output_format: string;
-  openai_request_timeout_seconds: number;
-  api_key_configured: boolean;
-  api_key_masked: string;
-  wanxiang_endpoint: string;
-  wanxiang_model: string;
-  wanxiang_image_size: string;
-  wanxiang_request_timeout_seconds: number;
-  wanxiang_api_key_configured: boolean;
-  wanxiang_api_key_masked: string;
-  customized_fields: string[];
-}
 export interface AdminQuotaConfig { daily_free_quota: number; customized_fields: string[]; }
 export interface AdminRenderingConfig {
   render_job_queue_backend: string;
@@ -451,11 +433,15 @@ export type RenderJobListItem = components["schemas"]["RenderJobListItem"];
 export type RenderJobStatus = components["schemas"]["RenderJobStatus"];
 export type RenderScene = components["schemas"]["RenderScene"];
 export type RenderSceneStatus = components["schemas"]["RenderSceneStatus"];
+export type AiModelCreate = components["schemas"]["AiModelCreate"];
+export type AiModelPreset = components["schemas"]["AiModelPreset"];
+export type AiModelResponse = components["schemas"]["AiModelResponse"];
+export type AiModelTestResult = components["schemas"]["AiModelTestResult"];
+export type AiModelUpdate = components["schemas"]["AiModelUpdate"];
 export type AdminUser = components["schemas"]["CurrentUser"];
 export type StyleTemplate = components["schemas"]["StyleTemplate"];
 export interface RetryRenderSceneResponse { scene_id: string; status: string; retry_count: number; }
 export interface UpdateAdminFeatureFlagsConfigRequest { consult_lead_enabled?: boolean; render_retry_enabled?: boolean; wechat_subscribe_message_enabled?: boolean; }
-export interface UpdateAdminAiProviderConfigRequest { ai_render_provider?: string; openai_base_url?: string; openai_image_model?: string; openai_image_size?: string; openai_image_quality?: string; openai_image_output_format?: string; openai_request_timeout_seconds?: number; api_key?: string; wanxiang_endpoint?: string; wanxiang_model?: string; wanxiang_image_size?: string; wanxiang_request_timeout_seconds?: number; wanxiang_api_key?: string; }
 export interface UpdateAdminKujialeConfigRequest { kujiale_mode?: string; app_key?: string; app_secret?: string; }
 export interface UpdateAdminWechatConfigRequest { wechat_app_id?: string; wechat_app_secret?: string; wechat_subscribe_template_render_done?: string; }
 export interface UpdateAdminQuotaConfigRequest { daily_free_quota?: number; }
@@ -475,16 +461,54 @@ export function getAdminRenderingConfig(): Promise<AdminRenderingConfig> { retur
 export function updateAdminRenderingConfig(body: UpdateAdminRenderingConfigRequest): Promise<AdminRenderingConfig> { return apiRequest({ body, method: "PATCH", path: "/api/v1/admin/config/rendering" }); }
 export function getAdminFeatureFlagsConfig(): Promise<AdminFeatureFlagsConfig> { return apiRequest({ method: "GET", path: "/api/v1/admin/config/feature-flags" }); }
 export function updateAdminFeatureFlagsConfig(body: UpdateAdminFeatureFlagsConfigRequest): Promise<AdminFeatureFlagsConfig> { return apiRequest({ body, method: "PATCH", path: "/api/v1/admin/config/feature-flags" }); }
-export function getAdminAiProviderConfig(): Promise<AdminAiProviderConfig> { return apiRequest({ method: "GET", path: "/api/v1/admin/config/ai-providers" }); }
-export function updateAdminAiProviderConfig(body: UpdateAdminAiProviderConfigRequest): Promise<AdminAiProviderConfig> { return apiRequest({ body, method: "PATCH", path: "/api/v1/admin/config/ai-providers" }); }
-export function testAdminAiProviderConfig(): Promise<ProviderConnectionTestResult> { return apiRequest({ method: "POST", path: "/api/v1/admin/config/ai-providers/test" }); }
-export function testAdminAiProviderGenerationConfig(): Promise<ProviderConnectionTestResult> { return apiRequest({ method: "POST", path: "/api/v1/admin/config/ai-providers/test-generation" }); }
 export function getAdminKujialeConfig(): Promise<AdminKujialeConfig> { return apiRequest({ method: "GET", path: "/api/v1/admin/config/kujiale" }); }
 export function updateAdminKujialeConfig(body: UpdateAdminKujialeConfigRequest): Promise<AdminKujialeConfig> { return apiRequest({ body, method: "PATCH", path: "/api/v1/admin/config/kujiale" }); }
 export function testAdminKujialeConfig(): Promise<ProviderConnectionTestResult> { return apiRequest({ method: "POST", path: "/api/v1/admin/config/kujiale/test" }); }
 export function getAdminWechatConfig(): Promise<AdminWechatConfig> { return apiRequest({ method: "GET", path: "/api/v1/admin/config/wechat" }); }
 export function updateAdminWechatConfig(body: UpdateAdminWechatConfigRequest): Promise<AdminWechatConfig> { return apiRequest({ body, method: "PATCH", path: "/api/v1/admin/config/wechat" }); }
 export function resetAdminConfigFields(group: string, fields: string[]): Promise<{ ok: boolean }> { return apiRequest({ body: { fields }, method: "POST", path: `/api/v1/admin/config/${group}/reset` }); }
+
+// Admin AI Models
+export function listAdminAiModelPresets(): Promise<AiModelPreset[]> {
+  return apiRequest({ method: "GET", path: "/api/v1/admin/ai-model-presets" });
+}
+export function listAdminAiModels(): Promise<AiModelResponse[]> {
+  return apiRequest({ method: "GET", path: "/api/v1/admin/ai-models" });
+}
+export function createAdminAiModel(body: AiModelCreate): Promise<AiModelResponse> {
+  return apiRequest({ body, method: "POST", path: "/api/v1/admin/ai-models" });
+}
+export function updateAdminAiModel(id: string, body: AiModelUpdate): Promise<AiModelResponse> {
+  return apiRequest({
+    body,
+    method: "PATCH",
+    path: `/api/v1/admin/ai-models/${encodeURIComponent(id)}`,
+  });
+}
+export function deleteAdminAiModel(id: string): Promise<void> {
+  return apiRequest({
+    method: "DELETE",
+    path: `/api/v1/admin/ai-models/${encodeURIComponent(id)}`,
+  });
+}
+export function testAdminAiModelConnection(id: string): Promise<AiModelTestResult> {
+  return apiRequest({
+    method: "POST",
+    path: `/api/v1/admin/ai-models/${encodeURIComponent(id)}/test-connection`,
+  });
+}
+export function testAdminAiModelGeneration(id: string): Promise<AiModelTestResult> {
+  return apiRequest({
+    method: "POST",
+    path: `/api/v1/admin/ai-models/${encodeURIComponent(id)}/test-generation`,
+  });
+}
+export function setAdminAiModelDefault(id: string): Promise<AiModelResponse> {
+  return apiRequest({
+    method: "POST",
+    path: `/api/v1/admin/ai-models/${encodeURIComponent(id)}/set-default`,
+  });
+}
 
 // Admin Users
 export function listAdminUsers(): Promise<AdminUser[]> { return apiRequest({ method: "GET", path: "/api/v1/admin/users" }); }

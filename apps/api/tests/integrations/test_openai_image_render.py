@@ -6,11 +6,12 @@ import traceback
 import httpx
 import pytest
 
-from app.core.config import Settings
+from app.core import secret_crypto
+from app.domains.ai_models.models import AiModelConfig
 from app.integrations.ai_render.base import AiRenderError, AiRenderRequest
+from app.integrations.ai_render.factory import build_ai_renderer_from_model
 from app.integrations.ai_render.openai_images import OpenAIImagesRenderAdapter
 from app.integrations.ai_render.safe_http import MAX_PROVIDER_JSON_BYTES
-from app.workers.tasks import build_ai_renderer
 
 
 class TrackingStream(httpx.SyncByteStream):
@@ -197,10 +198,20 @@ def test_openai_images_adapter_posts_exact_full_generation_url(
 
 
 def test_worker_openai_renderer_uses_configured_base_url() -> None:
-    renderer = build_ai_renderer(
-        Settings(
-            openai_api_key="test-openai-key",
-            openai_base_url="https://compatible-provider.test/v1",
+    renderer = build_ai_renderer_from_model(
+        AiModelConfig(
+            id="model-config-1",
+            tenant_id="tenant-1",
+            name="Renderer",
+            provider_preset="openai",
+            protocol="openai_images",
+            endpoint_mode="base_url",
+            endpoint="https://compatible-provider.test/v1",
+            model_id="gpt-image-2",
+            api_key_ciphertext=secret_crypto.encrypt("test-openai-key"),
+            parameters_json={},
+            is_default=True,
+            verification_status="passed",
         )
     )
 

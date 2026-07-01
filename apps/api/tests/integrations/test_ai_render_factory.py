@@ -5,7 +5,6 @@ import httpx
 import pytest
 
 from app.core import secret_crypto
-from app.core.config import Settings
 from app.domains.ai_models.errors import AiModelSecretMissingError
 from app.domains.ai_models.models import AiModelConfig
 from app.integrations.ai_render.ali_multimodal import AliMultimodalRenderAdapter
@@ -17,7 +16,6 @@ from app.integrations.ai_render.factory import (
     resolve_generation_url,
 )
 from app.integrations.ai_render.openai_images import OpenAIImagesRenderAdapter
-from app.workers.tasks import build_ai_renderer
 
 
 @pytest.fixture(autouse=True)
@@ -144,13 +142,17 @@ def test_factory_rejects_unknown_endpoint_mode(endpoint_mode: str) -> None:
         resolve_generation_url("openai_images", endpoint_mode, "https://model.example/v1")
 
 
-def test_worker_builds_unified_ali_adapter_for_wanxiang() -> None:
-    renderer = build_ai_renderer(
-        Settings(
-            ai_render_provider="wanxiang",
-            wanxiang_api_key="ali-key",
-            wanxiang_endpoint="https://dashscope.example",
-            wanxiang_model="wan2.7-image-pro",
+def test_factory_builds_unified_ali_adapter_for_wanxiang_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(secret_crypto, "decrypt", lambda value: "ali-key")
+
+    renderer = build_ai_renderer_from_model(
+        _entity(
+            protocol="ali_multimodal",
+            endpoint="https://dashscope.example",
+            model_id="wan2.7-image-pro",
+            parameters_json={"image_size": "1280*1280", "timeout_seconds": 300},
         )
     )
 
@@ -158,12 +160,16 @@ def test_worker_builds_unified_ali_adapter_for_wanxiang() -> None:
     assert renderer.endpoint_url == f"https://dashscope.example{ALI_GENERATION_PATH}"
 
 
-def test_worker_does_not_sniff_token_plan_url_as_protocol() -> None:
-    renderer = build_ai_renderer(
-        Settings(
-            openai_api_key="openai-key",
-            openai_base_url="https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
-            openai_image_model="qwen-image-2.0-pro",
+def test_factory_does_not_sniff_token_plan_url_as_protocol(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(secret_crypto, "decrypt", lambda value: "openai-key")
+
+    renderer = build_ai_renderer_from_model(
+        _entity(
+            protocol="openai_images",
+            endpoint="https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+            model_id="qwen-image-2.0-pro",
         )
     )
 
