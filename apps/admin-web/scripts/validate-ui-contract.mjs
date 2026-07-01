@@ -39,17 +39,22 @@ const checks = [
   {
     file: "src/api/client.ts",
     required: [
-      "testAdminAiProviderGenerationConfig",
-      "/api/v1/admin/config/ai-providers/test-generation",
+      "listAdminAiModels",
+      "testAdminAiModelGeneration",
+      "setAdminAiModelDefault",
+      "/api/v1/admin/ai-models",
+      "/api/v1/admin/ai-models/${encodeURIComponent(id)}/test-generation",
     ],
   },
   {
-    file: "src/views/config/index.vue",
+    file: "src/views/config/AiModelConfig.vue",
     required: [
+      "AI 模型",
+      "添加模型",
+      "默认使用",
       "基础连接测试",
       "实际生成测试",
-      "testAiGeneration",
-      "成功时可能产生费用",
+      "百炼 Token Plan",
     ],
   },
   {

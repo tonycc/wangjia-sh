@@ -3,7 +3,6 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -15,7 +14,6 @@ from app.core.storage import build_storage
 from app.db import models as db_models
 from app.db.session import get_db_session
 from app.domains.admin.schemas import (
-    AdminAiProviderConfig,
     AdminFeatureFlagsConfig,
     AdminKujialeConfig,
     AdminQuotaConfig,
@@ -24,7 +22,6 @@ from app.domains.admin.schemas import (
     DashboardSummary,
     ProviderConnectionTestResult,
     ResetConfigFieldsRequest,
-    UpdateAdminAiProviderConfigRequest,
     UpdateAdminFeatureFlagsConfigRequest,
     UpdateAdminKujialeConfigRequest,
     UpdateAdminQuotaConfigRequest,
@@ -53,8 +50,6 @@ from app.domains.styles.schemas import StyleTemplate, UpdateStyleTemplateRequest
 from app.domains.styles.service import StyleTemplateNotFoundError, StyleTemplateService
 from app.domains.users.schemas import CurrentUser, UserDetail
 from app.domains.users.service import UserNotFoundError, UserService
-from app.integrations.ai_render.base import AiRenderError, AiRenderRequest
-from app.integrations.ai_render.wanxiang_images import WanxiangImageRenderAdapter
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
 from app.workers.tasks import CeleryRenderJobQueue
@@ -456,30 +451,6 @@ def update_feature_flags_config(
     return get_feature_flags_config(db=db, settings=settings, subject=subject)
 
 
-# ---------------------------------------------------------------------------
-# Config - AI Providers
-# ---------------------------------------------------------------------------
-
-_AI_FIELDS = [
-    "ai_render_provider",
-    "openai_base_url",
-    "openai_image_model",
-    "openai_image_size",
-    "openai_image_quality",
-    "openai_image_output_format",
-    "openai_request_timeout_seconds",
-    "api_key",
-    "wanxiang_endpoint",
-    "wanxiang_model",
-    "wanxiang_image_size",
-    "wanxiang_request_timeout_seconds",
-    "wanxiang_api_key",
-]
-
-def _customized_ai_fields(stored: dict | None) -> list[str]:
-    return list(stored) if stored else []
-
-
 def _mask_secret(value: str | None) -> str:
     """前 4 + 后 4，中间打码;太短则全打码,空则返回空串(=未配置)。"""
     if not value:
@@ -497,254 +468,6 @@ def _decrypt_stored(stored: dict | None, key: str) -> str | None:
         return secret_crypto.decrypt(raw)
     except Exception:
         return None
-
-
-def _build_ai_provider_response(stored: dict | None, settings: Settings) -> AdminAiProviderConfig:
-    return AdminAiProviderConfig(
-        ai_render_provider=(
-            stored.get("ai_render_provider", settings.ai_render_provider)
-            if stored else settings.ai_render_provider
-        ),
-        openai_base_url=(
-            stored.get("openai_base_url", settings.openai_base_url)
-            if stored else settings.openai_base_url
-        ),
-        openai_image_model=(
-            stored.get("openai_image_model", settings.openai_image_model)
-            if stored else settings.openai_image_model
-        ),
-        openai_image_size=(
-            stored.get("openai_image_size", settings.openai_image_size)
-            if stored else settings.openai_image_size
-        ),
-        openai_image_quality=(
-            stored.get("openai_image_quality", settings.openai_image_quality)
-            if stored else settings.openai_image_quality
-        ),
-        openai_image_output_format=(
-            stored.get("openai_image_output_format", settings.openai_image_output_format)
-            if stored else settings.openai_image_output_format
-        ),
-        openai_request_timeout_seconds=(
-            stored.get(
-                "openai_request_timeout_seconds",
-                int(settings.openai_request_timeout_seconds),
-            )
-            if stored else int(settings.openai_request_timeout_seconds)
-        ),
-        api_key_configured=(
-            bool(stored.get("openai_api_key")) if stored else bool(settings.openai_api_key)
-        ),
-        api_key_masked=_mask_secret(
-            _decrypt_stored(stored, "openai_api_key") or settings.openai_api_key
-        ),
-        wanxiang_endpoint=(
-            stored.get("wanxiang_endpoint", settings.wanxiang_endpoint)
-            if stored else settings.wanxiang_endpoint
-        ),
-        wanxiang_model=(
-            stored.get("wanxiang_model", settings.wanxiang_model)
-            if stored else settings.wanxiang_model
-        ),
-        wanxiang_image_size=(
-            stored.get("wanxiang_image_size", settings.wanxiang_image_size)
-            if stored else settings.wanxiang_image_size
-        ),
-        wanxiang_request_timeout_seconds=(
-            int(stored.get("wanxiang_request_timeout_seconds",
-                           int(settings.wanxiang_request_timeout_seconds)))
-            if stored else int(settings.wanxiang_request_timeout_seconds)
-        ),
-        wanxiang_api_key_configured=(
-            bool(stored.get("wanxiang_api_key")) if stored else bool(settings.wanxiang_api_key)
-        ),
-        wanxiang_api_key_masked=_mask_secret(
-            _decrypt_stored(stored, "wanxiang_api_key") or settings.wanxiang_api_key
-        ),
-        customized_fields=_customized_ai_fields(stored),
-    )
-
-
-@router.get("/api/v1/admin/config/ai-providers", response_model=AdminAiProviderConfig)
-def get_ai_provider_config(
-    db: Annotated[Session, Depends(get_db_session)],
-    settings: Annotated[Settings, Depends(get_settings)],
-    subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
-    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
-) -> AdminAiProviderConfig:
-    stored = _get_stored_config(db, subject.tenant_id, "ai_providers")
-    return _build_ai_provider_response(stored, settings)
-
-
-@router.patch("/api/v1/admin/config/ai-providers", response_model=AdminAiProviderConfig)
-def update_ai_provider_config(
-    body: UpdateAdminAiProviderConfigRequest,
-    db: Annotated[Session, Depends(get_db_session)],
-    settings: Annotated[Settings, Depends(get_settings)],
-    subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
-    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
-) -> AdminAiProviderConfig:
-    patch: dict = {}
-    if body.ai_render_provider is not None:
-        if body.ai_render_provider not in ("openai", "wanxiang"):
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="ai_render_provider must be 'openai' or 'wanxiang'",
-            )
-        patch["ai_render_provider"] = body.ai_render_provider
-    if body.openai_base_url is not None:
-        patch["openai_base_url"] = body.openai_base_url
-    if body.openai_image_model is not None:
-        patch["openai_image_model"] = body.openai_image_model
-    if body.openai_image_size is not None:
-        patch["openai_image_size"] = body.openai_image_size
-    if body.openai_image_quality is not None:
-        patch["openai_image_quality"] = body.openai_image_quality
-    if body.openai_image_output_format is not None:
-        patch["openai_image_output_format"] = body.openai_image_output_format
-    if body.openai_request_timeout_seconds is not None:
-        patch["openai_request_timeout_seconds"] = body.openai_request_timeout_seconds
-    if body.api_key is not None and body.api_key != "":
-        patch["openai_api_key"] = secret_crypto.encrypt(body.api_key)
-    if body.wanxiang_endpoint is not None:
-        patch["wanxiang_endpoint"] = body.wanxiang_endpoint
-    if body.wanxiang_model is not None:
-        patch["wanxiang_model"] = body.wanxiang_model
-    if body.wanxiang_image_size is not None:
-        patch["wanxiang_image_size"] = body.wanxiang_image_size
-    if body.wanxiang_request_timeout_seconds is not None:
-        patch["wanxiang_request_timeout_seconds"] = body.wanxiang_request_timeout_seconds
-    if body.wanxiang_api_key is not None and body.wanxiang_api_key != "":
-        patch["wanxiang_api_key"] = secret_crypto.encrypt(body.wanxiang_api_key)
-    if patch:
-        _upsert_config(db, subject.tenant_id, "ai_providers", patch, subject.identity_user_id)
-        invalidate_cache(subject.tenant_id)
-    stored = _get_stored_config(db, subject.tenant_id, "ai_providers")
-    return _build_ai_provider_response(stored, settings)
-
-
-def _probe_ai_provider(cfg: Settings) -> ProviderConnectionTestResult:
-    """对生效供应商发起一次最小鉴权请求(列模型),验证密钥是否真的可用。"""
-    if cfg.ai_render_provider == "wanxiang":
-        provider, key = "wanxiang", cfg.wanxiang_api_key
-        url = cfg.wanxiang_endpoint.rstrip("/") + "/compatible-mode/v1/models"
-    else:
-        provider, key = "openai", cfg.openai_api_key
-        url = cfg.openai_base_url.rstrip("/") + "/models"
-    if not key:
-        return ProviderConnectionTestResult(provider=provider, success=False, message="未配置密钥")
-    try:
-        resp = httpx.get(url, headers={"Authorization": f"Bearer {key}"}, timeout=10.0)
-    except httpx.HTTPError as error:
-        return ProviderConnectionTestResult(
-            provider=provider, success=False, message=f"无法连接:{error.__class__.__name__}"
-        )
-    if resp.is_success:
-        if provider == "wanxiang":
-            try:
-                payload = resp.json()
-            except ValueError:
-                return ProviderConnectionTestResult(
-                    provider=provider,
-                    success=False,
-                    message="基础连接成功，但模型列表响应无法解析",
-                )
-            items = payload.get("data", []) if isinstance(payload, dict) else []
-            model_ids = {
-                str(item.get("id"))
-                for item in items
-                if isinstance(item, dict) and item.get("id")
-            }
-            if cfg.wanxiang_model not in model_ids:
-                return ProviderConnectionTestResult(
-                    provider=provider,
-                    success=False,
-                    message=f"基础连接成功，但未发现已配置模型 {cfg.wanxiang_model}",
-                )
-            return ProviderConnectionTestResult(
-                provider=provider,
-                success=True,
-                message=(
-                    f"基础连接成功，已识别 {cfg.wanxiang_model}；"
-                    "未验证图片生成权限"
-                ),
-            )
-        return ProviderConnectionTestResult(
-            provider=provider, success=True, message="连接成功,密钥有效"
-        )
-    if resp.status_code in (401, 403):
-        return ProviderConnectionTestResult(
-            provider=provider, success=False, message=f"密钥被拒绝(HTTP {resp.status_code})"
-        )
-    return ProviderConnectionTestResult(
-        provider=provider, success=False, message=f"连接异常(HTTP {resp.status_code})"
-    )
-
-
-@router.post("/api/v1/admin/config/ai-providers/test", response_model=ProviderConnectionTestResult)
-def test_ai_provider_config(
-    db: Annotated[Session, Depends(get_db_session)],
-    subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
-    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
-) -> ProviderConnectionTestResult:
-    return _probe_ai_provider(get_effective_config(db, subject.tenant_id))
-
-
-def _probe_wanxiang_generation(cfg: Settings) -> ProviderConnectionTestResult:
-    if cfg.ai_render_provider != "wanxiang":
-        return ProviderConnectionTestResult(
-            provider=cfg.ai_render_provider,
-            success=False,
-            message="实际生成测试当前仅支持万相",
-        )
-    if not cfg.wanxiang_api_key:
-        return ProviderConnectionTestResult(
-            provider="wanxiang",
-            success=False,
-            message="未配置万相密钥",
-        )
-
-    adapter = WanxiangImageRenderAdapter(
-        api_key=cfg.wanxiang_api_key,
-        endpoint=cfg.wanxiang_endpoint,
-        model=cfg.wanxiang_model,
-        size="1K",
-        timeout_seconds=cfg.wanxiang_request_timeout_seconds,
-    )
-    try:
-        adapter.render_scene(
-            AiRenderRequest(
-                job_id="admin-config-generation-test",
-                scene_id=str(uuid.uuid4()),
-                room_type="配置检测",
-                style_code="test",
-                prompt="生成一张简洁的室内空间测试图",
-            )
-        )
-    except AiRenderError as error:
-        return ProviderConnectionTestResult(
-            provider="wanxiang",
-            success=False,
-            message=f"实际生成失败：{error}",
-        )
-
-    return ProviderConnectionTestResult(
-        provider="wanxiang",
-        success=True,
-        message=f"实际生成成功，{cfg.wanxiang_model} 图片生成权限可用",
-    )
-
-
-@router.post(
-    "/api/v1/admin/config/ai-providers/test-generation",
-    response_model=ProviderConnectionTestResult,
-)
-def test_ai_provider_generation_config(
-    db: Annotated[Session, Depends(get_db_session)],
-    subject: Annotated[CurrentSubject, Depends(require_permission("admin:config:write"))],
-    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
-) -> ProviderConnectionTestResult:
-    return _probe_wanxiang_generation(get_effective_config(db, subject.tenant_id))
 
 
 # ---------------------------------------------------------------------------

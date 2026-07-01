@@ -7,11 +7,13 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.core import secret_crypto
 from app.core.config import Settings, get_settings
-from app.core.tenancy import DEFAULT_TENANT_ID
+from app.core.tenancy import DEFAULT_TENANT_ID, TenantContext, get_default_tenant_context
 from app.db import models as db_models
 from app.db.base import Base
 from app.db.session import get_db_session
+from app.domains.ai_models.models import AiModelConfig
 from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
 from app.domains.users.router import get_wechat_client
 from app.integrations.wechat.client import WechatLoginIdentity, WechatPhoneIdentity
@@ -25,6 +27,7 @@ class RenderJobRouteContext:
     enqueued_job_ids: list[str]
     restore_delay: Callable[[], None]
     session_factory: Callable[[], Session]
+    tenant_context: dict[str, TenantContext]
 
 
 class FakeWechatClient:
@@ -37,6 +40,9 @@ class FakeWechatClient:
 
 def build_render_job_route_context(
     settings: Settings | None = None,
+    *,
+    tenant_id: str = DEFAULT_TENANT_ID,
+    seed_default_model: bool = True,
 ) -> RenderJobRouteContext:
     engine = create_engine(
         "sqlite://",
@@ -58,17 +64,44 @@ def build_render_job_route_context(
         admin_local_username="local-admin",
         daily_free_quota=1,
     )
+    tenant_context = {
+        "value": TenantContext(tenant_id=tenant_id, tenant_name=f"Tenant {tenant_id}")
+    }
     enqueued_job_ids: list[str] = []
     original_delay = worker_tasks.process_render_job.delay
     worker_tasks.process_render_job.delay = lambda job_id: enqueued_job_ids.append(job_id)
+
+    if seed_default_model:
+        seed = session_factory()
+        seed.add(
+            AiModelConfig(
+                id=f"model-{tenant_id}",
+                tenant_id=tenant_id,
+                name=f"Default {tenant_id}",
+                provider_preset="openai",
+                protocol="openai_images",
+                endpoint_mode="base_url",
+                endpoint="https://api.example.com/v1",
+                model_id="gpt-image-2",
+                api_key_ciphertext=secret_crypto.encrypt("route-key"),
+                parameters_json={"quality": "low"},
+                is_default=True,
+                verification_status="passed",
+            )
+        )
+        seed.commit()
+        seed.close()
+
     app.dependency_overrides[get_db_session] = override_db_session
     app.dependency_overrides[get_settings] = lambda: test_settings
+    app.dependency_overrides[get_default_tenant_context] = lambda: tenant_context["value"]
     app.dependency_overrides[get_wechat_client] = lambda: FakeWechatClient()
     return RenderJobRouteContext(
         client=TestClient(app),
         enqueued_job_ids=enqueued_job_ids,
         restore_delay=lambda: setattr(worker_tasks.process_render_job, "delay", original_delay),
         session_factory=session_factory,
+        tenant_context=tenant_context,
     )
 
 
@@ -146,6 +179,53 @@ def test_create_render_job_route_returns_initial_job_and_consumes_quota(
     assert payload["failed_scene_count"] == 0
     assert quota_response.status_code == 200
     assert quota_response.json()["remaining"] == 0
+
+
+def test_create_render_job_route_persists_default_tenant_context() -> None:
+    context = build_render_job_route_context()
+    try:
+        session = login(context.client)
+        payload = create_render_job(context.client, session)
+        with context.session_factory() as db:
+            persisted_job = db.get(db_models.RenderJob, payload["id"])
+            assert persisted_job is not None
+            assert persisted_job.tenant_id == DEFAULT_TENANT_ID
+    finally:
+        context.restore_delay()
+        app.dependency_overrides.clear()
+
+
+def test_create_render_job_returns_503_without_default_ai_model() -> None:
+    context = build_render_job_route_context(
+        tenant_id="tenant-render-missing",
+        seed_default_model=False,
+    )
+    try:
+        session = login(context.client)
+        response = context.client.post(
+            "/api/v1/render-jobs",
+            headers=user_auth_headers(session),
+            json={
+                "plan_id": "kjl-sz-sunshine-a2",
+                "style_template_id": "style-modern-minimal",
+            },
+        )
+        quota_response = context.client.get(
+            "/api/v1/quotas/me/today",
+            headers=user_auth_headers(session),
+        )
+        with context.session_factory() as db:
+            job_count = db.query(db_models.RenderJob).count()
+    finally:
+        context.restore_delay()
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "尚未配置默认 AI 模型"
+    assert quota_response.status_code == 200
+    assert quota_response.json()["used"] == 0
+    assert context.enqueued_job_ids == []
+    assert job_count == 0
 
 
 def test_create_render_job_route_uses_room_name_overrides(

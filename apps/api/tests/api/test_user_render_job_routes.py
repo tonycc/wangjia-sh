@@ -14,6 +14,7 @@ from app.domains.users.router import get_wechat_client
 from app.integrations.wechat.client import WechatLoginIdentity, WechatPhoneIdentity
 from app.main import app
 from app.workers import tasks as worker_tasks
+from tests.helpers.ai_models import seed_default_ai_model
 
 
 class FakeWechatClient:
@@ -40,6 +41,10 @@ def client() -> Generator[TestClient, None, None]:
             yield session
         finally:
             session.close()
+
+    seed_session = session_factory()
+    seed_default_ai_model(seed_session)
+    seed_session.close()
 
     original_delay = worker_tasks.process_render_job.delay
     worker_tasks.process_render_job.delay = lambda job_id: None

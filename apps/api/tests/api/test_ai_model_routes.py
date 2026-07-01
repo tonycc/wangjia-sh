@@ -1,0 +1,335 @@
+import socket
+from collections.abc import Callable, Generator
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.db.base import Base
+from app.db.session import get_db_session
+from app.domains.ai_models.models import AiModelConfig
+from app.domains.identity.dependencies import CurrentSubject, require_subject
+from app.domains.identity.models import TenantModuleAccess
+from app.integrations.ai_render.base import AiRenderResult
+from app.main import app
+
+
+def _subject(tenant_id: str) -> CurrentSubject:
+    return CurrentSubject(
+        identity_user_id=f"user-{tenant_id}",
+        tenant_id=tenant_id,
+        membership_id=f"membership-{tenant_id}",
+        session_id=f"session-{tenant_id}",
+        client_id="admin-web",
+        client_type="web",
+        subject_scope="tenant",
+        roles=[],
+        permissions=["admin:read", "admin:config:write"],
+        permission_version=1,
+        session_expires_at=datetime.now(UTC) + timedelta(days=1),
+    )
+
+
+def _payload(**changes: object) -> dict[str, object]:
+    body: dict[str, object] = {
+        "name": "OpenAI Primary",
+        "provider_preset": "openai",
+        "protocol": "openai_images",
+        "endpoint_mode": "base_url",
+        "endpoint": "https://api.example.com/v1",
+        "model_id": "gpt-image-2",
+        "api_key": "plain-api-key",
+        "parameters": {
+            "image_size": "1024x1024",
+            "quality": "low",
+            "output_format": "jpeg",
+            "timeout_seconds": 120,
+        },
+    }
+    body.update(changes)
+    return body
+
+
+@dataclass
+class AiModelRouteContext:
+    client: TestClient
+    session_factory: Callable[[], Session]
+    current_subject: dict[str, CurrentSubject]
+
+
+@pytest.fixture
+def ctx() -> Generator[AiModelRouteContext, None, None]:
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+    with session_factory() as seed_session:
+        for tenant_id in ("tenant-1", "tenant-2"):
+            seed_session.add(
+                TenantModuleAccess(
+                    id=f"mod-render-{tenant_id}",
+                    tenant_id=tenant_id,
+                    module_code="render",
+                    enabled=True,
+                )
+            )
+        seed_session.commit()
+
+    current_subject = {"value": _subject("tenant-1")}
+
+    def override_db_session() -> Generator[Session, None, None]:
+        session = session_factory()
+        try:
+            yield session
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
+        finally:
+            session.close()
+
+    def override_subject() -> CurrentSubject:
+        return current_subject["value"]
+
+    app.dependency_overrides[get_db_session] = override_db_session
+    app.dependency_overrides[require_subject] = override_subject
+    try:
+        yield AiModelRouteContext(
+            client=TestClient(app),
+            session_factory=session_factory,
+            current_subject=current_subject,
+        )
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def public_dns(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda *args, **kwargs: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))
+        ],
+    )
+
+def test_list_presets_uses_confirmed_display_names(ctx: AiModelRouteContext) -> None:
+    response = ctx.client.get("/api/v1/admin/ai-model-presets")
+
+    assert response.status_code == 200
+    names = {item["name"] for item in response.json()}
+    assert names == {"通义万相", "百炼 Token Plan", "OpenAI", "自定义配置"}
+
+
+def test_create_list_get_update_model_without_returning_secret(
+    ctx: AiModelRouteContext,
+) -> None:
+    create_response = ctx.client.post("/api/v1/admin/ai-models", json=_payload())
+
+    assert create_response.status_code == 201
+    created = create_response.json()
+    model_id = created["id"]
+    assert created["api_key_configured"] is True
+    assert created["api_key_masked"]
+    assert "plain-api-key" not in create_response.text
+    assert "api_key" not in created
+
+    list_response = ctx.client.get("/api/v1/admin/ai-models")
+    assert list_response.status_code == 200
+    assert [item["id"] for item in list_response.json()] == [model_id]
+    assert "plain-api-key" not in list_response.text
+
+    get_response = ctx.client.get(f"/api/v1/admin/ai-models/{model_id}")
+    assert get_response.status_code == 200
+    assert get_response.json()["id"] == model_id
+    assert "plain-api-key" not in get_response.text
+
+    patch_response = ctx.client.patch(
+        f"/api/v1/admin/ai-models/{model_id}",
+        json={"name": "OpenAI Backup", "api_key": "rotated-api-key"},
+    )
+    assert patch_response.status_code == 200
+    assert patch_response.json()["name"] == "OpenAI Backup"
+    assert "rotated-api-key" not in patch_response.text
+
+    with ctx.session_factory() as session:
+        entity = session.get(AiModelConfig, model_id)
+        assert entity is not None
+        assert entity.api_key_ciphertext
+        assert entity.api_key_ciphertext not in create_response.text
+        assert entity.api_key_ciphertext not in get_response.text
+        assert entity.api_key_ciphertext not in patch_response.text
+
+
+def test_other_tenant_cannot_read_or_modify_model(ctx: AiModelRouteContext) -> None:
+    create_response = ctx.client.post("/api/v1/admin/ai-models", json=_payload())
+    assert create_response.status_code == 201
+    model_id = create_response.json()["id"]
+
+    ctx.current_subject["value"] = _subject("tenant-2")
+
+    assert ctx.client.get(f"/api/v1/admin/ai-models/{model_id}").status_code == 404
+    assert (
+        ctx.client.patch(
+            f"/api/v1/admin/ai-models/{model_id}",
+            json={"name": "Should not work"},
+        ).status_code
+        == 404
+    )
+    assert ctx.client.delete(f"/api/v1/admin/ai-models/{model_id}").status_code == 404
+
+
+def test_connection_test_marks_model_passed(
+    ctx: AiModelRouteContext,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    create_response = ctx.client.post("/api/v1/admin/ai-models", json=_payload())
+    assert create_response.status_code == 201
+    model_id = create_response.json()["id"]
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"data": [{"id": "gpt-image-2"}]})
+
+    original_client = httpx.Client
+    monkeypatch.setattr(
+        "app.domains.ai_models.service.httpx.Client",
+        lambda **kwargs: original_client(transport=httpx.MockTransport(handler)),
+    )
+
+    response = ctx.client.post(f"/api/v1/admin/ai-models/{model_id}/test-connection")
+
+    assert response.status_code == 200
+    assert response.json()["success"] is True
+
+    with ctx.session_factory() as session:
+        entity = session.get(AiModelConfig, model_id)
+        assert entity is not None
+        assert entity.verification_status == "passed"
+        assert entity.last_tested_at is not None
+
+
+def test_connection_test_failure_marks_model_failed(
+    ctx: AiModelRouteContext,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    create_response = ctx.client.post("/api/v1/admin/ai-models", json=_payload())
+    assert create_response.status_code == 201
+    model_id = create_response.json()["id"]
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, json={"error": "bad key"})
+
+    original_client = httpx.Client
+    monkeypatch.setattr(
+        "app.domains.ai_models.service.httpx.Client",
+        lambda **kwargs: original_client(transport=httpx.MockTransport(handler)),
+    )
+
+    response = ctx.client.post(f"/api/v1/admin/ai-models/{model_id}/test-connection")
+
+    assert response.status_code == 200
+    assert response.json()["success"] is False
+
+    with ctx.session_factory() as session:
+        entity = session.get(AiModelConfig, model_id)
+        assert entity is not None
+        assert entity.verification_status == "failed"
+        assert entity.last_tested_at is not None
+
+
+def test_generation_test_uses_real_protocol_adapter_mock(
+    ctx: AiModelRouteContext,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    create_response = ctx.client.post(
+        "/api/v1/admin/ai-models",
+        json=_payload(
+            provider_preset="wanxiang",
+            protocol="ali_multimodal",
+            endpoint="https://dashscope.aliyuncs.com",
+            model_id="wan2.7-image-pro",
+            parameters={"image_size": "2K", "timeout_seconds": 300},
+        ),
+    )
+    assert create_response.status_code == 201
+    model_id = create_response.json()["id"]
+    calls = {"count": 0}
+
+    class FakeRenderer:
+        def render_scene(self, _request) -> AiRenderResult:
+            calls["count"] += 1
+            return AiRenderResult(
+                image_url="ali://test",
+                image_bytes=b"img",
+                mime_type="image/png",
+                width=1024,
+                height=1024,
+                provider_request_id="req-1",
+            )
+
+        def close(self) -> None:
+            return None
+
+    monkeypatch.setattr(
+        "app.domains.ai_models.service.build_ai_renderer_from_model",
+        lambda entity: FakeRenderer(),
+    )
+
+    response = ctx.client.post(f"/api/v1/admin/ai-models/{model_id}/test-generation")
+
+    assert response.status_code == 200
+    assert response.json()["success"] is True
+    assert calls["count"] == 1
+
+
+def test_set_default_requires_passed_status(ctx: AiModelRouteContext) -> None:
+    create_response = ctx.client.post("/api/v1/admin/ai-models", json=_payload())
+    assert create_response.status_code == 201
+    model_id = create_response.json()["id"]
+
+    response = ctx.client.post(f"/api/v1/admin/ai-models/{model_id}/set-default")
+
+    assert response.status_code == 409
+
+
+def test_delete_default_returns_409(ctx: AiModelRouteContext) -> None:
+    create_response = ctx.client.post("/api/v1/admin/ai-models", json=_payload())
+    assert create_response.status_code == 201
+    model_id = create_response.json()["id"]
+
+    with ctx.session_factory() as session:
+        entity = session.get(AiModelConfig, model_id)
+        assert entity is not None
+        entity.verification_status = "passed"
+        entity.is_default = True
+        session.commit()
+
+    response = ctx.client.delete(f"/api/v1/admin/ai-models/{model_id}")
+
+    assert response.status_code == 409
+
+
+def test_legacy_ai_provider_routes_are_removed(ctx: AiModelRouteContext) -> None:
+    assert ctx.client.get("/api/v1/admin/config/ai-providers").status_code == 404
+    assert (
+        ctx.client.patch(
+            "/api/v1/admin/config/ai-providers",
+            json={"ai_render_provider": "wanxiang"},
+        ).status_code
+        == 404
+    )
+    assert ctx.client.post("/api/v1/admin/config/ai-providers/test").status_code == 404
+    assert (
+        ctx.client.post("/api/v1/admin/config/ai-providers/test-generation").status_code
+        == 404
+    )

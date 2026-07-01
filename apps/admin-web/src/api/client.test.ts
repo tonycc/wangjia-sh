@@ -2,10 +2,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   apiRequest,
   clearTokens,
+  createAdminAiModel,
+  deleteAdminAiModel,
   getAccessToken,
+  listAdminAiModelPresets,
+  listAdminAiModels,
   setOnUnauthorized,
+  setAdminAiModelDefault,
   setTokens,
-  testAdminAiProviderGenerationConfig,
+  testAdminAiModelConnection,
+  testAdminAiModelGeneration,
+  updateAdminAiModel,
 } from "./client";
 
 describe("api client unauthorized handling", () => {
@@ -55,23 +62,41 @@ describe("api client unauthorized handling", () => {
   });
 });
 
-describe("admin AI provider probes", () => {
+describe("admin AI model client", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it("calls the real-generation probe endpoint", async () => {
-    const fetchMock = vi.fn(() => Promise.resolve(new Response(JSON.stringify({
-      provider: "wanxiang",
-      success: true,
-      message: "实际生成成功",
-    }), { status: 200 })));
+  it("calls AI model CRUD and state endpoints", async () => {
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify({ id: "m1", success: true }), { status: 200 })),
+    );
     vi.stubGlobal("fetch", fetchMock);
 
-    await testAdminAiProviderGenerationConfig();
+    await listAdminAiModelPresets();
+    await listAdminAiModels();
+    await createAdminAiModel({
+      name: "Test Model",
+      provider_preset: "openai",
+      protocol: "openai_images",
+      endpoint_mode: "base_url",
+      endpoint: "https://api.example.com/v1",
+      model_id: "gpt-image-2",
+      api_key: "test-key",
+      parameters: {},
+    });
+    await updateAdminAiModel("m1", { name: "Updated", clear_api_key: false });
+    await testAdminAiModelConnection("m1");
+    await testAdminAiModelGeneration("m1");
+    await setAdminAiModelDefault("m1");
+    await deleteAdminAiModel("m1");
 
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/v1/admin/config/ai-providers/test-generation",
+      "/api/v1/admin/ai-models/m1/set-default",
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/admin/ai-models/m1/test-generation",
       expect.objectContaining({ method: "POST" }),
     );
   });

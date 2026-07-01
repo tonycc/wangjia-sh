@@ -54,41 +54,6 @@ class UpdateAdminFeatureFlagsConfigRequest(BaseModel):
     wechat_subscribe_message_enabled: bool | None = None
 
 
-class AdminAiProviderConfig(BaseModel):
-    ai_render_provider: str
-    openai_base_url: str
-    openai_image_model: str
-    openai_image_size: str
-    openai_image_quality: str
-    openai_image_output_format: str
-    openai_request_timeout_seconds: int
-    api_key_configured: bool
-    api_key_masked: str
-    wanxiang_endpoint: str
-    wanxiang_model: str
-    wanxiang_image_size: str
-    wanxiang_request_timeout_seconds: int
-    wanxiang_api_key_configured: bool
-    wanxiang_api_key_masked: str
-    customized_fields: list[str]
-
-
-class UpdateAdminAiProviderConfigRequest(BaseModel):
-    ai_render_provider: str | None = None
-    openai_base_url: str | None = None
-    openai_image_model: str | None = None
-    openai_image_size: str | None = None
-    openai_image_quality: str | None = None
-    openai_image_output_format: str | None = None
-    openai_request_timeout_seconds: int | None = None
-    api_key: str | None = None
-    wanxiang_endpoint: str | None = None
-    wanxiang_model: str | None = None
-    wanxiang_image_size: str | None = None
-    wanxiang_request_timeout_seconds: int | None = None
-    wanxiang_api_key: str | None = None
-
-
 class AdminKujialeConfig(BaseModel):
     kujiale_mode: str
     app_key_configured: bool

@@ -5,6 +5,7 @@ import pytest
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db import models as db_models
 from app.db.base import Base
 from app.domains.floorplans.service import FloorPlanNotFoundError, FloorPlanService
@@ -22,6 +23,7 @@ from app.domains.rendering.service import (
 from app.domains.styles.seed import seed_default_style_templates
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
+from tests.helpers.ai_models import seed_default_ai_model
 
 
 class FakeRenderJobQueue:
@@ -50,6 +52,11 @@ def user(db_session: Session) -> db_models.User:
     db_session.add(user)
     db_session.commit()
     return user
+
+
+@pytest.fixture(autouse=True)
+def default_ai_model(db_session: Session) -> None:
+    seed_default_ai_model(db_session)
 
 
 def build_service(
@@ -92,7 +99,11 @@ def test_create_render_job_persists_job_scenes_quota_and_queue(
 ) -> None:
     service, queue = build_service(db_session)
 
-    job = service.create_render_job(user.id, create_request())
+    job = service.create_render_job(
+        user.id,
+        create_request(),
+        tenant_id=DEFAULT_TENANT_ID,
+    )
 
     render_job_count = db_session.scalar(select(func.count()).select_from(db_models.RenderJob))
     scene_count = db_session.scalar(select(func.count()).select_from(db_models.RenderScene))
@@ -123,6 +134,23 @@ def test_create_render_job_persists_job_scenes_quota_and_queue(
     assert job.failed_scene_count == 0
 
 
+def test_create_render_job_persists_explicit_tenant_id(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service, _ = build_service(db_session)
+
+    job = service.create_render_job(
+        user.id,
+        create_request(),
+        tenant_id=DEFAULT_TENANT_ID,
+    )
+
+    persisted_job = db_session.get(db_models.RenderJob, job.id)
+    assert persisted_job is not None
+    assert persisted_job.tenant_id == DEFAULT_TENANT_ID
+
+
 def test_create_render_job_uses_room_name_overrides(
     db_session: Session,
     user: db_models.User,
@@ -141,6 +169,7 @@ def test_create_render_job_uses_room_name_overrides(
                 }
             ],
         ),
+        tenant_id=DEFAULT_TENANT_ID,
     )
 
     assert room_types(job.scenes) == ["客餐厅"]
@@ -152,13 +181,19 @@ def test_expire_stale_jobs_marks_active_jobs_expired(
 ) -> None:
     service, _ = build_service(db_session)
     now = datetime(2026, 5, 18, 12, 0, tzinfo=UTC)
-    stale_queued = service.create_render_job(user.id, create_request())
+    stale_queued = service.create_render_job(
+        user.id,
+        create_request(),
+        tenant_id=DEFAULT_TENANT_ID,
+    )
     fresh_queued = service.create_render_job(
         user.id,
         create_request(plan_id="kjl-sz-sunshine-b1"),
+        tenant_id=DEFAULT_TENANT_ID,
     )
     stale_rendering = db_models.RenderJob(
         id="job-rendering-stale",
+        tenant_id=DEFAULT_TENANT_ID,
         user_id=user.id,
         style_template_id="style-modern-minimal",
         status=RenderJobStatus.RENDERING.value,
@@ -166,6 +201,7 @@ def test_expire_stale_jobs_marks_active_jobs_expired(
     )
     terminal_job = db_models.RenderJob(
         id="job-succeeded-stale",
+        tenant_id=DEFAULT_TENANT_ID,
         user_id=user.id,
         style_template_id="style-modern-minimal",
         status=RenderJobStatus.SUCCEEDED.value,
@@ -208,11 +244,13 @@ def test_create_render_job_reuses_existing_job_for_same_idempotency_key(
     first = service.create_render_job(
         user.id,
         create_request(),
+        tenant_id=DEFAULT_TENANT_ID,
         idempotency_key="create-job-key-001",
     )
     second = service.create_render_job(
         user.id,
         create_request(),
+        tenant_id=DEFAULT_TENANT_ID,
         idempotency_key="create-job-key-001",
     )
     render_job_count = db_session.scalar(select(func.count()).select_from(db_models.RenderJob))
@@ -237,7 +275,11 @@ def test_create_render_job_reuses_existing_snapshots(
     ).create_snapshots("kjl-sz-sunshine-a2")
     service, _ = build_service(db_session)
 
-    job = service.create_render_job(user.id, create_request())
+    job = service.create_render_job(
+        user.id,
+        create_request(),
+        tenant_id=DEFAULT_TENANT_ID,
+    )
 
     floorplan_count = db_session.scalar(
         select(func.count()).select_from(db_models.FloorPlanSnapshot)
@@ -257,7 +299,11 @@ def test_get_render_job_returns_nested_assets_and_scene_counts(
     user: db_models.User,
 ) -> None:
     service, _ = build_service(db_session)
-    created = service.create_render_job(user.id, create_request())
+    created = service.create_render_job(
+        user.id,
+        create_request(),
+        tenant_id=DEFAULT_TENANT_ID,
+    )
     scenes = db_session.scalars(
         select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == created.id)
     ).all()
@@ -300,7 +346,11 @@ def test_create_render_job_rejects_when_quota_is_exceeded(
     service, _ = build_service(db_session, daily_limit=0)
 
     with pytest.raises(QuotaExceededError):
-        service.create_render_job(user.id, create_request())
+        service.create_render_job(
+            user.id,
+            create_request(),
+            tenant_id=DEFAULT_TENANT_ID,
+        )
 
     render_job_count = db_session.scalar(select(func.count()).select_from(db_models.RenderJob))
     assert render_job_count == 0
@@ -318,12 +368,17 @@ def test_create_render_job_rejects_unavailable_style_template(
     service, _ = build_service(db_session)
 
     with pytest.raises(StyleTemplateUnavailableError):
-        service.create_render_job(user.id, create_request())
+        service.create_render_job(
+            user.id,
+            create_request(),
+            tenant_id=DEFAULT_TENANT_ID,
+        )
 
     with pytest.raises(StyleTemplateUnavailableError):
         service.create_render_job(
             user.id,
             create_request(style_template_id="not-found"),
+            tenant_id=DEFAULT_TENANT_ID,
         )
 
 
@@ -334,7 +389,11 @@ def test_create_render_job_raises_floorplan_not_found(
     service, _ = build_service(db_session)
 
     with pytest.raises(FloorPlanNotFoundError):
-        service.create_render_job(user.id, create_request(plan_id="not-found"))
+        service.create_render_job(
+            user.id,
+            create_request(plan_id="not-found"),
+            tenant_id=DEFAULT_TENANT_ID,
+        )
 
 
 def test_get_render_job_raises_not_found_for_unknown_or_other_user_job(
@@ -345,7 +404,11 @@ def test_get_render_job_raises_not_found_for_unknown_or_other_user_job(
     db_session.add(other_user)
     db_session.commit()
     service, _ = build_service(db_session)
-    created = service.create_render_job(user.id, create_request())
+    created = service.create_render_job(
+        user.id,
+        create_request(),
+        tenant_id=DEFAULT_TENANT_ID,
+    )
 
     with pytest.raises(RenderJobNotFoundError):
         service.get_render_job(user.id, "not-found")
@@ -369,7 +432,11 @@ def test_create_render_job_stores_structure_room_id_from_mock(
     user: db_models.User,
 ) -> None:
     service, _ = build_service(db_session)
-    job = service.create_render_job(user.id, create_request())
+    job = service.create_render_job(
+        user.id,
+        create_request(),
+        tenant_id=DEFAULT_TENANT_ID,
+    )
     scenes = db_session.scalars(
         select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == job.id)
     ).all()

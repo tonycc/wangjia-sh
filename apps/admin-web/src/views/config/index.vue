@@ -34,96 +34,7 @@
           </el-form>
         </div>
 
-        <!-- AI Providers -->
-        <div v-if="activeNav === 'ai-providers'" v-loading="aiLoading" class="content-panel config-panel">
-          <div class="panel-heading">
-            <div>
-              <div class="panel-title">AI 供应商</div>
-              <div class="status-note">管理渲染供应商、模型参数与密钥。</div>
-            </div>
-            <div class="key-tags">
-              <el-tag effect="plain" :type="aiConfig?.api_key_configured ? 'success' : 'warning'">
-                OpenAI：{{ aiConfig?.api_key_configured ? '已配置' : '未配置' }}
-              </el-tag>
-              <el-tag effect="plain" :type="aiConfig?.wanxiang_api_key_configured ? 'success' : 'warning'">
-                万相：{{ aiConfig?.wanxiang_api_key_configured ? '已配置' : '未配置' }}
-              </el-tag>
-            </div>
-          </div>
-          <el-form label-position="top" class="config-form">
-            <el-form-item>
-              <template #label>渲染供应商 <SrcTag :fields="aiConfig?.customized_fields" name="ai_render_provider" /></template>
-              <el-segmented v-model="aiForm.ai_render_provider" :options="['openai', 'wanxiang']" @change="onProviderChange" />
-            </el-form-item>
-
-            <!-- OpenAI 页签 -->
-            <template v-if="aiForm.ai_render_provider === 'openai'">
-              <el-form-item label="Base URL">
-                <el-input v-model.trim="aiForm.openai_base_url" />
-              </el-form-item>
-              <el-form-item label="模型">
-                <el-input v-model.trim="aiForm.openai_image_model" />
-              </el-form-item>
-              <div class="form-grid">
-                <el-form-item label="图片尺寸">
-                  <el-input v-model.trim="aiForm.openai_image_size" />
-                </el-form-item>
-                <el-form-item label="质量">
-                  <el-segmented v-model="aiForm.openai_image_quality" :options="['low', 'medium', 'high']" />
-                </el-form-item>
-                <el-form-item label="输出格式">
-                  <el-segmented v-model="aiForm.openai_image_output_format" :options="['jpeg', 'png', 'webp']" />
-                </el-form-item>
-                <el-form-item label="超时秒数">
-                  <el-input-number v-model="aiForm.openai_request_timeout_seconds" :min="1" :max="600" controls-position="right" />
-                </el-form-item>
-              </div>
-              <el-form-item label="OpenAI 密钥重置">
-                <el-input v-model.trim="aiForm.apiKeyInput" type="password" show-password autocomplete="new-password" :placeholder="aiConfig?.api_key_masked ? ('当前 ' + aiConfig.api_key_masked + '，留空则保持不变') : (aiConfig?.api_key_configured ? '已配置，留空则保持不变' : '未配置，请输入 OpenAI 密钥')">
-                  <template v-if="aiConfig?.api_key_configured" #append>
-                    <el-button @click="clearSecret('ai-providers', 'openai_api_key', loadAi)">清除</el-button>
-                  </template>
-                </el-input>
-              </el-form-item>
-            </template>
-
-            <!-- 万相 页签 -->
-            <template v-if="aiForm.ai_render_provider === 'wanxiang'">
-              <el-form-item label="万相密钥重置">
-                <el-input v-model.trim="aiForm.wanxiangApiKeyInput" type="password" show-password autocomplete="new-password" :placeholder="aiConfig?.wanxiang_api_key_masked ? ('当前 ' + aiConfig.wanxiang_api_key_masked + '，留空则保持不变') : (aiConfig?.wanxiang_api_key_configured ? '已配置，留空则保持不变' : '未配置，请输入万相密钥')">
-                  <template v-if="aiConfig?.wanxiang_api_key_configured" #append>
-                    <el-button @click="clearSecret('ai-providers', 'wanxiang_api_key', loadAi)">清除</el-button>
-                  </template>
-                </el-input>
-              </el-form-item>
-              <el-form-item label="万相 Endpoint">
-                <el-input v-model.trim="aiForm.wanxiang_endpoint" />
-              </el-form-item>
-              <div class="form-grid">
-                <el-form-item label="万相模型">
-                  <el-input v-model.trim="aiForm.wanxiang_model" />
-                </el-form-item>
-                <el-form-item label="万相图片尺寸">
-                  <el-input v-model.trim="aiForm.wanxiang_image_size" />
-                </el-form-item>
-                <el-form-item label="万相超时秒数">
-                  <el-input-number v-model="aiForm.wanxiang_request_timeout_seconds" :min="1" :max="600" controls-position="right" />
-                </el-form-item>
-              </div>
-            </template>
-
-            <el-form-item>
-              <div class="form-actions">
-                <el-button @click="loadAi">重置</el-button>
-                <el-button type="primary" :loading="aiSaving" @click="saveAi">保存配置</el-button>
-                <el-button :loading="aiTesting" @click="testAi">基础连接测试</el-button>
-                <el-button v-if="aiForm.ai_render_provider === 'wanxiang'" type="warning" :loading="aiGenerationTesting" @click="testAiGeneration">实际生成测试</el-button>
-              </div>
-            </el-form-item>
-          </el-form>
-          <el-alert v-if="aiTestResult" class="test-result" :title="aiTestResult.message" :type="aiTestResult.success ? 'success' : 'warning'" show-icon :closable="false" />
-          <el-alert v-if="aiGenerationTestResult" class="test-result" :title="aiGenerationTestResult.message" :type="aiGenerationTestResult.success ? 'success' : 'warning'" show-icon :closable="false" />
-        </div>
+        <AiModelConfig v-if="activeNav === 'ai-models'" />
 
         <!-- Rendering -->
         <div v-if="activeNav === 'rendering'" v-loading="renderingLoading" class="content-panel config-panel">
@@ -278,19 +189,18 @@ import { h, reactive, ref, watch } from "vue";
 import { ElMessage, ElMessageBox, ElTag } from "element-plus";
 
 import {
-  getAdminAiProviderConfig, getAdminFeatureFlagsConfig, getAdminKujialeConfig,
+  getAdminFeatureFlagsConfig, getAdminKujialeConfig,
   getAdminQuotaConfig, getAdminRenderingConfig, getAdminWechatConfig, getErrorMessage,
-  testAdminAiProviderConfig, testAdminAiProviderGenerationConfig, testAdminKujialeConfig,
-  updateAdminAiProviderConfig, updateAdminFeatureFlagsConfig,
+  testAdminKujialeConfig, updateAdminFeatureFlagsConfig,
   updateAdminKujialeConfig, updateAdminQuotaConfig, updateAdminRenderingConfig,
   updateAdminWechatConfig, resetAdminConfigFields,
-  type AdminAiProviderConfig, type AdminFeatureFlagsConfig, type AdminKujialeConfig,
+  type AdminFeatureFlagsConfig, type AdminKujialeConfig,
   type AdminQuotaConfig, type AdminRenderingConfig, type AdminWechatConfig,
   type ProviderConnectionTestResult,
-  type UpdateAdminAiProviderConfigRequest,
   type UpdateAdminKujialeConfigRequest,
   type UpdateAdminWechatConfigRequest,
 } from "../../api/client";
+import AiModelConfig from "./AiModelConfig.vue";
 
 // 字段来源标签：在 customized_fields 中 → 已自定义，否则 → 默认
 const SrcTag = (props: { fields?: string[]; name: string }) => {
@@ -306,7 +216,7 @@ const activeNav = ref("quota");
 
 const navItems = [
   { key: "quota", label: "用量配额" },
-  { key: "ai-providers", label: "AI 供应商" },
+  { key: "ai-models", label: "AI 模型" },
   { key: "rendering", label: "渲染参数" },
   { key: "feature-flags", label: "运营开关" },
   { key: "kujiale", label: "酷家乐接入" },
@@ -328,86 +238,6 @@ async function saveQuota() {
   quotaSaving.value = true;
   try { await updateAdminQuotaConfig({ daily_free_quota: quotaForm.daily_free_quota }); ElMessage.success("已保存"); await loadQuota(); } catch (e) { ElMessage.error(getErrorMessage(e)); }
   quotaSaving.value = false;
-}
-
-// ---- AI Providers ----
-const aiLoading = ref(false), aiSaving = ref(false), aiTesting = ref(false), aiGenerationTesting = ref(false);
-const aiConfig = ref<AdminAiProviderConfig | null>(null);
-const aiTestResult = ref<ProviderConnectionTestResult | null>(null);
-const aiGenerationTestResult = ref<ProviderConnectionTestResult | null>(null);
-const aiForm = reactive({
-  ai_render_provider: "openai", apiKeyInput: "", openai_base_url: "",
-  openai_image_model: "", openai_image_output_format: "jpeg" as string,
-  openai_image_quality: "low", openai_image_size: "1024x1024", openai_request_timeout_seconds: 120,
-  wanxiangApiKeyInput: "", wanxiang_endpoint: "", wanxiang_model: "",
-  wanxiang_image_size: "", wanxiang_request_timeout_seconds: 300,
-});
-
-async function loadAi() {
-  aiLoading.value = true; aiTestResult.value = null; aiGenerationTestResult.value = null;
-  try { const c = await getAdminAiProviderConfig();
-    aiConfig.value = c;
-    aiForm.ai_render_provider = c.ai_render_provider;
-    aiForm.openai_base_url = c.openai_base_url; aiForm.openai_image_model = c.openai_image_model;
-    aiForm.openai_image_size = c.openai_image_size; aiForm.openai_image_quality = c.openai_image_quality;
-    aiForm.openai_image_output_format = c.openai_image_output_format;
-    aiForm.openai_request_timeout_seconds = c.openai_request_timeout_seconds; aiForm.apiKeyInput = "";
-    aiForm.wanxiang_endpoint = c.wanxiang_endpoint; aiForm.wanxiang_model = c.wanxiang_model;
-    aiForm.wanxiang_image_size = c.wanxiang_image_size;
-    aiForm.wanxiang_request_timeout_seconds = c.wanxiang_request_timeout_seconds; aiForm.wanxiangApiKeyInput = "";
-  } catch {}
-  aiLoading.value = false;
-}
-async function saveAi() {
-  try { await ElMessageBox.confirm("保存 AI 供应商配置将影响后续渲染调用和成本。", "二次确认", { confirmButtonText: "确认保存", cancelButtonText: "取消", type: "warning" }); } catch { return; }
-  aiSaving.value = true; aiTestResult.value = null; aiGenerationTestResult.value = null;
-  const body: UpdateAdminAiProviderConfigRequest = {
-    ai_render_provider: aiForm.ai_render_provider,
-    openai_base_url: aiForm.openai_base_url,
-    openai_image_model: aiForm.openai_image_model, openai_image_output_format: aiForm.openai_image_output_format,
-    openai_image_quality: aiForm.openai_image_quality, openai_image_size: aiForm.openai_image_size,
-    openai_request_timeout_seconds: aiForm.openai_request_timeout_seconds,
-    wanxiang_endpoint: aiForm.wanxiang_endpoint, wanxiang_model: aiForm.wanxiang_model,
-    wanxiang_image_size: aiForm.wanxiang_image_size,
-    wanxiang_request_timeout_seconds: aiForm.wanxiang_request_timeout_seconds,
-  };
-  if (aiForm.apiKeyInput) body.api_key = aiForm.apiKeyInput;
-  if (aiForm.wanxiangApiKeyInput) body.wanxiang_api_key = aiForm.wanxiangApiKeyInput;
-  try { await updateAdminAiProviderConfig(body); ElMessage.success("已保存"); await loadAi(); } catch (e) { ElMessage.error(getErrorMessage(e)); }
-  aiSaving.value = false;
-}
-async function testAi() {
-  aiTesting.value = true;
-  try { aiTestResult.value = await testAdminAiProviderConfig(); } catch (e) { ElMessage.error(getErrorMessage(e)); }
-  aiTesting.value = false;
-}
-async function testAiGeneration() {
-  try {
-    await ElMessageBox.confirm(
-      "实际生成测试会调用万相生成 1 张 1K 测试图，成功时可能产生费用。确定继续吗？",
-      "确认实际生成测试",
-      { confirmButtonText: "确认测试", cancelButtonText: "取消", type: "warning" },
-    );
-  } catch { return; }
-  aiGenerationTesting.value = true;
-  aiGenerationTestResult.value = null;
-  try {
-    aiGenerationTestResult.value = await testAdminAiProviderGenerationConfig();
-  } catch (e) {
-    ElMessage.error(getErrorMessage(e));
-  } finally {
-    aiGenerationTesting.value = false;
-  }
-}
-// 供应商是模式切换 —— 点击即保存生效，无需再点「保存配置」
-async function onProviderChange(val: string | number | boolean) {
-  try {
-    aiConfig.value = await updateAdminAiProviderConfig({ ai_render_provider: String(val) });
-    ElMessage.success(`已切换渲染供应商：${val}`);
-  } catch (e) {
-    ElMessage.error(getErrorMessage(e));
-    await loadAi();
-  }
 }
 
 // ---- Rendering ----
@@ -525,7 +355,7 @@ async function saveWechat() {
 }
 
 const loaders: Record<string, () => Promise<void>> = {
-  quota: loadQuota, "ai-providers": loadAi, rendering: loadRendering,
+  quota: loadQuota, rendering: loadRendering,
   "feature-flags": loadFlags, kujiale: loadKujiale, wechat: loadWechat,
 };
 

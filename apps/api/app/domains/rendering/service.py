@@ -9,6 +9,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.db import models as db_models
+from app.domains.ai_models.errors import AiModelNotFoundError
+from app.domains.ai_models.service import AiModelService
 from app.domains.floorplans.schemas import FloorPlanSnapshot, StructureSnapshot
 from app.domains.floorplans.service import FloorPlanService
 from app.domains.quotas.service import QuotaExceededError, QuotaService
@@ -47,6 +49,12 @@ class RenderSceneNotRetryableError(Exception):
 
 class StyleTemplateUnavailableError(Exception):
     pass
+
+
+class DefaultAiModelNotConfiguredError(Exception):
+    def __init__(self, tenant_id: str) -> None:
+        self.tenant_id = tenant_id
+        super().__init__(f"Default AI model is not configured for tenant: {tenant_id}")
 
 
 @dataclass(frozen=True)
@@ -109,6 +117,8 @@ class RenderJobService:
         self,
         user_id: str,
         request: CreateRenderJobRequest,
+        *,
+        tenant_id: str,
         idempotency_key: str | None = None,
     ) -> RenderJob:
         idempotency_key = self._normalize_idempotency_key(idempotency_key)
@@ -117,6 +127,7 @@ class RenderJobService:
             if existing_job is not None:
                 return self.get_render_job(user_id=user_id, job_id=existing_job.id)
 
+        self._require_default_ai_model(tenant_id)
         quota = self.quota_service.get_today_quota(user_id)
         if quota.remaining <= 0:
             raise QuotaExceededError(user_id)
@@ -126,6 +137,7 @@ class RenderJobService:
 
         job = db_models.RenderJob(
             id=str(uuid4()),
+            tenant_id=tenant_id,
             user_id=user_id,
             floor_plan_snapshot_id=floorplan_snapshot.id,
             structure_snapshot_id=structure_snapshot.id,
@@ -311,6 +323,12 @@ class RenderJobService:
             return None
         normalized = idempotency_key.strip()
         return normalized or None
+
+    def _require_default_ai_model(self, tenant_id: str) -> None:
+        try:
+            AiModelService(self.db_session).get_default_entity(tenant_id=tenant_id)
+        except AiModelNotFoundError as error:
+            raise DefaultAiModelNotConfiguredError(tenant_id) from error
 
     def _find_job_by_idempotency_key(
         self,

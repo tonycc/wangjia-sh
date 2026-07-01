@@ -5,10 +5,12 @@ import pytest
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core import secret_crypto
 from app.core.config import Settings
 from app.core.storage import StorageObject
 from app.db import models as db_models
 from app.db.base import Base
+from app.domains.ai_models.models import AiModelConfig
 from app.domains.floorplans.service import FloorPlanService
 from app.domains.quotas.service import QuotaService
 from app.domains.rendering.pipeline import RenderPipeline
@@ -94,10 +96,17 @@ def user(db_session: Session) -> db_models.User:
     return user
 
 
+@pytest.fixture(autouse=True)
+def default_ai_model(db_session: Session) -> None:
+    if db_session.get(AiModelConfig, "model-default") is None:
+        seed_default_ai_model(db_session, tenant_id="tenant-worker-default")
+
+
 def create_render_job(
     db_session: Session,
     user: db_models.User,
     room_types: tuple[str, ...] = ("living_room", "master_bedroom"),
+    tenant_id: str = "tenant-worker-default",
 ) -> str:
     service = RenderJobService(
         db_session=db_session,
@@ -115,6 +124,7 @@ def create_render_job(
             plan_id="kjl-sz-sunshine-a2",
             style_template_id="style-modern-minimal",
         ),
+        tenant_id=tenant_id,
     )
     existing_scenes = db_session.scalars(
         select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == job.id)
@@ -133,6 +143,31 @@ def create_render_job(
         )
     db_session.commit()
     return job.id
+
+
+def seed_default_ai_model(
+    db_session: Session,
+    *,
+    tenant_id: str,
+    model_id: str = "model-default",
+) -> AiModelConfig:
+    entity = AiModelConfig(
+        id=model_id,
+        tenant_id=tenant_id,
+        name=f"Default {tenant_id}",
+        provider_preset="openai",
+        protocol="openai_images",
+        endpoint_mode="base_url",
+        endpoint="https://api.example.com/v1",
+        model_id="gpt-image-2",
+        api_key_ciphertext=secret_crypto.encrypt("stored-key"),
+        parameters_json={"quality": "low"},
+        is_default=True,
+        verification_status="passed",
+    )
+    db_session.add(entity)
+    db_session.commit()
+    return entity
 
 
 def test_render_pipeline_marks_job_succeeded_when_all_scenes_succeed(
@@ -288,6 +323,7 @@ def test_render_pipeline_commits_rendering_progress_for_polling(
         user = db_models.User(id="user-progress-001", openid="wechat-openid-progress-001")
         setup_session.add(user)
         setup_session.commit()
+        seed_default_ai_model(setup_session, tenant_id="tenant-worker-default")
         job_id = create_render_job(setup_session, user)
     finally:
         setup_session.close()
@@ -546,7 +582,11 @@ def test_process_render_job_task_runs_pipeline_in_eager_mode(
     job_id = create_render_job(db_session, user)
     monkeypatch.setattr(worker_tasks, "SessionLocal", lambda: db_session)
     monkeypatch.setattr(worker_tasks, "get_settings", lambda: Settings())
-    monkeypatch.setattr(worker_tasks, "build_ai_renderer", lambda settings: FakeAiRenderAdapter())
+    monkeypatch.setattr(
+        worker_tasks,
+        "build_tenant_default_renderer",
+        lambda db_session, tenant_id: FakeAiRenderAdapter(),
+    )
     monkeypatch.setattr(worker_tasks, "build_storage", lambda settings: RecordingStorage())
     celery_app.conf.task_always_eager = True
     celery_app.conf.task_eager_propagates = True
@@ -563,6 +603,140 @@ def test_process_render_job_task_runs_pipeline_in_eager_mode(
     assert job is not None
     assert job.status == RenderJobStatus.SUCCEEDED.value
     assert asset_count == 2
+
+
+def test_worker_uses_render_job_tenant_default_ai_model(
+    db_session: Session,
+    user: db_models.User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seed_default_ai_model(db_session, tenant_id="tenant-alpha", model_id="model-alpha")
+    seed_default_ai_model(db_session, tenant_id="tenant-beta", model_id="model-beta")
+    job_id = create_render_job(db_session, user, tenant_id="tenant-alpha")
+    captured: dict[str, str] = {}
+
+    class FakePipeline:
+        def __init__(self, **kwargs) -> None:
+            pass
+
+        def run(self, _job_id: str) -> None:
+            return None
+
+    monkeypatch.setattr(worker_tasks, "SessionLocal", lambda: db_session)
+    monkeypatch.setattr(worker_tasks, "get_settings", lambda: Settings())
+    monkeypatch.setattr(worker_tasks, "get_effective_config", lambda session, *args: Settings())
+
+    def fake_build_ai_renderer_from_model(entity):
+        captured["model_id"] = entity.id
+        return FakeAiRenderAdapter()
+
+    monkeypatch.setattr(
+        worker_tasks,
+        "build_ai_renderer_from_model",
+        fake_build_ai_renderer_from_model,
+    )
+    monkeypatch.setattr(worker_tasks, "build_storage", lambda settings: object())
+    monkeypatch.setattr(worker_tasks, "build_quality_checker", lambda settings: object())
+    monkeypatch.setattr(worker_tasks, "RenderPipeline", FakePipeline)
+    monkeypatch.setattr(worker_tasks, "build_subscribe_message_client", lambda settings: None)
+    monkeypatch.setattr(worker_tasks, "record_worker_job", lambda status: None)
+    monkeypatch.setattr(worker_tasks, "log_event", lambda *args, **kwargs: None)
+
+    worker_tasks._run_render_job_pipeline(job_id, Settings())
+
+    assert captured["model_id"] == "model-alpha"
+
+
+def test_worker_does_not_fall_back_to_admin_config_ai_provider(
+    db_session: Session,
+    user: db_models.User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    job_id = create_render_job(db_session, user)
+    job = db_session.get(db_models.RenderJob, job_id)
+    assert job is not None
+    job.tenant_id = "tenant-no-model"
+    db_session.add(
+        db_models.AdminConfig(
+            id="legacy-ai-provider-config",
+            tenant_id="tenant-no-model",
+            key="ai_providers",
+            value_json={"ai_render_provider": "wanxiang"},
+        )
+    )
+    db_session.commit()
+
+    monkeypatch.setattr(worker_tasks, "SessionLocal", lambda: db_session)
+    monkeypatch.setattr(worker_tasks, "get_settings", lambda: Settings())
+    monkeypatch.setattr(worker_tasks, "get_effective_config", lambda session, *args: Settings())
+    monkeypatch.setattr(
+        worker_tasks,
+        "build_ai_renderer_from_model",
+        lambda entity: (_ for _ in ()).throw(
+            AssertionError("must not build renderer without default model")
+        ),
+    )
+    monkeypatch.setattr(worker_tasks, "build_storage", lambda settings: object())
+    monkeypatch.setattr(worker_tasks, "build_quality_checker", lambda settings: object())
+    monkeypatch.setattr(worker_tasks, "build_subscribe_message_client", lambda settings: None)
+    monkeypatch.setattr(worker_tasks, "record_worker_job", lambda status: None)
+    monkeypatch.setattr(worker_tasks, "log_event", lambda *args, **kwargs: None)
+
+    with pytest.raises(RuntimeError, match="尚未配置默认 AI 模型"):
+        worker_tasks._run_render_job_pipeline(job_id, Settings())
+
+
+@pytest.mark.parametrize("pipeline_fails", [False, True])
+def test_run_render_job_pipeline_closes_renderer_on_success_and_failure(
+    monkeypatch: pytest.MonkeyPatch,
+    pipeline_fails: bool,
+) -> None:
+    close_calls = 0
+
+    class ClosingRenderer:
+        def close(self) -> None:
+            nonlocal close_calls
+            close_calls += 1
+
+    class FakeSession:
+        def close(self) -> None:
+            pass
+
+    class FakePipeline:
+        def __init__(self, **kwargs) -> None:
+            pass
+
+        def run(self, job_id: str) -> None:
+            if pipeline_fails:
+                raise RuntimeError("pipeline failed")
+
+    renderer = ClosingRenderer()
+    monkeypatch.setattr(worker_tasks, "SessionLocal", FakeSession)
+    monkeypatch.setattr(
+        worker_tasks,
+        "get_render_job_tenant_id",
+        lambda db_session, job_id: "tenant-1",
+    )
+    monkeypatch.setattr(worker_tasks, "get_effective_config", lambda session, *args: Settings())
+    monkeypatch.setattr(
+        worker_tasks,
+        "build_tenant_default_renderer",
+        lambda db_session, tenant_id: renderer,
+    )
+    monkeypatch.setattr(worker_tasks, "build_storage", lambda settings: object())
+    monkeypatch.setattr(worker_tasks, "build_quality_checker", lambda settings: object())
+    monkeypatch.setattr(worker_tasks, "RenderPipeline", FakePipeline)
+    monkeypatch.setattr(worker_tasks, "build_subscribe_message_client", lambda settings: None)
+    monkeypatch.setattr(worker_tasks, "record_worker_job", lambda status: None)
+    monkeypatch.setattr(worker_tasks, "log_event", lambda *args, **kwargs: None)
+
+    if pipeline_fails:
+        with pytest.raises(RuntimeError, match="pipeline failed"):
+            worker_tasks._run_render_job_pipeline("job-1", Settings())
+    else:
+        worker_tasks._run_render_job_pipeline("job-1", Settings())
+
+    assert close_calls == 1
 
 
 def test_process_render_job_sends_subscribe_message_when_job_succeeds(
@@ -583,7 +757,11 @@ def test_process_render_job_sends_subscribe_message_when_job_succeeds(
         "build_subscribe_message_client",
         lambda settings: RecordingSubscribeMessageClient(),
     )
-    monkeypatch.setattr(worker_tasks, "build_ai_renderer", lambda settings: FakeAiRenderAdapter())
+    monkeypatch.setattr(
+        worker_tasks,
+        "build_tenant_default_renderer",
+        lambda db_session, tenant_id: FakeAiRenderAdapter(),
+    )
     monkeypatch.setattr(worker_tasks, "build_storage", lambda settings: RecordingStorage())
     # 渲染完成通知的开关/模板由 DB 配置(单一来源)经 get_effective_config 解析, 不再来自 env Settings
     monkeypatch.setattr(
@@ -629,7 +807,11 @@ def test_process_render_job_skips_subscribe_message_when_disabled(
         "build_subscribe_message_client",
         lambda settings: None,
     )
-    monkeypatch.setattr(worker_tasks, "build_ai_renderer", lambda settings: FakeAiRenderAdapter())
+    monkeypatch.setattr(
+        worker_tasks,
+        "build_tenant_default_renderer",
+        lambda db_session, tenant_id: FakeAiRenderAdapter(),
+    )
     monkeypatch.setattr(worker_tasks, "build_storage", lambda settings: RecordingStorage())
     monkeypatch.setattr(
         worker_tasks,

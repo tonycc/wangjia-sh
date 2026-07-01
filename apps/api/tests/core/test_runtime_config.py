@@ -49,14 +49,15 @@ def test_secret_override_passes_through_for_runtime() -> None:
     from app.core import secret_crypto
 
     rows = [
-        _FakeRow("ai_providers", {
-            "ai_render_provider": "wanxiang",
-            "wanxiang_api_key": secret_crypto.encrypt("sk-x"),
-        })
+        _FakeRow(
+            "wechat",
+            {
+                "wechat_app_secret": secret_crypto.encrypt("wx-secret"),
+            },
+        )
     ]
     cfg = get_effective_config(_FakeDB(rows), tenant_id="t-ai")
-    assert cfg.ai_render_provider == "wanxiang"
-    assert cfg.wanxiang_api_key == "sk-x"
+    assert cfg.wechat_app_secret == "wx-secret"
 
 
 def test_secret_fields_resolve_under_field_names() -> None:
@@ -64,14 +65,14 @@ def test_secret_fields_resolve_under_field_names() -> None:
     from app.core import secret_crypto
 
     rows = [
-        _FakeRow("ai_providers", {"openai_api_key": secret_crypto.encrypt("sk-openai")}),
+        _FakeRow("wechat", {"wechat_app_secret": secret_crypto.encrypt("wx-secret")}),
         _FakeRow("kujiale", {
             "kujiale_app_key": secret_crypto.encrypt("ak-1"),
             "kujiale_app_secret": secret_crypto.encrypt("as-1"),
         }),
     ]
     cfg = get_effective_config(_FakeDB(rows), tenant_id="t-fields")
-    assert cfg.openai_api_key == "sk-openai"
+    assert cfg.wechat_app_secret == "wx-secret"
     assert cfg.kujiale_app_key == "ak-1"
     assert cfg.kujiale_app_secret == "as-1"
 
@@ -79,16 +80,16 @@ def test_secret_fields_resolve_under_field_names() -> None:
 def test_secret_stored_as_ciphertext_is_decrypted() -> None:
     from app.core import secret_crypto
 
-    token = secret_crypto.encrypt("sk-real-wanxiang")
-    rows = [_FakeRow("ai_providers", {"wanxiang_api_key": token})]
+    token = secret_crypto.encrypt("wx-real-secret")
+    rows = [_FakeRow("wechat", {"wechat_app_secret": token})]
     cfg = get_effective_config(_FakeDB(rows), tenant_id="t-dec")
-    assert cfg.wanxiang_api_key == "sk-real-wanxiang"
+    assert cfg.wechat_app_secret == "wx-real-secret"
 
 
 def test_undecryptable_secret_degrades_to_default() -> None:
-    rows = [_FakeRow("ai_providers", {"wanxiang_api_key": "not-a-valid-token"})]
+    rows = [_FakeRow("wechat", {"wechat_app_secret": "not-a-valid-token"})]
     cfg = get_effective_config(_FakeDB(rows), tenant_id="t-bad")
-    assert cfg.wanxiang_api_key is None  # 跳过损坏密钥 → 回退默认
+    assert cfg.wechat_app_secret is None  # 跳过损坏密钥 → 回退默认
 
 
 def test_unmanaged_field_is_not_overridable() -> None:

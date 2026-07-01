@@ -1,9 +1,17 @@
 import base64
+import binascii
+import json
 from typing import Any
 
 import httpx
 
+from app.core.outbound_url import validate_public_https_url
 from app.integrations.ai_render.base import AiRenderError, AiRenderRequest, AiRenderResult
+from app.integrations.ai_render.safe_http import (
+    MAX_PROVIDER_JSON_BYTES,
+    build_safe_http_client,
+    read_limited_response,
+)
 
 ROOM_LABELS = {
     "living_room": "living room",
@@ -22,12 +30,14 @@ class OpenAIImagesRenderAdapter:
         quality: str = "low",
         output_format: str = "jpeg",
         timeout_seconds: float = 120.0,
+        generation_url: str | None = None,
     ) -> None:
         self.api_key = api_key.strip().strip("\"'“”‘’")
-        self.client = client or httpx.Client(
-            base_url=base_url,
-            timeout=timeout_seconds,
+        self._owns_client = client is None
+        self.client = client or build_safe_http_client(
+            base_url=base_url, timeout_seconds=timeout_seconds
         )
+        self.generation_url = generation_url
         self.model = model
         self.size = size
         self.quality = quality
@@ -35,26 +45,43 @@ class OpenAIImagesRenderAdapter:
 
     def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
         endpoint, payload = self._build_request(request)
-        response = self.client.post(
-            endpoint,
-            headers={"Authorization": f"Bearer {self.api_key}"},
-            json=payload,
-        )
-        if response.status_code >= 400:
-            raise AiRenderError(
-                f"OpenAI image generation failed with status {response.status_code}: "
-                f"{self._extract_error_message(response)}"
-            )
+        request_url = self.generation_url or str(self.client.build_request("POST", endpoint).url)
+        request_url = validate_public_https_url(request_url)
+        try:
+            with self.client.stream(
+                "POST",
+                request_url,
+                headers={"Authorization": f"Bearer {self.api_key}"},
+                json=payload,
+            ) as response:
+                if not 200 <= response.status_code < 300:
+                    raise AiRenderError(
+                        f"OpenAI image generation failed with status {response.status_code}"
+                    )
+                response_bytes = read_limited_response(
+                    response,
+                    max_bytes=MAX_PROVIDER_JSON_BYTES,
+                    label="OpenAI image generation response",
+                )
+        except httpx.HTTPError:
+            raise AiRenderError("OpenAI image generation request failed") from None
 
-        payload = response.json()
+        try:
+            payload = json.loads(response_bytes)
+        except ValueError as error:
+            raise AiRenderError("OpenAI image generation returned invalid JSON") from error
+        if not isinstance(payload, dict):
+            raise AiRenderError("OpenAI image generation returned invalid JSON")
         encoded_image = self._extract_b64_image(payload)
         if encoded_image is None:
             raise AiRenderError("OpenAI image generation response missing image data")
 
         try:
-            image_bytes = base64.b64decode(encoded_image)
-        except ValueError as error:
+            image_bytes = base64.b64decode(encoded_image, validate=True)
+        except (binascii.Error, ValueError) as error:
             raise AiRenderError("OpenAI image generation returned invalid image data") from error
+        if not image_bytes:
+            raise AiRenderError("OpenAI image generation returned empty image data")
 
         provider_request_id = str(payload.get("id") or f"openai-{request.scene_id}")
         width, height = self._parse_size()
@@ -66,6 +93,10 @@ class OpenAIImagesRenderAdapter:
             height=height,
             provider_request_id=provider_request_id,
         )
+
+    def close(self) -> None:
+        if self._owns_client:
+            self.client.close()
 
     def _build_request(self, request: AiRenderRequest) -> tuple[str, dict[str, Any]]:
         payload: dict[str, Any] = {
@@ -139,16 +170,3 @@ class OpenAIImagesRenderAdapter:
         if not isinstance(encoded_image, str) or not encoded_image:
             return None
         return encoded_image
-
-    def _extract_error_message(self, response: httpx.Response) -> str:
-        try:
-            payload = response.json()
-        except ValueError:
-            return response.text
-
-        error = payload.get("error")
-        if isinstance(error, dict):
-            message = error.get("message")
-            if isinstance(message, str):
-                return message
-        return str(payload)

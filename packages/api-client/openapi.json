@@ -4221,6 +4221,516 @@
         }
       }
     },
+    "/api/v1/admin/ai-model-presets": {
+      "get": {
+        "tags": [
+          "admin-ai-models"
+        ],
+        "summary": "List Ai Model Presets",
+        "operationId": "list_ai_model_presets_api_v1_admin_ai_model_presets_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AiModelPreset"
+                  },
+                  "title": "Response List Ai Model Presets Api V1 Admin Ai Model Presets Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/ai-models": {
+      "get": {
+        "tags": [
+          "admin-ai-models"
+        ],
+        "summary": "List Ai Models",
+        "operationId": "list_ai_models_api_v1_admin_ai_models_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AiModelResponse"
+                  },
+                  "title": "Response List Ai Models Api V1 Admin Ai Models Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin-ai-models"
+        ],
+        "summary": "Create Ai Model",
+        "operationId": "create_ai_model_api_v1_admin_ai_models_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiModelCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiModelResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/ai-models/{model_id}": {
+      "get": {
+        "tags": [
+          "admin-ai-models"
+        ],
+        "summary": "Get Ai Model",
+        "operationId": "get_ai_model_api_v1_admin_ai_models__model_id__get",
+        "parameters": [
+          {
+            "name": "model_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Model Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiModelResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "admin-ai-models"
+        ],
+        "summary": "Update Ai Model",
+        "operationId": "update_ai_model_api_v1_admin_ai_models__model_id__patch",
+        "parameters": [
+          {
+            "name": "model_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Model Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiModelUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiModelResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin-ai-models"
+        ],
+        "summary": "Delete Ai Model",
+        "operationId": "delete_ai_model_api_v1_admin_ai_models__model_id__delete",
+        "parameters": [
+          {
+            "name": "model_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Model Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/ai-models/{model_id}/test-connection": {
+      "post": {
+        "tags": [
+          "admin-ai-models"
+        ],
+        "summary": "Test Ai Model Connection",
+        "operationId": "test_ai_model_connection_api_v1_admin_ai_models__model_id__test_connection_post",
+        "parameters": [
+          {
+            "name": "model_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Model Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiModelTestResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/ai-models/{model_id}/test-generation": {
+      "post": {
+        "tags": [
+          "admin-ai-models"
+        ],
+        "summary": "Test Ai Model Generation",
+        "operationId": "test_ai_model_generation_api_v1_admin_ai_models__model_id__test_generation_post",
+        "parameters": [
+          {
+            "name": "model_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Model Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiModelTestResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/ai-models/{model_id}/set-default": {
+      "post": {
+        "tags": [
+          "admin-ai-models"
+        ],
+        "summary": "Set Default Ai Model",
+        "operationId": "set_default_ai_model_api_v1_admin_ai_models__model_id__set_default_post",
+        "parameters": [
+          {
+            "name": "model_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Model Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiModelResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/dashboard/summary": {
       "get": {
         "tags": [
@@ -5071,210 +5581,6 @@
         }
       }
     },
-    "/api/v1/admin/config/ai-providers": {
-      "get": {
-        "tags": [
-          "admin"
-        ],
-        "summary": "Get Ai Provider Config",
-        "operationId": "get_ai_provider_config_api_v1_admin_config_ai_providers_get",
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminAiProviderConfig"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "patch": {
-        "tags": [
-          "admin"
-        ],
-        "summary": "Update Ai Provider Config",
-        "operationId": "update_ai_provider_config_api_v1_admin_config_ai_providers_patch",
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateAdminAiProviderConfigRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminAiProviderConfig"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/admin/config/ai-providers/test": {
-      "post": {
-        "tags": [
-          "admin"
-        ],
-        "summary": "Test Ai Provider Config",
-        "operationId": "test_ai_provider_config_api_v1_admin_config_ai_providers_test_post",
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProviderConnectionTestResult"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/admin/config/ai-providers/test-generation": {
-      "post": {
-        "tags": [
-          "admin"
-        ],
-        "summary": "Test Ai Provider Generation Config",
-        "operationId": "test_ai_provider_generation_config_api_v1_admin_config_ai_providers_test_generation_post",
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProviderConnectionTestResult"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/admin/config/kujiale": {
       "get": {
         "tags": [
@@ -5609,97 +5915,6 @@
   },
   "components": {
     "schemas": {
-      "AdminAiProviderConfig": {
-        "properties": {
-          "ai_render_provider": {
-            "type": "string",
-            "title": "Ai Render Provider"
-          },
-          "openai_base_url": {
-            "type": "string",
-            "title": "Openai Base Url"
-          },
-          "openai_image_model": {
-            "type": "string",
-            "title": "Openai Image Model"
-          },
-          "openai_image_size": {
-            "type": "string",
-            "title": "Openai Image Size"
-          },
-          "openai_image_quality": {
-            "type": "string",
-            "title": "Openai Image Quality"
-          },
-          "openai_image_output_format": {
-            "type": "string",
-            "title": "Openai Image Output Format"
-          },
-          "openai_request_timeout_seconds": {
-            "type": "integer",
-            "title": "Openai Request Timeout Seconds"
-          },
-          "api_key_configured": {
-            "type": "boolean",
-            "title": "Api Key Configured"
-          },
-          "api_key_masked": {
-            "type": "string",
-            "title": "Api Key Masked"
-          },
-          "wanxiang_endpoint": {
-            "type": "string",
-            "title": "Wanxiang Endpoint"
-          },
-          "wanxiang_model": {
-            "type": "string",
-            "title": "Wanxiang Model"
-          },
-          "wanxiang_image_size": {
-            "type": "string",
-            "title": "Wanxiang Image Size"
-          },
-          "wanxiang_request_timeout_seconds": {
-            "type": "integer",
-            "title": "Wanxiang Request Timeout Seconds"
-          },
-          "wanxiang_api_key_configured": {
-            "type": "boolean",
-            "title": "Wanxiang Api Key Configured"
-          },
-          "wanxiang_api_key_masked": {
-            "type": "string",
-            "title": "Wanxiang Api Key Masked"
-          },
-          "customized_fields": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Customized Fields"
-          }
-        },
-        "type": "object",
-        "required": [
-          "ai_render_provider",
-          "openai_base_url",
-          "openai_image_model",
-          "openai_image_size",
-          "openai_image_quality",
-          "openai_image_output_format",
-          "openai_request_timeout_seconds",
-          "api_key_configured",
-          "api_key_masked",
-          "wanxiang_endpoint",
-          "wanxiang_model",
-          "wanxiang_image_size",
-          "wanxiang_request_timeout_seconds",
-          "wanxiang_api_key_configured",
-          "wanxiang_api_key_masked",
-          "customized_fields"
-        ],
-        "title": "AdminAiProviderConfig"
-      },
       "AdminFeatureFlagsConfig": {
         "properties": {
           "consult_lead_enabled": {
@@ -5873,6 +6088,388 @@
           "customized_fields"
         ],
         "title": "AdminWechatConfig"
+      },
+      "AiModelCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "provider_preset": {
+            "type": "string",
+            "enum": [
+              "wanxiang",
+              "bailian_token_plan",
+              "openai",
+              "custom"
+            ],
+            "title": "Provider Preset"
+          },
+          "protocol": {
+            "type": "string",
+            "enum": [
+              "ali_multimodal",
+              "openai_images"
+            ],
+            "title": "Protocol"
+          },
+          "endpoint_mode": {
+            "type": "string",
+            "enum": [
+              "base_url",
+              "full_url"
+            ],
+            "title": "Endpoint Mode"
+          },
+          "endpoint": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Endpoint"
+          },
+          "model_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Model Id"
+          },
+          "api_key": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Api Key"
+          },
+          "parameters": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Parameters"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "provider_preset",
+          "protocol",
+          "endpoint_mode",
+          "endpoint",
+          "model_id",
+          "api_key"
+        ],
+        "title": "AiModelCreate"
+      },
+      "AiModelPreset": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "protocol": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ali_multimodal",
+                  "openai_images"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocol"
+          },
+          "endpoint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endpoint"
+          },
+          "endpoint_mode": {
+            "type": "string",
+            "enum": [
+              "base_url",
+              "full_url"
+            ],
+            "title": "Endpoint Mode"
+          },
+          "default_model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Model Id"
+          },
+          "parameters": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Parameters"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "protocol",
+          "endpoint",
+          "endpoint_mode",
+          "default_model_id",
+          "parameters"
+        ],
+        "title": "AiModelPreset"
+      },
+      "AiModelResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "provider_preset": {
+            "type": "string",
+            "title": "Provider Preset"
+          },
+          "protocol": {
+            "type": "string",
+            "enum": [
+              "ali_multimodal",
+              "openai_images"
+            ],
+            "title": "Protocol"
+          },
+          "endpoint_mode": {
+            "type": "string",
+            "enum": [
+              "base_url",
+              "full_url"
+            ],
+            "title": "Endpoint Mode"
+          },
+          "endpoint": {
+            "type": "string",
+            "title": "Endpoint"
+          },
+          "model_id": {
+            "type": "string",
+            "title": "Model Id"
+          },
+          "parameters": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Parameters"
+          },
+          "api_key_configured": {
+            "type": "boolean",
+            "title": "Api Key Configured"
+          },
+          "api_key_masked": {
+            "type": "string",
+            "title": "Api Key Masked"
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default"
+          },
+          "verification_status": {
+            "type": "string",
+            "enum": [
+              "unverified",
+              "passed",
+              "failed"
+            ],
+            "title": "Verification Status"
+          },
+          "last_tested_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Tested At"
+          },
+          "last_test_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Test Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "provider_preset",
+          "protocol",
+          "endpoint_mode",
+          "endpoint",
+          "model_id",
+          "parameters",
+          "api_key_configured",
+          "api_key_masked",
+          "is_default",
+          "verification_status",
+          "last_tested_at",
+          "last_test_message"
+        ],
+        "title": "AiModelResponse"
+      },
+      "AiModelTestResult": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "tested_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Tested At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message",
+          "tested_at"
+        ],
+        "title": "AiModelTestResult"
+      },
+      "AiModelUpdate": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "provider_preset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Preset"
+          },
+          "protocol": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ali_multimodal",
+                  "openai_images"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocol"
+          },
+          "endpoint_mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "base_url",
+                  "full_url"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endpoint Mode"
+          },
+          "endpoint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endpoint"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "api_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          },
+          "clear_api_key": {
+            "type": "boolean",
+            "title": "Clear Api Key",
+            "default": false
+          },
+          "parameters": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parameters"
+          }
+        },
+        "type": "object",
+        "title": "AiModelUpdate"
       },
       "AppConfig": {
         "properties": {
@@ -9899,155 +10496,6 @@
           "client_id"
         ],
         "title": "TokenSubject"
-      },
-      "UpdateAdminAiProviderConfigRequest": {
-        "properties": {
-          "ai_render_provider": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ai Render Provider"
-          },
-          "openai_base_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Openai Base Url"
-          },
-          "openai_image_model": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Openai Image Model"
-          },
-          "openai_image_size": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Openai Image Size"
-          },
-          "openai_image_quality": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Openai Image Quality"
-          },
-          "openai_image_output_format": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Openai Image Output Format"
-          },
-          "openai_request_timeout_seconds": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Openai Request Timeout Seconds"
-          },
-          "api_key": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Api Key"
-          },
-          "wanxiang_endpoint": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Wanxiang Endpoint"
-          },
-          "wanxiang_model": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Wanxiang Model"
-          },
-          "wanxiang_image_size": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Wanxiang Image Size"
-          },
-          "wanxiang_request_timeout_seconds": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Wanxiang Request Timeout Seconds"
-          },
-          "wanxiang_api_key": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Wanxiang Api Key"
-          }
-        },
-        "type": "object",
-        "title": "UpdateAdminAiProviderConfigRequest"
       },
       "UpdateAdminFeatureFlagsConfigRequest": {
         "properties": {

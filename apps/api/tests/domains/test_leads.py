@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db import models as db_models
 from app.db.base import Base
 from app.domains.floorplans.service import FloorPlanService
@@ -17,6 +18,7 @@ from app.domains.rendering.service import (
 )
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
+from tests.helpers.ai_models import seed_default_ai_model
 
 
 class FakeRenderJobQueue:
@@ -44,6 +46,11 @@ def user(db_session: Session) -> db_models.User:
     return user
 
 
+@pytest.fixture(autouse=True)
+def default_ai_model(db_session: Session) -> None:
+    seed_default_ai_model(db_session)
+
+
 def create_render_job(
     db_session: Session,
     user: db_models.User,
@@ -65,6 +72,7 @@ def create_render_job(
             plan_id="kjl-sz-sunshine-a2",
             style_template_id=style_template_id,
         ),
+        tenant_id=DEFAULT_TENANT_ID,
     )
     job = db_session.get(db_models.RenderJob, created.id)
     assert job is not None
@@ -207,6 +215,7 @@ def test_update_admin_lead_returns_new_followup_with_non_expiring_session() -> N
         user = db_models.User(id="user-non-expiring-001", openid="mock-openid-non-expiring")
         session.add(user)
         session.commit()
+        seed_default_ai_model(session)
         job = create_render_job(session, user)
         service = LeadService(db_session=session)
         lead = service.create_lead(user.id, job.id, create_lead_request())
