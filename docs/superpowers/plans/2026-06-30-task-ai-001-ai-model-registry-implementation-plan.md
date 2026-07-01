@@ -8,7 +8,7 @@
 
 **Tech Stack:** FastAPI、SQLAlchemy 2、Alembic、Pydantic、httpx、pytest、Vue 3、TypeScript、Element Plus、Vitest、OpenAPI TypeScript
 
-**状态:** 已完成
+**状态:** 进行中
 
 **设计规格:** [AI 模型配置中心设计](../specs/2026-06-30-ai-model-registry-design.md)
 
@@ -566,7 +566,7 @@ git commit -m "Implement AI model registry service"
 
 ### Task 5: 合并 Alibaba Multimodal 适配器并实现协议工厂
 
-**状态:** 进行中
+**状态:** 已完成
 
 **Files:**
 - Create: `apps/api/app/integrations/ai_render/ali_multimodal.py`
