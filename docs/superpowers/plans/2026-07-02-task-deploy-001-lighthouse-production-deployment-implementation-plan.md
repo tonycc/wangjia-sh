@@ -42,6 +42,7 @@
 - `apps/api/app/main.py`：暴露 `/healthz`、`/readyz` 与存储代理，不包含底层存储实现细节。
 - `infra/production/docker-compose.yml`：唯一生产 Compose 入口。
 - `infra/production/.env.production.example`：长期生产配置模板，不含镜像版本。
+- `infra/production/scripts/prepare-host.sh`：由 root 一次性创建部署账号、目录、Nginx 和 systemd 主机配置。
 - `infra/production/scripts/check-env.sh`：环境模板差异和必填项校验。
 - `infra/production/scripts/bootstrap.sh`：首次服务器初始化与首次启动。
 - `infra/production/scripts/deploy.sh`：候选版本发布、迁移、冒烟和提交 release。
@@ -578,6 +579,8 @@ required=(
 
 模板与真实配置的 `ENV_SCHEMA_VERSION` 必须一致；缺少必填项或仍使用占位值时退出 1；模板不存在于真实配置的可选项输出 warning；真实配置中的旧变量输出 warning，不自动改写。
 
+COS 备份变量属于正式生产 bootstrap 的必填项：宿主机账号、目录和基础软件可以在 COS 尚未就绪时通过 `prepare-host.sh` 提前准备，但 `bootstrap.sh` 在备份目标未配置时必须失败，不能把无异机备份的实例标记为生产就绪。
+
 - [ ] **Step 4: 运行脚本测试和语法检查**
 
 Run: `cd apps/api && uv run pytest tests/deployment/test_production_scripts.py -q`
@@ -598,6 +601,7 @@ git commit -m "Validate production environment templates"
 状态: 未开始
 
 **Files:**
+- Create: `infra/production/scripts/prepare-host.sh`
 - Create: `infra/production/scripts/bootstrap.sh`
 - Create: `infra/production/scripts/smoke-test.sh`
 - Create: `infra/production/scripts/deploy.sh`
@@ -612,8 +616,11 @@ git commit -m "Validate production environment templates"
 assert ".release.env.tmp" in deploy_source
 assert "run --rm migration" in deploy_source
 assert "mv \"$CANDIDATE\" \"$CURRENT\"" in deploy_source
-assert "rollback" in deploy_source
+assert "application_switch_started=0" in deploy_source
+assert 'if [ "$application_switch_started" -eq 1 ]' in deploy_source
 ```
+
+同一测试文件还需断言 `prepare-host.sh` 使用 `useradd --create-home --shell /bin/bash wangjia-deploy`、锁定密码、加入 docker group，并为 `/opt/wangjia-sh`、`/var/lib/wangjia-backups` 设置 `wangjia-deploy` 所有权；出现 `nologin` 时测试失败。
 
 - [ ] **Step 2: 运行测试并确认失败**
 
@@ -637,11 +644,31 @@ login_payload=$(jq -n \
 
 从响应读取 `access_token`，调用 `/api/v1/identity/me` 与 `/api/v1/admin/dashboard/summary`，最后无论成功失败都调用 `/api/v1/auth/logout` 并清理临时响应文件。
 
-- [ ] **Step 4: 实现 bootstrap.sh**
+- [ ] **Step 4: 实现 prepare-host.sh**
 
-bootstrap 只做首次初始化：检查 `docker`、Compose、`curl`、`jq`、`openssl`、`nginx`；校验 `/opt/wangjia-sh/.env.production` 与 `.release.env`；安装 Nginx 站点并执行 `nginx -t`；使用双 env 文件执行 `pull` 与 `up -d`；等待 `/healthz`、`/readyz`；最后将初始管理员变量映射为 `SMOKE_USERNAME`、`SMOKE_PASSWORD`、`SMOKE_CLIENT_ID=platform-admin-web` 调用 `smoke-test.sh`。脚本不得打印密钥，Certbot 首次签发由 runbook 显式执行。
+该脚本只允许 root 执行，并接收部署 SSH 公钥文件路径：
 
-- [ ] **Step 5: 实现 deploy.sh**
+```bash
+if ! id wangjia-deploy >/dev/null 2>&1; then
+  useradd --create-home --shell /bin/bash wangjia-deploy
+  passwd --lock wangjia-deploy
+fi
+getent group docker >/dev/null
+usermod --append --groups docker wangjia-deploy
+install -d -o wangjia-deploy -g wangjia-deploy -m 0750 /opt/wangjia-sh
+install -d -o wangjia-deploy -g wangjia-deploy -m 0700 /var/lib/wangjia-backups
+install -d -o wangjia-deploy -g wangjia-deploy -m 0700 /home/wangjia-deploy/.ssh
+install -o wangjia-deploy -g wangjia-deploy -m 0600 "$1" \
+  /home/wangjia-deploy/.ssh/authorized_keys
+```
+
+账号必须可通过 SSH 公钥登录，因此不能使用 `nologin` shell；密码保持锁定。脚本同时安装 Nginx 站点配置并以 root 执行 `nginx -t`/reload。部署账号不获得通用 sudo 权限，Docker group 权限视为高权限并仅用于 CI 部署。
+
+- [ ] **Step 5: 实现 bootstrap.sh**
+
+bootstrap 必须由 `wangjia-deploy` 执行：检查账号、目录所有权、`docker`、Compose、`curl`、`jq`、`openssl`、Nginx 已通过 root 准备；校验 `/opt/wangjia-sh/.env.production` 与 `.release.env`；使用双 env 文件执行 `pull` 与 `up -d`；等待 `/healthz`、`/readyz`；最后将初始管理员变量映射为 `SMOKE_USERNAME`、`SMOKE_PASSWORD`、`SMOKE_CLIENT_ID=platform-admin-web` 调用 `smoke-test.sh`。脚本不得打印密钥，Certbot 首次签发由 runbook 显式执行。
+
+- [ ] **Step 6: 实现 deploy.sh**
 
 `deploy.sh <owner> <git-sha>` 必须：
 
@@ -654,24 +681,45 @@ bootstrap 只做首次初始化：检查 `docker`、Compose、`curl`、`jq`、`o
 7. `up -d --no-deps api admin-web celery-worker celery-beat`。
 8. 执行 smoke。
 9. 成功后 `mv "$CANDIDATE" "$CURRENT"`。
-10. 任一步失败时删除候选文件并调用 `rollback.sh`。
+10. 失败 trap 始终删除候选文件；只有应用切换已经开始时才调用 `rollback.sh`。
 
-- [ ] **Step 6: 实现 rollback.sh**
+状态边界必须明确：
+
+```bash
+application_switch_started=0
+
+on_error() {
+  rm -f "$CANDIDATE"
+  if [ "$application_switch_started" -eq 1 ]; then
+    "$SCRIPT_DIR/rollback.sh"
+  fi
+}
+trap on_error ERR
+
+# pull、基础服务、migration：失败时只清理候选文件
+
+application_switch_started=1
+# 从执行 api/admin-web/worker/beat 的 up -d 命令开始，失败才回滚
+```
+
+`application_switch_started=1` 必须在应用 `up -d` 命令之前设置，以覆盖只更新部分容器便失败的情况。migration 成功但尚未切换应用时继续运行旧容器，依赖 expand/contract 保证旧代码与新 schema 兼容。
+
+- [ ] **Step 7: 实现 rollback.sh**
 
 脚本只加载 `.env.production` 与 `.release.previous.env`，恢复 API、Admin、Worker、Beat；不得执行 Alembic downgrade，不重建 PostgreSQL/Redis/MinIO 卷。旧 schema 不兼容时输出明确错误并退出，要求人工处置。
 
-- [ ] **Step 7: 运行测试与语法检查**
+- [ ] **Step 8: 运行测试与语法检查**
 
 Run: `cd apps/api && uv run pytest tests/deployment/test_production_scripts.py -q`
 
-Run: `bash -n infra/production/scripts/bootstrap.sh infra/production/scripts/smoke-test.sh infra/production/scripts/deploy.sh infra/production/scripts/rollback.sh`
+Run: `bash -n infra/production/scripts/prepare-host.sh infra/production/scripts/bootstrap.sh infra/production/scripts/smoke-test.sh infra/production/scripts/deploy.sh infra/production/scripts/rollback.sh`
 
 Expected: 测试 PASS，语法检查退出码为 0。
 
-- [ ] **Step 8: 提交 Task 6**
+- [ ] **Step 9: 提交 Task 6**
 
 ```bash
-git add infra/production/scripts/bootstrap.sh infra/production/scripts/smoke-test.sh infra/production/scripts/deploy.sh infra/production/scripts/rollback.sh apps/api/tests/deployment/test_production_scripts.py
+git add infra/production/scripts/prepare-host.sh infra/production/scripts/bootstrap.sh infra/production/scripts/smoke-test.sh infra/production/scripts/deploy.sh infra/production/scripts/rollback.sh apps/api/tests/deployment/test_production_scripts.py
 git commit -m "Add immutable production release workflow"
 ```
 
@@ -684,7 +732,7 @@ git commit -m "Add immutable production release workflow"
 - Create: `infra/production/scripts/restore.sh`
 - Create: `infra/production/systemd/wangjia-backup.service`
 - Create: `infra/production/systemd/wangjia-backup.timer`
-- Modify: `infra/production/scripts/bootstrap.sh`
+- Modify: `infra/production/scripts/prepare-host.sh`
 - Modify: `apps/api/tests/deployment/test_production_scripts.py`
 
 - [ ] **Step 1: 编写备份/恢复脚本契约测试**
@@ -756,7 +804,7 @@ RandomizedDelaySec=300
 WantedBy=timers.target
 ```
 
-在 `bootstrap.sh` 中将两个 unit 安装到 `/etc/systemd/system/`，执行 `systemctl daemon-reload` 和 `systemctl enable --now wangjia-backup.timer`；执行前确认当前用户具有所需 sudo 权限，失败时不得忽略错误。
+在仅允许 root 执行的 `prepare-host.sh` 中将两个 unit 安装到 `/etc/systemd/system/`，执行 `systemctl daemon-reload` 和 `systemctl enable --now wangjia-backup.timer`；失败时不得忽略错误。service 使用已经创建且拥有部署目录、备份目录和 Docker group 权限的 `wangjia-deploy`。
 
 - [ ] **Step 6: 运行测试和语法检查**
 
@@ -769,7 +817,7 @@ Expected: 测试 PASS，脚本语法正确。
 - [ ] **Step 7: 提交 Task 7**
 
 ```bash
-git add infra/production/scripts/backup.sh infra/production/scripts/restore.sh infra/production/scripts/bootstrap.sh infra/production/systemd apps/api/tests/deployment/test_production_scripts.py
+git add infra/production/scripts/backup.sh infra/production/scripts/restore.sh infra/production/scripts/prepare-host.sh infra/production/systemd apps/api/tests/deployment/test_production_scripts.py
 git commit -m "Add offsite backup and restore tooling"
 ```
 
@@ -786,7 +834,7 @@ git commit -m "Add offsite backup and restore tooling"
 ```python
 def test_deploy_workflow_verifies_builds_packages_and_deploys_sha_images() -> None:
     source = WORKFLOW.read_text(encoding="utf-8")
-    for job in ("verify:", "build:", "deploy:"):
+    for job in ("verify:", "build:", "package:", "deploy:"):
         assert job in source
     assert "git pull" not in source
     assert ":latest" not in source
@@ -794,6 +842,9 @@ def test_deploy_workflow_verifies_builds_packages_and_deploys_sha_images() -> No
     assert "PRODUCTION_BOOTSTRAPPED" in source
     assert "infra/production" in source
     assert "github.sha" in source
+    assert "actions/upload-artifact" in source
+    assert "actions/download-artifact" in source
+    assert "smoke is executed inside deploy.sh" in source
 ```
 
 - [ ] **Step 2: 运行测试并确认失败**
@@ -802,7 +853,7 @@ Run: `cd apps/api && uv run pytest tests/deployment/test_deploy_workflow.py -q`
 
 Expected: FAIL，当前 workflow 仍含 `git pull` 和 `latest`。
 
-- [ ] **Step 3: 拆分 verify/build/deploy jobs**
+- [ ] **Step 3: 拆分 verify/build/package/deploy jobs**
 
 `verify` 执行：
 
@@ -825,14 +876,33 @@ Expected: FAIL，当前 workflow 仍含 `git pull` 和 `latest`。
 - run: docker compose --project-name wangjia-prod --file infra/production/docker-compose.yml --env-file infra/production/.env.production.example --env-file infra/production/.release.env.example config >/dev/null
 ```
 
-`build` 仅推送 `${{ github.sha }}` 标签。`deploy` 使用 `environment: production`，并以仓库变量 `PRODUCTION_BOOTSTRAPPED == 'true'` 作为自动部署门禁；首次 bootstrap 前 push 只验证、构建和产出部署包，不尝试连接空服务器。SCP 上传 `infra/production/` 内容到 `/opt/wangjia-sh` 后，SSH 调用：
+`build` 仅推送 `${{ github.sha }}` 标签。`package` 将 `infra/production/` 打成保留可执行位的 `production-deploy-${{ github.sha }}.tar.gz`，使用 `actions/upload-artifact` 保存；这一步是设计中的 package 阶段，SCP 仅负责后续传输，不能替代打包。
+
+```yaml
+package:
+  needs: verify
+  runs-on: ubuntu-latest
+  steps:
+    - uses: actions/checkout@v4
+    - run: tar -C infra/production -czf "production-deploy-${GITHUB_SHA}.tar.gz" .
+    - uses: actions/upload-artifact@v4
+      with:
+        name: production-deploy-${{ github.sha }}
+        path: production-deploy-${{ github.sha }}.tar.gz
+        if-no-files-found: error
+        retention-days: 30
+```
+
+`deploy` 使用 `environment: production`，依赖 `build` 与 `package`，下载对应 artifact，并以仓库变量 `PRODUCTION_BOOTSTRAPPED == 'true'` 作为自动部署门禁；首次 bootstrap 前 push 只验证、构建和产出部署包，不尝试连接空服务器。SCP 将 tar 包上传到 `/opt/wangjia-sh/incoming/`，SSH 以 `wangjia-deploy` 解压到部署目录后调用：
 
 ```sh
 cd /opt/wangjia-sh
 ./scripts/deploy.sh "${IMAGE_OWNER}" "${GITHUB_SHA}"
 ```
 
-部署账号不能使用 root；GHCR 只读凭据在服务器首次 bootstrap 时配置。首次部署从 workflow artifact 下载部署包并人工运行 bootstrap，成功后再设置 `PRODUCTION_BOOTSTRAPPED=true`。`deploy` job 将 `SMOKE_USERNAME`、`SMOKE_PASSWORD`、`SMOKE_CLIENT_ID=supply-web`、`SMOKE_TENANT_ID` 从 GitHub Production Environment Secrets 注入 SSH action 的远端环境，脚本不得把这些值写入 release 文件或日志。
+部署账号不能使用 root；GHCR 只读凭据在服务器首次 bootstrap 时配置。首次部署从 workflow artifact 下载部署包并人工运行 `prepare-host.sh`、`bootstrap.sh`，成功后再设置 `PRODUCTION_BOOTSTRAPPED=true`。`deploy` job 将 `SMOKE_USERNAME`、`SMOKE_PASSWORD`、`SMOKE_CLIENT_ID=supply-web`、`SMOKE_TENANT_ID` 从 GitHub Production Environment Secrets 注入 SSH action 的远端环境，脚本不得把这些值写入 release 文件或日志。
+
+设计中的 smoke 逻辑阶段由 `deploy.sh` 在候选镜像切换后、`.release.env.tmp` 提交前内部执行，以保持发布原子性；workflow 必须用注释说明这一点，避免维护者误认为 smoke 阶段遗漏。
 
 - [ ] **Step 4: 验证 workflow 结构**
 

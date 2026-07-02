@@ -80,6 +80,7 @@ infra/production/
   nginx/
     default.conf
   scripts/
+    prepare-host.sh
     bootstrap.sh
     deploy.sh
     rollback.sh
@@ -116,6 +117,8 @@ infra/production/
 - 真实 `.env.production` 不进入 Git、不由 CI 覆盖、不随发布包回传。
 - Admin Web 继续使用 `apps/admin-web/Dockerfile` 构建独立 Nginx 静态文件镜像，并保留 Compose `admin-web` 服务和 `/admin/` 健康检查。
 
+首次 bootstrap 前，由 root 一次性运行 `prepare-host.sh`：创建可通过 SSH 公钥登录、密码锁定的 `wangjia-deploy` 账号，将其加入 Docker group，并把 `/opt/wangjia-sh`、`/var/lib/wangjia-backups` 所有权交给该账号。该账号同时作为 CI SSH 部署账号和备份 systemd service 用户，因此必须使用可登录 shell，不能设置为 `nologin`；日常部署不使用 root，也不授予通用 sudo 权限。
+
 所有生产 Compose 命令必须同时加载长期配置与发布版本，后加载的 `.release.env` 提供镜像变量：
 
 ```sh
@@ -151,6 +154,8 @@ GitHub Actions 拆分为以下顺序：
 3. `package`：打包 `infra/production/`，记录部署包版本。
 4. `deploy`：通过 SSH/SCP 更新服务器部署包和 `.release.env`，不执行 `git pull`。
 5. `smoke`：部署后运行冒烟测试并记录结果。
+
+以上是五个逻辑阶段：workflow 使用独立 `package` job 产出可下载 artifact；`smoke` 为保持候选 release 切换的原子性，由远端 `deploy.sh` 在提交 `.release.env` 前内部执行，workflow 需用注释明确该映射。
 
 生产部署应使用 GitHub Environment 管理生产 Secrets 与发布权限。CI 仅可写部署目录，不应获得服务器 root 密码。
 
@@ -234,7 +239,7 @@ Alembic `upgrade head` 是幂等操作，首次部署或发布流程中因重建
 7. 更新 API、Admin Web、Celery Worker 与 Beat。
 8. 等待容器健康。
 9. 执行外部冒烟测试。
-10. 成功后执行 `mv .release.env.tmp .release.env` 原子替换当前版本；失败则删除临时文件，加载 `.release.previous.env` 并重新启动旧应用镜像。
+10. 成功后执行 `mv .release.env.tmp .release.env` 原子替换当前版本；失败则删除临时文件。只有步骤 7 的应用容器切换已经开始时，才加载 `.release.previous.env` 并重新启动旧应用镜像；步骤 1–6 失败不重建仍在运行的旧应用容器。
 
 `.release.env.tmp` 与 `.release.env` 必须位于同一目录、同一文件系统，确保 `mv` 的原子性。发布脚本不得在冒烟测试完成前直接覆盖 `.release.env`。
 
@@ -348,6 +353,8 @@ Redis 用于缓存和 Celery 队列，不作为业务事实数据源。可启用
 - 模板版本落后：阻止发布并要求人工审阅新增变量。
 
 Compose 对必填变量使用 `${VAR:?message}`，避免空密钥或空密码静默启动。发布脚本不得自动覆盖、删除或打印真实密钥。
+
+备份目标 Bucket、COS Endpoint、SecretID/SecretKey 与 `BACKUP_SOURCE_ID` 属于正式生产 bootstrap 的必填项。宿主机准备可以在 COS 尚未就绪时提前完成，但缺少异机备份配置的实例不得通过 bootstrap 并被标记为生产就绪。
 
 ## 12. 监控、日志与安全
 
