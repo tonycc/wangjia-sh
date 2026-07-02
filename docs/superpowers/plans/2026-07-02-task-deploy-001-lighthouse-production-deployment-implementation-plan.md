@@ -598,7 +598,7 @@ git commit -m "Validate production environment templates"
 
 ### Task 6: 实现候选发布、冒烟与回滚
 
-状态: 进行中
+状态: 已完成
 
 **Files:**
 - Create: `infra/production/scripts/prepare-host.sh`
@@ -608,7 +608,7 @@ git commit -m "Validate production environment templates"
 - Create: `infra/production/scripts/rollback.sh`
 - Modify: `apps/api/tests/deployment/test_production_scripts.py`
 
-- [ ] **Step 1: 编写发布状态机静态与行为测试**
+- [x] **Step 1: 编写发布状态机静态与行为测试**
 
 测试断言 deploy 脚本包含同目录临时文件、双 env 加载、显式 migration、冒烟后 `mv`、失败 trap 和 rollback；并用 fake `docker`/`curl` PATH 验证冒烟失败时当前 release 不被覆盖。
 
@@ -622,13 +622,13 @@ assert 'if [ "$application_switch_started" -eq 1 ]' in deploy_source
 
 同一测试文件还需断言 `prepare-host.sh` 使用 `useradd --create-home --shell /bin/bash wangjia-deploy`、锁定密码、加入 docker group，并为 `/opt/wangjia-sh`、`/var/lib/wangjia-backups` 设置 `wangjia-deploy` 所有权；出现 `nologin` 时测试失败。
 
-- [ ] **Step 2: 运行测试并确认失败**
+- [x] **Step 2: 运行测试并确认失败**
 
 Run: `cd apps/api && uv run pytest tests/deployment/test_production_scripts.py -q`
 
 Expected: FAIL，发布脚本不存在。
 
-- [ ] **Step 3: 实现 smoke-test.sh**
+- [x] **Step 3: 实现 smoke-test.sh**
 
 脚本依次检查 `/healthz`、`/readyz`、`/admin/`，再使用 `jq -n` 构造登录请求：
 
@@ -644,7 +644,7 @@ login_payload=$(jq -n \
 
 从响应读取 `access_token`，调用 `/api/v1/identity/me` 与 `/api/v1/admin/dashboard/summary`，最后无论成功失败都调用 `/api/v1/auth/logout` 并清理临时响应文件。
 
-- [ ] **Step 4: 实现 prepare-host.sh**
+- [x] **Step 4: 实现 prepare-host.sh**
 
 该脚本只允许 root 执行，并接收部署 SSH 公钥文件路径：
 
@@ -664,11 +664,11 @@ install -o wangjia-deploy -g wangjia-deploy -m 0600 "$1" \
 
 账号必须可通过 SSH 公钥登录，因此不能使用 `nologin` shell；密码保持锁定。脚本同时安装 Nginx 站点配置并以 root 执行 `nginx -t`/reload。部署账号不获得通用 sudo 权限，Docker group 权限视为高权限并仅用于 CI 部署。
 
-- [ ] **Step 5: 实现 bootstrap.sh**
+- [x] **Step 5: 实现 bootstrap.sh**
 
 bootstrap 必须由 `wangjia-deploy` 执行：检查账号、目录所有权、`docker`、Compose、`curl`、`jq`、`openssl`、Nginx 已通过 root 准备；校验 `/opt/wangjia-sh/.env.production` 与 `.release.env`；使用双 env 文件执行 `pull` 与 `up -d`；等待 `/healthz`、`/readyz`；最后将初始管理员变量映射为 `SMOKE_USERNAME`、`SMOKE_PASSWORD`、`SMOKE_CLIENT_ID=platform-admin-web` 调用 `smoke-test.sh`。脚本不得打印密钥，Certbot 首次签发由 runbook 显式执行。
 
-- [ ] **Step 6: 实现 deploy.sh**
+- [x] **Step 6: 实现 deploy.sh**
 
 `deploy.sh <owner> <git-sha>` 必须：
 
@@ -704,11 +704,11 @@ application_switch_started=1
 
 `application_switch_started=1` 必须在应用 `up -d` 命令之前设置，以覆盖只更新部分容器便失败的情况。migration 成功但尚未切换应用时继续运行旧容器，依赖 expand/contract 保证旧代码与新 schema 兼容。
 
-- [ ] **Step 7: 实现 rollback.sh**
+- [x] **Step 7: 实现 rollback.sh**
 
 脚本只加载 `.env.production` 与 `.release.previous.env`，恢复 API、Admin、Worker、Beat；不得执行 Alembic downgrade，不重建 PostgreSQL/Redis/MinIO 卷。旧 schema 不兼容时输出明确错误并退出，要求人工处置。
 
-- [ ] **Step 8: 运行测试与语法检查**
+- [x] **Step 8: 运行测试与语法检查**
 
 Run: `cd apps/api && uv run pytest tests/deployment/test_production_scripts.py -q`
 
@@ -716,7 +716,7 @@ Run: `bash -n infra/production/scripts/prepare-host.sh infra/production/scripts/
 
 Expected: 测试 PASS，语法检查退出码为 0。
 
-- [ ] **Step 9: 提交 Task 6**
+- [x] **Step 9: 提交 Task 6**
 
 ```bash
 git add infra/production/scripts/prepare-host.sh infra/production/scripts/bootstrap.sh infra/production/scripts/smoke-test.sh infra/production/scripts/deploy.sh infra/production/scripts/rollback.sh apps/api/tests/deployment/test_production_scripts.py
@@ -725,7 +725,7 @@ git commit -m "Add immutable production release workflow"
 
 ### Task 7: 实现 PostgreSQL/MinIO 异机备份与恢复
 
-状态: 未开始
+状态: 进行中
 
 **Files:**
 - Create: `infra/production/scripts/backup.sh`

@@ -5,6 +5,7 @@ ROOT = Path(__file__).resolve().parents[4]
 PRODUCTION = ROOT / "infra/production"
 CHECK_ENV = PRODUCTION / "scripts/check-env.sh"
 TEMPLATE = PRODUCTION / ".env.production.example"
+SCRIPTS = PRODUCTION / "scripts"
 
 
 def _valid_env() -> str:
@@ -89,3 +90,71 @@ def test_check_env_warns_about_unknown_legacy_variables(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     assert "LEGACY_OPTION" in result.stderr
     assert "warning" in result.stderr.lower()
+
+
+def test_release_scripts_define_atomic_switch_and_safe_deployment_user() -> None:
+    deploy_source = (SCRIPTS / "deploy.sh").read_text(encoding="utf-8")
+    prepare_source = (SCRIPTS / "prepare-host.sh").read_text(encoding="utf-8")
+
+    assert ".release.env.tmp" in deploy_source
+    assert ".env.production" in deploy_source
+    assert ".release.env" in deploy_source
+    assert "run --rm migration" in deploy_source
+    assert 'mv "$CANDIDATE" "$CURRENT"' in deploy_source
+    assert "application_switch_started=0" in deploy_source
+    assert 'if [ "$application_switch_started" -eq 1 ]' in deploy_source
+    assert "useradd --create-home --shell /bin/bash wangjia-deploy" in prepare_source
+    assert "passwd --lock wangjia-deploy" in prepare_source
+    assert "usermod --append --groups docker wangjia-deploy" in prepare_source
+    assert "/opt/wangjia-sh" in prepare_source
+    assert "/var/lib/wangjia-backups" in prepare_source
+    assert "nologin" not in prepare_source
+
+
+def test_deploy_keeps_current_release_when_smoke_fails(tmp_path: Path) -> None:
+    deploy_dir = tmp_path / "deployment"
+    deploy_dir.mkdir()
+    (deploy_dir / ".env.production").write_text(_valid_env(), encoding="utf-8")
+    (deploy_dir / ".env.production.example").write_text(
+        TEMPLATE.read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    (deploy_dir / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
+    current = deploy_dir / ".release.env"
+    original_release = (
+        "API_IMAGE=ghcr.io/acme/wangjia-sh-api:1111111\n"
+        "ADMIN_WEB_IMAGE=ghcr.io/acme/wangjia-sh-admin-web:1111111\n"
+    )
+    current.write_text(original_release, encoding="utf-8")
+
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    fake_docker = fake_bin / "docker"
+    fake_docker.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    fake_docker.chmod(0o755)
+    fake_curl = fake_bin / "curl"
+    fake_curl.write_text(
+        '#!/bin/sh\ncase "$*" in *"/readyz"*) exit 22 ;; *) exit 0 ;; esac\n',
+        encoding="utf-8",
+    )
+    fake_curl.chmod(0o755)
+
+    result = subprocess.run(
+        ["bash", str(SCRIPTS / "deploy.sh"), "acme", "2222222"],
+        text=True,
+        capture_output=True,
+        check=False,
+        env={
+            "DEPLOY_DIR": str(deploy_dir),
+            "PATH": f"{fake_bin}:/usr/bin:/bin",
+            "SMOKE_USERNAME": "smoke-user",
+            "SMOKE_PASSWORD": "smoke-password",
+            "SMOKE_CLIENT_ID": "platform-admin-web",
+        },
+    )
+
+    assert result.returncode != 0
+    assert "Deployment failed; rolling back" in result.stderr
+    assert current.read_text(encoding="utf-8") == original_release
+    assert (deploy_dir / ".release.previous.env").read_text(encoding="utf-8") == original_release
+    assert not (deploy_dir / ".release.env.tmp").exists()
