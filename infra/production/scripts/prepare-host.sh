@@ -34,6 +34,7 @@ install -o wangjia-deploy -g wangjia-deploy -m 0600 "$1" \
 install -d -o www-data -g www-data -m 0750 /var/cache/nginx/storage
 install -o root -g root -m 0644 "$PRODUCTION_DIR/nginx/default.conf" \
   /etc/nginx/conf.d/wangjia.conf
+rm -f /etc/nginx/sites-enabled/default
 nginx -t
 systemctl reload nginx
 

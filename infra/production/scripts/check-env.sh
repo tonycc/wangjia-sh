@@ -62,7 +62,7 @@ failed=0
 for key in "${required[@]}"; do
   value=$(get_value "$ENV_FILE" "$key" || true)
   lower_value=$(printf '%s' "$value" | tr '[:upper:]' '[:lower:]')
-  if [[ -z "$value" || "$value" == CHANGE_ME* || "$lower_value" == *example* ]]; then
+  if [[ -z "$value" || "$lower_value" == *change_me* || "$lower_value" == *example* ]]; then
     echo "ERROR: $key is missing or still uses a placeholder" >&2
     failed=1
   fi

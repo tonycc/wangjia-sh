@@ -81,6 +81,22 @@ def test_check_env_rejects_schema_version_mismatch(tmp_path: Path) -> None:
     assert "ENV_SCHEMA_VERSION" in result.stderr
 
 
+def test_check_env_rejects_quoted_placeholder_values(tmp_path: Path) -> None:
+    env_file = tmp_path / ".env.production"
+    env_file.write_text(
+        _valid_env().replace(
+            "POSTGRES_PASSWORD=postgres-secret-value",
+            'POSTGRES_PASSWORD="CHANGE_ME_POSTGRES_PASSWORD"',
+        ),
+        encoding="utf-8",
+    )
+
+    result = _run_check(env_file)
+
+    assert result.returncode != 0
+    assert "POSTGRES_PASSWORD" in result.stderr
+
+
 def test_check_env_warns_about_unknown_legacy_variables(tmp_path: Path) -> None:
     env_file = tmp_path / ".env.production"
     env_file.write_text(_valid_env() + "LEGACY_OPTION=retired\n", encoding="utf-8")
@@ -160,6 +176,95 @@ def test_deploy_keeps_current_release_when_smoke_fails(tmp_path: Path) -> None:
     assert not (deploy_dir / ".release.env.tmp").exists()
 
 
+def test_deploy_commits_candidate_only_after_successful_smoke(tmp_path: Path) -> None:
+    deploy_dir = tmp_path / "deployment"
+    deploy_dir.mkdir()
+    (deploy_dir / ".env.production").write_text(_valid_env(), encoding="utf-8")
+    (deploy_dir / ".env.production.example").write_text(
+        TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    (deploy_dir / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
+    current = deploy_dir / ".release.env"
+    current.write_text(
+        "API_IMAGE=ghcr.io/acme/wangjia-sh-api:1111111\n"
+        "ADMIN_WEB_IMAGE=ghcr.io/acme/wangjia-sh-admin-web:1111111\n",
+        encoding="utf-8",
+    )
+
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    for command in ("docker", "curl"):
+        executable = fake_bin / command
+        executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        executable.chmod(0o755)
+    fake_jq = fake_bin / "jq"
+    fake_jq.write_text(
+        "#!/bin/sh\n"
+        "if [ \"$1\" = \"-n\" ]; then echo '{}'; else echo 'smoke-token'; fi\n",
+        encoding="utf-8",
+    )
+    fake_jq.chmod(0o755)
+
+    result = subprocess.run(
+        ["bash", str(SCRIPTS / "deploy.sh"), "acme", "2222222"],
+        text=True,
+        capture_output=True,
+        check=False,
+        env={
+            "DEPLOY_DIR": str(deploy_dir),
+            "PATH": f"{fake_bin}:/usr/bin:/bin",
+            "SMOKE_USERNAME": "smoke-user",
+            "SMOKE_PASSWORD": "smoke-password",
+            "SMOKE_CLIENT_ID": "platform-admin-web",
+        },
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert current.read_text(encoding="utf-8") == (
+        "API_IMAGE=ghcr.io/acme/wangjia-sh-api:2222222\n"
+        "ADMIN_WEB_IMAGE=ghcr.io/acme/wangjia-sh-admin-web:2222222\n"
+    )
+    assert not (deploy_dir / ".release.env.tmp").exists()
+
+
+def test_migration_failure_does_not_trigger_application_rollback(tmp_path: Path) -> None:
+    deploy_dir = tmp_path / "deployment"
+    deploy_dir.mkdir()
+    (deploy_dir / ".env.production").write_text(_valid_env(), encoding="utf-8")
+    (deploy_dir / ".env.production.example").write_text(
+        TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    (deploy_dir / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
+    current = deploy_dir / ".release.env"
+    original_release = (
+        "API_IMAGE=ghcr.io/acme/wangjia-sh-api:1111111\n"
+        "ADMIN_WEB_IMAGE=ghcr.io/acme/wangjia-sh-admin-web:1111111\n"
+    )
+    current.write_text(original_release, encoding="utf-8")
+
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    fake_docker = fake_bin / "docker"
+    fake_docker.write_text(
+        '#!/bin/sh\ncase "$*" in *"run --rm migration"*) exit 23 ;; *) exit 0 ;; esac\n',
+        encoding="utf-8",
+    )
+    fake_docker.chmod(0o755)
+
+    result = subprocess.run(
+        ["bash", str(SCRIPTS / "deploy.sh"), "acme", "2222222"],
+        text=True,
+        capture_output=True,
+        check=False,
+        env={"DEPLOY_DIR": str(deploy_dir), "PATH": f"{fake_bin}:/usr/bin:/bin"},
+    )
+
+    assert result.returncode != 0
+    assert "rolling back" not in result.stderr.lower()
+    assert current.read_text(encoding="utf-8") == original_release
+    assert not (deploy_dir / ".release.env.tmp").exists()
+
+
 def test_backup_restore_and_timer_preserve_offsite_recovery_contract() -> None:
     backup_source = (SCRIPTS / "backup.sh").read_text(encoding="utf-8")
     restore_source = (SCRIPTS / "restore.sh").read_text(encoding="utf-8")
@@ -184,3 +289,4 @@ def test_backup_restore_and_timer_preserve_offsite_recovery_contract() -> None:
     assert "User=wangjia-deploy" in service_source
     assert "OnCalendar=*-*-* 00/6:15:00" in timer_source
     assert "systemctl enable --now wangjia-backup.timer" in prepare_source
+    assert "/etc/nginx/sites-enabled/default" in prepare_source

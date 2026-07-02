@@ -975,12 +975,12 @@ git commit -m "Document production deployment operations"
 
 ### Task 10: 完成全量验证与计划状态更新
 
-状态: 进行中
+状态: 阻塞
 
 **Files:**
 - Modify: `docs/superpowers/plans/2026-07-02-task-deploy-001-lighthouse-production-deployment-implementation-plan.md`
 
-- [ ] **Step 1: 运行后端全量验证**
+- [x] **Step 1: 运行后端全量验证**
 
 Run: `cd apps/api && uv run pytest tests`
 
@@ -990,13 +990,13 @@ Run: `cd apps/api && uv run ruff check app tests`
 
 Expected: 无错误。
 
-- [ ] **Step 2: 运行前端与契约验证**
+- [x] **Step 2: 运行前端与契约验证**
 
 Run: `npm run typecheck:admin && npm run typecheck:wechat && npm run check:openapi-drift`
 
 Expected: 全部退出码为 0。
 
-- [ ] **Step 3: 验证生产工件**
+- [x] **Step 3: 验证生产工件**
 
 Run: `bash -n infra/production/scripts/*.sh`
 
@@ -1068,6 +1068,14 @@ cd /opt/wangjia-sh
 ```
 
 Expected: `wangjia-restore-drill` 使用独立卷启动，唯一数据库记录与对象均存在，`smoke-test.sh` 通过；演练完成后删除 restore-drill 项目和测试卷，不删除 COS 备份。
+
+**验证记录（2026-07-02）:**
+
+- Step 1–3 已完成：后端 `695 passed`、ruff 通过；管理端/小程序 typecheck 与 OpenAPI drift 通过；全部 Bash 脚本、Compose config、Nginx `-t` 通过。
+- Step 4 阻塞：本机 Docker Hub/CloudFront 连续返回 EOF，`python:3.12-slim` 基础镜像无法拉取，因此隔离验收镜像和 Compose 首次启动未完成。期间已修正 API Dockerfile 的根目录 build context 与容器内 `curl` 依赖。
+- Step 5 的自动化部分已完成：`test_production_scripts.py` 共 10 个用例通过，覆盖成功发布、环境版本阻断、migration 失败不回滚、smoke 失败回滚与 previous release；依赖 Step 4 的隔离项目实机演练未执行，因此本步骤保持未勾选。
+- Step 6 需要真实测试服务器、COS Bucket/CAM 凭据和可恢复测试数据，当前工作区不具备这些外部资源，未执行。
+- 因 Step 4–6 尚未全部通过，Step 7 不更新总状态，Task 10 保持阻塞，计划总状态保持进行中。
 
 - [ ] **Step 7: 更新计划真实状态**
 

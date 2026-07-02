@@ -5,6 +5,7 @@ RUN sed -i 's|http://deb.debian.org|http://mirrors.tencentyun.com|g' /etc/apt/so
 
 # System dependencies for WeasyPrint (PDF export)
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
     libpango-1.0-0 \
     libpangoft2-1.0-0 \
     libharfbuzz0b \
@@ -21,10 +22,10 @@ ENV PIP_INDEX_URL=https://mirrors.tencentyun.com/pypi/simple \
     UV_DEFAULT_INDEX=https://mirrors.tencentyun.com/pypi/simple
 
 # Install Python dependencies
-COPY pyproject.toml uv.lock ./
+COPY apps/api/pyproject.toml apps/api/uv.lock ./
 RUN pip install uv && uv sync --frozen
 
-COPY . .
+COPY apps/api/ .
 
 RUN chmod +x entrypoint.sh
 

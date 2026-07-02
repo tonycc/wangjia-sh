@@ -2,8 +2,6 @@ import ipaddress
 import socket
 from urllib.parse import urlsplit, urlunsplit
 
-from app.core.config import get_settings
-
 
 class UnsafeOutboundUrlError(ValueError):
     pass
@@ -11,7 +9,7 @@ class UnsafeOutboundUrlError(ValueError):
 
 def validate_public_https_url(url: str, *, allow_private_ips: bool | None = None) -> str:
     if allow_private_ips is None:
-        allow_private_ips = get_settings().environment == "local"
+        allow_private_ips = False
     try:
         parsed = urlsplit(url.strip())
         hostname = parsed.hostname
