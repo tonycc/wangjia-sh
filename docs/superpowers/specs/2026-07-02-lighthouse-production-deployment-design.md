@@ -105,10 +105,29 @@ infra/production/
 其中：
 
 - `.env.production` 保存长期基础设施配置与密钥，权限必须为 `600`。
-- `.release.env` 只保存当前 API 与 Admin Web 的不可变镜像标签。
+- `.release.env` 只保存当前 API 与 Admin Web 的不可变镜像标签，内容固定为：
+
+  ```dotenv
+  API_IMAGE=ghcr.io/<owner>/wangjia-sh-api:<git-sha>
+  ADMIN_WEB_IMAGE=ghcr.io/<owner>/wangjia-sh-admin-web:<git-sha>
+  ```
+
 - `.release.previous.env` 保存上一次成功版本，用于应用镜像回滚。
 - 真实 `.env.production` 不进入 Git、不由 CI 覆盖、不随发布包回传。
 - Admin Web 继续使用 `apps/admin-web/Dockerfile` 构建独立 Nginx 静态文件镜像，并保留 Compose `admin-web` 服务和 `/admin/` 健康检查。
+
+所有生产 Compose 命令必须同时加载长期配置与发布版本，后加载的 `.release.env` 提供镜像变量：
+
+```sh
+docker compose \
+  --project-name wangjia-prod \
+  --file docker-compose.yml \
+  --env-file .env.production \
+  --env-file .release.env \
+  <command>
+```
+
+生产 Compose 中 `API_IMAGE` 与 `ADMIN_WEB_IMAGE` 必须使用 `${VAR:?message}`，不得为它们提供 `latest` 默认值。
 
 ## 6. 镜像与 CI/CD
 
@@ -146,6 +165,34 @@ GitHub Actions 拆分为以下顺序：
 - `restart: "no"`。
 - 等待 PostgreSQL 健康后运行。
 
+核心声明必须明确写成：
+
+```yaml
+services:
+  migration:
+    image: ${API_IMAGE:?API_IMAGE is required}
+    entrypoint: []
+    command: ["uv", "run", "alembic", "upgrade", "head"]
+    restart: "no"
+    environment:
+      <<: *api-runtime-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    image: ${API_IMAGE:?API_IMAGE is required}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migration:
+        condition: service_completed_successfully
+```
+
+`celery-worker` 与 `celery-beat` 同样依赖 `migration: condition: service_completed_successfully`。即使修改后的 API `entrypoint.sh` 仅执行 `exec "$@"`，migration 仍显式设置 `entrypoint: []`，避免未来 API 镜像入口变化影响一次性迁移任务。
+
 `api`、`celery-worker` 和 `celery-beat` 必须依赖：
 
 ```yaml
@@ -180,23 +227,27 @@ Alembic `upgrade head` 是幂等操作，首次部署或发布流程中因重建
 
 1. 校验 `.env.production` 与当前模板。
 2. 保存当前 `.release.env` 为 `.release.previous.env`。
-3. 写入新 Git SHA 到临时 release 文件。
+3. 将新 Git SHA 写入同目录的 `.release.env.tmp`，校验字段完整并设置权限为 `600`；拉取、迁移和启动候选版本时显式加载该临时文件。
 4. 拉取新镜像。
 5. 启动或确认 PostgreSQL、Redis、MinIO 健康。
 6. 显式运行 migration 服务。
 7. 更新 API、Admin Web、Celery Worker 与 Beat。
 8. 等待容器健康。
 9. 执行外部冒烟测试。
-10. 成功后原子替换 `.release.env`；失败则恢复旧 SHA 并重新启动旧应用镜像。
+10. 成功后执行 `mv .release.env.tmp .release.env` 原子替换当前版本；失败则删除临时文件，加载 `.release.previous.env` 并重新启动旧应用镜像。
+
+`.release.env.tmp` 与 `.release.env` 必须位于同一目录、同一文件系统，确保 `mv` 的原子性。发布脚本不得在冒烟测试完成前直接覆盖 `.release.env`。
 
 ### 8.2 健康与冒烟分层
 
 - `/healthz`：只检查 API 进程存活，不访问外部依赖。
 - `/readyz`：检查 PostgreSQL、Redis，并执行能够证明必要表结构存在的只读查询；该运维端点不进入 OpenAPI 业务契约。
 - Admin 检查：访问 `/admin/` 并确认静态入口成功返回。
-- 认证冒烟：使用专用、最小权限的生产 smoke 账号登录 `platform-admin-web`，读取 `/api/v1/identity/me`，并在测试结束后清理本次会话。
+- 认证冒烟：首次 bootstrap 使用 `ADMIN_LOCAL_USERNAME` / `ADMIN_LOCAL_PASSWORD` 创建的初始管理员登录 `platform-admin-web`；首次部署通过后，由管理员创建默认租户下的专用 smoke 用户，后续发布通过 `supply-web` 登录该账号、读取 `/api/v1/identity/me`，并在测试结束后清理本次会话。
 - 关键业务冒烟：使用同一会话读取 `/api/v1/admin/dashboard/summary`，覆盖认证、权限、数据库查询与核心管理端响应序列化。
 - HTTPS 检查：从宿主机经正式域名访问，不只检查容器内部地址。
+
+专用 smoke 用户只授予 `/api/v1/admin/dashboard/summary` 所需的 `admin:read` 权限及 `render`、`ops` 模块访问，不授予写权限。其用户名和密码保存在 GitHub Production Environment Secrets，不进入 `.env.production`、部署包或 Git。若 smoke 脚本需要在服务器暂存凭据，必须使用权限为 `600` 的临时文件，并通过 `trap` 在脚本退出时删除。
 
 冒烟测试只能发现被覆盖到的故障，不能证明全部业务正确。若新镜像启动成功但未覆盖的业务逻辑错误，自动回滚不会触发；此类问题依赖监控告警与人工回滚。
 
@@ -235,17 +286,37 @@ MinIO Bucket 不设置匿名公共读。现有 `/assets/` 直连 MinIO 和匿名
 - 保留最近 7 天内的全部 6 小时备份，并额外保留最近 4 周每周备份和最近 6 个月每月备份。
 - 数据增长导致 `pg_dump` 时间或负载不可接受时，进入 B 方案，使用腾讯云 PostgreSQL 的备份/PITR 能力，不在轻量服务器上继续堆叠 WAL 运维复杂度。
 
-### 10.2 MinIO
+### 10.2 COS 命名与对象前缀
+
+备份使用独立私有 COS Bucket。完整 Bucket 名遵循腾讯云 `<BucketName-APPID>` 规则：
+
+```text
+wangjia-prod-backup-<region>-<APPID>
+```
+
+Bucket 所在地域与轻量应用服务器保持一致，创建后不得复用于开发或测试环境。`.env.production` 增加稳定的 `BACKUP_SOURCE_ID`，建议使用轻量应用服务器实例 ID，不使用可能变化的显示名称。对象前缀约定为：
+
+```text
+<BACKUP_SOURCE_ID>/postgres/6hourly/
+<BACKUP_SOURCE_ID>/postgres/weekly/
+<BACKUP_SOURCE_ID>/postgres/monthly/
+<BACKUP_SOURCE_ID>/minio/
+<BACKUP_SOURCE_ID>/restore-tests/
+```
+
+同一账号下 Bucket 名需要唯一且创建后不能改名；实际命名与长度限制以腾讯云 COS 存储桶命名规范为准。
+
+### 10.3 MinIO
 
 - 使用 `mc mirror` 将本地 Bucket 增量同步到私有 COS Bucket。
 - COS Bucket 启用适当的版本控制、服务端加密和生命周期规则。
 - 同步失败必须产生告警，不得以本地 MinIO 健康代替异机备份成功。
 
-### 10.3 Redis
+### 10.4 Redis
 
 Redis 用于缓存和 Celery 队列，不作为业务事实数据源。可启用本地 RDB/AOF 处理短时重启，但完整灾难恢复不依赖 Redis 备份；恢复前应停止生产者并确认任务的幂等或补偿策略。
 
-### 10.4 恢复闭环
+### 10.5 恢复闭环
 
 恢复脚本必须能在一台全新服务器完成：
 
@@ -266,6 +337,7 @@ Redis 用于缓存和 Celery 队列，不作为业务事实数据源。可启用
 - `ENV_SCHEMA_VERSION`。
 - 所有必填变量及生成说明。
 - 可选变量、默认值与用途说明。
+- 备份目标 Bucket、地域和稳定的 `BACKUP_SOURCE_ID`。
 - API/Admin 镜像变量只在 `.release.env` 中维护，不与长期密钥混放。
 
 发布脚本执行差异检查：
