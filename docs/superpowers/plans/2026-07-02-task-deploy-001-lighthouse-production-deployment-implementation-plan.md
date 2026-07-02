@@ -55,7 +55,7 @@
 
 ### Task 1: 增加 API 就绪探针
 
-状态: 进行中
+状态: 已完成
 
 **Files:**
 - Create: `apps/api/app/core/readiness.py`
@@ -177,7 +177,7 @@ Run: `cd apps/api && uv run pytest tests/test_health.py tests/core/test_readines
 
 Expected: 所有测试 PASS，ruff 无错误。
 
-- [ ] **Step 6: 提交 Task 1**
+- [x] **Step 6: 提交 Task 1**
 
 ```bash
 git add apps/api/app/core/readiness.py apps/api/app/main.py apps/api/tests/core/test_readiness.py apps/api/tests/test_health.py
@@ -186,7 +186,7 @@ git commit -m "Add API readiness probe"
 
 ### Task 2: 使用 S3 凭据读取私有对象
 
-状态: 未开始
+状态: 未开始（下一项）
 
 **Files:**
 - Modify: `apps/api/app/core/storage.py`
