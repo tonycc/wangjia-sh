@@ -17,6 +17,7 @@
 供应链扩展 Phase 0–2 已落地；以下为各阶段实施计划：
 
 - [AI 装修渲染平台 MVP 实施计划](../plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md)
+- [DEPLOY-001 轻量应用服务器规范化生产部署实施计划](../plans/2026-07-02-task-deploy-001-lighthouse-production-deployment-implementation-plan.md)
 - [AI-001 AI 模型配置中心实施计划](../plans/2026-06-30-task-ai-001-ai-model-registry-implementation-plan.md)
 - [供应链 P0-01 身份基础实施计划](../plans/2026-06-05-p0-01-identity-foundation.md)
 - [供应链 P0-02 认证 Token 与权限实施计划](../plans/2026-06-05-p0-02-auth-token-permission.md)
