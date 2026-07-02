@@ -536,13 +536,13 @@ git commit -m "Add production Nginx storage cache"
 
 ### Task 5: 实现生产环境模板校验
 
-状态: 进行中
+状态: 已完成
 
 **Files:**
 - Create: `infra/production/scripts/check-env.sh`
 - Create: `apps/api/tests/deployment/test_production_scripts.py`
 
-- [ ] **Step 1: 编写环境校验脚本测试**
+- [x] **Step 1: 编写环境校验脚本测试**
 
 测试通过 `subprocess.run` 创建临时 `.env.production`，覆盖：完整配置返回 0、缺少 `CONFIG_ENCRYPTION_KEY` 返回非 0、`ENV_SCHEMA_VERSION` 不一致返回非 0、旧变量仅输出警告。
 
@@ -556,13 +556,13 @@ assert result.returncode != 0
 assert "CONFIG_ENCRYPTION_KEY" in result.stderr
 ```
 
-- [ ] **Step 2: 运行测试并确认失败**
+- [x] **Step 2: 运行测试并确认失败**
 
 Run: `cd apps/api && uv run pytest tests/deployment/test_production_scripts.py -q`
 
 Expected: FAIL，脚本不存在。
 
-- [ ] **Step 3: 实现 check-env.sh**
+- [x] **Step 3: 实现 check-env.sh**
 
 脚本使用固定必填变量列表，不执行 `eval`，仅比较变量名与非空值，并拒绝 `CHANGE_ME`、`example`、空字符串等模板占位值：
 
@@ -581,7 +581,7 @@ required=(
 
 COS 备份变量属于正式生产 bootstrap 的必填项：宿主机账号、目录和基础软件可以在 COS 尚未就绪时通过 `prepare-host.sh` 提前准备，但 `bootstrap.sh` 在备份目标未配置时必须失败，不能把无异机备份的实例标记为生产就绪。
 
-- [ ] **Step 4: 运行脚本测试和语法检查**
+- [x] **Step 4: 运行脚本测试和语法检查**
 
 Run: `cd apps/api && uv run pytest tests/deployment/test_production_scripts.py -q`
 
@@ -589,7 +589,7 @@ Run: `bash -n infra/production/scripts/check-env.sh`
 
 Expected: 测试 PASS，语法检查退出码为 0。
 
-- [ ] **Step 5: 提交 Task 5**
+- [x] **Step 5: 提交 Task 5**
 
 ```bash
 git add infra/production/scripts/check-env.sh apps/api/tests/deployment/test_production_scripts.py
@@ -598,7 +598,7 @@ git commit -m "Validate production environment templates"
 
 ### Task 6: 实现候选发布、冒烟与回滚
 
-状态: 未开始
+状态: 进行中
 
 **Files:**
 - Create: `infra/production/scripts/prepare-host.sh`
