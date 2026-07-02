@@ -14,7 +14,7 @@
 
 任务名称: 轻量应用服务器规范化生产部署
 
-状态: 未开始（下一项）
+状态: 进行中
 
 任务级实施计划: 当前文档
 
@@ -55,7 +55,7 @@
 
 ### Task 1: 增加 API 就绪探针
 
-状态: 未开始
+状态: 进行中
 
 **Files:**
 - Create: `apps/api/app/core/readiness.py`
@@ -63,7 +63,7 @@
 - Modify: `apps/api/app/main.py`
 - Modify: `apps/api/tests/test_health.py`
 
-- [ ] **Step 1: 为依赖检查编写失败测试**
+- [x] **Step 1: 为依赖检查编写失败测试**
 
 ```python
 # apps/api/tests/core/test_readiness.py
@@ -115,13 +115,13 @@ def test_check_readiness_checks_database_schema_and_redis() -> None:
     assert session.closed is True
 ```
 
-- [ ] **Step 2: 运行测试并确认失败**
+- [x] **Step 2: 运行测试并确认失败**
 
 Run: `cd apps/api && uv run pytest tests/core/test_readiness.py -q`
 
 Expected: FAIL，提示 `app.core.readiness` 不存在。
 
-- [ ] **Step 3: 实现最小就绪检查**
+- [x] **Step 3: 实现最小就绪检查**
 
 ```python
 # apps/api/app/core/readiness.py
@@ -167,11 +167,11 @@ def readyz():
     return {"status": "ready", "service": "ai-interior-api"}
 ```
 
-- [ ] **Step 4: 增加 HTTP 成功/失败测试**
+- [x] **Step 4: 增加 HTTP 成功/失败测试**
 
 在 `apps/api/tests/test_health.py` 通过 `monkeypatch.setattr("app.main.check_readiness", ...)` 分别验证 `200 {"status":"ready"}` 与 `503 {"status":"not_ready"}`，并断言 `/openapi.json` 不包含 `/readyz`。
 
-- [ ] **Step 5: 运行受影响测试和 ruff**
+- [x] **Step 5: 运行受影响测试和 ruff**
 
 Run: `cd apps/api && uv run pytest tests/test_health.py tests/core/test_readiness.py -q && uv run ruff check app/core/readiness.py app/main.py tests/test_health.py tests/core/test_readiness.py`
 

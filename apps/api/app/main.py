@@ -1,17 +1,18 @@
 from contextlib import asynccontextmanager
 from time import perf_counter
 
+import anyio
+import httpx
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.requests import Request
-import anyio
-import httpx
-from starlette.responses import Response, StreamingResponse
+from starlette.responses import JSONResponse, Response, StreamingResponse
 
 from app.core.config import get_settings
 from app.core.logging import bind_trace_id, log_event, new_trace_id, reset_trace_id
 from app.core.metrics import get_metrics_snapshot, record_http_request
-from app.core.storage import normalize_storage_path, StoragePathError
+from app.core.readiness import check_readiness
+from app.core.storage import StoragePathError, normalize_storage_path
 from app.db.session import SessionLocal
 from app.domains.admin.router import router as admin_router
 from app.domains.ai_models.router import router as ai_models_router
@@ -82,6 +83,14 @@ def create_app() -> FastAPI:
     @app.get("/healthz")
     def healthz() -> dict[str, str]:
         return {"status": "ok", "service": "ai-interior-api"}
+
+    @app.get("/readyz", include_in_schema=False)
+    def readyz():
+        try:
+            check_readiness()
+        except Exception:
+            return JSONResponse(status_code=503, content={"status": "not_ready"})
+        return {"status": "ready", "service": "ai-interior-api"}
 
     @app.get("/internal/metrics")
     def internal_metrics() -> dict:
