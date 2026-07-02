@@ -1,5 +1,7 @@
 # AI 渲染管线 Phase A（通义万相文生图）实现计划
 
+> 历史记录：本文中的旧生产路径仅表示当时实施状态；当前生产入口以 `infra/production/` 和生产 runbook 为准。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 状态: 已完成

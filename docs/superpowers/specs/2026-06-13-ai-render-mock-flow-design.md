@@ -1,5 +1,7 @@
 # 设计：让 AI 渲染流程用 mock 数据真正跑通（Phase A — 通义万相文生图）
 
+> 历史记录：本文中的旧生产路径仅表示当时设计状态；当前生产入口以 `infra/production/` 和生产 runbook 为准。
+
 - 日期：2026-06-13
 - 状态：已评审通过，待写实现计划
 - 作者：max（与 Claude 协作 brainstorm）

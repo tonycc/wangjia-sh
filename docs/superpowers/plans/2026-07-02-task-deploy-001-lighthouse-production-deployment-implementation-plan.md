@@ -921,7 +921,7 @@ git commit -m "Build and deploy immutable production images"
 
 ### Task 9: 编写部署、发布、回滚与恢复手册
 
-状态: 进行中
+状态: 已完成
 
 **Files:**
 - Create: `docs/runbooks/production-bootstrap.md`
@@ -936,37 +936,37 @@ git commit -m "Build and deploy immutable production images"
 - Delete: `scripts/deploy.sh`
 - Delete: `scripts/init-minio.sh`
 
-- [ ] **Step 1: 删除旧生产入口**
+- [x] **Step 1: 删除旧生产入口**
 
 当前服务器全新且旧生产入口尚无外部消费者，因此删除旧 Compose、旧 env 模板、旧 Nginx、旧部署脚本和公共 MinIO 初始化脚本；本地 `infra/docker/docker-compose.local.yml` 与 `scripts/start-local.sh` 保持不变。删除前后用 `rg` 确认所有活跃 workflow、README 和 runbook 均改用 `infra/production/`。
 
-- [ ] **Step 2: 编写首次部署手册**
+- [x] **Step 2: 编写首次部署手册**
 
 必须列出腾讯云防火墙、域名、备案、COS/CAM、GitHub Secrets、部署用户、Docker/Nginx/Certbot、GHCR 登录、真实 env 创建、bootstrap、证书签发、初始管理员冒烟和 smoke 用户创建的确切顺序与命令。
 
-- [ ] **Step 3: 编写日常发布与回滚手册**
+- [x] **Step 3: 编写日常发布与回滚手册**
 
 说明 GitHub Actions 自动路径、手动重跑、`.release.env`/candidate/previous 状态、冒烟失败、schema 不兼容时禁止自动回滚，以及如何查看 Compose/Nginx/Worker 日志。
 
-- [ ] **Step 4: 编写备份恢复手册**
+- [x] **Step 4: 编写备份恢复手册**
 
 说明 6 小时 RPO、COS 命名、timer 检查、手动备份、全新卷恢复、每月演练、密钥独立保管和恢复验收。
 
-- [ ] **Step 5: 编写监控与安全手册**
+- [x] **Step 5: 编写监控与安全手册**
 
 逐项写明腾讯云告警配置：磁盘 70%/85%、内存连续 5 分钟 85%、外部 `/healthz`/`readyz` 连续 3 次失败、证书不足 20 天、备份 timer 失败；同时列出仅开放 `22/80/443`、SSH 密钥登录、22 端口来源限制、Docker/Nginx 月度安全更新和日志脱敏检查。
 
-- [ ] **Step 6: 编写 A→B 演进手册**
+- [x] **Step 6: 编写 A→B 演进手册**
 
 说明轻量服务器通过云联网连接托管数据库的限制、迁移到 CVM 的推荐路径、PostgreSQL dump/restore、Redis 队列排空、MinIO→COS 同步和域名切换。
 
-- [ ] **Step 7: 更新 README 文档入口并检查链接**
+- [x] **Step 7: 更新 README 文档入口并检查链接**
 
 Run: `rg -n "infra/docker/docker-compose.prod.yml|scripts/deploy.sh" README.md docs .github infra scripts`
 
 Expected: 所有活文档和 workflow 均指向新生产入口；历史文档若保留旧路径，明确标记为历史。
 
-- [ ] **Step 8: 提交 Task 9**
+- [x] **Step 8: 提交 Task 9**
 
 ```bash
 git add README.md docs/runbooks infra/docker infra/nginx scripts
@@ -975,7 +975,7 @@ git commit -m "Document production deployment operations"
 
 ### Task 10: 完成全量验证与计划状态更新
 
-状态: 未开始
+状态: 进行中
 
 **Files:**
 - Modify: `docs/superpowers/plans/2026-07-02-task-deploy-001-lighthouse-production-deployment-implementation-plan.md`

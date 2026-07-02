@@ -23,6 +23,11 @@
 - [供应链 P2-03 报价 supply-web UI](docs/superpowers/plans/2026-06-05-p2-03-quote-supply-ui-bom.md)
 - [供应链 P2-04 材料映射与导出](docs/superpowers/plans/2026-06-05-p2-04-material-mapping-export.md)
 - [本地开发环境（WeasyPrint/PDF 导出依赖）](docs/setup/local.md)
+- [生产服务器首次部署](docs/runbooks/production-bootstrap.md)
+- [生产发布与回滚](docs/runbooks/production-release.md)
+- [生产备份与恢复](docs/runbooks/production-backup-restore.md)
+- [生产监控与安全](docs/runbooks/production-monitoring-security.md)
+- [单机 A 方案向托管 B 方案演进](docs/runbooks/production-a-to-b-migration.md)
 
 ## 目录结构
 
@@ -35,6 +40,7 @@ packages/
   api-client/       OpenAPI 导出与生成的 TypeScript 类型
   shared-contracts/ 前后端共享契约与漂移检查
 infra/docker/       本地开发依赖服务
+infra/production/   生产部署包、脚本、Nginx 与 systemd 工件
 docs/               产品、架构、计划和原型文档
 ```
 
