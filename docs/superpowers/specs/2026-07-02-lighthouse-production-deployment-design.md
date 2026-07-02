@@ -243,7 +243,7 @@ Alembic `upgrade head` 是幂等操作，首次部署或发布流程中因重建
 - `/healthz`：只检查 API 进程存活，不访问外部依赖。
 - `/readyz`：检查 PostgreSQL、Redis，并执行能够证明必要表结构存在的只读查询；该运维端点不进入 OpenAPI 业务契约。
 - Admin 检查：访问 `/admin/` 并确认静态入口成功返回。
-- 认证冒烟：首次 bootstrap 使用 `ADMIN_LOCAL_USERNAME` / `ADMIN_LOCAL_PASSWORD` 创建的初始管理员登录 `platform-admin-web`；首次部署通过后，由管理员创建默认租户下的专用 smoke 用户，后续发布通过 `supply-web` 登录该账号、读取 `/api/v1/identity/me`，并在测试结束后清理本次会话。
+- 认证冒烟：首次 bootstrap 使用 `ADMIN_LOCAL_USERNAME` / `ADMIN_LOCAL_PASSWORD` 创建的初始管理员，通过 Admin Web 的平台登录入口（`client_id=platform-admin-web`）登录；首次部署通过后，由管理员创建默认租户下的专用 smoke 用户，后续发布通过 Admin Web 的租户登录入口（`client_id=supply-web`）登录该账号、读取 `/api/v1/identity/me`，并在测试结束后清理本次会话。
 - 关键业务冒烟：使用同一会话读取 `/api/v1/admin/dashboard/summary`，覆盖认证、权限、数据库查询与核心管理端响应序列化。
 - HTTPS 检查：从宿主机经正式域名访问，不只检查容器内部地址。
 
