@@ -6,6 +6,7 @@ set -euo pipefail
 : "${SMOKE_CLIENT_ID:?SMOKE_CLIENT_ID is required}"
 
 BASE_URL=${SMOKE_BASE_URL:-http://127.0.0.1}
+ADMIN_BASE_URL=${SMOKE_ADMIN_BASE_URL:-$BASE_URL}
 login_response=$(mktemp)
 access_token=
 
@@ -25,7 +26,7 @@ trap cleanup EXIT INT TERM
 
 curl --fail --silent --show-error "$BASE_URL/healthz" >/dev/null
 curl --fail --silent --show-error "$BASE_URL/readyz" >/dev/null
-curl --fail --silent --show-error "$BASE_URL/admin/" >/dev/null
+curl --fail --silent --show-error "$ADMIN_BASE_URL/admin/" >/dev/null
 
 login_payload=$(jq -n \
   --arg username "$SMOKE_USERNAME" \

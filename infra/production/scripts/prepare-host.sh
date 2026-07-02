@@ -37,5 +37,12 @@ install -o root -g root -m 0644 "$PRODUCTION_DIR/nginx/default.conf" \
 nginx -t
 systemctl reload nginx
 
+install -o root -g root -m 0644 "$PRODUCTION_DIR/systemd/wangjia-backup.service" \
+  /etc/systemd/system/wangjia-backup.service
+install -o root -g root -m 0644 "$PRODUCTION_DIR/systemd/wangjia-backup.timer" \
+  /etc/systemd/system/wangjia-backup.timer
+systemctl daemon-reload
+systemctl enable --now wangjia-backup.timer
+
 chown -R wangjia-deploy:wangjia-deploy /opt/wangjia-sh /var/lib/wangjia-backups
 echo "Host preparation completed."

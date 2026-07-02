@@ -1,0 +1,11 @@
+[Unit]
+Description=Wangjia production backup
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/wangjia-sh
+ExecStart=/opt/wangjia-sh/scripts/backup.sh
+User=wangjia-deploy
+Group=wangjia-deploy

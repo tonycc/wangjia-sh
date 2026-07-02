@@ -158,3 +158,29 @@ def test_deploy_keeps_current_release_when_smoke_fails(tmp_path: Path) -> None:
     assert current.read_text(encoding="utf-8") == original_release
     assert (deploy_dir / ".release.previous.env").read_text(encoding="utf-8") == original_release
     assert not (deploy_dir / ".release.env.tmp").exists()
+
+
+def test_backup_restore_and_timer_preserve_offsite_recovery_contract() -> None:
+    backup_source = (SCRIPTS / "backup.sh").read_text(encoding="utf-8")
+    restore_source = (SCRIPTS / "restore.sh").read_text(encoding="utf-8")
+    prepare_source = (SCRIPTS / "prepare-host.sh").read_text(encoding="utf-8")
+    service_source = (
+        PRODUCTION / "systemd/wangjia-backup.service"
+    ).read_text(encoding="utf-8")
+    timer_source = (
+        PRODUCTION / "systemd/wangjia-backup.timer"
+    ).read_text(encoding="utf-8")
+
+    assert "set -euo pipefail" in backup_source
+    assert "pg_dump" in backup_source
+    assert "--format=custom" in backup_source
+    assert "BACKUP_SOURCE_ID" in backup_source
+    assert "mc mirror" in backup_source
+    assert "set -x" not in backup_source
+    assert "set -euo pipefail" in restore_source
+    assert "pg_restore" in restore_source
+    assert "--confirm-empty" in restore_source
+    assert '"wangjia-prod"' in restore_source
+    assert "User=wangjia-deploy" in service_source
+    assert "OnCalendar=*-*-* 00/6:15:00" in timer_source
+    assert "systemctl enable --now wangjia-backup.timer" in prepare_source

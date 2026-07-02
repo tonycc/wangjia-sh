@@ -725,7 +725,7 @@ git commit -m "Add immutable production release workflow"
 
 ### Task 7: 实现 PostgreSQL/MinIO 异机备份与恢复
 
-状态: 进行中
+状态: 已完成
 
 **Files:**
 - Create: `infra/production/scripts/backup.sh`
@@ -735,17 +735,17 @@ git commit -m "Add immutable production release workflow"
 - Modify: `infra/production/scripts/prepare-host.sh`
 - Modify: `apps/api/tests/deployment/test_production_scripts.py`
 
-- [ ] **Step 1: 编写备份/恢复脚本契约测试**
+- [x] **Step 1: 编写备份/恢复脚本契约测试**
 
 测试断言：备份使用 `pg_dump --format=custom`、COS 目标包含 `BACKUP_SOURCE_ID`、MinIO 使用 `mc mirror`、恢复使用 `pg_restore`、脚本启用 `set -euo pipefail` 且不输出 SecretKey。
 
-- [ ] **Step 2: 运行测试并确认失败**
+- [x] **Step 2: 运行测试并确认失败**
 
 Run: `cd apps/api && uv run pytest tests/deployment/test_production_scripts.py -q`
 
 Expected: FAIL，备份/恢复工件不存在。
 
-- [ ] **Step 3: 实现 backup.sh**
+- [x] **Step 3: 实现 backup.sh**
 
 脚本加载 `.env.production`，在权限为 `700` 的 `/var/lib/wangjia-backups` 创建时间戳目录，执行：
 
@@ -774,11 +774,11 @@ mc mirror --overwrite \
 
 `local` alias 指向 Compose 内的 `http://minio:9000`。所有临时 mc 配置目录在 `trap` 中删除，命令日志不得启用 `set -x`。
 
-- [ ] **Step 4: 实现 restore.sh**
+- [x] **Step 4: 实现 restore.sh**
 
 `restore.sh --source <dump-file-or-cos-key> --project <restore-project> --confirm-empty` 必须要求目标项目名不能为 `wangjia-prod`，确认目标卷为空，创建新的 PostgreSQL 与 MinIO 卷，执行 `pg_restore --clean --if-exists --no-owner`，恢复 MinIO 对象，再运行 migration、启动应用和 smoke。默认拒绝覆盖任何非空卷；生产原地恢复必须使用独立人工处置流程，不由该脚本开放快捷开关。
 
-- [ ] **Step 5: 创建 systemd service/timer**
+- [x] **Step 5: 创建 systemd service/timer**
 
 ```ini
 # wangjia-backup.service
@@ -806,7 +806,7 @@ WantedBy=timers.target
 
 在仅允许 root 执行的 `prepare-host.sh` 中将两个 unit 安装到 `/etc/systemd/system/`，执行 `systemctl daemon-reload` 和 `systemctl enable --now wangjia-backup.timer`；失败时不得忽略错误。service 使用已经创建且拥有部署目录、备份目录和 Docker group 权限的 `wangjia-deploy`。
 
-- [ ] **Step 6: 运行测试和语法检查**
+- [x] **Step 6: 运行测试和语法检查**
 
 Run: `cd apps/api && uv run pytest tests/deployment/test_production_scripts.py -q`
 
@@ -814,7 +814,7 @@ Run: `bash -n infra/production/scripts/backup.sh infra/production/scripts/restor
 
 Expected: 测试 PASS，脚本语法正确。
 
-- [ ] **Step 7: 提交 Task 7**
+- [x] **Step 7: 提交 Task 7**
 
 ```bash
 git add infra/production/scripts/backup.sh infra/production/scripts/restore.sh infra/production/scripts/prepare-host.sh infra/production/systemd apps/api/tests/deployment/test_production_scripts.py
@@ -823,7 +823,7 @@ git commit -m "Add offsite backup and restore tooling"
 
 ### Task 8: 重构 GitHub Actions 生产流水线
 
-状态: 未开始
+状态: 进行中
 
 **Files:**
 - Modify: `.github/workflows/deploy.yml`
