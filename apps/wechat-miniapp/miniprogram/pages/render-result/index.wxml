@@ -17,17 +17,12 @@
     </view>
 
     <!-- Nav overlay -->
-    <view class="nav-overlay" style="top: {{statusBarHeight}}px;">
+    <view class="nav-overlay" style="top: {{statusBarHeight}}px; padding-right: {{navPaddingRight}}px;">
       <view class="nav-circle" bindtap="handleBack">
         <view class="nav-arrow"></view>
       </view>
-      <view class="nav-right">
-        <view class="nav-circle" bindtap="handleToggleFavorite">
-          <text class="nav-fav {{isFavorited ? 'nav-fav-active' : ''}}">{{isFavorited ? '♥' : '♡'}}</text>
-        </view>
-        <button class="nav-circle nav-share-circle" open-type="share">
-          <view class="nav-share-ico"></view>
-        </button>
+      <view class="nav-circle nav-fav-btn" bindtap="handleToggleFavorite">
+        <text class="nav-fav {{isFavorited ? 'nav-fav-active' : ''}}">{{isFavorited ? '♥' : '♡'}}</text>
       </view>
     </view>
 
@@ -86,5 +81,4 @@
       </view>
     </scroll-view>
   </view>
-  <bottom-tab active="designs" />
 </view>

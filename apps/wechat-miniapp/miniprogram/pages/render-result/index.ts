@@ -122,6 +122,7 @@ Page({
     regenCost: REGEN_COST,
     regenerateIdempotencyKey: "",
     regenerating: false,
+    navPaddingRight: 16,
     rooms: [] as RoomView[],
     showFloorplan: false,
     statusBarHeight: 44,
@@ -129,7 +130,11 @@ Page({
 
   onLoad(options: Record<string, string | undefined>) {
     const { statusBarHeight } = wx.getWindowInfo();
-    this.setData({ statusBarHeight });
+    const menu = wx.getMenuButtonBoundingClientRect();
+    this.setData({
+      navPaddingRight: wx.getSystemInfoSync().windowWidth - menu.left + 16,
+      statusBarHeight,
+    });
 
     const latestJob = getLatestRenderJob();
     const jobId = options.jobId ? decodeURIComponent(options.jobId) : latestJob?.id ?? "";
@@ -146,16 +151,6 @@ Page({
     }
 
     void this.loadJob();
-  },
-
-  onShareAppMessage() {
-    const imageUrl = this.data.activeRoom?.previewUrl || "/assets/images/interior-modern.jpg";
-
-    return {
-      imageUrl,
-      path: "/pages/plan-search/index",
-      title: "我刚生成了家的装修效果图",
-    };
   },
 
   async onPullDownRefresh() {

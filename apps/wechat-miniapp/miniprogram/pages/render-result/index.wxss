@@ -88,11 +88,6 @@
   padding: 12rpx 24rpx;
 }
 
-.nav-right {
-  display: flex;
-  gap: 16rpx;
-}
-
 .nav-circle {
   width: 64rpx;
   height: 64rpx;
@@ -120,43 +115,6 @@
 
 .nav-fav-active {
   color: #F2715A;
-}
-
-.nav-share-circle {
-  padding: 0;
-  margin: 0;
-  border: none;
-  line-height: 1;
-}
-
-.nav-share-circle::after {
-  border: none;
-}
-
-.nav-share-ico {
-  width: 20rpx;
-  height: 20rpx;
-  position: relative;
-}
-
-.nav-share-ico::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border: 3rpx solid #FFFFFF;
-  border-radius: 50%;
-}
-
-.nav-share-ico::after {
-  content: '';
-  position: absolute;
-  top: -6rpx;
-  right: -10rpx;
-  width: 14rpx;
-  height: 14rpx;
-  border: 3rpx solid #FFFFFF;
-  border-radius: 50%;
-  background: rgba(40, 32, 24, 0.32);
 }
 
 /* ── Tag Row ── */
