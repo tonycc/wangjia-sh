@@ -337,7 +337,7 @@ git commit -m "Proxy private storage objects with S3 credentials"
 
 ### Task 3: 建立生产 Compose 与显式 migration 生命周期
 
-状态: 进行中
+状态: 已完成
 
 **Files:**
 - Modify: `apps/api/entrypoint.sh`
@@ -346,7 +346,7 @@ git commit -m "Proxy private storage objects with S3 credentials"
 - Create: `infra/production/.release.env.example`
 - Create: `apps/api/tests/deployment/test_production_compose.py`
 
-- [ ] **Step 1: 编写生产工件结构测试**
+- [x] **Step 1: 编写生产工件结构测试**
 
 ```python
 # apps/api/tests/deployment/test_production_compose.py
@@ -372,13 +372,13 @@ def test_api_entrypoint_does_not_run_migrations() -> None:
     assert 'exec "$@"' in source
 ```
 
-- [ ] **Step 2: 运行测试并确认失败**
+- [x] **Step 2: 运行测试并确认失败**
 
 Run: `cd apps/api && uv run pytest tests/deployment/test_production_compose.py -q`
 
 Expected: FAIL，生产 Compose 尚不存在且 entrypoint 仍包含 Alembic。
 
-- [ ] **Step 3: 简化 API entrypoint**
+- [x] **Step 3: 简化 API entrypoint**
 
 ```sh
 #!/bin/sh
@@ -386,7 +386,7 @@ set -eu
 exec "$@"
 ```
 
-- [ ] **Step 4: 创建生产 Compose**
+- [x] **Step 4: 创建生产 Compose**
 
 Compose 必须包含 `postgres`、`redis`、`minio`、`migration`、`api`、`admin-web`、`celery-worker`、`celery-beat`；核心约束如下：
 
@@ -445,7 +445,7 @@ services:
 
 Worker 与 Beat 使用同一个 `API_IMAGE` 和 `api-runtime-env`，并依赖 PostgreSQL、Redis、migration；Admin 使用 `${ADMIN_WEB_IMAGE:?}` 并通过 `${ADMIN_HOST_PORT:-8080}` 绑定本机。PostgreSQL、Redis、MinIO 使用命名卷；MinIO 通过 `${MINIO_API_HOST_PORT:-9000}`、`${MINIO_CONSOLE_HOST_PORT:-9001}` 仅绑定 `127.0.0.1`，便于隔离验收项目改用独立端口。
 
-- [ ] **Step 5: 创建长期配置与 release 模板**
+- [x] **Step 5: 创建长期配置与 release 模板**
 
 `.env.production.example` 包含 `ENV_SCHEMA_VERSION=1`、数据库/Redis/MinIO、安全密钥、域名、CORS、COS 备份、`BACKUP_SOURCE_ID`，以及 `API_HOST_PORT`、`ADMIN_HOST_PORT`、`MINIO_API_HOST_PORT`、`MINIO_CONSOLE_HOST_PORT`；`.release.env.example` 只包含：
 
@@ -454,7 +454,7 @@ API_IMAGE=ghcr.io/example/wangjia-sh-api:0123456789abcdef
 ADMIN_WEB_IMAGE=ghcr.io/example/wangjia-sh-admin-web:0123456789abcdef
 ```
 
-- [ ] **Step 6: 验证 Compose 和测试**
+- [x] **Step 6: 验证 Compose 和测试**
 
 Run: `cd apps/api && uv run pytest tests/deployment/test_production_compose.py -q`
 
@@ -462,7 +462,7 @@ Run: `cd ../.. && docker compose --project-name wangjia-prod --file infra/produc
 
 Expected: pytest PASS，Compose config 退出码为 0。
 
-- [ ] **Step 7: 提交 Task 3**
+- [x] **Step 7: 提交 Task 3**
 
 ```bash
 git add apps/api/entrypoint.sh apps/api/tests/deployment/test_production_compose.py infra/production/docker-compose.yml infra/production/.env.production.example infra/production/.release.env.example
@@ -471,7 +471,7 @@ git commit -m "Add production Compose migration lifecycle"
 
 ### Task 4: 增加生产 Nginx 私有对象缓存
 
-状态: 未开始
+状态: 进行中
 
 **Files:**
 - Create: `infra/production/nginx/default.conf`
