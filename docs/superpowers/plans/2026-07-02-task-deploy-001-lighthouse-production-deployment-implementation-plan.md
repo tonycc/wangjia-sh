@@ -471,13 +471,13 @@ git commit -m "Add production Compose migration lifecycle"
 
 ### Task 4: 增加生产 Nginx 私有对象缓存
 
-状态: 进行中
+状态: 已完成
 
 **Files:**
 - Create: `infra/production/nginx/default.conf`
 - Extend: `apps/api/tests/deployment/test_production_compose.py`
 
-- [ ] **Step 1: 增加失败测试**
+- [x] **Step 1: 增加失败测试**
 
 ```python
 def test_nginx_proxies_admin_api_readiness_and_cached_storage() -> None:
@@ -490,13 +490,13 @@ def test_nginx_proxies_admin_api_readiness_and_cached_storage() -> None:
     assert "127.0.0.1:9000" not in source
 ```
 
-- [ ] **Step 2: 运行测试并确认失败**
+- [x] **Step 2: 运行测试并确认失败**
 
 Run: `cd apps/api && uv run pytest tests/deployment/test_production_compose.py::test_nginx_proxies_admin_api_readiness_and_cached_storage -q`
 
 Expected: FAIL，生产 Nginx 文件不存在。
 
-- [ ] **Step 3: 创建 Nginx 配置**
+- [x] **Step 3: 创建 Nginx 配置**
 
 文件顶部定义：
 
@@ -521,13 +521,13 @@ location /storage/ {
 
 删除 `/assets/` 对 MinIO 公共 Bucket 的直连。
 
-- [ ] **Step 4: 验证 Nginx 语法**
+- [x] **Step 4: 验证 Nginx 语法**
 
 Run: `docker run --rm -v "$PWD/infra/production/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro" nginx:alpine nginx -t`
 
 Expected: `syntax is ok` 和 `test is successful`。
 
-- [ ] **Step 5: 提交 Task 4**
+- [x] **Step 5: 提交 Task 4**
 
 ```bash
 git add infra/production/nginx/default.conf apps/api/tests/deployment/test_production_compose.py
@@ -536,7 +536,7 @@ git commit -m "Add production Nginx storage cache"
 
 ### Task 5: 实现生产环境模板校验
 
-状态: 未开始
+状态: 进行中
 
 **Files:**
 - Create: `infra/production/scripts/check-env.sh`

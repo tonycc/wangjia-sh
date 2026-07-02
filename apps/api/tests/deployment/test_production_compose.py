@@ -18,3 +18,13 @@ def test_api_entrypoint_does_not_run_migrations() -> None:
     source = (ROOT / "apps/api/entrypoint.sh").read_text(encoding="utf-8")
     assert "alembic" not in source
     assert 'exec "$@"' in source
+
+
+def test_nginx_proxies_admin_api_readiness_and_cached_storage() -> None:
+    source = (ROOT / "infra/production/nginx/default.conf").read_text(encoding="utf-8")
+    assert "location /admin/" in source
+    assert "location /api/" in source
+    assert "location /storage/" in source
+    assert "proxy_cache storage_cache" in source
+    assert "location /readyz" in source
+    assert "127.0.0.1:9000" not in source
