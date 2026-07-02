@@ -823,13 +823,13 @@ git commit -m "Add offsite backup and restore tooling"
 
 ### Task 8: 重构 GitHub Actions 生产流水线
 
-状态: 进行中
+状态: 已完成
 
 **Files:**
 - Modify: `.github/workflows/deploy.yml`
 - Create: `apps/api/tests/deployment/test_deploy_workflow.py`
 
-- [ ] **Step 1: 编写 workflow 失败测试**
+- [x] **Step 1: 编写 workflow 失败测试**
 
 ```python
 def test_deploy_workflow_verifies_builds_packages_and_deploys_sha_images() -> None:
@@ -847,13 +847,13 @@ def test_deploy_workflow_verifies_builds_packages_and_deploys_sha_images() -> No
     assert "smoke is executed inside deploy.sh" in source
 ```
 
-- [ ] **Step 2: 运行测试并确认失败**
+- [x] **Step 2: 运行测试并确认失败**
 
 Run: `cd apps/api && uv run pytest tests/deployment/test_deploy_workflow.py -q`
 
 Expected: FAIL，当前 workflow 仍含 `git pull` 和 `latest`。
 
-- [ ] **Step 3: 拆分 verify/build/package/deploy jobs**
+- [x] **Step 3: 拆分 verify/build/package/deploy jobs**
 
 `verify` 执行：
 
@@ -904,7 +904,7 @@ cd /opt/wangjia-sh
 
 设计中的 smoke 逻辑阶段由 `deploy.sh` 在候选镜像切换后、`.release.env.tmp` 提交前内部执行，以保持发布原子性；workflow 必须用注释说明这一点，避免维护者误认为 smoke 阶段遗漏。
 
-- [ ] **Step 4: 验证 workflow 结构**
+- [x] **Step 4: 验证 workflow 结构**
 
 Run: `cd apps/api && uv run pytest tests/deployment/test_deploy_workflow.py -q`
 
@@ -912,7 +912,7 @@ Run: `rg -n "git pull|:latest" .github/workflows/deploy.yml`
 
 Expected: pytest PASS；`rg` 无输出。
 
-- [ ] **Step 5: 提交 Task 8**
+- [x] **Step 5: 提交 Task 8**
 
 ```bash
 git add .github/workflows/deploy.yml apps/api/tests/deployment/test_deploy_workflow.py
@@ -921,7 +921,7 @@ git commit -m "Build and deploy immutable production images"
 
 ### Task 9: 编写部署、发布、回滚与恢复手册
 
-状态: 未开始
+状态: 进行中
 
 **Files:**
 - Create: `docs/runbooks/production-bootstrap.md`

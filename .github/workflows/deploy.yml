@@ -1,65 +1,128 @@
-name: Build and Deploy
+name: Build and Deploy Production
 
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 
 env:
   REGISTRY: ghcr.io
 
 jobs:
-  build-and-deploy:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - run: npm ci
+      - run: cd apps/api && uv sync --frozen
+      - run: cd apps/api && uv run pytest tests && uv run ruff check app tests
+      - run: npm run typecheck:admin
+      - run: npm run typecheck:wechat
+      - run: npm run check:openapi-drift
+      - run: bash -n infra/production/scripts/*.sh
+      - run: >-
+          docker compose --project-name wangjia-prod
+          --file infra/production/docker-compose.yml
+          --env-file infra/production/.env.production.example
+          --env-file infra/production/.release.env.example
+          config >/dev/null
+
+  build:
+    needs: verify
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
-
     steps:
       - uses: actions/checkout@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Log in to Container Registry
-        uses: docker/login-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Build and push API image
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v6
         with:
           context: .
           file: apps/api/Dockerfile
           push: true
-          tags: |
-            ${{ env.REGISTRY }}/${{ github.repository_owner }}/wangjia-sh-api:${{ github.sha }}
-            ${{ env.REGISTRY }}/${{ github.repository_owner }}/wangjia-sh-api:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Build and push admin-web image
-        uses: docker/build-push-action@v5
+          tags: ${{ env.REGISTRY }}/${{ github.repository_owner }}/wangjia-sh-api:${{ github.sha }}
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+      - name: Build and push Admin Web image
+        uses: docker/build-push-action@v6
         with:
           context: .
           file: apps/admin-web/Dockerfile
           push: true
-          tags: |
-            ${{ env.REGISTRY }}/${{ github.repository_owner }}/wangjia-sh-admin-web:${{ github.sha }}
-            ${{ env.REGISTRY }}/${{ github.repository_owner }}/wangjia-sh-admin-web:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          tags: ${{ env.REGISTRY }}/${{ github.repository_owner }}/wangjia-sh-admin-web:${{ github.sha }}
+          cache-from: type=gha,scope=admin-web
+          cache-to: type=gha,mode=max,scope=admin-web
 
-      - name: Deploy to production server
-        uses: appleboy/ssh-action@v1
+  package:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - run: tar -C infra/production -czf "production-deploy-${GITHUB_SHA}.tar.gz" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: production-deploy-${{ github.sha }}
+          path: production-deploy-${{ github.sha }}.tar.gz
+          if-no-files-found: error
+          retention-days: 30
+
+  deploy:
+    if: ${{ vars.PRODUCTION_BOOTSTRAPPED == 'true' }}
+    needs: [build, package]
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: production-deploy-${{ github.sha }}
+      - name: Upload production deployment package
+        uses: appleboy/scp-action@v1
         with:
           host: ${{ secrets.DEPLOY_HOST }}
-          username: ${{ secrets.DEPLOY_USER }}
+          username: wangjia-deploy
           key: ${{ secrets.DEPLOY_SSH_KEY }}
+          source: production-deploy-${{ github.sha }}.tar.gz
+          target: /opt/wangjia-sh/incoming
+      - name: Deploy immutable application images
+        uses: appleboy/ssh-action@v1
+        env:
+          IMAGE_OWNER: ${{ github.repository_owner }}
+          GITHUB_SHA: ${{ github.sha }}
+          SMOKE_USERNAME: ${{ secrets.SMOKE_USERNAME }}
+          SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
+          SMOKE_CLIENT_ID: supply-web
+          SMOKE_TENANT_ID: ${{ secrets.SMOKE_TENANT_ID }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: wangjia-deploy
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          envs: IMAGE_OWNER,GITHUB_SHA,SMOKE_USERNAME,SMOKE_PASSWORD,SMOKE_CLIENT_ID,SMOKE_TENANT_ID
           script: |
-            set -e
-            cd /opt/wangjia-sh || { echo "ERROR: /opt/wangjia-sh not found. Run scripts/deploy.sh on the server first."; exit 1; }
-            git pull origin main
-            docker compose -f infra/docker/docker-compose.prod.yml --env-file infra/docker/.env.production pull
-            docker compose -f infra/docker/docker-compose.prod.yml --env-file infra/docker/.env.production up -d --remove-orphans
+            set -eu
+            archive="/opt/wangjia-sh/incoming/production-deploy-${GITHUB_SHA}.tar.gz"
+            tar -xzf "$archive" -C /opt/wangjia-sh
+            rm -f "$archive"
+            cd /opt/wangjia-sh
+            # smoke is executed inside deploy.sh before the candidate release is committed.
+            ./scripts/deploy.sh "$IMAGE_OWNER" "$GITHUB_SHA"
