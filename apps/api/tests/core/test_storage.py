@@ -24,8 +24,14 @@ from tests.helpers.ai_models import seed_default_ai_model
 
 class FakeS3Client:
     def __init__(self) -> None:
+        self.get_calls: list[dict] = []
+        self.get_response: dict = {}
         self.put_calls: list[dict] = []
         self.presign_calls: list[dict] = []
+
+    def get_object(self, **kwargs):
+        self.get_calls.append(kwargs)
+        return self.get_response
 
     def put_object(self, **kwargs) -> None:
         self.put_calls.append(kwargs)
@@ -49,6 +55,18 @@ class FakeS3Client:
 class FakeRenderJobQueue:
     def enqueue_render_job(self, job_id: str) -> None:
         pass
+
+
+class FakeStreamingBody:
+    def __init__(self, data: bytes) -> None:
+        self.data = data
+        self.closed = False
+
+    def iter_chunks(self, chunk_size: int = 65536):
+        yield self.data
+
+    def close(self) -> None:
+        self.closed = True
 
 
 class BytesRenderer:
@@ -117,6 +135,30 @@ def test_s3_storage_puts_objects_and_generates_signed_urls() -> None:
     ]
     assert url == "https://signed.test/ai-interior-test/snapshots/raw.json?expires=120"
     assert client.presign_calls[0]["ClientMethod"] == "get_object"
+
+
+def test_s3_storage_opens_private_object_with_credentials() -> None:
+    client = FakeS3Client()
+    client.get_response = {
+        "Body": FakeStreamingBody(b"private-image"),
+        "ContentType": "image/webp",
+        "ContentLength": 13,
+    }
+    storage = S3Storage(
+        bucket="ai-interior-test",
+        region="us-east-1",
+        endpoint_url="http://minio:9000",
+        public_base_url=None,
+        access_key_id="access",
+        secret_access_key="secret",
+        client=client,
+    )
+
+    opened = storage.open_object("renders/scene.webp")
+
+    assert client.get_calls == [{"Bucket": "ai-interior-test", "Key": "renders/scene.webp"}]
+    assert opened.content_type == "image/webp"
+    assert b"".join(opened.body.iter_chunks()) == b"private-image"
 
 
 def test_s3_storage_uses_public_base_url_for_stored_object_urls() -> None:

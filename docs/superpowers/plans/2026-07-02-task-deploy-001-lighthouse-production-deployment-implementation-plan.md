@@ -186,7 +186,7 @@ git commit -m "Add API readiness probe"
 
 ### Task 2: 使用 S3 凭据读取私有对象
 
-状态: 未开始（下一项）
+状态: 已完成
 
 **Files:**
 - Modify: `apps/api/app/core/storage.py`
@@ -195,7 +195,7 @@ git commit -m "Add API readiness probe"
 - Modify: `apps/api/tests/core/test_storage.py`
 - Create: `apps/api/tests/api/test_storage_proxy.py`
 
-- [ ] **Step 1: 为 S3 私有读取编写失败测试**
+- [x] **Step 1: 为 S3 私有读取编写失败测试**
 
 在 `FakeS3Client` 增加 `get_object` 记录，并增加测试：
 
@@ -245,13 +245,13 @@ def test_s3_storage_opens_private_object_with_credentials() -> None:
     assert b"".join(opened.body.iter_chunks()) == b"private-image"
 ```
 
-- [ ] **Step 2: 运行测试并确认失败**
+- [x] **Step 2: 运行测试并确认失败**
 
 Run: `cd apps/api && uv run pytest tests/core/test_storage.py::test_s3_storage_opens_private_object_with_credentials -q`
 
 Expected: FAIL，提示 `S3Storage` 没有 `open_object`。
 
-- [ ] **Step 3: 增加统一读取契约**
+- [x] **Step 3: 增加统一读取契约**
 
 在 `apps/api/app/core/storage.py` 增加：
 
@@ -288,7 +288,7 @@ def open_object(self, path: str) -> StorageDownload:
     )
 ```
 
-- [ ] **Step 4: 将存储代理改为服务端带凭据读取**
+- [x] **Step 4: 将存储代理改为服务端带凭据读取**
 
 在 `apps/api/app/main.py` 删除匿名 MinIO URL 拼接和 `httpx.Client`，改为：
 
@@ -311,7 +311,7 @@ def stream_body():
 
 同时在 `storage.py` 定义 `StorageObjectNotFoundError`、`StorageBackendError`，在 `storage_s3.py` 捕获 `botocore.exceptions.ClientError`，将 `NoSuchKey`、`NoSuchBucket`、`404` 映射为前者，其他错误映射为后者。
 
-- [ ] **Step 5: 增加代理 200/404/502 测试**
+- [x] **Step 5: 增加代理 200/404/502 测试**
 
 `apps/api/tests/api/test_storage_proxy.py` 使用可注入的 fake storage，验证：
 
@@ -322,13 +322,13 @@ assert client.get("/storage/backend-error.webp").status_code == 502
 assert client.get("/storage/../secret").status_code == 404
 ```
 
-- [ ] **Step 6: 运行存储测试和 ruff**
+- [x] **Step 6: 运行存储测试和 ruff**
 
 Run: `cd apps/api && uv run pytest tests/core/test_storage.py tests/api/test_storage_proxy.py -q && uv run ruff check app/core/storage.py app/core/storage_s3.py app/main.py tests/core/test_storage.py tests/api/test_storage_proxy.py`
 
 Expected: 所有测试 PASS，代理不再发起匿名 HTTP 请求。
 
-- [ ] **Step 7: 提交 Task 2**
+- [x] **Step 7: 提交 Task 2**
 
 ```bash
 git add apps/api/app/core/storage.py apps/api/app/core/storage_s3.py apps/api/app/main.py apps/api/tests/core/test_storage.py apps/api/tests/api/test_storage_proxy.py
@@ -337,7 +337,7 @@ git commit -m "Proxy private storage objects with S3 credentials"
 
 ### Task 3: 建立生产 Compose 与显式 migration 生命周期
 
-状态: 未开始
+状态: 进行中
 
 **Files:**
 - Modify: `apps/api/entrypoint.sh`
