@@ -924,11 +924,12 @@ git commit -m "Build and deploy immutable production images"
 状态: 已完成
 
 **Files:**
-- Create: `docs/runbooks/production-bootstrap.md`
-- Create: `docs/runbooks/production-release.md`
-- Create: `docs/runbooks/production-backup-restore.md`
-- Create: `docs/runbooks/production-monitoring-security.md`
+- Create: `docs/runbooks/tencent-lighthouse-production-deployment.md`
 - Create: `docs/runbooks/production-a-to-b-migration.md`
+- Delete: `docs/runbooks/production-bootstrap.md`
+- Delete: `docs/runbooks/production-release.md`
+- Delete: `docs/runbooks/production-backup-restore.md`
+- Delete: `docs/runbooks/production-monitoring-security.md`
 - Modify: `README.md`
 - Delete: `infra/docker/docker-compose.prod.yml`
 - Delete: `infra/docker/.env.production.example`
@@ -940,19 +941,19 @@ git commit -m "Build and deploy immutable production images"
 
 当前服务器全新且旧生产入口尚无外部消费者，因此删除旧 Compose、旧 env 模板、旧 Nginx、旧部署脚本和公共 MinIO 初始化脚本；本地 `infra/docker/docker-compose.local.yml` 与 `scripts/start-local.sh` 保持不变。删除前后用 `rg` 确认所有活跃 workflow、README 和 runbook 均改用 `infra/production/`。
 
-- [x] **Step 2: 编写首次部署手册**
+- [x] **Step 2: 编写顺序式首次部署手册**
 
 必须列出腾讯云防火墙、域名、备案、COS/CAM、GitHub Secrets、部署用户、Docker/Nginx/Certbot、GHCR 登录、真实 env 创建、bootstrap、证书签发、初始管理员冒烟和 smoke 用户创建的确切顺序与命令。
 
-- [x] **Step 3: 编写日常发布与回滚手册**
+- [x] **Step 3: 在统一手册中编写日常发布与回滚章节**
 
 说明 GitHub Actions 自动路径、手动重跑、`.release.env`/candidate/previous 状态、冒烟失败、schema 不兼容时禁止自动回滚，以及如何查看 Compose/Nginx/Worker 日志。
 
-- [x] **Step 4: 编写备份恢复手册**
+- [x] **Step 4: 在统一手册中编写备份恢复章节**
 
 说明 6 小时 RPO、COS 命名、timer 检查、手动备份、全新卷恢复、每月演练、密钥独立保管和恢复验收。
 
-- [x] **Step 5: 编写监控与安全手册**
+- [x] **Step 5: 在统一手册中编写监控与安全章节**
 
 逐项写明腾讯云告警配置：磁盘 70%/85%、内存连续 5 分钟 85%、外部 `/healthz`/`readyz` 连续 3 次失败、证书不足 20 天、备份 timer 失败；同时列出仅开放 `22/80/443`、SSH 密钥登录、22 端口来源限制、Docker/Nginx 月度安全更新和日志脱敏检查。
 
@@ -1091,6 +1092,7 @@ Expected: `wangjia-restore-drill` 使用独立卷启动，唯一数据库记录�
 - Step 5 已完成：使用本地临时 Registry 和独立 Compose project，真实执行 `1111111 → 2222222` 发布、`3333333` 不存在镜像失败路径及 `2222222 → 1111111` 回滚；两个版本使用不同镜像摘要，回滚前后容器镜像 ID 确实发生切换，全部冒烟通过。
 - 演练发现并修复三项问题：冒烟检查缺少启动重试、首次平台管理员错误访问租户 Dashboard、预切换失败会提前覆盖 `.release.previous.env`。`test_production_scripts.py` 与 `test_production_compose.py` 共 15 个用例通过，ruff、Bash 语法、Compose config 与 `git diff --check` 通过。
 - Step 5 验收结束后已再次删除隔离容器、网络、专用测试卷、本地 Registry 与 `/tmp` 文件。Step 6 的真实 COS 恢复演练仍待执行，因此 Task 10 与计划总状态保持进行中。
+- 为便于首次部署逐步执行，原四份生产专题 runbook 已合并为 `docs/runbooks/tencent-lighthouse-production-deployment.md`，并按腾讯云资源、首次启动、HTTPS、自动发布、备份恢复、回滚监控的顺序提供命令与成功标准。
 
 - [ ] **Step 7: 更新计划真实状态**
 

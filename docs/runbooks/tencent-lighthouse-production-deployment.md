@@ -1,0 +1,684 @@
+# 腾讯云轻量应用服务器生产部署操作手册
+
+本文是当前项目生产部署的唯一顺序式操作入口，适用于一台全新的腾讯云轻量应用服务器。请从第 1 步开始逐项执行，不要跳过成功标准。服务器只保存 `infra/production/` 生成的部署包、真实环境变量和 release 状态，不拉取完整项目源码。
+
+后续如果单机资源不足，再参考[单机 A 方案向托管 B 方案演进](production-a-to-b-migration.md)。
+
+## 0. 使用规则与占位符
+
+命令前会标明执行位置：
+
+- **腾讯云控制台**：在浏览器中操作。
+- **本地电脑**：保存源码和 SSH 私钥的受信任工作站。
+- **GitHub**：仓库 Settings 或 Actions 页面。
+- **服务器 root**：通过腾讯云终端或 root SSH 执行。
+- **服务器部署用户**：以 `wangjia-deploy` 登录后执行。
+
+先记录以下值，执行命令时替换尖括号占位符：
+
+| 占位符 | 含义 | 示例 |
+| --- | --- | --- |
+| `<SERVER_IP>` | 轻量服务器公网 IP | `203.0.113.10` |
+| `<PRODUCTION_DOMAIN>` | 已备案的生产域名 | `app.example.com` |
+| `<OPS_EMAIL>` | 证书到期通知邮箱 | `ops@example.com` |
+| `<GITHUB_OWNER>` | GitHub 仓库所有者 | `example-org` |
+| `<FULL_GIT_SHA>` | 本次发布的完整 40 位 Git SHA | `0123...cdef` |
+| `<RUN_ID>` | 首次构建成功的 GitHub Actions Run ID | `123456789` |
+| `<GITHUB_USER>` | 可读取 GHCR 私有镜像的账号 | `deploy-bot` |
+| `<COS_ENDPOINT>` | COS 的 S3 兼容 endpoint | `https://cos.ap-guangzhou.myqcloud.com` |
+| `<COS_BUCKET>` | 带 APPID 后缀的私有 Bucket 名 | `wangjia-backup-1250000000` |
+| `<BACKUP_SOURCE_ID>` | 当前服务器的唯一备份来源标识 | `lighthouse-guangzhou-01` |
+| `<POSTGRES_USER>` / `<POSTGRES_DB>` | `.env.production` 中的数据库用户和库名 | `ai_interior` |
+| `<OBJECT_STORAGE_BUCKET>` | `.env.production` 中的业务对象桶 | `ai-interior-prod` |
+| `<SMOKE_USERNAME>` / `<SMOKE_TENANT_ID>` | 专用 smoke 用户和默认租户 ID | 创建用户后记录 |
+| `<LATEST_TEST_DUMP_KEY>` | COS 中最新测试 dump 的完整对象 key | 第 11.2 步获取 |
+
+安全约束：
+
+- 不要把 SSH 私钥、GHCR Token、数据库密码、JWT 密钥或 COS Secret 写入聊天、Git、截图和工单。
+- `.env.production`、`.release.env` 必须保持权限 `600`。
+- 任一步成功标准未满足时先停止，不要继续执行后续步骤。
+
+## 1. 创建并检查腾讯云资源
+
+### 1.1 创建轻量服务器
+
+**执行位置：腾讯云控制台**
+
+1. 创建中国内地轻量应用服务器，选择 Ubuntu LTS 系统镜像。
+2. 记录公网 IP，并确认系统盘容量满足当前数据与 Docker 镜像增长需求。
+3. 如果需要使用该实例办理备案，确认购买时长与剩余有效期满足腾讯云当前备案要求，参见[备案云资源](https://cloud.tencent.com/document/product/243/18908)。
+
+成功标准：服务器状态为“运行中”，可通过腾讯云 Web 终端登录。
+
+### 1.2 配置防火墙
+
+**执行位置：腾讯云控制台 → 轻量应用服务器 → 防火墙**
+
+仅保留以下入站端口：
+
+| 端口 | 用途 | 来源 |
+| --- | --- | --- |
+| `22/TCP` | SSH | 固定运维出口 IP，避免 `0.0.0.0/0` |
+| `80/TCP` | HTTP 与证书签发 | 全部 IPv4/IPv6 |
+| `443/TCP` | HTTPS | 全部 IPv4/IPv6 |
+
+不要开放 PostgreSQL、Redis、MinIO、API 或 Admin 的内部端口。轻量服务器防火墙的官方操作说明见[管理防火墙模板](https://cloud.tencent.com/document/product/1207/96198)。
+
+成功标准：公网只能访问计划中的 `22/80/443`。
+
+### 1.3 完成域名、备案与解析
+
+**执行位置：腾讯云控制台**
+
+1. 准备已实名认证且主体一致的域名。
+2. 中国内地服务器应先完成 ICP 备案或接入备案；未完成前不要正式开放网站。参考[腾讯云备案场景](https://cloud.tencent.com/document/product/243/18910)。
+3. 在 DNSPod 添加 `<PRODUCTION_DOMAIN>` 的 A 记录，指向 `<SERVER_IP>`。
+4. 等待解析生效。
+
+**执行位置：本地电脑**
+
+```bash
+dig +short <PRODUCTION_DOMAIN>
+```
+
+成功标准：命令返回 `<SERVER_IP>`。
+
+### 1.4 创建 COS 备份 Bucket 与 CAM 凭据
+
+**执行位置：腾讯云控制台 → 对象存储 COS**
+
+1. 创建与服务器同地域的私有 Bucket。
+2. 开启版本控制；官方路径见[版本控制配置](https://cloud.tencent.com/document/product/436/19884)。
+3. 开启默认服务端加密，建议使用 SSE-COS；原理与可选方式见[数据安全性提升](https://cloud.tencent.com/document/product/436/118303)。
+4. 设置生命周期规则，按业务要求保留历史备份版本。
+
+**执行位置：腾讯云控制台 → 访问管理 CAM**
+
+1. 创建备份专用子用户或可生成永久 API 密钥的专用身份。
+2. 只允许其列出目标 Bucket，并读写 `<BACKUP_SOURCE_ID>/` 前缀下的对象。
+3. 记录 SecretId 和 SecretKey，立即放入密码管理器。
+
+COS 支持资源级 CAM 授权，权限粒度说明见[CAM 对象存储授权](https://cloud.tencent.com/document/product/598/69901)。
+
+成功标准：已获得 `<COS_ENDPOINT>`、`<COS_BUCKET>`、SecretId、SecretKey 和 `<BACKUP_SOURCE_ID>`，Bucket 保持私有。
+
+## 2. 触发首次镜像和部署包构建
+
+生产服务器不编译项目。GitHub Actions 负责验证源码、构建 GHCR 镜像并生成部署包。
+
+**执行位置：GitHub**
+
+1. 确认待部署代码已经进入 `main`。
+2. 暂时不要创建值为 `true` 的仓库变量 `PRODUCTION_BOOTSTRAPPED`。
+3. 在 Actions 中运行 `Build and Deploy Production`。
+4. 等待 `verify`、`build`、`package` 成功；此时 `deploy` 被跳过是正常现象。
+5. 记录 Run ID、完整 Git SHA，并确认 artifact 名称为 `production-deploy-<FULL_GIT_SHA>`。
+
+成功标准：两个 GHCR 镜像和部署 artifact 均对应同一个完整 Git SHA。
+
+## 3. 安装服务器基础依赖
+
+**执行位置：服务器 root**
+
+```bash
+apt-get update
+apt-get install -y ca-certificates curl jq nano nginx certbot python3-certbot-nginx openssl
+curl -fsSL https://get.docker.com | sh
+systemctl enable --now docker nginx
+docker --version
+docker compose version
+nginx -v
+```
+
+成功标准：Docker、Docker Compose、Nginx 均输出版本，`systemctl status docker nginx` 无失败状态。
+
+## 4. 创建部署密钥并上传首次部署包
+
+### 4.1 生成专用 SSH 密钥
+
+**执行位置：本地电脑**
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/wangjia-deploy -C wangjia-production-deploy
+chmod 600 ~/.ssh/wangjia-deploy
+```
+
+私钥 `~/.ssh/wangjia-deploy` 只能保存在受信任工作站和 GitHub Production Environment Secret；公钥可以上传服务器。
+
+### 4.2 下载 artifact
+
+**执行位置：本地电脑**
+
+使用 GitHub CLI：
+
+```bash
+gh run download <RUN_ID> -n production-deploy-<FULL_GIT_SHA>
+ls -lh production-deploy-<FULL_GIT_SHA>.tar.gz
+```
+
+也可以从 GitHub Actions 页面下载并解压外层 artifact，最终必须得到 `production-deploy-<FULL_GIT_SHA>.tar.gz`。
+
+### 4.3 上传部署包与公钥
+
+**执行位置：服务器 root**
+
+```bash
+mkdir -p /root/bootstrap
+```
+
+**执行位置：本地电脑**
+
+```bash
+scp production-deploy-<FULL_GIT_SHA>.tar.gz \
+  ~/.ssh/wangjia-deploy.pub \
+  root@<SERVER_IP>:/root/bootstrap/
+```
+
+成功标准：服务器 `/root/bootstrap/` 中存在 tar 包和 `wangjia-deploy.pub`。
+
+## 5. 准备宿主机和部署账号
+
+**执行位置：服务器 root**
+
+```bash
+mkdir -p /root/bootstrap/package
+tar -xzf /root/bootstrap/production-deploy-<FULL_GIT_SHA>.tar.gz \
+  -C /root/bootstrap/package
+/root/bootstrap/package/scripts/prepare-host.sh \
+  /root/bootstrap/wangjia-deploy.pub
+runuser -u wangjia-deploy -- tar -xzf \
+  /root/bootstrap/production-deploy-<FULL_GIT_SHA>.tar.gz \
+  -C /opt/wangjia-sh
+```
+
+脚本会创建 `wangjia-deploy`、配置公钥、加入 Docker group、安装 Nginx 配置、创建备份目录并启用备份 timer。该账号密码保持锁定，不授予通用 sudo；Docker group 本身等价于高权限。
+
+替换 Nginx 域名：
+
+```bash
+sed -i 's/server_name _;/server_name <PRODUCTION_DOMAIN>;/' \
+  /etc/nginx/conf.d/wangjia.conf
+nginx -t
+systemctl reload nginx
+```
+
+**执行位置：本地电脑**
+
+```bash
+ssh -i ~/.ssh/wangjia-deploy wangjia-deploy@<SERVER_IP> 'id && docker compose version'
+```
+
+成功标准：SSH 公钥登录成功，输出包含 `docker` 用户组，Nginx 配置测试通过。
+
+确认新账号登录正常后，再禁用 SSH 密码和 root 远程登录。操作时保留当前 root 会话，先不要关闭：
+
+**执行位置：服务器 root**
+
+```bash
+install -d -m 0755 /etc/ssh/sshd_config.d
+printf '%s\n' \
+  'PasswordAuthentication no' \
+  'KbdInteractiveAuthentication no' \
+  'PermitRootLogin no' \
+  > /etc/ssh/sshd_config.d/99-wangjia-hardening.conf
+sshd -t
+systemctl reload ssh
+```
+
+另开一个本地终端重新验证 `wangjia-deploy` 能登录，确认成功后再退出原 root 会话。若 `sshd -t` 失败，禁止 reload，先修正配置。
+
+## 6. 创建生产环境配置
+
+### 6.1 创建文件
+
+**执行位置：服务器部署用户**
+
+```bash
+ssh -i ~/.ssh/wangjia-deploy wangjia-deploy@<SERVER_IP>
+cd /opt/wangjia-sh
+cp .env.production.example .env.production
+cp .release.env.example .release.env
+chmod 600 .env.production .release.env
+```
+
+### 6.2 生成密钥
+
+普通随机密钥可多次执行以下命令分别生成，不要复用：
+
+```bash
+openssl rand -hex 32
+```
+
+`CONFIG_ENCRYPTION_KEY` 必须是 Fernet 可接受的 URL-safe Base64 32 字节密钥：
+
+```bash
+openssl rand -base64 32 | tr '+/' '-_'
+```
+
+### 6.3 编辑 `.env.production`
+
+**执行位置：服务器部署用户**
+
+```bash
+nano /opt/wangjia-sh/.env.production
+```
+
+至少逐项替换：
+
+- PostgreSQL、MinIO、JWT、手机号哈希、配置加密和初始管理员密码。
+- `PUBLIC_API_BASE_URL=https://<PRODUCTION_DOMAIN>`。
+- `CORS_ALLOWED_ORIGINS=https://<PRODUCTION_DOMAIN>`；如有多个可信前端域名，按后端支持格式填写，不使用 `*`。
+- COS endpoint、Bucket、SecretId、SecretKey、`BACKUP_SOURCE_ID`。
+- `OBJECT_STORAGE_BUCKET` 等业务存储配置。
+
+### 6.4 编辑 `.release.env`
+
+```bash
+nano /opt/wangjia-sh/.release.env
+```
+
+内容必须使用同一个完整 Git SHA：
+
+```dotenv
+API_IMAGE=ghcr.io/<GITHUB_OWNER>/wangjia-sh-api:<FULL_GIT_SHA>
+ADMIN_WEB_IMAGE=ghcr.io/<GITHUB_OWNER>/wangjia-sh-admin-web:<FULL_GIT_SHA>
+```
+
+### 6.5 登录 GHCR 并校验配置
+
+创建仅有 `read:packages` 权限且可读取当前私有包的 GHCR Token，然后执行：
+
+```bash
+read -r -s -p 'GHCR token: ' GHCR_TOKEN
+printf '%s' "$GHCR_TOKEN" | docker login ghcr.io \
+  -u '<GITHUB_USER>' --password-stdin
+unset GHCR_TOKEN
+./scripts/check-env.sh .env.production .env.production.example
+```
+
+成功标准：输出 `Production environment validation passed.`，两个文件权限均为 `600`：
+
+```bash
+stat -c '%a %U:%G %n' .env.production .release.env
+```
+
+## 7. 首次启动并验证 HTTP
+
+**执行位置：服务器部署用户**
+
+```bash
+cd /opt/wangjia-sh
+./scripts/bootstrap.sh
+```
+
+bootstrap 会依次拉取镜像、启动 PostgreSQL/Redis/MinIO、执行 migration、启动 API/Admin/Worker/Beat，并使用初始平台管理员执行认证冒烟。
+
+检查容器与端点：
+
+```bash
+docker compose --project-name wangjia-prod \
+  --file docker-compose.yml \
+  --env-file .env.production \
+  --env-file .release.env ps -a
+curl -fsS http://127.0.0.1/healthz
+curl -fsS http://127.0.0.1/readyz
+curl -fsS http://127.0.0.1/admin/ -o /dev/null
+```
+
+成功标准：migration 成功退出；API、Admin、PostgreSQL、Redis、MinIO healthy；Worker、Beat 正常运行；三个 curl 均成功。
+
+失败时不要重复运行迁移或删除数据卷，先查看：
+
+```bash
+docker compose --project-name wangjia-prod \
+  --file docker-compose.yml \
+  --env-file .env.production \
+  --env-file .release.env logs --tail=200 api postgres migration
+```
+
+## 8. 配置 HTTPS
+
+确认 DNS 已生效且腾讯云防火墙开放 `80/443`。
+
+**执行位置：服务器 root**
+
+```bash
+certbot --nginx -d <PRODUCTION_DOMAIN> --redirect \
+  --agree-tos -m <OPS_EMAIL>
+nginx -t
+systemctl reload nginx
+certbot renew --dry-run
+curl -fsS https://<PRODUCTION_DOMAIN>/healthz
+curl -fsS https://<PRODUCTION_DOMAIN>/readyz
+curl -fsS https://<PRODUCTION_DOMAIN>/admin/ -o /dev/null
+```
+
+成功标准：HTTPS 证书有效，HTTP 自动跳转 HTTPS，三个公网检查均成功。
+
+## 9. 配置 GitHub 自动发布
+
+### 9.1 创建专用 smoke 用户
+
+**执行位置：生产管理端**
+
+1. 使用 `.env.production` 中的初始管理员登录管理端。
+2. 在默认租户创建独立 smoke 用户。
+3. 只授予 Dashboard 所需的 `admin:read` 权限及 `render`、`ops` 模块访问，不授予写权限。
+4. 记录该用户、密码和租户 ID，并验证可通过 `supply-web` 登录。
+
+### 9.2 配置 GitHub Environment 与变量
+
+**执行位置：GitHub → Settings → Environments → production**
+
+创建以下 Secrets：
+
+- `DEPLOY_HOST`：`<SERVER_IP>`
+- `DEPLOY_SSH_KEY`：`~/.ssh/wangjia-deploy` 私钥全文
+- `SMOKE_USERNAME`
+- `SMOKE_PASSWORD`
+- `SMOKE_TENANT_ID`
+
+然后在仓库 Actions Variables 创建：
+
+```text
+PRODUCTION_BOOTSTRAPPED=true
+```
+
+### 9.3 验证一次自动发布
+
+在 Actions 手工运行 `Build and Deploy Production`，确认 verify、build、package、deploy 全部成功。
+
+成功标准：服务器没有执行 `git pull`；新 Git SHA 镜像通过 migration 和 smoke 后才写入 `.release.env`。
+
+## 10. 执行首次备份
+
+**执行位置：服务器 root**
+
+```bash
+systemctl status wangjia-backup.timer
+systemctl list-timers wangjia-backup.timer
+runuser -u wangjia-deploy -- /opt/wangjia-sh/scripts/backup.sh
+journalctl -u wangjia-backup.service -n 100 --no-pager
+```
+
+COS 中应出现：
+
+```text
+<BACKUP_SOURCE_ID>/postgres/6hourly/<UTC_TIMESTAMP>.dump
+<BACKUP_SOURCE_ID>/minio/<OBJECT_KEY>
+```
+
+当前策略每 6 小时执行 custom-format `pg_dump` 和 MinIO `mc mirror`，目标 RPO 为 6 小时。
+
+成功标准：命令输出 `Backup uploaded for ...`，COS 中同时存在 PostgreSQL dump 和 MinIO 对象前缀。
+
+## 11. 执行首次独立恢复演练
+
+恢复脚本拒绝覆盖 `wangjia-prod`，并使用独立项目和新卷。下面创建只用于恢复验收的无敏感标记，备份后再从生产环境删除；COS 中的演练备份保留。
+
+### 11.1 创建数据库和 MinIO 验收标记
+
+**执行位置：服务器部署用户**
+
+```bash
+cd /opt/wangjia-sh
+RESTORE_MARKER="restore_drill_$(date -u +%Y%m%dT%H%M%SZ)"
+printf '请保存本次标记：%s\n' "$RESTORE_MARKER"
+
+docker compose --project-name wangjia-prod \
+  --file docker-compose.yml \
+  --env-file .env.production \
+  --env-file .release.env exec -T postgres \
+  psql --username '<POSTGRES_USER>' --dbname '<POSTGRES_DB>' \
+  --set=marker="$RESTORE_MARKER" <<'SQL'
+INSERT INTO admin_configs (
+  id, tenant_id, key, value_json, created_at, updated_at
+) VALUES (
+  md5(random()::text || clock_timestamp()::text),
+  'system_default',
+  :'marker',
+  json_build_object('marker', :'marker'),
+  now(),
+  now()
+);
+SQL
+
+read -r -p 'MinIO root user: ' MINIO_USER
+read -r -s -p 'MinIO root password: ' MINIO_PASSWORD
+printf '\n'
+export MINIO_USER MINIO_PASSWORD RESTORE_MARKER
+export OBJECT_BUCKET='<OBJECT_STORAGE_BUCKET>'
+docker run --rm --network wangjia-prod_default \
+  --entrypoint /bin/sh \
+  -e MINIO_USER -e MINIO_PASSWORD -e RESTORE_MARKER -e OBJECT_BUCKET \
+  minio/mc:RELEASE.2025-04-16T18-13-26Z -eu -c '
+    mc alias set local http://minio:9000 "$MINIO_USER" "$MINIO_PASSWORD" --api S3v4
+    printf "%s\n" "$RESTORE_MARKER" |
+      mc pipe "local/$OBJECT_BUCKET/ops/restore-drill/$RESTORE_MARKER.txt"
+  '
+unset MINIO_USER MINIO_PASSWORD OBJECT_BUCKET
+```
+
+`<POSTGRES_USER>`、`<POSTGRES_DB>`、`<OBJECT_STORAGE_BUCKET>` 必须与 `.env.production` 一致。保存 `RESTORE_MARKER`；如果中途重新登录服务器，先用保存的值重新执行 `RESTORE_MARKER='<保存的标记>'`。
+
+成功标准：SQL 输出 `INSERT 0 1`，`mc pipe` 上传成功。
+
+### 11.2 重新备份并找到最新 dump key
+
+**执行位置：服务器部署用户**
+
+```bash
+cd /opt/wangjia-sh
+./scripts/backup.sh
+```
+
+**执行位置：腾讯云 COS 控制台**
+
+复制最新 dump 的完整对象 key，例如：
+
+```text
+<BACKUP_SOURCE_ID>/postgres/6hourly/20260703T120000Z.dump
+```
+
+确认同一备份来源的 `minio/ops/restore-drill/<RESTORE_MARKER>.txt` 也存在。
+
+### 11.3 执行恢复
+
+**执行位置：服务器部署用户**
+
+为避免密码进入 shell history，交互读取 smoke 密码：
+
+```bash
+cd /opt/wangjia-sh
+export SMOKE_USERNAME='<SMOKE_USERNAME>'
+read -r -s -p 'Smoke password: ' SMOKE_PASSWORD
+export SMOKE_PASSWORD
+export SMOKE_CLIENT_ID='supply-web'
+export SMOKE_TENANT_ID='<SMOKE_TENANT_ID>'
+./scripts/restore.sh \
+  --source '<LATEST_TEST_DUMP_KEY>' \
+  --project wangjia-restore-drill \
+  --confirm-empty
+unset SMOKE_USERNAME SMOKE_PASSWORD SMOKE_CLIENT_ID SMOKE_TENANT_ID
+```
+
+成功标准：输出 `Restore project wangjia-restore-drill passed smoke verification.`。
+
+### 11.4 验收恢复数据
+
+确认以下内容：
+
+- 恢复项目 `/readyz` 和认证 smoke 已通过。
+- 第 11.1 步创建的数据库标记存在。
+- 第 11.1 步上传的对象标记可以读取。
+- Worker 能消费一条无副作用的测试任务。
+
+查询恢复数据库：
+
+```bash
+docker compose --project-name wangjia-restore-drill \
+  --file docker-compose.yml \
+  --env-file .env.production \
+  --env-file .release.env exec -T postgres \
+  psql --username '<POSTGRES_USER>' --dbname '<POSTGRES_DB>' \
+  --command "SELECT key, value_json FROM admin_configs WHERE key = '$RESTORE_MARKER';"
+```
+
+查询恢复对象：
+
+```bash
+read -r -p 'MinIO root user: ' MINIO_USER
+read -r -s -p 'MinIO root password: ' MINIO_PASSWORD
+printf '\n'
+export MINIO_USER MINIO_PASSWORD RESTORE_MARKER
+export OBJECT_BUCKET='<OBJECT_STORAGE_BUCKET>'
+docker run --rm --network wangjia-restore-drill_default \
+  --entrypoint /bin/sh \
+  -e MINIO_USER -e MINIO_PASSWORD -e RESTORE_MARKER -e OBJECT_BUCKET \
+  minio/mc:RELEASE.2025-04-16T18-13-26Z -eu -c '
+    mc alias set restored http://minio:9000 "$MINIO_USER" "$MINIO_PASSWORD" --api S3v4
+    mc stat "restored/$OBJECT_BUCKET/ops/restore-drill/$RESTORE_MARKER.txt"
+  '
+unset MINIO_USER MINIO_PASSWORD OBJECT_BUCKET
+```
+
+成功标准：数据库返回唯一一行且 key 等于 `RESTORE_MARKER`，`mc stat` 返回对象信息。不要把 MinIO 内部端口开放到公网。
+
+### 11.5 清理生产标记和恢复项目
+
+确认验收记录已保存后执行：
+
+```bash
+cd /opt/wangjia-sh
+
+docker compose --project-name wangjia-prod \
+  --file docker-compose.yml \
+  --env-file .env.production \
+  --env-file .release.env exec -T postgres \
+  psql --username '<POSTGRES_USER>' --dbname '<POSTGRES_DB>' \
+  --command "DELETE FROM admin_configs WHERE key = '$RESTORE_MARKER';"
+
+read -r -p 'MinIO root user: ' MINIO_USER
+read -r -s -p 'MinIO root password: ' MINIO_PASSWORD
+printf '\n'
+export MINIO_USER MINIO_PASSWORD RESTORE_MARKER
+export OBJECT_BUCKET='<OBJECT_STORAGE_BUCKET>'
+docker run --rm --network wangjia-prod_default \
+  --entrypoint /bin/sh \
+  -e MINIO_USER -e MINIO_PASSWORD -e RESTORE_MARKER -e OBJECT_BUCKET \
+  minio/mc:RELEASE.2025-04-16T18-13-26Z -eu -c '
+    mc alias set local http://minio:9000 "$MINIO_USER" "$MINIO_PASSWORD" --api S3v4
+    mc rm "local/$OBJECT_BUCKET/ops/restore-drill/$RESTORE_MARKER.txt"
+  '
+unset MINIO_USER MINIO_PASSWORD OBJECT_BUCKET RESTORE_MARKER
+
+docker compose --project-name wangjia-restore-drill \
+  --file docker-compose.yml \
+  --env-file .env.production \
+  --env-file .release.env down --volumes
+```
+
+不要删除 COS 中用于演练的备份。以后每月执行一次完整恢复演练。
+
+## 12. 后续功能更新后的发布
+
+发布脚本维护三个状态文件：
+
+- `.release.env`：当前已通过 smoke 的版本。
+- `.release.env.tmp`：候选版本，失败时删除。
+- `.release.previous.env`：migration 成功后、应用切换前保存的上一版本。
+
+正常流程：
+
+1. 代码合并到 `main`。
+2. GitHub Actions 执行 verify、build、package、deploy。
+3. 服务器拉取同一 Git SHA 的 API/Admin 镜像。
+4. migration 成功后切换应用容器。
+5. smoke 成功后提交 `.release.env`；失败则保持或恢复上一应用版本。
+
+优先在 GitHub Actions 页面重跑失败 job。确需手工发布时，以交互方式读取 smoke 密码：
+
+```bash
+cd /opt/wangjia-sh
+export SMOKE_USERNAME='<SMOKE_USERNAME>'
+read -r -s -p 'Smoke password: ' SMOKE_PASSWORD
+export SMOKE_PASSWORD
+export SMOKE_CLIENT_ID='supply-web'
+export SMOKE_TENANT_ID='<SMOKE_TENANT_ID>'
+./scripts/deploy.sh '<GITHUB_OWNER>' '<FULL_GIT_SHA>'
+unset SMOKE_USERNAME SMOKE_PASSWORD SMOKE_CLIENT_ID SMOKE_TENANT_ID
+```
+
+不要把 smoke 密码直接写入 shell history。
+
+## 13. 回滚与排障
+
+### 13.1 回滚上一应用版本
+
+```bash
+cd /opt/wangjia-sh
+./scripts/rollback.sh
+```
+
+回滚只恢复 API、Admin、Worker、Beat 镜像，不执行 Alembic downgrade，也不修改 PostgreSQL、Redis、MinIO 卷。若旧代码不兼容新 schema，停止自动重试，发布兼容修复镜像或在新卷执行受控恢复。
+
+### 13.2 常用排障命令
+
+```bash
+cd /opt/wangjia-sh
+docker compose --project-name wangjia-prod --file docker-compose.yml \
+  --env-file .env.production --env-file .release.env ps
+docker compose --project-name wangjia-prod --file docker-compose.yml \
+  --env-file .env.production --env-file .release.env logs --tail=200 api
+docker compose --project-name wangjia-prod --file docker-compose.yml \
+  --env-file .env.production --env-file .release.env logs --tail=200 celery-worker celery-beat
+journalctl -u nginx -n 200 --no-pager
+journalctl -u wangjia-backup.service -n 100 --no-pager
+curl -fsS https://<PRODUCTION_DOMAIN>/healthz
+curl -fsS https://<PRODUCTION_DOMAIN>/readyz
+```
+
+健康检查只能证明被覆盖的链路正常，功能性错误仍需结合认证 smoke、业务检查和日志判断。
+
+## 14. 日常安全与监控
+
+### 14.1 腾讯云告警
+
+在腾讯云可观测平台配置并绑定值班通知组：
+
+- 系统盘使用率达到 70% 告警、85% 紧急告警。
+- 内存使用率连续 5 分钟达到 85%。
+- 外部 HTTPS 探测 `/healthz` 或 `/readyz` 连续 3 次失败。
+- TLS 证书剩余有效期不足 20 天。
+- `wangjia-backup.service` 失败，或 7 小时内没有成功备份。
+
+### 14.2 每月检查
+
+```bash
+docker system df
+df -h
+free -h
+systemctl --failed
+systemctl list-timers wangjia-backup.timer
+certbot certificates
+```
+
+每月维护窗口先执行并确认备份，再更新系统、Docker 与 Nginx，最后重新执行健康和认证 smoke。每月抽查 API、Nginx、Actions 与 systemd 日志，确认不包含密码、Token、SecretId/SecretKey、手机号或完整用户隐私。
+
+SSH 应禁用密码登录和 root 远程登录；部署密钥、GHCR Token、COS 凭据按季度轮换，人员离职或设备丢失时立即吊销。
+
+## 15. 首次部署完成清单
+
+- [ ] 防火墙只开放 `22/80/443`，SSH 来源已限制。
+- [ ] 域名已备案并解析到服务器。
+- [ ] 私有 COS Bucket 已启用版本控制、加密和生命周期。
+- [ ] CAM 备份身份只允许目标 Bucket/前缀。
+- [ ] 服务器只保存部署包，没有完整源码仓库。
+- [ ] `.env.production`、`.release.env` 权限为 `600`。
+- [ ] bootstrap、migration、容器健康、认证 smoke 全部通过。
+- [ ] HTTPS 与证书自动续期测试通过。
+- [ ] GitHub 自动发布成功。
+- [ ] 首次备份在 COS 中可见。
+- [ ] 独立新卷恢复演练成功且已清理测试卷。
+- [ ] 腾讯云告警与值班通知已启用。
