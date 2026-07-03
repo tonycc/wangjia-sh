@@ -642,7 +642,7 @@ login_payload=$(jq -n \
    + if $tenant_id == "" then {} else {tenant_id:$tenant_id} end')
 ```
 
-从响应读取 `access_token`，调用 `/api/v1/identity/me` 与 `/api/v1/admin/dashboard/summary`，最后无论成功失败都调用 `/api/v1/auth/logout` 并清理临时响应文件。
+公开就绪端点允许在应用启动窗口内有限重试。从响应读取 `access_token` 后始终调用 `/api/v1/identity/me`；首次 `platform-admin-web` 管理员继续调用 `/api/v1/identity/me/sessions`，后续 `supply-web` 专用 smoke 用户调用 `/api/v1/admin/dashboard/summary`。最后无论成功失败都调用 `/api/v1/auth/logout` 并清理临时响应文件。
 
 - [x] **Step 4: 实现 prepare-host.sh**
 
@@ -674,10 +674,10 @@ bootstrap 必须由 `wangjia-deploy` 执行：检查账号、目录所有权、`
 
 1. 写 `.release.env.tmp` 并 `chmod 600`。
 2. 验证镜像值只包含同一 SHA。
-3. 当前 release 存在时复制为 `.release.previous.env`。
-4. 使用候选 env 拉取镜像。
-5. `up -d postgres redis minio`。
-6. `run --rm migration`。
+3. 使用候选 env 拉取镜像。
+4. `up -d postgres redis minio`。
+5. `run --rm migration`。
+6. migration 成功后、应用切换前，当前 release 存在时复制为 `.release.previous.env`。
 7. `up -d --no-deps api admin-web celery-worker celery-beat`。
 8. 执行 smoke。
 9. 成功后 `mv "$CANDIDATE" "$CURRENT"`。
@@ -1053,7 +1053,7 @@ docker compose \
 rm -f /tmp/wangjia-release-acceptance.env
 ```
 
-- [ ] **Step 5: 执行发布/回滚演练**
+- [x] **Step 5: 执行发布/回滚演练**
 
 Run: `cd apps/api && uv run pytest tests/deployment/test_production_scripts.py -q`
 
@@ -1088,7 +1088,9 @@ Expected: `wangjia-restore-drill` 使用独立卷启动，唯一数据库记录�
 - 隔离项目 `wangjia-prod-acceptance` 启动成功：migration `Exited (0)`，API/Admin/PostgreSQL/Redis/MinIO 均为 healthy，Worker 与 Beat 正常运行；`/healthz`、`/readyz`、`/admin/` 均返回成功。
 - 验收发现 Admin 容器的 `localhost` 健康检查优先连接 IPv6 而失败，已改为 `127.0.0.1` 并增加回归测试；修正后容器为 healthy。
 - 验收结束后已删除隔离容器、网络、专用测试卷与 `/tmp` release 文件。
-- Step 5 的隔离发布脚本演练和 Step 6 的真实 COS 恢复演练仍待执行，因此 Task 10 恢复为进行中，计划总状态保持进行中。
+- Step 5 已完成：使用本地临时 Registry 和独立 Compose project，真实执行 `1111111 → 2222222` 发布、`3333333` 不存在镜像失败路径及 `2222222 → 1111111` 回滚；两个版本使用不同镜像摘要，回滚前后容器镜像 ID 确实发生切换，全部冒烟通过。
+- 演练发现并修复三项问题：冒烟检查缺少启动重试、首次平台管理员错误访问租户 Dashboard、预切换失败会提前覆盖 `.release.previous.env`。`test_production_scripts.py` 与 `test_production_compose.py` 共 15 个用例通过，ruff、Bash 语法、Compose config 与 `git diff --check` 通过。
+- Step 5 验收结束后已再次删除隔离容器、网络、专用测试卷、本地 Registry 与 `/tmp` 文件。Step 6 的真实 COS 恢复演练仍待执行，因此 Task 10 与计划总状态保持进行中。
 
 - [ ] **Step 7: 更新计划真实状态**
 

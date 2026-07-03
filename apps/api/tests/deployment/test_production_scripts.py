@@ -6,6 +6,7 @@ PRODUCTION = ROOT / "infra/production"
 CHECK_ENV = PRODUCTION / "scripts/check-env.sh"
 TEMPLATE = PRODUCTION / ".env.production.example"
 SCRIPTS = PRODUCTION / "scripts"
+SMOKE_TEST = SCRIPTS / "smoke-test.sh"
 
 
 def _valid_env() -> str:
@@ -166,6 +167,7 @@ def test_deploy_keeps_current_release_when_smoke_fails(tmp_path: Path) -> None:
             "SMOKE_USERNAME": "smoke-user",
             "SMOKE_PASSWORD": "smoke-password",
             "SMOKE_CLIENT_ID": "platform-admin-web",
+            "SMOKE_RETRY_ATTEMPTS": "1",
         },
     )
 
@@ -193,10 +195,16 @@ def test_deploy_commits_candidate_only_after_successful_smoke(tmp_path: Path) ->
 
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
-    for command in ("docker", "curl"):
-        executable = fake_bin / command
-        executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-        executable.chmod(0o755)
+    docker_log = tmp_path / "docker.log"
+    fake_docker = fake_bin / "docker"
+    fake_docker.write_text(
+        '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$DOCKER_LOG"\nexit 0\n',
+        encoding="utf-8",
+    )
+    fake_docker.chmod(0o755)
+    fake_curl = fake_bin / "curl"
+    fake_curl.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    fake_curl.chmod(0o755)
     fake_jq = fake_bin / "jq"
     fake_jq.write_text(
         "#!/bin/sh\n"
@@ -212,6 +220,9 @@ def test_deploy_commits_candidate_only_after_successful_smoke(tmp_path: Path) ->
         check=False,
         env={
             "DEPLOY_DIR": str(deploy_dir),
+            "DOCKER_LOG": str(docker_log),
+            "COMPOSE_PROJECT_NAME": "wangjia-isolated",
+            "IMAGE_REGISTRY": "127.0.0.1:15000",
             "PATH": f"{fake_bin}:/usr/bin:/bin",
             "SMOKE_USERNAME": "smoke-user",
             "SMOKE_PASSWORD": "smoke-password",
@@ -221,10 +232,103 @@ def test_deploy_commits_candidate_only_after_successful_smoke(tmp_path: Path) ->
 
     assert result.returncode == 0, result.stderr
     assert current.read_text(encoding="utf-8") == (
-        "API_IMAGE=ghcr.io/acme/wangjia-sh-api:2222222\n"
-        "ADMIN_WEB_IMAGE=ghcr.io/acme/wangjia-sh-admin-web:2222222\n"
+        "API_IMAGE=127.0.0.1:15000/acme/wangjia-sh-api:2222222\n"
+        "ADMIN_WEB_IMAGE=127.0.0.1:15000/acme/wangjia-sh-admin-web:2222222\n"
     )
+    assert "--project-name wangjia-isolated" in docker_log.read_text(encoding="utf-8")
     assert not (deploy_dir / ".release.env.tmp").exists()
+
+
+def test_smoke_test_retries_transient_startup_failures(tmp_path: Path) -> None:
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    curl_count = tmp_path / "curl-count"
+    fake_curl = fake_bin / "curl"
+    fake_curl.write_text(
+        "#!/bin/sh\n"
+        "count=0\n"
+        "if [ -f \"$CURL_COUNT\" ]; then count=$(cat \"$CURL_COUNT\"); fi\n"
+        "count=$((count + 1))\n"
+        "printf '%s\\n' \"$count\" > \"$CURL_COUNT\"\n"
+        "if [ \"$count\" -le 2 ]; then exit 52; fi\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    fake_curl.chmod(0o755)
+    fake_jq = fake_bin / "jq"
+    fake_jq.write_text(
+        "#!/bin/sh\n"
+        "if [ \"$1\" = \"-n\" ]; then echo '{}'; else echo 'smoke-token'; fi\n",
+        encoding="utf-8",
+    )
+    fake_jq.chmod(0o755)
+    fake_sleep = fake_bin / "sleep"
+    fake_sleep.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    fake_sleep.chmod(0o755)
+
+    result = subprocess.run(
+        ["bash", str(SMOKE_TEST)],
+        text=True,
+        capture_output=True,
+        check=False,
+        env={
+            "CURL_COUNT": str(curl_count),
+            "PATH": f"{fake_bin}:/usr/bin:/bin",
+            "SMOKE_USERNAME": "smoke-user",
+            "SMOKE_PASSWORD": "smoke-password",
+            "SMOKE_CLIENT_ID": "platform-admin-web",
+            "SMOKE_RETRY_ATTEMPTS": "3",
+            "SMOKE_RETRY_DELAY_SECONDS": "0",
+        },
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert int(curl_count.read_text(encoding="utf-8")) >= 8
+
+
+def test_smoke_test_uses_platform_authorized_endpoint_for_initial_admin(
+    tmp_path: Path,
+) -> None:
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    curl_log = tmp_path / "curl.log"
+    fake_curl = fake_bin / "curl"
+    fake_curl.write_text(
+        "#!/bin/sh\n"
+        "printf '%s\\n' \"$*\" >> \"$CURL_LOG\"\n"
+        "case \"$*\" in\n"
+        "  *'/api/v1/admin/dashboard/summary'*) exit 22 ;;\n"
+        "  *) exit 0 ;;\n"
+        "esac\n",
+        encoding="utf-8",
+    )
+    fake_curl.chmod(0o755)
+    fake_jq = fake_bin / "jq"
+    fake_jq.write_text(
+        "#!/bin/sh\n"
+        "if [ \"$1\" = \"-n\" ]; then echo '{}'; else echo 'smoke-token'; fi\n",
+        encoding="utf-8",
+    )
+    fake_jq.chmod(0o755)
+
+    result = subprocess.run(
+        ["bash", str(SMOKE_TEST)],
+        text=True,
+        capture_output=True,
+        check=False,
+        env={
+            "CURL_LOG": str(curl_log),
+            "PATH": f"{fake_bin}:/usr/bin:/bin",
+            "SMOKE_USERNAME": "admin",
+            "SMOKE_PASSWORD": "admin-password",
+            "SMOKE_CLIENT_ID": "platform-admin-web",
+        },
+    )
+
+    assert result.returncode == 0, result.stderr
+    requests = curl_log.read_text(encoding="utf-8")
+    assert "/api/v1/identity/me/sessions" in requests
+    assert "/api/v1/admin/dashboard/summary" not in requests
 
 
 def test_migration_failure_does_not_trigger_application_rollback(tmp_path: Path) -> None:
@@ -241,6 +345,12 @@ def test_migration_failure_does_not_trigger_application_rollback(tmp_path: Path)
         "ADMIN_WEB_IMAGE=ghcr.io/acme/wangjia-sh-admin-web:1111111\n"
     )
     current.write_text(original_release, encoding="utf-8")
+    previous = deploy_dir / ".release.previous.env"
+    previous_release = (
+        "API_IMAGE=ghcr.io/acme/wangjia-sh-api:0000000\n"
+        "ADMIN_WEB_IMAGE=ghcr.io/acme/wangjia-sh-admin-web:0000000\n"
+    )
+    previous.write_text(previous_release, encoding="utf-8")
 
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
@@ -262,6 +372,7 @@ def test_migration_failure_does_not_trigger_application_rollback(tmp_path: Path)
     assert result.returncode != 0
     assert "rolling back" not in result.stderr.lower()
     assert current.read_text(encoding="utf-8") == original_release
+    assert previous.read_text(encoding="utf-8") == previous_release
     assert not (deploy_dir / ".release.env.tmp").exists()
 
 
