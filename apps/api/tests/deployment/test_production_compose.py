@@ -11,6 +11,7 @@ def test_production_compose_requires_immutable_images_and_migration_gate() -> No
     assert "entrypoint: []" in source
     assert 'command: ["uv", "run", "alembic", "upgrade", "head"]' in source
     assert source.count("condition: service_completed_successfully") >= 3
+    assert "http://127.0.0.1/admin/" in source
     assert ":latest" not in source
 
 

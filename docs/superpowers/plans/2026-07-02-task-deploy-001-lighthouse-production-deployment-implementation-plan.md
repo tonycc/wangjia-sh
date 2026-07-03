@@ -975,7 +975,7 @@ git commit -m "Document production deployment operations"
 
 ### Task 10: 完成全量验证与计划状态更新
 
-状态: 阻塞
+状态: 进行中
 
 **Files:**
 - Modify: `docs/superpowers/plans/2026-07-02-task-deploy-001-lighthouse-production-deployment-implementation-plan.md`
@@ -1006,7 +1006,7 @@ Run: `docker run --rm -v "$PWD/infra/production/nginx/default.conf:/etc/nginx/co
 
 Expected: 脚本、Compose、Nginx 全部验证成功。
 
-- [ ] **Step 4: 执行隔离的首次启动验收**
+- [x] **Step 4: 执行隔离的首次启动验收**
 
 先构建本地验收镜像并创建仅位于 `/tmp` 的 release 文件：
 
@@ -1027,7 +1027,12 @@ docker compose \
   --env-file infra/production/.env.production.example \
   --env-file /tmp/wangjia-release-acceptance.env \
   up -d
-docker compose --project-name wangjia-prod-acceptance --file infra/production/docker-compose.yml ps
+docker compose \
+  --project-name wangjia-prod-acceptance \
+  --file infra/production/docker-compose.yml \
+  --env-file infra/production/.env.production.example \
+  --env-file /tmp/wangjia-release-acceptance.env \
+  ps -a
 ```
 
 Expected: migration 状态为成功退出，API、Worker、Beat 与 Admin 均运行且健康；`apps/api/tests/deployment/test_production_compose.py` 已覆盖 migration 失败时依赖服务不启动所需的 Compose 条件。
@@ -1076,6 +1081,14 @@ Expected: `wangjia-restore-drill` 使用独立卷启动，唯一数据库记录�
 - Step 5 的自动化部分已完成：`test_production_scripts.py` 共 10 个用例通过，覆盖成功发布、环境版本阻断、migration 失败不回滚、smoke 失败回滚与 previous release；依赖 Step 4 的隔离项目实机演练未执行，因此本步骤保持未勾选。
 - Step 6 需要真实测试服务器、COS Bucket/CAM 凭据和可恢复测试数据，当前工作区不具备这些外部资源，未执行。
 - 因 Step 4–6 尚未全部通过，Step 7 不更新总状态，Task 10 保持阻塞，计划总状态保持进行中。
+
+**验证记录（2026-07-03）:**
+
+- Step 4 原 Docker Hub EOF 阻塞已解除，API 与 Admin 验收镜像均构建成功；同时移除了只适用于腾讯云内网的 APT/PyPI 强制镜像源。
+- 隔离项目 `wangjia-prod-acceptance` 启动成功：migration `Exited (0)`，API/Admin/PostgreSQL/Redis/MinIO 均为 healthy，Worker 与 Beat 正常运行；`/healthz`、`/readyz`、`/admin/` 均返回成功。
+- 验收发现 Admin 容器的 `localhost` 健康检查优先连接 IPv6 而失败，已改为 `127.0.0.1` 并增加回归测试；修正后容器为 healthy。
+- 验收结束后已删除隔离容器、网络、专用测试卷与 `/tmp` release 文件。
+- Step 5 的隔离发布脚本演练和 Step 6 的真实 COS 恢复演练仍待执行，因此 Task 10 恢复为进行中，计划总状态保持进行中。
 
 - [ ] **Step 7: 更新计划真实状态**
 
