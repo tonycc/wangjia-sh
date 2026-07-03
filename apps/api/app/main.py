@@ -1,17 +1,23 @@
 from contextlib import asynccontextmanager
 from time import perf_counter
 
+import anyio
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.requests import Request
-import anyio
-import httpx
-from starlette.responses import Response, StreamingResponse
+from starlette.responses import JSONResponse, Response, StreamingResponse
 
 from app.core.config import get_settings
 from app.core.logging import bind_trace_id, log_event, new_trace_id, reset_trace_id
 from app.core.metrics import get_metrics_snapshot, record_http_request
-from app.core.storage import normalize_storage_path, StoragePathError
+from app.core.readiness import check_readiness
+from app.core.storage import (
+    StorageBackendError,
+    StorageObjectNotFoundError,
+    StoragePathError,
+    build_storage,
+    normalize_storage_path,
+)
 from app.db.session import SessionLocal
 from app.domains.admin.router import router as admin_router
 from app.domains.ai_models.router import router as ai_models_router
@@ -83,6 +89,14 @@ def create_app() -> FastAPI:
     def healthz() -> dict[str, str]:
         return {"status": "ok", "service": "ai-interior-api"}
 
+    @app.get("/readyz", include_in_schema=False)
+    def readyz():
+        try:
+            check_readiness()
+        except Exception:
+            return JSONResponse(status_code=503, content={"status": "not_ready"})
+        return {"status": "ready", "service": "ai-interior-api"}
+
     @app.get("/internal/metrics")
     def internal_metrics() -> dict:
         return get_metrics_snapshot()
@@ -94,41 +108,31 @@ def create_app() -> FastAPI:
         except StoragePathError:
             return Response(status_code=404)
 
-        minio_url = (
-            f"{settings.object_storage_endpoint_url}"
-            f"/{settings.object_storage_bucket}"
-            f"/{safe_path}"
-        )
-
-        def _fetch():
-            client = httpx.Client(timeout=30)
-            resp = client.send(client.build_request("GET", minio_url), stream=True)
-            return resp
-
+        storage = build_storage(settings)
         try:
-            upstream = await anyio.to_thread.run_sync(_fetch)
-        except httpx.RequestError:
+            opened = await anyio.to_thread.run_sync(storage.open_object, safe_path)
+        except StorageObjectNotFoundError:
+            return Response(status_code=404)
+        except StorageBackendError:
             return Response(status_code=502)
 
-        if upstream.status_code == 404:
-            upstream.close()
-            return Response(status_code=404)
-
-        async def _stream():
+        def _stream():
             try:
-                for chunk in upstream.iter_bytes(chunk_size=65536):
-                    yield chunk
+                yield from opened.body.iter_chunks(chunk_size=65536)
             finally:
-                upstream.close()
+                opened.body.close()
+
+        headers = {
+            "Content-Type": opened.content_type,
+            "Cache-Control": "public, max-age=86400",
+        }
+        if opened.content_length is not None:
+            headers["Content-Length"] = str(opened.content_length)
 
         return StreamingResponse(
             _stream(),
-            status_code=upstream.status_code,
-            headers={
-                "Content-Type": upstream.headers.get("Content-Type", "application/octet-stream"),
-                "Cache-Control": "public, max-age=86400",
-            },
-            media_type=upstream.headers.get("Content-Type"),
+            headers=headers,
+            media_type=opened.content_type,
         )
 
     @app.get("/storage/{path:path}")

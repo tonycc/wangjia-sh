@@ -1,10 +1,18 @@
-import json
 import ipaddress
+import json
 import logging
 from typing import Any
 from urllib.parse import urlparse
 
-from app.core.storage import StorageObject, normalize_storage_path
+from botocore.exceptions import ClientError
+
+from app.core.storage import (
+    StorageBackendError,
+    StorageDownload,
+    StorageObject,
+    StorageObjectNotFoundError,
+    normalize_storage_path,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +72,22 @@ class S3Storage:
     def put_json(self, path: str, data: Any) -> StorageObject:
         encoded = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         return self.put_bytes(path, "application/json", encoded)
+
+    def open_object(self, path: str) -> StorageDownload:
+        normalized_path = normalize_storage_path(path)
+        try:
+            response = self.client.get_object(Bucket=self.bucket, Key=normalized_path)
+        except ClientError as error:
+            error_code = str(error.response.get("Error", {}).get("Code", ""))
+            status_code = error.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+            if error_code in {"NoSuchKey", "NoSuchBucket", "404"} or status_code == 404:
+                raise StorageObjectNotFoundError(normalized_path) from error
+            raise StorageBackendError(normalized_path) from error
+        return StorageDownload(
+            body=response["Body"],
+            content_type=response.get("ContentType") or "application/octet-stream",
+            content_length=response.get("ContentLength"),
+        )
 
     def put_bytes(self, path: str, content_type: str, data: bytes) -> StorageObject:
         normalized_path = normalize_storage_path(path)

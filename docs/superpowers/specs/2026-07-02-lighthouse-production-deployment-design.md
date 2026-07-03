@@ -242,14 +242,15 @@ Alembic `upgrade head` 是幂等操作，首次部署或发布流程中因重建
 10. 成功后执行 `mv .release.env.tmp .release.env` 原子替换当前版本；失败则删除临时文件。只有步骤 7 的应用容器切换已经开始时，才加载 `.release.previous.env` 并重新启动旧应用镜像；步骤 1–6 失败不重建仍在运行的旧应用容器。
 
 `.release.env.tmp` 与 `.release.env` 必须位于同一目录、同一文件系统，确保 `mv` 的原子性。发布脚本不得在冒烟测试完成前直接覆盖 `.release.env`。
+`.release.previous.env` 只能在候选镜像拉取、基础服务确认和 migration 全部成功后、应用容器切换前由当前 `.release.env` 生成；预切换失败不得覆盖已有的上一版本指针。
 
 ### 8.2 健康与冒烟分层
 
 - `/healthz`：只检查 API 进程存活，不访问外部依赖。
 - `/readyz`：检查 PostgreSQL、Redis，并执行能够证明必要表结构存在的只读查询；该运维端点不进入 OpenAPI 业务契约。
 - Admin 检查：访问 `/admin/` 并确认静态入口成功返回。
-- 认证冒烟：首次 bootstrap 使用 `ADMIN_LOCAL_USERNAME` / `ADMIN_LOCAL_PASSWORD` 创建的初始管理员，通过 Admin Web 的平台登录入口（`client_id=platform-admin-web`）登录；首次部署通过后，由管理员创建默认租户下的专用 smoke 用户，后续发布通过 Admin Web 的租户登录入口（`client_id=supply-web`）登录该账号、读取 `/api/v1/identity/me`，并在测试结束后清理本次会话。
-- 关键业务冒烟：使用同一会话读取 `/api/v1/admin/dashboard/summary`，覆盖认证、权限、数据库查询与核心管理端响应序列化。
+- 认证冒烟：首次 bootstrap 使用 `ADMIN_LOCAL_USERNAME` / `ADMIN_LOCAL_PASSWORD` 创建的初始管理员，通过 Admin Web 的平台登录入口（`client_id=platform-admin-web`）登录并读取 `/api/v1/identity/me` 与 `/api/v1/identity/me/sessions`；首次部署通过后，由管理员创建默认租户下的专用 smoke 用户，后续发布通过 Admin Web 的租户登录入口（`client_id=supply-web`）登录该账号、读取 `/api/v1/identity/me`，并在测试结束后清理本次会话。
+- 关键业务冒烟：后续发布使用专用 smoke 用户的同一会话读取 `/api/v1/admin/dashboard/summary`，覆盖认证、权限、数据库查询与核心管理端响应序列化。首次平台管理员不具备租户侧 `admin:read`，因此使用会话列表查询覆盖平台权限与数据库读取链路。
 - HTTPS 检查：从宿主机经正式域名访问，不只检查容器内部地址。
 
 专用 smoke 用户只授予 `/api/v1/admin/dashboard/summary` 所需的 `admin:read` 权限及 `render`、`ops` 模块访问，不授予写权限。其用户名和密码保存在 GitHub Production Environment Secrets，不进入 `.env.production`、部署包或 Git。若 smoke 脚本需要在服务器暂存凭据，必须使用权限为 `600` 的临时文件，并通过 `trap` 在脚本退出时删除。

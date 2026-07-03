@@ -8,7 +8,6 @@ from types import TracebackType
 import httpcore
 import httpx
 
-from app.core.config import get_settings
 from app.core.outbound_url import UnsafeOutboundUrlError
 from app.integrations.ai_render.base import AiRenderError
 
@@ -93,7 +92,7 @@ class SafeNetworkBackend(httpcore.NetworkBackend):
         self._resolver = resolver
         self._connector = connector or httpcore.SyncBackend()
         if allow_private_ips is None:
-            allow_private_ips = get_settings().environment == "local"
+            allow_private_ips = False
         self._allow_private_ips = allow_private_ips
 
     def connect_tcp(

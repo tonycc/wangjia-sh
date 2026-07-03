@@ -2,10 +2,11 @@ import ElementPlus from "element-plus";
 import { flushPromises, mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 
+import type { AiModelPreset } from "../../api/client";
 import AiModelDialog from "./AiModelDialog.vue";
 import type { AiModelFormState } from "./ai-model-form";
 
-const presets = [
+const presets: AiModelPreset[] = [
   {
     code: "openai",
     name: "OpenAI",

@@ -1,5 +1,7 @@
 # 单一来源配置 实施计划
 
+> 历史记录：本文中的旧生产 Compose、环境文件和部署脚本路径仅表示当时实施状态；当前入口以 `infra/production/` 和生产 runbook 为准。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 状态: 已完成

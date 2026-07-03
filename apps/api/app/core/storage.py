@@ -15,7 +15,24 @@ class StoragePathError(ValueError):
     pass
 
 
+class StorageObjectNotFoundError(RuntimeError):
+    pass
+
+
+class StorageBackendError(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True)
+class StorageDownload:
+    body: Any
+    content_type: str
+    content_length: int | None
+
+
 class Storage(Protocol):
+    def open_object(self, path: str) -> StorageDownload: ...
+
     def put_json(self, path: str, data: Any) -> StorageObject:
         pass
 

@@ -14,7 +14,7 @@
 
 任务名称: 轻量应用服务器规范化生产部署
 
-状态: 未开始（下一项）
+状态: 进行中
 
 任务级实施计划: 当前文档
 
@@ -55,7 +55,7 @@
 
 ### Task 1: 增加 API 就绪探针
 
-状态: 未开始
+状态: 已完成
 
 **Files:**
 - Create: `apps/api/app/core/readiness.py`
@@ -63,7 +63,7 @@
 - Modify: `apps/api/app/main.py`
 - Modify: `apps/api/tests/test_health.py`
 
-- [ ] **Step 1: 为依赖检查编写失败测试**
+- [x] **Step 1: 为依赖检查编写失败测试**
 
 ```python
 # apps/api/tests/core/test_readiness.py
@@ -115,13 +115,13 @@ def test_check_readiness_checks_database_schema_and_redis() -> None:
     assert session.closed is True
 ```
 
-- [ ] **Step 2: 运行测试并确认失败**
+- [x] **Step 2: 运行测试并确认失败**
 
 Run: `cd apps/api && uv run pytest tests/core/test_readiness.py -q`
 
 Expected: FAIL，提示 `app.core.readiness` 不存在。
 
-- [ ] **Step 3: 实现最小就绪检查**
+- [x] **Step 3: 实现最小就绪检查**
 
 ```python
 # apps/api/app/core/readiness.py
@@ -167,17 +167,17 @@ def readyz():
     return {"status": "ready", "service": "ai-interior-api"}
 ```
 
-- [ ] **Step 4: 增加 HTTP 成功/失败测试**
+- [x] **Step 4: 增加 HTTP 成功/失败测试**
 
 在 `apps/api/tests/test_health.py` 通过 `monkeypatch.setattr("app.main.check_readiness", ...)` 分别验证 `200 {"status":"ready"}` 与 `503 {"status":"not_ready"}`，并断言 `/openapi.json` 不包含 `/readyz`。
 
-- [ ] **Step 5: 运行受影响测试和 ruff**
+- [x] **Step 5: 运行受影响测试和 ruff**
 
 Run: `cd apps/api && uv run pytest tests/test_health.py tests/core/test_readiness.py -q && uv run ruff check app/core/readiness.py app/main.py tests/test_health.py tests/core/test_readiness.py`
 
 Expected: 所有测试 PASS，ruff 无错误。
 
-- [ ] **Step 6: 提交 Task 1**
+- [x] **Step 6: 提交 Task 1**
 
 ```bash
 git add apps/api/app/core/readiness.py apps/api/app/main.py apps/api/tests/core/test_readiness.py apps/api/tests/test_health.py
@@ -186,7 +186,7 @@ git commit -m "Add API readiness probe"
 
 ### Task 2: 使用 S3 凭据读取私有对象
 
-状态: 未开始
+状态: 已完成
 
 **Files:**
 - Modify: `apps/api/app/core/storage.py`
@@ -195,7 +195,7 @@ git commit -m "Add API readiness probe"
 - Modify: `apps/api/tests/core/test_storage.py`
 - Create: `apps/api/tests/api/test_storage_proxy.py`
 
-- [ ] **Step 1: 为 S3 私有读取编写失败测试**
+- [x] **Step 1: 为 S3 私有读取编写失败测试**
 
 在 `FakeS3Client` 增加 `get_object` 记录，并增加测试：
 
@@ -245,13 +245,13 @@ def test_s3_storage_opens_private_object_with_credentials() -> None:
     assert b"".join(opened.body.iter_chunks()) == b"private-image"
 ```
 
-- [ ] **Step 2: 运行测试并确认失败**
+- [x] **Step 2: 运行测试并确认失败**
 
 Run: `cd apps/api && uv run pytest tests/core/test_storage.py::test_s3_storage_opens_private_object_with_credentials -q`
 
 Expected: FAIL，提示 `S3Storage` 没有 `open_object`。
 
-- [ ] **Step 3: 增加统一读取契约**
+- [x] **Step 3: 增加统一读取契约**
 
 在 `apps/api/app/core/storage.py` 增加：
 
@@ -288,7 +288,7 @@ def open_object(self, path: str) -> StorageDownload:
     )
 ```
 
-- [ ] **Step 4: 将存储代理改为服务端带凭据读取**
+- [x] **Step 4: 将存储代理改为服务端带凭据读取**
 
 在 `apps/api/app/main.py` 删除匿名 MinIO URL 拼接和 `httpx.Client`，改为：
 
@@ -311,7 +311,7 @@ def stream_body():
 
 同时在 `storage.py` 定义 `StorageObjectNotFoundError`、`StorageBackendError`，在 `storage_s3.py` 捕获 `botocore.exceptions.ClientError`，将 `NoSuchKey`、`NoSuchBucket`、`404` 映射为前者，其他错误映射为后者。
 
-- [ ] **Step 5: 增加代理 200/404/502 测试**
+- [x] **Step 5: 增加代理 200/404/502 测试**
 
 `apps/api/tests/api/test_storage_proxy.py` 使用可注入的 fake storage，验证：
 
@@ -322,13 +322,13 @@ assert client.get("/storage/backend-error.webp").status_code == 502
 assert client.get("/storage/../secret").status_code == 404
 ```
 
-- [ ] **Step 6: 运行存储测试和 ruff**
+- [x] **Step 6: 运行存储测试和 ruff**
 
 Run: `cd apps/api && uv run pytest tests/core/test_storage.py tests/api/test_storage_proxy.py -q && uv run ruff check app/core/storage.py app/core/storage_s3.py app/main.py tests/core/test_storage.py tests/api/test_storage_proxy.py`
 
 Expected: 所有测试 PASS，代理不再发起匿名 HTTP 请求。
 
-- [ ] **Step 7: 提交 Task 2**
+- [x] **Step 7: 提交 Task 2**
 
 ```bash
 git add apps/api/app/core/storage.py apps/api/app/core/storage_s3.py apps/api/app/main.py apps/api/tests/core/test_storage.py apps/api/tests/api/test_storage_proxy.py
@@ -337,7 +337,7 @@ git commit -m "Proxy private storage objects with S3 credentials"
 
 ### Task 3: 建立生产 Compose 与显式 migration 生命周期
 
-状态: 未开始
+状态: 已完成
 
 **Files:**
 - Modify: `apps/api/entrypoint.sh`
@@ -346,7 +346,7 @@ git commit -m "Proxy private storage objects with S3 credentials"
 - Create: `infra/production/.release.env.example`
 - Create: `apps/api/tests/deployment/test_production_compose.py`
 
-- [ ] **Step 1: 编写生产工件结构测试**
+- [x] **Step 1: 编写生产工件结构测试**
 
 ```python
 # apps/api/tests/deployment/test_production_compose.py
@@ -372,13 +372,13 @@ def test_api_entrypoint_does_not_run_migrations() -> None:
     assert 'exec "$@"' in source
 ```
 
-- [ ] **Step 2: 运行测试并确认失败**
+- [x] **Step 2: 运行测试并确认失败**
 
 Run: `cd apps/api && uv run pytest tests/deployment/test_production_compose.py -q`
 
 Expected: FAIL，生产 Compose 尚不存在且 entrypoint 仍包含 Alembic。
 
-- [ ] **Step 3: 简化 API entrypoint**
+- [x] **Step 3: 简化 API entrypoint**
 
 ```sh
 #!/bin/sh
@@ -386,7 +386,7 @@ set -eu
 exec "$@"
 ```
 
-- [ ] **Step 4: 创建生产 Compose**
+- [x] **Step 4: 创建生产 Compose**
 
 Compose 必须包含 `postgres`、`redis`、`minio`、`migration`、`api`、`admin-web`、`celery-worker`、`celery-beat`；核心约束如下：
 
@@ -445,7 +445,7 @@ services:
 
 Worker 与 Beat 使用同一个 `API_IMAGE` 和 `api-runtime-env`，并依赖 PostgreSQL、Redis、migration；Admin 使用 `${ADMIN_WEB_IMAGE:?}` 并通过 `${ADMIN_HOST_PORT:-8080}` 绑定本机。PostgreSQL、Redis、MinIO 使用命名卷；MinIO 通过 `${MINIO_API_HOST_PORT:-9000}`、`${MINIO_CONSOLE_HOST_PORT:-9001}` 仅绑定 `127.0.0.1`，便于隔离验收项目改用独立端口。
 
-- [ ] **Step 5: 创建长期配置与 release 模板**
+- [x] **Step 5: 创建长期配置与 release 模板**
 
 `.env.production.example` 包含 `ENV_SCHEMA_VERSION=1`、数据库/Redis/MinIO、安全密钥、域名、CORS、COS 备份、`BACKUP_SOURCE_ID`，以及 `API_HOST_PORT`、`ADMIN_HOST_PORT`、`MINIO_API_HOST_PORT`、`MINIO_CONSOLE_HOST_PORT`；`.release.env.example` 只包含：
 
@@ -454,7 +454,7 @@ API_IMAGE=ghcr.io/example/wangjia-sh-api:0123456789abcdef
 ADMIN_WEB_IMAGE=ghcr.io/example/wangjia-sh-admin-web:0123456789abcdef
 ```
 
-- [ ] **Step 6: 验证 Compose 和测试**
+- [x] **Step 6: 验证 Compose 和测试**
 
 Run: `cd apps/api && uv run pytest tests/deployment/test_production_compose.py -q`
 
@@ -462,7 +462,7 @@ Run: `cd ../.. && docker compose --project-name wangjia-prod --file infra/produc
 
 Expected: pytest PASS，Compose config 退出码为 0。
 
-- [ ] **Step 7: 提交 Task 3**
+- [x] **Step 7: 提交 Task 3**
 
 ```bash
 git add apps/api/entrypoint.sh apps/api/tests/deployment/test_production_compose.py infra/production/docker-compose.yml infra/production/.env.production.example infra/production/.release.env.example
@@ -471,13 +471,13 @@ git commit -m "Add production Compose migration lifecycle"
 
 ### Task 4: 增加生产 Nginx 私有对象缓存
 
-状态: 未开始
+状态: 已完成
 
 **Files:**
 - Create: `infra/production/nginx/default.conf`
 - Extend: `apps/api/tests/deployment/test_production_compose.py`
 
-- [ ] **Step 1: 增加失败测试**
+- [x] **Step 1: 增加失败测试**
 
 ```python
 def test_nginx_proxies_admin_api_readiness_and_cached_storage() -> None:
@@ -490,13 +490,13 @@ def test_nginx_proxies_admin_api_readiness_and_cached_storage() -> None:
     assert "127.0.0.1:9000" not in source
 ```
 
-- [ ] **Step 2: 运行测试并确认失败**
+- [x] **Step 2: 运行测试并确认失败**
 
 Run: `cd apps/api && uv run pytest tests/deployment/test_production_compose.py::test_nginx_proxies_admin_api_readiness_and_cached_storage -q`
 
 Expected: FAIL，生产 Nginx 文件不存在。
 
-- [ ] **Step 3: 创建 Nginx 配置**
+- [x] **Step 3: 创建 Nginx 配置**
 
 文件顶部定义：
 
@@ -521,13 +521,13 @@ location /storage/ {
 
 删除 `/assets/` 对 MinIO 公共 Bucket 的直连。
 
-- [ ] **Step 4: 验证 Nginx 语法**
+- [x] **Step 4: 验证 Nginx 语法**
 
 Run: `docker run --rm -v "$PWD/infra/production/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro" nginx:alpine nginx -t`
 
 Expected: `syntax is ok` 和 `test is successful`。
 
-- [ ] **Step 5: 提交 Task 4**
+- [x] **Step 5: 提交 Task 4**
 
 ```bash
 git add infra/production/nginx/default.conf apps/api/tests/deployment/test_production_compose.py
@@ -536,13 +536,13 @@ git commit -m "Add production Nginx storage cache"
 
 ### Task 5: 实现生产环境模板校验
 
-状态: 未开始
+状态: 已完成
 
 **Files:**
 - Create: `infra/production/scripts/check-env.sh`
 - Create: `apps/api/tests/deployment/test_production_scripts.py`
 
-- [ ] **Step 1: 编写环境校验脚本测试**
+- [x] **Step 1: 编写环境校验脚本测试**
 
 测试通过 `subprocess.run` 创建临时 `.env.production`，覆盖：完整配置返回 0、缺少 `CONFIG_ENCRYPTION_KEY` 返回非 0、`ENV_SCHEMA_VERSION` 不一致返回非 0、旧变量仅输出警告。
 
@@ -556,13 +556,13 @@ assert result.returncode != 0
 assert "CONFIG_ENCRYPTION_KEY" in result.stderr
 ```
 
-- [ ] **Step 2: 运行测试并确认失败**
+- [x] **Step 2: 运行测试并确认失败**
 
 Run: `cd apps/api && uv run pytest tests/deployment/test_production_scripts.py -q`
 
 Expected: FAIL，脚本不存在。
 
-- [ ] **Step 3: 实现 check-env.sh**
+- [x] **Step 3: 实现 check-env.sh**
 
 脚本使用固定必填变量列表，不执行 `eval`，仅比较变量名与非空值，并拒绝 `CHANGE_ME`、`example`、空字符串等模板占位值：
 
@@ -581,7 +581,7 @@ required=(
 
 COS 备份变量属于正式生产 bootstrap 的必填项：宿主机账号、目录和基础软件可以在 COS 尚未就绪时通过 `prepare-host.sh` 提前准备，但 `bootstrap.sh` 在备份目标未配置时必须失败，不能把无异机备份的实例标记为生产就绪。
 
-- [ ] **Step 4: 运行脚本测试和语法检查**
+- [x] **Step 4: 运行脚本测试和语法检查**
 
 Run: `cd apps/api && uv run pytest tests/deployment/test_production_scripts.py -q`
 
@@ -589,7 +589,7 @@ Run: `bash -n infra/production/scripts/check-env.sh`
 
 Expected: 测试 PASS，语法检查退出码为 0。
 
-- [ ] **Step 5: 提交 Task 5**
+- [x] **Step 5: 提交 Task 5**
 
 ```bash
 git add infra/production/scripts/check-env.sh apps/api/tests/deployment/test_production_scripts.py
@@ -598,7 +598,7 @@ git commit -m "Validate production environment templates"
 
 ### Task 6: 实现候选发布、冒烟与回滚
 
-状态: 未开始
+状态: 已完成
 
 **Files:**
 - Create: `infra/production/scripts/prepare-host.sh`
@@ -608,7 +608,7 @@ git commit -m "Validate production environment templates"
 - Create: `infra/production/scripts/rollback.sh`
 - Modify: `apps/api/tests/deployment/test_production_scripts.py`
 
-- [ ] **Step 1: 编写发布状态机静态与行为测试**
+- [x] **Step 1: 编写发布状态机静态与行为测试**
 
 测试断言 deploy 脚本包含同目录临时文件、双 env 加载、显式 migration、冒烟后 `mv`、失败 trap 和 rollback；并用 fake `docker`/`curl` PATH 验证冒烟失败时当前 release 不被覆盖。
 
@@ -622,13 +622,13 @@ assert 'if [ "$application_switch_started" -eq 1 ]' in deploy_source
 
 同一测试文件还需断言 `prepare-host.sh` 使用 `useradd --create-home --shell /bin/bash wangjia-deploy`、锁定密码、加入 docker group，并为 `/opt/wangjia-sh`、`/var/lib/wangjia-backups` 设置 `wangjia-deploy` 所有权；出现 `nologin` 时测试失败。
 
-- [ ] **Step 2: 运行测试并确认失败**
+- [x] **Step 2: 运行测试并确认失败**
 
 Run: `cd apps/api && uv run pytest tests/deployment/test_production_scripts.py -q`
 
 Expected: FAIL，发布脚本不存在。
 
-- [ ] **Step 3: 实现 smoke-test.sh**
+- [x] **Step 3: 实现 smoke-test.sh**
 
 脚本依次检查 `/healthz`、`/readyz`、`/admin/`，再使用 `jq -n` 构造登录请求：
 
@@ -642,9 +642,9 @@ login_payload=$(jq -n \
    + if $tenant_id == "" then {} else {tenant_id:$tenant_id} end')
 ```
 
-从响应读取 `access_token`，调用 `/api/v1/identity/me` 与 `/api/v1/admin/dashboard/summary`，最后无论成功失败都调用 `/api/v1/auth/logout` 并清理临时响应文件。
+公开就绪端点允许在应用启动窗口内有限重试。从响应读取 `access_token` 后始终调用 `/api/v1/identity/me`；首次 `platform-admin-web` 管理员继续调用 `/api/v1/identity/me/sessions`，后续 `supply-web` 专用 smoke 用户调用 `/api/v1/admin/dashboard/summary`。最后无论成功失败都调用 `/api/v1/auth/logout` 并清理临时响应文件。
 
-- [ ] **Step 4: 实现 prepare-host.sh**
+- [x] **Step 4: 实现 prepare-host.sh**
 
 该脚本只允许 root 执行，并接收部署 SSH 公钥文件路径：
 
@@ -664,20 +664,20 @@ install -o wangjia-deploy -g wangjia-deploy -m 0600 "$1" \
 
 账号必须可通过 SSH 公钥登录，因此不能使用 `nologin` shell；密码保持锁定。脚本同时安装 Nginx 站点配置并以 root 执行 `nginx -t`/reload。部署账号不获得通用 sudo 权限，Docker group 权限视为高权限并仅用于 CI 部署。
 
-- [ ] **Step 5: 实现 bootstrap.sh**
+- [x] **Step 5: 实现 bootstrap.sh**
 
 bootstrap 必须由 `wangjia-deploy` 执行：检查账号、目录所有权、`docker`、Compose、`curl`、`jq`、`openssl`、Nginx 已通过 root 准备；校验 `/opt/wangjia-sh/.env.production` 与 `.release.env`；使用双 env 文件执行 `pull` 与 `up -d`；等待 `/healthz`、`/readyz`；最后将初始管理员变量映射为 `SMOKE_USERNAME`、`SMOKE_PASSWORD`、`SMOKE_CLIENT_ID=platform-admin-web` 调用 `smoke-test.sh`。脚本不得打印密钥，Certbot 首次签发由 runbook 显式执行。
 
-- [ ] **Step 6: 实现 deploy.sh**
+- [x] **Step 6: 实现 deploy.sh**
 
 `deploy.sh <owner> <git-sha>` 必须：
 
 1. 写 `.release.env.tmp` 并 `chmod 600`。
 2. 验证镜像值只包含同一 SHA。
-3. 当前 release 存在时复制为 `.release.previous.env`。
-4. 使用候选 env 拉取镜像。
-5. `up -d postgres redis minio`。
-6. `run --rm migration`。
+3. 使用候选 env 拉取镜像。
+4. `up -d postgres redis minio`。
+5. `run --rm migration`。
+6. migration 成功后、应用切换前，当前 release 存在时复制为 `.release.previous.env`。
 7. `up -d --no-deps api admin-web celery-worker celery-beat`。
 8. 执行 smoke。
 9. 成功后 `mv "$CANDIDATE" "$CURRENT"`。
@@ -704,11 +704,11 @@ application_switch_started=1
 
 `application_switch_started=1` 必须在应用 `up -d` 命令之前设置，以覆盖只更新部分容器便失败的情况。migration 成功但尚未切换应用时继续运行旧容器，依赖 expand/contract 保证旧代码与新 schema 兼容。
 
-- [ ] **Step 7: 实现 rollback.sh**
+- [x] **Step 7: 实现 rollback.sh**
 
 脚本只加载 `.env.production` 与 `.release.previous.env`，恢复 API、Admin、Worker、Beat；不得执行 Alembic downgrade，不重建 PostgreSQL/Redis/MinIO 卷。旧 schema 不兼容时输出明确错误并退出，要求人工处置。
 
-- [ ] **Step 8: 运行测试与语法检查**
+- [x] **Step 8: 运行测试与语法检查**
 
 Run: `cd apps/api && uv run pytest tests/deployment/test_production_scripts.py -q`
 
@@ -716,7 +716,7 @@ Run: `bash -n infra/production/scripts/prepare-host.sh infra/production/scripts/
 
 Expected: 测试 PASS，语法检查退出码为 0。
 
-- [ ] **Step 9: 提交 Task 6**
+- [x] **Step 9: 提交 Task 6**
 
 ```bash
 git add infra/production/scripts/prepare-host.sh infra/production/scripts/bootstrap.sh infra/production/scripts/smoke-test.sh infra/production/scripts/deploy.sh infra/production/scripts/rollback.sh apps/api/tests/deployment/test_production_scripts.py
@@ -725,7 +725,7 @@ git commit -m "Add immutable production release workflow"
 
 ### Task 7: 实现 PostgreSQL/MinIO 异机备份与恢复
 
-状态: 未开始
+状态: 已完成
 
 **Files:**
 - Create: `infra/production/scripts/backup.sh`
@@ -735,17 +735,17 @@ git commit -m "Add immutable production release workflow"
 - Modify: `infra/production/scripts/prepare-host.sh`
 - Modify: `apps/api/tests/deployment/test_production_scripts.py`
 
-- [ ] **Step 1: 编写备份/恢复脚本契约测试**
+- [x] **Step 1: 编写备份/恢复脚本契约测试**
 
 测试断言：备份使用 `pg_dump --format=custom`、COS 目标包含 `BACKUP_SOURCE_ID`、MinIO 使用 `mc mirror`、恢复使用 `pg_restore`、脚本启用 `set -euo pipefail` 且不输出 SecretKey。
 
-- [ ] **Step 2: 运行测试并确认失败**
+- [x] **Step 2: 运行测试并确认失败**
 
 Run: `cd apps/api && uv run pytest tests/deployment/test_production_scripts.py -q`
 
 Expected: FAIL，备份/恢复工件不存在。
 
-- [ ] **Step 3: 实现 backup.sh**
+- [x] **Step 3: 实现 backup.sh**
 
 脚本加载 `.env.production`，在权限为 `700` 的 `/var/lib/wangjia-backups` 创建时间戳目录，执行：
 
@@ -774,11 +774,11 @@ mc mirror --overwrite \
 
 `local` alias 指向 Compose 内的 `http://minio:9000`。所有临时 mc 配置目录在 `trap` 中删除，命令日志不得启用 `set -x`。
 
-- [ ] **Step 4: 实现 restore.sh**
+- [x] **Step 4: 实现 restore.sh**
 
 `restore.sh --source <dump-file-or-cos-key> --project <restore-project> --confirm-empty` 必须要求目标项目名不能为 `wangjia-prod`，确认目标卷为空，创建新的 PostgreSQL 与 MinIO 卷，执行 `pg_restore --clean --if-exists --no-owner`，恢复 MinIO 对象，再运行 migration、启动应用和 smoke。默认拒绝覆盖任何非空卷；生产原地恢复必须使用独立人工处置流程，不由该脚本开放快捷开关。
 
-- [ ] **Step 5: 创建 systemd service/timer**
+- [x] **Step 5: 创建 systemd service/timer**
 
 ```ini
 # wangjia-backup.service
@@ -806,7 +806,7 @@ WantedBy=timers.target
 
 在仅允许 root 执行的 `prepare-host.sh` 中将两个 unit 安装到 `/etc/systemd/system/`，执行 `systemctl daemon-reload` 和 `systemctl enable --now wangjia-backup.timer`；失败时不得忽略错误。service 使用已经创建且拥有部署目录、备份目录和 Docker group 权限的 `wangjia-deploy`。
 
-- [ ] **Step 6: 运行测试和语法检查**
+- [x] **Step 6: 运行测试和语法检查**
 
 Run: `cd apps/api && uv run pytest tests/deployment/test_production_scripts.py -q`
 
@@ -814,7 +814,7 @@ Run: `bash -n infra/production/scripts/backup.sh infra/production/scripts/restor
 
 Expected: 测试 PASS，脚本语法正确。
 
-- [ ] **Step 7: 提交 Task 7**
+- [x] **Step 7: 提交 Task 7**
 
 ```bash
 git add infra/production/scripts/backup.sh infra/production/scripts/restore.sh infra/production/scripts/prepare-host.sh infra/production/systemd apps/api/tests/deployment/test_production_scripts.py
@@ -823,13 +823,13 @@ git commit -m "Add offsite backup and restore tooling"
 
 ### Task 8: 重构 GitHub Actions 生产流水线
 
-状态: 未开始
+状态: 已完成
 
 **Files:**
 - Modify: `.github/workflows/deploy.yml`
 - Create: `apps/api/tests/deployment/test_deploy_workflow.py`
 
-- [ ] **Step 1: 编写 workflow 失败测试**
+- [x] **Step 1: 编写 workflow 失败测试**
 
 ```python
 def test_deploy_workflow_verifies_builds_packages_and_deploys_sha_images() -> None:
@@ -847,13 +847,13 @@ def test_deploy_workflow_verifies_builds_packages_and_deploys_sha_images() -> No
     assert "smoke is executed inside deploy.sh" in source
 ```
 
-- [ ] **Step 2: 运行测试并确认失败**
+- [x] **Step 2: 运行测试并确认失败**
 
 Run: `cd apps/api && uv run pytest tests/deployment/test_deploy_workflow.py -q`
 
 Expected: FAIL，当前 workflow 仍含 `git pull` 和 `latest`。
 
-- [ ] **Step 3: 拆分 verify/build/package/deploy jobs**
+- [x] **Step 3: 拆分 verify/build/package/deploy jobs**
 
 `verify` 执行：
 
@@ -904,7 +904,7 @@ cd /opt/wangjia-sh
 
 设计中的 smoke 逻辑阶段由 `deploy.sh` 在候选镜像切换后、`.release.env.tmp` 提交前内部执行，以保持发布原子性；workflow 必须用注释说明这一点，避免维护者误认为 smoke 阶段遗漏。
 
-- [ ] **Step 4: 验证 workflow 结构**
+- [x] **Step 4: 验证 workflow 结构**
 
 Run: `cd apps/api && uv run pytest tests/deployment/test_deploy_workflow.py -q`
 
@@ -912,7 +912,7 @@ Run: `rg -n "git pull|:latest" .github/workflows/deploy.yml`
 
 Expected: pytest PASS；`rg` 无输出。
 
-- [ ] **Step 5: 提交 Task 8**
+- [x] **Step 5: 提交 Task 8**
 
 ```bash
 git add .github/workflows/deploy.yml apps/api/tests/deployment/test_deploy_workflow.py
@@ -921,14 +921,15 @@ git commit -m "Build and deploy immutable production images"
 
 ### Task 9: 编写部署、发布、回滚与恢复手册
 
-状态: 未开始
+状态: 已完成
 
 **Files:**
-- Create: `docs/runbooks/production-bootstrap.md`
-- Create: `docs/runbooks/production-release.md`
-- Create: `docs/runbooks/production-backup-restore.md`
-- Create: `docs/runbooks/production-monitoring-security.md`
+- Create: `docs/runbooks/tencent-lighthouse-production-deployment.md`
 - Create: `docs/runbooks/production-a-to-b-migration.md`
+- Delete: `docs/runbooks/production-bootstrap.md`
+- Delete: `docs/runbooks/production-release.md`
+- Delete: `docs/runbooks/production-backup-restore.md`
+- Delete: `docs/runbooks/production-monitoring-security.md`
 - Modify: `README.md`
 - Delete: `infra/docker/docker-compose.prod.yml`
 - Delete: `infra/docker/.env.production.example`
@@ -936,37 +937,37 @@ git commit -m "Build and deploy immutable production images"
 - Delete: `scripts/deploy.sh`
 - Delete: `scripts/init-minio.sh`
 
-- [ ] **Step 1: 删除旧生产入口**
+- [x] **Step 1: 删除旧生产入口**
 
 当前服务器全新且旧生产入口尚无外部消费者，因此删除旧 Compose、旧 env 模板、旧 Nginx、旧部署脚本和公共 MinIO 初始化脚本；本地 `infra/docker/docker-compose.local.yml` 与 `scripts/start-local.sh` 保持不变。删除前后用 `rg` 确认所有活跃 workflow、README 和 runbook 均改用 `infra/production/`。
 
-- [ ] **Step 2: 编写首次部署手册**
+- [x] **Step 2: 编写顺序式首次部署手册**
 
 必须列出腾讯云防火墙、域名、备案、COS/CAM、GitHub Secrets、部署用户、Docker/Nginx/Certbot、GHCR 登录、真实 env 创建、bootstrap、证书签发、初始管理员冒烟和 smoke 用户创建的确切顺序与命令。
 
-- [ ] **Step 3: 编写日常发布与回滚手册**
+- [x] **Step 3: 在统一手册中编写日常发布与回滚章节**
 
 说明 GitHub Actions 自动路径、手动重跑、`.release.env`/candidate/previous 状态、冒烟失败、schema 不兼容时禁止自动回滚，以及如何查看 Compose/Nginx/Worker 日志。
 
-- [ ] **Step 4: 编写备份恢复手册**
+- [x] **Step 4: 在统一手册中编写备份恢复章节**
 
 说明 6 小时 RPO、COS 命名、timer 检查、手动备份、全新卷恢复、每月演练、密钥独立保管和恢复验收。
 
-- [ ] **Step 5: 编写监控与安全手册**
+- [x] **Step 5: 在统一手册中编写监控与安全章节**
 
 逐项写明腾讯云告警配置：磁盘 70%/85%、内存连续 5 分钟 85%、外部 `/healthz`/`readyz` 连续 3 次失败、证书不足 20 天、备份 timer 失败；同时列出仅开放 `22/80/443`、SSH 密钥登录、22 端口来源限制、Docker/Nginx 月度安全更新和日志脱敏检查。
 
-- [ ] **Step 6: 编写 A→B 演进手册**
+- [x] **Step 6: 编写 A→B 演进手册**
 
 说明轻量服务器通过云联网连接托管数据库的限制、迁移到 CVM 的推荐路径、PostgreSQL dump/restore、Redis 队列排空、MinIO→COS 同步和域名切换。
 
-- [ ] **Step 7: 更新 README 文档入口并检查链接**
+- [x] **Step 7: 更新 README 文档入口并检查链接**
 
 Run: `rg -n "infra/docker/docker-compose.prod.yml|scripts/deploy.sh" README.md docs .github infra scripts`
 
 Expected: 所有活文档和 workflow 均指向新生产入口；历史文档若保留旧路径，明确标记为历史。
 
-- [ ] **Step 8: 提交 Task 9**
+- [x] **Step 8: 提交 Task 9**
 
 ```bash
 git add README.md docs/runbooks infra/docker infra/nginx scripts
@@ -975,12 +976,12 @@ git commit -m "Document production deployment operations"
 
 ### Task 10: 完成全量验证与计划状态更新
 
-状态: 未开始
+状态: 进行中
 
 **Files:**
 - Modify: `docs/superpowers/plans/2026-07-02-task-deploy-001-lighthouse-production-deployment-implementation-plan.md`
 
-- [ ] **Step 1: 运行后端全量验证**
+- [x] **Step 1: 运行后端全量验证**
 
 Run: `cd apps/api && uv run pytest tests`
 
@@ -990,13 +991,13 @@ Run: `cd apps/api && uv run ruff check app tests`
 
 Expected: 无错误。
 
-- [ ] **Step 2: 运行前端与契约验证**
+- [x] **Step 2: 运行前端与契约验证**
 
 Run: `npm run typecheck:admin && npm run typecheck:wechat && npm run check:openapi-drift`
 
 Expected: 全部退出码为 0。
 
-- [ ] **Step 3: 验证生产工件**
+- [x] **Step 3: 验证生产工件**
 
 Run: `bash -n infra/production/scripts/*.sh`
 
@@ -1006,7 +1007,7 @@ Run: `docker run --rm -v "$PWD/infra/production/nginx/default.conf:/etc/nginx/co
 
 Expected: 脚本、Compose、Nginx 全部验证成功。
 
-- [ ] **Step 4: 执行隔离的首次启动验收**
+- [x] **Step 4: 执行隔离的首次启动验收**
 
 先构建本地验收镜像并创建仅位于 `/tmp` 的 release 文件：
 
@@ -1027,7 +1028,12 @@ docker compose \
   --env-file infra/production/.env.production.example \
   --env-file /tmp/wangjia-release-acceptance.env \
   up -d
-docker compose --project-name wangjia-prod-acceptance --file infra/production/docker-compose.yml ps
+docker compose \
+  --project-name wangjia-prod-acceptance \
+  --file infra/production/docker-compose.yml \
+  --env-file infra/production/.env.production.example \
+  --env-file /tmp/wangjia-release-acceptance.env \
+  ps -a
 ```
 
 Expected: migration 状态为成功退出，API、Worker、Beat 与 Admin 均运行且健康；`apps/api/tests/deployment/test_production_compose.py` 已覆盖 migration 失败时依赖服务不启动所需的 Compose 条件。
@@ -1048,7 +1054,7 @@ docker compose \
 rm -f /tmp/wangjia-release-acceptance.env
 ```
 
-- [ ] **Step 5: 执行发布/回滚演练**
+- [x] **Step 5: 执行发布/回滚演练**
 
 Run: `cd apps/api && uv run pytest tests/deployment/test_production_scripts.py -q`
 
@@ -1068,6 +1074,25 @@ cd /opt/wangjia-sh
 ```
 
 Expected: `wangjia-restore-drill` 使用独立卷启动，唯一数据库记录与对象均存在，`smoke-test.sh` 通过；演练完成后删除 restore-drill 项目和测试卷，不删除 COS 备份。
+
+**验证记录（2026-07-02）:**
+
+- Step 1–3 已完成：后端 `695 passed`、ruff 通过；管理端/小程序 typecheck 与 OpenAPI drift 通过；全部 Bash 脚本、Compose config、Nginx `-t` 通过。
+- Step 4 阻塞：本机 Docker Hub/CloudFront 连续返回 EOF，`python:3.12-slim` 基础镜像无法拉取，因此隔离验收镜像和 Compose 首次启动未完成。期间已修正 API Dockerfile 的根目录 build context 与容器内 `curl` 依赖。
+- Step 5 的自动化部分已完成：`test_production_scripts.py` 共 10 个用例通过，覆盖成功发布、环境版本阻断、migration 失败不回滚、smoke 失败回滚与 previous release；依赖 Step 4 的隔离项目实机演练未执行，因此本步骤保持未勾选。
+- Step 6 需要真实测试服务器、COS Bucket/CAM 凭据和可恢复测试数据，当前工作区不具备这些外部资源，未执行。
+- 因 Step 4–6 尚未全部通过，Step 7 不更新总状态，Task 10 保持阻塞，计划总状态保持进行中。
+
+**验证记录（2026-07-03）:**
+
+- Step 4 原 Docker Hub EOF 阻塞已解除，API 与 Admin 验收镜像均构建成功；同时移除了只适用于腾讯云内网的 APT/PyPI 强制镜像源。
+- 隔离项目 `wangjia-prod-acceptance` 启动成功：migration `Exited (0)`，API/Admin/PostgreSQL/Redis/MinIO 均为 healthy，Worker 与 Beat 正常运行；`/healthz`、`/readyz`、`/admin/` 均返回成功。
+- 验收发现 Admin 容器的 `localhost` 健康检查优先连接 IPv6 而失败，已改为 `127.0.0.1` 并增加回归测试；修正后容器为 healthy。
+- 验收结束后已删除隔离容器、网络、专用测试卷与 `/tmp` release 文件。
+- Step 5 已完成：使用本地临时 Registry 和独立 Compose project，真实执行 `1111111 → 2222222` 发布、`3333333` 不存在镜像失败路径及 `2222222 → 1111111` 回滚；两个版本使用不同镜像摘要，回滚前后容器镜像 ID 确实发生切换，全部冒烟通过。
+- 演练发现并修复三项问题：冒烟检查缺少启动重试、首次平台管理员错误访问租户 Dashboard、预切换失败会提前覆盖 `.release.previous.env`。`test_production_scripts.py` 与 `test_production_compose.py` 共 15 个用例通过，ruff、Bash 语法、Compose config 与 `git diff --check` 通过。
+- Step 5 验收结束后已再次删除隔离容器、网络、专用测试卷、本地 Registry 与 `/tmp` 文件。Step 6 的真实 COS 恢复演练仍待执行，因此 Task 10 与计划总状态保持进行中。
+- 为便于首次部署逐步执行，原四份生产专题 runbook 已合并为 `docs/runbooks/tencent-lighthouse-production-deployment.md`，并按腾讯云资源、首次启动、HTTPS、自动发布、备份恢复、回滚监控的顺序提供命令与成功标准。
 
 - [ ] **Step 7: 更新计划真实状态**
 
