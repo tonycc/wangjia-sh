@@ -313,7 +313,7 @@ cd /opt/wangjia-sh
 ./scripts/bootstrap.sh
 ```
 
-bootstrap 会依次拉取镜像、启动 PostgreSQL/Redis/MinIO、执行 migration、启动 API/Admin/Worker/Beat，并使用初始平台管理员执行认证冒烟。
+bootstrap 会依次拉取镜像、启动 PostgreSQL/Redis/MinIO、通过一次性 `minio-init` 创建私有业务 Bucket、执行 migration、启动 API/Admin/Worker/Beat，并使用初始平台管理员执行认证冒烟。
 
 检查容器与端点：
 
@@ -410,7 +410,7 @@ COS 中应出现：
 <BACKUP_SOURCE_ID>/minio/<OBJECT_KEY>
 ```
 
-当前策略每 6 小时执行 custom-format `pg_dump` 和 MinIO `mc mirror`，目标 RPO 为 6 小时。
+当前策略每 6 小时执行 custom-format `pg_dump` 和 MinIO `mc mirror`，目标 RPO 为 6 小时。备份脚本会幂等确认 `OBJECT_STORAGE_BUCKET` 存在，因此首次空桶也可以完成备份。
 
 成功标准：命令输出 `Backup uploaded for ...`，COS 中同时存在 PostgreSQL dump 和 MinIO 对象前缀。
 

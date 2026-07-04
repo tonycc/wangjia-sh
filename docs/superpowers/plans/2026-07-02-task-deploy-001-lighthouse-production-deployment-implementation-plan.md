@@ -445,6 +445,8 @@ services:
 
 Worker 与 Beat 使用同一个 `API_IMAGE` 和 `api-runtime-env`，并依赖 PostgreSQL、Redis、migration；Admin 使用 `${ADMIN_WEB_IMAGE:?}` 并通过 `${ADMIN_HOST_PORT:-8080}` 绑定本机。PostgreSQL、Redis、MinIO 使用命名卷；MinIO 通过 `${MINIO_API_HOST_PORT:-9000}`、`${MINIO_CONSOLE_HOST_PORT:-9001}` 仅绑定 `127.0.0.1`，便于隔离验收项目改用独立端口。
 
+生产 Compose 同时包含一次性 `minio-init` 服务，等待 MinIO healthy 后以 `mc mb --ignore-existing` 幂等创建私有 `OBJECT_STORAGE_BUCKET`；API 与 Worker 依赖该服务成功退出，避免首次部署在 Bucket 尚不存在时接受对象写入。
+
 - [x] **Step 5: 创建长期配置与 release 模板**
 
 `.env.production.example` 包含 `ENV_SCHEMA_VERSION=1`、数据库/Redis/MinIO、安全密钥、域名、CORS、COS 备份、`BACKUP_SOURCE_ID`，以及 `API_HOST_PORT`、`ADMIN_HOST_PORT`、`MINIO_API_HOST_PORT`、`MINIO_CONSOLE_HOST_PORT`；`.release.env.example` 只包含：
@@ -1098,6 +1100,7 @@ Expected: `wangjia-restore-drill` 使用独立卷启动，唯一数据库记录�
 
 - Step 6 首次真实备份失败：新建 COS Bucket 拒绝 path-style 请求，旧脚本的 `mc alias` 未显式设置 `--path off`；同时 `mc` 容器以 root 写入配置挂载目录，导致 `wangjia-deploy` 无权执行 trap 清理。
 - 已在 `backup.sh` 与 `restore.sh` 中强制 COS virtual-hosted-style，并让 `mc` 容器使用调用者 UID/GID 和 `/tmp/.mc` 配置目录；部署脚本测试 12 个用例、ruff 与 Bash 语法检查通过。
+- 修复部署到服务器后，PostgreSQL dump 已成功上传 COS；随后发现生产 Compose 未创建配置中的 MinIO Bucket。已补充幂等 `minio-init` 服务，并在备份脚本中增加空桶创建兜底。
 - 服务器重新备份、独立恢复和数据验收尚未执行，因此 Step 6 保持未勾选，Task 10 与计划总状态保持进行中。
 
 - [ ] **Step 7: 更新计划真实状态**

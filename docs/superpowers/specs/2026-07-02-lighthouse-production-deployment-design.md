@@ -271,6 +271,8 @@ Alembic `upgrade head` 是幂等操作，首次部署或发布流程中因重建
 
 MinIO Bucket 不设置匿名公共读。现有 `/assets/` 直连 MinIO 和匿名 `/storage/` 上游请求需要调整：
 
+- 首次 Compose 启动必须通过幂等的一次性 `minio-init` 服务创建 `OBJECT_STORAGE_BUCKET`；API 与 Worker 在该服务成功退出后启动。
+
 - API 对象代理通过现有 S3/boto3 凭据读取对象。
 - Nginx `/storage/` 代理到 API，并启用受控缓存。
 - 对象公开 URL 使用稳定域名，不持久化 MinIO 容器地址或服务器私有 IP。

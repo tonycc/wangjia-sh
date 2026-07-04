@@ -58,6 +58,7 @@ docker run --rm --user "$(id -u):$(id -g)" \
     mc alias set cos "$COS_BACKUP_ENDPOINT" "$COS_BACKUP_SECRET_ID" "$COS_BACKUP_SECRET_KEY" --api S3v4 --path off
     mc alias set local http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" --api S3v4
     mc cp /backup/postgres.dump "cos/$COS_BACKUP_BUCKET/$BACKUP_SOURCE_ID/postgres/6hourly/$TIMESTAMP.dump"
+    mc mb --ignore-existing "local/$OBJECT_STORAGE_BUCKET"
     mc mirror --overwrite "local/$OBJECT_STORAGE_BUCKET" "cos/$COS_BACKUP_BUCKET/$BACKUP_SOURCE_ID/minio"
   '
 

@@ -391,6 +391,7 @@ def test_backup_restore_and_timer_preserve_offsite_recovery_contract() -> None:
     assert "pg_dump" in backup_source
     assert "--format=custom" in backup_source
     assert "BACKUP_SOURCE_ID" in backup_source
+    assert 'mc mb --ignore-existing "local/$OBJECT_STORAGE_BUCKET"' in backup_source
     assert "mc mirror" in backup_source
     assert "--path off" in backup_source
     assert '--user "$(id -u):$(id -g)"' in backup_source
