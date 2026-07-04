@@ -1101,7 +1101,7 @@ Expected: `wangjia-restore-drill` 使用独立卷启动，唯一数据库记录�
 - Step 6 首次真实备份失败：新建 COS Bucket 拒绝 path-style 请求，旧脚本的 `mc alias` 未显式设置 `--path off`；同时 `mc` 容器以 root 写入配置挂载目录，导致 `wangjia-deploy` 无权执行 trap 清理。
 - 已在 `backup.sh` 与 `restore.sh` 中强制 COS virtual-hosted-style，并让 `mc` 容器使用调用者 UID/GID 和 `/tmp/.mc` 配置目录；部署脚本测试 12 个用例、ruff 与 Bash 语法检查通过。
 - 修复部署到服务器后，PostgreSQL dump 已成功上传 COS；随后发现生产 Compose 未创建配置中的 MinIO Bucket。已补充幂等 `minio-init` 服务，并在备份脚本中增加空桶创建兜底。
-- 服务器重新备份、独立恢复和数据验收尚未执行，因此 Step 6 保持未勾选，Task 10 与计划总状态保持进行中。
+- 服务器于 `20260704T051745Z` 重新备份成功：PostgreSQL dump 已上传 COS，空 MinIO Bucket 的 mirror 正常完成。独立恢复和标记数据验收尚未执行，因此 Step 6 保持未勾选，Task 10 与计划总状态保持进行中。
 
 - [ ] **Step 7: 更新计划真实状态**
 
