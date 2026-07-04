@@ -14,7 +14,7 @@
 
 任务名称: 轻量应用服务器规范化生产部署
 
-状态: 进行中
+状态: 已完成
 
 任务级实施计划: 当前文档
 
@@ -978,7 +978,7 @@ git commit -m "Document production deployment operations"
 
 ### Task 10: 完成全量验证与计划状态更新
 
-状态: 进行中
+状态: 已完成
 
 **Files:**
 - Modify: `docs/superpowers/plans/2026-07-02-task-deploy-001-lighthouse-production-deployment-implementation-plan.md`
@@ -1062,7 +1062,7 @@ Run: `cd apps/api && uv run pytest tests/deployment/test_production_scripts.py -
 
 Expected: 成功发布、冒烟失败保持当前 release、环境版本不匹配阻断、migration 失败阻断和 previous release 回滚用例全部 PASS。在隔离验收项目中再执行一次 `deploy.sh` 成功路径，并用不存在的候选镜像标签执行失败路径，确认 `.release.env` 只在成功冒烟后变化。记录结果摘要，不提交运行日志。
 
-- [ ] **Step 6: 执行备份/恢复演练**
+- [x] **Step 6: 执行备份/恢复演练**
 
 在测试服务器写入一条带唯一标识的数据库记录和对象，执行：
 
@@ -1117,13 +1117,16 @@ Expected: `wangjia-restore-drill` 使用独立卷启动，唯一数据库记录�
 - 该失败暴露 `deploy.sh` 与 `restore.sh` 的 smoke 地址不一致：恢复脚本显式使用 API/Admin 内部端口，发布脚本未读取 `.env.production` 中的 `API_HOST_PORT` 与 `ADMIN_HOST_PORT`。需修复后再次发布。
 - 已修复 `deploy.sh`：从 `.env.production` 读取 API/Admin 宿主机端口并为 smoke 显式设置内部地址，同时保留调用方覆盖能力；回归测试准确复现无端口请求后转绿。另将 `prepare-host.sh` 的锁定账号改为 OpenSSH 可接受的不可匹配 `NP` 密码字段，避免重跑脚本再次破坏公钥部署。
 - 上述修复完成后生产部署相关测试 `16 passed`，ruff、Bash 语法和 `git diff --check` 通过；待推送并重新执行真实发布。
-- Worker 修复、重新部署、验收和演练环境清理尚未完成，因此 Step 6 保持未勾选，Task 10 与计划总状态保持进行中。
+- 修复推送为 `f69a04dcb0596cd349df21e117297ce12711bcac` 后，GitHub Actions Run `28703531130` 的 verify、build、package、deploy 全部成功，生产 smoke 通过，`.release.env` 和生产 Worker 均使用该 Git SHA 镜像。
+- 生产 Worker 的注册任务检查返回 `app.workers.tasks.expire_stale_render_jobs`、`app.workers.tasks.process_render_job` 与 `quantity.export`；恢复项目更新到同一镜像后，无副作用任务 `quantity.export[0f4a5b0c-719d-47b5-9506-c92cbc6adf70]` 成功完成。
+- 演练清理已完成：生产数据库标记删除 `1` 行且复查计数为 `0`，生产 MinIO 标记对象已删除，`wangjia-restore-drill` 的容器、网络和 PostgreSQL/Redis/MinIO 测试卷均无残留；COS 中 `20260704T084929Z` 恢复来源备份保留。
+- Step 1–6 均已通过，Task 10 与计划总状态更新为已完成。
 
-- [ ] **Step 7: 更新计划真实状态**
+- [x] **Step 7: 更新计划真实状态**
 
 只有上述验证全部通过后，将本计划总状态与 Task 1–10 状态更新为 `已完成`，将每个已执行步骤从 `- [ ]` 改为 `- [x]`。任何未执行或失败步骤保持未勾选，并在计划和交付说明记录阻塞原因。
 
-- [ ] **Step 8: 提交最终状态与必要修正**
+- [x] **Step 8: 提交最终状态与必要修正**
 
 ```bash
 git add docs/superpowers/plans/2026-07-02-task-deploy-001-lighthouse-production-deployment-implementation-plan.md
