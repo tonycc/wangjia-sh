@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.core.logging import log_event
 from app.core.runtime_config import get_effective_config
+from app.core.security import get_current_user_id
 from app.core.storage import build_storage
 from app.core.tenancy import TenantContext, get_default_tenant_context
 from app.db import models as db_models
@@ -113,7 +114,13 @@ def create_floorplan_snapshot(
     plan_id: str,
     service: Annotated[FloorPlanService, Depends(get_floorplan_service)],
     body: CreateSnapshotRequest | None = None,
+    current_user_id: Annotated[str, Depends(get_current_user_id)] = "",
 ) -> CreateSnapshotResponse:
+    log_event(
+        "floorplan.snapshot.requested",
+        plan_id=plan_id,
+        user_id=current_user_id,
+    )
     try:
         return service.create_snapshots(plan_id, plan_metadata=body)
     except FloorPlanNotFoundError as error:
@@ -131,7 +138,13 @@ def generate_colored_preview(
     settings: Annotated[Settings, Depends(get_settings)],
     db_session: Annotated[Session, Depends(get_db_session)],
     tenant_context: Annotated[TenantContext, Depends(get_default_tenant_context)],
+    current_user_id: Annotated[str, Depends(get_current_user_id)] = "",
 ) -> ColoredPreviewResponse:
+    log_event(
+        "floorplan.colored_preview.requested",
+        plan_id=plan_id,
+        user_id=current_user_id,
+    )
     seed_default_style_templates(db_session)
     style = db_session.get(db_models.StyleTemplate, request.style_template_id)
     style_name = style.name if style else "现代简约"

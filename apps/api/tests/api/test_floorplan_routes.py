@@ -6,9 +6,14 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.core.security import create_session_token
 from app.db.base import Base
 from app.db.session import get_db_session
 from app.main import app
+
+
+def consumer_auth_headers() -> dict[str, str]:
+    return {"Authorization": f"Bearer {create_session_token('floorplan-route-user')}"}
 
 
 @pytest.fixture
@@ -49,8 +54,17 @@ def test_search_floorplans_route_returns_stable_mock_results(client: TestClient)
     ]
 
 
-def test_create_floorplan_snapshot_route_returns_snapshots(client: TestClient) -> None:
+def test_create_floorplan_snapshot_route_requires_auth(client: TestClient) -> None:
     response = client.post("/api/v1/floorplans/kjl-sz-sunshine-a2/snapshots")
+
+    assert response.status_code == 401
+
+
+def test_create_floorplan_snapshot_route_returns_snapshots(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/floorplans/kjl-sz-sunshine-a2/snapshots",
+        headers=consumer_auth_headers(),
+    )
 
     assert response.status_code == 200
     payload = response.json()
@@ -65,7 +79,10 @@ def test_create_floorplan_snapshot_route_returns_snapshots(client: TestClient) -
 def test_create_floorplan_snapshot_route_returns_404_for_unknown_plan(
     client: TestClient,
 ) -> None:
-    response = client.post("/api/v1/floorplans/not-found/snapshots")
+    response = client.post(
+        "/api/v1/floorplans/not-found/snapshots",
+        headers=consumer_auth_headers(),
+    )
 
     assert response.status_code == 404
 

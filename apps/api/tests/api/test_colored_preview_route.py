@@ -8,11 +8,16 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core import secret_crypto
+from app.core.security import create_session_token
 from app.core.tenancy import TenantContext, get_default_tenant_context
 from app.db.base import Base
 from app.db.session import get_db_session
 from app.domains.ai_models.models import AiModelConfig
 from app.main import app
+
+
+def consumer_auth_headers() -> dict[str, str]:
+    return {"Authorization": f"Bearer {create_session_token('colored-preview-user')}"}
 
 
 @dataclass
@@ -121,12 +126,19 @@ def test_colored_preview_route_returns_payload(
     monkeypatch.setattr(fp_router, "build_ai_renderer_from_model", lambda entity: object())
 
     client = TestClient(app)
+    unauthorized = client.post(
+        "/api/v1/floorplans/p1/colored-preview",
+        json={"style_template_id": "missing-id", "room_name_overrides": []},
+    )
+    assert unauthorized.status_code == 401
+
     response = client.post(
         "/api/v1/floorplans/p1/colored-preview",
         json={
             "style_template_id": "missing-id",
             "room_name_overrides": [{"room_id": "843", "name": "次卧"}],
         },
+        headers=consumer_auth_headers(),
     )
 
     assert response.status_code == 200
@@ -168,6 +180,7 @@ def test_colored_preview_uses_subject_tenant_default_ai_model(
     response = client.post(
         "/api/v1/floorplans/p1/colored-preview",
         json={"style_template_id": "missing-id", "room_name_overrides": []},
+        headers=consumer_auth_headers(),
     )
 
     assert response.status_code == 200
@@ -186,6 +199,7 @@ def test_colored_preview_returns_503_without_default_ai_model(
     response = client.post(
         "/api/v1/floorplans/p1/colored-preview",
         json={"style_template_id": "missing-id", "room_name_overrides": []},
+        headers=consumer_auth_headers(),
     )
 
     assert response.status_code == 503

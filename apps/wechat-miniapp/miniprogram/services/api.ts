@@ -100,6 +100,9 @@ function writeStorage<TValue>(key: string, value: TValue): void {
 
 export function saveSelectedPlan(plan: FloorPlanSearchResult): void {
   writeStorage(MINIAPP_STORAGE_KEYS.selectedPlan, plan);
+  // 换户型后清空下游流程残留，避免旧流程的空间命名/风格模板污染新流程
+  wx.removeStorageSync(MINIAPP_STORAGE_KEYS.selectedRoomNameOverrides);
+  wx.removeStorageSync(MINIAPP_STORAGE_KEYS.selectedStyleTemplate);
 }
 
 export function getSelectedPlan(): FloorPlanSearchResult | null {
@@ -319,6 +322,7 @@ export function createFloorplanSnapshot(
   },
 ): Promise<CreateFloorplanSnapshotResponse> {
   return request<CreateFloorplanSnapshotResponse>({
+    auth: true,
     method: "POST",
     path: `/api/v1/floorplans/${encodeURIComponent(planId)}/snapshots`,
     body: metadata ?? {},
@@ -348,6 +352,7 @@ export function generateColoredPreview(
   roomNameOverrides: SelectedRoomNameOverride[],
 ): Promise<ColoredPreviewResponse> {
   return request<ColoredPreviewResponse>({
+    auth: true,
     method: "POST",
     path: `/api/v1/floorplans/${encodeURIComponent(planId)}/colored-preview`,
     body: { style_template_id: styleTemplateId, room_name_overrides: roomNameOverrides },
