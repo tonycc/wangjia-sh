@@ -1104,7 +1104,12 @@ Expected: `wangjia-restore-drill` 使用独立卷启动，唯一数据库记录�
 - 服务器于 `20260704T051745Z` 重新备份成功：PostgreSQL dump 已上传 COS，空 MinIO Bucket 的 mirror 正常完成。
 - 已创建数据库与 MinIO 验收标记 `restore_drill_20260704T071005Z`。随后备份的 PostgreSQL dump 上传成功，但 MinIO mirror 因 CAM 缺少 COS 列表权限返回 `Access Denied`，该次备份不计为通过。
 - 已为 backup/restore 增加显式 COS 列表权限预检，避免 `mc mirror` 输出错误后仍产生假成功；待补齐 `cos:GetBucket` 等最小权限后重新执行标记备份。
-- 独立恢复和标记数据验收尚未执行，因此 Step 6 保持未勾选，Task 10 与计划总状态保持进行中。
+- CAM 最小权限补齐后，服务器于 `20260704T084929Z` 完成有效标记备份：PostgreSQL dump 上传成功，MinIO 验收对象 `restore_drill_20260704T071005Z.txt` 完整传输 `31 B`，全程未再出现 `Access Denied`。该备份可作为独立恢复演练来源。
+- 已使用上述备份执行独立项目 `wangjia-restore-drill` 的恢复脚本，服务器端执行成功；恢复 MinIO 中的对象标记已验收，`mc stat` 显示对象大小为 `31 B`，`mc cat` 返回完整标记 `restore_drill_20260704T071005Z`。
+- 恢复数据库中的标记已验收，查询返回唯一一行，`key` 与 `value_json.marker` 均为 `restore_drill_20260704T071005Z`。
+- Worker 验收发现真实任务注册缺陷：Worker 收到 Beat 投递的 `app.workers.tasks.expire_stale_render_jobs` 和验收任务 `celery.ping` 时均报告 `Received unregistered task` 并丢弃消息；当前 Celery 应用启动配置未导入任务模块。
+- 已在 Celery 应用中显式包含 `app.workers.tasks`，并新增独立进程注册回归测试；修复前测试准确报告三个项目任务缺失，修复后 Worker 测试 `23 passed`、生产部署测试 `15 passed`，ruff 通过。
+- Worker 修复、重新部署、验收和演练环境清理尚未完成，因此 Step 6 保持未勾选，Task 10 与计划总状态保持进行中。
 
 - [ ] **Step 7: 更新计划真实状态**
 
