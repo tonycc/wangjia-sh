@@ -18,6 +18,7 @@ from app.core.storage import (
     build_storage,
     normalize_storage_path,
 )
+from app.core.storage_signing import verify_storage_signature
 from app.db.session import SessionLocal
 from app.domains.admin.router import router as admin_router
 from app.domains.ai_models.router import router as ai_models_router
@@ -101,12 +102,15 @@ def create_app() -> FastAPI:
     def internal_metrics() -> dict:
         return get_metrics_snapshot()
 
-    async def _build_storage_proxy(path: str):
-        """Proxy a storage path through to the configured S3/MinIO backend."""
+    async def _build_storage_proxy(request: Request, path: str):
         try:
             safe_path = normalize_storage_path(path.lstrip("/"))
         except StoragePathError:
             return Response(status_code=404)
+
+        qs = request.url.query or ""
+        if not verify_storage_signature(request.url.path, qs, settings.jwt_secret_key):
+            return Response(status_code=403)
 
         storage = build_storage(settings)
         try:
@@ -136,12 +140,12 @@ def create_app() -> FastAPI:
         )
 
     @app.get("/storage/{path:path}")
-    async def storage_proxy(path: str):
-        return await _build_storage_proxy(path)
+    async def storage_proxy(request: Request, path: str):
+        return await _build_storage_proxy(request, path)
 
     @app.get("/api/v1/storage/{path:path}")
-    async def storage_proxy_v1(path: str):
-        return await _build_storage_proxy(path)
+    async def storage_proxy_v1(request: Request, path: str):
+        return await _build_storage_proxy(request, path)
 
     app.include_router(identity_router)
     app.include_router(users_router)

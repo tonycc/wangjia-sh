@@ -47,6 +47,7 @@ class Settings(BaseSettings):
     jwt_refresh_token_expire_days: int = 30
     # C 端小程序会话 token 有效期,与小程序端本地 7 天会话 TTL 对齐
     wechat_session_token_expire_minutes: int = 7 * 24 * 60
+    storage_url_expire_seconds: int = 24 * 3600
     cors_allowed_origins: str = "http://localhost:5173,http://localhost:5174"
 
     model_config = SettingsConfigDict(env_prefix="AI_INTERIOR_", env_file=".env")

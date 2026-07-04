@@ -13,6 +13,7 @@ from app.core.storage import (
     StorageObjectNotFoundError,
     normalize_storage_path,
 )
+from app.core.storage_signing import sign_storage_url
 
 logger = logging.getLogger(__name__)
 
@@ -57,11 +58,15 @@ class S3Storage:
         client: Any | None = None,
         api_public_base_url: str | None = None,
         environment: str = "local",
+        signing_secret: str | None = None,
+        url_expire_seconds: int = 86400,
     ) -> None:
         self.bucket = bucket
         self.environment = environment
         self.api_public_base_url = api_public_base_url.rstrip("/") if api_public_base_url else None
         self.public_base_url = public_base_url.rstrip("/") if public_base_url else None
+        self.signing_secret = signing_secret
+        self.url_expire_seconds = url_expire_seconds
         self.client = client or self._create_client(
             access_key_id=access_key_id,
             endpoint_url=endpoint_url,
@@ -150,7 +155,10 @@ class S3Storage:
 
         # Tier 2: API storage proxy — /storage/{path} on the API server
         if self.api_public_base_url:
-            return f"{self.api_public_base_url}/storage/{path}"
+            raw = f"{self.api_public_base_url}/storage/{path}"
+            if self.signing_secret:
+                return sign_storage_url(raw, self.signing_secret, self.url_expire_seconds)
+            return raw
 
         # Tier 3: last resort — s3:// URI (not HTTP-accessible; frontend filters these out)
         logger.warning(
