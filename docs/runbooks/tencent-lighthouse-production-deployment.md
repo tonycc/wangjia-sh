@@ -99,6 +99,15 @@ dig +short <PRODUCTION_DOMAIN>
 2. 只允许其列出目标 Bucket，并读写 `<BACKUP_SOURCE_ID>/` 前缀下的对象。
 3. 记录 SecretId 和 SecretKey，立即放入密码管理器。
 
+最小权限至少包含：
+
+- Bucket 读取：`cos:GetBucket`、`cos:HeadBucket`、`cos:ListMultipartUploads`。
+- 对象读取：`cos:GetObject`、`cos:HeadObject`。
+- 对象写入：`cos:PutObject`。
+- 分块上传：`cos:InitiateMultipartUpload`、`cos:UploadPart`、`cos:CompleteMultipartUpload`、`cos:AbortMultipartUpload`、`cos:ListParts`。
+
+Bucket 读取权限作用于 `<COS_BUCKET>`，对象权限只作用于 `<COS_BUCKET>/<BACKUP_SOURCE_ID>/*`。备份流程不需要删除 COS 对象，不授予 `cos:DeleteObject`。
+
 COS 支持资源级 CAM 授权，权限粒度说明见[CAM 对象存储授权](https://cloud.tencent.com/document/product/598/69901)。
 2024 年后创建的 Bucket 不支持 path-style；备份与恢复脚本通过 `mc --path off` 强制 virtual-hosted-style，规则见[腾讯云 COS 域名合规问题](https://cloud.tencent.com/document/product/436/102489)。`COS_BACKUP_ENDPOINT` 保持地域级 endpoint，不要在其中重复填写 Bucket 名。
 
@@ -422,6 +431,8 @@ chown -R wangjia-deploy:wangjia-deploy \
 runuser -u wangjia-deploy -- rm -rf \
   /var/lib/wangjia-backups/<FAILED_UTC_TIMESTAMP>
 ```
+
+如果 MinIO mirror 出现 `Unable to list comparison ... Access Denied`，说明 CAM 身份缺少 `cos:GetBucket` 等列表权限。本次备份不合格；补齐上述最小权限并部署包含 COS 列表预检的最新脚本后重试。
 
 ## 11. 执行首次独立恢复演练
 

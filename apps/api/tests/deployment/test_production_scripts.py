@@ -392,6 +392,7 @@ def test_backup_restore_and_timer_preserve_offsite_recovery_contract() -> None:
     assert "--format=custom" in backup_source
     assert "BACKUP_SOURCE_ID" in backup_source
     assert 'mc mb --ignore-existing "local/$OBJECT_STORAGE_BUCKET"' in backup_source
+    assert 'mc ls "cos/$COS_BACKUP_BUCKET/$BACKUP_SOURCE_ID"' in backup_source
     assert "mc mirror" in backup_source
     assert "--path off" in backup_source
     assert '--user "$(id -u):$(id -g)"' in backup_source
@@ -406,6 +407,9 @@ def test_backup_restore_and_timer_preserve_offsite_recovery_contract() -> None:
     assert '--user "$(id -u):$(id -g)"' in restore_source
     assert "MC_CONFIG_DIR=/tmp/.mc" in restore_source
     assert "/root/.mc" not in restore_source
+    assert (
+        'mc ls "cos/$COS_BACKUP_BUCKET/$RESTORE_SOURCE_ID/minio"' in restore_source
+    )
     assert "User=wangjia-deploy" in service_source
     assert "OnCalendar=*-*-* 00/6:15:00" in timer_source
     assert "systemctl enable --now wangjia-backup.timer" in prepare_source
