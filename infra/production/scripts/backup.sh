@@ -59,4 +59,7 @@ docker run --rm --network wangjia-prod_default --entrypoint /bin/sh \
     mc mirror --overwrite "local/$OBJECT_STORAGE_BUCKET" "cos/$COS_BACKUP_BUCKET/$BACKUP_SOURCE_ID/minio"
   '
 
+RETENTION_DAYS=${RETENTION_DAYS:-3}
+find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d -mtime +"$RETENTION_DAYS" -exec rm -rf {} +
+
 echo "Backup uploaded for $timestamp."
