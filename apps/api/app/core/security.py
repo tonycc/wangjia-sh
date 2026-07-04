@@ -1,26 +1,58 @@
 from typing import Annotated
+from uuid import uuid4
 
-from fastapi import Header, HTTPException, status
+import jwt
+from fastapi import Depends, Header, HTTPException, status
 
-SESSION_TOKEN_PREFIX = "wechat-session"
+from app.core.config import Settings, get_settings
+from app.domains.identity.jwt_utils import decode_access_token, encode_access_token
+
+# C 端小程序会话 token 复用 identity 域 JWT 基建,以独立 subject_scope
+# 与 B 端 identity token(tenant/platform)硬隔离,双向不可互换。
+WECHAT_CLIENT_ID = "wechat-miniapp"
+WECHAT_CLIENT_TYPE = "wechat_miniapp"
+WECHAT_SUBJECT_SCOPE = "consumer"
 
 
-def create_session_token(user_id: str) -> str:
-    return f"{SESSION_TOKEN_PREFIX}:{user_id}"
+def create_session_token(user_id: str, settings: Settings | None = None) -> str:
+    if settings is None:
+        settings = get_settings()
+    return encode_access_token(
+        subject_id=user_id,
+        tenant_id=None,
+        membership_id=None,
+        session_id=str(uuid4()),
+        client_id=WECHAT_CLIENT_ID,
+        client_type=WECHAT_CLIENT_TYPE,
+        subject_scope=WECHAT_SUBJECT_SCOPE,
+        roles=[],
+        permissions=[],
+        permission_version=1,
+        expires_minutes=settings.wechat_session_token_expire_minutes,
+        settings=settings,
+    )
 
 
 def get_current_user_id(
     authorization: Annotated[str | None, Header(alias="Authorization")] = None,
+    settings: Annotated[Settings | None, Depends(get_settings)] = None,
 ) -> str:
     token = _extract_bearer_token(authorization)
     if token is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
 
-    marker = f"{SESSION_TOKEN_PREFIX}:"
-    if token.startswith(marker) and token.removeprefix(marker):
-        return token.removeprefix(marker)
+    try:
+        claims = decode_access_token(token, settings)
+    except jwt.InvalidTokenError as error:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED) from error
 
-    raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
+    if claims.get("subject_scope") != WECHAT_SUBJECT_SCOPE:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
+
+    user_id = claims.get("sub")
+    if not user_id:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
+    return user_id
 
 
 def _extract_bearer_token(authorization: str | None) -> str | None:

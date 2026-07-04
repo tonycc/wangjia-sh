@@ -11,6 +11,7 @@ from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db import models as db_models
 from app.db.base import Base
 from app.db.session import get_db_session
+from app.domains.identity.jwt_utils import decode_access_token
 from app.domains.users.router import get_wechat_client
 from app.integrations.wechat.client import WechatLoginIdentity, WechatPhoneIdentity
 from app.main import app
@@ -76,7 +77,7 @@ def test_wechat_login_route_returns_user_id_and_session_token(
     payload = login(client)
 
     assert payload["user_id"]
-    assert payload["session_token"] == f"wechat-session:{payload['user_id']}"
+    assert decode_access_token(payload["session_token"])["sub"] == payload["user_id"]
 
 
 def test_bind_wechat_phone_route_uses_wechat_session(client: TestClient) -> None:

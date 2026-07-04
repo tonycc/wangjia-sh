@@ -194,7 +194,16 @@ function formatApiError(statusCode: number, data: unknown): string {
   return FRIENDLY_STATUS_MESSAGES[statusCode] ?? "操作暂时失败，请稍后再试。";
 }
 
-function request<TResponse>(options: ApiRequestOptions): Promise<TResponse> {
+export class ApiError extends Error {
+  statusCode: number;
+
+  constructor(message: string, statusCode: number) {
+    super(message);
+    this.statusCode = statusCode;
+  }
+}
+
+function performRequest<TResponse>(options: ApiRequestOptions): Promise<TResponse> {
   const header: Record<string, string> = {
     "content-type": "application/json",
   };
@@ -223,10 +232,69 @@ function request<TResponse>(options: ApiRequestOptions): Promise<TResponse> {
           return;
         }
 
-        reject(new Error(formatApiError(response.statusCode, response.data)));
+        reject(
+          new ApiError(formatApiError(response.statusCode, response.data), response.statusCode),
+        );
       },
     });
   });
+}
+
+async function request<TResponse>(options: ApiRequestOptions): Promise<TResponse> {
+  try {
+    return await performRequest<TResponse>(options);
+  } catch (error) {
+    // 服务端会话 token 过期或失效时静默重登一次并重试;重登失败则按原错误抛出
+    if (
+      options.auth &&
+      error instanceof ApiError &&
+      error.statusCode === 401 &&
+      (await silentRelogin())
+    ) {
+      return performRequest<TResponse>(options);
+    }
+    throw error;
+  }
+}
+
+function wxLoginCode(): Promise<string> {
+  return new Promise((resolve, reject) => {
+    wx.login({
+      fail(error) {
+        reject(new Error(error.errMsg || "微信登录失败"));
+      },
+      success(result) {
+        if (!result.code) {
+          reject(new Error("微信登录失败"));
+          return;
+        }
+        resolve(result.code);
+      },
+    });
+  });
+}
+
+let reloginPromise: Promise<AuthSession | null> | null = null;
+
+function silentRelogin(): Promise<AuthSession | null> {
+  if (!reloginPromise) {
+    reloginPromise = doSilentRelogin().finally(() => {
+      reloginPromise = null;
+    });
+  }
+  return reloginPromise;
+}
+
+async function doSilentRelogin(): Promise<AuthSession | null> {
+  try {
+    if (wx.getAccountInfoSync().miniProgram.envVersion === "develop") {
+      return await devLogin();
+    }
+    return await wechatLogin(await wxLoginCode());
+  } catch {
+    clearSession();
+    return null;
+  }
 }
 
 export async function wechatLogin(code: string): Promise<AuthSession> {

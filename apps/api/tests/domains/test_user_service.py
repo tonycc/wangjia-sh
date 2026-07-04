@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.db import models as db_models
 from app.db.base import Base
+from app.domains.identity.jwt_utils import decode_access_token
 from app.domains.users.service import UserNotFoundError, UserService
 
 
@@ -27,7 +28,7 @@ def test_wechat_login_creates_user_and_session_token(db_session: Session) -> Non
     user = db_session.get(db_models.User, session.user_id)
     assert user is not None
     assert user.openid == "wechat-openid-001"
-    assert session.session_token == f"wechat-session:{session.user_id}"
+    assert decode_access_token(session.session_token)["sub"] == session.user_id
 
 
 def test_wechat_login_reuses_existing_user(db_session: Session) -> None:

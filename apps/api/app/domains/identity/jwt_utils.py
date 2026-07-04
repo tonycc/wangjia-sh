@@ -17,10 +17,13 @@ def encode_access_token(
     roles: list[str],
     permissions: list[str],
     permission_version: int,
+    expires_minutes: int | None = None,
     settings: Settings | None = None,
 ) -> str:
     if settings is None:
         settings = get_settings()
+    if expires_minutes is None:
+        expires_minutes = settings.jwt_access_token_expire_minutes
     now = datetime.now(UTC)
     payload = {
         "sub": subject_id,
@@ -34,7 +37,7 @@ def encode_access_token(
         "scopes": permissions,
         "permission_version": permission_version,
         "iat": now,
-        "exp": now + timedelta(minutes=settings.jwt_access_token_expire_minutes),
+        "exp": now + timedelta(minutes=expires_minutes),
     }
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
 

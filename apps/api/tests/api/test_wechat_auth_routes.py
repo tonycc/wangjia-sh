@@ -9,6 +9,7 @@ from sqlalchemy.pool import StaticPool
 from app.core.config import Settings, get_settings
 from app.db.base import Base
 from app.db.session import get_db_session
+from app.domains.identity.jwt_utils import decode_access_token
 from app.domains.users.router import get_wechat_client
 from app.integrations.wechat.client import (
     WechatClientError,
@@ -72,7 +73,9 @@ def test_wechat_login_route_returns_user_id_session_token_and_phone_state(
     payload = wechat_login(client)
 
     assert payload["user_id"]
-    assert payload["session_token"] == f"wechat-session:{payload['user_id']}"
+    claims = decode_access_token(payload["session_token"])
+    assert claims["sub"] == payload["user_id"]
+    assert claims["subject_scope"] == "consumer"
     assert payload["phone_bound"] is False
 
 
@@ -83,7 +86,10 @@ def test_wechat_login_route_reuses_user_for_same_openid(
     second_session = wechat_login(client)
 
     assert second_session["user_id"] == first_session["user_id"]
-    assert second_session["session_token"] == first_session["session_token"]
+    assert (
+        decode_access_token(second_session["session_token"])["sub"]
+        == decode_access_token(first_session["session_token"])["sub"]
+    )
 
 
 def test_wechat_login_route_returns_400_when_code_exchange_fails(

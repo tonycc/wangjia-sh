@@ -7,6 +7,8 @@ export type AuthSession = GeneratedAuthSession & {
 };
 
 const SESSION_STORAGE_KEY = "ai-interior-session";
+// 与服务端 wechat_session_token_expire_minutes(7 天)对齐;token 有效期以服务端
+// 签名校验为准,本地 TTL 仅用于提前清掉明显过期的会话,过期后由 401 静默重登兜底。
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 type StoredAuthSession = AuthSession & {
