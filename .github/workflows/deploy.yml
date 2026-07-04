@@ -102,6 +102,7 @@ jobs:
           host: ${{ secrets.DEPLOY_HOST }}
           username: wangjia-deploy
           key: ${{ secrets.DEPLOY_SSH_KEY }}
+          passphrase: ${{ secrets.DEPLOY_SSH_PASSPHRASE }}
           source: production-deploy-${{ github.sha }}.tar.gz
           target: /opt/wangjia-sh/incoming
       - name: Deploy immutable application images
@@ -117,6 +118,7 @@ jobs:
           host: ${{ secrets.DEPLOY_HOST }}
           username: wangjia-deploy
           key: ${{ secrets.DEPLOY_SSH_KEY }}
+          passphrase: ${{ secrets.DEPLOY_SSH_PASSPHRASE }}
           envs: IMAGE_OWNER,GITHUB_SHA,SMOKE_USERNAME,SMOKE_PASSWORD,SMOKE_CLIENT_ID,SMOKE_TENANT_ID
           script: |
             set -eu

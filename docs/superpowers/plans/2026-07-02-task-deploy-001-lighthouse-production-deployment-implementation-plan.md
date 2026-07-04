@@ -1109,6 +1109,10 @@ Expected: `wangjia-restore-drill` 使用独立卷启动，唯一数据库记录�
 - 恢复数据库中的标记已验收，查询返回唯一一行，`key` 与 `value_json.marker` 均为 `restore_drill_20260704T071005Z`。
 - Worker 验收发现真实任务注册缺陷：Worker 收到 Beat 投递的 `app.workers.tasks.expire_stale_render_jobs` 和验收任务 `celery.ping` 时均报告 `Received unregistered task` 并丢弃消息；当前 Celery 应用启动配置未导入任务模块。
 - 已在 Celery 应用中显式包含 `app.workers.tasks`，并新增独立进程注册回归测试；修复前测试准确报告三个项目任务缺失，修复后 Worker 测试 `23 passed`、生产部署测试 `15 passed`，ruff 通过。
+- 修复已提交并推送为 `d3dbaf4af580a2403a8f7dfe2a1753b38e674bf8`；GitHub Actions Run `28702695225` 的 verify、build、package 均成功，deploy 按首次部署开关预期跳过，部署 artifact 已下载并通过 SHA-256 校验。
+- 自动上传部署包时已绕过本机代理并连通服务器，但 `wangjia-deploy` 与 `root` 均拒绝现有本机公钥，服务器更新暂时受 SSH 身份配置阻塞。
+- 已修复服务器部署账号的 home、登录 shell、`authorized_keys` 与仅公钥认证策略；本机通过 `ssh-agent` 可正常使用受口令保护的部署私钥，部署包已上传且服务器端 SHA-256 与本机一致。
+- 启用 `PRODUCTION_BOOTSTRAPPED=true` 后，Run `28703050953` 的 verify、build、package 成功，但 deploy 的 SCP 步骤明确报告私钥受 passphrase 保护且 `INPUT_PASSPHRASE` 为空；需为 Production Environment 增加私钥口令 Secret，并在 scp/ssh action 中显式传入。
 - Worker 修复、重新部署、验收和演练环境清理尚未完成，因此 Step 6 保持未勾选，Task 10 与计划总状态保持进行中。
 
 - [ ] **Step 7: 更新计划真实状态**
