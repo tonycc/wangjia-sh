@@ -392,11 +392,19 @@ def test_backup_restore_and_timer_preserve_offsite_recovery_contract() -> None:
     assert "--format=custom" in backup_source
     assert "BACKUP_SOURCE_ID" in backup_source
     assert "mc mirror" in backup_source
+    assert "--path off" in backup_source
+    assert '--user "$(id -u):$(id -g)"' in backup_source
+    assert "MC_CONFIG_DIR=/tmp/.mc" in backup_source
+    assert "/root/.mc" not in backup_source
     assert "set -x" not in backup_source
     assert "set -euo pipefail" in restore_source
     assert "pg_restore" in restore_source
     assert "--confirm-empty" in restore_source
     assert '"wangjia-prod"' in restore_source
+    assert "--path off" in restore_source
+    assert '--user "$(id -u):$(id -g)"' in restore_source
+    assert "MC_CONFIG_DIR=/tmp/.mc" in restore_source
+    assert "/root/.mc" not in restore_source
     assert "User=wangjia-deploy" in service_source
     assert "OnCalendar=*-*-* 00/6:15:00" in timer_source
     assert "systemctl enable --now wangjia-backup.timer" in prepare_source

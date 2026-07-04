@@ -25,7 +25,7 @@
 | `<FULL_GIT_SHA>` | 本次发布的完整 40 位 Git SHA | `0123...cdef` |
 | `<RUN_ID>` | 首次构建成功的 GitHub Actions Run ID | `123456789` |
 | `<GITHUB_USER>` | 可读取 GHCR 私有镜像的账号 | `deploy-bot` |
-| `<COS_ENDPOINT>` | COS 的 S3 兼容 endpoint | `https://cos.ap-guangzhou.myqcloud.com` |
+| `<COS_ENDPOINT>` | COS 地域级 S3 兼容 endpoint；脚本强制 virtual-hosted-style | `https://cos.ap-guangzhou.myqcloud.com` |
 | `<COS_BUCKET>` | 带 APPID 后缀的私有 Bucket 名 | `wangjia-backup-1250000000` |
 | `<BACKUP_SOURCE_ID>` | 当前服务器的唯一备份来源标识 | `lighthouse-guangzhou-01` |
 | `<POSTGRES_USER>` / `<POSTGRES_DB>` | `.env.production` 中的数据库用户和库名 | `ai_interior` |
@@ -100,6 +100,7 @@ dig +short <PRODUCTION_DOMAIN>
 3. 记录 SecretId 和 SecretKey，立即放入密码管理器。
 
 COS 支持资源级 CAM 授权，权限粒度说明见[CAM 对象存储授权](https://cloud.tencent.com/document/product/598/69901)。
+2024 年后创建的 Bucket 不支持 path-style；备份与恢复脚本通过 `mc --path off` 强制 virtual-hosted-style，规则见[腾讯云 COS 域名合规问题](https://cloud.tencent.com/document/product/436/102489)。`COS_BACKUP_ENDPOINT` 保持地域级 endpoint，不要在其中重复填写 Bucket 名。
 
 成功标准：已获得 `<COS_ENDPOINT>`、`<COS_BUCKET>`、SecretId、SecretKey 和 `<BACKUP_SOURCE_ID>`，Bucket 保持私有。
 
@@ -412,6 +413,15 @@ COS 中应出现：
 当前策略每 6 小时执行 custom-format `pg_dump` 和 MinIO `mc mirror`，目标 RPO 为 6 小时。
 
 成功标准：命令输出 `Backup uploaded for ...`，COS 中同时存在 PostgreSQL dump 和 MinIO 对象前缀。
+
+如果出现 `must be addressed using COS virtual-styled domain`，说明服务器部署包仍是未包含 `mc --path off` 的旧版本，应先发布最新部署包再重试。若旧脚本遗留了 root 所有的临时目录，由 root 将本次失败目录归还部署用户后删除；只处理日志中对应的时间戳目录，不要清空整个备份根目录：
+
+```bash
+chown -R wangjia-deploy:wangjia-deploy \
+  /var/lib/wangjia-backups/<FAILED_UTC_TIMESTAMP>
+runuser -u wangjia-deploy -- rm -rf \
+  /var/lib/wangjia-backups/<FAILED_UTC_TIMESTAMP>
+```
 
 ## 11. 执行首次独立恢复演练
 

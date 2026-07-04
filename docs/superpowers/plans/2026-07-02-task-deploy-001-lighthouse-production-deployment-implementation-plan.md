@@ -1094,6 +1094,12 @@ Expected: `wangjia-restore-drill` 使用独立卷启动，唯一数据库记录�
 - Step 5 验收结束后已再次删除隔离容器、网络、专用测试卷、本地 Registry 与 `/tmp` 文件。Step 6 的真实 COS 恢复演练仍待执行，因此 Task 10 与计划总状态保持进行中。
 - 为便于首次部署逐步执行，原四份生产专题 runbook 已合并为 `docs/runbooks/tencent-lighthouse-production-deployment.md`，并按腾讯云资源、首次启动、HTTPS、自动发布、备份恢复、回滚监控的顺序提供命令与成功标准。
 
+**验证记录（2026-07-04）:**
+
+- Step 6 首次真实备份失败：新建 COS Bucket 拒绝 path-style 请求，旧脚本的 `mc alias` 未显式设置 `--path off`；同时 `mc` 容器以 root 写入配置挂载目录，导致 `wangjia-deploy` 无权执行 trap 清理。
+- 已在 `backup.sh` 与 `restore.sh` 中强制 COS virtual-hosted-style，并让 `mc` 容器使用调用者 UID/GID 和 `/tmp/.mc` 配置目录；部署脚本测试 12 个用例、ruff 与 Bash 语法检查通过。
+- 服务器重新备份、独立恢复和数据验收尚未执行，因此 Step 6 保持未勾选，Task 10 与计划总状态保持进行中。
+
 - [ ] **Step 7: 更新计划真实状态**
 
 只有上述验证全部通过后，将本计划总状态与 Task 1–10 状态更新为 `已完成`，将每个已执行步骤从 `- [ ]` 改为 `- [x]`。任何未执行或失败步骤保持未勾选，并在计划和交付说明记录阻塞原因。
