@@ -28,6 +28,8 @@ jobs:
       - run: cd apps/api && uv run pytest tests && uv run ruff check app tests
       - run: npm run typecheck:admin
       - run: npm run typecheck:wechat
+      - run: npm --workspace apps/wechat-miniapp run validate:project
+      - run: npm --workspace apps/wechat-miniapp run validate:ui
       - run: npm run check:openapi-drift
       - run: bash -n infra/production/scripts/*.sh
       - run: >-
