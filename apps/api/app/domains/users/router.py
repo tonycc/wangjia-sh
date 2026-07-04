@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.logging import log_event
 from app.core.runtime_config import get_effective_config
-from app.core.security import get_current_user_id
+from app.core.security import get_current_session_claims, get_current_user_id
+from app.core.token_blocklist import revoke_token
 from app.db.session import get_db_session
 from app.domains.users.schemas import (
     AuthSession,
@@ -80,6 +81,20 @@ def bind_wechat_phone(
         return service.bind_wechat_phone(current_user_id, identity.phone)
     except UserNotFoundError as error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
+
+
+@router.post("/api/v1/auth/consumer-logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(
+    claims: Annotated[dict, Depends(get_current_session_claims)],
+) -> None:
+    session_id = claims.get("session_id")
+    exp = claims.get("exp", 0)
+    if session_id:
+        import time
+
+        ttl = max(int(exp - time.time()), 0)
+        if ttl > 0:
+            revoke_token(session_id, ttl)
 
 
 class DevLoginRequest(BaseModel):

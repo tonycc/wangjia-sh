@@ -175,6 +175,32 @@ def test_get_wechat_client_resolves_credentials_from_db_admin_config() -> None:
         session.close()
 
 
+def test_logout_revokes_session_token(client: TestClient, monkeypatch) -> None:
+    from unittest.mock import MagicMock
+
+    from app.core import token_blocklist
+
+    mock_redis = MagicMock()
+    revoked = set()
+    mock_redis.setex = lambda k, t, v: revoked.add(k)
+    mock_redis.exists = lambda k: 1 if k in revoked else 0
+    monkeypatch.setattr(token_blocklist, "_redis_client", mock_redis)
+
+    session = wechat_login(client)
+    headers = user_auth_headers(session)
+
+    response = client.post("/api/v1/auth/consumer-logout", headers=headers)
+    assert response.status_code == 204
+
+    quota_response = client.get("/api/v1/quotas/me/today", headers=headers)
+    assert quota_response.status_code == 401
+
+
+def test_logout_without_auth_returns_401(client: TestClient) -> None:
+    response = client.post("/api/v1/auth/consumer-logout")
+    assert response.status_code == 401
+
+
 def test_wechat_login_failure_logs_underlying_reason(client: TestClient, caplog) -> None:
     """端点把 WechatClientError 吞成笼统 400, 但底层原因须记入结构化日志便于排查。"""
     import json
