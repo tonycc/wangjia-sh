@@ -12,11 +12,6 @@ import {
   isRenderJobResultReady,
 } from "../../models/render";
 
-
-let pollingTimer: number | null = null;
-let hasRedirected = false;
-let waitStartedAt = 0;
-
 type StageState = "active" | "done" | "failed" | "pending";
 
 interface StageItem {
@@ -45,13 +40,6 @@ const STAGE_PROGRESS: Record<RenderJobStatus, number> = {
 };
 const RENDERING_STAGE_BASE = STAGE_PROGRESS.RENDERING;
 const RENDERING_STAGE_RANGE = 34;
-
-function stopPolling(): void {
-  if (pollingTimer !== null) {
-    clearInterval(pollingTimer);
-    pollingTimer = null;
-  }
-}
 
 function getRoomText(roomType?: string): string {
   if (!roomType) {
@@ -305,10 +293,21 @@ Page({
     waitTone: "active",
   },
 
+  pollingTimer: null as number | null,
+  hasRedirected: false,
+  waitStartedAt: 0,
+
+  stopPolling() {
+    if (this.pollingTimer !== null) {
+      clearInterval(this.pollingTimer);
+      this.pollingTimer = null;
+    }
+  },
+
   onLoad(options: Record<string, string | undefined>) {
     const jobId = options.jobId ? decodeURIComponent(options.jobId) : getLatestRenderJob()?.id ?? "";
-    hasRedirected = false;
-    waitStartedAt = Date.now();
+    this.hasRedirected = false;
+    this.waitStartedAt = Date.now();
 
     if (!jobId) {
       this.setData({ errorMessage: "暂时无法找到渲染任务" });
@@ -317,14 +316,14 @@ Page({
 
     this.setData({ jobId });
     void this.pollJob();
-    stopPolling();
-    pollingTimer = setInterval(() => {
+    this.stopPolling();
+    this.pollingTimer = setInterval(() => {
       void this.pollJob();
     }, env.pollingIntervalMs);
   },
 
   onUnload() {
-    stopPolling();
+    this.stopPolling();
   },
 
   async handleRefresh() {
@@ -340,8 +339,8 @@ Page({
   },
 
   handleContinueWait() {
-    waitStartedAt = Date.now();
-    hasRedirected = false;
+    this.waitStartedAt = Date.now();
+    this.hasRedirected = false;
     this.setData({
       errorMessage: "",
       networkRetryCount: 0,
@@ -349,8 +348,8 @@ Page({
       waitBudgetExceeded: false,
     });
     void this.pollJob();
-    stopPolling();
-    pollingTimer = setInterval(() => {
+    this.stopPolling();
+    this.pollingTimer = setInterval(() => {
       void this.pollJob();
     }, env.pollingIntervalMs);
   },
@@ -388,12 +387,12 @@ Page({
   async pollJob() {
     const jobId = this.data.jobId;
 
-    if (!jobId || hasRedirected || this.data.waitBudgetExceeded) {
+    if (!jobId || this.hasRedirected || this.data.waitBudgetExceeded) {
       return;
     }
 
-    if (waitStartedAt > 0 && Date.now() - waitStartedAt > env.renderWaitBudgetMs) {
-      stopPolling();
+    if (this.waitStartedAt > 0 && Date.now() - this.waitStartedAt > env.renderWaitBudgetMs) {
+      this.stopPolling();
       this.setData({
         currentSpaceText: "任务仍会在后台继续",
         errorMessage: "",
@@ -440,8 +439,8 @@ Page({
       });
 
       if (isRenderJobResultReady(job.status)) {
-        hasRedirected = true;
-        stopPolling();
+        this.hasRedirected = true;
+        this.stopPolling();
         wx.redirectTo({
           url: `/pages/render-result/index?jobId=${encodeURIComponent(job.id)}`,
         });
@@ -449,7 +448,7 @@ Page({
       }
 
       if (isRenderJobFailed(job.status)) {
-        stopPolling();
+        this.stopPolling();
       }
     } catch (error) {
       const errorMessage = getErrorMessage(error, "任务状态刷新失败");

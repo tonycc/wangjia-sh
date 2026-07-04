@@ -129,10 +129,10 @@ Page({
   },
 
   onLoad(options: Record<string, string | undefined>) {
-    const { statusBarHeight } = wx.getWindowInfo();
+    const { statusBarHeight, windowWidth } = wx.getWindowInfo();
     const menu = wx.getMenuButtonBoundingClientRect();
     this.setData({
-      navPaddingRight: wx.getSystemInfoSync().windowWidth - menu.left + 16,
+      navPaddingRight: windowWidth - menu.left + 16,
       statusBarHeight,
     });
 

@@ -1,3 +1,4 @@
+import { env } from "../../config/env";
 import {
   bindWechatPhone,
   devLogin,
@@ -66,10 +67,8 @@ Component({
       this.setData({ errorMessage: "", loading: true });
 
       try {
-        const isDev = wx.getAccountInfoSync().miniProgram.envVersion === "develop";
-
-        if (isDev) {
-          await devLogin("dev-test-user", "13800138000");
+        if (env.devLoginOpenid) {
+          await devLogin(env.devLoginOpenid, env.devLoginPhone || undefined);
         } else {
           const wxCode = await wxLogin();
           await wechatLogin(wxCode);
