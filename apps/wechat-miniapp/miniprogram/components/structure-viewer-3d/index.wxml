@@ -1,0 +1,12 @@
+<view class="structure-stage">
+  <canvas
+    id="structure-webgl"
+    class="structure-webgl"
+    type="webgl"
+    disable-scroll="true"
+    bindtouchstart="handleViewportTouchStart"
+    catchtouchmove="handleViewportTouchMove"
+    bindtouchend="handleViewportTouchEnd"
+    bindtouchcancel="handleViewportTouchEnd"
+  ></canvas>
+</view>

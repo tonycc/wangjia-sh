@@ -29,60 +29,26 @@
       <view class="layout-loading-hint">正在解析房间与墙体</view>
     </view>
 
-    <view
-      wx:if="{{viewMode === '2d'}}"
-      class="floorplan-stage"
-      style="{{canvasTransformStyle}}"
-      bindtouchstart="handleViewportTouchStart"
-      catchtouchmove="handleViewportTouchMove"
-      bindtouchend="handleViewportTouchEnd"
-      bindtouchcancel="handleViewportTouchEnd"
-    >
-      <view
-        wx:for="{{rooms}}"
-        wx:key="id"
-        class="plan-room {{item.typeClass}} {{selectedRoomId === item.id ? 'plan-room-selected' : ''}}"
-        style="{{item.planStyleText}}"
-        data-room-id="{{item.id}}"
-        bindtap="handleSelectRoom"
-      >
-        <view class="room-label">{{item.name}}</view>
-        <view class="room-area">{{item.areaText}}</view>
-      </view>
-      <view
-        wx:for="{{structureElements}}"
-        wx:key="id"
-        class="structure-element {{item.kindClass}}"
-        style="{{item.styleText}}"
-      ></view>
-      <view
-        wx:for="{{wallSegments}}"
-        wx:key="id"
-        class="plan-line wall-line {{item.kindClass}}"
-        style="{{item.styleText}}"
-      ></view>
-      <view
-        wx:for="{{openingSegments}}"
-        wx:key="id"
-        class="plan-line opening-line {{item.kindClass}}"
-        style="{{item.styleText}}"
-      ></view>
+    <view hidden="{{viewMode !== '2d'}}">
+      <plan-viewer-2d
+        rooms="{{rooms}}"
+        wall-segments="{{wallSegments}}"
+        opening-segments="{{openingSegments}}"
+        structure-elements="{{structureElements}}"
+        selected-room-id="{{selectedRoomId}}"
+        scale="{{canvasScale}}"
+        bind:roomtap="handleRoomTap"
+        bind:scalechange="handleViewerScaleChange"
+      />
     </view>
 
-    <view
-      wx:if="{{viewMode === '3d'}}"
-      class="structure-stage"
-    >
-      <canvas
-        id="structure-webgl"
-        class="structure-webgl"
-        type="webgl"
-        disable-scroll="true"
-        bindtouchstart="handleViewportTouchStart"
-        catchtouchmove="handleViewportTouchMove"
-        bindtouchend="handleViewportTouchEnd"
-        bindtouchcancel="handleViewportTouchEnd"
-      ></canvas>
+    <view hidden="{{viewMode !== '3d'}}">
+      <structure-viewer-3d
+        active="{{viewMode === '3d'}}"
+        scene-data="{{threeSceneData}}"
+        scale="{{canvasScale}}"
+        bind:scalechange="handleViewerScaleChange"
+      />
     </view>
 
     <view wx:if="{{showRoomNamePanel}}" class="name-panel">

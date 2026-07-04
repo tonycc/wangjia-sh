@@ -1,0 +1,38 @@
+<view
+  class="floorplan-stage"
+  style="{{transformStyle}}"
+  bindtouchstart="handleViewportTouchStart"
+  catchtouchmove="handleViewportTouchMove"
+  bindtouchend="handleViewportTouchEnd"
+  bindtouchcancel="handleViewportTouchEnd"
+>
+  <view
+    wx:for="{{rooms}}"
+    wx:key="id"
+    class="plan-room {{item.typeClass}} {{selectedRoomId === item.id ? 'plan-room-selected' : ''}}"
+    style="{{item.planStyleText}}"
+    data-room-id="{{item.id}}"
+    bindtap="handleSelectRoom"
+  >
+    <view class="room-label">{{item.name}}</view>
+    <view class="room-area">{{item.areaText}}</view>
+  </view>
+  <view
+    wx:for="{{structureElements}}"
+    wx:key="id"
+    class="structure-element {{item.kindClass}}"
+    style="{{item.styleText}}"
+  ></view>
+  <view
+    wx:for="{{wallSegments}}"
+    wx:key="id"
+    class="plan-line wall-line {{item.kindClass}}"
+    style="{{item.styleText}}"
+  ></view>
+  <view
+    wx:for="{{openingSegments}}"
+    wx:key="id"
+    class="plan-line opening-line {{item.kindClass}}"
+    style="{{item.styleText}}"
+  ></view>
+</view>

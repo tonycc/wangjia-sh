@@ -6,28 +6,35 @@ declare module "threejs-miniprogram" {
     z: number;
   };
 
-  type ThreeObject = {
+  export type ThreeObject = {
     add(object: ThreeObject): void;
     position: ThreeVector;
+    remove(object: ThreeObject): void;
     rotation: ThreeVector;
     userData: Record<string, unknown>;
   };
 
-  type ThreeCamera = ThreeObject & {
+  export type ThreeCamera = ThreeObject & {
     lookAt(x: number, y: number, z: number): void;
     updateProjectionMatrix(): void;
     zoom: number;
   };
 
-  type ThreeRenderer = {
+  export type ThreeRenderer = {
+    dispose(): void;
     render(scene: ThreeObject, camera: ThreeCamera): void;
     setClearColor(color: number, alpha?: number): void;
     setPixelRatio(pixelRatio: number): void;
     setSize(width: number, height: number): void;
   };
 
-  type ThreeGeometry = {
+  export type ThreeGeometry = {
     computeBoundingBox?(): void;
+    dispose(): void;
+  };
+
+  export type ThreeMaterial = {
+    dispose(): void;
   };
 
   type ThreeShape = {
@@ -42,18 +49,18 @@ declare module "threejs-miniprogram" {
     transparent?: boolean;
   };
 
-  type ThreeNamespace = {
+  export type ThreeNamespace = {
     AmbientLight: new (color: number, intensity?: number) => ThreeObject;
     BoxGeometry: new (width: number, height: number, depth: number) => ThreeGeometry;
     DirectionalLight: new (color: number, intensity?: number) => ThreeObject;
     DoubleSide: number;
     EdgesGeometry: new (geometry: ThreeGeometry) => ThreeGeometry;
     Group: new () => ThreeObject;
-    LineBasicMaterial: new (options?: ThreeMaterialOptions) => unknown;
-    LineSegments: new (geometry: ThreeGeometry, material: unknown) => ThreeObject;
-    Mesh: new (geometry: ThreeGeometry, material: unknown) => ThreeObject;
-    MeshBasicMaterial: new (options?: ThreeMaterialOptions) => unknown;
-    MeshLambertMaterial: new (options?: ThreeMaterialOptions) => unknown;
+    LineBasicMaterial: new (options?: ThreeMaterialOptions) => ThreeMaterial;
+    LineSegments: new (geometry: ThreeGeometry, material: ThreeMaterial) => ThreeObject;
+    Mesh: new (geometry: ThreeGeometry, material: ThreeMaterial) => ThreeObject;
+    MeshBasicMaterial: new (options?: ThreeMaterialOptions) => ThreeMaterial;
+    MeshLambertMaterial: new (options?: ThreeMaterialOptions) => ThreeMaterial;
     OrthographicCamera: new (
       left: number,
       right: number,

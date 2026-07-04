@@ -1,0 +1,21 @@
+:host {
+  display: block;
+}
+
+.structure-stage {
+  position: relative;
+  width: 704rpx;
+  max-width: calc(100vw - 44rpx);
+  height: 880rpx;
+  margin: 150rpx auto 0;
+  overflow: hidden;
+  padding: 0;
+}
+
+.structure-webgl {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  box-shadow: none;
+}
