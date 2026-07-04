@@ -26,7 +26,6 @@ const hasRuntimeDependencies = existsSync(path.join(projectRoot, "package.json")
 const errors = [];
 const expectedPages = [
   "pages/home/index",
-  "pages/login/index",
   "pages/user-agreement/index",
   "pages/privacy-policy/index",
   "pages/phone-bind/index",
@@ -44,7 +43,6 @@ const expectedPages = [
   "pages/lead-success/index",
 ];
 const publicPages = [
-  "pages/login/index",
   "pages/user-agreement/index",
   "pages/privacy-policy/index",
   "pages/phone-bind/index",
@@ -80,7 +78,6 @@ const bottomTabPages = [
   "pages/style-select/index",
   "pages/layout-confirm/index",
   "pages/render-wait/index",
-  "pages/render-result/index",
   "pages/lead-submit/index",
   "pages/lead-success/index",
   "pages/task-list/index",
@@ -216,15 +213,17 @@ if (existsSync(sessionServicePath)) {
   }
 }
 
-for (const page of protectedPages) {
+// 5f8d5f2 起登录改为 login-sheet 按需弹层，不再要求每个受保护页面调用页面级守卫；
+// 改为约束核心入口页必须接入 login-sheet 并感知会话状态。
+for (const page of ["pages/home/index", "pages/task-list/index"]) {
   const pageScriptPath = path.join(miniprogramRoot, `${page}.ts`);
-  if (!existsSync(pageScriptPath)) {
-    continue;
-  }
+  const pageMarkupPath = path.join(miniprogramRoot, `${page}.wxml`);
 
-  const pageScript = readText(pageScriptPath);
-  if (!pageScript.includes("requirePhoneBound") && !pageScript.includes("guardProtectedPage")) {
-    errors.push(`${page}.ts: 缺少登录与手机号绑定守卫`);
+  if (existsSync(pageScriptPath) && !readText(pageScriptPath).includes("getSession")) {
+    errors.push(`${page}.ts: 缺少会话状态检查（getSession）`);
+  }
+  if (existsSync(pageMarkupPath) && !readText(pageMarkupPath).includes("<login-sheet")) {
+    errors.push(`${page}.wxml: 缺少 login-sheet 登录弹层接入`);
   }
 }
 
