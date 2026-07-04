@@ -202,7 +202,7 @@ runuser -u wangjia-deploy -- tar -xzf \
   -C /opt/wangjia-sh
 ```
 
-脚本会创建 `wangjia-deploy`、配置公钥、加入 Docker group、安装 Nginx 配置、创建备份目录并启用备份 timer。该账号密码保持锁定，不授予通用 sudo；Docker group 本身等价于高权限。
+脚本会创建 `wangjia-deploy`、配置公钥、加入 Docker group、安装 Nginx 配置、创建备份目录并启用备份 timer。该账号的密码字段设置为不可匹配但非锁定的 `NP`，从而禁止密码登录并保留 SSH 公钥登录；不授予通用 sudo。Docker group 本身等价于高权限。
 
 替换 Nginx 域名：
 

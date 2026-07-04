@@ -121,7 +121,8 @@ def test_release_scripts_define_atomic_switch_and_safe_deployment_user() -> None
     assert "application_switch_started=0" in deploy_source
     assert 'if [ "$application_switch_started" -eq 1 ]' in deploy_source
     assert "useradd --create-home --shell /bin/bash wangjia-deploy" in prepare_source
-    assert "passwd --lock wangjia-deploy" in prepare_source
+    assert "usermod --password 'NP' wangjia-deploy" in prepare_source
+    assert "passwd --lock wangjia-deploy" not in prepare_source
     assert "usermod --append --groups docker wangjia-deploy" in prepare_source
     assert "/opt/wangjia-sh" in prepare_source
     assert "/var/lib/wangjia-backups" in prepare_source
@@ -202,8 +203,12 @@ def test_deploy_commits_candidate_only_after_successful_smoke(tmp_path: Path) ->
         encoding="utf-8",
     )
     fake_docker.chmod(0o755)
+    curl_log = tmp_path / "curl.log"
     fake_curl = fake_bin / "curl"
-    fake_curl.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    fake_curl.write_text(
+        '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$CURL_LOG"\nexit 0\n',
+        encoding="utf-8",
+    )
     fake_curl.chmod(0o755)
     fake_jq = fake_bin / "jq"
     fake_jq.write_text(
@@ -221,6 +226,7 @@ def test_deploy_commits_candidate_only_after_successful_smoke(tmp_path: Path) ->
         env={
             "DEPLOY_DIR": str(deploy_dir),
             "DOCKER_LOG": str(docker_log),
+            "CURL_LOG": str(curl_log),
             "COMPOSE_PROJECT_NAME": "wangjia-isolated",
             "IMAGE_REGISTRY": "127.0.0.1:15000",
             "PATH": f"{fake_bin}:/usr/bin:/bin",
@@ -236,6 +242,10 @@ def test_deploy_commits_candidate_only_after_successful_smoke(tmp_path: Path) ->
         "ADMIN_WEB_IMAGE=127.0.0.1:15000/acme/wangjia-sh-admin-web:2222222\n"
     )
     assert "--project-name wangjia-isolated" in docker_log.read_text(encoding="utf-8")
+    smoke_requests = curl_log.read_text(encoding="utf-8")
+    assert "http://127.0.0.1:8000/healthz" in smoke_requests
+    assert "http://127.0.0.1:8000/readyz" in smoke_requests
+    assert "http://127.0.0.1:8080/admin/" in smoke_requests
     assert not (deploy_dir / ".release.env.tmp").exists()
 
 

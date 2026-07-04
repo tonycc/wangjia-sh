@@ -622,7 +622,7 @@ assert "application_switch_started=0" in deploy_source
 assert 'if [ "$application_switch_started" -eq 1 ]' in deploy_source
 ```
 
-同一测试文件还需断言 `prepare-host.sh` 使用 `useradd --create-home --shell /bin/bash wangjia-deploy`、锁定密码、加入 docker group，并为 `/opt/wangjia-sh`、`/var/lib/wangjia-backups` 设置 `wangjia-deploy` 所有权；出现 `nologin` 时测试失败。
+同一测试文件还需断言 `prepare-host.sh` 使用 `useradd --create-home --shell /bin/bash wangjia-deploy`、将密码字段设为不可匹配但非锁定的 `NP`、加入 docker group，并为 `/opt/wangjia-sh`、`/var/lib/wangjia-backups` 设置 `wangjia-deploy` 所有权；出现 `nologin` 或 `passwd --lock` 时测试失败。
 
 - [x] **Step 2: 运行测试并确认失败**
 
@@ -653,7 +653,7 @@ login_payload=$(jq -n \
 ```bash
 if ! id wangjia-deploy >/dev/null 2>&1; then
   useradd --create-home --shell /bin/bash wangjia-deploy
-  passwd --lock wangjia-deploy
+  usermod --password 'NP' wangjia-deploy
 fi
 getent group docker >/dev/null
 usermod --append --groups docker wangjia-deploy
@@ -664,7 +664,7 @@ install -o wangjia-deploy -g wangjia-deploy -m 0600 "$1" \
   /home/wangjia-deploy/.ssh/authorized_keys
 ```
 
-账号必须可通过 SSH 公钥登录，因此不能使用 `nologin` shell；密码保持锁定。脚本同时安装 Nginx 站点配置并以 root 执行 `nginx -t`/reload。部署账号不获得通用 sudo 权限，Docker group 权限视为高权限并仅用于 CI 部署。
+账号必须可通过 SSH 公钥登录，因此不能使用 `nologin` shell，也不能使用会让 OpenSSH 拒绝账号的锁定密码字段；使用不可匹配但非锁定的 `NP` 禁止密码认证。脚本同时安装 Nginx 站点配置并以 root 执行 `nginx -t`/reload。部署账号不获得通用 sudo 权限，Docker group 权限视为高权限并仅用于 CI 部署。
 
 - [x] **Step 5: 实现 bootstrap.sh**
 
@@ -1113,6 +1113,10 @@ Expected: `wangjia-restore-drill` 使用独立卷启动，唯一数据库记录�
 - 自动上传部署包时已绕过本机代理并连通服务器，但 `wangjia-deploy` 与 `root` 均拒绝现有本机公钥，服务器更新暂时受 SSH 身份配置阻塞。
 - 已修复服务器部署账号的 home、登录 shell、`authorized_keys` 与仅公钥认证策略；本机通过 `ssh-agent` 可正常使用受口令保护的部署私钥，部署包已上传且服务器端 SHA-256 与本机一致。
 - 启用 `PRODUCTION_BOOTSTRAPPED=true` 后，Run `28703050953` 的 verify、build、package 成功，但 deploy 的 SCP 步骤明确报告私钥受 passphrase 保护且 `INPUT_PASSPHRASE` 为空；需为 Production Environment 增加私钥口令 Secret，并在 scp/ssh action 中显式传入。
+- 已增加 `DEPLOY_SSH_PASSPHRASE` Environment Secret 与 workflow 传递配置；Run `28703295778` 的部署包上传成功，候选镜像、migration 和应用容器均启动，但 smoke 默认请求 Nginx 80 端口的 `/healthz` 并持续返回 404，发布脚本按设计自动恢复 `.release.previous.env`，生产数据库和数据卷未变更。
+- 该失败暴露 `deploy.sh` 与 `restore.sh` 的 smoke 地址不一致：恢复脚本显式使用 API/Admin 内部端口，发布脚本未读取 `.env.production` 中的 `API_HOST_PORT` 与 `ADMIN_HOST_PORT`。需修复后再次发布。
+- 已修复 `deploy.sh`：从 `.env.production` 读取 API/Admin 宿主机端口并为 smoke 显式设置内部地址，同时保留调用方覆盖能力；回归测试准确复现无端口请求后转绿。另将 `prepare-host.sh` 的锁定账号改为 OpenSSH 可接受的不可匹配 `NP` 密码字段，避免重跑脚本再次破坏公钥部署。
+- 上述修复完成后生产部署相关测试 `16 passed`，ruff、Bash 语法和 `git diff --check` 通过；待推送并重新执行真实发布。
 - Worker 修复、重新部署、验收和演练环境清理尚未完成，因此 Step 6 保持未勾选，Task 10 与计划总状态保持进行中。
 
 - [ ] **Step 7: 更新计划真实状态**
