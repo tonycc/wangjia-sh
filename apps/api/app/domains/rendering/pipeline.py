@@ -41,11 +41,14 @@ class RenderPipeline:
         renderer: AiRenderAdapter,
         storage: Storage | None = None,
         quality_checker: QualityChecker | None = None,
+        control_image_size: tuple[int, int] | None = None,
     ) -> None:
         self.db_session = db_session
         self.renderer = renderer
         self.storage = storage
         self.quality_checker = quality_checker
+        # 控制图画布尺寸(纵横比跟随输出 image_size, 问题 #4);None 沿用方图默认
+        self.control_image_size = control_image_size
 
     def run(self, job_id: str) -> None:
         job = self._get_job(job_id)
@@ -100,9 +103,14 @@ class RenderPipeline:
             scene.status = RenderSceneStatus.RENDERING.value
             self.db_session.commit()
             try:
+                control_width, control_height = self.control_image_size or (1280, 1280)
                 control_png = (
                     render_room_wireframe(
-                        spatial_model, scene.room_type, room_id=scene.structure_room_id
+                        spatial_model,
+                        scene.room_type,
+                        width=control_width,
+                        height=control_height,
+                        room_id=scene.structure_room_id,
                     )
                     if spatial_model is not None
                     else None

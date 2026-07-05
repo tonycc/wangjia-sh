@@ -39,3 +39,34 @@ class AiRenderError(Exception):
 class AiRenderAdapter(Protocol):
     def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
         pass
+
+
+def parse_image_size(value: str | None) -> tuple[int, int] | None:
+    """解析 "1024x1024" / "1280*720" 形式的输出尺寸;命名档位("2K"/"auto")与非法值返回 None。"""
+    if not value:
+        return None
+    text = value.strip().lower().replace("*", "x").replace("×", "x")
+    parts = [part.strip() for part in text.split("x")]
+    if len(parts) != 2:
+        return None
+    try:
+        width, height = int(parts[0]), int(parts[1])
+    except ValueError:
+        return None
+    if width <= 0 or height <= 0:
+        return None
+    return width, height
+
+
+def control_canvas_for_image_size(value: str | None, long_edge: int = 1280) -> tuple[int, int]:
+    """控制图画布尺寸:纵横比跟随输出 image_size、长边取 long_edge;无法解析回退方图。
+
+    控制图与产出图比例不一致会导致模型按错误比例理解几何(方案 §2 问题 #4)。
+    """
+    parsed = parse_image_size(value)
+    if parsed is None:
+        return long_edge, long_edge
+    width, height = parsed
+    if width >= height:
+        return long_edge, max(round(long_edge * height / width), 1)
+    return max(round(long_edge * width / height), 1), long_edge

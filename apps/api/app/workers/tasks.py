@@ -18,7 +18,7 @@ from app.domains.rendering.service import (
     RenderJobService,
     get_render_done_notification_context,
 )
-from app.integrations.ai_render.base import AiRenderAdapter
+from app.integrations.ai_render.base import AiRenderAdapter, control_canvas_for_image_size
 from app.integrations.ai_render.factory import build_ai_renderer_from_model
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
@@ -80,6 +80,10 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
                 renderer=renderer,
                 storage=build_storage(settings),
                 quality_checker=build_quality_checker(settings),
+                # 适配器的 size 同源于模型配置 image_size;取不到(如测试 Fake)回退方图
+                control_image_size=control_canvas_for_image_size(
+                    getattr(renderer, "size", None)
+                ),
             ).run(job_id)
             cfg = get_effective_config(db_session, tenant_id)
             subscribe_client = build_subscribe_message_client(cfg)

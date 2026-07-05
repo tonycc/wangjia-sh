@@ -451,6 +451,44 @@ def test_render_pipeline_generates_wireframe_and_passes_control_image(
         assert "现代简约" in request.prompt
 
 
+def test_render_pipeline_control_canvas_follows_configured_size(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    import struct
+
+    job_id = create_render_job(db_session, user, room_types=("living_room",))
+    stored_objects: list[tuple[str, bytes]] = []
+
+    class CanvasRecordingStorage:
+        def put_json(self, path: str, data: object) -> StorageObject:
+            raise AssertionError("put_json should not be used by render pipeline")
+
+        def put_bytes(self, path: str, content_type: str, data: bytes) -> StorageObject:
+            stored_objects.append((path, data))
+            return StorageObject(
+                path=path, url=f"http://assets.test/{path}",
+                content_type=content_type, size_bytes=len(data),
+            )
+
+        def signed_url(self, path: str, expires_seconds: int) -> str:
+            return f"http://assets.test/{path}"
+
+    pipeline = RenderPipeline(
+        db_session=db_session,
+        renderer=FakeAiRenderAdapter(),
+        storage=CanvasRecordingStorage(),
+        control_image_size=(1280, 853),  # 模拟 image_size=1536x1024 推导结果
+    )
+    pipeline.run(job_id)
+
+    control_pngs = [data for path, data in stored_objects if "/control-maps/" in path]
+    assert control_pngs
+    # PNG IHDR: 8 字节签名 + 4 长度 + 4 "IHDR",宽高在偏移 16..24
+    width, height = struct.unpack(">II", control_pngs[0][16:24])
+    assert (width, height) == (1280, 853)
+
+
 def test_render_pipeline_marks_scene_failed_when_quality_rejects_invalid_dimensions(
     db_session: Session,
     user: db_models.User,
