@@ -34,7 +34,7 @@
 
 ### OPT1-3 prompt 门窗计数按目标房间过滤（问题 #3）
 
-- 状态: 进行中（步骤 1~4 已实现待验证，步骤 5/验证/提交待续）
+- 状态: ✅ 已完成（2026-07-06）
 - 任务级实施计划: [2026-07-06-task-opt1-3-opening-attribution-implementation-plan.md](2026-07-06-task-opt1-3-opening-attribution-implementation-plan.md)
 - 目标：门窗归属改为"开口线段与房间边界线段重合/相交（容差）"判定，结构数据自带房间关联时优先，bbox 仅作候选集加速——L 形凹口与相邻房间下纯 bbox 会误归属（2026-07-05 修订）；与 `furniture_plan._room_has_opening` 统一为共享几何 helper（其现有 bbox 判定同步修正），单一实现；四轮终审：`_geometry_sentence` 只描述**当前机位可见开口**（不写房间全量门窗数）——控制图生成器返回 `visible_opening_ids`，prompt 据此描述或不写数量，与评测口径（OPT1-9）一致、消除图文矛盾。注：`visible_opening_ids` 依赖 OPT1-10 的可见性计算，若本任务先行则先落"只归属目标房间"、可见开口过滤随 OPT1-10 补齐。
 - 涉及：`domains/rendering/prompt.py`、`domains/rendering/furniture_plan.py`（或新增共享模块）、`domains/rendering/perspective.py`（可见开口 id）。

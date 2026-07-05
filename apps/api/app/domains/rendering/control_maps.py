@@ -471,6 +471,9 @@ class SpatialModelBuilder:
 
 class LayoutConstraintBuilder:
     def build(self, model: SpatialModel, room_type: str) -> list[str]:
+        # 局部导入:room_openings 依赖本模块的几何数据类,顶层互引会成环
+        from app.domains.rendering.room_openings import openings_for_room
+
         constraints: list[str] = []
         target_room = self._target_room(model.rooms, room_type)
         if target_room is not None:
@@ -485,8 +488,14 @@ class LayoutConstraintBuilder:
             constraints.append(
                 f"Keep {len(model.walls)} structural wall segment(s) as hard room boundaries."
             )
-        if model.openings:
-            constraints.append(self._opening_constraint(model.openings))
+        # 开口约束只描述目标房间贴边归属的开口,与 prompt 计数同口径(问题 #3)
+        scoped_openings = (
+            openings_for_room(target_room, model.openings)
+            if target_room is not None
+            else model.openings
+        )
+        if scoped_openings:
+            constraints.append(self._opening_constraint(scoped_openings))
         if model.structural_elements:
             constraints.append(self._structural_element_constraint(model.structural_elements))
         return constraints

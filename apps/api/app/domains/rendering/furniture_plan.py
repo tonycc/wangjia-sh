@@ -2,6 +2,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from app.domains.rendering.control_maps import OpeningGeometry, RoomGeometry
+from app.domains.rendering.room_openings import room_has_opening
 
 # role-based catalog: 规范化房间键 → [(家具, role)]
 # role: primary(床/沙发) desk(书桌) storage(衣柜/书架/电视柜) central(茶几/餐桌) fixture(厨卫沿墙)
@@ -18,7 +19,6 @@ FURNITURE_CATALOG: dict[str, list[tuple[str, str]]] = {
     "衣帽间": [("挂衣架", "storage"), ("储物柜", "storage")],
 }
 DEFAULT_FURNITURE: list[tuple[str, str]] = [("储物柜", "storage")]
-_OPENING_BBOX_MARGIN_MM = 200.0
 
 
 def _normalize_room_key(label: str) -> str:
@@ -58,24 +58,6 @@ def _placement_for(role: str, has_window: bool) -> str:
     return "靠墙摆放"  # storage
 
 
-def _room_has_opening(
-    room: RoomGeometry, openings: Sequence[OpeningGeometry], kind: str
-) -> bool:
-    if not room.polygon:
-        return False
-    xs = [p.x for p in room.polygon]
-    ys = [p.y for p in room.polygon]
-    min_x, max_x = min(xs) - _OPENING_BBOX_MARGIN_MM, max(xs) + _OPENING_BBOX_MARGIN_MM
-    min_y, max_y = min(ys) - _OPENING_BBOX_MARGIN_MM, max(ys) + _OPENING_BBOX_MARGIN_MM
-    for opening in openings:
-        if opening.kind != kind:
-            continue
-        for point in opening.points:
-            if min_x <= point.x <= max_x and min_y <= point.y <= max_y:
-                return True
-    return False
-
-
 @dataclass(frozen=True)
 class RoomFurniturePlan:
     room_label: str
@@ -98,7 +80,7 @@ def build_room_furniture_plan(
     openings: Sequence[OpeningGeometry],
 ) -> RoomFurniturePlan:
     catalog = FURNITURE_CATALOG.get(_normalize_room_key(room_label), DEFAULT_FURNITURE)
-    has_window = _room_has_opening(room, openings, "window")
-    has_door = _room_has_opening(room, openings, "door")
+    has_window = room_has_opening(room, openings, "window")
+    has_door = room_has_opening(room, openings, "door")
     items = [(name, _placement_for(role, has_window)) for name, role in catalog]
     return RoomFurniturePlan(room_label=room_label, items=items, has_door=has_door)

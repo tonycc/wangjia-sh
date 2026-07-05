@@ -144,3 +144,56 @@ def test_build_injects_furniture_plan_text() -> None:
         furniture_plan_text="儿童房家具布置：儿童床放在远离窗户的一侧。",
     )
     assert "儿童床放在远离窗户的一侧" in result.prompt
+
+
+def _bedroom_with_neighbor_openings() -> SpatialModel:
+    room = RoomGeometry(
+        id="r1", name="主卧", room_type="bedroom", area=12.0,
+        polygon=[Point2D(0, 0), Point2D(4000, 0), Point2D(4000, 3000), Point2D(0, 3000)],
+    )
+    openings = [
+        # 贴合本房间边界:1 门 2 窗
+        OpeningGeometry(
+            id="d1", kind="door", points=[Point2D(1000, 0), Point2D(1900, 0)], host_ids=[]
+        ),
+        OpeningGeometry(
+            id="w1", kind="window", points=[Point2D(0, 1000), Point2D(0, 2000)], host_ids=[]
+        ),
+        OpeningGeometry(
+            id="w2", kind="window", points=[Point2D(1000, 3000), Point2D(2500, 3000)],
+            host_ids=[],
+        ),
+        # 远处邻室的门窗:不得计入(问题 #3 的全户型计数)
+        OpeningGeometry(
+            id="d9", kind="door", points=[Point2D(9000, 9000), Point2D(9900, 9000)], host_ids=[]
+        ),
+        OpeningGeometry(
+            id="w9", kind="window", points=[Point2D(9000, 8000), Point2D(9000, 8800)],
+            host_ids=[],
+        ),
+    ]
+    return SpatialModel(rooms=[room], walls=[], openings=openings, structural_elements=[])
+
+
+def test_prompt_counts_only_target_room_openings() -> None:
+    result = RenderPromptBuilder().build(
+        model=_bedroom_with_neighbor_openings(),
+        room_type="bedroom",
+        style_name="现代简约",
+        style_prompt_config=None,
+    )
+    # 全户型 2 门 3 窗,目标房间只贴边 1 门 2 窗
+    assert "含1处门、2处窗" in result.prompt
+
+
+def test_prompt_visible_opening_ids_filter_narrows_counts() -> None:
+    result = RenderPromptBuilder().build(
+        model=_bedroom_with_neighbor_openings(),
+        room_type="bedroom",
+        style_name="现代简约",
+        style_prompt_config=None,
+        visible_opening_ids={"w1"},
+    )
+    # 只数可见集内的开口;计 0 的种类不写(不出现"0处")
+    assert "含1处窗" in result.prompt
+    assert "处门" not in result.prompt

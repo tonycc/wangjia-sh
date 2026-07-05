@@ -2,12 +2,12 @@ import math
 from dataclasses import dataclass
 
 from app.domains.rendering.control_maps import (
-    Point2D,
     RasterCanvas,
     RoomGeometry,
     SpatialModel,
     select_target_room,
 )
+from app.domains.rendering.room_openings import openings_for_room
 
 Vec3 = tuple[float, float, float]
 
@@ -76,23 +76,6 @@ def project_point(point: Vec3, camera: Camera) -> tuple[int, int] | None:
 Edge = tuple[Vec3, Vec3]
 
 
-def _dist_point_to_segment(p: Point2D, a: Point2D, b: Point2D) -> float:
-    abx, aby = b.x - a.x, b.y - a.y
-    apx, apy = p.x - a.x, p.y - a.y
-    denom = abx * abx + aby * aby
-    t = 0.0 if denom == 0 else max(0.0, min(1.0, (apx * abx + apy * aby) / denom))
-    cx, cy = a.x + t * abx, a.y + t * aby
-    return math.hypot(p.x - cx, p.y - cy)
-
-
-def _point_near_polygon(point: Point2D, polygon: list[Point2D], tol: float) -> bool:
-    n = len(polygon)
-    return any(
-        _dist_point_to_segment(point, polygon[i], polygon[(i + 1) % n]) <= tol
-        for i in range(n)
-    )
-
-
 def _opening_height_range(kind: str, ceiling_height: float) -> tuple[float, float]:
     if kind == "window":
         return 0.9, min(2.2, ceiling_height)
@@ -118,19 +101,13 @@ def build_room_edges(
         edges.append((ceiling[i], ceiling[(i + 1) % n]))
         edges.append((floor[i], ceiling[i]))
 
-    for opening in model.openings:
-        if len(opening.points) < 2:
-            continue
-        # points[0]/points[-1] are the opening's segment endpoints; for some
-        # mock-mesh inputs these are the whole wall's endpoints, so the rect may
-        # span the full wall — placement on the right wall is correct, width is
-        # approximate.
+    # 门窗归属走共享贴边判定(room_openings),与 prompt 计数同口径——图文一致。
+    # points[0]/points[-1] are the opening's segment endpoints; for some
+    # mock-mesh inputs these are the whole wall's endpoints, so the rect may
+    # span the full wall — placement on the right wall is correct, width is
+    # approximate.
+    for opening in openings_for_room(room, model.openings):
         a, b = opening.points[0], opening.points[-1]
-        if not (
-            _point_near_polygon(a, room.polygon, 300.0)
-            and _point_near_polygon(b, room.polygon, 300.0)
-        ):
-            continue
         low, high = _opening_height_range(opening.kind, ceiling_height)
         rect = [
             (a.x / 1000, low, a.y / 1000),

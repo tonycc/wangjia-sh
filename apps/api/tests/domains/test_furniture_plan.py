@@ -49,3 +49,22 @@ def test_deterministic_same_input_same_text() -> None:
 def test_unknown_room_uses_default() -> None:
     plan = build_room_furniture_plan("某未知房间", _room(), [])
     assert plan.to_prompt_text()  # non-empty default
+
+
+def test_notch_window_of_neighbor_room_is_not_treated_as_room_window() -> None:
+    # L 形书房:凹口内是邻室,其窗端点落在书房 bbox 内——旧 bbox 判定会误判 has_window,
+    # 书桌被错误地"紧靠窗户摆放";贴边判定应排除
+    room = RoomGeometry(
+        id="L", name="书房", room_type="书房", area=27.0,
+        polygon=[
+            Point2D(0, 0), Point2D(6000, 0), Point2D(6000, 3000),
+            Point2D(3000, 3000), Point2D(3000, 6000), Point2D(0, 6000),
+        ],
+    )
+    neighbor_window = OpeningGeometry(
+        id="w9", kind="window", points=[Point2D(4500, 4500), Point2D(5500, 4500)], host_ids=[]
+    )
+    plan = build_room_furniture_plan("书房", room, [neighbor_window])
+    text = plan.to_prompt_text()
+    assert "书桌靠墙摆放" in text
+    assert "靠窗" not in text

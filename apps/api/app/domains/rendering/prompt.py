@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.domains.rendering.control_maps import Point2D, SpatialModel, select_target_room
+from app.domains.rendering.room_openings import openings_for_room
 
 
 @dataclass(frozen=True)
@@ -24,6 +25,7 @@ class RenderPromptBuilder:
         has_control_image: bool = False,
         room_id: str | None = None,
         furniture_plan_text: str = "",
+        visible_opening_ids: set[str] | None = None,
     ) -> RenderPrompt:
         config = style_prompt_config or {}
         sentences = [f"为{room_type}生成一张写实室内设计效果图。"]
@@ -41,7 +43,7 @@ class RenderPromptBuilder:
         if isinstance(lighting, str) and lighting:
             sentences.append(f"灯光：{lighting}。")
 
-        geometry = self._geometry_sentence(model, room_type, room_id)
+        geometry = self._geometry_sentence(model, room_type, room_id, visible_opening_ids)
         if geometry:
             sentences.append(geometry)
 
@@ -69,23 +71,39 @@ class RenderPromptBuilder:
         return RenderPrompt(prompt="".join(sentences), negative_prompt="、".join(negatives))
 
     def _geometry_sentence(
-        self, model: SpatialModel | None, room_type: str, room_id: str | None
+        self,
+        model: SpatialModel | None,
+        room_type: str,
+        room_id: str | None,
+        visible_opening_ids: set[str] | None = None,
     ) -> str:
         if model is None:
             return ""
         room = select_target_room(model.rooms, room_id, room_type)
+        if room is None:
+            # 宁缺毋滥:定位不到目标房间时不写空间信息,避免拿全户型数据误导模型
+            return ""
         parts: list[str] = []
-        if room is not None:
-            footprint = self._footprint(room.polygon)
-            if footprint is not None:
-                parts.append(f"约{footprint[0]:.1f}m×{footprint[1]:.1f}m")
-            if room.area is not None:
-                parts.append(f"面积约{room.area:.0f}㎡")
-        counts = Counter(opening.kind for opening in model.openings)
-        door = counts.get("door", 0)
-        window = counts.get("window", 0)
-        if door or window:
-            parts.append(f"含{door}处门、{window}处窗")
+        footprint = self._footprint(room.polygon)
+        if footprint is not None:
+            parts.append(f"约{footprint[0]:.1f}m×{footprint[1]:.1f}m")
+        if room.area is not None:
+            parts.append(f"面积约{room.area:.0f}㎡")
+        # 只数归属目标房间(贴边判定)的门窗;OPT1-10 落地后传入可见开口集进一步过滤,
+        # 保持与控制图内容图文一致
+        room_openings = openings_for_room(room, model.openings)
+        if visible_opening_ids is not None:
+            room_openings = [
+                opening for opening in room_openings if opening.id in visible_opening_ids
+            ]
+        counts = Counter(opening.kind for opening in room_openings)
+        opening_parts: list[str] = []
+        if counts.get("door", 0):
+            opening_parts.append(f"{counts['door']}处门")
+        if counts.get("window", 0):
+            opening_parts.append(f"{counts['window']}处窗")
+        if opening_parts:
+            parts.append("含" + "、".join(opening_parts))
         if not parts:
             return ""
         return "空间信息：" + "，".join(parts) + "。"
