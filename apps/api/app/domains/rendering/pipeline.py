@@ -56,7 +56,8 @@ class RenderPipeline:
         self.control_image_size = control_image_size
         # 场景租约时长(OPT1-5):抢占时写入 lease_expires_at = now + 该值
         self.scene_lease_seconds = scene_lease_seconds
-        # 场景进度回调(OPT1-5):worker 注入以续租 per-job 锁;OPT1-6 复用同一挂点 touch job
+        # 场景进度回调(OPT1-5):worker 注入以续租 per-job 锁。job 活跃时间的心跳(OPT1-6)
+        # 由 pipeline 在 _claim_scene/_release_scene 内域直写,不经此回调。
         self.on_scene_progress = on_scene_progress
 
     def run(self, job_id: str) -> None:
@@ -200,8 +201,12 @@ class RenderPipeline:
                 lease_expires_at=now + timedelta(seconds=self.scene_lease_seconds),
             )
         )
+        claimed = result.rowcount == 1
+        if claimed:
+            # 场景开始即进展:刷新 job 活跃时间(过期语义 = 无进展时长, OPT1-6)
+            scene.render_job.updated_at = now
         self.db_session.commit()
-        return result.rowcount == 1
+        return claimed
 
     def _finalize_scene_succeeded(
         self,
@@ -262,6 +267,8 @@ class RenderPipeline:
             self.db_session.rollback()
             log_event("render.scene.fenced_out", scene_id=scene.id)
             return False
+        # 场景收尾即进展:刷新 job 活跃时间(OPT1-6);随调用方 commit 一并落库
+        scene.render_job.updated_at = datetime.now(UTC)
         return True
 
     def _notify_scene_progress(self) -> None:
@@ -269,6 +276,13 @@ class RenderPipeline:
             self.on_scene_progress()
 
     def _summarize_job(self, job: db_models.RenderJob) -> None:
+        # 汇总前重读:expire beat 可能在渲染期间已把 job 置 EXPIRED(另一 session)。
+        # 短路——场景结果各自已 commit,不做 EXPIRED→X 的非法转移,保留"已过期"文案。
+        self.db_session.refresh(job)
+        if RenderJobStatus(job.status) == RenderJobStatus.EXPIRED:
+            log_event("render.job.expired_before_summary", render_job_id=job.id)
+            return
+
         success_count = sum(
             scene.status == RenderSceneStatus.SUCCEEDED.value for scene in job.scenes
         )

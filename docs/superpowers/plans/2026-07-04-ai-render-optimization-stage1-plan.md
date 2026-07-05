@@ -55,7 +55,8 @@
 
 ### OPT1-6 过期心跳 + EXPIRED 汇总短路（问题 #6）
 
-- 状态: 未开始
+- 状态: ✅ 已完成（2026-07-06）
+- 任务级实施计划: [2026-07-06-task-opt1-6-progress-heartbeat-expired-shortcircuit-implementation-plan.md](2026-07-06-task-opt1-6-progress-heartbeat-expired-shortcircuit-implementation-plan.md)
 - 目标：场景循环每次提交时 touch job 行（updated_at 刷新，过期语义变为"无进展时长"）；四轮终审——scene lease 心跳（OPT1-5）须同步刷新 job 活跃时间，或 `expire_stale_jobs` 查询排除"存在有效（未超租期）scene lease"的 job，否则单场景长 AI 调用期间 job 会先被 EXPIRED；`_summarize_job` 前重读 job 状态，若已 EXPIRED 则保留场景结果、跳过状态转移并记日志，不再抛非法转移异常。
 - 涉及：`domains/rendering/pipeline.py`、`domains/rendering/service.py`（`expire_stale_jobs` 排除有效 lease）、`domains/rendering/state_machine.py`（如需）、对应测试。
 

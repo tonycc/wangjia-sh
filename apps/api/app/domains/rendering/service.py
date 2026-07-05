@@ -235,10 +235,24 @@ class RenderJobService:
     ) -> int:
         cutoff = now - timedelta(minutes=expire_after_minutes)
         active_status_values = [status.value for status in ACTIVE_RENDER_JOB_STATUSES]
+        # 排除仍持未过期场景租约的 job(OPT1-6 第二道防线):心跳落地后此条冗余
+        # (lease 420s < 过期窗,有效租约蕴含 job 刚被 touch),保留以护住"lease 被配得
+        # 大于过期窗"的错配,避免正在渲染的场景被误过期。
+        has_active_scene_lease = (
+            select(db_models.RenderScene.id)
+            .where(
+                db_models.RenderScene.render_job_id == db_models.RenderJob.id,
+                db_models.RenderScene.status == RenderSceneStatus.RENDERING.value,
+                db_models.RenderScene.lease_expires_at.is_not(None),
+                db_models.RenderScene.lease_expires_at > now,
+            )
+            .exists()
+        )
         jobs = self.db_session.scalars(
             select(db_models.RenderJob).where(
                 db_models.RenderJob.status.in_(active_status_values),
                 db_models.RenderJob.updated_at <= cutoff,
+                ~has_active_scene_lease,
             )
         ).all()
 
@@ -248,7 +262,7 @@ class RenderJobService:
                 RenderJobStatus.EXPIRED,
             )
             job.status = RenderJobStatus.EXPIRED.value
-            job.failure_summary = f"任务超过 {expire_after_minutes} 分钟未完成，已过期"
+            job.failure_summary = f"任务超过 {expire_after_minutes} 分钟无进展，已过期"
 
         self.db_session.commit()
         return len(jobs)

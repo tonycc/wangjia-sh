@@ -962,6 +962,116 @@ def test_render_pipeline_fences_out_reclaimed_scene(tmp_path) -> None:
     assert scene.claim_token == "reclaimed-by-watchdog"  # 旧执行者未清租约字段
 
 
+def test_scene_claim_and_finalize_refresh_job_heartbeat(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    job_id = create_render_job(db_session, user, room_types=("living_room",))
+    job = db_session.get(db_models.RenderJob, job_id)
+    scene = db_session.scalar(
+        select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == job_id)
+    )
+    assert job is not None and scene is not None
+    job.status = RenderJobStatus.RENDERING.value
+    db_session.commit()
+
+    pipeline = RenderPipeline(db_session=db_session, renderer=FakeAiRenderAdapter())
+    token = "token-heartbeat"
+    # sqlite 的 DateTime(timezone=True) 回读为 naive,故用 naive 陈旧值比较(生产 Postgres 为 aware)
+    stale = datetime(2020, 1, 1)  # noqa: DTZ001
+
+    # 抢占心跳:updated_at 从陈旧值被刷新到当前
+    job.updated_at = stale
+    db_session.commit()
+    assert pipeline._claim_scene(scene, token) is True
+    db_session.refresh(job)
+    assert job.updated_at > stale
+
+    # 收尾心跳:再次从陈旧值刷新
+    job.updated_at = stale
+    db_session.commit()
+    pipeline._finalize_scene_succeeded(
+        scene,
+        token,
+        "http://assets.test/img.png",
+        AiRenderResult(
+            image_url="x://1", image_bytes=b"x", mime_type="image/png",
+            width=8, height=8, provider_request_id="r",
+        ),
+    )
+    db_session.refresh(job)
+    assert job.updated_at > stale
+    assert db_session.get(db_models.RenderScene, scene.id).status == (
+        RenderSceneStatus.SUCCEEDED.value
+    )
+
+
+def test_render_pipeline_short_circuits_when_job_expired_mid_render(tmp_path) -> None:
+    # job 在渲染期间被 expire beat(另一 session)置 EXPIRED:_summarize_job 必须短路,
+    # 保留场景结果、不做 EXPIRED->SUCCEEDED 非法转移、不覆写"已过期"文案。
+    engine = create_engine(f"sqlite:///{tmp_path / 'expire.db'}")
+    Base.metadata.create_all(engine)
+    session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    setup_session = session_factory()
+    try:
+        user = db_models.User(id="user-expire-001", openid="wechat-openid-expire-001")
+        setup_session.add(user)
+        setup_session.commit()
+        seed_default_ai_model(setup_session, tenant_id="tenant-worker-default")
+        job_id = create_render_job(setup_session, user, room_types=("living_room",))
+    finally:
+        setup_session.close()
+
+    expired_summary = "任务超过 30 分钟无进展，已过期"
+
+    class ExpiringRenderer:
+        def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
+            beat_session = session_factory()
+            try:
+                beat_session.execute(
+                    update(db_models.RenderJob)
+                    .where(db_models.RenderJob.id == job_id)
+                    .values(
+                        status=RenderJobStatus.EXPIRED.value,
+                        failure_summary=expired_summary,
+                    )
+                )
+                beat_session.commit()
+            finally:
+                beat_session.close()
+            return AiRenderResult(
+                image_url="x://1", image_bytes=b"x", mime_type="image/png",
+                width=8, height=8, provider_request_id="r",
+            )
+
+    pipeline_session = session_factory()
+    try:
+        # 不得抛 InvalidRenderJobStatusTransitionError
+        RenderPipeline(db_session=pipeline_session, renderer=ExpiringRenderer()).run(job_id)
+    finally:
+        pipeline_session.close()
+        engine.dispose()
+
+    check_session = session_factory()
+    try:
+        job = check_session.get(db_models.RenderJob, job_id)
+        scene = check_session.scalars(
+            select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == job_id)
+        ).first()
+        asset_count = check_session.scalar(
+            select(func.count()).select_from(db_models.RenderAsset)
+        )
+    finally:
+        check_session.close()
+
+    assert job is not None
+    assert job.status == RenderJobStatus.EXPIRED.value       # 短路:未被覆写为 SUCCEEDED
+    assert job.failure_summary == expired_summary             # "已过期"文案保留
+    assert scene is not None
+    assert scene.status == RenderSceneStatus.SUCCEEDED.value  # 场景结果保留(fencing 放行)
+    assert asset_count == 1
+
+
 def test_render_pipeline_conditions_each_scene_on_its_own_room(
     db_session: Session,
     user: db_models.User,

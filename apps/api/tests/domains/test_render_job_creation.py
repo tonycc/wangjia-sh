@@ -235,6 +235,63 @@ def test_expire_stale_jobs_marks_active_jobs_expired(
     )
 
 
+def _make_stale_rendering_job_with_scene(
+    db_session: Session,
+    service: RenderJobService,
+    user: db_models.User,
+    now: datetime,
+    *,
+    lease_expires_at: datetime,
+) -> tuple[str, str]:
+    created = service.create_render_job(user.id, create_request(), tenant_id=DEFAULT_TENANT_ID)
+    job = db_session.get(db_models.RenderJob, created.id)
+    scene = db_session.scalar(
+        select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == created.id)
+    )
+    assert job is not None and scene is not None
+    job.status = RenderJobStatus.RENDERING.value
+    job.updated_at = now - timedelta(minutes=45)
+    scene.status = RenderSceneStatus.RENDERING.value
+    scene.claim_token = "live-worker"
+    scene.lease_expires_at = lease_expires_at
+    db_session.commit()
+    return created.id, scene.id
+
+
+def test_expire_stale_jobs_skips_job_with_active_scene_lease(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service, _ = build_service(db_session)
+    now = datetime(2026, 5, 18, 12, 0, tzinfo=UTC)
+    # 场景租约未过期(+5min):即便 job 已 45 分钟没别的进展,也不得过期
+    job_id, _ = _make_stale_rendering_job_with_scene(
+        db_session, service, user, now, lease_expires_at=now + timedelta(minutes=5)
+    )
+
+    expired_count = service.expire_stale_jobs(now=now, expire_after_minutes=30)
+
+    assert expired_count == 0
+    assert db_session.get(db_models.RenderJob, job_id).status == RenderJobStatus.RENDERING.value
+
+
+def test_expire_stale_jobs_expires_job_whose_scene_lease_lapsed(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service, _ = build_service(db_session)
+    now = datetime(2026, 5, 18, 12, 0, tzinfo=UTC)
+    # 租约已过期:不再护住 job(卡住的场景交给 watchdog reclaim,job 照常过期)
+    job_id, _ = _make_stale_rendering_job_with_scene(
+        db_session, service, user, now, lease_expires_at=now - timedelta(minutes=1)
+    )
+
+    expired_count = service.expire_stale_jobs(now=now, expire_after_minutes=30)
+
+    assert expired_count == 1
+    assert db_session.get(db_models.RenderJob, job_id).status == RenderJobStatus.EXPIRED.value
+
+
 def test_create_render_job_reuses_existing_job_for_same_idempotency_key(
     db_session: Session,
     user: db_models.User,
