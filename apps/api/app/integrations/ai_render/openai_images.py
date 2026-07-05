@@ -44,21 +44,86 @@ class OpenAIImagesRenderAdapter:
         self.output_format = output_format
 
     def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
-        endpoint, payload = self._build_request(request)
-        request_url = self.generation_url or str(self.client.build_request("POST", endpoint).url)
-        request_url = validate_public_https_url(request_url)
+        prompt = self._resolve_prompt(request)
+        if request.control_image_bytes:
+            response_bytes = self._post_edit(request, prompt)
+        else:
+            response_bytes = self._post_generation(prompt)
+        return self._parse_response(response_bytes, request.scene_id)
+
+    def close(self) -> None:
+        if self._owns_client:
+            self.client.close()
+
+    def _resolve_prompt(self, request: AiRenderRequest) -> str:
+        prompt = request.prompt if request.prompt else self._fallback_prompt(request)
+        if request.negative_prompt:
+            prompt = f"{prompt}\n避免出现：{request.negative_prompt}"
+        return prompt
+
+    def _resolve_generations_url(self) -> str:
+        url = self.generation_url or str(
+            self.client.build_request("POST", "/images/generations").url
+        )
+        return validate_public_https_url(url)
+
+    def _resolve_edits_url(self) -> str:
+        if self.generation_url is None:
+            url = str(self.client.build_request("POST", "/images/edits").url)
+        elif self.generation_url.endswith("/images/generations"):
+            url = (
+                self.generation_url.rsplit("/images/generations", 1)[0]
+                + "/images/edits"
+            )
+        else:
+            raise AiRenderError(
+                "当前模型配置为 full_url 模式且地址不以 /images/generations 结尾，"
+                "无法推导编辑接口地址。请改用 base_url 模式以支持控制图传入。"
+            )
+        return validate_public_https_url(url)
+
+    def _post_generation(self, prompt: str) -> bytes:
+        url = self._resolve_generations_url()
+        payload = {
+            "model": self.model,
+            "prompt": prompt,
+            "size": self.size,
+            "quality": self.quality,
+            "output_format": self.output_format,
+            "n": 1,
+        }
+        return self._stream_request(url, json=payload)
+
+    def _post_edit(self, request: AiRenderRequest, prompt: str) -> bytes:
+        url = self._resolve_edits_url()
+        form_fields = {
+            "model": self.model,
+            "prompt": prompt,
+            "size": self.size,
+            "quality": self.quality,
+            "n": "1",
+        }
+        files = [
+            (
+                "image[]",
+                ("control.png", request.control_image_bytes, request.control_image_mime),
+            )
+        ]
+        return self._stream_request(url, data=form_fields, files=files)
+
+    def _stream_request(self, url: str, **kwargs: Any) -> bytes:
         try:
             with self.client.stream(
                 "POST",
-                request_url,
+                url,
                 headers={"Authorization": f"Bearer {self.api_key}"},
-                json=payload,
+                **kwargs,
             ) as response:
                 if not 200 <= response.status_code < 300:
                     raise AiRenderError(
                         f"OpenAI image generation failed with status {response.status_code}"
                     )
-                response_bytes = read_limited_response(
+                return read_limited_response(
                     response,
                     max_bytes=MAX_PROVIDER_JSON_BYTES,
                     label="OpenAI image generation response",
@@ -66,6 +131,7 @@ class OpenAIImagesRenderAdapter:
         except httpx.HTTPError:
             raise AiRenderError("OpenAI image generation request failed") from None
 
+    def _parse_response(self, response_bytes: bytes, scene_id: str) -> AiRenderResult:
         try:
             payload = json.loads(response_bytes)
         except ValueError as error:
@@ -79,11 +145,13 @@ class OpenAIImagesRenderAdapter:
         try:
             image_bytes = base64.b64decode(encoded_image, validate=True)
         except (binascii.Error, ValueError) as error:
-            raise AiRenderError("OpenAI image generation returned invalid image data") from error
+            raise AiRenderError(
+                "OpenAI image generation returned invalid image data"
+            ) from error
         if not image_bytes:
             raise AiRenderError("OpenAI image generation returned empty image data")
 
-        provider_request_id = str(payload.get("id") or f"openai-{request.scene_id}")
+        provider_request_id = str(payload.get("id") or f"openai-{scene_id}")
         width, height = self._parse_size()
         return AiRenderResult(
             image_url=f"openai://images/{provider_request_id}",
@@ -94,29 +162,10 @@ class OpenAIImagesRenderAdapter:
             provider_request_id=provider_request_id,
         )
 
-    def close(self) -> None:
-        if self._owns_client:
-            self.client.close()
-
-    def _build_request(self, request: AiRenderRequest) -> tuple[str, dict[str, Any]]:
-        payload: dict[str, Any] = {
-            "model": self.model,
-            "prompt": self._build_prompt(request),
-            "size": self.size,
-            "quality": self.quality,
-            "output_format": self.output_format,
-            "n": 1,
-        }
-        if not request.control_maps:
-            return "/images/generations", payload
-
-        payload["images"] = [
-            {"image_url": control_map.url} for control_map in request.control_maps
-        ]
-        return "/images/edits", payload
-
-    def _build_prompt(self, request: AiRenderRequest) -> str:
-        room_label = ROOM_LABELS.get(request.room_type, request.room_type.replace("_", " "))
+    def _fallback_prompt(self, request: AiRenderRequest) -> str:
+        room_label = ROOM_LABELS.get(
+            request.room_type, request.room_type.replace("_", " ")
+        )
         style_label = request.style_code.replace("_", " ")
         prompt = (
             f"Create a realistic interior design render for a {room_label}. "
@@ -125,23 +174,12 @@ class OpenAIImagesRenderAdapter:
             "Use natural light, coherent materials, and a polished residential look. "
             "no text, no watermark, no people."
         )
-        if request.control_maps:
-            map_names = ", ".join(control_map.name for control_map in request.control_maps)
-            prompt = (
-                f"{prompt} Use the attached structural control maps ({map_names}) "
-                "as layout constraints; keep room boundaries, walls, doors, and windows aligned."
-            )
         if request.layout_constraints:
-            prompt = (
-                f"{prompt} Floor-plan constraints: "
-                f"{self._format_layout_constraints(request.layout_constraints)}"
+            constraints = " ".join(
+                f"{i}. {c}" for i, c in enumerate(request.layout_constraints, start=1)
             )
+            prompt = f"{prompt} Floor-plan constraints: {constraints}"
         return prompt
-
-    def _format_layout_constraints(self, constraints: list[str]) -> str:
-        return " ".join(
-            f"{index}. {constraint}" for index, constraint in enumerate(constraints, start=1)
-        )
 
     def _parse_size(self) -> tuple[int, int]:
         if "x" not in self.size:
