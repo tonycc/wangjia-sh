@@ -253,6 +253,44 @@ class RenderJobService:
         self.db_session.commit()
         return len(jobs)
 
+    def reclaim_expired_scene_leases(
+        self,
+        now: datetime,
+        grace_seconds: int,
+    ) -> int:
+        """回收 worker 崩溃后卡在 RENDERING 的场景(OPT1-5):超租约 + grace 则重置回 PENDING。
+
+        重置视作进展——刷新所属活跃 job 的 updated_at(避免被 expire_stale_jobs 误判过期)
+        并重新入队。job 锁天然防止与仍存活的执行者双跑。
+        """
+        cutoff = now - timedelta(seconds=grace_seconds)
+        stuck_scenes = self.db_session.scalars(
+            select(db_models.RenderScene)
+            .where(
+                db_models.RenderScene.status == RenderSceneStatus.RENDERING.value,
+                db_models.RenderScene.lease_expires_at.is_not(None),
+                db_models.RenderScene.lease_expires_at < cutoff,
+            )
+            .options(selectinload(db_models.RenderScene.render_job))
+        ).all()
+
+        affected_active_job_ids: set[str] = set()
+        for scene in stuck_scenes:
+            scene.status = RenderSceneStatus.PENDING.value
+            scene.claim_token = None
+            scene.claimed_at = None
+            scene.heartbeat_at = None
+            scene.lease_expires_at = None
+            job = scene.render_job
+            if RenderJobStatus(job.status) in ACTIVE_RENDER_JOB_STATUSES:
+                job.updated_at = now
+                affected_active_job_ids.add(job.id)
+
+        self.db_session.commit()
+        for job_id in affected_active_job_ids:
+            self.queue.enqueue_render_job(job_id)
+        return len(stuck_scenes)
+
     def retry_failed_scene(
         self,
         scene_id: str,
@@ -271,19 +309,19 @@ class RenderJobService:
 
         job = scene.render_job
         current_job_status = RenderJobStatus(job.status)
+        # RENDERING 期间拒绝手动重试(OPT1-5):运行中的执行者可能遗漏被重置的 PENDING 场景
+        # 后误汇总;重试仅在 job 已停在 FAILED/PARTIAL_READY 时受理。
         if current_job_status not in {
             RenderJobStatus.FAILED,
             RenderJobStatus.PARTIAL_READY,
-            RenderJobStatus.RENDERING,
         }:
             raise RenderSceneNotRetryableError(scene_id)
 
-        if current_job_status != RenderJobStatus.RENDERING:
-            ensure_render_job_transition_allowed(
-                current_job_status,
-                RenderJobStatus.RENDERING,
-            )
-            job.status = RenderJobStatus.RENDERING.value
+        ensure_render_job_transition_allowed(
+            current_job_status,
+            RenderJobStatus.RENDERING,
+        )
+        job.status = RenderJobStatus.RENDERING.value
 
         scene.status = RenderSceneStatus.PENDING.value
         scene.failure_reason = None

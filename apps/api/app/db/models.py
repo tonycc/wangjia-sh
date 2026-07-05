@@ -187,6 +187,10 @@ class RenderJob(TimestampMixin, Base):
 
 class RenderScene(TimestampMixin, Base):
     __tablename__ = "render_scenes"
+    __table_args__ = (
+        # watchdog 扫描超租期 RENDERING 场景(OPT1-5)
+        Index("ix_render_scenes_status_lease", "status", "lease_expires_at"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     render_job_id: Mapped[str] = mapped_column(ForeignKey("render_jobs.id"), nullable=False)
@@ -195,6 +199,13 @@ class RenderScene(TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="PENDING")
     failure_reason: Mapped[str | None] = mapped_column(Text)
     retry_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # 场景租约(OPT1-5):单场景执行者标识与到期时间;worker 崩溃后 watchdog 凭此回收
+    claim_token: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     render_job: Mapped[RenderJob] = relationship(back_populates="scenes")
     assets: Mapped[list["RenderAsset"]] = relationship(back_populates="scene")

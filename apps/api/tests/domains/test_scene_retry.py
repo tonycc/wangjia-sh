@@ -1,3 +1,5 @@
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
@@ -177,3 +179,94 @@ def test_retry_failed_scene_rejects_unknown_or_non_failed_scene(
 
     with pytest.raises(RenderSceneNotRetryableError):
         service.retry_failed_scene(pending_scene.id)
+
+
+def test_retry_failed_scene_rejected_while_job_rendering(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service, _ = build_service(db_session)
+    job = create_render_job(db_session, service, user)
+    scene = db_session.scalar(
+        select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == job.id)
+    )
+    assert scene is not None
+    scene.status = RenderSceneStatus.FAILED.value
+    job.status = RenderJobStatus.RENDERING.value
+    db_session.commit()
+
+    # RENDERING 期间即便场景 FAILED 也拒绝手动重试(OPT1-5:防运行中执行者误汇总)
+    with pytest.raises(RenderSceneNotRetryableError):
+        service.retry_failed_scene(scene.id)
+
+
+def _put_scene_under_lease(
+    db_session: Session,
+    scene: db_models.RenderScene,
+    job: db_models.RenderJob,
+    *,
+    lease_expires_at: datetime,
+) -> None:
+    job.status = RenderJobStatus.RENDERING.value
+    scene.status = RenderSceneStatus.RENDERING.value
+    scene.claim_token = "dead-worker-token"
+    scene.claimed_at = datetime.now(UTC) - timedelta(minutes=20)
+    scene.heartbeat_at = scene.claimed_at
+    scene.lease_expires_at = lease_expires_at
+    db_session.commit()
+
+
+def test_reclaim_expired_scene_leases_resets_stuck_scene_and_reenqueues(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service, queue = build_service(db_session)
+    job = create_render_job(db_session, service, user)
+    scene = db_session.scalar(
+        select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == job.id)
+    )
+    assert scene is not None
+    now = datetime.now(UTC)
+    _put_scene_under_lease(
+        db_session, scene, job, lease_expires_at=now - timedelta(minutes=10)
+    )
+    queue.enqueued_job_ids.clear()
+
+    reclaimed = service.reclaim_expired_scene_leases(now=now, grace_seconds=60)
+
+    db_session.expire_all()
+    refreshed = db_session.get(db_models.RenderScene, scene.id)
+    assert reclaimed == 1
+    assert refreshed is not None
+    assert refreshed.status == RenderSceneStatus.PENDING.value
+    assert refreshed.claim_token is None
+    assert refreshed.claimed_at is None
+    assert refreshed.lease_expires_at is None
+    assert queue.enqueued_job_ids == [job.id]
+
+
+def test_reclaim_leaves_scene_within_grace_untouched(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service, queue = build_service(db_session)
+    job = create_render_job(db_session, service, user)
+    scene = db_session.scalar(
+        select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == job.id)
+    )
+    assert scene is not None
+    now = datetime.now(UTC)
+    # 过期但仍在 grace 窗口内(仅超 10s,grace 60s)
+    _put_scene_under_lease(
+        db_session, scene, job, lease_expires_at=now - timedelta(seconds=10)
+    )
+    queue.enqueued_job_ids.clear()
+
+    reclaimed = service.reclaim_expired_scene_leases(now=now, grace_seconds=60)
+
+    db_session.expire_all()
+    refreshed = db_session.get(db_models.RenderScene, scene.id)
+    assert reclaimed == 0
+    assert refreshed is not None
+    assert refreshed.status == RenderSceneStatus.RENDERING.value
+    assert queue.enqueued_job_ids == []

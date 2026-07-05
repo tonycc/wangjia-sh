@@ -2,10 +2,10 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import create_engine, func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.core import secret_crypto
+from app.core import redis_lock, secret_crypto
 from app.core.config import Settings
 from app.core.storage import StorageObject
 from app.db import models as db_models
@@ -100,6 +100,15 @@ def user(db_session: Session) -> db_models.User:
 def default_ai_model(db_session: Session) -> None:
     if db_session.get(AiModelConfig, "model-default") is None:
         seed_default_ai_model(db_session, tenant_id="tenant-worker-default")
+
+
+@pytest.fixture(autouse=True)
+def _stub_render_job_lock(monkeypatch: pytest.MonkeyPatch) -> None:
+    # 默认让 per-job 锁始终成功、续租/释放无副作用,避免单测触达真实 Redis;
+    # 需要验证"锁被占用"的用例在自身内覆写 acquire。
+    monkeypatch.setattr(redis_lock, "acquire", lambda job_id, token, ttl: True)
+    monkeypatch.setattr(redis_lock, "renew", lambda job_id, token, ttl: True)
+    monkeypatch.setattr(redis_lock, "release", lambda job_id, token: None)
 
 
 def create_render_job(
@@ -869,6 +878,88 @@ def test_process_render_job_skips_subscribe_message_when_disabled(
         celery_app.conf.task_eager_propagates = False
 
     assert sent_messages == []
+
+
+def test_run_render_job_pipeline_skips_when_lock_held(
+    db_session: Session,
+    user: db_models.User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    job_id = create_render_job(db_session, user)
+    monkeypatch.setattr(redis_lock, "acquire", lambda job_id, token, ttl: False)
+    build_called = {"value": False}
+
+    def fake_build(db_session, tenant_id):
+        build_called["value"] = True
+        return FakeAiRenderAdapter()
+
+    monkeypatch.setattr(worker_tasks, "build_tenant_default_renderer", fake_build)
+    monkeypatch.setattr(worker_tasks, "SessionLocal", lambda: db_session)
+
+    worker_tasks._run_render_job_pipeline(job_id, Settings())
+
+    # 锁被占用 → 直接退出,不构建 renderer、不渲染
+    assert build_called["value"] is False
+    job = db_session.get(db_models.RenderJob, job_id)
+    assert job is not None
+    assert job.status == RenderJobStatus.QUEUED.value
+
+
+def test_render_pipeline_fences_out_reclaimed_scene(tmp_path) -> None:
+    # worker 崩溃恢复的对偶场景:场景租约在 AI 调用期间被 watchdog 回收(claim_token 变更),
+    # 旧执行者返回时必须被 fencing 拦下——不得写资产。
+    engine = create_engine(f"sqlite:///{tmp_path / 'fence.db'}")
+    Base.metadata.create_all(engine)
+    session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    setup_session = session_factory()
+    try:
+        user = db_models.User(id="user-fence-001", openid="wechat-openid-fence-001")
+        setup_session.add(user)
+        setup_session.commit()
+        seed_default_ai_model(setup_session, tenant_id="tenant-worker-default")
+        job_id = create_render_job(setup_session, user, room_types=("living_room",))
+    finally:
+        setup_session.close()
+
+    class ReclaimingRenderer:
+        def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
+            # 模拟 watchdog 在调用期间夺走租约
+            hijack_session = session_factory()
+            try:
+                hijack_session.execute(
+                    update(db_models.RenderScene)
+                    .where(db_models.RenderScene.id == request.scene_id)
+                    .values(claim_token="reclaimed-by-watchdog")
+                )
+                hijack_session.commit()
+            finally:
+                hijack_session.close()
+            return AiRenderResult(
+                image_url="x://1", image_bytes=b"x", mime_type="image/png",
+                width=8, height=8, provider_request_id="r",
+            )
+
+    pipeline_session = session_factory()
+    try:
+        RenderPipeline(db_session=pipeline_session, renderer=ReclaimingRenderer()).run(job_id)
+    finally:
+        pipeline_session.close()
+        engine.dispose()
+
+    check_session = session_factory()
+    try:
+        asset_count = check_session.scalar(
+            select(func.count()).select_from(db_models.RenderAsset)
+        )
+        scene = check_session.scalars(
+            select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == job_id)
+        ).first()
+    finally:
+        check_session.close()
+
+    assert asset_count == 0  # fencing 阻止了旧执行者写资产
+    assert scene is not None
+    assert scene.claim_token == "reclaimed-by-watchdog"  # 旧执行者未清租约字段
 
 
 def test_render_pipeline_conditions_each_scene_on_its_own_room(

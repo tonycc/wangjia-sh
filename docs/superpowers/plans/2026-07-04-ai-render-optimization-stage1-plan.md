@@ -48,7 +48,7 @@
 
 ### OPT1-5 job 并发防护（问题 #5）
 
-- 状态: 未开始（任务级计划已建 2026-07-06，待确认后实现）
+- 状态: ✅ 已完成（2026-07-06）
 - 任务级实施计划: [2026-07-06-task-opt1-5-job-scene-concurrency-guard-implementation-plan.md](2026-07-06-task-opt1-5-job-scene-concurrency-guard-implementation-plan.md)
 - 目标：`_run_render_job_pipeline` 加 per-job Redis 锁——SET NX EX + owner token（随机值），释放走 compare-and-delete（Lua 原子），TTL 覆盖最长执行时长或任务内自动续租，杜绝"TTL 到期双跑"与"误删他人锁"；锁被占用时记录日志并退出；场景置 RENDERING 改为条件更新抢占并携带 lease（`claimed_at`/`lease_expires_at`/`claim_token`/`heartbeat_at` 字段 + migration）。四轮终审——现适配器是**同步阻塞 HTTP**（openai `_post_edit`、ali `client.stream`），"轮询中刷心跳"没有执行点，续租方式三选一并在任务级计划定稿：(a) 后台心跳线程 + 独立 DB session 定期续租；(b) lease 固定 ≥ 供应商最大 timeout × 重试上限 + 余量，并禁止把模型 timeout 配到超过该上限；(c) 重构适配器支持进度回调。provider 重试须设 `max_attempts` 与总 `retry_deadline`，禁止无限续租。watchdog（并入过期检查 beat）以租期与心跳共同判定、留 grace period，把超租期 RENDERING 重置回 PENDING；写资产/置终态一律 **claim token fencing**——旧 worker 返回时禁止写资产与终态；`acks_late` 保持关闭并注明：崩溃恢复靠 lease/watchdog/fencing 而非消息重投；该语义在阶段二扇出时沿用（OPT2-5）；`retry_failed_scene` 在 job 处于 RENDERING 时拒绝。
 - 涉及：`workers/tasks.py`、`domains/rendering/service.py`、`domains/rendering/pipeline.py`（场景抢占/续租/fencing）、`db/models.py` + Alembic migration（scene lease 字段）、`core/runtime_config.py`（provider timeout/重试上限）、对应测试。

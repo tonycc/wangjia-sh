@@ -1,6 +1,8 @@
 from datetime import UTC, datetime
 from time import perf_counter
+from uuid import uuid4
 
+from app.core import redis_lock
 from app.core.config import get_settings
 from app.core.logging import log_event, trace_context
 from app.core.metrics import record_worker_job
@@ -63,10 +65,19 @@ def build_tenant_default_renderer(db_session, tenant_id: str) -> AiRenderAdapter
 
 @celery_app.task(queue="render")
 def process_render_job(job_id: str) -> None:
+    # acks_late 保持关闭(默认):worker 崩溃后的恢复靠 scene lease + watchdog + claim token
+    # fencing(OPT1-5),而非消息重投——重投会与 lease 恢复叠加,反而制造双跑窗口。
     _run_render_job_pipeline(job_id=job_id, settings=get_settings())
 
 
 def _run_render_job_pipeline(job_id: str, settings) -> None:
+    lock_token = str(uuid4())
+    lock_ttl = settings.render_scene_lease_seconds
+    # per-job 锁是尽力而为的优化(避免双 worker 空转);正确性由 pipeline 场景原子抢占保证。
+    if not redis_lock.acquire(job_id, lock_token, lock_ttl):
+        log_event("worker.render_job.locked_skip", render_job_id=job_id)
+        return
+
     db_session = SessionLocal()
     started_at = perf_counter()
     renderer: AiRenderAdapter | None = None
@@ -84,6 +95,9 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
                 control_image_size=control_canvas_for_image_size(
                     getattr(renderer, "size", None)
                 ),
+                scene_lease_seconds=settings.render_scene_lease_seconds,
+                # 每完成一个场景续租 per-job 锁,使多场景 job 全程持锁
+                on_scene_progress=lambda: redis_lock.renew(job_id, lock_token, lock_ttl),
             ).run(job_id)
             cfg = get_effective_config(db_session, tenant_id)
             subscribe_client = build_subscribe_message_client(cfg)
@@ -132,6 +146,7 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
                 if callable(close_renderer):
                     close_renderer()
             finally:
+                redis_lock.release(job_id, lock_token)
                 db_session.close()
 
 
@@ -140,7 +155,7 @@ def expire_stale_render_jobs() -> int:
     db_session = SessionLocal()
     cfg = get_effective_config(db_session)
     try:
-        expired_count = RenderJobService(
+        service = RenderJobService(
             db_session=db_session,
             floorplan_service=FloorPlanService(
                 db_session=db_session,
@@ -152,11 +167,21 @@ def expire_stale_render_jobs() -> int:
                 daily_limit=cfg.daily_free_quota,
             ),
             queue=CeleryRenderJobQueue(),
-        ).expire_stale_jobs(
+        )
+        # 先回收崩溃卡住的场景(重置 PENDING + 重入队),再过期真正无进展的 job(OPT1-5)
+        reclaimed_count = service.reclaim_expired_scene_leases(
+            now=datetime.now(UTC),
+            grace_seconds=cfg.render_scene_lease_grace_seconds,
+        )
+        expired_count = service.expire_stale_jobs(
             now=datetime.now(UTC),
             expire_after_minutes=cfg.render_job_expire_after_minutes,
         )
-        log_event("worker.render_job.expire_stale", expired_count=expired_count)
+        log_event(
+            "worker.render_job.expire_stale",
+            expired_count=expired_count,
+            reclaimed_count=reclaimed_count,
+        )
         return expired_count
     finally:
         db_session.close()

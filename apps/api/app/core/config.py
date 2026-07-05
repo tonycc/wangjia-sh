@@ -29,6 +29,10 @@ class Settings(BaseSettings):
     kujiale_appuid: str | None = None
     render_job_expire_after_minutes: int = 30
     render_job_expiry_check_interval_seconds: int = 300
+    # 场景租约时长(OPT1-5):须 > 单次 AI 调用最大超时(默认 300s)+ 余量;同时用作 per-job
+    # Redis 锁 TTL。watchdog 在租约到期 + grace 后回收卡住的 RENDERING 场景。
+    render_scene_lease_seconds: int = 420
+    render_scene_lease_grace_seconds: int = 60
     daily_free_quota: int = 1
     admin_local_username: str = "local-admin"
     admin_local_password: str | None = None

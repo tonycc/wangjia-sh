@@ -1,8 +1,11 @@
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.logging import log_event
 from app.core.storage import Storage
 from app.db import models as db_models
 from app.domains.rendering.control_maps import (
@@ -42,6 +45,8 @@ class RenderPipeline:
         storage: Storage | None = None,
         quality_checker: QualityChecker | None = None,
         control_image_size: tuple[int, int] | None = None,
+        scene_lease_seconds: int = 420,
+        on_scene_progress: Callable[[], None] | None = None,
     ) -> None:
         self.db_session = db_session
         self.renderer = renderer
@@ -49,6 +54,10 @@ class RenderPipeline:
         self.quality_checker = quality_checker
         # 控制图画布尺寸(纵横比跟随输出 image_size, 问题 #4);None 沿用方图默认
         self.control_image_size = control_image_size
+        # 场景租约时长(OPT1-5):抢占时写入 lease_expires_at = now + 该值
+        self.scene_lease_seconds = scene_lease_seconds
+        # 场景进度回调(OPT1-5):worker 注入以续租 per-job 锁;OPT1-6 复用同一挂点 touch job
+        self.on_scene_progress = on_scene_progress
 
     def run(self, job_id: str) -> None:
         job = self._get_job(job_id)
@@ -96,12 +105,14 @@ class RenderPipeline:
         spatial_model = self._prepare_spatial_model(job)
         prompt_builder = RenderPromptBuilder()
         for scene in sorted(job.scenes, key=lambda render_scene: render_scene.room_type):
-            scene_status = RenderSceneStatus(scene.status)
-            if scene_status == RenderSceneStatus.SUCCEEDED:
+            if RenderSceneStatus(scene.status) == RenderSceneStatus.SUCCEEDED:
                 continue
 
-            scene.status = RenderSceneStatus.RENDERING.value
-            self.db_session.commit()
+            token = str(uuid4())
+            if not self._claim_scene(scene, token):
+                # 未抢到(非 PENDING:已被他人抢占 / 仍 RENDERING / 已 FAILED——FAILED 须走
+                # retry_failed_scene 显式重置)。跳过,不调模型不写资产。
+                continue
             try:
                 control_width, control_height = self.control_image_size or (1280, 1280)
                 control_png = (
@@ -151,9 +162,8 @@ class RenderPipeline:
                     )
                 )
             except AiRenderError as error:
-                scene.status = RenderSceneStatus.FAILED.value
-                scene.failure_reason = str(error)
-                self.db_session.commit()
+                self._finalize_scene_failed(scene, token, str(error))
+                self._notify_scene_progress()
                 continue
 
             try:
@@ -161,12 +171,49 @@ class RenderPipeline:
                 image_url = self._store_render_result(job.id, scene.id, result)
                 self._check_asset(scene.id, image_url, result)
             except QualityCheckError as error:
-                scene.status = RenderSceneStatus.FAILED.value
-                scene.failure_reason = str(error)
-                self.db_session.commit()
+                self._finalize_scene_failed(scene, token, str(error))
+                self._notify_scene_progress()
                 continue
 
-            asset = db_models.RenderAsset(
+            self._finalize_scene_succeeded(scene, token, image_url, result)
+            self._notify_scene_progress()
+
+        try:
+            self._check_job(job)
+        except QualityCheckError as error:
+            self._apply_job_quality_failure(job, error)
+
+    def _claim_scene(self, scene: db_models.RenderScene, token: str) -> bool:
+        """原子抢占:仅 PENDING → RENDERING,写入租约。rowcount==0 表示未抢到。"""
+        now = datetime.now(UTC)
+        result = self.db_session.execute(
+            update(db_models.RenderScene)
+            .where(
+                db_models.RenderScene.id == scene.id,
+                db_models.RenderScene.status == RenderSceneStatus.PENDING.value,
+            )
+            .values(
+                status=RenderSceneStatus.RENDERING.value,
+                claim_token=token,
+                claimed_at=now,
+                heartbeat_at=now,
+                lease_expires_at=now + timedelta(seconds=self.scene_lease_seconds),
+            )
+        )
+        self.db_session.commit()
+        return result.rowcount == 1
+
+    def _finalize_scene_succeeded(
+        self,
+        scene: db_models.RenderScene,
+        token: str,
+        image_url: str,
+        result: AiRenderResult,
+    ) -> None:
+        if not self._release_scene(scene, token, RenderSceneStatus.SUCCEEDED, None):
+            return
+        self.db_session.add(
+            db_models.RenderAsset(
                 id=str(uuid4()),
                 render_scene_id=scene.id,
                 image_url=image_url,
@@ -174,15 +221,52 @@ class RenderPipeline:
                 height=result.height,
                 provider_request_id=result.provider_request_id,
             )
-            scene.assets.append(asset)
-            scene.status = RenderSceneStatus.SUCCEEDED.value
-            scene.failure_reason = None
-            self.db_session.commit()
+        )
+        self.db_session.commit()
 
-        try:
-            self._check_job(job)
-        except QualityCheckError as error:
-            self._apply_job_quality_failure(job, error)
+    def _finalize_scene_failed(
+        self,
+        scene: db_models.RenderScene,
+        token: str,
+        failure_reason: str,
+    ) -> None:
+        if not self._release_scene(scene, token, RenderSceneStatus.FAILED, failure_reason):
+            return
+        self.db_session.commit()
+
+    def _release_scene(
+        self,
+        scene: db_models.RenderScene,
+        token: str,
+        status: RenderSceneStatus,
+        failure_reason: str | None,
+    ) -> bool:
+        """claim token fencing:仅当仍持有租约时落终态。被 watchdog 回收(token 变更)则跳过写入。"""
+        result = self.db_session.execute(
+            update(db_models.RenderScene)
+            .where(
+                db_models.RenderScene.id == scene.id,
+                db_models.RenderScene.claim_token == token,
+            )
+            .values(
+                status=status.value,
+                failure_reason=failure_reason,
+                claim_token=None,
+                claimed_at=None,
+                heartbeat_at=None,
+                lease_expires_at=None,
+            )
+        )
+        if result.rowcount == 0:
+            # 旧执行者:租约已被 watchdog 回收并可能已被新一轮抢占,禁止写回
+            self.db_session.rollback()
+            log_event("render.scene.fenced_out", scene_id=scene.id)
+            return False
+        return True
+
+    def _notify_scene_progress(self) -> None:
+        if self.on_scene_progress is not None:
+            self.on_scene_progress()
 
     def _summarize_job(self, job: db_models.RenderJob) -> None:
         success_count = sum(
