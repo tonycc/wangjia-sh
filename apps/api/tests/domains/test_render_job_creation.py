@@ -294,6 +294,47 @@ def test_create_render_job_reuses_existing_snapshots(
     assert job.floor_plan_snapshot.source_plan_id == "kjl-sz-sunshine-a2"
 
 
+def test_create_render_job_skips_snapshot_with_empty_rooms(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    empty_fp = db_models.FloorPlanSnapshot(
+        id="fp-empty",
+        source_plan_id="kjl-sz-sunshine-a2",
+        city="深圳",
+        community_name="阳光花园",
+        name="A2",
+        area_square_meters=100,
+        room_summary="3室",
+        raw_snapshot_url="https://assets.test/raw.json",
+    )
+    empty_struct = db_models.StructureSnapshot(
+        id="struct-empty",
+        floor_plan_snapshot_id="fp-empty",
+        rooms=[],
+        walls=[],
+        openings=[],
+        element_mesh_summary=[],
+        raw_snapshot_url="https://assets.test/mesh.json",
+    )
+    db_session.add_all([empty_fp, empty_struct])
+    db_session.commit()
+
+    service, _ = build_service(db_session)
+    job = service.create_render_job(
+        user.id,
+        create_request(),
+        tenant_id=DEFAULT_TENANT_ID,
+    )
+
+    floorplan_count = db_session.scalar(
+        select(func.count()).select_from(db_models.FloorPlanSnapshot)
+    )
+    assert floorplan_count == 2
+    assert job.structure_snapshot is not None
+    assert job.structure_snapshot.rooms
+
+
 def test_get_render_job_returns_nested_assets_and_scene_counts(
     db_session: Session,
     user: db_models.User,

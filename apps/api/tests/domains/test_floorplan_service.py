@@ -4,7 +4,11 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.db import models as db_models
 from app.db.base import Base
-from app.domains.floorplans.service import FloorPlanNotFoundError, FloorPlanService
+from app.domains.floorplans.service import (
+    FloorPlanNotFoundError,
+    FloorPlanService,
+    StructureResolutionError,
+)
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
 from app.integrations.kujiale.schemas import KujialeFloorPlanDetail
@@ -77,7 +81,7 @@ def test_create_snapshots_raises_not_found_for_unknown_plan(
         service.create_snapshots("not-found")
 
 
-def test_create_snapshots_degrades_gracefully_when_mesh_unavailable(
+def test_create_snapshots_raises_when_mesh_unavailable(
     db_session: Session,
 ) -> None:
     class AdapterThatRaisesOnMesh:
@@ -109,6 +113,5 @@ def test_create_snapshots_degrades_gracefully_when_mesh_unavailable(
     service = FloorPlanService(
         db_session=db_session, adapter=AdapterThatRaisesOnMesh(), cache=KujialeCache(db_session)
     )
-    response = service.create_snapshots("missing-mesh")
-    assert response.floor_plan_snapshot.source_plan_id == "missing-mesh"
-    assert response.structure_snapshot.rooms == []
+    with pytest.raises(StructureResolutionError, match="无法获取户型"):
+        service.create_snapshots("missing-mesh")

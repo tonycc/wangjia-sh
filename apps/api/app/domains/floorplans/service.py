@@ -28,6 +28,10 @@ class FloorPlanNotFoundError(Exception):
     pass
 
 
+class StructureResolutionError(Exception):
+    pass
+
+
 class FloorPlanService:
     def __init__(
         self,
@@ -193,7 +197,9 @@ class FloorPlanService:
                 plan_id=plan_id,
                 reason=str(error),
             )
-            return KujialeStructureMesh(plan_id=plan_id)
+            raise StructureResolutionError(
+                f"无法获取户型 {plan_id} 的结构数据，请稍后重试"
+            ) from error
 
     def _to_search_result(self, floorplan: KujialeFloorPlan) -> FloorPlanSearchResult:
         return FloorPlanSearchResult(

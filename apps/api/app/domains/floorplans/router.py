@@ -23,7 +23,11 @@ from app.domains.floorplans.schemas import (
     FloorPlanCommunitySearchResult,
     FloorPlanSearchResult,
 )
-from app.domains.floorplans.service import FloorPlanNotFoundError, FloorPlanService
+from app.domains.floorplans.service import (
+    FloorPlanNotFoundError,
+    FloorPlanService,
+    StructureResolutionError,
+)
 from app.domains.rendering.control_maps import SpatialModelBuilder
 from app.domains.styles.seed import seed_default_style_templates
 from app.integrations.ai_render.factory import build_ai_renderer_from_model
@@ -125,6 +129,11 @@ def create_floorplan_snapshot(
         return service.create_snapshots(plan_id, plan_metadata=body)
     except FloorPlanNotFoundError as error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
+    except StructureResolutionError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(error),
+        ) from error
 
 
 @router.post(
@@ -189,6 +198,11 @@ def generate_colored_preview(
         payload = preview_service.generate(
             plan_id, style_name, style_prompt_config, room_name_overrides
         )
+    except StructureResolutionError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(error),
+        ) from error
     except KeyError as error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
     finally:

@@ -172,12 +172,13 @@ def camera_for_room(
 def render_room_wireframe(
     model: SpatialModel, room_type: str, width: int = 1280, height: int = 1280,
     ceiling_height: float = 2.8, room_id: str | None = None,
-) -> bytes:
-    """Render the target room's 3D wireframe to a black-on-white line PNG."""
+) -> bytes | None:
+    """Render the target room's 3D wireframe to a black-on-white line PNG.
+    Returns None when the target room cannot be found."""
     room = select_target_room(model.rooms, room_id, room_type)
-    canvas = RasterCanvas(width, height, (255, 255, 255))
     if room is None:
-        return canvas.to_png()
+        return None
+    canvas = RasterCanvas(width, height, (255, 255, 255))
     camera = camera_for_room(room, width, height, eye_height=1.5)
     for start, end in build_room_edges(model, room_type, ceiling_height, room_id=room_id):
         p_start = project_point(start, camera)

@@ -96,10 +96,10 @@ def test_render_room_wireframe_produces_png_with_lines() -> None:
     assert len(png) > 100
 
 
-def test_render_room_wireframe_no_rooms_is_blank_png() -> None:
+def test_render_room_wireframe_no_rooms_returns_none() -> None:
     empty = SpatialModel(rooms=[], walls=[], openings=[], structural_elements=[])
-    png = render_room_wireframe(empty, "anything", width=256, height=256)
-    assert png[:8] == b"\x89PNG\r\n\x1a\n"           # valid (blank) PNG when no rooms
+    result = render_room_wireframe(empty, "anything", width=256, height=256)
+    assert result is None
 
 
 def test_project_point_basis_stays_defined_when_view_parallel_to_up() -> None:

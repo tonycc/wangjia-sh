@@ -411,6 +411,8 @@ class RenderJobService:
         )
         if structure_snapshot is None:
             return None
+        if not structure_snapshot.rooms:
+            return None
         return floorplan_snapshot, structure_snapshot
 
     def _to_render_job_schema(self, job: db_models.RenderJob) -> RenderJob:
