@@ -152,6 +152,39 @@ def test_local_dir_storage_relative_path_yields_file_uri(tmp_path, monkeypatch) 
     assert (tmp_path / "runs/x/assets/render-jobs/j/control-maps/s/1.png").exists()
 
 
+def test_retrying_renderer_succeeds_after_transient_failures() -> None:
+    from app.integrations.ai_render.base import AiRenderError
+    from scripts.eval_lib import RetryingRenderer
+
+    class Flaky:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def render_scene(self, request):
+            self.calls += 1
+            if self.calls < 3:
+                raise AiRenderError("failed with status 429")
+            return "ok"
+
+    inner = Flaky()
+    renderer = RetryingRenderer(inner, retries=3, pace_s=0.0, backoff_s=0.0)
+    assert renderer.render_scene(object()) == "ok"
+    assert inner.calls == 3  # 2 次失败 + 第 3 次成功
+
+
+def test_retrying_renderer_raises_after_exhausting_retries() -> None:
+    from app.integrations.ai_render.base import AiRenderError
+    from scripts.eval_lib import RetryingRenderer
+
+    class AlwaysFails:
+        def render_scene(self, request):
+            raise AiRenderError("failed with status 429")
+
+    renderer = RetryingRenderer(AlwaysFails(), retries=2, pace_s=0.0, backoff_s=0.0)
+    with pytest.raises(AiRenderError, match="429"):
+        renderer.render_scene(object())
+
+
 def test_run_eval_batch_fake_smoke(tmp_path) -> None:
     fixture = load_fixture(SAMPLE_FIXTURE)
     result = run_eval_batch(

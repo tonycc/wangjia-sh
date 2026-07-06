@@ -21,6 +21,7 @@ from scripts.eval_lib import (  # noqa: E402
     SCENE_SCORE_COLUMNS,
     FakeRenderer,
     LocalDirStorage,
+    RetryingRenderer,
     load_fixture,
     run_eval_batch,
 )
@@ -101,6 +102,9 @@ def main() -> None:
     parser.add_argument("--height", type=int, default=1280)
     parser.add_argument("--control-style", choices=["lineart", "semantic"], default="lineart")
     parser.add_argument("--render-mode", choices=["reference", "edit"], default="reference")
+    # 真实跑批节流(避供应商 RPM/配额;全量 234 次调用曾因此大面积失败)
+    parser.add_argument("--sleep", type=float, default=0.0, help="每次真实调用前 pace 秒")
+    parser.add_argument("--retries", type=int, default=3, help="真实调用失败指数退避重试次数")
     # real 渲染器:--use-default-model 读 DB 租户默认模型,或显式指定以下参数
     parser.add_argument(
         "--use-default-model", action="store_true",
@@ -129,6 +133,7 @@ def main() -> None:
 
     if args.renderer == "real":
         renderer, model_snapshot = _build_real_renderer(args)
+        renderer = RetryingRenderer(renderer, retries=args.retries, pace_s=args.sleep)
     else:
         renderer, model_snapshot = FakeRenderer(), {
             "protocol": "fake", "model": "fake", "params": {}, "unit_price": None,
@@ -152,8 +157,11 @@ def main() -> None:
         "fixtures": [f["alias"] for f in fixtures],
         "canvas": [args.width, args.height],
         "min_opening_width_frac": MIN_OPENING_WIDTH_FRAC,
+        "pace_s": args.sleep,
+        "retries": args.retries,
         "model_snapshot": model_snapshot,
         "attempts": result.attempts,
+        "scene_failures": result.scene_failures,
     }
     (out / "run.json").write_text(
         json.dumps(run_meta, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -165,10 +173,16 @@ def main() -> None:
     if callable(close):
         close()
 
+    from collections import Counter
+
+    statuses = Counter(a["status"] for a in result.attempts)
     print(
-        f"[eval] {args.label}: {len(result.attempts)} attempts, "
-        f"{len(result.opening_rows)} opening rows, {len(result.scene_rows)} scene rows -> {out}"
+        f"[eval] {args.label}: attempts={dict(statuses)}, "
+        f"{len(result.opening_rows)} opening rows -> {out}"
     )
+    if result.scene_failures:
+        sample = result.scene_failures[0].get("failure_reason")
+        print(f"[eval] ⚠ {len(result.scene_failures)} scene(s) FAILED — 例: {sample}")
 
 
 if __name__ == "__main__":

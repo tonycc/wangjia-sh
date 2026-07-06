@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import json
 import math
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -293,11 +294,48 @@ class FakeRenderer:
         )
 
 
+class RetryingRenderer:
+    """给真实适配器加节流:每次调用前 pace 秒、失败指数退避重试。
+
+    234 次背靠背调用会撞供应商 RPM/配额(全量 AB 曾 L1 全败、L2 仅 22/117 成功)。
+    pace 拉开调用间隔避开 RPM;retry 吸收瞬时 429。硬性日配额退避也救不了——
+    但届时 run.json 的 failure_reason 会如实显示原因(不再盲飞)。
+    """
+
+    def __init__(self, inner: Any, *, retries: int = 3, pace_s: float = 0.0,
+                 backoff_s: float = 5.0) -> None:
+        self.inner = inner
+        self.retries = retries
+        self.pace_s = pace_s
+        self.backoff_s = backoff_s
+
+    def render_scene(self, request: Any) -> Any:
+        from app.integrations.ai_render.base import AiRenderError
+
+        last_error: Exception | None = None
+        for attempt in range(self.retries + 1):
+            if self.pace_s > 0:
+                time.sleep(self.pace_s)
+            try:
+                return self.inner.render_scene(request)
+            except AiRenderError as error:
+                last_error = error
+                if attempt < self.retries:
+                    time.sleep(self.backoff_s * (2**attempt))
+        raise last_error  # type: ignore[misc]
+
+    def close(self) -> None:
+        close = getattr(self.inner, "close", None)
+        if callable(close):
+            close()
+
+
 @dataclass(frozen=True)
 class RunResult:
     attempts: list[dict[str, Any]]
     opening_rows: list[dict[str, Any]]
     scene_rows: list[dict[str, Any]]
+    scene_failures: list[dict[str, Any]] = field(default_factory=list)
 
 
 def run_eval_batch(
@@ -334,6 +372,7 @@ def run_eval_batch(
     attempts: list[dict[str, Any]] = []
     opening_rows: list[dict[str, Any]] = []
     scene_rows: list[dict[str, Any]] = []
+    scene_failures: list[dict[str, Any]] = []
     try:
         style = db_models.StyleTemplate(
             id="eval-style", code="modern_minimal", name="现代简约",
@@ -376,15 +415,28 @@ def run_eval_batch(
                 {
                     "status": attempt.status,
                     "duration_ms": attempt.duration_ms,
+                    "error_code": attempt.error_code,
                     "usage_json": attempt.usage_json,
                     "unit_price_snapshot_json": attempt.unit_price_snapshot_json,
                 }
+            )
+        # 失败场景的 failure_reason 含供应商原始错误(如 "...failed with status 429"),
+        # 汇入 run.json 便于诊断——不可再对失败盲飞。
+        for scene in session.scalars(
+            select(db_models.RenderScene).where(db_models.RenderScene.status == "FAILED")
+        ).all():
+            scene_failures.append(
+                {"scene_id": scene.id, "room_type": scene.room_type,
+                 "failure_reason": scene.failure_reason}
             )
     finally:
         session.close()
         engine.dispose()
 
-    return RunResult(attempts=attempts, opening_rows=opening_rows, scene_rows=scene_rows)
+    return RunResult(
+        attempts=attempts, opening_rows=opening_rows, scene_rows=scene_rows,
+        scene_failures=scene_failures,
+    )
 
 
 def _seed_eval_job(session, db_models, fixture, model, job_id, style_id) -> None:
