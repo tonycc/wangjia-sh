@@ -26,8 +26,12 @@ from app.domains.rendering.room_openings import openings_for_room
 
 # 近裁剪面(相机前 5cm);更近的几何被裁掉,避免除零/翻转
 _NEAR = 0.05
-# 门窗片朝相机偏移量(m):z-buffer 据此把门窗置于墙面之前,免去墙面开洞的多边形布尔
-_OPENING_OFFSET_M = 0.02
+# 门窗片朝房间内侧(质心方向)内插量(m):真实数据的开口线段在墙中心线,约半墙厚
+# (常见 120mm)落在房间内壁多边形之外——从室内看被墙遮挡而不显色。内插 150mm 使门窗
+# 落在可见的内壁面(> 半墙厚 + 余量)。免去墙面开洞的多边形布尔,z-buffer 天然定序。
+_OPENING_INSET_M = 0.15
+# 门窗片深度测试偏置(相对):内插后门窗清晰位于墙前,此偏置为共面/近共面平局的余量保险。
+_OPENING_DEPTH_BIAS = 1e-2
 # 描边深度偏置:边线与自身面片共面时仍绘出,但被更近面片遮挡时不穿透
 _OUTLINE_DEPTH_BIAS = 1e-3
 
@@ -76,8 +80,9 @@ def build_semantic_canvas(
     canvas = RasterCanvas(width, height, PALETTE["background"])
     zbuffer = [0.0] * (width * height)  # 存 w=1/zc,越大越近;0=无穷远
 
-    for tri, color in _assemble_faces(model, room, ceiling_height, camera):
-        _raster_triangle(canvas, zbuffer, tri, color, camera, basis, width, height)
+    for tri, color, is_opening in _assemble_faces(model, room, ceiling_height):
+        bias = _OPENING_DEPTH_BIAS if is_opening else 0.0
+        _raster_triangle(canvas, zbuffer, tri, color, camera, basis, width, height, bias=bias)
 
     _draw_outline(
         canvas, zbuffer, model, room_type, room_id, ceiling_height,
@@ -96,11 +101,16 @@ def _to_world(point: Point2D, y: float, offset: tuple[float, float] = (0.0, 0.0)
 
 
 def _assemble_faces(
-    model: SpatialModel, room: RoomGeometry, ceiling_height: float, camera
-) -> list[tuple[_Tri, tuple[int, int, int]]]:
-    faces: list[tuple[_Tri, tuple[int, int, int]]] = []
+    model: SpatialModel, room: RoomGeometry, ceiling_height: float
+) -> list[tuple[_Tri, tuple[int, int, int], bool]]:
+    """(三角, 颜色, 是否门窗)。门窗片内插至内壁面 + 深度偏置,稳赢自身墙面平局。"""
+    faces: list[tuple[_Tri, tuple[int, int, int], bool]] = []
     polygon = room.polygon
     n = len(polygon)
+    centroid = (
+        sum(p.x for p in polygon) / n / 1000,
+        sum(p.y for p in polygon) / n / 1000,
+    )
 
     # 地面 / 天花:耳切三角化(凹多边形正确)
     for i0, i1, i2 in _triangulate(polygon):
@@ -114,27 +124,27 @@ def _assemble_faces(
             _to_world(polygon[i1], ceiling_height),
             _to_world(polygon[i2], ceiling_height),
         )
-        faces.append((floor, PALETTE["floor"]))
-        faces.append((ceil, PALETTE["ceiling"]))
+        faces.append((floor, PALETTE["floor"], False))
+        faces.append((ceil, PALETTE["ceiling"], False))
 
     # 墙面:每边一个 quad(拆两三角)
     for i in range(n):
         a, b = polygon[i], polygon[(i + 1) % n]
         a0, b0 = _to_world(a, 0.0), _to_world(b, 0.0)
         b1, a1 = _to_world(b, ceiling_height), _to_world(a, ceiling_height)
-        faces.append(((a0, b0, b1), PALETTE["wall"]))
-        faces.append(((a0, b1, a1), PALETTE["wall"]))
+        faces.append(((a0, b0, b1), PALETTE["wall"], False))
+        faces.append(((a0, b1, a1), PALETTE["wall"], False))
 
-    # 门窗:开口线段 × 高度带,朝相机偏移(z-buffer 置于墙前)
+    # 门窗:开口线段 × 高度带,内插至内壁面 + 深度偏置(z-buffer 置于墙前)
     for opening in openings_for_room(room, model.openings):
         a, b = opening.points[0], opening.points[-1]
         low, high = _opening_height_range(opening.kind, ceiling_height)
-        offset = _opening_offset(a, b, camera)
+        offset = _opening_inset(a, b, centroid)
         color = PALETTE["window"] if opening.kind == "window" else PALETTE["door"]
         a0, b0 = _to_world(a, low, offset), _to_world(b, low, offset)
         b1, a1 = _to_world(b, high, offset), _to_world(a, high, offset)
-        faces.append(((a0, b0, b1), color))
-        faces.append(((a0, b1, a1), color))
+        faces.append(((a0, b0, b1), color, True))
+        faces.append(((a0, b1, a1), color, True))
 
     return faces
 
@@ -145,18 +155,21 @@ def _opening_height_range(kind: str, ceiling_height: float) -> tuple[float, floa
     return 0.0, min(2.1, ceiling_height)
 
 
-def _opening_offset(a: Point2D, b: Point2D, camera) -> tuple[float, float]:
-    """开口所在墙的法向偏移(朝相机一侧),XZ 平面,单位 m。"""
+def _opening_inset(a: Point2D, b: Point2D, centroid: tuple[float, float]) -> tuple[float, float]:
+    """开口沿墙法向朝房间内侧(质心方向)内插,XZ 平面,单位 m。
+
+    质心方向是"进入房间"的稳健代理(凸房间必对,凹房间实测极少偏差)。
+    """
     dx, dz = (b.x - a.x) / 1000, (b.y - a.y) / 1000
     length = math.hypot(dx, dz)
     if length < 1e-9:
         return (0.0, 0.0)
     normal = (-dz / length, dx / length)
     mid = ((a.x + b.x) / 2000, (a.y + b.y) / 2000)
-    to_eye = (camera.eye[0] - mid[0], camera.eye[2] - mid[1])
-    if normal[0] * to_eye[0] + normal[1] * to_eye[1] < 0:
+    to_centroid = (centroid[0] - mid[0], centroid[1] - mid[1])
+    if normal[0] * to_centroid[0] + normal[1] * to_centroid[1] < 0:
         normal = (-normal[0], -normal[1])
-    return (normal[0] * _OPENING_OFFSET_M, normal[1] * _OPENING_OFFSET_M)
+    return (normal[0] * _OPENING_INSET_M, normal[1] * _OPENING_INSET_M)
 
 
 # ---------------------------------------------------------------------------
@@ -248,17 +261,21 @@ def _clip_near_polygon(camera_verts: list[Vec3], near: float) -> list[Vec3]:
     return out
 
 
-def _raster_triangle(canvas, zbuffer, tri, color, camera, basis, width, height) -> None:
+def _raster_triangle(
+    canvas, zbuffer, tri, color, camera, basis, width, height, *, bias: float = 0.0
+) -> None:
     camera_verts = [to_camera_space(v, camera, basis) for v in tri]
     clipped = _clip_near_polygon(camera_verts, _NEAR)
     if len(clipped) < 3:
         return
     screen = [(*project_camera_space(cv, camera), 1.0 / cv[2]) for cv in clipped]
     for i in range(1, len(screen) - 1):
-        _fill_triangle(canvas, zbuffer, screen[0], screen[i], screen[i + 1], color, width, height)
+        _fill_triangle(
+            canvas, zbuffer, screen[0], screen[i], screen[i + 1], color, width, height, bias=bias
+        )
 
 
-def _fill_triangle(canvas, zbuffer, v0, v1, v2, color, width, height) -> None:
+def _fill_triangle(canvas, zbuffer, v0, v1, v2, color, width, height, *, bias: float = 0.0) -> None:
     x0, y0, w0 = v0
     x1, y1, w1 = v1
     x2, y2, w2 = v2
@@ -278,7 +295,8 @@ def _fill_triangle(canvas, zbuffer, v0, v1, v2, color, width, height) -> None:
                 continue
             w = l0 * w0 + l1 * w1 + l2 * w2  # 1/zc 屏幕空间线性 → 透视校正深度
             index = y * width + x
-            if w > zbuffer[index]:
+            # bias>0(门窗):共面平局也胜出;存真实 w 保持后续描边 z-test 正确
+            if w * (1.0 + bias) > zbuffer[index]:
                 zbuffer[index] = w
                 canvas.set_pixel(x, y, color)
 

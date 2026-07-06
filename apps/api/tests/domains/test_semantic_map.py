@@ -89,6 +89,21 @@ def test_l_shape_floor_triangulates_and_renders() -> None:
     assert _color_pixels(canvas, PALETTE["floor"])  # 地面渲染出(未崩溃、非空)
 
 
+def test_opening_on_wall_centerline_renders_after_inset() -> None:
+    # 真实数据形态:开口线段在墙中心线,落在房间内壁多边形之外(约半墙厚)。
+    # 门在 y=4120(顶墙 y=4000 外 120mm);内插至内壁面后须显蓝色门(否则被墙遮挡)。
+    room = RoomGeometry(
+        id="r", name="客厅", room_type="living_room", area=24.0,
+        polygon=[Point2D(0, 0), Point2D(6000, 0), Point2D(6000, 4000), Point2D(0, 4000)],
+    )
+    door = OpeningGeometry(
+        id="d", kind="door", points=[Point2D(2000, 4120), Point2D(3500, 4120)], host_ids=[]
+    )
+    model = SpatialModel(rooms=[room], walls=[], openings=[door], structural_elements=[])
+    canvas = build_semantic_canvas(model, "客厅", 256, 256)
+    assert _color_pixels(canvas, PALETTE["door"])  # 墙外中心线的门经内插落在可见内壁
+
+
 def test_zbuffer_defeats_draw_order() -> None:
     # z-buffer 正确性核心:近面覆盖远面,与绘制顺序无关(画家算法必错的用例)
     width = height = 20
