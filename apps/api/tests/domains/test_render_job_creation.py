@@ -19,6 +19,7 @@ from app.domains.rendering.schemas import (
 from app.domains.rendering.service import (
     RenderJobNotFoundError,
     RenderJobService,
+    StructureSemanticInvalidError,
     StyleTemplateUnavailableError,
 )
 from app.domains.styles.seed import seed_default_style_templates
@@ -574,6 +575,46 @@ def test_create_render_job_quota_exceeded_leaves_no_artifacts(
     )
     assert job_count == 1
     assert ledger_count == 1
+
+
+def test_create_render_job_rejects_semantically_empty_structure(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    # rooms 非空(过 OPT1-2 原始层)但无可解析几何(OPT1-14 语义层拦截)
+    floorplan = db_models.FloorPlanSnapshot(
+        id="fp-degenerate",
+        source_plan_id="kjl-sz-sunshine-a2",
+        city="深圳",
+        community_name="阳光花园",
+        name="A2",
+        area_square_meters=100,
+        room_summary="3室",
+    )
+    structure = db_models.StructureSnapshot(
+        id="struct-degenerate",
+        floor_plan_snapshot_id="fp-degenerate",
+        rooms=[{"roomId": "x", "name": "客厅"}],  # 无 roomContour → 构建后无有效房间
+        walls=[],
+        openings=[],
+        element_mesh_summary=[],
+    )
+    db_session.add_all([floorplan, structure])
+    db_session.commit()
+
+    service, _ = build_service(db_session)
+
+    with pytest.raises(StructureSemanticInvalidError):
+        service.create_render_job(user.id, create_request(), tenant_id=DEFAULT_TENANT_ID)
+
+    job_count = db_session.scalar(select(func.count()).select_from(db_models.RenderJob))
+    ledger_count = db_session.scalar(
+        select(func.count()).select_from(db_models.DailyQuotaLedger)
+    )
+    outbox_count = db_session.scalar(select(func.count()).select_from(OutboxEvent))
+    assert job_count == 0
+    assert ledger_count == 0
+    assert outbox_count == 0
 
 
 class FailingQueue:

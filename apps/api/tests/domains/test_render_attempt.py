@@ -101,6 +101,17 @@ def db_session() -> Session:
         session.close()
 
 
+def _valid_room_contour() -> dict:
+    # 4m x 4m 方形房(16 m²),经 SpatialModelBuilder 解析出有效多边形,过结构语义闸(OPT1-14)
+    corners = [(0, 0), (4000, 0), (4000, 4000), (0, 4000), (0, 0)]
+    return {
+        "curves": [
+            {"tp": "LS2", "p0": {"x": a[0], "y": a[1]}, "p1": {"x": b[0], "y": b[1]}}
+            for a, b in zip(corners, corners[1:], strict=False)
+        ]
+    }
+
+
 def _make_job_with_scene(db_session: Session) -> tuple[str, str]:
     style = db_models.StyleTemplate(
         id="style-x",
@@ -110,10 +121,37 @@ def _make_job_with_scene(db_session: Session) -> tuple[str, str]:
         enabled=True,
         prompt_config={},
     )
+    floorplan = db_models.FloorPlanSnapshot(
+        id="fp-attempt-1",
+        source_plan_id="plan-attempt",
+        city="深圳",
+        community_name="c",
+        name="n",
+        area_square_meters=16,
+        room_summary="1室",
+    )
+    structure = db_models.StructureSnapshot(
+        id="struct-attempt-1",
+        floor_plan_snapshot_id=floorplan.id,
+        rooms=[
+            {
+                "roomId": "room-1",
+                "name": "客厅",
+                "roomType": "living_room",
+                "area": 16.0,
+                "roomContour": _valid_room_contour(),
+            }
+        ],
+        walls=[],
+        openings=[],
+        element_mesh_summary=[],
+    )
     job = db_models.RenderJob(
         id="job-attempt-1",
         tenant_id=DEFAULT_TENANT_ID,
         user_id="user-x",
+        floor_plan_snapshot_id=floorplan.id,
+        structure_snapshot_id=structure.id,
         style_template_id=style.id,
         status=RenderJobStatus.QUEUED.value,
     )
@@ -121,10 +159,11 @@ def _make_job_with_scene(db_session: Session) -> tuple[str, str]:
         id="scene-attempt-1",
         render_job_id=job.id,
         room_type="客厅",
+        structure_room_id="room-1",
         status=RenderSceneStatus.PENDING.value,
     )
     user = db_models.User(id="user-x", openid="openid-x")
-    db_session.add_all([user, style, job, scene])
+    db_session.add_all([user, style, floorplan, structure, job, scene])
     db_session.commit()
     return job.id, scene.id
 

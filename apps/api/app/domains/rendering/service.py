@@ -16,6 +16,7 @@ from app.domains.floorplans.schemas import FloorPlanSnapshot, StructureSnapshot
 from app.domains.floorplans.service import FloorPlanService
 from app.domains.outbox.service import OutboxService
 from app.domains.quotas.service import QuotaExceededError, QuotaService
+from app.domains.rendering.control_maps import SpatialModelBuilder
 from app.domains.rendering.schemas import (
     CreateRenderJobRequest,
     RenderAsset,
@@ -29,6 +30,10 @@ from app.domains.rendering.schemas import (
 from app.domains.rendering.state_machine import (
     ACTIVE_RENDER_JOB_STATUSES,
     ensure_render_job_transition_allowed,
+)
+from app.domains.rendering.structure_validation import (
+    structure_snapshot_source,
+    validate_spatial_model,
 )
 from app.domains.styles.schemas import StyleTemplate
 from app.domains.styles.seed import seed_default_style_templates
@@ -51,6 +56,14 @@ class RenderSceneNotRetryableError(Exception):
 
 class StyleTemplateUnavailableError(Exception):
     pass
+
+
+class StructureSemanticInvalidError(Exception):
+    """结构语义校验不过(OPT1-14):构建后无任何有效房间,拒绝在扣配额前建 job。"""
+
+    def __init__(self, issue_codes: list[str]) -> None:
+        self.issue_codes = issue_codes
+        super().__init__(f"structure semantically invalid: {issue_codes}")
 
 
 class DefaultAiModelNotConfiguredError(Exception):
@@ -136,6 +149,7 @@ class RenderJobService:
 
         style_template = self._get_available_style_template(request.style_template_id)
         floorplan_snapshot, structure_snapshot = self._resolve_snapshots(request.plan_id)
+        self._require_usable_structure(structure_snapshot, plan_id=request.plan_id)
 
         job = db_models.RenderJob(
             id=str(uuid4()),
@@ -458,6 +472,31 @@ class RenderJobService:
         if style_template is None or not style_template.enabled:
             raise StyleTemplateUnavailableError(template_id)
         return style_template
+
+    def _require_usable_structure(
+        self,
+        structure_snapshot: db_models.StructureSnapshot,
+        *,
+        plan_id: str,
+    ) -> None:
+        """扣配额前的硬闸(OPT1-14):构建 SpatialModel 后须至少一个语义有效房间。
+
+        拦住 OPT1-2 原始层校验漏过的洞——复用快照 rooms 非空但轮廓全解析失败、
+        坐标 NaN/退化等,否则管线会静默产出与户型无关的纯文生图并照常扣费。
+        """
+        model = SpatialModelBuilder().build(structure_snapshot_source(structure_snapshot))
+        validation = validate_spatial_model(model)
+        # 结构完整度记录(观测数据,不固化 DB 列——OPT3-2 失败归因体系再考虑)
+        log_event(
+            "render.job.structure_completeness",
+            plan_id=plan_id,
+            structure_snapshot_id=structure_snapshot.id,
+            total_rooms=validation.total_rooms,
+            valid_rooms=len(validation.valid_room_ids),
+            issue_codes=sorted(set(validation.issues.values())),
+        )
+        if not validation.is_usable:
+            raise StructureSemanticInvalidError(sorted(set(validation.issues.values())))
 
     def _resolve_snapshots(
         self,

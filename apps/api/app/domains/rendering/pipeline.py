@@ -24,6 +24,13 @@ from app.domains.rendering.state_machine import (
     TERMINAL_RENDER_JOB_STATUSES,
     ensure_render_job_transition_allowed,
 )
+from app.domains.rendering.structure_validation import (
+    STRUCTURE_EMPTY,
+    STRUCTURE_ROOM_INVALID,
+    STRUCTURE_ROOM_MISSING,
+    structure_snapshot_source,
+    validate_room,
+)
 from app.integrations.ai_render.base import (
     AiRenderAdapter,
     AiRenderError,
@@ -120,49 +127,57 @@ class RenderPipeline:
                 # retry_failed_scene 显式重置)。跳过,不调模型不写资产。
                 continue
 
+            # 结构语义闸(OPT1-14):无有效结构/目标房间不存在或几何无效 → 场景显式失败,
+            # 绝不静默退化为与户型无关的纯文生图。此处无外部调用,故不写 attempt。
+            structure_failure = self._structure_scene_failure(spatial_model, scene)
+            if structure_failure is not None:
+                self._finalize_scene_failed(scene, token, structure_failure)
+                self._notify_scene_progress()
+                continue
+
             attempt_no = self._next_generation_attempt_no(scene.id)
             attempt: db_models.RenderAttempt | None = None
             try:
                 control_width, control_height = self.control_image_size or (1280, 1280)
-                control_png = (
-                    render_room_wireframe(
-                        spatial_model,
-                        scene.room_type,
-                        width=control_width,
-                        height=control_height,
-                        room_id=scene.structure_room_id,
-                    )
-                    if spatial_model is not None
-                    else None
+                control_png = render_room_wireframe(
+                    spatial_model,
+                    scene.room_type,
+                    width=control_width,
+                    height=control_height,
+                    room_id=scene.structure_room_id,
                 )
-                if control_png is not None and self.storage is not None:
+                if control_png is None:
+                    # 理论不可达:结构闸已确认目标房间存在且有效。显式失败而非无控制图裸跑。
+                    self._finalize_scene_failed(
+                        scene, token, f"{STRUCTURE_ROOM_MISSING}: 控制图生成失败"
+                    )
+                    self._notify_scene_progress()
+                    continue
+                if self.storage is not None:
                     self.storage.put_bytes(
                         f"render-jobs/{job.id}/control-maps/{scene.id}/{attempt_no}.png",
                         "image/png",
                         control_png,
                     )
+                target_room = select_target_room(
+                    spatial_model.rooms, scene.structure_room_id, scene.room_type
+                )
                 furniture_plan_text = ""
-                if spatial_model is not None:
-                    target_room = select_target_room(
-                        spatial_model.rooms, scene.structure_room_id, scene.room_type
-                    )
-                    if target_room is not None:
-                        furniture_plan_text = build_room_furniture_plan(
-                            scene.room_type, target_room, spatial_model.openings
-                        ).to_prompt_text()
+                if target_room is not None:
+                    furniture_plan_text = build_room_furniture_plan(
+                        scene.room_type, target_room, spatial_model.openings
+                    ).to_prompt_text()
                 render_prompt = prompt_builder.build(
                     model=spatial_model,
                     room_type=scene.room_type,
                     style_name=job.style_template.name,
                     style_prompt_config=job.style_template.prompt_config,
-                    has_control_image=control_png is not None,
+                    has_control_image=True,
                     room_id=scene.structure_room_id,
                     furniture_plan_text=furniture_plan_text,
                 )
                 # write-ahead:调 renderer 前先写 RUNNING 行并独立 commit(调用前崩溃亦有痕)
-                control_hash = (
-                    hashlib.sha256(control_png).hexdigest() if control_png else None
-                )
+                control_hash = hashlib.sha256(control_png).hexdigest()
                 attempt = self._start_attempt(
                     scene.id,
                     attempt_no,
@@ -456,18 +471,24 @@ class RenderPipeline:
     def _prepare_spatial_model(self, job: db_models.RenderJob) -> SpatialModel | None:
         if job.structure_snapshot is None:
             return None
-        return SpatialModelBuilder().build(self._structure_snapshot_source(job.structure_snapshot))
+        return SpatialModelBuilder().build(structure_snapshot_source(job.structure_snapshot))
 
-    def _structure_snapshot_source(
+    def _structure_scene_failure(
         self,
-        structure_snapshot: db_models.StructureSnapshot,
-    ) -> dict[str, object]:
-        return {
-            "roomInfoList": structure_snapshot.rooms or [],
-            "wallProfile": structure_snapshot.walls or [],
-            "holeInfoList": structure_snapshot.openings or [],
-            "elementMeshInfoList": structure_snapshot.element_mesh_summary or [],
-        }
+        spatial_model: SpatialModel | None,
+        scene: db_models.RenderScene,
+    ) -> str | None:
+        """场景级结构语义校验(OPT1-14),返回 failure_reason 或 None(可渲染)。"""
+        if spatial_model is None or not spatial_model.rooms:
+            return f"{STRUCTURE_EMPTY}: 结构数据无有效房间"
+        target_room = select_target_room(
+            spatial_model.rooms, scene.structure_room_id, scene.room_type
+        )
+        if target_room is None:
+            return f"{STRUCTURE_ROOM_MISSING}: 未能匹配目标房间"
+        if validate_room(target_room) is not None:
+            return f"{STRUCTURE_ROOM_INVALID}: 目标房间几何无效"
+        return None
 
     def _store_render_result(
         self,

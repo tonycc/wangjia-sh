@@ -108,13 +108,14 @@
 
 ### OPT1-14 结构语义有效性校验（方案 S9，四轮新增；执行顺序在工程修复段）
 
-- 状态: 未开始
+- 状态: 已完成（2026-07-06）——全量 802 tests passed + ruff 干净
+- 任务级实施计划: [2026-07-06-task-opt1-14-structure-semantic-validation-implementation-plan.md](2026-07-06-task-opt1-14-structure-semantic-validation-implementation-plan.md)
 - 目标：OPT1-2 只校验原始 JSON 的 rooms 非空，但 `SpatialModelBuilder` 会跳过解析不出多边形的房间，构建后 `SpatialModel.rooms` 仍可为空、管线静默退化为纯文生图。新增语义有效性校验（快照创建或 job 创建阶段，结果记为结构完整度）：构建后 `SpatialModel.rooms` 非空、目标房间存在、房间多边形 ≥3 非共线点且面积超阈值、坐标有限且尺度合理（mm）；校验不过则 scene 显式失败（结构化 `failure_code`），不允许静默走纯文生图。
 - 涉及：`domains/rendering/control_maps.py`（`SpatialModelBuilder` 校验）、`domains/floorplans/service.py` 或 `domains/rendering/service.py`（创建阶段校验挂点）、`domains/rendering/pipeline.py`（失败短路）、对应测试。
 
 ## 完成定义（M1a / M1b 验收，2026-07-05 拆分）
 
-- [ ] M1a（工程正确性）：OPT1-1 ~ OPT1-8、OPT1-13~14 完成并通过验证（P0/P1 清零；RenderAttempt + 候选资产模型上线；结构语义校验拦截空 SpatialModel；整户配额扣费 + 台账冲正 schema 随 OPT1-7 可用）
+- [x] M1a（工程正确性）：OPT1-1 ~ OPT1-8、OPT1-13~14 完成并通过验证（2026-07-06；P0/P1 清零；RenderAttempt + 候选资产模型上线；结构语义校验拦截空 SpatialModel；整户配额扣费 + 台账冲正 schema 随 OPT1-7 可用）。全量 802 tests passed + ruff 干净
 - [ ] M1b（效果验证）：OPT1-12 → 冻结配置产出正式 L1 → OPT1-10（语义图单变量 AB）→ OPT1-11（编辑模式单变量 AB）；L2 门槛评审完成（逐房间通过率 ≥80% 建议值），提升可单变量归因
 - [ ] `cd apps/api && uv run pytest` 全量通过、`uv run ruff check .` 干净
 - [ ] 本计划各任务状态与实际进度一致；阶段二计划另行立项（依据方案 §4）

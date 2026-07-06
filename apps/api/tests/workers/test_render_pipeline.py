@@ -1174,3 +1174,102 @@ def test_render_pipeline_conditions_each_scene_on_its_own_room(
     by_room = {r.room_type: r for r in captured}
     assert "2.0m×2.0m" in by_room["客厅"].prompt   # scene A → room A footprint
     assert "6.0m×4.0m" in by_room["主卧"].prompt   # scene B → room B footprint
+
+
+class _CountingRenderer:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
+        self.calls += 1
+        return AiRenderResult(
+            image_url="x://1", image_bytes=b"x", mime_type="image/png",
+            width=8, height=8, provider_request_id="r",
+        )
+
+
+def _direct_job_and_scene(
+    db_session: Session,
+    *,
+    room_type: str = "客厅",
+    structure_room_id: str | None = None,
+) -> tuple[str, str]:
+    style = db_models.StyleTemplate(
+        id="st-direct", code="modern_minimal", name="现代简约",
+        description="d", enabled=True, prompt_config={},
+    )
+    job = db_models.RenderJob(
+        id="job-direct", tenant_id="tenant-worker-default", user_id="user-direct",
+        style_template_id="st-direct", status=RenderJobStatus.QUEUED.value,
+    )
+    scene = db_models.RenderScene(
+        id="scene-direct", render_job_id="job-direct", room_type=room_type,
+        structure_room_id=structure_room_id, status=RenderSceneStatus.PENDING.value,
+    )
+    db_session.add_all(
+        [db_models.User(id="user-direct", openid="openid-direct"), style, job, scene]
+    )
+    db_session.commit()
+    return job.id, scene.id
+
+
+def test_structure_empty_fails_scene_without_calling_renderer(db_session: Session) -> None:
+    job_id, scene_id = _direct_job_and_scene(db_session)
+    renderer = _CountingRenderer()
+    pipeline = RenderPipeline(db_session=db_session, renderer=renderer)
+    pipeline._prepare_spatial_model = lambda job: None  # type: ignore[method-assign]
+    pipeline.run(job_id)
+
+    scene = db_session.get(db_models.RenderScene, scene_id)
+    attempt_count = db_session.scalar(select(func.count()).select_from(db_models.RenderAttempt))
+    assert scene is not None
+    assert scene.status == RenderSceneStatus.FAILED.value
+    assert scene.failure_reason.startswith("structure_empty")
+    assert renderer.calls == 0          # 无外部调用
+    assert attempt_count == 0           # 无 attempt 留痕(无 HTTP 调用)
+    assert db_session.get(db_models.RenderJob, job_id).status == RenderJobStatus.FAILED.value
+
+
+def test_structure_room_missing_fails_scene(db_session: Session) -> None:
+    from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
+
+    job_id, scene_id = _direct_job_and_scene(
+        db_session, room_type="书房", structure_room_id="Z"
+    )
+    square = [Point2D(0, 0), Point2D(4000, 0), Point2D(4000, 4000), Point2D(0, 4000)]
+    two_rooms = SpatialModel(
+        rooms=[
+            RoomGeometry(id="A", name="客厅", room_type="living_room", area=16, polygon=square),
+            RoomGeometry(id="B", name="主卧", room_type="bedroom", area=16, polygon=square),
+        ],
+        walls=[], openings=[], structural_elements=[],
+    )
+    renderer = _CountingRenderer()
+    pipeline = RenderPipeline(db_session=db_session, renderer=renderer)
+    pipeline._prepare_spatial_model = lambda job: two_rooms  # type: ignore[method-assign]
+    pipeline.run(job_id)
+
+    scene = db_session.get(db_models.RenderScene, scene_id)
+    assert scene.status == RenderSceneStatus.FAILED.value
+    assert scene.failure_reason.startswith("structure_room_missing")
+    assert renderer.calls == 0
+
+
+def test_structure_room_invalid_fails_scene(db_session: Session) -> None:
+    from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
+
+    job_id, scene_id = _direct_job_and_scene(db_session)
+    tiny = [Point2D(0, 0), Point2D(100, 0), Point2D(100, 100), Point2D(0, 100)]
+    degenerate = SpatialModel(
+        rooms=[RoomGeometry(id="A", name="客厅", room_type="living_room", area=None, polygon=tiny)],
+        walls=[], openings=[], structural_elements=[],
+    )
+    renderer = _CountingRenderer()
+    pipeline = RenderPipeline(db_session=db_session, renderer=renderer)
+    pipeline._prepare_spatial_model = lambda job: degenerate  # type: ignore[method-assign]
+    pipeline.run(job_id)
+
+    scene = db_session.get(db_models.RenderScene, scene_id)
+    assert scene.status == RenderSceneStatus.FAILED.value
+    assert scene.failure_reason.startswith("structure_room_invalid")
+    assert renderer.calls == 0

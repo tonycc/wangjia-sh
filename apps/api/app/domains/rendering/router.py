@@ -21,6 +21,7 @@ from app.domains.rendering.service import (
     DefaultAiModelNotConfiguredError,
     RenderJobNotFoundError,
     RenderJobService,
+    StructureSemanticInvalidError,
     StyleTemplateUnavailableError,
 )
 from app.domains.users.service import UserNotFoundError
@@ -97,6 +98,12 @@ def create_render_job(
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="酷家乐服务未配置",
+        ) from error
+    except StructureSemanticInvalidError as error:
+        # 结构语义为空(OPT1-14):扣配额前拒绝,不产出与户型无关的纯文生图
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="户型结构数据不完整，暂无法生成效果图",
         ) from error
     except (
         FloorPlanNotFoundError,

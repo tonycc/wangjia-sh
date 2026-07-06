@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -179,6 +179,41 @@ def test_create_render_job_route_returns_initial_job_and_consumes_quota(
     assert payload["failed_scene_count"] == 0
     assert quota_response.status_code == 200
     assert quota_response.json()["remaining"] == 0
+
+
+def test_create_render_job_route_rejects_semantically_empty_structure() -> None:
+    context = build_render_job_route_context()
+    try:
+        session = login(context.client)
+        with context.session_factory() as db:
+            # rooms 非空(过 OPT1-2)但无可解析几何 → OPT1-14 语义闸拦截为 422
+            db.add(
+                db_models.FloorPlanSnapshot(
+                    id="fp-bad", source_plan_id="plan-bad", city="深圳",
+                    community_name="c", name="n", area_square_meters=100, room_summary="3室",
+                )
+            )
+            db.add(
+                db_models.StructureSnapshot(
+                    id="struct-bad", floor_plan_snapshot_id="fp-bad",
+                    rooms=[{"roomId": "x", "name": "客厅"}],
+                    walls=[], openings=[], element_mesh_summary=[],
+                )
+            )
+            db.commit()
+
+        response = context.client.post(
+            "/api/v1/render-jobs",
+            headers=user_auth_headers(session),
+            json={"plan_id": "plan-bad", "style_template_id": "style-modern-minimal"},
+        )
+
+        assert response.status_code == 422
+        with context.session_factory() as db:
+            assert db.scalar(select(func.count()).select_from(db_models.RenderJob)) == 0
+    finally:
+        context.restore_delay()
+        app.dependency_overrides.clear()
 
 
 def test_create_render_job_route_persists_default_tenant_context() -> None:
