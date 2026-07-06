@@ -94,7 +94,8 @@
 
 ### OPT1-12 相机内部保证点（问题 #10 前移，2026-07-05；执行顺序在 OPT1-10 之前）
 
-- 状态: 未开始
+- 状态: 已完成（2026-07-06）——全量 814 tests passed + ruff 干净
+- 任务级实施计划: [2026-07-06-task-opt1-12-camera-interior-point-implementation-plan.md](2026-07-06-task-opt1-12-camera-interior-point-implementation-plan.md)
 - 目标：`camera_for_room` 从 bbox 角落 12% 取位改为房间多边形内部保证点（网格采样最深内点，质心 + 内含校验回退）；eye/target 保证在多边形内并与墙保持最小间距；单测断言 L 形/凹多边形房间 eye 严格在多边形内。前移理由：OPT1-10 的金标准夹具（L 形、贴墙）与近裁剪实现都以"相机在房间内"为前提，z-buffer 救不了墙外视点。双机位择优不在本任务（仍属阶段二 OPT2-7）。
 - 涉及：`domains/rendering/perspective.py`、对应测试。
 

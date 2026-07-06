@@ -41,7 +41,7 @@ def openings_for_room(
             continue
         middle = Point2D((start.x + end.x) / 2, (start.y + end.y) / 2)
         if all(
-            _distance_to_boundary(point, room.polygon) <= tolerance_mm
+            distance_to_boundary(point, room.polygon) <= tolerance_mm
             for point in (start, middle, end)
         ):
             attributed.append(opening)
@@ -61,11 +61,31 @@ def room_has_opening(
     )
 
 
-def _distance_to_boundary(point: Point2D, polygon: list[Point2D]) -> float:
+def distance_to_boundary(point: Point2D, polygon: list[Point2D]) -> float:
     return min(
         _point_to_segment_distance(point, polygon[index], polygon[(index + 1) % len(polygon)])
         for index in range(len(polygon))
     )
+
+
+def point_in_polygon(point: Point2D, polygon: list[Point2D]) -> bool:
+    """射线法判定点是否在多边形内(环绕方向无关)。边界上的点按"在内"处理
+    (鲁棒优先——相机取位差半毫米不该翻转结果)。"""
+    if len(polygon) < 3:
+        return False
+    if distance_to_boundary(point, polygon) <= 1e-9:
+        return True
+    inside = False
+    n = len(polygon)
+    j = n - 1
+    for i in range(n):
+        pi, pj = polygon[i], polygon[j]
+        if (pi.y > point.y) != (pj.y > point.y):
+            x_intersect = (pj.x - pi.x) * (point.y - pi.y) / (pj.y - pi.y) + pi.x
+            if point.x < x_intersect:
+                inside = not inside
+        j = i
+    return inside
 
 
 def _point_to_segment_distance(point: Point2D, start: Point2D, end: Point2D) -> float:

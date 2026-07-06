@@ -2,12 +2,22 @@ import math
 from dataclasses import dataclass
 
 from app.domains.rendering.control_maps import (
+    Point2D,
     RasterCanvas,
     RoomGeometry,
     SpatialModel,
     select_target_room,
 )
-from app.domains.rendering.room_openings import openings_for_room
+from app.domains.rendering.room_openings import (
+    distance_to_boundary,
+    openings_for_room,
+    point_in_polygon,
+)
+
+# 相机内点采样(OPT1-12):bbox 上固定网格,取到边界最深的内点。固定分辨率保证
+# 同房间恒同相机——正式 L1 基线可复现的前提(随代码版本冻结,不进 settings)。
+_INTERIOR_GRID = 32
+_MIN_WALL_CLEARANCE_MM = 300.0
 
 Vec3 = tuple[float, float, float]
 
@@ -120,26 +130,65 @@ def build_room_edges(
     return edges
 
 
+def _interior_grid_points(
+    polygon: list[Point2D],
+) -> tuple[list[tuple[Point2D, float]], float]:
+    """Fixed-grid interior sample: (point, distance-to-boundary) pairs + grid step.
+
+    Deterministic — same room always yields the same points in the same order."""
+    xs = [p.x for p in polygon]
+    ys = [p.y for p in polygon]
+    min_x, max_x = min(xs), max(xs)
+    min_y, max_y = min(ys), max(ys)
+    step_x = (max_x - min_x) / _INTERIOR_GRID
+    step_y = (max_y - min_y) / _INTERIOR_GRID
+    points: list[tuple[Point2D, float]] = []
+    for i in range(_INTERIOR_GRID + 1):
+        for j in range(_INTERIOR_GRID + 1):
+            candidate = Point2D(min_x + step_x * i, min_y + step_y * j)
+            if point_in_polygon(candidate, polygon):
+                points.append((candidate, distance_to_boundary(candidate, polygon)))
+    return points, max(step_x, step_y)
+
+
 def camera_for_room(
     room: RoomGeometry, width: int, height: int,
     eye_height: float = 1.5, fov_deg: float = 72.0,
 ) -> Camera:
-    """Place an eye-level camera in a corner aimed at the room centroid.
+    """Place an eye-level camera at an interior point aimed at the room's deepest
+    interior point.
 
-    Aiming at the centroid (rather than the far wall) keeps the room centred in
-    frame; the wide FOV captures more of the shell from inside. A single view
-    still only shows ~2-3 walls — openings on the other walls won't appear.
+    Both eye and target are guaranteed inside the room polygon (OPT1-12): the old
+    bbox-corner eye and bbox-centroid target fall outside L/U-shaped rooms — behind
+    a wall — producing a wrong wireframe. Target = deepest interior point (max
+    distance to any wall); eye = an interior point with wall clearance, farthest
+    from target, so the view still runs corner→centre with the room centred. A
+    single view still only shows ~2-3 walls — openings on other walls won't appear.
     """
-    xs = [p.x / 1000 for p in room.polygon]
-    zs = [p.y / 1000 for p in room.polygon]
-    min_x, max_x = min(xs), max(xs)
-    min_z, max_z = min(zs), max(zs)
-    eye = (
-        min_x + (max_x - min_x) * 0.12,
-        eye_height,
-        min_z + (max_z - min_z) * 0.12,
-    )
-    target = ((min_x + max_x) / 2, eye_height * 0.8, (min_z + max_z) / 2)
+    polygon = room.polygon
+    interior, step = _interior_grid_points(polygon)
+
+    if interior:
+        target_pt, deepest = max(interior, key=lambda item: item[1])
+        # 大房间保证 30cm 离墙;小房间 clearance 按最深深度降档,不至候选空集
+        clearance = min(_MIN_WALL_CLEARANCE_MM, deepest * 0.8)
+        candidates = [pt for pt, dist in interior if dist >= clearance]
+        eye_pt = max(
+            candidates,
+            key=lambda pt: math.dist((pt.x, pt.y), (target_pt.x, target_pt.y)),
+        )
+        if math.dist((eye_pt.x, eye_pt.y), (target_pt.x, target_pt.y)) < step:
+            # 仅一个达标内点(极小房间):偏移半格,使 eye≠target、forward 有定义
+            eye_pt = Point2D(target_pt.x + step, target_pt.y + step)
+    else:
+        # OPT1-14 校验后不可达;顶点均值 + 偏移作最后防御,保证永有相机
+        cx = sum(p.x for p in polygon) / len(polygon)
+        cy = sum(p.y for p in polygon) / len(polygon)
+        target_pt = Point2D(cx, cy)
+        eye_pt = Point2D(cx + 1.0, cy + 1.0)
+
+    eye = (eye_pt.x / 1000, eye_height, eye_pt.y / 1000)
+    target = (target_pt.x / 1000, eye_height * 0.8, target_pt.y / 1000)
     return Camera(
         eye=eye, target=target, up=(0.0, 1.0, 0.0),
         fov_horizontal_rad=math.radians(fov_deg), width=width, height=height,

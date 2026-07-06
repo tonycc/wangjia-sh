@@ -8,6 +8,15 @@ from app.domains.rendering.perspective import (
     project_point,
     render_room_wireframe,
 )
+from app.domains.rendering.room_openings import distance_to_boundary, point_in_polygon
+
+
+def _eye_mm(cam: Camera) -> Point2D:
+    return Point2D(cam.eye[0] * 1000, cam.eye[2] * 1000)
+
+
+def _target_mm(cam: Camera) -> Point2D:
+    return Point2D(cam.target[0] * 1000, cam.target[2] * 1000)
 
 
 def _camera() -> Camera:
@@ -88,6 +97,83 @@ def test_camera_for_room_eye_inside_bbox_at_eye_height() -> None:
     assert 0.0 <= cam.eye[0] <= 4.0               # within room x (meters)
     assert 0.0 <= cam.eye[2] <= 3.0               # within room z (meters)
     assert cam.width == 1280 and cam.height == 1280
+
+
+def _l_shape_notch_bottom_left() -> RoomGeometry:
+    # 凹口在左下 (x<3000, y<3000);旧相机 bbox 角落 12% = (720,720) 恰落在凹口内(墙外)
+    return RoomGeometry(
+        id="L", name="客厅", room_type="living_room", area=27.0,
+        polygon=[
+            Point2D(3000, 0), Point2D(6000, 0), Point2D(6000, 6000),
+            Point2D(0, 6000), Point2D(0, 3000), Point2D(3000, 3000),
+        ],
+    )
+
+
+def test_camera_eye_and_target_inside_l_shaped_room() -> None:
+    room = _l_shape_notch_bottom_left()
+    # 旧实现的 eye 落点(720,720)确实在墙外——回归的对照
+    assert point_in_polygon(Point2D(720, 720), room.polygon) is False
+
+    cam = camera_for_room(room, width=1280, height=1280)
+
+    assert point_in_polygon(_eye_mm(cam), room.polygon) is True
+    assert point_in_polygon(_target_mm(cam), room.polygon) is True
+    # eye 保持墙间距下限(clearance = min(300, deepest*0.8);大房间取 300)
+    assert distance_to_boundary(_eye_mm(cam), room.polygon) >= 300.0
+
+
+def test_camera_target_inside_u_shaped_room() -> None:
+    # U 形开口朝上:bbox 质心(3000,3000)落在开口缺槽内(墙外)——旧 target 出界
+    room = RoomGeometry(
+        id="U", name="客厅", room_type="living_room", area=28.0,
+        polygon=[
+            Point2D(0, 0), Point2D(6000, 0), Point2D(6000, 6000), Point2D(4000, 6000),
+            Point2D(4000, 2000), Point2D(2000, 2000), Point2D(2000, 6000), Point2D(0, 6000),
+        ],
+    )
+    assert point_in_polygon(Point2D(3000, 3000), room.polygon) is False
+
+    cam = camera_for_room(room, width=1280, height=1280)
+
+    assert point_in_polygon(_target_mm(cam), room.polygon) is True
+    assert point_in_polygon(_eye_mm(cam), room.polygon) is True
+
+
+def test_camera_square_room_eye_distinct_from_target() -> None:
+    room = _square_room_model().rooms[0]
+    cam = camera_for_room(room, width=1280, height=1280)
+    assert point_in_polygon(_eye_mm(cam), room.polygon) is True
+    assert math.dist(
+        (cam.eye[0], cam.eye[2]), (cam.target[0], cam.target[2])
+    ) > 0.5  # eye≠target,forward 有定义
+
+
+def test_camera_small_room_eye_still_inside() -> None:
+    # ~0.64 m² 小房间:clearance 降档后仍有内点
+    room = RoomGeometry(
+        id="s", name="储物", room_type="storage", area=0.64,
+        polygon=[Point2D(0, 0), Point2D(800, 0), Point2D(800, 800), Point2D(0, 800)],
+    )
+    cam = camera_for_room(room, width=1280, height=1280)
+    assert point_in_polygon(_eye_mm(cam), room.polygon) is True
+
+
+def test_camera_for_room_is_deterministic() -> None:
+    room = _l_shape_notch_bottom_left()
+    first = camera_for_room(room, width=1280, height=1280)
+    second = camera_for_room(room, width=1280, height=1280)
+    assert first.eye == second.eye
+    assert first.target == second.target
+
+
+def test_render_wireframe_l_shaped_room_has_black_lines() -> None:
+    room = _l_shape_notch_bottom_left()
+    model = SpatialModel(rooms=[room], walls=[], openings=[], structural_elements=[])
+    png = render_room_wireframe(model, "living_room", width=256, height=256)
+    assert png is not None
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    assert len(png) > 200  # 非空白画布(内点相机能投影出墙线)
 
 
 def test_render_room_wireframe_produces_png_with_lines() -> None:

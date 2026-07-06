@@ -1,5 +1,10 @@
 from app.domains.rendering.control_maps import OpeningGeometry, Point2D, RoomGeometry
-from app.domains.rendering.room_openings import openings_for_room, room_has_opening
+from app.domains.rendering.room_openings import (
+    distance_to_boundary,
+    openings_for_room,
+    point_in_polygon,
+    room_has_opening,
+)
 
 
 def _l_shape_room() -> RoomGeometry:
@@ -88,3 +93,44 @@ def test_kind_filter_and_degenerate_inputs() -> None:
 
     single_point = OpeningGeometry(id="p", kind="door", points=[Point2D(0, 0)], host_ids=[])
     assert openings_for_room(room, [single_point]) == []  # 不足 2 点的开口
+
+
+def _square(size: float = 4000.0) -> list[Point2D]:
+    return [Point2D(0, 0), Point2D(size, 0), Point2D(size, size), Point2D(0, size)]
+
+
+def test_point_in_polygon_interior_and_exterior() -> None:
+    square = _square()
+    assert point_in_polygon(Point2D(2000, 2000), square) is True
+    assert point_in_polygon(Point2D(-100, 2000), square) is False
+    assert point_in_polygon(Point2D(5000, 2000), square) is False
+
+
+def test_point_in_polygon_winding_order_independent() -> None:
+    ccw = _square()
+    cw = list(reversed(_square()))
+    assert point_in_polygon(Point2D(2000, 2000), ccw) is True
+    assert point_in_polygon(Point2D(2000, 2000), cw) is True
+
+
+def test_point_in_polygon_boundary_counts_as_inside() -> None:
+    square = _square()
+    assert point_in_polygon(Point2D(0, 2000), square) is True   # 左边界上
+    assert point_in_polygon(Point2D(0, 0), square) is True       # 顶点上
+
+
+def test_point_in_polygon_concave_notch_is_outside() -> None:
+    # L 形凹口(右上 3000..6000 见 _l_shape_room):凹口内的点在多边形外
+    room = _l_shape_room()
+    assert point_in_polygon(Point2D(4500, 4500), room.polygon) is False  # 凹口内
+    assert point_in_polygon(Point2D(1500, 1500), room.polygon) is True   # 实体臂内
+
+
+def test_point_in_polygon_degenerate_returns_false() -> None:
+    assert point_in_polygon(Point2D(0, 0), [Point2D(0, 0), Point2D(1000, 0)]) is False
+
+
+def test_distance_to_boundary_matches_nearest_edge() -> None:
+    square = _square()
+    # (1000,2000) 距左边界 1000
+    assert distance_to_boundary(Point2D(1000, 2000), square) == 1000.0
