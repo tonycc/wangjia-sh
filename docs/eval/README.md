@@ -62,9 +62,9 @@ uv run python scripts/build_eval_fixture.py --plan-id <id> --alias lshape-3br-01
 # 冒烟（框架自测，fake 渲染器，无需凭据）
 uv run python scripts/run_eval.py --tier smoke --renderer fake --label selftest --out runs/selftest
 
-# 正式基线（运营，真实模型）
-uv run python scripts/run_eval.py --tier full --renderer real --label L1-baseline --out runs/L1 \
-    --provider openai --protocol openai_images --endpoint <url> --model <id> --api-key <key> --size 1280x1280
+# 正式基线（运营，真实模型）——--use-default-model 读系统已配置的租户默认模型
+uv run python scripts/run_eval.py --tier full --renderer real --use-default-model --label L1-baseline --out runs/L1
+# 或显式指定模型：--provider openai --protocol openai_images --endpoint <url> --model <id> --api-key <key> --size 1280x1280
 
 # 人工填 runs/L1/scores-openings.csv 与 scores-scenes.csv 后汇总
 uv run python scripts/score_eval.py --run runs/L1 --out docs/eval/results/L1-baseline.md

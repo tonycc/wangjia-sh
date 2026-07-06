@@ -6,6 +6,10 @@
 ## 运行
 
 ```sh
+# 用系统已配置的租户默认模型(免重敲凭据,与 worker 同一条链)
+uv run python scripts/spike_semantic_palette.py --out runs/spike --use-default-model
+
+# 或显式指定候选模型
 uv run python scripts/spike_semantic_palette.py --out runs/spike \
     --protocol openai_images --endpoint <url> --model <id> --api-key <key> --size 1280x1280
 ```

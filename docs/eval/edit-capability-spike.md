@@ -45,8 +45,9 @@ uv run python scripts/spike_edit_capability.py --out runs/edit-spike \
 编辑 vs 参考图 = 两次跑批（唯一差异 `--render-mode`，其余全同）：
 
 ```sh
-uv run python scripts/run_eval.py --tier full --renderer real --render-mode reference --label ref --out runs/ref ...
-uv run python scripts/run_eval.py --tier full --renderer real --render-mode edit --label edit --out runs/edit ...
+# --use-default-model 读系统已配置的租户默认模型(免重敲凭据);或显式 --endpoint/--model/--api-key
+uv run python scripts/run_eval.py --tier full --renderer real --use-default-model --render-mode reference --label ref --out runs/ref
+uv run python scripts/run_eval.py --tier full --renderer real --use-default-model --render-mode edit --label edit --out runs/edit
 uv run python scripts/score_eval.py --run runs/ref --out docs/eval/results/ref.md
 uv run python scripts/score_eval.py --run runs/edit --out docs/eval/results/edit.md
 ```

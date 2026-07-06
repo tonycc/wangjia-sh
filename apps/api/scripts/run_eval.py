@@ -38,10 +38,37 @@ def _git_commit() -> str:
         return "unknown"
 
 
+def _snapshot(entity) -> dict:
+    params = entity.parameters_json or {}
+    return {
+        "protocol": entity.protocol, "model": entity.model_id,
+        "params": params, "unit_price": params.get("unit_price"),
+    }
+
+
 def _build_real_renderer(args: argparse.Namespace):
+    from app.integrations.ai_render.factory import build_ai_renderer_from_model
+
+    if args.use_default_model:
+        from app.db.session import SessionLocal
+        from app.domains.ai_models.errors import AiModelNotFoundError
+        from app.domains.ai_models.service import AiModelService
+
+        session = SessionLocal()
+        try:
+            entity = AiModelService(session).get_default_entity(tenant_id=args.tenant_id)
+            return build_ai_renderer_from_model(entity), _snapshot(entity)
+        except AiModelNotFoundError:
+            raise SystemExit(
+                f"租户 {args.tenant_id} 未配置默认 AI 模型;去掉 --use-default-model 显式指定"
+            ) from None
+        finally:
+            session.close()
+
+    if not (args.endpoint and args.model and args.api_key):
+        raise SystemExit("real 渲染器需 --endpoint/--model/--api-key,或改用 --use-default-model")
     from app.core import secret_crypto
     from app.domains.ai_models.models import AiModelConfig
-    from app.integrations.ai_render.factory import build_ai_renderer_from_model
 
     entity = AiModelConfig(
         id="eval-model", tenant_id="eval", name="eval", provider_preset=args.provider,
@@ -50,10 +77,7 @@ def _build_real_renderer(args: argparse.Namespace):
         parameters_json={"image_size": args.size}, is_default=True,
         verification_status="passed",
     )
-    return build_ai_renderer_from_model(entity), {
-        "protocol": args.protocol, "model": args.model,
-        "params": {"image_size": args.size}, "unit_price": None,
-    }
+    return build_ai_renderer_from_model(entity), _snapshot(entity)
 
 
 def _write_csv(path: Path, columns: list[str], rows: list[dict]) -> None:
@@ -65,6 +89,8 @@ def _write_csv(path: Path, columns: list[str], rows: list[dict]) -> None:
 
 
 def main() -> None:
+    from app.core.tenancy import DEFAULT_TENANT_ID
+
     parser = argparse.ArgumentParser(description="AI render eval runner")
     parser.add_argument("--tier", choices=["smoke", "full"], default="smoke")
     parser.add_argument("--renderer", choices=["fake", "real"], default="fake")
@@ -75,7 +101,12 @@ def main() -> None:
     parser.add_argument("--height", type=int, default=1280)
     parser.add_argument("--control-style", choices=["lineart", "semantic"], default="lineart")
     parser.add_argument("--render-mode", choices=["reference", "edit"], default="reference")
-    # real 渲染器参数
+    # real 渲染器:--use-default-model 读 DB 租户默认模型,或显式指定以下参数
+    parser.add_argument(
+        "--use-default-model", action="store_true",
+        help="real 渲染器读系统已配置的租户默认模型(免填 endpoint/model/api-key)",
+    )
+    parser.add_argument("--tenant-id", default=DEFAULT_TENANT_ID)
     parser.add_argument("--provider", default="openai")
     parser.add_argument("--protocol", default="openai_images")
     parser.add_argument("--endpoint", default="")

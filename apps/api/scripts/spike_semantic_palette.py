@@ -3,6 +3,10 @@
 用语义渲染器对夹具出语义图 → 声明色板图例 → 调目标编辑模型 → 产物落本地供人工判定。
 运行是切换默认 semantic 前的运营闸门(非合并阻塞项);止损标准见 docs/eval/semantic-spike.md。
 
+    # 用系统已配置的租户默认模型(免重敲凭据,与 worker 同一条链)
+    uv run python scripts/spike_semantic_palette.py --out runs/spike --use-default-model
+
+    # 或显式指定候选模型
     uv run python scripts/spike_semantic_palette.py --out runs/spike \\
         --protocol openai_images --endpoint <url> --model <id> --api-key <key> --size 1280x1280
 """
@@ -24,24 +28,30 @@ PALETTE_LEGEND = (
 )
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Semantic palette comprehension spike")
-    parser.add_argument("--out", required=True)
-    parser.add_argument("--provider", default="openai")
-    parser.add_argument("--protocol", default="openai_images")
-    parser.add_argument("--endpoint", required=True)
-    parser.add_argument("--model", required=True)
-    parser.add_argument("--api-key", required=True)
-    parser.add_argument("--size", default="1280x1280")
-    parser.add_argument("--width", type=int, default=1280)
-    parser.add_argument("--height", type=int, default=1280)
-    args = parser.parse_args()
+def _build_renderer(args: argparse.Namespace):
+    """按 --use-default-model 读 DB 租户默认模型,否则从 CLI 构造。返回适配器。"""
+    from app.integrations.ai_render.factory import build_ai_renderer_from_model
 
+    if args.use_default_model:
+        from app.db.session import SessionLocal
+        from app.domains.ai_models.errors import AiModelNotFoundError
+        from app.domains.ai_models.service import AiModelService
+
+        session = SessionLocal()
+        try:
+            entity = AiModelService(session).get_default_entity(tenant_id=args.tenant_id)
+            return build_ai_renderer_from_model(entity)  # session 未关时读实体属性
+        except AiModelNotFoundError:
+            raise SystemExit(
+                f"租户 {args.tenant_id} 未配置默认 AI 模型;去掉 --use-default-model 显式指定"
+            ) from None
+        finally:
+            session.close()
+
+    if not (args.endpoint and args.model and args.api_key):
+        raise SystemExit("需 --endpoint/--model/--api-key,或改用 --use-default-model")
     from app.core import secret_crypto
     from app.domains.ai_models.models import AiModelConfig
-    from app.domains.rendering.semantic_map import render_room_semantic
-    from app.integrations.ai_render.base import AiRenderRequest
-    from app.integrations.ai_render.factory import build_ai_renderer_from_model
 
     entity = AiModelConfig(
         id="spike", tenant_id="spike", name="spike", provider_preset=args.provider,
@@ -50,7 +60,33 @@ def main() -> None:
         parameters_json={"image_size": args.size}, is_default=True,
         verification_status="passed",
     )
-    renderer = build_ai_renderer_from_model(entity)
+    return build_ai_renderer_from_model(entity)
+
+
+def main() -> None:
+    from app.core.tenancy import DEFAULT_TENANT_ID
+
+    parser = argparse.ArgumentParser(description="Semantic palette comprehension spike")
+    parser.add_argument("--out", required=True)
+    parser.add_argument(
+        "--use-default-model", action="store_true",
+        help="读系统已配置的租户默认模型(免填 endpoint/model/api-key)",
+    )
+    parser.add_argument("--tenant-id", default=DEFAULT_TENANT_ID)
+    parser.add_argument("--provider", default="openai")
+    parser.add_argument("--protocol", default="openai_images")
+    parser.add_argument("--endpoint")
+    parser.add_argument("--model")
+    parser.add_argument("--api-key")
+    parser.add_argument("--size", default="1280x1280")
+    parser.add_argument("--width", type=int, default=1280)
+    parser.add_argument("--height", type=int, default=1280)
+    args = parser.parse_args()
+
+    from app.domains.rendering.semantic_map import render_room_semantic
+    from app.integrations.ai_render.base import AiRenderRequest
+
+    renderer = _build_renderer(args)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
 
