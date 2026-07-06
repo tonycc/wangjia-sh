@@ -9,6 +9,7 @@ from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db import models as db_models
 from app.db.base import Base
 from app.domains.floorplans.service import FloorPlanNotFoundError, FloorPlanService
+from app.domains.outbox.models import OutboxEvent
 from app.domains.quotas.service import QuotaExceededError, QuotaService
 from app.domains.rendering.schemas import (
     CreateRenderJobRequest,
@@ -112,11 +113,22 @@ def test_create_render_job_persists_job_scenes_quota_and_queue(
     )
     ledger = db_session.scalar(select(db_models.DailyQuotaLedger))
 
+    outbox_count = db_session.scalar(select(func.count()).select_from(OutboxEvent))
+    outbox_event = db_session.scalar(
+        select(OutboxEvent).where(OutboxEvent.event_type == "render.job.enqueue")
+    )
+
     assert render_job_count == 1
     assert scene_count == 1
     assert ledger_count == 1
     assert ledger is not None
     assert ledger.render_job_id == job.id
+    assert ledger.entry_type == "debit"
+    assert ledger.idempotency_key == f"debit:{job.id}"
+    assert outbox_count == 1
+    assert outbox_event is not None
+    assert outbox_event.aggregate_id == job.id
+    assert outbox_event.status == "published"
     assert queue.enqueued_job_ids == [job.id]
     assert job.user_id == user.id
     assert job.status == RenderJobStatus.QUEUED
@@ -540,3 +552,67 @@ def test_create_render_job_stores_structure_room_id_from_mock(
     ).all()
     assert scenes
     assert all(s.structure_room_id == "843" for s in scenes)
+
+
+def test_create_render_job_quota_exceeded_leaves_no_artifacts(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service, _ = build_service(db_session, daily_limit=1)
+    service.create_render_job(user.id, create_request(), tenant_id=DEFAULT_TENANT_ID)
+
+    with pytest.raises(QuotaExceededError):
+        service.create_render_job(
+            user.id,
+            create_request(plan_id="kjl-sz-sunshine-b1"),
+            tenant_id=DEFAULT_TENANT_ID,
+        )
+
+    job_count = db_session.scalar(select(func.count()).select_from(db_models.RenderJob))
+    ledger_count = db_session.scalar(
+        select(func.count()).select_from(db_models.DailyQuotaLedger)
+    )
+    assert job_count == 1
+    assert ledger_count == 1
+
+
+class FailingQueue:
+    def __init__(self) -> None:
+        self.enqueued_job_ids: list[str] = []
+
+    def enqueue_render_job(self, job_id: str) -> None:
+        raise ConnectionError("broker unavailable")
+
+
+def test_create_render_job_enqueue_failure_leaves_outbox_pending(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    floorplan_service = FloorPlanService(
+        db_session=db_session,
+        adapter=MockKujialeAdapter(),
+        cache=KujialeCache(db_session),
+    )
+    queue = FailingQueue()
+    service = RenderJobService(
+        db_session=db_session,
+        floorplan_service=floorplan_service,
+        quota_service=QuotaService(db_session=db_session, daily_limit=2),
+        queue=queue,
+    )
+
+    job = service.create_render_job(
+        user.id, create_request(), tenant_id=DEFAULT_TENANT_ID
+    )
+
+    assert job.id is not None
+    assert job.status == RenderJobStatus.QUEUED
+    ledger_count = db_session.scalar(
+        select(func.count()).select_from(db_models.DailyQuotaLedger)
+    )
+    assert ledger_count == 1
+    outbox_event = db_session.scalar(
+        select(OutboxEvent).where(OutboxEvent.aggregate_id == job.id)
+    )
+    assert outbox_event is not None
+    assert outbox_event.status == "pending"

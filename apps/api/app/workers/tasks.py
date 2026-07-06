@@ -13,6 +13,7 @@ from app.db.session import SessionLocal
 from app.domains.ai_models.errors import AiModelNotFoundError
 from app.domains.ai_models.service import AiModelService
 from app.domains.floorplans.service import FloorPlanService
+from app.domains.outbox import dispatcher as outbox_dispatcher
 from app.domains.quotas.service import QuotaService
 from app.domains.rendering.pipeline import RenderPipeline
 from app.domains.rendering.quality import BasicQualityChecker
@@ -185,6 +186,29 @@ def expire_stale_render_jobs() -> int:
         return expired_count
     finally:
         db_session.close()
+
+
+@celery_app.task(queue="default")
+def dispatch_outbox_events() -> int:
+    db_session = SessionLocal()
+    cfg = get_effective_config(db_session)
+    try:
+        from app.domains.outbox.dispatcher import dispatch_pending
+
+        now = datetime.now(UTC)
+        return dispatch_pending(
+            db_session,
+            now,
+            max_attempts=cfg.outbox_max_attempts,
+        )
+    finally:
+        db_session.close()
+
+
+outbox_dispatcher.register(
+    "render.job.enqueue",
+    lambda payload: process_render_job.delay(payload["job_id"]),
+)
 
 
 class CeleryRenderJobQueue:

@@ -8,7 +8,12 @@ from app.db import models as db_models
 from app.db.base import Base
 from app.domains.quotas import service as quota_service_module
 from app.domains.quotas.schemas import QuotaSummary
-from app.domains.quotas.service import QuotaExceededError, QuotaService
+from app.domains.quotas.service import (
+    QuotaExceededError,
+    QuotaReversalError,
+    QuotaService,
+)
+from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
 from app.domains.users.service import UserNotFoundError
 
 
@@ -30,6 +35,28 @@ def user(db_session: Session) -> db_models.User:
     db_session.add(user)
     db_session.commit()
     return user
+
+
+def _make_job(
+    db_session: Session,
+    user: db_models.User,
+    job_id: str = "render-job-001",
+    *,
+    status: str = RenderJobStatus.FAILED.value,
+) -> db_models.RenderJob:
+    from app.domains.styles.seed import seed_default_style_templates
+
+    seed_default_style_templates(db_session)
+    job = db_models.RenderJob(
+        id=job_id,
+        tenant_id="default",
+        user_id=user.id,
+        style_template_id="style-modern-minimal",
+        status=status,
+    )
+    db_session.add(job)
+    db_session.commit()
+    return job
 
 
 def test_settings_default_daily_free_quota_is_one() -> None:
@@ -134,6 +161,8 @@ def test_deduct_for_render_job_handles_unique_conflict_as_idempotent(
                         quota_date=service._today(),
                         delta=-1,
                         reason=quota_service_module.QUOTA_DEDUCT_REASON,
+                        entry_type="debit",
+                        idempotency_key="debit:render-job-001",
                     )
                 )
                 race_session.commit()
@@ -162,3 +191,127 @@ def test_quota_service_raises_not_found_for_unknown_user(db_session: Session) ->
 
     with pytest.raises(UserNotFoundError):
         service.deduct_for_render_job("not-found", render_job_id="render-job-001")
+
+
+def test_deduct_flush_only_does_not_commit(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service = QuotaService(db_session=db_session, daily_limit=2)
+
+    service.deduct_for_render_job(user.id, render_job_id="rj-flush", commit=False)
+
+    new_entries = db_session.new
+    assert len(new_entries) == 0
+
+    db_session.rollback()
+    ledger_count = db_session.scalar(
+        select(func.count()).select_from(db_models.DailyQuotaLedger)
+    )
+    assert ledger_count == 0
+
+
+def test_summary_includes_reversal_delta(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service = QuotaService(db_session=db_session, daily_limit=2)
+    service.deduct_for_render_job(user.id, render_job_id="render-job-r1")
+    job = _make_job(db_session, user, "render-job-r1")
+
+    summary = service.reverse_for_render_job(user.id, job.id)
+
+    assert summary.used == 0
+    assert summary.remaining == 2
+
+
+def test_reversal_for_failed_job_without_succeeded_scenes(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service = QuotaService(db_session=db_session, daily_limit=1)
+    service.deduct_for_render_job(user.id, render_job_id="render-job-rev")
+    job = _make_job(db_session, user, "render-job-rev")
+    db_session.add(
+        db_models.RenderScene(
+            id="sc-f", render_job_id=job.id, room_type="客厅",
+            status=RenderSceneStatus.FAILED.value,
+        )
+    )
+    db_session.commit()
+
+    summary = service.reverse_for_render_job(user.id, job.id)
+
+    assert summary.remaining == 1
+    reversal = db_session.scalar(
+        select(db_models.DailyQuotaLedger).where(
+            db_models.DailyQuotaLedger.entry_type == "reversal"
+        )
+    )
+    assert reversal is not None
+    assert reversal.delta == 1
+    assert reversal.reverses_entry_id is not None
+
+
+def test_reversal_rejected_for_job_with_succeeded_scene(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service = QuotaService(db_session=db_session, daily_limit=1)
+    service.deduct_for_render_job(user.id, render_job_id="render-job-part")
+    job = _make_job(db_session, user, "render-job-part", status=RenderJobStatus.FAILED.value)
+    db_session.add(
+        db_models.RenderScene(
+            id="sc-ok", render_job_id=job.id, room_type="卧室",
+            status=RenderSceneStatus.SUCCEEDED.value,
+        )
+    )
+    db_session.commit()
+
+    with pytest.raises(QuotaReversalError, match="succeeded scenes"):
+        service.reverse_for_render_job(user.id, job.id)
+
+
+def test_reversal_rejected_for_non_terminal_job(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service = QuotaService(db_session=db_session, daily_limit=1)
+    service.deduct_for_render_job(user.id, render_job_id="render-job-active")
+    _make_job(db_session, user, "render-job-active", status=RenderJobStatus.RENDERING.value)
+
+    with pytest.raises(QuotaReversalError, match="terminal"):
+        service.reverse_for_render_job(user.id, "render-job-active")
+
+
+def test_reversal_is_idempotent(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service = QuotaService(db_session=db_session, daily_limit=2)
+    service.deduct_for_render_job(user.id, render_job_id="render-job-idem")
+    job = _make_job(db_session, user, "render-job-idem")
+
+    first = service.reverse_for_render_job(user.id, job.id)
+    second = service.reverse_for_render_job(user.id, job.id)
+
+    assert first == second
+    reversal_count = db_session.scalar(
+        select(func.count()).select_from(db_models.DailyQuotaLedger).where(
+            db_models.DailyQuotaLedger.entry_type == "reversal"
+        )
+    )
+    assert reversal_count == 1
+
+
+def test_reversal_for_expired_job(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service = QuotaService(db_session=db_session, daily_limit=1)
+    service.deduct_for_render_job(user.id, render_job_id="render-job-exp")
+    job = _make_job(db_session, user, "render-job-exp", status=RenderJobStatus.EXPIRED.value)
+
+    summary = service.reverse_for_render_job(user.id, job.id)
+
+    assert summary.remaining == 1

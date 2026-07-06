@@ -62,15 +62,17 @@
 
 ### OPT1-7 配额扣减与 job 创建同事务（问题 #7）
 
-- 状态: 未开始
+- 状态: 已完成（2026-07-06）——全量 762 tests passed + ruff 干净
+- 任务级实施计划: [2026-07-06-task-opt1-7-quota-transaction-outbox-implementation-plan.md](2026-07-06-task-opt1-7-quota-transaction-outbox-implementation-plan.md)
 - 目标：`deduct_for_render_job` 支持 flush-only 模式，`create_render_job` 中台账行与 job/scene 行一次 commit，并发耗尽时整体回滚；同事务经 `OutboxService.write_event` 写入 render 入队事件（2026-07-05 二轮修订：复用现有 `platform_outbox`——status/attempt_count/next_attempt_at/locked_at 字段齐备，不新建表）；commit 后立即尝试入队、成功即标记已发布；补通用 dispatcher beat 任务（当前全仓只写不发）：**只消费显式注册的 event_type**（三轮修订：quantity 域 `_record_change` 已在同表写审计类事件，未注册类型不锁、不动、不归档）、locked_at 抢占、next_attempt_at 退避、超限失败归档——消除"commit 后 enqueue 失败留下已扣额度僵尸任务"的窗口；配额补偿冲正路径（方案 S8）随本任务落地。四轮终审修正——扣费维持**整户 job 1 次**（不改按场景），现有台账做不了冲正（唯一约束 `(user_id, quota_date, render_job_id)` 挡住第二行、汇总只统计 `delta<0`）：`daily_quota_ledger` **需 migration** 增加 `entry_type = debit | reversal`、`idempotency_key`、`reverses_entry_id`，唯一约束改为含 entry_type，`_build_summary`/`_find_deduction_entry` 改用全量 delta，并以约束防重复/超额冲正；冲正触发条件 = 整户无任何可交付资产且归因系统/供应商（依据 OPT3-2 的 `failure_code`/`failure_origin`，不解析字符串），且须等重试窗口关闭/任务放弃后执行（防套利）；归因自动化随 OPT3-2 接入，此前人工触发。
 - 涉及：`domains/quotas/service.py`、`domains/rendering/service.py`、`db/models.py` + Alembic migration（台账 entry_type/冲正字段与约束）、`domains/outbox/`（service 扩展 + dispatcher）、`workers/`（beat 任务）、对应测试（platform_outbox 表已存在无需 migration，台账冲正需 migration）。
 
 ### OPT1-8 render-job 服务接入真实酷家乐适配器（问题 #8）
 
-- 状态: 未开始
-- 目标：`rendering/router.py`、`admin/router.py`、worker 中硬编码的 `MockKujialeAdapter()` 改为按 runtime config 构建（复用/抽取 `get_kujiale_adapter` 的构建逻辑到共享工厂）；消除"render-job 兜底建快照必然走 mock"的隐式耦合。
-- 涉及：`domains/rendering/router.py`、`domains/admin/router.py`、`workers/tasks.py`、`integrations/kujiale/`（新增工厂函数）。
+- 状态: 未开始（任务级计划已建 2026-07-06，待确认后实现）
+- 任务级实施计划: [2026-07-06-task-opt1-8-kujiale-adapter-factory-implementation-plan.md](2026-07-06-task-opt1-8-kujiale-adapter-factory-implementation-plan.md)
+- 目标：`rendering/router.py`、`admin/router.py`、worker 中硬编码的 `MockKujialeAdapter()` 改为按 runtime config 构建（复用/抽取 `get_kujiale_adapter` 的构建逻辑到共享工厂）；消除"render-job 兜底建快照必然走 mock"的隐式耦合。任务级计划定案：工厂抛域错误（不带 FastAPI 语义），floorplans 路由薄包装保持 503/501 行为；三处替换用**懒构建包装**——adapter 只在冷 plan_id 兜底时被真正调用，eager 会让 real 模式错配炸掉所有 render 端点与 expire beat；admin PATCH 的 kujiale_mode 收紧为 Literal。
+- 涉及：`integrations/kujiale/factory.py`（新增）、`domains/floorplans/router.py`、`domains/rendering/router.py`、`domains/admin/router.py` + `schemas.py`、`workers/tasks.py`、对应测试。
 
 ### OPT1-9 评测集与打分流程（方案 S4）
 

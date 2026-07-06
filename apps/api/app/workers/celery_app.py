@@ -18,6 +18,11 @@ def create_celery_app() -> Celery:
                 "schedule": settings.render_job_expiry_check_interval_seconds,
                 "options": {"queue": "default"},
             },
+            "dispatch-outbox-events": {
+                "task": "app.workers.tasks.dispatch_outbox_events",
+                "schedule": settings.outbox_dispatch_interval_seconds,
+                "options": {"queue": "default"},
+            },
         },
     )
     return app

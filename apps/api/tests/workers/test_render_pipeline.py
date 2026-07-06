@@ -592,6 +592,16 @@ def test_celery_app_declares_expiry_beat_schedule() -> None:
     assert schedule["expire-stale-render-jobs"]["options"]["queue"] == "default"
 
 
+def test_celery_app_declares_outbox_dispatch_beat_schedule() -> None:
+    schedule = celery_app.conf.beat_schedule
+
+    assert "dispatch-outbox-events" in schedule
+    assert schedule["dispatch-outbox-events"]["task"] == (
+        "app.workers.tasks.dispatch_outbox_events"
+    )
+    assert schedule["dispatch-outbox-events"]["options"]["queue"] == "default"
+
+
 def test_expire_stale_render_jobs_task_expires_active_jobs(
     db_session: Session,
     user: db_models.User,

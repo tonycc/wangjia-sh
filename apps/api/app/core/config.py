@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     # Redis 锁 TTL。watchdog 在租约到期 + grace 后回收卡住的 RENDERING 场景。
     render_scene_lease_seconds: int = 420
     render_scene_lease_grace_seconds: int = 60
+    outbox_dispatch_interval_seconds: int = 60
+    outbox_max_attempts: int = 10
     daily_free_quota: int = 1
     admin_local_username: str = "local-admin"
     admin_local_password: str | None = None

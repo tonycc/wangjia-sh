@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import create_engine, func, select
@@ -270,3 +271,34 @@ def test_reclaim_leaves_scene_within_grace_untouched(
     assert refreshed is not None
     assert refreshed.status == RenderSceneStatus.RENDERING.value
     assert queue.enqueued_job_ids == []
+
+
+def test_retry_rejected_after_quota_reversal(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service, _ = build_service(db_session)
+    job = create_render_job(db_session, service, user)
+    scene = db_session.scalar(
+        select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == job.id)
+    )
+    assert scene is not None
+    scene.status = RenderSceneStatus.FAILED.value
+    job.status = RenderJobStatus.FAILED.value
+    db_session.add(
+        db_models.DailyQuotaLedger(
+            id=str(uuid4()),
+            user_id=user.id,
+            render_job_id=job.id,
+            quota_date=datetime.now(UTC).date(),
+            delta=+1,
+            reason="render_job_reversal",
+            entry_type="reversal",
+            idempotency_key=f"reversal:{job.id}",
+            reverses_entry_id="original-debit-id",
+        )
+    )
+    db_session.commit()
+
+    with pytest.raises(RenderSceneNotRetryableError):
+        service.retry_failed_scene(scene.id)

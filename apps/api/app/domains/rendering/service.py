@@ -1,6 +1,6 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Protocol
 from uuid import uuid4
 
@@ -8,11 +8,13 @@ from sqlalchemy import desc, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.logging import log_event
 from app.db import models as db_models
 from app.domains.ai_models.errors import AiModelNotFoundError
 from app.domains.ai_models.service import AiModelService
 from app.domains.floorplans.schemas import FloorPlanSnapshot, StructureSnapshot
 from app.domains.floorplans.service import FloorPlanService
+from app.domains.outbox.service import OutboxService
 from app.domains.quotas.service import QuotaExceededError, QuotaService
 from app.domains.rendering.schemas import (
     CreateRenderJobRequest,
@@ -163,6 +165,18 @@ class RenderJobService:
                 )
             )
 
+        self.quota_service.deduct_for_render_job(
+            user_id=user_id, render_job_id=job.id, commit=False
+        )
+
+        outbox = OutboxService(self.db_session)
+        outbox_event = outbox.write_event(
+            tenant_id=tenant_id,
+            event_type="render.job.enqueue",
+            aggregate_id=job.id,
+            payload={"job_id": job.id},
+        )
+
         try:
             self.db_session.commit()
         except IntegrityError:
@@ -172,8 +186,15 @@ class RenderJobService:
                 if existing_job is not None:
                     return self.get_render_job(user_id=user_id, job_id=existing_job.id)
             raise
-        self.quota_service.deduct_for_render_job(user_id=user_id, render_job_id=job.id)
-        self.queue.enqueue_render_job(job.id)
+
+        try:
+            self.queue.enqueue_render_job(job.id)
+            outbox_event.status = "published"
+            outbox_event.published_at = datetime.now(UTC)
+            self.db_session.commit()
+        except Exception:
+            log_event("render.job.enqueue_deferred", render_job_id=job.id)
+
         self.db_session.expire_all()
         return self.get_render_job(user_id=user_id, job_id=job.id)
 
@@ -323,12 +344,19 @@ class RenderJobService:
 
         job = scene.render_job
         current_job_status = RenderJobStatus(job.status)
-        # RENDERING 期间拒绝手动重试(OPT1-5):运行中的执行者可能遗漏被重置的 PENDING 场景
-        # 后误汇总;重试仅在 job 已停在 FAILED/PARTIAL_READY 时受理。
         if current_job_status not in {
             RenderJobStatus.FAILED,
             RenderJobStatus.PARTIAL_READY,
         }:
+            raise RenderSceneNotRetryableError(scene_id)
+
+        has_reversal = self.db_session.scalar(
+            select(db_models.DailyQuotaLedger.id).where(
+                db_models.DailyQuotaLedger.render_job_id == job.id,
+                db_models.DailyQuotaLedger.entry_type == "reversal",
+            )
+        )
+        if has_reversal is not None:
             raise RenderSceneNotRetryableError(scene_id)
 
         ensure_render_job_transition_allowed(

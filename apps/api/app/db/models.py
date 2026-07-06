@@ -56,8 +56,11 @@ class DailyQuotaLedger(TimestampMixin, Base):
             "user_id",
             "quota_date",
             "render_job_id",
-            name="uq_daily_quota_ledger_user_date_render_job",
+            "entry_type",
+            name="uq_daily_quota_ledger_user_date_job_type",
         ),
+        UniqueConstraint("idempotency_key", name="uq_daily_quota_ledger_idempotency_key"),
+        UniqueConstraint("reverses_entry_id", name="uq_daily_quota_ledger_reverses_entry"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
@@ -66,6 +69,9 @@ class DailyQuotaLedger(TimestampMixin, Base):
     quota_date: Mapped[date] = mapped_column(Date, nullable=False)
     delta: Mapped[int] = mapped_column(Integer, nullable=False)
     reason: Mapped[str] = mapped_column(String(64), nullable=False)
+    entry_type: Mapped[str] = mapped_column(String(16), nullable=False, server_default="debit")
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    reverses_entry_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
     user: Mapped[User] = relationship(back_populates="quota_entries")
     render_job: Mapped["RenderJob | None"] = relationship(back_populates="quota_entries")

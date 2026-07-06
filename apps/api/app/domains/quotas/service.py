@@ -10,6 +10,7 @@ from app.domains.quotas.schemas import QuotaSummary
 from app.domains.users.service import UserNotFoundError
 
 QUOTA_DEDUCT_REASON = "render_job_create"
+QUOTA_REVERSAL_REASON = "render_job_reversal"
 
 
 def build_user_quota_lock_statement(user_id: str):
@@ -17,6 +18,10 @@ def build_user_quota_lock_statement(user_id: str):
 
 
 class QuotaExceededError(Exception):
+    pass
+
+
+class QuotaReversalError(Exception):
     pass
 
 
@@ -29,7 +34,13 @@ class QuotaService:
         self._ensure_user_exists(user_id)
         return self._build_summary(user_id=user_id, quota_date=self._today())
 
-    def deduct_for_render_job(self, user_id: str, render_job_id: str) -> QuotaSummary:
+    def deduct_for_render_job(
+        self,
+        user_id: str,
+        render_job_id: str,
+        *,
+        commit: bool = True,
+    ) -> QuotaSummary:
         if self.db_session.scalar(build_user_quota_lock_statement(user_id)) is None:
             raise UserNotFoundError(user_id)
         quota_date = self._today()
@@ -54,21 +65,82 @@ class QuotaService:
                 quota_date=quota_date,
                 delta=-1,
                 reason=QUOTA_DEDUCT_REASON,
+                entry_type="debit",
+                idempotency_key=f"debit:{render_job_id}",
+            )
+        )
+        if commit:
+            try:
+                self.db_session.commit()
+            except IntegrityError:
+                self.db_session.rollback()
+                existing_entry = self._find_deduction_entry(
+                    user_id=user_id,
+                    quota_date=quota_date,
+                    render_job_id=render_job_id,
+                )
+                if existing_entry is not None:
+                    return self._build_summary(user_id=user_id, quota_date=quota_date)
+                raise
+        else:
+            self.db_session.flush()
+        return self._build_summary(user_id=user_id, quota_date=quota_date)
+
+    def reverse_for_render_job(
+        self,
+        user_id: str,
+        render_job_id: str,
+    ) -> QuotaSummary:
+        job = self.db_session.get(db_models.RenderJob, render_job_id)
+        if job is None or job.user_id != user_id:
+            raise QuotaReversalError(f"job not found or not owned: {render_job_id}")
+
+        from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
+
+        if job.status not in {RenderJobStatus.FAILED.value, RenderJobStatus.EXPIRED.value}:
+            raise QuotaReversalError(
+                f"job not in terminal failed state: {job.status}"
+            )
+
+        has_succeeded_scene = self.db_session.scalar(
+            select(db_models.RenderScene.id).where(
+                db_models.RenderScene.render_job_id == render_job_id,
+                db_models.RenderScene.status == RenderSceneStatus.SUCCEEDED.value,
+            )
+        )
+        if has_succeeded_scene is not None:
+            raise QuotaReversalError("job has succeeded scenes, cannot reverse")
+
+        debit_entry = self.db_session.scalar(
+            select(db_models.DailyQuotaLedger).where(
+                db_models.DailyQuotaLedger.render_job_id == render_job_id,
+                db_models.DailyQuotaLedger.entry_type == "debit",
+            )
+        )
+        if debit_entry is None:
+            raise QuotaReversalError(f"no debit entry for job: {render_job_id}")
+
+        reversal_date = self._today()
+        self.db_session.add(
+            db_models.DailyQuotaLedger(
+                id=str(uuid4()),
+                user_id=user_id,
+                render_job_id=render_job_id,
+                quota_date=reversal_date,
+                delta=+1,
+                reason=QUOTA_REVERSAL_REASON,
+                entry_type="reversal",
+                idempotency_key=f"reversal:{render_job_id}",
+                reverses_entry_id=debit_entry.id,
             )
         )
         try:
             self.db_session.commit()
         except IntegrityError:
             self.db_session.rollback()
-            existing_entry = self._find_deduction_entry(
-                user_id=user_id,
-                quota_date=quota_date,
-                render_job_id=render_job_id,
-            )
-            if existing_entry is not None:
-                return self._build_summary(user_id=user_id, quota_date=quota_date)
-            raise
-        return self._build_summary(user_id=user_id, quota_date=quota_date)
+            return self._build_summary(user_id=user_id, quota_date=reversal_date)
+
+        return self._build_summary(user_id=user_id, quota_date=reversal_date)
 
     def _ensure_user_exists(self, user_id: str) -> None:
         if self.db_session.get(db_models.User, user_id) is None:
@@ -86,7 +158,7 @@ class QuotaService:
                 db_models.DailyQuotaLedger.user_id == user_id,
                 db_models.DailyQuotaLedger.quota_date == quota_date,
                 db_models.DailyQuotaLedger.render_job_id == render_job_id,
-                db_models.DailyQuotaLedger.delta < 0,
+                db_models.DailyQuotaLedger.entry_type == "debit",
             )
         )
 
@@ -95,10 +167,9 @@ class QuotaService:
             select(db_models.DailyQuotaLedger).where(
                 db_models.DailyQuotaLedger.user_id == user_id,
                 db_models.DailyQuotaLedger.quota_date == quota_date,
-                db_models.DailyQuotaLedger.delta < 0,
             )
         ).all()
-        used = abs(sum(entry.delta for entry in entries))
+        used = max(-sum(entry.delta for entry in entries), 0)
         remaining = max(self.daily_limit - used, 0)
         return QuotaSummary(
             daily_limit=self.daily_limit,

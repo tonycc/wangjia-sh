@@ -56,7 +56,7 @@ def test_unique_constraints_are_declared() -> None:
 
     assert ("openid",) in user_unique_columns
     assert ("code",) in style_unique_columns
-    assert ("user_id", "quota_date", "render_job_id") in quota_unique_columns
+    assert ("user_id", "quota_date", "render_job_id", "entry_type") in quota_unique_columns
     assert ("user_id", "idempotency_key") in render_job_unique_columns
 
 
