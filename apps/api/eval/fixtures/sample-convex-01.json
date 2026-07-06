@@ -1,0 +1,34 @@
+{
+  "alias": "sample-convex-01",
+  "strata": {"layout": "convex", "rooms_summary": "1 living room"},
+  "meta": {
+    "source": "sample",
+    "note": "mock-derived convex room, framework self-test only — NOT part of any formal baseline",
+    "pulled_at": null
+  },
+  "rooms": [
+    {
+      "roomId": "living",
+      "name": "客厅",
+      "roomType": "living_room",
+      "area": 12.0,
+      "roomContour": {
+        "curves": [
+          {"tp": "LS2", "p0": {"x": 0, "y": 0}, "p1": {"x": 4000, "y": 0}},
+          {"tp": "LS2", "p0": {"x": 4000, "y": 0}, "p1": {"x": 4000, "y": 3000}},
+          {"tp": "LS2", "p0": {"x": 4000, "y": 3000}, "p1": {"x": 0, "y": 3000}},
+          {"tp": "LS2", "p0": {"x": 0, "y": 3000}, "p1": {"x": 0, "y": 0}}
+        ]
+      }
+    }
+  ],
+  "walls": [
+    {"wallId": "wd", "start": [0, 1000], "end": [0, 2200]},
+    {"wallId": "ww", "start": [1000, 3000], "end": [2200, 3000]}
+  ],
+  "openings": [
+    {"holeId": "d1", "type": "door", "wallId": "wd"},
+    {"holeId": "w1", "type": "window", "wallId": "ww"}
+  ],
+  "elements": []
+}

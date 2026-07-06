@@ -1,0 +1,167 @@
+from pathlib import Path
+
+import pytest
+
+from scripts.eval_lib import (
+    FakeRenderer,
+    LocalDirStorage,
+    assert_fixture_desensitized,
+    disagreement_rows,
+    fixture_to_spatial_model,
+    load_fixture,
+    per_room_pass_rate,
+    recall_rate_volatility,
+    run_eval_batch,
+    summarize_attempts,
+    summarize_openings,
+    visible_openings,
+)
+
+SAMPLE_FIXTURE = Path(__file__).resolve().parents[2] / "eval" / "fixtures" / "sample-convex-01.json"
+
+
+def test_sample_fixture_is_desensitized() -> None:
+    assert_fixture_desensitized(load_fixture(SAMPLE_FIXTURE))
+
+
+def test_assert_fixture_desensitized_rejects_identity_field() -> None:
+    with pytest.raises(ValueError, match="identity field"):
+        assert_fixture_desensitized({"rooms": [{"plan_id": "kjl-123"}]})
+
+
+def test_fixture_to_spatial_model_builds_room_and_openings() -> None:
+    model = fixture_to_spatial_model(load_fixture(SAMPLE_FIXTURE))
+    assert len(model.rooms) == 1
+    assert len(model.rooms[0].polygon) == 4
+    assert {opening.id for opening in model.openings} == {"d1", "w1"}
+
+
+def test_visible_openings_on_far_walls_are_matched() -> None:
+    model = fixture_to_spatial_model(load_fixture(SAMPLE_FIXTURE))
+    room = model.rooms[0]
+    visible = visible_openings(model, room, 1280, 1280)
+    ids = {vo.id for vo in visible}
+    assert ids == {"d1", "w1"}
+    for vo in visible:
+        assert 0.0 <= vo.norm_x <= 1.0
+        assert 0.0 <= vo.norm_y <= 1.0
+        assert vo.orientation in {"left", "front", "right"}
+
+
+def test_visible_openings_is_deterministic() -> None:
+    model = fixture_to_spatial_model(load_fixture(SAMPLE_FIXTURE))
+    room = model.rooms[0]
+    first = visible_openings(model, room, 1280, 1280)
+    second = visible_openings(model, room, 1280, 1280)
+    assert first == second
+
+
+def test_visible_openings_min_width_threshold_filters_all() -> None:
+    model = fixture_to_spatial_model(load_fixture(SAMPLE_FIXTURE))
+    room = model.rooms[0]
+    # 阈值调至 90% 画幅宽:无开口达标 → 匹配集为空(阈值门确实生效)
+    assert visible_openings(model, room, 1280, 1280, min_width_frac=0.9) == []
+
+
+def test_visible_openings_orientation_is_screen_relative() -> None:
+    # 方位是屏幕相对(相机 forward 象限),非世界墙面——同一确定相机下值固定。
+    # 样例:top 墙窗投影到画幅左侧(left),left 墙门投影到中央(front)。
+    model = fixture_to_spatial_model(load_fixture(SAMPLE_FIXTURE))
+    room = model.rooms[0]
+    by_id = {vo.id: vo for vo in visible_openings(model, room, 1280, 1280)}
+    assert by_id["w1"].orientation == "left"
+    assert by_id["d1"].orientation == "front"
+
+
+# ---- scoring / summary ----
+
+
+def _opening_row(**overrides) -> dict:
+    row = {
+        "fixture_alias": "f", "room_id": "r", "repeat_index": 0,
+        "opening_id": "o", "expected_norm_x": 0.6, "expected_norm_y": 0.5,
+        "recalled_final": "1", "orientation_ok_final": "1",
+        "observed_norm_x_final": "0.6", "observed_norm_y_final": "0.5",
+    }
+    row.update(overrides)
+    return row
+
+
+def test_summarize_openings_metrics() -> None:
+    rows = [
+        _opening_row(observed_norm_x_final="0.62", observed_norm_y_final="0.48"),
+        _opening_row(opening_id="o2", recalled_final="0"),
+    ]
+    summary = summarize_openings(rows)
+    assert summary["opening_count"] == 2
+    assert summary["recall_rate"] == 0.5
+    assert summary["orientation_accuracy"] == 1.0
+    assert summary["mean_position_error"] == pytest.approx(0.0283, abs=1e-3)
+
+
+def test_per_room_pass_rate_requires_all_recalled_and_oriented() -> None:
+    passing = [_opening_row(), _opening_row(opening_id="o2")]
+    failing = [_opening_row(), _opening_row(opening_id="o2", recalled_final="0")]
+    assert per_room_pass_rate(passing) == 1.0
+    assert per_room_pass_rate(failing) == 0.0
+
+
+def test_recall_rate_volatility_across_repeats() -> None:
+    rows = [
+        _opening_row(repeat_index=0, recalled_final="1"),
+        _opening_row(repeat_index=1, recalled_final="0"),
+    ]
+    volatility = recall_rate_volatility(rows)
+    assert volatility["min"] == 0.0
+    assert volatility["max"] == 1.0
+    assert volatility["mean"] == 0.5
+
+
+def test_disagreement_rows_flags_scorer_mismatch() -> None:
+    rows = [
+        {"recalled_a": "1", "recalled_b": "1"},
+        {"recalled_a": "1", "recalled_b": "0"},
+    ]
+    flagged = disagreement_rows(rows, [("recalled_a", "recalled_b")])
+    assert len(flagged) == 1
+    assert flagged[0]["recalled_b"] == "0"
+
+
+def test_summarize_attempts_engineering_metrics() -> None:
+    attempts = [
+        {
+            "status": "SUCCEEDED", "duration_ms": 100,
+            "unit_price_snapshot_json": {"per_image": 0.04},
+            "usage_json": {"image_count": 1},
+        },
+        {"status": "FAILED", "duration_ms": None},
+    ]
+    summary = summarize_attempts(attempts)
+    assert summary["attempt_count"] == 2
+    assert summary["success_rate"] == 0.5
+    assert summary["p95_duration_ms"] == 100
+    assert summary["mean_cost"] == pytest.approx(0.04)
+
+
+def test_run_eval_batch_fake_smoke(tmp_path) -> None:
+    fixture = load_fixture(SAMPLE_FIXTURE)
+    result = run_eval_batch(
+        [fixture],
+        FakeRenderer(),
+        LocalDirStorage(tmp_path),
+        repeats=2,
+        model_snapshot={"protocol": "fake", "model": "fake",
+                        "unit_price": {"per_image": 0.04}},
+    )
+
+    # 1 房间 × 2 重复 = 2 attempts / 2 scene 行;2 可见开口 × 2 重复 = 4 opening 行
+    assert len(result.attempts) == 2
+    assert len(result.scene_rows) == 2
+    assert len(result.opening_rows) == 4
+    assert all(a["status"] == "SUCCEEDED" for a in result.attempts)
+    # 产物落盘(控制图 + 生成图)
+    assert list(tmp_path.rglob("*.png"))
+
+    engineering = summarize_attempts(result.attempts)
+    assert engineering["success_rate"] == 1.0
+    assert engineering["mean_cost"] == pytest.approx(0.04)

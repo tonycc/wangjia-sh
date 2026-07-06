@@ -55,3 +55,8 @@ tmp/
 .tmp/
 outputs/
 *.log
+
+# AI render eval artifacts (control maps / generated images / run.json / filled CSVs)
+# — real model outputs; only docs/eval/results/*.md summaries are committed
+apps/api/runs/
+runs/
