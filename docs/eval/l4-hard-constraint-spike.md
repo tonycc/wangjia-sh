@@ -55,7 +55,34 @@
 - spike 场景硬约束后方位仍错（说明控制信号或对接方式有误，先排查再扩大）；
 - 单价超过当前 wan2.7 路径 5 倍且无质量优势。
 
-## 四、通过后的路径
+## 四、离线代码核验结论（OPT4-2，2026-07-07 完成，不依赖联网）
 
-spike 通过 → OPT4-3 适配器接入（新协议 + 能力矩阵声明 role/strength + 管理端/OpenAPI/client
-同步）→ OPT4-4 全量 AB（L4 vs L1/L2/L1-edit 四维对比）→ 达标灰度。
+读现有渲染链路代码得到三条硬结论，直接框定 OPT4-3 范围（联网候选报价核验另计）：
+
+1. **L4 必然是新适配器/新协议，不是现有 `ali_multimodal` 的参数微调。**
+   `ali_multimodal.py` 把控制图当作**多模态对话消息内容**下发（`input.messages[].content[].image`
+   base64 data-uri，见 `_request_payload` L97-114），模型只当松散参考，**没有 conditioning-scale/
+   strength 旋钮**——这就是它天然软约束的根因。DashScope 的结构控制（线稿/ControlNet）型号走的是
+   **另一套 API 形态**（异步任务提交 + 轮询，带控制权重参数），与本适配器的流式对话不同。故即使
+   "同 dashscope 生态"候选，也要新写适配器（与计划 OPT4-3 "新增 AiRenderAdapter 实现" 范围一致）。
+
+2. **契约缺口已定位（OPT4-3 补齐清单）：**
+   - `base.py::AiRenderControlMap` **无 `strength` 字段** → 需新增（映射 ControlNet conditioning scale）；
+   - `capabilities.py`：`CONTROL_MAP_ROLES` 现仅 `{lineart, semantic}` → 需加 `depth`；
+     `ProtocolCapabilities` **无 `supports_strength`/强度维度** → 需加维度并注册新协议
+     （文件注释已预留"depth / style_ref / 多图 / strength 届时加维度"）。
+
+3. **深度图（最强硬约束信号）从现有 z-buffer 导出是小步，非新工程。**
+   `semantic_map.py::build_semantic_canvas` 的 `zbuffer` 已逐像素存 `w=1/zc`
+   （透视校正逆深度，L83 + L301-302："越大越近，0=无穷远"），在**同一次几何遍历**里算好。
+   导出深度 PNG = 取该 buffer 归一化到灰度 + emit，无新几何、无 GPU、无 Blender。
+   正式实现属 OPT2-4；**spike 可先用 lineart 控制图起步**（三臂 AB 已在产，零新增代码），
+   仅当选定候选是 depth 控制型时才需先做这步最小导出。
+
+**对 spike 顺序的影响**：先用现成 lineart 控制图 + 新适配器打通选定的托管结构控制服务
+（第三节三场景）；若首选候选走 depth，则先补 z-buffer 深度导出。
+
+## 五、通过后的路径
+
+spike 通过 → OPT4-3 适配器接入（新协议 + `strength` 字段 + 能力矩阵加 depth/strength 维度 +
+管理端/OpenAPI/client 同步）→ OPT4-4 全量 AB（L4 vs L1/L2/L1-edit 四维对比）→ 达标灰度。
