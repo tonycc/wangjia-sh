@@ -22,6 +22,7 @@ import base64
 import csv
 import json
 import sys
+import time
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
@@ -200,6 +201,23 @@ def call_vlm(endpoint: str, model: str, api_key: str, prompt: str, images: list[
     return response.json()["choices"][0]["message"]["content"]
 
 
+def call_vlm_with_retry(
+    args: argparse.Namespace, prompt: str, images: list[Path]
+) -> str:
+    """节流 + 退避重试(VLM 也有 RPM 限流,避免像渲染臂那样大面积失败被跳过)。"""
+    last: Exception | None = None
+    for attempt in range(args.retries + 1):
+        if args.sleep > 0:
+            time.sleep(args.sleep)
+        try:
+            return call_vlm(args.vlm_endpoint, args.vlm_model, args.vlm_api_key, prompt, images)
+        except Exception as error:  # noqa: BLE001 — 退避后重试
+            last = error
+            if attempt < args.retries:
+                time.sleep(5.0 * (2**attempt))
+    raise last  # type: ignore[misc]
+
+
 def _read_csv(path: Path) -> list[dict]:
     with path.open(encoding="utf-8") as handle:
         return list(csv.DictReader(handle))
@@ -241,8 +259,7 @@ def score_run(args: argparse.Namespace) -> None:
         prompt = build_judge_prompt(control_style, expected)
         try:
             judgement = parse_judgement(
-                call_vlm(args.vlm_endpoint, args.vlm_model, args.vlm_api_key, prompt,
-                         [control, render])
+                call_vlm_with_retry(args, prompt, [control, render])
             )
         except Exception as error:  # noqa: BLE001 — 单场景失败不中断整批
             print(f"[vlm] {alias}/{room_id} 判定失败: {error}")
@@ -271,6 +288,8 @@ def main() -> None:
     parser.add_argument("--vlm-endpoint", default="https://dashscope.aliyuncs.com/compatible-mode/v1")
     parser.add_argument("--vlm-model", default="qwen-vl-max")
     parser.add_argument("--vlm-api-key", default="")
+    parser.add_argument("--sleep", type=float, default=1.0, help="每次 VLM 调用前 pace 秒")
+    parser.add_argument("--retries", type=int, default=3, help="VLM 调用失败退避重试次数")
     args = parser.parse_args()
 
     if args.calibrate:

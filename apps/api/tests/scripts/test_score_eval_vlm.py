@@ -144,6 +144,7 @@ def test_score_run_fills_csvs_with_mocked_vlm(tmp_path, monkeypatch) -> None:
     )
     args = argparse.Namespace(
         run=str(run), out=str(run), vlm_endpoint="x", vlm_model="m", vlm_api_key="k",
+        sleep=0.0, retries=0,
     )
     score_eval_vlm.score_run(args)
 
