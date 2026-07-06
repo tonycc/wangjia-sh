@@ -23,6 +23,7 @@ MANAGED_CONFIG: dict[str, list[ManagedField]] = {
     "rendering": [
         ManagedField("render_job_expire_after_minutes"),
         ManagedField("render_job_expiry_check_interval_seconds"),
+        ManagedField("render_control_map_style"),
     ],
     "feature_flags": [
         ManagedField("consult_lead_enabled"),

@@ -1273,3 +1273,75 @@ def test_structure_room_invalid_fails_scene(db_session: Session) -> None:
     assert scene.status == RenderSceneStatus.FAILED.value
     assert scene.failure_reason.startswith("structure_room_invalid")
     assert renderer.calls == 0
+
+
+def _square_room_model():
+    from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
+
+    square = [Point2D(0, 0), Point2D(4000, 0), Point2D(4000, 4000), Point2D(0, 4000)]
+    room = RoomGeometry(id="A", name="客厅", room_type="living_room", area=16.0, polygon=square)
+    return SpatialModel(rooms=[room], walls=[], openings=[], structural_elements=[]), Point2D
+
+
+def test_pipeline_uses_semantic_renderer_when_configured(db_session: Session) -> None:
+    from app.domains.rendering.semantic_map import render_room_semantic
+
+    job_id, _ = _direct_job_and_scene(db_session, room_type="客厅", structure_room_id="A")
+    model, _ = _square_room_model()
+    captured: dict[str, bytes] = {}
+
+    class CapturingStorage:
+        def put_bytes(self, path: str, content_type: str, data: bytes):
+            if "control-maps" in path:
+                captured["control"] = data
+            return StorageObject(
+                path=path, url="x", content_type=content_type, size_bytes=len(data)
+            )
+
+    pipeline = RenderPipeline(
+        db_session=db_session, renderer=FakeAiRenderAdapter(), storage=CapturingStorage(),
+        control_image_size=(128, 128), control_map_style="semantic",
+    )
+    pipeline._prepare_spatial_model = lambda job: model  # type: ignore[method-assign]
+    pipeline.run(job_id)
+
+    expected = render_room_semantic(model, "客厅", 128, 128, room_id="A")
+    assert captured["control"] == expected  # 语义分支确实调了 render_room_semantic
+
+
+def test_pipeline_prompt_only_describes_visible_openings(db_session: Session) -> None:
+    from app.domains.rendering.control_maps import OpeningGeometry, RoomGeometry, SpatialModel
+
+    job_id, _ = _direct_job_and_scene(db_session, room_type="客厅", structure_room_id="A")
+    _, Point2D = _square_room_model()
+    square = [Point2D(0, 0), Point2D(4000, 0), Point2D(4000, 4000), Point2D(0, 4000)]
+    # 相机落左下角:门在左墙(近,不可见)、窗在顶墙(远,可见)
+    door = OpeningGeometry(
+        id="d", kind="door", points=[Point2D(0, 1000), Point2D(0, 2200)], host_ids=[]
+    )
+    window = OpeningGeometry(
+        id="w", kind="window", points=[Point2D(1000, 4000), Point2D(2200, 4000)], host_ids=[]
+    )
+    room = RoomGeometry(
+        id="A", name="客厅", room_type="living_room", area=16.0, polygon=square
+    )
+    model = SpatialModel(
+        rooms=[room], walls=[], openings=[door, window], structural_elements=[]
+    )
+    captured: list[AiRenderRequest] = []
+
+    class CapturingRenderer:
+        def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
+            captured.append(request)
+            return AiRenderResult(
+                image_url="x://1", image_bytes=b"x", mime_type="image/png",
+                width=8, height=8, provider_request_id="r",
+            )
+
+    pipeline = RenderPipeline(db_session=db_session, renderer=CapturingRenderer())
+    pipeline._prepare_spatial_model = lambda job: model  # type: ignore[method-assign]
+    pipeline.run(job_id)
+
+    prompt = captured[0].prompt
+    assert "1处窗" in prompt      # 可见的顶墙窗计入
+    assert "处门" not in prompt   # 不可见的左墙门被过滤,图文一致

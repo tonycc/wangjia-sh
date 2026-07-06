@@ -381,6 +381,10 @@ def get_rendering_config(
             )
             if stored else settings.render_job_expiry_check_interval_seconds
         ),
+        render_control_map_style=(
+            stored.get("render_control_map_style", settings.render_control_map_style)
+            if stored else settings.render_control_map_style
+        ),
         customized_fields=list(stored.keys()) if stored else [],
     )
 
@@ -400,10 +404,13 @@ def update_rendering_config(
         patch["render_job_expiry_check_interval_seconds"] = (
             body.render_job_expiry_check_interval_seconds
         )
+    if body.render_control_map_style is not None:
+        patch["render_control_map_style"] = body.render_control_map_style
     if patch:
         _upsert_config(db, subject.tenant_id, "rendering", patch, subject.identity_user_id)
         invalidate_cache(subject.tenant_id)
-    return get_rendering_config(db=db, settings=settings, subject=subject)
+    # _module 仅为 DI 权限守卫,函数体内未用;直调时透传 subject 满足签名
+    return get_rendering_config(db=db, settings=settings, subject=subject, _module=subject)
 
 
 # ---------------------------------------------------------------------------

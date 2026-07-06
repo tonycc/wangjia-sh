@@ -15,10 +15,14 @@ from app.domains.rendering.control_maps import (
     select_target_room,
 )
 from app.domains.rendering.furniture_plan import build_room_furniture_plan
-from app.domains.rendering.perspective import render_room_wireframe
+from app.domains.rendering.perspective import (
+    render_room_wireframe,
+    visible_openings,
+)
 from app.domains.rendering.prompt import RenderPromptBuilder
 from app.domains.rendering.quality import QualityChecker, QualityCheckError
 from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
+from app.domains.rendering.semantic_map import render_room_semantic
 from app.domains.rendering.service import RenderJobNotFoundError
 from app.domains.rendering.state_machine import (
     TERMINAL_RENDER_JOB_STATUSES,
@@ -56,6 +60,7 @@ class RenderPipeline:
         scene_lease_seconds: int = 420,
         on_scene_progress: Callable[[], None] | None = None,
         model_snapshot: dict | None = None,
+        control_map_style: str = "lineart",
     ) -> None:
         self.db_session = db_session
         self.renderer = renderer
@@ -71,6 +76,8 @@ class RenderPipeline:
         # 模型配置快照(OPT1-13):protocol/model/params/unit_price,写入 RenderAttempt 留痕。
         # 只含非密钥字段(worker 从 AiModelConfig 提取时不复制 api_key_ciphertext)。
         self.model_snapshot = model_snapshot or {}
+        # 控制图风格(OPT1-10):lineart | semantic;默认线框,semantic 经评测 AB 后运营切换
+        self.control_map_style = control_map_style
 
     def run(self, job_id: str) -> None:
         job = self._get_job(job_id)
@@ -139,7 +146,12 @@ class RenderPipeline:
             attempt: db_models.RenderAttempt | None = None
             try:
                 control_width, control_height = self.control_image_size or (1280, 1280)
-                control_png = render_room_wireframe(
+                render_control = (
+                    render_room_semantic
+                    if self.control_map_style == "semantic"
+                    else render_room_wireframe
+                )
+                control_png = render_control(
                     spatial_model,
                     scene.room_type,
                     width=control_width,
@@ -163,10 +175,18 @@ class RenderPipeline:
                     spatial_model.rooms, scene.structure_room_id, scene.room_type
                 )
                 furniture_plan_text = ""
+                visible_opening_ids: set[str] | None = None
                 if target_room is not None:
                     furniture_plan_text = build_room_furniture_plan(
                         scene.room_type, target_room, spatial_model.openings
                     ).to_prompt_text()
+                    # 几何句只述控制图中机位可见开口,与图内容一致(OPT1-3 收尾)
+                    visible_opening_ids = {
+                        vo.id
+                        for vo in visible_openings(
+                            spatial_model, target_room, control_width, control_height
+                        )
+                    }
                 render_prompt = prompt_builder.build(
                     model=spatial_model,
                     room_type=scene.room_type,
@@ -175,6 +195,7 @@ class RenderPipeline:
                     has_control_image=True,
                     room_id=scene.structure_room_id,
                     furniture_plan_text=furniture_plan_text,
+                    visible_opening_ids=visible_opening_ids,
                 )
                 # write-ahead:调 renderer 前先写 RUNNING 行并独立 commit(调用前崩溃亦有痕)
                 control_hash = hashlib.sha256(control_png).hexdigest()

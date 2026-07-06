@@ -3,6 +3,7 @@ from uuid import UUID
 
 from fastapi.testclient import TestClient
 
+from app.core.config import Settings
 from app.core.logging import log_event, trace_context
 from app.main import app
 from app.workers import tasks as worker_tasks
@@ -100,7 +101,7 @@ def test_worker_task_logs_start_and_finish_events(monkeypatch) -> None:
     monkeypatch.setattr(
         worker_tasks,
         "get_effective_config",
-        lambda db_session, tenant_id=None: None,
+        lambda db_session, tenant_id=None: Settings(),
     )
     monkeypatch.setattr(worker_tasks, "build_subscribe_message_client", lambda settings: None)
     monkeypatch.setattr(

@@ -1,0 +1,148 @@
+from app.domains.rendering.control_maps import (
+    OpeningGeometry,
+    Point2D,
+    RasterCanvas,
+    RoomGeometry,
+    SpatialModel,
+)
+from app.domains.rendering.semantic_map import (
+    PALETTE,
+    _clip_near_polygon,
+    _clip_near_segment,
+    _fill_triangle,
+    _triangulate,
+    build_semantic_canvas,
+    render_room_semantic,
+)
+
+
+def _square_room(size: float = 4000.0) -> RoomGeometry:
+    return RoomGeometry(
+        id="r", name="客厅", room_type="living_room", area=16.0,
+        polygon=[Point2D(0, 0), Point2D(size, 0), Point2D(size, size), Point2D(0, size)],
+    )
+
+
+def _model_with_far_wall_openings() -> SpatialModel:
+    # 相机对称方形房落在左下角,远墙为顶(z=4000)与右(x=4000)——开口置于此二墙方可见
+    room = _square_room()
+    door = OpeningGeometry(
+        id="d", kind="door", points=[Point2D(4000, 1000), Point2D(4000, 2200)], host_ids=[]
+    )
+    window = OpeningGeometry(
+        id="w", kind="window", points=[Point2D(1000, 4000), Point2D(2200, 4000)], host_ids=[]
+    )
+    return SpatialModel(rooms=[room], walls=[], openings=[door, window], structural_elements=[])
+
+
+def _pixel(canvas: RasterCanvas, x: int, y: int) -> tuple[int, int, int]:
+    index = (y * canvas.width + x) * 3
+    return tuple(canvas.pixels[index : index + 3])
+
+
+def _color_pixels(canvas: RasterCanvas, color: tuple[int, int, int]) -> list[tuple[int, int]]:
+    found = []
+    for y in range(canvas.height):
+        for x in range(canvas.width):
+            if _pixel(canvas, x, y) == color:
+                found.append((x, y))
+    return found
+
+
+def test_render_room_semantic_returns_png() -> None:
+    png = render_room_semantic(_model_with_far_wall_openings(), "living_room", 128, 128)
+    assert png is not None
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_render_room_semantic_none_when_no_room() -> None:
+    empty = SpatialModel(rooms=[], walls=[], openings=[], structural_elements=[])
+    assert render_room_semantic(empty, "x", 64, 64) is None
+
+
+def test_semantic_palette_coverage() -> None:
+    canvas = build_semantic_canvas(_model_with_far_wall_openings(), "living_room", 128, 128)
+    for name in ("floor", "ceiling", "wall", "door", "window"):
+        assert _color_pixels(canvas, PALETTE[name]), f"{name} not rendered"
+
+
+def test_floor_renders_below_ceiling_in_image() -> None:
+    canvas = build_semantic_canvas(_model_with_far_wall_openings(), "living_room", 128, 128)
+    floor_ys = [y for _, y in _color_pixels(canvas, PALETTE["floor"])]
+    ceiling_ys = [y for _, y in _color_pixels(canvas, PALETTE["ceiling"])]
+    # 地面在画幅下方(py 更大),天花在上方——语义方位正确
+    assert sum(floor_ys) / len(floor_ys) > sum(ceiling_ys) / len(ceiling_ys)
+
+
+def test_l_shape_floor_triangulates_and_renders() -> None:
+    # 凹口在左下(耳切必须正确,扇形会画错)
+    l_room = RoomGeometry(
+        id="L", name="客厅", room_type="living_room", area=27.0,
+        polygon=[
+            Point2D(3000, 0), Point2D(6000, 0), Point2D(6000, 6000),
+            Point2D(0, 6000), Point2D(0, 3000), Point2D(3000, 3000),
+        ],
+    )
+    model = SpatialModel(rooms=[l_room], walls=[], openings=[], structural_elements=[])
+    canvas = build_semantic_canvas(model, "living_room", 128, 128)
+    assert canvas is not None
+    assert _color_pixels(canvas, PALETTE["floor"])  # 地面渲染出(未崩溃、非空)
+
+
+def test_zbuffer_defeats_draw_order() -> None:
+    # z-buffer 正确性核心:近面覆盖远面,与绘制顺序无关(画家算法必错的用例)
+    width = height = 20
+    canvas = RasterCanvas(width, height, (255, 255, 255))
+    zbuffer = [0.0] * (width * height)
+    far = (255, 0, 0)
+    near = (0, 255, 0)
+    farther = (0, 0, 255)
+    big = [(0.0, 0.0), (width, 0.0), (width / 2, height)]
+
+    def tri(w: float):
+        return [(big[0][0], big[0][1], w), (big[1][0], big[1][1], w), (big[2][0], big[2][1], w)]
+
+    # 先远(w=1)后近(w=2):近覆盖
+    _fill_triangle(canvas, zbuffer, *tri(1.0), far, width, height)
+    _fill_triangle(canvas, zbuffer, *tri(2.0), near, width, height)
+    assert _pixel(canvas, 10, 5) == near
+    # 再画更远(w=0.5):z-test 拒绝,仍是近色(画家算法会覆成 farther)
+    _fill_triangle(canvas, zbuffer, *tri(0.5), farther, width, height)
+    assert _pixel(canvas, 10, 5) == near
+
+
+def test_triangulate_square_is_two_triangles() -> None:
+    tris = _triangulate(_square_room().polygon)
+    assert len(tris) == 2
+    assert set(i for t in tris for i in t) == {0, 1, 2, 3}
+
+
+def test_triangulate_l_shape_conserves_vertices() -> None:
+    l_polygon = [
+        Point2D(3000, 0), Point2D(6000, 0), Point2D(6000, 6000),
+        Point2D(0, 6000), Point2D(0, 3000), Point2D(3000, 3000),
+    ]
+    tris = _triangulate(l_polygon)
+    assert len(tris) == 4  # n-2 for a 6-gon
+    assert set(i for t in tris for i in t) == set(range(6))
+
+
+def test_clip_near_polygon_straddling_triangle() -> None:
+    near = 0.05
+    # 一顶点在近平面之后(zc < near)
+    triangle = [(0.0, 0.0, 1.0), (1.0, 0.0, 1.0), (0.5, 1.0, -0.5)]
+    clipped = _clip_near_polygon(triangle, near)
+    assert len(clipped) == 4  # 裁一个角 → 四边形
+    assert all(vertex[2] >= near - 1e-9 for vertex in clipped)
+
+
+def test_clip_near_segment_one_endpoint_behind() -> None:
+    near = 0.05
+    result = _clip_near_segment((0.0, 0.0, 1.0), (0.0, 0.0, -1.0), near)
+    assert result is not None
+    _, crossing = result
+    assert abs(crossing[2] - near) < 1e-9
+
+
+def test_clip_near_segment_fully_behind_is_none() -> None:
+    assert _clip_near_segment((0.0, 0.0, -1.0), (0.0, 0.0, -2.0), 0.05) is None

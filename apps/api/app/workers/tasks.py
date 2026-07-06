@@ -121,6 +121,9 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
                 # 每完成一个场景续租 per-job 锁,使多场景 job 全程持锁
                 on_scene_progress=lambda: redis_lock.renew(job_id, lock_token, lock_ttl),
                 model_snapshot=build_model_snapshot(db_session, tenant_id),
+                control_map_style=get_effective_config(
+                    db_session, tenant_id
+                ).render_control_map_style,
             ).run(job_id)
             cfg = get_effective_config(db_session, tenant_id)
             subscribe_client = build_subscribe_message_client(cfg)

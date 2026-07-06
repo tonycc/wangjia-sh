@@ -83,7 +83,8 @@
 
 ### OPT1-10 语义平涂控制图（方案 S2）
 
-- 状态: 未开始
+- 状态: 已完成（2026-07-06）——semantic_map.py（z-buffer 语义渲染器）+ 风格配置（默认 lineart）+ visible_opening_ids 收口 + spike/AB 机制，全量 841 tests passed；spike 运行 + L1/L2 单变量 AB 为运营动作
+- 任务级实施计划: [2026-07-06-task-opt1-10-semantic-control-map-implementation-plan.md](2026-07-06-task-opt1-10-semantic-control-map-implementation-plan.md)
 - 目标：前置 spike——手工语义色块图直接调目标编辑模型，验证其理解自定义色板（不理解则止损：调整配色/表达或提前触发 L4 评估）；`perspective.py` 面片化（地面/天花/墙面/门窗矩形）+ 逐像素 z-buffer 填充（放弃中心距画家算法——大面片互遮/相交面/非凸/跨近裁剪面会错序）+ 近裁剪面多边形裁剪 + 门窗面片深度偏移（或墙面开洞，任务级定稿）+ 固定语义配色 + 黑色描边；runtime 配置项选择控制图风格（lineart | semantic），默认灰度发布后以评测 AB 决定切换；金标准夹具测试：L 形房间、相交面、相机贴墙、面片跨近裁剪面。
 - 涉及：`domains/rendering/perspective.py`、`domains/rendering/pipeline.py`、`core/runtime_config.py`、`scripts/`（色板理解 spike）、对应测试。
 

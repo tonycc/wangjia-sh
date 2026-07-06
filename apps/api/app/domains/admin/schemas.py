@@ -35,12 +35,14 @@ class AdminRenderingConfig(BaseModel):
     render_job_queue_backend: str
     render_job_expire_after_minutes: int
     render_job_expiry_check_interval_seconds: int
+    render_control_map_style: str
     customized_fields: list[str]
 
 
 class UpdateAdminRenderingConfigRequest(BaseModel):
     render_job_expire_after_minutes: int | None = None
     render_job_expiry_check_interval_seconds: int | None = None
+    render_control_map_style: Literal["lineart", "semantic"] | None = None
 
 
 class AdminFeatureFlagsConfig(BaseModel):

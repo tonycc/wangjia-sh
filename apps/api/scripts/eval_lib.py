@@ -19,25 +19,17 @@ from app.domains.rendering.control_maps import (
     SpatialModelBuilder,
     encode_rgb_png,
 )
-from app.domains.rendering.perspective import camera_for_room, project_point
-from app.domains.rendering.room_openings import openings_for_room
+from app.domains.rendering.perspective import (  # noqa: F401 — 对外复用 domain 的匹配集口径
+    MIN_OPENING_WIDTH_FRAC,
+    VisibleOpening,
+    visible_openings,
+)
 from app.domains.rendering.structure_validation import structure_snapshot_source
 
-# 匹配集最小投影阈值(四轮):开口投影宽度须 ≥ 画布长边此比例,滤除像素级/侧视窄开口
-MIN_OPENING_WIDTH_FRAC = 0.02
 # 身份字段:夹具结构性脱敏——这些键不得出现在夹具中(非事后擦除)
 FORBIDDEN_FIXTURE_KEYS = frozenset(
     {"plan_id", "planId", "city", "community_name", "communityName", "address"}
 )
-
-
-@dataclass(frozen=True)
-class VisibleOpening:
-    id: str
-    kind: str
-    norm_x: float  # 归一化画幅位置 [0,1]
-    norm_y: float
-    orientation: str  # left | front | right(相机 forward 相对,屏幕水平三分)
 
 
 def load_fixture(path: str | Path) -> dict[str, Any]:
@@ -77,72 +69,6 @@ class _FixtureStructure:
     walls: list
     openings: list
     element_mesh_summary: list
-
-
-def _orientation_from_x(norm_x: float) -> str:
-    if norm_x < 1 / 3:
-        return "left"
-    if norm_x > 2 / 3:
-        return "right"
-    return "front"
-
-
-def _opening_height_range(kind: str, ceiling_height: float) -> tuple[float, float]:
-    # 镜像 perspective._opening_height_range,使匹配集与实际控制图绘制口径一致
-    if kind == "window":
-        return 0.9, min(2.2, ceiling_height)
-    return 0.0, min(2.1, ceiling_height)
-
-
-def visible_openings(
-    model: SpatialModel,
-    room: RoomGeometry,
-    width: int,
-    height: int,
-    *,
-    min_width_frac: float = MIN_OPENING_WIDTH_FRAC,
-    ceiling_height: float = 2.8,
-) -> list[VisibleOpening]:
-    """控制图中机位可见的开口(评测匹配集)。确定性:相机(OPT1-12)+ 夹具 + 阈值全固定。
-
-    单机位只见约 2~3 面墙——不得按房间全量开口算召回。逐开口:端点角均可投影、
-    投影宽度 ≥ 阈值、中点在画幅内 → 计入,记归一化位置与屏幕方位。
-    """
-    camera = camera_for_room(room, width, height)
-    long_edge = max(width, height)
-    result: list[VisibleOpening] = []
-    for opening in openings_for_room(room, model.openings):
-        a, b = opening.points[0], opening.points[-1]
-        low, high = _opening_height_range(opening.kind, ceiling_height)
-        corners_3d = [
-            (a.x / 1000, low, a.y / 1000),
-            (b.x / 1000, low, b.y / 1000),
-            (b.x / 1000, high, b.y / 1000),
-            (a.x / 1000, high, a.y / 1000),
-        ]
-        projected = [project_point(corner, camera) for corner in corners_3d]
-        if any(point is None for point in projected):
-            continue  # 有角在相机背后 → 不完整,不计
-        xs = [point[0] for point in projected]
-        ys = [point[1] for point in projected]
-        if (max(xs) - min(xs)) < min_width_frac * long_edge:
-            continue  # 侧视/像素级窄开口,滤除
-        mid_x = sum(xs) / len(xs)
-        mid_y = sum(ys) / len(ys)
-        if not (0 <= mid_x <= width and 0 <= mid_y <= height):
-            continue  # 中点出画幅
-        norm_x = mid_x / width
-        norm_y = mid_y / height
-        result.append(
-            VisibleOpening(
-                id=opening.id,
-                kind=opening.kind,
-                norm_x=round(norm_x, 4),
-                norm_y=round(norm_y, 4),
-                orientation=_orientation_from_x(norm_x),
-            )
-        )
-    return result
 
 
 # ---------------------------------------------------------------------------
@@ -382,6 +308,7 @@ def run_eval_batch(
     width: int = 1280,
     height: int = 1280,
     model_snapshot: dict[str, Any] | None = None,
+    control_map_style: str = "lineart",
 ) -> RunResult:
     """逐夹具 × 重复直跑 RenderPipeline,汇出 attempts + 打分表行。
 
@@ -431,6 +358,7 @@ def run_eval_batch(
                     storage=storage,
                     control_image_size=(width, height),
                     model_snapshot=model_snapshot,
+                    control_map_style=control_map_style,
                 ).run(job_id)
 
                 for room in model.rooms:

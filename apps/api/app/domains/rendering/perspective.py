@@ -55,8 +55,9 @@ class Camera:
     height: int
 
 
-def project_point(point: Vec3, camera: Camera) -> tuple[int, int] | None:
-    """Project a 3D world point to 2D pixel coords. None if behind the camera."""
+def camera_basis(camera: Camera) -> tuple[Vec3, Vec3, Vec3]:
+    """(forward, right, true_up) orthonormal basis. Shared by projection and the
+    semantic-map rasterizer so both agree on camera space."""
     forward = _normalize(_sub(camera.target, camera.eye))
     right = _normalize(_cross(forward, camera.up))
     if right == (0.0, 0.0, 0.0):
@@ -64,23 +65,34 @@ def project_point(point: Vec3, camera: Camera) -> tuple[int, int] | None:
         # the basis stays well-defined instead of collapsing every point to centre.
         right = _normalize(_cross(forward, (0.0, 0.0, 1.0)))
     true_up = _cross(right, forward)
+    return forward, right, true_up
 
+
+def to_camera_space(point: Vec3, camera: Camera, basis: tuple[Vec3, Vec3, Vec3]) -> Vec3:
+    """World point → (x_right, y_up, z_forward) in camera space."""
+    forward, right, true_up = basis
     d = _sub(point, camera.eye)
-    xc = _dot(d, right)
-    yc = _dot(d, true_up)
-    zc = _dot(d, forward)
-    if zc <= 1e-6:
-        return None
+    return _dot(d, right), _dot(d, true_up), _dot(d, forward)
 
+
+def project_camera_space(point: Vec3, camera: Camera) -> tuple[int, int]:
+    """Camera-space point (z>0 assumed) → pixel coords."""
+    xc, yc, zc = point
     tan_half = math.tan(camera.fov_horizontal_rad / 2.0)
     aspect = camera.width / camera.height
-
     ndc_x = (xc / zc) / tan_half
     ndc_y = (yc / zc) * aspect / tan_half
-
     px = round((ndc_x + 1.0) / 2.0 * camera.width)
     py = round((1.0 - ndc_y) / 2.0 * camera.height)
     return px, py
+
+
+def project_point(point: Vec3, camera: Camera) -> tuple[int, int] | None:
+    """Project a 3D world point to 2D pixel coords. None if behind the camera."""
+    camera_point = to_camera_space(point, camera, camera_basis(camera))
+    if camera_point[2] <= 1e-6:
+        return None
+    return project_camera_space(camera_point, camera)
 
 
 Edge = tuple[Vec3, Vec3]
@@ -212,3 +224,73 @@ def render_room_wireframe(
         if p_start is not None and p_end is not None:
             canvas.draw_line(p_start, p_end, (0, 0, 0), thickness=3)
     return canvas.to_png()
+
+
+# 匹配集最小投影阈值(方案 S4/四轮):开口投影宽度须 ≥ 画布长边此比例,滤除像素级/侧视窄开口
+MIN_OPENING_WIDTH_FRAC = 0.02
+
+
+@dataclass(frozen=True)
+class VisibleOpening:
+    id: str
+    kind: str
+    norm_x: float  # 归一化画幅位置 [0,1]
+    norm_y: float
+    orientation: str  # left | front | right(相机 forward 相对,屏幕水平三分)
+
+
+def _orientation_from_x(norm_x: float) -> str:
+    if norm_x < 1 / 3:
+        return "left"
+    if norm_x > 2 / 3:
+        return "right"
+    return "front"
+
+
+def visible_openings(
+    model: SpatialModel,
+    room: RoomGeometry,
+    width: int,
+    height: int,
+    *,
+    min_width_frac: float = MIN_OPENING_WIDTH_FRAC,
+    ceiling_height: float = 2.8,
+) -> list[VisibleOpening]:
+    """控制图中机位可见的开口(评测匹配集 + prompt 可见过滤同一口径)。
+
+    确定性:相机(OPT1-12)+ 房间开口 + 阈值全固定。单机位只见约 2~3 面墙——逐开口:
+    端点角均可投影、投影宽度 ≥ 阈值、中点在画幅内 → 计入,记归一化位置与屏幕方位。
+    """
+    camera = camera_for_room(room, width, height)
+    long_edge = max(width, height)
+    result: list[VisibleOpening] = []
+    for opening in openings_for_room(room, model.openings):
+        a, b = opening.points[0], opening.points[-1]
+        low, high = _opening_height_range(opening.kind, ceiling_height)
+        corners_3d = [
+            (a.x / 1000, low, a.y / 1000),
+            (b.x / 1000, low, b.y / 1000),
+            (b.x / 1000, high, b.y / 1000),
+            (a.x / 1000, high, a.y / 1000),
+        ]
+        projected = [project_point(corner, camera) for corner in corners_3d]
+        if any(point is None for point in projected):
+            continue  # 有角在相机背后 → 不完整,不计
+        xs = [point[0] for point in projected]
+        ys = [point[1] for point in projected]
+        if (max(xs) - min(xs)) < min_width_frac * long_edge:
+            continue  # 侧视/像素级窄开口,滤除
+        mid_x = sum(xs) / len(xs)
+        mid_y = sum(ys) / len(ys)
+        if not (0 <= mid_x <= width and 0 <= mid_y <= height):
+            continue  # 中点出画幅
+        result.append(
+            VisibleOpening(
+                id=opening.id,
+                kind=opening.kind,
+                norm_x=round(mid_x / width, 4),
+                norm_y=round(mid_y / height, 4),
+                orientation=_orientation_from_x(mid_x / width),
+            )
+        )
+    return result

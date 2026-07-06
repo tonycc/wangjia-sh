@@ -1,0 +1,320 @@
+"""语义平涂控制图(OPT1-10 / 方案 S2)。
+
+房间外壳面片化(地/天/墙/门窗)→ 相机空间 → 近平面裁剪 → 逐像素 z-buffer 光栅化
+→ 固定语义配色 + 黑描边。放弃中心距画家算法(大面片互遮/相交面/非凸/跨近裁剪面会错序),
+以逐像素深度缓冲定序。独立模块:perspective 提供相机/投影/边线复用,本模块只做光栅化。
+"""
+
+import math
+
+from app.domains.rendering.control_maps import (
+    Point2D,
+    RasterCanvas,
+    RoomGeometry,
+    SpatialModel,
+    select_target_room,
+)
+from app.domains.rendering.perspective import (
+    Vec3,
+    build_room_edges,
+    camera_basis,
+    camera_for_room,
+    project_camera_space,
+    to_camera_space,
+)
+from app.domains.rendering.room_openings import openings_for_room
+
+# 近裁剪面(相机前 5cm);更近的几何被裁掉,避免除零/翻转
+_NEAR = 0.05
+# 门窗片朝相机偏移量(m):z-buffer 据此把门窗置于墙面之前,免去墙面开洞的多边形布尔
+_OPENING_OFFSET_M = 0.02
+# 描边深度偏置:边线与自身面片共面时仍绘出,但被更近面片遮挡时不穿透
+_OUTLINE_DEPTH_BIAS = 1e-3
+
+# 固定语义配色(门/窗沿用 control_maps 既有颜色语言)
+PALETTE = {
+    "background": (255, 255, 255),
+    "floor": (205, 170, 125),
+    "ceiling": (245, 245, 245),
+    "wall": (185, 185, 185),
+    "door": (40, 125, 255),
+    "window": (0, 165, 120),
+    "outline": (0, 0, 0),
+}
+
+_Tri = tuple[Vec3, Vec3, Vec3]
+
+
+def render_room_semantic(
+    model: SpatialModel, room_type: str, width: int = 1280, height: int = 1280,
+    ceiling_height: float = 2.8, room_id: str | None = None,
+) -> bytes | None:
+    """目标房间语义平涂 PNG。找不到目标房间返回 None(与 render_room_wireframe 同语义)。"""
+    canvas = build_semantic_canvas(model, room_type, width, height, ceiling_height, room_id)
+    if canvas is None:
+        return None
+    return canvas.to_png()
+
+
+def build_semantic_canvas(
+    model: SpatialModel, room_type: str, width: int, height: int,
+    ceiling_height: float = 2.8, room_id: str | None = None,
+) -> RasterCanvas | None:
+    """光栅化到 RasterCanvas(供测试逐像素采样);None 语义同上。"""
+    room = select_target_room(model.rooms, room_id, room_type)
+    if room is None:
+        return None
+    camera = camera_for_room(room, width, height, eye_height=1.5)
+    basis = camera_basis(camera)
+    canvas = RasterCanvas(width, height, PALETTE["background"])
+    zbuffer = [0.0] * (width * height)  # 存 w=1/zc,越大越近;0=无穷远
+
+    for tri, color in _assemble_faces(model, room, ceiling_height, camera):
+        _raster_triangle(canvas, zbuffer, tri, color, camera, basis, width, height)
+
+    _draw_outline(
+        canvas, zbuffer, model, room_type, room_id, ceiling_height,
+        camera, basis, width, height,
+    )
+    return canvas
+
+
+# ---------------------------------------------------------------------------
+# 面片装配
+# ---------------------------------------------------------------------------
+
+
+def _to_world(point: Point2D, y: float, offset: tuple[float, float] = (0.0, 0.0)) -> Vec3:
+    return (point.x / 1000 + offset[0], y, point.y / 1000 + offset[1])
+
+
+def _assemble_faces(
+    model: SpatialModel, room: RoomGeometry, ceiling_height: float, camera
+) -> list[tuple[_Tri, tuple[int, int, int]]]:
+    faces: list[tuple[_Tri, tuple[int, int, int]]] = []
+    polygon = room.polygon
+    n = len(polygon)
+
+    # 地面 / 天花:耳切三角化(凹多边形正确)
+    for i0, i1, i2 in _triangulate(polygon):
+        floor = (
+            _to_world(polygon[i0], 0.0),
+            _to_world(polygon[i1], 0.0),
+            _to_world(polygon[i2], 0.0),
+        )
+        ceil = (
+            _to_world(polygon[i0], ceiling_height),
+            _to_world(polygon[i1], ceiling_height),
+            _to_world(polygon[i2], ceiling_height),
+        )
+        faces.append((floor, PALETTE["floor"]))
+        faces.append((ceil, PALETTE["ceiling"]))
+
+    # 墙面:每边一个 quad(拆两三角)
+    for i in range(n):
+        a, b = polygon[i], polygon[(i + 1) % n]
+        a0, b0 = _to_world(a, 0.0), _to_world(b, 0.0)
+        b1, a1 = _to_world(b, ceiling_height), _to_world(a, ceiling_height)
+        faces.append(((a0, b0, b1), PALETTE["wall"]))
+        faces.append(((a0, b1, a1), PALETTE["wall"]))
+
+    # 门窗:开口线段 × 高度带,朝相机偏移(z-buffer 置于墙前)
+    for opening in openings_for_room(room, model.openings):
+        a, b = opening.points[0], opening.points[-1]
+        low, high = _opening_height_range(opening.kind, ceiling_height)
+        offset = _opening_offset(a, b, camera)
+        color = PALETTE["window"] if opening.kind == "window" else PALETTE["door"]
+        a0, b0 = _to_world(a, low, offset), _to_world(b, low, offset)
+        b1, a1 = _to_world(b, high, offset), _to_world(a, high, offset)
+        faces.append(((a0, b0, b1), color))
+        faces.append(((a0, b1, a1), color))
+
+    return faces
+
+
+def _opening_height_range(kind: str, ceiling_height: float) -> tuple[float, float]:
+    if kind == "window":
+        return 0.9, min(2.2, ceiling_height)
+    return 0.0, min(2.1, ceiling_height)
+
+
+def _opening_offset(a: Point2D, b: Point2D, camera) -> tuple[float, float]:
+    """开口所在墙的法向偏移(朝相机一侧),XZ 平面,单位 m。"""
+    dx, dz = (b.x - a.x) / 1000, (b.y - a.y) / 1000
+    length = math.hypot(dx, dz)
+    if length < 1e-9:
+        return (0.0, 0.0)
+    normal = (-dz / length, dx / length)
+    mid = ((a.x + b.x) / 2000, (a.y + b.y) / 2000)
+    to_eye = (camera.eye[0] - mid[0], camera.eye[2] - mid[1])
+    if normal[0] * to_eye[0] + normal[1] * to_eye[1] < 0:
+        normal = (-normal[0], -normal[1])
+    return (normal[0] * _OPENING_OFFSET_M, normal[1] * _OPENING_OFFSET_M)
+
+
+# ---------------------------------------------------------------------------
+# 耳切三角化(凹多边形)
+# ---------------------------------------------------------------------------
+
+
+def _signed_area(polygon: list[Point2D]) -> float:
+    total = 0.0
+    n = len(polygon)
+    for i in range(n):
+        a, b = polygon[i], polygon[(i + 1) % n]
+        total += a.x * b.y - b.x * a.y
+    return total / 2.0
+
+
+def _cross(o: Point2D, a: Point2D, b: Point2D) -> float:
+    return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
+
+
+def _point_in_triangle(p: Point2D, a: Point2D, b: Point2D, c: Point2D) -> bool:
+    d1 = _cross(a, b, p)
+    d2 = _cross(b, c, p)
+    d3 = _cross(c, a, p)
+    has_neg = d1 < 0 or d2 < 0 or d3 < 0
+    has_pos = d1 > 0 or d2 > 0 or d3 > 0
+    return not (has_neg and has_pos)
+
+
+def _triangulate(polygon: list[Point2D]) -> list[tuple[int, int, int]]:
+    """耳切三角化,返回顶点索引三元组。退化时回退扇形。"""
+    n = len(polygon)
+    if n < 3:
+        return []
+    indices = list(range(n))
+    if _signed_area(polygon) < 0:
+        indices.reverse()  # 统一 CCW
+
+    triangles: list[tuple[int, int, int]] = []
+    guard = 0
+    while len(indices) > 3 and guard < n * n + 16:
+        guard += 1
+        ear_found = False
+        m = len(indices)
+        for i in range(m):
+            i0, i1, i2 = indices[(i - 1) % m], indices[i], indices[(i + 1) % m]
+            a, b, c = polygon[i0], polygon[i1], polygon[i2]
+            if _cross(a, b, c) <= 0:  # 反角或共线(CCW 下凸角 cross>0)
+                continue
+            if any(
+                _point_in_triangle(polygon[j], a, b, c)
+                for j in indices
+                if j not in (i0, i1, i2)
+            ):
+                continue
+            triangles.append((i0, i1, i2))
+            del indices[i]
+            ear_found = True
+            break
+        if not ear_found:
+            break
+    if len(indices) == 3:
+        triangles.append((indices[0], indices[1], indices[2]))
+
+    if len(triangles) < n - 2:  # 耳切失败 → 扇形回退(凸多边形正确)
+        return [(0, i, i + 1) for i in range(1, n - 1)]
+    return triangles
+
+
+# ---------------------------------------------------------------------------
+# 光栅化(近裁剪 + z-buffer)
+# ---------------------------------------------------------------------------
+
+
+def _clip_near_polygon(camera_verts: list[Vec3], near: float) -> list[Vec3]:
+    """Sutherland–Hodgman 对 zc >= near 半空间裁剪(相机空间)。"""
+    out: list[Vec3] = []
+    n = len(camera_verts)
+    for i in range(n):
+        cur, nxt = camera_verts[i], camera_verts[(i + 1) % n]
+        cur_in, nxt_in = cur[2] >= near, nxt[2] >= near
+        if cur_in:
+            out.append(cur)
+        if cur_in != nxt_in:
+            t = (near - cur[2]) / (nxt[2] - cur[2])
+            out.append(
+                (cur[0] + t * (nxt[0] - cur[0]), cur[1] + t * (nxt[1] - cur[1]), near)
+            )
+    return out
+
+
+def _raster_triangle(canvas, zbuffer, tri, color, camera, basis, width, height) -> None:
+    camera_verts = [to_camera_space(v, camera, basis) for v in tri]
+    clipped = _clip_near_polygon(camera_verts, _NEAR)
+    if len(clipped) < 3:
+        return
+    screen = [(*project_camera_space(cv, camera), 1.0 / cv[2]) for cv in clipped]
+    for i in range(1, len(screen) - 1):
+        _fill_triangle(canvas, zbuffer, screen[0], screen[i], screen[i + 1], color, width, height)
+
+
+def _fill_triangle(canvas, zbuffer, v0, v1, v2, color, width, height) -> None:
+    x0, y0, w0 = v0
+    x1, y1, w1 = v1
+    x2, y2, w2 = v2
+    min_x = max(math.floor(min(x0, x1, x2)), 0)
+    max_x = min(math.ceil(max(x0, x1, x2)), width - 1)
+    min_y = max(math.floor(min(y0, y1, y2)), 0)
+    max_y = min(math.ceil(max(y0, y1, y2)), height - 1)
+    denom = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
+    if abs(denom) < 1e-9:
+        return
+    for y in range(min_y, max_y + 1):
+        for x in range(min_x, max_x + 1):
+            l0 = ((y1 - y2) * (x - x2) + (x2 - x1) * (y - y2)) / denom
+            l1 = ((y2 - y0) * (x - x2) + (x0 - x2) * (y - y2)) / denom
+            l2 = 1.0 - l0 - l1
+            if l0 < -1e-6 or l1 < -1e-6 or l2 < -1e-6:
+                continue
+            w = l0 * w0 + l1 * w1 + l2 * w2  # 1/zc 屏幕空间线性 → 透视校正深度
+            index = y * width + x
+            if w > zbuffer[index]:
+                zbuffer[index] = w
+                canvas.set_pixel(x, y, color)
+
+
+def _draw_outline(
+    canvas, zbuffer, model, room_type, room_id, ceiling_height, camera, basis, width, height
+) -> None:
+    """黑色描边,带 z-test:被更近面片遮挡的边不穿透。"""
+    for start, end in build_room_edges(model, room_type, ceiling_height, room_id=room_id):
+        clipped = _clip_near_segment(
+            to_camera_space(start, camera, basis),
+            to_camera_space(end, camera, basis),
+            _NEAR,
+        )
+        if clipped is None:
+            continue
+        cam_s, cam_e = clipped
+        sx, sy = project_camera_space(cam_s, camera)
+        ex, ey = project_camera_space(cam_e, camera)
+        ws, we = 1.0 / cam_s[2], 1.0 / cam_e[2]
+        steps = max(abs(ex - sx), abs(ey - sy), 1)
+        for step in range(steps + 1):
+            t = step / steps
+            px = round(sx + (ex - sx) * t)
+            py = round(sy + (ey - sy) * t)
+            if not (0 <= px < width and 0 <= py < height):
+                continue
+            w = ws + (we - ws) * t
+            index = py * width + px
+            if w * (1.0 + _OUTLINE_DEPTH_BIAS) >= zbuffer[index]:
+                canvas.set_pixel(px, py, PALETTE["outline"])
+
+
+def _clip_near_segment(cam_s: Vec3, cam_e: Vec3, near: float) -> tuple[Vec3, Vec3] | None:
+    s_in, e_in = cam_s[2] >= near, cam_e[2] >= near
+    if not s_in and not e_in:
+        return None
+    if s_in and e_in:
+        return cam_s, cam_e
+    t = (near - cam_s[2]) / (cam_e[2] - cam_s[2])
+    crossing = (
+        cam_s[0] + t * (cam_e[0] - cam_s[0]),
+        cam_s[1] + t * (cam_e[1] - cam_s[1]),
+        near,
+    )
+    return (cam_s, crossing) if s_in else (crossing, cam_e)
