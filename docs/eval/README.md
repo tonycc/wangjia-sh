@@ -24,6 +24,20 @@
 `rooms/walls/openings/elements` 四个几何字段，`plan_id`/城市/小区名等身份信息
 **不进 schema**（`assert_fixture_desensitized` 采集期即断言）。
 
+### 采集来源：DB 缓存（推荐，无需凭据）
+
+`kujiale_structures` 缓存表已有真实户型结构，直接建脱敏夹具，无需酷家乐凭据：
+
+```sh
+uv run python scripts/build_eval_fixture.py --list   # 枚举缓存(房间数/凹形房间数/开口数,分层提示)
+uv run python scripts/build_eval_fixture.py --from-cache --plan-id <id> --alias cache-l-3r-01 --layout l_shape
+```
+
+分层 layout 由 concave 房间数提示（0→convex、1~2→l_shape、3~4→u_shape、5+→complex，人工可按平面图微调）。
+**当前起步集**（从缓存建，含真实户型）：`cache-l-3r-01`(3室) / `cache-l-8r-02`(8室) /
+`cache-u-7r-03`(7室) / `cache-u-9r-04`(9室) / `cache-x-11r-05`(11室) + 合成 `sample-convex-01`（凸形基准，框架自测）。
+可按需增删；scoring 成本 = 夹具×房间×重复,人工评分前酌情裁剪。
+
 ## 指标口径
 
 - **匹配集 = 控制图中机位可见开口**（单机位只见约 2~3 面墙，不得按房间全量开口算召回）。
