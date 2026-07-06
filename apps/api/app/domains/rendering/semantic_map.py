@@ -42,6 +42,13 @@ PALETTE = {
     "outline": (0, 0, 0),
 }
 
+# 色板图例(自然语言),与 PALETTE 同源。semantic 控制图无从被解读除非告知颜色语义——
+# 控制图切 semantic 时 prompt 注入此句(OPT1-10 收尾)。**改 PALETTE 颜色须同步改此句。**
+SEMANTIC_PALETTE_LEGEND = (
+    "参考图为室内空间的语义分区图，颜色含义：浅棕色=地面、浅灰色=天花、"
+    "中灰色=墙面、蓝色=门、绿色=窗；请据此理解房间结构与门窗位置。"
+)
+
 _Tri = tuple[Vec3, Vec3, Vec3]
 
 

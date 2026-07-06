@@ -17,14 +17,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from app.domains.rendering.semantic_map import SEMANTIC_PALETTE_LEGEND  # noqa: E402
 from scripts.eval_lib import fixture_to_spatial_model, load_fixture  # noqa: E402
 
 FIXTURES_DIR = Path(__file__).resolve().parents[1] / "eval" / "fixtures"
 
+# 与生产 prompt 同源的色板图例 + spike 的重绘指令(生产由 prompt.py 注入,spike 直调渲染器)
 PALETTE_LEGEND = (
-    "这是一张室内空间的语义分区图,颜色含义:浅棕=地面,浅灰=天花,中灰=墙面,"
-    "蓝色=门,绿色=窗。请严格按此空间结构与门窗位置,重绘为写实的室内设计效果图,"
-    "不要改变房间形状与门窗方位。"
+    SEMANTIC_PALETTE_LEGEND
+    + "请将其重绘为写实的室内设计效果图，不要改变房间形状与门窗方位。"
 )
 
 

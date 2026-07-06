@@ -200,6 +200,7 @@ class RenderPipeline:
                     furniture_plan_text=furniture_plan_text,
                     visible_opening_ids=visible_opening_ids,
                     render_mode=self.render_mode,
+                    control_map_style=self.control_map_style,
                 )
                 # write-ahead:调 renderer 前先写 RUNNING 行并独立 commit(调用前崩溃亦有痕)
                 control_hash = hashlib.sha256(control_png).hexdigest()

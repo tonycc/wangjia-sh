@@ -1309,6 +1309,29 @@ def test_pipeline_uses_semantic_renderer_when_configured(db_session: Session) ->
     assert captured["control"] == expected  # 语义分支确实调了 render_room_semantic
 
 
+def test_pipeline_semantic_injects_palette_legend_into_prompt(db_session: Session) -> None:
+    model, _ = _square_room_model()
+    job_id, _ = _direct_job_and_scene(db_session, room_type="客厅", structure_room_id="A")
+    captured: list[AiRenderRequest] = []
+
+    class CapturingRenderer:
+        def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
+            captured.append(request)
+            return AiRenderResult(
+                image_url="x://1", image_bytes=b"x", mime_type="image/png",
+                width=8, height=8, provider_request_id="r",
+            )
+
+    pipeline = RenderPipeline(
+        db_session=db_session, renderer=CapturingRenderer(),
+        control_image_size=(128, 128), control_map_style="semantic",
+    )
+    pipeline._prepare_spatial_model = lambda job: model  # type: ignore[method-assign]
+    pipeline.run(job_id)
+
+    assert "语义分区图" in captured[0].prompt  # semantic 控制图 → prompt 带色板图例
+
+
 def test_pipeline_prompt_only_describes_visible_openings(db_session: Session) -> None:
     from app.domains.rendering.control_maps import OpeningGeometry, RoomGeometry, SpatialModel
 

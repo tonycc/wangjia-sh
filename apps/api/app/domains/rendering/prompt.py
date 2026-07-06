@@ -4,6 +4,7 @@ from typing import Any
 
 from app.domains.rendering.control_maps import Point2D, SpatialModel, select_target_room
 from app.domains.rendering.room_openings import openings_for_room
+from app.domains.rendering.semantic_map import SEMANTIC_PALETTE_LEGEND
 
 
 @dataclass(frozen=True)
@@ -27,6 +28,7 @@ class RenderPromptBuilder:
         furniture_plan_text: str = "",
         visible_opening_ids: set[str] | None = None,
         render_mode: str = "reference",
+        control_map_style: str = "lineart",
     ) -> RenderPrompt:
         config = style_prompt_config or {}
         sentences = [f"为{room_type}生成一张写实室内设计效果图。"]
@@ -49,6 +51,10 @@ class RenderPromptBuilder:
             sentences.append(geometry)
 
         if has_control_image:
+            # semantic 控制图:先告知色板语义,否则彩色分区图无从解读(OPT1-10 收尾)。
+            # lineart 是自解释线框,不需图例。
+            if control_map_style == "semantic":
+                sentences.append(SEMANTIC_PALETTE_LEGEND)
             # edit:指令式重绘口吻(编辑模型);reference:参考图口吻(默认)。措辞随
             # 模型能力配置切换,参考图模式为配置回退(OPT1-11)。
             if render_mode == "edit":

@@ -136,6 +136,32 @@ def test_prompt_reference_mode_unchanged() -> None:
     assert "严格保持参考图中的墙体、门、窗位置与房间结构" in result.prompt
 
 
+def test_prompt_semantic_style_injects_palette_legend() -> None:
+    result = RenderPromptBuilder().build(
+        model=None, room_type="客厅", style_name="现代简约",
+        style_prompt_config=None, has_control_image=True, control_map_style="semantic",
+    )
+    assert "语义分区图" in result.prompt        # 告知色板语义
+    assert "蓝色=门" in result.prompt
+    assert "绿色=窗" in result.prompt
+
+
+def test_prompt_lineart_style_omits_palette_legend() -> None:
+    result = RenderPromptBuilder().build(
+        model=None, room_type="客厅", style_name="现代简约",
+        style_prompt_config=None, has_control_image=True, control_map_style="lineart",
+    )
+    assert "语义分区图" not in result.prompt     # 线框自解释,无需图例
+
+
+def test_prompt_no_legend_without_control_image() -> None:
+    result = RenderPromptBuilder().build(
+        model=None, room_type="客厅", style_name="现代简约",
+        style_prompt_config=None, has_control_image=False, control_map_style="semantic",
+    )
+    assert "语义分区图" not in result.prompt     # 无控制图则不注入图例
+
+
 def test_prompt_geometry_selects_room_by_id() -> None:
     a = RoomGeometry(
         id="A", name="x", room_type="x", area=10.0,
