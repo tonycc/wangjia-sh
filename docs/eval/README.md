@@ -110,3 +110,28 @@ uv run python scripts/run_eval.py --tier smoke --renderer real --use-default-mod
 3. L2 vs L1：semantic 臂是否比 lineart 更好地保持结构/门窗——AB 的核心问题的初步观感。
 
 产出正常 → 上全量 AB（`--tier full`，其余同）+ 人工评分 + `score_eval`。满盘失败或结构错乱 → 先查模型/控制图，勿贸然上全量。
+
+> **供应商限流**：全量 234 次背靠背调用会撞 RPM/日配额（曾致 L1 全败、L2 仅 22/117）。
+> `--sleep 3` 拉开调用间隔、`--retries` 退避重试；`--repeats 1` 减半调用量。失败原因见
+> `run.json` 的 `scene_failures[].failure_reason`（含供应商原始错误，如 "...status 429"）。
+
+## VLM 自动打分（OPT3-1）
+
+人工打分 94 个开口 × 双评分员工时巨大;视觉模型可自动填观测列。**但 VLM 评判有偏差,须先校准**:
+
+```sh
+# 1. 人工手评一小批(~10 场景)填 scores-openings.csv 的 recalled_a/orientation_ok_a 列
+
+# 2. 对同一 run 跑 VLM 打分(视觉模型须 OpenAI 兼容;dashscope 的 qwen-vl-max 可用同一 key)
+uv run python scripts/score_eval_vlm.py --run runs/L2 --out runs/L2 \
+    --vlm-endpoint https://dashscope.aliyuncs.com/compatible-mode/v1 \
+    --vlm-model qwen-vl-max --vlm-api-key <key>
+
+# 3. 校准:比对人工 *_a 与 VLM *_final 的一致率
+uv run python scripts/score_eval_vlm.py --calibrate \
+    --human runs/L2/scores-openings.csv --vlm runs/L2/scores-openings-vlm.csv
+```
+
+召回/方位一致率高（建议 ≥0.8）→ 信 VLM 打全批,`score_eval.py` 换用 `-vlm.csv` 汇总;
+一致率低 → 不可用,回退人工或调判定 prompt。VLM 只填召回/方位/误生成/忠实/美观,精确位置误差
+列留空(视觉模型给不准坐标)。wan2.7 只能生成不能评判,需另配视觉模型。
