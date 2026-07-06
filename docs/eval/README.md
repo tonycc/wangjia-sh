@@ -85,3 +85,28 @@ uv run python scripts/score_eval.py --run runs/L1 --out docs/eval/results/L1-bas
 ```
 
 跑批产物目录（`runs/`、`--out`）已 git-ignore；仅汇总 markdown 入 `docs/eval/results/`。
+
+## Smoke 真实跑（花全量前的最小验证）
+
+正式全量 AB 前，先用 smoke（2 夹具 × 1 重复 ≈ 11 场景/臂）花几次真实调用确认：真实模型可用 +
+内插后的语义控制图在真实户型上产出正常。
+
+**预检**（免费）：确认默认模型可用——`verification_status` 若为 failed，先在管理端重测连接，
+否则 smoke 会满盘失败场景（key/endpoint 可能过期）。
+
+```sh
+# L2(semantic,新路径,先验这条)与 L1(lineart,现状对照)
+uv run python scripts/run_eval.py --tier smoke --renderer real --use-default-model --control-style semantic --label L2-smoke --out runs/L2-smoke
+uv run python scripts/run_eval.py --tier smoke --renderer real --use-default-model --control-style lineart  --label L1-smoke --out runs/L1-smoke
+```
+
+**产物**（`runs/L2-smoke/assets/render-jobs/<job>/`）：
+- `control-maps/<scene>/1.png` —— 发给模型的控制图（先看这个：真实户型的门窗是否清晰显示，即内插修复是否生效）
+- `scenes/<scene>/1.png` —— 模型产出的效果图
+
+**该看什么**（人工，对照控制图与产出图）：
+1. 控制图：真实房间是否显示门窗色块（不再是空壳）——内插修复的验证。
+2. 产出图：房间结构/墙体是否保持；门窗位置是否与控制图对应；`run.json` 的 attempts 是否 SUCCEEDED（非满盘 failed）。
+3. L2 vs L1：semantic 臂是否比 lineart 更好地保持结构/门窗——AB 的核心问题的初步观感。
+
+产出正常 → 上全量 AB（`--tier full`，其余同）+ 人工评分 + `score_eval`。满盘失败或结构错乱 → 先查模型/控制图，勿贸然上全量。
