@@ -28,12 +28,16 @@ class AliMultimodalRenderAdapter:
         model: str,
         size: str,
         timeout_seconds: float,
+        extra_parameters: dict[str, Any] | None = None,
         client: httpx.Client | None = None,
     ) -> None:
         self.api_key = api_key.strip().strip("\"'“”‘’")
         self.endpoint_url = endpoint_url
         self.model = model
         self.size = size.replace("x", "*")
+        # 编辑模型的自由参数通道(OPT1-11):prompt_extend / seed / watermark 等经此下发,
+        # 型号与参数由 AiModelConfig 配置,不写死(能力发现后运营配置)。同键覆盖内置三键。
+        self.extra_parameters = extra_parameters or {}
         self._owns_client = client is None
         self.client = client or build_safe_http_client(timeout_seconds=timeout_seconds)
 
@@ -77,6 +81,8 @@ class AliMultimodalRenderAdapter:
         width, height = self._dimensions(payload)
         request_id = str(payload.get("request_id") or request.scene_id)
         usage = payload.get("usage")
+        # seed 回显(OPT1-13 遗留闭合):供应商不回显,但请求侧配置的 seed 已知,回填留痕
+        requested_seed = self.extra_parameters.get("seed")
         return AiRenderResult(
             image_url=f"ali-multimodal://images/{request_id}",
             image_bytes=image_bytes,
@@ -85,6 +91,7 @@ class AliMultimodalRenderAdapter:
             height=height,
             provider_request_id=request_id,
             usage_json=usage if isinstance(usage, dict) else None,
+            seed=requested_seed if isinstance(requested_seed, int) else None,
         )
 
     def _request_payload(self, request: AiRenderRequest) -> dict[str, Any]:
@@ -99,6 +106,7 @@ class AliMultimodalRenderAdapter:
         parameters: dict[str, Any] = {"size": self.size, "n": 1}
         if request.negative_prompt:
             parameters["negative_prompt"] = request.negative_prompt
+        parameters.update(self.extra_parameters)  # 配置的编辑参数覆盖内置默认
         return {
             "model": self.model,
             "input": {"messages": [{"role": "user", "content": content}]},

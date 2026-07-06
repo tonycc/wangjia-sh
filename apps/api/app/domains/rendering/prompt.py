@@ -26,6 +26,7 @@ class RenderPromptBuilder:
         room_id: str | None = None,
         furniture_plan_text: str = "",
         visible_opening_ids: set[str] | None = None,
+        render_mode: str = "reference",
     ) -> RenderPrompt:
         config = style_prompt_config or {}
         sentences = [f"为{room_type}生成一张写实室内设计效果图。"]
@@ -48,15 +49,17 @@ class RenderPromptBuilder:
             sentences.append(geometry)
 
         if has_control_image:
-            if furniture_plan_text:
-                sentences.append(
-                    "严格保持参考图中的墙体、门、窗位置与房间结构；" + furniture_plan_text
+            # edit:指令式重绘口吻(编辑模型);reference:参考图口吻(默认)。措辞随
+            # 模型能力配置切换,参考图模式为配置回退(OPT1-11)。
+            if render_mode == "edit":
+                lead = (
+                    "这张图是房间的结构参考图。请将其重绘为写实的室内设计效果图，"
+                    "严格保持墙体、门、窗的位置与房间结构不变；"
                 )
             else:
-                sentences.append(
-                    "严格保持参考图中的墙体、门、窗位置与房间结构；"
-                    "在此空间内布置合适的家具与软装。"
-                )
+                lead = "严格保持参考图中的墙体、门、窗位置与房间结构；"
+            tail = furniture_plan_text or "在此空间内布置合适的家具与软装。"
+            sentences.append(lead + tail)
 
         sentences.append(
             "要求：保留合理的房间比例与门窗位置，自然采光，材质统一，"

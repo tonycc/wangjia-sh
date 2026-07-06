@@ -108,6 +108,7 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
             log_event("worker.render_job.start", render_job_id=job_id)
             tenant_id = get_render_job_tenant_id(db_session, job_id)
             renderer = build_tenant_default_renderer(db_session, tenant_id)
+            model_snapshot = build_model_snapshot(db_session, tenant_id)
             RenderPipeline(
                 db_session=db_session,
                 renderer=renderer,
@@ -120,10 +121,14 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
                 scene_lease_seconds=settings.render_scene_lease_seconds,
                 # 每完成一个场景续租 per-job 锁,使多场景 job 全程持锁
                 on_scene_progress=lambda: redis_lock.renew(job_id, lock_token, lock_ttl),
-                model_snapshot=build_model_snapshot(db_session, tenant_id),
+                model_snapshot=model_snapshot,
                 control_map_style=get_effective_config(
                     db_session, tenant_id
                 ).render_control_map_style,
+                # 渲染模式随默认模型的 parameters_json 配置(OPT1-11),取不到回退 reference
+                render_mode=str((model_snapshot or {}).get("params", {}).get(
+                    "render_mode", "reference"
+                )),
             ).run(job_id)
             cfg = get_effective_config(db_session, tenant_id)
             subscribe_client = build_subscribe_message_client(cfg)

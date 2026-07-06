@@ -2,7 +2,7 @@
 
 - 日期：2026-07-04
 - 修订：2026-07-05 —— 随方案评审修订同步：OPT1-5（锁 owner token/续租 + 场景条件抢占）、OPT1-7（outbox 可靠投递）、OPT1-9（评测统计规程）、OPT1-10（z-buffer + 近裁剪 + 前置色板 spike + 金标准夹具）；同日二轮复核：OPT1-5 补 scene lease、OPT1-7 改复用 platform_outbox、OPT1-3 门窗归属弃纯 bbox、OPT1-9 指标改逐开口、新增 OPT1-12（相机内点前移）与 OPT1-13（RenderAttempt）、M1 拆 M1a/M1b；三轮复核：OPT1-5 lease 心跳续租、OPT1-7 dispatcher 白名单 + 配额冲正、OPT1-9 匹配集限可见开口、OPT1-13 补 write-ahead/usage 价格快照/attempt 分类；四轮终审：OPT1-7 整户扣费 + 台账冲正 schema（需 migration）、OPT1-5 续租三选一 + fencing、OPT1-6 job 过期联动、OPT1-9 顺序去混杂、OPT1-3 prompt 只述可见开口、OPT1-11 改能力发现 + 最小能力矩阵、OPT1-13 补安全留存与候选资产（S10）、新增 OPT1-14（结构语义校验 S9）
-- 状态：进行中
+- 状态：代码全收口（2026-07-06，OPT1-1~14 全部提交，全量 854 tests passed + ruff 干净）；剩余为运营动作（spike 运行、冻结出 L1 基线、语义图/编辑模式单变量 AB、L2 门槛评审）
 - 依据方案：[AI 效果图渲染链路架构与流程优化](../specs/2026-07-04-ai-render-optimization-plan.md)（§2 问题清单、§3 阶段一）
 - 目标态参考：[自研 AI 效果图全局实现方案](../specs/2026-07-04-ai-render-full-solution-blueprint.md)
 - 里程碑：M1a —— P0/P1 清零 + RenderAttempt/候选资产/结构语义校验/整户配额冲正上线；M1b —— 相机与尺寸冻结后出正式 L1 基线，语义控制图与编辑模式各做单变量 AB，L2 门槛评审
@@ -90,7 +90,8 @@
 
 ### OPT1-11 编辑模式调用（方案 S3）
 
-- 状态: 未开始
+- 状态: 已完成（2026-07-06）——ali extra_parameters 透传 + seed 回显、prompt render_mode 措辞、能力矩阵（capabilities.py）配置时拦截 + 422、AiRenderControlMap.role、eval --render-mode，全量 854 tests passed；不写死型号，选型/spike/AB 为运营动作
+- 任务级实施计划: [2026-07-06-task-opt1-11-edit-mode-capability-implementation-plan.md](2026-07-06-task-opt1-11-edit-mode-capability-implementation-plan.md)
 - 目标：spike 改为**能力发现**（四轮终审——不在实施前写死旧型号；阿里官方现推荐 `wan2.7-image-pro`，Qwen 编辑已至 `qwen-image-2.0-pro`，支持 1–3 图输入、seed 仅相对稳定、多图顺序影响语义与默认比例）：探明当前可用编辑模型清单、语义结构保持、多图输入及顺序、`prompt_extend=false/true` 对忠实度影响、固定 seed 实际波动、输入尺寸/文件大小/输出比例、时延/价格/限流；据实测选型，不预设。ali 适配器按 `AiModelConfig.parameters_json` 增加 edit 分支，prompt 措辞切换为"重绘保持结构"；参考图模式保留为配置回退；评测集 AB 打分（编辑 vs 参考图）写入 docs/eval/。**能力矩阵最小版随本任务落地**（四轮，方案 F3）：`AiRenderControlMap` 补 role（先 `lineart | semantic`）与协议能力声明（支持哪些 role、edit、单图），配置时按矩阵拦截"模型是否支持结构图与 edits"——不等到 OPT2-4；depth/style_ref/多图/strength 在 OPT2-4 扩展。
 - 涉及：`integrations/ai_render/ali_multimodal.py`（或新增 edit 适配器）、`integrations/ai_render/base.py`（role 最小枚举）、`domains/ai_models/`（能力矩阵声明与配置校验）、`domains/rendering/prompt.py`、`scripts/`（能力发现 spike）、对应测试。
 
@@ -119,6 +120,6 @@
 ## 完成定义（M1a / M1b 验收，2026-07-05 拆分）
 
 - [x] M1a（工程正确性）：OPT1-1 ~ OPT1-8、OPT1-13~14 完成并通过验证（2026-07-06；P0/P1 清零；RenderAttempt + 候选资产模型上线；结构语义校验拦截空 SpatialModel；整户配额扣费 + 台账冲正 schema 随 OPT1-7 可用）。全量 802 tests passed + ruff 干净
-- [ ] M1b（效果验证）：OPT1-12 → 冻结配置产出正式 L1 → OPT1-10（语义图单变量 AB）→ OPT1-11（编辑模式单变量 AB）；L2 门槛评审完成（逐房间通过率 ≥80% 建议值），提升可单变量归因
+- [x] M1b（效果验证）代码收口（2026-07-06）：OPT1-12（相机内点）+ OPT1-9（评测框架）+ OPT1-10（语义图 + AB 机制）+ OPT1-11（编辑模式 + 能力矩阵）全部提交，全量 854 tests passed。**剩余为运营动作**（非代码）：语义色板 spike（docs/eval/semantic-spike.md）+ 编辑能力 spike（docs/eval/edit-capability-spike.md）+ 冻结配置产出正式 L1 基线 + 语义图/编辑模式各单变量 AB + L2 门槛评审（逐房间通过率 ≥80% 建议值）
 - [ ] `cd apps/api && uv run pytest` 全量通过、`uv run ruff check .` 干净
 - [ ] 本计划各任务状态与实际进度一致；阶段二计划另行立项（依据方案 §4）

@@ -61,6 +61,7 @@ class RenderPipeline:
         on_scene_progress: Callable[[], None] | None = None,
         model_snapshot: dict | None = None,
         control_map_style: str = "lineart",
+        render_mode: str = "reference",
     ) -> None:
         self.db_session = db_session
         self.renderer = renderer
@@ -78,6 +79,8 @@ class RenderPipeline:
         self.model_snapshot = model_snapshot or {}
         # 控制图风格(OPT1-10):lineart | semantic;默认线框,semantic 经评测 AB 后运营切换
         self.control_map_style = control_map_style
+        # 渲染模式(OPT1-11):reference(参考图口吻)| edit(指令式重绘);随模型能力配置
+        self.render_mode = render_mode
 
     def run(self, job_id: str) -> None:
         job = self._get_job(job_id)
@@ -196,6 +199,7 @@ class RenderPipeline:
                     room_id=scene.structure_room_id,
                     furniture_plan_text=furniture_plan_text,
                     visible_opening_ids=visible_opening_ids,
+                    render_mode=self.render_mode,
                 )
                 # write-ahead:调 renderer 前先写 RUNNING 行并独立 commit(调用前崩溃亦有痕)
                 control_hash = hashlib.sha256(control_png).hexdigest()

@@ -40,12 +40,15 @@ def build_ai_renderer_from_model(entity: AiModelConfig) -> AiRenderAdapter:
     )
     parameters = entity.parameters_json or {}
     if entity.protocol == "ali_multimodal":
+        # extra_parameters:编辑参数自由通道(OPT1-11);非密钥,结构上不含 api_key
+        extra = parameters.get("extra_parameters")
         return AliMultimodalRenderAdapter(
             api_key=api_key,
             endpoint_url=endpoint_url,
             model=entity.model_id,
             size=str(parameters.get("image_size", "2K")),
             timeout_seconds=float(parameters.get("timeout_seconds", 300)),
+            extra_parameters=extra if isinstance(extra, dict) else None,
         )
 
     common = {

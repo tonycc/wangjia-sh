@@ -74,6 +74,7 @@ def main() -> None:
     parser.add_argument("--width", type=int, default=1280)
     parser.add_argument("--height", type=int, default=1280)
     parser.add_argument("--control-style", choices=["lineart", "semantic"], default="lineart")
+    parser.add_argument("--render-mode", choices=["reference", "edit"], default="reference")
     # real 渲染器参数
     parser.add_argument("--provider", default="openai")
     parser.add_argument("--protocol", default="openai_images")
@@ -106,6 +107,7 @@ def main() -> None:
         fixtures, renderer, LocalDirStorage(out / "assets"),
         repeats=repeats, width=args.width, height=args.height,
         model_snapshot=model_snapshot, control_map_style=args.control_style,
+        render_mode=args.render_mode,
     )
 
     run_meta = {
@@ -113,6 +115,7 @@ def main() -> None:
         "tier": args.tier,
         "renderer": args.renderer,
         "control_style": args.control_style,
+        "render_mode": args.render_mode,
         "git_commit": _git_commit(),
         "repeats": repeats,
         "fixtures": [f["alias"] for f in fixtures],

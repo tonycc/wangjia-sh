@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.core import secret_crypto
 from app.db.base import Base
 from app.domains.ai_models.errors import (
+    AiModelCapabilityError,
     AiModelDefaultConflictError,
     AiModelNameConflictError,
     AiModelNotFoundError,
@@ -604,3 +605,43 @@ def test_delete_non_default_model_succeeds(db_session: Session) -> None:
 
     assert result is None
     assert db_session.get(AiModelConfig, "model-1") is None
+
+
+def test_create_rejects_unsupported_control_map_role(db_session: Session) -> None:
+    payload = create_payload().model_copy(update={"parameters": {"control_map_role": "depth"}})
+    with pytest.raises(AiModelCapabilityError, match="控制图角色"):
+        AiModelService(db_session).create_model(tenant_id="tenant-1", data=payload)
+
+
+def test_create_rejects_edit_when_protocol_lacks_support(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.domains.ai_models import service as service_module
+    from app.integrations.ai_render.capabilities import ProtocolCapabilities
+
+    monkeypatch.setattr(
+        service_module, "get_capabilities",
+        lambda protocol: ProtocolCapabilities(
+            roles=frozenset({"lineart", "semantic"}), supports_edit=False
+        ),
+    )
+    payload = create_payload().model_copy(update={"parameters": {"render_mode": "edit"}})
+    with pytest.raises(AiModelCapabilityError, match="编辑模式"):
+        AiModelService(db_session).create_model(tenant_id="tenant-1", data=payload)
+
+
+def test_create_accepts_edit_when_protocol_supports_it(db_session: Session) -> None:
+    # openai_images 能力矩阵支持 edit —— 合法配置通过
+    payload = create_payload().model_copy(update={"parameters": {"render_mode": "edit"}})
+    result = AiModelService(db_session).create_model(tenant_id="tenant-1", data=payload)
+    assert result.parameters["render_mode"] == "edit"
+
+
+def test_update_rejects_unsupported_role(db_session: Session) -> None:
+    service = AiModelService(db_session)
+    created = service.create_model(tenant_id="tenant-1", data=create_payload())
+    with pytest.raises(AiModelCapabilityError):
+        service.update_model(
+            tenant_id="tenant-1", model_id=created.id,
+            data=AiModelUpdate(parameters={"control_map_role": "style_ref"}),
+        )

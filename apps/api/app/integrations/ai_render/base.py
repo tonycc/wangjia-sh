@@ -8,6 +8,9 @@ class AiRenderControlMap(BaseModel):
     url: str
     content_type: str
     size_bytes: int
+    # 控制图角色声明(OPT1-11 F3 最小版):lineart | semantic | depth | style_ref。
+    # live 传输仍走 control_image_bytes 单图;多图(control_maps 列表)随 OPT2-4 启用。
+    role: str = "lineart"
 
 
 class AiRenderRequest(BaseModel):

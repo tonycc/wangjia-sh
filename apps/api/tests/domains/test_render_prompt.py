@@ -118,6 +118,24 @@ def test_prompt_adds_structure_and_furnish_clause_when_control_image() -> None:
     assert "家具" in result.prompt            # 布置家具
 
 
+def test_prompt_edit_mode_uses_repaint_wording() -> None:
+    result = RenderPromptBuilder().build(
+        model=None, room_type="客厅", style_name="现代简约",
+        style_prompt_config=None, has_control_image=True, render_mode="edit",
+    )
+    assert "重绘" in result.prompt              # 指令式口吻(编辑模型)
+    assert "保持墙体、门、窗的位置" in result.prompt
+
+
+def test_prompt_reference_mode_unchanged() -> None:
+    result = RenderPromptBuilder().build(
+        model=None, room_type="客厅", style_name="现代简约",
+        style_prompt_config=None, has_control_image=True, render_mode="reference",
+    )
+    assert result.prompt.count("重绘") == 0     # 参考图口吻,无"重绘"指令
+    assert "严格保持参考图中的墙体、门、窗位置与房间结构" in result.prompt
+
+
 def test_prompt_geometry_selects_room_by_id() -> None:
     a = RoomGeometry(
         id="A", name="x", room_type="x", area=10.0,

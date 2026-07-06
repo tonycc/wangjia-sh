@@ -121,6 +121,60 @@ def test_ali_adapter_accepts_dashscope_usage_size() -> None:
     assert (result.width, result.height) == (1280, 960)
 
 
+def _adapter_with_extra(handler, extra: dict) -> AliMultimodalRenderAdapter:
+    return AliMultimodalRenderAdapter(
+        api_key="ali-key", endpoint_url="https://model.example/generation",
+        model="image-model", size="1024x1024", timeout_seconds=30,
+        extra_parameters=extra,
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+
+
+def test_ali_adapter_merges_extra_parameters() -> None:
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        if request.method == "POST":
+            return httpx.Response(200, json=_success_payload())
+        return httpx.Response(200, headers={"content-type": "image/png"}, content=b"png")
+
+    _adapter_with_extra(handler, {"prompt_extend": False, "watermark": False}).render_scene(
+        _request()
+    )
+
+    parameters = json.loads(captured[0].content)["parameters"]
+    assert parameters["prompt_extend"] is False
+    assert parameters["watermark"] is False
+    assert parameters["size"] == "1024*1024"  # 内置键仍在
+
+
+def test_ali_adapter_extra_parameters_override_builtin() -> None:
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        if request.method == "POST":
+            return httpx.Response(200, json=_success_payload())
+        return httpx.Response(200, headers={"content-type": "image/png"}, content=b"png")
+
+    _adapter_with_extra(handler, {"size": "1280*720"}).render_scene(_request())
+
+    parameters = json.loads(captured[0].content)["parameters"]
+    assert parameters["size"] == "1280*720"  # extra 覆盖内置 size
+
+
+def test_ali_adapter_echoes_configured_seed() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            return httpx.Response(200, json=_success_payload())
+        return httpx.Response(200, headers={"content-type": "image/png"}, content=b"png")
+
+    result = _adapter_with_extra(handler, {"seed": 12345}).render_scene(_request())
+
+    assert result.seed == 12345  # OPT1-13 seed 遗留闭合(请求侧回显)
+
+
 def test_ali_adapter_passes_through_usage() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.method == "POST":

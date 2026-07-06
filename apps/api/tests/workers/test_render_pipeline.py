@@ -1345,3 +1345,48 @@ def test_pipeline_prompt_only_describes_visible_openings(db_session: Session) ->
     prompt = captured[0].prompt
     assert "1处窗" in prompt      # 可见的顶墙窗计入
     assert "处门" not in prompt   # 不可见的左墙门被过滤,图文一致
+
+
+def test_pipeline_render_mode_edit_reaches_prompt(db_session: Session) -> None:
+    model, _ = _square_room_model()
+    job_id, _ = _direct_job_and_scene(db_session, room_type="客厅", structure_room_id="A")
+    captured: list[AiRenderRequest] = []
+
+    class CapturingRenderer:
+        def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
+            captured.append(request)
+            return AiRenderResult(
+                image_url="x://1", image_bytes=b"x", mime_type="image/png",
+                width=8, height=8, provider_request_id="r",
+            )
+
+    pipeline = RenderPipeline(
+        db_session=db_session, renderer=CapturingRenderer(), render_mode="edit"
+    )
+    pipeline._prepare_spatial_model = lambda job: model  # type: ignore[method-assign]
+    pipeline.run(job_id)
+
+    assert "重绘" in captured[0].prompt  # edit 模式指令式口吻传导至 prompt
+
+
+def test_pipeline_records_renderer_seed_in_attempt(db_session: Session) -> None:
+    model, _ = _square_room_model()
+    job_id, _ = _direct_job_and_scene(db_session, room_type="客厅", structure_room_id="A")
+
+    class SeedRenderer:
+        def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
+            return AiRenderResult(
+                image_url="x://1", image_bytes=b"x", mime_type="image/png",
+                width=8, height=8, provider_request_id="r", seed=777,
+            )
+
+    pipeline = RenderPipeline(
+        db_session=db_session, renderer=SeedRenderer(),
+        model_snapshot={"protocol": "p", "model": "m"},
+    )
+    pipeline._prepare_spatial_model = lambda job: model  # type: ignore[method-assign]
+    pipeline.run(job_id)
+
+    attempt = db_session.scalar(select(db_models.RenderAttempt))
+    assert attempt is not None
+    assert attempt.seed == 777  # 适配器回显的 seed 落库(OPT1-13 遗留闭合)

@@ -309,6 +309,7 @@ def run_eval_batch(
     height: int = 1280,
     model_snapshot: dict[str, Any] | None = None,
     control_map_style: str = "lineart",
+    render_mode: str = "reference",
 ) -> RunResult:
     """逐夹具 × 重复直跑 RenderPipeline,汇出 attempts + 打分表行。
 
@@ -359,6 +360,7 @@ def run_eval_batch(
                     control_image_size=(width, height),
                     model_snapshot=model_snapshot,
                     control_map_style=control_map_style,
+                    render_mode=render_mode,
                 ).run(job_id)
 
                 for room in model.rooms:

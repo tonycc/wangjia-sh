@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.core import secret_crypto
 from app.core.outbound_url import UnsafeOutboundUrlError, validate_public_https_url
 from app.domains.ai_models.errors import (
+    AiModelCapabilityError,
     AiModelDefaultConflictError,
     AiModelNameConflictError,
     AiModelNotFoundError,
@@ -26,6 +27,7 @@ from app.domains.ai_models.schemas import (
     AiModelUpdate,
 )
 from app.integrations.ai_render.base import AiRenderError, AiRenderRequest
+from app.integrations.ai_render.capabilities import get_capabilities
 from app.integrations.ai_render.factory import (
     ALI_GENERATION_PATH,
     OPENAI_GENERATION_PATH,
@@ -70,6 +72,22 @@ def resolve_models_url(protocol: str, endpoint_mode: str, endpoint: str) -> str:
         base = base.removesuffix(generation_path)
     suffix = "/compatible-mode/v1/models" if protocol == "ali_multimodal" else "/models"
     return validate_public_https_url(f"{base}{suffix}")
+
+
+def _validate_capabilities(protocol: str, parameters: dict | None) -> None:
+    """配置时拦截协议能力错配(OPT1-11):edit/role 配到不支持的协议 → 拒绝。
+
+    未知协议返回 None(由 factory/URL 校验兜底),不在此重复拦截。
+    """
+    caps = get_capabilities(protocol)
+    if caps is None:
+        return
+    params = parameters or {}
+    if params.get("render_mode") == "edit" and not caps.supports_edit:
+        raise AiModelCapabilityError(f"协议 {protocol} 不支持编辑模式(render_mode=edit)")
+    role = params.get("control_map_role")
+    if role is not None and role not in caps.roles:
+        raise AiModelCapabilityError(f"协议 {protocol} 不支持控制图角色: {role}")
 
 
 def _to_response(entity: AiModelConfig) -> AiModelResponse:
@@ -157,6 +175,7 @@ class AiModelService:
         self, *, tenant_id: str, data: AiModelCreate
     ) -> AiModelResponse:
         endpoint = validate_public_https_url(data.endpoint)
+        _validate_capabilities(data.protocol, data.parameters)
         entity = AiModelConfig(
             id=str(uuid4()),
             tenant_id=tenant_id,
@@ -193,6 +212,11 @@ class AiModelService:
         entity = self._get_entity(tenant_id=tenant_id, model_id=model_id)
         changes = data.model_dump(exclude_unset=True, exclude_none=True)
         conflict_name = changes.get("name", entity.name)
+        # 能力校验用生效后的协议/参数,置于变更前——错配时不留半改状态
+        _validate_capabilities(
+            changes.get("protocol", entity.protocol),
+            changes.get("parameters", entity.parameters_json),
+        )
 
         try:
             connection_changed = False

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.core.outbound_url import UnsafeOutboundUrlError
 from app.db.session import get_db_session
 from app.domains.ai_models.errors import (
+    AiModelCapabilityError,
     AiModelDefaultConflictError,
     AiModelNameConflictError,
     AiModelNotFoundError,
@@ -50,7 +51,15 @@ def _raise_http_error(error: Exception) -> None:
         ),
     ):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT) from error
-    if isinstance(error, (UnsafeOutboundUrlError, ValueError, AiModelSecretMissingError)):
+    if isinstance(
+        error,
+        (
+            UnsafeOutboundUrlError,
+            ValueError,
+            AiModelSecretMissingError,
+            AiModelCapabilityError,
+        ),
+    ):
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY) from error
     raise error
 
