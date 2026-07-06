@@ -100,7 +100,8 @@
 
 ### OPT1-13 RenderAttempt 调用留痕 + 候选资产模型（方案 S7 + S10，2026-07-05；执行顺序在 OPT1-9 之前）
 
-- 状态: 未开始
+- 状态: 已完成（2026-07-06）——全量 786 tests passed + ruff 干净
+- 任务级实施计划: [2026-07-06-task-opt1-13-render-attempt-candidate-assets-implementation-plan.md](2026-07-06-task-opt1-13-render-attempt-candidate-assets-implementation-plan.md)
 - 目标：新增 `RenderAttempt` 模型 + Alembic migration：`render_scene_id`、attempt 序号、attempt 分类（generation | quality_vlm——VLM 审图调用本身也留痕）、模型配置快照（协议/模型名/关键参数 JSON）、完整请求 payload 或其对象存储指针、控制图内容 hash、seed（供应商支持时）、`provider_request_id`、起止时间与耗时、状态（RUNNING | 成功 | 失败 | 质检拒绝 | interrupted）、结构化错误码、供应商返回 usage + 调用时单价快照（成本 = usage × 单价，两者都存）、关联 asset id。写入语义 **write-ahead**：调用前先写 RUNNING 行**并独立 commit**（外部调用前崩溃亦有痕）、返回后更新终态，残留 RUNNING 由 scene lease watchdog（OPT1-5）收敛为 interrupted；每次真实 HTTP 调用一行。安全与留存（四轮 S7）：完整 prompt 可存但**禁存 API key/Authorization**，签名 URL 查询参数脱敏，base64 图片存对象存储不入 JSON；`(scene_id, attempt_type, attempt_no)` 唯一约束；请求/响应/候选图设保留期限；原始生产数据与脱敏评测夹具权限分离。
 - 候选资产模型（四轮 S10，与 RenderAttempt 同任务落地）：存储路径改 `render-jobs/{job}/scenes/{scene}/{attempt}.{ext}`（现路径无 attempt 维度、重试覆盖旧图使 attempt 指向失效）；`RenderAsset` 增状态 `candidate | selected | rejected`，`RenderScene` 增 `selected_asset_id`；对小程序 API 默认只回 selected，评测/管理端可查全部候选；rejected 设保留期与清理任务。默认单 attempt 即 selected；择优逻辑随阶段三 VLM / OPT2-7 双机位启用。
 - 涉及：`db/models.py` + Alembic migration（RenderAttempt + RenderAsset 状态 + RenderScene.selected_asset_id）、`domains/rendering/pipeline.py`（写 attempt、路径含 attempt、selected 标记）、`integrations/ai_render/`（结果对象透传 usage/seed）、`domains/rendering/schemas.py`（API 只回 selected）、对应测试。

@@ -44,6 +44,7 @@ class RenderAsset(BaseModel):
     width: int
     height: int
     provider_request_id: str | None = None
+    status: str = "selected"
 
 
 class RenderScene(BaseModel):

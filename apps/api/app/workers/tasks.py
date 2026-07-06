@@ -64,6 +64,27 @@ def build_tenant_default_renderer(db_session, tenant_id: str) -> AiRenderAdapter
     return build_ai_renderer_from_model(model_config)
 
 
+def build_model_snapshot(db_session, tenant_id: str) -> dict | None:
+    """默认模型的非密钥快照(OPT1-13),写入 RenderAttempt 留痕。取不到则 None。
+
+    只复制 protocol/model/params/unit_price——绝不含 api_key_ciphertext(禁存密钥)。
+    快照是尽力而为的观测元数据:取用失败(模型缺失/瞬时错误)一律降级为 None,
+    绝不因元数据获取失败中断渲染。
+    """
+    try:
+        cfg = AiModelService(db_session).get_default_entity(tenant_id=tenant_id)
+        params = cfg.parameters_json or {}
+        return {
+            "protocol": cfg.protocol,
+            "model": cfg.model_id,
+            "params": params,
+            "unit_price": params.get("unit_price"),
+        }
+    except Exception:
+        log_event("worker.render_job.model_snapshot_unavailable", render_job_tenant=tenant_id)
+        return None
+
+
 @celery_app.task(queue="render")
 def process_render_job(job_id: str) -> None:
     # acks_late 保持关闭(默认):worker 崩溃后的恢复靠 scene lease + watchdog + claim token
@@ -99,6 +120,7 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
                 scene_lease_seconds=settings.render_scene_lease_seconds,
                 # 每完成一个场景续租 per-job 锁,使多场景 job 全程持锁
                 on_scene_progress=lambda: redis_lock.renew(job_id, lock_token, lock_ttl),
+                model_snapshot=build_model_snapshot(db_session, tenant_id),
             ).run(job_id)
             cfg = get_effective_config(db_session, tenant_id)
             subscribe_client = build_subscribe_message_client(cfg)

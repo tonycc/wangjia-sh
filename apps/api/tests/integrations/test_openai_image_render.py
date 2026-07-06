@@ -106,6 +106,36 @@ def test_openai_images_adapter_posts_generation_request_and_decodes_image() -> N
     assert "no text" in payload["prompt"]
 
 
+def test_openai_adapter_passes_through_usage() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "id": "imgresp-usage",
+                "data": [{"b64_json": base64.b64encode(b"img").decode("ascii")}],
+                "usage": {"total_tokens": 1290, "input_tokens": 200},
+            },
+        )
+
+    adapter = OpenAIImagesRenderAdapter(
+        api_key="k",
+        client=httpx.Client(
+            base_url="https://api.openai.test/v1",
+            transport=httpx.MockTransport(handler),
+        ),
+        model="gpt-image-2",
+        size="1024x1024",
+    )
+
+    result = adapter.render_scene(
+        AiRenderRequest(
+            job_id="j", scene_id="s", room_type="living_room", style_code="modern_minimal"
+        )
+    )
+
+    assert result.usage_json == {"total_tokens": 1290, "input_tokens": 200}
+
+
 def test_openai_adapter_uses_request_prompt_over_fallback() -> None:
     captured: list[httpx.Request] = []
 

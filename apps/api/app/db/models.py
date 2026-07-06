@@ -212,9 +212,13 @@ class RenderScene(TimestampMixin, Base):
     lease_expires_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # 选中资产(OPT1-13 S10):不加 FK——assets→scenes 已有外键,反向再加成环
+    # (sqlite create_all 不支持后置 use_alter 约束),由应用层维护。
+    selected_asset_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
     render_job: Mapped[RenderJob] = relationship(back_populates="scenes")
     assets: Mapped[list["RenderAsset"]] = relationship(back_populates="scene")
+    attempts: Mapped[list["RenderAttempt"]] = relationship(back_populates="scene")
 
 
 class RenderAsset(TimestampMixin, Base):
@@ -226,8 +230,49 @@ class RenderAsset(TimestampMixin, Base):
     width: Mapped[int] = mapped_column(Integer, nullable=False)
     height: Mapped[int] = mapped_column(Integer, nullable=False)
     provider_request_id: Mapped[str | None] = mapped_column(String(128))
+    # 候选资产状态(OPT1-13 S10):candidate | selected | rejected
+    status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="selected")
 
     scene: Mapped[RenderScene] = relationship(back_populates="assets")
+
+
+class RenderAttempt(TimestampMixin, Base):
+    """AI 渲染调用留痕(OPT1-13 S7):每次真实 HTTP 调用一行,write-ahead 独立 commit。"""
+
+    __tablename__ = "render_attempts"
+    __table_args__ = (
+        UniqueConstraint(
+            "render_scene_id",
+            "attempt_type",
+            "attempt_no",
+            name="uq_render_attempts_scene_type_no",
+        ),
+        Index("ix_render_attempts_scene", "render_scene_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    render_scene_id: Mapped[str] = mapped_column(ForeignKey("render_scenes.id"), nullable=False)
+    # generation | quality_vlm
+    attempt_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    attempt_no: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    model_protocol: Mapped[str | None] = mapped_column(String(32))
+    model_name: Mapped[str | None] = mapped_column(String(128))
+    model_params_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    prompt: Mapped[str | None] = mapped_column(Text)
+    negative_prompt: Mapped[str | None] = mapped_column(Text)
+    control_image_hash: Mapped[str | None] = mapped_column(String(64))
+    seed: Mapped[int | None] = mapped_column(Integer)
+    provider_request_id: Mapped[str | None] = mapped_column(String(128))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    usage_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    unit_price_snapshot_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    asset_id: Mapped[str | None] = mapped_column(String(36))
+
+    scene: Mapped[RenderScene] = relationship(back_populates="attempts")
 
 
 class ConsultLead(TimestampMixin, Base):

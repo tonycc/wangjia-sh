@@ -153,6 +153,7 @@ class OpenAIImagesRenderAdapter:
 
         provider_request_id = str(payload.get("id") or f"openai-{scene_id}")
         width, height = self._parse_size()
+        usage = payload.get("usage")
         return AiRenderResult(
             image_url=f"openai://images/{provider_request_id}",
             image_bytes=image_bytes,
@@ -160,6 +161,7 @@ class OpenAIImagesRenderAdapter:
             width=width,
             height=height,
             provider_request_id=provider_request_id,
+            usage_json=usage if isinstance(usage, dict) else None,
         )
 
     def _fallback_prompt(self, request: AiRenderRequest) -> str:

@@ -1,8 +1,9 @@
+import hashlib
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.logging import log_event
@@ -47,6 +48,7 @@ class RenderPipeline:
         control_image_size: tuple[int, int] | None = None,
         scene_lease_seconds: int = 420,
         on_scene_progress: Callable[[], None] | None = None,
+        model_snapshot: dict | None = None,
     ) -> None:
         self.db_session = db_session
         self.renderer = renderer
@@ -59,6 +61,9 @@ class RenderPipeline:
         # 场景进度回调(OPT1-5):worker 注入以续租 per-job 锁。job 活跃时间的心跳(OPT1-6)
         # 由 pipeline 在 _claim_scene/_release_scene 内域直写,不经此回调。
         self.on_scene_progress = on_scene_progress
+        # 模型配置快照(OPT1-13):protocol/model/params/unit_price,写入 RenderAttempt 留痕。
+        # 只含非密钥字段(worker 从 AiModelConfig 提取时不复制 api_key_ciphertext)。
+        self.model_snapshot = model_snapshot or {}
 
     def run(self, job_id: str) -> None:
         job = self._get_job(job_id)
@@ -114,6 +119,9 @@ class RenderPipeline:
                 # 未抢到(非 PENDING:已被他人抢占 / 仍 RENDERING / 已 FAILED——FAILED 须走
                 # retry_failed_scene 显式重置)。跳过,不调模型不写资产。
                 continue
+
+            attempt_no = self._next_generation_attempt_no(scene.id)
+            attempt: db_models.RenderAttempt | None = None
             try:
                 control_width, control_height = self.control_image_size or (1280, 1280)
                 control_png = (
@@ -129,7 +137,7 @@ class RenderPipeline:
                 )
                 if control_png is not None and self.storage is not None:
                     self.storage.put_bytes(
-                        f"render-jobs/{job.id}/control-maps/{scene.id}.png",
+                        f"render-jobs/{job.id}/control-maps/{scene.id}/{attempt_no}.png",
                         "image/png",
                         control_png,
                     )
@@ -151,6 +159,17 @@ class RenderPipeline:
                     room_id=scene.structure_room_id,
                     furniture_plan_text=furniture_plan_text,
                 )
+                # write-ahead:调 renderer 前先写 RUNNING 行并独立 commit(调用前崩溃亦有痕)
+                control_hash = (
+                    hashlib.sha256(control_png).hexdigest() if control_png else None
+                )
+                attempt = self._start_attempt(
+                    scene.id,
+                    attempt_no,
+                    render_prompt.prompt,
+                    render_prompt.negative_prompt,
+                    control_hash,
+                )
                 result = self.renderer.render_scene(
                     AiRenderRequest(
                         job_id=job.id,
@@ -163,20 +182,33 @@ class RenderPipeline:
                     )
                 )
             except AiRenderError as error:
+                self._finalize_attempt(
+                    attempt, "FAILED", error_code=error.__class__.__name__
+                )
                 self._finalize_scene_failed(scene, token, str(error))
                 self._notify_scene_progress()
                 continue
 
+            image_url: str | None = None
             try:
                 self._check_render_result(scene.id, result)
-                image_url = self._store_render_result(job.id, scene.id, result)
+                image_url = self._store_render_result(job.id, scene.id, attempt_no, result)
                 self._check_asset(scene.id, image_url, result)
             except QualityCheckError as error:
-                self._finalize_scene_failed(scene, token, str(error))
+                # 质检拒绝:图可能已上传(store 在 _check_asset 之前)——落 rejected 候选资产,
+                # 而非留孤儿存储对象(S10)。_check_render_result 阶段失败则 image_url 仍为 None。
+                rejected = (image_url, result) if image_url is not None else None
+                asset_id = self._finalize_scene_failed(
+                    scene, token, str(error), rejected_image=rejected
+                )
+                self._finalize_attempt(
+                    attempt, "QUALITY_REJECTED", error_code="quality_rejected", asset_id=asset_id
+                )
                 self._notify_scene_progress()
                 continue
 
-            self._finalize_scene_succeeded(scene, token, image_url, result)
+            asset_id = self._finalize_scene_succeeded(scene, token, image_url, result)
+            self._finalize_attempt(attempt, "SUCCEEDED", result=result, asset_id=asset_id)
             self._notify_scene_progress()
 
         try:
@@ -214,30 +246,55 @@ class RenderPipeline:
         token: str,
         image_url: str,
         result: AiRenderResult,
-    ) -> None:
+    ) -> str | None:
+        """落终态 + selected 候选资产,返回 asset_id。被 fencing 拦下则返回 None。"""
         if not self._release_scene(scene, token, RenderSceneStatus.SUCCEEDED, None):
-            return
+            return None
+        asset_id = str(uuid4())
         self.db_session.add(
             db_models.RenderAsset(
-                id=str(uuid4()),
+                id=asset_id,
                 render_scene_id=scene.id,
                 image_url=image_url,
                 width=result.width,
                 height=result.height,
                 provider_request_id=result.provider_request_id,
+                status="selected",
             )
         )
+        # 阶段一单 attempt 即选中;择优随 OPT3-1 VLM / OPT2-7 双机位启用
+        scene.selected_asset_id = asset_id
         self.db_session.commit()
+        return asset_id
 
     def _finalize_scene_failed(
         self,
         scene: db_models.RenderScene,
         token: str,
         failure_reason: str,
-    ) -> None:
+        *,
+        rejected_image: tuple[str, AiRenderResult] | None = None,
+    ) -> str | None:
+        """落 FAILED 终态,可选写 rejected 候选资产,返回其 asset_id。被 fencing 拦下则返回 None。"""
         if not self._release_scene(scene, token, RenderSceneStatus.FAILED, failure_reason):
-            return
+            return None
+        asset_id: str | None = None
+        if rejected_image is not None:
+            image_url, result = rejected_image
+            asset_id = str(uuid4())
+            self.db_session.add(
+                db_models.RenderAsset(
+                    id=asset_id,
+                    render_scene_id=scene.id,
+                    image_url=image_url,
+                    width=result.width,
+                    height=result.height,
+                    provider_request_id=result.provider_request_id,
+                    status="rejected",
+                )
+            )
         self.db_session.commit()
+        return asset_id
 
     def _release_scene(
         self,
@@ -275,6 +332,88 @@ class RenderPipeline:
         if self.on_scene_progress is not None:
             self.on_scene_progress()
 
+    def _next_generation_attempt_no(self, scene_id: str) -> int:
+        current_max = self.db_session.scalar(
+            select(func.max(db_models.RenderAttempt.attempt_no)).where(
+                db_models.RenderAttempt.render_scene_id == scene_id,
+                db_models.RenderAttempt.attempt_type == "generation",
+            )
+        )
+        return (current_max or 0) + 1
+
+    def _start_attempt(
+        self,
+        scene_id: str,
+        attempt_no: int,
+        prompt: str,
+        negative_prompt: str,
+        control_image_hash: str | None,
+    ) -> db_models.RenderAttempt:
+        """write-ahead:调外部前写 RUNNING 行并独立 commit。"""
+        attempt = db_models.RenderAttempt(
+            id=str(uuid4()),
+            render_scene_id=scene_id,
+            attempt_type="generation",
+            attempt_no=attempt_no,
+            status="RUNNING",
+            model_protocol=self.model_snapshot.get("protocol"),
+            model_name=self.model_snapshot.get("model"),
+            model_params_json=self.model_snapshot.get("params"),
+            prompt=prompt,
+            negative_prompt=negative_prompt or None,
+            control_image_hash=control_image_hash,
+            unit_price_snapshot_json=self.model_snapshot.get("unit_price"),
+            started_at=datetime.now(UTC),
+        )
+        self.db_session.add(attempt)
+        self.db_session.commit()
+        return attempt
+
+    def _finalize_attempt(
+        self,
+        attempt: db_models.RenderAttempt | None,
+        status: str,
+        *,
+        result: AiRenderResult | None = None,
+        error_code: str | None = None,
+        asset_id: str | None = None,
+    ) -> None:
+        """终态条件更新 WHERE status='RUNNING' —— attempt 层 fencing。
+
+        watchdog 已将超租约场景的 RUNNING attempt 收敛为 INTERRUPTED,旧执行者返回时
+        此更新 no-op(与场景层 claim token fencing 闭环)。attempt=None(write-ahead
+        之前即失败)时无行可更新,直接返回。
+        """
+        if attempt is None:
+            return
+        now = datetime.now(UTC)
+        duration_ms = None
+        if attempt.started_at is not None:
+            started = attempt.started_at
+            if started.tzinfo is None:
+                started = started.replace(tzinfo=UTC)
+            duration_ms = int((now - started).total_seconds() * 1000)
+        values: dict[str, object | None] = {
+            "status": status,
+            "finished_at": now,
+            "duration_ms": duration_ms,
+            "error_code": error_code,
+            "asset_id": asset_id,
+        }
+        if result is not None:
+            values["provider_request_id"] = result.provider_request_id
+            values["usage_json"] = result.usage_json
+            values["seed"] = result.seed
+        self.db_session.execute(
+            update(db_models.RenderAttempt)
+            .where(
+                db_models.RenderAttempt.id == attempt.id,
+                db_models.RenderAttempt.status == "RUNNING",
+            )
+            .values(**values)
+        )
+        self.db_session.commit()
+
     def _summarize_job(self, job: db_models.RenderJob) -> None:
         # 汇总前重读:expire beat 可能在渲染期间已把 job 置 EXPIRED(另一 session)。
         # 短路——场景结果各自已 commit,不做 EXPIRED→X 的非法转移,保留"已过期"文案。
@@ -307,9 +446,12 @@ class RenderPipeline:
         ensure_render_job_transition_allowed(current, target)
         job.status = target.value
 
-    def _asset_path(self, job_id: str, scene_id: str, result: AiRenderResult) -> str:
+    def _asset_path(
+        self, job_id: str, scene_id: str, attempt_no: int, result: AiRenderResult
+    ) -> str:
+        # 路径含 attempt 维度(OPT1-13):重试不再覆盖旧图,留痕 hash 恒指向存在的文件
         extension = ASSET_EXTENSIONS_BY_MIME_TYPE.get(result.mime_type, "jpg")
-        return f"render-jobs/{job_id}/scenes/{scene_id}.{extension}"
+        return f"render-jobs/{job_id}/scenes/{scene_id}/{attempt_no}.{extension}"
 
     def _prepare_spatial_model(self, job: db_models.RenderJob) -> SpatialModel | None:
         if job.structure_snapshot is None:
@@ -331,12 +473,13 @@ class RenderPipeline:
         self,
         job_id: str,
         scene_id: str,
+        attempt_no: int,
         result: AiRenderResult,
     ) -> str:
         if self.storage is None:
             return result.image_url
         return self.storage.put_bytes(
-            self._asset_path(job_id, scene_id, result),
+            self._asset_path(job_id, scene_id, attempt_no, result),
             result.mime_type,
             result.image_bytes or result.image_url.encode("utf-8"),
         ).url

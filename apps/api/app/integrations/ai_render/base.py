@@ -30,6 +30,9 @@ class AiRenderResult(BaseModel):
     width: int
     height: int
     provider_request_id: str
+    # 供应商返回的 usage(token/尺寸计费明细)与 seed;留痕数据源(OPT1-13)
+    usage_json: dict | None = None
+    seed: int | None = None
 
 
 class AiRenderError(Exception):

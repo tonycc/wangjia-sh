@@ -94,6 +94,11 @@ def test_worker_task_logs_start_and_finish_events(monkeypatch) -> None:
     )
     monkeypatch.setattr(
         worker_tasks,
+        "build_model_snapshot",
+        lambda db_session, tenant_id: None,
+    )
+    monkeypatch.setattr(
+        worker_tasks,
         "get_effective_config",
         lambda db_session, tenant_id=None: None,
     )

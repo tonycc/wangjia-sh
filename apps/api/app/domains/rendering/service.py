@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Protocol
 from uuid import uuid4
 
-from sqlalchemy import desc, select
+from sqlalchemy import desc, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -211,7 +211,7 @@ class RenderJobService:
         job = self._find_render_job_with_details(job_id=job_id)
         if job is None:
             raise RenderJobNotFoundError(job_id)
-        return self._to_render_job_schema(job)
+        return self._to_render_job_schema(job, include_all_assets=True)
 
     def list_user_render_jobs(
         self,
@@ -247,7 +247,7 @@ class RenderJobService:
                 ),
             )
         ).all()
-        return [self._to_render_job_schema(job) for job in jobs]
+        return [self._to_render_job_schema(job, include_all_assets=True) for job in jobs]
 
     def expire_stale_jobs(
         self,
@@ -316,6 +316,16 @@ class RenderJobService:
             scene.claimed_at = None
             scene.heartbeat_at = None
             scene.lease_expires_at = None
+            # 崩溃执行者留下的 RUNNING attempt 收敛为 INTERRUPTED(OPT1-13):
+            # 旧执行者返回时终态条件更新 WHERE status='RUNNING' 会 no-op。
+            self.db_session.execute(
+                update(db_models.RenderAttempt)
+                .where(
+                    db_models.RenderAttempt.render_scene_id == scene.id,
+                    db_models.RenderAttempt.status == "RUNNING",
+                )
+                .values(status="INTERRUPTED", finished_at=now)
+            )
             job = scene.render_job
             if RenderJobStatus(job.status) in ACTIVE_RENDER_JOB_STATUSES:
                 job.updated_at = now
@@ -495,7 +505,12 @@ class RenderJobService:
             return None
         return floorplan_snapshot, structure_snapshot
 
-    def _to_render_job_schema(self, job: db_models.RenderJob) -> RenderJob:
+    def _to_render_job_schema(
+        self,
+        job: db_models.RenderJob,
+        *,
+        include_all_assets: bool = False,
+    ) -> RenderJob:
         scenes = sorted(job.scenes, key=lambda scene: scene.room_type)
         completed_scene_count = sum(
             scene.status == RenderSceneStatus.SUCCEEDED.value for scene in scenes
@@ -512,7 +527,10 @@ class RenderJobService:
             ),
             structure_snapshot=self._to_structure_snapshot_schema(job.structure_snapshot),
             style_template=self._to_style_template_schema(job.style_template),
-            scenes=[self._to_render_scene_schema(scene) for scene in scenes],
+            scenes=[
+                self._to_render_scene_schema(scene, include_all_assets=include_all_assets)
+                for scene in scenes
+            ],
             completed_scene_count=completed_scene_count,
             failed_scene_count=failed_scene_count,
             failure_summary=job.failure_summary,
@@ -668,16 +686,22 @@ class RenderJobService:
             prompt_config=style_template.prompt_config,
         )
 
-    def _to_render_scene_schema(self, scene: db_models.RenderScene) -> RenderScene:
+    def _to_render_scene_schema(
+        self,
+        scene: db_models.RenderScene,
+        *,
+        include_all_assets: bool = False,
+    ) -> RenderScene:
+        # 消费端默认只回 selected 候选;评测/管理端 include_all_assets 回全部候选(OPT1-13 S10)
+        assets = sorted(scene.assets, key=lambda asset: asset.id)
+        if not include_all_assets:
+            assets = [asset for asset in assets if asset.status == "selected"]
         return RenderScene(
             id=scene.id,
             job_id=scene.render_job_id,
             room_type=scene.room_type,
             status=RenderSceneStatus(scene.status),
-            assets=[
-                self._to_render_asset_schema(asset)
-                for asset in sorted(scene.assets, key=lambda asset: asset.id)
-            ],
+            assets=[self._to_render_asset_schema(asset) for asset in assets],
             failure_reason=scene.failure_reason,
         )
 
@@ -689,4 +713,5 @@ class RenderJobService:
             width=asset.width,
             height=asset.height,
             provider_request_id=asset.provider_request_id,
+            status=asset.status,
         )

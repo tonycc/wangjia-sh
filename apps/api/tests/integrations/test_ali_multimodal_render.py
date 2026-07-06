@@ -121,6 +121,20 @@ def test_ali_adapter_accepts_dashscope_usage_size() -> None:
     assert (result.width, result.height) == (1280, 960)
 
 
+def test_ali_adapter_passes_through_usage() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            return httpx.Response(
+                200,
+                json=_success_payload(usage={"width": 1024, "height": 1024, "image_count": 1}),
+            )
+        return httpx.Response(200, headers={"content-type": "image/png"}, content=b"png")
+
+    result = _adapter(handler).render_scene(_request())
+
+    assert result.usage_json == {"width": 1024, "height": 1024, "image_count": 1}
+
+
 def test_ali_adapter_accepts_token_plan_width_height_usage() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.method == "POST":

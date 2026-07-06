@@ -815,6 +815,11 @@ def test_run_render_job_pipeline_closes_renderer_on_success_and_failure(
         "build_tenant_default_renderer",
         lambda db_session, tenant_id: renderer,
     )
+    monkeypatch.setattr(
+        worker_tasks,
+        "build_model_snapshot",
+        lambda db_session, tenant_id: None,
+    )
     monkeypatch.setattr(worker_tasks, "build_storage", lambda settings: object())
     monkeypatch.setattr(worker_tasks, "build_quality_checker", lambda settings: object())
     monkeypatch.setattr(worker_tasks, "RenderPipeline", FakePipeline)

@@ -76,6 +76,7 @@ class AliMultimodalRenderAdapter:
         image_bytes, mime_type = self._download(image_url)
         width, height = self._dimensions(payload)
         request_id = str(payload.get("request_id") or request.scene_id)
+        usage = payload.get("usage")
         return AiRenderResult(
             image_url=f"ali-multimodal://images/{request_id}",
             image_bytes=image_bytes,
@@ -83,6 +84,7 @@ class AliMultimodalRenderAdapter:
             width=width,
             height=height,
             provider_request_id=request_id,
+            usage_json=usage if isinstance(usage, dict) else None,
         )
 
     def _request_payload(self, request: AiRenderRequest) -> dict[str, Any]:
