@@ -143,6 +143,15 @@ def test_summarize_attempts_engineering_metrics() -> None:
     assert summary["mean_cost"] == pytest.approx(0.04)
 
 
+def test_local_dir_storage_relative_path_yields_file_uri(tmp_path, monkeypatch) -> None:
+    # 相对 --out(用户实跑形态):as_uri 需绝对路径,put_bytes 须 resolve
+    monkeypatch.chdir(tmp_path)
+    storage = LocalDirStorage("runs/x/assets")
+    stored = storage.put_bytes("render-jobs/j/control-maps/s/1.png", "image/png", b"x")
+    assert stored.url.startswith("file://")
+    assert (tmp_path / "runs/x/assets/render-jobs/j/control-maps/s/1.png").exists()
+
+
 def test_run_eval_batch_fake_smoke(tmp_path) -> None:
     fixture = load_fixture(SAMPLE_FIXTURE)
     result = run_eval_batch(

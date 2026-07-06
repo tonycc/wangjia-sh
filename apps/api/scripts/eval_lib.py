@@ -264,7 +264,8 @@ class LocalDirStorage:
             content_type: str
             size_bytes: int
 
-        return _Stored(str(path), target.as_uri(), content_type, len(data))
+        # resolve():相对 --out 也能表达为 file:// URI(as_uri 要求绝对路径)
+        return _Stored(str(path), target.resolve().as_uri(), content_type, len(data))
 
 
 class FakeRenderer:
