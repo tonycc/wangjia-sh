@@ -25,7 +25,11 @@ from app.domains.rendering.service import (
 )
 from app.domains.users.service import UserNotFoundError
 from app.integrations.kujiale.cache import KujialeCache
-from app.integrations.kujiale.mock import MockKujialeAdapter
+from app.integrations.kujiale.factory import (
+    KujialeConfigurationError,
+    LazyKujialeAdapter,
+    build_kujiale_adapter,
+)
 from app.workers.tasks import CeleryRenderJobQueue
 
 router = APIRouter(tags=["rendering"])
@@ -35,9 +39,12 @@ def get_render_job_service(
     db_session: Annotated[Session, Depends(get_db_session)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> RenderJobService:
+    # 懒构建:adapter 仅在冷 plan_id 兜底建快照时才被调用;real 模式错配不应
+    # 炸掉不触 adapter 的 list/get/retry 端点。
+    cfg = get_effective_config(db_session)
     floorplan_service = FloorPlanService(
         db_session=db_session,
-        adapter=MockKujialeAdapter(),
+        adapter=LazyKujialeAdapter(lambda: build_kujiale_adapter(cfg)),
         cache=KujialeCache(db_session),
         storage=build_storage(settings),
     )
@@ -84,6 +91,12 @@ def create_render_job(
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="尚未配置默认 AI 模型",
+        ) from error
+    except KujialeConfigurationError as error:
+        # real 模式错配下冷 plan_id 兜底建快照:此前静默走 mock 拿假数据,现显式报错
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="酷家乐服务未配置",
         ) from error
     except (
         FloorPlanNotFoundError,

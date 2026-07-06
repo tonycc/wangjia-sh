@@ -51,7 +51,7 @@ from app.domains.styles.service import StyleTemplateNotFoundError, StyleTemplate
 from app.domains.users.schemas import CurrentUser, UserDetail
 from app.domains.users.service import UserNotFoundError, UserService
 from app.integrations.kujiale.cache import KujialeCache
-from app.integrations.kujiale.mock import MockKujialeAdapter
+from app.integrations.kujiale.factory import LazyKujialeAdapter, build_kujiale_adapter
 from app.workers.tasks import CeleryRenderJobQueue
 
 router = APIRouter(tags=["admin"])
@@ -61,11 +61,13 @@ def _get_render_service(
     db: Annotated[Session, Depends(get_db_session)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> RenderJobService:
+    # 懒构建:admin dashboard/列表/详情从不触 adapter;kujiale 错配不应炸掉这些端点。
+    cfg = get_effective_config(db)
     return RenderJobService(
         db_session=db,
         floorplan_service=FloorPlanService(
             db_session=db,
-            adapter=MockKujialeAdapter(),
+            adapter=LazyKujialeAdapter(lambda: build_kujiale_adapter(cfg)),
             cache=KujialeCache(db),
             storage=build_storage(settings),
         ),

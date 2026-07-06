@@ -631,6 +631,41 @@ def test_expire_stale_render_jobs_task_expires_active_jobs(
     assert db_session.get(db_models.RenderJob, job_id).status == RenderJobStatus.EXPIRED.value
 
 
+def test_expire_stale_render_jobs_survives_kujiale_misconfiguration(
+    db_session: Session,
+    user: db_models.User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # real 模式缺密钥:expire/reclaim 不触 adapter,懒构建使 beat 照常过期无进展 job
+    job_id = create_render_job(db_session, user)
+    job = db_session.get(db_models.RenderJob, job_id)
+    assert job is not None
+    job.updated_at = datetime.now(UTC) - timedelta(minutes=45)
+    db_session.commit()
+    monkeypatch.setattr(worker_tasks, "SessionLocal", lambda: db_session)
+    monkeypatch.setattr(
+        worker_tasks,
+        "get_effective_config",
+        lambda session, *args: Settings(
+            kujiale_mode="real",
+            kujiale_app_key=None,
+            kujiale_app_secret=None,
+            render_job_expire_after_minutes=30,
+        ),
+    )
+    celery_app.conf.task_always_eager = True
+    celery_app.conf.task_eager_propagates = True
+
+    try:
+        expired_count = worker_tasks.expire_stale_render_jobs.delay().get()
+    finally:
+        celery_app.conf.task_always_eager = False
+        celery_app.conf.task_eager_propagates = False
+
+    assert expired_count == 1
+    assert db_session.get(db_models.RenderJob, job_id).status == RenderJobStatus.EXPIRED.value
+
+
 def test_process_render_job_task_runs_pipeline_in_eager_mode(
     db_session: Session,
     user: db_models.User,

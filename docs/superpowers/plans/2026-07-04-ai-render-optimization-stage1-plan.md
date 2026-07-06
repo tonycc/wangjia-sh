@@ -69,7 +69,7 @@
 
 ### OPT1-8 render-job 服务接入真实酷家乐适配器（问题 #8）
 
-- 状态: 未开始（任务级计划已建 2026-07-06，待确认后实现）
+- 状态: 已完成（2026-07-06）——全量 776 tests passed + ruff 干净
 - 任务级实施计划: [2026-07-06-task-opt1-8-kujiale-adapter-factory-implementation-plan.md](2026-07-06-task-opt1-8-kujiale-adapter-factory-implementation-plan.md)
 - 目标：`rendering/router.py`、`admin/router.py`、worker 中硬编码的 `MockKujialeAdapter()` 改为按 runtime config 构建（复用/抽取 `get_kujiale_adapter` 的构建逻辑到共享工厂）；消除"render-job 兜底建快照必然走 mock"的隐式耦合。任务级计划定案：工厂抛域错误（不带 FastAPI 语义），floorplans 路由薄包装保持 503/501 行为；三处替换用**懒构建包装**——adapter 只在冷 plan_id 兜底时被真正调用，eager 会让 real 模式错配炸掉所有 render 端点与 expire beat；admin PATCH 的 kujiale_mode 收紧为 Literal。
 - 涉及：`integrations/kujiale/factory.py`（新增）、`domains/floorplans/router.py`、`domains/rendering/router.py`、`domains/admin/router.py` + `schemas.py`、`workers/tasks.py`、对应测试。

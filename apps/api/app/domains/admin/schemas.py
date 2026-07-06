@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel
 
 from app.domains.leads.schemas import ConsultLead
@@ -64,7 +66,7 @@ class AdminKujialeConfig(BaseModel):
 
 
 class UpdateAdminKujialeConfigRequest(BaseModel):
-    kujiale_mode: str | None = None
+    kujiale_mode: Literal["mock", "real"] | None = None
     app_key: str | None = None
     app_secret: str | None = None
 

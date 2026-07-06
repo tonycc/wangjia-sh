@@ -145,3 +145,20 @@ def test_quota_config_reports_customized_fields(ctx: AdminConfigRouteContext) ->
 
     body = ctx.client.get("/api/v1/admin/config/quota").json()
     assert body["customized_fields"] == ["daily_free_quota"]
+
+
+def test_kujiale_config_accepts_valid_mode(ctx: AdminConfigRouteContext) -> None:
+    response = ctx.client.patch(
+        "/api/v1/admin/config/kujiale",
+        json={"kujiale_mode": "real"},
+    )
+    assert response.status_code == 200
+    assert response.json()["kujiale_mode"] == "real"
+
+
+def test_kujiale_config_rejects_unknown_mode(ctx: AdminConfigRouteContext) -> None:
+    response = ctx.client.patch(
+        "/api/v1/admin/config/kujiale",
+        json={"kujiale_mode": "sandbox"},
+    )
+    assert response.status_code == 422

@@ -33,8 +33,10 @@ from app.domains.styles.seed import seed_default_style_templates
 from app.integrations.ai_render.factory import build_ai_renderer_from_model
 from app.integrations.kujiale.base import KujialeAdapter
 from app.integrations.kujiale.cache import KujialeCache
-from app.integrations.kujiale.mock import MockKujialeAdapter
-from app.integrations.kujiale.real import RealKujialeAdapter
+from app.integrations.kujiale.factory import (
+    KujialeConfigurationError,
+    build_kujiale_adapter,
+)
 
 router = APIRouter(tags=["floorplans"])
 
@@ -42,17 +44,18 @@ router = APIRouter(tags=["floorplans"])
 def get_kujiale_adapter(
     db_session: Annotated[Session, Depends(get_db_session)],
 ) -> KujialeAdapter:
-    cfg = get_effective_config(db_session)
-    if cfg.kujiale_mode == "mock":
-        return MockKujialeAdapter()
-    if cfg.kujiale_mode == "real":
-        if not cfg.kujiale_app_key or not cfg.kujiale_app_secret:
+    # 搜索/快照端点必然使用 adapter,快速失败正确 → eager 构建。
+    try:
+        return build_kujiale_adapter(get_effective_config(db_session))
+    except KujialeConfigurationError as error:
+        if error.reason == "missing_credentials":
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="酷家乐服务未配置",
-            )
-        return RealKujialeAdapter.from_settings(cfg)
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED)
+                detail=str(error),
+            ) from error
+        raise HTTPException(
+            status_code=status.HTTP_501_NOT_IMPLEMENTED,
+        ) from error
 
 
 def get_floorplan_service(

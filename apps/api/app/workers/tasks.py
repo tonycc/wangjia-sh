@@ -24,7 +24,7 @@ from app.domains.rendering.service import (
 from app.integrations.ai_render.base import AiRenderAdapter, control_canvas_for_image_size
 from app.integrations.ai_render.factory import build_ai_renderer_from_model
 from app.integrations.kujiale.cache import KujialeCache
-from app.integrations.kujiale.mock import MockKujialeAdapter
+from app.integrations.kujiale.factory import LazyKujialeAdapter, build_kujiale_adapter
 from app.integrations.wechat.subscribe_message import (
     RenderDoneSubscribeMessage,
     WechatSubscribeMessageClient,
@@ -160,7 +160,8 @@ def expire_stale_render_jobs() -> int:
             db_session=db_session,
             floorplan_service=FloorPlanService(
                 db_session=db_session,
-                adapter=MockKujialeAdapter(),
+                # expire/reclaim 不建快照、不触 adapter;懒构建使 kujiale 错配不炸 beat。
+                adapter=LazyKujialeAdapter(lambda: build_kujiale_adapter(cfg)),
                 cache=KujialeCache(db_session),
             ),
             quota_service=QuotaService(
