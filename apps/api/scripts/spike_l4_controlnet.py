@@ -398,8 +398,10 @@ def main() -> None:
 
     import httpx
 
+    # trust_env=False:不走 HTTPS_PROXY 等环境代理——国内 API 经代理出口会被 TLS 掐断
+    # (2026-07-07 实测:Clash 127.0.0.1:7897 下三场景全 SSL EOF,直连正常)
     if args.verify_only:
-        client = httpx.Client(timeout=30.0)
+        client = httpx.Client(timeout=30.0, trust_env=False)
         try:
             verify_uuids(client, args)
         finally:
@@ -420,7 +422,7 @@ def main() -> None:
     else:
         weights = [float(w) for w in args.control_weights.split(",") if w.strip()]
     probes: list[dict[str, Any]] = []
-    client = httpx.Client(timeout=60.0)
+    client = httpx.Client(timeout=60.0, trust_env=False)
     try:
         for alias, room_id in scenes:
             for weight in weights:
