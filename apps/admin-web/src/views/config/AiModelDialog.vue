@@ -34,6 +34,7 @@
           <el-select v-model="draft.protocol">
             <el-option label="Ali Multimodal" value="ali_multimodal" />
             <el-option label="OpenAI Images" value="openai_images" />
+            <el-option label="LiblibAI 星流 (L4 硬约束)" value="liblib_ultra" />
           </el-select>
         </el-form-item>
       </div>
@@ -91,6 +92,13 @@
                 <el-option label="jpeg" value="jpeg" />
                 <el-option label="png" value="png" />
                 <el-option label="webp" value="webp" />
+              </el-select>
+            </el-form-item>
+            <el-form-item v-if="draft.protocol === 'liblib_ultra'" label="控制类型">
+              <el-select v-model="controlType">
+                <el-option label="线稿 (line)" value="line" />
+                <el-option label="深度 (depth)" value="depth" />
+                <el-option label="姿态 (pose)" value="pose" />
               </el-select>
             </el-form-item>
           </div>
@@ -194,6 +202,15 @@ const outputFormat = computed({
   get: () => String(draft.value.parameters.output_format ?? "jpeg"),
   set: (value: string) => {
     draft.value.parameters.output_format = value;
+  },
+});
+
+// liblib_ultra 控制类型(controlType=line/depth/pose);其余参数(ultra_template 等)
+// 经 preset 透传保留,不在此暴露
+const controlType = computed({
+  get: () => String(draft.value.parameters.control_type ?? "line"),
+  set: (value: string) => {
+    draft.value.parameters.control_type = value;
   },
 });
 </script>

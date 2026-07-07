@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import type { AiModelPreset } from "../../api/client";
 import AiModelDialog from "./AiModelDialog.vue";
-import type { AiModelFormState } from "./ai-model-form";
+import { emptyAiModelForm, type AiModelFormState } from "./ai-model-form";
 
 const presets: AiModelPreset[] = [
   {
@@ -63,5 +63,21 @@ describe("AiModelDialog", () => {
     expect(values["例如：OpenAI 主模型"]).toBe("我的自定义模型");
     expect(values["例如：gpt-image-2"]).toBe("custom-model-v2");
     expect(values["例如：https://example.com/v1/images/generations"]).toBe("https://my-api.example.com/v1/images");
+  });
+
+  it("offers liblib_ultra as a selectable protocol (L4 硬约束)", async () => {
+    const wrapper = mount(AiModelDialog, {
+      props: {
+        modelValue: true, form: emptyAiModelForm(), mode: "create", presets, saving: false,
+      },
+      global: { plugins: [ElementPlus] },
+    });
+    await flushPromises();
+    // 协议下拉硬编码选项须含 liblib_ultra(OPT4-3 T6 补齐,否则 UI 选不到);
+    // el-option 懒渲染进 teleport,用组件实例查 value 而非 html 文本
+    const optionValues = wrapper
+      .findAllComponents({ name: "ElOption" })
+      .map((option) => option.props("value"));
+    expect(optionValues).toContain("liblib_ultra");
   });
 });
