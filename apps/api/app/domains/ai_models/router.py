@@ -60,7 +60,10 @@ def _raise_http_error(error: Exception) -> None:
             AiModelCapabilityError,
         ),
     ):
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY) from error
+        # 透出校验消息(端点解析/能力错配等)——否则管理端只见哑 422 无从排查
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error) or None
+        ) from error
     raise error
 
 
