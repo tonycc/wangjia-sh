@@ -291,22 +291,6 @@ def test_render_control_clean_restores_palette_and_differs() -> None:
     assert clean_png != plain_png  # 消隐图与全边线图不同(隐藏线被剔除)
 
 
-def test_dilate_black_grows_stroke() -> None:
-    from app.domains.rendering.control_maps import RasterCanvas
-    from scripts.spike_l4_controlnet import _dilate_black
-
-    canvas = RasterCanvas(5, 5, (255, 255, 255))
-    canvas.set_pixel(2, 2, (0, 0, 0))
-    _dilate_black(canvas, radius=1)
-    # 3×3 邻域全黑
-    for y in range(1, 4):
-        for x in range(1, 4):
-            index = (y * 5 + x) * 3
-            assert canvas.pixels[index] == 0
-    # 角落仍白
-    assert canvas.pixels[0] == 255
-
-
 def test_control_filename_by_style() -> None:
     from scripts.spike_l4_controlnet import control_filename
 
@@ -318,12 +302,15 @@ def test_control_filename_by_style() -> None:
     assert control_filename(solid, "a", "1") == "a-r1-control-solid.png"
 
 
-def test_solid_style_fills_doors() -> None:
-    from scripts.spike_l4_controlnet import render_control_clean
+def test_solid_style_routes_to_production_renderer(tmp_path) -> None:
+    # solid 档已产线化:spike 与生产共用 semantic_map.render_room_solid
+    from scripts.spike_l4_controlnet import render_control_clean, render_scene_control
 
-    clean_png, _ = render_control_clean("cache-l-8r-02", "342", 256, 256)
-    solid_png, _ = render_control_clean("cache-l-8r-02", "342", 256, 256, fill_doors=True)
+    args = argparse.Namespace(control_style="solid", width=256, height=256)
+    solid_png, prompt = render_scene_control(args, "cache-l-8r-02", "342")
     assert solid_png.startswith(b"\x89PNG")
+    assert "exactly 3 wall openings" in prompt  # 开口摘要仍随 solid 档下发
+    clean_png, _ = render_control_clean("cache-l-8r-02", "342", 256, 256)
     assert solid_png != clean_png  # 门被实心填充,图必不同
 
 

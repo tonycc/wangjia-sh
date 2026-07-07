@@ -245,56 +245,7 @@ def render_control(alias: str, room_id: str, width: int, height: int) -> tuple[b
     return png, scene_prompt(model, room, width, height)
 
 
-def _dilate_black(canvas: Any, radius: int = 1) -> None:
-    """黑色描边加粗(1px z-test 描边太细,线控读不稳)。"""
-    width, height, pixels = canvas.width, canvas.height, canvas.pixels
-    black: list[tuple[int, int]] = []
-    for y in range(height):
-        row = y * width
-        for x in range(width):
-            index = (row + x) * 3
-            if pixels[index] == 0 and pixels[index + 1] == 0 and pixels[index + 2] == 0:
-                black.append((x, y))
-    for x, y in black:
-        for dy in range(-radius, radius + 1):
-            for dx in range(-radius, radius + 1):
-                nx, ny = x + dx, y + dy
-                if 0 <= nx < width and 0 <= ny < height:
-                    canvas.set_pixel(nx, ny, (0, 0, 0))
-
-
-def _draw_zline(
-    canvas: Any, zbuffer: list, start: Any, end: Any,
-    camera: Any, basis: Any, width: int, height: int, bias: float,
-) -> None:
-    """z-test 画线(镜像 semantic_map._draw_outline 的单段逻辑,bias 可调)。"""
-    from app.domains.rendering import semantic_map as sm
-    from app.domains.rendering.perspective import project_camera_space, to_camera_space
-
-    clipped = sm._clip_near_segment(
-        to_camera_space(start, camera, basis), to_camera_space(end, camera, basis), sm._NEAR
-    )
-    if clipped is None:
-        return
-    cam_s, cam_e = clipped
-    sx, sy = project_camera_space(cam_s, camera)
-    ex, ey = project_camera_space(cam_e, camera)
-    ws, we = 1.0 / cam_s[2], 1.0 / cam_e[2]
-    steps = max(abs(ex - sx), abs(ey - sy), 1)
-    for step in range(steps + 1):
-        t = step / steps
-        px = round(sx + (ex - sx) * t)
-        py = round(sy + (ey - sy) * t)
-        if not (0 <= px < width and 0 <= py < height):
-            continue
-        w = ws + (we - ws) * t
-        if w * (1.0 + bias) >= zbuffer[py * width + px]:
-            canvas.set_pixel(px, py, (0, 0, 0))
-
-
-def render_control_clean(
-    alias: str, room_id: str, width: int, height: int, *, fill_doors: bool = False
-) -> tuple[bytes, str]:
+def render_control_clean(alias: str, room_id: str, width: int, height: int) -> tuple[bytes, str]:
     """消隐净化线框:外壳白面占 z-buffer 只留 z-test 描边(隐藏线剔除),开口框单独
     内插到内壁面、带门窗级深度偏置强制可见,最后描边加粗。
 
@@ -323,12 +274,14 @@ def render_control_clean(
             continue
         sm._raster_triangle(canvas, zbuffer, tri, (255, 255, 255), camera, basis, width, height)
 
-    # ② 房间边 z-test 描边 = 消隐线(bias 5e-3 > 生产描边的 1e-3:消除墙角
-    #    共面平局抖动导致的虚线;仍 < 开口的 1e-2,不会透穿前景墙)
+    # ② 房间边 z-test 描边 = 消隐线(复用产线 _draw_zline/_EDGE_DEPTH_BIAS,OPT4-3 后单一权威)
     from app.domains.rendering.perspective import build_room_edges
 
     for start, end in build_room_edges(model, room_type, ceiling_height, room_id=room.id):
-        _draw_zline(canvas, zbuffer, start, end, camera, basis, width, height, bias=5e-3)
+        sm._draw_zline(
+            canvas, zbuffer, start, end, camera, basis, width, height,
+            bias=sm._EDGE_DEPTH_BIAS,
+        )
 
     # ③ 开口矩形:内插至内壁面(墙中心线在墙后,直画会被 ① 剔除),偏置稳赢墙面
     polygon = room.polygon
@@ -345,25 +298,13 @@ def render_control_clean(
             sm._to_world(a, low, offset), sm._to_world(b, low, offset),
             sm._to_world(b, high, offset), sm._to_world(a, high, offset),
         ]
-        # solid 风格(②‴):门=实心黑矩形——"黑洞=门洞"的天然语义,定向翻转
-        # "远墙居中矩形=窗"的模型先验(clean+文字两轮都没扳过来);窗保持描边框
-        if fill_doors and opening.kind != "window":
-            sm._raster_triangle(
-                canvas, zbuffer, (corners[0], corners[1], corners[2]), (0, 0, 0),
-                camera, basis, width, height, bias=sm._OPENING_DEPTH_BIAS,
-            )
-            sm._raster_triangle(
-                canvas, zbuffer, (corners[0], corners[2], corners[3]), (0, 0, 0),
-                camera, basis, width, height, bias=sm._OPENING_DEPTH_BIAS,
-            )
-            continue
         for i in range(4):
-            _draw_zline(
+            sm._draw_zline(
                 canvas, zbuffer, corners[i], corners[(i + 1) % 4],
                 camera, basis, width, height, bias=sm._OPENING_DEPTH_BIAS,
             )
 
-    _dilate_black(canvas, radius=1)
+    sm._dilate_black(canvas, radius=1)
     return canvas.to_png(), scene_prompt(model, room, width, height)
 
 
@@ -471,7 +412,16 @@ def render_scene_control(
     if style == "clean":
         return render_control_clean(alias, room_id, args.width, args.height)
     if style == "solid":
-        return render_control_clean(alias, room_id, args.width, args.height, fill_doors=True)
+        # solid 已产线化(OPT4-3 T1):调产线实现,spike 与生产共用同一权威版本
+        from app.domains.rendering.semantic_map import render_room_solid
+
+        model, room = _target_room(alias, room_id)
+        png = render_room_solid(
+            model, room.room_type or room.name, args.width, args.height, room_id=room.id
+        )
+        if png is None:
+            raise SystemExit(f"{alias}:{room_id} solid 控制图渲染失败")
+        return png, scene_prompt(model, room, args.width, args.height)
     return render_control(alias, room_id, args.width, args.height)
 
 

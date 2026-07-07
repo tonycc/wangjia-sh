@@ -42,7 +42,7 @@ class AdminRenderingConfig(BaseModel):
 class UpdateAdminRenderingConfigRequest(BaseModel):
     render_job_expire_after_minutes: int | None = None
     render_job_expiry_check_interval_seconds: int | None = None
-    render_control_map_style: Literal["lineart", "semantic"] | None = None
+    render_control_map_style: Literal["lineart", "semantic", "solid"] | None = None
 
 
 class AdminFeatureFlagsConfig(BaseModel):

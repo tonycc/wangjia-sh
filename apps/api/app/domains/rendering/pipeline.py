@@ -22,7 +22,7 @@ from app.domains.rendering.perspective import (
 from app.domains.rendering.prompt import RenderPromptBuilder
 from app.domains.rendering.quality import QualityChecker, QualityCheckError
 from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
-from app.domains.rendering.semantic_map import render_room_semantic
+from app.domains.rendering.semantic_map import render_room_semantic, render_room_solid
 from app.domains.rendering.service import RenderJobNotFoundError
 from app.domains.rendering.state_machine import (
     TERMINAL_RENDER_JOB_STATUSES,
@@ -77,7 +77,8 @@ class RenderPipeline:
         # 模型配置快照(OPT1-13):protocol/model/params/unit_price,写入 RenderAttempt 留痕。
         # 只含非密钥字段(worker 从 AiModelConfig 提取时不复制 api_key_ciphertext)。
         self.model_snapshot = model_snapshot or {}
-        # 控制图风格(OPT1-10):lineart | semantic;默认线框,semantic 经评测 AB 后运营切换
+        # 控制图风格:lineart | semantic(OPT1-10)| solid(OPT4-2 定稿,L4 硬约束配方);
+        # 默认线框,切换经评测 AB 后运营配置
         self.control_map_style = control_map_style
         # 渲染模式(OPT1-11):reference(参考图口吻)| edit(指令式重绘);随模型能力配置
         self.render_mode = render_mode
@@ -149,11 +150,12 @@ class RenderPipeline:
             attempt: db_models.RenderAttempt | None = None
             try:
                 control_width, control_height = self.control_image_size or (1280, 1280)
-                render_control = (
-                    render_room_semantic
-                    if self.control_map_style == "semantic"
-                    else render_room_wireframe
-                )
+                if self.control_map_style == "semantic":
+                    render_control = render_room_semantic
+                elif self.control_map_style == "solid":
+                    render_control = render_room_solid
+                else:
+                    render_control = render_room_wireframe
                 control_png = render_control(
                     spatial_model,
                     scene.room_type,

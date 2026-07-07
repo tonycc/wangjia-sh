@@ -34,6 +34,9 @@ _OPENING_INSET_M = 0.15
 _OPENING_DEPTH_BIAS = 1e-2
 # 描边深度偏置:边线与自身面片共面时仍绘出,但被更近面片遮挡时不穿透
 _OUTLINE_DEPTH_BIAS = 1e-3
+# solid 消隐描边偏置:大于 _OUTLINE_DEPTH_BIAS 消除墙角共面平局抖动(虚线化),
+# 仍小于 _OPENING_DEPTH_BIAS 不会透穿前景墙(OPT4-2 spike 实测取值)
+_EDGE_DEPTH_BIAS = 5e-3
 
 # 固定语义配色(门/窗沿用 control_maps 既有颜色语言)
 PALETTE = {
@@ -56,6 +59,8 @@ SEMANTIC_PALETTE_LEGEND = (
 )
 
 _Tri = tuple[Vec3, Vec3, Vec3]
+_WHITE = (255, 255, 255)
+_BLACK = (0, 0, 0)
 
 
 def render_room_semantic(
@@ -91,6 +96,125 @@ def build_semantic_canvas(
         camera, basis, width, height,
     )
     return canvas
+
+
+def render_room_solid(
+    model: SpatialModel, room_type: str, width: int = 1280, height: int = 1280,
+    ceiling_height: float = 2.8, room_id: str | None = None,
+) -> bytes | None:
+    """目标房间 solid 控制图 PNG(L4 定稿配方,OPT4-2 spike 四轮收敛):
+    消隐墙线(z-test 描边)+ 门实心黑矩形("黑洞=门洞",翻转"远墙矩形=窗"先验)
+    + 窗描边框。找不到目标房间返回 None(与其余渲染器同语义)。"""
+    canvas = build_solid_canvas(model, room_type, width, height, ceiling_height, room_id)
+    if canvas is None:
+        return None
+    return canvas.to_png()
+
+
+def build_solid_canvas(
+    model: SpatialModel, room_type: str, width: int, height: int,
+    ceiling_height: float = 2.8, room_id: str | None = None,
+) -> RasterCanvas | None:
+    """光栅化到 RasterCanvas(供测试逐像素采样);None 语义同上。
+
+    实现要点(spike 首版翻车教训,勿回退):不能把门窗面片涂白参与 z-buffer——
+    会压制描边;开口原始线段又在墙中心线(墙后 ~120mm)会被墙面剔除。故:
+    ①外壳(地/顶/墙,不含门窗片)白面占 z-buffer;②房间边 z-test 描边(消隐);
+    ③开口矩形单独内插至内壁面、带门窗级偏置绘制(门填黑/窗描边);④描边加粗。"""
+    room = select_target_room(model.rooms, room_id, room_type)
+    if room is None:
+        return None
+    camera = camera_for_room(room, width, height, eye_height=1.5)
+    basis = camera_basis(camera)
+    canvas = RasterCanvas(width, height, _WHITE)
+    zbuffer = [0.0] * (width * height)
+
+    for tri, _color, is_opening in _assemble_faces(model, room, ceiling_height):
+        if is_opening:
+            continue
+        _raster_triangle(canvas, zbuffer, tri, _WHITE, camera, basis, width, height)
+
+    for start, end in build_room_edges(model, room_type, ceiling_height, room_id=room_id):
+        _draw_zline(
+            canvas, zbuffer, start, end, camera, basis, width, height, bias=_EDGE_DEPTH_BIAS
+        )
+
+    polygon = room.polygon
+    n = len(polygon)
+    centroid = (
+        sum(p.x for p in polygon) / n / 1000,
+        sum(p.y for p in polygon) / n / 1000,
+    )
+    for opening in openings_for_room(room, model.openings):
+        a, b = opening.points[0], opening.points[-1]
+        low, high = _opening_height_range(opening.kind, ceiling_height)
+        offset = _opening_inset(a, b, centroid)
+        corners = (
+            _to_world(a, low, offset), _to_world(b, low, offset),
+            _to_world(b, high, offset), _to_world(a, high, offset),
+        )
+        if opening.kind != "window":
+            _raster_triangle(
+                canvas, zbuffer, (corners[0], corners[1], corners[2]), _BLACK,
+                camera, basis, width, height, bias=_OPENING_DEPTH_BIAS,
+            )
+            _raster_triangle(
+                canvas, zbuffer, (corners[0], corners[2], corners[3]), _BLACK,
+                camera, basis, width, height, bias=_OPENING_DEPTH_BIAS,
+            )
+            continue
+        for i in range(4):
+            _draw_zline(
+                canvas, zbuffer, corners[i], corners[(i + 1) % 4],
+                camera, basis, width, height, bias=_OPENING_DEPTH_BIAS,
+            )
+
+    _dilate_black(canvas, radius=1)
+    return canvas
+
+
+def _draw_zline(
+    canvas: RasterCanvas, zbuffer: list, start: Vec3, end: Vec3,
+    camera, basis, width: int, height: int, bias: float,
+) -> None:
+    """z-test 画线(消隐):被更近面片遮挡的段不绘,bias 决定共面平局归属。"""
+    clipped = _clip_near_segment(
+        to_camera_space(start, camera, basis), to_camera_space(end, camera, basis), _NEAR
+    )
+    if clipped is None:
+        return
+    cam_s, cam_e = clipped
+    sx, sy = project_camera_space(cam_s, camera)
+    ex, ey = project_camera_space(cam_e, camera)
+    ws, we = 1.0 / cam_s[2], 1.0 / cam_e[2]
+    steps = max(abs(ex - sx), abs(ey - sy), 1)
+    for step in range(steps + 1):
+        t = step / steps
+        px = round(sx + (ex - sx) * t)
+        py = round(sy + (ey - sy) * t)
+        if not (0 <= px < width and 0 <= py < height):
+            continue
+        w = ws + (we - ws) * t
+        if w * (1.0 + bias) >= zbuffer[py * width + px]:
+            canvas.set_pixel(px, py, _BLACK)
+
+
+def _dilate_black(canvas: RasterCanvas, radius: int = 1) -> None:
+    """黑色描边加粗(1px z-test 线太细,线稿控制读不稳)。"""
+    width, height, pixels = canvas.width, canvas.height, canvas.pixels
+    black: list[tuple[int, int]] = []
+    for y in range(height):
+        row = y * width
+        for x in range(width):
+            index = (row + x) * 3
+            if pixels[index] == 0 and pixels[index + 1] == 0 and pixels[index + 2] == 0:
+                black.append((x, y))
+    for x, y in black:
+        for dy in range(-radius, radius + 1):
+            for dx in range(-radius, radius + 1):
+                nx, ny = x + dx, y + dy
+                if 0 <= nx < width and 0 <= ny < height:
+                    canvas.set_pixel(nx, ny, _BLACK)
 
 
 # ---------------------------------------------------------------------------

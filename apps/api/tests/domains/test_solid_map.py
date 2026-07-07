@@ -1,0 +1,99 @@
+from app.domains.rendering.control_maps import (
+    OpeningGeometry,
+    Point2D,
+    RasterCanvas,
+    RoomGeometry,
+    SpatialModel,
+)
+from app.domains.rendering.semantic_map import (
+    PALETTE,
+    _dilate_black,
+    build_solid_canvas,
+    render_room_solid,
+)
+
+
+def _square_room(size: float = 4000.0) -> RoomGeometry:
+    return RoomGeometry(
+        id="r", name="客厅", room_type="living_room", area=16.0,
+        polygon=[Point2D(0, 0), Point2D(size, 0), Point2D(size, size), Point2D(0, size)],
+    )
+
+
+def _model(door: bool = True, window: bool = True) -> SpatialModel:
+    # 与 test_semantic_map 同布局:相机落左下角,远墙为顶(y=4000)与右(x=4000)
+    openings: list[OpeningGeometry] = []
+    if door:
+        openings.append(OpeningGeometry(
+            id="d", kind="door", points=[Point2D(4000, 1000), Point2D(4000, 2200)], host_ids=[]
+        ))
+    if window:
+        openings.append(OpeningGeometry(
+            id="w", kind="window", points=[Point2D(1000, 4000), Point2D(2200, 4000)], host_ids=[]
+        ))
+    return SpatialModel(
+        rooms=[_square_room()], walls=[], openings=openings, structural_elements=[]
+    )
+
+
+def _count_black(canvas: RasterCanvas) -> int:
+    total = 0
+    for y in range(canvas.height):
+        for x in range(canvas.width):
+            index = (y * canvas.width + x) * 3
+            if canvas.pixels[index : index + 3] == bytearray((0, 0, 0)):
+                total += 1
+    return total
+
+
+def test_render_room_solid_returns_png() -> None:
+    png = render_room_solid(_model(), "living_room", 128, 128)
+    assert png is not None
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_render_room_solid_none_when_no_room() -> None:
+    empty = SpatialModel(rooms=[], walls=[], openings=[], structural_elements=[])
+    assert render_room_solid(empty, "x", 64, 64) is None
+
+
+def test_door_filled_window_outlined() -> None:
+    # 门=实心黑块(远超线宽像素量级),窗=描边框(黑量与纯线稿同级)
+    base = _count_black(build_solid_canvas(_model(door=False, window=False),
+                                           "living_room", 128, 128))
+    with_window = _count_black(build_solid_canvas(_model(door=False, window=True),
+                                                  "living_room", 128, 128))
+    with_door = _count_black(build_solid_canvas(_model(door=True, window=False),
+                                                "living_room", 128, 128))
+    window_delta = with_window - base
+    door_delta = with_door - base
+    assert window_delta > 0  # 窗描边有增量
+    assert door_delta > window_delta * 3  # 门实心填充远大于窗描边增量
+
+
+def test_no_semantic_colors_in_solid() -> None:
+    # solid 是黑白控制图:不得混入语义色板颜色(门蓝/窗绿/地棕)
+    canvas = build_solid_canvas(_model(), "living_room", 128, 128)
+    semantic_colors = {PALETTE["door"], PALETTE["window"], PALETTE["floor"], PALETTE["wall"]}
+    for y in range(canvas.height):
+        for x in range(canvas.width):
+            index = (y * canvas.width + x) * 3
+            pixel = tuple(canvas.pixels[index : index + 3])
+            assert pixel not in semantic_colors
+
+
+def test_palette_untouched_by_solid_render() -> None:
+    before = dict(PALETTE)
+    render_room_solid(_model(), "living_room", 96, 96)
+    assert PALETTE == before
+
+
+def test_dilate_black_grows_stroke() -> None:
+    canvas = RasterCanvas(5, 5, (255, 255, 255))
+    canvas.set_pixel(2, 2, (0, 0, 0))
+    _dilate_black(canvas, radius=1)
+    for y in range(1, 4):
+        for x in range(1, 4):
+            index = (y * 5 + x) * 3
+            assert canvas.pixels[index] == 0
+    assert canvas.pixels[0] == 255  # 角落仍白
