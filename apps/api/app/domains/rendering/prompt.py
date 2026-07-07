@@ -57,13 +57,18 @@ class RenderPromptBuilder:
                 sentences.append(SEMANTIC_PALETTE_LEGEND)
             # edit:指令式重绘口吻(编辑模型);reference:参考图口吻(默认)。措辞随
             # 模型能力配置切换,参考图模式为配置回退(OPT1-11)。
+            # 图文一致(蓝图 §5-⑥)+ 防增减:控制图已定门窗位置,prompt 再钳一道
+            # "不得增减"——spike ②″ 实测对门形式与防幻觉有效
             if render_mode == "edit":
                 lead = (
                     "这张图是房间的结构参考图。请将其重绘为写实的室内设计效果图，"
-                    "严格保持墙体、门、窗的位置与房间结构不变；"
+                    "严格保持墙体、门、窗的位置与房间结构不变，不要增加或删减任何门窗；"
                 )
             else:
-                lead = "严格保持参考图中的墙体、门、窗位置与房间结构；"
+                lead = (
+                    "严格保持参考图中的墙体、门、窗位置与房间结构，"
+                    "不要增加或删减任何门窗；"
+                )
             tail = furniture_plan_text or "在此空间内布置合适的家具与软装。"
             sentences.append(lead + tail)
 

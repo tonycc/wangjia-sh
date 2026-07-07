@@ -37,6 +37,7 @@ from app.domains.rendering.structure_validation import (
 )
 from app.integrations.ai_render.base import (
     AiRenderAdapter,
+    AiRenderControlMap,
     AiRenderError,
     AiRenderRequest,
     AiRenderResult,
@@ -62,6 +63,7 @@ class RenderPipeline:
         model_snapshot: dict | None = None,
         control_map_style: str = "lineart",
         render_mode: str = "reference",
+        control_url_expire_seconds: int = 1800,
     ) -> None:
         self.db_session = db_session
         self.renderer = renderer
@@ -82,6 +84,9 @@ class RenderPipeline:
         self.control_map_style = control_map_style
         # 渲染模式(OPT1-11):reference(参考图口吻)| edit(指令式重绘);随模型能力配置
         self.render_mode = render_mode
+        # 控制图公网签名 URL 过期(OPT4-3 T3):托管硬约束(liblib_ultra)的 controlImage
+        # 只收公网 URL;默认 30min 覆盖并发排队窗口。仅公网 https storage 生效。
+        self.control_url_expire_seconds = control_url_expire_seconds
 
     def run(self, job_id: str) -> None:
         job = self._get_job(job_id)
@@ -170,12 +175,20 @@ class RenderPipeline:
                     )
                     self._notify_scene_progress()
                     continue
+                control_maps: list[AiRenderControlMap] = []
                 if self.storage is not None:
-                    self.storage.put_bytes(
-                        f"render-jobs/{job.id}/control-maps/{scene.id}/{attempt_no}.png",
-                        "image/png",
-                        control_png,
+                    control_path = (
+                        f"render-jobs/{job.id}/control-maps/{scene.id}/{attempt_no}.png"
                     )
+                    self.storage.put_bytes(control_path, "image/png", control_png)
+                    control_url = self._control_signed_url(control_path)
+                    if control_url is not None:
+                        control_maps.append(
+                            AiRenderControlMap(
+                                name="control", url=control_url, content_type="image/png",
+                                size_bytes=len(control_png), role="lineart",
+                            )
+                        )
                 target_room = select_target_room(
                     spatial_model.rooms, scene.structure_room_id, scene.room_type
                 )
@@ -222,6 +235,7 @@ class RenderPipeline:
                         prompt=render_prompt.prompt,
                         negative_prompt=render_prompt.negative_prompt,
                         control_image_bytes=control_png,
+                        control_maps=control_maps,
                     )
                 )
             except AiRenderError as error:
@@ -258,6 +272,18 @@ class RenderPipeline:
             self._check_job(job)
         except QualityCheckError as error:
             self._apply_job_quality_failure(job, error)
+
+    def _control_signed_url(self, path: str) -> str | None:
+        """控制图公网签名 URL(OPT4-3 T3):仅公网 https storage 生效;file:// 等本地存储
+        返回 None——liblib 适配器届时明确报错,ali/openai 走 control_image_bytes 不受影响。"""
+        signed = getattr(self.storage, "signed_url", None)
+        if not callable(signed):
+            return None
+        try:
+            url = signed(path, self.control_url_expire_seconds)
+        except Exception:  # noqa: BLE001 — 签名失败不阻断渲染,退回 bytes 路径
+            return None
+        return url if isinstance(url, str) and url.startswith("https://") else None
 
     def _claim_scene(self, scene: db_models.RenderScene, token: str) -> bool:
         """原子抢占:仅 PENDING → RENDERING,写入租约。rowcount==0 表示未抢到。"""

@@ -134,6 +134,7 @@ def test_prompt_reference_mode_unchanged() -> None:
     )
     assert result.prompt.count("重绘") == 0     # 参考图口吻,无"重绘"指令
     assert "严格保持参考图中的墙体、门、窗位置与房间结构" in result.prompt
+    assert "不要增加或删减任何门窗" in result.prompt  # OPT4-3 T4 防增减(图文一致)
 
 
 def test_prompt_semantic_style_injects_palette_legend() -> None:
