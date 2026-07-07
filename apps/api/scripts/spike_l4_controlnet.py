@@ -233,29 +233,92 @@ def _dilate_black(canvas: Any, radius: int = 1) -> None:
                     canvas.set_pixel(nx, ny, (0, 0, 0))
 
 
-def render_control_clean(alias: str, room_id: str, width: int, height: int) -> tuple[bytes, str]:
-    """消隐净化线框:面片全涂白占 z-buffer,只留 z-test 描边(隐藏线剔除)再加粗。
+def _draw_zline(
+    canvas: Any, zbuffer: list, start: Any, end: Any,
+    camera: Any, basis: Any, width: int, height: int, bias: float,
+) -> None:
+    """z-test 画线(镜像 semantic_map._draw_outline 的单段逻辑,bias 可调)。"""
+    from app.domains.rendering import semantic_map as sm
+    from app.domains.rendering.perspective import project_camera_space, to_camera_space
 
-    spike 首轮失败模式 = 控制线具象化(金框/黑线雕塑),元凶主要是生产线框图里
-    "被墙挡住本不该看见"的隐藏线。复用语义光栅化的遮挡管线:白面片 + 黑描边
-    = 建筑消隐线图。spike 专用(临时改调色板),量产化留给 OPT4-3。
+    clipped = sm._clip_near_segment(
+        to_camera_space(start, camera, basis), to_camera_space(end, camera, basis), sm._NEAR
+    )
+    if clipped is None:
+        return
+    cam_s, cam_e = clipped
+    sx, sy = project_camera_space(cam_s, camera)
+    ex, ey = project_camera_space(cam_e, camera)
+    ws, we = 1.0 / cam_s[2], 1.0 / cam_e[2]
+    steps = max(abs(ex - sx), abs(ey - sy), 1)
+    for step in range(steps + 1):
+        t = step / steps
+        px = round(sx + (ex - sx) * t)
+        py = round(sy + (ey - sy) * t)
+        if not (0 <= px < width and 0 <= py < height):
+            continue
+        w = ws + (we - ws) * t
+        if w * (1.0 + bias) >= zbuffer[py * width + px]:
+            canvas.set_pixel(px, py, (0, 0, 0))
+
+
+def render_control_clean(alias: str, room_id: str, width: int, height: int) -> tuple[bytes, str]:
+    """消隐净化线框:外壳白面占 z-buffer 只留 z-test 描边(隐藏线剔除),开口框单独
+    内插到内壁面、带门窗级深度偏置强制可见,最后描边加粗。
+
+    spike 首轮失败模式 = 控制线具象化(金框/黑线雕塑),元凶主要是生产线框图里被墙
+    挡住的隐藏线。注意不能直接把语义图调色板涂白:门窗面片会压制描边、开口原始线段
+    又在墙中心线之后,开口矩形会消失(首版自检翻车)。故:①外壳(地/顶/墙,不含门窗片)
+    白面消隐;②房间边 z-test 描边;③开口矩形用 _opening_inset 内插 + 偏置画线。
+    spike 专用,量产化留给 OPT4-3。
     """
     from app.domains.rendering import semantic_map as sm
+    from app.domains.rendering.control_maps import RasterCanvas
+    from app.domains.rendering.perspective import camera_basis, camera_for_room
+    from app.domains.rendering.room_openings import openings_for_room
 
     model, room = _target_room(alias, room_id)
-    original = dict(sm.PALETTE)
-    try:
-        for key in ("floor", "ceiling", "wall", "door", "window"):
-            sm.PALETTE[key] = (255, 255, 255)
-        sm.PALETTE["outline"] = (0, 0, 0)
-        canvas = sm.build_semantic_canvas(
-            model, room.room_type or room.name, width, height, room_id=room.id
-        )
-    finally:
-        sm.PALETTE.clear()
-        sm.PALETTE.update(original)
-    if canvas is None:
-        raise SystemExit(f"{alias}:{room_id} 消隐控制图渲染失败")
+    room_type = room.room_type or room.name
+    ceiling_height = 2.8
+    camera = camera_for_room(room, width, height, eye_height=1.5)
+    basis = camera_basis(camera)
+    canvas = RasterCanvas(width, height, (255, 255, 255))
+    zbuffer = [0.0] * (width * height)
+
+    # ① 外壳白面占 z-buffer(过滤门窗片:它们只会压制描边,开口框走 ③)
+    for tri, _color, is_opening in sm._assemble_faces(model, room, ceiling_height):
+        if is_opening:
+            continue
+        sm._raster_triangle(canvas, zbuffer, tri, (255, 255, 255), camera, basis, width, height)
+
+    # ② 房间边 z-test 描边 = 消隐线(bias 5e-3 > 生产描边的 1e-3:消除墙角
+    #    共面平局抖动导致的虚线;仍 < 开口的 1e-2,不会透穿前景墙)
+    from app.domains.rendering.perspective import build_room_edges
+
+    for start, end in build_room_edges(model, room_type, ceiling_height, room_id=room.id):
+        _draw_zline(canvas, zbuffer, start, end, camera, basis, width, height, bias=5e-3)
+
+    # ③ 开口矩形:内插至内壁面(墙中心线在墙后,直画会被 ① 剔除),偏置稳赢墙面
+    polygon = room.polygon
+    n = len(polygon)
+    centroid = (
+        sum(p.x for p in polygon) / n / 1000,
+        sum(p.y for p in polygon) / n / 1000,
+    )
+    for opening in openings_for_room(room, model.openings):
+        a, b = opening.points[0], opening.points[-1]
+        low, high = sm._opening_height_range(opening.kind, ceiling_height)
+        offset = sm._opening_inset(a, b, centroid)
+        corners = [
+            sm._to_world(a, low, offset), sm._to_world(b, low, offset),
+            sm._to_world(b, high, offset), sm._to_world(a, high, offset),
+        ]
+        for i in range(4):
+            _draw_zline(
+                canvas, zbuffer, corners[i], corners[(i + 1) % 4],
+                camera, basis, width, height, bias=sm._OPENING_DEPTH_BIAS,
+            )
+
     _dilate_black(canvas, radius=1)
     return canvas.to_png(), room_prompt(room.room_type, room.name)
 
