@@ -181,6 +181,17 @@ uv run python scripts/spike_l4_controlnet.py --out runs/l4-spike-webui --api web
 `scene_prompt` 已接 `visible_openings` 推导（"exactly N wall openings: a doorway on
 the left wall; …; do not add or remove"）,单变量验证文字能否找回正对门。
 
+**②″ 轮判定（2026-07-07,clean 控制图 + 开口摘要 prompt,3/3 成功）：文字没找回正对门。**
+主卧 2/2（右门从移门回正为标准平开门——文字对"门的形式"有效;左墙误生成窗仍在,"禁止增减"
+没拦住）;客厅仍 ~1/3（**正对门仍被画成窗**——城市景观窗);5 开口 ~2/5 持平（还多了误生成
+家具,prompt 的 empty 也没拦住）。伪影保持为零。**结论:文字信号不足以翻转"远墙居中矩形=窗"
+的模型先验**——该位置背光、居中、小矩形,对生成先验太像窗;开口摘要保留（生产形态、对门形式
+有效）,但主攻手段升级为控制图侧的定向加权。
+
+**②‴ = solid 风格**:门 = **实心黑矩形**（"黑洞=门洞"天然语义,黑块不可能被画成透光窗）,
+窗保持描边框,墙线维持 clean 轻量——只加强失分点,不恢复隐藏线杂讯。`--control-style solid`
+已实现,流程同 ②′（controls-only 出图 → 图床 → url-map → 实跑）。
+
 **2026-07-07 追记：路径②原形态不可行,改道 ②′。** ControlNet Union SDXL 1.0 平台同样提示
 "模型未发布"——MistoLine + Union 连折两个,判定为**平台第三方 ControlNet checkpoint 在线生图
 生态整体不可用**（非个例;对 OPT4-3 的含义:适配器按 ultra 形态接入,不做第三方 ControlNet

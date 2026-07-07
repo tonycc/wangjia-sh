@@ -292,7 +292,9 @@ def _draw_zline(
             canvas.set_pixel(px, py, (0, 0, 0))
 
 
-def render_control_clean(alias: str, room_id: str, width: int, height: int) -> tuple[bytes, str]:
+def render_control_clean(
+    alias: str, room_id: str, width: int, height: int, *, fill_doors: bool = False
+) -> tuple[bytes, str]:
     """消隐净化线框:外壳白面占 z-buffer 只留 z-test 描边(隐藏线剔除),开口框单独
     内插到内壁面、带门窗级深度偏置强制可见,最后描边加粗。
 
@@ -343,6 +345,18 @@ def render_control_clean(alias: str, room_id: str, width: int, height: int) -> t
             sm._to_world(a, low, offset), sm._to_world(b, low, offset),
             sm._to_world(b, high, offset), sm._to_world(a, high, offset),
         ]
+        # solid 风格(②‴):门=实心黑矩形——"黑洞=门洞"的天然语义,定向翻转
+        # "远墙居中矩形=窗"的模型先验(clean+文字两轮都没扳过来);窗保持描边框
+        if fill_doors and opening.kind != "window":
+            sm._raster_triangle(
+                canvas, zbuffer, (corners[0], corners[1], corners[2]), (0, 0, 0),
+                camera, basis, width, height, bias=sm._OPENING_DEPTH_BIAS,
+            )
+            sm._raster_triangle(
+                canvas, zbuffer, (corners[0], corners[2], corners[3]), (0, 0, 0),
+                camera, basis, width, height, bias=sm._OPENING_DEPTH_BIAS,
+            )
+            continue
         for i in range(4):
             _draw_zline(
                 canvas, zbuffer, corners[i], corners[(i + 1) % 4],
@@ -446,15 +460,18 @@ def download_image(client: Any, url: str) -> bytes:
 
 def control_filename(args: argparse.Namespace, alias: str, room_id: str) -> str:
     style = getattr(args, "control_style", "lineart")
-    suffix = "-clean" if style == "clean" else ""
+    suffix = "" if style == "lineart" else f"-{style}"
     return f"{alias}-r{room_id}-control{suffix}.png"
 
 
 def render_scene_control(
     args: argparse.Namespace, alias: str, room_id: str
 ) -> tuple[bytes, str]:
-    if getattr(args, "control_style", "lineart") == "clean":
+    style = getattr(args, "control_style", "lineart")
+    if style == "clean":
         return render_control_clean(alias, room_id, args.width, args.height)
+    if style == "solid":
+        return render_control_clean(alias, room_id, args.width, args.height, fill_doors=True)
     return render_control(alias, room_id, args.width, args.height)
 
 
@@ -542,8 +559,10 @@ def main() -> None:
                         help="ultra=星流内置控制(免UUID,spike 首选);webui=进阶模式(可调强度)")
     parser.add_argument("--control-type", default="line",
                         help="ultra 内置控制类型(line=线稿轮廓/depth/pose)")
-    parser.add_argument("--control-style", choices=["lineart", "clean"], default="lineart",
-                        help="控制图风格:lineart=生产线框(全边线);clean=消隐净化(z-test 描边)")
+    parser.add_argument("--control-style", choices=["lineart", "clean", "solid"],
+                        default="lineart",
+                        help="控制图风格:lineart=生产线框(全边线);clean=消隐净化;"
+                             "solid=消隐+门实心黑矩形(开口信号加权)")
     parser.add_argument("--controls-only", action="store_true",
                         help="只渲染控制图后退出(供上图床;不调 API 不耗积分)")
     parser.add_argument("--ultra-template", default=DEFAULT_ULTRA_TEMPLATE)

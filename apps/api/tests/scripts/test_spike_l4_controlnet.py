@@ -312,8 +312,19 @@ def test_control_filename_by_style() -> None:
 
     plain = argparse.Namespace(control_style="lineart")
     clean = argparse.Namespace(control_style="clean")
+    solid = argparse.Namespace(control_style="solid")
     assert control_filename(plain, "a", "1") == "a-r1-control.png"
     assert control_filename(clean, "a", "1") == "a-r1-control-clean.png"
+    assert control_filename(solid, "a", "1") == "a-r1-control-solid.png"
+
+
+def test_solid_style_fills_doors() -> None:
+    from scripts.spike_l4_controlnet import render_control_clean
+
+    clean_png, _ = render_control_clean("cache-l-8r-02", "342", 256, 256)
+    solid_png, _ = render_control_clean("cache-l-8r-02", "342", 256, 256, fill_doors=True)
+    assert solid_png.startswith(b"\x89PNG")
+    assert solid_png != clean_png  # 门被实心填充,图必不同
 
 
 def test_probes_json_shape(tmp_path) -> None:
