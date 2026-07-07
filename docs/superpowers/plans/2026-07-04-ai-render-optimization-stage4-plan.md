@@ -40,6 +40,9 @@
 
 ### OPT4-3 自托管适配器接入
 
+**已完成(2026-07-07,托管分支形态):** 计划见 [task-opt4-3](2026-07-07-task-opt4-3-liblib-ultra-adapter-implementation-plan.md)。落地 liblib_ultra 协议适配器 + solid 控制图产线化 + 控制图公网签名 URL + prompt 防增减 + 能力矩阵/协议枚举/preset + 契约全链路同步(OpenAPI/client/admin typecheck)。919+72 测试绿。真机出图验证留运营侧。下一步 OPT4-4。
+
+
 - 状态: 未开始
 - 目标：新增 `AiRenderAdapter` 实现（协议名如 `comfyui`）：提交工作流 → 轮询/回调取图；`factory.SUPPORTED_PROTOCOLS` 扩展；`AiModelConfig` 协议枚举扩展（**涉及管理端模型配置界面与 API 契约**——OpenAPI/client/管理端下拉一并同步）；控制输入按能力矩阵声明消费（方案 F3 契约：role=structure/depth，strength 映射 ControlNet conditioning scale，三轮修订）；沿用密钥加密与出站 URL 校验。
 - 涉及：`integrations/ai_render/`（新适配器）、`factory.py`、`domains/ai_models/`、`packages/api-client`（再生成）、`apps/admin-web`（配置项）、测试。

@@ -1,7 +1,7 @@
 # 实施计划：OPT4-3 LiblibAI ultra 适配器接入（L4 托管硬约束产线化）
 
 - 日期：2026-07-07
-- 状态：计划待确认（确认后实施）
+- 状态：**已完成**（2026-07-07,T1~T6 全部落地,919 后端测试 + 72 admin 测试 + typecheck + openapi-drift 全绿;commit 2b531ed/8a26eaa/971df42/d19af55）。真机验证(签名/URL 可达性/真实出图)属部署侧,本地不可跑——留待运营用生产凭据 + 公网 storage 执行一次。
 - 前置：OPT4-0 决议已批准、OPT4-2 spike 判据达标（配方定稿见 [docs/eval/l4-hard-constraint-spike.md](../../eval/l4-hard-constraint-spike.md)）
 - 上级计划：[阶段四](2026-07-04-ai-render-optimization-stage4-plan.md) OPT4-3
 - 固化对象（spike 定稿配方）：`LiblibAI ultra + controlType=line + solid 控制图 + 可见开口摘要 prompt`，¥0.23/张、29~76s/张
