@@ -234,6 +234,40 @@ def test_query_model_version_raises_when_all_uris_fail(monkeypatch) -> None:
         spike.query_model_version(None, args, "v-x")
 
 
+def test_submit_retries_on_429_then_succeeds(monkeypatch) -> None:
+    from scripts import spike_l4_controlnet as spike
+
+    monkeypatch.setattr(spike.time, "sleep", lambda s: None)  # 不真等退避
+    attempts: list[int] = []
+
+    def fake_post_json(client, url, payload):
+        attempts.append(1)
+        if len(attempts) < 3:
+            raise RuntimeError("API code=429 msg=请求过多，请稍后重试")
+        return {"generateUuid": "uuid-ok"}
+
+    monkeypatch.setattr(spike, "_post_json", fake_post_json)
+    args = argparse.Namespace(api="ultra", access_key="ak", secret_key="sk", retries=3)
+    assert spike.submit(None, args, {}) == "uuid-ok"
+    assert len(attempts) == 3  # 2 次 429 + 1 次成功
+
+
+def test_submit_param_error_raises_immediately(monkeypatch) -> None:
+    from scripts import spike_l4_controlnet as spike
+
+    attempts: list[int] = []
+
+    def fake_post_json(client, url, payload):
+        attempts.append(1)
+        raise RuntimeError("API code=100000 msg=参数无效: controlnet.controlImage")
+
+    monkeypatch.setattr(spike, "_post_json", fake_post_json)
+    args = argparse.Namespace(api="ultra", access_key="ak", secret_key="sk", retries=3)
+    with pytest.raises(RuntimeError, match="参数无效"):
+        spike.submit(None, args, {})
+    assert len(attempts) == 1  # 参数错误不重试,不烧时间
+
+
 def test_probes_json_shape(tmp_path) -> None:
     # probes.json 结构约定:args 快照不含密钥(main 中排除),此处验证序列化形状
     payload = {"args": {"out": str(tmp_path)}, "probes": [{"label": "x"}]}

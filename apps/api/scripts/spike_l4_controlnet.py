@@ -256,13 +256,24 @@ def verify_uuids(client: Any, args: argparse.Namespace) -> None:
 
 def submit(client: Any, args: argparse.Namespace, payload: dict[str, Any]) -> str:
     uri = ULTRA_URI if getattr(args, "api", "webui") == "ultra" else TEXT2IMG_URI
-    data = _post_json(
-        client, signed_url(uri, args.access_key, args.secret_key), payload
-    )
-    generate_uuid = data.get("generateUuid")
-    if not generate_uuid:
-        raise RuntimeError(f"提交未返回 generateUuid: {data}")
-    return str(generate_uuid)
+    retries = int(getattr(args, "retries", 3))
+    last: Exception | None = None
+    for attempt in range(retries + 1):
+        try:
+            data = _post_json(
+                client, signed_url(uri, args.access_key, args.secret_key), payload
+            )
+            generate_uuid = data.get("generateUuid")
+            if not generate_uuid:
+                raise RuntimeError(f"提交未返回 generateUuid: {data}")
+            return str(generate_uuid)
+        except RuntimeError as error:
+            # 试用配额 QPS 低,429 退避重跑;参数类错误(code=100000 等)立即抛出
+            if "429" not in str(error) or attempt >= retries:
+                raise
+            last = error
+            time.sleep(10.0 * (2**attempt))
+    raise last  # pragma: no cover — 防御性,循环内必 return/raise
 
 
 def poll(client: Any, args: argparse.Namespace, generate_uuid: str) -> dict[str, Any]:
@@ -390,6 +401,8 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--poll-interval", type=float, default=5.0)
     parser.add_argument("--timeout", type=float, default=300.0)
+    parser.add_argument("--sleep", type=float, default=6.0, help="每次提交前 pace 秒(防 429)")
+    parser.add_argument("--retries", type=int, default=3, help="429 退避重试次数")
     parser.add_argument("--b64-raw", action="store_true",
                         help="sourceImage 用裸 base64(默认 data-uri)")
     parser.add_argument("--url-map", default="",
@@ -427,6 +440,8 @@ def main() -> None:
         for alias, room_id in scenes:
             for weight in weights:
                 label = f"{alias}:{room_id} w={weight}"
+                if args.sleep > 0:
+                    time.sleep(args.sleep)
                 try:
                     probe = run_scene(client, args, out, alias, room_id, weight, url_map)
                     status = probe["generate_status"]
