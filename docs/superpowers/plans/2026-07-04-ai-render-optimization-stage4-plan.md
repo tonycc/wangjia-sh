@@ -2,7 +2,7 @@
 
 - 日期：2026-07-04
 - 修订：2026-07-05 —— 二轮复核：触发条件拆为能力评审（唯一启动闸门）与部署评审（选型）；经济门槛不再拦截启动，只决定托管 vs 自托管；三轮复核：OPT4-3 控制输入按能力矩阵（role/strength）接入
-- 状态：进行中——OPT4-0 决议已批准（2026-07-07，go + 托管硬约束服务，见[决议](../../eval/decisions/2026-07-07-opt4-0-l4-trigger-review.md)）；OPT4-1 跳过（托管分支），OPT4-2 进行中
+- 状态：进行中——OPT4-0 已批准（go + 托管，见[决议](../../eval/decisions/2026-07-07-opt4-0-l4-trigger-review.md)）；OPT4-1 跳过（托管分支）；OPT4-2 **已完成**（spike 判据达标,配方定稿）；下一步 OPT4-3 适配器接入
 - 依据方案：[AI 效果图渲染链路架构与流程优化](../specs/2026-07-04-ai-render-optimization-plan.md) §6
 - 目标态参考：[全局实现方案蓝图](../specs/2026-07-04-ai-render-full-solution-blueprint.md) §6（L4）、§9 成本模型、§10 技术选型
 - 里程碑：M4——以 M2/M3 评测数据完成 go/no-go 决策；若 go，L4 后端灰度上线
@@ -34,7 +34,7 @@
 
 ### OPT4-2 ComfyUI 工作流固化
 
-- 状态: 进行中（2026-07-07 起，按托管分支收窄为：候选核验 + 工作流定义 + 小规模能力 spike）
+- 状态: **已完成**（2026-07-07,托管分支收窄形态:候选核验(百炼✗写实与硬控制不可兼得/LiblibAI✓/混元备选)+ 工作流定义 + 四轮能力 spike **判据达标**——客厅正对门试金石 3/3、5开口 4/5、伪影零。配方:LiblibAI ultra + controlType=line + solid 控制图(消隐墙线+门实心黑+窗描边)+ 可见开口摘要 prompt,¥0.23/张。全程记录见 [docs/eval/l4-hard-constraint-spike.md](../../eval/l4-hard-constraint-spike.md),spike 脚本 apps/api/scripts/spike_l4_controlnet.py）
 - 目标：固化生成工作流——SDXL 或 Flux 基座 + depth ControlNet（消费阶段二 OPT2-4 深度图）+ 语义图辅助条件 + 室内 LoRA + 放大节点；工作流 JSON 版本化入库；参数确定性（固定种子可复现）；输入输出与现有 `AiRenderRequest`/`AiRenderResult` 对齐。
 - 涉及：新目录（如 `infra/comfyui/` 工作流 JSON 与说明）、`docs/runbooks/`。
 
