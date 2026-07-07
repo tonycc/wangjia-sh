@@ -19,7 +19,7 @@
 |------|--------------------------|---------|------|--------|------|
 | 阿里百炼 涂鸦作画 `wanx-sketch-to-image-lite` | ✓ `sketch_weight` 0-10 可调 | ✗ **仅 768×768** | 0.06元/张 | 国内 | ❌ **不合格**（见下核验） |
 | 腾讯混元 图像生成（lineart/depth，蓝图 §10 备选） | 待核验 | 待核验 | 待核验 | 国内 | 待填 |
-| LiblibAI 开放平台（SD/Flux + 全套 ControlNet） | 待核验 | 待核验 | 待核验 | 国内 | 待填 |
+| LiblibAI 开放平台（SD/Flux + 全套 ControlNet） | ✓ 全系可调（见 2026-07-07 核验） | ✓ width/height 自由 + hiResFix 放大 | ¥10/1000 积分，单张 pointsCost 响应回报 | 国内 | ✅ **合格，spike 首选** |
 | 海外通道（fal.ai / Replicate / Stability） | 待核验 | 待核验 | 待核验 | 出境评估后置 | 非首选 |
 
 > **2026-07-07 联网核验（百炼）**：涂鸦作画 `wanx-sketch-to-image-lite` 方向对（有
@@ -29,7 +29,27 @@
 > 而百炼的写实图像能力（wan 系列，**含三臂 AB 在用的 `wan2.7-image-pro`**）是软约束参考
 > （edit 模式已实测 +0.06 不够）。**结论：百炼里"写实"与"硬结构控制+可调强度"分属不同模型、
 > 不可兼得，这条低接入成本落地路对写实室内走不通。** 转 LiblibAI 验硬约束上限（决议预案）。
-> 混元 / LiblibAI 接入规格待续查。
+> 混元接入规格待续查（战略备选，spike 不阻塞）。
+
+### 1.1 LiblibAI 接入规格（2026-07-07 联网核验，✅ 全部标准通过）
+
+- **Base URL**：`https://openapi.liblibai.cloud`；**异步任务**：提交端点 → `/api/generate/webui/status`
+  轮询（状态机 1 等待/2 执行/3 已生图/4 审核/5 成功/6 失败/10 过期）。
+- **鉴权**：AccessKey/SecretKey；签名 = HMAC-SHA1(`uri&timestamp&nonce`) → base64，
+  经 query 参数 `AccessKey/Signature/Timestamp/SignatureNonce` 传递（AK/SK 从开放平台申请）。
+- **端点分层**：`/api/generate/webui/text2img`（进阶模式，自定义模型全参数——**spike 用这个**）；
+  `…/text2img/classic`（经典 XL 简参）；`…/text2img/ultra`（旗舰 F.1/Flux——画质升级备选，正合 2.0 节
+  "Flux 备选"位）。进阶模板 UUID：`Classic15AndXLTextToImage=e10adc3949ba59abbe56e057f20f883e`。
+- **ControlNet**：`generateParams.controlNet[]` 最多 **4 单元**，字段
+  `sourceImage / model / controlWeight / unitOrder`——`controlWeight` 即 conditioning scale
+  （映射我方 `strength`），多单元支持 lineart+depth 叠加（正合 2.0 节演进路径）。
+- **预处理器枚举含 `None=0`**——2.0 节"必避的坑"有官方开关：**直喂我方矢量线稿，不二次提边**。
+  类型全：`LineartStandard=32 / MLSD=8 / Canny=1 / Depth 系(Midas/Leres/Zoe/DepthAnything)`。
+- **底座与 LoRA**：`checkPointId`（底模 UUID）+ `additionalNetwork[]`（LoRA）——SDXL 写实室内底模
+  与室内 LoRA 在平台模型库选定（**spike 前置动作，需登录账号挑 UUID**）。
+- **尺寸**：`width/height` 自由设置（XL 甜点 1024~1280，满足 ≥1280）+ `hiResFixInfo`/upscaler 放大 2K。
+- **计费**：¥10/1000 积分，注册送 500 试用积分（7 天）；**每任务响应回 `pointsCost` 与
+  `accountBalance`**——单张成本首跑即实测，直接填 RenderAttempt 的 unit_price 快照口径。
 
 ## 二、工作流规格（与现有契约对齐）
 
