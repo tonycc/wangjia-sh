@@ -124,6 +124,7 @@ def build_payload(
     preprocessor: int = 0,
     lora: str | None = None,
     lora_weight: float = 0.8,
+    control_end_step: float = 1.0,
 ) -> dict[str, Any]:
     """进阶模式 text2img 请求体(字段名与 LiblibAI schema 对齐)。"""
     generate_params: dict[str, Any] = {
@@ -151,7 +152,8 @@ def build_payload(
                 "model": control_model,
                 "controlWeight": control_weight,
                 "startingControlStep": 0.0,
-                "endingControlStep": 1.0,
+                # <1.0 = 收尾阶段释放控制:对付"控制线被具象化"(spike 首轮失败模式)
+                "endingControlStep": control_end_step,
                 "pixelPerfect": 0,
                 "controlMode": control_mode,
                 "resizeMode": 0,
@@ -343,6 +345,7 @@ def run_scene(
             preprocessor=args.preprocessor,
             lora=args.lora or None,
             lora_weight=args.lora_weight,
+            control_end_step=args.control_end_step,
         )
     started = time.perf_counter()
     generate_uuid = submit(client, args, payload)
@@ -393,6 +396,8 @@ def main() -> None:
     parser.add_argument("--control-mode", type=int, default=2,
                         help="0 均衡/1 prompt 优先/2 ControlNet 优先(默认,测上限)")
     parser.add_argument("--preprocessor", type=int, default=0, help="0=None 直喂线稿(默认)")
+    parser.add_argument("--control-end-step", type=float, default=1.0,
+                        help="webui:控制释放点(<1.0 抑制控制线具象化,建议 0.8)")
     parser.add_argument("--width", type=int, default=1280)
     parser.add_argument("--height", type=int, default=1280)
     parser.add_argument("--steps", type=int, default=30)

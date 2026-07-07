@@ -117,7 +117,7 @@ def test_run_scene_with_mocked_http(tmp_path, monkeypatch) -> None:
         api="webui", access_key="ak", secret_key="sk", template="tpl", checkpoint="ckpt",
         control_model="cn", lora="", lora_weight=0.8, width=320, height=320,
         seed=42, steps=20, cfg=7.0, sampler=15, control_mode=2, preprocessor=0,
-        poll_interval=0.0, timeout=5.0, b64_raw=False,
+        control_end_step=1.0, poll_interval=0.0, timeout=5.0, b64_raw=False,
     )
     probe = run_scene(
         None, args, tmp_path, "cache-l-3r-01", "22", 1.0, url_map={}
@@ -145,7 +145,7 @@ def test_run_scene_prefers_url_map(tmp_path, monkeypatch) -> None:
         api="webui", access_key="ak", secret_key="sk", template="tpl", checkpoint="ckpt",
         control_model="cn", lora="", lora_weight=0.8, width=320, height=320,
         seed=42, steps=20, cfg=7.0, sampler=15, control_mode=2, preprocessor=0,
-        poll_interval=0.0, timeout=5.0, b64_raw=False,
+        control_end_step=1.0, poll_interval=0.0, timeout=5.0, b64_raw=False,
     )
     probe = run_scene(
         None, args, tmp_path, "cache-l-3r-01", "22", 0.8,
