@@ -171,6 +171,16 @@ uv run python scripts/spike_l4_controlnet.py --out runs/l4-spike-webui --api web
 
 **下一步 = 路径②**（webui 全参,见上表）：验证降档强度能否既保方位又消伪影。
 
+**2026-07-07 追记：路径②原形态不可行,改道 ②′。** ControlNet Union SDXL 1.0 平台同样提示
+"模型未发布"——MistoLine + Union 连折两个,判定为**平台第三方 ControlNet checkpoint 在线生图
+生态整体不可用**（非个例;对 OPT4-3 的含义:适配器按 ultra 形态接入,不做第三方 ControlNet
+选型）。改道 **②′ = 留在 ultra,净化控制信号**:首轮具象化的"金框/黑线"元凶主要是生产线框图
+里被墙挡住的**隐藏线**(全边线直出,无遮挡剔除)。新增 `--control-style clean` = 复用语义
+光栅化的 z-buffer 管线,面片全涂白、只留 z-test 描边(隐藏线剔除)+ 描边加粗——建筑消隐线图。
+流程:`--controls-only --control-style clean` 出净化控制图(0 积分)→ 上图床 → 更新
+url-map → ultra 实跑 3 张,对照首轮看具象化是否消退、方位是否保持。若 ②′ 仍有残留伪影,
+再叠 prompt 负面词;强度旋钮的工程化(conditioning scale)留给 OPT4-3 按 ultra 实际能力谈。
+
 读现有渲染链路代码得到三条硬结论，直接框定 OPT4-3 范围（联网候选报价核验另计）：
 
 1. **L4 必然是新适配器/新协议，不是现有 `ali_multimodal` 的参数微调。**

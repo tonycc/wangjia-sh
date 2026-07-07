@@ -193,21 +193,71 @@ def room_prompt(room_type: str | None, room_name: str | None) -> str:
     return PROMPT_TEMPLATE.format(label=label)
 
 
-def render_control(alias: str, room_id: str, width: int, height: int) -> tuple[bytes, str]:
-    """锚点场景 lineart 控制图(与三臂 AB 同代码路径);返回 (png, prompt)。"""
-    from app.domains.rendering.perspective import render_room_wireframe
-
+def _target_room(alias: str, room_id: str):
     fixture = load_fixture(FIXTURES_DIR / f"{alias}.json")
     model = fixture_to_spatial_model(fixture)
     room = next((r for r in model.rooms if str(r.id) == str(room_id)), None)
     if room is None:
         raise SystemExit(f"{alias} 中找不到 room_id={room_id}")
+    return model, room
+
+
+def render_control(alias: str, room_id: str, width: int, height: int) -> tuple[bytes, str]:
+    """锚点场景 lineart 控制图(与三臂 AB 同代码路径);返回 (png, prompt)。"""
+    from app.domains.rendering.perspective import render_room_wireframe
+
+    model, room = _target_room(alias, room_id)
     png = render_room_wireframe(
         model, room.room_type or room.name, width, height, room_id=room.id
     )
     if png is None:
         raise SystemExit(f"{alias}:{room_id} 控制图渲染失败")
     return png, room_prompt(room.room_type, room.name)
+
+
+def _dilate_black(canvas: Any, radius: int = 1) -> None:
+    """黑色描边加粗(1px z-test 描边太细,线控读不稳)。"""
+    width, height, pixels = canvas.width, canvas.height, canvas.pixels
+    black: list[tuple[int, int]] = []
+    for y in range(height):
+        row = y * width
+        for x in range(width):
+            index = (row + x) * 3
+            if pixels[index] == 0 and pixels[index + 1] == 0 and pixels[index + 2] == 0:
+                black.append((x, y))
+    for x, y in black:
+        for dy in range(-radius, radius + 1):
+            for dx in range(-radius, radius + 1):
+                nx, ny = x + dx, y + dy
+                if 0 <= nx < width and 0 <= ny < height:
+                    canvas.set_pixel(nx, ny, (0, 0, 0))
+
+
+def render_control_clean(alias: str, room_id: str, width: int, height: int) -> tuple[bytes, str]:
+    """消隐净化线框:面片全涂白占 z-buffer,只留 z-test 描边(隐藏线剔除)再加粗。
+
+    spike 首轮失败模式 = 控制线具象化(金框/黑线雕塑),元凶主要是生产线框图里
+    "被墙挡住本不该看见"的隐藏线。复用语义光栅化的遮挡管线:白面片 + 黑描边
+    = 建筑消隐线图。spike 专用(临时改调色板),量产化留给 OPT4-3。
+    """
+    from app.domains.rendering import semantic_map as sm
+
+    model, room = _target_room(alias, room_id)
+    original = dict(sm.PALETTE)
+    try:
+        for key in ("floor", "ceiling", "wall", "door", "window"):
+            sm.PALETTE[key] = (255, 255, 255)
+        sm.PALETTE["outline"] = (0, 0, 0)
+        canvas = sm.build_semantic_canvas(
+            model, room.room_type or room.name, width, height, room_id=room.id
+        )
+    finally:
+        sm.PALETTE.clear()
+        sm.PALETTE.update(original)
+    if canvas is None:
+        raise SystemExit(f"{alias}:{room_id} 消隐控制图渲染失败")
+    _dilate_black(canvas, radius=1)
+    return canvas.to_png(), room_prompt(room.room_type, room.name)
 
 
 def _post_json(client: Any, url: str, payload: dict[str, Any]) -> dict[str, Any]:
@@ -301,6 +351,20 @@ def download_image(client: Any, url: str) -> bytes:
     return response.content
 
 
+def control_filename(args: argparse.Namespace, alias: str, room_id: str) -> str:
+    style = getattr(args, "control_style", "lineart")
+    suffix = "-clean" if style == "clean" else ""
+    return f"{alias}-r{room_id}-control{suffix}.png"
+
+
+def render_scene_control(
+    args: argparse.Namespace, alias: str, room_id: str
+) -> tuple[bytes, str]:
+    if getattr(args, "control_style", "lineart") == "clean":
+        return render_control_clean(alias, room_id, args.width, args.height)
+    return render_control(alias, room_id, args.width, args.height)
+
+
 def run_scene(
     client: Any,
     args: argparse.Namespace,
@@ -312,8 +376,8 @@ def run_scene(
 ) -> dict[str, Any]:
     key = f"{alias}:{room_id}"
     label = f"{alias}-r{room_id}-w{weight}"
-    control_png, prompt = render_control(alias, room_id, args.width, args.height)
-    (out / f"{alias}-r{room_id}-control.png").write_bytes(control_png)
+    control_png, prompt = render_scene_control(args, alias, room_id)
+    (out / control_filename(args, alias, room_id)).write_bytes(control_png)
     if key in url_map:
         source_image = url_map[key]
     else:
@@ -385,6 +449,10 @@ def main() -> None:
                         help="ultra=星流内置控制(免UUID,spike 首选);webui=进阶模式(可调强度)")
     parser.add_argument("--control-type", default="line",
                         help="ultra 内置控制类型(line=线稿轮廓/depth/pose)")
+    parser.add_argument("--control-style", choices=["lineart", "clean"], default="lineart",
+                        help="控制图风格:lineart=生产线框(全边线);clean=消隐净化(z-test 描边)")
+    parser.add_argument("--controls-only", action="store_true",
+                        help="只渲染控制图后退出(供上图床;不调 API 不耗积分)")
     parser.add_argument("--ultra-template", default=DEFAULT_ULTRA_TEMPLATE)
     parser.add_argument("--checkpoint", default="", help="webui:SDXL 写实底模 UUID")
     parser.add_argument("--control-model", default="", help="webui:ControlNet 模型 UUID")
@@ -424,6 +492,16 @@ def main() -> None:
             verify_uuids(client, args)
         finally:
             client.close()
+        return
+    if args.controls_only:
+        out = Path(args.out)
+        out.mkdir(parents=True, exist_ok=True)
+        for alias, room_id in parse_scene_specs(args.scenes):
+            png, _ = render_scene_control(args, alias, room_id)
+            name = control_filename(args, alias, room_id)
+            (out / name).write_bytes(png)
+            print(f"[l4-spike] 控制图 -> {out / name}")
+        print("[l4-spike] 上图床后把直链写入 url-map(键=alias:room_id),再去掉 --controls-only 实跑")
         return
     if args.api == "webui" and not (args.checkpoint and args.control_model):
         parser.error("webui 模式需 --checkpoint 与 --control-model(或先用 --verify-only)")

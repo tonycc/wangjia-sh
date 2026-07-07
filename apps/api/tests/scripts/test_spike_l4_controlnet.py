@@ -268,6 +268,43 @@ def test_submit_param_error_raises_immediately(monkeypatch) -> None:
     assert len(attempts) == 1  # 参数错误不重试,不烧时间
 
 
+def test_render_control_clean_restores_palette_and_differs() -> None:
+    from app.domains.rendering import semantic_map as sm
+    from scripts.spike_l4_controlnet import render_control, render_control_clean
+
+    before = dict(sm.PALETTE)
+    clean_png, prompt = render_control_clean("cache-l-3r-01", "22", 256, 256)
+    assert sm.PALETTE == before  # 临时改色板必须恢复
+    assert clean_png.startswith(b"\x89PNG") and prompt
+    plain_png, _ = render_control("cache-l-3r-01", "22", 256, 256)
+    assert clean_png != plain_png  # 消隐图与全边线图不同(隐藏线被剔除)
+
+
+def test_dilate_black_grows_stroke() -> None:
+    from app.domains.rendering.control_maps import RasterCanvas
+    from scripts.spike_l4_controlnet import _dilate_black
+
+    canvas = RasterCanvas(5, 5, (255, 255, 255))
+    canvas.set_pixel(2, 2, (0, 0, 0))
+    _dilate_black(canvas, radius=1)
+    # 3×3 邻域全黑
+    for y in range(1, 4):
+        for x in range(1, 4):
+            index = (y * 5 + x) * 3
+            assert canvas.pixels[index] == 0
+    # 角落仍白
+    assert canvas.pixels[0] == 255
+
+
+def test_control_filename_by_style() -> None:
+    from scripts.spike_l4_controlnet import control_filename
+
+    plain = argparse.Namespace(control_style="lineart")
+    clean = argparse.Namespace(control_style="clean")
+    assert control_filename(plain, "a", "1") == "a-r1-control.png"
+    assert control_filename(clean, "a", "1") == "a-r1-control-clean.png"
+
+
 def test_probes_json_shape(tmp_path) -> None:
     # probes.json 结构约定:args 快照不含密钥(main 中排除),此处验证序列化形状
     payload = {"args": {"out": str(tmp_path)}, "probes": [{"label": "x"}]}
