@@ -32,6 +32,8 @@ FIXTURES_DIR = Path(__file__).resolve().parents[1] / "eval" / "fixtures"
 BASE_URL = "https://openapi.liblibai.cloud"
 TEXT2IMG_URI = "/api/generate/webui/text2img"
 STATUS_URI = "/api/generate/webui/status"
+# 查模型版本信息(0 积分):路径存在两种流传写法,依次探测
+MODEL_VERSION_URIS = ("/api/model/version/get", "/api/model/version")
 # 经典 1.5/XL 进阶模式模板(全参数,含 controlNet)
 DEFAULT_TEMPLATE = "e10adc3949ba59abbe56e057f20f883e"
 # 锚点场景:三臂 AB 的已知失败点(客厅正对门曾被画成窗 = 方位钳制试金石)
@@ -192,6 +194,40 @@ def _post_json(client: Any, url: str, payload: dict[str, Any]) -> dict[str, Any]
     return data.get("data") or {}
 
 
+def query_model_version(client: Any, args: argparse.Namespace, version_uuid: str) -> dict[str, Any]:
+    """按 versionUuid 查模型版本信息(名称/baseAlgo/商用授权),不消耗积分。"""
+    last: Exception | None = None
+    for uri in MODEL_VERSION_URIS:
+        try:
+            return _post_json(
+                client,
+                signed_url(uri, args.access_key, args.secret_key),
+                {"versionUuid": version_uuid},
+            )
+        except Exception as error:  # noqa: BLE001 — 路径探测,记录后试下一个
+            last = error
+    raise RuntimeError(f"查询模型版本失败({version_uuid}): {last}")
+
+
+def verify_uuids(client: Any, args: argparse.Namespace) -> None:
+    """--verify-only:逐个核验 UUID(底模/LoRA 可查;ControlNet 模型若不在此接口范围,
+    以首次提交的报错为准)。"""
+    targets = [
+        ("checkpoint", args.checkpoint),
+        ("control-model", args.control_model),
+        ("lora", args.lora),
+    ]
+    for label, version_uuid in targets:
+        if not version_uuid:
+            continue
+        try:
+            data = query_model_version(client, args, version_uuid)
+            print(f"[l4-spike] {label} {version_uuid}: "
+                  f"{json.dumps(data, ensure_ascii=False)}")
+        except RuntimeError as error:
+            print(f"[l4-spike] {label} {version_uuid}: 查询失败 — {error}")
+
+
 def submit(client: Any, args: argparse.Namespace, payload: dict[str, Any]) -> str:
     data = _post_json(
         client, signed_url(TEXT2IMG_URI, args.access_key, args.secret_key), payload
@@ -289,11 +325,13 @@ def run_scene(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="L4 hosted ControlNet capability spike")
-    parser.add_argument("--out", required=True)
+    parser.add_argument("--out", default="runs/l4-spike")
     parser.add_argument("--access-key", required=True)
     parser.add_argument("--secret-key", required=True)
-    parser.add_argument("--checkpoint", required=True, help="SDXL 写实底模 UUID(平台模型库)")
-    parser.add_argument("--control-model", required=True, help="lineart ControlNet 模型 UUID")
+    parser.add_argument("--verify-only", action="store_true",
+                        help="只核验 UUID(0 积分,查模型版本信息后退出)")
+    parser.add_argument("--checkpoint", default="", help="SDXL 写实底模 UUID(平台模型库)")
+    parser.add_argument("--control-model", default="", help="lineart ControlNet 模型 UUID")
     parser.add_argument("--lora", default="", help="室内 LoRA UUID(可选)")
     parser.add_argument("--lora-weight", type=float, default=0.8)
     parser.add_argument("--template", default=DEFAULT_TEMPLATE)
@@ -317,6 +355,16 @@ def main() -> None:
     args = parser.parse_args()
 
     import httpx
+
+    if args.verify_only:
+        client = httpx.Client(timeout=30.0)
+        try:
+            verify_uuids(client, args)
+        finally:
+            client.close()
+        return
+    if not (args.checkpoint and args.control_model):
+        parser.error("生成模式需 --checkpoint 与 --control-model(或先用 --verify-only)")
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)

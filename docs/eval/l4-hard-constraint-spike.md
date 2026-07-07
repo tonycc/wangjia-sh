@@ -47,6 +47,24 @@
   类型全：`LineartStandard=32 / MLSD=8 / Canny=1 / Depth 系(Midas/Leres/Zoe/DepthAnything)`。
 - **底座与 LoRA**：`checkPointId`（底模 UUID）+ `additionalNetwork[]`（LoRA）——SDXL 写实室内底模
   与室内 LoRA 在平台模型库选定（**spike 前置动作，需登录账号挑 UUID**）。
+
+### 1.2 模型 UUID 选型（2026-07-07，公开渠道核定；首跑前务必 `--verify-only` 复核）
+
+| 部件 | 选定 | versionUuid | 依据与状态 |
+|------|------|-------------|-----------|
+| 底模（checkPointId） | **XL ArchiVision**（现代建筑渲染/室内设计/空间设计,XL Checkpoint） | `3f69530a66a74d6f82405d9fe31c0b37` | 建筑室内渲染专用 XL 写实底模,与 spike 目标完全对口;UUID 取自搜索索引 URL,**待 --verify-only 复核** |
+| ControlNet | **MistoLine**（TheMisto_AI,SDXL 线稿 ControlNet,任意线稿高精度条件化,短边>1024） | **待取**：打开模型页 `liblib.art/modelinfo/d1d7104c109948aead3d7c7b29e13aaf`,版本下拉(rank256/fp16 任一,建议 rank256)对应 URL `versionUuid=` 参数即是 | 模型页/GitHub 双确认为 SDXL 线稿控制事实标准;版本 UUID 未被搜索索引,需登录页面点取(10 秒) |
+| LoRA（可选,首跑不加） | **Hyper-RAY XL** 建筑室内外设计风格 LoRA | `f22e482fb76a4fed9465453c34ea1b82` | XL 建筑室内外风格;首跑保持单变量不加,硬约束验证通过后再叠 |
+
+零成本复核（查模型版本信息接口,不耗积分;ControlNet 类若不在该接口范围,以首次提交报错为准）：
+
+```sh
+uv run python scripts/spike_l4_controlnet.py --verify-only \
+    --access-key <AK> --secret-key <SK> \
+    --checkpoint 3f69530a66a74d6f82405d9fe31c0b37 \
+    --control-model <MistoLine-versionUuid> \
+    --lora f22e482fb76a4fed9465453c34ea1b82
+```
 - **尺寸**：`width/height` 自由设置（XL 甜点 1024~1280，满足 ≥1280）+ `hiResFixInfo`/upscaler 放大 2K。
 - **计费**：¥10/1000 积分，注册送 500 试用积分（7 天）；**每任务响应回 `pointsCost` 与
   `accountBalance`**——单张成本首跑即实测，直接填 RenderAttempt 的 unit_price 快照口径。

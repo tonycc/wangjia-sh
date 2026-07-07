@@ -165,6 +165,37 @@ def test_poll_times_out(monkeypatch) -> None:
         spike.poll(None, args, "uuid-x")
 
 
+def test_query_model_version_falls_back_between_uris(monkeypatch) -> None:
+    from scripts import spike_l4_controlnet as spike
+
+    seen: list[str] = []
+
+    def fake_post_json(client, url, payload):
+        seen.append(url)
+        if spike.MODEL_VERSION_URIS[0] in url:
+            raise RuntimeError("HTTP 404")  # 第一条路径不存在 → 落到第二条
+        assert payload == {"versionUuid": "v-1"}
+        return {"model_name": "XL ArchiVision", "baseAlgo": "SDXL"}
+
+    monkeypatch.setattr(spike, "_post_json", fake_post_json)
+    args = argparse.Namespace(access_key="ak", secret_key="sk")
+    data = spike.query_model_version(None, args, "v-1")
+    assert data["baseAlgo"] == "SDXL"
+    assert len(seen) == 2
+
+
+def test_query_model_version_raises_when_all_uris_fail(monkeypatch) -> None:
+    from scripts import spike_l4_controlnet as spike
+
+    def fake_post_json(client, url, payload):
+        raise RuntimeError("HTTP 404")
+
+    monkeypatch.setattr(spike, "_post_json", fake_post_json)
+    args = argparse.Namespace(access_key="ak", secret_key="sk")
+    with pytest.raises(RuntimeError, match="查询模型版本失败"):
+        spike.query_model_version(None, args, "v-x")
+
+
 def test_probes_json_shape(tmp_path) -> None:
     # probes.json 结构约定:args 快照不含密钥(main 中排除),此处验证序列化形状
     payload = {"args": {"out": str(tmp_path)}, "probes": [{"label": "x"}]}
