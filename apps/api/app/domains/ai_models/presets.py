@@ -34,6 +34,19 @@ _PRESETS = (
         },
     ),
     AiModelPreset(
+        code="liblib",
+        name="LiblibAI 星流(L4 硬约束)",
+        protocol="liblib_ultra",
+        endpoint="https://openapi.liblibai.cloud",
+        endpoint_mode="base_url",
+        default_model_id="star-3-ultra",
+        parameters={
+            "image_size": "1280x1280",
+            "control_type": "line",
+            "timeout_seconds": 300,
+        },
+    ),
+    AiModelPreset(
         code="custom",
         name="自定义配置",
         protocol=None,

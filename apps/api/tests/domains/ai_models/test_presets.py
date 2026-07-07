@@ -52,7 +52,20 @@ def valid_response_payload() -> dict[str, object]:
 def test_presets_expose_confirmed_configuration() -> None:
     presets = {item.code: item for item in get_model_presets()}
 
-    assert list(presets) == ["wanxiang", "bailian_token_plan", "openai", "custom"]
+    assert list(presets) == ["wanxiang", "bailian_token_plan", "openai", "liblib", "custom"]
+    assert presets["liblib"].model_dump() == {
+        "code": "liblib",
+        "name": "LiblibAI 星流(L4 硬约束)",
+        "protocol": "liblib_ultra",
+        "endpoint": "https://openapi.liblibai.cloud",
+        "endpoint_mode": "base_url",
+        "default_model_id": "star-3-ultra",
+        "parameters": {
+            "image_size": "1280x1280",
+            "control_type": "line",
+            "timeout_seconds": 300,
+        },
+    }
     assert presets["wanxiang"].model_dump() == {
         "code": "wanxiang",
         "name": "通义万相",

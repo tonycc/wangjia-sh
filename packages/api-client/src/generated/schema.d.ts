@@ -380,6 +380,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/consumer-logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Logout */
+        post: operations["logout_api_v1_auth_consumer_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/dev-login": {
         parameters: {
             query?: never;
@@ -1399,6 +1416,8 @@ export interface components {
             render_job_expire_after_minutes: number;
             /** Render Job Expiry Check Interval Seconds */
             render_job_expiry_check_interval_seconds: number;
+            /** Render Control Map Style */
+            render_control_map_style: string;
             /** Customized Fields */
             customized_fields: string[];
         };
@@ -1423,12 +1442,12 @@ export interface components {
              * Provider Preset
              * @enum {string}
              */
-            provider_preset: "wanxiang" | "bailian_token_plan" | "openai" | "custom";
+            provider_preset: "wanxiang" | "bailian_token_plan" | "openai" | "custom" | "liblib";
             /**
              * Protocol
              * @enum {string}
              */
-            protocol: "ali_multimodal" | "openai_images";
+            protocol: "ali_multimodal" | "openai_images" | "liblib_ultra";
             /**
              * Endpoint Mode
              * @enum {string}
@@ -1452,7 +1471,7 @@ export interface components {
             /** Name */
             name: string;
             /** Protocol */
-            protocol: ("ali_multimodal" | "openai_images") | null;
+            protocol: ("ali_multimodal" | "openai_images" | "liblib_ultra") | null;
             /** Endpoint */
             endpoint: string | null;
             /**
@@ -1479,7 +1498,7 @@ export interface components {
              * Protocol
              * @enum {string}
              */
-            protocol: "ali_multimodal" | "openai_images";
+            protocol: "ali_multimodal" | "openai_images" | "liblib_ultra";
             /**
              * Endpoint Mode
              * @enum {string}
@@ -1528,7 +1547,7 @@ export interface components {
             /** Provider Preset */
             provider_preset?: string | null;
             /** Protocol */
-            protocol?: ("ali_multimodal" | "openai_images") | null;
+            protocol?: ("ali_multimodal" | "openai_images" | "liblib_ultra") | null;
             /** Endpoint Mode */
             endpoint_mode?: ("base_url" | "full_url") | null;
             /** Endpoint */
@@ -2504,6 +2523,11 @@ export interface components {
             height: number;
             /** Provider Request Id */
             provider_request_id?: string | null;
+            /**
+             * Status
+             * @default selected
+             */
+            status: string;
         };
         /** RenderJob */
         RenderJob: {
@@ -2912,7 +2936,7 @@ export interface components {
         /** UpdateAdminKujialeConfigRequest */
         UpdateAdminKujialeConfigRequest: {
             /** Kujiale Mode */
-            kujiale_mode?: string | null;
+            kujiale_mode?: ("mock" | "real") | null;
             /** App Key */
             app_key?: string | null;
             /** App Secret */
@@ -2929,6 +2953,8 @@ export interface components {
             render_job_expire_after_minutes?: number | null;
             /** Render Job Expiry Check Interval Seconds */
             render_job_expiry_check_interval_seconds?: number | null;
+            /** Render Control Map Style */
+            render_control_map_style?: ("lineart" | "semantic" | "solid") | null;
         };
         /** UpdateAdminWechatConfigRequest */
         UpdateAdminWechatConfigRequest: {
@@ -3801,6 +3827,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CurrentUser"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    logout_api_v1_auth_consumer_logout_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

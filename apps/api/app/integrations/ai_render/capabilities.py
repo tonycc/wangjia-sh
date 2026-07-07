@@ -25,6 +25,11 @@ CAPABILITIES: dict[str, ProtocolCapabilities] = {
     "ali_multimodal": ProtocolCapabilities(
         roles=CONTROL_MAP_ROLES, supports_edit=True, max_control_images=1
     ),
+    # L4 托管硬约束(OPT4-3):内置线稿控制(controlType=line),solid 控制图归 lineart role;
+    # ultra 简参无编辑模式,单控制图
+    "liblib_ultra": ProtocolCapabilities(
+        roles=frozenset({"lineart"}), supports_edit=False, max_control_images=1
+    ),
 }
 
 

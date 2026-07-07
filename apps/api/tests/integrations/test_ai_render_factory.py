@@ -15,6 +15,7 @@ from app.integrations.ai_render.factory import (
     build_ai_renderer_from_model,
     resolve_generation_url,
 )
+from app.integrations.ai_render.liblib_ultra import LiblibUltraRenderAdapter
 from app.integrations.ai_render.openai_images import OpenAIImagesRenderAdapter
 
 
@@ -158,6 +159,38 @@ def test_factory_builds_unified_ali_adapter_for_wanxiang_model(
 
     assert isinstance(renderer, AliMultimodalRenderAdapter)
     assert renderer.endpoint_url == f"https://dashscope.example{ALI_GENERATION_PATH}"
+
+
+def test_factory_builds_liblib_ultra_adapter(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(secret_crypto, "decrypt", lambda value: "AK123:SK456")
+
+    renderer = build_ai_renderer_from_model(
+        _entity(
+            protocol="liblib_ultra",
+            provider_preset="liblib",
+            endpoint="https://openapi.liblibai.cloud",
+            model_id="star-3-ultra",
+            parameters_json={
+                "image_size": "1280x1280", "control_type": "line",
+                "ultra_template": "tpl-x", "poll_interval_seconds": 3.0,
+            },
+        )
+    )
+
+    assert isinstance(renderer, LiblibUltraRenderAdapter)
+    assert renderer.access_key == "AK123" and renderer.secret_key == "SK456"
+    assert renderer.base_url == "https://openapi.liblibai.cloud"
+    assert (renderer.width, renderer.height) == (1280, 1280)
+    assert renderer.ultra_template == "tpl-x"
+    renderer.close()
+
+
+def test_factory_liblib_base_url_not_path_appended() -> None:
+    # liblib:base_url 直传,不拼 generation path(适配器内部管 ULTRA/STATUS 路径)
+    assert (
+        resolve_generation_url("liblib_ultra", "base_url", "https://openapi.liblibai.cloud/")
+        == "https://openapi.liblibai.cloud"
+    )
 
 
 def test_factory_does_not_sniff_token_plan_url_as_protocol(

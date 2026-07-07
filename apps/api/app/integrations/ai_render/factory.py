@@ -4,12 +4,16 @@ from app.domains.ai_models.errors import AiModelSecretMissingError
 from app.domains.ai_models.models import AiModelConfig
 from app.integrations.ai_render.ali_multimodal import AliMultimodalRenderAdapter
 from app.integrations.ai_render.base import AiRenderAdapter
+from app.integrations.ai_render.liblib_ultra import (
+    DEFAULT_ULTRA_TEMPLATE,
+    LiblibUltraRenderAdapter,
+)
 from app.integrations.ai_render.openai_images import OpenAIImagesRenderAdapter
 
 ALI_GENERATION_PATH = "/api/v1/services/aigc/multimodal-generation/generation"
 OPENAI_GENERATION_PATH = "/images/generations"
 
-SUPPORTED_PROTOCOLS = {"ali_multimodal", "openai_images"}
+SUPPORTED_PROTOCOLS = {"ali_multimodal", "openai_images", "liblib_ultra"}
 SUPPORTED_ENDPOINT_MODES = {"base_url", "full_url"}
 
 
@@ -20,6 +24,10 @@ def resolve_generation_url(protocol: str, endpoint_mode: str, endpoint: str) -> 
         raise ValueError(f"Unsupported AI render endpoint mode: {endpoint_mode}")
     if endpoint_mode == "full_url":
         return validate_public_https_url(endpoint)
+
+    # liblib_ultra:base_url 直传适配器,提交/轮询路径与动态签名由适配器内部管理
+    if protocol == "liblib_ultra":
+        return validate_public_https_url(endpoint.rstrip("/"))
 
     path = ALI_GENERATION_PATH if protocol == "ali_multimodal" else OPENAI_GENERATION_PATH
     return validate_public_https_url(f"{endpoint.rstrip('/')}{path}")
@@ -39,6 +47,16 @@ def build_ai_renderer_from_model(entity: AiModelConfig) -> AiRenderAdapter:
         entity.endpoint,
     )
     parameters = entity.parameters_json or {}
+    if entity.protocol == "liblib_ultra":
+        return LiblibUltraRenderAdapter(
+            api_key=api_key,
+            base_url=endpoint_url,
+            size=str(parameters.get("image_size", "1280x1280")),
+            timeout_seconds=float(parameters.get("timeout_seconds", 300)),
+            control_type=str(parameters.get("control_type", "line")),
+            ultra_template=str(parameters.get("ultra_template", DEFAULT_ULTRA_TEMPLATE)),
+            poll_interval_seconds=float(parameters.get("poll_interval_seconds", 2.0)),
+        )
     if entity.protocol == "ali_multimodal":
         # extra_parameters:编辑参数自由通道(OPT1-11);非密钥,结构上不含 api_key
         extra = parameters.get("extra_parameters")

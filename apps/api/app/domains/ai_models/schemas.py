@@ -3,7 +3,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-AiProtocol = Literal["ali_multimodal", "openai_images"]
+AiProtocol = Literal["ali_multimodal", "openai_images", "liblib_ultra"]
 EndpointMode = Literal["base_url", "full_url"]
 VerificationStatus = Literal["unverified", "passed", "failed"]
 
@@ -20,7 +20,7 @@ class AiModelPreset(BaseModel):
 
 class AiModelCreate(BaseModel):
     name: str = Field(min_length=1, max_length=128)
-    provider_preset: Literal["wanxiang", "bailian_token_plan", "openai", "custom"]
+    provider_preset: Literal["wanxiang", "bailian_token_plan", "openai", "custom", "liblib"]
     protocol: AiProtocol
     endpoint_mode: EndpointMode
     endpoint: str = Field(min_length=1)

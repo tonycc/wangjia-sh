@@ -1268,6 +1268,48 @@
         }
       }
     },
+    "/api/v1/auth/consumer-logout": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Logout",
+        "operationId": "logout_api_v1_auth_consumer_logout_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/dev-login": {
       "post": {
         "tags": [
@@ -6128,6 +6170,10 @@
             "type": "integer",
             "title": "Render Job Expiry Check Interval Seconds"
           },
+          "render_control_map_style": {
+            "type": "string",
+            "title": "Render Control Map Style"
+          },
           "customized_fields": {
             "items": {
               "type": "string"
@@ -6141,6 +6187,7 @@
           "render_job_queue_backend",
           "render_job_expire_after_minutes",
           "render_job_expiry_check_interval_seconds",
+          "render_control_map_style",
           "customized_fields"
         ],
         "title": "AdminRenderingConfig"
@@ -6209,7 +6256,8 @@
               "wanxiang",
               "bailian_token_plan",
               "openai",
-              "custom"
+              "custom",
+              "liblib"
             ],
             "title": "Provider Preset"
           },
@@ -6217,7 +6265,8 @@
             "type": "string",
             "enum": [
               "ali_multimodal",
-              "openai_images"
+              "openai_images",
+              "liblib_ultra"
             ],
             "title": "Protocol"
           },
@@ -6279,7 +6328,8 @@
                 "type": "string",
                 "enum": [
                   "ali_multimodal",
-                  "openai_images"
+                  "openai_images",
+                  "liblib_ultra"
                 ]
               },
               {
@@ -6354,7 +6404,8 @@
             "type": "string",
             "enum": [
               "ali_multimodal",
-              "openai_images"
+              "openai_images",
+              "liblib_ultra"
             ],
             "title": "Protocol"
           },
@@ -6499,7 +6550,8 @@
                 "type": "string",
                 "enum": [
                   "ali_multimodal",
-                  "openai_images"
+                  "openai_images",
+                  "liblib_ultra"
                 ]
               },
               {
@@ -9400,6 +9452,11 @@
               }
             ],
             "title": "Provider Request Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "default": "selected"
           }
         },
         "type": "object",
@@ -10647,7 +10704,11 @@
           "kujiale_mode": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "mock",
+                  "real"
+                ]
               },
               {
                 "type": "null"
@@ -10721,6 +10782,22 @@
               }
             ],
             "title": "Render Job Expiry Check Interval Seconds"
+          },
+          "render_control_map_style": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "lineart",
+                  "semantic",
+                  "solid"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Render Control Map Style"
           }
         },
         "type": "object",
