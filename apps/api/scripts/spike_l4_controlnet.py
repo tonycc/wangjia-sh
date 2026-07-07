@@ -34,6 +34,11 @@ TEXT2IMG_URI = "/api/generate/webui/text2img"
 STATUS_URI = "/api/generate/webui/status"
 # 查模型版本信息(0 积分):路径存在两种流传写法,依次探测
 MODEL_VERSION_URIS = ("/api/model/version/get", "/api/model/version")
+# 旗舰/星流 ultra:平台内置控制(controlType=line/depth/pose),无需 ControlNet 模型 UUID。
+# 第三方 ControlNet 在平台的上架状态不稳定(MistoLine 2026-07-07 实测不可用),
+# ultra 内置控制不受此影响 → spike 首选路径。
+ULTRA_URI = "/api/generate/webui/text2img/ultra"
+DEFAULT_ULTRA_TEMPLATE = "5d7e67009b344550bc1aa6ccbfa1d7f4"
 # 经典 1.5/XL 进阶模式模板(全参数,含 controlNet)
 DEFAULT_TEMPLATE = "e10adc3949ba59abbe56e057f20f883e"
 # 锚点场景:三臂 AB 的已知失败点(客厅正对门曾被画成窗 = 方位钳制试金石)
@@ -158,6 +163,27 @@ def build_payload(
     return {"templateUuid": template_uuid, "generateParams": generate_params}
 
 
+def build_ultra_payload(
+    *,
+    template_uuid: str,
+    prompt: str,
+    control_image: str,
+    control_type: str,
+    width: int,
+    height: int,
+) -> dict[str, Any]:
+    """星流/旗舰 ultra 简参模式:内置控制,仅 controlType + controlImage(无强度旋钮)。"""
+    return {
+        "templateUuid": template_uuid,
+        "generateParams": {
+            "prompt": prompt,
+            "imageSize": {"width": width, "height": height},
+            "imgCount": 1,
+            "controlnet": {"controlType": control_type, "controlImage": control_image},
+        },
+    }
+
+
 def room_prompt(room_type: str | None, room_name: str | None) -> str:
     label = _ROOM_LABELS.get((room_type or "").strip().lower())
     if label is None:
@@ -229,8 +255,9 @@ def verify_uuids(client: Any, args: argparse.Namespace) -> None:
 
 
 def submit(client: Any, args: argparse.Namespace, payload: dict[str, Any]) -> str:
+    uri = ULTRA_URI if getattr(args, "api", "webui") == "ultra" else TEXT2IMG_URI
     data = _post_json(
-        client, signed_url(TEXT2IMG_URI, args.access_key, args.secret_key), payload
+        client, signed_url(uri, args.access_key, args.secret_key), payload
     )
     generate_uuid = data.get("generateUuid")
     if not generate_uuid:
@@ -278,24 +305,34 @@ def run_scene(
         source_image = url_map[key]
     else:
         source_image = source_image_value(control_png, raw_b64=args.b64_raw)
-    payload = build_payload(
-        template_uuid=args.template,
-        checkpoint=args.checkpoint,
-        prompt=prompt,
-        source_image=source_image,
-        control_model=args.control_model,
-        control_weight=weight,
-        width=args.width,
-        height=args.height,
-        seed=args.seed,
-        steps=args.steps,
-        cfg_scale=args.cfg,
-        sampler=args.sampler,
-        control_mode=args.control_mode,
-        preprocessor=args.preprocessor,
-        lora=args.lora or None,
-        lora_weight=args.lora_weight,
-    )
+    if args.api == "ultra":
+        payload = build_ultra_payload(
+            template_uuid=args.ultra_template,
+            prompt=prompt,
+            control_image=source_image,
+            control_type=args.control_type,
+            width=args.width,
+            height=args.height,
+        )
+    else:
+        payload = build_payload(
+            template_uuid=args.template,
+            checkpoint=args.checkpoint,
+            prompt=prompt,
+            source_image=source_image,
+            control_model=args.control_model,
+            control_weight=weight,
+            width=args.width,
+            height=args.height,
+            seed=args.seed,
+            steps=args.steps,
+            cfg_scale=args.cfg,
+            sampler=args.sampler,
+            control_mode=args.control_mode,
+            preprocessor=args.preprocessor,
+            lora=args.lora or None,
+            lora_weight=args.lora_weight,
+        )
     started = time.perf_counter()
     generate_uuid = submit(client, args, payload)
     data = poll(client, args, generate_uuid)
@@ -330,8 +367,13 @@ def main() -> None:
     parser.add_argument("--secret-key", required=True)
     parser.add_argument("--verify-only", action="store_true",
                         help="只核验 UUID(0 积分,查模型版本信息后退出)")
-    parser.add_argument("--checkpoint", default="", help="SDXL 写实底模 UUID(平台模型库)")
-    parser.add_argument("--control-model", default="", help="lineart ControlNet 模型 UUID")
+    parser.add_argument("--api", choices=["ultra", "webui"], default="ultra",
+                        help="ultra=星流内置控制(免UUID,spike 首选);webui=进阶模式(可调强度)")
+    parser.add_argument("--control-type", default="line",
+                        help="ultra 内置控制类型(line=线稿轮廓/depth/pose)")
+    parser.add_argument("--ultra-template", default=DEFAULT_ULTRA_TEMPLATE)
+    parser.add_argument("--checkpoint", default="", help="webui:SDXL 写实底模 UUID")
+    parser.add_argument("--control-model", default="", help="webui:ControlNet 模型 UUID")
     parser.add_argument("--lora", default="", help="室内 LoRA UUID(可选)")
     parser.add_argument("--lora-weight", type=float, default=0.8)
     parser.add_argument("--template", default=DEFAULT_TEMPLATE)
@@ -363,8 +405,8 @@ def main() -> None:
         finally:
             client.close()
         return
-    if not (args.checkpoint and args.control_model):
-        parser.error("生成模式需 --checkpoint 与 --control-model(或先用 --verify-only)")
+    if args.api == "webui" and not (args.checkpoint and args.control_model):
+        parser.error("webui 模式需 --checkpoint 与 --control-model(或先用 --verify-only)")
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -373,7 +415,10 @@ def main() -> None:
         url_map = json.loads(Path(args.url_map).read_text(encoding="utf-8"))
 
     scenes = parse_scene_specs(args.scenes)
-    weights = [float(w) for w in args.control_weights.split(",") if w.strip()]
+    if args.api == "ultra":
+        weights = [1.0]  # ultra 无强度旋钮,每场景一发;强度对照走 webui 模式
+    else:
+        weights = [float(w) for w in args.control_weights.split(",") if w.strip()]
     probes: list[dict[str, Any]] = []
     client = httpx.Client(timeout=60.0)
     try:

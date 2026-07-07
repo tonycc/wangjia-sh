@@ -114,7 +114,7 @@ def test_run_scene_with_mocked_http(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(spike, "download_image", lambda client, url: b"\x89PNGfake")
 
     args = argparse.Namespace(
-        access_key="ak", secret_key="sk", template="tpl", checkpoint="ckpt",
+        api="webui", access_key="ak", secret_key="sk", template="tpl", checkpoint="ckpt",
         control_model="cn", lora="", lora_weight=0.8, width=320, height=320,
         seed=42, steps=20, cfg=7.0, sampler=15, control_mode=2, preprocessor=0,
         poll_interval=0.0, timeout=5.0, b64_raw=False,
@@ -142,7 +142,7 @@ def test_run_scene_prefers_url_map(tmp_path, monkeypatch) -> None:
 
     monkeypatch.setattr(spike, "_post_json", fake_post_json)
     args = argparse.Namespace(
-        access_key="ak", secret_key="sk", template="tpl", checkpoint="ckpt",
+        api="webui", access_key="ak", secret_key="sk", template="tpl", checkpoint="ckpt",
         control_model="cn", lora="", lora_weight=0.8, width=320, height=320,
         seed=42, steps=20, cfg=7.0, sampler=15, control_mode=2, preprocessor=0,
         poll_interval=0.0, timeout=5.0, b64_raw=False,
@@ -152,6 +152,44 @@ def test_run_scene_prefers_url_map(tmp_path, monkeypatch) -> None:
         url_map={"cache-l-3r-01:22": "https://oss/control.png"},
     )
     assert probe["generate_status"] == 5
+
+
+def test_build_ultra_payload_shape() -> None:
+    from scripts.spike_l4_controlnet import build_ultra_payload
+
+    payload = build_ultra_payload(
+        template_uuid="tpl-ultra", prompt="p", control_image="img",
+        control_type="line", width=1280, height=1280,
+    )
+    assert payload["templateUuid"] == "tpl-ultra"
+    params = payload["generateParams"]
+    assert params["imageSize"] == {"width": 1280, "height": 1280}
+    assert params["controlnet"] == {"controlType": "line", "controlImage": "img"}
+    assert params["imgCount"] == 1
+
+
+def test_run_scene_ultra_mode_hits_ultra_endpoint(tmp_path, monkeypatch) -> None:
+    from scripts import spike_l4_controlnet as spike
+
+    def fake_post_json(client, url, payload):
+        if spike.ULTRA_URI in url:
+            # ultra 简参:controlnet 对象 + 无 checkPointId
+            assert "checkPointId" not in payload["generateParams"]
+            unit = payload["generateParams"]["controlnet"]
+            assert unit["controlType"] == "line"
+            assert unit["controlImage"].startswith("data:image/png;base64,")
+            return {"generateUuid": "uuid-ultra"}
+        assert spike.STATUS_URI in url  # 轮询走 status 端点
+        return {"generateStatus": 5, "pointsCost": 10, "images": []}
+
+    monkeypatch.setattr(spike, "_post_json", fake_post_json)
+    args = argparse.Namespace(
+        api="ultra", ultra_template="tpl-ultra", control_type="line",
+        access_key="ak", secret_key="sk", width=320, height=320,
+        poll_interval=0.0, timeout=5.0, b64_raw=False,
+    )
+    probe = run_scene(None, args, tmp_path, "cache-l-3r-01", "22", 1.0, url_map={})
+    assert probe["generate_status"] == 5 and probe["points_cost"] == 10
 
 
 def test_poll_times_out(monkeypatch) -> None:

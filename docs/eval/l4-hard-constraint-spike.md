@@ -50,19 +50,24 @@
 
 ### 1.2 模型 UUID 选型（2026-07-07，公开渠道核定；首跑前务必 `--verify-only` 复核）
 
-| 部件 | 选定 | versionUuid | 依据与状态 |
-|------|------|-------------|-----------|
-| 底模（checkPointId） | **XL ArchiVision**（现代建筑渲染/室内设计/空间设计,XL Checkpoint） | `3f69530a66a74d6f82405d9fe31c0b37` | 建筑室内渲染专用 XL 写实底模,与 spike 目标完全对口;UUID 取自搜索索引 URL,**待 --verify-only 复核** |
-| ControlNet | **MistoLine**（TheMisto_AI,SDXL 线稿 ControlNet,任意线稿高精度条件化,短边>1024） | **待取**：打开模型页 `liblib.art/modelinfo/d1d7104c109948aead3d7c7b29e13aaf`,版本下拉(rank256/fp16 任一,建议 rank256)对应 URL `versionUuid=` 参数即是 | 模型页/GitHub 双确认为 SDXL 线稿控制事实标准;版本 UUID 未被搜索索引,需登录页面点取(10 秒) |
-| LoRA（可选,首跑不加） | **Hyper-RAY XL** 建筑室内外设计风格 LoRA | `f22e482fb76a4fed9465453c34ea1b82` | XL 建筑室内外风格;首跑保持单变量不加,硬约束验证通过后再叠 |
+**2026-07-07 修订**：MistoLine 平台实测**不可用**（用户搜索提示模型不可用——第三方 ControlNet
+checkpoint 的上架状态不稳定,是托管平台的固有风险）。据此改为**双路径**,首选平台内置控制：
 
-零成本复核（查模型版本信息接口,不耗积分;ControlNet 类若不在该接口范围,以首次提交报错为准）：
+| 路径 | 端点 | 控制方式 | 需要的 UUID | 定位 |
+|------|------|----------|-------------|------|
+| **① ultra（spike 首选）** | `text2img/ultra` | **平台内置 `controlType=line`**（线稿轮廓,另有 depth/pose）,不依赖第三方 ControlNet 上架 | **零**（底模=星流旗舰,固定） | 最快验证"硬约束能否钳住方位";**无强度旋钮**,无法做强度两档对照 |
+| ② webui 进阶（强度对照,第二步） | `text2img` | `controlNet[]` + `controlWeight/controlMode` 全参 | 底模 **XL ArchiVision** `3f69530a66a74d6f82405d9fe31c0b37`;ControlNet 改用**通用型 ControlNet Union SDXL 1.0**（`liblib.art/modelinfo/466a7ce9ed6c4d9d80316223a15be260`,versionUuid 需页面点取,**取前先确认平台显示可用**）;LoRA（可选）Hyper-RAY XL `f22e482fb76a4fed9465453c34ea1b82` | ① 证明钳得住后,做强度/底模/LoRA 的工程化调参 |
+
+判定逻辑：① 若 line 控制钳住方位 → 托管硬约束路线成立（OPT4-0 决议兑现）,再走 ② 调强度与美学;
+① 若连内置控制都钳不住 → 排查控制图/对接方式后仍不行,回决议复评节点。
+
+零成本复核（路径②的 UUID;查模型版本信息接口,不耗积分;ControlNet 类若不在该接口范围,
+以首次提交报错为准）：
 
 ```sh
 uv run python scripts/spike_l4_controlnet.py --verify-only \
     --access-key <AK> --secret-key <SK> \
     --checkpoint 3f69530a66a74d6f82405d9fe31c0b37 \
-    --control-model <MistoLine-versionUuid> \
     --lora f22e482fb76a4fed9465453c34ea1b82
 ```
 - **尺寸**：`width/height` 自由设置（XL 甜点 1024~1280，满足 ≥1280）+ `hiResFixInfo`/upscaler 放大 2K。
@@ -102,17 +107,21 @@ uv run python scripts/spike_l4_controlnet.py --verify-only \
 ### 运行（脚本已就位：`scripts/spike_l4_controlnet.py`，2026-07-07）
 
 ```sh
-# 前置:LiblibAI 开放平台 AK/SK;登录模型库选定三个 UUID——
-#   SDXL 写实底模(checkPointId)、lineart ControlNet 模型、室内 LoRA(可选)
+# 路径①(首选,零 UUID):星流 ultra 内置线稿控制,三锚点 × 1 = 3 张
 uv run python scripts/spike_l4_controlnet.py --out runs/l4-spike \
+    --access-key <AK> --secret-key <SK>
+
+# 路径②(强度对照,第二步):webui 进阶模式,三锚点 × 强度两档 = 6 张
+uv run python scripts/spike_l4_controlnet.py --out runs/l4-spike-webui --api webui \
     --access-key <AK> --secret-key <SK> \
-    --checkpoint <SDXL底模UUID> --control-model <lineart-ControlNet-UUID> \
-    [--lora <室内LoRA-UUID>]
+    --checkpoint 3f69530a66a74d6f82405d9fe31c0b37 \
+    --control-model <ControlNet-Union-SDXL-versionUuid> [--lora <LoRA-UUID>]
 ```
 
-默认行为与协议对齐：三锚点场景 × 强度两档（0.8/1.0）= 6 张；`preprocessor=0`
-（None，直喂线稿不二次提边）；`controlMode=2`（ControlNet 优先，测上限）；
-固定 seed=42；控制图与三臂 AB 同代码路径（`render_room_wireframe`）现场重建。
+默认 `--api ultra`（`controlType=line`,无强度档位,每场景一发）；webui 模式:强度两档
+（0.8/1.0）、`preprocessor=0`（None，直喂线稿不二次提边）、`controlMode=2`
+（ControlNet 优先，测上限）、固定 seed=42。控制图两模式相同,与三臂 AB 同代码路径
+（`render_room_wireframe`）现场重建。
 产物：`<scene>-control.png`（对照用控制图）、`<scene>-w<强度>-0.png`（产出图）、
 `probes.json`（时延/pointsCost/accountBalance/审核状态/参数快照，密钥不落盘）。
 `sourceImage` 默认 base64 data-uri；若供应商拒收，`--b64-raw` 试裸 base64，
