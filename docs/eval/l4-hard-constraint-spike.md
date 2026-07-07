@@ -81,6 +81,25 @@
 
 ## 三、spike 协议（2~5 场景，先证"钳得住"再谈全量）
 
+### 运行（脚本已就位：`scripts/spike_l4_controlnet.py`，2026-07-07）
+
+```sh
+# 前置:LiblibAI 开放平台 AK/SK;登录模型库选定三个 UUID——
+#   SDXL 写实底模(checkPointId)、lineart ControlNet 模型、室内 LoRA(可选)
+uv run python scripts/spike_l4_controlnet.py --out runs/l4-spike \
+    --access-key <AK> --secret-key <SK> \
+    --checkpoint <SDXL底模UUID> --control-model <lineart-ControlNet-UUID> \
+    [--lora <室内LoRA-UUID>]
+```
+
+默认行为与协议对齐：三锚点场景 × 强度两档（0.8/1.0）= 6 张；`preprocessor=0`
+（None，直喂线稿不二次提边）；`controlMode=2`（ControlNet 优先，测上限）；
+固定 seed=42；控制图与三臂 AB 同代码路径（`render_room_wireframe`）现场重建。
+产物：`<scene>-control.png`（对照用控制图）、`<scene>-w<强度>-0.png`（产出图）、
+`probes.json`（时延/pointsCost/accountBalance/审核状态/参数快照，密钥不落盘）。
+`sourceImage` 默认 base64 data-uri；若供应商拒收，`--b64-raw` 试裸 base64，
+仍不行则 `--url-map`（JSON：`{"alias:room_id": "公网URL"}`）走 URL 模式。
+
 场景选择（复用评测夹具，与三臂 AB 同机位同控制图，可直接对照）：
 
 1. `cache-l-3r-01` 主卧（2 开口，横窗形状曾被 reference 画错）；

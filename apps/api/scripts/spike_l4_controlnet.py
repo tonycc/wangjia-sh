@@ -1,0 +1,363 @@
+"""L4 托管硬约束能力 spike(OPT4-2,协议见 docs/eval/l4-hard-constraint-spike.md)。
+
+对三个锚点场景(reference 模式已知失败点)以 LiblibAI ControlNet 出图,人工判定
+"硬约束能否钳住方位"。不写死底模/控制模型:UUID 经 CLI 传入(平台模型库选定)。
+
+    uv run python scripts/spike_l4_controlnet.py --out runs/l4-spike \\
+        --access-key <AK> --secret-key <SK> \\
+        --checkpoint <SDXL底模UUID> --control-model <lineart-ControlNet-UUID> \\
+        [--lora <室内LoRA-UUID>] [--control-weights 0.8,1.0]
+
+关键点:preprocessor=0(None)——控制图已是矢量级干净线稿,直喂不二次提边;
+controlMode 默认 2(ControlNet 优先)——本 spike 目的是测硬约束上限。
+sourceImage 默认 base64 data-uri;供应商若要求公网 URL,用 --url-map(alias:room_id→URL)。
+"""
+
+import argparse
+import base64
+import hashlib
+import hmac
+import json
+import sys
+import time
+import uuid as uuid_lib
+from pathlib import Path
+from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts.eval_lib import fixture_to_spatial_model, load_fixture  # noqa: E402
+
+FIXTURES_DIR = Path(__file__).resolve().parents[1] / "eval" / "fixtures"
+BASE_URL = "https://openapi.liblibai.cloud"
+TEXT2IMG_URI = "/api/generate/webui/text2img"
+STATUS_URI = "/api/generate/webui/status"
+# 经典 1.5/XL 进阶模式模板(全参数,含 controlNet)
+DEFAULT_TEMPLATE = "e10adc3949ba59abbe56e057f20f883e"
+# 锚点场景:三臂 AB 的已知失败点(客厅正对门曾被画成窗 = 方位钳制试金石)
+DEFAULT_SCENES = "cache-l-3r-01:22,cache-l-8r-02:342,cache-x-11r-05:107"
+# 终态:5 成功 / 6 失败 / 10 过期
+_TERMINAL_STATUS = {5, 6, 10}
+
+_ROOM_LABELS = {
+    "master_bedroom": "master bedroom",
+    "bedroom": "bedroom",
+    "living_room": "living room",
+    "dining_room": "dining room",
+    "kitchen": "kitchen",
+    "bathroom": "bathroom",
+}
+
+PROMPT_TEMPLATE = (
+    "photorealistic interior design render of a {label}, modern minimalist style, "
+    "natural daylight, realistic materials and textures, high detail, empty room "
+    "with clean finishes, no people, no text"
+)
+NEGATIVE_PROMPT = (
+    "cartoon, anime, illustration, painting, sketch, lowres, blurry, deformed, "
+    "extra doors, extra windows, text, watermark, people"
+)
+
+
+def sign_query(
+    uri: str, secret_key: str, *, timestamp: str | None = None, nonce: str | None = None
+) -> dict[str, str]:
+    """LiblibAI AK/SK 签名:HMAC-SHA1(uri&timestamp&nonce) → urlsafe base64 去填充。"""
+    ts = timestamp or str(int(time.time() * 1000))
+    nc = nonce or uuid_lib.uuid4().hex
+    content = "&".join((uri, ts, nc))
+    digest = hmac.new(secret_key.encode(), content.encode(), hashlib.sha1).digest()
+    signature = base64.urlsafe_b64encode(digest).decode().rstrip("=")
+    return {"Signature": signature, "Timestamp": ts, "SignatureNonce": nc}
+
+
+def signed_url(uri: str, access_key: str, secret_key: str) -> str:
+    query = sign_query(uri, secret_key)
+    return (
+        f"{BASE_URL}{uri}?AccessKey={access_key}"
+        f"&Signature={query['Signature']}&Timestamp={query['Timestamp']}"
+        f"&SignatureNonce={query['SignatureNonce']}"
+    )
+
+
+def parse_scene_specs(text: str) -> list[tuple[str, str]]:
+    """"alias:room_id,alias:room_id" → [(alias, room_id), ...]"""
+    specs: list[tuple[str, str]] = []
+    for part in text.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        alias, _, room_id = part.partition(":")
+        if not alias or not room_id:
+            raise ValueError(f"scene spec 需为 alias:room_id 形式: {part!r}")
+        specs.append((alias, room_id))
+    return specs
+
+
+def source_image_value(control_png: bytes, *, raw_b64: bool = False) -> str:
+    encoded = base64.b64encode(control_png).decode("ascii")
+    return encoded if raw_b64 else f"data:image/png;base64,{encoded}"
+
+
+def build_payload(
+    *,
+    template_uuid: str,
+    checkpoint: str,
+    prompt: str,
+    source_image: str,
+    control_model: str,
+    control_weight: float,
+    width: int,
+    height: int,
+    seed: int,
+    steps: int,
+    cfg_scale: float,
+    sampler: int,
+    control_mode: int,
+    preprocessor: int = 0,
+    lora: str | None = None,
+    lora_weight: float = 0.8,
+) -> dict[str, Any]:
+    """进阶模式 text2img 请求体(字段名与 LiblibAI schema 对齐)。"""
+    generate_params: dict[str, Any] = {
+        "checkPointId": checkpoint,
+        "prompt": prompt,
+        "negativePrompt": NEGATIVE_PROMPT,
+        "clipSkip": 2,
+        "sampler": sampler,
+        "steps": steps,
+        "cfgScale": cfg_scale,
+        "width": width,
+        "height": height,
+        "imgCount": 1,
+        "randnSource": 0,
+        "seed": seed,
+        "restoreFaces": 0,
+        "controlNet": [
+            {
+                "unitOrder": 0,
+                "sourceImage": source_image,
+                "width": width,
+                "height": height,
+                # None=0:控制图已是干净线稿,禁二次提边(spike 文档 2.0 节"必避的坑")
+                "preprocessor": preprocessor,
+                "model": control_model,
+                "controlWeight": control_weight,
+                "startingControlStep": 0.0,
+                "endingControlStep": 1.0,
+                "pixelPerfect": 0,
+                "controlMode": control_mode,
+                "resizeMode": 0,
+            }
+        ],
+    }
+    if lora:
+        generate_params["additionalNetwork"] = [{"modelId": lora, "weight": lora_weight}]
+    return {"templateUuid": template_uuid, "generateParams": generate_params}
+
+
+def room_prompt(room_type: str | None, room_name: str | None) -> str:
+    label = _ROOM_LABELS.get((room_type or "").strip().lower())
+    if label is None:
+        label = (room_name or room_type or "room").strip() or "room"
+    return PROMPT_TEMPLATE.format(label=label)
+
+
+def render_control(alias: str, room_id: str, width: int, height: int) -> tuple[bytes, str]:
+    """锚点场景 lineart 控制图(与三臂 AB 同代码路径);返回 (png, prompt)。"""
+    from app.domains.rendering.perspective import render_room_wireframe
+
+    fixture = load_fixture(FIXTURES_DIR / f"{alias}.json")
+    model = fixture_to_spatial_model(fixture)
+    room = next((r for r in model.rooms if str(r.id) == str(room_id)), None)
+    if room is None:
+        raise SystemExit(f"{alias} 中找不到 room_id={room_id}")
+    png = render_room_wireframe(
+        model, room.room_type or room.name, width, height, room_id=room.id
+    )
+    if png is None:
+        raise SystemExit(f"{alias}:{room_id} 控制图渲染失败")
+    return png, room_prompt(room.room_type, room.name)
+
+
+def _post_json(client: Any, url: str, payload: dict[str, Any]) -> dict[str, Any]:
+    response = client.post(url, json=payload)
+    if response.status_code != 200:
+        raise RuntimeError(f"HTTP {response.status_code}: {response.text[:300]}")
+    data = response.json()
+    if not isinstance(data, dict):
+        raise RuntimeError("响应不是 JSON 对象")
+    if data.get("code") != 0:
+        raise RuntimeError(f"API code={data.get('code')} msg={data.get('msg')}")
+    return data.get("data") or {}
+
+
+def submit(client: Any, args: argparse.Namespace, payload: dict[str, Any]) -> str:
+    data = _post_json(
+        client, signed_url(TEXT2IMG_URI, args.access_key, args.secret_key), payload
+    )
+    generate_uuid = data.get("generateUuid")
+    if not generate_uuid:
+        raise RuntimeError(f"提交未返回 generateUuid: {data}")
+    return str(generate_uuid)
+
+
+def poll(client: Any, args: argparse.Namespace, generate_uuid: str) -> dict[str, Any]:
+    deadline = time.monotonic() + args.timeout
+    while True:
+        data = _post_json(
+            client,
+            signed_url(STATUS_URI, args.access_key, args.secret_key),
+            {"generateUuid": generate_uuid},
+        )
+        status = int(data.get("generateStatus") or 0)
+        if status in _TERMINAL_STATUS:
+            return data
+        if time.monotonic() > deadline:
+            raise RuntimeError(f"轮询超时({args.timeout}s),末态 status={status}")
+        time.sleep(args.poll_interval)
+
+
+def download_image(client: Any, url: str) -> bytes:
+    response = client.get(url)
+    if response.status_code != 200:
+        raise RuntimeError(f"下载失败 HTTP {response.status_code}")
+    return response.content
+
+
+def run_scene(
+    client: Any,
+    args: argparse.Namespace,
+    out: Path,
+    alias: str,
+    room_id: str,
+    weight: float,
+    url_map: dict[str, str],
+) -> dict[str, Any]:
+    key = f"{alias}:{room_id}"
+    label = f"{alias}-r{room_id}-w{weight}"
+    control_png, prompt = render_control(alias, room_id, args.width, args.height)
+    (out / f"{alias}-r{room_id}-control.png").write_bytes(control_png)
+    if key in url_map:
+        source_image = url_map[key]
+    else:
+        source_image = source_image_value(control_png, raw_b64=args.b64_raw)
+    payload = build_payload(
+        template_uuid=args.template,
+        checkpoint=args.checkpoint,
+        prompt=prompt,
+        source_image=source_image,
+        control_model=args.control_model,
+        control_weight=weight,
+        width=args.width,
+        height=args.height,
+        seed=args.seed,
+        steps=args.steps,
+        cfg_scale=args.cfg,
+        sampler=args.sampler,
+        control_mode=args.control_mode,
+        preprocessor=args.preprocessor,
+        lora=args.lora or None,
+        lora_weight=args.lora_weight,
+    )
+    started = time.perf_counter()
+    generate_uuid = submit(client, args, payload)
+    data = poll(client, args, generate_uuid)
+    elapsed_ms = int((time.perf_counter() - started) * 1000)
+
+    probe: dict[str, Any] = {
+        "label": label, "scene": key, "control_weight": weight,
+        "generate_uuid": generate_uuid, "elapsed_ms": elapsed_ms,
+        "generate_status": data.get("generateStatus"),
+        "generate_msg": data.get("generateMsg"),
+        "points_cost": data.get("pointsCost"),
+        "account_balance": data.get("accountBalance"),
+        "images": [],
+    }
+    for index, image in enumerate(data.get("images") or []):
+        image_url = image.get("imageUrl") if isinstance(image, dict) else None
+        if not image_url:
+            continue
+        path = out / f"{label}-{index}.png"
+        path.write_bytes(download_image(client, image_url))
+        probe["images"].append({
+            "path": str(path), "seed": image.get("seed"),
+            "audit_status": image.get("auditStatus"),
+        })
+    return probe
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="L4 hosted ControlNet capability spike")
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--access-key", required=True)
+    parser.add_argument("--secret-key", required=True)
+    parser.add_argument("--checkpoint", required=True, help="SDXL 写实底模 UUID(平台模型库)")
+    parser.add_argument("--control-model", required=True, help="lineart ControlNet 模型 UUID")
+    parser.add_argument("--lora", default="", help="室内 LoRA UUID(可选)")
+    parser.add_argument("--lora-weight", type=float, default=0.8)
+    parser.add_argument("--template", default=DEFAULT_TEMPLATE)
+    parser.add_argument("--scenes", default=DEFAULT_SCENES, help="alias:room_id 逗号分隔")
+    parser.add_argument("--control-weights", default="0.8,1.0", help="强度档位,逗号分隔")
+    parser.add_argument("--control-mode", type=int, default=2,
+                        help="0 均衡/1 prompt 优先/2 ControlNet 优先(默认,测上限)")
+    parser.add_argument("--preprocessor", type=int, default=0, help="0=None 直喂线稿(默认)")
+    parser.add_argument("--width", type=int, default=1280)
+    parser.add_argument("--height", type=int, default=1280)
+    parser.add_argument("--steps", type=int, default=30)
+    parser.add_argument("--cfg", type=float, default=7.0)
+    parser.add_argument("--sampler", type=int, default=15, help="15=DPM++ 2M Karras")
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--poll-interval", type=float, default=5.0)
+    parser.add_argument("--timeout", type=float, default=300.0)
+    parser.add_argument("--b64-raw", action="store_true",
+                        help="sourceImage 用裸 base64(默认 data-uri)")
+    parser.add_argument("--url-map", default="",
+                        help="JSON 文件:{alias:room_id → 公网URL},供应商拒收 base64 时用")
+    args = parser.parse_args()
+
+    import httpx
+
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    url_map: dict[str, str] = {}
+    if args.url_map:
+        url_map = json.loads(Path(args.url_map).read_text(encoding="utf-8"))
+
+    scenes = parse_scene_specs(args.scenes)
+    weights = [float(w) for w in args.control_weights.split(",") if w.strip()]
+    probes: list[dict[str, Any]] = []
+    client = httpx.Client(timeout=60.0)
+    try:
+        for alias, room_id in scenes:
+            for weight in weights:
+                label = f"{alias}:{room_id} w={weight}"
+                try:
+                    probe = run_scene(client, args, out, alias, room_id, weight, url_map)
+                    status = probe["generate_status"]
+                    cost = probe.get("points_cost")
+                    print(f"[l4-spike] {label}: status={status} "
+                          f"{probe['elapsed_ms']}ms pointsCost={cost}")
+                except Exception as error:  # noqa: BLE001 — spike 记录失败,不中断其余探测
+                    probes.append({"scene": f"{alias}:{room_id}",
+                                   "control_weight": weight, "error": str(error)})
+                    print(f"[l4-spike] {label}: FAILED {error}")
+                else:
+                    probes.append(probe)
+
+    finally:
+        client.close()
+
+    snapshot = {k: v for k, v in vars(args).items() if k not in {"access_key", "secret_key"}}
+    (out / "probes.json").write_text(
+        json.dumps({"args": snapshot, "probes": probes}, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    print(f"[l4-spike] outputs in {out}")
+    print("[l4-spike] 判定(docs/eval/l4-hard-constraint-spike.md §三):"
+          "客厅(cache-l-8r-02:342)正对门必须是门;5开口召回≥4/5 且方位全对;"
+          "记录高低强度档的美观度差异。")
+
+
+if __name__ == "__main__":
+    main()

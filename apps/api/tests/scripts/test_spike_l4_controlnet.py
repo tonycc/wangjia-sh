@@ -1,0 +1,174 @@
+import argparse
+import json
+from pathlib import Path
+
+import pytest
+
+from scripts.spike_l4_controlnet import (
+    DEFAULT_SCENES,
+    build_payload,
+    parse_scene_specs,
+    render_control,
+    room_prompt,
+    run_scene,
+    sign_query,
+    source_image_value,
+)
+
+
+def test_sign_query_deterministic_urlsafe_no_padding() -> None:
+    first = sign_query("/api/generate/webui/text2img", "sk", timestamp="123", nonce="abc")
+    second = sign_query("/api/generate/webui/text2img", "sk", timestamp="123", nonce="abc")
+    assert first == second  # 固定 ts/nonce 下确定性
+    assert first["Timestamp"] == "123" and first["SignatureNonce"] == "abc"
+    signature = first["Signature"]
+    assert "=" not in signature  # 去填充
+    assert len(signature) == 27  # SHA1 20 字节 → base64 28 字符去 1 个 =
+    # urlsafe 字符集(+/ → -_)
+    assert all(c.isalnum() or c in "-_" for c in signature)
+    # uri 变化 → 签名变化
+    other = sign_query("/api/generate/webui/status", "sk", timestamp="123", nonce="abc")
+    assert other["Signature"] != signature
+
+
+def test_parse_scene_specs_default_three_anchors() -> None:
+    specs = parse_scene_specs(DEFAULT_SCENES)
+    assert specs == [
+        ("cache-l-3r-01", "22"),
+        ("cache-l-8r-02", "342"),
+        ("cache-x-11r-05", "107"),
+    ]
+
+
+def test_parse_scene_specs_rejects_malformed() -> None:
+    with pytest.raises(ValueError, match="alias:room_id"):
+        parse_scene_specs("no-room-id")
+
+
+def test_source_image_value_datauri_and_raw() -> None:
+    png = b"\x89PNG\r\n\x1a\n"
+    datauri = source_image_value(png)
+    assert datauri.startswith("data:image/png;base64,")
+    raw = source_image_value(png, raw_b64=True)
+    assert not raw.startswith("data:")
+    assert datauri.endswith(raw)
+
+
+def test_build_payload_controlnet_unit_and_lora() -> None:
+    payload = build_payload(
+        template_uuid="tpl", checkpoint="ckpt", prompt="p", source_image="img",
+        control_model="cn-model", control_weight=0.8, width=1280, height=1280,
+        seed=42, steps=30, cfg_scale=7.0, sampler=15, control_mode=2,
+        lora="lora-1", lora_weight=0.7,
+    )
+    assert payload["templateUuid"] == "tpl"
+    params = payload["generateParams"]
+    assert params["checkPointId"] == "ckpt" and params["seed"] == 42
+    assert params["additionalNetwork"] == [{"modelId": "lora-1", "weight": 0.7}]
+    unit = params["controlNet"][0]
+    # 关键:preprocessor=0(None,直喂线稿)、controlWeight 透传、ControlNet 优先
+    assert unit["preprocessor"] == 0
+    assert unit["controlWeight"] == 0.8
+    assert unit["controlMode"] == 2
+    assert unit["model"] == "cn-model" and unit["sourceImage"] == "img"
+    # 无 LoRA 时不带 additionalNetwork 键
+    bare = build_payload(
+        template_uuid="tpl", checkpoint="ckpt", prompt="p", source_image="img",
+        control_model="cn-model", control_weight=1.0, width=64, height=64,
+        seed=1, steps=20, cfg_scale=7.0, sampler=15, control_mode=0,
+    )
+    assert "additionalNetwork" not in bare["generateParams"]
+
+
+def test_room_prompt_maps_known_types_and_falls_back() -> None:
+    assert "living room" in room_prompt("living_room", None)
+    assert "主卧" in room_prompt("unknown_type", "主卧")
+    assert "room" in room_prompt(None, None)
+
+
+def test_render_control_anchor_scene_yields_png() -> None:
+    png, prompt = render_control("cache-l-3r-01", "22", 320, 320)
+    assert png.startswith(b"\x89PNG")
+    assert prompt  # room_type/name 至少落到兜底 label
+
+
+def test_run_scene_with_mocked_http(tmp_path, monkeypatch) -> None:
+    from scripts import spike_l4_controlnet as spike
+
+    calls: list[str] = []
+
+    def fake_post_json(client, url, payload):
+        calls.append(url)
+        if spike.TEXT2IMG_URI in url:
+            # 提交:校验 controlNet 单元确实带 base64 sourceImage
+            unit = payload["generateParams"]["controlNet"][0]
+            assert unit["sourceImage"].startswith("data:image/png;base64,")
+            return {"generateUuid": "uuid-1"}
+        return {
+            "generateStatus": 5, "generateMsg": "", "pointsCost": 3,
+            "accountBalance": 497,
+            "images": [{"imageUrl": "https://cdn/img.png", "seed": 7, "auditStatus": 3}],
+        }
+
+    monkeypatch.setattr(spike, "_post_json", fake_post_json)
+    monkeypatch.setattr(spike, "download_image", lambda client, url: b"\x89PNGfake")
+
+    args = argparse.Namespace(
+        access_key="ak", secret_key="sk", template="tpl", checkpoint="ckpt",
+        control_model="cn", lora="", lora_weight=0.8, width=320, height=320,
+        seed=42, steps=20, cfg=7.0, sampler=15, control_mode=2, preprocessor=0,
+        poll_interval=0.0, timeout=5.0, b64_raw=False,
+    )
+    probe = run_scene(
+        None, args, tmp_path, "cache-l-3r-01", "22", 1.0, url_map={}
+    )
+    assert probe["generate_status"] == 5
+    assert probe["points_cost"] == 3
+    assert probe["images"][0]["seed"] == 7
+    assert Path(probe["images"][0]["path"]).read_bytes() == b"\x89PNGfake"
+    assert (tmp_path / "cache-l-3r-01-r22-control.png").exists()
+    assert len(calls) == 2  # 提交 1 次 + 轮询 1 次即终态
+
+
+def test_run_scene_prefers_url_map(tmp_path, monkeypatch) -> None:
+    from scripts import spike_l4_controlnet as spike
+
+    def fake_post_json(client, url, payload):
+        if spike.TEXT2IMG_URI in url:
+            unit = payload["generateParams"]["controlNet"][0]
+            assert unit["sourceImage"] == "https://oss/control.png"
+            return {"generateUuid": "uuid-2"}
+        return {"generateStatus": 5, "images": []}
+
+    monkeypatch.setattr(spike, "_post_json", fake_post_json)
+    args = argparse.Namespace(
+        access_key="ak", secret_key="sk", template="tpl", checkpoint="ckpt",
+        control_model="cn", lora="", lora_weight=0.8, width=320, height=320,
+        seed=42, steps=20, cfg=7.0, sampler=15, control_mode=2, preprocessor=0,
+        poll_interval=0.0, timeout=5.0, b64_raw=False,
+    )
+    probe = run_scene(
+        None, args, tmp_path, "cache-l-3r-01", "22", 0.8,
+        url_map={"cache-l-3r-01:22": "https://oss/control.png"},
+    )
+    assert probe["generate_status"] == 5
+
+
+def test_poll_times_out(monkeypatch) -> None:
+    from scripts import spike_l4_controlnet as spike
+
+    monkeypatch.setattr(spike, "_post_json", lambda *a, **k: {"generateStatus": 2})
+    args = argparse.Namespace(
+        access_key="ak", secret_key="sk", poll_interval=0.0, timeout=-1.0
+    )
+    with pytest.raises(RuntimeError, match="轮询超时"):
+        spike.poll(None, args, "uuid-x")
+
+
+def test_probes_json_shape(tmp_path) -> None:
+    # probes.json 结构约定:args 快照不含密钥(main 中排除),此处验证序列化形状
+    payload = {"args": {"out": str(tmp_path)}, "probes": [{"label": "x"}]}
+    path = tmp_path / "probes.json"
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    parsed = json.loads(path.read_text(encoding="utf-8"))
+    assert "access_key" not in parsed["args"] and parsed["probes"][0]["label"] == "x"
