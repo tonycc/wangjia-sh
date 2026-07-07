@@ -92,6 +92,17 @@ def test_render_control_anchor_scene_yields_png() -> None:
     assert prompt  # room_type/name 至少落到兜底 label
 
 
+def test_scene_prompt_lists_visible_openings() -> None:
+    # 客厅锚点(3 门):prompt 须含开口数量摘要与方位短语(对齐生产图文一致设计)
+    from scripts.spike_l4_controlnet import _target_room, scene_prompt
+
+    model, room = _target_room("cache-l-8r-02", "342")
+    prompt = scene_prompt(model, room, 1280, 1280)
+    assert "exactly 3 wall openings" in prompt
+    assert "doorway" in prompt
+    assert "do not add or remove" in prompt
+
+
 def test_run_scene_with_mocked_http(tmp_path, monkeypatch) -> None:
     from scripts import spike_l4_controlnet as spike
 

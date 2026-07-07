@@ -193,6 +193,36 @@ def room_prompt(room_type: str | None, room_name: str | None) -> str:
     return PROMPT_TEMPLATE.format(label=label)
 
 
+_SIDE_PHRASES = {
+    "left": "on the left wall",
+    "front": "on the wall straight ahead",
+    "right": "on the right wall",
+}
+
+
+def scene_prompt(model: Any, room: Any, width: int, height: int) -> str:
+    """房间基础 prompt + 可见开口摘要(对齐生产 prompt 工厂的图文一致设计)。
+
+    ②′ 轮发现:消隐控制图钳制变松(客厅正对门丢失)。生产链路 prompt 本就注入
+    "仅当前机位可见开口"摘要,spike 之前是素 prompt,不代表生产形态——补齐。
+    """
+    from scripts.eval_lib import visible_openings
+
+    base = room_prompt(room.room_type, room.name)
+    visible = visible_openings(model, room, width, height)
+    if not visible:
+        return base
+    phrases = []
+    for vo in visible:
+        kind = "window" if vo.kind == "window" else "doorway"
+        phrases.append(f"a {kind} {_SIDE_PHRASES.get(vo.orientation, '')}".strip())
+    return (
+        f"{base}. The view contains exactly {len(visible)} wall openings: "
+        f"{'; '.join(phrases)}. Every opening marked by the reference lines must "
+        "appear at its exact position; do not add or remove any door or window"
+    )
+
+
 def _target_room(alias: str, room_id: str):
     fixture = load_fixture(FIXTURES_DIR / f"{alias}.json")
     model = fixture_to_spatial_model(fixture)
@@ -212,7 +242,7 @@ def render_control(alias: str, room_id: str, width: int, height: int) -> tuple[b
     )
     if png is None:
         raise SystemExit(f"{alias}:{room_id} 控制图渲染失败")
-    return png, room_prompt(room.room_type, room.name)
+    return png, scene_prompt(model, room, width, height)
 
 
 def _dilate_black(canvas: Any, radius: int = 1) -> None:
@@ -320,7 +350,7 @@ def render_control_clean(alias: str, room_id: str, width: int, height: int) -> t
             )
 
     _dilate_black(canvas, radius=1)
-    return canvas.to_png(), room_prompt(room.room_type, room.name)
+    return canvas.to_png(), scene_prompt(model, room, width, height)
 
 
 def _post_json(client: Any, url: str, payload: dict[str, Any]) -> dict[str, Any]:

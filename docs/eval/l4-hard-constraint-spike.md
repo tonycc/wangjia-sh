@@ -171,6 +171,16 @@ uv run python scripts/spike_l4_controlnet.py --out runs/l4-spike-webui --api web
 
 **下一步 = 路径②**（webui 全参,见上表）：验证降档强度能否既保方位又消伪影。
 
+**②′ 轮判定（2026-07-07,消隐净化控制图,3/3 成功,¥0.23/张）：伪影全消,但钳制变松。**
+主卧 2/2 保持（横窗✓右门✓,首轮的误生成窗也消失）;**客厅退步 ~1/3（正对门丢失**,变成
+长凳+条纹墙**）**;5 开口 ~2/5 持平（侧视开口条被读成墙板拼缝——远好于黑线雕塑）。
+**关键发现:控制图信息密度 ≈ ultra 里隐藏的"强度旋钮"**——全边线=强钳制+重伪影,
+消隐净化=零伪影+钳制松,两轮正好夹出 trade-off,对 OPT4-3 工作流固化是直接输入。
+**第三轮（②″）= 控制图不动,补文字信号**:spike prompt 此前只字未提门窗,而生产 prompt
+工厂本就注入"可见开口摘要"（图文一致,蓝图 §5-⑥）——spike 不代表生产形态。
+`scene_prompt` 已接 `visible_openings` 推导（"exactly N wall openings: a doorway on
+the left wall; …; do not add or remove"）,单变量验证文字能否找回正对门。
+
 **2026-07-07 追记：路径②原形态不可行,改道 ②′。** ControlNet Union SDXL 1.0 平台同样提示
 "模型未发布"——MistoLine + Union 连折两个,判定为**平台第三方 ControlNet checkpoint 在线生图
 生态整体不可用**（非个例;对 OPT4-3 的含义:适配器按 ultra 形态接入,不做第三方 ControlNet
