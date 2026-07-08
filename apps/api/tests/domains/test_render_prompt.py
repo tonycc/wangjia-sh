@@ -137,6 +137,23 @@ def test_prompt_reference_mode_unchanged() -> None:
     assert "不要增加或删减任何门窗" in result.prompt  # OPT4-3 T4 防增减(图文一致)
 
 
+def test_build_refine_prompt_keeps_structure_adds_furniture() -> None:
+    result = RenderPromptBuilder().build_refine(
+        "现代简约", {"style_keywords": ["极简", "留白"], "material_keywords": ["原木"]}
+    )
+    assert "保持墙体、门、窗" in result.prompt      # 精修跳强调不动结构
+    assert "家具" in result.prompt                  # 重心是补家具
+    assert "现代简约" in result.prompt and "极简" in result.prompt  # 带风格
+    assert "原木" in result.prompt                  # 带材质
+    assert "不要移动、增加或删减任何门窗" in result.prompt
+    assert result.negative_prompt                   # 负面词非空(防改门窗)
+
+
+def test_build_refine_prompt_without_style_config() -> None:
+    result = RenderPromptBuilder().build_refine("奶油风", None)
+    assert "奶油风" in result.prompt and "家具" in result.prompt
+
+
 def test_prompt_semantic_style_injects_palette_legend() -> None:
     result = RenderPromptBuilder().build(
         model=None, room_type="客厅", style_name="现代简约",

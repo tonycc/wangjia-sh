@@ -14,6 +14,8 @@ class RenderPrompt:
 
 
 _BASE_NEGATIVES = ["文字", "水印", "人物", "变形", "低质量", "畸变透视"]
+# 精修跳(OPT4-5 双模型 B 臂)负面词:强调不动门窗结构
+_REFINE_NEGATIVE = "改变门窗位置、增减门窗、结构错乱、变形、低质量、文字、水印、人物"
 
 
 class RenderPromptBuilder:
@@ -83,6 +85,32 @@ class RenderPromptBuilder:
             negatives.append(style_negative)
 
         return RenderPrompt(prompt="".join(sentences), negative_prompt="、".join(negatives))
+
+    def build_refine(
+        self, style_name: str, style_prompt_config: dict[str, Any] | None
+    ) -> RenderPrompt:
+        """精修跳 prompt(OPT4-5 双模型 B 臂):把 A 的结构准底图润色成成品。
+
+        wan2.7 edit 对*照片底图*做 img2img,不是从线稿脑补——所以强调"保持结构不变"即可
+        钉住门窗(OPT4-4 三场景实测零挪动),重心放在补家具/材质/光影。
+        """
+        config = style_prompt_config or {}
+        parts = [
+            "这是一张室内空间效果图。请在严格保持墙体、门、窗的位置与房间结构布局完全不变的"
+            f"前提下，为空间补充符合{style_name}风格",
+        ]
+        style_keywords = "、".join(self._str_list(config.get("style_keywords")))
+        if style_keywords:
+            parts.append(f"（{style_keywords}）")
+        parts.append("的家具与软装（沙发、桌椅、灯具、地毯、绿植等），")
+        materials = "、".join(self._str_list(config.get("material_keywords")))
+        if materials:
+            parts.append(f"材质以{materials}为主，")
+        parts.append(
+            "丰富材质质感与光影层次，使画面更真实、精致、有居住感。"
+            "不要移动、增加或删减任何门窗。"
+        )
+        return RenderPrompt(prompt="".join(parts), negative_prompt=_REFINE_NEGATIVE)
 
     def _geometry_sentence(
         self,

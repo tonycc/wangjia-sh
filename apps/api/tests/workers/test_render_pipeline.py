@@ -321,6 +321,103 @@ def test_render_pipeline_stores_renderer_image_bytes_when_available(
     }
 
 
+class _MemStorage:
+    """最简存储:记录 put_bytes,signed_url 返回 https(供控制图 URL 路径)。"""
+
+    def put_json(self, path: str, data: object) -> StorageObject:
+        raise AssertionError("unused")
+
+    def put_bytes(self, path: str, content_type: str, data: bytes) -> StorageObject:
+        return StorageObject(
+            path=path, url=f"https://assets.test/{path}",
+            content_type=content_type, size_bytes=len(data),
+        )
+
+    def signed_url(self, path: str, expires_seconds: int) -> str:
+        return f"https://assets.test/{path}"
+
+
+class _FixedRenderer:
+    def __init__(self, tag: str) -> None:
+        self.tag = tag
+        self.seen: list[AiRenderRequest] = []
+
+    def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
+        self.seen.append(request)
+        return AiRenderResult(
+            image_url=f"{self.tag}://{request.scene_id}",
+            image_bytes=f"{self.tag}-image".encode(),
+            mime_type="image/png", width=1280, height=1280,
+            provider_request_id=f"{self.tag}-{request.scene_id}",
+        )
+
+
+def test_render_pipeline_two_stage_delivers_refined_keeps_base(
+    db_session: Session, user: db_models.User
+) -> None:
+    job_id = create_render_job(db_session, user)
+    refiner = _FixedRenderer("B")
+    pipeline = RenderPipeline(
+        db_session=db_session, renderer=_FixedRenderer("A"), storage=_MemStorage(),
+        refiner=refiner, refiner_snapshot={"protocol": "ali_multimodal", "model": "wan2.7"},
+    )
+    pipeline.run(job_id)
+
+    # 精修跳收到 A 底图 bytes + 家具精修 prompt
+    assert refiner.seen and refiner.seen[0].control_image_bytes == b"A-image"
+    assert "家具" in refiner.seen[0].prompt
+    # 交付 B(selected),A 留 candidate;各 2 场景
+    assets = db_session.scalars(select(db_models.RenderAsset)).all()
+    assert len([a for a in assets if a.status == "selected"]) == 2
+    assert len([a for a in assets if a.status == "candidate"]) == 2
+    assert all(
+        a.image_url.endswith("-image") is False for a in assets
+    )  # url 是路径不是内容
+    # 两跳 attempt:generation(A) + refine(B,记 refiner 快照)
+    attempts = db_session.scalars(select(db_models.RenderAttempt)).all()
+    refine = [a for a in attempts if a.attempt_type == "refine"]
+    assert len([a for a in attempts if a.attempt_type == "generation"]) == 2
+    assert len(refine) == 2
+    assert all(a.status == "SUCCEEDED" for a in attempts)
+    assert all(a.model_name == "wan2.7" for a in refine)
+    # scene 交付 B:selected 资产指向 refine attempt 的 asset
+    scenes = db_session.scalars(select(db_models.RenderScene)).all()
+    selected_ids = {s.selected_asset_id for s in scenes}
+    assert selected_ids == {a.asset_id for a in refine}
+
+
+def test_render_pipeline_refine_failure_degrades_to_base(
+    db_session: Session, user: db_models.User
+) -> None:
+    from app.integrations.ai_render.base import AiRenderError
+
+    job_id = create_render_job(db_session, user)
+
+    class FailingRefiner:
+        def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
+            raise AiRenderError("refiner down")
+
+    pipeline = RenderPipeline(
+        db_session=db_session, renderer=_FixedRenderer("A"), storage=_MemStorage(),
+        refiner=FailingRefiner(), refiner_snapshot={"model": "wan2.7"},
+    )
+    pipeline.run(job_id)
+
+    # 降级:场景仍 SUCCEEDED,交付 A(无 candidate)
+    job = db_session.get(db_models.RenderJob, job_id)
+    assert job.status == "SUCCEEDED"
+    assets = db_session.scalars(select(db_models.RenderAsset)).all()
+    assert len([a for a in assets if a.status == "selected"]) == 2
+    assert [a for a in assets if a.status == "candidate"] == []
+    # refine attempt 记 FAILED;generation SUCCEEDED
+    attempts = db_session.scalars(select(db_models.RenderAttempt)).all()
+    refine = [a for a in attempts if a.attempt_type == "refine"]
+    assert len(refine) == 2 and all(a.status == "FAILED" for a in refine)
+    assert all(
+        a.status == "SUCCEEDED" for a in attempts if a.attempt_type == "generation"
+    )
+
+
 def test_render_pipeline_commits_rendering_progress_for_polling(
     tmp_path,
 ) -> None:

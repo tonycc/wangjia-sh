@@ -64,6 +64,8 @@ class RenderPipeline:
         control_map_style: str = "lineart",
         render_mode: str = "reference",
         control_url_expire_seconds: int = 1800,
+        refiner: AiRenderAdapter | None = None,
+        refiner_snapshot: dict | None = None,
     ) -> None:
         self.db_session = db_session
         self.renderer = renderer
@@ -87,6 +89,10 @@ class RenderPipeline:
         # 控制图公网签名 URL 过期(OPT4-3 T3):托管硬约束(liblib_ultra)的 controlImage
         # 只收公网 URL;默认 30min 覆盖并发排队窗口。仅公网 https storage 生效。
         self.control_url_expire_seconds = control_url_expire_seconds
+        # 精修模型(OPT4-5 双模型串联 B 臂):非 None 时启用两跳——主 renderer 出结构准底图,
+        # refiner 对该底图 img2img 精修补美学;refiner 失败降级交付底图,不致场景失败。
+        self.refiner = refiner
+        self.refiner_snapshot = refiner_snapshot or {}
 
     def run(self, job_id: str) -> None:
         job = self._get_job(job_id)
@@ -151,7 +157,7 @@ class RenderPipeline:
                 self._notify_scene_progress()
                 continue
 
-            attempt_no = self._next_generation_attempt_no(scene.id)
+            attempt_no = self._next_attempt_no(scene.id)
             attempt: db_models.RenderAttempt | None = None
             try:
                 control_width, control_height = self.control_image_size or (1280, 1280)
@@ -246,32 +252,115 @@ class RenderPipeline:
                 self._notify_scene_progress()
                 continue
 
+            # OPT4-5 精修跳:主渲染(result=A 结构准底图)成功后,refiner 对 A 做 img2img 精修
+            # 补美学 → final=B;refiner 未配或失败 → final=A(降级,不致场景失败)
+            final, refine_attempt, base_asset_id = self._maybe_refine(
+                job, scene, attempt_no, result
+            )
+
             image_url: str | None = None
             try:
-                self._check_render_result(scene.id, result)
-                image_url = self._store_render_result(job.id, scene.id, attempt_no, result)
-                self._check_asset(scene.id, image_url, result)
+                self._check_render_result(scene.id, final)
+                image_url = self._store_render_result(job.id, scene.id, attempt_no, final)
+                self._check_asset(scene.id, image_url, final)
             except QualityCheckError as error:
                 # 质检拒绝:图可能已上传(store 在 _check_asset 之前)——落 rejected 候选资产,
                 # 而非留孤儿存储对象(S10)。_check_render_result 阶段失败则 image_url 仍为 None。
-                rejected = (image_url, result) if image_url is not None else None
+                rejected = (image_url, final) if image_url is not None else None
                 asset_id = self._finalize_scene_failed(
                     scene, token, str(error), rejected_image=rejected
                 )
                 self._finalize_attempt(
                     attempt, "QUALITY_REJECTED", error_code="quality_rejected", asset_id=asset_id
                 )
+                if refine_attempt is not None:
+                    self._finalize_attempt(
+                        refine_attempt, "QUALITY_REJECTED", error_code="quality_rejected"
+                    )
                 self._notify_scene_progress()
                 continue
 
-            asset_id = self._finalize_scene_succeeded(scene, token, image_url, result)
-            self._finalize_attempt(attempt, "SUCCEEDED", result=result, asset_id=asset_id)
+            asset_id = self._finalize_scene_succeeded(scene, token, image_url, final)
+            if refine_attempt is not None:
+                # 两跳:generation 记 A 底图(candidate),refine 记 B 成品(selected)
+                self._finalize_attempt(attempt, "SUCCEEDED", result=result, asset_id=base_asset_id)
+                self._finalize_attempt(
+                    refine_attempt, "SUCCEEDED", result=final, asset_id=asset_id
+                )
+            else:
+                self._finalize_attempt(attempt, "SUCCEEDED", result=final, asset_id=asset_id)
             self._notify_scene_progress()
 
         try:
             self._check_job(job)
         except QualityCheckError as error:
             self._apply_job_quality_failure(job, error)
+
+    def _maybe_refine(
+        self,
+        job: db_models.RenderJob,
+        scene: db_models.RenderScene,
+        attempt_no: int,
+        a_result: AiRenderResult,
+    ) -> tuple[AiRenderResult, db_models.RenderAttempt | None, str | None]:
+        """OPT4-5 精修跳:refiner 对 A 底图 img2img 精修补美学。
+
+        返回 (final_result, refine_attempt, base_asset_id):
+        - 无 refiner / A 无图 → (A, None, None)(单模型,行为不变);
+        - refiner 成功 → (B, refine_attempt, A的candidate资产id);
+        - refiner 失败 → (A, None, None)(降级交付底图,不致场景失败;供应商风险对冲)。
+        """
+        if self.refiner is None or not a_result.image_bytes:
+            return a_result, None, None
+        refine = RenderPromptBuilder().build_refine(
+            job.style_template.name, job.style_template.prompt_config
+        )
+        a_hash = hashlib.sha256(a_result.image_bytes).hexdigest()
+        refine_no = self._next_attempt_no(scene.id, "refine")
+        refine_attempt = self._start_attempt(
+            scene.id, refine_no, refine.prompt, refine.negative_prompt, a_hash,
+            attempt_type="refine", snapshot=self.refiner_snapshot,
+        )
+        try:
+            b_result = self.refiner.render_scene(
+                AiRenderRequest(
+                    job_id=job.id,
+                    scene_id=scene.id,
+                    room_type=scene.room_type,
+                    style_code=job.style_template.code,
+                    prompt=refine.prompt,
+                    negative_prompt=refine.negative_prompt,
+                    control_image_bytes=a_result.image_bytes,
+                )
+            )
+        except AiRenderError as error:
+            self._finalize_attempt(
+                refine_attempt, "FAILED", error_code=error.__class__.__name__
+            )
+            log_event(
+                "render.scene.refine_degraded", scene_id=scene.id, error=str(error)
+            )
+            return a_result, None, None
+        # B 成功:A 底图存 candidate 留档(交付的是 B)
+        base_asset_id: str | None = None
+        if self.storage is not None:
+            base_url = self._store_render_result(
+                job.id, scene.id, attempt_no, a_result, "-base"
+            )
+            base_asset_id = str(uuid4())
+            self.db_session.add(
+                db_models.RenderAsset(
+                    id=base_asset_id,
+                    render_scene_id=scene.id,
+                    image_url=base_url,
+                    width=a_result.width,
+                    height=a_result.height,
+                    provider_request_id=a_result.provider_request_id,
+                    status="candidate",
+                )
+            )
+            self.db_session.commit()
+        return b_result, refine_attempt, base_asset_id
 
     def _control_signed_url(self, path: str) -> str | None:
         """控制图公网签名 URL(OPT4-3 T3):仅公网 https storage 生效;file:// 等本地存储
@@ -401,11 +490,11 @@ class RenderPipeline:
         if self.on_scene_progress is not None:
             self.on_scene_progress()
 
-    def _next_generation_attempt_no(self, scene_id: str) -> int:
+    def _next_attempt_no(self, scene_id: str, attempt_type: str = "generation") -> int:
         current_max = self.db_session.scalar(
             select(func.max(db_models.RenderAttempt.attempt_no)).where(
                 db_models.RenderAttempt.render_scene_id == scene_id,
-                db_models.RenderAttempt.attempt_type == "generation",
+                db_models.RenderAttempt.attempt_type == attempt_type,
             )
         )
         return (current_max or 0) + 1
@@ -417,21 +506,29 @@ class RenderPipeline:
         prompt: str,
         negative_prompt: str,
         control_image_hash: str | None,
+        *,
+        attempt_type: str = "generation",
+        snapshot: dict | None = None,
     ) -> db_models.RenderAttempt:
-        """write-ahead:调外部前写 RUNNING 行并独立 commit。"""
+        """write-ahead:调外部前写 RUNNING 行并独立 commit。
+
+        attempt_type:generation(主) | refine(精修跳,OPT4-5) | quality_vlm。
+        snapshot 缺省用主模型快照;精修跳传 refiner_snapshot 以留痕 B 模型。
+        """
+        snap = snapshot if snapshot is not None else self.model_snapshot
         attempt = db_models.RenderAttempt(
             id=str(uuid4()),
             render_scene_id=scene_id,
-            attempt_type="generation",
+            attempt_type=attempt_type,
             attempt_no=attempt_no,
             status="RUNNING",
-            model_protocol=self.model_snapshot.get("protocol"),
-            model_name=self.model_snapshot.get("model"),
-            model_params_json=self.model_snapshot.get("params"),
+            model_protocol=snap.get("protocol"),
+            model_name=snap.get("model"),
+            model_params_json=snap.get("params"),
             prompt=prompt,
             negative_prompt=negative_prompt or None,
             control_image_hash=control_image_hash,
-            unit_price_snapshot_json=self.model_snapshot.get("unit_price"),
+            unit_price_snapshot_json=snap.get("unit_price"),
             started_at=datetime.now(UTC),
         )
         self.db_session.add(attempt)
@@ -516,11 +613,13 @@ class RenderPipeline:
         job.status = target.value
 
     def _asset_path(
-        self, job_id: str, scene_id: str, attempt_no: int, result: AiRenderResult
+        self, job_id: str, scene_id: str, attempt_no: int, result: AiRenderResult,
+        suffix: str = "",
     ) -> str:
-        # 路径含 attempt 维度(OPT1-13):重试不再覆盖旧图,留痕 hash 恒指向存在的文件
+        # 路径含 attempt 维度(OPT1-13):重试不再覆盖旧图,留痕 hash 恒指向存在的文件。
+        # suffix(OPT4-5)区分同 attempt 的精修底图(-base)与最终交付图。
         extension = ASSET_EXTENSIONS_BY_MIME_TYPE.get(result.mime_type, "jpg")
-        return f"render-jobs/{job_id}/scenes/{scene_id}/{attempt_no}.{extension}"
+        return f"render-jobs/{job_id}/scenes/{scene_id}/{attempt_no}{suffix}.{extension}"
 
     def _prepare_spatial_model(self, job: db_models.RenderJob) -> SpatialModel | None:
         if job.structure_snapshot is None:
@@ -550,11 +649,12 @@ class RenderPipeline:
         scene_id: str,
         attempt_no: int,
         result: AiRenderResult,
+        suffix: str = "",
     ) -> str:
         if self.storage is None:
             return result.image_url
         return self.storage.put_bytes(
-            self._asset_path(job_id, scene_id, attempt_no, result),
+            self._asset_path(job_id, scene_id, attempt_no, result, suffix),
             result.mime_type,
             result.image_bytes or result.image_url.encode("utf-8"),
         ).url
