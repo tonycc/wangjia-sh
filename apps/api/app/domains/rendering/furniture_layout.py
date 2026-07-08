@@ -95,6 +95,16 @@ class FurnitureLayout:
         }
 
 
+@dataclass(frozen=True)
+class LayoutViolation:
+    slot_id: str
+    kind: str        # out_of_bounds | blocks_door | overlap
+    message: str
+
+    def to_dict(self) -> dict:
+        return {"slot_id": self.slot_id, "kind": self.kind, "message": self.message}
+
+
 # ---------------------------------------------------------------------------
 # 几何工具
 # ---------------------------------------------------------------------------
@@ -171,13 +181,16 @@ def solve_room_layout(
     room_label: str | None = None,
     layout_revision: int = 0,
     openings: list | None = None,
+    fixed_items: list[FurnitureItem] | None = None,
 ) -> FurnitureLayout:
     """求解单房间家具布局。确定性:同输入同输出(catalog 顺序 + 最长锚墙 + 固定扫描)。
 
     OPT2-2 约束:门洞前留 ≥0.8m 通道(家具不压门)、床头避窗、书桌朝窗、家具在多边形内
     (凹房正确);无解逐件降级(记 skipped 而非失败)。
+    LI-2 钉住重排:fixed_items(用户拖定的家具,按 slot_id)原位不动并作障碍,其余件绕开重排。
     """
     label = room_label or room.name
+    fixed_by_slot = {item.slot_id: item for item in (fixed_items or [])}
     origin_x = min(p.x for p in room.polygon)
     origin_y = min(p.y for p in room.polygon)
     polygon = [(p.x - origin_x, p.y - origin_y) for p in room.polygon]
@@ -213,6 +226,15 @@ def solve_room_layout(
         idx = role_index.get(role, 0)
         role_index[role] = idx + 1
         slot_id = f"{room.id}:{role}:{idx}"
+        # LI-2:该槽位被用户钉住 → 原位不动 + 作障碍,不重新求解
+        pinned = fixed_by_slot.get(slot_id)
+        if pinned is not None:
+            placed.append(_item_aabb(
+                pinned.x_mm, pinned.y_mm, pinned.width_mm, pinned.depth_mm,
+                pinned.orientation_deg,
+            ))
+            items.append(pinned)
+            continue
         if role in _WALL_ROLES:
             wall_order = _wall_preference(role, ordered, wall_window)
             placement = _place_wall(
@@ -381,6 +403,54 @@ def _dedup_counts(names: list[str]) -> list[str]:
     for name in names:
         counts[name] = counts.get(name, 0) + 1
     return [f"{name}×{c}" if c > 1 else name for name, c in counts.items()]
+
+
+def validate_layout(
+    items: list[FurnitureItem],
+    room: RoomGeometry,
+    openings: list | None = None,
+) -> list[LayoutViolation]:
+    """校验用户布局(LI-2 覆盖/LI-3 拖拽):出界、压门通道、家具重叠 → 结构化违规(空=合法)。
+
+    items 坐标为房间局部(与 solve/LI-1 输出一致)。门通道障碍与 solve 同构造,
+    保证求解器自身摆位恒过校验(否则钉住重排会拒绝合法初始布局)。
+    """
+    origin_x = min(p.x for p in room.polygon)
+    origin_y = min(p.y for p in room.polygon)
+    polygon = [(p.x - origin_x, p.y - origin_y) for p in room.polygon]
+    room_box = _bbox(polygon)
+    centroid = _centroid(polygon)
+    n = len(polygon)
+    walls = [(polygon[i], polygon[(i + 1) % n]) for i in range(n)]
+
+    door_obstacles: list[tuple[float, float, float, float]] = []
+    for op in _localize_openings(openings or [], origin_x, origin_y):
+        wi = _nearest_wall(op["mid"], walls)
+        if wi is not None and op["kind"] != "window":
+            door_obstacles.append(_door_passage_aabb(op, walls[wi], centroid))
+
+    boxes = [
+        (it, _item_aabb(it.x_mm, it.y_mm, it.width_mm, it.depth_mm, it.orientation_deg))
+        for it in items
+    ]
+    violations: list[LayoutViolation] = []
+    for it, aabb in boxes:
+        if not (_within(aabb, room_box) and _polygon_contains_aabb(aabb, polygon)):
+            violations.append(
+                LayoutViolation(it.slot_id, "out_of_bounds", f"{it.name}超出房间范围")
+            )
+        elif any(_overlap(aabb, d) for d in door_obstacles):
+            violations.append(
+                LayoutViolation(it.slot_id, "blocks_door", f"{it.name}挡住门洞前通道")
+            )
+    for i in range(len(boxes)):
+        for j in range(i + 1, len(boxes)):
+            if _overlap(boxes[i][1], boxes[j][1]):
+                violations.append(LayoutViolation(
+                    boxes[i][0].slot_id, "overlap",
+                    f"{boxes[i][0].name}与{boxes[j][0].name}重叠",
+                ))
+    return violations
 
 
 def layout_to_prompt_text(layout: FurnitureLayout, room_label: str) -> str:

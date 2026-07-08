@@ -1,4 +1,5 @@
 import math
+from dataclasses import replace
 
 import pytest
 
@@ -6,6 +7,8 @@ from app.domains.rendering.control_maps import OpeningGeometry, Point2D, RoomGeo
 from app.domains.rendering.furniture_layout import (
     FURNITURE_DIMENSIONS,
     SCHEMA_VERSION,
+    FurnitureItem,
+    LayoutViolation,
     _dedup_counts,
     _item_aabb,
     _overlap,
@@ -14,6 +17,7 @@ from app.domains.rendering.furniture_layout import (
     layout_structure_hash,
     layout_to_prompt_text,
     solve_room_layout,
+    validate_layout,
 )
 from app.domains.rendering.furniture_plan import FURNITURE_CATALOG
 
@@ -241,3 +245,97 @@ def test_layout_to_prompt_text_empty_layout_yields_empty() -> None:
         room_id="r", items=[], structure_hash="h", origin_world_x=0, origin_world_y=0
     )
     assert layout_to_prompt_text(empty, "客厅") == ""  # 无家具 → 空(不硬塞)
+
+
+# ---- LI-2 T1: 布局校验 + 钉住重排 ----
+
+
+def _item(slot_id: str, name: str, role: str, x: float, y: float) -> FurnitureItem:
+    w, d, h = FURNITURE_DIMENSIONS[name]
+    return FurnitureItem(
+        slot_id=slot_id, name=name, role=role, x_mm=x, y_mm=y,
+        width_mm=w, depth_mm=d, height_mm=h, orientation_deg=0.0,
+    )
+
+
+def test_solver_output_passes_own_validation() -> None:
+    # 关键不变量:求解器自身摆位恒过校验(否则钉住重排会拒绝合法初始布局)
+    room = _rect_room("r1", "客厅", 5000, 4000)
+    door = OpeningGeometry(
+        id="d", kind="door", points=[Point2D(0, 1500), Point2D(0, 2400)], host_ids=[]
+    )
+    layout = solve_room_layout(room, "h", openings=[door])
+    assert validate_layout(layout.items, room, openings=[door]) == []
+
+
+def test_validate_flags_out_of_bounds() -> None:
+    room = _rect_room("r1", "客厅", 5000, 4000)
+    outside = _item("r1:primary:0", "沙发", "primary", x=9000, y=2000)  # x 远超房宽
+    violations = validate_layout([outside], room)
+    assert [v.kind for v in violations] == ["out_of_bounds"]
+    assert violations[0].slot_id == "r1:primary:0"
+
+
+def test_validate_flags_overlap() -> None:
+    room = _rect_room("r1", "客厅", 5000, 4000)
+    a = _item("r1:primary:0", "沙发", "primary", x=2500, y=2000)
+    b = _item("r1:central:0", "茶几", "central", x=2500, y=2000)  # 同位 → 压沙发
+    violations = validate_layout([a, b], room)
+    assert any(v.kind == "overlap" for v in violations)
+
+
+def test_validate_flags_blocked_door() -> None:
+    room = _rect_room("r1", "客厅", 5000, 4000)
+    door = OpeningGeometry(
+        id="d", kind="door", points=[Point2D(2000, 0), Point2D(2900, 0)], host_ids=[]
+    )
+    # 床头柜(500×400)放门前:整体在房内(不误报出界),但压 0.8m 通道
+    blocker = _item("r1:storage:0", "床头柜", "storage", x=2450, y=300)
+    violations = validate_layout([blocker], room, openings=[door])
+    assert [v.kind for v in violations] == ["blocks_door"]
+
+
+def test_validate_ignores_window_openings() -> None:
+    # 窗不构成通道障碍:靠窗摆家具合法
+    room = _rect_room("r1", "客厅", 5000, 4000)
+    window = OpeningGeometry(
+        id="w", kind="window", points=[Point2D(2000, 0), Point2D(2900, 0)], host_ids=[]
+    )
+    near_window = _item("r1:storage:0", "床头柜", "storage", x=2450, y=300)
+    assert validate_layout([near_window], room, openings=[window]) == []
+
+
+def test_pinned_item_stays_put_and_others_avoid_it() -> None:
+    room = _rect_room("r1", "客厅", 6000, 4500)
+    base = solve_room_layout(room, "h")
+    sofa = next(i for i in base.items if i.name == "沙发")
+    pinned = replace(sofa, x_mm=3000.0, y_mm=2250.0, orientation_deg=0.0)  # 拖到房间中央
+
+    layout = solve_room_layout(room, "h", fixed_items=[pinned])
+
+    placed = {i.slot_id: i for i in layout.items}
+    assert placed[sofa.slot_id].x_mm == 3000.0  # 钉住件原位不动
+    assert placed[sofa.slot_id].y_mm == 2250.0
+    pin_box = _item_aabb(3000.0, 2250.0, sofa.width_mm, sofa.depth_mm, 0.0)
+    for item in layout.items:
+        if item.slot_id == sofa.slot_id:
+            continue
+        box = _item_aabb(item.x_mm, item.y_mm, item.width_mm, item.depth_mm, item.orientation_deg)
+        assert not _overlap(box, pin_box)  # 其余件绕开钉住件
+
+
+def test_pinned_rearrange_is_deterministic() -> None:
+    room = _rect_room("r1", "卧室", 4000, 3600)
+    base = solve_room_layout(room, "h", room_label="卧室")
+    bed = next(i for i in base.items if i.name == "床")
+    pinned = replace(bed, x_mm=2000.0, y_mm=1800.0)
+    first = solve_room_layout(room, "h", room_label="卧室", fixed_items=[pinned]).to_dict()
+    second = solve_room_layout(room, "h", room_label="卧室", fixed_items=[pinned]).to_dict()
+    assert first == second  # 钉住重排同输入同输出
+
+
+def test_layout_violation_serializes() -> None:
+    v = LayoutViolation("r1:primary:0", "overlap", "沙发与茶几重叠")
+    assert v.to_dict() == {
+        "slot_id": "r1:primary:0", "kind": "overlap", "message": "沙发与茶几重叠",
+    }
