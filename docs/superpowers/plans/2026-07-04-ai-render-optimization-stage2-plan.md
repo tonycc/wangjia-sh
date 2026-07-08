@@ -31,7 +31,7 @@
 
 ### OPT2-3 家具体块进控制信号（F2）
 
-- 状态: 未开始
+- 状态: 🟡 部分完成（2026-07-08）——**prompt 从布局派生已做**(commit 140631b,`layout_to_prompt_text` 接入 pipeline,只述实际放下的家具,图文一致);**家具体块进控制图 = 实测决策点**(降级,见 [task-opt2-1](2026-07-08-task-opt2-1-furniture-layout-solver-implementation-plan.md) 语境校正):L4 路线下家具位置钉进 solid 控制图 vs 双模型 B 自由补(实测 B 补得自然),需 spike 定;控制图变密有 spike 副作用风险。待运营真机 spike 后定。
 - 目标：布局占位框拉伸为 3D 盒体，并入阶段一 OPT1-10 的面片集合走同一投影/z-buffer 填充；语义配色扩展（床/柜/沙发/桌椅各一类色）；prompt 同步收缩——位置信息由控制图承载，文字只描述材质/风格，家具文字描述从布局结果派生（图文同源，杜绝矛盾）。
 - 涉及：`domains/rendering/perspective.py`、`domains/rendering/prompt.py`、`domains/rendering/pipeline.py`、单测（含家具遮挡关系）。
 
