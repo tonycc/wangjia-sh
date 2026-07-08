@@ -2,7 +2,7 @@
 
 - 日期：2026-07-04
 - 修订：2026-07-05 —— 随方案评审修订同步：LI-2 补结构快照绑定、layout revision、乐观锁与失效/迁移策略；四轮终审：LI-1 布局资源身份改用 structure snapshot（与已绑 `structure_snapshot_id` 的契约一致，避免同 plan 多快照下"当前布局"歧义）
-- 状态：进行中（2026-07-08 启动，LI-1 已完成；前置 OPT2-1~2 布局引擎就绪，OPT2-3 家具进控制图降级为决策点不阻塞 LI）
+- 状态：进行中（2026-07-08 启动，LI-1、LI-2 已完成；前置 OPT2-1~2 布局引擎就绪，OPT2-3 家具进控制图降级为决策点不阻塞 LI）
 - 依据方案：[AI 效果图渲染链路架构与流程优化](../specs/2026-07-04-ai-render-optimization-plan.md) §7 阶段五；[全局实现方案蓝图](../specs/2026-07-04-ai-render-full-solution-blueprint.md) §11「布局交互化」
 - 前置：阶段二 OPT2-1~OPT2-3 完成（布局输出契约、求解器、家具体块进控制图）；OPT2-1 的"可覆盖契约"设计是本计划零返工的前提
 - 规模预估：F1/F2 就绪后约 1~2 周
@@ -21,7 +21,7 @@
 
 ### LI-2 布局覆盖契约与持久化
 
-- 状态: 未开始
+- 状态: ✅ 已完成（2026-07-09，commit bb04f87 + 564c585）——T1 求解器钉住重排（`fixed_items`：用户固定件原位作障碍、其余绕开重排）+ 布局校验 `validate_layout`（出界/压门/重叠→结构化 `LayoutViolation`；门障碍与求解器同构造，保证求解器自身输出恒过校验）；T2 `furniture_layout_overrides` 表（model + migration；`layout_revision` 手动乐观锁、`structure_hash` 绑定失效、(tenant,user,snapshot) 唯一）；T3 `save_layout_override`（逐房校验→`LayoutValidationError`/422、乐观锁 upsert→`LayoutRevisionConflictError`/409）+ `get_structure_layout` 叠加覆盖（结构变更致失效则回退求解器布局并标记 `override_stale`，**不静默套用**）；T4 `PUT /api/v1/structure-snapshots/{id}/layout`、契约同步（openapi + client 再生成 + drift 绿）。13 新测试（8 几何 + 5 服务），后端 978 全绿。**待 LI-3 消费**：前端拖拽提交、`override_stale` 提示用户重新确认的 UI。
 - 目标：渲染任务请求增加 `furniture_layout_overrides`（类比现有 `room_name_overrides`）；求解器支持"钉住重排"——用户固定件不动、其余件绕开重排；非法摆位（出界/压门洞/通道不足）返回结构化校验错误；用户布局按 plan + 用户持久化，并绑定 `structure_snapshot_id` 与 layout revision，写入走乐观锁（revision 不匹配返回冲突错误）；结构快照变化后旧布局标记失效，进入渲染前重新校验——失败项走"钉住重排"迁移或提示用户确认，不得静默套用（**model + migration 同步**）。
 - 涉及：`domains/rendering/service.py`/`schemas.py`、`domains/rendering/layout.py`、`db/models.py` + Alembic migration、OpenAPI/client 同步、测试。
 
