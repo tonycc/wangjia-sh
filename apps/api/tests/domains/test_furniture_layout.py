@@ -6,11 +6,13 @@ from app.domains.rendering.control_maps import OpeningGeometry, Point2D, RoomGeo
 from app.domains.rendering.furniture_layout import (
     FURNITURE_DIMENSIONS,
     SCHEMA_VERSION,
+    _dedup_counts,
     _item_aabb,
     _overlap,
     _point_in_polygon,
     _wall_preference,
     layout_structure_hash,
+    layout_to_prompt_text,
     solve_room_layout,
 )
 from app.domains.rendering.furniture_plan import FURNITURE_CATALOG
@@ -213,3 +215,29 @@ def test_real_fixture_layout_respects_constraints() -> None:
     polygon = [(p.x - ox, p.y - oy) for p in room.polygon]
     for item in layout.items:
         assert _point_in_polygon(item.x_mm, item.y_mm, polygon)  # 中心在房内
+
+
+# ---- B: 布局 → prompt 文字(图文一致) ----
+
+
+def test_dedup_counts() -> None:
+    assert _dedup_counts(["餐椅", "餐椅", "餐桌"]) == ["餐椅×2", "餐桌"]
+    assert _dedup_counts(["沙发"]) == ["沙发"]
+
+
+def test_layout_to_prompt_text_describes_placed_only() -> None:
+    layout = solve_room_layout(_rect_room("r", "客厅", 5000, 4000), "h")
+    text = layout_to_prompt_text(layout, "客厅")
+    assert "客厅内布置" in text and "沿墙" in text and "通行动线" in text
+    assert "沙发" in text                       # 放下的家具在描述里
+    for name in layout.skipped:
+        assert name not in text                 # skip 的家具不提(不误导模型)
+
+
+def test_layout_to_prompt_text_empty_layout_yields_empty() -> None:
+    from app.domains.rendering.furniture_layout import FurnitureLayout
+
+    empty = FurnitureLayout(
+        room_id="r", items=[], structure_hash="h", origin_world_x=0, origin_world_y=0
+    )
+    assert layout_to_prompt_text(empty, "客厅") == ""  # 无家具 → 空(不硬塞)

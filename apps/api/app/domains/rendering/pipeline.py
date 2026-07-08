@@ -14,7 +14,10 @@ from app.domains.rendering.control_maps import (
     SpatialModelBuilder,
     select_target_room,
 )
-from app.domains.rendering.furniture_plan import build_room_furniture_plan
+from app.domains.rendering.furniture_layout import (
+    layout_to_prompt_text,
+    solve_room_layout,
+)
 from app.domains.rendering.perspective import (
     render_room_wireframe,
     visible_openings,
@@ -201,9 +204,17 @@ class RenderPipeline:
                 furniture_plan_text = ""
                 visible_opening_ids: set[str] | None = None
                 if target_room is not None:
-                    furniture_plan_text = build_room_furniture_plan(
-                        scene.room_type, target_room, spatial_model.openings
-                    ).to_prompt_text()
+                    # 布局引擎(OPT2-1/2-2)几何求解 → prompt 家具描述(图文一致,只述放下的家具)
+                    layout = solve_room_layout(
+                        target_room,
+                        structure_hash=(
+                            job.structure_snapshot.id
+                            if job.structure_snapshot is not None else "runtime"
+                        ),
+                        room_label=scene.room_type,
+                        openings=spatial_model.openings,
+                    )
+                    furniture_plan_text = layout_to_prompt_text(layout, scene.room_type)
                     # 几何句只述控制图中机位可见开口,与图内容一致(OPT1-3 收尾)
                     visible_opening_ids = {
                         vo.id

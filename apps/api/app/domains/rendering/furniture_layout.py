@@ -375,6 +375,35 @@ def _polygon_contains_aabb(aabb: tuple, polygon: list) -> bool:
     )
 
 
+def _dedup_counts(names: list[str]) -> list[str]:
+    """去重保序,重复计数:['餐椅','餐椅'] → ['餐椅×2']。"""
+    counts: dict[str, int] = {}
+    for name in names:
+        counts[name] = counts.get(name, 0) + 1
+    return [f"{name}×{c}" if c > 1 else name for name, c in counts.items()]
+
+
+def layout_to_prompt_text(layout: FurnitureLayout, room_label: str) -> str:
+    """几何布局 → prompt 家具描述(OPT2-1/2-2 接入 / 图文一致)。
+
+    只述**实际放下**的家具(skip 的不提,不误导模型);不强求精确左右方位(相机视角相对,
+    留给控制图),用"沿墙/居中"相对描述 + 通道提醒。取代 furniture_plan 的 catalog 全量文字。
+    """
+    if not layout.items:
+        return ""
+    wall_names = [item.name for item in layout.items if item.role in _WALL_ROLES]
+    central_names = [item.name for item in layout.items if item.role not in _WALL_ROLES]
+    clauses: list[str] = []
+    if wall_names:
+        clauses.append("、".join(_dedup_counts(wall_names)) + "沿墙摆放")
+    if central_names:
+        clauses.append("、".join(_dedup_counts(central_names)) + "居中摆放")
+    return (
+        f"{room_label}内布置以下家具：" + "；".join(clauses)
+        + "；家具之间留出通行动线，不遮挡门窗。"
+    )
+
+
 def layout_structure_hash(rooms_payload: object) -> str:
     """结构快照内容 hash(绑定布局,防错套)。稳定序列化后 sha256 前 16 位。"""
     import json
