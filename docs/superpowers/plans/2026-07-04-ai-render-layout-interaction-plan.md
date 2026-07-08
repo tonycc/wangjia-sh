@@ -2,7 +2,7 @@
 
 - 日期：2026-07-04
 - 修订：2026-07-05 —— 随方案评审修订同步：LI-2 补结构快照绑定、layout revision、乐观锁与失效/迁移策略；四轮终审：LI-1 布局资源身份改用 structure snapshot（与已绑 `structure_snapshot_id` 的契约一致，避免同 plan 多快照下"当前布局"歧义）
-- 状态：未开始（**2026-07-04 已确认纳入产品方案**；前置任务完成后启动）
+- 状态：进行中（2026-07-08 启动，LI-1 已完成；前置 OPT2-1~2 布局引擎就绪，OPT2-3 家具进控制图降级为决策点不阻塞 LI）
 - 依据方案：[AI 效果图渲染链路架构与流程优化](../specs/2026-07-04-ai-render-optimization-plan.md) §7 阶段五；[全局实现方案蓝图](../specs/2026-07-04-ai-render-full-solution-blueprint.md) §11「布局交互化」
 - 前置：阶段二 OPT2-1~OPT2-3 完成（布局输出契约、求解器、家具体块进控制图）；OPT2-1 的"可覆盖契约"设计是本计划零返工的前提
 - 规模预估：F1/F2 就绪后约 1~2 周
@@ -15,7 +15,7 @@
 
 ### LI-1 布局读取 API
 
-- 状态: 未开始
+- 状态: ✅ 已完成（2026-07-08，commit d37f7c1）——`GET /api/v1/structure-snapshots/{snapshot_id}/layout` 暴露求解器几何布局(每件 slot_id+房间局部占位框+朝向+structure_hash);资源身份=结构快照;FloorPlanService.get_structure_layout(build model→逐房 solve,退化房跳过,缺失 404);契约同步(OpenAPI/client/drift 绿),4 测试。前置 OPT2-1~2(布局引擎+约束)已完成,OPT2-3 家具进控制图降级决策点(不阻塞 LI)。
 - 目标：暴露求解器布局结果——每件家具稳定 ID、房间局部坐标占位框、朝向（即 OPT2-1 契约的对外投影）；四轮终审——资源身份以 **structure snapshot** 为准（布局契约已绑 `structure_snapshot_id`），挂载点二选一：新增 `GET /api/v1/structure-snapshots/{snapshot_id}/layout`，或让彩平图响应直接回传 snapshot ID + 布局；**不用** `/floorplans/{plan_id}/layout`——同一 plan 存在多个快照时"当前布局"不确定，且会与 LI-2 乐观锁冲突。**API 契约变更**：OpenAPI 导出、client 再生成、漂移检查。
 - 涉及：`domains/rendering/`（或 floorplans）router/schemas、`domains/rendering/layout.py`、`packages/api-client`。
 
