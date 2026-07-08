@@ -1418,6 +1418,8 @@ export interface components {
             render_job_expiry_check_interval_seconds: number;
             /** Render Control Map Style */
             render_control_map_style: string;
+            /** Render Refiner Model Name */
+            render_refiner_model_name: string;
             /** Customized Fields */
             customized_fields: string[];
         };
@@ -2955,6 +2957,8 @@ export interface components {
             render_job_expiry_check_interval_seconds?: number | null;
             /** Render Control Map Style */
             render_control_map_style?: ("lineart" | "semantic" | "solid") | null;
+            /** Render Refiner Model Name */
+            render_refiner_model_name?: string | null;
         };
         /** UpdateAdminWechatConfigRequest */
         UpdateAdminWechatConfigRequest: {

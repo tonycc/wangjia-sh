@@ -385,6 +385,7 @@ export interface AdminRenderingConfig {
   render_job_queue_backend: string;
   render_job_expire_after_minutes: number;
   render_job_expiry_check_interval_seconds: number;
+  render_refiner_model_name: string;
   customized_fields: string[];
 }
 export interface AdminFeatureFlagsConfig {
@@ -445,7 +446,7 @@ export interface UpdateAdminFeatureFlagsConfigRequest { consult_lead_enabled?: b
 export interface UpdateAdminKujialeConfigRequest { kujiale_mode?: string; app_key?: string; app_secret?: string; }
 export interface UpdateAdminWechatConfigRequest { wechat_app_id?: string; wechat_app_secret?: string; wechat_subscribe_template_render_done?: string; }
 export interface UpdateAdminQuotaConfigRequest { daily_free_quota?: number; }
-export interface UpdateAdminRenderingConfigRequest { render_job_expire_after_minutes?: number; render_job_expiry_check_interval_seconds?: number; }
+export interface UpdateAdminRenderingConfigRequest { render_job_expire_after_minutes?: number; render_job_expiry_check_interval_seconds?: number; render_refiner_model_name?: string; }
 export interface UpdateConsultLeadRequest { status?: string | null; follow_up_note?: string | null; }
 export interface UpdateStyleTemplateRequest { name?: string | null; description?: string | null; enabled?: boolean | null; prompt_config?: Record<string, unknown> | null; }
 

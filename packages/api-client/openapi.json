@@ -6174,6 +6174,10 @@
             "type": "string",
             "title": "Render Control Map Style"
           },
+          "render_refiner_model_name": {
+            "type": "string",
+            "title": "Render Refiner Model Name"
+          },
           "customized_fields": {
             "items": {
               "type": "string"
@@ -6188,6 +6192,7 @@
           "render_job_expire_after_minutes",
           "render_job_expiry_check_interval_seconds",
           "render_control_map_style",
+          "render_refiner_model_name",
           "customized_fields"
         ],
         "title": "AdminRenderingConfig"
@@ -10798,6 +10803,17 @@
               }
             ],
             "title": "Render Control Map Style"
+          },
+          "render_refiner_model_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Render Refiner Model Name"
           }
         },
         "type": "object",

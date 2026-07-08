@@ -36,6 +36,7 @@ class AdminRenderingConfig(BaseModel):
     render_job_expire_after_minutes: int
     render_job_expiry_check_interval_seconds: int
     render_control_map_style: str
+    render_refiner_model_name: str
     customized_fields: list[str]
 
 
@@ -43,6 +44,8 @@ class UpdateAdminRenderingConfigRequest(BaseModel):
     render_job_expire_after_minutes: int | None = None
     render_job_expiry_check_interval_seconds: int | None = None
     render_control_map_style: Literal["lineart", "semantic", "solid"] | None = None
+    # 精修模型名(OPT4-5):空字符串=关闭双模型串联,回单模型
+    render_refiner_model_name: str | None = None
 
 
 class AdminFeatureFlagsConfig(BaseModel):
