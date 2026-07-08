@@ -47,6 +47,14 @@
 - 目标：新增 `AiRenderAdapter` 实现（协议名如 `comfyui`）：提交工作流 → 轮询/回调取图；`factory.SUPPORTED_PROTOCOLS` 扩展；`AiModelConfig` 协议枚举扩展（**涉及管理端模型配置界面与 API 契约**——OpenAPI/client/管理端下拉一并同步）；控制输入按能力矩阵声明消费（方案 F3 契约：role=structure/depth，strength 映射 ControlNet conditioning scale，三轮修订）；沿用密钥加密与出站 URL 校验。
 - 涉及：`integrations/ai_render/`（新适配器）、`factory.py`、`domains/ai_models/`、`packages/api-client`（再生成）、`apps/admin-web`（配置项）、测试。
 
+### OPT4-5 双模型串联产品化（2026-07-08 新增，已完成）
+
+OPT4-4 实测双模型串联(liblib 定结构 → wan2.7 精修补美学)三场景完胜、门窗零挪动,遂产品化:
+pipeline 支持可选 refiner 两跳(B 失败降级 A、供应商风险对冲),运行时配置
+`render_refiner_model_name` 开关(空=单模型零风险回退),两跳各留 RenderAttempt。
+计划 [task-opt4-5](2026-07-08-task-opt4-5-two-stage-chain-render-implementation-plan.md),
+936 后端 + 75 admin 测试绿。真机端到端留运营验一单。
+
 ### OPT4-4 评测 AB 与灰度切换
 
 - 状态: 未开始
