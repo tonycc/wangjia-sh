@@ -27,10 +27,10 @@
       </el-form-item>
 
       <div class="form-grid">
-        <el-form-item label="配置名称">
+        <el-form-item label="配置名称" required>
           <el-input v-model.trim="draft.name" placeholder="例如：OpenAI 主模型" />
         </el-form-item>
-        <el-form-item label="协议">
+        <el-form-item label="协议" required>
           <el-select v-model="draft.protocol">
             <el-option label="Ali Multimodal" value="ali_multimodal" />
             <el-option label="OpenAI Images" value="openai_images" />
@@ -49,27 +49,42 @@
             ]"
           />
         </el-form-item>
-        <el-form-item label="模型 ID">
+        <el-form-item label="模型 ID" required>
           <el-input v-model.trim="draft.model_id" placeholder="例如：gpt-image-2" />
         </el-form-item>
       </div>
 
-      <el-form-item label="请求地址">
+      <el-form-item label="请求地址" required>
         <el-input
           v-model.trim="draft.endpoint"
           :placeholder="draft.endpoint_mode === 'base_url' ? '例如：https://api.openai.com/v1' : '例如：https://example.com/v1/images/generations'"
         />
       </el-form-item>
 
-      <el-form-item :label="mode === 'create' ? 'API Key' : 'API Key 重置'">
-        <el-input
-          v-model.trim="draft.apiKeyInput"
-          type="password"
-          show-password
-          autocomplete="new-password"
-          :placeholder="mode === 'create' ? '请输入 API Key' : '留空则保持不变'"
-        />
-      </el-form-item>
+      <div class="form-grid">
+        <el-form-item :label="apiKeyLabel" :required="mode === 'create'">
+          <el-input
+            v-model.trim="draft.apiKeyInput"
+            type="password"
+            show-password
+            autocomplete="new-password"
+            :placeholder="apiKeyPlaceholder"
+          />
+        </el-form-item>
+        <el-form-item
+          v-if="draft.protocol === 'liblib_ultra'"
+          label="SecretKey"
+          :required="mode === 'create'"
+        >
+          <el-input
+            v-model.trim="secretInput"
+            type="password"
+            show-password
+            autocomplete="new-password"
+            :placeholder="mode === 'create' ? '请输入 SecretKey' : '留空则保持不变'"
+          />
+        </el-form-item>
+      </div>
 
       <el-collapse>
         <el-collapse-item title="高级配置" name="advanced">
@@ -109,7 +124,7 @@
     <template #footer>
       <div class="dialog-footer">
         <el-button @click="emit('update:modelValue', false)">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="emit('save', cloneDraft())">
+        <el-button type="primary" :loading="saving" @click="onSave">
           保存模型
         </el-button>
       </div>
@@ -118,6 +133,7 @@
 </template>
 
 <script setup lang="ts">
+import { ElMessage } from "element-plus";
 import { computed, ref, watch } from "vue";
 
 import type { AiModelPreset } from "../../api/client";
@@ -141,14 +157,52 @@ const emit = defineEmits<{
 const draft = ref<AiModelFormState>(emptyAiModelForm());
 const presetCode = ref<AiModelPreset["code"]>("custom");
 const isInitializing = ref(false);
+// LiblibAI 需 AccessKey + SecretKey 两个凭据:AccessKey 复用 apiKeyInput,SecretKey 独立;
+// 提交时拼成 "AccessKey:SecretKey" 存入单一 api_key 字段(后端适配器按冒号拆)
+const secretInput = ref("");
 
 const title = computed(() => (props.mode === "create" ? "添加模型" : "编辑模型"));
+const apiKeyLabel = computed(() => {
+  if (draft.value.protocol === "liblib_ultra") return "AccessKey";
+  return props.mode === "create" ? "API Key" : "API Key 重置";
+});
+const apiKeyPlaceholder = computed(() => {
+  if (props.mode !== "create") return "留空则保持不变";
+  return draft.value.protocol === "liblib_ultra" ? "请输入 AccessKey" : "请输入 API Key";
+});
 
 function cloneDraft(): AiModelFormState {
-  return {
+  const cloned: AiModelFormState = {
     ...draft.value,
     parameters: { ...draft.value.parameters },
   };
+  if (draft.value.protocol === "liblib_ultra") {
+    const accessKey = draft.value.apiKeyInput.trim();
+    const secretKey = secretInput.value.trim();
+    // 两者皆空 = 编辑时保持不变;否则拼接(save 前已校验 create 时两者必填)
+    cloned.apiKeyInput = accessKey || secretKey ? `${accessKey}:${secretKey}` : "";
+  }
+  return cloned;
+}
+
+function onSave(): void {
+  const payload = cloneDraft();
+  if (!payload.name.trim() || !payload.endpoint.trim() || !payload.model_id.trim()) {
+    ElMessage.error("请填写必填项:配置名称、请求地址、模型 ID");
+    return;
+  }
+  if (props.mode === "create") {
+    if (draft.value.protocol === "liblib_ultra") {
+      if (!draft.value.apiKeyInput.trim() || !secretInput.value.trim()) {
+        ElMessage.error("LiblibAI 需同时填写 AccessKey 与 SecretKey");
+        return;
+      }
+    } else if (!payload.apiKeyInput.trim()) {
+      ElMessage.error("请填写 API Key");
+      return;
+    }
+  }
+  emit("save", payload);
 }
 
 watch(
@@ -160,6 +214,7 @@ watch(
       parameters: { ...props.form.parameters },
     };
     presetCode.value = props.form.provider_preset;
+    secretInput.value = "";  // 切换模型/重开对话框时清空 SecretKey,不残留
   },
   { deep: true, immediate: true },
 );

@@ -80,4 +80,44 @@ describe("AiModelDialog", () => {
       .map((option) => option.props("value"));
     expect(optionValues).toContain("liblib_ultra");
   });
+
+  it("combines AccessKey and SecretKey into api_key for liblib on save", async () => {
+    const liblibForm: AiModelFormState = {
+      ...emptyAiModelForm(),
+      name: "星流", protocol: "liblib_ultra", provider_preset: "liblib",
+      endpoint: "https://openapi.liblibai.cloud", model_id: "star-3-ultra",
+    };
+    const wrapper = mount(AiModelDialog, {
+      props: { modelValue: true, form: liblibForm, mode: "create", presets, saving: false },
+      global: { plugins: [ElementPlus] },
+    });
+    await flushPromises();
+
+    const passwords = wrapper.findAll('input[type="password"]');
+    await passwords[0]!.setValue("AK-abc"); // AccessKey
+    await passwords[1]!.setValue("SK-xyz"); // SecretKey
+    await wrapper.find("button.el-button--primary").trigger("click");
+    await flushPromises();
+
+    const saved = wrapper.emitted("save")?.[0]?.[0] as AiModelFormState;
+    expect(saved.apiKeyInput).toBe("AK-abc:SK-xyz"); // 拼成后端认的 AK:SK
+  });
+
+  it("blocks save when liblib SecretKey is missing", async () => {
+    const liblibForm: AiModelFormState = {
+      ...emptyAiModelForm(),
+      name: "星流", protocol: "liblib_ultra",
+      endpoint: "https://openapi.liblibai.cloud", model_id: "star-3-ultra",
+    };
+    const wrapper = mount(AiModelDialog, {
+      props: { modelValue: true, form: liblibForm, mode: "create", presets, saving: false },
+      global: { plugins: [ElementPlus] },
+    });
+    await flushPromises();
+    await wrapper.findAll('input[type="password"]')[0]!.setValue("AK-only");
+    await wrapper.find("button.el-button--primary").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.emitted("save")).toBeUndefined(); // 缺 SecretKey → 不发请求
+  });
 });
