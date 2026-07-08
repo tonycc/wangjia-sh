@@ -22,11 +22,14 @@ from app.domains.floorplans.schemas import (
     FloorPlanAreaCatalog,
     FloorPlanCommunitySearchResult,
     FloorPlanSearchResult,
+    SaveLayoutOverrideRequest,
     StructureLayoutResponse,
 )
 from app.domains.floorplans.service import (
     FloorPlanNotFoundError,
     FloorPlanService,
+    LayoutRevisionConflictError,
+    LayoutValidationError,
     StructureResolutionError,
 )
 from app.domains.rendering.control_maps import SpatialModelBuilder
@@ -149,11 +152,47 @@ def get_structure_layout(
     service: Annotated[FloorPlanService, Depends(get_floorplan_service)],
     current_user_id: Annotated[str, Depends(get_current_user_id)] = "",
 ) -> StructureLayoutResponse:
-    """LI-1:读取结构快照的求解器家具布局(供结构图页家具图层 + 拖拽)。"""
+    """LI-1/LI-2:读取结构快照的家具布局(叠加当前用户覆盖,供结构图页家具图层 + 拖拽)。"""
     try:
-        return service.get_structure_layout(snapshot_id)
+        return service.get_structure_layout(snapshot_id, user_id=current_user_id or None)
     except FloorPlanNotFoundError as error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
+
+
+@router.put(
+    "/api/v1/structure-snapshots/{snapshot_id}/layout",
+    response_model=StructureLayoutResponse,
+)
+def save_structure_layout(
+    snapshot_id: str,
+    request: SaveLayoutOverrideRequest,
+    service: Annotated[FloorPlanService, Depends(get_floorplan_service)],
+    current_user_id: Annotated[str, Depends(get_current_user_id)] = "",
+) -> StructureLayoutResponse:
+    """LI-2:保存用户拖拽后的家具布局覆盖(校验非法→422,乐观锁冲突→409),
+    返回钉住重排后的完整布局。
+    """
+    try:
+        return service.save_layout_override(snapshot_id, current_user_id, request)
+    except FloorPlanNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
+    except LayoutValidationError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "message": str(error),
+                "violations": [v.to_dict() for v in error.violations],
+            },
+        ) from error
+    except LayoutRevisionConflictError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "message": str(error),
+                "expected_revision": error.expected,
+                "actual_revision": error.actual,
+            },
+        ) from error
 
 
 @router.post(

@@ -1728,7 +1728,7 @@
           "floorplans"
         ],
         "summary": "Get Structure Layout",
-        "description": "LI-1:读取结构快照的求解器家具布局(供结构图页家具图层 + 拖拽)。",
+        "description": "LI-1/LI-2:读取结构快照的家具布局(叠加当前用户覆盖,供结构图页家具图层 + 拖拽)。",
         "operationId": "get_structure_layout_api_v1_structure_snapshots__snapshot_id__layout_get",
         "parameters": [
           {
@@ -1757,6 +1757,73 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StructureLayoutResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "floorplans"
+        ],
+        "summary": "Save Structure Layout",
+        "description": "LI-2:保存用户拖拽后的家具布局覆盖(校验非法→422,乐观锁冲突→409),\n返回钉住重排后的完整布局。",
+        "operationId": "save_structure_layout_api_v1_structure_snapshots__snapshot_id__layout_put",
+        "parameters": [
+          {
+            "name": "snapshot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Snapshot Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveLayoutOverrideRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -9958,6 +10025,27 @@
         ],
         "title": "RoleResponse"
       },
+      "RoomLayoutOverrideInput": {
+        "properties": {
+          "room_id": {
+            "type": "string",
+            "title": "Room Id"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FurnitureItemView"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "room_id",
+          "items"
+        ],
+        "title": "RoomLayoutOverrideInput"
+      },
       "RoomLayoutView": {
         "properties": {
           "room_id": {
@@ -10000,6 +10088,24 @@
           "items"
         ],
         "title": "RoomLayoutView"
+      },
+      "SaveLayoutOverrideRequest": {
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "title": "Expected Revision",
+            "default": 0
+          },
+          "rooms": {
+            "items": {
+              "$ref": "#/components/schemas/RoomLayoutOverrideInput"
+            },
+            "type": "array",
+            "title": "Rooms"
+          }
+        },
+        "type": "object",
+        "title": "SaveLayoutOverrideRequest"
       },
       "SearchBrandInfo": {
         "properties": {
@@ -10370,6 +10476,16 @@
             },
             "type": "array",
             "title": "Rooms"
+          },
+          "layout_revision": {
+            "type": "integer",
+            "title": "Layout Revision",
+            "default": 0
+          },
+          "override_stale": {
+            "type": "boolean",
+            "title": "Override Stale",
+            "default": false
           }
         },
         "type": "object",

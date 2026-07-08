@@ -116,6 +116,38 @@ class StructureSnapshot(TimestampMixin, Base):
     render_jobs: Mapped[list["RenderJob"]] = relationship(back_populates="structure_snapshot")
 
 
+class FurnitureLayoutOverride(TimestampMixin, Base):
+    """用户对某结构快照的家具摆位覆盖(LI-2)。
+
+    资源身份 = (tenant, user, structure_snapshot):一个用户对一个快照存一份布局。
+    overrides 存用户显式设定的家具(按 room_id 分组的 FurnitureItem dict),渲染/读取
+    时作 solve 的 fixed_items 做钉住重排。structure_hash 绑结构指纹——快照结构变更后
+    旧覆盖失效,需重新校验/迁移。layout_revision 手动乐观锁:写入需匹配当前版本。
+    """
+
+    __tablename__ = "furniture_layout_overrides"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "user_id",
+            "structure_snapshot_id",
+            name="uq_furniture_layout_override_scope",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(
+        String(64), nullable=False, default=DEFAULT_TENANT_ID
+    )
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    structure_snapshot_id: Mapped[str] = mapped_column(
+        ForeignKey("structure_snapshots.id"), nullable=False
+    )
+    structure_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    layout_revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    overrides: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+
 class StyleTemplate(TimestampMixin, Base):
     __tablename__ = "style_templates"
     __table_args__ = (UniqueConstraint("code", name="uq_style_templates_code"),)

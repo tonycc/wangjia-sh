@@ -9,7 +9,16 @@ from sqlalchemy.pool import StaticPool
 
 from app.db import models as db_models
 from app.db.base import Base
-from app.domains.floorplans.service import FloorPlanNotFoundError, FloorPlanService
+from app.domains.floorplans.schemas import (
+    RoomLayoutOverrideInput,
+    SaveLayoutOverrideRequest,
+)
+from app.domains.floorplans.service import (
+    FloorPlanNotFoundError,
+    FloorPlanService,
+    LayoutRevisionConflictError,
+    LayoutValidationError,
+)
 from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
 
 
@@ -106,3 +115,100 @@ def test_get_structure_layout_skips_degenerate_rooms(db_session, monkeypatch) ->
 def test_get_structure_layout_missing_snapshot_raises(db_session) -> None:
     with pytest.raises(FloorPlanNotFoundError):
         _service(db_session).get_structure_layout("does-not-exist")
+
+
+# ---- LI-2: 布局覆盖持久化(save + 叠加 + 乐观锁 + 校验 + 结构失效)----
+
+
+def _living_room_model() -> SpatialModel:
+    return SpatialModel(
+        rooms=[RoomGeometry(
+            id="r1", name="客厅", room_type="living_room", area=20.0,
+            polygon=[Point2D(0, 0), Point2D(5000, 0), Point2D(5000, 4000), Point2D(0, 4000)],
+        )],
+        walls=[], openings=[], structural_elements=[],
+    )
+
+
+def _sofa_override(service, room_id="r1", x=2500.0, y=2000.0) -> SaveLayoutOverrideRequest:
+    """取 baseline 的沙发,拖到房间中央(合法),构造覆盖请求。"""
+    base = service.get_structure_layout("snap1")
+    sofa = next(i for r in base.rooms for i in r.items if i.name == "沙发")
+    moved = sofa.model_copy(update={"x_mm": x, "y_mm": y})
+    return SaveLayoutOverrideRequest(
+        expected_revision=0,
+        rooms=[RoomLayoutOverrideInput(room_id=room_id, items=[moved])],
+    )
+
+
+def test_save_layout_override_then_get_applies_it(db_session, monkeypatch) -> None:
+    _seed_snapshot(db_session)
+    _mock_model(monkeypatch, _living_room_model())
+    service = _service(db_session)
+
+    saved = service.save_layout_override("snap1", "user1", _sofa_override(service))
+
+    assert saved.layout_revision == 1
+    saved_sofa = next(i for r in saved.rooms for i in r.items if i.name == "沙发")
+    assert (saved_sofa.x_mm, saved_sofa.y_mm) == (2500.0, 2000.0)  # 覆盖位生效
+    # 重读(带 user)→ 覆盖持久化
+    again = service.get_structure_layout("snap1", user_id="user1")
+    again_sofa = next(i for r in again.rooms for i in r.items if i.name == "沙发")
+    assert again.layout_revision == 1
+    assert (again_sofa.x_mm, again_sofa.y_mm) == (2500.0, 2000.0)
+    # 匿名读(无 user)→ baseline,不泄漏他人覆盖
+    anon = service.get_structure_layout("snap1")
+    assert anon.layout_revision == 0 and anon.override_stale is False
+
+
+def test_save_rejects_out_of_bounds_layout(db_session, monkeypatch) -> None:
+    _seed_snapshot(db_session)
+    _mock_model(monkeypatch, _living_room_model())
+    service = _service(db_session)
+    base = service.get_structure_layout("snap1")
+    sofa = next(i for r in base.rooms for i in r.items if i.name == "沙发")
+    outside = sofa.model_copy(update={"x_mm": 99999.0})  # 拖出房间
+    req = SaveLayoutOverrideRequest(
+        rooms=[RoomLayoutOverrideInput(room_id="r1", items=[outside])]
+    )
+    with pytest.raises(LayoutValidationError) as exc:
+        service.save_layout_override("snap1", "user1", req)
+    assert any(v.kind == "out_of_bounds" for v in exc.value.violations)
+
+
+def test_save_optimistic_lock_conflict(db_session, monkeypatch) -> None:
+    _seed_snapshot(db_session)
+    _mock_model(monkeypatch, _living_room_model())
+    service = _service(db_session)
+    service.save_layout_override("snap1", "user1", _sofa_override(service))  # rev → 1
+    with pytest.raises(LayoutRevisionConflictError) as exc:  # 再用旧版本 0 保存
+        service.save_layout_override("snap1", "user1", _sofa_override(service))
+    assert exc.value.expected == 0 and exc.value.actual == 1
+
+
+def test_override_marked_stale_after_structure_change(db_session, monkeypatch) -> None:
+    _seed_snapshot(db_session)
+    _mock_model(monkeypatch, _living_room_model())
+    service = _service(db_session)
+    service.save_layout_override("snap1", "user1", _sofa_override(service))
+    # 结构快照内容变更 → structure_hash 变 → 旧覆盖失效
+    row = db_session.get(db_models.StructureSnapshot, "snap1")
+    row.rooms = [{"changed": True}]
+    db_session.commit()
+
+    stale = service.get_structure_layout("snap1", user_id="user1")
+
+    assert stale.override_stale is True
+    assert stale.layout_revision == 0  # 失效覆盖不报版本
+    stale_sofa = next(i for r in stale.rooms for i in r.items if i.name == "沙发")
+    assert (stale_sofa.x_mm, stale_sofa.y_mm) != (2500.0, 2000.0)  # 回退求解器布局
+
+
+def test_save_is_scoped_per_user(db_session, monkeypatch) -> None:
+    _seed_snapshot(db_session)
+    _mock_model(monkeypatch, _living_room_model())
+    service = _service(db_session)
+    service.save_layout_override("snap1", "user1", _sofa_override(service))
+    # 另一用户读同快照 → 无覆盖(隔离)
+    other = service.get_structure_layout("snap1", user_id="user2")
+    assert other.layout_revision == 0

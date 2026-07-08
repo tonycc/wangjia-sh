@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.core.logging import log_event
 from app.core.storage import Storage
+from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db import models as db_models
 from app.domains.floorplans.schemas import (
     CreateSnapshotRequest,
@@ -15,14 +16,18 @@ from app.domains.floorplans.schemas import (
     FloorPlanSnapshot,
     FurnitureItemView,
     RoomLayoutView,
+    SaveLayoutOverrideRequest,
     StructureLayoutResponse,
     StructureSnapshot,
 )
 from app.domains.rendering.control_maps import SpatialModelBuilder
 from app.domains.rendering.furniture_layout import (
     SCHEMA_VERSION,
+    FurnitureItem,
+    LayoutViolation,
     layout_structure_hash,
     solve_room_layout,
+    validate_layout,
 )
 from app.domains.rendering.structure_validation import structure_snapshot_source
 from app.integrations.kujiale.base import KujialeAdapter
@@ -40,6 +45,32 @@ class FloorPlanNotFoundError(Exception):
 
 class StructureResolutionError(Exception):
     pass
+
+
+class LayoutValidationError(Exception):
+    """用户布局非法(出界/压门/重叠)。携带结构化违规供前端定位到具体家具。"""
+
+    def __init__(self, violations: list[LayoutViolation]) -> None:
+        self.violations = violations
+        super().__init__(f"{len(violations)} 处布局非法")
+
+
+class LayoutRevisionConflictError(Exception):
+    """乐观锁冲突:客户端持有的版本与服务端当前版本不一致(并发覆盖)。"""
+
+    def __init__(self, expected: int, actual: int) -> None:
+        self.expected = expected
+        self.actual = actual
+        super().__init__(f"布局版本冲突:客户端 {expected},服务端 {actual}")
+
+
+def _view_to_item(view: FurnitureItemView) -> FurnitureItem:
+    return FurnitureItem(
+        slot_id=view.slot_id, name=view.name, role=view.role,
+        x_mm=view.x_mm, y_mm=view.y_mm, width_mm=view.width_mm,
+        depth_mm=view.depth_mm, height_mm=view.height_mm,
+        orientation_deg=view.orientation_deg,
+    )
 
 
 class FloorPlanService:
@@ -239,11 +270,17 @@ class FloorPlanService:
             raw_snapshot_url=floorplan.raw_snapshot_url,
         )
 
-    def get_structure_layout(self, snapshot_id: str) -> StructureLayoutResponse:
-        """LI-1 布局读取:结构快照 → 求解器几何布局的对外投影(每房家具占位)。
+    def get_structure_layout(
+        self,
+        snapshot_id: str,
+        user_id: str | None = None,
+        tenant_id: str = DEFAULT_TENANT_ID,
+    ) -> StructureLayoutResponse:
+        """LI-1/LI-2 布局读取:结构快照 → 求解器几何布局,叠加用户覆盖(钉住重排)。
 
-        资源身份用结构快照(布局契约已绑 structure_snapshot_id)。求解器确定性,
-        无覆盖时同快照恒返回同布局;LI-2 起叠加用户覆盖。
+        资源身份用结构快照。无覆盖时求解器确定性(同快照恒同布局);有覆盖且结构指纹
+        匹配则用户钉住件不动、其余绕开重排;快照结构变更致覆盖失效则回退求解器布局并
+        标记 override_stale(不静默套用旧摆位)。
         """
         row = self.db_session.get(db_models.StructureSnapshot, snapshot_id)
         if row is None:
@@ -251,6 +288,18 @@ class FloorPlanService:
         source = structure_snapshot_source(row)
         model = SpatialModelBuilder().build(source)
         structure_hash = layout_structure_hash(source)
+
+        override = self._load_override(snapshot_id, user_id, tenant_id)
+        override_stale = False
+        revision = 0
+        fixed_by_room: dict[str, list[FurnitureItem]] = {}
+        if override is not None:
+            if override.structure_hash == structure_hash:
+                revision = override.layout_revision
+                fixed_by_room = self._rebuild_fixed(override.overrides)
+            else:
+                override_stale = True  # 结构变更,旧覆盖失效 → 回退求解器布局
+
         rooms: list[RoomLayoutView] = []
         for room in model.rooms:
             if len(room.polygon) < 3:
@@ -259,6 +308,7 @@ class FloorPlanService:
                 room, structure_hash,
                 room_label=room.name or room.room_type,
                 openings=model.openings,
+                fixed_items=fixed_by_room.get(room.id),
             )
             rooms.append(RoomLayoutView(
                 room_id=room.id,
@@ -271,7 +321,91 @@ class FloorPlanService:
         return StructureLayoutResponse(
             structure_snapshot_id=snapshot_id, structure_hash=structure_hash,
             schema_version=SCHEMA_VERSION, rooms=rooms,
+            layout_revision=revision, override_stale=override_stale,
         )
+
+    def save_layout_override(
+        self,
+        snapshot_id: str,
+        user_id: str,
+        request: SaveLayoutOverrideRequest,
+        tenant_id: str = DEFAULT_TENANT_ID,
+    ) -> StructureLayoutResponse:
+        """LI-2 保存用户布局覆盖:逐房校验(非法→LayoutValidationError)→ 乐观锁 upsert
+        (版本不匹配→LayoutRevisionConflictError)→ 返回钉住重排后的完整布局。
+        """
+        row = self.db_session.get(db_models.StructureSnapshot, snapshot_id)
+        if row is None:
+            raise FloorPlanNotFoundError(snapshot_id)
+        source = structure_snapshot_source(row)
+        model = SpatialModelBuilder().build(source)
+        structure_hash = layout_structure_hash(source)
+        rooms_by_id = {r.id: r for r in model.rooms}
+
+        violations: list[LayoutViolation] = []
+        overrides_payload: dict[str, list[dict]] = {}
+        for room_ov in request.rooms:
+            room = rooms_by_id.get(room_ov.room_id)
+            if room is None or len(room.polygon) < 3:
+                continue  # 忽略未知/退化房
+            items = [_view_to_item(it) for it in room_ov.items]
+            violations.extend(validate_layout(items, room, openings=model.openings))
+            overrides_payload[room_ov.room_id] = [it.model_dump() for it in room_ov.items]
+        if violations:
+            raise LayoutValidationError(violations)
+
+        existing = self._load_override(snapshot_id, user_id, tenant_id)
+        if existing is None:
+            if request.expected_revision != 0:
+                raise LayoutRevisionConflictError(request.expected_revision, 0)
+            self.db_session.add(db_models.FurnitureLayoutOverride(
+                id=str(uuid4()), tenant_id=tenant_id, user_id=user_id,
+                structure_snapshot_id=snapshot_id, structure_hash=structure_hash,
+                layout_revision=1, overrides=overrides_payload,
+            ))
+        else:
+            if existing.layout_revision != request.expected_revision:
+                raise LayoutRevisionConflictError(
+                    request.expected_revision, existing.layout_revision
+                )
+            existing.overrides = overrides_payload
+            existing.structure_hash = structure_hash
+            existing.layout_revision += 1
+        self.db_session.commit()
+        log_event(
+            "floorplan.layout_override.saved",
+            snapshot_id=snapshot_id, user_id=user_id, rooms=len(overrides_payload),
+        )
+        return self.get_structure_layout(snapshot_id, user_id=user_id, tenant_id=tenant_id)
+
+    def _load_override(
+        self, snapshot_id: str, user_id: str | None, tenant_id: str
+    ) -> db_models.FurnitureLayoutOverride | None:
+        if not user_id:
+            return None
+        return (
+            self.db_session.query(db_models.FurnitureLayoutOverride)
+            .filter_by(
+                tenant_id=tenant_id, user_id=user_id,
+                structure_snapshot_id=snapshot_id,
+            )
+            .one_or_none()
+        )
+
+    @staticmethod
+    def _rebuild_fixed(overrides: dict) -> dict[str, list[FurnitureItem]]:
+        return {
+            room_id: [
+                FurnitureItem(
+                    slot_id=it["slot_id"], name=it["name"], role=it["role"],
+                    x_mm=it["x_mm"], y_mm=it["y_mm"], width_mm=it["width_mm"],
+                    depth_mm=it["depth_mm"], height_mm=it["height_mm"],
+                    orientation_deg=it["orientation_deg"],
+                )
+                for it in items
+            ]
+            for room_id, items in (overrides or {}).items()
+        }
 
     def _to_structure_snapshot(
         self,

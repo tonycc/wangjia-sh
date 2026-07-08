@@ -508,10 +508,15 @@ export interface paths {
         };
         /**
          * Get Structure Layout
-         * @description LI-1:读取结构快照的求解器家具布局(供结构图页家具图层 + 拖拽)。
+         * @description LI-1/LI-2:读取结构快照的家具布局(叠加当前用户覆盖,供结构图页家具图层 + 拖拽)。
          */
         get: operations["get_structure_layout_api_v1_structure_snapshots__snapshot_id__layout_get"];
-        put?: never;
+        /**
+         * Save Structure Layout
+         * @description LI-2:保存用户拖拽后的家具布局覆盖(校验非法→422,乐观锁冲突→409),
+         *     返回钉住重排后的完整布局。
+         */
+        put: operations["save_structure_layout_api_v1_structure_snapshots__snapshot_id__layout_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2685,6 +2690,13 @@ export interface components {
             /** Permissions */
             permissions?: string[];
         };
+        /** RoomLayoutOverrideInput */
+        RoomLayoutOverrideInput: {
+            /** Room Id */
+            room_id: string;
+            /** Items */
+            items: components["schemas"]["FurnitureItemView"][];
+        };
         /** RoomLayoutView */
         RoomLayoutView: {
             /** Room Id */
@@ -2699,6 +2711,16 @@ export interface components {
             items: components["schemas"]["FurnitureItemView"][];
             /** Skipped */
             skipped?: string[];
+        };
+        /** SaveLayoutOverrideRequest */
+        SaveLayoutOverrideRequest: {
+            /**
+             * Expected Revision
+             * @default 0
+             */
+            expected_revision: number;
+            /** Rooms */
+            rooms?: components["schemas"]["RoomLayoutOverrideInput"][];
         };
         /** SearchBrandInfo */
         SearchBrandInfo: {
@@ -2825,6 +2847,16 @@ export interface components {
             schema_version: number;
             /** Rooms */
             rooms: components["schemas"]["RoomLayoutView"][];
+            /**
+             * Layout Revision
+             * @default 0
+             */
+            layout_revision: number;
+            /**
+             * Override Stale
+             * @default false
+             */
+            override_stale: boolean;
         };
         /** StructureSnapshot */
         StructureSnapshot: {
@@ -4143,6 +4175,43 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructureLayoutResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_structure_layout_api_v1_structure_snapshots__snapshot_id__layout_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                snapshot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveLayoutOverrideRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

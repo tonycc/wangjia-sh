@@ -143,3 +143,16 @@ class StructureLayoutResponse(BaseModel):
     structure_hash: str
     schema_version: int
     rooms: list[RoomLayoutView]
+    layout_revision: int = 0     # 用户覆盖版本(乐观锁);无覆盖=0
+    override_stale: bool = False  # 结构快照变更致旧覆盖失效,已回退求解器布局(不静默套用)
+
+
+# 布局覆盖保存(LI-2):用户拖拽后的摆位 → 钉住重排 + 乐观锁持久化
+class RoomLayoutOverrideInput(BaseModel):
+    room_id: str
+    items: list[FurnitureItemView]  # 用户显式设定的家具(作 solve 的 fixed_items)
+
+
+class SaveLayoutOverrideRequest(BaseModel):
+    expected_revision: int = 0  # 乐观锁:客户端持有的版本,首次保存传 0
+    rooms: list[RoomLayoutOverrideInput] = Field(default_factory=list)
