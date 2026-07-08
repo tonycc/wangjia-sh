@@ -33,8 +33,12 @@ class Settings(BaseSettings):
     # Redis 锁 TTL。watchdog 在租约到期 + grace 后回收卡住的 RENDERING 场景。
     render_scene_lease_seconds: int = 420
     render_scene_lease_grace_seconds: int = 60
-    # 控制图风格(OPT1-10):lineart(线框,现状默认)| semantic(语义平涂);评测 AB 后运营切换
-    render_control_map_style: Literal["lineart", "semantic"] = "lineart"
+    # 控制图风格(OPT1-10):lineart(线框,现状默认)| semantic(语义平涂)| solid(L4 定稿);
+    # 评测 AB 后运营切换
+    render_control_map_style: Literal["lineart", "semantic", "solid"] = "lineart"
+    # 精修模型名(OPT4-5 双模型串联):指向已配置模型的 name;空=单模型(现状)。非空则主模型
+    # 出结构准底图后,由该模型 img2img 精修补美学。回退零风险:清空即回单模型。
+    render_refiner_model_name: str = ""
     outbox_dispatch_interval_seconds: int = 60
     outbox_max_attempts: int = 10
     daily_free_quota: int = 1

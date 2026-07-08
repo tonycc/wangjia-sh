@@ -316,6 +316,18 @@ class AiModelService:
             raise AiModelNotFoundError("default")
         return entity
 
+    def get_entity_by_name(self, *, tenant_id: str, name: str) -> AiModelConfig:
+        """按 name 取模型实体(OPT4-5 精修模型选型用)。缺失抛 AiModelNotFoundError。"""
+        entity = self.db_session.scalar(
+            select(AiModelConfig).where(
+                AiModelConfig.tenant_id == tenant_id,
+                AiModelConfig.name == name,
+            )
+        )
+        if entity is None:
+            raise AiModelNotFoundError(name)
+        return entity
+
     def test_connection(self, *, tenant_id: str, model_id: str) -> AiModelTestResult:
         entity = self._get_entity(tenant_id=tenant_id, model_id=model_id)
         tested_at = _now()

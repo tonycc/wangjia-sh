@@ -64,6 +64,35 @@ def build_tenant_default_renderer(db_session, tenant_id: str) -> AiRenderAdapter
     return build_ai_renderer_from_model(model_config)
 
 
+def build_refiner(db_session, tenant_id: str, refiner_name: str):
+    """OPT4-5 精修模型:按 name 取管理端配置的模型,构造 refiner renderer + 非密钥快照。
+
+    取不到/构造失败 → (None, None):精修是增强,配错不应中断主渲染(退化为单模型)。
+    """
+    if not refiner_name.strip():
+        return None, None
+    try:
+        entity = AiModelService(db_session).get_entity_by_name(
+            tenant_id=tenant_id, name=refiner_name.strip()
+        )
+    except AiModelNotFoundError:
+        log_event("worker.render_job.refiner_not_found", refiner_name=refiner_name)
+        return None, None
+    try:
+        renderer = build_ai_renderer_from_model(entity)
+    except Exception:
+        log_event("worker.render_job.refiner_build_failed", refiner_name=refiner_name)
+        return None, None
+    params = entity.parameters_json or {}
+    snapshot = {
+        "protocol": entity.protocol,
+        "model": entity.model_id,
+        "params": params,
+        "unit_price": params.get("unit_price"),
+    }
+    return renderer, snapshot
+
+
 def build_model_snapshot(db_session, tenant_id: str) -> dict | None:
     """默认模型的非密钥快照(OPT1-13),写入 RenderAttempt 留痕。取不到则 None。
 
@@ -109,6 +138,11 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
             tenant_id = get_render_job_tenant_id(db_session, job_id)
             renderer = build_tenant_default_renderer(db_session, tenant_id)
             model_snapshot = build_model_snapshot(db_session, tenant_id)
+            effective = get_effective_config(db_session, tenant_id)
+            # OPT4-5 双模型串联:配了精修模型则两跳,否则单模型(现状)
+            refiner, refiner_snapshot = build_refiner(
+                db_session, tenant_id, effective.render_refiner_model_name
+            )
             RenderPipeline(
                 db_session=db_session,
                 renderer=renderer,
@@ -122,13 +156,13 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
                 # 每完成一个场景续租 per-job 锁,使多场景 job 全程持锁
                 on_scene_progress=lambda: redis_lock.renew(job_id, lock_token, lock_ttl),
                 model_snapshot=model_snapshot,
-                control_map_style=get_effective_config(
-                    db_session, tenant_id
-                ).render_control_map_style,
+                control_map_style=effective.render_control_map_style,
                 # 渲染模式随默认模型的 parameters_json 配置(OPT1-11),取不到回退 reference
                 render_mode=str((model_snapshot or {}).get("params", {}).get(
                     "render_mode", "reference"
                 )),
+                refiner=refiner,
+                refiner_snapshot=refiner_snapshot,
             ).run(job_id)
             cfg = get_effective_config(db_session, tenant_id)
             subscribe_client = build_subscribe_message_client(cfg)
