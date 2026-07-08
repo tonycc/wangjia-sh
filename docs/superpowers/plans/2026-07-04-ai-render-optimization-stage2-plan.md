@@ -19,7 +19,7 @@
 
 ### OPT2-1 布局求解器：输出契约 + 最小规则集（F1a）
 
-- 状态: 未开始
+- 状态: ✅ 已完成（2026-07-08，commit c56a3aa）——`furniture_layout.py` 几何求解器(占位框+房间局部坐标+朝向,可序列化可覆盖契约:稳定 slot_id+schema/catalog/ruleset 版本+结构 hash);MVP 确定性(最长锚墙→靠墙贪心扫描→central 螺旋),AABB 不重叠+在界,catalog 全家具补真实尺寸;17 测试。前提证实:酷家乐不返回家具(实测 elements 仅 pillar)。完整约束集留 OPT2-2。计划 [task-opt2-1](2026-07-08-task-opt2-1-furniture-layout-solver-implementation-plan.md)
 - 目标：新建布局模块，定义**可覆盖的布局输出契约**（2026-07-04 已定决策，为后续"户型页调整家具摆位"预埋）：每件家具稳定 ID（room_id + 家具槽位）、房间局部坐标（mm）、占位框尺寸、显式朝向字段、schema 版本号，可 JSON 序列化；契约同时补齐版本与坐标语义（2026-07-05 修订）——绑定 `structure_snapshot_id`（或结构 hash）、坐标原点与轴方向、旋转正方向约定、catalog/ruleset 版本、layout revision，为 LI-2 的乐观锁与结构快照失效/迁移预埋，防止旧布局错套新结构。家具 catalog 补充真实尺寸元数据。求解器 MVP：主件锚墙放置 → 次件依附 → 碰撞/出界回退，确定性（同输入同输出）。
 - 涉及：`domains/rendering/furniture_plan.py`（catalog 扩展）、新模块 `domains/rendering/layout.py`、单测。
 
