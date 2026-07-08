@@ -2,7 +2,7 @@
 
 - 日期：2026-07-04
 - 修订：2026-07-05 —— 二轮复核：触发条件拆为能力评审（唯一启动闸门）与部署评审（选型）；经济门槛不再拦截启动，只决定托管 vs 自托管；三轮复核：OPT4-3 控制输入按能力矩阵（role/strength）接入
-- 状态：进行中——OPT4-0 已批准（go + 托管，见[决议](../../eval/decisions/2026-07-07-opt4-0-l4-trigger-review.md)）；OPT4-1 跳过（托管分支）；OPT4-2 **已完成**（spike 判据达标,配方定稿）；下一步 OPT4-3 适配器接入
+- 状态：**基本完成（2026-07-08）**——OPT4-0 go+托管、OPT4-1 跳过、OPT4-2/4-3/4-4/4-5 全完成；L4 硬约束(solid 控制图 + liblib ultra)+ 双模型串联(OPT4-5)产品化落地。真机端到端(生产 key + 公网 storage)留运营验收。
 - 依据方案：[AI 效果图渲染链路架构与流程优化](../specs/2026-07-04-ai-render-optimization-plan.md) §6
 - 目标态参考：[全局实现方案蓝图](../specs/2026-07-04-ai-render-full-solution-blueprint.md) §6（L4）、§9 成本模型、§10 技术选型
 - 里程碑：M4——以 M2/M3 评测数据完成 go/no-go 决策；若 go，L4 后端灰度上线
@@ -43,7 +43,7 @@
 **已完成(2026-07-07,托管分支形态):** 计划见 [task-opt4-3](2026-07-07-task-opt4-3-liblib-ultra-adapter-implementation-plan.md)。落地 liblib_ultra 协议适配器 + solid 控制图产线化 + 控制图公网签名 URL + prompt 防增减 + 能力矩阵/协议枚举/preset + 契约全链路同步(OpenAPI/client/admin typecheck)。919+72 测试绿。真机出图验证留运营侧。下一步 OPT4-4。
 
 
-- 状态: 未开始
+- 状态: ✅ 已完成（2026-07-07，见上；实际为 liblib_ultra 托管协议,非自托管 comfyui）
 - 目标：新增 `AiRenderAdapter` 实现（协议名如 `comfyui`）：提交工作流 → 轮询/回调取图；`factory.SUPPORTED_PROTOCOLS` 扩展；`AiModelConfig` 协议枚举扩展（**涉及管理端模型配置界面与 API 契约**——OpenAPI/client/管理端下拉一并同步）；控制输入按能力矩阵声明消费（方案 F3 契约：role=structure/depth，strength 映射 ControlNet conditioning scale，三轮修订）；沿用密钥加密与出站 URL 校验。
 - 涉及：`integrations/ai_render/`（新适配器）、`factory.py`、`domains/ai_models/`、`packages/api-client`（再生成）、`apps/admin-web`（配置项）、测试。
 
@@ -57,8 +57,8 @@ pipeline 支持可选 refiner 两跳(B 失败降级 A、供应商风险对冲),�
 
 ### OPT4-4 评测 AB 与灰度切换
 
-- 状态: 未开始
-- 目标：评测集全量跑 L4 vs L3 基线对比（忠实率/美观度/时长/成本四维）；达标后按租户灰度切默认模型；回退预案 = 切回 L3 配置（适配器协议保证一键回切）。
+- 状态: ✅ 已完成（2026-07-08，砍简形态）——单模型(A=liblib solid)vs 双模型(B=A→wan2.7 精修)两臂 AB(`scripts/run_l4_ab.py`),三场景实测双模型完胜、门窗零挪动、美学大幅提升。**灰度按用户 2026-07-08 决定不做**(产品未上线,无存量租户;AB 定配方后直接设默认模型即可)。→ 结论产品化为 OPT4-5。
+- 原目标：评测集全量跑 L4 vs L3 基线对比（忠实率/美观度/时长/成本四维）；达标后按租户灰度切默认模型；回退预案 = 切回 L3 配置（适配器协议保证一键回切）。
 - 涉及：`docs/eval/`、租户默认模型配置操作（无新代码，或少量灰度开关）。
 
 ## 完成定义
