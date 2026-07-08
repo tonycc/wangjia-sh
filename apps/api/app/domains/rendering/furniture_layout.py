@@ -40,6 +40,8 @@ _DEFAULT_DIM = (800, 400, 1000)
 _WALL_ROLES = frozenset({"primary", "desk", "storage", "fixture"})  # 靠墙
 _WALL_GAP_MM = 50.0  # 家具与墙间隙
 _SCAN_STEP_MM = 100.0  # 沿墙扫描步长
+_DOOR_CLEARANCE_MM = 800.0  # 门洞前通道深(OPT2-2:≥0.8m 不压门)
+_OPENING_WALL_THRESHOLD_MM = 300.0  # 开口归属墙的中点距离阈值
 
 
 @dataclass(frozen=True)
@@ -168,8 +170,13 @@ def solve_room_layout(
     structure_hash: str,
     room_label: str | None = None,
     layout_revision: int = 0,
+    openings: list | None = None,
 ) -> FurnitureLayout:
-    """求解单房间家具布局。确定性:同输入同输出(catalog 顺序 + 最长锚墙 + 固定扫描)。"""
+    """求解单房间家具布局。确定性:同输入同输出(catalog 顺序 + 最长锚墙 + 固定扫描)。
+
+    OPT2-2 约束:门洞前留 ≥0.8m 通道(家具不压门)、床头避窗、书桌朝窗、家具在多边形内
+    (凹房正确);无解逐件降级(记 skipped 而非失败)。
+    """
     label = room_label or room.name
     origin_x = min(p.x for p in room.polygon)
     origin_y = min(p.y for p in room.polygon)
@@ -182,9 +189,21 @@ def solve_room_layout(
     n = len(polygon)
     walls = [(polygon[i], polygon[(i + 1) % n]) for i in range(n)]
     anchor = max(range(n), key=lambda i: (math.dist(walls[i][0], walls[i][1]), -i))
-    ordered_walls = walls[anchor:] + walls[:anchor]
+    ordered = list(range(anchor, n)) + list(range(anchor))
 
-    placed: list[tuple[float, float, float, float]] = []
+    # OPT2-2:开口关联墙(窗墙标签供床/桌偏好)+ 门通道作为初始障碍(家具绕开)
+    wall_window = [False] * n
+    door_obstacles: list[tuple[float, float, float, float]] = []
+    for op in _localize_openings(openings or [], origin_x, origin_y):
+        wall_i = _nearest_wall(op["mid"], walls)
+        if wall_i is None:
+            continue
+        if op["kind"] == "window":
+            wall_window[wall_i] = True
+        else:
+            door_obstacles.append(_door_passage_aabb(op, walls[wall_i], centroid))
+
+    placed: list[tuple[float, float, float, float]] = list(door_obstacles)
     items: list[FurnitureItem] = []
     skipped: list[str] = []
     role_index: dict[str, int] = {}
@@ -194,11 +213,13 @@ def solve_room_layout(
         idx = role_index.get(role, 0)
         role_index[role] = idx + 1
         slot_id = f"{room.id}:{role}:{idx}"
-        placement = (
-            _place_central(name, width, depth, centroid, room_box, placed)
-            if role not in _WALL_ROLES
-            else _place_wall(name, width, depth, ordered_walls, centroid, room_box, placed)
-        )
+        if role in _WALL_ROLES:
+            wall_order = _wall_preference(role, ordered, wall_window)
+            placement = _place_wall(
+                width, depth, wall_order, walls, centroid, polygon, room_box, placed
+            )
+        else:
+            placement = _place_central(width, depth, centroid, polygon, room_box, placed)
         if placement is None:
             skipped.append(name)
             continue
@@ -216,14 +237,25 @@ def solve_room_layout(
     )
 
 
+def _fits(
+    aabb: tuple[float, ...], polygon: list, room_box: tuple, placed: list
+) -> bool:
+    """占位合法:在多边形内(凹房正确)+ 不与已放置/门通道重叠。"""
+    return (
+        _within(aabb, room_box)
+        and _polygon_contains_aabb(aabb, polygon)
+        and not any(_overlap(aabb, p) for p in placed)
+    )
+
+
 def _place_wall(
-    name: str, width: int, depth: int,
-    ordered_walls: list, centroid: tuple[float, float],
-    room_box: tuple[float, float, float, float],
-    placed: list,
+    width: int, depth: int, wall_order: list[int], walls: list,
+    centroid: tuple[float, float], polygon: list,
+    room_box: tuple[float, float, float, float], placed: list,
 ) -> tuple[float, float, float, tuple] | None:
-    """靠墙家具:沿墙(从锚墙起)贪心扫描,取第一个不冲突且在界的位置。背靠墙、正面朝内。"""
-    for a, b in ordered_walls:
+    """靠墙家具:按角色偏好的墙序(床避窗/桌朝窗)贪心扫描,取首个合法位。背靠墙、正面朝内。"""
+    for wi in wall_order:
+        a, b = walls[wi]
         seg_len = math.dist(a, b)
         if seg_len < width:
             continue
@@ -236,25 +268,111 @@ def _place_wall(
             cx = wall_pt[0] + nx * (depth / 2 + _WALL_GAP_MM)
             cy = wall_pt[1] + ny * (depth / 2 + _WALL_GAP_MM)
             aabb = _item_aabb(cx, cy, width, depth, orientation)
-            if _within(aabb, room_box) and not any(_overlap(aabb, p) for p in placed):
+            if _fits(aabb, polygon, room_box, placed):
                 return cx, cy, orientation, aabb
             along += _SCAN_STEP_MM
     return None
 
 
 def _place_central(
-    name: str, width: int, depth: int, centroid: tuple[float, float],
-    room_box: tuple[float, float, float, float], placed: list,
+    width: int, depth: int, centroid: tuple[float, float],
+    polygon: list, room_box: tuple[float, float, float, float], placed: list,
 ) -> tuple[float, float, float, tuple] | None:
-    """central 家具(茶几/餐桌):置质心附近,螺旋找不冲突位。朝向 0。"""
+    """central 家具(茶几/餐桌):置质心附近,螺旋找首个合法位。朝向 0。"""
     for radius in range(0, 3000, int(_SCAN_STEP_MM)):
         for angle in range(0, 360, 45) if radius else (0,):
             cx = centroid[0] + radius * math.cos(math.radians(angle))
             cy = centroid[1] + radius * math.sin(math.radians(angle))
             aabb = _item_aabb(cx, cy, width, depth, 0.0)
-            if _within(aabb, room_box) and not any(_overlap(aabb, p) for p in placed):
+            if _fits(aabb, polygon, room_box, placed):
                 return cx, cy, 0.0, aabb
     return None
+
+
+# ---------------------------------------------------------------------------
+# OPT2-2 约束工具:开口关联墙、门通道、角色偏好、多边形内检测
+# ---------------------------------------------------------------------------
+
+
+def _localize_openings(openings: list, ox: float, oy: float) -> list[dict]:
+    """开口端点转房间局部坐标 + 记 kind/中点。duck-type 读 points/kind(OpeningGeometry)。"""
+    result: list[dict] = []
+    for op in openings:
+        pts = getattr(op, "points", None)
+        if not pts or len(pts) < 2:
+            continue
+        a = (pts[0].x - ox, pts[0].y - oy)
+        b = (pts[-1].x - ox, pts[-1].y - oy)
+        result.append({
+            "kind": getattr(op, "kind", "door"), "a": a, "b": b,
+            "mid": ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2),
+        })
+    return result
+
+
+def _point_segment_distance(
+    p: tuple[float, float], a: tuple[float, float], b: tuple[float, float]
+) -> float:
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    seg2 = dx * dx + dy * dy
+    if seg2 < 1e-9:
+        return math.dist(p, a)
+    t = max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / seg2))
+    return math.dist(p, (a[0] + t * dx, a[1] + t * dy))
+
+
+def _nearest_wall(point: tuple[float, float], walls: list) -> int | None:
+    best_i, best_d = None, _OPENING_WALL_THRESHOLD_MM
+    for i, (a, b) in enumerate(walls):
+        d = _point_segment_distance(point, a, b)
+        if d < best_d:
+            best_i, best_d = i, d
+    return best_i
+
+
+def _door_passage_aabb(op: dict, wall: tuple, centroid: tuple[float, float]) -> tuple:
+    """门段前 0.8m 通道的 AABB 障碍:门区间沿内法向延伸,家具不得侵入。"""
+    a, b = op["a"], op["b"]
+    nx, ny = _inward_normal(wall[0], wall[1], centroid)
+    corners = [
+        a, b,
+        (a[0] + nx * _DOOR_CLEARANCE_MM, a[1] + ny * _DOOR_CLEARANCE_MM),
+        (b[0] + nx * _DOOR_CLEARANCE_MM, b[1] + ny * _DOOR_CLEARANCE_MM),
+    ]
+    xs = [c[0] for c in corners]
+    ys = [c[1] for c in corners]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _wall_preference(role: str, ordered: list[int], wall_window: list[bool]) -> list[int]:
+    """角色墙偏好(稳定:原墙序为 tiebreak):床头避窗→非窗墙优先;书桌朝窗→窗墙优先。"""
+    rank = {wi: pos for pos, wi in enumerate(ordered)}
+    if role == "primary":
+        return sorted(ordered, key=lambda i: (wall_window[i], rank[i]))
+    if role == "desk":
+        return sorted(ordered, key=lambda i: (not wall_window[i], rank[i]))
+    return ordered
+
+
+def _point_in_polygon(x: float, y: float, polygon: list) -> bool:
+    inside = False
+    n = len(polygon)
+    j = n - 1
+    for i in range(n):
+        xi, yi = polygon[i]
+        xj, yj = polygon[j]
+        if ((yi > y) != (yj > y)) and (x < (xj - xi) * (y - yi) / (yj - yi + 1e-12) + xi):
+            inside = not inside
+        j = i
+    return inside
+
+
+def _polygon_contains_aabb(aabb: tuple, polygon: list) -> bool:
+    minx, miny, maxx, maxy = aabb
+    return all(
+        _point_in_polygon(cx, cy, polygon)
+        for cx, cy in ((minx, miny), (maxx, miny), (maxx, maxy), (minx, maxy))
+    )
 
 
 def layout_structure_hash(rooms_payload: object) -> str:

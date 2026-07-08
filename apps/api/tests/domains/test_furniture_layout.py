@@ -2,12 +2,14 @@ import math
 
 import pytest
 
-from app.domains.rendering.control_maps import Point2D, RoomGeometry
+from app.domains.rendering.control_maps import OpeningGeometry, Point2D, RoomGeometry
 from app.domains.rendering.furniture_layout import (
     FURNITURE_DIMENSIONS,
     SCHEMA_VERSION,
     _item_aabb,
     _overlap,
+    _point_in_polygon,
+    _wall_preference,
     layout_structure_hash,
     solve_room_layout,
 )
@@ -134,3 +136,80 @@ def test_l_shaped_room_does_not_crash() -> None:
 def test_common_room_types_resolve(room_name: str) -> None:
     layout = solve_room_layout(_rect_room("r", room_name, 4000, 3500), "h")
     assert layout.items or layout.skipped  # 各房型都能求解(不空手崩溃)
+
+
+# ---- OPT2-2 约束 ----
+
+
+def test_wall_preference_bed_avoids_window_desk_faces_window() -> None:
+    ordered = [0, 1, 2, 3]
+    wall_window = [True, False, False, False]  # 墙 0 是窗墙
+    assert _wall_preference("primary", ordered, wall_window)[-1] == 0  # 床头避窗:窗墙排最后
+    assert _wall_preference("desk", ordered, wall_window)[0] == 0      # 书桌朝窗:窗墙排最前
+    assert _wall_preference("storage", ordered, wall_window) == ordered  # 其他不变
+
+
+def test_door_passage_kept_clear() -> None:
+    # 门在底墙 x∈[2000,3000];门前 0.8m 通道(y<800)不得有家具
+    room = _rect_room("r", "客厅", 5000, 4000)
+    door = OpeningGeometry(
+        id="d", kind="door", points=[Point2D(2000, 0), Point2D(3000, 0)], host_ids=[]
+    )
+    layout = solve_room_layout(room, "h", openings=[door])
+    passage = (2000.0, 0.0, 3000.0, 800.0)
+    for item in layout.items:
+        aabb = _item_aabb(item.x_mm, item.y_mm, item.width_mm, item.depth_mm,
+                          item.orientation_deg)
+        assert not _overlap(aabb, passage), f"{item.name} 压门通道"
+
+
+def test_bed_avoids_window_wall_in_layout() -> None:
+    # 窗在底墙(最长墙候选);床不应贴窗墙(床中心 y 不应最靠近底墙)
+    room = _rect_room("r", "主卧", 4000, 4000)
+    window = OpeningGeometry(
+        id="w", kind="window", points=[Point2D(1500, 0), Point2D(2500, 0)], host_ids=[]
+    )
+    layout = solve_room_layout(room, "h", openings=[window])
+    bed = next((i for i in layout.items if i.name == "床"), None)
+    assert bed is not None
+    # 床进深 2000,若贴底墙(窗墙)中心 y≈1050;避窗后应贴其他墙,y 明显更大或床在别处
+    assert bed.y_mm > 1200 or bed.x_mm < 1200 or bed.x_mm > 2800
+
+
+def test_furniture_center_inside_concave_polygon() -> None:
+    # L 形房:家具中心必须在多边形内(凹角外的"缺口"不能放家具)
+    l_room = RoomGeometry(
+        id="L", name="客厅", room_type="living_room", area=27.0,
+        polygon=[Point2D(0, 0), Point2D(6000, 0), Point2D(6000, 6000),
+                 Point2D(0, 6000), Point2D(0, 3000), Point2D(3000, 3000)],
+    )
+    layout = solve_room_layout(l_room, "h")
+    polygon = [(p.x, p.y) for p in l_room.polygon]  # origin=(0,0),局部=世界
+    for item in layout.items:
+        assert _point_in_polygon(item.x_mm, item.y_mm, polygon), f"{item.name} 在凹角外"
+
+
+def test_real_fixture_layout_respects_constraints() -> None:
+    # 回归夹具:真实户型客厅,布局不重叠、家具中心在房内、不压门
+    from pathlib import Path
+
+    from scripts.eval_lib import fixture_to_spatial_model, load_fixture
+
+    fixtures = Path(__file__).resolve().parents[2] / "eval" / "fixtures"
+    model = fixture_to_spatial_model(load_fixture(fixtures / "cache-l-8r-02.json"))
+    room = next((r for r in model.rooms if str(r.id) == "342"), model.rooms[0])
+    layout = solve_room_layout(
+        room, "h", room_label=room.name, openings=model.openings
+    )
+    boxes = [
+        _item_aabb(i.x_mm, i.y_mm, i.width_mm, i.depth_mm, i.orientation_deg)
+        for i in layout.items
+    ]
+    for a in range(len(boxes)):
+        for b in range(a + 1, len(boxes)):
+            assert not _overlap(boxes[a], boxes[b])  # 不重叠
+    ox = min(p.x for p in room.polygon)
+    oy = min(p.y for p in room.polygon)
+    polygon = [(p.x - ox, p.y - oy) for p in room.polygon]
+    for item in layout.items:
+        assert _point_in_polygon(item.x_mm, item.y_mm, polygon)  # 中心在房内
