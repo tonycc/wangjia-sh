@@ -26,6 +26,7 @@ from app.domains.rendering.furniture_layout import (
     FurnitureItem,
     LayoutViolation,
     layout_structure_hash,
+    rebuild_fixed_items,
     solve_room_layout,
     validate_layout,
 )
@@ -296,7 +297,7 @@ class FloorPlanService:
         if override is not None:
             if override.structure_hash == structure_hash:
                 revision = override.layout_revision
-                fixed_by_room = self._rebuild_fixed(override.overrides)
+                fixed_by_room = rebuild_fixed_items(override.overrides)
             else:
                 override_stale = True  # 结构变更,旧覆盖失效 → 回退求解器布局
 
@@ -391,21 +392,6 @@ class FloorPlanService:
             )
             .one_or_none()
         )
-
-    @staticmethod
-    def _rebuild_fixed(overrides: dict) -> dict[str, list[FurnitureItem]]:
-        return {
-            room_id: [
-                FurnitureItem(
-                    slot_id=it["slot_id"], name=it["name"], role=it["role"],
-                    x_mm=it["x_mm"], y_mm=it["y_mm"], width_mm=it["width_mm"],
-                    depth_mm=it["depth_mm"], height_mm=it["height_mm"],
-                    orientation_deg=it["orientation_deg"],
-                )
-                for it in items
-            ]
-            for room_id, items in (overrides or {}).items()
-        }
 
     def _to_structure_snapshot(
         self,

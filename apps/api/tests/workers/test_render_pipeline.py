@@ -1510,3 +1510,59 @@ def test_pipeline_records_renderer_seed_in_attempt(db_session: Session) -> None:
     attempt = db_session.scalar(select(db_models.RenderAttempt))
     assert attempt is not None
     assert attempt.seed == 777  # 适配器回显的 seed 落库(OPT1-13 遗留闭合)
+
+
+def test_load_layout_overrides_applies_and_falls_back(db_session: Session) -> None:
+    """LI-4:渲染读取用户布局覆盖→fixed_items;结构快照内容变更致失效则回退(不静默套用)。"""
+    from app.domains.rendering.furniture_layout import layout_structure_hash
+    from app.domains.rendering.structure_validation import structure_snapshot_source
+
+    snapshot = db_models.StructureSnapshot(
+        id="snap-li4", floor_plan_snapshot_id="fp-li4",
+        rooms=[{"id": "A"}], walls=[], openings=[], element_mesh_summary=[],
+    )
+    job = db_models.RenderJob(
+        id="job-li4", tenant_id="tenant-li4", user_id="user-li4",
+        structure_snapshot_id="snap-li4", style_template_id="st-li4",
+        status=RenderJobStatus.QUEUED.value,
+    )
+    db_session.add_all([
+        db_models.FloorPlanSnapshot(
+            id="fp-li4", source_plan_id="p", city="c", community_name="cc",
+            name="n", area_square_meters=50, room_summary="s",
+        ),
+        db_models.User(id="user-li4", openid="openid-li4"),
+        db_models.StyleTemplate(
+            id="st-li4", code="m", name="现代简约", description="d", prompt_config={}
+        ),
+        snapshot, job,
+    ])
+    db_session.commit()
+
+    struct_hash = layout_structure_hash(structure_snapshot_source(snapshot))
+    item = {
+        "slot_id": "A:primary:0", "name": "沙发", "role": "primary",
+        "x_mm": 2000.0, "y_mm": 2000.0, "width_mm": 2200, "depth_mm": 900,
+        "height_mm": 800, "orientation_deg": 90.0,
+    }
+    db_session.add(db_models.FurnitureLayoutOverride(
+        id="ov-li4", tenant_id="tenant-li4", user_id="user-li4",
+        structure_snapshot_id="snap-li4", structure_hash=struct_hash,
+        layout_revision=1, overrides={"A": [item]},
+    ))
+    db_session.commit()
+
+    pipeline = RenderPipeline(db_session=db_session, renderer=FakeAiRenderAdapter())
+    fixed = pipeline._load_layout_overrides(job)
+    assert "A" in fixed and fixed["A"][0].slot_id == "A:primary:0"  # 覆盖被消费
+
+    snapshot.rooms = [{"id": "A", "changed": True}]  # 结构变更 → hash 不匹配
+    db_session.commit()
+    assert pipeline._load_layout_overrides(job) == {}  # 失效回退,不静默套用
+
+
+def test_load_layout_overrides_absent_returns_empty(db_session: Session) -> None:
+    job_id, _ = _direct_job_and_scene(db_session, structure_room_id="A")
+    job = db_session.get(db_models.RenderJob, job_id)
+    pipeline = RenderPipeline(db_session=db_session, renderer=FakeAiRenderAdapter())
+    assert pipeline._load_layout_overrides(job) == {}  # 无快照/无覆盖 → 纯求解器兜底

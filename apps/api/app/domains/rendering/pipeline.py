@@ -15,7 +15,10 @@ from app.domains.rendering.control_maps import (
     select_target_room,
 )
 from app.domains.rendering.furniture_layout import (
+    FurnitureItem,
+    layout_structure_hash,
     layout_to_prompt_text,
+    rebuild_fixed_items,
     solve_room_layout,
 )
 from app.domains.rendering.perspective import (
@@ -141,6 +144,7 @@ class RenderPipeline:
 
     def _render_scenes(self, job: db_models.RenderJob) -> None:
         spatial_model = self._prepare_spatial_model(job)
+        fixed_by_room = self._load_layout_overrides(job)  # LI-4:用户覆盖优先,兜底求解器
         prompt_builder = RenderPromptBuilder()
         for scene in sorted(job.scenes, key=lambda render_scene: render_scene.room_type):
             if RenderSceneStatus(scene.status) == RenderSceneStatus.SUCCEEDED:
@@ -204,7 +208,8 @@ class RenderPipeline:
                 furniture_plan_text = ""
                 visible_opening_ids: set[str] | None = None
                 if target_room is not None:
-                    # 布局引擎(OPT2-1/2-2)几何求解 → prompt 家具描述(图文一致,只述放下的家具)
+                    # 布局引擎(OPT2-1/2-2)几何求解 → prompt 家具描述(图文一致,只述放下的家具);
+                    # LI-4:用户覆盖(钉住重排)优先,该房无覆盖则纯求解器兜底
                     layout = solve_room_layout(
                         target_room,
                         structure_hash=(
@@ -213,6 +218,7 @@ class RenderPipeline:
                         ),
                         room_label=scene.room_type,
                         openings=spatial_model.openings,
+                        fixed_items=fixed_by_room.get(target_room.id),
                     )
                     furniture_plan_text = layout_to_prompt_text(layout, scene.room_type)
                     # 几何句只述控制图中机位可见开口,与图内容一致(OPT1-3 收尾)
@@ -636,6 +642,38 @@ class RenderPipeline:
         if job.structure_snapshot is None:
             return None
         return SpatialModelBuilder().build(structure_snapshot_source(job.structure_snapshot))
+
+    def _load_layout_overrides(
+        self, job: db_models.RenderJob
+    ) -> dict[str, list[FurnitureItem]]:
+        """LI-4:该 job 用户对本结构快照的布局覆盖 → fixed_items(钉住重排)。
+
+        覆盖按 (tenant, user, structure_snapshot) 定位;结构快照内容变更致 structure_hash
+        不匹配则判失效,回退求解器布局(不静默套用旧摆位)。
+        """
+        snapshot = job.structure_snapshot
+        if snapshot is None or not job.user_id:
+            return {}
+        override = (
+            self.db_session.query(db_models.FurnitureLayoutOverride)
+            .filter_by(
+                tenant_id=job.tenant_id,
+                user_id=job.user_id,
+                structure_snapshot_id=snapshot.id,
+            )
+            .one_or_none()
+        )
+        if override is None:
+            return {}
+        source = structure_snapshot_source(snapshot)
+        if override.structure_hash != layout_structure_hash(source):
+            log_event(
+                "render.layout_override.stale",
+                job_id=job.id,
+                snapshot_id=snapshot.id,
+            )
+            return {}
+        return rebuild_fixed_items(override.overrides)
 
     def _structure_scene_failure(
         self,

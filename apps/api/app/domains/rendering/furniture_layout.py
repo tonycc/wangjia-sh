@@ -453,6 +453,25 @@ def validate_layout(
     return violations
 
 
+def rebuild_fixed_items(overrides: dict | None) -> dict[str, list[FurnitureItem]]:
+    """存储的用户覆盖(room_id → item dict list)重建为求解器 fixed_items(钉住重排)。
+
+    LI-2 读取叠加与 LI-4 渲染消费共用同一重建路径,保证"存什么钉什么"一致。
+    """
+    return {
+        room_id: [
+            FurnitureItem(
+                slot_id=it["slot_id"], name=it["name"], role=it["role"],
+                x_mm=it["x_mm"], y_mm=it["y_mm"], width_mm=it["width_mm"],
+                depth_mm=it["depth_mm"], height_mm=it["height_mm"],
+                orientation_deg=it["orientation_deg"],
+            )
+            for it in items
+        ]
+        for room_id, items in (overrides or {}).items()
+    }
+
+
 def layout_to_prompt_text(layout: FurnitureLayout, room_label: str) -> str:
     """几何布局 → prompt 家具描述(OPT2-1/2-2 接入 / 图文一致)。
 
