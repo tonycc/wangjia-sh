@@ -1722,6 +1722,65 @@
         }
       }
     },
+    "/api/v1/structure-snapshots/{snapshot_id}/layout": {
+      "get": {
+        "tags": [
+          "floorplans"
+        ],
+        "summary": "Get Structure Layout",
+        "description": "LI-1:读取结构快照的求解器家具布局(供结构图页家具图层 + 拖拽)。",
+        "operationId": "get_structure_layout_api_v1_structure_snapshots__snapshot_id__layout_get",
+        "parameters": [
+          {
+            "name": "snapshot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Snapshot Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StructureLayoutResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/floorplans/{plan_id}/colored-preview": {
       "post": {
         "tags": [
@@ -8004,6 +8063,59 @@
         ],
         "title": "FloorPlanSnapshot"
       },
+      "FurnitureItemView": {
+        "properties": {
+          "slot_id": {
+            "type": "string",
+            "title": "Slot Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "x_mm": {
+            "type": "number",
+            "title": "X Mm"
+          },
+          "y_mm": {
+            "type": "number",
+            "title": "Y Mm"
+          },
+          "width_mm": {
+            "type": "integer",
+            "title": "Width Mm"
+          },
+          "depth_mm": {
+            "type": "integer",
+            "title": "Depth Mm"
+          },
+          "height_mm": {
+            "type": "integer",
+            "title": "Height Mm"
+          },
+          "orientation_deg": {
+            "type": "number",
+            "title": "Orientation Deg"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slot_id",
+          "name",
+          "role",
+          "x_mm",
+          "y_mm",
+          "width_mm",
+          "depth_mm",
+          "height_mm",
+          "orientation_deg"
+        ],
+        "title": "FurnitureItemView"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -9846,6 +9958,49 @@
         ],
         "title": "RoleResponse"
       },
+      "RoomLayoutView": {
+        "properties": {
+          "room_id": {
+            "type": "string",
+            "title": "Room Id"
+          },
+          "room_label": {
+            "type": "string",
+            "title": "Room Label"
+          },
+          "origin_world_x": {
+            "type": "number",
+            "title": "Origin World X"
+          },
+          "origin_world_y": {
+            "type": "number",
+            "title": "Origin World Y"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FurnitureItemView"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "skipped": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Skipped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "room_id",
+          "room_label",
+          "origin_world_x",
+          "origin_world_y",
+          "items"
+        ],
+        "title": "RoomLayoutView"
+      },
       "SearchBrandInfo": {
         "properties": {
           "id": {
@@ -10194,6 +10349,37 @@
         },
         "type": "object",
         "title": "SkuUpdate"
+      },
+      "StructureLayoutResponse": {
+        "properties": {
+          "structure_snapshot_id": {
+            "type": "string",
+            "title": "Structure Snapshot Id"
+          },
+          "structure_hash": {
+            "type": "string",
+            "title": "Structure Hash"
+          },
+          "schema_version": {
+            "type": "integer",
+            "title": "Schema Version"
+          },
+          "rooms": {
+            "items": {
+              "$ref": "#/components/schemas/RoomLayoutView"
+            },
+            "type": "array",
+            "title": "Rooms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "structure_snapshot_id",
+          "structure_hash",
+          "schema_version",
+          "rooms"
+        ],
+        "title": "StructureLayoutResponse"
       },
       "StructureSnapshot": {
         "properties": {

@@ -13,8 +13,18 @@ from app.domains.floorplans.schemas import (
     FloorPlanCommunitySearchResult,
     FloorPlanSearchResult,
     FloorPlanSnapshot,
+    FurnitureItemView,
+    RoomLayoutView,
+    StructureLayoutResponse,
     StructureSnapshot,
 )
+from app.domains.rendering.control_maps import SpatialModelBuilder
+from app.domains.rendering.furniture_layout import (
+    SCHEMA_VERSION,
+    layout_structure_hash,
+    solve_room_layout,
+)
+from app.domains.rendering.structure_validation import structure_snapshot_source
 from app.integrations.kujiale.base import KujialeAdapter
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.schemas import (
@@ -227,6 +237,40 @@ class FloorPlanService:
             area_square_meters=float(floorplan.area_square_meters),
             room_summary=floorplan.room_summary,
             raw_snapshot_url=floorplan.raw_snapshot_url,
+        )
+
+    def get_structure_layout(self, snapshot_id: str) -> StructureLayoutResponse:
+        """LI-1 布局读取:结构快照 → 求解器几何布局的对外投影(每房家具占位)。
+
+        资源身份用结构快照(布局契约已绑 structure_snapshot_id)。求解器确定性,
+        无覆盖时同快照恒返回同布局;LI-2 起叠加用户覆盖。
+        """
+        row = self.db_session.get(db_models.StructureSnapshot, snapshot_id)
+        if row is None:
+            raise FloorPlanNotFoundError(snapshot_id)
+        source = structure_snapshot_source(row)
+        model = SpatialModelBuilder().build(source)
+        structure_hash = layout_structure_hash(source)
+        rooms: list[RoomLayoutView] = []
+        for room in model.rooms:
+            if len(room.polygon) < 3:
+                continue
+            layout = solve_room_layout(
+                room, structure_hash,
+                room_label=room.name or room.room_type,
+                openings=model.openings,
+            )
+            rooms.append(RoomLayoutView(
+                room_id=room.id,
+                room_label=room.name or room.room_type,
+                origin_world_x=layout.origin_world_x,
+                origin_world_y=layout.origin_world_y,
+                items=[FurnitureItemView(**item.to_dict()) for item in layout.items],
+                skipped=layout.skipped,
+            ))
+        return StructureLayoutResponse(
+            structure_snapshot_id=snapshot_id, structure_hash=structure_hash,
+            schema_version=SCHEMA_VERSION, rooms=rooms,
         )
 
     def _to_structure_snapshot(

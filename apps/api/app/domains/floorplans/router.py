@@ -22,6 +22,7 @@ from app.domains.floorplans.schemas import (
     FloorPlanAreaCatalog,
     FloorPlanCommunitySearchResult,
     FloorPlanSearchResult,
+    StructureLayoutResponse,
 )
 from app.domains.floorplans.service import (
     FloorPlanNotFoundError,
@@ -137,6 +138,22 @@ def create_floorplan_snapshot(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=str(error),
         ) from error
+
+
+@router.get(
+    "/api/v1/structure-snapshots/{snapshot_id}/layout",
+    response_model=StructureLayoutResponse,
+)
+def get_structure_layout(
+    snapshot_id: str,
+    service: Annotated[FloorPlanService, Depends(get_floorplan_service)],
+    current_user_id: Annotated[str, Depends(get_current_user_id)] = "",
+) -> StructureLayoutResponse:
+    """LI-1:读取结构快照的求解器家具布局(供结构图页家具图层 + 拖拽)。"""
+    try:
+        return service.get_structure_layout(snapshot_id)
+    except FloorPlanNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
 
 
 @router.post(

@@ -114,3 +114,32 @@ class ColoredPreviewRoomOverride(BaseModel):
 class ColoredPreviewRequest(BaseModel):
     style_template_id: str
     room_name_overrides: list[ColoredPreviewRoomOverride] = Field(default_factory=list)
+
+
+# 布局读取(LI-1):求解器几何布局的对外投影,供结构图页家具图层 + 拖拽(LI-3)
+class FurnitureItemView(BaseModel):
+    slot_id: str          # 稳定 ID(LI 覆盖用)
+    name: str
+    role: str
+    x_mm: float           # 家具中心,房间局部坐标
+    y_mm: float
+    width_mm: int
+    depth_mm: int
+    height_mm: int
+    orientation_deg: float
+
+
+class RoomLayoutView(BaseModel):
+    room_id: str
+    room_label: str
+    origin_world_x: float  # 局部坐标原点的世界位置
+    origin_world_y: float
+    items: list[FurnitureItemView]
+    skipped: list[str] = Field(default_factory=list)
+
+
+class StructureLayoutResponse(BaseModel):
+    structure_snapshot_id: str  # 资源身份=结构快照(契约已绑,避免同 plan 多快照歧义)
+    structure_hash: str
+    schema_version: int
+    rooms: list[RoomLayoutView]

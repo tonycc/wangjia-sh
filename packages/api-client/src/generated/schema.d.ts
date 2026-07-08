@@ -499,6 +499,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/structure-snapshots/{snapshot_id}/layout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Structure Layout
+         * @description LI-1:读取结构快照的求解器家具布局(供结构图页家具图层 + 拖拽)。
+         */
+        get: operations["get_structure_layout_api_v1_structure_snapshots__snapshot_id__layout_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/floorplans/{plan_id}/colored-preview": {
         parameters: {
             query?: never;
@@ -2048,6 +2068,27 @@ export interface components {
             /** Raw Snapshot Url */
             raw_snapshot_url?: string | null;
         };
+        /** FurnitureItemView */
+        FurnitureItemView: {
+            /** Slot Id */
+            slot_id: string;
+            /** Name */
+            name: string;
+            /** Role */
+            role: string;
+            /** X Mm */
+            x_mm: number;
+            /** Y Mm */
+            y_mm: number;
+            /** Width Mm */
+            width_mm: number;
+            /** Depth Mm */
+            depth_mm: number;
+            /** Height Mm */
+            height_mm: number;
+            /** Orientation Deg */
+            orientation_deg: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -2644,6 +2685,21 @@ export interface components {
             /** Permissions */
             permissions?: string[];
         };
+        /** RoomLayoutView */
+        RoomLayoutView: {
+            /** Room Id */
+            room_id: string;
+            /** Room Label */
+            room_label: string;
+            /** Origin World X */
+            origin_world_x: number;
+            /** Origin World Y */
+            origin_world_y: number;
+            /** Items */
+            items: components["schemas"]["FurnitureItemView"][];
+            /** Skipped */
+            skipped?: string[];
+        };
         /** SearchBrandInfo */
         SearchBrandInfo: {
             /** Id */
@@ -2758,6 +2814,17 @@ export interface components {
             unit?: string | null;
             /** Status */
             status?: string | null;
+        };
+        /** StructureLayoutResponse */
+        StructureLayoutResponse: {
+            /** Structure Snapshot Id */
+            structure_snapshot_id: string;
+            /** Structure Hash */
+            structure_hash: string;
+            /** Schema Version */
+            schema_version: number;
+            /** Rooms */
+            rooms: components["schemas"]["RoomLayoutView"][];
         };
         /** StructureSnapshot */
         StructureSnapshot: {
@@ -4051,6 +4118,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CreateSnapshotResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_structure_layout_api_v1_structure_snapshots__snapshot_id__layout_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                snapshot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructureLayoutResponse"];
                 };
             };
             /** @description Validation Error */
