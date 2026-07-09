@@ -684,7 +684,8 @@ def main() -> None:
                 f"url-map 文件不存在: {args.url_map}。先用 --controls-only 出图(会生成"
                 " url-map.template.json),上图床把每个键填成公网直链、另存为该文件再实跑"
             )
-        url_map = json.loads(url_map_path.read_text(encoding="utf-8"))
+        raw_map = json.loads(url_map_path.read_text(encoding="utf-8"))
+        url_map = {key: str(value).strip() for key, value in raw_map.items()}
 
     scenes = parse_scene_specs(args.scenes)
     if args.api == "ultra":
