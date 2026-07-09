@@ -63,6 +63,16 @@
               <div class="status-note">双模型串联(OPT4-5)：主模型出结构准底图 → 该模型 img2img 精修补家具美学。填一个已配置模型的名称(如 wan2.7)。</div>
             </el-form-item>
             <el-form-item>
+              <template #label>家具进控制图 <SrcTag :fields="renderingConfig?.customized_fields" name="render_furniture_control_style" /></template>
+              <el-select v-model="renderingForm.render_furniture_control_style" style="width: 240px">
+                <el-option label="none（关闭）" value="none" />
+                <el-option label="footprint（地面框）" value="footprint" />
+                <el-option label="wireframe（3D 线框·产线配方）" value="wireframe" />
+                <el-option label="filled（实心块）" value="filled" />
+              </el-select>
+              <div class="status-note">LI-4 硬约束：把求解布局(含用户拖拽覆盖)的家具体块叠加进 solid 控制图，配合双模型让家具摆位忠实到出图。仅 solid 控制图生效；wireframe 为 spike 定稿配方。</div>
+            </el-form-item>
+            <el-form-item>
               <div class="form-actions">
                 <el-button @click="loadRendering">重置</el-button>
                 <el-button type="primary" :loading="renderingSaving" @click="saveRendering">保存配置</el-button>
@@ -252,6 +262,7 @@ const renderingForm = reactive({
   render_job_expire_after_minutes: 30,
   render_job_expiry_check_interval_seconds: 300, render_job_queue_backend: "celery" as string,
   render_refiner_model_name: "",
+  render_furniture_control_style: "none" as string,
 });
 
 async function loadRendering() {
@@ -262,13 +273,14 @@ async function loadRendering() {
     renderingForm.render_job_expiry_check_interval_seconds = c.render_job_expiry_check_interval_seconds;
     renderingForm.render_job_queue_backend = c.render_job_queue_backend;
     renderingForm.render_refiner_model_name = c.render_refiner_model_name;
+    renderingForm.render_furniture_control_style = c.render_furniture_control_style;
   } catch {}
   renderingLoading.value = false;
 }
 async function saveRendering() {
   try { await ElMessageBox.confirm("保存渲染策略配置将影响任务调度和过期判断。", "二次确认", { confirmButtonText: "确认保存", cancelButtonText: "取消", type: "warning" }); } catch { return; }
   renderingSaving.value = true;
-  try { await updateAdminRenderingConfig({ render_job_expire_after_minutes: renderingForm.render_job_expire_after_minutes, render_job_expiry_check_interval_seconds: renderingForm.render_job_expiry_check_interval_seconds, render_refiner_model_name: renderingForm.render_refiner_model_name.trim() }); ElMessage.success("已保存"); await loadRendering(); } catch (e) { ElMessage.error(getErrorMessage(e)); }
+  try { await updateAdminRenderingConfig({ render_job_expire_after_minutes: renderingForm.render_job_expire_after_minutes, render_job_expiry_check_interval_seconds: renderingForm.render_job_expiry_check_interval_seconds, render_refiner_model_name: renderingForm.render_refiner_model_name.trim(), render_furniture_control_style: renderingForm.render_furniture_control_style }); ElMessage.success("已保存"); await loadRendering(); } catch (e) { ElMessage.error(getErrorMessage(e)); }
   renderingSaving.value = false;
 }
 

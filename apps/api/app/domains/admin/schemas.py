@@ -37,6 +37,7 @@ class AdminRenderingConfig(BaseModel):
     render_job_expiry_check_interval_seconds: int
     render_control_map_style: str
     render_refiner_model_name: str
+    render_furniture_control_style: str
     customized_fields: list[str]
 
 
@@ -46,6 +47,10 @@ class UpdateAdminRenderingConfigRequest(BaseModel):
     render_control_map_style: Literal["lineart", "semantic", "solid"] | None = None
     # 精修模型名(OPT4-5):空字符串=关闭双模型串联,回单模型
     render_refiner_model_name: str | None = None
+    # 家具体块进控制图(LI-4):none=关闭|wireframe(产线配方)等,仅 solid 生效
+    render_furniture_control_style: (
+        Literal["none", "footprint", "wireframe", "filled"] | None
+    ) = None
 
 
 class AdminFeatureFlagsConfig(BaseModel):

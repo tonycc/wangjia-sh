@@ -1566,3 +1566,62 @@ def test_load_layout_overrides_absent_returns_empty(db_session: Session) -> None
     job = db_session.get(db_models.RenderJob, job_id)
     pipeline = RenderPipeline(db_session=db_session, renderer=FakeAiRenderAdapter())
     assert pipeline._load_layout_overrides(job) == {}  # 无快照/无覆盖 → 纯求解器兜底
+
+
+class _OkRenderer:
+    def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
+        return AiRenderResult(
+            image_url="x://1", image_bytes=b"x", mime_type="image/png",
+            width=8, height=8, provider_request_id="r", seed=1,
+        )
+
+
+def _capture_solid(monkeypatch: pytest.MonkeyPatch) -> dict:
+    from app.domains.rendering import pipeline as pipeline_mod
+    from app.domains.rendering.control_maps import RasterCanvas
+
+    captured: dict = {}
+
+    def fake_solid(model, room_type, *, width, height, room_id,
+                   furniture_layout=None, furniture_style="none"):
+        captured["style"] = furniture_style
+        captured["has_layout"] = furniture_layout is not None
+        return RasterCanvas(width, height, (255, 255, 255)).to_png()
+
+    monkeypatch.setattr(pipeline_mod, "render_room_solid", fake_solid)
+    return captured
+
+
+def test_furniture_control_style_feeds_blocks_into_solid_map(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # LI-4 产线化:开关 wireframe → 求解布局(家具体块)喂进 solid 控制图
+    model, _ = _square_room_model()
+    job_id, _ = _direct_job_and_scene(db_session, room_type="客厅", structure_room_id="A")
+    captured = _capture_solid(monkeypatch)
+
+    pipeline = RenderPipeline(
+        db_session=db_session, renderer=_OkRenderer(),
+        control_map_style="solid", furniture_control_style="wireframe",
+    )
+    pipeline._prepare_spatial_model = lambda job: model  # type: ignore[method-assign]
+    pipeline.run(job_id)
+
+    assert captured["style"] == "wireframe" and captured["has_layout"] is True
+
+
+def test_furniture_none_keeps_solid_map_furniture_free(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 默认 none:不喂布局,OPT4-2 定稿配方不变
+    model, _ = _square_room_model()
+    job_id, _ = _direct_job_and_scene(db_session, room_type="客厅", structure_room_id="A")
+    captured = _capture_solid(monkeypatch)
+
+    pipeline = RenderPipeline(
+        db_session=db_session, renderer=_OkRenderer(), control_map_style="solid",
+    )
+    pipeline._prepare_spatial_model = lambda job: model  # type: ignore[method-assign]
+    pipeline.run(job_id)
+
+    assert captured["style"] == "none" and captured["has_layout"] is False

@@ -68,6 +68,7 @@ class RenderPipeline:
         on_scene_progress: Callable[[], None] | None = None,
         model_snapshot: dict | None = None,
         control_map_style: str = "lineart",
+        furniture_control_style: str = "none",
         render_mode: str = "reference",
         control_url_expire_seconds: int = 1800,
         refiner: AiRenderAdapter | None = None,
@@ -90,6 +91,10 @@ class RenderPipeline:
         # 控制图风格:lineart | semantic(OPT1-10)| solid(OPT4-2 定稿,L4 硬约束配方);
         # 默认线框,切换经评测 AB 后运营配置
         self.control_map_style = control_map_style
+        # 家具体块进控制图(LI-4 硬约束,spike 定稿 wireframe):none=不画|footprint|wireframe|
+        # filled,仅 solid 生效;非 none 则求解布局(含用户覆盖)的家具体块叠加进控制图,配合
+        # 双模型让家具摆位忠实到出图
+        self.furniture_control_style = furniture_control_style
         # 渲染模式(OPT1-11):reference(参考图口吻)| edit(指令式重绘);随模型能力配置
         self.render_mode = render_mode
         # 控制图公网签名 URL 过期(OPT4-3 T3):托管硬约束(liblib_ultra)的 controlImage
@@ -168,19 +173,46 @@ class RenderPipeline:
             attempt: db_models.RenderAttempt | None = None
             try:
                 control_width, control_height = self.control_image_size or (1280, 1280)
-                if self.control_map_style == "semantic":
-                    render_control = render_room_semantic
-                elif self.control_map_style == "solid":
-                    render_control = render_room_solid
-                else:
-                    render_control = render_room_wireframe
-                control_png = render_control(
-                    spatial_model,
-                    scene.room_type,
-                    width=control_width,
-                    height=control_height,
-                    room_id=scene.structure_room_id,
+                # 先求解布局(含用户覆盖钉住重排),供控制图家具体块 + prompt 家具描述共用(LI-4)
+                target_room = select_target_room(
+                    spatial_model.rooms, scene.structure_room_id, scene.room_type
                 )
+                layout = (
+                    solve_room_layout(
+                        target_room,
+                        structure_hash=(
+                            job.structure_snapshot.id
+                            if job.structure_snapshot is not None else "runtime"
+                        ),
+                        room_label=scene.room_type,
+                        openings=spatial_model.openings,
+                        fixed_items=fixed_by_room.get(target_room.id),
+                    )
+                    if target_room is not None else None
+                )
+                # 控制图:solid 且家具开关开 → 叠加家具体块钉住摆位(硬约束);否则现状风格
+                if self.control_map_style == "solid":
+                    control_png = render_room_solid(
+                        spatial_model, scene.room_type,
+                        width=control_width, height=control_height,
+                        room_id=scene.structure_room_id,
+                        furniture_layout=(
+                            layout if self.furniture_control_style != "none" else None
+                        ),
+                        furniture_style=self.furniture_control_style,
+                    )
+                elif self.control_map_style == "semantic":
+                    control_png = render_room_semantic(
+                        spatial_model, scene.room_type,
+                        width=control_width, height=control_height,
+                        room_id=scene.structure_room_id,
+                    )
+                else:
+                    control_png = render_room_wireframe(
+                        spatial_model, scene.room_type,
+                        width=control_width, height=control_height,
+                        room_id=scene.structure_room_id,
+                    )
                 if control_png is None:
                     # 理论不可达:结构闸已确认目标房间存在且有效。显式失败而非无控制图裸跑。
                     self._finalize_scene_failed(
@@ -202,24 +234,11 @@ class RenderPipeline:
                                 size_bytes=len(control_png), role="lineart",
                             )
                         )
-                target_room = select_target_room(
-                    spatial_model.rooms, scene.structure_room_id, scene.room_type
-                )
                 furniture_plan_text = ""
                 visible_opening_ids: set[str] | None = None
-                if target_room is not None:
-                    # 布局引擎(OPT2-1/2-2)几何求解 → prompt 家具描述(图文一致,只述放下的家具);
-                    # LI-4:用户覆盖(钉住重排)优先,该房无覆盖则纯求解器兜底
-                    layout = solve_room_layout(
-                        target_room,
-                        structure_hash=(
-                            job.structure_snapshot.id
-                            if job.structure_snapshot is not None else "runtime"
-                        ),
-                        room_label=scene.room_type,
-                        openings=spatial_model.openings,
-                        fixed_items=fixed_by_room.get(target_room.id),
-                    )
+                if target_room is not None and layout is not None:
+                    # 布局引擎(OPT2-1/2-2)几何布局 → prompt 家具描述(图文一致,只述放下的家具);
+                    # 上面已按用户覆盖(钉住重排)求解,此处仅取文字与可见开口
                     furniture_plan_text = layout_to_prompt_text(layout, scene.room_type)
                     # 几何句只述控制图中机位可见开口,与图内容一致(OPT1-3 收尾)
                     visible_opening_ids = {

@@ -389,6 +389,12 @@ def get_rendering_config(
             stored.get("render_refiner_model_name", settings.render_refiner_model_name)
             if stored else settings.render_refiner_model_name
         ),
+        render_furniture_control_style=(
+            stored.get(
+                "render_furniture_control_style", settings.render_furniture_control_style
+            )
+            if stored else settings.render_furniture_control_style
+        ),
         customized_fields=list(stored.keys()) if stored else [],
     )
 
@@ -412,6 +418,8 @@ def update_rendering_config(
         patch["render_control_map_style"] = body.render_control_map_style
     if body.render_refiner_model_name is not None:
         patch["render_refiner_model_name"] = body.render_refiner_model_name
+    if body.render_furniture_control_style is not None:
+        patch["render_furniture_control_style"] = body.render_furniture_control_style
     if patch:
         _upsert_config(db, subject.tenant_id, "rendering", patch, subject.identity_user_id)
         invalidate_cache(subject.tenant_id)

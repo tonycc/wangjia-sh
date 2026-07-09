@@ -157,6 +157,7 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
                 on_scene_progress=lambda: redis_lock.renew(job_id, lock_token, lock_ttl),
                 model_snapshot=model_snapshot,
                 control_map_style=effective.render_control_map_style,
+                furniture_control_style=effective.render_furniture_control_style,
                 # 渲染模式随默认模型的 parameters_json 配置(OPT1-11),取不到回退 reference
                 render_mode=str((model_snapshot or {}).get("params", {}).get(
                     "render_mode", "reference"

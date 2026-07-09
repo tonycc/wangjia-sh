@@ -39,6 +39,10 @@ class Settings(BaseSettings):
     # 精修模型名(OPT4-5 双模型串联):指向已配置模型的 name;空=单模型(现状)。非空则主模型
     # 出结构准底图后,由该模型 img2img 精修补美学。回退零风险:清空即回单模型。
     render_refiner_model_name: str = ""
+    # 家具体块进控制图(LI-4 硬约束,spike 定稿 wireframe):none=不画(现状 OPT4-2 配方)|
+    # footprint|wireframe(A 钳位、B 精修的产线配方)|filled。仅 solid 控制图生效;配非 none 则
+    # 把求解布局(含用户覆盖)的家具体块叠加进控制图,配合双模型让家具摆位忠实到出图。
+    render_furniture_control_style: Literal["none", "footprint", "wireframe", "filled"] = "none"
     outbox_dispatch_interval_seconds: int = 60
     outbox_max_attempts: int = 10
     daily_free_quota: int = 1

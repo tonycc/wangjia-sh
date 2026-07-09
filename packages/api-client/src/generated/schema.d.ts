@@ -1445,6 +1445,8 @@ export interface components {
             render_control_map_style: string;
             /** Render Refiner Model Name */
             render_refiner_model_name: string;
+            /** Render Furniture Control Style */
+            render_furniture_control_style: string;
             /** Customized Fields */
             customized_fields: string[];
         };
@@ -3058,6 +3060,8 @@ export interface components {
             render_control_map_style?: ("lineart" | "semantic" | "solid") | null;
             /** Render Refiner Model Name */
             render_refiner_model_name?: string | null;
+            /** Render Furniture Control Style */
+            render_furniture_control_style?: ("none" | "footprint" | "wireframe" | "filled") | null;
         };
         /** UpdateAdminWechatConfigRequest */
         UpdateAdminWechatConfigRequest: {

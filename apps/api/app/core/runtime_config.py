@@ -25,6 +25,7 @@ MANAGED_CONFIG: dict[str, list[ManagedField]] = {
         ManagedField("render_job_expiry_check_interval_seconds"),
         ManagedField("render_control_map_style"),
         ManagedField("render_refiner_model_name"),
+        ManagedField("render_furniture_control_style"),
     ],
     "feature_flags": [
         ManagedField("consult_lead_enabled"),
