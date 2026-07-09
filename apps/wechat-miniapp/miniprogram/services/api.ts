@@ -58,7 +58,7 @@ type ListUserRenderJobsResponse =
 type SubmitConsultLeadResponse =
   paths["/api/v1/render-jobs/{job_id}/leads"]["post"]["responses"][201]["content"]["application/json"];
 
-type HttpMethod = "GET" | "POST";
+type HttpMethod = "GET" | "POST" | "PUT";
 
 const FRIENDLY_STATUS_MESSAGES: Record<number, string> = {
   400: "提交内容有误，请检查后再试。",
@@ -394,6 +394,34 @@ export function createFloorplanSnapshot(
     method: "POST",
     path: `/api/v1/floorplans/${encodeURIComponent(planId)}/snapshots`,
     body: metadata ?? {},
+  });
+}
+
+// 布局读取/覆盖(LI-1/LI-2/LI-3):结构快照家具布局 + 用户拖拽覆盖
+export type StructureLayout =
+  paths["/api/v1/structure-snapshots/{snapshot_id}/layout"]["get"]["responses"][200]["content"]["application/json"];
+export type StructureRoomLayout = StructureLayout["rooms"][number];
+export type FurnitureItemView = StructureRoomLayout["items"][number];
+export type SaveLayoutOverrideRequest =
+  paths["/api/v1/structure-snapshots/{snapshot_id}/layout"]["put"]["requestBody"]["content"]["application/json"];
+
+export async function getStructureLayout(snapshotId: string): Promise<StructureLayout> {
+  return request<StructureLayout>({
+    auth: true,
+    method: "GET",
+    path: `/api/v1/structure-snapshots/${encodeURIComponent(snapshotId)}/layout`,
+  });
+}
+
+export async function saveLayoutOverride(
+  snapshotId: string,
+  body: SaveLayoutOverrideRequest,
+): Promise<StructureLayout> {
+  return request<StructureLayout>({
+    auth: true,
+    method: "PUT",
+    path: `/api/v1/structure-snapshots/${encodeURIComponent(snapshotId)}/layout`,
+    body,
   });
 }
 
