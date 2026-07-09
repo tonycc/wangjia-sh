@@ -256,3 +256,45 @@ url-map → ultra 实跑 3 张,对照首轮看具象化是否消退、方位是�
 
 spike 通过 → OPT4-3 适配器接入（新协议 + `strength` 字段 + 能力矩阵加 depth/strength 维度 +
 管理端/OpenAPI/client 同步）→ OPT4-4 全量 AB（L4 vs L1/L2/L1-edit 四维对比）→ 达标灰度。
+
+## 六、LI-4 家具体块硬约束 spike（2026-07-09，阶段五最后一公里）
+
+**背景**：OPT4-2 定稿配方钳住了**门窗结构**，但家具位置仍是模型自由发挥——用户在小程序拖动家具（LI-2/LI-3）的覆盖，经 `layout_to_prompt_text` 时**坐标被刻意丢弃**（相机视角方位相对，"留给控制图"），软约束到不了出图。本 spike 验证把**家具体块画进 solid 控制图**能否让用户摆位硬约束地体现在效果图里。
+
+**双模型定位（关键，决定判据宽松度）**：走 OPT4-5 双模型链——A（liblib solid + 家具体块）出**结构 + 家具位置准**的底图（家具是盒子无妨），B（wan2.7 img2img）精修成真实家具**并保持位置**（OPT4-4 已证 B 对照片底图结构保持是强项）。所以 A 只需"家具在对的位置"，不需好看；判据核心是 **A 是否钳住位置 + 不破坏门窗**，家具美观交给 B。
+
+**三档强度变体**（`--furniture-style`，仅 `--control-style solid` 生效；同一相机投影、z-buffer 消隐，与墙门窗同权威渲染路径）：
+
+| 变体 | 画法 | 本地控制图预判（cache-l-3r-01:22，2026-07-09） |
+|---|---|---|
+| `footprint` | 家具地面占位框描边（最轻） | ✅ 干净、门窗完整；疑虑=太轻，ultra 可能不识别为"家具" |
+| `wireframe` | 3D 盒线框（中） | ⚠️ 有立体感，但高家具（衣柜 2.2m）线框与墙线交织偏乱 |
+| `filled` | 盒面灰填充（强） | ❌ 高家具实心灰盒**糊掉左窗**，过强破坏结构——预期真机淘汰 |
+
+`none`（默认）= 不画家具，OPT4-2 配方逐字节不变（回退/对照）。
+
+### 运行
+
+```sh
+# 三锚点 × 三变体 = 9 张控制图,先 --controls-only 上图床
+for fs in footprint wireframe filled; do
+  uv run python scripts/spike_l4_controlnet.py --out runs/li4-furniture \
+      --control-style solid --furniture-style "$fs" \
+      --access-key <AK> --secret-key <SK> --controls-only
+done
+# 上图床填 --url-map(键=alias:room_id→直链)后去掉 --controls-only 实跑 A;
+# A 出图再走 B(wan2.7 edit img2img)精修补家具美学、保位置
+```
+
+### 判据（人工判定，优先 footprint / wireframe，filled 作强对照）
+
+- **[钳位]** A 底图家具是否落在控制图指定位置（对比 footprint 框）——软约束的"方位瓶颈"是否被翻转；
+- **[结构]** 门窗是否仍清晰、未被家具体块糊掉（filled 的窗遮挡是硬伤，重点看 footprint/wireframe 有无类似）；
+- **[美学]** B 精修后家具是否真实、位置是否保持（双模型链末端）；
+- **[取舍]** 若无变体同时满足钳位 + 结构，则硬约束此路不通，回退：软约束（prompt 增强方位，接受瓶颈）或降级 LI-3 为"仅记录不保证出图"。
+
+### 决策（真机后填）
+
+- [ ] 通过变体：______（footprint / wireframe / filled / 均不通过）
+- [ ] 若通过 → 产线化：`render_room_solid` 已带 `furniture_layout`/`furniture_style` 参数，pipeline `_render_scenes` solid 分支传入 `solve_room_layout` 结果（LI-4 骨架已消费覆盖，仅需把 layout 透传至控制图）+ 运行时配置 `render_furniture_control_style` 开关；
+- [ ] 若不通过 → 记录反例，回退软约束或降级 LI-3 交互语义。
