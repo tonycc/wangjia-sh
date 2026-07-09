@@ -402,6 +402,9 @@ def download_image(client: Any, url: str) -> bytes:
 def control_filename(args: argparse.Namespace, alias: str, room_id: str) -> str:
     style = getattr(args, "control_style", "lineart")
     suffix = "" if style == "lineart" else f"-{style}"
+    furniture = getattr(args, "furniture_style", "none")
+    if furniture != "none":
+        suffix += f"-{furniture}"
     return f"{alias}-r{room_id}-control{suffix}.png"
 
 
@@ -416,8 +419,20 @@ def render_scene_control(
         from app.domains.rendering.semantic_map import render_room_solid
 
         model, room = _target_room(alias, room_id)
+        # LI-4 硬约束 spike:furniture-style 非 none 则求解布局 + 叠加家具体块钉住摆位
+        furniture_style = getattr(args, "furniture_style", "none")
+        furniture_layout = None
+        if furniture_style != "none":
+            from app.domains.rendering.furniture_layout import solve_room_layout
+
+            furniture_layout = solve_room_layout(
+                room, "spike",
+                room_label=room.room_type or room.name,
+                openings=model.openings,
+            )
         png = render_room_solid(
-            model, room.room_type or room.name, args.width, args.height, room_id=room.id
+            model, room.room_type or room.name, args.width, args.height, room_id=room.id,
+            furniture_layout=furniture_layout, furniture_style=furniture_style,
         )
         if png is None:
             raise SystemExit(f"{alias}:{room_id} solid 控制图渲染失败")
@@ -513,6 +528,12 @@ def main() -> None:
                         default="lineart",
                         help="控制图风格:lineart=生产线框(全边线);clean=消隐净化;"
                              "solid=消隐+门实心黑矩形(开口信号加权)")
+    parser.add_argument("--furniture-style",
+                        choices=["none", "footprint", "wireframe", "filled"],
+                        default="none",
+                        help="LI-4 硬约束 spike(仅 --control-style solid 生效):家具体块进控制图"
+                             "钉住摆位。none=不画(OPT4-2 定稿);footprint=地面占位框(最轻);"
+                             "wireframe=3D 盒线框(中);filled=盒面灰填充(强)")
     parser.add_argument("--controls-only", action="store_true",
                         help="只渲染控制图后退出(供上图床;不调 API 不耗积分)")
     parser.add_argument("--ultra-template", default=DEFAULT_ULTRA_TEMPLATE)

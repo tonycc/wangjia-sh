@@ -14,6 +14,7 @@ from app.domains.rendering.control_maps import (
     SpatialModel,
     select_target_room,
 )
+from app.domains.rendering.furniture_layout import FurnitureItem, FurnitureLayout
 from app.domains.rendering.perspective import (
     Vec3,
     build_room_edges,
@@ -37,6 +38,10 @@ _OUTLINE_DEPTH_BIAS = 1e-3
 # solid 消隐描边偏置:大于 _OUTLINE_DEPTH_BIAS 消除墙角共面平局抖动(虚线化),
 # 仍小于 _OPENING_DEPTH_BIAS 不会透穿前景墙(OPT4-2 spike 实测取值)
 _EDGE_DEPTH_BIAS = 5e-3
+# 家具体块深度偏置(LI-4 硬约束 spike):家具在房间内、比后墙近,介于描边与门窗片之间,
+# 被前景墙正常遮挡、不透穿。
+_FURNITURE_DEPTH_BIAS = 8e-3
+_GRAY = (128, 128, 128)  # filled 变体家具面(区别于门实心黑),ultra 反应待真机 spike
 
 # 固定语义配色(门/窗沿用 control_maps 既有颜色语言)
 PALETTE = {
@@ -101,11 +106,18 @@ def build_semantic_canvas(
 def render_room_solid(
     model: SpatialModel, room_type: str, width: int = 1280, height: int = 1280,
     ceiling_height: float = 2.8, room_id: str | None = None,
+    furniture_layout: FurnitureLayout | None = None, furniture_style: str = "none",
 ) -> bytes | None:
     """目标房间 solid 控制图 PNG(L4 定稿配方,OPT4-2 spike 四轮收敛):
     消隐墙线(z-test 描边)+ 门实心黑矩形("黑洞=门洞",翻转"远墙矩形=窗"先验)
-    + 窗描边框。找不到目标房间返回 None(与其余渲染器同语义)。"""
-    canvas = build_solid_canvas(model, room_type, width, height, ceiling_height, room_id)
+    + 窗描边框。找不到目标房间返回 None(与其余渲染器同语义)。
+
+    LI-4 硬约束 spike:传 furniture_layout + furniture_style(footprint/wireframe/filled)
+    则叠加家具体块钉住摆位;默认 none 保持 OPT4-2 定稿配方逐字节不变。"""
+    canvas = build_solid_canvas(
+        model, room_type, width, height, ceiling_height, room_id,
+        furniture_layout, furniture_style,
+    )
     if canvas is None:
         return None
     return canvas.to_png()
@@ -114,6 +126,7 @@ def render_room_solid(
 def build_solid_canvas(
     model: SpatialModel, room_type: str, width: int, height: int,
     ceiling_height: float = 2.8, room_id: str | None = None,
+    furniture_layout: FurnitureLayout | None = None, furniture_style: str = "none",
 ) -> RasterCanvas | None:
     """光栅化到 RasterCanvas(供测试逐像素采样);None 语义同上。
 
@@ -169,6 +182,11 @@ def build_solid_canvas(
                 camera, basis, width, height, bias=_OPENING_DEPTH_BIAS,
             )
 
+    if furniture_layout is not None and furniture_style != "none":
+        _draw_furniture(
+            canvas, zbuffer, furniture_layout, camera, basis, width, height, furniture_style
+        )
+
     _dilate_black(canvas, radius=1)
     return canvas
 
@@ -197,6 +215,66 @@ def _draw_zline(
         w = ws + (we - ws) * t
         if w * (1.0 + bias) >= zbuffer[py * width + px]:
             canvas.set_pixel(px, py, _BLACK)
+
+
+def _furniture_footprint(
+    item: FurnitureItem, origin_x: float, origin_y: float
+) -> list[Point2D]:
+    """家具旋转矩形的 4 底角(世界 mm)。orientation=正面法向、面宽沿切向,与 _item_aabb 同。"""
+    theta = math.radians(item.orientation_deg)
+    nx, ny = math.cos(theta), math.sin(theta)   # 法向(进深)
+    tx, ty = -ny, nx                             # 切向(面宽)
+    hw, hd = item.width_mm / 2, item.depth_mm / 2
+    cx, cy = origin_x + item.x_mm, origin_y + item.y_mm
+    return [
+        Point2D(cx + tx * hw + nx * hd, cy + ty * hw + ny * hd),
+        Point2D(cx - tx * hw + nx * hd, cy - ty * hw + ny * hd),
+        Point2D(cx - tx * hw - nx * hd, cy - ty * hw - ny * hd),
+        Point2D(cx + tx * hw - nx * hd, cy + ty * hw - ny * hd),
+    ]
+
+
+def _draw_furniture(
+    canvas: RasterCanvas, zbuffer: list, layout: FurnitureLayout,
+    camera, basis, width: int, height: int, style: str,
+) -> None:
+    """家具体块叠加到 solid 控制图(LI-4 硬约束 spike)。三档强度供真机找平衡:
+    footprint 地面占位框描边(最轻)/ wireframe 3D 盒线框(中)/ filled 盒面灰填充(强)。
+    双模型链下 A 底图只需位置对(是盒子无妨),B 精修成真家具并保位置。"""
+    origin_x, origin_y = layout.origin_world_x, layout.origin_world_y
+    for item in layout.items:
+        foot = _furniture_footprint(item, origin_x, origin_y)
+        base = [_to_world(p, 0.0) for p in foot]
+        top = [_to_world(p, item.height_mm / 1000) for p in foot]
+        if style == "footprint":
+            for i in range(4):
+                _draw_zline(canvas, zbuffer, base[i], base[(i + 1) % 4],
+                            camera, basis, width, height, bias=_FURNITURE_DEPTH_BIAS)
+        elif style == "wireframe":
+            for i in range(4):
+                _draw_zline(canvas, zbuffer, base[i], base[(i + 1) % 4],
+                            camera, basis, width, height, bias=_FURNITURE_DEPTH_BIAS)
+                _draw_zline(canvas, zbuffer, top[i], top[(i + 1) % 4],
+                            camera, basis, width, height, bias=_FURNITURE_DEPTH_BIAS)
+                _draw_zline(canvas, zbuffer, base[i], top[i],
+                            camera, basis, width, height, bias=_FURNITURE_DEPTH_BIAS)
+        elif style == "filled":
+            _fill_furniture_box(canvas, zbuffer, base, top, camera, basis, width, height)
+
+
+def _fill_furniture_box(
+    canvas: RasterCanvas, zbuffer: list, base: list[Vec3], top: list[Vec3],
+    camera, basis, width: int, height: int,
+) -> None:
+    """盒子顶面 + 4 侧面灰填充,z-buffer 天然遮挡后墙、被前景墙遮挡。"""
+    faces = [(top[0], top[1], top[2]), (top[0], top[2], top[3])]
+    for i in range(4):
+        j = (i + 1) % 4
+        faces.append((base[i], base[j], top[j]))
+        faces.append((base[i], top[j], top[i]))
+    for tri in faces:
+        _raster_triangle(canvas, zbuffer, tri, _GRAY, camera, basis, width, height,
+                         bias=_FURNITURE_DEPTH_BIAS)
 
 
 def _dilate_black(canvas: RasterCanvas, radius: int = 1) -> None:
