@@ -408,6 +408,16 @@ def control_filename(args: argparse.Namespace, alias: str, room_id: str) -> str:
     return f"{alias}-r{room_id}-control{suffix}.png"
 
 
+def url_map_key(args: argparse.Namespace, alias: str, room_id: str) -> str:
+    """url-map 键。带 furniture-style 变体,使一个 map 同时装多档控制图 URL
+    (同 alias:room_id 的 footprint/wireframe/filled 是不同图,不能共用一个 URL)。"""
+    key = f"{alias}:{room_id}"
+    furniture = getattr(args, "furniture_style", "none")
+    if furniture != "none":
+        key = f"{key}:{furniture}"
+    return key
+
+
 def render_scene_control(
     args: argparse.Namespace, alias: str, room_id: str
 ) -> tuple[bytes, str]:
@@ -449,7 +459,7 @@ def run_scene(
     weight: float,
     url_map: dict[str, str],
 ) -> dict[str, Any]:
-    key = f"{alias}:{room_id}"
+    key = url_map_key(args, alias, room_id)
     label = f"{alias}-r{room_id}-w{weight}"
     control_png, prompt = render_scene_control(args, alias, room_id)
     (out / control_filename(args, alias, room_id)).write_bytes(control_png)
@@ -644,8 +654,10 @@ def main() -> None:
             png, _ = render_scene_control(args, alias, room_id)
             name = control_filename(args, alias, room_id)
             (out / name).write_bytes(png)
-            print(f"[l4-spike] 控制图 -> {out / name}")
-        print("[l4-spike] 上图床后把直链写入 url-map(键=alias:room_id),再去掉 --controls-only 实跑")
+            key = url_map_key(args, alias, room_id)
+            print(f"[l4-spike] 控制图 -> {out / name}  (url-map 键: {key})")
+        print("[l4-spike] 上图床后把每张直链按上面的键写入 url-map.json,"
+              "再去掉 --controls-only 实跑")
         return
     if args.api == "webui" and not (args.checkpoint and args.control_model):
         parser.error("webui 模式需 --checkpoint 与 --control-model(或先用 --verify-only)")

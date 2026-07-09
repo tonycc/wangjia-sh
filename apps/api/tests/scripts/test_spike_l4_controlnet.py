@@ -15,6 +15,7 @@ from scripts.spike_l4_controlnet import (
     run_scene,
     sign_query,
     source_image_value,
+    url_map_key,
 )
 
 
@@ -55,6 +56,13 @@ def test_resolve_liblib_credentials_none_raises(monkeypatch) -> None:
     monkeypatch.setattr("app.db.session.SessionLocal", lambda: session)
     with pytest.raises(SystemExit, match="未找到 liblib_ultra"):
         _resolve_liblib_credentials("t", None)
+
+
+def test_url_map_key_includes_furniture_variant() -> None:
+    base = argparse.Namespace(furniture_style="none")
+    foot = argparse.Namespace(furniture_style="footprint")
+    assert url_map_key(base, "a", "1") == "a:1"             # 无变体:向后兼容 OPT4-2
+    assert url_map_key(foot, "a", "1") == "a:1:footprint"   # 变体入键,三档各自 URL
 
 
 def test_parse_scene_specs_default_three_anchors() -> None:
