@@ -66,10 +66,24 @@ def target_room(alias: str, room_id: str):
     return model, room
 
 
-def solid_control(model: Any, room: Any, width: int, height: int) -> bytes:
+def solid_control(
+    model: Any, room: Any, width: int, height: int, furniture_style: str = "none"
+) -> bytes:
     from app.domains.rendering.semantic_map import render_room_solid
 
-    png = render_room_solid(model, room.room_type or room.name, width, height, room_id=room.id)
+    # LI-4 硬约束:furniture_style 非 none 则求解布局 + 叠加家具体块钉住摆位
+    furniture_layout = None
+    if furniture_style != "none":
+        from app.domains.rendering.furniture_layout import solve_room_layout
+
+        furniture_layout = solve_room_layout(
+            room, "l4-ab", room_label=room.room_type or room.name,
+            openings=model.openings,
+        )
+    png = render_room_solid(
+        model, room.room_type or room.name, width, height, room_id=room.id,
+        furniture_layout=furniture_layout, furniture_style=furniture_style,
+    )
     if png is None:
         raise SystemExit(f"{room.id} solid 控制图渲染失败")
     return png
@@ -132,15 +146,19 @@ def run_ab(args: argparse.Namespace) -> None:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     scenes = parse_scene_specs(args.scenes)
+    fstyle = getattr(args, "furniture_style", "none")
+    fsuffix = "" if fstyle == "none" else f"-{fstyle}"   # 控制图/A/B 文件名变体后缀
+    kvariant = "" if fstyle == "none" else f":{fstyle}"  # url-map 键变体(复用 spike 图床)
 
     # controls-only:仅出 solid 控制图供上图床,不调 API 不读 DB
     if args.controls_only:
         for alias, room_id in scenes:
             model, room = target_room(alias, room_id)
-            png = solid_control(model, room, args.width, args.height)
-            (out / f"{alias}-r{room_id}-control.png").write_bytes(png)
-            print(f"[l4-ab] 控制图 -> {out / f'{alias}-r{room_id}-control.png'}")
-        print("[l4-ab] 上图床后写 url-map(键 alias:room_id),去掉 --controls-only 实跑")
+            png = solid_control(model, room, args.width, args.height, fstyle)
+            name = f"{alias}-r{room_id}-control{fsuffix}.png"
+            (out / name).write_bytes(png)
+            print(f"[l4-ab] 控制图 -> {out / name}  (url-map 键: {alias}:{room_id}{kvariant})")
+        print("[l4-ab] 上图床后写 url-map(按上面打印的键),去掉 --controls-only 实跑")
         return
 
     url_map: dict[str, str] = {}
@@ -163,10 +181,10 @@ def run_ab(args: argparse.Namespace) -> None:
 
     probes: list[dict[str, Any]] = []
     for alias, room_id in scenes:
-        key = f"{alias}:{room_id}"
+        key = f"{alias}:{room_id}{kvariant}"
         model, room = target_room(alias, room_id)
-        control_png = solid_control(model, room, args.width, args.height)
-        (out / f"{alias}-r{room_id}-control.png").write_bytes(control_png)
+        control_png = solid_control(model, room, args.width, args.height, fstyle)
+        (out / f"{alias}-r{room_id}-control{fsuffix}.png").write_bytes(control_png)
         if key not in url_map:
             print(f"[l4-ab] ⚠ {key} 缺 url-map,跳过(liblib 需控制图公网 URL)")
             probes.append({"scene": key, "error": "missing control url"})
@@ -189,7 +207,7 @@ def run_ab(args: argparse.Namespace) -> None:
             probe["a_ms"] = int((time.perf_counter() - started) * 1000)
             probe["a_usage"] = a_result.usage_json
             if a_result.image_bytes:
-                (out / f"{alias}-r{room_id}-A.png").write_bytes(a_result.image_bytes)
+                (out / f"{alias}-r{room_id}-A{fsuffix}.png").write_bytes(a_result.image_bytes)
         except AiRenderError as error:
             probe["a_error"] = str(error)
             probes.append(probe)
@@ -208,7 +226,7 @@ def run_ab(args: argparse.Namespace) -> None:
             probe["b_ms"] = int((time.perf_counter() - started) * 1000)
             probe["b_usage"] = b_result.usage_json
             if b_result.image_bytes:
-                (out / f"{alias}-r{room_id}-B.png").write_bytes(b_result.image_bytes)
+                (out / f"{alias}-r{room_id}-B{fsuffix}.png").write_bytes(b_result.image_bytes)
             print(f"[l4-ab] {key}: A {probe.get('a_ms')}ms + B {probe.get('b_ms')}ms")
         except AiRenderError as error:
             probe["b_error"] = str(error)
@@ -234,6 +252,11 @@ def main() -> None:
     parser.add_argument("--controls-only", action="store_true",
                         help="只出 solid 控制图后退出(供上图床,0 调用)")
     parser.add_argument("--url-map", default="", help="JSON:{alias:room_id → 控制图公网URL}")
+    parser.add_argument("--furniture-style",
+                        choices=["none", "footprint", "wireframe", "filled"],
+                        default="none",
+                        help="LI-4 硬约束:家具体块进 A 的 solid 控制图钉住摆位(键/文件名带变体,"
+                             "可复用 spike 图床)。none=OPT4-3 定稿单模型控制图")
     parser.add_argument("--tenant-id", default=DEFAULT_TENANT_ID)
     parser.add_argument("--liblib-ultra-name", default="", help="A 臂模型名(同协议多个时指定)")
     parser.add_argument("--ali-multimodal-name", default="", help="B 臂精修模型名(同上)")
