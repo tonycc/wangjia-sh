@@ -10069,6 +10069,16 @@
             "type": "number",
             "title": "Origin World Y"
           },
+          "polygon": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Polygon"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/FurnitureItemView"

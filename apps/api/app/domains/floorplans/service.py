@@ -316,6 +316,10 @@ class FloorPlanService:
                 room_label=room.name or room.room_type,
                 origin_world_x=layout.origin_world_x,
                 origin_world_y=layout.origin_world_y,
+                polygon=[
+                    [p.x - layout.origin_world_x, p.y - layout.origin_world_y]
+                    for p in room.polygon
+                ],
                 items=[FurnitureItemView(**item.to_dict()) for item in layout.items],
                 skipped=layout.skipped,
             ))

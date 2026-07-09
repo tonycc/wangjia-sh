@@ -77,6 +77,8 @@ def test_get_structure_layout_returns_solved_layout(db_session, monkeypatch) -> 
     assert any(item.name == "沙发" for item in room.items)  # 客厅求解出沙发
     # 每件家具带稳定 slot_id + 局部坐标(供 LI-3 拖拽)
     assert all(item.slot_id.startswith("r1:") for item in room.items)
+    assert len(room.polygon) == 4  # 房间局部多边形(供俯视图 + 客户端校验)
+    assert min(p[0] for p in room.polygon) == 0  # 局部坐标:原点在 min 角
 
 
 def test_get_structure_layout_deterministic(db_session, monkeypatch) -> None:

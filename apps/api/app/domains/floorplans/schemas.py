@@ -134,6 +134,8 @@ class RoomLayoutView(BaseModel):
     room_label: str
     origin_world_x: float  # 局部坐标原点的世界位置
     origin_world_y: float
+    # 房间局部多边形 [[x,y]..](供俯视图 + 客户端校验)
+    polygon: list[list[float]] = Field(default_factory=list)
     items: list[FurnitureItemView]
     skipped: list[str] = Field(default_factory=list)
 

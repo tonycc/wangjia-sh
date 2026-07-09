@@ -2709,6 +2709,8 @@ export interface components {
             origin_world_x: number;
             /** Origin World Y */
             origin_world_y: number;
+            /** Polygon */
+            polygon?: number[][];
             /** Items */
             items: components["schemas"]["FurnitureItemView"][];
             /** Skipped */
