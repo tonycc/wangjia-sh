@@ -1586,6 +1586,7 @@ def _capture_solid(monkeypatch: pytest.MonkeyPatch) -> dict:
                    furniture_layout=None, furniture_style="none"):
         captured["style"] = furniture_style
         captured["has_layout"] = furniture_layout is not None
+        captured["layout"] = furniture_layout
         return RasterCanvas(width, height, (255, 255, 255)).to_png()
 
     monkeypatch.setattr(pipeline_mod, "render_room_solid", fake_solid)
@@ -1625,3 +1626,79 @@ def test_furniture_none_keeps_solid_map_furniture_free(
     pipeline.run(job_id)
 
     assert captured["style"] == "none" and captured["has_layout"] is False
+
+
+def test_user_override_flows_end_to_end_into_control_map(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """LI-4 端到端:用户布局覆盖 → pipeline.run → 家具体块在用户钉住位置进 solid 控制图。
+
+    覆盖消费/家具进控制图/双模型各有单测,本测验三者在完整 run 里串通——用户覆盖真的
+    从 _load_layout_overrides 流经 solve_room_layout 到 render_room_solid(集成点)。
+    """
+    from app.domains.rendering.furniture_layout import layout_structure_hash
+    from app.domains.rendering.structure_validation import structure_snapshot_source
+
+    snapshot = db_models.StructureSnapshot(
+        id="snap-e2e", floor_plan_snapshot_id="fp-e2e",
+        rooms=[{"id": "A"}], walls=[], openings=[], element_mesh_summary=[],
+    )
+    db_session.add_all([
+        db_models.FloorPlanSnapshot(
+            id="fp-e2e", source_plan_id="p", city="c", community_name="cc",
+            name="n", area_square_meters=50, room_summary="s",
+        ),
+        db_models.User(id="user-e2e", openid="openid-e2e"),
+        db_models.StyleTemplate(
+            id="st-e2e", code="m", name="现代简约", description="d", prompt_config={}
+        ),
+        snapshot,
+        db_models.RenderJob(
+            id="job-e2e", tenant_id="tenant-e2e", user_id="user-e2e",
+            structure_snapshot_id="snap-e2e", style_template_id="st-e2e",
+            status=RenderJobStatus.QUEUED.value,
+        ),
+        db_models.RenderScene(
+            id="scene-e2e", render_job_id="job-e2e", room_type="客厅",
+            structure_room_id="A", status=RenderSceneStatus.PENDING.value,
+        ),
+    ])
+    db_session.commit()
+
+    struct_hash = layout_structure_hash(structure_snapshot_source(snapshot))
+    db_session.add(db_models.FurnitureLayoutOverride(
+        id="ov-e2e", tenant_id="tenant-e2e", user_id="user-e2e",
+        structure_snapshot_id="snap-e2e", structure_hash=struct_hash, layout_revision=1,
+        overrides={"A": [{
+            "slot_id": "A:primary:0", "name": "沙发", "role": "primary",
+            "x_mm": 2000.0, "y_mm": 2000.0, "width_mm": 2200, "depth_mm": 900,
+            "height_mm": 800, "orientation_deg": 90.0,
+        }]},
+    ))
+    db_session.commit()
+
+    model, _ = _square_room_model()  # room id "A",匹配覆盖 slot + scene
+    captured = _capture_solid(monkeypatch)
+    refiner = _FixedRenderer("B")
+    pipeline = RenderPipeline(
+        db_session=db_session, renderer=_FixedRenderer("A"), storage=_MemStorage(),
+        control_map_style="solid", furniture_control_style="wireframe",
+        refiner=refiner, refiner_snapshot={"protocol": "ali_multimodal", "model": "wan2.7"},
+    )
+    pipeline._prepare_spatial_model = lambda job: model  # type: ignore[method-assign]
+    pipeline.run("job-e2e")
+
+    # ① 用户覆盖流到控制图:家具体块在用户钉住位置(非求解器默认摆位)
+    layout = captured["layout"]
+    assert layout is not None
+    sofa = next(item for item in layout.items if item.slot_id == "A:primary:0")
+    assert (sofa.x_mm, sofa.y_mm) == (2000.0, 2000.0)
+    # ② 双模型走通:B 精修收到 A 底图 bytes
+    assert refiner.seen and refiner.seen[0].control_image_bytes == b"A-image"
+    # ③ 场景 + 整 job 成功交付
+    assert db_session.get(db_models.RenderScene, "scene-e2e").status == (
+        RenderSceneStatus.SUCCEEDED.value
+    )
+    assert db_session.get(db_models.RenderJob, "job-e2e").status == (
+        RenderJobStatus.SUCCEEDED.value
+    )
