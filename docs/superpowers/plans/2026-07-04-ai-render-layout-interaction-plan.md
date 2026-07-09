@@ -2,7 +2,7 @@
 
 - 日期：2026-07-04
 - 修订：2026-07-05 —— 随方案评审修订同步：LI-2 补结构快照绑定、layout revision、乐观锁与失效/迁移策略；四轮终审：LI-1 布局资源身份改用 structure snapshot（与已绑 `structure_snapshot_id` 的契约一致，避免同 plan 多快照下"当前布局"歧义）
-- 状态：进行中（2026-07-08 启动，LI-1、LI-2 已完成，LI-4 骨架完成；LI-4 最后一公里=家具进控制图硬约束，挂真机 spike；当前推进 LI-3 小程序拖拽。前置 OPT2-1~2 布局引擎就绪，OPT2-3 家具进控制图=LI-4 最后一公里的正解）
+- 状态：进行中（2026-07-08 启动，LI-1、LI-2、LI-4 已完成——LI-4 最后一公里已由真机 spike 收口，wireframe 家具体块进控制图 + 双模型产线化、`render_furniture_control_style` 开关；OPT2-3 随之落地。**仅剩 LI-3 小程序拖拽**——后端"所拖即所得"已就绪，前端拖拽 UI 待做）
 - 依据方案：[AI 效果图渲染链路架构与流程优化](../specs/2026-07-04-ai-render-optimization-plan.md) §7 阶段五；[全局实现方案蓝图](../specs/2026-07-04-ai-render-full-solution-blueprint.md) §11「布局交互化」
 - 前置：阶段二 OPT2-1~OPT2-3 完成（布局输出契约、求解器、家具体块进控制图）；OPT2-1 的"可覆盖契约"设计是本计划零返工的前提
 - 规模预估：F1/F2 就绪后约 1~2 周
@@ -33,7 +33,7 @@
 
 ### LI-4 渲染链路消费用户布局 + 端到端验证
 
-- 状态: 🟡 骨架完成，最后一公里挂决策（2026-07-09，commit 556389a）——管线 `_load_layout_overrides` 按 (tenant,user,snapshot) 加载覆盖 → `solve_room_layout(fixed_items=)` 钉住重排；结构快照变更致失效则回退求解器布局（不静默套用）；`rebuild_fixed_items` 与 LI-2 读取共用。2 端到端测试。**最后一公里未收口**：`layout_to_prompt_text` 刻意丢弃坐标（"留给控制图"，相机视角下方位相对），故覆盖已流入求解器但**到不了出图**。让覆盖忠实的正解是家具体块进控制图（硬约束 / OPT2-3），需真机 spike 验证不破坏 OPT4-2 solid 配方——与 OPT4-3/4-5 真机验证同批 ops 动作；软约束（prompt 方位）因视角相对性 + 三臂 AB 实锤的方位瓶颈**不作主路径**。**2026-07-09 决策：先做 LI-3（小程序拖拽），最后一公里等真机 spike 一并定 硬/软约束。**
+- 状态: ✅ 已完成（2026-07-09，骨架 556389a + spike + 产线化 cf51426）——管线 `_load_layout_overrides` 消费用户覆盖 → `solve_room_layout(fixed_items=)` 钉住重排、失效回退（`rebuild_fixed_items` 与 LI-2 读取共用）。**最后一公里已收口**：真机 spike（`spike_l4_controlnet.py --furniture-style` + `run_l4_ab.py` A→B，四变体）验证——footprint 太轻被无视、filled 实心块被 ultra 当墙柱、**wireframe 钳住家具位置**，双模型 B(wan2.7) 把线框精修成实体家具并保结构（cache-l-8r-02 优秀、cache-l-3r-01 贴墙高家具也 hold 住）。产线化：pipeline solid 控制图按 `render_furniture_control_style` 开关（none 默认逐字节不变 / wireframe 产线配方）叠加求解布局（含覆盖）的家具体块 + 走双模型链；ManagedField 可 admin 覆盖 + 表单。**产品边界**（影响 LI-3 预期）：硬约束保证「大致摆位 + 结构 + 美观」，**不保证家具类型 / 像素级位置**（B 会合理化）。协议与真机判据见 [l4-hard-constraint-spike.md](../../eval/l4-hard-constraint-spike.md) §6。
 - 目标：管线布局来源改为"用户覆盖优先、求解器兜底"（对下游 F2/控制图/prompt 透明）；端到端集成测试：覆盖布局 → 控制图家具体块位置与覆盖一致；评测集新增"用户布局忠实率"分项（拖动后的出图是否遵守用户摆位）。
 - 涉及：`domains/rendering/pipeline.py`、集成测试、`docs/eval/`。
 
