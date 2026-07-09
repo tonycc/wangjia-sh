@@ -297,6 +297,7 @@ Page({
     productPanelVisible: false,
     selectedProductId: "",
     spacePanelVisible: false,
+    structureSnapshotId: "",
   },
 
   onLoad() {
@@ -356,6 +357,7 @@ Page({
       this.setData({
         loading: false,
         rooms: preview.rooms,
+        structureSnapshotId: snapshots.structure_snapshot.id,
       });
 
       const style = this.data.style;
@@ -368,6 +370,17 @@ Page({
         loading: false,
       });
     }
+  },
+
+  onAdjustLayout() {
+    const snapshotId = this.data.structureSnapshotId;
+    if (!snapshotId) {
+      wx.showToast({ title: "布局尚未就绪", icon: "none" });
+      return;
+    }
+    wx.navigateTo({
+      url: `/pages/layout-edit/index?snapshotId=${encodeURIComponent(snapshotId)}`,
+    });
   },
 
   async loadColoredPreview(plan: FloorPlanSearchResult, style: StyleTemplate) {

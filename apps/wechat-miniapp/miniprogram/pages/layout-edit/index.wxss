@@ -1,0 +1,90 @@
+.edit-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: 24rpx;
+  background: #f5f6f8;
+}
+
+.edit-state {
+  padding: 120rpx 0;
+  text-align: center;
+  color: #8a8f99;
+  font-size: 28rpx;
+}
+
+.edit-error {
+  color: #d0493f;
+}
+
+.edit-hint {
+  margin-bottom: 16rpx;
+  font-size: 24rpx;
+  color: #666;
+}
+
+.tag-invalid {
+  color: #d0493f;
+}
+
+.stage {
+  position: relative;
+  margin: 0 auto;
+  background: #ffffff;
+  border: 1rpx solid #e0e0e0;
+  border-radius: 12rpx;
+  overflow: hidden;
+}
+
+.room-edge {
+  position: absolute;
+  height: 3rpx;
+  background: #333333;
+  transform-origin: left center;
+}
+
+.furniture {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(120, 150, 200, 0.25);
+  border: 2rpx solid #5a78c8;
+  border-radius: 6rpx;
+}
+
+.furniture-name {
+  font-size: 20rpx;
+  color: #33415a;
+  pointer-events: none;
+}
+
+.furniture-invalid {
+  background: rgba(208, 73, 63, 0.2);
+  border-color: #d0493f;
+}
+
+.edit-actions {
+  display: flex;
+  gap: 20rpx;
+  margin-top: 32rpx;
+}
+
+.btn {
+  flex: 1;
+  border-radius: 12rpx;
+  font-size: 30rpx;
+}
+
+.btn-confirm {
+  background: #5a78c8;
+  color: #ffffff;
+}
+
+.btn-cancel {
+  background: #ffffff;
+  color: #666666;
+  border: 1rpx solid #dddddd;
+}

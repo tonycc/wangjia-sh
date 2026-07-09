@@ -1,0 +1,42 @@
+<view class="edit-page">
+  <view wx:if="{{loading}}" class="edit-state">加载布局中…</view>
+  <view wx:elif="{{errorText}}" class="edit-state edit-error">{{errorText}}</view>
+  <block wx:else>
+    <view class="edit-hint">拖动家具调整摆位，松手自动贴墙；<text class="tag-invalid">红框</text> = 位置冲突</view>
+    <view class="stage" style="width:{{stageWidth}}rpx;height:{{stageHeight}}rpx;">
+      <block wx:for="{{rooms}}" wx:key="roomId" wx:for-item="room" wx:for-index="ri">
+        <view
+          wx:for="{{room.edges}}"
+          wx:key="index"
+          wx:for-item="edge"
+          class="room-edge"
+          style="{{edge.style}}"
+        ></view>
+        <view
+          wx:for="{{room.items}}"
+          wx:key="slotId"
+          wx:for-item="item"
+          wx:for-index="ii"
+          class="furniture {{item.invalid ? 'furniture-invalid' : ''}}"
+          style="{{item.style}}"
+          data-room="{{ri}}"
+          data-item="{{ii}}"
+          bindtouchstart="onItemTouchStart"
+          bindtouchmove="onItemTouchMove"
+          bindtouchend="onItemTouchEnd"
+        >
+          <text class="furniture-name">{{item.name}}</text>
+        </view>
+      </block>
+    </view>
+    <view class="edit-actions">
+      <button class="btn btn-cancel" bindtap="onCancel">取消</button>
+      <button
+        class="btn btn-confirm"
+        loading="{{saving}}"
+        data-contract-action="saveLayoutOverride"
+        bindtap="onConfirm"
+      >保存布局</button>
+    </view>
+  </block>
+</view>

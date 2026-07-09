@@ -8,6 +8,7 @@
     "pages/floorplan-confirm/index",
     "pages/style-select/index",
     "pages/layout-confirm/index",
+    "pages/layout-edit/index",
     "pages/render-wait/index",
     "pages/render-result/index",
     "pages/case-detail/index",

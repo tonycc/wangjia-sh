@@ -67,6 +67,14 @@
         <view>商品</view>
       </view>
       <view
+        class="toolbar-action"
+        data-contract-action="adjustLayout"
+        bindtap="onAdjustLayout"
+      >
+        <view class="toolbar-icon toolbar-icon-space"></view>
+        <view>调整布局</view>
+      </view>
+      <view
         class="render-action {{creating || loading || rooms.length === 0 ? 'render-action-disabled' : ''}}"
         data-contract-action="createRenderJob"
         bindtap="handleCreateRenderJob"
