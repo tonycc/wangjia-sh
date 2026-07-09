@@ -650,14 +650,26 @@ def main() -> None:
     if args.controls_only:
         out = Path(args.out)
         out.mkdir(parents=True, exist_ok=True)
+        template: dict[str, str] = {}
         for alias, room_id in parse_scene_specs(args.scenes):
             png, _ = render_scene_control(args, alias, room_id)
             name = control_filename(args, alias, room_id)
             (out / name).write_bytes(png)
             key = url_map_key(args, alias, room_id)
+            template[key] = ""
             print(f"[l4-spike] 控制图 -> {out / name}  (url-map 键: {key})")
-        print("[l4-spike] 上图床后把每张直链按上面的键写入 url-map.json,"
-              "再去掉 --controls-only 实跑")
+        # 合并:多次 --controls-only(不同 --furniture-style)累积键到同一模板,
+        # 匹配"for fs in ... do"的分档跑法,不互相覆盖
+        tmpl = out / "url-map.template.json"
+        merged: dict[str, str] = {}
+        if tmpl.exists():
+            merged = json.loads(tmpl.read_text(encoding="utf-8"))
+        merged.update(template)
+        tmpl.write_text(
+            json.dumps(merged, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        print(f"[l4-spike] url-map 模板 -> {tmpl}")
+        print("[l4-spike] 上图床后把每个键的值填成公网直链,另存为 url-map.json 再实跑")
         return
     if args.api == "webui" and not (args.checkpoint and args.control_model):
         parser.error("webui 模式需 --checkpoint 与 --control-model(或先用 --verify-only)")
@@ -666,7 +678,13 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     url_map: dict[str, str] = {}
     if args.url_map:
-        url_map = json.loads(Path(args.url_map).read_text(encoding="utf-8"))
+        url_map_path = Path(args.url_map)
+        if not url_map_path.exists():
+            raise SystemExit(
+                f"url-map 文件不存在: {args.url_map}。先用 --controls-only 出图(会生成"
+                " url-map.template.json),上图床把每个键填成公网直链、另存为该文件再实跑"
+            )
+        url_map = json.loads(url_map_path.read_text(encoding="utf-8"))
 
     scenes = parse_scene_specs(args.scenes)
     if args.api == "ultra":
