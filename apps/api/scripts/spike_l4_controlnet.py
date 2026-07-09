@@ -460,7 +460,9 @@ def run_scene(
     url_map: dict[str, str],
 ) -> dict[str, Any]:
     key = url_map_key(args, alias, room_id)
-    label = f"{alias}-r{room_id}-w{weight}"
+    furniture = getattr(args, "furniture_style", "none")
+    variant = "" if furniture == "none" else f"-{furniture}"
+    label = f"{alias}-r{room_id}-w{weight}{variant}"
     control_png, prompt = render_scene_control(args, alias, room_id)
     (out / control_filename(args, alias, room_id)).write_bytes(control_png)
     if key in url_map:
