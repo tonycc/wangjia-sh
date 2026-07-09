@@ -2,7 +2,7 @@
 
 - 日期：2026-07-04
 - 修订：2026-07-05 —— 随方案评审修订同步：LI-2 补结构快照绑定、layout revision、乐观锁与失效/迁移策略；四轮终审：LI-1 布局资源身份改用 structure snapshot（与已绑 `structure_snapshot_id` 的契约一致，避免同 plan 多快照下"当前布局"歧义）
-- 状态：进行中（2026-07-08 启动，LI-1、LI-2、LI-4 已完成——LI-4 最后一公里已由真机 spike 收口，wireframe 家具体块进控制图 + 双模型产线化、`render_furniture_control_style` 开关；OPT2-3 随之落地。**仅剩 LI-3 小程序拖拽**——后端"所拖即所得"已就绪，前端拖拽 UI 待做）
+- 状态：**代码全部完成**（2026-07-08~09，LI-1/2/3/4 全部落地）——后端 + 契约 + admin + 小程序静态检查全绿。剩两项非代码动作:①LI-3 小程序 UI/手势待真机验(无模拟器);②LI-4 硬约束待运营在 admin 把 `render_furniture_control_style` 配成 `wireframe` 启用(默认 none 不影响现有)。真机 spike 已验 wireframe+双模型配方成立
 - 依据方案：[AI 效果图渲染链路架构与流程优化](../specs/2026-07-04-ai-render-optimization-plan.md) §7 阶段五；[全局实现方案蓝图](../specs/2026-07-04-ai-render-full-solution-blueprint.md) §11「布局交互化」
 - 前置：阶段二 OPT2-1~OPT2-3 完成（布局输出契约、求解器、家具体块进控制图）；OPT2-1 的"可覆盖契约"设计是本计划零返工的前提
 - 规模预估：F1/F2 就绪后约 1~2 周
@@ -27,7 +27,7 @@
 
 ### LI-3 小程序拖拽交互
 
-- 状态: 未开始
+- 状态: ✅ 已完成（2026-07-09，commit 9423d60 T1 + 70e0421 polygon + 0184d2e T2-T5）——独立全屏 `layout-edit` 页：结构俯视图房间边线 + 可拖家具矩形 + 客户端出界/重叠红框即时反馈 + 落位自动贴墙（`snapOrientation`）+ 保存覆盖（`saveLayoutOverride`，后端 422/409 展示）；从 `layout-confirm`「调整布局」工具栏入口进。`lib/floorplan/furniture-edit.ts`（世界↔stage 映射、客户端校验、吸附朝向，几何从后端 `furniture_layout` 移植）；LI-1 补返回房间局部多边形作俯视图 + 校验数据源。`typecheck:wechat`/`validate:project`/`validate:ui`/`lint` 全绿。**UI/手势正确性待真机验**（miniapp 无模拟器、无单测，只保证静态绿 + 逻辑移植自已测后端）。MVP 未含手动旋转（落位自动吸附朝向覆盖多数场景），留增量。
 - 目标：floorplan 结构图页面增加家具图层——渲染 LI-1 返回的家具矩形（复用现有 canvas/overlay 组件体系）；选中/拖动/旋转手势；客户端轻量校验（出界/重叠即时反馈）+ 服务端校验错误展示；确认后提交覆盖。遵循小程序页面四件套维护与 `typecheck:wechat`/`validate:*` 验证。
 - 涉及：`apps/wechat-miniapp/miniprogram/` floorplan 相关页面与 `lib/floorplan` 组件、`services/` API 封装。
 
