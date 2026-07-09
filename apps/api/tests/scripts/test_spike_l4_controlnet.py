@@ -1,11 +1,13 @@
 import argparse
 import json
+import types
 from pathlib import Path
 
 import pytest
 
 from scripts.spike_l4_controlnet import (
     DEFAULT_SCENES,
+    _resolve_liblib_credentials,
     build_payload,
     parse_scene_specs,
     render_control,
@@ -14,6 +16,10 @@ from scripts.spike_l4_controlnet import (
     sign_query,
     source_image_value,
 )
+
+
+def _fake_scalars(items):
+    return types.SimpleNamespace(all=lambda: items)
 
 
 def test_sign_query_deterministic_urlsafe_no_padding() -> None:
@@ -29,6 +35,26 @@ def test_sign_query_deterministic_urlsafe_no_padding() -> None:
     # uri 变化 → 签名变化
     other = sign_query("/api/generate/webui/status", "sk", timestamp="123", nonce="abc")
     assert other["Signature"] != signature
+
+
+def test_resolve_liblib_credentials_reads_and_splits(monkeypatch) -> None:
+    # --use-default-model:从 DB liblib_ultra 模型读密文 → 解密 → 拆 AK:SK(凭据不上命令行)
+    ent = types.SimpleNamespace(name="Liblib", is_default=False, api_key_ciphertext="cipher")
+    session = types.SimpleNamespace(
+        scalars=lambda stmt: _fake_scalars([ent]), close=lambda: None,
+    )
+    monkeypatch.setattr("app.db.session.SessionLocal", lambda: session)
+    monkeypatch.setattr("app.core.secret_crypto.decrypt", lambda token: "myAK:mySK")
+    assert _resolve_liblib_credentials("t", None) == ("myAK", "mySK")
+
+
+def test_resolve_liblib_credentials_none_raises(monkeypatch) -> None:
+    session = types.SimpleNamespace(
+        scalars=lambda stmt: _fake_scalars([]), close=lambda: None,
+    )
+    monkeypatch.setattr("app.db.session.SessionLocal", lambda: session)
+    with pytest.raises(SystemExit, match="未找到 liblib_ultra"):
+        _resolve_liblib_credentials("t", None)
 
 
 def test_parse_scene_specs_default_three_anchors() -> None:

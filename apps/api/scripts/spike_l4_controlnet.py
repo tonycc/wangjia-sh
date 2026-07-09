@@ -513,11 +513,60 @@ def run_scene(
     return probe
 
 
+def _resolve_liblib_credentials(tenant_id: str, name: str | None) -> tuple[str, str]:
+    """从管理端配置的 liblib_ultra 模型读 AK/SK(密文自动解密),凭据不落命令行。
+
+    复用 run_l4_ab 的选择逻辑(协议 + 可选 name + is_default 消歧),但只取明文凭据
+    做 spike 自签名(不构造 renderer)。"""
+    from sqlalchemy import select
+
+    from app.core import secret_crypto
+    from app.db.session import SessionLocal
+    from app.domains.ai_models.models import AiModelConfig
+    from app.integrations.ai_render.liblib_ultra import split_credentials
+
+    session = SessionLocal()
+    try:
+        stmt = select(AiModelConfig).where(
+            AiModelConfig.protocol == "liblib_ultra",
+            AiModelConfig.tenant_id == tenant_id,
+        )
+        if name:
+            stmt = stmt.where(AiModelConfig.name == name)
+        entities = list(session.scalars(stmt).all())
+        if not entities:
+            raise SystemExit(
+                f"未找到 liblib_ultra 模型(tenant={tenant_id})——先在管理端配置"
+            )
+        if len(entities) > 1:
+            defaults = [entity for entity in entities if entity.is_default]
+            if len(defaults) == 1:
+                entities = defaults
+            else:
+                names = "、".join(entity.name for entity in entities)
+                raise SystemExit(
+                    f"有多个 liblib_ultra 模型({names}),用 --liblib-ultra-name 指定"
+                )
+        plaintext = secret_crypto.decrypt(entities[0].api_key_ciphertext)
+        return split_credentials(plaintext)
+    finally:
+        session.close()
+
+
 def main() -> None:
+    from app.core.tenancy import DEFAULT_TENANT_ID
+
     parser = argparse.ArgumentParser(description="L4 hosted ControlNet capability spike")
     parser.add_argument("--out", default="runs/l4-spike")
-    parser.add_argument("--access-key", required=True)
-    parser.add_argument("--secret-key", required=True)
+    parser.add_argument("--access-key", default="",
+                        help="LiblibAI AccessKey(或用 --use-default-model 从 DB 读)")
+    parser.add_argument("--secret-key", default="",
+                        help="LiblibAI SecretKey(或用 --use-default-model 从 DB 读)")
+    parser.add_argument("--use-default-model", action="store_true",
+                        help="从管理端配置的 liblib_ultra 模型自动读 AK/SK,凭据不上命令行")
+    parser.add_argument("--tenant-id", default=DEFAULT_TENANT_ID)
+    parser.add_argument("--liblib-ultra-name", default=None,
+                        help="多个 liblib_ultra 模型时按名称消歧")
     parser.add_argument("--verify-only", action="store_true",
                         help="只核验 UUID(0 积分,查模型版本信息后退出)")
     parser.add_argument("--api", choices=["ultra", "webui"], default="ultra",
@@ -564,6 +613,18 @@ def main() -> None:
     parser.add_argument("--url-map", default="",
                         help="JSON 文件:{alias:room_id → 公网URL},供应商拒收 base64 时用")
     args = parser.parse_args()
+
+    # 控制图不调 API,无需凭据;实跑(verify/出图)时从 DB 读或命令行取 AK/SK
+    if not args.controls_only:
+        if args.use_default_model:
+            args.access_key, args.secret_key = _resolve_liblib_credentials(
+                args.tenant_id, args.liblib_ultra_name
+            )
+        elif not (args.access_key and args.secret_key):
+            parser.error(
+                "实跑需凭据:--use-default-model(从管理端 liblib_ultra 模型读)"
+                " 或 --access-key/--secret-key;仅出控制图用 --controls-only"
+            )
 
     import httpx
 

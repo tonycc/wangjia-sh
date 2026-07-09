@@ -276,14 +276,17 @@ spike 通过 → OPT4-3 适配器接入（新协议 + `strength` 字段 + 能力
 ### 运行
 
 ```sh
-# 三锚点 × 三变体 = 9 张控制图,先 --controls-only 上图床
+# ① 出控制图(不调 API、不需凭据):三锚点 × 三变体 = 9 张,先看再上图床
 for fs in footprint wireframe filled; do
   uv run python scripts/spike_l4_controlnet.py --out runs/li4-furniture \
-      --control-style solid --furniture-style "$fs" \
-      --access-key <AK> --secret-key <SK> --controls-only
+      --control-style solid --furniture-style "$fs" --controls-only
 done
-# 上图床填 --url-map(键=alias:room_id→直链)后去掉 --controls-only 实跑 A;
-# A 出图再走 B(wan2.7 edit img2img)精修补家具美学、保位置
+# ② 上图床、填 --url-map(键=alias:room_id→直链),实跑 A;
+#    凭据从管理端 liblib_ultra 模型自动读,不上命令行:
+uv run python scripts/spike_l4_controlnet.py --out runs/li4-furniture \
+    --control-style solid --furniture-style footprint \
+    --use-default-model --url-map <url-map.json>
+# ③ A 出图再走 B(wan2.7 edit img2img)精修补家具美学、保位置
 ```
 
 ### 判据（人工判定，优先 footprint / wireframe，filled 作强对照）
