@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     public_api_base_url: str | None = None  # 用于构造 storage 代理 URL 回退
     object_storage_access_key_id: str | None = None
     object_storage_secret_access_key: str | None = None
+    # S3 寻址风格:None=boto3 auto(MinIO/本地走 path-style);腾讯云 COS 禁 path-style 须设 "virtual"
+    object_storage_addressing_style: str | None = None
     kujiale_mode: Literal["mock", "real"] = "mock"
     kujiale_app_key: str | None = None
     kujiale_app_secret: str | None = None

@@ -67,5 +67,6 @@ def build_storage(settings: Any, s3_client: Any | None = None) -> Storage:
             environment=getattr(settings, "environment", "local"),
             signing_secret=getattr(settings, "jwt_secret_key", None),
             url_expire_seconds=getattr(settings, "storage_url_expire_seconds", 86400),
+            addressing_style=getattr(settings, "object_storage_addressing_style", None),
         )
     raise ValueError(f"unsupported object storage backend: {backend}")

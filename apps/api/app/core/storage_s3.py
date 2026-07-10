@@ -60,6 +60,7 @@ class S3Storage:
         environment: str = "local",
         signing_secret: str | None = None,
         url_expire_seconds: int = 86400,
+        addressing_style: str | None = None,
     ) -> None:
         self.bucket = bucket
         self.environment = environment
@@ -72,6 +73,7 @@ class S3Storage:
             endpoint_url=endpoint_url,
             region=region,
             secret_access_key=secret_access_key,
+            addressing_style=addressing_style,
         )
 
     def put_json(self, path: str, data: Any) -> StorageObject:
@@ -126,18 +128,24 @@ class S3Storage:
         region: str,
         access_key_id: str | None,
         secret_access_key: str | None,
+        addressing_style: str | None = None,
     ) -> Any:
         try:
             import boto3
+            from botocore.config import Config
         except ImportError as error:
             raise RuntimeError("boto3 is required when object_storage_backend=s3") from error
 
+        # 腾讯云 COS 禁 path-style,须 virtual-hosted(<bucket>.cos.<region>.myqcloud.com);
+        # MinIO/本地默认 path-style。故寻址风格可配,None 时用 boto3 默认(不改变原行为)。
+        config = Config(s3={"addressing_style": addressing_style}) if addressing_style else None
         return boto3.client(
             "s3",
             aws_access_key_id=access_key_id,
             aws_secret_access_key=secret_access_key,
             endpoint_url=endpoint_url,
             region_name=region,
+            config=config,
         )
 
     def _object_url(self, path: str) -> str:
