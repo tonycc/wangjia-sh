@@ -4,6 +4,7 @@ from typing import Any
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     CheckConstraint,
     Date,
     DateTime,
@@ -294,7 +295,8 @@ class RenderAttempt(TimestampMixin, Base):
     prompt: Mapped[str | None] = mapped_column(Text)
     negative_prompt: Mapped[str | None] = mapped_column(Text)
     control_image_hash: Mapped[str | None] = mapped_column(String(64))
-    seed: Mapped[int | None] = mapped_column(Integer)
+    # 供应商 seed 是 uint32(可达 ~42 亿),超 int4 上限,须 BIGINT(见 260710 迁移)
+    seed: Mapped[int | None] = mapped_column(BigInteger)
     provider_request_id: Mapped[str | None] = mapped_column(String(128))
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
