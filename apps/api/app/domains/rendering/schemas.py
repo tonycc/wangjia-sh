@@ -56,6 +56,8 @@ class RenderScene(BaseModel):
     status: RenderSceneStatus
     assets: list[RenderAsset] = Field(default_factory=list)
     failure_reason: str | None = None
+    failure_code: str | None = None
+    failure_origin: str | None = None
 
 
 class RenderJob(BaseModel):

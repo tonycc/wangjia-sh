@@ -2588,6 +2588,10 @@ export interface components {
             assets?: components["schemas"]["RenderAsset"][];
             /** Failure Reason */
             failure_reason?: string | null;
+            /** Failure Code */
+            failure_code?: string | null;
+            /** Failure Origin */
+            failure_origin?: string | null;
         };
         /**
          * RenderSceneStatus

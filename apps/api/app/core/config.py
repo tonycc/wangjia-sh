@@ -67,6 +67,8 @@ class Settings(BaseSettings):
     wechat_subscribe_template_render_done: str | None = None
     consult_lead_enabled: bool = True
     render_retry_enabled: bool = True
+    # OPT3-2:单场景手动重试次数上限,retry_count 达此值即拒绝(明确原因),防无限重试
+    render_scene_max_retries: int = 3
     jwt_secret_key: str = "local-dev-jwt-secret-change-in-production"
     jwt_algorithm: str = "HS256"
     jwt_access_token_expire_minutes: int = 15

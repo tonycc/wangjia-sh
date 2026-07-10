@@ -19,6 +19,7 @@ from app.domains.rendering.service import (
     RenderJobService,
     RenderSceneNotFoundError,
     RenderSceneNotRetryableError,
+    RenderSceneRetryLimitError,
 )
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
@@ -162,6 +163,27 @@ def test_retry_failed_scene_resets_scene_preserves_success_assets_and_enqueues_j
     assert refreshed_succeeded_scene.status == RenderSceneStatus.SUCCEEDED.value
     assert asset_count == 1
     assert queue.enqueued_job_ids == [*initial_queue_jobs, job.id]
+
+
+def test_retry_failed_scene_rejects_when_retry_limit_reached(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service, queue = build_service(db_session)  # scene_max_retries 默认 3
+    job = create_render_job(db_session, service, user)
+    failed_scene, _ = mark_job_partial_ready_with_one_failed_scene(db_session, job)
+    failed_scene.retry_count = 3  # 已达上限
+    db_session.commit()
+    initial_queue = list(queue.enqueued_job_ids)
+
+    with pytest.raises(RenderSceneRetryLimitError):
+        service.retry_failed_scene(failed_scene.id)
+
+    db_session.expire_all()
+    # 超限拒绝:不重置场景、不重复入队
+    refreshed = db_session.get(db_models.RenderScene, failed_scene.id)
+    assert refreshed.status == RenderSceneStatus.FAILED.value
+    assert queue.enqueued_job_ids == initial_queue
 
 
 def test_retry_failed_scene_rejects_unknown_or_non_failed_scene(

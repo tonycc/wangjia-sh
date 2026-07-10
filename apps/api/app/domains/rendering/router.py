@@ -59,6 +59,7 @@ def get_render_job_service(
         floorplan_service=floorplan_service,
         quota_service=quota_service,
         queue=CeleryRenderJobQueue(),
+        scene_max_retries=settings.render_scene_max_retries,
     )
 
 

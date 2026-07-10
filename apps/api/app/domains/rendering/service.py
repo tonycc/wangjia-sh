@@ -54,6 +54,16 @@ class RenderSceneNotRetryableError(Exception):
     pass
 
 
+class RenderSceneRetryLimitError(Exception):
+    """OPT3-2:场景手动重试已达上限,拒绝再试(明确区别于状态不可重试)。"""
+
+    def __init__(self, scene_id: str, retry_count: int, limit: int) -> None:
+        self.scene_id = scene_id
+        self.retry_count = retry_count
+        self.limit = limit
+        super().__init__(f"scene {scene_id} retry limit reached ({retry_count}/{limit})")
+
+
 class StyleTemplateUnavailableError(Exception):
     pass
 
@@ -130,11 +140,13 @@ class RenderJobService:
         floorplan_service: FloorPlanService,
         quota_service: QuotaService,
         queue: RenderJobQueue,
+        scene_max_retries: int = 3,
     ) -> None:
         self.db_session = db_session
         self.floorplan_service = floorplan_service
         self.quota_service = quota_service
         self.queue = queue
+        self.scene_max_retries = scene_max_retries
 
     def create_render_job(
         self,
@@ -397,6 +409,11 @@ class RenderJobService:
         )
         if has_reversal is not None:
             raise RenderSceneNotRetryableError(scene_id)
+
+        if scene.retry_count >= self.scene_max_retries:
+            raise RenderSceneRetryLimitError(
+                scene_id, scene.retry_count, self.scene_max_retries
+            )
 
         ensure_render_job_transition_allowed(
             current_job_status,
@@ -771,6 +788,8 @@ class RenderJobService:
             status=RenderSceneStatus(scene.status),
             assets=[self._to_render_asset_schema(asset) for asset in assets],
             failure_reason=scene.failure_reason,
+            failure_code=scene.failure_code,
+            failure_origin=scene.failure_origin,
         )
 
     def _to_render_asset_schema(self, asset: db_models.RenderAsset) -> RenderAsset:

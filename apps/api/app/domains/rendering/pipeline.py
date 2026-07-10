@@ -165,7 +165,10 @@ class RenderPipeline:
             # 绝不静默退化为与户型无关的纯文生图。此处无外部调用,故不写 attempt。
             structure_failure = self._structure_scene_failure(spatial_model, scene)
             if structure_failure is not None:
-                self._finalize_scene_failed(scene, token, structure_failure)
+                reason, code = structure_failure
+                self._finalize_scene_failed(
+                    scene, token, reason, failure_code=code, failure_origin="system"
+                )
                 self._notify_scene_progress()
                 continue
 
@@ -216,7 +219,8 @@ class RenderPipeline:
                 if control_png is None:
                     # 理论不可达:结构闸已确认目标房间存在且有效。显式失败而非无控制图裸跑。
                     self._finalize_scene_failed(
-                        scene, token, f"{STRUCTURE_ROOM_MISSING}: 控制图生成失败"
+                        scene, token, f"{STRUCTURE_ROOM_MISSING}: 控制图生成失败",
+                        failure_code="control_map_failed", failure_origin="system",
                     )
                     self._notify_scene_progress()
                     continue
@@ -284,7 +288,10 @@ class RenderPipeline:
                 self._finalize_attempt(
                     attempt, "FAILED", error_code=error.__class__.__name__
                 )
-                self._finalize_scene_failed(scene, token, str(error))
+                self._finalize_scene_failed(
+                    scene, token, str(error),
+                    failure_code=error.__class__.__name__, failure_origin="provider",
+                )
                 self._notify_scene_progress()
                 continue
 
@@ -304,7 +311,10 @@ class RenderPipeline:
                 # 而非留孤儿存储对象(S10)。_check_render_result 阶段失败则 image_url 仍为 None。
                 rejected = (image_url, final) if image_url is not None else None
                 asset_id = self._finalize_scene_failed(
-                    scene, token, str(error), rejected_image=rejected
+                    scene, token, str(error),
+                    failure_code=error.issues[0].code if error.issues else "quality_rejected",
+                    failure_origin="system",
+                    rejected_image=rejected,
                 )
                 self._finalize_attempt(
                     attempt, "QUALITY_REJECTED", error_code="quality_rejected", asset_id=asset_id
@@ -471,10 +481,21 @@ class RenderPipeline:
         token: str,
         failure_reason: str,
         *,
+        failure_code: str,
+        failure_origin: str = "system",
         rejected_image: tuple[str, AiRenderResult] | None = None,
     ) -> str | None:
-        """落 FAILED 终态,可选写 rejected 候选资产,返回其 asset_id。被 fencing 拦下则返回 None。"""
-        if not self._release_scene(scene, token, RenderSceneStatus.FAILED, failure_reason):
+        """落 FAILED 终态,可选写 rejected 候选资产,返回其 asset_id。被 fencing 拦下则返回 None。
+
+        failure_code/failure_origin(user|system|provider):OPT3-2 结构化归因,配额冲正据此判。"""
+        if not self._release_scene(
+            scene,
+            token,
+            RenderSceneStatus.FAILED,
+            failure_reason,
+            failure_code=failure_code,
+            failure_origin=failure_origin,
+        ):
             return None
         asset_id: str | None = None
         if rejected_image is not None:
@@ -500,6 +521,8 @@ class RenderPipeline:
         token: str,
         status: RenderSceneStatus,
         failure_reason: str | None,
+        failure_code: str | None = None,
+        failure_origin: str | None = None,
     ) -> bool:
         """claim token fencing:仅当仍持有租约时落终态。被 watchdog 回收(token 变更)则跳过写入。"""
         result = self.db_session.execute(
@@ -511,6 +534,8 @@ class RenderPipeline:
             .values(
                 status=status.value,
                 failure_reason=failure_reason,
+                failure_code=failure_code,
+                failure_origin=failure_origin,
                 claim_token=None,
                 claimed_at=None,
                 heartbeat_at=None,
@@ -702,17 +727,17 @@ class RenderPipeline:
         self,
         spatial_model: SpatialModel | None,
         scene: db_models.RenderScene,
-    ) -> str | None:
-        """场景级结构语义校验(OPT1-14),返回 failure_reason 或 None(可渲染)。"""
+    ) -> tuple[str, str] | None:
+        """场景级结构语义校验(OPT1-14),返回 (failure_reason, failure_code) 或 None(可渲染)。"""
         if spatial_model is None or not spatial_model.rooms:
-            return f"{STRUCTURE_EMPTY}: 结构数据无有效房间"
+            return f"{STRUCTURE_EMPTY}: 结构数据无有效房间", STRUCTURE_EMPTY
         target_room = select_target_room(
             spatial_model.rooms, scene.structure_room_id, scene.room_type
         )
         if target_room is None:
-            return f"{STRUCTURE_ROOM_MISSING}: 未能匹配目标房间"
+            return f"{STRUCTURE_ROOM_MISSING}: 未能匹配目标房间", STRUCTURE_ROOM_MISSING
         if validate_room(target_room) is not None:
-            return f"{STRUCTURE_ROOM_INVALID}: 目标房间几何无效"
+            return f"{STRUCTURE_ROOM_INVALID}: 目标房间几何无效", STRUCTURE_ROOM_INVALID
         return None
 
     def _store_render_result(
@@ -767,3 +792,5 @@ class RenderPipeline:
                 continue
             scene.status = RenderSceneStatus.FAILED.value
             scene.failure_reason = f"{issue.code}: {issue.message}"
+            scene.failure_code = issue.code
+            scene.failure_origin = "system"

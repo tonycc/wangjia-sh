@@ -24,7 +24,7 @@
 
 ### OPT3-2 场景重试上限与失败原因编码（问题 #14）
 
-- 状态: 未开始
+- 状态: ✅ 已完成（2026-07-11）——`RenderScene` 加 `failure_code`/`failure_origin`(migration 260711);各失败点写结构化归因(结构/控制图/质检→system,`AiRenderError`→provider);`retry_failed_scene` 加 `render_scene_max_retries`(默认 3)上限,超限抛 `RenderSceneRetryLimitError`;配额冲正 `reverse_for_render_job` 读 `failure_origin`(user 责任不冲正,S8,不解析字符串);schema 暴露字段 + openapi/client 同步;4 新测试。全量 993 绿。
 - 目标：`retry_failed_scene` 增加重试上限（配置，建议默认 3），超限拒绝并返回明确原因；四轮终审——失败原因用**独立结构化字段** `failure_code` 与 `failure_origin = user | system | provider`（不再解析 `"code: message"` 字符串，配额冲正不能依赖字符串解析），scene/attempt 上落库；它是配额补偿的归因依据（方案 S8：整户无交付且 origin ∈ {system, provider} 时冲正 1 次）。
 - 涉及：`domains/rendering/service.py`、`db/models.py` + migration（scene/attempt 的 failure_code/failure_origin）、`domains/rendering/schemas.py`（暴露字段）、`domains/quotas/`（冲正读取该字段）、对应测试；response 契约变化同步 OpenAPI/client。
 

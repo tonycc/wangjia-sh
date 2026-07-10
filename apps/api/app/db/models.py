@@ -237,6 +237,10 @@ class RenderScene(TimestampMixin, Base):
     structure_room_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="PENDING")
     failure_reason: Mapped[str | None] = mapped_column(Text)
+    # OPT3-2:结构化失败归因(不解析 failure_reason 字符串)。failure_code=稳定失败码;
+    # failure_origin=user|system|provider,配额冲正据此判(system/provider 且整户无交付→冲正)。
+    failure_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    failure_origin: Mapped[str | None] = mapped_column(String(16), nullable=True)
     retry_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     # 场景租约(OPT1-5):单场景执行者标识与到期时间;worker 崩溃后 watchdog 凭此回收
     claim_token: Mapped[str | None] = mapped_column(String(36), nullable=True)

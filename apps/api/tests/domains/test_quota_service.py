@@ -272,6 +272,26 @@ def test_reversal_rejected_for_job_with_succeeded_scene(
         service.reverse_for_render_job(user.id, job.id)
 
 
+def test_reversal_rejected_for_user_origin_failure(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service = QuotaService(db_session=db_session, daily_limit=1)
+    service.deduct_for_render_job(user.id, render_job_id="render-job-user")
+    job = _make_job(db_session, user, "render-job-user", status=RenderJobStatus.FAILED.value)
+    db_session.add(
+        db_models.RenderScene(
+            id="sc-user", render_job_id=job.id, room_type="客厅",
+            status=RenderSceneStatus.FAILED.value, failure_origin="user",
+        )
+    )
+    db_session.commit()
+
+    # OPT3-2/S8:用户责任(failure_origin=user)不冲正
+    with pytest.raises(QuotaReversalError, match="user origin"):
+        service.reverse_for_render_job(user.id, job.id)
+
+
 def test_reversal_rejected_for_non_terminal_job(
     db_session: Session,
     user: db_models.User,

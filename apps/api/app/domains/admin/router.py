@@ -75,6 +75,7 @@ def _get_render_service(
             db_session=db, daily_limit=get_effective_config(db).daily_free_quota
         ),
         queue=CeleryRenderJobQueue(),
+        scene_max_retries=settings.render_scene_max_retries,
     )
 
 

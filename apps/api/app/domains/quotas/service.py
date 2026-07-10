@@ -111,6 +111,17 @@ class QuotaService:
         if has_succeeded_scene is not None:
             raise QuotaReversalError("job has succeeded scenes, cannot reverse")
 
+        # OPT3-2/S8 归因:仅系统/供应商原因才冲正;用户责任(failure_origin=user)不退款。
+        # 读结构化字段,不解析 failure_reason 字符串。
+        user_fault_scene = self.db_session.scalar(
+            select(db_models.RenderScene.id).where(
+                db_models.RenderScene.render_job_id == render_job_id,
+                db_models.RenderScene.failure_origin == "user",
+            )
+        )
+        if user_fault_scene is not None:
+            raise QuotaReversalError("job failed by user origin, not reversible")
+
         debit_entry = self.db_session.scalar(
             select(db_models.DailyQuotaLedger).where(
                 db_models.DailyQuotaLedger.render_job_id == render_job_id,

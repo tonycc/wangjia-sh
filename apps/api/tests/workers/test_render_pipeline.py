@@ -233,6 +233,9 @@ def test_render_pipeline_marks_job_partial_ready_when_some_scenes_fail(
     assert scene_by_room["living_room"].status == RenderSceneStatus.SUCCEEDED.value
     assert scene_by_room["master_bedroom"].status == RenderSceneStatus.FAILED.value
     assert scene_by_room["master_bedroom"].failure_reason == "render failed for master_bedroom"
+    # OPT3-2:供应商渲染失败结构化归因 provider
+    assert scene_by_room["master_bedroom"].failure_code == "AiRenderError"
+    assert scene_by_room["master_bedroom"].failure_origin == "provider"
     assert asset_count == 1
 
 
