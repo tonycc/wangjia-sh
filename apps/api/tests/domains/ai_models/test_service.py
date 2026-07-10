@@ -69,13 +69,14 @@ def add_entity(
     name: str,
     is_default: bool = False,
     verification_status: str = "unverified",
+    protocol: str = "openai_images",
 ) -> AiModelConfig:
     entity = AiModelConfig(
         id=model_id,
         tenant_id=tenant_id,
         name=name,
         provider_preset="openai",
-        protocol="openai_images",
+        protocol=protocol,
         endpoint_mode="base_url",
         endpoint="https://api.example.com/v1",
         model_id="gpt-image-2",
@@ -87,6 +88,33 @@ def add_entity(
     db_session.add(entity)
     db_session.commit()
     return entity
+
+
+def test_get_edit_capable_returns_default_when_it_supports_edit(
+    db_session: Session,
+) -> None:
+    add_entity(
+        db_session, model_id="d", tenant_id="t", name="ali",
+        is_default=True, protocol="ali_multimodal",
+    )
+    picked = AiModelService(db_session).get_edit_capable_entity(tenant_id="t")
+    assert picked.id == "d"
+
+
+def test_get_edit_capable_falls_back_when_default_cannot_edit(
+    db_session: Session,
+) -> None:
+    # 默认是只做 controlnet 的 liblib_ultra(L4 主渲染)→ 彩色预览回退到支持 edit 的百炼
+    add_entity(
+        db_session, model_id="lib", tenant_id="t", name="LiblibAI",
+        is_default=True, protocol="liblib_ultra",
+    )
+    add_entity(
+        db_session, model_id="ali", tenant_id="t", name="百炼",
+        is_default=False, protocol="ali_multimodal",
+    )
+    picked = AiModelService(db_session).get_edit_capable_entity(tenant_id="t")
+    assert picked.id == "ali" and picked.protocol == "ali_multimodal"
 
 
 def test_create_encrypts_api_key_and_never_returns_plaintext(

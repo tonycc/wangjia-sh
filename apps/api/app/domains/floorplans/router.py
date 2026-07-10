@@ -234,7 +234,9 @@ def generate_colored_preview(
         return SpatialModelBuilder().build(source)
 
     try:
-        model_config = AiModelService(db_session).get_default_entity(
+        # 彩色布局图是 img2img(control_image_bytes),需 supports_edit 的模型;默认模型若是
+        # 只做 controlnet 的 liblib_ultra(L4)则回退到 edit-capable 模型(如百炼)
+        model_config = AiModelService(db_session).get_edit_capable_entity(
             tenant_id=tenant_context.tenant_id
         )
         renderer = build_ai_renderer_from_model(model_config)
@@ -242,11 +244,11 @@ def generate_colored_preview(
         log_event(
             "floorplan.colored_preview.renderer_unavailable",
             error_code=error.__class__.__name__,
-            reason="default_ai_model_missing",
+            reason="no_edit_capable_ai_model",
         )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="尚未配置默认 AI 模型",
+            detail="尚未配置支持 img2img 的 AI 模型(彩色布局图需要)",
         ) from error
     preview_service = ColoredPreviewService(
         spatial_model_provider=spatial_model_provider,

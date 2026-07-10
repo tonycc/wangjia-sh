@@ -324,6 +324,31 @@ class AiModelService:
             raise AiModelNotFoundError("default")
         return entity
 
+    def get_edit_capable_entity(self, *, tenant_id: str) -> AiModelConfig:
+        """取一个支持 img2img(control_image_bytes)的模型——彩色布局图预览用。
+
+        默认模型若支持 edit 就用它;否则(如 L4 把默认设成只做 controlnet 的 liblib_ultra)
+        回退到任一 edit-capable 模型,让"liblib 当默认(主渲染)"与"彩色预览(img2img)"
+        互不打架。都没有则抛 AiModelNotFoundError。
+        """
+        try:
+            default = self.get_default_entity(tenant_id=tenant_id)
+        except AiModelNotFoundError:
+            default = None
+        if default is not None:
+            caps = get_capabilities(default.protocol)
+            if caps is not None and caps.supports_edit:
+                return default
+        for entity in self.db_session.scalars(
+            select(AiModelConfig)
+            .where(AiModelConfig.tenant_id == tenant_id)
+            .order_by(AiModelConfig.created_at, AiModelConfig.id)
+        ).all():
+            caps = get_capabilities(entity.protocol)
+            if caps is not None and caps.supports_edit:
+                return entity
+        raise AiModelNotFoundError("edit-capable")
+
     def get_entity_by_name(self, *, tenant_id: str, name: str) -> AiModelConfig:
         """按 name 取模型实体(OPT4-5 精修模型选型用)。缺失抛 AiModelNotFoundError。"""
         entity = self.db_session.scalar(

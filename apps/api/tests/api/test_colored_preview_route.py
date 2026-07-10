@@ -203,4 +203,4 @@ def test_colored_preview_returns_503_without_default_ai_model(
     )
 
     assert response.status_code == 503
-    assert response.json()["detail"] == "尚未配置默认 AI 模型"
+    assert response.json()["detail"] == "尚未配置支持 img2img 的 AI 模型(彩色布局图需要)"
