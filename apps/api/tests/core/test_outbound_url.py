@@ -51,6 +51,23 @@ def test_rejects_hostname_when_any_resolved_ip_is_not_global(
         validate_public_https_url("https://model.example.com/v1")
 
 
+def test_allows_private_ip_when_flag_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    # 安全开关(env-only ai_model_allow_private_ips)打开时放行内网/保留 IP——供云内网 DNS
+    # 把合法模型域名解析到内网 IP 的可信机器使用;默认仍拦(上面的测试)。
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda *args, **kwargs: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.8", 443))
+        ],
+    )
+
+    url = validate_public_https_url(
+        "https://model.example.com/v1", allow_private_ips=True
+    )
+    assert url == "https://model.example.com/v1"
+
+
 def test_converts_dns_resolution_failure_to_domain_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

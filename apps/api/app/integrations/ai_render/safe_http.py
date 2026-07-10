@@ -8,6 +8,7 @@ from types import TracebackType
 import httpcore
 import httpx
 
+from app.core.config import get_settings
 from app.core.outbound_url import UnsafeOutboundUrlError
 from app.integrations.ai_render.base import AiRenderError
 
@@ -200,11 +201,15 @@ class SafeHTTPTransport(httpx.BaseTransport):
 
 
 def build_safe_http_client(
-    *, timeout_seconds: float, base_url: str = ""
+    *, timeout_seconds: float, base_url: str = "", allow_private_ips: bool | None = None
 ) -> httpx.Client:
+    if allow_private_ips is None:
+        allow_private_ips = get_settings().ai_model_allow_private_ips
     return httpx.Client(
         base_url=base_url,
-        transport=SafeHTTPTransport(),
+        transport=SafeHTTPTransport(
+            network_backend=SafeNetworkBackend(allow_private_ips=allow_private_ips)
+        ),
         timeout=timeout_seconds,
         follow_redirects=False,
         trust_env=False,

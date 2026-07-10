@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core import secret_crypto
+from app.core.config import get_settings
 from app.core.outbound_url import UnsafeOutboundUrlError, validate_public_https_url
 from app.domains.ai_models.errors import (
     AiModelCapabilityError,
@@ -49,6 +50,13 @@ DEFAULT_UNIQUE_CONSTRAINT = "uq_ai_model_configs_tenant_default"
 logger = logging.getLogger(__name__)
 
 
+def _validate_endpoint_url(url: str) -> str:
+    # SSRF 校验统一出口:是否放行内网/保留 IP 由 env-only 配置决定(默认拦)
+    return validate_public_https_url(
+        url, allow_private_ips=get_settings().ai_model_allow_private_ips
+    )
+
+
 def _reset_verification(entity: AiModelConfig) -> None:
     entity.verification_status = "unverified"
     entity.last_tested_at = None
@@ -71,7 +79,7 @@ def resolve_models_url(protocol: str, endpoint_mode: str, endpoint: str) -> str:
             raise UnsafeOutboundUrlError("完整请求地址与所选协议不匹配")
         base = base.removesuffix(generation_path)
     suffix = "/compatible-mode/v1/models" if protocol == "ali_multimodal" else "/models"
-    return validate_public_https_url(f"{base}{suffix}")
+    return _validate_endpoint_url(f"{base}{suffix}")
 
 
 def _validate_capabilities(protocol: str, parameters: dict | None) -> None:
@@ -174,7 +182,7 @@ class AiModelService:
     def create_model(
         self, *, tenant_id: str, data: AiModelCreate
     ) -> AiModelResponse:
-        endpoint = validate_public_https_url(data.endpoint)
+        endpoint = _validate_endpoint_url(data.endpoint)
         _validate_capabilities(data.protocol, data.parameters)
         entity = AiModelConfig(
             id=str(uuid4()),
@@ -221,7 +229,7 @@ class AiModelService:
         try:
             connection_changed = False
             if "endpoint" in changes:
-                changes["endpoint"] = validate_public_https_url(changes["endpoint"])
+                changes["endpoint"] = _validate_endpoint_url(changes["endpoint"])
 
             for field in (
                 "name",
@@ -418,9 +426,9 @@ class AiModelService:
         try:
             api_key = self._decrypt_required_secret(entity)
             access_key, secret_key = split_credentials(api_key)
-            base = validate_public_https_url(entity.endpoint.rstrip("/"))
+            base = _validate_endpoint_url(entity.endpoint.rstrip("/"))
             query = sign_query(STATUS_PATH, secret_key)
-            url = validate_public_https_url(
+            url = _validate_endpoint_url(
                 f"{base}{STATUS_PATH}?AccessKey={access_key}"
                 f"&Signature={query['Signature']}&Timestamp={query['Timestamp']}"
                 f"&SignatureNonce={query['SignatureNonce']}"
