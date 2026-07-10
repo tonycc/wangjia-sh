@@ -1,4 +1,7 @@
+import io
+
 import pytest
+from PIL import Image
 
 from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db import models as db_models
@@ -82,3 +85,47 @@ def test_basic_quality_checker_rejects_succeeded_scene_without_assets() -> None:
 
     assert error.value.issues[0].code == "scene_asset_missing"
     assert error.value.issues[0].scene_id == "scene-001"
+
+
+def _png_bytes(image: Image.Image) -> bytes:
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def test_basic_quality_checker_rejects_blank_solid_image() -> None:
+    checker = BasicQualityChecker(require_public_url=False)
+    solid = Image.new("RGB", (512, 512), (240, 240, 240))
+
+    with pytest.raises(QualityCheckError) as error:
+        checker.check_render_result(
+            scene_id="scene-blank",
+            result=AiRenderResult(
+                image_url="mock://render-jobs/j/scenes/scene-blank.png",
+                image_bytes=_png_bytes(solid),
+                mime_type="image/png",
+                width=512,
+                height=512,
+                provider_request_id="blank-1",
+            ),
+        )
+
+    assert "blank_or_solid_image" in {issue.code for issue in error.value.issues}
+
+
+def test_basic_quality_checker_accepts_textured_image() -> None:
+    checker = BasicQualityChecker(require_public_url=False)
+    gradient = Image.linear_gradient("L").resize((512, 512))
+
+    # 正常纹理图(方差高、非单色)不应被空白检测拦下
+    checker.check_render_result(
+        scene_id="scene-ok",
+        result=AiRenderResult(
+            image_url="mock://render-jobs/j/scenes/scene-ok.png",
+            image_bytes=_png_bytes(gradient),
+            mime_type="image/png",
+            width=512,
+            height=512,
+            provider_request_id="ok-1",
+        ),
+    )

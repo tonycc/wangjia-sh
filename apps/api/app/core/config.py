@@ -45,6 +45,10 @@ class Settings(BaseSettings):
     # footprint|wireframe(A 钳位、B 精修的产线配方)|filled。仅 solid 控制图生效;配非 none 则
     # 把求解布局(含用户覆盖)的家具体块叠加进控制图,配合双模型让家具摆位忠实到出图。
     render_furniture_control_style: Literal["none", "footprint", "wireframe", "filled"] = "none"
+    # OPT3-1 空白/纯色图检测:产出图灰度像素方差 < min_variance,或单一颜色占比
+    # > max_single_color_ratio → 判无效图(空白/纯色),场景失败。阈值保守,只拦几乎纯色。
+    render_blank_image_min_variance: float = 16.0
+    render_blank_image_max_single_color_ratio: float = 0.92
     # 安全出口(SSRF):AI 模型端点/出站请求是否放行解析到内网/保留 IP。默认 False=保持防护;
     # 仅在可信网络(如云内网 DNS 把合法模型域名解析到内网 IP)的机器上由运维经环境变量显式打开。
     # 故意 env-only、不进 admin 可覆盖配置——admin 权限不应能自行放开 SSRF 防护。

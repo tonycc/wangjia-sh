@@ -14,6 +14,7 @@ dependencies = [
   "httpcore>=1.0.9",
   "jinja2>=3.1",
   "openpyxl>=3.1",
+  "pillow>=11.0",
   "weasyprint>=62",
   "psycopg[binary]>=3.2.1",
   "pydantic-settings>=2.5.2",

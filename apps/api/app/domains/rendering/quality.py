@@ -1,3 +1,4 @@
+import io
 from dataclasses import dataclass
 from typing import Protocol
 from urllib.parse import urlparse
@@ -45,10 +46,14 @@ class BasicQualityChecker:
         min_width: int = 256,
         min_height: int = 256,
         require_public_url: bool = True,
+        blank_min_variance: float = 16.0,
+        blank_max_single_color_ratio: float = 0.92,
     ) -> None:
         self.min_width = min_width
         self.min_height = min_height
         self.require_public_url = require_public_url
+        self.blank_min_variance = blank_min_variance
+        self.blank_max_single_color_ratio = blank_max_single_color_ratio
 
     def check_render_result(self, scene_id: str, result: AiRenderResult) -> None:
         issues = self._dimension_issues(
@@ -64,6 +69,9 @@ class BasicQualityChecker:
                     message="renderer returned empty image bytes",
                 )
             )
+        blank_issue = self._blank_image_issue(scene_id, result.image_bytes)
+        if blank_issue is not None:
+            issues.append(blank_issue)
         if not result.image_url and result.image_bytes is None:
             issues.append(
                 QualityIssue(
@@ -73,6 +81,42 @@ class BasicQualityChecker:
                 )
             )
         self._raise_if_needed(issues)
+
+    def _blank_image_issue(
+        self, scene_id: str, image_bytes: bytes | None
+    ) -> QualityIssue | None:
+        """产出图灰度方差过低或单一颜色占比过高 → 判空白/纯色(OPT3-1,#15)。
+        解码失败不在此拦(维度/空 bytes 另有校验),返回 None 避免误杀。"""
+        if not image_bytes:
+            return None
+        try:
+            from PIL import Image
+
+            with Image.open(io.BytesIO(image_bytes)) as image:
+                histogram = image.convert("L").histogram()
+        except Exception:  # noqa: BLE001 — 解码异常不作空白判定
+            return None
+        total = sum(histogram)
+        if total == 0:
+            return None
+        mean = sum(value * count for value, count in enumerate(histogram)) / total
+        variance = (
+            sum(count * (value - mean) ** 2 for value, count in enumerate(histogram)) / total
+        )
+        single_color_ratio = max(histogram) / total
+        if (
+            variance < self.blank_min_variance
+            or single_color_ratio > self.blank_max_single_color_ratio
+        ):
+            return QualityIssue(
+                scene_id=scene_id,
+                code="blank_or_solid_image",
+                message=(
+                    "render output looks blank/solid "
+                    f"(variance={variance:.1f}, single_color_ratio={single_color_ratio:.3f})"
+                ),
+            )
+        return None
 
     def check_asset(
         self,

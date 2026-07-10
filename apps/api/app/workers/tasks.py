@@ -46,7 +46,10 @@ def build_subscribe_message_client(settings) -> WechatSubscribeMessageClient | N
         app_secret=settings.wechat_app_secret,
     )
 def build_quality_checker(settings) -> BasicQualityChecker:
-    return BasicQualityChecker()
+    return BasicQualityChecker(
+        blank_min_variance=settings.render_blank_image_min_variance,
+        blank_max_single_color_ratio=settings.render_blank_image_max_single_color_ratio,
+    )
 
 
 def get_render_job_tenant_id(db_session, job_id: str) -> str:

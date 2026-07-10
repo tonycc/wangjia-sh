@@ -18,7 +18,7 @@
 
 ### OPT3-1 空白/纯色图检测（问题 #15）
 
-- 状态: 未开始
+- 状态: ✅ 已完成（2026-07-11）——`BasicQualityChecker.check_render_result` 解码产出图算灰度像素方差/单色占比,低于阈值(`render_blank_image_min_variance` / `render_blank_image_max_single_color_ratio`)判 `blank_or_solid_image` → 场景失败;Pillow 显式入依赖(worker 侧,原经 weasyprint 间接);解码失败不作判定(避免误杀);2 新测试(纯色拦下/渐变通过),全量 991 绿。
 - 目标：`BasicQualityChecker` 之上增加内容校验——产出图解码后计算像素方差/单色占比，低于阈值判为无效（threshold 走配置）；命中时 scene 置 FAILED、失败原因结构化。图像解码依赖按 AGENTS.md §11 说明必要性后引入（优先 Pillow，仅 worker 侧使用）。
 - 涉及：`domains/rendering/quality.py`、`core/config.py` 或 runtime_config、`apps/api/pyproject.toml`（如新增依赖）、单测（纯色/正常样图夹具）。
 
