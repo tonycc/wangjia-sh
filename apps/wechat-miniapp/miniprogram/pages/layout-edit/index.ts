@@ -1,5 +1,5 @@
-// 布局调整页(LI-3):结构俯视图 + 可拖家具矩形 + 客户端即时校验 + 提交覆盖。
-// 家具/房间用房间局部坐标(与后端一致),渲染时 +origin_world → 世界 → stage。
+// 布局调整页(LI-3 / P1):几何俯视图(房间上色+标注)+ 家具图标可拖 + 客户端校验 + 提交覆盖。
+// 房间/家具用房间局部坐标(与后端一致),渲染时 +origin_world → 世界 → stage(等比居中)。
 import {
   buildGeometryBounds,
   expandBounds,
@@ -9,13 +9,15 @@ import {
 import {
   EDIT_STAGE_HEIGHT,
   EDIT_STAGE_WIDTH,
-  furnitureCorners,
-  mapPointToStage,
+  furnitureRender,
+  roomRender,
   snapOrientation,
+  stageTransform,
   toEditable,
   toOverrideItem,
   validateFurniture,
   type EditableFurniture,
+  type FurnitureRender,
 } from "../../lib/floorplan/furniture-edit";
 import {
   getErrorMessage,
@@ -25,20 +27,14 @@ import {
   type StructureLayout,
 } from "../../services/api";
 
-interface RenderEdge {
-  style: string;
-}
-interface RenderItem {
-  slotId: string;
-  name: string;
-  style: string;
-  invalid: boolean;
-}
 interface RenderRoom {
   roomId: string;
   label: string;
-  edges: RenderEdge[];
-  items: RenderItem[];
+  area: string;
+  clip: string;
+  labelStyle: string;
+  edges: string[];
+  items: FurnitureRender[];
 }
 interface EditRoom {
   roomId: string;
@@ -120,55 +116,22 @@ Page({
     this.setData({ loading: false, rooms: this.renderRooms() });
   },
 
-  localToStage(room: EditRoom, local: Point2D): Point2D {
-    return mapPointToStage(
-      { x: room.originX + local.x, y: room.originY + local.y },
-      this.bounds as GeometryBounds,
-    );
-  },
-
-  edgeStyle(a: Point2D, b: Point2D): string {
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const len = Math.hypot(dx, dy);
-    const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
-    return `left:${a.x}rpx;top:${a.y}rpx;width:${len}rpx;transform:rotate(${angle}deg);`;
-  },
-
-  itemStyle(room: EditRoom, item: EditableFurniture): string {
-    const corners = furnitureCorners(
-      room.originX + item.xMm,
-      room.originY + item.yMm,
-      item.widthMm,
-      item.depthMm,
-      item.orientationDeg,
-    ).map((c) => mapPointToStage(c, this.bounds as GeometryBounds));
-    const xs = corners.map((c) => c.x);
-    const ys = corners.map((c) => c.y);
-    const left = Math.min(...xs);
-    const top = Math.min(...ys);
-    return `left:${left}rpx;top:${top}rpx;width:${Math.max(...xs) - left}rpx;height:${Math.max(...ys) - top}rpx;`;
-  },
-
   renderRooms(): RenderRoom[] {
+    const bounds = this.bounds as GeometryBounds;
     return this.editRooms.map((room) => {
-      const n = room.polygonLocal.length;
-      const edges: RenderEdge[] = room.polygonLocal.map((point, i) => ({
-        style: this.edgeStyle(
-          this.localToStage(room, point),
-          this.localToStage(room, room.polygonLocal[(i + 1) % n]),
-        ),
-      }));
+      const rr = roomRender(
+        room.roomId, room.label, room.polygonLocal, room.originX, room.originY, bounds,
+      );
       const invalid = new Set(
         validateFurniture(room.items, room.polygonLocal).map((v) => v.slotId),
       );
-      const items: RenderItem[] = room.items.map((item) => ({
-        slotId: item.slotId,
-        name: item.name,
-        style: this.itemStyle(room, item),
-        invalid: invalid.has(item.slotId),
-      }));
-      return { roomId: room.roomId, label: room.label, edges, items };
+      const items = room.items.map((item) =>
+        furnitureRender(item, room.originX, room.originY, bounds, invalid.has(item.slotId)),
+      );
+      return {
+        roomId: rr.roomId, label: rr.label, area: rr.area,
+        clip: rr.clip, labelStyle: rr.labelStyle, edges: rr.edges, items,
+      };
     });
   },
 
@@ -191,10 +154,9 @@ Page({
       return;
     }
     const touch = e.touches[0];
-    const worldW = this.bounds.maxX - this.bounds.minX;
-    const worldH = this.bounds.maxY - this.bounds.minY;
-    const dWorldX = ((touch.clientX - this.drag.startPxX) * this.rpxPerPx / EDIT_STAGE_WIDTH) * worldW;
-    const dWorldY = ((touch.clientY - this.drag.startPxY) * this.rpxPerPx / EDIT_STAGE_HEIGHT) * worldH;
+    const { scale } = stageTransform(this.bounds); // 等比:世界 mm = stage rpx / scale
+    const dWorldX = ((touch.clientX - this.drag.startPxX) * this.rpxPerPx) / scale;
+    const dWorldY = ((touch.clientY - this.drag.startPxY) * this.rpxPerPx) / scale;
     const item = this.editRooms[this.drag.roomIndex].items[this.drag.itemIndex];
     item.xMm = this.drag.startXMm + dWorldX;
     item.yMm = this.drag.startYMm + dWorldY;

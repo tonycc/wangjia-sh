@@ -31,39 +31,76 @@
 .stage {
   position: relative;
   margin: 0 auto;
-  background: #ffffff;
-  border: 1rpx solid #e0e0e0;
+  background: #f4efe7;
+  border: 1rpx solid #e0d8c8;
   border-radius: 12rpx;
   overflow: hidden;
+}
+
+.room-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  background: #ede1cd;
+  pointer-events: none;
 }
 
 .room-edge {
   position: absolute;
   height: 3rpx;
-  background: #333333;
+  background: #5c5147;
   transform-origin: left center;
+  pointer-events: none;
 }
 
 .furniture {
   position: absolute;
   box-sizing: border-box;
+}
+
+.furniture-icon {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.furniture-block {
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
   background: rgba(120, 150, 200, 0.25);
   border: 2rpx solid #5a78c8;
   border-radius: 6rpx;
-}
-
-.furniture-name {
   font-size: 20rpx;
   color: #33415a;
-  pointer-events: none;
 }
 
 .furniture-invalid {
-  background: rgba(208, 73, 63, 0.2);
-  border-color: #d0493f;
+  outline: 3rpx solid #d0493f;
+  outline-offset: -1rpx;
+  border-radius: 6rpx;
+}
+
+.room-label {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.room-name {
+  font-size: 22rpx;
+  color: #5a5148;
+}
+
+.room-area {
+  font-size: 18rpx;
+  color: #8a8378;
 }
 
 .edit-actions {
