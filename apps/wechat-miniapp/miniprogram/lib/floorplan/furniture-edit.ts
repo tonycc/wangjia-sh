@@ -1,9 +1,14 @@
 // 家具布局编辑(LI-3):坐标映射 + 客户端即时校验 + 自动吸附朝向。
 // 几何逻辑与后端 furniture_layout.py 对齐(itemAabb/校验/吸附),客户端只做即时反馈,
 // 出界/重叠红框提示;压门等复杂约束由后端 saveLayoutOverride 权威校验(提交时 422)。
-import type { FurnitureItemView } from "../../services/api";
+import type { FurnitureItemView, StructureLayout } from "../../services/api";
 import { FURNITURE_ICONS } from "./furniture-icons";
-import type { GeometryBounds, Point2D } from "./geometry";
+import {
+  buildGeometryBounds,
+  expandBounds,
+  type GeometryBounds,
+  type Point2D,
+} from "./geometry";
 
 // 与 plan-view 的 PLAN_STAGE_* 一致,家具图层与结构俯视图共用同一 stage 坐标
 export const EDIT_STAGE_WIDTH = 704;
@@ -344,4 +349,63 @@ export function furnitureRender(
     style,
     invalid,
   };
+}
+
+export interface LayoutRenderRoom {
+  roomId: string;
+  label: string;
+  area: string;
+  clip: string;
+  labelStyle: string;
+  edges: string[];
+  items: FurnitureRender[];
+}
+
+export interface LayoutRender {
+  stageWidth: number;
+  stageHeight: number;
+  rooms: LayoutRenderRoom[];
+}
+
+// 只读几何俯视图:结构布局 → 房间上色/边线/标注 + 家具图标(含校验红框)。
+// 与 layout-edit 的 buildEditState+renderRooms 同一套映射,但不持有可变状态,
+// 供 layout-confirm 直接展示(P1b:替换 AI 彩平图)。
+export function buildLayoutRender(layout: StructureLayout): LayoutRender {
+  const worldPolys: Point2D[][] = layout.rooms.map((room) =>
+    (room.polygon ?? []).map((p) => ({
+      x: room.origin_world_x + p[0],
+      y: room.origin_world_y + p[1],
+    })),
+  );
+  const rawBounds = buildGeometryBounds(worldPolys);
+  if (!rawBounds) {
+    return { stageWidth: EDIT_STAGE_WIDTH, stageHeight: EDIT_STAGE_HEIGHT, rooms: [] };
+  }
+  const bounds = expandBounds(rawBounds);
+  const rooms = layout.rooms.map((room) => {
+    const polygonLocal = (room.polygon ?? []).map((p) => ({ x: p[0], y: p[1] }));
+    const items = room.items.map(toEditable);
+    const invalid = new Set(validateFurniture(items, polygonLocal).map((v) => v.slotId));
+    const rr = roomRender(
+      room.room_id,
+      room.room_label,
+      polygonLocal,
+      room.origin_world_x,
+      room.origin_world_y,
+      bounds,
+    );
+    const renderedItems = items.map((item) =>
+      furnitureRender(item, room.origin_world_x, room.origin_world_y, bounds, invalid.has(item.slotId)),
+    );
+    return {
+      roomId: rr.roomId,
+      label: rr.label,
+      area: rr.area,
+      clip: rr.clip,
+      labelStyle: rr.labelStyle,
+      edges: rr.edges,
+      items: renderedItems,
+    };
+  });
+  return { stageWidth: EDIT_STAGE_WIDTH, stageHeight: EDIT_STAGE_HEIGHT, rooms };
 }

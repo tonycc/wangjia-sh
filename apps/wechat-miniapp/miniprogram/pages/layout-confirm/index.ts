@@ -8,22 +8,20 @@ import {
   createFloorplanSnapshot,
   createIdempotencyKey,
   createRenderJob,
-  generateColoredPreview,
   getErrorMessage,
   getSelectedPlan,
   getSelectedRoomNameOverrides,
   getSelectedStyleTemplate,
+  getStructureLayout,
   saveLatestRenderJob,
 } from "../../services/api";
+import {
+  EDIT_STAGE_HEIGHT,
+  EDIT_STAGE_WIDTH,
+  buildLayoutRender,
+  type LayoutRenderRoom,
+} from "../../lib/floorplan/furniture-edit";
 import { requestRenderDoneSubscription } from "../../services/subscribe-message";
-
-type ColoredOverlayRoom = {
-  id: string;
-  name: string;
-  areaText: string;
-  leftPct: number;
-  topPct: number;
-};
 
 type LayoutRoom = {
   areaText: string;
@@ -284,11 +282,11 @@ Page({
     rooms: [] as LayoutRoom[],
     style: null as StyleTemplate | null,
     styleName: "已选风格",
-    coloredImageUrl: "",
-    coloredOverlayRooms: [] as ColoredOverlayRoom[],
-    coloredCompass: null as { leftPct: number; topPct: number } | null,
-    coloredLoading: false,
-    coloredError: "",
+    previewRooms: [] as LayoutRenderRoom[],
+    stageWidth: EDIT_STAGE_WIDTH,
+    stageHeight: EDIT_STAGE_HEIGHT,
+    previewLoading: false,
+    previewError: "",
     productCategories: [] as Array<{
       id: string;
       name: string;
@@ -328,10 +326,10 @@ Page({
     if (!plan) {
       return;
     }
+    // 几何布局图与风格无关(求解器不吃风格),换风格只更新风格名,不重载预览
     const style = getSelectedStyleTemplate();
     if (style && style.id !== this.data.style?.id) {
       this.setData({ style, styleName: getStyleName(style) });
-      void this.loadColoredPreview(plan, style);
     }
   },
 
@@ -360,10 +358,7 @@ Page({
         structureSnapshotId: snapshots.structure_snapshot.id,
       });
 
-      const style = this.data.style;
-      if (style) {
-        void this.loadColoredPreview(plan, style);
-      }
+      void this.loadGeometricPreview(snapshots.structure_snapshot.id);
     } catch (error) {
       this.setData({
         errorMessage: getErrorMessage(error, "户型布局加载失败"),
@@ -383,36 +378,23 @@ Page({
     });
   },
 
-  async loadColoredPreview(plan: FloorPlanSearchResult, style: StyleTemplate) {
-    this.setData({ coloredLoading: true, coloredError: "", coloredImageUrl: "" });
+  // P1b:几何布局图(房间上色+边线+家具图标),替代原 AI 彩平图。
+  // 读结构布局(含用户覆盖叠加),客户端等比渲染,与编辑页/后端同一套坐标。
+  async loadGeometricPreview(snapshotId: string) {
+    this.setData({ previewLoading: true, previewError: "", previewRooms: [] });
     try {
-      const preview = await generateColoredPreview(
-        plan.plan_id,
-        style.id,
-        getSelectedRoomNameOverrides(),
-      );
-      const width = preview.canvas.width || 1;
-      const height = preview.canvas.height || 1;
-      const rooms: ColoredOverlayRoom[] = preview.overlay.rooms.map((room) => ({
-        id: room.id,
-        name: room.name,
-        areaText: room.area_text,
-        leftPct: (room.cx / width) * 100,
-        topPct: (room.cy / height) * 100,
-      }));
+      const layout = await getStructureLayout(snapshotId);
+      const render = buildLayoutRender(layout);
       this.setData({
-        coloredImageUrl: preview.image_url,
-        coloredOverlayRooms: rooms,
-        coloredCompass: {
-          leftPct: (preview.overlay.compass.cx / width) * 100,
-          topPct: (preview.overlay.compass.cy / height) * 100,
-        },
-        coloredLoading: false,
+        previewRooms: render.rooms,
+        stageWidth: render.stageWidth,
+        stageHeight: render.stageHeight,
+        previewLoading: false,
       });
     } catch (error) {
       this.setData({
-        coloredError: getErrorMessage(error, "彩平图生成失败"),
-        coloredLoading: false,
+        previewError: getErrorMessage(error, "户型布局图加载失败"),
+        previewLoading: false,
       });
     }
   },

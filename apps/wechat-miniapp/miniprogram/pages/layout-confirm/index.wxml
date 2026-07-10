@@ -7,18 +7,18 @@
     <view class="layout-tip">
       <view class="tip-icon"></view>
       <view class="tip-copy">
-        <view>AI 已根据户型与风格生成布局预览</view>
+        <view>已根据户型结构生成布局预览</view>
         <view class="style-pill">已选 {{styleName}}</view>
       </view>
     </view>
 
-    <view wx:if="{{loading || coloredLoading}}" class="layout-loading">
+    <view wx:if="{{loading || previewLoading}}" class="layout-loading">
       <view class="layout-loading-spinner"></view>
       <view class="layout-loading-text">正在生成户型布局图</view>
-      <view class="layout-loading-hint">AI 正在按【{{styleName}}】排布家具</view>
+      <view class="layout-loading-hint">正在按结构排布家具</view>
     </view>
-    <view wx:elif="{{coloredError}}" class="colored-error">{{coloredError}}</view>
-    <view wx:elif="{{coloredImageUrl}}" class="colored-stage">
+    <view wx:elif="{{previewError}}" class="colored-error">{{previewError}}</view>
+    <view wx:elif="{{previewRooms.length}}" class="colored-stage">
       <movable-area class="colored-area">
         <movable-view
           class="colored-view"
@@ -28,17 +28,35 @@
           scale-max="4"
           out-of-bounds
         >
-          <view class="colored-frame">
-            <image class="colored-image" src="{{coloredImageUrl}}" mode="widthFix" />
+          <view class="geo-stage" style="width:{{stageWidth}}rpx;height:{{stageHeight}}rpx;">
             <view
-              wx:for="{{coloredOverlayRooms}}"
-              wx:key="id"
-              class="colored-label"
-              style="left: {{item.leftPct}}%; top: {{item.topPct}}%"
-            >
-              <view class="colored-label-name">{{item.name}}</view>
-              <view class="colored-label-area">{{item.areaText}}</view>
-            </view>
+              wx:for="{{previewRooms}}"
+              wx:key="roomId"
+              wx:for-item="room"
+              class="geo-room-fill"
+              style="width:{{stageWidth}}rpx;height:{{stageHeight}}rpx;clip-path:{{room.clip}};-webkit-clip-path:{{room.clip}};"
+            ></view>
+            <block wx:for="{{previewRooms}}" wx:key="roomId" wx:for-item="room">
+              <view wx:for="{{room.edges}}" wx:key="index" wx:for-item="edge" class="geo-room-edge" style="{{edge}}"></view>
+            </block>
+            <block wx:for="{{previewRooms}}" wx:key="roomId" wx:for-item="room">
+              <view
+                wx:for="{{room.items}}"
+                wx:key="slotId"
+                wx:for-item="item"
+                class="geo-furniture {{item.invalid ? 'geo-furniture-invalid' : ''}}"
+                style="{{item.style}}"
+              >
+                <image wx:if="{{item.icon}}" class="geo-furniture-icon" src="{{item.icon}}" mode="scaleToFill"></image>
+                <view wx:else class="geo-furniture-block"><text>{{item.name}}</text></view>
+              </view>
+            </block>
+            <block wx:for="{{previewRooms}}" wx:key="roomId" wx:for-item="room">
+              <view wx:if="{{room.label}}" class="geo-room-label" style="{{room.labelStyle}}">
+                <text class="geo-room-name">{{room.label}}</text>
+                <text wx:if="{{room.area}}" class="geo-room-area">{{room.area}}</text>
+              </view>
+            </block>
           </view>
         </movable-view>
       </movable-area>

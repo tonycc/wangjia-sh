@@ -543,50 +543,81 @@
   justify-content: center;
 }
 
-.colored-frame {
+/* P1b 几何布局图(与 layout-edit 同一套平面图观感,只读) */
+.geo-stage {
   position: relative;
-  width: 100%;
-  line-height: 0;
+  flex-shrink: 0;
+  background: #f4efe7;
+  border: 1rpx solid #e0d8c8;
+  border-radius: 12rpx;
+  overflow: hidden;
 }
 
-.colored-image {
-  width: 100%;
-}
-
-.colored-label {
+.geo-room-fill {
   position: absolute;
-  transform: translate(-50%, -50%);
-  padding: 4rpx 12rpx;
-  background: rgba(20, 28, 24, 0.62);
-  border-radius: 10rpx;
-  text-align: center;
-  line-height: 1.25;
+  left: 0;
+  top: 0;
+  background: #ede1cd;
   pointer-events: none;
 }
 
-.colored-label-name {
-  color: #ffffff;
-  font-size: 22rpx;
-  font-weight: 600;
-}
-
-.colored-label-area {
-  color: rgba(255, 255, 255, 0.82);
-  font-size: 18rpx;
-}
-
-.colored-compass {
+.geo-room-edge {
   position: absolute;
+  height: 3rpx;
+  background: #5c5147;
+  transform-origin: left center;
+  pointer-events: none;
+}
+
+.geo-furniture {
+  position: absolute;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+.geo-furniture-icon {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.geo-furniture-block {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  background: rgba(120, 150, 200, 0.25);
+  border: 2rpx solid #5a78c8;
+  border-radius: 6rpx;
+  font-size: 20rpx;
+  color: #33415a;
+}
+
+.geo-furniture-invalid {
+  outline: 3rpx solid #d0493f;
+  outline-offset: -1rpx;
+  border-radius: 6rpx;
+}
+
+.geo-room-label {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   transform: translate(-50%, -50%);
-  width: 44rpx;
-  height: 44rpx;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.9);
-  color: #1f2a24;
-  font-size: 24rpx;
-  font-weight: 700;
-  line-height: 44rpx;
-  text-align: center;
+  pointer-events: none;
+}
+
+.geo-room-name {
+  font-size: 22rpx;
+  color: #5a5148;
+}
+
+.geo-room-area {
+  font-size: 18rpx;
+  color: #8a8378;
 }
 
 .colored-error {

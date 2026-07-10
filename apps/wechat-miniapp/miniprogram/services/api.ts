@@ -425,36 +425,6 @@ export async function saveLayoutOverride(
   });
 }
 
-export interface ColoredPreviewRoomLabel {
-  id: string;
-  name: string;
-  area_text: string;
-  cx: number;
-  cy: number;
-}
-
-export interface ColoredPreviewResponse {
-  image_url: string;
-  canvas: { width: number; height: number };
-  overlay: {
-    rooms: ColoredPreviewRoomLabel[];
-    compass: { cx: number; cy: number };
-  };
-}
-
-export function generateColoredPreview(
-  planId: string,
-  styleTemplateId: string,
-  roomNameOverrides: SelectedRoomNameOverride[],
-): Promise<ColoredPreviewResponse> {
-  return request<ColoredPreviewResponse>({
-    auth: true,
-    method: "POST",
-    path: `/api/v1/floorplans/${encodeURIComponent(planId)}/colored-preview`,
-    body: { style_template_id: styleTemplateId, room_name_overrides: roomNameOverrides },
-  });
-}
-
 export function listStyleTemplates(): Promise<StyleTemplatesResponse> {
   return request<StyleTemplatesResponse>({
     method: "GET",
