@@ -15,7 +15,10 @@ class RenderPrompt:
 
 _BASE_NEGATIVES = ["文字", "水印", "人物", "变形", "低质量", "畸变透视"]
 # 精修跳(OPT4-5 双模型 B 臂)负面词:强调不动门窗结构
-_REFINE_NEGATIVE = "改变门窗位置、增减门窗、结构错乱、变形、低质量、文字、水印、人物"
+_REFINE_NEGATIVE = (
+    "改变门窗位置、增减门窗、结构错乱、变形、低质量、文字、水印、人物、"
+    "线框、金属框架、空心盒子、线条轮廓家具、家具变成框架"
+)
 
 
 class RenderPromptBuilder:
@@ -91,12 +94,14 @@ class RenderPromptBuilder:
     ) -> RenderPrompt:
         """精修跳 prompt(OPT4-5 双模型 B 臂):把 A 的结构准底图润色成成品。
 
-        wan2.7 edit 对*照片底图*做 img2img,不是从线稿脑补——所以强调"保持结构不变"即可
-        钉住门窗(OPT4-4 三场景实测零挪动),重心放在补家具/材质/光影。
+        wan2.7 edit 对*照片底图*做 img2img,不是从线稿脑补——保持墙体门窗位置即可钉住结构
+        (OPT4-4 三场景实测零挪动),重心放在补家具/材质/光影。
+        LI-4 的 wireframe 家具体块经 A(controlnet)后常残留成黑色空框,必须显式引导 B 把它渲成
+        实体家具并去掉框架——否则笼统的"保持结构不变"会让 B 把黑框当结构保留(黑框泄漏伪影)。
         """
         config = style_prompt_config or {}
         parts = [
-            "这是一张室内空间效果图。请在严格保持墙体、门、窗的位置与房间结构布局完全不变的"
+            "这是一张室内空间效果图。请在严格保持墙体、门、窗位置不变的"
             f"前提下，为空间补充符合{style_name}风格",
         ]
         style_keywords = "、".join(self._str_list(config.get("style_keywords")))
@@ -108,6 +113,8 @@ class RenderPromptBuilder:
             parts.append(f"材质以{materials}为主，")
         parts.append(
             "丰富材质质感与光影层次，使画面更真实、精致、有居住感。"
+            "画面中若出现黑色线框、金属框架轮廓或空心盒子，那是家具的摆放占位标记，"
+            "请将其渲染成对应的实体家具（沙发、茶几、床等），不要保留任何线框、框架或空心轮廓。"
             "不要移动、增加或删减任何门窗。"
         )
         return RenderPrompt(prompt="".join(parts), negative_prompt=_REFINE_NEGATIVE)
