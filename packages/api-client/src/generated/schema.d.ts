@@ -524,23 +524,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/floorplans/{plan_id}/colored-preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Generate Colored Preview */
-        post: operations["generate_colored_preview_api_v1_floorplans__plan_id__colored_preview_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/supply/materials": {
         parameters: {
             query?: never;
@@ -1718,60 +1701,6 @@ export interface components {
             sort_order?: number | null;
             /** Description */
             description?: string | null;
-        };
-        /** ColoredPreviewCanvas */
-        ColoredPreviewCanvas: {
-            /** Width */
-            width: number;
-            /** Height */
-            height: number;
-        };
-        /** ColoredPreviewCompass */
-        ColoredPreviewCompass: {
-            /** Cx */
-            cx: number;
-            /** Cy */
-            cy: number;
-        };
-        /** ColoredPreviewOverlay */
-        ColoredPreviewOverlay: {
-            /** Rooms */
-            rooms: components["schemas"]["ColoredPreviewRoomLabel"][];
-            compass: components["schemas"]["ColoredPreviewCompass"];
-        };
-        /** ColoredPreviewRequest */
-        ColoredPreviewRequest: {
-            /** Style Template Id */
-            style_template_id: string;
-            /** Room Name Overrides */
-            room_name_overrides?: components["schemas"]["ColoredPreviewRoomOverride"][];
-        };
-        /** ColoredPreviewResponse */
-        ColoredPreviewResponse: {
-            /** Image Url */
-            image_url: string;
-            canvas: components["schemas"]["ColoredPreviewCanvas"];
-            overlay: components["schemas"]["ColoredPreviewOverlay"];
-        };
-        /** ColoredPreviewRoomLabel */
-        ColoredPreviewRoomLabel: {
-            /** Id */
-            id: string;
-            /** Name */
-            name: string;
-            /** Area Text */
-            area_text: string;
-            /** Cx */
-            cx: number;
-            /** Cy */
-            cy: number;
-        };
-        /** ColoredPreviewRoomOverride */
-        ColoredPreviewRoomOverride: {
-            /** Room Id */
-            room_id: string;
-            /** Name */
-            name: string;
         };
         /** ConsultLead */
         ConsultLead: {
@@ -4226,43 +4155,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StructureLayoutResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    generate_colored_preview_api_v1_floorplans__plan_id__colored_preview_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path: {
-                plan_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ColoredPreviewRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ColoredPreviewResponse"];
                 };
             };
             /** @description Validation Error */

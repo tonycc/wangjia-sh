@@ -51,35 +51,6 @@ class CreateSnapshotResponse(BaseModel):
     structure_snapshot: StructureSnapshot
 
 
-class ColoredPreviewRoomLabel(BaseModel):
-    id: str
-    name: str
-    area_text: str
-    cx: int
-    cy: int
-
-
-class ColoredPreviewCompass(BaseModel):
-    cx: int
-    cy: int
-
-
-class ColoredPreviewOverlay(BaseModel):
-    rooms: list[ColoredPreviewRoomLabel]
-    compass: ColoredPreviewCompass
-
-
-class ColoredPreviewCanvas(BaseModel):
-    width: int
-    height: int
-
-
-class ColoredPreviewResponse(BaseModel):
-    image_url: str
-    canvas: ColoredPreviewCanvas
-    overlay: ColoredPreviewOverlay
-
-
 class FloorPlanCity(BaseModel):
     id: int
     name: str
@@ -104,16 +75,6 @@ class FloorPlanCommunitySearchResult(BaseModel):
     city_name: str
     region_id: int | None = None
     region_name: str | None = None
-
-
-class ColoredPreviewRoomOverride(BaseModel):
-    room_id: str
-    name: str
-
-
-class ColoredPreviewRequest(BaseModel):
-    style_template_id: str
-    room_name_overrides: list[ColoredPreviewRoomOverride] = Field(default_factory=list)
 
 
 # 布局读取(LI-1):求解器几何布局的对外投影,供结构图页家具图层 + 拖拽(LI-3)
