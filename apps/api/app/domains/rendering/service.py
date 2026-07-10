@@ -66,6 +66,14 @@ class StructureSemanticInvalidError(Exception):
         super().__init__(f"structure semantically invalid: {issue_codes}")
 
 
+class NoRenderableRoomsError(Exception):
+    """逐空间渲染:指定的 structure_room_ids 在结构快照中无任何匹配房间。"""
+
+    def __init__(self, requested: list[str]) -> None:
+        self.requested = requested
+        super().__init__(f"no renderable rooms matched selection: {requested}")
+
+
 class DefaultAiModelNotConfiguredError(Exception):
     def __init__(self, tenant_id: str) -> None:
         self.tenant_id = tenant_id
@@ -151,6 +159,17 @@ class RenderJobService:
         floorplan_snapshot, structure_snapshot = self._resolve_snapshots(request.plan_id)
         self._require_usable_structure(structure_snapshot, plan_id=request.plan_id)
 
+        # 逐空间渲染:解析+校验选中房间前置于建 job(拒绝时不建 job、不扣配额)
+        room_name_overrides = self._resolve_room_name_overrides(request)
+        selected_room_ids = self._normalize_selected_room_ids(request.structure_room_ids)
+        scene_rooms = self._resolve_initial_scene_rooms(
+            structure_snapshot,
+            room_name_overrides,
+            selected_room_ids,
+        )
+        if selected_room_ids is not None and not scene_rooms:
+            raise NoRenderableRoomsError(sorted(selected_room_ids))
+
         job = db_models.RenderJob(
             id=str(uuid4()),
             tenant_id=tenant_id,
@@ -164,11 +183,7 @@ class RenderJobService:
         self.db_session.add(job)
         self.db_session.flush()
 
-        room_name_overrides = self._resolve_room_name_overrides(request)
-        for structure_room_id, room_type in self._resolve_initial_scene_rooms(
-            structure_snapshot,
-            room_name_overrides,
-        ):
+        for structure_room_id, room_type in scene_rooms:
             self.db_session.add(
                 db_models.RenderScene(
                     id=str(uuid4()),
@@ -639,6 +654,7 @@ class RenderJobService:
         self,
         structure_snapshot: db_models.StructureSnapshot,
         room_name_overrides: Mapping[str, str],
+        selected_room_ids: set[str] | None = None,
     ) -> list[tuple[str | None, str]]:
         rooms: list[tuple[str | None, str]] = []
         for index, room in enumerate(structure_snapshot.rooms or []):
@@ -654,7 +670,13 @@ class RenderJobService:
                 if isinstance(room, Mapping)
                 else None
             )
+            # 逐空间渲染:仅保留被选中的房间
+            if selected_room_ids is not None and room_id not in selected_room_ids:
+                continue
             rooms.append((room_id, room_type))
+        if selected_room_ids is not None:
+            # 指定模式不兜底(空 → 上层报 NoRenderableRoomsError,不建空 job/不扣配额)
+            return rooms
         return rooms or [(None, FALLBACK_RENDER_SCENE_ROOM_TYPE)]
 
     def _resolve_room_name_overrides(
@@ -666,6 +688,13 @@ class RenderJobService:
             for override in request.room_name_overrides
             if override.room_id.strip() and override.name.strip()
         }
+
+    @staticmethod
+    def _normalize_selected_room_ids(raw: list[str] | None) -> set[str] | None:
+        """逐空间渲染:None → 整户(不过滤);列表 → 去空白后的 id 集合(空集将无匹配→报错)。"""
+        if raw is None:
+            return None
+        return {room_id.strip() for room_id in raw if room_id and room_id.strip()}
 
     def _room_type_from_structure_room(
         self,

@@ -19,6 +19,7 @@ from app.domains.rendering.schemas import (
 )
 from app.domains.rendering.service import (
     DefaultAiModelNotConfiguredError,
+    NoRenderableRoomsError,
     RenderJobNotFoundError,
     RenderJobService,
     StructureSemanticInvalidError,
@@ -104,6 +105,12 @@ def create_render_job(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="户型结构数据不完整，暂无法生成效果图",
+        ) from error
+    except NoRenderableRoomsError as error:
+        # 逐空间渲染:选中的空间在户型结构中不存在
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="选中的空间无效或不存在",
         ) from error
     except (
         FloorPlanNotFoundError,

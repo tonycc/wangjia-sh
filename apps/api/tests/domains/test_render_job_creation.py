@@ -1,5 +1,6 @@
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import create_engine, func, select
@@ -17,6 +18,7 @@ from app.domains.rendering.schemas import (
     RenderSceneStatus,
 )
 from app.domains.rendering.service import (
+    NoRenderableRoomsError,
     RenderJobNotFoundError,
     RenderJobService,
     StructureSemanticInvalidError,
@@ -186,6 +188,73 @@ def test_create_render_job_uses_room_name_overrides(
     )
 
     assert room_types(job.scenes) == ["客餐厅"]
+
+
+def test_resolve_initial_scene_rooms_filters_to_selected(
+    db_session: Session,
+) -> None:
+    # 逐空间过滤核心:整户返回全部;选中子集只留子集;选不存在的返回空(不兜底成 fallback 场景)
+    service, _ = build_service(db_session)
+    snapshot = SimpleNamespace(
+        rooms=[
+            {"roomId": "203", "roomType": "客餐厅"},
+            {"roomId": "1733", "roomType": "主卧"},
+            {"roomId": "531", "roomType": "次卧"},
+        ]
+    )
+    assert [rid for rid, _ in service._resolve_initial_scene_rooms(snapshot, {})] == [
+        "203",
+        "1733",
+        "531",
+    ]
+    assert service._resolve_initial_scene_rooms(snapshot, {}, {"1733"}) == [("1733", "主卧")]
+    assert service._resolve_initial_scene_rooms(snapshot, {}, {"9999"}) == []
+
+
+def test_create_render_job_renders_only_selected_rooms(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service, queue = build_service(db_session)
+
+    job = service.create_render_job(
+        user.id,
+        CreateRenderJobRequest(
+            plan_id="kjl-sz-sunshine-a2",
+            style_template_id="style-modern-minimal",
+            structure_room_ids=["843"],
+        ),
+        tenant_id=DEFAULT_TENANT_ID,
+    )
+
+    scenes = db_session.scalars(
+        select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == job.id)
+    ).all()
+    assert [scene.structure_room_id for scene in scenes] == ["843"]
+    assert queue.enqueued_job_ids == [job.id]
+
+
+def test_create_render_job_rejects_unknown_selected_room(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service, queue = build_service(db_session)
+
+    with pytest.raises(NoRenderableRoomsError):
+        service.create_render_job(
+            user.id,
+            CreateRenderJobRequest(
+                plan_id="kjl-sz-sunshine-a2",
+                style_template_id="style-modern-minimal",
+                structure_room_ids=["does-not-exist"],
+            ),
+            tenant_id=DEFAULT_TENANT_ID,
+        )
+
+    # 拒绝时不建 job、不入队、不扣配额
+    assert db_session.scalar(select(func.count()).select_from(db_models.RenderJob)) == 0
+    assert queue.enqueued_job_ids == []
+    assert db_session.scalar(select(func.count()).select_from(db_models.DailyQuotaLedger)) == 0
 
 
 def test_expire_stale_jobs_marks_active_jobs_expired(

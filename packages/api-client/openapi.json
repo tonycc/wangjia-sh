@@ -7370,6 +7370,20 @@
             },
             "type": "array",
             "title": "Room Name Overrides"
+          },
+          "structure_room_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Structure Room Ids"
           }
         },
         "type": "object",

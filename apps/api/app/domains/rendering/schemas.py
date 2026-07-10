@@ -35,6 +35,8 @@ class CreateRenderJobRequest(BaseModel):
     plan_id: str
     style_template_id: str
     room_name_overrides: list[RenderRoomNameOverride] = Field(default_factory=list)
+    # 逐空间渲染:None=整户所有房间(向后兼容);非空=只渲这些 structure_room_id
+    structure_room_ids: list[str] | None = None
 
 
 class RenderAsset(BaseModel):

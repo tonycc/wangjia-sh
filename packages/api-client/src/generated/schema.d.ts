@@ -1803,6 +1803,8 @@ export interface components {
             style_template_id: string;
             /** Room Name Overrides */
             room_name_overrides?: components["schemas"]["RenderRoomNameOverride"][];
+            /** Structure Room Ids */
+            structure_room_ids?: string[] | null;
         };
         /** CreateRoleRequest */
         CreateRoleRequest: {
