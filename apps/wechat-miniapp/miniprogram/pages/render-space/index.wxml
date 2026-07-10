@@ -1,0 +1,53 @@
+<view class="space-page">
+  <view wx:if="{{errorText}}" class="space-state space-error">{{errorText}}</view>
+  <view wx:elif="{{loading}}" class="space-state">加载空间中…</view>
+  <block wx:else>
+    <!-- 大图区:展示当前选中空间 -->
+    <view class="stage">
+      <block wx:if="{{active}}">
+        <image
+          wx:if="{{active.state === 'done'}}"
+          class="stage-image"
+          src="{{active.imageUrl}}"
+          mode="widthFix"
+          show-menu-by-longpress
+        ></image>
+        <view wx:elif="{{active.state === 'rendering'}}" class="stage-hint">
+          <view class="stage-spinner"></view>
+          <view class="stage-title">正在渲染「{{active.label}}」</view>
+          <view class="stage-sub">AI 生成中,请稍候</view>
+        </view>
+        <view wx:elif="{{active.state === 'failed'}}" class="stage-hint">
+          <view class="stage-title stage-fail">「{{active.label}}」渲染失败</view>
+          <view class="stage-sub">再次点击下方该空间可重试</view>
+        </view>
+        <view wx:else class="stage-hint">
+          <view class="stage-title">点击开始渲染「{{active.label}}」</view>
+        </view>
+      </block>
+      <view wx:else class="stage-hint">
+        <view class="stage-title">点击下方空间开始渲染</view>
+        <view class="stage-sub">每个空间单独生成,逐个查看</view>
+      </view>
+    </view>
+
+    <!-- 底部空间列表:点击某空间渲染/查看 -->
+    <scroll-view class="space-bar" scroll-x enhanced show-scrollbar="{{false}}">
+      <view
+        wx:for="{{spaces}}"
+        wx:key="roomId"
+        class="space-chip {{activeRoomId === item.roomId ? 'space-chip-active' : ''}}"
+        data-room-id="{{item.roomId}}"
+        bindtap="onTapSpace"
+      >
+        <view class="space-chip-name">{{item.label}}</view>
+        <view class="space-chip-meta">
+          <text wx:if="{{item.state === 'done'}}" class="space-badge space-badge-done">✓ 已生成</text>
+          <text wx:elif="{{item.state === 'rendering'}}" class="space-badge space-badge-rendering">渲染中…</text>
+          <text wx:elif="{{item.state === 'failed'}}" class="space-badge space-badge-failed">失败·重试</text>
+          <text wx:else class="space-chip-area">{{item.areaText}}</text>
+        </view>
+      </view>
+    </scroll-view>
+  </block>
+</view>

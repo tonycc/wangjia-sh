@@ -1,0 +1,124 @@
+.space-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  box-sizing: border-box;
+  background: #f5f6f8;
+}
+
+.space-state {
+  padding: 160rpx 48rpx;
+  text-align: center;
+  color: #8a8f99;
+  font-size: 28rpx;
+}
+
+.space-error {
+  color: #d0493f;
+}
+
+/* 大图区 */
+.stage {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24rpx;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.stage-image {
+  width: 100%;
+  border-radius: 16rpx;
+  background: #ffffff;
+}
+
+.stage-hint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16rpx;
+  color: #8a8f99;
+  text-align: center;
+}
+
+.stage-title {
+  font-size: 30rpx;
+  color: #33415a;
+}
+
+.stage-sub {
+  font-size: 24rpx;
+  color: #a0a5ad;
+}
+
+.stage-fail {
+  color: #d0493f;
+}
+
+.stage-spinner {
+  width: 72rpx;
+  height: 72rpx;
+  border: 6rpx solid #dfe3ea;
+  border-top-color: #5a78c8;
+  border-radius: 50%;
+  animation: space-spin 0.9s linear infinite;
+}
+
+@keyframes space-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 底部空间列表 */
+.space-bar {
+  white-space: nowrap;
+  padding: 20rpx 16rpx calc(20rpx + env(safe-area-inset-bottom));
+  background: #ffffff;
+  box-shadow: 0 -2rpx 12rpx rgba(0, 0, 0, 0.04);
+}
+
+.space-chip {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8rpx;
+  min-width: 150rpx;
+  margin: 0 8rpx;
+  padding: 18rpx 24rpx;
+  border-radius: 14rpx;
+  background: #f2f4f8;
+  border: 2rpx solid transparent;
+}
+
+.space-chip-active {
+  background: #eef2fd;
+  border-color: #5a78c8;
+}
+
+.space-chip-name {
+  font-size: 28rpx;
+  color: #33415a;
+}
+
+.space-chip-meta {
+  font-size: 22rpx;
+}
+
+.space-chip-area {
+  color: #a0a5ad;
+}
+
+.space-badge-done {
+  color: #2f9e6f;
+}
+
+.space-badge-rendering {
+  color: #5a78c8;
+}
+
+.space-badge-failed {
+  color: #d0493f;
+}

@@ -11,6 +11,7 @@
     "pages/layout-edit/index",
     "pages/render-wait/index",
     "pages/render-result/index",
+    "pages/render-space/index",
     "pages/case-detail/index",
     "pages/task-list/index",
     "pages/task-detail/index",

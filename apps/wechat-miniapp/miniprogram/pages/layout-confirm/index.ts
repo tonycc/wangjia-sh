@@ -6,14 +6,11 @@ import type {
 } from "../../services/api";
 import {
   createFloorplanSnapshot,
-  createIdempotencyKey,
-  createRenderJob,
   getErrorMessage,
   getSelectedPlan,
   getSelectedRoomNameOverrides,
   getSelectedStyleTemplate,
   getStructureLayout,
-  saveLatestRenderJob,
 } from "../../services/api";
 import {
   EDIT_STAGE_HEIGHT,
@@ -21,7 +18,6 @@ import {
   buildLayoutRender,
   type LayoutRenderRoom,
 } from "../../lib/floorplan/furniture-edit";
-import { requestRenderDoneSubscription } from "../../services/subscribe-message";
 
 type LayoutRoom = {
   areaText: string;
@@ -462,50 +458,23 @@ Page({
     wx.showToast({ title: `已选择${productName}`, icon: "none", duration: 1200 });
   },
 
-  async handleCreateRenderJob() {
+  handleCreateRenderJob() {
     const plan = this.data.plan;
     const style = this.data.style;
+    const snapshotId = this.data.structureSnapshotId;
 
-    if (this.data.creating || this.data.loading || this.data.rooms.length === 0) {
+    if (this.data.loading || this.data.rooms.length === 0) {
       return;
     }
 
-    if (!plan || !style) {
+    if (!plan || !style || !snapshotId) {
       this.setData({ errorMessage: "请先选择户型和风格" });
       return;
     }
 
-    const idempotencyKey =
-      this.data.createJobIdempotencyKey || createIdempotencyKey("miniapp-layout-confirm-render-job");
-
-    this.setData({
-      createJobIdempotencyKey: idempotencyKey,
-      creating: true,
-      errorMessage: "",
+    // 逐空间渲染:进入效果页(plan/style 已存于 storage),用户在页内选空间逐个渲染
+    wx.navigateTo({
+      url: `/pages/render-space/index?snapshotId=${encodeURIComponent(snapshotId)}`,
     });
-
-    try {
-      const job = await createRenderJob(
-        {
-          plan_id: plan.plan_id,
-          room_name_overrides: getSelectedRoomNameOverrides(),
-          style_template_id: style.id,
-        },
-        { idempotencyKey },
-      );
-
-      saveLatestRenderJob(job);
-      this.setData({ createJobIdempotencyKey: "" });
-      await requestRenderDoneSubscription();
-      wx.navigateTo({
-        url: `/pages/render-wait/index?jobId=${encodeURIComponent(job.id)}`,
-      });
-    } catch (error) {
-      this.setData({
-        errorMessage: getErrorMessage(error, "渲染任务创建失败"),
-      });
-    } finally {
-      this.setData({ creating: false });
-    }
   },
 });

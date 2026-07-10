@@ -466,16 +466,13 @@ const layoutConfirmScriptPath = "miniprogram/pages/layout-confirm/index.ts";
 if (existsSync(join(root, layoutConfirmScriptPath))) {
   const layoutConfirmScript = readText(layoutConfirmScriptPath);
   for (const snippet of [
-    "createRenderJob",
     "createFloorplanSnapshot",
     "getSelectedStyleTemplate",
     "getSelectedRoomNameOverrides",
-    "room_name_overrides",
-    "requestRenderDoneSubscription",
-    "/pages/render-wait/index",
+    "/pages/render-space/index",
   ]) {
     if (!layoutConfirmScript.includes(snippet)) {
-      failures.push(`户型布局确认页必须在确认后创建渲染任务: ${snippet}`);
+      failures.push(`户型布局确认页应携参进入逐空间效果页: ${snippet}`);
     }
   }
   if (!layoutConfirmScript.includes("toLayoutPreview(snapshots.structure_snapshot, getSelectedRoomNameOverrides())")) {
@@ -856,13 +853,6 @@ if (!existsSync(join(root, subscribeMessageScriptPath))) {
     failures.push("订阅消息授权封装缺少 wx.requestSubscribeMessage");
   }
 }
-if (existsSync(join(root, layoutConfirmScriptPath))) {
-  const layoutConfirmScript = readText(layoutConfirmScriptPath);
-  if (!layoutConfirmScript.includes("requestRenderDoneSubscription")) {
-    failures.push("户型布局确认页创建任务后应请求渲染完成订阅授权");
-  }
-}
-
 // 渲染结果页的分享按钮与底部导航已在 3675f7c 有意移除；
 // 若未来恢复 onShareAppMessage，仍然约束分享路径与敏感信息。
 const renderResultScript = readText("miniprogram/pages/render-result/index.ts");
