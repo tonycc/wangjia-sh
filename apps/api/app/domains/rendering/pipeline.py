@@ -327,6 +327,10 @@ class RenderPipeline:
                 self._finalize_attempt(attempt, "SUCCEEDED", result=final, asset_id=asset_id)
             self._notify_scene_progress()
 
+        # 场景渲染期间用外键新建 asset,预加载(_get_job selectinload)的 assets 集合不会自动
+        # 纳入(expire_on_commit=False);check_job 前刷新,否则误判 succeeded scene 无资产。
+        for scene in job.scenes:
+            self.db_session.refresh(scene, ["assets"])
         try:
             self._check_job(job)
         except QualityCheckError as error:

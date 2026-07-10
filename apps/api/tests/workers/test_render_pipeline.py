@@ -80,7 +80,11 @@ class RecordingStorage:
 def db_session() -> Session:
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
-    session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    # 对齐生产 SessionLocal(expire_on_commit=False):否则 commit 后对象 expire、访问关系
+    # 时 reload,会掩盖"预加载集合 + 外键新建不刷新"这类 stale-relationship 缺陷。
+    session_factory = sessionmaker(
+        bind=engine, autoflush=False, autocommit=False, expire_on_commit=False
+    )
     session = session_factory()
     try:
         yield session
