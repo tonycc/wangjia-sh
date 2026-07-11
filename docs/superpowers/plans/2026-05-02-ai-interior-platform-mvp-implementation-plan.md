@@ -1673,7 +1673,7 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 状态: 进行中
 
-任务级实施计划: [AI-001 AI 模型配置中心实施计划](2026-06-30-task-ai-001-ai-model-registry-implementation-plan.md)
+任务级实施计划: AI-001 AI 模型配置中心实施计划
 
 目标: 将固定 AI 供应商配置重构为租户级模型配置中心，支持多模型保存、基础连接验证、单一默认模型和按协议构建渲染适配器。
 

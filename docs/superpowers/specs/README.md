@@ -17,15 +17,15 @@
 供应链扩展 Phase 0–2 已落地；以下为各阶段实施计划：
 
 - [AI 装修渲染平台 MVP 实施计划](../plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md)
-- [DEPLOY-001 轻量应用服务器规范化生产部署实施计划](../plans/2026-07-02-task-deploy-001-lighthouse-production-deployment-implementation-plan.md)
-- [AI-001 AI 模型配置中心实施计划](../plans/2026-06-30-task-ai-001-ai-model-registry-implementation-plan.md)
-- [供应链 P0-01 身份基础实施计划](../plans/2026-06-05-p0-01-identity-foundation.md)
-- [供应链 P0-02 认证 Token 与权限实施计划](../plans/2026-06-05-p0-02-auth-token-permission.md)
-- [供应链 P0-03 供应链认证 UI 外壳实施计划](../plans/2026-06-05-p0-03-supply-auth-ui-shell.md)
-- [供应链 P0-04 租户角色管理 UI 实施计划](../plans/2026-06-05-p0-04-tenant-role-management-ui.md)
-- [供应链 P1-01 物料域实施计划](../plans/2026-06-05-p1-01-material-domain.md)
-- [供应链 P1-02 物料供应 UI 实施计划](../plans/2026-06-05-p1-02-material-supply-ui.md)
-- [智能算量 v2 实施计划](../plans/2026-06-21-task-quantity-v2-intelligent-quantity-implementation-plan.md) — 取代下列 P2 报价计划
+- DEPLOY-001 轻量应用服务器规范化生产部署实施计划
+- AI-001 AI 模型配置中心实施计划
+- 供应链 P0-01 身份基础实施计划
+- 供应链 P0-02 认证 Token 与权限实施计划
+- 供应链 P0-03 供应链认证 UI 外壳实施计划
+- 供应链 P0-04 租户角色管理 UI 实施计划
+- 供应链 P1-01 物料域实施计划
+- 供应链 P1-02 物料供应 UI 实施计划
+- 智能算量 v2 实施计划 — 取代下列 P2 报价计划
 
 以下 P2 报价计划已废弃，仅作历史记录，不再作为开发依据（被智能算量 v2 干净切换取代）：
 

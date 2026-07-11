@@ -40,7 +40,7 @@
 
 ### OPT4-3 自托管适配器接入
 
-**已完成(2026-07-07,托管分支形态):** 计划见 [task-opt4-3](2026-07-07-task-opt4-3-liblib-ultra-adapter-implementation-plan.md)。落地 liblib_ultra 协议适配器 + solid 控制图产线化 + 控制图公网签名 URL + prompt 防增减 + 能力矩阵/协议枚举/preset + 契约全链路同步(OpenAPI/client/admin typecheck)。919+72 测试绿。真机出图验证留运营侧。下一步 OPT4-4。
+**已完成(2026-07-07,托管分支形态):** 计划见 task-opt4-3。落地 liblib_ultra 协议适配器 + solid 控制图产线化 + 控制图公网签名 URL + prompt 防增减 + 能力矩阵/协议枚举/preset + 契约全链路同步(OpenAPI/client/admin typecheck)。919+72 测试绿。真机出图验证留运营侧。下一步 OPT4-4。
 
 
 - 状态: ✅ 已完成（2026-07-07，见上；实际为 liblib_ultra 托管协议,非自托管 comfyui）
@@ -52,7 +52,7 @@
 OPT4-4 实测双模型串联(liblib 定结构 → wan2.7 精修补美学)三场景完胜、门窗零挪动,遂产品化:
 pipeline 支持可选 refiner 两跳(B 失败降级 A、供应商风险对冲),运行时配置
 `render_refiner_model_name` 开关(空=单模型零风险回退),两跳各留 RenderAttempt。
-计划 [task-opt4-5](2026-07-08-task-opt4-5-two-stage-chain-render-implementation-plan.md),
+计划 task-opt4-5,
 936 后端 + 75 admin 测试绿。真机端到端留运营验一单。
 
 ### OPT4-4 评测 AB 与灰度切换

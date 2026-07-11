@@ -826,7 +826,7 @@ apps/admin-web/src/
 
 ### 9.4 Phase 2:Quote 域(2-3 周)（已被智能算量 v2 取代）
 
-> 本阶段原计划的 quote 域骨架、SU v1 接入、报价 UI 与映射导出均已被智能算量 v2 干净切换取代，对应 P2-01..04 计划已标记为已废弃。当前算量业务闭环以 [智能算量 v2 实施计划](../plans/2026-06-21-task-quantity-v2-intelligent-quantity-implementation-plan.md) 为准。下文仅作历史设计记录。
+> 本阶段原计划的 quote 域骨架、SU v1 接入、报价 UI 与映射导出均已被智能算量 v2 干净切换取代，对应 P2-01..04 计划已标记为已废弃。当前算量业务闭环以 智能算量 v2 实施计划 为准。下文仅作历史设计记录。
 
 **目标**:接入 SU 插件,把 BoM 算量数据变成可导出的报价单。**核心业务闭环**。
 
@@ -1036,7 +1036,7 @@ owner 确认了 4 项关键决策,据此本期敲定 C 端身份模型方向,并
 
 ### 10.6.2 v3.0 简化模型对 Phase 0 plan 的影响
 
-v3.0 角色简化已落实到四份 P0 plan([`p0-01`](../plans/2026-06-05-p0-01-identity-foundation.md) / [`p0-02`](../plans/2026-06-05-p0-02-auth-token-permission.md) / [`p0-03`](../plans/2026-06-05-p0-03-supply-auth-ui-shell.md) / [`p0-04`](../plans/2026-06-05-p0-04-tenant-role-management-ui.md));实施时以这些 plan + L3 ref 为准:
+v3.0 角色简化已落实到四份 P0 plan(`p0-01` / `p0-02` / `p0-03` / `p0-04`);实施时以这些 plan + L3 ref 为准:
 
 - **p0-01**:
   - `roles` 表加 `tenant_id` nullable 字段 + 约束改为 `UniqueConstraint(coalesce(tenant_id, ''), code)` 或独立约束

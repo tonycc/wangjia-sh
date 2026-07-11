@@ -1451,7 +1451,7 @@ brew install pango cairo gdk-pixbuf libffi
 
 ### 4.8 P2 退出 checklist
 
-P2 报价域（p2-01 骨架、p2-02 SU 接入、p2-03 报价 UI、p2-04 映射与导出）已被智能算量 v2 干净切换取代，下列旧 checklist 不再维护。当前算量域退出验收以 [智能算量 v2 实施计划](../plans/2026-06-21-task-quantity-v2-intelligent-quantity-implementation-plan.md) 任务 9 的完整验证为准：`quantities_*` 表 migration、`QuantityService` 单元/集成测试、SU v2 推送幂等与映射继承、字段级价格脱敏、Excel/PDF 含价/不含价导出、运营版本对比与 audit 覆盖。
+P2 报价域（p2-01 骨架、p2-02 SU 接入、p2-03 报价 UI、p2-04 映射与导出）已被智能算量 v2 干净切换取代，下列旧 checklist 不再维护。当前算量域退出验收以 智能算量 v2 实施计划 任务 9 的完整验证为准：`quantities_*` 表 migration、`QuantityService` 单元/集成测试、SU v2 推送幂等与映射继承、字段级价格脱敏、Excel/PDF 含价/不含价导出、运营版本对比与 audit 覆盖。
 
 ### 4.9 算量域监控指标
 
