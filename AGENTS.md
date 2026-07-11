@@ -86,7 +86,7 @@ Pull Request 应包含变更摘要、影响路径、已执行的验证步骤。�
 - [供应链能力扩展 L3 Reference](docs/superpowers/specs/2026-06-05-supply-chain-extension-l3-reference.md)
 - 各 Phase 阶段级实施计划入口见 [Superpowers 规格文档索引](docs/superpowers/specs/README.md)，计划文件位于 `docs/superpowers/plans/`。
 
-供应链扩展以已提交的 v3.0 文档基线为准；Phase 0（IAM 基础）、Phase 1（物料域）、Phase 2（报价/BOM/导出）已落地，后续 Phase 的推进顺序与计划入口以 specs/README 索引为准。供应链 IAM 采用干净切换策略，不为旧 `admin_users/admin_sessions` 保留兼容桥接。
+供应链扩展以已提交的 v3.0 文档基线为准；Phase 0（IAM 基础）、Phase 1（物料域）已落地，原 Phase 2（报价/BOM/导出）已被智能算量 v2 干净切换取代、无兼容入口，后续 Phase 的推进顺序与计划入口以 specs/README 索引为准。供应链 IAM 采用干净切换策略，不为旧 `admin_users/admin_sessions` 保留兼容桥接。
 
 ### 1. 严格按照实施计划执行
 
@@ -225,8 +225,6 @@ YYYY-MM-DD-task-<任务编号>-<任务英文短名>-implementation-plan.md
 docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md
 docs/superpowers/plans/YYYY-MM-DD-task-<任务编号>-<任务英文短名>-implementation-plan.md
 ```
-
-供应链扩展 Phase 0 的阶段级计划文件为 `docs/superpowers/plans/2026-06-05-p0-*.md`。如果后续需要为某个 P0 步骤拆分任务级实施计划，仍应放在 `docs/superpowers/plans/`，并在对应 P0 plan 中补充链接和状态。
 
 ### 14. 交付说明
 

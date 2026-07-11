@@ -1,27 +1,20 @@
 # AI 装修渲染平台
 
-本仓库用于构建微信小程序、Vue 管理端和 FastAPI 后端组成的 AI 装修渲染平台，并已在 MVP 基础上完成供应链能力扩展（Phase 0-2）。当前链路包含微信登录、手机号授权、渲染队列、AI 渲染、对象存储、管理端认证、材料库管理、报价项目管理、SU 插件推送、BoM 映射与 Excel/PDF 异步导出。
+本仓库用于构建微信小程序、Vue 管理端和 FastAPI 后端组成的 AI 装修渲染平台，已在 MVP 基础上完成供应链能力扩展（Phase 0-2，原 Phase 2 报价域已被智能算量 v2 干净切换取代）、AI 渲染忠实度阶梯自研（L1→L4 双模型串联）与布局交互化。当前链路包含微信登录、手机号授权、渲染队列、AI 渲染、对象存储、管理端认证、材料库管理、智能算量与导出。完整现状以 [项目当前进度](docs/project-progress.md) 为准。
 
 ## 文档入口
 
+- [项目当前进度](docs/project-progress.md) —— 以代码仓库当前 `main` 实际落地为准的权威现状文档
 - [本地开发运行手册](docs/runbooks/local-development.md)
-- [MVP 演示脚本](docs/runbooks/mvp-demo-script.md)
-- [MVP 验收指导文档](docs/runbooks/mvp-acceptance-guide.md)
 - [OpenAPI 与 API Client 说明](docs/api/openapi-notes.md)
 - [MVP 主实施计划](docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md)
 - [Superpowers 规格文档索引](docs/superpowers/specs/README.md)
 - [供应链能力扩展设计文档](docs/superpowers/specs/2026-06-05-supply-chain-extension-design.md)
 - [供应链能力扩展 L3 Reference](docs/superpowers/specs/2026-06-05-supply-chain-extension-l3-reference.md)
-- [供应链 P0-01 身份基础实施计划](docs/superpowers/plans/2026-06-05-p0-01-identity-foundation.md)
-- [供应链 P0-02 认证 Token 与权限实施计划](docs/superpowers/plans/2026-06-05-p0-02-auth-token-permission.md)
-- [供应链 P0-03 供应链认证 UI 外壳实施计划](docs/superpowers/plans/2026-06-05-p0-03-supply-auth-ui-shell.md)
-- [供应链 P0-04 租户角色管理 UI 实施计划](docs/superpowers/plans/2026-06-05-p0-04-tenant-role-management-ui.md)
-- [供应链 P1-01 材料域后端骨架](docs/superpowers/plans/2026-06-05-p1-01-material-domain.md)
-- [供应链 P1-02 材料库 supply-web UI](docs/superpowers/plans/2026-06-05-p1-02-material-supply-ui.md)
-- [供应链 P2-01 Quote 域骨架](docs/superpowers/plans/2026-06-05-p2-01-quote-domain-skeleton.md)
-- [供应链 P2-02 SU 推送接入](docs/superpowers/plans/2026-06-05-p2-02-su-ingestion.md)
-- [供应链 P2-03 报价 supply-web UI](docs/superpowers/plans/2026-06-05-p2-03-quote-supply-ui-bom.md)
-- [供应链 P2-04 材料映射与导出](docs/superpowers/plans/2026-06-05-p2-04-material-mapping-export.md)
+- [AI 渲染评测框架](docs/eval/README.md)
+- [运行时替身清单](docs/runbooks/runtime-substitutes.md)
+- [管理端本地验收清单](docs/runbooks/admin-web-local-acceptance-checklist.md)
+- [小程序发布检查清单](docs/runbooks/wechat-miniapp-release-checklist.md)
 - [本地开发环境（WeasyPrint/PDF 导出依赖）](docs/setup/local.md)
 - [腾讯云轻量应用服务器生产部署操作手册](docs/runbooks/tencent-lighthouse-production-deployment.md)
 - [单机 A 方案向托管 B 方案演进](docs/runbooks/production-a-to-b-migration.md)
@@ -162,11 +155,13 @@ PDF 导出要求系统 WeasyPrint 依赖已安装（见前置条件）；未安�
 
 以租户管理员进入 `成员会话` 页面，可查看成员的 web/SU 会话列表并吊销 SU 会话。
 
-## 项目进度
+## 供应链扩展进度
 
-Phase 0（IAM/RBAC）、Phase 1（材料库）和 Phase 2（报价域、SU 推送、BoM 编辑、SKU 映射、Excel/PDF 导出）均已完成。后续 Phase 3 计划内容见 [设计文档 §9.5](docs/superpowers/specs/2026-06-05-supply-chain-extension-design.md#95-phase-3-待定方向)。
+Phase 0（IAM/RBAC）、Phase 1（材料库）已完成；原 Phase 2（报价域、SU 推送、BoM 编辑、SKU 映射、Excel/PDF 导出）已被智能算量 v2 干净切换取代，无兼容入口。后续 Phase 3 计划内容见 [设计文档 §9.5](docs/superpowers/specs/2026-06-05-supply-chain-extension-design.md#95-phase-3-待定方向)。
 
 供应链扩展的执行基线为 [设计文档](docs/superpowers/specs/2026-06-05-supply-chain-extension-design.md) 与 [L3 Reference](docs/superpowers/specs/2026-06-05-supply-chain-extension-l3-reference.md)，各 Phase 实施计划见上方文档入口。供应链 IAM 采用干净切换策略，不为旧 `admin_users/admin_sessions` 保留兼容桥接。
+
+项目整体现状（AI 渲染忠实度阶梯、布局交互化、管理端等全部范围）以 [项目当前进度](docs/project-progress.md) 为准。
 
 常用验证：
 

@@ -4,7 +4,7 @@
 
 ## 当前口径
 
-本项目已形成微信小程序、FastAPI API、Celery worker、对象存储、Vue 管理端的本地验收闭环，并在 MVP 主链路之上完成了**供应链能力扩展 Phase 0–2**（IAM、物料域、报价/BOM/导出）、一轮**管理端 UI 重构**、**AI 渲染增强**（几何忠实渲染、彩平图布局预览、家具方案一致性），以及**运行时配置单一来源**收口。
+本项目已形成微信小程序、FastAPI API、Celery worker、对象存储、Vue 管理端的本地验收闭环，并在 MVP 主链路之上完成了**供应链能力扩展 Phase 0–2**（IAM、物料域、报价/BOM/导出）、一轮**管理端 UI 重构**、**AI 渲染增强**（几何忠实渲染、几何布局图预览、家具方案一致性、布局交互化），以及**运行时配置单一来源**收口。
 
 运行时只保留酷家乐临时样本数据；除酷家乐真实 API 尚未接入外，微信登录、手机号授权、渲染队列、AI 渲染、对象存储和管理端认证均按真实依赖路径运行。
 
@@ -60,7 +60,7 @@
 - 逐空间渲染真机端到端跑通（选空间 → 渲染 → 控制图存 COS → LiblibAI+双模型出图）；L4 黑框泄漏（wireframe 线框残留）已由 refine prompt 修复，客餐厅真机验证黑框消除
 - `npm run typecheck`（wechat/admin）、`validate:ui`、`validate:project`、`check:openapi-drift`：通过
 
-完整发布前验证的标准命令集另见 [本地开发 runbook](runbooks/local-development.md) 与 [MVP 验收指南](runbooks/mvp-acceptance-guide.md)，至少包括 `ruff check`、`validate:ui`、`lint:admin`、`build`、`typecheck:wechat`、`lint:wechat`、`scripts/start-local.sh --check`、`git diff --check`。
+完整发布前验证的标准命令集另见 [本地开发 runbook](runbooks/local-development.md)、[管理端本地验收清单](runbooks/admin-web-local-acceptance-checklist.md) 与 [小程序发布检查清单](runbooks/wechat-miniapp-release-checklist.md)，至少包括 `ruff check`、`validate:ui`、`lint:admin`、`build`、`typecheck:wechat`、`lint:wechat`、`scripts/start-local.sh --check`、`git diff --check`。
 
 ## 下一步
 

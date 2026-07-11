@@ -11,9 +11,9 @@
 
 如需分开查阅，请优先查看以下两份独立文档:
 
-- [AI 装修渲染平台需求文档](/Users/max/projects/wangjia-sh/docs/superpowers/specs/2026-05-02-ai-interior-platform-requirements.md)
-- [AI 装修渲染平台产品设计文档](/Users/max/projects/wangjia-sh/docs/superpowers/specs/2026-05-02-ai-interior-platform-product-design.md)
-- [AI 装修渲染平台技术架构及选型文档](/Users/max/projects/wangjia-sh/docs/superpowers/specs/2026-05-02-ai-interior-platform-technical-architecture.md)
+- [AI 装修渲染平台需求文档](2026-05-02-ai-interior-platform-requirements.md)
+- [AI 装修渲染平台产品设计文档](2026-05-02-ai-interior-platform-product-design.md)
+- [AI 装修渲染平台技术架构及选型文档](2026-05-02-ai-interior-platform-technical-architecture.md)
 
 ## 1. 已确认的产品方向
 
