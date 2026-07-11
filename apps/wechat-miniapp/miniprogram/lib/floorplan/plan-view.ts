@@ -376,7 +376,7 @@ type RoomShape = {
 };
 
 // 空调机位:数据中以 room 存在(name 为 "AC"/含"空调"),是户外构造而非室内空间
-function isAcRoomName(name: string): boolean {
+export function isAcRoomName(name: string): boolean {
   return /^ac$/i.test(name.trim()) || name.includes("空调");
 }
 

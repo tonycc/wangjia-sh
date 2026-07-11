@@ -58,7 +58,10 @@ declare module "threejs-miniprogram" {
     Group: new () => ThreeObject;
     LineBasicMaterial: new (options?: ThreeMaterialOptions) => ThreeMaterial;
     LineSegments: new (geometry: ThreeGeometry, material: ThreeMaterial) => ThreeObject;
-    Mesh: new (geometry: ThreeGeometry, material: ThreeMaterial) => ThreeObject;
+    Mesh: new (
+      geometry: ThreeGeometry,
+      material: ThreeMaterial | ThreeMaterial[],
+    ) => ThreeObject;
     MeshBasicMaterial: new (options?: ThreeMaterialOptions) => ThreeMaterial;
     MeshLambertMaterial: new (options?: ThreeMaterialOptions) => ThreeMaterial;
     OrthographicCamera: new (

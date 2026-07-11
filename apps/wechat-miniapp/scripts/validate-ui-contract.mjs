@@ -581,15 +581,13 @@ if (!structureStageStyleMatch) {
   failures.push("3D 结构组件缺少 3D 全屏展示容器样式: .structure-stage");
 } else {
   for (const snippet of [
-    "width: 704rpx;",
-    "max-width: calc(100vw - 44rpx);",
-    "height: 880rpx;",
-    "margin: 150rpx auto 0;",
+    "width: 100%;",
+    "height: calc(100vh - 560rpx);",
     "padding: 0;",
     "overflow: hidden;",
   ]) {
     if (!structureStageStyleMatch[0].includes(snippet)) {
-      failures.push(`3D 结构组件未采用 2D 同款全屏展示区域: ${snippet}`);
+      failures.push(`3D 结构组件未铺满可用展示区域: ${snippet}`);
     }
   }
 }

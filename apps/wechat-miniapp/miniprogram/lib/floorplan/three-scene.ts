@@ -1,38 +1,59 @@
 import type { ThreeGeometry, ThreeMaterial, ThreeNamespace, ThreeObject } from "threejs-miniprogram";
 import type { StructureSnapshot } from "../../services/api";
-import type { GeometryBounds, Point2D } from "./geometry";
-import { buildGeometryBounds, expandBounds, toBounds, toSegments } from "./geometry";
+import type { GeometryBounds, Point2D, Segment2D } from "./geometry";
 import {
+  buildGeometryBounds,
+  expandBounds,
+  pointInPolygon,
+  toBounds,
+  toSegments,
+} from "./geometry";
+import {
+  getArray,
   getNumber,
   getRecord,
   getRecordList,
   getString,
-  toInterval,
   toOpeningPoints,
   toRoomPoints,
   toStructureElementPoints,
   toWallPoints,
 } from "./parse";
-import { formatAreaText } from "./plan-view";
+import { formatAreaText, isAcRoomName } from "./plan-view";
+
+// ---------- 数据层类型 ----------
 
 export type ThreeFloor = {
   areaText: string;
+  color: number;
   id: string;
   name: string;
   points: Point2D[];
   roomId: string;
 };
 
-export type ThreeWall = {
+export type WallOpeningKind = "door" | "slide" | "window" | "balcony" | "bay" | "pass";
+
+// 归属到墙上的洞口:t0/t1 为沿墙轴(自 p0 起)的距离,z 区间为洞的竖向范围,单位均 mm
+export type ThreeWallOpening = {
   bottom: number;
+  exterior: boolean; // 门:一侧户外(入户门,深色门扇)
   id: string;
-  p0: Point2D;
-  p1: Point2D;
+  kind: WallOpeningKind;
+  outwardSign: 1 | -1; // 飘窗凸出方向:相对墙轴左法线的正负
+  t0: number;
+  t1: number;
   top: number;
 };
 
-export type ThreeOpening = ThreeWall & {
-  kind: string;
+export type ThreeWall = {
+  bottom: number;
+  id: string;
+  openings: ThreeWallOpening[];
+  p0: Point2D;
+  p1: Point2D;
+  thickness: number;
+  top: number;
 };
 
 export type ThreeElement = {
@@ -47,20 +68,257 @@ export type ThreeSceneData = {
   bounds: GeometryBounds;
   elements: ThreeElement[];
   floors: ThreeFloor[];
-  openings: ThreeOpening[];
   walls: ThreeWall[];
 };
 
-export type StructureModel = {
-  geometries: ThreeGeometry[];
-  materials: ThreeMaterial[];
-  modelGroup: ThreeObject;
-};
-
-export const THREE_CAMERA_WIDTH = 6.8;
-export const THREE_CAMERA_HEIGHT = 5.2;
+export const THREE_CAMERA_WIDTH = 6.2;
+export const THREE_CAMERA_HEIGHT = 4.8;
 const THREE_FLOOR_THICKNESS = 0.035;
-const THREE_WALL_THICKNESS = 0.07;
+
+const DEFAULT_WALL_THICKNESS_MM = 240;
+const DEFAULT_WALL_TOP_MM = 2800;
+// 酷家乐 doorType=4 为推拉门、windowType=2 为飘窗(与 2D 视图同口径)
+const SLIDE_DOOR_TYPE = 4;
+const BAY_WINDOW_TYPE = 2;
+const BAY_DEPTH_MM = 600;
+const BAY_SILL_TOP_MM = 900;
+// 洞口归属墙的几何容差
+const HOST_MATCH_SLACK_MM = 80;
+const MIN_WALL_CHUNK_MM = 40;
+
+// ---------- 世界坐标语义判定(与 2D 视图同规则,坐标系为 mm) ----------
+
+type WorldShape = Point2D[];
+
+function shapeHit(point: Point2D, shapes: WorldShape[]): boolean {
+  return shapes.some((shape) => pointInPolygon(point, shape));
+}
+
+function sideProbes(segment: Segment2D, offset: number): [Point2D, Point2D] | null {
+  const deltaX = segment.p1.x - segment.p0.x;
+  const deltaY = segment.p1.y - segment.p0.y;
+  const length = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
+
+  if (length < 1) {
+    return null;
+  }
+
+  const perpX = (-deltaY / length) * offset;
+  const perpY = (deltaX / length) * offset;
+  const midX = (segment.p0.x + segment.p1.x) / 2;
+  const midY = (segment.p0.y + segment.p1.y) / 2;
+  return [
+    { x: midX + perpX, y: midY + perpY },
+    { x: midX - perpX, y: midY - perpY },
+  ];
+}
+
+// 空调机位围墙:一侧在 AC 空间内、另一侧不属于任何室内房间 → 机位整体不入模
+function isAcEnclosureWall(
+  segment: Segment2D,
+  thickness: number,
+  roomShapes: WorldShape[],
+  acShapes: WorldShape[],
+): boolean {
+  if (acShapes.length === 0) {
+    return false;
+  }
+
+  const probes = sideProbes(segment, thickness / 2 + 100);
+
+  if (!probes) {
+    return false;
+  }
+
+  const [plus, minus] = probes;
+  const plusInAc = shapeHit(plus, acShapes);
+  const minusInAc = shapeHit(minus, acShapes);
+  const plusInRoom = shapeHit(plus, roomShapes);
+  const minusInRoom = shapeHit(minus, roomShapes);
+  return (plusInAc && !minusInRoom) || (minusInAc && !plusInRoom);
+}
+
+function isAcOpeningSpan(
+  span: Segment2D,
+  thickness: number,
+  acShapes: WorldShape[],
+): boolean {
+  if (acShapes.length === 0) {
+    return false;
+  }
+
+  const probes = sideProbes(span, thickness / 2 + 100);
+  return probes !== null && (shapeHit(probes[0], acShapes) || shapeHit(probes[1], acShapes));
+}
+
+// 飘窗凸出方向:朝不在任何室内房间的一侧。返回符号相对墙轴(p0→p1)的世界左法线:
+// +1 = 左法线侧,-1 = 右法线侧
+function bayOutwardSignForWall(
+  wall: { p0: Point2D; p1: Point2D },
+  tMid: number,
+  roomShapes: WorldShape[],
+): 1 | -1 {
+  const length = wallLength(wall);
+
+  if (length < 1) {
+    return 1;
+  }
+
+  const axisX = (wall.p1.x - wall.p0.x) / length;
+  const axisY = (wall.p1.y - wall.p0.y) / length;
+  const probe = BAY_DEPTH_MM * 0.6;
+  const midX = wall.p0.x + axisX * tMid;
+  const midY = wall.p0.y + axisY * tMid;
+  const plus = { x: midX - axisY * probe, y: midY + axisX * probe };
+  const minus = { x: midX + axisY * probe, y: midY - axisX * probe };
+  return shapeHit(plus, roomShapes) && !shapeHit(minus, roomShapes) ? -1 : 1;
+}
+
+// ---------- 数据组装 ----------
+
+function roomDisplayName(room: Record<string, unknown>): string {
+  return getString(room.name) || getString(room.roomName);
+}
+
+// 地板底色:按空间名称归类,与 2D 视图色系呼应。
+// 地板用不受光材质(所见即所得),避免顶光直射过曝洗白
+function toFloorColor(name: string): number {
+  if (/卧|儿童|榻榻米/.test(name)) {
+    return 0xf0dfc8;
+  }
+  if (/卫|浴|洗手/.test(name)) {
+    return 0xd6e6ee;
+  }
+  if (/厨/.test(name)) {
+    return 0xf0dad5;
+  }
+  if (/阳台/.test(name)) {
+    return 0xdeead2;
+  }
+  if (/书|办公/.test(name)) {
+    return 0xdde1f0;
+  }
+  return 0xece1c8;
+}
+
+// 洞口平面跨度:取两两距离最远的点对(segmentInfos 立面轮廓的平面投影)
+function toOpeningSpan(points: Point2D[]): Segment2D | null {
+  let best: Segment2D | null = null;
+  let bestDistance = 0;
+
+  for (let i = 0; i < points.length; i += 1) {
+    for (let j = i + 1; j < points.length; j += 1) {
+      const deltaX = points[j].x - points[i].x;
+      const deltaY = points[j].y - points[i].y;
+      const distance = deltaX * deltaX + deltaY * deltaY;
+      if (distance > bestDistance) {
+        bestDistance = distance;
+        best = { p0: points[i], p1: points[j] };
+      }
+    }
+  }
+
+  return bestDistance >= 80 * 80 ? best : null;
+}
+
+// 洞口竖向范围:取 segmentInfos 曲线所有 z 值的 min/max(门约 0~2100、窗约 900~2300)
+function toOpeningZRange(opening: Record<string, unknown>): { bottom: number; top: number } {
+  let min = Number.POSITIVE_INFINITY;
+  let max = Number.NEGATIVE_INFINITY;
+
+  for (const segmentInfo of getRecordList(opening.segmentInfos)) {
+    const curve3d = getRecord(segmentInfo.curve3d);
+    for (const curveValue of getArray(curve3d?.curves)) {
+      const curve = getRecord(curveValue);
+      for (const key of ["p0", "p1"]) {
+        const z = getNumber(getRecord(curve?.[key])?.z);
+        if (z !== null) {
+          min = Math.min(min, z);
+          max = Math.max(max, z);
+        }
+      }
+    }
+  }
+
+  if (!Number.isFinite(min) || max - min < 100) {
+    return { bottom: 0, top: 2100 };
+  }
+  return { bottom: Math.max(0, min), top: max };
+}
+
+function toOpeningKind(opening: Record<string, unknown>): WallOpeningKind {
+  const raw = (getString(opening.type) || getString(opening.tp)).toLowerCase();
+
+  if (raw.includes("door")) {
+    return getNumber(opening.doorType) === SLIDE_DOOR_TYPE ? "slide" : "door";
+  }
+  if (raw.includes("window")) {
+    return getNumber(opening.windowType) === BAY_WINDOW_TYPE ? "bay" : "window";
+  }
+  return "pass";
+}
+
+// 点到墙轴的投影参数与距离(mm)
+function projectToWall(point: Point2D, wall: { p0: Point2D; p1: Point2D }): {
+  distance: number;
+  t: number;
+} {
+  const axisX = wall.p1.x - wall.p0.x;
+  const axisY = wall.p1.y - wall.p0.y;
+  const lengthSq = axisX * axisX + axisY * axisY;
+
+  if (lengthSq < 1) {
+    return { distance: Number.POSITIVE_INFINITY, t: 0 };
+  }
+
+  const relX = point.x - wall.p0.x;
+  const relY = point.y - wall.p0.y;
+  const t = (relX * axisX + relY * axisY) / lengthSq;
+  const projX = wall.p0.x + axisX * t;
+  const projY = wall.p0.y + axisY * t;
+  const length = Math.sqrt(lengthSq);
+  return {
+    distance: Math.hypot(point.x - projX, point.y - projY),
+    t: t * length,
+  };
+}
+
+function wallLength(wall: { p0: Point2D; p1: Point2D }): number {
+  return Math.hypot(wall.p1.x - wall.p0.x, wall.p1.y - wall.p0.y);
+}
+
+// 洞口归属:优先 host id 匹配,失败时按几何(中点贴近墙轴且投影落在墙段内)
+function attachOpeningToWall(
+  opening: Record<string, unknown>,
+  span: Segment2D,
+  walls: ThreeWall[],
+  wallIndexById: Map<string, number>,
+): ThreeWall | null {
+  const segmentInfo = getRecordList(opening.segmentInfos)[0];
+  const hostId = getString(getArray(segmentInfo?.hosts)[0]) || getString(opening.hostId);
+  const hosted = hostId ? walls[wallIndexById.get(hostId) ?? -1] : undefined;
+
+  if (hosted) {
+    return hosted;
+  }
+
+  const mid = { x: (span.p0.x + span.p1.x) / 2, y: (span.p0.y + span.p1.y) / 2 };
+  let best: ThreeWall | null = null;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const wall of walls) {
+    const { distance, t } = projectToWall(mid, wall);
+    if (
+      distance < wall.thickness / 2 + HOST_MATCH_SLACK_MM &&
+      t > -HOST_MATCH_SLACK_MM &&
+      t < wallLength(wall) + HOST_MATCH_SLACK_MM &&
+      distance < bestDistance
+    ) {
+      bestDistance = distance;
+      best = wall;
+    }
+  }
+  return best;
+}
 
 export function toThreeSceneData(structureSnapshot: StructureSnapshot): ThreeSceneData | null {
   const sourceRooms = getRecordList(structureSnapshot.rooms);
@@ -78,30 +336,44 @@ export function toThreeSceneData(structureSnapshot: StructureSnapshot): ThreeSce
     return null;
   }
 
-  const floors = sourceRooms
-    .map((room, index): ThreeFloor | null => {
-      const points = toRoomPoints(room);
+  const roomShapes: WorldShape[] = [];
+  const acShapes: WorldShape[] = [];
+  const balconyShapes: WorldShape[] = [];
+  const floors: ThreeFloor[] = [];
+  for (const [index, room] of sourceRooms.entries()) {
+    const points = toRoomPoints(room);
 
-      if (points.length < 3) {
-        return null;
-      }
+    if (points.length < 3) {
+      continue;
+    }
 
-      const roomId = getString(room.roomId) || getString(room.id) || `room-${index + 1}`;
-      return {
-        areaText: formatAreaText(
-          getNumber(room.area) ??
-            getNumber(room.areaSquareMeters) ??
-            getNumber(room.area_square_meters),
-        ),
-        id: `${roomId}-floor`,
-        name: getString(room.name) || getString(room.roomName) || "未命名空间",
-        points,
-        roomId,
-      };
-    })
-    .filter((floor): floor is ThreeFloor => floor !== null);
+    const name = roomDisplayName(room);
+    if (isAcRoomName(name)) {
+      acShapes.push(points);
+      continue;
+    }
+    roomShapes.push(points);
+    if (name.includes("阳台")) {
+      balconyShapes.push(points);
+    }
+
+    const roomId = getString(room.roomId) || getString(room.id) || `room-${index + 1}`;
+    floors.push({
+      areaText: formatAreaText(
+        getNumber(room.area) ??
+          getNumber(room.areaSquareMeters) ??
+          getNumber(room.area_square_meters),
+      ),
+      color: toFloorColor(name),
+      id: `${roomId}-floor`,
+      name: name || "未命名空间",
+      points,
+      roomId,
+    });
+  }
 
   const walls: ThreeWall[] = [];
+  const wallIndexById = new Map<string, number>();
   const seenWallLocations = new Set<string>();
   for (const wall of sourceWalls) {
     const location = getRecord(wall.location);
@@ -112,35 +384,92 @@ export function toThreeSceneData(structureSnapshot: StructureSnapshot): ThreeSce
     }
     seenWallLocations.add(locationKey);
 
-    const interval = toInterval(wall);
     const wallId = getString(wall.wallId) || getString(wall.id) || `wall-${walls.length + 1}`;
-    for (const [index, segment] of toSegments(toWallPoints(wall)).entries()) {
+    const thickness = getNumber(wall.thickness) ?? DEFAULT_WALL_THICKNESS_MM;
+    const interval = getRecord(wall.interval);
+    const bottom = Math.max(0, getNumber(interval?.s) ?? 0);
+    const rawTop = getNumber(interval?.e) ?? 0;
+    const top = rawTop > bottom ? rawTop : DEFAULT_WALL_TOP_MM;
+    for (const segment of toSegments(toWallPoints(wall))) {
+      if (isAcEnclosureWall(segment, thickness, roomShapes, acShapes)) {
+        continue;
+      }
+
+      wallIndexById.set(wallId, walls.length);
       walls.push({
-        bottom: interval.bottom,
-        id: `${wallId}-${index}`,
+        bottom,
+        id: `${wallId}-${walls.length}`,
+        openings: [],
         p0: segment.p0,
         p1: segment.p1,
-        top: interval.top,
+        thickness,
+        top,
       });
     }
   }
 
-  const openings: ThreeOpening[] = [];
   for (const opening of sourceOpenings) {
-    const openingId = getString(opening.holeId) || getString(opening.id) ||
-      `opening-${openings.length + 1}`;
-    const kind = getString(opening.type) || getString(opening.tp) || "opening";
-    const interval = toInterval(opening);
-    for (const [index, segment] of toSegments(toOpeningPoints(opening)).entries()) {
-      openings.push({
-        bottom: interval.bottom,
-        id: `${openingId}-${index}`,
-        kind,
-        p0: segment.p0,
-        p1: segment.p1,
-        top: interval.top,
-      });
+    const span = toOpeningSpan(toOpeningPoints(opening));
+
+    if (!span) {
+      continue;
     }
+
+    let kind = toOpeningKind(opening);
+    const thicknessGuess = DEFAULT_WALL_THICKNESS_MM;
+    if (isAcOpeningSpan(span, thicknessGuess, acShapes)) {
+      continue;
+    }
+
+    const wall = attachOpeningToWall(opening, span, walls, wallIndexById);
+
+    if (!wall) {
+      continue;
+    }
+
+    // 普通窗贴着阳台空间的一侧 → 阳台护栏窗(黑框大玻璃 + 密竖梃)
+    if (kind === "window") {
+      const probes = sideProbes(span, wall.thickness / 2 + 150);
+      if (probes && (shapeHit(probes[0], balconyShapes) || shapeHit(probes[1], balconyShapes))) {
+        kind = "balcony";
+      }
+    }
+
+    // 入户门:洞口恰有一侧不属于任何室内空间
+    let exterior = false;
+    if (kind === "door" || kind === "slide") {
+      const probes = sideProbes(span, wall.thickness / 2 + 150);
+      if (probes) {
+        exterior = shapeHit(probes[0], roomShapes) !== shapeHit(probes[1], roomShapes);
+      }
+    }
+
+    const projected = [projectToWall(span.p0, wall).t, projectToWall(span.p1, wall).t];
+    const length = wallLength(wall);
+    const t0 = Math.max(0, Math.min(projected[0], projected[1]));
+    const t1 = Math.min(length, Math.max(projected[0], projected[1]));
+
+    if (t1 - t0 < 100) {
+      continue;
+    }
+
+    const zRange = toOpeningZRange(opening);
+    wall.openings.push({
+      bottom: Math.max(wall.bottom, zRange.bottom),
+      exterior,
+      id: getString(opening.holeId) || getString(opening.id) || `opening-${t0.toFixed(0)}`,
+      kind,
+      outwardSign: kind === "bay"
+        ? bayOutwardSignForWall(wall, (t0 + t1) / 2, roomShapes)
+        : 1,
+      t0,
+      t1,
+      top: Math.min(wall.top, zRange.top),
+    });
+  }
+
+  for (const wall of walls) {
+    wall.openings.sort((left, right) => left.t0 - right.t0);
   }
 
   const elements = sourceElements
@@ -151,15 +480,17 @@ export function toThreeSceneData(structureSnapshot: StructureSnapshot): ThreeSce
         return null;
       }
 
-      const interval = toInterval(element);
+      const interval = getRecord(element.interval);
+      const bottom = Math.max(0, getNumber(interval?.s) ?? 0);
+      const top = Math.max(bottom, getNumber(interval?.e) ?? 0);
       const kind = getString(element.type) || getString(element.elementType) ||
         getString(element.tp) || "element";
       return {
-        bottom: interval.bottom,
+        bottom,
         id: getString(element.elementId) || getString(element.id) || `element-${index + 1}`,
         kind,
         points,
-        top: interval.top,
+        top,
       };
     })
     .filter((element): element is ThreeElement => element !== null);
@@ -168,21 +499,22 @@ export function toThreeSceneData(structureSnapshot: StructureSnapshot): ThreeSce
     bounds: expandBounds(bounds),
     elements,
     floors,
-    openings,
     walls,
   };
 }
+
+// ---------- 几何构建 ----------
+
+export type StructureModel = {
+  geometries: ThreeGeometry[];
+  materials: ThreeMaterial[];
+  modelGroup: ThreeObject;
+};
 
 function getThreeWorldScale(bounds: GeometryBounds): number {
   const width = Math.max(bounds.maxX - bounds.minX, 1);
   const height = Math.max(bounds.maxY - bounds.minY, 1);
   return 5.2 / Math.max(width, height);
-}
-
-function getThreeDefaultTop(bounds: GeometryBounds): number {
-  const width = Math.max(bounds.maxX - bounds.minX, 1);
-  const height = Math.max(bounds.maxY - bounds.minY, 1);
-  return Math.max(width, height) * 0.28;
 }
 
 function toThreePoint(point: Point2D, bounds: GeometryBounds, scale: number): { x: number; z: number } {
@@ -195,28 +527,7 @@ function toThreePoint(point: Point2D, bounds: GeometryBounds, scale: number): { 
   };
 }
 
-function toThreeHeight(value: number, scale: number): number {
-  return Math.max(0, value * scale);
-}
-
-function toThreeElementBox(points: Point2D[], bounds: GeometryBounds, scale: number): GeometryBounds | null {
-  const rawBounds = toBounds(points);
-
-  if (!rawBounds) {
-    return null;
-  }
-
-  const min = toThreePoint({ x: rawBounds.minX, y: rawBounds.minY }, bounds, scale);
-  const max = toThreePoint({ x: rawBounds.maxX, y: rawBounds.maxY }, bounds, scale);
-  return {
-    maxX: Math.max(min.x, max.x),
-    maxY: Math.max(min.z, max.z),
-    minX: Math.min(min.x, max.x),
-    minY: Math.min(min.z, max.z),
-  };
-}
-
-// 构建 3D 结构模型组，并返回其中创建的全部 geometry/material，供调用方在重建或销毁时统一 dispose。
+// 构建 3D 结构模型组,返回创建的全部 geometry/material 供调用方统一 dispose
 export function buildStructureModelGroup(
   THREE: ThreeNamespace,
   sceneData: ThreeSceneData,
@@ -233,56 +544,250 @@ export function buildStructureModelGroup(
   };
 
   const modelGroup = new THREE.Group();
-  const worldScale = getThreeWorldScale(sceneData.bounds);
-  const defaultTop = getThreeDefaultTop(sceneData.bounds);
-  const floorMaterial = trackMaterial(new THREE.MeshLambertMaterial({
-    color: 0xfffbf2,
+  const scale = getThreeWorldScale(sceneData.bounds);
+  const mm = (value: number): number => value * scale;
+
+  // 材质:白墙 + 顶面剖切灰;木色门;深灰窗框;半透明玻璃
+  const wallSide = trackMaterial(new THREE.MeshLambertMaterial({ color: 0xf5f4f0 }));
+  // 顶面剖切灰:不受光,保证与白墙侧面的对比稳定
+  const wallTop = trackMaterial(new THREE.MeshBasicMaterial({ color: 0xd4d6d0 }));
+  const wallFaces = [wallSide, wallSide, wallTop, wallSide, wallSide, wallSide];
+  const doorFrame = trackMaterial(new THREE.MeshLambertMaterial({ color: 0x8a6f4e }));
+  const doorLeaf = trackMaterial(new THREE.MeshLambertMaterial({ color: 0xb08d5e }));
+  // 入户门:深色门扇(参考主流 3D 户型的入户门表达)
+  const exteriorDoorFrame = trackMaterial(new THREE.MeshLambertMaterial({ color: 0x3c3e40 }));
+  const exteriorDoorLeaf = trackMaterial(new THREE.MeshLambertMaterial({ color: 0x54575a }));
+  const windowFrame = trackMaterial(new THREE.MeshLambertMaterial({ color: 0x4a504b }));
+  // 阳台护栏窗:近黑框架,与普通窗区分
+  const balconyFrame = trackMaterial(new THREE.MeshLambertMaterial({ color: 0x2f3335 }));
+  const glass = trackMaterial(new THREE.MeshBasicMaterial({
+    color: 0xaed2e6,
+    opacity: 0.42,
     side: THREE.DoubleSide,
+    transparent: true,
   }));
-  const wallMaterial = trackMaterial(new THREE.MeshLambertMaterial({ color: 0x58605a }));
-  const edgeMaterial = trackMaterial(new THREE.LineBasicMaterial({ color: 0x323833 }));
-  const doorMaterial = trackMaterial(new THREE.MeshLambertMaterial({ color: 0xe6aa58 }));
-  const windowMaterial = trackMaterial(new THREE.MeshLambertMaterial({ color: 0x75bde8 }));
-  const elementMaterial = trackMaterial(new THREE.MeshLambertMaterial({ color: 0x7f8980 }));
-  const beamMaterial = trackMaterial(new THREE.MeshLambertMaterial({ color: 0xd8923f }));
-  const floorHoleMaterial = trackMaterial(new THREE.MeshBasicMaterial({
+  const balconyGlass = trackMaterial(new THREE.MeshBasicMaterial({
+    color: 0xc8dfeb,
+    opacity: 0.28,
+    side: THREE.DoubleSide,
+    transparent: true,
+  }));
+  const elementSolid = trackMaterial(new THREE.MeshLambertMaterial({ color: 0x9ba09a }));
+  const beam = trackMaterial(new THREE.MeshLambertMaterial({ color: 0xd8c3a4 }));
+  const floorHole = trackMaterial(new THREE.MeshBasicMaterial({
     color: 0xffffff,
     opacity: 0.54,
     transparent: true,
   }));
-
-  const addEdges = (geometry: ThreeGeometry, target: ThreeObject) => {
-    const edges = new THREE.LineSegments(
-      trackGeometry(new THREE.EdgesGeometry(geometry)),
-      edgeMaterial,
-    );
-    edges.position.set(target.position.x, target.position.y, target.position.z);
-    edges.rotation.set(target.rotation.x, target.rotation.y, target.rotation.z);
-    modelGroup.add(edges);
+  const floorMaterialByColor = new Map<number, ThreeMaterial>();
+  const floorMaterial = (color: number): ThreeMaterial => {
+    let material = floorMaterialByColor.get(color);
+    if (!material) {
+      material = trackMaterial(new THREE.MeshBasicMaterial({
+        color,
+        side: THREE.DoubleSide,
+      }));
+      floorMaterialByColor.set(color, material);
+    }
+    return material;
   };
 
-  const addSegmentBox = (
-    segment: ThreeWall,
-    material: ThreeMaterial,
-    thickness: number,
-    fallbackTop: number,
-  ) => {
-    const start = toThreePoint(segment.p0, sceneData.bounds, worldScale);
-    const end = toThreePoint(segment.p1, sceneData.bounds, worldScale);
+  // 沿墙轴放置盒子:t 为沿轴中心(mm)、offset 为法向偏移(mm)
+  type WallFrame = {
+    axisX: number;
+    axisZ: number;
+    origin: { x: number; z: number };
+    perpX: number;
+    perpZ: number;
+  };
+  const toWallFrame = (wall: ThreeWall): WallFrame | null => {
+    const start = toThreePoint(wall.p0, sceneData.bounds, scale);
+    const end = toThreePoint(wall.p1, sceneData.bounds, scale);
     const deltaX = end.x - start.x;
     const deltaZ = end.z - start.z;
-    const length = Math.max(Math.sqrt(deltaX * deltaX + deltaZ * deltaZ), 0.02);
-    const rawTop = segment.top > segment.bottom ? segment.top : fallbackTop;
-    const bottom = toThreeHeight(segment.bottom, worldScale);
-    const height = Math.max(toThreeHeight(rawTop - segment.bottom, worldScale), 0.08);
-    const geometry = trackGeometry(new THREE.BoxGeometry(length, height, thickness));
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.set((start.x + end.x) / 2, bottom + height / 2, (start.z + end.z) / 2);
-    mesh.rotation.set(0, -Math.atan2(deltaZ, deltaX), 0);
-    modelGroup.add(mesh);
-    addEdges(geometry, mesh);
+    const length = Math.sqrt(deltaX * deltaX + deltaZ * deltaZ);
+
+    if (length < 0.001) {
+      return null;
+    }
+
+    return {
+      axisX: deltaX / length,
+      axisZ: deltaZ / length,
+      origin: start,
+      perpX: -deltaZ / length,
+      perpZ: deltaX / length,
+    };
   };
 
+  const addWallBox = (
+    frame: WallFrame,
+    material: ThreeMaterial | ThreeMaterial[],
+    tCenter: number,
+    length: number,
+    zBottom: number,
+    zTop: number,
+    thickness: number,
+    offset = 0,
+  ) => {
+    if (length < MIN_WALL_CHUNK_MM || zTop - zBottom < MIN_WALL_CHUNK_MM) {
+      return;
+    }
+
+    const geometry = trackGeometry(
+      new THREE.BoxGeometry(mm(length), mm(zTop - zBottom), mm(thickness)),
+    );
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(
+      frame.origin.x + frame.axisX * mm(tCenter) + frame.perpX * mm(offset),
+      mm(zBottom + (zTop - zBottom) / 2),
+      frame.origin.z + frame.axisZ * mm(tCenter) + frame.perpZ * mm(offset),
+    );
+    mesh.rotation.set(0, -Math.atan2(frame.axisZ, frame.axisX), 0);
+    modelGroup.add(mesh);
+  };
+
+  // 门:门框三边 + 居中门扇(入户门用深色)
+  const addDoorFill = (frame: WallFrame, wall: ThreeWall, hole: ThreeWallOpening) => {
+    const width = hole.t1 - hole.t0;
+    const center = (hole.t0 + hole.t1) / 2;
+    const jamb = 55;
+    const frameDepth = Math.min(wall.thickness, 200);
+    const frameMaterial = hole.exterior ? exteriorDoorFrame : doorFrame;
+    const leafMaterial = hole.exterior ? exteriorDoorLeaf : doorLeaf;
+    addWallBox(frame, frameMaterial, hole.t0 + jamb / 2, jamb, hole.bottom, hole.top, frameDepth);
+    addWallBox(frame, frameMaterial, hole.t1 - jamb / 2, jamb, hole.bottom, hole.top, frameDepth);
+    addWallBox(frame, frameMaterial, center, width, hole.top - jamb, hole.top, frameDepth);
+    addWallBox(
+      frame,
+      leafMaterial,
+      center,
+      width - jamb * 2,
+      hole.bottom,
+      hole.top - jamb,
+      45,
+    );
+  };
+
+  // 推拉门(阳台玻璃移门):每扇近黑边框 + 大面玻璃,两扇前后错位、各占一半略带搭接
+  const addSlideFill = (frame: WallFrame, wall: ThreeWall, hole: ThreeWallOpening) => {
+    const width = hole.t1 - hole.t0;
+    const leaf = width * 0.54;
+    const bar = 50;
+    const addLeaf = (tCenter: number, offset: number) => {
+      const left = tCenter - leaf / 2;
+      const right = tCenter + leaf / 2;
+      addWallBox(frame, balconyFrame, tCenter, leaf, hole.bottom, hole.bottom + bar, 40, offset);
+      addWallBox(frame, balconyFrame, tCenter, leaf, hole.top - bar, hole.top, 40, offset);
+      addWallBox(frame, balconyFrame, left + bar / 2, bar, hole.bottom, hole.top, 40, offset);
+      addWallBox(frame, balconyFrame, right - bar / 2, bar, hole.bottom, hole.top, 40, offset);
+      addWallBox(
+        frame,
+        balconyGlass,
+        tCenter,
+        leaf - bar * 2,
+        hole.bottom + bar,
+        hole.top - bar,
+        14,
+        offset,
+      );
+    };
+    addLeaf(hole.t0 + leaf / 2, 40);
+    addLeaf(hole.t1 - leaf / 2, -40);
+  };
+
+  // 阳台护栏窗:近黑框 + 密集竖梃 + 通透玻璃(参考图的阳台格栅观感)
+  const addBalconyFill = (frame: WallFrame, wall: ThreeWall, hole: ThreeWallOpening) => {
+    const width = hole.t1 - hole.t0;
+    const center = (hole.t0 + hole.t1) / 2;
+    const bar = 55;
+    const frameDepth = Math.min(wall.thickness * 0.7, 140);
+    addWallBox(frame, balconyFrame, center, width, hole.bottom, hole.bottom + bar, frameDepth);
+    addWallBox(frame, balconyFrame, center, width, hole.top - bar, hole.top, frameDepth);
+    addWallBox(frame, balconyFrame, hole.t0 + bar / 2, bar, hole.bottom, hole.top, frameDepth);
+    addWallBox(frame, balconyFrame, hole.t1 - bar / 2, bar, hole.bottom, hole.top, frameDepth);
+    // 竖梃:约每 550mm 一根
+    const bays = Math.max(1, Math.round(width / 550));
+    for (let index = 1; index < bays; index += 1) {
+      addWallBox(
+        frame,
+        balconyFrame,
+        hole.t0 + (width * index) / bays,
+        40,
+        hole.bottom,
+        hole.top,
+        frameDepth,
+      );
+    }
+    addWallBox(frame, balconyGlass, center, width - bar * 2, hole.bottom + bar, hole.top - bar, 14);
+  };
+
+  // 窗:四边框 + 玻璃;宽窗加一根中梃
+  const addWindowFill = (frame: WallFrame, wall: ThreeWall, hole: ThreeWallOpening) => {
+    const width = hole.t1 - hole.t0;
+    const center = (hole.t0 + hole.t1) / 2;
+    const bar = 50;
+    const frameDepth = Math.min(wall.thickness * 0.7, 160);
+    addWallBox(frame, windowFrame, hole.t0 + bar / 2, bar, hole.bottom, hole.top, frameDepth);
+    addWallBox(frame, windowFrame, hole.t1 - bar / 2, bar, hole.bottom, hole.top, frameDepth);
+    addWallBox(frame, windowFrame, center, width, hole.bottom, hole.bottom + bar, frameDepth);
+    addWallBox(frame, windowFrame, center, width, hole.top - bar, hole.top, frameDepth);
+    if (width > 1400) {
+      addWallBox(frame, windowFrame, center, bar, hole.bottom, hole.top, frameDepth);
+    }
+    addWallBox(frame, glass, center, width - bar * 2, hole.bottom + bar, hole.top - bar, 18);
+  };
+
+  // 飘窗:实心窗台凸台(顶面即台面)+ 外缘窗框与玻璃
+  const addBayFill = (frame: WallFrame, wall: ThreeWall, hole: ThreeWallOpening) => {
+    const width = hole.t1 - hole.t0;
+    const center = (hole.t0 + hole.t1) / 2;
+    // 世界左法线与 three 左法线因 y 轴翻转互为相反,使用时取反
+    const sign = -hole.outwardSign;
+    const depth = BAY_DEPTH_MM;
+    const sillTop = Math.max(hole.bottom, BAY_SILL_TOP_MM);
+    const half = wall.thickness / 2;
+    const bar = 50;
+    const outerOffset = sign * (half + depth - 40);
+
+    // 实心台体:从墙外皮凸出,顶面(剖切灰)即窗台面
+    addWallBox(frame, wallFaces, center, width, 0, sillTop, depth, sign * (half + depth / 2));
+    // 外缘窗:上下框 + 左右框 + 玻璃
+    addWallBox(frame, balconyFrame, center, width, sillTop, sillTop + bar, 60, outerOffset);
+    addWallBox(frame, balconyFrame, center, width, hole.top - bar, hole.top, 60, outerOffset);
+    addWallBox(
+      frame,
+      balconyFrame,
+      hole.t0 + bar / 2,
+      bar,
+      sillTop,
+      hole.top,
+      60,
+      outerOffset,
+    );
+    addWallBox(
+      frame,
+      balconyFrame,
+      hole.t1 - bar / 2,
+      bar,
+      sillTop,
+      hole.top,
+      60,
+      outerOffset,
+    );
+    addWallBox(
+      frame,
+      glass,
+      center,
+      width - bar * 2,
+      sillTop + bar,
+      hole.top - bar,
+      16,
+      outerOffset,
+    );
+  };
+
+  // 地板
   for (const floor of sceneData.floors) {
     const firstPoint = floor.points[0];
 
@@ -290,61 +795,115 @@ export function buildStructureModelGroup(
       continue;
     }
 
-    const firstWorldPoint = toThreePoint(firstPoint, sceneData.bounds, worldScale);
+    // ShapeGeometry 画在 XY 平面,绕 X 轴 -90° 后 shape 的 y 会映射到 -z,
+    // 这里预先取反,使地板与墙体(toThreePoint)朝向一致
+    const firstWorldPoint = toThreePoint(firstPoint, sceneData.bounds, scale);
     const shape = new THREE.Shape();
-    shape.moveTo(firstWorldPoint.x, firstWorldPoint.z);
+    shape.moveTo(firstWorldPoint.x, -firstWorldPoint.z);
     for (const point of floor.points.slice(1)) {
-      const worldPoint = toThreePoint(point, sceneData.bounds, worldScale);
-      shape.lineTo(worldPoint.x, worldPoint.z);
+      const worldPoint = toThreePoint(point, sceneData.bounds, scale);
+      shape.lineTo(worldPoint.x, -worldPoint.z);
     }
-    shape.lineTo(firstWorldPoint.x, firstWorldPoint.z);
+    shape.lineTo(firstWorldPoint.x, -firstWorldPoint.z);
 
     const geometry = trackGeometry(new THREE.ShapeGeometry(shape));
-    const floorMesh = new THREE.Mesh(geometry, floorMaterial);
+    const floorMesh = new THREE.Mesh(geometry, floorMaterial(floor.color));
     floorMesh.rotation.set(-Math.PI / 2, 0, 0);
     floorMesh.position.set(0, THREE_FLOOR_THICKNESS, 0);
     floorMesh.userData = { roomId: floor.roomId };
     modelGroup.add(floorMesh);
   }
 
+  // 墙体:按洞口切分为实体段 + 洞上过梁 + 窗下矮墙,洞内按类型放构件
   for (const wall of sceneData.walls) {
-    addSegmentBox(wall, wallMaterial, THREE_WALL_THICKNESS, defaultTop);
-  }
+    const frame = toWallFrame(wall);
 
-  for (const opening of sceneData.openings) {
-    addSegmentBox(
-      opening,
-      opening.kind === "window" ? windowMaterial : doorMaterial,
-      THREE_WALL_THICKNESS * 1.4,
-      defaultTop * 0.78,
-    );
-  }
-
-  for (const element of sceneData.elements) {
-    const box = toThreeElementBox(element.points, sceneData.bounds, worldScale);
-
-    if (!box) {
+    if (!frame) {
       continue;
     }
 
-    const width = Math.max(box.maxX - box.minX, 0.06);
-    const depth = Math.max(box.maxY - box.minY, 0.06);
+    const length = wallLength(wall);
+    const extend = wall.thickness / 2; // 端头延伸半厚,转角咬合
+    let cursor = -extend;
+    for (const hole of wall.openings) {
+      addWallBox(
+        frame,
+        wallFaces,
+        (cursor + hole.t0) / 2,
+        hole.t0 - cursor,
+        wall.bottom,
+        wall.top,
+        wall.thickness,
+      );
+      const holeCenter = (hole.t0 + hole.t1) / 2;
+      const holeWidth = hole.t1 - hole.t0;
+      // 洞上过梁与窗下矮墙
+      addWallBox(frame, wallFaces, holeCenter, holeWidth, hole.top, wall.top, wall.thickness);
+      if (hole.kind !== "bay" && hole.bottom > wall.bottom) {
+        addWallBox(
+          frame,
+          wallFaces,
+          holeCenter,
+          holeWidth,
+          wall.bottom,
+          hole.bottom,
+          wall.thickness,
+        );
+      }
+
+      if (hole.kind === "door") {
+        addDoorFill(frame, wall, hole);
+      } else if (hole.kind === "slide") {
+        addSlideFill(frame, wall, hole);
+      } else if (hole.kind === "window") {
+        addWindowFill(frame, wall, hole);
+      } else if (hole.kind === "balcony") {
+        addBalconyFill(frame, wall, hole);
+      } else if (hole.kind === "bay") {
+        addBayFill(frame, wall, hole);
+      }
+      cursor = hole.t1;
+    }
+    addWallBox(
+      frame,
+      wallFaces,
+      (cursor + length + extend) / 2,
+      length + extend - cursor,
+      wall.bottom,
+      wall.top,
+      wall.thickness,
+    );
+  }
+
+  // 结构件(梁/柱/烟道/楼板洞)
+  for (const element of sceneData.elements) {
+    const rawBounds = toBounds(element.points);
+
+    if (!rawBounds) {
+      continue;
+    }
+
+    const min = toThreePoint({ x: rawBounds.minX, y: rawBounds.minY }, sceneData.bounds, scale);
+    const max = toThreePoint({ x: rawBounds.maxX, y: rawBounds.maxY }, sceneData.bounds, scale);
+    const width = Math.max(Math.abs(max.x - min.x), 0.06);
+    const depth = Math.max(Math.abs(max.z - min.z), 0.06);
     const isFloorHole = element.kind === "floorHole";
-    const rawTop = element.top > element.bottom ? element.top : defaultTop;
-    const height = isFloorHole
-      ? THREE_FLOOR_THICKNESS
-      : Math.max(toThreeHeight(rawTop - element.bottom, worldScale), 0.12);
+    const rawTop = element.top > element.bottom ? element.top : DEFAULT_WALL_TOP_MM;
+    const height = isFloorHole ? THREE_FLOOR_THICKNESS : Math.max(mm(rawTop - element.bottom), 0.12);
     const geometry = trackGeometry(new THREE.BoxGeometry(width, height, depth));
     const material = isFloorHole
-      ? floorHoleMaterial
+      ? floorHole
       : element.kind === "beam"
-        ? beamMaterial
-        : elementMaterial;
+        ? beam
+        : elementSolid;
     const mesh = new THREE.Mesh(geometry, material);
-    const bottom = isFloorHole ? THREE_FLOOR_THICKNESS * 1.6 : toThreeHeight(element.bottom, worldScale);
-    mesh.position.set((box.minX + box.maxX) / 2, bottom + height / 2, (box.minY + box.maxY) / 2);
+    const bottom = isFloorHole ? THREE_FLOOR_THICKNESS * 1.6 : mm(element.bottom);
+    mesh.position.set(
+      (min.x + max.x) / 2,
+      bottom + height / 2,
+      (min.z + max.z) / 2,
+    );
     modelGroup.add(mesh);
-    addEdges(geometry, mesh);
   }
 
   return { geometries, materials, modelGroup };

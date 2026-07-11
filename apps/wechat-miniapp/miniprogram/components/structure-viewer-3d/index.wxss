@@ -2,12 +2,13 @@
   display: block;
 }
 
+/* 铺满可用区域(顶部悬浮工具与底部操作栏之外),网格背景由页面提供 */
 .structure-stage {
   position: relative;
-  width: 704rpx;
-  max-width: calc(100vw - 44rpx);
-  height: 880rpx;
-  margin: 150rpx auto 0;
+  width: 100%;
+  height: calc(100vh - 560rpx);
+  min-height: 760rpx;
+  margin: 96rpx auto 0;
   overflow: hidden;
   padding: 0;
 }

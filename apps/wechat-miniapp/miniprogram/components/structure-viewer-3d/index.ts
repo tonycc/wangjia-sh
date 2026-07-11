@@ -199,26 +199,39 @@ Component({
 
             const three = createScopedThreejs(canvas);
             const scene = new three.Scene();
+            // 视锥按画布实际宽高比适配(contain):模型完整居中且不变形,
+            // 任意画布尺寸下都自动利用可用区域
+            const aspect = canvasWidth / canvasHeight;
+            const baseAspect = THREE_CAMERA_WIDTH / THREE_CAMERA_HEIGHT;
+            const halfWidth =
+              (aspect < baseAspect ? THREE_CAMERA_WIDTH : THREE_CAMERA_HEIGHT * aspect) / 2;
+            const halfHeight = halfWidth / aspect;
             const camera = new three.OrthographicCamera(
-              -THREE_CAMERA_WIDTH / 2,
-              THREE_CAMERA_WIDTH / 2,
-              THREE_CAMERA_HEIGHT / 2,
-              -THREE_CAMERA_HEIGHT / 2,
+              -halfWidth,
+              halfWidth,
+              halfHeight,
+              -halfHeight,
               0.1,
               100,
             );
-            camera.position.set(4.8, 4.2, 5.6);
-            camera.lookAt(0, 0, 0);
+            // 较陡俯角:能看进室内地板,与主流 3D 户型视角一致;
+            // 视点抬至模型体量中心(约半墙高),使模型在画面中垂直居中
+            camera.position.set(4.0, 9.15, 4.7);
+            camera.lookAt(0, 0.55, 0);
 
             const renderer = new three.WebGLRenderer({ alpha: true, antialias: true, canvas });
             renderer.setPixelRatio(pixelRatio);
             renderer.setSize(canvasWidth, canvasHeight);
             renderer.setClearColor(0xf7f8fa, 0);
 
-            scene.add(new three.AmbientLight(0xffffff, 0.76));
-            const light = new three.DirectionalLight(0xffffff, 0.9);
-            light.position.set(3.8, 7.4, 4.6);
-            scene.add(light);
+            // 白墙材质:环境光为主 + 主光/补光双向,避免暗面死灰
+            scene.add(new three.AmbientLight(0xffffff, 0.82));
+            const keyLight = new three.DirectionalLight(0xffffff, 0.45);
+            keyLight.position.set(4.5, 9, 5.5);
+            scene.add(keyLight);
+            const fillLight = new three.DirectionalLight(0xffffff, 0.22);
+            fillLight.position.set(-4, 6, -4.5);
+            scene.add(fillLight);
 
             state.runtime = {
               camera,
