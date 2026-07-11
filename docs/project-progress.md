@@ -1,6 +1,6 @@
 # 项目进度
 
-> 更新日期：2026-06-19。本文档以代码仓库当前 `main` 实际落地为准；实施计划文档中的勾选状态可能滞后，不作为进度依据。
+> 更新日期：2026-07-11。本文档以代码仓库当前 `main` 实际落地为准；实施计划文档中的勾选状态可能滞后，不作为进度依据。
 
 ## 当前口径
 
@@ -22,11 +22,12 @@
 - **Phase 1 物料域**：物料品牌/分类/产品/SKU/价目表 模型与接口，管理端物料供应 UI。
 - **Phase 2 报价域**：报价骨架、SU（标准单元）接入、报价 BOM 编辑 UI、物料映射与报价导出（Excel/PDF，经 `quote.export` Celery 任务异步生成并上传对象存储）。
 
-### AI 渲染增强
+### AI 渲染增强（自研 L1→L4 路线，2026-07 spec 主线收官）
 
-- AI 渲染 mock 流（Phase A）与几何忠实渲染（Phase B）：透视、control map、房间维度提示词。
-- 彩平图（户型布局）预览：后端着色服务、布局确认页、小程序 `floorplan-confirm` 接入；场景房间 ID 关联。
-- 家具方案一致性：单一确定性、landmark 锚定的家具方案文本注入到彩平图与渲染两套提示词，使两视图一致（方案一）。
+- **忠实度阶梯 L1→L4 自研渲染**（[优化 spec](superpowers/specs/2026-07-04-ai-render-optimization-plan.md)）：控制信号完全体（语义/solid 控制图，阶段一 OPT1-1~14）、几何家具布局引擎（阶段二 OPT2-1~3）、内容级质检（阶段三 OPT3-1/2/5：空白/纯色图检测、场景重试上限 + 结构化失败归因 `failure_code`/`failure_origin`、P2 清理）、**L4 硬约束双模型串联**（LiblibAI ultra 控制图 A → 百炼 wan2.7 img2img 精修 B，阶段四 OPT4）。控制图存腾讯云 COS（公网预签名供云端 A fetch）。
+- **布局交互化**（阶段五 LI-1~4）：几何布局图（纯 Python 确定性绘制 + 本地家具图标，**替代已退役的 AI 彩平图**）、布局读取 / 覆盖持久化（钉住重排 + 结构化校验）、小程序拖拽调整、渲染链路消费用户布局（wireframe 家具体块钳位 + 双模型精修）。
+- **逐空间渲染**：布局确认页进效果页，用户点选空间逐个渲染（每 job 单场景，`structure_room_ids` 过滤），页内轮询展示。
+- 未做：阶段二后半 OPT2-4/6/7/8 被 L4 取代、OPT2-5 扇出被逐空间渲染替代、阶段三 OPT3-3/4 在 backlog。
 
 ### 管理端与运行时配置
 
@@ -53,11 +54,11 @@
 
 ## 最近验证
 
-2026-06-19 在 `main` 实跑（部分）：
+2026-07-11 在 `main`：
 
-- `uv run pytest -q`（apps/api）：**737 passed**
-- `npm run typecheck:admin`：通过
-- `npm run check:openapi-drift`：通过
+- `uv run pytest -q`（apps/api）：**994 passed**
+- 逐空间渲染真机端到端跑通（选空间 → 渲染 → 控制图存 COS → LiblibAI+双模型出图）；L4 黑框泄漏（wireframe 线框残留）已由 refine prompt 修复，客餐厅真机验证黑框消除
+- `npm run typecheck`（wechat/admin）、`validate:ui`、`validate:project`、`check:openapi-drift`：通过
 
 完整发布前验证的标准命令集另见 [本地开发 runbook](runbooks/local-development.md) 与 [MVP 验收指南](runbooks/mvp-acceptance-guide.md)，至少包括 `ruff check`、`validate:ui`、`lint:admin`、`build`、`typecheck:wechat`、`lint:wechat`、`scripts/start-local.sh --check`、`git diff --check`。
 
@@ -67,3 +68,4 @@
 2. 补齐 Dashboard `daily_trend` 后端数据并打通趋势图。
 3. 准备生产环境密钥、对象存储、Redis、Celery worker 和管理端账号配置。
 4. 按发布清单执行小程序真机验收、管理端验收和生产发布前检查。
+5. 渲染收尾：LI 闭环真机验证（拖拽调整 → 出图跟随）、渲染质量优化（主卧语义类型、家具丰富度）。

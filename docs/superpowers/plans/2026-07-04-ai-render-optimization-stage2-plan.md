@@ -43,7 +43,7 @@
 
 ### OPT2-5 场景级任务扇出（F4）
 
-- 状态: 未开始
+- 状态: ⛔ 不做——被**逐空间渲染**产品方案替代（2026-07-11）。用户选择"效果页选空间逐个渲染"：每次渲染就是含 1 个场景的 job（`CreateRenderJobRequest.structure_room_ids` 过滤），天然不串行卡、不动 Celery/pipeline，无需 chord 扇出 + 供应商护栏这套架构。见 memory [[per-space-render-l4-gotchas]]。下方原扇出设计保留备查。
 - 目标：`process_render_job` 拆为编排任务 + per-scene 渲染任务（chord 汇总）；job 心跳随场景任务完成更新（承接 OPT1-6 语义）；per-job 锁上移到编排层（承接 OPT1-5）；扇出后重复投递发生在 scene 层、job 锁保护不到——scene 任务以条件更新 `PENDING → RENDERING` 原子抢占并沿用 OPT1-5 的 lease 语义（claimed_at/lease_expires_at/claim_token/heartbeat_at——长 AI 调用期间心跳续租，防 watchdog 误重置引发重复付费），抢占失败直接退出、不调模型不写资产；watchdog 以租期与心跳共同判定，把超租期 RENDERING 场景重置回 PENDING 并补投，写资产/置终态校验 claim token（与 chord 对账合并为一个巡检任务）；供应商护栏（三轮修订）：per-provider/模型配置并发上限（Redis 信号量或专用队列并发数）、429/5xx 指数退避 + jitter（错误码落 RenderAttempt）、连续失败熔断，上限与阈值走 runtime_config——扇出后场景并发直打供应商，无护栏则 P95 与成本不可控；`acks_late` 取值与 lease 恢复策略一并定案——崩溃恢复靠 lease，不再单靠 job 过期；明确 chord 失败语义：result backend 配置、汇总超时、回调丢失兜底（编排侧对账任务收敛终态）、部分失败恢复；场景失败隔离与重试语义保持不变；提速目标为可测形式（2026-07-05 修订）——约定 worker 并发（≥ 场景数）与供应商并发额度内，整户时长趋近单场景时长。
 - 涉及：`workers/tasks.py`、`domains/rendering/pipeline.py`（拆分）、`workers/celery_app.py`、`core/runtime_config.py`（供应商并发/退避/熔断配置）、集成测试。
 
