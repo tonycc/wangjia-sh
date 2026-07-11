@@ -9,6 +9,7 @@ from app.db import models as db_models
 from app.domains.floorplans.schemas import FloorPlanCommunitySearchResult
 from app.integrations.kujiale.schemas import (
     KujialeFloorPlan,
+    KujialeFloorPlanDetail,
     KujialeStructureMesh,
 )
 
@@ -105,6 +106,27 @@ class KujialeCache:
             )
             for r in rows
         ]
+
+    def get_floorplan_by_plan_id(self, plan_id: str) -> KujialeFloorPlanDetail | None:
+        """OPT3-5 #12:按 plan_id 命中已缓存的户型摘要,免重复打 Kujiale API。"""
+        row = self._db.scalar(
+            select(db_models.KujialeFloorplan).where(
+                db_models.KujialeFloorplan.plan_id == plan_id
+            )
+        )
+        if row is None:
+            return None
+        return KujialeFloorPlanDetail(
+            plan_id=row.plan_id,
+            city=row.city or "",
+            community_name=row.community.name if row.community else "",
+            name=row.name,
+            area_square_meters=float(row.area_square_meters),
+            room_summary=row.room_summary,
+            thumbnail_url=row.thumbnail_url,
+            community_id=row.community_id,
+            province=row.province,
+        )
 
     def save_floorplans(self, floorplans: list[KujialeFloorPlan]) -> None:
         for fp in floorplans:

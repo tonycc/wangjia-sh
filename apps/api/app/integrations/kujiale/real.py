@@ -6,6 +6,7 @@ import time
 
 import httpx
 
+from app.core.logging import log_event
 from app.domains.floorplans.schemas import (
     FloorPlanAreaCatalog,
     FloorPlanCity,
@@ -180,7 +181,8 @@ class RealKujialeAdapter:
                 community_id=cached.community_id,
                 province=cached.province,
             )
-        # Not cached: search the API by plan_id as keyword to populate the cache.
+        # #12(OPT3-5)最后手段:进程内缓存未命中 → plan_id 当 keyword 搜 API 兜底填缓存(留痕)
+        log_event("kujiale.get_floorplan.keyword_fallback", plan_id=plan_id)
         self.search_floorplans(keyword=plan_id)
         cached = self._plan_cache.get(plan_id)
         if cached:

@@ -41,6 +41,20 @@ def test_search_floorplans_maps_mock_plans_to_api_schema(db_session: Session) ->
     assert results[0].room_summary == "3室2厅1卫"
 
 
+def test_cache_get_floorplan_by_plan_id_after_search(db_session: Session) -> None:
+    # OPT3-5 #12:搜索已把结果写进缓存,再按 plan_id 命中,免重复打 API
+    service = FloorPlanService(
+        db_session=db_session, adapter=MockKujialeAdapter(), cache=KujialeCache(db_session)
+    )
+    service.search_floorplans(city="深圳", community="阳光花园", keyword=None)
+
+    cached = service.cache.get_floorplan_by_plan_id("kjl-sz-sunshine-a2")
+    assert cached is not None
+    assert isinstance(cached, KujialeFloorPlanDetail)
+    assert cached.plan_id == "kjl-sz-sunshine-a2"
+    assert service.cache.get_floorplan_by_plan_id("does-not-exist") is None
+
+
 def test_create_snapshots_persists_floorplan_and_structure(
     db_session: Session,
 ) -> None:

@@ -30,7 +30,7 @@
 
 ### OPT3-5 P2 健壮性清理（问题 #11、#12）
 
-- 状态: 未开始
+- 状态: ✅ 已完成（2026-07-11）——#11 `_store_render_result` 缺 `image_bytes` 显式 `AiRenderError`(不再 `image_url.encode()` 兜底写坏存储),调用点加 `except AiRenderError` 优雅失败(provider 归因);#12 `KujialeCache.get_floorplan_by_plan_id` + `_resolve_floorplan` 先查缓存免重复打 API,`get_floorplan` 的 plan_id-as-keyword 兜底加 `keyword_fallback` 日志;新测试。全量 994 绿。
 - 目标：(#11) `_store_render_result` 不再以 `image_url.encode()` 兜底写存储——`image_bytes` 缺失时显式失败（AiRenderResult 语义收紧）。定级说明（2026-07-05）：评审曾建议提前至阶段一；核查现有两个生产适配器（openai/ali）均保证返回非空 `image_bytes`，该兜底当前不可达，属契约隐患而非在发损坏，维持阶段三收编；(#12) `_resolve_floorplan` 先查 `KujialeCache`（DB 已存搜索结果）再打 API，`get_floorplan` 的 plan_id-as-keyword 兜底降级为最后手段并加日志。
 - 涉及：`domains/rendering/pipeline.py`、`domains/floorplans/service.py`、`integrations/kujiale/real.py`、`integrations/kujiale/cache.py`（如需补查询方法）、测试。
 

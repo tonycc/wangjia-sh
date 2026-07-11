@@ -187,6 +187,10 @@ class FloorPlanService:
     def _resolve_floorplan(
         self, plan_id: str, plan_metadata: CreateSnapshotRequest | None
     ) -> KujialeFloorPlanDetail:
+        # #12(OPT3-5):先查本地缓存(已存搜索结果),命中免重复打 Kujiale API
+        cached = self.cache.get_floorplan_by_plan_id(plan_id)
+        if cached is not None:
+            return cached
         try:
             return self.adapter.get_floorplan(plan_id)
         except (KeyError, Exception) as error:

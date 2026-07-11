@@ -306,6 +306,15 @@ class RenderPipeline:
                 self._check_render_result(scene.id, final)
                 image_url = self._store_render_result(job.id, scene.id, attempt_no, final)
                 self._check_asset(scene.id, image_url, final)
+            except AiRenderError as error:
+                # #11(OPT3-5):结果缺字节等 → 供应商归因、场景优雅失败(不崩溃、不写坏存储)
+                self._finalize_attempt(attempt, "FAILED", error_code=error.__class__.__name__)
+                self._finalize_scene_failed(
+                    scene, token, str(error),
+                    failure_code=error.__class__.__name__, failure_origin="provider",
+                )
+                self._notify_scene_progress()
+                continue
             except QualityCheckError as error:
                 # 质检拒绝:图可能已上传(store 在 _check_asset 之前)——落 rejected 候选资产,
                 # 而非留孤儿存储对象(S10)。_check_render_result 阶段失败则 image_url 仍为 None。
@@ -750,10 +759,13 @@ class RenderPipeline:
     ) -> str:
         if self.storage is None:
             return result.image_url
+        # #11(OPT3-5):缺字节显式失败,不再把 image_url 文本当图片写坏存储(收紧 AiRenderResult 语义)
+        if not result.image_bytes:
+            raise AiRenderError("render result has no image bytes to store")
         return self.storage.put_bytes(
             self._asset_path(job_id, scene_id, attempt_no, result, suffix),
             result.mime_type,
-            result.image_bytes or result.image_url.encode("utf-8"),
+            result.image_bytes,
         ).url
 
     def _check_render_result(self, scene_id: str, result: AiRenderResult) -> None:
