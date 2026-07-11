@@ -188,9 +188,10 @@ function getThreeDefaultTop(bounds: GeometryBounds): number {
 function toThreePoint(point: Point2D, bounds: GeometryBounds, scale: number): { x: number; z: number } {
   const centerX = (bounds.minX + bounds.maxX) / 2;
   const centerY = (bounds.minY + bounds.maxY) / 2;
+  // 世界 y 向北、three.js z 朝向相机:取反使俯视朝向与 2D 户型图(北朝上)一致
   return {
     x: (point.x - centerX) * scale,
-    z: (point.y - centerY) * scale,
+    z: (centerY - point.y) * scale,
   };
 }
 

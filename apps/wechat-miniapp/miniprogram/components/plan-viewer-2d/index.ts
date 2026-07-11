@@ -1,4 +1,4 @@
-import type { ConfirmRoom, PlanElement, PlanLine } from "../../lib/floorplan/plan-view";
+import type { ConfirmRoom, PlanElement, PlanLine, PlanOpening } from "../../lib/floorplan/plan-view";
 import {
   clampCanvasScale,
   normalizeCanvasRotation,
@@ -37,7 +37,7 @@ Component({
   properties: {
     openingSegments: {
       type: Array,
-      value: [] as PlanLine[],
+      value: [] as PlanOpening[],
     },
     rooms: {
       type: Array,

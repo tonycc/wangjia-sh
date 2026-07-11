@@ -81,7 +81,8 @@ export function stageTransform(
   };
 }
 
-// 世界坐标 → stage rpx(等比 + 居中)
+// 世界坐标 → stage rpx(等比 + 居中)。世界 y 向北、屏幕 y 向下,翻转 y 使北朝上,
+// 与户型确认页 2D 图和酷家乐官方缩略图朝向一致
 export function mapPointToStage(
   point: Point2D,
   bounds: GeometryBounds,
@@ -91,11 +92,11 @@ export function mapPointToStage(
   const t = stageTransform(bounds, stageW, stageH);
   return {
     x: t.offsetX + (point.x - bounds.minX) * t.scale,
-    y: t.offsetY + (point.y - bounds.minY) * t.scale,
+    y: t.offsetY + (bounds.maxY - point.y) * t.scale,
   };
 }
 
-// stage rpx → 世界坐标(拖拽落点反算)
+// stage rpx → 世界坐标(拖拽落点反算,与 mapPointToStage 互逆)
 export function unmapStagePoint(
   stageX: number,
   stageY: number,
@@ -106,7 +107,7 @@ export function unmapStagePoint(
   const t = stageTransform(bounds, stageW, stageH);
   return {
     x: bounds.minX + (stageX - t.offsetX) / t.scale,
-    y: bounds.minY + (stageY - t.offsetY) / t.scale,
+    y: bounds.maxY - (stageY - t.offsetY) / t.scale,
   };
 }
 
@@ -319,8 +320,9 @@ export interface FurnitureRender {
   invalid: boolean;
 }
 
-// 家具 → 图标渲染数据。图标正面朝下(+y);朝向法向 orientation(screen y 向下)对应
-// rotate(orientation-90)。缺图标(icon="")时页面回退成色块。
+// 家具 → 图标渲染数据。图标正面朝下(屏幕 +y);朝向法向 orientation 定义在世界坐标系
+// (0=+x,逆时针),屏幕 y 翻转后世界角 θ 对应屏幕角 -θ,故 rotate(-orientation-90)。
+// 缺图标(icon="")时页面回退成色块。
 export function furnitureRender(
   item: EditableFurniture,
   originX: number,
@@ -341,7 +343,7 @@ export function furnitureRender(
   const d = item.depthMm * t.scale;
   const style =
     `left:${center.x - w / 2}rpx;top:${center.y - d / 2}rpx;` +
-    `width:${w}rpx;height:${d}rpx;transform:rotate(${item.orientationDeg - 90}deg);`;
+    `width:${w}rpx;height:${d}rpx;transform:rotate(${-item.orientationDeg - 90}deg);`;
   return {
     slotId: item.slotId,
     name: item.name,

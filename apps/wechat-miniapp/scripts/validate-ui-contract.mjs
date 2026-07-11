@@ -72,7 +72,7 @@ const requiredPageSnippets = {
   ],
   "miniprogram/pages/floorplan-confirm/index.wxml": [
     "2D",
-    "3D",
+    "鸟瞰",
     "准确的空间名称生成的效果图精准度更高",
     "选择空间名称",
     "客餐厅",

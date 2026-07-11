@@ -156,7 +156,8 @@ Page({
     const touch = e.touches[0];
     const { scale } = stageTransform(this.bounds); // 等比:世界 mm = stage rpx / scale
     const dWorldX = ((touch.clientX - this.drag.startPxX) * this.rpxPerPx) / scale;
-    const dWorldY = ((touch.clientY - this.drag.startPxY) * this.rpxPerPx) / scale;
+    // 屏幕 y 向下、世界 y 向北(展示层已翻转),手指下移 = 世界 y 减小
+    const dWorldY = -((touch.clientY - this.drag.startPxY) * this.rpxPerPx) / scale;
     const item = this.editRooms[this.drag.roomIndex].items[this.drag.itemIndex];
     item.xMm = this.drag.startXMm + dWorldX;
     item.yMm = this.drag.startYMm + dWorldY;

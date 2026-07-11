@@ -5,7 +5,12 @@ import {
   getSelectedPlan,
   saveSelectedRoomNameOverrides,
 } from "../../services/api";
-import type { ConfirmRoom, PlanElement, PlanLine } from "../../lib/floorplan/plan-view";
+import type {
+  ConfirmRoom,
+  PlanElement,
+  PlanLine,
+  PlanOpening,
+} from "../../lib/floorplan/plan-view";
 import { findRoom, toConfirmStructure } from "../../lib/floorplan/plan-view";
 import type { ThreeSceneData } from "../../lib/floorplan/three-scene";
 import { toThreeSceneData } from "../../lib/floorplan/three-scene";
@@ -32,7 +37,7 @@ Page({
     canvasScale: 1,
     errorMessage: "",
     loading: false,
-    openingSegments: [] as PlanLine[],
+    openingSegments: [] as PlanOpening[],
     plan: null as FloorPlanSearchResult | null,
     roomNameOptions: ROOM_NAME_OPTIONS,
     rooms: [] as ConfirmRoom[],

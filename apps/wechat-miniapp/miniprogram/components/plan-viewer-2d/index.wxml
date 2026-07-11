@@ -9,7 +9,7 @@
   <view
     wx:for="{{rooms}}"
     wx:key="id"
-    class="plan-room {{item.typeClass}} {{selectedRoomId === item.id ? 'plan-room-selected' : ''}}"
+    class="plan-room {{item.typeClass}} {{item.hueClass}} {{item.labelClass}} {{selectedRoomId === item.id ? 'plan-room-selected' : ''}}"
     style="{{item.planStyleText}}"
     data-room-id="{{item.id}}"
     bindtap="handleSelectRoom"
@@ -32,7 +32,24 @@
   <view
     wx:for="{{openingSegments}}"
     wx:key="id"
-    class="plan-line opening-line {{item.kindClass}}"
+    class="plan-opening opening-line {{item.kindClass}}"
     style="{{item.styleText}}"
-  ></view>
+  >
+    <block wx:if="{{item.kind === 'door'}}">
+      <view class="door-gap" style="{{item.gapStyleText}}"></view>
+      <view class="door-arc"></view>
+      <view class="door-leaf"></view>
+    </block>
+    <block wx:elif="{{item.kind === 'slide'}}">
+      <view class="slide-leaf-a"></view>
+      <view class="slide-leaf-b"></view>
+    </block>
+    <block wx:elif="{{item.kind === 'bay'}}">
+      <view class="bay-body"></view>
+      <view class="bay-glass"></view>
+      <view class="bay-glass-mid"></view>
+      <view class="bay-gap" style="{{item.gapStyleText}}"></view>
+    </block>
+    <view wx:elif="{{item.kind === 'window'}}" class="window-mid"></view>
+  </view>
 </view>

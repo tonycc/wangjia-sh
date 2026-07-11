@@ -15,7 +15,8 @@ export type Segment2D = {
   p1: Point2D;
 };
 
-const GEOMETRY_PADDING_RATIO = 0.04;
+// 留白需容得下贴边外开的门弧符号(弧半径约一个门宽),否则被舞台 overflow 裁断
+const GEOMETRY_PADDING_RATIO = 0.07;
 
 export function pointsEqual(left: Point2D, right: Point2D): boolean {
   return Math.abs(left.x - right.x) < 0.001 && Math.abs(left.y - right.y) < 0.001;
@@ -59,6 +60,36 @@ export function expandBounds(bounds: GeometryBounds): GeometryBounds {
 
 export function toBounds(points: Point2D[]): GeometryBounds | null {
   return buildGeometryBounds([points]);
+}
+
+// 有向面积(shoelace),取 Math.abs 得多边形面积
+export function polygonArea(points: Point2D[]): number {
+  let sum = 0;
+
+  for (let index = 0; index < points.length; index += 1) {
+    const current = points[index];
+    const next = points[(index + 1) % points.length];
+    sum += current.x * next.y - next.x * current.y;
+  }
+
+  return sum / 2;
+}
+
+export function pointInPolygon(point: Point2D, polygon: Point2D[]): boolean {
+  let inside = false;
+
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i, i += 1) {
+    const a = polygon[i];
+    const b = polygon[j];
+    if (
+      a.y > point.y !== b.y > point.y &&
+      point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x
+    ) {
+      inside = !inside;
+    }
+  }
+
+  return inside;
 }
 
 export function toSegments(points: Point2D[]): Segment2D[] {

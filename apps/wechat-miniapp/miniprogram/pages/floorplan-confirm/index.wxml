@@ -15,7 +15,7 @@
         class="mode-option {{viewMode === '3d' ? 'mode-option-active' : ''}}"
         data-mode="3d"
         bindtap="handleSwitchMode"
-      >3D</view>
+      >鸟瞰</view>
     </view>
 
     <view class="naming-tip">

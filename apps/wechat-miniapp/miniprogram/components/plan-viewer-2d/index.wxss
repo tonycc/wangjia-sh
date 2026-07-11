@@ -1,5 +1,11 @@
 :host {
   display: block;
+  /* 网格纸背景:随手势变换的是舞台,网格铺在组件底层保持稳定 */
+  background-color: #fcfcfd;
+  background-image:
+    linear-gradient(#eceef0 2rpx, transparent 2rpx),
+    linear-gradient(90deg, #eceef0 2rpx, transparent 2rpx);
+  background-size: 44rpx 44rpx;
 }
 
 .floorplan-stage {
@@ -21,10 +27,10 @@
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  background: rgba(255, 253, 247, 0.98);
-  color: #222922;
+  background: #ffffff;
+  color: #2c322d;
   text-align: center;
-  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  transition: box-shadow 0.16s ease;
 }
 
 .plan-room-selected {
@@ -34,83 +40,233 @@
 .room-label {
   max-width: 100%;
   padding: 0 10rpx;
-  font-size: 27rpx;
-  font-weight: 800;
+  font-size: 26rpx;
+  font-weight: 700;
   line-height: 1.25;
 }
 
 .room-area {
-  margin-top: 8rpx;
-  color: #59605a;
-  font-size: 24rpx;
-  font-weight: 700;
+  margin-top: 6rpx;
+  color: #6b736c;
+  font-size: 22rpx;
+  font-weight: 500;
   line-height: 1.2;
 }
 
-.room-type-bathroom {
-  background: #eff8fb;
+/* 小空间标签分级:紧凑档只留小字名称,更小的空间不放文字 */
+.room-tag-compact .room-label {
+  font-size: 20rpx;
+  font-weight: 600;
 }
 
-.room-type-kitchen {
-  background: #fff1ee;
+.room-tag-compact .room-area,
+.room-tag-hidden .room-label,
+.room-tag-hidden .room-area {
+  display: none;
 }
 
-.room-type-balcony,
-.room-type-living-room {
+/* 空间底色:按名称归类,参照行业彩平配色(卧室暖粉/卫浴淡蓝/厨房淡粉/客餐厅留白) */
+.room-hue-bedroom {
+  background: #fbf1ea;
+}
+
+.room-hue-bath {
+  background: #ecf4f9;
+}
+
+.room-hue-kitchen {
+  background: #faeff0;
+}
+
+.room-hue-balcony {
+  background: #f6f9f4;
+}
+
+.room-hue-study {
+  background: #f3f4fa;
+}
+
+.room-hue-living,
+.room-hue-default {
   background: #ffffff;
 }
 
+/* 墙体:实心近黑粗线,厚度由数据换算,端头延伸半厚咬合出实心转角 */
 .plan-line {
   position: absolute;
-  height: 7rpx;
-  border-radius: 999rpx;
   pointer-events: none;
   transform-origin: 0 50%;
 }
 
 .wall-line {
   z-index: 5;
-  background: #4e534f;
-  box-shadow: 0 1rpx 0 rgba(255, 255, 255, 0.18);
+  background: #21261f;
 }
 
-.opening-line {
+/* 户外构造细墙(飘窗台/空调位围墙):窗台灰,轻于主体墙但小屏仍可辨 */
+.wall-line-outdoor {
+  background: #6f766f;
+}
+
+/* 开口符号容器:定位与旋转由内联样式给出 */
+.plan-opening {
+  position: absolute;
   z-index: 6;
-  height: 11rpx;
-  background: #f7f8fa;
-  border-radius: 999rpx;
+  pointer-events: none;
 }
 
+/* 门:容器为门宽见方,origin 固定铰链角;墙洞留白 + 门扇线 + 四分之一开门弧 */
 .opening-type-door {
-  background: #f1b96a;
+  transform-origin: 0 0;
 }
 
+.door-gap {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  background: #ffffff;
+}
+
+.door-leaf {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 4rpx;
+  height: 100%;
+  background: #3f4540;
+  border-radius: 0 0 4rpx 4rpx;
+}
+
+/* 四分之一圆弧:右下角 100% 圆角 + 右/下边框,圆心恰为容器左上角(铰链) */
+.door-arc {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  border-right: 2.5rpx solid #868e87;
+  border-bottom: 2.5rpx solid #868e87;
+  border-radius: 0 0 100% 0;
+}
+
+/* 推拉门:洞口白底上两条错位门扇线,各占一半并略带搭接 */
+.opening-type-slide {
+  transform-origin: 0 50%;
+  background: #ffffff;
+}
+
+.slide-leaf-a,
+.slide-leaf-b {
+  position: absolute;
+  width: 56%;
+  height: 3rpx;
+  background: #3f4540;
+}
+
+.slide-leaf-a {
+  top: 26%;
+  left: 0;
+}
+
+.slide-leaf-b {
+  right: 0;
+  bottom: 26%;
+}
+
+/* 飘窗(准确画法):洞口留白使台与房间直接连通,凸台带浅灰底色、三边细框,
+   靠房间一面不画线;窗线只出现在台的外缘 */
+.opening-type-bay {
+  transform-origin: 0 0;
+}
+
+.bay-gap {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  background: #ffffff;
+}
+
+.bay-body {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  background: #f3f4f1;
+  border: 3rpx solid #565c57;
+  border-top: none;
+}
+
+/* 外缘三线窗:白底细边 + 中线,盖在凸台外缘上 */
+.bay-glass {
+  position: absolute;
+  right: 0;
+  bottom: -2rpx;
+  left: 0;
+  height: 12rpx;
+  box-sizing: border-box;
+  background: #ffffff;
+  border: 3rpx solid #3a403b;
+}
+
+.bay-glass-mid {
+  position: absolute;
+  right: 0;
+  bottom: 2.5rpx;
+  left: 0;
+  height: 3rpx;
+  background: #3a403b;
+}
+
+/* 窗:白底 + 上下边框 + 中线的行业三线窗符号 */
 .opening-type-window {
-  height: 9rpx;
-  background: #8dc9eb;
-  box-shadow: 0 0 0 2rpx rgba(255, 255, 255, 0.9);
+  transform-origin: 0 50%;
+  box-sizing: border-box;
+  background: #ffffff;
+  border: 2.5rpx solid #454b46;
 }
 
+.window-mid {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  height: 2.5rpx;
+  margin-top: -1.25rpx;
+  background: #454b46;
+}
+
+/* 垭口/门洞:墙上纯留白 */
+.opening-type-pass {
+  transform-origin: 0 50%;
+  background: #ffffff;
+}
+
+/* 结构件:白底描边;柱与烟道按制图习惯涂实 */
 .structure-element {
   position: absolute;
   z-index: 3;
+  box-sizing: border-box;
   pointer-events: none;
-  background: rgba(118, 126, 119, 0.22);
-  border: 3rpx solid rgba(78, 83, 79, 0.75);
+  background: #ffffff;
+  border: 2.5rpx solid #454b46;
 }
 
 .structure-element-pillar,
 .structure-element-chimney {
-  background: rgba(86, 96, 88, 0.32);
+  background: #3f4540;
+  border-color: #3f4540;
 }
 
 .structure-element-beam {
-  background: rgba(231, 157, 63, 0.22);
-  border-color: rgba(183, 113, 34, 0.7);
+  background: rgba(231, 157, 63, 0.14);
+  border: 2.5rpx dashed rgba(183, 113, 34, 0.6);
 }
 
 .structure-element-floorhole {
-  background: rgba(255, 255, 255, 0.52);
+  background: rgba(255, 255, 255, 0.6);
   border-style: dashed;
   border-color: rgba(82, 91, 86, 0.7);
 }
