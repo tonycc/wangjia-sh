@@ -17,8 +17,9 @@
   color: #d0493f;
 }
 
-/* 大图区 */
+/* 大图区:3D 预览 / 效果图 / 渲染中 */
 .stage {
+  position: relative;
   flex: 1;
   display: flex;
   align-items: center;
@@ -26,6 +27,56 @@
   padding: 24rpx;
   box-sizing: border-box;
   overflow: hidden;
+  min-height: 620rpx;
+}
+
+/* 常驻绝对定位占满大图区:隐藏用 visibility(保留尺寸),
+   canvas 只在组件初始化时测量一次,display:none 会测成 0×0;截图也依赖其可渲染 */
+.stage-viewer {
+  position: absolute;
+  left: 24rpx;
+  right: 24rpx;
+  top: 24rpx;
+  bottom: 24rpx;
+  border-radius: 16rpx;
+  overflow: hidden;
+  background: #eef0f3;
+}
+
+.stage-viewer-hidden {
+  visibility: hidden;
+}
+
+.stage-image,
+.stage-hint {
+  position: relative;
+  z-index: 1;
+}
+
+.stage-drag-hint {
+  position: absolute;
+  bottom: 16rpx;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 22rpx;
+  color: #6b7280;
+  background: rgba(255, 255, 255, 0.85);
+  padding: 8rpx 24rpx;
+  border-radius: 999rpx;
+  white-space: nowrap;
+}
+
+.stage-fail-band {
+  position: absolute;
+  top: 36rpx;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #d0493f;
+  font-size: 24rpx;
+  background: #fdeceb;
+  padding: 10rpx 28rpx;
+  border-radius: 999rpx;
+  white-space: nowrap;
 }
 
 .stage-image {
@@ -72,10 +123,10 @@
   }
 }
 
-/* 底部空间列表 */
+/* 空间列表 */
 .space-bar {
   white-space: nowrap;
-  padding: 20rpx 16rpx calc(20rpx + env(safe-area-inset-bottom));
+  padding: 20rpx 16rpx;
   background: #ffffff;
   box-shadow: 0 -2rpx 12rpx rgba(0, 0, 0, 0.04);
 }
@@ -121,4 +172,74 @@
 
 .space-badge-failed {
   color: #d0493f;
+}
+
+/* 机位缩略图行 */
+.preset-section {
+  background: #ffffff;
+  padding: 20rpx 24rpx 8rpx;
+}
+
+.preset-title {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #33415a;
+  margin-bottom: 14rpx;
+}
+
+.preset-row {
+  white-space: nowrap;
+}
+
+.preset-thumb {
+  display: inline-block;
+  width: 196rpx;
+  height: 196rpx;
+  margin-right: 16rpx;
+  border-radius: 14rpx;
+  overflow: hidden;
+  border: 4rpx solid transparent;
+  background: #f2f4f8;
+  box-sizing: border-box;
+}
+
+.preset-thumb-active {
+  border-color: #d4491f;
+}
+
+.preset-thumb-img {
+  width: 100%;
+  height: 100%;
+}
+
+.preset-thumb-holder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #a0a5ad;
+  font-size: 24rpx;
+}
+
+/* 渲染按钮 */
+.render-bar {
+  padding: 16rpx 24rpx calc(16rpx + env(safe-area-inset-bottom));
+  background: #ffffff;
+}
+
+.render-button {
+  height: 92rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 46rpx;
+  background: linear-gradient(150deg, #e8663a 0%, #d4491f 100%);
+  color: #ffffff;
+  font-size: 30rpx;
+  font-weight: 700;
+}
+
+.render-button-disabled {
+  background: #d9d9d4;
 }

@@ -484,6 +484,36 @@ if (existsSync(join(root, layoutConfirmScriptPath))) {
     failures.push("户型布局确认页生成家具布局时必须使用确认户型页保存的空间命名");
   }
 }
+const renderSpaceScriptPath = "miniprogram/pages/render-space/index.ts";
+if (existsSync(join(root, renderSpaceScriptPath))) {
+  const renderSpaceScript = readText(renderSpaceScriptPath);
+  const renderSpaceMarkup = readText("miniprogram/pages/render-space/index.wxml");
+  const renderSpaceConfig = readText("miniprogram/pages/render-space/index.json");
+  // 所见机位=出图机位:3D 预览选定机位必须随 room_cameras 提交渲染
+  for (const snippet of [
+    "roomCameraPresets",
+    "room_cameras",
+    "snapshotView",
+    "toThreeFurnitureItems",
+  ]) {
+    if (!renderSpaceScript.includes(snippet)) {
+      failures.push(`逐空间效果页缺少机位选择渲染链路: ${snippet}`);
+    }
+  }
+  for (const snippet of [
+    'camera-mode="interior"',
+    "structure-viewer-3d",
+    "效果图视角",
+    "渲染该空间",
+  ]) {
+    if (!renderSpaceMarkup.includes(snippet)) {
+      failures.push(`逐空间效果页缺少 3D 机位预览 UI: ${snippet}`);
+    }
+  }
+  if (!renderSpaceConfig.includes("structure-viewer-3d")) {
+    failures.push("逐空间效果页需注册 structure-viewer-3d 组件");
+  }
+}
 for (const snippet of ["createFloorplanSnapshot", "structure_snapshot", "rooms: []"]) {
   if (!floorplanConfirmScript.includes(snippet)) {
     failures.push(`确认户型页必须使用后端户型结构数据: ${snippet}`);
@@ -585,14 +615,25 @@ const structureStageStyleMatch = structureViewer3dStyle.match(/\.structure-stage
 if (!structureStageStyleMatch) {
   failures.push("3D 结构组件缺少 3D 全屏展示容器样式: .structure-stage");
 } else {
+  // 组件铺满宿主,页面各自决定展示区尺寸(户型页全屏 wrap / 效果页大图区)
   for (const snippet of [
     "width: 100%;",
-    "height: calc(100vh - 560rpx);",
+    "height: 100%;",
     "padding: 0;",
     "overflow: hidden;",
   ]) {
     if (!structureStageStyleMatch[0].includes(snippet)) {
-      failures.push(`3D 结构组件未铺满可用展示区域: ${snippet}`);
+      failures.push(`3D 结构组件未铺满宿主容器: ${snippet}`);
+    }
+  }
+}
+const threeStageWrapMatch = floorplanConfirmStyle.match(/\.three-stage-wrap\s*\{[\s\S]*?\n\}/);
+if (!threeStageWrapMatch) {
+  failures.push("确认户型页缺少 3D 全屏展示容器样式: .three-stage-wrap");
+} else {
+  for (const snippet of ["height: calc(100vh - 560rpx);", "min-height: 760rpx;"]) {
+    if (!threeStageWrapMatch[0].includes(snippet)) {
+      failures.push(`确认户型页 3D 展示区未铺满可用区域: ${snippet}`);
     }
   }
 }

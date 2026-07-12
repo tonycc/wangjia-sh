@@ -2,36 +2,38 @@
   <view wx:if="{{errorText}}" class="space-state space-error">{{errorText}}</view>
   <view wx:elif="{{loading}}" class="space-state">加载空间中…</view>
   <block wx:else>
-    <!-- 大图区:展示当前选中空间 -->
+    <!-- 大图区:3D 机位预览(渲染前/换机位)/ 效果图(渲染后)/ 渲染中占位 -->
     <view class="stage">
-      <block wx:if="{{active}}">
-        <image
-          wx:if="{{active.state === 'done'}}"
-          class="stage-image"
-          src="{{active.imageUrl}}"
-          mode="widthFix"
-          show-menu-by-longpress
-        ></image>
-        <view wx:elif="{{active.state === 'rendering'}}" class="stage-hint">
-          <view class="stage-spinner"></view>
-          <view class="stage-title">正在渲染「{{active.label}}」</view>
-          <view class="stage-sub">AI 生成中,请稍候</view>
-        </view>
-        <view wx:elif="{{active.state === 'failed'}}" class="stage-hint">
-          <view class="stage-title stage-fail">「{{active.label}}」渲染失败</view>
-          <view class="stage-sub">再次点击下方该空间可重试</view>
-        </view>
-        <view wx:else class="stage-hint">
-          <view class="stage-title">点击开始渲染「{{active.label}}」</view>
-        </view>
-      </block>
-      <view wx:else class="stage-hint">
-        <view class="stage-title">点击下方空间开始渲染</view>
-        <view class="stage-sub">每个空间单独生成,逐个查看</view>
+      <view class="stage-viewer {{showViewer ? '' : 'stage-viewer-hidden'}}">
+        <structure-viewer-3d
+          id="space-viewer"
+          active="{{!!sceneData}}"
+          camera-mode="interior"
+          interior-camera="{{viewerCamera}}"
+          furniture="{{furniture}}"
+          scene-data="{{sceneData}}"
+          bind:camerachange="handleCameraChange"
+        />
+        <view class="stage-drag-hint">左右拖动微调视角,渲染采用当前机位</view>
+      </view>
+      <image
+        wx:if="{{showImage}}"
+        class="stage-image"
+        src="{{active.imageUrl}}"
+        mode="widthFix"
+        show-menu-by-longpress
+      ></image>
+      <view wx:if="{{active && active.state === 'rendering'}}" class="stage-hint">
+        <view class="stage-spinner"></view>
+        <view class="stage-title">正在渲染「{{active.label}}」</view>
+        <view class="stage-sub">AI 按所选机位生成中,请稍候</view>
+      </view>
+      <view wx:if="{{active && active.state === 'failed'}}" class="stage-fail-band">
+        「{{active.label}}」渲染失败,可换机位重试
       </view>
     </view>
 
-    <!-- 底部空间列表:点击某空间渲染/查看 -->
+    <!-- 空间列表 -->
     <scroll-view class="space-bar" scroll-x enhanced show-scrollbar="{{false}}">
       <view
         wx:for="{{spaces}}"
@@ -49,5 +51,36 @@
         </view>
       </view>
     </scroll-view>
+
+    <!-- 机位缩略图:同一 3D 场景的预设视角快照 -->
+    <view wx:if="{{presetViews.length > 0}}" class="preset-section">
+      <view class="preset-title">效果图视角</view>
+      <scroll-view class="preset-row" scroll-x enhanced show-scrollbar="{{false}}">
+        <view
+          wx:for="{{presetViews}}"
+          wx:key="id"
+          class="preset-thumb {{active.presetIndex === index ? 'preset-thumb-active' : ''}}"
+          data-index="{{index}}"
+          bindtap="onTapPreset"
+        >
+          <image
+            wx:if="{{item.thumb}}"
+            class="preset-thumb-img"
+            src="{{item.thumb}}"
+            mode="aspectFill"
+          ></image>
+          <view wx:else class="preset-thumb-holder">机位 {{index + 1}}</view>
+        </view>
+      </scroll-view>
+    </view>
+
+    <!-- 渲染按钮:提交当前空间 + 当前机位 -->
+    <view class="render-bar">
+      <view
+        class="render-button {{renderDisabled ? 'render-button-disabled' : ''}}"
+        data-contract-action="createRenderJob"
+        bindtap="handleTapRender"
+      >{{active && active.state === 'rendering' ? '渲染中…' : '渲染该空间'}}</view>
+    </view>
   </block>
 </view>

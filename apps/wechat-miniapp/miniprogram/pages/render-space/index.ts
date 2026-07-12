@@ -1,8 +1,12 @@
-// 逐空间渲染效果页:底部空间 chips,点某空间 → 渲染该空间(单场景 job)→ 内联轮询 → 展示效果图。
-// 每空间独立 job/状态;一次只渲一个(逐个)。数据源 getStructureLayout,room_id 与后端场景一致。
-// plan/style 沿用现有模式走 storage(getSelectedPlan/Style),仅 snapshotId 走 URL。
-import type { FloorPlanSearchResult, StyleTemplate } from "../../services/api";
+// 逐空间渲染效果页(所见机位=出图机位):选空间 → 3D 体块预览 + 机位缩略图 →
+// 选机位/单指微调视角 → 渲染,机位经 room_cameras 直达后端控制图相机 → 内联轮询 → 效果图。
+// 每空间独立 job/状态;一次只渲一个。plan/style 走 storage,snapshotId 走 URL(既有约定)。
+import type {
+  FloorPlanSearchResult,
+  StyleTemplate,
+} from "../../services/api";
 import {
+  createFloorplanSnapshot,
   createIdempotencyKey,
   createRenderJob,
   getErrorMessage,
@@ -13,8 +17,14 @@ import {
 } from "../../services/api";
 import { env } from "../../config/env";
 import { isRenderJobFailed, isRenderJobResultReady } from "../../models/render";
+import type { CameraPreset } from "../../lib/floorplan/camera-presets";
+import { roomCameraPresets } from "../../lib/floorplan/camera-presets";
+import type { ThreeFurnitureItem, ThreeSceneData } from "../../lib/floorplan/three-scene";
+import { toThreeFurnitureItems, toThreeSceneData } from "../../lib/floorplan/three-scene";
 
 const MIN_ROOM_AREA_SQM = 2; // 碎片房间(<2㎡)不进可渲染列表
+const THUMB_RETRY_DELAY_MS = 500; // canvas 懒初始化未就绪时的缩略图重试间隔
+const THUMB_MAX_ATTEMPTS = 6;
 
 type SpaceState = "idle" | "rendering" | "done" | "failed";
 
@@ -24,7 +34,18 @@ interface SpaceItem {
   areaText: string;
   state: SpaceState;
   imageUrl: string;
+  presets: CameraPreset[];
+  presetIndex: number;
+  thumbs: string[]; // 与 presets 对齐的缩略图临时路径(空串=待生成)
+  previewing: boolean; // done 后点机位回到 3D 预览,换机位重渲
 }
+
+type PresetView = { id: string; thumb: string };
+
+type SpaceViewer = {
+  renderFrame: () => void;
+  snapshotView: (camera?: CameraPreset) => Promise<string>;
+} | null;
 
 type RenderJobResult = Awaited<ReturnType<typeof getRenderJob>>;
 
@@ -59,11 +80,20 @@ Page({
     spaces: [] as SpaceItem[],
     active: null as SpaceItem | null,
     activeRoomId: "",
+    sceneData: null as ThreeSceneData | null,
+    furniture: [] as ThreeFurnitureItem[],
+    viewerCamera: null as CameraPreset | null,
+    presetViews: [] as PresetView[],
+    showViewer: false,
+    showImage: false,
+    renderDisabled: true,
   },
 
   plan: null as FloorPlanSearchResult | null,
   style: null as StyleTemplate | null,
   pollingTimer: null as number | null,
+  // 每空间当前生效机位(含单指微调后的视线落点),渲染提交以此为准
+  cameraByRoom: {} as Record<string, CameraPreset>,
 
   onLoad(query: Record<string, string | undefined>): void {
     const snapshotId = (query.snapshotId && decodeURIComponent(query.snapshotId)) || "";
@@ -84,28 +114,51 @@ Page({
   },
 
   async loadSpaces(): Promise<void> {
+    const plan = this.plan;
+    if (!plan) {
+      return;
+    }
     this.setData({ loading: true, errorText: "" });
     try {
-      const layout = await getStructureLayout(this.data.snapshotId);
+      const [layout, snapshots] = await Promise.all([
+        getStructureLayout(this.data.snapshotId),
+        createFloorplanSnapshot(plan.plan_id), // 幂等:同 plan 复用既有快照
+      ]);
       const spaces: SpaceItem[] = [];
       for (const room of layout.rooms ?? []) {
-        const area = polygonAreaSqm((room.polygon ?? []) as number[][]);
+        const localPolygon = (room.polygon ?? []) as number[][];
+        const area = polygonAreaSqm(localPolygon);
         if (area < MIN_ROOM_AREA_SQM) {
           continue; // 碎片房间不列
         }
+        // 机位预设在世界坐标多边形上计算(与后端 RoomCameraOverride 同坐标系)
+        const worldPolygon = localPolygon.map((point) => ({
+          x: room.origin_world_x + point[0],
+          y: room.origin_world_y + point[1],
+        }));
         spaces.push({
           roomId: room.room_id,
           label: room.room_label,
           areaText: `${area.toFixed(1)}㎡`,
           state: "idle",
           imageUrl: "",
+          presets: roomCameraPresets(worldPolygon),
+          presetIndex: 0,
+          thumbs: [],
+          previewing: false,
         });
       }
       if (spaces.length === 0) {
         this.setData({ loading: false, errorText: "没有可渲染的空间" });
         return;
       }
-      this.setData({ loading: false, spaces });
+      this.setData({
+        loading: false,
+        spaces,
+        sceneData: toThreeSceneData(snapshots.structure_snapshot),
+        furniture: toThreeFurnitureItems(layout),
+      });
+      this.selectSpace(spaces[0].roomId); // 默认进入第一个空间的 3D 预览
     } catch (error) {
       this.setData({ loading: false, errorText: getErrorMessage(error, "空间列表加载失败") });
     }
@@ -113,20 +166,81 @@ Page({
 
   onTapSpace(e: WechatMiniprogram.TouchEvent): void {
     const roomId = String((e.currentTarget.dataset as { roomId: string }).roomId);
+    this.selectSpace(roomId);
+  },
+
+  selectSpace(roomId: string): void {
     const space = this.data.spaces.find((item) => item.roomId === roomId);
     if (!space) {
       return;
     }
-    // 切换大图展示到该空间
-    this.setData({ active: space, activeRoomId: roomId });
-    // 未渲/失败 → 发起渲染(逐个:已有空间在渲则拦)
-    if (space.state === "idle" || space.state === "failed") {
-      if (this.data.spaces.some((item) => item.state === "rendering")) {
-        wx.showToast({ title: "请等当前空间渲染完成", icon: "none" });
-        return;
-      }
-      void this.renderSpace(roomId);
+    const camera = this.cameraByRoom[roomId] ?? space.presets[space.presetIndex] ?? null;
+    if (camera) {
+      this.cameraByRoom[roomId] = camera;
     }
+    this.setData({ active: space, activeRoomId: roomId, viewerCamera: camera });
+    this.syncStage();
+    if (space.thumbs.length === 0 && space.presets.length > 0) {
+      void this.generateThumbs(roomId);
+    }
+  },
+
+  onTapPreset(e: WechatMiniprogram.TouchEvent): void {
+    const index = Number((e.currentTarget.dataset as { index: number }).index);
+    const roomId = this.data.activeRoomId;
+    const space = this.data.spaces.find((item) => item.roomId === roomId);
+    const preset = space?.presets[index];
+    if (!space || !preset) {
+      return;
+    }
+    this.cameraByRoom[roomId] = preset; // 换机位重置单指微调
+    this.updateSpace(roomId, {
+      presetIndex: index,
+      // 已出图空间点机位 → 回 3D 预览换机位重渲
+      previewing: space.state === "done" ? true : space.previewing,
+    });
+    this.setData({ viewerCamera: preset });
+  },
+
+  handleCameraChange(e: WechatMiniprogram.CustomEvent<CameraPreset>): void {
+    const roomId = this.data.activeRoomId;
+    if (roomId) {
+      this.cameraByRoom[roomId] = e.detail; // 微调后的机位,提交渲染用
+    }
+  },
+
+  // 逐机位截图出缩略图;canvas 懒初始化未就绪时重试
+  async generateThumbs(roomId: string): Promise<void> {
+    const viewer = this.selectComponent("#space-viewer") as unknown as SpaceViewer;
+    const presets = this.data.spaces.find((item) => item.roomId === roomId)?.presets ?? [];
+    if (!viewer || presets.length === 0) {
+      return;
+    }
+    for (let attempt = 0; attempt < THUMB_MAX_ATTEMPTS; attempt += 1) {
+      try {
+        const thumbs: string[] = [];
+        for (const preset of presets) {
+          thumbs.push(await viewer.snapshotView(preset));
+        }
+        this.updateSpace(roomId, { thumbs });
+        viewer.renderFrame(); // 恢复当前选中机位画面
+        return;
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, THUMB_RETRY_DELAY_MS));
+      }
+    }
+  },
+
+  handleTapRender(): void {
+    const space = this.data.active;
+    if (!space || this.data.renderDisabled) {
+      return;
+    }
+    if (this.data.spaces.some((item) => item.state === "rendering")) {
+      wx.showToast({ title: "请等当前空间渲染完成", icon: "none" });
+      return;
+    }
+    void this.renderSpace(space.roomId);
   },
 
   async renderSpace(roomId: string): Promise<void> {
@@ -135,13 +249,24 @@ Page({
     if (!plan || !style) {
       return;
     }
-    this.updateSpace(roomId, { state: "rendering", imageUrl: "" });
+    const camera = this.cameraByRoom[roomId] ?? null;
+    this.updateSpace(roomId, { state: "rendering", imageUrl: "", previewing: false });
     try {
       const job = await createRenderJob(
         {
           plan_id: plan.plan_id,
           style_template_id: style.id,
           structure_room_ids: [roomId],
+          // 所见即所得:3D 预览选定机位直达控制图相机(缺省=后端启发式机位)
+          room_cameras: camera
+            ? [{
+                room_id: roomId,
+                eye_x_mm: camera.eyeXMm,
+                eye_y_mm: camera.eyeYMm,
+                target_x_mm: camera.targetXMm,
+                target_y_mm: camera.targetYMm,
+              }]
+            : [],
         },
         { idempotencyKey: createIdempotencyKey(`render-space-${roomId}-${Date.now()}`) },
       );
@@ -183,6 +308,31 @@ Page({
         ? { ...this.data.active, ...patch }
         : this.data.active;
     this.setData({ spaces, active });
+    this.syncStage();
+  },
+
+  // 大图区状态机:3D 预览(未渲/失败/换机位)| 效果图(done)| 渲染中占位
+  syncStage(): void {
+    const active = this.data.active;
+    const showViewer = Boolean(
+      active
+      && this.data.sceneData
+      && active.state !== "rendering"
+      && (active.state === "idle" || active.state === "failed" || active.previewing),
+    );
+    const showImage = Boolean(
+      active && active.state === "done" && !active.previewing && active.imageUrl,
+    );
+    const presetViews: PresetView[] = (active?.presets ?? []).map((_, index) => ({
+      id: String(index),
+      thumb: active?.thumbs[index] ?? "",
+    }));
+    this.setData({
+      showViewer,
+      showImage,
+      presetViews,
+      renderDisabled: !active || !showViewer,
+    });
   },
 
   stopPolling(): void {

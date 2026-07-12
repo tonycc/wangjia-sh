@@ -410,7 +410,7 @@ Component({
       state.modelDirty = false;
     },
 
-    renderFrame() {
+    renderFrame(overrideCamera?: CameraPreset) {
       const state = getState(this);
       const runtime = state.runtime;
 
@@ -420,7 +420,8 @@ Component({
 
       const sceneData = this.properties.sceneData as ThreeSceneData | null;
       const worldCamera =
-        this.properties.cameraMode === "interior" ? this.interiorWorldCamera() : null;
+        overrideCamera
+        ?? (this.properties.cameraMode === "interior" ? this.interiorWorldCamera() : null);
 
       if (worldCamera && sceneData) {
         const camera = this.ensureInteriorCamera();
@@ -462,15 +463,16 @@ Component({
       runtime.renderer.render(runtime.scene, runtime.camera);
     },
 
-    // 当前画面截图(机位缩略图用):渲染一帧后导出临时图片路径
-    snapshotView(): Promise<string> {
+    // 画面截图(机位缩略图用):渲染一帧后导出临时图片路径。
+    // 传 camera 则按该机位出图(批量缩略图),不改组件状态;调用方随后自行 renderFrame 恢复
+    snapshotView(camera?: CameraPreset): Promise<string> {
       const runtime = getState(this).runtime;
 
       if (!runtime) {
         return Promise.reject(new Error("3D 场景未就绪"));
       }
 
-      this.renderFrame();
+      this.renderFrame(camera);
       return new Promise((resolve, reject) => {
         wx.canvasToTempFilePath({
           canvas: runtime.canvas as WechatMiniprogram.Canvas,

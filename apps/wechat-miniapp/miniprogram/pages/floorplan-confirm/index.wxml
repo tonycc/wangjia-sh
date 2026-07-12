@@ -42,7 +42,7 @@
       />
     </view>
 
-    <view hidden="{{viewMode !== '3d'}}">
+    <view class="three-stage-wrap" hidden="{{viewMode !== '3d'}}">
       <structure-viewer-3d
         active="{{viewMode === '3d'}}"
         scene-data="{{threeSceneData}}"

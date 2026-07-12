@@ -1,14 +1,14 @@
 :host {
   display: block;
+  width: 100%;
+  height: 100%;
 }
 
-/* 铺满可用区域(顶部悬浮工具与底部操作栏之外),网格背景由页面提供 */
+/* 铺满宿主容器:展示区尺寸由页面决定(户型页全屏 / 效果页大图区) */
 .structure-stage {
   position: relative;
   width: 100%;
-  height: calc(100vh - 560rpx);
-  min-height: 760rpx;
-  margin: 96rpx auto 0;
+  height: 100%;
   overflow: hidden;
   padding: 0;
 }

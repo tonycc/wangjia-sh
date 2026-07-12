@@ -228,3 +228,12 @@
   color: #8a9088;
   font-size: 24rpx;
 }
+
+/* 3D 全屏展示区(顶部悬浮工具与底部操作栏之外),网格背景由页面提供;
+   组件自身铺满宿主,页面决定尺寸 */
+.three-stage-wrap {
+  width: 100%;
+  height: calc(100vh - 560rpx);
+  min-height: 760rpx;
+  margin: 96rpx auto 0;
+}
