@@ -235,6 +235,9 @@ class RenderScene(TimestampMixin, Base):
     render_job_id: Mapped[str] = mapped_column(ForeignKey("render_jobs.id"), nullable=False)
     room_type: Mapped[str] = mapped_column(String(64), nullable=False)
     structure_room_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # 用户选定机位(小程序 3D 预览):{"v":1,"eye":[x,y],"target":[x,y]} 世界毫米;
+    # None=启发式机位。几何非法由 pipeline 回退启发式,不使渲染失败
+    camera_params: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="PENDING")
     failure_reason: Mapped[str | None] = mapped_column(Text)
     # OPT3-2:结构化失败归因(不解析 failure_reason 字符串)。failure_code=稳定失败码;

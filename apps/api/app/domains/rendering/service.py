@@ -173,6 +173,7 @@ class RenderJobService:
 
         # 逐空间渲染:解析+校验选中房间前置于建 job(拒绝时不建 job、不扣配额)
         room_name_overrides = self._resolve_room_name_overrides(request)
+        room_cameras = self._resolve_room_cameras(request)
         selected_room_ids = self._normalize_selected_room_ids(request.structure_room_ids)
         scene_rooms = self._resolve_initial_scene_rooms(
             structure_snapshot,
@@ -202,6 +203,7 @@ class RenderJobService:
                     render_job_id=job.id,
                     room_type=room_type,
                     structure_room_id=structure_room_id,
+                    camera_params=room_cameras.get(structure_room_id or ""),
                     status=RenderSceneStatus.PENDING.value,
                 )
             )
@@ -704,6 +706,25 @@ class RenderJobService:
             override.room_id.strip(): override.name.strip()
             for override in request.room_name_overrides
             if override.room_id.strip() and override.name.strip()
+        }
+
+    def _resolve_room_cameras(
+        self,
+        request: CreateRenderJobRequest,
+    ) -> dict[str, dict]:
+        """机位覆盖收敛为 structure_room_id → camera_params(scene JSON 列格式)。
+
+        建 job 时不卡几何合法性:机位只影响构图,陈旧/出界值由 pipeline 回退
+        启发式机位,不阻断已扣配额的渲染。
+        """
+        return {
+            override.room_id.strip(): {
+                "v": 1,
+                "eye": [override.eye_x_mm, override.eye_y_mm],
+                "target": [override.target_x_mm, override.target_y_mm],
+            }
+            for override in request.room_cameras
+            if override.room_id.strip()
         }
 
     @staticmethod

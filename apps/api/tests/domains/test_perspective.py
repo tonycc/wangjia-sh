@@ -167,6 +167,39 @@ def test_camera_for_room_is_deterministic() -> None:
     assert first.target == second.target
 
 
+def test_camera_override_maps_world_mm_exactly() -> None:
+    # 用户机位(小程序 3D 预览选定):平面坐标精确采用,高度/FOV 仍为冻结配方值
+    room = _square_room_model().rooms[0]
+    cam = camera_for_room(
+        room, width=1280, height=1280,
+        override_xy=((1000.0, 500.0), (3000.0, 2500.0)),
+    )
+    assert cam.eye == (1.0, 1.5, 0.5)
+    assert cam.target[0] == 3.0 and cam.target[2] == 2.5
+    assert abs(cam.target[1] - 1.2) < 1e-9  # eye_height*0.8,浮点近似
+    assert abs(cam.fov_horizontal_rad - math.radians(72)) < 1e-9
+
+
+def test_camera_override_outside_room_falls_back_to_heuristic() -> None:
+    room = _square_room_model().rooms[0]
+    fallback = camera_for_room(room, width=1280, height=1280)
+    cam = camera_for_room(
+        room, width=1280, height=1280,
+        override_xy=((-500.0, -500.0), (2000.0, 1500.0)),  # eye 在房外
+    )
+    assert cam == fallback
+
+
+def test_camera_override_degenerate_separation_falls_back() -> None:
+    room = _square_room_model().rooms[0]
+    fallback = camera_for_room(room, width=1280, height=1280)
+    cam = camera_for_room(
+        room, width=1280, height=1280,
+        override_xy=((2000.0, 1500.0), (2100.0, 1500.0)),  # 间距 100mm < 300mm
+    )
+    assert cam == fallback
+
+
 def test_render_wireframe_l_shaped_room_has_black_lines() -> None:
     room = _l_shape_notch_bottom_left()
     model = SpatialModel(rooms=[room], walls=[], openings=[], structural_elements=[])

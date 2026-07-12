@@ -1590,10 +1590,11 @@ def _capture_solid(monkeypatch: pytest.MonkeyPatch) -> dict:
     captured: dict = {}
 
     def fake_solid(model, room_type, *, width, height, room_id,
-                   furniture_layout=None, furniture_style="none"):
+                   furniture_layout=None, furniture_style="none", camera_xy=None):
         captured["style"] = furniture_style
         captured["has_layout"] = furniture_layout is not None
         captured["layout"] = furniture_layout
+        captured["camera_xy"] = camera_xy
         return RasterCanvas(width, height, (255, 255, 255)).to_png()
 
     monkeypatch.setattr(pipeline_mod, "render_room_solid", fake_solid)

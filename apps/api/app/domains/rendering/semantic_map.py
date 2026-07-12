@@ -16,6 +16,7 @@ from app.domains.rendering.control_maps import (
 )
 from app.domains.rendering.furniture_layout import FurnitureItem, FurnitureLayout
 from app.domains.rendering.perspective import (
+    CameraXY,
     Vec3,
     build_room_edges,
     camera_basis,
@@ -71,9 +72,12 @@ _BLACK = (0, 0, 0)
 def render_room_semantic(
     model: SpatialModel, room_type: str, width: int = 1280, height: int = 1280,
     ceiling_height: float = 2.8, room_id: str | None = None,
+    camera_xy: CameraXY | None = None,
 ) -> bytes | None:
     """目标房间语义平涂 PNG。找不到目标房间返回 None(与 render_room_wireframe 同语义)。"""
-    canvas = build_semantic_canvas(model, room_type, width, height, ceiling_height, room_id)
+    canvas = build_semantic_canvas(
+        model, room_type, width, height, ceiling_height, room_id, camera_xy
+    )
     if canvas is None:
         return None
     return canvas.to_png()
@@ -82,12 +86,13 @@ def render_room_semantic(
 def build_semantic_canvas(
     model: SpatialModel, room_type: str, width: int, height: int,
     ceiling_height: float = 2.8, room_id: str | None = None,
+    camera_xy: CameraXY | None = None,
 ) -> RasterCanvas | None:
     """光栅化到 RasterCanvas(供测试逐像素采样);None 语义同上。"""
     room = select_target_room(model.rooms, room_id, room_type)
     if room is None:
         return None
-    camera = camera_for_room(room, width, height, eye_height=1.5)
+    camera = camera_for_room(room, width, height, eye_height=1.5, override_xy=camera_xy)
     basis = camera_basis(camera)
     canvas = RasterCanvas(width, height, PALETTE["background"])
     zbuffer = [0.0] * (width * height)  # 存 w=1/zc,越大越近;0=无穷远
@@ -107,6 +112,7 @@ def render_room_solid(
     model: SpatialModel, room_type: str, width: int = 1280, height: int = 1280,
     ceiling_height: float = 2.8, room_id: str | None = None,
     furniture_layout: FurnitureLayout | None = None, furniture_style: str = "none",
+    camera_xy: CameraXY | None = None,
 ) -> bytes | None:
     """目标房间 solid 控制图 PNG(L4 定稿配方,OPT4-2 spike 四轮收敛):
     消隐墙线(z-test 描边)+ 门实心黑矩形("黑洞=门洞",翻转"远墙矩形=窗"先验)
@@ -116,7 +122,7 @@ def render_room_solid(
     则叠加家具体块钉住摆位;默认 none 保持 OPT4-2 定稿配方逐字节不变。"""
     canvas = build_solid_canvas(
         model, room_type, width, height, ceiling_height, room_id,
-        furniture_layout, furniture_style,
+        furniture_layout, furniture_style, camera_xy,
     )
     if canvas is None:
         return None
@@ -127,6 +133,7 @@ def build_solid_canvas(
     model: SpatialModel, room_type: str, width: int, height: int,
     ceiling_height: float = 2.8, room_id: str | None = None,
     furniture_layout: FurnitureLayout | None = None, furniture_style: str = "none",
+    camera_xy: CameraXY | None = None,
 ) -> RasterCanvas | None:
     """光栅化到 RasterCanvas(供测试逐像素采样);None 语义同上。
 
@@ -137,7 +144,7 @@ def build_solid_canvas(
     room = select_target_room(model.rooms, room_id, room_type)
     if room is None:
         return None
-    camera = camera_for_room(room, width, height, eye_height=1.5)
+    camera = camera_for_room(room, width, height, eye_height=1.5, override_xy=camera_xy)
     basis = camera_basis(camera)
     canvas = RasterCanvas(width, height, _WHITE)
     zbuffer = [0.0] * (width * height)

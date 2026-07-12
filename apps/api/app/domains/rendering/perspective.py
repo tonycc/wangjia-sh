@@ -1,3 +1,4 @@
+import logging
 import math
 from dataclasses import dataclass
 
@@ -18,6 +19,13 @@ from app.domains.rendering.room_openings import (
 # 同房间恒同相机——正式 L1 基线可复现的前提(随代码版本冻结,不进 settings)。
 _INTERIOR_GRID = 32
 _MIN_WALL_CLEARANCE_MM = 300.0
+
+logger = logging.getLogger(__name__)
+
+# 小程序选定机位覆盖:((eye_x,eye_y),(target_x,target_y)),世界毫米平面坐标。
+# 高度与 FOV 不随覆盖变(1.5m/72° 是 L4 配方冻结参数),只覆盖平面构图。
+CameraXY = tuple[tuple[float, float], tuple[float, float]]
+_MIN_OVERRIDE_SEPARATION_MM = 300.0  # eye/target 过近则 forward 退化
 
 Vec3 = tuple[float, float, float]
 
@@ -163,9 +171,32 @@ def _interior_grid_points(
     return points, max(step_x, step_y)
 
 
+def _camera_from_override(
+    polygon: list[Point2D], override_xy: CameraXY,
+    width: int, height: int, eye_height: float, fov_deg: float,
+) -> Camera | None:
+    """用户机位合法(eye/target 均在房内且不重合)→ Camera;否则 None 由调用方回退启发式。"""
+    (eye_x, eye_y), (target_x, target_y) = override_xy
+    if not (
+        point_in_polygon(Point2D(eye_x, eye_y), polygon)
+        and point_in_polygon(Point2D(target_x, target_y), polygon)
+    ):
+        return None
+    if math.dist((eye_x, eye_y), (target_x, target_y)) < _MIN_OVERRIDE_SEPARATION_MM:
+        return None
+    return Camera(
+        eye=(eye_x / 1000, eye_height, eye_y / 1000),
+        target=(target_x / 1000, eye_height * 0.8, target_y / 1000),
+        up=(0.0, 1.0, 0.0),
+        fov_horizontal_rad=math.radians(fov_deg),
+        width=width, height=height,
+    )
+
+
 def camera_for_room(
     room: RoomGeometry, width: int, height: int,
     eye_height: float = 1.5, fov_deg: float = 72.0,
+    override_xy: CameraXY | None = None,
 ) -> Camera:
     """Place an eye-level camera at an interior point aimed at the room's deepest
     interior point.
@@ -176,8 +207,16 @@ def camera_for_room(
     distance to any wall); eye = an interior point with wall clearance, farthest
     from target, so the view still runs corner→centre with the room centred. A
     single view still only shows ~2-3 walls — openings on other walls won't appear.
+
+    override_xy(用户在小程序 3D 预览选定的机位)合法时直接采用,只覆盖平面坐标;
+    非法(结构变更后陈旧/出界/重合)警告一行并回退启发式——机位永不使渲染失败。
     """
     polygon = room.polygon
+    if override_xy is not None:
+        camera = _camera_from_override(polygon, override_xy, width, height, eye_height, fov_deg)
+        if camera is not None:
+            return camera
+        logger.warning("render.camera_override.invalid room=%s 回退启发式机位", room.id)
     interior, step = _interior_grid_points(polygon)
 
     if interior:
@@ -210,6 +249,7 @@ def camera_for_room(
 def render_room_wireframe(
     model: SpatialModel, room_type: str, width: int = 1280, height: int = 1280,
     ceiling_height: float = 2.8, room_id: str | None = None,
+    camera_xy: CameraXY | None = None,
 ) -> bytes | None:
     """Render the target room's 3D wireframe to a black-on-white line PNG.
     Returns None when the target room cannot be found."""
@@ -217,7 +257,7 @@ def render_room_wireframe(
     if room is None:
         return None
     canvas = RasterCanvas(width, height, (255, 255, 255))
-    camera = camera_for_room(room, width, height, eye_height=1.5)
+    camera = camera_for_room(room, width, height, eye_height=1.5, override_xy=camera_xy)
     for start, end in build_room_edges(model, room_type, ceiling_height, room_id=room_id):
         p_start = project_point(start, camera)
         p_end = project_point(end, camera)
@@ -255,13 +295,15 @@ def visible_openings(
     *,
     min_width_frac: float = MIN_OPENING_WIDTH_FRAC,
     ceiling_height: float = 2.8,
+    camera_xy: CameraXY | None = None,
 ) -> list[VisibleOpening]:
     """控制图中机位可见的开口(评测匹配集 + prompt 可见过滤同一口径)。
 
     确定性:相机(OPT1-12)+ 房间开口 + 阈值全固定。单机位只见约 2~3 面墙——逐开口:
     端点角均可投影、投影宽度 ≥ 阈值、中点在画幅内 → 计入,记归一化位置与屏幕方位。
+    camera_xy 必须与控制图渲染用同一值,否则可见开口过滤与图内容不一致。
     """
-    camera = camera_for_room(room, width, height)
+    camera = camera_for_room(room, width, height, override_xy=camera_xy)
     long_edge = max(width, height)
     result: list[VisibleOpening] = []
     for opening in openings_for_room(room, model.openings):

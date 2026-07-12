@@ -31,12 +31,24 @@ class RenderRoomNameOverride(BaseModel):
     name: str = Field(min_length=1, max_length=64)
 
 
+class RoomCameraOverride(BaseModel):
+    """逐房间机位(小程序 3D 预览选定):世界毫米平面坐标;高度/FOV 服务端固定不受覆盖。"""
+
+    room_id: str = Field(min_length=1, max_length=128)
+    eye_x_mm: float
+    eye_y_mm: float
+    target_x_mm: float
+    target_y_mm: float
+
+
 class CreateRenderJobRequest(BaseModel):
     plan_id: str
     style_template_id: str
     room_name_overrides: list[RenderRoomNameOverride] = Field(default_factory=list)
     # 逐空间渲染:None=整户所有房间(向后兼容);非空=只渲这些 structure_room_id
     structure_room_ids: list[str] | None = None
+    # 所见即所得机位:按 structure_room_id 覆盖控制图相机;缺省/非法回退启发式
+    room_cameras: list[RoomCameraOverride] = Field(default_factory=list)
 
 
 class RenderAsset(BaseModel):

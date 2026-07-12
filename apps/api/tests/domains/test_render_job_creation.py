@@ -234,6 +234,60 @@ def test_create_render_job_renders_only_selected_rooms(
     assert queue.enqueued_job_ids == [job.id]
 
 
+def test_create_render_job_persists_room_camera_params(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    # 所见即所得机位:选定房间的机位写入 scene.camera_params,供 pipeline 控制图使用
+    service, _ = build_service(db_session)
+
+    job = service.create_render_job(
+        user.id,
+        CreateRenderJobRequest(
+            plan_id="kjl-sz-sunshine-a2",
+            style_template_id="style-modern-minimal",
+            structure_room_ids=["843"],
+            room_cameras=[
+                {
+                    "room_id": "843",
+                    "eye_x_mm": 1000.0,
+                    "eye_y_mm": 500.0,
+                    "target_x_mm": 3000.0,
+                    "target_y_mm": 2500.0,
+                }
+            ],
+        ),
+        tenant_id=DEFAULT_TENANT_ID,
+    )
+
+    scene = db_session.scalars(
+        select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == job.id)
+    ).one()
+    assert scene.camera_params == {
+        "v": 1,
+        "eye": [1000.0, 500.0],
+        "target": [3000.0, 2500.0],
+    }
+
+
+def test_scene_camera_xy_parses_valid_and_rejects_malformed() -> None:
+    # pipeline 解析层:合法 → ((eye),(target));缺省/畸形 → None(回退启发式机位)
+    from app.domains.rendering.pipeline import _scene_camera_xy
+
+    valid = SimpleNamespace(camera_params={"v": 1, "eye": [1000, 500], "target": [3000, 2500]})
+    assert _scene_camera_xy(valid) == ((1000.0, 500.0), (3000.0, 2500.0))
+    malformed = (
+        None,
+        {},
+        {"eye": [1, 2]},
+        {"eye": [1], "target": [2, 3]},
+        {"eye": ["a", 2], "target": [3, 4]},
+        "junk",
+    )
+    for params in malformed:
+        assert _scene_camera_xy(SimpleNamespace(camera_params=params)) is None
+
+
 def test_create_render_job_rejects_unknown_selected_room(
     db_session: Session,
     user: db_models.User,

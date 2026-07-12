@@ -1805,6 +1805,8 @@ export interface components {
             room_name_overrides?: components["schemas"]["RenderRoomNameOverride"][];
             /** Structure Room Ids */
             structure_room_ids?: string[] | null;
+            /** Room Cameras */
+            room_cameras?: components["schemas"]["RoomCameraOverride"][];
         };
         /** CreateRoleRequest */
         CreateRoleRequest: {
@@ -2626,6 +2628,22 @@ export interface components {
             description?: string | null;
             /** Permissions */
             permissions?: string[];
+        };
+        /**
+         * RoomCameraOverride
+         * @description 逐房间机位(小程序 3D 预览选定):世界毫米平面坐标;高度/FOV 服务端固定不受覆盖。
+         */
+        RoomCameraOverride: {
+            /** Room Id */
+            room_id: string;
+            /** Eye X Mm */
+            eye_x_mm: number;
+            /** Eye Y Mm */
+            eye_y_mm: number;
+            /** Target X Mm */
+            target_x_mm: number;
+            /** Target Y Mm */
+            target_y_mm: number;
         };
         /** RoomLayoutOverrideInput */
         RoomLayoutOverrideInput: {

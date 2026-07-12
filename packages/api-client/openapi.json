@@ -7384,6 +7384,13 @@
               }
             ],
             "title": "Structure Room Ids"
+          },
+          "room_cameras": {
+            "items": {
+              "$ref": "#/components/schemas/RoomCameraOverride"
+            },
+            "type": "array",
+            "title": "Room Cameras"
           }
         },
         "type": "object",
@@ -9849,6 +9856,42 @@
           "is_system"
         ],
         "title": "RoleResponse"
+      },
+      "RoomCameraOverride": {
+        "properties": {
+          "room_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Room Id"
+          },
+          "eye_x_mm": {
+            "type": "number",
+            "title": "Eye X Mm"
+          },
+          "eye_y_mm": {
+            "type": "number",
+            "title": "Eye Y Mm"
+          },
+          "target_x_mm": {
+            "type": "number",
+            "title": "Target X Mm"
+          },
+          "target_y_mm": {
+            "type": "number",
+            "title": "Target Y Mm"
+          }
+        },
+        "type": "object",
+        "required": [
+          "room_id",
+          "eye_x_mm",
+          "eye_y_mm",
+          "target_x_mm",
+          "target_y_mm"
+        ],
+        "title": "RoomCameraOverride",
+        "description": "逐房间机位(小程序 3D 预览选定):世界毫米平面坐标;高度/FOV 服务端固定不受覆盖。"
       },
       "RoomLayoutOverrideInput": {
         "properties": {

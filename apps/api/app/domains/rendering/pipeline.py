@@ -23,6 +23,7 @@ from app.domains.rendering.furniture_layout import (
     solve_room_layout,
 )
 from app.domains.rendering.perspective import (
+    CameraXY,
     render_room_wireframe,
     visible_openings,
 )
@@ -55,6 +56,30 @@ ASSET_EXTENSIONS_BY_MIME_TYPE = {
     "image/png": "png",
     "image/webp": "webp",
 }
+
+
+def _scene_camera_xy(scene: "db_models.RenderScene") -> CameraXY | None:
+    """scene.camera_params(小程序选定机位)→ ((eye),(target));缺省/格式非法 → None。
+
+    几何合法性(在房内/不重合)不在此判——camera_for_room 统一校验并回退启发式。
+    """
+    params = scene.camera_params
+    if not isinstance(params, dict):
+        return None
+    eye = params.get("eye")
+    target = params.get("target")
+    if not (
+        isinstance(eye, (list, tuple)) and len(eye) == 2
+        and isinstance(target, (list, tuple)) and len(target) == 2
+    ):
+        return None
+    try:
+        return (
+            (float(eye[0]), float(eye[1])),
+            (float(target[0]), float(target[1])),
+        )
+    except (TypeError, ValueError):
+        return None
 
 
 class RenderPipeline:
@@ -195,6 +220,8 @@ class RenderPipeline:
                     )
                     if target_room is not None else None
                 )
+                # 用户选定机位(小程序 3D 预览):控制图与可见开口过滤必须同用此值
+                scene_camera_xy = _scene_camera_xy(scene)
                 # 控制图:solid 且家具开关开 → 叠加家具体块钉住摆位(硬约束);否则现状风格
                 if self.control_map_style == "solid":
                     control_png = render_room_solid(
@@ -205,18 +232,21 @@ class RenderPipeline:
                             layout if self.furniture_control_style != "none" else None
                         ),
                         furniture_style=self.furniture_control_style,
+                        camera_xy=scene_camera_xy,
                     )
                 elif self.control_map_style == "semantic":
                     control_png = render_room_semantic(
                         spatial_model, scene.room_type,
                         width=control_width, height=control_height,
                         room_id=scene.structure_room_id,
+                        camera_xy=scene_camera_xy,
                     )
                 else:
                     control_png = render_room_wireframe(
                         spatial_model, scene.room_type,
                         width=control_width, height=control_height,
                         room_id=scene.structure_room_id,
+                        camera_xy=scene_camera_xy,
                     )
                 if control_png is None:
                     # 理论不可达:结构闸已确认目标房间存在且有效。显式失败而非无控制图裸跑。
@@ -250,7 +280,8 @@ class RenderPipeline:
                     visible_opening_ids = {
                         vo.id
                         for vo in visible_openings(
-                            spatial_model, target_room, control_width, control_height
+                            spatial_model, target_room, control_width, control_height,
+                            camera_xy=scene_camera_xy,
                         )
                     }
                 render_prompt = prompt_builder.build(
