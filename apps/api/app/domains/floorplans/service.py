@@ -25,6 +25,7 @@ from app.domains.rendering.furniture_layout import (
     SCHEMA_VERSION,
     FurnitureItem,
     LayoutViolation,
+    kitchen_hint_from_rooms,
     layout_structure_hash,
     rebuild_fixed_items,
     solve_room_layout,
@@ -49,7 +50,7 @@ class StructureResolutionError(Exception):
 
 
 class LayoutValidationError(Exception):
-    """用户布局非法(出界/压门/重叠)。携带结构化违规供前端定位到具体家具。"""
+    """用户布局非法(家具超出房间)。携带结构化违规供前端定位到具体家具。"""
 
     def __init__(self, violations: list[LayoutViolation]) -> None:
         self.violations = violations
@@ -306,6 +307,7 @@ class FloorPlanService:
                 override_stale = True  # 结构变更,旧覆盖失效 → 回退求解器布局
 
         rooms: list[RoomLayoutView] = []
+        kitchen_hint = kitchen_hint_from_rooms(model.rooms)  # 客餐一体空间的餐区靠厨房
         for room in model.rooms:
             if len(room.polygon) < 3:
                 continue
@@ -314,6 +316,7 @@ class FloorPlanService:
                 room_label=room.name or room.room_type,
                 openings=model.openings,
                 fixed_items=fixed_by_room.get(room.id),
+                kitchen_hint=kitchen_hint,
             )
             rooms.append(RoomLayoutView(
                 room_id=room.id,
@@ -358,7 +361,7 @@ class FloorPlanService:
             if room is None or len(room.polygon) < 3:
                 continue  # 忽略未知/退化房
             items = [_view_to_item(it) for it in room_ov.items]
-            violations.extend(validate_layout(items, room, openings=model.openings))
+            violations.extend(validate_layout(items, room))
             overrides_payload[room_ov.room_id] = [it.model_dump() for it in room_ov.items]
         if violations:
             raise LayoutValidationError(violations)

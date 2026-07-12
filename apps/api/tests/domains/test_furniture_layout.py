@@ -265,7 +265,7 @@ def test_solver_output_passes_own_validation() -> None:
         id="d", kind="door", points=[Point2D(0, 1500), Point2D(0, 2400)], host_ids=[]
     )
     layout = solve_room_layout(room, "h", openings=[door])
-    assert validate_layout(layout.items, room, openings=[door]) == []
+    assert validate_layout(layout.items, room) == []
 
 
 def test_validate_flags_out_of_bounds() -> None:
@@ -276,33 +276,19 @@ def test_validate_flags_out_of_bounds() -> None:
     assert violations[0].slot_id == "r1:primary:0"
 
 
-def test_validate_flags_overlap() -> None:
+def test_validate_allows_overlap() -> None:
+    # 重叠已放开:真实摆法本就有重叠(如餐椅塞桌下),不再拦截保存
     room = _rect_room("r1", "客厅", 5000, 4000)
     a = _item("r1:primary:0", "沙发", "primary", x=2500, y=2000)
-    b = _item("r1:central:0", "茶几", "central", x=2500, y=2000)  # 同位 → 压沙发
-    violations = validate_layout([a, b], room)
-    assert any(v.kind == "overlap" for v in violations)
+    b = _item("r1:central:0", "茶几", "central", x=2500, y=2000)  # 同位重叠
+    assert validate_layout([a, b], room) == []
 
 
-def test_validate_flags_blocked_door() -> None:
+def test_validate_allows_door_blocking() -> None:
+    # 压门已放开:门前 0.8m 通道只约束求解器自动摆位,不拦截用户手动布局
     room = _rect_room("r1", "客厅", 5000, 4000)
-    door = OpeningGeometry(
-        id="d", kind="door", points=[Point2D(2000, 0), Point2D(2900, 0)], host_ids=[]
-    )
-    # 床头柜(500×400)放门前:整体在房内(不误报出界),但压 0.8m 通道
-    blocker = _item("r1:storage:0", "床头柜", "storage", x=2450, y=300)
-    violations = validate_layout([blocker], room, openings=[door])
-    assert [v.kind for v in violations] == ["blocks_door"]
-
-
-def test_validate_ignores_window_openings() -> None:
-    # 窗不构成通道障碍:靠窗摆家具合法
-    room = _rect_room("r1", "客厅", 5000, 4000)
-    window = OpeningGeometry(
-        id="w", kind="window", points=[Point2D(2000, 0), Point2D(2900, 0)], host_ids=[]
-    )
-    near_window = _item("r1:storage:0", "床头柜", "storage", x=2450, y=300)
-    assert validate_layout([near_window], room, openings=[window]) == []
+    blocker = _item("r1:storage:0", "床头柜", "storage", x=2450, y=300)  # 贴墙门段前
+    assert validate_layout([blocker], room) == []
 
 
 def test_pinned_item_stays_put_and_others_avoid_it() -> None:
@@ -335,7 +321,51 @@ def test_pinned_rearrange_is_deterministic() -> None:
 
 
 def test_layout_violation_serializes() -> None:
-    v = LayoutViolation("r1:primary:0", "overlap", "沙发与茶几重叠")
+    v = LayoutViolation("r1:primary:0", "out_of_bounds", "沙发超出房间范围")
     assert v.to_dict() == {
-        "slot_id": "r1:primary:0", "kind": "overlap", "message": "沙发与茶几重叠",
+        "slot_id": "r1:primary:0", "kind": "out_of_bounds", "message": "沙发超出房间范围",
     }
+
+
+def test_tv_cabinet_faces_sofa() -> None:
+    # RULESET 2:电视柜放沙发对面墙,两者朝向相对
+    layout = solve_room_layout(_rect_room("r1", "客厅", 6000, 4500), "h")
+    sofa = next(i for i in layout.items if i.name == "沙发")
+    tv = next(i for i in layout.items if i.name == "电视柜")
+    dot = math.cos(math.radians(sofa.orientation_deg)) * math.cos(math.radians(tv.orientation_deg)) + \
+        math.sin(math.radians(sofa.orientation_deg)) * math.sin(math.radians(tv.orientation_deg))
+    assert dot < -0.5  # 朝向相对
+    # 电视柜位于沙发正面方向
+    fx, fy = math.cos(math.radians(sofa.orientation_deg)), math.sin(math.radians(sofa.orientation_deg))
+    assert (tv.x_mm - sofa.x_mm) * fx + (tv.y_mm - sofa.y_mm) * fy > 0
+
+
+def test_coffee_table_in_front_of_sofa() -> None:
+    layout = solve_room_layout(_rect_room("r1", "客厅", 6000, 4500), "h")
+    sofa = next(i for i in layout.items if i.name == "沙发")
+    table = next(i for i in layout.items if i.name == "茶几")
+    fx, fy = math.cos(math.radians(sofa.orientation_deg)), math.sin(math.radians(sofa.orientation_deg))
+    forward = (table.x_mm - sofa.x_mm) * fx + (table.y_mm - sofa.y_mm) * fy
+    lateral = abs((table.x_mm - sofa.x_mm) * -fy + (table.y_mm - sofa.y_mm) * fx)
+    assert forward > 0  # 在沙发正前
+    assert lateral <= 400  # 横向基本对正
+
+
+def test_dining_table_pulled_toward_kitchen() -> None:
+    # 厨房在东侧(x 大):餐桌应比无提示时更靠东
+    room = _rect_room("r1", "客餐厅", 7000, 5000)
+    baseline = solve_room_layout(room, "h")
+    hinted = solve_room_layout(room, "h", kitchen_hint=(9000.0, 2500.0))
+    t0 = next(i for i in baseline.items if i.name == "餐桌")
+    t1 = next(i for i in hinted.items if i.name == "餐桌")
+    assert t1.x_mm > t0.x_mm  # 向厨房方向(+x)偏移
+
+
+def test_dining_chair_beside_table() -> None:
+    layout = solve_room_layout(
+        _rect_room("r1", "客餐厅", 7000, 5000), "h", kitchen_hint=(9000.0, 2500.0)
+    )
+    table = next(i for i in layout.items if i.name == "餐桌")
+    chair = next(i for i in layout.items if i.name == "餐椅")
+    dist = math.hypot(chair.x_mm - table.x_mm, chair.y_mm - table.y_mm)
+    assert dist < (table.width_mm + table.depth_mm) / 2 + 600  # 紧贴桌旁

@@ -7,7 +7,11 @@ from app.domains.rendering.room_openings import room_has_opening
 # role-based catalog: 规范化房间键 → [(家具, role)]
 # role: primary(床/沙发) desk(书桌) storage(衣柜/书架/电视柜) central(茶几/餐桌) fixture(厨卫沿墙)
 FURNITURE_CATALOG: dict[str, list[tuple[str, str]]] = {
-    "客厅": [("沙发", "primary"), ("茶几", "central"), ("电视柜", "storage")],
+    # 客厅/起居室/客餐厅均为起居+用餐一体空间(LDK):客厅组 + 餐厅组家具
+    "客厅": [
+        ("沙发", "primary"), ("电视柜", "storage"), ("餐边柜", "storage"),
+        ("茶几", "central"), ("餐桌", "central"), ("餐椅", "central"),
+    ],
     "卧室": [("床", "primary"), ("床头柜", "storage"), ("衣柜", "storage")],
     "儿童房": [("儿童床", "primary"), ("书桌", "desk"), ("书架", "storage"), ("衣柜", "storage")],
     "书房": [("书桌", "desk"), ("书架", "storage"), ("座椅", "central")],
@@ -25,7 +29,7 @@ def _normalize_room_key(label: str) -> str:
     text = (label or "").strip()
     if "儿童" in text:
         return "儿童房"
-    if "客餐" in text or "客厅" in text:
+    if "客餐" in text or "客厅" in text or "起居" in text:
         return "客厅"
     if "餐" in text:
         return "餐厅"

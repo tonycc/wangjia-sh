@@ -16,6 +16,7 @@ from app.domains.rendering.control_maps import (
 )
 from app.domains.rendering.furniture_layout import (
     FurnitureItem,
+    kitchen_hint_from_rooms,
     layout_structure_hash,
     layout_to_prompt_text,
     rebuild_fixed_items,
@@ -190,6 +191,7 @@ class RenderPipeline:
                         room_label=scene.room_type,
                         openings=spatial_model.openings,
                         fixed_items=fixed_by_room.get(target_room.id),
+                        kitchen_hint=kitchen_hint_from_rooms(spatial_model.rooms),
                     )
                     if target_room is not None else None
                 )
