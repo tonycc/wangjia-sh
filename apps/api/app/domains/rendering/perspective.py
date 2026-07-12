@@ -65,14 +65,20 @@ class Camera:
 
 def camera_basis(camera: Camera) -> tuple[Vec3, Vec3, Vec3]:
     """(forward, right, true_up) orthonormal basis. Shared by projection and the
-    semantic-map rasterizer so both agree on camera space."""
+    semantic-map rasterizer so both agree on camera space.
+
+    世界嵌入为 (x_东, 高度, y_北)——左手系。screen-right 必须取 up×forward
+    (而非右手系惯用的 forward×up),否则整条渲染链输出相对真实户型左右镜像。
+    该镜像曾长期潜伏:控制图与可见开口方位共用同一基,内部自洽、肉眼难察,
+    2026-07-13 由前端 three(右手系,物理正确)同机位并排比对暴露。
+    """
     forward = _normalize(_sub(camera.target, camera.eye))
-    right = _normalize(_cross(forward, camera.up))
+    right = _normalize(_cross(camera.up, forward))
     if right == (0.0, 0.0, 0.0):
         # view direction parallel to `up`: fall back to an alternate up axis so
         # the basis stays well-defined instead of collapsing every point to centre.
-        right = _normalize(_cross(forward, (0.0, 0.0, 1.0)))
-    true_up = _cross(right, forward)
+        right = _normalize(_cross((0.0, 0.0, 1.0), forward))
+    true_up = _cross(forward, right)
     return forward, right, true_up
 
 

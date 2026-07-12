@@ -65,11 +65,12 @@ def test_visible_openings_min_width_threshold_filters_all() -> None:
 
 def test_visible_openings_orientation_is_screen_relative() -> None:
     # 方位是屏幕相对(相机 forward 象限),非世界墙面——同一确定相机下值固定。
-    # 样例:top 墙窗投影到画幅左侧(left),left 墙门投影到中央(front)。
+    # 样例:top 墙窗投影到画幅右侧(right),left 墙门投影到中央(front)。
+    # (2026-07-13 camera_basis 手性修复:此前左手系基使全链路左右镜像,窗曾在 left)
     model = fixture_to_spatial_model(load_fixture(SAMPLE_FIXTURE))
     room = model.rooms[0]
     by_id = {vo.id: vo for vo in visible_openings(model, room, 1280, 1280)}
-    assert by_id["w1"].orientation == "left"
+    assert by_id["w1"].orientation == "right"
     assert by_id["d1"].orientation == "front"
 
 
