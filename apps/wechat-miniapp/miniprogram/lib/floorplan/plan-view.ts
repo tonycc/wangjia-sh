@@ -1,4 +1,5 @@
-import type { StructureSnapshot } from "../../services/api";
+import type { StructureLayout, StructureSnapshot } from "../../services/api";
+import { FURNITURE_ICONS, FURNITURE_PHOTOS } from "./furniture-icons";
 import type { GeometryBounds, Point2D, Segment2D } from "./geometry";
 import {
   buildGeometryBounds,
@@ -51,7 +52,17 @@ export type PlanElement = {
   styleText: string;
 };
 
+// 尺寸标注(聚焦单空间时):房间外侧的宽/深尺寸线
+export type PlanDimension = {
+  id: string;
+  kind: "h" | "v";
+  labelStyleText: string;
+  labelText: string;
+  styleText: string;
+};
+
 export type ConfirmStructure = {
+  dimensions: PlanDimension[];
   openingSegments: PlanOpening[];
   rooms: ConfirmRoom[];
   structureElements: PlanElement[];
@@ -284,6 +295,7 @@ function toWallSegments(
   mapper: StageMapper,
   roomShapes: RoomShape[],
   acShapes: RoomShape[],
+  focusShape: RoomShape | null,
 ): PlanLine[] {
   const seenLocations = new Set<string>();
   const lines: PlanLine[] = [];
@@ -303,6 +315,18 @@ function toWallSegments(
     const points = toWallPoints(wall);
     for (const [index, segment] of toSegments(points).entries()) {
       if (isAcEnclosureWall(segment, thickness, mapper, roomShapes, acShapes)) {
+        continue;
+      }
+      // 聚焦单空间:只保留贴着该空间的墙
+      if (
+        focusShape &&
+        !spanTouchesShapes(
+          toStagePoint(segment.p0, mapper),
+          toStagePoint(segment.p1, mapper),
+          thickness / 2 + 6,
+          [focusShape],
+        )
+      ) {
         continue;
       }
 
@@ -722,6 +746,7 @@ function toOpeningSegments(
   thicknessById: Map<string, number>,
   roomShapes: RoomShape[],
   acShapes: RoomShape[],
+  focusShape: RoomShape | null,
 ): PlanOpening[] {
   const symbols: PlanOpening[] = [];
 
@@ -739,6 +764,18 @@ function toOpeningSegments(
       toOpeningHostThickness(opening, thicknessById) * mapper.scale;
     // 空调机位上的格栅口不入图(机位整体不显示)
     if (kind === "window" && isAcOpening(span, wallThickness, mapper, acShapes)) {
+      continue;
+    }
+    // 聚焦单空间:只保留该空间边界上的门窗
+    if (
+      focusShape &&
+      !spanTouchesShapes(
+        toStagePoint(span.p0, mapper),
+        toStagePoint(span.p1, mapper),
+        Math.max(wallThickness, MIN_OPENING_STAGE_THICKNESS) / 2 + 6,
+        [focusShape],
+      )
+    ) {
       continue;
     }
 
@@ -780,6 +817,7 @@ function isAcOpening(
 function toStructureElements(
   elements: Record<string, unknown>[],
   mapper: StageMapper,
+  focusShape: RoomShape | null,
 ): PlanElement[] {
   return elements
     .map((element, index): PlanElement | null => {
@@ -788,6 +826,21 @@ function toStructureElements(
 
       if (!styleText) {
         return null;
+      }
+
+      // 聚焦单空间:只保留中心落在该空间内的结构件
+      if (focusShape && points.length >= 3) {
+        const mapped = points.map((point) => toStagePoint(point, mapper));
+        const center = mapped.reduce(
+          (acc, point) => ({
+            x: acc.x + point.x / mapped.length,
+            y: acc.y + point.y / mapped.length,
+          }),
+          { x: 0, y: 0 },
+        );
+        if (!pointInPolygon(center, focusShape.points)) {
+          return null;
+        }
       }
 
       const kind = getString(element.type) || getString(element.elementType) ||
@@ -841,6 +894,7 @@ function toRoomHueClass(name: string): string {
 function toConfirmRooms(
   sourceRooms: Record<string, unknown>[],
   mapper: StageMapper,
+  focusRoomId?: string,
 ): ConfirmRoom[] {
   return sourceRooms
     .filter((room) => !isAcRoomName(roomName(room)))
@@ -872,23 +926,131 @@ function toConfirmRooms(
       };
     })
     .filter((room): room is ConfirmRoom => room !== null)
+    .filter((room) => !focusRoomId || room.id === focusRoomId)
     .sort((left, right) => left.sortOrder - right.sortOrder);
 }
 
-export function toConfirmStructure(structureSnapshot: StructureSnapshot): ConfirmStructure {
+// 聚焦单空间时的视野外扩:容纳墙厚、飘窗凸台与门弧符号
+const FOCUS_PADDING_MM = 1000;
+
+function findRoomPoints(
+  sourceRooms: Record<string, unknown>[],
+  roomId: string,
+): Point2D[] | null {
+  for (const [index, room] of sourceRooms.entries()) {
+    const id = getString(room.roomId) || getString(room.id) || `room-${index + 1}`;
+    if (id === roomId) {
+      const points = toRoomPoints(room);
+      return points.length >= 3 ? points : null;
+    }
+  }
+  return null;
+}
+
+// 快照映射:2D 结构层与家具叠加层共用,保证坐标系完全一致;
+// focusRoomId 存在且命中时,视野收拢到该空间(单空间放大查看)
+function buildSnapshotMapper(
+  structureSnapshot: StructureSnapshot,
+  focusRoomId?: string,
+): StageMapper | null {
+  if (focusRoomId) {
+    const focusPoints = findRoomPoints(getRecordList(structureSnapshot.rooms), focusRoomId);
+    const focusBounds = focusPoints ? toBounds(focusPoints) : null;
+    if (focusBounds) {
+      return createStageMapper(
+        {
+          maxX: focusBounds.maxX + FOCUS_PADDING_MM,
+          maxY: focusBounds.maxY + FOCUS_PADDING_MM,
+          minX: focusBounds.minX - FOCUS_PADDING_MM,
+          minY: focusBounds.minY - FOCUS_PADDING_MM,
+        },
+        PLAN_STAGE_WIDTH,
+        PLAN_STAGE_HEIGHT,
+      );
+    }
+  }
+
+  const globalBounds = buildGeometryBounds([
+    ...getRecordList(structureSnapshot.rooms).map(toRoomPoints),
+    ...getRecordList(structureSnapshot.walls).map(toWallPoints),
+    ...getRecordList(structureSnapshot.openings).map(toOpeningPoints),
+    ...getRecordList(structureSnapshot.element_mesh_summary).map(toStructureElementPoints),
+  ]);
+
+  if (!globalBounds) {
+    return null;
+  }
+
+  return createStageMapper(expandBounds(globalBounds), PLAN_STAGE_WIDTH, PLAN_STAGE_HEIGHT);
+}
+
+// 聚焦空间的宽/深尺寸线:标在房间外侧(上方标宽、左侧标深),单位米
+function toFocusDimensions(
+  focusPoints: Point2D[],
+  mapper: StageMapper,
+): PlanDimension[] {
+  const worldBounds = toBounds(focusPoints);
+
+  if (!worldBounds) {
+    return [];
+  }
+
+  const mapped = focusPoints.map((point) => toStagePoint(point, mapper));
+  const bounds = toBounds(mapped);
+
+  if (!bounds) {
+    return [];
+  }
+
+  const widthMeters = (worldBounds.maxX - worldBounds.minX) / 1000;
+  const depthMeters = (worldBounds.maxY - worldBounds.minY) / 1000;
+  const offset = 34;
+  return [
+    {
+      id: "dim-width",
+      kind: "h",
+      labelStyleText: [
+        `left: ${toRpx((bounds.minX + bounds.maxX) / 2)}`,
+        `top: ${toRpx(bounds.minY - offset)}`,
+      ].join("; "),
+      labelText: `${widthMeters.toFixed(2)}m`,
+      styleText: [
+        `left: ${toRpx(bounds.minX)}`,
+        `top: ${toRpx(bounds.minY - offset)}`,
+        `width: ${toRpx(bounds.maxX - bounds.minX)}`,
+      ].join("; "),
+    },
+    {
+      id: "dim-depth",
+      kind: "v",
+      labelStyleText: [
+        `left: ${toRpx(bounds.minX - offset)}`,
+        `top: ${toRpx((bounds.minY + bounds.maxY) / 2)}`,
+      ].join("; "),
+      labelText: `${depthMeters.toFixed(2)}m`,
+      styleText: [
+        `left: ${toRpx(bounds.minX - offset)}`,
+        `top: ${toRpx(bounds.minY)}`,
+        `height: ${toRpx(bounds.maxY - bounds.minY)}`,
+      ].join("; "),
+    },
+  ];
+}
+
+// focusRoomId:聚焦单空间视图——只渲染该空间及其边界构件,视野收拢到该空间
+export function toConfirmStructure(
+  structureSnapshot: StructureSnapshot,
+  focusRoomId?: string,
+): ConfirmStructure {
   const sourceRooms = getRecordList(structureSnapshot.rooms);
   const sourceWalls = getRecordList(structureSnapshot.walls);
   const sourceOpenings = getRecordList(structureSnapshot.openings);
   const sourceElements = getRecordList(structureSnapshot.element_mesh_summary);
-  const globalBounds = buildGeometryBounds([
-    ...sourceRooms.map(toRoomPoints),
-    ...sourceWalls.map(toWallPoints),
-    ...sourceOpenings.map(toOpeningPoints),
-    ...sourceElements.map(toStructureElementPoints),
-  ]);
+  const mapper = buildSnapshotMapper(structureSnapshot, focusRoomId);
 
-  if (!globalBounds) {
+  if (!mapper) {
     return {
+      dimensions: [],
       openingSegments: [],
       rooms: [],
       structureElements: [],
@@ -896,24 +1058,102 @@ export function toConfirmStructure(structureSnapshot: StructureSnapshot): Confir
     };
   }
 
-  const mapper = createStageMapper(
-    expandBounds(globalBounds),
-    PLAN_STAGE_WIDTH,
-    PLAN_STAGE_HEIGHT,
-  );
   const thicknessById = toWallThicknessById(sourceWalls);
   const roomShapes = toRoomShapes(sourceRooms, mapper);
   const acShapes = toAcShapes(sourceRooms, mapper);
+  const focusPoints = focusRoomId ? findRoomPoints(sourceRooms, focusRoomId) : null;
+  const focusShape = focusPoints ? toShape(focusPoints, mapper) : null;
   return {
+    dimensions: focusPoints ? toFocusDimensions(focusPoints, mapper) : [],
     openingSegments: toOpeningSegments(
       sourceOpenings,
       mapper,
       thicknessById,
       roomShapes,
       acShapes,
+      focusShape,
     ),
-    rooms: toConfirmRooms(sourceRooms, mapper),
-    structureElements: toStructureElements(sourceElements, mapper),
-    wallSegments: toWallSegments(sourceWalls, mapper, roomShapes, acShapes),
+    rooms: toConfirmRooms(sourceRooms, mapper, focusRoomId),
+    structureElements: toStructureElements(sourceElements, mapper, focusShape),
+    wallSegments: toWallSegments(sourceWalls, mapper, roomShapes, acShapes, focusShape),
   };
+}
+
+// 家具叠加层(布局预览/编辑):x/y 为房间局部中心(相对 origin_world),
+// orientation 为世界系正面法向(0=+x);屏幕 y 翻转后世界角 θ 对应屏幕角 -θ,
+// 图标正面朝屏幕 +y(下),故 rotate(-θ-90)。与 furniture-edit 的约定一致
+export type PlanFurniture = {
+  fallbackIcon: string; // 远程贴图加载失败时回退的本地 SVG
+  id: string;
+  icon: string;
+  invalid: boolean;
+  name: string;
+  styleText: string;
+};
+
+// 舞台比例(rpx/mm):家具拖拽时把舞台位移换算回世界毫米
+export function getSnapshotStageScale(
+  structureSnapshot: StructureSnapshot,
+  focusRoomId?: string,
+): number | null {
+  return buildSnapshotMapper(structureSnapshot, focusRoomId)?.scale ?? null;
+}
+
+export function toFurnitureOverlay(
+  structureSnapshot: StructureSnapshot,
+  layout: StructureLayout,
+  invalidIds?: readonly string[],
+  focusRoomId?: string,
+): PlanFurniture[] {
+  const mapper = buildSnapshotMapper(structureSnapshot, focusRoomId);
+
+  if (!mapper) {
+    return [];
+  }
+
+  const invalidSet = new Set(invalidIds ?? []);
+  const items: PlanFurniture[] = [];
+  for (const room of layout.rooms) {
+    // 空调机位不入图(与结构层一致),其布局项一并跳过
+    if (isAcRoomName(room.room_label)) {
+      continue;
+    }
+    // 聚焦单空间:只渲染该空间的家具
+    if (focusRoomId && room.room_id !== focusRoomId) {
+      continue;
+    }
+    for (const item of room.items) {
+      const center = toStagePoint(
+        {
+          x: room.origin_world_x + item.x_mm,
+          y: room.origin_world_y + item.y_mm,
+        },
+        mapper,
+      );
+      const width = item.width_mm * mapper.scale;
+      const depth = item.depth_mm * mapper.scale;
+
+      if (width < 2 || depth < 2) {
+        continue;
+      }
+
+      const id = `${room.room_id}-${item.slot_id}`;
+      const svgIcon = FURNITURE_ICONS[item.name] ?? "";
+      items.push({
+        fallbackIcon: svgIcon,
+        icon: FURNITURE_PHOTOS[item.name] ?? svgIcon,
+        id,
+        invalid: invalidSet.has(id),
+        name: item.name,
+        styleText: [
+          `left: ${toRpx(center.x - width / 2)}`,
+          `top: ${toRpx(center.y - depth / 2)}`,
+          `width: ${toRpx(width)}`,
+          `height: ${toRpx(depth)}`,
+          `transform: rotate(${(-item.orientation_deg - 90).toFixed(1)}deg)`,
+        ].join("; "),
+      });
+    }
+  }
+  return items;
 }

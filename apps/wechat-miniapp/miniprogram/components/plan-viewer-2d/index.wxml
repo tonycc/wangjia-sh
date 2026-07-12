@@ -1,5 +1,5 @@
 <view
-  class="floorplan-stage"
+  class="floorplan-stage theme-{{theme}}"
   style="{{transformStyle}}"
   bindtouchstart="handleViewportTouchStart"
   catchtouchmove="handleViewportTouchMove"
@@ -18,6 +18,27 @@
     <view class="room-area">{{item.areaText}}</view>
   </view>
   <view
+    wx:for="{{furniture}}"
+    wx:key="id"
+    class="plan-furniture {{editable ? 'plan-furniture-editable' : ''}} {{item.invalid ? 'plan-furniture-invalid' : ''}}"
+    style="{{item.styleText}}"
+    data-fid="{{item.id}}"
+    catchtouchstart="handleFurnitureTouchStart"
+    catchtouchmove="handleFurnitureTouchMove"
+    catchtouchend="handleFurnitureTouchEnd"
+    catchtouchcancel="handleFurnitureTouchEnd"
+  >
+    <image
+      wx:if="{{item.icon}}"
+      class="plan-furniture-icon"
+      src="{{photoFailed[item.id] ? item.fallbackIcon : item.icon}}"
+      mode="scaleToFill"
+      data-fid="{{item.id}}"
+      binderror="handleFurnitureIconError"
+    ></image>
+    <view wx:else class="plan-furniture-block"><text>{{item.name}}</text></view>
+  </view>
+  <view
     wx:for="{{structureElements}}"
     wx:key="id"
     class="structure-element {{item.kindClass}}"
@@ -29,6 +50,8 @@
     class="plan-line wall-line {{item.kindClass}}"
     style="{{item.styleText}}"
   ></view>
+  <view wx:for="{{dimensions}}" wx:key="id" class="plan-dimension plan-dimension-{{item.kind}}" style="{{item.styleText}}"></view>
+  <view wx:for="{{dimensions}}" wx:key="id" class="plan-dimension-label" style="{{item.labelStyleText}}">{{item.labelText}}</view>
   <view
     wx:for="{{openingSegments}}"
     wx:key="id"

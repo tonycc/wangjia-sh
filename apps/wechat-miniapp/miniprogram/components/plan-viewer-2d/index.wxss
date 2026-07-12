@@ -244,6 +244,258 @@
   background: #ffffff;
 }
 
+/* 家具叠加层(布局预览):俯视图标,位于房间之上、结构件与墙之下 */
+.plan-furniture {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* 编辑模式:家具可拖拽;校验不通过(拖出房间)红框提示 */
+.plan-furniture-editable {
+  pointer-events: auto;
+}
+
+.plan-furniture-invalid {
+  outline: 4rpx solid #d0493f;
+  outline-offset: -1rpx;
+  border-radius: 6rpx;
+}
+
+.plan-furniture-icon {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.plan-furniture-block {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: rgba(214, 205, 189, 0.85);
+  border: 2rpx solid rgba(122, 113, 98, 0.7);
+  border-radius: 4rpx;
+  color: #5d564a;
+  font-size: 18rpx;
+}
+
+/* ===== 彩平主题(布局预览页):材质地板 + 深灰墙,家具彩图更融合 ===== */
+.theme-decor .plan-room {
+  color: #443c32;
+}
+
+.theme-decor .room-area {
+  color: #6d6455;
+}
+
+/* 标签白色衬底:压在家具图上仍可读 */
+.theme-decor .room-label,
+.theme-decor .room-area {
+  text-shadow:
+    0 0 6rpx rgba(255, 255, 255, 0.95),
+    0 0 12rpx rgba(255, 255, 255, 0.85);
+}
+
+/* 地板材质:卧室/客餐厅木地板(细木纹条),厨卫瓷砖,阳台防腐木 */
+.theme-decor .room-hue-bedroom {
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(122, 90, 51, 0.08) 0,
+      rgba(122, 90, 51, 0.08) 2rpx,
+      transparent 2rpx,
+      transparent 34rpx
+    ),
+    #ddc39d;
+}
+
+.theme-decor .room-hue-living,
+.theme-decor .room-hue-default {
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(129, 100, 62, 0.07) 0,
+      rgba(129, 100, 62, 0.07) 2rpx,
+      transparent 2rpx,
+      transparent 38rpx
+    ),
+    #e3d2b4;
+}
+
+.theme-decor .room-hue-bath {
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(96, 112, 120, 0.1) 0,
+      rgba(96, 112, 120, 0.1) 2rpx,
+      transparent 2rpx,
+      transparent 44rpx
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(96, 112, 120, 0.1) 0,
+      rgba(96, 112, 120, 0.1) 2rpx,
+      transparent 2rpx,
+      transparent 44rpx
+    ),
+    #ccd4d8;
+}
+
+.theme-decor .room-hue-kitchen {
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(120, 108, 96, 0.1) 0,
+      rgba(120, 108, 96, 0.1) 2rpx,
+      transparent 2rpx,
+      transparent 40rpx
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(120, 108, 96, 0.1) 0,
+      rgba(120, 108, 96, 0.1) 2rpx,
+      transparent 2rpx,
+      transparent 40rpx
+    ),
+    #d8cfc2;
+}
+
+.theme-decor .room-hue-balcony {
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(96, 104, 88, 0.09) 0,
+      rgba(96, 104, 88, 0.09) 2rpx,
+      transparent 2rpx,
+      transparent 26rpx
+    ),
+    #cdd2c3;
+}
+
+.theme-decor .room-hue-study {
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(90, 96, 122, 0.07) 0,
+      rgba(90, 96, 122, 0.07) 2rpx,
+      transparent 2rpx,
+      transparent 34rpx
+    ),
+    #d4d6e0;
+}
+
+/* 墙体:彩平深灰 */
+.theme-decor .wall-line {
+  background: #6d7275;
+}
+
+.theme-decor .wall-line-outdoor {
+  background: #a3a8aa;
+}
+
+.theme-decor .structure-element {
+  border-color: #6d7275;
+}
+
+.theme-decor .structure-element-pillar,
+.theme-decor .structure-element-chimney {
+  background: #6d7275;
+  border-color: #6d7275;
+}
+
+/* 门窗符号:白色系,浮于深灰墙上 */
+.theme-decor .door-leaf {
+  background: #ffffff;
+}
+
+.theme-decor .door-arc {
+  border-right-color: #b9bec0;
+  border-bottom-color: #b9bec0;
+}
+
+.theme-decor .opening-type-window,
+.theme-decor .bay-glass {
+  border-color: #8b9194;
+}
+
+.theme-decor .window-mid,
+.theme-decor .bay-glass-mid {
+  background: #8b9194;
+}
+
+.theme-decor .bay-body {
+  border-color: #a3a8aa;
+}
+
+/* 尺寸标注(聚焦单空间):细线 + 两端刻度 + 数值 */
+.plan-dimension {
+  position: absolute;
+  z-index: 7;
+  pointer-events: none;
+}
+
+.plan-dimension-h {
+  height: 2rpx;
+  background: #6d7469;
+}
+
+.plan-dimension-h::before,
+.plan-dimension-h::after {
+  content: "";
+  position: absolute;
+  top: -7rpx;
+  width: 2rpx;
+  height: 16rpx;
+  background: #6d7469;
+}
+
+.plan-dimension-h::before {
+  left: 0;
+}
+
+.plan-dimension-h::after {
+  right: 0;
+}
+
+.plan-dimension-v {
+  width: 2rpx;
+  background: #6d7469;
+}
+
+.plan-dimension-v::before,
+.plan-dimension-v::after {
+  content: "";
+  position: absolute;
+  left: -7rpx;
+  width: 16rpx;
+  height: 2rpx;
+  background: #6d7469;
+}
+
+.plan-dimension-v::before {
+  top: 0;
+}
+
+.plan-dimension-v::after {
+  bottom: 0;
+}
+
+.plan-dimension-label {
+  position: absolute;
+  z-index: 7;
+  padding: 2rpx 10rpx;
+  transform: translate(-50%, -50%);
+  background: rgba(252, 252, 253, 0.92);
+  border-radius: 8rpx;
+  color: #4c5348;
+  font-size: 22rpx;
+  font-weight: 700;
+  pointer-events: none;
+}
+
 /* 结构件:白底描边;柱与烟道按制图习惯涂实 */
 .structure-element {
   position: absolute;

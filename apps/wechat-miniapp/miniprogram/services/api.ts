@@ -189,6 +189,14 @@ function formatApiError(statusCode: number, data: unknown): string {
     if (Array.isArray(detail) && detail.length > 0) {
       return detail.map(getValidationMessage).join("；");
     }
+
+    // 结构化错误(如布局校验 {message, violations}):取 message 展示
+    if (typeof detail === "object" && detail !== null) {
+      const message = (detail as { message?: unknown }).message;
+      if (typeof message === "string" && message) {
+        return message;
+      }
+    }
   }
 
   return FRIENDLY_STATUS_MESSAGES[statusCode] ?? "操作暂时失败，请稍后再试。";
@@ -196,10 +204,13 @@ function formatApiError(statusCode: number, data: unknown): string {
 
 export class ApiError extends Error {
   statusCode: number;
+  // 服务端结构化错误体(如布局校验的 violations),供调用方精细处理
+  detail: unknown;
 
-  constructor(message: string, statusCode: number) {
+  constructor(message: string, statusCode: number, detail?: unknown) {
     super(message);
     this.statusCode = statusCode;
+    this.detail = detail;
   }
 }
 
@@ -232,8 +243,16 @@ function performRequest<TResponse>(options: ApiRequestOptions): Promise<TRespons
           return;
         }
 
+        const responseDetail =
+          typeof response.data === "object" && response.data !== null
+            ? (response.data as { detail?: unknown }).detail
+            : undefined;
         reject(
-          new ApiError(formatApiError(response.statusCode, response.data), response.statusCode),
+          new ApiError(
+            formatApiError(response.statusCode, response.data),
+            response.statusCode,
+            responseDetail,
+          ),
         );
       },
     });

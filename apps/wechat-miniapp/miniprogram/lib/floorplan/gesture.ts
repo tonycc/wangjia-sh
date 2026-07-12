@@ -36,19 +36,31 @@ export function normalizeCanvasRotation(rotation: number): number {
   return normalized > 180 ? normalized - 360 : normalized < -180 ? normalized + 360 : normalized;
 }
 
-export function toCanvasTransformStyle(scale: number, rotation: number): string {
+// 2D 画布变换:平移(rpx,缩放外层、手指位移 1:1 跟随)+ 缩放 + 旋转。
+// 户型确认页用旋转(pan 恒 0),布局页用平移(rotation 恒 0)
+export function toCanvasTransformStyle(
+  scale: number,
+  rotation = 0,
+  panX = 0,
+  panY = 0,
+): string {
   return [
-    `transform: scale(${clampCanvasScale(scale).toFixed(2)}) rotate(${normalizeCanvasRotation(rotation)}deg)`,
+    `transform: translate(${panX.toFixed(1)}rpx, ${panY.toFixed(1)}rpx)` +
+      ` scale(${clampCanvasScale(scale).toFixed(2)})` +
+      ` rotate(${normalizeCanvasRotation(rotation)}deg)`,
   ].join("; ");
 }
+
+// 单指位移超过该阈值(px)即进入拖动,轻点仍视为 tap(选房间)
+const DRAG_START_THRESHOLD_PX = 10;
 
 export type ViewportGestureCallbacks = {
   getScale(): number;
   // 双指捏合期间回调，scale 为基于捏合起点换算的目标缩放（未 clamp）。
   onPinchScale(scale: number): void;
-  // 长按判定通过、进入单指旋转时回调一次，调用方在此快照旋转基准。
+  // 进入单指拖动(2D 平移 / 3D 旋转)时回调一次,调用方在此快照基准。
   onRotateBegin(): void;
-  // 单指旋转期间回调，delta 为相对触摸起点的位移。
+  // 单指拖动期间回调，delta 为相对触摸起点的位移(px)。
   onRotateMove(deltaX: number, deltaY: number): void;
 };
 
@@ -91,15 +103,27 @@ export class ViewportGestureController {
       return;
     }
 
-    if (touches.length !== 1 || this.mode !== "rotating" || !this.startPoint) {
+    if (touches.length !== 1 || !this.startPoint) {
       return;
     }
 
     const currentPoint = getTouchPoint(touches[0]);
-    this.callbacks.onRotateMove(
-      currentPoint.x - this.startPoint.x,
-      currentPoint.y - this.startPoint.y,
-    );
+    const deltaX = currentPoint.x - this.startPoint.x;
+    const deltaY = currentPoint.y - this.startPoint.y;
+
+    // 位移超阈值立即进入拖动(即拖即动),轻点保持 tap 语义
+    if (
+      this.mode === "pending-rotation" &&
+      Math.hypot(deltaX, deltaY) >= DRAG_START_THRESHOLD_PX
+    ) {
+      this.startSingleFingerRotation();
+    }
+
+    if (this.mode !== "rotating") {
+      return;
+    }
+
+    this.callbacks.onRotateMove(deltaX, deltaY);
   }
 
   // 手势结束；返回 true 表示本次触摸已被旋转/缩放消费，随后的 tap 应被忽略。

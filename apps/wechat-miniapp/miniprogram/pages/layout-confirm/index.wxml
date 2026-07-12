@@ -8,6 +8,7 @@
       <view class="tip-icon"></view>
       <view class="tip-copy">
         <view>已根据户型结构生成布局预览</view>
+        <view class="tip-sub">拖动家具可调整布局,松手自动保存</view>
         <view class="style-pill">已选 {{styleName}}</view>
       </view>
     </view>
@@ -18,79 +19,69 @@
       <view class="layout-loading-hint">正在按结构排布家具</view>
     </view>
     <view wx:elif="{{previewError}}" class="colored-error">{{previewError}}</view>
-    <view wx:elif="{{previewRooms.length}}" class="colored-stage">
-      <movable-area class="colored-area">
-        <movable-view
-          class="colored-view"
-          direction="all"
-          scale
-          scale-min="1"
-          scale-max="4"
-          out-of-bounds
-        >
-          <view class="geo-stage" style="width:{{stageWidth}}rpx;height:{{stageHeight}}rpx;">
-            <view
-              wx:for="{{previewRooms}}"
-              wx:key="roomId"
-              wx:for-item="room"
-              class="geo-room-fill"
-              style="width:{{stageWidth}}rpx;height:{{stageHeight}}rpx;clip-path:{{room.clip}};-webkit-clip-path:{{room.clip}};"
-            ></view>
-            <block wx:for="{{previewRooms}}" wx:key="roomId" wx:for-item="room">
-              <view wx:for="{{room.edges}}" wx:key="index" wx:for-item="edge" class="geo-room-edge" style="{{edge}}"></view>
-            </block>
-            <block wx:for="{{previewRooms}}" wx:key="roomId" wx:for-item="room">
-              <view
-                wx:for="{{room.items}}"
-                wx:key="slotId"
-                wx:for-item="item"
-                class="geo-furniture {{item.invalid ? 'geo-furniture-invalid' : ''}}"
-                style="{{item.style}}"
-              >
-                <image wx:if="{{item.icon}}" class="geo-furniture-icon" src="{{item.icon}}" mode="scaleToFill"></image>
-                <view wx:else class="geo-furniture-block"><text>{{item.name}}</text></view>
-              </view>
-            </block>
-            <block wx:for="{{previewRooms}}" wx:key="roomId" wx:for-item="room">
-              <view wx:if="{{room.label}}" class="geo-room-label" style="{{room.labelStyle}}">
-                <text class="geo-room-name">{{room.label}}</text>
-                <text wx:if="{{room.area}}" class="geo-room-area">{{room.area}}</text>
-              </view>
-            </block>
-          </view>
-        </movable-view>
-      </movable-area>
+    <view wx:elif="{{previewStructure}}" class="colored-stage">
+      <view class="geo-stage">
+        <plan-viewer-2d
+          theme="decor"
+          gesture="pan"
+          editable="{{true}}"
+          dimensions="{{previewStructure.dimensions}}"
+          rooms="{{previewStructure.rooms}}"
+          wall-segments="{{previewStructure.wallSegments}}"
+          opening-segments="{{previewStructure.openingSegments}}"
+          structure-elements="{{previewStructure.structureElements}}"
+          furniture="{{previewFurniture}}"
+          scale="{{previewScale}}"
+          bind:scalechange="handlePreviewScaleChange"
+          bind:furnituredrag="handleFurnitureDrag"
+        />
+      </view>
+    </view>
+
+    <view class="space-panel {{spacePanelVisible ? 'space-panel-visible' : ''}}">
+      <view class="space-panel-header">
+        <view class="space-panel-title">按空间查看</view>
+        <view class="space-panel-close" bindtap="handleToggleSpacePanel">✕</view>
+      </view>
+      <view class="space-tabs">
+        <view
+          class="space-tab {{focusRoomId === '' ? 'space-tab-active' : ''}}"
+          bindtap="handleSelectSpace"
+          data-room-id=""
+        >全屋</view>
+        <view
+          wx:for="{{rooms}}"
+          wx:key="id"
+          class="space-tab {{focusRoomId === item.id ? 'space-tab-active' : ''}}"
+          bindtap="handleSelectSpace"
+          data-room-id="{{item.id}}"
+        >{{item.name}}</view>
+      </view>
     </view>
 
     <view class="layout-toolbar">
-      <view
-        class="toolbar-action"
-        bindtap="handleSwitchStyle"
-      >
-        <view class="toolbar-icon toolbar-icon-style"></view>
-        <view>换风格</view>
-      </view>
-      <view
-        class="toolbar-action {{spacePanelVisible ? 'toolbar-action-active' : ''}}"
-        bindtap="handleToggleSpacePanel"
-      >
-        <view class="toolbar-icon toolbar-icon-space"></view>
-        <view>空间</view>
-      </view>
-      <view
-        class="toolbar-action {{productPanelVisible ? 'toolbar-action-active' : ''}}"
-        bindtap="handleToggleProductPanel"
-      >
-        <view class="toolbar-icon toolbar-icon-product"></view>
-        <view>商品</view>
-      </view>
-      <view
-        class="toolbar-action"
-        data-contract-action="adjustLayout"
-        bindtap="onAdjustLayout"
-      >
-        <view class="toolbar-icon toolbar-icon-space"></view>
-        <view>调整布局</view>
+      <view class="toolbar-group">
+        <view
+          class="toolbar-action"
+          bindtap="handleSwitchStyle"
+        >
+          <view class="toolbar-icon toolbar-icon-style"></view>
+          <view>换风格</view>
+        </view>
+        <view
+          class="toolbar-action {{spacePanelVisible ? 'toolbar-action-active' : ''}}"
+          bindtap="handleToggleSpacePanel"
+        >
+          <view class="toolbar-icon toolbar-icon-space"></view>
+          <view>空间</view>
+        </view>
+        <view
+          class="toolbar-action {{productPanelVisible ? 'toolbar-action-active' : ''}}"
+          bindtap="handleToggleProductPanel"
+        >
+          <view class="toolbar-icon toolbar-icon-product"></view>
+          <view>商品</view>
+        </view>
       </view>
       <view
         class="render-action {{creating || loading || rooms.length === 0 ? 'render-action-disabled' : ''}}"
@@ -100,34 +91,6 @@
         <view class="render-icon"></view>
         <view>{{creating ? "创建中" : "渲染"}}</view>
       </view>
-    </view>
-
-    <view
-      wx:if="{{spacePanelVisible}}"
-      class="space-panel-mask"
-      bindtap="handleToggleSpacePanel"
-    ></view>
-    <view class="space-panel {{spacePanelVisible ? 'space-panel-visible' : ''}}">
-      <view class="space-panel-header">
-        <view class="space-panel-title">按空间查看</view>
-        <view class="space-panel-close" bindtap="handleToggleSpacePanel">✕</view>
-      </view>
-      <scroll-view class="space-panel-list" scroll-y enhanced show-scrollbar="{{false}}">
-        <view
-          wx:for="{{rooms}}"
-          wx:key="id"
-          class="space-panel-item"
-          bindtap="handleSelectSpace"
-          data-room-id="{{item.id}}"
-        >
-          <view class="space-panel-item-icon {{item.typeClass}}"></view>
-          <view class="space-panel-item-info">
-            <view class="space-panel-item-name">{{item.name}}</view>
-            <view class="space-panel-item-area">{{item.areaText}}</view>
-          </view>
-          <view class="space-panel-item-arrow">›</view>
-        </view>
-      </scroll-view>
     </view>
 
     <view

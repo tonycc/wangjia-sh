@@ -111,6 +111,8 @@ const requiredPageSnippets = {
     "已根据户型结构生成布局预览",
     "布局",
     "空间",
+    "全屋",
+    "space-tabs",
     "商品",
     "渲染",
     "geo-stage",
@@ -475,7 +477,10 @@ if (existsSync(join(root, layoutConfirmScriptPath))) {
       failures.push(`户型布局确认页应携参进入逐空间效果页: ${snippet}`);
     }
   }
-  if (!layoutConfirmScript.includes("toLayoutPreview(snapshots.structure_snapshot, getSelectedRoomNameOverrides())")) {
+  if (
+    !layoutConfirmScript.includes("getSelectedRoomNameOverrides()") ||
+    !layoutConfirmScript.includes("toLayoutPreview(snapshots.structure_snapshot, overrides)")
+  ) {
     failures.push("户型布局确认页生成家具布局时必须使用确认户型页保存的空间命名");
   }
 }

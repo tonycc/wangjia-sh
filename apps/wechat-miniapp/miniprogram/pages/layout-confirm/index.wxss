@@ -7,25 +7,35 @@
 .layout-canvas {
   position: relative;
   min-height: 1120rpx;
-  padding: 32rpx 22rpx 240rpx;
-  background: #ffffff;
+  padding: 16rpx 22rpx 300rpx;
+  /* 网格纸画布:与户型确认页一致 */
+  background:
+    linear-gradient(#e6e9ec 1rpx, transparent 1rpx),
+    linear-gradient(90deg, #e6e9ec 1rpx, transparent 1rpx),
+    #f7f8fa;
+  background-size: 52rpx 52rpx;
 }
 
 .error-panel {
   padding: 32rpx 28rpx;
 }
 
+/* 左上角紧凑提示卡:不占画布高度 */
 .layout-tip {
   position: absolute;
   z-index: 5;
-  top: 46rpx;
-  right: 24rpx;
-  left: 250rpx;
+  top: 24rpx;
+  left: 24rpx;
   display: flex;
   align-items: center;
   gap: 12rpx;
+  max-width: 480rpx;
+  padding: 12rpx 18rpx;
+  background: rgba(255, 255, 255, 0.94);
+  border-radius: 20rpx;
+  box-shadow: 0 8rpx 22rpx rgba(34, 44, 38, 0.08);
   color: #3c433e;
-  font-size: 24rpx;
+  font-size: 22rpx;
   font-weight: 700;
   line-height: 1.35;
 }
@@ -52,14 +62,21 @@
   min-width: 0;
 }
 
+.tip-sub {
+  margin-top: 2rpx;
+  color: #7c8278;
+  font-size: 20rpx;
+  font-weight: 600;
+}
+
 .style-pill {
   display: inline-flex;
   align-items: center;
   width: fit-content;
-  margin-top: 8rpx;
+  margin-top: 6rpx;
   padding: 4rpx 12rpx;
   border-radius: 999rpx;
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(15, 92, 69, 0.08);
   color: #0f5c45;
   font-size: 21rpx;
   font-weight: 800;
@@ -94,23 +111,97 @@
   background: #ead9ba;
 }
 
+/* 空间选择:底部弹出抽屉(无遮罩,户型图保持可见便于连续切换对比),
+   右上角关闭按钮手动收起 */
+.space-panel {
+  position: fixed;
+  z-index: 82;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding-bottom: calc(24rpx + env(safe-area-inset-bottom));
+  background: #ffffff;
+  border-radius: 36rpx 36rpx 0 0;
+  box-shadow: 0 -12rpx 40rpx rgba(34, 44, 38, 0.14);
+  transform: translateY(110%);
+  transition: transform 0.24s ease;
+}
+
+.space-panel-visible {
+  transform: translateY(0);
+}
+
+.space-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 28rpx 32rpx 16rpx;
+}
+
+.space-panel-title {
+  color: #151a17;
+  font-size: 30rpx;
+  font-weight: 800;
+}
+
+.space-panel-close {
+  width: 48rpx;
+  height: 48rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #989d9a;
+  font-size: 32rpx;
+  font-weight: 700;
+}
+
+/* 胶囊标签流:平铺全部空间,黑底为当前选中 */
+.space-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14rpx;
+  padding: 0 28rpx 8rpx;
+}
+
+.space-tab {
+  padding: 12rpx 26rpx;
+  background: #f2f3f1;
+  border-radius: 14rpx;
+  color: #2a2f2b;
+  font-size: 25rpx;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.space-tab-active {
+  background: #16181a;
+  color: #ffffff;
+}
+
+/* 底部工具区(参考主流布局编辑器):白色胶囊工具组 + 右侧独立主行动渲染钮 */
 .layout-toolbar {
   position: fixed;
   z-index: 60;
-  right: 28rpx;
+  right: 24rpx;
   bottom: calc(132rpx + env(safe-area-inset-bottom));
-  left: 28rpx;
-  height: 132rpx;
-  padding: 16rpx;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) 116rpx;
+  left: 24rpx;
+  display: flex;
   align-items: center;
-  gap: 0;
-  overflow: hidden;
-  background: rgba(255, 255, 255, 0.92);
+  gap: 18rpx;
+}
+
+.toolbar-group {
+  flex: 1;
+  min-width: 0;
+  height: 128rpx;
+  padding: 12rpx 8rpx;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  background: rgba(255, 255, 255, 0.96);
   border: 1rpx solid rgba(229, 225, 216, 0.86);
-  border-radius: 999rpx;
-  box-shadow: 0 14rpx 34rpx rgba(34, 44, 38, 0.08);
+  border-radius: 32rpx;
+  box-shadow: 0 14rpx 34rpx rgba(34, 44, 38, 0.1);
 }
 
 .toolbar-action {
@@ -188,23 +279,24 @@
   border-radius: 8rpx 8rpx 0 0;
 }
 
+
 .render-action {
-  justify-self: center;
-  width: 104rpx;
-  height: 104rpx;
+  flex: 0 0 128rpx;
+  width: 128rpx;
+  height: 128rpx;
   margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #1a8a5a 0%, #0f5c45 100%);
-  border-radius: 50%;
+  background: linear-gradient(150deg, #e8663a 0%, #d4491f 100%);
+  border-radius: 32rpx;
   color: #ffffff;
-  font-size: 24rpx;
+  font-size: 25rpx;
   font-weight: 800;
   line-height: 1.1;
-  box-shadow: 0 12rpx 28rpx rgba(15, 92, 69, 0.28);
+  box-shadow: 0 14rpx 30rpx rgba(212, 73, 31, 0.32);
 }
 
 .render-action-disabled {
@@ -244,122 +336,25 @@
   border-right: 4rpx solid currentColor;
 }
 
-.space-panel-mask {
-  position: fixed;
-  z-index: 82;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.3);
-}
 
-.space-panel {
-  position: fixed;
-  z-index: 83;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  max-height: 56vh;
-  padding-bottom: calc(148rpx + env(safe-area-inset-bottom));
-  background: #ffffff;
-  border-radius: 36rpx 36rpx 0 0;
-  transform: translateY(100%);
-  transition: transform 0.24s ease;
-}
 
-.space-panel-visible {
-  transform: translateY(0);
-}
 
-.space-panel-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 32rpx 32rpx 24rpx;
-}
 
-.space-panel-title {
-  color: #151a17;
-  font-size: 32rpx;
-  font-weight: 800;
-}
 
-.space-panel-close {
-  width: 48rpx;
-  height: 48rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #989d9a;
-  font-size: 32rpx;
-  font-weight: 700;
-}
 
-.space-panel-list {
-  max-height: 32vh;
-  padding: 0 28rpx;
-}
 
-.space-panel-item {
-  display: flex;
-  align-items: center;
-  gap: 20rpx;
-  padding: 24rpx 12rpx;
-  border-bottom: 1rpx solid #f0f1f0;
-}
 
-.space-panel-item:last-child {
-  border-bottom: 0;
-}
 
-.space-panel-item-icon {
-  flex: 0 0 56rpx;
-  width: 56rpx;
-  height: 56rpx;
-  border-radius: 14rpx;
-  background: #e9ecea;
-}
 
-.space-panel-item-icon.room-type-bathroom {
-  background: #dce2df;
-}
 
-.space-panel-item-icon.room-type-kitchen {
-  background: #d5c6aa;
-}
 
-.space-panel-item-icon.room-type-balcony {
-  background: #ded0b2;
-}
 
-.space-panel-item-icon.room-type-living-room {
-  background: #ead9ba;
-}
 
-.space-panel-item-info {
-  flex: 1;
-  min-width: 0;
-}
 
-.space-panel-item-name {
-  color: #151a17;
-  font-size: 28rpx;
-  font-weight: 700;
-  line-height: 1.3;
-}
 
-.space-panel-item-area {
-  margin-top: 4rpx;
-  color: #989d9a;
-  font-size: 24rpx;
-  font-weight: 600;
-}
 
-.space-panel-item-arrow {
-  flex: 0 0 32rpx;
-  color: #c8cdc9;
-  font-size: 36rpx;
-  font-weight: 600;
-  text-align: center;
-}
+
+
 
 .product-panel-mask {
   position: fixed;
@@ -528,96 +523,13 @@
   width: 100%;
 }
 
-.colored-area {
-  width: 100%;
-  height: calc(100vh - 460rpx);
-  min-height: 640rpx;
-  overflow: hidden;
-}
-
-.colored-view {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-/* P1b 几何布局图(与 layout-edit 同一套平面图观感,只读) */
+/* 布局预览:结构+家具由 plan-viewer-2d 组件渲染(与户型确认页同一符号系统) */
 .geo-stage {
   position: relative;
-  flex-shrink: 0;
-  background: #f4efe7;
-  border: 1rpx solid #e0d8c8;
-  border-radius: 12rpx;
+  width: 100%;
   overflow: hidden;
-}
-
-.geo-room-fill {
-  position: absolute;
-  left: 0;
-  top: 0;
-  background: #ede1cd;
-  pointer-events: none;
-}
-
-.geo-room-edge {
-  position: absolute;
-  height: 3rpx;
-  background: #5c5147;
-  transform-origin: left center;
-  pointer-events: none;
-}
-
-.geo-furniture {
-  position: absolute;
-  box-sizing: border-box;
-  pointer-events: none;
-}
-
-.geo-furniture-icon {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.geo-furniture-block {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  box-sizing: border-box;
-  background: rgba(120, 150, 200, 0.25);
-  border: 2rpx solid #5a78c8;
-  border-radius: 6rpx;
-  font-size: 20rpx;
-  color: #33415a;
-}
-
-.geo-furniture-invalid {
-  outline: 3rpx solid #d0493f;
-  outline-offset: -1rpx;
-  border-radius: 6rpx;
-}
-
-.geo-room-label {
-  position: absolute;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-}
-
-.geo-room-name {
-  font-size: 22rpx;
-  color: #5a5148;
-}
-
-.geo-room-area {
-  font-size: 18rpx;
-  color: #8a8378;
+  /* 抵消组件 stage 自带的顶部留白,让画面占满提示卡与工具栏之间 */
+  margin-top: -52rpx;
 }
 
 .colored-error {
