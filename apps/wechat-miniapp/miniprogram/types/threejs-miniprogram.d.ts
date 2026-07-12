@@ -72,10 +72,21 @@ declare module "threejs-miniprogram" {
       near: number,
       far: number,
     ) => ThreeCamera;
+    PerspectiveCamera: new (
+      fov: number,
+      aspect: number,
+      near: number,
+      far: number,
+    ) => ThreeCamera;
     Scene: new () => ThreeObject;
     Shape: new () => ThreeShape;
     ShapeGeometry: new (shape: ThreeShape) => ThreeGeometry;
-    WebGLRenderer: new (options: { alpha?: boolean; antialias?: boolean; canvas: unknown }) => ThreeRenderer;
+    WebGLRenderer: new (options: {
+      alpha?: boolean;
+      antialias?: boolean;
+      canvas: unknown;
+      preserveDrawingBuffer?: boolean;
+    }) => ThreeRenderer;
   };
 
   export function createScopedThreejs(canvas: unknown): ThreeNamespace;

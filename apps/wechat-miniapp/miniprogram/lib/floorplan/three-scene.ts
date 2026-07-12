@@ -1,5 +1,5 @@
 import type { ThreeGeometry, ThreeMaterial, ThreeNamespace, ThreeObject } from "threejs-miniprogram";
-import type { StructureSnapshot } from "../../services/api";
+import type { StructureLayout, StructureSnapshot } from "../../services/api";
 import type { GeometryBounds, Point2D, Segment2D } from "./geometry";
 import {
   buildGeometryBounds,
@@ -511,13 +511,13 @@ export type StructureModel = {
   modelGroup: ThreeObject;
 };
 
-function getThreeWorldScale(bounds: GeometryBounds): number {
+export function getThreeWorldScale(bounds: GeometryBounds): number {
   const width = Math.max(bounds.maxX - bounds.minX, 1);
   const height = Math.max(bounds.maxY - bounds.minY, 1);
   return 5.2 / Math.max(width, height);
 }
 
-function toThreePoint(point: Point2D, bounds: GeometryBounds, scale: number): { x: number; z: number } {
+export function toThreePoint(point: Point2D, bounds: GeometryBounds, scale: number): { x: number; z: number } {
   const centerX = (bounds.minX + bounds.maxX) / 2;
   const centerY = (bounds.minY + bounds.maxY) / 2;
   // 世界 y 向北、three.js z 朝向相机:取反使俯视朝向与 2D 户型图(北朝上)一致
@@ -904,6 +904,148 @@ export function buildStructureModelGroup(
       (min.z + max.z) / 2,
     );
     modelGroup.add(mesh);
+  }
+
+  return { geometries, materials, modelGroup };
+}
+
+// ---------- 家具体块(渲染前 3D 预览) ----------
+
+export type ThreeFurnitureItem = {
+  depthMm: number;
+  heightMm: number;
+  name: string;
+  orientationDeg: number; // 正面法向,世界坐标 0=+x 逆时针(与布局求解器一致)
+  widthMm: number;
+  worldX: number; // 家具中心,世界 mm(origin_world + 房间局部)
+  worldY: number;
+};
+
+// 布局(含用户覆盖)→ 家具体块输入:房间局部坐标叠加 origin_world,AC 机位剔除
+export function toThreeFurnitureItems(layout: StructureLayout): ThreeFurnitureItem[] {
+  const items: ThreeFurnitureItem[] = [];
+
+  for (const room of layout.rooms) {
+    if (isAcRoomName(room.room_label)) {
+      continue;
+    }
+    for (const item of room.items) {
+      items.push({
+        depthMm: item.depth_mm,
+        heightMm: item.height_mm,
+        name: item.name,
+        orientationDeg: item.orientation_deg,
+        widthMm: item.width_mm,
+        worldX: room.origin_world_x + item.x_mm,
+        worldY: room.origin_world_y + item.y_mm,
+      });
+    }
+  }
+
+  return items;
+}
+
+// 参数化简模家具:每件在自身局部坐标拼 1~5 个盒子(+x=正面朝向、z=面宽向),
+// 组整体平移到世界位置、绕 Y 轴转 orientationDeg。质感二期换 glTF 模型库,
+// 本期只求体量、落位与朝向可读。
+export function buildFurnitureModelGroup(
+  THREE: ThreeNamespace,
+  sceneData: ThreeSceneData,
+  items: ThreeFurnitureItem[],
+): StructureModel {
+  const geometries: ThreeGeometry[] = [];
+  const materials: ThreeMaterial[] = [];
+  const trackGeometry = (geometry: ThreeGeometry): ThreeGeometry => {
+    geometries.push(geometry);
+    return geometry;
+  };
+  const trackMaterial = (material: ThreeMaterial): ThreeMaterial => {
+    materials.push(material);
+    return material;
+  };
+
+  const modelGroup = new THREE.Group();
+  const scale = getThreeWorldScale(sceneData.bounds);
+  const mm = (value: number): number => value * scale;
+
+  const wood = trackMaterial(new THREE.MeshLambertMaterial({ color: 0xc9a06b }));
+  const woodDark = trackMaterial(new THREE.MeshLambertMaterial({ color: 0x9a7a52 }));
+  const fabric = trackMaterial(new THREE.MeshLambertMaterial({ color: 0x94a0a8 }));
+  const bedding = trackMaterial(new THREE.MeshLambertMaterial({ color: 0xe3ddd2 }));
+  const ceramic = trackMaterial(new THREE.MeshLambertMaterial({ color: 0xf1f2ef }));
+  const appliance = trackMaterial(new THREE.MeshLambertMaterial({ color: 0x7d8288 }));
+
+  for (const item of items) {
+    const center = toThreePoint({ x: item.worldX, y: item.worldY }, sceneData.bounds, scale);
+    const itemGroup = new THREE.Group();
+    itemGroup.position.set(center.x, 0, center.z);
+    itemGroup.rotation.set(0, (item.orientationDeg * Math.PI) / 180, 0);
+
+    // 局部坐标拼盒:尺寸/中心均 mm,front=+x(进深向)、up=y、side=z(面宽向)
+    const addBox = (
+      material: ThreeMaterial,
+      sizeFront: number, sizeUp: number, sizeSide: number,
+      centerFront: number, centerUp: number, centerSide: number,
+    ): void => {
+      const geometry = trackGeometry(new THREE.BoxGeometry(
+        Math.max(mm(sizeFront), 0.02),
+        Math.max(mm(sizeUp), 0.02),
+        Math.max(mm(sizeSide), 0.02),
+      ));
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(mm(centerFront), mm(centerUp), mm(centerSide));
+      itemGroup.add(mesh);
+    };
+
+    const depth = item.depthMm;
+    const width = item.widthMm;
+    const height = item.heightMm;
+    const name = item.name;
+
+    if (name.includes("床") && !name.includes("床头柜")) {
+      // 床:床垫体 + 背侧床头板
+      addBox(bedding, depth - 80, height * 0.55, width, 40, (height * 0.55) / 2, 0);
+      addBox(woodDark, 80, height, width, -(depth - 80) / 2, height / 2, 0);
+    } else if (name.includes("沙发")) {
+      // 沙发:座体 + 背侧靠背 + 两侧扶手
+      const armWidth = Math.min(width * 0.12, 200);
+      addBox(fabric, depth, height * 0.5, width, 0, (height * 0.5) / 2, 0);
+      addBox(fabric, depth * 0.3, height, width - armWidth * 2, -(depth * 0.35), height / 2, 0);
+      addBox(fabric, depth, height * 0.72, armWidth, 0, (height * 0.72) / 2, (width - armWidth) / 2);
+      addBox(fabric, depth, height * 0.72, armWidth, 0, (height * 0.72) / 2, -(width - armWidth) / 2);
+    } else if (name.includes("桌") || name.includes("茶几")) {
+      // 桌几:面板 + 四腿
+      const legSize = Math.min(80, Math.max(depth * 0.12, 40));
+      const legInset = legSize;
+      const legHeight = Math.max(height - 60, 40);
+      const legFront = depth / 2 - legInset;
+      const legSide = width / 2 - legInset;
+      addBox(wood, depth, 60, width, 0, height - 30, 0);
+      addBox(woodDark, legSize, legHeight, legSize, legFront, legHeight / 2, legSide);
+      addBox(woodDark, legSize, legHeight, legSize, legFront, legHeight / 2, -legSide);
+      addBox(woodDark, legSize, legHeight, legSize, -legFront, legHeight / 2, legSide);
+      addBox(woodDark, legSize, legHeight, legSize, -legFront, legHeight / 2, -legSide);
+    } else if (name.includes("椅")) {
+      // 椅:座体 + 背侧靠背
+      addBox(wood, depth, height * 0.5, width, 0, (height * 0.5) / 2, 0);
+      addBox(woodDark, Math.min(60, depth * 0.2), height, width, -(depth / 2 - 30), height / 2, 0);
+    } else if (name.includes("马桶")) {
+      // 马桶:座体 + 背侧水箱
+      addBox(ceramic, depth - 120, height * 0.6, width * 0.75, 60, (height * 0.6) / 2, 0);
+      addBox(ceramic, 120, height, width, -(depth - 120) / 2, height / 2, 0);
+    } else if (
+      name.includes("洗手台") || name.includes("水槽")
+      || name.includes("淋浴") || name.includes("浴缸")
+    ) {
+      addBox(ceramic, depth, height, width, 0, height / 2, 0);
+    } else if (name.includes("灶") || name.includes("洗衣机") || name.includes("冰箱")) {
+      addBox(appliance, depth, height, width, 0, height / 2, 0);
+    } else {
+      // 柜类与其余:整体块
+      addBox(wood, depth, height, width, 0, height / 2, 0);
+    }
+
+    modelGroup.add(itemGroup);
   }
 
   return { geometries, materials, modelGroup };
