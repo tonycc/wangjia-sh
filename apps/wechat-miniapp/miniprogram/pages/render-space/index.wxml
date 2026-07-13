@@ -1,11 +1,19 @@
-<view class="space-page">
+<view class="space-page" style="padding-top: {{statusBarHeight}}px;">
+  <!-- 沉浸式自定义导航栏:圆形返回 + 居中标题(右侧留给微信原生胶囊) -->
+  <view class="nav-overlay" style="top: {{statusBarHeight}}px;">
+    <view class="nav-circle" bindtap="handleBack">
+      <view class="nav-arrow"></view>
+    </view>
+    <view class="nav-title">效果图</view>
+  </view>
+
   <view wx:if="{{errorText}}" class="space-state space-error">{{errorText}}</view>
   <view wx:elif="{{loading}}" class="space-state">加载空间中…</view>
   <block wx:else>
-    <!-- 大图区:3D 机位预览(渲染前/换机位)/ 效果图(渲染后)/ 渲染中占位 -->
+    <!-- 大图区:黑底铺满(letterbox),3D 预览 / 效果图 / 渲染中圆环 -->
     <view class="stage">
-      <!-- live 3D 预览。webgl canvas 是原生组件浮于 WebView 之上,visibility 藏不住、
-           普通 view 也叠不上去,故隐藏用 hidden(display:none)、渲染中另走冻结帧 -->
+      <!-- live 3D 预览。webgl canvas 是原生组件浮于 WebView 之上,隐藏用 hidden
+           (display:none);渲染中另走圆环占位,避免原生组件层级问题 -->
       <view class="stage-viewer" hidden="{{!showViewer}}">
         <structure-viewer-3d
           id="space-viewer"
@@ -17,8 +25,7 @@
           bind:camerachange="handleCameraChange"
         />
       </view>
-      <!-- 渲染中:隐藏 live canvas,置灰遮罩 + 旋转圆环 + 居中百分比。全普通 view,
-           圆环用 border 旋转(不依赖 conic-gradient),规避原生组件层级 -->
+      <!-- 渲染中:隐藏 live canvas,置灰 + 旋转圆环 + 居中百分比(全普通 view) -->
       <view wx:if="{{active && active.state === 'rendering'}}" class="stage-rendering">
         <view class="render-ring-wrap">
           <view class="render-ring"></view>
@@ -30,65 +37,68 @@
         wx:if="{{showImage}}"
         class="stage-image"
         src="{{active.imageUrl}}"
-        mode="widthFix"
+        mode="aspectFit"
         show-menu-by-longpress
       ></image>
       <view wx:if="{{active && active.state === 'failed'}}" class="stage-fail-band">
         「{{active.label}}」渲染失败,可换机位重试
       </view>
     </view>
-    <view wx:if="{{showViewer}}" class="stage-drag-caption">
-      左右拖动微调视角,渲染采用当前机位
-    </view>
 
-    <!-- 空间列表 -->
-    <scroll-view class="space-bar" scroll-x enhanced show-scrollbar="{{false}}">
-      <view
-        wx:for="{{spaces}}"
-        wx:key="roomId"
-        class="space-chip {{activeRoomId === item.roomId ? 'space-chip-active' : ''}}"
-        data-room-id="{{item.roomId}}"
-        bindtap="onTapSpace"
-      >
-        <view class="space-chip-name">{{item.label}}</view>
-        <view class="space-chip-meta">
-          <text wx:if="{{item.state === 'done'}}" class="space-badge space-badge-done">✓ 已生成</text>
-          <text wx:elif="{{item.state === 'rendering'}}" class="space-badge space-badge-rendering">渲染中…</text>
-          <text wx:elif="{{item.state === 'failed'}}" class="space-badge space-badge-failed">失败·重试</text>
-          <text wx:else class="space-chip-area">{{item.areaText}}</text>
-        </view>
-      </view>
-    </scroll-view>
-
-    <!-- 机位缩略图:同一 3D 场景的预设视角快照 -->
-    <view wx:if="{{presetViews.length > 0}}" class="preset-section">
-      <view class="preset-title">效果图视角</view>
-      <scroll-view class="preset-row" scroll-x enhanced show-scrollbar="{{false}}">
+    <!-- 底部深色控制区 -->
+    <view class="panel">
+      <!-- 拖动提示放大图区外(canvas 上叠不住普通 view),仅 3D 预览态显示 -->
+      <view wx:if="{{showViewer}}" class="drag-hint">← 左右拖动微调视角 →</view>
+      <!-- 空间胶囊 tab -->
+      <scroll-view class="space-bar" scroll-x enhanced show-scrollbar="{{false}}">
         <view
-          wx:for="{{presetViews}}"
-          wx:key="id"
-          class="preset-thumb {{active.presetIndex === index ? 'preset-thumb-active' : ''}}"
-          data-index="{{index}}"
-          bindtap="onTapPreset"
+          wx:for="{{spaces}}"
+          wx:key="roomId"
+          class="chip {{activeRoomId === item.roomId ? 'chip-on' : ''}}"
+          data-room-id="{{item.roomId}}"
+          bindtap="onTapSpace"
         >
-          <image
-            wx:if="{{item.thumb}}"
-            class="preset-thumb-img"
-            src="{{item.thumb}}"
-            mode="aspectFill"
-          ></image>
-          <view wx:else class="preset-thumb-holder">机位 {{index + 1}}</view>
+          <view class="chip-name">{{item.label}}</view>
+          <view class="chip-sub">
+            <text wx:if="{{item.state === 'done'}}" class="chip-sub-done">✓ 已生成</text>
+            <text wx:elif="{{item.state === 'rendering'}}" class="chip-sub-rendering">渲染中…</text>
+            <text wx:elif="{{item.state === 'failed'}}" class="chip-sub-failed">失败·重试</text>
+            <text wx:else>{{item.areaText}}</text>
+          </view>
         </view>
       </scroll-view>
-    </view>
 
-    <!-- 渲染按钮:提交当前空间 + 当前机位 -->
-    <view class="render-bar">
-      <view
-        class="render-button {{renderDisabled ? 'render-button-disabled' : ''}}"
-        data-contract-action="createRenderJob"
-        bindtap="handleTapRender"
-      >{{renderButtonText}}</view>
+      <!-- 效果图视角:机位缩略图 -->
+      <view wx:if="{{presetViews.length > 0}}" class="preset-section">
+        <view class="preset-title">效果图视角</view>
+        <scroll-view class="preset-row" scroll-x enhanced show-scrollbar="{{false}}">
+          <view
+            wx:for="{{presetViews}}"
+            wx:key="id"
+            class="thumb {{active.presetIndex === index ? 'thumb-on' : ''}}"
+            data-index="{{index}}"
+            bindtap="onTapPreset"
+          >
+            <image
+              wx:if="{{item.thumb}}"
+              class="thumb-img"
+              src="{{item.thumb}}"
+              mode="aspectFill"
+            ></image>
+            <view wx:else class="thumb-holder">机位 {{index + 1}}</view>
+            <view wx:if="{{active.presetIndex === index}}" class="thumb-check">✓</view>
+          </view>
+        </scroll-view>
+      </view>
+
+      <!-- 渲染按钮 -->
+      <view class="render-bar">
+        <view
+          class="render-button {{renderDisabled ? 'render-button-disabled' : ''}}"
+          data-contract-action="createRenderJob"
+          bindtap="handleTapRender"
+        >{{renderButtonText}}</view>
+      </view>
     </view>
   </block>
 </view>

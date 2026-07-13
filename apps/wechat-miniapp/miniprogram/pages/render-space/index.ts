@@ -98,6 +98,7 @@ Page({
     renderDisabled: true,
     renderButtonText: "渲染该空间",
     renderProgress: 0,
+    statusBarHeight: 44, // 沉浸式自定义导航栏:状态栏高度(onLoad 取真机值)
   },
 
   plan: null as FloorPlanSearchResult | null,
@@ -108,6 +109,7 @@ Page({
   cameraByRoom: {} as Record<string, CameraPreset>,
 
   onLoad(query: Record<string, string | undefined>): void {
+    this.setData({ statusBarHeight: wx.getWindowInfo().statusBarHeight });
     const snapshotId = (query.snapshotId && decodeURIComponent(query.snapshotId)) || "";
     const plan = getSelectedPlan();
     const style = getSelectedStyleTemplate();
@@ -124,6 +126,18 @@ Page({
   onUnload(): void {
     this.stopPolling();
     this.stopProgress();
+  },
+
+  // 自定义导航栏返回:退栈失败(如直达无栈)回首页兜底
+  handleBack(): void {
+    wx.navigateBack({
+      fail: () => {
+        void wx.switchTab({
+          url: "/pages/home/index",
+          fail: () => wx.reLaunch({ url: "/pages/home/index" }),
+        });
+      },
+    });
   },
 
   async loadSpaces(): Promise<void> {

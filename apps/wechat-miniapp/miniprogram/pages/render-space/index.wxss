@@ -1,72 +1,108 @@
+/* 沉浸式深色主题:整页深色,大图黑底铺满(letterbox),底部深色控制区 */
 .space-page {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
   box-sizing: border-box;
-  background: #f5f6f8;
+  background: #17181b;
+}
+
+/* ── 自定义导航栏 ── */
+.nav-overlay {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  height: 88rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 24rpx;
+}
+
+.nav-circle {
+  position: absolute;
+  left: 24rpx;
+  width: 64rpx;
+  height: 64rpx;
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nav-arrow {
+  width: 16rpx;
+  height: 16rpx;
+  border-left: 3rpx solid #ffffff;
+  border-bottom: 3rpx solid #ffffff;
+  transform: rotate(45deg);
+  margin-left: 4rpx;
+}
+
+.nav-title {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #f2f3f5;
 }
 
 .space-state {
-  padding: 160rpx 48rpx;
+  padding: 200rpx 48rpx;
   text-align: center;
-  color: #8a8f99;
+  color: #8b9098;
   font-size: 28rpx;
 }
 
 .space-error {
-  color: #d0493f;
+  color: #ef7264;
 }
 
-/* 大图区:3D 预览 / 效果图 / 渲染中 */
+/* ── 大图区(黑底 letterbox,铺满宽度)── */
 .stage {
   position: relative;
   flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24rpx;
-  box-sizing: border-box;
   overflow: hidden;
-  min-height: 620rpx;
+  min-height: 720rpx;
+  background: #000000;
 }
 
-/* 绝对定位占满大图区。隐藏必须用 hidden 属性(display:none):webgl canvas
-   是原生组件浮于 WebView 之上,visibility 藏不住它、会盖住效果图 image。
-   canvas 初始化测量发生在预览可见的 idle 态(loadSpaces→selectSpace 同批
-   setData 后才渲染),不会测到 display:none 的 0×0 */
+/* 铺满大图区。隐藏用 hidden(display:none):webgl 原生 canvas 浮于 WebView 之上,
+   visibility 藏不住、会盖住效果图。canvas 一次性测量发生在可见的 idle 态,安全 */
 .stage-viewer {
   position: absolute;
-  left: 24rpx;
-  right: 24rpx;
-  top: 24rpx;
-  bottom: 24rpx;
-  border-radius: 16rpx;
-  overflow: hidden;
-  background: #eef0f3;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background: #1a1c1f;
 }
 
 .stage-image {
   position: relative;
   z-index: 1;
+  width: 100%;
+  height: 100%;
 }
 
-/* 渲染中:占满大图区,置灰遮罩 + 居中旋转圆环 + 百分比。全普通 view,零原生层级 */
+/* 渲染中:占满大图区,置灰 + 居中旋转圆环 + 百分比(全普通 view,零原生层级) */
 .stage-rendering {
   position: absolute;
-  left: 24rpx;
-  right: 24rpx;
-  top: 24rpx;
-  bottom: 24rpx;
-  border-radius: 16rpx;
-  overflow: hidden;
-  background: #f0f1f3;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background: #202226;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  z-index: 2;
 }
 
-/* 圆环 + 百分比同心:wrap 定位容器,ring 铺满并旋转,数字居中不旋转 */
 .render-ring-wrap {
   position: relative;
   width: 220rpx;
@@ -76,7 +112,7 @@
   justify-content: center;
 }
 
-/* 旋转圆环:主色弧 + 浅底(border 四边分色 + 旋转,不依赖 conic-gradient) */
+/* 旋转圆环:主色弧 + 深底(border 分色 + 旋转,不依赖 conic-gradient) */
 .render-ring {
   position: absolute;
   left: 0;
@@ -85,8 +121,8 @@
   height: 100%;
   box-sizing: border-box;
   border-radius: 50%;
-  border: 12rpx solid #e2e4e8;
-  border-top-color: #d4491f;
+  border: 12rpx solid #34373d;
+  border-top-color: #ff6a3d;
   border-right-color: #e8663a;
   animation: render-ring-spin 0.9s linear infinite;
 }
@@ -97,165 +133,178 @@
   }
 }
 
-/* 百分比居中压在圆环上(相对定位,盖在绝对定位的 ring 之上、不随其旋转) */
 .render-percent {
   position: relative;
   font-size: 52rpx;
   font-weight: 700;
-  color: #33415a;
+  color: #f2f3f5;
 }
 
 .render-caption {
   margin-top: 40rpx;
   font-size: 26rpx;
-  color: #8a8f99;
+  color: #9aa0a8;
 }
 
-/* 拖动提示移到大图区下方(canvas 上叠不住),仅 3D 预览态显示 */
-.stage-drag-caption {
+/* 拖动提示:放大图区外(canvas 上叠不住普通 view),深色控制区顶部居中 */
+.drag-hint {
   text-align: center;
   font-size: 22rpx;
-  color: #8a8f99;
-  padding: 4rpx 24rpx 0;
+  color: #7a808a;
+  padding: 16rpx 24rpx 0;
 }
 
 .stage-fail-band {
   position: absolute;
-  top: 36rpx;
+  top: 32rpx;
   left: 50%;
   transform: translateX(-50%);
-  color: #d0493f;
+  z-index: 3;
+  color: #ffffff;
   font-size: 24rpx;
-  background: #fdeceb;
+  background: rgba(208, 73, 63, 0.92);
   padding: 10rpx 28rpx;
   border-radius: 999rpx;
   white-space: nowrap;
 }
 
-.stage-image {
-  width: 100%;
-  border-radius: 16rpx;
-  background: #ffffff;
+/* ── 底部深色控制区 ── */
+.panel {
+  background: #17181b;
+  padding-bottom: env(safe-area-inset-bottom);
 }
 
-
-/* 空间列表 */
+/* 空间胶囊 tab:选中白底黑字,未选中深灰底浅字 */
 .space-bar {
   white-space: nowrap;
-  padding: 20rpx 16rpx;
-  background: #ffffff;
-  box-shadow: 0 -2rpx 12rpx rgba(0, 0, 0, 0.04);
+  padding: 24rpx 20rpx 8rpx;
 }
 
-.space-chip {
+.chip {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
-  gap: 8rpx;
-  min-width: 150rpx;
-  margin: 0 8rpx;
-  padding: 18rpx 24rpx;
-  border-radius: 14rpx;
-  background: #f2f4f8;
-  border: 2rpx solid transparent;
+  gap: 4rpx;
+  min-width: 132rpx;
+  margin-right: 16rpx;
+  padding: 14rpx 28rpx;
+  border-radius: 20rpx;
+  background: #2a2d33;
 }
 
-.space-chip-active {
-  background: #eef2fd;
-  border-color: #5a78c8;
-}
-
-.space-chip-name {
-  font-size: 28rpx;
-  color: #33415a;
-}
-
-.space-chip-meta {
-  font-size: 22rpx;
-}
-
-.space-chip-area {
-  color: #a0a5ad;
-}
-
-.space-badge-done {
-  color: #2f9e6f;
-}
-
-.space-badge-rendering {
-  color: #5a78c8;
-}
-
-.space-badge-failed {
-  color: #d0493f;
-}
-
-/* 机位缩略图行 */
-.preset-section {
+.chip-on {
   background: #ffffff;
+}
+
+.chip-name {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #e8eaed;
+}
+
+.chip-on .chip-name {
+  color: #1c1e22;
+}
+
+.chip-sub {
+  font-size: 21rpx;
+  color: #8b9098;
+}
+
+.chip-sub-done {
+  color: #46c08a;
+}
+
+.chip-sub-rendering {
+  color: #ff8a5c;
+}
+
+.chip-sub-failed {
+  color: #ef7264;
+}
+
+/* ── 效果图视角:机位缩略图 ── */
+.preset-section {
   padding: 20rpx 24rpx 8rpx;
 }
 
 .preset-title {
-  font-size: 26rpx;
+  font-size: 28rpx;
   font-weight: 600;
-  color: #33415a;
-  margin-bottom: 14rpx;
+  color: #f2f3f5;
+  margin-bottom: 16rpx;
 }
 
 .preset-row {
   white-space: nowrap;
 }
 
-.preset-thumb {
+.thumb {
+  position: relative;
   display: inline-block;
-  width: 196rpx;
-  height: 196rpx;
+  width: 200rpx;
+  height: 200rpx;
   margin-right: 16rpx;
-  border-radius: 14rpx;
+  border-radius: 16rpx;
   overflow: hidden;
-  border: 4rpx solid transparent;
-  background: #f2f4f8;
+  border: 3rpx solid transparent;
+  background: #26282d;
   box-sizing: border-box;
 }
 
-.preset-thumb-active {
-  border-color: #d4491f;
+.thumb-on {
+  border-color: #ff6a3d;
 }
 
-.preset-thumb-img {
+.thumb-img {
   width: 100%;
   height: 100%;
 }
 
-.preset-thumb-holder {
+.thumb-holder {
   width: 100%;
   height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #a0a5ad;
+  color: #7a808a;
   font-size: 24rpx;
 }
 
-/* 渲染按钮 */
+/* 选中态右上角对勾徽标(参考图样式) */
+.thumb-check {
+  position: absolute;
+  top: 10rpx;
+  right: 10rpx;
+  width: 40rpx;
+  height: 40rpx;
+  border-radius: 50%;
+  background: #ff6a3d;
+  color: #ffffff;
+  font-size: 24rpx;
+  line-height: 40rpx;
+  text-align: center;
+}
+
+/* ── 渲染按钮 ── */
 .render-bar {
-  padding: 16rpx 24rpx calc(16rpx + env(safe-area-inset-bottom));
-  background: #ffffff;
+  padding: 16rpx 24rpx 20rpx;
 }
 
 .render-button {
-  height: 92rpx;
+  height: 96rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 46rpx;
-  background: linear-gradient(150deg, #e8663a 0%, #d4491f 100%);
+  border-radius: 48rpx;
+  background: linear-gradient(90deg, #f4703f 0%, #e04f22 100%);
   color: #ffffff;
-  font-size: 30rpx;
+  font-size: 31rpx;
   font-weight: 700;
+  letter-spacing: 2rpx;
 }
 
 .render-button-disabled {
-  background: #d9d9d4;
+  background: #34373d;
+  color: #7a808a;
 }

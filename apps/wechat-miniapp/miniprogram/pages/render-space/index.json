@@ -1,4 +1,5 @@
 {
+  "navigationStyle": "custom",
   "navigationBarTitleText": "效果图",
   "usingComponents": {
     "structure-viewer-3d": "/components/structure-viewer-3d/index"
