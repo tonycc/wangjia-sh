@@ -98,6 +98,9 @@ Page({
     renderDisabled: true,
     renderButtonText: "渲染该空间",
     renderProgress: 0,
+    // 渲染中冻结帧:渲染开始瞬间的 3D 预览截图,作渲染中背景。live canvas 是原生
+    // 组件、普通 view/cover-view 都难叠加进度条,故隐藏 canvas、用静态图 + 普通进度条
+    renderingSnapshot: "",
   },
 
   plan: null as FloorPlanSearchResult | null,
@@ -277,14 +280,21 @@ Page({
     }
     const camera = this.cameraByRoom[roomId] ?? null;
     const presetIndex = this.data.spaces.find((item) => item.roomId === roomId)?.presetIndex ?? 0;
+    // 冻结当前 3D 预览帧作渲染中背景(此时 live canvas 仍可见);失败则纯色底
+    let snapshot = "";
+    try {
+      const viewer = this.selectComponent("#space-viewer") as unknown as SpaceViewer;
+      snapshot = viewer ? await viewer.snapshotView() : "";
+    } catch {
+      snapshot = "";
+    }
+    this.setData({ renderingSnapshot: snapshot });
     // 记录出图机位:完成后 presetIndex===renderedPresetIndex → 大图展示效果图
     this.updateSpace(roomId, {
       state: "rendering",
       imageUrl: "",
       renderedPresetIndex: presetIndex,
     });
-    // 从 done(display:none)恢复显示预览:原生组件按需渲染,主动补一帧当前机位
-    (this.selectComponent("#space-viewer") as unknown as SpaceViewer)?.renderFrame();
     this.startProgress();
     try {
       const job = await createRenderJob(
@@ -370,17 +380,19 @@ Page({
     this.syncStage();
   },
 
-  // 大图区状态机:效果图(已出图 && 当前选中的正是出图机位)| 3D 预览(其余:未渲/
-   // 失败/渲染中带进度条/已出图但切到了其它机位)。点机位切机位即切视图,由此派生。
+  // 大图区状态机:效果图(已出图 && 选中的正是出图机位)| 渲染中冻结帧+进度条 |
+  // live 3D 预览(其余:未渲/失败/已出图但切到别的机位)。点机位即切视图,由此派生。
   syncStage(): void {
     const active = this.data.active;
+    const isRendering = active?.state === "rendering";
     const showImage = Boolean(
       active
         && active.state === "done"
         && active.imageUrl
         && active.presetIndex === active.renderedPresetIndex,
     );
-    const showViewer = Boolean(active && this.data.sceneData && !showImage);
+    // 渲染中走冻结帧块,live canvas 隐藏(否则原生 canvas 盖住冻结帧+进度条)
+    const showViewer = Boolean(active && this.data.sceneData && !showImage && !isRendering);
     const presetViews: PresetView[] = (active?.presets ?? []).map((_, index) => ({
       id: String(index),
       thumb: active?.thumbs[index] ?? "",

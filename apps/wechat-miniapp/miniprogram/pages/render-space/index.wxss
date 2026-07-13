@@ -50,56 +50,65 @@
   z-index: 1;
 }
 
-/* 覆盖在 webgl 原生组件上的层,均为 cover-view:不支持渐变/transform/transition,
-   只用纯色 + flex 居中。渲染中叠加进度条(模拟进度,完成后效果图替换预览) */
+/* 渲染中:占满大图区(与 stage-viewer 同尺寸),冻结帧铺底 + 底部进度条卡片。
+   均为普通 view/image,不涉及 webgl 原生组件层级,进度条必然可见 */
+.stage-rendering {
+  position: absolute;
+  left: 24rpx;
+  right: 24rpx;
+  top: 24rpx;
+  bottom: 24rpx;
+  border-radius: 16rpx;
+  overflow: hidden;
+  background: #eef0f3;
+}
+
+.stage-render-frame {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+}
+
 .render-progress {
   position: absolute;
   left: 24rpx;
   right: 24rpx;
   bottom: 24rpx;
-  background-color: rgba(255, 255, 255, 0.88);
+  z-index: 1;
+  background: rgba(255, 255, 255, 0.9);
   border-radius: 16rpx;
   padding: 20rpx 24rpx;
 }
 
 .render-progress-track {
-  width: 100%;
   height: 12rpx;
   border-radius: 999rpx;
-  background-color: #e6e8eb;
-  margin-bottom: 12rpx;
+  background: #e6e8eb;
   overflow: hidden;
+  margin-bottom: 12rpx;
 }
 
 .render-progress-bar {
-  height: 12rpx;
+  height: 100%;
   border-radius: 999rpx;
-  background-color: #d4491f;
+  background: linear-gradient(90deg, #e8663a, #d4491f);
+  transition: width 0.9s linear;
 }
 
 .render-progress-text {
-  width: 100%;
   text-align: center;
   font-size: 24rpx;
   color: #4b5563;
 }
 
-/* 拖动提示:flex 居中让内层 pill 自适应内容宽度(cover-view 无 inline-block) */
-.drag-hint-wrap {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 20rpx;
-  display: flex;
-  justify-content: center;
-}
-
-.drag-hint {
+/* 拖动提示移到大图区下方(canvas 上叠不住),仅 3D 预览态显示 */
+.stage-drag-caption {
+  text-align: center;
   font-size: 22rpx;
-  color: #6b7280;
-  background-color: rgba(255, 255, 255, 0.88);
-  padding: 8rpx 24rpx;
-  border-radius: 999rpx;
+  color: #8a8f99;
+  padding: 4rpx 24rpx 0;
 }
 
 .stage-fail-band {
