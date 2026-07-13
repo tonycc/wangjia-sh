@@ -3,8 +3,57 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.domains.rendering.control_maps import Point2D, SpatialModel, select_target_room
+from app.domains.rendering.perspective import VisibleOpening
 from app.domains.rendering.room_openings import openings_for_room
 from app.domains.rendering.semantic_map import SEMANTIC_PALETTE_LEGEND
+
+# 屏幕方位(相机 forward 相对,visible_openings.orientation)→ 中文方位词
+_ORIENTATION_CN = {"left": "左侧", "front": "中部", "right": "右侧"}
+
+
+def _door_anchor_sentence(openings: list[VisibleOpening]) -> str | None:
+    """可见门洞的方位锚定句:把每处门钉在画面位置上。
+
+    真机失真案例(2026-07-13 两起):门面积小/透视斜/与家具框线相邻时,
+    笼统的"黑色矩形是门"会被无视——门被画成窗或格栅装饰。按 left/front/right
+    点名后模型对"哪里必须是门"有明确锚点。
+    """
+    doors = [vo for vo in openings if vo.kind == "door"]
+    if not doors:
+        return None
+    spots = "、".join(
+        f"画面{_ORIENTATION_CN.get(vo.orientation, '中部')}" for vo in doors
+    )
+    return (
+        f"{spots}的黑色实心矩形是门洞（不是窗户、画框、格栅或黑色家具），"
+        "请在这些位置绘制门，不得画成窗或装饰线条。"
+    )
+
+
+def _no_window_sentence(openings: list[VisibleOpening] | None) -> str | None:
+    """当前机位可见范围内无窗时显式声明——"室内必有窗采光"先验会让模型凭空造窗
+    (真机失真案例:南墙真窗在身后,远墙被编造出百叶窗)。有窗机位不注入,不误伤。"""
+    if openings is None:
+        return None
+    if any(vo.kind == "window" for vo in openings):
+        return None
+    return (
+        "当前视角范围内没有窗户：不要在画面中添加任何窗户或百叶窗，"
+        "采光以室内灯光为主。"
+    )
+
+
+def _furniture_checklist(furniture_names: list[str]) -> str:
+    """家具清单(去重保序,重复计数):['餐椅','餐椅'] → '餐椅×2'。"""
+    counts: Counter[str] = Counter()
+    ordered: list[str] = []
+    for name in furniture_names:
+        if name not in counts:
+            ordered.append(name)
+        counts[name] += 1
+    return "、".join(
+        f"{name}×{counts[name]}" if counts[name] > 1 else name for name in ordered
+    )
 
 
 @dataclass(frozen=True)
@@ -31,12 +80,15 @@ class RenderPromptBuilder:
         has_control_image: bool = False,
         room_id: str | None = None,
         furniture_plan_text: str = "",
-        visible_opening_ids: set[str] | None = None,
+        visible_openings: list[VisibleOpening] | None = None,
         render_mode: str = "reference",
         control_map_style: str = "lineart",
         furniture_wireframe: bool = False,
     ) -> RenderPrompt:
         config = style_prompt_config or {}
+        visible_opening_ids = (
+            {vo.id for vo in visible_openings} if visible_openings is not None else None
+        )
         sentences = [f"为{room_type}生成一张写实室内设计效果图。"]
 
         style_keywords = "、".join(self._str_list(config.get("style_keywords")))
@@ -78,12 +130,21 @@ class RenderPromptBuilder:
             tail = furniture_plan_text or "在此空间内布置合适的家具与软装。"
             sentences.append(lead + tail)
             # solid 配方:门=实心黑矩形。窗光先验强,机位正对门时门常被画成大窗
-            # (2026-07-13 真机失真案例)——显式声明黑色矩形语义钳住门形式
+            # (2026-07-13 真机失真案例)——有可见开口信息时按方位锚定(视角内无门则
+            # 不提门,避免诱导);无开口信息时保底通用句
             if control_map_style == "solid":
-                sentences.append(
-                    "参考图中的黑色实心矩形是门洞（不是窗户、画框或黑色家具），"
-                    "请在对应位置绘制门，不得画成窗。"
-                )
+                if visible_openings is not None:
+                    anchor = _door_anchor_sentence(visible_openings)
+                    if anchor:
+                        sentences.append(anchor)
+                else:
+                    sentences.append(
+                        "参考图中的黑色实心矩形是门洞（不是窗户、画框或黑色家具），"
+                        "请在对应位置绘制门，不得画成窗。"
+                    )
+            no_window = _no_window_sentence(visible_openings)
+            if no_window:
+                sentences.append(no_window)
             # LI-4 家具体块:线框语义必须在第一跳声明——只靠 controlnet 线吸附时,
             # 框会被画成金属架/货架且家具自行摆位(2026-07-13 真机失真案例),
             # 第二跳只能清理框残影、救不回位置
@@ -109,7 +170,9 @@ class RenderPromptBuilder:
         return RenderPrompt(prompt="".join(sentences), negative_prompt="、".join(negatives))
 
     def build_refine(
-        self, style_name: str, style_prompt_config: dict[str, Any] | None
+        self, style_name: str, style_prompt_config: dict[str, Any] | None,
+        furniture_names: list[str] | None = None,
+        visible_openings: list[VisibleOpening] | None = None,
     ) -> RenderPrompt:
         """精修跳 prompt(OPT4-5 双模型 B 臂):把 A 的结构准底图润色成成品。
 
@@ -117,6 +180,9 @@ class RenderPromptBuilder:
         (OPT4-4 三场景实测零挪动),重心放在补家具/材质/光影。
         LI-4 的 wireframe 家具体块经 A(controlnet)后常残留成黑色空框,必须显式引导 B 把它渲成
         实体家具并去掉框架——否则笼统的"保持结构不变"会让 B 把黑框当结构保留(黑框泄漏伪影)。
+        furniture_names(2026-07-13 真机:餐桌框被当残留线框擦掉):B 只知泛称家具时,
+        矮小框走"删除"比"实体化"更省事——带上清单并要求逐框成家具。
+        门方位/无窗声明与 A 跳同源:B 是终图,A 保住的门不能被 B 抹掉、A 没造的窗不能被 B 补上。
         """
         config = style_prompt_config or {}
         parts = [
@@ -130,12 +196,31 @@ class RenderPromptBuilder:
         materials = "、".join(self._str_list(config.get("material_keywords")))
         if materials:
             parts.append(f"材质以{materials}为主，")
-        parts.append(
-            "丰富材质质感与光影层次，使画面更真实、精致、有居住感。"
-            "画面中若出现黑色线框、金属框架轮廓或空心盒子，那是家具的摆放占位标记，"
-            "请将其渲染成对应的实体家具（沙发、茶几、床等），不要保留任何线框、框架或空心轮廓。"
-            "不要移动、增加或删减任何门窗。"
-        )
+        parts.append("丰富材质质感与光影层次，使画面更真实、精致、有居住感。")
+        if furniture_names:
+            parts.append(
+                f"这个空间应包含以下家具：{_furniture_checklist(furniture_names)}。"
+                "画面中每一个黑色线框、金属框架或空心盒子都是家具的摆放占位标记，"
+                "必须渲染成清单中对应的实体家具——不得留空、不得当作杂物删除，"
+                "也不要保留任何线框或框架轮廓。"
+            )
+        else:
+            parts.append(
+                "画面中若出现黑色线框、金属框架轮廓或空心盒子，那是家具的摆放占位标记，"
+                "请将其渲染成对应的实体家具（沙发、茶几、床等），"
+                "不要保留任何线框、框架或空心轮廓。"
+            )
+        if visible_openings is not None:
+            doors = [vo for vo in visible_openings if vo.kind == "door"]
+            if doors:
+                spots = "、".join(
+                    f"画面{_ORIENTATION_CN.get(vo.orientation, '中部')}" for vo in doors
+                )
+                parts.append(f"{spots}有门，请保留为门，不要移除或改画成窗。")
+        no_window = _no_window_sentence(visible_openings)
+        if no_window:
+            parts.append(no_window)
+        parts.append("不要移动、增加或删减任何门窗。")
         return RenderPrompt(prompt="".join(parts), negative_prompt=_REFINE_NEGATIVE)
 
     def _geometry_sentence(

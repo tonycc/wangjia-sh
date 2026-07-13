@@ -24,6 +24,7 @@ from app.domains.rendering.furniture_layout import (
 )
 from app.domains.rendering.perspective import (
     CameraXY,
+    VisibleOpening,
     render_room_wireframe,
     visible_openings,
 )
@@ -271,19 +272,17 @@ class RenderPipeline:
                             )
                         )
                 furniture_plan_text = ""
-                visible_opening_ids: set[str] | None = None
+                scene_openings: list[VisibleOpening] | None = None
                 if target_room is not None and layout is not None:
                     # 布局引擎(OPT2-1/2-2)几何布局 → prompt 家具描述(图文一致,只述放下的家具);
                     # 上面已按用户覆盖(钉住重排)求解,此处仅取文字与可见开口
                     furniture_plan_text = layout_to_prompt_text(layout, scene.room_type)
-                    # 几何句只述控制图中机位可见开口,与图内容一致(OPT1-3 收尾)
-                    visible_opening_ids = {
-                        vo.id
-                        for vo in visible_openings(
-                            spatial_model, target_room, control_width, control_height,
-                            camera_xy=scene_camera_xy,
-                        )
-                    }
+                    # 可见开口(含方位)与控制图同一相机,图文一致(OPT1-3 收尾);
+                    # 门方位锚定/无窗声明据此生成
+                    scene_openings = visible_openings(
+                        spatial_model, target_room, control_width, control_height,
+                        camera_xy=scene_camera_xy,
+                    )
                 render_prompt = prompt_builder.build(
                     model=spatial_model,
                     room_type=scene.room_type,
@@ -292,7 +291,7 @@ class RenderPipeline:
                     has_control_image=True,
                     room_id=scene.structure_room_id,
                     furniture_plan_text=furniture_plan_text,
-                    visible_opening_ids=visible_opening_ids,
+                    visible_openings=scene_openings,
                     render_mode=self.render_mode,
                     control_map_style=self.control_map_style,
                     # 家具体块进了控制图 → 第一跳 prompt 必须声明线框=占位语义
@@ -337,7 +336,11 @@ class RenderPipeline:
             # OPT4-5 精修跳:主渲染(result=A 结构准底图)成功后,refiner 对 A 做 img2img 精修
             # 补美学 → final=B;refiner 未配或失败 → final=A(降级,不致场景失败)
             final, refine_attempt, base_asset_id = self._maybe_refine(
-                job, scene, attempt_no, result
+                job, scene, attempt_no, result,
+                furniture_names=(
+                    [item.name for item in layout.items] if layout is not None else None
+                ),
+                scene_openings=scene_openings,
             )
 
             image_url: str | None = None
@@ -400,6 +403,8 @@ class RenderPipeline:
         scene: db_models.RenderScene,
         attempt_no: int,
         a_result: AiRenderResult,
+        furniture_names: list[str] | None = None,
+        scene_openings: list[VisibleOpening] | None = None,
     ) -> tuple[AiRenderResult, db_models.RenderAttempt | None, str | None]:
         """OPT4-5 精修跳:refiner 对 A 底图 img2img 精修补美学。
 
@@ -411,7 +416,9 @@ class RenderPipeline:
         if self.refiner is None or not a_result.image_bytes:
             return a_result, None, None
         refine = RenderPromptBuilder().build_refine(
-            job.style_template.name, job.style_template.prompt_config
+            job.style_template.name, job.style_template.prompt_config,
+            furniture_names=furniture_names,
+            visible_openings=scene_openings,
         )
         a_hash = hashlib.sha256(a_result.image_bytes).hexdigest()
         refine_no = self._next_attempt_no(scene.id, "refine")

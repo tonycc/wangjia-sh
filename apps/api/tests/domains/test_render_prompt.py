@@ -4,7 +4,14 @@ from app.domains.rendering.control_maps import (
     RoomGeometry,
     SpatialModel,
 )
+from app.domains.rendering.perspective import VisibleOpening
 from app.domains.rendering.prompt import RenderPromptBuilder
+
+
+def _vo(opening_id: str, kind: str, orientation: str = "front") -> VisibleOpening:
+    return VisibleOpening(
+        id=opening_id, kind=kind, norm_x=0.5, norm_y=0.5, orientation=orientation
+    )
 
 STYLE_CONFIG = {
     "style_keywords": ["现代", "简约", "通透"],
@@ -248,17 +255,84 @@ def test_prompt_counts_only_target_room_openings() -> None:
     assert "含1处门、2处窗" in result.prompt
 
 
-def test_prompt_visible_opening_ids_filter_narrows_counts() -> None:
+def test_prompt_visible_openings_filter_narrows_counts() -> None:
     result = RenderPromptBuilder().build(
         model=_bedroom_with_neighbor_openings(),
         room_type="bedroom",
         style_name="现代简约",
         style_prompt_config=None,
-        visible_opening_ids={"w1"},
+        visible_openings=[_vo("w1", "window")],
     )
     # 只数可见集内的开口;计 0 的种类不写(不出现"0处")
     assert "含1处窗" in result.prompt
     assert "处门" not in result.prompt
+
+
+def test_prompt_door_anchor_names_screen_positions() -> None:
+    # 方位锚定:可见门按 left/front/right 点名(真机失真:门被画成格栅装饰/窗)
+    result = RenderPromptBuilder().build(
+        model=None, room_type="客厅", style_name="奶油风",
+        style_prompt_config=None, has_control_image=True, control_map_style="solid",
+        visible_openings=[_vo("d1", "door", "left"), _vo("d2", "door", "right")],
+    )
+    assert "画面左侧、画面右侧的黑色实心矩形是门洞" in result.prompt
+    assert "不得画成窗或装饰线条" in result.prompt
+
+
+def test_prompt_no_door_visible_omits_door_sentence() -> None:
+    # 有开口信息但视角内无门:不注入门句(画面里没有黑矩形,避免诱导)
+    result = RenderPromptBuilder().build(
+        model=None, room_type="客厅", style_name="奶油风",
+        style_prompt_config=None, has_control_image=True, control_map_style="solid",
+        visible_openings=[_vo("w1", "window")],
+    )
+    assert "门洞" not in result.prompt
+
+
+def test_prompt_without_opening_info_keeps_generic_door_sentence() -> None:
+    # 无开口信息(如结构闸前):保底通用句
+    result = RenderPromptBuilder().build(
+        model=None, room_type="客厅", style_name="奶油风",
+        style_prompt_config=None, has_control_image=True, control_map_style="solid",
+    )
+    assert "黑色实心矩形是门洞" in result.prompt
+
+
+def test_prompt_no_window_declaration_when_no_visible_window() -> None:
+    # 视角内无窗 → 声明不要造窗(真机失真:远墙被编造百叶窗);有窗 → 不注入
+    builder = RenderPromptBuilder()
+    without_window = builder.build(
+        model=None, room_type="客厅", style_name="奶油风",
+        style_prompt_config=None, has_control_image=True, control_map_style="solid",
+        visible_openings=[_vo("d1", "door", "left")],
+    )
+    assert "没有窗户" in without_window.prompt
+    with_window = builder.build(
+        model=None, room_type="客厅", style_name="奶油风",
+        style_prompt_config=None, has_control_image=True, control_map_style="solid",
+        visible_openings=[_vo("w1", "window")],
+    )
+    assert "没有窗户" not in with_window.prompt
+
+
+def test_refine_prompt_injects_furniture_checklist() -> None:
+    # 清单化(真机失真:餐桌框被 B 当残留线框擦掉):逐框成家具,不得留空/删除
+    result = RenderPromptBuilder().build_refine(
+        "奶油风", None,
+        furniture_names=["沙发", "茶几", "餐桌", "餐椅", "餐椅"],
+        visible_openings=[_vo("d1", "door", "left")],
+    )
+    assert "沙发、茶几、餐桌、餐椅×2" in result.prompt
+    assert "不得留空、不得当作杂物删除" in result.prompt
+    assert "画面左侧有门" in result.prompt
+    assert "没有窗户" in result.prompt
+
+
+def test_refine_prompt_without_checklist_keeps_generic_wording() -> None:
+    result = RenderPromptBuilder().build_refine("奶油风", None)
+    assert "摆放占位标记" in result.prompt
+    assert "应包含以下家具" not in result.prompt
+    assert "没有窗户" not in result.prompt
 
 
 def test_prompt_wireframe_flag_injects_furniture_placeholder_clause() -> None:
