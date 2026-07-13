@@ -295,6 +295,12 @@ class RenderPipeline:
                     visible_opening_ids=visible_opening_ids,
                     render_mode=self.render_mode,
                     control_map_style=self.control_map_style,
+                    # 家具体块进了控制图 → 第一跳 prompt 必须声明线框=占位语义
+                    furniture_wireframe=(
+                        self.control_map_style == "solid"
+                        and self.furniture_control_style != "none"
+                        and layout is not None
+                    ),
                 )
                 # write-ahead:调 renderer 前先写 RUNNING 行并独立 commit(调用前崩溃亦有痕)
                 control_hash = hashlib.sha256(control_png).hexdigest()

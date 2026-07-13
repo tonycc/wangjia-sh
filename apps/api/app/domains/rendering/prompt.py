@@ -34,6 +34,7 @@ class RenderPromptBuilder:
         visible_opening_ids: set[str] | None = None,
         render_mode: str = "reference",
         control_map_style: str = "lineart",
+        furniture_wireframe: bool = False,
     ) -> RenderPrompt:
         config = style_prompt_config or {}
         sentences = [f"为{room_type}生成一张写实室内设计效果图。"]
@@ -76,6 +77,22 @@ class RenderPromptBuilder:
                 )
             tail = furniture_plan_text or "在此空间内布置合适的家具与软装。"
             sentences.append(lead + tail)
+            # solid 配方:门=实心黑矩形。窗光先验强,机位正对门时门常被画成大窗
+            # (2026-07-13 真机失真案例)——显式声明黑色矩形语义钳住门形式
+            if control_map_style == "solid":
+                sentences.append(
+                    "参考图中的黑色实心矩形是门洞（不是窗户、画框或黑色家具），"
+                    "请在对应位置绘制门，不得画成窗。"
+                )
+            # LI-4 家具体块:线框语义必须在第一跳声明——只靠 controlnet 线吸附时,
+            # 框会被画成金属架/货架且家具自行摆位(2026-07-13 真机失真案例),
+            # 第二跳只能清理框残影、救不回位置
+            if furniture_wireframe:
+                sentences.append(
+                    "参考图中的细线立方体框是家具摆放占位标记：请在每个框的位置生成"
+                    "一件与其体量相符的实体家具（如沙发、茶几、餐桌、柜体、床），"
+                    "不要把线框画成金属架、货架或空心框，成图中不得残留任何线框。"
+                )
 
         sentences.append(
             "要求：保留合理的房间比例与门窗位置，自然采光，材质统一，"
@@ -83,6 +100,8 @@ class RenderPromptBuilder:
         )
 
         negatives = list(_BASE_NEGATIVES)
+        if furniture_wireframe:
+            negatives.extend(["金属框架", "空心盒子", "货架", "线框家具"])
         style_negative = config.get("negative_prompt")
         if isinstance(style_negative, str) and style_negative:
             negatives.append(style_negative)

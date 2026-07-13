@@ -259,3 +259,48 @@ def test_prompt_visible_opening_ids_filter_narrows_counts() -> None:
     # 只数可见集内的开口;计 0 的种类不写(不出现"0处")
     assert "含1处窗" in result.prompt
     assert "处门" not in result.prompt
+
+
+def test_prompt_wireframe_flag_injects_furniture_placeholder_clause() -> None:
+    # LI-4:家具体块进控制图时,第一跳必须声明线框=占位语义
+    # (2026-07-13 真机失真:框被画成金属架、沙发自行摆位)
+    result = RenderPromptBuilder().build(
+        model=None, room_type="客厅", style_name="奶油风",
+        style_prompt_config=None, has_control_image=True,
+        control_map_style="solid", furniture_wireframe=True,
+    )
+    assert "家具摆放占位标记" in result.prompt
+    assert "不得残留任何线框" in result.prompt
+    assert "金属框架" in result.negative_prompt
+
+
+def test_prompt_without_wireframe_flag_stays_clean() -> None:
+    # 开关关(furniture_control_style=none 路径):不注入占位句/负面词,配方不变
+    result = RenderPromptBuilder().build(
+        model=None, room_type="客厅", style_name="奶油风",
+        style_prompt_config=None, has_control_image=True,
+        control_map_style="solid",
+    )
+    assert "占位标记" not in result.prompt
+    assert "金属框架" not in result.negative_prompt
+
+
+def test_prompt_solid_style_declares_black_door_semantics() -> None:
+    # solid 配方:门=实心黑,机位正对门时易被画成窗——显式声明黑色矩形语义
+    result = RenderPromptBuilder().build(
+        model=None, room_type="客厅", style_name="奶油风",
+        style_prompt_config=None, has_control_image=True,
+        control_map_style="solid",
+    )
+    assert "黑色实心矩形是门洞" in result.prompt
+    assert "不得画成窗" in result.prompt
+
+
+def test_prompt_lineart_style_omits_door_semantics() -> None:
+    # lineart 控制图门不是实心黑,不注入该句
+    result = RenderPromptBuilder().build(
+        model=None, room_type="客厅", style_name="奶油风",
+        style_prompt_config=None, has_control_image=True,
+        control_map_style="lineart",
+    )
+    assert "黑色实心矩形" not in result.prompt
