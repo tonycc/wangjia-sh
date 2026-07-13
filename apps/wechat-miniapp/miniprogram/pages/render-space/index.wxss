@@ -50,8 +50,7 @@
   z-index: 1;
 }
 
-/* 渲染中:占满大图区(与 stage-viewer 同尺寸),冻结帧铺底 + 底部进度条卡片。
-   均为普通 view/image,不涉及 webgl 原生组件层级,进度条必然可见 */
+/* 渲染中:占满大图区,置灰遮罩 + 居中旋转圆环 + 百分比。全普通 view,零原生层级 */
 .stage-rendering {
   position: absolute;
   left: 24rpx;
@@ -60,47 +59,56 @@
   bottom: 24rpx;
   border-radius: 16rpx;
   overflow: hidden;
-  background: #eef0f3;
+  background: #f0f1f3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
 }
 
-.stage-render-frame {
+/* 圆环 + 百分比同心:wrap 定位容器,ring 铺满并旋转,数字居中不旋转 */
+.render-ring-wrap {
+  position: relative;
+  width: 220rpx;
+  height: 220rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 旋转圆环:主色弧 + 浅底(border 四边分色 + 旋转,不依赖 conic-gradient) */
+.render-ring {
   position: absolute;
   left: 0;
   top: 0;
   width: 100%;
   height: 100%;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 12rpx solid #e2e4e8;
+  border-top-color: #d4491f;
+  border-right-color: #e8663a;
+  animation: render-ring-spin 0.9s linear infinite;
 }
 
-.render-progress {
-  position: absolute;
-  left: 24rpx;
-  right: 24rpx;
-  bottom: 24rpx;
-  z-index: 1;
-  background: rgba(255, 255, 255, 0.9);
-  border-radius: 16rpx;
-  padding: 20rpx 24rpx;
+@keyframes render-ring-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
-.render-progress-track {
-  height: 12rpx;
-  border-radius: 999rpx;
-  background: #e6e8eb;
-  overflow: hidden;
-  margin-bottom: 12rpx;
+/* 百分比居中压在圆环上(相对定位,盖在绝对定位的 ring 之上、不随其旋转) */
+.render-percent {
+  position: relative;
+  font-size: 52rpx;
+  font-weight: 700;
+  color: #33415a;
 }
 
-.render-progress-bar {
-  height: 100%;
-  border-radius: 999rpx;
-  background: linear-gradient(90deg, #e8663a, #d4491f);
-  transition: width 0.9s linear;
-}
-
-.render-progress-text {
-  text-align: center;
-  font-size: 24rpx;
-  color: #4b5563;
+.render-caption {
+  margin-top: 40rpx;
+  font-size: 26rpx;
+  color: #8a8f99;
 }
 
 /* 拖动提示移到大图区下方(canvas 上叠不住),仅 3D 预览态显示 */

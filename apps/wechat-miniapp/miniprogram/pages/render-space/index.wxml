@@ -17,20 +17,14 @@
           bind:camerachange="handleCameraChange"
         />
       </view>
-      <!-- 渲染中:隐藏 live canvas,显示冻结帧(普通 image)+ 普通进度条,规避原生组件层级 -->
+      <!-- 渲染中:隐藏 live canvas,置灰遮罩 + 旋转圆环 + 居中百分比。全普通 view,
+           圆环用 border 旋转(不依赖 conic-gradient),规避原生组件层级 -->
       <view wx:if="{{active && active.state === 'rendering'}}" class="stage-rendering">
-        <image
-          wx:if="{{renderingSnapshot}}"
-          class="stage-render-frame"
-          src="{{renderingSnapshot}}"
-          mode="aspectFill"
-        ></image>
-        <view class="render-progress">
-          <view class="render-progress-track">
-            <view class="render-progress-bar" style="width: {{renderProgress}}%"></view>
-          </view>
-          <view class="render-progress-text">正在渲染「{{active.label}}」 {{renderProgress}}%</view>
+        <view class="render-ring-wrap">
+          <view class="render-ring"></view>
+          <view class="render-percent">{{renderProgress}}%</view>
         </view>
+        <view class="render-caption">正在渲染「{{active.label}}」</view>
       </view>
       <image
         wx:if="{{showImage}}"
