@@ -16,17 +16,27 @@
           scene-data="{{sceneData}}"
           bind:camerachange="handleCameraChange"
         />
-        <view
-          wx:if="{{!(active && active.state === 'rendering')}}"
-          class="stage-drag-hint"
-        >左右拖动微调视角,渲染采用当前机位</view>
-        <!-- 渲染中:3D 预览保持可见,底部叠加进度条;完成后效果图替换预览 -->
-        <view wx:if="{{active && active.state === 'rendering'}}" class="render-progress">
-          <view class="render-progress-track">
-            <view class="render-progress-bar" style="width: {{renderProgress}}%"></view>
-          </view>
-          <view class="render-progress-text">正在渲染「{{active.label}}」{{renderProgress}}%</view>
-        </view>
+        <!-- 覆盖层必须用 cover-view:普通 view 会被浮于其上的 webgl 原生组件盖住。
+             用 showViewer 显式门控,不显示 3D 预览时不生成,避免盖住效果图 -->
+        <cover-view
+          wx:if="{{showViewer && !(active && active.state === 'rendering')}}"
+          class="drag-hint-wrap"
+        >
+          <cover-view class="drag-hint">左右拖动微调视角,渲染采用当前机位</cover-view>
+        </cover-view>
+        <!-- 渲染中:3D 预览保持可见,底部叠加进度条降低等待焦虑;完成后效果图替换预览 -->
+        <cover-view
+          wx:if="{{showViewer && active && active.state === 'rendering'}}"
+          class="render-progress"
+        >
+          <cover-view class="render-progress-track">
+            <cover-view
+              class="render-progress-bar"
+              style="width: {{renderProgress}}%"
+            ></cover-view>
+          </cover-view>
+          <cover-view class="render-progress-text">正在渲染「{{active.label}}」 {{renderProgress}}%</cover-view>
+        </cover-view>
       </view>
       <image
         wx:if="{{showImage}}"
