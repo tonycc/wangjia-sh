@@ -27,6 +27,21 @@ logger = logging.getLogger(__name__)
 CameraXY = tuple[tuple[float, float], tuple[float, float]]
 _MIN_OVERRIDE_SEPARATION_MM = 300.0  # eye/target 过近则 forward 退化
 
+# 自适应水平 FOV:相机离注视点越近(小房间退不开)FOV 越广,补偿"框不住全景";
+# 大房间保持 base_fov(60°≈30mm 人眼自然)。前后端同款(前端 camera-presets 复制)。
+_FOV_NEAR_DEG = 86.0  # 近距离(小房间)放宽到的广角
+_FOV_D_NEAR_MM = 1600.0  # eye→target 距离 ≤ 此值用 _FOV_NEAR_DEG
+_FOV_D_FAR_MM = 3500.0  # ≥ 此值用 base_fov(大房间)
+
+
+def _adaptive_fov_deg(d_mm: float, base_fov_deg: float) -> float:
+    if d_mm <= _FOV_D_NEAR_MM:
+        return _FOV_NEAR_DEG
+    if d_mm >= _FOV_D_FAR_MM:
+        return base_fov_deg
+    t = (d_mm - _FOV_D_NEAR_MM) / (_FOV_D_FAR_MM - _FOV_D_NEAR_MM)
+    return _FOV_NEAR_DEG + (base_fov_deg - _FOV_NEAR_DEG) * t
+
 Vec3 = tuple[float, float, float]
 
 
@@ -240,13 +255,14 @@ def _camera_from_override(
         and point_in_polygon(Point2D(target_x, target_y), polygon)
     ):
         return None
-    if math.dist((eye_x, eye_y), (target_x, target_y)) < _MIN_OVERRIDE_SEPARATION_MM:
+    d = math.dist((eye_x, eye_y), (target_x, target_y))
+    if d < _MIN_OVERRIDE_SEPARATION_MM:
         return None
     return Camera(
         eye=(eye_x / 1000, eye_height, eye_y / 1000),
         target=(target_x / 1000, eye_height * 0.8, target_y / 1000),
         up=(0.0, 1.0, 0.0),
-        fov_horizontal_rad=math.radians(fov_deg),
+        fov_horizontal_rad=math.radians(_adaptive_fov_deg(d, fov_deg)),
         width=width, height=height,
     )
 
@@ -298,9 +314,11 @@ def camera_for_room(
 
     eye = (eye_pt.x / 1000, eye_height, eye_pt.y / 1000)
     target = (target_pt.x / 1000, eye_height * 0.8, target_pt.y / 1000)
+    d = math.dist((eye_pt.x, eye_pt.y), (target_pt.x, target_pt.y))
     return Camera(
         eye=eye, target=target, up=(0.0, 1.0, 0.0),
-        fov_horizontal_rad=math.radians(fov_deg), width=width, height=height,
+        fov_horizontal_rad=math.radians(_adaptive_fov_deg(d, fov_deg)),
+        width=width, height=height,
     )
 
 

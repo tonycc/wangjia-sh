@@ -15,6 +15,7 @@ import {
   ViewportGestureController,
 } from "../../lib/floorplan/gesture";
 import type { CameraPreset } from "../../lib/floorplan/camera-presets";
+import { adaptiveFovDeg } from "../../lib/floorplan/camera-presets";
 import type { ThreeFurnitureItem, ThreeSceneData } from "../../lib/floorplan/three-scene";
 import {
   buildFurnitureModelGroup,
@@ -262,14 +263,19 @@ Component({
 
       if (!runtime.interiorCamera) {
         const aspect = runtime.canvasWidth / Math.max(runtime.canvasHeight, 1);
-        // 后端水平 FOV 72° → three 垂直 FOV,保证预览构图与控制图一致
-        const fovVertical =
-          (2 * Math.atan(Math.tan(toRadians(INTERIOR_FOV_HORIZONTAL_DEG / 2)) / aspect) * 180)
-          / Math.PI;
+        // 垂直 FOV 每帧按机位自适应更新(见 renderFrame);此处给初始占位值
+        const fovVertical = this.verticalFovDeg(INTERIOR_FOV_HORIZONTAL_DEG, aspect);
         runtime.interiorCamera = new runtime.three.PerspectiveCamera(fovVertical, aspect, 0.05, 60);
       }
 
       return runtime.interiorCamera;
+    },
+
+    // 水平 FOV(度)→ three 垂直 FOV(度),按画布宽高比换算(与后端水平 FOV 同口径)
+    verticalFovDeg(horizontalDeg: number, aspect: number): number {
+      return (
+        (2 * Math.atan(Math.tan(toRadians(horizontalDeg / 2)) / aspect) * 180) / Math.PI
+      );
     },
 
     renderThreeStructure() {
@@ -442,6 +448,10 @@ Component({
             sceneData.bounds,
             scale,
           );
+          // 自适应 FOV:小房间(eye 离 target 近)放宽广角,与后端同公式;每帧更新
+          const aspect = runtime.canvasWidth / Math.max(runtime.canvasHeight, 1);
+          camera.fov = this.verticalFovDeg(adaptiveFovDeg(worldCamera), aspect);
+          camera.updateProjectionMatrix();
           camera.position.set(eye.x, INTERIOR_EYE_HEIGHT_MM * scale, eye.z);
           camera.lookAt(target.x, INTERIOR_TARGET_HEIGHT_MM * scale, target.z);
           runtime.renderer.render(runtime.scene, camera);

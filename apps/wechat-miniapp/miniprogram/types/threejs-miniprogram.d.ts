@@ -15,6 +15,7 @@ declare module "threejs-miniprogram" {
   };
 
   export type ThreeCamera = ThreeObject & {
+    fov: number;
     lookAt(x: number, y: number, z: number): void;
     updateProjectionMatrix(): void;
     zoom: number;

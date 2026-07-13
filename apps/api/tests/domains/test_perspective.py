@@ -177,7 +177,17 @@ def test_camera_override_maps_world_mm_exactly() -> None:
     assert cam.eye == (1.0, 1.5, 0.5)
     assert cam.target[0] == 3.0 and cam.target[2] == 2.5
     assert abs(cam.target[1] - 1.2) < 1e-9  # eye_height*0.8,浮点近似
-    assert abs(cam.fov_horizontal_rad - math.radians(60)) < 1e-9  # 冻结配方 FOV(收窄至 60°)
+    # FOV 现按 eye→target 距离自适应(此处 d≈2828mm 落中间档),不再固定 60°
+    assert math.radians(60) < cam.fov_horizontal_rad < math.radians(86)
+
+
+def test_adaptive_fov_widens_for_small_rooms() -> None:
+    from app.domains.rendering.perspective import _adaptive_fov_deg
+
+    assert _adaptive_fov_deg(1000, 60) == 86.0  # 相机贴脸(小房间)→ 最广
+    assert _adaptive_fov_deg(4000, 60) == 60.0  # 退得开(大房间)→ base
+    mid = _adaptive_fov_deg(2550, 60)  # 中间距离 → 插值
+    assert 60.0 < mid < 86.0
 
 
 def test_camera_override_outside_room_falls_back_to_heuristic() -> None:

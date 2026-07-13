@@ -19,6 +19,25 @@ const MIN_WALL_CLEARANCE_MM = 300; // 相机离墙余量,避免贴墙/怼家具
 const MIN_EYE_TARGET_SEPARATION_MM = 1200; // eye 到注视点最小间距,保证纵深、不贴脸
 const MIN_PRESET_SEPARATION_MM = 1200; // 两机位 eye 去重(太近视为同一视角)
 
+// 自适应水平 FOV:相机离注视点越近(小房间退不开)越广,补偿"框不住全景";
+// 大房间保持 baseFovDeg(60°≈30mm 自然)。与后端 perspective._adaptive_fov_deg 同公式,
+// 保证预览=出图。
+const FOV_NEAR_DEG = 86;
+const FOV_D_NEAR_MM = 1600; // eye→target ≤ 此值用 FOV_NEAR_DEG
+const FOV_D_FAR_MM = 3500; // ≥ 此值用 baseFovDeg
+
+export function adaptiveFovDeg(preset: CameraPreset, baseFovDeg = 60): number {
+  const d = Math.hypot(preset.eyeXMm - preset.targetXMm, preset.eyeYMm - preset.targetYMm);
+  if (d <= FOV_D_NEAR_MM) {
+    return FOV_NEAR_DEG;
+  }
+  if (d >= FOV_D_FAR_MM) {
+    return baseFovDeg;
+  }
+  const t = (d - FOV_D_NEAR_MM) / (FOV_D_FAR_MM - FOV_D_NEAR_MM);
+  return FOV_NEAR_DEG + (baseFovDeg - FOV_NEAR_DEG) * t;
+}
+
 function pointSegmentDistance(point: Point2D, a: Point2D, b: Point2D): number {
   const deltaX = b.x - a.x;
   const deltaY = b.y - a.y;
