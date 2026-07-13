@@ -58,13 +58,10 @@
           data-room-id="{{item.roomId}}"
           bindtap="onTapSpace"
         >
-          <view class="chip-name">{{item.label}}</view>
-          <view class="chip-sub">
-            <text wx:if="{{item.state === 'done'}}" class="chip-sub-done">✓ 已生成</text>
-            <text wx:elif="{{item.state === 'rendering'}}" class="chip-sub-rendering">渲染中…</text>
-            <text wx:elif="{{item.state === 'failed'}}" class="chip-sub-failed">失败·重试</text>
-            <text wx:else>{{item.areaText}}</text>
-          </view>
+          <text class="chip-name">{{item.label}}</text>
+          <text wx:if="{{item.state === 'done'}}" class="chip-dot chip-dot-done"></text>
+          <text wx:elif="{{item.state === 'rendering'}}" class="chip-dot chip-dot-rendering"></text>
+          <text wx:elif="{{item.state === 'failed'}}" class="chip-dot chip-dot-failed"></text>
         </view>
       </scroll-view>
 

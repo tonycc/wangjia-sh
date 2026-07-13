@@ -1,13 +1,14 @@
-/* 沉浸式深色主题:整页深色,大图黑底铺满(letterbox),底部深色控制区 */
+/* 统一中性炭灰主题:导航/大图 letterbox/控制区同一底色,消除色块割裂;
+   不用纯黑,整体明显提亮、柔和 */
 .space-page {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
   box-sizing: border-box;
-  background: #17181b;
+  background: #2c2f34;
 }
 
-/* ── 自定义导航栏 ── */
+/* ── 自定义导航栏(与页面同底,不再是独立深色条)── */
 .nav-overlay {
   position: absolute;
   left: 0;
@@ -25,7 +26,7 @@
   left: 24rpx;
   width: 64rpx;
   height: 64rpx;
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.16);
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -48,9 +49,9 @@
 }
 
 .space-state {
-  padding: 200rpx 48rpx;
+  padding: 220rpx 48rpx;
   text-align: center;
-  color: #8b9098;
+  color: #9aa0a8;
   font-size: 28rpx;
 }
 
@@ -58,7 +59,7 @@
   color: #ef7264;
 }
 
-/* ── 大图区(黑底 letterbox,铺满宽度)── */
+/* ── 大图区:与页面/控制区同底(letterbox 即此中性灰,内容浮其上)── */
 .stage {
   position: relative;
   flex: 1;
@@ -67,7 +68,7 @@
   justify-content: center;
   overflow: hidden;
   min-height: 720rpx;
-  background: #000000;
+  background: #2c2f34;
 }
 
 /* 铺满大图区。隐藏用 hidden(display:none):webgl 原生 canvas 浮于 WebView 之上,
@@ -78,7 +79,7 @@
   right: 0;
   top: 0;
   bottom: 0;
-  background: #1a1c1f;
+  background: #2c2f34;
 }
 
 .stage-image {
@@ -95,7 +96,7 @@
   right: 0;
   top: 0;
   bottom: 0;
-  background: #202226;
+  background: #26292e;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -121,9 +122,9 @@
   height: 100%;
   box-sizing: border-box;
   border-radius: 50%;
-  border: 12rpx solid #34373d;
+  border: 12rpx solid #3d4046;
   border-top-color: #ff6a3d;
-  border-right-color: #e8663a;
+  border-right-color: #f4703f;
   animation: render-ring-spin 0.9s linear infinite;
 }
 
@@ -146,14 +147,6 @@
   color: #9aa0a8;
 }
 
-/* 拖动提示:放大图区外(canvas 上叠不住普通 view),深色控制区顶部居中 */
-.drag-hint {
-  text-align: center;
-  font-size: 22rpx;
-  color: #7a808a;
-  padding: 16rpx 24rpx 0;
-}
-
 .stage-fail-band {
   position: absolute;
   top: 32rpx;
@@ -168,28 +161,35 @@
   white-space: nowrap;
 }
 
-/* ── 底部深色控制区 ── */
+/* ── 底部控制区(与大图区同底,无分界)── */
 .panel {
-  background: #17181b;
+  background: #2c2f34;
   padding-bottom: env(safe-area-inset-bottom);
 }
 
-/* 空间胶囊 tab:选中白底黑字,未选中深灰底浅字 */
+/* 拖动提示:放大图区外(canvas 上叠不住普通 view),控制区顶部居中 */
+.drag-hint {
+  text-align: center;
+  font-size: 22rpx;
+  color: #868c94;
+  padding: 18rpx 24rpx 4rpx;
+}
+
+/* ── 空间胶囊 tab:单行,文字水平垂直居中;选中白底,状态用小圆点 ── */
 .space-bar {
   white-space: nowrap;
-  padding: 24rpx 20rpx 8rpx;
+  padding: 12rpx 20rpx 8rpx;
 }
 
 .chip {
   display: inline-flex;
-  flex-direction: column;
   align-items: center;
-  gap: 4rpx;
-  min-width: 132rpx;
+  justify-content: center;
+  height: 76rpx;
+  padding: 0 34rpx;
   margin-right: 16rpx;
-  padding: 14rpx 28rpx;
-  border-radius: 20rpx;
-  background: #2a2d33;
+  border-radius: 999rpx;
+  background: #3a3e45;
 }
 
 .chip-on {
@@ -199,28 +199,31 @@
 .chip-name {
   font-size: 28rpx;
   font-weight: 600;
-  color: #e8eaed;
+  line-height: 1;
+  color: #e5e7ea;
 }
 
 .chip-on .chip-name {
   color: #1c1e22;
 }
 
-.chip-sub {
-  font-size: 21rpx;
-  color: #8b9098;
+.chip-dot {
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: 50%;
+  margin-left: 10rpx;
 }
 
-.chip-sub-done {
-  color: #46c08a;
+.chip-dot-done {
+  background: #46c08a;
 }
 
-.chip-sub-rendering {
-  color: #ff8a5c;
+.chip-dot-rendering {
+  background: #ff8a5c;
 }
 
-.chip-sub-failed {
-  color: #ef7264;
+.chip-dot-failed {
+  background: #ef7264;
 }
 
 /* ── 效果图视角:机位缩略图 ── */
@@ -248,7 +251,7 @@
   border-radius: 16rpx;
   overflow: hidden;
   border: 3rpx solid transparent;
-  background: #26282d;
+  background: #33363c;
   box-sizing: border-box;
 }
 
@@ -267,11 +270,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #7a808a;
+  color: #868c94;
   font-size: 24rpx;
 }
 
-/* 选中态右上角对勾徽标(参考图样式) */
+/* 选中态右上角对勾徽标 */
 .thumb-check {
   position: absolute;
   top: 10rpx;
@@ -305,6 +308,6 @@
 }
 
 .render-button-disabled {
-  background: #34373d;
-  color: #7a808a;
+  background: #3a3e45;
+  color: #868c94;
 }
