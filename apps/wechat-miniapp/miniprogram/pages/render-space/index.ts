@@ -35,7 +35,8 @@ interface SpaceItem {
   state: SpaceState;
   imageUrl: string;
   presets: CameraPreset[];
-  presetIndex: number;
+  presetIndex: number; // 当前选中机位
+  renderedPresetIndex: number; // 当前效果图对应的机位(-1=尚未出图);与 presetIndex 相等时展示效果图,否则展示该机位 3D 预览
   thumbs: string[]; // 与 presets 对齐的缩略图临时路径(空串=待生成)
 }
 
@@ -156,6 +157,7 @@ Page({
           imageUrl: "",
           presets: roomCameraPresets(worldPolygon),
           presetIndex: 0,
+          renderedPresetIndex: -1,
           thumbs: [],
         });
       }
@@ -181,15 +183,26 @@ Page({
   },
 
   selectSpace(roomId: string): void {
-    const space = this.data.spaces.find((item) => item.roomId === roomId);
-    if (!space) {
+    const found = this.data.spaces.find((item) => item.roomId === roomId);
+    if (!found) {
       return;
     }
-    const camera = this.cameraByRoom[roomId] ?? space.presets[space.presetIndex] ?? null;
+    // 落到已出图空间:选中回到出图机位,大图展示效果图(而非上次预览过的其它机位)
+    const targetIndex =
+      found.state === "done" && found.renderedPresetIndex >= 0
+        ? found.renderedPresetIndex
+        : found.presetIndex;
+    const space =
+      targetIndex === found.presetIndex ? found : { ...found, presetIndex: targetIndex };
+    const camera = this.cameraByRoom[roomId] ?? space.presets[targetIndex] ?? null;
     if (camera) {
       this.cameraByRoom[roomId] = camera;
     }
-    this.setData({ active: space, activeRoomId: roomId, viewerCamera: camera });
+    const spaces =
+      space === found
+        ? this.data.spaces
+        : this.data.spaces.map((item) => (item.roomId === roomId ? space : item));
+    this.setData({ spaces, active: space, activeRoomId: roomId, viewerCamera: camera });
     this.syncStage();
     if (space.thumbs.length === 0 && space.presets.length > 0) {
       void this.generateThumbs(roomId);
@@ -205,10 +218,14 @@ Page({
       return;
     }
     this.cameraByRoom[roomId] = preset; // 换机位重置单指微调
-    // 已出图空间:大图保持效果图不切回预览(2026-07-13 真机反馈),
-    // 机位选择只更新提交参数,点「重新渲染」按新机位出图
-    this.updateSpace(roomId, { presetIndex: index });
+    // 选中即切机位:非出图机位 → 大图展示该机位 3D 预览;出图机位 → 回到效果图
+    // (由 syncStage 按 presetIndex vs renderedPresetIndex 派生)
     this.setData({ viewerCamera: preset });
+    this.updateSpace(roomId, { presetIndex: index });
+    // 从效果图(canvas display:none)切到 3D 预览:原生 canvas 恢复后按需重绘,主动补一帧
+    wx.nextTick(() => {
+      (this.selectComponent("#space-viewer") as unknown as SpaceViewer)?.renderFrame();
+    });
   },
 
   handleCameraChange(e: WechatMiniprogram.CustomEvent<CameraPreset>): void {
@@ -259,7 +276,13 @@ Page({
       return;
     }
     const camera = this.cameraByRoom[roomId] ?? null;
-    this.updateSpace(roomId, { state: "rendering", imageUrl: "" });
+    const presetIndex = this.data.spaces.find((item) => item.roomId === roomId)?.presetIndex ?? 0;
+    // 记录出图机位:完成后 presetIndex===renderedPresetIndex → 大图展示效果图
+    this.updateSpace(roomId, {
+      state: "rendering",
+      imageUrl: "",
+      renderedPresetIndex: presetIndex,
+    });
     // 从 done(display:none)恢复显示预览:原生组件按需渲染,主动补一帧当前机位
     (this.selectComponent("#space-viewer") as unknown as SpaceViewer)?.renderFrame();
     this.startProgress();
@@ -347,16 +370,17 @@ Page({
     this.syncStage();
   },
 
-  // 大图区状态机:3D 预览(未渲/失败/渲染中带进度条)| 效果图(done 后固定替换,
-  // 不再有切回预览的路径——点机位只改提交参数,「重新渲染」按新机位出图)
+  // 大图区状态机:效果图(已出图 && 当前选中的正是出图机位)| 3D 预览(其余:未渲/
+   // 失败/渲染中带进度条/已出图但切到了其它机位)。点机位切机位即切视图,由此派生。
   syncStage(): void {
     const active = this.data.active;
-    const showViewer = Boolean(
-      active && this.data.sceneData && active.state !== "done",
-    );
     const showImage = Boolean(
-      active && active.state === "done" && active.imageUrl,
+      active
+        && active.state === "done"
+        && active.imageUrl
+        && active.presetIndex === active.renderedPresetIndex,
     );
+    const showViewer = Boolean(active && this.data.sceneData && !showImage);
     const presetViews: PresetView[] = (active?.presets ?? []).map((_, index) => ({
       id: String(index),
       thumb: active?.thumbs[index] ?? "",
@@ -370,7 +394,9 @@ Page({
         active?.state === "rendering"
           ? "渲染中…"
           : active?.state === "done"
-            ? "重新渲染"
+            ? active.presetIndex === active.renderedPresetIndex
+              ? "重新渲染" // 停在出图机位:重出这张
+              : "渲染该视角" // 切到了别的机位:出这个新视角
             : "渲染该空间",
     });
   },

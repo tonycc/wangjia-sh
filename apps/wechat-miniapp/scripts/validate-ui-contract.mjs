@@ -510,8 +510,8 @@ if (existsSync(join(root, renderSpaceScriptPath))) {
       failures.push(`逐空间效果页缺少 3D 机位预览 UI: ${snippet}`);
     }
   }
-  // 渲染按钮状态文案(done 后可直接重渲,不再切回 3D 预览)
-  for (const snippet of ["渲染该空间", "重新渲染", "渲染中…"]) {
+  // 渲染按钮状态文案(空闲/渲染中/出图机位重渲/切到别的机位出该视角)
+  for (const snippet of ["渲染该空间", "重新渲染", "渲染中…", "渲染该视角"]) {
     if (!renderSpaceScript.includes(snippet)) {
       failures.push(`逐空间效果页缺少渲染按钮状态文案: ${snippet}`);
     }
