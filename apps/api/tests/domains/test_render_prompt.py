@@ -4,7 +4,7 @@ from app.domains.rendering.control_maps import (
     RoomGeometry,
     SpatialModel,
 )
-from app.domains.rendering.perspective import VisibleOpening
+from app.domains.rendering.perspective import FurnitureSpot, VisibleOpening
 from app.domains.rendering.prompt import RenderPromptBuilder
 
 
@@ -12,6 +12,10 @@ def _vo(opening_id: str, kind: str, orientation: str = "front") -> VisibleOpenin
     return VisibleOpening(
         id=opening_id, kind=kind, norm_x=0.5, norm_y=0.5, orientation=orientation
     )
+
+
+def _spot(name: str, norm_x: float, depth_m: float) -> FurnitureSpot:
+    return FurnitureSpot(name=name, norm_x=norm_x, depth_m=depth_m)
 
 STYLE_CONFIG = {
     "style_keywords": ["现代", "简约", "通透"],
@@ -333,6 +337,61 @@ def test_refine_prompt_without_checklist_keeps_generic_wording() -> None:
     assert "摆放占位标记" in result.prompt
     assert "应包含以下家具" not in result.prompt
     assert "没有窗户" not in result.prompt
+
+
+def test_prompt_furniture_anchor_orders_left_to_right_with_depth() -> None:
+    # 第三轮方位锚定:逐框点名画面位置(左中右×近远),防两跳重排家具身份
+    spots = [
+        _spot("沙发", 0.55, 2.0),
+        _spot("电视柜", 0.1, 5.0),
+        _spot("餐桌", 0.8, 3.0),
+    ]
+    result = RenderPromptBuilder().build(
+        model=None, room_type="起居室", style_name="奶油风",
+        style_prompt_config=None, has_control_image=True,
+        control_map_style="solid", furniture_wireframe=True,
+        furniture_spots=spots,
+        furniture_names=["沙发", "电视柜", "餐桌"],
+    )
+    assert (
+        "电视柜在画面左侧远处、沙发在画面中部近处、餐桌在画面右侧近处" in result.prompt
+    )
+    assert "不得调换彼此的位置" in result.prompt
+
+
+def test_prompt_furniture_relations_follow_ruleset_semantics() -> None:
+    result = RenderPromptBuilder().build(
+        model=None, room_type="起居室", style_name="奶油风",
+        style_prompt_config=None, has_control_image=True,
+        control_map_style="solid", furniture_wireframe=True,
+        furniture_names=["沙发", "电视柜", "茶几", "餐桌", "餐椅"],
+    )
+    assert "电视柜与沙发面对面摆放" in result.prompt
+    assert "茶几位于沙发正前方" in result.prompt
+    assert "餐椅紧贴餐桌摆放" in result.prompt
+
+
+def test_prompt_anchor_absent_without_wireframe() -> None:
+    # 家具框没进控制图(none 路径):不注入锚定/关系句
+    result = RenderPromptBuilder().build(
+        model=None, room_type="起居室", style_name="奶油风",
+        style_prompt_config=None, has_control_image=True,
+        control_map_style="solid", furniture_wireframe=False,
+        furniture_spots=[_spot("沙发", 0.5, 2.0)],
+        furniture_names=["沙发", "电视柜"],
+    )
+    assert "占位框的对应位置" not in result.prompt
+    assert "面对面摆放" not in result.prompt
+
+
+def test_refine_prompt_includes_anchor_and_relations() -> None:
+    result = RenderPromptBuilder().build_refine(
+        "奶油风", None,
+        furniture_names=["沙发", "茶几"],
+        furniture_spots=[_spot("沙发", 0.2, 2.0), _spot("茶几", 0.5, 1.5)],
+    )
+    assert "沙发在画面左侧" in result.prompt
+    assert "茶几位于沙发正前方" in result.prompt
 
 
 def test_prompt_wireframe_flag_injects_furniture_placeholder_clause() -> None:

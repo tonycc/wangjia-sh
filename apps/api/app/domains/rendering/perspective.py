@@ -112,6 +112,58 @@ def project_point(point: Vec3, camera: Camera) -> tuple[int, int] | None:
 Edge = tuple[Vec3, Vec3]
 
 
+@dataclass(frozen=True)
+class FurnitureSpot:
+    """家具中心在控制图画面中的位置(第三轮方位锚定,2026-07-13)。
+
+    框位置钳得住、框身份钳不住:B 跳会按客厅模板重排家具身份(沙发挪去贴墙、
+    电视柜换墙,轴线关系尽失)。把每件家具的画面位置点名进 prompt 后身份可锚定。
+    """
+
+    name: str
+    norm_x: float  # 画面归一化横向位置 [0,1]
+    depth_m: float  # 相机前向距离(米),近/远排序用
+
+
+_FURNITURE_SPOT_HEIGHT_M = 0.4  # 投影取家具体量中心近似高度
+
+
+def furniture_screen_spots(
+    room: RoomGeometry,
+    items: list,
+    width: int,
+    height: int,
+    *,
+    camera_xy: CameraXY | None = None,
+) -> list[FurnitureSpot]:
+    """家具中心投影到控制图相机(与控制图/可见开口同一相机,图文一致)。
+
+    items 为求解器 FurnitureItem(x_mm/y_mm 是房间局部坐标,相对 polygon bbox min)。
+    相机身后或画幅外的家具不计——prompt 只述画面中真实存在的框。
+    """
+    camera = camera_for_room(room, width, height, override_xy=camera_xy)
+    basis = camera_basis(camera)
+    origin_x = min(p.x for p in room.polygon)
+    origin_y = min(p.y for p in room.polygon)
+    spots: list[FurnitureSpot] = []
+    for item in items:
+        world = (
+            (origin_x + item.x_mm) / 1000,
+            _FURNITURE_SPOT_HEIGHT_M,
+            (origin_y + item.y_mm) / 1000,
+        )
+        camera_point = to_camera_space(world, camera, basis)
+        if camera_point[2] <= 1e-6:
+            continue
+        px, _ = project_camera_space(camera_point, camera)
+        if not 0 <= px <= width:
+            continue
+        spots.append(
+            FurnitureSpot(name=item.name, norm_x=px / width, depth_m=camera_point[2])
+        )
+    return spots
+
+
 def _opening_height_range(kind: str, ceiling_height: float) -> tuple[float, float]:
     if kind == "window":
         return 0.9, min(2.2, ceiling_height)

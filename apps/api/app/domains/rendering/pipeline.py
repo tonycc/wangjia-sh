@@ -24,7 +24,9 @@ from app.domains.rendering.furniture_layout import (
 )
 from app.domains.rendering.perspective import (
     CameraXY,
+    FurnitureSpot,
     VisibleOpening,
+    furniture_screen_spots,
     render_room_wireframe,
     visible_openings,
 )
@@ -273,6 +275,13 @@ class RenderPipeline:
                         )
                 furniture_plan_text = ""
                 scene_openings: list[VisibleOpening] | None = None
+                furniture_spots: list[FurnitureSpot] | None = None
+                # 家具体块进了控制图 → prompt 必须声明线框=占位语义 + 逐框身份锚定
+                wireframe_active = (
+                    self.control_map_style == "solid"
+                    and self.furniture_control_style != "none"
+                    and layout is not None
+                )
                 if target_room is not None and layout is not None:
                     # 布局引擎(OPT2-1/2-2)几何布局 → prompt 家具描述(图文一致,只述放下的家具);
                     # 上面已按用户覆盖(钉住重排)求解,此处仅取文字与可见开口
@@ -283,6 +292,12 @@ class RenderPipeline:
                         spatial_model, target_room, control_width, control_height,
                         camera_xy=scene_camera_xy,
                     )
+                    if wireframe_active:
+                        # 家具方位锚定与控制图同一相机:逐框点名身份,防两跳重排
+                        furniture_spots = furniture_screen_spots(
+                            target_room, layout.items, control_width, control_height,
+                            camera_xy=scene_camera_xy,
+                        )
                 render_prompt = prompt_builder.build(
                     model=spatial_model,
                     room_type=scene.room_type,
@@ -294,11 +309,10 @@ class RenderPipeline:
                     visible_openings=scene_openings,
                     render_mode=self.render_mode,
                     control_map_style=self.control_map_style,
-                    # 家具体块进了控制图 → 第一跳 prompt 必须声明线框=占位语义
-                    furniture_wireframe=(
-                        self.control_map_style == "solid"
-                        and self.furniture_control_style != "none"
-                        and layout is not None
+                    furniture_wireframe=wireframe_active,
+                    furniture_spots=furniture_spots,
+                    furniture_names=(
+                        [item.name for item in layout.items] if layout is not None else None
                     ),
                 )
                 # write-ahead:调 renderer 前先写 RUNNING 行并独立 commit(调用前崩溃亦有痕)
@@ -341,6 +355,7 @@ class RenderPipeline:
                     [item.name for item in layout.items] if layout is not None else None
                 ),
                 scene_openings=scene_openings,
+                furniture_spots=furniture_spots,
             )
 
             image_url: str | None = None
@@ -405,6 +420,7 @@ class RenderPipeline:
         a_result: AiRenderResult,
         furniture_names: list[str] | None = None,
         scene_openings: list[VisibleOpening] | None = None,
+        furniture_spots: list[FurnitureSpot] | None = None,
     ) -> tuple[AiRenderResult, db_models.RenderAttempt | None, str | None]:
         """OPT4-5 精修跳:refiner 对 A 底图 img2img 精修补美学。
 
@@ -419,6 +435,7 @@ class RenderPipeline:
             job.style_template.name, job.style_template.prompt_config,
             furniture_names=furniture_names,
             visible_openings=scene_openings,
+            furniture_spots=furniture_spots,
         )
         a_hash = hashlib.sha256(a_result.image_bytes).hexdigest()
         refine_no = self._next_attempt_no(scene.id, "refine")

@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.domains.rendering.control_maps import Point2D, SpatialModel, select_target_room
-from app.domains.rendering.perspective import VisibleOpening
+from app.domains.rendering.perspective import FurnitureSpot, VisibleOpening
 from app.domains.rendering.room_openings import openings_for_room
 from app.domains.rendering.semantic_map import SEMANTIC_PALETTE_LEGEND
 
@@ -41,6 +41,46 @@ def _no_window_sentence(openings: list[VisibleOpening] | None) -> str | None:
         "当前视角范围内没有窗户：不要在画面中添加任何窗户或百叶窗，"
         "采光以室内灯光为主。"
     )
+
+
+def _furniture_anchor_sentence(spots: list[FurnitureSpot] | None) -> str | None:
+    """家具占位框的身份对应表(第三轮,2026-07-13):框位置对但身份丢失时,
+    B 跳按客厅模板重排(沙发挪去贴墙、电视柜换墙,轴线关系尽失)。
+    按画面从左到右点名每件家具的位置(左/中/右 × 近/远),身份即被锚定。
+    """
+    if not spots:
+        return None
+    ordered = sorted(spots, key=lambda spot: spot.norm_x)
+    depths = sorted(spot.depth_m for spot in ordered)
+    median_depth = depths[len(depths) // 2]
+    parts: list[str] = []
+    for spot in ordered:
+        zone = "左侧" if spot.norm_x < 1 / 3 else ("右侧" if spot.norm_x > 2 / 3 else "中部")
+        distance = "近处" if spot.depth_m <= median_depth else "远处"
+        parts.append(f"{spot.name}在画面{zone}{distance}")
+    return (
+        "各家具占位框的对应位置：" + "、".join(parts)
+        + "。请严格按此对应关系生成家具，不得调换彼此的位置。"
+    )
+
+
+# 摆位关系语义(与布局求解器 RULESET 2 一致,文本与几何天然不矛盾):
+# 家具身份锚定后再钉相对关系,防止实体化时组关系被"常见客厅模板"重排
+_FURNITURE_RELATIONS: list[tuple[frozenset[str], str]] = [
+    (frozenset({"沙发", "电视柜"}), "电视柜与沙发面对面摆放"),
+    (frozenset({"沙发", "茶几"}), "茶几位于沙发正前方"),
+    (frozenset({"餐桌", "餐椅"}), "餐椅紧贴餐桌摆放"),
+]
+
+
+def _furniture_relation_sentence(furniture_names: list[str] | None) -> str | None:
+    if not furniture_names:
+        return None
+    names = set(furniture_names)
+    clauses = [text for required, text in _FURNITURE_RELATIONS if required <= names]
+    if not clauses:
+        return None
+    return "；".join(clauses) + "。"
 
 
 def _furniture_checklist(furniture_names: list[str]) -> str:
@@ -84,6 +124,8 @@ class RenderPromptBuilder:
         render_mode: str = "reference",
         control_map_style: str = "lineart",
         furniture_wireframe: bool = False,
+        furniture_spots: list[FurnitureSpot] | None = None,
+        furniture_names: list[str] | None = None,
     ) -> RenderPrompt:
         config = style_prompt_config or {}
         visible_opening_ids = (
@@ -154,6 +196,12 @@ class RenderPromptBuilder:
                     "一件与其体量相符的实体家具（如沙发、茶几、餐桌、柜体、床），"
                     "不要把线框画成金属架、货架或空心框，成图中不得残留任何线框。"
                 )
+                anchor_furniture = _furniture_anchor_sentence(furniture_spots)
+                if anchor_furniture:
+                    sentences.append(anchor_furniture)
+                relations = _furniture_relation_sentence(furniture_names)
+                if relations:
+                    sentences.append(relations)
 
         sentences.append(
             "要求：保留合理的房间比例与门窗位置，自然采光，材质统一，"
@@ -173,6 +221,7 @@ class RenderPromptBuilder:
         self, style_name: str, style_prompt_config: dict[str, Any] | None,
         furniture_names: list[str] | None = None,
         visible_openings: list[VisibleOpening] | None = None,
+        furniture_spots: list[FurnitureSpot] | None = None,
     ) -> RenderPrompt:
         """精修跳 prompt(OPT4-5 双模型 B 臂):把 A 的结构准底图润色成成品。
 
@@ -210,6 +259,12 @@ class RenderPromptBuilder:
                 "请将其渲染成对应的实体家具（沙发、茶几、床等），"
                 "不要保留任何线框、框架或空心轮廓。"
             )
+        anchor_furniture = _furniture_anchor_sentence(furniture_spots)
+        if anchor_furniture:
+            parts.append(anchor_furniture)
+        relations = _furniture_relation_sentence(furniture_names)
+        if relations:
+            parts.append(relations)
         if visible_openings is not None:
             doors = [vo for vo in visible_openings if vo.kind == "door"]
             if doors:
