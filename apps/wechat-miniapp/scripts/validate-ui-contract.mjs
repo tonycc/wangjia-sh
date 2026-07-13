@@ -504,10 +504,16 @@ if (existsSync(join(root, renderSpaceScriptPath))) {
     'camera-mode="interior"',
     "structure-viewer-3d",
     "效果图视角",
-    "渲染该空间",
+    "{{renderButtonText}}",
   ]) {
     if (!renderSpaceMarkup.includes(snippet)) {
       failures.push(`逐空间效果页缺少 3D 机位预览 UI: ${snippet}`);
+    }
+  }
+  // 渲染按钮状态文案(done 后可直接重渲,不再切回 3D 预览)
+  for (const snippet of ["渲染该空间", "重新渲染", "渲染中…"]) {
+    if (!renderSpaceScript.includes(snippet)) {
+      failures.push(`逐空间效果页缺少渲染按钮状态文案: ${snippet}`);
     }
   }
   if (!renderSpaceConfig.includes("structure-viewer-3d")) {

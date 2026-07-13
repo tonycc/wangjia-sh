@@ -37,7 +37,6 @@ interface SpaceItem {
   presets: CameraPreset[];
   presetIndex: number;
   thumbs: string[]; // 与 presets 对齐的缩略图临时路径(空串=待生成)
-  previewing: boolean; // done 后点机位回到 3D 预览,换机位重渲
 }
 
 type PresetView = { id: string; thumb: string };
@@ -96,6 +95,7 @@ Page({
     showViewer: false,
     showImage: false,
     renderDisabled: true,
+    renderButtonText: "渲染该空间",
     renderProgress: 0,
   },
 
@@ -157,7 +157,6 @@ Page({
           presets: roomCameraPresets(worldPolygon),
           presetIndex: 0,
           thumbs: [],
-          previewing: false,
         });
       }
       if (spaces.length === 0) {
@@ -206,11 +205,9 @@ Page({
       return;
     }
     this.cameraByRoom[roomId] = preset; // 换机位重置单指微调
-    this.updateSpace(roomId, {
-      presetIndex: index,
-      // 已出图空间点机位 → 回 3D 预览换机位重渲
-      previewing: space.state === "done" ? true : space.previewing,
-    });
+    // 已出图空间:大图保持效果图不切回预览(2026-07-13 真机反馈),
+    // 机位选择只更新提交参数,点「重新渲染」按新机位出图
+    this.updateSpace(roomId, { presetIndex: index });
     this.setData({ viewerCamera: preset });
   },
 
@@ -262,7 +259,7 @@ Page({
       return;
     }
     const camera = this.cameraByRoom[roomId] ?? null;
-    this.updateSpace(roomId, { state: "rendering", imageUrl: "", previewing: false });
+    this.updateSpace(roomId, { state: "rendering", imageUrl: "" });
     this.startProgress();
     try {
       const job = await createRenderJob(
@@ -348,16 +345,15 @@ Page({
     this.syncStage();
   },
 
-  // 大图区状态机:3D 预览(未渲/失败/渲染中带进度条/换机位)| 效果图(done 后替换预览)
+  // 大图区状态机:3D 预览(未渲/失败/渲染中带进度条)| 效果图(done 后固定替换,
+  // 不再有切回预览的路径——点机位只改提交参数,「重新渲染」按新机位出图)
   syncStage(): void {
     const active = this.data.active;
     const showViewer = Boolean(
-      active
-      && this.data.sceneData
-      && (active.state !== "done" || active.previewing),
+      active && this.data.sceneData && active.state !== "done",
     );
     const showImage = Boolean(
-      active && active.state === "done" && !active.previewing && active.imageUrl,
+      active && active.state === "done" && active.imageUrl,
     );
     const presetViews: PresetView[] = (active?.presets ?? []).map((_, index) => ({
       id: String(index),
@@ -367,7 +363,13 @@ Page({
       showViewer,
       showImage,
       presetViews,
-      renderDisabled: !active || active.state === "rendering" || !showViewer,
+      renderDisabled: !active || active.state === "rendering",
+      renderButtonText:
+        active?.state === "rendering"
+          ? "渲染中…"
+          : active?.state === "done"
+            ? "重新渲染"
+            : "渲染该空间",
     });
   },
 

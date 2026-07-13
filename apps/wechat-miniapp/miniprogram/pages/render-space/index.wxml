@@ -85,7 +85,7 @@
         class="render-button {{renderDisabled ? 'render-button-disabled' : ''}}"
         data-contract-action="createRenderJob"
         bindtap="handleTapRender"
-      >{{active && active.state === 'rendering' ? '渲染中…' : '渲染该空间'}}</view>
+      >{{renderButtonText}}</view>
     </view>
   </block>
 </view>
