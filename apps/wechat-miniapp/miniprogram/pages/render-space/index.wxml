@@ -4,7 +4,9 @@
   <block wx:else>
     <!-- 大图区:3D 机位预览(渲染前/换机位)/ 效果图(渲染后)/ 渲染中占位 -->
     <view class="stage">
-      <view class="stage-viewer {{showViewer ? '' : 'stage-viewer-hidden'}}">
+      <!-- webgl canvas 是原生组件,浮于 WebView 之上,visibility 藏不住它——
+           必须 hidden(display:none)才能让效果图 image 露出来 -->
+      <view class="stage-viewer" hidden="{{!showViewer}}">
         <structure-viewer-3d
           id="space-viewer"
           active="{{!!sceneData}}"

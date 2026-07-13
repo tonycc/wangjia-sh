@@ -30,8 +30,10 @@
   min-height: 620rpx;
 }
 
-/* 常驻绝对定位占满大图区:隐藏用 visibility(保留尺寸),
-   canvas 只在组件初始化时测量一次,display:none 会测成 0×0;截图也依赖其可渲染 */
+/* 绝对定位占满大图区。隐藏必须用 hidden 属性(display:none):webgl canvas
+   是原生组件浮于 WebView 之上,visibility 藏不住它、会盖住效果图 image。
+   canvas 初始化测量发生在预览可见的 idle 态(loadSpaces→selectSpace 同批
+   setData 后才渲染),不会测到 display:none 的 0×0 */
 .stage-viewer {
   position: absolute;
   left: 24rpx;
@@ -41,10 +43,6 @@
   border-radius: 16rpx;
   overflow: hidden;
   background: #eef0f3;
-}
-
-.stage-viewer-hidden {
-  visibility: hidden;
 }
 
 .stage-image {

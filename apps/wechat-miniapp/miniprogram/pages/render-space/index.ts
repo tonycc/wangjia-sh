@@ -260,6 +260,8 @@ Page({
     }
     const camera = this.cameraByRoom[roomId] ?? null;
     this.updateSpace(roomId, { state: "rendering", imageUrl: "" });
+    // 从 done(display:none)恢复显示预览:原生组件按需渲染,主动补一帧当前机位
+    (this.selectComponent("#space-viewer") as unknown as SpaceViewer)?.renderFrame();
     this.startProgress();
     try {
       const job = await createRenderJob(
