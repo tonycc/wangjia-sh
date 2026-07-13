@@ -1,6 +1,7 @@
 {
-  "navigationStyle": "custom",
   "navigationBarTitleText": "效果图",
+  "navigationBarBackgroundColor": "#ffffff",
+  "navigationBarTextStyle": "black",
   "usingComponents": {
     "structure-viewer-3d": "/components/structure-viewer-3d/index"
   }

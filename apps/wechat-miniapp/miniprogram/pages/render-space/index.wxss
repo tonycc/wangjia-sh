@@ -1,65 +1,24 @@
-/* 统一中性炭灰主题:导航/大图 letterbox/控制区同一底色,消除色块割裂;
-   不用纯黑,整体明显提亮、柔和 */
+/* 浅色主题:整页浅灰白,大图区浅灰 letterbox 铺满,控制区白底,统一柔和不割裂 */
 .space-page {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
   box-sizing: border-box;
-  background: #2c2f34;
-}
-
-/* ── 自定义导航栏(与页面同底,不再是独立深色条)── */
-.nav-overlay {
-  position: absolute;
-  left: 0;
-  right: 0;
-  z-index: 10;
-  height: 88rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 24rpx;
-}
-
-.nav-circle {
-  position: absolute;
-  left: 24rpx;
-  width: 64rpx;
-  height: 64rpx;
-  background: rgba(255, 255, 255, 0.16);
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.nav-arrow {
-  width: 16rpx;
-  height: 16rpx;
-  border-left: 3rpx solid #ffffff;
-  border-bottom: 3rpx solid #ffffff;
-  transform: rotate(45deg);
-  margin-left: 4rpx;
-}
-
-.nav-title {
-  font-size: 32rpx;
-  font-weight: 600;
-  color: #f2f3f5;
+  background: #f5f6f8;
 }
 
 .space-state {
-  padding: 220rpx 48rpx;
+  padding: 200rpx 48rpx;
   text-align: center;
   color: #9aa0a8;
   font-size: 28rpx;
 }
 
 .space-error {
-  color: #ef7264;
+  color: #d0493f;
 }
 
-/* ── 大图区:与页面/控制区同底(letterbox 即此中性灰,内容浮其上)── */
+/* ── 大图区:浅灰 letterbox 铺满宽度,内容浮其上 ── */
 .stage {
   position: relative;
   flex: 1;
@@ -68,7 +27,7 @@
   justify-content: center;
   overflow: hidden;
   min-height: 720rpx;
-  background: #2c2f34;
+  background: #eef0f2;
 }
 
 /* 铺满大图区。隐藏用 hidden(display:none):webgl 原生 canvas 浮于 WebView 之上,
@@ -79,7 +38,7 @@
   right: 0;
   top: 0;
   bottom: 0;
-  background: #2c2f34;
+  background: #eef0f2;
 }
 
 .stage-image {
@@ -96,7 +55,7 @@
   right: 0;
   top: 0;
   bottom: 0;
-  background: #26292e;
+  background: #f0f1f3;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -113,7 +72,7 @@
   justify-content: center;
 }
 
-/* 旋转圆环:主色弧 + 深底(border 分色 + 旋转,不依赖 conic-gradient) */
+/* 旋转圆环:主色弧 + 浅底(border 分色 + 旋转,不依赖 conic-gradient) */
 .render-ring {
   position: absolute;
   left: 0;
@@ -122,8 +81,8 @@
   height: 100%;
   box-sizing: border-box;
   border-radius: 50%;
-  border: 12rpx solid #3d4046;
-  border-top-color: #ff6a3d;
+  border: 12rpx solid #e2e4e8;
+  border-top-color: #e8663a;
   border-right-color: #f4703f;
   animation: render-ring-spin 0.9s linear infinite;
 }
@@ -138,13 +97,13 @@
   position: relative;
   font-size: 52rpx;
   font-weight: 700;
-  color: #f2f3f5;
+  color: #33415a;
 }
 
 .render-caption {
   margin-top: 40rpx;
   font-size: 26rpx;
-  color: #9aa0a8;
+  color: #8a8f99;
 }
 
 .stage-fail-band {
@@ -161,21 +120,26 @@
   white-space: nowrap;
 }
 
-/* ── 底部控制区(与大图区同底,无分界)── */
+/* ── 底部控制区:白底 ── */
 .panel {
-  background: #2c2f34;
+  background: #ffffff;
+  border-radius: 24rpx 24rpx 0 0;
+  margin-top: -20rpx;
+  position: relative;
+  z-index: 4;
   padding-bottom: env(safe-area-inset-bottom);
+  box-shadow: 0 -6rpx 20rpx rgba(0, 0, 0, 0.04);
 }
 
 /* 拖动提示:放大图区外(canvas 上叠不住普通 view),控制区顶部居中 */
 .drag-hint {
   text-align: center;
   font-size: 22rpx;
-  color: #868c94;
+  color: #a0a5ad;
   padding: 18rpx 24rpx 4rpx;
 }
 
-/* ── 空间胶囊 tab:单行,文字水平垂直居中;选中白底,状态用小圆点 ── */
+/* ── 空间胶囊 tab:单行居中;未选中浅灰底,选中橙底白字,状态用小圆点 ── */
 .space-bar {
   white-space: nowrap;
   padding: 12rpx 20rpx 8rpx;
@@ -189,22 +153,22 @@
   padding: 0 34rpx;
   margin-right: 16rpx;
   border-radius: 999rpx;
-  background: #3a3e45;
+  background: #eef0f3;
 }
 
 .chip-on {
-  background: #ffffff;
+  background: linear-gradient(90deg, #f4703f 0%, #e8663a 100%);
 }
 
 .chip-name {
   font-size: 28rpx;
   font-weight: 600;
   line-height: 1;
-  color: #e5e7ea;
+  color: #4a5058;
 }
 
 .chip-on .chip-name {
-  color: #1c1e22;
+  color: #ffffff;
 }
 
 .chip-dot {
@@ -215,15 +179,21 @@
 }
 
 .chip-dot-done {
-  background: #46c08a;
+  background: #2f9e6f;
 }
 
 .chip-dot-rendering {
-  background: #ff8a5c;
+  background: #e8663a;
 }
 
 .chip-dot-failed {
-  background: #ef7264;
+  background: #d0493f;
+}
+
+.chip-on .chip-dot-done,
+.chip-on .chip-dot-rendering,
+.chip-on .chip-dot-failed {
+  background: #ffffff;
 }
 
 /* ── 效果图视角:机位缩略图 ── */
@@ -234,7 +204,7 @@
 .preset-title {
   font-size: 28rpx;
   font-weight: 600;
-  color: #f2f3f5;
+  color: #33415a;
   margin-bottom: 16rpx;
 }
 
@@ -251,12 +221,12 @@
   border-radius: 16rpx;
   overflow: hidden;
   border: 3rpx solid transparent;
-  background: #33363c;
+  background: #eef0f3;
   box-sizing: border-box;
 }
 
 .thumb-on {
-  border-color: #ff6a3d;
+  border-color: #f4703f;
 }
 
 .thumb-img {
@@ -270,7 +240,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #868c94;
+  color: #a0a5ad;
   font-size: 24rpx;
 }
 
@@ -282,7 +252,7 @@
   width: 40rpx;
   height: 40rpx;
   border-radius: 50%;
-  background: #ff6a3d;
+  background: #f4703f;
   color: #ffffff;
   font-size: 24rpx;
   line-height: 40rpx;
@@ -308,6 +278,6 @@
 }
 
 .render-button-disabled {
-  background: #3a3e45;
-  color: #868c94;
+  background: #e2e4e8;
+  color: #a0a5ad;
 }

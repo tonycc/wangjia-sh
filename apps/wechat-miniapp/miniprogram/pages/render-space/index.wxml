@@ -1,12 +1,4 @@
-<view class="space-page" style="padding-top: {{statusBarHeight}}px;">
-  <!-- 沉浸式自定义导航栏:圆形返回 + 居中标题(右侧留给微信原生胶囊) -->
-  <view class="nav-overlay" style="top: {{statusBarHeight}}px;">
-    <view class="nav-circle" bindtap="handleBack">
-      <view class="nav-arrow"></view>
-    </view>
-    <view class="nav-title">效果图</view>
-  </view>
-
+<view class="space-page">
   <view wx:if="{{errorText}}" class="space-state space-error">{{errorText}}</view>
   <view wx:elif="{{loading}}" class="space-state">加载空间中…</view>
   <block wx:else>
