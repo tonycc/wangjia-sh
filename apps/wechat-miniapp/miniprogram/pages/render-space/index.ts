@@ -61,15 +61,24 @@ function polygonAreaSqm(polygon: number[][]): number {
   return Math.abs(area) / 2 / 1e6;
 }
 
+// 终图=selected;candidate 是双模型链第一跳底图(留档),误取会把"体块风底图"
+// 当效果图展示(2026-07-13 真机 bug:资产顺序不定,candidate 排前就被选中)
 function firstImageUrl(job: RenderJobResult): string {
+  let fallback = "";
   for (const scene of job.scenes ?? []) {
     for (const asset of scene.assets ?? []) {
-      if (asset.image_url && asset.image_url.startsWith("http")) {
+      if (!asset.image_url || !asset.image_url.startsWith("http")) {
+        continue;
+      }
+      if (asset.status === "selected") {
         return asset.image_url;
+      }
+      if (!fallback) {
+        fallback = asset.image_url;
       }
     }
   }
-  return "";
+  return fallback;
 }
 
 Page({

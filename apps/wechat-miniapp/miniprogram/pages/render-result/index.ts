@@ -81,7 +81,11 @@ function toRooms(job: RenderJob): RoomView[] {
   }
 
   return scenes.map((scene, index) => {
-    const asset = scene.assets?.find((item) => isDisplayableImageUrl(item.image_url));
+    // 终图=selected 优先;candidate 是精修前底图(留档),不作展示图
+    const displayable = (scene.assets ?? []).filter((item) =>
+      isDisplayableImageUrl(item.image_url),
+    );
+    const asset = displayable.find((item) => item.status === "selected") ?? displayable[0];
     const isReady = Boolean(asset);
     const roomName = getRoomName(scene, index);
 
