@@ -30,7 +30,7 @@ const CANVAS_FALLBACK_HEIGHT = 430;
 // 室内视角:与后端 camera_for_room 同一冻结参数(眼高 1.5m、视线落点 1.2m、水平 FOV 72°)
 const INTERIOR_EYE_HEIGHT_MM = 1500;
 const INTERIOR_TARGET_HEIGHT_MM = 1200;
-const INTERIOR_FOV_HORIZONTAL_DEG = 72;
+const INTERIOR_FOV_HORIZONTAL_DEG = 60; // ≈30mm 等效,人眼平视自然、边缘不变形(原 72°≈24mm 偏广)
 const INTERIOR_YAW_SENSITIVITY = 0.3; // 单指水平拖 → 视线偏转(度/px)
 
 type ThreeRuntime = {

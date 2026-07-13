@@ -177,7 +177,7 @@ def test_camera_override_maps_world_mm_exactly() -> None:
     assert cam.eye == (1.0, 1.5, 0.5)
     assert cam.target[0] == 3.0 and cam.target[2] == 2.5
     assert abs(cam.target[1] - 1.2) < 1e-9  # eye_height*0.8,浮点近似
-    assert abs(cam.fov_horizontal_rad - math.radians(72)) < 1e-9
+    assert abs(cam.fov_horizontal_rad - math.radians(60)) < 1e-9  # 冻结配方 FOV(收窄至 60°)
 
 
 def test_camera_override_outside_room_falls_back_to_heuristic() -> None:

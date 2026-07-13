@@ -1,7 +1,9 @@
-// 渲染机位预设(渲染前 3D 预览):移植后端 camera_for_room 启发式的轻量版——
-// 内点网格 + 最深内点为 target、离墙有余量且离 target 最远的内点为 eye,
-// 保证预设 1 与产线默认机位近似同构图;其余预设为环视远端候选(间距去重)。
-// 坐标全程世界毫米,可直接作为 RoomCameraOverride 提交后端。
+// 渲染机位预设(渲染前 3D 预览):基于房间「最深内点」取景——注视点=离墙最远的内点
+// (房间最开阔处),相机站在离墙有余量的内点、朝注视点看,视线穿过房间纵深,能看到两面墙
+// +地顶+家具关系,是室内效果图的主图视角。返回 2 个从注视点两侧「对望」的互补机位。
+//
+// 用内点网格而非多边形顶点:真实户型的飘窗凸台/AC 凹角会制造大量假「墙角」,顶点法不鲁棒;
+// 内点网格 + 边界距离对复杂形状稳定。坐标世界毫米,直接作为 RoomCameraOverride 提交后端。
 import type { Point2D } from "./geometry";
 import { pointInPolygon } from "./geometry";
 
@@ -12,21 +14,18 @@ export type CameraPreset = {
   targetYMm: number;
 };
 
-// 网格 16(后端 32)在手机端够密:预设只需构图近似,精确校验在后端
-const INTERIOR_GRID = 16;
-const MIN_WALL_CLEARANCE_MM = 300;
-const MIN_PRESET_SEPARATION_MM = 800; // 预设机位间去重距离
-const MIN_EYE_TARGET_SEPARATION_MM = 320; // 略高于后端 300mm 下限,避免边界抖动被拒
+const INTERIOR_GRID = 16; // 手机端够密(后端 32);预设只需构图近似
+const MIN_WALL_CLEARANCE_MM = 300; // 相机离墙余量,避免贴墙/怼家具
+const MIN_EYE_TARGET_SEPARATION_MM = 1200; // eye 到注视点最小间距,保证纵深、不贴脸
+const MIN_PRESET_SEPARATION_MM = 1200; // 两机位 eye 去重(太近视为同一视角)
 
 function pointSegmentDistance(point: Point2D, a: Point2D, b: Point2D): number {
   const deltaX = b.x - a.x;
   const deltaY = b.y - a.y;
   const lengthSq = deltaX * deltaX + deltaY * deltaY;
-
   if (lengthSq < 1e-9) {
     return Math.hypot(point.x - a.x, point.y - a.y);
   }
-
   const t = Math.max(
     0,
     Math.min(1, ((point.x - a.x) * deltaX + (point.y - a.y) * deltaY) / lengthSq),
@@ -36,19 +35,20 @@ function pointSegmentDistance(point: Point2D, a: Point2D, b: Point2D): number {
 
 function distanceToBoundary(point: Point2D, polygon: Point2D[]): number {
   let best = Infinity;
-
   for (let i = 0; i < polygon.length; i += 1) {
     const distance = pointSegmentDistance(point, polygon[i], polygon[(i + 1) % polygon.length]);
-
     if (distance < best) {
       best = distance;
     }
   }
-
   return best;
 }
 
-export function roomCameraPresets(polygon: Point2D[], maxCount = 4): CameraPreset[] {
+function toPreset(eye: Point2D, target: Point2D): CameraPreset {
+  return { eyeXMm: eye.x, eyeYMm: eye.y, targetXMm: target.x, targetYMm: target.y };
+}
+
+export function roomCameraPresets(polygon: Point2D[], maxCount = 2): CameraPreset[] {
   if (polygon.length < 3) {
     return [];
   }
@@ -66,17 +66,16 @@ export function roomCameraPresets(polygon: Point2D[], maxCount = 4): CameraPrese
   for (let i = 0; i <= INTERIOR_GRID; i += 1) {
     for (let j = 0; j <= INTERIOR_GRID; j += 1) {
       const candidate = { x: minX + stepX * i, y: minY + stepY * j };
-
       if (pointInPolygon(candidate, polygon)) {
         interior.push({ depth: distanceToBoundary(candidate, polygon), point: candidate });
       }
     }
   }
-
   if (interior.length === 0) {
     return [];
   }
 
+  // 注视点 = 最深内点(离墙最远、房间最开阔处):视线朝它穿过纵深,构图自然
   let deepest = interior[0];
   for (const entry of interior) {
     if (entry.depth > deepest.depth) {
@@ -91,33 +90,46 @@ export function roomCameraPresets(polygon: Point2D[], maxCount = 4): CameraPrese
     .filter(
       (point) =>
         Math.hypot(point.x - target.x, point.y - target.y) >= MIN_EYE_TARGET_SEPARATION_MM,
-    )
-    .sort(
-      (a, b) =>
-        Math.hypot(b.x - target.x, b.y - target.y)
-        - Math.hypot(a.x - target.x, a.y - target.y),
     );
-
-  const presets: CameraPreset[] = [];
-  for (const eye of candidates) {
-    if (presets.length >= maxCount) {
-      break;
-    }
-    const farFromChosen = presets.every(
-      (preset) =>
-        Math.hypot(eye.x - preset.eyeXMm, eye.y - preset.eyeYMm) >= MIN_PRESET_SEPARATION_MM,
-    );
-
-    if (!farFromChosen) {
-      continue;
-    }
-    presets.push({
-      eyeXMm: eye.x,
-      eyeYMm: eye.y,
-      targetXMm: target.x,
-      targetYMm: target.y,
-    });
+  if (candidates.length === 0) {
+    return [];
   }
 
+  // 主视角 = 离注视点最远的站位(纵深最大,前几轮真机验证过的好构图)
+  let primary = candidates[0];
+  for (const point of candidates) {
+    if (Math.hypot(point.x - target.x, point.y - target.y)
+      > Math.hypot(primary.x - target.x, primary.y - target.y)) {
+      primary = point;
+    }
+  }
+
+  // 备选 = 与主视角「隔着注视点对望」张角最大的站位(方位明显不同、都朝纵深)
+  const vPrimary = unitFrom(target, primary);
+  let secondary: Point2D | null = null;
+  let widestAngle = -1;
+  for (const point of candidates) {
+    if (Math.hypot(point.x - primary.x, point.y - primary.y) < MIN_PRESET_SEPARATION_MM) {
+      continue;
+    }
+    const v = unitFrom(target, point);
+    const angle = vPrimary.x * v.x + vPrimary.y * v.y; // 点积,越小(越接近 -1)越对望
+    if (secondary === null || angle < widestAngle) {
+      widestAngle = angle;
+      secondary = point;
+    }
+  }
+
+  const presets = [toPreset(primary, target)];
+  if (secondary && maxCount > 1) {
+    presets.push(toPreset(secondary, target));
+  }
   return presets;
+}
+
+function unitFrom(from: Point2D, to: Point2D): Point2D {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const length = Math.hypot(dx, dy);
+  return length < 1e-6 ? { x: 0, y: 0 } : { x: dx / length, y: dy / length };
 }

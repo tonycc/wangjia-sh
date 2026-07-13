@@ -23,7 +23,7 @@ _MIN_WALL_CLEARANCE_MM = 300.0
 logger = logging.getLogger(__name__)
 
 # 小程序选定机位覆盖:((eye_x,eye_y),(target_x,target_y)),世界毫米平面坐标。
-# 高度与 FOV 不随覆盖变(1.5m/72° 是 L4 配方冻结参数),只覆盖平面构图。
+# 高度与 FOV 不随覆盖变(1.5m 平视、60° 水平≈30mm 等效,人眼自然不夸张),只覆盖平面构图。
 CameraXY = tuple[tuple[float, float], tuple[float, float]]
 _MIN_OVERRIDE_SEPARATION_MM = 300.0  # eye/target 过近则 forward 退化
 
@@ -253,7 +253,7 @@ def _camera_from_override(
 
 def camera_for_room(
     room: RoomGeometry, width: int, height: int,
-    eye_height: float = 1.5, fov_deg: float = 72.0,
+    eye_height: float = 1.5, fov_deg: float = 60.0,
     override_xy: CameraXY | None = None,
 ) -> Camera:
     """Place an eye-level camera at an interior point aimed at the room's deepest
