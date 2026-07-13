@@ -14,7 +14,17 @@
           scene-data="{{sceneData}}"
           bind:camerachange="handleCameraChange"
         />
-        <view class="stage-drag-hint">左右拖动微调视角,渲染采用当前机位</view>
+        <view
+          wx:if="{{!(active && active.state === 'rendering')}}"
+          class="stage-drag-hint"
+        >左右拖动微调视角,渲染采用当前机位</view>
+        <!-- 渲染中:3D 预览保持可见,底部叠加进度条;完成后效果图替换预览 -->
+        <view wx:if="{{active && active.state === 'rendering'}}" class="render-progress">
+          <view class="render-progress-track">
+            <view class="render-progress-bar" style="width: {{renderProgress}}%"></view>
+          </view>
+          <view class="render-progress-text">正在渲染「{{active.label}}」{{renderProgress}}%</view>
+        </view>
       </view>
       <image
         wx:if="{{showImage}}"
@@ -23,11 +33,6 @@
         mode="widthFix"
         show-menu-by-longpress
       ></image>
-      <view wx:if="{{active && active.state === 'rendering'}}" class="stage-hint">
-        <view class="stage-spinner"></view>
-        <view class="stage-title">正在渲染「{{active.label}}」</view>
-        <view class="stage-sub">AI 按所选机位生成中,请稍候</view>
-      </view>
       <view wx:if="{{active && active.state === 'failed'}}" class="stage-fail-band">
         「{{active.label}}」渲染失败,可换机位重试
       </view>

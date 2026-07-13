@@ -87,11 +87,13 @@ Page({
     showViewer: false,
     showImage: false,
     renderDisabled: true,
+    renderProgress: 0,
   },
 
   plan: null as FloorPlanSearchResult | null,
   style: null as StyleTemplate | null,
   pollingTimer: null as number | null,
+  progressTimer: null as number | null,
   // 每空间当前生效机位(含单指微调后的视线落点),渲染提交以此为准
   cameraByRoom: {} as Record<string, CameraPreset>,
 
@@ -111,6 +113,7 @@ Page({
 
   onUnload(): void {
     this.stopPolling();
+    this.stopProgress();
   },
 
   async loadSpaces(): Promise<void> {
@@ -251,6 +254,7 @@ Page({
     }
     const camera = this.cameraByRoom[roomId] ?? null;
     this.updateSpace(roomId, { state: "rendering", imageUrl: "", previewing: false });
+    this.startProgress();
     try {
       const job = await createRenderJob(
         {
@@ -272,8 +276,29 @@ Page({
       );
       this.pollSpace(roomId, job.id);
     } catch (error) {
+      this.stopProgress();
       this.updateSpace(roomId, { state: "failed" });
       wx.showToast({ title: getErrorMessage(error, "渲染发起失败"), icon: "none" });
+    }
+  },
+
+  // 模拟进度(轮询只有状态无百分比):先快后慢逼近 95%,完成时冲满
+  startProgress(): void {
+    this.stopProgress();
+    this.setData({ renderProgress: 4 });
+    this.progressTimer = setInterval(() => {
+      const current = this.data.renderProgress;
+      const next = Math.min(95, current + Math.max(1, Math.round((95 - current) * 0.06)));
+      if (next !== current) {
+        this.setData({ renderProgress: next });
+      }
+    }, 900);
+  },
+
+  stopProgress(): void {
+    if (this.progressTimer !== null) {
+      clearInterval(this.progressTimer);
+      this.progressTimer = null;
     }
   },
 
@@ -288,10 +313,13 @@ Page({
       }
       if (isRenderJobResultReady(job.status)) {
         this.stopPolling();
+        this.stopProgress();
+        this.setData({ renderProgress: 100 });
         const url = firstImageUrl(job);
         this.updateSpace(roomId, url ? { state: "done", imageUrl: url } : { state: "failed" });
       } else if (isRenderJobFailed(job.status)) {
         this.stopPolling();
+        this.stopProgress();
         this.updateSpace(roomId, { state: "failed" });
       }
     };
@@ -311,14 +339,13 @@ Page({
     this.syncStage();
   },
 
-  // 大图区状态机:3D 预览(未渲/失败/换机位)| 效果图(done)| 渲染中占位
+  // 大图区状态机:3D 预览(未渲/失败/渲染中带进度条/换机位)| 效果图(done 后替换预览)
   syncStage(): void {
     const active = this.data.active;
     const showViewer = Boolean(
       active
       && this.data.sceneData
-      && active.state !== "rendering"
-      && (active.state === "idle" || active.state === "failed" || active.previewing),
+      && (active.state !== "done" || active.previewing),
     );
     const showImage = Boolean(
       active && active.state === "done" && !active.previewing && active.imageUrl,
@@ -331,7 +358,7 @@ Page({
       showViewer,
       showImage,
       presetViews,
-      renderDisabled: !active || !showViewer,
+      renderDisabled: !active || active.state === "rendering" || !showViewer,
     });
   },
 

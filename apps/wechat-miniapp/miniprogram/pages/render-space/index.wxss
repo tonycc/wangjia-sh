@@ -47,10 +47,45 @@
   visibility: hidden;
 }
 
-.stage-image,
-.stage-hint {
+.stage-image {
   position: relative;
   z-index: 1;
+}
+
+/* 渲染中叠加在 3D 预览底部的进度条(模拟进度,完成时效果图替换预览) */
+.render-progress {
+  position: absolute;
+  left: 32rpx;
+  right: 32rpx;
+  bottom: 24rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10rpx;
+  z-index: 2;
+}
+
+.render-progress-track {
+  height: 10rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.65);
+  overflow: hidden;
+}
+
+.render-progress-bar {
+  height: 100%;
+  border-radius: 999rpx;
+  background: linear-gradient(90deg, #e8663a, #d4491f);
+  transition: width 0.9s linear;
+}
+
+.render-progress-text {
+  align-self: center;
+  font-size: 22rpx;
+  color: #6b7280;
+  background: rgba(255, 255, 255, 0.85);
+  padding: 6rpx 20rpx;
+  border-radius: 999rpx;
 }
 
 .stage-drag-hint {
@@ -85,43 +120,6 @@
   background: #ffffff;
 }
 
-.stage-hint {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16rpx;
-  color: #8a8f99;
-  text-align: center;
-}
-
-.stage-title {
-  font-size: 30rpx;
-  color: #33415a;
-}
-
-.stage-sub {
-  font-size: 24rpx;
-  color: #a0a5ad;
-}
-
-.stage-fail {
-  color: #d0493f;
-}
-
-.stage-spinner {
-  width: 72rpx;
-  height: 72rpx;
-  border: 6rpx solid #dfe3ea;
-  border-top-color: #5a78c8;
-  border-radius: 50%;
-  animation: space-spin 0.9s linear infinite;
-}
-
-@keyframes space-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 
 /* 空间列表 */
 .space-bar {
