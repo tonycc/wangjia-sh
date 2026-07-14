@@ -16,7 +16,8 @@
     "pages/task-detail/index",
     "pages/profile/index",
     "pages/lead-submit/index",
-    "pages/lead-success/index"
+    "pages/lead-success/index",
+    "pages/model-spike/index"
   ],
   "window": {
     "backgroundColor": "#F7F3EC",
