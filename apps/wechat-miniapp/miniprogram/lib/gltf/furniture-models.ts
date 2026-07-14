@@ -6,21 +6,35 @@ import { env } from "../../config/env";
 import type { ThreeFurnitureItem, ThreeSceneData } from "../floorplan/three-scene";
 import { getThreeWorldScale, toThreePoint } from "../floorplan/three-scene";
 
-// offsetDeg:模型原生正面与布局朝向的偏差(度),逐模型真机微调,使正面朝对。
 export type FurnitureModelDef = { file: string; offsetDeg: number };
 
-// 名称关键词 → 模型。顺序:更具体的在前(餐边柜 先于 边柜)。
-const REGISTRY: { def: FurnitureModelDef; keyword: string }[] = [
-  { keyword: "沙发", def: { file: "sofa", offsetDeg: 0 } },
-  { keyword: "茶几", def: { file: "coffee_table_marina", offsetDeg: 0 } },
-  { keyword: "餐桌", def: { file: "dining_set", offsetDeg: 0 } },
-  { keyword: "电视柜", def: { file: "tv_stand_merlin", offsetDeg: 0 } },
-  { keyword: "餐边柜", def: { file: "dlx_-_wooden_sideboard", offsetDeg: 0 } },
-  { keyword: "边柜", def: { file: "dlx_-_wooden_sideboard", offsetDeg: 0 } },
-  { keyword: "落地灯", def: { file: "lamp", offsetDeg: 0 } },
-  { keyword: "台灯", def: { file: "lamp", offsetDeg: 0 } },
-  { keyword: "床", def: { file: "double_bed_3", offsetDeg: 0 } },
+// 每个模型的原生朝向偏移(度,0/90/180/270):让模型正面对齐布局朝向约定。
+// 用标定器 pages/model-orient 逐模型定,把这个表整块替换即可。
+const MODEL_OFFSETS: Record<string, number> = {
+  coffee_table_marina: 0,
+  "dlx_-_wooden_sideboard": 0,
+  dining_set: 0,
+  double_bed_3: 0,
+  lamp: 0,
+  sofa: 0,
+  tv_stand_merlin: 0,
+};
+
+// 名称关键词 → 模型文件。顺序:更具体的在前(餐边柜 先于 边柜)。
+const REGISTRY: { file: string; keyword: string }[] = [
+  { keyword: "沙发", file: "sofa" },
+  { keyword: "茶几", file: "coffee_table_marina" },
+  { keyword: "餐桌", file: "dining_set" },
+  { keyword: "电视柜", file: "tv_stand_merlin" },
+  { keyword: "餐边柜", file: "dlx_-_wooden_sideboard" },
+  { keyword: "边柜", file: "dlx_-_wooden_sideboard" },
+  { keyword: "落地灯", file: "lamp" },
+  { keyword: "台灯", file: "lamp" },
+  { keyword: "床", file: "double_bed_3" },
 ];
+
+// 标定器遍历用:去重后的模型文件列表
+export const FURNITURE_MODEL_FILES: string[] = Object.keys(MODEL_OFFSETS);
 
 // 名称 → 模型定义;命中不了返回 null(调用方走体块)。
 export function resolveFurnitureModel(name: string): FurnitureModelDef | null {
@@ -29,7 +43,7 @@ export function resolveFurnitureModel(name: string): FurnitureModelDef | null {
   }
   for (const entry of REGISTRY) {
     if (name.indexOf(entry.keyword) >= 0) {
-      return entry.def;
+      return { file: entry.file, offsetDeg: MODEL_OFFSETS[entry.file] ?? 0 };
     }
   }
   return null;
