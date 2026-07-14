@@ -60,3 +60,6 @@ outputs/
 # — real model outputs; only docs/eval/results/*.md summaries are committed
 apps/api/runs/
 runs/
+
+# 3D 家具模型(glTF/GLB)——走 COS 按需加载,不进 git(体积大);打包也已忽略 .glb
+*.glb

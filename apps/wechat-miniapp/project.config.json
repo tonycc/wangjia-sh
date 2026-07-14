@@ -38,7 +38,12 @@
   },
   "simulatorPluginLibVersion": {},
   "packOptions": {
-    "ignore": [],
+    "ignore": [
+      {
+        "type": "suffix",
+        "value": ".glb"
+      }
+    ],
     "include": []
   },
   "editorSetting": {},
