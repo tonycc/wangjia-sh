@@ -1,4 +1,10 @@
-import type { ThreeGeometry, ThreeMaterial, ThreeNamespace, ThreeObject } from "threejs-miniprogram";
+import type {
+  ThreeGeometry,
+  ThreeMaterial,
+  ThreeNamespace,
+  ThreeObject,
+  ThreeTexture,
+} from "threejs-miniprogram";
 import type { StructureLayout, StructureSnapshot } from "../../services/api";
 import type { GeometryBounds, Point2D, Segment2D } from "./geometry";
 import {
@@ -74,6 +80,8 @@ export type ThreeSceneData = {
 export const THREE_CAMERA_WIDTH = 6.2;
 export const THREE_CAMERA_HEIGHT = 4.8;
 const THREE_FLOOR_THICKNESS = 0.035;
+// 木纹贴图物理平铺尺寸:每 FLOOR_TILE_MM 重复一次,跨户型保持板材观感一致(见 repeat 计算)
+const FLOOR_TILE_MM = 1150;
 
 const DEFAULT_WALL_THICKNESS_MM = 240;
 const DEFAULT_WALL_TOP_MM = 2800;
@@ -527,10 +535,16 @@ export function toThreePoint(point: Point2D, bounds: GeometryBounds, scale: numb
   };
 }
 
+export type BuildStructureOptions = {
+  // 木纹地板贴图(spike):传入则地板走 PBR 木纹材质并按世界尺度平铺;缺省退回纯色不受光地板
+  floorTexture?: ThreeTexture | null;
+};
+
 // 构建 3D 结构模型组,返回创建的全部 geometry/material 供调用方统一 dispose
 export function buildStructureModelGroup(
   THREE: ThreeNamespace,
   sceneData: ThreeSceneData,
+  options?: BuildStructureOptions,
 ): StructureModel {
   const geometries: ThreeGeometry[] = [];
   const materials: ThreeMaterial[] = [];
@@ -579,8 +593,29 @@ export function buildStructureModelGroup(
     opacity: 0.54,
     transparent: true,
   }));
+  // 木纹地板(spike):所有房间共用一张按物理尺寸平铺的木纹 PBR 材质,受光并接收阴影。
+  // 二期:卫浴/厨房换瓷砖贴图、按房间语义选材(现阶段全屋木地板,客厅试金石够用)
+  const floorTexture = options?.floorTexture ?? null;
+  if (floorTexture) {
+    const tiles = 1 / (scale * FLOOR_TILE_MM);
+    floorTexture.repeat.set(tiles, tiles);
+    floorTexture.needsUpdate = true;
+  }
+  let woodFloorMaterial: ThreeMaterial | null = null;
   const floorMaterialByColor = new Map<number, ThreeMaterial>();
   const floorMaterial = (color: number): ThreeMaterial => {
+    if (floorTexture) {
+      if (!woodFloorMaterial) {
+        woodFloorMaterial = trackMaterial(new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: floorTexture,
+          metalness: 0,
+          roughness: 0.82,
+          side: THREE.DoubleSide,
+        }));
+      }
+      return woodFloorMaterial;
+    }
     let material = floorMaterialByColor.get(color);
     if (!material) {
       material = trackMaterial(new THREE.MeshBasicMaterial({
@@ -644,6 +679,10 @@ export function buildStructureModelGroup(
       frame.origin.z + frame.axisZ * mm(tCenter) + frame.perpZ * mm(offset),
     );
     mesh.rotation.set(0, -Math.atan2(frame.axisZ, frame.axisX), 0);
+    // 玻璃不投影(透明),其余墙体/门框/构件投影并接收
+    const isGlass = material === glass || material === balconyGlass;
+    mesh.castShadow = !isGlass;
+    mesh.receiveShadow = true;
     modelGroup.add(mesh);
   };
 
@@ -811,6 +850,7 @@ export function buildStructureModelGroup(
     floorMesh.rotation.set(-Math.PI / 2, 0, 0);
     floorMesh.position.set(0, THREE_FLOOR_THICKNESS, 0);
     floorMesh.userData = { roomId: floor.roomId };
+    floorMesh.receiveShadow = true; // 家具/墙体阴影落到地板
     modelGroup.add(floorMesh);
   }
 
@@ -903,6 +943,8 @@ export function buildStructureModelGroup(
       bottom + height / 2,
       (min.z + max.z) / 2,
     );
+    mesh.castShadow = !isFloorHole;
+    mesh.receiveShadow = true;
     modelGroup.add(mesh);
   }
 
@@ -994,6 +1036,8 @@ export function buildFurnitureModelGroup(
       ));
       const mesh = new THREE.Mesh(geometry, material);
       mesh.position.set(mm(centerFront), mm(centerUp), mm(centerSide));
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
       itemGroup.add(mesh);
     };
 
