@@ -6,7 +6,10 @@ import type {
   ThreeNamespace,
   ThreeObject,
   ThreeRenderer,
+  ThreeTexture,
 } from "threejs-miniprogram";
+import type { Canvas2DContext } from "../../lib/floorplan/textures";
+import { paintWoodFloor } from "../../lib/floorplan/textures";
 import {
   clampCanvasScale,
   normalizeCanvasRotation,
@@ -25,6 +28,12 @@ import {
   THREE_CAMERA_WIDTH,
   toThreePoint,
 } from "../../lib/floorplan/three-scene";
+import {
+  furnitureModelUrl,
+  placeFurnitureModel,
+  splitFurnitureByModel,
+} from "../../lib/gltf/furniture-models";
+import { FurnitureModelCache } from "../../lib/gltf/wx-model-loader";
 
 const CANVAS_FALLBACK_WIDTH = 610;
 const CANVAS_FALLBACK_HEIGHT = 430;
@@ -39,6 +48,10 @@ type ThreeRuntime = {
   canvas: unknown;
   canvasHeight: number;
   canvasWidth: number;
+  // 木纹地板贴图(程序化生成,一次建成复用);随 runtime 一起 dispose
+  floorTexture: ThreeTexture | null;
+  // 真实家具模型缓存(按 URL);模型异步加载,随 runtime 生命周期
+  furnitureCache: FurnitureModelCache;
   geometries: ThreeGeometry[];
   // 室内透视相机懒建(fov 依画布宽高比换算),与俯视正交相机并存按模式选用
   interiorCamera: ThreeCamera | null;
@@ -54,6 +67,8 @@ type StructureViewerState = {
   // 室内视角单指水平拖的视线偏转(度),切换机位(interiorCamera prop)时归零
   interiorYawBase: number;
   interiorYawDeg: number;
+  // 家具模型异步加载的代际:每次重建 +1;旧代的加载回来时丢弃(房间已切),避免脏加。
+  furnitureGen: number;
   // sceneData/furniture 变化后置脏；下次激活或立即（激活中）重建模型组，renderer 与场景复用。
   modelDirty: boolean;
   rotationBaseX: number;
@@ -72,6 +87,7 @@ function getState(component: object): StructureViewerState {
   if (!state) {
     state = {
       gesture: null,
+      furnitureGen: 0,
       interiorYawBase: 0,
       interiorYawDeg: 0,
       modelDirty: false,
@@ -278,6 +294,26 @@ Component({
       );
     },
 
+    // 程序化木纹地板贴图:wx 离屏 2D canvas 画木纹 → CanvasTexture。失败(旧基础库不支持
+    // 2d 离屏 canvas)则返回 null,地板退回纯色。二期换真实照片贴图(走 COS)时替换此处。
+    createWoodFloorTexture(three: ThreeNamespace): ThreeTexture | null {
+      const size = 256;
+      const canvas = wx.createOffscreenCanvas({ height: size, type: "2d", width: size });
+      const ctx = canvas.getContext("2d") as unknown as Canvas2DContext | null;
+
+      if (!ctx) {
+        return null;
+      }
+
+      paintWoodFloor(ctx, size);
+      const texture = new three.CanvasTexture(canvas);
+      texture.wrapS = three.RepeatWrapping;
+      texture.wrapT = three.RepeatWrapping;
+      texture.encoding = three.sRGBEncoding;
+      texture.needsUpdate = true;
+      return texture;
+    },
+
     renderThreeStructure() {
       const state = getState(this);
 
@@ -347,13 +383,32 @@ Component({
             renderer.setPixelRatio(pixelRatio);
             renderer.setSize(canvasWidth, canvasHeight);
             renderer.setClearColor(0xf7f8fa, 0);
+            renderer.outputEncoding = three.sRGBEncoding; // 木纹贴图色彩正确、白墙不发灰
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = three.PCFSoftShadowMap; // 软阴影
 
-            // 白墙材质:环境光为主 + 主光/补光双向,避免暗面死灰
-            scene.add(new three.AmbientLight(0xffffff, 0.82));
-            const keyLight = new three.DirectionalLight(0xffffff, 0.45);
-            keyLight.position.set(4.5, 9, 5.5);
+            // 半球光(天光偏冷、地反偏暖)给白墙自然明暗过渡 + 低环境光托底
+            scene.add(new three.HemisphereLight(0xeef2ff, 0xe6d8c2, 0.7));
+            scene.add(new three.AmbientLight(0xffffff, 0.26));
+            // 主光投软阴影:家具落影到地板,是真实感的主要来源
+            const keyLight = new three.DirectionalLight(0xffffff, 0.62);
+            keyLight.position.set(3.4, 9.2, 4.6);
+            keyLight.castShadow = true;
+            keyLight.shadow.mapSize.width = 1024;
+            keyLight.shadow.mapSize.height = 1024;
+            keyLight.shadow.bias = -0.0006; // 抑制自阴影摩尔纹(shadow acne)
+            keyLight.shadow.radius = 3;
+            const shadowCam = keyLight.shadow.camera;
+            shadowCam.left = -4;
+            shadowCam.right = 4;
+            shadowCam.top = 4;
+            shadowCam.bottom = -4;
+            shadowCam.near = 0.5;
+            shadowCam.far = 22;
+            shadowCam.updateProjectionMatrix();
             scene.add(keyLight);
-            const fillLight = new three.DirectionalLight(0xffffff, 0.22);
+            // 补光:无阴影,压暗面死灰
+            const fillLight = new three.DirectionalLight(0xffffff, 0.16);
             fillLight.position.set(-4, 6, -4.5);
             scene.add(fillLight);
 
@@ -362,6 +417,8 @@ Component({
               canvas,
               canvasHeight,
               canvasWidth,
+              floorTexture: this.createWoodFloorTexture(three),
+              furnitureCache: new FurnitureModelCache(three),
               geometries: [],
               interiorCamera: null,
               materials: [],
@@ -390,12 +447,15 @@ Component({
         runtime.modelGroup = null;
       }
       this.disposeModelResources();
+      state.furnitureGen += 1; // 作废上一次未回来的家具模型异步加载
 
       const sceneData = this.properties.sceneData as ThreeSceneData | null;
 
       if (sceneData) {
         const root = new runtime.three.Group();
-        const structure = buildStructureModelGroup(runtime.three, sceneData);
+        const structure = buildStructureModelGroup(runtime.three, sceneData, {
+          floorTexture: runtime.floorTexture,
+        });
         root.add(structure.modelGroup);
         runtime.geometries = [...structure.geometries];
         runtime.materials = [...structure.materials];
@@ -403,10 +463,13 @@ Component({
         const furniture = this.properties.furniture as ThreeFurnitureItem[] | null;
 
         if (furniture && furniture.length > 0) {
-          const furnitureModel = buildFurnitureModelGroup(runtime.three, sceneData, furniture);
-          root.add(furnitureModel.modelGroup);
-          runtime.geometries.push(...furnitureModel.geometries);
-          runtime.materials.push(...furnitureModel.materials);
+          // 已映射家具 → 真实 glTF 模型(异步);其余 → 体块(同步,即时可见)
+          const { mapped, unmapped } = splitFurnitureByModel(furniture);
+          const boxes = buildFurnitureModelGroup(runtime.three, sceneData, unmapped);
+          root.add(boxes.modelGroup);
+          runtime.geometries.push(...boxes.geometries);
+          runtime.materials.push(...boxes.materials);
+          this.loadFurnitureModels(mapped, sceneData, root, state.furnitureGen);
         }
 
         runtime.modelGroup = root;
@@ -414,6 +477,35 @@ Component({
       }
 
       state.modelDirty = false;
+    },
+
+    // 逐件异步加载真实家具模型:到位后 fit-to-footprint 摆位、加进当前模型组、补一帧。
+    // 单件失败只是它不显示(体块与其它模型不受影响);房间已切(gen 变化)则丢弃。
+    loadFurnitureModels(
+      mapped: ReturnType<typeof splitFurnitureByModel>["mapped"],
+      sceneData: ThreeSceneData,
+      root: ThreeObject,
+      gen: number,
+    ): void {
+      const runtime = getState(this).runtime;
+      if (!runtime) {
+        return;
+      }
+      for (const { def, item } of mapped) {
+        runtime.furnitureCache
+          .loadClone(furnitureModelUrl(def.file))
+          .then((model) => {
+            const state = getState(this);
+            if (!state.runtime || state.furnitureGen !== gen) {
+              return; // 房间已切,丢弃这次加载
+            }
+            root.add(placeFurnitureModel(state.runtime.three, model, item, sceneData, def.offsetDeg));
+            this.renderFrame();
+          })
+          .catch(() => {
+            // 单件模型失败:静默降级(它不显示),不影响其它家具
+          });
+      }
     },
 
     renderFrame(overrideCamera?: CameraPreset) {
@@ -524,6 +616,10 @@ Component({
         runtime.modelGroup = null;
       }
       this.disposeModelResources();
+      runtime.furnitureCache.clear();
+      if (runtime.floorTexture) {
+        runtime.floorTexture.dispose();
+      }
       runtime.renderer.dispose();
       state.runtime = null;
       state.modelDirty = true;
