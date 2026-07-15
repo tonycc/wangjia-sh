@@ -17,8 +17,8 @@ import {
 } from "../../services/api";
 import { env } from "../../config/env";
 import { isRenderJobFailed, isRenderJobResultReady } from "../../models/render";
-import type { CameraPreset } from "../../lib/floorplan/camera-presets";
-import { roomCameraPresets } from "../../lib/floorplan/camera-presets";
+import type { CameraPreset, OverviewCamera } from "../../lib/floorplan/camera-presets";
+import { roomCameraPresets, roomOverviewCamera } from "../../lib/floorplan/camera-presets";
 import type { ThreeFurnitureItem, ThreeSceneData } from "../../lib/floorplan/three-scene";
 import { toThreeFurnitureItems, toThreeSceneData } from "../../lib/floorplan/three-scene";
 
@@ -35,6 +35,7 @@ interface SpaceItem {
   state: SpaceState;
   imageUrl: string;
   presets: CameraPreset[];
+  overview: OverviewCamera | null; // 俯视全景机位(浏览大图默认取景)
   presetIndex: number; // 当前选中机位
   renderedPresetIndex: number; // 当前效果图对应的机位(-1=尚未出图);与 presetIndex 相等时展示效果图,否则展示该机位 3D 预览
   thumbs: string[]; // 与 presets 对齐的缩略图临时路径(空串=待生成)
@@ -91,7 +92,10 @@ Page({
     activeRoomId: "",
     sceneData: null as ThreeSceneData | null,
     furniture: [] as ThreeFurnitureItem[],
+    // 大图相机模式:overview=俯视全景浏览(进空间默认);interior=平视机位(点机位/已出图)
+    viewMode: "overview" as "overview" | "interior",
     viewerCamera: null as CameraPreset | null,
+    overviewCamera: null as OverviewCamera | null,
     presetViews: [] as PresetView[],
     showViewer: false,
     showImage: false,
@@ -149,13 +153,20 @@ Page({
           x: room.origin_world_x + point[0],
           y: room.origin_world_y + point[1],
         }));
+        // 房内家具平面位置(世界坐标)+ 占地面积 → 机位注视点瞄准主角家具、居中构图
+        const furniturePoints = (room.items ?? []).map((item) => ({
+          areaMm2: item.width_mm * item.depth_mm,
+          xMm: room.origin_world_x + item.x_mm,
+          yMm: room.origin_world_y + item.y_mm,
+        }));
         spaces.push({
           roomId: room.room_id,
           label: room.room_label,
           areaText: `${area.toFixed(1)}㎡`,
           state: "idle",
           imageUrl: "",
-          presets: roomCameraPresets(worldPolygon),
+          presets: roomCameraPresets(worldPolygon, furniturePoints),
+          overview: roomOverviewCamera(worldPolygon, furniturePoints),
           presetIndex: 0,
           renderedPresetIndex: -1,
           thumbs: [],
@@ -187,22 +198,28 @@ Page({
     if (!found) {
       return;
     }
-    // 落到已出图空间:选中回到出图机位,大图展示效果图(而非上次预览过的其它机位)
-    const targetIndex =
-      found.state === "done" && found.renderedPresetIndex >= 0
-        ? found.renderedPresetIndex
-        : found.presetIndex;
+    // 落到已出图空间:回到出图机位平视、大图展示效果图;否则默认俯视全景浏览整房
+    const isRenderedDone = found.state === "done" && found.renderedPresetIndex >= 0;
+    const targetIndex = isRenderedDone ? found.renderedPresetIndex : found.presetIndex;
     const space =
       targetIndex === found.presetIndex ? found : { ...found, presetIndex: targetIndex };
     const camera = this.cameraByRoom[roomId] ?? space.presets[targetIndex] ?? null;
     if (camera) {
       this.cameraByRoom[roomId] = camera;
     }
+    const viewMode: "overview" | "interior" = isRenderedDone ? "interior" : "overview";
     const spaces =
       space === found
         ? this.data.spaces
         : this.data.spaces.map((item) => (item.roomId === roomId ? space : item));
-    this.setData({ spaces, active: space, activeRoomId: roomId, viewerCamera: camera });
+    this.setData({
+      spaces,
+      active: space,
+      activeRoomId: roomId,
+      viewMode,
+      viewerCamera: camera,
+      overviewCamera: space.overview,
+    });
     this.syncStage();
     if (space.thumbs.length === 0 && space.presets.length > 0) {
       void this.generateThumbs(roomId);
@@ -218,9 +235,9 @@ Page({
       return;
     }
     this.cameraByRoom[roomId] = preset; // 换机位重置单指微调
-    // 选中即切机位:非出图机位 → 大图展示该机位 3D 预览;出图机位 → 回到效果图
-    // (由 syncStage 按 presetIndex vs renderedPresetIndex 派生)
-    this.setData({ viewerCamera: preset });
+    // 选中即从俯视全景切到该机位平视:非出图机位 → 大图展示该机位 3D 预览;出图机位 → 回到效果图
+    // (由 syncStage 按 viewMode + presetIndex vs renderedPresetIndex 派生)
+    this.setData({ viewMode: "interior", viewerCamera: preset });
     this.updateSpace(roomId, { presetIndex: index });
     // 从效果图(canvas display:none)切到 3D 预览:原生 canvas 恢复后按需重绘,主动补一帧
     wx.nextTick(() => {
@@ -277,6 +294,8 @@ Page({
     }
     const camera = this.cameraByRoom[roomId] ?? null;
     const presetIndex = this.data.spaces.find((item) => item.roomId === roomId)?.presetIndex ?? 0;
+    // 切平视:出图机位是平视(俯视全景仅浏览),完成后大图落到效果图而非退回俯视
+    this.setData({ viewMode: "interior" });
     // 记录出图机位:完成后 presetIndex===renderedPresetIndex → 大图展示效果图
     this.updateSpace(roomId, {
       state: "rendering",
@@ -377,6 +396,7 @@ Page({
       active
         && active.state === "done"
         && active.imageUrl
+        && this.data.viewMode === "interior"
         && active.presetIndex === active.renderedPresetIndex,
     );
     // 渲染中走冻结帧块,live canvas 隐藏(否则原生 canvas 盖住冻结帧+进度条)

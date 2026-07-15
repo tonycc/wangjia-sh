@@ -489,9 +489,11 @@ if (existsSync(join(root, renderSpaceScriptPath))) {
   const renderSpaceScript = readText(renderSpaceScriptPath);
   const renderSpaceMarkup = readText("miniprogram/pages/render-space/index.wxml");
   const renderSpaceConfig = readText("miniprogram/pages/render-space/index.json");
-  // 所见机位=出图机位:3D 预览选定机位必须随 room_cameras 提交渲染
+  // 所见机位=出图机位:3D 预览选定机位必须随 room_cameras 提交渲染;
+  // roomOverviewCamera=浏览大图默认的俯视全景机位(仅预览,不提交后端)
   for (const snippet of [
     "roomCameraPresets",
+    "roomOverviewCamera",
     "room_cameras",
     "snapshotView",
     "toThreeFurnitureItems",
@@ -500,8 +502,10 @@ if (existsSync(join(root, renderSpaceScriptPath))) {
       failures.push(`逐空间效果页缺少机位选择渲染链路: ${snippet}`);
     }
   }
+  // 大图相机双模式:viewMode 切换俯视全景浏览(overview-camera)/平视出图机位(interior-camera)
   for (const snippet of [
-    'camera-mode="interior"',
+    'camera-mode="{{viewMode}}"',
+    'overview-camera="{{overviewCamera}}"',
     "structure-viewer-3d",
     "效果图视角",
     "{{renderButtonText}}",
