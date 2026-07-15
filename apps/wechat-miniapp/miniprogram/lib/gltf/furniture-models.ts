@@ -11,16 +11,20 @@ export type FurnitureModelDef = { file: string; offsetDeg: number };
 // 每个模型的原生朝向偏移(度,0/90/180/270):让模型正面对齐布局朝向约定。
 // 用标定器 pages/model-orient 逐模型定,把这个表整块替换即可。
 const MODEL_OFFSETS: Record<string, number> = {
+  closet_m34223: 0,
   coffee_table_marina: 0,
+  "designer_vessel_on_wooden_vanity_unit": 0,
   "dlx_-_wooden_sideboard": 90,
   dining_set: 90,
   double_bed_3: 0,
   lamp: 0,
+  low_poly_bedside_table: 0,
   sofa: 90,
+  toilet: 0,
   tv_stand_merlin: 90,
 };
 
-// 名称关键词 → 模型文件。顺序:更具体的在前(餐边柜 先于 边柜)。
+// 名称关键词 → 模型文件。顺序:更具体的在前(餐边柜 先于 边柜、床头柜 先于 床)。
 const REGISTRY: { file: string; keyword: string }[] = [
   { keyword: "沙发", file: "sofa" },
   { keyword: "茶几", file: "coffee_table_marina" },
@@ -28,19 +32,22 @@ const REGISTRY: { file: string; keyword: string }[] = [
   { keyword: "电视柜", file: "tv_stand_merlin" },
   { keyword: "餐边柜", file: "dlx_-_wooden_sideboard" },
   { keyword: "边柜", file: "dlx_-_wooden_sideboard" },
+  { keyword: "衣柜", file: "closet_m34223" },
   { keyword: "落地灯", file: "lamp" },
   { keyword: "台灯", file: "lamp" },
+  { keyword: "床头柜", file: "low_poly_bedside_table" }, // 必须在 "床" 之前
   { keyword: "床", file: "double_bed_3" },
+  { keyword: "马桶", file: "toilet" },
+  { keyword: "洗手台", file: "designer_vessel_on_wooden_vanity_unit" }, // 布局求解器用"洗手台"
+  { keyword: "浴室柜", file: "designer_vessel_on_wooden_vanity_unit" },
 ];
 
 // 标定器遍历用:去重后的模型文件列表
 export const FURNITURE_MODEL_FILES: string[] = Object.keys(MODEL_OFFSETS);
 
 // 名称 → 模型定义;命中不了返回 null(调用方走体块)。
+// 关键词按 REGISTRY 顺序匹配,靠"更具体在前"处理包含关系(床头柜 先于 床)。
 export function resolveFurnitureModel(name: string): FurnitureModelDef | null {
-  if (name.indexOf("床头柜") >= 0) {
-    return null; // 床头柜走体块,别被"床"关键词误命中
-  }
   for (const entry of REGISTRY) {
     if (name.indexOf(entry.keyword) >= 0) {
       return { file: entry.file, offsetDeg: MODEL_OFFSETS[entry.file] ?? 0 };
