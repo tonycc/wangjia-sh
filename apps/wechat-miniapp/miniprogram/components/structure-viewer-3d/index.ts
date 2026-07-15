@@ -8,8 +8,6 @@ import type {
   ThreeRenderer,
   ThreeTexture,
 } from "threejs-miniprogram";
-import type { Canvas2DContext } from "../../lib/floorplan/textures";
-import { paintWoodFloor } from "../../lib/floorplan/textures";
 import {
   clampCanvasScale,
   normalizeCanvasRotation,
@@ -37,6 +35,8 @@ import { FurnitureModelCache } from "../../lib/gltf/wx-model-loader";
 
 const CANVAS_FALLBACK_WIDTH = 610;
 const CANVAS_FALLBACK_HEIGHT = 430;
+// 真实橡木地板贴图(内置无缝图,平铺;取代早期程序化木纹)
+const FLOOR_TEXTURE_PATH = "assets/textures/wood-floor.jpg";
 // 室内视角:与后端 camera_for_room 同一冻结参数(眼高 1.5m、视线落点 1.2m、水平 FOV 72°)
 const INTERIOR_EYE_HEIGHT_MM = 1500;
 const INTERIOR_TARGET_HEIGHT_MM = 1200;
@@ -294,23 +294,18 @@ Component({
       );
     },
 
-    // 程序化木纹地板贴图:wx 离屏 2D canvas 画木纹 → CanvasTexture。失败(旧基础库不支持
-    // 2d 离屏 canvas)则返回 null,地板退回纯色。二期换真实照片贴图(走 COS)时替换此处。
+    // 真实橡木地板贴图(内置 JPEG):scoped TextureLoader 从包内路径加载(异步填充,加载完补一帧)。
+    // 平铺尺度在 three-scene 按世界比例算(FLOOR_TILE_MM)。
     createWoodFloorTexture(three: ThreeNamespace): ThreeTexture | null {
-      const size = 256;
-      const canvas = wx.createOffscreenCanvas({ height: size, type: "2d", width: size });
-      const ctx = canvas.getContext("2d") as unknown as Canvas2DContext | null;
-
-      if (!ctx) {
-        return null;
-      }
-
-      paintWoodFloor(ctx, size);
-      const texture = new three.CanvasTexture(canvas);
+      const texture = new three.TextureLoader().load(
+        FLOOR_TEXTURE_PATH,
+        () => this.renderFrame(),
+        undefined,
+        () => {}, // 加载失败:地板退回纯色(map 未填充)
+      );
       texture.wrapS = three.RepeatWrapping;
       texture.wrapT = three.RepeatWrapping;
       texture.encoding = three.sRGBEncoding;
-      texture.needsUpdate = true;
       return texture;
     },
 
