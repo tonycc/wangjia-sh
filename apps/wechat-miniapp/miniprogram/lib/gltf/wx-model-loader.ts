@@ -5,8 +5,9 @@ import { parseGlb } from "./mini-gltf";
 
 let texSeq = 0;
 
-// 贴图工厂:图字节写临时文件 → scoped TextureLoader 加载(真机首验的核心风险,已通过)
-function makeWxLoadTexture(three: ThreeNamespace) {
+// 贴图工厂:图字节写临时文件 → scoped TextureLoader 加载(真机首验的核心风险,已通过)。
+// 导出复用:地板贴图也走这条(包内路径直接给 TextureLoader 在真机上不生效)。
+export function makeWxLoadTexture(three: ThreeNamespace) {
   return (bytes: Uint8Array, mime: string): Promise<ThreeTexture> =>
     new Promise((resolve, reject) => {
       const ext = mime.indexOf("png") >= 0 ? "png" : "jpg";

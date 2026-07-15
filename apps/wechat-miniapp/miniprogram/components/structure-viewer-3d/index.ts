@@ -31,7 +31,7 @@ import {
   placeFurnitureModel,
   splitFurnitureByModel,
 } from "../../lib/gltf/furniture-models";
-import { FurnitureModelCache } from "../../lib/gltf/wx-model-loader";
+import { FurnitureModelCache, makeWxLoadTexture } from "../../lib/gltf/wx-model-loader";
 
 const CANVAS_FALLBACK_WIDTH = 610;
 const CANVAS_FALLBACK_HEIGHT = 430;
@@ -294,19 +294,35 @@ Component({
       );
     },
 
-    // 真实橡木地板贴图(内置 JPEG):scoped TextureLoader 从包内路径加载(异步填充,加载完补一帧)。
-    // 平铺尺度在 three-scene 按世界比例算(FLOOR_TILE_MM)。
-    createWoodFloorTexture(three: ThreeNamespace): ThreeTexture | null {
-      const texture = new three.TextureLoader().load(
-        FLOOR_TEXTURE_PATH,
-        () => this.renderFrame(),
-        undefined,
-        () => {}, // 加载失败:地板退回纯色(map 未填充)
-      );
-      texture.wrapS = three.RepeatWrapping;
-      texture.wrapT = three.RepeatWrapping;
-      texture.encoding = three.sRGBEncoding;
-      return texture;
+    // 真实橡木地板贴图(内置 JPEG):读字节 → 写临时文件 → 加载(与家具贴图同一条已验证路径;
+    // 包内路径直接给 TextureLoader 在真机上不生效)。异步,到位后置脏重建 + 补一帧。
+    loadFloorTexture(): void {
+      const runtime = getState(this).runtime;
+      if (!runtime) {
+        return;
+      }
+      const three = runtime.three;
+      wx.getFileSystemManager().readFile({
+        filePath: FLOOR_TEXTURE_PATH,
+        success: (res) => {
+          makeWxLoadTexture(three)(new Uint8Array(res.data as ArrayBuffer), "image/jpeg")
+            .then((texture) => {
+              const state = getState(this);
+              if (!state.runtime) {
+                return;
+              }
+              texture.wrapS = three.RepeatWrapping;
+              texture.wrapT = three.RepeatWrapping;
+              texture.encoding = three.sRGBEncoding;
+              state.runtime.floorTexture = texture;
+              state.modelDirty = true;
+              this.rebuildStructureModel();
+              this.renderFrame();
+            })
+            .catch(() => {}); // 失败:地板退回纯色
+        },
+        fail: () => {},
+      });
     },
 
     renderThreeStructure() {
@@ -412,7 +428,7 @@ Component({
               canvas,
               canvasHeight,
               canvasWidth,
-              floorTexture: this.createWoodFloorTexture(three),
+              floorTexture: null,
               furnitureCache: new FurnitureModelCache(three),
               geometries: [],
               interiorCamera: null,
@@ -425,6 +441,7 @@ Component({
             state.modelDirty = true;
             this.rebuildStructureModel();
             this.renderFrame();
+            this.loadFloorTexture(); // 地板真图异步加载,到位后自动重建
           });
       });
     },
