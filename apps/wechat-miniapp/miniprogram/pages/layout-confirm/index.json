@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "户型布局",
   "usingComponents": {
-    "plan-viewer-2d": "/components/plan-viewer-2d/index"
+    "plan-viewer-2d": "/components/plan-viewer-2d/index",
+    "structure-viewer-3d": "/components/structure-viewer-3d/index"
   }
 }

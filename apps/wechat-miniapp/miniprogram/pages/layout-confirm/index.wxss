@@ -532,6 +532,44 @@
   margin-top: -52rpx;
 }
 
+/* 平面 / 鸟瞰 切换器:右上角,避开左上角提示卡 */
+.mode-switch {
+  position: absolute;
+  z-index: 6;
+  top: 24rpx;
+  right: 24rpx;
+  display: flex;
+  padding: 6rpx;
+  background: rgba(255, 255, 255, 0.94);
+  border-radius: 999rpx;
+  box-shadow: 0 8rpx 22rpx rgba(34, 44, 38, 0.1);
+}
+
+.mode-option {
+  min-width: 92rpx;
+  height: 60rpx;
+  padding: 0 20rpx;
+  border-radius: 999rpx;
+  color: #989d9a;
+  font-size: 28rpx;
+  font-weight: 800;
+  line-height: 60rpx;
+  text-align: center;
+}
+
+.mode-option-active {
+  background: #e9ecea;
+  color: #151a17;
+}
+
+/* 鸟瞰 3D 展示区:提示卡/切换器与底部工具栏之间铺满 */
+.three-stage-wrap {
+  width: 100%;
+  height: calc(100vh - 600rpx);
+  min-height: 720rpx;
+  margin: 24rpx auto 0;
+}
+
 .colored-error {
   margin-top: 32rpx;
   color: #c0392b;

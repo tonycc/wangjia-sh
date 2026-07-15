@@ -43,6 +43,13 @@ const INTERIOR_TARGET_HEIGHT_MM = 1200;
 const INTERIOR_FOV_HORIZONTAL_DEG = 60; // ≈30mm 等效,人眼平视自然、边缘不变形(原 72°≈24mm 偏广)
 const INTERIOR_YAW_SENSITIVITY = 0.3; // 单指水平拖 → 视线偏转(度/px)
 
+// 俯视正交机位预设(overview 模式):default=户型确认页(略斜看结构);
+// dollhouse=布局页鸟瞰(更陡,减少近墙对小房间的遮挡,家具都看得到)。值经真机构图评审确定
+const OVERVIEW_CAMERA_PRESETS = {
+  default: { eye: [4.0, 9.15, 4.7] as const, targetY: 0.55 },
+  dollhouse: { eye: [2.7, 12.5, 3.2] as const, targetY: 0.4 },
+};
+
 type ThreeRuntime = {
   camera: ThreeCamera;
   canvas: unknown;
@@ -117,6 +124,11 @@ Component({
     cameraMode: {
       type: String,
       value: "overview",
+    },
+    // 俯视机位预设(仅 overview 模式生效):default=户型确认页;dollhouse=布局页鸟瞰(更陡)
+    overviewPreset: {
+      type: String,
+      value: "default",
     },
     // 室内机位(世界毫米,CameraPreset 形状);null 时 interior 模式退回俯视
     interiorCamera: {
@@ -379,10 +391,14 @@ Component({
               0.1,
               100,
             );
-            // 较陡俯角:能看进室内地板,与主流 3D 户型视角一致;
-            // 视点抬至模型体量中心(约半墙高),使模型在画面中垂直居中
-            camera.position.set(4.0, 9.15, 4.7);
-            camera.lookAt(0, 0.55, 0);
+            // 较陡俯角:能看进室内地板,与主流 3D 户型视角一致;视点抬至模型体量中心
+            // (约半墙高)使模型垂直居中。布局页鸟瞰(dollhouse)用更陡机位减少近墙遮挡。
+            const overview =
+              OVERVIEW_CAMERA_PRESETS[
+                this.properties.overviewPreset === "dollhouse" ? "dollhouse" : "default"
+              ];
+            camera.position.set(overview.eye[0], overview.eye[1], overview.eye[2]);
+            camera.lookAt(0, overview.targetY, 0);
 
             // preserveDrawingBuffer:snapshotView 截图依赖渲染缓冲在 render 后保留
             const renderer = new three.WebGLRenderer({
