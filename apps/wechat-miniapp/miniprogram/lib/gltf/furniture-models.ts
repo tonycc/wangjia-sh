@@ -12,12 +12,12 @@ export type FurnitureModelDef = { file: string; offsetDeg: number };
 // 用标定器 pages/model-orient 逐模型定,把这个表整块替换即可。
 const MODEL_OFFSETS: Record<string, number> = {
   coffee_table_marina: 0,
-  "dlx_-_wooden_sideboard": 0,
-  dining_set: 0,
+  "dlx_-_wooden_sideboard": 90,
+  dining_set: 90,
   double_bed_3: 0,
   lamp: 0,
-  sofa: 0,
-  tv_stand_merlin: 0,
+  sofa: 90,
+  tv_stand_merlin: 90,
 };
 
 // 名称关键词 → 模型文件。顺序:更具体的在前(餐边柜 先于 边柜)。
