@@ -8,9 +8,26 @@
       <view class="tip-icon"></view>
       <view class="tip-copy">
         <view>已根据户型结构生成布局预览</view>
-        <view class="tip-sub">拖动家具可调整布局,松手自动保存</view>
+        <view class="tip-sub">{{viewMode === '3d' ? '拖动可旋转全屋,捏合缩放' : '拖动家具可调整布局,松手自动保存'}}</view>
         <view class="style-pill">已选 {{styleName}}</view>
       </view>
+    </view>
+
+    <!-- 2D 布局图 / 鸟瞰 3D 切换(整屋娃娃屋);view chip 不用原生 button -->
+    <view
+      wx:if="{{previewStructure && !loading && !previewLoading && !previewError}}"
+      class="mode-switch"
+    >
+      <view
+        class="mode-option {{viewMode === '2d' ? 'mode-option-active' : ''}}"
+        data-mode="2d"
+        bindtap="handleSwitchLayoutMode"
+      >平面</view>
+      <view
+        class="mode-option {{viewMode === '3d' ? 'mode-option-active' : ''}}"
+        data-mode="3d"
+        bindtap="handleSwitchLayoutMode"
+      >鸟瞰</view>
     </view>
 
     <view wx:if="{{loading || previewLoading}}" class="layout-loading">
@@ -20,7 +37,7 @@
     </view>
     <view wx:elif="{{previewError}}" class="colored-error">{{previewError}}</view>
     <view wx:elif="{{previewStructure}}" class="colored-stage">
-      <view class="geo-stage">
+      <view class="geo-stage" hidden="{{viewMode !== '2d'}}">
         <plan-viewer-2d
           theme="decor"
           gesture="pan"
@@ -34,6 +51,18 @@
           scale="{{previewScale}}"
           bind:scalechange="handlePreviewScaleChange"
           bind:furnituredrag="handleFurnitureDrag"
+        />
+      </view>
+      <!-- 鸟瞰:整屋 3D 娃娃屋(木地板+真实家具模型),拖拽旋转 + 捏合缩放,浏览态 -->
+      <view class="three-stage-wrap" hidden="{{viewMode !== '3d'}}">
+        <structure-viewer-3d
+          active="{{viewMode === '3d'}}"
+          camera-mode="overview"
+          overview-preset="dollhouse"
+          scene-data="{{threeSceneData}}"
+          furniture="{{threeFurniture}}"
+          scale="{{threeScale}}"
+          bind:scalechange="handleThreeScaleChange"
         />
       </view>
     </view>

@@ -28,6 +28,8 @@ import {
   toOverrideItem,
   validateFurniture,
 } from "../../lib/floorplan/furniture-edit";
+import type { ThreeFurnitureItem, ThreeSceneData } from "../../lib/floorplan/three-scene";
+import { toThreeFurnitureItems, toThreeSceneData } from "../../lib/floorplan/three-scene";
 
 // 编辑态:按房间持有可变家具(x/y 为相对 origin_world 的局部坐标)
 type EditRoomState = {
@@ -303,6 +305,11 @@ Page({
     previewStructure: null as ConfirmStructure | null,
     previewFurniture: [] as PlanFurniture[],
     previewScale: 1,
+    // 鸟瞰 3D:整屋娃娃屋(木地板+真实家具模型),与 2D 布局图切换。浏览态,家具编辑仍在 2D
+    viewMode: "2d" as "2d" | "3d",
+    threeSceneData: null as ThreeSceneData | null,
+    threeFurniture: [] as ThreeFurnitureItem[],
+    threeScale: 1,
     focusRoomId: "",
     previewLoading: false,
     previewError: "",
@@ -388,6 +395,8 @@ Page({
       this.setData({
         loading: false,
         previewStructure: this.buildStructureView(),
+        // 鸟瞰 3D 结构数据(整屋墙体/门窗,与户型确认页 3D 同源);家具随布局到位再补
+        threeSceneData: toThreeSceneData(snapshots.structure_snapshot),
         rooms: preview.rooms,
         structureSnapshotId: snapshots.structure_snapshot.id,
       });
@@ -540,6 +549,8 @@ Page({
       });
       this.layoutData = updated;
       this.layoutRevision = updated.layout_revision;
+      // 保存后的布局同步给鸟瞰 3D,切到 3D 时家具位置与 2D 一致
+      this.setData({ threeFurniture: toThreeFurnitureItems(updated) });
       return true;
     } catch (error) {
       this.layoutDirty = true;
@@ -584,6 +595,8 @@ Page({
       this.buildEditState(layout);
       this.setData({
         previewFurniture: this.buildFurnitureView(),
+        // 鸟瞰 3D 家具(整屋,含用户覆盖);与 render-space 同源 toThreeFurnitureItems
+        threeFurniture: toThreeFurnitureItems(layout),
         previewLoading: false,
       });
     } catch (error) {
@@ -596,6 +609,18 @@ Page({
 
   handlePreviewScaleChange(event: { detail: { scale: number } }) {
     this.setData({ previewScale: event.detail.scale });
+  },
+
+  // 2D 布局图 / 鸟瞰 3D 切换。3D 为整屋浏览(拖拽旋转 + 捏合缩放),家具编辑仍在 2D
+  handleSwitchLayoutMode(event: WechatMiniprogram.TouchEvent) {
+    const mode = String(event.currentTarget.dataset.mode ?? "2d") === "3d" ? "3d" : "2d";
+    if (mode !== this.data.viewMode) {
+      this.setData({ viewMode: mode });
+    }
+  },
+
+  handleThreeScaleChange(event: { detail: { scale: number } }) {
+    this.setData({ threeScale: event.detail.scale });
   },
 
   handleSwitchStyle() {
