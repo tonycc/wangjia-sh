@@ -21,7 +21,7 @@ getent group docker >/dev/null
 if ! id wangjia-deploy >/dev/null 2>&1; then
   useradd --create-home --shell /bin/bash wangjia-deploy
 fi
-passwd --lock wangjia-deploy
+usermod --password 'NP' wangjia-deploy
 usermod --append --groups docker wangjia-deploy
 
 install -d -o wangjia-deploy -g wangjia-deploy -m 0750 /opt/wangjia-sh

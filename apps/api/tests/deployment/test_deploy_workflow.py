@@ -17,3 +17,4 @@ def test_deploy_workflow_verifies_builds_packages_and_deploys_sha_images() -> No
     assert "actions/upload-artifact" in source
     assert "actions/download-artifact" in source
     assert "smoke is executed inside deploy.sh" in source
+    assert source.count("passphrase: ${{ secrets.DEPLOY_SSH_PASSPHRASE }}") == 2

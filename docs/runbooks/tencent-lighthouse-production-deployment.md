@@ -25,7 +25,7 @@
 | `<FULL_GIT_SHA>` | 本次发布的完整 40 位 Git SHA | `0123...cdef` |
 | `<RUN_ID>` | 首次构建成功的 GitHub Actions Run ID | `123456789` |
 | `<GITHUB_USER>` | 可读取 GHCR 私有镜像的账号 | `deploy-bot` |
-| `<COS_ENDPOINT>` | COS 的 S3 兼容 endpoint | `https://cos.ap-guangzhou.myqcloud.com` |
+| `<COS_ENDPOINT>` | COS 地域级 S3 兼容 endpoint；脚本强制 virtual-hosted-style | `https://cos.ap-guangzhou.myqcloud.com` |
 | `<COS_BUCKET>` | 带 APPID 后缀的私有 Bucket 名 | `wangjia-backup-1250000000` |
 | `<BACKUP_SOURCE_ID>` | 当前服务器的唯一备份来源标识 | `lighthouse-guangzhou-01` |
 | `<POSTGRES_USER>` / `<POSTGRES_DB>` | `.env.production` 中的数据库用户和库名 | `ai_interior` |
@@ -99,7 +99,17 @@ dig +short <PRODUCTION_DOMAIN>
 2. 只允许其列出目标 Bucket，并读写 `<BACKUP_SOURCE_ID>/` 前缀下的对象。
 3. 记录 SecretId 和 SecretKey，立即放入密码管理器。
 
+最小权限至少包含：
+
+- Bucket 读取：`cos:GetBucket`、`cos:HeadBucket`、`cos:ListMultipartUploads`。
+- 对象读取：`cos:GetObject`、`cos:HeadObject`。
+- 对象写入：`cos:PutObject`。
+- 分块上传：`cos:InitiateMultipartUpload`、`cos:UploadPart`、`cos:CompleteMultipartUpload`、`cos:AbortMultipartUpload`、`cos:ListParts`。
+
+Bucket 读取权限作用于 `<COS_BUCKET>`，对象权限只作用于 `<COS_BUCKET>/<BACKUP_SOURCE_ID>/*`。备份流程不需要删除 COS 对象，不授予 `cos:DeleteObject`。
+
 COS 支持资源级 CAM 授权，权限粒度说明见[CAM 对象存储授权](https://cloud.tencent.com/document/product/598/69901)。
+2024 年后创建的 Bucket 不支持 path-style；备份与恢复脚本通过 `mc --path off` 强制 virtual-hosted-style，规则见[腾讯云 COS 域名合规问题](https://cloud.tencent.com/document/product/436/102489)。`COS_BACKUP_ENDPOINT` 保持地域级 endpoint，不要在其中重复填写 Bucket 名。
 
 成功标准：已获得 `<COS_ENDPOINT>`、`<COS_BUCKET>`、SecretId、SecretKey 和 `<BACKUP_SOURCE_ID>`，Bucket 保持私有。
 
@@ -192,7 +202,7 @@ runuser -u wangjia-deploy -- tar -xzf \
   -C /opt/wangjia-sh
 ```
 
-脚本会创建 `wangjia-deploy`、配置公钥、加入 Docker group、安装 Nginx 配置、创建备份目录并启用备份 timer。该账号密码保持锁定，不授予通用 sudo；Docker group 本身等价于高权限。
+脚本会创建 `wangjia-deploy`、配置公钥、加入 Docker group、安装 Nginx 配置、创建备份目录并启用备份 timer。该账号的密码字段设置为不可匹配但非锁定的 `NP`，从而禁止密码登录并保留 SSH 公钥登录；不授予通用 sudo。Docker group 本身等价于高权限。
 
 替换 Nginx 域名：
 
@@ -312,7 +322,7 @@ cd /opt/wangjia-sh
 ./scripts/bootstrap.sh
 ```
 
-bootstrap 会依次拉取镜像、启动 PostgreSQL/Redis/MinIO、执行 migration、启动 API/Admin/Worker/Beat，并使用初始平台管理员执行认证冒烟。
+bootstrap 会依次拉取镜像、启动 PostgreSQL/Redis/MinIO、通过一次性 `minio-init` 创建私有业务 Bucket、执行 migration、启动 API/Admin/Worker/Beat，并使用初始平台管理员执行认证冒烟。
 
 检查容器与端点：
 
@@ -409,9 +419,20 @@ COS 中应出现：
 <BACKUP_SOURCE_ID>/minio/<OBJECT_KEY>
 ```
 
-当前策略每 6 小时执行 custom-format `pg_dump` 和 MinIO `mc mirror`，目标 RPO 为 6 小时。
+当前策略每 6 小时执行 custom-format `pg_dump` 和 MinIO `mc mirror`，目标 RPO 为 6 小时。备份脚本会幂等确认 `OBJECT_STORAGE_BUCKET` 存在，因此首次空桶也可以完成备份。
 
 成功标准：命令输出 `Backup uploaded for ...`，COS 中同时存在 PostgreSQL dump 和 MinIO 对象前缀。
+
+如果出现 `must be addressed using COS virtual-styled domain`，说明服务器部署包仍是未包含 `mc --path off` 的旧版本，应先发布最新部署包再重试。若旧脚本遗留了 root 所有的临时目录，由 root 将本次失败目录归还部署用户后删除；只处理日志中对应的时间戳目录，不要清空整个备份根目录：
+
+```bash
+chown -R wangjia-deploy:wangjia-deploy \
+  /var/lib/wangjia-backups/<FAILED_UTC_TIMESTAMP>
+runuser -u wangjia-deploy -- rm -rf \
+  /var/lib/wangjia-backups/<FAILED_UTC_TIMESTAMP>
+```
+
+如果 MinIO mirror 出现 `Unable to list comparison ... Access Denied`，说明 CAM 身份缺少 `cos:GetBucket` 等列表权限。本次备份不合格；补齐上述最小权限并部署包含 COS 列表预检的最新脚本后重试。
 
 ## 11. 执行首次独立恢复演练
 

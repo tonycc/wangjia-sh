@@ -89,12 +89,13 @@ else
   esac
   export SOURCE COS_BACKUP_ENDPOINT COS_BACKUP_BUCKET \
     COS_BACKUP_SECRET_ID COS_BACKUP_SECRET_KEY
-  docker run --rm --entrypoint /bin/sh \
+  docker run --rm --user "$(id -u):$(id -g)" --entrypoint /bin/sh \
+    -e MC_CONFIG_DIR=/tmp/.mc \
     -e SOURCE -e COS_BACKUP_ENDPOINT -e COS_BACKUP_BUCKET \
     -e COS_BACKUP_SECRET_ID -e COS_BACKUP_SECRET_KEY \
-    -v "$work_dir:/restore" -v "$mc_config:/root/.mc" \
+    -v "$work_dir:/restore" -v "$mc_config:/tmp/.mc" \
     "$MC_IMAGE" -eu -c '
-      mc alias set cos "$COS_BACKUP_ENDPOINT" "$COS_BACKUP_SECRET_ID" "$COS_BACKUP_SECRET_KEY" --api S3v4
+      mc alias set cos "$COS_BACKUP_ENDPOINT" "$COS_BACKUP_SECRET_ID" "$COS_BACKUP_SECRET_KEY" --api S3v4 --path off
       mc cp "cos/$COS_BACKUP_BUCKET/$SOURCE" /restore/postgres.dump
     '
 fi
@@ -116,13 +117,16 @@ compose=(docker compose --project-name "$PROJECT" --file "$COMPOSE_FILE" \
 export MINIO_ROOT_USER MINIO_ROOT_PASSWORD OBJECT_STORAGE_BUCKET \
   COS_BACKUP_ENDPOINT COS_BACKUP_BUCKET COS_BACKUP_SECRET_ID \
   COS_BACKUP_SECRET_KEY RESTORE_SOURCE_ID="$restore_source_id"
-docker run --rm --network "${PROJECT}_default" --entrypoint /bin/sh \
+docker run --rm --user "$(id -u):$(id -g)" \
+  --network "${PROJECT}_default" --entrypoint /bin/sh \
+  -e MC_CONFIG_DIR=/tmp/.mc \
   -e MINIO_ROOT_USER -e MINIO_ROOT_PASSWORD -e OBJECT_STORAGE_BUCKET \
   -e COS_BACKUP_ENDPOINT -e COS_BACKUP_BUCKET \
   -e COS_BACKUP_SECRET_ID -e COS_BACKUP_SECRET_KEY -e RESTORE_SOURCE_ID \
-  -v "$mc_config:/root/.mc" "$MC_IMAGE" -eu -c '
-    mc alias set cos "$COS_BACKUP_ENDPOINT" "$COS_BACKUP_SECRET_ID" "$COS_BACKUP_SECRET_KEY" --api S3v4
+  -v "$mc_config:/tmp/.mc" "$MC_IMAGE" -eu -c '
+    mc alias set cos "$COS_BACKUP_ENDPOINT" "$COS_BACKUP_SECRET_ID" "$COS_BACKUP_SECRET_KEY" --api S3v4 --path off
     mc alias set local http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" --api S3v4
+    mc ls "cos/$COS_BACKUP_BUCKET/$RESTORE_SOURCE_ID/minio" >/dev/null
     mc mb --ignore-existing "local/$OBJECT_STORAGE_BUCKET"
     mc mirror --overwrite "cos/$COS_BACKUP_BUCKET/$RESTORE_SOURCE_ID/minio" "local/$OBJECT_STORAGE_BUCKET"
   '

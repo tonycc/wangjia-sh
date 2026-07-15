@@ -38,6 +38,18 @@ CANDIDATE="$DEPLOY_DIR/.release.env.tmp"
 
 application_switch_started=0
 
+get_env_value() {
+  local key=$1
+  local line
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    if [[ "${line%%=*}" == "$key" ]]; then
+      printf '%s' "${line#*=}"
+      return 0
+    fi
+  done < "$ENV_FILE"
+  return 1
+}
+
 on_error() {
   status=$?
   trap - ERR
@@ -80,7 +92,11 @@ if [[ -f "$CURRENT" ]]; then
 fi
 application_switch_started=1
 "${compose[@]}" up -d --no-deps api admin-web celery-worker celery-beat
-"$SCRIPT_DIR/smoke-test.sh"
+API_HOST_PORT=$(get_env_value API_HOST_PORT || printf '8000')
+ADMIN_HOST_PORT=$(get_env_value ADMIN_HOST_PORT || printf '8080')
+SMOKE_BASE_URL=${SMOKE_BASE_URL:-"http://127.0.0.1:$API_HOST_PORT"} \
+SMOKE_ADMIN_BASE_URL=${SMOKE_ADMIN_BASE_URL:-"http://127.0.0.1:$ADMIN_HOST_PORT"} \
+  "$SCRIPT_DIR/smoke-test.sh"
 
 mv "$CANDIDATE" "$CURRENT"
 trap - ERR
