@@ -11,14 +11,14 @@ export type FurnitureModelDef = { file: string; offsetDeg: number };
 // 每个模型的原生朝向偏移(度,0/90/180/270):让模型正面对齐布局朝向约定。
 // 用标定器 pages/model-orient 逐模型定,把这个表整块替换即可。
 const MODEL_OFFSETS: Record<string, number> = {
-  closet_m34223: 0,
+  closet_m34223: 90,
   coffee_table_marina: 0,
-  "designer_vessel_on_wooden_vanity_unit": 0,
+  designer_vessel_on_wooden_vanity_unit: 180,
   "dlx_-_wooden_sideboard": 90,
   dining_set: 90,
   double_bed_3: 0,
   lamp: 0,
-  low_poly_bedside_table: 0,
+  low_poly_bedside_table: 90,
   sofa: 90,
   toilet: 0,
   tv_stand_merlin: 90,
