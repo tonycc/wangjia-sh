@@ -15,7 +15,7 @@ import {
   TOUCH_ROTATION_SENSITIVITY,
   ViewportGestureController,
 } from "../../lib/floorplan/gesture";
-import type { CameraPreset } from "../../lib/floorplan/camera-presets";
+import type { CameraPreset, OverviewCamera } from "../../lib/floorplan/camera-presets";
 import { adaptiveFovDeg } from "../../lib/floorplan/camera-presets";
 import type { ThreeFurnitureItem, ThreeSceneData } from "../../lib/floorplan/three-scene";
 import {
@@ -120,7 +120,8 @@ Component({
       type: Boolean,
       value: false,
     },
-    // overview=俯视旋转模型(户型页现状);interior=室内透视机位(渲染预览)
+    // overview=正交俯视旋转模型(户型页);interior=室内平视机位(出图预览);
+    // roomOverview=抬高透视俯瞰整房(逐空间浏览,配合 overviewCamera prop)
     cameraMode: {
       type: String,
       value: "overview",
@@ -134,6 +135,11 @@ Component({
     interiorCamera: {
       type: null,
       value: null as CameraPreset | null,
+    },
+    // 俯视全景机位(浏览用,含抬高/注视高度/fov);cameraMode="roomOverview" 时生效
+    overviewCamera: {
+      type: null,
+      value: null as OverviewCamera | null,
     },
     // 家具体块(toThreeFurnitureItems 输出);null/[] 不渲染家具层
     furniture: {
@@ -174,6 +180,10 @@ Component({
       const state = getState(this);
       state.interiorYawBase = 0;
       state.interiorYawDeg = 0;
+      this.renderFrame();
+    },
+
+    overviewCamera() {
       this.renderFrame();
     },
 
@@ -545,6 +555,33 @@ Component({
       }
 
       const sceneData = this.properties.sceneData as ThreeSceneData | null;
+
+      // 俯视全景(浏览):抬高透视相机框整房。overrideCamera(缩略图)始终走平视,不入此路。
+      if (!overrideCamera && this.properties.cameraMode === "roomOverview" && sceneData) {
+        const over = this.properties.overviewCamera as OverviewCamera | null;
+        const camera = over ? this.ensureInteriorCamera() : null;
+
+        if (over && camera) {
+          if (runtime.modelGroup) {
+            runtime.modelGroup.rotation.set(0, 0, 0); // 固定取景,不随手势旋转
+          }
+          const scale = getThreeWorldScale(sceneData.bounds);
+          const eye = toThreePoint({ x: over.eyeXMm, y: over.eyeYMm }, sceneData.bounds, scale);
+          const target = toThreePoint(
+            { x: over.targetXMm, y: over.targetYMm },
+            sceneData.bounds,
+            scale,
+          );
+          const aspect = runtime.canvasWidth / Math.max(runtime.canvasHeight, 1);
+          camera.fov = this.verticalFovDeg(over.fovDeg, aspect);
+          camera.updateProjectionMatrix();
+          camera.position.set(eye.x, over.eyeHeightMm * scale, eye.z);
+          camera.lookAt(target.x, over.targetHeightMm * scale, target.z);
+          runtime.renderer.render(runtime.scene, camera);
+          return;
+        }
+      }
+
       const worldCamera =
         overrideCamera
         ?? (this.properties.cameraMode === "interior" ? this.interiorWorldCamera() : null);

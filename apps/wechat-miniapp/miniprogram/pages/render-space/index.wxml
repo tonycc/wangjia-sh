@@ -10,8 +10,9 @@
         <structure-viewer-3d
           id="space-viewer"
           active="{{!!sceneData}}"
-          camera-mode="interior"
+          camera-mode="{{viewMode}}"
           interior-camera="{{viewerCamera}}"
+          overview-camera="{{overviewCamera}}"
           furniture="{{furniture}}"
           scene-data="{{sceneData}}"
           bind:camerachange="handleCameraChange"
@@ -39,8 +40,9 @@
 
     <!-- 底部深色控制区 -->
     <view class="panel">
-      <!-- 拖动提示放大图区外(canvas 上叠不住普通 view),仅 3D 预览态显示 -->
-      <view wx:if="{{showViewer}}" class="drag-hint">← 左右拖动微调视角 →</view>
+      <!-- 提示放大图区外(canvas 上叠不住普通 view);俯视全景 vs 平视机位分别提示 -->
+      <view wx:if="{{showViewer && viewMode === 'overview'}}" class="drag-hint">俯视全景 · 点下方机位选出图视角</view>
+      <view wx:elif="{{showViewer}}" class="drag-hint">← 左右拖动微调视角 →</view>
       <!-- 空间胶囊 tab -->
       <scroll-view class="space-bar" scroll-x enhanced show-scrollbar="{{false}}">
         <view
@@ -64,7 +66,7 @@
           <view
             wx:for="{{presetViews}}"
             wx:key="id"
-            class="thumb {{active.presetIndex === index ? 'thumb-on' : ''}}"
+            class="thumb {{viewMode === 'interior' && active.presetIndex === index ? 'thumb-on' : ''}}"
             data-index="{{index}}"
             bindtap="onTapPreset"
           >
@@ -75,7 +77,7 @@
               mode="aspectFill"
             ></image>
             <view wx:else class="thumb-holder">机位 {{index + 1}}</view>
-            <view wx:if="{{active.presetIndex === index}}" class="thumb-check">✓</view>
+            <view wx:if="{{viewMode === 'interior' && active.presetIndex === index}}" class="thumb-check">✓</view>
           </view>
         </scroll-view>
       </view>
