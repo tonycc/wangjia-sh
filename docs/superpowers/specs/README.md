@@ -3,29 +3,26 @@
 ## 当前权威规格
 
 - [AI 装修渲染平台需求文档](2026-05-02-ai-interior-platform-requirements.md)
-- [AI 装修渲染平台产品设计文档](2026-05-02-ai-interior-platform-product-design.md)
-- [AI 装修渲染平台设计文档](2026-05-02-ai-interior-platform-design.md)
+- [AI 装修渲染平台产品设计文档](2026-05-02-ai-interior-platform-product-design.md) — MVP 基线规格：主流程已演进为逐空间渲染（render-space），其中整户渲染/等待页描述为历史口径
+- [AI 装修渲染平台设计文档](2026-05-02-ai-interior-platform-design.md) — MVP 基线规格：主流程已演进为逐空间渲染（render-space），其中整户渲染/等待页描述为历史口径
 - [AI 装修渲染平台技术架构及选型文档](2026-05-02-ai-interior-platform-technical-architecture.md)
 - [供应链能力扩展设计文档](2026-06-05-supply-chain-extension-design.md) — **v3.0**（L1+L2 主 spec）
 - [供应链能力扩展 L3 详细设计参考](2026-06-05-supply-chain-extension-l3-reference.md) — **v3.0**（配套主 spec）
 - [智能算量 v2 设计](2026-06-21-intelligent-quantity-v2-design.md) — 取代旧 quote 域与 SU v1 协议，无兼容入口
+- [管理端列表页样式规范](2026-06-28-admin-list-page-style-spec.md) — 管理端列表页统一骨架与样式约定
 - [AI 模型配置中心设计](2026-06-30-ai-model-registry-design.md) — AI 模型注册中心、租户默认模型与渲染协议工厂的权威设计说明
 - [轻量应用服务器规范化生产部署设计](2026-07-02-lighthouse-production-deployment-design.md) — 单机生产加固、不可变镜像发布、显式迁移、异机备份与托管服务演进边界
+- [AI 渲染优化计划（L1→L4 忠实度阶梯）](2026-07-04-ai-render-optimization-plan.md) — 渲染质量与忠实度阶梯的现行主线 spec
+- [AI 渲染全方案蓝图](2026-07-04-ai-render-full-solution-blueprint.md) — 渲染链路整体方案蓝图
+- [AI 渲染评审维度清单](2026-07-05-ai-render-review-dimensions-checklist.md) — 渲染方案评审维度与检查项
 
 ## 当前实施计划入口
 
-供应链扩展 Phase 0–2 已落地；以下为各阶段实施计划：
+供应链扩展 Phase 0–1（IAM、物料域）已落地，原 Phase 2 报价域已被智能算量 v2 干净切换取代；以下为各阶段实施计划：
 
 - [AI 装修渲染平台 MVP 实施计划](../plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md)
 - DEPLOY-001 轻量应用服务器规范化生产部署实施计划
-- AI-001 AI 模型配置中心实施计划
-- 供应链 P0-01 身份基础实施计划
-- 供应链 P0-02 认证 Token 与权限实施计划
-- 供应链 P0-03 供应链认证 UI 外壳实施计划
-- 供应链 P0-04 租户角色管理 UI 实施计划
-- 供应链 P1-01 物料域实施计划
-- 供应链 P1-02 物料供应 UI 实施计划
-- 智能算量 v2 实施计划 — 取代下列 P2 报价计划
+- AI-001 AI 模型配置中心、供应链 P0-01~P0-04、P1-01~P1-02、智能算量 v2 等阶段任务级计划已随对应阶段落地归档清理，不再作为开发依据。
 
 以下 P2 报价计划已废弃并删除，仅作历史记录，不再作为开发依据（被智能算量 v2 干净切换取代）：
 

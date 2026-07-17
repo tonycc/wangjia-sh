@@ -63,7 +63,7 @@
 | 10 | 相机放 bbox 角落 12% 处，非凸（L 形）房间会穿墙/落在房间外 | `rendering/perspective.py` `camera_for_room` |
 | 11 | `image_bytes or image_url.encode()` 兜底会把 URL 文本当图片内容写入存储 | `rendering/pipeline.py` `_store_render_result` |
 | 12 | `get_floorplan` 以 plan_id 当搜索关键词兜底进程内缓存，多进程命中率不稳（DB 缓存已存数据但未被查询） | `kujiale/real.py`；`floorplans/service.py` `_resolve_floorplan` |
-| 13 | 彩平图预览在 HTTP 请求内同步调 AI 生成（超时上限取决于模型配置，默认 300s） | `floorplans/router.py` |
+| 13 | ~~彩平图预览在 HTTP 请求内同步调 AI 生成（超时上限取决于模型配置，默认 300s）~~（2026-07-17 关闭：彩平图已退役、端点已删除，该问题失效） | `floorplans/router.py` |
 | 14 | 场景重试无次数上限；Celery 无 `acks_late`，worker 崩溃后场景卡 RENDERING、job 过期不重置场景，无恢复路径（2026-07-05 复核：由"有意取舍"升级为必修——scene lease + watchdog，见 #5 修复方向） | `rendering/service.py`；`workers/` |
 | 15 | 质检仅有尺寸/URL 校验，无内容级校验（空白图可通过） | `rendering/quality.py` |
 
@@ -117,7 +117,7 @@
 
 ### S5 工程修复（问题 5–9，与 S1–S4 并行）
 
-#5/#6/#8/#9 为局部改动；#5 的场景抢占需配 scene lease（字段 + watchdog + token 校验，见 §2 修复方向）；#7 复用现有 `platform_outbox` 并补 dispatcher（非新基础设施）；#13（彩平图同步调用）延后至 F4 一并异步化。
+#5/#6/#8/#9 为局部改动；#5 的场景抢占需配 scene lease（字段 + watchdog + token 校验，见 §2 修复方向）；#7 复用现有 `platform_outbox` 并补 dispatcher（非新基础设施）；#13（彩平图同步调用）延后至 F4 一并异步化（2026-07-17 注：彩平图已退役、端点已删除，#13 随之失效关闭，无需再处理）。
 
 ### S6 相机内部保证点（#10 前移，2026-07-05）
 

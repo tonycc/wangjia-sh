@@ -63,7 +63,6 @@ npm --workspace packages/api-client run typecheck
 - `POST /api/v1/render-jobs`
 - `GET /api/v1/render-jobs/{job_id}`
 - `GET /api/v1/admin/render-jobs`
-- `POST /api/v1/admin/render-scenes/{scene_id}/retry`
 
 线索:
 

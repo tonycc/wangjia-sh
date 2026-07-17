@@ -1,5 +1,7 @@
 # 设计：彩平图 ↔ 效果图 一致性（共享家具布局文字方案）
 
+> 历史记录：本设计的前提（彩平图 ↔ 效果图双注入同一份家具计划）已随 AI 彩平图退役失效：集成点 `colored_preview_service.py` 已删除，`furniture_plan.py` 已无生产调用方；渲染侧家具文本现由 `furniture_layout.layout_to_prompt_text` 提供。保留原文作为历史记录。
+
 - 日期：2026-06-15
 - 状态：已与用户对齐，待写实现计划
 - 背景：彩平图（`layout-confirm` 户型布局页）与逐房间透视效果图（`render-result`）是两次独立 wan2.7-image 生成、无共享家具布局，摆放对不上。详见记忆 [[colored-floorplan-render-consistency-deferred]]。
