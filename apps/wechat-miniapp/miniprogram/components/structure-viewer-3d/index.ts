@@ -33,8 +33,7 @@ import {
 } from "../../lib/gltf/furniture-models";
 import { FurnitureModelCache, makeWxLoadTexture } from "../../lib/gltf/wx-model-loader";
 
-const CANVAS_FALLBACK_WIDTH = 610;
-const CANVAS_FALLBACK_HEIGHT = 430;
+const CANVAS_MIN_MEASURED_PX = 50;
 // 真实橡木地板贴图(内置无缝图,平铺;取代早期程序化木纹)
 const FLOOR_TEXTURE_PATH = "assets/textures/wood-floor.jpg";
 // 室内视角:与后端 camera_for_room 同一冻结参数(眼高 1.5m、视线落点 1.2m、水平 FOV 72°)
@@ -44,7 +43,8 @@ const INTERIOR_FOV_HORIZONTAL_DEG = 60; // ≈30mm 等效,人眼平视自然、�
 const INTERIOR_YAW_SENSITIVITY = 0.3; // 单指水平拖 → 视线偏转(度/px)
 
 // 俯视正交机位预设(overview 模式):default=户型确认页(略斜看结构);
-// dollhouse=布局页鸟瞰(更陡,减少近墙对小房间的遮挡,家具都看得到)。值经真机构图评审确定
+// dollhouse=布局页鸟瞰(更陡,减少近墙对小房间的遮挡,家具都看得到)。值经真机构图评审确定。
+// targetY 仅为初始瞄准高度,renderFrame 每帧按场景实际墙顶重算(半墙高)保证垂直居中
 const OVERVIEW_CAMERA_PRESETS = {
   default: { eye: [4.0, 9.15, 4.7] as const, targetY: 0.55 },
   dollhouse: { eye: [2.7, 12.5, 3.2] as const, targetY: 0.4 },
@@ -71,6 +71,8 @@ type ThreeRuntime = {
 
 type StructureViewerState = {
   gesture: ViewportGestureController | null;
+  // 首次建画布时布局未稳定的重试次数(量到 0 尺寸不建 1px 画布,延迟重试)
+  canvasInitRetries: number;
   // 室内视角单指水平拖的视线偏转(度),切换机位(interiorCamera prop)时归零
   interiorYawBase: number;
   interiorYawDeg: number;
@@ -93,6 +95,7 @@ function getState(component: object): StructureViewerState {
 
   if (!state) {
     state = {
+      canvasInitRetries: 0,
       gesture: null,
       furnitureGen: 0,
       interiorYawBase: 0,
@@ -347,6 +350,62 @@ Component({
       });
     },
 
+    // 画布尺寸适配:按元素当前布局尺寸重建画布缓冲与正交相机。
+    // 原生画布只能运行时量取,首次激活时布局可能未稳定(量到小尺寸并被
+    // renderer.setSize 内联样式锁死),所以每次激活都重新适配一次
+    fitCanvasSize(runtime: ThreeRuntime): void {
+      this.createSelectorQuery()
+        .select("#structure-webgl")
+        .fields({ node: true, size: true })
+        .exec((results) => {
+          const result = results[0] as { height?: number; width?: number } | undefined;
+          const state = getState(this);
+          const rt = state.runtime;
+
+          if (!rt || rt !== runtime || !result?.width || !result?.height) {
+            return;
+          }
+
+          const width = Math.max(1, Math.round(result.width));
+          const height = Math.max(1, Math.round(result.height));
+
+          if (width === rt.canvasWidth && height === rt.canvasHeight) {
+            return;
+          }
+
+          const pixelRatio = wx.getWindowInfo().pixelRatio;
+          const canvas = rt.canvas as { width: number; height: number };
+          canvas.width = Math.round(width * pixelRatio);
+          canvas.height = Math.round(height * pixelRatio);
+          rt.canvasWidth = width;
+          rt.canvasHeight = height;
+          rt.renderer.setSize(width, height, false);
+
+          // 正交相机按新宽高比重建(机位沿用当前预设;lookAt/缩放由 renderFrame 每帧校准)
+          const aspect = width / height;
+          const baseAspect = THREE_CAMERA_WIDTH / THREE_CAMERA_HEIGHT;
+          const halfWidth =
+            (aspect < baseAspect ? THREE_CAMERA_WIDTH : THREE_CAMERA_HEIGHT * aspect) / 2;
+          const halfHeight = halfWidth / aspect;
+          const camera = new rt.three.OrthographicCamera(
+            -halfWidth,
+            halfWidth,
+            halfHeight,
+            -halfHeight,
+            0.1,
+            100,
+          );
+          const overview =
+            OVERVIEW_CAMERA_PRESETS[
+              this.properties.overviewPreset === "dollhouse" ? "dollhouse" : "default"
+            ];
+          camera.position.set(overview.eye[0], overview.eye[1], overview.eye[2]);
+          rt.camera = camera;
+          rt.interiorCamera = null; // 室内相机按新宽高比懒重建
+          this.renderFrame();
+        });
+    },
+
     renderThreeStructure() {
       const state = getState(this);
 
@@ -360,6 +419,8 @@ Component({
 
       wx.nextTick(() => {
         if (state.runtime) {
+          // 已激活过:先按当前布局重新适配画布尺寸,再重绘
+          this.fitCanvasSize(state.runtime);
           this.rebuildStructureModel();
           this.renderFrame();
           return;
@@ -378,9 +439,24 @@ Component({
               return;
             }
 
+            // 布局未稳定时可能量到 0/极小尺寸(flex 高度链未解算完):
+            // 不建 1px 画布,延迟重试;setSize 的 updateStyle 会把内联样式锁成小尺寸,
+            // 一旦写上元素就永远量不回来,所以这里必须先拿到可信尺寸
+            const measuredWidth = Math.round(result?.width ?? 0);
+            const measuredHeight = Math.round(result?.height ?? 0);
+
+            if (measuredWidth < CANVAS_MIN_MEASURED_PX || measuredHeight < CANVAS_MIN_MEASURED_PX) {
+              if (state.canvasInitRetries < 10) {
+                state.canvasInitRetries += 1;
+                setTimeout(() => this.renderThreeStructure(), 80);
+              }
+              return;
+            }
+            state.canvasInitRetries = 0;
+
             const pixelRatio = wx.getWindowInfo().pixelRatio;
-            const canvasWidth = Math.max(1, Math.round(result?.width ?? CANVAS_FALLBACK_WIDTH));
-            const canvasHeight = Math.max(1, Math.round(result?.height ?? CANVAS_FALLBACK_HEIGHT));
+            const canvasWidth = measuredWidth;
+            const canvasHeight = measuredHeight;
             canvas.width = Math.round(canvasWidth * pixelRatio);
             canvas.height = Math.round(canvasHeight * pixelRatio);
 
@@ -418,7 +494,9 @@ Component({
               preserveDrawingBuffer: true,
             });
             renderer.setPixelRatio(pixelRatio);
-            renderer.setSize(canvasWidth, canvasHeight);
+            // updateStyle=false:只设缓冲尺寸,不写内联样式(元素尺寸始终由 CSS 100% 决定,
+            // 否则首次量到的小尺寸会被内联样式永久锁死)
+            renderer.setSize(canvasWidth, canvasHeight, false);
             renderer.setClearColor(0xf7f8fa, 0);
             renderer.outputEncoding = three.sRGBEncoding; // 木纹贴图色彩正确、白墙不发灰
             renderer.shadowMap.enabled = true;
@@ -468,6 +546,13 @@ Component({
             this.rebuildStructureModel();
             this.renderFrame();
             this.loadFloorTexture(); // 地板真图异步加载,到位后自动重建
+            // 首量化取时布局可能未稳定,延迟复核一次画布尺寸
+            setTimeout(() => {
+              const current = getState(this).runtime;
+              if (current) {
+                this.fitCanvasSize(current);
+              }
+            }, 80);
           });
       });
     },
@@ -518,7 +603,8 @@ Component({
     },
 
     // 逐件异步加载真实家具模型:到位后 fit-to-footprint 摆位、加进当前模型组、补一帧。
-    // 单件失败只是它不显示(体块与其它模型不受影响);房间已切(gen 变化)则丢弃。
+    // 单件失败回退到体块(与未映射家具一致),保证 3D 与 2D 家具清单始终一致;
+    // 房间已切(gen 变化)则丢弃。
     loadFurnitureModels(
       mapped: ReturnType<typeof splitFurnitureByModel>["mapped"],
       sceneData: ThreeSceneData,
@@ -540,8 +626,18 @@ Component({
             root.add(placeFurnitureModel(state.runtime.three, model, item, sceneData, def.offsetDeg));
             this.renderFrame();
           })
-          .catch(() => {
-            // 单件模型失败:静默降级(它不显示),不影响其它家具
+          .catch((error: unknown) => {
+            // 真实模型不可用(网络/解析):记日志并回退体块,不让该件凭空消失
+            console.warn(`[structure-viewer-3d] 家具模型加载失败,回退体块: ${def.file}`, error);
+            const state = getState(this);
+            if (!state.runtime || state.furnitureGen !== gen) {
+              return;
+            }
+            const boxes = buildFurnitureModelGroup(state.runtime.three, sceneData, [item]);
+            state.runtime.geometries.push(...boxes.geometries);
+            state.runtime.materials.push(...boxes.materials);
+            root.add(boxes.modelGroup);
+            this.renderFrame();
           });
       }
     },
@@ -575,7 +671,13 @@ Component({
           const aspect = runtime.canvasWidth / Math.max(runtime.canvasHeight, 1);
           camera.fov = this.verticalFovDeg(over.fovDeg, aspect);
           camera.updateProjectionMatrix();
-          camera.position.set(eye.x, over.eyeHeightMm * scale, eye.z);
+          // 捏合缩放:沿视线方向推拉机位(dolly),注视点不动、构图中心不变
+          const zoom = clampCanvasScale(this.properties.scale);
+          camera.position.set(
+            target.x + (eye.x - target.x) / zoom,
+            (over.targetHeightMm + (over.eyeHeightMm - over.targetHeightMm) / zoom) * scale,
+            target.z + (eye.z - target.z) / zoom,
+          );
           camera.lookAt(target.x, over.targetHeightMm * scale, target.z);
           runtime.renderer.render(runtime.scene, camera);
           return;
@@ -619,11 +721,75 @@ Component({
       runtime.camera.zoom = clampCanvasScale(this.properties.scale);
       runtime.camera.updateProjectionMatrix();
 
+      const rotX = toRadians(state.rotationX);
+      const rotY = toRadians(state.rotationY);
+
       if (runtime.modelGroup) {
-        runtime.modelGroup.rotation.set(
-          toRadians(state.rotationX),
-          toRadians(state.rotationY),
-          0,
+        runtime.modelGroup.rotation.set(rotX, rotY, 0);
+      }
+
+      // 画面居中自校准:把模型三维包围盒角点投影到当前相机平面,量出实际偏移,
+      // 瞄准点平移同样的量——不依赖任何预设经验值,任意户型/画布比例/旋转角都居中
+      if (sceneData && sceneData.walls.length > 0) {
+        const bounds = sceneData.bounds;
+        const worldScale = getThreeWorldScale(bounds);
+        const halfX = ((bounds.maxX - bounds.minX) / 2) * worldScale;
+        const halfZ = ((bounds.maxY - bounds.minY) / 2) * worldScale;
+        const top = Math.max(...sceneData.walls.map((wall) => wall.top)) * worldScale;
+
+        // 相机基向量(眼位置取自相机,初始瞄准点 = 模型中心)
+        const eye = runtime.camera.position;
+        const target0 = { x: 0, y: top / 2, z: 0 };
+        let fx = target0.x - eye.x;
+        let fy = target0.y - eye.y;
+        let fz = target0.z - eye.z;
+        const fLen = Math.hypot(fx, fy, fz) || 1;
+        fx /= fLen;
+        fy /= fLen;
+        fz /= fLen;
+        // right = normalize(cross(forward, +Y));up = cross(right, forward)
+        let rx = -fz;
+        let rz = fx;
+        const rLen = Math.hypot(rx, rz) || 1;
+        rx /= rLen;
+        rz /= rLen;
+        const ux = -rz * fy;
+        const uy = rz * fx - rx * fz;
+        const uz = rx * fy;
+
+        const cosX = Math.cos(rotX);
+        const sinX = Math.sin(rotX);
+        const cosY = Math.cos(rotY);
+        const sinY = Math.sin(rotY);
+        let minSx = Infinity;
+        let maxSx = -Infinity;
+        let minSy = Infinity;
+        let maxSy = -Infinity;
+        for (const px of [-halfX, halfX]) {
+          for (const py of [0, top]) {
+            for (const pz of [-halfZ, halfZ]) {
+              // 与 modelGroup.rotation 同口径的 Euler XYZ(z=0) 旋转
+              const qx = cosY * px + sinY * pz;
+              const qy = sinX * sinY * px + cosX * py - sinX * cosY * pz;
+              const qz = -cosX * sinY * px + sinX * py + cosX * cosY * pz;
+              const dx = qx - target0.x;
+              const dy = qy - target0.y;
+              const dz = qz - target0.z;
+              const sx = dx * rx + dz * rz;
+              const sy = dx * ux + dy * uy + dz * uz;
+              minSx = Math.min(minSx, sx);
+              maxSx = Math.max(maxSx, sx);
+              minSy = Math.min(minSy, sy);
+              maxSy = Math.max(maxSy, sy);
+            }
+          }
+        }
+        const offsetX = (minSx + maxSx) / 2;
+        const offsetY = (minSy + maxSy) / 2;
+        runtime.camera.lookAt(
+          target0.x + rx * offsetX + ux * offsetY,
+          target0.y + uy * offsetY,
+          target0.z + rz * offsetX + uz * offsetY,
         );
       }
 

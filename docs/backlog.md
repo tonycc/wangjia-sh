@@ -24,21 +24,27 @@
 - **位置**：`apps/wechat-miniapp/miniprogram/config/env.ts:24,35,46`、`apps/wechat-miniapp/miniprogram/services/subscribe-message.ts`、`apps/api/app/workers/tasks.py:171-196`
 - **建议方向**：二选一——申请订阅消息模板并配置三环境 template id + 服务端开关，打通渲染完成通知；或确认不要该能力后移除前后端死代码。
 
+### 4. `validate:project` 在 main 上持续失败（工具页未登记）
+
+- **现状**：`app.json` 注册了 `pages/model-spike`、`pages/model-orient` 两个开发/标定工具页，但 `validate-project-config.mjs` 的 `expectedPages`/`protectedPages` 硬编码清单未包含它们，导致 `npm run validate:project` 在干净 main 上即失败（2026-07-17 核实，与业务改动无关），发布前校验命令集因此不完整。
+- **位置**：`apps/wechat-miniapp/scripts/validate-project-config.mjs:27-66`、`apps/wechat-miniapp/miniprogram/app.json`
+- **建议方向**：二选一——两个工具页登记进校验清单（可单列 devPages 类别，不受受保护页约束）；或从 `app.json` 移除注册（需要标定时本地临时加回），保持发布包干净。倾向后者：spike 工具不应进生产包。
+
 ## 待处理（低优先 / 可择机清理）
 
-### 4. 户型快照无去重，数据膨胀
+### 5. 户型快照无去重，数据膨胀
 
 - **现状**：`create_snapshots` 不做幂等去重，floorplan-confirm、layout-confirm、render-space 每次进入都会新建一份户型+结构快照行。同一 plan 多次往返会累积多份快照（渲染任务总是复用最新一份，功能正确，但产生数据垃圾；旧快照上的布局覆盖因绑定 snapshot_id 自然失效，属设计使然）。
 - **位置**：`apps/api/app/domains/floorplans/service.py`（`create_snapshots`）
 - **建议方向**：快照按 (tenant, user, plan_id) 幂等复用，或加定期清理任务回收无渲染任务引用的旧快照。
 
-### 5. `furniture_plan.py` 已无生产调用方
+### 6. `furniture_plan.py` 已无生产调用方
 
 - **现状**：landmark catalog 文本模块原服务于 AI 彩平图提示词；彩平图退役后全仓无生产调用方（渲染提示词已由 `furniture_layout.layout_to_prompt_text` 取代），仅剩 `tests/domains/test_furniture_plan.py` 引用，属事实死代码。
 - **位置**：`apps/api/app/domains/rendering/furniture_plan.py`、`apps/api/tests/domains/test_furniture_plan.py`
 - **建议方向**：删除模块与测试（参照彩平图下线做法）；如认为 landmark 规则未来可能复用，可保留但需在模块头注明现状。
 
-### 6. layout-confirm「商品」面板为纯前端演示数据
+### 7. layout-confirm「商品」面板为纯前端演示数据
 
 - **现状**：商品分类与商品列表硬编码在页面内，选择只弹 toast，不进任何请求，不影响渲染结果。属产品占位，需产品决策去留。
 - **位置**：`apps/wechat-miniapp/miniprogram/pages/layout-confirm/index.ts:653-698`

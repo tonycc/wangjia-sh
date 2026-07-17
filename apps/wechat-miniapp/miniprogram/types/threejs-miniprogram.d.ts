@@ -118,7 +118,7 @@ declare module "threejs-miniprogram" {
     render(scene: ThreeObject, camera: ThreeCamera): void;
     setClearColor(color: number, alpha?: number): void;
     setPixelRatio(pixelRatio: number): void;
-    setSize(width: number, height: number): void;
+    setSize(width: number, height: number, updateStyle?: boolean): void;
     shadowMap: { enabled: boolean; type: number };
   };
 

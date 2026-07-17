@@ -27,6 +27,7 @@ export type ConfirmRoom = {
   areaText: string;
   hueClass: string;
   labelClass: string;
+  labelStyleText: string;
   planStyleText: string;
   sortOrder: number;
   typeClass: string;
@@ -868,6 +869,63 @@ function toRoomLabelClass(bounds: GeometryBounds, mapper: StageMapper): string {
   return "";
 }
 
+// 面积加权质心(shoelace);退化多边形回退为顶点均值
+function polygonCentroid(points: Point2D[]): Point2D {
+  const area = polygonArea(points);
+
+  if (Math.abs(area) < 1e-6) {
+    const sum = points.reduce((acc, point) => ({ x: acc.x + point.x, y: acc.y + point.y }), {
+      x: 0,
+      y: 0,
+    });
+    return { x: sum.x / points.length, y: sum.y / points.length };
+  }
+
+  let cx = 0;
+  let cy = 0;
+  for (let index = 0; index < points.length; index += 1) {
+    const current = points[index];
+    const next = points[(index + 1) % points.length];
+    const factor = current.x * next.y - next.x * current.y;
+    cx += (current.x + next.x) * factor;
+    cy += (current.y + next.y) * factor;
+  }
+
+  return { x: cx / (6 * area), y: cy / (6 * area) };
+}
+
+// 浮动标签锚点:优先多边形质心;凹形(L形等)质心可能落在多边形外,
+// 依次回退包围盒中心、距质心最近顶点,保证标签落在房间内
+function toRoomLabelAnchor(points: Point2D[], mapper: StageMapper): Point2D {
+  const centroid = polygonCentroid(points);
+
+  if (pointInPolygon(centroid, points)) {
+    return toStagePoint(centroid, mapper);
+  }
+
+  const bounds = toBounds(points);
+
+  if (bounds) {
+    const center = { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 };
+
+    if (pointInPolygon(center, points)) {
+      return toStagePoint(center, mapper);
+    }
+  }
+
+  const nearest = points.reduce((best, point) => {
+    const bestDist = (best.x - centroid.x) ** 2 + (best.y - centroid.y) ** 2;
+    const dist = (point.x - centroid.x) ** 2 + (point.y - centroid.y) ** 2;
+    return dist < bestDist ? point : best;
+  }, points[0]);
+  return toStagePoint(nearest, mapper);
+}
+
+function toRoomLabelStyleText(points: Point2D[], mapper: StageMapper): string {
+  const anchor = toRoomLabelAnchor(points, mapper);
+  return [`left: ${toRpx(anchor.x)}`, `top: ${toRpx(anchor.y)}`].join("; ");
+}
+
 // 按空间名称归类底色(roomType 在不同数据源间不稳定,名称是用户可见口径)
 function toRoomHueClass(name: string): string {
   if (/卧|儿童|榻榻米/.test(name)) {
@@ -919,6 +977,7 @@ function toConfirmRooms(
         hueClass: toRoomHueClass(name),
         id,
         labelClass: toRoomLabelClass(bounds, mapper),
+        labelStyleText: toRoomLabelStyleText(points, mapper),
         name,
         planStyleText: toPolygonStyleText(points, mapper),
         sortOrder: getNumber(room.displayOrder) ?? getNumber(room.display_order) ?? index,

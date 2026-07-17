@@ -328,19 +328,37 @@ function attachOpeningToWall(
   return best;
 }
 
-export function toThreeSceneData(structureSnapshot: StructureSnapshot): ThreeSceneData | null {
+export function toThreeSceneData(
+  structureSnapshot: StructureSnapshot,
+  focusRoomId?: string,
+): ThreeSceneData | null {
   const sourceRooms = getRecordList(structureSnapshot.rooms);
   const sourceWalls = getRecordList(structureSnapshot.walls);
   const sourceOpenings = getRecordList(structureSnapshot.openings);
   const sourceElements = getRecordList(structureSnapshot.element_mesh_summary);
-  const bounds = buildGeometryBounds([
+
+  // 聚焦单空间:只渲染该空间的地板/贴边墙体/家具(与 2D 聚焦视图同口径);
+  // roomShapes 等分类集合始终用全量房间,保证门窗/阳台/AC 判定不失真
+  let focusShape: WorldShape | null = null;
+  if (focusRoomId) {
+    for (const [index, room] of sourceRooms.entries()) {
+      const id = getString(room.roomId) || getString(room.id) || `room-${index + 1}`;
+      if (id === focusRoomId) {
+        const points = toRoomPoints(room);
+        focusShape = points.length >= 3 ? points : null;
+        break;
+      }
+    }
+  }
+
+  const globalBounds = buildGeometryBounds([
     ...sourceRooms.map(toRoomPoints),
     ...sourceWalls.map(toWallPoints),
     ...sourceOpenings.map(toOpeningPoints),
     ...sourceElements.map(toStructureElementPoints),
   ]);
 
-  if (!bounds) {
+  if (!globalBounds) {
     return null;
   }
 
@@ -366,6 +384,9 @@ export function toThreeSceneData(structureSnapshot: StructureSnapshot): ThreeSce
     }
 
     const roomId = getString(room.roomId) || getString(room.id) || `room-${index + 1}`;
+    if (focusShape && roomId !== focusRoomId) {
+      continue;
+    }
     floors.push({
       areaText: formatAreaText(
         getNumber(room.area) ??
@@ -401,6 +422,17 @@ export function toThreeSceneData(structureSnapshot: StructureSnapshot): ThreeSce
     for (const segment of toSegments(toWallPoints(wall))) {
       if (isAcEnclosureWall(segment, thickness, roomShapes, acShapes)) {
         continue;
+      }
+
+      // 聚焦单空间:只保留贴着该空间的墙(两侧探针至少一侧命中,与 2D 同口径)
+      if (focusShape) {
+        const probes = sideProbes(segment, thickness / 2 + 100);
+        if (
+          !probes ||
+          (!shapeHit(probes[0], [focusShape]) && !shapeHit(probes[1], [focusShape]))
+        ) {
+          continue;
+        }
       }
 
       wallIndexById.set(wallId, walls.length);
@@ -488,6 +520,20 @@ export function toThreeSceneData(structureSnapshot: StructureSnapshot): ThreeSce
         return null;
       }
 
+      // 聚焦单空间:结构件中心不在该空间内的不渲染(与 2D 同口径)
+      if (focusShape) {
+        const elementBounds = buildGeometryBounds([points]);
+        const center = elementBounds
+          ? {
+              x: (elementBounds.minX + elementBounds.maxX) / 2,
+              y: (elementBounds.minY + elementBounds.maxY) / 2,
+            }
+          : null;
+        if (!center || !pointInPolygon(center, focusShape)) {
+          return null;
+        }
+      }
+
       const interval = getRecord(element.interval);
       const bottom = Math.max(0, getNumber(interval?.s) ?? 0);
       const top = Math.max(bottom, getNumber(interval?.e) ?? 0);
@@ -502,6 +548,15 @@ export function toThreeSceneData(structureSnapshot: StructureSnapshot): ThreeSce
       };
     })
     .filter((element): element is ThreeElement => element !== null);
+
+  // 聚焦时视野收拢到该空间(房间轮廓 + 贴边墙体),整屋时用全量几何
+  const bounds = focusShape
+    ? buildGeometryBounds([
+        focusShape,
+        ...walls.map((wall) => [wall.p0, wall.p1]),
+        ...elements.map((element) => element.points),
+      ]) ?? globalBounds
+    : globalBounds;
 
   return {
     bounds: expandBounds(bounds),
@@ -964,11 +1019,18 @@ export type ThreeFurnitureItem = {
 };
 
 // 布局(含用户覆盖)→ 家具体块输入:房间局部坐标叠加 origin_world,AC 机位剔除
-export function toThreeFurnitureItems(layout: StructureLayout): ThreeFurnitureItem[] {
+export function toThreeFurnitureItems(
+  layout: StructureLayout,
+  focusRoomId?: string,
+): ThreeFurnitureItem[] {
   const items: ThreeFurnitureItem[] = [];
 
   for (const room of layout.rooms) {
     if (isAcRoomName(room.room_label)) {
+      continue;
+    }
+    // 聚焦单空间:只渲染该空间的家具(与 2D 同口径)
+    if (focusRoomId && room.room_id !== focusRoomId) {
       continue;
     }
     for (const item of room.items) {

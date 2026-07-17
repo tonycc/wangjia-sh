@@ -22,14 +22,8 @@
 .plan-room {
   position: absolute;
   z-index: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
   overflow: hidden;
   background: #ffffff;
-  color: #2c322d;
-  text-align: center;
   transition: box-shadow 0.16s ease;
 }
 
@@ -37,31 +31,45 @@
   box-shadow: inset 0 0 0 8rpx rgba(231, 157, 63, 0.34);
 }
 
-.room-label {
-  max-width: 100%;
-  padding: 0 10rpx;
+/* 浮动标签层:锚定房间质心,位于家具之上、墙体之下;
+   不再内嵌于房间元素,避免被 clip-path/相邻房间裁剪或被家具遮挡 */
+.room-float-label {
+  position: absolute;
+  z-index: 4;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  color: #2c322d;
+  text-align: center;
+}
+
+.room-float-name {
   font-size: 26rpx;
   font-weight: 700;
   line-height: 1.25;
+  text-shadow:
+    0 0 6rpx rgba(255, 255, 255, 0.95),
+    0 0 12rpx rgba(255, 255, 255, 0.85);
 }
 
-.room-area {
+.room-float-area {
   margin-top: 6rpx;
   color: #6b736c;
   font-size: 22rpx;
   font-weight: 500;
   line-height: 1.2;
+  text-shadow:
+    0 0 6rpx rgba(255, 255, 255, 0.95),
+    0 0 12rpx rgba(255, 255, 255, 0.85);
 }
 
 /* 小空间标签分级:紧凑档只留小字名称,更小的空间不放文字 */
-.room-tag-compact .room-label {
+.room-tag-compact .room-float-name {
   font-size: 20rpx;
   font-weight: 600;
 }
 
-.room-tag-compact .room-area,
-.room-tag-hidden .room-label,
-.room-tag-hidden .room-area {
+.room-tag-compact .room-float-area,
+.room-float-label.room-tag-hidden {
   display: none;
 }
 
@@ -283,20 +291,12 @@
 }
 
 /* ===== 彩平主题(布局预览页):材质地板 + 深灰墙,家具彩图更融合 ===== */
-.theme-decor .plan-room {
+.theme-decor .room-float-label {
   color: #443c32;
 }
 
-.theme-decor .room-area {
+.theme-decor .room-float-area {
   color: #6d6455;
-}
-
-/* 标签白色衬底:压在家具图上仍可读 */
-.theme-decor .room-label,
-.theme-decor .room-area {
-  text-shadow:
-    0 0 6rpx rgba(255, 255, 255, 0.95),
-    0 0 12rpx rgba(255, 255, 255, 0.85);
 }
 
 /* 地板材质:卧室/客餐厅木地板(细木纹条),厨卫瓷砖,阳台防腐木 */

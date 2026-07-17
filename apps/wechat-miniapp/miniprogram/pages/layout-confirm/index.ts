@@ -288,10 +288,6 @@ function toLayoutPreview(
   };
 }
 
-function getStyleName(style: StyleTemplate | null): string {
-  return style?.name ?? "已选风格";
-}
-
 Page({
   data: {
     creating: false,
@@ -301,7 +297,6 @@ Page({
     plan: null as FloorPlanSearchResult | null,
     rooms: [] as LayoutRoom[],
     style: null as StyleTemplate | null,
-    styleName: "已选风格",
     previewStructure: null as ConfirmStructure | null,
     previewFurniture: [] as PlanFurniture[],
     previewScale: 1,
@@ -353,7 +348,6 @@ Page({
       errorMessage: "",
       plan,
       style,
-      styleName: getStyleName(style),
     });
     void this.loadLayout(plan);
   },
@@ -363,10 +357,10 @@ Page({
     if (!plan) {
       return;
     }
-    // 几何布局图与风格无关(求解器不吃风格),换风格只更新风格名,不重载预览
+    // 几何布局图与风格无关(求解器不吃风格),换风格只更新后续渲染用的风格记录,不重载预览
     const style = getSelectedStyleTemplate();
     if (style && style.id !== this.data.style?.id) {
-      this.setData({ style, styleName: getStyleName(style) });
+      this.setData({ style });
     }
   },
 
@@ -396,7 +390,7 @@ Page({
         loading: false,
         previewStructure: this.buildStructureView(),
         // 鸟瞰 3D 结构数据(整屋墙体/门窗,与户型确认页 3D 同源);家具随布局到位再补
-        threeSceneData: toThreeSceneData(snapshots.structure_snapshot),
+        threeSceneData: this.buildThreeSceneData(),
         rooms: preview.rooms,
         structureSnapshotId: snapshots.structure_snapshot.id,
       });
@@ -438,6 +432,14 @@ Page({
       undefined,
       this.data.focusRoomId,
     );
+  },
+
+  // 鸟瞰 3D 场景:聚焦单空间时只渲染该空间(与 2D 聚焦同口径),空 id = 全屋
+  buildThreeSceneData(): ThreeSceneData | null {
+    if (!this.structureSnapshot) {
+      return null;
+    }
+    return toThreeSceneData(this.structureSnapshot, this.data.focusRoomId || undefined);
   },
 
   // 构建常驻编辑态:布局加载即可自由拖动家具(无显式编辑模式)
@@ -549,8 +551,10 @@ Page({
       });
       this.layoutData = updated;
       this.layoutRevision = updated.layout_revision;
-      // 保存后的布局同步给鸟瞰 3D,切到 3D 时家具位置与 2D 一致
-      this.setData({ threeFurniture: toThreeFurnitureItems(updated) });
+      // 保存后的布局同步给鸟瞰 3D,切到 3D 时家具位置与 2D 一致(聚焦时只取该空间)
+      this.setData({
+        threeFurniture: toThreeFurnitureItems(updated, this.data.focusRoomId || undefined),
+      });
       return true;
     } catch (error) {
       this.layoutDirty = true;
@@ -595,8 +599,8 @@ Page({
       this.buildEditState(layout);
       this.setData({
         previewFurniture: this.buildFurnitureView(),
-        // 鸟瞰 3D 家具(整屋,含用户覆盖);与 render-space 同源 toThreeFurnitureItems
-        threeFurniture: toThreeFurnitureItems(layout),
+        // 鸟瞰 3D 家具(含用户覆盖);与 render-space 同源 toThreeFurnitureItems,聚焦时只取该空间
+        threeFurniture: toThreeFurnitureItems(layout, this.data.focusRoomId || undefined),
         previewLoading: false,
       });
     } catch (error) {
@@ -640,13 +644,18 @@ Page({
       return;
     }
 
-    this.setData({ focusRoomId: roomId, previewScale: 1 });
+    this.setData({ focusRoomId: roomId, previewScale: 1, threeScale: 1 });
     this.stageScale = this.structureSnapshot
       ? getSnapshotStageScale(this.structureSnapshot, roomId) ?? 0
       : 0;
     this.setData({
       previewStructure: this.buildStructureView(),
       previewFurniture: this.buildFurnitureView(),
+      // 鸟瞰同步:聚焦单空间只渲染该空间(与 2D 同口径),空 id 回全屋
+      threeSceneData: this.buildThreeSceneData(),
+      threeFurniture: this.layoutData
+        ? toThreeFurnitureItems(this.layoutData, roomId || undefined)
+        : [],
     });
   },
 

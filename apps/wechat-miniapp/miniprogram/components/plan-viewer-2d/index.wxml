@@ -13,10 +13,7 @@
     style="{{item.planStyleText}}"
     data-room-id="{{item.id}}"
     bindtap="handleSelectRoom"
-  >
-    <view class="room-label">{{item.name}}</view>
-    <view class="room-area">{{item.areaText}}</view>
-  </view>
+  ></view>
   <view
     wx:for="{{furniture}}"
     wx:key="id"
@@ -37,6 +34,15 @@
       binderror="handleFurnitureIconError"
     ></image>
     <view wx:else class="plan-furniture-block"><text>{{item.name}}</text></view>
+  </view>
+  <view
+    wx:for="{{rooms}}"
+    wx:key="id"
+    class="room-float-label {{item.labelClass}}"
+    style="{{item.labelStyleText}}"
+  >
+    <view class="room-float-name">{{item.name}}</view>
+    <view class="room-float-area">{{item.areaText}}</view>
   </view>
   <view
     wx:for="{{structureElements}}"

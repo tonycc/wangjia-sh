@@ -108,7 +108,6 @@ const requiredPageSnippets = {
   ],
   "miniprogram/pages/layout-confirm/index.wxml": [
     "户型布局图",
-    "已根据户型结构生成布局预览",
     "布局",
     "空间",
     "全屋",

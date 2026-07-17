@@ -4,16 +4,7 @@
   </view>
 
   <view wx:else class="layout-canvas">
-    <view class="layout-tip">
-      <view class="tip-icon"></view>
-      <view class="tip-copy">
-        <view>已根据户型结构生成布局预览</view>
-        <view class="tip-sub">{{viewMode === '3d' ? '拖动可旋转全屋,捏合缩放' : '拖动家具可调整布局,松手自动保存'}}</view>
-        <view class="style-pill">已选 {{styleName}}</view>
-      </view>
-    </view>
-
-    <!-- 2D 布局图 / 鸟瞰 3D 切换(整屋娃娃屋);view chip 不用原生 button -->
+    <!-- 2D 布局图 / 鸟瞰 3D 切换(整屋娃娃屋);view chip 不用原生 button;左上角与户型确认页一致 -->
     <view
       wx:if="{{previewStructure && !loading && !previewLoading && !previewError}}"
       class="mode-switch"
@@ -53,7 +44,8 @@
           bind:furnituredrag="handleFurnitureDrag"
         />
       </view>
-      <!-- 鸟瞰:整屋 3D 娃娃屋(木地板+真实家具模型),拖拽旋转 + 捏合缩放,浏览态 -->
+      <!-- 鸟瞰:整屋 3D 娃娃屋(木地板+真实家具模型),拖拽旋转 + 捏合缩放,浏览态;
+           聚焦空间时只渲染该空间(与平面视角同口径) -->
       <view class="three-stage-wrap" hidden="{{viewMode !== '3d'}}">
         <structure-viewer-3d
           active="{{viewMode === '3d'}}"

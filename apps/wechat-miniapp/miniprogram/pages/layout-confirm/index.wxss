@@ -20,68 +20,6 @@
   padding: 32rpx 28rpx;
 }
 
-/* 左上角紧凑提示卡:不占画布高度 */
-.layout-tip {
-  position: absolute;
-  z-index: 5;
-  top: 24rpx;
-  left: 24rpx;
-  display: flex;
-  align-items: center;
-  gap: 12rpx;
-  max-width: 480rpx;
-  padding: 12rpx 18rpx;
-  background: rgba(255, 255, 255, 0.94);
-  border-radius: 20rpx;
-  box-shadow: 0 8rpx 22rpx rgba(34, 44, 38, 0.08);
-  color: #3c433e;
-  font-size: 22rpx;
-  font-weight: 700;
-  line-height: 1.35;
-}
-
-.tip-icon {
-  flex: 0 0 34rpx;
-  width: 34rpx;
-  height: 34rpx;
-  background: #2e3030;
-  border-radius: 50%;
-}
-
-.tip-icon::after {
-  content: "";
-  display: block;
-  width: 10rpx;
-  height: 10rpx;
-  margin: 12rpx auto 0;
-  background: #ffffff;
-  border-radius: 50%;
-}
-
-.tip-copy {
-  min-width: 0;
-}
-
-.tip-sub {
-  margin-top: 2rpx;
-  color: #7c8278;
-  font-size: 20rpx;
-  font-weight: 600;
-}
-
-.style-pill {
-  display: inline-flex;
-  align-items: center;
-  width: fit-content;
-  margin-top: 6rpx;
-  padding: 4rpx 12rpx;
-  border-radius: 999rpx;
-  background: rgba(15, 92, 69, 0.08);
-  color: #0f5c45;
-  font-size: 21rpx;
-  font-weight: 800;
-}
-
 .loading-panel {
   position: absolute;
   z-index: 8;
@@ -528,16 +466,14 @@
   position: relative;
   width: 100%;
   overflow: hidden;
-  /* 抵消组件 stage 自带的顶部留白,让画面占满提示卡与工具栏之间 */
-  margin-top: -52rpx;
 }
 
-/* 平面 / 鸟瞰 切换器:右上角,避开左上角提示卡 */
+/* 平面 / 鸟瞰 切换器:左上角,与户型确认页一致 */
 .mode-switch {
   position: absolute;
   z-index: 6;
-  top: 24rpx;
-  right: 24rpx;
+  top: 32rpx;
+  left: 28rpx;
   display: flex;
   padding: 6rpx;
   background: rgba(255, 255, 255, 0.94);
@@ -562,10 +498,12 @@
   color: #151a17;
 }
 
-/* 鸟瞰 3D 展示区:提示卡/切换器与底部工具栏之间铺满 */
+/* 鸟瞰 3D 展示区:必须为确定高度——WeChat 引擎中组件链的 height:100%
+   对 flex 计算高度解析为 0(实测 w=406 h=0),flex 高度下画布永远建不出来。
+   100vh-340rpx 恰好填满画布 padding(316rpx)与底部工具栏之间的区域 */
 .three-stage-wrap {
   width: 100%;
-  height: calc(100vh - 600rpx);
+  height: calc(100vh - 340rpx);
   min-height: 720rpx;
   margin: 24rpx auto 0;
 }
