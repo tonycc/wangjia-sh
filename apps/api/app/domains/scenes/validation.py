@@ -1,0 +1,383 @@
+"""SceneSpecV1 领域校验（SCENE-001）。"""
+
+from __future__ import annotations
+
+import math
+from typing import Any
+
+from pydantic import BaseModel
+
+from app.domains.scenes.canonical import (
+    CanonicalError,
+    content_hash,
+    round_half_away_from_zero,
+)
+from app.domains.scenes.schemas import (
+    CANONICAL_RULES_VERSION,
+    COORD_CONSISTENCY_EPS_MM,
+    HASH_ALGORITHM,
+    MAX_FOV_HORIZONTAL_DEG,
+    MIN_CAMERA_UP_NORM,
+    MIN_CAMERA_UP_VIEW_SIN,
+    MIN_FOV_HORIZONTAL_DEG,
+    REQUIRED_RULE_VERSIONS,
+    SCHEMA_VERSION,
+    AssumedValue,
+    SceneSpecV1,
+    ValueSource,
+)
+
+
+class SceneSpecValidationError(ValueError):
+    def __init__(self, code: str, message: str) -> None:
+        self.code = code
+        super().__init__(f"{code}: {message}")
+
+
+def _finite(name: str, value: float) -> None:
+    if not math.isfinite(value):
+        raise SceneSpecValidationError("non_finite_coordinate", f"{name}={value!r}")
+
+
+def _positive(name: str, value: float) -> None:
+    if not math.isfinite(value) or value <= 0:
+        raise SceneSpecValidationError("non_positive_dimension", f"{name}={value!r}")
+
+
+def _non_negative(name: str, value: float) -> None:
+    if not math.isfinite(value) or value < 0:
+        raise SceneSpecValidationError("negative_dimension", f"{name}={value!r}")
+
+
+def _unique_ids(kind: str, ids: list[str]) -> None:
+    if len(ids) != len(set(ids)):
+        raise SceneSpecValidationError(
+            f"duplicate_{kind}_id",
+            f"structure.{kind} ids not unique",
+        )
+
+
+def _validate_assumed(name: str, assumed: AssumedValue) -> None:
+    try:
+        source = ValueSource(assumed.source)
+    except ValueError as exc:
+        raise SceneSpecValidationError(
+            "invalid_source", f"{name}.source={assumed.source!r}"
+        ) from exc
+    _ = source
+    if not assumed.rule_version:
+        raise SceneSpecValidationError("missing_rule_version", f"{name}.rule_version empty")
+    if not (0.0 <= float(assumed.confidence) <= 1.0):
+        raise SceneSpecValidationError(
+            "invalid_confidence", f"{name}.confidence={assumed.confidence!r}"
+        )
+
+
+def _walk_assumed(obj: Any, path: str = "") -> None:
+    if isinstance(obj, AssumedValue):
+        _validate_assumed(path or "value", obj)
+        return
+    if isinstance(obj, list):
+        for index, item in enumerate(obj):
+            _walk_assumed(item, f"{path}[{index}]")
+        return
+    if isinstance(obj, dict):
+        for key, item in obj.items():
+            _walk_assumed(item, f"{path}.{key}" if path else str(key))
+        return
+    if isinstance(obj, BaseModel):
+        for field_name in type(obj).model_fields:
+            _walk_assumed(
+                getattr(obj, field_name),
+                f"{path}.{field_name}" if path else field_name,
+            )
+
+
+def _approx_eq(left: float, right: float, *, eps: float = COORD_CONSISTENCY_EPS_MM) -> bool:
+    # 先按 canonical 精度量化，避免 binary float 加法噪声假阳性
+    left_q = round_half_away_from_zero(float(left))
+    right_q = round_half_away_from_zero(float(right))
+    return abs(left_q - right_q) <= eps
+
+
+def validate_scene_spec(spec: SceneSpecV1) -> None:
+    """校验结构 ID、有限坐标、正尺寸、布局 hash、家具稳定 ID、相机、来源与 content_hash。"""
+    if spec.metadata.schema_version != SCHEMA_VERSION:
+        raise SceneSpecValidationError(
+            "unsupported_schema_version",
+            f"schema_version={spec.metadata.schema_version!r}",
+        )
+    if spec.metadata.canonical_rules_version != CANONICAL_RULES_VERSION:
+        raise SceneSpecValidationError(
+            "unsupported_canonical_rules_version",
+            (
+                f"canonical_rules_version={spec.metadata.canonical_rules_version!r} "
+                f"!= {CANONICAL_RULES_VERSION!r}"
+            ),
+        )
+    if spec.metadata.hash_algorithm != HASH_ALGORITHM:
+        raise SceneSpecValidationError(
+            "unsupported_hash_algorithm",
+            f"hash_algorithm={spec.metadata.hash_algorithm!r}",
+        )
+    if dict(spec.metadata.rule_versions) != REQUIRED_RULE_VERSIONS:
+        raise SceneSpecValidationError(
+            "invalid_rule_versions",
+            (
+                f"rule_versions={dict(spec.metadata.rule_versions)!r} "
+                f"!= required={REQUIRED_RULE_VERSIONS!r}"
+            ),
+        )
+    if not spec.metadata.structure_snapshot_id:
+        raise SceneSpecValidationError("missing_structure_snapshot_id", "empty id")
+    if not spec.metadata.structure_hash:
+        raise SceneSpecValidationError("missing_structure_hash", "empty hash")
+
+    if spec.design.layout_structure_hash != spec.metadata.structure_hash:
+        raise SceneSpecValidationError(
+            "layout_structure_hash_mismatch",
+            (
+                f"design.layout_structure_hash={spec.design.layout_structure_hash!r} "
+                f"!= metadata.structure_hash={spec.metadata.structure_hash!r}"
+            ),
+        )
+    if spec.metadata.layout_revision != spec.design.layout_revision:
+        raise SceneSpecValidationError(
+            "layout_revision_mismatch",
+            (
+                f"metadata.layout_revision={spec.metadata.layout_revision!r} "
+                f"!= design.layout_revision={spec.design.layout_revision!r}"
+            ),
+        )
+
+    _unique_ids("room", [room.id for room in spec.structure.rooms])
+    _unique_ids("wall", [wall.id for wall in spec.structure.walls])
+    _unique_ids("opening", [opening.id for opening in spec.structure.openings])
+    _unique_ids(
+        "structural_element",
+        [element.id for element in spec.structure.structural_elements],
+    )
+
+    targets = [room for room in spec.structure.rooms if room.is_target]
+    if len(targets) != 1:
+        raise SceneSpecValidationError(
+            "invalid_target_room",
+            f"expected exactly one target room, got {len(targets)}",
+        )
+
+    for room in spec.structure.rooms:
+        if len(room.polygon) < 3:
+            raise SceneSpecValidationError(
+                "invalid_room_polygon", f"room {room.id!r} polygon needs >=3 points"
+            )
+        for index, point in enumerate(room.polygon):
+            _finite(f"rooms[{room.id}].polygon[{index}].x", point.x)
+            _finite(f"rooms[{room.id}].polygon[{index}].y", point.y)
+
+    ceiling_mm = float(spec.structure.ceiling_height_mm.value)
+    wall_height_mm = float(spec.structure.wall_height_mm.value)
+    _positive("structure.ceiling_height_mm", ceiling_mm)
+    _positive("structure.wall_height_mm", wall_height_mm)
+    if wall_height_mm > ceiling_mm + COORD_CONSISTENCY_EPS_MM:
+        raise SceneSpecValidationError(
+            "wall_taller_than_ceiling",
+            f"wall_height_mm={wall_height_mm} > ceiling_height_mm={ceiling_mm}",
+        )
+    # assumptions 与 structure 竖向权威值须一致
+    if not _approx_eq(float(spec.assumptions.ceiling_height_mm.value), ceiling_mm):
+        raise SceneSpecValidationError(
+            "ceiling_height_mismatch",
+            "assumptions.ceiling_height_mm != structure.ceiling_height_mm",
+        )
+    if not _approx_eq(float(spec.assumptions.wall_height_mm.value), wall_height_mm):
+        raise SceneSpecValidationError(
+            "wall_height_mismatch",
+            "assumptions.wall_height_mm != structure.wall_height_mm",
+        )
+
+    for wall in spec.structure.walls:
+        if len(wall.points) < 2:
+            raise SceneSpecValidationError(
+                "invalid_wall", f"wall {wall.id!r} needs >=2 points"
+            )
+        for index, point in enumerate(wall.points):
+            _finite(f"walls[{wall.id}].points[{index}].x", point.x)
+            _finite(f"walls[{wall.id}].points[{index}].y", point.y)
+        if wall.thickness_mm is not None:
+            _positive(f"walls[{wall.id}].thickness_mm", float(wall.thickness_mm.value))
+
+    for opening in spec.structure.openings:
+        if len(opening.points) < 2:
+            raise SceneSpecValidationError(
+                "invalid_opening", f"opening {opening.id!r} needs >=2 points"
+            )
+        for index, point in enumerate(opening.points):
+            _finite(f"openings[{opening.id}].points[{index}].x", point.x)
+            _finite(f"openings[{opening.id}].points[{index}].y", point.y)
+        sill = float(opening.vertical_range.sill_mm.value)
+        head = float(opening.vertical_range.head_mm.value)
+        _non_negative(f"openings[{opening.id}].sill_mm", sill)
+        _positive(f"openings[{opening.id}].head_mm", head)
+        if sill >= head:
+            raise SceneSpecValidationError(
+                "invalid_opening_vertical_range",
+                f"opening {opening.id!r} sill_mm={sill} >= head_mm={head}",
+            )
+        # 开口上沿不得超出墙高（墙高可低于吊顶，例如吊顶 2800、墙高 2000）
+        if head > wall_height_mm + COORD_CONSISTENCY_EPS_MM:
+            raise SceneSpecValidationError(
+                "opening_above_wall",
+                (
+                    f"opening {opening.id!r} head_mm={head} "
+                    f"> wall_height_mm={wall_height_mm}"
+                ),
+            )
+        if head > ceiling_mm + COORD_CONSISTENCY_EPS_MM:
+            raise SceneSpecValidationError(
+                "opening_above_ceiling",
+                f"opening {opening.id!r} head_mm={head} > ceiling_height_mm={ceiling_mm}",
+            )
+
+    for element in spec.structure.structural_elements:
+        if len(element.polygon) < 3:
+            raise SceneSpecValidationError(
+                "invalid_structural_element",
+                f"structural_element {element.id!r} polygon needs >=3 points",
+            )
+        for index, point in enumerate(element.polygon):
+            _finite(f"structural_elements[{element.id}].polygon[{index}].x", point.x)
+            _finite(f"structural_elements[{element.id}].polygon[{index}].y", point.y)
+
+    slot_ids = [item.slot_id for item in spec.design.furniture_instances]
+    if len(slot_ids) != len(set(slot_ids)):
+        raise SceneSpecValidationError(
+            "duplicate_slot_id", "furniture_instances slot_id not unique"
+        )
+    origin_x = spec.design.layout_origin_world_x_mm
+    origin_y = spec.design.layout_origin_world_y_mm
+    for item in spec.design.furniture_instances:
+        if not item.slot_id:
+            raise SceneSpecValidationError("missing_slot_id", "empty slot_id")
+        _finite(f"furniture[{item.slot_id}].x_mm", item.x_mm)
+        _finite(f"furniture[{item.slot_id}].y_mm", item.y_mm)
+        _finite(f"furniture[{item.slot_id}].world_x_mm", item.world_x_mm)
+        _finite(f"furniture[{item.slot_id}].world_z_mm", item.world_z_mm)
+        _finite(f"furniture[{item.slot_id}].orientation_deg", item.orientation_deg)
+        _positive(f"furniture[{item.slot_id}].width_mm", item.width_mm)
+        _positive(f"furniture[{item.slot_id}].depth_mm", item.depth_mm)
+        _positive(f"furniture[{item.slot_id}].height_mm", item.height_mm)
+        expected_world_x = origin_x + item.x_mm
+        expected_world_z = origin_y + item.y_mm
+        if not _approx_eq(item.world_x_mm, expected_world_x) or not _approx_eq(
+            item.world_z_mm, expected_world_z
+        ):
+            raise SceneSpecValidationError(
+                "furniture_world_local_mismatch",
+                (
+                    f"furniture[{item.slot_id}] world=({item.world_x_mm}, {item.world_z_mm}) "
+                    f"!= local+origin=({expected_world_x}, {expected_world_z})"
+                ),
+            )
+
+    camera = spec.presentation.camera
+    for axis in ("x", "y", "z"):
+        _finite(f"camera.eye_mm.{axis}", getattr(camera.eye_mm, axis))
+        _finite(f"camera.target_mm.{axis}", getattr(camera.target_mm, axis))
+    _finite("camera.plan_eye.x", camera.plan_eye.x)
+    _finite("camera.plan_eye.y", camera.plan_eye.y)
+    _finite("camera.plan_target.x", camera.plan_target.x)
+    _finite("camera.plan_target.y", camera.plan_target.y)
+    # plan (x,y) ↔ world (x,z)；高度不在平面字段中
+    if (
+        not _approx_eq(camera.plan_eye.x, camera.eye_mm.x)
+        or not _approx_eq(camera.plan_eye.y, camera.eye_mm.z)
+        or not _approx_eq(camera.plan_target.x, camera.target_mm.x)
+        or not _approx_eq(camera.plan_target.y, camera.target_mm.z)
+    ):
+        raise SceneSpecValidationError(
+            "camera_plan_world_mismatch",
+            (
+                f"plan_eye={camera.plan_eye!r} eye_mm={camera.eye_mm!r} "
+                f"plan_target={camera.plan_target!r} target_mm={camera.target_mm!r}"
+            ),
+        )
+    # 视线 = target - eye（与 look-at 一致）
+    vx = camera.target_mm.x - camera.eye_mm.x
+    vy = camera.target_mm.y - camera.eye_mm.y
+    vz = camera.target_mm.z - camera.eye_mm.z
+    view_norm = math.hypot(vx, vy, vz)
+    if view_norm < 1e-3:
+        raise SceneSpecValidationError("invalid_camera", "eye and target coincide")
+
+    up_norm = math.hypot(camera.up.x, camera.up.y, camera.up.z)
+    if up_norm < MIN_CAMERA_UP_NORM:
+        raise SceneSpecValidationError(
+            "invalid_camera_up",
+            f"camera.up is zero/near-zero: {camera.up!r}",
+        )
+    # |v×u| = |v||u||sinθ|；sinθ≈0 时 right 轴退化
+    cross_x = vy * camera.up.z - vz * camera.up.y
+    cross_y = vz * camera.up.x - vx * camera.up.z
+    cross_z = vx * camera.up.y - vy * camera.up.x
+    sin_theta = math.hypot(cross_x, cross_y, cross_z) / (view_norm * up_norm)
+    if sin_theta < MIN_CAMERA_UP_VIEW_SIN:
+        raise SceneSpecValidationError(
+            "camera_up_parallel_to_view",
+            (
+                f"camera.up parallel to view direction: up={camera.up!r} "
+                f"view=({vx}, {vy}, {vz}) sinθ={sin_theta}"
+            ),
+        )
+
+    if not _approx_eq(float(camera.eye_height_mm.value), camera.eye_mm.y):
+        raise SceneSpecValidationError(
+            "camera_eye_height_mismatch",
+            (
+                f"eye_height_mm={camera.eye_height_mm.value!r} "
+                f"!= eye_mm.y={camera.eye_mm.y!r}"
+            ),
+        )
+    if not _approx_eq(float(camera.target_height_mm.value), camera.target_mm.y):
+        raise SceneSpecValidationError(
+            "camera_target_height_mismatch",
+            (
+                f"target_height_mm={camera.target_height_mm.value!r} "
+                f"!= target_mm.y={camera.target_mm.y!r}"
+            ),
+        )
+
+    fov = float(camera.fov_horizontal_deg.value)
+    if not (MIN_FOV_HORIZONTAL_DEG < fov < MAX_FOV_HORIZONTAL_DEG):
+        raise SceneSpecValidationError(
+            "invalid_fov",
+            (
+                f"fov_horizontal_deg={fov} not in "
+                f"({MIN_FOV_HORIZONTAL_DEG}, {MAX_FOV_HORIZONTAL_DEG})"
+            ),
+        )
+    _positive("near_mm", float(camera.near_mm.value))
+    _positive("far_mm", float(camera.far_mm.value))
+    if float(camera.near_mm.value) >= float(camera.far_mm.value):
+        raise SceneSpecValidationError(
+            "invalid_camera_clip",
+            f"near={camera.near_mm.value} >= far={camera.far_mm.value}",
+        )
+    _positive("output.width", float(spec.presentation.output_size.width))
+    _positive("output.height", float(spec.presentation.output_size.height))
+
+    # 完整遍历所有 AssumedValue（含相机、墙厚、开口竖向范围等）
+    _walk_assumed(spec)
+
+    if spec.metadata.content_hash is not None:
+        try:
+            expected = content_hash(spec)
+        except CanonicalError as exc:
+            raise SceneSpecValidationError("canonical_failed", str(exc)) from exc
+        if spec.metadata.content_hash != expected:
+            raise SceneSpecValidationError(
+                "content_hash_mismatch",
+                (
+                    f"metadata.content_hash={spec.metadata.content_hash!r} "
+                    f"!= expected={expected!r}"
+                ),
+            )

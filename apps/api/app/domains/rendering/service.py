@@ -35,6 +35,7 @@ from app.domains.rendering.structure_validation import (
     structure_snapshot_source,
     validate_spatial_model,
 )
+from app.domains.scenes.freezing import freeze_job_scenes
 from app.domains.styles.schemas import StyleTemplate
 from app.domains.styles.seed import seed_default_style_templates
 
@@ -205,22 +206,26 @@ class RenderJobService:
         if selected_room_ids is not None and not scene_rooms:
             raise NoRenderableRoomsError(sorted(selected_room_ids))
 
-        job = db_models.RenderJob(
-            id=str(uuid4()),
-            tenant_id=tenant_id,
-            user_id=user_id,
-            floor_plan_snapshot_id=floorplan_snapshot.id,
-            structure_snapshot_id=structure_snapshot.id,
-            style_template_id=style_template.id,
-            idempotency_key=idempotency_key,
-            status=self._creation_ready_status().value,
-        )
-        self.db_session.add(job)
-        self.db_session.flush()
+        # 创建事务由本方法负责：job/scenes/冻结/配额/outbox 任一失败都显式回滚，
+        # 避免调用方捕获异常后继续 commit 写出残缺任务。
+        outbox_event = None
+        try:
+            job = db_models.RenderJob(
+                id=str(uuid4()),
+                tenant_id=tenant_id,
+                user_id=user_id,
+                floor_plan_snapshot_id=floorplan_snapshot.id,
+                structure_snapshot_id=structure_snapshot.id,
+                style_template_id=style_template.id,
+                idempotency_key=idempotency_key,
+                status=self._creation_ready_status().value,
+            )
+            self.db_session.add(job)
+            self.db_session.flush()
 
-        for structure_room_id, room_type in scene_rooms:
-            self.db_session.add(
-                db_models.RenderScene(
+            scenes: list[db_models.RenderScene] = []
+            for structure_room_id, room_type in scene_rooms:
+                scene = db_models.RenderScene(
                     id=str(uuid4()),
                     render_job_id=job.id,
                     room_type=room_type,
@@ -228,21 +233,31 @@ class RenderJobService:
                     camera_params=room_cameras.get(structure_room_id or ""),
                     status=RenderSceneStatus.PENDING.value,
                 )
+                self.db_session.add(scene)
+                scenes.append(scene)
+            self.db_session.flush()
+
+            # SCENE-002:逐场景冻结 SceneSpecSnapshot（扣配额/outbox 之前）
+            freeze_job_scenes(
+                self.db_session,
+                job=job,
+                structure_snapshot=structure_snapshot,
+                style_template=style_template,
+                scenes=scenes,
             )
 
-        self.quota_service.deduct_for_render_job(
-            user_id=user_id, render_job_id=job.id, commit=False
-        )
+            self.quota_service.deduct_for_render_job(
+                user_id=user_id, render_job_id=job.id, commit=False
+            )
 
-        outbox = OutboxService(self.db_session)
-        outbox_event = outbox.write_event(
-            tenant_id=tenant_id,
-            event_type="render.job.enqueue",
-            aggregate_id=job.id,
-            payload={"job_id": job.id},
-        )
+            outbox = OutboxService(self.db_session)
+            outbox_event = outbox.write_event(
+                tenant_id=tenant_id,
+                event_type="render.job.enqueue",
+                aggregate_id=job.id,
+                payload={"job_id": job.id},
+            )
 
-        try:
             self.db_session.commit()
         except IntegrityError:
             self.db_session.rollback()
@@ -251,9 +266,13 @@ class RenderJobService:
                 if existing_job is not None:
                     return self.get_render_job(user_id=user_id, job_id=existing_job.id)
             raise
+        except Exception:
+            self.db_session.rollback()
+            raise
 
         try:
             self.queue.enqueue_render_job(job.id)
+            assert outbox_event is not None
             outbox_event.status = "published"
             outbox_event.published_at = datetime.now(UTC)
             self.db_session.commit()

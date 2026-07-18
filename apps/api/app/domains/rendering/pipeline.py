@@ -29,6 +29,7 @@ from app.domains.rendering.perspective import (
     FurnitureSpot,
     VisibleOpening,
     furniture_screen_spots,
+    parse_camera_params,
     render_room_wireframe,
     visible_openings,
 )
@@ -69,27 +70,8 @@ ASSET_EXTENSIONS_BY_MIME_TYPE = {
 
 
 def _scene_camera_xy(scene: "db_models.RenderScene") -> CameraXY | None:
-    """scene.camera_params(小程序选定机位)→ ((eye),(target));缺省/格式非法 → None。
-
-    几何合法性(在房内/不重合)不在此判——camera_for_room 统一校验并回退启发式。
-    """
-    params = scene.camera_params
-    if not isinstance(params, dict):
-        return None
-    eye = params.get("eye")
-    target = params.get("target")
-    if not (
-        isinstance(eye, (list, tuple)) and len(eye) == 2
-        and isinstance(target, (list, tuple)) and len(target) == 2
-    ):
-        return None
-    try:
-        return (
-            (float(eye[0]), float(eye[1])),
-            (float(target[0]), float(target[1])),
-        )
-    except (TypeError, ValueError):
-        return None
+    """scene.camera_params → CameraXY；与 SceneSpec 冻结共用 parse_camera_params。"""
+    return parse_camera_params(scene.camera_params)
 
 
 class RenderPipeline:

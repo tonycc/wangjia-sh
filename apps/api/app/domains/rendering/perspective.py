@@ -27,6 +27,30 @@ logger = logging.getLogger(__name__)
 CameraXY = tuple[tuple[float, float], tuple[float, float]]
 _MIN_OVERRIDE_SEPARATION_MM = 300.0  # eye/target 过近则 forward 退化
 
+
+def parse_camera_params(params: object) -> CameraXY | None:
+    """camera_params JSON → ((eye),(target));缺省/格式非法 → None。
+
+    几何合法性(在房内/不重合)不在此判——camera_for_room / SceneSpec Builder 统一校验并回退。
+    SCENE-002 冻结与 RenderPipeline 必须共用本函数，避免双解释。
+    """
+    if not isinstance(params, dict):
+        return None
+    eye = params.get("eye")
+    target = params.get("target")
+    if not (
+        isinstance(eye, (list, tuple)) and len(eye) == 2
+        and isinstance(target, (list, tuple)) and len(target) == 2
+    ):
+        return None
+    try:
+        return (
+            (float(eye[0]), float(eye[1])),
+            (float(target[0]), float(target[1])),
+        )
+    except (TypeError, ValueError):
+        return None
+
 # 自适应水平 FOV:相机离注视点越近(小房间退不开)FOV 越广,补偿"框不住全景";
 # 大房间保持 base_fov(60°≈30mm 人眼自然)。前后端同款(前端 camera-presets 复制)。
 _FOV_NEAR_DEG = 86.0  # 近距离(小房间)放宽到的广角

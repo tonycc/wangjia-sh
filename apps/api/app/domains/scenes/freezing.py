@@ -1,0 +1,155 @@
+"""按 RenderScene 冻结 SceneSpecSnapshot（SCENE-002）。
+
+在 create_render_job 事务内、扣配额/写 outbox 之前调用。不改正式 RenderPipeline 消费路径。
+"""
+
+from __future__ import annotations
+
+from sqlalchemy.orm import Session
+
+from app.db import models as db_models
+from app.domains.rendering.control_maps import SpatialModelBuilder
+from app.domains.rendering.furniture_layout import (
+    kitchen_hint_from_rooms,
+    layout_structure_hash,
+    rebuild_fixed_items,
+    solve_room_layout,
+)
+from app.domains.rendering.perspective import parse_camera_params
+from app.domains.rendering.structure_validation import structure_snapshot_source
+from app.domains.scenes.builder import SceneSpecBuildInput, build_scene_spec
+from app.domains.scenes.service import SceneSpecSnapshotService
+from app.domains.scenes.validation import SceneSpecValidationError
+
+# 可归因于请求/选房输入的冻结错误 → HTTP 422；其余（含 scene_spec_build_failed）→ 500
+CLIENT_SCENE_SPEC_FREEZE_CODES = frozenset(
+    {
+        "missing_structure_room_id",
+        "target_room_missing",
+    }
+)
+
+
+class SceneSpecFreezeError(Exception):
+    def __init__(self, code: str, message: str) -> None:
+        self.code = code
+        super().__init__(f"{code}: {message}")
+
+    @property
+    def is_client_error(self) -> bool:
+        return self.code in CLIENT_SCENE_SPEC_FREEZE_CODES
+
+
+def _load_override_fixed_items(
+    db_session: Session,
+    *,
+    tenant_id: str,
+    user_id: str,
+    structure_snapshot: db_models.StructureSnapshot,
+    structure_hash: str,
+) -> tuple[dict[str, list], int]:
+    """返回 (fixed_by_room, layout_revision)。hash 不匹配则忽略覆盖。"""
+    override = (
+        db_session.query(db_models.FurnitureLayoutOverride)
+        .filter_by(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            structure_snapshot_id=structure_snapshot.id,
+        )
+        .one_or_none()
+    )
+    if override is None:
+        return {}, 0
+    if override.structure_hash != structure_hash:
+        return {}, 0
+    return rebuild_fixed_items(override.overrides), int(override.layout_revision)
+
+
+def freeze_job_scenes(
+    db_session: Session,
+    *,
+    job: db_models.RenderJob,
+    structure_snapshot: db_models.StructureSnapshot,
+    style_template: db_models.StyleTemplate,
+    scenes: list[db_models.RenderScene],
+) -> None:
+    """为每个 RenderScene 构建并绑定不可变 SceneSpecSnapshot。
+
+    失败抛 SceneSpecFreezeError / SceneSpecValidationError，由调用方保证事务回滚。
+    """
+    if not scenes:
+        raise SceneSpecFreezeError("no_scenes", f"job {job.id} has no scenes to freeze")
+
+    source = structure_snapshot_source(structure_snapshot)
+    spatial_model = SpatialModelBuilder().build(source)
+    structure_hash = layout_structure_hash(source)
+    fixed_by_room, layout_revision = _load_override_fixed_items(
+        db_session,
+        tenant_id=job.tenant_id,
+        user_id=job.user_id,
+        structure_snapshot=structure_snapshot,
+        structure_hash=structure_hash,
+    )
+    kitchen_hint = kitchen_hint_from_rooms(spatial_model.rooms)
+    snapshot_service = SceneSpecSnapshotService(db_session)
+
+    for scene in scenes:
+        if not scene.structure_room_id:
+            raise SceneSpecFreezeError(
+                "missing_structure_room_id",
+                f"scene {scene.id} missing structure_room_id",
+            )
+        # 冻结路径单独精确匹配 ID，不用 select_target_room 的类型/名称/单房回退
+        # （避免新建快照绑到错误房间；worker 主链仍保留原回退语义）
+        target_room = next(
+            (room for room in spatial_model.rooms if room.id == scene.structure_room_id),
+            None,
+        )
+        if target_room is None:
+            raise SceneSpecFreezeError(
+                "target_room_missing",
+                f"scene {scene.id} room {scene.structure_room_id!r} not in SpatialModel",
+            )
+        fixed_items = fixed_by_room.get(target_room.id) or []
+        try:
+            layout = solve_room_layout(
+                target_room,
+                structure_hash=structure_hash,
+                room_label=scene.room_type or target_room.name or target_room.room_type,
+                layout_revision=layout_revision,
+                openings=spatial_model.openings,
+                fixed_items=fixed_items or None,
+                kitchen_hint=kitchen_hint,
+            )
+            # 布局接口可能保留已退出 catalog 的旧 slot；求解器会丢弃它们。
+            # 冻结时只把实际仍出现在布局中的覆盖槽位标为 user_override。
+            known_slots = {item.slot_id for item in layout.items}
+            user_override_slot_ids = frozenset(
+                item.slot_id for item in fixed_items if item.slot_id in known_slots
+            )
+            spec = build_scene_spec(
+                SceneSpecBuildInput(
+                    structure_snapshot_id=structure_snapshot.id,
+                    structure_hash=structure_hash,
+                    spatial_model=spatial_model,
+                    target_room_id=target_room.id,
+                    furniture_layout=layout,
+                    style_template_id=style_template.id,
+                    style_template_code=style_template.code,
+                    style_prompt_config=style_template.prompt_config,
+                    camera_xy=parse_camera_params(scene.camera_params),
+                    user_override_slot_ids=user_override_slot_ids,
+                )
+            )
+        except SceneSpecValidationError as exc:
+            raise SceneSpecFreezeError(exc.code, str(exc)) from exc
+        except Exception as exc:  # noqa: BLE001 — 冻结失败必须整单回滚
+            raise SceneSpecFreezeError(
+                "scene_spec_build_failed",
+                f"scene {scene.id}: {exc}",
+            ) from exc
+
+        row = snapshot_service.create(tenant_id=job.tenant_id, spec=spec)
+        scene.scene_spec_snapshot_id = row.id
+
+    db_session.flush()

@@ -1,0 +1,402 @@
+"""SceneSpec 冻结装配与 create_render_job 绑定集成。"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import create_engine, func, select
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.core.tenancy import DEFAULT_TENANT_ID
+from app.db import models as db_models
+from app.db.base import Base
+from app.domains.rendering.schemas import CreateRenderJobRequest, RoomCameraOverride
+from app.domains.scenes.schemas import ValueSource
+from app.domains.scenes.service import SceneSpecSnapshotService
+from app.domains.styles.seed import seed_default_style_templates
+from tests.domains.test_render_job_creation import build_service, create_request
+from tests.helpers.ai_models import seed_default_ai_model
+
+
+@pytest.fixture
+def db_session() -> Session:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    session = sessionmaker(bind=engine, autoflush=False, autocommit=False)()
+    try:
+        yield session
+    finally:
+        session.close()
+
+
+@pytest.fixture
+def user(db_session: Session) -> db_models.User:
+    user = db_models.User(id="user-001", openid="mock-openid-001")
+    db_session.add(user)
+    db_session.commit()
+    return user
+
+
+@pytest.fixture(autouse=True)
+def default_ai_model(db_session: Session) -> None:
+    seed_default_ai_model(db_session)
+
+
+def _orm_scenes(db_session: Session, job_id: str) -> list[db_models.RenderScene]:
+    return list(
+        db_session.scalars(
+            select(db_models.RenderScene).where(
+                db_models.RenderScene.render_job_id == job_id
+            )
+        )
+    )
+
+
+def test_create_job_binds_snapshot_per_scene(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service, _queue = build_service(db_session)
+    job = service.create_render_job(
+        user.id, create_request(), tenant_id=DEFAULT_TENANT_ID,
+    )
+    scenes = _orm_scenes(db_session, job.id)
+    assert scenes
+    snap_ids = {scene.scene_spec_snapshot_id for scene in scenes}
+    assert None not in snap_ids
+    assert len(snap_ids) == len(scenes)
+
+    loader = SceneSpecSnapshotService(db_session)
+    for scene in scenes:
+        assert scene.scene_spec_snapshot_id is not None
+        spec = loader.load_spec(
+            tenant_id=DEFAULT_TENANT_ID,
+            snapshot_id=scene.scene_spec_snapshot_id,
+        )
+        target = next(r for r in spec.structure.rooms if r.is_target)
+        assert target.id == scene.structure_room_id
+        orm_job = db_session.get(db_models.RenderJob, job.id)
+        assert orm_job is not None
+        assert spec.metadata.structure_snapshot_id == orm_job.structure_snapshot_id
+
+
+def test_create_job_with_camera_marks_user_override_source(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    from app.domains.rendering.control_maps import Point2D, SpatialModelBuilder
+    from app.domains.rendering.room_openings import point_in_polygon
+    from app.domains.rendering.structure_validation import structure_snapshot_source
+
+    service, _queue = build_service(db_session)
+    probe = service.create_render_job(
+        user.id, create_request(), tenant_id=DEFAULT_TENANT_ID,
+    )
+    orm_job = db_session.get(db_models.RenderJob, probe.id)
+    assert orm_job is not None and orm_job.structure_snapshot is not None
+    model = SpatialModelBuilder().build(
+        structure_snapshot_source(orm_job.structure_snapshot)
+    )
+    room = next(r for r in model.rooms if r.id == "843")
+    # 取多边形内两点作为合法机位（与 Builder 校验一致）
+    xs = [p.x for p in room.polygon]
+    ys = [p.y for p in room.polygon]
+    cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+    eye = (cx - 200.0, cy - 200.0)
+    target = (cx + 200.0, cy + 200.0)
+    assert point_in_polygon(Point2D(*eye), room.polygon)
+    assert point_in_polygon(Point2D(*target), room.polygon)
+
+    job = service.create_render_job(
+        user.id,
+        CreateRenderJobRequest(
+            plan_id="kjl-sz-sunshine-a2",
+            style_template_id="style-modern-minimal",
+            structure_room_ids=["843"],
+            room_cameras=[
+                RoomCameraOverride(
+                    room_id="843",
+                    eye_x_mm=eye[0],
+                    eye_y_mm=eye[1],
+                    target_x_mm=target[0],
+                    target_y_mm=target[1],
+                )
+            ],
+        ),
+        tenant_id=DEFAULT_TENANT_ID,
+    )
+    scene = _orm_scenes(db_session, job.id)[0]
+    assert scene.scene_spec_snapshot_id is not None
+    spec = SceneSpecSnapshotService(db_session).load_spec(
+        tenant_id=DEFAULT_TENANT_ID,
+        snapshot_id=scene.scene_spec_snapshot_id,
+    )
+    assert spec.presentation.camera.source == ValueSource.USER_OVERRIDE
+    assert spec.presentation.camera.plan_eye.x == pytest.approx(eye[0], abs=0.5)
+    assert spec.presentation.camera.plan_eye.y == pytest.approx(eye[1], abs=0.5)
+
+
+def test_style_change_after_create_does_not_mutate_snapshot(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service, _queue = build_service(db_session)
+    job = service.create_render_job(
+        user.id, create_request(), tenant_id=DEFAULT_TENANT_ID,
+    )
+    scene = _orm_scenes(db_session, job.id)[0]
+    snap_id = scene.scene_spec_snapshot_id
+    assert snap_id
+    before = SceneSpecSnapshotService(db_session).get(
+        tenant_id=DEFAULT_TENANT_ID, snapshot_id=snap_id,
+    )
+    before_json = before.canonical_json
+    before_hash = before.content_hash
+
+    orm_job = db_session.get(db_models.RenderJob, job.id)
+    assert orm_job is not None
+    style = db_session.get(db_models.StyleTemplate, orm_job.style_template_id)
+    assert style is not None
+    style.prompt_config = {**dict(style.prompt_config or {}), "mood": "被篡改"}
+    db_session.commit()
+
+    after = SceneSpecSnapshotService(db_session).get(
+        tenant_id=DEFAULT_TENANT_ID, snapshot_id=snap_id,
+    )
+    assert after.canonical_json == before_json
+    assert after.content_hash == before_hash
+
+
+def test_idempotent_create_does_not_duplicate_snapshots(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service, _queue = build_service(db_session)
+    first = service.create_render_job(
+        user.id,
+        create_request(),
+        tenant_id=DEFAULT_TENANT_ID,
+        idempotency_key="idem-1",
+    )
+    second = service.create_render_job(
+        user.id,
+        create_request(),
+        tenant_id=DEFAULT_TENANT_ID,
+        idempotency_key="idem-1",
+    )
+    assert first.id == second.id
+    snap_count = db_session.scalar(
+        select(func.count()).select_from(db_models.SceneSpecSnapshot)
+    )
+    assert snap_count == len(_orm_scenes(db_session, first.id))
+
+
+def test_freeze_rejects_mismatched_structure_room_id_without_single_room_fallback(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    """structure_room_id 未命中时不得回退到唯一有效房间。"""
+    from app.domains.rendering.control_maps import SpatialModelBuilder
+    from app.domains.rendering.structure_validation import structure_snapshot_source
+    from app.domains.scenes.freezing import SceneSpecFreezeError, freeze_job_scenes
+
+    service, _queue = build_service(db_session)
+    probe = service.create_render_job(
+        user.id, create_request(), tenant_id=DEFAULT_TENANT_ID,
+    )
+    orm_job = db_session.get(db_models.RenderJob, probe.id)
+    assert orm_job is not None and orm_job.structure_snapshot is not None
+    model = SpatialModelBuilder().build(
+        structure_snapshot_source(orm_job.structure_snapshot)
+    )
+    assert len(model.rooms) >= 1
+
+    bad_scene = db_models.RenderScene(
+        id="scene-bad-room",
+        render_job_id=orm_job.id,
+        room_type="客厅",
+        structure_room_id="broken-room",
+        status="PENDING",
+    )
+    db_session.add(bad_scene)
+    db_session.flush()
+
+    with pytest.raises(SceneSpecFreezeError) as exc:
+        freeze_job_scenes(
+            db_session,
+            job=orm_job,
+            structure_snapshot=orm_job.structure_snapshot,
+            style_template=orm_job.style_template,
+            scenes=[bad_scene],
+        )
+    assert exc.value.code == "target_room_missing"
+    assert bad_scene.scene_spec_snapshot_id is None
+
+
+def test_obsolete_override_slots_do_not_fail_create_job(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    """布局保存可能残留已退出 catalog 的旧 slot；冻结应忽略而非 500。"""
+    from app.domains.rendering.control_maps import SpatialModelBuilder
+    from app.domains.rendering.furniture_layout import (
+        layout_structure_hash,
+        solve_room_layout,
+    )
+    from app.domains.rendering.structure_validation import structure_snapshot_source
+    from app.domains.scenes.schemas import ValueSource
+
+    service, _queue = build_service(db_session)
+    probe = service.create_render_job(
+        user.id, create_request(), tenant_id=DEFAULT_TENANT_ID,
+    )
+    orm_job = db_session.get(db_models.RenderJob, probe.id)
+    assert orm_job is not None and orm_job.structure_snapshot is not None
+    source = structure_snapshot_source(orm_job.structure_snapshot)
+    structure_hash = layout_structure_hash(source)
+    model = SpatialModelBuilder().build(source)
+    room = next(r for r in model.rooms if r.id == "843")
+    baseline = solve_room_layout(
+        room,
+        structure_hash=structure_hash,
+        room_label=room.name or room.room_type,
+        openings=model.openings,
+    )
+    assert baseline.items, "fixture room must place at least one catalog item"
+    pinned = baseline.items[0]
+
+    obsolete_slot = f"{room.id}:legacy_removed:0"
+    db_session.add(
+        db_models.FurnitureLayoutOverride(
+            id="ov-obsolete-slots",
+            tenant_id=DEFAULT_TENANT_ID,
+            user_id=user.id,
+            structure_snapshot_id=orm_job.structure_snapshot_id,
+            structure_hash=structure_hash,
+            layout_revision=2,
+            overrides={
+                room.id: [
+                    {
+                        "slot_id": obsolete_slot,
+                        "name": "已下线家具",
+                        "role": "legacy_removed",
+                        "x_mm": 1500.0,
+                        "y_mm": 1500.0,
+                        "width_mm": 800,
+                        "depth_mm": 600,
+                        "height_mm": 700,
+                        "orientation_deg": 0.0,
+                    },
+                    pinned.to_dict(),
+                ]
+            },
+        )
+    )
+    db_session.commit()
+
+    job = service.create_render_job(
+        user.id,
+        CreateRenderJobRequest(
+            plan_id="kjl-sz-sunshine-a2",
+            style_template_id="style-modern-minimal",
+            structure_room_ids=["843"],
+        ),
+        tenant_id=DEFAULT_TENANT_ID,
+    )
+    scene = next(s for s in _orm_scenes(db_session, job.id) if s.structure_room_id == "843")
+    assert scene.scene_spec_snapshot_id is not None
+    spec = SceneSpecSnapshotService(db_session).load_spec(
+        tenant_id=DEFAULT_TENANT_ID,
+        snapshot_id=scene.scene_spec_snapshot_id,
+    )
+    by_source = {item.slot_id: item.source for item in spec.design.furniture_instances}
+    assert obsolete_slot not in by_source
+    assert by_source.get(pinned.slot_id) == ValueSource.USER_OVERRIDE
+
+
+def test_freeze_failure_rolls_back_even_if_caller_commits(
+    db_session: Session,
+    user: db_models.User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """冻结失败后 Service 必须自行 rollback，调用方再 commit 也不能留下残缺任务。"""
+    from app.domains.scenes.freezing import SceneSpecFreezeError
+
+    service, _queue = build_service(db_session)
+
+    def _boom(*_args, **_kwargs):
+        raise SceneSpecFreezeError("forced", "freeze failed for test")
+
+    monkeypatch.setattr(
+        "app.domains.rendering.service.freeze_job_scenes",
+        _boom,
+    )
+    with pytest.raises(SceneSpecFreezeError):
+        service.create_render_job(
+            user.id, create_request(), tenant_id=DEFAULT_TENANT_ID,
+        )
+    db_session.commit()
+    assert db_session.scalar(select(func.count()).select_from(db_models.RenderJob)) == 0
+    assert (
+        db_session.scalar(select(func.count()).select_from(db_models.RenderScene)) == 0
+    )
+    assert (
+        db_session.scalar(
+            select(func.count()).select_from(db_models.SceneSpecSnapshot)
+        )
+        == 0
+    )
+    assert (
+        db_session.scalar(
+            select(func.count()).select_from(db_models.DailyQuotaLedger)
+        )
+        == 0
+    )
+
+
+def test_historical_null_snapshot_binding_still_readable(db_session: Session) -> None:
+    seed_default_style_templates(db_session)
+    db_session.commit()
+    user = db_models.User(id="u-hist", openid="hist-openid")
+    plan = db_models.FloorPlanSnapshot(
+        id="fps-hist",
+        source_plan_id="p",
+        city="深圳",
+        community_name="c",
+        name="n",
+        area_square_meters=Decimal("80"),
+        room_summary="1室",
+    )
+    structure = db_models.StructureSnapshot(
+        id="ss-hist",
+        floor_plan_snapshot_id=plan.id,
+        rooms=[{"id": "r1", "roomType": "卧室"}],
+        walls=[],
+        openings=[],
+        element_mesh_summary=[],
+    )
+    style = db_session.scalar(select(db_models.StyleTemplate).limit(1))
+    assert style is not None
+    job = db_models.RenderJob(
+        id="job-hist",
+        tenant_id=DEFAULT_TENANT_ID,
+        user_id=user.id,
+        floor_plan_snapshot_id=plan.id,
+        structure_snapshot_id=structure.id,
+        style_template_id=style.id,
+        status="QUEUED",
+    )
+    scene = db_models.RenderScene(
+        id="scene-hist",
+        render_job_id=job.id,
+        room_type="卧室",
+        structure_room_id="r1",
+        scene_spec_snapshot_id=None,
+        status="PENDING",
+    )
+    db_session.add_all([user, plan, structure, job, scene])
+    db_session.commit()
+    reloaded = db_session.get(db_models.RenderScene, "scene-hist")
+    assert reloaded is not None
+    assert reloaded.scene_spec_snapshot_id is None

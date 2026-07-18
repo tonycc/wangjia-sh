@@ -1697,3 +1697,62 @@ uv run alembic revision --autogenerate -m "create core tables"
 - `npm --workspace packages/shared-contracts run typecheck`: 通过。
 - `rg -n "ai_render_provider|wanxiang_api_key|WanxiangImageRenderAdapter|TokenPlanImagesRenderAdapter|/config/ai-providers" apps packages --glob '!**/node_modules/**'`: `No matches found`。
 - 真实计费 smoke 仍待用户在可用密钥环境中确认费用后手动执行；完成前本任务保持 `进行中`。
+
+## Scene-first 确定性渲染架构迁移
+
+目标态规格：[Scene-first 确定性效果图渲染架构](../specs/2026-07-18-scene-first-rendering-architecture.md)
+
+总体实施计划：[Scene-first 确定性渲染架构迁移实施计划](2026-07-18-scene-first-rendering-migration-implementation-plan.md)
+
+迁移原则：保留现有逐空间、逐视角产品流程，以及鉴权、配额、幂等、任务状态、场景租约、调用留痕和候选资产能力；通过 SceneSpec 旁路、影子渲染和灰度开关逐步迁移，不做大爆炸重写。
+
+### 任务 SCENE-001: SceneSpecV1 契约与影子 Builder
+
+状态: 已完成
+
+任务级实施计划: [SCENE-001 SceneSpecV1 契约与影子 Builder 实施计划](2026-07-18-task-scene-001-scenespec-v1-shadow-builder-implementation-plan.md)
+
+目标: 在不修改数据库、外部 API、小程序和正式渲染行为的前提下，建立版本化 SceneSpecV1 领域契约、纯函数 Builder、canonical JSON、content hash、来源/默认值语义和金标准测试。
+
+- [x] 定义 SceneSpecV1 结构层、设计层、展示层和 assumptions 契约。
+- [x] 实现从现有结构、家具布局、风格和机位到 SceneSpec 的纯函数 Builder。
+- [x] 实现 canonical JSON、SHA-256 content hash 和确定性验证。
+- [x] 补齐坐标、家具变换、相机、默认值来源和异常输入测试。
+- [x] 完成受影响 pytest、ruff 和 `git diff --check`。
+
+验证记录（2026-07-18）：
+
+- `cd apps/api && uv run pytest -q tests/domains/scenes tests/domains/test_control_maps.py tests/domains/test_furniture_layout.py tests/domains/test_perspective.py`: `110 passed`。
+- `cd apps/api && uv run ruff check app/domains/scenes tests/domains/scenes`: `All checks passed!`。
+- `git diff --check`: 通过。
+- 未修改数据库、外部 API、小程序和正式渲染行为。
+
+### 任务 SCENE-002: SceneSpecSnapshot 持久化与渲染场景冻结绑定
+
+状态: 已完成
+
+任务级实施计划: [SCENE-002 SceneSpecSnapshot 持久化与渲染场景冻结绑定实施计划](2026-07-18-task-scene-002-scenespec-snapshot-binding-implementation-plan.md)
+
+目标: 在 SCENE-001 完成后新增不可变 SceneSpecSnapshot；每个 RenderScene 绑定一个目标空间快照，RenderJob 通过场景快照集合冻结布局、风格与机位，当前未解析资产保持 unresolved；本任务不改变外部 API 和正式渲染主链。
+
+- [x] 新增 SceneSpecSnapshot model / migration 与 RenderScene 可空唯一外键。
+- [x] 实现快照服务 create/get/load（读取重验 content hash）。
+- [x] 创建渲染任务时逐场景冻结布局、风格、机位（扣配额前）。
+- [x] 保持外部 API / OpenAPI / worker 主链不变；历史 NULL 绑定兼容。
+- [x] 受影响 pytest、ruff、alembic、OpenAPI drift、`git diff --check` 通过。
+
+验证记录（2026-07-18）：
+
+- pytest：`153 passed`（含审核修复：房间严格匹配、旧槽位兼容、冻结回滚、冻结错误分流）。
+- alembic：`260713_scene_camera -> 260718_scene_spec`。
+- OpenAPI drift / ruff / `git diff --check`：通过。
+
+### 任务 ASSET-001: 设计资产与 PBR 材质领域骨架
+
+状态: 进行中
+
+当前阶段: 计划待确认，尚未开始功能开发
+
+任务级实施计划: [ASSET-001 设计资产与 PBR 材质领域骨架实施计划](2026-07-18-task-asset-001-design-asset-pbr-material-domain-implementation-plan.md)
+
+目标: 新增 DesignAsset、DesignAssetLod、PbrMaterialAsset 与 MaterialAssetBinding；建立许可证、质量、版本和租户隔离闸；将当前小程序 11 个 COS 家具 GLB 仅以 draft/unverified/pending 种子元数据导入。本任务不下载文件、不新增外部 API、不修改小程序、SceneSpec 或正式 worker。
