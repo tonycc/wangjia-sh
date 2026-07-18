@@ -77,3 +77,8 @@ def test_openapi_exposes_render_job_room_name_overrides_contract() -> None:
         "#/components/schemas/RenderRoomNameOverride"
     )
     assert override_schema["required"] == ["room_id", "name"]
+    assert "structure_snapshot_id" in request_schema["properties"]
+    paths = schema["paths"]
+    assert "/api/v1/render-jobs/{job_id}/scenes/{scene_id}/retry" in paths
+    assert "/api/v1/render-jobs/{job_id}/quota-reversal" in paths
+    assert "/api/v1/structure-snapshots/{snapshot_id}" in paths

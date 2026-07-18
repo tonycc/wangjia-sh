@@ -134,6 +134,32 @@ def test_poll_timeout_raises() -> None:
         adapter.render_scene(_request())
 
 
+def test_provider_request_id_callback_runs_before_poll_failure() -> None:
+    handler = _Handler(status_script=[{"generateStatus": 2}])
+    adapter = _adapter(handler)
+    adapter.timeout_seconds = -1.0
+    received: list[str] = []
+    request = _request()
+    request.on_provider_request_id = received.append
+
+    with pytest.raises(AiRenderError, match="轮询超时"):
+        adapter.render_scene(request)
+
+    assert received == ["u-1"]
+    assert handler.submit_calls == 1
+
+
+def test_resume_scene_polls_existing_task_without_submit() -> None:
+    handler = _Handler()
+
+    result = _adapter(handler).resume_scene("u-existing")
+
+    assert result.provider_request_id == "u-existing"
+    assert result.usage_json is not None and result.usage_json["resumed"] is True
+    assert handler.submit_calls == 0
+    assert handler.status_calls == 1
+
+
 def test_submit_retries_on_429(monkeypatch) -> None:
     from app.integrations.ai_render import liblib_ultra
 

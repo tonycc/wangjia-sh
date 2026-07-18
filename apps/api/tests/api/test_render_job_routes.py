@@ -418,6 +418,106 @@ def test_create_render_job_route_returns_404_for_unknown_plan(
     assert response.status_code == 404
 
 
+def test_create_render_job_route_binds_structure_snapshot_id(
+    client: TestClient,
+) -> None:
+    session = login_with_openid(client, "wechat-openid-render-snapshot-001")
+    snapshot_response = client.post(
+        "/api/v1/floorplans/kjl-sz-sunshine-a2/snapshots",
+        headers=user_auth_headers(session),
+        json={},
+    )
+    assert snapshot_response.status_code == 200
+    structure_snapshot_id = snapshot_response.json()["structure_snapshot"]["id"]
+    # 相同内容再次请求会幂等复用；create 仍必须绑定客户端明确传入的快照 ID。
+    repeated_snapshot_response = client.post(
+        "/api/v1/floorplans/kjl-sz-sunshine-a2/snapshots",
+        headers=user_auth_headers(session),
+        json={},
+    )
+    assert repeated_snapshot_response.status_code == 200
+    assert (
+        repeated_snapshot_response.json()["structure_snapshot"]["id"]
+        == structure_snapshot_id
+    )
+
+    response = client.post(
+        "/api/v1/render-jobs",
+        headers=user_auth_headers(session),
+        json={
+            "plan_id": "kjl-sz-sunshine-a2",
+            "style_template_id": "style-modern-minimal",
+            "structure_snapshot_id": structure_snapshot_id,
+            "structure_room_ids": ["843"],
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["structure_snapshot"]["id"] == structure_snapshot_id
+
+
+def test_retry_and_quota_reversal_routes_for_failed_job() -> None:
+    context = build_render_job_route_context(
+        Settings(
+            admin_local_password="local-admin-password",
+            admin_local_username="local-admin",
+            daily_free_quota=2,
+        )
+    )
+    try:
+        session = login_with_openid(
+            context.client, "wechat-openid-render-retry-route-001"
+        )
+        job = create_render_job(context.client, session)
+        scene_id = job["scenes"][0]["id"]
+        with context.session_factory() as db:
+            scene = db.get(db_models.RenderScene, scene_id)
+            assert scene is not None
+            scene.status = RenderSceneStatus.FAILED.value
+            scene.failure_origin = "provider"
+            render_job = db.get(db_models.RenderJob, job["id"])
+            assert render_job is not None
+            render_job.status = RenderJobStatus.FAILED.value
+            db.commit()
+
+        retry_response = context.client.post(
+            f"/api/v1/render-jobs/{job['id']}/scenes/{scene_id}/retry",
+            headers=user_auth_headers(session),
+        )
+        assert retry_response.status_code == 200
+        assert retry_response.json()["status"] == RenderJobStatus.RENDERING
+        assert retry_response.json()["scenes"][0]["status"] == RenderSceneStatus.PENDING
+        assert job["id"] in context.enqueued_job_ids
+
+        with context.session_factory() as db:
+            scene = db.get(db_models.RenderScene, scene_id)
+            assert scene is not None
+            scene.status = RenderSceneStatus.FAILED.value
+            scene.failure_origin = "provider"
+            scene.retry_count = 3
+            render_job = db.get(db_models.RenderJob, job["id"])
+            assert render_job is not None
+            render_job.status = RenderJobStatus.FAILED.value
+            db.commit()
+
+        limited = context.client.post(
+            f"/api/v1/render-jobs/{job['id']}/scenes/{scene_id}/retry",
+            headers=user_auth_headers(session),
+        )
+        assert limited.status_code == 409
+
+        reversal = context.client.post(
+            f"/api/v1/render-jobs/{job['id']}/quota-reversal",
+            headers=user_auth_headers(session),
+        )
+        assert reversal.status_code == 200
+        assert reversal.json()["used"] == 0
+        assert reversal.json()["remaining"] == reversal.json()["daily_limit"]
+    finally:
+        context.restore_delay()
+        app.dependency_overrides.clear()
+
+
 def test_create_render_job_route_returns_409_when_quota_exceeded() -> None:
     context = build_render_job_route_context(Settings(daily_free_quota=1))
     try:

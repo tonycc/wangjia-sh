@@ -96,13 +96,19 @@ class S3Storage:
             content_length=response.get("ContentLength"),
         )
 
-    def put_bytes(self, path: str, content_type: str, data: bytes) -> StorageObject:
+    def put_bytes(
+        self, path: str, content_type: str, data: bytes, *, public_read: bool = False
+    ) -> StorageObject:
         normalized_path = normalize_storage_path(path)
+        # public_read=True 用于小程序直接展示的对象(渲染结果图):
+        # COS 桶默认私有,对象级 public-read ACL 才能匿名 URL 访问(同家具素材上传口径)
+        kwargs: dict[str, Any] = {"ACL": "public-read"} if public_read else {}
         self.client.put_object(
             Body=data,
             Bucket=self.bucket,
             ContentType=content_type,
             Key=normalized_path,
+            **kwargs,
         )
         return StorageObject(
             path=normalized_path,

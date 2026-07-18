@@ -45,6 +45,7 @@ def test_build_refiner_build_failure_degrades(monkeypatch) -> None:
 
 def test_build_refiner_success_returns_renderer_and_snapshot(monkeypatch) -> None:
     ent = types.SimpleNamespace(
+        id="model-refiner-1",
         protocol="ali_multimodal", model_id="wan2.7-image-pro",
         parameters_json={"unit_price": {"per_image": 0.1}, "image_size": "2K"},
     )
@@ -59,6 +60,11 @@ def test_build_refiner_success_returns_renderer_and_snapshot(monkeypatch) -> Non
 
     monkeypatch.setattr(tasks, "AiModelService", FakeService)
     monkeypatch.setattr(tasks, "build_ai_renderer_from_model", lambda e: "RENDERER")
+    monkeypatch.setattr(
+        tasks,
+        "guard_ai_renderer",
+        lambda renderer, **kwargs: renderer,
+    )
 
     renderer, snapshot = tasks.build_refiner(object(), "t", "  wan2.7  ")
     assert renderer == "RENDERER"

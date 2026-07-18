@@ -6,7 +6,12 @@ from typing import Any
 import httpx
 
 from app.core.outbound_url import validate_public_https_url
-from app.integrations.ai_render.base import AiRenderError, AiRenderRequest, AiRenderResult
+from app.integrations.ai_render.base import (
+    AiRenderError,
+    AiRenderRequest,
+    AiRenderResult,
+    AiRenderTransientError,
+)
 from app.integrations.ai_render.safe_http import (
     MAX_PROVIDER_JSON_BYTES,
     build_safe_http_client,
@@ -120,6 +125,11 @@ class OpenAIImagesRenderAdapter:
                 **kwargs,
             ) as response:
                 if not 200 <= response.status_code < 300:
+                    if response.status_code == 429 or response.status_code >= 500:
+                        raise AiRenderTransientError(
+                            "OpenAI image generation failed with transient status "
+                            f"{response.status_code}"
+                        )
                     raise AiRenderError(
                         f"OpenAI image generation failed with status {response.status_code}"
                     )
@@ -129,7 +139,9 @@ class OpenAIImagesRenderAdapter:
                     label="OpenAI image generation response",
                 )
         except httpx.HTTPError:
-            raise AiRenderError("OpenAI image generation request failed") from None
+            raise AiRenderTransientError(
+                "OpenAI image generation request failed"
+            ) from None
 
     def _parse_response(self, response_bytes: bytes, scene_id: str) -> AiRenderResult:
         try:

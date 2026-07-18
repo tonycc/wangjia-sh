@@ -124,6 +124,8 @@ def test_store_control_maps_writes_stable_storage_paths() -> None:
             path: str,
             content_type: str,
             data: bytes,
+            *,
+            public_read: bool = False,
         ) -> StorageObject:
             put_calls.append((path, content_type, data))
             return StorageObject(

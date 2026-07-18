@@ -5,6 +5,7 @@ import pytest
 
 from app.domains.rendering.control_maps import OpeningGeometry, Point2D, RoomGeometry
 from app.domains.rendering.furniture_layout import (
+    FURNITURE_CATALOG,
     FURNITURE_DIMENSIONS,
     SCHEMA_VERSION,
     FurnitureItem,
@@ -19,7 +20,6 @@ from app.domains.rendering.furniture_layout import (
     solve_room_layout,
     validate_layout,
 )
-from app.domains.rendering.furniture_plan import FURNITURE_CATALOG
 
 
 def _rect_room(room_id: str, name: str, w: float, d: float) -> RoomGeometry:
@@ -332,11 +332,15 @@ def test_tv_cabinet_faces_sofa() -> None:
     layout = solve_room_layout(_rect_room("r1", "客厅", 6000, 4500), "h")
     sofa = next(i for i in layout.items if i.name == "沙发")
     tv = next(i for i in layout.items if i.name == "电视柜")
-    dot = math.cos(math.radians(sofa.orientation_deg)) * math.cos(math.radians(tv.orientation_deg)) + \
-        math.sin(math.radians(sofa.orientation_deg)) * math.sin(math.radians(tv.orientation_deg))
+    dot = math.cos(math.radians(sofa.orientation_deg)) * math.cos(
+        math.radians(tv.orientation_deg)
+    ) + math.sin(math.radians(sofa.orientation_deg)) * math.sin(
+        math.radians(tv.orientation_deg)
+    )
     assert dot < -0.5  # 朝向相对
     # 电视柜位于沙发正面方向
-    fx, fy = math.cos(math.radians(sofa.orientation_deg)), math.sin(math.radians(sofa.orientation_deg))
+    fx = math.cos(math.radians(sofa.orientation_deg))
+    fy = math.sin(math.radians(sofa.orientation_deg))
     assert (tv.x_mm - sofa.x_mm) * fx + (tv.y_mm - sofa.y_mm) * fy > 0
 
 
@@ -344,7 +348,8 @@ def test_coffee_table_in_front_of_sofa() -> None:
     layout = solve_room_layout(_rect_room("r1", "客厅", 6000, 4500), "h")
     sofa = next(i for i in layout.items if i.name == "沙发")
     table = next(i for i in layout.items if i.name == "茶几")
-    fx, fy = math.cos(math.radians(sofa.orientation_deg)), math.sin(math.radians(sofa.orientation_deg))
+    fx = math.cos(math.radians(sofa.orientation_deg))
+    fy = math.sin(math.radians(sofa.orientation_deg))
     forward = (table.x_mm - sofa.x_mm) * fx + (table.y_mm - sofa.y_mm) * fy
     lateral = abs((table.x_mm - sofa.x_mm) * -fy + (table.y_mm - sofa.y_mm) * fx)
     assert forward > 0  # 在沙发正前

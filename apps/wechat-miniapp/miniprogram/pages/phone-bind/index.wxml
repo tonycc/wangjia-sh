@@ -5,8 +5,9 @@
     <view class="auth-note">为保障账号安全，请绑定手机号</view>
 
     <view class="quota-card">
-      <text>本次渲染免费次数</text>
-      <text class="quota-value">8次</text>
+      <text>今日空间渲染额度</text>
+      <text class="quota-value" wx:if="{{quota}}">{{quota.remaining}}/{{quota.daily_limit}}次</text>
+      <text class="quota-value" wx:else>登录后实时获取</text>
     </view>
 
     <view class="privacy-list">

@@ -308,13 +308,6 @@ Page({
     focusRoomId: "",
     previewLoading: false,
     previewError: "",
-    productCategories: [] as Array<{
-      id: string;
-      name: string;
-      products: Array<{ iconClass: string; id: string; name: string }>;
-    }>,
-    productPanelVisible: false,
-    selectedProductId: "",
     spacePanelVisible: false,
     structureSnapshotId: "",
   },
@@ -657,53 +650,6 @@ Page({
         ? toThreeFurnitureItems(this.layoutData, roomId || undefined)
         : [],
     });
-  },
-
-  handleToggleProductPanel() {
-    if (this.data.productCategories.length === 0) {
-      this.setData({
-        productCategories: [
-          {
-            id: "floor",
-            name: "地面材料",
-            products: [
-              { iconClass: "icon-floor-wood", id: "floor-wood", name: "实木地板" },
-              { iconClass: "icon-floor-tile", id: "floor-tile", name: "瓷砖" },
-              { iconClass: "icon-floor-stone", id: "floor-stone", name: "大理石" },
-              { iconClass: "icon-floor-laminate", id: "floor-laminate", name: "复合地板" },
-            ],
-          },
-          {
-            id: "wall",
-            name: "墙面材料",
-            products: [
-              { iconClass: "icon-wall-paint", id: "wall-paint", name: "乳胶漆" },
-              { iconClass: "icon-wall-paper", id: "wall-paper", name: "壁纸" },
-              { iconClass: "icon-wall-panel", id: "wall-panel", name: "护墙板" },
-              { iconClass: "icon-wall-tile", id: "wall-tile", name: "墙砖" },
-            ],
-          },
-          {
-            id: "furniture",
-            name: "家具",
-            products: [
-              { iconClass: "icon-furniture-sofa", id: "furniture-sofa", name: "沙发" },
-              { iconClass: "icon-furniture-bed", id: "furniture-bed", name: "床" },
-              { iconClass: "icon-furniture-table", id: "furniture-table", name: "餐桌" },
-              { iconClass: "icon-furniture-cabinet", id: "furniture-cabinet", name: "衣柜" },
-            ],
-          },
-        ],
-      });
-    }
-    this.setData({ productPanelVisible: !this.data.productPanelVisible });
-  },
-
-  handleSelectProduct(event: WechatMiniprogram.TouchEvent) {
-    const productId = String(event.currentTarget.dataset.productId ?? "");
-    const productName = String(event.currentTarget.dataset.productName ?? "");
-    this.setData({ selectedProductId: productId });
-    wx.showToast({ title: `已选择${productName}`, icon: "none", duration: 1200 });
   },
 
   async handleCreateRenderJob() {

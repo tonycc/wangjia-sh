@@ -17,6 +17,8 @@ import {
 } from "../../lib/floorplan/gesture";
 import type { CameraPreset, OverviewCamera } from "../../lib/floorplan/camera-presets";
 import { adaptiveFovDeg } from "../../lib/floorplan/camera-presets";
+import type { Point2D } from "../../lib/floorplan/geometry";
+import { pointInPolygon } from "../../lib/floorplan/geometry";
 import type { ThreeFurnitureItem, ThreeSceneData } from "../../lib/floorplan/three-scene";
 import {
   buildFurnitureModelGroup,
@@ -139,6 +141,12 @@ Component({
       type: null,
       value: null as CameraPreset | null,
     },
+    // 当前 interior 机位所在房间的世界多边形(mm):偏航钳制用——视线落点旋转后
+    // 不出房,保证提交后端的覆盖机位永远合法(后端校验 eye/target 均在房内)
+    interiorPolygon: {
+      type: null,
+      value: null as Point2D[] | null,
+    },
     // 俯视全景机位(浏览用,含抬高/注视高度/fov);cameraMode="roomOverview" 时生效
     overviewCamera: {
       type: null,
@@ -222,7 +230,9 @@ Component({
         },
         onRotateMove: (deltaX, deltaY) => {
           if (this.properties.cameraMode === "interior") {
-            state.interiorYawDeg = state.interiorYawBase + deltaX * INTERIOR_YAW_SENSITIVITY;
+            // 单指水平拖 = 视线偏转;落点钳在房内(预览=出图,后端机位校验恒过)
+            const candidate = state.interiorYawBase + deltaX * INTERIOR_YAW_SENSITIVITY;
+            state.interiorYawDeg = this.clampInteriorYaw(candidate);
             this.renderFrame();
             return;
           }
@@ -293,6 +303,44 @@ Component({
         targetXMm: preset.eyeXMm + deltaX * cos - deltaY * sin,
         targetYMm: preset.eyeYMm + deltaX * sin + deltaY * cos,
       };
+    },
+
+    // 偏航钳制:视线落点绕 eye 旋转后必须仍在房内——后端覆盖机位校验
+    // eye/target 均在房内,否则静默回退启发式、预览≠出图。基准角恒合法,
+    // 候选越界时在 [基准角, 候选角] 二分回收到可行边界
+    clampInteriorYaw(yawDeg: number): number {
+      const polygon = this.properties.interiorPolygon as Point2D[] | null;
+      const preset = this.properties.interiorCamera as CameraPreset | null;
+
+      if (!polygon || polygon.length < 3 || !preset) {
+        return yawDeg;
+      }
+
+      const rotatedTarget = (deg: number): Point2D => {
+        const rad = toRadians(deg);
+        const deltaX = preset.targetXMm - preset.eyeXMm;
+        const deltaY = preset.targetYMm - preset.eyeYMm;
+        return {
+          x: preset.eyeXMm + deltaX * Math.cos(rad) - deltaY * Math.sin(rad),
+          y: preset.eyeYMm + deltaX * Math.sin(rad) + deltaY * Math.cos(rad),
+        };
+      };
+
+      if (pointInPolygon(rotatedTarget(yawDeg), polygon)) {
+        return yawDeg;
+      }
+
+      let lo = getState(this).interiorYawBase;
+      let hi = yawDeg;
+      for (let index = 0; index < 12; index += 1) {
+        const mid = (lo + hi) / 2;
+        if (pointInPolygon(rotatedTarget(mid), polygon)) {
+          lo = mid;
+        } else {
+          hi = mid;
+        }
+      }
+      return lo;
     },
 
     ensureInteriorCamera(): ThreeCamera | null {

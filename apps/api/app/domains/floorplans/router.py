@@ -17,6 +17,7 @@ from app.domains.floorplans.schemas import (
     FloorPlanSearchResult,
     SaveLayoutOverrideRequest,
     StructureLayoutResponse,
+    StructureSnapshot,
 )
 from app.domains.floorplans.service import (
     FloorPlanNotFoundError,
@@ -131,6 +132,21 @@ def create_floorplan_snapshot(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=str(error),
         ) from error
+
+
+@router.get(
+    "/api/v1/structure-snapshots/{snapshot_id}",
+    response_model=StructureSnapshot,
+)
+def get_structure_snapshot(
+    snapshot_id: str,
+    service: Annotated[FloorPlanService, Depends(get_floorplan_service)],
+) -> StructureSnapshot:
+    """读取结构快照本体(墙/房间/洞口),供效果页 3D 预览与布局页共用同一几何。"""
+    try:
+        return service.get_structure_snapshot(snapshot_id)
+    except FloorPlanNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
 
 
 @router.get(

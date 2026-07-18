@@ -84,6 +84,54 @@ def test_create_snapshots_persists_floorplan_and_structure(
     assert response.structure_snapshot.element_mesh_summary
 
 
+def test_create_snapshots_reuses_latest_snapshot_when_content_is_unchanged(
+    db_session: Session,
+) -> None:
+    service = FloorPlanService(
+        db_session=db_session, adapter=MockKujialeAdapter(), cache=KujialeCache(db_session)
+    )
+
+    first = service.create_snapshots("kjl-sz-sunshine-a2")
+    second = service.create_snapshots("kjl-sz-sunshine-a2")
+
+    assert second.floor_plan_snapshot.id == first.floor_plan_snapshot.id
+    assert second.structure_snapshot.id == first.structure_snapshot.id
+    assert db_session.scalar(
+        select(func.count()).select_from(db_models.FloorPlanSnapshot)
+    ) == 1
+    assert db_session.scalar(
+        select(func.count()).select_from(db_models.StructureSnapshot)
+    ) == 1
+
+
+def test_create_snapshots_creates_new_version_when_structure_changes(
+    db_session: Session,
+) -> None:
+    service = FloorPlanService(
+        db_session=db_session, adapter=MockKujialeAdapter(), cache=KujialeCache(db_session)
+    )
+    first = service.create_snapshots("kjl-sz-sunshine-a2")
+    cached = db_session.scalar(
+        select(db_models.KujialeStructure).where(
+            db_models.KujialeStructure.plan_id == "kjl-sz-sunshine-a2"
+        )
+    )
+    assert cached is not None
+    cached.elements = [*(cached.elements or []), {"id": "new-structural-element"}]
+    db_session.commit()
+
+    second = service.create_snapshots("kjl-sz-sunshine-a2")
+
+    assert second.floor_plan_snapshot.id != first.floor_plan_snapshot.id
+    assert second.structure_snapshot.id != first.structure_snapshot.id
+    assert db_session.scalar(
+        select(func.count()).select_from(db_models.FloorPlanSnapshot)
+    ) == 2
+    assert db_session.scalar(
+        select(func.count()).select_from(db_models.StructureSnapshot)
+    ) == 2
+
+
 def test_create_snapshots_raises_not_found_for_unknown_plan(
     db_session: Session,
 ) -> None:

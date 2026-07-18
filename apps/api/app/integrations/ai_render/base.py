@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from typing import Protocol
 
 from pydantic import BaseModel, Field
@@ -24,6 +25,13 @@ class AiRenderRequest(BaseModel):
     control_image_mime: str = "image/png"
     control_maps: list[AiRenderControlMap] = Field(default_factory=list)
     layout_constraints: list[str] = Field(default_factory=list)
+    # 异步供应商提交成功后立即回传任务 ID。该回调只用于进程内 write-ahead
+    # 持久化，不属于供应商请求载荷，也不参与 Pydantic 序列化。
+    on_provider_request_id: Callable[[str], None] | None = Field(
+        default=None,
+        exclude=True,
+        repr=False,
+    )
 
 
 class AiRenderResult(BaseModel):
@@ -40,6 +48,67 @@ class AiRenderResult(BaseModel):
 
 class AiRenderError(Exception):
     pass
+
+
+class AiRenderTransientError(AiRenderError):
+    """可安全进入有限重试策略的供应商瞬时错误。"""
+
+
+class AiRenderGuardError(AiRenderError):
+    def __init__(self, message: str, *, usage_json: dict) -> None:
+        super().__init__(message)
+        self.usage_json = usage_json
+
+
+class AiRenderRetryExhaustedError(AiRenderGuardError):
+    def __init__(
+        self,
+        cause: AiRenderTransientError,
+        *,
+        attempts: int,
+        circuit_opened: bool,
+    ) -> None:
+        super().__init__(
+            f"AI 供应商瞬时错误重试已停止: {cause}",
+            usage_json={
+                "provider_guard": {
+                    "attempts": attempts,
+                    "retries": max(attempts - 1, 0),
+                    "circuit_opened": circuit_opened,
+                    "provider_error_code": cause.__class__.__name__,
+                }
+            },
+        )
+
+
+class AiRenderCircuitOpenError(AiRenderGuardError):
+    def __init__(self, guard_key: str) -> None:
+        super().__init__(
+            "AI 供应商短时熔断中，请稍后重试",
+            usage_json={
+                "provider_guard": {
+                    "attempts": 0,
+                    "retries": 0,
+                    "circuit_opened": True,
+                    "guard_key": guard_key,
+                }
+            },
+        )
+
+
+class AiRenderCapacityError(AiRenderGuardError):
+    def __init__(self, guard_key: str) -> None:
+        super().__init__(
+            "AI 供应商并发已满，等待许可超时",
+            usage_json={
+                "provider_guard": {
+                    "attempts": 0,
+                    "retries": 0,
+                    "capacity_timeout": True,
+                    "guard_key": guard_key,
+                }
+            },
+        )
 
 
 class AiRenderAdapter(Protocol):

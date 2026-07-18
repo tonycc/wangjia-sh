@@ -7,12 +7,72 @@ from app.db import models as db_models
 from app.domains.rendering.schemas import RenderSceneStatus
 from app.integrations.ai_render.base import AiRenderResult
 
+# 线框泄漏启发式(主卧床/衣柜占位框残留):谷值细线密度。
+# 真机泄漏常为浅灰/中灰空心框(非近黑),旧「暗像素占比」会漏检。
+_WIREFRAME_ANALYZE_SIZE = 384
+_WIREFRAME_VALLEY_DROP = 18
+_WIREFRAME_LIKE_DELTA = 12
+_WIREFRAME_MAX_LIKE_NEIGHBORS = 4
+_WIREFRAME_MIN_THIN = 700
+_WIREFRAME_MIN_THIN_RATIO = 0.0055
+
 
 @dataclass(frozen=True)
 class QualityIssue:
     scene_id: str | None
     code: str
     message: str
+
+
+def looks_like_wireframe_leak(image_bytes: bytes | None) -> bool:
+    """检测成图是否仍残留家具占位线框(LI-4 / OPT4 线框泄漏)。
+
+    启发式:相对左右或上下两侧更暗的「谷值」像素,且 3×3 内同类邻居偏少 → 细描边。
+    实心家具块几乎不产生谷值细线;黑/灰空心框都会。阈值偏严,用于二次精修与交付拦截。
+    """
+    if not image_bytes:
+        return False
+    try:
+        from PIL import Image
+
+        with Image.open(io.BytesIO(image_bytes)) as image:
+            gray = image.convert("L")
+            gray.thumbnail((_WIREFRAME_ANALYZE_SIZE, _WIREFRAME_ANALYZE_SIZE))
+            width, height = gray.size
+            pixels = list(gray.getdata())
+    except Exception:  # noqa: BLE001 — 解码失败不拦交付
+        return False
+
+    total = width * height
+    if total == 0:
+        return False
+    thin = 0
+    for y in range(2, height - 2):
+        row = y * width
+        for x in range(2, width - 2):
+            value = pixels[row + x]
+            h_valley = (
+                pixels[row + x - 2] - value >= _WIREFRAME_VALLEY_DROP
+                and pixels[row + x + 2] - value >= _WIREFRAME_VALLEY_DROP
+            )
+            v_valley = (
+                pixels[(y - 2) * width + x] - value >= _WIREFRAME_VALLEY_DROP
+                and pixels[(y + 2) * width + x] - value >= _WIREFRAME_VALLEY_DROP
+            )
+            if not (h_valley or v_valley):
+                continue
+            like = 0
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    if dx == 0 and dy == 0:
+                        continue
+                    if abs(pixels[(y + dy) * width + (x + dx)] - value) <= _WIREFRAME_LIKE_DELTA:
+                        like += 1
+            if 1 <= like <= _WIREFRAME_MAX_LIKE_NEIGHBORS:
+                thin += 1
+    if thin < _WIREFRAME_MIN_THIN:
+        return False
+    return (thin / total) >= _WIREFRAME_MIN_THIN_RATIO
 
 
 class QualityCheckError(Exception):

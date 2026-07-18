@@ -16,8 +16,14 @@ from typing import Any
 
 import httpx
 
+from app.core.logging import log_event
 from app.core.outbound_url import validate_public_https_url
-from app.integrations.ai_render.base import AiRenderError, AiRenderRequest, AiRenderResult
+from app.integrations.ai_render.base import (
+    AiRenderError,
+    AiRenderRequest,
+    AiRenderResult,
+    AiRenderTransientError,
+)
 from app.integrations.ai_render.safe_http import (
     MAX_IMAGE_BYTES,
     MAX_PROVIDER_JSON_BYTES,
@@ -63,7 +69,7 @@ class LiblibUltraRenderAdapter:
         control_type: str = "line",
         ultra_template: str = DEFAULT_ULTRA_TEMPLATE,
         poll_interval_seconds: float = 2.0,
-        submit_retries: int = 3,
+        submit_retries: int = 0,
         client: httpx.Client | None = None,
     ) -> None:
         self.access_key, self.secret_key = split_credentials(api_key)
@@ -81,9 +87,53 @@ class LiblibUltraRenderAdapter:
         control_url = self._control_url(request)
         started = time.perf_counter()
         generate_uuid = self._submit(request.prompt, control_url)
+        # submit 已产生上游任务/可能开始计费，必须在轮询前把回执交给 pipeline
+        # write-ahead 落库；即使随后超时或 worker 崩溃，也保留对账身份。
+        if request.on_provider_request_id is not None:
+            try:
+                request.on_provider_request_id(generate_uuid)
+            except Exception as error:  # noqa: BLE001 — 回执观测失败不能触发重复提交
+                log_event(
+                    "ai_render.liblib.provider_request_id_callback_failed",
+                    error_code=error.__class__.__name__,
+                )
         submitted = time.perf_counter()
         data = self._poll(generate_uuid)
         generated = time.perf_counter()
+
+        return self._build_result(
+            generate_uuid,
+            data,
+            latency_submit_ms=int((submitted - started) * 1000),
+            latency_generate_ms=int((generated - submitted) * 1000),
+            generated_at=generated,
+        )
+
+    def resume_scene(self, provider_request_id: str) -> AiRenderResult:
+        """按持久化的 generateUuid 恢复轮询，不重新调用 submit。"""
+        started = time.perf_counter()
+        data = self._poll(provider_request_id)
+        generated = time.perf_counter()
+        return self._build_result(
+            provider_request_id,
+            data,
+            latency_submit_ms=0,
+            latency_generate_ms=int((generated - started) * 1000),
+            generated_at=generated,
+            resumed=True,
+        )
+
+    def _build_result(
+        self,
+        generate_uuid: str,
+        data: dict[str, Any],
+        *,
+        latency_submit_ms: int,
+        latency_generate_ms: int,
+        generated_at: float,
+        resumed: bool = False,
+    ) -> AiRenderResult:
+        """把轮询终态下载并转换为统一结果。"""
 
         image = self._first_image(data)
         image_url = image.get("imageUrl")
@@ -98,10 +148,12 @@ class LiblibUltraRenderAdapter:
             "points_cost": data.get("pointsCost"),
             "account_balance": data.get("accountBalance"),
             # 分段时延(ms):为 OPT4-4 时长维度采数
-            "latency_submit_ms": int((submitted - started) * 1000),
-            "latency_generate_ms": int((generated - submitted) * 1000),
-            "latency_download_ms": int((downloaded - generated) * 1000),
+            "latency_submit_ms": latency_submit_ms,
+            "latency_generate_ms": latency_generate_ms,
+            "latency_download_ms": int((downloaded - generated_at) * 1000),
         }
+        if resumed:
+            usage["resumed"] = True
         return AiRenderResult(
             image_url=f"liblib-ultra://images/{generate_uuid}",
             image_bytes=image_bytes,
@@ -191,14 +243,18 @@ class LiblibUltraRenderAdapter:
                 "POST", url, headers={"Content-Type": "application/json"}, json=payload
             ) as response:
                 if response.status_code == 429:
-                    raise AiRenderError("LiblibAI 请求过多(HTTP 429)")
+                    raise AiRenderTransientError("LiblibAI 请求过多(HTTP 429)")
                 if not 200 <= response.status_code < 300:
+                    if response.status_code >= 500:
+                        raise AiRenderTransientError(
+                            f"LiblibAI 请求失败 HTTP {response.status_code}"
+                        )
                     raise AiRenderError(f"LiblibAI 请求失败 HTTP {response.status_code}")
                 body = read_limited_response(
                     response, max_bytes=MAX_PROVIDER_JSON_BYTES, label="LiblibAI 响应"
                 )
         except httpx.HTTPError:
-            raise AiRenderError("LiblibAI 请求异常") from None
+            raise AiRenderTransientError("LiblibAI 请求异常") from None
 
         try:
             envelope = json.loads(body)
@@ -208,7 +264,7 @@ class LiblibUltraRenderAdapter:
             raise AiRenderError("LiblibAI 返回非法 JSON")
         code = envelope.get("code")
         if code == 429 or (isinstance(code, int) and code == 429):
-            raise AiRenderError("LiblibAI 请求过多(code 429)")
+            raise AiRenderTransientError("LiblibAI 请求过多(code 429)")
         if code not in (0, None):
             raise AiRenderError(f"LiblibAI 业务错误 code={code} msg={envelope.get('msg')}")
         data = envelope.get("data")
@@ -219,6 +275,10 @@ class LiblibUltraRenderAdapter:
         try:
             with self.client.stream("GET", safe_url) as response:
                 if not 200 <= response.status_code < 300:
+                    if response.status_code == 429 or response.status_code >= 500:
+                        raise AiRenderTransientError(
+                            f"LiblibAI 图片下载失败 HTTP {response.status_code}"
+                        )
                     raise AiRenderError(
                         f"LiblibAI 图片下载失败 HTTP {response.status_code}"
                     )
@@ -229,7 +289,7 @@ class LiblibUltraRenderAdapter:
                     response, max_bytes=MAX_IMAGE_BYTES, label="LiblibAI 图片下载"
                 )
         except httpx.HTTPError:
-            raise AiRenderError("LiblibAI 图片下载异常") from None
+            raise AiRenderTransientError("LiblibAI 图片下载异常") from None
         if not image_bytes:
             raise AiRenderError("LiblibAI 图片下载为空")
         return image_bytes, mime_type

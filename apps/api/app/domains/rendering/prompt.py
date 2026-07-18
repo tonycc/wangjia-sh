@@ -103,10 +103,13 @@ class RenderPrompt:
 
 
 _BASE_NEGATIVES = ["文字", "水印", "人物", "变形", "低质量", "畸变透视"]
-# 精修跳(OPT4-5 双模型 B 臂)负面词:强调不动门窗结构
+# 精修跳(OPT4-5 双模型 B 臂)负面词:不动门窗结构 + 强力压制线框泄漏
+# (主卧真机:床/衣柜/衣架经 A 后常成黑线空框,B 若把框当「结构」会原样保留)
 _REFINE_NEGATIVE = (
     "改变门窗位置、增减门窗、结构错乱、变形、低质量、文字、水印、人物、"
-    "线框、金属框架、空心盒子、线条轮廓家具、家具变成框架"
+    "线框、黑色线框、灰色线框、浅色线框、细线立方体、金属框架、空心盒子、空心家具、"
+    "线条轮廓家具、半透明家具、家具变成框架、铁丝家具、CAD线稿、草图描边、"
+    "未上色线框、衣架线框、床架空框、衣柜空框"
 )
 
 
@@ -193,8 +196,9 @@ class RenderPromptBuilder:
             if furniture_wireframe:
                 sentences.append(
                     "参考图中的细线立方体框是家具摆放占位标记：请在每个框的位置生成"
-                    "一件与其体量相符的实体家具（如沙发、茶几、餐桌、柜体、床），"
-                    "不要把线框画成金属架、货架或空心框，成图中不得残留任何线框。"
+                    "一件与其体量相符的实体家具（如沙发、茶几、餐桌、柜体、床、衣柜），"
+                    "必须有实体材质与体积，不要把线框画成金属架、货架、衣架空框或线描轮廓，"
+                    "成图中不得残留任何线框。"
                 )
                 anchor_furniture = _furniture_anchor_sentence(furniture_spots)
                 if anchor_furniture:
@@ -234,14 +238,20 @@ class RenderPromptBuilder:
         门方位/无窗声明与 A 跳同源:B 是终图,A 保住的门不能被 B 抹掉、A 没造的窗不能被 B 补上。
         """
         config = style_prompt_config or {}
+        # 去线框必须放在最前:wan2.7 对「保持结构」极敏感,若先强调保结构再提去框,
+        # 容易把黑线家具框当成墙体结构原样保留(主卧床/衣柜/衣架泄漏)。
         parts = [
-            "这是一张室内空间效果图。请在严格保持墙体、门、窗位置不变的"
-            f"前提下，为空间补充符合{style_name}风格",
+            "这是一张室内效果图底稿。画面里的黑色/灰色/浅色细线立方体、金属空框、"
+            "线描轮廓全部是家具摆放占位标记，不是墙、不是门窗、不属于必须保留的建筑结构——"
+            "请把每一个线框/空框彻底替换成有体积、有材质的不透明实体家具，"
+            "成图中不得残留任何黑线、灰线、描边或空心框架。",
+            "在严格保持墙体、门、窗位置与形状不变的前提下，"
+            f"将空间完善为符合{style_name}风格",
         ]
         style_keywords = "、".join(self._str_list(config.get("style_keywords")))
         if style_keywords:
             parts.append(f"（{style_keywords}）")
-        parts.append("的家具与软装（沙发、桌椅、灯具、地毯、绿植等），")
+        parts.append("的真实居住空间，补充家具与软装（沙发、桌椅、灯具、地毯、绿植等），")
         materials = "、".join(self._str_list(config.get("material_keywords")))
         if materials:
             parts.append(f"材质以{materials}为主，")
@@ -249,15 +259,15 @@ class RenderPromptBuilder:
         if furniture_names:
             parts.append(
                 f"这个空间应包含以下家具：{_furniture_checklist(furniture_names)}。"
-                "画面中每一个黑色线框、金属框架或空心盒子都是家具的摆放占位标记，"
-                "必须渲染成清单中对应的实体家具——不得留空、不得当作杂物删除，"
-                "也不要保留任何线框或框架轮廓。"
+                "每个占位线框都必须变成清单中对应的实体件"
+                "（床要有床垫与床品，衣柜要有柜门与材质，衣架要有实心立杆与横杆，"
+                "沙发/桌椅要有软包或木材质感）——"
+                "不得留空、不得当作杂物删除、不得只画轮廓。"
             )
         else:
             parts.append(
-                "画面中若出现黑色线框、金属框架轮廓或空心盒子，那是家具的摆放占位标记，"
-                "请将其渲染成对应的实体家具（沙发、茶几、床等），"
-                "不要保留任何线框、框架或空心轮廓。"
+                "请将占位线框渲染成对应的实体家具（床、衣柜、沙发、茶几等），"
+                "填充真实材质与软装，不要只保留轮廓。"
             )
         anchor_furniture = _furniture_anchor_sentence(furniture_spots)
         if anchor_furniture:
@@ -275,8 +285,34 @@ class RenderPromptBuilder:
         no_window = _no_window_sentence(visible_openings)
         if no_window:
             parts.append(no_window)
-        parts.append("不要移动、增加或删减任何门窗。")
+        parts.append(
+            "不要移动、增加或删减任何门窗。"
+            "再次确认：删掉家具线框并换成实体家具，不等于改变建筑结构。"
+        )
         return RenderPrompt(prompt="".join(parts), negative_prompt=_REFINE_NEGATIVE)
+
+    def build_refine_wireframe_cleanup(
+        self,
+        style_name: str,
+        furniture_names: list[str] | None = None,
+    ) -> RenderPrompt:
+        """线框泄漏二次精修:专清黑框/空心家具,结构只保墙门窗。
+
+        在 B 出图仍检出线框残留时调用一次,输入仍是 A 底图(比喂带框的 B 更干净)。
+        """
+        checklist = (
+            f"目标家具：{_furniture_checklist(furniture_names)}。"
+            if furniture_names
+            else ""
+        )
+        prompt = (
+            "这张图里的家具还是黑色/灰色线框或空心金属框，必须全部改成真实实体家具。"
+            f"{checklist}"
+            "床要有床垫被褥，衣柜要有柜板柜门，衣架要有实心立杆，沙发桌椅要有材质体积。"
+            f"保持{style_name}风格与墙体门窗位置不变，但线框不是建筑结构，"
+            "请彻底去掉所有黑线、灰线、描边、空心盒子，输出可交付的室内效果图。"
+        )
+        return RenderPrompt(prompt=prompt, negative_prompt=_REFINE_NEGATIVE)
 
     def _geometry_sentence(
         self,

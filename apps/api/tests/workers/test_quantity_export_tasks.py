@@ -90,7 +90,7 @@ def test_quantity_export_is_rendered_uploaded_and_completed(monkeypatch):
         def __init__(self):
             self.calls = []
 
-        def put_bytes(self, path, content_type, data):
+        def put_bytes(self, path, content_type, data, *, public_read: bool = False):
             self.calls.append((path, content_type, data))
             return type("Object", (), {"path": path})()
 

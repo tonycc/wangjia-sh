@@ -30,7 +30,14 @@ class RecordingStorage:
     def __init__(self) -> None:
         self.paths: list[str] = []
 
-    def put_bytes(self, path: str, content_type: str, data: bytes) -> StorageObject:
+    def put_bytes(
+        self,
+        path: str,
+        content_type: str,
+        data: bytes,
+        *,
+        public_read: bool = False,
+    ) -> StorageObject:
         self.paths.append(path)
         return StorageObject(
             path=path,
