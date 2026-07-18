@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
+from app.core.logging import log_event
 from app.core.runtime_config import get_effective_config
 from app.core.security import get_current_user_id
 from app.core.storage import build_storage
@@ -25,6 +26,7 @@ from app.domains.rendering.service import (
     StructureSemanticInvalidError,
     StyleTemplateUnavailableError,
 )
+from app.domains.scenes.freezing import SceneSpecFreezeError
 from app.domains.users.service import UserNotFoundError
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.factory import (
@@ -112,6 +114,22 @@ def create_render_job(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="选中的空间无效或不存在",
+        ) from error
+    except SceneSpecFreezeError as error:
+        if error.is_client_error:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="场景规格冻结失败，请重新确认空间与布局后重试",
+            ) from error
+        # 求解器/程序缺陷等不得伪装成客户端输入问题
+        log_event(
+            "render.job.scene_spec_freeze_failed",
+            error_code=error.code,
+            message=str(error),
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="场景规格冻结失败，请稍后重试",
         ) from error
     except (
         FloorPlanNotFoundError,

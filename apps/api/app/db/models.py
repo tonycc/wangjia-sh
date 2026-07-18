@@ -182,6 +182,38 @@ class AdminConfig(TimestampMixin, Base):
     updated_by_identity_user_id: Mapped[str | None] = mapped_column(String(36))
 
 
+class SceneSpecSnapshot(Base):
+    """不可变 SceneSpec 快照（SCENE-002）：insert-only，无 updated_at / update 路径。"""
+
+    __tablename__ = "scene_spec_snapshots"
+    __table_args__ = (
+        Index(
+            "ix_scene_spec_snapshots_tenant_content_hash",
+            "tenant_id",
+            "content_hash",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    structure_snapshot_id: Mapped[str] = mapped_column(
+        ForeignKey("structure_snapshots.id"), nullable=False
+    )
+    target_room_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    schema_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    canonical_rules_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    canonical_json: Mapped[str] = mapped_column(Text, nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    structure_snapshot: Mapped[StructureSnapshot] = relationship()
+    render_scene: Mapped["RenderScene | None"] = relationship(
+        back_populates="scene_spec_snapshot",
+        uselist=False,
+    )
+
+
 class RenderJob(TimestampMixin, Base):
     __tablename__ = "render_jobs"
     __table_args__ = (
@@ -229,6 +261,10 @@ class RenderScene(TimestampMixin, Base):
     __table_args__ = (
         # watchdog 扫描超租期 RENDERING 场景(OPT1-5)
         Index("ix_render_scenes_status_lease", "status", "lease_expires_at"),
+        UniqueConstraint(
+            "scene_spec_snapshot_id",
+            name="uq_render_scenes_scene_spec_snapshot_id",
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
@@ -238,6 +274,11 @@ class RenderScene(TimestampMixin, Base):
     # 用户选定机位(小程序 3D 预览):{"v":1,"eye":[x,y],"target":[x,y]} 世界毫米;
     # None=启发式机位。几何非法由 pipeline 回退启发式,不使渲染失败
     camera_params: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # SCENE-002:旁路冻结 SceneSpec；历史行允许 NULL，新建任务应用层强制非空
+    scene_spec_snapshot_id: Mapped[str | None] = mapped_column(
+        ForeignKey("scene_spec_snapshots.id"),
+        nullable=True,
+    )
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="PENDING")
     failure_reason: Mapped[str | None] = mapped_column(Text)
     # OPT3-2:结构化失败归因(不解析 failure_reason 字符串)。failure_code=稳定失败码;
@@ -257,6 +298,9 @@ class RenderScene(TimestampMixin, Base):
     selected_asset_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
     render_job: Mapped[RenderJob] = relationship(back_populates="scenes")
+    scene_spec_snapshot: Mapped[SceneSpecSnapshot | None] = relationship(
+        back_populates="render_scene",
+    )
     assets: Mapped[list["RenderAsset"]] = relationship(back_populates="scene")
     attempts: Mapped[list["RenderAttempt"]] = relationship(back_populates="scene")
 

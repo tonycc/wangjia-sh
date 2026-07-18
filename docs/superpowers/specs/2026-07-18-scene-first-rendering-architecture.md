@@ -207,10 +207,11 @@ AI 增强是独立、可关闭的适配器：
 
 目标态新增或扩展：
 
-- `SceneSpecSnapshot`：不可变 SceneSpec、canonical JSON、content hash、revision；
+- `SceneSpecSnapshot`：每个目标空间/视角一份不可变 SceneSpec、canonical JSON、content hash、revision；
 - `DesignAsset`、`PbrMaterialAsset`、`MaterialAssetBinding`、`StyleKit`；
 - `CompiledSceneArtifact`：preview/render 场景和 G-buffer manifest；
-- `RenderJob.scene_spec_snapshot_id`、`render_strategy`、`renderer_config_snapshot`；
+- `RenderScene.scene_spec_snapshot_id`；多空间 `RenderJob` 通过其场景快照集合完成整单冻结；
+- `RenderJob.render_strategy`、`renderer_config_snapshot`；
 - `RenderAttempt` 支持 `scene_compile | pbr_render | ai_enhance | quality_check`；
 - `RenderAsset.variant` 支持 `preview | pbr_base | ai_enhanced`，并记录 provenance manifest。
 

@@ -1727,10 +1727,30 @@ uv run alembic revision --autogenerate -m "create core tables"
 - `git diff --check`: 通过。
 - 未修改数据库、外部 API、小程序和正式渲染行为。
 
-### 任务 SCENE-002: SceneSpecSnapshot 持久化与 RenderJob 冻结绑定
+### 任务 SCENE-002: SceneSpecSnapshot 持久化与渲染场景冻结绑定
 
-状态: 未开始（下一项）
+状态: 已完成
+
+任务级实施计划: [SCENE-002 SceneSpecSnapshot 持久化与渲染场景冻结绑定实施计划](2026-07-18-task-scene-002-scenespec-snapshot-binding-implementation-plan.md)
+
+目标: 在 SCENE-001 完成后新增不可变 SceneSpecSnapshot；每个 RenderScene 绑定一个目标空间快照，RenderJob 通过场景快照集合冻结布局、风格与机位，当前未解析资产保持 unresolved；本任务不改变外部 API 和正式渲染主链。
+
+- [x] 新增 SceneSpecSnapshot model / migration 与 RenderScene 可空唯一外键。
+- [x] 实现快照服务 create/get/load（读取重验 content hash）。
+- [x] 创建渲染任务时逐场景冻结布局、风格、机位（扣配额前）。
+- [x] 保持外部 API / OpenAPI / worker 主链不变；历史 NULL 绑定兼容。
+- [x] 受影响 pytest、ruff、alembic、OpenAPI drift、`git diff --check` 通过。
+
+验证记录（2026-07-18）：
+
+- pytest：`153 passed`（含审核修复：房间严格匹配、旧槽位兼容、冻结回滚、冻结错误分流）。
+- alembic：`260713_scene_camera -> 260718_scene_spec`。
+- OpenAPI drift / ruff / `git diff --check`：通过。
+
+### 任务 ASSET-001: 设计资产与 PBR 材质领域骨架
+
+状态: 未开始（下一项候选）
 
 任务级实施计划: 待任务开始前创建
 
-目标: 在 SCENE-001 完成后新增不可变 SceneSpecSnapshot，并让 RenderJob 在创建时冻结绑定布局、风格、资产与机位版本；该任务涉及数据库和 API 契约，必须按独立任务级计划执行。
+目标: 新增 DesignAsset、PbrMaterialAsset、LOD、许可证来源、版本与状态；通过绑定表关联现有 MaterialSku；导入当前小程序家具 GLB 为种子资产。详见 Scene-first 迁移计划。

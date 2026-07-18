@@ -114,7 +114,6 @@ def client() -> Generator[TestClient, None, None]:
         context.restore_delay()
         app.dependency_overrides.clear()
 
-
 def login(client: TestClient) -> dict:
     response = client.post(
         "/api/v1/auth/wechat-login",
@@ -468,3 +467,63 @@ def test_create_render_job_route_respects_admin_daily_free_quota() -> None:
     assert first_job["id"] != second_job["id"]
     assert quota_response.status_code == 200
     assert quota_response.json() == {"daily_limit": 2, "used": 2, "remaining": 0}
+
+
+def test_create_render_job_route_maps_client_freeze_error_to_422(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.domains.scenes.freezing import SceneSpecFreezeError
+
+    context = build_render_job_route_context()
+    monkeypatch.setattr(
+        "app.domains.rendering.service.freeze_job_scenes",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            SceneSpecFreezeError("target_room_missing", "room missing")
+        ),
+    )
+    try:
+        session = login(context.client)
+        response = context.client.post(
+            "/api/v1/render-jobs",
+            headers=user_auth_headers(session),
+            json={
+                "plan_id": "kjl-sz-sunshine-a2",
+                "style_template_id": "style-modern-minimal",
+            },
+        )
+        assert response.status_code == 422
+        with context.session_factory() as db:
+            assert db.scalar(select(func.count()).select_from(db_models.RenderJob)) == 0
+    finally:
+        context.restore_delay()
+        app.dependency_overrides.clear()
+
+
+def test_create_render_job_route_maps_build_failed_freeze_error_to_500(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.domains.scenes.freezing import SceneSpecFreezeError
+
+    context = build_render_job_route_context()
+    monkeypatch.setattr(
+        "app.domains.rendering.service.freeze_job_scenes",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            SceneSpecFreezeError("scene_spec_build_failed", "unexpected solver crash")
+        ),
+    )
+    try:
+        session = login(context.client)
+        response = context.client.post(
+            "/api/v1/render-jobs",
+            headers=user_auth_headers(session),
+            json={
+                "plan_id": "kjl-sz-sunshine-a2",
+                "style_template_id": "style-modern-minimal",
+            },
+        )
+        assert response.status_code == 500
+        with context.session_factory() as db:
+            assert db.scalar(select(func.count()).select_from(db_models.RenderJob)) == 0
+    finally:
+        context.restore_delay()
+        app.dependency_overrides.clear()

@@ -1,12 +1,12 @@
 # Scene-first 确定性渲染架构迁移实施计划
 
 - 日期：2026-07-18
-- 状态：进行中（SCENE-001 已完成，SCENE-002 为下一项）
+- 状态：进行中（SCENE-002 已完成，ASSET-001 为可选项/下一项候选）
 - 依据规格：[Scene-first 确定性效果图渲染架构](../specs/2026-07-18-scene-first-rendering-architecture.md)
 - 关联主计划：[AI 装修渲染平台 MVP 实施计划](2026-05-02-ai-interior-platform-mvp-implementation-plan.md)
-- 当前任务：SCENE-002 SceneSpecSnapshot 持久化与 RenderJob 冻结绑定
+- 当前任务：ASSET-001 设计资产与 PBR 材质领域骨架（下一项候选；可与 STYLE 前序并行评估）
 - 当前任务级实施计划：待任务开始前创建
-- 已完成任务级实施计划：[SCENE-001 实施计划](2026-07-18-task-scene-001-scenespec-v1-shadow-builder-implementation-plan.md)
+- 已完成任务级实施计划：[SCENE-001](2026-07-18-task-scene-001-scenespec-v1-shadow-builder-implementation-plan.md)、[SCENE-002](2026-07-18-task-scene-002-scenespec-snapshot-binding-implementation-plan.md)
 
 ## 1. 目标
 
@@ -99,16 +99,17 @@ SceneSpec → 确定性场景编译 → PBR 基础图 → 可选 AI 受限增强
 - 下游：SCENE-002 持久化、GLB 编译、PBR 渲染、AI 增强和质量对账。
 - 验证：`110 passed`（scenes + control_maps + furniture_layout + perspective）；ruff 与 `git diff --check` 通过。
 
-### SCENE-002 SceneSpecSnapshot 持久化与 RenderJob 冻结绑定
+### SCENE-002 SceneSpecSnapshot 持久化与渲染场景冻结绑定
 
-- 状态：未开始（下一项）
-- 任务级实施计划：待任务开始前创建
-- 目标：新增不可变 SceneSpecSnapshot model/migration/service；RenderJob 绑定 snapshot；创建任务时同事务冻结布局、风格、资产和相机版本；保持外部 API 向后兼容。
+- 状态：已完成
+- 任务级实施计划：[2026-07-18-task-scene-002-scenespec-snapshot-binding-implementation-plan.md](2026-07-18-task-scene-002-scenespec-snapshot-binding-implementation-plan.md)
+- 目标：新增不可变 SceneSpecSnapshot model/migration/service；每个 RenderScene 绑定一份目标空间 SceneSpec，RenderJob 通过场景快照集合完成整单冻结；创建任务时同事务冻结布局、风格和机位，资产保持明确 unresolved；保持外部 API 向后兼容。
 - 前置：SCENE-001 完成。
+- 验证：`153 passed`（含审核修复：房间严格匹配、旧槽位兼容、冻结回滚、冻结错误分流）；alembic `260718_scene_spec`；OpenAPI drift / ruff / `git diff --check` 通过。
 
 ### ASSET-001 设计资产与 PBR 材质领域骨架
 
-- 状态：未开始
+- 状态：未开始（下一项候选）
 - 任务级实施计划：待任务开始前创建
 - 目标：新增 DesignAsset、PbrMaterialAsset、LOD、许可证来源、版本与状态；通过绑定表关联现有 MaterialSku；导入当前小程序家具 GLB 为种子资产。
 - 前置：SCENE-001 完成；可以与 SCENE-002 之后的非冲突部分顺序执行。
@@ -204,4 +205,6 @@ SceneSpec → 确定性场景编译 → PBR 基础图 → 可选 AI 受限增强
 - [x] 总体迁移任务已拆分。
 - [x] SCENE-001 任务级实施计划已创建。
 - [x] SCENE-001 实现与验证。
-- [ ] SCENE-002 及后续任务按顺序推进。
+- [x] SCENE-002 任务级实施计划已创建。
+- [x] SCENE-002 实现与验证。
+- [ ] 后续任务按顺序推进（下一项候选：ASSET-001）。

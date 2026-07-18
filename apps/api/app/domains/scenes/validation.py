@@ -7,7 +7,11 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from app.domains.scenes.canonical import CanonicalError, content_hash
+from app.domains.scenes.canonical import (
+    CanonicalError,
+    content_hash,
+    round_half_away_from_zero,
+)
 from app.domains.scenes.schemas import (
     CANONICAL_RULES_VERSION,
     COORD_CONSISTENCY_EPS_MM,
@@ -90,7 +94,10 @@ def _walk_assumed(obj: Any, path: str = "") -> None:
 
 
 def _approx_eq(left: float, right: float, *, eps: float = COORD_CONSISTENCY_EPS_MM) -> bool:
-    return abs(left - right) <= eps
+    # 先按 canonical 精度量化，避免 binary float 加法噪声假阳性
+    left_q = round_half_away_from_zero(float(left))
+    right_q = round_half_away_from_zero(float(right))
+    return abs(left_q - right_q) <= eps
 
 
 def validate_scene_spec(spec: SceneSpecV1) -> None:

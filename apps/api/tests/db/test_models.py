@@ -14,6 +14,7 @@ def test_metadata_contains_core_tables() -> None:
         "render_jobs",
         "render_scenes",
         "render_assets",
+        "scene_spec_snapshots",
         "consult_leads",
         "consult_lead_followups",
     }
@@ -84,7 +85,8 @@ def test_core_foreign_keys_are_declared() -> None:
             "structure_snapshots.id",
             "style_templates.id",
         },
-        "render_scenes": {"render_jobs.id"},
+        "render_scenes": {"render_jobs.id", "scene_spec_snapshots.id"},
+        "scene_spec_snapshots": {"structure_snapshots.id"},
         "render_assets": {"render_scenes.id"},
         "consult_leads": {
             "users.id",

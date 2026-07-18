@@ -835,7 +835,11 @@ def select_target_room(
     rooms: list[RoomGeometry], room_id: str | None, room_type: str
 ) -> RoomGeometry | None:
     """Pick the geometry room for a scene: stable id first, then room_type/name,
-    then the sole room, else None (never silently return the wrong room)."""
+    then the sole room, else None (never silently return the wrong room among many).
+
+    Worker / prompt / perspective 依赖此回退顺序（见 scene-room-id-join 方案）。
+    SceneSpec 冻结路径不得使用本函数的回退：见 ``freeze_job_scenes`` 内精确 ID 查找。
+    """
     if not rooms:
         return None
     if room_id:
