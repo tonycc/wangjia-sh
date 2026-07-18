@@ -1,0 +1,272 @@
+"""SceneSpecV1 领域契约（SCENE-001）。
+
+版本化、语言无关的场景语义真源。本模块只定义数据形状与来源语义，
+不读写数据库、不调用外部服务。坐标单位统一为毫米；世界轴为
+X=平面东、Y=高度向上、Z=平面北（与 perspective 嵌入 (x, height, y_plan) 一致）。
+"""
+
+from enum import StrEnum
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+SCHEMA_VERSION: Literal[1] = 1
+CANONICAL_RULES_VERSION = "scene-canonical-v1"
+BUILDER_RULE_VERSION = "scene-builder-v1"
+DEFAULTS_RULE_VERSION = "scene-defaults-v1"
+OPENING_HEIGHTS_RULE_VERSION = "scene-opening-heights-v1"
+HASH_ALGORITHM: Literal["sha256"] = "sha256"
+
+# metadata.rule_versions 必须与此冻结表完全一致（键与值）
+REQUIRED_RULE_VERSIONS: dict[str, str] = {
+    "builder": BUILDER_RULE_VERSION,
+    "defaults": DEFAULTS_RULE_VERSION,
+    "opening_heights": OPENING_HEIGHTS_RULE_VERSION,
+    "canonical": CANONICAL_RULES_VERSION,
+}
+
+# 重复表达一致性容差（mm）；与 FLOAT_DECIMALS=3 对齐
+COORD_CONSISTENCY_EPS_MM = 1e-3
+# 水平 FOV 必须落在开区间 (0, 180)，否则透视投影退化
+MIN_FOV_HORIZONTAL_DEG = 1e-3
+MAX_FOV_HORIZONTAL_DEG = 180.0 - 1e-3
+# up 向量最小长度，避免零向量导致相机基未定义
+MIN_CAMERA_UP_NORM = 1e-6
+# |sin(θ)| 下限：up 与视线夹角过小则 look-at 基退化
+MIN_CAMERA_UP_VIEW_SIN = 1e-6
+
+# 系统默认（与当前渲染相机/控制图语义对齐，单位 mm 或度）
+DEFAULT_CEILING_HEIGHT_MM = 2800.0
+DEFAULT_EYE_HEIGHT_MM = 1500.0
+DEFAULT_TARGET_HEIGHT_RATIO = 0.8
+DEFAULT_FOV_HORIZONTAL_DEG = 60.0
+DEFAULT_NEAR_MM = 50.0
+DEFAULT_FAR_MM = 50_000.0
+DEFAULT_OUTPUT_WIDTH = 1280
+DEFAULT_OUTPUT_HEIGHT = 1280
+DOOR_SILL_MM = 0.0
+DOOR_HEAD_MM = 2100.0
+WINDOW_SILL_MM = 900.0
+WINDOW_HEAD_MM = 2200.0
+
+
+class ValueSource(StrEnum):
+    SOURCE_SNAPSHOT = "source_snapshot"
+    LAYOUT_SOLVER = "layout_solver"
+    USER_OVERRIDE = "user_override"
+    STYLE_TEMPLATE = "style_template"
+    SYSTEM_DEFAULT = "system_default"
+    DERIVED_GEOMETRY = "derived_geometry"
+
+
+class AssumedValue(BaseModel):
+    """带来源的值包装：推断/默认不得伪装成原始事实。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    value: Any
+    source: ValueSource
+    confidence: float = Field(ge=0.0, le=1.0)
+    user_confirmed: bool = False
+    rule_version: str
+
+
+class CoordinateSystem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    unit: Literal["mm"] = "mm"
+    axis_x: Literal["plan_east"] = "plan_east"
+    axis_y: Literal["up"] = "up"
+    axis_z: Literal["plan_north"] = "plan_north"
+    rotation_positive: Literal["ccw_looking_down"] = "ccw_looking_down"
+    # 平面局部坐标仍用 (x,y) 字段名以对齐 FurnitureLayout；y_plan → 世界 Z
+    plan_y_maps_to: Literal["world_z"] = "world_z"
+
+
+class PlanPointMm(BaseModel):
+    """平面点（毫米）。字段 y 表示平面北向，对应世界 Z。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    x: float
+    y: float
+
+
+class Vec3Mm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    x: float
+    y: float
+    z: float
+
+
+class OpeningVerticalRange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sill_mm: AssumedValue
+    head_mm: AssumedValue
+
+
+class SceneRoom(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    name: str
+    room_type: str
+    area_m2: float | None
+    polygon: list[PlanPointMm]
+    is_target: bool = False
+
+
+class SceneWall(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    curve_type: str
+    points: list[PlanPointMm]
+    thickness_mm: AssumedValue | None
+
+
+class SceneOpening(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    kind: str
+    points: list[PlanPointMm]
+    host_ids: list[str]
+    vertical_range: OpeningVerticalRange
+
+
+class SceneStructuralElement(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    kind: str
+    polygon: list[PlanPointMm]
+
+
+class StructureLayer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    coordinate_system: CoordinateSystem
+    rooms: list[SceneRoom]
+    walls: list[SceneWall]
+    openings: list[SceneOpening]
+    structural_elements: list[SceneStructuralElement]
+    ceiling_height_mm: AssumedValue
+    wall_height_mm: AssumedValue
+
+
+class FurnitureResolutionStatus(StrEnum):
+    RESOLVED = "resolved"
+    UNRESOLVED = "unresolved"
+
+
+class FurnitureInstance(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    slot_id: str
+    name: str
+    role: str
+    asset_id: str | None = None
+    resolution_status: FurnitureResolutionStatus = FurnitureResolutionStatus.UNRESOLVED
+    # 房间局部平面坐标（相对 layout origin），字段名对齐 FurnitureLayout
+    x_mm: float
+    y_mm: float
+    world_x_mm: float
+    world_z_mm: float
+    width_mm: float
+    depth_mm: float
+    height_mm: float
+    orientation_deg: float
+    source: ValueSource
+
+
+class DesignLayer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    furniture_instances: list[FurnitureInstance]
+    layout_schema_version: int
+    layout_catalog_version: int
+    layout_ruleset_version: int
+    layout_revision: int
+    layout_structure_hash: str
+    layout_origin_world_x_mm: float
+    layout_origin_world_y_mm: float
+    # 迁移期风格输入：关键词/prompt 片段，不得伪装为结构化材质资产
+    style_keywords: list[str] = Field(default_factory=list)
+    style_prompt_config: dict[str, Any] | None = None
+    style_source: ValueSource | None = None
+
+
+class CameraSpec(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    eye_mm: Vec3Mm
+    target_mm: Vec3Mm
+    up: Vec3Mm = Vec3Mm(x=0.0, y=1.0, z=0.0)
+    eye_height_mm: AssumedValue
+    target_height_mm: AssumedValue
+    fov_horizontal_deg: AssumedValue
+    near_mm: AssumedValue
+    far_mm: AssumedValue
+    plan_eye: PlanPointMm
+    plan_target: PlanPointMm
+    source: ValueSource
+
+
+class OutputSize(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    width: int = Field(gt=0)
+    height: int = Field(gt=0)
+    source: ValueSource
+
+
+class PresentationLayer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    camera: CameraSpec
+    output_size: OutputSize
+
+
+class SceneAssumptions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ceiling_height_mm: AssumedValue
+    wall_height_mm: AssumedValue
+    door_sill_mm: AssumedValue
+    door_head_mm: AssumedValue
+    window_sill_mm: AssumedValue
+    window_head_mm: AssumedValue
+    eye_height_mm: AssumedValue
+    target_height_mm: AssumedValue
+    fov_horizontal_deg: AssumedValue
+    near_mm: AssumedValue
+    far_mm: AssumedValue
+
+
+class SceneSpecMetadata(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: Literal[1] = SCHEMA_VERSION
+    structure_snapshot_id: str
+    structure_hash: str
+    layout_revision: int
+    style_template_id: str | None = None
+    style_template_code: str | None = None
+    style_config_version: str | None = None
+    content_hash: str | None = None
+    hash_algorithm: Literal["sha256"] = HASH_ALGORITHM
+    canonical_rules_version: str = CANONICAL_RULES_VERSION
+    rule_versions: dict[str, str] = Field(default_factory=dict)
+
+
+class SceneSpecV1(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    metadata: SceneSpecMetadata
+    structure: StructureLayer
+    design: DesignLayer
+    presentation: PresentationLayer
+    assumptions: SceneAssumptions

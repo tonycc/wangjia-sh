@@ -12,8 +12,9 @@
 - [管理端列表页样式规范](2026-06-28-admin-list-page-style-spec.md) — 管理端列表页统一骨架与样式约定
 - [AI 模型配置中心设计](2026-06-30-ai-model-registry-design.md) — AI 模型注册中心、租户默认模型与渲染协议工厂的权威设计说明
 - [轻量应用服务器规范化生产部署设计](2026-07-02-lighthouse-production-deployment-design.md) — 单机生产加固、不可变镜像发布、显式迁移、异机备份与托管服务演进边界
-- [AI 渲染优化计划（L1→L4 忠实度阶梯）](2026-07-04-ai-render-optimization-plan.md) — 渲染质量与忠实度阶梯的现行主线 spec
-- [AI 渲染全方案蓝图](2026-07-04-ai-render-full-solution-blueprint.md) — 渲染链路整体方案蓝图
+- [Scene-first 确定性效果图渲染架构](2026-07-18-scene-first-rendering-architecture.md) — **当前渲染目标态权威规格**：SceneSpec + 确定性 3D/PBR + 可选 AI 受限增强
+- [AI 渲染优化计划（L1→L4 忠实度阶梯）](2026-07-04-ai-render-optimization-plan.md) — 历史生成式渲染优化路线；已落地工程能力继续复用，不再作为目标态实施主线
+- [AI 渲染全方案蓝图](2026-07-04-ai-render-full-solution-blueprint.md) — 历史“控制图 + 生成模型”整体蓝图，已被 Scene-first 规格取代
 - [AI 渲染评审维度清单](2026-07-05-ai-render-review-dimensions-checklist.md) — 渲染方案评审维度与检查项
 
 ## 当前实施计划入口
@@ -21,6 +22,8 @@
 供应链扩展 Phase 0–1（IAM、物料域）已落地，原 Phase 2 报价域已被智能算量 v2 干净切换取代；以下为各阶段实施计划：
 
 - [AI 装修渲染平台 MVP 实施计划](../plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md)
+- [Scene-first 确定性渲染架构迁移实施计划](../plans/2026-07-18-scene-first-rendering-migration-implementation-plan.md)
+- [SCENE-001 SceneSpecV1 契约与影子 Builder 实施计划](../plans/2026-07-18-task-scene-001-scenespec-v1-shadow-builder-implementation-plan.md)
 - DEPLOY-001 轻量应用服务器规范化生产部署实施计划
 - AI-001 AI 模型配置中心、供应链 P0-01~P0-04、P1-01~P1-02、智能算量 v2 等阶段任务级计划已随对应阶段落地归档清理，不再作为开发依据。
 
@@ -34,6 +37,7 @@
 ## 文档关系
 
 - 2026-05-02 系列文档是当前 AI 装修渲染平台的基础规格，覆盖 MVP 主链路、产品范围、技术架构与演进约束。
+- 2026-07-18 Scene-first 规格是户型结构图到效果图目标架构的最高优先级实施依据；2026-07-04 生成式渲染优化方案与其冲突时，以 Scene-first 规格为准，已落地的工程正确性能力继续保留。
 - 2026-06-05 供应链扩展由 **2 份配套文档** 组成（必须保持同版本）：
   - **主 spec**（`-design.md`）：L1 战略 + L2 架构 + 不变量，版本权威 v3.0
   - **L3 reference**（`-l3-reference.md`）：L3 详细设计素材（API/字段/错误码/退出 checklist），配套 v3.0
