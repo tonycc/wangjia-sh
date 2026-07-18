@@ -1749,8 +1749,10 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 ### 任务 ASSET-001: 设计资产与 PBR 材质领域骨架
 
-状态: 未开始（下一项候选）
+状态: 进行中
 
-任务级实施计划: 待任务开始前创建
+当前阶段: 计划待确认，尚未开始功能开发
 
-目标: 新增 DesignAsset、PbrMaterialAsset、LOD、许可证来源、版本与状态；通过绑定表关联现有 MaterialSku；导入当前小程序家具 GLB 为种子资产。详见 Scene-first 迁移计划。
+任务级实施计划: [ASSET-001 设计资产与 PBR 材质领域骨架实施计划](2026-07-18-task-asset-001-design-asset-pbr-material-domain-implementation-plan.md)
+
+目标: 新增 DesignAsset、DesignAssetLod、PbrMaterialAsset 与 MaterialAssetBinding；建立许可证、质量、版本和租户隔离闸；将当前小程序 11 个 COS 家具 GLB 仅以 draft/unverified/pending 种子元数据导入。本任务不下载文件、不新增外部 API、不修改小程序、SceneSpec 或正式 worker。
