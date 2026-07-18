@@ -1,12 +1,12 @@
 # Scene-first 确定性渲染架构迁移实施计划
 
 - 日期：2026-07-18
-- 状态：进行中（ASSET-001 计划待确认）
+- 状态：进行中（ASSET-001 已完成，STYLE-001 为下一项）
 - 依据规格：[Scene-first 确定性效果图渲染架构](../specs/2026-07-18-scene-first-rendering-architecture.md)
 - 关联主计划：[AI 装修渲染平台 MVP 实施计划](2026-05-02-ai-interior-platform-mvp-implementation-plan.md)
-- 当前任务：ASSET-001 设计资产与 PBR 材质领域骨架
-- 当前任务级实施计划：[ASSET-001 实施计划](2026-07-18-task-asset-001-design-asset-pbr-material-domain-implementation-plan.md)
-- 已完成任务级实施计划：[SCENE-001](2026-07-18-task-scene-001-scenespec-v1-shadow-builder-implementation-plan.md)、[SCENE-002](2026-07-18-task-scene-002-scenespec-snapshot-binding-implementation-plan.md)
+- 当前任务：STYLE-001 StyleTemplate 向 StyleKit 演进（下一项）
+- 当前任务级实施计划：待任务开始前创建
+- 已完成任务级实施计划：[SCENE-001](2026-07-18-task-scene-001-scenespec-v1-shadow-builder-implementation-plan.md)、[SCENE-002](2026-07-18-task-scene-002-scenespec-snapshot-binding-implementation-plan.md)、[ASSET-001](2026-07-18-task-asset-001-design-asset-pbr-material-domain-implementation-plan.md)
 
 ## 1. 目标
 
@@ -109,15 +109,15 @@ SceneSpec → 确定性场景编译 → PBR 基础图 → 可选 AI 受限增强
 
 ### ASSET-001 设计资产与 PBR 材质领域骨架
 
-- 状态：进行中
-- 当前阶段：计划待确认，尚未开始功能开发
+- 状态：已完成
 - 任务级实施计划：[2026-07-18-task-asset-001-design-asset-pbr-material-domain-implementation-plan.md](2026-07-18-task-asset-001-design-asset-pbr-material-domain-implementation-plan.md)
 - 目标：新增 DesignAsset、PbrMaterialAsset、LOD、许可证来源、版本与状态；通过绑定表关联现有 MaterialSku；导入当前小程序家具 GLB 为种子资产。
 - 前置：SCENE-001 完成；可以与 SCENE-002 之后的非冲突部分顺序执行。
+- 验证：设计资产域相关 pytest 62 passed；一次性 DB downgrade/upgrade 通过；含审核修复（多租户 seed、激活状态闸、SHA-256/URI、共用 integrity、existing 先校验 seed 身份、已晋升行不复活软删 preview LOD）。
 
 ### STYLE-001 StyleTemplate 向 StyleKit 演进
 
-- 状态：未开始
+- 状态：未开始（下一项）
 - 任务级实施计划：待任务开始前创建
 - 目标：建立结构化材质槽位、家具集合、灯光 rig、装饰规则和可选增强配置；迁移当前风格模板且保持旧字段读取兼容。
 - 前置：ASSET-001。
@@ -209,5 +209,5 @@ SceneSpec → 确定性场景编译 → PBR 基础图 → 可选 AI 受限增强
 - [x] SCENE-002 任务级实施计划已创建。
 - [x] SCENE-002 实现与验证。
 - [x] ASSET-001 任务级实施计划已创建。
-- [ ] ASSET-001 计划确认后按任务级计划开发。
-- [ ] 后续任务按顺序推进。
+- [x] ASSET-001 实现、审核修复与验证。
+- [ ] 后续任务按顺序推进（下一项：STYLE-001）。

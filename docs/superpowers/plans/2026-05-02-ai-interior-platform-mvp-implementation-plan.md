@@ -1749,10 +1749,29 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 ### 任务 ASSET-001: 设计资产与 PBR 材质领域骨架
 
-状态: 进行中
-
-当前阶段: 计划待确认，尚未开始功能开发
+状态: 已完成
 
 任务级实施计划: [ASSET-001 设计资产与 PBR 材质领域骨架实施计划](2026-07-18-task-asset-001-design-asset-pbr-material-domain-implementation-plan.md)
 
 目标: 新增 DesignAsset、DesignAssetLod、PbrMaterialAsset 与 MaterialAssetBinding；建立许可证、质量、版本和租户隔离闸；将当前小程序 11 个 COS 家具 GLB 仅以 draft/unverified/pending 种子元数据导入。本任务不下载文件、不新增外部 API、不修改小程序、SceneSpec 或正式 worker。
+
+- [x] 四表 model + Alembic；一次性 DB downgrade/upgrade 验证。
+- [x] 激活闸：禁止 blocked/retired；SHA-256 hash 与非空 URI。
+- [x] resolver 校验当前 preview/render LOD 有效性。
+- [x] 多租户 seed ID；软删除仅恢复 draft/unverified/pending。
+- [x] 激活闸与 resolver 共用 integrity 校验。
+- [x] 设计资产域 pytest / ruff 通过；一次性 DB downgrade/upgrade 已验证。
+
+验证记录（2026-07-18，含三次审核修复）：
+
+- pytest：`62 passed`（design_assets + material models + db models）。
+- 一次性 DB：`upgrade head → downgrade 260718_scene_spec → upgrade head` 通过后销毁。
+
+
+### 任务 STYLE-001: StyleTemplate 向 StyleKit 演进
+
+状态: 未开始（下一项）
+
+任务级实施计划: 待任务开始前创建
+
+目标: 建立结构化材质槽位、家具集合、灯光 rig、装饰规则和可选增强配置；迁移当前风格模板且保持旧字段读取兼容。详见 Scene-first 迁移计划。
