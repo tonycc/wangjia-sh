@@ -4,6 +4,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import models as db_models
+from app.domains.styles.style_kit import (
+    STYLE_KIT_SCHEMA_VERSION,
+    apply_style_kit_to_template,
+    default_style_kit_for_code,
+    style_kit_content_hash,
+    template_has_style_kit,
+)
 
 DEFAULT_STYLE_TEMPLATE_ORDER = ("modern_minimal", "warm_wood", "light_luxury")
 
@@ -50,26 +57,56 @@ DEFAULT_STYLE_TEMPLATES: tuple[dict[str, Any], ...] = (
 )
 
 
+def _style_kit_fields_for_template(template_data: dict[str, Any]) -> dict[str, Any]:
+    kit = default_style_kit_for_code(
+        template_data["code"],
+        prompt_config=template_data["prompt_config"],
+    )
+    return {
+        "style_kit_schema_version": STYLE_KIT_SCHEMA_VERSION,
+        "style_kit_revision": 1,
+        "style_kit_config": kit.model_dump(mode="python"),
+        "style_kit_content_hash": style_kit_content_hash(kit),
+    }
+
+
 def seed_default_style_templates(db_session: Session) -> list[db_models.StyleTemplate]:
     existing_by_code = {
         template.code: template
         for template in db_session.scalars(select(db_models.StyleTemplate)).all()
     }
-    created_any = False
+    dirty = False
 
     for template_data in DEFAULT_STYLE_TEMPLATES:
-        if template_data["code"] in existing_by_code:
+        code = template_data["code"]
+        existing = existing_by_code.get(code)
+        if existing is None:
+            row = {
+                **template_data,
+                **_style_kit_fields_for_template(template_data),
+            }
+            db_session.add(db_models.StyleTemplate(**row))
+            dirty = True
             continue
-        db_session.add(db_models.StyleTemplate(**template_data))
-        created_any = True
 
-    if created_any:
+        # 只为缺失 StyleKit 的默认模板补齐；不覆盖名称/启停/prompt/已有 kit
+        if not template_has_style_kit(existing):
+            kit = default_style_kit_for_code(
+                code,
+                prompt_config=existing.prompt_config,
+            )
+            apply_style_kit_to_template(existing, kit, bump_revision=False)
+            dirty = True
+
+    if dirty:
         db_session.commit()
 
     return _select_default_templates_in_order(db_session)
 
 
-def _select_default_templates_in_order(db_session: Session) -> list[db_models.StyleTemplate]:
+def _select_default_templates_in_order(
+    db_session: Session,
+) -> list[db_models.StyleTemplate]:
     templates = db_session.scalars(
         select(db_models.StyleTemplate).where(
             db_models.StyleTemplate.code.in_(DEFAULT_STYLE_TEMPLATE_ORDER)

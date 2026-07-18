@@ -26,6 +26,7 @@ from app.domains.scenes.schemas import (
     SceneSpecV1,
     ValueSource,
 )
+from app.domains.styles.style_kit import StyleKitError, validate_style_kit_integrity
 
 
 class SceneSpecValidationError(ValueError):
@@ -100,6 +101,32 @@ def _approx_eq(left: float, right: float, *, eps: float = COORD_CONSISTENCY_EPS_
     return abs(left_q - right_q) <= eps
 
 
+def _validate_style_kit_fields(spec: SceneSpecV1) -> None:
+    """StyleKit 三者全缺（历史兼容）或三者齐全且通过完整性校验。"""
+    kit = spec.design.style_kit
+    revision = spec.metadata.style_kit_revision
+    digest = spec.metadata.style_kit_content_hash
+    present = (kit is not None, revision is not None, digest is not None)
+    if not any(present):
+        return
+    if not all(present):
+        raise SceneSpecValidationError(
+            "incomplete_style_kit",
+            (
+                "design.style_kit / metadata.style_kit_revision / "
+                "metadata.style_kit_content_hash must all be set or all omitted"
+            ),
+        )
+    try:
+        validate_style_kit_integrity(
+            config=kit,
+            content_hash=digest,
+            revision=revision,
+        )
+    except StyleKitError as exc:
+        raise SceneSpecValidationError(exc.code, str(exc)) from exc
+
+
 def validate_scene_spec(spec: SceneSpecV1) -> None:
     """校验结构 ID、有限坐标、正尺寸、布局 hash、家具稳定 ID、相机、来源与 content_hash。"""
     if spec.metadata.schema_version != SCHEMA_VERSION:
@@ -149,6 +176,8 @@ def validate_scene_spec(spec: SceneSpecV1) -> None:
                 f"!= design.layout_revision={spec.design.layout_revision!r}"
             ),
         )
+
+    _validate_style_kit_fields(spec)
 
     _unique_ids("room", [room.id for room in spec.structure.rooms])
     _unique_ids("wall", [wall.id for wall in spec.structure.walls])

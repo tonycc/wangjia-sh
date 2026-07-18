@@ -159,6 +159,11 @@ class StyleTemplate(TimestampMixin, Base):
     description: Mapped[str] = mapped_column(Text, nullable=False)
     enabled: Mapped[bool] = mapped_column(default=True, nullable=False)
     prompt_config: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    # STYLE-001：结构化 StyleKit（可空，兼容历史行）
+    style_kit_schema_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    style_kit_revision: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    style_kit_config: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    style_kit_content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     render_jobs: Mapped[list["RenderJob"]] = relationship(back_populates="style_template")
     consult_leads: Mapped[list["ConsultLead"]] = relationship(back_populates="style_template")

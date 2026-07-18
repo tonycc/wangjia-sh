@@ -34,6 +34,13 @@ _FLOAT_FORMAT_GUARD_DIGITS = 8
 # 进入 hash 前从 metadata 剔除的字段
 _HASH_EXCLUDED_METADATA_KEYS = frozenset({"content_hash"})
 
+# STYLE-001 新增可选字段：值为 None 时从 canonical 省略，避免改变历史 hash。
+# 不得省略既有可空字段（如 style_prompt_config），其 null 已写入 golden。
+_OMIT_WHEN_NONE_DESIGN_KEYS = frozenset({"style_kit"})
+_OMIT_WHEN_NONE_METADATA_KEYS = frozenset(
+    {"style_kit_revision", "style_kit_content_hash"}
+)
+
 # 集合语义数组：按稳定 ID 排序
 _ID_SORTED_PATHS = frozenset(
     {
@@ -120,12 +127,28 @@ def _sort_keys(obj: Any, path: tuple[str, ...] = ()) -> Any:
     return obj
 
 
+def _omit_new_optional_nones(data: dict[str, Any]) -> dict[str, Any]:
+    design = dict(data.get("design") or {})
+    for key in _OMIT_WHEN_NONE_DESIGN_KEYS:
+        if design.get(key) is None:
+            design.pop(key, None)
+    data["design"] = design
+
+    metadata = dict(data.get("metadata") or {})
+    for key in _OMIT_WHEN_NONE_METADATA_KEYS:
+        if metadata.get(key) is None:
+            metadata.pop(key, None)
+    data["metadata"] = metadata
+    return data
+
+
 def hash_payload(spec: SceneSpecV1) -> dict[str, Any]:
     """生成参与 content_hash 的 payload（不含 content_hash 自身）。
 
     使用 mode="python" 保留 float，避免 mode="json" 把 NaN/Inf 变成 null。
     """
     data = spec.model_dump(mode="python")
+    data = _omit_new_optional_nones(data)
     metadata = dict(data.get("metadata") or {})
     for key in _HASH_EXCLUDED_METADATA_KEYS:
         metadata.pop(key, None)

@@ -197,6 +197,8 @@ class DesignLayer(BaseModel):
     style_keywords: list[str] = Field(default_factory=list)
     style_prompt_config: dict[str, Any] | None = None
     style_source: ValueSource | None = None
+    # STYLE-001：可选冻结 StyleKit；缺失时 canonical 省略该键
+    style_kit: dict[str, Any] | None = None
 
 
 class CameraSpec(BaseModel):
@@ -256,6 +258,9 @@ class SceneSpecMetadata(BaseModel):
     style_template_id: str | None = None
     style_template_code: str | None = None
     style_config_version: str | None = None
+    # STYLE-001：可选 StyleKit 版本指纹；缺失时 canonical 省略这些键
+    style_kit_revision: int | None = None
+    style_kit_content_hash: str | None = None
     content_hash: str | None = None
     hash_algorithm: Literal["sha256"] = HASH_ALGORITHM
     canonical_rules_version: str = CANONICAL_RULES_VERSION

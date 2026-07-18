@@ -1,12 +1,12 @@
 # Scene-first 确定性渲染架构迁移实施计划
 
 - 日期：2026-07-18
-- 状态：进行中（ASSET-001 已完成，STYLE-001 为下一项）
+- 状态：进行中（STYLE-001 已完成，COMPILER-001 为下一项）
 - 依据规格：[Scene-first 确定性效果图渲染架构](../specs/2026-07-18-scene-first-rendering-architecture.md)
 - 关联主计划：[AI 装修渲染平台 MVP 实施计划](2026-05-02-ai-interior-platform-mvp-implementation-plan.md)
-- 当前任务：STYLE-001 StyleTemplate 向 StyleKit 演进（下一项）
+- 当前任务：COMPILER-001 SceneCompiler 契约与 preview 场景
 - 当前任务级实施计划：待任务开始前创建
-- 已完成任务级实施计划：[SCENE-001](2026-07-18-task-scene-001-scenespec-v1-shadow-builder-implementation-plan.md)、[SCENE-002](2026-07-18-task-scene-002-scenespec-snapshot-binding-implementation-plan.md)、[ASSET-001](2026-07-18-task-asset-001-design-asset-pbr-material-domain-implementation-plan.md)
+- 已完成任务级实施计划：[SCENE-001](2026-07-18-task-scene-001-scenespec-v1-shadow-builder-implementation-plan.md)、[SCENE-002](2026-07-18-task-scene-002-scenespec-snapshot-binding-implementation-plan.md)、[ASSET-001](2026-07-18-task-asset-001-design-asset-pbr-material-domain-implementation-plan.md)、[STYLE-001](2026-07-18-task-style-001-stylekit-evolution-implementation-plan.md)
 
 ## 1. 目标
 
@@ -117,14 +117,15 @@ SceneSpec → 确定性场景编译 → PBR 基础图 → 可选 AI 受限增强
 
 ### STYLE-001 StyleTemplate 向 StyleKit 演进
 
-- 状态：未开始（下一项）
-- 任务级实施计划：待任务开始前创建
+- 状态：已完成
+- 任务级实施计划：[2026-07-18-task-style-001-stylekit-evolution-implementation-plan.md](2026-07-18-task-style-001-stylekit-evolution-implementation-plan.md)
 - 目标：建立结构化材质槽位、家具集合、灯光 rig、装饰规则和可选增强配置；迁移当前风格模板且保持旧字段读取兼容。
 - 前置：ASSET-001。
+- 验证：相关 pytest 171 passed；ruff / OpenAPI drift / 微信 typecheck / `git diff --check` 通过；一次性库 Alembic `upgrade → downgrade 260718_design_asset → upgrade` 实库通过；含审核修复（SceneSpec StyleKit 完整性、prompt 同步保留 enabled/空字典、灯光拒绝布尔、实库迁移）。
 
 ### COMPILER-001 SceneCompiler 契约与 preview 场景
 
-- 状态：未开始
+- 状态：未开始（下一项）
 - 任务级实施计划：待任务开始前创建
 - 目标：从 SceneSpec 编译稳定 preview GLB/manifest；小程序影子加载并与当前 Three.js 场景做墙、门窗、家具和相机对账。
 - 前置：SCENE-002、ASSET-001。
@@ -210,4 +211,6 @@ SceneSpec → 确定性场景编译 → PBR 基础图 → 可选 AI 受限增强
 - [x] SCENE-002 实现与验证。
 - [x] ASSET-001 任务级实施计划已创建。
 - [x] ASSET-001 实现、审核修复与验证。
-- [ ] 后续任务按顺序推进（下一项：STYLE-001）。
+- [x] STYLE-001 任务级实施计划已创建。
+- [x] STYLE-001 按任务级实施计划实现与验证。
+- [ ] 后续任务按顺序推进（下一项 COMPILER-001）。

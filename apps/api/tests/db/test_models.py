@@ -32,6 +32,14 @@ def test_metadata_contains_phone_privacy_columns() -> None:
     assert "phone_hash" in consult_leads.columns
 
 
+def test_style_templates_include_style_kit_columns() -> None:
+    style_templates = Base.metadata.tables["style_templates"]
+    assert "style_kit_schema_version" in style_templates.columns
+    assert "style_kit_revision" in style_templates.columns
+    assert "style_kit_config" in style_templates.columns
+    assert "style_kit_content_hash" in style_templates.columns
+
+
 def test_unique_constraints_are_declared() -> None:
     users = Base.metadata.tables["users"]
     style_templates = Base.metadata.tables["style_templates"]

@@ -1770,8 +1770,11 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 ### 任务 STYLE-001: StyleTemplate 向 StyleKit 演进
 
-状态: 未开始（下一项）
+状态: 已完成
 
-任务级实施计划: 待任务开始前创建
+任务级实施计划: [STYLE-001 StyleTemplate 向 StyleKit 演进实施计划](2026-07-18-task-style-001-stylekit-evolution-implementation-plan.md)
 
 目标: 建立结构化材质槽位、家具集合、灯光 rig、装饰规则和可选增强配置；迁移当前风格模板且保持旧字段读取兼容。详见 Scene-first 迁移计划。
+
+- [x] 创建并关联 STYLE-001 独立任务级实施计划。
+- [x] 按任务级实施计划完成实现与验证（pytest 171 passed；OpenAPI/小程序无漂移；实库 Alembic roundtrip 通过）。
