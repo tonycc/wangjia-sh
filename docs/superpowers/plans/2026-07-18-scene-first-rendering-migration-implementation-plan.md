@@ -1,10 +1,10 @@
 # Scene-first 确定性渲染架构迁移实施计划
 
 - 日期：2026-07-18
-- 状态：进行中（RENDER-002 已完成；QUALITY-001 为下一项）
+- 状态：进行中（RENDER-002 已完成；QUALITY-001 计划待确认）
 - 依据规格：[Scene-first 确定性效果图渲染架构](../specs/2026-07-18-scene-first-rendering-architecture.md)
 - 关联主计划：[AI 装修渲染平台 MVP 实施计划](2026-05-02-ai-interior-platform-mvp-implementation-plan.md)
-- 下一任务：QUALITY-001 确定性结构与基础图质量闸（未开始；启动前创建任务级实施计划）
+- 下一任务：[QUALITY-001 确定性结构与基础图质量闸](2026-07-21-task-quality-001-deterministic-quality-gate-implementation-plan.md)（未开始；计划待确认）
 - 当前已完成任务级实施计划：[SCENE-001](2026-07-18-task-scene-001-scenespec-v1-shadow-builder-implementation-plan.md)、[SCENE-002](2026-07-18-task-scene-002-scenespec-snapshot-binding-implementation-plan.md)、[ASSET-001](2026-07-18-task-asset-001-design-asset-pbr-material-domain-implementation-plan.md)、[STYLE-001](2026-07-18-task-style-001-stylekit-evolution-implementation-plan.md)、[COMPILER-001](2026-07-18-task-compiler-001-scene-compiler-preview-implementation-plan.md)、[RENDER-001](2026-07-19-task-render-001-deterministic-renderer-spike-implementation-plan.md)、[RENDER-002](2026-07-20-task-render-002-pbr-base-production-pipeline-implementation-plan.md)
 
 ## 1. 目标
@@ -149,8 +149,8 @@ SceneSpec → 确定性场景编译 → PBR 基础图 → 可选 AI 受限增强
 
 ### QUALITY-001 确定性结构与基础图质量闸
 
-- 状态：未开始
-- 任务级实施计划：待任务开始前创建
+- 状态：未开始（计划待确认）
+- 任务级实施计划：[QUALITY-001 确定性结构与基础图质量闸实施计划](2026-07-21-task-quality-001-deterministic-quality-gate-implementation-plan.md)
 - 目标：完成编译前约束校验、SceneSpec/manifest 对账、PBR 解码/空白/曝光检查和结构夹具回归；基础图必须达到独立交付下限。
 - 前置：RENDER-002。
 
@@ -246,3 +246,5 @@ SceneSpec → 确定性场景编译 → PBR 基础图 → 可选 AI 受限增强
 - [x] RENDER-002 第十八轮审核整改：重写 Blender 测试实际调用生产 _make_pbr_material（导入 blender_driver 模块，验证 AO Color1 连接和 metallic/roughness factor 节点）。
 - [x] RENDER-002 第十九轮审核整改：完善 packed MR 测试验证四段节点连接；新增 normal_scale → NormalMap.Strength 生产节点测试。
 - [x] RENDER-002 真实 Blender production smoke 与全量验收重跑：卧室/客厅固定样例六类输出、hash/provenance、家具可见性与残留进程检查通过；用户人工验收通过。
+- [x] QUALITY-001 任务级实施计划已创建并关联。
+- [ ] 用户/架构确认 QUALITY-001 任务级实施计划后，按步骤 1 开始开发。
