@@ -1,12 +1,11 @@
 # Scene-first 确定性渲染架构迁移实施计划
 
 - 日期：2026-07-18
-- 状态：进行中（STYLE-001 已完成，COMPILER-001 为下一项）
+- 状态：进行中（RENDER-002 已完成；QUALITY-001 为下一项）
 - 依据规格：[Scene-first 确定性效果图渲染架构](../specs/2026-07-18-scene-first-rendering-architecture.md)
 - 关联主计划：[AI 装修渲染平台 MVP 实施计划](2026-05-02-ai-interior-platform-mvp-implementation-plan.md)
-- 当前任务：COMPILER-001 SceneCompiler 契约与 preview 场景
-- 当前任务级实施计划：待任务开始前创建
-- 已完成任务级实施计划：[SCENE-001](2026-07-18-task-scene-001-scenespec-v1-shadow-builder-implementation-plan.md)、[SCENE-002](2026-07-18-task-scene-002-scenespec-snapshot-binding-implementation-plan.md)、[ASSET-001](2026-07-18-task-asset-001-design-asset-pbr-material-domain-implementation-plan.md)、[STYLE-001](2026-07-18-task-style-001-stylekit-evolution-implementation-plan.md)
+- 下一任务：QUALITY-001 确定性结构与基础图质量闸（未开始；启动前创建任务级实施计划）
+- 当前已完成任务级实施计划：[SCENE-001](2026-07-18-task-scene-001-scenespec-v1-shadow-builder-implementation-plan.md)、[SCENE-002](2026-07-18-task-scene-002-scenespec-snapshot-binding-implementation-plan.md)、[ASSET-001](2026-07-18-task-asset-001-design-asset-pbr-material-domain-implementation-plan.md)、[STYLE-001](2026-07-18-task-style-001-stylekit-evolution-implementation-plan.md)、[COMPILER-001](2026-07-18-task-compiler-001-scene-compiler-preview-implementation-plan.md)、[RENDER-001](2026-07-19-task-render-001-deterministic-renderer-spike-implementation-plan.md)、[RENDER-002](2026-07-20-task-render-002-pbr-base-production-pipeline-implementation-plan.md)
 
 ## 1. 目标
 
@@ -125,24 +124,28 @@ SceneSpec → 确定性场景编译 → PBR 基础图 → 可选 AI 受限增强
 
 ### COMPILER-001 SceneCompiler 契约与 preview 场景
 
-- 状态：未开始（下一项）
-- 任务级实施计划：待任务开始前创建
+- 状态：已完成
+- 任务级实施计划：[2026-07-18-task-compiler-001-scene-compiler-preview-implementation-plan.md](2026-07-18-task-compiler-001-scene-compiler-preview-implementation-plan.md)
 - 目标：从 SceneSpec 编译稳定 preview GLB/manifest；小程序影子加载并与当前 Three.js 场景做墙、门窗、家具和相机对账。
-- 前置：SCENE-002、ASSET-001。
+- 前置：SCENE-002、ASSET-001、STYLE-001。
+- 验证：自动化 / `validate:project` / migration roundtrip / 开发者工具及真机影子 / feature flag 回退均已通过。
 
 ### RENDER-001 确定性渲染器能力 spike
 
-- 状态：未开始
-- 任务级实施计划：待任务开始前创建
+- 状态：已完成（GO；Blender 4.5.11 LTS EEVEE 为 RENDER-002 唯一首选）
+- 任务级实施计划：[2026-07-19-task-render-001-deterministic-renderer-spike-implementation-plan.md](2026-07-19-task-render-001-deterministic-renderer-spike-implementation-plan.md)
+- 决策报告：[render-001-renderer-decision.md](../../eval/results/render-001-renderer-decision.md)
+- 补测记录：[render-001-extend-pbr-look.md](../../eval/results/render-001-extend-pbr-look.md) · [步骤 11 验证/审查修复记录](../../eval/results/render-001-step11-verification.md)
 - 目标：使用同一 SceneSpec 比较至少两种可替换实现形态，验证结构、PBR 质量、G-buffer、时延、成本、并发、许可和部署复杂度；只做评测，不接正式流量。
 - 前置：COMPILER-001、STYLE-001。
+- 最终结论：[家具权威语义与变换重设计](../../eval/results/render-001-furniture-authority-redesign.md) 阶段 A 已落地，双候选 smoke 8/8、fresh 完整基准 formal 160/160、8 个组合重复性全绿；[最终双盲](../../eval/results/render-001-furniture-authority-blind-scores.md) Blender 4.40 PASS、Three.js 2.20 FAIL；Blender 综合 93.6/100，结论为 `GO`。
 
 ### RENDER-002 PBR 基础图生产管线
 
-- 状态：未开始
-- 任务级实施计划：待任务开始前创建
+- 状态：已完成（2026-07-21，真实 Blender production smoke 与用户人工验收通过）
+- 任务级实施计划：[RENDER-002 PBR 基础图生产管线实施计划](2026-07-20-task-render-002-pbr-base-production-pipeline-implementation-plan.md)
 - 目标：接入选定 SceneRendererAdapter；产出 `pbr_base`、depth、normal、semantic、instance ID、protect mask 和 provenance manifest；扩展 attempt/asset 留痕。
-- 前置：RENDER-001 评审通过。
+- 前置：RENDER-001 评审通过（`GO`）。
 
 ### QUALITY-001 确定性结构与基础图质量闸
 
@@ -213,4 +216,33 @@ SceneSpec → 确定性场景编译 → PBR 基础图 → 可选 AI 受限增强
 - [x] ASSET-001 实现、审核修复与验证。
 - [x] STYLE-001 任务级实施计划已创建。
 - [x] STYLE-001 按任务级实施计划实现与验证。
-- [ ] 后续任务按顺序推进（下一项 COMPILER-001）。
+- [x] COMPILER-001 任务级实施计划已创建并关联。
+- [x] COMPILER-001 按任务级实施计划完成实现与自动化验证（步骤 1–10；步骤 11 自动化项通过）。
+- [x] COMPILER-001 完成真机影子检查并标记已完成，指定 RENDER-001 为下一项。
+- [x] RENDER-001 任务级实施计划已创建并确认；历史 EXTEND、审查修复、家具权威重设计、fresh 完整基准和最终双盲均已闭环。
+- [x] RENDER-001 Blender 结构观感修复实现与 4/4 旧机械复验完成；后续用户验收证明家具闸不足，盲评包已作废。
+- [x] RENDER-001 家具权威语义与变换重设计草案完成，并同步停止旧盲评。
+- [x] RENDER-001 家具权威语义与变换重设计已确认。
+- [x] RENDER-001 阶段 A：重建 canonical 资产、关系夹具、冻结矩阵和机械闸；双候选 smoke 8/8、fresh 完整基准 formal 160/160 与重复性硬闸通过，并生成全新盲评包。
+- [x] RENDER-001 家具权威全新盲评：Blender 4.40 PASS、Three.js 2.20 FAIL；综合 Blender 93.6/100，最终 `GO`，RENDER-002 已解锁。
+- [x] RENDER-002 任务级实施计划已创建并关联。
+- [x] 用户/架构确认 RENDER-002 任务级实施计划后，按步骤 1 开始开发。
+- [x] RENDER-002 步骤 1：冻结 production package/bundle/adapter 契约并补失败测试。
+- [x] RENDER-002 第三轮审核整改：staged PBR 纹理、GLTF 基变换、camera-forward depth、semantic ID 映射、feature flag worker claim 和 PNG MIME 代码修复及受影响测试通过。
+- [x] RENDER-002 第四轮审核整改：bundle validator 只验证 manifest 声明的家具实例；ceiling 纳入 structure ID 表；box mesh 24 顶点；物理 UV 平铺；semantic code 校验；ceiling_height_mm 独立字段。
+- [x] RENDER-002 第五轮审核整改：Blender 节点查找改用 node.type；对象存储 hash 使用内存 bytes。
+- [x] RENDER-002 第六轮审核整改：texture hash 映射修正；本地模式改为 --extract-only；packed ORM AO 保留。
+- [x] RENDER-002 第七轮审核整改：默认模式强制对象存储；独立 AO 只读取 R 通道。
+- [x] RENDER-002 第八轮审核整改：无 occlusionTexture 时不推断 AO。
+- [x] RENDER-002 第九轮审核整改：冻结 glTF PBR factor（baseColorFactor/metallicFactor/roughnessFactor/normal scale/AO strength）；driver 使用 Math Multiply 节点。
+- [x] RENDER-002 第十轮审核整改：AO 合成使用已乘 baseColorFactor 的底色输出。
+- [x] RENDER-002 第十一轮审核整改：AO 绕过 baseColorFactor 修复确认。
+- [x] RENDER-002 第十二轮审核整改：新增 PBR 因子提取单元测试。
+- [x] RENDER-002 第十三轮审核整改：修复 Ruff F401；统一文档状态。
+- [x] RENDER-002 第十四轮审核整改：新增 PBR 因子链路数据库测试；统一文档到第十四轮。
+- [x] RENDER-002 第十五轮审核整改：重写 PBR 因子测试为真实回归测试（调用 promote_one）；补充总体迁移计划第四至十四轮摘要。
+- [x] RENDER-002 第十六轮审核整改：修正计划记录中的测试数量（实际 1223 passed）；统一文档状态到第十六轮。
+- [x] RENDER-002 第十七轮审核整改：新增可跳过 Blender 节点图回归测试（检测 Blender 二进制，验证 AO/metallic 节点连接）。
+- [x] RENDER-002 第十八轮审核整改：重写 Blender 测试实际调用生产 _make_pbr_material（导入 blender_driver 模块，验证 AO Color1 连接和 metallic/roughness factor 节点）。
+- [x] RENDER-002 第十九轮审核整改：完善 packed MR 测试验证四段节点连接；新增 normal_scale → NormalMap.Strength 生产节点测试。
+- [x] RENDER-002 真实 Blender production smoke 与全量验收重跑：卧室/客厅固定样例六类输出、hash/provenance、家具可见性与残留进程检查通过；用户人工验收通过。
