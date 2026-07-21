@@ -712,7 +712,14 @@ def test_celery_app_uses_redis_broker_and_declares_worker_queues() -> None:
     queue_names = {queue.name for queue in celery_app.conf.task_queues}
 
     assert celery_app.conf.broker_url == Settings().redis_url
-    assert set(WORKER_QUEUE_NAMES) == {"default", "kujiale", "render", "ai", "quality"}
+    assert set(WORKER_QUEUE_NAMES) == {
+        "default",
+        "kujiale",
+        "render",
+        "pbr-render",
+        "ai",
+        "quality",
+    }
     assert set(WORKER_QUEUE_NAMES).issubset(queue_names)
     assert celery_app.conf.task_default_queue == "default"
 

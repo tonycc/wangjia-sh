@@ -26,6 +26,7 @@ from app.domains.scenes.schemas import (
     SceneSpecV1,
     ValueSource,
 )
+from app.domains.styles.style_kit import StyleKitError, validate_style_kit_integrity
 
 
 class SceneSpecValidationError(ValueError):
@@ -94,10 +95,37 @@ def _walk_assumed(obj: Any, path: str = "") -> None:
 
 
 def _approx_eq(left: float, right: float, *, eps: float = COORD_CONSISTENCY_EPS_MM) -> bool:
-    # 先按 canonical 精度量化，避免 binary float 加法噪声假阳性
+    # 先按 canonical 精度量化，避免 binary float 加法噪声假阳性；
+    # 再留极小 ulp 余量，避免恰好落在 eps 边界时（如 0.0010000000002）误杀。
     left_q = round_half_away_from_zero(float(left))
     right_q = round_half_away_from_zero(float(right))
-    return abs(left_q - right_q) <= eps
+    return abs(left_q - right_q) <= eps + 1e-9
+
+
+def _validate_style_kit_fields(spec: SceneSpecV1) -> None:
+    """StyleKit 三者全缺（历史兼容）或三者齐全且通过完整性校验。"""
+    kit = spec.design.style_kit
+    revision = spec.metadata.style_kit_revision
+    digest = spec.metadata.style_kit_content_hash
+    present = (kit is not None, revision is not None, digest is not None)
+    if not any(present):
+        return
+    if not all(present):
+        raise SceneSpecValidationError(
+            "incomplete_style_kit",
+            (
+                "design.style_kit / metadata.style_kit_revision / "
+                "metadata.style_kit_content_hash must all be set or all omitted"
+            ),
+        )
+    try:
+        validate_style_kit_integrity(
+            config=kit,
+            content_hash=digest,
+            revision=revision,
+        )
+    except StyleKitError as exc:
+        raise SceneSpecValidationError(exc.code, str(exc)) from exc
 
 
 def validate_scene_spec(spec: SceneSpecV1) -> None:
@@ -149,6 +177,8 @@ def validate_scene_spec(spec: SceneSpecV1) -> None:
                 f"!= design.layout_revision={spec.design.layout_revision!r}"
             ),
         )
+
+    _validate_style_kit_fields(spec)
 
     _unique_ids("room", [room.id for room in spec.structure.rooms])
     _unique_ids("wall", [wall.id for wall in spec.structure.walls])

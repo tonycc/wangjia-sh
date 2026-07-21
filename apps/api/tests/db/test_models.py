@@ -15,6 +15,11 @@ def test_metadata_contains_core_tables() -> None:
         "render_scenes",
         "render_assets",
         "scene_spec_snapshots",
+        "design_assets",
+        "design_asset_lods",
+        "pbr_material_assets",
+        "material_asset_bindings",
+        "compiled_scene_artifacts",
         "consult_leads",
         "consult_lead_followups",
     }
@@ -26,6 +31,49 @@ def test_metadata_contains_phone_privacy_columns() -> None:
 
     assert "phone_hash" in users.columns
     assert "phone_hash" in consult_leads.columns
+
+
+def test_style_templates_include_style_kit_columns() -> None:
+    style_templates = Base.metadata.tables["style_templates"]
+    assert "style_kit_schema_version" in style_templates.columns
+    assert "style_kit_revision" in style_templates.columns
+    assert "style_kit_config" in style_templates.columns
+    assert "style_kit_content_hash" in style_templates.columns
+
+
+def test_render_002_identity_columns_are_declared() -> None:
+    design_assets = Base.metadata.tables["design_assets"]
+    render_jobs = Base.metadata.tables["render_jobs"]
+    render_assets = Base.metadata.tables["render_assets"]
+    render_attempts = Base.metadata.tables["render_attempts"]
+
+    for name in {
+        "canonical_frame_version",
+        "source_to_canonical_matrix_json",
+        "canonical_bounds_json",
+        "canonical_forward_axis",
+    }:
+        assert name in design_assets.columns
+
+    assert "render_strategy" in render_jobs.columns
+    assert "renderer_config_snapshot_json" in render_jobs.columns
+
+    for name in {
+        "variant",
+        "object_path",
+        "content_hash",
+        "mime_type",
+        "provenance_manifest_json",
+    }:
+        assert name in render_assets.columns
+
+    for name in {
+        "compiled_scene_artifact_id",
+        "input_hash",
+        "output_manifest_hash",
+        "runtime_version_json",
+    }:
+        assert name in render_attempts.columns
 
 
 def test_unique_constraints_are_declared() -> None:
@@ -88,6 +136,11 @@ def test_core_foreign_keys_are_declared() -> None:
         "render_scenes": {"render_jobs.id", "scene_spec_snapshots.id"},
         "scene_spec_snapshots": {"structure_snapshots.id"},
         "render_assets": {"render_scenes.id"},
+        "design_asset_lods": {"design_assets.id"},
+        "material_asset_bindings": {
+            "materials_skus.id",
+            "pbr_material_assets.id",
+        },
         "consult_leads": {
             "users.id",
             "render_jobs.id",

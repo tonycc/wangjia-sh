@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 from time import perf_counter
 from uuid import uuid4
 
-from sqlalchemy import update
+from sqlalchemy import or_, update
 
 from app.core import redis_lock
 from app.core.config import get_settings
@@ -17,6 +17,7 @@ from app.domains.ai_models.service import AiModelService
 from app.domains.floorplans.service import FloorPlanService
 from app.domains.outbox import dispatcher as outbox_dispatcher
 from app.domains.quotas.service import QuotaService
+from app.domains.rendering.pbr_pipeline import PbrRenderPipeline
 from app.domains.rendering.pipeline import RenderPipeline
 from app.domains.rendering.quality import BasicQualityChecker
 from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
@@ -29,6 +30,7 @@ from app.integrations.ai_render.factory import build_ai_renderer_from_model
 from app.integrations.ai_render.provider_guard import guard_ai_renderer
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.factory import LazyKujialeAdapter, build_kujiale_adapter
+from app.integrations.scene_renderer.factory import build_scene_renderer
 from app.integrations.wechat.subscribe_message import (
     RenderDoneSubscribeMessage,
     WechatSubscribeMessageClient,
@@ -203,6 +205,80 @@ def process_render_job(job_id: str) -> None:
     # acks_late 保持关闭(默认):worker 崩溃后的恢复靠 scene lease + watchdog + claim token
     # fencing(OPT1-5),而非消息重投——重投会与 lease 恢复叠加,反而制造双跑窗口。
     _run_render_job_pipeline(job_id=job_id, settings=get_settings())
+
+
+@celery_app.task(queue="pbr-render")
+def render_pbr_scene(scene_id: str, claim_token: str | None = None) -> str | None:
+    db_session = SessionLocal()
+    acquired_token: str | None = None
+    try:
+        scene = db_session.get(db_models.RenderScene, scene_id)
+        if scene is None:
+            raise RuntimeError(f"Render scene not found: {scene_id}")
+        cfg = get_effective_config(db_session, scene.render_job.tenant_id)
+        if not cfg.pbr_base_pipeline_enabled:
+            log_event("pbr.worker.disabled", render_scene_id=scene_id)
+            return None
+        if claim_token is None:
+            claim_token = _claim_pbr_scene(
+                db_session=db_session,
+                scene_id=scene_id,
+                lease_seconds=cfg.render_scene_lease_seconds,
+            )
+            acquired_token = claim_token
+        asset = PbrRenderPipeline(
+            db_session=db_session,
+            storage=build_storage(cfg),
+            renderer=build_scene_renderer(cfg),
+            settings=cfg,
+        ).run_scene(scene_id=scene_id, claim_token=claim_token)
+        return asset.id if asset is not None else None
+    finally:
+        if acquired_token is not None:
+            _release_pbr_scene_claim(
+                db_session=db_session, scene_id=scene_id, claim_token=acquired_token
+            )
+        db_session.close()
+
+
+def _claim_pbr_scene(
+    *, db_session, scene_id: str, lease_seconds: int
+) -> str:
+    token = str(uuid4())
+    now = datetime.now(UTC)
+    result = db_session.execute(
+        update(db_models.RenderScene)
+        .where(
+            db_models.RenderScene.id == scene_id,
+            or_(
+                db_models.RenderScene.claim_token.is_(None),
+                db_models.RenderScene.lease_expires_at.is_(None),
+                db_models.RenderScene.lease_expires_at <= now,
+            ),
+        )
+        .values(
+            claim_token=token,
+            claimed_at=now,
+            heartbeat_at=now,
+            lease_expires_at=now + timedelta(seconds=lease_seconds),
+        )
+    )
+    db_session.commit()
+    if result.rowcount != 1:
+        raise RuntimeError(f"Render scene lease not acquired: {scene_id}")
+    return token
+
+
+def _release_pbr_scene_claim(*, db_session, scene_id: str, claim_token: str) -> None:
+    db_session.execute(
+        update(db_models.RenderScene)
+        .where(
+            db_models.RenderScene.id == scene_id,
+            db_models.RenderScene.claim_token == claim_token,
+        )
+        .values(claim_token=None, heartbeat_at=None, lease_expires_at=None)
+    )
+    db_session.commit()
 
 
 def _run_render_job_pipeline(job_id: str, settings) -> None:

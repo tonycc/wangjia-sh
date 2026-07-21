@@ -24,6 +24,8 @@
 - [AI 装修渲染平台 MVP 实施计划](../plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md)
 - [Scene-first 确定性渲染架构迁移实施计划](../plans/2026-07-18-scene-first-rendering-migration-implementation-plan.md)
 - [SCENE-001 SceneSpecV1 契约与影子 Builder 实施计划](../plans/2026-07-18-task-scene-001-scenespec-v1-shadow-builder-implementation-plan.md)
+- [RENDER-001 确定性渲染器能力 spike 实施计划](../plans/2026-07-19-task-render-001-deterministic-renderer-spike-implementation-plan.md) — 已完成（GO / Blender 4.5.11 LTS EEVEE）
+- [RENDER-002 PBR 基础图生产管线实施计划](../plans/2026-07-20-task-render-002-pbr-base-production-pipeline-implementation-plan.md) — 已完成（2026-07-21，真实 Blender production smoke 与用户人工验收通过）；下一项为 QUALITY-001
 - DEPLOY-001 轻量应用服务器规范化生产部署实施计划
 - AI-001 AI 模型配置中心、供应链 P0-01~P0-04、P1-01~P1-02、智能算量 v2 等阶段任务级计划已随对应阶段落地归档清理，不再作为开发依据。
 

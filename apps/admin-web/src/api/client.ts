@@ -394,6 +394,7 @@ export interface AdminFeatureFlagsConfig {
   consult_lead_enabled: boolean;
   render_retry_enabled: boolean;
   wechat_subscribe_message_enabled: boolean;
+  scene_compiler_preview_shadow_enabled: boolean;
   customized_fields: string[];
 }
 export interface AdminKujialeConfig {
@@ -444,7 +445,12 @@ export type AiModelUpdate = components["schemas"]["AiModelUpdate"];
 export type AdminUser = components["schemas"]["CurrentUser"];
 export type StyleTemplate = components["schemas"]["StyleTemplate"];
 export interface RetryRenderSceneResponse { scene_id: string; status: string; retry_count: number; }
-export interface UpdateAdminFeatureFlagsConfigRequest { consult_lead_enabled?: boolean; render_retry_enabled?: boolean; wechat_subscribe_message_enabled?: boolean; }
+export interface UpdateAdminFeatureFlagsConfigRequest {
+  consult_lead_enabled?: boolean;
+  render_retry_enabled?: boolean;
+  wechat_subscribe_message_enabled?: boolean;
+  scene_compiler_preview_shadow_enabled?: boolean;
+}
 export interface UpdateAdminKujialeConfigRequest { kujiale_mode?: string; app_key?: string; app_secret?: string; }
 export interface UpdateAdminWechatConfigRequest { wechat_app_id?: string; wechat_app_secret?: string; wechat_subscribe_template_render_done?: string; }
 export interface UpdateAdminQuotaConfigRequest { daily_free_quota?: number; }

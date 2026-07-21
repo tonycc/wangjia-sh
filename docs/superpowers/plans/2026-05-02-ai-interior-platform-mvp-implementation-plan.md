@@ -1749,10 +1749,77 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 ### 任务 ASSET-001: 设计资产与 PBR 材质领域骨架
 
-状态: 进行中
-
-当前阶段: 计划待确认，尚未开始功能开发
+状态: 已完成
 
 任务级实施计划: [ASSET-001 设计资产与 PBR 材质领域骨架实施计划](2026-07-18-task-asset-001-design-asset-pbr-material-domain-implementation-plan.md)
 
 目标: 新增 DesignAsset、DesignAssetLod、PbrMaterialAsset 与 MaterialAssetBinding；建立许可证、质量、版本和租户隔离闸；将当前小程序 11 个 COS 家具 GLB 仅以 draft/unverified/pending 种子元数据导入。本任务不下载文件、不新增外部 API、不修改小程序、SceneSpec 或正式 worker。
+
+- [x] 四表 model + Alembic；一次性 DB downgrade/upgrade 验证。
+- [x] 激活闸：禁止 blocked/retired；SHA-256 hash 与非空 URI。
+- [x] resolver 校验当前 preview/render LOD 有效性。
+- [x] 多租户 seed ID；软删除仅恢复 draft/unverified/pending。
+- [x] 激活闸与 resolver 共用 integrity 校验。
+- [x] 设计资产域 pytest / ruff 通过；一次性 DB downgrade/upgrade 已验证。
+
+验证记录（2026-07-18，含三次审核修复）：
+
+- pytest：`62 passed`（design_assets + material models + db models）。
+- 一次性 DB：`upgrade head → downgrade 260718_scene_spec → upgrade head` 通过后销毁。
+
+
+### 任务 STYLE-001: StyleTemplate 向 StyleKit 演进
+
+状态: 已完成
+
+任务级实施计划: [STYLE-001 StyleTemplate 向 StyleKit 演进实施计划](2026-07-18-task-style-001-stylekit-evolution-implementation-plan.md)
+
+目标: 建立结构化材质槽位、家具集合、灯光 rig、装饰规则和可选增强配置；迁移当前风格模板且保持旧字段读取兼容。详见 Scene-first 迁移计划。
+
+- [x] 创建并关联 STYLE-001 独立任务级实施计划。
+- [x] 按任务级实施计划完成实现与验证（pytest 171 passed；OpenAPI/小程序无漂移；实库 Alembic roundtrip 通过）。
+
+### 任务 COMPILER-001: SceneCompiler 契约与 preview 场景
+
+状态: 已完成
+
+任务级实施计划: [COMPILER-001 SceneCompiler 契约与 preview 场景实施计划](2026-07-18-task-compiler-001-scene-compiler-preview-implementation-plan.md)
+
+目标: 从已冻结 SceneSpec 编译可替换结构/占位 preview GLB 与版本化资产 manifest；在不切换现有 Three.js 可见预览和 AI 出图主链的前提下，由小程序影子下载并对账墙、门窗、家具、资产绑定和相机。
+
+- [x] 创建并关联 COMPILER-001 独立任务级实施计划。
+- [x] 按步骤完成后端 compiler、不可变 artifact、API、feature flag 和小程序影子对账（pytest 185 passed；OpenAPI/admin/wechat 自动化校验、`validate:project` 与实库 Alembic roundtrip 通过）。
+- [x] 完成开发者工具及真机影子检查，确认结构化审计日志、feature flag 回退、UI、轮询和正式出图行为符合预期；指定 RENDER-001 为下一项。
+
+### 任务 RENDER-001: 确定性渲染器能力 spike
+
+状态: 已完成（GO；Blender 4.5.11 LTS EEVEE 为 RENDER-002 唯一首选）
+
+任务级实施计划: [RENDER-001 确定性渲染器能力 spike 实施计划](2026-07-19-task-render-001-deterministic-renderer-spike-implementation-plan.md)
+
+目标: 使用同一批冻结 SceneSpec、COMPILER-001 manifest、production-ready 资产和 StyleKit 输入，对 Blender 4.5 LTS EEVEE headless 与 Three.js + pinned Chromium 两种可替换实现做隔离评测；验证 PBR、G-buffer、结构忠实度、确定性、P95、并发、成本、许可与部署复杂度，只形成 `GO/EXTEND/NO_GO` 选型证据，不接正式流量。
+
+- [x] 创建并关联 RENDER-001 独立任务级实施计划。
+- [x] 完成首轮两个候选实现、固定夹具跑批与 EXTEND 选型报告；后续审查发现的 RSS、重复性、公平比较、证据追踪、离线护栏和范围漂移问题已完成代码修复。
+- [x] 在已安装 Playwright Chromium 的环境重跑 Three preflight/smoke，并以默认 `repeats=20` 重跑双候选 full benchmark，核销 RSS 与重复性 hard gate 的实测证据。（248/248 ok；RSS 无缺失；重复性全绿）
+- [x] 完成修复版 PBR 盲评与最终 `GO/EXTEND/NO_GO` 评审。（结论：EXTEND；Blender 结构观感 2.0＜3.0，Three 总分 1.4；不允许创建并开始 RENDER-002）
+- [x] 用户/架构确认继续下一轮 EXTEND，仅聚焦 Blender 结构观感。
+- [x] 完成 spike-only ceiling、机位、结构法线和灯光修复；四夹具通过旧机械闸。后续用户验收发现衣柜缺失、床组错位和沙发朝向错误，盲评包已作废。
+- [x] 完成家具权威语义与变换重设计草案：canonical 资产、关系布局、冻结世界矩阵、renderer 禁止二次布局。
+- [x] 确认家具权威语义与变换重设计。
+- [x] 在 RENDER-001 spike 私有边界重建 canonical 资产、关系夹具、冻结矩阵和家具机械闸；双候选 smoke 8/8、fresh 完整基准 formal 160/160 通过，8 个组合重复性全绿，并生成全新盲评包。
+- [x] 完成家具权威全新盲评包评分、揭盲与选型结论更新。（Blender 4.40 PASS；Three.js 2.20 FAIL）
+- [x] 根据评审结论决定是否允许创建并开始 RENDER-002。（最终结论：GO；Blender 综合 93.6/100，可创建 RENDER-002 任务级实施计划）
+
+### 任务 RENDER-002: PBR 基础图生产管线
+
+状态: 已完成（2026-07-21，真实 Blender production smoke 与用户人工验收通过）
+
+任务级实施计划: [RENDER-002 PBR 基础图生产管线实施计划](2026-07-20-task-render-002-pbr-base-production-pipeline-implementation-plan.md)
+
+目标: 将 RENDER-001 选定的 Blender 4.5.11 LTS EEVEE 能力迁入正式后端边界，从冻结 SceneSpec 生成 render artifact、`pbr_base`、depth、normal、semantic、instance ID、protect mask 和 provenance；以默认关闭开关、candidate 资产、write-ahead attempt、幂等/fencing 和对象存储 hash 留痕接入 worker，不在本任务切换 selected 资产或改变配额、通知和现有 AI 主链。
+
+- [x] 创建并关联 RENDER-002 独立任务级实施计划。
+- [x] 用户/架构确认 RENDER-002 实施计划。
+- [x] 按任务级实施计划逐步实现、完成第三至十九轮审核整改代码修复并通过受影响测试。
+- [x] 重跑真实 Blender production smoke、全量验收与计划完成检查。（卧室/客厅固定样例六类输出、hash/provenance、required 家具可见性与残留进程检查通过；用户人工验收通过）

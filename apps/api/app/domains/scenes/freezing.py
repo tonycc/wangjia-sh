@@ -20,6 +20,11 @@ from app.domains.rendering.structure_validation import structure_snapshot_source
 from app.domains.scenes.builder import SceneSpecBuildInput, build_scene_spec
 from app.domains.scenes.service import SceneSpecSnapshotService
 from app.domains.scenes.validation import SceneSpecValidationError
+from app.domains.styles.style_kit import (
+    StyleKitError,
+    load_validated_style_kit,
+    template_has_style_kit,
+)
 
 # 可归因于请求/选房输入的冻结错误 → HTTP 422；其余（含 scene_spec_build_failed）→ 500
 CLIENT_SCENE_SPEC_FREEZE_CODES = frozenset(
@@ -127,6 +132,20 @@ def freeze_job_scenes(
             user_override_slot_ids = frozenset(
                 item.slot_id for item in fixed_items if item.slot_id in known_slots
             )
+            style_kit_config = None
+            style_kit_revision = None
+            style_kit_content_hash = None
+            if template_has_style_kit(style_template):
+                try:
+                    kit = load_validated_style_kit(style_template)
+                except StyleKitError as exc:
+                    raise SceneSpecFreezeError(
+                        "invalid_style_kit",
+                        f"style_template {style_template.id}: {exc}",
+                    ) from exc
+                style_kit_config = kit.model_dump(mode="python")
+                style_kit_revision = style_template.style_kit_revision
+                style_kit_content_hash = style_template.style_kit_content_hash
             spec = build_scene_spec(
                 SceneSpecBuildInput(
                     structure_snapshot_id=structure_snapshot.id,
@@ -137,6 +156,9 @@ def freeze_job_scenes(
                     style_template_id=style_template.id,
                     style_template_code=style_template.code,
                     style_prompt_config=style_template.prompt_config,
+                    style_kit_config=style_kit_config,
+                    style_kit_revision=style_kit_revision,
+                    style_kit_content_hash=style_kit_content_hash,
                     camera_xy=parse_camera_params(scene.camera_params),
                     user_override_slot_ids=user_override_slot_ids,
                 )

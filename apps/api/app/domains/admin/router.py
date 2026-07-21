@@ -450,6 +450,14 @@ def get_feature_flags_config(
             )
             if stored else settings.wechat_subscribe_message_enabled
         ),
+        scene_compiler_preview_shadow_enabled=(
+            stored.get(
+                "scene_compiler_preview_shadow_enabled",
+                settings.scene_compiler_preview_shadow_enabled,
+            )
+            if stored
+            else settings.scene_compiler_preview_shadow_enabled
+        ),
         customized_fields=list(stored.keys()) if stored else [],
     )
 
@@ -469,10 +477,17 @@ def update_feature_flags_config(
         patch["render_retry_enabled"] = body.render_retry_enabled
     if body.wechat_subscribe_message_enabled is not None:
         patch["wechat_subscribe_message_enabled"] = body.wechat_subscribe_message_enabled
+    if body.scene_compiler_preview_shadow_enabled is not None:
+        patch["scene_compiler_preview_shadow_enabled"] = (
+            body.scene_compiler_preview_shadow_enabled
+        )
     if patch:
         _upsert_config(db, subject.tenant_id, "feature_flags", patch, subject.identity_user_id)
         invalidate_cache(subject.tenant_id)
-    return get_feature_flags_config(db=db, settings=settings, subject=subject)
+    # _module 仅为 DI 权限守卫,函数体内未用;直调时透传 subject 满足签名
+    return get_feature_flags_config(
+        db=db, settings=settings, subject=subject, _module=subject
+    )
 
 
 def _mask_secret(value: str | None) -> str:

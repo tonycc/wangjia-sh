@@ -239,3 +239,78 @@ def test_canonical_json_is_stable_byte_string() -> None:
     assert text == canonical_json(_build())
     # 映射键已排序：metadata 中 canonical_rules_version 应出现在 content 相关字段稳定位置
     assert '"canonical_rules_version":"scene-canonical-v1"' in text
+
+
+def test_new_style_kit_optional_nones_omitted_from_canonical() -> None:
+    """STYLE-001 新增字段为 None 时不得出现在 canonical，以免改变历史 hash。"""
+    spec = _build()
+    payload = hash_payload(spec)
+    assert "style_kit" not in payload["design"]
+    assert "style_kit_revision" not in payload["metadata"]
+    assert "style_kit_content_hash" not in payload["metadata"]
+    # 既有可空字段仍保留 null
+    assert "style_prompt_config" in payload["design"]
+    text = canonical_json(spec)
+    assert '"style_kit"' not in text
+    assert "style_kit_revision" not in text
+
+
+def test_style_kit_presence_changes_content_hash() -> None:
+    from app.domains.styles.style_kit import (
+        default_style_kit_for_code,
+        style_kit_content_hash,
+    )
+
+    base = _build()
+    kit = default_style_kit_for_code("modern_minimal")
+    with_kit = _build(
+        style_kit_config=kit.model_dump(mode="python"),
+        style_kit_revision=1,
+        style_kit_content_hash=style_kit_content_hash(kit),
+    )
+    assert with_kit.design.style_kit is not None
+    assert with_kit.metadata.style_kit_revision == 1
+    assert content_hash(with_kit) != content_hash(base)
+    assert '"style_kit"' in canonical_json(with_kit)
+
+
+def test_scene_spec_rejects_forged_or_incomplete_style_kit() -> None:
+    import pytest
+
+    from app.domains.scenes.validation import SceneSpecValidationError
+    from app.domains.styles.style_kit import (
+        default_style_kit_for_code,
+        style_kit_content_hash,
+    )
+
+    kit = default_style_kit_for_code("modern_minimal")
+    digest = style_kit_content_hash(kit)
+
+    with pytest.raises(SceneSpecValidationError) as incomplete:
+        _build(
+            style_kit_config=kit.model_dump(mode="python"),
+            style_kit_revision=1,
+            style_kit_content_hash=None,
+        )
+    assert incomplete.value.code == "incomplete_style_kit"
+
+    with pytest.raises(SceneSpecValidationError) as forged:
+        _build(
+            style_kit_config=kit.model_dump(mode="python"),
+            style_kit_revision=1,
+            style_kit_content_hash="0" * 64,
+        )
+    assert forged.value.code == "style_kit_hash_mismatch"
+
+    drifted = kit.model_copy(
+        update={
+            "lighting_rig": kit.lighting_rig.model_copy(update={"intensity": 0.42}),
+        }
+    )
+    with pytest.raises(SceneSpecValidationError) as mismatch:
+        _build(
+            style_kit_config=drifted.model_dump(mode="python"),
+            style_kit_revision=1,
+            style_kit_content_hash=digest,
+        )
+    assert mismatch.value.code == "style_kit_hash_mismatch"

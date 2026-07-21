@@ -72,6 +72,9 @@ class SceneSpecBuildInput:
     style_template_id: str | None = None
     style_template_code: str | None = None
     style_prompt_config: dict[str, Any] | None = None
+    style_kit_config: dict[str, Any] | None = None
+    style_kit_revision: int | None = None
+    style_kit_content_hash: str | None = None
     camera_xy: CameraXY | None = None
     output_width: int = DEFAULT_OUTPUT_WIDTH
     output_height: int = DEFAULT_OUTPUT_HEIGHT
@@ -230,6 +233,7 @@ def _build_design(
     *,
     style_prompt_config: dict[str, Any] | None,
     style_template_id: str | None,
+    style_kit_config: dict[str, Any] | None,
     user_override_slot_ids: frozenset[str],
 ) -> DesignLayer:
     instances = [
@@ -266,6 +270,7 @@ def _build_design(
         style_keywords=_style_keywords(style_prompt_config),
         style_prompt_config=copy.deepcopy(style_prompt_config) if style_prompt_config else None,
         style_source=style_source,
+        style_kit=copy.deepcopy(style_kit_config) if style_kit_config else None,
     )
 
 
@@ -450,6 +455,7 @@ def build_scene_spec(inp: SceneSpecBuildInput) -> SceneSpecV1:
         inp.furniture_layout,
         style_prompt_config=inp.style_prompt_config,
         style_template_id=inp.style_template_id,
+        style_kit_config=inp.style_kit_config,
         user_override_slot_ids=inp.user_override_slot_ids,
     )
     presentation = _build_presentation(
@@ -484,6 +490,8 @@ def build_scene_spec(inp: SceneSpecBuildInput) -> SceneSpecV1:
         style_template_id=inp.style_template_id,
         style_template_code=inp.style_template_code,
         style_config_version=_style_config_version(inp.style_prompt_config),
+        style_kit_revision=inp.style_kit_revision,
+        style_kit_content_hash=inp.style_kit_content_hash,
         rule_versions=dict(REQUIRED_RULE_VERSIONS),
     )
     spec = SceneSpecV1(

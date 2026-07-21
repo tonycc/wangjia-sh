@@ -81,6 +81,67 @@ def test_create_job_binds_snapshot_per_scene(
         assert spec.metadata.structure_snapshot_id == orm_job.structure_snapshot_id
 
 
+def test_create_job_freezes_style_kit_and_ignores_later_template_edits(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    from app.domains.styles.schemas import UpdateStyleTemplateRequest
+    from app.domains.styles.service import StyleTemplateService
+
+    seed_default_style_templates(db_session)
+    style = db_session.get(db_models.StyleTemplate, "style-modern-minimal")
+    assert style is not None
+    frozen_revision = style.style_kit_revision
+    frozen_hash = style.style_kit_content_hash
+
+    service, _queue = build_service(db_session)
+    job = service.create_render_job(
+        user.id,
+        create_request(style_template_id="style-modern-minimal"),
+        tenant_id=DEFAULT_TENANT_ID,
+    )
+    scenes = _orm_scenes(db_session, job.id)
+    loader = SceneSpecSnapshotService(db_session)
+    specs = [
+        loader.load_spec(
+            tenant_id=DEFAULT_TENANT_ID,
+            snapshot_id=scene.scene_spec_snapshot_id,
+        )
+        for scene in scenes
+        if scene.scene_spec_snapshot_id
+    ]
+    assert specs
+    for spec in specs:
+        assert spec.design.style_kit is not None
+        assert spec.metadata.style_kit_revision == frozen_revision
+        assert spec.metadata.style_kit_content_hash == frozen_hash
+
+    StyleTemplateService(db_session).update_template(
+        "style-modern-minimal",
+        UpdateStyleTemplateRequest(
+            prompt_config={
+                "style_keywords": ["事后修改"],
+                "material_keywords": ["x"],
+                "lighting": "y",
+                "negative_prompt": "z",
+            },
+        ),
+    )
+    style_after = db_session.get(db_models.StyleTemplate, "style-modern-minimal")
+    assert style_after is not None
+    assert style_after.style_kit_revision == (frozen_revision or 0) + 1
+    assert style_after.style_kit_content_hash != frozen_hash
+
+    for scene in scenes:
+        assert scene.scene_spec_snapshot_id is not None
+        reloaded = loader.load_spec(
+            tenant_id=DEFAULT_TENANT_ID,
+            snapshot_id=scene.scene_spec_snapshot_id,
+        )
+        assert reloaded.metadata.style_kit_revision == frozen_revision
+        assert reloaded.metadata.style_kit_content_hash == frozen_hash
+
+
 def test_create_job_with_camera_marks_user_override_source(
     db_session: Session,
     user: db_models.User,

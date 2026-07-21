@@ -3,7 +3,7 @@ from kombu import Queue
 
 from app.core.config import get_settings
 
-WORKER_QUEUE_NAMES = ("default", "kujiale", "render", "ai", "quality")
+WORKER_QUEUE_NAMES = ("default", "kujiale", "render", "pbr-render", "ai", "quality")
 
 
 def create_celery_app() -> Celery:

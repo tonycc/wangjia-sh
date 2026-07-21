@@ -159,6 +159,11 @@ class StyleTemplate(TimestampMixin, Base):
     description: Mapped[str] = mapped_column(Text, nullable=False)
     enabled: Mapped[bool] = mapped_column(default=True, nullable=False)
     prompt_config: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    # STYLE-001：结构化 StyleKit（可空，兼容历史行）
+    style_kit_schema_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    style_kit_revision: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    style_kit_config: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    style_kit_content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     render_jobs: Mapped[list["RenderJob"]] = relationship(back_populates="style_template")
     consult_leads: Mapped[list["ConsultLead"]] = relationship(back_populates="style_template")
@@ -242,6 +247,10 @@ class RenderJob(TimestampMixin, Base):
     idempotency_key: Mapped[str | None] = mapped_column(String(128))
     status: Mapped[str] = mapped_column(String(32), default=RenderJobStatus.CREATED.value)
     failure_summary: Mapped[str | None] = mapped_column(Text)
+    render_strategy: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    renderer_config_snapshot_json: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON, nullable=True
+    )
 
     user: Mapped[User] = relationship(back_populates="render_jobs")
     floor_plan_snapshot: Mapped[FloorPlanSnapshot | None] = relationship(
@@ -307,6 +316,21 @@ class RenderScene(TimestampMixin, Base):
 
 class RenderAsset(TimestampMixin, Base):
     __tablename__ = "render_assets"
+    __table_args__ = (
+        Index(
+            "ix_render_assets_scene_variant_hash",
+            "render_scene_id",
+            "variant",
+            "content_hash",
+        ),
+        UniqueConstraint(
+            "render_scene_id",
+            "variant",
+            "render_input_hash",
+            "renderer_config_hash",
+            name="uq_render_assets_scene_variant_input_renderer",
+        ),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     render_scene_id: Mapped[str] = mapped_column(ForeignKey("render_scenes.id"), nullable=False)
@@ -316,6 +340,18 @@ class RenderAsset(TimestampMixin, Base):
     provider_request_id: Mapped[str | None] = mapped_column(String(128))
     # 候选资产状态(OPT1-13 S10):candidate | selected | rejected
     status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="selected")
+    # RENDER-002:preview | pbr_base | ai_enhanced；历史 selected AI 资产默认 ai_enhanced。
+    variant: Mapped[str] = mapped_column(
+        String(32), nullable=False, server_default="ai_enhanced"
+    )
+    object_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    render_input_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    renderer_config_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    mime_type: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    provenance_manifest_json: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON, nullable=True
+    )
 
     scene: Mapped[RenderScene] = relationship(back_populates="assets")
 
@@ -332,6 +368,12 @@ class RenderAttempt(TimestampMixin, Base):
             name="uq_render_attempts_scene_type_no",
         ),
         Index("ix_render_attempts_scene", "render_scene_id"),
+        Index(
+            "ix_render_attempts_scene_type_input",
+            "render_scene_id",
+            "attempt_type",
+            "input_hash",
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
@@ -356,6 +398,13 @@ class RenderAttempt(TimestampMixin, Base):
     usage_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     unit_price_snapshot_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     asset_id: Mapped[str | None] = mapped_column(String(36))
+    compiled_scene_artifact_id: Mapped[str | None] = mapped_column(
+        ForeignKey("compiled_scene_artifacts.id"), nullable=True
+    )
+    input_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    renderer_config_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    output_manifest_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    runtime_version_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
 
     scene: Mapped[RenderScene] = relationship(back_populates="attempts")
 
@@ -486,6 +535,14 @@ class KujialeStructure(TimestampMixin, Base):
 
 # Domain models — imported so Alembic can discover them during autogenerate
 from app.domains.ai_models.models import AiModelConfig  # noqa: E402, F401
+
+# Design asset catalog (ASSET-001)
+from app.domains.design_assets.models import (  # noqa: E402, F401
+    DesignAsset,
+    DesignAssetLod,
+    MaterialAssetBinding,
+    PbrMaterialAsset,
+)
 from app.domains.identity.models import (  # noqa: E402, F401
     AppClient,
     IdentityAuditEvent,
@@ -524,3 +581,6 @@ from app.domains.quantity.models import (  # noqa: E402, F401
     QuantitySheet,
     QuantitySyncFailure,
 )
+
+# Scene compiler artifacts (COMPILER-001)
+from app.domains.scene_compiler.models import CompiledSceneArtifact  # noqa: E402, F401

@@ -67,6 +67,16 @@ class Settings(BaseSettings):
     wechat_subscribe_template_render_done: str | None = None
     consult_lead_enabled: bool = True
     render_retry_enabled: bool = True
+    # COMPILER-001: 默认关闭的 preview 影子编译端点
+    scene_compiler_preview_shadow_enabled: bool = False
+    # RENDER-002: 默认关闭；显式 PBR task 入口也必须检查 tenant runtime flag。
+    pbr_base_pipeline_enabled: bool = False
+    scene_renderer_mode: Literal["blender", "fake"] = "blender"
+    scene_renderer_blender_path: str | None = None
+    scene_renderer_blender_driver_path: str | None = None
+    scene_renderer_timeout_seconds: int = 300
+    scene_renderer_max_output_bytes: int = 512 * 1024 * 1024
+    scene_renderer_concurrency: int = 1
     # OPT3-2:单场景手动重试次数上限,retry_count 达此值即拒绝(明确原因),防无限重试
     render_scene_max_retries: int = 3
     jwt_secret_key: str = "local-dev-jwt-secret-change-in-production"

@@ -868,6 +868,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/render-jobs/{job_id}/scenes/{scene_id}/preview-artifact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put Preview Artifact */
+        put: operations["put_preview_artifact_api_v1_render_jobs__job_id__scenes__scene_id__preview_artifact_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/su/quantities": {
         parameters: {
             query?: never;
@@ -1451,6 +1468,8 @@ export interface components {
             render_retry_enabled: boolean;
             /** Wechat Subscribe Message Enabled */
             wechat_subscribe_message_enabled: boolean;
+            /** Scene Compiler Preview Shadow Enabled */
+            scene_compiler_preview_shadow_enabled: boolean;
             /** Customized Fields */
             customized_fields: string[];
         };
@@ -1762,6 +1781,45 @@ export interface components {
             /** Description */
             description?: string | null;
         };
+        /** CompileIssue */
+        CompileIssue: {
+            /** Code */
+            code: string;
+            severity: components["schemas"]["CompileIssueSeverity"];
+            /** Message */
+            message: string;
+            /** Subject Id */
+            subject_id?: string | null;
+        };
+        /**
+         * CompileIssueSeverity
+         * @enum {string}
+         */
+        CompileIssueSeverity: "warning" | "error";
+        /** CompiledPreviewArtifactResponse */
+        CompiledPreviewArtifactResponse: {
+            /** Artifact Id */
+            artifact_id: string;
+            /** Artifact Kind */
+            artifact_kind: string;
+            /** Compiler Version */
+            compiler_version: string;
+            /** Scene Spec Snapshot Id */
+            scene_spec_snapshot_id: string;
+            /** Scene Spec Content Hash */
+            scene_spec_content_hash: string;
+            /** Compile Input Hash */
+            compile_input_hash: string;
+            /** Glb Content Hash */
+            glb_content_hash: string;
+            /** Glb Byte Size */
+            glb_byte_size: number;
+            /** Glb Url */
+            glb_url: string;
+            manifest: components["schemas"]["PreviewManifestV1"];
+            /** Reused */
+            reused: boolean;
+        };
         /** ConsultLead */
         ConsultLead: {
             /** Id */
@@ -1952,6 +2010,41 @@ export interface components {
             /** Recent Leads */
             recent_leads: components["schemas"]["ConsultLead"][];
         };
+        /** DesignAssetBinding */
+        DesignAssetBinding: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "resolved" | "unresolved";
+            /** Slot Id */
+            slot_id: string;
+            /** Reason Code */
+            reason_code?: string | null;
+            /** Design Asset Id */
+            design_asset_id?: string | null;
+            /** Design Asset Code */
+            design_asset_code?: string | null;
+            /** Content Version */
+            content_version?: string | null;
+            /** Semantic Category */
+            semantic_category?: string | null;
+            /** Width Mm */
+            width_mm?: number | null;
+            /** Depth Mm */
+            depth_mm?: number | null;
+            /** Height Mm */
+            height_mm?: number | null;
+            /** Default Orientation Deg */
+            default_orientation_deg?: number | null;
+            preview_lod?: components["schemas"]["LodBinding"] | null;
+            render_lod?: components["schemas"]["LodBinding"] | null;
+            /**
+             * Match Rule Version
+             * @default scene-asset-match-v6
+             */
+            match_rule_version: string;
+        };
         /** DetailBrandInfo */
         DetailBrandInfo: {
             /** Id */
@@ -2096,6 +2189,27 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** LodBinding */
+        LodBinding: {
+            /** Lod Id */
+            lod_id: string;
+            /** Purpose */
+            purpose: string;
+            /** Uri */
+            uri: string;
+            /** Content Hash */
+            content_hash: string;
+            /** Content Version */
+            content_version: string;
+            /** Format */
+            format: string;
+            /** Byte Size */
+            byte_size: number;
+            /** License Id */
+            license_id: string;
+            /** Quality Version */
+            quality_version: string;
+        };
         /** LoginRequest */
         LoginRequest: {
             /** Username */
@@ -2116,6 +2230,33 @@ export interface components {
             /** Expires In */
             expires_in: number;
             subject: components["schemas"]["TokenSubject"];
+        };
+        /** ManifestNodeRef */
+        ManifestNodeRef: {
+            /** Semantic Id */
+            semantic_id: string;
+            /** Kind */
+            kind: string;
+            /** Glb Node Name */
+            glb_node_name: string;
+            /** World X Mm */
+            world_x_mm: number;
+            /** World Y Mm */
+            world_y_mm: number;
+            /** World Z Mm */
+            world_z_mm: number;
+            /** Width Mm */
+            width_mm?: number | null;
+            /** Depth Mm */
+            depth_mm?: number | null;
+            /** Height Mm */
+            height_mm?: number | null;
+            /** Orientation Deg */
+            orientation_deg?: number | null;
+            /** Extras */
+            extras?: {
+                [key: string]: unknown;
+            };
         };
         /** MaterialDetailResponse */
         MaterialDetailResponse: {
@@ -2273,6 +2414,106 @@ export interface components {
             quantity?: number | string | null;
             /** Notes */
             notes?: string | null;
+        };
+        /** PbrMaterialBinding */
+        PbrMaterialBinding: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "resolved" | "unresolved";
+            /**
+             * Slot
+             * @enum {string}
+             */
+            slot: "floor" | "wall" | "ceiling";
+            /** Reason Code */
+            reason_code?: string | null;
+            /** Pbr Material Asset Id */
+            pbr_material_asset_id?: string | null;
+            /** Code */
+            code?: string | null;
+            /** Content Version */
+            content_version?: string | null;
+            /** Texture Set Hash */
+            texture_set_hash?: string | null;
+            /** Base Color Uri */
+            base_color_uri?: string | null;
+            /** Normal Uri */
+            normal_uri?: string | null;
+            /** Roughness Uri */
+            roughness_uri?: string | null;
+            /** Metallic Uri */
+            metallic_uri?: string | null;
+            /** Ao Uri */
+            ao_uri?: string | null;
+            /** Physical Width Mm */
+            physical_width_mm?: number | null;
+            /** Physical Height Mm */
+            physical_height_mm?: number | null;
+            /** Render Params */
+            render_params?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** PreviewManifestV1 */
+        PreviewManifestV1: {
+            /**
+             * Schema Version
+             * @default 1
+             * @constant
+             */
+            schema_version: 1;
+            /**
+             * Artifact Kind
+             * @default preview
+             * @constant
+             */
+            artifact_kind: "preview";
+            /**
+             * Compiler Version
+             * @default scene-compiler-v6
+             */
+            compiler_version: string;
+            /**
+             * Geometry Rules Version
+             * @default scene-geometry-v3
+             */
+            geometry_rules_version: string;
+            /**
+             * Asset Match Rules Version
+             * @default scene-asset-match-v6
+             */
+            asset_match_rules_version: string;
+            /**
+             * Glb Writer Version
+             * @default scene-glb-writer-v2
+             */
+            glb_writer_version: string;
+            /** Scene Spec Content Hash */
+            scene_spec_content_hash: string;
+            /** Compile Input Hash */
+            compile_input_hash: string;
+            /** Glb Content Hash */
+            glb_content_hash: string;
+            /** Glb Byte Size */
+            glb_byte_size: number;
+            /** Asset Bindings Hash */
+            asset_bindings_hash: string;
+            /** Furniture Bindings */
+            furniture_bindings: components["schemas"]["DesignAssetBinding"][];
+            /** Material Bindings */
+            material_bindings: components["schemas"]["PbrMaterialBinding"][];
+            /** Nodes */
+            nodes: components["schemas"]["ManifestNodeRef"][];
+            /** Issues */
+            issues?: components["schemas"]["CompileIssue"][];
+            /** Camera */
+            camera: {
+                [key: string]: unknown;
+            };
+            /** Target Room Id */
+            target_room_id: string;
         };
         /** ProductCreate */
         ProductCreate: {
@@ -2573,6 +2814,17 @@ export interface components {
              * @default selected
              */
             status: string;
+            /**
+             * Variant
+             * @default ai_enhanced
+             */
+            variant: string;
+            /** Content Hash */
+            content_hash?: string | null;
+            /** Provenance */
+            provenance?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** RenderJob */
         RenderJob: {
@@ -3058,6 +3310,8 @@ export interface components {
             render_retry_enabled?: boolean | null;
             /** Wechat Subscribe Message Enabled */
             wechat_subscribe_message_enabled?: boolean | null;
+            /** Scene Compiler Preview Shadow Enabled */
+            scene_compiler_preview_shadow_enabled?: boolean | null;
         };
         /** UpdateAdminKujialeConfigRequest */
         UpdateAdminKujialeConfigRequest: {
@@ -5290,6 +5544,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RenderJobListItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_preview_artifact_api_v1_render_jobs__job_id__scenes__scene_id__preview_artifact_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                job_id: string;
+                scene_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompiledPreviewArtifactResponse"];
                 };
             };
             /** @description Validation Error */

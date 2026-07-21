@@ -31,6 +31,8 @@ MANAGED_CONFIG: dict[str, list[ManagedField]] = {
         ManagedField("consult_lead_enabled"),
         ManagedField("render_retry_enabled"),
         ManagedField("wechat_subscribe_message_enabled"),
+        ManagedField("scene_compiler_preview_shadow_enabled"),
+        ManagedField("pbr_base_pipeline_enabled"),
     ],
     "kujiale": [
         ManagedField("kujiale_mode"),

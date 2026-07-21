@@ -112,6 +112,10 @@
               <el-switch v-model="flagsForm.wechat_subscribe_message_enabled" />
             </el-form-item>
             <el-form-item>
+              <template #label>SceneCompiler preview 影子 <SrcTag :fields="flagsConfig?.customized_fields" name="scene_compiler_preview_shadow_enabled" /></template>
+              <el-switch v-model="flagsForm.scene_compiler_preview_shadow_enabled" />
+            </el-form-item>
+            <el-form-item>
               <div class="form-actions">
                 <el-button @click="loadFlags">重置</el-button>
                 <el-button type="primary" :loading="flagsSaving" @click="saveFlags">保存配置</el-button>
@@ -298,7 +302,12 @@ async function saveRendering() {
 // ---- Feature Flags ----
 const flagsLoading = ref(false), flagsSaving = ref(false);
 const flagsConfig = ref<AdminFeatureFlagsConfig | null>(null);
-const flagsForm = reactive({ consult_lead_enabled: true, render_retry_enabled: true, wechat_subscribe_message_enabled: false });
+const flagsForm = reactive({
+  consult_lead_enabled: true,
+  render_retry_enabled: true,
+  wechat_subscribe_message_enabled: false,
+  scene_compiler_preview_shadow_enabled: false,
+});
 
 async function loadFlags() {
   flagsLoading.value = true;
@@ -307,6 +316,7 @@ async function loadFlags() {
     flagsForm.consult_lead_enabled = c.consult_lead_enabled;
     flagsForm.render_retry_enabled = c.render_retry_enabled;
     flagsForm.wechat_subscribe_message_enabled = c.wechat_subscribe_message_enabled;
+    flagsForm.scene_compiler_preview_shadow_enabled = c.scene_compiler_preview_shadow_enabled;
   } catch {}
   flagsLoading.value = false;
 }

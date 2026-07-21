@@ -57,6 +57,7 @@ class AdminFeatureFlagsConfig(BaseModel):
     consult_lead_enabled: bool
     render_retry_enabled: bool
     wechat_subscribe_message_enabled: bool
+    scene_compiler_preview_shadow_enabled: bool
     customized_fields: list[str]
 
 
@@ -64,6 +65,7 @@ class UpdateAdminFeatureFlagsConfigRequest(BaseModel):
     consult_lead_enabled: bool | None = None
     render_retry_enabled: bool | None = None
     wechat_subscribe_message_enabled: bool | None = None
+    scene_compiler_preview_shadow_enabled: bool | None = None
 
 
 class AdminKujialeConfig(BaseModel):

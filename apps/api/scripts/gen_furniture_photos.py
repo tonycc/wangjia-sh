@@ -10,7 +10,6 @@ import argparse
 import base64
 import hashlib
 import hmac
-import json
 import sys
 import time
 import uuid
@@ -37,7 +36,10 @@ STYLE = (
 )
 
 PROMPTS: dict[str, str] = {
-    "床": f"a modern double bed with wooden headboard, white pillows and dark blue duvet with throw blanket, {STYLE}",
+    "床": (
+        "a modern double bed with wooden headboard, white pillows and dark blue "
+        f"duvet with throw blanket, {STYLE}"
+    ),
     "床头柜": f"a small wooden bedside nightstand with a table lamp on top, {STYLE}",
     "衣柜": f"a wooden wardrobe closet cabinet, rectangular top view, {STYLE}",
     "儿童床": f"a kids single bed with colorful orange duvet and pillow, {STYLE}",

@@ -920,4 +920,7 @@ class RenderJobService:
             height=asset.height,
             provider_request_id=asset.provider_request_id,
             status=asset.status,
+            variant=asset.variant,
+            content_hash=asset.content_hash,
+            provenance=asset.provenance_manifest_json,
         )

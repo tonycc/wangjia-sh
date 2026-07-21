@@ -55,6 +55,8 @@ export type ThreeWallOpening = {
 export type ThreeWall = {
   bottom: number;
   id: string;
+  /** 结构快照原始墙 ID（不含段后缀），供 compiler 影子对账 */
+  sourceId: string;
   openings: ThreeWallOpening[];
   p0: Point2D;
   p1: Point2D;
@@ -439,6 +441,7 @@ export function toThreeSceneData(
       walls.push({
         bottom,
         id: `${wallId}-${walls.length}`,
+        sourceId: wallId,
         openings: [],
         p0: segment.p0,
         p1: segment.p1,
@@ -1013,6 +1016,7 @@ export type ThreeFurnitureItem = {
   heightMm: number;
   name: string;
   orientationDeg: number; // 正面法向,世界坐标 0=+x 逆时针(与布局求解器一致)
+  slotId?: string;
   widthMm: number;
   worldX: number; // 家具中心,世界 mm(origin_world + 房间局部)
   worldY: number;
@@ -1039,6 +1043,7 @@ export function toThreeFurnitureItems(
         heightMm: item.height_mm,
         name: item.name,
         orientationDeg: item.orientation_deg,
+        slotId: item.slot_id,
         widthMm: item.width_mm,
         worldX: room.origin_world_x + item.x_mm,
         worldY: room.origin_world_y + item.y_mm,

@@ -1,0 +1,497 @@
+{
+  "metadata": {
+    "schema_version": 1,
+    "structure_snapshot_id": "fixture-bedroom-rect-pbr",
+    "structure_hash": "struct-bedroom-rect-v1",
+    "layout_revision": 0,
+    "style_template_id": "style-render001-fixture",
+    "style_template_code": "render001_fixture",
+    "style_config_version": "ca6c424c0a7808a0",
+    "style_kit_revision": 1,
+    "style_kit_content_hash": "5e190e47b52ed7995115065e0d4ac6a89b0c5980cbda5524c9b2305fa8d1f5c8",
+    "content_hash": "a7ebee0450016228734c5ac4d85f9227e3bad787ce94cb56a7a410d043d2f6d5",
+    "hash_algorithm": "sha256",
+    "canonical_rules_version": "scene-canonical-v1",
+    "rule_versions": {
+      "builder": "scene-builder-v1",
+      "defaults": "scene-defaults-v1",
+      "opening_heights": "scene-opening-heights-v1",
+      "canonical": "scene-canonical-v1"
+    }
+  },
+  "structure": {
+    "coordinate_system": {
+      "unit": "mm",
+      "axis_x": "plan_east",
+      "axis_y": "up",
+      "axis_z": "plan_north",
+      "rotation_positive": "ccw_looking_down",
+      "plan_y_maps_to": "world_z"
+    },
+    "rooms": [
+      {
+        "id": "room-bedroom",
+        "name": "卧室",
+        "room_type": "bedroom",
+        "area_m2": 14.4,
+        "polygon": [
+          {
+            "x": 0.0,
+            "y": 0.0
+          },
+          {
+            "x": 4000.0,
+            "y": 0.0
+          },
+          {
+            "x": 4000.0,
+            "y": 3600.0
+          },
+          {
+            "x": 0.0,
+            "y": 3600.0
+          }
+        ],
+        "is_target": true
+      }
+    ],
+    "walls": [
+      {
+        "id": "room-bedroom:wall-0",
+        "curve_type": "line",
+        "points": [
+          {
+            "x": 0.0,
+            "y": 0.0
+          },
+          {
+            "x": 4000.0,
+            "y": 0.0
+          }
+        ],
+        "thickness_mm": {
+          "value": 120.0,
+          "source": "source_snapshot",
+          "confidence": 0.9,
+          "user_confirmed": false,
+          "rule_version": "scene-builder-v1"
+        }
+      },
+      {
+        "id": "room-bedroom:wall-1",
+        "curve_type": "line",
+        "points": [
+          {
+            "x": 4000.0,
+            "y": 0.0
+          },
+          {
+            "x": 4000.0,
+            "y": 3600.0
+          }
+        ],
+        "thickness_mm": {
+          "value": 120.0,
+          "source": "source_snapshot",
+          "confidence": 0.9,
+          "user_confirmed": false,
+          "rule_version": "scene-builder-v1"
+        }
+      },
+      {
+        "id": "room-bedroom:wall-2",
+        "curve_type": "line",
+        "points": [
+          {
+            "x": 4000.0,
+            "y": 3600.0
+          },
+          {
+            "x": 0.0,
+            "y": 3600.0
+          }
+        ],
+        "thickness_mm": {
+          "value": 120.0,
+          "source": "source_snapshot",
+          "confidence": 0.9,
+          "user_confirmed": false,
+          "rule_version": "scene-builder-v1"
+        }
+      },
+      {
+        "id": "room-bedroom:wall-3",
+        "curve_type": "line",
+        "points": [
+          {
+            "x": 0.0,
+            "y": 3600.0
+          },
+          {
+            "x": 0.0,
+            "y": 0.0
+          }
+        ],
+        "thickness_mm": {
+          "value": 120.0,
+          "source": "source_snapshot",
+          "confidence": 0.9,
+          "user_confirmed": false,
+          "rule_version": "scene-builder-v1"
+        }
+      }
+    ],
+    "openings": [
+      {
+        "id": "door-1",
+        "kind": "door",
+        "points": [
+          {
+            "x": 400.0,
+            "y": 0.0
+          },
+          {
+            "x": 1300.0,
+            "y": 0.0
+          }
+        ],
+        "host_ids": [
+          "room-bedroom:wall-0"
+        ],
+        "vertical_range": {
+          "sill_mm": {
+            "value": 0.0,
+            "source": "system_default",
+            "confidence": 0.6,
+            "user_confirmed": false,
+            "rule_version": "scene-opening-heights-v1"
+          },
+          "head_mm": {
+            "value": 2100.0,
+            "source": "system_default",
+            "confidence": 0.6,
+            "user_confirmed": false,
+            "rule_version": "scene-opening-heights-v1"
+          }
+        }
+      },
+      {
+        "id": "window-1",
+        "kind": "window",
+        "points": [
+          {
+            "x": 2200.0,
+            "y": 3600.0
+          },
+          {
+            "x": 3400.0,
+            "y": 3600.0
+          }
+        ],
+        "host_ids": [
+          "room-bedroom:wall-2"
+        ],
+        "vertical_range": {
+          "sill_mm": {
+            "value": 900.0,
+            "source": "system_default",
+            "confidence": 0.55,
+            "user_confirmed": false,
+            "rule_version": "scene-opening-heights-v1"
+          },
+          "head_mm": {
+            "value": 2200.0,
+            "source": "system_default",
+            "confidence": 0.55,
+            "user_confirmed": false,
+            "rule_version": "scene-opening-heights-v1"
+          }
+        }
+      }
+    ],
+    "structural_elements": [],
+    "ceiling_height_mm": {
+      "value": 2800.0,
+      "source": "system_default",
+      "confidence": 0.6,
+      "user_confirmed": false,
+      "rule_version": "scene-defaults-v1"
+    },
+    "wall_height_mm": {
+      "value": 2800.0,
+      "source": "system_default",
+      "confidence": 0.6,
+      "user_confirmed": false,
+      "rule_version": "scene-defaults-v1"
+    }
+  },
+  "design": {
+    "furniture_instances": [
+      {
+        "slot_id": "room-bedroom:primary:0",
+        "name": "双人床",
+        "role": "primary",
+        "asset_id": "c74045ad-120e-5883-bc96-3f4ffbc44ca4",
+        "resolution_status": "unresolved",
+        "x_mm": 2950.0,
+        "y_mm": 2000.0,
+        "world_x_mm": 2950.0,
+        "world_z_mm": 2000.0,
+        "width_mm": 1446.969513667844,
+        "depth_mm": 2000.0,
+        "height_mm": 642.3155293683545,
+        "orientation_deg": 180.0,
+        "source": "layout_solver"
+      },
+      {
+        "slot_id": "room-bedroom:secondary:0",
+        "name": "床头柜",
+        "role": "secondary",
+        "asset_id": "50c81f51-be79-5fca-ab24-1100a5749820",
+        "resolution_status": "unresolved",
+        "x_mm": 3725.0,
+        "y_mm": 3037.7454869158623,
+        "world_x_mm": 3725.0,
+        "world_z_mm": 3037.7454869158623,
+        "width_mm": 428.52146016388104,
+        "depth_mm": 450.00000000000006,
+        "height_mm": 927.9679622107494,
+        "orientation_deg": 180.0,
+        "source": "layout_solver"
+      },
+      {
+        "slot_id": "room-bedroom:storage:0",
+        "name": "衣柜",
+        "role": "storage",
+        "asset_id": "c1fd60d5-f93e-59fb-ac4b-b049363bccb4",
+        "resolution_status": "unresolved",
+        "x_mm": 784.0660179245788,
+        "y_mm": 3267.1829964627423,
+        "world_x_mm": 784.0660179245788,
+        "world_z_mm": 3267.1829964627423,
+        "width_mm": 1468.1320358491573,
+        "depth_mm": 565.6340070745163,
+        "height_mm": 2400.0,
+        "orientation_deg": 270.0,
+        "source": "layout_solver"
+      }
+    ],
+    "layout_schema_version": 1,
+    "layout_catalog_version": 2,
+    "layout_ruleset_version": 2,
+    "layout_revision": 0,
+    "layout_structure_hash": "struct-bedroom-rect-v1",
+    "layout_origin_world_x_mm": 0.0,
+    "layout_origin_world_y_mm": 0.0,
+    "style_keywords": [
+      "现代",
+      "明亮"
+    ],
+    "style_prompt_config": {
+      "keywords": [
+        "现代"
+      ],
+      "mood": "明亮"
+    },
+    "style_source": "style_template",
+    "style_kit": {
+      "schema_version": 1,
+      "material_slots": {
+        "floor": {
+          "semantic_category": "floor",
+          "tags": []
+        },
+        "wall": {
+          "semantic_category": "wall",
+          "tags": []
+        },
+        "ceiling": {
+          "semantic_category": "ceiling",
+          "tags": []
+        }
+      },
+      "furniture_sets_by_room": {
+        "living_room": [
+          {
+            "role": "primary",
+            "semantic_category": "sofa"
+          },
+          {
+            "role": "central",
+            "semantic_category": "table"
+          }
+        ],
+        "bedroom": [
+          {
+            "role": "primary",
+            "semantic_category": "bed"
+          },
+          {
+            "role": "storage",
+            "semantic_category": "closet"
+          },
+          {
+            "role": "secondary",
+            "semantic_category": "nightstand"
+          }
+        ]
+      },
+      "lighting_rig": {
+        "primary_type": "area",
+        "intensity": 1.0,
+        "color_temperature_k": 4000,
+        "placement": "ceiling_center",
+        "exposure": 1.0,
+        "color_space": "srgb",
+        "tone_mapping": "aces"
+      }
+    }
+  },
+  "presentation": {
+    "camera": {
+      "eye_mm": {
+        "x": 2000.0,
+        "y": 1550.0,
+        "z": 350.0
+      },
+      "target_mm": {
+        "x": 2100.0,
+        "y": 1000.0,
+        "z": 2250.0
+      },
+      "up": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0
+      },
+      "eye_height_mm": {
+        "value": 1550.0,
+        "source": "user_override",
+        "confidence": 1.0,
+        "user_confirmed": true,
+        "rule_version": "render001-fixture-camera-v1"
+      },
+      "target_height_mm": {
+        "value": 1000.0,
+        "source": "user_override",
+        "confidence": 1.0,
+        "user_confirmed": true,
+        "rule_version": "render001-fixture-camera-v1"
+      },
+      "fov_horizontal_deg": {
+        "value": 86.0,
+        "source": "user_override",
+        "confidence": 1.0,
+        "user_confirmed": true,
+        "rule_version": "render001-fixture-camera-v1"
+      },
+      "near_mm": {
+        "value": 50.0,
+        "source": "system_default",
+        "confidence": 0.8,
+        "user_confirmed": false,
+        "rule_version": "scene-defaults-v1"
+      },
+      "far_mm": {
+        "value": 50000.0,
+        "source": "system_default",
+        "confidence": 0.8,
+        "user_confirmed": false,
+        "rule_version": "scene-defaults-v1"
+      },
+      "plan_eye": {
+        "x": 2000.0,
+        "y": 350.0
+      },
+      "plan_target": {
+        "x": 2100.0,
+        "y": 2250.0
+      },
+      "source": "user_override"
+    },
+    "output_size": {
+      "width": 1024,
+      "height": 1024,
+      "source": "system_default"
+    }
+  },
+  "assumptions": {
+    "ceiling_height_mm": {
+      "value": 2800.0,
+      "source": "system_default",
+      "confidence": 0.6,
+      "user_confirmed": false,
+      "rule_version": "scene-defaults-v1"
+    },
+    "wall_height_mm": {
+      "value": 2800.0,
+      "source": "system_default",
+      "confidence": 0.6,
+      "user_confirmed": false,
+      "rule_version": "scene-defaults-v1"
+    },
+    "door_sill_mm": {
+      "value": 0.0,
+      "source": "system_default",
+      "confidence": 0.6,
+      "user_confirmed": false,
+      "rule_version": "scene-opening-heights-v1"
+    },
+    "door_head_mm": {
+      "value": 2100.0,
+      "source": "system_default",
+      "confidence": 0.6,
+      "user_confirmed": false,
+      "rule_version": "scene-opening-heights-v1"
+    },
+    "window_sill_mm": {
+      "value": 900.0,
+      "source": "system_default",
+      "confidence": 0.55,
+      "user_confirmed": false,
+      "rule_version": "scene-opening-heights-v1"
+    },
+    "window_head_mm": {
+      "value": 2200.0,
+      "source": "system_default",
+      "confidence": 0.55,
+      "user_confirmed": false,
+      "rule_version": "scene-opening-heights-v1"
+    },
+    "eye_height_mm": {
+      "value": 1500.0,
+      "source": "system_default",
+      "confidence": 0.7,
+      "user_confirmed": false,
+      "rule_version": "scene-defaults-v1"
+    },
+    "target_height_mm": {
+      "value": 1200.0,
+      "source": "system_default",
+      "confidence": 0.7,
+      "user_confirmed": false,
+      "rule_version": "scene-defaults-v1"
+    },
+    "fov_horizontal_deg": {
+      "value": 60.0,
+      "source": "system_default",
+      "confidence": 0.7,
+      "user_confirmed": false,
+      "rule_version": "scene-defaults-v1"
+    },
+    "near_mm": {
+      "value": 50.0,
+      "source": "system_default",
+      "confidence": 0.8,
+      "user_confirmed": false,
+      "rule_version": "scene-defaults-v1"
+    },
+    "far_mm": {
+      "value": 50000.0,
+      "source": "system_default",
+      "confidence": 0.8,
+      "user_confirmed": false,
+      "rule_version": "scene-defaults-v1"
+    }
+  }
+}
