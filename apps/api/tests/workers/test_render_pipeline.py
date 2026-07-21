@@ -21,7 +21,13 @@ from app.domains.rendering.schemas import (
     RenderSceneStatus,
 )
 from app.domains.rendering.service import RenderJobService
-from app.integrations.ai_render.base import AiRenderError, AiRenderRequest, AiRenderResult
+from app.integrations.ai_render.base import (
+    AiRenderCapacityError,
+    AiRenderError,
+    AiRenderRequest,
+    AiRenderResult,
+)
+from app.integrations.ai_render.provider_guard import GuardedAiRenderAdapter
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
 from app.workers import tasks as worker_tasks
@@ -64,6 +70,8 @@ class RecordingStorage:
         path: str,
         content_type: str,
         data: bytes,
+        *,
+        public_read: bool = False,
     ) -> StorageObject:
         return StorageObject(
             path=path,
@@ -294,6 +302,8 @@ def test_render_pipeline_stores_renderer_image_bytes_when_available(
             path: str,
             content_type: str,
             data: bytes,
+            *,
+            public_read: bool = False,
         ) -> StorageObject:
             stored_objects.append((path, content_type, data))
             return StorageObject(
@@ -334,7 +344,14 @@ class _MemStorage:
     def put_json(self, path: str, data: object) -> StorageObject:
         raise AssertionError("unused")
 
-    def put_bytes(self, path: str, content_type: str, data: bytes) -> StorageObject:
+    def put_bytes(
+        self,
+        path: str,
+        content_type: str,
+        data: bytes,
+        *,
+        public_read: bool = False,
+    ) -> StorageObject:
         return StorageObject(
             path=path, url=f"https://assets.test/{path}",
             content_type=content_type, size_bytes=len(data),
@@ -537,7 +554,14 @@ def test_render_pipeline_generates_wireframe_and_passes_control_image(
         def put_json(self, path: str, data: object) -> StorageObject:
             raise AssertionError("put_json should not be used by render pipeline")
 
-        def put_bytes(self, path: str, content_type: str, data: bytes) -> StorageObject:
+        def put_bytes(
+        self,
+        path: str,
+        content_type: str,
+        data: bytes,
+        *,
+        public_read: bool = False,
+    ) -> StorageObject:
             stored_objects.append((path, content_type, data))
             return StorageObject(
                 path=path, url=f"http://assets.test/{path}",
@@ -577,7 +601,14 @@ def test_render_pipeline_control_canvas_follows_configured_size(
         def put_json(self, path: str, data: object) -> StorageObject:
             raise AssertionError("put_json should not be used by render pipeline")
 
-        def put_bytes(self, path: str, content_type: str, data: bytes) -> StorageObject:
+        def put_bytes(
+        self,
+        path: str,
+        content_type: str,
+        data: bytes,
+        *,
+        public_read: bool = False,
+    ) -> StorageObject:
             stored_objects.append((path, data))
             return StorageObject(
                 path=path, url=f"http://assets.test/{path}",
@@ -816,11 +847,11 @@ def test_worker_uses_render_job_tenant_default_ai_model(
     seed_default_ai_model(db_session, tenant_id="tenant-alpha", model_id="model-alpha")
     seed_default_ai_model(db_session, tenant_id="tenant-beta", model_id="model-beta")
     job_id = create_render_job(db_session, user, tenant_id="tenant-alpha")
-    captured: dict[str, str] = {}
+    captured: dict[str, object] = {}
 
     class FakePipeline:
         def __init__(self, **kwargs) -> None:
-            pass
+            captured["renderer"] = kwargs["renderer"]
 
         def run(self, _job_id: str) -> None:
             return None
@@ -848,6 +879,8 @@ def test_worker_uses_render_job_tenant_default_ai_model(
     worker_tasks._run_render_job_pipeline(job_id, Settings())
 
     assert captured["model_id"] == "model-alpha"
+    assert isinstance(captured["renderer"], GuardedAiRenderAdapter)
+    assert isinstance(captured["renderer"].delegate, FakeAiRenderAdapter)
 
 
 def test_worker_does_not_fall_back_to_admin_config_ai_provider(
@@ -1402,7 +1435,14 @@ def test_pipeline_uses_semantic_renderer_when_configured(db_session: Session) ->
     captured: dict[str, bytes] = {}
 
     class CapturingStorage:
-        def put_bytes(self, path: str, content_type: str, data: bytes):
+        def put_bytes(
+            self,
+            path: str,
+            content_type: str,
+            data: bytes,
+            *,
+            public_read: bool = False,
+        ):
             if "control-maps" in path:
                 captured["control"] = data
             return StorageObject(
@@ -1524,6 +1564,170 @@ def test_pipeline_records_renderer_seed_in_attempt(db_session: Session) -> None:
     attempt = db_session.scalar(select(db_models.RenderAttempt))
     assert attempt is not None
     assert attempt.seed == 777  # 适配器回显的 seed 落库(OPT1-13 遗留闭合)
+
+
+def test_pipeline_heartbeats_and_keeps_provider_id_when_poll_fails(
+    db_session: Session,
+) -> None:
+    model, _ = _square_room_model()
+    job_id, scene_id = _direct_job_and_scene(
+        db_session, room_type="客厅", structure_room_id="A"
+    )
+    heartbeats: list[tuple[str, str]] = []
+
+    class ReceiptThenFailureRenderer:
+        def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
+            assert request.on_provider_request_id is not None
+            request.on_provider_request_id("provider-task-before-poll")
+            raise AiRenderError("provider poll timeout")
+
+    pipeline = RenderPipeline(
+        db_session=db_session,
+        renderer=ReceiptThenFailureRenderer(),
+        on_scene_heartbeat=lambda current_scene_id, claim_token: (
+            heartbeats.append((current_scene_id, claim_token)) or True
+        ),
+    )
+    pipeline._prepare_spatial_model = lambda job: model  # type: ignore[method-assign]
+    pipeline.run(job_id)
+
+    attempt = db_session.scalar(select(db_models.RenderAttempt))
+    assert attempt is not None
+    assert attempt.status == "FAILED"
+    assert attempt.provider_request_id == "provider-task-before-poll"
+    assert len(heartbeats) >= 2  # 调用前 + 调用退出时各一次
+    assert {item[0] for item in heartbeats} == {scene_id}
+    assert len({item[1] for item in heartbeats}) == 1
+
+
+def test_pipeline_resumes_interrupted_provider_task_without_resubmit(
+    db_session: Session,
+) -> None:
+    model, _ = _square_room_model()
+    job_id, scene_id = _direct_job_and_scene(
+        db_session, room_type="客厅", structure_room_id="A"
+    )
+    db_session.add(
+        db_models.RenderAttempt(
+            id="attempt-interrupted-provider",
+            render_scene_id=scene_id,
+            attempt_type="generation",
+            attempt_no=1,
+            status="INTERRUPTED",
+            provider_request_id="provider-existing-task",
+            started_at=datetime.now(UTC) - timedelta(minutes=5),
+            finished_at=datetime.now(UTC) - timedelta(minutes=1),
+        )
+    )
+    db_session.commit()
+    resumed: list[str] = []
+
+    class ResumeOnlyRenderer:
+        def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
+            raise AssertionError("interrupted provider task must not be resubmitted")
+
+        def resume_scene(self, provider_request_id: str) -> AiRenderResult:
+            resumed.append(provider_request_id)
+            return AiRenderResult(
+                image_url="x://resumed",
+                image_bytes=b"resumed",
+                mime_type="image/png",
+                width=8,
+                height=8,
+                provider_request_id=provider_request_id,
+            )
+
+    pipeline = RenderPipeline(db_session=db_session, renderer=ResumeOnlyRenderer())
+    pipeline._prepare_spatial_model = lambda job: model  # type: ignore[method-assign]
+    pipeline.run(job_id)
+
+    attempts = db_session.scalars(
+        select(db_models.RenderAttempt).order_by(db_models.RenderAttempt.attempt_no)
+    ).all()
+    assert resumed == ["provider-existing-task"]
+    assert [attempt.status for attempt in attempts] == ["INTERRUPTED", "SUCCEEDED"]
+    assert attempts[1].provider_request_id == "provider-existing-task"
+
+
+def test_pipeline_persists_provider_guard_failure_usage(db_session: Session) -> None:
+    model, _ = _square_room_model()
+    job_id, _ = _direct_job_and_scene(
+        db_session, room_type="客厅", structure_room_id="A"
+    )
+
+    class CapacityLimitedRenderer:
+        def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
+            raise AiRenderCapacityError("tenant:model")
+
+    pipeline = RenderPipeline(db_session=db_session, renderer=CapacityLimitedRenderer())
+    pipeline._prepare_spatial_model = lambda job: model  # type: ignore[method-assign]
+    pipeline.run(job_id)
+
+    attempt = db_session.scalar(select(db_models.RenderAttempt))
+    assert attempt is not None
+    assert attempt.status == "FAILED"
+    assert attempt.error_code == "AiRenderCapacityError"
+    assert attempt.usage_json is not None
+    assert attempt.usage_json["provider_guard"]["capacity_timeout"] is True
+
+
+def test_worker_heartbeat_renews_scene_job_and_redis_lock(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    job_id, scene_id = _direct_job_and_scene(db_session)
+    old = datetime.now(UTC) - timedelta(minutes=10)
+    claim_token = "claim-heartbeat"
+    db_session.execute(
+        update(db_models.RenderJob)
+        .where(db_models.RenderJob.id == job_id)
+        .values(status=RenderJobStatus.RENDERING.value, updated_at=old)
+    )
+    db_session.execute(
+        update(db_models.RenderScene)
+        .where(db_models.RenderScene.id == scene_id)
+        .values(
+            status=RenderSceneStatus.RENDERING.value,
+            claim_token=claim_token,
+            heartbeat_at=old,
+            lease_expires_at=old,
+        )
+    )
+    db_session.commit()
+    redis_calls: list[tuple[str, str, int]] = []
+    monkeypatch.setattr(worker_tasks, "SessionLocal", lambda: db_session)
+    monkeypatch.setattr(
+        redis_lock,
+        "renew",
+        lambda current_job_id, lock_token, ttl: (
+            redis_calls.append((current_job_id, lock_token, ttl)) or True
+        ),
+    )
+
+    renewed = worker_tasks.renew_render_scene_execution(
+        job_id=job_id,
+        scene_id=scene_id,
+        claim_token=claim_token,
+        lock_token="lock-heartbeat",
+        lease_seconds=420,
+        active_session=db_session,
+    )
+
+    scene = db_session.get(db_models.RenderScene, scene_id)
+    job = db_session.get(db_models.RenderJob, job_id)
+    assert renewed is True
+    assert scene is not None and scene.heartbeat_at is not None
+    assert scene.lease_expires_at is not None
+    heartbeat_at = scene.heartbeat_at.replace(tzinfo=scene.heartbeat_at.tzinfo or UTC)
+    lease_expires_at = scene.lease_expires_at.replace(
+        tzinfo=scene.lease_expires_at.tzinfo or UTC
+    )
+    assert heartbeat_at > old
+    assert lease_expires_at > heartbeat_at
+    assert job is not None and job.updated_at is not None
+    job_updated_at = job.updated_at.replace(tzinfo=job.updated_at.tzinfo or UTC)
+    assert job_updated_at > old
+    assert redis_calls == [(job_id, "lock-heartbeat", 420)]
 
 
 def test_load_layout_overrides_applies_and_falls_back(db_session: Session) -> None:

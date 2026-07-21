@@ -253,7 +253,9 @@ class LocalDirStorage:
     def __init__(self, root: str | Path) -> None:
         self.root = Path(root)
 
-    def put_bytes(self, path: str, content_type: str, data: bytes) -> Any:
+    def put_bytes(
+        self, path: str, content_type: str, data: bytes, *, public_read: bool = False
+    ) -> Any:
         target = self.root / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)

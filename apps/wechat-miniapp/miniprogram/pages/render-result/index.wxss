@@ -266,10 +266,6 @@
   box-shadow: 0 10rpx 22rpx -8rpx rgba(168, 68, 44, 0.6);
 }
 
-.regen-disabled {
-  opacity: 0.5;
-}
-
 .regen-ico {
   color: #FFFFFF;
   font-size: 28rpx;
@@ -280,12 +276,6 @@
   color: #FFFFFF;
   font-size: 26rpx;
   font-weight: 700;
-}
-
-.regen-cost {
-  color: rgba(255, 255, 255, 0.85);
-  font-size: 22rpx;
-  font-weight: 600;
 }
 
 /* ── Error Banner ── */

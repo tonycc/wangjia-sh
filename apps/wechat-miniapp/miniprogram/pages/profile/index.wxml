@@ -30,11 +30,14 @@
     <!-- AI Quota Card -->
     <view class="quota-card">
       <view class="quota-left">
-        <text class="quota-label">AI 生成额度</text>
+        <text class="quota-label">空间渲染额度</text>
         <view class="quota-value">
-          <text>剩余 </text>
-          <text class="quota-num">{{remainingQuota}}</text>
-          <text> 次</text>
+          <block wx:if="{{quotaLoaded}}">
+            <text>今日剩余 </text>
+            <text class="quota-num">{{remainingQuota}}</text>
+            <text>/{{dailyQuotaLimit}} 次</text>
+          </block>
+          <text wx:else>额度暂不可用</text>
         </view>
       </view>
       <button class="quota-btn" bindtap="handleUpgrade">升级会员</button>

@@ -85,6 +85,25 @@ class NoRenderableRoomsError(Exception):
         super().__init__(f"no renderable rooms matched selection: {requested}")
 
 
+class StructureSnapshotNotFoundError(Exception):
+    """create 指定的 structure_snapshot_id 不存在。"""
+
+    def __init__(self, snapshot_id: str) -> None:
+        self.snapshot_id = snapshot_id
+        super().__init__(f"structure snapshot not found: {snapshot_id}")
+
+
+class StructureSnapshotPlanMismatchError(Exception):
+    """structure_snapshot_id 与 plan_id 不匹配(防串户型出图)。"""
+
+    def __init__(self, snapshot_id: str, plan_id: str) -> None:
+        self.snapshot_id = snapshot_id
+        self.plan_id = plan_id
+        super().__init__(
+            f"structure snapshot {snapshot_id} does not belong to plan {plan_id}"
+        )
+
+
 class DefaultAiModelNotConfiguredError(Exception):
     def __init__(self, tenant_id: str) -> None:
         self.tenant_id = tenant_id
@@ -169,7 +188,10 @@ class RenderJobService:
             raise QuotaExceededError(user_id)
 
         style_template = self._get_available_style_template(request.style_template_id)
-        floorplan_snapshot, structure_snapshot = self._resolve_snapshots(request.plan_id)
+        floorplan_snapshot, structure_snapshot = self._resolve_snapshots(
+            request.plan_id,
+            structure_snapshot_id=request.structure_snapshot_id,
+        )
         self._require_usable_structure(structure_snapshot, plan_id=request.plan_id)
 
         # 逐空间渲染:解析+校验选中房间前置于建 job(拒绝时不建 job、不扣配额)
@@ -398,6 +420,32 @@ class RenderJobService:
             self.queue.enqueue_render_job(job_id)
         return len(stuck_scenes)
 
+    def retry_failed_scene_for_user(
+        self,
+        user_id: str,
+        job_id: str,
+        scene_id: str,
+    ) -> RetryRenderSceneResponse:
+        """C 端/鉴权入口:校验 job 归属后再走 retry_failed_scene。"""
+        job = self._find_render_job_with_details(job_id=job_id, user_id=user_id)
+        if job is None:
+            raise RenderJobNotFoundError(job_id)
+        if not any(scene.id == scene_id for scene in job.scenes):
+            raise RenderSceneNotFoundError(scene_id)
+        return self.retry_failed_scene(scene_id)
+
+    def reverse_quota_for_user(self, user_id: str, job_id: str):
+        """C 端失败冲正:仅系统/供应商归因且终态失败时可退当日额度。"""
+        from app.domains.quotas.schemas import QuotaSummary
+
+        job = self._find_render_job_with_details(job_id=job_id, user_id=user_id)
+        if job is None:
+            raise RenderJobNotFoundError(job_id)
+        summary: QuotaSummary = self.quota_service.reverse_for_render_job(
+            user_id, job_id
+        )
+        return summary
+
     def retry_failed_scene(
         self,
         scene_id: str,
@@ -444,6 +492,8 @@ class RenderJobService:
 
         scene.status = RenderSceneStatus.PENDING.value
         scene.failure_reason = None
+        scene.failure_code = None
+        scene.failure_origin = None
         scene.retry_count += 1
         job.failure_summary = None
 
@@ -554,7 +604,15 @@ class RenderJobService:
     def _resolve_snapshots(
         self,
         plan_id: str,
+        *,
+        structure_snapshot_id: str | None = None,
     ) -> tuple[db_models.FloorPlanSnapshot, db_models.StructureSnapshot]:
+        if structure_snapshot_id is not None:
+            normalized_id = structure_snapshot_id.strip()
+            if not normalized_id:
+                raise StructureSnapshotNotFoundError(structure_snapshot_id)
+            return self._resolve_explicit_structure_snapshot(plan_id, normalized_id)
+
         reusable_snapshots = self._find_reusable_snapshots(plan_id)
         if reusable_snapshots is not None:
             return reusable_snapshots
@@ -570,6 +628,25 @@ class RenderJobService:
         )
         if floorplan_snapshot is None or structure_snapshot is None:
             raise RuntimeError("created snapshots are missing from the current session")
+        return floorplan_snapshot, structure_snapshot
+
+    def _resolve_explicit_structure_snapshot(
+        self,
+        plan_id: str,
+        structure_snapshot_id: str,
+    ) -> tuple[db_models.FloorPlanSnapshot, db_models.StructureSnapshot]:
+        structure_snapshot = self.db_session.scalar(
+            select(db_models.StructureSnapshot)
+            .where(db_models.StructureSnapshot.id == structure_snapshot_id)
+            .options(selectinload(db_models.StructureSnapshot.floor_plan_snapshot))
+        )
+        if structure_snapshot is None:
+            raise StructureSnapshotNotFoundError(structure_snapshot_id)
+        floorplan_snapshot = structure_snapshot.floor_plan_snapshot
+        if floorplan_snapshot is None:
+            raise StructureSnapshotNotFoundError(structure_snapshot_id)
+        if floorplan_snapshot.source_plan_id != plan_id:
+            raise StructureSnapshotPlanMismatchError(structure_snapshot_id, plan_id)
         return floorplan_snapshot, structure_snapshot
 
     def _find_reusable_snapshots(
@@ -830,6 +907,8 @@ class RenderJobService:
             failure_reason=scene.failure_reason,
             failure_code=scene.failure_code,
             failure_origin=scene.failure_origin,
+            structure_room_id=scene.structure_room_id,
+            camera_params=scene.camera_params,
         )
 
     def _to_render_asset_schema(self, asset: db_models.RenderAsset) -> RenderAsset:

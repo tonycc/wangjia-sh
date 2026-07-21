@@ -1,6 +1,8 @@
 import hashlib
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
+from threading import Event, Thread
 from uuid import uuid4
 
 from sqlalchemy import func, select, update
@@ -32,7 +34,12 @@ from app.domains.rendering.perspective import (
     visible_openings,
 )
 from app.domains.rendering.prompt import RenderPromptBuilder
-from app.domains.rendering.quality import QualityChecker, QualityCheckError
+from app.domains.rendering.quality import (
+    QualityChecker,
+    QualityCheckError,
+    QualityIssue,
+    looks_like_wireframe_leak,
+)
 from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
 from app.domains.rendering.semantic_map import render_room_semantic, render_room_solid
 from app.domains.rendering.service import RenderJobNotFoundError
@@ -77,6 +84,7 @@ class RenderPipeline:
         control_image_size: tuple[int, int] | None = None,
         scene_lease_seconds: int = 420,
         on_scene_progress: Callable[[], None] | None = None,
+        on_scene_heartbeat: Callable[[str, str], bool] | None = None,
         model_snapshot: dict | None = None,
         control_map_style: str = "lineart",
         furniture_control_style: str = "none",
@@ -96,6 +104,9 @@ class RenderPipeline:
         # 场景进度回调(OPT1-5):worker 注入以续租 per-job 锁。job 活跃时间的心跳(OPT1-6)
         # 由 pipeline 在 _claim_scene/_release_scene 内域直写,不经此回调。
         self.on_scene_progress = on_scene_progress
+        # 外部模型长调用期间的续租回调。worker 使用独立 DB session 续约场景租约、
+        # job.updated_at 与 Redis per-job 锁，避免 A→B→cleanup 串行调用被 watchdog 误回收。
+        self.on_scene_heartbeat = on_scene_heartbeat
         # 模型配置快照(OPT1-13):protocol/model/params/unit_price,写入 RenderAttempt 留痕。
         # 只含非密钥字段(worker 从 AiModelConfig 提取时不复制 api_key_ciphertext)。
         self.model_snapshot = model_snapshot or {}
@@ -306,21 +317,34 @@ class RenderPipeline:
                     render_prompt.negative_prompt,
                     control_hash,
                 )
-                result = self.renderer.render_scene(
-                    AiRenderRequest(
-                        job_id=job.id,
-                        scene_id=scene.id,
-                        room_type=scene.room_type,
-                        style_code=job.style_template.code,
-                        prompt=render_prompt.prompt,
-                        negative_prompt=render_prompt.negative_prompt,
-                        control_image_bytes=control_png,
-                        control_maps=control_maps,
-                    )
+                recovery_request_id = self._interrupted_provider_request_id(
+                    scene.id, "generation"
                 )
+                with self._keep_scene_alive(scene.id, token):
+                    result = self._render_or_resume(
+                        self.renderer,
+                        AiRenderRequest(
+                            job_id=job.id,
+                            scene_id=scene.id,
+                            room_type=scene.room_type,
+                            style_code=job.style_template.code,
+                            prompt=render_prompt.prompt,
+                            negative_prompt=render_prompt.negative_prompt,
+                            control_image_bytes=control_png,
+                            control_maps=control_maps,
+                            on_provider_request_id=lambda request_id, current_attempt=attempt: (
+                                self._record_provider_request_id(current_attempt, request_id)
+                            ),
+                        ),
+                        attempt,
+                        recovery_request_id,
+                    )
             except AiRenderError as error:
                 self._finalize_attempt(
-                    attempt, "FAILED", error_code=error.__class__.__name__
+                    attempt,
+                    "FAILED",
+                    error_code=error.__class__.__name__,
+                    usage_json=getattr(error, "usage_json", None),
                 )
                 self._finalize_scene_failed(
                     scene, token, str(error),
@@ -333,6 +357,7 @@ class RenderPipeline:
             # 补美学 → final=B;refiner 未配或失败 → final=A(降级,不致场景失败)
             final, refine_attempt, base_asset_id = self._maybe_refine(
                 job, scene, attempt_no, result,
+                claim_token=token,
                 furniture_names=(
                     [item.name for item in layout.items] if layout is not None else None
                 ),
@@ -343,11 +368,30 @@ class RenderPipeline:
             image_url: str | None = None
             try:
                 self._check_render_result(scene.id, final)
+                # LI-4:精修/cleanup 后仍线框泄漏 → 质检拒绝,不把空心家具交给用户
+                if looks_like_wireframe_leak(final.image_bytes):
+                    raise QualityCheckError(
+                        [
+                            QualityIssue(
+                                scene_id=scene.id,
+                                code="wireframe_leak",
+                                message=(
+                                    "render output still contains "
+                                    "furniture wireframe placeholders"
+                                ),
+                            )
+                        ]
+                    )
                 image_url = self._store_render_result(job.id, scene.id, attempt_no, final)
                 self._check_asset(scene.id, image_url, final)
             except AiRenderError as error:
                 # #11(OPT3-5):结果缺字节等 → 供应商归因、场景优雅失败(不崩溃、不写坏存储)
-                self._finalize_attempt(attempt, "FAILED", error_code=error.__class__.__name__)
+                self._finalize_attempt(
+                    attempt,
+                    "FAILED",
+                    error_code=error.__class__.__name__,
+                    usage_json=getattr(error, "usage_json", None),
+                )
                 self._finalize_scene_failed(
                     scene, token, str(error),
                     failure_code=error.__class__.__name__, failure_origin="provider",
@@ -400,6 +444,7 @@ class RenderPipeline:
         scene: db_models.RenderScene,
         attempt_no: int,
         a_result: AiRenderResult,
+        claim_token: str,
         furniture_names: list[str] | None = None,
         scene_openings: list[VisibleOpening] | None = None,
         furniture_spots: list[FurnitureSpot] | None = None,
@@ -409,11 +454,13 @@ class RenderPipeline:
         返回 (final_result, refine_attempt, base_asset_id):
         - 无 refiner / A 无图 → (A, None, None)(单模型,行为不变);
         - refiner 成功 → (B, refine_attempt, A的candidate资产id);
+        - B 仍线框泄漏 → 再用 cleanup prompt 精修一次(仍喂 A 底图);
         - refiner 失败 → (A, None, None)(降级交付底图,不致场景失败;供应商风险对冲)。
         """
         if self.refiner is None or not a_result.image_bytes:
             return a_result, None, None
-        refine = RenderPromptBuilder().build_refine(
+        prompt_builder = RenderPromptBuilder()
+        refine = prompt_builder.build_refine(
             job.style_template.name, job.style_template.prompt_config,
             furniture_names=furniture_names,
             visible_openings=scene_openings,
@@ -425,46 +472,160 @@ class RenderPipeline:
             scene.id, refine_no, refine.prompt, refine.negative_prompt, a_hash,
             attempt_type="refine", snapshot=self.refiner_snapshot,
         )
+        recovery_request_id = self._interrupted_provider_request_id(scene.id, "refine")
         try:
-            b_result = self.refiner.render_scene(
-                AiRenderRequest(
-                    job_id=job.id,
-                    scene_id=scene.id,
-                    room_type=scene.room_type,
-                    style_code=job.style_template.code,
-                    prompt=refine.prompt,
-                    negative_prompt=refine.negative_prompt,
-                    control_image_bytes=a_result.image_bytes,
+            with self._keep_scene_alive(scene.id, claim_token):
+                b_result = self._render_or_resume(
+                    self.refiner,
+                    AiRenderRequest(
+                        job_id=job.id,
+                        scene_id=scene.id,
+                        room_type=scene.room_type,
+                        style_code=job.style_template.code,
+                        prompt=refine.prompt,
+                        negative_prompt=refine.negative_prompt,
+                        control_image_bytes=a_result.image_bytes,
+                        on_provider_request_id=lambda request_id: (
+                            self._record_provider_request_id(refine_attempt, request_id)
+                        ),
+                    ),
+                    refine_attempt,
+                    recovery_request_id,
                 )
-            )
         except AiRenderError as error:
             self._finalize_attempt(
-                refine_attempt, "FAILED", error_code=error.__class__.__name__
+                refine_attempt,
+                "FAILED",
+                error_code=error.__class__.__name__,
+                usage_json=getattr(error, "usage_json", None),
             )
             log_event(
                 "render.scene.refine_degraded", scene_id=scene.id, error=str(error)
             )
-            return a_result, None, None
-        # B 成功:A 底图存 candidate 留档(交付的是 B)
-        base_asset_id: str | None = None
-        if self.storage is not None:
-            base_url = self._store_render_result(
-                job.id, scene.id, attempt_no, a_result, "-base"
-            )
-            base_asset_id = str(uuid4())
-            self.db_session.add(
-                db_models.RenderAsset(
-                    id=base_asset_id,
-                    render_scene_id=scene.id,
-                    image_url=base_url,
-                    width=a_result.width,
-                    height=a_result.height,
-                    provider_request_id=a_result.provider_request_id,
-                    status="candidate",
+            # 仅当 A 已线框泄漏时再试 cleanup;普通精修失败仍降级交 A
+            if looks_like_wireframe_leak(a_result.image_bytes):
+                cleaned = self._try_wireframe_cleanup_refine(
+                    job, scene, a_result, a_hash, furniture_names, claim_token,
                 )
+                if cleaned is not None:
+                    return cleaned
+            return a_result, None, None
+
+        if looks_like_wireframe_leak(b_result.image_bytes):
+            log_event(
+                "render.scene.wireframe_leak_after_refine", scene_id=scene.id,
             )
-            self.db_session.commit()
+            # 首跳 B 有线框:标记 QUALITY_REJECTED,改走 cleanup(仍喂 A)
+            self._finalize_attempt(
+                refine_attempt, "QUALITY_REJECTED", error_code="wireframe_leak",
+            )
+            cleaned = self._try_wireframe_cleanup_refine(
+                job, scene, a_result, a_hash, furniture_names, claim_token,
+            )
+            if cleaned is not None:
+                return cleaned
+            # cleanup 失败或仍泄漏:交回 B,由调用方质检拦截(不静默交付线框图)
+            base_asset_id = self._store_refine_base_candidate(
+                job, scene, attempt_no, a_result,
+            )
+            return b_result, refine_attempt, base_asset_id
+
+        # B 成功:A 底图存 candidate 留档(交付的是 B)
+        base_asset_id = self._store_refine_base_candidate(job, scene, attempt_no, a_result)
         return b_result, refine_attempt, base_asset_id
+
+    def _try_wireframe_cleanup_refine(
+        self,
+        job: db_models.RenderJob,
+        scene: db_models.RenderScene,
+        a_result: AiRenderResult,
+        a_hash: str,
+        furniture_names: list[str] | None,
+        claim_token: str,
+    ) -> tuple[AiRenderResult, db_models.RenderAttempt, str | None] | None:
+        """线框泄漏二次精修:专用 cleanup prompt,仍以 A 为底图。失败返回 None。"""
+        if self.refiner is None or not a_result.image_bytes:
+            return None
+        cleanup = RenderPromptBuilder().build_refine_wireframe_cleanup(
+            job.style_template.name, furniture_names=furniture_names,
+        )
+        cleanup_no = self._next_attempt_no(scene.id, "refine")
+        cleanup_attempt = self._start_attempt(
+            scene.id, cleanup_no, cleanup.prompt, cleanup.negative_prompt, a_hash,
+            attempt_type="refine", snapshot=self.refiner_snapshot,
+        )
+        recovery_request_id = self._interrupted_provider_request_id(scene.id, "refine")
+        try:
+            with self._keep_scene_alive(scene.id, claim_token):
+                cleaned = self._render_or_resume(
+                    self.refiner,
+                    AiRenderRequest(
+                        job_id=job.id,
+                        scene_id=scene.id,
+                        room_type=scene.room_type,
+                        style_code=job.style_template.code,
+                        prompt=cleanup.prompt,
+                        negative_prompt=cleanup.negative_prompt,
+                        control_image_bytes=a_result.image_bytes,
+                        on_provider_request_id=lambda request_id: (
+                            self._record_provider_request_id(cleanup_attempt, request_id)
+                        ),
+                    ),
+                    cleanup_attempt,
+                    recovery_request_id,
+                )
+        except AiRenderError as error:
+            self._finalize_attempt(
+                cleanup_attempt,
+                "FAILED",
+                error_code=error.__class__.__name__,
+                usage_json=getattr(error, "usage_json", None),
+            )
+            log_event(
+                "render.scene.wireframe_cleanup_failed",
+                scene_id=scene.id,
+                error=str(error),
+            )
+            return None
+        if looks_like_wireframe_leak(cleaned.image_bytes):
+            log_event(
+                "render.scene.wireframe_leak_after_cleanup", scene_id=scene.id,
+            )
+            self._finalize_attempt(
+                cleanup_attempt, "QUALITY_REJECTED", error_code="wireframe_leak",
+            )
+            return None
+        base_asset_id = self._store_refine_base_candidate(
+            job, scene, cleanup_no, a_result,
+        )
+        return cleaned, cleanup_attempt, base_asset_id
+
+    def _store_refine_base_candidate(
+        self,
+        job: db_models.RenderJob,
+        scene: db_models.RenderScene,
+        attempt_no: int,
+        a_result: AiRenderResult,
+    ) -> str | None:
+        if self.storage is None or not a_result.image_bytes:
+            return None
+        base_url = self._store_render_result(
+            job.id, scene.id, attempt_no, a_result, "-base"
+        )
+        base_asset_id = str(uuid4())
+        self.db_session.add(
+            db_models.RenderAsset(
+                id=base_asset_id,
+                render_scene_id=scene.id,
+                image_url=base_url,
+                width=a_result.width,
+                height=a_result.height,
+                provider_request_id=a_result.provider_request_id,
+                status="candidate",
+            )
+        )
+        self.db_session.commit()
+        return base_asset_id
 
     def _control_signed_url(self, path: str) -> str | None:
         """控制图公网签名 URL(OPT4-3 T3):仅公网 https storage 生效;file:// 等本地存储
@@ -609,6 +770,51 @@ class RenderPipeline:
         if self.on_scene_progress is not None:
             self.on_scene_progress()
 
+    @contextmanager
+    def _keep_scene_alive(self, scene_id: str, claim_token: str) -> Iterator[None]:
+        """外部模型调用期间按租约的 1/3 周期续租，退出前再刷新一次。
+
+        心跳失败不掩盖供应商原始结果；claim token fencing 仍会阻止失租执行者写回。
+        """
+        if self.on_scene_heartbeat is None:
+            yield
+            return
+
+        stopped = Event()
+        interval_seconds = max(min(self.scene_lease_seconds / 3, 60.0), 1.0)
+
+        def heartbeat() -> None:
+            try:
+                renewed = self.on_scene_heartbeat(scene_id, claim_token)
+            except Exception as error:  # noqa: BLE001 — 心跳是保护层，不遮蔽模型异常
+                log_event(
+                    "render.scene.heartbeat_failed",
+                    scene_id=scene_id,
+                    error_code=error.__class__.__name__,
+                )
+                return
+            if not renewed:
+                log_event("render.scene.heartbeat_lost_lease", scene_id=scene_id)
+
+        heartbeat()
+
+        def heartbeat_loop() -> None:
+            while not stopped.wait(interval_seconds):
+                heartbeat()
+
+        thread = Thread(
+            target=heartbeat_loop,
+            name=f"render-heartbeat-{scene_id}",
+            daemon=True,
+        )
+        thread.start()
+        try:
+            yield
+        finally:
+            stopped.set()
+            thread.join(timeout=1.0)
+            heartbeat()
+
     def _next_attempt_no(self, scene_id: str, attempt_type: str = "generation") -> int:
         current_max = self.db_session.scalar(
             select(func.max(db_models.RenderAttempt.attempt_no)).where(
@@ -617,6 +823,46 @@ class RenderPipeline:
             )
         )
         return (current_max or 0) + 1
+
+    def _interrupted_provider_request_id(
+        self,
+        scene_id: str,
+        attempt_type: str,
+    ) -> str | None:
+        """取 watchdog 收敛的最新上游任务 ID，供重入 worker 恢复而非重提。"""
+        return self.db_session.scalar(
+            select(db_models.RenderAttempt.provider_request_id)
+            .where(
+                db_models.RenderAttempt.render_scene_id == scene_id,
+                db_models.RenderAttempt.attempt_type == attempt_type,
+                db_models.RenderAttempt.status == "INTERRUPTED",
+                db_models.RenderAttempt.provider_request_id.is_not(None),
+            )
+            .order_by(db_models.RenderAttempt.attempt_no.desc())
+            .limit(1)
+        )
+
+    def _render_or_resume(
+        self,
+        renderer: AiRenderAdapter,
+        request: AiRenderRequest,
+        attempt: db_models.RenderAttempt,
+        recovery_request_id: str | None,
+    ) -> AiRenderResult:
+        """优先恢复已提交的异步任务；不支持恢复时 fail closed，禁止自动重提。"""
+        if recovery_request_id is None:
+            return renderer.render_scene(request)
+        self._record_provider_request_id(attempt, recovery_request_id)
+        resume_scene = getattr(renderer, "resume_scene", None)
+        if not callable(resume_scene):
+            raise AiRenderError(
+                "检测到已提交但中断的供应商任务，当前适配器不支持恢复，已阻止重复提交"
+            )
+        log_event(
+            "render.attempt.provider_task_resumed",
+            render_attempt_id=attempt.id,
+        )
+        return resume_scene(recovery_request_id)
 
     def _start_attempt(
         self,
@@ -662,6 +908,7 @@ class RenderPipeline:
         result: AiRenderResult | None = None,
         error_code: str | None = None,
         asset_id: str | None = None,
+        usage_json: dict | None = None,
     ) -> None:
         """终态条件更新 WHERE status='RUNNING' —— attempt 层 fencing。
 
@@ -684,6 +931,7 @@ class RenderPipeline:
             "duration_ms": duration_ms,
             "error_code": error_code,
             "asset_id": asset_id,
+            "usage_json": usage_json,
         }
         if result is not None:
             values["provider_request_id"] = result.provider_request_id
@@ -698,6 +946,37 @@ class RenderPipeline:
             .values(**values)
         )
         self.db_session.commit()
+
+    def _record_provider_request_id(
+        self,
+        attempt: db_models.RenderAttempt | None,
+        provider_request_id: str,
+    ) -> None:
+        """异步供应商 submit 回执 write-ahead；后续失败不得清空该字段。"""
+        if attempt is None or not provider_request_id:
+            return
+        try:
+            result = self.db_session.execute(
+                update(db_models.RenderAttempt)
+                .where(
+                    db_models.RenderAttempt.id == attempt.id,
+                    db_models.RenderAttempt.status == "RUNNING",
+                )
+                .values(provider_request_id=provider_request_id)
+            )
+            self.db_session.commit()
+            if result.rowcount == 0:
+                log_event(
+                    "render.attempt.provider_request_id_fenced_out",
+                    render_attempt_id=attempt.id,
+                )
+        except Exception as error:  # noqa: BLE001 — 已提交上游任务，禁止因留痕失败重提
+            self.db_session.rollback()
+            log_event(
+                "render.attempt.provider_request_id_persist_failed",
+                render_attempt_id=attempt.id,
+                error_code=error.__class__.__name__,
+            )
 
     def _summarize_job(self, job: db_models.RenderJob) -> None:
         # 汇总前重读:expire beat 可能在渲染期间已把 job 置 EXPIRED(另一 session)。
@@ -811,6 +1090,7 @@ class RenderPipeline:
             self._asset_path(job_id, scene_id, attempt_no, result, suffix),
             result.mime_type,
             result.image_bytes,
+            public_read=True,
         ).url
 
     def _check_render_result(self, scene_id: str, result: AiRenderResult) -> None:

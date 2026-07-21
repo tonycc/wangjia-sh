@@ -1,8 +1,8 @@
 """家具布局求解器(OPT2-1 / L3 起点 / 方案 F1a)。
 
 酷家乐 floorplanstructure 不返回家具(实测户型 elements 仅 pillar 等建筑构件),
-家具布局是自研核心资产。本模块把 furniture_plan 的 catalog/role(文字规则)升级为
-**几何求解**:输出每件家具的占位框 + 房间局部坐标 + 朝向,可 JSON 序列化、可覆盖
+家具布局是自研核心资产。本模块维护 catalog/role 并执行**几何求解**：输出每件家具
+的占位框 + 房间局部坐标 + 朝向,可 JSON 序列化、可覆盖
 (为阶段五 LI 用户拖拽调整摆位预埋:稳定 slot_id + 版本 + 结构绑定防错套)。
 
 求解 MVP(确定性):锚墙选最长墙 → 靠墙家具沿墙周贪心找不冲突位 → central 家具置质心。
@@ -14,11 +14,53 @@ import math
 from dataclasses import dataclass, field
 
 from app.domains.rendering.control_maps import RoomGeometry
-from app.domains.rendering.furniture_plan import (
-    DEFAULT_FURNITURE,
-    FURNITURE_CATALOG,
-    _normalize_room_key,
-)
+
+# role-based catalog:规范化房间键 → [(家具, role)]。目录属于几何求解器的生产输入，
+# 与已退役的文字版 furniture_plan 解耦后在本模块单一维护。
+FURNITURE_CATALOG: dict[str, list[tuple[str, str]]] = {
+    "客厅": [
+        ("沙发", "primary"), ("电视柜", "storage"), ("餐边柜", "storage"),
+        ("茶几", "central"), ("餐桌", "central"), ("餐椅", "central"),
+    ],
+    "卧室": [("床", "primary"), ("床头柜", "storage"), ("衣柜", "storage")],
+    "儿童房": [
+        ("儿童床", "primary"), ("书桌", "desk"), ("书架", "storage"),
+        ("衣柜", "storage"),
+    ],
+    "书房": [("书桌", "desk"), ("书架", "storage"), ("座椅", "central")],
+    "餐厅": [("餐桌", "central"), ("餐椅", "central"), ("餐边柜", "storage")],
+    "厨房": [("橱柜", "fixture"), ("灶台", "fixture"), ("水槽", "fixture")],
+    "卫生间": [("马桶", "fixture"), ("洗手台", "fixture"), ("淋浴", "fixture")],
+    "阳台": [("休闲椅", "central"), ("洗衣机", "fixture")],
+    "玄关": [("鞋柜", "storage")],
+    "衣帽间": [("挂衣架", "storage"), ("储物柜", "storage")],
+}
+DEFAULT_FURNITURE: list[tuple[str, str]] = [("储物柜", "storage")]
+
+
+def _normalize_room_key(label: str) -> str:
+    text = (label or "").strip()
+    if "儿童" in text:
+        return "儿童房"
+    if "客餐" in text or "客厅" in text or "起居" in text:
+        return "客厅"
+    if "餐" in text:
+        return "餐厅"
+    if "书房" in text:
+        return "书房"
+    if "卧" in text:
+        return "卧室"
+    if "厨" in text:
+        return "厨房"
+    if "卫" in text or "洗手间" in text:
+        return "卫生间"
+    if "阳台" in text:
+        return "阳台"
+    if "玄关" in text:
+        return "玄关"
+    if "衣帽" in text:
+        return "衣帽间"
+    return text
 
 SCHEMA_VERSION = 1
 CATALOG_VERSION = 2  # 客厅=客餐一体(LDK):客厅组 + 餐厅组家具
@@ -636,7 +678,7 @@ def layout_to_prompt_text(layout: FurnitureLayout, room_label: str) -> str:
     """几何布局 → prompt 家具描述(OPT2-1/2-2 接入 / 图文一致)。
 
     只述**实际放下**的家具(skip 的不提,不误导模型);不强求精确左右方位(相机视角相对,
-    留给控制图),用"沿墙/居中"相对描述 + 通道提醒。取代 furniture_plan 的 catalog 全量文字。
+    留给控制图),用"沿墙/居中"相对描述 + 通道提醒。取代已退役的文字家具计划。
     """
     if not layout.items:
         return ""

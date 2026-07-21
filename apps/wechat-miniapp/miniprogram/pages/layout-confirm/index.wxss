@@ -134,7 +134,7 @@
   height: 128rpx;
   padding: 12rpx 8rpx;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
   background: rgba(255, 255, 255, 0.96);
   border: 1rpx solid rgba(229, 225, 216, 0.86);
@@ -198,26 +198,6 @@
   box-shadow: 0 17rpx 0 -5rpx #ffffff, 0 17rpx 0 0 currentColor;
 }
 
-.toolbar-icon-product::before {
-  right: 5rpx;
-  bottom: 5rpx;
-  left: 5rpx;
-  height: 20rpx;
-  border: 5rpx solid currentColor;
-  border-radius: 6rpx;
-}
-
-.toolbar-icon-product::after {
-  top: 4rpx;
-  left: 12rpx;
-  width: 18rpx;
-  height: 14rpx;
-  border: 5rpx solid currentColor;
-  border-bottom: 0;
-  border-radius: 8rpx 8rpx 0 0;
-}
-
-
 .render-action {
   flex: 0 0 128rpx;
   width: 128rpx;
@@ -272,152 +252,6 @@
   height: 14rpx;
   border-top: 4rpx solid currentColor;
   border-right: 4rpx solid currentColor;
-}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-.product-panel-mask {
-  position: fixed;
-  z-index: 82;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.3);
-}
-
-.product-panel {
-  position: fixed;
-  z-index: 83;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  max-height: 62vh;
-  padding-bottom: calc(148rpx + env(safe-area-inset-bottom));
-  background: #ffffff;
-  border-radius: 36rpx 36rpx 0 0;
-  transform: translateY(100%);
-  transition: transform 0.24s ease;
-}
-
-.product-panel-visible {
-  transform: translateY(0);
-}
-
-.product-panel-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 32rpx 32rpx 24rpx;
-}
-
-.product-panel-title {
-  color: #151a17;
-  font-size: 32rpx;
-  font-weight: 800;
-}
-
-.product-panel-close {
-  width: 48rpx;
-  height: 48rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #989d9a;
-  font-size: 32rpx;
-  font-weight: 700;
-}
-
-.product-panel-list {
-  max-height: 40vh;
-  padding: 0 28rpx;
-}
-
-.product-category {
-  margin-bottom: 28rpx;
-}
-
-.product-category-title {
-  color: #6b736d;
-  font-size: 24rpx;
-  font-weight: 700;
-  margin-bottom: 16rpx;
-  padding-left: 4rpx;
-}
-
-.product-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 16rpx;
-}
-
-.product-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10rpx;
-  padding: 20rpx 8rpx 16rpx;
-  background: #f7f8fa;
-  border: 2rpx solid transparent;
-  border-radius: 18rpx;
-}
-
-.product-card-selected {
-  border-color: #0f5c45;
-  background: #edf5f1;
-}
-
-.product-card-icon {
-  width: 56rpx;
-  height: 56rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.product-card-icon-inner {
-  width: 44rpx;
-  height: 44rpx;
-  border-radius: 10rpx;
-  background: #d5d9d6;
-}
-
-.icon-floor-wood { background: #c8a87c; }
-.icon-floor-tile { background: #c8ccc5; }
-.icon-floor-stone { background: #d5d0c8; }
-.icon-floor-laminate { background: #c8a87c; }
-
-.icon-wall-paint { background: #e8ded1; }
-.icon-wall-paper { background: #d8c8b8; }
-.icon-wall-panel { background: #c8b89a; }
-.icon-wall-tile { background: #c8ccc5; }
-
-.icon-furniture-sofa { background: #aa7b67; }
-.icon-furniture-bed { background: #8b7b69; }
-.icon-furniture-table { background: #8e6f4f; }
-.icon-furniture-cabinet { background: #7b6a58; }
-
-.product-card-name {
-  color: #3c433e;
-  font-size: 22rpx;
-  font-weight: 700;
-  text-align: center;
-  line-height: 1.2;
 }
 
 .layout-loading {

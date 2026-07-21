@@ -96,13 +96,6 @@
           <view class="toolbar-icon toolbar-icon-space"></view>
           <view>空间</view>
         </view>
-        <view
-          class="toolbar-action {{productPanelVisible ? 'toolbar-action-active' : ''}}"
-          bindtap="handleToggleProductPanel"
-        >
-          <view class="toolbar-icon toolbar-icon-product"></view>
-          <view>商品</view>
-        </view>
       </view>
       <view
         class="render-action {{creating || loading || rooms.length === 0 ? 'render-action-disabled' : ''}}"
@@ -112,43 +105,6 @@
         <view class="render-icon"></view>
         <view>{{creating ? "创建中" : "渲染"}}</view>
       </view>
-    </view>
-
-    <view
-      wx:if="{{productPanelVisible}}"
-      class="product-panel-mask"
-      bindtap="handleToggleProductPanel"
-    ></view>
-    <view class="product-panel {{productPanelVisible ? 'product-panel-visible' : ''}}">
-      <view class="product-panel-header">
-        <view class="product-panel-title">选择商品</view>
-        <view class="product-panel-close" bindtap="handleToggleProductPanel">✕</view>
-      </view>
-      <scroll-view class="product-panel-list" scroll-y enhanced show-scrollbar="{{false}}">
-        <view
-          wx:for="{{productCategories}}"
-          wx:key="id"
-          class="product-category"
-        >
-          <view class="product-category-title">{{item.name}}</view>
-          <view class="product-grid">
-            <view
-              wx:for="{{item.products}}"
-              wx:for-item="product"
-              wx:key="id"
-              class="product-card {{selectedProductId === product.id ? 'product-card-selected' : ''}}"
-              bindtap="handleSelectProduct"
-              data-product-id="{{product.id}}"
-              data-product-name="{{product.name}}"
-            >
-              <view class="product-card-icon">
-                <view class="product-card-icon-inner {{product.iconClass}}"></view>
-              </view>
-              <view class="product-card-name">{{product.name}}</view>
-            </view>
-          </view>
-        </view>
-      </scroll-view>
     </view>
   </view>
 

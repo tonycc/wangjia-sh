@@ -49,6 +49,8 @@ class CreateRenderJobRequest(BaseModel):
     structure_room_ids: list[str] | None = None
     # 所见即所得机位:按 structure_room_id 覆盖控制图相机;缺省/非法回退启发式
     room_cameras: list[RoomCameraOverride] = Field(default_factory=list)
+    # 绑定布局确认页快照:有值时出图必须用该结构快照(含家具覆盖),禁止静默取最新快照
+    structure_snapshot_id: str | None = None
 
 
 class RenderAsset(BaseModel):
@@ -73,6 +75,9 @@ class RenderScene(BaseModel):
     failure_reason: str | None = None
     failure_code: str | None = None
     failure_origin: str | None = None
+    # 逐空间渲染状态恢复(小程序重进页面把任务映射回空间):房间关联与出图机位
+    structure_room_id: str | None = None
+    camera_params: dict | None = None
 
 
 class RenderJob(BaseModel):

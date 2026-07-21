@@ -36,7 +36,9 @@ class Storage(Protocol):
     def put_json(self, path: str, data: Any) -> StorageObject:
         pass
 
-    def put_bytes(self, path: str, content_type: str, data: bytes) -> StorageObject:
+    def put_bytes(
+        self, path: str, content_type: str, data: bytes, *, public_read: bool = False
+    ) -> StorageObject:
         pass
 
     def signed_url(self, path: str, expires_seconds: int) -> str:

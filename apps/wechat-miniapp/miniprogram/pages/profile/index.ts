@@ -1,4 +1,9 @@
-import { clearSession, getSession, type AuthSession } from "../../services/api";
+import {
+  clearSession,
+  getSession,
+  getTodayQuota,
+  type AuthSession,
+} from "../../services/api";
 
 function getAvatarLetter(session: AuthSession | null): string {
   return session?.user_id ? "林" : "?";
@@ -16,7 +21,9 @@ Page({
     favoriteCount: 8,
     loggedIn: false,
     phoneVerified: false,
-    remainingQuota: 8,
+    dailyQuotaLimit: 0,
+    quotaLoaded: false,
+    remainingQuota: 0,
     statusBarHeight: 44,
     userName: "未登录",
   },
@@ -25,15 +32,18 @@ Page({
     const { statusBarHeight } = wx.getWindowInfo();
     this.setData({ statusBarHeight });
     this.refreshSessionView();
+    void this.refreshQuota();
   },
 
   onShow() {
     this.refreshSessionView();
+    void this.refreshQuota();
   },
 
-  onPullDownRefresh() {
+  async onPullDownRefresh() {
     try {
       this.refreshSessionView();
+      await this.refreshQuota();
     } finally {
       wx.stopPullDownRefresh();
     }
@@ -69,6 +79,7 @@ Page({
         if (!res.confirm) return;
         clearSession();
         this.refreshSessionView();
+        this.setData({ dailyQuotaLimit: 0, quotaLoaded: false, remainingQuota: 0 });
       },
     });
   },
@@ -82,5 +93,22 @@ Page({
       phoneVerified: Boolean(session?.phone_bound),
       userName: getUserName(session),
     });
+  },
+
+  async refreshQuota(): Promise<void> {
+    if (!getSession()) {
+      this.setData({ dailyQuotaLimit: 0, quotaLoaded: false, remainingQuota: 0 });
+      return;
+    }
+    try {
+      const quota = await getTodayQuota();
+      this.setData({
+        dailyQuotaLimit: quota.daily_limit,
+        quotaLoaded: true,
+        remainingQuota: quota.remaining,
+      });
+    } catch {
+      this.setData({ quotaLoaded: false });
+    }
   },
 });

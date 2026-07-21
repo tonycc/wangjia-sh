@@ -4,14 +4,13 @@ import {
   getSceneStatusText,
 } from "../../models/render";
 import {
-  createIdempotencyKey,
-  createRenderJob,
   getErrorMessage,
   getLatestRenderJob,
   getRenderJob,
   saveLatestRenderJob,
+  saveSelectedPlan,
+  saveSelectedStyleTemplate,
 } from "../../services/api";
-import { requestRenderDoneSubscription } from "../../services/subscribe-message";
 
 interface RoomView {
   id: string;
@@ -23,8 +22,6 @@ interface RoomView {
   statusText: string;
   sizeText: string;
 }
-
-const REGEN_COST = 2;
 
 const ROOM_TYPE_TEXT: Record<string, string> = {
   balcony: "阳台",
@@ -123,9 +120,6 @@ Page({
     loading: false,
     placeholderSub: "效果图生成后将在此展示",
     placeholderTitle: "效果图准备中",
-    regenCost: REGEN_COST,
-    regenerateIdempotencyKey: "",
-    regenerating: false,
     navPaddingRight: 16,
     rooms: [] as RoomView[],
     showFloorplan: false,
@@ -247,49 +241,37 @@ Page({
 
   // ── Regenerate ──
 
-  async handleRegenerate() {
+  // 与主流程同构:恢复该任务的户型/风格上下文,进逐空间渲染页重渲
+  // (旧逻辑:创建整户旧式任务 → render-wait——丢房间名覆盖、无 room_cameras、
+  // 构图与 render-space 不同源,且 UI 写死「2点」与后端每任务扣 1 次额度不符)
+  handleRegenerate() {
     const job = this.data.job;
 
-    if (this.data.regenerating || !job) {
+    if (!job) {
       return;
     }
 
-    if (!job.floor_plan_snapshot?.source_plan_id || !job.style_template?.id) {
+    const snapshot = job.floor_plan_snapshot;
+    const structureSnapshotId = job.structure_snapshot?.id;
+
+    if (!snapshot?.source_plan_id || !job.style_template?.id || !structureSnapshotId) {
       this.setData({ errorMessage: "缺少户型或风格信息，请重新选择后再生成" });
       return;
     }
 
-    const idempotencyKey =
-      this.data.regenerateIdempotencyKey || createIdempotencyKey("miniapp-regenerate-render-job");
-
-    this.setData({
-      errorMessage: "",
-      regenerateIdempotencyKey: idempotencyKey,
-      regenerating: true,
+    saveSelectedPlan({
+      plan_id: snapshot.source_plan_id,
+      city: snapshot.city,
+      community_name: snapshot.community_name,
+      name: snapshot.name,
+      area_square_meters: snapshot.area_square_meters,
+      room_summary: snapshot.room_summary,
+      source: "kujiale",
     });
-
-    try {
-      const nextJob = await createRenderJob(
-        {
-          plan_id: job.floor_plan_snapshot.source_plan_id,
-          style_template_id: job.style_template.id,
-        },
-        { idempotencyKey },
-      );
-
-      saveLatestRenderJob(nextJob);
-      this.setData({ regenerateIdempotencyKey: "" });
-      await requestRenderDoneSubscription();
-      wx.redirectTo({
-        url: `/pages/render-wait/index?jobId=${encodeURIComponent(nextJob.id)}`,
-      });
-    } catch (error) {
-      this.setData({
-        errorMessage: getErrorMessage(error, "重新生成失败"),
-      });
-    } finally {
-      this.setData({ regenerating: false });
-    }
+    saveSelectedStyleTemplate(job.style_template);
+    wx.navigateTo({
+      url: `/pages/render-space/index?snapshotId=${encodeURIComponent(structureSnapshotId)}`,
+    });
   },
 
   // ── Data loading ──

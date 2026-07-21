@@ -55,6 +55,12 @@ type GetRenderJobResponse =
   paths["/api/v1/render-jobs/{job_id}"]["get"]["responses"][200]["content"]["application/json"];
 type ListUserRenderJobsResponse =
   paths["/api/v1/users/me/render-jobs"]["get"]["responses"][200]["content"]["application/json"];
+type RetryRenderSceneResponse =
+  paths["/api/v1/render-jobs/{job_id}/scenes/{scene_id}/retry"]["post"]["responses"][200]["content"]["application/json"];
+type ReverseRenderJobQuotaResponse =
+  paths["/api/v1/render-jobs/{job_id}/quota-reversal"]["post"]["responses"][200]["content"]["application/json"];
+type GetStructureSnapshotResponse =
+  paths["/api/v1/structure-snapshots/{snapshot_id}"]["get"]["responses"][200]["content"]["application/json"];
 type SubmitConsultLeadResponse =
   paths["/api/v1/render-jobs/{job_id}/leads"]["post"]["responses"][201]["content"]["application/json"];
 
@@ -424,6 +430,16 @@ export type FurnitureItemView = StructureRoomLayout["items"][number];
 export type SaveLayoutOverrideRequest =
   paths["/api/v1/structure-snapshots/{snapshot_id}/layout"]["put"]["requestBody"]["content"]["application/json"];
 
+export async function getStructureSnapshot(
+  snapshotId: string,
+): Promise<GetStructureSnapshotResponse> {
+  return request<GetStructureSnapshotResponse>({
+    auth: true,
+    method: "GET",
+    path: `/api/v1/structure-snapshots/${encodeURIComponent(snapshotId)}`,
+  });
+}
+
 export async function getStructureLayout(snapshotId: string): Promise<StructureLayout> {
   return request<StructureLayout>({
     auth: true,
@@ -486,7 +502,28 @@ export function putScenePreviewArtifact(
   return request<CompiledPreviewArtifactResponse>({
     auth: true,
     method: "PUT",
-    path: `/api/v1/render-jobs/${jobId}/scenes/${sceneId}/preview-artifact`,
+    path: `/api/v1/render-jobs/${encodeURIComponent(jobId)}/scenes/${encodeURIComponent(sceneId)}/preview-artifact`,
+  });
+}
+
+export function retryRenderScene(
+  jobId: string,
+  sceneId: string,
+): Promise<RetryRenderSceneResponse> {
+  return request<RetryRenderSceneResponse>({
+    auth: true,
+    method: "POST",
+    path: `/api/v1/render-jobs/${encodeURIComponent(jobId)}/scenes/${encodeURIComponent(sceneId)}/retry`,
+  });
+}
+
+export function reverseRenderJobQuota(
+  jobId: string,
+): Promise<ReverseRenderJobQuotaResponse> {
+  return request<ReverseRenderJobQuotaResponse>({
+    auth: true,
+    method: "POST",
+    path: `/api/v1/render-jobs/${encodeURIComponent(jobId)}/quota-reversal`,
   });
 }
 

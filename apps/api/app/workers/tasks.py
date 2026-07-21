@@ -20,12 +20,14 @@ from app.domains.quotas.service import QuotaService
 from app.domains.rendering.pbr_pipeline import PbrRenderPipeline
 from app.domains.rendering.pipeline import RenderPipeline
 from app.domains.rendering.quality import BasicQualityChecker
+from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
 from app.domains.rendering.service import (
     RenderJobService,
     get_render_done_notification_context,
 )
 from app.integrations.ai_render.base import AiRenderAdapter, control_canvas_for_image_size
 from app.integrations.ai_render.factory import build_ai_renderer_from_model
+from app.integrations.ai_render.provider_guard import guard_ai_renderer
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.factory import LazyKujialeAdapter, build_kujiale_adapter
 from app.integrations.scene_renderer.factory import build_scene_renderer
@@ -68,7 +70,13 @@ def build_tenant_default_renderer(db_session, tenant_id: str) -> AiRenderAdapter
         model_config = AiModelService(db_session).get_default_entity(tenant_id=tenant_id)
     except AiModelNotFoundError as error:
         raise RuntimeError("尚未配置默认 AI 模型") from error
-    return build_ai_renderer_from_model(model_config)
+    renderer = build_ai_renderer_from_model(model_config)
+    return guard_ai_renderer(
+        renderer,
+        tenant_id=tenant_id,
+        model_config_id=model_config.id,
+        parameters=model_config.parameters_json or {},
+    )
 
 
 def build_refiner(db_session, tenant_id: str, refiner_name: str):
@@ -86,7 +94,12 @@ def build_refiner(db_session, tenant_id: str, refiner_name: str):
         log_event("worker.render_job.refiner_not_found", refiner_name=refiner_name)
         return None, None
     try:
-        renderer = build_ai_renderer_from_model(entity)
+        renderer = guard_ai_renderer(
+            build_ai_renderer_from_model(entity),
+            tenant_id=tenant_id,
+            model_config_id=entity.id,
+            parameters=entity.parameters_json or {},
+        )
     except Exception:
         log_event("worker.render_job.refiner_build_failed", refiner_name=refiner_name)
         return None, None
@@ -119,6 +132,72 @@ def build_model_snapshot(db_session, tenant_id: str) -> dict | None:
     except Exception:
         log_event("worker.render_job.model_snapshot_unavailable", render_job_tenant=tenant_id)
         return None
+
+
+def renew_render_scene_execution(
+    *,
+    job_id: str,
+    scene_id: str,
+    claim_token: str,
+    lock_token: str,
+    lease_seconds: int,
+    active_session=None,
+) -> bool:
+    """以独立事务续租场景、job 活跃时间和 Redis 锁。
+
+    DB claim token 是正确性边界；仅当场景和 job 仍属于当前执行者时才续 Redis。
+    active_session 仅供测试中 SessionLocal 被替换为同一 session 时避免误关闭。
+    """
+    heartbeat_session = SessionLocal()
+    owns_session = heartbeat_session is not active_session
+    now = datetime.now(UTC)
+    try:
+        scene_result = heartbeat_session.execute(
+            update(db_models.RenderScene)
+            .where(
+                db_models.RenderScene.id == scene_id,
+                db_models.RenderScene.status == RenderSceneStatus.RENDERING.value,
+                db_models.RenderScene.claim_token == claim_token,
+            )
+            .values(
+                heartbeat_at=now,
+                lease_expires_at=now + timedelta(seconds=lease_seconds),
+            )
+        )
+        job_result = heartbeat_session.execute(
+            update(db_models.RenderJob)
+            .where(
+                db_models.RenderJob.id == job_id,
+                db_models.RenderJob.status == RenderJobStatus.RENDERING.value,
+            )
+            .values(updated_at=now)
+        )
+        if scene_result.rowcount != 1 or job_result.rowcount != 1:
+            heartbeat_session.rollback()
+            return False
+        heartbeat_session.commit()
+    except Exception as error:  # noqa: BLE001 — pipeline 由 fencing 兜底
+        heartbeat_session.rollback()
+        log_event(
+            "worker.render_job.heartbeat_failed",
+            render_job_id=job_id,
+            render_scene_id=scene_id,
+            error_code=error.__class__.__name__,
+        )
+        return False
+    finally:
+        if owns_session:
+            heartbeat_session.close()
+
+    if not redis_lock.renew(job_id, lock_token, lease_seconds):
+        # Redis 锁只是减少双 worker 空转的优化；DB 租约已成功续约时仍返回 True，
+        # 避免把缓存故障误报成 claim token 丢失。
+        log_event(
+            "worker.render_job.redis_lock_renew_failed",
+            render_job_id=job_id,
+            render_scene_id=scene_id,
+        )
+    return True
 
 
 @celery_app.task(queue="render")
@@ -213,6 +292,7 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
     db_session = SessionLocal()
     started_at = perf_counter()
     renderer: AiRenderAdapter | None = None
+    refiner: AiRenderAdapter | None = None
     with trace_context(f"worker-{job_id}"):
         try:
             log_event("worker.render_job.start", render_job_id=job_id)
@@ -236,6 +316,16 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
                 scene_lease_seconds=settings.render_scene_lease_seconds,
                 # 每完成一个场景续租 per-job 锁,使多场景 job 全程持锁
                 on_scene_progress=lambda: redis_lock.renew(job_id, lock_token, lock_ttl),
+                on_scene_heartbeat=lambda scene_id, claim_token: (
+                    renew_render_scene_execution(
+                        job_id=job_id,
+                        scene_id=scene_id,
+                        claim_token=claim_token,
+                        lock_token=lock_token,
+                        lease_seconds=lock_ttl,
+                        active_session=db_session,
+                    )
+                ),
                 model_snapshot=model_snapshot,
                 control_map_style=effective.render_control_map_style,
                 furniture_control_style=effective.render_furniture_control_style,
@@ -289,9 +379,10 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
             raise
         finally:
             try:
-                close_renderer = getattr(renderer, "close", None)
-                if callable(close_renderer):
-                    close_renderer()
+                for active_renderer in (renderer, refiner):
+                    close_renderer = getattr(active_renderer, "close", None)
+                    if callable(close_renderer):
+                        close_renderer()
             finally:
                 redis_lock.release(job_id, lock_token)
                 db_session.close()

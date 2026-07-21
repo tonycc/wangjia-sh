@@ -11,7 +11,12 @@ from app.core.storage import build_storage
 from app.core.tenancy import TenantContext, get_default_tenant_context
 from app.db.session import get_db_session
 from app.domains.floorplans.service import FloorPlanNotFoundError, FloorPlanService
-from app.domains.quotas.service import QuotaExceededError, QuotaService
+from app.domains.quotas.schemas import QuotaSummary
+from app.domains.quotas.service import (
+    QuotaExceededError,
+    QuotaReversalError,
+    QuotaService,
+)
 from app.domains.rendering.schemas import (
     CreateRenderJobRequest,
     RenderJob,
@@ -23,7 +28,12 @@ from app.domains.rendering.service import (
     NoRenderableRoomsError,
     RenderJobNotFoundError,
     RenderJobService,
+    RenderSceneNotFoundError,
+    RenderSceneNotRetryableError,
+    RenderSceneRetryLimitError,
     StructureSemanticInvalidError,
+    StructureSnapshotNotFoundError,
+    StructureSnapshotPlanMismatchError,
     StyleTemplateUnavailableError,
 )
 from app.domains.scenes.freezing import SceneSpecFreezeError
@@ -115,6 +125,16 @@ def create_render_job(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="选中的空间无效或不存在",
         ) from error
+    except StructureSnapshotPlanMismatchError as error:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="结构快照与户型不匹配",
+        ) from error
+    except StructureSnapshotNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="结构快照不存在或已失效",
+        ) from error
     except SceneSpecFreezeError as error:
         if error.is_client_error:
             raise HTTPException(
@@ -149,6 +169,60 @@ def get_render_job(
         return service.get_render_job(current_user_id, job_id)
     except RenderJobNotFoundError as error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
+
+
+@router.post(
+    "/api/v1/render-jobs/{job_id}/scenes/{scene_id}/retry",
+    response_model=RenderJob,
+)
+def retry_render_scene(
+    job_id: str,
+    scene_id: str,
+    service: Annotated[RenderJobService, Depends(get_render_job_service)],
+    current_user_id: Annotated[str, Depends(get_current_user_id)] = "",
+) -> RenderJob:
+    """失败场景重试:不扣新额度,沿用原 job/机位重新入队。"""
+    try:
+        service.retry_failed_scene_for_user(current_user_id, job_id, scene_id)
+        return service.get_render_job(current_user_id, job_id)
+    except RenderJobNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
+    except RenderSceneNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="渲染场景不存在",
+        ) from error
+    except RenderSceneRetryLimitError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="该空间重试次数已用完，请稍后再试或重新发起渲染",
+        ) from error
+    except RenderSceneNotRetryableError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="当前任务状态不可重试",
+        ) from error
+
+
+@router.post(
+    "/api/v1/render-jobs/{job_id}/quota-reversal",
+    response_model=QuotaSummary,
+)
+def reverse_render_job_quota(
+    job_id: str,
+    service: Annotated[RenderJobService, Depends(get_render_job_service)],
+    current_user_id: Annotated[str, Depends(get_current_user_id)] = "",
+) -> QuotaSummary:
+    """失败任务额度冲正:仅系统/供应商归因可退;用户责任不退。"""
+    try:
+        return service.reverse_quota_for_user(current_user_id, job_id)
+    except RenderJobNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
+    except QuotaReversalError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="当前任务不符合冲正条件",
+        ) from error
 
 
 @router.get(

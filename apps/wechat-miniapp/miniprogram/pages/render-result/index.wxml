@@ -48,10 +48,9 @@
         <text class="room-title">{{activeRoom.roomName}}</text>
         <text class="room-sub">我的设计 · {{areaText}} · {{counterText}}</text>
       </view>
-      <view class="regen-btn {{regenerating ? 'regen-disabled' : ''}}" bindtap="handleRegenerate">
+      <view class="regen-btn" bindtap="handleRegenerate">
         <text class="regen-ico">↻</text>
         <text class="regen-text">重新生成</text>
-        <text class="regen-cost">{{regenCost}}点</text>
       </view>
     </view>
   </view>

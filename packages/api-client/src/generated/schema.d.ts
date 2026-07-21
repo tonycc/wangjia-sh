@@ -499,6 +499,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/structure-snapshots/{snapshot_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Structure Snapshot
+         * @description 读取结构快照本体(墙/房间/洞口),供效果页 3D 预览与布局页共用同一几何。
+         */
+        get: operations["get_structure_snapshot_api_v1_structure_snapshots__snapshot_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/structure-snapshots/{snapshot_id}/layout": {
         parameters: {
             query?: never;
@@ -785,6 +805,46 @@ export interface paths {
         get: operations["get_render_job_api_v1_render_jobs__job_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/render-jobs/{job_id}/scenes/{scene_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Render Scene
+         * @description 失败场景重试:不扣新额度,沿用原 job/机位重新入队。
+         */
+        post: operations["retry_render_scene_api_v1_render_jobs__job_id__scenes__scene_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/render-jobs/{job_id}/quota-reversal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reverse Render Job Quota
+         * @description 失败任务额度冲正:仅系统/供应商归因可退;用户责任不退。
+         */
+        post: operations["reverse_render_job_quota_api_v1_render_jobs__job_id__quota_reversal_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1865,6 +1925,8 @@ export interface components {
             structure_room_ids?: string[] | null;
             /** Room Cameras */
             room_cameras?: components["schemas"]["RoomCameraOverride"][];
+            /** Structure Snapshot Id */
+            structure_snapshot_id?: string | null;
         };
         /** CreateRoleRequest */
         CreateRoleRequest: {
@@ -2846,6 +2908,12 @@ export interface components {
             failure_code?: string | null;
             /** Failure Origin */
             failure_origin?: string | null;
+            /** Structure Room Id */
+            structure_room_id?: string | null;
+            /** Camera Params */
+            camera_params?: {
+                [key: string]: unknown;
+            } | null;
         };
         /**
          * RenderSceneStatus
@@ -4376,6 +4444,37 @@ export interface operations {
             };
         };
     };
+    get_structure_snapshot_api_v1_structure_snapshots__snapshot_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                snapshot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructureSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_structure_layout_api_v1_structure_snapshots__snapshot_id__layout_get: {
         parameters: {
             query?: never;
@@ -5345,6 +5444,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RenderJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_render_scene_api_v1_render_jobs__job_id__scenes__scene_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                job_id: string;
+                scene_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenderJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reverse_render_job_quota_api_v1_render_jobs__job_id__quota_reversal_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuotaSummary"];
                 };
             };
             /** @description Validation Error */

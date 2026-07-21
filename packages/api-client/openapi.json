@@ -1722,6 +1722,49 @@
         }
       }
     },
+    "/api/v1/structure-snapshots/{snapshot_id}": {
+      "get": {
+        "tags": [
+          "floorplans"
+        ],
+        "summary": "Get Structure Snapshot",
+        "description": "读取结构快照本体(墙/房间/洞口),供效果页 3D 预览与布局页共用同一几何。",
+        "operationId": "get_structure_snapshot_api_v1_structure_snapshots__snapshot_id__get",
+        "parameters": [
+          {
+            "name": "snapshot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Snapshot Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StructureSnapshot"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/structure-snapshots/{snapshot_id}/layout": {
       "get": {
         "tags": [
@@ -3519,6 +3562,133 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RenderJob"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/render-jobs/{job_id}/scenes/{scene_id}/retry": {
+      "post": {
+        "tags": [
+          "rendering"
+        ],
+        "summary": "Retry Render Scene",
+        "description": "失败场景重试:不扣新额度,沿用原 job/机位重新入队。",
+        "operationId": "retry_render_scene_api_v1_render_jobs__job_id__scenes__scene_id__retry_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "scene_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Scene Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenderJob"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/render-jobs/{job_id}/quota-reversal": {
+      "post": {
+        "tags": [
+          "rendering"
+        ],
+        "summary": "Reverse Render Job Quota",
+        "description": "失败任务额度冲正:仅系统/供应商归因可退;用户责任不退。",
+        "operationId": "reverse_render_job_quota_api_v1_render_jobs__job_id__quota_reversal_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotaSummary"
                 }
               }
             }
@@ -7568,6 +7738,17 @@
             },
             "type": "array",
             "title": "Room Cameras"
+          },
+          "structure_snapshot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Structure Snapshot Id"
           }
         },
         "type": "object",
@@ -10516,6 +10697,29 @@
               }
             ],
             "title": "Failure Origin"
+          },
+          "structure_room_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Structure Room Id"
+          },
+          "camera_params": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Camera Params"
           }
         },
         "type": "object",

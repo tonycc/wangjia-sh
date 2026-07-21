@@ -190,6 +190,53 @@ def test_create_render_job_uses_room_name_overrides(
     assert room_types(job.scenes) == ["客餐厅"]
 
 
+def test_create_render_job_binds_explicit_structure_snapshot(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    # 显式 snapshot 优先于「最新快照」:布局确认页的覆盖必须跟出图绑定同一结构
+    from app.domains.rendering.service import StructureSnapshotPlanMismatchError
+
+    service, _ = build_service(db_session)
+    first = service.floorplan_service.create_snapshots("kjl-sz-sunshine-a2")
+    cached = db_session.scalar(
+        select(db_models.KujialeStructure).where(
+            db_models.KujialeStructure.plan_id == "kjl-sz-sunshine-a2"
+        )
+    )
+    assert cached is not None
+    cached.elements = [*(cached.elements or []), {"id": "new-version-element"}]
+    db_session.commit()
+    # 上游结构变化会创建新版本；显式绑定仍必须准确使用客户端传入的旧快照。
+    second = service.floorplan_service.create_snapshots("kjl-sz-sunshine-a2")
+    assert first.structure_snapshot.id != second.structure_snapshot.id
+
+    job = service.create_render_job(
+        user.id,
+        CreateRenderJobRequest(
+            plan_id="kjl-sz-sunshine-a2",
+            style_template_id="style-modern-minimal",
+            structure_snapshot_id=first.structure_snapshot.id,
+            structure_room_ids=["843"],
+        ),
+        tenant_id=DEFAULT_TENANT_ID,
+    )
+
+    assert job.structure_snapshot is not None
+    assert job.structure_snapshot.id == first.structure_snapshot.id
+
+    with pytest.raises(StructureSnapshotPlanMismatchError):
+        service.create_render_job(
+            user.id,
+            CreateRenderJobRequest(
+                plan_id="kjl-sz-sunshine-b1",
+                style_template_id="style-modern-minimal",
+                structure_snapshot_id=first.structure_snapshot.id,
+            ),
+            tenant_id=DEFAULT_TENANT_ID,
+        )
+
+
 def test_resolve_initial_scene_rooms_filters_to_selected(
     db_session: Session,
 ) -> None:

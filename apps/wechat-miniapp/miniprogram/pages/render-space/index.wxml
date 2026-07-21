@@ -4,15 +4,15 @@
   <block wx:else>
     <!-- 大图区:黑底铺满(letterbox),3D 预览 / 效果图 / 渲染中圆环 -->
     <view class="stage">
-      <!-- live 3D 预览。webgl canvas 是原生组件浮于 WebView 之上,隐藏用 hidden
-           (display:none);渲染中另走圆环占位,避免原生组件层级问题 -->
-      <view class="stage-viewer" hidden="{{!showViewer}}">
+      <!-- live 3D 预览。webgl canvas 是原生组件浮于 WebView 之上(会盖住效果图,
+           display:none 撤不下原生层),所以展示效果图时用 wx:if 直接卸载组件 -->
+      <view class="stage-viewer" wx:if="{{showViewer}}">
         <structure-viewer-3d
           id="space-viewer"
           active="{{!!sceneData}}"
-          camera-mode="{{viewMode}}"
+          camera-mode="interior"
           interior-camera="{{viewerCamera}}"
-          overview-camera="{{overviewCamera}}"
+          interior-polygon="{{active.worldPolygon}}"
           furniture="{{furniture}}"
           scene-data="{{sceneData}}"
           bind:camerachange="handleCameraChange"
@@ -31,7 +31,10 @@
         class="stage-image"
         src="{{active.imageUrl}}"
         mode="aspectFit"
+        lazy-load="{{false}}"
         show-menu-by-longpress
+        bindload="handleStageImageLoad"
+        binderror="handleStageImageError"
       ></image>
       <view wx:if="{{active && active.state === 'failed'}}" class="stage-fail-band">
         「{{active.label}}」渲染失败,可换机位重试
@@ -40,9 +43,8 @@
 
     <!-- 底部深色控制区 -->
     <view class="panel">
-      <!-- 提示放大图区外(canvas 上叠不住普通 view);俯视全景 vs 平视机位分别提示 -->
-      <view wx:if="{{showViewer && viewMode === 'overview'}}" class="drag-hint">俯视全景 · 点下方机位选出图视角</view>
-      <view wx:elif="{{showViewer}}" class="drag-hint">← 左右拖动微调视角 →</view>
+      <!-- 提示放大图区外(canvas 上叠不住普通 view) -->
+      <view wx:if="{{showViewer}}" class="drag-hint">← 左右拖动微调视角 →</view>
       <!-- 空间胶囊 tab -->
       <scroll-view class="space-bar" scroll-x enhanced show-scrollbar="{{false}}">
         <view
@@ -82,8 +84,18 @@
         </scroll-view>
       </view>
 
+      <!-- 无机位预设(凹形/极小空间):显式告知将用后端默认机位,预览仅供参考 -->
+      <view
+        wx:if="{{active && active.presets.length === 0 && active.state === 'idle'}}"
+        class="preset-empty"
+      >该空间暂无机位预设,将以默认机位出图(预览仅供参考)</view>
+
       <!-- 渲染按钮 -->
       <view class="render-bar">
+        <view class="quota-summary" wx:if="{{quota}}">
+          <text>今日剩余空间渲染 {{quota.remaining}}/{{quota.daily_limit}} 次</text>
+          <text class="quota-rule">每个新空间或新视角扣 1 次；同任务失败重试不扣</text>
+        </view>
         <view
           class="render-button {{renderDisabled ? 'render-button-disabled' : ''}}"
           data-contract-action="createRenderJob"

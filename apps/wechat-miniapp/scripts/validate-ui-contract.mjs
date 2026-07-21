@@ -54,12 +54,15 @@ const requiredPageSnippets = {
   "miniprogram/pages/phone-bind/index.wxml": [
     "微信授权已成功",
     'open-type="getPhoneNumber"',
-    "本次渲染免费次数",
+    "今日空间渲染额度",
+    "{{quota.remaining}}/{{quota.daily_limit}}次",
     "确认并继续",
   ],
   "miniprogram/pages/profile/index.wxml": [
     "个人中心",
-    "AI 生成额度",
+    "空间渲染额度",
+    "{{remainingQuota}}",
+    "{{dailyQuotaLimit}}",
     "我的设计方案",
     "我的收藏",
     "预约记录",
@@ -112,7 +115,6 @@ const requiredPageSnippets = {
     "空间",
     "全屋",
     "space-tabs",
-    "商品",
     "渲染",
     "geo-stage",
     "createRenderJob",
@@ -488,11 +490,9 @@ if (existsSync(join(root, renderSpaceScriptPath))) {
   const renderSpaceScript = readText(renderSpaceScriptPath);
   const renderSpaceMarkup = readText("miniprogram/pages/render-space/index.wxml");
   const renderSpaceConfig = readText("miniprogram/pages/render-space/index.json");
-  // 所见机位=出图机位:3D 预览选定机位必须随 room_cameras 提交渲染;
-  // roomOverviewCamera=浏览大图默认的俯视全景机位(仅预览,不提交后端)
+  // 所见机位=出图机位:3D 预览选定机位必须随 room_cameras 提交渲染。
   for (const snippet of [
     "roomCameraPresets",
-    "roomOverviewCamera",
     "room_cameras",
     "snapshotView",
     "toThreeFurnitureItems",
@@ -501,10 +501,11 @@ if (existsSync(join(root, renderSpaceScriptPath))) {
       failures.push(`逐空间效果页缺少机位选择渲染链路: ${snippet}`);
     }
   }
-  // 大图相机双模式:viewMode 切换俯视全景浏览(overview-camera)/平视出图机位(interior-camera)
+  // 当前逐空间页只使用平视出图机位，房间多边形用于相机边界约束。
   for (const snippet of [
-    'camera-mode="{{viewMode}}"',
-    'overview-camera="{{overviewCamera}}"',
+    'camera-mode="interior"',
+    'interior-camera="{{viewerCamera}}"',
+    'interior-polygon="{{active.worldPolygon}}"',
     "structure-viewer-3d",
     "效果图视角",
     "{{renderButtonText}}",
@@ -517,6 +518,25 @@ if (existsSync(join(root, renderSpaceScriptPath))) {
   for (const snippet of ["渲染该空间", "重新渲染", "渲染中…", "渲染该视角"]) {
     if (!renderSpaceScript.includes(snippet)) {
       failures.push(`逐空间效果页缺少渲染按钮状态文案: ${snippet}`);
+    }
+  }
+  for (const snippet of [
+    "getTodayQuota",
+    "isSameJobRetry",
+    "showRenderChargeConfirm",
+    "reverseRenderJobQuota",
+  ]) {
+    if (!renderSpaceScript.includes(snippet)) {
+      failures.push(`逐空间效果页缺少按空间计费闭环: ${snippet}`);
+    }
+  }
+  for (const snippet of [
+    "今日剩余空间渲染 {{quota.remaining}}/{{quota.daily_limit}} 次",
+    "每个新空间或新视角扣 1 次",
+    "同任务失败重试不扣",
+  ]) {
+    if (!renderSpaceMarkup.includes(snippet)) {
+      failures.push(`逐空间效果页缺少额度说明: ${snippet}`);
     }
   }
   if (!renderSpaceConfig.includes("structure-viewer-3d")) {

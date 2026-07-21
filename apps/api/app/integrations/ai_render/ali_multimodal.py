@@ -5,7 +5,12 @@ from typing import Any
 import httpx
 
 from app.core.outbound_url import validate_public_https_url
-from app.integrations.ai_render.base import AiRenderError, AiRenderRequest, AiRenderResult
+from app.integrations.ai_render.base import (
+    AiRenderError,
+    AiRenderRequest,
+    AiRenderResult,
+    AiRenderTransientError,
+)
 from app.integrations.ai_render.safe_http import (
     MAX_IMAGE_BYTES,
     MAX_PROVIDER_JSON_BYTES,
@@ -54,6 +59,11 @@ class AliMultimodalRenderAdapter:
                 json=self._request_payload(request),
             ) as response:
                 if not 200 <= response.status_code < 300:
+                    if response.status_code == 429 or response.status_code >= 500:
+                        raise AiRenderTransientError(
+                            "Alibaba multimodal generation failed with transient status "
+                            f"{response.status_code}"
+                        )
                     raise AiRenderError(
                         "Alibaba multimodal generation failed with status "
                         f"{response.status_code}"
@@ -64,7 +74,9 @@ class AliMultimodalRenderAdapter:
                     label="Alibaba multimodal generation response",
                 )
         except httpx.HTTPError:
-            raise AiRenderError("Alibaba multimodal generation request failed") from None
+            raise AiRenderTransientError(
+                "Alibaba multimodal generation request failed"
+            ) from None
 
         try:
             payload = json.loads(response_bytes)
@@ -77,9 +89,13 @@ class AliMultimodalRenderAdapter:
         if image_url is None:
             raise AiRenderError("Alibaba multimodal generation response missing image URL")
 
+        request_id = str(payload.get("request_id") or request.scene_id)
+        # 生成已完成、后续只剩下载；先持久化供应商身份，下载瞬时失败时保护层
+        # 会 fail closed，而不是重新发起一次可能重复计费的生成。
+        if request.on_provider_request_id is not None:
+            request.on_provider_request_id(request_id)
         image_bytes, mime_type = self._download(image_url)
         width, height = self._dimensions(payload)
-        request_id = str(payload.get("request_id") or request.scene_id)
         usage = payload.get("usage")
         # seed 回显(OPT1-13 遗留闭合):供应商不回显,但请求侧配置的 seed 已知,回填留痕
         requested_seed = self.extra_parameters.get("seed")
@@ -118,6 +134,11 @@ class AliMultimodalRenderAdapter:
         try:
             with self.client.stream("GET", safe_url) as response:
                 if not 200 <= response.status_code < 300:
+                    if response.status_code == 429 or response.status_code >= 500:
+                        raise AiRenderTransientError(
+                            "Alibaba multimodal image download transient failure with status "
+                            f"{response.status_code}"
+                        )
                     raise AiRenderError(
                         "Alibaba multimodal image download failed with status "
                         f"{response.status_code}"
@@ -133,7 +154,9 @@ class AliMultimodalRenderAdapter:
                     label="Alibaba multimodal image download",
                 )
         except httpx.HTTPError:
-            raise AiRenderError("Alibaba multimodal image download request failed") from None
+            raise AiRenderTransientError(
+                "Alibaba multimodal image download request failed"
+            ) from None
         if not image_bytes:
             raise AiRenderError("Alibaba multimodal image download returned empty content")
         return image_bytes, mime_type

@@ -1,7 +1,8 @@
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from uuid import uuid4
 
-from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.logging import log_event
 from app.core.storage import Storage
@@ -47,6 +48,14 @@ class FloorPlanNotFoundError(Exception):
 
 class StructureResolutionError(Exception):
     pass
+
+
+_SNAPSHOT_AREA_QUANTUM = Decimal("0.01")
+
+
+def _snapshot_area(value: float) -> Decimal:
+    """与 floor_plan_snapshots NUMERIC(10,2) 保持同一精度，避免小数面积重复建版。"""
+    return Decimal(str(value)).quantize(_SNAPSHOT_AREA_QUANTUM, rounding=ROUND_HALF_UP)
 
 
 class LayoutValidationError(Exception):
@@ -140,13 +149,37 @@ class FloorPlanService:
                 mesh.model_dump(mode="json"),
             ).url
 
+        # 同一 plan 的快照创建以酷家乐缓存主行串行化。PostgreSQL 的 FOR UPDATE
+        # 可避免多个 API worker 同时查无后各插一份；SQLite 测试环境按串行调用验证。
+        self.db_session.execute(
+            select(db_models.KujialeFloorplan.plan_id)
+            .where(db_models.KujialeFloorplan.plan_id == plan_id)
+            .with_for_update()
+        ).scalar_one_or_none()
+        reusable = self._find_matching_snapshots(floorplan, mesh)
+        if reusable is not None:
+            floorplan_row, structure_row = reusable
+            log_event(
+                "floorplan.snapshot.reused",
+                plan_id=plan_id,
+                floor_plan_snapshot_id=floorplan_row.id,
+                structure_snapshot_id=structure_row.id,
+            )
+            response = CreateSnapshotResponse(
+                floor_plan_snapshot=self._to_floorplan_snapshot(floorplan_row),
+                structure_snapshot=self._to_structure_snapshot(structure_row),
+            )
+            # 释放 plan 行锁，并持久化本轮结构解析可能补齐的 Kujiale 缓存。
+            self.db_session.commit()
+            return response
+
         floorplan_row = db_models.FloorPlanSnapshot(
             id=str(uuid4()),
             source_plan_id=floorplan.plan_id,
             city=floorplan.city,
             community_name=floorplan.community_name,
             name=floorplan.name,
-            area_square_meters=Decimal(str(floorplan.area_square_meters)),
+            area_square_meters=_snapshot_area(floorplan.area_square_meters),
             room_summary=floorplan.room_summary,
             raw_snapshot_url=floorplan_raw_url,
         )
@@ -171,6 +204,46 @@ class FloorPlanService:
             structure_snapshot=self._to_structure_snapshot(structure_row),
         )
 
+    def _find_matching_snapshots(
+        self,
+        floorplan: KujialeFloorPlanDetail,
+        mesh: KujialeStructureMesh,
+    ) -> tuple[db_models.FloorPlanSnapshot, db_models.StructureSnapshot] | None:
+        """只复用最新且内容完全一致的不可变快照；上游结构变化时保留新版本。"""
+        structure_row = self.db_session.scalar(
+            select(db_models.StructureSnapshot)
+            .join(db_models.StructureSnapshot.floor_plan_snapshot)
+            .where(db_models.FloorPlanSnapshot.source_plan_id == floorplan.plan_id)
+            .options(selectinload(db_models.StructureSnapshot.floor_plan_snapshot))
+            .order_by(
+                db_models.StructureSnapshot.created_at.desc(),
+                db_models.StructureSnapshot.id.desc(),
+            )
+            .limit(1)
+        )
+        if structure_row is None:
+            return None
+        floorplan_row = structure_row.floor_plan_snapshot
+        # 存储从未启用→已启用时创建带原始对象 URL 的新版本，不复用缺留档的旧行。
+        if self.storage is not None and (
+            not floorplan_row.raw_snapshot_url or not structure_row.raw_snapshot_url
+        ):
+            return None
+        expected_area = _snapshot_area(floorplan.area_square_meters)
+        if (
+            floorplan_row.city != floorplan.city
+            or floorplan_row.community_name != floorplan.community_name
+            or floorplan_row.name != floorplan.name
+            or floorplan_row.area_square_meters != expected_area
+            or floorplan_row.room_summary != floorplan.room_summary
+            or structure_row.rooms != mesh.roomInfoList
+            or structure_row.walls != mesh.wallProfile
+            or structure_row.openings != mesh.holeInfoList
+            or structure_row.element_mesh_summary != mesh.elementMeshInfoList
+        ):
+            return None
+        return floorplan_row, structure_row
+
     def list_areas(self) -> FloorPlanAreaCatalog:
         return self.adapter.list_areas()
 
@@ -190,7 +263,15 @@ class FloorPlanService:
     ) -> KujialeFloorPlanDetail:
         # #12(OPT3-5):先查本地缓存(已存搜索结果),命中免重复打 Kujiale API
         cached = self.cache.get_floorplan_by_plan_id(plan_id)
-        if cached is not None:
+        # create_design/save_design_id 可能先写入只有 plan_id 的占位缓存行；名称、城市、
+        # 面积等不完整时不得拿来固化快照，否则第二次进入会生成退化元数据的新版本。
+        if (
+            cached is not None
+            and cached.name.strip()
+            and cached.city.strip()
+            and cached.community_name.strip()
+            and cached.area_square_meters > 0
+        ):
             return cached
         try:
             return self.adapter.get_floorplan(plan_id)
@@ -275,6 +356,13 @@ class FloorPlanService:
             room_summary=floorplan.room_summary,
             raw_snapshot_url=floorplan.raw_snapshot_url,
         )
+
+    def get_structure_snapshot(self, snapshot_id: str) -> StructureSnapshot:
+        """按 id 读取结构快照本体(供效果页 3D 预览复用 layout-confirm 同一份几何)。"""
+        row = self.db_session.get(db_models.StructureSnapshot, snapshot_id)
+        if row is None:
+            raise FloorPlanNotFoundError(snapshot_id)
+        return self._to_structure_snapshot(row)
 
     def get_structure_layout(
         self,
