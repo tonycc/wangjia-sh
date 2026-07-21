@@ -1,10 +1,12 @@
 /** Frozen dependency pins for RENDER-001 candidate B. */
 export const THREE_VERSION = "0.185.1";
-export const PLAYWRIGHT_VERSION = "1.52.0";
-/** Playwright Chromium build id for playwright@1.52.0 (recorded at install). */
-export const CHROMIUM_BUILD_ID = "1169";
+// Security-maintenance pin after the completed RENDER-001 evaluation. Historical
+// evidence continues to identify Playwright 1.52.0 / Chromium build 1169.
+export const PLAYWRIGHT_VERSION = "1.55.1";
+/** Playwright Chromium build id for playwright@1.55.1. */
+export const CHROMIUM_BUILD_ID = "1193";
 export const ADAPTER_ID = "three";
-export const DRIVER_VERSION = "three-driver-v2-furniture-authority";
+export const DRIVER_VERSION = "three-driver-v3-playwright-security-refresh";
 
 /** Chromium launch flags frozen for spike determinism. */
 export const CHROMIUM_ARGS = Object.freeze([
