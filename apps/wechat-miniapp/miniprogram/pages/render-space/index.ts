@@ -21,6 +21,7 @@ import type { CameraPreset, OverviewCamera } from "../../lib/floorplan/camera-pr
 import { roomCameraPresets, roomOverviewCamera } from "../../lib/floorplan/camera-presets";
 import type { ThreeFurnitureItem, ThreeSceneData } from "../../lib/floorplan/three-scene";
 import { toThreeFurnitureItems, toThreeSceneData } from "../../lib/floorplan/three-scene";
+import { runCompiledPreviewShadow } from "../../lib/gltf/compiled-preview-shadow";
 
 const MIN_ROOM_AREA_SQM = 2; // 碎片房间(<2㎡)不进可渲染列表
 const THUMB_RETRY_DELAY_MS = 500; // canvas 懒初始化未就绪时的缩略图重试间隔
@@ -322,6 +323,20 @@ Page({
         },
         { idempotencyKey: createIdempotencyKey(`render-space-${roomId}-${Date.now()}`) },
       );
+      // COMPILER-001：非阻塞影子编译对账；失败不影响轮询/可见预览
+      const shadowSceneId = job.scenes?.[0]?.id;
+      if (shadowSceneId) {
+        void runCompiledPreviewShadow({
+          jobId: job.id,
+          sceneId: shadowSceneId,
+          sceneData: this.data.sceneData,
+          furniture: this.data.furniture.filter((item) => {
+            // 仅对账当前出图空间家具（slot 前缀或世界坐标已按房间过滤不足时退回全部）
+            return !item.slotId || item.slotId.startsWith(`${roomId}:`) || item.slotId.includes(roomId);
+          }),
+          camera: camera ?? this.cameraByRoom[roomId] ?? null,
+        });
+      }
       this.pollSpace(roomId, job.id);
     } catch (error) {
       this.stopProgress();

@@ -50,6 +50,12 @@ class DesignAsset(TenantScopedBase):
     anchor_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     bounding_box_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     thumbnail_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    canonical_frame_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    source_to_canonical_matrix_json: Mapped[list | None] = mapped_column(
+        JSON, nullable=True
+    )
+    canonical_bounds_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    canonical_forward_axis: Mapped[str | None] = mapped_column(String(8), nullable=True)
 
     __table_args__ = (
         UniqueConstraint("tenant_id", "code", name="uq_design_assets_tenant_code"),
@@ -115,6 +121,8 @@ class PbrMaterialAsset(TenantScopedBase):
     physical_width_mm: Mapped[float | None] = mapped_column(Float, nullable=True)
     physical_height_mm: Mapped[float | None] = mapped_column(Float, nullable=True)
     render_params_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # StyleKit 可匹配的语义标签（可版本化；与 content_version 一并冻结）
+    semantic_tags_json: Mapped[list | None] = mapped_column(JSON, nullable=True)
 
     __table_args__ = (
         UniqueConstraint(

@@ -1,0 +1,32 @@
+{
+  "fixtures": [
+    {
+      "fixture_id": "living-rect-openings",
+      "package_content_hash": "795665a0c6974b517cf9ca863b2220f257cd8ccd4732fa6873ceb35d17a7e8a9",
+      "scene_spec_content_hash": "6403d334d331aeae670b3671b80571aacfe6e590c54667c0b4ff5c66381518c4",
+      "preview_glb_hash": "6c90cb5f87662e121805e158a7aeb90477e11e0a1e482c3e398be80085034d3b",
+      "compiler_manifest_hash": "a6f1c46e783ccd1c6755abbea9f1dccc330e61c29a248bb4264a742853987783"
+    },
+    {
+      "fixture_id": "living-l-shape",
+      "package_content_hash": "713a202b1ec8d9ded99d38f97ad88f9cb2d045fa22d2b1e9e1e5696ff8ebf78e",
+      "scene_spec_content_hash": "9ce05de4364847c97bfcc5e82630b7ae44e4b18aa023380cc765cc8df9869dc4",
+      "preview_glb_hash": "85a595e96654d5de1009c01c8508b4798cbc90b35608d8cbcf0ad1400c73772b",
+      "compiler_manifest_hash": "a042338f7ada15efa844e7b0d421f90c923dc71692355826d71dac21abc90c9b"
+    },
+    {
+      "fixture_id": "bedroom-rect-pbr",
+      "package_content_hash": "29bec029c3fcac68c8d70dfa659a86c7ce261dd492e8a8b5bd43e36580c3cf84",
+      "scene_spec_content_hash": "a7ebee0450016228734c5ac4d85f9227e3bad787ce94cb56a7a410d043d2f6d5",
+      "preview_glb_hash": "90613c06ed212799161a6ce53c6d0811a7754b2c80ea4fa5c6a63aebe417bb4f",
+      "compiler_manifest_hash": "a5c45cbf1944e711a6611db968aaa391e8f972ef52e6148659089bebbc75f9b3"
+    },
+    {
+      "fixture_id": "bedroom-compact-multi-opening",
+      "package_content_hash": "0875a34d2cc9e2335ddd2ddd2c554a6398bf44280071c7eaa98b5d6e347916dc",
+      "scene_spec_content_hash": "2fc14227dd4c1f23cd007b0cb8233f42fc2a01dd39f106ad423ae4279a5685fb",
+      "preview_glb_hash": "d69ca15153e81c8dd4d843e0b0f30439b44bbbfc26b9b6d7a8d06cf96ab56a46",
+      "compiler_manifest_hash": "a4959a9b8897961cb331b29b1280ae6a65d7f2d04ccdcd567371dc517f5c13dc"
+    }
+  ]
+}

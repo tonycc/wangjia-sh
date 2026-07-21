@@ -183,6 +183,10 @@ class DesignAssetCatalogService:
             anchor_json=data.anchor_json,
             bounding_box_json=data.bounding_box_json,
             thumbnail_url=data.thumbnail_url,
+            canonical_frame_version=data.canonical_frame_version,
+            source_to_canonical_matrix_json=data.source_to_canonical_matrix_json,
+            canonical_bounds_json=data.canonical_bounds_json,
+            canonical_forward_axis=data.canonical_forward_axis,
             created_by=actor_id,
             updated_by=actor_id,
         )
@@ -256,6 +260,8 @@ class DesignAssetCatalogService:
             license_status=data.license_status,
             quality_status=data.quality_status,
         )
+        # 风格 tags 与 semantic_category 分离；resolver 以独立类别列硬过滤
+        tags = [str(tag) for tag in data.semantic_tags if tag]
         asset = PbrMaterialAsset(
             id=str(uuid4()),
             tenant_id=tenant_id,
@@ -279,6 +285,7 @@ class DesignAssetCatalogService:
             physical_width_mm=data.physical_width_mm,
             physical_height_mm=data.physical_height_mm,
             render_params_json=data.render_params_json,
+            semantic_tags_json=tags or None,
             created_by=actor_id,
             updated_by=actor_id,
         )

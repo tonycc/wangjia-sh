@@ -3605,6 +3605,73 @@
         }
       }
     },
+    "/api/v1/render-jobs/{job_id}/scenes/{scene_id}/preview-artifact": {
+      "put": {
+        "tags": [
+          "scene-compiler"
+        ],
+        "summary": "Put Preview Artifact",
+        "operationId": "put_preview_artifact_api_v1_render_jobs__job_id__scenes__scene_id__preview_artifact_put",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "scene_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Scene Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompiledPreviewArtifactResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/su/quantities": {
       "post": {
         "tags": [
@@ -6135,6 +6202,10 @@
             "type": "boolean",
             "title": "Wechat Subscribe Message Enabled"
           },
+          "scene_compiler_preview_shadow_enabled": {
+            "type": "boolean",
+            "title": "Scene Compiler Preview Shadow Enabled"
+          },
           "customized_fields": {
             "items": {
               "type": "string"
@@ -6148,6 +6219,7 @@
           "consult_lead_enabled",
           "render_retry_enabled",
           "wechat_subscribe_message_enabled",
+          "scene_compiler_preview_shadow_enabled",
           "customized_fields"
         ],
         "title": "AdminFeatureFlagsConfig"
@@ -7111,6 +7183,111 @@
         "type": "object",
         "title": "CategoryUpdate"
       },
+      "CompileIssue": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/CompileIssueSeverity"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "subject_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "severity",
+          "message"
+        ],
+        "title": "CompileIssue"
+      },
+      "CompileIssueSeverity": {
+        "type": "string",
+        "enum": [
+          "warning",
+          "error"
+        ],
+        "title": "CompileIssueSeverity"
+      },
+      "CompiledPreviewArtifactResponse": {
+        "properties": {
+          "artifact_id": {
+            "type": "string",
+            "title": "Artifact Id"
+          },
+          "artifact_kind": {
+            "type": "string",
+            "title": "Artifact Kind"
+          },
+          "compiler_version": {
+            "type": "string",
+            "title": "Compiler Version"
+          },
+          "scene_spec_snapshot_id": {
+            "type": "string",
+            "title": "Scene Spec Snapshot Id"
+          },
+          "scene_spec_content_hash": {
+            "type": "string",
+            "title": "Scene Spec Content Hash"
+          },
+          "compile_input_hash": {
+            "type": "string",
+            "title": "Compile Input Hash"
+          },
+          "glb_content_hash": {
+            "type": "string",
+            "title": "Glb Content Hash"
+          },
+          "glb_byte_size": {
+            "type": "integer",
+            "title": "Glb Byte Size"
+          },
+          "glb_url": {
+            "type": "string",
+            "title": "Glb Url"
+          },
+          "manifest": {
+            "$ref": "#/components/schemas/PreviewManifestV1"
+          },
+          "reused": {
+            "type": "boolean",
+            "title": "Reused"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "artifact_id",
+          "artifact_kind",
+          "compiler_version",
+          "scene_spec_snapshot_id",
+          "scene_spec_content_hash",
+          "compile_input_hash",
+          "glb_content_hash",
+          "glb_byte_size",
+          "glb_url",
+          "manifest",
+          "reused"
+        ],
+        "title": "CompiledPreviewArtifactResponse"
+      },
       "ConsultLead": {
         "properties": {
           "id": {
@@ -7607,6 +7784,153 @@
         ],
         "title": "DashboardSummary"
       },
+      "DesignAssetBinding": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "resolved",
+              "unresolved"
+            ],
+            "title": "Status"
+          },
+          "slot_id": {
+            "type": "string",
+            "title": "Slot Id"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          },
+          "design_asset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Design Asset Id"
+          },
+          "design_asset_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Design Asset Code"
+          },
+          "content_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Version"
+          },
+          "semantic_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Semantic Category"
+          },
+          "width_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width Mm"
+          },
+          "depth_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Depth Mm"
+          },
+          "height_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height Mm"
+          },
+          "default_orientation_deg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Orientation Deg"
+          },
+          "preview_lod": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LodBinding"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "render_lod": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LodBinding"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "match_rule_version": {
+            "type": "string",
+            "title": "Match Rule Version",
+            "default": "scene-asset-match-v6"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "slot_id"
+        ],
+        "title": "DesignAssetBinding"
+      },
       "DetailBrandInfo": {
         "properties": {
           "id": {
@@ -8006,6 +8330,60 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "LodBinding": {
+        "properties": {
+          "lod_id": {
+            "type": "string",
+            "title": "Lod Id"
+          },
+          "purpose": {
+            "type": "string",
+            "title": "Purpose"
+          },
+          "uri": {
+            "type": "string",
+            "title": "Uri"
+          },
+          "content_hash": {
+            "type": "string",
+            "title": "Content Hash"
+          },
+          "content_version": {
+            "type": "string",
+            "title": "Content Version"
+          },
+          "format": {
+            "type": "string",
+            "title": "Format"
+          },
+          "byte_size": {
+            "type": "integer",
+            "title": "Byte Size"
+          },
+          "license_id": {
+            "type": "string",
+            "title": "License Id"
+          },
+          "quality_version": {
+            "type": "string",
+            "title": "Quality Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "lod_id",
+          "purpose",
+          "uri",
+          "content_hash",
+          "content_version",
+          "format",
+          "byte_size",
+          "license_id",
+          "quality_version"
+        ],
+        "title": "LodBinding"
+      },
       "LoginRequest": {
         "properties": {
           "username": {
@@ -8072,6 +8450,94 @@
           "subject"
         ],
         "title": "LoginResponse"
+      },
+      "ManifestNodeRef": {
+        "properties": {
+          "semantic_id": {
+            "type": "string",
+            "title": "Semantic Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "glb_node_name": {
+            "type": "string",
+            "title": "Glb Node Name"
+          },
+          "world_x_mm": {
+            "type": "number",
+            "title": "World X Mm"
+          },
+          "world_y_mm": {
+            "type": "number",
+            "title": "World Y Mm"
+          },
+          "world_z_mm": {
+            "type": "number",
+            "title": "World Z Mm"
+          },
+          "width_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width Mm"
+          },
+          "depth_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Depth Mm"
+          },
+          "height_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height Mm"
+          },
+          "orientation_deg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orientation Deg"
+          },
+          "extras": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Extras"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "semantic_id",
+          "kind",
+          "glb_node_name",
+          "world_x_mm",
+          "world_y_mm",
+          "world_z_mm"
+        ],
+        "title": "ManifestNodeRef"
       },
       "MaterialDetailResponse": {
         "properties": {
@@ -8575,6 +9041,286 @@
         },
         "type": "object",
         "title": "PartOperationUpdate"
+      },
+      "PbrMaterialBinding": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "resolved",
+              "unresolved"
+            ],
+            "title": "Status"
+          },
+          "slot": {
+            "type": "string",
+            "enum": [
+              "floor",
+              "wall",
+              "ceiling"
+            ],
+            "title": "Slot"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          },
+          "pbr_material_asset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pbr Material Asset Id"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "content_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Version"
+          },
+          "texture_set_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Texture Set Hash"
+          },
+          "base_color_uri": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Color Uri"
+          },
+          "normal_uri": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Normal Uri"
+          },
+          "roughness_uri": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roughness Uri"
+          },
+          "metallic_uri": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metallic Uri"
+          },
+          "ao_uri": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ao Uri"
+          },
+          "physical_width_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Physical Width Mm"
+          },
+          "physical_height_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Physical Height Mm"
+          },
+          "render_params": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Render Params"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "slot"
+        ],
+        "title": "PbrMaterialBinding"
+      },
+      "PreviewManifestV1": {
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Schema Version",
+            "default": 1
+          },
+          "artifact_kind": {
+            "type": "string",
+            "const": "preview",
+            "title": "Artifact Kind",
+            "default": "preview"
+          },
+          "compiler_version": {
+            "type": "string",
+            "title": "Compiler Version",
+            "default": "scene-compiler-v6"
+          },
+          "geometry_rules_version": {
+            "type": "string",
+            "title": "Geometry Rules Version",
+            "default": "scene-geometry-v3"
+          },
+          "asset_match_rules_version": {
+            "type": "string",
+            "title": "Asset Match Rules Version",
+            "default": "scene-asset-match-v6"
+          },
+          "glb_writer_version": {
+            "type": "string",
+            "title": "Glb Writer Version",
+            "default": "scene-glb-writer-v2"
+          },
+          "scene_spec_content_hash": {
+            "type": "string",
+            "title": "Scene Spec Content Hash"
+          },
+          "compile_input_hash": {
+            "type": "string",
+            "title": "Compile Input Hash"
+          },
+          "glb_content_hash": {
+            "type": "string",
+            "title": "Glb Content Hash"
+          },
+          "glb_byte_size": {
+            "type": "integer",
+            "title": "Glb Byte Size"
+          },
+          "asset_bindings_hash": {
+            "type": "string",
+            "title": "Asset Bindings Hash"
+          },
+          "furniture_bindings": {
+            "items": {
+              "$ref": "#/components/schemas/DesignAssetBinding"
+            },
+            "type": "array",
+            "title": "Furniture Bindings"
+          },
+          "material_bindings": {
+            "items": {
+              "$ref": "#/components/schemas/PbrMaterialBinding"
+            },
+            "type": "array",
+            "title": "Material Bindings"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/ManifestNodeRef"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/CompileIssue"
+            },
+            "type": "array",
+            "title": "Issues"
+          },
+          "camera": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Camera"
+          },
+          "target_room_id": {
+            "type": "string",
+            "title": "Target Room Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "scene_spec_content_hash",
+          "compile_input_hash",
+          "glb_content_hash",
+          "glb_byte_size",
+          "asset_bindings_hash",
+          "furniture_bindings",
+          "material_bindings",
+          "nodes",
+          "camera",
+          "target_room_id"
+        ],
+        "title": "PreviewManifestV1"
       },
       "ProductCreate": {
         "properties": {
@@ -9451,6 +10197,34 @@
             "type": "string",
             "title": "Status",
             "default": "selected"
+          },
+          "variant": {
+            "type": "string",
+            "title": "Variant",
+            "default": "ai_enhanced"
+          },
+          "content_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Hash"
+          },
+          "provenance": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provenance"
           }
         },
         "type": "object",
@@ -10879,6 +11653,17 @@
               }
             ],
             "title": "Wechat Subscribe Message Enabled"
+          },
+          "scene_compiler_preview_shadow_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scene Compiler Preview Shadow Enabled"
           }
         },
         "type": "object",

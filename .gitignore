@@ -60,6 +60,12 @@ outputs/
 # — real model outputs; only docs/eval/results/*.md summaries are committed
 apps/api/runs/
 runs/
+apps/api/eval/renderer-fixtures/_asset-cache/
+apps/api/eval/renderer-fixtures/*/artifacts/
+apps/api/eval/renderer-fixtures/*/assets/
+apps/api/.tools/
+packages/renderer-spike-three/.browser/
+packages/renderer-spike-three/node_modules/
 
 # 3D 家具模型(glTF/GLB)——走 COS 按需加载,不进 git(体积大);打包也已忽略 .glb
 *.glb

@@ -95,10 +95,11 @@ def _walk_assumed(obj: Any, path: str = "") -> None:
 
 
 def _approx_eq(left: float, right: float, *, eps: float = COORD_CONSISTENCY_EPS_MM) -> bool:
-    # 先按 canonical 精度量化，避免 binary float 加法噪声假阳性
+    # 先按 canonical 精度量化，避免 binary float 加法噪声假阳性；
+    # 再留极小 ulp 余量，避免恰好落在 eps 边界时（如 0.0010000000002）误杀。
     left_q = round_half_away_from_zero(float(left))
     right_q = round_half_away_from_zero(float(right))
-    return abs(left_q - right_q) <= eps
+    return abs(left_q - right_q) <= eps + 1e-9
 
 
 def _validate_style_kit_fields(spec: SceneSpecV1) -> None:

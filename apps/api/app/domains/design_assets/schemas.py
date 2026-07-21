@@ -28,6 +28,10 @@ class DesignAssetCreate(BaseModel):
     anchor_json: dict[str, Any] | None = None
     bounding_box_json: dict[str, Any] | None = None
     thumbnail_url: str | None = None
+    canonical_frame_version: int | None = None
+    source_to_canonical_matrix_json: list[float] | None = None
+    canonical_bounds_json: dict[str, Any] | None = None
+    canonical_forward_axis: str | None = None
 
 
 class DesignAssetLodCreate(BaseModel):
@@ -51,6 +55,7 @@ class PbrMaterialAssetCreate(BaseModel):
     name: str
     semantic_category: str
     content_version: str
+    semantic_tags: list[str] = Field(default_factory=list)
     base_color_uri: str | None = None
     normal_uri: str | None = None
     roughness_uri: str | None = None
@@ -64,6 +69,10 @@ class PbrMaterialAssetCreate(BaseModel):
     license_name: str | None = None
     license_source_url: str | None = None
     source_uri: str | None = None
+    canonical_frame_version: int | None = None
+    source_to_canonical_matrix_json: list[float] | None = None
+    canonical_bounds_json: dict[str, Any] | None = None
+    canonical_forward_axis: str | None = None
     source_registry: str | None = None
     quality_status: str = "pending"
 
@@ -114,3 +123,4 @@ class PbrMaterialAssetView(BaseModel):
     texture_set_hash: str | None = None
     physical_width_mm: float | None = Field(default=None)
     physical_height_mm: float | None = Field(default=None)
+    semantic_tags_json: list[str] | None = None

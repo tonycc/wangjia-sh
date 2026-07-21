@@ -332,11 +332,16 @@ def test_tv_cabinet_faces_sofa() -> None:
     layout = solve_room_layout(_rect_room("r1", "客厅", 6000, 4500), "h")
     sofa = next(i for i in layout.items if i.name == "沙发")
     tv = next(i for i in layout.items if i.name == "电视柜")
-    dot = math.cos(math.radians(sofa.orientation_deg)) * math.cos(math.radians(tv.orientation_deg)) + \
-        math.sin(math.radians(sofa.orientation_deg)) * math.sin(math.radians(tv.orientation_deg))
+    dot = math.cos(math.radians(sofa.orientation_deg)) * math.cos(
+        math.radians(tv.orientation_deg)
+    ) + math.sin(math.radians(sofa.orientation_deg)) * math.sin(
+        math.radians(tv.orientation_deg)
+    )
     assert dot < -0.5  # 朝向相对
     # 电视柜位于沙发正面方向
-    fx, fy = math.cos(math.radians(sofa.orientation_deg)), math.sin(math.radians(sofa.orientation_deg))
+    fx, fy = math.cos(math.radians(sofa.orientation_deg)), math.sin(
+        math.radians(sofa.orientation_deg)
+    )
     assert (tv.x_mm - sofa.x_mm) * fx + (tv.y_mm - sofa.y_mm) * fy > 0
 
 
@@ -344,7 +349,9 @@ def test_coffee_table_in_front_of_sofa() -> None:
     layout = solve_room_layout(_rect_room("r1", "客厅", 6000, 4500), "h")
     sofa = next(i for i in layout.items if i.name == "沙发")
     table = next(i for i in layout.items if i.name == "茶几")
-    fx, fy = math.cos(math.radians(sofa.orientation_deg)), math.sin(math.radians(sofa.orientation_deg))
+    fx, fy = math.cos(math.radians(sofa.orientation_deg)), math.sin(
+        math.radians(sofa.orientation_deg)
+    )
     forward = (table.x_mm - sofa.x_mm) * fx + (table.y_mm - sofa.y_mm) * fy
     lateral = abs((table.x_mm - sofa.x_mm) * -fy + (table.y_mm - sofa.y_mm) * fx)
     assert forward > 0  # 在沙发正前

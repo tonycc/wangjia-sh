@@ -16,6 +16,8 @@
     "typecheck:admin": "npm --workspace apps/admin-web run typecheck",
     "typecheck:wechat": "npm --workspace apps/wechat-miniapp run typecheck",
     "lint:admin": "npm --workspace apps/admin-web run lint",
-    "lint:wechat": "npm --workspace apps/wechat-miniapp run lint"
+    "lint:wechat": "npm --workspace apps/wechat-miniapp run lint",
+    "spike:three:ensure-browser": "npm --workspace packages/renderer-spike-three run ensure-browser",
+    "spike:three:preflight": "npm --workspace packages/renderer-spike-three run preflight"
   }
 }

@@ -40,8 +40,8 @@
   "packOptions": {
     "ignore": [
       {
-        "type": "suffix",
-        "value": ".glb"
+        "value": ".glb",
+        "type": "suffix"
       }
     ],
     "include": []

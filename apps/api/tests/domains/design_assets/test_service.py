@@ -108,6 +108,30 @@ def _ready_design_asset(
             width_mm=2200,
             depth_mm=900,
             height_mm=800,
+            canonical_frame_version=1,
+            source_to_canonical_matrix_json=[
+                1.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1.0,
+            ],
+            canonical_bounds_json={
+                "min_m": {"x": -1.1, "y": 0.0, "z": -0.45},
+                "max_m": {"x": 1.1, "y": 0.8, "z": 0.45},
+            },
+            canonical_forward_axis="+Z",
             license_status=LICENSE_STATUS_VERIFIED,
             license_name="CC0",
             quality_status=QUALITY_STATUS_PASSED,
@@ -122,6 +146,7 @@ def _ready_design_asset(
                 content_version="v1",
                 uri=f"https://example.com/sofa-{purpose}.glb",
                 content_hash="a" * 64,
+                byte_size=128,
                 quality_status=QUALITY_STATUS_PASSED,
             ),
         )
@@ -213,8 +238,9 @@ def test_pbr_activation_and_sku_resolve(db_session: Session) -> None:
         data=PbrMaterialAssetCreate(
             code="oak-floor",
             name="橡木地板",
-            semantic_category="floor",
+            semantic_category="flooring",
             content_version="v1",
+            semantic_tags=["浅木", "哑光"],
             base_color_uri="https://example.com/base.png",
             texture_set_hash="b" * 64,
             physical_width_mm=600,
@@ -222,9 +248,21 @@ def test_pbr_activation_and_sku_resolve(db_session: Session) -> None:
             license_status=LICENSE_STATUS_VERIFIED,
             license_name="internal",
             quality_status=QUALITY_STATUS_PASSED,
-            render_params_json={"roughness": 0.4},
+            render_params_json={
+                "roughness": 0.4,
+                "texture_files": {
+                    "base_color": {
+                        "sha256": "a" * 64,
+                        "byte_size": 1024,
+                        "license_id": "internal",
+                        "quality_version": "v1",
+                    }
+                },
+            },
         ),
     )
+    assert pbr.semantic_category == "flooring"
+    assert pbr.semantic_tags_json == ["浅木", "哑光"]
     svc.activate_pbr_material_asset(tenant_id=TENANT_A, asset_id=pbr.id)
     svc.bind_sku_to_pbr(
         tenant_id=TENANT_A,
@@ -390,6 +428,16 @@ def test_resolver_shares_activation_integrity_checks(db_session: Session) -> Non
             license_status=LICENSE_STATUS_VERIFIED,
             license_name="internal",
             quality_status=QUALITY_STATUS_PASSED,
+            render_params_json={
+                "texture_files": {
+                    "base_color": {
+                        "sha256": "c" * 64,
+                        "byte_size": 2048,
+                        "license_id": "internal",
+                        "quality_version": "v1",
+                    }
+                },
+            },
         ),
     )
     svc.activate_pbr_material_asset(tenant_id=TENANT_A, asset_id=pbr.id)

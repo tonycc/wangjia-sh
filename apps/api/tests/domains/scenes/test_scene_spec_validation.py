@@ -426,6 +426,14 @@ def test_duplicate_expression_consistency_rejected() -> None:
     assert exc.value.code == "camera_plan_world_mismatch"
 
 
+def test_approx_eq_accepts_eps_boundary_float_noise() -> None:
+    """真实户型常见：local+origin 与 world 差约 1e-3，binary float 略超 eps。"""
+    from app.domains.scenes.validation import _approx_eq
+
+    assert _approx_eq(2477.011, 2477.012)
+    assert not _approx_eq(2477.011, 2477.013)
+
+
 def test_opening_head_above_wall_rejected_even_if_below_ceiling() -> None:
     """墙高 2000、开口上沿 2100、吊顶 2800 必须拒绝（不能只跟吊顶比）。"""
     from app.domains.scenes.canonical import with_content_hash

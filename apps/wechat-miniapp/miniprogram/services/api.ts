@@ -474,6 +474,22 @@ export function getRenderJob(jobId: string): Promise<GetRenderJobResponse> {
   });
 }
 
+/** COMPILER-001 preview artifact（feature flag 关闭时后端 404，调用方应吞掉）。 */
+export type CompiledPreviewArtifactResponse =
+  paths["/api/v1/render-jobs/{job_id}/scenes/{scene_id}/preview-artifact"]["put"]["responses"][200]["content"]["application/json"];
+export type PreviewManifestV1 = components["schemas"]["PreviewManifestV1"];
+
+export function putScenePreviewArtifact(
+  jobId: string,
+  sceneId: string,
+): Promise<CompiledPreviewArtifactResponse> {
+  return request<CompiledPreviewArtifactResponse>({
+    auth: true,
+    method: "PUT",
+    path: `/api/v1/render-jobs/${jobId}/scenes/${sceneId}/preview-artifact`,
+  });
+}
+
 export function listUserRenderJobs(
   status?: RenderJobStatusFilter,
 ): Promise<ListUserRenderJobsResponse> {

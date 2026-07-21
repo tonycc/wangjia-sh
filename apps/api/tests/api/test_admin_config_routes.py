@@ -186,3 +186,25 @@ def test_rendering_config_control_map_style_patch_and_validation(
         json={"render_control_map_style": "cartoon"},
     )
     assert bad.status_code == 422
+
+
+def test_update_feature_flags_config_returns_updated_values(
+    ctx: AdminConfigRouteContext,
+) -> None:
+    """回归：update 直调 get 时必须传 _module，否则会 500。"""
+    base = ctx.client.get("/api/v1/admin/config/feature-flags")
+    assert base.status_code == 200
+    assert base.json()["scene_compiler_preview_shadow_enabled"] is False
+
+    ok = ctx.client.patch(
+        "/api/v1/admin/config/feature-flags",
+        json={"scene_compiler_preview_shadow_enabled": True},
+    )
+    assert ok.status_code == 200
+    body = ok.json()
+    assert body["scene_compiler_preview_shadow_enabled"] is True
+    assert "scene_compiler_preview_shadow_enabled" in body["customized_fields"]
+
+    with ctx.session_factory() as session:
+        cfg = get_effective_config(session, DEFAULT_TENANT_ID)
+    assert cfg.scene_compiler_preview_shadow_enabled is True

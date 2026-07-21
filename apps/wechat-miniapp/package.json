@@ -7,13 +7,15 @@
     "validate:project": "node scripts/validate-project-config.mjs",
     "validate:ui": "node scripts/validate-ui-contract.mjs",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint miniprogram --ext .ts"
+    "lint": "eslint miniprogram --ext .ts",
+    "test": "vitest run"
   },
   "devDependencies": {
     "@eslint/js": "^9.11.1",
     "miniprogram-api-typings": "^4.0.8",
     "typescript": "^5.6.2",
-    "typescript-eslint": "^8.7.0"
+    "typescript-eslint": "^8.7.0",
+    "vitest": "^4.1.9"
   },
   "dependencies": {
     "threejs-miniprogram": "^0.0.8"

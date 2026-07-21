@@ -1,0 +1,25 @@
+{
+  "name": "@ai-interior/renderer-spike-three",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "RENDER-001 Three.js + pinned Chromium headless spike renderer",
+  "scripts": {
+    "render": "node src/cli.mjs",
+    "preflight": "node src/cli.mjs preflight",
+    "ensure-browser": "node src/ensure-browser.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "playwright": "1.52.0",
+    "three": "0.185.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.6.2"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
