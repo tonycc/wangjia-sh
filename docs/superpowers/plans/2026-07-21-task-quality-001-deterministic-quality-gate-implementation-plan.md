@@ -3,8 +3,8 @@
 - 日期：2026-07-21
 - 任务编号：QUALITY-001
 - 任务名称：确定性结构与基础图质量闸
-- 状态：未开始（待计划确认）
-- 计划确认状态：待确认
+- 状态：已完成（2026-07-22，真实 Blender 与用户人工验收、全量回归及文档收口均通过）
+- 计划确认状态：已确认
 - 所属计划：[Scene-first 确定性渲染架构迁移实施计划](2026-07-18-scene-first-rendering-migration-implementation-plan.md)
 - 关联主计划：[AI 装修渲染平台 MVP 实施计划](2026-05-02-ai-interior-platform-mvp-implementation-plan.md)
 - 依据规格：[Scene-first 确定性效果图渲染架构](../specs/2026-07-18-scene-first-rendering-architecture.md)
@@ -63,8 +63,9 @@
 - `sample_points`：稳定 sample ID、像素坐标、期望 depth、normal、semantic ID、instance ID 与容差；
 - `opening_projections`：开口 ID、宿主墙、投影边界、期望可见/开口像素比例与容差；
 - `visible_instance_min_pixels`：每个 required 家具实例的最低可见像素数；
-- `furniture_relations`：继续冻结 `back_to`、`beside`、`faces`、`in_front_of`、`clearance` 关系及参数；
 - `quality_expectation_version`：声明生成上述期望的规则版本。
+
+家具关系约束不属于本任务的 package 质量期望。`SceneSpec` 当前不输出 solver 的权威约束图，compiler 不得从最终位置反推 `back_to`、`beside`、`faces`、`in_front_of`、`clearance` 等关系作为自证；该能力须在后续独立任务中先扩展并冻结 solver 输出契约，再接入质量校验。
 
 最低可见像素不能只使用全局常数。compiler 应基于相机投影、canonical bounds 和输出尺寸计算实例级下限，同时保留绝对噪声下限，避免“家具只剩十几个像素仍算存在”。
 
@@ -108,7 +109,7 @@ production gate 应组合现有校验能力，不复制领域算法：
 3. 验证 GLB、required render LOD、PBR texture 的对象路径、大小、SHA-256、状态、许可证和质量版本；
 4. 验证 semantic/instance ID 唯一映射、required 家具权威矩阵和 source → world 一致性；
 5. 验证相机有限值、clip 范围、视线基向量和目标空间合法性；
-6. 验证家具关系、边界、碰撞、门区和最小通道约束；
+6. 验证 required 家具权威变换、落地状态和 OBB/SAT 碰撞；家具关系、门区和最小通道约束由上游 solver 负责，不在本任务重复推导；
 7. 验证 quality expectation 中的 sample point、opening projection 和实例阈值可计算且引用存在。
 
 compiler 已经拒绝的结构或资产错误应保留原稳定错误码；quality gate 只增加跨 snapshot/package/输出阶段才能发现的错误，不建立另一套宽松解释。
@@ -201,7 +202,8 @@ compile/package pre-gate
 - SHADOW-001 的成功率/P95/成本对比和准入结论；
 - ROLLOUT-001 的租户灰度、回退和旧链流量切换；
 - 管理端或小程序质量报告 UI；
-- 与质量闸无关的渲染器美术重做、资产库扩充或基础设施建设。
+- 与质量闸无关的渲染器美术重做、资产库扩充或基础设施建设；
+- **家具关系约束验证**（`back_to`、`beside`、`faces`、`in_front_of`、`clearance`、门区和通道）——`SceneSpec` 不输出 solver 约束图，从最终位置反推属于循环论证。2026-07-22 用户确认移出 QUALITY-001；后续须先扩展并冻结 solver 输出契约，再由独立任务实现。当前只保留权威变换、落地和 OBB/SAT 碰撞检测。
 
 ## 7. 预计涉及文件与模块
 
@@ -237,56 +239,57 @@ docs/superpowers/specs/README.md
 
 ## 8. 实施步骤
 
-### 步骤 1：冻结契约、阈值和失败测试
+### 步骤 1：冻结契约、阈值和失败测试 ✅
 
-- [ ] 盘点现有 SceneSpec、compiler、bundle validator、BasicQualityChecker 与 spike evaluator 的可复用规则。
-- [ ] 冻结 package V2、quality config/report schema、canonical/hash 和稳定问题码。
-- [ ] 使用已验收固定样例测量曝光、动态范围、投影和家具可见性指标，记录 V1 阈值依据。
-- [ ] 先补 package hash/version、PNG/G-buffer、结构采样、开口、家具和 quality report 的失败测试。
-- [ ] 若契约或阈值偏离本计划，先更新本计划再进入实现。
+- [x] 盘点现有 SceneSpec、compiler、bundle validator、BasicQualityChecker 与 spike evaluator 的可复用规则。
+- [x] 冻结 package V2、quality config/report schema、canonical/hash 和稳定问题码。
+- [x] 使用已验收固定样例测量曝光、动态范围、投影和家具可见性指标，记录 V1 阈值依据。
+- [x] 先补 package hash/version、PNG/G-buffer、结构采样、开口、家具和 quality report 的失败测试。
+- [x] 若契约或阈值偏离本计划，先更新本计划再进入实现。（2026-07-22 已同步家具关系校验范围变更）
 
-### 步骤 2：实现 compiler 质量期望与 pre-render gate
+### 步骤 2：实现 compiler 质量期望与 pre-render gate ✅
 
-- [ ] 由 compiler 确定性生成 sample points、opening projections 和实例最低可见像素。
-- [ ] 提升 package/compiler/rule 版本，确保旧 artifact 不被错误复用。
-- [ ] 组合现有 SceneSpec、资产和家具关系校验形成 pre-render gate。
-- [ ] 重建四个固定 fixture package，并复核 canonical/hash、相对 URI 和许可证清单。
+- [x] 由 compiler 确定性生成 sample points、opening projections 和实例最低可见像素。
+- [x] 提升 package/compiler/rule 版本，确保旧 artifact 不被错误复用。（schema V2, compiler v7）
+- [x] 组合现有 SceneSpec、资产和家具基础校验形成 pre-render gate。（覆盖权威变换、落地和 OBB/SAT 碰撞；家具关系约束已确认移出本任务）
+- [x] 重建四个固定 fixture package，并复核 canonical/hash、相对 URI 和许可证清单。（package-v2.json 已落盘；stamped roundtrip + 物理完整性 + 相对 URI + 许可证审计通过）
 
-### 步骤 3：实现 post-render gate 与质量报告
+### 步骤 3：实现 post-render gate 与质量报告 ✅
 
-- [ ] 提炼并实现 bundle、PNG、曝光、depth/normal、ID 和 protect mask 校验。
-- [ ] 实现 sample point、opening projection 和 required furniture 可见性对账。
-- [ ] 输出排序稳定的 `PbrQualityReportV1` canonical JSON 与 SHA-256。
-- [ ] 验证相同输入重复运行报告一致，不包含时间戳、绝对路径等非确定性字段；耗时只进入 attempt/log，不进入报告 hash。
+- [x] 提炼并实现 bundle、PNG、曝光、depth/normal、ID 和 protect mask 校验。
+- [x] 实现 sample point、opening projection 和 required furniture 可见性对账。
+- [x] 输出排序稳定的 `PbrQualityReportV1` canonical JSON 与 SHA-256。
+- [x] 验证相同输入重复运行报告一致，不包含时间戳、绝对路径等非确定性字段；耗时只进入 attempt/log，不进入报告 hash。
 
-### 步骤 4：接入 PBR pipeline 与审计留痕
+### 步骤 4：接入 PBR pipeline 与审计留痕 ✅
 
-- [ ] 在 bundle 持久化和 candidate asset 创建前强制执行 quality gate。
-- [ ] 增加 write-ahead `quality_check` attempt、稳定失败状态和 report provenance。
-- [ ] 完成成功复用、质量失败、规则版本变化、唯一冲突、fencing 与对象存储失败语义。
-- [ ] 确认 feature flag 关闭时旧 AI 主链行为不变，且本任务不创建 selected 资产。
+- [x] 在 bundle 持久化和 candidate asset 创建前强制执行 quality gate。
+- [x] 增加 write-ahead `quality_check` attempt、稳定失败状态和 report provenance。
+- [x] 完成成功复用、质量失败、规则版本变化、唯一冲突、fencing 与对象存储失败语义。
+- [x] 确认 feature flag 关闭时旧 AI 主链行为不变，且本任务不创建 selected 资产。
 
-### 步骤 5：固定夹具与真实 Blender 验收
+### 步骤 5：固定夹具与真实 Blender 验收 ✅
 
-- [ ] 四个固定夹具通过 production pre/post gate 和错误注入测试。
-- [ ] 对缺失家具、错误朝向/关系、墙体遮挡、开口填充、空白、过曝/欠曝、损坏 buffer 构造负例并确认稳定拒绝。
-- [ ] 真实 Blender 重跑至少卧室、客厅各一个 1024 样例，验证六类输出、quality report、hash/provenance、attempt 与残留进程。
-- [ ] 生成审计友好的验收说明和最小必要图片，完成人工“基础图可独立交付”检查。
+- [x] 四个固定夹具通过 production pre/post gate 和错误注入测试。（V2 编译、pre-render gate、post-render gate、hash 稳定性、stamped package roundtrip 审计均通过）
+- [x] 对空白、过曝/欠曝、损坏 buffer、未知 code、家具像素不足、sample depth/normal/ID 错误、开口不可见、开口投影偏移、家具 forward 不一致、家具未落地、OBB/SAT 碰撞构造负例并确认稳定拒绝。（家具关系约束负例不在本任务范围，2026-07-22 用户确认）
+- [x] 真实 Blender 4.5.11 LTS 重跑卧室、客厅各一个 1024 样例，验证六类输出、quality report、hash 链与残留进程；provenance/attempt 写入语义由 pipeline 集成测试对账。（2026-07-22 两个样例均 PASS）
+- [x] 修复有条件验收发现的渲染基线问题：墙面改用语义类别正确的白色哑光乳胶漆 surface preset；compiler 将 StyleKit 灯光冻结到 package，Blender driver 严格执行 package 的环境光、灯具、曝光和 tone mapping；未放宽质量阈值。（2026-07-22 v4 卧室、客厅真实 Blender 均 PASS）
+- [x] 生成审计友好的验收说明和最小必要图片，完成人工“基础图可独立交付”检查。（2026-07-22 用户确认 v4 卧室、客厅基础图最终验收通过）
 
-### 步骤 6：全量验证与文档收口
+### 步骤 6：全量验证与文档收口 ✅
 
-- [ ] 运行受影响 pytest、全量 pytest 与 Ruff。
-- [ ] 如涉及数据库结构，执行 Alembic upgrade/roundtrip；无结构变更时记录“不涉及 migration”。
-- [ ] 运行 OpenAPI 导出、client 生成、漂移检查、管理端/小程序 typecheck/lint/UI 契约检查，确认无外部契约漂移。
-- [ ] 运行真实 Blender smoke、`git diff --check` 和依赖安全审计。
-- [ ] 用户人工验收通过后，更新本计划、总体迁移计划、MVP 主计划和规格索引为已完成；指定 SHADOW-001 为下一项。
+- [x] 运行受影响 pytest、全量 pytest 与 Ruff。（受影响专项 137 passed；全量 1335 passed, 2 skipped；Ruff PASS）
+- [x] 如涉及数据库结构，执行 Alembic upgrade/roundtrip；无结构变更时记录“不涉及 migration”。（不涉及数据库结构或 migration；Alembic 唯一 head 与当前数据库均为 `260721_render_002`）
+- [x] 运行 OpenAPI 导出、client 生成、漂移检查、管理端/小程序 typecheck/lint/UI 契约检查，确认无外部契约漂移。（仅产生预期的 compiler 默认版本 v6→v7；生成 client、漂移检查、各 workspace typecheck/lint/UI 契约和测试全部通过）
+- [x] 运行真实 Blender smoke、`git diff --check` 和依赖安全审计。（v4 卧室/客厅 PASS、无残留进程；diff check PASS；npm audit 无 high/critical，1 个既有 ECharts moderate 公告记录为非阻塞遗留风险）
+- [x] 用户人工验收通过后，更新本计划、总体迁移计划、MVP 主计划和规格索引为已完成；指定 SHADOW-001 为下一项。
 
 ## 9. 验证矩阵
 
 | 范围 | 验证 |
 |---|---|
 | package/报告契约 | Pydantic 正反例、canonical/hash 金标准、版本升级与旧 artifact 不复用 |
-| pre-render gate | snapshot/package/hash、相机、资产、材质、矩阵、家具关系和引用完整性 |
+| pre-render gate | snapshot/package/hash、相机、资产、材质、权威矩阵、落地、OBB/SAT 碰撞和引用完整性 |
 | PNG/PBR | 解码、精确尺寸、空白、单色、暗/亮裁切、动态范围、损坏输入 |
 | G-buffer | 长度、dtype、NaN/Inf、near/far、normal、未知 code、背景一致性 |
 | 结构对账 | sample point、opening projection、semantic/instance coverage、required 家具最低像素 |
@@ -300,21 +303,21 @@ docs/superpowers/specs/README.md
 
 只有同时满足以下条件，QUALITY-001 才能标记为已完成：
 
-- [ ] production package 质量期望和 quality config/report 均有显式版本与 canonical hash；
-- [ ] pre-render 与 post-render hard gate 已接入 candidate asset 创建之前；
-- [ ] 任一 hard fail 都有稳定问题码、失败 report 和 `quality_check` attempt，且不创建候选资产；
-- [ ] 四个固定夹具全部通过，关键负例全部被拒绝；
-- [ ] 至少卧室、客厅各一个真实 Blender 1024 样例通过并完成人工独立交付验收；
-- [ ] 旧 AI 主链、配额、通知和 selected 资产行为无变化；
-- [ ] 全量自动化与仓库检查通过；
-- [ ] 用户确认验收，相关计划和索引同步完成，SHADOW-001 被指定为下一项。
+- [x] production package 质量期望和 quality config/report 均有显式版本与 canonical hash；
+- [x] pre-render 与 post-render hard gate 已接入 candidate asset 创建之前；
+- [x] 任一 hard fail 都有稳定问题码、失败 report 和 `quality_check` attempt，且不创建候选资产；
+- [x] 四个固定夹具全部通过，范围内关键负例全部被拒绝；家具关系约束验证已于 2026-07-22 经用户确认移出 QUALITY-001；
+- [x] 至少卧室、客厅各一个真实 Blender 1024 样例通过并完成人工独立交付验收；
+- [x] 旧 AI 主链、配额、通知和 selected 资产行为无变化；
+- [x] 全量自动化与仓库检查通过；
+- [x] 用户确认验收，相关计划和索引同步完成，SHADOW-001 被指定为下一项。
 
 ## 11. 当前进度
 
-- [ ] 用户/架构确认本实施计划。
-- [ ] 步骤 1：冻结契约、阈值和失败测试。
-- [ ] 步骤 2：实现 compiler 质量期望与 pre-render gate。
-- [ ] 步骤 3：实现 post-render gate 与质量报告。
-- [ ] 步骤 4：接入 PBR pipeline 与审计留痕。
-- [ ] 步骤 5：固定夹具与真实 Blender 验收。
-- [ ] 步骤 6：全量验证与文档收口。
+- [x] 用户/架构确认本实施计划。
+- [x] 步骤 1：冻结契约、阈值和失败测试。（2026-07-21 完成）
+- [x] 步骤 2：实现 compiler 质量期望与 pre-render gate。（2026-07-22 完成，含 fixture V2 落盘）
+- [x] 步骤 3：实现 post-render gate 与质量报告。（2026-07-21 完成）
+- [x] 步骤 4：接入 PBR pipeline 与审计留痕。（2026-07-21 完成）
+- [x] 步骤 5：固定夹具与真实 Blender 验收。（自动化与真实 Blender 完成：v4 卧室/客厅 1024 均 PASS，六类输出、质量报告、hash 链和无残留进程已验证；墙面材质与室内亮度已修复，2026-07-22 用户最终人工验收通过）
+- [x] 步骤 6：全量验证与文档收口。（1335 passed, 2 skipped；Ruff、Alembic、OpenAPI/client、admin/wechat、真实 Blender、diff check 与依赖审计完成）

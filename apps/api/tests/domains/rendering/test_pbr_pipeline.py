@@ -575,6 +575,117 @@ def test_pbr_pipeline_marks_attempt_failed_on_unexpected_renderer_error(
     assert attempt.error_code == "renderer_failed"
 
 
+def test_pbr_pipeline_stored_package_matches_db_artifact(
+    db_session, rect_input,
+) -> None:
+    """Stored package object matches CompiledSceneArtifact DB row."""
+    scene_id = _seed_job_scene_snapshot(db_session, rect_input)
+    storage = RecordingStorage()
+    _seed_assets(db_session, storage)
+    adapter = FakeSceneRendererAdapter()
+
+    asset = _pipeline(
+        db_session, storage, adapter, enabled=True,
+    ).run_scene(scene_id=scene_id, claim_token=PBR_CLAIM_TOKEN)
+    assert asset is not None
+
+    # Find the CompiledSceneArtifact
+    artifact = db_session.scalar(
+        select(db_models.CompiledSceneArtifact).where(
+            db_models.CompiledSceneArtifact.artifact_kind == "render"
+        )
+    )
+    assert artifact is not None
+
+    # Read stored package from object storage
+    stored_bytes = storage.objects[artifact.manifest_object_path]
+
+    # DB manifest_canonical_json matches stored bytes
+    assert artifact.manifest_canonical_json == stored_bytes.decode()
+
+    # Stored package is deserializable as V2
+    from app.integrations.scene_renderer.base import (
+        RenderScenePackageV1,
+    )
+
+    reloaded = RenderScenePackageV1.model_validate_json(stored_bytes)
+    assert reloaded.schema_version == 2
+
+    # Logical hash matches DB manifest_content_hash
+    from app.domains.scene_compiler.compiler import (
+        package_content_hash as _pkg_hash,
+    )
+
+    assert _pkg_hash(reloaded) == artifact.manifest_content_hash
+
+
+def test_pbr_pipeline_quality_gate_failure_creates_audit_trail(db_session, rect_input) -> None:
+    """Quality gate failure: quality_check attempt FAILED, no candidate asset."""
+    scene_id = _seed_job_scene_snapshot(db_session, rect_input)
+    storage = RecordingStorage()
+    _seed_assets(db_session, storage)
+
+    class BlankImageAdapter(FakeSceneRendererAdapter):
+        """Adapter that produces a blank (solid black) PBR image."""
+
+        def render(self, *args, **kwargs):
+            bundle = super().render(*args, **kwargs)
+            # Replace pbr_base.png with a solid black image
+            from io import BytesIO
+
+            from PIL import Image
+
+            w = bundle.manifest.width_px
+            h = bundle.manifest.height_px
+            img = Image.new("RGB", (w, h), (0, 0, 0))
+            buf = BytesIO()
+            img.save(buf, format="PNG")
+            blank_bytes = buf.getvalue()
+            from app.integrations.scene_renderer.canonical import sha256_hex as _sha
+
+            bundle.files["pbr_base.png"] = blank_bytes
+            bundle.manifest.output_files["pbr_base.png"] = (
+                bundle.manifest.output_files["pbr_base.png"].model_copy(
+                    update={"sha256": _sha(blank_bytes), "byte_size": len(blank_bytes)}
+                )
+            )
+            return bundle
+
+    with pytest.raises(Exception, match="quality_gate_failed"):
+        PbrRenderPipeline(
+            db_session=db_session,
+            storage=storage,
+            renderer=BlankImageAdapter(),
+            settings=_enabled_settings(),
+        ).run_scene(scene_id=scene_id, claim_token=PBR_CLAIM_TOKEN)
+
+    # Verify quality_check attempt was created and failed
+    quality_attempt = db_session.scalar(
+        select(db_models.RenderAttempt).where(
+            db_models.RenderAttempt.attempt_type == "quality_check"
+        )
+    )
+    assert quality_attempt is not None
+    assert quality_attempt.status == "FAILED"
+    assert quality_attempt.error_code is not None
+    assert quality_attempt.output_manifest_hash is not None  # report hash recorded
+
+    # Verify pbr_render attempt was marked as quality-rejected
+    pbr_attempt = db_session.scalar(
+        select(db_models.RenderAttempt).where(
+            db_models.RenderAttempt.attempt_type == "pbr_render"
+        )
+    )
+    assert pbr_attempt is not None
+    assert pbr_attempt.status == "FAILED"
+    assert "quality_rejected" in (pbr_attempt.error_code or "")
+
+    # No candidate asset created
+    assert db_session.scalars(
+        select(db_models.RenderAsset).where(db_models.RenderAsset.variant == "pbr_base")
+    ).all() == []
+
+
 def test_pbr_pipeline_rejects_output_over_configured_size(db_session, rect_input) -> None:
     scene_id = _seed_job_scene_snapshot(db_session, rect_input)
     storage = RecordingStorage()

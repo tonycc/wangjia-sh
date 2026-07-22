@@ -61,6 +61,32 @@ def _world_to_blender(vector: dict) -> tuple[float, float, float]:
     return (float(vector["x"]), -float(vector["z"]), float(vector["y"]))
 
 
+def _kelvin_to_rgb(kelvin: float) -> tuple[float, float, float]:
+    """Approximate a black-body colour in sRGB for Blender light inputs."""
+    temperature = min(400.0, max(10.0, float(kelvin) / 100.0))
+    if temperature <= 66.0:
+        red = 255.0
+        green = 99.4708025861 * math.log(temperature) - 161.1195681661
+        blue = (
+            0.0
+            if temperature <= 19.0
+            else 138.5177312231 * math.log(temperature - 10.0) - 305.0447927307
+        )
+    else:
+        red = 329.698727446 * ((temperature - 60.0) ** -0.1332047592)
+        green = 288.1221695283 * ((temperature - 60.0) ** -0.0755148492)
+        blue = 255.0
+
+    def channel(value: float) -> float:
+        return min(255.0, max(0.0, value)) / 255.0
+
+    return channel(red), channel(green), channel(blue)
+
+
+def _view_transform_for_tone_mapping(tone_mapping: str) -> str:
+    return "AgX" if tone_mapping.lower() in {"aces", "agx"} else "Filmic"
+
+
 def _matrix_to_blender(matrix_values: list[float], Matrix):
     rows = [matrix_values[index : index + 4] for index in range(0, 16, 4)]
     matrix = Matrix(rows)
@@ -128,6 +154,7 @@ def _make_pbr_material(
         roughness_factor = render_params.get("roughness_factor", 1.0)
         normal_scale = render_params.get("normal_scale", 1.0)
         ao_strength = render_params.get("ao_strength", 1.0)
+        use_textures = render_params.get("surface_preset") != "white_latex"
 
         # Set default values using factors
         bsdf.inputs["Base Color"].default_value = tuple(base_color_factor)
@@ -139,7 +166,11 @@ def _make_pbr_material(
             # This ensures AO multiplies the color AFTER baseColorFactor is applied
             base_color_output_socket = None
 
-            base_image = _load_image(bpy, _slot_texture(slot, "base_color"), staging)
+            base_image = (
+                _load_image(bpy, _slot_texture(slot, "base_color"), staging)
+                if use_textures
+                else None
+            )
             if base_image is not None:
                 tex = material.node_tree.nodes.new("ShaderNodeTexImage")
                 tex.image = base_image
@@ -161,8 +192,8 @@ def _make_pbr_material(
             # Handle metallic-roughness textures
             # glTF standard packs roughness in G channel and metallic in B channel
             # Check if roughness and metallic point to the same packed texture
-            roughness_ref = _slot_texture(slot, "roughness")
-            metallic_ref = _slot_texture(slot, "metallic")
+            roughness_ref = _slot_texture(slot, "roughness") if use_textures else None
+            metallic_ref = _slot_texture(slot, "metallic") if use_textures else None
 
             # Detect packed texture: same object_path for roughness and metallic
             is_packed_mr = False
@@ -269,7 +300,7 @@ def _make_pbr_material(
             # This applies to both packed ORM (shared with MR) and separate AO textures.
             # Final AO = mix(1.0, texture.R, strength)
             # AO multiplies the FINAL base color (after baseColorFactor is applied)
-            ao_ref = _slot_texture(slot, "ao")
+            ao_ref = _slot_texture(slot, "ao") if use_textures else None
             ao_image = _load_image(bpy, ao_ref, staging)
             if ao_image is not None and base_color_output_socket is not None:
                 tex = material.node_tree.nodes.new("ShaderNodeTexImage")
@@ -303,7 +334,11 @@ def _make_pbr_material(
                     ao_multiply.outputs["Color"], bsdf.inputs["Base Color"]
                 )
 
-            normal_image = _load_image(bpy, _slot_texture(slot, "normal"), staging)
+            normal_image = (
+                _load_image(bpy, _slot_texture(slot, "normal"), staging)
+                if use_textures
+                else None
+            )
             if normal_image is not None:
                 tex = material.node_tree.nodes.new("ShaderNodeTexImage")
                 tex.image = normal_image
@@ -393,14 +428,49 @@ def _configure_camera_and_lighting(bpy, Vector, package: dict) -> None:
 
     world = bpy.context.scene.world or bpy.data.worlds.new("render-package-world")
     bpy.context.scene.world = world
-    world.color = (0.78, 0.80, 0.84)
+    lighting = package.get("lighting") or {}
+    environment = lighting.get("environment") or {}
+    color = environment.get("color") or [0.50, 0.52, 0.54]
+    strength = float(environment.get("strength", 0.36))
+    world.use_nodes = True
+    nodes = world.node_tree.nodes
+    links = world.node_tree.links
+    nodes.clear()
+    background = nodes.new(type="ShaderNodeBackground")
+    output = nodes.new(type="ShaderNodeOutputWorld")
+    background.inputs["Color"].default_value = (
+        float(color[0]),
+        float(color[1]),
+        float(color[2]),
+        1.0,
+    )
+    background.inputs["Strength"].default_value = strength
+    links.new(background.outputs["Background"], output.inputs["Surface"])
 
-    light_data = bpy.data.lights.new("render-package-key-area", "AREA")
-    light_obj = bpy.data.objects.new("render-package-key-area", light_data)
-    bpy.context.collection.objects.link(light_obj)
-    light_obj.location = (0.0, -3.5, 4.5)
-    light_data.energy = 550.0 * float(package["lighting"].get("exposure", 1.0))
-    light_data.size = 4.0
+    type_map = {
+        "area": "AREA",
+        "directional": "SUN",
+        "point": "POINT",
+        "spot": "SPOT",
+    }
+    for index, config in enumerate(lighting.get("lights") or [], start=1):
+        light_id = str(config.get("id") or f"light-{index}")
+        light_type = type_map.get(str(config.get("type") or "point").lower(), "POINT")
+        light_data = bpy.data.lights.new(f"render-package-{light_id}", light_type)
+        light_obj = bpy.data.objects.new(f"render-package-{light_id}", light_data)
+        bpy.context.collection.objects.link(light_obj)
+        position = config.get("position_world") or camera_cfg["target"]
+        light_obj.location = _world_to_blender(position)
+        light_data.energy = float(config.get("energy_w", 0.0))
+        light_data.color = _kelvin_to_rgb(
+            float(config.get("color_temperature_k", 4000.0))
+        )
+        if hasattr(light_data, "use_shadow"):
+            light_data.use_shadow = bool(config.get("cast_shadow", False))
+        if light_type == "POINT" and hasattr(light_data, "shadow_soft_size"):
+            light_data.shadow_soft_size = float(config.get("radius_m", 0.25))
+        if light_type == "AREA":
+            light_data.size = float(config.get("size_m", 2.0))
 
 
 def _dilate_protect_mask(
@@ -449,6 +519,18 @@ def _dilate_protect_mask(
     return result
 
 
+def _ordered_camera_frame(frame):
+    """Return Blender camera corners as bottom-left → top-left screen bounds.
+
+    ``Camera.view_frame()`` returns corners in this fixed order:
+    top-right, bottom-right, bottom-left, top-left.  The control-buffer raster
+    loop interpolates from the bottom edge to the top edge, so make that
+    conversion explicit instead of relying on a misleading tuple unpack.
+    """
+    top_right, bottom_right, bottom_left, top_left = frame
+    return bottom_left, bottom_right, top_right, top_left
+
+
 def _write_control_buffers(bpy, Vector, package: dict, output_dir: Path) -> None:
     width = int(package["camera"]["width_px"])
     height = int(package["camera"]["height_px"])
@@ -457,7 +539,7 @@ def _write_control_buffers(bpy, Vector, package: dict, output_dir: Path) -> None
         raise RuntimeError("camera missing")
     depsgraph = bpy.context.evaluated_depsgraph_get()
     frame = camera.data.view_frame(scene=bpy.context.scene)
-    bottom_left, bottom_right, top_right, top_left = frame
+    bottom_left, bottom_right, top_right, top_left = _ordered_camera_frame(frame)
     semantic_id_to_code = package.get("semantic_id_to_code", {})
     instance_id_to_code = package.get("instance_id_to_code", {})
     camera_forward = camera.matrix_world.to_3x3() @ Vector((0.0, 0.0, -1.0))
@@ -612,8 +694,16 @@ def main(argv: list[str] | None = None) -> int:
         scene.render.engine = "BLENDER_EEVEE_NEXT"
     except TypeError:
         scene.render.engine = "BLENDER_EEVEE"
-    scene.view_settings.view_transform = "Filmic"
-    scene.view_settings.look = "Medium High Contrast"
+    lighting = package.get("lighting") or {}
+    try:
+        scene.view_settings.view_transform = _view_transform_for_tone_mapping(
+            str(lighting.get("tone_mapping") or "aces")
+        )
+    except TypeError:
+        scene.view_settings.view_transform = "Filmic"
+    scene.view_settings.look = "None"
+    scene.view_settings.exposure = float(lighting.get("exposure", 1.0))
+    scene.view_settings.gamma = 1.0
     scene.render.image_settings.file_format = "PNG"
     scene.render.filepath = str(output_dir / "pbr_base.png")
     bpy.ops.render.render(write_still=True)

@@ -2472,7 +2472,7 @@ export interface components {
             artifact_kind: "preview";
             /**
              * Compiler Version
-             * @default scene-compiler-v6
+             * @default scene-compiler-v7
              */
             compiler_version: string;
             /**

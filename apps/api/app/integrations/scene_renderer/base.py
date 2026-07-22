@@ -14,8 +14,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.integrations.scene_renderer.canonical import canonical_json_bytes, sha256_hex
 
-RENDER_PACKAGE_SCHEMA_VERSION: Literal[1] = 1
+RENDER_PACKAGE_SCHEMA_VERSION: Literal[2] = 2
 FRAME_BUNDLE_SCHEMA_VERSION: Literal[1] = 1
+QUALITY_EXPECTATION_VERSION = "quality-expectation-v1"
 PRODUCTION_COORDINATE_FRAME_VERSION: Literal[1] = 1
 FRAME_BUNDLE_FILES: tuple[str, ...] = (
     "pbr_base.png",
@@ -194,6 +195,38 @@ class RenderFurnitureRelationV1(BaseModel):
     parameters: dict[str, Any] = Field(default_factory=dict)
 
 
+class RenderSamplePointV1(BaseModel):
+    """Deterministic structure sample point for post-render reconciliation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sample_id: str = Field(min_length=1)
+    x_px: float = Field(ge=0)
+    y_px: float = Field(ge=0)
+    expected_depth_m: float | None = None
+    expected_normal: Vec3V1 | None = None
+    expected_semantic_id: str = Field(min_length=1)
+    expected_instance_id: str = Field(min_length=1)
+    depth_tolerance_m: float = Field(default=0.005, gt=0)
+    normal_tolerance_deg: float = Field(default=1.0, gt=0)
+
+
+class RenderOpeningProjectionV1(BaseModel):
+    """Projected opening bounding box for post-render reconciliation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    opening_id: str = Field(min_length=1)
+    host_wall_id: str = Field(min_length=1)
+    semantic_id: str = Field(min_length=1)
+    x0_px: float = Field(ge=0)
+    y0_px: float = Field(ge=0)
+    x1_px: float = Field(ge=0)
+    y1_px: float = Field(ge=0)
+    expected_visible_frac: float = Field(default=0.5, ge=0, le=1)
+    tolerance_px: float = Field(default=2.0, ge=0)
+
+
 class RenderExpectedV1(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -201,12 +234,16 @@ class RenderExpectedV1(BaseModel):
     visible_instance_ids: list[str]
     required_furniture_instance_ids: list[str] = Field(default_factory=list)
     furniture_relations: list[RenderFurnitureRelationV1] = Field(default_factory=list)
+    sample_points: list[RenderSamplePointV1] = Field(default_factory=list)
+    opening_projections: list[RenderOpeningProjectionV1] = Field(default_factory=list)
+    visible_instance_min_pixels: dict[str, int] = Field(default_factory=dict)
+    quality_expectation_version: str = Field(default="")
 
 
 class RenderScenePackageV1(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    schema_version: Literal[1] = RENDER_PACKAGE_SCHEMA_VERSION
+    schema_version: Literal[2] = RENDER_PACKAGE_SCHEMA_VERSION
     tenant_id: str = Field(min_length=1)
     render_job_id: str = Field(min_length=1)
     render_scene_id: str = Field(min_length=1)

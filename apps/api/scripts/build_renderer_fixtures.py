@@ -14,6 +14,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.db.session import SessionLocal  # noqa: E402
 from scripts.renderer_spike.package_builder import build_all_fixtures  # noqa: E402
+from scripts.run_quality_001_blender_acceptance import (  # noqa: E402
+    ALL_FIXTURES,
+    build_fixture_package,
+)
 
 FINGERPRINT_PATHS = (
     "apps/api/scripts/build_renderer_fixtures.py",
@@ -89,7 +93,30 @@ def main() -> int:
         type=Path,
         default=Path("eval/renderer-fixtures"),
     )
+    parser.add_argument(
+        "--v2-only",
+        action="store_true",
+        help="仅按现有真实缓存重建 QUALITY-001 package-v2.json。",
+    )
     args = parser.parse_args()
+    if args.v2_only:
+        for fixture_id in ALL_FIXTURES:
+            production, _local_inputs = build_fixture_package(
+                fixture_id,
+                fixtures_root=args.fixtures_root,
+            )
+            production_path = (
+                args.fixtures_root / fixture_id / "package-v2.json"
+            )
+            production_path.write_text(
+                production.stamped_package_json,
+                encoding="utf-8",
+            )
+            print(
+                f"built {fixture_id}: "
+                f"production_v2={production.package_content_hash[:16]}…"
+            )
+        return 0
     session = SessionLocal()
     try:
         packages = build_all_fixtures(
@@ -98,9 +125,21 @@ def main() -> int:
             git_commit=_git_commit(),
         )
         for pkg in packages:
+            production, _local_inputs = build_fixture_package(
+                pkg.fixture_id,
+                fixtures_root=args.fixtures_root,
+            )
+            production_path = (
+                args.fixtures_root / pkg.fixture_id / "package-v2.json"
+            )
+            production_path.write_text(
+                production.stamped_package_json,
+                encoding="utf-8",
+            )
             print(
                 f"built {pkg.fixture_id}: package={pkg.package_content_hash[:16]}… "
-                f"assets={len(pkg.assets)} instances={len(pkg.instances)}"
+                f"assets={len(pkg.assets)} instances={len(pkg.instances)} "
+                f"production_v2={production.package_content_hash[:16]}…"
             )
         print(f"index -> {args.fixtures_root / 'index.json'}")
         return 0

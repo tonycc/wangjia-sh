@@ -1826,13 +1826,13 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 ### 任务 QUALITY-001: 确定性结构与基础图质量闸
 
-状态: 未开始（计划待确认）
+状态: 已完成（2026-07-22，真实 Blender 与用户人工验收、全量回归均通过）
 
 任务级实施计划: [QUALITY-001 确定性结构与基础图质量闸实施计划](2026-07-21-task-quality-001-deterministic-quality-gate-implementation-plan.md)
 
 目标: 在 RENDER-002 PBR candidate 创建前建立确定性 pre-render/post-render 质量闸，完成 SceneSpec/package/hash、PNG/曝光、G-buffer、结构采样、开口投影、家具可见性和 protect mask 对账；输出内容寻址质量报告与 `quality_check` attempt。失败不创建候选资产，不切换 selected 资产，不影响旧 AI 主链、配额和通知。
 
 - [x] 创建并关联 QUALITY-001 独立任务级实施计划。
-- [ ] 用户/架构确认 QUALITY-001 实施计划。
-- [ ] 按任务级实施计划逐步实现与验证。
-- [ ] 完成真实 Blender 固定样例和人工独立交付验收；指定 SHADOW-001 为下一项。
+- [x] 用户/架构确认 QUALITY-001 实施计划。
+- [x] 按任务级实施计划逐步实现与验证。（production pre/post hard gate、质量报告、`quality_check` attempt、candidate 准入与四个固定夹具闭环）
+- [x] 完成真实 Blender 固定样例和人工独立交付验收；全量 1335 passed, 2 skipped；指定 SHADOW-001 为下一项。

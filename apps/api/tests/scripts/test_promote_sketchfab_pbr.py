@@ -16,6 +16,23 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.domains.identity.base import _AuditedBase
 
 
+def test_default_pack_contains_semantically_correct_white_latex_wall() -> None:
+    from scripts.promote_sketchfab_pbr_materials import DEFAULT_PACK
+
+    material = next(
+        item for item in DEFAULT_PACK if item["code"] == "skfb_white_latex_wall"
+    )
+    assert material["semantic_category"] == "wall"
+    assert material["glb"] == "white_plaster_ceiling.glb"
+    assert material["name"] == "白色乳胶漆墙面"
+    assert material["render_params_overrides"] == {
+        "surface_preset": "white_latex",
+        "base_color_factor": [0.92, 0.92, 0.90, 1.0],
+        "metallic_factor": 0.0,
+        "roughness_factor": 0.72,
+    }
+
+
 @pytest.fixture
 def db_session() -> Session:
     """Create an in-memory SQLite database for testing."""
