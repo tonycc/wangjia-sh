@@ -30,6 +30,12 @@ def test_default_settings_use_real_runtime_dependencies_except_kujiale_mock() ->
     assert settings.kujiale_mode == "mock"
     assert settings.render_job_queue_backend == "celery"
     assert settings.object_storage_backend == "s3"
+    assert settings.render_pipeline == "ai"
+
+
+def test_render_pipeline_only_accepts_ai_or_pbr() -> None:
+    with pytest.raises(ValidationError, match="render_pipeline"):
+        Settings(render_pipeline="shadow")
 
 
 def test_kujiale_mock_remains_available_until_real_integration_exists() -> None:
@@ -70,3 +76,18 @@ def test_config_encryption_key_field_defaults_to_none() -> None:
     from app.core import config as config_module
 
     assert config_module.Settings.model_fields["config_encryption_key"].default is None
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("shadow_pbr_worker_concurrency", 0),
+        ("shadow_pbr_max_active_cases", 0),
+        ("shadow_pbr_worker_recovery_seconds", 0),
+    ],
+)
+def test_shadow_pbr_capacity_settings_require_positive_values(
+    field: str, value: int
+) -> None:
+    with pytest.raises(ValidationError, match=field):
+        Settings(**{field: value})

@@ -1839,13 +1839,26 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 ### 任务 SHADOW-001: 新旧链双轨影子评测
 
-状态: 未开始（计划待确认）
+状态: 已完成（Shadow 工程储备范围；正式路由验收移交 ROLLOUT-001）
 
 任务级实施计划: [SHADOW-001 新旧链双轨影子评测实施计划](2026-07-22-task-shadow-001-dual-pipeline-evaluation-implementation-plan.md)
 
-目标: 复用当前正式旧 AI 链结果，并为同一个不可变 SceneSpecSnapshot 异步运行新 PBR 影子臂；不重复调用旧 AI、不重复扣额、不改变 selected 资产、任务状态和通知。以可审计的成对 case 记录结构、美观、成功率、P95 和成本，形成 `GO | EXTEND | NO_GO` 灰度准入结论。
+目标: 实现默认关闭的新 PBR 影子能力，不重复调用旧 AI、不重复扣额、不改变 selected 资产、任务状态和通知。统计型影子评测和准入结论均移出本次范围；用户已另行确认由 ROLLOUT-001 的运营平台单开关方案承接正式 `ai | pbr` 路由与验收。
 
 - [x] 创建独立分支/worktree、任务级实施计划，并关联总体迁移计划、MVP 主计划和规格索引。
-- [ ] 用户/架构确认 SHADOW-001 实施计划，冻结绝对 SLA、价格快照和准入门槛。
-- [ ] 按任务级实施计划实现、验证并完成真实 Blender 影子批次与双人盲评。
-- [ ] 形成最终准入结论；仅 `GO` 时解锁 ROLLOUT-001。
+- [x] 用户/架构确认 SHADOW-001 实施计划，冻结绝对 SLA、价格快照和准入门槛。
+- [x] 按任务级实施计划完成工程实现与自动化验证：run/case、影子开关/独立队列、证据归集、管理端契约和失败隔离均已落地；全量 pytest 1472 passed、9 skipped，10 项既有环境失败已记录。
+- [x] 原上线前单租户回归烟测移入 ROLLOUT-001 的正式 `ai | pbr` 路由验收，避免重复验收。
+- [x] 统计型影子评测与最终准入结论移出本次范围；不以 Shadow 结论自动解锁 ROLLOUT-001。用户已另行确认由 ROLLOUT-001 的运营平台单开关方案承接正式链路切换。
+
+### 任务 ROLLOUT-001: 运营平台正式渲染链路开关
+
+状态: 进行中（工程与自动化验证已完成；待微信开发者工具真实流程验收）
+
+任务级实施计划: [ROLLOUT-001 运营平台正式渲染链路开关实施计划](2026-07-22-task-rollout-001-operator-toggle-implementation-plan.md)
+
+目标: 让运营端以单个租户级开关选择新建任务的 `ai | pbr` 正式结果链路；任务创建后冻结路由，PBR 成功产出唯一 selected 资产，可恢复失败只回退一次 AI。
+
+- [x] 完成配置、冻结路由、正式 PBR 编排、一次性 AI 回退、完成通知幂等、数据库迁移与管理端开关。
+- [x] 完成完整后端 pytest、Ruff、OpenAPI/API client、管理端/小程序 typecheck、管理端 lint 与本地 Alembic upgrade head。
+- [ ] 在微信开发者工具中以默认租户完成 `AI → PBR → AI` 真实流程验收后更新为已完成。

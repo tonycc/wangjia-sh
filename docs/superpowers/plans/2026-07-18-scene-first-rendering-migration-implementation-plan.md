@@ -1,11 +1,11 @@
 # Scene-first 确定性渲染架构迁移实施计划
 
 - 日期：2026-07-18
-- 状态：进行中（QUALITY-001 已完成；SHADOW-001 为下一项）
+- 状态：进行中（QUALITY-001、SHADOW-001 已完成；ROLLOUT-001 工程与自动化验证已完成，待微信开发者工具真实流程验收）
 - 依据规格：[Scene-first 确定性效果图渲染架构](../specs/2026-07-18-scene-first-rendering-architecture.md)
 - 关联主计划：[AI 装修渲染平台 MVP 实施计划](2026-05-02-ai-interior-platform-mvp-implementation-plan.md)
-- 下一任务：SHADOW-001 新旧链双轨影子评测（未开始；任务级实施计划待确认）
-- 当前已创建任务级实施计划：[SCENE-001](2026-07-18-task-scene-001-scenespec-v1-shadow-builder-implementation-plan.md)、[SCENE-002](2026-07-18-task-scene-002-scenespec-snapshot-binding-implementation-plan.md)、[ASSET-001](2026-07-18-task-asset-001-design-asset-pbr-material-domain-implementation-plan.md)、[STYLE-001](2026-07-18-task-style-001-stylekit-evolution-implementation-plan.md)、[COMPILER-001](2026-07-18-task-compiler-001-scene-compiler-preview-implementation-plan.md)、[RENDER-001](2026-07-19-task-render-001-deterministic-renderer-spike-implementation-plan.md)、[RENDER-002](2026-07-20-task-render-002-pbr-base-production-pipeline-implementation-plan.md)、[QUALITY-001](2026-07-21-task-quality-001-deterministic-quality-gate-implementation-plan.md)、[SHADOW-001](2026-07-22-task-shadow-001-dual-pipeline-evaluation-implementation-plan.md)
+- 下一任务：ROLLOUT-001 运营平台正式渲染链路开关（步骤 6 微信开发者工具真实流程验收）
+- 当前已创建任务级实施计划：[SCENE-001](2026-07-18-task-scene-001-scenespec-v1-shadow-builder-implementation-plan.md)、[SCENE-002](2026-07-18-task-scene-002-scenespec-snapshot-binding-implementation-plan.md)、[ASSET-001](2026-07-18-task-asset-001-design-asset-pbr-material-domain-implementation-plan.md)、[STYLE-001](2026-07-18-task-style-001-stylekit-evolution-implementation-plan.md)、[COMPILER-001](2026-07-18-task-compiler-001-scene-compiler-preview-implementation-plan.md)、[RENDER-001](2026-07-19-task-render-001-deterministic-renderer-spike-implementation-plan.md)、[RENDER-002](2026-07-20-task-render-002-pbr-base-production-pipeline-implementation-plan.md)、[QUALITY-001](2026-07-21-task-quality-001-deterministic-quality-gate-implementation-plan.md)、[SHADOW-001](2026-07-22-task-shadow-001-dual-pipeline-evaluation-implementation-plan.md)、[ROLLOUT-001](2026-07-22-task-rollout-001-operator-toggle-implementation-plan.md)
 
 ## 1. 目标
 
@@ -157,17 +157,17 @@ SceneSpec → 确定性场景编译 → PBR 基础图 → 可选 AI 受限增强
 
 ### SHADOW-001 新旧链双轨影子评测
 
-- 状态：未开始（计划待确认）
+- 状态：已完成（Shadow 工程储备范围；正式路由验收移交 ROLLOUT-001）
 - 任务级实施计划：[SHADOW-001 新旧链双轨影子评测实施计划](2026-07-22-task-shadow-001-dual-pipeline-evaluation-implementation-plan.md)
-- 目标：复用同一冻结 SceneSpec 下已有的正式旧 AI 结果，仅额外运行新 PBR 影子臂；不展示、不重复扣额；记录结构、美观、成功率、P95 和成本，形成灰度准入结论。
+- 目标：新增默认关闭的新 PBR 影子能力而不影响正式 AI 主链。工程实现已完成；统计型影子评测与准入结论均移出本次范围。正式 `ai | pbr` 路由与小程序验收由用户确认的 ROLLOUT-001 单开关方案承接。
 - 前置：QUALITY-001。
 
-### ROLLOUT-001 PBR selected 资产灰度切换
+### ROLLOUT-001 运营平台正式渲染链路开关
 
-- 状态：未开始
-- 任务级实施计划：待任务开始前创建
-- 目标：按租户、空间类型和资产完整度灰度选择新链；旧链作为快速回退；小程序结果契约保持稳定。
-- 前置：SHADOW-001 评审通过。
+- 状态：进行中（步骤 6：微信开发者工具真实流程验收）
+- 任务级实施计划：[ROLLOUT-001 运营平台正式渲染链路开关实施计划](2026-07-22-task-rollout-001-operator-toggle-implementation-plan.md)
+- 目标：运营平台以单个租户级开关选择新建任务的正式结果链路（`ai | pbr`）；不做分桶。PBR 成功产出 selected，PBR 可恢复失败只回退一次旧 AI；小程序仍只展示一个结果。
+- 前置：用户已明确授权替代原统计型 Shadow 准入；测试环境具备 PBR worker、Blender、对象存储与真实验收条件。
 
 ### ENHANCE-001 AI 受限增强
 
@@ -250,4 +250,5 @@ SceneSpec → 确定性场景编译 → PBR 基础图 → 可选 AI 受限增强
 - [x] QUALITY-001 任务级实施计划已创建并关联。
 - [x] 用户/架构确认 QUALITY-001 任务级实施计划并完成步骤 1–6、真实 Blender 与人工验收及全量收口。
 - [x] SHADOW-001 任务级实施计划已创建并关联。
-- [ ] 用户/架构确认 SHADOW-001 任务级实施计划后开始开发。
+- [x] SHADOW-001 工程实现与自动化验证：完成 run/case、影子开关/独立队列、证据归集、管理端契约与失败隔离；全量 pytest 1472 passed、9 skipped，10 项既有环境失败已记录。
+- [x] SHADOW-001 原上线前单租户回归烟测移入 ROLLOUT-001 的正式 `ai | pbr` 路由验收，避免重复验收。

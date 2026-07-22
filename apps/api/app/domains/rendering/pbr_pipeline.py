@@ -73,15 +73,26 @@ class PbrRenderPipeline:
         self.settings = settings
 
     def run_scene(
-        self, *, scene_id: str, claim_token: str | None = None
+        self,
+        *,
+        scene_id: str,
+        claim_token: str | None = None,
+        enforce_scene_fencing: bool = True,
     ) -> db_models.RenderAsset | None:
+        """渲染 PBR candidate。
+
+        正式入口保持默认的 scene fencing。SHADOW-001 使用
+        ``enforce_scene_fencing=False``：执行所有权由独立 shadow case 状态机提供，
+        因而不得读取、写入或续约正式 ``RenderScene`` 的 claim/lease。
+        """
         if not self.settings.pbr_base_pipeline_enabled:
             log_event("pbr.pipeline.disabled", render_scene_id=scene_id)
             return None
         scene = self.db_session.get(db_models.RenderScene, scene_id)
         if scene is None:
             raise PbrRenderPipelineError("scene_not_found", scene_id)
-        self._assert_fencing(scene, claim_token)
+        if enforce_scene_fencing:
+            self._assert_fencing(scene, claim_token)
         job = scene.render_job
         if not scene.scene_spec_snapshot_id:
             raise PbrRenderPipelineError(
@@ -304,7 +315,15 @@ class PbrRenderPipeline:
             with tempfile.TemporaryDirectory(prefix="pbr-render-") as tmp:
                 self._stage_package_inputs(compiled.package, Path(tmp) / "inputs")
                 with _local_render_gate(self.settings.scene_renderer_concurrency):
-                    with self._heartbeat_until_done(scene.id, claim_token):
+                    if enforce_scene_fencing:
+                        with self._heartbeat_until_done(scene.id, claim_token):
+                            bundle = self.renderer.render(
+                                compiled.package,
+                                Path(tmp),
+                                float(self.settings.scene_renderer_timeout_seconds),
+                                run_id=compiled.package_content_hash,
+                            )
+                    else:
                         bundle = self.renderer.render(
                             compiled.package,
                             Path(tmp),
@@ -412,13 +431,14 @@ class PbrRenderPipeline:
             raise PbrRenderPipelineError(
                 "storage_signed_url_failed", str(exc)
             ) from exc
-        try:
-            self.db_session.refresh(scene)
-            self._assert_fencing(scene, claim_token)
-        except PbrRenderPipelineError as exc:
-            self._fail_attempt(attempt, exc.code, started)
-            self._fail_quality_attempt(quality_attempt, exc.code, started)
-            raise
+        if enforce_scene_fencing:
+            try:
+                self.db_session.refresh(scene)
+                self._assert_fencing(scene, claim_token)
+            except PbrRenderPipelineError as exc:
+                self._fail_attempt(attempt, exc.code, started)
+                self._fail_quality_attempt(quality_attempt, exc.code, started)
+                raise
         asset = db_models.RenderAsset(
             id=str(uuid4()),
             render_scene_id=scene.id,

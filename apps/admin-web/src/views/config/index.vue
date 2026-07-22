@@ -20,6 +20,12 @@
             </div>
             <el-tag effect="plain" type="info">system_default</el-tag>
           </div>
+          <el-alert
+            title="双轨影子评测默认关闭；启用前请确认 PBR 基础图能力已由运维开启。该开关只产生影子 candidate 和审计证据，不会切换用户可见结果或 selected 资产。"
+            type="warning"
+            :closable="false"
+            class="config-risk-alert"
+          />
           <el-form label-position="top" class="config-form">
             <el-form-item>
               <template #label>每日免费渲染次数 <SrcTag :fields="quotaConfig?.customized_fields" name="daily_free_quota" /></template>
@@ -100,6 +106,17 @@
           </div>
           <el-form label-position="top" class="config-form">
             <el-form-item>
+              <template #label>正式渲染链路 <SrcTag :fields="renderingConfig?.customized_fields" name="render_pipeline" /></template>
+              <el-segmented
+                v-model="renderingForm.render_pipeline"
+                :options="[
+                  { label: 'AI 主链（默认）', value: 'ai' },
+                  { label: 'PBR 基础图', value: 'pbr' },
+                ]"
+              />
+              <div class="status-note">只影响之后新建的渲染任务；已有任务按创建时冻结的链路继续执行。PBR 选项需要部署环境已启用 PBR 能力。</div>
+            </el-form-item>
+            <el-form-item>
               <template #label>咨询线索入口 <SrcTag :fields="flagsConfig?.customized_fields" name="consult_lead_enabled" /></template>
               <el-switch v-model="flagsForm.consult_lead_enabled" />
             </el-form-item>
@@ -114,6 +131,10 @@
             <el-form-item>
               <template #label>SceneCompiler preview 影子 <SrcTag :fields="flagsConfig?.customized_fields" name="scene_compiler_preview_shadow_enabled" /></template>
               <el-switch v-model="flagsForm.scene_compiler_preview_shadow_enabled" />
+            </el-form-item>
+            <el-form-item>
+              <template #label>新旧链双轨影子评测 <SrcTag :fields="flagsConfig?.customized_fields" name="shadow_dual_pipeline_enabled" /></template>
+              <el-switch v-model="flagsForm.shadow_dual_pipeline_enabled" />
             </el-form-item>
             <el-form-item>
               <div class="form-actions">
@@ -274,6 +295,7 @@ const renderingConfig = ref<AdminRenderingConfig | null>(null);
 const renderingForm = reactive({
   render_job_expire_after_minutes: 30,
   render_job_expiry_check_interval_seconds: 300, render_job_queue_backend: "celery" as string,
+  render_pipeline: "ai" as "ai" | "pbr",
   render_control_map_style: "lineart" as string,
   render_refiner_model_name: "",
   render_furniture_control_style: "none" as string,
@@ -286,6 +308,7 @@ async function loadRendering() {
     renderingForm.render_job_expire_after_minutes = c.render_job_expire_after_minutes;
     renderingForm.render_job_expiry_check_interval_seconds = c.render_job_expiry_check_interval_seconds;
     renderingForm.render_job_queue_backend = c.render_job_queue_backend;
+    renderingForm.render_pipeline = c.render_pipeline;
     renderingForm.render_control_map_style = c.render_control_map_style;
     renderingForm.render_refiner_model_name = c.render_refiner_model_name;
     renderingForm.render_furniture_control_style = c.render_furniture_control_style;
@@ -295,7 +318,7 @@ async function loadRendering() {
 async function saveRendering() {
   try { await ElMessageBox.confirm("保存渲染策略配置将影响任务调度和过期判断。", "二次确认", { confirmButtonText: "确认保存", cancelButtonText: "取消", type: "warning" }); } catch { return; }
   renderingSaving.value = true;
-  try { await updateAdminRenderingConfig({ render_job_expire_after_minutes: renderingForm.render_job_expire_after_minutes, render_job_expiry_check_interval_seconds: renderingForm.render_job_expiry_check_interval_seconds, render_control_map_style: renderingForm.render_control_map_style, render_refiner_model_name: renderingForm.render_refiner_model_name.trim(), render_furniture_control_style: renderingForm.render_furniture_control_style }); ElMessage.success("已保存"); await loadRendering(); } catch (e) { ElMessage.error(getErrorMessage(e)); }
+  try { await updateAdminRenderingConfig({ render_pipeline: renderingForm.render_pipeline, render_job_expire_after_minutes: renderingForm.render_job_expire_after_minutes, render_job_expiry_check_interval_seconds: renderingForm.render_job_expiry_check_interval_seconds, render_control_map_style: renderingForm.render_control_map_style, render_refiner_model_name: renderingForm.render_refiner_model_name.trim(), render_furniture_control_style: renderingForm.render_furniture_control_style }); ElMessage.success("已保存"); await loadRendering(); } catch (e) { ElMessage.error(getErrorMessage(e)); }
   renderingSaving.value = false;
 }
 
@@ -307,6 +330,7 @@ const flagsForm = reactive({
   render_retry_enabled: true,
   wechat_subscribe_message_enabled: false,
   scene_compiler_preview_shadow_enabled: false,
+  shadow_dual_pipeline_enabled: false,
 });
 
 async function loadFlags() {
@@ -317,6 +341,7 @@ async function loadFlags() {
     flagsForm.render_retry_enabled = c.render_retry_enabled;
     flagsForm.wechat_subscribe_message_enabled = c.wechat_subscribe_message_enabled;
     flagsForm.scene_compiler_preview_shadow_enabled = c.scene_compiler_preview_shadow_enabled;
+    flagsForm.shadow_dual_pipeline_enabled = c.shadow_dual_pipeline_enabled;
   } catch {}
   flagsLoading.value = false;
 }

@@ -6376,6 +6376,10 @@
             "type": "boolean",
             "title": "Scene Compiler Preview Shadow Enabled"
           },
+          "shadow_dual_pipeline_enabled": {
+            "type": "boolean",
+            "title": "Shadow Dual Pipeline Enabled"
+          },
           "customized_fields": {
             "items": {
               "type": "string"
@@ -6390,6 +6394,7 @@
           "render_retry_enabled",
           "wechat_subscribe_message_enabled",
           "scene_compiler_preview_shadow_enabled",
+          "shadow_dual_pipeline_enabled",
           "customized_fields"
         ],
         "title": "AdminFeatureFlagsConfig"
@@ -6462,6 +6467,14 @@
             "type": "string",
             "title": "Render Job Queue Backend"
           },
+          "render_pipeline": {
+            "type": "string",
+            "enum": [
+              "ai",
+              "pbr"
+            ],
+            "title": "Render Pipeline"
+          },
           "render_job_expire_after_minutes": {
             "type": "integer",
             "title": "Render Job Expire After Minutes"
@@ -6493,6 +6506,7 @@
         "type": "object",
         "required": [
           "render_job_queue_backend",
+          "render_pipeline",
           "render_job_expire_after_minutes",
           "render_job_expiry_check_interval_seconds",
           "render_control_map_style",
@@ -10431,6 +10445,10 @@
           "status": {
             "$ref": "#/components/schemas/RenderJobStatus"
           },
+          "render_pipeline": {
+            "$ref": "#/components/schemas/RenderPipelineRoute",
+            "default": "ai"
+          },
           "floor_plan_snapshot": {
             "anyOf": [
               {
@@ -10531,6 +10549,10 @@
           "status": {
             "$ref": "#/components/schemas/RenderJobStatus"
           },
+          "render_pipeline": {
+            "$ref": "#/components/schemas/RenderPipelineRoute",
+            "default": "ai"
+          },
           "floor_plan_snapshot": {
             "anyOf": [
               {
@@ -10618,6 +10640,14 @@
           "EXPIRED"
         ],
         "title": "RenderJobStatus"
+      },
+      "RenderPipelineRoute": {
+        "type": "string",
+        "enum": [
+          "ai",
+          "pbr"
+        ],
+        "title": "RenderPipelineRoute"
       },
       "RenderRoomNameOverride": {
         "properties": {
@@ -11868,6 +11898,17 @@
               }
             ],
             "title": "Scene Compiler Preview Shadow Enabled"
+          },
+          "shadow_dual_pipeline_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shadow Dual Pipeline Enabled"
           }
         },
         "type": "object",
@@ -11935,6 +11976,21 @@
       },
       "UpdateAdminRenderingConfigRequest": {
         "properties": {
+          "render_pipeline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ai",
+                  "pbr"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Render Pipeline"
+          },
           "render_job_expire_after_minutes": {
             "anyOf": [
               {

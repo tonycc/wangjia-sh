@@ -33,6 +33,7 @@ class UpdateAdminQuotaConfigRequest(BaseModel):
 
 class AdminRenderingConfig(BaseModel):
     render_job_queue_backend: str
+    render_pipeline: Literal["ai", "pbr"]
     render_job_expire_after_minutes: int
     render_job_expiry_check_interval_seconds: int
     render_control_map_style: str
@@ -42,6 +43,8 @@ class AdminRenderingConfig(BaseModel):
 
 
 class UpdateAdminRenderingConfigRequest(BaseModel):
+    # 仅影响新建 RenderJob；PBR 的部署安全门始终由环境变量控制。
+    render_pipeline: Literal["ai", "pbr"] | None = None
     render_job_expire_after_minutes: int | None = None
     render_job_expiry_check_interval_seconds: int | None = None
     render_control_map_style: Literal["lineart", "semantic", "solid"] | None = None
@@ -58,6 +61,7 @@ class AdminFeatureFlagsConfig(BaseModel):
     render_retry_enabled: bool
     wechat_subscribe_message_enabled: bool
     scene_compiler_preview_shadow_enabled: bool
+    shadow_dual_pipeline_enabled: bool
     customized_fields: list[str]
 
 
@@ -66,6 +70,7 @@ class UpdateAdminFeatureFlagsConfigRequest(BaseModel):
     render_retry_enabled: bool | None = None
     wechat_subscribe_message_enabled: bool | None = None
     scene_compiler_preview_shadow_enabled: bool | None = None
+    shadow_dual_pipeline_enabled: bool | None = None
 
 
 class AdminKujialeConfig(BaseModel):

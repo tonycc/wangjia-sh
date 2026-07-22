@@ -1470,6 +1470,8 @@ export interface components {
             wechat_subscribe_message_enabled: boolean;
             /** Scene Compiler Preview Shadow Enabled */
             scene_compiler_preview_shadow_enabled: boolean;
+            /** Shadow Dual Pipeline Enabled */
+            shadow_dual_pipeline_enabled: boolean;
             /** Customized Fields */
             customized_fields: string[];
         };
@@ -1499,6 +1501,11 @@ export interface components {
         AdminRenderingConfig: {
             /** Render Job Queue Backend */
             render_job_queue_backend: string;
+            /**
+             * Render Pipeline
+             * @enum {string}
+             */
+            render_pipeline: "ai" | "pbr";
             /** Render Job Expire After Minutes */
             render_job_expire_after_minutes: number;
             /** Render Job Expiry Check Interval Seconds */
@@ -2833,6 +2840,8 @@ export interface components {
             /** User Id */
             user_id: string;
             status: components["schemas"]["RenderJobStatus"];
+            /** @default ai */
+            render_pipeline: components["schemas"]["RenderPipelineRoute"];
             floor_plan_snapshot?: components["schemas"]["FloorPlanSnapshot"] | null;
             structure_snapshot?: components["schemas"]["StructureSnapshot"] | null;
             style_template?: components["schemas"]["StyleTemplate"] | null;
@@ -2860,6 +2869,8 @@ export interface components {
             /** Id */
             id: string;
             status: components["schemas"]["RenderJobStatus"];
+            /** @default ai */
+            render_pipeline: components["schemas"]["RenderPipelineRoute"];
             floor_plan_snapshot?: components["schemas"]["FloorPlanSnapshot"] | null;
             style_template?: components["schemas"]["StyleTemplate"] | null;
             /**
@@ -2884,6 +2895,11 @@ export interface components {
          * @enum {string}
          */
         RenderJobStatus: "CREATED" | "PLAN_RESOLVED" | "STRUCTURE_READY" | "QUEUED" | "RENDERING" | "PARTIAL_READY" | "SUCCEEDED" | "FAILED" | "EXPIRED";
+        /**
+         * RenderPipelineRoute
+         * @enum {string}
+         */
+        RenderPipelineRoute: "ai" | "pbr";
         /** RenderRoomNameOverride */
         RenderRoomNameOverride: {
             /** Room Id */
@@ -3312,6 +3328,8 @@ export interface components {
             wechat_subscribe_message_enabled?: boolean | null;
             /** Scene Compiler Preview Shadow Enabled */
             scene_compiler_preview_shadow_enabled?: boolean | null;
+            /** Shadow Dual Pipeline Enabled */
+            shadow_dual_pipeline_enabled?: boolean | null;
         };
         /** UpdateAdminKujialeConfigRequest */
         UpdateAdminKujialeConfigRequest: {
@@ -3329,6 +3347,8 @@ export interface components {
         };
         /** UpdateAdminRenderingConfigRequest */
         UpdateAdminRenderingConfigRequest: {
+            /** Render Pipeline */
+            render_pipeline?: ("ai" | "pbr") | null;
             /** Render Job Expire After Minutes */
             render_job_expire_after_minutes?: number | null;
             /** Render Job Expiry Check Interval Seconds */

@@ -45,6 +45,21 @@ def test_db_override_takes_effect() -> None:
     assert cfg.daily_free_quota == 9
 
 
+def test_render_pipeline_can_be_resolved_from_tenant_runtime_config() -> None:
+    rows = [
+        _FakeRow(
+            "rendering",
+            {"render_pipeline": "pbr", "pbr_base_pipeline_enabled": True},
+        )
+    ]
+
+    cfg = get_effective_config(_FakeDB(rows), tenant_id="t-pbr")
+
+    assert cfg.render_pipeline == "pbr"
+    # 部署能力是环境级安全门，历史租户 JSON 的同名字段不再参与覆盖。
+    assert cfg.pbr_base_pipeline_enabled is False
+
+
 def test_secret_override_passes_through_for_runtime() -> None:
     from app.core import secret_crypto
 

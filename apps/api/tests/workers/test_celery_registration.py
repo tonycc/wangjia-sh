@@ -14,6 +14,8 @@ celery_app.loader.import_default_modules()
 required_tasks = {
     "app.workers.tasks.process_render_job",
     "app.workers.tasks.render_pbr_scene",
+    "app.workers.tasks.process_shadow_pbr_case",
+    "app.workers.tasks.reconcile_shadow_evaluation_cases",
     "app.workers.tasks.expire_stale_render_jobs",
     "quantity.export",
 }

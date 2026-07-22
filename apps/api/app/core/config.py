@@ -71,6 +71,16 @@ class Settings(BaseSettings):
     scene_compiler_preview_shadow_enabled: bool = False
     # RENDER-002: 默认关闭；显式 PBR task 入口也必须检查 tenant runtime flag。
     pbr_base_pipeline_enabled: bool = False
+    # ROLLOUT-001: 租户级正式结果链路。仅影响之后创建的 RenderJob；具体路由值
+    # 在任务创建时持久化冻结，不能由此运行时配置追溯改写。
+    render_pipeline: Literal["ai", "pbr"] = "ai"
+    # SHADOW-001: 双轨影子评测默认关闭。它与 PBR 能力开关同时为真才允许建 case/入队。
+    shadow_dual_pipeline_enabled: bool = False
+    # 独立 shadow-pbr worker 的部署并发与数据库背压上限；不得复用正式 render 并发。
+    shadow_pbr_worker_concurrency: int = 1
+    shadow_pbr_max_active_cases: int = 8
+    # 无权威 PBR 终态 attempt 的 PBR_RUNNING case 超过该时长视为 worker 崩溃。
+    shadow_pbr_worker_recovery_seconds: int = 600
     scene_renderer_mode: Literal["blender", "fake"] = "blender"
     scene_renderer_blender_path: str | None = None
     scene_renderer_blender_driver_path: str | None = None
@@ -92,6 +102,12 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _reject_insecure_defaults_in_production(self) -> "Settings":
+        if self.shadow_pbr_worker_concurrency < 1:
+            raise ValueError("shadow_pbr_worker_concurrency must be at least 1")
+        if self.shadow_pbr_max_active_cases < 1:
+            raise ValueError("shadow_pbr_max_active_cases must be at least 1")
+        if self.shadow_pbr_worker_recovery_seconds < 1:
+            raise ValueError("shadow_pbr_worker_recovery_seconds must be at least 1")
         if self.environment != "production":
             return self
         bad = [k for k, v in _INSECURE_DEFAULTS.items() if getattr(self, k) == v]

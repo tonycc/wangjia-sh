@@ -17,6 +17,7 @@ from app.domains.floorplans.service import FloorPlanService
 from app.domains.outbox.service import OutboxService
 from app.domains.quotas.service import QuotaExceededError, QuotaService
 from app.domains.rendering.control_maps import SpatialModelBuilder
+from app.domains.rendering.routing import RenderPipelineRoute
 from app.domains.rendering.schemas import (
     CreateRenderJobRequest,
     RenderAsset,
@@ -153,6 +154,35 @@ def get_render_done_notification_context(
     )
 
 
+def claim_render_done_notification_context(
+    db_session: Session,
+    job_id: str,
+) -> RenderDoneNotificationContext | None:
+    """原子领取一次完成通知，防止顺序或并发重复投递重复通知用户。
+
+    通知发送器本身没有幂等键；因此先以数据库条件更新取得发送权。发送失败仍沿用
+    既有的“记录失败、不阻塞结果”的策略，不能借重复 worker 消息反复骚扰用户。
+    """
+
+    now = datetime.now(UTC)
+    claimed = db_session.execute(
+        update(db_models.RenderJob)
+        .where(
+            db_models.RenderJob.id == job_id,
+            db_models.RenderJob.status.in_(
+                (RenderJobStatus.PARTIAL_READY.value, RenderJobStatus.SUCCEEDED.value)
+            ),
+            db_models.RenderJob.render_done_notified_at.is_(None),
+        )
+        .values(render_done_notified_at=now)
+    )
+    if claimed.rowcount != 1:
+        db_session.rollback()
+        return None
+    db_session.commit()
+    return get_render_done_notification_context(db_session, job_id)
+
+
 class RenderJobService:
     def __init__(
         self,
@@ -161,12 +191,15 @@ class RenderJobService:
         quota_service: QuotaService,
         queue: RenderJobQueue,
         scene_max_retries: int = 3,
+        render_pipeline: RenderPipelineRoute = RenderPipelineRoute.AI,
     ) -> None:
         self.db_session = db_session
         self.floorplan_service = floorplan_service
         self.quota_service = quota_service
         self.queue = queue
         self.scene_max_retries = scene_max_retries
+        # 运行时配置仅在 service 构造时读取；创建后的 job 使用自身 render_strategy。
+        self.render_pipeline = render_pipeline
 
     def create_render_job(
         self,
@@ -219,6 +252,7 @@ class RenderJobService:
                 style_template_id=style_template.id,
                 idempotency_key=idempotency_key,
                 status=self._creation_ready_status().value,
+                render_strategy=self.render_pipeline.value,
             )
             self.db_session.add(job)
             self.db_session.flush()
@@ -691,6 +725,7 @@ class RenderJobService:
             id=job.id,
             user_id=job.user_id,
             status=RenderJobStatus(job.status),
+            render_pipeline=RenderPipelineRoute(job.render_strategy or "ai"),
             floor_plan_snapshot=self._to_floorplan_snapshot_schema(
                 job.floor_plan_snapshot
             ),
@@ -721,6 +756,7 @@ class RenderJobService:
         return RenderJobListItem(
             id=job.id,
             status=RenderJobStatus(job.status),
+            render_pipeline=RenderPipelineRoute(job.render_strategy or "ai"),
             floor_plan_snapshot=self._to_floorplan_snapshot_schema(
                 job.floor_plan_snapshot
             ),

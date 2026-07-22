@@ -264,6 +264,9 @@ def test_checked_in_v2_package_matches_real_fixture_builder(
     fixture_id: str,
 ) -> None:
     """Checked-in V2 packages must match the real cached assets and compiler."""
+    cache_dir = FIXTURES_ROOT / "_asset-cache"
+    if not (cache_dir / "furniture-notices.json").is_file():
+        pytest.skip("renderer fixture binary asset cache is unavailable")
     from scripts.run_quality_001_blender_acceptance import (
         build_fixture_package,
     )

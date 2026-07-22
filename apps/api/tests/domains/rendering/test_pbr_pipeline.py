@@ -388,6 +388,33 @@ def test_pbr_pipeline_requires_claim_token_when_enabled(db_session, rect_input) 
         ).run_scene(scene_id=scene_id)
 
 
+def test_pbr_pipeline_shadow_execution_does_not_require_or_write_scene_lease(
+    db_session, rect_input
+) -> None:
+    scene_id = _seed_job_scene_snapshot(db_session, rect_input)
+    storage = RecordingStorage()
+    _seed_assets(db_session, storage)
+    scene = db_session.get(db_models.RenderScene, scene_id)
+    assert scene is not None
+    scene.claim_token = None
+    scene.claimed_at = None
+    scene.heartbeat_at = None
+    scene.lease_expires_at = None
+    db_session.commit()
+
+    asset = _pipeline(
+        db_session, storage, FakeSceneRendererAdapter(), enabled=True
+    ).run_scene(scene_id=scene_id, enforce_scene_fencing=False)
+
+    db_session.refresh(scene)
+    assert asset is not None
+    assert asset.variant == "pbr_base"
+    assert scene.claim_token is None
+    assert scene.claimed_at is None
+    assert scene.heartbeat_at is None
+    assert scene.lease_expires_at is None
+
+
 def test_pbr_pipeline_writes_candidate_without_touching_selected(db_session, rect_input) -> None:
     scene_id = _seed_job_scene_snapshot(db_session, rect_input)
     storage = RecordingStorage()

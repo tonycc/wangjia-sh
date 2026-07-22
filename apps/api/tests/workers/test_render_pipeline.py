@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 import pytest
@@ -717,6 +718,7 @@ def test_celery_app_uses_redis_broker_and_declares_worker_queues() -> None:
         "kujiale",
         "render",
         "pbr-render",
+        "shadow-pbr",
         "ai",
         "quality",
     }
@@ -742,6 +744,16 @@ def test_celery_app_declares_outbox_dispatch_beat_schedule() -> None:
         "app.workers.tasks.dispatch_outbox_events"
     )
     assert schedule["dispatch-outbox-events"]["options"]["queue"] == "default"
+
+
+def test_celery_app_declares_shadow_reconciliation_beat_schedule() -> None:
+    schedule = celery_app.conf.beat_schedule
+
+    assert "reconcile-shadow-evaluation-cases" in schedule
+    assert schedule["reconcile-shadow-evaluation-cases"]["task"] == (
+        "app.workers.tasks.reconcile_shadow_evaluation_cases"
+    )
+    assert schedule["reconcile-shadow-evaluation-cases"]["options"]["queue"] == "default"
 
 
 def test_expire_stale_render_jobs_task_expires_active_jobs(
@@ -935,6 +947,9 @@ def test_run_render_job_pipeline_closes_renderer_on_success_and_failure(
             close_calls += 1
 
     class FakeSession:
+        def get(self, _model, _job_id: str):
+            return SimpleNamespace(render_strategy="ai")
+
         def close(self) -> None:
             pass
 
@@ -978,6 +993,114 @@ def test_run_render_job_pipeline_closes_renderer_on_success_and_failure(
         worker_tasks._run_render_job_pipeline("job-1", Settings())
 
     assert close_calls == 1
+
+
+def test_run_render_job_pipeline_uses_pbr_route_without_constructing_ai_pipeline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pbr_renderer_builds = 0
+    ai_pipeline_constructed = False
+
+    class FakeSession:
+        def get(self, _model, _job_id: str):
+            return SimpleNamespace(render_strategy="pbr")
+
+        def close(self) -> None:
+            pass
+
+    class FakePbrPipeline:
+        def __init__(self, **kwargs) -> None:
+            pass
+
+    class FakePbrPrimaryPipeline:
+        def __init__(self, **kwargs) -> None:
+            pass
+
+        def run(self, job_id: str) -> bool:
+            assert job_id == "job-pbr"
+            return False
+
+    class UnexpectedAiPipeline:
+        def __init__(self, **kwargs) -> None:
+            nonlocal ai_pipeline_constructed
+            ai_pipeline_constructed = True
+            raise AssertionError("PBR 成功时不应构造 AI RenderPipeline")
+
+    def build_pbr_renderer(_settings):
+        nonlocal pbr_renderer_builds
+        pbr_renderer_builds += 1
+        return object()
+
+    monkeypatch.setattr(worker_tasks, "SessionLocal", FakeSession)
+    monkeypatch.setattr(worker_tasks, "get_render_job_tenant_id", lambda *_args: "tenant-1")
+    monkeypatch.setattr(worker_tasks, "get_effective_config", lambda *_args: Settings())
+    monkeypatch.setattr(worker_tasks, "build_storage", lambda _settings: object())
+    monkeypatch.setattr(worker_tasks, "build_scene_renderer", build_pbr_renderer)
+    monkeypatch.setattr(worker_tasks, "PbrRenderPipeline", FakePbrPipeline)
+    monkeypatch.setattr(worker_tasks, "PbrPrimaryRenderPipeline", FakePbrPrimaryPipeline)
+    monkeypatch.setattr(worker_tasks, "RenderPipeline", UnexpectedAiPipeline)
+    monkeypatch.setattr(worker_tasks, "build_subscribe_message_client", lambda _settings: None)
+    monkeypatch.setattr(worker_tasks, "record_worker_job", lambda _status: None)
+    monkeypatch.setattr(worker_tasks, "log_event", lambda *args, **kwargs: None)
+
+    worker_tasks._run_render_job_pipeline("job-pbr", Settings())
+
+    assert pbr_renderer_builds == 1
+    assert ai_pipeline_constructed is False
+
+
+def test_run_render_job_pipeline_falls_back_to_ai_after_recoverable_pbr_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ai_pipeline_runs = 0
+
+    class FakeSession:
+        def get(self, _model, _job_id: str):
+            return SimpleNamespace(render_strategy="pbr")
+
+        def close(self) -> None:
+            pass
+
+    class FakePbrPipeline:
+        def __init__(self, **kwargs) -> None:
+            pass
+
+    class FakePbrPrimaryPipeline:
+        def __init__(self, **kwargs) -> None:
+            pass
+
+        def run(self, job_id: str) -> bool:
+            assert job_id == "job-pbr-fallback"
+            return True
+
+    class FakeAiPipeline:
+        def __init__(self, **kwargs) -> None:
+            pass
+
+        def run(self, job_id: str) -> None:
+            nonlocal ai_pipeline_runs
+            assert job_id == "job-pbr-fallback"
+            ai_pipeline_runs += 1
+
+    monkeypatch.setattr(worker_tasks, "SessionLocal", FakeSession)
+    monkeypatch.setattr(worker_tasks, "get_render_job_tenant_id", lambda *_args: "tenant-1")
+    monkeypatch.setattr(worker_tasks, "get_effective_config", lambda *_args: Settings())
+    monkeypatch.setattr(worker_tasks, "build_storage", lambda _settings: object())
+    monkeypatch.setattr(worker_tasks, "build_scene_renderer", lambda _settings: object())
+    monkeypatch.setattr(worker_tasks, "PbrRenderPipeline", FakePbrPipeline)
+    monkeypatch.setattr(worker_tasks, "PbrPrimaryRenderPipeline", FakePbrPrimaryPipeline)
+    monkeypatch.setattr(worker_tasks, "build_tenant_default_renderer", lambda *_args: object())
+    monkeypatch.setattr(worker_tasks, "build_model_snapshot", lambda *_args: None)
+    monkeypatch.setattr(worker_tasks, "build_refiner", lambda *_args: (None, None))
+    monkeypatch.setattr(worker_tasks, "build_quality_checker", lambda _settings: object())
+    monkeypatch.setattr(worker_tasks, "RenderPipeline", FakeAiPipeline)
+    monkeypatch.setattr(worker_tasks, "build_subscribe_message_client", lambda _settings: None)
+    monkeypatch.setattr(worker_tasks, "record_worker_job", lambda _status: None)
+    monkeypatch.setattr(worker_tasks, "log_event", lambda *args, **kwargs: None)
+
+    worker_tasks._run_render_job_pipeline("job-pbr-fallback", Settings())
+
+    assert ai_pipeline_runs == 1
 
 
 def test_process_render_job_sends_subscribe_message_when_job_succeeds(
@@ -1028,6 +1151,54 @@ def test_process_render_job_sends_subscribe_message_when_job_succeeds(
     assert message.template_id == "template-render-done"
     assert message.status == RenderJobStatus.SUCCEEDED.value
     assert message.completed_scene_count == 2
+
+
+def test_process_render_job_notifies_only_once_when_message_is_delivered_twice(
+    db_session: Session,
+    user: db_models.User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    job_id = create_render_job(db_session, user)
+    sent_messages: list[object] = []
+
+    class RecordingSubscribeMessageClient:
+        def send_render_done(self, message: object) -> None:
+            sent_messages.append(message)
+
+    monkeypatch.setattr(worker_tasks, "SessionLocal", lambda: db_session)
+    monkeypatch.setattr(
+        worker_tasks,
+        "build_subscribe_message_client",
+        lambda _settings: RecordingSubscribeMessageClient(),
+    )
+    monkeypatch.setattr(
+        worker_tasks,
+        "build_tenant_default_renderer",
+        lambda _db_session, _tenant_id: FakeAiRenderAdapter(),
+    )
+    monkeypatch.setattr(worker_tasks, "build_storage", lambda _settings: RecordingStorage())
+    monkeypatch.setattr(
+        worker_tasks,
+        "get_effective_config",
+        lambda *_args, **_kwargs: Settings(
+            wechat_subscribe_message_enabled=True,
+            wechat_subscribe_template_render_done="template-render-done",
+        ),
+    )
+    monkeypatch.setattr(worker_tasks, "record_worker_job", lambda _status: None)
+    celery_app.conf.task_always_eager = True
+    celery_app.conf.task_eager_propagates = True
+
+    try:
+        worker_tasks.process_render_job.delay(job_id)
+        worker_tasks.process_render_job.delay(job_id)
+    finally:
+        celery_app.conf.task_always_eager = False
+        celery_app.conf.task_eager_propagates = False
+
+    assert len(sent_messages) == 1
+    job = db_session.get(db_models.RenderJob, job_id)
+    assert job is not None and job.render_done_notified_at is not None
 
 
 def test_process_render_job_skips_subscribe_message_when_disabled(

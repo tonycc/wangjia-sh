@@ -1,4 +1,5 @@
 import json
+from types import SimpleNamespace
 from uuid import UUID
 
 from fastapi.testclient import TestClient
@@ -70,6 +71,9 @@ def test_worker_task_logs_start_and_finish_events(monkeypatch) -> None:
     events: list[dict] = []
 
     class FakeSession:
+        def get(self, _model, _job_id: str):
+            return SimpleNamespace(render_strategy="ai")
+
         def close(self) -> None:
             return None
 

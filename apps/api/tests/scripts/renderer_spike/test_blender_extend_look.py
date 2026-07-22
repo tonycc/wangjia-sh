@@ -25,6 +25,8 @@ FIXTURES_ROOT = Path(__file__).resolve().parents[3] / "eval" / "renderer-fixture
 def test_stage_job_includes_lod_and_pbr_maps(fixture_id: str, tmp_path: Path) -> None:
     if not (FIXTURES_ROOT / fixture_id / "package.json").is_file():
         pytest.skip("fixtures missing")
+    if not (FIXTURES_ROOT / fixture_id / "artifacts" / "preview.glb").is_file():
+        pytest.skip("renderer fixture binary assets are unavailable")
     package = load_fixture_package(FIXTURES_ROOT, fixture_id)
     adapter = BlenderSceneRendererAdapter(fixtures_root=FIXTURES_ROOT)
     job_path = adapter._stage_job(package, tmp_path / fixture_id)

@@ -10,7 +10,9 @@ from app.db.base import Base
 config = context.config
 
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # Alembic 迁移可在 API/pytest 进程内执行；不能因此关闭既有应用 logger，
+    # 否则迁移后的业务日志和后续测试都会被静默丢弃。
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = Base.metadata
 

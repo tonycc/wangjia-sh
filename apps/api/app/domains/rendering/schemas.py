@@ -4,6 +4,7 @@ from enum import StrEnum
 from pydantic import BaseModel, Field
 
 from app.domains.floorplans.schemas import FloorPlanSnapshot, StructureSnapshot
+from app.domains.rendering.routing import RenderPipelineRoute
 from app.domains.styles.schemas import StyleTemplate
 
 
@@ -84,6 +85,7 @@ class RenderJob(BaseModel):
     id: str
     user_id: str
     status: RenderJobStatus
+    render_pipeline: RenderPipelineRoute = RenderPipelineRoute.AI
     floor_plan_snapshot: FloorPlanSnapshot | None = None
     structure_snapshot: StructureSnapshot | None = None
     style_template: StyleTemplate | None = None
@@ -98,6 +100,7 @@ class RenderJob(BaseModel):
 class RenderJobListItem(BaseModel):
     id: str
     status: RenderJobStatus
+    render_pipeline: RenderPipelineRoute = RenderPipelineRoute.AI
     floor_plan_snapshot: FloorPlanSnapshot | None = None
     style_template: StyleTemplate | None = None
     completed_scene_count: int = 0

@@ -68,6 +68,8 @@ def test_three_smoke_six_outputs(tmp_path: Path) -> None:
     fixture_id = "living-rect-openings"
     if not (FIXTURES_ROOT / fixture_id / "package.json").is_file():
         pytest.skip("fixtures missing")
+    if not (FIXTURES_ROOT / fixture_id / "artifacts" / "preview.glb").is_file():
+        pytest.skip("renderer fixture binary assets are unavailable")
     package = load_fixture_package(FIXTURES_ROOT, fixture_id)
     runner = SpikeRunner(
         fixtures_root=FIXTURES_ROOT,
