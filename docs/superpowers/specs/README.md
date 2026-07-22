@@ -27,7 +27,7 @@
 - [RENDER-001 确定性渲染器能力 spike 实施计划](../plans/2026-07-19-task-render-001-deterministic-renderer-spike-implementation-plan.md) — 已完成（GO / Blender 4.5.11 LTS EEVEE）
 - [RENDER-002 PBR 基础图生产管线实施计划](../plans/2026-07-20-task-render-002-pbr-base-production-pipeline-implementation-plan.md) — 已完成（2026-07-21，真实 Blender production smoke 与用户人工验收通过）
 - [QUALITY-001 确定性结构与基础图质量闸实施计划](../plans/2026-07-21-task-quality-001-deterministic-quality-gate-implementation-plan.md) — 已完成（2026-07-22，真实 Blender、人工独立交付验收与全量回归通过）
-- SHADOW-001 新旧链双轨影子评测 — 下一项（任务级实施计划待创建）
+- [SHADOW-001 新旧链双轨影子评测实施计划](../plans/2026-07-22-task-shadow-001-dual-pipeline-evaluation-implementation-plan.md) — 下一项（计划待确认，尚未实施）
 - DEPLOY-001 轻量应用服务器规范化生产部署实施计划
 - AI-001 AI 模型配置中心、供应链 P0-01~P0-04、P1-01~P1-02、智能算量 v2 等阶段任务级计划已随对应阶段落地归档清理，不再作为开发依据。
 

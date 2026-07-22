@@ -1836,3 +1836,16 @@ uv run alembic revision --autogenerate -m "create core tables"
 - [x] 用户/架构确认 QUALITY-001 实施计划。
 - [x] 按任务级实施计划逐步实现与验证。（production pre/post hard gate、质量报告、`quality_check` attempt、candidate 准入与四个固定夹具闭环）
 - [x] 完成真实 Blender 固定样例和人工独立交付验收；全量 1335 passed, 2 skipped；指定 SHADOW-001 为下一项。
+
+### 任务 SHADOW-001: 新旧链双轨影子评测
+
+状态: 未开始（计划待确认）
+
+任务级实施计划: [SHADOW-001 新旧链双轨影子评测实施计划](2026-07-22-task-shadow-001-dual-pipeline-evaluation-implementation-plan.md)
+
+目标: 复用当前正式旧 AI 链结果，并为同一个不可变 SceneSpecSnapshot 异步运行新 PBR 影子臂；不重复调用旧 AI、不重复扣额、不改变 selected 资产、任务状态和通知。以可审计的成对 case 记录结构、美观、成功率、P95 和成本，形成 `GO | EXTEND | NO_GO` 灰度准入结论。
+
+- [x] 创建独立分支/worktree、任务级实施计划，并关联总体迁移计划、MVP 主计划和规格索引。
+- [ ] 用户/架构确认 SHADOW-001 实施计划，冻结绝对 SLA、价格快照和准入门槛。
+- [ ] 按任务级实施计划实现、验证并完成真实 Blender 影子批次与双人盲评。
+- [ ] 形成最终准入结论；仅 `GO` 时解锁 ROLLOUT-001。
