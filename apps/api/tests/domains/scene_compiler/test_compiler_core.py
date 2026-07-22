@@ -281,7 +281,27 @@ def test_compile_render_package_is_hash_stable(rect_input) -> None:
     assert a.package.material_slots["floor"].base_color.object_path == (
         "materials/generic/base.png"
     )
+    # QUALITY-001: quality expectations are deterministically generated
+    assert a.package.expected.quality_expectation_version == "quality-expectation-v1"
+    assert (
+        a.package.expected.quality_expectation_version
+        == b.package.expected.quality_expectation_version
+    )
+    # Sample points and opening projections may be empty for simple rect rooms
+    # (camera may not see all structural elements), but the version must be set.
+    # Instance min pixels must cover all required furniture.
+    for iid in a.package.expected.required_furniture_instance_ids:
+        assert iid in a.package.expected.visible_instance_min_pixels
+        assert a.package.expected.visible_instance_min_pixels[iid] >= 16
     assert a.package.material_slots["floor"].base_color.content_type == "image/png"
+    assert a.package.lighting.rig_id == "stylekit-light-v2"
+    assert a.package.lighting.environment == {
+        "color": [0.50, 0.52, 0.54],
+        "strength": 0.36,
+    }
+    assert [light["id"] for light in a.package.lighting.lights] == ["key", "fill"]
+    assert a.package.lighting.lights[0]["position_world"]["y"] == pytest.approx(2.72)
+    assert a.package.lighting.lights[0]["energy_w"] == pytest.approx(180.0)
 
 
 def test_glb_header_and_extras_include_scene_hash(rect_input) -> None:

@@ -43,6 +43,20 @@ DEFAULT_PACK: list[dict[str, object]] = [
         "physical_height_mm": 2000.0,
     },
     {
+        "code": "skfb_white_latex_wall",
+        "name": "白色乳胶漆墙面",
+        "semantic_category": "wall",
+        "glb": "white_plaster_ceiling.glb",
+        "physical_width_mm": 2000.0,
+        "physical_height_mm": 2000.0,
+        "render_params_overrides": {
+            "surface_preset": "white_latex",
+            "base_color_factor": [0.92, 0.92, 0.90, 1.0],
+            "metallic_factor": 0.0,
+            "roughness_factor": 0.72,
+        },
+    },
+    {
         "code": "skfb_white_plaster_ceiling",
         "semantic_category": "ceiling",
         "glb": "white_plaster_ceiling.glb",
@@ -387,7 +401,8 @@ def promote_one(
     if not glb_copy.exists():
         glb_copy.write_bytes(glb_path.read_bytes())
 
-    license_name, license_url, title, author = _license_from_glb(glb_path)
+    license_name, license_url, source_title, author = _license_from_glb(glb_path)
+    title = str(item.get("name") or source_title)
     # Use content version as quality version and license name as license ID
     content_version = "v1"
     quality_version = content_version
@@ -423,6 +438,7 @@ def promote_one(
         "normal_scale": maps.get("_normal_scale", 1.0),
         "ao_strength": maps.get("_ao_strength", 1.0),
     }
+    render_params.update(dict(item.get("render_params_overrides") or {}))
 
     service = DesignAssetCatalogService(session)
     existing = session.scalar(

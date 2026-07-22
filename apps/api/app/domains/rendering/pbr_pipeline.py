@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from time import perf_counter
+from typing import Any
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from sqlalchemy import func, select, update
@@ -26,7 +27,11 @@ from app.domains.scene_compiler.catalog import (
     load_ready_design_assets,
     load_ready_pbr_materials,
 )
-from app.domains.scene_compiler.compiler import CompileError, compile_render_scene_package
+from app.domains.scene_compiler.compiler import (
+    CompileError,
+    RenderCompileResult,
+    compile_render_scene_package,
+)
 from app.domains.scene_compiler.schemas import ARTIFACT_KIND_RENDER, COMPILER_VERSION
 from app.domains.scenes.service import SceneSpecSnapshotService
 from app.integrations.scene_renderer.base import (
@@ -42,6 +47,7 @@ from app.integrations.scene_renderer.bundle import (
 from app.integrations.scene_renderer.canonical import canonical_json_bytes, sha256_hex
 
 PBR_ATTEMPT_TYPE = "pbr_render"
+QUALITY_CHECK_ATTEMPT_TYPE = "quality_check"
 _RENDER_SEMAPHORES: dict[int, threading.BoundedSemaphore] = {}
 _RENDER_SEMAPHORES_LOCK = threading.Lock()
 
@@ -125,6 +131,98 @@ class PbrRenderPipeline:
         except CompileError as exc:
             raise PbrRenderPipelineError(exc.code, str(exc)) from exc
 
+        # ---- QUALITY-001: pre-render gate (before expensive rendering) ----
+        from app.domains.rendering.pbr_quality import (
+            QualityGateResult,
+            default_quality_config,
+            quality_config_hash,
+            run_pre_render_gate,
+        )
+
+        quality_config = default_quality_config()
+        quality_cfg_hash = quality_config_hash(quality_config)
+        pre_gate_result = QualityGateResult()
+        run_pre_render_gate(
+            package=compiled.package,
+            config=quality_config,
+            result=pre_gate_result,
+        )
+        if not pre_gate_result.passed:
+            first_fail = next(
+                (c for c in pre_gate_result.checks if c.status == "fail"),
+                None,
+            )
+            error_code = (
+                (first_fail.issue_code or "quality_gate_failed")
+                if first_fail
+                else "quality_gate_failed"
+            )
+            # Create quality_check attempt + report for audit trail
+            pre_attempt = self._create_attempt(
+                scene_id=scene.id,
+                input_hash=compiled.package_content_hash,
+                renderer_config_hash=quality_cfg_hash,
+                runtime_version={
+                    "quality_gate": "quality-gate-v1",
+                    "phase": "pre_render",
+                },
+                attempt_type=QUALITY_CHECK_ATTEMPT_TYPE,
+            )
+            pre_report = pre_gate_result.build_report(
+                config=quality_config,
+                scene_spec_snapshot_id=(
+                    scene.scene_spec_snapshot_id or ""
+                ),
+                scene_spec_content_hash=(
+                    compiled.package.scene_spec_content_hash
+                ),
+                package_content_hash=(
+                    compiled.package_content_hash
+                ),
+                renderer_config_hash=quality_cfg_hash,
+                bundle_manifest_hash="0" * 64,
+                compiler_version=(
+                    compiled.package.compiler_version
+                ),
+            )
+            pre_report_hash = pre_report.content_hash()
+            pre_report_path = (
+                f"pbr-render/{job.tenant_id}/"
+                f"{scene.scene_spec_snapshot_id}/"
+                f"pre-render/"
+                f"quality-report-{pre_report_hash[:16]}.json"
+            )
+            try:
+                self.storage.put_bytes(
+                    pre_report_path,
+                    "application/json",
+                    pre_report.canonical_json().encode("utf-8"),
+                )
+            except Exception as exc:
+                pre_attempt.status = "FAILED"
+                pre_attempt.error_code = "pre_report_write_failed"
+                pre_attempt.finished_at = datetime.now(UTC)
+                self.db_session.commit()
+                raise PbrRenderPipelineError(
+                    "pre_report_write_failed",
+                    f"cannot write pre-render report: {exc}",
+                ) from exc
+            pre_attempt.status = "FAILED"
+            pre_attempt.error_code = error_code
+            pre_attempt.output_manifest_hash = pre_report_hash
+            pre_attempt.finished_at = datetime.now(UTC)
+            self.db_session.commit()
+            log_event(
+                "pbr.quality.pre_render_failed",
+                render_scene_id=scene.id,
+                error_code=error_code,
+                quality_report_hash=pre_report_hash,
+            )
+            raise PbrRenderPipelineError(
+                "pre_render_gate_failed",
+                f"pre-render gate FAIL: {error_code}",
+            )
+
         capability = self.renderer.preflight()
         renderer_config_hash = _renderer_config_hash(
             renderer=self.renderer,
@@ -137,7 +235,17 @@ class PbrRenderPipeline:
             renderer_config_hash=renderer_config_hash,
         )
         if existing is not None:
-            return existing
+            # Verify quality was checked with current config before reusing
+            quality_ok = self._find_success_quality_attempt(
+                scene_id=scene.id,
+                bundle_manifest_hash=(
+                    existing.provenance_manifest_json or {}
+                ).get("manifest_hash", ""),
+                quality_config_hash=quality_cfg_hash,
+            )
+            if quality_ok is not None:
+                return existing
+            # Quality config changed: fall through to re-render + re-check
 
         attempt = self._create_attempt(
             scene_id=scene.id,
@@ -158,7 +266,7 @@ class PbrRenderPipeline:
             self.storage.put_bytes(
                 package_path,
                 "application/json",
-                compiled.package_canonical_json.encode("utf-8"),
+                compiled.stamped_package_json.encode("utf-8"),
             )
             artifact = self._get_render_artifact(
                 tenant_id=job.tenant_id,
@@ -179,7 +287,7 @@ class PbrRenderPipeline:
                     glb_byte_size=len(compiled.glb_bytes),
                     glb_content_type="model/gltf-binary",
                     manifest_object_path=package_path,
-                    manifest_canonical_json=compiled.package_canonical_json,
+                    manifest_canonical_json=compiled.stamped_package_json,
                     manifest_content_hash=compiled.package_content_hash,
                 )
                 self.db_session.add(artifact)
@@ -235,14 +343,36 @@ class PbrRenderPipeline:
 
         manifest_hash = bundle_manifest_content_hash(bundle.manifest)
         manifest_json = bundle_manifest_canonical_json(bundle.manifest)
+
+        # ---- QUALITY-001: deterministic quality gate ----
+        (
+            quality_attempt,
+            quality_report,
+            quality_report_hash,
+            quality_report_path,
+        ) = self._run_quality_gate(
+            scene=scene,
+            compiled=compiled,
+            bundle=bundle,
+            manifest_hash=manifest_hash,
+            renderer_config_hash=renderer_config_hash,
+            pbr_attempt=attempt,
+            pbr_started=started,
+            pre_gate_result=pre_gate_result,
+        )
+
         try:
             for name, blob in bundle.files.items():
                 output = bundle.manifest.output_files[name]
-                self.storage.put_bytes(output.object_path, output.content_type, blob)
+                self.storage.put_bytes(
+                    output.object_path, output.content_type, blob
+                )
             manifest_object_path = (
-                f"pbr-render/{job.tenant_id}/{scene.scene_spec_snapshot_id}/"
+                f"pbr-render/{job.tenant_id}/"
+                f"{scene.scene_spec_snapshot_id}/"
                 f"{bundle.manifest.renderer_config_hash}/"
-                f"{compiled.package_content_hash}/{manifest_hash}/manifest.json"
+                f"{compiled.package_content_hash}/"
+                f"{manifest_hash}/manifest.json"
             )
             self.storage.put_bytes(
                 manifest_object_path,
@@ -251,10 +381,20 @@ class PbrRenderPipeline:
             )
         except StorageBackendError as exc:
             self._fail_attempt(attempt, "storage_write_failed", started)
-            raise PbrRenderPipelineError("storage_write_failed", str(exc)) from exc
+            self._fail_quality_attempt(
+                quality_attempt, "storage_write_failed", started
+            )
+            raise PbrRenderPipelineError(
+                "storage_write_failed", str(exc)
+            ) from exc
         except Exception as exc:
             self._fail_attempt(attempt, "storage_write_failed", started)
-            raise PbrRenderPipelineError("storage_write_failed", str(exc)) from exc
+            self._fail_quality_attempt(
+                quality_attempt, "storage_write_failed", started
+            )
+            raise PbrRenderPipelineError(
+                "storage_write_failed", str(exc)
+            ) from exc
 
         pbr = bundle.manifest.output_files["pbr_base.png"]
         try:
@@ -263,13 +403,21 @@ class PbrRenderPipeline:
                 expires_seconds=self.settings.storage_url_expire_seconds,
             )
         except Exception as exc:
-            self._fail_attempt(attempt, "storage_signed_url_failed", started)
-            raise PbrRenderPipelineError("storage_signed_url_failed", str(exc)) from exc
+            self._fail_attempt(
+                attempt, "storage_signed_url_failed", started
+            )
+            self._fail_quality_attempt(
+                quality_attempt, "storage_signed_url_failed", started
+            )
+            raise PbrRenderPipelineError(
+                "storage_signed_url_failed", str(exc)
+            ) from exc
         try:
             self.db_session.refresh(scene)
             self._assert_fencing(scene, claim_token)
         except PbrRenderPipelineError as exc:
             self._fail_attempt(attempt, exc.code, started)
+            self._fail_quality_attempt(quality_attempt, exc.code, started)
             raise
         asset = db_models.RenderAsset(
             id=str(uuid4()),
@@ -289,6 +437,10 @@ class PbrRenderPipeline:
                 "manifest_hash": manifest_hash,
                 "package_content_hash": compiled.package_content_hash,
                 "renderer_config_hash": bundle.manifest.renderer_config_hash,
+                "quality_report_hash": quality_report_hash,
+                "quality_report_object_path": quality_report_path,
+                "quality_config_version": "quality-gate-config-v1",
+                "quality_report_schema_version": 1,
             },
         )
         self.db_session.add(asset)
@@ -297,6 +449,12 @@ class PbrRenderPipeline:
         attempt.output_manifest_hash = manifest_hash
         attempt.duration_ms = int((perf_counter() - started) * 1000)
         attempt.finished_at = datetime.now(UTC)
+        # Complete quality_check attempt
+        quality_attempt.status = "SUCCEEDED"
+        quality_attempt.asset_id = asset.id
+        quality_attempt.output_manifest_hash = quality_report_hash
+        quality_attempt.duration_ms = int((perf_counter() - started) * 1000)
+        quality_attempt.finished_at = datetime.now(UTC)
         try:
             self.db_session.commit()
         except IntegrityError:
@@ -312,9 +470,240 @@ class PbrRenderPipeline:
                     asset_id=existing.id,
                     started=started,
                 )
+                # Quality passed; associate with existing asset
+                if quality_attempt.status == "RUNNING":
+                    quality_attempt.status = "SUCCEEDED"
+                    quality_attempt.asset_id = existing.id
+                    quality_attempt.output_manifest_hash = (
+                        quality_report_hash
+                    )
+                    quality_attempt.duration_ms = int(
+                        (perf_counter() - started) * 1000
+                    )
+                    quality_attempt.finished_at = datetime.now(UTC)
+                    self.db_session.commit()
                 return existing
+            self._fail_quality_attempt(
+                quality_attempt, "asset_conflict", started
+            )
             raise
         return asset
+
+    def _run_quality_gate(
+        self,
+        *,
+        scene: db_models.RenderScene,
+        compiled: RenderCompileResult,
+        bundle: Any,
+        manifest_hash: str,
+        renderer_config_hash: str,
+        pbr_attempt: db_models.RenderAttempt,
+        pbr_started: float,
+        pre_gate_result: Any = None,
+    ) -> tuple[db_models.RenderAttempt, Any, str, str]:
+        """Run post-render quality gate and produce canonical report.
+
+        Returns (quality_attempt, report, report_hash, report_path).
+        Pre-gate results are merged into the report for audit completeness.
+        """
+        from app.domains.rendering.pbr_quality import (
+            QualityGateResult,
+            default_quality_config,
+            quality_config_hash,
+            run_post_render_gate,
+        )
+
+        config = default_quality_config()
+        config_hash = quality_config_hash(config)
+
+        # Idempotency: reuse existing successful quality check
+        existing_quality = self._find_success_quality_attempt(
+            scene_id=scene.id,
+            bundle_manifest_hash=manifest_hash,
+            quality_config_hash=config_hash,
+        )
+        if existing_quality is not None:
+            report_hash = (
+                existing_quality.output_manifest_hash or ""
+            )
+            log_event(
+                "pbr.quality.reused",
+                render_scene_id=scene.id,
+                quality_attempt_id=existing_quality.id,
+                quality_report_hash=report_hash,
+            )
+            return existing_quality, None, report_hash, ""
+
+        # Write-ahead quality_check attempt
+        quality_attempt = self._create_attempt(
+            scene_id=scene.id,
+            input_hash=manifest_hash,
+            renderer_config_hash=config_hash,
+            runtime_version={
+                "quality_gate": "quality-gate-v1",
+                "quality_config_hash": config_hash,
+                "compiler_version": compiled.package.compiler_version,
+                "quality_expectation_version": (
+                    compiled.package.expected
+                    .quality_expectation_version
+                ),
+            },
+            attempt_type=QUALITY_CHECK_ATTEMPT_TYPE,
+        )
+
+        try:
+            # Merge pre-gate checks, then run post-render gate
+            gate_result = QualityGateResult()
+            if pre_gate_result is not None:
+                gate_result.checks.extend(pre_gate_result.checks)
+            run_post_render_gate(
+                package=compiled.package,
+                bundle=bundle,
+                config=config,
+                result=gate_result,
+            )
+
+            report = gate_result.build_report(
+                config=config,
+                scene_spec_snapshot_id=(
+                    scene.scene_spec_snapshot_id or ""
+                ),
+                scene_spec_content_hash=(
+                    compiled.package.scene_spec_content_hash
+                ),
+                package_content_hash=(
+                    compiled.package_content_hash
+                ),
+                renderer_config_hash=renderer_config_hash,
+                bundle_manifest_hash=manifest_hash,
+                compiler_version=(
+                    compiled.package.compiler_version
+                ),
+                quality_expectation_version=(
+                    compiled.package.expected
+                    .quality_expectation_version
+                ),
+            )
+            report_hash = report.content_hash()
+            report_json = report.canonical_json()
+        except Exception as exc:
+            self._fail_both_attempts(
+                quality_attempt,
+                pbr_attempt,
+                "quality_gate_error",
+                pbr_started,
+            )
+            raise PbrRenderPipelineError(
+                "quality_gate_error",
+                f"quality gate unexpected error: {exc}",
+            ) from exc
+
+        # Write report (hard failure on storage error)
+        report_object_path = (
+            f"pbr-render/{scene.render_job.tenant_id}/"
+            f"{scene.scene_spec_snapshot_id}/"
+            f"{renderer_config_hash}/"
+            f"{compiled.package_content_hash}/"
+            f"{manifest_hash}/"
+            f"quality-report-{report_hash[:16]}.json"
+        )
+        try:
+            self.storage.put_bytes(
+                report_object_path,
+                "application/json",
+                report_json.encode("utf-8"),
+            )
+        except Exception as exc:
+            self._fail_both_attempts(
+                quality_attempt,
+                pbr_attempt,
+                "quality_report_write_failed",
+                pbr_started,
+            )
+            raise PbrRenderPipelineError(
+                "quality_report_write_failed",
+                f"cannot write quality report: {exc}",
+            ) from exc
+
+        if not gate_result.passed:
+            # Quality FAIL: no candidate asset, no bundle upload
+            first_fail = next(
+                (c for c in gate_result.checks if c.status == "fail"),
+                None,
+            )
+            error_code = (
+                (first_fail.issue_code or "quality_gate_failed")
+                if first_fail
+                else "quality_gate_failed"
+            )
+            quality_attempt.status = "FAILED"
+            quality_attempt.error_code = error_code
+            quality_attempt.output_manifest_hash = report_hash
+            quality_attempt.duration_ms = int((perf_counter() - pbr_started) * 1000)
+            quality_attempt.finished_at = datetime.now(UTC)
+            # Mark pbr_render attempt as quality-rejected
+            pbr_attempt.status = "FAILED"
+            pbr_attempt.error_code = f"quality_rejected:{error_code}"
+            pbr_attempt.duration_ms = int((perf_counter() - pbr_started) * 1000)
+            pbr_attempt.finished_at = datetime.now(UTC)
+            self.db_session.commit()
+            log_event(
+                "pbr.quality.failed",
+                render_scene_id=scene.id,
+                quality_report_hash=report_hash,
+                error_code=error_code,
+                hard_fail_count=gate_result.hard_fail_count,
+            )
+            raise PbrRenderPipelineError(
+                "quality_gate_failed",
+                f"quality gate FAIL: {error_code} ({gate_result.hard_fail_count} hard fails)",
+            )
+
+        log_event(
+            "pbr.quality.passed",
+            render_scene_id=scene.id,
+            quality_report_hash=report_hash,
+        )
+        return (
+            quality_attempt,
+            report,
+            report_hash,
+            report_object_path,
+        )
+
+    def _fail_both_attempts(
+        self,
+        quality_attempt: db_models.RenderAttempt,
+        pbr_attempt: db_models.RenderAttempt,
+        error_code: str,
+        started: float,
+    ) -> None:
+        """Terminate both quality_check and pbr_render attempts."""
+        now = datetime.now(UTC)
+        duration = int((perf_counter() - started) * 1000)
+        if quality_attempt.status == "RUNNING":
+            quality_attempt.status = "FAILED"
+            quality_attempt.error_code = error_code
+            quality_attempt.duration_ms = duration
+            quality_attempt.finished_at = now
+        pbr_attempt.status = "FAILED"
+        pbr_attempt.error_code = error_code
+        pbr_attempt.duration_ms = duration
+        pbr_attempt.finished_at = now
+        self.db_session.commit()
+
+    def _find_success_quality_attempt(
+        self, *, scene_id: str, bundle_manifest_hash: str, quality_config_hash: str
+    ) -> db_models.RenderAttempt | None:
+        return self.db_session.scalar(
+            select(db_models.RenderAttempt).where(
+                db_models.RenderAttempt.render_scene_id == scene_id,
+                db_models.RenderAttempt.attempt_type == QUALITY_CHECK_ATTEMPT_TYPE,
+                db_models.RenderAttempt.input_hash == bundle_manifest_hash,
+                db_models.RenderAttempt.renderer_config_hash == quality_config_hash,
+                db_models.RenderAttempt.status == "SUCCEEDED",
+            )
+        )
 
     def _find_success_asset(
         self, *, scene_id: str, input_hash: str, renderer_config_hash: str
@@ -352,13 +741,14 @@ class PbrRenderPipeline:
         input_hash: str,
         renderer_config_hash: str,
         runtime_version: dict,
+        attempt_type: str = PBR_ATTEMPT_TYPE,
     ) -> db_models.RenderAttempt:
         for _ in range(3):
             attempt_no = (
                 self.db_session.scalar(
                     select(func.max(db_models.RenderAttempt.attempt_no)).where(
                         db_models.RenderAttempt.render_scene_id == scene_id,
-                        db_models.RenderAttempt.attempt_type == PBR_ATTEMPT_TYPE,
+                        db_models.RenderAttempt.attempt_type == attempt_type,
                     )
                 )
                 or 0
@@ -366,7 +756,7 @@ class PbrRenderPipeline:
             attempt = db_models.RenderAttempt(
                 id=str(uuid4()),
                 render_scene_id=scene_id,
-                attempt_type=PBR_ATTEMPT_TYPE,
+                attempt_type=attempt_type,
                 attempt_no=attempt_no,
                 status="RUNNING",
                 started_at=datetime.now(UTC),
@@ -392,6 +782,23 @@ class PbrRenderPipeline:
         attempt.error_code = error_code
         attempt.duration_ms = int((perf_counter() - started) * 1000)
         attempt.finished_at = datetime.now(UTC)
+        self.db_session.commit()
+
+    def _fail_quality_attempt(
+        self,
+        quality_attempt: db_models.RenderAttempt,
+        error_code: str,
+        started: float,
+    ) -> None:
+        """Terminate a quality_check attempt that would otherwise stay RUNNING."""
+        if quality_attempt.status not in ("RUNNING",):
+            return
+        quality_attempt.status = "FAILED"
+        quality_attempt.error_code = f"downstream:{error_code}"
+        quality_attempt.duration_ms = int(
+            (perf_counter() - started) * 1000
+        )
+        quality_attempt.finished_at = datetime.now(UTC)
         self.db_session.commit()
 
     def _assert_fencing(
@@ -475,14 +882,42 @@ class PbrRenderPipeline:
             if len(blob) != ref.byte_size:
                 raise PbrRenderPipelineError(
                     "input_byte_size_mismatch",
-                    f"{ref.object_path} expected {ref.byte_size}, got {len(blob)}",
+                    f"{ref.object_path} expected {ref.byte_size},"
+                    f" got {len(blob)}",
                 )
-            digest = sha256_hex(blob)
-            if digest != ref.sha256:
-                raise PbrRenderPipelineError(
-                    "input_hash_mismatch",
-                    f"{ref.object_path} expected {ref.sha256}, got {digest}",
+            if ref.kind == "manifest":
+                # Manifest is stored as stamped JSON; verify by
+                # re-computing the logical package hash (preimage).
+                from app.domains.scene_compiler.compiler import (
+                    package_content_hash as _pkg_hash,
                 )
+                from app.integrations.scene_renderer.base import (
+                    RenderScenePackageV1 as _PkgV1,
+                )
+
+                try:
+                    reloaded = _PkgV1.model_validate_json(blob)
+                except Exception as exc:
+                    raise PbrRenderPipelineError(
+                        "input_manifest_invalid",
+                        f"{ref.object_path} not valid package V2: {exc}",
+                    ) from exc
+                logical = _pkg_hash(reloaded)
+                if logical != ref.sha256:
+                    raise PbrRenderPipelineError(
+                        "input_hash_mismatch",
+                        f"{ref.object_path} logical hash {logical}"
+                        f" != expected {ref.sha256}",
+                    )
+                digest = logical
+            else:
+                digest = sha256_hex(blob)
+                if digest != ref.sha256:
+                    raise PbrRenderPipelineError(
+                        "input_hash_mismatch",
+                        f"{ref.object_path} expected {ref.sha256},"
+                        f" got {digest}",
+                    )
             suffix = Path(ref.object_path).suffix or ".bin"
             local_path = staging_dir / digest[:2] / f"{digest}{suffix}"
             local_path.parent.mkdir(parents=True, exist_ok=True)

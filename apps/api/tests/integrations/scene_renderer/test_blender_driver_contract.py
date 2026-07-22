@@ -78,3 +78,24 @@ def test_structure_object_names_map_to_package_semantic_ids() -> None:
         "room-living:wall-0"
     )
     assert blender_driver._semantic_for_object_name("structure:pillar-1") == "pillar-1"
+
+
+def test_blender_camera_frame_is_reordered_for_screen_rasterization() -> None:
+    # Blender Camera.view_frame(): top-right, bottom-right, bottom-left, top-left.
+    frame = ("top-right", "bottom-right", "bottom-left", "top-left")
+
+    assert blender_driver._ordered_camera_frame(frame) == (
+        "bottom-left",
+        "bottom-right",
+        "top-right",
+        "top-left",
+    )
+
+
+def test_package_tone_mapping_and_light_temperature_are_deterministic() -> None:
+    assert blender_driver._view_transform_for_tone_mapping("aces") == "AgX"
+    assert blender_driver._view_transform_for_tone_mapping("filmic") == "Filmic"
+    red, green, blue = blender_driver._kelvin_to_rgb(4000.0)
+    assert red == 1.0
+    assert 0.75 < green < 0.85
+    assert 0.60 < blue < 0.70

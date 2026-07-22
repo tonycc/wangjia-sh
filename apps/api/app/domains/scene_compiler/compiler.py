@@ -35,6 +35,7 @@ from app.domains.scene_compiler.schemas import (
 )
 from app.domains.scenes.schemas import SceneSpecV1
 from app.integrations.scene_renderer.base import (
+    QUALITY_EXPECTATION_VERSION,
     RenderCameraV1,
     RenderExpectedV1,
     RenderFileRefV1,
@@ -72,8 +73,129 @@ class RenderCompileResult:
     glb_bytes: bytes
     glb_content_hash: str
     package: RenderScenePackageV1
-    package_canonical_json: str
+    package_canonical_json: str  # hash preimage (null hash fields)
     package_content_hash: str
+
+    @property
+    def stamped_package_json(self) -> str:
+        """Full deserializable package JSON with hash values filled in.
+
+        Unlike ``package_canonical_json`` (which nulls hash fields to
+        form the hash preimage), this JSON roundtrips through
+        ``RenderScenePackageV1.model_validate_json()``.
+        ``manifest_object.byte_size`` equals ``len(stamped_package_json.encode())``.
+        """
+        return _stamped_json_bytes(self.package).decode("utf-8")
+
+
+def _render_lighting(spec: SceneSpecV1) -> RenderLightingV1:
+    """Freeze the StyleKit lighting intent into renderer-ready package values."""
+    target = next(room for room in spec.structure.rooms if room.is_target)
+    xs_m = [float(point.x) * 0.001 for point in target.polygon]
+    zs_m = [float(point.y) * 0.001 for point in target.polygon]
+    center_x = 0.5 * (min(xs_m) + max(xs_m))
+    center_z = 0.5 * (min(zs_m) + max(zs_m))
+    polygon_m = list(zip(xs_m, zs_m, strict=True))
+    if not _point_in_polygon_strict(center_x, center_z, polygon_m):
+        floor = build_floor_mesh(target)
+        interior_candidates = _floor_mesh_sample_candidates_m(floor)
+        center_x, _center_y, center_z = min(
+            interior_candidates,
+            key=lambda point: (
+                (point[0] - center_x) ** 2 + (point[2] - center_z) ** 2,
+                point,
+            ),
+        )
+    ceiling_y = float(spec.structure.ceiling_height_mm.value) * 0.001
+
+    style_kit = spec.design.style_kit or {}
+    rig = style_kit.get("lighting_rig") or {}
+
+    def number(name: str, default: float) -> float:
+        value = rig.get(name, default)
+        if isinstance(value, bool):
+            return default
+        try:
+            parsed = float(value)
+        except (TypeError, ValueError):
+            return default
+        return parsed if math.isfinite(parsed) else default
+
+    intensity = min(2.0, max(0.0, number("intensity", 1.0)))
+    exposure = number("exposure", 1.0)
+    color_temperature_k = min(
+        10000.0,
+        max(1000.0, number("color_temperature_k", 4000.0)),
+    )
+    placement = str(rig.get("placement") or "ceiling_center")
+    source_type = str(rig.get("primary_type") or "ambient")
+    camera_target = spec.presentation.camera.target_mm
+
+    return RenderLightingV1(
+        rig_id="stylekit-light-v2",
+        exposure=exposure,
+        color_space=str(rig.get("color_space") or "srgb"),
+        tone_mapping=str(rig.get("tone_mapping") or "aces"),
+        environment={
+            "color": [0.50, 0.52, 0.54],
+            "strength": 0.36 * intensity,
+        },
+        lights=[
+            {
+                "id": "key",
+                "type": "point",
+                "source_type": source_type,
+                "energy_w": 180.0 * intensity,
+                "color_temperature_k": color_temperature_k,
+                "placement": placement,
+                "position_world": {
+                    "x": center_x,
+                    "y": max(0.0, ceiling_y - 0.08),
+                    "z": center_z,
+                },
+                "radius_m": 0.65,
+                "cast_shadow": False,
+            },
+            {
+                "id": "fill",
+                "type": "point",
+                "energy_w": 90.0 * intensity,
+                "color_temperature_k": color_temperature_k,
+                "placement": "camera_target_fill",
+                "position_world": {
+                    "x": float(camera_target.x) * 0.001,
+                    "y": ceiling_y * 0.82,
+                    "z": float(camera_target.z) * 0.001,
+                },
+                "radius_m": 0.25,
+                "cast_shadow": False,
+            },
+        ],
+    )
+
+
+def _point_in_polygon_strict(
+    x: float,
+    z: float,
+    polygon: list[tuple[float, float]],
+) -> bool:
+    """Return true only for points strictly inside a simple room polygon."""
+    inside = False
+    for index, (x0, z0) in enumerate(polygon):
+        x1, z1 = polygon[(index + 1) % len(polygon)]
+        cross = (x - x0) * (z1 - z0) - (z - z0) * (x1 - x0)
+        on_segment = (
+            abs(cross) <= 1e-12
+            and min(x0, x1) - 1e-12 <= x <= max(x0, x1) + 1e-12
+            and min(z0, z1) - 1e-12 <= z <= max(z0, z1) + 1e-12
+        )
+        if on_segment:
+            return False
+        if (z0 > z) != (z1 > z):
+            boundary_x = x0 + (z - z0) * (x1 - x0) / (z1 - z0)
+            if x < boundary_x:
+                inside = not inside
+    return inside
 
 
 def compile_preview_scene(
@@ -347,6 +469,142 @@ def compile_render_scene_package(
         )
 
     camera = spec.presentation.camera
+    render_camera = RenderCameraV1(
+        eye=Vec3V1(
+            x=camera.eye_mm.x * 0.001,
+            y=camera.eye_mm.y * 0.001,
+            z=camera.eye_mm.z * 0.001,
+        ),
+        target=Vec3V1(
+            x=camera.target_mm.x * 0.001,
+            y=camera.target_mm.y * 0.001,
+            z=camera.target_mm.z * 0.001,
+        ),
+        up=Vec3V1(x=camera.up.x, y=camera.up.y, z=camera.up.z),
+        horizontal_fov_deg=float(camera.fov_horizontal_deg.value),
+        near_m=float(camera.near_mm.value) * 0.001,
+        far_m=float(camera.far_mm.value) * 0.001,
+        width_px=spec.presentation.output_size.width,
+        height_px=spec.presentation.output_size.height,
+    )
+
+    semantic_id_to_code = {
+        semantic_id: index + 1
+        for index, semantic_id in enumerate(
+            sorted([*structure_semantic_ids, *expected_semantic_ids])
+        )
+    }
+    instance_id_to_code = {
+        instance_id: index + 1
+        for index, instance_id in enumerate(
+            sorted([*structure_instance_ids, *expected_instance_ids])
+        )
+    }
+
+    # Generate deterministic quality expectations (QUALITY-001)
+    wall_height = float(spec.structure.wall_height_mm.value)
+    _, opening_proxies, _ = build_wall_solids_and_openings(
+        walls=list(spec.structure.walls),
+        openings=list(spec.structure.openings),
+        wall_height_mm=wall_height,
+    )
+    node_dicts = [
+        {
+            "semantic_id": node.semantic_id,
+            "kind": node.kind,
+            "glb_node_name": node.glb_node_name,
+            "world_x_mm": node.world_x_mm,
+            "world_y_mm": node.world_y_mm,
+            "world_z_mm": node.world_z_mm,
+            "width_mm": node.width_mm,
+            "depth_mm": node.depth_mm,
+            "height_mm": node.height_mm,
+            "orientation_deg": node.orientation_deg,
+        }
+        for node in preview.manifest.nodes
+    ]
+    target_room = next(
+        room for room in spec.structure.rooms if room.id == preview.manifest.target_room_id
+    )
+    floor_mesh = build_floor_mesh(target_room)
+    floor_sample_candidates_m = _floor_mesh_sample_candidates_m(floor_mesh)
+    ceiling_height_m = float(spec.structure.ceiling_height_mm.value) * 0.001
+    for node in node_dicts:
+        if node["kind"] == "floor":
+            node["sample_candidates_m"] = floor_sample_candidates_m
+        elif node["kind"] == "ceiling":
+            node["sample_candidates_m"] = [
+                (x, ceiling_height_m, z)
+                for x, _y, z in floor_sample_candidates_m
+            ]
+    opening_dicts = [
+        {
+            "opening_id": op.opening_id,
+            "host_wall_id": op.host_wall_id,
+            "center_x_mm": op.center_x_mm,
+            "center_z_mm": op.center_z_mm,
+            "width_mm": op.width_mm,
+            "height_mm": op.height_mm,
+            "bottom_mm": op.bottom_mm,
+            "yaw_deg": op.yaw_deg,
+        }
+        for op in opening_proxies
+    ]
+    instance_dicts = [
+        {
+            "instance_id": inst.instance_id,
+            "kind": inst.kind,
+            "required": inst.required,
+            "canonical_to_world_matrix": inst.canonical_to_world_matrix,
+            "canonical_bounds_min_m": (
+                {
+                    "x": inst.canonical_bounds_min_m.x,
+                    "y": inst.canonical_bounds_min_m.y,
+                    "z": inst.canonical_bounds_min_m.z,
+                }
+                if inst.canonical_bounds_min_m
+                else None
+            ),
+            "canonical_bounds_max_m": (
+                {
+                    "x": inst.canonical_bounds_max_m.x,
+                    "y": inst.canonical_bounds_max_m.y,
+                    "z": inst.canonical_bounds_max_m.z,
+                }
+                if inst.canonical_bounds_max_m
+                else None
+            ),
+        }
+        for inst in instances
+    ]
+
+    from app.domains.scene_compiler.quality_expectations import (
+        compute_visible_instance_min_pixels,
+        generate_opening_projections,
+        generate_sample_points,
+    )
+
+    sample_points = generate_sample_points(
+        camera=render_camera,
+        nodes=node_dicts,
+        semantic_id_to_code=semantic_id_to_code,
+        instance_id_to_code=instance_id_to_code,
+        furniture_instances=instance_dicts,
+    )
+    opening_projections = generate_opening_projections(
+        camera=render_camera,
+        openings=opening_dicts,
+        semantic_id_to_code=semantic_id_to_code,
+    )
+    visible_instance_min_pixels = compute_visible_instance_min_pixels(
+        camera=render_camera,
+        instances=instance_dicts,
+    )
+    # Furniture relations: SceneSpec does not export solver constraint
+    # graph. Deriving from positions is circular. Left empty; see plan
+    # §6 "不包含" (2026-07-22 user-confirmed scope exclusion).
+    furniture_relations: list = []
+
     package = RenderScenePackageV1(
         tenant_id=tenant_id,
         render_job_id=render_job_id,
@@ -373,30 +631,8 @@ def compile_render_scene_package(
             content_type="application/json",
             kind="manifest",
         ),
-        camera=RenderCameraV1(
-            eye=Vec3V1(
-                x=camera.eye_mm.x * 0.001,
-                y=camera.eye_mm.y * 0.001,
-                z=camera.eye_mm.z * 0.001,
-            ),
-            target=Vec3V1(
-                x=camera.target_mm.x * 0.001,
-                y=camera.target_mm.y * 0.001,
-                z=camera.target_mm.z * 0.001,
-            ),
-            up=Vec3V1(x=camera.up.x, y=camera.up.y, z=camera.up.z),
-            horizontal_fov_deg=float(camera.fov_horizontal_deg.value),
-            near_m=float(camera.near_mm.value) * 0.001,
-            far_m=float(camera.far_mm.value) * 0.001,
-            width_px=spec.presentation.output_size.width,
-            height_px=spec.presentation.output_size.height,
-        ),
-        lighting=RenderLightingV1(
-            rig_id="stylekit-default",
-            exposure=1.0,
-            color_space="srgb",
-            tone_mapping="filmic",
-        ),
+        camera=render_camera,
+        lighting=_render_lighting(spec),
         material_slots=material_slots,
         assets=assets,
         instances=instances,
@@ -408,19 +644,14 @@ def compile_render_scene_package(
                 [*structure_instance_ids, *expected_instance_ids]
             ),
             required_furniture_instance_ids=expected_instance_ids,
+            furniture_relations=furniture_relations,
+            sample_points=sample_points,
+            opening_projections=opening_projections,
+            visible_instance_min_pixels=visible_instance_min_pixels,
+            quality_expectation_version=QUALITY_EXPECTATION_VERSION,
         ),
-        semantic_id_to_code={
-            semantic_id: index + 1
-            for index, semantic_id in enumerate(
-                sorted([*structure_semantic_ids, *expected_semantic_ids])
-            )
-        },
-        instance_id_to_code={
-            instance_id: index + 1
-            for index, instance_id in enumerate(
-                sorted([*structure_instance_ids, *expected_instance_ids])
-            )
-        },
+        semantic_id_to_code=semantic_id_to_code,
+        instance_id_to_code=instance_id_to_code,
         protect_mask_rule_version="protect-v1",
         package_tool_version="render-package-v1",
     )
@@ -442,13 +673,29 @@ def package_content_hash(package: RenderScenePackageV1) -> str:
     return render_package_content_hash(package)
 
 
-def _stamp_render_package(package: RenderScenePackageV1) -> RenderScenePackageV1:
+def _stamped_json_bytes(package: RenderScenePackageV1) -> bytes:
+    """Serialize package with hash values filled (deserializable)."""
+    from app.integrations.scene_renderer.canonical import (
+        canonical_json_bytes,
+    )
+
+    return canonical_json_bytes(
+        package.model_dump(mode="python")
+    )
+
+
+def _stamp_render_package(
+    package: RenderScenePackageV1,
+) -> RenderScenePackageV1:
     package_hash = package_content_hash(package)
     last_size = -1
     stamped = package
     for _ in range(4):
         manifest_object = stamped.manifest_object.model_copy(
-            update={"sha256": package_hash, "byte_size": max(last_size, 0)}
+            update={
+                "sha256": package_hash,
+                "byte_size": max(last_size, 0),
+            }
         )
         stamped = stamped.model_copy(
             update={
@@ -456,7 +703,8 @@ def _stamp_render_package(package: RenderScenePackageV1) -> RenderScenePackageV1
                 "package_content_hash": package_hash,
             }
         )
-        size = len(package_canonical_json(stamped).encode("utf-8"))
+        # byte_size = stamped JSON size (deserializable form)
+        size = len(_stamped_json_bytes(stamped))
         if size == last_size:
             return stamped
         last_size = size
@@ -596,24 +844,51 @@ def _canonical_bounds(
     return min_v, max_v
 
 
+def _floor_mesh_sample_candidates_m(floor) -> list[tuple[float, float, float]]:
+    """Return deterministic points strictly inside the floor triangles.
+
+    Floor and ceiling GLB nodes use a room-local origin and do not carry a
+    bounding-box center.  Sampling that origin can land on a perimeter wall.
+    Triangle centroids are guaranteed to lie on the actual triangulated room
+    surface, including concave/L-shaped rooms.
+    """
+    candidates: list[tuple[float, float, float]] = []
+    for index in range(0, len(floor.indices), 3):
+        triangle = floor.indices[index : index + 3]
+        if len(triangle) != 3:
+            continue
+        vertices = [floor.vertices_mm[vertex_index] for vertex_index in triangle]
+        candidates.append(
+            tuple(sum(vertex[axis] for vertex in vertices) / 3000.0 for axis in range(3))
+        )
+    return candidates
+
+
 def _canonical_to_world_matrix(item) -> tuple[float, ...]:
+    """Build canonical→world transform.
+
+    SceneSpec contract: orientation_deg 0° = +X, counterclockwise.
+    Canonical forward is +Z; we need R(π/2 − θ) so that
+    +Z maps to (cosθ, 0, sinθ).
+    """
     yaw = math.radians(float(item.orientation_deg))
     c = math.cos(yaw)
     s = math.sin(yaw)
     tx = float(item.world_x_mm) * 0.001
     tz = float(item.world_z_mm) * 0.001
+    # R(π/2 − θ): maps canonical +Z → world (cosθ, 0, sinθ)
     return (
-        c,
-        0.0,
         s,
+        0.0,
+        c,
         tx,
         0.0,
         1.0,
         0.0,
         0.0,
-        -s,
+        -c,
         0.0,
-        c,
+        s,
         tz,
         0.0,
         0.0,
@@ -623,11 +898,14 @@ def _canonical_to_world_matrix(item) -> tuple[float, ...]:
 
 
 def _forward_world(yaw_deg: float) -> tuple[float, float, float]:
+    """SceneSpec contract: 0° = +X, counterclockwise → (cosθ, 0, sinθ)."""
     yaw = math.radians(float(yaw_deg))
-    return (math.sin(yaw), 0.0, math.cos(yaw))
+    return (math.cos(yaw), 0.0, math.sin(yaw))
 
 
-def _mat4_mul(a: tuple[float, ...], b: tuple[float, ...]) -> tuple[float, ...]:
+def _mat4_mul(
+    a: tuple[float, ...], b: tuple[float, ...]
+) -> tuple[float, ...]:
     return tuple(
         sum(a[row * 4 + k] * b[k * 4 + col] for k in range(4))
         for row in range(4)

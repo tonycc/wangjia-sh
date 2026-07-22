@@ -9412,7 +9412,7 @@
           "compiler_version": {
             "type": "string",
             "title": "Compiler Version",
-            "default": "scene-compiler-v6"
+            "default": "scene-compiler-v7"
           },
           "geometry_rules_version": {
             "type": "string",
