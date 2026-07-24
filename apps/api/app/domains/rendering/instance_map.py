@@ -112,8 +112,10 @@ def render_instance_map(
             ideal_canvas, ideal_zbuffer, item, origin_x, origin_y,
             instance_color(item.slot_id), camera, basis, width, height,
         )
+    ideal_colors = [instance_color(item.slot_id) for item in layout.items]
+    ideal_stats = _color_stats_batch(ideal_canvas, ideal_colors)
     ideal_visible = {
-        item.slot_id: _color_stats(ideal_canvas, instance_color(item.slot_id))[0]
+        item.slot_id: ideal_stats[instance_color(item.slot_id)][0]
         for item in layout.items
     }
 
@@ -130,12 +132,14 @@ def render_instance_map(
             instance_color(item.slot_id), camera, basis, width, height,
         )
 
+    colors = [instance_color(item.slot_id) for item in layout.items]
+    canvas_stats = _color_stats_batch(canvas, colors)
     records: list[InstanceRecord] = []
     color_to_slot: dict[tuple[int, int, int], str] = {}
     for item in layout.items:
         color = instance_color(item.slot_id)
         color_to_slot[color] = item.slot_id
-        visible, bbox = _color_stats(canvas, color)
+        visible, bbox = canvas_stats[color]
         ideal = ideal_visible[item.slot_id]
         occlusion = 1.0 - visible / ideal if ideal > 0 else 1.0
         records.append(
@@ -192,25 +196,57 @@ def _color_stats(
     canvas: RasterCanvas, color: tuple[int, int, int]
 ) -> tuple[int, tuple[int, int, int, int] | None]:
     """该色像素数 + 屏幕 bbox(x1,y1,x2,y2 含端点);无可见像素返回 (0, None)。"""
-    target = bytes(color)
+    return _color_stats_batch(canvas, [color])[color]
+
+
+def _color_stats_batch(
+    canvas: RasterCanvas, colors: list[tuple[int, int, int]]
+) -> dict[tuple[int, int, int], tuple[int, tuple[int, int, int, int] | None]]:
+    """单趟扫描按色分桶:多个目标色只遍历像素一次,返回 color → (count, bbox)。
+
+    与逐色调用 _color_stats 全图扫描语义完全一致,仅把 O(色数 × 像素数)
+    降为 O(像素数)。每行像素右移逐字节与各色 R/G/B 分量比较,命中即
+    累计 count 与 bbox;背景黑无目标色,天然跳过。
+    """
+    unique_colors = list(dict.fromkeys(colors))
+    reds = [c[0] for c in unique_colors]
+    greens = [c[1] for c in unique_colors]
+    blues = [c[2] for c in unique_colors]
+    n_colors = len(unique_colors)
+    counts = [0] * n_colors
+    min_xs = [canvas.width] * n_colors
+    min_ys = [canvas.height] * n_colors
+    max_xs = [-1] * n_colors
+    max_ys = [-1] * n_colors
+
     pixels = canvas.pixels
-    count = 0
-    min_x, min_y = canvas.width, canvas.height
-    max_x, max_y = -1, -1
     for y in range(canvas.height):
-        row = y * canvas.width * 3
-        for x in range(canvas.width):
-            offset = row + x * 3
-            if pixels[offset:offset + 3] == target:
-                count += 1
-                if x < min_x:
-                    min_x = x
-                if x > max_x:
-                    max_x = x
-                if y < min_y:
-                    min_y = y
-                if y > max_y:
-                    max_y = y
-    if count == 0:
-        return 0, None
-    return count, (min_x, min_y, max_x, max_y)
+        row_end = (y + 1) * canvas.width * 3
+        for offset in range(y * canvas.width * 3, row_end, 3):
+            r = pixels[offset]
+            for i in range(n_colors):
+                if (
+                    r == reds[i]
+                    and pixels[offset + 1] == greens[i]
+                    and pixels[offset + 2] == blues[i]
+                ):
+                    counts[i] += 1
+                    x = (offset // 3) % canvas.width
+                    if x < min_xs[i]:
+                        min_xs[i] = x
+                    if x > max_xs[i]:
+                        max_xs[i] = x
+                    if y < min_ys[i]:
+                        min_ys[i] = y
+                    if y > max_ys[i]:
+                        max_ys[i] = y
+                    break  # 实例色唯一,一像素至多命中一色
+
+    return {
+        color: (
+            (0, None)
+            if counts[i] == 0
+            else (counts[i], (min_xs[i], min_ys[i], max_xs[i], max_ys[i]))
+        )
+        for i, color in enumerate(unique_colors)
+    }
