@@ -1,0 +1,126 @@
+"""渲染失败错误码分组模块(阶段 A / Task A1,设计 §11.1)。
+
+现状问题:失败码散落在 structure_validation / pipeline / quality 各处,且 provider 层
+直接把 Python 异常类名(如 ``AiRenderTransientError``)落进 failure_code,消费方(对账、
+运营报表、前端提示)无法按"输入错 / 供应商错 / 资产错 / 质量错"聚合统计。
+
+本模块只做一件事:定义八大分组的稳定新码常量,并提供旧码 → 新码的纯映射函数。
+独立成模块而非塞进 quality.py 或 pipeline.py,是因为它被 structure/pipeline/quality
+三方共同消费,放进任何一方都会形成循环依赖;且纯常量+纯函数,无运行时校验、不读库
+(YAGNI:旧码迁移在 Task A8 统一做,本模块只交付契约)。
+"""
+
+# ---------------------------------------------------------------------------
+# 分组前缀(与 §11.1 命名一致;group_of 返回值即这些常量)
+# ---------------------------------------------------------------------------
+
+PREFIX_INPUT = "input"  # 结构、空间、布局或机位输入错误
+PREFIX_CAPABILITY = "capability"  # 模型与控制信号不兼容
+PREFIX_PROVIDER = "provider"  # 超时、限流、5xx、请求失败或响应缺失
+PREFIX_ASSET = "asset"  # 文件损坏、尺寸、存储或 URL 问题
+PREFIX_QUALITY_TECHNICAL = "quality_technical"  # 空白、纯色、线框、过曝等
+PREFIX_QUALITY_STRUCTURE = "quality_structure"  # 门窗、核心家具、空间类型或机位漂移
+PREFIX_QUALITY_EDIT = "quality_edit"  # 局部修复漂移
+PREFIX_SYSTEM = "system"  # 数据库、租约、对象存储和内部异常
+
+# ---------------------------------------------------------------------------
+# 稳定新码常量(码值 = 分组前缀 + 语义后缀;常量名 = 码值大写)
+# ---------------------------------------------------------------------------
+
+# input_*:结构/空间/布局/机位输入错误
+INPUT_STRUCTURE_EMPTY = "input_structure_empty"  # 构建后无任何有效房间
+INPUT_STRUCTURE_ROOM_MISSING = "input_structure_room_missing"  # 目标房间不存在
+INPUT_STRUCTURE_ROOM_INVALID = "input_structure_room_invalid"  # 目标房间几何无效
+INPUT_CONTROL_MAP_FAILED = "input_control_map_failed"  # 控制图构建失败
+
+# capability_*:模型与控制信号不兼容
+CAPABILITY_CONTROL_ROLE_UNSUPPORTED = "capability_control_role_unsupported"
+CAPABILITY_MULTI_IMAGE_UNSUPPORTED = "capability_multi_image_unsupported"
+
+# provider_*:超时、限流、5xx、请求失败、响应缺失
+PROVIDER_TIMEOUT = "provider_timeout"
+PROVIDER_RATE_LIMITED = "provider_rate_limited"  # 熔断/并发容量耗尽
+PROVIDER_ERROR = "provider_error"  # 其余供应商错误的通用归口
+
+# asset_*:文件损坏、尺寸、存储、URL
+ASSET_EMPTY = "asset_empty"
+ASSET_MISSING = "asset_missing"
+ASSET_URL_MISSING = "asset_url_missing"
+ASSET_URL_UNREACHABLE = "asset_url_unreachable"
+ASSET_DIMENSIONS_INVALID = "asset_dimensions_invalid"
+ASSET_SCENE_ASSET_MISSING = "asset_scene_asset_missing"
+
+# quality_technical_*:空白、纯色、线框、过曝
+QUALITY_TECHNICAL_BLANK = "quality_technical_blank"
+QUALITY_TECHNICAL_WIREFRAME_LEAK = "quality_technical_wireframe_leak"
+QUALITY_TECHNICAL_REJECTED = "quality_technical_rejected"  # 质检未给出具体 issue 的兜底
+
+# system_*:数据库、租约、对象存储、内部异常;也是未知码的统一归口
+SYSTEM_INTERNAL = "system_internal"
+
+# ---------------------------------------------------------------------------
+# 旧码 → 新码映射(旧码仍由 structure_validation/pipeline/quality 产出,
+# Task A8 才迁到新码;此前消费方用 to_grouped_code 归一)
+# ---------------------------------------------------------------------------
+
+LEGACY_TO_GROUPED: dict[str, str] = {
+    # 结构类(structure_validation.py)→ input 组
+    "structure_empty": INPUT_STRUCTURE_EMPTY,
+    "structure_room_missing": INPUT_STRUCTURE_ROOM_MISSING,
+    "structure_room_invalid": INPUT_STRUCTURE_ROOM_INVALID,
+    # pipeline 控制图失败 → input 组
+    "control_map_failed": INPUT_CONTROL_MAP_FAILED,
+    # provider 类:现泄露 Python 异常类名 → provider 组
+    "AiRenderError": PROVIDER_ERROR,
+    "AiRenderTimeoutError": PROVIDER_TIMEOUT,
+    "AiRenderTransientError": PROVIDER_ERROR,
+    "AiRenderRetryExhaustedError": PROVIDER_ERROR,
+    "AiRenderCircuitOpenError": PROVIDER_RATE_LIMITED,
+    "AiRenderCapacityError": PROVIDER_RATE_LIMITED,
+    # 质检类(quality.py)→ asset / quality_technical 组
+    "asset_empty": ASSET_EMPTY,
+    "asset_missing": ASSET_MISSING,
+    "asset_url_missing": ASSET_URL_MISSING,
+    "asset_url_unreachable": ASSET_URL_UNREACHABLE,
+    "asset_dimensions_invalid": ASSET_DIMENSIONS_INVALID,
+    "scene_asset_missing": ASSET_SCENE_ASSET_MISSING,
+    "blank_or_solid_image": QUALITY_TECHNICAL_BLANK,
+    "wireframe_leak": QUALITY_TECHNICAL_WIREFRAME_LEAK,
+    "quality_rejected": QUALITY_TECHNICAL_REJECTED,
+}
+
+# 分组前缀 → 组名。注意 quality_* 三兄弟共享 "quality" 头,判断时需先长后短。
+_GROUP_PREFIXES: tuple[tuple[str, str], ...] = (
+    ("input_", PREFIX_INPUT),
+    ("capability_", PREFIX_CAPABILITY),
+    ("provider_", PREFIX_PROVIDER),
+    ("asset_", PREFIX_ASSET),
+    ("quality_technical_", PREFIX_QUALITY_TECHNICAL),
+    ("quality_structure_", PREFIX_QUALITY_STRUCTURE),
+    ("quality_edit_", PREFIX_QUALITY_EDIT),
+    ("system_", PREFIX_SYSTEM),
+)
+
+
+def to_grouped_code(old_code: str) -> str:
+    """旧码 → 新分组码。
+
+    - 旧码命中映射表:返回对应新码;
+    - 已是新码(带分组前缀):原样返回(幂等,消费方无需先判断新旧);
+    - 未知码:归 ``system_internal``,不静默透传,避免裸异常名再泄露给消费方。
+    """
+    if old_code in LEGACY_TO_GROUPED:
+        return LEGACY_TO_GROUPED[old_code]
+    if any(old_code.startswith(prefix) for prefix, _ in _GROUP_PREFIXES):
+        return old_code
+    return SYSTEM_INTERNAL
+
+
+def group_of(code: str) -> str:
+    """返回码所属分组(取值与 PREFIX_* 常量一致)。旧码先经 to_grouped_code 归一。"""
+    grouped = to_grouped_code(code)
+    for prefix, group in _GROUP_PREFIXES:
+        if grouped.startswith(prefix):
+            return group
+    # to_grouped_code 已把未知码归 system_internal,理论不可达;保底归 system
+    return PREFIX_SYSTEM
