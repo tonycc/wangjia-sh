@@ -1671,7 +1671,7 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 ### 任务 O17: AI 模型配置中心
 
-状态: 进行中
+状态: 未开始
 
 任务级实施计划: AI-001 AI 模型配置中心实施计划
 
@@ -1883,3 +1883,19 @@ uv run alembic revision --autogenerate -m "create core tables"
 - [x] 建立当前非文档改动的可恢复 WIP 检查点。
 - [x] 输出逐文件、逐 hunk 的 `保留 | 改写 | 删除` 清单。
 - [x] 回到仅含设计基线的 AI 实施分支，验证工作区干净且检查点可恢复。
+
+### 任务 AI-RENDER-CLEANUP-001: PBR/Blender/Shadow 代码库清理
+
+状态: 进行中
+
+任务级实施计划: [AI-RENDER-CLEANUP-001 PBR/Blender/Shadow 代码库清理实施计划](2026-07-24-task-ai-render-cleanup-001-pbr-blender-shadow-cleanup-implementation-plan.md)
+
+计划状态: 待用户确认后执行。
+
+目标: 在 AI-RENDER-000 已保存可恢复检查点的前提下，删除 PBR、Blender 和 shadow 的全部运行时入口、配置、当前 schema 与生成契约；保留单一现有 AI 路径，Liblib 与旧 Refiner 的删除等待 AI-RENDER-001 供应商 Spike 通过后执行。
+
+- [ ] 删除 PBR/Blender/shadow 运行时代码、脚本、配置与测试。
+- [ ] 通过 migration 清理当前数据库 schema 中的 PBR/shadow 专属结构，并固定新任务为 AI。
+- [ ] 移除管理端、API、OpenAPI client 和小程序中的 PBR 路由契约。
+- [ ] 重新生成 API client，执行后端、前端、迁移与契约验证。
+- [ ] 更新运行手册、清理报告和任务状态；确认检查点未被合并。

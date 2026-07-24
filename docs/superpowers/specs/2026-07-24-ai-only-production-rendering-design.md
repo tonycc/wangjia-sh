@@ -683,6 +683,14 @@ Q0-Q2 只能证明冻结输入、控制资产和基础图像质量正确，不�
 
 该处置记录属于实施前置条件；完成后应在任务级实施计划中记录实际保留和删除结果。
 
+### 阶段 -1：PBR/Blender/Shadow 代码库清理
+
+在系统未上线且 AI-RENDER-000 已建立可恢复检查点的前提下，可在供应商 Spike 前完成 PBR、Blender 与 shadow 的代码库清理：删除 PBR 路由、Worker、scene renderer、运营开关、部署依赖、影子评测、PBR 专属数据库结构和生成契约，并将新任务固定为单一 AI 路径。
+
+此阶段不删除 Liblib、旧 Refiner 或单图 AI 协议。它们不再接受新功能投入，只作为阶段 0 验证替代供应商前的短期代码基线；阶段 0 得到 GO 结论后，按第 23 节删除。该例外不构成 PBR/AI 双链兼容，PBR、Blender 和 shadow 不得在任何新任务中执行。
+
+退出条件：运行时代码、管理端、API、部署配置和当前数据库 schema 中不存在 PBR、Blender 或 shadow 生产入口；历史检查点、历史文档和已归档 migration 仅作为审计记录保留。
+
 ### 阶段 0：供应商能力 Spike
 
 在扩展生产契约和删除现有模型链前，先验证至少一个国内可部署候选组合。候选可包括官方声明支持多图和 bbox 编辑的 [`wan2.7-image-pro`](https://help.aliyun.com/zh/model-studio/wan-image-edit)，以及支持多图编辑的 [Qwen Image 系列](https://help.aliyun.com/zh/model-studio/qwen-image-edit-guide)，但不得仅凭供应商文档判定通过。
@@ -742,8 +750,7 @@ Spike 至少验证：
 
 ### 阶段 D：AI 唯一在线链切换
 
-- 删除 AI/PBR 路由、PBR 和 shadow Worker 分支；
-- 确认阶段 A 已删除 Blender，清理残留引用和历史部署说明；
+- 验证阶段 -1 已删除 AI/PBR 路由、PBR、Blender 与 shadow 的所有运行时残留；
 - 删除 Liblib 适配器、配置、依赖和测试；
 - 删除旧全图 Refiner、线框清理重绘和单图控制兼容层；
 - 管理端、小程序和 API 只暴露新 AI 链能力；
