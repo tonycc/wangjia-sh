@@ -1,0 +1,210 @@
+"""ControlBundle 契约与构建器测试(阶段 A / Task A4,设计 §7.1/§7.2)。
+
+钉住的契约:
+- 多图同包:whitebox + semantic 两图都在,role 是真实角色而非硬编码 "lineart";
+- delivery 均为 model_input(都发给主模型);
+- content_hash == sha256(png_bytes),bundle_hash 由稳定序列化派生、同输入恒同;
+- 同源性:两图同 camera_xy 推导出的构图(构造性同参)、同尺寸(== size_contract.provider_input);
+- 目标房间不存在 → ControlMapBuildError,携带 error_codes.INPUT_CONTROL_MAP_FAILED。
+
+只依赖纯几何与纯函数,不触数据库/网络/供应商。
+"""
+
+import hashlib
+
+import pytest
+
+from app.domains.rendering.control_bundle import (
+    CONTROL_BUNDLE_SCHEMA_VERSION,
+    ControlBundle,
+    ControlMapAsset,
+    ControlMapBuildError,
+    build_control_bundle,
+)
+from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
+from app.domains.rendering.error_codes import INPUT_CONTROL_MAP_FAILED
+from app.domains.rendering.perspective import CameraXY
+from app.domains.rendering.size_contract import SizeContract, build_size_contract
+
+# 合法的用户选定机位:eye/target 均在房内、间距 > 300mm(世界毫米)
+CAMERA_XY: CameraXY = ((600.0, 600.0), (3000.0, 2400.0))
+
+SCENE_SPEC_HASH = hashlib.sha256(b"scene-spec-fixture").hexdigest()
+CAMERA_HASH = hashlib.sha256(b"camera-fixture").hexdigest()
+LAYOUT_HASH = hashlib.sha256(b"layout-fixture").hexdigest()
+
+
+def _rect(x0: float, y0: float, x1: float, y1: float) -> list[Point2D]:
+    return [Point2D(x0, y0), Point2D(x1, y0), Point2D(x1, y1), Point2D(x0, y1)]
+
+
+def _spatial_model() -> SpatialModel:
+    """两房间空间模型:客厅 4200x3600 + 卧室 3600x3000(mm),无墙/门窗。
+
+    必须是两房间:select_target_room 对单房间模型有"sole room 回退",
+    room_id 不存在时会静默返回唯一房间,钉不住"目标房间不存在 → 构建失败"。
+    """
+    living = RoomGeometry(
+        id="room-living",
+        name="客厅",
+        room_type="living_room",
+        area=15.12,
+        polygon=_rect(0.0, 0.0, 4200.0, 3600.0),
+    )
+    bedroom = RoomGeometry(
+        id="room-bedroom",
+        name="卧室",
+        room_type="bedroom",
+        area=10.8,
+        polygon=_rect(4200.0, 0.0, 7800.0, 3000.0),
+    )
+    return SpatialModel(rooms=[living, bedroom], walls=[], openings=[], structural_elements=[])
+
+
+def _size_contract() -> SizeContract:
+    # 小尺寸 fixture:测试只关心契约字段与 hash,不需要供应商档位的 1280 大图
+    return SizeContract(
+        logical_viewport=(128, 128),
+        provider_input=(128, 128),
+        requested_output=(1024, 1024),
+        resize_policy_version="resize-policy-v1",
+    )
+
+
+def _build(**overrides: object) -> ControlBundle:
+    kwargs: dict[str, object] = {
+        "spatial_model": _spatial_model(),
+        "room_type": "living_room",
+        "size_contract": _size_contract(),
+        "room_id": "room-living",
+        "camera_xy": CAMERA_XY,
+        "scene_spec_hash": SCENE_SPEC_HASH,
+        "camera_hash": CAMERA_HASH,
+        "layout_hash": LAYOUT_HASH,
+    }
+    kwargs.update(overrides)
+    return build_control_bundle(**kwargs)  # type: ignore[arg-type]
+
+
+def _asset(bundle: ControlBundle, role: str) -> ControlMapAsset:
+    matches = [m for m in bundle.control_maps if m.role == role]
+    assert len(matches) == 1, f"expected exactly one {role} map, got {len(matches)}"
+    return matches[0]
+
+
+class TestBundleContents:
+    """多图契约:两图都在、真实 role、delivery、版本与透传字段。"""
+
+    def test_two_maps_with_real_roles_not_lineart(self) -> None:
+        bundle = _build()
+        assert {m.role for m in bundle.control_maps} == {"whitebox", "semantic"}
+        assert "lineart" not in {m.role for m in bundle.control_maps}
+
+    def test_both_maps_delivery_is_model_input(self) -> None:
+        bundle = _build()
+        assert all(m.delivery == "model_input" for m in bundle.control_maps)
+
+    def test_schema_version_and_passthrough_hashes(self) -> None:
+        bundle = _build()
+        assert bundle.schema_version == CONTROL_BUNDLE_SCHEMA_VERSION
+        assert bundle.scene_spec_hash == SCENE_SPEC_HASH
+        assert bundle.camera_hash == CAMERA_HASH
+        assert bundle.layout_hash == LAYOUT_HASH
+
+    def test_output_size_is_provider_input(self) -> None:
+        contract = _size_contract()
+        bundle = _build(size_contract=contract)
+        assert bundle.output_size == contract.provider_input
+
+    def test_content_hash_is_sha256_of_png_bytes(self) -> None:
+        bundle = _build()
+        for asset in bundle.control_maps:
+            assert asset.content_hash == hashlib.sha256(asset.png_bytes).hexdigest()
+
+    def test_whitebox_and_semantic_differ_in_content(self) -> None:
+        bundle = _build()
+        whitebox = _asset(bundle, "whitebox")
+        semantic = _asset(bundle, "semantic")
+        assert whitebox.content_hash != semantic.content_hash
+
+
+class TestBundleHash:
+    """bundle_hash 稳定性与敏感性(可追溯的前提)。"""
+
+    def test_stable_for_identical_inputs(self) -> None:
+        assert _build().bundle_hash == _build().bundle_hash
+
+    def test_full_sha256_hex(self) -> None:
+        bundle_hash = _build().bundle_hash
+        assert len(bundle_hash) == 64
+        int(bundle_hash, 16)  # 纯 hex,不抛即通过
+
+    def test_changes_with_input_hash(self) -> None:
+        other = hashlib.sha256(b"another-camera").hexdigest()
+        assert _build(camera_hash=other).bundle_hash != _build().bundle_hash
+
+    def test_changes_with_content(self) -> None:
+        moved_camera: CameraXY = ((1200.0, 900.0), (3600.0, 2800.0))
+        assert _build(camera_xy=moved_camera).bundle_hash != _build().bundle_hash
+
+    def test_changes_with_output_size(self) -> None:
+        contract = SizeContract(
+            logical_viewport=(160, 160),
+            provider_input=(160, 160),
+            requested_output=(1024, 1024),
+            resize_policy_version="resize-policy-v1",
+        )
+        assert _build(size_contract=contract).bundle_hash != _build().bundle_hash
+
+
+class TestSameOrigin:
+    """同源性:同一次 build 的 whitebox/semantic 同 camera 同尺寸。"""
+
+    def test_both_maps_match_provider_input_size(self) -> None:
+        contract = _size_contract()
+        bundle = _build(size_contract=contract)
+        for asset in bundle.control_maps:
+            assert (asset.width, asset.height) == contract.provider_input
+
+    def test_both_maps_share_size_and_differ_only_by_role(self) -> None:
+        bundle = _build()
+        whitebox = _asset(bundle, "whitebox")
+        semantic = _asset(bundle, "semantic")
+        assert (whitebox.width, whitebox.height) == (semantic.width, semantic.height)
+
+    def test_default_camera_is_deterministic_per_room(self) -> None:
+        # camera_xy=None 时两图与重复 build 仍走同一房间推导相机(逐字节稳定)
+        bundle = _build(camera_xy=None)
+        again = _build(camera_xy=None)
+        assert bundle.bundle_hash == again.bundle_hash
+
+    def test_size_contract_long_edge_flows_into_maps(self) -> None:
+        contract = build_size_contract("2048*2048", long_edge=256)
+        bundle = _build(size_contract=contract)
+        for asset in bundle.control_maps:
+            assert (asset.width, asset.height) == contract.provider_input == (256, 256)
+
+
+class TestFailureSemantics:
+    """目标房间不存在(id 与 room_type 均解析不到)→ ControlMapBuildError,
+
+    携带 INPUT_CONTROL_MAP_FAILED。注意只给错误 room_id 不够:select_target_room
+    有 room_type/name/sole-room 回退,id 未命中时会按类型兜底成功。
+    """
+
+    def test_missing_room_raises_with_error_code(self) -> None:
+        with pytest.raises(ControlMapBuildError) as exc_info:
+            _build(room_id="room-not-exist", room_type="kitchen")
+        assert exc_info.value.error_code == INPUT_CONTROL_MAP_FAILED
+
+    def test_error_mentions_role_and_room(self) -> None:
+        with pytest.raises(ControlMapBuildError) as exc_info:
+            _build(room_id="room-not-exist", room_type="kitchen")
+        message = str(exc_info.value)
+        assert "whitebox" in message
+        assert "room-not-exist" in message
+
+    def test_error_code_matches_grouped_constant(self) -> None:
+        with pytest.raises(ControlMapBuildError) as exc_info:
+            _build(room_id="room-not-exist", room_type="kitchen")
+        assert exc_info.value.error_code == "input_control_map_failed"
