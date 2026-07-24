@@ -1,0 +1,438 @@
+"""渲染前确定性校验(preflight)测试(阶段 A / Task A6,设计 §6.2)。
+
+钉住的契约:
+- PreflightResult 为 frozen dataclass:ok 时 failure_code/failure_reason 均为 None,
+  失败时 ok=False 且两者均有值(码用于落库聚合,reason 面向排障);
+- check_structure:结构全无效 → input_structure_empty;目标房间缺失 →
+  input_structure_room_missing;目标房间几何无效 → input_structure_room_invalid;
+- check_camera:非有限(NaN/inf)或越出 MAX_COORD_MM → input_camera_invalid;
+  合相机位(含边界值)通过;camera_xy=None(未选定机位,由渲染器推导)不拦;
+- check_control_bundle:model_input 图尺寸 != provider_input 或宽高比偏离
+  requested_output(超容差)→ input_control_size_mismatch;未知协议 →
+  capability_protocol_unknown;role 不在能力矩阵 →
+  capability_control_role_unsupported;model_input 图数超 max_control_images →
+  capability_multi_image_supported 的反面 capability_multi_image_unsupported;
+  quality_only/archive_only 图不校验尺寸、不占多图配额;
+- run_preflight 按 结构 → 相机 → 控制包 顺序短路,首个失败即返回。
+
+只依赖纯几何与纯函数,不触数据库/网络/供应商。
+"""
+
+from dataclasses import FrozenInstanceError
+
+import pytest
+
+from app.domains.rendering import error_codes
+from app.domains.rendering.control_bundle import (
+    DELIVERY_ARCHIVE_ONLY,
+    DELIVERY_MODEL_INPUT,
+    DELIVERY_QUALITY_ONLY,
+    ControlBundle,
+    ControlMapAsset,
+)
+from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
+from app.domains.rendering.perspective import CameraXY
+from app.domains.rendering.preflight import (
+    MAX_COORD_MM,
+    PreflightResult,
+    check_camera,
+    check_control_bundle,
+    check_structure,
+    run_preflight,
+)
+from app.domains.rendering.size_contract import SizeContract
+
+CAMERA_XY: CameraXY = ((600.0, 600.0), (3000.0, 2400.0))
+
+# 与设计 §6.2 对齐:宽高比容差取 ±5%,吸收供应商 16 对齐带来的取整抖动。
+# 该值在此被钉住,preflight 实现与测试必须同源一致。
+ASPECT_TOLERANCE = 0.05
+
+
+def _rect(x0: float, y0: float, x1: float, y1: float) -> list[Point2D]:
+    return [Point2D(x0, y0), Point2D(x1, y0), Point2D(x1, y1), Point2D(x0, y1)]
+
+
+def _room(
+    room_id: str = "room-living",
+    room_type: str = "living_room",
+    polygon: list[Point2D] | None = None,
+) -> RoomGeometry:
+    return RoomGeometry(
+        id=room_id,
+        name="房间",
+        room_type=room_type,
+        area=None,
+        polygon=polygon if polygon is not None else _rect(0.0, 0.0, 4200.0, 3600.0),
+    )
+
+
+def _spatial_model() -> SpatialModel:
+    """两房间空间模型:客厅 + 卧室(双房间避免单房间回退干扰断言)。"""
+    return SpatialModel(
+        rooms=[_room(), _room("room-bedroom", "bedroom", _rect(4200.0, 0.0, 7800.0, 3000.0))],
+        walls=[],
+        openings=[],
+        structural_elements=[],
+    )
+
+
+def _size_contract() -> SizeContract:
+    """非方图契约:provider_input 与 requested_output 同宽高比(16:9)。"""
+    return SizeContract(
+        logical_viewport=(1280, 720),
+        provider_input=(1280, 720),
+        requested_output=(1920, 1080),
+        resize_policy_version="resize-policy-v1",
+    )
+
+
+def _asset(
+    role: str = "whitebox",
+    delivery: str = DELIVERY_MODEL_INPUT,
+    width: int = 1280,
+    height: int = 720,
+) -> ControlMapAsset:
+    png_bytes = f"png-{role}-{width}x{height}".encode()
+    return ControlMapAsset(
+        role=role,
+        delivery=delivery,
+        png_bytes=png_bytes,
+        width=width,
+        height=height,
+        content_hash=f"hash-{role}-{width}x{height}",
+    )
+
+
+def _bundle(
+    *maps: ControlMapAsset,
+    output_size: tuple[int, int] = (1280, 720),
+) -> ControlBundle:
+    return ControlBundle(
+        schema_version="control-bundle-v1",
+        scene_spec_hash="scene-hash",
+        camera_hash="camera-hash",
+        layout_hash="layout-hash",
+        output_size=output_size,
+        control_maps=maps,
+        bundle_hash="bundle-hash",
+    )
+
+
+def _default_bundle() -> ControlBundle:
+    """合法基线:whitebox + semantic 双图,尺寸对齐 16:9 契约。"""
+    return _bundle(_asset("whitebox"), _asset("semantic"))
+
+
+class TestPreflightResultShape:
+    """结果对象自身的不变量:不可变、ok/失败两态字段互斥。"""
+
+    def test_ok_result_has_no_failure_fields(self) -> None:
+        result = PreflightResult(ok=True)
+        assert result.ok is True
+        assert result.failure_code is None
+        assert result.failure_reason is None
+
+    def test_failure_result_carries_code_and_reason(self) -> None:
+        result = PreflightResult(
+            ok=False,
+            failure_code=error_codes.INPUT_CAMERA_INVALID,
+            failure_reason="测试失败原因",
+        )
+        assert result.ok is False
+        assert result.failure_code == error_codes.INPUT_CAMERA_INVALID
+        assert result.failure_reason == "测试失败原因"
+
+    def test_result_is_frozen(self) -> None:
+        result = PreflightResult(ok=True)
+        with pytest.raises(FrozenInstanceError):
+            result.ok = False  # type: ignore[misc]
+
+
+class TestCheckStructure:
+    """结构语义校验:复用 structure_validation,旧码映射到新分组码。"""
+
+    def test_valid_model_and_room_passes(self) -> None:
+        result = check_structure(_spatial_model(), "room-living", "living_room")
+        assert result.ok is True
+        assert result.failure_code is None
+
+    def test_no_valid_room_gives_input_structure_empty(self) -> None:
+        model = SpatialModel(rooms=[], walls=[], openings=[], structural_elements=[])
+        result = check_structure(model, None, "living_room")
+        assert result.ok is False
+        assert result.failure_code == error_codes.INPUT_STRUCTURE_EMPTY
+        assert result.failure_reason
+
+    def test_all_rooms_invalid_also_empty(self) -> None:
+        # 构建后房间全被几何校验否掉 → 语义上同样是"无任何有效房间"
+        model = SpatialModel(
+            rooms=[_room(polygon=[Point2D(0.0, 0.0), Point2D(1.0, 1.0)])],
+            walls=[],
+            openings=[],
+            structural_elements=[],
+        )
+        result = check_structure(model, None, "living_room")
+        assert result.ok is False
+        assert result.failure_code == error_codes.INPUT_STRUCTURE_EMPTY
+
+    def test_target_room_missing_gives_room_missing(self) -> None:
+        result = check_structure(_spatial_model(), "room-not-exist", "living_room")
+        assert result.ok is False
+        assert result.failure_code == error_codes.INPUT_STRUCTURE_ROOM_MISSING
+        assert result.failure_reason and "room-not-exist" in result.failure_reason
+
+    def test_target_room_invalid_geometry_gives_room_invalid(self) -> None:
+        model = SpatialModel(
+            rooms=[
+                _room(),
+                _room("room-bad", "bedroom", polygon=[Point2D(0.0, 0.0), Point2D(5.0, 5.0)]),
+            ],
+            walls=[],
+            openings=[],
+            structural_elements=[],
+        )
+        result = check_structure(model, "room-bad", "bedroom")
+        assert result.ok is False
+        assert result.failure_code == error_codes.INPUT_STRUCTURE_ROOM_INVALID
+        assert result.failure_reason and "room-bad" in result.failure_reason
+
+
+class TestCheckCamera:
+    """机位校验:有限性 + MAX_COORD_MM 坐标界(与 structure_validation 同语义)。"""
+
+    def test_valid_camera_passes(self) -> None:
+        result = check_camera(CAMERA_XY, _room())
+        assert result.ok is True
+        assert result.failure_code is None
+
+    def test_none_camera_passes(self) -> None:
+        # 未选定机位 → 渲染器走确定性推导相机,preflight 不拦
+        result = check_camera(None, _room())
+        assert result.ok is True
+
+    @pytest.mark.parametrize(
+        "bad_point",
+        [
+            (float("nan"), 600.0),
+            (600.0, float("inf")),
+            (600.0, float("-inf")),
+        ],
+        ids=["nan-eye", "inf-target", "neg-inf-target"],
+    )
+    def test_non_finite_camera_rejected(self, bad_point: tuple[float, float]) -> None:
+        camera: CameraXY = (bad_point, (3000.0, 2400.0))
+        result = check_camera(camera, _room())
+        assert result.ok is False
+        assert result.failure_code == error_codes.INPUT_CAMERA_INVALID
+        assert result.failure_reason
+
+    def test_non_finite_eye_rejected(self) -> None:
+        camera: CameraXY = ((600.0, 600.0), (float("nan"), 2400.0))
+        result = check_camera(camera, _room())
+        assert result.ok is False
+        assert result.failure_code == error_codes.INPUT_CAMERA_INVALID
+
+    def test_out_of_bounds_camera_rejected(self) -> None:
+        camera: CameraXY = ((MAX_COORD_MM + 1.0, 600.0), (3000.0, 2400.0))
+        result = check_camera(camera, _room())
+        assert result.ok is False
+        assert result.failure_code == error_codes.INPUT_CAMERA_INVALID
+
+    def test_camera_at_bound_passes(self) -> None:
+        # 边界值(恰好 MAX_COORD_MM)不拦:界是"荒谬坐标"阈值,本身仍合法
+        camera: CameraXY = ((MAX_COORD_MM, 0.0), (-MAX_COORD_MM, 0.0))
+        result = check_camera(camera, _room())
+        assert result.ok is True
+
+
+class TestCheckControlBundleSize:
+    """尺寸契约:model_input 图必须等于 provider_input 且宽高比贴合 requested_output。"""
+
+    def test_matching_bundle_passes(self) -> None:
+        result = check_control_bundle(_default_bundle(), _size_contract(), "ali_multimodal")
+        assert result.ok is True
+        assert result.failure_code is None
+
+    def test_pixel_size_mismatch_rejected(self) -> None:
+        bundle = _bundle(_asset("whitebox", width=640, height=640))
+        result = check_control_bundle(bundle, _size_contract(), "ali_multimodal")
+        assert result.ok is False
+        assert result.failure_code == error_codes.INPUT_CONTROL_SIZE_MISMATCH
+        assert result.failure_reason and "whitebox" in result.failure_reason
+
+    def test_aspect_ratio_beyond_tolerance_rejected(self) -> None:
+        # 1280x960(4:3)偏离 16:9 约 25%,超容差
+        bundle = _bundle(_asset("whitebox", width=1280, height=960))
+        result = check_control_bundle(bundle, _size_contract(), "ali_multimodal")
+        assert result.ok is False
+        assert result.failure_code == error_codes.INPUT_CONTROL_SIZE_MISMATCH
+
+    def test_aspect_ratio_within_tolerance_passes(self) -> None:
+        # 1280x736:宽不是 16 的倍数不要紧,preflight 只管与契约的一致性;
+        # 与 provider_input(1280x720)的宽高比偏差 2.2% < 5% 容差。
+        # 注意:与 provider_input 的逐像素比对仍要求严格相等,这里用同样 1280x736
+        # 的契约模拟"上游已按容差冻结过尺寸"的场景。
+        contract = SizeContract(
+            logical_viewport=(1280, 736),
+            provider_input=(1280, 736),
+            requested_output=(1920, 1080),
+            resize_policy_version="resize-policy-v1",
+        )
+        bundle = _bundle(_asset("whitebox", width=1280, height=736))
+        result = check_control_bundle(bundle, contract, "ali_multimodal")
+        assert result.ok is True
+
+    def test_non_model_input_maps_skip_size_check(self) -> None:
+        bundle = _bundle(
+            _asset("whitebox"),
+            _asset("semantic"),
+            _asset("instance", delivery=DELIVERY_QUALITY_ONLY, width=64, height=64),
+            _asset("depth", delivery=DELIVERY_ARCHIVE_ONLY, width=32, height=32),
+        )
+        result = check_control_bundle(bundle, _size_contract(), "ali_multimodal")
+        assert result.ok is True
+
+    def test_bundle_without_model_input_maps_passes_size_check(self) -> None:
+        # 没有 model_input 图:尺寸校验无事可校(能力校验同样不拦 role/count)
+        bundle = _bundle(_asset("depth", delivery=DELIVERY_QUALITY_ONLY, width=64, height=64))
+        result = check_control_bundle(bundle, _size_contract(), "ali_multimodal")
+        assert result.ok is True
+
+
+class TestCheckControlBundleCapability:
+    """能力矩阵:协议存在性、role 支持、多图配额。"""
+
+    def test_unknown_protocol_rejected(self) -> None:
+        result = check_control_bundle(_default_bundle(), _size_contract(), "no_such_protocol")
+        assert result.ok is False
+        assert result.failure_code == error_codes.CAPABILITY_PROTOCOL_UNKNOWN
+        assert result.failure_reason and "no_such_protocol" in result.failure_reason
+
+    def test_unsupported_role_rejected(self) -> None:
+        # liblib_ultra 只支持 lineart,semantic 信号不在其 roles 内(单图不超配额)
+        bundle = _bundle(_asset("semantic"))
+        result = check_control_bundle(bundle, _size_contract(), "liblib_ultra")
+        assert result.ok is False
+        assert result.failure_code == error_codes.CAPABILITY_CONTROL_ROLE_UNSUPPORTED
+        assert result.failure_reason and "semantic" in result.failure_reason
+
+    def test_supported_role_passes(self) -> None:
+        bundle = _bundle(_asset("lineart"))
+        result = check_control_bundle(bundle, _size_contract(), "liblib_ultra")
+        assert result.ok is True
+
+    def test_multi_image_over_quota_rejected(self) -> None:
+        # openai_images max_control_images=1,双图 model_input 超配额
+        bundle = _bundle(_asset("whitebox"), _asset("semantic"))
+        result = check_control_bundle(bundle, _size_contract(), "openai_images")
+        assert result.ok is False
+        assert result.failure_code == error_codes.CAPABILITY_MULTI_IMAGE_UNSUPPORTED
+        assert result.failure_reason
+
+    def test_single_image_within_quota_passes(self) -> None:
+        bundle = _bundle(_asset("whitebox"))
+        result = check_control_bundle(bundle, _size_contract(), "openai_images")
+        assert result.ok is True
+
+    def test_non_model_input_maps_do_not_consume_quota(self) -> None:
+        bundle = _bundle(
+            _asset("whitebox"),
+            _asset("semantic", delivery=DELIVERY_QUALITY_ONLY),
+        )
+        result = check_control_bundle(bundle, _size_contract(), "openai_images")
+        assert result.ok is True
+
+    def test_unknown_protocol_wins_over_role_mismatch(self) -> None:
+        # 协议都不存在时无从谈 role 支持性:先报 protocol_unknown
+        result = check_control_bundle(_default_bundle(), _size_contract(), "ghost")
+        assert result.ok is False
+        assert result.failure_code == error_codes.CAPABILITY_PROTOCOL_UNKNOWN
+
+
+class TestRunPreflight:
+    """组合校验:按 结构 → 相机 → 控制包 顺序,首个失败短路。"""
+
+    def test_all_pass(self) -> None:
+        result = run_preflight(
+            _spatial_model(),
+            "room-living",
+            "living_room",
+            CAMERA_XY,
+            _default_bundle(),
+            _size_contract(),
+            "ali_multimodal",
+        )
+        assert result.ok is True
+        assert result.failure_code is None
+        assert result.failure_reason is None
+
+    def test_structure_failure_short_circuits(self) -> None:
+        # 结构失败 + 相机越界 + 协议未知 同时存在:只报最先的结构错误
+        bad_model = SpatialModel(rooms=[], walls=[], openings=[], structural_elements=[])
+        bad_camera: CameraXY = ((float("nan"), 0.0), (0.0, 0.0))
+        result = run_preflight(
+            bad_model,
+            "room-living",
+            "living_room",
+            bad_camera,
+            _default_bundle(),
+            _size_contract(),
+            "no_such_protocol",
+        )
+        assert result.ok is False
+        assert result.failure_code == error_codes.INPUT_STRUCTURE_EMPTY
+
+    def test_camera_failure_short_circuits_before_bundle(self) -> None:
+        # 结构通过、相机失败、控制包也有问题:报相机错误
+        bad_camera: CameraXY = ((MAX_COORD_MM * 2.0, 0.0), (0.0, 0.0))
+        result = run_preflight(
+            _spatial_model(),
+            "room-living",
+            "living_room",
+            bad_camera,
+            _default_bundle(),
+            _size_contract(),
+            "no_such_protocol",
+        )
+        assert result.ok is False
+        assert result.failure_code == error_codes.INPUT_CAMERA_INVALID
+
+    def test_bundle_failure_reported_when_earlier_checks_pass(self) -> None:
+        result = run_preflight(
+            _spatial_model(),
+            "room-living",
+            "living_room",
+            CAMERA_XY,
+            _default_bundle(),
+            _size_contract(),
+            "no_such_protocol",
+        )
+        assert result.ok is False
+        assert result.failure_code == error_codes.CAPABILITY_PROTOCOL_UNKNOWN
+
+    def test_camera_check_needs_target_room(self) -> None:
+        # 目标房间缺失时相机校验拿不到房间也无妨:结构已先短路,不会走到相机
+        result = run_preflight(
+            _spatial_model(),
+            "room-not-exist",
+            "living_room",
+            CAMERA_XY,
+            _default_bundle(),
+            _size_contract(),
+            "ali_multimodal",
+        )
+        assert result.ok is False
+        assert result.failure_code == error_codes.INPUT_STRUCTURE_ROOM_MISSING
+
+    def test_none_camera_still_reaches_bundle_check(self) -> None:
+        result = run_preflight(
+            _spatial_model(),
+            "room-living",
+            "living_room",
+            None,
+            _default_bundle(),
+            _size_contract(),
+            "ali_multimodal",
+        )
+        assert result.ok is True

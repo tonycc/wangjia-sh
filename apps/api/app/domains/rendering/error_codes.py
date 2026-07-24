@@ -32,8 +32,11 @@ INPUT_STRUCTURE_EMPTY = "input_structure_empty"  # 构建后无任何有效房�
 INPUT_STRUCTURE_ROOM_MISSING = "input_structure_room_missing"  # 目标房间不存在
 INPUT_STRUCTURE_ROOM_INVALID = "input_structure_room_invalid"  # 目标房间几何无效
 INPUT_CONTROL_MAP_FAILED = "input_control_map_failed"  # 控制图构建失败
+INPUT_CAMERA_INVALID = "input_camera_invalid"  # 机位坐标非有限或越出合理范围
+INPUT_CONTROL_SIZE_MISMATCH = "input_control_size_mismatch"  # 控制图尺寸/宽高比与尺寸契约不符
 
 # capability_*:模型与控制信号不兼容
+CAPABILITY_PROTOCOL_UNKNOWN = "capability_protocol_unknown"  # 协议不在能力矩阵内
 CAPABILITY_CONTROL_ROLE_UNSUPPORTED = "capability_control_role_unsupported"
 CAPABILITY_MULTI_IMAGE_UNSUPPORTED = "capability_multi_image_unsupported"
 
