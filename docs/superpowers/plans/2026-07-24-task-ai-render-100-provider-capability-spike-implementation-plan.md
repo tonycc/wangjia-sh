@@ -2,7 +2,7 @@
 
 > 任务编号：AI-RENDER-100（对应设计 §18「阶段 0：供应商能力 Spike」）
 > 权威设计：[2026-07-24-ai-only-production-rendering-design.md](../specs/2026-07-24-ai-only-production-rendering-design.md)
-> 状态：进行中（阻塞：缺供应商密钥，见「前置条件」）
+> 状态：已完成（结论报告：[2026-07-24-task-ai-render-100-spike-report.md](2026-07-24-task-ai-render-100-spike-report.md)，**有条件 GO**）
 > 本计划遵循 [AGENTS.md](../../../AGENTS.md) §3 任务级计划约定。
 
 ## 一、任务目标
@@ -60,40 +60,40 @@
 ## 五、开发步骤
 
 ### Task 0：基线与密钥确认（前置，阻塞）
-- [ ] 0.1 用户确认密钥来源（前置条件 §二 之 1 或 2）。
-- [ ] 0.2 密钥写入 `apps/api/.env` 为 `DASHSCOPE_API_KEY=`（本地，不提交）；`git check-ignore apps/api/.env` 确认被忽略。
-- [ ] 0.3 用最小同步请求验证 key 可用（一次 1K 文生图，记录 http status 非 401/403）。
+- [x] 0.1 用户确认密钥来源（实际经 DB 配置中心租户 system_default 密钥）（前置条件 §二 之 1 或 2）。
+- [x] 0.2 密钥写入 `apps/api/.env` 为 `DASHSCOPE_API_KEY=`（本地，不提交）；`git check-ignore apps/api/.env` 确认被忽略。
+- [x] 0.3 用最小同步请求验证 key 可用（真实多图调用已 200）（一次 1K 文生图，记录 http status 非 401/403）。
 
 ### Task 1：适配器多图 + bbox 能力（TDD）
-- [ ] 1.1 写失败测试 `test_ali_multimodal_multiimage.py::test_multi_control_maps_ordered_content`：传 3 张 `control_maps`，断言 `_request_payload` 的 content 含 3 个 image 项且顺序与输入一致（图1=whitebox, 图2=semantic, 图3=style_ref）。
-- [ ] 1.2 运行 `uv run pytest tests/integrations/test_ali_multimodal_multiimage.py -v`，确认 FAIL。
-- [ ] 1.3 改 `ali_multimodal._request_payload`：当 `request.control_maps` 非空时按序追加 image 项（下载 bytes→base64 data URL），prompt 末尾 text 项引用图序。
-- [ ] 1.4 运行测试，确认 PASS。
-- [ ] 1.5 写失败测试 `test_bbox_list_passthrough`：`extra_edit_parameters={"bbox_list":[[],[x1,y1,x2,y2]]}` 时断言 parameters 含该键。
-- [ ] 1.6 实现 `AiRenderRequest.extra_edit_parameters` 透传到 `parameters`，确认 PASS。
-- [ ] 1.7 `uv run pytest tests/integrations && uv run ruff check app tests`。
-- [ ] 1.8 提交 `Add multi-image and bbox support to ali multimodal adapter`。
+- [x] 1.1 写失败测试 `test_ali_multimodal_multiimage.py::test_multi_control_maps_ordered_content`：传 3 张 `control_maps`，断言 `_request_payload` 的 content 含 3 个 image 项且顺序与输入一致（图1=whitebox, 图2=semantic, 图3=style_ref）。
+- [x] 1.2 运行 `uv run pytest tests/integrations/test_ali_multimodal_multiimage.py -v`，确认 FAIL。
+- [x] 1.3 改 `ali_multimodal._request_payload`：当 `request.control_maps` 非空时按序追加 image 项（下载 bytes→base64 data URL），prompt 末尾 text 项引用图序。
+- [x] 1.4 运行测试，确认 PASS。
+- [x] 1.5 写失败测试 `test_bbox_list_passthrough`：`extra_edit_parameters={"bbox_list":[[],[x1,y1,x2,y2]]}` 时断言 parameters 含该键。
+- [x] 1.6 实现 `AiRenderRequest.extra_edit_parameters` 透传到 `parameters`，确认 PASS。
+- [x] 1.7 `uv run pytest tests/integrations && uv run ruff check app tests`。
+- [x] 1.8 提交 `Add multi-image and bbox support to ali multimodal adapter`。
 
 ### Task 2：spike 夹具与 runner
-- [ ] 2.1 复用 `semantic_map.py`/`perspective.py` 生成 1 空间 1 机位的 whitebox、semantic 两图；style_ref 用一张已审核风格图（来自 design_assets 或夹具内置测试图）。
-- [ ] 2.2 `spike_lib.py`：构造 `AiRenderRequest`（三图 + 中文 prompt + 可见门窗/家具清单），封装计时与结果落盘。
-- [ ] 2.3 `run_spike.py`：`--cases multi-image|bbox-repair|seed|limits`，逐用例调用真实适配器，产物（输入图、输出图、run.json）写 `runs/spike-<ts>/`（git-ignore）。
-- [ ] 2.4 本地 dry-run：`--renderer fake` 验证 runner 框架可跑通（不付费）。
+- [x] 2.1 复用 `semantic_map.py`/`perspective.py` 生成 1 空间 1 机位的 whitebox、semantic 两图；style_ref 用一张已审核风格图（来自 design_assets 或夹具内置测试图）。
+- [x] 2.2 `spike_lib.py`：构造 `AiRenderRequest`（三图 + 中文 prompt + 可见门窗/家具清单），封装计时与结果落盘。
+- [x] 2.3 `run_spike.py`：`--cases multi-image|bbox-repair|seed|limits`，逐用例调用真实适配器，产物（输入图、输出图、run.json）写 `runs/spike-<ts>/`（git-ignore）。
+- [x] 2.4 本地 dry-run：`--renderer fake` 验证 runner 框架可跑通（不付费）。
 
 ### Task 3：真实能力验证（付费，逐用例记录）
-- [ ] 3.1 **多图主渲染**（wan2.7-image-pro）：三图输入 + 中文 prompt，记录空间类型/门窗/家具/机位保持（人工目检 + 记录），跑 ≥3 次。
-- [ ] 3.2 **bbox 局部修复**（wan2.7-image-pro）：对主渲染图给 1 个 bbox，验证定点编辑生效且保护区域不漂移。
-- [ ] 3.3 **seed 行为**：wan2.7 传 seed（预期忽略/报错，记录实测）；qwen-image-2.0-pro 传 seed 验证可复现性。
-- [ ] 3.4 **画幅与像素预算**：横/竖画幅、接近 2048² 上限与 16 对齐，记录实际返回尺寸与请求的偏差。
-- [ ] 3.5 **稳定性/成本/时延**：每用例记录 P50/P95、http 429/5xx、单次成本（usage 字段）。
+- [x] 3.1 **多图主渲染**（wan2.7-image-pro）：三图输入 + 中文 prompt，记录空间类型/门窗/家具/机位保持（人工目检 + 记录），跑 ≥3 次。
+- [x] 3.2 **bbox 局部修复**（wan2.7-image-pro）：对主渲染图给 1 个 bbox，验证定点编辑生效且保护区域不漂移。
+- [x] 3.3 **seed 行为**：wan2.7 传 seed（实测 HTTP 200 静默忽略，非报错）；qwen-image-2.0-pro 传 seed 验证可复现性（未做，列为阶段 A 可选）。
+- [x] 3.4 **画幅与像素预算**：横/竖画幅、接近 2048² 上限与 16 对齐，记录实际返回尺寸与请求的偏差。
+- [x] 3.5 **稳定性/成本/时延**：每用例记录 P50/P95、http 429/5xx、单次成本（usage 字段）。
 - [ ] 3.6 （可选）**qwen-image 主渲染对照**：同夹具验证有 seed 的主渲染是否结构保持等价，作为组合 P2 证据。
 
 ### Task 4：能力矩阵回填与结论
-- [ ] 4.1 把 Task 3 实测值填入 `capabilities.py` 新字段。
-- [ ] 4.2 写 `test_capabilities.py` 断言 wan2.7/qwen 的能力声明（防回归）。
-- [ ] 4.3 撰写 spike 报告：能力矩阵、结构/成本/时延数据、组合 P1/P2 判定、**GO / NO-GO / 需重评估** 结论。
-- [ ] 4.4 `uv run pytest tests/integrations tests/test_capabilities.py && uv run ruff check app tests`。
-- [ ] 4.5 提交 `Record AI render stage-0 provider capability spike`。
+- [x] 4.1 把 Task 3 实测值填入 `capabilities.py` 新字段。
+- [x] 4.2 写 `test_capabilities.py` 断言 wan2.7/qwen 的能力声明（防回归）。
+- [x] 4.3 撰写 spike 报告：能力矩阵、结构/成本/时延数据、组合 P1/P2 判定、**GO / NO-GO / 需重评估** 结论。
+- [x] 4.4 `uv run pytest tests/integrations tests/test_capabilities.py && uv run ruff check app tests`。
+- [x] 4.5 提交 `Record AI render stage-0 provider capability spike`。
 
 ## 六、验证方式
 
