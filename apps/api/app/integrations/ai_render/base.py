@@ -9,8 +9,7 @@ class AiRenderControlMap(BaseModel):
     url: str
     content_type: str
     size_bytes: int
-    # 控制图角色声明(OPT1-11 F3 最小版):lineart | semantic | depth | style_ref。
-    # live 传输仍走 control_image_bytes 单图;多图(control_maps 列表)随 OPT2-4 启用。
+    # 控制图角色声明:whitebox | semantic | instance | depth | style_ref | lineart(旧)。
     role: str = "lineart"
 
 
@@ -25,6 +24,8 @@ class AiRenderRequest(BaseModel):
     control_image_mime: str = "image/png"
     control_maps: list[AiRenderControlMap] = Field(default_factory=list)
     layout_constraints: list[str] = Field(default_factory=list)
+    # 编辑类自由参数透传通道(spike):bbox_list / seed 等按供应商原样下发,不做 schema 校验。
+    extra_edit_parameters: dict = Field(default_factory=dict)
     # 异步供应商提交成功后立即回传任务 ID。该回调只用于进程内 write-ahead
     # 持久化，不属于供应商请求载荷，也不参与 Pydantic 序列化。
     on_provider_request_id: Callable[[str], None] | None = Field(
