@@ -781,7 +781,8 @@ class ControlMapRenderer:
         if kind == "door":
             return (40, 125, 255)
         if kind == "window":
-            return (0, 165, 120)
+            # 与 semantic_map.PALETTE["window"] 同源(天蓝/青,玻璃联想,防读成挂画)
+            return (80, 200, 235)
         return (255, 130, 0)
 
 
