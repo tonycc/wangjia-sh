@@ -8,7 +8,6 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.core.config import Settings, get_settings
 from app.core.runtime_config import get_effective_config
 from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db.base import Base
@@ -170,7 +169,6 @@ def test_rendering_config_control_map_style_patch_and_validation(
 ) -> None:
     base = ctx.client.get("/api/v1/admin/config/rendering").json()
     assert base["render_control_map_style"] == "lineart"  # 默认线框
-    assert base["render_pipeline"] == "ai"
 
     ok = ctx.client.patch(
         "/api/v1/admin/config/rendering",
@@ -190,86 +188,9 @@ def test_rendering_config_control_map_style_patch_and_validation(
     assert bad.status_code == 422
 
 
-def test_rendering_config_rejects_pbr_when_deployment_capability_is_off(
-    ctx: AdminConfigRouteContext,
-) -> None:
-    app.dependency_overrides[get_settings] = lambda: Settings(
-        pbr_base_pipeline_enabled=False
-    )
-    try:
-        response = ctx.client.patch(
-            "/api/v1/admin/config/rendering",
-            json={"render_pipeline": "pbr"},
-        )
-    finally:
-        app.dependency_overrides.pop(get_settings, None)
-
-    assert response.status_code == 422
-    assert "未启用 PBR" in response.json()["detail"]
 
 
-def test_rendering_config_switches_new_job_route_when_deployment_capability_is_on(
-    ctx: AdminConfigRouteContext,
-) -> None:
-    app.dependency_overrides[get_settings] = lambda: Settings(
-        pbr_base_pipeline_enabled=True
-    )
-    try:
-        response = ctx.client.patch(
-            "/api/v1/admin/config/rendering",
-            json={"render_pipeline": "pbr"},
-        )
-        assert response.status_code == 200
-        assert response.json()["render_pipeline"] == "pbr"
-        assert "render_pipeline" in response.json()["customized_fields"]
-
-        with ctx.session_factory() as session:
-            cfg = get_effective_config(session, DEFAULT_TENANT_ID)
-        assert cfg.render_pipeline == "pbr"
-    finally:
-        app.dependency_overrides.pop(get_settings, None)
-
-
-def test_update_feature_flags_config_returns_updated_values(
-    ctx: AdminConfigRouteContext,
-) -> None:
-    """回归：update 直调 get 时必须传 _module，否则会 500。"""
-    base = ctx.client.get("/api/v1/admin/config/feature-flags")
-    assert base.status_code == 200
-    assert base.json()["scene_compiler_preview_shadow_enabled"] is False
-    assert base.json()["shadow_dual_pipeline_enabled"] is False
-
-    # 先读入 runtime cache，再 PATCH；路由必须主动失效而非等待 TTL。
-    with ctx.session_factory() as session:
-        cached = get_effective_config(session, DEFAULT_TENANT_ID)
-    assert cached.shadow_dual_pipeline_enabled is False
-
-    ok = ctx.client.patch(
-        "/api/v1/admin/config/feature-flags",
-        json={
-            "scene_compiler_preview_shadow_enabled": True,
-            "shadow_dual_pipeline_enabled": True,
-        },
-    )
-    assert ok.status_code == 200
-    body = ok.json()
-    assert body["scene_compiler_preview_shadow_enabled"] is True
-    assert body["shadow_dual_pipeline_enabled"] is True
-    assert "scene_compiler_preview_shadow_enabled" in body["customized_fields"]
-    assert "shadow_dual_pipeline_enabled" in body["customized_fields"]
-
-    with ctx.session_factory() as session:
-        cfg = get_effective_config(session, DEFAULT_TENANT_ID)
-    assert cfg.scene_compiler_preview_shadow_enabled is True
-    assert cfg.shadow_dual_pipeline_enabled is True
-
-    # tenant override 只能影响当前 subject 的 tenant，另一个 tenant 回退 env 默认关闭。
-    with ctx.session_factory() as session:
-        other = get_effective_config(session, "tenant-other")
-    assert other.shadow_dual_pipeline_enabled is False
-
-
-def test_shadow_flag_requires_config_write_permission(
+def test_feature_flags_config_requires_config_write_permission(
     ctx: AdminConfigRouteContext,
 ) -> None:
     app.dependency_overrides[require_subject] = lambda: replace(
@@ -278,7 +199,7 @@ def test_shadow_flag_requires_config_write_permission(
     try:
         response = ctx.client.patch(
             "/api/v1/admin/config/feature-flags",
-            json={"shadow_dual_pipeline_enabled": True},
+            json={"render_retry_enabled": False},
         )
     finally:
         app.dependency_overrides[require_subject] = _make_admin_subject

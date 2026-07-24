@@ -56,6 +56,6 @@
 2. AI-RENDER-002 可从检查点选择性提取资产路径、家具分类、核心家具和可见性规则，并在新软光栅器测试中重新验证。
 3. AI-RENDER-003 可复用事务 `flush/rollback` 模式和 selected-only 小程序修复，但不复用 PBR routing。
 4. AI-RENDER-004 可将碰撞容差、遮挡和保护区域作为规则来源重新实现，不导入 `pbr_quality.py`。
-5. AI-RENDER-006 才执行 PBR、Blender、运营开关、旧 Refiner 和生成契约的实际删除与重新生成。
+5. `AI-RENDER-CLEANUP-001` 已完成 PBR、Blender、shadow、运营开关和对应生成契约的删除与重新生成；旧 Refiner 及其 AI 协议仍等待供应商 Spike 结论。
 
 禁止将 `c8c1cf2` 整体 merge 或 cherry-pick 到 AI 基线分支；只允许按本清单提取确认保留的文件或 hunk。

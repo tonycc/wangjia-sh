@@ -13,7 +13,6 @@ ASSET_MATCH_RULES_VERSION = "scene-asset-match-v6"
 GLB_WRITER_VERSION = "scene-glb-writer-v2"
 MANIFEST_SCHEMA_VERSION: Literal[1] = 1
 ARTIFACT_KIND_PREVIEW = "preview"
-ARTIFACT_KIND_RENDER = "render"
 
 
 class CompileIssueSeverity(StrEnum):
@@ -31,7 +30,6 @@ class CompileIssueCode(StrEnum):
     ASSET_NOT_READY = "asset_not_ready"
     ASSET_NO_CANDIDATE = "asset_no_candidate"
     ASSET_CROSS_TENANT = "asset_cross_tenant"
-    PBR_UNRESOLVED = "pbr_unresolved"
     FURNITURE_UNRESOLVED = "furniture_unresolved"
     REQUIRED_ASSET_UNRESOLVED = "required_asset_unresolved"
     REQUIRED_ASSET_CANONICAL_INCOMPLETE = "required_asset_canonical_incomplete"
@@ -80,26 +78,6 @@ class DesignAssetBinding(BaseModel):
     match_rule_version: str = ASSET_MATCH_RULES_VERSION
 
 
-class PbrMaterialBinding(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    status: Literal["resolved", "unresolved"]
-    slot: Literal["floor", "wall", "ceiling"]
-    reason_code: str | None = None
-    pbr_material_asset_id: str | None = None
-    code: str | None = None
-    content_version: str | None = None
-    texture_set_hash: str | None = None
-    base_color_uri: str | None = None
-    normal_uri: str | None = None
-    roughness_uri: str | None = None
-    metallic_uri: str | None = None
-    ao_uri: str | None = None
-    physical_width_mm: float | None = None
-    physical_height_mm: float | None = None
-    render_params: dict[str, Any] | None = None
-
-
 class ManifestNodeRef(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -131,7 +109,6 @@ class PreviewManifestV1(BaseModel):
     glb_byte_size: int
     asset_bindings_hash: str
     furniture_bindings: list[DesignAssetBinding]
-    material_bindings: list[PbrMaterialBinding]
     nodes: list[ManifestNodeRef]
     issues: list[CompileIssue] = Field(default_factory=list)
     camera: dict[str, Any]

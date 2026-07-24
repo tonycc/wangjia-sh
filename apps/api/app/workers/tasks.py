@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 from time import perf_counter
 from uuid import uuid4
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import update
 
 from app.core import redis_lock
 from app.core.config import get_settings
@@ -17,25 +17,18 @@ from app.domains.ai_models.service import AiModelService
 from app.domains.floorplans.service import FloorPlanService
 from app.domains.outbox import dispatcher as outbox_dispatcher
 from app.domains.quotas.service import QuotaService
-from app.domains.rendering.pbr_pipeline import PbrRenderPipeline, PbrRenderPipelineError
-from app.domains.rendering.pbr_primary import PbrPrimaryRenderPipeline
 from app.domains.rendering.pipeline import RenderPipeline
 from app.domains.rendering.quality import BasicQualityChecker
-from app.domains.rendering.routing import RenderPipelineRoute
 from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
 from app.domains.rendering.service import (
     RenderJobService,
     claim_render_done_notification_context,
 )
-from app.domains.shadow.reconciliation import ShadowEvidenceReconciler
-from app.domains.shadow.schemas import ShadowCaseStatus, ShadowRunStatus
-from app.domains.shadow.service import ShadowEvaluationService
 from app.integrations.ai_render.base import AiRenderAdapter, control_canvas_for_image_size
 from app.integrations.ai_render.factory import build_ai_renderer_from_model
 from app.integrations.ai_render.provider_guard import guard_ai_renderer
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.factory import LazyKujialeAdapter, build_kujiale_adapter
-from app.integrations.scene_renderer.factory import build_scene_renderer
 from app.integrations.wechat.subscribe_message import (
     RenderDoneSubscribeMessage,
     WechatSubscribeMessageClient,
@@ -212,156 +205,6 @@ def process_render_job(job_id: str) -> None:
     _run_render_job_pipeline(job_id=job_id, settings=get_settings())
 
 
-@celery_app.task(queue="pbr-render")
-def render_pbr_scene(scene_id: str, claim_token: str | None = None) -> str | None:
-    db_session = SessionLocal()
-    acquired_token: str | None = None
-    try:
-        scene = db_session.get(db_models.RenderScene, scene_id)
-        if scene is None:
-            raise RuntimeError(f"Render scene not found: {scene_id}")
-        cfg = get_effective_config(db_session, scene.render_job.tenant_id)
-        if not cfg.pbr_base_pipeline_enabled:
-            log_event("pbr.worker.disabled", render_scene_id=scene_id)
-            return None
-        if claim_token is None:
-            claim_token = _claim_pbr_scene(
-                db_session=db_session,
-                scene_id=scene_id,
-                lease_seconds=cfg.render_scene_lease_seconds,
-            )
-            acquired_token = claim_token
-        asset = PbrRenderPipeline(
-            db_session=db_session,
-            storage=build_storage(cfg),
-            renderer=build_scene_renderer(cfg),
-            settings=cfg,
-        ).run_scene(scene_id=scene_id, claim_token=claim_token)
-        return asset.id if asset is not None else None
-    finally:
-        if acquired_token is not None:
-            _release_pbr_scene_claim(
-                db_session=db_session, scene_id=scene_id, claim_token=acquired_token
-            )
-        db_session.close()
-
-
-@celery_app.task(queue="shadow-pbr")
-def process_shadow_pbr_case(case_id: str) -> str | None:
-    """认领影子 PBR case；绝不改写正式 ``RenderScene`` 的 claim/lease。
-
-    步骤 3 只负责独立队列、幂等认领和背压。步骤 4 将在此入口后接入 PBR 执行、
-    attempt/asset 证据归集与终态转换；在此之前任务只把 PBR_QUEUED 原子推进到
-    PBR_RUNNING，不能调用 ``render_pbr_scene``（该函数操作正式场景租约）。
-    """
-    db_session = SessionLocal()
-    try:
-        case = db_session.get(db_models.ShadowEvaluationCase, case_id)
-        if case is None:
-            log_event("shadow.pbr.case_missing", shadow_case_id=case_id)
-            return None
-        run = db_session.get(db_models.ShadowEvaluationRun, case.run_id)
-        if run is None or run.status != ShadowRunStatus.EVALUATING.value:
-            log_event("shadow.pbr.run_not_evaluating", shadow_case_id=case_id)
-            return None
-        cfg = get_effective_config(db_session, run.tenant_id)
-        if not cfg.shadow_dual_pipeline_enabled or not cfg.pbr_base_pipeline_enabled:
-            # 已经 PBR_RUNNING 的任务可能仍在独立 worker/Blender 中执行；不通过
-            # 状态机强杀它，避免把仍会写 attempt 的执行者变成孤儿。尚未开始的
-            # PBR_QUEUED 则可安全取消，且绝不影响正式 scene。
-            if case.status == ShadowCaseStatus.PBR_QUEUED.value:
-                ShadowEvaluationService(db_session).transition_case(
-                    case,
-                    ShadowCaseStatus.CANCELLED,
-                    terminal_reason="cancelled_by_flag_off",
-                )
-            log_event("shadow.pbr.disabled", shadow_case_id=case_id)
-            return None
-        if case.status == ShadowCaseStatus.PBR_RUNNING.value:
-            return case.id
-        if case.status != ShadowCaseStatus.PBR_QUEUED.value:
-            log_event(
-                "shadow.pbr.case_not_queued",
-                shadow_case_id=case_id,
-                shadow_case_status=case.status,
-            )
-            return None
-        running = ShadowEvaluationService(db_session).transition_case(
-            case, ShadowCaseStatus.PBR_RUNNING
-        )
-        log_event("shadow.pbr.claimed", shadow_case_id=running.id)
-        storage = build_storage(cfg)
-        try:
-            asset = PbrRenderPipeline(
-                db_session=db_session,
-                storage=storage,
-                renderer=build_scene_renderer(cfg),
-                settings=cfg,
-            ).run_scene(
-                scene_id=running.render_scene_id,
-                enforce_scene_fencing=False,
-            )
-        except PbrRenderPipelineError as error:
-            result = ShadowEvidenceReconciler(db_session, storage).reconcile_case(
-                running.id, pbr_failure_code=error.code
-            )
-            log_event(
-                "shadow.pbr.failed",
-                shadow_case_id=running.id,
-                error_code=error.code,
-                shadow_case_status=result.status,
-            )
-            return None
-        if asset is None:
-            return None
-        ShadowEvidenceReconciler(db_session, storage).reconcile_case(
-            running.id, pbr_asset_id=asset.id
-        )
-        return asset.id
-    finally:
-        db_session.close()
-
-
-def _claim_pbr_scene(
-    *, db_session, scene_id: str, lease_seconds: int
-) -> str:
-    token = str(uuid4())
-    now = datetime.now(UTC)
-    result = db_session.execute(
-        update(db_models.RenderScene)
-        .where(
-            db_models.RenderScene.id == scene_id,
-            or_(
-                db_models.RenderScene.claim_token.is_(None),
-                db_models.RenderScene.lease_expires_at.is_(None),
-                db_models.RenderScene.lease_expires_at <= now,
-            ),
-        )
-        .values(
-            claim_token=token,
-            claimed_at=now,
-            heartbeat_at=now,
-            lease_expires_at=now + timedelta(seconds=lease_seconds),
-        )
-    )
-    db_session.commit()
-    if result.rowcount != 1:
-        raise RuntimeError(f"Render scene lease not acquired: {scene_id}")
-    return token
-
-
-def _release_pbr_scene_claim(*, db_session, scene_id: str, claim_token: str) -> None:
-    db_session.execute(
-        update(db_models.RenderScene)
-        .where(
-            db_models.RenderScene.id == scene_id,
-            db_models.RenderScene.claim_token == claim_token,
-        )
-        .values(claim_token=None, heartbeat_at=None, lease_expires_at=None)
-    )
-    db_session.commit()
-
-
 def _run_render_job_pipeline(job_id: str, settings) -> None:
     lock_token = str(uuid4())
     lock_ttl = settings.render_scene_lease_seconds
@@ -379,64 +222,44 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
             log_event("worker.render_job.start", render_job_id=job_id)
             tenant_id = get_render_job_tenant_id(db_session, job_id)
             effective = get_effective_config(db_session, tenant_id)
-            job = db_session.get(db_models.RenderJob, job_id)
-            if job is None:
-                raise RuntimeError(f"Render job not found: {job_id}")
-            route = RenderPipelineRoute(job.render_strategy or "ai")
-            needs_ai_fallback = False
-            if route is RenderPipelineRoute.PBR:
-                pbr_pipeline = PbrRenderPipeline(
-                    db_session=db_session,
-                    storage=build_storage(effective),
-                    renderer=build_scene_renderer(effective),
-                    settings=effective,
-                )
-                needs_ai_fallback = PbrPrimaryRenderPipeline(
-                    db_session=db_session,
-                    run_pbr_scene=lambda scene_id, claim_token: pbr_pipeline.run_scene(
-                        scene_id=scene_id, claim_token=claim_token
-                    ),
-                    scene_lease_seconds=effective.render_scene_lease_seconds,
-                ).run(job_id)
-            if route is RenderPipelineRoute.AI or needs_ai_fallback:
-                renderer = build_tenant_default_renderer(db_session, tenant_id)
-                model_snapshot = build_model_snapshot(db_session, tenant_id)
-                # OPT4-5 双模型串联:配了精修模型则两跳,否则单模型(现状)
-                refiner, refiner_snapshot = build_refiner(
-                    db_session, tenant_id, effective.render_refiner_model_name
-                )
-                RenderPipeline(
-                    db_session=db_session,
-                    renderer=renderer,
-                    storage=build_storage(settings),
-                    quality_checker=build_quality_checker(settings),
-                    # 适配器的 size 同源于模型配置 image_size;取不到(如测试 Fake)回退方图
-                    control_image_size=control_canvas_for_image_size(
-                        getattr(renderer, "size", None)
-                    ),
-                    scene_lease_seconds=settings.render_scene_lease_seconds,
-                    # 每完成一个场景续租 per-job 锁,使多场景 job 全程持锁
-                    on_scene_progress=lambda: redis_lock.renew(job_id, lock_token, lock_ttl),
-                    on_scene_heartbeat=lambda scene_id, claim_token: (
-                        renew_render_scene_execution(
-                            job_id=job_id,
-                            scene_id=scene_id,
-                            claim_token=claim_token,
-                            lock_token=lock_token,
-                            lease_seconds=lock_ttl,
-                            active_session=db_session,
-                        )
-                    ),
-                    model_snapshot=model_snapshot,
-                    control_map_style=effective.render_control_map_style,
-                    furniture_control_style=effective.render_furniture_control_style,
-                    # 渲染模式随默认模型的 parameters_json 配置(OPT1-11),取不到回退 reference
-                    render_mode=str((model_snapshot or {}).get("params", {}).get(
-                        "render_mode", "reference"
-                    )),
-                    refiner=refiner,
-                    refiner_snapshot=refiner_snapshot,
-                ).run(job_id)
+            renderer = build_tenant_default_renderer(db_session, tenant_id)
+            model_snapshot = build_model_snapshot(db_session, tenant_id)
+            # OPT4-5 双模型串联:配了精修模型则两跳,否则单模型(现状)
+            refiner, refiner_snapshot = build_refiner(
+                db_session, tenant_id, effective.render_refiner_model_name
+            )
+            RenderPipeline(
+                db_session=db_session,
+                renderer=renderer,
+                storage=build_storage(settings),
+                quality_checker=build_quality_checker(settings),
+                # 适配器的 size 同源于模型配置 image_size;取不到(如测试 Fake)回退方图
+                control_image_size=control_canvas_for_image_size(
+                    getattr(renderer, "size", None)
+                ),
+                scene_lease_seconds=settings.render_scene_lease_seconds,
+                # 每完成一个场景续租 per-job 锁,使多场景 job 全程持锁
+                on_scene_progress=lambda: redis_lock.renew(job_id, lock_token, lock_ttl),
+                on_scene_heartbeat=lambda scene_id, claim_token: (
+                    renew_render_scene_execution(
+                        job_id=job_id,
+                        scene_id=scene_id,
+                        claim_token=claim_token,
+                        lock_token=lock_token,
+                        lease_seconds=lock_ttl,
+                        active_session=db_session,
+                    )
+                ),
+                model_snapshot=model_snapshot,
+                control_map_style=effective.render_control_map_style,
+                furniture_control_style=effective.render_furniture_control_style,
+                # 渲染模式随默认模型的 parameters_json 配置(OPT1-11),取不到回退 reference
+                render_mode=str((model_snapshot or {}).get("params", {}).get(
+                    "render_mode", "reference"
+                )),
+                refiner=refiner,
+                refiner_snapshot=refiner_snapshot,
+            ).run(job_id)
             cfg = get_effective_config(db_session, tenant_id)
             subscribe_client = build_subscribe_message_client(cfg)
             notification_context = (
@@ -544,66 +367,10 @@ def dispatch_outbox_events() -> int:
         db_session.close()
 
 
-@celery_app.task(queue="default")
-def reconcile_shadow_evaluation_cases() -> int:
-    """补偿 AI/PBR 任一臂晚到后的证据归集，不对正式链执行任何写入。"""
-    db_session = SessionLocal()
-    reconciled = 0
-    try:
-        cases = list(
-            db_session.scalars(
-                select(db_models.ShadowEvaluationCase).where(
-                    db_models.ShadowEvaluationCase.status == ShadowCaseStatus.PBR_RUNNING.value
-                )
-            )
-        )
-        for case in cases:
-            try:
-                cfg = get_effective_config(db_session, case.tenant_id)
-                reconciler = ShadowEvidenceReconciler(
-                    db_session, build_storage(cfg)
-                )
-                result = reconciler.reconcile_case(case.id)
-                refreshed = db_session.get(db_models.ShadowEvaluationCase, case.id)
-                updated_at = refreshed.updated_at if refreshed is not None else None
-                if updated_at is not None and updated_at.tzinfo is None:
-                    updated_at = updated_at.replace(tzinfo=UTC)
-                if (
-                    result.status == ShadowCaseStatus.PBR_RUNNING.value
-                    and refreshed is not None
-                    and refreshed.pbr_success is None
-                    and updated_at is not None
-                    and updated_at <= datetime.now(UTC)
-                    - timedelta(seconds=cfg.shadow_pbr_worker_recovery_seconds)
-                ):
-                    ShadowEvaluationService(db_session).transition_case(
-                        refreshed,
-                        ShadowCaseStatus.FAILED_SHADOW,
-                        terminal_reason="worker_lost",
-                    )
-                    log_event("shadow.pbr.worker_lost", shadow_case_id=case.id)
-                reconciled += 1
-            except Exception as error:  # noqa: BLE001 — 下一轮补偿重试
-                log_event(
-                    "shadow.reconciliation.failed",
-                    shadow_case_id=case.id,
-                    error_code=error.__class__.__name__,
-                )
-        return reconciled
-    finally:
-        db_session.close()
-
-
 outbox_dispatcher.register(
     "render.job.enqueue",
     lambda payload: process_render_job.delay(payload["job_id"]),
 )
-outbox_dispatcher.register(
-    "shadow.pbr.enqueue",
-    lambda payload: process_shadow_pbr_case.delay(payload["case_id"]),
-)
-
-
 class CeleryRenderJobQueue:
     def enqueue_render_job(self, job_id: str) -> None:
         process_render_job.delay(job_id)

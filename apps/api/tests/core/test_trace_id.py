@@ -72,7 +72,7 @@ def test_worker_task_logs_start_and_finish_events(monkeypatch) -> None:
 
     class FakeSession:
         def get(self, _model, _job_id: str):
-            return SimpleNamespace(render_strategy="ai")
+            return SimpleNamespace()
 
         def close(self) -> None:
             return None

@@ -17,7 +17,6 @@ from app.domains.floorplans.service import FloorPlanService
 from app.domains.outbox.service import OutboxService
 from app.domains.quotas.service import QuotaExceededError, QuotaService
 from app.domains.rendering.control_maps import SpatialModelBuilder
-from app.domains.rendering.routing import RenderPipelineRoute
 from app.domains.rendering.schemas import (
     CreateRenderJobRequest,
     RenderAsset,
@@ -191,15 +190,12 @@ class RenderJobService:
         quota_service: QuotaService,
         queue: RenderJobQueue,
         scene_max_retries: int = 3,
-        render_pipeline: RenderPipelineRoute = RenderPipelineRoute.AI,
     ) -> None:
         self.db_session = db_session
         self.floorplan_service = floorplan_service
         self.quota_service = quota_service
         self.queue = queue
         self.scene_max_retries = scene_max_retries
-        # 运行时配置仅在 service 构造时读取；创建后的 job 使用自身 render_strategy。
-        self.render_pipeline = render_pipeline
 
     def create_render_job(
         self,
@@ -252,7 +248,6 @@ class RenderJobService:
                 style_template_id=style_template.id,
                 idempotency_key=idempotency_key,
                 status=self._creation_ready_status().value,
-                render_strategy=self.render_pipeline.value,
             )
             self.db_session.add(job)
             self.db_session.flush()
@@ -725,7 +720,6 @@ class RenderJobService:
             id=job.id,
             user_id=job.user_id,
             status=RenderJobStatus(job.status),
-            render_pipeline=RenderPipelineRoute(job.render_strategy or "ai"),
             floor_plan_snapshot=self._to_floorplan_snapshot_schema(
                 job.floor_plan_snapshot
             ),
@@ -756,7 +750,6 @@ class RenderJobService:
         return RenderJobListItem(
             id=job.id,
             status=RenderJobStatus(job.status),
-            render_pipeline=RenderPipelineRoute(job.render_strategy or "ai"),
             floor_plan_snapshot=self._to_floorplan_snapshot_schema(
                 job.floor_plan_snapshot
             ),

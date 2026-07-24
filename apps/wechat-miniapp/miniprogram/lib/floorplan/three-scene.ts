@@ -594,7 +594,7 @@ export function toThreePoint(point: Point2D, bounds: GeometryBounds, scale: numb
 }
 
 export type BuildStructureOptions = {
-  // 木纹地板贴图(spike):传入则地板走 PBR 木纹材质并按世界尺度平铺;缺省退回纯色不受光地板
+  // 木纹地板贴图:传入则按世界尺度平铺;缺省退回纯色不受光地板
   floorTexture?: ThreeTexture | null;
 };
 
@@ -651,7 +651,7 @@ export function buildStructureModelGroup(
     opacity: 0.54,
     transparent: true,
   }));
-  // 木纹地板(spike):所有房间共用一张按物理尺寸平铺的木纹 PBR 材质,受光并接收阴影。
+  // 木纹地板:所有房间共用一张按物理尺寸平铺的受光材质。
   // 二期:卫浴/厨房换瓷砖贴图、按房间语义选材(现阶段全屋木地板,客厅试金石够用)
   const floorTexture = options?.floorTexture ?? null;
   if (floorTexture) {

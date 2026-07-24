@@ -67,26 +67,6 @@ class Settings(BaseSettings):
     wechat_subscribe_template_render_done: str | None = None
     consult_lead_enabled: bool = True
     render_retry_enabled: bool = True
-    # COMPILER-001: 默认关闭的 preview 影子编译端点
-    scene_compiler_preview_shadow_enabled: bool = False
-    # RENDER-002: 默认关闭；显式 PBR task 入口也必须检查 tenant runtime flag。
-    pbr_base_pipeline_enabled: bool = False
-    # ROLLOUT-001: 租户级正式结果链路。仅影响之后创建的 RenderJob；具体路由值
-    # 在任务创建时持久化冻结，不能由此运行时配置追溯改写。
-    render_pipeline: Literal["ai", "pbr"] = "ai"
-    # SHADOW-001: 双轨影子评测默认关闭。它与 PBR 能力开关同时为真才允许建 case/入队。
-    shadow_dual_pipeline_enabled: bool = False
-    # 独立 shadow-pbr worker 的部署并发与数据库背压上限；不得复用正式 render 并发。
-    shadow_pbr_worker_concurrency: int = 1
-    shadow_pbr_max_active_cases: int = 8
-    # 无权威 PBR 终态 attempt 的 PBR_RUNNING case 超过该时长视为 worker 崩溃。
-    shadow_pbr_worker_recovery_seconds: int = 600
-    scene_renderer_mode: Literal["blender", "fake"] = "blender"
-    scene_renderer_blender_path: str | None = None
-    scene_renderer_blender_driver_path: str | None = None
-    scene_renderer_timeout_seconds: int = 300
-    scene_renderer_max_output_bytes: int = 512 * 1024 * 1024
-    scene_renderer_concurrency: int = 1
     # OPT3-2:单场景手动重试次数上限,retry_count 达此值即拒绝(明确原因),防无限重试
     render_scene_max_retries: int = 3
     jwt_secret_key: str = "local-dev-jwt-secret-change-in-production"
@@ -98,16 +78,15 @@ class Settings(BaseSettings):
     storage_url_expire_seconds: int = 24 * 3600
     cors_allowed_origins: str = "http://localhost:5173,http://localhost:5174"
 
-    model_config = SettingsConfigDict(env_prefix="AI_INTERIOR_", env_file=".env")
+    # `.env` 中已移除的旧渲染变量不参与加载，显式传入的未知配置仍须报错。
+    model_config = SettingsConfigDict(
+        env_prefix="AI_INTERIOR_",
+        env_file=".env",
+        dotenv_filtering="only_existing",
+    )
 
     @model_validator(mode="after")
     def _reject_insecure_defaults_in_production(self) -> "Settings":
-        if self.shadow_pbr_worker_concurrency < 1:
-            raise ValueError("shadow_pbr_worker_concurrency must be at least 1")
-        if self.shadow_pbr_max_active_cases < 1:
-            raise ValueError("shadow_pbr_max_active_cases must be at least 1")
-        if self.shadow_pbr_worker_recovery_seconds < 1:
-            raise ValueError("shadow_pbr_worker_recovery_seconds must be at least 1")
         if self.environment != "production":
             return self
         bad = [k for k, v in _INSECURE_DEFAULTS.items() if getattr(self, k) == v]

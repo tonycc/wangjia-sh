@@ -1,4 +1,4 @@
-"""租户内 production-ready 家具/PBR 解析（COMPILER-001）。
+"""租户内 production-ready 家具模型解析（COMPILER-001）。
 
 纯函数匹配；DB 读取由 catalog 适配层完成。不回退 draft seed / 硬编码 COS。
 """
@@ -15,7 +15,6 @@ from app.domains.scene_compiler.schemas import (
     CompileIssueSeverity,
     DesignAssetBinding,
     LodBinding,
-    PbrMaterialBinding,
 )
 from app.domains.scenes.schemas import FurnitureInstance, SceneSpecV1
 
@@ -83,24 +82,6 @@ class ReadyDesignAsset:
     source_to_canonical_matrix: tuple[float, ...] | None = None
     canonical_bounds: dict[str, Any] | None = None
     canonical_forward_axis: str | None = None
-
-
-@dataclass(frozen=True)
-class ReadyPbrMaterial:
-    id: str
-    code: str
-    content_version: str
-    texture_set_hash: str
-    semantic_category: str
-    semantic_tags: tuple[str, ...]
-    base_color_uri: str | None = None
-    normal_uri: str | None = None
-    roughness_uri: str | None = None
-    metallic_uri: str | None = None
-    ao_uri: str | None = None
-    physical_width_mm: float | None = None
-    physical_height_mm: float | None = None
-    render_params: dict[str, Any] | None = None
 
 
 # StyleKit role ↔ 布局 role：secondary 覆盖 central
@@ -299,71 +280,4 @@ def resolve_furniture_bindings(
             )
         )
 
-    return bindings, issues
-
-
-def resolve_material_bindings(
-    style_kit: dict[str, Any] | None,
-    *,
-    ready_materials: list[ReadyPbrMaterial],
-) -> tuple[list[PbrMaterialBinding], list[CompileIssue]]:
-    issues: list[CompileIssue] = []
-    bindings: list[PbrMaterialBinding] = []
-    slots = ("floor", "wall", "ceiling")
-    selectors = (style_kit or {}).get("material_slots") or {}
-    for slot in slots:
-        selector = selectors.get(slot) if isinstance(selectors, dict) else None
-        tags: list[str] = []
-        category = ""
-        if isinstance(selector, dict):
-            category = str(selector.get("semantic_category") or "")
-            tags = [str(t) for t in (selector.get("tags") or []) if t]
-        candidates = []
-        for material in ready_materials:
-            # 独立 semantic_category 硬过滤；风格 tags 不得绕过类别
-            if category and material.semantic_category != category:
-                continue
-            tag_score = sum(1 for tag in tags if tag in material.semantic_tags)
-            if not category and tag_score <= 0:
-                continue
-            candidates.append((tag_score, material.code, material.id, material))
-        if not candidates:
-            bindings.append(
-                PbrMaterialBinding(
-                    status="unresolved",
-                    slot=slot,
-                    reason_code=CompileIssueCode.PBR_UNRESOLVED.value,
-                )
-            )
-            issues.append(
-                CompileIssue(
-                    code=CompileIssueCode.PBR_UNRESOLVED.value,
-                    severity=CompileIssueSeverity.WARNING,
-                    message=f"no production-ready PBR for slot {slot}",
-                    subject_id=slot,
-                )
-            )
-            continue
-        candidates.sort(key=lambda row: (-row[0], row[1], row[2]))
-        chosen = candidates[0][3]
-        bindings.append(
-            PbrMaterialBinding(
-                status="resolved",
-                slot=slot,
-                pbr_material_asset_id=chosen.id,
-                code=chosen.code,
-                content_version=chosen.content_version,
-                texture_set_hash=chosen.texture_set_hash,
-                base_color_uri=chosen.base_color_uri,
-                normal_uri=chosen.normal_uri,
-                roughness_uri=chosen.roughness_uri,
-                metallic_uri=chosen.metallic_uri,
-                ao_uri=chosen.ao_uri,
-                physical_width_mm=chosen.physical_width_mm,
-                physical_height_mm=chosen.physical_height_mm,
-                render_params=(
-                    dict(chosen.render_params) if chosen.render_params is not None else None
-                ),
-            )
-        )
     return bindings, issues

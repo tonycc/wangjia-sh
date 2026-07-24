@@ -9,7 +9,6 @@ from typing import Any
 
 from app.domains.scene_compiler.schemas import (
     DesignAssetBinding,
-    PbrMaterialBinding,
     PreviewManifestV1,
 )
 
@@ -58,17 +57,12 @@ def asset_bindings_hash(bindings: list[DesignAssetBinding]) -> str:
 
 def compile_bindings_hash(
     furniture_bindings: list[DesignAssetBinding],
-    material_bindings: list[PbrMaterialBinding],
 ) -> str:
-    """家具 + PBR 绑定共同生成输入绑定哈希，避免材质目录变化却复用旧 input hash。"""
+    """家具绑定生成输入哈希，避免资产目录变化却复用旧预览。"""
     payload = {
         "furniture_bindings": [
             b.model_dump(mode="python")
             for b in sorted(furniture_bindings, key=lambda x: x.slot_id)
-        ],
-        "material_bindings": [
-            b.model_dump(mode="python")
-            for b in sorted(material_bindings, key=lambda x: x.slot)
         ],
     }
     return sha256_hex(canonical_json_bytes(payload))

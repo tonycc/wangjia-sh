@@ -12,7 +12,6 @@ from app.db.base import Base
 from app.domains.floorplans.service import FloorPlanNotFoundError, FloorPlanService
 from app.domains.outbox.models import OutboxEvent
 from app.domains.quotas.service import QuotaExceededError, QuotaService
-from app.domains.rendering.routing import RenderPipelineRoute
 from app.domains.rendering.schemas import (
     CreateRenderJobRequest,
     RenderJobStatus,
@@ -67,7 +66,6 @@ def default_ai_model(db_session: Session) -> None:
 def build_service(
     db_session: Session,
     daily_limit: int = 2,
-    render_pipeline: RenderPipelineRoute = RenderPipelineRoute.AI,
 ) -> tuple[RenderJobService, FakeRenderJobQueue]:
     queue = FakeRenderJobQueue()
     floorplan_service = FloorPlanService(
@@ -81,7 +79,6 @@ def build_service(
         floorplan_service=floorplan_service,
         quota_service=quota_service,
         queue=queue,
-        render_pipeline=render_pipeline,
     )
     return service, queue
 
@@ -136,28 +133,8 @@ def test_create_render_job_persists_job_scenes_quota_and_queue(
     assert outbox_event.aggregate_id == job.id
     assert outbox_event.status == "published"
     assert queue.enqueued_job_ids == [job.id]
-    assert job.render_pipeline is RenderPipelineRoute.AI
     stored_job = db_session.get(db_models.RenderJob, job.id)
     assert stored_job is not None
-    assert stored_job.render_strategy == "ai"
-
-
-def test_create_render_job_freezes_pbr_route(
-    db_session: Session,
-    user: db_models.User,
-) -> None:
-    service, _ = build_service(db_session, render_pipeline=RenderPipelineRoute.PBR)
-
-    job = service.create_render_job(
-        user.id,
-        create_request(),
-        tenant_id=DEFAULT_TENANT_ID,
-    )
-
-    assert job.render_pipeline is RenderPipelineRoute.PBR
-    stored_job = db_session.get(db_models.RenderJob, job.id)
-    assert stored_job is not None
-    assert stored_job.render_strategy == "pbr"
     assert job.user_id == user.id
     assert job.status == RenderJobStatus.QUEUED
     assert job.floor_plan_snapshot is not None

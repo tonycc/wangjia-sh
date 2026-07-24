@@ -691,6 +691,8 @@ Q0-Q2 只能证明冻结输入、控制资产和基础图像质量正确，不�
 
 退出条件：运行时代码、管理端、API、部署配置和当前数据库 schema 中不存在 PBR、Blender 或 shadow 生产入口；历史检查点、历史文档和已归档 migration 仅作为审计记录保留。
 
+实施记录（2026-07-24）：`AI-RENDER-CLEANUP-001` 已完成上述清理，迁移为前向删除；`codex/pbr-rollout-checkpoint` 的 `c8c1cf2` 保留但未合并。Liblib、旧 Refiner 与单图 AI 协议仍按本节边界保留至供应商 Spike 得出 GO 结论。
+
 ### 阶段 0：供应商能力 Spike
 
 在扩展生产契约和删除现有模型链前，先验证至少一个国内可部署候选组合。候选可包括官方声明支持多图和 bbox 编辑的 [`wan2.7-image-pro`](https://help.aliyun.com/zh/model-studio/wan-image-edit)，以及支持多图编辑的 [Qwen Image 系列](https://help.aliyun.com/zh/model-studio/qwen-image-edit-guide)，但不得仅凭供应商文档判定通过。

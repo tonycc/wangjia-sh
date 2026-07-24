@@ -1468,10 +1468,6 @@ export interface components {
             render_retry_enabled: boolean;
             /** Wechat Subscribe Message Enabled */
             wechat_subscribe_message_enabled: boolean;
-            /** Scene Compiler Preview Shadow Enabled */
-            scene_compiler_preview_shadow_enabled: boolean;
-            /** Shadow Dual Pipeline Enabled */
-            shadow_dual_pipeline_enabled: boolean;
             /** Customized Fields */
             customized_fields: string[];
         };
@@ -1501,11 +1497,6 @@ export interface components {
         AdminRenderingConfig: {
             /** Render Job Queue Backend */
             render_job_queue_backend: string;
-            /**
-             * Render Pipeline
-             * @enum {string}
-             */
-            render_pipeline: "ai" | "pbr";
             /** Render Job Expire After Minutes */
             render_job_expire_after_minutes: number;
             /** Render Job Expiry Check Interval Seconds */
@@ -2422,47 +2413,6 @@ export interface components {
             /** Notes */
             notes?: string | null;
         };
-        /** PbrMaterialBinding */
-        PbrMaterialBinding: {
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "resolved" | "unresolved";
-            /**
-             * Slot
-             * @enum {string}
-             */
-            slot: "floor" | "wall" | "ceiling";
-            /** Reason Code */
-            reason_code?: string | null;
-            /** Pbr Material Asset Id */
-            pbr_material_asset_id?: string | null;
-            /** Code */
-            code?: string | null;
-            /** Content Version */
-            content_version?: string | null;
-            /** Texture Set Hash */
-            texture_set_hash?: string | null;
-            /** Base Color Uri */
-            base_color_uri?: string | null;
-            /** Normal Uri */
-            normal_uri?: string | null;
-            /** Roughness Uri */
-            roughness_uri?: string | null;
-            /** Metallic Uri */
-            metallic_uri?: string | null;
-            /** Ao Uri */
-            ao_uri?: string | null;
-            /** Physical Width Mm */
-            physical_width_mm?: number | null;
-            /** Physical Height Mm */
-            physical_height_mm?: number | null;
-            /** Render Params */
-            render_params?: {
-                [key: string]: unknown;
-            } | null;
-        };
         /** PreviewManifestV1 */
         PreviewManifestV1: {
             /**
@@ -2509,8 +2459,6 @@ export interface components {
             asset_bindings_hash: string;
             /** Furniture Bindings */
             furniture_bindings: components["schemas"]["DesignAssetBinding"][];
-            /** Material Bindings */
-            material_bindings: components["schemas"]["PbrMaterialBinding"][];
             /** Nodes */
             nodes: components["schemas"]["ManifestNodeRef"][];
             /** Issues */
@@ -2840,8 +2788,6 @@ export interface components {
             /** User Id */
             user_id: string;
             status: components["schemas"]["RenderJobStatus"];
-            /** @default ai */
-            render_pipeline: components["schemas"]["RenderPipelineRoute"];
             floor_plan_snapshot?: components["schemas"]["FloorPlanSnapshot"] | null;
             structure_snapshot?: components["schemas"]["StructureSnapshot"] | null;
             style_template?: components["schemas"]["StyleTemplate"] | null;
@@ -2869,8 +2815,6 @@ export interface components {
             /** Id */
             id: string;
             status: components["schemas"]["RenderJobStatus"];
-            /** @default ai */
-            render_pipeline: components["schemas"]["RenderPipelineRoute"];
             floor_plan_snapshot?: components["schemas"]["FloorPlanSnapshot"] | null;
             style_template?: components["schemas"]["StyleTemplate"] | null;
             /**
@@ -2895,11 +2839,6 @@ export interface components {
          * @enum {string}
          */
         RenderJobStatus: "CREATED" | "PLAN_RESOLVED" | "STRUCTURE_READY" | "QUEUED" | "RENDERING" | "PARTIAL_READY" | "SUCCEEDED" | "FAILED" | "EXPIRED";
-        /**
-         * RenderPipelineRoute
-         * @enum {string}
-         */
-        RenderPipelineRoute: "ai" | "pbr";
         /** RenderRoomNameOverride */
         RenderRoomNameOverride: {
             /** Room Id */
@@ -3326,10 +3265,6 @@ export interface components {
             render_retry_enabled?: boolean | null;
             /** Wechat Subscribe Message Enabled */
             wechat_subscribe_message_enabled?: boolean | null;
-            /** Scene Compiler Preview Shadow Enabled */
-            scene_compiler_preview_shadow_enabled?: boolean | null;
-            /** Shadow Dual Pipeline Enabled */
-            shadow_dual_pipeline_enabled?: boolean | null;
         };
         /** UpdateAdminKujialeConfigRequest */
         UpdateAdminKujialeConfigRequest: {
@@ -3347,8 +3282,6 @@ export interface components {
         };
         /** UpdateAdminRenderingConfigRequest */
         UpdateAdminRenderingConfigRequest: {
-            /** Render Pipeline */
-            render_pipeline?: ("ai" | "pbr") | null;
             /** Render Job Expire After Minutes */
             render_job_expire_after_minutes?: number | null;
             /** Render Job Expiry Check Interval Seconds */

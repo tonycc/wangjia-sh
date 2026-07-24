@@ -15,7 +15,6 @@ from app.db import models as db_models
 from app.domains.scene_compiler.canonical import sha256_hex
 from app.domains.scene_compiler.catalog import (
     load_ready_design_assets,
-    load_ready_pbr_materials,
 )
 from app.domains.scene_compiler.compiler import CompileError, compile_preview_scene
 from app.domains.scene_compiler.models import CompiledSceneArtifact
@@ -114,13 +113,8 @@ class SceneCompilerService:
                 str(exc),
             ) from exc
         ready_assets = load_ready_design_assets(self.db_session, tenant_id=tenant_id)
-        ready_materials = load_ready_pbr_materials(self.db_session, tenant_id=tenant_id)
         try:
-            compiled = compile_preview_scene(
-                spec,
-                ready_assets=ready_assets,
-                ready_materials=ready_materials,
-            )
+            compiled = compile_preview_scene(spec, ready_assets=ready_assets)
         except CompileError as exc:
             raise SceneCompilerError(exc.code, str(exc)) from exc
 

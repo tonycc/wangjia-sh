@@ -88,7 +88,7 @@ def ctx(monkeypatch: pytest.MonkeyPatch) -> Generator[Ctx, None, None]:
         finally:
             session.close()
 
-    settings = Settings(scene_compiler_preview_shadow_enabled=True)
+    settings = Settings()
     get_settings.cache_clear()
     app.dependency_overrides[get_db_session] = override_db
     app.dependency_overrides[get_settings] = lambda: settings
@@ -100,10 +100,6 @@ def ctx(monkeypatch: pytest.MonkeyPatch) -> Generator[Ctx, None, None]:
     monkeypatch.setattr(
         "app.domains.scene_compiler.router.build_storage",
         lambda _settings: storage,
-    )
-    monkeypatch.setattr(
-        "app.domains.scene_compiler.router.get_effective_config",
-        lambda _db, tenant_id=DEFAULT_TENANT_ID: settings,
     )
     monkeypatch.setattr(
         "app.core.runtime_config.get_effective_config",
@@ -125,42 +121,6 @@ def _login(client: TestClient) -> str:
     assert response.status_code == 200
     return response.json()["session_token"]
 
-
-def test_preview_artifact_hidden_when_flag_off(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-    Base.metadata.create_all(engine)
-    session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
-
-    def override_db() -> Generator[Session, None, None]:
-        session = session_factory()
-        try:
-            yield session
-        finally:
-            session.close()
-
-    settings = Settings(scene_compiler_preview_shadow_enabled=False)
-    get_settings.cache_clear()
-    app.dependency_overrides[get_db_session] = override_db
-    app.dependency_overrides[get_settings] = lambda: settings
-    app.dependency_overrides[get_wechat_client] = lambda: FakeWechatClient()
-    monkeypatch.setattr(
-        "app.domains.scene_compiler.router.get_effective_config",
-        lambda _db, tenant_id=DEFAULT_TENANT_ID: settings,
-    )
-    client = TestClient(app)
-    token = _login(client)
-    response = client.put(
-        "/api/v1/render-jobs/job/scenes/scene/preview-artifact",
-        headers={"Authorization": f"Bearer {token}"},
-    )
-    assert response.status_code == 404
-    app.dependency_overrides.clear()
 
 
 def test_preview_artifact_idempotent_and_does_not_touch_job_status(ctx: Ctx) -> None:
