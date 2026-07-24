@@ -1853,7 +1853,7 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 ### 任务 ROLLOUT-001: 运营平台正式渲染链路开关
 
-状态: 进行中（工程与自动化验证已完成；待微信开发者工具真实流程验收）
+状态: 已终止（2026-07-24；AI 唯一生产渲染链已确认，PBR 在线链不再作为目标态）
 
 任务级实施计划: [ROLLOUT-001 运营平台正式渲染链路开关实施计划](2026-07-22-task-rollout-001-operator-toggle-implementation-plan.md)
 
@@ -1861,4 +1861,23 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 - [x] 完成配置、冻结路由、正式 PBR 编排、一次性 AI 回退、完成通知幂等、数据库迁移与管理端开关。
 - [x] 完成完整后端 pytest、Ruff、OpenAPI/API client、管理端/小程序 typecheck、管理端 lint 与本地 Alembic upgrade head。
-- [ ] 在微信开发者工具中以默认租户完成 `AI → PBR → AI` 真实流程验收后更新为已完成。
+- [ ] 已终止，不再执行 `AI → PBR → AI` 真实流程验收；PBR 在线实现由 AI-RENDER 系列任务按干净切换策略退出。
+
+## AI 唯一生产渲染链实施
+
+目标态规格：[AI 唯一生产渲染链优化设计](../specs/2026-07-24-ai-only-production-rendering-design.md)
+
+迁移原则：系统尚未正式上线，先完成供应商能力验证，再以现有软光栅器为控制图基础切换为单一 AI 链；不为 PBR、Blender、Liblib、旧 Refiner 或单图控制协议保留生产兼容层。
+
+### 任务 AI-RENDER-000: 工作区基线整理
+
+状态: 进行中
+
+任务级实施计划: [AI-RENDER-000 工作区基线整理实施计划](2026-07-24-task-ai-render-000-workspace-baseline-implementation-plan.md)
+
+目标: 在不删除任何业务改动的前提下，将 AI 唯一生产链设计固定为版本基线，为当前混合工作区建立可恢复检查点，并逐 hunk 给出保留、改写或删除处置，作为后续供应商 Spike 和代码重构的唯一起点。
+
+- [ ] 创建隔离分支并提交权威设计与任务级计划。
+- [ ] 建立当前非文档改动的可恢复 WIP 检查点。
+- [ ] 输出逐文件、逐 hunk 的 `保留 | 改写 | 删除` 清单。
+- [ ] 回到仅含设计基线的 AI 实施分支，验证工作区干净且检查点可恢复。
