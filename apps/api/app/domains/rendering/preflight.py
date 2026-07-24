@@ -34,10 +34,6 @@ from app.domains.rendering.structure_validation import (
 )
 from app.integrations.ai_render.capabilities import get_capabilities
 
-# 宽高比容差(±5%):吸收供应商 16 对齐带来的取整抖动,避免把合法取整误判为
-# 尺寸错配。模块常量,不进 settings——与 structure_validation 阈值同一考量。
-ASPECT_RATIO_TOLERANCE = 0.05
-
 
 @dataclass(frozen=True)
 class PreflightResult:
@@ -114,19 +110,20 @@ def check_control_bundle(
     """控制包校验:model_input 图尺寸契约一致性 + 协议能力矩阵。
 
     尺寸:各 model_input 图 (width, height) 必须逐像素等于
-    ``size_contract.provider_input``,且宽高比与 ``requested_output`` 的偏差
-    不超过 ASPECT_RATIO_TOLERANCE。quality_only / archive_only 图不发给模型,
-    不校验尺寸,也不占多图配额。
+    ``size_contract.provider_input``。provider_input 已与 requested_output 同
+    宽高比(size_contract 的 resize-policy 保证,见 §6.3),故像素相等即蕴含
+    宽高比一致(§6.2"控制图尺寸和输出宽高比一致"),无需再单独校宽高比。
+    quality_only / archive_only 图不发给模型,不校验尺寸,也不占多图配额。
 
     能力:协议不在能力矩阵内 → CAPABILITY_PROTOCOL_UNKNOWN;model_input 图数
     超 caps.max_control_images → CAPABILITY_MULTI_IMAGE_UNSUPPORTED;model_input
-    图 role 对应的信号类别(whitebox→lineart)不在 caps.roles →
-    CAPABILITY_CONTROL_ROLE_UNSUPPORTED。
+    图的 role 不在 caps.roles → CAPABILITY_CONTROL_ROLE_UNSUPPORTED。比对按
+    真实 role 直接进行、fail-closed:bundle 扩出的新 role(如 depth/instance/
+    style_ref)须先在协议 roles 里显式声明,否则被拦,不做隐式类别映射。
     """
     model_inputs = [m for m in bundle.control_maps if m.delivery == DELIVERY_MODEL_INPUT]
 
     expected_width, expected_height = size_contract.provider_input
-    expected_ratio = size_contract.aspect_ratio
     for asset in model_inputs:
         if (asset.width, asset.height) != (expected_width, expected_height):
             return _fail(
@@ -134,19 +131,6 @@ def check_control_bundle(
                 f"控制图尺寸与 provider_input 不符: role={asset.role!r} "
                 f"actual=({asset.width}, {asset.height}) "
                 f"expected=({expected_width}, {expected_height})",
-            )
-        if asset.height <= 0:
-            return _fail(
-                error_codes.INPUT_CONTROL_SIZE_MISMATCH,
-                f"控制图高度非法: role={asset.role!r} height={asset.height}",
-            )
-        ratio = asset.width / asset.height
-        if abs(ratio - expected_ratio) / expected_ratio > ASPECT_RATIO_TOLERANCE:
-            return _fail(
-                error_codes.INPUT_CONTROL_SIZE_MISMATCH,
-                f"控制图宽高比与 requested_output 不符: role={asset.role!r} "
-                f"ratio={ratio:.4f} expected_ratio={expected_ratio:.4f} "
-                f"tolerance={ASPECT_RATIO_TOLERANCE}",
             )
 
     capabilities = get_capabilities(protocol)
@@ -163,13 +147,10 @@ def check_control_bundle(
             f"model_input_maps={len(model_inputs)} "
             f"max_control_images={capabilities.max_control_images}",
         )
-    # 能力矩阵的 roles 词表以控制信号类别(lineart/semantic)声明,whitebox 白模
-    # 几何图归 lineart 一类(与 liblib 托管协议 solid 控制图归 lineart 同惯例,
-    # 见 capabilities.py 注释)
-    _ROLE_SIGNAL_CLASS = {"whitebox": "lineart"}
+    # 能力矩阵的 roles 词表即 §7.2 真实角色(见 capabilities.py CONTROL_MAP_ROLES),
+    # 直接比对、fail-closed:未声明的 role 一律拦下,不做 role→信号类别映射
     for asset in model_inputs:
-        signal_class = _ROLE_SIGNAL_CLASS.get(asset.role, asset.role)
-        if signal_class not in capabilities.roles:
+        if asset.role not in capabilities.roles:
             return _fail(
                 error_codes.CAPABILITY_CONTROL_ROLE_UNSUPPORTED,
                 f"协议不支持该控制图角色: protocol={protocol!r} role={asset.role!r}",

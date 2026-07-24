@@ -7,9 +7,10 @@
   input_structure_room_missing;目标房间几何无效 → input_structure_room_invalid;
 - check_camera:非有限(NaN/inf)或越出 MAX_COORD_MM → input_camera_invalid;
   合相机位(含边界值)通过;camera_xy=None(未选定机位,由渲染器推导)不拦;
-- check_control_bundle:model_input 图尺寸 != provider_input 或宽高比偏离
-  requested_output(超容差)→ input_control_size_mismatch;未知协议 →
-  capability_protocol_unknown;role 不在能力矩阵 →
+- check_control_bundle:model_input 图尺寸 != provider_input →
+  input_control_size_mismatch(provider_input 已与 requested_output 同宽高比,
+  像素相等即蕴含宽高比一致);未知协议 → capability_protocol_unknown;role
+  不在能力矩阵(含词表内但协议未声明的 depth/instance/style_ref,fail-closed)→
   capability_control_role_unsupported;model_input 图数超 max_control_images →
   capability_multi_image_supported 的反面 capability_multi_image_unsupported;
   quality_only/archive_only 图不校验尺寸、不占多图配额;
@@ -43,10 +44,6 @@ from app.domains.rendering.preflight import (
 from app.domains.rendering.size_contract import SizeContract
 
 CAMERA_XY: CameraXY = ((600.0, 600.0), (3000.0, 2400.0))
-
-# 与设计 §6.2 对齐:宽高比容差取 ±5%,吸收供应商 16 对齐带来的取整抖动。
-# 该值在此被钉住,preflight 实现与测试必须同源一致。
-ASPECT_TOLERANCE = 0.05
 
 
 def _rect(x0: float, y0: float, x1: float, y1: float) -> list[Point2D]:
@@ -247,7 +244,7 @@ class TestCheckCamera:
 
 
 class TestCheckControlBundleSize:
-    """尺寸契约:model_input 图必须等于 provider_input 且宽高比贴合 requested_output。"""
+    """尺寸契约:model_input 图必须逐像素等于 provider_input(宽高比一致性蕴含其中)。"""
 
     def test_matching_bundle_passes(self) -> None:
         result = check_control_bundle(_default_bundle(), _size_contract(), "ali_multimodal")
@@ -261,27 +258,13 @@ class TestCheckControlBundleSize:
         assert result.failure_code == error_codes.INPUT_CONTROL_SIZE_MISMATCH
         assert result.failure_reason and "whitebox" in result.failure_reason
 
-    def test_aspect_ratio_beyond_tolerance_rejected(self) -> None:
-        # 1280x960(4:3)偏离 16:9 约 25%,超容差
+    def test_non_16_9_size_rejected_by_pixel_check(self) -> None:
+        # 1280x960(4:3)与 provider_input(1280x720)逐像素不等 → 尺寸错配;
+        # 像素相等已强制,宽高比偏差场景天然被同一校验覆盖,无需独立容差分支
         bundle = _bundle(_asset("whitebox", width=1280, height=960))
         result = check_control_bundle(bundle, _size_contract(), "ali_multimodal")
         assert result.ok is False
         assert result.failure_code == error_codes.INPUT_CONTROL_SIZE_MISMATCH
-
-    def test_aspect_ratio_within_tolerance_passes(self) -> None:
-        # 1280x736:宽不是 16 的倍数不要紧,preflight 只管与契约的一致性;
-        # 与 provider_input(1280x720)的宽高比偏差 2.2% < 5% 容差。
-        # 注意:与 provider_input 的逐像素比对仍要求严格相等,这里用同样 1280x736
-        # 的契约模拟"上游已按容差冻结过尺寸"的场景。
-        contract = SizeContract(
-            logical_viewport=(1280, 736),
-            provider_input=(1280, 736),
-            requested_output=(1920, 1080),
-            resize_policy_version="resize-policy-v1",
-        )
-        bundle = _bundle(_asset("whitebox", width=1280, height=736))
-        result = check_control_bundle(bundle, contract, "ali_multimodal")
-        assert result.ok is True
 
     def test_non_model_input_maps_skip_size_check(self) -> None:
         bundle = _bundle(
@@ -310,15 +293,34 @@ class TestCheckControlBundleCapability:
         assert result.failure_reason and "no_such_protocol" in result.failure_reason
 
     def test_unsupported_role_rejected(self) -> None:
-        # liblib_ultra 只支持 lineart,semantic 信号不在其 roles 内(单图不超配额)
+        # liblib_ultra 只声明 whitebox,semantic 不在其 roles 内(单图不超配额)
         bundle = _bundle(_asset("semantic"))
         result = check_control_bundle(bundle, _size_contract(), "liblib_ultra")
         assert result.ok is False
         assert result.failure_code == error_codes.CAPABILITY_CONTROL_ROLE_UNSUPPORTED
         assert result.failure_reason and "semantic" in result.failure_reason
 
+    @pytest.mark.parametrize("role", ["depth", "instance", "style_ref"])
+    def test_undeclared_vocabulary_role_fail_closed(self, role: str) -> None:
+        # fail-closed:depth/instance/style_ref 虽在 §7.2 词表内,但各协议均未声明
+        # 支持 → 一律拦下,不做 role→信号类别的隐式映射(映射放行正是被修掉的缺陷)
+        bundle = _bundle(_asset(role))
+        for protocol in ("ali_multimodal", "openai_images", "liblib_ultra"):
+            result = check_control_bundle(bundle, _size_contract(), protocol)
+            assert result.ok is False
+            assert result.failure_code == error_codes.CAPABILITY_CONTROL_ROLE_UNSUPPORTED
+            assert result.failure_reason and role in result.failure_reason
+
+    def test_unknown_role_fail_closed(self) -> None:
+        # 词表外的任意字符串同样被拦(无任何协议声明它)
+        bundle = _bundle(_asset("hologram"))
+        result = check_control_bundle(bundle, _size_contract(), "ali_multimodal")
+        assert result.ok is False
+        assert result.failure_code == error_codes.CAPABILITY_CONTROL_ROLE_UNSUPPORTED
+
     def test_supported_role_passes(self) -> None:
-        bundle = _bundle(_asset("lineart"))
+        # liblib_ultra 的托管 solid 消隐图即 whitebox,单图在配额内 → 放行
+        bundle = _bundle(_asset("whitebox"))
         result = check_control_bundle(bundle, _size_contract(), "liblib_ultra")
         assert result.ok is True
 
@@ -330,14 +332,39 @@ class TestCheckControlBundleCapability:
         assert result.failure_code == error_codes.CAPABILITY_MULTI_IMAGE_UNSUPPORTED
         assert result.failure_reason
 
-    def test_single_image_within_quota_passes(self) -> None:
-        bundle = _bundle(_asset("whitebox"))
+    def test_liblib_double_whitebox_blocked_by_count_gate(self) -> None:
+        # liblib 单 whitebox 放行(见上),但两张 whitebox 超 max_control_images=1:
+        # 数量闸先于 role 判定,超配额时整个 bundle 该协议都消化不了
+        bundle = _bundle(
+            _asset("whitebox"),
+            ControlMapAsset(
+                role="whitebox",
+                delivery=DELIVERY_MODEL_INPUT,
+                png_bytes=b"png-whitebox-2",
+                width=1280,
+                height=720,
+                content_hash="hash-whitebox-2",
+            ),
+        )
+        result = check_control_bundle(bundle, _size_contract(), "liblib_ultra")
+        assert result.ok is False
+        assert result.failure_code == error_codes.CAPABILITY_MULTI_IMAGE_UNSUPPORTED
+
+    def test_ali_whitebox_semantic_pair_passes(self) -> None:
+        # wan2.7 实测消费 whitebox + semantic 双图(9 图配额内)→ 放行
+        bundle = _bundle(_asset("whitebox"), _asset("semantic"))
+        result = check_control_bundle(bundle, _size_contract(), "ali_multimodal")
+        assert result.ok is True
+
+    def test_single_lineart_image_passes_openai(self) -> None:
+        bundle = _bundle(_asset("lineart"))
         result = check_control_bundle(bundle, _size_contract(), "openai_images")
         assert result.ok is True
 
     def test_non_model_input_maps_do_not_consume_quota(self) -> None:
+        # quality_only 的 semantic 不发模型:openai_images 只收到单张 lineart
         bundle = _bundle(
-            _asset("whitebox"),
+            _asset("lineart"),
             _asset("semantic", delivery=DELIVERY_QUALITY_ONLY),
         )
         result = check_control_bundle(bundle, _size_contract(), "openai_images")
