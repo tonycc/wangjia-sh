@@ -27,13 +27,15 @@ CAPABILITIES: dict[str, ProtocolCapabilities] = {
     "openai_images": ProtocolCapabilities(
         roles=CONTROL_MAP_ROLES, supports_edit=True, max_control_images=1
     ),
-    # ali_multimodal 覆盖 wan2.7 / qwen-image 等多模态编辑模型。spike 实测前按
-    # 保守值:多图/bbox 依赖具体 model_id(如 wan2.7-image-pro),此处协议级先标记
-    # 支持多图与 bbox,种子能力待实测回填。
+    # ali_multimodal 覆盖 wan2.7 / qwen-image 等多模态编辑模型。阶段 0 spike 实测
+    # (wan2.7-image-pro, 2026-07-24):多图 messages 顺序输入 ✅、bbox_list 定点编辑 ✅
+    # (结构 [图][框][坐标] 三层)、mask ❌、seed ❌(仅 wan2.5-i2i / qwen-image 支持)。
+    # bbox 为"引导重绘"而非"冻结保护区":相机/大结构稳定,但地板纹理/墙色/陈设会重绘,
+    # 故协议级标记支持,保护区漂移须靠质量闸前后比较拦截(设计 §10.4)。
     "ali_multimodal": ProtocolCapabilities(
         roles=CONTROL_MAP_ROLES,
         supports_edit=True,
-        max_control_images=1,
+        max_control_images=9,
         supports_multi_image=True,
         supports_bbox_edit=True,
         supports_mask_edit=False,
