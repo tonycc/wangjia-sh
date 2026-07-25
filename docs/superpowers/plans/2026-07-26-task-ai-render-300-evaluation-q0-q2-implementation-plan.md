@@ -4,7 +4,7 @@
 > 实施方案：[阶段 B：AI 渲染质量评测与结构语义裁决设计](../specs/2026-07-26-ai-render-stage-b-quality-evaluation-design.md)
 > 上位设计：[AI 唯一生产渲染链优化设计](../specs/2026-07-24-ai-only-production-rendering-design.md)
 > 前置：[AI-RENDER-200](2026-07-24-task-ai-render-200-contract-input-correctness-implementation-plan.md) 已完成
-> 状态：进行中（B1.1、B1.2 已完成，下一项 B1.3）
+> 状态：进行中（B1.1、B1.2、B1.3 已完成，下一项 B1.4；B1.3 的 pipeline 留痕补齐移交 B1.6）
 > 执行约束：本任务完成前不得开始 AI-RENDER-400；每个 Task 完成并验证后立即更新本计划状态。
 
 ## 一、任务目标
@@ -152,12 +152,12 @@
 
 ### Task B1.3：Q0 输入一致性报告
 
-- [ ] 为 attempt.input_hash、asset.render_input_hash、bundle_hash、renderer config 和 provenance 对账写测试。
-- [ ] 让 pipeline 在质量事件中留痕 `run_preflight` 结构化结果或等价已提交 provenance。
-- [ ] Q0 读取结果或调用同一个 `run_preflight` 回放，不复制 SceneSpec、相机、尺寸、role/delivery 校验算法。
-- [ ] 对缺失冻结结果和跨记录 hash/identity 不一致输出稳定 issue。
-- [ ] 验证相同输入报告 hash 相同，任一输入变化 hash 必变。
-- [ ] 验证 Q0 报告不触发供应商调用和状态修改。
+- [x] 为 attempt.input_hash、asset.render_input_hash、bundle_hash、renderer config 和 provenance 对账写测试。
+- [ ] 让 pipeline 在质量事件中留痕 `run_preflight` 结构化结果或等价已提交 provenance。（移交 B1.6：pipeline 当前不写 asset.render_input_hash/renderer_config_hash/provenance.control_maps_sent，也不写 attempt.renderer_config_hash；Q0 已按缺失冻结数据输出 `quality_input_provenance_missing`，B1.6 装配 worker 时在资产/attempt 落库处补齐——见 `quality_rules/q0_input.py` 模块 docstring 缺口记录）
+- [x] Q0 读取结果或调用同一个 `run_preflight` 回放，不复制 SceneSpec、相机、尺寸、role/delivery 校验算法。
+- [x] 对缺失冻结结果和跨记录 hash/identity 不一致输出稳定 issue。
+- [x] 验证相同输入报告 hash 相同，任一输入变化 hash 必变。
+- [x] 验证 Q0 报告不触发供应商调用和状态修改。
 
 ### Task B1.4：Q1 技术质量报告
 
@@ -179,9 +179,12 @@
 
 ### Task B1.6：异步 shadow 接入
 
+> B1.3 移交备注：layout_hash 重建约定已在 B1.3 钉死为真实 `FurnitureLayout.to_dict()`（经 pipeline `_layout_from_spec` 同路径重建后调公共 `layout_structure_hash`），B1.6 装配回放上下文（`Q0PreflightReplayContext.furniture_layout`）按该路径物化即可；本 Task 只需补齐 asset.render_input_hash/renderer_config_hash/provenance.control_maps_sent 与 attempt.renderer_config_hash 留痕列，无需再发明 payload。
+
 - [ ] 先写事务测试：资产提交成功才产生质量 outbox，回滚时不产生。
 - [ ] 实现 `render_asset.quality_requested` 事件和 quality queue task。
 - [ ] 实现任务幂等、失败隔离、重试上限和结构化日志。
+- [ ] 补充 quality worker 集成测试：`save_report` 在独立事务中调用（其 IntegrityError 回退路径会 rollback），并强制覆盖 flush 时唯一冲突的竞态回退分支（B1.2 代码评审 minor #1 遗留）。
 - [ ] 记录 outbox pending、quality queue wait 和端到端质量报告延迟；允许分钟级最终一致性，不计入渲染主链 P95。
 - [ ] 验证质量任务失败不改变 asset status、selected、scene/job、配额和通知。
 - [ ] 验证旧任务、重复投递和 asset hash 变化时不会错写 provenance。

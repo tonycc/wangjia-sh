@@ -61,6 +61,19 @@ QUALITY_TECHNICAL_BLANK = "quality_technical_blank"
 QUALITY_TECHNICAL_WIREFRAME_LEAK = "quality_technical_wireframe_leak"
 QUALITY_TECHNICAL_REJECTED = "quality_technical_rejected"  # 质检未给出具体 issue 的兜底
 
+# quality_input_*:Q0 输入一致性对账 issue 码(阶段 B1 / Task B1.3,设计 §6.1)。
+# 独立于 quality_technical_*(Q1 产物技术质量):Q0 只对账留痕/冻结输入,不解码产物。
+QUALITY_INPUT_HASH_MISMATCH = "quality_input_hash_mismatch"  # 跨记录 hash/identity 不一致
+QUALITY_INPUT_BUNDLE_MISMATCH = "quality_input_bundle_mismatch"  # 记录实发 ≠ 当前重建控制包
+QUALITY_INPUT_CONFIG_MISMATCH = "quality_input_config_mismatch"  # renderer config hash 三方不符
+# 控制图 role/delivery/content_hash 与实发留痕不符
+QUALITY_INPUT_CONTROL_MAP_MISMATCH = "quality_input_control_map_mismatch"
+QUALITY_INPUT_PROVENANCE_MISSING = "quality_input_provenance_missing"  # 缺失冻结/留痕数据
+# 留痕 schema/version 漂移(ControlBundle schema / 质量配置 version)
+QUALITY_INPUT_SCHEMA_VERSION_DRIFT = "quality_input_schema_version_drift"
+# preflight 回放失败但资产已产出:生产前置闸已裁决(§6.1),Q0 只留痕(warning,不翻转裁决)
+QUALITY_INPUT_PREFLIGHT_REPLAY_FAILED = "quality_input_preflight_replay_failed"
+
 # system_*:数据库、租约、对象存储、内部异常;也是未知码的统一归口
 SYSTEM_INTERNAL = "system_internal"
 
