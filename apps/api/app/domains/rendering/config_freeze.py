@@ -3,13 +3,17 @@
 设计 §4 原则 #10「配置变更只影响新任务」:运营中途调整 control_map_style、质量阈值
 或切换默认模型,不得影响已排队/进行中的任务。因此 create_render_job 在建单时把
 worker 运行时同源的配置(get_effective_config + 租户默认模型实体)冻结进
-``RenderJob.renderer_config_snapshot_json``;worker 侧(A9)再改为优先读冻结值。
+``RenderJob.renderer_config_snapshot_json``;worker 装配(A9)优先读冻结值,
+无冻结(旧数据)才回退运行时取数。
 
-安全约束:快照只含非密钥字段(protocol/model_id/params/unit_price)——绝不复制
-``api_key_ciphertext`` 或任何密钥材料,落库列对运营/评测可见。
+安全约束:快照只含非密钥字段(protocol/model_id/params/unit_price + 定位 DB 实体的
+config_id)——绝不复制 ``api_key_ciphertext`` 或任何密钥材料,落库列对运营/评测可见。
+params 进快照前经键级过滤(``filter_secret_like_params``),防运营误在 parameters_json
+夹带密钥落库。worker 用冻结快照重建 renderer 时,按 ``config_id`` 从 DB 取实体拿
+密钥(``resolve_model_entity_by_id``),快照决定"用哪个模型/哪些参数",DB 提供密钥。
 
 本模块独立于 service/worker 两侧:service 在建单事务内调用,worker 装配(A9)复用
-同一份构造函数,避免两边各写一份导致冻结口径漂移。
+同一份构造/读取函数,避免两边各写一份导致冻结口径漂移。
 """
 
 from typing import Any
@@ -34,19 +38,55 @@ QUALITY_CONFIG_V1 = "quality-v1"
 # 与 BasicQualityChecker 构造默认值保持一致;演进时连同 config_version 一起升)。
 QUALITY_MIN_DIMENSION = 256
 
+# params 键级过滤(A7 评审遗留):运营可自由编辑模型 parameters_json,其中若夹带
+# 疑似密钥键会随快照明文落库——按键名子串(大小写不敏感)剔除,宁宽勿漏。
+_SECRET_LIKE_KEY_PARTS = ("key", "secret", "token", "password")
+
+
+def filter_secret_like_params(params: dict[str, Any] | None) -> dict[str, Any]:
+    """剔除疑似密钥键(*key*/secret/token/password,大小写不敏感)后的 params 副本。
+
+    只按键名过滤、不改值;不含疑似键时原样返回副本。嵌套 dict 不再下钻——快照
+    只承诺顶层键不泄密,嵌套结构由同样的调用方纪律约束(extra_parameters 走
+    编辑参数自由通道,语义上非密钥,见 factory.build_ai_renderer_from_model)。
+    """
+    if not params:
+        return {}
+    return {
+        key: value
+        for key, value in params.items()
+        if not any(part in str(key).lower() for part in _SECRET_LIKE_KEY_PARTS)
+    }
+
 
 def model_snapshot_from_entity(entity: AiModelConfig) -> dict[str, Any]:
-    """从模型实体提取非密钥快照(protocol/model/params/unit_price)。
+    """从模型实体提取非密钥快照(config_id/protocol/model/params/unit_price)。
 
-    只复制白名单字段——``api_key_ciphertext`` 永不进入快照。
+    只复制白名单字段——``api_key_ciphertext`` 永不进入快照;params 先经
+    ``filter_secret_like_params`` 键级过滤。``config_id``(实体主键)供 worker
+    按冻结身份从 DB 回取实体拿密钥重建 renderer,本身非密钥材料。
     """
-    params = entity.parameters_json or {}
+    params = filter_secret_like_params(entity.parameters_json)
     return {
+        "config_id": entity.id,
         "protocol": entity.protocol,
         "model": entity.model_id,
         "params": params,
         "unit_price": params.get("unit_price"),
     }
+
+
+def resolve_model_entity_by_id(
+    db_session: Session, tenant_id: str, config_id: str
+) -> AiModelConfig | None:
+    """按冻结快照的 config_id 取 DB 模型实体(worker 重建 renderer 取密钥用)。
+
+    租户隔离:实体必须属于 job 的 tenant——快照被污染/跨租户引用时取不到,
+    调用方按"模型已删除"同语义处理,绝不跨租户借用密钥。
+    """
+    return AiModelService(db_session).get_entity_by_id_or_none(
+        tenant_id=tenant_id, model_id=config_id
+    )
 
 
 def build_quality_config_snapshot(settings: Settings) -> dict[str, Any]:
@@ -100,7 +140,7 @@ def build_renderer_config_snapshot(db_session: Session, tenant_id: str) -> dict[
     effective = get_effective_config(db_session, tenant_id)
     default_model = AiModelService(db_session).get_default_entity(tenant_id=tenant_id)
     model_snapshot = model_snapshot_from_entity(default_model)
-    params = default_model.parameters_json or {}
+    params = filter_secret_like_params(default_model.parameters_json)
     # 渲染模式随默认模型 parameters_json 配置(OPT1-11),取不到回退 reference——
     # 与 worker 装配时的回退口径一致。
     render_mode = str(params.get("render_mode", "reference"))

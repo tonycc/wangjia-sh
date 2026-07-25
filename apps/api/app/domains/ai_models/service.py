@@ -313,6 +313,21 @@ class AiModelService:
         self.db_session.refresh(entity)
         return _to_response(entity)
 
+    def get_entity_by_id_or_none(
+        self, *, tenant_id: str, model_id: str
+    ) -> AiModelConfig | None:
+        """按主键取模型实体(A9 冻结快照定位用);缺失/跨租户 → None(不抛)。
+
+        worker 按 job 冻结快照的 config_id 回取实体拿密钥重建 renderer——实体被删
+        或快照被污染时取不到,由调用方决定降级(精修)或显式失败(主模型)。
+        """
+        return self.db_session.scalar(
+            select(AiModelConfig).where(
+                AiModelConfig.tenant_id == tenant_id,
+                AiModelConfig.id == model_id,
+            )
+        )
+
     def get_default_entity(self, *, tenant_id: str) -> AiModelConfig:
         entity = self.db_session.scalar(
             select(AiModelConfig).where(

@@ -30,6 +30,9 @@ dependencies = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+markers = [
+    "keep_guard: 保留 worker 装配的真实 provider_guard 包裹(默认测试降为恒等)",
+]
 
 [tool.ruff]
 line-length = 100

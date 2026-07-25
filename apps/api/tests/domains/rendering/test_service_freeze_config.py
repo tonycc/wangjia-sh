@@ -196,6 +196,7 @@ class TestFreezeConfigSnapshotShape:
 
         model = job.renderer_config_snapshot_json["model"]
         assert model == {
+            "config_id": entity.id,  # A9:worker 按主键回取实体拿密钥重建 renderer
             "protocol": entity.protocol,
             "model": entity.model_id,
             "params": entity.parameters_json,
@@ -307,6 +308,7 @@ class TestFreezeCapturesCreationTimeConfig:
         assert snapshot["control_map_style"] == "solid"
         assert snapshot["furniture_control_style"] == "wireframe"
         assert snapshot["refiner"] == {
+            "config_id": "refiner-model-001",
             "protocol": "openai_images",
             "model": "refiner-image-1",
             "params": {"image_size": "1024*768", "unit_price": "0.02"},

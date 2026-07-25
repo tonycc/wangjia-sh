@@ -40,6 +40,14 @@ class FakeRenderJobQueue:
         pass
 
 
+def _clear_frozen_snapshot(db_session: Session, job_id: str) -> None:
+    """清掉 A7 冻结配置,让 worker 走 A9 的运行时回退路径(模拟旧数据)。"""
+    job = db_session.get(db_models.RenderJob, job_id)
+    assert job is not None
+    job.renderer_config_snapshot_json = None
+    db_session.commit()
+
+
 class FakeAiRenderAdapter:
     """协议声明 ali_multimodal(preflight 放行 whitebox+semantic 双图 bundle,
     A8);render_scene 仍是同步 fake,不触发真实供应商。"""
@@ -127,6 +135,28 @@ def _stub_render_job_lock(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(redis_lock, "acquire", lambda job_id, token, ttl: True)
     monkeypatch.setattr(redis_lock, "renew", lambda job_id, token, ttl: True)
     monkeypatch.setattr(redis_lock, "release", lambda job_id, token: None)
+
+
+@pytest.fixture(autouse=True)
+def _stub_guarded_renderer(
+    monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> None:
+    """A9:renderer 统一经 build_renderer_for_config 装配(冻结/回退两路同源)。
+
+    默认把守卫包裹降为恒等(它就是 provider_guard 包一层,另有专项测试),
+    让 patch build_ai_renderer_from_model/build_tenant_default_renderer 的用例
+    拿到的正是自己返回的 renderer;标了 @pytest.mark.keep_guard 的用例保留
+    真实 guard(验证装配后仍是 GuardedAiRenderAdapter)。
+    """
+    if request.node.get_closest_marker("keep_guard") is not None:
+        return
+    monkeypatch.setattr(
+        worker_tasks,
+        "build_renderer_for_config",
+        lambda db_session, tenant_id, model_config: (
+            worker_tasks.build_ai_renderer_from_model(model_config)
+        ),
+    )
 
 
 def create_render_job(
@@ -845,6 +875,12 @@ def test_process_render_job_task_runs_pipeline_in_eager_mode(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     job_id = create_render_job(db_session, user)
+    # A9:job 经 service 创建带冻结配置,worker 装配走冻结路径——这里验证的是
+    # 任务端到端跑通,清掉冻结走运行时回退路径(A9 前旧数据的口径)。
+    job = db_session.get(db_models.RenderJob, job_id)
+    assert job is not None
+    job.renderer_config_snapshot_json = None
+    db_session.commit()
     monkeypatch.setattr(worker_tasks, "SessionLocal", lambda: db_session)
     monkeypatch.setattr(worker_tasks, "get_settings", lambda: Settings())
     monkeypatch.setattr(
@@ -870,6 +906,7 @@ def test_process_render_job_task_runs_pipeline_in_eager_mode(
     assert asset_count == 2
 
 
+@pytest.mark.keep_guard
 def test_worker_uses_render_job_tenant_default_ai_model(
     db_session: Session,
     user: db_models.User,
@@ -878,6 +915,11 @@ def test_worker_uses_render_job_tenant_default_ai_model(
     seed_default_ai_model(db_session, tenant_id="tenant-alpha", model_id="model-alpha")
     seed_default_ai_model(db_session, tenant_id="tenant-beta", model_id="model-beta")
     job_id = create_render_job(db_session, user, tenant_id="tenant-alpha")
+    # A9:冻结路径按 job 快照定位模型;本测验运行时回退路径按租户默认模型装配
+    job = db_session.get(db_models.RenderJob, job_id)
+    assert job is not None
+    job.renderer_config_snapshot_json = None
+    db_session.commit()
     captured: dict[str, object] = {}
 
     class FakePipeline:
@@ -949,7 +991,7 @@ def test_worker_does_not_fall_back_to_admin_config_ai_provider(
     monkeypatch.setattr(worker_tasks, "record_worker_job", lambda status: None)
     monkeypatch.setattr(worker_tasks, "log_event", lambda *args, **kwargs: None)
 
-    with pytest.raises(RuntimeError, match="尚未配置默认 AI 模型"):
+    with pytest.raises(RuntimeError, match="无法重建渲染器"):
         worker_tasks._run_render_job_pipeline(job_id, Settings())
 
 
@@ -967,7 +1009,10 @@ def test_run_render_job_pipeline_closes_renderer_on_success_and_failure(
 
     class FakeSession:
         def get(self, _model, _job_id: str):
-            return SimpleNamespace()
+            # A9:worker 取 job 实体(冻结判断);None 快照 → 运行时回退路径
+            return SimpleNamespace(
+                tenant_id="tenant-1", renderer_config_snapshot_json=None
+            )
 
         def close(self) -> None:
             pass
@@ -1021,6 +1066,9 @@ def test_process_render_job_sends_subscribe_message_when_job_succeeds(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     job_id = create_render_job(db_session, user)
+    # A9:冻结路径会按 job 快照从 DB 重建 renderer(真工厂),而本测验通知逻辑——
+    # 清掉冻结走运行时回退,沿用 build_tenant_default_renderer 桩
+    _clear_frozen_snapshot(db_session, job_id)
     sent_messages: list[object] = []
 
     class RecordingSubscribeMessageClient:
@@ -1071,6 +1119,7 @@ def test_process_render_job_notifies_only_once_when_message_is_delivered_twice(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     job_id = create_render_job(db_session, user)
+    _clear_frozen_snapshot(db_session, job_id)  # A9:回退路径,见上一条用例注释
     sent_messages: list[object] = []
 
     class RecordingSubscribeMessageClient:
@@ -1119,6 +1168,7 @@ def test_process_render_job_skips_subscribe_message_when_disabled(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     job_id = create_render_job(db_session, user)
+    _clear_frozen_snapshot(db_session, job_id)  # A9:回退路径,见上一条用例注释
     sent_messages: list[object] = []
 
     class RecordingSubscribeMessageClient:
