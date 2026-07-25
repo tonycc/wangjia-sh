@@ -4,7 +4,7 @@
 > 实施方案：[阶段 B：AI 渲染质量评测与结构语义裁决设计](../specs/2026-07-26-ai-render-stage-b-quality-evaluation-design.md)
 > 上位设计：[AI 唯一生产渲染链优化设计](../specs/2026-07-24-ai-only-production-rendering-design.md)
 > 前置：[AI-RENDER-200](2026-07-24-task-ai-render-200-contract-input-correctness-implementation-plan.md) 已完成
-> 状态：进行中（B1.1、B1.2、B1.3、B1.4、B1.5、B1.6 已完成，下一项 B1.7）
+> 状态：进行中（B1.1、B1.2、B1.3、B1.4、B1.5、B1.6、B1.7 已完成，下一项 B1.8）
 > 执行约束：本任务完成前不得开始 AI-RENDER-400；每个 Task 完成并验证后立即更新本计划状态。
 
 ## 一、任务目标
@@ -204,13 +204,24 @@
 
 ### Task B1.7：固定评测集与标注流程
 
-- [ ] 冻结不少于 100 case 的分层 manifest。
-- [ ] 每个模型配置每 case 执行不少于 3 次独立 generation 调用；wan2.7 不支持 seed，不把请求 seed 当作重复维度。
-- [ ] 按户型隔离拆分 calibration/holdout，建议 70/30。
-- [ ] 覆盖空间类型、户型形状、机位、遮挡、风格和横竖画幅。
-- [ ] 完成脱敏检查和禁止字段递归扫描。
-- [ ] 生成双评分员标注表、分歧表和仲裁结果。
-- [ ] 原始图片写隔离对象存储或 git-ignore run 目录，不提交仓库。
+- [x] 冻结不少于 100 case 的分层 manifest。
+- [x] 每个模型配置每 case 执行不少于 3 次独立 generation 调用；wan2.7 不支持 seed，不把请求 seed 当作重复维度。
+- [x] 按户型隔离拆分 calibration/holdout，建议 70/30。
+- [x] 覆盖空间类型、户型形状、机位、遮挡、风格和横竖画幅。
+- [x] 完成脱敏检查和禁止字段递归扫描。
+- [x] 生成双评分员标注表、分歧表和仲裁结果。
+- [x] 原始图片写隔离对象存储或 git-ignore run 目录，不提交仓库。
+
+> B1.7 实施决策记录（2026-07-26 冻结）：
+>
+> 1. **语料构造（方案 a，程序化生成）**：真实用户户型按 §11 不进固定评测集；`scripts/eval_corpus.py` + `scripts/build_eval_corpus.py` 确定性生成（种子 `20260726`，无墙钟随机）108 个合成户型夹具（`eval/fixtures/generated/`，与 cache-* 同形状纯几何 JSON）+ manifest `eval/manifests/quality-v1.json`（eval_set=`q0-q2-baseline-v1`）。`scene_spec_hash = canonical_json_sha256(夹具)`，测试重算钉住；`--check` 提供提交产物与生成器的漂移检测（CI 口径）。
+> 2. **分层词表**：space_type 8 值对齐 `FURNITURE_CATALOG` 房间键空间（living_room/bedroom/second_bedroom/kids_room/study/kitchen/bathroom/walk_in_closet）；layout_shape 4 值（rectangle/narrow/l_shape/small）；camera 4 值（heuristic=生产默认最深内点法，corner/mid_wall/door_side=用户机位——生成期即过生产 `validate_user_camera_xy` 建单闸，评测集不含线上不可能出现的机位）；occlusion 3 值（none/partial/heavy=主房间结构柱 0/1/2 根）；style 4 值（modern_minimal 对齐生产 seed `StyleTemplate.code` + cream/log_wood/new_chinese，对 Q0-Q2 为名义维度）；aspect 3 值（landscape/portrait/square = 1280×960/960×1280/1280×1280）。分层矩阵非全笛卡尔：18 个 family 级 `(space, layout)` 对（`FAMILY_MATRIX`）× 每 family 6 变体错相位轮转其余四维；关键组合（窄厨房/重遮挡客厅等）由测试断言。
+> 3. **户型隔离与 split**：case_id 命名纪律 `gen-<famNN>-<space>-<camera>-<l|p|s>`（撞名加 `-vN`），family 提取唯一口径 `family_of_case`；split = SHA-256(`SPLIT_SALT=quality-v1-035`|family) 高位 < 70% → calibration（纯 family 序号函数，增删变体不改归属；salt 版本化，重排先 bump）。实际 13/18 family calibration = **78/30（72.2%）**，holdout 覆盖 5 空间 × 4 layout、calibration 覆盖全部 8 空间 × 4 layout；family 跨 split 由测试断言禁止。
+> 4. **≥3 次输出的口径**：manifest 声明 `outputs_per_case=3`；wan2.7 无 seed（§3.3），3 次输出 = 3 次独立 generation 调用（§6.5），重复维度即独立调用本身。真实跑批在 B1.8（run_eval + DB 已审核模型配置），本 Task 只做 fake/dry-run 级 harness（标注表行数 = 108 × 3 = 324）。
+> 5. **Q1/Q2 程序化负样本**：`eval/negatives/manifest.json` 登记 8 个确定性负样本（Q2 五类：线框全图/局部、过曝、欠曝、黑边 letterbox、损坏色块 + Q1 两类：纯色空白、截断文件），`expected_issue_code` 引用 `error_codes` 稳定常量作 B1.8 命中率 ground truth；PNG 字节生成器确定性产出，写 git-ignore 的 `eval/negatives/runs/`（.gitignore 新增一行），仓库只存清单 + 内容 hash（§6.4）。
+> 6. **标注流程**：`scripts/build_annotation_sheet.py` 生成双评分员标注表（每 (case, output_index) 一行，八格 × `_a/_b/_final` 列族：decode_ok/format_ok/blank_or_solid/overexposed/underexposed/abnormal_border/wireframe(none|local|global)/corruption + note）；三态布尔**留白=未评**——漏评行进分歧表、标签 `unknown`，绝不静默当 pass。仲裁：全一致 → agree（final 取共识）；任一分歧/漏评 → adjudicated（final 取仲裁员 `_final` 列 + `adjudicator_alias`）；产物 annotations JSONL 过 human-annotation-v1 schema。评分员/仲裁员仅 alias，输出只以 attempt_alias + output_index 引用 run 内资产（§11）。
+> 7. **脱敏扫描器修正（B1.1 遗留）**：`assert_no_forbidden_content` 的手机号正则在 64 位 hex hash 上必然误报（11 位连续数字），现为键以 `_hash` 结尾的字段跳过手机号形态扫描（hash 内容不可能是手机号）；关键词扫描（plan_id/openid/小区/地址/手机号等）对所有字段原样生效。
+> 8. **eval_lib.py 未改动**：既有公开 API 一行未动（tests/scripts/test_eval_lib.py 原样通过）；新能力全部落在新增的 `eval_corpus.py`，保持「评测是旁路工具」的依赖方向。
 
 ### Task B1.8：统计、报告与退出验收
 

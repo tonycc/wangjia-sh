@@ -130,19 +130,25 @@ def validate(instance: object, schema: dict, path: str = "$", _root: dict | None
             )
 
 
-def assert_no_forbidden_content(value: object, path: str = "$") -> None:
-    """递归扫描键与字符串值,命中 §11 禁止的身份线索即失败。"""
+def assert_no_forbidden_content(value: object, path: str = "$", _key: str | None = None) -> None:
+    """递归扫描键与字符串值,命中 §11 禁止的身份线索即失败。
+
+    手机号形态扫描跳过内容为 hash 的字段(键以 ``_hash`` 结尾):64 位 hex
+    里出现 11 位连续数字是概率必然的误报,而 hash 本身不可能是手机号。
+    """
     if isinstance(value, dict):
         for key, item in value.items():
             for keyword in FORBIDDEN_MANIFEST_KEYWORDS:
                 assert keyword not in str(key), f"{path}: 键 {key!r} 夹带禁止内容 {keyword!r}"
-            assert_no_forbidden_content(item, f"{path}.{key}")
+            assert_no_forbidden_content(item, f"{path}.{key}", _key=str(key))
     elif isinstance(value, list):
         for index, item in enumerate(value):
-            assert_no_forbidden_content(item, f"{path}[{index}]")
+            assert_no_forbidden_content(item, f"{path}[{index}]", _key=_key)
     elif isinstance(value, str):
         for keyword in FORBIDDEN_MANIFEST_KEYWORDS:
             assert keyword not in value, f"{path}: 值夹带禁止内容 {keyword!r}"
+        if _key is not None and _key.endswith("_hash"):
+            return
         for pattern in FORBIDDEN_VALUE_PATTERNS:
             assert not pattern.search(value), f"{path}: 值疑似手机号 {value!r}"
 
