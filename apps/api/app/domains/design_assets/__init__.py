@@ -1,17 +1,13 @@
-"""设计资产与 PBR 材质目录（ASSET-001）。"""
+"""设计资产目录（ASSET-001）。"""
 
 from app.domains.design_assets.models import (
     DesignAsset,
     DesignAssetLod,
-    MaterialAssetBinding,
-    PbrMaterialAsset,
 )
 from app.domains.design_assets.service import (
     DesignAssetActivationError,
     DesignAssetCatalogService,
     DesignAssetNotFoundError,
-    MaterialBindingError,
-    PbrMaterialAssetNotFoundError,
 )
 
 __all__ = [
@@ -20,8 +16,4 @@ __all__ = [
     "DesignAssetCatalogService",
     "DesignAssetLod",
     "DesignAssetNotFoundError",
-    "MaterialAssetBinding",
-    "MaterialBindingError",
-    "PbrMaterialAsset",
-    "PbrMaterialAssetNotFoundError",
 ]

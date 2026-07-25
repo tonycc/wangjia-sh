@@ -16,6 +16,7 @@ from app.domains.ai_models.models import AiModelConfig
 from app.domains.identity.dependencies import CurrentSubject, require_subject
 from app.domains.identity.models import TenantModuleAccess
 from app.integrations.ai_render.base import AiRenderResult
+from app.integrations.ai_render.factory import RendererConfigError
 from app.main import app
 
 
@@ -339,6 +340,48 @@ def test_generation_test_uses_real_protocol_adapter_mock(
     assert response.status_code == 200
     assert response.json()["success"] is True
     assert calls["count"] == 1
+
+
+def test_generation_test_missing_secret_returns_failure_not_500(
+    ctx: AiModelRouteContext,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """缺密钥模型测试生成应返回 success=false(200),而非 RendererConfigError
+    一路传播到 router 变 500(第八轮审核 P1)。"""
+    create_response = ctx.client.post("/api/v1/admin/ai-models", json=_payload())
+    assert create_response.status_code == 201
+    model_id = create_response.json()["id"]
+
+    def missing_secret(entity):
+        raise RendererConfigError(f"AI 模型密钥缺失: {entity.id}")
+
+    monkeypatch.setattr(
+        "app.domains.ai_models.service.build_ai_renderer_from_model", missing_secret
+    )
+
+    response = ctx.client.post(f"/api/v1/admin/ai-models/{model_id}/test-generation")
+
+    assert response.status_code == 200
+    assert response.json()["success"] is False
+
+
+def test_generation_test_invalid_numeric_param_returns_failure_not_422(
+    ctx: AiModelRouteContext,
+) -> None:
+    """已落库的非法数字参数(timeout_seconds="invalid")测试生成应返回
+    200 + success=false 并记录 failed,而非被路由转成 422(第八轮审核 P2)。
+    _build_probe_entity 的 float 转换已包装为 RendererConfigError 被接口捕获。"""
+    create_response = ctx.client.post(
+        "/api/v1/admin/ai-models",
+        json=_payload(parameters={"timeout_seconds": "invalid"}),
+    )
+    assert create_response.status_code == 201
+    model_id = create_response.json()["id"]
+
+    response = ctx.client.post(f"/api/v1/admin/ai-models/{model_id}/test-generation")
+
+    assert response.status_code == 200
+    assert response.json()["success"] is False
 
 
 def test_set_default_requires_passed_status(ctx: AiModelRouteContext) -> None:

@@ -46,8 +46,14 @@ class RecordingStorage:
             size_bytes=len(data),
         )
 
+    def signed_url(self, path: str, expires_seconds: int) -> str:
+        # 公网签名 URL(A8 控制图投递);#2:model_input 图签名失败 → 场景显式失败
+        return f"https://assets.test/{path}?expires={expires_seconds}"
+
 
 class SuccessRenderer:
+    protocol = "ali_multimodal"  # A8 preflight:放行 whitebox+semantic 双图 bundle
+
     def __init__(self, usage: dict | None = None, seed: int | None = None) -> None:
         self.usage = usage
         self.seed = seed
@@ -66,6 +72,8 @@ class SuccessRenderer:
 
 
 class FailingRenderer:
+    protocol = "ali_multimodal"
+
     def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
         raise AiRenderError("provider unavailable")
 

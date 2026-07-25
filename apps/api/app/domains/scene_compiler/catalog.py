@@ -6,9 +6,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.domains.design_assets import constants as C
-from app.domains.design_assets.models import DesignAssetLod, PbrMaterialAsset
+from app.domains.design_assets.models import DesignAssetLod
 from app.domains.design_assets.service import DesignAssetCatalogService
-from app.domains.scene_compiler.assets import ReadyDesignAsset, ReadyLod, ReadyPbrMaterial
+from app.domains.scene_compiler.assets import ReadyDesignAsset, ReadyLod
 
 
 def _pick_lod(
@@ -105,51 +105,4 @@ def load_ready_design_assets(
             )
         )
     ready.sort(key=lambda a: (a.code, a.id))
-    return ready
-
-
-def load_ready_pbr_materials(
-    db_session: Session, *, tenant_id: str
-) -> list[ReadyPbrMaterial]:
-    catalog = DesignAssetCatalogService(db_session)
-    rows = db_session.scalars(
-        select(PbrMaterialAsset).where(
-            PbrMaterialAsset.tenant_id == tenant_id,
-            PbrMaterialAsset.deleted_at.is_(None),
-            PbrMaterialAsset.status == C.ASSET_STATUS_ACTIVE,
-        )
-    ).all()
-    ready: list[ReadyPbrMaterial] = []
-    for row in rows:
-        if not catalog._is_resolver_ready_pbr(row):  # noqa: SLF001
-            continue
-        raw_tags = row.semantic_tags_json if isinstance(row.semantic_tags_json, list) else []
-        tags: list[str] = []
-        for item in raw_tags:
-            tag = str(item) if item is not None else ""
-            if tag and tag not in tags:
-                tags.append(tag)
-        ready.append(
-            ReadyPbrMaterial(
-                id=row.id,
-                code=row.code,
-                content_version=row.content_version,
-                texture_set_hash=row.texture_set_hash or "",
-                semantic_category=str(row.semantic_category or ""),
-                semantic_tags=tuple(tags),
-                base_color_uri=row.base_color_uri,
-                normal_uri=row.normal_uri,
-                roughness_uri=row.roughness_uri,
-                metallic_uri=row.metallic_uri,
-                ao_uri=row.ao_uri,
-                physical_width_mm=row.physical_width_mm,
-                physical_height_mm=row.physical_height_mm,
-                render_params=(
-                    dict(row.render_params_json)
-                    if isinstance(row.render_params_json, dict)
-                    else None
-                ),
-            )
-        )
-    ready.sort(key=lambda m: (m.code, m.id))
     return ready

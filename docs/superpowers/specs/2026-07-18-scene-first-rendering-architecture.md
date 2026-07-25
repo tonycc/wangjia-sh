@@ -1,10 +1,13 @@
 # Scene-first 确定性效果图渲染架构
 
 - 日期：2026-07-18
-- 状态：已确认，作为户型结构图到效果图目标态的权威规格
+- 状态：历史架构；PBR/Blender 运行时按 2026-07-24 新设计退出，仅复用新 AI 链需要的通用确定性能力
+- 后续权威设计：[AI 唯一生产渲染链优化设计](2026-07-24-ai-only-production-rendering-design.md)
 - 取代目标态：[自研 AI 户型效果图生成系统全局实现方案](2026-07-04-ai-render-full-solution-blueprint.md) 中以生成模型直接产出最终图的 L2/L3 路线
 - 实施入口：[Scene-first 渲染架构迁移实施计划](../plans/2026-07-18-scene-first-rendering-migration-implementation-plan.md)
 - 适用范围：微信小程序逐空间、逐视角效果图生成，以及后续 3D 漫游、视频、BOM、报价和智能算量复用
+
+> **历史说明（2026-07-24）**：本文记录历史 Scene-first/PBR 方案。在线生产渲染已调整为生成式 AI 单链；系统尚未上线，因此 Blender/PBR 运行时将直接删除，只复用 SceneSpec、确定性布局、通用场景编译、资产版本和质量规则中被新 AI 链实际消费的部分。后续实现与冲突处理以 [AI 唯一生产渲染链优化设计](2026-07-24-ai-only-production-rendering-design.md) 为准。
 
 ## 1. 决策结论
 

@@ -8,7 +8,6 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
-from app.core.runtime_config import get_effective_config
 from app.core.security import get_current_user_id
 from app.core.storage import build_storage
 from app.core.tenancy import DEFAULT_TENANT_ID
@@ -21,13 +20,6 @@ from app.domains.scene_compiler.service import (
 )
 
 router = APIRouter(tags=["scene-compiler"])
-
-
-def require_scene_compiler_preview_shadow_enabled(
-    db_session: Annotated[Session, Depends(get_db_session)],
-) -> None:
-    if not get_effective_config(db_session).scene_compiler_preview_shadow_enabled:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
 
 
 def get_scene_compiler_service(
@@ -44,7 +36,6 @@ def get_scene_compiler_service(
 @router.put(
     "/api/v1/render-jobs/{job_id}/scenes/{scene_id}/preview-artifact",
     response_model=CompiledPreviewArtifactResponse,
-    dependencies=[Depends(require_scene_compiler_preview_shadow_enabled)],
 )
 def put_preview_artifact(
     job_id: str,

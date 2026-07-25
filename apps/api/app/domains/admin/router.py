@@ -371,11 +371,6 @@ def get_rendering_config(
     stored = _get_stored_config(db, subject.tenant_id, "rendering")
     return AdminRenderingConfig(
         render_job_queue_backend=settings.render_job_queue_backend,
-        render_pipeline=(
-            stored.get("render_pipeline", settings.render_pipeline)
-            if stored
-            else settings.render_pipeline
-        ),
         render_job_expire_after_minutes=(
             stored.get("render_job_expire_after_minutes", settings.render_job_expire_after_minutes)
             if stored else settings.render_job_expire_after_minutes
@@ -414,13 +409,6 @@ def update_rendering_config(
     _module: Annotated[CurrentSubject, Depends(require_module("render"))],
 ) -> AdminRenderingConfig:
     patch: dict = {}
-    if body.render_pipeline is not None:
-        if body.render_pipeline == "pbr" and not settings.pbr_base_pipeline_enabled:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="当前部署未启用 PBR 基础图能力，不能切换正式渲染链路",
-            )
-        patch["render_pipeline"] = body.render_pipeline
     if body.render_job_expire_after_minutes is not None:
         patch["render_job_expire_after_minutes"] = body.render_job_expire_after_minutes
     if body.render_job_expiry_check_interval_seconds is not None:
@@ -462,22 +450,6 @@ def get_feature_flags_config(
             )
             if stored else settings.wechat_subscribe_message_enabled
         ),
-        scene_compiler_preview_shadow_enabled=(
-            stored.get(
-                "scene_compiler_preview_shadow_enabled",
-                settings.scene_compiler_preview_shadow_enabled,
-            )
-            if stored
-            else settings.scene_compiler_preview_shadow_enabled
-        ),
-        shadow_dual_pipeline_enabled=(
-            stored.get(
-                "shadow_dual_pipeline_enabled",
-                settings.shadow_dual_pipeline_enabled,
-            )
-            if stored
-            else settings.shadow_dual_pipeline_enabled
-        ),
         customized_fields=list(stored.keys()) if stored else [],
     )
 
@@ -497,12 +469,6 @@ def update_feature_flags_config(
         patch["render_retry_enabled"] = body.render_retry_enabled
     if body.wechat_subscribe_message_enabled is not None:
         patch["wechat_subscribe_message_enabled"] = body.wechat_subscribe_message_enabled
-    if body.scene_compiler_preview_shadow_enabled is not None:
-        patch["scene_compiler_preview_shadow_enabled"] = (
-            body.scene_compiler_preview_shadow_enabled
-        )
-    if body.shadow_dual_pipeline_enabled is not None:
-        patch["shadow_dual_pipeline_enabled"] = body.shadow_dual_pipeline_enabled
     if patch:
         _upsert_config(db, subject.tenant_id, "feature_flags", patch, subject.identity_user_id)
         invalidate_cache(subject.tenant_id)

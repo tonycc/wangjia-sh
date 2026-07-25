@@ -14,6 +14,7 @@ from app.db.base import Base
 from app.domains.ai_models.models import AiModelConfig
 from app.domains.floorplans.service import FloorPlanService
 from app.domains.quotas.service import QuotaService
+from app.domains.rendering import error_codes
 from app.domains.rendering.pipeline import RenderPipeline
 from app.domains.rendering.quality import BasicQualityChecker
 from app.domains.rendering.schemas import (
@@ -28,6 +29,7 @@ from app.integrations.ai_render.base import (
     AiRenderRequest,
     AiRenderResult,
 )
+from app.integrations.ai_render.factory import RendererConfigError
 from app.integrations.ai_render.provider_guard import GuardedAiRenderAdapter
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
@@ -40,7 +42,20 @@ class FakeRenderJobQueue:
         pass
 
 
+def _clear_frozen_snapshot(db_session: Session, job_id: str) -> None:
+    """清掉 A7 冻结配置,让 worker 走 A9 的运行时回退路径(模拟旧数据)。"""
+    job = db_session.get(db_models.RenderJob, job_id)
+    assert job is not None
+    job.renderer_config_snapshot_json = None
+    db_session.commit()
+
+
 class FakeAiRenderAdapter:
+    """协议声明 ali_multimodal(preflight 放行 whitebox+semantic 双图 bundle,
+    A8);render_scene 仍是同步 fake,不触发真实供应商。"""
+
+    protocol = "ali_multimodal"
+
     def __init__(self, failing_room_types: set[str] | None = None) -> None:
         self.failing_room_types = failing_room_types or set()
 
@@ -122,6 +137,28 @@ def _stub_render_job_lock(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(redis_lock, "acquire", lambda job_id, token, ttl: True)
     monkeypatch.setattr(redis_lock, "renew", lambda job_id, token, ttl: True)
     monkeypatch.setattr(redis_lock, "release", lambda job_id, token: None)
+
+
+@pytest.fixture(autouse=True)
+def _stub_guarded_renderer(
+    monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> None:
+    """A9:renderer 统一经 build_renderer_for_config 装配(冻结/回退两路同源)。
+
+    默认把守卫包裹降为恒等(它就是 provider_guard 包一层,另有专项测试),
+    让 patch build_ai_renderer_from_model/build_tenant_default_renderer 的用例
+    拿到的正是自己返回的 renderer;标了 @pytest.mark.keep_guard 的用例保留
+    真实 guard(验证装配后仍是 GuardedAiRenderAdapter)。
+    """
+    if request.node.get_closest_marker("keep_guard") is not None:
+        return
+    monkeypatch.setattr(
+        worker_tasks,
+        "build_renderer_for_config",
+        lambda db_session, tenant_id, model_config: (
+            worker_tasks.build_ai_renderer_from_model(model_config)
+        ),
+    )
 
 
 def create_render_job(
@@ -242,8 +279,10 @@ def test_render_pipeline_marks_job_partial_ready_when_some_scenes_fail(
     assert scene_by_room["living_room"].status == RenderSceneStatus.SUCCEEDED.value
     assert scene_by_room["master_bedroom"].status == RenderSceneStatus.FAILED.value
     assert scene_by_room["master_bedroom"].failure_reason == "render failed for master_bedroom"
-    # OPT3-2:供应商渲染失败结构化归因 provider
-    assert scene_by_room["master_bedroom"].failure_code == "AiRenderError"
+    # OPT3-2:供应商渲染失败结构化归因 provider;A8 起 failure_code 分组落库
+    from app.domains.rendering import error_codes
+
+    assert scene_by_room["master_bedroom"].failure_code == error_codes.PROVIDER_ERROR
     assert scene_by_room["master_bedroom"].failure_origin == "provider"
     assert asset_count == 1
 
@@ -284,6 +323,8 @@ def test_render_pipeline_stores_renderer_image_bytes_when_available(
     stored_objects: list[tuple[str, str, bytes]] = []
 
     class BytesRenderer:
+        protocol = "ali_multimodal"
+
         def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
             return AiRenderResult(
                 image_url=f"openai://images/{request.scene_id}",
@@ -315,7 +356,9 @@ def test_render_pipeline_stores_renderer_image_bytes_when_available(
             )
 
         def signed_url(self, path: str, expires_seconds: int) -> str:
-            return f"http://assets.test/{path}"
+            # #2:多图协议(ali_multimodal)经 control_maps 发图 → 签名必须可用,
+            # 否则场景以 input_control_map_failed 失败;单图降级协议走 bytes 不受影响
+            return f"https://assets.test/{path}"
 
     pipeline = RenderPipeline(
         db_session=db_session,
@@ -363,6 +406,10 @@ class _MemStorage:
 
 
 class _FixedRenderer:
+
+
+    protocol = "ali_multimodal"
+
     def __init__(self, tag: str) -> None:
         self.tag = tag
         self.seen: list[AiRenderRequest] = []
@@ -419,6 +466,8 @@ def test_render_pipeline_refine_failure_degrades_to_base(
     job_id = create_render_job(db_session, user)
 
     class FailingRefiner:
+
+        protocol = "ali_multimodal"
         def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
             raise AiRenderError("refiner down")
 
@@ -462,6 +511,8 @@ def test_render_pipeline_commits_rendering_progress_for_polling(
     observed_progress: list[tuple[str, dict[str, str]]] = []
 
     class ObservingRenderer:
+
+        protocol = "ali_multimodal"
         def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
             observer_session = session_factory()
             try:
@@ -540,6 +591,8 @@ def test_render_pipeline_generates_wireframe_and_passes_control_image(
     captured_requests: list[AiRenderRequest] = []
 
     class CapturingRenderer:
+
+        protocol = "ali_multimodal"
         def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
             captured_requests.append(request)
             return AiRenderResult(
@@ -570,17 +623,21 @@ def test_render_pipeline_generates_wireframe_and_passes_control_image(
             )
 
         def signed_url(self, path: str, expires_seconds: int) -> str:
-            return f"http://assets.test/{path}?expires={expires_seconds}"
+            # #2:多图协议(ali_multimodal)经 control_maps 发图 → 签名必须可用,
+            # 否则场景以 input_control_map_failed 失败;单图降级协议走 bytes 不受影响
+            return f"https://assets.test/{path}?expires={expires_seconds}"
 
     pipeline = RenderPipeline(
         db_session=db_session, renderer=CapturingRenderer(), storage=RecordingStorage(),
     )
     pipeline.run(job_id)
 
-    # a perspective wireframe control image was stored per scene
+    # A8:whitebox+semantic 双图全量留档上传(每场景 2 张);发包按协议降级另测
     control_paths = [p for p, _, _ in stored_objects if "/control-maps/" in p]
-    assert len(control_paths) == 2
+    assert len(control_paths) == 4
     assert all(p.endswith(".png") for p in control_paths)
+    assert any(p.endswith("-whitebox.png") for p in control_paths)
+    assert any(p.endswith("-semantic.png") for p in control_paths)
     assert len(captured_requests) == 2
     for request in captured_requests:
         assert request.control_image_bytes is not None
@@ -617,8 +674,15 @@ def test_render_pipeline_control_canvas_follows_configured_size(
             )
 
         def signed_url(self, path: str, expires_seconds: int) -> str:
-            return f"http://assets.test/{path}"
+            # #2:多图协议(ali_multimodal)经 control_maps 发图 → 签名必须可用,
+            # 否则场景以 input_control_map_failed 失败;单图降级协议走 bytes 不受影响
+            return f"https://assets.test/{path}"
 
+    # A8:控制图尺寸取 job 冻结的 size_contract(§6.3),control_image_size 仅作
+    # 无冻结时的运行时回退——该 job 经 service 创建已带冻结,清掉以测回退路径
+    job = db_session.get(db_models.RenderJob, job_id)
+    job.renderer_config_snapshot_json = None
+    db_session.commit()
     pipeline = RenderPipeline(
         db_session=db_session,
         renderer=FakeAiRenderAdapter(),
@@ -628,10 +692,11 @@ def test_render_pipeline_control_canvas_follows_configured_size(
     pipeline.run(job_id)
 
     control_pngs = [data for path, data in stored_objects if "/control-maps/" in path]
-    assert control_pngs
-    # PNG IHDR: 8 字节签名 + 4 长度 + 4 "IHDR",宽高在偏移 16..24
-    width, height = struct.unpack(">II", control_pngs[0][16:24])
-    assert (width, height) == (1280, 853)
+    assert len(control_pngs) == 2  # whitebox + semantic
+    for control_png in control_pngs:
+        # PNG IHDR: 8 字节签名 + 4 长度 + 4 "IHDR",宽高在偏移 16..24
+        width, height = struct.unpack(">II", control_png[16:24])
+        assert (width, height) == (1280, 853)
 
 
 def test_render_pipeline_marks_scene_failed_when_quality_rejects_invalid_dimensions(
@@ -641,6 +706,8 @@ def test_render_pipeline_marks_scene_failed_when_quality_rejects_invalid_dimensi
     job_id = create_render_job(db_session, user)
 
     class TinyRenderer:
+
+        protocol = "ali_multimodal"
         def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
             return AiRenderResult(
                 image_url=f"openai://images/{request.scene_id}",
@@ -680,6 +747,8 @@ def test_render_pipeline_marks_scene_failed_when_quality_rejects_missing_image_d
     job_id = create_render_job(db_session, user)
 
     class MissingImageRenderer:
+
+        protocol = "ali_multimodal"
         def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
             return AiRenderResult(
                 image_url="",
@@ -717,8 +786,6 @@ def test_celery_app_uses_redis_broker_and_declares_worker_queues() -> None:
         "default",
         "kujiale",
         "render",
-        "pbr-render",
-        "shadow-pbr",
         "ai",
         "quality",
     }
@@ -744,16 +811,6 @@ def test_celery_app_declares_outbox_dispatch_beat_schedule() -> None:
         "app.workers.tasks.dispatch_outbox_events"
     )
     assert schedule["dispatch-outbox-events"]["options"]["queue"] == "default"
-
-
-def test_celery_app_declares_shadow_reconciliation_beat_schedule() -> None:
-    schedule = celery_app.conf.beat_schedule
-
-    assert "reconcile-shadow-evaluation-cases" in schedule
-    assert schedule["reconcile-shadow-evaluation-cases"]["task"] == (
-        "app.workers.tasks.reconcile_shadow_evaluation_cases"
-    )
-    assert schedule["reconcile-shadow-evaluation-cases"]["options"]["queue"] == "default"
 
 
 def test_expire_stale_render_jobs_task_expires_active_jobs(
@@ -826,6 +883,12 @@ def test_process_render_job_task_runs_pipeline_in_eager_mode(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     job_id = create_render_job(db_session, user)
+    # A9:job 经 service 创建带冻结配置,worker 装配走冻结路径——这里验证的是
+    # 任务端到端跑通,清掉冻结走运行时回退路径(A9 前旧数据的口径)。
+    job = db_session.get(db_models.RenderJob, job_id)
+    assert job is not None
+    job.renderer_config_snapshot_json = None
+    db_session.commit()
     monkeypatch.setattr(worker_tasks, "SessionLocal", lambda: db_session)
     monkeypatch.setattr(worker_tasks, "get_settings", lambda: Settings())
     monkeypatch.setattr(
@@ -851,6 +914,7 @@ def test_process_render_job_task_runs_pipeline_in_eager_mode(
     assert asset_count == 2
 
 
+@pytest.mark.keep_guard
 def test_worker_uses_render_job_tenant_default_ai_model(
     db_session: Session,
     user: db_models.User,
@@ -859,6 +923,11 @@ def test_worker_uses_render_job_tenant_default_ai_model(
     seed_default_ai_model(db_session, tenant_id="tenant-alpha", model_id="model-alpha")
     seed_default_ai_model(db_session, tenant_id="tenant-beta", model_id="model-beta")
     job_id = create_render_job(db_session, user, tenant_id="tenant-alpha")
+    # A9:冻结路径按 job 快照定位模型;本测验运行时回退路径按租户默认模型装配
+    job = db_session.get(db_models.RenderJob, job_id)
+    assert job is not None
+    job.renderer_config_snapshot_json = None
+    db_session.commit()
     captured: dict[str, object] = {}
 
     class FakePipeline:
@@ -930,8 +999,27 @@ def test_worker_does_not_fall_back_to_admin_config_ai_provider(
     monkeypatch.setattr(worker_tasks, "record_worker_job", lambda status: None)
     monkeypatch.setattr(worker_tasks, "log_event", lambda *args, **kwargs: None)
 
-    with pytest.raises(RuntimeError, match="尚未配置默认 AI 模型"):
-        worker_tasks._run_render_job_pipeline(job_id, Settings())
+    with pytest.raises(RendererConfigError, match="尚未配置默认 AI 模型"):
+        worker_tasks.build_tenant_default_renderer(db_session, "tenant-no-model")
+
+    # 端到端(第五轮审核 P1 起):默认模型缺失不再向外重抛(Celery 无自动重试,
+    # 重抛 = job 悬停非终态),worker 直接收敛——场景 input_snapshot_invalid
+    # (failure_origin=system)+ job FAILED 终态,且不构建任何 renderer。
+    worker_tasks._run_render_job_pipeline(job_id, Settings())  # 不向外抛
+
+    scenes = db_session.scalars(
+        select(db_models.RenderScene).where(
+            db_models.RenderScene.render_job_id == job_id
+        )
+    ).all()
+    assert scenes
+    for scene in scenes:
+        assert scene.status == RenderSceneStatus.FAILED.value
+        assert scene.failure_code == error_codes.INPUT_SNAPSHOT_INVALID
+        assert scene.failure_origin == "system"
+    job = db_session.get(db_models.RenderJob, job_id)
+    assert job is not None
+    assert job.status == RenderJobStatus.FAILED.value
 
 
 @pytest.mark.parametrize("pipeline_fails", [False, True])
@@ -948,7 +1036,10 @@ def test_run_render_job_pipeline_closes_renderer_on_success_and_failure(
 
     class FakeSession:
         def get(self, _model, _job_id: str):
-            return SimpleNamespace(render_strategy="ai")
+            # A9:worker 取 job 实体(冻结判断);None 快照 → 运行时回退路径
+            return SimpleNamespace(
+                tenant_id="tenant-1", renderer_config_snapshot_json=None
+            )
 
         def close(self) -> None:
             pass
@@ -995,113 +1086,6 @@ def test_run_render_job_pipeline_closes_renderer_on_success_and_failure(
     assert close_calls == 1
 
 
-def test_run_render_job_pipeline_uses_pbr_route_without_constructing_ai_pipeline(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    pbr_renderer_builds = 0
-    ai_pipeline_constructed = False
-
-    class FakeSession:
-        def get(self, _model, _job_id: str):
-            return SimpleNamespace(render_strategy="pbr")
-
-        def close(self) -> None:
-            pass
-
-    class FakePbrPipeline:
-        def __init__(self, **kwargs) -> None:
-            pass
-
-    class FakePbrPrimaryPipeline:
-        def __init__(self, **kwargs) -> None:
-            pass
-
-        def run(self, job_id: str) -> bool:
-            assert job_id == "job-pbr"
-            return False
-
-    class UnexpectedAiPipeline:
-        def __init__(self, **kwargs) -> None:
-            nonlocal ai_pipeline_constructed
-            ai_pipeline_constructed = True
-            raise AssertionError("PBR 成功时不应构造 AI RenderPipeline")
-
-    def build_pbr_renderer(_settings):
-        nonlocal pbr_renderer_builds
-        pbr_renderer_builds += 1
-        return object()
-
-    monkeypatch.setattr(worker_tasks, "SessionLocal", FakeSession)
-    monkeypatch.setattr(worker_tasks, "get_render_job_tenant_id", lambda *_args: "tenant-1")
-    monkeypatch.setattr(worker_tasks, "get_effective_config", lambda *_args: Settings())
-    monkeypatch.setattr(worker_tasks, "build_storage", lambda _settings: object())
-    monkeypatch.setattr(worker_tasks, "build_scene_renderer", build_pbr_renderer)
-    monkeypatch.setattr(worker_tasks, "PbrRenderPipeline", FakePbrPipeline)
-    monkeypatch.setattr(worker_tasks, "PbrPrimaryRenderPipeline", FakePbrPrimaryPipeline)
-    monkeypatch.setattr(worker_tasks, "RenderPipeline", UnexpectedAiPipeline)
-    monkeypatch.setattr(worker_tasks, "build_subscribe_message_client", lambda _settings: None)
-    monkeypatch.setattr(worker_tasks, "record_worker_job", lambda _status: None)
-    monkeypatch.setattr(worker_tasks, "log_event", lambda *args, **kwargs: None)
-
-    worker_tasks._run_render_job_pipeline("job-pbr", Settings())
-
-    assert pbr_renderer_builds == 1
-    assert ai_pipeline_constructed is False
-
-
-def test_run_render_job_pipeline_falls_back_to_ai_after_recoverable_pbr_failure(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    ai_pipeline_runs = 0
-
-    class FakeSession:
-        def get(self, _model, _job_id: str):
-            return SimpleNamespace(render_strategy="pbr")
-
-        def close(self) -> None:
-            pass
-
-    class FakePbrPipeline:
-        def __init__(self, **kwargs) -> None:
-            pass
-
-    class FakePbrPrimaryPipeline:
-        def __init__(self, **kwargs) -> None:
-            pass
-
-        def run(self, job_id: str) -> bool:
-            assert job_id == "job-pbr-fallback"
-            return True
-
-    class FakeAiPipeline:
-        def __init__(self, **kwargs) -> None:
-            pass
-
-        def run(self, job_id: str) -> None:
-            nonlocal ai_pipeline_runs
-            assert job_id == "job-pbr-fallback"
-            ai_pipeline_runs += 1
-
-    monkeypatch.setattr(worker_tasks, "SessionLocal", FakeSession)
-    monkeypatch.setattr(worker_tasks, "get_render_job_tenant_id", lambda *_args: "tenant-1")
-    monkeypatch.setattr(worker_tasks, "get_effective_config", lambda *_args: Settings())
-    monkeypatch.setattr(worker_tasks, "build_storage", lambda _settings: object())
-    monkeypatch.setattr(worker_tasks, "build_scene_renderer", lambda _settings: object())
-    monkeypatch.setattr(worker_tasks, "PbrRenderPipeline", FakePbrPipeline)
-    monkeypatch.setattr(worker_tasks, "PbrPrimaryRenderPipeline", FakePbrPrimaryPipeline)
-    monkeypatch.setattr(worker_tasks, "build_tenant_default_renderer", lambda *_args: object())
-    monkeypatch.setattr(worker_tasks, "build_model_snapshot", lambda *_args: None)
-    monkeypatch.setattr(worker_tasks, "build_refiner", lambda *_args: (None, None))
-    monkeypatch.setattr(worker_tasks, "build_quality_checker", lambda _settings: object())
-    monkeypatch.setattr(worker_tasks, "RenderPipeline", FakeAiPipeline)
-    monkeypatch.setattr(worker_tasks, "build_subscribe_message_client", lambda _settings: None)
-    monkeypatch.setattr(worker_tasks, "record_worker_job", lambda _status: None)
-    monkeypatch.setattr(worker_tasks, "log_event", lambda *args, **kwargs: None)
-
-    worker_tasks._run_render_job_pipeline("job-pbr-fallback", Settings())
-
-    assert ai_pipeline_runs == 1
-
 
 def test_process_render_job_sends_subscribe_message_when_job_succeeds(
     db_session: Session,
@@ -1109,6 +1093,9 @@ def test_process_render_job_sends_subscribe_message_when_job_succeeds(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     job_id = create_render_job(db_session, user)
+    # A9:冻结路径会按 job 快照从 DB 重建 renderer(真工厂),而本测验通知逻辑——
+    # 清掉冻结走运行时回退,沿用 build_tenant_default_renderer 桩
+    _clear_frozen_snapshot(db_session, job_id)
     sent_messages: list[object] = []
 
     class RecordingSubscribeMessageClient:
@@ -1159,6 +1146,7 @@ def test_process_render_job_notifies_only_once_when_message_is_delivered_twice(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     job_id = create_render_job(db_session, user)
+    _clear_frozen_snapshot(db_session, job_id)  # A9:回退路径,见上一条用例注释
     sent_messages: list[object] = []
 
     class RecordingSubscribeMessageClient:
@@ -1207,6 +1195,7 @@ def test_process_render_job_skips_subscribe_message_when_disabled(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     job_id = create_render_job(db_session, user)
+    _clear_frozen_snapshot(db_session, job_id)  # A9:回退路径,见上一条用例注释
     sent_messages: list[object] = []
 
     class RecordingSubscribeMessageClient:
@@ -1287,6 +1276,8 @@ def test_render_pipeline_fences_out_reclaimed_scene(tmp_path) -> None:
         setup_session.close()
 
     class ReclaimingRenderer:
+
+        protocol = "ali_multimodal"
         def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
             # 模拟 watchdog 在调用期间夺走租约
             hijack_session = session_factory()
@@ -1390,6 +1381,8 @@ def test_render_pipeline_short_circuits_when_job_expired_mid_render(tmp_path) ->
     expired_summary = "任务超过 30 分钟无进展，已过期"
 
     class ExpiringRenderer:
+
+        protocol = "ali_multimodal"
         def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
             beat_session = session_factory()
             try:
@@ -1491,7 +1484,21 @@ def test_render_pipeline_conditions_each_scene_on_its_own_room(
     assert "6.0m×4.0m" in by_room["主卧"].prompt   # scene B → room B footprint
 
 
+def _preflight_pass(renderer_class):
+    """A8:pipeline 接 preflight——测试 renderer 需声明放行双图 bundle 的协议,
+    否则被 capability_* 干净拦截(见 test_pipeline_frozen_input.py 专项)。"""
+    return type(
+        f"PreflightPass{renderer_class.__name__}",
+        (renderer_class,),
+        {"protocol": "ali_multimodal"},
+    )
+
+
 class _CountingRenderer:
+
+
+    protocol = "ali_multimodal"
+
     def __init__(self) -> None:
         self.calls = 0
 
@@ -1540,6 +1547,8 @@ def test_structure_empty_fails_scene_without_calling_renderer(db_session: Sessio
     assert scene is not None
     assert scene.status == RenderSceneStatus.FAILED.value
     assert scene.failure_reason.startswith("structure_empty")
+    # A8:旧码 structure_empty 分组落库(§11.1)
+    assert scene.failure_code == "input_structure_empty"
     assert renderer.calls == 0          # 无外部调用
     assert attempt_count == 0           # 无 attempt 留痕(无 HTTP 调用)
     assert db_session.get(db_models.RenderJob, job_id).status == RenderJobStatus.FAILED.value
@@ -1619,6 +1628,10 @@ def test_pipeline_uses_semantic_renderer_when_configured(db_session: Session) ->
             return StorageObject(
                 path=path, url="x", content_type=content_type, size_bytes=len(data)
             )
+
+        def signed_url(self, path: str, expires_seconds: int) -> str:
+            # #2:多图协议经 control_maps 发图 → 签名必须可用,否则场景显式失败
+            return f"https://assets.test/{path}"
 
     pipeline = RenderPipeline(
         db_session=db_session, renderer=FakeAiRenderAdapter(), storage=CapturingStorage(),
@@ -1719,6 +1732,8 @@ def test_pipeline_records_renderer_seed_in_attempt(db_session: Session) -> None:
     job_id, _ = _direct_job_and_scene(db_session, room_type="客厅", structure_room_id="A")
 
     class SeedRenderer:
+
+        protocol = "ali_multimodal"
         def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
             return AiRenderResult(
                 image_url="x://1", image_bytes=b"x", mime_type="image/png",
@@ -1747,6 +1762,8 @@ def test_pipeline_heartbeats_and_keeps_provider_id_when_poll_fails(
     heartbeats: list[tuple[str, str]] = []
 
     class ReceiptThenFailureRenderer:
+
+        protocol = "ali_multimodal"
         def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
             assert request.on_provider_request_id is not None
             request.on_provider_request_id("provider-task-before-poll")
@@ -1794,6 +1811,8 @@ def test_pipeline_resumes_interrupted_provider_task_without_resubmit(
     resumed: list[str] = []
 
     class ResumeOnlyRenderer:
+
+        protocol = "ali_multimodal"
         def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
             raise AssertionError("interrupted provider task must not be resubmitted")
 
@@ -1827,6 +1846,8 @@ def test_pipeline_persists_provider_guard_failure_usage(db_session: Session) -> 
     )
 
     class CapacityLimitedRenderer:
+
+        protocol = "ali_multimodal"
         def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
             raise AiRenderCapacityError("tenant:model")
 
@@ -1958,6 +1979,10 @@ def test_load_layout_overrides_absent_returns_empty(db_session: Session) -> None
 
 
 class _OkRenderer:
+
+
+    protocol = "ali_multimodal"
+
     def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
         return AiRenderResult(
             image_url="x://1", image_bytes=b"x", mime_type="image/png",
@@ -1966,12 +1991,12 @@ class _OkRenderer:
 
 
 def _capture_solid(monkeypatch: pytest.MonkeyPatch) -> dict:
-    from app.domains.rendering import pipeline as pipeline_mod
+    from app.domains.rendering import control_bundle as bundle_mod
     from app.domains.rendering.control_maps import RasterCanvas
 
     captured: dict = {}
 
-    def fake_solid(model, room_type, *, width, height, room_id,
+    def fake_solid(model, room_type, *, width, height, ceiling_height=2.8, room_id,
                    furniture_layout=None, furniture_style="none", camera_xy=None):
         captured["style"] = furniture_style
         captured["has_layout"] = furniture_layout is not None
@@ -1979,7 +2004,8 @@ def _capture_solid(monkeypatch: pytest.MonkeyPatch) -> dict:
         captured["camera_xy"] = camera_xy
         return RasterCanvas(width, height, (255, 255, 255)).to_png()
 
-    monkeypatch.setattr(pipeline_mod, "render_room_solid", fake_solid)
+    # A8:pipeline 经 build_control_bundle 调 solid;spy 打在 bundle 模块引用上
+    monkeypatch.setattr(bundle_mod, "render_room_solid", fake_solid)
     return captured
 
 
@@ -2021,10 +2047,13 @@ def test_furniture_none_keeps_solid_map_furniture_free(
 def test_user_override_flows_end_to_end_into_control_map(
     db_session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """LI-4 端到端:用户布局覆盖 → pipeline.run → 家具体块在用户钉住位置进 solid 控制图。
+    """LI-4 端到端(回退路径):用户布局覆盖 → pipeline.run → 家具体块进 solid 控制图。
 
     覆盖消费/家具进控制图/双模型各有单测,本测验三者在完整 run 里串通——用户覆盖真的
     从 _load_layout_overrides 流经 solve_room_layout 到 render_room_solid(集成点)。
+    A8 起该路径仅服务无 SceneSpecSnapshot 的旧数据/直构 job;新建任务冻结布局
+    (含用户覆盖)进 SceneSpec,pipeline 直接消费冻结值、不重解——冻结路径的对偶
+    钉住在 tests/domains/rendering/test_pipeline_frozen_input.py。
     """
     from app.domains.rendering.furniture_layout import layout_structure_hash
     from app.domains.rendering.structure_validation import structure_snapshot_source

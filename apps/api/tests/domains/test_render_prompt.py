@@ -177,7 +177,8 @@ def test_prompt_semantic_style_injects_palette_legend() -> None:
     )
     assert "语义分区图" in result.prompt        # 告知色板语义
     assert "蓝色=门" in result.prompt
-    assert "绿色=窗" in result.prompt
+    assert "天蓝色=窗" in result.prompt
+    assert "玻璃" in result.prompt
 
 
 def test_prompt_lineart_style_omits_palette_legend() -> None:

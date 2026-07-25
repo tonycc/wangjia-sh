@@ -7,8 +7,6 @@ WORKER_QUEUE_NAMES = (
     "default",
     "kujiale",
     "render",
-    "pbr-render",
-    "shadow-pbr",
     "ai",
     "quality",
 )
@@ -32,11 +30,6 @@ def create_celery_app() -> Celery:
             },
             "dispatch-outbox-events": {
                 "task": "app.workers.tasks.dispatch_outbox_events",
-                "schedule": settings.outbox_dispatch_interval_seconds,
-                "options": {"queue": "default"},
-            },
-            "reconcile-shadow-evaluation-cases": {
-                "task": "app.workers.tasks.reconcile_shadow_evaluation_cases",
                 "schedule": settings.outbox_dispatch_interval_seconds,
                 "options": {"queue": "default"},
             },

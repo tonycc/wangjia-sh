@@ -32,6 +32,7 @@ from app.integrations.ai_render.capabilities import get_capabilities
 from app.integrations.ai_render.factory import (
     ALI_GENERATION_PATH,
     OPENAI_GENERATION_PATH,
+    RendererConfigError,
     build_ai_renderer_from_model,
 )
 
@@ -313,6 +314,21 @@ class AiModelService:
         self.db_session.refresh(entity)
         return _to_response(entity)
 
+    def get_entity_by_id_or_none(
+        self, *, tenant_id: str, model_id: str
+    ) -> AiModelConfig | None:
+        """按主键取模型实体(A9 冻结快照定位用);缺失/跨租户 → None(不抛)。
+
+        worker 按 job 冻结快照的 config_id 回取实体拿密钥重建 renderer——实体被删
+        或快照被污染时取不到,由调用方决定降级(精修)或显式失败(主模型)。
+        """
+        return self.db_session.scalar(
+            select(AiModelConfig).where(
+                AiModelConfig.tenant_id == tenant_id,
+                AiModelConfig.id == model_id,
+            )
+        )
+
     def get_default_entity(self, *, tenant_id: str) -> AiModelConfig:
         entity = self.db_session.scalar(
             select(AiModelConfig).where(
@@ -519,8 +535,7 @@ class AiModelService:
         except (
             AiRenderError,
             UnsafeOutboundUrlError,
-            ValueError,
-            AiModelSecretMissingError,
+            RendererConfigError,
         ) as error:
             return self._record_test_result(
                 entity,
@@ -594,14 +609,26 @@ class AiModelService:
     @staticmethod
     def _build_probe_entity(entity: AiModelConfig) -> AiModelConfig:
         parameters = dict(entity.parameters_json or {})
+        # timeout_seconds 是自由字典,可能落库非法值(如 "invalid")——这里必须转成
+        # RendererConfigError(而非裸 ValueError),否则 test-generation 不捕获、被路由
+        # 转成 422,破坏该接口"200 + success=false + 记录 failed"的约定(第八轮审核 P2)。
+        def _probe_timeout(default: float) -> float:
+            raw = parameters.get("timeout_seconds", default)
+            try:
+                return float(raw)
+            except (TypeError, ValueError) as error:
+                raise RendererConfigError(
+                    f"AI 模型参数 timeout_seconds 非法: {raw!r} (model={entity.model_id})"
+                ) from error
+
         if entity.protocol == "ali_multimodal":
             parameters["image_size"] = "1024*1024"
-            parameters["timeout_seconds"] = float(parameters.get("timeout_seconds", 300))
+            parameters["timeout_seconds"] = _probe_timeout(300)
         else:
             parameters["image_size"] = "1024x1024"
             parameters["quality"] = "low"
             parameters["output_format"] = "jpeg"
-            parameters["timeout_seconds"] = float(parameters.get("timeout_seconds", 120))
+            parameters["timeout_seconds"] = _probe_timeout(120)
         return AiModelConfig(
             id=entity.id,
             tenant_id=entity.tenant_id,

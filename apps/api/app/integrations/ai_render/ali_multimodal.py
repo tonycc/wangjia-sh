@@ -112,7 +112,13 @@ class AliMultimodalRenderAdapter:
 
     def _request_payload(self, request: AiRenderRequest) -> dict[str, Any]:
         content: list[dict[str, str]] = []
-        if request.control_image_bytes:
+        if request.control_maps:
+            # 多图控制包:按 control_maps 顺序下载并内联,顺序即供应商"图1/图2/..."语义。
+            for control_map in request.control_maps:
+                image_bytes, mime_type = self._download(control_map.url)
+                encoded = base64.b64encode(image_bytes).decode("ascii")
+                content.append({"image": f"data:{mime_type};base64,{encoded}"})
+        elif request.control_image_bytes:
             encoded = base64.b64encode(request.control_image_bytes).decode("ascii")
             content.append(
                 {"image": f"data:{request.control_image_mime};base64,{encoded}"}
@@ -123,6 +129,7 @@ class AliMultimodalRenderAdapter:
         if request.negative_prompt:
             parameters["negative_prompt"] = request.negative_prompt
         parameters.update(self.extra_parameters)  # 配置的编辑参数覆盖内置默认
+        parameters.update(request.extra_edit_parameters)  # 单次调用编辑参数(bbox_list 等)
         return {
             "model": self.model,
             "input": {"messages": [{"role": "user", "content": content}]},

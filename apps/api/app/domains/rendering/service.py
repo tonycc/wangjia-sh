@@ -16,8 +16,9 @@ from app.domains.floorplans.schemas import FloorPlanSnapshot, StructureSnapshot
 from app.domains.floorplans.service import FloorPlanService
 from app.domains.outbox.service import OutboxService
 from app.domains.quotas.service import QuotaExceededError, QuotaService
+from app.domains.rendering.attempt_fencing import interrupt_running_attempts
+from app.domains.rendering.config_freeze import build_renderer_config_snapshot
 from app.domains.rendering.control_maps import SpatialModelBuilder
-from app.domains.rendering.routing import RenderPipelineRoute
 from app.domains.rendering.schemas import (
     CreateRenderJobRequest,
     RenderAsset,
@@ -191,15 +192,12 @@ class RenderJobService:
         quota_service: QuotaService,
         queue: RenderJobQueue,
         scene_max_retries: int = 3,
-        render_pipeline: RenderPipelineRoute = RenderPipelineRoute.AI,
     ) -> None:
         self.db_session = db_session
         self.floorplan_service = floorplan_service
         self.quota_service = quota_service
         self.queue = queue
         self.scene_max_retries = scene_max_retries
-        # 运行时配置仅在 service 构造时读取；创建后的 job 使用自身 render_strategy。
-        self.render_pipeline = render_pipeline
 
     def create_render_job(
         self,
@@ -239,6 +237,12 @@ class RenderJobService:
         if selected_room_ids is not None and not scene_rooms:
             raise NoRenderableRoomsError(sorted(selected_room_ids))
 
+        # 原则 #10「配置变更只影响新任务」:建单前读取与 worker 同源的 effective 配置,
+        # 冻结链路/模型(非密钥)/质量/尺寸契约进 job;创建后再改运营配置不影响本任务。
+        renderer_config_snapshot = build_renderer_config_snapshot(
+            self.db_session, tenant_id
+        )
+
         # 创建事务由本方法负责：job/scenes/冻结/配额/outbox 任一失败都显式回滚，
         # 避免调用方捕获异常后继续 commit 写出残缺任务。
         outbox_event = None
@@ -252,7 +256,7 @@ class RenderJobService:
                 style_template_id=style_template.id,
                 idempotency_key=idempotency_key,
                 status=self._creation_ready_status().value,
-                render_strategy=self.render_pipeline.value,
+                renderer_config_snapshot_json=renderer_config_snapshot,
             )
             self.db_session.add(job)
             self.db_session.flush()
@@ -436,14 +440,8 @@ class RenderJobService:
             scene.lease_expires_at = None
             # 崩溃执行者留下的 RUNNING attempt 收敛为 INTERRUPTED(OPT1-13):
             # 旧执行者返回时终态条件更新 WHERE status='RUNNING' 会 no-op。
-            self.db_session.execute(
-                update(db_models.RenderAttempt)
-                .where(
-                    db_models.RenderAttempt.render_scene_id == scene.id,
-                    db_models.RenderAttempt.status == "RUNNING",
-                )
-                .values(status="INTERRUPTED", finished_at=now)
-            )
+            # 与 worker 抢占收敛共用同一实现(attempt_fencing),语义不漂移。
+            interrupt_running_attempts(self.db_session, scene.id, now=now)
             job = scene.render_job
             if RenderJobStatus(job.status) in ACTIVE_RENDER_JOB_STATUSES:
                 job.updated_at = now
@@ -725,7 +723,6 @@ class RenderJobService:
             id=job.id,
             user_id=job.user_id,
             status=RenderJobStatus(job.status),
-            render_pipeline=RenderPipelineRoute(job.render_strategy or "ai"),
             floor_plan_snapshot=self._to_floorplan_snapshot_schema(
                 job.floor_plan_snapshot
             ),
@@ -756,7 +753,6 @@ class RenderJobService:
         return RenderJobListItem(
             id=job.id,
             status=RenderJobStatus(job.status),
-            render_pipeline=RenderPipelineRoute(job.render_strategy or "ai"),
             floor_plan_snapshot=self._to_floorplan_snapshot_schema(
                 job.floor_plan_snapshot
             ),

@@ -15,7 +15,7 @@ from app.domains.rendering.furniture_layout import (
     rebuild_fixed_items,
     solve_room_layout,
 )
-from app.domains.rendering.perspective import parse_camera_params
+from app.domains.rendering.perspective import parse_camera_params, validate_user_camera_xy
 from app.domains.rendering.structure_validation import structure_snapshot_source
 from app.domains.scenes.builder import SceneSpecBuildInput, build_scene_spec
 from app.domains.scenes.service import SceneSpecSnapshotService
@@ -31,6 +31,7 @@ CLIENT_SCENE_SPEC_FREEZE_CODES = frozenset(
     {
         "missing_structure_room_id",
         "target_room_missing",
+        "input_camera_invalid",
     }
 )
 
@@ -116,6 +117,21 @@ def freeze_job_scenes(
                 f"scene {scene.id} room {scene.structure_room_id!r} not in SpatialModel",
             )
         fixed_items = fixed_by_room.get(target_room.id) or []
+        # 建单机位闸(设计「用户机位不得静默改道」):用户提交的机位在冻结前先经
+        # 统一校验(有限+房间内+最小间距 300mm,与 preflight.check_camera /
+        # camera_for_room 同一事实源);非法 → 客户端错误(→422)整单回滚,
+        # 绝不把非法机位静默替换成系统默认机位再冻结——否则 worker 收到的合法
+        # 默认机位掩盖了用户原始输入。用户未选机位(None)不受影响,正常走默认。
+        user_camera_xy = parse_camera_params(scene.camera_params)
+        if user_camera_xy is not None:
+            camera_invalid_reason = validate_user_camera_xy(
+                user_camera_xy, target_room.polygon
+            )
+            if camera_invalid_reason is not None:
+                raise SceneSpecFreezeError(
+                    "input_camera_invalid",
+                    f"scene {scene.id} 用户机位非法: {camera_invalid_reason}",
+                )
         try:
             layout = solve_room_layout(
                 target_room,
@@ -159,7 +175,7 @@ def freeze_job_scenes(
                     style_kit_config=style_kit_config,
                     style_kit_revision=style_kit_revision,
                     style_kit_content_hash=style_kit_content_hash,
-                    camera_xy=parse_camera_params(scene.camera_params),
+                    camera_xy=user_camera_xy,
                     user_override_slot_ids=user_override_slot_ids,
                 )
             )

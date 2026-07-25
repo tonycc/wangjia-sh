@@ -17,8 +17,6 @@ def test_metadata_contains_core_tables() -> None:
         "scene_spec_snapshots",
         "design_assets",
         "design_asset_lods",
-        "pbr_material_assets",
-        "material_asset_bindings",
         "compiled_scene_artifacts",
         "consult_leads",
         "consult_lead_followups",
@@ -43,7 +41,6 @@ def test_style_templates_include_style_kit_columns() -> None:
 
 def test_render_002_identity_columns_are_declared() -> None:
     design_assets = Base.metadata.tables["design_assets"]
-    render_jobs = Base.metadata.tables["render_jobs"]
     render_assets = Base.metadata.tables["render_assets"]
     render_attempts = Base.metadata.tables["render_attempts"]
 
@@ -55,8 +52,7 @@ def test_render_002_identity_columns_are_declared() -> None:
     }:
         assert name in design_assets.columns
 
-    assert "render_strategy" in render_jobs.columns
-    assert "renderer_config_snapshot_json" in render_jobs.columns
+    assert "renderer_config_snapshot_json" in Base.metadata.tables["render_jobs"].columns
 
     for name in {
         "variant",
@@ -68,7 +64,6 @@ def test_render_002_identity_columns_are_declared() -> None:
         assert name in render_assets.columns
 
     for name in {
-        "compiled_scene_artifact_id",
         "input_hash",
         "output_manifest_hash",
         "runtime_version_json",
@@ -137,10 +132,6 @@ def test_core_foreign_keys_are_declared() -> None:
         "scene_spec_snapshots": {"structure_snapshots.id"},
         "render_assets": {"render_scenes.id"},
         "design_asset_lods": {"design_assets.id"},
-        "material_asset_bindings": {
-            "materials_skus.id",
-            "pbr_material_assets.id",
-        },
         "consult_leads": {
             "users.id",
             "render_jobs.id",
@@ -156,6 +147,17 @@ def test_core_foreign_keys_are_declared() -> None:
             for foreign_key in metadata.tables[table_name].foreign_keys
         }
         assert expected_targets.issubset(actual_targets)
+
+
+def test_retired_pbr_and_shadow_tables_are_not_declared() -> None:
+    retired_tables = {
+        "pbr_material_assets",
+        "material_asset_bindings",
+        "shadow_evaluation_runs",
+        "shadow_evaluation_cases",
+    }
+
+    assert retired_tables.isdisjoint(Base.metadata.tables)
 
 
 def test_consult_lead_followups_table_contains_tracking_columns() -> None:

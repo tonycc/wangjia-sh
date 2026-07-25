@@ -1671,7 +1671,7 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 ### 任务 O17: AI 模型配置中心
 
-状态: 进行中
+状态: 未开始
 
 任务级实施计划: AI-001 AI 模型配置中心实施计划
 
@@ -1853,7 +1853,7 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 ### 任务 ROLLOUT-001: 运营平台正式渲染链路开关
 
-状态: 进行中（工程与自动化验证已完成；待微信开发者工具真实流程验收）
+状态: 已终止（2026-07-24；AI 唯一生产渲染链已确认，PBR 在线链不再作为目标态）
 
 任务级实施计划: [ROLLOUT-001 运营平台正式渲染链路开关实施计划](2026-07-22-task-rollout-001-operator-toggle-implementation-plan.md)
 
@@ -1861,4 +1861,41 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 - [x] 完成配置、冻结路由、正式 PBR 编排、一次性 AI 回退、完成通知幂等、数据库迁移与管理端开关。
 - [x] 完成完整后端 pytest、Ruff、OpenAPI/API client、管理端/小程序 typecheck、管理端 lint 与本地 Alembic upgrade head。
-- [ ] 在微信开发者工具中以默认租户完成 `AI → PBR → AI` 真实流程验收后更新为已完成。
+- [ ] 已终止，不再执行 `AI → PBR → AI` 真实流程验收；PBR 在线实现由 AI-RENDER 系列任务按干净切换策略退出。
+
+## AI 唯一生产渲染链实施
+
+目标态规格：[AI 唯一生产渲染链优化设计](../specs/2026-07-24-ai-only-production-rendering-design.md)
+
+迁移原则：系统尚未正式上线，先完成供应商能力验证，再以现有软光栅器为控制图基础切换为单一 AI 链；不为 PBR、Blender、Liblib、旧 Refiner 或单图控制协议保留生产兼容层。
+
+### 任务 AI-RENDER-000: 工作区基线整理
+
+状态: 已完成（2026-07-24）
+
+任务级实施计划: [AI-RENDER-000 工作区基线整理实施计划](2026-07-24-task-ai-render-000-workspace-baseline-implementation-plan.md)
+
+处置清单: [AI-RENDER-000 工作区改动处置清单](2026-07-24-task-ai-render-000-workspace-disposition.md)
+
+目标: 在不删除任何业务改动的前提下，将 AI 唯一生产链设计固定为版本基线，为当前混合工作区建立可恢复检查点，并逐 hunk 给出保留、改写或删除处置，作为后续供应商 Spike 和代码重构的唯一起点。
+
+- [x] 创建隔离分支并提交权威设计与任务级计划。
+- [x] 建立当前非文档改动的可恢复 WIP 检查点。
+- [x] 输出逐文件、逐 hunk 的 `保留 | 改写 | 删除` 清单。
+- [x] 回到仅含设计基线的 AI 实施分支，验证工作区干净且检查点可恢复。
+
+### 任务 AI-RENDER-CLEANUP-001: PBR/Blender/Shadow 代码库清理
+
+状态: 已完成（2026-07-24）
+
+任务级实施计划: [AI-RENDER-CLEANUP-001 PBR/Blender/Shadow 代码库清理实施计划](2026-07-24-task-ai-render-cleanup-001-pbr-blender-shadow-cleanup-implementation-plan.md)
+
+计划状态: 已完成；PBR/Blender/shadow 运行时、当前 schema 与契约已清理。
+
+目标: 在 AI-RENDER-000 已保存可恢复检查点的前提下，删除 PBR、Blender 和 shadow 的全部运行时入口、配置、当前 schema 与生成契约；保留单一现有 AI 路径，Liblib 与旧 Refiner 的删除等待 AI-RENDER-001 供应商 Spike 通过后执行。
+
+- [x] 删除 PBR/Blender/shadow 运行时代码、脚本、配置与测试。
+- [x] 通过 migration 清理当前数据库 schema 中的 PBR/shadow 专属结构，并固定新任务为 AI。
+- [x] 移除管理端、API、OpenAPI client 和小程序中的 PBR 路由契约。
+- [x] 重新生成 API client，执行后端、前端、迁移与契约验证。
+- [x] 更新运行手册、清理报告和任务状态；确认检查点未被合并。

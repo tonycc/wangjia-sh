@@ -17,7 +17,6 @@ from app.domains.quotas.service import (
     QuotaReversalError,
     QuotaService,
 )
-from app.domains.rendering.routing import resolve_new_job_render_pipeline
 from app.domains.rendering.schemas import (
     CreateRenderJobRequest,
     RenderJob,
@@ -73,7 +72,6 @@ def get_render_job_service(
         quota_service=quota_service,
         queue=CeleryRenderJobQueue(),
         scene_max_retries=settings.render_scene_max_retries,
-        render_pipeline=resolve_new_job_render_pipeline(cfg),
     )
 
 

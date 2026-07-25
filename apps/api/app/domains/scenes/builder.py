@@ -18,8 +18,7 @@ from app.domains.rendering.control_maps import (
     select_target_room,
 )
 from app.domains.rendering.furniture_layout import FurnitureLayout
-from app.domains.rendering.perspective import CameraXY, camera_for_room
-from app.domains.rendering.room_openings import point_in_polygon
+from app.domains.rendering.perspective import CameraXY, camera_for_room, validate_user_camera_xy
 from app.domains.scenes.canonical import CanonicalError, with_content_hash
 from app.domains.scenes.schemas import (
     BUILDER_RULE_VERSION,
@@ -274,18 +273,11 @@ def _build_design(
     )
 
 
-# 与 perspective._MIN_OVERRIDE_SEPARATION_MM 对齐（用户机位过近则回退系统默认）
-_MIN_OVERRIDE_SEPARATION_MM = 300.0
-
-
+# 用户机位合法性统一走 perspective.validate_user_camera_xy(有限+房间内+最小间距),
+# 与建单冻结闸(scenes/freezing)、preflight.check_camera、camera_for_room 同一
+# 事实源——本模块不再自备判定,避免多套阈值漂移。
 def _camera_override_valid(room_polygon: list[Point2D], camera_xy: CameraXY) -> bool:
-    (eye_x, eye_y), (target_x, target_y) = camera_xy
-    if not (
-        point_in_polygon(Point2D(eye_x, eye_y), room_polygon)
-        and point_in_polygon(Point2D(target_x, target_y), room_polygon)
-    ):
-        return False
-    return math.dist((eye_x, eye_y), (target_x, target_y)) >= _MIN_OVERRIDE_SEPARATION_MM
+    return validate_user_camera_xy(camera_xy, room_polygon) is None
 
 
 def _build_presentation(

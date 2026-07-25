@@ -43,7 +43,6 @@ def test_default_manifests_cover_three_codes() -> None:
         # 逻辑 selector，无租户资产 ID
         blob = canonical_style_kit_json(kit)
         assert "design_asset" not in blob
-        assert "pbr_material" not in blob
         assert code  # silence unused in loop clarity
 
 

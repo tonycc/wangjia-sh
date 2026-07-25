@@ -15,7 +15,6 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
-    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -248,9 +247,6 @@ class RenderJob(TimestampMixin, Base):
     idempotency_key: Mapped[str | None] = mapped_column(String(128))
     status: Mapped[str] = mapped_column(String(32), default=RenderJobStatus.CREATED.value)
     failure_summary: Mapped[str | None] = mapped_column(Text)
-    # ROLLOUT-001: 每个新任务在创建时冻结 ai|pbr，避免运营开关变更影响排队任务。
-    # 此列由 RENDER-002 migration 创建；历史行允许 NULL，并在读取时按 ai 解释。
-    render_strategy: Mapped[str | None] = mapped_column(String(32), nullable=True)
     renderer_config_snapshot_json: Mapped[dict[str, Any] | None] = mapped_column(
         JSON, nullable=True
     )
@@ -348,7 +344,7 @@ class RenderAsset(TimestampMixin, Base):
     provider_request_id: Mapped[str | None] = mapped_column(String(128))
     # 候选资产状态(OPT1-13 S10):candidate | selected | rejected
     status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="selected")
-    # RENDER-002:preview | pbr_base | ai_enhanced；历史 selected AI 资产默认 ai_enhanced。
+    # 当前 AI 产物默认 ai_enhanced；后续 ControlBundle 迁移时再演进候选语义。
     variant: Mapped[str] = mapped_column(
         String(32), nullable=False, server_default="ai_enhanced"
     )
@@ -406,196 +402,12 @@ class RenderAttempt(TimestampMixin, Base):
     usage_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     unit_price_snapshot_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     asset_id: Mapped[str | None] = mapped_column(String(36))
-    compiled_scene_artifact_id: Mapped[str | None] = mapped_column(
-        ForeignKey("compiled_scene_artifacts.id"), nullable=True
-    )
     input_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     renderer_config_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     output_manifest_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     runtime_version_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
 
     scene: Mapped[RenderScene] = relationship(back_populates="attempts")
-
-
-# ---------------------------------------------------------------------------
-# SHADOW-001 新旧链双轨影子评测（评测/准入任务，不触达正式链）
-# ---------------------------------------------------------------------------
-
-
-class ShadowEvaluationRun(TimestampMixin, Base):
-    """一个不可变评测批次。封存（SEALED）后 insert-only，不得重跑覆盖。
-
-    聚合 ``summary_json`` 仅作索引，权威结果以可复算 canonical report 与 case
-    原始证据为准（§3.2）。同一 tenant + config_hash 只允许一个活动 run，由
-    ``uq_shadow_eval_runs_active_tenant_config`` partial unique index 在数据库层
-    保证（封存/取消后可用新 config 新建 run），消除先查后插竞态。
-    """
-
-    __tablename__ = "shadow_evaluation_runs"
-    __table_args__ = (
-        CheckConstraint(
-            "status in ('DRAFT', 'SAMPLE_FROZEN', 'EVALUATING', 'SEALED', 'CANCELLED')",
-            name="ck_shadow_eval_runs_status",
-        ),
-        CheckConstraint(
-            "decision is null or decision in ('GO', 'EXTEND', 'NO_GO')",
-            name="ck_shadow_eval_runs_decision",
-        ),
-        Index("ix_shadow_eval_runs_tenant_config", "tenant_id", "config_hash"),
-        # 活动 run 唯一性（#6）：partial unique index 仅在活动状态集合上约束
-        # (tenant_id, config_hash) 唯一，数据库层消除 create_run 先查后插竞态。
-        # 封存/取消后退出活动集合，可用新 config（新 hash）新建。
-        Index(
-            "uq_shadow_eval_runs_active_tenant_config",
-            "tenant_id",
-            "config_hash",
-            unique=True,
-            postgresql_where=text(
-                "status IN ('DRAFT', 'SAMPLE_FROZEN', 'EVALUATING')"
-            ),
-            sqlite_where=text("status IN ('DRAFT', 'SAMPLE_FROZEN', 'EVALUATING')"),
-        ),
-    )
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
-    status: Mapped[str] = mapped_column(String(32), nullable=False, default="DRAFT")
-    # 冻结的 ShadowEvaluationConfigV1（canonical）及其内容 hash。
-    config_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
-    config_hash: Mapped[str] = mapped_column(String(64), nullable=False)
-    # 样本选择截止时间（冻结后不再纳入新 case）。
-    sample_window_end_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
-    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    sealed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    created_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    # 内容寻址的最终 canonical report（对象路径/hash）与决策。
-    report_object_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
-    report_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    decision: Mapped[str | None] = mapped_column(String(16), nullable=True)
-    decision_reasons_json: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
-    summary_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
-    # 隔离验证（由编排/故障注入步骤记录）：封存认证前必须 verified；violated 直接 NO_GO。
-    isolation_verified: Mapped[bool] = mapped_column(default=False, nullable=False)
-    isolation_violated: Mapped[bool] = mapped_column(default=False, nullable=False)
-    # 隔离验证证据的内容寻址 hash（对账 quota/selected/状态/通知零差异的原始证据）。
-    isolation_evidence_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    # 固定夹具回归通过率（CI 记录）：None 表示未跑，结构证据缺失。
-    fixture_regression_pass_rate: Mapped[Decimal | None] = mapped_column(
-        Numeric(5, 4), nullable=True
-    )
-    # 固定夹具回归报告的内容寻址 hash（通过率必须可追溯到原始报告）。
-    fixture_regression_report_hash: Mapped[str | None] = mapped_column(
-        String(64), nullable=True
-    )
-
-    cases: Mapped[list["ShadowEvaluationCase"]] = relationship(back_populates="run")
-
-
-class ShadowEvaluationCase(TimestampMixin, Base):
-    """配对 case：同一不可变 snapshot 下旧 AI 臂与新 PBR 臂的对照证据（§3.3）。
-
-    只存非密钥快照，不复制 prompt 隐私、不存签名 URL。``FAILED_SHADOW`` 是评测
-    结果，不映射为正式 ``RenderScene`` 失败。幂等键覆盖 run + scene + snapshot。
-    成本 ``*_cost`` 为 NULL 且 ``*_cost_unknown=True`` 表示 unknown，不得按 0 计。
-    """
-
-    __tablename__ = "shadow_evaluation_cases"
-    __table_args__ = (
-        CheckConstraint(
-            "status in ("
-            "'DISCOVERED', 'INELIGIBLE', 'READY', 'PBR_QUEUED', 'PBR_RUNNING', "
-            "'COMPLETE', 'FAILED_SHADOW', 'CANCELLED'"
-            ")",
-            name="ck_shadow_eval_cases_status",
-        ),
-        UniqueConstraint(
-            "run_id",
-            "render_scene_id",
-            "snapshot_hash",
-            name="uq_shadow_eval_cases_run_scene_snapshot",
-        ),
-        UniqueConstraint("idempotency_key", name="uq_shadow_eval_cases_idempotency_key"),
-        Index("ix_shadow_eval_cases_run_status", "run_id", "status"),
-        # 成本 unknown 一致性（#7）：unknown 当且仅当 cost 为 NULL，杜绝 NULL 成本
-        # 被误记为已知（从而低估 unknown 比例、影响准入结论）。
-        CheckConstraint(
-            "ai_cost_unknown = (ai_cost IS NULL)",
-            name="ck_shadow_eval_cases_ai_cost_unknown",
-        ),
-        CheckConstraint(
-            "pbr_cost_unknown = (pbr_cost IS NULL)",
-            name="ck_shadow_eval_cases_pbr_cost_unknown",
-        ),
-    )
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    run_id: Mapped[str] = mapped_column(
-        ForeignKey("shadow_evaluation_runs.id"), nullable=False
-    )
-    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
-    render_job_id: Mapped[str | None] = mapped_column(
-        ForeignKey("render_jobs.id"), nullable=True
-    )
-    render_scene_id: Mapped[str] = mapped_column(
-        ForeignKey("render_scenes.id"), nullable=False
-    )
-    scene_spec_snapshot_id: Mapped[str] = mapped_column(
-        ForeignKey("scene_spec_snapshots.id"), nullable=False
-    )
-    snapshot_hash: Mapped[str] = mapped_column(String(64), nullable=False)
-    idempotency_key: Mapped[str] = mapped_column(String(64), nullable=False)
-    status: Mapped[str] = mapped_column(
-        String(32), nullable=False, default="DISCOVERED"
-    )
-    room_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    # eligibility 稳定排除码 / 终态码（见 shadow.schemas）。
-    ineligible_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    terminal_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
-
-    # --- 旧 AI 正式臂（复用既有 attempt/asset，不新增 AI 调用） ---
-    ai_attempt_id: Mapped[str | None] = mapped_column(
-        ForeignKey("render_attempts.id"), nullable=True
-    )
-    ai_asset_id: Mapped[str | None] = mapped_column(
-        ForeignKey("render_assets.id"), nullable=True
-    )
-    ai_success: Mapped[bool | None] = mapped_column(nullable=True)
-    ai_duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    ai_cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 6), nullable=True)
-    # NULL 成本即 unknown（#7）：默认 True 与约束 ai_cost_unknown=(ai_cost IS NULL) 一致。
-    ai_cost_unknown: Mapped[bool] = mapped_column(default=True, nullable=False)
-    ai_evidence_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
-
-    # --- 新 PBR 影子臂（candidate/评测证据，绝不 selected） ---
-    pbr_render_attempt_id: Mapped[str | None] = mapped_column(
-        ForeignKey("render_attempts.id"), nullable=True
-    )
-    pbr_quality_attempt_id: Mapped[str | None] = mapped_column(
-        ForeignKey("render_attempts.id"), nullable=True
-    )
-    pbr_asset_id: Mapped[str | None] = mapped_column(
-        ForeignKey("render_assets.id"), nullable=True
-    )
-    pbr_quality_report_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    # 质量门结论（PASS/FAIL）：从绑定的质量报告推导，结构硬门槛据此统计。
-    pbr_structure_passed: Mapped[bool | None] = mapped_column(nullable=True)
-    pbr_success: Mapped[bool | None] = mapped_column(nullable=True)
-    pbr_duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    pbr_gpu_seconds: Mapped[Decimal | None] = mapped_column(Numeric(12, 3), nullable=True)
-    pbr_cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 6), nullable=True)
-    # NULL 成本即 unknown（#7）：默认 True 与约束 pbr_cost_unknown=(pbr_cost IS NULL) 一致。
-    pbr_cost_unknown: Mapped[bool] = mapped_column(default=True, nullable=False)
-    pbr_evidence_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
-
-    # --- case 级端到端时长与盲评引用 ---
-    queued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    terminal_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    case_duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    blind_eval_score_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
-
-    run: Mapped[ShadowEvaluationRun] = relationship(back_populates="cases")
 
 
 class ConsultLead(TimestampMixin, Base):
@@ -729,8 +541,6 @@ from app.domains.ai_models.models import AiModelConfig  # noqa: E402, F401
 from app.domains.design_assets.models import (  # noqa: E402, F401
     DesignAsset,
     DesignAssetLod,
-    MaterialAssetBinding,
-    PbrMaterialAsset,
 )
 from app.domains.identity.models import (  # noqa: E402, F401
     AppClient,

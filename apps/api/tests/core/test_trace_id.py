@@ -72,7 +72,10 @@ def test_worker_task_logs_start_and_finish_events(monkeypatch) -> None:
 
     class FakeSession:
         def get(self, _model, _job_id: str):
-            return SimpleNamespace(render_strategy="ai")
+            # A9:worker 取 job 实体判冻结;None 快照 → 运行时回退路径
+            return SimpleNamespace(
+                tenant_id="tenant-1", renderer_config_snapshot_json=None
+            )
 
         def close(self) -> None:
             return None
