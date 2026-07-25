@@ -3,7 +3,7 @@
 > 任务编号：AI-RENDER-200（对应设计 §18「阶段 A」）
 > 权威设计：[2026-07-24-ai-only-production-rendering-design.md](../specs/2026-07-24-ai-only-production-rendering-design.md)
 > 前置：阶段 0 spike（[结论报告](2026-07-24-task-ai-render-100-spike-report.md)，有条件 GO）已确认 `wan2.7-image-pro` 多图+bbox 可用、seed/mask 不可用、保护区非冻结。
-> 状态：进行中（决策：在线默认主模型随阶段 A 切到 wan2.7-image-pro，多图 ControlBundle 为唯一在线路径）
+> 状态：已完成（分支 feat/ai-render-stage-a-contract，12 个 commit；全量 1330 测试通过、ruff 全绿；在线默认模型已切 wan2.7-image-pro）
 > 本计划遵循 [AGENTS.md](../../../AGENTS.md) §3/§13 任务级计划约定。
 
 ## 一、任务目标
