@@ -4,7 +4,7 @@
 > 实施方案：[阶段 B：AI 渲染质量评测与结构语义裁决设计](../specs/2026-07-26-ai-render-stage-b-quality-evaluation-design.md)
 > 上位设计：[AI 唯一生产渲染链优化设计](../specs/2026-07-24-ai-only-production-rendering-design.md)
 > 前置：[AI-RENDER-200](2026-07-24-task-ai-render-200-contract-input-correctness-implementation-plan.md) 已完成
-> 状态：进行中（B1.1 已完成，下一项 B1.2）
+> 状态：进行中（B1.1、B1.2 已完成，下一项 B1.3）
 > 执行约束：本任务完成前不得开始 AI-RENDER-400；每个 Task 完成并验证后立即更新本计划状态。
 
 ## 一、任务目标
@@ -142,13 +142,13 @@
 
 ### Task B1.2：质量报告持久化
 
-- [ ] 先写 model/repository 测试：insert-only、唯一幂等、租户隔离和 hash 稳定。
-- [ ] 新增 `RenderQualityReport` model 和 relationship。
-- [ ] 新增 Alembic migration、索引、唯一约束和 `ON DELETE RESTRICT` 外键。
-- [ ] 验证 ORM 无父记录删除级联，删除被报告引用的 asset/scene/attempt 会被数据库拒绝。
-- [ ] 实现 repository/service，重复请求返回已有报告。
-- [ ] 实现资产 provenance 条件更新：必须匹配 asset content hash。
-- [ ] 执行 `uv run alembic upgrade head` 和迁移测试。
+- [x] 先写 model/repository 测试：insert-only、唯一幂等、租户隔离和 hash 稳定。
+- [x] 新增 `RenderQualityReport` model 和 relationship。
+- [x] 新增 Alembic migration、索引、唯一约束和 `ON DELETE RESTRICT` 外键。
+- [x] 验证 ORM 无父记录删除级联，删除被报告引用的 asset/scene/attempt 会被数据库拒绝。
+- [x] 实现 repository/service，重复请求返回已有报告。
+- [x] 实现资产 provenance 条件更新：必须匹配 asset content hash。
+- [x] 执行 `uv run alembic upgrade head` 和迁移测试。
 
 ### Task B1.3：Q0 输入一致性报告
 

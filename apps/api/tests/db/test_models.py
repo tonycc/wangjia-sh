@@ -14,6 +14,7 @@ def test_metadata_contains_core_tables() -> None:
         "render_jobs",
         "render_scenes",
         "render_assets",
+        "render_quality_reports",
         "scene_spec_snapshots",
         "design_assets",
         "design_asset_lods",
@@ -131,6 +132,11 @@ def test_core_foreign_keys_are_declared() -> None:
         "render_scenes": {"render_jobs.id", "scene_spec_snapshots.id"},
         "scene_spec_snapshots": {"structure_snapshots.id"},
         "render_assets": {"render_scenes.id"},
+        "render_quality_reports": {
+            "render_scenes.id",
+            "render_assets.id",
+            "render_attempts.id",
+        },
         "design_asset_lods": {"design_assets.id"},
         "consult_leads": {
             "users.id",
