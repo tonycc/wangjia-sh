@@ -1,0 +1,283 @@
+# AI-RENDER-300：阶段 B1 评测基础与 Q0-Q2 实施计划
+
+> 任务编号：AI-RENDER-300（对应权威设计 §18「阶段 B1」）
+> 实施方案：[阶段 B：AI 渲染质量评测与结构语义裁决设计](../specs/2026-07-26-ai-render-stage-b-quality-evaluation-design.md)
+> 上位设计：[AI 唯一生产渲染链优化设计](../specs/2026-07-24-ai-only-production-rendering-design.md)
+> 前置：[AI-RENDER-200](2026-07-24-task-ai-render-200-contract-input-correctness-implementation-plan.md) 已完成
+> 状态：未开始（下一项）
+> 执行约束：本任务完成前不得开始 AI-RENDER-400；每个 Task 完成并验证后立即更新本计划状态。
+
+## 一、任务目标
+
+建立阶段 B 的确定性质量基础：
+
+- 固定不少于 100 case 的分层评测集和人工标注规范；
+- 将现有 preflight/Q1 结果收敛为版本化、可复算质量报告，Q0 只新增跨记录对账；
+- 增加经过正负样本验证的 Q2 图像伪影规则；
+- 新增不可变 `render_quality_reports` 和资产 provenance writer；
+- 建立样本量、误杀率、漏检率和单侧 95% 置信区间统计；
+- 以异步 shadow 方式接入当前 AI 链，不改变 selected、状态、配额、通知和用户结果。
+
+退出条件：Q0-Q2 稳定执行且报告可审计，固定评测与统计工具可复跑；结果只允许内部测试，不构成生产准入。
+
+## 二、范围
+
+### 2.1 在范围
+
+1. `QualityReportV1`、issue、metric、decision、policy version 和边界明确的 canonical hash。
+2. `render_quality_reports` model、migration、repository 和幂等唯一约束。
+3. Q0 对账：复用 preflight 结构化结果，核对 attempt、asset、bundle 和 provenance。
+4. Q1 解码、格式、尺寸、宽高比、hash、对象、空白和纯色检查。
+5. Q2 线框、过曝、欠曝、异常边框和损坏规则。
+6. 现有 `BasicQualityChecker` 到报告引擎的兼容适配。
+7. 资产完成后的异步 shadow 质量任务和 provenance 引用。
+8. 固定评测集 manifest、双评分员标签、仲裁和统计。
+9. B1 内部评测报告。
+
+### 2.2 不在范围
+
+- 空间类型、门窗、家具、机位和结构漂移语义裁决；
+- VLM、专用视觉检测器和 `quality_vlm` attempt；
+- bbox 局部修复、内部保护 mask 比较和自动重试；
+- 新规则 hard gate；
+- 管理端质量工作台和用户端质量详情；
+- 修改现有 selected、场景状态、配额和通知；
+- 恢复 PBR、Blender、Liblib 或旧 Refiner。
+
+## 三、涉及文件
+
+| 动作 | 路径 | 说明 |
+|---|---|---|
+| 新建 | `app/domains/rendering/quality_report.py` | 报告、issue、metric、canonical hash 契约 |
+| 新建 | `app/domains/rendering/quality_rules/q0_input.py` | Q0 输入和 provenance 对账 |
+| 新建 | `app/domains/rendering/quality_rules/q1_technical.py` | Q1 技术质量 |
+| 新建 | `app/domains/rendering/quality_rules/q2_artifacts.py` | Q2 像素伪影 |
+| 新建 | `app/domains/rendering/quality_service.py` | 幂等执行、落库和 provenance |
+| 新建 | `app/workers/quality_tasks.py` | 异步 shadow 任务 |
+| 新建 | `app/db/migrations/versions/<revision>_render_quality_reports.py` | 新表、索引和约束 |
+| 修改 | `app/db/models.py` | `RenderQualityReport` model/relationship |
+| 修改 | `app/domains/rendering/quality.py` | 兼容适配器，保留既有硬检查 |
+| 修改 | `app/domains/rendering/pipeline.py` | 资产提交后发质量 outbox，不改变结果 |
+| 修改 | `app/domains/outbox/*` | 质量评测事件与幂等派发 |
+| 修改 | `scripts/eval_lib.py`、`run_eval.py`、`score_eval.py` | 固定评测、报告和统计 |
+| 新建 | `eval/manifests/quality-v1.json` | 脱敏固定评测 manifest |
+| 新建 | `eval/schemas/*.json` | 报告与标注 schema |
+| 新建 | `eval/annotations/*.jsonl` | 脱敏标签与仲裁结果 |
+| 测试 | `tests/domains/rendering/test_quality_*`、`tests/workers/test_quality_tasks.py` | 规则、幂等、事务和 shadow 验收 |
+
+实际实现时以仓库当前模块为准；如需偏离此表，必须先更新本计划。
+
+## 四、数据与契约
+
+### 4.1 新表
+
+`render_quality_reports` 至少包含：
+
+- `id`、`tenant_id`、`render_scene_id`、`render_asset_id`；
+- `report_type`、`schema_version`、`policy_version`、`mode`；
+- `decision`、`input_hash`、`report_hash`；
+- `metrics_json`、`issues_json`；
+- `source_attempt_id`、`runtime_version_json`、`created_at`。
+
+约束：
+
+- 报告 insert-only；
+- `source_attempt_id` 在 B1 必须为空；
+- 唯一键为 `(render_asset_id, report_type, schema_version, policy_version, input_hash)`；
+- tenant、scene、asset 必须一致；
+- tenant、scene、asset 外键使用 `ON DELETE RESTRICT`，`source_attempt_id` 有值时同样使用 `ON DELETE RESTRICT`；
+- ORM relationship 不配置从父记录到报告的删除级联；
+- 有质量报告引用的父记录不得硬删除；资产二进制可按存储策略清理，但元数据保留；
+- 报告只由独立、可审计的保留策略显式清理，资产删除不得连带删除报告。
+
+`report_hash` 只覆盖 schema/policy/report type/mode/decision、input、rule versions、规范化 metrics/issues；明确排除 hash 自身、数据库身份、父记录 id、attempt id、时间、host/process、usage/cost、provider request id 和自由文本 message。JSON 使用 UTF-8、递归键排序、稳定 issue 排序、有限数值和按 schema 量化的浮点表示。
+
+相同 `report_hash` 仅表示质量事实内容相同，不表示同一 case 或统计样本，也不触发跨资产合并。
+
+### 4.2 报告版本
+
+首版固定：
+
+- `schema_version=quality-report-v1`；
+- `policy_version=q0-q2-shadow-v1`；
+- `report_type=deterministic`；
+- `mode=shadow`。
+
+阈值、规则算法或报告字段变化必须提升版本，禁止覆盖旧报告。
+
+`quality_config_hash` 复用任务创建时 `config_freeze.py` 生成的 `QUALITY_CONFIG_V1` 冻结快照 hash；Q2 新规则和阈值由 `policy_version` 与 `rule_versions` 管理。
+
+### 4.3 错误码
+
+新增或确认：
+
+- `quality_technical_decode_failed`；
+- `quality_technical_format_mismatch`；
+- `quality_technical_dimensions_invalid`；
+- `quality_technical_aspect_ratio_mismatch`；
+- `quality_technical_hash_mismatch`；
+- `quality_technical_blank`；
+- `quality_technical_overexposed`；
+- `quality_technical_underexposed`；
+- `quality_technical_abnormal_border`；
+- `quality_wireframe_leak_local`；
+- `quality_wireframe_leak_global`；
+- `quality_system_report_failed`。
+
+代码只消费 error code，不解析 message。
+
+## 五、开发步骤
+
+### Task B1.1：冻结报告与标注契约
+
+- [ ] 编写 `QualityReportV1`、`QualityIssueV1`、`QualityMetricV1` schema 测试。
+- [ ] 逐字段定义 canonical 文档包含项和排除项，禁止 `report_hash` 自引用。
+- [ ] 定义 UTF-8、递归键排序、issue 稳定排序、浮点量化和 SHA-256 规则。
+- [ ] 验证不同数据库 id、时间、attempt id 或运行审计字段不改变 hash，质量事实变化必改变 hash。
+- [ ] 验证不同 asset 可以具有相同 report hash，但不会被唯一键跨资产合并。
+- [ ] 定义 `PASS | FAIL | UNKNOWN`、severity 和 bbox/evidence 结构。
+- [ ] 定义评测 manifest、双评分员标签和仲裁 schema。
+- [ ] 增加 schema fixture 和向后不兼容变更测试。
+- [ ] 运行对应测试并更新本 Task 状态。
+
+### Task B1.2：质量报告持久化
+
+- [ ] 先写 model/repository 测试：insert-only、唯一幂等、租户隔离和 hash 稳定。
+- [ ] 新增 `RenderQualityReport` model 和 relationship。
+- [ ] 新增 Alembic migration、索引、唯一约束和 `ON DELETE RESTRICT` 外键。
+- [ ] 验证 ORM 无父记录删除级联，删除被报告引用的 asset/scene/attempt 会被数据库拒绝。
+- [ ] 实现 repository/service，重复请求返回已有报告。
+- [ ] 实现资产 provenance 条件更新：必须匹配 asset content hash。
+- [ ] 执行 `uv run alembic upgrade head` 和迁移测试。
+
+### Task B1.3：Q0 输入一致性报告
+
+- [ ] 为 attempt.input_hash、asset.render_input_hash、bundle_hash、renderer config 和 provenance 对账写测试。
+- [ ] 让 pipeline 在质量事件中留痕 `run_preflight` 结构化结果或等价已提交 provenance。
+- [ ] Q0 读取结果或调用同一个 `run_preflight` 回放，不复制 SceneSpec、相机、尺寸、role/delivery 校验算法。
+- [ ] 对缺失冻结结果和跨记录 hash/identity 不一致输出稳定 issue。
+- [ ] 验证相同输入报告 hash 相同，任一输入变化 hash 必变。
+- [ ] 验证 Q0 报告不触发供应商调用和状态修改。
+
+### Task B1.4：Q1 技术质量报告
+
+- [ ] 为完整解码、截断文件、MIME/格式、尺寸、宽高比、hash 和对象缺失写测试。
+- [ ] 把空白、纯色检查迁入报告规则并保留现有阈值快照。
+- [ ] 对 EXIF 旋转、alpha 和非方图增加固定夹具。
+- [ ] 建立 `BasicQualityChecker` 兼容适配器。
+- [ ] 对同一固定语料比较新旧 `QualityCheckError.issues[].code` 多重集合和场景终态，证明现有 hard check 无漂移。
+
+### Task B1.5：Q2 图像伪影 shadow 规则
+
+- [ ] 建立线框、过曝、欠曝、异常边框和损坏的正负样本。
+- [ ] 明确线框泄漏归属 Q2；保留 pipeline 层 `looks_like_wireframe_leak` 既有 hard check 并纳入兼容回归。
+- [ ] 线框规则输出连通区域、覆盖率和 `local | global` 分类。
+- [ ] 曝光规则输出亮度均值、动态范围、阴影/高光裁切比例。
+- [ ] 边框规则输出四边宽度、颜色和覆盖率。
+- [ ] 所有新规则固定为 shadow，不抛 `QualityCheckError`。
+- [ ] 对每条规则记录算法版本和阈值版本。
+
+### Task B1.6：异步 shadow 接入
+
+- [ ] 先写事务测试：资产提交成功才产生质量 outbox，回滚时不产生。
+- [ ] 实现 `render_asset.quality_requested` 事件和 quality queue task。
+- [ ] 实现任务幂等、失败隔离、重试上限和结构化日志。
+- [ ] 记录 outbox pending、quality queue wait 和端到端质量报告延迟；允许分钟级最终一致性，不计入渲染主链 P95。
+- [ ] 验证质量任务失败不改变 asset status、selected、scene/job、配额和通知。
+- [ ] 验证旧任务、重复投递和 asset hash 变化时不会错写 provenance。
+- [ ] 补充 worker 启动和部署队列配置。
+
+### Task B1.7：固定评测集与标注流程
+
+- [ ] 冻结不少于 100 case 的分层 manifest。
+- [ ] 每个模型配置每 case 执行不少于 3 次独立 generation 调用；wan2.7 不支持 seed，不把请求 seed 当作重复维度。
+- [ ] 按户型隔离拆分 calibration/holdout，建议 70/30。
+- [ ] 覆盖空间类型、户型形状、机位、遮挡、风格和横竖画幅。
+- [ ] 完成脱敏检查和禁止字段递归扫描。
+- [ ] 生成双评分员标注表、分歧表和仲裁结果。
+- [ ] 原始图片写隔离对象存储或 git-ignore run 目录，不提交仓库。
+
+### Task B1.8：统计、报告与退出验收
+
+- [ ] 扩展 `eval_lib.py`：Wilson 单侧 95% 置信区间、分层统计、误杀/漏检和样本不足判断。
+- [ ] 统计分母按独立 generation attempt/asset 计算；quality task 重试和重复投递不增加分母。
+- [ ] 验证不同输出即使 report hash 相同仍分别计数，同一资产的幂等报告只计一次。
+- [ ] 输出 calibration、holdout、总体和分层 `summary.json`。
+- [ ] 输出技术成功率、P50/P95、成本和 Q2 规则表现。
+- [ ] 明确列出 Q0-Q2 不能判断的空间类型、门窗、家具和结构问题。
+- [ ] 跑全量固定评测并形成 B1 评测报告。
+- [ ] 执行阶段末全量验证。
+- [ ] 更新本计划和 MVP 主计划：AI-RENDER-300 标记已完成，AI-RENDER-400 标记下一项。
+
+## 六、验证方式
+
+### 6.1 每个 Task
+
+```sh
+cd apps/api
+uv run pytest tests/domains/rendering/test_quality_report.py -q
+uv run pytest tests/domains/rendering/test_quality_q0.py -q
+uv run pytest tests/domains/rendering/test_quality_q1.py -q
+uv run pytest tests/domains/rendering/test_quality_q2.py -q
+uv run pytest tests/workers/test_quality_tasks.py -q
+```
+
+测试文件以实施后真实命名为准。
+
+### 6.2 阶段末
+
+```sh
+cd apps/api
+uv run pytest -q
+uv run ruff check app tests scripts
+uv run alembic upgrade head
+uv run python scripts/run_eval.py --tier smoke --renderer fake --label b1-ci --out runs/b1-ci
+```
+
+真实固定评测使用 DB 中已审核模型配置，禁止通过命令行传明文密钥。
+
+若新增 API 契约，还必须执行：
+
+```sh
+cd apps/api && uv run python scripts/export_openapi.py
+npm --workspace packages/api-client run generate
+npm run check:openapi-drift
+npm --workspace packages/api-client run typecheck
+```
+
+## 七、验收门槛
+
+- [ ] 不少于 100 case，且每配置每 case 不少于 3 次输出。
+- [ ] calibration/holdout 按户型隔离。
+- [ ] 报告 canonical hash 稳定、insert-only、重复执行幂等。
+- [ ] 父记录删除不级联删除报告，审计记录无孤儿或静默丢失。
+- [ ] Q0/Q1 与现有生产硬检查无行为漂移。
+- [ ] 无漂移由相同错误码多重集合和相同场景终态证明，线框既有 hard check 已覆盖。
+- [ ] 每条 Q2 规则有正负样本、误杀率和漏检率。
+- [ ] 所有指标包含分子、分母和单侧 95% 置信区间。
+- [ ] 分母按独立 generation 输出计算，不受质量任务幂等合并影响。
+- [ ] 样本不足明确输出 `INSUFFICIENT_SAMPLE`。
+- [ ] 新规则只 shadow，不改变 selected、状态、配额和通知。
+- [ ] provenance 可从资产追溯到报告和冻结输入。
+- [ ] 全量 pytest、ruff、migration 和 smoke 全绿。
+- [ ] B1 报告明确声明“仅内部测试，不构成生产准入”。
+
+## 八、上下游影响
+
+- **上游**：依赖 AI-RENDER-200 的冻结 SceneSpec、ControlBundle、实例图、preflight 和 input hash。
+- **下游**：AI-RENDER-400 复用报告表、评测集、统计、quality queue 和 provenance。
+- **阶段 C**：只消费稳定 issue code、指标和对象定位，不消费自由文本。
+- **供应商边界**：wan2.7 无 seed、无 mask，bbox 不冻结保护区；本任务输出 bbox 和漂移评测依据，不承诺 mask 修复。
+- **部署**：新增 quality queue 时需更新 worker 启动、监控和资源限制。
+- **数据库**：必须 model + migration 同步；报告表为新表，不修改历史报告。
+- **前端**：本任务默认无用户端和管理端改动。
+
+## 九、风险与回退
+
+- 新质量任务可通过关闭 outbox 派发停止，已生成报告保留；
+- Q2 policy 固定 shadow，不存在误杀用户结果的回滚压力；
+- 规则版本回退只影响新报告，不覆盖旧报告；
+- quality worker 故障不得拖慢 render worker；
+- 固定评测不足或标注分歧过大时，任务保持“进行中”或“阻塞”，不得假定通过；
+- 若资产生命周期要求硬删除，必须先设计独立报告归档/保留迁移，禁止临时改成级联删除；
+- 若需要管理端标注工作台，必须另建任务，不在本计划扩大范围。
