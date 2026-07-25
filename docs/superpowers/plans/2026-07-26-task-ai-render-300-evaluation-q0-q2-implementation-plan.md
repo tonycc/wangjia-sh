@@ -4,7 +4,7 @@
 > 实施方案：[阶段 B：AI 渲染质量评测与结构语义裁决设计](../specs/2026-07-26-ai-render-stage-b-quality-evaluation-design.md)
 > 上位设计：[AI 唯一生产渲染链优化设计](../specs/2026-07-24-ai-only-production-rendering-design.md)
 > 前置：[AI-RENDER-200](2026-07-24-task-ai-render-200-contract-input-correctness-implementation-plan.md) 已完成
-> 状态：进行中（B1.1、B1.2、B1.3 已完成，下一项 B1.4；B1.3 的 pipeline 留痕补齐移交 B1.6）
+> 状态：进行中（B1.1、B1.2、B1.3、B1.4 已完成，下一项 B1.5；B1.3 的 pipeline 留痕补齐移交 B1.6）
 > 执行约束：本任务完成前不得开始 AI-RENDER-400；每个 Task 完成并验证后立即更新本计划状态。
 
 ## 一、任务目标
@@ -161,11 +161,11 @@
 
 ### Task B1.4：Q1 技术质量报告
 
-- [ ] 为完整解码、截断文件、MIME/格式、尺寸、宽高比、hash 和对象缺失写测试。
-- [ ] 把空白、纯色检查迁入报告规则并保留现有阈值快照。
-- [ ] 对 EXIF 旋转、alpha 和非方图增加固定夹具。
-- [ ] 建立 `BasicQualityChecker` 兼容适配器。
-- [ ] 对同一固定语料比较新旧 `QualityCheckError.issues[].code` 多重集合和场景终态，证明现有 hard check 无漂移。
+- [x] 为完整解码、截断文件、MIME/格式、尺寸、宽高比、hash 和对象缺失写测试。
+- [x] 把空白、纯色检查迁入报告规则并保留现有阈值快照。
+- [x] 对 EXIF 旋转、alpha 和非方图增加固定夹具。
+- [x] 建立 `BasicQualityChecker` 兼容适配器。
+- [x] 对同一固定语料比较新旧 `QualityCheckError.issues[].code` 多重集合和场景终态，证明现有 hard check 无漂移。
 
 ### Task B1.5：Q2 图像伪影 shadow 规则
 
@@ -185,6 +185,8 @@
 - [ ] 实现 `render_asset.quality_requested` 事件和 quality queue task。
 - [ ] 实现任务幂等、失败隔离、重试上限和结构化日志。
 - [ ] 补充 quality worker 集成测试：`save_report` 在独立事务中调用（其 IntegrityError 回退路径会 rollback），并强制覆盖 flush 时唯一冲突的竞态回退分支（B1.2 代码评审 minor #1 遗留）。
+- [ ] B1.6 装配时统一 hash 与回填约定（来自 B1.3/B1.4 评审遗留）：(1) `quality_config_hash` 全链共用一个 canonical JSON SHA-256 helper（q0_input 与 quality_report 当前 ensure_ascii 语义不同，冻结快照为 ASCII 时结果一致，装配前必须收敛）；(2) DB 行 `input_hash` 从 `report.input_hashes` 按固定顺序派生并钉住（当前由调用方提供）；(3) 资产落库时回填 `content_hash`/`object_path`/`mime_type`/`render_input_hash`/`renderer_config_hash` 与 `provenance.control_maps_sent`，否则在线资产 Q0 报 `quality_input_provenance_missing`、Q1 hash/object 指标只能 UNKNOWN。
+- [ ] Pillow 版本纳入评测环境留痕并收紧依赖下界（B1.4 评审遗留）：`pyproject.toml` 当前为开放式 `pillow>=11.0`，而 report_hash 依赖解码/直方图行为，跨 Pillow 版本可能漂移（B1.7 冻结 manifest 的环境稳定性依赖此项）——评测运行时把 Pillow 版本记入 runtime_audit，并考虑钉住或收窄版本范围。
 - [ ] 记录 outbox pending、quality queue wait 和端到端质量报告延迟；允许分钟级最终一致性，不计入渲染主链 P95。
 - [ ] 验证质量任务失败不改变 asset status、selected、scene/job、配额和通知。
 - [ ] 验证旧任务、重复投递和 asset hash 变化时不会错写 provenance。

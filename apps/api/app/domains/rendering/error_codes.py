@@ -61,6 +61,24 @@ QUALITY_TECHNICAL_BLANK = "quality_technical_blank"
 QUALITY_TECHNICAL_WIREFRAME_LEAK = "quality_technical_wireframe_leak"
 QUALITY_TECHNICAL_REJECTED = "quality_technical_rejected"  # 质检未给出具体 issue 的兜底
 
+# quality_technical_*:Q1 技术质量报告 issue 码(阶段 B1 / Task B1.4,设计 §6.2、
+# 计划 §4.3)。报告路径专用——旧 raise 路径(BasicQualityChecker)继续产出
+# asset_empty/blank_or_solid_image 等旧码;新旧码的对应关系版本化维护在
+# quality_rules/q1_technical.py 的兼容适配器,本模块不反向映射(避免与
+# A1 旧码→分组码的 to_grouped_code 归口混淆)。
+QUALITY_TECHNICAL_DECODE_FAILED = "quality_technical_decode_failed"  # 截断/损坏不可完整解码
+# 声明 MIME/扩展名 ≠ 实际格式
+QUALITY_TECHNICAL_FORMAT_MISMATCH = "quality_technical_format_mismatch"
+QUALITY_TECHNICAL_DIMENSIONS_INVALID = "quality_technical_dimensions_invalid"  # 低于最小宽高
+# 宽高比偏离尺寸契约(相对容差版本化,见 quality_rules/q1_technical)
+QUALITY_TECHNICAL_ASPECT_RATIO_MISMATCH = "quality_technical_aspect_ratio_mismatch"
+# 留痕 content hash ≠ 字节 SHA-256
+QUALITY_TECHNICAL_HASH_MISMATCH = "quality_technical_hash_mismatch"
+QUALITY_TECHNICAL_OBJECT_MISSING = "quality_technical_object_missing"  # 对象路径缺失/不可访问
+# 规则引擎自身异常兜底(解码零像素、单测夹具组装错误等)——不属于被评测
+# 资产的质量结论,报告 decision=UNKNOWN(证据不足而非失败,§5.3 词表)。
+QUALITY_SYSTEM_REPORT_FAILED = "quality_system_report_failed"
+
 # quality_input_*:Q0 输入一致性对账 issue 码(阶段 B1 / Task B1.3,设计 §6.1)。
 # 独立于 quality_technical_*(Q1 产物技术质量):Q0 只对账留痕/冻结输入,不解码产物。
 QUALITY_INPUT_HASH_MISMATCH = "quality_input_hash_mismatch"  # 跨记录 hash/identity 不一致

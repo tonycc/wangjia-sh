@@ -75,6 +75,47 @@ def looks_like_wireframe_leak(image_bytes: bytes | None) -> bool:
     return (thin / total) >= _WIREFRAME_MIN_THIN_RATIO
 
 
+def _histogram_core_stats(
+    histogram: list[int],
+) -> tuple[int, float, float] | None:
+    """直方图 → (total_pixels, variance, single_color_ratio) 的唯一统计核
+    (空白/纯色判定的事实源,OPT3-1 #15)。
+
+    阈值承载的 5 行(total/mean/variance/single_color_ratio)只有这一份实现:
+    字节路径 ``_blank_image_stats``(旧 BasicQualityChecker)与 Q1 报告规则
+    (quality_rules/q1_technical 的内存图像路径)都经 ``convert("L")`` 产出
+    直方图后调用本函数——统计语义漂移在两路径间无处可藏(§6.2 兼容适配器
+    的可证性前提)。零像素返回 None,由调用方按各自语义处理(旧 checker
+    跳过,报告引擎兜底 UNKNOWN)。
+    """
+    total = sum(histogram)
+    if total == 0:
+        return None
+    mean = sum(value * count for value, count in enumerate(histogram)) / total
+    variance = (
+        sum(count * (value - mean) ** 2 for value, count in enumerate(histogram)) / total
+    )
+    single_color_ratio = max(histogram) / total
+    return total, variance, single_color_ratio
+
+
+def _blank_image_stats(
+    image_bytes: bytes | None,
+) -> tuple[int, float, float] | None:
+    """字节输入的灰度直方图统计:解码 + convert("L") 后走共享统计核
+    ``_histogram_core_stats``;解码失败/空输入返回 None(不作空白判定)。"""
+    if not image_bytes:
+        return None
+    try:
+        from PIL import Image
+
+        with Image.open(io.BytesIO(image_bytes)) as image:
+            histogram = image.convert("L").histogram()
+    except Exception:  # noqa: BLE001 — 解码异常不作空白判定
+        return None
+    return _histogram_core_stats(histogram)
+
+
 class QualityCheckError(Exception):
     def __init__(self, issues: list[QualityIssue]) -> None:
         self.issues = issues
@@ -147,23 +188,10 @@ class BasicQualityChecker:
     ) -> QualityIssue | None:
         """产出图灰度方差过低或单一颜色占比过高 → 判空白/纯色(OPT3-1,#15)。
         解码失败不在此拦(维度/空 bytes 另有校验),返回 None 避免误杀。"""
-        if not image_bytes:
+        stats = _blank_image_stats(image_bytes)
+        if stats is None:
             return None
-        try:
-            from PIL import Image
-
-            with Image.open(io.BytesIO(image_bytes)) as image:
-                histogram = image.convert("L").histogram()
-        except Exception:  # noqa: BLE001 — 解码异常不作空白判定
-            return None
-        total = sum(histogram)
-        if total == 0:
-            return None
-        mean = sum(value * count for value, count in enumerate(histogram)) / total
-        variance = (
-            sum(count * (value - mean) ** 2 for value, count in enumerate(histogram)) / total
-        )
-        single_color_ratio = max(histogram) / total
+        _total, variance, single_color_ratio = stats
         if (
             variance < self.blank_min_variance
             or single_color_ratio > self.blank_max_single_color_ratio
