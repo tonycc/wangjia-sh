@@ -79,6 +79,26 @@ QUALITY_TECHNICAL_OBJECT_MISSING = "quality_technical_object_missing"  # 对象�
 # 资产的质量结论,报告 decision=UNKNOWN(证据不足而非失败,§5.3 词表)。
 QUALITY_SYSTEM_REPORT_FAILED = "quality_system_report_failed"
 
+# quality_technical_* / quality_wireframe_*:Q2 图像伪影报告 issue 码
+# (阶段 B1 / Task B1.5,设计 §6.3、计划 §4.3)。shadow 报告路径专用——
+# 阈值 INITIAL 未校准(quality_rules/q2_artifacts.Q2_THRESHOLDS_V1),绝不
+# 进入 hard gate;pipeline 层 looks_like_wireframe_leak 既有 hard check
+# 继续产出旧码 wireframe_leak(§6.2 兼容回归钉住,本块不影响其裁决)。
+QUALITY_TECHNICAL_OVEREXPOSED = "quality_technical_overexposed"  # 严重过曝(高光裁切)
+QUALITY_TECHNICAL_UNDEREXPOSED = "quality_technical_underexposed"  # 严重欠曝(阴影裁切)
+# 四边固定色带/黑边/白边超宽(异常裁切类,承接 Q1 规范化策略声明的 Q2 归口)
+QUALITY_TECHNICAL_ABNORMAL_BORDER = "quality_technical_abnormal_border"
+# 图像损坏(§6.3 归口决策):只覆盖**部分解码/局部伪影**——严格解码失败的
+# 整图截断/坏字节属 Q1(quality_technical_decode_failed),本码不重复裁决;
+# 局部解码失败靠 PIL LOAD_TRUNCATED_IMAGES 容忍解码后由统一色块探测器
+# 捕获(解码填充色带/异常色块),局部与全图统一色块共用本码。
+QUALITY_TECHNICAL_CORRUPTION = "quality_technical_corruption"
+# 线框泄漏(归 Q2,§6.2):细线连通区域覆盖率超阈,按覆盖率分 local/global;
+# global 触发时抑制 local(取最强一条,码多重集合不双计——版本化钉在
+# q2_artifacts 模块 docstring)。
+QUALITY_WIREFRAME_LEAK_LOCAL = "quality_wireframe_leak_local"
+QUALITY_WIREFRAME_LEAK_GLOBAL = "quality_wireframe_leak_global"
+
 # quality_input_*:Q0 输入一致性对账 issue 码(阶段 B1 / Task B1.3,设计 §6.1)。
 # 独立于 quality_technical_*(Q1 产物技术质量):Q0 只对账留痕/冻结输入,不解码产物。
 QUALITY_INPUT_HASH_MISMATCH = "quality_input_hash_mismatch"  # 跨记录 hash/identity 不一致

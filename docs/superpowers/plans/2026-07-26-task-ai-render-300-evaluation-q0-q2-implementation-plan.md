@@ -4,7 +4,7 @@
 > 实施方案：[阶段 B：AI 渲染质量评测与结构语义裁决设计](../specs/2026-07-26-ai-render-stage-b-quality-evaluation-design.md)
 > 上位设计：[AI 唯一生产渲染链优化设计](../specs/2026-07-24-ai-only-production-rendering-design.md)
 > 前置：[AI-RENDER-200](2026-07-24-task-ai-render-200-contract-input-correctness-implementation-plan.md) 已完成
-> 状态：进行中（B1.1、B1.2、B1.3、B1.4 已完成，下一项 B1.5；B1.3 的 pipeline 留痕补齐移交 B1.6）
+> 状态：进行中（B1.1、B1.2、B1.3、B1.4、B1.5 已完成，下一项 B1.6；B1.3 的 pipeline 留痕补齐移交 B1.6）
 > 执行约束：本任务完成前不得开始 AI-RENDER-400；每个 Task 完成并验证后立即更新本计划状态。
 
 ## 一、任务目标
@@ -169,13 +169,13 @@
 
 ### Task B1.5：Q2 图像伪影 shadow 规则
 
-- [ ] 建立线框、过曝、欠曝、异常边框和损坏的正负样本。
-- [ ] 明确线框泄漏归属 Q2；保留 pipeline 层 `looks_like_wireframe_leak` 既有 hard check 并纳入兼容回归。
-- [ ] 线框规则输出连通区域、覆盖率和 `local | global` 分类。
-- [ ] 曝光规则输出亮度均值、动态范围、阴影/高光裁切比例。
-- [ ] 边框规则输出四边宽度、颜色和覆盖率。
-- [ ] 所有新规则固定为 shadow，不抛 `QualityCheckError`。
-- [ ] 对每条规则记录算法版本和阈值版本。
+- [x] 建立线框、过曝、欠曝、异常边框和损坏的正负样本。
+- [x] 明确线框泄漏归属 Q2；保留 pipeline 层 `looks_like_wireframe_leak` 既有 hard check 并纳入兼容回归。
+- [x] 线框规则输出连通区域、覆盖率和 `local | global` 分类。
+- [x] 曝光规则输出亮度均值、动态范围、阴影/高光裁切比例。
+- [x] 边框规则输出四边宽度、颜色和覆盖率。
+- [x] 所有新规则固定为 shadow，不抛 `QualityCheckError`。
+- [x] 对每条规则记录算法版本和阈值版本。
 
 ### Task B1.6：异步 shadow 接入
 
