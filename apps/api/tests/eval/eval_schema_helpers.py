@@ -35,6 +35,10 @@ FORBIDDEN_MANIFEST_KEYWORDS = (
     "身份证",
 )
 FORBIDDEN_VALUE_PATTERNS = (re.compile(r"1[3-9]\d{9}"),)  # 手机号形态
+# 内容为 hash 的字段(键以 _hash 结尾 **且值整串为小写 hex**)跳过手机号形态
+# 扫描:64 位 hex 里出现 11 位连续数字是概率必然的误报,而 hex hash 不可能是
+# 手机号。值形状不符(如 _hash 键挂了自由文本)不享受豁免,照常扫描。
+_HASH_VALUE_RE = re.compile(r"[0-9a-f]{32,}")
 
 _SUPPORTED_KEYWORDS = {
     "$schema",
@@ -131,11 +135,7 @@ def validate(instance: object, schema: dict, path: str = "$", _root: dict | None
 
 
 def assert_no_forbidden_content(value: object, path: str = "$", _key: str | None = None) -> None:
-    """递归扫描键与字符串值,命中 §11 禁止的身份线索即失败。
-
-    手机号形态扫描跳过内容为 hash 的字段(键以 ``_hash`` 结尾):64 位 hex
-    里出现 11 位连续数字是概率必然的误报,而 hash 本身不可能是手机号。
-    """
+    """递归扫描键与字符串值,命中 §11 禁止的身份线索即失败。"""
     if isinstance(value, dict):
         for key, item in value.items():
             for keyword in FORBIDDEN_MANIFEST_KEYWORDS:
@@ -147,7 +147,11 @@ def assert_no_forbidden_content(value: object, path: str = "$", _key: str | None
     elif isinstance(value, str):
         for keyword in FORBIDDEN_MANIFEST_KEYWORDS:
             assert keyword not in value, f"{path}: 值夹带禁止内容 {keyword!r}"
-        if _key is not None and _key.endswith("_hash"):
+        if (
+            _key is not None
+            and _key.endswith("_hash")
+            and _HASH_VALUE_RE.fullmatch(value)
+        ):
             return
         for pattern in FORBIDDEN_VALUE_PATTERNS:
             assert not pattern.search(value), f"{path}: 值疑似手机号 {value!r}"

@@ -5,7 +5,11 @@
 - manifest 只含 case_id、alias、SceneSpec 内容 hash、分层维度、split 与输出次数——禁止 plan id、tenant id、openid、小区、地址、手机号或任何用户身份(设计 §11,测试递归扫描)。
 - 原始图片与生成图一律写对象存储评测目录或 git-ignore 的 `runs/`,不进仓库。
 
-## `quality-v1.json`(eval_set = `q0-q2-baseline-v1`,Task B1.7 冻结)
+## `quality-v2.json`(eval_set = `q0-q2-baseline-v2`,Task B1.7 冻结)
+
+> v1(`q0-q2-baseline-v1`)已被 v2 取代、不再提交:代码评审发现柱可能与
+> 机位/主视线碰撞(见下「occlusion」行),规避逻辑改变生成器几何,按
+> 「内容变化即升名」纪律整体重冻结。
 
 108 case,来自程序化生成器 `scripts/build_eval_corpus.py`(核心逻辑
 `scripts/eval_corpus.py`,种子 `DEFAULT_SEED=20260726`)。**真实用户户型不进
@@ -29,8 +33,8 @@ alias/strata/meta/rooms/walls/openings/elements,mm 制 LS2 折线)。
 | `space_type` | living_room / bedroom / second_bedroom / kids_room / study / kitchen / bathroom / walk_in_closet | 与 `FURNITURE_CATALOG` 房间键空间对齐(second_bedroom 归「卧室」几何族,小面宽档) |
 | `layout_shape` | rectangle / narrow / l_shape / small | narrow=宽深比 ≥2.2 长条;l_shape=角部凹缺口;small=≤6 m² 极限小间 |
 | `camera` | heuristic / corner / mid_wall / door_side | heuristic=生产默认最深内点法;后三种是用户机位(`camera_params` 覆盖),生成期即过生产 `validate_user_camera_xy` 建单闸 |
-| `occlusion` | none / partial / heavy | 主房间内结构柱数:0 / 1 / 2(450mm 断面) |
-| `style` | modern_minimal / cream / log_wood / new_chinese | 风格模板键空间(modern_minimal 与生产 seed `StyleTemplate.code` 对齐);Q0-Q2 为名义维度——几何/技术规则与风格无关,风格只影响 B1.8 跑批的 prompt/参考图 |
+| `occlusion` | none / partial / heavy | 主房间内结构柱数:0 / 1 / 2(450mm 断面)。柱**永不包住相机 eye/target、不横穿 eye→target 主视线**(>1mm 容差,擦边放行),柱-柱保持 ≥60mm bbox 净距——生成期拒绝重抽,测试逐 case 断言 |
+| `style` | modern_minimal / cream / log_wood / new_chinese | 风格模板键空间(modern_minimal 与生产 seed `StyleTemplate.code` 对齐);Q0-Q2 为名义维度——几何/技术规则与风格无关,风格只影响 B1.8 跑批的 prompt/参考图。**注意**:生产 seed 目前只有 modern_minimal/warm_wood/light_luxury,后三个键的生产模板映射是 B1.8 的前置项(见 eval_corpus.STYLE_NAMES 的 TODO) |
 | `aspect` | landscape / portrait / square | 1280×960 / 960×1280 / 1280×1280(schema 枚举) |
 
 **分层矩阵(非全笛卡尔)**:family 级固定 18 个 `(space, layout)` 对

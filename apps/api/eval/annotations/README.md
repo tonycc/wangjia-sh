@@ -12,27 +12,28 @@
 ```sh
 cd apps/api
 uv run python scripts/build_annotation_sheet.py \
-    --manifest eval/manifests/quality-v1.json \
+    --manifest eval/manifests/quality-v2.json \
     --attempt-alias <run 别名,如 b1-baseline-run1> \
     --out runs/annotation/<run>/sheet.csv
 ```
 
 每个 `(case_id, output_index)` 一行(108 case × 3 次独立 generation = 324 行)。
-八格标注,`_a`/`_b`/`_final` 三列族(与 `eval_lib` 打分表约定一致):
+八格标注,`_a`/`_b`/`_final` 三列族(与 `eval_lib` 打分表约定一致)。
+**各列极性不同,按下表逐格判**:
 
-| 格 | 取值 | 含义 |
+| 格 | 取值 | 含义(极性) |
 | --- | --- | --- |
-| `decode_ok` | 1/0 | 字节可完整解码(0 → quality_technical_decode_failed) |
-| `format_ok` | 1/0 | MIME/格式与契约一致(0 → quality_technical_format_mismatch) |
-| `blank_or_solid` | 1/0 | 空白/纯色图(1 → quality_technical_blank) |
-| `overexposed` / `underexposed` | 1/0 | 严重过曝/欠曝(1 → 对应 Q2 artifact + technical code) |
-| `abnormal_border` | 1/0 | 异常边框(1 → Q2 abnormal_border) |
-| `wireframe` | none/local/global | 线框泄漏,必须区分局部/全图(§6.3) |
-| `corruption` | 1/0 | 图像损坏(1 → Q2 corruption) |
+| `decode_ok` | 1/0 | **1=通过**(字节可完整解码);0=解码失败 → quality_technical_decode_failed |
+| `format_ok` | 1/0 | **1=通过**(MIME/格式与契约一致);0=格式不符 → quality_technical_format_mismatch |
+| `blank_or_solid` | 1/0 | **1=命中**(空白/纯色图)→ quality_technical_blank;0=未见 |
+| `overexposed` / `underexposed` | 1/0 | **1=命中**(严重过曝/欠曝)→ 对应 Q2 artifact + technical code;0=未见 |
+| `abnormal_border` | 1/0 | **1=命中**(异常边框)→ Q2 abnormal_border;0=未见 |
+| `wireframe` | none/local/global | 线框泄漏,必须区分局部/全图(§6.3);none=未见 |
+| `corruption` | 1/0 | **1=命中**(图像损坏)→ Q2 corruption;0=未见 |
 | `note` | 自由文本 | 仲裁说明(排障用,不进统计口径) |
 
-三态布尔:1=命中/通过,0=未命中/未通过,**留白=未评**。留白不是共识——
-漏评行进分歧表,标签为 `unknown`,绝不静默当 pass。
+即:`*_ok` 两列「1=好」,伪影各列「1=有问题」。三态布尔:**留白=未评**。
+留白不是共识——漏评行进分歧表,标签为 `unknown`,绝不静默当 pass。
 
 ### 2. 双评分员独立标注
 
@@ -50,8 +51,13 @@ uv run python scripts/build_annotation_sheet.py --adjudicate \
 ```
 
 - 八格全一致 → `status=agree`,final 取共识值(无需仲裁员);
-- 任一格分歧或漏评 → 行进**分歧表**,仲裁员在 `_final` 列定稿后重跑本步,
-  记录 `status=adjudicated` + `adjudicator_alias`;
+- 任一格分歧或漏评 → 行进**分歧表**;仲裁员对分歧行填写**完整 `_final`
+  行**(全部八格,不是只填分歧那一格——定稿语义是整行覆盖,不做逐格
+  回落),然后把分歧行**合并回完整标注表**再重跑本步,记录
+  `status=adjudicated` + `adjudicator_alias`;
+- **`--sheet` 必须始终是完整的 324 行标注表**(与 manifest 的
+  Σoutputs_per_case 一致)。行数不符时仲裁直接失败(exit 非 0)——防止
+  拿分歧子集当全量静默出标签;确需对部分行仲裁时显式加 `--partial`;
 - 产物:annotations JSONL(human-annotation-v1,测试过 schema)+ 分歧表 CSV。
   填表期间的中间 CSV 在 git-ignore 的 `runs/`,定稿 JSONL 才进仓库。
 

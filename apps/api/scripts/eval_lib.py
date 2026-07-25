@@ -237,8 +237,255 @@ def summarize_attempts(attempts: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "attempt_count": total,
         "success_rate": len(succeeded) / total if total else 0.0,
+        "p50_duration_ms": _percentile([float(d) for d in durations], 50),
         "p95_duration_ms": _percentile([float(d) for d in durations], 95),
         "mean_cost": sum(costs) / len(costs) if costs else None,
+        "total_cost": sum(costs) if costs else None,
+    }
+
+
+# ---------------------------------------------------------------------------
+# B1.8 统计口径(设计 §6.5):Wilson 单侧 95% 区间、分层、误杀/漏检、样本不足
+# ---------------------------------------------------------------------------
+
+#: 比例区间用 Wilson score interval;z 取标准正态 0.95 分位。
+#:
+#: 报告口径(冻结):「率须 ≥ 门槛」的指标(通过率、检出率、技术成功率)
+#: 报告**单侧 95% 下界**——下界过门槛才算有证据;「率须 ≤ 门槛」的指标
+#: (误杀率、漏检率、UNKNOWN 占比)报告**单侧 95% 上界**——上界破门槛即无证据。
+#: 同一 z 的两侧 Wilson 端点恰好互为单侧 95% 区间端点,因此本实现按
+#: side 返回 (bound, 1.0) 或 (0.0, bound),不做 Bonferroni 之类的二次修正。
+#: 选择依据:Wilson 在小样本与极端比例(0/1)下不退化,正态近似(Wald)
+#: 在 n<30 且 p 贴边时会给出越界区间,不满足 §6.5「小样本不得包装结论」。
+_Z_95 = 1.6448536269514722
+
+#: 样本不足哨兵:统计输出里凡 estimate/ci_bound 为该值,即「不可作结论」;
+#: 分子/分母仍如实给出(计数是事实,不是结论)。
+INSUFFICIENT_SAMPLE = "INSUFFICIENT_SAMPLE"
+
+#: 最小样本量(版本化;调整即升版本串,报告里随 min_sample_version 留痕)。
+#: v1 取 30:Wilson 下界在 n=30、p=0.9 时已能把「真实通过率 ≥ ~78%」说清,
+#: 低于 30 的格子单侧界宽到失去判别力,按 §6.5 一律哨兵而非点估计。
+MIN_SAMPLE_V1 = 30
+MIN_SAMPLE_VERSION = "min-sample-v1"
+
+WilsonSide = str  # "lower" | "upper" | "two-sided"
+
+
+def wilson_interval(
+    successes: int,
+    total: int,
+    *,
+    confidence: float = 0.95,
+    side: WilsonSide = "two-sided",
+) -> tuple[float, float]:
+    """Wilson score 置信区间(默认双侧;单侧由 side 指定保留哪一端)。
+
+    side 口径:z 恒取 confidence 分位(不做 α 拆分)——"lower" 返回
+    (下界, 1.0),"upper" 返回 (0.0, 上界),即真正的单侧 confidence 区间;
+    "two-sided" 返回同 z 的 (下界, 上界),对应 (2*confidence-1)=90% 双侧。
+    报告口径见模块注释:通过率类取 lower、错误率类取 upper。
+    """
+    if side not in {"lower", "upper", "two-sided"}:
+        raise ValueError(f"side 必须是 lower/upper/two-sided: {side!r}")
+    if not 0 < confidence < 1:
+        raise ValueError(f"confidence 越界: {confidence!r}")
+    if successes < 0 or total < 0 or successes > total:
+        raise ValueError(f"非法计数: successes={successes} total={total}")
+    if total == 0:
+        return (0.0, 1.0)
+    if confidence != 0.95:
+        # 反解标准正态分位(Acklam 逆近似,1e-9 精度);默认路径直接用常量。
+        z = _normal_ppf((1.0 + confidence) / 2.0)
+    else:
+        z = _Z_95
+    p = successes / total
+    if p == 0.0 or p == 1.0:
+        # 极端比例下 center 与 half 公式相等,浮点尾差会漏出 1e-18 级的
+        # 伪界——用 Wilson 闭式真值钉死(测试按 1e-12 断言):
+        # p=0 → [0, 1-n/(n+z²)];p=1 → [n/(n+z²), 1]
+        edge = 1.0 / (1.0 + z * z / total)
+        lower, upper = (0.0, 1.0 - edge) if p == 0.0 else (edge, 1.0)
+    else:
+        denom = 1.0 + z * z / total
+        center = (p + z * z / (2 * total)) / denom
+        half = (
+            z
+            * math.sqrt(p * (1 - p) / total + z * z / (4 * total * total))
+            / denom
+        )
+        lower = max(0.0, center - half)
+        upper = min(1.0, center + half)
+    if side == "lower":
+        return (lower, 1.0)
+    if side == "upper":
+        return (0.0, upper)
+    return (lower, upper)
+
+
+def _normal_ppf(probability: float) -> float:
+    """标准正态逆 CDF(Acklam 有理逼近;仅供非默认 confidence 使用)。"""
+    a = [-3.969683028665376e01, 2.209460984245205e02, -2.759285104469687e02,
+         1.383577518672690e02, -3.066479806614716e01, 2.506628277459239e00]
+    b = [-5.447609879822406e01, 1.615858368580409e02, -1.556989798598866e02,
+         6.680131188771972e01, -1.328068155288572e01]
+    c = [-7.784894002430293e-03, -3.223964580411365e-01, -2.400758277161838e00,
+         -2.549732539343734e00, 4.374664141464968e00, 2.938163982698783e00]
+    d = [7.784695709041462e-03, 3.224671290700398e-01, 2.445134137142996e00,
+         3.754408661907416e00]
+    p_low, p_high = 0.02425, 1 - 0.02425
+    if probability < p_low:
+        q = math.sqrt(-2 * math.log(probability))
+        return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / (
+            (((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1
+        )
+    if probability > p_high:
+        q = math.sqrt(-2 * math.log(1 - probability))
+        return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / (
+            (((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1
+        )
+    q = probability - 0.5
+    r = q * q
+    return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (
+        ((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1
+    )
+
+
+@dataclass(frozen=True)
+class MetricEstimate:
+    """一个比例指标的完整表述(§6.5:分子/分母/点估计/单侧 95% 界/样本不足)。
+
+    insufficient=True 时 ``to_dict`` 把 estimate/ci_bound 序列化为
+    ``INSUFFICIENT_SAMPLE``——点估计在样本不足时不得出现在报告里被误读
+    为准入结论;numerator/denominator 是计数事实,始终保留。
+    """
+
+    numerator: int
+    denominator: int
+    estimate: float | None
+    ci_bound: float | None
+    ci_side: str  # "lower"(通过率类,下界)或 "upper"(错误率类,上界)
+    ci_confidence: float
+    insufficient: bool
+    min_sample_version: str = MIN_SAMPLE_VERSION
+
+    def to_dict(self) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "numerator": self.numerator,
+            "denominator": self.denominator,
+            "estimate": self.estimate,
+            "ci_side": self.ci_side,
+            "ci_confidence": self.ci_confidence,
+            "ci_bound": self.ci_bound,
+            "insufficient": self.insufficient,
+            "min_sample_version": self.min_sample_version,
+        }
+        if self.insufficient:
+            payload["estimate"] = INSUFFICIENT_SAMPLE
+            payload["ci_bound"] = INSUFFICIENT_SAMPLE
+        return payload
+
+
+def proportion_estimate(
+    numerator: int,
+    denominator: int,
+    *,
+    side: str,
+    min_sample: int = MIN_SAMPLE_V1,
+    confidence: float = 0.95,
+) -> MetricEstimate:
+    """计数 → MetricEstimate;denominator < min_sample → 样本不足哨兵。
+
+    side 必须显式给("lower"/"upper"):指标是「≥ 门槛」还是「≤ 门槛」
+    是语义决定,调用方声明,库里不猜。
+    """
+    if side not in {"lower", "upper"}:
+        raise ValueError(f"报告口径只允许 lower/upper: {side!r}")
+    insufficient = denominator < min_sample
+    if denominator <= 0:
+        estimate = None
+        bound = None
+    else:
+        estimate = numerator / denominator
+        if side == "lower":
+            bound = wilson_interval(numerator, denominator, confidence=confidence, side="lower")[0]
+        else:
+            bound = wilson_interval(numerator, denominator, confidence=confidence, side="upper")[1]
+    return MetricEstimate(
+        numerator=numerator,
+        denominator=denominator,
+        estimate=estimate,
+        ci_bound=bound,
+        ci_side=side,
+        ci_confidence=confidence,
+        insufficient=insufficient,
+    )
+
+
+def stratify_rows(rows: list[dict[str, Any]], dimension: str) -> dict[str, list[dict[str, Any]]]:
+    """按 manifest strata 维度分层;无 strata 或缺该维度的行不进任何桶。
+
+    静默归桶是分层统计最常见的口径欺骗(缺维度行被并进"其他"),因此
+    宁可丢行也不虚构桶——丢了多少由调用方对比总行数审计。
+    """
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        strata = row.get("strata")
+        if not isinstance(strata, dict):
+            continue
+        value = strata.get(dimension)
+        if value is None:
+            continue
+        groups.setdefault(str(value), []).append(row)
+    return groups
+
+
+def rule_error_estimates(
+    pairs: list[dict[str, Any]],
+    *,
+    min_sample: int = MIN_SAMPLE_V1,
+    confidence: float = 0.95,
+) -> dict[str, MetricEstimate]:
+    """逐 (case, output) 的「规则判定 × 真值」对 → 误杀率/漏检率/UNKNOWN 占比。
+
+    行口径(冻结,§6.5):
+    - ``rule_fired``:规则对该输出出了 error issue(bool);
+    - ``true_defect``:真值(人工终值或负样本期望)——True 有缺陷、
+      False 干净、None 不可判(UNKNOWN);
+    - 误杀率(FPR)= 干净样本中规则误报的比例,分母只含 ``true_defect is False``;
+    - 漏检率(FNR)= 缺陷样本中规则漏报的比例,分母只含 ``true_defect is True``;
+    - UNKNOWN 不进 FPR/FNR 任一分母,单独以「全样本中 UNKNOWN 占比」报告
+      (不可判样本若被悄悄剔除,FPR/FNR 会被美化;占比因此必须显式);
+    - 分母纪律:按 ``(case_id, output_index)`` 去重——同一输出的幂等
+      重复投递/重复读取只计一次(重复行与首行冲突时按首行计,§6.5
+      「同一资产的幂等报告只计一次」);不同 output_index 即使内容
+      相同仍分别计数(不同 generation attempt)。
+    """
+    seen: dict[tuple[Any, Any], dict[str, Any]] = {}
+    for pair in pairs:
+        key = (pair.get("case_id"), pair.get("output_index"))
+        if key not in seen:
+            seen[key] = pair
+    deduped = list(seen.values())
+
+    clean = [p for p in deduped if p.get("true_defect") is False]
+    defect = [p for p in deduped if p.get("true_defect") is True]
+    unknown = [p for p in deduped if p.get("true_defect") is None]
+    false_positive = sum(1 for p in clean if p.get("rule_fired"))
+    false_negative = sum(1 for p in defect if not p.get("rule_fired"))
+    return {
+        "fpr": proportion_estimate(
+            false_positive, len(clean),
+            side="upper", min_sample=min_sample, confidence=confidence,
+        ),
+        "fnr": proportion_estimate(
+            false_negative, len(defect),
+            side="upper", min_sample=min_sample, confidence=confidence,
+        ),
+        "unknown_share": proportion_estimate(
+            len(unknown), len(deduped),
+            side="upper", min_sample=min_sample, confidence=confidence,
+        ),
     }
 
 

@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import math
 import random
 import re
@@ -104,6 +105,9 @@ SPACE_FROM_SUFFIX = {value: key for key, value in SPACE_SUFFIX.items()}
 
 #: 风格空间名(seed StyleTemplate 键空间,见 eval/manifests/README.md;manifest
 #: 记录的是键,展示名归运营侧)。
+# TODO(B1.8): 风格键 → 生产 DB 风格模板的映射在 B1.8 跑批装配时落——生产 seed
+#: 当前只有 modern_minimal/warm_wood/light_luxury,cream/log_wood/new_chinese
+#: 尚无生产模板,B1.8 需先补模板或显式降级映射(禁止静默换成默认风格)。
 STYLE_NAMES: dict[str, str] = {
     "modern_minimal": "现代简约",
     "cream": "奶油风",
@@ -135,7 +139,7 @@ OUTPUTS_PER_CASE = 3  # 每模型配置每 case ≥ 3 次独立 generation(wan2.
 #: 且 holdout 覆盖 5 空间 × 4 layout、calibration 覆盖全部 8 空间 × 4 layout。
 SPLIT_SALT = "quality-v1-035"
 
-EVAL_SET = "q0-q2-baseline-v1"
+EVAL_SET = "q0-q2-baseline-v2"
 
 CASE_ID_RE = re.compile(
     r"^(?P<family>gen-fam\d{2})-(?P<space>[a-z]+)-(?P<camera>[a-z]+)"
@@ -420,13 +424,99 @@ def _build_room(
     }
 
 
+#: 柱与视线/柱与柱的最小净距(mm):柱角不得包住机位眼点/目标点,柱不得
+#: 横穿 eye→target 主视线(允许 ≤1mm 的擦边——浮点抖动不按相交论)。
+_PILLAR_SIGHTLINE_CLEARANCE_MM = 1.0
+_PILLAR_PAIR_GAP_MM = 60.0
+
+
+def _rect_bboxes_overlap(
+    a: list[tuple[float, float]], b: list[tuple[float, float]], *, gap: float
+) -> bool:
+    """轴对齐矩形 bbox 间距 < gap 即视为重叠(柱-柱保持视觉可分)。"""
+    a_min_x = min(p[0] for p in a)
+    a_max_x = max(p[0] for p in a)
+    a_min_y = min(p[1] for p in a)
+    a_max_y = max(p[1] for p in a)
+    b_min_x = min(p[0] for p in b)
+    b_max_x = max(p[0] for p in b)
+    b_min_y = min(p[1] for p in b)
+    b_max_y = max(p[1] for p in b)
+    return not (
+        a_max_x + gap <= b_min_x
+        or b_max_x + gap <= a_min_x
+        or a_max_y + gap <= b_min_y
+        or b_max_y + gap <= a_min_y
+    )
+
+
+def _segments_intersect(
+    p0: tuple[float, float],
+    p1: tuple[float, float],
+    q0: tuple[float, float],
+    q1: tuple[float, float],
+    *,
+    tolerance: float = 0.0,
+) -> bool:
+    """两线段是否相交;最长跨距 ≤ tolerance 视为擦边(浮点抖动不按相交论)。"""
+
+    def _cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    d1 = _cross(q0, q1, p0)
+    d2 = _cross(q0, q1, p1)
+    d3 = _cross(p0, p1, q0)
+    d4 = _cross(p0, p1, q1)
+    if ((d1 > 0) != (d2 > 0)) and ((d3 > 0) != (d4 > 0)):
+        # 真相交:量一下交点相对两端的深度,擦边(tolerance 内)放行
+        if tolerance > 0:
+            depth = min(abs(d1), abs(d2)) / max(math.dist(q0, q1), 1e-9)
+            if depth <= tolerance:
+                return False
+        return True
+    return False
+
+
+def _pillar_blocks_sightline(
+    corners: list[tuple[float, float]],
+    camera_xy: tuple[tuple[float, float], tuple[float, float]] | None,
+) -> bool:
+    """柱是否包住机位点或横穿 eye→target 主视线(用户机位 case 才判)。"""
+    if camera_xy is None:
+        return False
+    eye, target = camera_xy
+    for point in (eye, target):
+        if (
+            min(p[0] for p in corners) <= point[0] <= max(p[0] for p in corners)
+            and min(p[1] for p in corners) <= point[1] <= max(p[1] for p in corners)
+        ):
+            return True
+    edges = [
+        (corners[index], corners[(index + 1) % len(corners)])
+        for index in range(len(corners))
+    ]
+    return any(
+        _segments_intersect(
+            eye, target, start, end, tolerance=_PILLAR_SIGHTLINE_CLEARANCE_MM
+        )
+        for start, end in edges
+    )
+
+
 def _pillar_polygon(
     room_polygon: list[tuple[float, float]],
     rng: random.Random,
     *,
     size_mm: float = 450.0,
+    camera_xy: tuple[tuple[float, float], tuple[float, float]] | None = None,
+    placed: list[list[tuple[float, float]]] | None = None,
 ) -> list[tuple[float, float]] | None:
-    """房间内一根结构柱(正方形断面):位置由 rng 在房内网格点上确定性抽取。"""
+    """房间内一根结构柱(正方形断面):位置由 rng 在房内确定性抽取。
+
+    拒绝条件(评审 I1):包住相机 eye/target、横穿 eye→target 主视线
+    (≤1mm 擦边放行)、与已放置柱 bbox 净距 < 60mm。拒绝后从同一 rng
+    继续抽,确定性不受影响。
+    """
     poly = [Point2D(x, y) for x, y in room_polygon]
     min_x = min(p.x for p in poly)
     max_x = max(p.x for p in poly)
@@ -440,12 +530,20 @@ def _pillar_polygon(
             (cx - half, cy - half), (cx + half, cy - half),
             (cx + half, cy + half), (cx - half, cy + half),
         ]
-        if all(
+        if not all(
             point_in_polygon(Point2D(x, y), poly)
             and distance_to_boundary(Point2D(x, y), poly) >= 120.0
             for x, y in corners
         ):
-            return corners
+            continue
+        if _pillar_blocks_sightline(corners, camera_xy):
+            continue
+        if placed and any(
+            _rect_bboxes_overlap(corners, other, gap=_PILLAR_PAIR_GAP_MM)
+            for other in placed
+        ):
+            continue
+        return corners
     return None
 
 
@@ -596,24 +694,6 @@ def build_case(
         return None
     main = built["main_block"]
 
-    # occlusion:主房间内放柱(partial 1 根 / heavy 2 根);放不下则降级。
-    elements: list[dict[str, Any]] = []
-    occlusion_actual = occlusion
-    pillar_count = {"none": 0, "partial": 1, "heavy": 2}[occlusion]
-    for pillar_index in range(pillar_count):
-        polygon = _pillar_polygon(main["polygon"], rng)
-        if polygon is None:
-            occlusion_actual = "partial" if pillar_index == 1 else "none"
-            break
-        elements.append(
-            {
-                "elementId": f"r0-pillar-{pillar_index}",
-                "type": "pillar",
-                "roomId": "r0",
-                "polygon": [[x, y] for x, y in polygon],
-            }
-        )
-
     camera_xy = _fit_camera(
         main["polygon"], camera_kind, door_point=main["door_point"]
     )
@@ -624,21 +704,48 @@ def build_case(
         camera_actual = "heuristic"
         camera_xy = None
 
+    # occlusion:主房间内放柱(partial 1 根 / heavy 2 根)。机位先行(评审 I1):
+    # 柱候选若包住 eye/target 或横穿 eye→target 主视线则重抽,同 rng 继续
+    # 消费,确定性不受影响;柱-柱保持 ≥60mm bbox 净距。放不下则降级并如实
+    # 记录 strata(降级只发生在 24 次重抽全被拒的极端情形)。
+    elements: list[dict[str, Any]] = []
+    occlusion_actual = occlusion
+    pillar_count = {"none": 0, "partial": 1, "heavy": 2}[occlusion]
+    placed_pillars: list[list[tuple[float, float]]] = []
+    for pillar_index in range(pillar_count):
+        polygon = _pillar_polygon(
+            main["polygon"], rng, camera_xy=camera_xy, placed=placed_pillars
+        )
+        if polygon is None:
+            occlusion_actual = "partial" if pillar_index == 1 else "none"
+            break
+        placed_pillars.append(polygon)
+        elements.append(
+            {
+                "elementId": f"r0-pillar-{pillar_index}",
+                "type": "pillar",
+                "roomId": "r0",
+                "polygon": [[x, y] for x, y in polygon],
+            }
+        )
+
     base_case_id = (
         f"{family}-{SPACE_SUFFIX[space]}-{CAMERA_SUFFIX[camera_actual]}"
         f"-{_ASPECT_SUFFIX[aspect]}"
     )
 
+    strata = {
+        "space_type": space,
+        "layout_shape": layout,
+        "camera": camera_actual,
+        "occlusion": occlusion_actual,
+        "style": style,
+        "aspect": aspect,
+    }
+
     fixture: dict[str, Any] = {
         "alias": "",  # 去重后回填(= case_id)
-        "strata": {
-            "space_type": space,
-            "layout_shape": layout,
-            "camera": camera_actual,
-            "occlusion": occlusion_actual,
-            "style": style,
-            "aspect": aspect,
-        },
+        "strata": strata,
         "meta": {
             "source": "procedural_generator",
             "generator": "scripts/build_eval_corpus.py",
@@ -658,14 +765,6 @@ def build_case(
             "target": {"x": target[0], "y": target[1]},
         }
 
-    strata = {
-        "space_type": space,
-        "layout_shape": layout,
-        "camera": camera_actual,
-        "occlusion": occlusion_actual,
-        "style": style,
-        "aspect": aspect,
-    }
     return CorpusCase(
         case_id=base_case_id,
         family=family,
@@ -734,8 +833,6 @@ def manifest_document(
 
 
 def fixture_json_text(fixture: dict[str, Any]) -> str:
-    import json
-
     return json.dumps(fixture, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
 
 
@@ -984,7 +1081,6 @@ def _agree(a: str, b: str) -> bool:
 def adjudicate_annotation_rows(
     rows: list[dict[str, Any]],
     *,
-    eval_set: str,
     rater_alias_a: str,
     rater_alias_b: str,
     adjudicator_alias: str | None = None,
@@ -993,7 +1089,8 @@ def adjudicate_annotation_rows(
 
     规则(冻结):
     - 八格全部一致 → status=agree,final 取共识值;否则 status=adjudicated,
-      final 取 *_final 列(仲裁员填写),并记 adjudicator_alias;
+      final 取该行 *_final 列(**整行**由仲裁员重填定稿,不做逐格回落——
+      部分填写的 final 行按缺失论),并记 adjudicator_alias;
     - wireframe local/global → q2_artifacts wireframe_leak(scope);
       overexposed/underexposed/abnormal_border/corruption=1 → 对应 artifact,
       scope=global;blank_or_solid=1 → technical code quality_technical_blank;

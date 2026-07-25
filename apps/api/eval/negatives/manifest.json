@@ -1,5 +1,5 @@
 {
-  "eval_set": "q0-q2-baseline-v1",
+  "eval_set": "q0-q2-baseline-v2",
   "note": "Q1/Q2 程序化确定性负样本;PNG 字节在 git-ignore 的 runs/ 子目录,仓库只存本清单与内容 hash(§6.4)。重建:uv run python scripts/build_eval_corpus.py。",
   "negatives": [
     {

@@ -1,6 +1,6 @@
 {
   "schema_version": "eval-manifest-v1",
-  "eval_set": "q0-q2-baseline-v1",
+  "eval_set": "q0-q2-baseline-v2",
   "cases": [
     {
       "case_id": "gen-fam00-living-corner-p",
@@ -200,7 +200,7 @@
     {
       "case_id": "gen-fam02-living-door-l",
       "alias": "gen-fam02-living-door-l",
-      "scene_spec_hash": "6969af32b71b37dd3fe24764b0b361af2292f84db8aa48176510098738120ba0",
+      "scene_spec_hash": "f9ad2a35aa0f8ce9f1cd521048306b8a29d75d7f4abe944ebdba3c0d448ca744",
       "strata": {
         "space_type": "living_room",
         "layout_shape": "narrow",
@@ -245,7 +245,7 @@
     {
       "case_id": "gen-fam02-living-midwall-l",
       "alias": "gen-fam02-living-midwall-l",
-      "scene_spec_hash": "71c18b10e4b1c59a90dc92c6e18f54a88baf022fa15ddaf6b1d33ea835d6b218",
+      "scene_spec_hash": "4ce1a1906a3b7174c69ec37a5d2911779c5ee9957646d7a90928f9ce619c941b",
       "strata": {
         "space_type": "living_room",
         "layout_shape": "narrow",
@@ -275,7 +275,7 @@
     {
       "case_id": "gen-fam03-bedroom-corner-s",
       "alias": "gen-fam03-bedroom-corner-s",
-      "scene_spec_hash": "1b8fcdc911d3d71958e6109e58ce4b5379939d529e1d1b5694f183887a1db87b",
+      "scene_spec_hash": "2c19a339f44e168911b3c4bcfb5751280f331403a6afbd0fb3cc4de8eb003f97",
       "strata": {
         "space_type": "bedroom",
         "layout_shape": "rectangle",
@@ -335,7 +335,7 @@
     {
       "case_id": "gen-fam03-bedroom-heur-s",
       "alias": "gen-fam03-bedroom-heur-s",
-      "scene_spec_hash": "d83bea67504697da76ab43229268270e6fe5b9868035ca0698a26fe0ac8c17af",
+      "scene_spec_hash": "60adc1871d621dfe73ddc42083a9b6fddf7b02e7ff80f73f2e1c2c0db71c3ec9",
       "strata": {
         "space_type": "bedroom",
         "layout_shape": "rectangle",
@@ -395,7 +395,7 @@
     {
       "case_id": "gen-fam04-bedroom-door-p",
       "alias": "gen-fam04-bedroom-door-p",
-      "scene_spec_hash": "c637ab6bdbf99ce4464ab776c96d5f5093dae6438b7d61576972b71285111fcd",
+      "scene_spec_hash": "ae3790aa850a35d0eca17f6aef8255e6f9e2a26d22419540849563729cf44d55",
       "strata": {
         "space_type": "bedroom",
         "layout_shape": "l_shape",
@@ -650,7 +650,7 @@
     {
       "case_id": "gen-fam07-secbed-door-p",
       "alias": "gen-fam07-secbed-door-p",
-      "scene_spec_hash": "627eba03db62a9aced53f2896003f3c4cc8ece859fad4ecacb20047dd5ec8145",
+      "scene_spec_hash": "9cf8bf7378de58ca88974951157d0e100ff3b7aa96450e4bab913813ba7843d1",
       "strata": {
         "space_type": "second_bedroom",
         "layout_shape": "small",
@@ -725,7 +725,7 @@
     {
       "case_id": "gen-fam08-kids-corner-l",
       "alias": "gen-fam08-kids-corner-l",
-      "scene_spec_hash": "c240b0fb8007bd088bb393f51fab3313058ddb60788ab1abf92df1336c7ea5e8",
+      "scene_spec_hash": "e74f656eca3335ef7853481cf54628ed57a3f0944a4b89c2a351e26a94e4d0ad",
       "strata": {
         "space_type": "kids_room",
         "layout_shape": "rectangle",
@@ -755,7 +755,7 @@
     {
       "case_id": "gen-fam08-kids-door-s",
       "alias": "gen-fam08-kids-door-s",
-      "scene_spec_hash": "0854ffc7d3056330ac2a8a5035f814a44b9c601cf5f85d6f64b28cc4c9068021",
+      "scene_spec_hash": "9998782cd68c95c41d8cb88dcb09cf63e9e573b1721bf05e26b2fad604c4cb56",
       "strata": {
         "space_type": "kids_room",
         "layout_shape": "rectangle",
@@ -770,7 +770,7 @@
     {
       "case_id": "gen-fam08-kids-heur-l",
       "alias": "gen-fam08-kids-heur-l",
-      "scene_spec_hash": "bcbabe2cc4d1588630e16e22ca1297a28e3afe8ea32d4edadeea41a2a4442b42",
+      "scene_spec_hash": "1b1fb589e4e59750f3c93da7a55171309fc461c9924109037e8bed2bb834589d",
       "strata": {
         "space_type": "kids_room",
         "layout_shape": "rectangle",
@@ -845,7 +845,7 @@
     {
       "case_id": "gen-fam09-kids-door-s",
       "alias": "gen-fam09-kids-door-s",
-      "scene_spec_hash": "3cecdc4426e122d1fa1b9713555fb44fa6cd9a380a705554681e82992b063076",
+      "scene_spec_hash": "c082ec7e16577e778a07192df8b9e22161b9ad928697298c30509e6422bf88ff",
       "strata": {
         "space_type": "kids_room",
         "layout_shape": "small",
@@ -890,7 +890,7 @@
     {
       "case_id": "gen-fam09-kids-midwall-s",
       "alias": "gen-fam09-kids-midwall-s",
-      "scene_spec_hash": "248d158b85fdd1858d4e14e0b2ee8b8c10d58460a8bc58c945f3d4184143ffc2",
+      "scene_spec_hash": "e388bdcfa65cf9b8ad5db019e952fcf3111446f186586088dd345f951994fbd5",
       "strata": {
         "space_type": "kids_room",
         "layout_shape": "small",
@@ -905,7 +905,7 @@
     {
       "case_id": "gen-fam10-study-corner-p",
       "alias": "gen-fam10-study-corner-p",
-      "scene_spec_hash": "c27588d4fb32a511a0b005a3cfd70fe7db9468d6a1399807b2d3768a725e7220",
+      "scene_spec_hash": "b33c512c3805b2cd94cecc4e7093bc639bca7df85c1be943b95b8434b325e58e",
       "strata": {
         "space_type": "study",
         "layout_shape": "rectangle",
@@ -920,7 +920,7 @@
     {
       "case_id": "gen-fam10-study-door-l",
       "alias": "gen-fam10-study-door-l",
-      "scene_spec_hash": "9530d1e293ceb0f5e92f4ff1891e46106243045769af0dbe22e59672dc48ad81",
+      "scene_spec_hash": "3be1a4d5d108d8a8c6129640398e3f9a844ceefb59d163bd3a3e86f3956fcc79",
       "strata": {
         "space_type": "study",
         "layout_shape": "rectangle",
@@ -965,7 +965,7 @@
     {
       "case_id": "gen-fam10-study-midwall-p",
       "alias": "gen-fam10-study-midwall-p",
-      "scene_spec_hash": "c493016688e53c7c21216442c94851d5174fd6e203187618988ad6b9c98c8111",
+      "scene_spec_hash": "d02ccc5360a6f1c7e5bf3a5e0c06f99e47bc93e56b48fc39c9daa601bc3699fc",
       "strata": {
         "space_type": "study",
         "layout_shape": "rectangle",
@@ -1010,7 +1010,7 @@
     {
       "case_id": "gen-fam11-study-door-l",
       "alias": "gen-fam11-study-door-l",
-      "scene_spec_hash": "50f8e4b646a613405fb0a0d7afac8dd87663c4f77731cfafd8bd05cef802765a",
+      "scene_spec_hash": "2f01eb1646fe0cfdba6086be0b731f35273e5dc0a0c55747fa8127d5b121a39b",
       "strata": {
         "space_type": "study",
         "layout_shape": "small",
@@ -1040,7 +1040,7 @@
     {
       "case_id": "gen-fam11-study-heur-l",
       "alias": "gen-fam11-study-heur-l",
-      "scene_spec_hash": "cdb303ef66d8692b092b5d09c41374937c22783de97a1497f4533155d3a33c1f",
+      "scene_spec_hash": "16afd80a85828747b2403f5b1e0cdc0d159c6ec073a2cc2cdb691c5576477951",
       "strata": {
         "space_type": "study",
         "layout_shape": "small",
@@ -1175,7 +1175,7 @@
     {
       "case_id": "gen-fam13-kitchen-corner-p",
       "alias": "gen-fam13-kitchen-corner-p",
-      "scene_spec_hash": "ae289f7295809c66c9a7c54ed83902f23ae180386262504b101e6d4463cf6801",
+      "scene_spec_hash": "bdfa5fa5c53a4778b2bcca540d2bb8fb818f6373a914443c8af0aa268b4787c4",
       "strata": {
         "space_type": "kitchen",
         "layout_shape": "rectangle",
@@ -1220,7 +1220,7 @@
     {
       "case_id": "gen-fam13-kitchen-heur-p",
       "alias": "gen-fam13-kitchen-heur-p",
-      "scene_spec_hash": "131dde2cf6b62c519f975b8fb383f103a8d34ddeeff622644335889d2c388921",
+      "scene_spec_hash": "4c6b7a60d17324f12aae76eba982695af556ef1faaadbef533d3b64a5cfbd906",
       "strata": {
         "space_type": "kitchen",
         "layout_shape": "rectangle",
@@ -1265,7 +1265,7 @@
     {
       "case_id": "gen-fam14-kitchen-corner-s",
       "alias": "gen-fam14-kitchen-corner-s",
-      "scene_spec_hash": "4ff16f3f7b1fa042cd7fe7314970f5d46b1627fcdcac14d98d9b806031559f46",
+      "scene_spec_hash": "35f23ebfd9b82c207104c74ee57c6c7daece732d0a274cd1ca6d060437d19a81",
       "strata": {
         "space_type": "kitchen",
         "layout_shape": "l_shape",
@@ -1280,7 +1280,7 @@
     {
       "case_id": "gen-fam14-kitchen-door-l",
       "alias": "gen-fam14-kitchen-door-l",
-      "scene_spec_hash": "04c6a1dde66eeba5dfe2af7fc0fa5bef6f4bc3c13d9821caea3550fc35acbf51",
+      "scene_spec_hash": "e9859af05f410aadf93afd71d7d1c30a64286c2b6f66fc13cd9a5e9122a5b191",
       "strata": {
         "space_type": "kitchen",
         "layout_shape": "l_shape",
@@ -1325,7 +1325,7 @@
     {
       "case_id": "gen-fam14-kitchen-midwall-l",
       "alias": "gen-fam14-kitchen-midwall-l",
-      "scene_spec_hash": "fe3e8c5f5c987a0fbf7cd5b9e028c9870f92fd1914f765332b1fd5824fca5889",
+      "scene_spec_hash": "b15f80bcff2f2d30b1972dce934fa87a708480d98337349f98b99c7f3b25143b",
       "strata": {
         "space_type": "kitchen",
         "layout_shape": "l_shape",
@@ -1355,7 +1355,7 @@
     {
       "case_id": "gen-fam15-kitchen-corner-s",
       "alias": "gen-fam15-kitchen-corner-s",
-      "scene_spec_hash": "10a8ecfe1a045d38309f840cca32a5d489f05e690fc9da13a75f5d22724a53a6",
+      "scene_spec_hash": "31fa78813db156655b381dcae0109c82aeb4aca5b0fc7aa38ee7a9a97d2b3116",
       "strata": {
         "space_type": "kitchen",
         "layout_shape": "narrow",
@@ -1385,7 +1385,7 @@
     {
       "case_id": "gen-fam15-kitchen-door-p",
       "alias": "gen-fam15-kitchen-door-p",
-      "scene_spec_hash": "112b55b6fa25e846e7ff02e6c8a0a9b1be0692de0cf50b370ae4e9534fd7dad6",
+      "scene_spec_hash": "13465ef2306d913087de617f9a27b6e0eef73fab58ea178f36ff9ebdf4f32618",
       "strata": {
         "space_type": "kitchen",
         "layout_shape": "narrow",
@@ -1445,7 +1445,7 @@
     {
       "case_id": "gen-fam16-bath-corner-l",
       "alias": "gen-fam16-bath-corner-l",
-      "scene_spec_hash": "e92170b4053483d11843dc5621107d4ebd7bff139c81a546196d551d3b1c4639",
+      "scene_spec_hash": "a616888365299befc5c49a28fc078867644a1cd4153feba25fd28fa3cbbd9239",
       "strata": {
         "space_type": "bathroom",
         "layout_shape": "small",
@@ -1475,7 +1475,7 @@
     {
       "case_id": "gen-fam16-bath-door-p",
       "alias": "gen-fam16-bath-door-p",
-      "scene_spec_hash": "2b50fd7cdf73a72367b781ebb9dd22feb9a96962e8e9259a01993f02e91cbc32",
+      "scene_spec_hash": "7c818f22ba97cae05db3e2ad4645e5979603b59278a4712474f81e636c2d29c3",
       "strata": {
         "space_type": "bathroom",
         "layout_shape": "small",
@@ -1490,12 +1490,12 @@
     {
       "case_id": "gen-fam16-bath-heur-p",
       "alias": "gen-fam16-bath-heur-p",
-      "scene_spec_hash": "eb5b14c59cbc609308b226bf2d10daa3e2cf7891a6324d390252ba361e419309",
+      "scene_spec_hash": "dae49165d62aaa651409b0b8134c2923bfe84905c8312299141cc62a1343d067",
       "strata": {
         "space_type": "bathroom",
         "layout_shape": "small",
         "camera": "heuristic",
-        "occlusion": "heavy",
+        "occlusion": "partial",
         "style": "modern_minimal",
         "aspect": "portrait"
       },
@@ -1520,7 +1520,7 @@
     {
       "case_id": "gen-fam16-bath-midwall-l",
       "alias": "gen-fam16-bath-midwall-l",
-      "scene_spec_hash": "a53cfbc761a6392d4d286b905619a747eebf61161ac4dbb0688cc654a83d7dd1",
+      "scene_spec_hash": "d0fcbf524b7196763671dadfe1c2aaf31863ea54962f51e70fb27b71880fa1ba",
       "strata": {
         "space_type": "bathroom",
         "layout_shape": "small",
@@ -1535,7 +1535,7 @@
     {
       "case_id": "gen-fam17-closet-corner-l",
       "alias": "gen-fam17-closet-corner-l",
-      "scene_spec_hash": "16e5f8d19cee7332a2a60dfb455ae952772eea15426c5532f215ce790918716f",
+      "scene_spec_hash": "ea18c6cdd2789ecd9b0a2572333853a582362aaede89d75294158933cd90ea69",
       "strata": {
         "space_type": "walk_in_closet",
         "layout_shape": "small",
@@ -1550,7 +1550,7 @@
     {
       "case_id": "gen-fam17-closet-corner-s",
       "alias": "gen-fam17-closet-corner-s",
-      "scene_spec_hash": "2ba2d7dac4a18665872b6f7170780844ec995234bf2cf77c50f93d2c1bb4fc21",
+      "scene_spec_hash": "b0122df6f16dddda06c34d577447b465fe68ad303ad5844723ba6f2a1f394161",
       "strata": {
         "space_type": "walk_in_closet",
         "layout_shape": "small",
@@ -1595,7 +1595,7 @@
     {
       "case_id": "gen-fam17-closet-midwall-l",
       "alias": "gen-fam17-closet-midwall-l",
-      "scene_spec_hash": "e2286e76a02eed7ee81ecb097b8a2d855745a1284359c991688fbdf1357e4ec2",
+      "scene_spec_hash": "76995ac6282974dafbafc393b83f40100ee067806c6ccf3cfcd1cd9641ce74f4",
       "strata": {
         "space_type": "walk_in_closet",
         "layout_shape": "small",

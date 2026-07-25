@@ -23,29 +23,6 @@
       ],
       "roomId": "r0",
       "type": "pillar"
-    },
-    {
-      "elementId": "r0-pillar-1",
-      "polygon": [
-        [
-          978.6410518670359,
-          649.7491457596309
-        ],
-        [
-          1428.641051867036,
-          649.7491457596309
-        ],
-        [
-          1428.641051867036,
-          1099.749145759631
-        ],
-        [
-          978.6410518670359,
-          1099.749145759631
-        ]
-      ],
-      "roomId": "r0",
-      "type": "pillar"
     }
   ],
   "meta": {
@@ -127,7 +104,7 @@
     "aspect": "portrait",
     "camera": "heuristic",
     "layout_shape": "small",
-    "occlusion": "heavy",
+    "occlusion": "partial",
     "space_type": "bathroom",
     "style": "modern_minimal"
   },

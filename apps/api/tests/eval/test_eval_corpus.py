@@ -2,7 +2,7 @@
 
 钉住的契约:
 
-- manifest:`eval/manifests/quality-v1.json` 过 eval-manifest-v1 schema;≥100 case;
+- manifest:`eval/manifests/quality-v2.json` 过 eval-manifest-v1 schema;≥100 case;
   outputs_per_case ≥3;calibration/holdout 双侧都在且比例 ≈70/30(60%~80% 容差带);
   户型隔离——`gen-famNN` family 前缀绝不跨 split(命名纪律即审计口径);
 - 分层覆盖:六维每维 ≥2 取值;FAMILY_MATRIX 文档化的关键组合(窄厨房/重遮挡客厅
@@ -36,7 +36,7 @@ from tests.eval.eval_schema_helpers import (
 
 API_ROOT = Path(__file__).resolve().parents[2]
 FIXTURES_DIR = API_ROOT / "eval" / "fixtures" / "generated"
-MANIFEST_PATH = API_ROOT / "eval" / "manifests" / "quality-v1.json"
+MANIFEST_PATH = API_ROOT / "eval" / "manifests" / "quality-v2.json"
 NEGATIVES_MANIFEST_PATH = API_ROOT / "eval" / "negatives" / "manifest.json"
 
 # 图像字节字段形态:夹具/manifest 出现即拒绝(§6.4 原图不进仓库)
@@ -68,7 +68,8 @@ class TestFrozenManifest:
         validate(manifest, load_schema("eval-manifest-v1"))
 
     def test_eval_set_name_is_frozen(self, manifest) -> None:
-        assert manifest["eval_set"] == "q0-q2-baseline-v1"
+        # v2:评审 I1 柱/视线碰撞规避改几何 → 内容变化按纪律升名(§6.4)
+        assert manifest["eval_set"] == "q0-q2-baseline-v2"
 
     def test_at_least_100_cases(self, manifest) -> None:
         assert len(manifest["cases"]) >= 100
@@ -218,6 +219,80 @@ class TestFixtureIntegrity:
             ), f"{name} 的用户机位过不了生产建单闸"
             checked += 1
         assert checked > 0, "语料里没有任何用户机位 case"
+
+
+class TestPillarSightlineSafety:
+    """评审 I1:柱不得吞掉机位、不得横穿 eye→target 主视线、柱-柱不重叠。"""
+
+    @staticmethod
+    def _cameras_and_pillars(fixture: dict):
+        camera = fixture.get("camera")
+        pillars = [
+            [tuple(point) for point in element["polygon"]]
+            for element in fixture.get("elements", [])
+            if element.get("type") == "pillar"
+        ]
+        eye_target = None
+        if camera is not None:
+            eye_target = (
+                (camera["eye"]["x"], camera["eye"]["y"]),
+                (camera["target"]["x"], camera["target"]["y"]),
+            )
+        return eye_target, pillars
+
+    def test_no_pillar_contains_camera_eye_or_target(self, fixtures) -> None:
+        checked = 0
+        for name, fixture in fixtures.items():
+            eye_target, pillars = self._cameras_and_pillars(fixture)
+            if eye_target is None:
+                continue
+            for corners in pillars:
+                for point in eye_target:
+                    inside = (
+                        min(p[0] for p in corners)
+                        <= point[0]
+                        <= max(p[0] for p in corners)
+                        and min(p[1] for p in corners)
+                        <= point[1]
+                        <= max(p[1] for p in corners)
+                    )
+                    assert not inside, f"{name} 的柱包住了机位点 {point}"
+            checked += 1
+        assert checked > 0
+
+    def test_no_pillar_properly_crosses_sightline(self, fixtures) -> None:
+        checked = 0
+        for name, fixture in fixtures.items():
+            eye_target, pillars = self._cameras_and_pillars(fixture)
+            if eye_target is None:
+                continue
+            eye, target = eye_target
+            for corners in pillars:
+                edges = [
+                    (corners[i], corners[(i + 1) % len(corners)])
+                    for i in range(len(corners))
+                ]
+                for start, end in edges:
+                    assert not eval_corpus._segments_intersect(
+                        eye,
+                        target,
+                        start,
+                        end,
+                        tolerance=eval_corpus._PILLAR_SIGHTLINE_CLEARANCE_MM,
+                    ), f"{name} 的柱边横穿主视线(>1mm 容差)"
+            checked += 1
+        assert checked > 0
+
+    def test_pillars_do_not_overlap_each_other(self, fixtures) -> None:
+        checked = 0
+        for name, fixture in fixtures.items():
+            _, pillars = self._cameras_and_pillars(fixture)
+            for first, second in zip(pillars, pillars[1:], strict=False):
+                assert not eval_corpus._rect_bboxes_overlap(
+                    first, second, gap=eval_corpus._PILLAR_PAIR_GAP_MM
+                ), f"{name} 的柱-柱 bbox 净距不足"
+                checked += 1
+        assert checked > 0, "语料里没有 heavy(双柱)case 可检"
 
 
 # ---------------------------------------------------------------------------
@@ -379,7 +454,6 @@ class TestAnnotationPipeline:
         rows = eval_corpus.annotation_sheet_rows(manifest, attempt_alias="t-run")[:1]
         records, disagreements = eval_corpus.adjudicate_annotation_rows(
             [_filled_row(rows[0])],
-            eval_set=manifest["eval_set"],
             rater_alias_a="rater-a",
             rater_alias_b="rater-b",
         )
@@ -406,7 +480,6 @@ class TestAnnotationPipeline:
 
         records, disagreements = eval_corpus.adjudicate_annotation_rows(
             [row],
-            eval_set=manifest["eval_set"],
             rater_alias_a="rater-a",
             rater_alias_b="rater-b",
             adjudicator_alias="lead-01",
@@ -437,7 +510,6 @@ class TestAnnotationPipeline:
 
         records, _ = eval_corpus.adjudicate_annotation_rows(
             filled,
-            eval_set=manifest["eval_set"],
             rater_alias_a="rater-a",
             rater_alias_b="rater-b",
             adjudicator_alias="lead-01",
@@ -452,7 +524,6 @@ class TestAnnotationPipeline:
         row["corruption_a"] = ""  # 评分员漏评一格
         records, disagreements = eval_corpus.adjudicate_annotation_rows(
             [row],
-            eval_set=manifest["eval_set"],
             rater_alias_a="rater-a",
             rater_alias_b="rater-b",
         )

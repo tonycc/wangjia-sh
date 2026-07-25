@@ -8,7 +8,7 @@
 产物:
 - eval/fixtures/generated/<case_id>.json ×108(与既有 cache-* 夹具同形状,提交仓库——
   纯文本合成几何,§6.4「仓库只保存脱敏 manifest、schema、标签和 hash」的几何载体);
-- eval/manifests/quality-v1.json(eval-manifest-v1 schema;scene_spec_hash =
+- eval/manifests/quality-v2.json(eval-manifest-v1 schema;scene_spec_hash =
   canonical_json_sha256(夹具));
 - eval/negatives/manifest.json(Q1/Q2 程序化负样本清单:类别/期望 issue 码/内容 hash);
 - eval/negatives/runs/<name>.png(确定性 PIL 字节,git-ignore,不进仓库)。
@@ -29,7 +29,7 @@ from scripts.eval_lib import assert_fixture_desensitized  # noqa: E402
 
 API_ROOT = Path(__file__).resolve().parents[1]
 FIXTURES_DIR = API_ROOT / "eval" / "fixtures" / "generated"
-MANIFEST_PATH = API_ROOT / "eval" / "manifests" / "quality-v1.json"
+MANIFEST_PATH = API_ROOT / "eval" / "manifests" / "quality-v2.json"
 NEGATIVES_DIR = API_ROOT / "eval" / "negatives"
 NEGATIVES_RUNS_DIR = NEGATIVES_DIR / "runs"  # git-ignore:PNG 字节不进仓库
 
@@ -140,6 +140,11 @@ def main() -> None:
     )
     args = parser.parse_args()
     if args.check:
+        if args.seed != eval_corpus.DEFAULT_SEED:
+            parser.error(
+                "--check 只对冻结口径(默认 --seed)有意义;非默认 seed 的产物"
+                "不是提交产物,无从比对"
+            )
         _check_outputs(args.seed)
     else:
         _write_outputs(args.seed)

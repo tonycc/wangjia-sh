@@ -6,7 +6,7 @@ B1 标签只覆盖技术质量(technical)与 Q2 图像伪影(q2_artifacts),不�
 
     # 1) 从 manifest 生成空白标注表(每 case × outputs_per_case 一行)
     uv run python scripts/build_annotation_sheet.py \\
-        --manifest eval/manifests/quality-v1.json \\
+        --manifest eval/manifests/quality-v2.json \\
         --attempt-alias b1-baseline-run1 --out runs/annotation/sheet.csv
 
     # 2) 双评分员各自填 _a/_b 列;仲裁员对分歧行填 _final 列
@@ -15,7 +15,7 @@ B1 标签只覆盖技术质量(technical)与 Q2 图像伪影(q2_artifacts),不�
     uv run python scripts/build_annotation_sheet.py --adjudicate \\
         --sheet runs/annotation/sheet.csv --rater-a rater-a --rater-b rater-b \\
         --adjudicator lead-01 \\
-        --annotations-out eval/annotations/q0-q2-baseline-v1.annotations.jsonl \\
+        --annotations-out eval/annotations/q0-q2-baseline-v2.annotations.jsonl \\
         --disagreements-out runs/annotation/disagreements.csv
 
 评分员/仲裁员只用 alias;输出以 attempt_alias + output_index 引用评测 run 内
@@ -33,7 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts import eval_corpus  # noqa: E402
 
 API_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_MANIFEST = API_ROOT / "eval" / "manifests" / "quality-v1.json"
+DEFAULT_MANIFEST = API_ROOT / "eval" / "manifests" / "quality-v2.json"
 
 
 def _emit_sheet(args: argparse.Namespace) -> None:
@@ -58,9 +58,29 @@ def _adjudicate(args: argparse.Namespace) -> None:
     if not rows:
         raise SystemExit(f"标注表为空: {args.sheet}")
     eval_set = rows[0].get("eval_set") or ""
+
+    # 完整性闸(评审 I2):--sheet 必须是完整标注表(分歧行填好 _final 后
+    # 合并回全表再跑本步),防止拿分歧子集当全量静默出标签。
+    expected_rows: int | None = None
+    manifest_path = Path(args.manifest)
+    if manifest_path.exists():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if manifest.get("eval_set") != eval_set:
+            raise SystemExit(
+                f"标注表 eval_set={eval_set!r} 与 manifest "
+                f"{manifest.get('eval_set')!r} 不一致——拿错 manifest 或旧语料的表,"
+                "拒绝仲裁(语料升名后必须重新出表)"
+            )
+        expected_rows = sum(case["outputs_per_case"] for case in manifest["cases"])
+    if expected_rows is not None and len(rows) != expected_rows and not args.partial:
+        raise SystemExit(
+            f"标注表行数 {len(rows)} != manifest 期望 {expected_rows}"
+            f"(eval_set={eval_set})。--sheet 必须是完整标注表——分歧表填好 "
+            f"_final 后合并回全表再仲裁;确需部分仲裁加 --partial。"
+        )
+
     records, disagreements = eval_corpus.adjudicate_annotation_rows(
         rows,
-        eval_set=eval_set,
         rater_alias_a=args.rater_a,
         rater_alias_b=args.rater_b,
         adjudicator_alias=args.adjudicator,
@@ -101,6 +121,10 @@ def main() -> None:
     parser.add_argument("--adjudicator", default="")
     parser.add_argument("--annotations-out", default="")
     parser.add_argument("--disagreements-out", default="")
+    parser.add_argument(
+        "--partial", action="store_true",
+        help="允许对部分行数仲裁(默认要求 --sheet 行数与 manifest 一致)",
+    )
     args = parser.parse_args()
 
     if args.adjudicate:
