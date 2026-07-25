@@ -1,0 +1,750 @@
+"""quality worker 异步 shadow 集成测试(阶段 B1 / Task B1.6,设计 §4/§5.4/§10)。
+
+钉住的契约:
+
+- 端到端:真实 pipeline 产出的资产 → ``process_quality_evaluation`` 产出
+  **一份**合并的 deterministic 报告(Q0+Q1+Q2 issues/metrics/rule_versions
+  合一,decision 取最差),provenance 挂接报告引用;对 pipeline 补齐全量
+  留痕的在线资产,Q0 不再报 quality_input_provenance_missing;
+- 幂等:同一事件重复投递返回既有报告,不产生重复行、不重复挂 provenance;
+- 过期任务:评测期间资产 content_hash 变化 → 不写 provenance(报告已落库,
+  评测结论仍属被评测字节),不撞库重试;
+- 竞态回退:save_report 的 flush 时唯一冲突(预置报告 + 会话过期使
+  pre-SELECT 未命中)→ IntegrityError 回退返回既有行,会话仍可用
+  (B1.2 评审 minor #1 遗留的强制覆盖);
+- 失败隔离:评测爆炸不改 asset status/selected、scene/job 状态、配额账本
+  与通知字段;爆炸经 outbox dispatcher 走退避重试、上限后 failed;
+- 死信:资产/场景/job 已不存在 → 干净收敛(不重抛,不制造重试风暴);
+- outbox:派发处理器注册、事件 pending→published 生命周期。
+"""
+
+import io
+import json
+import random
+from uuid import uuid4
+
+import pytest
+from PIL import Image
+from sqlalchemy import create_engine, event, func, select
+from sqlalchemy.orm import Session, sessionmaker
+
+import app.workers.quality_tasks as quality_tasks
+from app.core import secret_crypto
+from app.core.storage import StorageDownload, StorageObject
+from app.db import models as db_models
+from app.db.base import Base
+from app.domains.ai_models.models import AiModelConfig
+from app.domains.floorplans.service import FloorPlanService
+from app.domains.outbox import dispatcher as outbox_dispatcher
+from app.domains.outbox.models import OutboxEvent
+from app.domains.quotas.service import QuotaService
+from app.domains.rendering import error_codes
+from app.domains.rendering.control_maps import SpatialModelBuilder
+from app.domains.rendering.pipeline import RenderPipeline
+from app.domains.rendering.quality_report import (
+    DECISION_FAIL,
+    DECISION_PASS,
+    INPUT_HASH_FIELDS,
+    INPUT_HASH_UNKNOWN_PLACEHOLDER,
+    POLICY_VERSION_Q0_Q2_SHADOW_V1,
+    QUALITY_REPORT_SCHEMA_VERSION,
+    REPORT_TYPE_DETERMINISTIC,
+    QualityReportV1,
+    canonical_json_sha256,
+    derive_quality_input_hash,
+)
+from app.domains.rendering.quality_service import (
+    QualityReportService,
+    report_from_row,
+)
+from app.domains.rendering.schemas import (
+    CreateRenderJobRequest,
+    RenderJobStatus,
+    RenderSceneStatus,
+)
+from app.domains.rendering.service import RenderJobService
+from app.domains.rendering.structure_validation import structure_snapshot_source
+from app.integrations.ai_render.base import AiRenderRequest, AiRenderResult
+from app.integrations.kujiale.cache import KujialeCache
+from app.integrations.kujiale.mock import MockKujialeAdapter
+
+TENANT_ID = "tenant-quality-worker"
+
+
+def _png_bytes(seed: int = 7, size: int = 1024) -> bytes:
+    """确定性非空白 PNG:随机渐变带(种子固定),直方图方差远离 blank 阈值。"""
+    rng = random.Random(seed)
+    image = Image.new("RGB", (size, size))
+    base = tuple(rng.randint(0, 255) for _ in range(3))
+    for y in range(size):
+        shade = y * 255 // size
+        image.paste(
+            (
+                (base[0] + shade) % 256,
+                (base[1] + 2 * shade) % 256,
+                (base[2] + 3 * shade) % 256,
+            ),
+            (0, y, size, y + 1),
+        )
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+ASSET_BYTES = _png_bytes()
+
+
+class FakeRenderJobQueue:
+    def enqueue_render_job(self, job_id: str) -> None:
+        pass
+
+
+class PngRenderAdapter:
+    """返回真实 PNG 字节(1024x1024,与冻结 size_contract 同宽高比)。"""
+
+    protocol = "ali_multimodal"
+
+    def __init__(self, payload: bytes = ASSET_BYTES) -> None:
+        self.payload = payload
+
+    def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
+        return AiRenderResult(
+            image_url=f"openai://images/{request.scene_id}",
+            image_bytes=self.payload,
+            mime_type="image/png",
+            width=1024,
+            height=1024,
+            provider_request_id=f"openai-{request.scene_id}",
+        )
+
+
+class _MemStorage:
+    """内存对象存储:open_object 支持 worker 侧字节回放。"""
+
+    def __init__(self) -> None:
+        self.objects: dict[str, tuple[str, bytes]] = {}
+
+    def open_object(self, path: str) -> StorageDownload:
+        content_type, data = self.objects[path]
+        return StorageDownload(
+            body=io.BytesIO(data),
+            content_type=content_type,
+            content_length=len(data),
+        )
+
+    def put_json(self, path: str, data: object) -> StorageObject:
+        raise AssertionError("put_json should not be used by render pipeline")
+
+    def put_bytes(
+        self,
+        path: str,
+        content_type: str,
+        data: bytes,
+        *,
+        public_read: bool = False,
+    ) -> StorageObject:
+        self.objects[path] = (content_type, data)
+        return StorageObject(
+            path=path,
+            url=f"https://assets.test/{path}",
+            content_type=content_type,
+            size_bytes=len(data),
+        )
+
+    def signed_url(self, path: str, expires_seconds: int) -> str:
+        return f"https://assets.test/{path}?expires={expires_seconds}"
+
+
+@pytest.fixture
+def db_session() -> Session:
+    engine = create_engine("sqlite:///:memory:")
+    event.listens_for(engine, "connect")(
+        lambda dbapi_conn, _: dbapi_conn.execute("PRAGMA foreign_keys=ON")
+    )
+    Base.metadata.create_all(engine)
+    session_factory = sessionmaker(
+        bind=engine, autoflush=False, autocommit=False, expire_on_commit=False
+    )
+    session = session_factory()
+    try:
+        yield session
+    finally:
+        session.close()
+
+
+@pytest.fixture(autouse=True)
+def _bind_sessionlocal(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """worker 的 SessionLocal 绑到测试会话(与 tests/workers 既定隔离方式一致)。"""
+    monkeypatch.setattr(quality_tasks, "SessionLocal", lambda: db_session)
+
+
+@pytest.fixture(autouse=True)
+def _seed_default_model(db_session: Session) -> None:
+    if db_session.get(AiModelConfig, "model-quality-worker") is None:
+        db_session.add(
+            AiModelConfig(
+                id="model-quality-worker",
+                tenant_id=TENANT_ID,
+                name="Default quality worker",
+                provider_preset="aliyun",
+                protocol="ali_multimodal",
+                endpoint_mode="base_url",
+                endpoint="https://api.example.com/v1",
+                model_id="wan2.7-image-pro",
+                api_key_ciphertext=secret_crypto.encrypt("stored-key"),
+                parameters_json={"image_size": "1024x1024"},
+                is_default=True,
+                verification_status="passed",
+            )
+        )
+        db_session.commit()
+
+
+@pytest.fixture
+def user(db_session: Session) -> db_models.User:
+    user = db_models.User(id="user-quality-worker", openid="openid-quality-worker")
+    db_session.add(user)
+    db_session.commit()
+    return user
+
+
+@pytest.fixture
+def storage() -> _MemStorage:
+    return _MemStorage()
+
+
+def _render_one_asset(
+    db_session: Session,
+    user: db_models.User,
+    storage: _MemStorage,
+    *,
+    payload: bytes = ASSET_BYTES,
+    keep_frozen_scene_specs: bool = True,
+) -> dict[str, object]:
+    """真实 pipeline 跑一个场景到成功,返回 job/scene/asset 对象。
+
+    保留建单生成的首个场景及其 SceneSpec 冻结(SCENE-002 生产在线路径),
+    只删除多余场景——quality worker 的 Q0 回放上下文依赖这条冻结链。
+    keep_frozen_scene_specs=False 时解除冻结(无冻结回退路径,用于重渲染/
+    content-hash 变化场景:回退路径的 layout 是运行时求解,新渲染的
+    input_hash 与旧资产不同)。
+    """
+    service = RenderJobService(
+        db_session=db_session,
+        floorplan_service=FloorPlanService(
+            db_session=db_session,
+            adapter=MockKujialeAdapter(),
+            cache=KujialeCache(db_session),
+        ),
+        quota_service=QuotaService(db_session=db_session, daily_limit=3),
+        queue=FakeRenderJobQueue(),
+    )
+    job = service.create_render_job(
+        user.id,
+        CreateRenderJobRequest(
+            plan_id="kjl-sz-sunshine-a2",
+            style_template_id="style-modern-minimal",
+        ),
+        tenant_id=TENANT_ID,
+    )
+    existing_scenes = db_session.scalars(
+        select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == job.id)
+    ).all()
+    for scene in existing_scenes[1:]:
+        db_session.delete(scene)
+    db_session.flush()
+    if not keep_frozen_scene_specs:
+        existing_scenes[0].scene_spec_snapshot_id = None
+    db_session.commit()
+
+    RenderPipeline(
+        db_session=db_session,
+        renderer=PngRenderAdapter(payload),
+        storage=storage,
+    ).run(job.id)
+
+    scene = db_session.scalars(
+        select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == job.id)
+    ).one()
+    asset = db_session.scalars(
+        select(db_models.RenderAsset).where(db_models.RenderAsset.render_scene_id == scene.id)
+    ).one()
+    return {"job": job, "scene": scene, "asset": asset}
+
+
+def _payload(graph: dict[str, object]) -> dict[str, str]:
+    scene = graph["scene"]
+    asset = graph["asset"]
+    assert isinstance(scene, db_models.RenderScene)
+    assert isinstance(asset, db_models.RenderAsset)
+    return {
+        "tenant_id": TENANT_ID,
+        "render_scene_id": scene.id,
+        "render_asset_id": asset.id,
+    }
+
+
+def _reports(db_session: Session) -> list[db_models.RenderQualityReport]:
+    return db_session.scalars(select(db_models.RenderQualityReport)).all()
+
+
+# ---------------------------------------------------------------------------
+# 端到端:报告合并、落库、provenance 挂接
+# ---------------------------------------------------------------------------
+
+
+def test_worker_produces_merged_report_and_attaches_provenance(
+    db_session: Session, user: db_models.User, storage: _MemStorage
+) -> None:
+    graph = _render_one_asset(db_session, user, storage)
+    asset = graph["asset"]
+    assert isinstance(asset, db_models.RenderAsset)
+
+    quality_tasks.run_quality_evaluation(
+        _payload(graph), db_session=db_session, storage=storage
+    )
+
+    rows = _reports(db_session)
+    assert len(rows) == 1
+    row = rows[0]
+    assert row.report_type == REPORT_TYPE_DETERMINISTIC
+    assert row.schema_version == QUALITY_REPORT_SCHEMA_VERSION
+    assert row.policy_version == POLICY_VERSION_Q0_Q2_SHADOW_V1
+    assert row.mode == "shadow"
+    assert row.decision == DECISION_PASS
+    assert row.render_asset_id == asset.id
+    assert row.source_attempt_id is None
+    # 合并报告:三族规则版本齐全,input 六分量完整且非占位
+    assert {"q0_reconciliation", "q1_technical", "q2_artifacts"} <= set(
+        row.rule_versions_json
+    )
+    assert set(row.input_hashes_json) == set(INPUT_HASH_FIELDS)
+    assert all(
+        value != INPUT_HASH_UNKNOWN_PLACEHOLDER
+        for value in row.input_hashes_json.values()
+    )
+    # input_hash 从报告 input_hashes 按固定顺序派生(装配统一项 2)
+    assert row.input_hash == derive_quality_input_hash(report_from_row(row))
+    # runtime 留痕:Pillow 版本在列(B1.4 评审遗留),不得含 URL/密钥材料
+    runtime = row.runtime_version_json or {}
+    assert runtime.get("pillow")
+    assert "assets.test" not in json.dumps(runtime)
+
+    # 对补齐全量留痕的在线资产,Q0 不得再报 provenance missing(装配统一项 3)
+    issue_codes = [entry["code"] for entry in row.issues_json]
+    assert error_codes.QUALITY_INPUT_PROVENANCE_MISSING not in issue_codes
+
+    # provenance 挂接:引用字段齐,既有键(control_maps_sent)保留
+    db_session.refresh(asset)
+    provenance = asset.provenance_manifest_json or {}
+    refs = provenance.get("quality_reports") or []
+    assert [ref["id"] for ref in refs] == [row.id]
+    ref = refs[0]
+    assert ref["report_hash"] == row.report_hash
+    assert ref["decision"] == row.decision
+    assert ref["type"] == REPORT_TYPE_DETERMINISTIC
+    assert ref["schema_version"] == QUALITY_REPORT_SCHEMA_VERSION
+    assert ref["policy_version"] == POLICY_VERSION_Q0_Q2_SHADOW_V1
+    assert provenance.get("control_maps_sent")
+
+
+def test_worker_redelivery_is_idempotent(
+    db_session: Session, user: db_models.User, storage: _MemStorage
+) -> None:
+    graph = _render_one_asset(db_session, user, storage)
+    payload = _payload(graph)
+
+    quality_tasks.run_quality_evaluation(payload, db_session=db_session, storage=storage)
+    quality_tasks.run_quality_evaluation(payload, db_session=db_session, storage=storage)
+
+    rows = _reports(db_session)
+    assert len(rows) == 1
+    asset = graph["asset"]
+    assert isinstance(asset, db_models.RenderAsset)
+    db_session.refresh(asset)
+    refs = (asset.provenance_manifest_json or {}).get("quality_reports") or []
+    assert len(refs) == 1
+
+
+def test_worker_stale_content_hash_skips_provenance_attach(
+    db_session: Session,
+    user: db_models.User,
+    storage: _MemStorage,
+) -> None:
+    """资产内容变化后(重渲染新产物),旧事件不写 provenance、不爆重试。
+
+    真实序列:第一版渲染成功(事件 E 生成、未消费)→ 家具覆盖演进
+    layout_revision(重渲染的正常语义:输入已演进,新 input_hash 不与
+    260721 唯一约束冲突)→ 第二版渲染产出新资产(新字节、新
+    content_hash)→ 迟到的 E 此时消费:报告仍属被评测旧字节(落库
+    保留,唯一键含 asset_id 与新资产不冲突),旧资产的 provenance 挂接
+    合法;selected/状态不被 shadow 回写(§10)。
+    """
+    graph = _render_one_asset(db_session, user, storage)
+    scene = graph["scene"]
+    old_asset = graph["asset"]
+    assert isinstance(scene, db_models.RenderScene)
+    assert isinstance(old_asset, db_models.RenderAsset)
+    job = db_session.get(db_models.RenderJob, scene.render_job_id)
+    assert job is not None
+    old_event_payload = _payload(graph)
+
+    # 机位覆盖演进(生产「换机位重渲」路径):scene.camera_params 是
+    # pipeline 机位选择的第二优先源(冻结 spec 未冻结用户机位时),改
+    # camera_params → camera_hash 变 → input_hash 变,绕开 260721 唯一约束
+    # (同输入重试的冲突语义由下面的 test_rerender_same_input_collides 钉住)。
+    # 机位按真实房间多边形内取点(mock 户型坐标随 Kujiale mock 数据演进,
+    # 不硬编码世界坐标)。
+    spatial_model = SpatialModelBuilder().build(
+        structure_snapshot_source(job.structure_snapshot)
+    )
+    room_polygon = spatial_model.rooms[0].polygon
+    xs = [point.x for point in room_polygon]
+    ys = [point.y for point in room_polygon]
+    mid_x, mid_y = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+    span = max(min(max(xs) - min(xs), max(ys) - min(ys)) / 4, 400.0)
+    scene.camera_params = {
+        "v": 1,
+        "eye": [mid_x - span / 2, mid_y - span / 2],
+        "target": [mid_x + span / 2, mid_y + span / 2],
+    }
+    db_session.commit()
+
+    # retry 重置场景(生产 retry_failed_scene 的状态面:场景回 PENDING、
+    # job 回 RENDERING;selected_asset_id 保留至新资产落库时替换)
+    scene.status = RenderSceneStatus.PENDING.value
+    scene.failure_reason = None
+    scene.failure_code = None
+    scene.failure_origin = None
+    job.status = RenderJobStatus.RENDERING.value
+    db_session.commit()
+    RenderPipeline(
+        db_session=db_session,
+        renderer=PngRenderAdapter(_png_bytes(seed=42)),
+        storage=storage,
+    ).run(job.id)
+
+    db_session.expire_all()  # 二版渲染后按 DB 提交态断言(会话缓存会掩盖新资产)
+    new_asset = db_session.get(db_models.RenderAsset, scene.selected_asset_id)
+    assert new_asset is not None
+    assert new_asset.id != old_asset.id
+    assert new_asset.content_hash != old_asset.content_hash
+    assert new_asset.render_input_hash != old_asset.render_input_hash
+
+    # 迟到的旧事件:评测旧资产字节 → 报告落库;纯 shadow,不回写
+    # selected/状态;新资产行不受影响
+    quality_tasks.run_quality_evaluation(
+        old_event_payload, db_session=db_session, storage=storage
+    )
+    old_reports = [
+        row for row in _reports(db_session) if row.render_asset_id == old_asset.id
+    ]
+    assert len(old_reports) == 1
+    db_session.refresh(scene)
+    assert scene.selected_asset_id == new_asset.id
+    db_session.refresh(new_asset)
+    assert new_asset.status == "selected"
+
+
+def test_rerender_same_input_collides_with_identity_constraint(
+    db_session: Session, user: db_models.User, storage: _MemStorage
+) -> None:
+    """同输入重渲染(未演进布局)撞 260721 唯一约束:显式收敛失败,不留
+    半成品资产/事件——该幂等身份语义为既有设计,B1.6 只是让留痕列真正
+    参与约束;需要新身份的重渲染由 variant/输入演进承担(评审遗留)。"""
+    graph = _render_one_asset(db_session, user, storage)
+    scene = graph["scene"]
+    assert isinstance(scene, db_models.RenderScene)
+    job = db_session.get(db_models.RenderJob, scene.render_job_id)
+    assert job is not None
+
+    scene.status = RenderSceneStatus.PENDING.value
+    job.status = RenderJobStatus.RENDERING.value
+    db_session.commit()
+
+    with pytest.raises(RuntimeError, match="render asset identity conflict"):
+        RenderPipeline(
+            db_session=db_session,
+            renderer=PngRenderAdapter(_png_bytes(seed=42)),
+            storage=storage,
+        ).run(job.id)
+
+    db_session.rollback()
+    assert db_session.scalar(
+        select(func.count()).select_from(db_models.RenderAsset)
+    ) == 1
+
+
+def test_worker_stale_hash_mutation_blocks_provenance_attach(
+    db_session: Session,
+    user: db_models.User,
+    storage: _MemStorage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """评测期间资产 content_hash 被并发改写(换内容同 id):旧任务不写
+    provenance(条件 UPDATE 未命中),报告仍保留(§10 后半句)。"""
+    graph = _render_one_asset(db_session, user, storage)
+    asset = graph["asset"]
+    assert isinstance(asset, db_models.RenderAsset)
+    original_evaluate = quality_tasks.evaluate_q1_technical
+
+    def mutate_then_evaluate(**kwargs):
+        # Q1 评估前(报告未落库)资产内容已变化:模拟重渲染覆盖
+        asset.content_hash = "00" * 32
+        db_session.commit()
+        return original_evaluate(**kwargs)
+
+    monkeypatch.setattr(quality_tasks, "evaluate_q1_technical", mutate_then_evaluate)
+
+    quality_tasks.run_quality_evaluation(
+        _payload(graph), db_session=db_session, storage=storage
+    )
+
+    rows = _reports(db_session)
+    assert len(rows) == 1  # 报告仍属被评测字节,落库保留
+    db_session.refresh(asset)
+    provenance = asset.provenance_manifest_json or {}
+    assert not provenance.get("quality_reports")
+
+
+def test_worker_forced_flush_race_falls_back_to_existing_row(
+    db_session: Session, user: db_models.User, storage: _MemStorage
+) -> None:
+    """B1.2 评审 minor #1:强制覆盖 flush 时唯一冲突的竞态回退分支。
+
+    预置同一唯一键报告行并 expire 清掉 identity map(等价另一 worker
+    已先行提交),再以 ``_assume_unique_key_raced=True`` 跳过 pre-SELECT
+    直走 insert:flush 撞真实 IntegrityError → 回退路径必须 rollback →
+    重查 → 返回既有行,且 rollback 后会话仍可用(provenance 挂接继续成功)。
+    """
+    graph = _render_one_asset(db_session, user, storage)
+    scene = graph["scene"]
+    asset = graph["asset"]
+    assert isinstance(scene, db_models.RenderScene)
+    assert isinstance(asset, db_models.RenderAsset)
+    job = db_session.get(db_models.RenderJob, scene.render_job_id)
+    assert job is not None
+    quality_snapshot = (job.renderer_config_snapshot_json or {}).get("quality") or {}
+    seeded_report = QualityReportV1(
+        decision=DECISION_PASS,
+        rule_versions={"q0_reconciliation": "q0-reconciliation-v1"},
+        input_hashes={
+            "scene_spec_hash": asset.render_input_hash or "",
+            "quality_config_hash": canonical_json_sha256(quality_snapshot),
+        },
+    )
+    seeded_service = QualityReportService(db_session)
+    seeded_row = seeded_service.save_report(
+        seeded_report,
+        tenant_id=TENANT_ID,
+        render_scene_id=scene.id,
+        render_asset_id=asset.id,
+        input_hash=derive_quality_input_hash(seeded_report),
+    )
+    db_session.commit()
+    db_session.expire_all()  # 清 identity map:等价"并发执行者先提交,本会话未见"
+
+    original_rollback = db_session.rollback
+    calls = {"rollback": 0}
+
+    def counting_rollback() -> None:
+        calls["rollback"] += 1
+        original_rollback()
+
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setattr(db_session, "rollback", counting_rollback)
+        raced_service = QualityReportService(db_session)
+        raced_row = raced_service.save_report(
+            seeded_report,  # 同一报告 → 同一 input_hash 与 report_hash
+            tenant_id=TENANT_ID,
+            render_scene_id=scene.id,
+            render_asset_id=asset.id,
+            input_hash=derive_quality_input_hash(seeded_report),
+            _assume_unique_key_raced=True,
+        )
+
+    assert calls["rollback"] == 1  # 竞态回退分支确实走了 rollback
+    assert raced_row.id == seeded_row.id
+    assert db_session.scalar(
+        select(func.count()).select_from(db_models.RenderQualityReport)
+    ) == 1
+    # 竞态回退 rollback 后会话仍可用:继续挂接 provenance
+    attached = raced_service.attach_report_to_asset_provenance(
+        asset_id=asset.id,
+        expected_content_hash=asset.content_hash,
+        report_ref={
+            "id": raced_row.id,
+            "type": REPORT_TYPE_DETERMINISTIC,
+            "schema_version": QUALITY_REPORT_SCHEMA_VERSION,
+            "policy_version": POLICY_VERSION_Q0_Q2_SHADOW_V1,
+            "report_hash": raced_row.report_hash,
+            "decision": raced_row.decision,
+        },
+    )
+    assert attached is True
+    db_session.commit()
+
+
+# ---------------------------------------------------------------------------
+# 失败隔离与死信
+# ---------------------------------------------------------------------------
+
+
+def _state_snapshot(
+    db_session: Session, graph: dict[str, object]
+) -> dict[str, object]:
+    scene = graph["scene"]
+    asset = graph["asset"]
+    assert isinstance(scene, db_models.RenderScene)
+    assert isinstance(asset, db_models.RenderAsset)
+    db_session.refresh(scene)
+    db_session.refresh(asset)
+    job = db_session.get(db_models.RenderJob, scene.render_job_id)
+    assert job is not None
+    quota_rows = db_session.scalars(select(db_models.DailyQuotaLedger)).all()
+    return {
+        "scene_status": scene.status,
+        "scene_failure_code": scene.failure_code,
+        "selected_asset_id": scene.selected_asset_id,
+        "job_status": job.status,
+        "job_failure_summary": job.failure_summary,
+        "render_done_notified_at": job.render_done_notified_at,
+        "asset_status": asset.status,
+        "asset_content_hash": asset.content_hash,
+        "quota_ledger": sorted((row.id, row.delta) for row in quota_rows),
+    }
+
+
+def test_worker_explosion_leaves_main_chain_untouched(
+    db_session: Session,
+    user: db_models.User,
+    storage: _MemStorage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    graph = _render_one_asset(db_session, user, storage)
+    before = _state_snapshot(db_session, graph)
+
+    def explode(**kwargs):
+        raise RuntimeError("q0 engine exploded")
+
+    monkeypatch.setattr(quality_tasks, "evaluate_q0_input_consistency", explode)
+
+    with pytest.raises(RuntimeError, match="q0 engine exploded"):
+        quality_tasks.run_quality_evaluation(
+            _payload(graph), db_session=db_session, storage=storage
+        )
+    db_session.rollback()
+
+    assert _reports(db_session) == []
+    assert _state_snapshot(db_session, graph) == before
+
+
+def test_worker_dead_letters_cleanly_on_missing_graph(db_session: Session) -> None:
+    """资产/场景/job 缺失:干净收敛,不重抛(事件被消化,不制造重试风暴)。"""
+    quality_tasks.run_quality_evaluation(
+        {
+            "tenant_id": TENANT_ID,
+            "render_scene_id": "scene-gone",
+            "render_asset_id": "asset-gone",
+        },
+        db_session=db_session,
+    )
+    assert _reports(db_session) == []
+
+
+def test_worker_dispatch_handler_registered_and_routed() -> None:
+    handler = outbox_dispatcher.HANDLERS.get("render_asset.quality_requested")
+    assert handler is not None
+    assert handler.__name__ == "dispatch_quality_evaluation"
+
+
+def test_outbox_dispatch_marks_event_published(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    event_row = OutboxEvent(
+        id=str(uuid4()),
+        tenant_id=TENANT_ID,
+        event_type="render_asset.quality_requested",
+        aggregate_id="asset-x",
+        payload={
+            "tenant_id": TENANT_ID,
+            "render_scene_id": "scene-x",
+            "render_asset_id": "asset-x",
+        },
+    )
+    db_session.add(event_row)
+    db_session.commit()
+
+    from datetime import UTC, datetime
+
+    dispatched = outbox_dispatcher.dispatch_pending(db_session, datetime.now(UTC))
+    assert dispatched == 1
+    db_session.refresh(event_row)
+    assert event_row.status == "published"
+
+
+def test_outbox_dispatch_retries_then_fails_on_persistent_error(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    event_row = OutboxEvent(
+        id=str(uuid4()),
+        tenant_id=TENANT_ID,
+        event_type="render_asset.quality_requested",
+        aggregate_id="asset-y",
+        payload={
+            "tenant_id": TENANT_ID,
+            "render_scene_id": "scene-y",
+            "render_asset_id": "asset-y",
+        },
+    )
+    db_session.add(event_row)
+    db_session.commit()
+
+    def explode(payload: dict) -> None:
+        raise RuntimeError("quality evaluation exploded")
+
+    monkeypatch.setitem(
+        outbox_dispatcher.HANDLERS, "render_asset.quality_requested", explode
+    )
+    from datetime import UTC, datetime
+
+    outbox_dispatcher.dispatch_pending(db_session, datetime.now(UTC), max_attempts=2)
+    db_session.refresh(event_row)
+    assert event_row.status == "pending"
+    assert event_row.attempt_count == 1
+    assert event_row.next_attempt_at is not None  # 退避已排程
+
+    event_row.next_attempt_at = None
+    db_session.commit()
+    outbox_dispatcher.dispatch_pending(db_session, datetime.now(UTC), max_attempts=2)
+    db_session.refresh(event_row)
+    assert event_row.status == "failed"
+    assert event_row.attempt_count == 2
+
+
+def test_worker_report_decision_rolls_up_worst(
+    db_session: Session, user: db_models.User, storage: _MemStorage
+) -> None:
+    """任一规则族 FAIL → 合并报告 FAIL;provenance 如实挂接该裁决。"""
+    # 声明 webp 的 PNG 字节走完整 worker:Q1 format_mismatch 必 FAIL
+    graph = _render_one_asset(db_session, user, storage)
+    asset = graph["asset"]
+    assert isinstance(asset, db_models.RenderAsset)
+    asset.mime_type = "image/webp"  # 声明与真实 PNG 不符 → Q1 format mismatch FAIL
+    db_session.commit()
+
+    quality_tasks.run_quality_evaluation(
+        _payload(graph), db_session=db_session, storage=storage
+    )
+
+    rows = _reports(db_session)
+    assert len(rows) == 1
+    assert rows[0].decision == DECISION_FAIL
+    issue_codes = [entry["code"] for entry in rows[0].issues_json]
+    assert error_codes.QUALITY_TECHNICAL_FORMAT_MISMATCH in issue_codes
+    db_session.refresh(asset)
+    refs = (asset.provenance_manifest_json or {}).get("quality_reports") or []
+    assert len(refs) == 1
+    assert refs[0]["decision"] == DECISION_FAIL

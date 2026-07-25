@@ -4,7 +4,7 @@
 > 实施方案：[阶段 B：AI 渲染质量评测与结构语义裁决设计](../specs/2026-07-26-ai-render-stage-b-quality-evaluation-design.md)
 > 上位设计：[AI 唯一生产渲染链优化设计](../specs/2026-07-24-ai-only-production-rendering-design.md)
 > 前置：[AI-RENDER-200](2026-07-24-task-ai-render-200-contract-input-correctness-implementation-plan.md) 已完成
-> 状态：进行中（B1.1、B1.2、B1.3、B1.4、B1.5 已完成，下一项 B1.6；B1.3 的 pipeline 留痕补齐移交 B1.6）
+> 状态：进行中（B1.1、B1.2、B1.3、B1.4、B1.5、B1.6 已完成，下一项 B1.7）
 > 执行约束：本任务完成前不得开始 AI-RENDER-400；每个 Task 完成并验证后立即更新本计划状态。
 
 ## 一、任务目标
@@ -181,16 +181,26 @@
 
 > B1.3 移交备注：layout_hash 重建约定已在 B1.3 钉死为真实 `FurnitureLayout.to_dict()`（经 pipeline `_layout_from_spec` 同路径重建后调公共 `layout_structure_hash`），B1.6 装配回放上下文（`Q0PreflightReplayContext.furniture_layout`）按该路径物化即可；本 Task 只需补齐 asset.render_input_hash/renderer_config_hash/provenance.control_maps_sent 与 attempt.renderer_config_hash 留痕列，无需再发明 payload。
 
-- [ ] 先写事务测试：资产提交成功才产生质量 outbox，回滚时不产生。
-- [ ] 实现 `render_asset.quality_requested` 事件和 quality queue task。
-- [ ] 实现任务幂等、失败隔离、重试上限和结构化日志。
-- [ ] 补充 quality worker 集成测试：`save_report` 在独立事务中调用（其 IntegrityError 回退路径会 rollback），并强制覆盖 flush 时唯一冲突的竞态回退分支（B1.2 代码评审 minor #1 遗留）。
-- [ ] B1.6 装配时统一 hash 与回填约定（来自 B1.3/B1.4 评审遗留）：(1) `quality_config_hash` 全链共用一个 canonical JSON SHA-256 helper（q0_input 与 quality_report 当前 ensure_ascii 语义不同，冻结快照为 ASCII 时结果一致，装配前必须收敛）；(2) DB 行 `input_hash` 从 `report.input_hashes` 按固定顺序派生并钉住（当前由调用方提供）；(3) 资产落库时回填 `content_hash`/`object_path`/`mime_type`/`render_input_hash`/`renderer_config_hash` 与 `provenance.control_maps_sent`，否则在线资产 Q0 报 `quality_input_provenance_missing`、Q1 hash/object 指标只能 UNKNOWN。
-- [ ] Pillow 版本纳入评测环境留痕并收紧依赖下界（B1.4 评审遗留）：`pyproject.toml` 当前为开放式 `pillow>=11.0`，而 report_hash 依赖解码/直方图行为，跨 Pillow 版本可能漂移（B1.7 冻结 manifest 的环境稳定性依赖此项）——评测运行时把 Pillow 版本记入 runtime_audit，并考虑钉住或收窄版本范围。
-- [ ] 记录 outbox pending、quality queue wait 和端到端质量报告延迟；允许分钟级最终一致性，不计入渲染主链 P95。
-- [ ] 验证质量任务失败不改变 asset status、selected、scene/job、配额和通知。
-- [ ] 验证旧任务、重复投递和 asset hash 变化时不会错写 provenance。
-- [ ] 补充 worker 启动和部署队列配置。
+- [x] 先写事务测试：资产提交成功才产生质量 outbox，回滚时不产生。
+- [x] 实现 `render_asset.quality_requested` 事件和 quality queue task。
+- [x] 实现任务幂等、失败隔离、重试上限和结构化日志。
+- [x] 补充 quality worker 集成测试：`save_report` 在独立事务中调用（其 IntegrityError 回退路径会 rollback），并强制覆盖 flush 时唯一冲突的竞态回退分支（B1.2 代码评审 minor #1 遗留）。
+- [x] B1.6 装配时统一 hash 与回填约定（来自 B1.3/B1.4 评审遗留）：(1) `quality_config_hash` 全链共用一个 canonical JSON SHA-256 helper（q0_input 与 quality_report 当前 ensure_ascii 语义不同，冻结快照为 ASCII 时结果一致，装配前必须收敛）；(2) DB 行 `input_hash` 从 `report.input_hashes` 按固定顺序派生并钉住（当前由调用方提供）；(3) 资产落库时回填 `content_hash`/`object_path`/`mime_type`/`render_input_hash`/`renderer_config_hash` 与 `provenance.control_maps_sent`，否则在线资产 Q0 报 `quality_input_provenance_missing`、Q1 hash/object 指标只能 UNKNOWN。
+- [x] Pillow 版本纳入评测环境留痕并收紧依赖下界（B1.4 评审遗留）：`pyproject.toml` 当前为开放式 `pillow>=11.0`，而 report_hash 依赖解码/直方图行为，跨 Pillow 版本可能漂移（B1.7 冻结 manifest 的环境稳定性依赖此项）——评测运行时把 Pillow 版本记入 runtime_audit，并考虑钉住或收窄版本范围。
+- [x] 记录 outbox pending、quality queue wait 和端到端质量报告延迟；允许分钟级最终一致性，不计入渲染主链 P95。
+- [x] 验证质量任务失败不改变 asset status、selected、scene/job、配额和通知。
+- [x] 验证旧任务、重复投递和 asset hash 变化时不会错写 provenance。
+- [x] 补充 worker 启动和部署队列配置。
+
+> B1.6 实施决策记录（2026-07-26 评审冻结）：
+>
+> 1. **覆盖范围**：事件只对完成既有选择流程的 selected 终态资产发一次（设计 §4「渲染资产完成当前既有选择流程」）；refine 底图 candidate 与质检 rejected 资产同样补齐留痕列（供审计/离线评测），但不发在线事件——rejected 字节已被既有 hard gate 裁决，底图是中间产物，其 shadow 评测属 B1.7 离线评测集范畴。
+> 2. **报告形状**：Q0/Q1/Q2 合并为一份 `report_type=deterministic` 报告（报告表唯一键 `(asset, type, schema, policy, input_hash)` 决定三族规则必须共行，设计 §5.1 词表确认 B1 只有一份确定性报告）；decision 取最差 FAIL > UNKNOWN > PASS；input 六分量以 Q0 为主，Q1/Q2 的 asset/quality_config 分量交叉验证，同键不同值 = 装配 bug 显式失败。
+> 3. **hash 收敛**：`canonical_json_sha256`（UTF-8 原文 ensure_ascii=False，与 compute_report_hash 同源）为全链唯一 helper；`derive_quality_input_hash` 按 `INPUT_HASH_FIELDS` 声明顺序派生 DB 行 `input_hash`，`save_report` 拒绝与派生不符的调用方值。
+> 4. **Q0 对账基准修正**：(a') 记录实发 vs 重建 bundle hash 的基准钉死为**实发口径**重建 bundle（回放上下文 `bundle` 字段）——留痕按实发图集合推导，与全量 bundle 比较是设计内恒误报（B1.3 测试已按新基准更新）。
+> 5. **既有约束激活**：260721 `uq_render_assets_scene_variant_input_renderer` 在留痕列补齐后真正生效——同 (scene, variant, 输入, 配置) 重渲染的第二版资产会撞约束，pipeline 显式收敛（rollback + RuntimeError，不产生半成品资产/事件）；重渲染需要新身份时由 variant/输入演进承担，不在本 Task 改约束语义。
+> 6. **worker 事务边界**：评测读取/物化与 `save_report` 分属独立事务（IntegrityError 竞态回退会 rollback）；provenance 挂接第三个事务（content_hash 条件 UPDATE，资产已变即放弃不重试）。
+> 7. **部署**：`infra/production/docker-compose.yml` 与 `scripts/start-local.sh` 的 worker `-Q` 已含 quality 队列（前置任务已配），celery_app `include` 新增 `app.workers.quality_tasks` 注册即绑定；质量任务失败/等待只经结构化日志与 outbox 状态监控，不进渲染主链 P95。
 
 ### Task B1.7：固定评测集与标注流程
 
