@@ -857,6 +857,13 @@ def _noise_image(size: tuple[int, int], *, seed: int) -> Any:
     return image
 
 
+#: 公开别名(B1.8 评审):score_quality_rules 的干净正样本与负样本共享同一
+#: 噪声基底构造——「检出 vs 误杀」对比的是同分布基底上有无伪影,这要求
+#: 构造器是跨模块的正式口径而非私有借用;私有名保留供模块内既有调用。
+noise_image = _noise_image
+png_bytes = _png_bytes
+
+
 def _wireframe_global() -> bytes:
     from PIL import ImageDraw
 

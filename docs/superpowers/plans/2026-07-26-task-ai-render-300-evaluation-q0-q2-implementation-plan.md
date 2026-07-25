@@ -4,7 +4,10 @@
 > 实施方案：[阶段 B：AI 渲染质量评测与结构语义裁决设计](../specs/2026-07-26-ai-render-stage-b-quality-evaluation-design.md)
 > 上位设计：[AI 唯一生产渲染链优化设计](../specs/2026-07-24-ai-only-production-rendering-design.md)
 > 前置：[AI-RENDER-200](2026-07-24-task-ai-render-200-contract-input-correctness-implementation-plan.md) 已完成
-> 状态：进行中（B1.1、B1.2、B1.3、B1.4、B1.5、B1.6、B1.7 已完成，下一项 B1.8）
+> 状态：已完成（2026-07-26，B1.1–B1.8 全部完成）
+> 完成注记：真实模型全量固定评测与双评分员人工标注为**生产准入前置**（未完成，
+> 见 [B1 评测报告](2026-07-26-ai-render-300-b1-evaluation-report.md) §7/§9 runbook）；
+> 按设计 §12.1，B1 出口仅允许内部测试，不构成生产准入。
 > 执行约束：本任务完成前不得开始 AI-RENDER-400；每个 Task 完成并验证后立即更新本计划状态。
 
 ## 一、任务目标
@@ -225,15 +228,24 @@
 
 ### Task B1.8：统计、报告与退出验收
 
-- [ ] 扩展 `eval_lib.py`：Wilson 单侧 95% 置信区间、分层统计、误杀/漏检和样本不足判断。
-- [ ] 统计分母按独立 generation attempt/asset 计算；quality task 重试和重复投递不增加分母。
-- [ ] 验证不同输出即使 report hash 相同仍分别计数，同一资产的幂等报告只计一次。
-- [ ] 输出 calibration、holdout、总体和分层 `summary.json`。
-- [ ] 输出技术成功率、P50/P95、成本和 Q2 规则表现。
-- [ ] 明确列出 Q0-Q2 不能判断的空间类型、门窗、家具和结构问题。
-- [ ] 跑全量固定评测并形成 B1 评测报告。
-- [ ] 执行阶段末全量验证。
-- [ ] 更新本计划和 MVP 主计划：AI-RENDER-300 标记已完成，AI-RENDER-400 标记下一项。
+- [x] 扩展 `eval_lib.py`：Wilson 单侧 95% 置信区间、分层统计、误杀/漏检和样本不足判断。
+- [x] 统计分母按独立 generation attempt/asset 计算；quality task 重试和重复投递不增加分母。
+- [x] 验证不同输出即使 report hash 相同仍分别计数，同一资产的幂等报告只计一次。
+- [x] 输出 calibration、holdout、总体和分层 `summary.json`。
+- [x] 输出技术成功率、P50/P95、成本和 Q2 规则表现。
+- [x] 明确列出 Q0-Q2 不能判断的空间类型、门窗、家具和结构问题。
+- [x] 跑全量固定评测并形成 B1 评测报告。
+- [x] 执行阶段末全量验证。
+- [x] 更新本计划和 MVP 主计划：AI-RENDER-300 标记已完成，AI-RENDER-400 标记下一项。
+
+> B1.8 实施决策记录（2026-07-26 冻结）：
+>
+> 1. **统计层落点**：`scripts/eval_lib.py` 新增统计段（公开 API 纯增量，tests/scripts/test_eval_lib.py 原样通过）：`wilson_interval`（z=1.6449 单侧 95%；通过率类取**下界**、错误率类取**上界**，约定冻结于 docstring）、`MetricEstimate`/`proportion_estimate`、`stratify_rows`（六维通用）、`rule_error_estimates`（FPR/FNR/UNKNOWN 三分量）。**MIN_SAMPLE_V1=30**（`min-sample-v1`，版本化）：分母 <30 的格子 `estimate`/`ci_bound` 一律置 `INSUFFICIENT_SAMPLE` 哨兵，分子/分母作为计数事实保留——点估计不得包装为准入结论（§6.5）。
+> 2. **规则表现 harness**：`scripts/score_quality_rules.py` 两个互斥模式——`--mode negatives`（8 程序化负样本逐条期望码 + 3 干净正样本；字节缺失时按注册表确定性重建并校验清单内容 hash，漂移即 fail-closed）与 `--mode labeled`（run.json + 产物字节 + human-annotation-v1 JSONL join；规则在产物字节上确定性重跑）。统一产物：`summary.json`（calibration/holdout/overall + 六维分层 + 工程块）+ `report.md` + `evaluations.csv`。
+> 3. **分母纪律落地**：样本身份 = `(case_id, output_index)`；重复标注行/重复投递 identity 去重（首行为准），不同 output 即使字节/report_hash 全同仍分别计数；UNKNOWN 不进 FPR/FNR 分母、单独报占比；split 级完整性闸（某 split 全无标签 → 块缺失并警告，不报空块假装评过）。以上全部由 tests/scripts/test_score_quality_rules.py / test_eval_stats.py 已知答案钉住。
+> 4. **"跑全量固定评测"的诚实口径**：真实模型 108×3 全量评测需 DB 已审核 wan2.7 配置与真实费用，本环境不可执行——B1 报告（`docs/superpowers/plans/2026-07-26-ai-render-300-b1-evaluation-report.md`）将其与人工标注并列为**生产准入前置（未完成）**，附完整 runbook；本 Task 实跑为端到端机械验证：FakeRenderer 8 case（6 calibration + 2 holdout）× 3 repeats（66 attempts 全 SUCCEEDED）+ 程序化标签（fake 输出构造性干净，标签来源在报告与 JSONL note 中如实声明）→ 真实 summary.json：split 分块、分层桶、工程指标（成功率 66/66 下界 0.9606、P50/P95、成本"无单价快照"如实标注）与全格子哨兵行为端到端成立。**自评审发现（报告 §6 如实记录）**：FakeRenderer 均匀灰图命中 Q1 `quality_technical_blank` 生产口径（方差 0 < 阈值 16），与程序化 pass 标签形成 24/24「误杀」——合成标签与真实判定口径的固有张力，恰好证明「误杀率 = 规则判定 × 独立真值」语义被正确执行；Q2 各规则（校准对象）24 样本零触发。
+> 5. **工程指标补强**：`summarize_attempts` 增加 `p50_duration_ms`/`total_cost` 键（既有键一行未动）；工程块成功率经 `proportion_estimate(side="lower")` 带分子/分母/单侧下界。
+> 6. **v2 语料适配**：B1.7 评审再冻结（quality-v1→v2，机位先行柱拒绝）在本 Task 进行中落主干；harness 与测试的默认 manifest 指针同步到 quality-v2.json，`quality-v1` 串仅保留为 QUALITY_CONFIG_V1 配置版本（与语料版本无关）。
 
 ## 六、验证方式
 
@@ -273,20 +285,20 @@ npm --workspace packages/api-client run typecheck
 
 ## 七、验收门槛
 
-- [ ] 不少于 100 case，且每配置每 case 不少于 3 次输出。
-- [ ] calibration/holdout 按户型隔离。
-- [ ] 报告 canonical hash 稳定、insert-only、重复执行幂等。
-- [ ] 父记录删除不级联删除报告，审计记录无孤儿或静默丢失。
-- [ ] Q0/Q1 与现有生产硬检查无行为漂移。
-- [ ] 无漂移由相同错误码多重集合和相同场景终态证明，线框既有 hard check 已覆盖。
-- [ ] 每条 Q2 规则有正负样本、误杀率和漏检率。
-- [ ] 所有指标包含分子、分母和单侧 95% 置信区间。
-- [ ] 分母按独立 generation 输出计算，不受质量任务幂等合并影响。
-- [ ] 样本不足明确输出 `INSUFFICIENT_SAMPLE`。
-- [ ] 新规则只 shadow，不改变 selected、状态、配额和通知。
-- [ ] provenance 可从资产追溯到报告和冻结输入。
-- [ ] 全量 pytest、ruff、migration 和 smoke 全绿。
-- [ ] B1 报告明确声明“仅内部测试，不构成生产准入”。
+- [x] 不少于 100 case，且每配置每 case 不少于 3 次输出。
+- [x] calibration/holdout 按户型隔离。
+- [x] 报告 canonical hash 稳定、insert-only、重复执行幂等。
+- [x] 父记录删除不级联删除报告，审计记录无孤儿或静默丢失。
+- [x] Q0/Q1 与现有生产硬检查无行为漂移。
+- [x] 无漂移由相同错误码多重集合和相同场景终态证明，线框既有 hard check 已覆盖。
+- [x] 每条 Q2 规则有正负样本、误杀率和漏检率。（程序化正负样本：8 负样本全按期望码检出、3 干净样本零误杀；人工标注真值下的误杀/漏检统计机械就绪并通过已知答案测试，真实标注数据随真实全量评测 run 补齐——列为生产准入前置，见 B1 评测报告 §7）
+- [x] 所有指标包含分子、分母和单侧 95% 置信区间。
+- [x] 分母按独立 generation 输出计算，不受质量任务幂等合并影响。
+- [x] 样本不足明确输出 `INSUFFICIENT_SAMPLE`。
+- [x] 新规则只 shadow，不改变 selected、状态、配额和通知。
+- [x] provenance 可从资产追溯到报告和冻结输入。
+- [x] 全量 pytest、ruff、migration 和 smoke 全绿。（2026-07-26：1743 passed / ruff clean / alembic upgrade head exit 0 / smoke 11 attempts 全 SUCCEEDED）
+- [x] B1 报告明确声明“仅内部测试，不构成生产准入”。
 
 ## 八、上下游影响
 

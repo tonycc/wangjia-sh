@@ -12,7 +12,7 @@ import math
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from app.domains.rendering.control_maps import (
     RoomGeometry,
@@ -269,7 +269,19 @@ INSUFFICIENT_SAMPLE = "INSUFFICIENT_SAMPLE"
 MIN_SAMPLE_V1 = 30
 MIN_SAMPLE_VERSION = "min-sample-v1"
 
-WilsonSide = str  # "lower" | "upper" | "two-sided"
+#: 版本共现图谱(考古用):同一份评测证据里相互咬合的版本串——
+#: - eval_set(语料/负样本/标注的版本名,如 q0-q2-baseline-v2)决定
+#:   manifest/标注/run 三者必须同源(score_quality_rules 强制校验);
+#: - MIN_SAMPLE_VERSION(本模块,样本不足判定口径)随 summary.json 每个
+#:   比例格子留痕;改动 MIN_SAMPLE_V1 即升名;
+#: - Q2_THRESHOLD_VERSION_V1(q2_artifacts,INITIAL 未校准阈值)进
+#:   summary.json 的 q2_threshold_version;人工标注校准后升版替换;
+#: - QUALITY_CONFIG_V1(config_freeze「quality-v1」,Q1 冻结快照版本)
+#:   与语料版本无关——quality-v1.json(语料 v1)已废弃,勿把两个
+#:   「v1」串当成同一演进线。
+#: 任一版本串变化 = 对应口径变化;历史 summary.json 凭这四个串可解释。
+
+WilsonSide = Literal["lower", "upper", "two-sided"]
 
 
 def wilson_interval(
@@ -295,8 +307,11 @@ def wilson_interval(
     if total == 0:
         return (0.0, 1.0)
     if confidence != 0.95:
-        # 反解标准正态分位(Acklam 逆近似,1e-9 精度);默认路径直接用常量。
-        z = _normal_ppf((1.0 + confidence) / 2.0)
+        # 反解标准正态分位(Acklam 逆近似,实测精度 ~2e-9,已知答案测试
+        # 按 1e-8 钉住);默认路径直接用常量。
+        # z 取 confidence 分位(单侧口径):与 _Z_95 = Φ⁻¹(0.95) 同一约定,
+        # 不做 α 拆分(见 docstring 与模块注释)。
+        z = _normal_ppf(confidence)
     else:
         z = _Z_95
     p = successes / total

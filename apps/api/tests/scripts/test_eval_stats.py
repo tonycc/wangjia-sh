@@ -16,6 +16,7 @@ from scripts.eval_lib import (
     MIN_SAMPLE_V1,
     MIN_SAMPLE_VERSION,
     MetricEstimate,
+    _normal_ppf,
     proportion_estimate,
     rule_error_estimates,
     stratify_rows,
@@ -71,7 +72,15 @@ class TestWilsonInterval:
 
     def test_zero_success_lower_bound_is_zero(self) -> None:
         lo, hi = wilson_interval(0, 30, side="lower")
-        assert lo == pytest.approx(0.0, abs=1e-12)
+        # 精确相等:Wilson 闭式真值 p=0 → 下界恒 0;approx 会放过 1e-18
+        # 浮点尾差回潮(曾有 6.9e-18 的伪界从通用公式漏出)。
+        assert lo == 0.0
+        assert hi == 1.0
+
+    def test_full_success_upper_bound_is_one(self) -> None:
+        lo, hi = wilson_interval(30, 30, side="upper")
+        # 精确相等:p=1 闭式真值上界恒 1(p=0 的对偶,同钉死纪律)。
+        assert lo == 0.0
         assert hi == 1.0
 
     def test_zero_total_returns_degenerate(self) -> None:
@@ -87,6 +96,31 @@ class TestWilsonInterval:
             wilson_interval(5, 10, confidence=1.5, side="lower")
         with pytest.raises(ValueError):
             wilson_interval(5, 10, side="sideways")
+
+
+class TestNormalPpf:
+    """_normal_ppf 已知答案(标准正态逆 CDF;单侧 z 口径 = Φ⁻¹(confidence))。"""
+
+    @pytest.mark.parametrize(
+        ("probability", "expected"),
+        [
+            (0.95, 1.6448536269514722),  # 默认路径常量 _Z_95 的同值反算
+            (0.975, 1.959963984540054),  # 经典双侧 95% 的 z
+            (0.99, 2.3263478740408408),
+        ],
+    )
+    def test_known_quantiles(self, probability: float, expected: float) -> None:
+        # Acklam 单段有理逼近的实测精度 ~2e-9(见 eval_lib docstring 修正)。
+        assert _normal_ppf(probability) == pytest.approx(expected, abs=1e-8)
+
+    def test_non_default_confidence_uses_one_sided_z(self) -> None:
+        # confidence=0.99 的单侧下界必须等于独立参考实现按 z=Φ⁻¹(0.99)
+        # 计算的下界——钉死「confidence 分位(单侧)」而非「(1+c)/2 分位
+        # (双侧)」的口径(两口径在 0.99 上差 0.25 个 z,参考值可分)。
+        lo, hi = wilson_interval(90, 100, confidence=0.99, side="lower")
+        ref_lo, _ = _reference_wilson(90, 100, 2.3263478740408408)
+        assert lo == pytest.approx(ref_lo, abs=1e-8)
+        assert hi == 1.0
 
 
 # ---------------------------------------------------------------------------

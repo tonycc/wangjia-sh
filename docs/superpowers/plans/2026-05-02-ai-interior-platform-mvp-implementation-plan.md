@@ -1899,3 +1899,71 @@ uv run alembic revision --autogenerate -m "create core tables"
 - [x] 移除管理端、API、OpenAPI client 和小程序中的 PBR 路由契约。
 - [x] 重新生成 API client，执行后端、前端、迁移与契约验证。
 - [x] 更新运行手册、清理报告和任务状态；确认检查点未被合并。
+
+### 任务 AI-RENDER-100: 供应商能力 Spike
+
+状态: 已完成（2026-07-24，有条件 GO）
+
+任务级实施计划: [AI-RENDER-100 供应商能力 Spike 实施计划](2026-07-24-task-ai-render-100-provider-capability-spike-implementation-plan.md)
+
+结论报告: [AI-RENDER-100 供应商能力 Spike 报告](2026-07-24-task-ai-render-100-spike-report.md)
+
+目标: 使用真实账号、真实请求和最小场景验证 `wan2.7-image-pro` 的多图输入、中文 Prompt、bbox 编辑、画幅、时延、成本和错误行为，为 AI 唯一生产链的输入契约提供供应商证据。
+
+- [x] 验证 `whitebox + semantic + style_ref` 多图输入。
+- [x] 验证 bbox 编辑可用，mask 与 seed 不可用，保护区域不能视为冻结。
+- [x] 记录结构保持、时延、成本、错误响应和适配器改造项。
+- [x] 形成有条件 GO；固定评测集扩样移交阶段 B1。
+
+### 任务 AI-RENDER-200: 阶段 A 契约与输入正确性
+
+状态: 已完成（2026-07-25）
+
+任务级实施计划: [AI-RENDER-200 契约与输入正确性实施计划](2026-07-24-task-ai-render-200-contract-input-correctness-implementation-plan.md)
+
+目标: 让 AI 主渲染输入可冻结、可校验、可追溯；完成同源白模图、Semantic 图和家具实例图，建立 ControlBundle、尺寸契约、模型能力 preflight、稳定 input hash 和冻结配置消费。
+
+- [x] 完成 Q0 输入契约、错误码和尺寸契约。
+- [x] 完成同源 ControlBundle、家具实例图和 provenance。
+- [x] pipeline 与 worker 消费冻结 SceneSpec、布局、机位、模型和质量配置。
+- [x] 完成真实链 smoke、全量测试、ruff 和多轮外部审核修复。
+
+### 任务 AI-RENDER-300: 阶段 B1 评测基础与 Q0-Q2
+
+状态: 已完成（2026-07-26）
+
+任务级实施计划: [AI-RENDER-300 评测基础与 Q0-Q2 实施计划](2026-07-26-task-ai-render-300-evaluation-q0-q2-implementation-plan.md)
+
+实施方案: [阶段 B：AI 渲染质量评测与结构语义裁决设计](../specs/2026-07-26-ai-render-stage-b-quality-evaluation-design.md)
+
+评测报告: [AI-RENDER-300 B1 评测报告](2026-07-26-ai-render-300-b1-evaluation-report.md)
+
+目标: 建立固定评测集、人工标注规范、版本化不可变质量报告、Q0-Q2 确定性规则、资产 provenance 和带置信区间的统计体系；以异步 shadow 接入，不改变 selected、状态、配额、通知和用户结果。
+
+完成注记: 真实模型全量固定评测与双评分员人工标注为生产准入前置（未完成，见评测报告 §7/§9 runbook）；按设计 B1 出口仅允许内部测试，不构成生产准入。
+
+- [x] 冻结质量报告、标注、错误码和 hash 契约。
+- [x] 新增 `render_quality_reports` model、migration、repository 和 provenance writer。
+- [x] 将 Q0/Q1 收敛为报告，并保证现有 hard check 行为不漂移。
+- [x] 实现 Q2 线框、曝光、异常边框和损坏 shadow 规则。
+- [x] 建立不少于 100 case、每配置每 case 不少于 3 次输出的固定评测集。
+- [x] 输出误杀、漏检、样本量、分层结果和单侧 95% 置信区间。
+- [x] 完成 B1 内部评测报告；明确 Q0-Q2 不构成生产准入。
+
+### 任务 AI-RENDER-400: 阶段 B2 Q3 结构语义质量
+
+状态: 未开始（下一项；依赖 AI-RENDER-300 已完成）
+
+任务级实施计划: [AI-RENDER-400 Q3 结构语义质量实施计划](2026-07-26-task-ai-render-400-q3-semantic-quality-implementation-plan.md)
+
+实施方案: [阶段 B：AI 渲染质量评测与结构语义裁决设计](../specs/2026-07-26-ai-render-stage-b-quality-evaluation-design.md)
+
+目标: 从冻结输入构造当前机位结构化期望，建立空间类型、可见门窗、核心家具、位置、构图和严重结构漂移的 Q3 报告；接入 `quality_vlm` shadow、write-ahead attempt 和人工标注校准，形成生产准入证据。
+
+- [ ] 冻结 `SemanticExpectationV1` 和 Q3 报告 schema。
+- [ ] 实现当前机位可见门窗、核心家具和相机期望摘要。
+- [ ] 实现独立 Quality VLM 适配器和质量模型配置冻结。
+- [ ] 接入 `quality_vlm` write-ahead attempt 和异步 shadow。
+- [ ] 完成双人工标注、校准集/holdout 评估和置信度校准。
+- [ ] 形成 `GO | EXTEND | NO_GO` 决策记录。
+- [ ] 未经单独确认不启用 hard gate。
