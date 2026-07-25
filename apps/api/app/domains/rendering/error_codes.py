@@ -78,6 +78,15 @@ QUALITY_TECHNICAL_OBJECT_MISSING = "quality_technical_object_missing"  # 对象�
 # 规则引擎自身异常兜底(解码零像素、单测夹具组装错误等)——不属于被评测
 # 资产的质量结论,报告 decision=UNKNOWN(证据不足而非失败,§5.3 词表)。
 QUALITY_SYSTEM_REPORT_FAILED = "quality_system_report_failed"
+# quality_system_*:评测任务自身告警(阶段 B1 / Task B1.6,设计 §10)——
+# 质量 worker 结构化日志的 error_code 词表;只描述评测系统自身状态,
+# 与被评测资产的质量结论(quality_technical_*/quality_input_*)严格分离。
+# 资产内容已变,provenance 挂接跳过(§10「旧任务不得写 provenance」)
+QUALITY_SYSTEM_REPORT_STALE_ASSET = "quality_system_report_stale_asset"
+# 回放上下文物化失败(冻结快照残缺/损坏)——按缺失记,不回退运行时重解
+QUALITY_SYSTEM_CONTEXT_INVALID = "quality_system_context_invalid"
+# 对象存储取资产字节失败——缺失语义交 Q1 裁决,不炸任务
+QUALITY_SYSTEM_ASSET_BYTES_UNAVAILABLE = "quality_system_asset_bytes_unavailable"
 
 # quality_technical_* / quality_wireframe_*:Q2 图像伪影报告 issue 码
 # (阶段 B1 / Task B1.5,设计 §6.3、计划 §4.3)。shadow 报告路径专用——
