@@ -42,6 +42,7 @@ from app.domains.rendering.quality_report import (
     QualityMetricV1,
     QualityReportV1,
     compute_report_hash,
+    derive_quality_input_hash,
 )
 from app.domains.rendering.quality_service import (
     QualityReportConflictError,
@@ -60,8 +61,20 @@ INPUT_HASHES = {
     "asset_content_hash": "ee" * 32,
     "quality_config_hash": "ff" * 32,
 }
-# 唯一键上的 input_hash:六个输入 hash 组合后的单行值(B1.3 由 worker 计算)。
-COMBINED_INPUT_HASH = "11" * 32
+def _combined_input_hash(input_hashes: dict[str, str]) -> str:
+    """唯一键上的 input_hash(B1.6 钉住):只能从报告所载输入派生。
+
+    测试同样走契约模块的公共派生函数——锁死「唯一键组合 hash 只能由
+    report.input_hashes 按 INPUT_HASH_FIELDS 声明顺序派生」的约定。
+    """
+    return derive_quality_input_hash(
+        QualityReportV1(
+            decision=DECISION_PASS, rule_versions={}, input_hashes=dict(input_hashes)
+        )
+    )
+
+
+COMBINED_INPUT_HASH = _combined_input_hash(INPUT_HASHES)
 
 RUNTIME_VERSION = {"python": "3.13.5", "quality_worker": "b1-shadow"}
 
@@ -414,7 +427,7 @@ def test_save_report_different_input_hash_creates_new_row(db_session: Session) -
         tenant_id=DEFAULT_TENANT_ID,
         render_scene_id=scene_id,
         render_asset_id=asset_id,
-        input_hash="33" * 32,
+        input_hash=_combined_input_hash(changed_inputs),
         runtime_version_json=dict(RUNTIME_VERSION),
     )
     db_session.commit()
@@ -459,7 +472,7 @@ def test_save_report_tenants_do_not_share_rows(db_session: Session) -> None:
         tenant_id=OTHER_TENANT_ID,
         render_scene_id=scene_id,
         render_asset_id=asset_id,
-        input_hash="55" * 32,
+        input_hash=_combined_input_hash(other_inputs),
         runtime_version_json=dict(RUNTIME_VERSION),
     )
     db_session.commit()

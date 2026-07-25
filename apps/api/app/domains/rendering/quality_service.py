@@ -37,6 +37,7 @@ from app.domains.rendering.quality_report import (
     QualityMetricV1,
     QualityReportV1,
     compute_report_hash,
+    derive_quality_input_hash,
 )
 
 #: provenance 挂接条目(§5.4)的必备键:只存引用,不复制整份报告。
@@ -75,16 +76,26 @@ class QualityReportService:
         report_type: str | None = None,
         runtime_version_json: dict[str, Any] | None = None,
         source_attempt_id: str | None = None,
+        _assume_unique_key_raced: bool = False,
     ) -> db_models.RenderQualityReport:
         """幂等落库一份质量报告,返回落库行(可能是命中唯一键的既有行)。
 
-        - ``input_hash`` 是唯一键上的组合 hash;``input_hash_fields`` 若提供,
-          必须与 ``report.input_hashes`` 一致——调用方(B1.6 worker)用它声明
-          组合 hash 的组成,防止唯一键与报告内容脱钩;
+        - ``input_hash`` 是唯一键上的组合 hash,**必须**等于
+          ``derive_quality_input_hash(report)``(B1.6 钉住的派生约定:
+          从 ``report.input_hashes`` 按 ``INPUT_HASH_FIELDS`` 声明顺序经
+          共享 canonical helper 派生)——不一致即调用方装配 bug,拒绝落库,
+          唯一键绝不与报告内容脱钩;
+        - ``input_hash_fields`` 若提供,必须与 ``report.input_hashes``
+          一致——调用方(B1.6 worker)用它声明组合 hash 的组成,是派生
+          校验之上的第二道防呆;
         - ``report_type`` 缺省取报告的 report_type(v1 固定 deterministic);
           显式传入时参与唯一键,必须与报告一致;
         - B1 不变量(§4.1):``source_attempt_id`` 必须为空,B2 开放 quality_vlm
-          时移除本拒绝。
+          时移除本拒绝;
+        - ``_assume_unique_key_raced`` 仅测试/竞态模拟用:跳过 pre-SELECT
+          直走 insert,强制暴露 flush 时唯一冲突的竞态回退路径(B1.2 评审
+          minor #1 的覆盖入口);生产调用方不得传——它只会让正常路径多
+          挨一次 IntegrityError + rollback,语义不变。
         """
         if source_attempt_id is not None:
             raise QualityReportPersistenceError(
@@ -96,6 +107,14 @@ class QualityReportService:
             raise QualityReportPersistenceError(
                 f"report_type 与报告内容不一致: 键={effective_report_type!r} "
                 f"报告={report.report_type!r}"
+            )
+        derived_input_hash = derive_quality_input_hash(report)
+        if input_hash != derived_input_hash:
+            raise QualityReportPersistenceError(
+                "input_hash 与报告内容脱钩:唯一键组合 hash 必须等于 "
+                f"derive_quality_input_hash(report)(传={input_hash!r} "
+                f"派生={derived_input_hash!r});从 report.input_hashes 按 "
+                "INPUT_HASH_FIELDS 声明顺序经 canonical helper 派生,不得自造"
             )
         if input_hash_fields is not None:
             unknown = set(input_hash_fields) - set(INPUT_HASH_FIELDS)
@@ -111,16 +130,17 @@ class QualityReportService:
 
         report_hash = compute_report_hash(report)
 
-        existing = self._find_by_unique_key(
-            tenant_id=tenant_id,
-            render_asset_id=render_asset_id,
-            report_type=effective_report_type,
-            schema_version=report.schema_version,
-            policy_version=report.policy_version,
-            input_hash=input_hash,
-        )
-        if existing is not None:
-            return self._verify_existing(existing, report_hash=report_hash)
+        if not _assume_unique_key_raced:
+            existing = self._find_by_unique_key(
+                tenant_id=tenant_id,
+                render_asset_id=render_asset_id,
+                report_type=effective_report_type,
+                schema_version=report.schema_version,
+                policy_version=report.policy_version,
+                input_hash=input_hash,
+            )
+            if existing is not None:
+                return self._verify_existing(existing, report_hash=report_hash)
 
         row = db_models.RenderQualityReport(
             id=str(uuid4()),

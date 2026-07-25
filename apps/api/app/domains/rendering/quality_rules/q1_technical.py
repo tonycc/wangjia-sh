@@ -52,7 +52,6 @@ add/commit/flush,不修改传入 ORM 对象;输入全部是物化值(bytes/字�
 
 import hashlib
 import io
-import json
 from typing import Any, NamedTuple
 from urllib.parse import urlparse
 
@@ -67,11 +66,16 @@ from app.domains.rendering.quality_report import (
     QualityIssueV1,
     QualityMetricV1,
     QualityReportV1,
+    canonical_json_sha256,
 )
 from app.domains.rendering.size_contract import SizeContract
 from app.integrations.ai_render.base import AiRenderResult
 
 RULE_VERSION_Q1_TECHNICAL = "q1-technical-v1"
+
+#: 全链唯一 canonical JSON SHA-256 helper(B1.6 装配收敛):模块内别名保留,
+#: 语义由 quality_report.canonical_json_sha256 单点冻结(UTF-8 原文)。
+_canonical_json_sha256 = canonical_json_sha256
 
 #: 宽高比相对容差(v1):|actual/expected - 1| <= 2% 判一致。2% 容纳供应商
 #: 按 16 对齐重采样后的像素级偏差(resize-policy-v1);收紧/放宽即升版本。
@@ -730,9 +734,3 @@ def _assemble(
         metrics=tuple(metrics),
         issues=tuple(issues),
     )
-
-
-def _canonical_json_sha256(payload: object) -> str:
-    """与 q0_input 同规则的 canonical JSON SHA-256(键字典序 + 紧凑分隔符)。"""
-    serialized = json.dumps(payload, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()

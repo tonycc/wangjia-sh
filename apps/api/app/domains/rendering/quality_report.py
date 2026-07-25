@@ -84,6 +84,10 @@ INPUT_HASH_FIELDS = (
     "quality_config_hash",  # config_freeze.QUALITY_CONFIG_V1 冻结快照的 canonical hash
 )
 
+#: 报告 input 块中缺失分量的占位值:未知而非伪造,绝不猜测或回退重解。
+#: 派生 input_hash 时同样以此占位——组合 hash 只表达"评测时所见输入集合"。
+INPUT_HASH_UNKNOWN_PLACEHOLDER = ""
+
 
 class ContractValidationError(ValueError):
     """契约构造期校验失败:词表越界、固定常量被覆盖、结构不合法。"""
@@ -91,6 +95,37 @@ class ContractValidationError(ValueError):
 
 class CanonicalizationError(ValueError):
     """canonical 化失败:非有限浮点(NaN/±Infinity)等违反 §5.2 规则 4 的内容。"""
+
+
+def canonical_json_sha256(payload: object) -> str:
+    """canonical JSON SHA-256(全链唯一 helper,§5.2 序列化规则 1/2/6)。
+
+    与 ``compute_report_hash`` 的序列化语义严格同源:UTF-8 原文
+    (ensure_ascii=False)、object key 递归字典序、紧凑分隔符。config/quality
+    快照、input hash 组合等自由结构的 hash 一律走这里——B1.6 装配收敛前,
+    q0/q1/q2 各自维护私有副本且 ensure_ascii 语义不同(冻结快照为 ASCII
+    时结果恰好一致,非 ASCII 即漂移),故统一为本函数并锁死语义。
+    """
+    serialized = json.dumps(
+        payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")
+    )
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
+
+def derive_quality_input_hash(report: "QualityReportV1") -> str:
+    """从 ``report.input_hashes`` 派生 DB 行 ``input_hash``(唯一键分量)。
+
+    派生约定(B1.6 装配统一项,冻结):按 ``INPUT_HASH_FIELDS`` 的**声明顺序**
+    取六个分量(缺失分量以空串占位),组成 {field: value} 后经
+    ``canonical_json_sha256`` 求 hash。字段顺序即本约定的组成部分——
+    ``INPUT_HASH_FIELDS`` 演进(升版本)时派生口径随之一致演进,调用方
+    (worker)与校验方(save_report)共享同一函数,不存在两份推导。
+    """
+    components = {
+        field: str(report.input_hashes.get(field) or INPUT_HASH_UNKNOWN_PLACEHOLDER)
+        for field in INPUT_HASH_FIELDS
+    }
+    return canonical_json_sha256(components)
 
 
 @dataclass(frozen=True)
@@ -240,6 +275,8 @@ def compute_report_hash(report: QualityReportV1) -> str:
 
     稳定性断言(§5.2):相同 canonical 输入 + schema + policy + rule versions +
     依赖版本 → 相同 report_hash;host/时间/部署实例等非决定字段不进入 hash。
+    序列化语义与 ``canonical_json_sha256`` 同源(allow_nan=False 是规则 4
+    的兜底;量化已在文档派生时显式拒绝非有限值)。
     """
     serialized = json.dumps(
         canonical_report_document(report),

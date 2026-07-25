@@ -10,8 +10,11 @@ Q0 的唯一新增职责是**对账**:把生产链路各记录点已留痕的 ha
 
 a. 跨记录 input hash 三方对账(``QUALITY_INPUT_HASH_MISMATCH``):
    attempt.input_hash vs asset.render_input_hash vs 按记录实发集合重算的
-   bundle hash;同源三 hash(scene_spec/camera/layout)的冻结值 vs bundle
-   声明值;资产 ↔ generation attempt ↔ scene 的 identity 链
+   bundle hash(基准为**实发口径**的重建 bundle,即回放上下文
+   ``bundle`` 字段——留痕按实发图集合推导,全量 bundle_hash 含未发图
+   时必然不等,用全量包对账是设计内恒误报,B1.6 装配时钉死);同源三
+   hash(scene_spec/camera/layout)的冻结值 vs bundle 声明值;资产 ↔
+   generation attempt ↔ scene 的 identity 链
    (asset_id/render_scene_id/scene_spec_snapshot_id)。selected_asset_id
    漂移是唯一例外:重渲染中的合法中间态,只记 warning 观察项;
 b. renderer config hash 三方对账(``QUALITY_INPUT_CONFIG_MISMATCH``):
@@ -70,7 +73,6 @@ pipeline 留痕改造本身由对应 Task 评审决定。
 """
 
 import hashlib
-import json
 from dataclasses import dataclass
 from typing import Any
 
@@ -96,6 +98,7 @@ from app.domains.rendering.quality_report import (
     QualityIssueV1,
     QualityMetricV1,
     QualityReportV1,
+    canonical_json_sha256,
 )
 from app.domains.rendering.size_contract import SizeContract
 
@@ -104,6 +107,10 @@ RULE_VERSION_Q0_RECONCILIATION = "q0-reconciliation-v1"
 #: provenance_manifest_json 中实发控制图集合的键(§6.1「实发控制图集合」)。
 #: pipeline 尚未写入(见模块 docstring 缺口记录);B1.6 补齐后本键即对账数据源。
 PROVENANCE_CONTROL_MAPS_SENT_KEY = "control_maps_sent"
+
+#: 全链唯一 canonical JSON SHA-256 helper(B1.6 装配收敛):模块内别名保留,
+#: 语义由 quality_report.canonical_json_sha256 单点冻结(UTF-8 原文)。
+_canonical_json_sha256 = canonical_json_sha256
 
 
 @dataclass(frozen=True)
@@ -221,8 +228,14 @@ def evaluate_q0_input_consistency(
         )
 
     # --- (a') 记录实发 vs 当前重建 bundle hash ---------------------------
+    # 对账基准是**实发口径**的重建 bundle(replay context 里的裁剪版):
+    # 记录留痕(attempt.input_hash / asset.render_input_hash)按实发图集合
+    # 推导,全量 bundle_hash 含未发图时必然不等(设计内的恒误报),故取
+    # replay.bundle(与生产 bundle_for_model 同规则裁剪)。
     bundle_mismatch = _reconstructed_bundle_reconcile(
-        expected_bundle=expected_bundle,
+        expected_bundle=(
+            preflight_replay.bundle if preflight_replay is not None else None
+        ),
         recorded_input_hash=recorded_input_hash,
         sent_entries=sent_entries,
         issues=issues,
@@ -330,16 +343,6 @@ def _first_non_empty(*values: str | None) -> str | None:
         if value is not None:
             return value
     return None
-
-
-def _canonical_json_sha256(payload: object) -> str:
-    """§5.3 canonical JSON SHA-256:递归键字典序 + 紧凑分隔符。
-
-    与 quality_report.compute_report_hash 的序列化规则同源(sort_keys +
-    separators),供 config/quality 快照类自由结构使用。
-    """
-    serialized = json.dumps(payload, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
 
 def _camera_hash(camera_xy: CameraXY | None) -> str:

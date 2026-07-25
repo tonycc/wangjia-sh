@@ -24,7 +24,6 @@
 
 import hashlib
 import inspect
-import json
 from dataclasses import replace
 
 import pytest
@@ -63,7 +62,9 @@ from app.domains.rendering.quality_report import (
     REPORT_TYPE_DETERMINISTIC,
     SEVERITY_ERROR,
     SEVERITY_WARNING,
+    canonical_json_sha256,
     compute_report_hash,
+    derive_quality_input_hash,
 )
 from app.domains.rendering.quality_rules.q0_input import (
     Q0PreflightReplayContext,
@@ -193,16 +194,13 @@ def _renderer_config_snapshot() -> dict[str, object]:
 
 
 def _expected_quality_config_hash() -> str:
-    """§5.3:quality_config_hash = 冻结质量快照的 canonical JSON SHA-256。"""
-    serialized = json.dumps(_quality_snapshot(), sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+    """§5.3:quality_config_hash = 冻结质量快照的 canonical JSON SHA-256
+    (全链共享 helper,UTF-8 原文语义,B1.6 收敛)。"""
+    return canonical_json_sha256(_quality_snapshot())
 
 
 def _expected_config_snapshot_hash() -> str:
-    serialized = json.dumps(
-        _renderer_config_snapshot(), sort_keys=True, separators=(",", ":")
-    )
-    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+    return canonical_json_sha256(_renderer_config_snapshot())
 
 
 def _build_bundle(**overrides: object) -> ControlBundle:
@@ -280,9 +278,7 @@ def _seed_render_graph(
         if renderer_config_snapshot is not None
         else _renderer_config_snapshot()
     )
-    config_hash = hashlib.sha256(
-        json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
+    config_hash = canonical_json_sha256(snapshot)
     sent_assets = tuple(
         asset for asset in bundle.control_maps if asset.role in sent_roles
     ) or bundle.control_maps[:1]
@@ -582,21 +578,38 @@ class TestInputHashReconciliation:
     ) -> None:
         """记录实发(双图)与当前重建(单图降级)不符 → bundle 对账失败。
 
-        用单图降级夹具:attempt/asset 按 whitebox-only 实发留痕,重建侧给
-        完整双图 bundle——实发口径不同,重建 hash 与记录 hash 必异。
+        B1.6 钉死的对账基准:实发口径的重建 bundle(回放上下文的
+        ``bundle`` 字段)——留痕按实发图集合推导,与**全量** bundle 比较
+        是设计内恒误报。本用例构造:留痕与 provenance 声明双图实发,
+        回放只重建出 whitebox 单图(降级)——实发集合漂移,对账必须 FAIL。
         """
         full_bundle = _build_bundle()
+        sent_bundle = replace(
+            full_bundle,
+            control_maps=full_bundle.control_maps[:1],
+            bundle_hash=_derive_bundle_hash(
+                scene_spec_hash=full_bundle.scene_spec_hash,
+                camera_hash=full_bundle.camera_hash,
+                layout_hash=full_bundle.layout_hash,
+                output_size=full_bundle.output_size,
+                control_maps=full_bundle.control_maps[:1],
+            ),
+        )
         graph = _seed_render_graph(
-            db_session, bundle=full_bundle, sent_roles=("whitebox",)
+            db_session, bundle=full_bundle, sent_roles=("whitebox", "semantic")
         )
 
-        report = _evaluate(graph, bundle=full_bundle)
+        report = _evaluate(
+            graph,
+            bundle=full_bundle,
+            replay=_replay_context(sent_bundle, protocol="liblib_ultra"),
+        )
 
         assert report.decision == DECISION_FAIL
         issue = _issue(report, error_codes.QUALITY_INPUT_BUNDLE_MISMATCH)
         assert issue.evidence["recorded_input_hash"] == graph["input_hash"]
-        assert issue.evidence["reconstructed_input_hash"] == full_bundle.bundle_hash
-        assert issue.evidence["sent_control_map_roles"] == ["whitebox"]
+        assert issue.evidence["reconstructed_input_hash"] == sent_bundle.bundle_hash
+        assert issue.evidence["sent_control_map_roles"] == ["semantic", "whitebox"]
 
     def test_single_image_delivery_consistent(self, db_session: Session) -> None:
         """对照组:单图降级链路(留痕与重建同按 whitebox 子集)→ PASS。"""
@@ -1199,16 +1212,13 @@ class TestPersistenceRoundTrip:
         report = _evaluate(graph, bundle=bundle)
         assert report.decision == DECISION_PASS
 
-        combined_input_hash = hashlib.sha256(
-            json.dumps(report.input_hashes, sort_keys=True).encode("utf-8")
-        ).hexdigest()
         service = QualityReportService(db_session)
         row = service.save_report(
             report,
             tenant_id=DEFAULT_TENANT_ID,
             render_scene_id=graph["scene"].id,
             render_asset_id=graph["asset"].id,
-            input_hash=combined_input_hash,
+            input_hash=derive_quality_input_hash(report),
             input_hash_fields=dict(report.input_hashes),
         )
         db_session.commit()
@@ -1233,7 +1243,7 @@ class TestPersistenceRoundTrip:
             tenant_id=DEFAULT_TENANT_ID,
             render_scene_id=graph["scene"].id,
             render_asset_id=graph["asset"].id,
-            input_hash="ab" * 32,
+            input_hash=derive_quality_input_hash(report),
         )
         db_session.commit()
 

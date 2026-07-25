@@ -95,7 +95,6 @@ quality-v1 快照本就不含 Q2 键(B1.5 不改 config_freeze,版本不升),
 """
 
 import hashlib
-import json
 import math
 from typing import Any
 
@@ -107,8 +106,13 @@ from app.domains.rendering.quality_report import (
     QualityIssueV1,
     QualityMetricV1,
     QualityReportV1,
+    canonical_json_sha256,
 )
 from app.domains.rendering.quality_rules.q1_technical import _decode_and_normalize
+
+#: 全链唯一 canonical JSON SHA-256 helper(B1.6 装配收敛):模块内别名保留,
+#: 语义由 quality_report.canonical_json_sha256 单点冻结(UTF-8 原文)。
+_canonical_json_sha256 = canonical_json_sha256
 
 #: 规则包整体版本(canonical 文档 rule_versions["q2_artifacts"] 的值,
 #: §5.3 示例口径);包内任一规则算法/阈值语义变化时与对应常量一起升。
@@ -1080,9 +1084,3 @@ def _assemble(
         metrics=tuple(metrics),
         issues=tuple(issues),
     )
-
-
-def _canonical_json_sha256(payload: object) -> str:
-    """与 q0_input/q1_technical 同规则的 canonical JSON SHA-256。"""
-    serialized = json.dumps(payload, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
