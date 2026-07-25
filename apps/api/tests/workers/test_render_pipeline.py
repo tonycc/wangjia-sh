@@ -14,6 +14,7 @@ from app.db.base import Base
 from app.domains.ai_models.models import AiModelConfig
 from app.domains.floorplans.service import FloorPlanService
 from app.domains.quotas.service import QuotaService
+from app.domains.rendering import error_codes
 from app.domains.rendering.pipeline import RenderPipeline
 from app.domains.rendering.quality import BasicQualityChecker
 from app.domains.rendering.schemas import (
@@ -28,6 +29,7 @@ from app.integrations.ai_render.base import (
     AiRenderRequest,
     AiRenderResult,
 )
+from app.integrations.ai_render.factory import RendererConfigError
 from app.integrations.ai_render.provider_guard import GuardedAiRenderAdapter
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
@@ -354,7 +356,9 @@ def test_render_pipeline_stores_renderer_image_bytes_when_available(
             )
 
         def signed_url(self, path: str, expires_seconds: int) -> str:
-            return f"http://assets.test/{path}"
+            # #2:多图协议(ali_multimodal)经 control_maps 发图 → 签名必须可用,
+            # 否则场景以 input_control_map_failed 失败;单图降级协议走 bytes 不受影响
+            return f"https://assets.test/{path}"
 
     pipeline = RenderPipeline(
         db_session=db_session,
@@ -619,7 +623,9 @@ def test_render_pipeline_generates_wireframe_and_passes_control_image(
             )
 
         def signed_url(self, path: str, expires_seconds: int) -> str:
-            return f"http://assets.test/{path}?expires={expires_seconds}"
+            # #2:多图协议(ali_multimodal)经 control_maps 发图 → 签名必须可用,
+            # 否则场景以 input_control_map_failed 失败;单图降级协议走 bytes 不受影响
+            return f"https://assets.test/{path}?expires={expires_seconds}"
 
     pipeline = RenderPipeline(
         db_session=db_session, renderer=CapturingRenderer(), storage=RecordingStorage(),
@@ -668,7 +674,9 @@ def test_render_pipeline_control_canvas_follows_configured_size(
             )
 
         def signed_url(self, path: str, expires_seconds: int) -> str:
-            return f"http://assets.test/{path}"
+            # #2:多图协议(ali_multimodal)经 control_maps 发图 → 签名必须可用,
+            # 否则场景以 input_control_map_failed 失败;单图降级协议走 bytes 不受影响
+            return f"https://assets.test/{path}"
 
     # A8:控制图尺寸取 job 冻结的 size_contract(§6.3),control_image_size 仅作
     # 无冻结时的运行时回退——该 job 经 service 创建已带冻结,清掉以测回退路径
@@ -991,8 +999,27 @@ def test_worker_does_not_fall_back_to_admin_config_ai_provider(
     monkeypatch.setattr(worker_tasks, "record_worker_job", lambda status: None)
     monkeypatch.setattr(worker_tasks, "log_event", lambda *args, **kwargs: None)
 
-    with pytest.raises(RuntimeError, match="无法重建渲染器"):
-        worker_tasks._run_render_job_pipeline(job_id, Settings())
+    with pytest.raises(RendererConfigError, match="尚未配置默认 AI 模型"):
+        worker_tasks.build_tenant_default_renderer(db_session, "tenant-no-model")
+
+    # 端到端(第五轮审核 P1 起):默认模型缺失不再向外重抛(Celery 无自动重试,
+    # 重抛 = job 悬停非终态),worker 直接收敛——场景 input_snapshot_invalid
+    # (failure_origin=system)+ job FAILED 终态,且不构建任何 renderer。
+    worker_tasks._run_render_job_pipeline(job_id, Settings())  # 不向外抛
+
+    scenes = db_session.scalars(
+        select(db_models.RenderScene).where(
+            db_models.RenderScene.render_job_id == job_id
+        )
+    ).all()
+    assert scenes
+    for scene in scenes:
+        assert scene.status == RenderSceneStatus.FAILED.value
+        assert scene.failure_code == error_codes.INPUT_SNAPSHOT_INVALID
+        assert scene.failure_origin == "system"
+    job = db_session.get(db_models.RenderJob, job_id)
+    assert job is not None
+    assert job.status == RenderJobStatus.FAILED.value
 
 
 @pytest.mark.parametrize("pipeline_fails", [False, True])
@@ -1601,6 +1628,10 @@ def test_pipeline_uses_semantic_renderer_when_configured(db_session: Session) ->
             return StorageObject(
                 path=path, url="x", content_type=content_type, size_bytes=len(data)
             )
+
+        def signed_url(self, path: str, expires_seconds: int) -> str:
+            # #2:多图协议经 control_maps 发图 → 签名必须可用,否则场景显式失败
+            return f"https://assets.test/{path}"
 
     pipeline = RenderPipeline(
         db_session=db_session, renderer=FakeAiRenderAdapter(), storage=CapturingStorage(),

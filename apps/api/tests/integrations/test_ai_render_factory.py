@@ -5,13 +5,13 @@ import httpx
 import pytest
 
 from app.core import secret_crypto
-from app.domains.ai_models.errors import AiModelSecretMissingError
 from app.domains.ai_models.models import AiModelConfig
 from app.integrations.ai_render.ali_multimodal import AliMultimodalRenderAdapter
 from app.integrations.ai_render.base import AiRenderRequest
 from app.integrations.ai_render.factory import (
     ALI_GENERATION_PATH,
     OPENAI_GENERATION_PATH,
+    RendererConfigError,
     build_ai_renderer_from_model,
     resolve_generation_url,
 )
@@ -82,7 +82,7 @@ def test_factory_builds_openai_images_adapter(monkeypatch: pytest.MonkeyPatch) -
 
 
 def test_factory_rejects_missing_secret() -> None:
-    with pytest.raises(AiModelSecretMissingError):
+    with pytest.raises(RendererConfigError):
         build_ai_renderer_from_model(_entity(api_key_ciphertext=""))
 
 
@@ -133,13 +133,13 @@ def test_factory_full_url_renderer_posts_exact_configured_url(
 
 @pytest.mark.parametrize("protocol", ["unknown", "", "OPENAI"])
 def test_factory_rejects_unknown_protocol(protocol: str) -> None:
-    with pytest.raises(ValueError, match="protocol"):
+    with pytest.raises(RendererConfigError, match="protocol"):
         resolve_generation_url(protocol, "base_url", "https://model.example/v1")
 
 
 @pytest.mark.parametrize("endpoint_mode", ["unknown", "", "BASE_URL"])
 def test_factory_rejects_unknown_endpoint_mode(endpoint_mode: str) -> None:
-    with pytest.raises(ValueError, match="endpoint mode"):
+    with pytest.raises(RendererConfigError, match="endpoint mode"):
         resolve_generation_url("openai_images", endpoint_mode, "https://model.example/v1")
 
 

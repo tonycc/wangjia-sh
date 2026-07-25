@@ -195,6 +195,10 @@ def _derive_bundle_hash(
     规范形:schema_version + 三个输入 hash + output_size + 各图 (role, content_hash)
     按 role 排序组成的 JSON(sort_keys + 紧凑分隔符),与控制图产出顺序解耦——
     只要内容集合一致,bundle_hash 一致;任一输入或任一图变化则必变。
+
+    pipeline 降级/裁剪发送子集(如单图协议只发 whitebox)时,用本函数对**实发
+    子集**重算 hash 写 attempt.input_hash——留痕口径 = 供应商实际收到的控制输入,
+    而非完整构建产物。
     """
     canonical = {
         "schema_version": CONTROL_BUNDLE_SCHEMA_VERSION,

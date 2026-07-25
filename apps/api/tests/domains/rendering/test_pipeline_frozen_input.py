@@ -25,6 +25,7 @@
 
 import hashlib
 import struct
+from dataclasses import replace
 
 import pytest
 from sqlalchemy import create_engine, func, select
@@ -34,7 +35,14 @@ from app.core.storage import StorageObject
 from app.db import models as db_models
 from app.db.base import Base
 from app.domains.rendering import error_codes
-from app.domains.rendering.control_bundle import ROLE_SEMANTIC, ROLE_WHITEBOX
+from app.domains.rendering.control_bundle import (
+    DELIVERY_ARCHIVE_ONLY,
+    DELIVERY_MODEL_INPUT,
+    DELIVERY_QUALITY_ONLY,
+    ROLE_SEMANTIC,
+    ROLE_WHITEBOX,
+    ControlMapAsset,
+)
 from app.domains.rendering.control_maps import (
     Point2D,
     RoomGeometry,
@@ -419,11 +427,18 @@ def test_pipeline_sends_control_bundle_with_real_roles_and_trace_fields(
 def test_pipeline_control_size_comes_from_frozen_size_contract(
     db_session: Session,
 ) -> None:
-    """控制图尺寸取 job 冻结的 size_contract(A7),而非运行时 control_image_size。"""
+    """控制图尺寸取 job 冻结的 size_contract(A7),而非运行时 control_image_size。
+
+    A-fix4 起 pipeline 对快照 version fail-closed:只有 version=render-config-v1
+    的冻结才被消费——测试快照须与建单侧 build_renderer_config_snapshot 同形。
+    """
     frozen_contract = build_size_contract("1536x1024", long_edge=960)
     job, _scene = _job_with_scene(
         db_session,
-        renderer_config_snapshot={"size_contract": frozen_contract.to_dict()},
+        renderer_config_snapshot={
+            "version": "render-config-v1",
+            "size_contract": frozen_contract.to_dict(),
+        },
     )
     storage = _MemStorage()
     pipeline = RenderPipeline(
@@ -565,6 +580,112 @@ def test_preflight_passes_ali_multimodal_bundle(db_session: Session) -> None:
 def test_preflight_rejects_out_of_bounds_camera(db_session: Session) -> None:
     camera_params = {
         "v": 1, "eye": [2.0e8, 0.0], "target": [0.0, 0.0],  # |x| > MAX_COORD_MM
+    }
+    job, scene_id = _job_with_scene(db_session, camera_params=camera_params)
+    renderer = _RecordingRenderer()
+    pipeline = RenderPipeline(
+        db_session=db_session, renderer=renderer, storage=_MemStorage(),
+        model_snapshot=_model_snapshot("ali_multimodal"),
+    )
+    pipeline._prepare_spatial_model = lambda current_job: _model()  # type: ignore[method-assign]
+    pipeline.run(job.id)
+
+    scene = db_session.get(db_models.RenderScene, scene_id)
+    assert renderer.requests == []
+    assert scene.status == RenderSceneStatus.FAILED.value
+    assert scene.failure_code == error_codes.INPUT_CAMERA_INVALID
+    assert scene.failure_origin == "system"
+
+
+def test_preflight_rejects_camera_outside_target_room(db_session: Session) -> None:
+    """数值有限但未越 MAX_COORD_MM、而 eye 在目标房间外的用户机位 →
+    input_camera_invalid 硬失败(§6.2「相机位于合法区域」),不再由
+    camera_for_room 静默替换成启发式机位(用户冻结的视角不得被改道)。"""
+    camera_params = {
+        "v": 1, "eye": [-500.0, -500.0], "target": [2000.0, 2000.0],
+    }
+    job, scene_id = _job_with_scene(db_session, camera_params=camera_params)
+    renderer = _RecordingRenderer()
+    pipeline = RenderPipeline(
+        db_session=db_session, renderer=renderer, storage=_MemStorage(),
+        model_snapshot=_model_snapshot("ali_multimodal"),
+    )
+    pipeline._prepare_spatial_model = lambda current_job: _model()  # type: ignore[method-assign]
+    pipeline.run(job.id)
+
+    scene = db_session.get(db_models.RenderScene, scene_id)
+    assert renderer.requests == []
+    assert scene.status == RenderSceneStatus.FAILED.value
+    assert scene.failure_code == error_codes.INPUT_CAMERA_INVALID
+    assert scene.failure_origin == "system"
+
+
+def test_pipeline_sends_only_model_input_maps_to_provider(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """quality_only/archive_only 控制图上传留档但不进供应商请求(阶段 C 前置钉住)。
+
+    构造含 quality_only(instance)/archive_only(depth) 图的 bundle:三张图全部
+    上传留档,但 AiRenderRequest.control_maps 只含 DELIVERY_MODEL_INPUT 的
+    whitebox+semantic——留档图误发供应商会让阶段 C 的质检图被当成模型输入。
+    """
+    from app.domains.rendering import pipeline as pipeline_mod
+
+    job, scene_id = _job_with_scene(db_session)
+    storage = _MemStorage()
+    renderer = _RecordingRenderer()
+
+    real_build_bundle = pipeline_mod.build_control_bundle
+
+    def build_with_extra_deliveries(spatial_model, room_type, size_contract, **kwargs):
+        bundle = real_build_bundle(spatial_model, room_type, size_contract, **kwargs)
+        width, height = size_contract.provider_input
+        extras = (
+            ControlMapAsset(
+                role="instance", delivery=DELIVERY_QUALITY_ONLY,
+                png_bytes=b"instance-png", width=width, height=height,
+                content_hash="hash-instance",
+            ),
+            ControlMapAsset(
+                role="depth", delivery=DELIVERY_ARCHIVE_ONLY,
+                png_bytes=b"depth-png", width=width, height=height,
+                content_hash="hash-depth",
+            ),
+        )
+        return replace(bundle, control_maps=bundle.control_maps + extras)
+
+    monkeypatch.setattr(pipeline_mod, "build_control_bundle", build_with_extra_deliveries)
+
+    pipeline = RenderPipeline(
+        db_session=db_session, renderer=renderer, storage=storage,
+        model_snapshot=_model_snapshot("ali_multimodal"),
+    )
+    _use_square_model(pipeline)
+    pipeline.run(job.id)
+
+    scene = db_session.get(db_models.RenderScene, scene_id)
+    assert scene.status == RenderSceneStatus.SUCCEEDED.value
+    assert len(renderer.requests) == 1
+    request = renderer.requests[0]
+    # 供应商只收到 model_input 图;quality_only/archive_only 不进发包
+    assert [(c.role, c.delivery) for c in request.control_maps] == [
+        (ROLE_WHITEBOX, DELIVERY_MODEL_INPUT),
+        (ROLE_SEMANTIC, DELIVERY_MODEL_INPUT),
+    ]
+    # 留档上传不受影响:四张图全部落对象存储
+    control_puts = [put for put in storage.puts if "/control-maps/" in put[0]]
+    assert len(control_puts) == 4
+    uploaded_roles = {put[0].rsplit("-", 1)[-1].removesuffix(".png") for put in control_puts}
+    assert uploaded_roles == {ROLE_WHITEBOX, ROLE_SEMANTIC, "instance", "depth"}
+
+
+def test_fallback_path_rejects_degenerate_camera_separation(
+    db_session: Session,
+) -> None:
+    """无 SceneSpec 快照的回退路径:eye/target 间距 < 300mm → input_camera_invalid
+    硬失败(与建单校验/preflight 同阈值),不再由 camera_for_room 静默改道。"""
+    camera_params = {
+        "v": 1, "eye": [2000.0, 2000.0], "target": [2100.0, 2100.0],  # 间距约 141mm
     }
     job, scene_id = _job_with_scene(db_session, camera_params=camera_params)
     renderer = _RecordingRenderer()

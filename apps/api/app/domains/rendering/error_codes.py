@@ -34,6 +34,9 @@ INPUT_STRUCTURE_ROOM_INVALID = "input_structure_room_invalid"  # 目标房间几
 INPUT_CONTROL_MAP_FAILED = "input_control_map_failed"  # 控制图构建失败
 INPUT_CAMERA_INVALID = "input_camera_invalid"  # 机位坐标非有限或越出合理范围
 INPUT_CONTROL_SIZE_MISMATCH = "input_control_size_mismatch"  # 控制图尺寸/宽高比与尺寸契约不符
+# 冻结输入快照损坏:scene/job 已绑定快照但取不到/校验失败/字段残缺——
+# §4 原则 #10「配置变更只影响新任务」:硬失败,绝不回退运行时重解(§6.1)
+INPUT_SNAPSHOT_INVALID = "input_snapshot_invalid"
 
 # capability_*:模型与控制信号不兼容
 CAPABILITY_PROTOCOL_UNKNOWN = "capability_protocol_unknown"  # 协议不在能力矩阵内

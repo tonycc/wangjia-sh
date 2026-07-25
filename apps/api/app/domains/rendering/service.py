@@ -16,6 +16,7 @@ from app.domains.floorplans.schemas import FloorPlanSnapshot, StructureSnapshot
 from app.domains.floorplans.service import FloorPlanService
 from app.domains.outbox.service import OutboxService
 from app.domains.quotas.service import QuotaExceededError, QuotaService
+from app.domains.rendering.attempt_fencing import interrupt_running_attempts
 from app.domains.rendering.config_freeze import build_renderer_config_snapshot
 from app.domains.rendering.control_maps import SpatialModelBuilder
 from app.domains.rendering.schemas import (
@@ -439,14 +440,8 @@ class RenderJobService:
             scene.lease_expires_at = None
             # 崩溃执行者留下的 RUNNING attempt 收敛为 INTERRUPTED(OPT1-13):
             # 旧执行者返回时终态条件更新 WHERE status='RUNNING' 会 no-op。
-            self.db_session.execute(
-                update(db_models.RenderAttempt)
-                .where(
-                    db_models.RenderAttempt.render_scene_id == scene.id,
-                    db_models.RenderAttempt.status == "RUNNING",
-                )
-                .values(status="INTERRUPTED", finished_at=now)
-            )
+            # 与 worker 抢占收敛共用同一实现(attempt_fencing),语义不漂移。
+            interrupt_running_attempts(self.db_session, scene.id, now=now)
             job = scene.render_job
             if RenderJobStatus(job.status) in ACTIVE_RENDER_JOB_STATUSES:
                 job.updated_at = now

@@ -7,6 +7,9 @@
   input_structure_room_missing;目标房间几何无效 → input_structure_room_invalid;
 - check_camera:非有限(NaN/inf)或越出 MAX_COORD_MM → input_camera_invalid;
   合相机位(含边界值)通过;camera_xy=None(未选定机位,由渲染器推导)不拦;
+  room 非 None 时 eye/target 任一落在房间多边形外 → input_camera_invalid
+  (与 camera_for_room 机位合法性同口径,§6.2「相机位于合法区域」),
+  room 为 None(无房间上下文)时只校验有限性与坐标界;
 - check_control_bundle:model_input 图尺寸 != provider_input →
   input_control_size_mismatch(provider_input 已与 requested_output 同宽高比,
   像素相等即蕴含宽高比一致);未知协议 → capability_protocol_unknown;role
@@ -239,8 +242,70 @@ class TestCheckCamera:
     def test_camera_at_bound_passes(self) -> None:
         # 边界值(恰好 MAX_COORD_MM)不拦:界是"荒谬坐标"阈值,本身仍合法
         camera: CameraXY = ((MAX_COORD_MM, 0.0), (-MAX_COORD_MM, 0.0))
-        result = check_camera(camera, _room())
+        result = check_camera(camera, None)
         assert result.ok is True
+
+    def test_camera_inside_room_passes(self) -> None:
+        # eye/target 均在房间多边形内(含边界)→ 放行
+        room = _room()  # (0,0)-(4200,3600) 矩形
+        camera: CameraXY = ((400.0, 400.0), (4100.0, 3500.0))
+        result = check_camera(camera, room)
+        assert result.ok is True
+
+    def test_camera_on_room_boundary_passes(self) -> None:
+        # 边界上的点按"在内"处理(与 room_openings.point_in_polygon 同口径)
+        room = _room()
+        camera: CameraXY = ((0.0, 100.0), (4200.0, 100.0))
+        result = check_camera(camera, room)
+        assert result.ok is True
+
+    def test_eye_outside_room_rejected(self) -> None:
+        # 数值有限且未越 MAX_COORD_MM,但 eye 在目标房间外 → 硬失败,
+        # 不让 camera_for_room 静默替换成启发式机位(§6.2「相机位于合法区域」)
+        room = _room()
+        camera: CameraXY = ((-500.0, -500.0), (2000.0, 1800.0))
+        result = check_camera(camera, room)
+        assert result.ok is False
+        assert result.failure_code == error_codes.INPUT_CAMERA_INVALID
+        assert result.failure_reason and "房间外" in result.failure_reason
+
+    def test_target_outside_room_rejected(self) -> None:
+        room = _room()
+        camera: CameraXY = ((600.0, 600.0), (5000.0, 1800.0))
+        result = check_camera(camera, room)
+        assert result.ok is False
+        assert result.failure_code == error_codes.INPUT_CAMERA_INVALID
+        assert result.failure_reason and "target" in result.failure_reason
+
+    def test_none_room_skips_polygon_check(self) -> None:
+        # room=None(无目标房间上下文):只校验有限性与坐标界,不做房间区域判定
+        camera: CameraXY = ((-500.0, -500.0), (2000.0, 1800.0))
+        result = check_camera(camera, None)
+        assert result.ok is True
+
+    def test_degenerate_separation_rejected(self) -> None:
+        # eye/target 间距 < 300mm(forward 退化)→ input_camera_invalid,
+        # 与建单校验/perspective._MIN_OVERRIDE_SEPARATION_MM 同源同阈值
+        room = _room()  # (0,0)-(4200,3600) 矩形,两点均在房内
+        camera: CameraXY = ((600.0, 600.0), (700.0, 700.0))  # 间距约 141mm
+        result = check_camera(camera, room)
+        assert result.ok is False
+        assert result.failure_code == error_codes.INPUT_CAMERA_INVALID
+        assert result.failure_reason and "间距" in result.failure_reason
+
+    def test_separation_exactly_at_threshold_passes(self) -> None:
+        # 恰好 300mm 不拦(阈值语义 >=,与 perspective 的 < 判退同源)
+        room = _room()
+        camera: CameraXY = ((600.0, 600.0), (900.0, 600.0))  # 间距恰 300mm
+        result = check_camera(camera, room)
+        assert result.ok is True
+
+    def test_degenerate_separation_rejected_without_room(self) -> None:
+        # room=None 也拦退化间距(数值规则,不依赖房间几何)
+        camera: CameraXY = ((600.0, 600.0), (600.0, 600.0))
+        result = check_camera(camera, None)
+        assert result.ok is False
+        assert result.failure_code == error_codes.INPUT_CAMERA_INVALID
 
 
 class TestCheckControlBundleSize:
@@ -418,6 +483,21 @@ class TestRunPreflight:
             "room-living",
             "living_room",
             bad_camera,
+            _default_bundle(),
+            _size_contract(),
+            "no_such_protocol",
+        )
+        assert result.ok is False
+        assert result.failure_code == error_codes.INPUT_CAMERA_INVALID
+
+    def test_camera_outside_room_short_circuits_before_bundle(self) -> None:
+        # 数值有限但 eye 在目标房间外:结构通过后报相机错误,不走到控制包
+        outside_camera: CameraXY = ((-500.0, -500.0), (2000.0, 1800.0))
+        result = run_preflight(
+            _spatial_model(),
+            "room-living",
+            "living_room",
+            outside_camera,
             _default_bundle(),
             _size_contract(),
             "no_such_protocol",

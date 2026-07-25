@@ -12,6 +12,7 @@ from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db import models as db_models
 from app.db.base import Base
 from app.domains.rendering.schemas import CreateRenderJobRequest, RoomCameraOverride
+from app.domains.scenes.freezing import SceneSpecFreezeError
 from app.domains.scenes.schemas import ValueSource
 from app.domains.scenes.service import SceneSpecSnapshotService
 from app.domains.styles.seed import seed_default_style_templates
@@ -160,7 +161,7 @@ def test_create_job_with_camera_marks_user_override_source(
         structure_snapshot_source(orm_job.structure_snapshot)
     )
     room = next(r for r in model.rooms if r.id == "843")
-    # 取多边形内两点作为合法机位（与 Builder 校验一致）
+    # 取多边形内两点作为合法机位（与统一机位校验同口径）
     xs = [p.x for p in room.polygon]
     ys = [p.y for p in room.polygon]
     cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
@@ -196,6 +197,122 @@ def test_create_job_with_camera_marks_user_override_source(
     assert spec.presentation.camera.source == ValueSource.USER_OVERRIDE
     assert spec.presentation.camera.plan_eye.x == pytest.approx(eye[0], abs=0.5)
     assert spec.presentation.camera.plan_eye.y == pytest.approx(eye[1], abs=0.5)
+
+
+def _room_center_camera(
+    db_session: Session, job_id: str
+) -> tuple[tuple[float, float], tuple[float, float]]:
+    """mock 户型 843 房间的合法机位基线（多边形内、间距 > 300mm）。"""
+    from app.domains.rendering.control_maps import SpatialModelBuilder
+    from app.domains.rendering.structure_validation import structure_snapshot_source
+
+    orm_job = db_session.get(db_models.RenderJob, job_id)
+    assert orm_job is not None and orm_job.structure_snapshot is not None
+    model = SpatialModelBuilder().build(
+        structure_snapshot_source(orm_job.structure_snapshot)
+    )
+    room = next(r for r in model.rooms if r.id == "843")
+    xs = [p.x for p in room.polygon]
+    ys = [p.y for p in room.polygon]
+    cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+    # 多边形中心 ±300mm：对间距约 848mm > 300mm，是合法用户机位
+    return (cx - 300.0, cy - 300.0), (cx + 300.0, cy + 300.0)
+
+
+def _camera_request(
+    eye: tuple[float, float], target: tuple[float, float]
+) -> CreateRenderJobRequest:
+    return CreateRenderJobRequest(
+        plan_id="kjl-sz-sunshine-a2",
+        style_template_id="style-modern-minimal",
+        structure_room_ids=["843"],
+        room_cameras=[
+            RoomCameraOverride(
+                room_id="843",
+                eye_x_mm=eye[0],
+                eye_y_mm=eye[1],
+                target_x_mm=target[0],
+                target_y_mm=target[1],
+            )
+        ],
+    )
+
+
+def test_create_job_rejects_camera_outside_room_with_client_error(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    """用户机位越出目标房间 → 建单客户端错误(→422)，不建 job、不冻结默认机位。
+
+    设计「用户机位不得静默改道」：非法机位不得在 Builder 里被静默替换成系统
+    默认机位后再冻结——worker 看到的必须不是用户没确认的视角。
+    """
+    service, _queue = build_service(db_session)
+    probe = service.create_render_job(
+        user.id, create_request(), tenant_id=DEFAULT_TENANT_ID,
+    )
+    eye, target = _room_center_camera(db_session, probe.id)
+    outside_eye = (eye[0] - 1.0e5, eye[1] - 1.0e5)  # 有限但远在房间多边形外
+
+    with pytest.raises(SceneSpecFreezeError) as exc:
+        service.create_render_job(
+            user.id,
+            _camera_request(outside_eye, target),
+            tenant_id=DEFAULT_TENANT_ID,
+        )
+    assert exc.value.code == "input_camera_invalid"
+    assert exc.value.is_client_error
+
+    # 事务整单回滚：不建 job/scene/快照、不扣配额
+    assert db_session.scalar(
+        select(func.count()).select_from(db_models.RenderJob)
+    ) == 1  # 只剩 probe
+    assert db_session.scalar(
+        select(func.count()).select_from(db_models.DailyQuotaLedger)
+    ) == 1
+
+
+def test_create_job_rejects_degenerate_camera_separation(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    """eye/target 间距 < 300mm（forward 退化）→ 建单客户端错误，不静默回退默认机位。"""
+    service, _queue = build_service(db_session)
+    probe = service.create_render_job(
+        user.id, create_request(), tenant_id=DEFAULT_TENANT_ID,
+    )
+    eye, target = _room_center_camera(db_session, probe.id)
+    near_target = (eye[0] + 100.0, eye[1] + 100.0)  # 同房间、间距约 141mm < 300mm
+
+    with pytest.raises(SceneSpecFreezeError) as exc:
+        service.create_render_job(
+            user.id,
+            _camera_request(eye, near_target),
+            tenant_id=DEFAULT_TENANT_ID,
+        )
+    assert exc.value.code == "input_camera_invalid"
+    assert exc.value.is_client_error
+
+
+def test_create_job_rejects_non_finite_camera(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    """非有限坐标(NaN/inf 经 JSON 进入)→ 建单客户端错误。"""
+    service, _queue = build_service(db_session)
+    probe = service.create_render_job(
+        user.id, create_request(), tenant_id=DEFAULT_TENANT_ID,
+    )
+    eye, target = _room_center_camera(db_session, probe.id)
+
+    with pytest.raises(SceneSpecFreezeError) as exc:
+        service.create_render_job(
+            user.id,
+            _camera_request((float("nan"), eye[1]), target),
+            tenant_id=DEFAULT_TENANT_ID,
+        )
+    assert exc.value.code == "input_camera_invalid"
+    assert exc.value.is_client_error
 
 
 def test_style_change_after_create_does_not_mutate_snapshot(

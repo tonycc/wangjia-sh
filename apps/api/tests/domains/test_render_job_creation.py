@@ -288,6 +288,8 @@ def test_create_render_job_persists_room_camera_params(
     user: db_models.User,
 ) -> None:
     # 所见即所得机位:选定房间的机位写入 scene.camera_params,供 pipeline 控制图使用
+    # 机位必须在目标房间内(建单冻结前统一校验,非法 → 422;room 843 bbox
+    # x∈[-18357,-11055], y∈[-2181,2843])
     service, _ = build_service(db_session)
 
     job = service.create_render_job(
@@ -299,10 +301,10 @@ def test_create_render_job_persists_room_camera_params(
             room_cameras=[
                 {
                     "room_id": "843",
-                    "eye_x_mm": 1000.0,
-                    "eye_y_mm": 500.0,
-                    "target_x_mm": 3000.0,
-                    "target_y_mm": 2500.0,
+                    "eye_x_mm": -17000.0,
+                    "eye_y_mm": -1000.0,
+                    "target_x_mm": -12000.0,
+                    "target_y_mm": 2000.0,
                 }
             ],
         ),
@@ -314,8 +316,8 @@ def test_create_render_job_persists_room_camera_params(
     ).one()
     assert scene.camera_params == {
         "v": 1,
-        "eye": [1000.0, 500.0],
-        "target": [3000.0, 2500.0],
+        "eye": [-17000.0, -1000.0],
+        "target": [-12000.0, 2000.0],
     }
 
 

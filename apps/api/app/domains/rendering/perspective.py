@@ -28,6 +28,39 @@ CameraXY = tuple[tuple[float, float], tuple[float, float]]
 _MIN_OVERRIDE_SEPARATION_MM = 300.0  # eye/target 过近则 forward 退化
 
 
+def validate_user_camera_xy(
+    camera_xy: CameraXY, room_polygon: list[Point2D] | None
+) -> str | None:
+    """统一的「用户机位合法性」校验：非法原因字符串；合法 → None。
+
+    唯一事实源，四处共用，避免多套口径漂移：
+    - 建单冻结闸(scenes/freezing):非法 → 422,绝不把非法机位静默换成默认再冻结;
+    - SceneSpec Builder:内部一致性防御;
+    - preflight.check_camera:worker 路径与建单同码同阈值;
+    - perspective._camera_from_override:渲染器内部回退判定。
+
+    规则(与 §6.2「相机位于合法区域」同口径):
+    1. eye/target 四点坐标有限(NaN/inf 拒绝);
+    2. room_polygon 非 None 时 eye 与 target 均须在房间多边形内(含边界,射线法);
+    3. eye→target 间距 ≥ _MIN_OVERRIDE_SEPARATION_MM(过近 forward 退化)。
+    """
+    (eye_x, eye_y), (target_x, target_y) = camera_xy
+    for label, x, y in (("eye", eye_x, eye_y), ("target", target_x, target_y)):
+        if not (math.isfinite(x) and math.isfinite(y)):
+            return f"机位坐标非有限: {label}=({x!r}, {y!r})"
+    if room_polygon is not None:
+        for label, x, y in (("eye", eye_x, eye_y), ("target", target_x, target_y)):
+            if not point_in_polygon(Point2D(x, y), room_polygon):
+                return f"机位在目标房间外: {label}=({x!r}, {y!r})"
+    d = math.dist((eye_x, eye_y), (target_x, target_y))
+    if d < _MIN_OVERRIDE_SEPARATION_MM:
+        return (
+            f"机位 eye/target 间距 {d:.1f}mm < {_MIN_OVERRIDE_SEPARATION_MM:g}mm"
+            "(forward 退化)"
+        )
+    return None
+
+
 def parse_camera_params(params: object) -> CameraXY | None:
     """camera_params JSON → ((eye),(target));缺省/格式非法 → None。
 
@@ -272,16 +305,11 @@ def _camera_from_override(
     polygon: list[Point2D], override_xy: CameraXY,
     width: int, height: int, eye_height: float, fov_deg: float,
 ) -> Camera | None:
-    """用户机位合法(eye/target 均在房内且不重合)→ Camera;否则 None 由调用方回退启发式。"""
+    """用户机位合法(eye/target 均在房内且间距足够)→ Camera;否则 None 由调用方回退启发式。"""
     (eye_x, eye_y), (target_x, target_y) = override_xy
-    if not (
-        point_in_polygon(Point2D(eye_x, eye_y), polygon)
-        and point_in_polygon(Point2D(target_x, target_y), polygon)
-    ):
+    if validate_user_camera_xy(override_xy, polygon) is not None:
         return None
     d = math.dist((eye_x, eye_y), (target_x, target_y))
-    if d < _MIN_OVERRIDE_SEPARATION_MM:
-        return None
     return Camera(
         eye=(eye_x / 1000, eye_height, eye_y / 1000),
         target=(target_x / 1000, eye_height * 0.8, target_y / 1000),

@@ -11,7 +11,12 @@
 - 结构:``structure_validation.validate_spatial_model``(构建后语义校验,内部
   逐房间走 ``validate_room``;旧码 structure_* 在此直接以新分组码
   input_structure_* 产出);
-- 相机:与 ``structure_validation.MAX_COORD_MM`` 同语义的有限性 + 坐标界校验;
+- 相机:与 ``structure_validation.MAX_COORD_MM`` 同语义的有限性 + 坐标界校验,
+  几何合法性(房间内/最小间距)统一走
+  ``perspective.validate_user_camera_xy``——与建单冻结闸、SceneSpec Builder、
+  camera_for_room 同一事实源(目标房间非空时加做「相机位于合法区域」,
+  eye/target 须在房间多边形内,复用 ``room_openings.point_in_polygon``
+  射线法,与 camera_for_room 同口径);
 - 控制包:``ControlBundle`` 各 model_input 图与 ``SizeContract`` 的一致性;
 - 能力:``ai_render.capabilities.get_capabilities`` 协议能力矩阵。
 
@@ -26,7 +31,7 @@ from dataclasses import dataclass
 from app.domains.rendering import error_codes
 from app.domains.rendering.control_bundle import DELIVERY_MODEL_INPUT, ControlBundle
 from app.domains.rendering.control_maps import RoomGeometry, SpatialModel
-from app.domains.rendering.perspective import CameraXY
+from app.domains.rendering.perspective import CameraXY, validate_user_camera_xy
 from app.domains.rendering.size_contract import SizeContract
 from app.domains.rendering.structure_validation import (
     MAX_COORD_MM,
@@ -79,14 +84,17 @@ def check_structure(
 
 
 def check_camera(camera_xy: CameraXY | None, room: RoomGeometry | None) -> PreflightResult:
-    """机位校验:eye/target 四点有限且不越出 MAX_COORD_MM 荒谬坐标界。
+    """机位校验:eye/target 四点有限、不越出 MAX_COORD_MM 荒谬坐标界、落在
+    目标房间合法区域内,且 eye/target 间距不退化(≥300mm)。
 
-    camera_xy 为 None(未选定机位,或调用方已按渲染画布推导的确定性相机——
-    几何合法性由 camera_for_room 统一校验并回退)时不拦。room 参数为后续
-    "机位须在房内"等几何校验预留,首版不做(与 parse_camera_params 的职责
-    切分一致:几何合法性由 camera_for_room 统一校验并回退)。
+    camera_xy 为 None(未选定机位,由渲染器按渲染画布推导确定性相机)时不拦。
+    几何规则(有限/房间内/最小间距)统一走 ``perspective.validate_user_camera_xy``
+    ——与建单冻结闸、SceneSpec Builder、camera_for_room 的回退判定同一事实源,
+    worker 路径与建单路径同码同阈值。room 非 None 时房间外机位 →
+    input_camera_invalid 硬失败,不让它在下游被 camera_for_room 静默替换成
+    启发式机位(用户冻结的视角被改道而留痕声称照发)。room 为 None(无目标房间
+    上下文)时只校验有限性/坐标界/间距。
     """
-    del room  # 首版不做机位-房间几何关系校验
     if camera_xy is None:
         return PreflightResult(ok=True)
     for label, point in (("eye", camera_xy[0]), ("target", camera_xy[1])):
@@ -101,6 +109,14 @@ def check_camera(camera_xy: CameraXY | None, room: RoomGeometry | None) -> Prefl
                 error_codes.INPUT_CAMERA_INVALID,
                 f"机位坐标越界(|坐标| > {MAX_COORD_MM:g} mm): {label}=({x!r}, {y!r})",
             )
+    # 统一机位几何校验(有限性已含,此处重查无害):房间内 + 最小间距
+    invalid_reason = validate_user_camera_xy(
+        camera_xy, room.polygon if room is not None else None
+    )
+    if invalid_reason is not None:
+        if room is not None:
+            invalid_reason = f"{invalid_reason} room_id={room.id!r}"
+        return _fail(error_codes.INPUT_CAMERA_INVALID, invalid_reason)
     return PreflightResult(ok=True)
 
 
@@ -170,7 +186,8 @@ def run_preflight(
     """按 结构 → 相机 → 控制包 顺序执行全部校验,首个失败即返回(短路)。
 
     顺序即归因优先级:结构是相机与控制图的上游(两者都由房间几何推导),
-    结构有错时后两者的报错没有排障价值。
+    结构有错时后两者的报错没有排障价值。相机校验在此收到目标房间几何,
+    房间内机位判定与 camera_for_room 同口径(§6.2「相机位于合法区域」)。
     """
     result = check_structure(model, room_id, room_type)
     if not result.ok:
