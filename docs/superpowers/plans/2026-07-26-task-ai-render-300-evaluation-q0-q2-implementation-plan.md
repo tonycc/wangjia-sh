@@ -4,7 +4,7 @@
 > 实施方案：[阶段 B：AI 渲染质量评测与结构语义裁决设计](../specs/2026-07-26-ai-render-stage-b-quality-evaluation-design.md)
 > 上位设计：[AI 唯一生产渲染链优化设计](../specs/2026-07-24-ai-only-production-rendering-design.md)
 > 前置：[AI-RENDER-200](2026-07-24-task-ai-render-200-contract-input-correctness-implementation-plan.md) 已完成
-> 状态：未开始（下一项）
+> 状态：进行中（B1.1 已完成，下一项 B1.2）
 > 执行约束：本任务完成前不得开始 AI-RENDER-400；每个 Task 完成并验证后立即更新本计划状态。
 
 ## 一、任务目标
@@ -130,15 +130,15 @@
 
 ### Task B1.1：冻结报告与标注契约
 
-- [ ] 编写 `QualityReportV1`、`QualityIssueV1`、`QualityMetricV1` schema 测试。
-- [ ] 逐字段定义 canonical 文档包含项和排除项，禁止 `report_hash` 自引用。
-- [ ] 定义 UTF-8、递归键排序、issue 稳定排序、浮点量化和 SHA-256 规则。
-- [ ] 验证不同数据库 id、时间、attempt id 或运行审计字段不改变 hash，质量事实变化必改变 hash。
-- [ ] 验证不同 asset 可以具有相同 report hash，但不会被唯一键跨资产合并。
-- [ ] 定义 `PASS | FAIL | UNKNOWN`、severity 和 bbox/evidence 结构。
-- [ ] 定义评测 manifest、双评分员标签和仲裁 schema。
-- [ ] 增加 schema fixture 和向后不兼容变更测试。
-- [ ] 运行对应测试并更新本 Task 状态。
+- [x] 编写 `QualityReportV1`、`QualityIssueV1`、`QualityMetricV1` schema 测试。
+- [x] 逐字段定义 canonical 文档包含项和排除项，禁止 `report_hash` 自引用。
+- [x] 定义 UTF-8、递归键排序、issue 稳定排序、浮点量化和 SHA-256 规则。
+- [x] 验证不同数据库 id、时间、attempt id 或运行审计字段不改变 hash，质量事实变化必改变 hash。
+- [x] 验证不同 asset 可以具有相同 report hash，但不会被唯一键跨资产合并。
+- [x] 定义 `PASS | FAIL | UNKNOWN`、severity 和 bbox/evidence 结构。
+- [x] 定义评测 manifest、双评分员标签和仲裁 schema。
+- [x] 增加 schema fixture 和向后不兼容变更测试。
+- [x] 运行对应测试并更新本 Task 状态。
 
 ### Task B1.2：质量报告持久化
 
