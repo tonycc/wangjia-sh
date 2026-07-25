@@ -48,6 +48,8 @@ class RecordingStorage:
 
 
 class SuccessRenderer:
+    protocol = "ali_multimodal"  # A8 preflight:放行 whitebox+semantic 双图 bundle
+
     def __init__(self, usage: dict | None = None, seed: int | None = None) -> None:
         self.usage = usage
         self.seed = seed
@@ -66,6 +68,8 @@ class SuccessRenderer:
 
 
 class FailingRenderer:
+    protocol = "ali_multimodal"
+
     def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
         raise AiRenderError("provider unavailable")
 

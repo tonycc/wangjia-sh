@@ -81,10 +81,10 @@ def check_structure(
 def check_camera(camera_xy: CameraXY | None, room: RoomGeometry | None) -> PreflightResult:
     """机位校验:eye/target 四点有限且不越出 MAX_COORD_MM 荒谬坐标界。
 
-    camera_xy 为 None(未选定机位)时不拦——渲染器会走同一房间推导的确定性
-    相机(见 control_bundle 同源性说明)。room 参数为后续"机位须在房内"等几
-    何校验预留,首版不做(与 parse_camera_params 的职责切分一致:几何合法性
-    由 camera_for_room 统一校验并回退)。
+    camera_xy 为 None(未选定机位,或调用方已按渲染画布推导的确定性相机——
+    几何合法性由 camera_for_room 统一校验并回退)时不拦。room 参数为后续
+    "机位须在房内"等几何校验预留,首版不做(与 parse_camera_params 的职责
+    切分一致:几何合法性由 camera_for_room 统一校验并回退)。
     """
     del room  # 首版不做机位-房间几何关系校验
     if camera_xy is None:

@@ -11,6 +11,15 @@ class AiRenderControlMap(BaseModel):
     size_bytes: int
     # 控制图角色声明:whitebox | semantic | instance | depth | style_ref | lineart(旧)。
     role: str = "lineart"
+    # §7.1 完整字段(阶段 A / Task A8):对象存储路径(留档/对账)、图强度(供应商权重
+    # 语义,协议适配器各自映射)、投递方式(与 control_bundle DELIVERY_* 词表一致)。
+    object_path: str | None = None
+    strength: float | None = None
+    delivery: str = "model_input"
+    # 便捷别名:内容上传后经 storage.signed_url 得到的公网 URL 即 url 字段本身。
+    @property
+    def signed_url(self) -> str:
+        return self.url
 
 
 class AiRenderRequest(BaseModel):
@@ -49,6 +58,10 @@ class AiRenderResult(BaseModel):
 
 class AiRenderError(Exception):
     pass
+
+
+class AiRenderTimeoutError(AiRenderError):
+    """供应商轮询/等待超时(映射 error_codes.PROVIDER_TIMEOUT,见 A1 分组表)。"""
 
 
 class AiRenderTransientError(AiRenderError):
