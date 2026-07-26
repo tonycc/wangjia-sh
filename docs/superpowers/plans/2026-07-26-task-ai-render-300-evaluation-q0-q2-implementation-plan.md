@@ -298,7 +298,7 @@ npm --workspace packages/api-client run typecheck
 - [x] 样本不足明确输出 `INSUFFICIENT_SAMPLE`。
 - [x] 新规则只 shadow，不改变 selected、状态、配额和通知。
 - [x] provenance 可从资产追溯到报告和冻结输入。
-- [x] 全量 pytest、ruff、migration 和 smoke 全绿。（2026-07-26：1749 passed / ruff clean / alembic upgrade head exit 0 / smoke 11 attempts 全 SUCCEEDED）
+- [x] 全量 pytest、ruff、migration 和 smoke 全绿。（2026-07-26：1781 passed / ruff clean / alembic upgrade head exit 0 / smoke 11 attempts 全 SUCCEEDED）
 - [x] B1 报告明确声明“仅内部测试，不构成生产准入”。
 
 ## 八、上下游影响
