@@ -13,6 +13,7 @@
 - [AI 模型配置中心设计](2026-06-30-ai-model-registry-design.md) — AI 模型注册中心、租户默认模型与渲染协议工厂的权威设计说明
 - [轻量应用服务器规范化生产部署设计](2026-07-02-lighthouse-production-deployment-design.md) — 单机生产加固、不可变镜像发布、显式迁移、异机备份与托管服务演进边界
 - [AI 唯一生产渲染链优化设计](2026-07-24-ai-only-production-rendering-design.md) — **已确认的当前渲染目标态权威规格**：带家具布局 → 同源白模/Semantic/实例图 → 多图 AI 主渲染 → 结构质量闸与局部修复；已删除 PBR/Blender/shadow，Liblib、旧 Refiner 与单图协议在供应商 Spike GO 后退出
+- [阶段 B AI 渲染质量评测与结构语义裁决设计](2026-07-26-ai-render-stage-b-quality-evaluation-design.md) — **已确认（2026-07-26）**；细化固定评测集、Q0-Q2 版本化报告、Q3 结构语义、`quality_vlm` shadow 与准入证据
 - [Scene-first 确定性效果图渲染架构](2026-07-18-scene-first-rendering-architecture.md) — 历史 PBR 在线主链规格；SceneSpec、布局、编译和评测能力继续复用
 - [AI 渲染优化计划（L1→L4 忠实度阶梯）](2026-07-04-ai-render-optimization-plan.md) — 历史增量路线；已落地能力由 2026-07-24 AI 唯一生产链设计重新收编
 - [AI 渲染全方案蓝图](2026-07-04-ai-render-full-solution-blueprint.md) — 历史“控制图 + 生成模型”整体蓝图；可复用能力已由 2026-07-24 AI 唯一生产链设计重新收编
@@ -31,6 +32,10 @@
 - [SHADOW-001 新旧链双轨影子评测实施计划](../plans/2026-07-22-task-shadow-001-dual-pipeline-evaluation-implementation-plan.md) — 已完成的历史工程记录；不再作为在线 PBR 准入入口
 - [ROLLOUT-001 运营平台正式渲染链路开关实施计划](../plans/2026-07-22-task-rollout-001-operator-toggle-implementation-plan.md) — 已完成的历史工程记录；`AI → PBR → AI` 在线验收不再执行
 - [AI-RENDER-CLEANUP-001 PBR/Blender/Shadow 代码库清理实施计划](../plans/2026-07-24-task-ai-render-cleanup-001-pbr-blender-shadow-cleanup-implementation-plan.md) — 已完成；AI 是当前唯一渲染运行链，历史检查点仅供审计恢复
+- [AI-RENDER-100 供应商能力 Spike 实施计划](../plans/2026-07-24-task-ai-render-100-provider-capability-spike-implementation-plan.md) — 已完成，有条件 GO
+- [AI-RENDER-200 契约与输入正确性实施计划](../plans/2026-07-24-task-ai-render-200-contract-input-correctness-implementation-plan.md) — 已完成；阶段 A 输入冻结、ControlBundle、preflight 和 provenance 基线
+- [AI-RENDER-300 评测基础与 Q0-Q2 实施计划](../plans/2026-07-26-task-ai-render-300-evaluation-q0-q2-implementation-plan.md) — 未开始（下一项）
+- [AI-RENDER-400 Q3 结构语义质量实施计划](../plans/2026-07-26-task-ai-render-400-q3-semantic-quality-implementation-plan.md) — 未开始（依赖 AI-RENDER-300）
 - DEPLOY-001 轻量应用服务器规范化生产部署实施计划
 - AI-001 AI 模型配置中心、供应链 P0-01~P0-04、P1-01~P1-02、智能算量 v2 等阶段任务级计划已随对应阶段落地归档清理，不再作为开发依据。
 
