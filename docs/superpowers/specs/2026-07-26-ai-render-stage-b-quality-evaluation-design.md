@@ -324,6 +324,16 @@ Q2 新规则在 B1 全部为 shadow。阈值只能来自标注集校准，不直
 - 夹具使用 alias 和 hash，不含 plan id、小区、地址、手机号或用户身份；
 - 原图和生成图写对象存储或 git-ignore run 目录，仓库只保存脱敏 manifest、schema、标签和 hash。
 
+### 6.4.1 小样本 Shadow Pilot 例外
+
+若仅验证 Q3 shadow 的协议、异步链路和运行指标，可使用独立、版本化的小样本 pilot。
+本轮 `q3-pilot-30-v1` 固定为 10 个不同户型族 case × 3 次独立 generation = 30 个输出；
+它保留原始 family split 仅供未来扩样追溯，但本轮不进行人工标注或正式 holdout 比较。
+
+pilot 只能报告严格 JSON 有效率、`PASS | FAIL | UNKNOWN`/置信度/issue 分布、调用成功率、
+时延和成本，结论固定为 `EXTEND`。它不得替代本节的 ≥100 case 要求、不得报告人工真值
+precision/recall/F1 或误杀/漏检，也不得作为 `GO`、hard gate 或用户可见裁决的依据。
+
 标注采用双评分员加仲裁。B1 标签只覆盖技术质量和 Q2 伪影，不要求评分员判断复杂结构语义。
 
 ### 6.5 统计口径

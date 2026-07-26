@@ -55,6 +55,7 @@ class InstanceRecord:
     color: tuple[int, int, int]  # 该实例唯一 24-bit RGB
     bbox: tuple[int, int, int, int] | None  # 屏幕 x1,y1,x2,y2(可见时;无可见像素为 None)
     visible_pixels: int
+    ideal_visible_pixels: int  # 不含房间外壳/画幅遮挡的同机位可见像素
     occlusion_ratio: float  # 0~1,被房间外壳/画幅裁剪遮挡占"应可见像素"的比例
 
 
@@ -150,6 +151,7 @@ def render_instance_map(
                 color=color,
                 bbox=bbox,
                 visible_pixels=visible,
+                ideal_visible_pixels=ideal,
                 occlusion_ratio=occlusion,
             )
         )

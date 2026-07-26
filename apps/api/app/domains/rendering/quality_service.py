@@ -48,6 +48,10 @@ from app.domains.rendering.quality_report import (
     compute_report_hash,
     derive_quality_input_hash,
 )
+from app.domains.rendering.semantic_quality import (
+    SemanticQualityReportV1,
+    compute_semantic_quality_report_hash,
+)
 
 #: provenance 挂接条目(§5.4)的必备键:只存引用,不复制整份报告。
 PROVENANCE_REPORT_REF_FIELDS = frozenset(
@@ -213,6 +217,108 @@ class QualityReportService:
             if existing is None:  # pragma: no cover - 唯一键冲突后必存在
                 raise
             return self._verify_existing(existing, report_hash=report_hash)
+        return row
+
+    def save_semantic_report(
+        self,
+        report: SemanticQualityReportV1,
+        *,
+        tenant_id: str,
+        render_scene_id: str,
+        render_asset_id: str,
+        input_hash: str,
+        input_hashes: dict[str, str],
+        policy_version: str,
+        source_attempt_id: str,
+        runtime_version_json: dict[str, Any] | None = None,
+    ) -> db_models.RenderQualityReport:
+        """Persist one Q3 result, anchored to its write-ahead attempt.
+
+        Q3 provider calls are nondeterministic. Its report hash deliberately includes
+        the attempt identity, while the unique input hash prevents a redelivery from
+        creating another charged provider call for the same frozen Q3 request.
+        """
+
+        if not input_hash:
+            raise QualityReportPersistenceError("Q3 input_hash 不能为空")
+        if not policy_version:
+            raise QualityReportPersistenceError("Q3 policy_version 不能为空")
+        report_hash = compute_semantic_quality_report_hash(report, source_attempt_id)
+        existing = self._find_by_unique_key(
+            tenant_id=tenant_id,
+            render_asset_id=render_asset_id,
+            report_type="semantic",
+            schema_version=report.schema_version,
+            policy_version=policy_version,
+            input_hash=input_hash,
+        )
+        if existing is not None:
+            if (
+                existing.report_hash != report_hash
+                or existing.source_attempt_id != source_attempt_id
+            ):
+                raise QualityReportConflictError(
+                    "同一 Q3 输入已关联到不同 attempt 或报告内容，拒绝覆盖"
+                )
+            return existing
+
+        self._verify_ownership_chain(
+            tenant_id=tenant_id,
+            render_scene_id=render_scene_id,
+            render_asset_id=render_asset_id,
+        )
+        source_attempt = self.db_session.get(db_models.RenderAttempt, source_attempt_id)
+        if (
+            source_attempt is None
+            or source_attempt.attempt_type != "quality_vlm"
+            or source_attempt.render_scene_id != render_scene_id
+        ):
+            raise QualityReportPersistenceError(
+                "Q3 source_attempt_id 必须引用同场景的 quality_vlm attempt"
+            )
+
+        row = db_models.RenderQualityReport(
+            id=str(uuid4()),
+            tenant_id=tenant_id,
+            render_scene_id=render_scene_id,
+            render_asset_id=render_asset_id,
+            report_type="semantic",
+            schema_version=report.schema_version,
+            policy_version=policy_version,
+            mode="shadow",
+            decision=report.decision,
+            input_hash=input_hash,
+            input_hashes_json={key: str(value) for key, value in input_hashes.items()},
+            report_hash=report_hash,
+            rule_versions_json={"q3_semantic": policy_version},
+            metrics_json=_semantic_metrics_json(report),
+            issues_json=_semantic_issues_json(report),
+            source_attempt_id=source_attempt_id,
+            runtime_version_json=runtime_version_json,
+        )
+        self.db_session.add(row)
+        try:
+            self.db_session.flush()
+        except IntegrityError:
+            self.db_session.rollback()
+            existing = self._find_by_unique_key(
+                tenant_id=tenant_id,
+                render_asset_id=render_asset_id,
+                report_type="semantic",
+                schema_version=report.schema_version,
+                policy_version=policy_version,
+                input_hash=input_hash,
+            )
+            if existing is None:  # pragma: no cover - unique conflict must expose a row
+                raise
+            if (
+                existing.report_hash != report_hash
+                or existing.source_attempt_id != source_attempt_id
+            ):
+                raise QualityReportConflictError(
+                    "并发 Q3 写入关联到不同 attempt 或报告内容，拒绝覆盖"
+                ) from None
+            return existing
         return row
 
     def _verify_ownership_chain(
@@ -452,3 +558,42 @@ def _issues_json(report: QualityReportV1) -> list[dict[str, Any]]:
             entry["message"] = issue.message
         entries.append(entry)
     return entries
+
+
+def _semantic_metrics_json(report: SemanticQualityReportV1) -> dict[str, Any]:
+    """Flatten frozen Q3 fields into the shared report metrics column."""
+
+    values = {
+        "room_type_match": float(report.room_type_match),
+        "visible_opening_recall": report.visible_opening_recall,
+        "unexpected_opening_count": float(report.unexpected_opening_count),
+        "opening_position_match": float(report.opening_position_match),
+        "core_furniture_recall": report.core_furniture_recall,
+        "furniture_position_match": float(report.furniture_position_match),
+        "camera_composition_match": float(report.camera_composition_match),
+        "wireframe_or_placeholder_detected": float(report.wireframe_or_placeholder_detected),
+        "severe_structure_drift": float(report.severe_structure_drift),
+        "aesthetic_score": report.aesthetic_score,
+        "confidence": report.confidence,
+    }
+    metrics = {name: {"value": value} for name, value in values.items()}
+    # Q3 解析契约要求 UNKNOWN 说明原因；它不是数值 metric，却是从不可变报告
+    # 无损重建 strict provider document 的必要 provenance，不能只留在 worker 日志。
+    if report.unknown_reason is not None:
+        metrics["unknown_reason"] = {"value": report.unknown_reason}
+    return metrics
+
+
+def _semantic_issues_json(report: SemanticQualityReportV1) -> list[dict[str, Any]]:
+    return [
+        {
+            "code": issue.code,
+            "severity": issue.severity,
+            "decision": report.decision,
+            "confidence": issue.confidence,
+            "bbox": list(issue.observed_bbox) if issue.observed_bbox is not None else None,
+            "object_id": issue.expected_id,
+            "evidence": {"refs": list(issue.evidence_refs)},
+        }
+        for issue in report.issues
+    ]

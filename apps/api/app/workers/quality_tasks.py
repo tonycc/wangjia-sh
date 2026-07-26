@@ -72,10 +72,12 @@ missing-bytes(对象路径/字节缺失)= 不属失败,Q1 裁决语义。
 import platform
 from dataclasses import replace
 from datetime import UTC, datetime
+from hashlib import sha256
 from time import perf_counter
 from typing import Any
+from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -86,12 +88,21 @@ from app.db.session import SessionLocal
 from app.domains.outbox import dispatcher as outbox_dispatcher
 from app.domains.rendering import error_codes
 from app.domains.rendering import pipeline as pipeline_module
+from app.domains.rendering.config_freeze import (
+    Q3_SEMANTIC_POLICY_VERSION,
+    QUALITY_VLM_READY,
+    QualityVlmConfigError,
+    quality_vlm_capabilities_from_params,
+    quality_vlm_response_invalid_retry_budget,
+    resolve_frozen_quality_vlm_model,
+)
 from app.domains.rendering.control_bundle import _derive_bundle_hash, build_control_bundle
 from app.domains.rendering.control_maps import (
     SpatialModelBuilder,
     select_target_room,
 )
 from app.domains.rendering.furniture_layout import layout_structure_hash
+from app.domains.rendering.instance_map import render_instance_map
 from app.domains.rendering.perspective import camera_for_room
 from app.domains.rendering.preflight import check_camera
 from app.domains.rendering.quality_report import (
@@ -101,6 +112,7 @@ from app.domains.rendering.quality_report import (
     INPUT_HASH_FIELDS,
     INPUT_HASH_UNKNOWN_PLACEHOLDER,
     QualityReportV1,
+    canonical_json_sha256,
     derive_quality_input_hash,
 )
 from app.domains.rendering.quality_rules.q0_input import (
@@ -110,13 +122,30 @@ from app.domains.rendering.quality_rules.q0_input import (
 from app.domains.rendering.quality_rules.q1_technical import evaluate_q1_technical
 from app.domains.rendering.quality_rules.q2_artifacts import evaluate_q2_artifacts
 from app.domains.rendering.quality_service import QualityReportService
+from app.domains.rendering.semantic_expectation import (
+    SemanticExpectationBuildError,
+    build_semantic_expectation,
+    compute_semantic_expectation_hash,
+)
+from app.domains.rendering.semantic_quality import SemanticQualityReportV1
 from app.domains.rendering.size_contract import SizeContract
 from app.domains.rendering.structure_validation import structure_snapshot_source
 from app.domains.scenes.service import SceneSpecSnapshotService
 from app.integrations.ai_render.capabilities import get_capabilities
+from app.integrations.quality_vlm.base import (
+    Q3_PROMPT_TEMPLATE_VERSION,
+    QualityVlmError,
+    QualityVlmImage,
+    QualityVlmRequest,
+    QualityVlmResponseInvalidError,
+    resize_quality_vlm_image,
+)
+from app.integrations.quality_vlm.factory import build_quality_vlm_adapter
 from app.workers.celery_app import celery_app
 
-QUALITY_WORKER_VERSION = "b1.6-shadow-v1"
+QUALITY_WORKER_VERSION = "b2.5-shadow-v1"
+QUALITY_VLM_ATTEMPT_TYPE = "quality_vlm"
+QUALITY_VLM_INTERRUPTED = error_codes.QUALITY_VLM_INTERRUPTED
 
 # decision 最差聚合序(§5.3:UNKNOWN 是证据不足而非失败,介于 FAIL 与 PASS)。
 _DECISION_RANK = {DECISION_PASS: 0, DECISION_UNKNOWN: 1, DECISION_FAIL: 2}
@@ -302,6 +331,23 @@ def run_quality_evaluation(
             quality_report_id=row.id,
             error_code=error_codes.QUALITY_SYSTEM_REPORT_STALE_ASSET,
         )
+    _run_q3_shadow(
+        db_session=db_session,
+        storage=effective_storage,
+        tenant_id=tenant_id,
+        job=job,
+        scene=scene,
+        asset=asset,
+        image_bytes=image_bytes,
+        replay_context=replay_context,
+        expected_content_hash=expected_content_hash,
+    )
+    _run_plan_only_recovery_safe(
+        db_session=db_session,
+        tenant_id=tenant_id,
+        scene=scene,
+        asset=asset,
+    )
     log_event(
         "quality.report.completed",
         render_scene_id=scene.id,
@@ -314,6 +360,653 @@ def run_quality_evaluation(
         queue_wait_ms=queue_wait_ms,
     )
     return row
+
+
+def evaluate_candidate_quality(
+    *,
+    tenant_id: str,
+    render_scene_id: str,
+    render_asset_id: str,
+    db_session: Session,
+    storage: Storage | None = None,
+) -> db_models.RenderQualityReport | None:
+    """评测指定候选资产；不选择资产、不修改场景状态或配额。"""
+
+    return run_quality_evaluation(
+        {
+            "tenant_id": tenant_id,
+            "render_scene_id": render_scene_id,
+            "render_asset_id": render_asset_id,
+        },
+        db_session=db_session,
+        storage=storage,
+    )
+
+
+def _run_q3_shadow(
+    *,
+    db_session: Session,
+    storage: Storage,
+    tenant_id: str,
+    job: db_models.RenderJob,
+    scene: db_models.RenderScene,
+    asset: db_models.RenderAsset,
+    image_bytes: bytes | None,
+    replay_context: Q0PreflightReplayContext | None,
+    expected_content_hash: str | None,
+) -> None:
+    """Run Q3 after B1 has committed; never mutate the render delivery state."""
+
+    snapshot = _quality_vlm_snapshot(job)
+    if snapshot.get("status") != QUALITY_VLM_READY:
+        log_event(
+            "quality.q3.skipped",
+            render_scene_id=scene.id,
+            render_asset_id=asset.id,
+            error_code=snapshot.get("error_code"),
+            reason="quality_vlm_not_ready",
+        )
+        return
+    if image_bytes is None or replay_context is None or replay_context.furniture_layout is None:
+        log_event(
+            "quality.q3.skipped",
+            render_scene_id=scene.id,
+            render_asset_id=asset.id,
+            error_code=error_codes.QUALITY_VLM_CONFIG_SNAPSHOT_INVALID,
+            reason="q3_input_unavailable",
+        )
+        return
+
+    try:
+        capabilities = quality_vlm_capabilities_from_params(
+            {"quality_vlm": snapshot.get("capabilities")}
+        )
+        instance_map = render_instance_map(
+            replay_context.spatial_model,
+            scene.room_type,
+            replay_context.furniture_layout,
+            *replay_context.bundle.output_size,
+            room_id=scene.structure_room_id,
+            camera_xy=replay_context.camera_xy,
+        )
+        if instance_map is None:
+            raise SemanticExpectationBuildError("instance map cannot be materialized")
+        expectation = build_semantic_expectation(
+            spatial_model=replay_context.spatial_model,
+            room_type=scene.room_type,
+            room_id=scene.structure_room_id,
+            furniture_layout=replay_context.furniture_layout,
+            control_bundle=replay_context.bundle,
+            instance_map=instance_map,
+            camera_xy=replay_context.camera_xy,
+        )
+        request = _quality_vlm_request(
+            asset=asset,
+            effect_bytes=image_bytes,
+            replay_context=replay_context,
+            instance_png=instance_map.png_bytes,
+            expectation=expectation,
+            max_pixels_per_image=capabilities.max_pixels_per_image,
+        )
+    except (SemanticExpectationBuildError, QualityVlmError, ValueError) as error:
+        log_event(
+            "quality.q3.skipped",
+            render_scene_id=scene.id,
+            render_asset_id=asset.id,
+            error_code=error_codes.QUALITY_VLM_CONFIG_SNAPSHOT_INVALID,
+            reason=error.__class__.__name__,
+        )
+        return
+
+    input_hash = _quality_vlm_input_hash(request, snapshot)
+    input_hashes = {
+        **expectation.input_hashes,
+        "asset_content_hash": expected_content_hash or "",
+        "quality_vlm_config_hash": canonical_json_sha256(snapshot),
+    }
+    existing_attempt = _find_quality_vlm_attempt(
+        db_session, scene_id=scene.id, input_hash=input_hash
+    )
+    if existing_attempt is not None:
+        if _can_retry_invalid_response(
+            db_session=db_session,
+            scene_id=scene.id,
+            input_hash=input_hash,
+            attempt=existing_attempt,
+            snapshot=snapshot,
+        ):
+            attempt = _start_quality_vlm_attempt(
+                db_session=db_session,
+                scene=scene,
+                snapshot=snapshot,
+                input_hash=input_hash,
+                control_image_hash=request.whitebox_image.content_hash,
+                expectation_hash=compute_semantic_expectation_hash(expectation),
+            )
+        else:
+            _settle_existing_quality_vlm_attempt(
+                db_session=db_session,
+                tenant_id=tenant_id,
+                scene=scene,
+                asset=asset,
+                expected_content_hash=expected_content_hash,
+                attempt=existing_attempt,
+                input_hashes=input_hashes,
+                policy_version=str(snapshot.get("policy_version") or Q3_SEMANTIC_POLICY_VERSION),
+            )
+            return
+    else:
+        attempt = _start_quality_vlm_attempt(
+            db_session=db_session,
+            scene=scene,
+            snapshot=snapshot,
+            input_hash=input_hash,
+            control_image_hash=request.whitebox_image.content_hash,
+            expectation_hash=compute_semantic_expectation_hash(expectation),
+        )
+    policy_version = str(snapshot.get("policy_version") or Q3_SEMANTIC_POLICY_VERSION)
+    while True:
+        try:
+            entity = resolve_frozen_quality_vlm_model(db_session, tenant_id, snapshot)
+            adapter = build_quality_vlm_adapter(entity=entity, frozen_snapshot=snapshot)
+            result = adapter.evaluate(request)
+            _record_quality_vlm_receipt(
+                db_session,
+                attempt,
+                provider_request_id=result.provider_request_id,
+                usage_json=result.usage_json,
+            )
+            row = QualityReportService(db_session).save_semantic_report(
+                result.report,
+                tenant_id=tenant_id,
+                render_scene_id=scene.id,
+                render_asset_id=asset.id,
+                input_hash=input_hash,
+                input_hashes=input_hashes,
+                policy_version=policy_version,
+                source_attempt_id=attempt.id,
+                runtime_version_json=_runtime_version(),
+            )
+            db_session.commit()
+            _attach_q3_report(
+                db_session=db_session,
+                asset=asset,
+                expected_content_hash=expected_content_hash,
+                row=row,
+            )
+            _finalize_quality_vlm_attempt(
+                db_session, attempt, status="SUCCEEDED", usage_json=result.usage_json
+            )
+            log_event(
+                "quality.q3.completed",
+                render_scene_id=scene.id,
+                render_asset_id=asset.id,
+                quality_report_id=row.id,
+                render_attempt_id=attempt.id,
+                decision=row.decision,
+            )
+            return
+        except QualityVlmResponseInvalidError as error:
+            _record_quality_vlm_receipt(
+                db_session,
+                attempt,
+                provider_request_id=error.provider_request_id,
+                usage_json=error.usage_json,
+                response_hash=error.response_hash,
+            )
+            _finalize_quality_vlm_attempt(
+                db_session, attempt, status="FAILED", error_code=error.error_code
+            )
+            if _can_retry_invalid_response(
+                db_session=db_session,
+                scene_id=scene.id,
+                input_hash=input_hash,
+                attempt=attempt,
+                snapshot=snapshot,
+            ):
+                log_event(
+                    "quality.q3.response_invalid_retry",
+                    render_scene_id=scene.id,
+                    render_asset_id=asset.id,
+                    render_attempt_id=attempt.id,
+                )
+                attempt = _start_quality_vlm_attempt(
+                    db_session=db_session,
+                    scene=scene,
+                    snapshot=snapshot,
+                    input_hash=input_hash,
+                    control_image_hash=request.whitebox_image.content_hash,
+                    expectation_hash=compute_semantic_expectation_hash(expectation),
+                )
+                continue
+            _save_q3_unknown(
+                db_session=db_session,
+                tenant_id=tenant_id,
+                scene=scene,
+                asset=asset,
+                expected_content_hash=expected_content_hash,
+                input_hash=input_hash,
+                input_hashes=input_hashes,
+                policy_version=policy_version,
+                attempt=attempt,
+                error_code=error.error_code,
+            )
+            return
+        except (QualityVlmConfigError, QualityVlmError) as error:
+            _finalize_quality_vlm_attempt(
+                db_session, attempt, status="FAILED", error_code=error.error_code
+            )
+            _save_q3_unknown(
+                db_session=db_session,
+                tenant_id=tenant_id,
+                scene=scene,
+                asset=asset,
+                expected_content_hash=expected_content_hash,
+                input_hash=input_hash,
+                input_hashes=input_hashes,
+                policy_version=policy_version,
+                attempt=attempt,
+                error_code=error.error_code,
+            )
+            return
+        except Exception as error:  # noqa: BLE001 - Q3 must not break B1 or delivery
+            _finalize_quality_vlm_attempt(
+                db_session,
+                attempt,
+                status="FAILED",
+                error_code=error_codes.QUALITY_VLM_PROVIDER_ERROR,
+            )
+            _save_q3_unknown(
+                db_session=db_session,
+                tenant_id=tenant_id,
+                scene=scene,
+                asset=asset,
+                expected_content_hash=expected_content_hash,
+                input_hash=input_hash,
+                input_hashes=input_hashes,
+                policy_version=policy_version,
+                attempt=attempt,
+                error_code=error_codes.QUALITY_VLM_PROVIDER_ERROR,
+            )
+            log_event(
+                "quality.q3.failed",
+                render_scene_id=scene.id,
+                render_asset_id=asset.id,
+                render_attempt_id=attempt.id,
+                error_code=error.__class__.__name__,
+            )
+            return
+
+
+def _quality_vlm_snapshot(job: db_models.RenderJob) -> dict[str, Any]:
+    snapshot = (job.renderer_config_snapshot_json or {}).get("quality_vlm")
+    return dict(snapshot) if isinstance(snapshot, dict) else {}
+
+
+def _run_plan_only_recovery_safe(
+    *,
+    db_session: Session,
+    tenant_id: str,
+    scene: db_models.RenderScene,
+    asset: db_models.RenderAsset,
+) -> None:
+    """在质量报告就绪后触发 plan_only 恢复编排（C5）；绝不破坏质量链或交付态。
+
+    与 Q3 shadow 同一条失败隔离纪律：编排任何异常都只记日志、绝不向上传播，
+    不改变 selected、场景状态、配额或通知。plan_only 本身不创建付费 attempt、
+    不调用供应商；仅当 job 冻结 ``recovery.mode == "plan_only"`` 时产出决策。
+    """
+    try:
+        from app.domains.rendering.recovery_orchestrator import run_plan_only_recovery
+
+        run_plan_only_recovery(
+            tenant_id=tenant_id,
+            render_scene_id=scene.id,
+            render_asset_id=asset.id,
+            db_session=db_session,
+        )
+    except Exception as error:  # noqa: BLE001 — 编排失败不阻断 B1/Q3 与交付
+        log_event(
+            "render.recovery.plan_only_failed",
+            render_scene_id=scene.id,
+            render_asset_id=asset.id,
+            error_code=error_codes.SYSTEM_RECOVERY_DECISION_INVALID,
+            detail=error.__class__.__name__,
+        )
+
+
+def _quality_vlm_request(
+    *,
+    asset: db_models.RenderAsset,
+    effect_bytes: bytes,
+    replay_context: Q0PreflightReplayContext,
+    instance_png: bytes,
+    expectation: Any,
+    max_pixels_per_image: int,
+) -> QualityVlmRequest:
+    maps = {item.role: item for item in replay_context.bundle.control_maps}
+    whitebox = maps.get("whitebox")
+    semantic = maps.get("semantic")
+    if whitebox is None or semantic is None:
+        raise QualityVlmError(
+            error_codes.QUALITY_VLM_CONFIG_SNAPSHOT_INVALID,
+            "Q3 requires whitebox and semantic control maps",
+        )
+    width, height = replay_context.bundle.output_size
+    effect_width = asset.width or width
+    effect_height = asset.height or height
+    request = QualityVlmRequest(
+        effect_image=QualityVlmImage(
+            role="effect",
+            content=effect_bytes,
+            mime_type=asset.mime_type or "image/png",
+            width=effect_width,
+            height=effect_height,
+            content_hash=sha256(effect_bytes).hexdigest(),
+        ),
+        whitebox_image=QualityVlmImage(
+            role="whitebox",
+            content=whitebox.png_bytes,
+            mime_type="image/png",
+            width=whitebox.width,
+            height=whitebox.height,
+            content_hash=whitebox.content_hash,
+        ),
+        semantic_image=QualityVlmImage(
+            role="semantic",
+            content=semantic.png_bytes,
+            mime_type="image/png",
+            width=semantic.width,
+            height=semantic.height,
+            content_hash=semantic.content_hash,
+        ),
+        instance_image=QualityVlmImage(
+            role="instance",
+            content=instance_png,
+            mime_type="image/png",
+            width=width,
+            height=height,
+            content_hash=sha256(instance_png).hexdigest(),
+        ),
+        expectation=expectation,
+    )
+    resized = {
+        image.role: resize_quality_vlm_image(
+            image, max_pixels=max_pixels_per_image
+        )
+        for image in request.images
+    }
+    return QualityVlmRequest(
+        effect_image=resized["effect"],
+        whitebox_image=resized["whitebox"],
+        semantic_image=resized["semantic"],
+        instance_image=resized["instance"],
+        expectation=expectation,
+    )
+
+
+def _quality_vlm_input_hash(request: QualityVlmRequest, snapshot: dict[str, Any]) -> str:
+    return canonical_json_sha256(
+        {
+            "prompt_template_version": Q3_PROMPT_TEMPLATE_VERSION,
+            "expectation_hash": compute_semantic_expectation_hash(request.expectation),
+            "images": {image.role: image.content_hash for image in request.images},
+            "quality_vlm_config_hash": canonical_json_sha256(snapshot),
+        }
+    )
+
+
+def _find_quality_vlm_attempt(
+    db_session: Session, *, scene_id: str, input_hash: str
+) -> db_models.RenderAttempt | None:
+    return db_session.scalar(
+        select(db_models.RenderAttempt)
+        .where(
+            db_models.RenderAttempt.render_scene_id == scene_id,
+            db_models.RenderAttempt.attempt_type == QUALITY_VLM_ATTEMPT_TYPE,
+            db_models.RenderAttempt.input_hash == input_hash,
+        )
+        .order_by(db_models.RenderAttempt.attempt_no.desc())
+        .limit(1)
+    )
+
+
+def _start_quality_vlm_attempt(
+    *,
+    db_session: Session,
+    scene: db_models.RenderScene,
+    snapshot: dict[str, Any],
+    input_hash: str,
+    control_image_hash: str,
+    expectation_hash: str,
+) -> db_models.RenderAttempt:
+    model = snapshot.get("model") if isinstance(snapshot.get("model"), dict) else {}
+    next_attempt = db_session.scalar(
+        select(func.max(db_models.RenderAttempt.attempt_no)).where(
+            db_models.RenderAttempt.render_scene_id == scene.id,
+            db_models.RenderAttempt.attempt_type == QUALITY_VLM_ATTEMPT_TYPE,
+        )
+    )
+    attempt = db_models.RenderAttempt(
+        id=str(uuid4()),
+        render_scene_id=scene.id,
+        attempt_type=QUALITY_VLM_ATTEMPT_TYPE,
+        attempt_no=(next_attempt or 0) + 1,
+        status="RUNNING",
+        model_protocol=model.get("protocol"),
+        model_name=model.get("model"),
+        model_params_json=model.get("params"),
+        prompt=f"{Q3_PROMPT_TEMPLATE_VERSION}:{expectation_hash}",
+        control_image_hash=control_image_hash,
+        input_hash=input_hash,
+        renderer_config_hash=canonical_json_sha256(snapshot),
+        unit_price_snapshot_json=model.get("unit_price"),
+        started_at=datetime.now(UTC),
+    )
+    db_session.add(attempt)
+    # 外部 Quality VLM 调用必须发生在 attempt 独立提交之后。
+    db_session.commit()
+    return attempt
+
+
+def _record_quality_vlm_receipt(
+    db_session: Session,
+    attempt: db_models.RenderAttempt,
+    *,
+    provider_request_id: str | None,
+    usage_json: dict[str, Any] | None,
+    response_hash: str | None = None,
+) -> None:
+    db_session.execute(
+        update(db_models.RenderAttempt)
+        .where(
+            db_models.RenderAttempt.id == attempt.id,
+            db_models.RenderAttempt.status == "RUNNING",
+        )
+        .values(
+            provider_request_id=provider_request_id,
+            usage_json=usage_json,
+            output_manifest_hash=response_hash,
+        )
+    )
+    db_session.commit()
+
+
+def _can_retry_invalid_response(
+    *,
+    db_session: Session,
+    scene_id: str,
+    input_hash: str,
+    attempt: db_models.RenderAttempt,
+    snapshot: dict[str, Any],
+) -> bool:
+    if attempt.status != "FAILED" or attempt.error_code != error_codes.QUALITY_VLM_RESPONSE_INVALID:
+        return False
+    retry_budget = quality_vlm_response_invalid_retry_budget(snapshot)
+    if retry_budget <= 0:
+        return False
+    attempt_count = db_session.scalar(
+        select(func.count()).where(
+            db_models.RenderAttempt.render_scene_id == scene_id,
+            db_models.RenderAttempt.attempt_type == QUALITY_VLM_ATTEMPT_TYPE,
+            db_models.RenderAttempt.input_hash == input_hash,
+        )
+    )
+    return int(attempt_count or 0) <= retry_budget
+
+
+def _finalize_quality_vlm_attempt(
+    db_session: Session,
+    attempt: db_models.RenderAttempt,
+    *,
+    status: str,
+    error_code: str | None = None,
+    usage_json: dict[str, Any] | None = None,
+) -> None:
+    now = datetime.now(UTC)
+    started = attempt.started_at or now
+    if started.tzinfo is None:
+        started = started.replace(tzinfo=UTC)
+    values: dict[str, Any] = {
+        "status": status,
+        "finished_at": now,
+        "duration_ms": max(int((now - started).total_seconds() * 1000), 0),
+        "error_code": error_code,
+    }
+    if usage_json is not None:
+        values["usage_json"] = usage_json
+    db_session.execute(
+        update(db_models.RenderAttempt)
+        .where(
+            db_models.RenderAttempt.id == attempt.id,
+            db_models.RenderAttempt.status == "RUNNING",
+        )
+        .values(**values)
+    )
+    db_session.commit()
+
+
+def _settle_existing_quality_vlm_attempt(
+    *,
+    db_session: Session,
+    tenant_id: str,
+    scene: db_models.RenderScene,
+    asset: db_models.RenderAsset,
+    expected_content_hash: str | None,
+    attempt: db_models.RenderAttempt,
+    input_hashes: dict[str, str],
+    policy_version: str,
+) -> None:
+    existing_report = db_session.scalar(
+        select(db_models.RenderQualityReport).where(
+            db_models.RenderQualityReport.source_attempt_id == attempt.id
+        )
+    )
+    if existing_report is not None:
+        if attempt.status == "RUNNING":
+            _finalize_quality_vlm_attempt(db_session, attempt, status="SUCCEEDED")
+        return
+    if attempt.status == "RUNNING":
+        _finalize_quality_vlm_attempt(
+            db_session,
+            attempt,
+            status="FAILED",
+            error_code=QUALITY_VLM_INTERRUPTED,
+        )
+        error_code = QUALITY_VLM_INTERRUPTED
+    else:
+        error_code = attempt.error_code or error_codes.QUALITY_VLM_RESPONSE_INVALID
+    _save_q3_unknown(
+        db_session=db_session,
+        tenant_id=tenant_id,
+        scene=scene,
+        asset=asset,
+        expected_content_hash=expected_content_hash,
+        input_hash=attempt.input_hash or "",
+        input_hashes=input_hashes,
+        policy_version=policy_version,
+        attempt=attempt,
+        error_code=error_code,
+    )
+
+
+def _save_q3_unknown(
+    *,
+    db_session: Session,
+    tenant_id: str,
+    scene: db_models.RenderScene,
+    asset: db_models.RenderAsset,
+    expected_content_hash: str | None,
+    input_hash: str,
+    input_hashes: dict[str, str],
+    policy_version: str,
+    attempt: db_models.RenderAttempt,
+    error_code: str,
+) -> None:
+    reason = (
+        "response_invalid"
+        if error_code == error_codes.QUALITY_VLM_RESPONSE_INVALID
+        else "provider_unavailable"
+    )
+    report = SemanticQualityReportV1(
+        room_type_match=False,
+        visible_opening_recall=0.0,
+        unexpected_opening_count=0,
+        opening_position_match=False,
+        core_furniture_recall=0.0,
+        furniture_position_match=False,
+        camera_composition_match=False,
+        wireframe_or_placeholder_detected=False,
+        severe_structure_drift=False,
+        aesthetic_score=0.0,
+        confidence=0.0,
+        issues=(),
+        decision="UNKNOWN",
+        unknown_reason=reason,
+    )
+    row = QualityReportService(db_session).save_semantic_report(
+        report,
+        tenant_id=tenant_id,
+        render_scene_id=scene.id,
+        render_asset_id=asset.id,
+        input_hash=input_hash,
+        input_hashes=input_hashes,
+        policy_version=policy_version,
+        source_attempt_id=attempt.id,
+        runtime_version_json={**_runtime_version(), "quality_vlm_error_code": error_code},
+    )
+    db_session.commit()
+    _attach_q3_report(
+        db_session=db_session,
+        asset=asset,
+        expected_content_hash=expected_content_hash,
+        row=row,
+    )
+
+
+def _attach_q3_report(
+    *,
+    db_session: Session,
+    asset: db_models.RenderAsset,
+    expected_content_hash: str | None,
+    row: db_models.RenderQualityReport,
+) -> None:
+    attached = QualityReportService(db_session).attach_report_to_asset_provenance(
+        asset_id=asset.id,
+        expected_content_hash=expected_content_hash,
+        report_ref={
+            "id": row.id,
+            "type": row.report_type,
+            "schema_version": row.schema_version,
+            "policy_version": row.policy_version,
+            "report_hash": row.report_hash,
+            "decision": row.decision,
+        },
+    )
+    if attached:
+        db_session.commit()
+    else:
+        db_session.rollback()
 
 
 def _queue_wait_ms(payload: dict) -> int | None:

@@ -52,6 +52,8 @@ from app.domains.rendering.quality_service import (
     QualityReportService,
     report_from_row,
 )
+from app.domains.rendering.recovery_contracts import RecoveryDecisionV1
+from app.domains.rendering.recovery_service import RecoveryDecisionError, RecoveryDecisionService
 
 OTHER_TENANT_ID = "tenant-other"
 
@@ -183,6 +185,15 @@ def _save_default(service: QualityReportService, scene_id: str, asset_id: str):
     )
 
 
+def _recovery_decision() -> RecoveryDecisionV1:
+    return RecoveryDecisionV1(
+        policy_version="recovery-v1", mode="plan_only", action="ACCEPT_PRIMARY", scope="none",
+        source_asset_content_hash="ab" * 32, generation_attempts_used=1,
+        repair_attempts_used=0, projected_cost_fen=0, budget_remaining_fen=0,
+        reason_code="no_blocking_issue",
+    )
+
+
 # ---------------------------------------------------------------------------
 # 表结构:唯一约束、索引、外键定义(元数据层断言,不依赖具体方言)
 # ---------------------------------------------------------------------------
@@ -269,6 +280,44 @@ def test_render_quality_reports_foreign_keys_restrict() -> None:
     assert fk_by_column["render_scene_id"] == "render_scenes.id:RESTRICT"
     assert fk_by_column["render_asset_id"] == "render_assets.id:RESTRICT"
     assert fk_by_column["source_attempt_id"] == "render_attempts.id:RESTRICT"
+
+
+def test_recovery_decision_is_idempotent_and_links_reports(db_session: Session) -> None:
+    scene_id, asset_id = _seed_scene_asset(db_session)
+    report = _save_default(QualityReportService(db_session), scene_id, asset_id)
+    db_session.commit()
+    service = RecoveryDecisionService(db_session)
+    kwargs = dict(policy_hash="11" * 32, tenant_id=DEFAULT_TENANT_ID, render_scene_id=scene_id,
+                  source_asset_id=asset_id, report_ids=(report.id,), provenance_json={"v": 1})
+    first = service.save(_recovery_decision(), **kwargs)
+    db_session.commit()
+    assert service.save(_recovery_decision(), **kwargs).id == first.id
+    link_count = db_session.scalar(
+        select(func.count()).select_from(db_models.RenderRecoveryDecisionReport)
+    )
+    assert link_count == 1
+
+
+def test_recovery_decision_rejects_report_from_other_candidate(db_session: Session) -> None:
+    scene_id, asset_id = _seed_scene_asset(db_session)
+    other_asset_id = "asset-q-2"
+    db_session.add(
+        db_models.RenderAsset(
+            id=other_asset_id, render_scene_id=scene_id, image_url="https://assets.test/q2.png",
+            width=8, height=8, status="candidate", content_hash="cd" * 32,
+        )
+    )
+    db_session.commit()
+    report = _save_default(QualityReportService(db_session), scene_id, other_asset_id)
+    db_session.commit()
+    with pytest.raises(RecoveryDecisionError):
+        RecoveryDecisionService(db_session).save(
+            _recovery_decision(), policy_hash="11" * 32, tenant_id=DEFAULT_TENANT_ID,
+            render_scene_id=scene_id,
+            source_asset_id=asset_id,
+            report_ids=(report.id,),
+            provenance_json={},
+        )
 
 
 def test_no_delete_cascade_on_relationships() -> None:
@@ -618,10 +667,11 @@ def test_save_report_idempotent_redelivery_skips_ownership_check(
 
 
 def test_service_exposes_no_update_path() -> None:
-    """insert-only:service 公共面只有 save/get/attach,不存在报告 update 路径。"""
+    """insert-only:两类报告都只能保存、查询或挂接，不存在 update 路径。"""
     public = {name for name in dir(QualityReportService) if not name.startswith("_")}
     assert public == {
         "save_report",
+        "save_semantic_report",
         "get_report",
         "attach_report_to_asset_provenance",
     }

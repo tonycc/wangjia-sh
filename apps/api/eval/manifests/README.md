@@ -56,6 +56,13 @@ split 各覆盖 ≥5 种空间。
 - 实际分布:13/18 family calibration → **78 calibration / 30 holdout**
   (72.2% ≈ 70/30,测试容差带 60%~80%)。
 
+### `q3-pilot-30-v1.json`
+
+本轮 Q3 无人工 shadow pilot 的独立子集：10 个不同 family case，每 case 固定 3 次独立
+generation，共 **30 个输出**；其中 7 个 case 沿用 calibration split、3 个沿用 holdout split。
+split 只保留来源与未来扩样追溯，不在本轮做人工标注、Prompt 校准或正式 holdout 对比。
+该文件不替代 `quality-v2.json` 的正式 ≥100 case 评测集，结果固定为 `EXTEND`。
+
 ### Q1/Q2 程序化负样本
 
 `../negatives/manifest.json` 登记 8 个确定性负样本(name / category /

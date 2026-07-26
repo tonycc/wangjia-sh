@@ -38,7 +38,8 @@ from uuid import uuid4
 
 import pytest
 from PIL import Image
-from sqlalchemy import create_engine, event, func, select
+from sqlalchemy import create_engine, delete, event, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 import app.workers.quality_tasks as quality_tasks
@@ -53,6 +54,12 @@ from app.domains.outbox import dispatcher as outbox_dispatcher
 from app.domains.outbox.models import OutboxEvent
 from app.domains.quotas.service import QuotaService
 from app.domains.rendering import error_codes
+from app.domains.rendering.config_freeze import (
+    Q3_SEMANTIC_POLICY_V1,
+    Q3_SEMANTIC_POLICY_VERSION,
+    QUALITY_VLM_CONFIG_V1,
+    QUALITY_VLM_READY,
+)
 from app.domains.rendering.control_maps import SpatialModelBuilder
 from app.domains.rendering.pipeline import RenderPipeline
 from app.domains.rendering.quality_report import (
@@ -76,11 +83,18 @@ from app.domains.rendering.schemas import (
     RenderJobStatus,
     RenderSceneStatus,
 )
+from app.domains.rendering.semantic_quality import SemanticQualityReportV1
 from app.domains.rendering.service import RenderJobService
 from app.domains.rendering.structure_validation import structure_snapshot_source
 from app.integrations.ai_render.base import AiRenderRequest, AiRenderResult
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
+from app.integrations.quality_vlm.base import (
+    QualityVlmError,
+    QualityVlmResponseInvalidError,
+    QualityVlmResult,
+    QualityVlmTransientError,
+)
 
 TENANT_ID = "tenant-quality-worker"
 
@@ -336,6 +350,71 @@ def _reports(db_session: Session) -> list[db_models.RenderQualityReport]:
     return db_session.scalars(select(db_models.RenderQualityReport)).all()
 
 
+def _enable_q3_quality_model(db_session: Session, graph: dict[str, object]) -> None:
+    scene = graph["scene"]
+    assert isinstance(scene, db_models.RenderScene)
+    job = db_session.get(db_models.RenderJob, scene.render_job_id)
+    assert job is not None
+    model = AiModelConfig(
+        id="model-q3-quality-worker",
+        tenant_id=TENANT_ID,
+        name="Q3 quality worker",
+        provider_preset="aliyun",
+        protocol="ali_multimodal",
+        endpoint_mode="base_url",
+        endpoint="https://quality.example/v1",
+        model_id="qwen-vl-max",
+        api_key_ciphertext=secret_crypto.encrypt("q3-key"),
+        parameters_json={
+            "timeout_seconds": 30,
+            "quality_vlm": {
+                "supports_multi_image": True,
+                "supports_structured_json": True,
+                "max_images": 4,
+                "max_pixels_per_image": 1048576,
+                "region": "cn-beijing",
+            },
+        },
+        is_default=False,
+        verification_status="passed",
+    )
+    db_session.add(model)
+    snapshot = dict(job.renderer_config_snapshot_json or {})
+    snapshot["quality_vlm"] = {
+        "config_version": QUALITY_VLM_CONFIG_V1,
+        "policy_version": Q3_SEMANTIC_POLICY_VERSION,
+        "status": QUALITY_VLM_READY,
+        "model": {
+            "config_id": model.id,
+            "protocol": model.protocol,
+            "model": model.model_id,
+            "params": model.parameters_json,
+            "unit_price": None,
+        },
+        "capabilities": dict(model.parameters_json["quality_vlm"]),
+    }
+    job.renderer_config_snapshot_json = snapshot
+    db_session.commit()
+
+
+def _q3_pass_report() -> SemanticQualityReportV1:
+    return SemanticQualityReportV1(
+        room_type_match=True,
+        visible_opening_recall=1.0,
+        unexpected_opening_count=0,
+        opening_position_match=True,
+        core_furniture_recall=1.0,
+        furniture_position_match=True,
+        camera_composition_match=True,
+        wireframe_or_placeholder_detected=False,
+        severe_structure_drift=False,
+        aesthetic_score=0.8,
+        confidence=0.9,
+        issues=(),
+        decision=DECISION_PASS,
+    )
+
+
 # ---------------------------------------------------------------------------
 # 端到端:报告合并、落库、provenance 挂接
 # ---------------------------------------------------------------------------
@@ -394,6 +473,332 @@ def test_worker_produces_merged_report_and_attaches_provenance(
     assert ref["schema_version"] == QUALITY_REPORT_SCHEMA_VERSION
     assert ref["policy_version"] == POLICY_VERSION_Q0_Q2_SHADOW_V1
     assert provenance.get("control_maps_sent")
+
+
+# ---------------------------------------------------------------------------
+# B2.5: Q3 write-ahead attempt, idempotency and shadow isolation
+# ---------------------------------------------------------------------------
+
+
+def test_q3_write_ahead_attempt_is_idempotent_and_preserves_delivery_state(
+    db_session: Session,
+    user: db_models.User,
+    storage: _MemStorage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    graph = _render_one_asset(db_session, user, storage)
+    _enable_q3_quality_model(db_session, graph)
+    scene = graph["scene"]
+    asset = graph["asset"]
+    assert isinstance(scene, db_models.RenderScene)
+    assert isinstance(asset, db_models.RenderAsset)
+    job = db_session.get(db_models.RenderJob, scene.render_job_id)
+    assert job is not None
+    delivery_state = (scene.status, scene.selected_asset_id, job.status)
+    calls: list[str] = []
+
+    class RecordingAdapter:
+        def evaluate(self, request: object) -> QualityVlmResult:
+            assert db_session.scalar(
+                select(db_models.RenderQualityReport).where(
+                    db_models.RenderQualityReport.report_type == "deterministic"
+                )
+            ) is not None
+            attempt = db_session.scalar(
+                select(db_models.RenderAttempt).where(
+                    db_models.RenderAttempt.attempt_type == "quality_vlm"
+                )
+            )
+            assert attempt is not None
+            assert attempt.status == "RUNNING"  # provider sees the committed write-ahead row
+            calls.append(attempt.id)
+            return QualityVlmResult(
+                report=_q3_pass_report(),
+                provider_request_id="q3-provider-request",
+                usage_json={"input_tokens": 12, "output_tokens": 3},
+                response_hash="f" * 64,
+            )
+
+    monkeypatch.setattr(
+        quality_tasks,
+        "build_quality_vlm_adapter",
+        lambda **kwargs: RecordingAdapter(),
+    )
+
+    quality_tasks.run_quality_evaluation(_payload(graph), db_session=db_session, storage=storage)
+    quality_tasks.run_quality_evaluation(_payload(graph), db_session=db_session, storage=storage)
+
+    attempts = db_session.scalars(
+        select(db_models.RenderAttempt).where(
+            db_models.RenderAttempt.attempt_type == "quality_vlm"
+        )
+    ).all()
+    assert len(attempts) == 1
+    attempt = attempts[0]
+    assert attempt.status == "SUCCEEDED"
+    assert attempt.provider_request_id == "q3-provider-request"
+    assert attempt.usage_json == {"input_tokens": 12, "output_tokens": 3}
+    assert calls == [attempt.id]
+
+    semantic_rows = db_session.scalars(
+        select(db_models.RenderQualityReport).where(
+            db_models.RenderQualityReport.report_type == "semantic"
+        )
+    ).all()
+    assert len(semantic_rows) == 1
+    assert semantic_rows[0].source_attempt_id == attempt.id
+    assert semantic_rows[0].decision == DECISION_PASS
+    with pytest.raises(IntegrityError):
+        db_session.execute(
+            delete(db_models.RenderAttempt).where(db_models.RenderAttempt.id == attempt.id)
+        )
+        db_session.commit()
+    db_session.rollback()
+    db_session.refresh(asset)
+    report_refs = (asset.provenance_manifest_json or {}).get("quality_reports") or []
+    assert {entry["type"] for entry in report_refs} == {"deterministic", "semantic"}
+    db_session.refresh(scene)
+    db_session.refresh(job)
+    assert (scene.status, scene.selected_asset_id, job.status) == delivery_state
+
+
+@pytest.mark.parametrize(
+    ("error_type", "error_code"),
+    [
+        (QualityVlmError, error_codes.QUALITY_VLM_RESPONSE_INVALID),
+        (QualityVlmTransientError, error_codes.QUALITY_VLM_TIMEOUT),
+    ],
+)
+def test_q3_provider_failure_converges_to_failed_attempt_and_unknown_report(
+    db_session: Session,
+    user: db_models.User,
+    storage: _MemStorage,
+    monkeypatch: pytest.MonkeyPatch,
+    error_type: type[QualityVlmError],
+    error_code: str,
+) -> None:
+    graph = _render_one_asset(db_session, user, storage)
+    _enable_q3_quality_model(db_session, graph)
+    scene = graph["scene"]
+    asset = graph["asset"]
+    assert isinstance(scene, db_models.RenderScene)
+    assert isinstance(asset, db_models.RenderAsset)
+    job = db_session.get(db_models.RenderJob, scene.render_job_id)
+    assert job is not None
+    delivery_state = (scene.status, scene.selected_asset_id, job.status)
+
+    class InvalidResponseAdapter:
+        def evaluate(self, request: object) -> QualityVlmResult:
+            raise error_type(error_code, "provider failed")
+
+    monkeypatch.setattr(
+        quality_tasks,
+        "build_quality_vlm_adapter",
+        lambda **kwargs: InvalidResponseAdapter(),
+    )
+    quality_tasks.run_quality_evaluation(_payload(graph), db_session=db_session, storage=storage)
+
+    attempt = db_session.scalar(
+        select(db_models.RenderAttempt).where(
+            db_models.RenderAttempt.attempt_type == "quality_vlm"
+        )
+    )
+    assert attempt is not None
+    assert attempt.status == "FAILED"
+    assert attempt.error_code == error_code
+    report = db_session.scalar(
+        select(db_models.RenderQualityReport).where(
+            db_models.RenderQualityReport.source_attempt_id == attempt.id
+        )
+    )
+    assert report is not None
+    assert report.decision == "UNKNOWN"
+    assert report.metrics_json["unknown_reason"]["value"] in {
+        "response_invalid",
+        "provider_unavailable",
+    }
+    assert (report.runtime_version_json or {}).get("quality_vlm_error_code") == error_code
+    db_session.refresh(scene)
+    db_session.refresh(job)
+    assert (scene.status, scene.selected_asset_id, job.status) == delivery_state
+
+
+def test_q3_response_invalid_retries_once_with_independent_write_ahead_attempt(
+    db_session: Session,
+    user: db_models.User,
+    storage: _MemStorage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    graph = _render_one_asset(db_session, user, storage)
+    _enable_q3_quality_model(db_session, graph)
+    scene = graph["scene"]
+    asset = graph["asset"]
+    assert isinstance(scene, db_models.RenderScene)
+    assert isinstance(asset, db_models.RenderAsset)
+    job = db_session.get(db_models.RenderJob, scene.render_job_id)
+    assert job is not None
+    delivery_state = (scene.status, scene.selected_asset_id, job.status)
+    calls: list[str] = []
+
+    class FlakyStrictJsonAdapter:
+        def evaluate(self, request: object) -> QualityVlmResult:
+            attempts = db_session.scalars(
+                select(db_models.RenderAttempt)
+                .where(db_models.RenderAttempt.attempt_type == "quality_vlm")
+                .order_by(db_models.RenderAttempt.attempt_no)
+            ).all()
+            assert len(attempts) == len(calls) + 1
+            assert attempts[-1].status == "RUNNING"
+            calls.append(attempts[-1].id)
+            if len(calls) == 1:
+                raise QualityVlmResponseInvalidError(
+                    "strict JSON failed",
+                    response_hash="a" * 64,
+                    provider_request_id="invalid-request",
+                    usage_json={"input_tokens": 11, "output_tokens": 2},
+                )
+            return QualityVlmResult(
+                report=_q3_pass_report(),
+                provider_request_id="valid-request",
+                usage_json={"input_tokens": 12, "output_tokens": 3},
+                response_hash="b" * 64,
+            )
+
+    monkeypatch.setattr(
+        quality_tasks,
+        "build_quality_vlm_adapter",
+        lambda **kwargs: FlakyStrictJsonAdapter(),
+    )
+    quality_tasks.run_quality_evaluation(_payload(graph), db_session=db_session, storage=storage)
+
+    attempts = db_session.scalars(
+        select(db_models.RenderAttempt)
+        .where(db_models.RenderAttempt.attempt_type == "quality_vlm")
+        .order_by(db_models.RenderAttempt.attempt_no)
+    ).all()
+    assert [attempt.status for attempt in attempts] == ["FAILED", "SUCCEEDED"]
+    assert [attempt.error_code for attempt in attempts] == [
+        error_codes.QUALITY_VLM_RESPONSE_INVALID,
+        None,
+    ]
+    assert attempts[0].provider_request_id == "invalid-request"
+    assert attempts[0].usage_json == {"input_tokens": 11, "output_tokens": 2}
+    assert attempts[0].output_manifest_hash == "a" * 64
+    assert attempts[1].provider_request_id == "valid-request"
+    semantic_report = db_session.scalar(
+        select(db_models.RenderQualityReport).where(
+            db_models.RenderQualityReport.report_type == "semantic"
+        )
+    )
+    assert semantic_report is not None
+    assert semantic_report.source_attempt_id == attempts[1].id
+    assert calls == [attempt.id for attempt in attempts]
+    db_session.refresh(scene)
+    db_session.refresh(job)
+    assert (scene.status, scene.selected_asset_id, job.status) == delivery_state
+
+
+def test_q3_v1_snapshot_does_not_retry_invalid_response(
+    db_session: Session,
+    user: db_models.User,
+    storage: _MemStorage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    graph = _render_one_asset(db_session, user, storage)
+    _enable_q3_quality_model(db_session, graph)
+    scene = graph["scene"]
+    assert isinstance(scene, db_models.RenderScene)
+    job = db_session.get(db_models.RenderJob, scene.render_job_id)
+    assert job is not None
+    snapshot = dict(job.renderer_config_snapshot_json or {})
+    quality_vlm_snapshot = dict(snapshot["quality_vlm"])
+    quality_vlm_snapshot["policy_version"] = Q3_SEMANTIC_POLICY_V1
+    snapshot["quality_vlm"] = quality_vlm_snapshot
+    job.renderer_config_snapshot_json = snapshot
+    db_session.commit()
+    calls = 0
+
+    class InvalidStrictJsonAdapter:
+        def evaluate(self, request: object) -> QualityVlmResult:
+            nonlocal calls
+            calls += 1
+            raise QualityVlmResponseInvalidError(
+                "strict JSON failed",
+                response_hash="c" * 64,
+                provider_request_id="legacy-invalid-request",
+                usage_json={"input_tokens": 11, "output_tokens": 2},
+            )
+
+    monkeypatch.setattr(
+        quality_tasks,
+        "build_quality_vlm_adapter",
+        lambda **kwargs: InvalidStrictJsonAdapter(),
+    )
+    quality_tasks.run_quality_evaluation(_payload(graph), db_session=db_session, storage=storage)
+
+    attempts = db_session.scalars(
+        select(db_models.RenderAttempt).where(
+            db_models.RenderAttempt.attempt_type == "quality_vlm"
+        )
+    ).all()
+    assert len(attempts) == 1
+    assert attempts[0].status == "FAILED"
+    assert attempts[0].error_code == error_codes.QUALITY_VLM_RESPONSE_INVALID
+    assert calls == 1
+
+
+def test_q3_worker_crash_replay_does_not_recall_provider(
+    db_session: Session,
+    user: db_models.User,
+    storage: _MemStorage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    graph = _render_one_asset(db_session, user, storage)
+    _enable_q3_quality_model(db_session, graph)
+
+    class CrashingAdapter:
+        def evaluate(self, request: object) -> QualityVlmResult:
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(
+        quality_tasks,
+        "build_quality_vlm_adapter",
+        lambda **kwargs: CrashingAdapter(),
+    )
+    with pytest.raises(KeyboardInterrupt):
+        quality_tasks.run_quality_evaluation(
+            _payload(graph), db_session=db_session, storage=storage
+        )
+
+    running = db_session.scalar(
+        select(db_models.RenderAttempt).where(
+            db_models.RenderAttempt.attempt_type == "quality_vlm"
+        )
+    )
+    assert running is not None
+    assert running.status == "RUNNING"
+
+    class MustNotRunAdapter:
+        def evaluate(self, request: object) -> QualityVlmResult:
+            pytest.fail("replayed Q3 input must not issue a second provider call")
+
+    monkeypatch.setattr(
+        quality_tasks,
+        "build_quality_vlm_adapter",
+        lambda **kwargs: MustNotRunAdapter(),
+    )
+    quality_tasks.run_quality_evaluation(_payload(graph), db_session=db_session, storage=storage)
+
+    db_session.refresh(running)
+    assert running.status == "FAILED"
+    assert running.error_code == quality_tasks.QUALITY_VLM_INTERRUPTED
+    report = db_session.scalar(
+        select(db_models.RenderQualityReport).where(
+            db_models.RenderQualityReport.source_attempt_id == running.id
+        )
+    )
+    assert report is not None
+    assert report.decision == "UNKNOWN"
 
 
 # ---------------------------------------------------------------------------

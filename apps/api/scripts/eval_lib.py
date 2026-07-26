@@ -218,12 +218,32 @@ def _percentile(sorted_values: list[float], percentile: float) -> float | None:
 
 def _attempt_cost(attempt: dict[str, Any]) -> float | None:
     price = attempt.get("unit_price_snapshot_json") or {}
-    per_image = price.get("per_image") if isinstance(price, dict) else None
-    if per_image is None:
+    if not isinstance(price, dict):
         return None
     usage = attempt.get("usage_json") or {}
-    count = usage.get("image_count", 1) if isinstance(usage, dict) else 1
-    return float(per_image) * float(count)
+    if not isinstance(usage, dict):
+        return None
+    per_input_token = price.get("per_input_token")
+    per_output_token = price.get("per_output_token")
+    if per_input_token is not None or per_output_token is not None:
+        input_tokens = usage.get("input_tokens", usage.get("prompt_tokens"))
+        output_tokens = usage.get("output_tokens", usage.get("completion_tokens"))
+        if input_tokens is None or output_tokens is None:
+            return None
+        try:
+            return float(per_input_token) * float(input_tokens) + float(
+                per_output_token
+            ) * float(output_tokens)
+        except (TypeError, ValueError):
+            return None
+    per_image = price.get("per_image")
+    if per_image is None:
+        return None
+    count = usage.get("image_count", 1)
+    try:
+        return float(per_image) * float(count)
+    except (TypeError, ValueError):
+        return None
 
 
 def summarize_attempts(attempts: list[dict[str, Any]]) -> dict[str, Any]:

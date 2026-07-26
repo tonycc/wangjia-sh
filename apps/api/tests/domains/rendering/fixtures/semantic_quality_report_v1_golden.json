@@ -1,0 +1,17 @@
+{
+  "schema_version": "semantic-quality-report-v1",
+  "room_type_match": true,
+  "visible_opening_recall": 1.0,
+  "unexpected_opening_count": 0,
+  "opening_position_match": true,
+  "core_furniture_recall": 1.0,
+  "furniture_position_match": true,
+  "camera_composition_match": true,
+  "wireframe_or_placeholder_detected": false,
+  "severe_structure_drift": false,
+  "aesthetic_score": 0.81,
+  "confidence": 0.93,
+  "issues": [],
+  "decision": "PASS",
+  "unknown_reason": null
+}

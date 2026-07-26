@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "semantic-quality-report-v1",
+  "title": "SemanticQualityReportV1",
+  "description": "Strict Q3 provider output. A malformed or incomplete response is not schema-valid and is recorded as UNKNOWN by the adapter.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "room_type_match",
+    "visible_opening_recall",
+    "unexpected_opening_count",
+    "opening_position_match",
+    "core_furniture_recall",
+    "furniture_position_match",
+    "camera_composition_match",
+    "wireframe_or_placeholder_detected",
+    "severe_structure_drift",
+    "aesthetic_score",
+    "confidence",
+    "issues",
+    "decision",
+    "unknown_reason"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": "semantic-quality-report-v1"},
+    "room_type_match": {"type": "boolean"},
+    "visible_opening_recall": {"type": "number", "minimum": 0, "maximum": 1},
+    "unexpected_opening_count": {"type": "integer", "minimum": 0},
+    "opening_position_match": {"type": "boolean"},
+    "core_furniture_recall": {"type": "number", "minimum": 0, "maximum": 1},
+    "furniture_position_match": {"type": "boolean"},
+    "camera_composition_match": {"type": "boolean"},
+    "wireframe_or_placeholder_detected": {"type": "boolean"},
+    "severe_structure_drift": {"type": "boolean"},
+    "aesthetic_score": {"type": "number", "minimum": 0, "maximum": 1},
+    "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+    "issues": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/issue"}
+    },
+    "decision": {"enum": ["PASS", "FAIL", "UNKNOWN"]},
+    "unknown_reason": {
+      "anyOf": [
+        {"type": "null"},
+        {
+          "enum": [
+            "insufficient_evidence",
+            "low_confidence",
+            "provider_unavailable",
+            "response_invalid"
+          ]
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "bbox": {
+      "type": "array",
+      "items": {"type": "number", "minimum": 0, "maximum": 1},
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "issue": {
+      "type": "object",
+      "required": ["code", "severity", "confidence"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "quality_structure_room_type_mismatch",
+            "quality_structure_opening_missing",
+            "quality_structure_opening_unexpected",
+            "quality_structure_opening_position_drift",
+            "quality_structure_furniture_missing",
+            "quality_structure_furniture_position_drift",
+            "quality_structure_camera_composition_drift",
+            "quality_structure_wireframe_or_placeholder",
+            "quality_structure_severe_drift"
+          ]
+        },
+        "severity": {"enum": ["info", "warning", "error"]},
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "expected_id": {"type": "string", "minLength": 1},
+        "observed_bbox": {"$ref": "#/$defs/bbox"},
+        "evidence_refs": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1}
+        }
+      }
+    }
+  }
+}
