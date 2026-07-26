@@ -428,6 +428,9 @@ class RenderQualityReport(Base):
     )
     # 代码、规则、依赖版本等运行留痕;不进入 canonical 文档与 report_hash(§5.2)
     runtime_version_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    # 应用层以 default=utcnow 写值;DB 侧另有 NOT NULL + server_default
+    # (260726 迁移,P2 评审),raw-SQL insert 也能拿到时间戳——两路同义,
+    # 模型不落 server_default 与既有惯例一致(见 TimestampMixin)。
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     scene: Mapped[RenderScene] = relationship()

@@ -61,7 +61,17 @@ def upgrade() -> None:
             nullable=True,
         ),
         sa.Column("runtime_version_json", sa.JSON(), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=True),
+        # 严格口径(P2 评审):nullable=False + server_default=func.now()——
+        # 与 260626 等较早迁移一致,raw-SQL insert 也能拿到时间戳;应用层
+        # 模型另以 default=utcnow 写值(模型不落 server_default 是既有惯例,
+        # 两路同义不冲突)。本表随本分支新建、尚未发布到共享环境,直接原地
+        # 修订而非加 alter 迁移。
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.func.now(),
+        ),
         sa.UniqueConstraint(
             "render_asset_id",
             "report_type",
