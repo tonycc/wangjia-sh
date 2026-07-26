@@ -63,6 +63,8 @@ runs/
 apps/api/eval/renderer-fixtures/_asset-cache/
 apps/api/eval/renderer-fixtures/*/artifacts/
 apps/api/eval/renderer-fixtures/*/assets/
+# Q1/Q2 程序化负样本 PNG 字节(仓库只存 manifest + hash,§6.4)
+apps/api/eval/negatives/runs/
 apps/api/.tools/
 
 # 3D 家具模型(glTF/GLB)——走 COS 按需加载,不进 git(体积大);打包也已忽略 .glb

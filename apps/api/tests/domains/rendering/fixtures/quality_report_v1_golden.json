@@ -1,0 +1,153 @@
+{
+  "comment": "QualityReportV1 黄金 fixture(阶段 B1 / Task B1.1,设计 §5.2/§5.3)。canonical 序列化规则、冻结词表或首版常量任何意外变化都会让 expected_report_hash 对不上——若确实要改契约,升 schema_version 并新增对应 fixture,不得在 v1 上原地改。input 六个 hash 用占位值(a*64..f*64),不含任何真实身份/业务数据。",
+  "schema_version": "quality-report-v1",
+  "policy_version": "q0-q2-shadow-v1",
+  "report_type": "deterministic",
+  "mode": "shadow",
+  "decision": "FAIL",
+  "input": {
+    "scene_spec_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "camera_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "layout_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "control_bundle_hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "asset_content_hash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "quality_config_hash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  "rule_versions": {
+    "q0_reconciliation": "q0-reconciliation-v1",
+    "q1_technical": "q1-technical-v1",
+    "q2_artifacts": "q2-artifacts-v1"
+  },
+  "metrics": {
+    "brightness_mean": {"value": 0.61},
+    "highlight_clip_ratio": {"value": 0.42, "decision": "FAIL", "threshold": 0.25}
+  },
+  "issues": [
+    {
+      "code": "quality_technical_overexposed",
+      "severity": "error",
+      "decision": "FAIL",
+      "metric": "highlight_clip_ratio",
+      "value": 0.42,
+      "threshold": 0.25,
+      "confidence": 1.0,
+      "bbox": null,
+      "evidence": {"scope": "global"},
+      "message": "过曝高光裁切比例超阈值"
+    },
+    {
+      "code": "quality_wireframe_leak_local",
+      "severity": "warning",
+      "decision": "UNKNOWN",
+      "metric": "wireframe_local_coverage",
+      "value": 0.12,
+      "threshold": 0.1,
+      "confidence": 0.8,
+      "bbox": [10, 20, 30, 40],
+      "object_id": "cabinet-01",
+      "evidence": {"region": "top-left"},
+      "message": "局部线框泄漏"
+    }
+  ],
+  "canonical_document": {
+    "schema_version": "quality-report-v1",
+    "policy_version": "q0-q2-shadow-v1",
+    "report_type": "deterministic",
+    "mode": "shadow",
+    "decision": "FAIL",
+    "input": {
+      "scene_spec_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "camera_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "layout_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "control_bundle_hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "asset_content_hash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "quality_config_hash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    },
+    "rule_versions": {
+      "q0_reconciliation": "q0-reconciliation-v1",
+      "q1_technical": "q1-technical-v1",
+      "q2_artifacts": "q2-artifacts-v1"
+    },
+    "metrics": {
+      "brightness_mean": {"value": 0.61},
+      "highlight_clip_ratio": {"value": 0.42, "decision": "FAIL", "threshold": 0.25}
+    },
+    "issues": [
+      {
+        "code": "quality_technical_overexposed",
+        "severity": "error",
+        "decision": "FAIL",
+        "metric": "highlight_clip_ratio",
+        "value": 0.42,
+        "threshold": 0.25,
+        "confidence": 1.0,
+        "bbox": null,
+        "evidence": {"scope": "global"}
+      },
+      {
+        "code": "quality_wireframe_leak_local",
+        "severity": "warning",
+        "decision": "UNKNOWN",
+        "metric": "wireframe_local_coverage",
+        "value": 0.12,
+        "threshold": 0.1,
+        "confidence": 0.8,
+        "bbox": [10.0, 20.0, 30.0, 40.0],
+        "object_id": "cabinet-01",
+        "evidence": {"region": "top-left"}
+      }
+    ]
+  },
+  "expected_report_hash": "f66545e7953edf672d48d819852f89153e7f1947ff122607bc55ceda4a6d9a39",
+  "report": {
+    "schema_version": "quality-report-v1",
+    "policy_version": "q0-q2-shadow-v1",
+    "report_type": "deterministic",
+    "mode": "shadow",
+    "decision": "FAIL",
+    "input": {
+      "scene_spec_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "camera_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "layout_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "control_bundle_hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "asset_content_hash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "quality_config_hash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    },
+    "rule_versions": {
+      "q0_reconciliation": "q0-reconciliation-v1",
+      "q1_technical": "q1-technical-v1",
+      "q2_artifacts": "q2-artifacts-v1"
+    },
+    "metrics": {
+      "brightness_mean": {"value": 0.61},
+      "highlight_clip_ratio": {"value": 0.42, "decision": "FAIL", "threshold": 0.25}
+    },
+    "issues": [
+      {
+        "code": "quality_technical_overexposed",
+        "severity": "error",
+        "decision": "FAIL",
+        "metric": "highlight_clip_ratio",
+        "value": 0.42,
+        "threshold": 0.25,
+        "confidence": 1.0,
+        "bbox": null,
+        "evidence": {"scope": "global"},
+        "message": "过曝高光裁切比例超阈值"
+      },
+      {
+        "code": "quality_wireframe_leak_local",
+        "severity": "warning",
+        "decision": "UNKNOWN",
+        "metric": "wireframe_local_coverage",
+        "value": 0.12,
+        "threshold": 0.1,
+        "confidence": 0.8,
+        "bbox": [10, 20, 30, 40],
+        "object_id": "cabinet-01",
+        "evidence": {"region": "top-left"},
+        "message": "局部线框泄漏"
+      }
+    ]
+  }
+}

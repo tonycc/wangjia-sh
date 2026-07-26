@@ -14,7 +14,11 @@ dependencies = [
   "httpcore>=1.0.9",
   "jinja2>=3.1",
   "openpyxl>=3.1",
-  "pillow>=11.0",
+  # Pillow 收窄下界+封上界(阶段 B1 / Task B1.6,B1.4 评审遗留):质量报告
+  # report_hash 依赖解码/直方图行为,跨 Pillow 大版本可能漂移;锁当前冻结
+  # 环境 12.2 系列,quality worker 把运行版本记入 runtime_version_json,
+  # B1.7 冻结 manifest 的环境稳定性以此为准。升级需重跑固定评测集。
+  "pillow>=12.2,<13",
   "weasyprint>=62",
   "psycopg[binary]>=3.2.1",
   "pydantic-settings>=2.5.2",

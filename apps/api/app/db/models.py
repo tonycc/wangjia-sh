@@ -360,6 +360,85 @@ class RenderAsset(TimestampMixin, Base):
     scene: Mapped[RenderScene] = relationship(back_populates="assets")
 
 
+class RenderQualityReport(Base):
+    """不可变质量报告(阶段 B1 / AI-RENDER-300,设计 §5.1)。
+
+    insert-only:不带 updated_at;规则或阈值变化必须生成新 policy_version 和新
+    报告,绝不覆盖旧结果。幂等由唯一键 (render_asset_id, report_type,
+    schema_version, policy_version, input_hash) 决定;report_hash(canonical
+    报告文档 SHA-256)只回答"质量事实是否相同",不参与行身份(§5.2)。
+
+    删除语义(§5.1 硬要求):FK 全部 ON DELETE RESTRICT,ORM 两侧 relationship
+    均不配置删除级联——被报告引用的 tenant/scene/asset/attempt 不能硬删除。
+    """
+
+    __tablename__ = "render_quality_reports"
+    __table_args__ = (
+        UniqueConstraint(
+            "render_asset_id",
+            "report_type",
+            "schema_version",
+            "policy_version",
+            "input_hash",
+            name="uq_render_quality_reports_idem",
+        ),
+        Index(
+            "ix_render_quality_reports_tenant_scene",
+            "tenant_id",
+            "render_scene_id",
+        ),
+        Index("ix_render_quality_reports_report_hash", "report_hash"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(
+        ForeignKey("tenants.id", ondelete="RESTRICT"),
+        nullable=False,
+        default=DEFAULT_TENANT_ID,
+    )
+    render_scene_id: Mapped[str] = mapped_column(
+        ForeignKey("render_scenes.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    render_asset_id: Mapped[str] = mapped_column(
+        ForeignKey("render_assets.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    # deterministic | semantic(B2);v1 报告固定 deterministic
+    report_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    schema_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    policy_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    # shadow | hard_gate;阶段 B 固定 shadow
+    mode: Mapped[str] = mapped_column(String(16), nullable=False)
+    # PASS | FAIL | UNKNOWN
+    decision: Mapped[str] = mapped_column(String(16), nullable=False)
+    # SceneSpec/相机/布局/ControlBundle/资产/质量配置的组合 hash(唯一键)
+    input_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    # canonical 文档「input」键原文(六个输入分量,§5.3);组合 hash 落
+    # input_hash 列参与唯一键,分量存这里供行 → 契约重建与排障,不另入索引
+    input_hashes_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    # canonical 报告文档 SHA-256(quality_report.compute_report_hash)
+    report_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    rule_versions_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    metrics_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    issues_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
+    # B2 的 quality_vlm attempt;B1 恒空,由 quality_service 强制(§4.1)
+    source_attempt_id: Mapped[str | None] = mapped_column(
+        ForeignKey("render_attempts.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+    # 代码、规则、依赖版本等运行留痕;不进入 canonical 文档与 report_hash(§5.2)
+    runtime_version_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    # 应用层以 default=utcnow 写值;DB 侧另有 NOT NULL + server_default
+    # (260726 迁移,P2 评审),raw-SQL insert 也能拿到时间戳——两路同义,
+    # 模型不落 server_default 与既有惯例一致(见 TimestampMixin)。
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    scene: Mapped[RenderScene] = relationship()
+    asset: Mapped[RenderAsset] = relationship()
+    source_attempt: Mapped["RenderAttempt | None"] = relationship()
+
+
 class RenderAttempt(TimestampMixin, Base):
     """AI 渲染调用留痕(OPT1-13 S7):每次真实 HTTP 调用一行,write-ahead 独立 commit。"""
 

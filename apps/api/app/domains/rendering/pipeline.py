@@ -7,11 +7,13 @@ from threading import Event, Thread
 from uuid import uuid4
 
 from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload, sessionmaker
 
 from app.core.logging import log_event
 from app.core.storage import Storage
 from app.db import models as db_models
+from app.domains.outbox.service import OutboxService
 from app.domains.rendering import error_codes
 from app.domains.rendering.config_freeze import RENDER_CONFIG_SNAPSHOT_V1
 from app.domains.rendering.control_bundle import (
@@ -51,6 +53,7 @@ from app.domains.rendering.quality import (
     QualityIssue,
     looks_like_wireframe_leak,
 )
+from app.domains.rendering.quality_report import canonical_json_sha256 as _canonical_json_sha256
 from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
 from app.domains.rendering.service import RenderJobNotFoundError
 from app.domains.rendering.size_contract import SizeContract
@@ -91,6 +94,14 @@ _CONTROL_MAP_STRENGTH = 1.0
 # 各异,见 bundle_for_model 注释)。
 _SINGLE_IMAGE_CHECK_PROTOCOL = "liblib_ultra"
 
+# 异步 shadow 质量评测事件(阶段 B1 / Task B1.6,设计 §4 顺序 1-2):资产完成
+# 既有选择流程时,与资产落库同一事务写入 outbox;独立 quality worker 消费。
+# 覆盖范围决策(冻结):只对**完成选择流程的 selected 终态资产**发事件——
+# refine 底图 candidate 与质检 rejected 资产同样补齐留痕列(供审计/离线评测),
+# 但不发在线评测事件:rejected 字节已被既有 hard gate 裁决(失败码落 scene),
+# refine 底图是中间产物;它们的 shadow 评测属 B1.7 离线评测集范畴,不在线补发。
+QUALITY_REQUESTED_EVENT_TYPE = "render_asset.quality_requested"
+
 
 class InputSnapshotInvalidError(Exception):
     """冻结输入快照损坏(#3, §4 原则 #10):scene/job 已绑定快照但取不到、
@@ -101,6 +112,19 @@ class InputSnapshotInvalidError(Exception):
     运行时;id 非 None 而读取/schema 校验失败——无论快照行物理缺失还是行在
     但内容损坏,无论 scene 是否曾渲染过——一律硬失败,无任何豁免。
     """
+
+
+def renderer_config_snapshot_hash(snapshot: object) -> str | None:
+    """job 冻结 renderer_config 快照的 canonical SHA-256(Q0 对账基准)。
+
+    与 quality_report.canonical_json_sha256 同一序列化语义(UTF-8 原文、
+    递归键字典序、紧凑分隔符)——attempt.renderer_config_hash 与
+    asset.renderer_config_hash 的留痕值、Q0 对 job 快照的重算值必须三方
+    同源,唯一事实源就是这个函数。快照非 dict(未冻结)→ None。
+    """
+    if not isinstance(snapshot, dict):
+        return None
+    return _canonical_json_sha256(snapshot)
 
 
 def _size_pair(value: object) -> tuple[int, int]:
@@ -705,6 +729,25 @@ class RenderPipeline:
                 scene_openings=scene_openings,
                 furniture_spots=furniture_spots,
             )
+            # B1.6 质量留痕上下文(B1.3 移交约定,纯增量):实发控制图集合与实发
+            # input hash 在此刻已最终确定,随资产落库写入 Q0/Q1 对账所需列;
+            # 不改变任何选择/状态语义。
+            sent_map_entries = [
+                {
+                    "role": sent.role,
+                    "delivery": sent.delivery,
+                    "content_hash": sent.content_hash,
+                }
+                for sent in sent_assets
+            ]
+            asset_quality_context = {
+                "render_input_hash": input_hash,
+                "renderer_config_hash": renderer_config_snapshot_hash(
+                    job.renderer_config_snapshot_json
+                ),
+                "generation_attempt_id": attempt.id,
+                "control_maps_sent": sent_map_entries,
+            }
 
             image_url: str | None = None
             try:
@@ -724,6 +767,14 @@ class RenderPipeline:
                         ]
                     )
                 image_url = self._store_render_result(job.id, scene.id, attempt_no, final)
+                # 资产对象路径与 _store_render_result 同源推导(纯函数,无 IO)——
+                # 落库列,quality worker 据此从对象存储回放字节;storage 缺席时
+                # 无对象路径(provider 内联 URL),如实留空(Q1 报 object_missing)。
+                asset_quality_context["object_path"] = (
+                    self._asset_path(job.id, scene.id, attempt_no, final)
+                    if self.storage is not None
+                    else None
+                )
                 self._check_asset(scene.id, image_url, final)
             except AiRenderError as error:
                 # #11(OPT3-5):结果缺字节等 → 供应商归因、场景优雅失败(不崩溃、不写坏存储)
@@ -751,6 +802,7 @@ class RenderPipeline:
                     ),
                     failure_origin="system",
                     rejected_image=rejected,
+                    asset_quality_context=asset_quality_context,
                 )
                 self._finalize_attempt(
                     attempt, "QUALITY_REJECTED", error_code="quality_rejected", asset_id=asset_id
@@ -762,15 +814,17 @@ class RenderPipeline:
                 self._notify_scene_progress()
                 continue
 
-            asset_id = self._finalize_scene_succeeded(scene, token, image_url, final)
-            if refine_attempt is not None:
-                # 两跳:generation 记 A 底图(candidate),refine 记 B 成品(selected)
-                self._finalize_attempt(attempt, "SUCCEEDED", result=result, asset_id=base_asset_id)
-                self._finalize_attempt(
-                    refine_attempt, "SUCCEEDED", result=final, asset_id=asset_id
-                )
-            else:
-                self._finalize_attempt(attempt, "SUCCEEDED", result=final, asset_id=asset_id)
+            self._finalize_scene_succeeded(
+                scene,
+                token,
+                image_url,
+                final,
+                asset_quality_context=asset_quality_context,
+                generation_attempt=attempt,
+                generation_result=result,
+                generation_base_asset_id=base_asset_id,
+                refine_attempt=refine_attempt,
+            )
             self._notify_scene_progress()
 
         # 场景渲染期间用外键新建 asset,预加载(_get_job selectinload)的 assets 集合不会自动
@@ -871,11 +925,19 @@ class RenderPipeline:
             # cleanup 失败或仍泄漏:交回 B,由调用方质检拦截(不静默交付线框图)
             base_asset_id = self._store_refine_base_candidate(
                 job, scene, attempt_no, a_result,
+                renderer_config_hash=renderer_config_snapshot_hash(
+                    job.renderer_config_snapshot_json
+                ),
             )
             return b_result, refine_attempt, base_asset_id
 
         # B 成功:A 底图存 candidate 留档(交付的是 B)
-        base_asset_id = self._store_refine_base_candidate(job, scene, attempt_no, a_result)
+        base_asset_id = self._store_refine_base_candidate(
+            job, scene, attempt_no, a_result,
+            renderer_config_hash=renderer_config_snapshot_hash(
+                job.renderer_config_snapshot_json
+            ),
+        )
         return b_result, refine_attempt, base_asset_id
 
     def _try_wireframe_cleanup_refine(
@@ -941,6 +1003,9 @@ class RenderPipeline:
             return None
         base_asset_id = self._store_refine_base_candidate(
             job, scene, cleanup_no, a_result,
+            renderer_config_hash=renderer_config_snapshot_hash(
+                job.renderer_config_snapshot_json
+            ),
         )
         return cleaned, cleanup_attempt, base_asset_id
 
@@ -950,6 +1015,8 @@ class RenderPipeline:
         scene: db_models.RenderScene,
         attempt_no: int,
         a_result: AiRenderResult,
+        *,
+        renderer_config_hash: str | None = None,
     ) -> str | None:
         if self.storage is None or not a_result.image_bytes:
             return None
@@ -957,6 +1024,8 @@ class RenderPipeline:
             job.id, scene.id, attempt_no, a_result, "-base"
         )
         base_asset_id = str(uuid4())
+        # B1.6 留痕补齐(纯增量):candidate 底图同样落字节/配置留痕——
+        # 不发质量事件(中间产物,在线评测只覆盖 selected,见模块头决策记录)。
         self.db_session.add(
             db_models.RenderAsset(
                 id=base_asset_id,
@@ -966,6 +1035,11 @@ class RenderPipeline:
                 height=a_result.height,
                 provider_request_id=a_result.provider_request_id,
                 status="candidate",
+                object_path=self._asset_path(job.id, scene.id, attempt_no, a_result, "-base"),
+                content_hash=hashlib.sha256(a_result.image_bytes).hexdigest(),
+                mime_type=a_result.mime_type,
+                renderer_config_hash=renderer_config_hash,
+                provenance_manifest_json={},
             )
         )
         self.db_session.commit()
@@ -1014,11 +1088,60 @@ class RenderPipeline:
         token: str,
         image_url: str,
         result: AiRenderResult,
+        *,
+        asset_quality_context: dict | None = None,
+        generation_attempt: db_models.RenderAttempt,
+        generation_result: AiRenderResult,
+        generation_base_asset_id: str | None,
+        refine_attempt: db_models.RenderAttempt | None,
     ) -> str | None:
-        """落终态 + selected 候选资产,返回 asset_id。被 fencing 拦下则返回 None。"""
+        """原子落场景终态、资产、attempt 关联与质量 outbox。"""
         if not self._release_scene(scene, token, RenderSceneStatus.SUCCEEDED, None):
             return None
+        return self._commit_succeeded_asset(
+            scene,
+            image_url,
+            result,
+            asset_quality_context=asset_quality_context,
+            generation_attempt=generation_attempt,
+            generation_result=generation_result,
+            generation_base_asset_id=generation_base_asset_id,
+            refine_attempt=refine_attempt,
+        )
+
+    def _commit_succeeded_asset(
+        self,
+        scene: db_models.RenderScene,
+        image_url: str,
+        result: AiRenderResult,
+        *,
+        asset_quality_context: dict | None,
+        generation_attempt: db_models.RenderAttempt,
+        generation_result: AiRenderResult,
+        generation_base_asset_id: str | None,
+        refine_attempt: db_models.RenderAttempt | None,
+    ) -> str:
+        """selected 资产、attempt 关联和质量 outbox 同一事务落库，返回 asset_id。
+
+        B1.6(设计 §4 顺序 1-2,纯增量):落库同事务补齐 Q0/Q1 对账留痕
+        (content_hash/object_path/mime_type/render_input_hash/
+        renderer_config_hash/provenance.control_maps_sent),再写
+        ``render_asset.quality_requested`` 事件——**先 flush 资产再写事件**:
+        事件只在资产确定可持久化时产生;任何一步失败整体回滚,回滚后既无
+        资产也无事件(§10「事务内写入质量评测 outbox 事件」)。质量 worker
+        只消费事件,绝不反向修改 selected/状态/配额/通知(§4 顺序 6、§10)。
+
+        既有唯一约束 ``uq_render_assets_scene_variant_input_renderer``
+        (260721 RENDER-002):同 (scene, variant, 输入hash, 配置hash) 的行
+        只允许一行——留痕列被 B1.6 激活后,同输入重渲染(未改布局重试)
+        的第二版资产会撞该约束。此处显式收敛(rollback + RuntimeError)
+        而不是让裸 IntegrityError 逃逸:主链任务层将归因为确定性失败并
+        按既有失败路径处理;唯一约束语义(同输入幂等身份)本身不在本
+        Task 改动范围,重渲染需要新身份时由 variant 演进承担(见计划
+        B1.6 评审遗留记录)。
+        """
         asset_id = str(uuid4())
+        quality = asset_quality_context or {}
         self.db_session.add(
             db_models.RenderAsset(
                 id=asset_id,
@@ -1028,11 +1151,67 @@ class RenderPipeline:
                 height=result.height,
                 provider_request_id=result.provider_request_id,
                 status="selected",
+                object_path=quality.get("object_path"),
+                content_hash=(
+                    hashlib.sha256(result.image_bytes).hexdigest()
+                    if result.image_bytes
+                    else None
+                ),
+                mime_type=result.mime_type,
+                render_input_hash=quality.get("render_input_hash"),
+                renderer_config_hash=quality.get("renderer_config_hash"),
+                provenance_manifest_json={
+                    "generation_attempt_id": quality.get("generation_attempt_id"),
+                    "control_maps_sent": quality.get("control_maps_sent") or [],
+                },
             )
         )
         # 阶段一单 attempt 即选中;择优随 OPT3-1 VLM / OPT2-7 双机位启用
         scene.selected_asset_id = asset_id
+        try:
+            self.db_session.flush()  # 资产可持久化是先决条件:失败则事件不产生
+        except IntegrityError as error:
+            self.db_session.rollback()
+            raise RuntimeError(
+                f"render asset identity conflict(scene={scene.id}): "
+                "同 (variant, 输入, 配置) 的渲染资产已存在(260721 唯一约束);"
+                "同输入重渲染与既有幂等身份约束冲突,须以新 variant 或输入演进"
+            ) from error
+        # 质量事件与它依赖的 attempt 证据必须同一 commit 可见。精修链里
+        # generation 关联 A candidate，refine 关联 selected B；selected B 的
+        # provenance 显式锚定 generation attempt，worker 不再猜测“最新终态”。
+        generation_asset_id = (
+            generation_base_asset_id if refine_attempt is not None else asset_id
+        )
+        self._finalize_attempt_in_transaction(
+            generation_attempt,
+            "SUCCEEDED",
+            result=generation_result,
+            asset_id=generation_asset_id,
+        )
+        if refine_attempt is not None:
+            self._finalize_attempt_in_transaction(
+                refine_attempt,
+                "SUCCEEDED",
+                result=result,
+                asset_id=asset_id,
+            )
+        quality_event = OutboxService(self.db_session).write_event(
+            tenant_id=scene.render_job.tenant_id,
+            event_type=QUALITY_REQUESTED_EVENT_TYPE,
+            aggregate_id=asset_id,
+            payload={
+                "tenant_id": scene.render_job.tenant_id,
+                "render_scene_id": scene.id,
+                "render_asset_id": asset_id,
+                # P2 埋点:事件提交时刻入载荷,worker 据此算 queue_wait_ms
+                # (质量队列等待时长,分钟级最终一致性指标,不入渲染 P95);
+                # beat 重投复用同一载荷,两端同基准。
+                "event_created_at": datetime.now(UTC).isoformat(),
+            },
+        )
         self.db_session.commit()
+        self._dispatch_quality_request(quality_event)
         return asset_id
 
     def _finalize_scene_failed(
@@ -1044,10 +1223,13 @@ class RenderPipeline:
         failure_code: str,
         failure_origin: str = "system",
         rejected_image: tuple[str, AiRenderResult] | None = None,
+        asset_quality_context: dict | None = None,
     ) -> str | None:
         """落 FAILED 终态,可选写 rejected 候选资产,返回其 asset_id。被 fencing 拦下则返回 None。
 
-        failure_code/failure_origin(user|system|provider):OPT3-2 结构化归因,配额冲正据此判。"""
+        failure_code/failure_origin(user|system|provider):OPT3-2 结构化归因,配额冲正据此判。
+        B1.6:rejected 资产同样补齐字节/输入留痕(纯增量,供审计与离线评测);
+        不发质量事件——该字节已被既有 hard gate 裁决(见模块头覆盖范围决策)。"""
         if not self._release_scene(
             scene,
             token,
@@ -1060,6 +1242,7 @@ class RenderPipeline:
         asset_id: str | None = None
         if rejected_image is not None:
             image_url, result = rejected_image
+            quality = asset_quality_context or {}
             asset_id = str(uuid4())
             self.db_session.add(
                 db_models.RenderAsset(
@@ -1070,6 +1253,18 @@ class RenderPipeline:
                     height=result.height,
                     provider_request_id=result.provider_request_id,
                     status="rejected",
+                    object_path=quality.get("object_path"),
+                    content_hash=(
+                        hashlib.sha256(result.image_bytes).hexdigest()
+                        if result.image_bytes
+                        else None
+                    ),
+                    mime_type=result.mime_type,
+                    render_input_hash=quality.get("render_input_hash"),
+                    renderer_config_hash=quality.get("renderer_config_hash"),
+                    provenance_manifest_json={
+                        "control_maps_sent": quality.get("control_maps_sent") or [],
+                    },
                 )
             )
         self.db_session.commit()
@@ -1114,6 +1309,27 @@ class RenderPipeline:
     def _notify_scene_progress(self) -> None:
         if self.on_scene_progress is not None:
             self.on_scene_progress()
+
+    def _dispatch_quality_request(self, event) -> None:
+        """提交后直投质量评测任务(render.job.enqueue 同模式);失败留 pending,
+        由 beat ``dispatch_outbox_events`` 补发(§10 分钟级最终一致性)。
+
+        直投失败绝不影响渲染主链:事件已在上一事务提交,派发只是优化。
+        """
+        try:
+            from app.workers.quality_tasks import dispatch_quality_evaluation
+
+            dispatch_quality_evaluation(dict(event.payload))
+            event.status = "published"
+            event.published_at = datetime.now(UTC)
+            self.db_session.commit()
+        except Exception as error:  # noqa: BLE001 — 补发兜底,主链不感知
+            self.db_session.rollback()
+            log_event(
+                "render.asset.quality_enqueue_deferred",
+                outbox_event_id=event.id,
+                error_code=error.__class__.__name__,
+            )
 
     @contextmanager
     def _keep_scene_alive(self, scene_id: str, claim_token: str) -> Iterator[None]:
@@ -1229,8 +1445,11 @@ class RenderPipeline:
         集合以 bundle_hash 同一规则推导(单图降级 = whitebox-only 子集 hash;
         storage 缺席无图可发 = whitebox content_hash),消费方可据此精确还原
         "供应商实际收到的控制输入"。
+        renderer_config_hash 由本方法按 job 冻结快照自动补齐(B1.6,Q0 三方
+        对账的 attempt 侧分量;与 asset 侧同源的 ``renderer_config_snapshot_hash``)。
         """
         snap = snapshot if snapshot is not None else self.model_snapshot
+        scene = self.db_session.get(db_models.RenderScene, scene_id)
         attempt = db_models.RenderAttempt(
             id=str(uuid4()),
             render_scene_id=scene_id,
@@ -1244,6 +1463,9 @@ class RenderPipeline:
             negative_prompt=negative_prompt or None,
             control_image_hash=control_image_hash,
             input_hash=input_hash,
+            renderer_config_hash=renderer_config_snapshot_hash(
+                scene.render_job.renderer_config_snapshot_json if scene else None
+            ),
             unit_price_snapshot_json=snap.get("unit_price"),
             started_at=datetime.now(UTC),
         )
@@ -1269,6 +1491,27 @@ class RenderPipeline:
         """
         if attempt is None:
             return
+        self._finalize_attempt_in_transaction(
+            attempt,
+            status,
+            result=result,
+            error_code=error_code,
+            asset_id=asset_id,
+            usage_json=usage_json,
+        )
+        self.db_session.commit()
+
+    def _finalize_attempt_in_transaction(
+        self,
+        attempt: db_models.RenderAttempt,
+        status: str,
+        *,
+        result: AiRenderResult | None = None,
+        error_code: str | None = None,
+        asset_id: str | None = None,
+        usage_json: dict | None = None,
+    ) -> None:
+        """写 attempt 终态但不提交，供 selected 资产/outbox 原子收尾复用。"""
         now = datetime.now(UTC)
         duration_ms = None
         if attempt.started_at is not None:
@@ -1296,7 +1539,6 @@ class RenderPipeline:
             )
             .values(**values)
         )
-        self.db_session.commit()
 
     def _record_provider_request_id(
         self,

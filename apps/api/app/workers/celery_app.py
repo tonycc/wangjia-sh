@@ -17,7 +17,9 @@ def create_celery_app() -> Celery:
     app = Celery(
         "ai_interior_worker",
         broker=settings.redis_url,
-        include=("app.workers.tasks",),
+        # quality_tasks 独立模块(阶段 B1 异步 shadow):注册即绑定 quality queue;
+        # 部署侧 docker-compose/start-local.sh 的 worker -Q 已含 quality。
+        include=("app.workers.tasks", "app.workers.quality_tasks"),
     )
     app.conf.update(
         task_default_queue="default",

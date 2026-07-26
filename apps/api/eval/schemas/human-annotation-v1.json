@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "human-annotation-v1",
+  "title": "人工标注与仲裁 v1",
+  "description": "阶段 B1 / Task B1.1,设计 §6.4/§11。双评分员 + 仲裁的脱敏标签:B1 标签只覆盖技术质量(technical)与 Q2 图像伪影(q2_artifacts),不要求评分员判断复杂结构语义(Q3 标签属 B2,另建 schema)。评分员与仲裁员只用 alias(§11「标注导出采用 alias,不暴露内部数据库 id」),输出只以 attempt_alias/output_index 引用评测 run 内的资产,绝不出现 DB 主键。",
+  "type": "object",
+  "required": ["schema_version", "eval_set", "records"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": "human-annotation-v1"},
+    "eval_set": {
+      "type": "string",
+      "minLength": 1,
+      "description": "对应 manifest 的评测集版本名。"
+    },
+    "records": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["case_id", "output_ref", "raters", "adjudication"],
+        "additionalProperties": false,
+        "properties": {
+          "case_id": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "description": "对应 manifest 的 case_id。"
+          },
+          "output_ref": {
+            "type": "object",
+            "required": ["attempt_alias", "output_index"],
+            "additionalProperties": false,
+            "properties": {
+              "attempt_alias": {
+                "type": "string",
+                "minLength": 1,
+                "description": "评测 run 内的输出别名(非 DB attempt id)。"
+              },
+              "output_index": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "该 case 第几次独立 generation(0 起)。"
+              }
+            }
+          },
+          "raters": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "双评分员标签(§6.4);两位评分员 alias 不得相同(评审纪律)。",
+            "items": {
+              "type": "object",
+              "required": ["rater_alias", "technical", "q2_artifacts"],
+              "additionalProperties": false,
+              "properties": {
+                "rater_alias": {"type": "string", "minLength": 1},
+                "technical": {"$ref": "#/$defs/technical_label"},
+                "q2_artifacts": {
+                  "type": "array",
+                  "description": "命中的 Q2 伪影列表;空数组表示未见伪影。",
+                  "items": {"$ref": "#/$defs/q2_artifact"}
+                }
+              }
+            }
+          },
+          "adjudication": {
+            "type": "object",
+            "required": ["status", "final"],
+            "additionalProperties": false,
+            "properties": {
+              "status": {
+                "enum": ["agree", "adjudicated"],
+                "description": "agree=双评分员一致,final 与两人标签相同;adjudicated=存在分歧,经仲裁定稿。"
+              },
+              "final": {
+                "type": "object",
+                "required": ["technical", "q2_artifacts"],
+                "additionalProperties": false,
+                "properties": {
+                  "technical": {"$ref": "#/$defs/technical_label"},
+                  "q2_artifacts": {
+                    "type": "array",
+                    "items": {"$ref": "#/$defs/q2_artifact"}
+                  }
+                }
+              },
+              "adjudicator_alias": {
+                "type": "string",
+                "minLength": 1,
+                "description": "仲裁员 alias;status=adjudicated 时必填(纪律约束,schema 不做条件必填)。"
+              },
+              "note": {"type": "string", "description": "仲裁说明(排障用,不进统计口径)。"}
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "technical_label": {
+      "type": "object",
+      "required": ["label"],
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "enum": ["pass", "fail", "unknown"],
+          "description": "技术质量判定(Q1 口径):pass/fail;unknown=样本本身不可判(如夹具损坏)。"
+        },
+        "codes": {
+          "type": "array",
+          "description": "命中的稳定 issue code(quality_technical_*);label=pass 时为空数组。",
+          "items": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "q2_artifact": {
+      "type": "object",
+      "required": ["artifact", "scope"],
+      "additionalProperties": false,
+      "properties": {
+        "artifact": {
+          "enum": [
+            "wireframe_leak",
+            "overexposed",
+            "underexposed",
+            "abnormal_border",
+            "corruption"
+          ],
+          "description": "Q2 伪影类型(§6.3 首版五类)。"
+        },
+        "scope": {
+          "enum": ["local", "global"],
+          "description": "局部或全图;线框泄漏必须区分(§6.3)。"
+        },
+        "bbox": {
+          "description": "[x, y, w, h] 像素四元组;scope=local 时给出定位。",
+          "anyOf": [
+            {"type": "null"},
+            {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4}
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,211 @@
+{
+  "alias": "gen-fam16-bath-midwall-l",
+  "camera": {
+    "eye": {
+      "x": 1000.0,
+      "y": 350.0
+    },
+    "target": {
+      "x": 1000.0,
+      "y": 800.0
+    }
+  },
+  "elements": [
+    {
+      "elementId": "r0-pillar-0",
+      "polygon": [
+        [
+          494.7951305889137,
+          515.4127249772941
+        ],
+        [
+          944.7951305889137,
+          515.4127249772941
+        ],
+        [
+          944.7951305889137,
+          965.4127249772941
+        ],
+        [
+          494.7951305889137,
+          965.4127249772941
+        ]
+      ],
+      "roomId": "r0",
+      "type": "pillar"
+    }
+  ],
+  "meta": {
+    "family": "gen-fam16",
+    "generator": "scripts/build_eval_corpus.py",
+    "generator_seed": 20260726,
+    "source": "procedural_generator",
+    "variant_index": 2
+  },
+  "openings": [
+    {
+      "holeId": "r0-win",
+      "type": "window",
+      "wallId": "r0-w0"
+    },
+    {
+      "holeId": "r0-door",
+      "type": "door",
+      "wallId": "r0-w2"
+    }
+  ],
+  "rooms": [
+    {
+      "area": 3.2,
+      "name": "卫生间",
+      "roomContour": {
+        "curves": [
+          {
+            "p0": {
+              "x": 0.0,
+              "y": 0.0
+            },
+            "p1": {
+              "x": 2000.0,
+              "y": 0.0
+            },
+            "tp": "LS2"
+          },
+          {
+            "p0": {
+              "x": 2000.0,
+              "y": 0.0
+            },
+            "p1": {
+              "x": 2000.0,
+              "y": 1600.0
+            },
+            "tp": "LS2"
+          },
+          {
+            "p0": {
+              "x": 2000.0,
+              "y": 1600.0
+            },
+            "p1": {
+              "x": 0.0,
+              "y": 1600.0
+            },
+            "tp": "LS2"
+          },
+          {
+            "p0": {
+              "x": 0.0,
+              "y": 1600.0
+            },
+            "p1": {
+              "x": 0.0,
+              "y": 0.0
+            },
+            "tp": "LS2"
+          }
+        ]
+      },
+      "roomId": "r0",
+      "roomType": "bathroom"
+    }
+  ],
+  "strata": {
+    "aspect": "landscape",
+    "camera": "mid_wall",
+    "layout_shape": "small",
+    "occlusion": "partial",
+    "space_type": "bathroom",
+    "style": "log_wood"
+  },
+  "walls": [
+    {
+      "end": [
+        1240.0,
+        0.0
+      ],
+      "start": [
+        760.0,
+        0.0
+      ],
+      "wallId": "r0-w0-winspan"
+    },
+    {
+      "end": [
+        760.0,
+        0.0
+      ],
+      "start": [
+        0.0,
+        0.0
+      ],
+      "wallId": "r0-w0-0"
+    },
+    {
+      "end": [
+        2000.0,
+        0.0
+      ],
+      "start": [
+        1240.0,
+        0.0
+      ],
+      "wallId": "r0-w0-1"
+    },
+    {
+      "end": [
+        2000.0,
+        1600.0
+      ],
+      "start": [
+        2000.0,
+        0.0
+      ],
+      "wallId": "r0-w1-0"
+    },
+    {
+      "end": [
+        550.0,
+        1600.0
+      ],
+      "start": [
+        1450.0,
+        1600.0
+      ],
+      "wallId": "r0-w2-doorspan"
+    },
+    {
+      "end": [
+        1450.0,
+        1600.0
+      ],
+      "start": [
+        2000.0,
+        1600.0
+      ],
+      "wallId": "r0-w2-0"
+    },
+    {
+      "end": [
+        0.0,
+        1600.0
+      ],
+      "start": [
+        550.0,
+        1600.0
+      ],
+      "wallId": "r0-w2-1"
+    },
+    {
+      "end": [
+        0.0,
+        0.0
+      ],
+      "start": [
+        0.0,
+        1600.0
+      ],
+      "wallId": "r0-w3-0"
+    }
+  ]
+}

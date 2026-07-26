@@ -34,8 +34,8 @@
 - [AI-RENDER-CLEANUP-001 PBR/Blender/Shadow 代码库清理实施计划](../plans/2026-07-24-task-ai-render-cleanup-001-pbr-blender-shadow-cleanup-implementation-plan.md) — 已完成；AI 是当前唯一渲染运行链，历史检查点仅供审计恢复
 - [AI-RENDER-100 供应商能力 Spike 实施计划](../plans/2026-07-24-task-ai-render-100-provider-capability-spike-implementation-plan.md) — 已完成，有条件 GO
 - [AI-RENDER-200 契约与输入正确性实施计划](../plans/2026-07-24-task-ai-render-200-contract-input-correctness-implementation-plan.md) — 已完成；阶段 A 输入冻结、ControlBundle、preflight 和 provenance 基线
-- [AI-RENDER-300 评测基础与 Q0-Q2 实施计划](../plans/2026-07-26-task-ai-render-300-evaluation-q0-q2-implementation-plan.md) — 未开始（下一项）
-- [AI-RENDER-400 Q3 结构语义质量实施计划](../plans/2026-07-26-task-ai-render-400-q3-semantic-quality-implementation-plan.md) — 未开始（依赖 AI-RENDER-300）
+- [AI-RENDER-300 评测基础与 Q0-Q2 实施计划](../plans/2026-07-26-task-ai-render-300-evaluation-q0-q2-implementation-plan.md) — 已完成；版本化质量报告、Q0-Q2 shadow 规则、异步质量链路与固定评测基线，仅内部测试
+- [AI-RENDER-400 Q3 结构语义质量实施计划](../plans/2026-07-26-task-ai-render-400-q3-semantic-quality-implementation-plan.md) — 未开始（下一项；依赖 AI-RENDER-300 已完成）
 - DEPLOY-001 轻量应用服务器规范化生产部署实施计划
 - AI-001 AI 模型配置中心、供应链 P0-01~P0-04、P1-01~P1-02、智能算量 v2 等阶段任务级计划已随对应阶段落地归档清理，不再作为开发依据。
 

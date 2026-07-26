@@ -1930,25 +1930,29 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 ### 任务 AI-RENDER-300: 阶段 B1 评测基础与 Q0-Q2
 
-状态: 未开始（下一项）
+状态: 已完成（2026-07-26；审核修复已验证，真实评测与人工标注仍为生产准入前置）
 
 任务级实施计划: [AI-RENDER-300 评测基础与 Q0-Q2 实施计划](2026-07-26-task-ai-render-300-evaluation-q0-q2-implementation-plan.md)
 
 实施方案: [阶段 B：AI 渲染质量评测与结构语义裁决设计](../specs/2026-07-26-ai-render-stage-b-quality-evaluation-design.md)
 
+评测报告: [AI-RENDER-300 B1 评测报告](2026-07-26-ai-render-300-b1-evaluation-report.md)
+
 目标: 建立固定评测集、人工标注规范、版本化不可变质量报告、Q0-Q2 确定性规则、资产 provenance 和带置信区间的统计体系；以异步 shadow 接入，不改变 selected、状态、配额、通知和用户结果。
 
-- [ ] 冻结质量报告、标注、错误码和 hash 契约。
-- [ ] 新增 `render_quality_reports` model、migration、repository 和 provenance writer。
-- [ ] 将 Q0/Q1 收敛为报告，并保证现有 hard check 行为不漂移。
-- [ ] 实现 Q2 线框、曝光、异常边框和损坏 shadow 规则。
-- [ ] 建立不少于 100 case、每配置每 case 不少于 3 次输出的固定评测集。
-- [ ] 输出误杀、漏检、样本量、分层结果和单侧 95% 置信区间。
-- [ ] 完成 B1 内部评测报告；明确 Q0-Q2 不构成生产准入。
+完成注记: 真实模型全量固定评测与双评分员人工标注为生产准入前置（未完成，见评测报告 §7/§9 runbook）；按设计 B1 出口仅允许内部测试，不构成生产准入。
+
+- [x] 冻结质量报告、标注、错误码和 hash 契约。
+- [x] 新增 `render_quality_reports` model、migration、repository 和 provenance writer。
+- [x] 将 Q0/Q1 收敛为报告，并保证现有 hard check 行为不漂移。
+- [x] 实现 Q2 线框、曝光、异常边框和损坏 shadow 规则。
+- [x] 建立不少于 100 case、每配置每 case 不少于 3 次输出的固定评测集。
+- [x] 输出误杀、漏检、样本量、分层结果和单侧 95% 置信区间。
+- [x] 完成 B1 内部评测报告；明确 Q0-Q2 不构成生产准入。
 
 ### 任务 AI-RENDER-400: 阶段 B2 Q3 结构语义质量
 
-状态: 未开始（依赖 AI-RENDER-300）
+状态: 未开始（下一项；依赖 AI-RENDER-300 已完成）
 
 任务级实施计划: [AI-RENDER-400 Q3 结构语义质量实施计划](2026-07-26-task-ai-render-400-q3-semantic-quality-implementation-plan.md)
 

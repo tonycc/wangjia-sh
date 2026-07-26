@@ -27,7 +27,19 @@ from scripts.eval_lib import (  # noqa: E402
 )
 
 FIXTURES_DIR = Path(__file__).resolve().parents[1] / "eval" / "fixtures"
+CORPUS_FIXTURES_DIR = FIXTURES_DIR / "generated"
 SMOKE_LIMIT = 2
+
+
+def fixture_directory(*, tier: str, override: Path | None = None) -> Path:
+    """返回本次跑批的 fixture 目录。
+
+    full 必须默认跑 B1 冻结的 generated corpus；顶层夹具仅保留给快速 smoke
+    与手工调试。调用方可用 --fixtures-dir 显式指定别的已审核语料集。
+    """
+    if override is not None:
+        return override
+    return CORPUS_FIXTURES_DIR if tier == "full" else FIXTURES_DIR
 
 
 def _git_commit() -> str:
@@ -94,6 +106,12 @@ def main() -> None:
 
     parser = argparse.ArgumentParser(description="AI render eval runner")
     parser.add_argument("--tier", choices=["smoke", "full"], default="smoke")
+    parser.add_argument(
+        "--fixtures-dir",
+        type=Path,
+        default=None,
+        help="覆盖默认夹具目录；full 默认使用 eval/fixtures/generated",
+    )
     parser.add_argument("--renderer", choices=["fake", "real"], default="fake")
     parser.add_argument("--label", required=True)
     parser.add_argument("--out", required=True)
@@ -119,14 +137,15 @@ def main() -> None:
     parser.add_argument("--size", default="1280x1280")
     args = parser.parse_args()
 
-    fixtures = [load_fixture(p) for p in sorted(FIXTURES_DIR.glob("*.json"))]
+    fixtures_dir = fixture_directory(tier=args.tier, override=args.fixtures_dir)
+    fixtures = [load_fixture(p) for p in sorted(fixtures_dir.glob("*.json"))]
     if args.tier == "smoke":
         fixtures = fixtures[:SMOKE_LIMIT]
         repeats = 1
     else:
         repeats = args.repeats
     if not fixtures:
-        parser.error(f"no fixtures found in {FIXTURES_DIR}")
+        parser.error(f"no fixtures found in {fixtures_dir}")
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)

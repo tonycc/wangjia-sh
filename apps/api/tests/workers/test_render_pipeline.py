@@ -1346,14 +1346,20 @@ def test_scene_claim_and_finalize_refresh_job_heartbeat(
     # 收尾心跳:再次从陈旧值刷新
     job.updated_at = stale
     db_session.commit()
+    result = AiRenderResult(
+        image_url="x://1", image_bytes=b"x", mime_type="image/png",
+        width=8, height=8, provider_request_id="r",
+    )
+    attempt = pipeline._start_attempt(scene.id, 1, "prompt", "", None)
     pipeline._finalize_scene_succeeded(
         scene,
         token,
         "http://assets.test/img.png",
-        AiRenderResult(
-            image_url="x://1", image_bytes=b"x", mime_type="image/png",
-            width=8, height=8, provider_request_id="r",
-        ),
+        result,
+        generation_attempt=attempt,
+        generation_result=result,
+        generation_base_asset_id=None,
+        refine_attempt=None,
     )
     db_session.refresh(job)
     assert job.updated_at > stale

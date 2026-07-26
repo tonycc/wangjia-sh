@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "quality-report-v1",
+  "title": "QualityReportV1 canonical 报告文档",
+  "description": "阶段 B1 / Task B1.1,设计 §5.2/§5.3。本 schema 校验的是 canonical 报告文档(quality_report.canonical_report_document 的输出)及其等价的报告内容表述:只含质量事实字段,DB 身份/时间/运行审计元数据/message 不属于本契约面(additionalProperties=false 直接拒绝)。与 app/domains/rendering/quality_report.py 是同一份契约的两种表述,任何一侧改动必须同步另一侧并升版本。",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "policy_version",
+    "report_type",
+    "mode",
+    "decision",
+    "input",
+    "rule_versions",
+    "metrics",
+    "issues"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": "quality-report-v1"},
+    "policy_version": {"const": "q0-q2-shadow-v1"},
+    "report_type": {"const": "deterministic"},
+    "mode": {"const": "shadow"},
+    "decision": {"enum": ["PASS", "FAIL", "UNKNOWN"]},
+    "input": {
+      "type": "object",
+      "description": "六个输入内容 hash;v1 全量报告应六项齐备,允许子集以承载最小构造(键即 §5.3 冻结字段名)。",
+      "additionalProperties": {"type": "string", "minLength": 1}
+    },
+    "rule_versions": {
+      "type": "object",
+      "description": "参与报告的规则/算法/依赖版本,键为规则名,值为版本串。",
+      "additionalProperties": {"type": "string", "minLength": 1}
+    },
+    "metrics": {
+      "type": "object",
+      "description": "可复算数值指标,键为指标名;同一指标只允许出现一次。",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["value"],
+        "additionalProperties": false,
+        "properties": {
+          "value": {"type": "number"},
+          "decision": {"enum": ["PASS", "FAIL", "UNKNOWN"]},
+          "threshold": {"type": "number"}
+        }
+      }
+    },
+    "issues": {
+      "type": "array",
+      "description": "结构化问题列表,canonical 顺序为 (code, object_id, bbox) 升序。",
+      "items": {
+        "type": "object",
+        "required": ["code", "severity", "decision"],
+        "additionalProperties": false,
+        "properties": {
+          "code": {"type": "string", "minLength": 1},
+          "severity": {"enum": ["info", "warning", "error"]},
+          "decision": {"enum": ["PASS", "FAIL", "UNKNOWN"]},
+          "metric": {"type": ["string", "null"]},
+          "value": {"type": ["number", "null"]},
+          "threshold": {"type": ["number", "null"]},
+          "confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+          "bbox": {
+            "description": "[x, y, w, h] 像素四元组,可空。",
+            "anyOf": [
+              {"type": "null"},
+              {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4}
+            ]
+          },
+          "object_id": {"type": "string", "minLength": 1},
+          "evidence": {"type": "object"},
+          "message": {
+            "type": "string",
+            "description": "排障/展示专用自由文本;永不进入 canonical 文档与 report_hash,状态机不得解析(§5.3、§14 决定 #9)。"
+          }
+        }
+      }
+    }
+  }
+}

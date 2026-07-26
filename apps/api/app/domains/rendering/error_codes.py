@@ -61,6 +61,76 @@ QUALITY_TECHNICAL_BLANK = "quality_technical_blank"
 QUALITY_TECHNICAL_WIREFRAME_LEAK = "quality_technical_wireframe_leak"
 QUALITY_TECHNICAL_REJECTED = "quality_technical_rejected"  # 质检未给出具体 issue 的兜底
 
+# quality_technical_*:Q1 技术质量报告 issue 码(阶段 B1 / Task B1.4,设计 §6.2、
+# 计划 §4.3)。报告路径专用——旧 raise 路径(BasicQualityChecker)继续产出
+# asset_empty/blank_or_solid_image 等旧码;新旧码的对应关系版本化维护在
+# quality_rules/q1_technical.py 的兼容适配器,本模块不反向映射(避免与
+# A1 旧码→分组码的 to_grouped_code 归口混淆)。
+QUALITY_TECHNICAL_DECODE_FAILED = "quality_technical_decode_failed"  # 截断/损坏不可完整解码
+# 声明 MIME/扩展名 ≠ 实际格式
+QUALITY_TECHNICAL_FORMAT_MISMATCH = "quality_technical_format_mismatch"
+QUALITY_TECHNICAL_DIMENSIONS_INVALID = "quality_technical_dimensions_invalid"  # 低于最小宽高
+# 宽高比偏离尺寸契约(相对容差版本化,见 quality_rules/q1_technical)
+QUALITY_TECHNICAL_ASPECT_RATIO_MISMATCH = "quality_technical_aspect_ratio_mismatch"
+# 留痕 content hash ≠ 字节 SHA-256
+QUALITY_TECHNICAL_HASH_MISMATCH = "quality_technical_hash_mismatch"
+QUALITY_TECHNICAL_OBJECT_MISSING = "quality_technical_object_missing"  # 对象路径缺失/不可访问
+# 对象路径在但字节取不到(评测期存储读取失败/对象已清理):产物存在而无法
+# 核验,属资产质量结论(FAIL)。与 worker 日志码
+# QUALITY_SYSTEM_ASSET_BYTES_UNAVAILABLE(评测系统自身状态,不翻转裁决)
+# 严格分工——同一事件的两个侧面,归口词表不混用。
+QUALITY_TECHNICAL_BYTES_UNAVAILABLE = "quality_technical_bytes_unavailable"
+# 规则引擎自身异常兜底(解码零像素、单测夹具组装错误等)——不属于被评测
+# 资产的质量结论,报告 decision=UNKNOWN(证据不足而非失败,§5.3 词表)。
+QUALITY_SYSTEM_REPORT_FAILED = "quality_system_report_failed"
+# quality_system_*:评测任务自身告警(阶段 B1 / Task B1.6,设计 §10)——
+# 质量 worker 结构化日志的 error_code 词表;只描述评测系统自身状态,
+# 与被评测资产的质量结论(quality_technical_*/quality_input_*)严格分离。
+# 资产内容已变,provenance 挂接跳过(§10「旧任务不得写 provenance」)
+QUALITY_SYSTEM_REPORT_STALE_ASSET = "quality_system_report_stale_asset"
+# 回放上下文物化失败(冻结快照残缺/损坏)——按缺失记,不回退运行时重解
+QUALITY_SYSTEM_CONTEXT_INVALID = "quality_system_context_invalid"
+# 对象存储取资产字节失败——缺失语义交 Q1 裁决,不炸任务
+QUALITY_SYSTEM_ASSET_BYTES_UNAVAILABLE = "quality_system_asset_bytes_unavailable"
+# generation attempt 解析走了 (scene, generation) 终态 fallback(P1-2):
+# 质量事件先于 attempt.asset_id 提交可见时按场景唯一终态 generation
+# attempt 兜底,留此码以便审计/监控区分主路径与兜底路径(纯观察项,
+# 不翻转裁决、不进报告 issue)
+QUALITY_SYSTEM_ATTEMPT_FALLBACK = "quality_system_attempt_fallback"
+
+# quality_technical_* / quality_wireframe_*:Q2 图像伪影报告 issue 码
+# (阶段 B1 / Task B1.5,设计 §6.3、计划 §4.3)。shadow 报告路径专用——
+# 阈值 INITIAL 未校准(quality_rules/q2_artifacts.Q2_THRESHOLDS_V1),绝不
+# 进入 hard gate;pipeline 层 looks_like_wireframe_leak 既有 hard check
+# 继续产出旧码 wireframe_leak(§6.2 兼容回归钉住,本块不影响其裁决)。
+QUALITY_TECHNICAL_OVEREXPOSED = "quality_technical_overexposed"  # 严重过曝(高光裁切)
+QUALITY_TECHNICAL_UNDEREXPOSED = "quality_technical_underexposed"  # 严重欠曝(阴影裁切)
+# 四边固定色带/黑边/白边超宽(异常裁切类,承接 Q1 规范化策略声明的 Q2 归口)
+QUALITY_TECHNICAL_ABNORMAL_BORDER = "quality_technical_abnormal_border"
+# 图像损坏(§6.3 归口决策):只覆盖**部分解码/局部伪影**——严格解码失败的
+# 整图截断/坏字节属 Q1(quality_technical_decode_failed),本码不重复裁决;
+# 局部解码失败靠 PIL LOAD_TRUNCATED_IMAGES 容忍解码后由统一色块探测器
+# 捕获(解码填充色带/异常色块),局部与全图统一色块共用本码。
+QUALITY_TECHNICAL_CORRUPTION = "quality_technical_corruption"
+# 线框泄漏(归 Q2,§6.2):细线连通区域覆盖率超阈,按覆盖率分 local/global;
+# global 触发时抑制 local(取最强一条,码多重集合不双计——版本化钉在
+# q2_artifacts 模块 docstring)。
+QUALITY_WIREFRAME_LEAK_LOCAL = "quality_wireframe_leak_local"
+QUALITY_WIREFRAME_LEAK_GLOBAL = "quality_wireframe_leak_global"
+
+# quality_input_*:Q0 输入一致性对账 issue 码(阶段 B1 / Task B1.3,设计 §6.1)。
+# 独立于 quality_technical_*(Q1 产物技术质量):Q0 只对账留痕/冻结输入,不解码产物。
+QUALITY_INPUT_HASH_MISMATCH = "quality_input_hash_mismatch"  # 跨记录 hash/identity 不一致
+QUALITY_INPUT_BUNDLE_MISMATCH = "quality_input_bundle_mismatch"  # 记录实发 ≠ 当前重建控制包
+QUALITY_INPUT_CONFIG_MISMATCH = "quality_input_config_mismatch"  # renderer config hash 三方不符
+# 控制图 role/delivery/content_hash 与实发留痕不符
+QUALITY_INPUT_CONTROL_MAP_MISMATCH = "quality_input_control_map_mismatch"
+QUALITY_INPUT_PROVENANCE_MISSING = "quality_input_provenance_missing"  # 缺失冻结/留痕数据
+# 留痕 schema/version 漂移(ControlBundle schema / 质量配置 version)
+QUALITY_INPUT_SCHEMA_VERSION_DRIFT = "quality_input_schema_version_drift"
+# preflight 回放失败但资产已产出:生产前置闸已裁决(§6.1),Q0 只留痕(warning,不翻转裁决)
+QUALITY_INPUT_PREFLIGHT_REPLAY_FAILED = "quality_input_preflight_replay_failed"
+
 # system_*:数据库、租约、对象存储、内部异常;也是未知码的统一归口
 SYSTEM_INTERNAL = "system_internal"
 

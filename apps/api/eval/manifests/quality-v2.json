@@ -1,0 +1,1626 @@
+{
+  "schema_version": "eval-manifest-v1",
+  "eval_set": "q0-q2-baseline-v2",
+  "cases": [
+    {
+      "case_id": "gen-fam00-living-corner-p",
+      "alias": "gen-fam00-living-corner-p",
+      "scene_spec_hash": "a4556de641aae4c98820b691139d20cd1edd89c5fc98d046f76b8d66c3e52153",
+      "strata": {
+        "space_type": "living_room",
+        "layout_shape": "rectangle",
+        "camera": "corner",
+        "occlusion": "partial",
+        "style": "cream",
+        "aspect": "portrait"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam00-living-corner-s",
+      "alias": "gen-fam00-living-corner-s",
+      "scene_spec_hash": "31cf004a1d6b079897063077ab6ab2eaea9654c069c72e1f559486e9ee5626a6",
+      "strata": {
+        "space_type": "living_room",
+        "layout_shape": "rectangle",
+        "camera": "corner",
+        "occlusion": "heavy",
+        "style": "cream",
+        "aspect": "square"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam00-living-door-l",
+      "alias": "gen-fam00-living-door-l",
+      "scene_spec_hash": "d838ddf0fb8f828f96d8a9401218839c1915553f807fa24d45378dcd5d55c27a",
+      "strata": {
+        "space_type": "living_room",
+        "layout_shape": "rectangle",
+        "camera": "door_side",
+        "occlusion": "none",
+        "style": "new_chinese",
+        "aspect": "landscape"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam00-living-heur-l",
+      "alias": "gen-fam00-living-heur-l",
+      "scene_spec_hash": "824bd57741f71ed4997d1b52e3e08862873ef2d363fbcf641440b3c7f7defa80",
+      "strata": {
+        "space_type": "living_room",
+        "layout_shape": "rectangle",
+        "camera": "heuristic",
+        "occlusion": "none",
+        "style": "modern_minimal",
+        "aspect": "landscape"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam00-living-heur-p",
+      "alias": "gen-fam00-living-heur-p",
+      "scene_spec_hash": "e48f4086ed3466f06fb6bfa1948279f82d6879a5df2dad020880d001a0f51e5e",
+      "strata": {
+        "space_type": "living_room",
+        "layout_shape": "rectangle",
+        "camera": "heuristic",
+        "occlusion": "partial",
+        "style": "modern_minimal",
+        "aspect": "portrait"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam00-living-midwall-s",
+      "alias": "gen-fam00-living-midwall-s",
+      "scene_spec_hash": "f4f4550c35b8314032e876ebb20910236bc187eaf02867a5f269014af8c5c11c",
+      "strata": {
+        "space_type": "living_room",
+        "layout_shape": "rectangle",
+        "camera": "mid_wall",
+        "occlusion": "heavy",
+        "style": "log_wood",
+        "aspect": "square"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam01-living-corner-p",
+      "alias": "gen-fam01-living-corner-p",
+      "scene_spec_hash": "a4848501ca64e0e784e4795451a7a073bad8d1c6fc3b6886e66e44447be4643a",
+      "strata": {
+        "space_type": "living_room",
+        "layout_shape": "l_shape",
+        "camera": "corner",
+        "occlusion": "heavy",
+        "style": "new_chinese",
+        "aspect": "portrait"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam01-living-corner-s",
+      "alias": "gen-fam01-living-corner-s",
+      "scene_spec_hash": "cdb6a1523365ca7dc088e688fa7c3e0bf5e15a82b2f74f9fe113d5ba25111e7d",
+      "strata": {
+        "space_type": "living_room",
+        "layout_shape": "l_shape",
+        "camera": "corner",
+        "occlusion": "none",
+        "style": "new_chinese",
+        "aspect": "square"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam01-living-door-l",
+      "alias": "gen-fam01-living-door-l",
+      "scene_spec_hash": "b45f1f336c86ba296ba4ef1726956d5712bb25f2a4b68c155d9c95b42273dea6",
+      "strata": {
+        "space_type": "living_room",
+        "layout_shape": "l_shape",
+        "camera": "door_side",
+        "occlusion": "partial",
+        "style": "cream",
+        "aspect": "landscape"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam01-living-heur-p",
+      "alias": "gen-fam01-living-heur-p",
+      "scene_spec_hash": "db06d8bb76e947f737d9fe01d4d2e12c185cd1fb851cfc4cdf540b20f2dc7619",
+      "strata": {
+        "space_type": "living_room",
+        "layout_shape": "l_shape",
+        "camera": "heuristic",
+        "occlusion": "heavy",
+        "style": "log_wood",
+        "aspect": "portrait"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam01-living-midwall-l",
+      "alias": "gen-fam01-living-midwall-l",
+      "scene_spec_hash": "1b82aa7917bdede634c70f6d6a90c4bc7cd0f278a54e77ca22b82301c39f0ac0",
+      "strata": {
+        "space_type": "living_room",
+        "layout_shape": "l_shape",
+        "camera": "mid_wall",
+        "occlusion": "partial",
+        "style": "modern_minimal",
+        "aspect": "landscape"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam01-living-midwall-s",
+      "alias": "gen-fam01-living-midwall-s",
+      "scene_spec_hash": "c59f9e056a56a62711b5b8f9e2509bf71fc4544fa9b4e09700b6ab26107df7dc",
+      "strata": {
+        "space_type": "living_room",
+        "layout_shape": "l_shape",
+        "camera": "mid_wall",
+        "occlusion": "none",
+        "style": "modern_minimal",
+        "aspect": "square"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam02-living-corner-s",
+      "alias": "gen-fam02-living-corner-s",
+      "scene_spec_hash": "2653991feff460c8ce4c1a8dbe7c3b2ea38cd27264bf7a026ae4f18db4f2bdd9",
+      "strata": {
+        "space_type": "living_room",
+        "layout_shape": "narrow",
+        "camera": "corner",
+        "occlusion": "partial",
+        "style": "cream",
+        "aspect": "square"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam02-living-door-l",
+      "alias": "gen-fam02-living-door-l",
+      "scene_spec_hash": "f9ad2a35aa0f8ce9f1cd521048306b8a29d75d7f4abe944ebdba3c0d448ca744",
+      "strata": {
+        "space_type": "living_room",
+        "layout_shape": "narrow",
+        "camera": "door_side",
+        "occlusion": "heavy",
+        "style": "new_chinese",
+        "aspect": "landscape"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam02-living-door-p",
+      "alias": "gen-fam02-living-door-p",
+      "scene_spec_hash": "41f9ed5a6678e5bcc9a6b91995fe2bd8bf7c305691ab116de255eb8b55fa8f59",
+      "strata": {
+        "space_type": "living_room",
+        "layout_shape": "narrow",
+        "camera": "door_side",
+        "occlusion": "none",
+        "style": "new_chinese",
+        "aspect": "portrait"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam02-living-heur-p",
+      "alias": "gen-fam02-living-heur-p",
+      "scene_spec_hash": "fd8cc6376517a843e7868087971f56c6c7e0364878acbf417dc953b0bd141ab5",
+      "strata": {
+        "space_type": "living_room",
+        "layout_shape": "narrow",
+        "camera": "heuristic",
+        "occlusion": "none",
+        "style": "modern_minimal",
+        "aspect": "portrait"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam02-living-midwall-l",
+      "alias": "gen-fam02-living-midwall-l",
+      "scene_spec_hash": "4ce1a1906a3b7174c69ec37a5d2911779c5ee9957646d7a90928f9ce619c941b",
+      "strata": {
+        "space_type": "living_room",
+        "layout_shape": "narrow",
+        "camera": "mid_wall",
+        "occlusion": "heavy",
+        "style": "log_wood",
+        "aspect": "landscape"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam02-living-midwall-s",
+      "alias": "gen-fam02-living-midwall-s",
+      "scene_spec_hash": "c722393c1e3d1617bd5791fd18b8de50c820df05bec13178eb402bd6d9fc70eb",
+      "strata": {
+        "space_type": "living_room",
+        "layout_shape": "narrow",
+        "camera": "mid_wall",
+        "occlusion": "partial",
+        "style": "log_wood",
+        "aspect": "square"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam03-bedroom-corner-s",
+      "alias": "gen-fam03-bedroom-corner-s",
+      "scene_spec_hash": "2c19a339f44e168911b3c4bcfb5751280f331403a6afbd0fb3cc4de8eb003f97",
+      "strata": {
+        "space_type": "bedroom",
+        "layout_shape": "rectangle",
+        "camera": "corner",
+        "occlusion": "heavy",
+        "style": "new_chinese",
+        "aspect": "square"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam03-bedroom-door-l",
+      "alias": "gen-fam03-bedroom-door-l",
+      "scene_spec_hash": "c24228794701147c349ca1bbd3c7d8137734efd3ae67f9451ab91da04ba2ea09",
+      "strata": {
+        "space_type": "bedroom",
+        "layout_shape": "rectangle",
+        "camera": "door_side",
+        "occlusion": "none",
+        "style": "cream",
+        "aspect": "landscape"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam03-bedroom-door-p",
+      "alias": "gen-fam03-bedroom-door-p",
+      "scene_spec_hash": "e631f1dbba7ae18d8bfcad3b4c96d8419309972978da38a474d0658292f26b41",
+      "strata": {
+        "space_type": "bedroom",
+        "layout_shape": "rectangle",
+        "camera": "door_side",
+        "occlusion": "partial",
+        "style": "cream",
+        "aspect": "portrait"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam03-bedroom-heur-p",
+      "alias": "gen-fam03-bedroom-heur-p",
+      "scene_spec_hash": "b79055cde75dcfc41b932c094ba1de5bbbc3a69d4279001cb8238c58c3f8d71c",
+      "strata": {
+        "space_type": "bedroom",
+        "layout_shape": "rectangle",
+        "camera": "heuristic",
+        "occlusion": "partial",
+        "style": "log_wood",
+        "aspect": "portrait"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam03-bedroom-heur-s",
+      "alias": "gen-fam03-bedroom-heur-s",
+      "scene_spec_hash": "60adc1871d621dfe73ddc42083a9b6fddf7b02e7ff80f73f2e1c2c0db71c3ec9",
+      "strata": {
+        "space_type": "bedroom",
+        "layout_shape": "rectangle",
+        "camera": "heuristic",
+        "occlusion": "heavy",
+        "style": "log_wood",
+        "aspect": "square"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam03-bedroom-midwall-l",
+      "alias": "gen-fam03-bedroom-midwall-l",
+      "scene_spec_hash": "d8eb67a7f10d065d6c81030b8f8925eaa89f8ab76e25abc7e32772258f34ddf8",
+      "strata": {
+        "space_type": "bedroom",
+        "layout_shape": "rectangle",
+        "camera": "mid_wall",
+        "occlusion": "none",
+        "style": "modern_minimal",
+        "aspect": "landscape"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam04-bedroom-corner-l",
+      "alias": "gen-fam04-bedroom-corner-l",
+      "scene_spec_hash": "e62e0bb2c145b5aad0948545bb165c5e57d62c5748bc9ff13e00bfadb39d6310",
+      "strata": {
+        "space_type": "bedroom",
+        "layout_shape": "l_shape",
+        "camera": "corner",
+        "occlusion": "partial",
+        "style": "cream",
+        "aspect": "landscape"
+      },
+      "split": "holdout",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam04-bedroom-corner-s",
+      "alias": "gen-fam04-bedroom-corner-s",
+      "scene_spec_hash": "dc7458b990ccd769579ac756b39e53906b9125cce59d87b49bd1bcc7ba9a2376",
+      "strata": {
+        "space_type": "bedroom",
+        "layout_shape": "l_shape",
+        "camera": "corner",
+        "occlusion": "none",
+        "style": "cream",
+        "aspect": "square"
+      },
+      "split": "holdout",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam04-bedroom-door-p",
+      "alias": "gen-fam04-bedroom-door-p",
+      "scene_spec_hash": "ae3790aa850a35d0eca17f6aef8255e6f9e2a26d22419540849563729cf44d55",
+      "strata": {
+        "space_type": "bedroom",
+        "layout_shape": "l_shape",
+        "camera": "door_side",
+        "occlusion": "heavy",
+        "style": "new_chinese",
+        "aspect": "portrait"
+      },
+      "split": "holdout",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam04-bedroom-heur-p",
+      "alias": "gen-fam04-bedroom-heur-p",
+      "scene_spec_hash": "e0497461502fca1bd5b6c046b6724fe90a4bfd185c6d83d773919dc00dfa0152",
+      "strata": {
+        "space_type": "bedroom",
+        "layout_shape": "l_shape",
+        "camera": "heuristic",
+        "occlusion": "heavy",
+        "style": "modern_minimal",
+        "aspect": "portrait"
+      },
+      "split": "holdout",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam04-bedroom-heur-s",
+      "alias": "gen-fam04-bedroom-heur-s",
+      "scene_spec_hash": "6d945bb7fd9d3ee2c8ecdb441856ceb80cba9548f27bbf29fd639b9f45002caa",
+      "strata": {
+        "space_type": "bedroom",
+        "layout_shape": "l_shape",
+        "camera": "heuristic",
+        "occlusion": "none",
+        "style": "modern_minimal",
+        "aspect": "square"
+      },
+      "split": "holdout",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam04-bedroom-midwall-l",
+      "alias": "gen-fam04-bedroom-midwall-l",
+      "scene_spec_hash": "55f43aa44de04c81e28eff870bceaafaa3837315274603cb8d7252bc1892f67c",
+      "strata": {
+        "space_type": "bedroom",
+        "layout_shape": "l_shape",
+        "camera": "mid_wall",
+        "occlusion": "partial",
+        "style": "log_wood",
+        "aspect": "landscape"
+      },
+      "split": "holdout",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam05-bedroom-corner-l",
+      "alias": "gen-fam05-bedroom-corner-l",
+      "scene_spec_hash": "d1e011fe60d22e3800eef806b1d07e69cade8faec5fe909a034c231cc74f26d6",
+      "strata": {
+        "space_type": "bedroom",
+        "layout_shape": "narrow",
+        "camera": "corner",
+        "occlusion": "heavy",
+        "style": "new_chinese",
+        "aspect": "landscape"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam05-bedroom-corner-s",
+      "alias": "gen-fam05-bedroom-corner-s",
+      "scene_spec_hash": "f8e25a17716a3e500b51d14d049464fe96e54257df1d30d7e94140548ed5a6be",
+      "strata": {
+        "space_type": "bedroom",
+        "layout_shape": "narrow",
+        "camera": "corner",
+        "occlusion": "partial",
+        "style": "new_chinese",
+        "aspect": "square"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam05-bedroom-door-p",
+      "alias": "gen-fam05-bedroom-door-p",
+      "scene_spec_hash": "64d5c6aa3ba2eded5742a86d6cf428e0f0566982148cbb4f2ff206cfbfbc6b33",
+      "strata": {
+        "space_type": "bedroom",
+        "layout_shape": "narrow",
+        "camera": "door_side",
+        "occlusion": "none",
+        "style": "cream",
+        "aspect": "portrait"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam05-bedroom-heur-s",
+      "alias": "gen-fam05-bedroom-heur-s",
+      "scene_spec_hash": "d29e372b3e6c90d439d5cf07a4da1de68202e14d6fa01a58aafb74f4557809de",
+      "strata": {
+        "space_type": "bedroom",
+        "layout_shape": "narrow",
+        "camera": "heuristic",
+        "occlusion": "partial",
+        "style": "log_wood",
+        "aspect": "square"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam05-bedroom-midwall-l",
+      "alias": "gen-fam05-bedroom-midwall-l",
+      "scene_spec_hash": "8ae1e33682ecf07d02439cd0a149a78b70df5c496d90986e156e040ddaba1ead",
+      "strata": {
+        "space_type": "bedroom",
+        "layout_shape": "narrow",
+        "camera": "mid_wall",
+        "occlusion": "heavy",
+        "style": "modern_minimal",
+        "aspect": "landscape"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam05-bedroom-midwall-p",
+      "alias": "gen-fam05-bedroom-midwall-p",
+      "scene_spec_hash": "45efd38f6e02dba799e41e196184292b04a0f97727297acd52ac3acd5ea5dc72",
+      "strata": {
+        "space_type": "bedroom",
+        "layout_shape": "narrow",
+        "camera": "mid_wall",
+        "occlusion": "none",
+        "style": "modern_minimal",
+        "aspect": "portrait"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam06-secbed-corner-l",
+      "alias": "gen-fam06-secbed-corner-l",
+      "scene_spec_hash": "22e41318d107e876a4f25e9e0f1c6b72e5b4e6998eceb5e87aca1ef3ecef4ab7",
+      "strata": {
+        "space_type": "second_bedroom",
+        "layout_shape": "rectangle",
+        "camera": "corner",
+        "occlusion": "none",
+        "style": "cream",
+        "aspect": "landscape"
+      },
+      "split": "holdout",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam06-secbed-door-p",
+      "alias": "gen-fam06-secbed-door-p",
+      "scene_spec_hash": "8cc26f32d0b1ecfc4e727044ddfb29c9b181dd154970b774ab76bf2a05990718",
+      "strata": {
+        "space_type": "second_bedroom",
+        "layout_shape": "rectangle",
+        "camera": "door_side",
+        "occlusion": "partial",
+        "style": "new_chinese",
+        "aspect": "portrait"
+      },
+      "split": "holdout",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam06-secbed-door-s",
+      "alias": "gen-fam06-secbed-door-s",
+      "scene_spec_hash": "50e64e17f4eee94f4739593086f68fd3f7f1e84309ccaada29b984e30fa4a04b",
+      "strata": {
+        "space_type": "second_bedroom",
+        "layout_shape": "rectangle",
+        "camera": "door_side",
+        "occlusion": "heavy",
+        "style": "new_chinese",
+        "aspect": "square"
+      },
+      "split": "holdout",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam06-secbed-heur-s",
+      "alias": "gen-fam06-secbed-heur-s",
+      "scene_spec_hash": "6a895a47fce6313d4e323ec1798beecee8047a303d48393212c1118af1292d0f",
+      "strata": {
+        "space_type": "second_bedroom",
+        "layout_shape": "rectangle",
+        "camera": "heuristic",
+        "occlusion": "heavy",
+        "style": "modern_minimal",
+        "aspect": "square"
+      },
+      "split": "holdout",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam06-secbed-midwall-l",
+      "alias": "gen-fam06-secbed-midwall-l",
+      "scene_spec_hash": "bb534db06cf336b92e86b8f8cd76df36564e0d6b707de1e410ff54defe1c48ad",
+      "strata": {
+        "space_type": "second_bedroom",
+        "layout_shape": "rectangle",
+        "camera": "mid_wall",
+        "occlusion": "none",
+        "style": "log_wood",
+        "aspect": "landscape"
+      },
+      "split": "holdout",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam06-secbed-midwall-p",
+      "alias": "gen-fam06-secbed-midwall-p",
+      "scene_spec_hash": "06ca984159c9c2861a08ae1ab00bd7e151946cb005797cb8bdfe11c50413fca1",
+      "strata": {
+        "space_type": "second_bedroom",
+        "layout_shape": "rectangle",
+        "camera": "mid_wall",
+        "occlusion": "partial",
+        "style": "log_wood",
+        "aspect": "portrait"
+      },
+      "split": "holdout",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam07-secbed-corner-l",
+      "alias": "gen-fam07-secbed-corner-l",
+      "scene_spec_hash": "f93f04817f6ce4e8940b9a03d2428bfd3d888f2448708514566a3c92b7790ea7",
+      "strata": {
+        "space_type": "second_bedroom",
+        "layout_shape": "small",
+        "camera": "corner",
+        "occlusion": "partial",
+        "style": "new_chinese",
+        "aspect": "landscape"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam07-secbed-door-p",
+      "alias": "gen-fam07-secbed-door-p",
+      "scene_spec_hash": "9cf8bf7378de58ca88974951157d0e100ff3b7aa96450e4bab913813ba7843d1",
+      "strata": {
+        "space_type": "second_bedroom",
+        "layout_shape": "small",
+        "camera": "door_side",
+        "occlusion": "heavy",
+        "style": "cream",
+        "aspect": "portrait"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam07-secbed-door-s",
+      "alias": "gen-fam07-secbed-door-s",
+      "scene_spec_hash": "7d4e3c5ce8402b8b5417d74f623d7714dc832a8c28fd4446b6681e90e3896d9b",
+      "strata": {
+        "space_type": "second_bedroom",
+        "layout_shape": "small",
+        "camera": "door_side",
+        "occlusion": "none",
+        "style": "cream",
+        "aspect": "square"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam07-secbed-heur-l",
+      "alias": "gen-fam07-secbed-heur-l",
+      "scene_spec_hash": "995bf4484cf8da9a4b2385461cd74600c743fa5331a9b6820e5281cabbcf0f7d",
+      "strata": {
+        "space_type": "second_bedroom",
+        "layout_shape": "small",
+        "camera": "heuristic",
+        "occlusion": "partial",
+        "style": "log_wood",
+        "aspect": "landscape"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam07-secbed-heur-s",
+      "alias": "gen-fam07-secbed-heur-s",
+      "scene_spec_hash": "e9c404efd28b9aada0557c471625d4e65c4157d95f3f0898b57404a0d1c70a52",
+      "strata": {
+        "space_type": "second_bedroom",
+        "layout_shape": "small",
+        "camera": "heuristic",
+        "occlusion": "none",
+        "style": "log_wood",
+        "aspect": "square"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam07-secbed-midwall-p",
+      "alias": "gen-fam07-secbed-midwall-p",
+      "scene_spec_hash": "56febef681a940627fb18bb3e6aeac5abe1fe3377892aff479499953bb405882",
+      "strata": {
+        "space_type": "second_bedroom",
+        "layout_shape": "small",
+        "camera": "mid_wall",
+        "occlusion": "heavy",
+        "style": "modern_minimal",
+        "aspect": "portrait"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam08-kids-corner-l",
+      "alias": "gen-fam08-kids-corner-l",
+      "scene_spec_hash": "e74f656eca3335ef7853481cf54628ed57a3f0944a4b89c2a351e26a94e4d0ad",
+      "strata": {
+        "space_type": "kids_room",
+        "layout_shape": "rectangle",
+        "camera": "corner",
+        "occlusion": "heavy",
+        "style": "cream",
+        "aspect": "landscape"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam08-kids-corner-p",
+      "alias": "gen-fam08-kids-corner-p",
+      "scene_spec_hash": "0e934dfe8a396d314fbdfabbc2f6856d817fa313e43e3b12fda8c02f1357dad9",
+      "strata": {
+        "space_type": "kids_room",
+        "layout_shape": "rectangle",
+        "camera": "corner",
+        "occlusion": "none",
+        "style": "cream",
+        "aspect": "portrait"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam08-kids-door-s",
+      "alias": "gen-fam08-kids-door-s",
+      "scene_spec_hash": "9998782cd68c95c41d8cb88dcb09cf63e9e573b1721bf05e26b2fad604c4cb56",
+      "strata": {
+        "space_type": "kids_room",
+        "layout_shape": "rectangle",
+        "camera": "door_side",
+        "occlusion": "partial",
+        "style": "new_chinese",
+        "aspect": "square"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam08-kids-heur-l",
+      "alias": "gen-fam08-kids-heur-l",
+      "scene_spec_hash": "1b1fb589e4e59750f3c93da7a55171309fc461c9924109037e8bed2bb834589d",
+      "strata": {
+        "space_type": "kids_room",
+        "layout_shape": "rectangle",
+        "camera": "heuristic",
+        "occlusion": "heavy",
+        "style": "modern_minimal",
+        "aspect": "landscape"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam08-kids-heur-s",
+      "alias": "gen-fam08-kids-heur-s",
+      "scene_spec_hash": "a6ea98917b8e86f6d52bb4ebcbfbbcd869305be6a06e67fa00a098dd9e5f686b",
+      "strata": {
+        "space_type": "kids_room",
+        "layout_shape": "rectangle",
+        "camera": "heuristic",
+        "occlusion": "partial",
+        "style": "modern_minimal",
+        "aspect": "square"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam08-kids-midwall-p",
+      "alias": "gen-fam08-kids-midwall-p",
+      "scene_spec_hash": "7f346e2de5fe6b42a449a9fb853830258d6c2cb8566029c0e8b760b9920aa802",
+      "strata": {
+        "space_type": "kids_room",
+        "layout_shape": "rectangle",
+        "camera": "mid_wall",
+        "occlusion": "none",
+        "style": "log_wood",
+        "aspect": "portrait"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam09-kids-corner-l",
+      "alias": "gen-fam09-kids-corner-l",
+      "scene_spec_hash": "2e915841734edd4816abcdc7ea152206e8071cc662a2a9e88c317b04167f58ce",
+      "strata": {
+        "space_type": "kids_room",
+        "layout_shape": "small",
+        "camera": "corner",
+        "occlusion": "none",
+        "style": "new_chinese",
+        "aspect": "landscape"
+      },
+      "split": "holdout",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam09-kids-corner-p",
+      "alias": "gen-fam09-kids-corner-p",
+      "scene_spec_hash": "e75836d5f763053de1bf56aa55d7bc2041401e2b5eb8c9ca069e78045c696f29",
+      "strata": {
+        "space_type": "kids_room",
+        "layout_shape": "small",
+        "camera": "corner",
+        "occlusion": "partial",
+        "style": "new_chinese",
+        "aspect": "portrait"
+      },
+      "split": "holdout",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam09-kids-door-s",
+      "alias": "gen-fam09-kids-door-s",
+      "scene_spec_hash": "c082ec7e16577e778a07192df8b9e22161b9ad928697298c30509e6422bf88ff",
+      "strata": {
+        "space_type": "kids_room",
+        "layout_shape": "small",
+        "camera": "door_side",
+        "occlusion": "heavy",
+        "style": "cream",
+        "aspect": "square"
+      },
+      "split": "holdout",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam09-kids-heur-l",
+      "alias": "gen-fam09-kids-heur-l",
+      "scene_spec_hash": "04b9420a8b5ef64f3b2c46a321355d2006c5b89ede0d1254e05f2fe4a851cd5f",
+      "strata": {
+        "space_type": "kids_room",
+        "layout_shape": "small",
+        "camera": "heuristic",
+        "occlusion": "none",
+        "style": "log_wood",
+        "aspect": "landscape"
+      },
+      "split": "holdout",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam09-kids-midwall-p",
+      "alias": "gen-fam09-kids-midwall-p",
+      "scene_spec_hash": "a6df9ac9168cefd26c644f6d031ab1cee1920fd938989cae55ed0e95700c3c0e",
+      "strata": {
+        "space_type": "kids_room",
+        "layout_shape": "small",
+        "camera": "mid_wall",
+        "occlusion": "partial",
+        "style": "modern_minimal",
+        "aspect": "portrait"
+      },
+      "split": "holdout",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam09-kids-midwall-s",
+      "alias": "gen-fam09-kids-midwall-s",
+      "scene_spec_hash": "e388bdcfa65cf9b8ad5db019e952fcf3111446f186586088dd345f951994fbd5",
+      "strata": {
+        "space_type": "kids_room",
+        "layout_shape": "small",
+        "camera": "mid_wall",
+        "occlusion": "heavy",
+        "style": "modern_minimal",
+        "aspect": "square"
+      },
+      "split": "holdout",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam10-study-corner-p",
+      "alias": "gen-fam10-study-corner-p",
+      "scene_spec_hash": "b33c512c3805b2cd94cecc4e7093bc639bca7df85c1be943b95b8434b325e58e",
+      "strata": {
+        "space_type": "study",
+        "layout_shape": "rectangle",
+        "camera": "corner",
+        "occlusion": "heavy",
+        "style": "cream",
+        "aspect": "portrait"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam10-study-door-l",
+      "alias": "gen-fam10-study-door-l",
+      "scene_spec_hash": "3be1a4d5d108d8a8c6129640398e3f9a844ceefb59d163bd3a3e86f3956fcc79",
+      "strata": {
+        "space_type": "study",
+        "layout_shape": "rectangle",
+        "camera": "door_side",
+        "occlusion": "partial",
+        "style": "new_chinese",
+        "aspect": "landscape"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam10-study-door-s",
+      "alias": "gen-fam10-study-door-s",
+      "scene_spec_hash": "d8a6d2fe1045aa93302e5ccab5fe35833de47092d8295f15b644dd42bdd20afa",
+      "strata": {
+        "space_type": "study",
+        "layout_shape": "rectangle",
+        "camera": "door_side",
+        "occlusion": "none",
+        "style": "new_chinese",
+        "aspect": "square"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam10-study-heur-l",
+      "alias": "gen-fam10-study-heur-l",
+      "scene_spec_hash": "5223c58f32561b2a071a8eeaad15c46a2f33e8a725a0584c93fbce25c165d6e7",
+      "strata": {
+        "space_type": "study",
+        "layout_shape": "rectangle",
+        "camera": "heuristic",
+        "occlusion": "partial",
+        "style": "modern_minimal",
+        "aspect": "landscape"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam10-study-midwall-p",
+      "alias": "gen-fam10-study-midwall-p",
+      "scene_spec_hash": "d02ccc5360a6f1c7e5bf3a5e0c06f99e47bc93e56b48fc39c9daa601bc3699fc",
+      "strata": {
+        "space_type": "study",
+        "layout_shape": "rectangle",
+        "camera": "mid_wall",
+        "occlusion": "heavy",
+        "style": "log_wood",
+        "aspect": "portrait"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam10-study-midwall-s",
+      "alias": "gen-fam10-study-midwall-s",
+      "scene_spec_hash": "f63d360eca224e45fa5163736c9e1772bcf3a8aaa34c4e26fe2a2c8f508b1e7f",
+      "strata": {
+        "space_type": "study",
+        "layout_shape": "rectangle",
+        "camera": "mid_wall",
+        "occlusion": "none",
+        "style": "log_wood",
+        "aspect": "square"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam11-study-corner-p",
+      "alias": "gen-fam11-study-corner-p",
+      "scene_spec_hash": "88e36defab61da1f058e08150908f6cad99c855ee8b348e287dbf4be0067bf26",
+      "strata": {
+        "space_type": "study",
+        "layout_shape": "small",
+        "camera": "corner",
+        "occlusion": "none",
+        "style": "new_chinese",
+        "aspect": "portrait"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam11-study-door-l",
+      "alias": "gen-fam11-study-door-l",
+      "scene_spec_hash": "2f01eb1646fe0cfdba6086be0b731f35273e5dc0a0c55747fa8127d5b121a39b",
+      "strata": {
+        "space_type": "study",
+        "layout_shape": "small",
+        "camera": "door_side",
+        "occlusion": "heavy",
+        "style": "cream",
+        "aspect": "landscape"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam11-study-door-s",
+      "alias": "gen-fam11-study-door-s",
+      "scene_spec_hash": "3a606720dc8a1a2e21b38bca900fe50ccc03c7e80ea815e7631bfadc5237bfa6",
+      "strata": {
+        "space_type": "study",
+        "layout_shape": "small",
+        "camera": "door_side",
+        "occlusion": "partial",
+        "style": "cream",
+        "aspect": "square"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam11-study-heur-l",
+      "alias": "gen-fam11-study-heur-l",
+      "scene_spec_hash": "16afd80a85828747b2403f5b1e0cdc0d159c6ec073a2cc2cdb691c5576477951",
+      "strata": {
+        "space_type": "study",
+        "layout_shape": "small",
+        "camera": "heuristic",
+        "occlusion": "heavy",
+        "style": "log_wood",
+        "aspect": "landscape"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam11-study-heur-p",
+      "alias": "gen-fam11-study-heur-p",
+      "scene_spec_hash": "3723d24dd5635e465ad18c0723f0189fb32ab4dc6e2fc0de7ea2776e95e99508",
+      "strata": {
+        "space_type": "study",
+        "layout_shape": "small",
+        "camera": "heuristic",
+        "occlusion": "none",
+        "style": "log_wood",
+        "aspect": "portrait"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam11-study-midwall-s",
+      "alias": "gen-fam11-study-midwall-s",
+      "scene_spec_hash": "c10ad7dd1d8d16e57abb07227c430d381f731a4b5dd4033a23747a88ced79145",
+      "strata": {
+        "space_type": "study",
+        "layout_shape": "small",
+        "camera": "mid_wall",
+        "occlusion": "partial",
+        "style": "modern_minimal",
+        "aspect": "square"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam12-study-corner-p",
+      "alias": "gen-fam12-study-corner-p",
+      "scene_spec_hash": "14ed4e156cc5a2f6067cc735b76c904ed45413c84ae98b2e5c6e0f019c078912",
+      "strata": {
+        "space_type": "study",
+        "layout_shape": "narrow",
+        "camera": "corner",
+        "occlusion": "partial",
+        "style": "cream",
+        "aspect": "portrait"
+      },
+      "split": "holdout",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam12-study-corner-s",
+      "alias": "gen-fam12-study-corner-s",
+      "scene_spec_hash": "81cbf244763cf852bc084a814c8d9faa9c9c77a9623d56709d98ee8631702ec3",
+      "strata": {
+        "space_type": "study",
+        "layout_shape": "narrow",
+        "camera": "corner",
+        "occlusion": "heavy",
+        "style": "cream",
+        "aspect": "square"
+      },
+      "split": "holdout",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam12-study-door-l",
+      "alias": "gen-fam12-study-door-l",
+      "scene_spec_hash": "0f389784feaa87a3041f66fda5f26f1fae45c4d5b32813976e613e97afaed93d",
+      "strata": {
+        "space_type": "study",
+        "layout_shape": "narrow",
+        "camera": "door_side",
+        "occlusion": "none",
+        "style": "new_chinese",
+        "aspect": "landscape"
+      },
+      "split": "holdout",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam12-study-heur-l",
+      "alias": "gen-fam12-study-heur-l",
+      "scene_spec_hash": "dfe683d4236037579690e5f2b3aa1500b6ddefed3f11ea0e2dc1f2229757c8d7",
+      "strata": {
+        "space_type": "study",
+        "layout_shape": "narrow",
+        "camera": "heuristic",
+        "occlusion": "none",
+        "style": "modern_minimal",
+        "aspect": "landscape"
+      },
+      "split": "holdout",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam12-study-heur-p",
+      "alias": "gen-fam12-study-heur-p",
+      "scene_spec_hash": "c2163f69e06a21fc3e98929a7186ca06b1dedb5dcacdb2465ad2b9d6b662d904",
+      "strata": {
+        "space_type": "study",
+        "layout_shape": "narrow",
+        "camera": "heuristic",
+        "occlusion": "partial",
+        "style": "modern_minimal",
+        "aspect": "portrait"
+      },
+      "split": "holdout",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam12-study-midwall-s",
+      "alias": "gen-fam12-study-midwall-s",
+      "scene_spec_hash": "d1e425a836a23ce89ff1783004d0315a7eaba93269e1d9ac5cf81e3d5d8480a2",
+      "strata": {
+        "space_type": "study",
+        "layout_shape": "narrow",
+        "camera": "mid_wall",
+        "occlusion": "heavy",
+        "style": "log_wood",
+        "aspect": "square"
+      },
+      "split": "holdout",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam13-kitchen-corner-p",
+      "alias": "gen-fam13-kitchen-corner-p",
+      "scene_spec_hash": "bdfa5fa5c53a4778b2bcca540d2bb8fb818f6373a914443c8af0aa268b4787c4",
+      "strata": {
+        "space_type": "kitchen",
+        "layout_shape": "rectangle",
+        "camera": "corner",
+        "occlusion": "heavy",
+        "style": "new_chinese",
+        "aspect": "portrait"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam13-kitchen-corner-s",
+      "alias": "gen-fam13-kitchen-corner-s",
+      "scene_spec_hash": "241c537e6192e2b6c627051e2b96417a480946191f7c21890eb79a55003ed24c",
+      "strata": {
+        "space_type": "kitchen",
+        "layout_shape": "rectangle",
+        "camera": "corner",
+        "occlusion": "none",
+        "style": "new_chinese",
+        "aspect": "square"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam13-kitchen-door-l",
+      "alias": "gen-fam13-kitchen-door-l",
+      "scene_spec_hash": "2b6cbe98831a3b559f177674917c4fc7ad8536055a283d267f3f976d1ed822f3",
+      "strata": {
+        "space_type": "kitchen",
+        "layout_shape": "rectangle",
+        "camera": "door_side",
+        "occlusion": "partial",
+        "style": "cream",
+        "aspect": "landscape"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam13-kitchen-heur-p",
+      "alias": "gen-fam13-kitchen-heur-p",
+      "scene_spec_hash": "4c6b7a60d17324f12aae76eba982695af556ef1faaadbef533d3b64a5cfbd906",
+      "strata": {
+        "space_type": "kitchen",
+        "layout_shape": "rectangle",
+        "camera": "heuristic",
+        "occlusion": "heavy",
+        "style": "log_wood",
+        "aspect": "portrait"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam13-kitchen-midwall-l",
+      "alias": "gen-fam13-kitchen-midwall-l",
+      "scene_spec_hash": "cc3f76302909f9d846ead75df5ec59fcb4e00575d354583999bb821e259b658b",
+      "strata": {
+        "space_type": "kitchen",
+        "layout_shape": "rectangle",
+        "camera": "mid_wall",
+        "occlusion": "partial",
+        "style": "modern_minimal",
+        "aspect": "landscape"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam13-kitchen-midwall-s",
+      "alias": "gen-fam13-kitchen-midwall-s",
+      "scene_spec_hash": "fd478dff4a9d6be2ffe3ff1fae2c3573e88d2328a419c046e38cf006fe9feed9",
+      "strata": {
+        "space_type": "kitchen",
+        "layout_shape": "rectangle",
+        "camera": "mid_wall",
+        "occlusion": "none",
+        "style": "modern_minimal",
+        "aspect": "square"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam14-kitchen-corner-s",
+      "alias": "gen-fam14-kitchen-corner-s",
+      "scene_spec_hash": "35f23ebfd9b82c207104c74ee57c6c7daece732d0a274cd1ca6d060437d19a81",
+      "strata": {
+        "space_type": "kitchen",
+        "layout_shape": "l_shape",
+        "camera": "corner",
+        "occlusion": "partial",
+        "style": "cream",
+        "aspect": "square"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam14-kitchen-door-l",
+      "alias": "gen-fam14-kitchen-door-l",
+      "scene_spec_hash": "e9859af05f410aadf93afd71d7d1c30a64286c2b6f66fc13cd9a5e9122a5b191",
+      "strata": {
+        "space_type": "kitchen",
+        "layout_shape": "l_shape",
+        "camera": "door_side",
+        "occlusion": "heavy",
+        "style": "new_chinese",
+        "aspect": "landscape"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam14-kitchen-door-p",
+      "alias": "gen-fam14-kitchen-door-p",
+      "scene_spec_hash": "7d6ce72141777a8990925edaec0bf7d69f85007815f33c77ee2170ae0fbf2f1a",
+      "strata": {
+        "space_type": "kitchen",
+        "layout_shape": "l_shape",
+        "camera": "door_side",
+        "occlusion": "none",
+        "style": "new_chinese",
+        "aspect": "portrait"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam14-kitchen-heur-p",
+      "alias": "gen-fam14-kitchen-heur-p",
+      "scene_spec_hash": "df3c3952d1a9e559fe2f13216544cb59271ffe133f75970914d8a37c8190aa74",
+      "strata": {
+        "space_type": "kitchen",
+        "layout_shape": "l_shape",
+        "camera": "heuristic",
+        "occlusion": "none",
+        "style": "modern_minimal",
+        "aspect": "portrait"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam14-kitchen-midwall-l",
+      "alias": "gen-fam14-kitchen-midwall-l",
+      "scene_spec_hash": "b15f80bcff2f2d30b1972dce934fa87a708480d98337349f98b99c7f3b25143b",
+      "strata": {
+        "space_type": "kitchen",
+        "layout_shape": "l_shape",
+        "camera": "mid_wall",
+        "occlusion": "heavy",
+        "style": "log_wood",
+        "aspect": "landscape"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam14-kitchen-midwall-s",
+      "alias": "gen-fam14-kitchen-midwall-s",
+      "scene_spec_hash": "e7b689fe4b352411ddec1cfd80f4e3911e9a5042b7231ee06d6f05fd06af6eb1",
+      "strata": {
+        "space_type": "kitchen",
+        "layout_shape": "l_shape",
+        "camera": "mid_wall",
+        "occlusion": "partial",
+        "style": "log_wood",
+        "aspect": "square"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam15-kitchen-corner-s",
+      "alias": "gen-fam15-kitchen-corner-s",
+      "scene_spec_hash": "31fa78813db156655b381dcae0109c82aeb4aca5b0fc7aa38ee7a9a97d2b3116",
+      "strata": {
+        "space_type": "kitchen",
+        "layout_shape": "narrow",
+        "camera": "corner",
+        "occlusion": "heavy",
+        "style": "new_chinese",
+        "aspect": "square"
+      },
+      "split": "holdout",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam15-kitchen-door-l",
+      "alias": "gen-fam15-kitchen-door-l",
+      "scene_spec_hash": "a7a4ff8c3c57805a439131da53a4a99162a19a698e33cb68eac202a195faa510",
+      "strata": {
+        "space_type": "kitchen",
+        "layout_shape": "narrow",
+        "camera": "door_side",
+        "occlusion": "none",
+        "style": "cream",
+        "aspect": "landscape"
+      },
+      "split": "holdout",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam15-kitchen-door-p",
+      "alias": "gen-fam15-kitchen-door-p",
+      "scene_spec_hash": "13465ef2306d913087de617f9a27b6e0eef73fab58ea178f36ff9ebdf4f32618",
+      "strata": {
+        "space_type": "kitchen",
+        "layout_shape": "narrow",
+        "camera": "door_side",
+        "occlusion": "partial",
+        "style": "cream",
+        "aspect": "portrait"
+      },
+      "split": "holdout",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam15-kitchen-heur-p",
+      "alias": "gen-fam15-kitchen-heur-p",
+      "scene_spec_hash": "0d7c11aebf3ee15780f087dbd43fd4b91216a728e8c17ffd9d6c00b310a0a5a8",
+      "strata": {
+        "space_type": "kitchen",
+        "layout_shape": "narrow",
+        "camera": "heuristic",
+        "occlusion": "partial",
+        "style": "log_wood",
+        "aspect": "portrait"
+      },
+      "split": "holdout",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam15-kitchen-heur-s",
+      "alias": "gen-fam15-kitchen-heur-s",
+      "scene_spec_hash": "32b8db92f3e8730b9e2296b6b0f3d1132b0523650bc677ea05b71d70c7a16e49",
+      "strata": {
+        "space_type": "kitchen",
+        "layout_shape": "narrow",
+        "camera": "heuristic",
+        "occlusion": "heavy",
+        "style": "log_wood",
+        "aspect": "square"
+      },
+      "split": "holdout",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam15-kitchen-midwall-l",
+      "alias": "gen-fam15-kitchen-midwall-l",
+      "scene_spec_hash": "f51d77478a7b350063a5ffee726bcc738686df102b099e397816e704d5cde7eb",
+      "strata": {
+        "space_type": "kitchen",
+        "layout_shape": "narrow",
+        "camera": "mid_wall",
+        "occlusion": "none",
+        "style": "modern_minimal",
+        "aspect": "landscape"
+      },
+      "split": "holdout",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam16-bath-corner-l",
+      "alias": "gen-fam16-bath-corner-l",
+      "scene_spec_hash": "a616888365299befc5c49a28fc078867644a1cd4153feba25fd28fa3cbbd9239",
+      "strata": {
+        "space_type": "bathroom",
+        "layout_shape": "small",
+        "camera": "corner",
+        "occlusion": "partial",
+        "style": "cream",
+        "aspect": "landscape"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam16-bath-corner-s",
+      "alias": "gen-fam16-bath-corner-s",
+      "scene_spec_hash": "aa199d6dda3b165db38ee1681eefe4c9ae62ce98f933bfc919feb89edc48271d",
+      "strata": {
+        "space_type": "bathroom",
+        "layout_shape": "small",
+        "camera": "corner",
+        "occlusion": "none",
+        "style": "cream",
+        "aspect": "square"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam16-bath-door-p",
+      "alias": "gen-fam16-bath-door-p",
+      "scene_spec_hash": "7c818f22ba97cae05db3e2ad4645e5979603b59278a4712474f81e636c2d29c3",
+      "strata": {
+        "space_type": "bathroom",
+        "layout_shape": "small",
+        "camera": "door_side",
+        "occlusion": "heavy",
+        "style": "new_chinese",
+        "aspect": "portrait"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam16-bath-heur-p",
+      "alias": "gen-fam16-bath-heur-p",
+      "scene_spec_hash": "dae49165d62aaa651409b0b8134c2923bfe84905c8312299141cc62a1343d067",
+      "strata": {
+        "space_type": "bathroom",
+        "layout_shape": "small",
+        "camera": "heuristic",
+        "occlusion": "partial",
+        "style": "modern_minimal",
+        "aspect": "portrait"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam16-bath-heur-s",
+      "alias": "gen-fam16-bath-heur-s",
+      "scene_spec_hash": "47f913e8f88ac690246bb8e91a54cb57cca22a8bf063d76c2a88d50821d5c81c",
+      "strata": {
+        "space_type": "bathroom",
+        "layout_shape": "small",
+        "camera": "heuristic",
+        "occlusion": "none",
+        "style": "modern_minimal",
+        "aspect": "square"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam16-bath-midwall-l",
+      "alias": "gen-fam16-bath-midwall-l",
+      "scene_spec_hash": "d0fcbf524b7196763671dadfe1c2aaf31863ea54962f51e70fb27b71880fa1ba",
+      "strata": {
+        "space_type": "bathroom",
+        "layout_shape": "small",
+        "camera": "mid_wall",
+        "occlusion": "partial",
+        "style": "log_wood",
+        "aspect": "landscape"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam17-closet-corner-l",
+      "alias": "gen-fam17-closet-corner-l",
+      "scene_spec_hash": "ea18c6cdd2789ecd9b0a2572333853a582362aaede89d75294158933cd90ea69",
+      "strata": {
+        "space_type": "walk_in_closet",
+        "layout_shape": "small",
+        "camera": "corner",
+        "occlusion": "heavy",
+        "style": "new_chinese",
+        "aspect": "landscape"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam17-closet-corner-s",
+      "alias": "gen-fam17-closet-corner-s",
+      "scene_spec_hash": "b0122df6f16dddda06c34d577447b465fe68ad303ad5844723ba6f2a1f394161",
+      "strata": {
+        "space_type": "walk_in_closet",
+        "layout_shape": "small",
+        "camera": "corner",
+        "occlusion": "partial",
+        "style": "new_chinese",
+        "aspect": "square"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam17-closet-door-p",
+      "alias": "gen-fam17-closet-door-p",
+      "scene_spec_hash": "9763d2d28b800434cc7b93d14ae78c3a302e06173d3e009864c1610b52156984",
+      "strata": {
+        "space_type": "walk_in_closet",
+        "layout_shape": "small",
+        "camera": "door_side",
+        "occlusion": "none",
+        "style": "cream",
+        "aspect": "portrait"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam17-closet-heur-s",
+      "alias": "gen-fam17-closet-heur-s",
+      "scene_spec_hash": "ee69959306e7d989ad8ae83d5d69c2f3111406aa02a650cecc3d48aa792f0b31",
+      "strata": {
+        "space_type": "walk_in_closet",
+        "layout_shape": "small",
+        "camera": "heuristic",
+        "occlusion": "partial",
+        "style": "log_wood",
+        "aspect": "square"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam17-closet-midwall-l",
+      "alias": "gen-fam17-closet-midwall-l",
+      "scene_spec_hash": "76995ac6282974dafbafc393b83f40100ee067806c6ccf3cfcd1cd9641ce74f4",
+      "strata": {
+        "space_type": "walk_in_closet",
+        "layout_shape": "small",
+        "camera": "mid_wall",
+        "occlusion": "heavy",
+        "style": "modern_minimal",
+        "aspect": "landscape"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    },
+    {
+      "case_id": "gen-fam17-closet-midwall-p",
+      "alias": "gen-fam17-closet-midwall-p",
+      "scene_spec_hash": "affef635e003188325c966a4576d364847e27ca375e61701de3af268a9211822",
+      "strata": {
+        "space_type": "walk_in_closet",
+        "layout_shape": "small",
+        "camera": "mid_wall",
+        "occlusion": "none",
+        "style": "modern_minimal",
+        "aspect": "portrait"
+      },
+      "split": "calibration",
+      "outputs_per_case": 3
+    }
+  ]
+}
