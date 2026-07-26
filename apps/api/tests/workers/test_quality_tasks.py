@@ -18,6 +18,7 @@
 - outbox:派发处理器注册、事件 pending→published 生命周期。
 """
 
+import hashlib
 import io
 import json
 import random
@@ -748,3 +749,170 @@ def test_worker_report_decision_rolls_up_worst(
     refs = (asset.provenance_manifest_json or {}).get("quality_reports") or []
     assert len(refs) == 1
     assert refs[0]["decision"] == DECISION_FAIL
+
+
+# ---------------------------------------------------------------------------
+# P1 回归:hash 分歧与字节缺失必须产出 FAIL 报告,绝不吞报告/误判 PASS
+# ---------------------------------------------------------------------------
+
+
+class _FailingStorage(_MemStorage):
+    """open_object 抛错:模拟对象已清理/存储故障(worker 吞异常 → bytes=None)。"""
+
+    def open_object(self, path: str) -> StorageDownload:
+        raise KeyError(path)
+
+
+def _minimal_reports(
+    *,
+    q0_asset_hash: str,
+    q1_asset_hash: str,
+    q2_asset_hash: str,
+) -> dict[str, QualityReportV1]:
+    """构造只带 input_hashes 分歧的最小 Q0/Q1/Q2 报告(合并器单测输入)。"""
+    return {
+        "q0_report": QualityReportV1(
+            decision=DECISION_PASS,
+            rule_versions={"q0_reconciliation": "q0-reconciliation-v1"},
+            input_hashes={
+                "scene_spec_hash": "s" * 64,
+                "camera_hash": "c" * 64,
+                "layout_hash": "l" * 64,
+                "control_bundle_hash": "b" * 64,
+                "asset_content_hash": q0_asset_hash,
+                "quality_config_hash": "q" * 64,
+            },
+        ),
+        "q1_report": QualityReportV1(
+            decision=DECISION_FAIL,
+            rule_versions={"q1_technical": "q1-technical-v1"},
+            input_hashes={
+                "asset_content_hash": q1_asset_hash,
+                "quality_config_hash": "q" * 64,
+            },
+        ),
+        "q2_report": QualityReportV1(
+            decision=DECISION_PASS,
+            rule_versions={"q2_artifacts": "q2-artifacts-v1"},
+            input_hashes={
+                "asset_content_hash": q2_asset_hash,
+                "quality_config_hash": "q" * 64,
+            },
+        ),
+    }
+
+
+def test_merge_takes_actual_bytes_hash_over_q0_declared() -> None:
+    """Q0 声明 hash(DB 留痕)≠ Q1/Q2 实际字节 hash:合并取实际值,不抛错。
+
+    P1-5 回归:这是「声明 vs 实际」的双源质量事实(Q1 的
+    quality_technical_hash_mismatch 才是裁决落点),不是装配 bug;
+    合并器曾 ValueError 吞掉整份 FAIL 报告。
+    """
+    declared = "d" * 64
+    actual = hashlib.sha256(b"real bytes").hexdigest()
+    reports = _minimal_reports(
+        q0_asset_hash=declared, q1_asset_hash=actual, q2_asset_hash=actual
+    )
+
+    merged = quality_tasks._merge_reports(**reports)
+
+    assert merged.decision == DECISION_FAIL
+    assert merged.input_hashes["asset_content_hash"] == actual
+    assert merged.input_hashes["scene_spec_hash"] == "s" * 64
+
+
+def test_merge_still_raises_on_same_source_actual_hash_conflict() -> None:
+    """Q1 vs Q2 同为实际字节 hash 却不一致 → 装配 bug,仍显式 ValueError。"""
+    reports = _minimal_reports(
+        q0_asset_hash="d" * 64,
+        q1_asset_hash="1" * 64,
+        q2_asset_hash="2" * 64,
+    )
+
+    with pytest.raises(ValueError, match="input hash 分量冲突"):
+        quality_tasks._merge_reports(**reports)
+
+
+def test_merge_falls_back_to_q0_declared_when_bytes_unavailable() -> None:
+    """Q1/Q2 算不出实际 hash(字节缺,空串占位)→ 回退 Q0 声明值,不抛错。"""
+    declared = "d" * 64
+    reports = _minimal_reports(
+        q0_asset_hash=declared,
+        q1_asset_hash=INPUT_HASH_UNKNOWN_PLACEHOLDER,
+        q2_asset_hash=INPUT_HASH_UNKNOWN_PLACEHOLDER,
+    )
+
+    merged = quality_tasks._merge_reports(**reports)
+
+    assert merged.input_hashes["asset_content_hash"] == declared
+
+
+def test_merge_still_raises_on_config_hash_conflict() -> None:
+    """quality_config_hash 同源(同一冻结快照)冲突仍是装配 bug。"""
+    reports = _minimal_reports(
+        q0_asset_hash="d" * 64, q1_asset_hash="a" * 64, q2_asset_hash="a" * 64
+    )
+    tampered = QualityReportV1(
+        decision=DECISION_PASS,
+        rule_versions={"q2_artifacts": "q2-artifacts-v1"},
+        input_hashes={
+            "asset_content_hash": "a" * 64,
+            "quality_config_hash": "z" * 64,
+        },
+    )
+    reports["q2_report"] = tampered
+
+    with pytest.raises(ValueError, match="input hash 分量冲突"):
+        quality_tasks._merge_reports(**reports)
+
+
+def test_worker_persists_fail_report_on_declared_hash_tampering(
+    db_session: Session, user: db_models.User, storage: _MemStorage
+) -> None:
+    """端到端 P1-5 回归:DB 声明 content_hash 被改(≠ 存储字节实际 hash)。
+
+    合并器不得爆炸吞报告——必须落一份 FAIL 报告:含
+    quality_technical_hash_mismatch issue,input 分量取实际字节 hash。
+    """
+    graph = _render_one_asset(db_session, user, storage)
+    asset = graph["asset"]
+    assert isinstance(asset, db_models.RenderAsset)
+    asset.content_hash = "ab" * 32  # 声明 hash 篡改:与实际字节 SHA-256 不符
+    db_session.commit()
+
+    quality_tasks.run_quality_evaluation(
+        _payload(graph), db_session=db_session, storage=storage
+    )
+
+    rows = _reports(db_session)
+    assert len(rows) == 1
+    row = rows[0]
+    assert row.decision == DECISION_FAIL
+    issue_codes = [entry["code"] for entry in row.issues_json]
+    assert error_codes.QUALITY_TECHNICAL_HASH_MISMATCH in issue_codes
+    assert row.input_hashes_json["asset_content_hash"] == hashlib.sha256(
+        ASSET_BYTES
+    ).hexdigest()
+
+
+def test_worker_storage_read_failure_produces_fail_report_not_pass(
+    db_session: Session, user: db_models.User, storage: _MemStorage
+) -> None:
+    """端到端 P1-6 回归:存储读取失败(bytes=None,对象路径在)。
+
+    合并报告必须 FAIL 且含 quality_technical_bytes_unavailable,而不是
+    把一份技术上破损的资产评成 PASS。
+    """
+    graph = _render_one_asset(db_session, user, storage)
+
+    quality_tasks.run_quality_evaluation(
+        _payload(graph), db_session=db_session, storage=_FailingStorage()
+    )
+
+    rows = _reports(db_session)
+    assert len(rows) == 1
+    row = rows[0]
+    assert row.decision == DECISION_FAIL
+    issue_codes = [entry["code"] for entry in row.issues_json]
+    assert error_codes.QUALITY_TECHNICAL_BYTES_UNAVAILABLE in issue_codes

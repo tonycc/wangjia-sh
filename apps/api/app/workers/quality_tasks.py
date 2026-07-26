@@ -13,8 +13,12 @@ report_type 词表(deterministic | semantic)也确认 B1 只有一份确定性�
 合并规则:issues 拼接(canonical 排序负责顺序)、metrics 拼接(三族指标命名
 已在各自模块内正交,重复 name 属装配 bug 由契约层拒绝)、rule_versions 取并集、
 decision 取最差(FAIL > UNKNOWN > PASS);input 六分量以 Q0 为主,Q1/Q2 的
-asset_content_hash/quality_config_hash 交叉验证——同一输入分量在两族报告里
-出现不同值 = 装配 bug,显式爆炸进 dispatcher 退避,绝不静默取一侧。
+asset_content_hash/quality_config_hash 交叉验证——quality_config_hash 等单源
+分量在两族报告里出现不同值 = 装配 bug,显式爆炸进 dispatcher 退避,绝不静默
+取一侧;asset_content_hash 是唯一的双源分量(Q0 填 DB 留痕声明值,Q1/Q2 填
+字节实际 SHA-256),声明 ≠ 实际不是装配 bug 而是质量事实(裁决落点:Q1 的
+quality_technical_hash_mismatch issue),合并取实际值、Q1/Q2 算不出时回退
+声明值(P1-5:此处曾 ValueError 吞掉最需要留痕的 FAIL 报告)。
 
 回放上下文物化(``_materialize_replay_context``,B1.3 钉死的约定):
 - bundle:从冻结 SceneSpec + 冻结 size_contract 经 pipeline 同一批公共构建件
@@ -276,14 +280,34 @@ def _merge_reports(
     """Q0+Q1+Q2 → 一份 deterministic 报告(装配规则见模块 docstring)。
 
     input 分量:Q0 的六分量为主;Q1/Q2 只填 asset_content_hash 与
-    quality_config_hash——同键不同值 = 装配 bug(同一资产/同一快照算出
-    两个 hash),显式 ValueError 进 dispatcher 退避,绝不静默取一侧;
+    quality_config_hash。asset_content_hash 是唯一的双源分量(P1-5):
+    Q0 填 DB 留痕的**声明** hash(q0_input 取 asset.content_hash),
+    Q1/Q2 填评测字节的**实际** SHA-256——两者不一致不是装配 bug,而是
+    质量事实,裁决落点已在 Q1 的 quality_technical_hash_mismatch issue;
+    合并取**实际值**(Q1/Q2 一致的非占位值),Q1/Q2 均算不出实际值
+    (字节缺,空串占位)时回退 Q0 声明值——合并器曾在此处 ValueError
+    吞掉整份 FAIL 报告,恰恰是最需要留痕的场景没有报告。
+    同源冲突仍是装配 bug、显式 ValueError 进 dispatcher 退避,绝不静默
+    取一侧:Q1 vs Q2 的实际值互相矛盾(同一份字节算出两个 hash),或
+    quality_config_hash 分歧(同一份冻结快照算出两个 hash)。
     其余分歧以 Q0 值为准(缺失分量空串占位,语义由 Q0 的 missing issue 表达)。
     """
     merged_inputs = {field: INPUT_HASH_UNKNOWN_PLACEHOLDER for field in INPUT_HASH_FIELDS}
     merged_inputs.update(q0_report.input_hashes)
+    actual_asset_hash: str | None = None
     for label, report in (("q1", q1_report), ("q2", q2_report)):
         for field, value in report.input_hashes.items():
+            if field == "asset_content_hash":
+                # 双源分量:Q1/Q2 的实际值优先于已并入的 Q0 声明值;
+                # Q1/Q2 之间的分歧是同源(实际 vs 实际)冲突 → bug。
+                if value != INPUT_HASH_UNKNOWN_PLACEHOLDER:
+                    if actual_asset_hash is not None and value != actual_asset_hash:
+                        raise ValueError(
+                            f"input hash 分量冲突({label}.{field}): "
+                            "同一评测输入算出两个 hash,属装配 bug,拒绝合并"
+                        )
+                    actual_asset_hash = value
+                continue
             existing = merged_inputs.get(field, INPUT_HASH_UNKNOWN_PLACEHOLDER)
             if existing == INPUT_HASH_UNKNOWN_PLACEHOLDER:
                 merged_inputs[field] = value
@@ -292,6 +316,11 @@ def _merge_reports(
                     f"input hash 分量冲突({label}.{field}): "
                     "同一评测输入算出两个 hash,属装配 bug,拒绝合并"
                 )
+    if actual_asset_hash:
+        # 实际值覆盖 Q0 声明值:声明 vs 实际的裁决由 Q1 issue 承担,
+        # 报告 input 块如实记录被评测字节的真实身份(§5.3 分量语义
+        # 「被评测资产字节内容」)。
+        merged_inputs["asset_content_hash"] = actual_asset_hash
 
     rule_versions: dict[str, str] = {}
     rule_versions.update(q2_report.rule_versions)
