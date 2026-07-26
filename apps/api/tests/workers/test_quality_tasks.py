@@ -15,7 +15,11 @@
 - 失败隔离:评测爆炸不改 asset status/selected、scene/job 状态、配额账本
   与通知字段;爆炸经 outbox dispatcher 走退避重试、上限后 failed;
 - 死信:资产/场景/job 已不存在 → 干净收敛(不重抛,不制造重试风暴);
-- outbox:派发处理器注册、事件 pending→published 生命周期。
+- outbox:派发处理器注册、事件 pending→published 生命周期;
+- P1 回归:声明 hash ≠ 实际字节 hash 时合并取实际值、FAIL 报告落库
+  (合并器曾 ValueError 吞报告);同源 hash 冲突(Q1 vs Q2 实际值、
+  quality_config_hash)仍显式 ValueError;存储读取失败(字节缺、对象
+  路径在)产出 quality_technical_bytes_unavailable 的 FAIL 报告而非 PASS。
 """
 
 import hashlib

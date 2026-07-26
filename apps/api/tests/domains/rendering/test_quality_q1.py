@@ -9,7 +9,9 @@
   vs 尺寸契约(quality_technical_aspect_ratio_mismatch,容差版本化)、
   content hash(quality_technical_hash_mismatch)、空白/纯色
   (quality_technical_blank,阈值只取冻结快照,与旧 checker 同一统计实现)、
-  对象路径缺失(quality_technical_object_missing);任一 error issue → FAIL;
+  对象路径缺失(quality_technical_object_missing)、对象在但字节取不到
+  (quality_technical_bytes_unavailable,P1-6;旧 checker 无对应形参组合,
+  不进映射多重集合);任一 error issue → FAIL;
 - 签名 URL 纪律(§6.2):URL 仅作访问验证,报告明文(序列化后的 canonical
   文档、metrics、issues、evidence、message)绝不出现 URL 字符串;
 - 规范化策略 v1(``Q1_NORMALIZATION_POLICY_V1``):EXIF 旋转在像素检查前
