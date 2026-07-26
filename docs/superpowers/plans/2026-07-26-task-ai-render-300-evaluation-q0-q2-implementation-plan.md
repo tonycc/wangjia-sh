@@ -156,7 +156,7 @@
 ### Task B1.3：Q0 输入一致性报告
 
 - [x] 为 attempt.input_hash、asset.render_input_hash、bundle_hash、renderer config 和 provenance 对账写测试。
-- [ ] 让 pipeline 在质量事件中留痕 `run_preflight` 结构化结果或等价已提交 provenance。（移交 B1.6：pipeline 当前不写 asset.render_input_hash/renderer_config_hash/provenance.control_maps_sent，也不写 attempt.renderer_config_hash；Q0 已按缺失冻结数据输出 `quality_input_provenance_missing`，B1.6 装配 worker 时在资产/attempt 落库处补齐——见 `quality_rules/q0_input.py` 模块 docstring 缺口记录）
+- [x] 让 pipeline 在质量事件中留痕 `run_preflight` 结构化结果或等价已提交 provenance。（B1.6 已落地：资产/attempt 落库处补齐 render_input_hash/renderer_config_hash/provenance.control_maps_sent 与 attempt.renderer_config_hash；B1.6 之前落库的旧资产仍按缺失冻结数据输出 `quality_input_provenance_missing`——缺口探测的预期行为）
 - [x] Q0 读取结果或调用同一个 `run_preflight` 回放，不复制 SceneSpec、相机、尺寸、role/delivery 校验算法。
 - [x] 对缺失冻结结果和跨记录 hash/identity 不一致输出稳定 issue。
 - [x] 验证相同输入报告 hash 相同，任一输入变化 hash 必变。
@@ -297,7 +297,7 @@ npm --workspace packages/api-client run typecheck
 - [x] 样本不足明确输出 `INSUFFICIENT_SAMPLE`。
 - [x] 新规则只 shadow，不改变 selected、状态、配额和通知。
 - [x] provenance 可从资产追溯到报告和冻结输入。
-- [x] 全量 pytest、ruff、migration 和 smoke 全绿。（2026-07-26：1743 passed / ruff clean / alembic upgrade head exit 0 / smoke 11 attempts 全 SUCCEEDED）
+- [x] 全量 pytest、ruff、migration 和 smoke 全绿。（2026-07-26：1749 passed / ruff clean / alembic upgrade head exit 0 / smoke 11 attempts 全 SUCCEEDED）
 - [x] B1 报告明确声明“仅内部测试，不构成生产准入”。
 
 ## 八、上下游影响

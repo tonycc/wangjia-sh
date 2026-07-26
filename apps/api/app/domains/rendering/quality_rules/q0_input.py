@@ -60,16 +60,14 @@ preflight 回放语义(§6.1 末段,本模块选定并冻结的口径):
 对账发现不一致只产出 issue,绝不"顺手修"留痕。运行审计
 (runtime_audit/source_attempt_id)恒空,由 B1.6 worker 负责留痕。
 
-已知数据缺口(如实记录,修复属 B1.6/400,本任务不改 pipeline):
-pipeline 当前**不写** RenderAsset.render_input_hash/renderer_config_hash/
+历史数据缺口(已于 B1.6 补齐,保留作审计背景):B1.6 之前 pipeline 不写
+RenderAsset.render_input_hash/renderer_config_hash/
 provenance_manifest_json.control_maps_sent,也不写 attempt.renderer_config_hash
-——现网资产在本规则下会稳定报 QUALITY_INPUT_PROVENANCE_MISSING(shadow
-模式下这正是缺口探测的预期行为)。B1.6 只需在资产/attempt 落库处补齐这些
-留痕列(值在主链事务内均已可得:input_hash、config canonical hash、实发
-集合);layout_hash 重建约定已在本任务钉死为真实
+——B1.6 已在资产/attempt 落库处补齐这些留痕列(值在主链事务内均可得);
+在 B1.6 之前落库的旧资产仍会稳定报 QUALITY_INPUT_PROVENANCE_MISSING
+(shadow 模式下这正是缺口探测的预期行为)。layout_hash 重建约定钉死为真实
 ``FurnitureLayout.to_dict()``(经 pipeline ``_layout_from_spec`` 同路径
-重建),B1.6 装配回放上下文时按该路径物化即可,无需再发明 payload。
-pipeline 留痕改造本身由对应 Task 评审决定。
+重建),worker 装配回放上下文按该路径物化,无第二份 payload。
 """
 
 import hashlib

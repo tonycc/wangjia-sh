@@ -167,7 +167,7 @@ adjudication note 注明),**不是人工评审**。本 run 验证的是统计机
 
 ```text
 $ uv run pytest -q
-1743 passed, 143 warnings in 258.49s
+1749 passed, 143 warnings in 342.83s
 
 $ uv run ruff check app tests scripts
 All checks passed!
