@@ -389,6 +389,27 @@ def _seed_render_graph(
     }
 
 
+def _sent_subset_bundle(bundle: ControlBundle) -> ControlBundle:
+    """实发子集口径的 bundle(P2-8 冻结约定):裁 whitebox 首图 +
+    **实发子集派生 hash**(与 pipeline input_hash 同一推导规则)。
+
+    与 worker/pipeline 的单图降级裁剪同形,但 bundle_hash 绝不置空——
+    置空的 bundle_hash 会让它流进报告 input 分量与对账基准(P2-8 的
+    bug 向量)。
+    """
+    return replace(
+        bundle,
+        control_maps=bundle.control_maps[:1],
+        bundle_hash=_derive_bundle_hash(
+            scene_spec_hash=bundle.scene_spec_hash,
+            camera_hash=bundle.camera_hash,
+            layout_hash=bundle.layout_hash,
+            output_size=bundle.output_size,
+            control_maps=bundle.control_maps[:1],
+        ),
+    )
+
+
 def _replay_context(bundle: ControlBundle, **overrides: object) -> Q0PreflightReplayContext:
     kwargs: dict[str, object] = {
         "spatial_model": _spatial_model(),
@@ -584,24 +605,14 @@ class TestInputHashReconciliation:
         回放只重建出 whitebox 单图(降级)——实发集合漂移,对账必须 FAIL。
         """
         full_bundle = _build_bundle()
-        sent_bundle = replace(
-            full_bundle,
-            control_maps=full_bundle.control_maps[:1],
-            bundle_hash=_derive_bundle_hash(
-                scene_spec_hash=full_bundle.scene_spec_hash,
-                camera_hash=full_bundle.camera_hash,
-                layout_hash=full_bundle.layout_hash,
-                output_size=full_bundle.output_size,
-                control_maps=full_bundle.control_maps[:1],
-            ),
-        )
+        sent_bundle = _sent_subset_bundle(full_bundle)
         graph = _seed_render_graph(
             db_session, bundle=full_bundle, sent_roles=("whitebox", "semantic")
         )
 
         report = _evaluate(
             graph,
-            bundle=full_bundle,
+            bundle=sent_bundle,
             replay=_replay_context(sent_bundle, protocol="liblib_ultra"),
         )
 
@@ -614,17 +625,7 @@ class TestInputHashReconciliation:
     def test_single_image_delivery_consistent(self, db_session: Session) -> None:
         """对照组:单图降级链路(留痕与重建同按 whitebox 子集)→ PASS。"""
         full_bundle = _build_bundle()
-        sent_bundle = replace(
-            full_bundle,
-            control_maps=full_bundle.control_maps[:1],
-            bundle_hash=_derive_bundle_hash(
-                scene_spec_hash=full_bundle.scene_spec_hash,
-                camera_hash=full_bundle.camera_hash,
-                layout_hash=full_bundle.layout_hash,
-                output_size=full_bundle.output_size,
-                control_maps=full_bundle.control_maps[:1],
-            ),
-        )
+        sent_bundle = _sent_subset_bundle(full_bundle)
         graph = _seed_render_graph(
             db_session, bundle=full_bundle, sent_roles=("whitebox",)
         )
@@ -637,6 +638,61 @@ class TestInputHashReconciliation:
 
         assert report.decision == DECISION_PASS
         assert report.input_hashes["control_bundle_hash"] == sent_bundle.bundle_hash
+
+    def test_single_image_tampered_input_hash_fails(self, db_session: Session) -> None:
+        """P2-8 反向钉住:单图链路实发口径对齐后,篡改留痕仍 FAIL。
+
+        篡改 attempt.input_hash(≠ 实发子集重建 hash)→
+        quality_input_bundle_mismatch;对齐的是基准口径,漂移检测不削弱。
+        """
+        full_bundle = _build_bundle()
+        sent_bundle = _sent_subset_bundle(full_bundle)
+        graph = _seed_render_graph(
+            db_session, bundle=full_bundle, sent_roles=("whitebox",)
+        )
+        graph["attempt"].input_hash = "66" * 32
+        graph["asset"].render_input_hash = "66" * 32
+
+        report = _evaluate(
+            graph,
+            bundle=sent_bundle,
+            replay=_replay_context(sent_bundle, protocol="liblib_ultra"),
+        )
+
+        assert report.decision == DECISION_FAIL
+        issue = _issue(report, error_codes.QUALITY_INPUT_BUNDLE_MISMATCH)
+        assert issue.evidence["recorded_input_hash"] == "66" * 32
+        assert issue.evidence["reconstructed_input_hash"] == sent_bundle.bundle_hash
+        assert issue.evidence["sent_control_map_roles"] == ["whitebox"]
+
+    def test_single_image_blank_subset_hash_is_call_site_bug(
+        self, db_session: Session
+    ) -> None:
+        """P2-8 装配闸:裁剪 bundle 带置空 bundle_hash → 显式 FAIL(不回退全量包)。
+
+        空 bundle_hash 会同时污染(a') 对账基准与报告 control_bundle_hash
+        input 分量——装配侧(P2-8 前 worker 的裁剪写法)必须显式爆炸,
+        绝不静默回退到全量 bundle_hash 第二口径。
+        """
+        full_bundle = _build_bundle()
+        blanked_bundle = replace(
+            full_bundle,
+            control_maps=full_bundle.control_maps[:1],
+            bundle_hash="",
+        )
+        graph = _seed_render_graph(
+            db_session, bundle=full_bundle, sent_roles=("whitebox",)
+        )
+
+        report = _evaluate(
+            graph,
+            bundle=blanked_bundle,
+            replay=_replay_context(blanked_bundle, protocol="liblib_ultra"),
+        )
+
+        assert report.decision == DECISION_FAIL
+        issue = _issue(report, error_codes.QUALITY_INPUT_BUNDLE_MISMATCH)
+        assert issue.evidence["field"] == "reconstructed_bundle_hash_blank"
 
 
 # ---------------------------------------------------------------------------

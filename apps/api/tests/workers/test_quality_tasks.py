@@ -19,7 +19,11 @@
 - P1 回归:声明 hash ≠ 实际字节 hash 时合并取实际值、FAIL 报告落库
   (合并器曾 ValueError 吞报告);同源 hash 冲突(Q1 vs Q2 实际值、
   quality_config_hash)仍显式 ValueError;存储读取失败(字节缺、对象
-  路径在)产出 quality_technical_bytes_unavailable 的 FAIL 报告而非 PASS。
+  路径在)产出 quality_technical_bytes_unavailable 的 FAIL 报告而非 PASS;
+- P2-8 回归:单图协议(liblib_ultra)端到端——实发子集口径的 bundle
+  hash 对账不再把合法单图资产误判 bundle/hash mismatch,报告
+  control_bundle_hash 分量与 attempt.input_hash 同口径(实发子集派生);
+  篡改实发留痕(content_hash)仍 FAIL,漂移检测不削弱。
 """
 
 import hashlib
@@ -121,6 +125,16 @@ class PngRenderAdapter:
             height=1024,
             provider_request_id=f"openai-{request.scene_id}",
         )
+
+
+class SingleImageRenderAdapter(PngRenderAdapter):
+    """单图协议(liblib_ultra)渲染适配器:与 PngRenderAdapter 同形字节载荷。
+
+    protocol 声明为 liblib_ultra → pipeline 走单图降级:实发仅 whitebox
+    首图(bytes 投递),input_hash/control_maps_sent 按实发子集留痕。
+    """
+
+    protocol = "liblib_ultra"
 
 
 class _MemStorage:
@@ -227,6 +241,8 @@ def _render_one_asset(
     *,
     payload: bytes = ASSET_BYTES,
     keep_frozen_scene_specs: bool = True,
+    renderer: PngRenderAdapter | None = None,
+    model_protocol: str | None = None,
 ) -> dict[str, object]:
     """真实 pipeline 跑一个场景到成功,返回 job/scene/asset 对象。
 
@@ -235,6 +251,9 @@ def _render_one_asset(
     keep_frozen_scene_specs=False 时解除冻结(无冻结回退路径,用于重渲染/
     content-hash 变化场景:回退路径的 layout 是运行时求解,新渲染的
     input_hash 与旧资产不同)。
+    renderer 可替换渲染适配器(默认 ali_multimodal 多图协议);
+    model_protocol 在建单后改写冻结快照与模型配置的 protocol——单图协议
+    变体用它把整条链路(pipeline 降级 + worker 回放)切到同一协议。
     """
     service = RenderJobService(
         db_session=db_session,
@@ -262,11 +281,20 @@ def _render_one_asset(
     db_session.flush()
     if not keep_frozen_scene_specs:
         existing_scenes[0].scene_spec_snapshot_id = None
+    if model_protocol is not None:
+        job_row = db_session.get(db_models.RenderJob, job.id)
+        assert job_row is not None
+        snapshot = dict(job_row.renderer_config_snapshot_json or {})
+        snapshot["model"] = {**(snapshot.get("model") or {}), "protocol": model_protocol}
+        job_row.renderer_config_snapshot_json = snapshot
+        model_config = db_session.get(AiModelConfig, "model-quality-worker")
+        assert model_config is not None
+        model_config.protocol = model_protocol
     db_session.commit()
 
     RenderPipeline(
         db_session=db_session,
-        renderer=PngRenderAdapter(payload),
+        renderer=renderer if renderer is not None else PngRenderAdapter(payload),
         storage=storage,
     ).run(job.id)
 
@@ -353,6 +381,130 @@ def test_worker_produces_merged_report_and_attaches_provenance(
     assert ref["schema_version"] == QUALITY_REPORT_SCHEMA_VERSION
     assert ref["policy_version"] == POLICY_VERSION_Q0_Q2_SHADOW_V1
     assert provenance.get("control_maps_sent")
+
+
+# ---------------------------------------------------------------------------
+# P2-8:单图协议(liblib_ultra/openai_images)实发口径对账
+# ---------------------------------------------------------------------------
+
+
+def _render_one_single_image_asset(
+    db_session: Session, user: db_models.User, storage: _MemStorage
+) -> dict[str, object]:
+    """liblib_ultra 协议端到端变体:建单后改冻结 protocol,管线单图降级。"""
+    return _render_one_asset(
+        db_session,
+        user,
+        storage,
+        renderer=SingleImageRenderAdapter(),
+        model_protocol="liblib_ultra",
+    )
+
+
+def test_worker_single_image_protocol_passes_bundle_reconciliation(
+    db_session: Session, user: db_models.User, storage: _MemStorage
+) -> None:
+    """P2-8 回归:单图协议(liblib_ultra)合法资产 → PASS,无 bundle/hash 误判。
+
+    pipeline 单图降级:实发仅 whitebox 首图,attempt.input_hash 与
+    control_maps_sent 都按**实发子集**留痕;worker 回放 bundle 裁剪后
+    必须带实发子集派生 hash(与留痕同口径),报告的 control_bundle_hash
+    input 分量同基准——全量 bundle_hash 含未发 semantic 图,拿它当基准
+    对账/填分量是设计内恒误报(P2-8)。
+    """
+    graph = _render_one_single_image_asset(db_session, user, storage)
+    asset = graph["asset"]
+    assert isinstance(asset, db_models.RenderAsset)
+
+    quality_tasks.run_quality_evaluation(
+        _payload(graph), db_session=db_session, storage=storage
+    )
+
+    rows = _reports(db_session)
+    assert len(rows) == 1
+    row = rows[0]
+    assert row.decision == DECISION_PASS, row.issues_json
+    issue_codes = [entry["code"] for entry in row.issues_json]
+    assert error_codes.QUALITY_INPUT_BUNDLE_MISMATCH not in issue_codes
+    assert error_codes.QUALITY_INPUT_HASH_MISMATCH not in issue_codes
+    assert error_codes.QUALITY_INPUT_CONTROL_MAP_MISMATCH not in issue_codes
+    assert error_codes.QUALITY_INPUT_PROVENANCE_MISSING not in issue_codes
+
+    # 报告 control_bundle_hash 分量 = 实发子集 hash(与 attempt.input_hash 同口径)
+    attempt = db_session.scalar(
+        select(db_models.RenderAttempt).where(
+            db_models.RenderAttempt.asset_id == asset.id,
+            db_models.RenderAttempt.attempt_type == "generation",
+        )
+    )
+    assert attempt is not None
+    assert attempt.input_hash
+    assert row.input_hashes_json["control_bundle_hash"] == attempt.input_hash
+
+
+def test_worker_single_image_protocol_tampered_recording_fails(
+    db_session: Session, user: db_models.User, storage: _MemStorage
+) -> None:
+    """P2-8 反向钉住:篡改单图留痕仍 FAIL(实发口径对齐不削弱漂移检测)。
+
+    篡改 provenance 实发集合的 content_hash:控制图对账按实发子集基准
+    比对,留痕与重建 bundle 不符 → quality_input_control_map_mismatch。
+    """
+    graph = _render_one_single_image_asset(db_session, user, storage)
+    asset = graph["asset"]
+    assert isinstance(asset, db_models.RenderAsset)
+    provenance = dict(asset.provenance_manifest_json or {})
+    sent = [dict(entry) for entry in provenance.get("control_maps_sent") or []]
+    assert [entry["role"] for entry in sent] == ["whitebox"]  # 单图实发留痕
+    sent[0]["content_hash"] = "77" * 32
+    provenance["control_maps_sent"] = sent
+    asset.provenance_manifest_json = provenance
+    db_session.commit()
+
+    quality_tasks.run_quality_evaluation(
+        _payload(graph), db_session=db_session, storage=storage
+    )
+
+    rows = _reports(db_session)
+    assert len(rows) == 1
+    row = rows[0]
+    assert row.decision == DECISION_FAIL
+    issue_codes = [entry["code"] for entry in row.issues_json]
+    assert error_codes.QUALITY_INPUT_CONTROL_MAP_MISMATCH in issue_codes
+
+
+def test_worker_single_image_protocol_tampered_input_hash_fails(
+    db_session: Session, user: db_models.User, storage: _MemStorage
+) -> None:
+    """P2-8 反向钉住:篡改单图 attempt.input_hash(≠ 实发子集重建 hash)仍 FAIL。
+
+    attempt 与 asset 留痕同步篡改(两侧一致但与实发子集不符)→
+    quality_input_bundle_mismatch:实发口径对齐只统一基准,不削弱漂移检测。
+    """
+    graph = _render_one_single_image_asset(db_session, user, storage)
+    asset = graph["asset"]
+    assert isinstance(asset, db_models.RenderAsset)
+    attempt = db_session.scalar(
+        select(db_models.RenderAttempt).where(
+            db_models.RenderAttempt.asset_id == asset.id,
+            db_models.RenderAttempt.attempt_type == "generation",
+        )
+    )
+    assert attempt is not None
+    attempt.input_hash = "88" * 32
+    asset.render_input_hash = "88" * 32
+    db_session.commit()
+
+    quality_tasks.run_quality_evaluation(
+        _payload(graph), db_session=db_session, storage=storage
+    )
+
+    rows = _reports(db_session)
+    assert len(rows) == 1
+    row = rows[0]
+    assert row.decision == DECISION_FAIL
+    issue_codes = [entry["code"] for entry in row.issues_json]
+    assert error_codes.QUALITY_INPUT_BUNDLE_MISMATCH in issue_codes
 
 
 def test_worker_redelivery_is_idempotent(

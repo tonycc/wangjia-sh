@@ -22,8 +22,9 @@ b. renderer config hash 三方对账(``QUALITY_INPUT_CONFIG_MISMATCH``):
    ``renderer_config_snapshot_json`` 的 canonical SHA-256;worker 声明的
    期望值与快照重算不符同样落此码(装配 bug,显式 FAIL);
 c. 控制图对账(``QUALITY_INPUT_CONTROL_MAP_MISMATCH``):provenance
-   ``control_maps_sent`` 记录的实发集合 vs 重建 bundle 的 (role, delivery,
-   content_hash);
+   ``control_maps_sent`` 记录的实发集合 vs **实发口径**重建 bundle 的
+   (role, delivery, content_hash)——单图降级协议下以全量包比对会把
+   未发的 semantic 图误判 role 漂移(P2-8);
 d. 缺失冻结数据(``QUALITY_INPUT_PROVENANCE_MISSING``):无 generation
    attempt、render_input_hash/renderer_config_hash 为 NULL、无 provenance
    实发记录、无 SceneSpec 快照、无重建 bundle——一律记缺失 issue,绝不
@@ -31,6 +32,15 @@ d. 缺失冻结数据(``QUALITY_INPUT_PROVENANCE_MISSING``):无 generation
 e. 留痕 schema/version 漂移(``QUALITY_INPUT_SCHEMA_VERSION_DRIFT``):
    bundle.schema_version ≠ CONTROL_BUNDLE_SCHEMA_VERSION,或冻结质量快照
    config_version ≠ QUALITY_CONFIG_V1。
+
+实发口径 bundle hash 约定(P2-8 冻结):报告的 ``control_bundle_hash``
+input 分量 = **实发子集 bundle hash**,与 ``attempt.input_hash`` 同口径——
+同一基准 bundle 即 (a')/(c) 对账所用的实发口径重建 bundle(回放上下文
+``bundle`` 字段)。该 bundle 必须携带 ``_derive_bundle_hash`` 对实发图
+子集派生的真实 hash(带 scene_spec/camera/layout/output_size 上下文,
+按 role 排序规范形);置空 bundle_hash 是装配 bug,按
+``QUALITY_INPUT_BUNDLE_MISMATCH`` 显式 FAIL,绝不静默回退全量包
+hash 第二口径。
 
 layout_hash 对账口径(B1.3 评审修正,冻结于此):pipeline 的留痕值是
 ``layout_structure_hash(layout.to_dict())``(pipeline.py 构建 bundle 处),
@@ -116,11 +126,13 @@ class Q0PreflightReplayContext:
     """preflight 回放与布局对账的物化输入(与 pipeline 生产口径同形)。
 
     由调用方(B1.6 worker)按生产口径物化:bundle 为实发口径(单图降级
-    协议给裁剪后的子集 bundle),camera_xy 为 preflight 实跑口径
-    (camera_is_derived → None),protocol 为 preflight 判定所用协议;
-    ``furniture_layout`` 为经 pipeline ``_layout_from_spec`` 同一代码路径
-    从冻结 SceneSpec 重建的布局(layout_hash 对账的数据源,见模块
-    docstring 口径段;无布局/未重建 → None,layout 对账跳过并留痕)。
+    协议给裁剪后的子集 bundle,P2-8 起携带实发子集派生 bundle_hash——
+    与 pipeline attempt.input_hash 同一推导规则,绝不置空),camera_xy
+    为 preflight 实跑口径(camera_is_derived → None),protocol 为
+    preflight 判定所用协议;``furniture_layout`` 为经 pipeline
+    ``_layout_from_spec`` 同一代码路径从冻结 SceneSpec 重建的布局
+    (layout_hash 对账的数据源,见模块 docstring 口径段;无布局/未重建
+    → None,layout 对账跳过并留痕)。
     本模块只负责把这些交给同一个 run_preflight / layout_structure_hash——
     回放参数构造若与生产不一致属装配问题,由 hash 对账项兜住。
     """
@@ -148,10 +160,13 @@ def evaluate_q0_input_consistency(
 ) -> QualityReportV1:
     """对账 scene/asset/generation attempt/job 冻结输入,产出 Q0 报告(纯函数)。
 
-    任一 error 级 issue → FAIL;全部一致(或无 error)→ PASS。缺失的输入
-    hash 分量在报告 input 块中以空串占位(未知而非伪造),对应的缺失事实
-    同时以 QUALITY_INPUT_PROVENANCE_MISSING issue 显式记录——空串本身不
-    是裁决依据,issue 才是。
+    ``expected_bundle`` 为**实发口径**的重建 bundle(单图降级协议 = 裁剪
+    子集 + 实发子集派生 bundle_hash;B1.6 worker 直接移交回放上下文里的
+    实发 bundle):报告 input 分量、(a) 同源 hash 对账、(c) 控制图对账的
+    共同参照。任一 error 级 issue → FAIL;全部一致(或无 error)→ PASS。
+    缺失的输入 hash 分量在报告 input 块中以空串占位(未知而非伪造),
+    对应的缺失事实同时以 QUALITY_INPUT_PROVENANCE_MISSING issue 显式
+    记录——空串本身不是裁决依据,issue 才是。
     """
     issues: list[QualityIssueV1] = []
     metrics: list[QualityMetricV1] = []
@@ -220,20 +235,23 @@ def evaluate_q0_input_consistency(
     )
 
     # --- (c) 控制图 role/delivery/content_hash 对账 -----------------------
-    if sent_entries is not None and expected_bundle is not None:
+    # 基准是实发口径 bundle(provenance control_maps_sent 记的是实发图集合):
+    # 单图降级协议下以全量包比对会把"未发的 semantic 图"误判 role 漂移(P2-8)。
+    sent_basis_bundle = (
+        preflight_replay.bundle if preflight_replay is not None else None
+    )
+    if sent_entries is not None and sent_basis_bundle is not None:
         _control_maps_reconcile(
-            sent_entries=sent_entries, bundle=expected_bundle, issues=issues
+            sent_entries=sent_entries, bundle=sent_basis_bundle, issues=issues
         )
 
     # --- (a') 记录实发 vs 当前重建 bundle hash ---------------------------
     # 对账基准是**实发口径**的重建 bundle(replay context 里的裁剪版):
     # 记录留痕(attempt.input_hash / asset.render_input_hash)按实发图集合
     # 推导,全量 bundle_hash 含未发图时必然不等(设计内的恒误报),故取
-    # replay.bundle(与生产 bundle_for_model 同规则裁剪)。
+    # replay.bundle(与生产 bundle_for_model 同规则裁剪 + 实发子集派生 hash)。
     bundle_mismatch = _reconstructed_bundle_reconcile(
-        expected_bundle=(
-            preflight_replay.bundle if preflight_replay is not None else None
-        ),
+        expected_bundle=sent_basis_bundle,
         recorded_input_hash=recorded_input_hash,
         sent_entries=sent_entries,
         issues=issues,
@@ -286,6 +304,12 @@ def evaluate_q0_input_consistency(
         if any(issue.severity == SEVERITY_ERROR for issue in issues)
         else DECISION_PASS
     )
+    # 报告 input 分量口径(P2-8 冻结约定):control_bundle_hash = **实发子集**
+    # bundle hash,与 attempt.input_hash 同口径(同一基准 bundle 即 (a')/(c)
+    # 对账所用的实发口径重建 bundle;全量包 hash 含未发图,填进报告会让
+    # 报告与留痕在两个口径上,设计内恒误报)。scene_spec/camera/layout 三分量
+    # 不受裁剪影响,取重建 bundle 声明值(与冻结记录一致)。
+    report_basis = sent_basis_bundle if sent_basis_bundle is not None else expected_bundle
     return QualityReportV1(
         decision=decision,
         rule_versions={"q0_reconciliation": RULE_VERSION_Q0_RECONCILIATION},
@@ -294,7 +318,7 @@ def evaluate_q0_input_consistency(
             "camera_hash": expected_bundle.camera_hash if expected_bundle else "",
             "layout_hash": expected_bundle.layout_hash if expected_bundle else "",
             "control_bundle_hash": (
-                expected_bundle.bundle_hash if expected_bundle else ""
+                report_basis.bundle_hash if report_basis is not None else ""
             ),
             "asset_content_hash": _clean(asset.content_hash) or "",
             "quality_config_hash": quality_config_hash or "",
@@ -699,10 +723,31 @@ def _reconstructed_bundle_reconcile(
     sent_entries: list[dict[str, Any]] | None,
     issues: list[QualityIssueV1],
 ) -> bool:
-    """(a') 记录实发 input hash vs 当前重建 bundle_hash。返回是否有错。"""
-    if expected_bundle is None or recorded_input_hash is None or (
-        expected_bundle.bundle_hash == recorded_input_hash
-    ):
+    """(a') 记录实发 input hash vs 当前重建 bundle_hash。返回是否有错。
+
+    基准 bundle 必须带**实发子集派生 hash**(与 pipeline attempt.input_hash
+    同一推导规则):置空 bundle_hash 会让本对账与报告 input 分量双双失真——
+    按装配 bug 显式 FAIL(P2-8),绝不静默回退全量包口径第二基准。
+    """
+    if expected_bundle is None or recorded_input_hash is None:
+        return False
+    if not expected_bundle.bundle_hash:
+        issues.append(
+            _error(
+                error_codes.QUALITY_INPUT_BUNDLE_MISMATCH,
+                evidence={
+                    "field": "reconstructed_bundle_hash_blank",
+                    "recorded_input_hash": recorded_input_hash,
+                },
+                message=(
+                    "重建基准 bundle 的 bundle_hash 为空——实发子集口径下必须携带 "
+                    "_derive_bundle_hash 派生 hash(与 pipeline input_hash 同规则),"
+                    "置空属调用方装配 bug(P2-8)"
+                ),
+            )
+        )
+        return True
+    if expected_bundle.bundle_hash == recorded_input_hash:
         return False
     sent_roles = (
         sorted(str(entry.get("role")) for entry in sent_entries)
