@@ -1930,7 +1930,7 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 ### 任务 AI-RENDER-300: 阶段 B1 评测基础与 Q0-Q2
 
-状态: 已完成（2026-07-26）
+状态: 已完成（2026-07-26；指工程交付——真实评测与人工标注仍为生产准入前置，未完成）
 
 任务级实施计划: [AI-RENDER-300 评测基础与 Q0-Q2 实施计划](2026-07-26-task-ai-render-300-evaluation-q0-q2-implementation-plan.md)
 

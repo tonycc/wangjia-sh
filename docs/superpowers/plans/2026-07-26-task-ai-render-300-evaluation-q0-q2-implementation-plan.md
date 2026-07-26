@@ -4,8 +4,9 @@
 > 实施方案：[阶段 B：AI 渲染质量评测与结构语义裁决设计](../specs/2026-07-26-ai-render-stage-b-quality-evaluation-design.md)
 > 上位设计：[AI 唯一生产渲染链优化设计](../specs/2026-07-24-ai-only-production-rendering-design.md)
 > 前置：[AI-RENDER-200](2026-07-24-task-ai-render-200-contract-input-correctness-implementation-plan.md) 已完成
-> 状态：已完成（2026-07-26，B1.1–B1.8 全部完成）
-> 完成注记：真实模型全量固定评测与双评分员人工标注为**生产准入前置**（未完成，
+> 状态：已完成（2026-07-26，B1.1–B1.8 工程交付全部完成）
+> 完成注记：本「已完成」指 B1 工程交付（质量系统、规则、评测机械、统计口径）。
+> 真实模型全量固定评测与双评分员人工标注为**生产准入前置**（未完成，
 > 见 [B1 评测报告](2026-07-26-ai-render-300-b1-evaluation-report.md) §7/§9 runbook）；
 > 按设计 §12.1，B1 出口仅允许内部测试，不构成生产准入。
 > 执行约束：本任务完成前不得开始 AI-RENDER-400；每个 Task 完成并验证后立即更新本计划状态。
