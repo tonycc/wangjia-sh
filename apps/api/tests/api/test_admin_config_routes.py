@@ -188,6 +188,49 @@ def test_rendering_config_control_map_style_patch_and_validation(
     assert bad.status_code == 422
 
 
+def test_rendering_config_quality_model_name_patch(
+    ctx: AdminConfigRouteContext,
+) -> None:
+    base = ctx.client.get("/api/v1/admin/config/rendering").json()
+    assert base["render_quality_model_name"] == ""
+
+    response = ctx.client.patch(
+        "/api/v1/admin/config/rendering",
+        json={"render_quality_model_name": "quality-vlm"},
+    )
+    assert response.status_code == 200
+    assert response.json()["render_quality_model_name"] == "quality-vlm"
+
+    with ctx.session_factory() as session:
+        assert get_effective_config(session, DEFAULT_TENANT_ID).render_quality_model_name == (
+            "quality-vlm"
+        )
+
+
+def test_rendering_config_recovery_defaults_and_plan_only_patch(
+    ctx: AdminConfigRouteContext,
+) -> None:
+    base = ctx.client.get("/api/v1/admin/config/rendering").json()
+    assert base["render_recovery_mode"] == "off"
+    assert base["render_recovery_quality_admission_decision"] == "EXTEND"
+
+    response = ctx.client.patch(
+        "/api/v1/admin/config/rendering",
+        json={
+            "render_recovery_mode": "plan_only",
+            "render_recovery_max_total_cost_fen": 100,
+            "render_recovery_deadline_seconds": 60,
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["render_recovery_mode"] == "plan_only"
+
+    with ctx.session_factory() as session:
+        config = get_effective_config(session, DEFAULT_TENANT_ID)
+    assert config.render_recovery_mode == "plan_only"
+    assert config.render_recovery_max_total_cost_fen == 100
+
+
 
 
 def test_feature_flags_config_requires_config_write_permission(

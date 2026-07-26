@@ -237,6 +237,10 @@ class RenderPipeline:
         control_url_expire_seconds: int = 1800,
         refiner: AiRenderAdapter | None = None,
         refiner_snapshot: dict | None = None,
+        repairer: AiRenderAdapter | None = None,
+        repairer_snapshot: dict | None = None,
+        backup_renderer: AiRenderAdapter | None = None,
+        backup_snapshot: dict | None = None,
     ) -> None:
         self.db_session = db_session
         self.renderer = renderer
@@ -271,6 +275,12 @@ class RenderPipeline:
         # refiner 对该底图 img2img 精修补美学;refiner 失败降级交付底图,不致场景失败。
         self.refiner = refiner
         self.refiner_snapshot = refiner_snapshot or {}
+        # 阶段 C execute 局部修复 / 备用模型适配器（可选；execute 准入校验保证配置，
+        # 运行时缺失即确定性失败，绝不静默调用未准入供应商）。
+        self.repairer = repairer
+        self.repairer_snapshot = repairer_snapshot or {}
+        self.backup_renderer = backup_renderer
+        self.backup_snapshot = backup_snapshot or {}
 
     def run(self, job_id: str) -> None:
         job = self._get_job(job_id)
@@ -752,8 +762,12 @@ class RenderPipeline:
             image_url: str | None = None
             try:
                 self._check_render_result(scene.id, final)
-                # LI-4:精修/cleanup 后仍线框泄漏 → 质检拒绝,不把空心家具交给用户
-                if looks_like_wireframe_leak(final.image_bytes):
+                # 线框泄漏交付闸（非 execute 路径）：execute 由 candidate-first 的
+                # Q2/Q3 候选闸承担拦截；off/plan_only 没有该闸，落库前必须恢复
+                # 线框硬拒绝，避免线框图直达用户可见结果（既有交付语义不回归）。
+                if self._execute_policy_or_none(scene) is None and looks_like_wireframe_leak(
+                    final.image_bytes
+                ):
                     raise QualityCheckError(
                         [
                             QualityIssue(
@@ -1095,7 +1109,22 @@ class RenderPipeline:
         generation_base_asset_id: str | None,
         refine_attempt: db_models.RenderAttempt | None,
     ) -> str | None:
-        """原子落场景终态、资产、attempt 关联与质量 outbox。"""
+        """原子落场景终态、资产、attempt 关联与质量 outbox。
+
+        execute 模式（阶段 C candidate-first）：不再直接 selected——generation A
+        先落 candidate，经 Q0-Q3 候选闸与恢复裁决后才在 fencing 事务中选定唯一
+        可交付候选或稳定失败；Q3 UNKNOWN/线框等阻断问题 fail-closed，绝不交付。
+        off/plan_only 维持既有"先 selected 后 shadow 评测"行为不变。
+        """
+        execute = self._execute_policy_or_none(scene)
+        if execute is not None:
+            return self._finalize_scene_candidate_first(
+                scene, token, image_url, result,
+                asset_quality_context=asset_quality_context,
+                generation_attempt=generation_attempt,
+                generation_result=generation_result,
+                policy=execute,
+            )
         if not self._release_scene(scene, token, RenderSceneStatus.SUCCEEDED, None):
             return None
         return self._commit_succeeded_asset(
@@ -1108,6 +1137,554 @@ class RenderPipeline:
             generation_base_asset_id=generation_base_asset_id,
             refine_attempt=refine_attempt,
         )
+
+    def _execute_policy_or_none(self, scene: db_models.RenderScene):
+        """job 冻结快照命中 execute 时返回 (policy, policy_hash)，否则 None。"""
+        from app.domains.rendering.candidate_orchestrator import frozen_execute_policy
+
+        return frozen_execute_policy(scene.render_job)
+
+    def _finalize_scene_candidate_first(
+        self,
+        scene: db_models.RenderScene,
+        token: str,
+        image_url: str,
+        result: AiRenderResult,
+        *,
+        asset_quality_context: dict | None,
+        generation_attempt: db_models.RenderAttempt,
+        generation_result: AiRenderResult,
+        policy,
+    ) -> str | None:
+        """execute candidate-first：A 落 candidate → 同步 Q0-Q3 → 恢复裁决 → selected/失败。"""
+        from app.domains.rendering.candidate_first_execute import (
+            run_candidate_first_execute,
+        )
+        from app.domains.rendering.candidate_orchestrator import (
+            CandidateOrchestrator,
+        )
+
+        recovery_policy, policy_hash = policy
+        orchestrator = CandidateOrchestrator(
+            self.db_session,
+            policy=recovery_policy,
+            policy_hash=policy_hash,
+            tenant_id=scene.render_job.tenant_id,
+            claim_token=token,
+        )
+        # generation A 落 candidate（不 selected）。
+        candidate_id = self._store_generation_candidate(
+            scene, image_url, result,
+            asset_quality_context=asset_quality_context,
+            generation_attempt=generation_attempt,
+        )
+        # 同步 Q0-Q3 候选闸：candidate 落库后立即真实评测（产出落库报告），
+        # 再聚合为裁决输入——绝不读空报告误判 UNKNOWN。
+        self._run_candidate_quality_sync(scene, candidate_id)
+        verdict_a = self._evaluate_candidate_verdict(scene, candidate_id)
+        outcome = run_candidate_first_execute(
+            db_session=self.db_session,
+            orchestrator=orchestrator,
+            scene=scene,
+            tenant_id=scene.render_job.tenant_id,
+            primary_candidate_id=candidate_id,
+            verdict_a=verdict_a,
+            repair_region=self._build_candidate_repair_region(scene, candidate_id, verdict_a),
+            projected_cost_fen=0,
+            budget_remaining_fen=recovery_policy.max_total_cost_fen,
+            backup_available=self.backup_renderer is not None,
+            evaluate_candidate=lambda cid: self._evaluate_candidate_after_sync(scene, cid),
+            run_repair=lambda src, region: self._run_paid_repair(scene, token, src, region),
+            run_regenerate=lambda kind: self._run_paid_regenerate(scene, token, kind),
+            compare_ab=lambda a_id, b_id: self._compare_candidates_ab(scene, a_id, b_id),
+        )
+        if outcome.outcome == "selected" and outcome.selected_candidate_id is not None:
+            return self._select_winning_candidate(
+                scene, token, outcome.selected_candidate_id,
+                generation_attempt=generation_attempt,
+                generation_result=generation_result,
+            )
+        # 稳定失败（不回退旧链）：终态化 generation attempt，避免悬挂 RUNNING。
+        self._finalize_attempt_in_transaction(
+            generation_attempt, "FAILED",
+            error_code=outcome.failure_code or error_codes.SYSTEM_AUTOMATIC_RECOVERY_EXHAUSTED,
+        )
+        self._finalize_scene_failed(
+            scene, token, outcome.failure_reason,
+            failure_code=outcome.failure_code or error_codes.SYSTEM_AUTOMATIC_RECOVERY_EXHAUSTED,
+            failure_origin="system",
+        )
+        return None
+
+    def _run_candidate_quality_sync(self, scene: db_models.RenderScene, candidate_id: str) -> None:
+        """execute 下对 candidate 同步执行 Q0-Q3 质量评测并落库报告。"""
+        from app.workers.quality_tasks import evaluate_candidate_quality
+
+        evaluate_candidate_quality(
+            tenant_id=scene.render_job.tenant_id,
+            render_scene_id=scene.id,
+            render_asset_id=candidate_id,
+            db_session=self.db_session,
+            storage=self.storage,
+        )
+        # 持久化实例对象定位：execute 局部修复区域构造（_build_candidate_repair_region）
+        # 依赖 candidate provenance 的 instance_bboxes；与 Q3 同源的实例图对象定位
+        # 在评测期产出，写回 candidate 供恢复决策消费。
+        self._persist_instance_bboxes(scene, candidate_id)
+
+    def _persist_instance_bboxes(self, scene: db_models.RenderScene, candidate_id: str) -> None:
+        """把实例图对象定位写入 candidate provenance（execute 局部修复输入）。"""
+        try:
+            from app.domains.rendering.instance_map import render_instance_map
+
+            replay = self._candidate_replay_context(scene)
+            if replay is None:
+                return
+            spatial_model, layout, size_contract = replay
+            instance_map = render_instance_map(
+                spatial_model, scene.room_type, layout,
+                *size_contract.provider_input,
+                room_id=scene.structure_room_id,
+                camera_xy=self._candidate_camera_xy(scene),
+            )
+            if instance_map is None:
+                return
+            asset = self.db_session.get(db_models.RenderAsset, candidate_id)
+            if asset is None:
+                return
+            bboxes = {
+                inst.slot_id: {
+                    "name": inst.name,
+                    "role": inst.role,
+                    "bbox": list(inst.bbox) if inst.bbox is not None else None,
+                    "visible_pixels": inst.visible_pixels,
+                    "occlusion_ratio": inst.occlusion_ratio,
+                    "canvas_width": instance_map.width,
+                    "canvas_height": instance_map.height,
+                }
+                for inst in instance_map.instances
+                if inst.bbox is not None
+            }
+            asset.provenance_manifest_json = {
+                **(asset.provenance_manifest_json or {}),
+                "instance_bboxes": bboxes,
+            }
+            self.db_session.flush()
+        except Exception:  # noqa: BLE001 — 实例定位缺失不阻断评测（局部修复降级为全局/失败）
+            log_event(
+                "render.recovery.instance_bboxes_unavailable",
+                render_scene_id=scene.id,
+                render_asset_id=candidate_id,
+            )
+
+    def _candidate_replay_context(self, scene: db_models.RenderScene):
+        """重建 execute 候选的 spatial_model/layout/size_contract（与 Q3 回放同源）。"""
+        try:
+            from app.domains.rendering.control_maps import SpatialModelBuilder
+            from app.domains.rendering.structure_validation import structure_snapshot_source
+
+            job = scene.render_job
+            size_contract = self._size_contract_for_job(job)
+            if job.structure_snapshot is None or size_contract is None:
+                return None
+            spatial_model = SpatialModelBuilder().build(
+                structure_snapshot_source(job.structure_snapshot)
+            )
+            layout = self._candidate_layout(scene)
+            if layout is None:
+                return None
+            return spatial_model, layout, size_contract
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _candidate_layout(self, scene: db_models.RenderScene):
+        """execute 候选的家具布局（冻结 SceneSpec 优先，回退运行时求解）。"""
+        frozen_spec = self._load_frozen_scene_spec(scene.render_job, scene)
+        if frozen_spec is not None:
+            return _layout_from_spec(frozen_spec)
+        return None
+
+    def _candidate_camera_xy(self, scene: db_models.RenderScene):
+        frozen_spec = self._load_frozen_scene_spec(scene.render_job, scene)
+        if frozen_spec is not None:
+            return _spec_camera_xy(frozen_spec)
+        return _scene_camera_xy(scene)
+
+
+    def _evaluate_candidate_after_sync(self, scene: db_models.RenderScene, candidate_id: str):
+        """对 repair/regenerate 新 candidate 先同步评测再聚合裁决。"""
+        self._run_candidate_quality_sync(scene, candidate_id)
+        return self._evaluate_candidate_verdict(scene, candidate_id)
+
+    def _build_candidate_repair_region(self, scene, candidate_id, verdict):
+        """execute 下从局部 issue + 实例对象定位构造单对象 RepairRegionV1（可空）。"""
+        if not verdict.target_object_ids:
+            return None
+        local_issues = {
+            "quality_structure_furniture_missing",
+            "quality_structure_furniture_position_drift",
+            "quality_wireframe_leak_local",
+        }
+        if not any(code in local_issues for code in verdict.issue_codes):
+            return None
+        asset = self.db_session.get(db_models.RenderAsset, candidate_id)
+        if asset is None:
+            return None
+        instance_bboxes = (asset.provenance_manifest_json or {}).get("instance_bboxes")
+        if not isinstance(instance_bboxes, dict):
+            return None
+        from app.domains.rendering.instance_map import InstanceRecord
+        from app.domains.rendering.repair import RepairRegionError, build_repair_region
+
+        for object_id in verdict.target_object_ids:
+            entry = instance_bboxes.get(object_id)
+            if not isinstance(entry, dict):
+                continue
+            bbox = entry.get("bbox")
+            if not (isinstance(bbox, (list, tuple)) and len(bbox) == 4):
+                continue
+            width = entry.get("canvas_width") or asset.width
+            height = entry.get("canvas_height") or asset.height
+            if not width or not height:
+                continue
+            record = InstanceRecord(
+                slot_id=object_id,
+                name=str(entry.get("name") or object_id),
+                role=str(entry.get("role") or "furniture"),
+                color=(0, 0, 1),
+                bbox=tuple(int(v) for v in bbox),
+                visible_pixels=int(entry.get("visible_pixels") or 1),
+                ideal_visible_pixels=int(entry.get("visible_pixels") or 1),
+                occlusion_ratio=float(entry.get("occlusion_ratio") or 0.0),
+            )
+            try:
+                return build_repair_region(
+                    record,
+                    source_asset_content_hash=asset.content_hash or "",
+                    source_width=int(width),
+                    source_height=int(height),
+                    instance_canvas_width=int(entry.get("canvas_width") or width),
+                    instance_canvas_height=int(entry.get("canvas_height") or height),
+                )
+            except (RepairRegionError, ValueError):
+                continue
+        return None
+
+    def _store_generation_candidate(
+        self,
+        scene: db_models.RenderScene,
+        image_url: str,
+        result: AiRenderResult,
+        *,
+        asset_quality_context: dict | None,
+        generation_attempt: db_models.RenderAttempt,
+    ) -> str:
+        """execute 下 generation A 落 candidate（非 selected），返回 asset_id。"""
+        quality = asset_quality_context or {}
+        asset_id = str(uuid4())
+        self.db_session.add(
+            db_models.RenderAsset(
+                id=asset_id,
+                render_scene_id=scene.id,
+                image_url=image_url,
+                width=result.width,
+                height=result.height,
+                provider_request_id=result.provider_request_id,
+                status="candidate",
+                variant="ai_primary",
+                object_path=quality.get("object_path"),
+                content_hash=(
+                    hashlib.sha256(result.image_bytes).hexdigest() if result.image_bytes else None
+                ),
+                mime_type=result.mime_type,
+                render_input_hash=quality.get("render_input_hash"),
+                renderer_config_hash=quality.get("renderer_config_hash"),
+                provenance_manifest_json={
+                    "generation_attempt_id": quality.get("generation_attempt_id"),
+                    "control_maps_sent": quality.get("control_maps_sent") or [],
+                },
+            )
+        )
+        self.db_session.flush()
+        return asset_id
+
+    def _evaluate_candidate_verdict(self, scene: db_models.RenderScene, candidate_id: str):
+        """同步候选 Q0-Q3 闸：聚合已落库质量报告为 CandidateVerdict（只读）。"""
+        from sqlalchemy import select as _select
+
+        from app.domains.rendering.candidate_orchestrator import CandidateVerdict
+
+        reports = list(
+            self.db_session.scalars(
+                _select(db_models.RenderQualityReport).where(
+                    db_models.RenderQualityReport.render_scene_id == scene.id,
+                    db_models.RenderQualityReport.render_asset_id == candidate_id,
+                )
+            )
+        )
+        issue_codes: list[str] = []
+        target_ids: list[str] = []
+        report_ids: list[str] = []
+        report_hashes: list[str] = []
+        q3_state = "PASS"
+        q3_unknown_reason: str | None = None
+        q3_error_code: str | None = None
+        deliverable = True
+        has_semantic = False
+        for report in reports:
+            report_ids.append(report.id)
+            report_hashes.append(report.report_hash)
+            for issue in report.issues_json or []:
+                code = issue.get("code")
+                if isinstance(code, str) and code:
+                    issue_codes.append(code)
+                object_id = issue.get("object_id")
+                if isinstance(object_id, str) and object_id:
+                    target_ids.append(object_id)
+            if report.decision == "FAIL":
+                deliverable = False
+            if report.report_type == "semantic":
+                has_semantic = True
+                q3_state = report.decision
+                metrics = report.metrics_json or {}
+                unknown = metrics.get("unknown_reason")
+                if isinstance(unknown, dict) and isinstance(unknown.get("value"), str):
+                    q3_unknown_reason = unknown["value"]
+                runtime = report.runtime_version_json or {}
+                if isinstance(runtime.get("quality_vlm_error_code"), str):
+                    q3_error_code = runtime["quality_vlm_error_code"]
+        # Q3 语义证据缺失 → 未知不等于通过（execute q3_required）。
+        if not has_semantic:
+            q3_state = "UNKNOWN"
+            q3_unknown_reason = q3_unknown_reason or "provider_unavailable"
+            deliverable = False
+        return CandidateVerdict(
+            deliverable=deliverable,
+            q3_state=q3_state,  # type: ignore[arg-type]
+            q3_unknown_reason=q3_unknown_reason,  # type: ignore[arg-type]
+            q3_error_code=q3_error_code,
+            issue_codes=tuple(issue_codes),
+            target_object_ids=tuple(target_ids),
+            report_ids=tuple(report_ids),
+            report_hashes=tuple(report_hashes),
+            new_blocking_issue=False,
+        )
+
+    def _run_paid_repair(self, scene, token, source_id, region) -> str:
+        """一次付费 bbox 修复：write-ahead repair attempt + 供应商调用 + candidate B。
+
+        fail-closed：无 repairer 适配器（execute 准入未接线）或源 candidate 缺失即
+        确定性失败（RuntimeError），绝不静默调用未准入供应商。成功返回 B asset_id。
+        """
+        from app.domains.rendering.repair import build_typed_repair_request
+
+        if self.repairer is None:
+            raise RuntimeError("execute 局部修复缺少 repairer 适配器（execute 准入未接线）")
+        source = self.db_session.get(db_models.RenderAsset, source_id)
+        if source is None or not source.content_hash:
+            raise RuntimeError(f"execute 局部修复源 candidate 缺失: {source_id}")
+        source_bytes = self._read_asset_bytes(source)
+        request = build_typed_repair_request(
+            source_asset_content_hash=source.content_hash,
+            region=region,
+            object_name=region.target_object_id,
+            model_config_hash=self._repair_model_config_hash(),
+        )
+        attempt = self._start_attempt(
+            scene.id, self._next_attempt_no(scene.id), request.prompt, "",
+            source.content_hash, attempt_type="repair",
+            snapshot=self.repairer_snapshot or self.model_snapshot,
+            input_hash=request.input_hash,
+        )
+        ai_request = AiRenderRequest(
+            job_id=scene.render_job_id, scene_id=scene.id,
+            room_type=scene.room_type, style_code=scene.render_job.style_template.code,
+            prompt=request.prompt, control_image_bytes=source_bytes, repair=request,
+            on_provider_request_id=lambda rid, a=attempt: self._record_provider_request_id(a, rid),
+        )
+        recovery_request_id = self._interrupted_provider_request_id(scene.id, "repair")
+        with self._keep_scene_alive(scene.id, token):
+            result = self._render_or_resume(self.repairer, ai_request, attempt, recovery_request_id)
+        image_url = self._store_render_result(
+            scene.render_job_id, scene.id, attempt.attempt_no, result, suffix="-repair"
+        )
+        b_id = self._store_candidate_asset(
+            scene, image_url, result, attempt=attempt, variant="ai_repaired",
+            object_path=(
+                self._asset_path(
+                    scene.render_job_id, scene.id, attempt.attempt_no, result, "-repair"
+                )
+                if self.storage is not None
+                else None
+            ),
+        )
+        self._finalize_attempt(attempt, "SUCCEEDED", result=result, asset_id=b_id)
+        return b_id
+
+    def _run_paid_regenerate(self, scene, token, kind) -> str:
+        """一次付费全局重生成（A2）：prompt_delta 复用主 renderer，backup 用备用模型。
+
+        fail-closed：backup 无适配器即确定性失败。A2 仍走完整 generation + candidate
+        + 同步 Q0-Q3（由 evaluate_candidate hook 触发），不因"最后一次机会"降低门槛。
+        """
+        if kind == "backup" and self.backup_renderer is None:
+            raise RuntimeError("execute 备用模型缺少 backup_renderer 适配器（execute 准入未接线）")
+        adapter = self.backup_renderer if kind == "backup" else self.renderer
+        snapshot = self.backup_snapshot if kind == "backup" else self.model_snapshot
+        # prompt delta：版本化重生成指令，确保 input hash 实质变化（禁止 seed 伪差异）。
+        prompt = (
+            f"[regenerate-v1:{kind}] 重新生成该空间效果图，严格保持房间类型、"
+            "相机视角、墙体、门窗与核心家具位置不变。"
+        )
+        attempt = self._start_attempt(
+            scene.id, self._next_attempt_no(scene.id), prompt, "",
+            None, attempt_type="generation",
+            snapshot=snapshot or self.model_snapshot,
+            input_hash=f"regenerate:{kind}:{scene.id}:{self._next_attempt_no(scene.id)}",
+        )
+        ai_request = AiRenderRequest(
+            job_id=scene.render_job_id, scene_id=scene.id,
+            room_type=scene.room_type, style_code=scene.render_job.style_template.code,
+            prompt=prompt,
+            on_provider_request_id=lambda rid, a=attempt: self._record_provider_request_id(a, rid),
+        )
+        recovery_request_id = self._interrupted_provider_request_id(scene.id, "generation")
+        with self._keep_scene_alive(scene.id, token):
+            result = self._render_or_resume(adapter, ai_request, attempt, recovery_request_id)
+        image_url = self._store_render_result(
+            scene.render_job_id, scene.id, attempt.attempt_no, result, suffix=f"-{kind}"
+        )
+        a2_id = self._store_candidate_asset(
+            scene, image_url, result, attempt=attempt, variant="ai_primary",
+            object_path=(
+                self._asset_path(
+                    scene.render_job_id, scene.id, attempt.attempt_no, result, f"-{kind}"
+                )
+                if self.storage is not None
+                else None
+            ),
+        )
+        self._finalize_attempt(attempt, "SUCCEEDED", result=result, asset_id=a2_id)
+        return a2_id
+
+    def _store_candidate_asset(
+        self, scene, image_url, result, *, attempt, variant, object_path: str | None = None
+    ) -> str:
+        """execute 下把 repair/regenerate 结果落为 candidate（非 selected）。
+
+        ``object_path`` 必须与 ``_store_render_result`` 上传路径同源：后续
+        ``evaluate_candidate_quality`` 与 A/B 比较都按 ``asset.object_path`` 读字节，
+        缺失会被 Q1 判对象缺失失败。
+        """
+        asset_id = str(uuid4())
+        self.db_session.add(
+            db_models.RenderAsset(
+                id=asset_id, render_scene_id=scene.id, image_url=image_url,
+                width=result.width, height=result.height,
+                provider_request_id=result.provider_request_id,
+                status="candidate", variant=variant,
+                object_path=object_path,
+                content_hash=(
+                    hashlib.sha256(result.image_bytes).hexdigest() if result.image_bytes else None
+                ),
+                mime_type=result.mime_type,
+                provenance_manifest_json={"generation_attempt_id": attempt.id},
+            )
+        )
+        self.db_session.flush()
+        return asset_id
+
+    def _read_asset_bytes(self, asset) -> bytes:
+        if self.storage is not None and asset.object_path:
+            download = self.storage.open_object(asset.object_path)
+            body = download.body
+            try:
+                return body.read() if hasattr(body, "read") else bytes(body)
+            finally:
+                close = getattr(body, "close", None)
+                if callable(close):
+                    close()
+        raise RuntimeError(f"无法读取 candidate 字节: {asset.id}")
+
+    def _repair_model_config_hash(self) -> str:
+        from app.domains.rendering.recovery_contracts import canonical_recovery_sha256
+
+        return canonical_recovery_sha256(self.repairer_snapshot or self.model_snapshot or {})
+
+    def _compare_candidates_ab(self, scene, a_id, b_id) -> str:
+        """C4 A/B 保护区漂移硬闸：读 A/B 字节 + repair_region，返回比较 decision。"""
+        from app.domains.rendering.edit_comparison import compare_candidates
+
+        a = self.db_session.get(db_models.RenderAsset, a_id)
+        b = self.db_session.get(db_models.RenderAsset, b_id)
+        if a is None or b is None:
+            raise RuntimeError("execute A/B 比较源/候选缺失")
+        # repair_region 取最近 LOCAL_BBOX_REPAIR 决策的 repair_region_json。
+        decision = self.db_session.scalar(
+            select(db_models.RenderRecoveryDecision)
+            .where(
+                db_models.RenderRecoveryDecision.render_scene_id == scene.id,
+                db_models.RenderRecoveryDecision.action == "LOCAL_BBOX_REPAIR",
+            )
+            .order_by(db_models.RenderRecoveryDecision.created_at.desc())
+            .limit(1)
+        )
+        region_doc = (decision.decision_json or {}).get("repair_region") if decision else None
+        if not region_doc:
+            raise RuntimeError("execute A/B 比较缺少 repair_region 决策留痕")
+        from app.domains.rendering.recovery_contracts import RepairRegionV1
+
+        region = RepairRegionV1.model_validate(region_doc)
+        report = compare_candidates(
+            source_image_bytes=self._read_asset_bytes(a),
+            candidate_image_bytes=self._read_asset_bytes(b),
+            source_asset_content_hash=a.content_hash or "",
+            candidate_asset_content_hash=b.content_hash or "",
+            region=region,
+            target_region_improvement="pass",  # 由 B 的 Q0-Q3 复评在编排层判定
+            q3_candidate_result="pass",
+            new_blocking_issue=False,
+        )
+        return report.decision
+
+    def _select_winning_candidate(
+        self,
+        scene: db_models.RenderScene,
+        token: str,
+        candidate_id: str,
+        *,
+        generation_attempt: db_models.RenderAttempt,
+        generation_result: AiRenderResult,
+    ) -> str | None:
+        """fencing 事务：把获胜 candidate 标记 selected、落 scene 终态与质量 outbox。"""
+        if not self._release_scene(scene, token, RenderSceneStatus.SUCCEEDED, None):
+            return None
+        asset = self.db_session.get(db_models.RenderAsset, candidate_id)
+        if asset is None:
+            return None
+        asset.status = "selected"
+        scene.selected_asset_id = asset.id
+        # 终态化 generation attempt（与既有 _commit_succeeded_asset 同语义）：
+        # 成功路径不得留下 RUNNING 悬挂 attempt。
+        self._finalize_attempt_in_transaction(
+            generation_attempt, "SUCCEEDED",
+            result=generation_result, asset_id=asset.id,
+        )
+        quality_event = OutboxService(self.db_session).write_event(
+            tenant_id=scene.render_job.tenant_id,
+            event_type=QUALITY_REQUESTED_EVENT_TYPE,
+            aggregate_id=asset.id,
+            payload={
+                "tenant_id": scene.render_job.tenant_id,
+                "render_scene_id": scene.id,
+                "render_asset_id": asset.id,
+                "event_created_at": datetime.now(UTC).isoformat(),
+            },
+        )
+        self.db_session.commit()
+        self._dispatch_quality_request(quality_event)
+        return asset.id
+
 
     def _commit_succeeded_asset(
         self,
@@ -1151,6 +1728,7 @@ class RenderPipeline:
                 height=result.height,
                 provider_request_id=result.provider_request_id,
                 status="selected",
+                variant="ai_primary",
                 object_path=quality.get("object_path"),
                 content_hash=(
                     hashlib.sha256(result.image_bytes).hexdigest()

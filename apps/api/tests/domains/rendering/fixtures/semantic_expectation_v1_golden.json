@@ -1,0 +1,51 @@
+{
+  "schema_version": "semantic-expectation-v1",
+  "room_type": "bedroom",
+  "visible_openings": [
+    {
+      "id": "door-01",
+      "kind": "door",
+      "orientation": "left",
+      "bbox": [0.06, 0.34, 0.22, 0.92]
+    },
+    {
+      "id": "window-01",
+      "kind": "window",
+      "orientation": "right",
+      "bbox": [0.72, 0.16, 0.96, 0.74]
+    }
+  ],
+  "visible_core_furniture": [
+    {
+      "instance_id": "bed-01",
+      "category": "bed",
+      "bbox": [0.22, 0.44, 0.78, 0.96],
+      "visible_ratio": 0.88,
+      "occlusion_ratio": 0.12
+    }
+  ],
+  "camera": {
+    "horizon": 0.42,
+    "primary_vanishing_direction": "front",
+    "composition_safe_areas": [[0.12, 0.12, 0.88, 0.9]]
+  },
+  "allowed_changes": [
+    "material",
+    "soft_furnishing_detail",
+    "decorative_accessory"
+  ],
+  "forbidden_changes": [
+    "room_type",
+    "opening_count",
+    "opening_orientation",
+    "core_furniture_category",
+    "core_furniture_position"
+  ],
+  "input_hashes": {
+    "scene_spec_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "camera_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "layout_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "control_bundle_hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "instance_map_hash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+  }
+}

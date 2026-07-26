@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "semantic-expectation-v1",
+  "title": "SemanticExpectationV1",
+  "description": "Q3 current-view frozen expectation summary. All bboxes use normalized [x1, y1, x2, y2].",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "room_type",
+    "visible_openings",
+    "visible_core_furniture",
+    "camera",
+    "allowed_changes",
+    "forbidden_changes",
+    "input_hashes"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": "semantic-expectation-v1"},
+    "room_type": {"type": "string", "minLength": 1},
+    "visible_openings": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/opening"}
+    },
+    "visible_core_furniture": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/furniture"}
+    },
+    "camera": {"$ref": "#/$defs/camera"},
+    "allowed_changes": {
+      "const": ["material", "soft_furnishing_detail", "decorative_accessory"]
+    },
+    "forbidden_changes": {
+      "const": [
+        "room_type",
+        "opening_count",
+        "opening_orientation",
+        "core_furniture_category",
+        "core_furniture_position"
+      ]
+    },
+    "input_hashes": {
+      "type": "object",
+      "required": [
+        "scene_spec_hash",
+        "camera_hash",
+        "layout_hash",
+        "control_bundle_hash",
+        "instance_map_hash"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "scene_spec_hash": {"type": "string", "pattern": "[0-9a-f]{64}"},
+        "camera_hash": {"type": "string", "pattern": "[0-9a-f]{64}"},
+        "layout_hash": {"type": "string", "pattern": "[0-9a-f]{64}"},
+        "control_bundle_hash": {"type": "string", "pattern": "[0-9a-f]{64}"},
+        "instance_map_hash": {"type": "string", "pattern": "[0-9a-f]{64}"}
+      }
+    }
+  },
+  "$defs": {
+    "bbox": {
+      "type": "array",
+      "items": {"type": "number", "minimum": 0, "maximum": 1},
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "opening": {
+      "type": "object",
+      "required": ["id", "kind", "orientation", "bbox"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "kind": {"enum": ["door", "window"]},
+        "orientation": {"enum": ["left", "front", "right"]},
+        "bbox": {"$ref": "#/$defs/bbox"}
+      }
+    },
+    "furniture": {
+      "type": "object",
+      "required": ["instance_id", "category", "bbox", "visible_ratio", "occlusion_ratio"],
+      "additionalProperties": false,
+      "properties": {
+        "instance_id": {"type": "string", "minLength": 1},
+        "category": {"type": "string", "minLength": 1},
+        "bbox": {"$ref": "#/$defs/bbox"},
+        "visible_ratio": {"type": "number", "minimum": 0, "maximum": 1},
+        "occlusion_ratio": {"type": "number", "minimum": 0, "maximum": 1}
+      }
+    },
+    "camera": {
+      "type": "object",
+      "required": ["horizon", "primary_vanishing_direction", "composition_safe_areas"],
+      "additionalProperties": false,
+      "properties": {
+        "horizon": {"type": "number", "minimum": 0, "maximum": 1},
+        "primary_vanishing_direction": {"enum": ["left", "front", "right"]},
+        "composition_safe_areas": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/bbox"}
+        }
+      }
+    }
+  }
+}

@@ -34,8 +34,8 @@ Q1 只回答「产物文件本身是否完好且与留痕一致」:字节存在�
   放行,产物以 URL 形式存在,与本入口的"存储对象在"不同义),check_asset
   只有 URL 维度没有字节维度;故本码与 decode_failed 同类,是报告路径
   新增探测,不进映射多重集合;
-- 线框泄漏**不属于** Q1(§6.2):本模块绝不产出线框 issue code;pipeline
-  层 ``looks_like_wireframe_leak`` 既有 hard check 不移动、不放宽,由
+- 线框泄漏**不属于** Q1(§6.2):本模块绝不产出线框 issue code;检测由 Q2
+  shadow 报告消费，资产先落库以保障质量链可评估。检测语义仍由
   tests/domains/test_wireframe_leak.py 与本模块的无漂移语料共同钉住。
 
 签名 URL 纪律(§6.2):URL 只用于访问验证(http/https + netloc)。报告

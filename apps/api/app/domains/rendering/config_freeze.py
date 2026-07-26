@@ -16,6 +16,7 @@ params 进快照前经键级过滤(``filter_secret_like_params``),防运营误�
 同一份构造/读取函数,避免两边各写一份导致冻结口径漂移。
 """
 
+from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -26,13 +27,28 @@ from app.core.runtime_config import get_effective_config
 from app.domains.ai_models.errors import AiModelNotFoundError
 from app.domains.ai_models.models import AiModelConfig
 from app.domains.ai_models.service import AiModelService
+from app.domains.rendering import error_codes
+from app.domains.rendering.recovery_contracts import (
+    RECOVERY_MODE_EXECUTE,
+    RecoveryContractError,
+    RecoveryPolicyV1,
+    canonical_recovery_sha256,
+)
 from app.domains.rendering.size_contract import build_size_contract
+from app.integrations.ai_render.capabilities import get_capabilities
 
 # 冻结快照整体结构版本:字段增删/语义变化时递增,旧任务凭 version 回放解释。
 RENDER_CONFIG_SNAPSHOT_V1 = "render-config-v1"
 
 # 质量配置版本:BasicQualityChecker 阈值口径演进时递增,与 settings 取值无关。
 QUALITY_CONFIG_V1 = "quality-v1"
+QUALITY_VLM_CONFIG_V1 = "quality-vlm-config-v1"
+Q3_SEMANTIC_POLICY_V1 = "q3-semantic-shadow-v1"
+Q3_SEMANTIC_POLICY_VERSION = "q3-semantic-shadow-v2"
+QUALITY_VLM_REQUIRED_IMAGE_COUNT = 4
+QUALITY_VLM_DISABLED = "disabled"
+QUALITY_VLM_UNAVAILABLE = "unavailable"
+QUALITY_VLM_READY = "ready"
 
 # 质量阈值的代码默认(min_width/min_height/require_public_url 目前无 settings 入口,
 # 与 BasicQualityChecker 构造默认值保持一致;演进时连同 config_version 一起升)。
@@ -41,6 +57,60 @@ QUALITY_MIN_DIMENSION = 256
 # params 键级过滤(A7 评审遗留):运营可自由编辑模型 parameters_json,其中若夹带
 # 疑似密钥键会随快照明文落库——按键名子串(大小写不敏感)剔除,宁宽勿漏。
 _SECRET_LIKE_KEY_PARTS = ("key", "secret", "token", "password")
+
+
+@dataclass(frozen=True)
+class QualityVlmCapabilitiesV1:
+    """Quality VLM 的最小可调用能力声明，来自模型 parameters_json.quality_vlm。"""
+
+    supports_multi_image: bool
+    supports_structured_json: bool
+    max_images: int
+    max_pixels_per_image: int
+    region: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "supports_multi_image": self.supports_multi_image,
+            "supports_structured_json": self.supports_structured_json,
+            "max_images": self.max_images,
+            "max_pixels_per_image": self.max_pixels_per_image,
+            "region": self.region,
+        }
+
+
+class QualityVlmConfigError(ValueError):
+    """质量模型冻结/回放配置错误，携带稳定 quality_vlm_config_* 错误码。"""
+
+    def __init__(self, error_code: str, message: str) -> None:
+        super().__init__(message)
+        self.error_code = error_code
+
+
+class RecoveryConfigError(ValueError):
+    """阶段 C execute 配置未通过冻结预检，建单必须 fail-closed。"""
+
+    def __init__(self, error_code: str, message: str) -> None:
+        super().__init__(message)
+        self.error_code = error_code
+
+
+def quality_vlm_response_invalid_retry_budget(snapshot: object) -> int:
+    """Return the frozen extra-call budget for strictly invalid provider responses.
+
+    v1 jobs retain their original one-call behavior. New v2 jobs get exactly one
+    independently recorded compensating call, never a schema relaxation or an
+    unbounded retry loop.
+    """
+    policy_version = snapshot.get("policy_version") if isinstance(snapshot, dict) else None
+    if policy_version == Q3_SEMANTIC_POLICY_V1:
+        return 0
+    if policy_version == Q3_SEMANTIC_POLICY_VERSION:
+        return 1
+    raise QualityVlmConfigError(
+        error_codes.QUALITY_VLM_CONFIG_SNAPSHOT_INVALID,
+        "质量模型 Q3 policy_version 不受支持",
+    )
 
 
 def filter_secret_like_params(params: dict[str, Any] | None) -> dict[str, Any]:
@@ -101,30 +171,417 @@ def build_quality_config_snapshot(settings: Settings) -> dict[str, Any]:
     }
 
 
+def quality_vlm_capabilities_from_params(
+    parameters: dict[str, Any] | None,
+) -> QualityVlmCapabilitiesV1:
+    """严格读取质量模型能力声明，拒绝把普通图片模型误接为质量 VLM。"""
+
+    raw = (parameters or {}).get("quality_vlm")
+    if not isinstance(raw, dict):
+        raise QualityVlmConfigError(
+            error_codes.QUALITY_VLM_CONFIG_CAPABILITY,
+            "质量模型缺少 quality_vlm 能力声明",
+        )
+    required = {
+        "supports_multi_image",
+        "supports_structured_json",
+        "max_images",
+        "max_pixels_per_image",
+        "region",
+    }
+    if set(raw) != required:
+        raise QualityVlmConfigError(
+            error_codes.QUALITY_VLM_CONFIG_CAPABILITY,
+            "质量模型能力字段不完整或包含未知字段",
+        )
+    if not isinstance(raw["supports_multi_image"], bool) or not raw["supports_multi_image"]:
+        raise QualityVlmConfigError(
+            error_codes.QUALITY_VLM_CONFIG_CAPABILITY,
+            "质量模型必须支持多图输入",
+        )
+    if (
+        not isinstance(raw["supports_structured_json"], bool)
+        or not raw["supports_structured_json"]
+    ):
+        raise QualityVlmConfigError(
+            error_codes.QUALITY_VLM_CONFIG_CAPABILITY,
+            "质量模型必须支持结构化 JSON 输出",
+        )
+    max_images = raw["max_images"]
+    max_pixels = raw["max_pixels_per_image"]
+    region = raw["region"]
+    if (
+        isinstance(max_images, bool)
+        or not isinstance(max_images, int)
+        or max_images < QUALITY_VLM_REQUIRED_IMAGE_COUNT
+    ):
+        raise QualityVlmConfigError(
+            error_codes.QUALITY_VLM_CONFIG_CAPABILITY,
+            f"质量模型至少支持 {QUALITY_VLM_REQUIRED_IMAGE_COUNT} 张图",
+        )
+    if isinstance(max_pixels, bool) or not isinstance(max_pixels, int) or max_pixels <= 0:
+        raise QualityVlmConfigError(
+            error_codes.QUALITY_VLM_CONFIG_CAPABILITY,
+            "质量模型 max_pixels_per_image 必须为正整数",
+        )
+    if not isinstance(region, str) or not region.strip():
+        raise QualityVlmConfigError(
+            error_codes.QUALITY_VLM_CONFIG_CAPABILITY,
+            "质量模型 region 必须为非空字符串",
+        )
+    return QualityVlmCapabilitiesV1(
+        supports_multi_image=True,
+        supports_structured_json=True,
+        max_images=max_images,
+        max_pixels_per_image=max_pixels,
+        region=region,
+    )
+
+
+def build_quality_vlm_config_snapshot(
+    db_session: Session,
+    tenant_id: str,
+    quality_model_name: str,
+) -> dict[str, Any]:
+    """冻结 Q3 质量模型或不可用原因，绝不因 shadow 配置阻断 render job 创建。"""
+
+    base = {
+        "config_version": QUALITY_VLM_CONFIG_V1,
+        "policy_version": Q3_SEMANTIC_POLICY_VERSION,
+    }
+    configured_name = quality_model_name.strip()
+    if not configured_name:
+        return {**base, "status": QUALITY_VLM_DISABLED}
+    try:
+        entity = AiModelService(db_session).get_entity_by_name(
+            tenant_id=tenant_id, name=configured_name
+        )
+    except AiModelNotFoundError:
+        return {
+            **base,
+            "status": QUALITY_VLM_UNAVAILABLE,
+            "configured_name": configured_name,
+            "error_code": error_codes.QUALITY_VLM_CONFIG_MISSING,
+        }
+    if entity.verification_status != "passed":
+        return {
+            **base,
+            "status": QUALITY_VLM_UNAVAILABLE,
+            "configured_name": configured_name,
+            "config_id": entity.id,
+            "error_code": error_codes.QUALITY_VLM_CONFIG_UNVERIFIED,
+        }
+    try:
+        capabilities = quality_vlm_capabilities_from_params(entity.parameters_json)
+    except QualityVlmConfigError as error:
+        return {
+            **base,
+            "status": QUALITY_VLM_UNAVAILABLE,
+            "configured_name": configured_name,
+            "config_id": entity.id,
+            "error_code": error.error_code,
+        }
+    return {
+        **base,
+        "status": QUALITY_VLM_READY,
+        "model": model_snapshot_from_entity(entity),
+        "capabilities": capabilities.to_dict(),
+    }
+
+
+def resolve_frozen_quality_vlm_model(
+    db_session: Session,
+    tenant_id: str,
+    snapshot: object,
+) -> AiModelConfig:
+    """解析 ready 快照对应的实时密钥实体，并防止模型身份/协议静默漂移。"""
+
+    if not isinstance(snapshot, dict):
+        raise QualityVlmConfigError(
+            error_codes.QUALITY_VLM_CONFIG_SNAPSHOT_INVALID,
+            "质量模型快照不是对象",
+        )
+    if snapshot.get("config_version") != QUALITY_VLM_CONFIG_V1:
+        raise QualityVlmConfigError(
+            error_codes.QUALITY_VLM_CONFIG_SNAPSHOT_INVALID,
+            "质量模型快照版本不受支持",
+        )
+    if snapshot.get("status") != QUALITY_VLM_READY:
+        raise QualityVlmConfigError(
+            str(snapshot.get("error_code") or error_codes.QUALITY_VLM_CONFIG_MISSING),
+            "质量模型在任务创建时不可用",
+        )
+    quality_vlm_response_invalid_retry_budget(snapshot)
+    try:
+        quality_vlm_capabilities_from_params(
+            {"quality_vlm": snapshot.get("capabilities")}
+        )
+    except QualityVlmConfigError as error:
+        raise QualityVlmConfigError(
+            error_codes.QUALITY_VLM_CONFIG_SNAPSHOT_INVALID,
+            f"ready 质量模型快照能力无效: {error}",
+        ) from error
+    model = snapshot.get("model")
+    if not isinstance(model, dict):
+        raise QualityVlmConfigError(
+            error_codes.QUALITY_VLM_CONFIG_SNAPSHOT_INVALID,
+            "ready 质量模型快照缺少 model",
+        )
+    config_id = model.get("config_id")
+    protocol = model.get("protocol")
+    model_name = model.get("model")
+    if not all(isinstance(value, str) and value for value in (config_id, protocol, model_name)):
+        raise QualityVlmConfigError(
+            error_codes.QUALITY_VLM_CONFIG_SNAPSHOT_INVALID,
+            "ready 质量模型快照身份字段无效",
+        )
+    entity = resolve_model_entity_by_id(db_session, tenant_id, config_id)
+    if entity is None:
+        raise QualityVlmConfigError(
+            error_codes.QUALITY_VLM_CONFIG_DELETED,
+            "冻结质量模型已删除或不属于当前租户",
+        )
+    if entity.protocol != protocol or entity.model_id != model_name:
+        raise QualityVlmConfigError(
+            error_codes.QUALITY_VLM_CONFIG_DRIFT,
+            "冻结质量模型身份已发生漂移",
+        )
+    return entity
+
+
+def _build_optional_model_config_snapshot(
+    db_session: Session,
+    tenant_id: str,
+    model_name: str,
+    *,
+    role: str,
+) -> dict[str, Any] | None:
+    """可选模型的非密钥快照；未配置/取不到时返回 None。
+
+    是否允许降级由调用方决定。阶段 A 旧 refiner 保持尽力而为语义；阶段 C
+    execute 会在本函数返回后执行 fail-closed preflight。
+    """
+    if not model_name.strip():
+        return None
+    try:
+        entity = AiModelService(db_session).get_entity_by_name(
+            tenant_id=tenant_id, name=model_name.strip()
+        )
+    except AiModelNotFoundError:
+        log_event(
+            "render.job.optional_model_snapshot_not_found",
+            render_job_tenant=tenant_id,
+            role=role,
+            model_name=model_name,
+        )
+        return None
+    return model_snapshot_from_entity(entity)
+
+
 def build_refiner_config_snapshot(
     db_session: Session,
     tenant_id: str,
     refiner_name: str,
 ) -> dict[str, Any] | None:
-    """精修模型的非密钥快照;未配置/取不到 → None(与 worker 同为尽力而为的降级)。
+    """旧 Refiner 的非密钥快照；保留既有降级语义。"""
 
-    精修是增强而非主链:配置名写错不应阻断建单,降级为单模型冻结,与
-    worker ``build_refiner`` 的容错语义保持一致。
-    """
-    if not refiner_name.strip():
-        return None
+    return _build_optional_model_config_snapshot(
+        db_session,
+        tenant_id,
+        refiner_name,
+        role="refiner",
+    )
+
+
+def _model_config_hash(snapshot: object) -> str:
+    if not isinstance(snapshot, dict):
+        raise RecoveryConfigError(
+            error_codes.SYSTEM_RECOVERY_POLICY_INVALID,
+            "恢复模型快照不是对象",
+        )
+    return canonical_recovery_sha256(snapshot)
+
+
+def _quality_policy_hash(snapshot: object) -> str:
+    if not isinstance(snapshot, dict):
+        raise RecoveryConfigError(
+            error_codes.SYSTEM_RECOVERY_POLICY_INVALID,
+            "质量模型快照不是对象",
+        )
+    return canonical_recovery_sha256(
+        {
+            "config_version": snapshot.get("config_version"),
+            "policy_version": snapshot.get("policy_version"),
+            "capabilities": snapshot.get("capabilities"),
+        }
+    )
+
+
+def _has_positive_price(value: object) -> bool:
+    if isinstance(value, bool) or value is None:
+        return False
+    if isinstance(value, (int, float)):
+        return float(value) > 0
+    if isinstance(value, str):
+        try:
+            return float(value) > 0
+        except ValueError:
+            return False
+    if isinstance(value, dict):
+        return any(_has_positive_price(item) for item in value.values())
+    return False
+
+
+def _contains_forbidden_edit_parameters(value: object) -> bool:
+    if isinstance(value, dict):
+        for key, child in value.items():
+            normalized = str(key).lower()
+            if "mask" in normalized or "seed" in normalized:
+                return True
+            if _contains_forbidden_edit_parameters(child):
+                return True
+    elif isinstance(value, list):
+        return any(_contains_forbidden_edit_parameters(item) for item in value)
+    return False
+
+
+def _validate_execute_recovery_preflight(
+    policy: RecoveryPolicyV1,
+    *,
+    primary_model: dict[str, Any],
+    repair_model: dict[str, Any] | None,
+    backup_model: dict[str, Any] | None,
+    refiner_model: dict[str, Any] | None,
+    quality_vlm: dict[str, Any],
+) -> None:
+    """在建单时验证 execute 的能力、证据和成本契约。"""
+
+    if refiner_model is not None:
+        raise RecoveryConfigError(
+            error_codes.SYSTEM_RECOVERY_POLICY_INVALID,
+            "execute 不允许旧 refiner 与局部 repair 共存",
+        )
+    if quality_vlm.get("status") != QUALITY_VLM_READY:
+        raise RecoveryConfigError(
+            str(quality_vlm.get("error_code") or error_codes.QUALITY_VLM_CONFIG_MISSING),
+            "execute 需要 ready 的 Q3 质量模型",
+        )
+    quality_model = quality_vlm.get("model")
+    if not isinstance(quality_model, dict):
+        raise RecoveryConfigError(
+            error_codes.QUALITY_VLM_CONFIG_SNAPSHOT_INVALID,
+            "execute 的质量模型快照缺少 model",
+        )
+    actual_quality_policy_hash = _quality_policy_hash(quality_vlm)
+    actual_quality_model_hash = _model_config_hash(quality_model)
+    if policy.quality_policy_hash != actual_quality_policy_hash:
+        raise RecoveryConfigError(
+            error_codes.SYSTEM_RECOVERY_POLICY_INVALID,
+            "质量 policy hash 与准入证据不一致",
+        )
+    if policy.quality_model_config_hash != actual_quality_model_hash:
+        raise RecoveryConfigError(
+            error_codes.SYSTEM_RECOVERY_POLICY_INVALID,
+            "质量模型 hash 与准入证据不一致",
+        )
+
+    if not _has_positive_price(primary_model.get("unit_price")):
+        raise RecoveryConfigError(
+            error_codes.SYSTEM_RECOVERY_POLICY_INVALID,
+            "execute 的主模型缺少正数价格快照",
+        )
+    primary_caps = get_capabilities(str(primary_model.get("protocol") or ""))
+    if primary_caps is None or not primary_caps.supports_multi_image:
+        raise RecoveryConfigError(
+            error_codes.CAPABILITY_MULTI_IMAGE_UNSUPPORTED,
+            "execute 的主模型必须支持多图控制输入",
+        )
+
+    if repair_model is None:
+        raise RecoveryConfigError(
+            error_codes.CAPABILITY_RECOVERY_ACTION_UNSUPPORTED,
+            "execute 缺少局部 repair 模型",
+        )
+    repair_caps = get_capabilities(str(repair_model.get("protocol") or ""))
+    if (
+        repair_caps is None
+        or not repair_caps.supports_edit
+        or not repair_caps.supports_bbox_edit
+    ):
+        raise RecoveryConfigError(
+            error_codes.CAPABILITY_RECOVERY_ACTION_UNSUPPORTED,
+            "局部 repair 模型必须支持 edit 与 bbox",
+        )
+    if _contains_forbidden_edit_parameters(repair_model.get("params")):
+        raise RecoveryConfigError(
+            error_codes.CAPABILITY_RECOVERY_ACTION_UNSUPPORTED,
+            "repair 模型参数不得包含 mask 或 seed",
+        )
+    if not _has_positive_price(repair_model.get("unit_price")):
+        raise RecoveryConfigError(
+            error_codes.SYSTEM_RECOVERY_POLICY_INVALID,
+            "execute 的 repair 模型缺少正数价格快照",
+        )
+    if backup_model is not None:
+        backup_caps = get_capabilities(str(backup_model.get("protocol") or ""))
+        if backup_caps is None or not backup_caps.supports_multi_image:
+            raise RecoveryConfigError(
+                error_codes.CAPABILITY_BACKUP_MODEL_UNAVAILABLE,
+                "备用模型必须支持多图控制输入",
+            )
+        if not _has_positive_price(backup_model.get("unit_price")):
+            raise RecoveryConfigError(
+                error_codes.CAPABILITY_BACKUP_MODEL_UNAVAILABLE,
+                "备用模型缺少正数价格快照",
+            )
+
+
+def build_recovery_policy_snapshot(
+    settings: Settings,
+    *,
+    primary_model: dict[str, Any],
+    repair_model: dict[str, Any] | None,
+    backup_model: dict[str, Any] | None,
+    refiner_model: dict[str, Any] | None,
+    quality_vlm: dict[str, Any],
+) -> dict[str, Any]:
+    """构建并在 execute 时验证阶段 C 的不可变恢复策略。"""
+
     try:
-        entity = AiModelService(db_session).get_entity_by_name(
-            tenant_id=tenant_id, name=refiner_name.strip()
+        policy = RecoveryPolicyV1(
+            mode=settings.render_recovery_mode,
+            policy_version=settings.render_recovery_policy_version,
+            max_generation_attempts=settings.render_recovery_max_generation_attempts,
+            max_repair_attempts=settings.render_recovery_max_repair_attempts,
+            max_total_cost_fen=settings.render_recovery_max_total_cost_fen,
+            deadline_seconds=settings.render_recovery_deadline_seconds,
+            quality_admission_decision=settings.render_recovery_quality_admission_decision,
+            quality_admission_record_hash=settings.render_recovery_quality_admission_record_hash,
+            quality_policy_hash=settings.render_recovery_quality_policy_hash,
+            quality_model_config_hash=settings.render_recovery_quality_model_config_hash,
+            primary_model_config_hash=_model_config_hash(primary_model),
+            repair_model_config_hash=(
+                _model_config_hash(repair_model) if repair_model is not None else ""
+            ),
+            backup_model_config_hash=(
+                _model_config_hash(backup_model) if backup_model is not None else None
+            ),
         )
-    except AiModelNotFoundError:
-        log_event(
-            "render.job.refiner_snapshot_not_found",
-            render_job_tenant=tenant_id,
-            refiner_name=refiner_name,
+    except (RecoveryContractError, ValueError) as error:
+        raise RecoveryConfigError(
+            error_codes.SYSTEM_RECOVERY_POLICY_INVALID,
+            f"恢复策略无效: {error}",
+        ) from error
+    if policy.mode == RECOVERY_MODE_EXECUTE:
+        _validate_execute_recovery_preflight(
+            policy,
+            primary_model=primary_model,
+            repair_model=repair_model,
+            backup_model=backup_model,
+            refiner_model=refiner_model,
+            quality_vlm=quality_vlm,
         )
-        return None
-    return model_snapshot_from_entity(entity)
+    return {**policy.canonical_document(), "policy_hash": policy.policy_hash}
 
 
 def build_renderer_config_snapshot(db_session: Session, tenant_id: str) -> dict[str, Any]:
@@ -141,6 +598,24 @@ def build_renderer_config_snapshot(db_session: Session, tenant_id: str) -> dict[
     default_model = AiModelService(db_session).get_default_entity(tenant_id=tenant_id)
     model_snapshot = model_snapshot_from_entity(default_model)
     params = filter_secret_like_params(default_model.parameters_json)
+    refiner_snapshot = build_refiner_config_snapshot(
+        db_session, tenant_id, effective.render_refiner_model_name
+    )
+    repair_snapshot = _build_optional_model_config_snapshot(
+        db_session,
+        tenant_id,
+        effective.render_repair_model_name,
+        role="repair",
+    )
+    backup_snapshot = _build_optional_model_config_snapshot(
+        db_session,
+        tenant_id,
+        effective.render_backup_model_name,
+        role="backup",
+    )
+    quality_vlm_snapshot = build_quality_vlm_config_snapshot(
+        db_session, tenant_id, effective.render_quality_model_name
+    )
     # 渲染模式随默认模型 parameters_json 配置(OPT1-11),取不到回退 reference——
     # 与 worker 装配时的回退口径一致。
     render_mode = str(params.get("render_mode", "reference"))
@@ -150,9 +625,18 @@ def build_renderer_config_snapshot(db_session: Session, tenant_id: str) -> dict[
         "furniture_control_style": effective.render_furniture_control_style,
         "render_mode": render_mode,
         "model": model_snapshot,
-        "refiner": build_refiner_config_snapshot(
-            db_session, tenant_id, effective.render_refiner_model_name
-        ),
+        "refiner": refiner_snapshot,
+        "repair_model": repair_snapshot,
+        "backup_model": backup_snapshot,
         "quality": build_quality_config_snapshot(effective),
+        "quality_vlm": quality_vlm_snapshot,
+        "recovery": build_recovery_policy_snapshot(
+            effective,
+            primary_model=model_snapshot,
+            repair_model=repair_snapshot,
+            backup_model=backup_snapshot,
+            refiner_model=refiner_snapshot,
+            quality_vlm=quality_vlm_snapshot,
+        ),
         "size_contract": build_size_contract(params.get("image_size")).to_dict(),
     }

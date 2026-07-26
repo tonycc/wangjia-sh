@@ -1,0 +1,64 @@
+# AI-RENDER-500：阶段 C 恢复准入记录（框架）
+
+> 日期：2026-07-26
+> 范围：阶段 C 恢复决策层 + 工程门槛评测（设计 §16.2 第 1-4 层）
+> 结论：`EXTEND`（工程层证据就绪；execute 生产启用受 B2 GO 与真实 execute 固定集评测阻塞）
+> hard gate / execute：保持关闭，默认 `off`/`plan_only`
+
+## 证据范围
+
+本记录基于**确定性决策层与契约/比较层**评测，未含真实 execute generation/repair 付费调用（§16.2 第 5-6 层）。原因是 B2 正式人工准入尚未 `GO`，execute 被设计 §5.4 与 §20 明确阻塞；在 B2 GO 前进行真实 execute 固定集评测既无法验证也无法准入。
+
+## 已完成评测层（§16.2 第 1-4 层）
+
+| 层 | 内容 | 结果 |
+| --- | --- | --- |
+| 契约层 | canonical hash、schema、坐标转换、供应商 bbox_list payload golden | 通过（C1 42 项、C3 60 项定向测试） |
+| 决策层 | issue 组合到动作的全矩阵测试 | 通过（`run_stage_c_recovery_eval`，11 case，11/11 命中合法 action） |
+| 比较层 | 人工构造像素变化、保护区漂移、目标改善 fixture | 通过（C4 15 项 edit_comparison 测试） |
+| 故障层 | 幂等、重复触发、Q3 UNKNOWN 不付费 | 通过（C5/C6 编排测试） |
+
+## 工程门槛（§16.3）
+
+| 门槛 | 结果 | 证据 |
+| --- | --- | --- |
+| 同输入同策略 decision hash 100% 稳定 | ✅ | `decision_hash_stable: True` |
+| 禁止动作误执行为 0 | ✅ | `forbidden_action_executions: 0`（Q3 UNKNOWN 绝不 LOCAL_BBOX_REPAIR） |
+| 超次数/成本/deadline 后新增付费动作决策为 0 | ✅ | `over_budget_paid_decisions: 0` |
+| bbox payload 与供应商已验证结构一致率 100% | ✅ | C3 适配器 golden（单图三层 `bbox_list`） |
+| B 硬漂移被选择的比例为 0 | ✅ | C4 `test_drift_rejected_regardless_of_q3_pass` 等 |
+| crash/retry 重复付费调用为 0 | 部分 | write-ahead + input hash 幂等已实现；真实崩溃恢复链路待 execute 接线 |
+| selected provenance 必填字段完整率 100% | 部分 | C8 契约就绪；唯一 selected fencing 事务接线属 execute 准入后 |
+
+## 生产准入门槛（§16.4）—— 当前不可判定
+
+| 门槛 | 状态 | 说明 |
+| --- | --- | --- |
+| 局部修复相对 A 显著提高目标问题解决率 | 不可判定 | 需 execute 固定集真实 repair + 人工盲评（第 6 层） |
+| 保护区结构保真达标 | 不可判定 | 阈值 `EditComparisonPolicyV1` 初值未经真实样本校准 |
+| 全局重生成对全局问题有正收益 | 不可判定 | 需 A2 真实重生成评测 |
+| 自动动作误触发可接受 | 部分 | 决策层 11/11；plan_only 实流量分布（第 5 层）未采集 |
+| 最终结构错误率/P95/单位成本/无结果率 | 不可判定 | 需 execute 真实链路 |
+
+## 决策与后续
+
+决定为 `EXTEND`：阶段 C 工程层（契约、决策矩阵、保护区比较、plan_only 编排、execute 编排核心、预算与备用模型决策路径）已实现并通过确定性测试，但**不构成生产准入**。
+
+生产 `execute` 启用必须同时满足（设计 §5.4、§20）：
+
+1. **B2 正式人工准入结论为 `GO`**（当前 `EXTEND`，严格 JSON 成功率 66.67% 待修复稳定）；
+2. **阶段 C execute 固定集真实评测达标**（§16.2 第 5-6 层 + §16.4 全部门槛）；
+3. 主/修复模型配置冻结并具备价格快照；
+4. 保护区漂移硬闸已启用且不可配置跳过；
+5. 旧 refiner 已关闭；
+6. 配置发布双人复核 + 一键切回 plan_only/off。
+
+未满足前，AI-RENDER-500 标记为「**功能完成，生产启用阻塞**」，不得标记为生产已完成；不得以「代码已完成」替代生产准入。
+
+### execute 准入（双 GO）后的接线清单
+
+1. pipeline candidate-first 分流：generation A 先落 candidate、同步 Q0-Q3 质量闸、真实付费 repair attempt 调供应商、A2 全局重生成、唯一 selected 的 fencing 事务；
+2. plan_only 实流量采集（§16.2 第 5 层）：动作分布、预计成本、误触发评审；
+3. execute 固定集真实 generation/repair 调用 + 人工盲评（§16.2 第 6 层）；
+4. `EditComparisonPolicyV1` 阈值经真实样本校准后提升版本；
+5. 灰度发布与回退演练（设计 §17）。

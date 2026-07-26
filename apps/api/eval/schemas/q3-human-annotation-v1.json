@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "q3-human-annotation-v1",
+  "title": "Q3HumanAnnotationV1",
+  "description": "脱敏 Q3 双评分员与仲裁标签。模型预测另存为 q3 评测输入，避免混淆人工事实和模型输出。",
+  "type": "object",
+  "required": ["schema_version", "eval_set", "records"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": "q3-human-annotation-v1"},
+    "eval_set": {"type": "string", "minLength": 1},
+    "records": {"type": "array", "items": {"$ref": "#/$defs/record"}}
+  },
+  "$defs": {
+    "output_ref": {
+      "type": "object",
+      "required": ["attempt_alias", "output_index"],
+      "additionalProperties": false,
+      "properties": {
+        "attempt_alias": {"type": "string", "minLength": 1},
+        "output_index": {"type": "integer", "minimum": 0}
+      }
+    },
+    "label": {
+      "type": "object",
+      "required": ["room_type_match", "visible_opening_recall", "unexpected_opening_count", "opening_position_match", "core_furniture_recall", "furniture_position_match", "camera_composition_match", "wireframe_or_placeholder_detected", "severe_structure_drift", "aesthetic_score", "decision"],
+      "additionalProperties": false,
+      "properties": {
+        "room_type_match": {"type": ["boolean", "null"]},
+        "visible_opening_recall": {"anyOf": [{"type": "number", "minimum": 0, "maximum": 1}, {"type": "null"}]},
+        "unexpected_opening_count": {"type": ["integer", "null"], "minimum": 0},
+        "opening_position_match": {"type": ["boolean", "null"]},
+        "core_furniture_recall": {"anyOf": [{"type": "number", "minimum": 0, "maximum": 1}, {"type": "null"}]},
+        "furniture_position_match": {"type": ["boolean", "null"]},
+        "camera_composition_match": {"type": ["boolean", "null"]},
+        "wireframe_or_placeholder_detected": {"type": ["boolean", "null"]},
+        "severe_structure_drift": {"type": ["boolean", "null"]},
+        "aesthetic_score": {"anyOf": [{"type": "number", "minimum": 0, "maximum": 1}, {"type": "null"}]},
+        "decision": {"enum": ["PASS", "FAIL", "UNKNOWN"]}
+      }
+    },
+    "rater": {
+      "type": "object",
+      "required": ["rater_alias", "label"],
+      "additionalProperties": false,
+      "properties": {
+        "rater_alias": {"type": "string", "minLength": 1},
+        "label": {"$ref": "#/$defs/label"}
+      }
+    },
+    "adjudication": {
+      "type": "object",
+      "required": ["status", "final"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {"enum": ["agree", "adjudicated"]},
+        "final": {"$ref": "#/$defs/label"},
+        "adjudicator_alias": {"type": "string", "minLength": 1},
+        "note": {"type": "string", "minLength": 1}
+      }
+    },
+    "record": {
+      "type": "object",
+      "required": ["case_id", "output_ref", "split", "strata", "raters", "adjudication"],
+      "additionalProperties": false,
+      "properties": {
+        "case_id": {"type": "string", "minLength": 1},
+        "output_ref": {"$ref": "#/$defs/output_ref"},
+        "split": {"enum": ["calibration", "holdout"]},
+        "strata": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1}},
+        "raters": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"$ref": "#/$defs/rater"}},
+        "adjudication": {"$ref": "#/$defs/adjudication"}
+      }
+    }
+  }
+}

@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
+import app.domains.rendering.pipeline as pipeline_module
 from app.core.storage import StorageObject
 from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db import models as db_models
@@ -325,6 +326,37 @@ def test_quality_rejection_before_store_records_no_asset(db_session: Session) ->
     assert attempt.status == "QUALITY_REJECTED"
     assert attempt.asset_id is None
     assert asset_count == 0
+
+
+def test_wireframe_leak_rejected_before_delivery(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """线框泄漏在非 execute 路径落库前被交付闸拒绝，不直达用户可见结果。
+
+    execute 路径由 candidate-first 的 Q2/Q3 候选闸承担拦截；off/plan_only 没有
+    该闸，必须恢复落库前硬拒绝以维持既有交付语义（P2 审核裁决）。被拒绝时
+    attempt 落 QUALITY_REJECTED、不产出 selected 资产、场景失败。
+    """
+    monkeypatch.setattr(
+        pipeline_module, "looks_like_wireframe_leak", lambda image_bytes: True
+    )
+    job_id, scene_id = _make_job_with_scene(db_session)
+
+    RenderPipeline(
+        db_session=db_session,
+        renderer=SuccessRenderer(),
+        storage=RecordingStorage(),
+        model_snapshot=MODEL_SNAPSHOT,
+    ).run(job_id)
+
+    attempt = db_session.scalar(select(db_models.RenderAttempt))
+    selected = db_session.scalar(
+        select(db_models.RenderAsset).where(db_models.RenderAsset.status == "selected")
+    )
+    scene = db_session.get(db_models.RenderScene, scene_id)
+    assert attempt is not None and attempt.status == "QUALITY_REJECTED"
+    assert selected is None
+    assert scene is not None and scene.status == RenderSceneStatus.FAILED.value
 
 
 def test_reclaim_interrupts_running_attempt(db_session: Session) -> None:

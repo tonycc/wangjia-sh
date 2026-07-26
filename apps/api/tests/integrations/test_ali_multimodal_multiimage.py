@@ -5,6 +5,8 @@ import socket
 import httpx
 import pytest
 
+from app.domains.rendering.recovery_contracts import RepairRegionV1
+from app.domains.rendering.repair import build_typed_repair_request
 from app.integrations.ai_render.ali_multimodal import AliMultimodalRenderAdapter
 from app.integrations.ai_render.base import AiRenderControlMap, AiRenderRequest
 
@@ -134,7 +136,26 @@ def test_control_maps_take_precedence_over_single_control_image() -> None:
     ]
 
 
-def test_bbox_list_passthrough_to_parameters() -> None:
+def _typed_repair() -> object:
+    region = RepairRegionV1(
+        target_object_id="slot-sofa-1",
+        source="instance_expected",
+        source_asset_content_hash="a" * 64,
+        normalized_bbox=(100 / 2048, 120 / 2048, 460 / 2048, 380 / 2048),
+        pixel_bbox=(100, 120, 460, 380),
+        source_width=2048,
+        source_height=2048,
+        padding_policy_version="repair-padding-v1",
+    )
+    return build_typed_repair_request(
+        source_asset_content_hash="a" * 64,
+        region=region,
+        object_name="三人沙发",
+        model_config_hash="b" * 64,
+    )
+
+
+def test_typed_repair_emits_single_image_three_layer_bbox_list() -> None:
     captured: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -149,9 +170,14 @@ def test_bbox_list_passthrough_to_parameters() -> None:
             control_maps=[
                 _control_map("whitebox", "https://ctrl.example/whitebox.png", "whitebox"),
             ],
-            extra_edit_parameters={"bbox_list": [[], [100, 120, 460, 380]]},
+            repair=_typed_repair(),
         )
     )
 
     parameters = json.loads(captured[0].content)["parameters"]
-    assert parameters["bbox_list"] == [[], [100, 120, 460, 380]]
+    # 业务层只交付类型化 repair 请求；适配器边界转为已验证的单图三层 bbox_list，
+    # 且不发送 mask/seed/实例图。
+    assert parameters["bbox_list"] == [[[100, 120, 460, 380]]]
+    assert "mask" not in parameters
+    assert "seed" not in parameters
+    assert "instance_map" not in parameters

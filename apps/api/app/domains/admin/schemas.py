@@ -37,6 +37,19 @@ class AdminRenderingConfig(BaseModel):
     render_job_expiry_check_interval_seconds: int
     render_control_map_style: str
     render_refiner_model_name: str
+    render_quality_model_name: str
+    render_recovery_mode: Literal["off", "plan_only", "execute"]
+    render_recovery_policy_version: str
+    render_recovery_max_generation_attempts: int
+    render_recovery_max_repair_attempts: int
+    render_recovery_max_total_cost_fen: int
+    render_recovery_deadline_seconds: int
+    render_recovery_quality_admission_decision: Literal["UNSET", "GO", "EXTEND", "NO_GO"]
+    render_recovery_quality_admission_record_hash: str
+    render_recovery_quality_policy_hash: str
+    render_recovery_quality_model_config_hash: str
+    render_repair_model_name: str
+    render_backup_model_name: str
     render_furniture_control_style: str
     customized_fields: list[str]
 
@@ -47,6 +60,22 @@ class UpdateAdminRenderingConfigRequest(BaseModel):
     render_control_map_style: Literal["lineart", "semantic", "solid"] | None = None
     # 精修模型名(OPT4-5):空字符串=关闭双模型串联,回单模型
     render_refiner_model_name: str | None = None
+    # Q3 独立质量模型名；空字符串=关闭后续 VLM shadow，不影响主渲染。
+    render_quality_model_name: str | None = None
+    render_recovery_mode: Literal["off", "plan_only", "execute"] | None = None
+    render_recovery_policy_version: str | None = None
+    render_recovery_max_generation_attempts: int | None = None
+    render_recovery_max_repair_attempts: int | None = None
+    render_recovery_max_total_cost_fen: int | None = None
+    render_recovery_deadline_seconds: int | None = None
+    render_recovery_quality_admission_decision: (
+        Literal["UNSET", "GO", "EXTEND", "NO_GO"] | None
+    ) = None
+    render_recovery_quality_admission_record_hash: str | None = None
+    render_recovery_quality_policy_hash: str | None = None
+    render_recovery_quality_model_config_hash: str | None = None
+    render_repair_model_name: str | None = None
+    render_backup_model_name: str | None = None
     # 家具体块进控制图(LI-4):none=关闭|wireframe(产线配方)等,仅 solid 生效
     render_furniture_control_style: (
         Literal["none", "footprint", "wireframe", "filled"] | None

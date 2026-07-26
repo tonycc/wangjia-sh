@@ -1505,6 +1505,38 @@ export interface components {
             render_control_map_style: string;
             /** Render Refiner Model Name */
             render_refiner_model_name: string;
+            /** Render Quality Model Name */
+            render_quality_model_name: string;
+            /**
+             * Render Recovery Mode
+             * @enum {string}
+             */
+            render_recovery_mode: "off" | "plan_only" | "execute";
+            /** Render Recovery Policy Version */
+            render_recovery_policy_version: string;
+            /** Render Recovery Max Generation Attempts */
+            render_recovery_max_generation_attempts: number;
+            /** Render Recovery Max Repair Attempts */
+            render_recovery_max_repair_attempts: number;
+            /** Render Recovery Max Total Cost Fen */
+            render_recovery_max_total_cost_fen: number;
+            /** Render Recovery Deadline Seconds */
+            render_recovery_deadline_seconds: number;
+            /**
+             * Render Recovery Quality Admission Decision
+             * @enum {string}
+             */
+            render_recovery_quality_admission_decision: "UNSET" | "GO" | "EXTEND" | "NO_GO";
+            /** Render Recovery Quality Admission Record Hash */
+            render_recovery_quality_admission_record_hash: string;
+            /** Render Recovery Quality Policy Hash */
+            render_recovery_quality_policy_hash: string;
+            /** Render Recovery Quality Model Config Hash */
+            render_recovery_quality_model_config_hash: string;
+            /** Render Repair Model Name */
+            render_repair_model_name: string;
+            /** Render Backup Model Name */
+            render_backup_model_name: string;
             /** Render Furniture Control Style */
             render_furniture_control_style: string;
             /** Customized Fields */
@@ -3290,6 +3322,32 @@ export interface components {
             render_control_map_style?: ("lineart" | "semantic" | "solid") | null;
             /** Render Refiner Model Name */
             render_refiner_model_name?: string | null;
+            /** Render Quality Model Name */
+            render_quality_model_name?: string | null;
+            /** Render Recovery Mode */
+            render_recovery_mode?: ("off" | "plan_only" | "execute") | null;
+            /** Render Recovery Policy Version */
+            render_recovery_policy_version?: string | null;
+            /** Render Recovery Max Generation Attempts */
+            render_recovery_max_generation_attempts?: number | null;
+            /** Render Recovery Max Repair Attempts */
+            render_recovery_max_repair_attempts?: number | null;
+            /** Render Recovery Max Total Cost Fen */
+            render_recovery_max_total_cost_fen?: number | null;
+            /** Render Recovery Deadline Seconds */
+            render_recovery_deadline_seconds?: number | null;
+            /** Render Recovery Quality Admission Decision */
+            render_recovery_quality_admission_decision?: ("UNSET" | "GO" | "EXTEND" | "NO_GO") | null;
+            /** Render Recovery Quality Admission Record Hash */
+            render_recovery_quality_admission_record_hash?: string | null;
+            /** Render Recovery Quality Policy Hash */
+            render_recovery_quality_policy_hash?: string | null;
+            /** Render Recovery Quality Model Config Hash */
+            render_recovery_quality_model_config_hash?: string | null;
+            /** Render Repair Model Name */
+            render_repair_model_name?: string | null;
+            /** Render Backup Model Name */
+            render_backup_model_name?: string | null;
             /** Render Furniture Control Style */
             render_furniture_control_style?: ("none" | "footprint" | "wireframe" | "filled") | null;
         };

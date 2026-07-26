@@ -3,6 +3,8 @@ from typing import Protocol
 
 from pydantic import BaseModel, Field
 
+from app.domains.rendering.repair import TypedRepairRequestV1
+
 
 class AiRenderControlMap(BaseModel):
     name: str
@@ -33,8 +35,7 @@ class AiRenderRequest(BaseModel):
     control_image_mime: str = "image/png"
     control_maps: list[AiRenderControlMap] = Field(default_factory=list)
     layout_constraints: list[str] = Field(default_factory=list)
-    # 编辑类自由参数透传通道(spike):bbox_list / seed 等按供应商原样下发,不做 schema 校验。
-    extra_edit_parameters: dict = Field(default_factory=dict)
+    repair: TypedRepairRequestV1 | None = None
     # 异步供应商提交成功后立即回传任务 ID。该回调只用于进程内 write-ahead
     # 持久化，不属于供应商请求载荷，也不参与 Pydantic 序列化。
     on_provider_request_id: Callable[[str], None] | None = Field(

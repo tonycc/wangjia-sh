@@ -1,0 +1,69 @@
+{
+  "schema_version": "q3-human-annotation-v1",
+  "eval_set": "q3-example-only",
+  "records": [
+    {
+      "case_id": "example-fam00-living-corner-p",
+      "output_ref": {"attempt_alias": "q3-example-run", "output_index": 0},
+      "split": "calibration",
+      "strata": {
+        "space_type": "living_room",
+        "layout_shape": "rectangle",
+        "camera": "corner",
+        "occlusion": "partial",
+        "style": "modern_minimal",
+        "aspect": "portrait"
+      },
+      "raters": [
+        {
+          "rater_alias": "example-rater-a",
+          "label": {
+            "room_type_match": true,
+            "visible_opening_recall": 1.0,
+            "unexpected_opening_count": 0,
+            "opening_position_match": true,
+            "core_furniture_recall": 1.0,
+            "furniture_position_match": true,
+            "camera_composition_match": true,
+            "wireframe_or_placeholder_detected": false,
+            "severe_structure_drift": false,
+            "aesthetic_score": 0.8,
+            "decision": "PASS"
+          }
+        },
+        {
+          "rater_alias": "example-rater-b",
+          "label": {
+            "room_type_match": true,
+            "visible_opening_recall": 1.0,
+            "unexpected_opening_count": 0,
+            "opening_position_match": true,
+            "core_furniture_recall": 1.0,
+            "furniture_position_match": true,
+            "camera_composition_match": true,
+            "wireframe_or_placeholder_detected": false,
+            "severe_structure_drift": false,
+            "aesthetic_score": 0.8,
+            "decision": "PASS"
+          }
+        }
+      ],
+      "adjudication": {
+        "status": "agree",
+        "final": {
+          "room_type_match": true,
+          "visible_opening_recall": 1.0,
+          "unexpected_opening_count": 0,
+          "opening_position_match": true,
+          "core_furniture_recall": 1.0,
+          "furniture_position_match": true,
+          "camera_composition_match": true,
+          "wireframe_or_placeholder_detected": false,
+          "severe_structure_drift": false,
+          "aesthetic_score": 0.8,
+          "decision": "PASS"
+        }
+      }
+    }
+  ]
+}

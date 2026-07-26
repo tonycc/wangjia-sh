@@ -210,6 +210,7 @@ class TestInstanceStats:
         result = _render()
         front = _record(result, "room-living:storage:0")
         assert front.visible_pixels > 0
+        assert front.ideal_visible_pixels >= front.visible_pixels
 
     def test_bbox_within_canvas_and_non_empty_when_visible(self) -> None:
         result = _render()
@@ -283,6 +284,7 @@ class TestOcclusionRatio:
         assert 0.0 <= front.occlusion_ratio <= 1.0
         assert 0.0 <= back.occlusion_ratio <= 1.0
         assert back.occlusion_ratio > front.occlusion_ratio
+        assert back.ideal_visible_pixels >= back.visible_pixels
 
     def test_front_instance_occlusion_is_zero(self) -> None:
         result = _render()

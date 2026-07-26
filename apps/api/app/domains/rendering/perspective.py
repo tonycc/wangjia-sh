@@ -405,6 +405,7 @@ class VisibleOpening:
     norm_x: float  # 归一化画幅位置 [0,1]
     norm_y: float
     orientation: str  # left | front | right(相机 forward 相对,屏幕水平三分)
+    bbox: tuple[float, float, float, float] | None = None  # 归一化 x1,y1,x2,y2；B2 Q3 用
 
 
 def _orientation_from_x(norm_x: float) -> str:
@@ -461,6 +462,12 @@ def visible_openings(
                 norm_x=round(mid_x / width, 4),
                 norm_y=round(mid_y / height, 4),
                 orientation=_orientation_from_x(mid_x / width),
+                bbox=(
+                    round(max(0.0, min(xs)) / width, 6),
+                    round(max(0.0, min(ys)) / height, 6),
+                    round(min(float(width), max(xs)) / width, 6),
+                    round(min(float(height), max(ys)) / height, 6),
+                ),
             )
         )
     return result

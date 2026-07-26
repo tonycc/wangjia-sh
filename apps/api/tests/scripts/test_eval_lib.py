@@ -144,6 +144,24 @@ def test_summarize_attempts_engineering_metrics() -> None:
     assert summary["mean_cost"] == pytest.approx(0.04)
 
 
+def test_summarize_attempts_supports_token_pricing_for_quality_vlm() -> None:
+    summary = summarize_attempts(
+        [
+            {
+                "status": "SUCCEEDED",
+                "duration_ms": 100,
+                "unit_price_snapshot_json": {
+                    "per_input_token": 0.0000012,
+                    "per_output_token": 0.0000072,
+                },
+                "usage_json": {"input_tokens": 1_000, "output_tokens": 100},
+            }
+        ]
+    )
+
+    assert summary["mean_cost"] == pytest.approx(0.00192)
+
+
 def test_local_dir_storage_relative_path_yields_file_uri(tmp_path, monkeypatch) -> None:
     # 相对 --out(用户实跑形态):as_uri 需绝对路径,put_bytes 须 resolve
     monkeypatch.chdir(tmp_path)

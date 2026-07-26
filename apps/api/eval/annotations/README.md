@@ -63,3 +63,90 @@ uv run python scripts/build_annotation_sheet.py --adjudicate \
 
 标注的图片本体:评测 run 的生成图一律在对象存储评测目录或 git-ignore 的
 `runs/`(§6.4),标注表/JSONL 只用 `attempt_alias + output_index` 引用。
+# Q3 人工标注与校准
+
+## 本轮无人工 Shadow Pilot
+
+本轮按确认范围使用 [`q3-pilot-30-v1`](../manifests/q3-pilot-30-v1.json) 的 10 个 case
+× 3 次独立生成，共 30 个输出；不执行人工双评分、仲裁、Prompt 校准或正式 holdout。
+运行负责人在 git-ignore 的 `runs/q3/pilot/bindings.json` 写入 30 条内部绑定：
+
+```json
+{
+  "bindings": [
+    {
+      "case_id": "gen-fam00-living-midwall-s",
+      "output_index": 0,
+      "render_asset_id": "仅此临时文件使用的内部 ID",
+      "attempt_alias": "q3-pilot-run-01"
+    }
+  ]
+}
+```
+
+导出器读取绑定并生成不含内部主键的严格 Q3 报告与 `quality_vlm` attempt JSONL：
+
+```sh
+uv run python scripts/export_q3_shadow_pilot.py \
+  --bindings runs/q3/pilot/bindings.json \
+  --predictions-out runs/q3/pilot/predictions.jsonl \
+  --attempts-out runs/q3/pilot/attempts.jsonl
+```
+
+然后执行：
+
+```sh
+cd apps/api
+uv run python scripts/score_q3_shadow_pilot.py \
+  --manifest eval/manifests/q3-pilot-30-v1.json \
+  --predictions runs/q3/pilot/predictions.jsonl \
+  --attempts runs/q3/pilot/attempts.jsonl \
+  --out runs/q3/pilot/summary.json
+```
+
+输出只包含决策、置信度、issue、严格 JSON 有效率、调用成功率、P50/P95 和成本，结论
+固定为 `EXTEND`。它不输出人工真值 precision/recall/F1、误杀或漏检，不能作为 `GO`、
+hard gate 或用户可见裁决依据。
+
+## 后续正式人工校准
+
+Q3 使用独立的 `q3-human-annotation-v1`，不修改 B1 的技术质量标签。双评分员先填
+`_a`/`_b` 列，存在分歧或缺格时由仲裁员填写完整 `_final` 列；未完成的标签保留
+`UNKNOWN`，不允许静默当作 `PASS`。
+
+```sh
+cd apps/api
+uv run python scripts/build_q3_annotation_sheet.py \
+  --attempt-alias q3-calibration-run --out runs/q3/annotation-sheet.csv
+
+uv run python scripts/build_q3_annotation_sheet.py --adjudicate \
+  --sheet runs/q3/annotation-sheet.csv --rater-a rater-a --rater-b rater-b \
+  --adjudicator lead-01 --annotations-out eval/annotations/q3.annotations.jsonl \
+  --disagreements-out runs/q3/disagreements.csv
+```
+
+模型预测 JSONL 每行仅包含 `case_id`、`output_ref` 和通过严格 schema 的 `report`。
+人类终值和模型预测由 `score_q3_semantic.py` 在本地按输出身份配对；缺失、重复或跨
+split 的记录会失败，避免暗中改变样本分母。calibration 可以迭代配置；holdout 必须在
+Prompt、模型、schema、policy 和 threshold 指纹均冻结后运行一次。
+
+同一次评分还必须提供脱敏 `quality_vlm` attempt JSONL。每行包含 `case_id`、`output_ref`、
+`split`、固定值 `attempt_type=quality_vlm`、`status`、`duration_ms`、`usage_json`、
+`unit_price_snapshot_json` 和严格 JSON 解析结果 `json_valid`。scorer 会要求 attempt 与
+仲裁标签一一对应，并输出 JSON 有效率、调用成功率、P50/P95 与成本；不得用生成 attempt
+或质量任务重复投递充数。
+
+```sh
+uv run python scripts/score_q3_semantic.py \
+  --annotations eval/annotations/q3.annotations.jsonl \
+  --predictions runs/q3/predictions.jsonl --attempts runs/q3/attempts.jsonl \
+  --config runs/q3/frozen-config.json \
+  --split holdout --out runs/q3/holdout-summary.json
+```
+
+[`q3-human-annotation-v1.example.json`](q3-human-annotation-v1.example.json) 是纯合成字段示例，
+只用于验证格式，不得作为标注或准入证据。这里不提交真实图片、生产主键、供应商凭证、
+人工标签或准入结论。`runs/` 下的真实输入、输出和统计报告保持 git-ignore；没有真实
+双标注与供应商运行时，B2.6 不能产出 `GO | EXTEND | NO_GO` 决策。
+
+正式人工协作、冻结与 holdout 执行顺序见 [Q3 Calibration 与 Holdout 执行手册](q3-calibration-runbook.md)。

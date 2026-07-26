@@ -8,9 +8,9 @@ shadow**:阈值 INITIAL 未校准(``Q2_THRESHOLDS_V1``),只写报告,绝不
 对缺字节/坏字节都以「无像素基准,规则留空」返回,见下)。
 
 与旧 hard check 的边界(§6.2,逐条冻结):
-- 线框泄漏**归属 Q2**;但 pipeline 层 ``quality.looks_like_wireframe_leak``
-  既有 hard check 一行不动、不放宽,由 tests/domains/test_wireframe_leak.py
-  继续钉死;本模块只在证据区记录旧启发式对同一字节的判定
+- 线框泄漏**归属 Q2**;pipeline 不在资产落库前硬拒绝，确保 shadow 质量链
+  能读取真实产物并留下报告。``looks_like_wireframe_leak`` 的检测语义仍由
+  tests/domains/test_wireframe_leak.py 钉住;本模块只在证据区记录旧启发式对同一字节的判定
   (``legacy_heuristic_triggered``,不做像素重解码之外的任何行为干预),
   供 B1.8 与线上 hard gate 命中日志对比,后续经评测决定是否替换旧启发式;
 - 严格解码失败的整图截断/坏字节**属 Q1**(quality_technical_decode_failed),

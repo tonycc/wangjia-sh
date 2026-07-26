@@ -1,0 +1,16 @@
+{
+  "payload": {
+    "z": [
+      "later",
+      {
+        "float": 1.2345678
+      }
+    ],
+    "a": {
+      "beta": 0.0,
+      "alpha": "value"
+    }
+  },
+  "canonical_json": "{\"a\":{\"alpha\":\"value\",\"beta\":0.0},\"z\":[\"later\",{\"float\":1.234568}]}",
+  "sha256": "dd350d04298530bd58f2e2ece55c1101928afb747d88f9f22181ab996b209c7c"
+}
