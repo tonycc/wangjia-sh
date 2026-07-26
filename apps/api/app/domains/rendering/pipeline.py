@@ -745,6 +745,7 @@ class RenderPipeline:
                 "renderer_config_hash": renderer_config_snapshot_hash(
                     job.renderer_config_snapshot_json
                 ),
+                "generation_attempt_id": attempt.id,
                 "control_maps_sent": sent_map_entries,
             }
 
@@ -813,18 +814,17 @@ class RenderPipeline:
                 self._notify_scene_progress()
                 continue
 
-            asset_id = self._finalize_scene_succeeded(
-                scene, token, image_url, final,
+            self._finalize_scene_succeeded(
+                scene,
+                token,
+                image_url,
+                final,
                 asset_quality_context=asset_quality_context,
+                generation_attempt=attempt,
+                generation_result=result,
+                generation_base_asset_id=base_asset_id,
+                refine_attempt=refine_attempt,
             )
-            if refine_attempt is not None:
-                # 两跳:generation 记 A 底图(candidate),refine 记 B 成品(selected)
-                self._finalize_attempt(attempt, "SUCCEEDED", result=result, asset_id=base_asset_id)
-                self._finalize_attempt(
-                    refine_attempt, "SUCCEEDED", result=final, asset_id=asset_id
-                )
-            else:
-                self._finalize_attempt(attempt, "SUCCEEDED", result=final, asset_id=asset_id)
             self._notify_scene_progress()
 
         # 场景渲染期间用外键新建 asset,预加载(_get_job selectinload)的 assets 集合不会自动
@@ -1090,12 +1090,23 @@ class RenderPipeline:
         result: AiRenderResult,
         *,
         asset_quality_context: dict | None = None,
+        generation_attempt: db_models.RenderAttempt,
+        generation_result: AiRenderResult,
+        generation_base_asset_id: str | None,
+        refine_attempt: db_models.RenderAttempt | None,
     ) -> str | None:
-        """落终态 + selected 候选资产,返回 asset_id。被 fencing 拦下则返回 None。"""
+        """原子落场景终态、资产、attempt 关联与质量 outbox。"""
         if not self._release_scene(scene, token, RenderSceneStatus.SUCCEEDED, None):
             return None
         return self._commit_succeeded_asset(
-            scene, image_url, result, asset_quality_context=asset_quality_context
+            scene,
+            image_url,
+            result,
+            asset_quality_context=asset_quality_context,
+            generation_attempt=generation_attempt,
+            generation_result=generation_result,
+            generation_base_asset_id=generation_base_asset_id,
+            refine_attempt=refine_attempt,
         )
 
     def _commit_succeeded_asset(
@@ -1105,8 +1116,12 @@ class RenderPipeline:
         result: AiRenderResult,
         *,
         asset_quality_context: dict | None,
+        generation_attempt: db_models.RenderAttempt,
+        generation_result: AiRenderResult,
+        generation_base_asset_id: str | None,
+        refine_attempt: db_models.RenderAttempt | None,
     ) -> str:
-        """selected 资产落库 + 质量 outbox 事件(同一事务),返回 asset_id。
+        """selected 资产、attempt 关联和质量 outbox 同一事务落库，返回 asset_id。
 
         B1.6(设计 §4 顺序 1-2,纯增量):落库同事务补齐 Q0/Q1 对账留痕
         (content_hash/object_path/mime_type/render_input_hash/
@@ -1146,6 +1161,7 @@ class RenderPipeline:
                 render_input_hash=quality.get("render_input_hash"),
                 renderer_config_hash=quality.get("renderer_config_hash"),
                 provenance_manifest_json={
+                    "generation_attempt_id": quality.get("generation_attempt_id"),
                     "control_maps_sent": quality.get("control_maps_sent") or [],
                 },
             )
@@ -1161,6 +1177,25 @@ class RenderPipeline:
                 "同 (variant, 输入, 配置) 的渲染资产已存在(260721 唯一约束);"
                 "同输入重渲染与既有幂等身份约束冲突,须以新 variant 或输入演进"
             ) from error
+        # 质量事件与它依赖的 attempt 证据必须同一 commit 可见。精修链里
+        # generation 关联 A candidate，refine 关联 selected B；selected B 的
+        # provenance 显式锚定 generation attempt，worker 不再猜测“最新终态”。
+        generation_asset_id = (
+            generation_base_asset_id if refine_attempt is not None else asset_id
+        )
+        self._finalize_attempt_in_transaction(
+            generation_attempt,
+            "SUCCEEDED",
+            result=generation_result,
+            asset_id=generation_asset_id,
+        )
+        if refine_attempt is not None:
+            self._finalize_attempt_in_transaction(
+                refine_attempt,
+                "SUCCEEDED",
+                result=result,
+                asset_id=asset_id,
+            )
         quality_event = OutboxService(self.db_session).write_event(
             tenant_id=scene.render_job.tenant_id,
             event_type=QUALITY_REQUESTED_EVENT_TYPE,
@@ -1456,6 +1491,27 @@ class RenderPipeline:
         """
         if attempt is None:
             return
+        self._finalize_attempt_in_transaction(
+            attempt,
+            status,
+            result=result,
+            error_code=error_code,
+            asset_id=asset_id,
+            usage_json=usage_json,
+        )
+        self.db_session.commit()
+
+    def _finalize_attempt_in_transaction(
+        self,
+        attempt: db_models.RenderAttempt,
+        status: str,
+        *,
+        result: AiRenderResult | None = None,
+        error_code: str | None = None,
+        asset_id: str | None = None,
+        usage_json: dict | None = None,
+    ) -> None:
+        """写 attempt 终态但不提交，供 selected 资产/outbox 原子收尾复用。"""
         now = datetime.now(UTC)
         duration_ms = None
         if attempt.started_at is not None:
@@ -1483,7 +1539,6 @@ class RenderPipeline:
             )
             .values(**values)
         )
-        self.db_session.commit()
 
     def _record_provider_request_id(
         self,

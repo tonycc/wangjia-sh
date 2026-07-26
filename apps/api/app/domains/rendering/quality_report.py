@@ -348,7 +348,10 @@ def _issue_sort_key(
     不改变任何既有报告的 canonical 文档与 hash,作为 v1 规则 3 的补全随
     ``quality-report-v1`` 冻结,不升 schema 版本。
     """
-    bbox_key = tuple(issue.bbox) if issue.bbox else ()
+    # 排序必须使用已进入 canonical 文档的量化 bbox。若先用原始 float，
+    # 两个在六位精度下等价的报告会因微小计算噪声得到不同 issue 顺序/hash。
+    canonical_bbox = entry["bbox"]
+    bbox_key = tuple(canonical_bbox) if canonical_bbox is not None else ()
     return (issue.code, issue.object_id or "", bbox_key, _canonical_json_text(entry))
 
 

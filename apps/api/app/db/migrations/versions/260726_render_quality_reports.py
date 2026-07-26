@@ -10,8 +10,8 @@ AI-RENDER-300 Task B1.2(设计 §5.1):不可变质量报告表。
 - 幂等唯一键 (render_asset_id, report_type, schema_version, policy_version,
   input_hash);report_hash(canonical 文档 SHA-256)只标识质量事实内容,不参与
   行身份,另建普通索引供离线对账;
-- 删除语义硬要求:scene/asset/attempt 外键全部 ON DELETE RESTRICT,被报告引用
-  的父记录不能硬删除;tenant_id 无独立表(house 惯例),隔离为应用层约束;
+- 删除语义硬要求:tenant/scene/asset/attempt 外键全部 ON DELETE RESTRICT,被报告
+  引用的父记录不能硬删除;
 - source_attempt_id 为 B2 quality_vlm attempt 预留,B1 恒空(service 层强制)。
 """
 
@@ -30,7 +30,12 @@ def upgrade() -> None:
     op.create_table(
         "render_quality_reports",
         sa.Column("id", sa.String(36), primary_key=True),
-        sa.Column("tenant_id", sa.String(64), nullable=False),
+        sa.Column(
+            "tenant_id",
+            sa.String(36),
+            sa.ForeignKey("tenants.id", ondelete="RESTRICT"),
+            nullable=False,
+        ),
         sa.Column(
             "render_scene_id",
             sa.String(36),

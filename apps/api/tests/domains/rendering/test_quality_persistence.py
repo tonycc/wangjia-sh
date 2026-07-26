@@ -29,6 +29,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db import models as db_models
 from app.db.base import Base
+from app.domains.identity.models import Tenant
 from app.domains.rendering.quality_report import (
     DECISION_FAIL,
     DECISION_PASS,
@@ -123,6 +124,11 @@ def db_session() -> Session:
 
 def _seed_scene_asset(db_session: Session, *, asset_id: str = "asset-q-1") -> tuple[str, str]:
     """最小父链:user → job → scene → asset(quality report 的外键目标)。"""
+    tenant = Tenant(
+        id=DEFAULT_TENANT_ID,
+        code=DEFAULT_TENANT_ID,
+        name="Quality persistence test tenant",
+    )
     user = db_models.User(id="user-q", openid="openid-q")
     style = db_models.StyleTemplate(
         id="style-q",
@@ -161,7 +167,7 @@ def _seed_scene_asset(db_session: Session, *, asset_id: str = "asset-q-1") -> tu
             ],
         },
     )
-    db_session.add_all([user, style, job, scene, asset])
+    db_session.add_all([tenant, user, style, job, scene, asset])
     db_session.commit()
     return scene.id, asset.id
 
@@ -257,12 +263,12 @@ def test_render_quality_reports_foreign_keys_restrict() -> None:
                 f"{element.column.table.name}.{element.column.name}:{element.ondelete}"
             )
 
-    # 设计 §5.1:scene/asset/attempt 外键 ON DELETE RESTRICT(有报告引用的父记录
-    # 不能硬删除);tenant 无独立表,隔离为应用层约束(house 惯例,同其他模型)。
+    # 设计 §5.1:tenant/scene/asset/attempt 外键 ON DELETE RESTRICT(有报告引用的
+    # 父记录不能硬删除)。
+    assert fk_by_column["tenant_id"] == "tenants.id:RESTRICT"
     assert fk_by_column["render_scene_id"] == "render_scenes.id:RESTRICT"
     assert fk_by_column["render_asset_id"] == "render_assets.id:RESTRICT"
     assert fk_by_column["source_attempt_id"] == "render_attempts.id:RESTRICT"
-    assert "tenant_id" not in fk_by_column
 
 
 def test_no_delete_cascade_on_relationships() -> None:
@@ -466,6 +472,11 @@ def test_save_report_tenants_do_not_share_rows(db_session: Session) -> None:
     first = _save_default(service, scene_id, asset_id)
     db_session.commit()
 
+    other_tenant = Tenant(
+        id=OTHER_TENANT_ID,
+        code=OTHER_TENANT_ID,
+        name="Other quality persistence test tenant",
+    )
     other_job = db_models.RenderJob(
         id="job-q-other",
         tenant_id=OTHER_TENANT_ID,
@@ -483,7 +494,7 @@ def test_save_report_tenants_do_not_share_rows(db_session: Session) -> None:
         height=8,
         status="selected",
     )
-    db_session.add_all([other_job, other_scene, other_asset])
+    db_session.add_all([other_tenant, other_job, other_scene, other_asset])
     db_session.commit()
 
     second = service.save_report(
@@ -819,6 +830,21 @@ def test_deleting_referenced_scene_is_rejected(db_session: Session) -> None:
     db_session.commit()
 
     db_session.delete(db_session.get(db_models.RenderScene, scene_id))
+    with pytest.raises(IntegrityError):
+        db_session.commit()
+    db_session.rollback()
+
+    assert db_session.scalar(select(func.count()).select_from(db_models.RenderQualityReport)) == 1
+
+
+def test_deleting_referenced_tenant_is_rejected(db_session: Session) -> None:
+    """审计报告的租户归属同样不可被硬删除，避免跨租户孤儿证据。"""
+    scene_id, asset_id = _seed_scene_asset(db_session)
+    service = QualityReportService(db_session)
+    _save_default(service, scene_id, asset_id)
+    db_session.commit()
+
+    db_session.delete(db_session.get(Tenant, DEFAULT_TENANT_ID))
     with pytest.raises(IntegrityError):
         db_session.commit()
     db_session.rollback()

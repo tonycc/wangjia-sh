@@ -119,9 +119,11 @@ harness:`uv run python scripts/score_quality_rules.py --mode negatives --out run
 
 ## 6. 端到端机械验证:FakeRenderer 合成 run(标签来源:程序化)
 
-链路:`run_eval.py --tier full --renderer fake`(8 case = 6 calibration + 2 holdout,
-3 repeats,66 attempts 全 SUCCEEDED)→ 程序化标签 → `score_quality_rules.py
---mode labeled`。产物:`runs/b1-full-fake-score/summary.json`。
+历史机械验证使用显式的 8-case fake 子集(6 calibration + 2 holdout、3 repeats，
+66 attempts 全 SUCCEEDED)→ 程序化标签 → `score_quality_rules.py --mode labeled`。
+产物:`runs/b1-full-fake-score/summary.json`。当前 `run_eval.py --tier full` 已默认
+读取 `eval/fixtures/generated/` 的 108-case 冻结语料；快速子集必须通过
+`--fixtures-dir` 显式指定，不能再误当成 full。
 
 **标签来源(必须如实阅读以下数字)**:FakeRenderer 输出为构造性均匀灰图
 (0x80 中灰),标签为程序化生成(`rater_alias=programmatic-a/b`,
@@ -167,7 +169,7 @@ adjudication note 注明),**不是人工评审**。本 run 验证的是统计机
 
 ```text
 $ uv run pytest -q
-1781 passed, 164 warnings in 316.68s
+1787 passed, 162 warnings in 300.11s
 
 $ uv run ruff check app tests scripts
 All checks passed!
@@ -198,9 +200,6 @@ uv run python scripts/build_eval_corpus.py --check
 uv run python scripts/run_eval.py --tier full --renderer real \
     --use-default-model --repeats 3 --sleep 1.0 --retries 3 \
     --label b1-baseline-run1 --out runs/b1-baseline-run1
-# 注意:run_eval.py 当前从 eval/fixtures/ 顶层读夹具;对 108-case 冻结语料
-# 跑批需先将 eval/fixtures/generated/*.json 作为输入集(复制或软链到
-# eval/fixtures/,或按本报告 §10 的后续项给 run_eval 加 --fixtures-dir)。
 
 # 2) 程序化负样本(无人工成本,先跑)
 uv run python scripts/score_quality_rules.py --mode negatives --out runs/b1-negatives
@@ -232,10 +231,9 @@ uv run python scripts/score_quality_rules.py --mode labeled \
 
 ## 10. 已知限制与后续项
 
-- `run_eval.py` 的 fixtures 目录硬编码为 `eval/fixtures/` 顶层(读不到
-  `generated/` 子目录)——真实跑批需显式给夹具集(本报告 fake run 以
-  临时 fixtures 目录 + `run_eval.FIXTURES_DIR` 覆盖执行,产物与正式
-  `--out` 布局完全一致)。后续项:给 run_eval 加 `--fixtures-dir` 参数。
+- `run_eval.py --tier full` 默认读取 `eval/fixtures/generated/` 的冻结语料；
+  `--fixtures-dir` 仅用于经过审核的子集或外部评测集，避免将顶层 smoke 夹具
+  静默当成全量语料。
 - Q2 阈值为 INITIAL(`q2-thresholds-v1`),校准数据(§7 人工标注)回来前
   不为召回付误杀成本;校准即升版本,旧报告凭版本号可解释。
 - corruption 规则已知误报面(均匀墙面/天空偏离全局均值可能命中)已在

@@ -460,7 +460,14 @@ def _identity_reconcile(
                     message="attempt.input_hash 与 asset.render_input_hash 不一致",
                 )
             )
-        if _clean(generation_attempt.asset_id) and generation_attempt.asset_id != asset.id:
+        provenance = asset.provenance_manifest_json or {}
+        source_attempt_id = provenance.get("generation_attempt_id")
+        source_chain_matches = source_attempt_id == generation_attempt.id
+        if (
+            _clean(generation_attempt.asset_id)
+            and generation_attempt.asset_id != asset.id
+            and not source_chain_matches
+        ):
             mismatch = True
             issues.append(
                 _error(
@@ -470,7 +477,7 @@ def _identity_reconcile(
                         "attempt_asset_id": generation_attempt.asset_id,
                         "asset_id": asset.id,
                     },
-                    message="generation attempt 未回链被评测资产",
+                    message="generation attempt 未回链被评测资产且无 source provenance",
                 )
             )
         if generation_attempt.render_scene_id != scene.id:

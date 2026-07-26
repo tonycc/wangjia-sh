@@ -365,6 +365,15 @@ def test_quality_event_rolled_back_with_failed_asset_commit(
     def exploding_flush(*args, **kwargs):
         raise RuntimeError("simulated asset flush failure")
 
+    result = AiRenderResult(
+        image_url="openai://images/x",
+        image_bytes=b"rolled-back-bytes",
+        mime_type="image/jpeg",
+        width=1024,
+        height=1024,
+        provider_request_id="openai-x",
+    )
+    attempt = pipeline._start_attempt(scene.id, 1, "prompt", "", None)
     monkeypatch.setattr(OutboxService, "write_event", counting_write_event)
     monkeypatch.setattr(db_session, "flush", exploding_flush)
 
@@ -372,15 +381,12 @@ def test_quality_event_rolled_back_with_failed_asset_commit(
         pipeline._commit_succeeded_asset(
             scene,
             "https://assets.test/rolled-back.jpg",
-            AiRenderResult(
-                image_url="openai://images/x",
-                image_bytes=b"rolled-back-bytes",
-                mime_type="image/jpeg",
-                width=1024,
-                height=1024,
-                provider_request_id="openai-x",
-            ),
+            result,
             asset_quality_context=None,
+            generation_attempt=attempt,
+            generation_result=result,
+            generation_base_asset_id=None,
+            refine_attempt=None,
         )
 
     db_session.rollback()

@@ -22,9 +22,9 @@ content_hash 为条件的 UPDATE」两步完成:条件 UPDATE 未命中即视为
 需升级为数据库级 JSON merge 或对资产行加锁——报告表唯一键仍保证报告本身不
 重复。
 
-归属链与隔离语义(§5.1 + 评审 P1-4):表级 FK 只保证 scene/asset 存在
-(且 ON DELETE RESTRICT),不保证三键同属一条 tenant → job → scene → asset
-链;tenants 无独立表(house 惯例),租户隔离只能靠应用层。``save_report``
+归属链与隔离语义(§5.1 + 评审 P1-4):表级 FK 保证 tenant/scene/asset 存在
+(且 ON DELETE RESTRICT)，但不保证三键同属一条 tenant → job → scene → asset
+链。``save_report``
 落库前强制校验归属链:资产必须存在、``asset.render_scene_id`` 必须等于传入
 scene、``scene.render_job.tenant_id`` 必须等于传入 tenant——任一不符抛
 ``QualityReportOwnershipError`` 且绝不写行。幂等命中路径仍按 tenant_id 限定
@@ -221,8 +221,8 @@ class QualityReportService:
         """落库前校验 tenant → job → scene → asset 归属链(P1-4)。
 
         三键在签名上是独立参数、表级 FK 只查存在性——``asset.render_scene_id``
-        与传入 scene 的从属关系、scene 所属 job 的租户归属均无数据库兜底
-        (tenants 无表,house 惯例),只能在这里应用层钉死:报告是租户隔离的
+        与传入 scene 的从属关系、scene 所属 job 的租户归属均无复合外键兜底，
+        只能在这里应用层钉死:报告是租户隔离的
         审计事实,错链写入即污染他租户/他场景,且 insert-only 无法回改。
 
         校验放在唯一键 pre-SELECT 之后、insert 之前:同一报告事实的幂等重放

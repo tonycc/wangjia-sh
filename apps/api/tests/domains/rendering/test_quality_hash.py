@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db import models as db_models
 from app.db.base import Base
+from app.domains.identity.models import Tenant
 from app.domains.rendering.quality_report import (
     DECISION_PASS,
     INPUT_HASH_FIELDS,
@@ -150,6 +151,14 @@ def db_session() -> Session:
 
 
 def _seed_scene_asset(db_session: Session) -> tuple[str, str]:
+    if db_session.get(Tenant, DEFAULT_TENANT_ID) is None:
+        db_session.add(
+            Tenant(
+                id=DEFAULT_TENANT_ID,
+                code=DEFAULT_TENANT_ID,
+                name="Quality hash test tenant",
+            )
+        )
     user = db_models.User(id="user-hash", openid="openid-hash")
     style = db_models.StyleTemplate(
         id="style-hash",

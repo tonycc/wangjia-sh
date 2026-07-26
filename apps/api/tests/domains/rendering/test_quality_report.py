@@ -615,6 +615,31 @@ class TestIssueSortPermutationInvariance:
         # 并列落在最终决胜键(整条 canonical 条目的规范化 JSON)上:0.42 排在 0.99 前
         assert [issue["value"] for issue in forward_doc["issues"]] == [0.42, 0.99]
 
+    def test_bbox_micro_noise_does_not_change_canonical_issue_order(self) -> None:
+        """排序必须基于量化后的 bbox，而不是未进入报告的原始浮点。"""
+        def issues(first_bbox: float, second_bbox: float) -> tuple[QualityIssueV1, ...]:
+            return (
+                QualityIssueV1(
+                    code="quality_wireframe_leak_local",
+                    severity="warning",
+                    decision="UNKNOWN",
+                    value=0.42,
+                    bbox=(first_bbox, 0, 1, 1),
+                ),
+                QualityIssueV1(
+                    code="quality_wireframe_leak_local",
+                    severity="warning",
+                    decision="UNKNOWN",
+                    value=0.99,
+                    bbox=(second_bbox, 0, 1, 1),
+                ),
+            )
+
+        # 两个坐标在 v1 的六位精度下均为 0.0；交换原始噪声归属不应改变 hash。
+        first = compute_report_hash(_minimal_report(issues=issues(0.0000004, 0.00000049)))
+        second = compute_report_hash(_minimal_report(issues=issues(0.00000049, 0.0000004)))
+        assert first == second
+
     def test_all_permutations_share_one_hash(self) -> None:
         issues = (
             self._COLLIDING_ISSUES[0],

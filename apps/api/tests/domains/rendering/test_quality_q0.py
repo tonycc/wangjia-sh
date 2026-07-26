@@ -34,6 +34,7 @@ import app.domains.rendering.quality_rules.q0_input as q0_module
 from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db import models as db_models
 from app.db.base import Base
+from app.domains.identity.models import Tenant
 from app.domains.rendering import error_codes
 from app.domains.rendering.config_freeze import (
     QUALITY_CONFIG_V1,
@@ -290,6 +291,14 @@ def _seed_render_graph(
         control_maps=sent_assets,
     )
 
+    if db_session.get(Tenant, DEFAULT_TENANT_ID) is None:
+        db_session.add(
+            Tenant(
+                id=DEFAULT_TENANT_ID,
+                code=DEFAULT_TENANT_ID,
+                name="Quality Q0 test tenant",
+            )
+        )
     user = db_models.User(id="user-q0", openid="openid-q0")
     style = db_models.StyleTemplate(
         id="style-q0",

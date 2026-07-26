@@ -317,6 +317,20 @@ class TestLabeledMode:
         records = build_labeled_records(run_dir, manifest, labels)
         assert len(records) == 3
 
+    def test_duplicate_annotation_conflict_fails_closed(self, tmp_path) -> None:
+        annotations = self._write_annotations(
+            tmp_path / "annotations.jsonl",
+            [
+                _pass("case-a", 0),
+                _annotation_line(
+                    "case-a", 0, technical={"label": "fail", "codes": ["blur"]}
+                ),
+            ],
+        )
+
+        with pytest.raises(SystemExit, match="终值冲突"):
+            load_annotation_labels(annotations, "synthetic")
+
     def test_missing_labels_warn_and_skip(self, tmp_path, capsys) -> None:
         run_dir, manifest, _ = _synthetic_run(tmp_path)
         lines = [_pass("case-a", 0)]  # 只标 1/9

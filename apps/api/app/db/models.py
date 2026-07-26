@@ -369,8 +369,7 @@ class RenderQualityReport(Base):
     报告文档 SHA-256)只回答"质量事实是否相同",不参与行身份(§5.2)。
 
     删除语义(§5.1 硬要求):FK 全部 ON DELETE RESTRICT,ORM 两侧 relationship
-    均不配置删除级联——被报告引用的 scene/asset/attempt 不能硬删除。tenant_id
-    无独立 tenants 表(house 惯例),其隔离与删除限制为应用层约束。
+    均不配置删除级联——被报告引用的 tenant/scene/asset/attempt 不能硬删除。
     """
 
     __tablename__ = "render_quality_reports"
@@ -393,7 +392,9 @@ class RenderQualityReport(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     tenant_id: Mapped[str] = mapped_column(
-        String(64), nullable=False, default=DEFAULT_TENANT_ID
+        ForeignKey("tenants.id", ondelete="RESTRICT"),
+        nullable=False,
+        default=DEFAULT_TENANT_ID,
     )
     render_scene_id: Mapped[str] = mapped_column(
         ForeignKey("render_scenes.id", ondelete="RESTRICT"),

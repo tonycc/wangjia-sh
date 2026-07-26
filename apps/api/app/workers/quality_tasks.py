@@ -122,8 +122,14 @@ QUALITY_WORKER_VERSION = "b1.6-shadow-v1"
 _DECISION_RANK = {DECISION_PASS: 0, DECISION_UNKNOWN: 1, DECISION_FAIL: 2}
 
 
-@celery_app.task(queue="quality", acks_late=True)
-def process_quality_evaluation(payload: dict) -> None:
+@celery_app.task(
+    bind=True,
+    queue="quality",
+    acks_late=True,
+    reject_on_worker_lost=True,
+    max_retries=10,
+)
+def process_quality_evaluation(self, payload: dict) -> None:
     """quality queue 入口:每条 ``render_asset.quality_requested`` 事件一次评测。
 
     可靠性语义(实际行为,勿再过度声称):任务幂等(报告唯一键 +
@@ -131,7 +137,10 @@ def process_quality_evaluation(payload: dict) -> None:
 
     - ``.delay()`` 失败/未执行:outbox 事件留 pending,由 beat
       ``dispatch_outbox_events`` 补发(分钟级最终一致性);
-    - **worker 收到消息后崩溃**:acks_late=True 时 Celery 重投消息兜底。
+    - **worker 收到消息后崩溃**:``acks_late + reject_on_worker_lost`` 令
+      broker 重新投递消息；
+    - **评测抛出异常**:按指数退避显式 ``retry``，最多 10 次；永久父链
+      缺失由 ``run_quality_evaluation`` 正常返回死信，不进入重试。
       与 render worker(process_render_job)刻意保持 acks_late 关闭不同——
       那侧有 scene lease + watchdog + claim token fencing 的域内恢复机制,
       消息重投会与 lease 恢复叠加制造双跑窗口;quality 任务无域内 lease/
@@ -143,6 +152,10 @@ def process_quality_evaluation(payload: dict) -> None:
         db_session = SessionLocal()
         try:
             run_quality_evaluation(payload, db_session=db_session)
+        except Exception as error:  # noqa: BLE001 — 仅 transient 异常会走这里
+            retry_count = int(self.request.retries or 0)
+            countdown = min(60 * (2**retry_count), 3600)
+            raise self.retry(exc=error, countdown=countdown) from error
         finally:
             db_session.close()
 
@@ -324,71 +337,37 @@ def _queue_wait_ms(payload: dict) -> int | None:
     return max(int((datetime.now(UTC) - created_at).total_seconds() * 1000), 0)
 
 
-# ---------------------------------------------------------------------------
-# generation attempt 解析(主路径 + P1-2 时序窗兜底)
-# ---------------------------------------------------------------------------
-
-# fallback 只取终态 generation attempt:INTERRUPTED 半成品行永不产出资产,
-# RUNNING 行意味着终态提交尚未发生(其 input_hash 等留痕要等终态才补齐)
-# ——两者都不是"产出被评测资产的那次渲染"的证据。
-_ATTEMPT_FALLBACK_TERMINAL_STATUSES = ("SUCCEEDED", "FAILED", "QUALITY_REJECTED")
-
-
 def _resolve_generation_attempt(
     db_session: Session,
     *,
     scene: db_models.RenderScene,
     asset: db_models.RenderAsset,
 ) -> db_models.RenderAttempt | None:
-    """解析产出被评测资产的 generation attempt(P1-2)。
+    """按资产的显式 provenance 锚点解析 source generation attempt。
 
-    主路径按 ``attempt.asset_id == asset.id`` 精确回链(``_finalize_attempt``
-    提交后可见)。查不到但资产存在时,是 pipeline 提交序留下的时序窗——
-    ``_commit_succeeded_asset``(资产行 + outbox 事件 + 直投 ``.delay()``)
-    先于 ``_finalize_attempt``(回链 asset_id)提交,快速 worker 会在回链
-    可见前消费事件——此时按 (render_scene_id, attempt_type='generation',
-    终态) 取最新 attempt 兜底:
-
-    - 正确性锚点:质量事件只随 **selected 资产**在
-      ``_commit_succeeded_asset`` 提交,同场景此前所有 generation attempt
-      都已终态(FAILED 才会再来下一次),最新终态 generation attempt 正是
-      产出该资产的那次;base candidate 资产的回链是同步的(``_maybe_refine``
-      先 finalize 再 commit 资产事件),主路径必中,不会落进 fallback;
-    - 绝不选半成品行:终态过滤排除 INTERRUPTED 行与终态提交前的
-      RUNNING 行——worker 比终态提交更早到达时,宁可记真缺失
-      (provenance_missing 如实)也不拿半成品留痕当真证据;
-    - 真缺失(B1.6 前 legacy 资产无 attempt)仍返回 None,Q0 如实报
-      provenance_missing;fallback 只在确实解析到时记一条
-      ``quality_system_attempt_fallback`` 观察日志(区分主/兜底路径,便于
-      审计时序窗发生频率),不翻转任何裁决。
+    selected 资产、attempt 终态和质量事件由 pipeline 同一事务提交。普通
+    资产可由 ``attempt.asset_id`` 精确回链；精修资产的 generation attempt
+    指向 A candidate，因此使用 ``provenance.generation_attempt_id``。不再按
+    场景最近终态猜测，避免把上一轮失败 attempt 错挂到当前资产。
     """
+    provenance = asset.provenance_manifest_json or {}
+    source_id = provenance.get("generation_attempt_id")
+    if isinstance(source_id, str) and source_id:
+        source = db_session.get(db_models.RenderAttempt, source_id)
+        if (
+            source is not None
+            and source.attempt_type == "generation"
+            and source.render_scene_id == scene.id
+        ):
+            return source
+        return None
     attempt = db_session.scalar(
         select(db_models.RenderAttempt).where(
             db_models.RenderAttempt.asset_id == asset.id,
             db_models.RenderAttempt.attempt_type == "generation",
         )
     )
-    if attempt is not None:
-        return attempt
-    fallback = db_session.scalar(
-        select(db_models.RenderAttempt)
-        .where(
-            db_models.RenderAttempt.render_scene_id == scene.id,
-            db_models.RenderAttempt.attempt_type == "generation",
-            db_models.RenderAttempt.status.in_(_ATTEMPT_FALLBACK_TERMINAL_STATUSES),
-        )
-        .order_by(db_models.RenderAttempt.attempt_no.desc())
-        .limit(1)
-    )
-    if fallback is not None:
-        log_event(
-            "quality.attempt.fallback_resolved",
-            render_scene_id=scene.id,
-            render_asset_id=asset.id,
-            render_attempt_id=fallback.id,
-            error_code=error_codes.QUALITY_SYSTEM_ATTEMPT_FALLBACK,
-        )
-    return fallback
+    return attempt
 
 
 # ---------------------------------------------------------------------------
@@ -641,15 +620,15 @@ def _quality_snapshot(job: db_models.RenderJob) -> dict[str, Any]:
 
 
 def _extension_of(asset: db_models.RenderAsset) -> str | None:
-    """声明扩展名:优先 mime 映射(留痕列),回退对象路径后缀。"""
+    """声明扩展名优先读取对象路径，缺失时才回退 MIME 映射。"""
+    path = asset.object_path or ""
+    if "." in path:
+        return "." + path.rsplit(".", 1)[-1].lower()
     by_mime = pipeline_module.ASSET_EXTENSIONS_BY_MIME_TYPE.get(
         (asset.mime_type or "").lower()
     )
     if by_mime:
         return f".{by_mime}"
-    path = asset.object_path or ""
-    if "." in path:
-        return "." + path.rsplit(".", 1)[-1].lower()
     return None
 
 

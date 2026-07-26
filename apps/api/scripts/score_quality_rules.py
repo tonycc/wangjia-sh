@@ -225,9 +225,9 @@ def load_annotation_labels(
 ) -> dict[tuple[str, int], dict[str, Any]]:
     """human-annotation-v1 JSONL → {(case_id, output_index): 终值标签}。
 
-    终值( adjudication.final )是唯一真值口径;同一 (case, output) 出现
-    多条记录按首条计(幂等重复投递不增加分母,§6.5)。attempt_alias 不
-    匹配的记录拒绝混入——跨 run 的标签没有可比性。
+    终值( adjudication.final )是唯一真值口径;同一 (case, output) 的
+    完全相同重复记录按一次计，终值冲突则直接失败，不能以行顺序决定统计。
+    attempt_alias 不匹配的记录拒绝混入——跨 run 的标签没有可比性。
     """
     labels: dict[tuple[str, int], dict[str, Any]] = {}
     with annotations_path.open(encoding="utf-8") as handle:
@@ -243,24 +243,33 @@ def load_annotation_labels(
                     f"!= --attempt-alias {attempt_alias!r}:标签必须来自同一评测 run"
                 )
             key = (record["case_id"], int(ref["output_index"]))
-            if key in labels:
+            label = _normalized_annotation_label(record)
+            existing = labels.get(key)
+            if existing is not None:
+                if existing != label:
+                    raise SystemExit(
+                        f"标注第 {line_number} 行与同一输出已有终值冲突: "
+                        f"case_id={key[0]!r}, output_index={key[1]}"
+                    )
                 continue
-            final = record["adjudication"]["final"]
-            technical = final["technical"]
-            defect_codes: dict[str, list[str]] = {}
-            if technical["label"] == "fail":
-                defect_codes["q1_technical"] = list(technical.get("codes") or [])
-            artifacts = final.get("q2_artifacts") or []
-            if artifacts:
-                # 人工格 → stable code 的映射即 eval_corpus._labels_from_cells
-                # 的产物:q2_artifacts 只带 artifact/scope,不带 code——这里
-                # 按同一映射还原(唯一口径,散在两处的映射表必然漂移)。
-                defect_codes["q2_artifacts"] = _artifact_codes_from_cells(record)
-            labels[key] = {
-                "unknown": technical["label"] == "unknown",
-                "defect_codes": defect_codes,
-            }
+            labels[key] = label
     return labels
+
+
+def _normalized_annotation_label(record: dict[str, Any]) -> dict[str, Any]:
+    """人工终值归一化为可比较标签，排序消除人工录入顺序差异。"""
+    final = record["adjudication"]["final"]
+    technical = final["technical"]
+    defect_codes: dict[str, list[str]] = {}
+    if technical["label"] == "fail":
+        defect_codes["q1_technical"] = sorted(technical.get("codes") or [])
+    artifacts = final.get("q2_artifacts") or []
+    if artifacts:
+        defect_codes["q2_artifacts"] = sorted(_artifact_codes_from_cells(record))
+    return {
+        "unknown": technical["label"] == "unknown",
+        "defect_codes": defect_codes,
+    }
 
 
 def _artifact_codes_from_cells(record: dict[str, Any]) -> list[str]:

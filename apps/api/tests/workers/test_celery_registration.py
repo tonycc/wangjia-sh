@@ -28,6 +28,10 @@ if getattr(quality_task, "queue", None) != "quality":
 # lease/watchdog,任务幂等可安全重投)——静默回退会丢掉该兜底。
 if not getattr(quality_task, "acks_late", False):
     raise SystemExit("quality task must run with acks_late=True (P1-3)")
+if not getattr(quality_task, "reject_on_worker_lost", False):
+    raise SystemExit("quality task must reject on worker lost (P1-3)")
+if getattr(quality_task, "max_retries", None) != 10:
+    raise SystemExit("quality task must use max_retries=10 (P1-3)")
 """,
         ],
         capture_output=True,
