@@ -23,7 +23,11 @@
 - P2-8 回归:单图协议(liblib_ultra)端到端——实发子集口径的 bundle
   hash 对账不再把合法单图资产误判 bundle/hash mismatch,报告
   control_bundle_hash 分量与 attempt.input_hash 同口径(实发子集派生);
-  篡改实发留痕(content_hash)仍 FAIL,漂移检测不削弱。
+  篡改实发留痕(content_hash)仍 FAIL,漂移检测不削弱;
+- P1-2 时序窗:资产+质量事件先于 attempt.asset_id 提交可见时,worker 按
+  (render_scene_id, generation) 终态 fallback 解析 attempt,不误报
+  quality_input_provenance_missing 且留 fallback 日志;真缺失(legacy 资产
+  无 attempt / 终态未提交仅 RUNNING 半成品行)仍如实报缺失。
 """
 
 import hashlib
@@ -505,6 +509,157 @@ def test_worker_single_image_protocol_tampered_input_hash_fails(
     assert row.decision == DECISION_FAIL
     issue_codes = [entry["code"] for entry in row.issues_json]
     assert error_codes.QUALITY_INPUT_BUNDLE_MISMATCH in issue_codes
+
+
+# ---------------------------------------------------------------------------
+# P1-2:质量事件先于 attempt.asset_id 提交的时序窗
+# ---------------------------------------------------------------------------
+
+
+def _capture_log_events(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, object]]:
+    """替换 quality_tasks 的 log_event 为收集器,返回捕获的事件载荷列表。"""
+    captured: list[dict[str, object]] = []
+
+    def recording_log_event(event_name: str, **fields: object) -> None:
+        captured.append({"event": event_name, **fields})
+
+    monkeypatch.setattr(quality_tasks, "log_event", recording_log_event)
+    return captured
+
+
+def test_worker_race_attempt_asset_id_not_yet_committed(
+    db_session: Session,
+    user: db_models.User,
+    storage: _MemStorage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """P1-2 时序窗:资产+质量事件已提交、attempt.asset_id 尚未回链。
+
+    生产序列为 ``_commit_succeeded_asset`` 提交(资产行 + outbox 事件 +
+    直投 ``.delay()``)先于 ``_finalize_attempt`` 提交——快速 quality worker
+    会在 attempt.asset_id 可见前消费事件。此时 worker 必须按
+    (render_scene_id, generation) 解析到该场景**唯一的终态** generation
+    attempt(质量事件只随 selected 资产提交、唯一对应产出它的那次终态
+    attempt,RUNNING/INTERRUPTED 半成品行无 input_hash 留痕永不匹配),
+    不得误报 quality_input_provenance_missing(报告 insert-only,误报将
+    永久留痕),并显式记录走了 fallback 路径(日志 error_code=
+    quality_system_attempt_fallback)。
+    """
+    graph = _render_one_asset(db_session, user, storage)
+    scene = graph["scene"]
+    asset = graph["asset"]
+    assert isinstance(scene, db_models.RenderScene)
+    assert isinstance(asset, db_models.RenderAsset)
+    attempt = db_session.scalar(
+        select(db_models.RenderAttempt).where(
+            db_models.RenderAttempt.asset_id == asset.id,
+            db_models.RenderAttempt.attempt_type == "generation",
+        )
+    )
+    assert attempt is not None
+    assert attempt.status == "SUCCEEDED"
+    attempt.asset_id = None  # 时序窗:_finalize_attempt 提交前的可见状态
+    db_session.commit()
+    captured = _capture_log_events(monkeypatch)
+
+    quality_tasks.run_quality_evaluation(
+        _payload(graph), db_session=db_session, storage=storage
+    )
+
+    rows = _reports(db_session)
+    assert len(rows) == 1
+    row = rows[0]
+    assert row.decision == DECISION_PASS, row.issues_json
+    issue_codes = [entry["code"] for entry in row.issues_json]
+    assert error_codes.QUALITY_INPUT_PROVENANCE_MISSING not in issue_codes
+    fallback_events = [
+        entry
+        for entry in captured
+        if entry.get("error_code")
+        == error_codes.QUALITY_SYSTEM_ATTEMPT_FALLBACK
+    ]
+    assert len(fallback_events) == 1
+    assert fallback_events[0]["render_scene_id"] == scene.id
+    assert fallback_events[0]["render_asset_id"] == asset.id
+    assert fallback_events[0]["render_attempt_id"] == attempt.id
+
+
+def test_worker_legacy_asset_without_attempt_still_reports_missing(
+    db_session: Session,
+    user: db_models.User,
+    storage: _MemStorage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """真缺失(B1.6 前的 legacy 资产:无任何 attempt)仍报 provenance missing,
+    且不记 fallback 日志——fallback 只消除时序窗误报,不掩盖真实数据缺口。"""
+    graph = _render_one_asset(db_session, user, storage)
+    asset = graph["asset"]
+    assert isinstance(asset, db_models.RenderAsset)
+    for attempt in db_session.scalars(select(db_models.RenderAttempt)).all():
+        db_session.delete(attempt)
+    db_session.commit()
+    captured = _capture_log_events(monkeypatch)
+
+    quality_tasks.run_quality_evaluation(
+        _payload(graph), db_session=db_session, storage=storage
+    )
+
+    rows = _reports(db_session)
+    assert len(rows) == 1
+    issue_codes = [entry["code"] for entry in rows[0].issues_json]
+    assert error_codes.QUALITY_INPUT_PROVENANCE_MISSING in issue_codes
+    assert not [
+        entry
+        for entry in captured
+        if entry.get("error_code")
+        == error_codes.QUALITY_SYSTEM_ATTEMPT_FALLBACK
+    ]
+
+
+def test_worker_fallback_ignores_running_attempt_rows(
+    db_session: Session,
+    user: db_models.User,
+    storage: _MemStorage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """fallback 只取终态 generation attempt:RUNNING 半成品行(无
+    input_hash/renderer_config_hash 留痕)不得被误选——worker 在终态提交
+    前的竞态窗到达时宁可记真缺失,也不拿半成品留痕当真证据。"""
+    graph = _render_one_asset(db_session, user, storage)
+    scene = graph["scene"]
+    asset = graph["asset"]
+    assert isinstance(scene, db_models.RenderScene)
+    assert isinstance(asset, db_models.RenderAsset)
+    attempt = db_session.scalar(
+        select(db_models.RenderAttempt).where(
+            db_models.RenderAttempt.asset_id == asset.id,
+            db_models.RenderAttempt.attempt_type == "generation",
+        )
+    )
+    assert attempt is not None
+    # 更深一层的时序窗:连终态提交都还没发生(attempt 仍 RUNNING)。
+    # write-ahead 的 RUNNING 行无 input_hash 留痕,值由 _start_attempt 写入
+    # ——模拟 write-ahead 行原型:input_hash 未随终态补齐前的可见状态。
+    attempt.status = "RUNNING"
+    attempt.asset_id = None
+    attempt.input_hash = None
+    db_session.commit()
+    captured = _capture_log_events(monkeypatch)
+
+    quality_tasks.run_quality_evaluation(
+        _payload(graph), db_session=db_session, storage=storage
+    )
+
+    rows = _reports(db_session)
+    assert len(rows) == 1
+    issue_codes = [entry["code"] for entry in rows[0].issues_json]
+    assert error_codes.QUALITY_INPUT_PROVENANCE_MISSING in issue_codes
+    assert not [
+        entry
+        for entry in captured
+        if entry.get("error_code")
+        == error_codes.QUALITY_SYSTEM_ATTEMPT_FALLBACK
+    ]
 
 
 def test_worker_redelivery_is_idempotent(

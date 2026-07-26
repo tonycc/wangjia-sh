@@ -92,6 +92,11 @@ QUALITY_SYSTEM_REPORT_STALE_ASSET = "quality_system_report_stale_asset"
 QUALITY_SYSTEM_CONTEXT_INVALID = "quality_system_context_invalid"
 # 对象存储取资产字节失败——缺失语义交 Q1 裁决,不炸任务
 QUALITY_SYSTEM_ASSET_BYTES_UNAVAILABLE = "quality_system_asset_bytes_unavailable"
+# generation attempt 解析走了 (scene, generation) 终态 fallback(P1-2):
+# 质量事件先于 attempt.asset_id 提交可见时按场景唯一终态 generation
+# attempt 兜底,留此码以便审计/监控区分主路径与兜底路径(纯观察项,
+# 不翻转裁决、不进报告 issue)
+QUALITY_SYSTEM_ATTEMPT_FALLBACK = "quality_system_attempt_fallback"
 
 # quality_technical_* / quality_wireframe_*:Q2 图像伪影报告 issue 码
 # (阶段 B1 / Task B1.5,设计 §6.3、计划 §4.3)。shadow 报告路径专用——
