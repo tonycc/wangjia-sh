@@ -24,6 +24,10 @@ if missing_tasks:
 quality_task = celery_app.tasks["app.workers.quality_tasks.process_quality_evaluation"]
 if getattr(quality_task, "queue", None) != "quality":
     raise SystemExit(f"quality task not bound to quality queue: {quality_task.queue!r}")
+# P1-3:worker 收到消息后崩溃的兜底是 acks_late 重投(quality 无域内
+# lease/watchdog,任务幂等可安全重投)——静默回退会丢掉该兜底。
+if not getattr(quality_task, "acks_late", False):
+    raise SystemExit("quality task must run with acks_late=True (P1-3)")
 """,
         ],
         capture_output=True,

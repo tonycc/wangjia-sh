@@ -3,8 +3,13 @@
 在线接入形态(§4 顺序 1-6):渲染资产完成既有选择流程 → 事务内 outbox 事件
 ``render_asset.quality_requested`` → 本模块的独立 quality worker 幂等执行
 Q0-Q2 → 报告落库 + 资产 provenance 引用 → 绝不反向修改 selected/状态/配额/
-通知。允许分钟级最终一致性:直投失败的事件留 pending,由 beat
-``dispatch_outbox_events`` 补发;质量队列等待时间单独监控,不计入渲染主链 P95。
+通知。分钟级最终一致性,不计入渲染主链 P95;投递语义是**幂等下的
+at-least-once 双段兜底**(P1-3 钉死,见 task docstring):直投失败的事件留
+pending 由 beat ``dispatch_outbox_events`` 补发;worker 收到消息后崩溃由
+acks_late 重投覆盖。ack 后已发出的可见副作用(save_report 提交 + 崩溃)
+由唯一键幂等吸收;若未来需要"每个资产必有报告"的更强保证,文档化的
+backstop 是周期性 reconciliation(扫描缺报告的资产重发质量事件),
+shadow 模式非关键路径,当前不建。
 
 报告装配(唯一出口 ``_merge_reports``):Q0/Q1/Q2 合并为**一份** deterministic
 报告——报告表唯一键 ``(render_asset_id, report_type, schema_version,
@@ -113,12 +118,22 @@ QUALITY_WORKER_VERSION = "b1.6-shadow-v1"
 _DECISION_RANK = {DECISION_PASS: 0, DECISION_UNKNOWN: 1, DECISION_FAIL: 2}
 
 
-@celery_app.task(queue="quality")
+@celery_app.task(queue="quality", acks_late=True)
 def process_quality_evaluation(payload: dict) -> None:
     """quality queue 入口:每条 ``render_asset.quality_requested`` 事件一次评测。
 
-    acks_late 保持关闭(与 render worker 一致):任务幂等(报告唯一键),
-    崩溃后的补发靠 outbox pending + beat 重投,而非消息重投。
+    可靠性语义(实际行为,勿再过度声称):任务幂等(报告唯一键 +
+    save_report 竞态回退),崩溃/重复执行安全。投递分两段——
+
+    - ``.delay()`` 失败/未执行:outbox 事件留 pending,由 beat
+      ``dispatch_outbox_events`` 补发(分钟级最终一致性);
+    - **worker 收到消息后崩溃**:acks_late=True 时 Celery 重投消息兜底。
+      与 render worker(process_render_job)刻意保持 acks_late 关闭不同——
+      那侧有 scene lease + watchdog + claim token fencing 的域内恢复机制,
+      消息重投会与 lease 恢复叠加制造双跑窗口;quality 任务无域内 lease/
+      watchdog(评测纯读 + 独立落库事务,无可 fencing 的主链写),幂等性
+      使重投无害,acks_late 是更简单的正确答案。注意 acks_late 只覆盖
+      worker 进程崩溃;broker 重启前的 unack 消息丢失不在其范围。
     """
     with trace_context(f"quality-{payload.get('render_asset_id', 'unknown')}"):
         db_session = SessionLocal()
