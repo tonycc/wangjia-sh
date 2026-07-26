@@ -11,7 +11,8 @@ acks_late 重投覆盖。ack 后已发出的可见副作用(save_report 提交 +
 backstop 是周期性 reconciliation(扫描缺报告的资产重发质量事件),
 shadow 模式非关键路径,当前不建。质量队列等待时长以
 ``queue_wait_ms``(outbox 事件提交时刻 ``event_created_at`` 随载荷
-传递,beat 重投同基准)单独监控,不计入渲染主链 P95。
+传递,beat 重投同基准)单独监控——与"分钟级最终一致性、不计入渲染
+主链 P95"同一条纪律,此处不重复展开。
 
 报告装配(唯一出口 ``_merge_reports``):Q0/Q1/Q2 合并为**一份** deterministic
 报告——报告表唯一键 ``(render_asset_id, report_type, schema_version,
@@ -327,9 +328,9 @@ def _queue_wait_ms(payload: dict) -> int | None:
 # generation attempt 解析(主路径 + P1-2 时序窗兜底)
 # ---------------------------------------------------------------------------
 
-# fallback 只取终态 generation attempt:write-ahead 的 RUNNING 行尚无
-# input_hash 留痕,INTERRUPTED 半成品行永不产出资产——两者都不是
-# "产出被评测资产的那次渲染"的证据。
+# fallback 只取终态 generation attempt:INTERRUPTED 半成品行永不产出资产,
+# RUNNING 行意味着终态提交尚未发生(其 input_hash 等留痕要等终态才补齐)
+# ——两者都不是"产出被评测资产的那次渲染"的证据。
 _ATTEMPT_FALLBACK_TERMINAL_STATUSES = ("SUCCEEDED", "FAILED", "QUALITY_REJECTED")
 
 
@@ -353,9 +354,9 @@ def _resolve_generation_attempt(
       都已终态(FAILED 才会再来下一次),最新终态 generation attempt 正是
       产出该资产的那次;base candidate 资产的回链是同步的(``_maybe_refine``
       先 finalize 再 commit 资产事件),主路径必中,不会落进 fallback;
-    - 绝不选半成品行:终态过滤排除 write-ahead 的 RUNNING 行(尚无
-      input_hash 留痕)与 INTERRUPTED 行——worker 比终态提交更早到达时,
-      宁可记真缺失(provenance_missing 如实)也不拿半成品留痕当真证据;
+    - 绝不选半成品行:终态过滤排除 INTERRUPTED 行与终态提交前的
+      RUNNING 行——worker 比终态提交更早到达时,宁可记真缺失
+      (provenance_missing 如实)也不拿半成品留痕当真证据;
     - 真缺失(B1.6 前 legacy 资产无 attempt)仍返回 None,Q0 如实报
       provenance_missing;fallback 只在确实解析到时记一条
       ``quality_system_attempt_fallback`` 观察日志(区分主/兜底路径,便于

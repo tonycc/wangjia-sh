@@ -623,9 +623,11 @@ def test_worker_fallback_ignores_running_attempt_rows(
     storage: _MemStorage,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """fallback 只取终态 generation attempt:RUNNING 半成品行(无
-    input_hash/renderer_config_hash 留痕)不得被误选——worker 在终态提交
-    前的竞态窗到达时宁可记真缺失,也不拿半成品留痕当真证据。"""
+    """fallback 只取终态 generation attempt:RUNNING 半成品行不得被误选——
+    worker 在终态提交前的竞态窗到达时宁可记真缺失,也不拿半成品留痕当
+    真证据(write-ahead 的 RUNNING 行本就缺 input_hash 等终态才补齐的
+    留痕,误选同样会落 provenance_missing,但语义必须是"终态未提交"
+    而非"半成品行的字段缺口")。"""
     graph = _render_one_asset(db_session, user, storage)
     scene = graph["scene"]
     asset = graph["asset"]
@@ -638,12 +640,10 @@ def test_worker_fallback_ignores_running_attempt_rows(
         )
     )
     assert attempt is not None
-    # 更深一层的时序窗:连终态提交都还没发生(attempt 仍 RUNNING)。
-    # write-ahead 的 RUNNING 行无 input_hash 留痕,值由 _start_attempt 写入
-    # ——模拟 write-ahead 行原型:input_hash 未随终态补齐前的可见状态。
+    # 更深一层的时序窗:连终态提交都还没发生(attempt 仍 RUNNING、
+    # asset_id 未回链)——write-ahead 行的真实可见状态。
     attempt.status = "RUNNING"
     attempt.asset_id = None
-    attempt.input_hash = None
     db_session.commit()
     captured = _capture_log_events(monkeypatch)
 
