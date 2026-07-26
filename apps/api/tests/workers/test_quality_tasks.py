@@ -34,6 +34,7 @@ import hashlib
 import io
 import json
 import random
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -660,6 +661,82 @@ def test_worker_fallback_ignores_running_attempt_rows(
         if entry.get("error_code")
         == error_codes.QUALITY_SYSTEM_ATTEMPT_FALLBACK
     ]
+
+
+# ---------------------------------------------------------------------------
+# P2:质量队列等待时长埋点(queue_wait_ms)
+# ---------------------------------------------------------------------------
+
+
+def test_worker_logs_queue_wait_ms_from_event_created_at(
+    db_session: Session,
+    user: db_models.User,
+    storage: _MemStorage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """P2 埋点:载荷带 outbox 事件 created_at(直投路径于提交时写入,
+    beat 重投复用同值)→ 完成日志含 queue_wait_ms(事件入队 → worker
+    开始评测);缺/坏字段 → None,不阻断评测。该指标衡量分钟级最终一致
+    性,明确不计入渲染主链 P95(见模块 docstring)。"""
+    graph = _render_one_asset(db_session, user, storage)
+    payload = _payload(graph)
+    payload["event_created_at"] = (
+        datetime.now(UTC) - timedelta(milliseconds=1500)
+    ).isoformat()
+    captured = _capture_log_events(monkeypatch)
+
+    quality_tasks.run_quality_evaluation(payload, db_session=db_session, storage=storage)
+
+    completed = [
+        entry for entry in captured if entry.get("event") == "quality.report.completed"
+    ]
+    assert len(completed) == 1
+    queue_wait_ms = completed[0]["queue_wait_ms"]
+    assert isinstance(queue_wait_ms, int)
+    assert queue_wait_ms >= 1400  # 留出评测耗时窗
+
+
+def test_worker_queue_wait_ms_none_without_event_created_at(
+    db_session: Session,
+    user: db_models.User,
+    storage: _MemStorage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """无 event_created_at(手工回放/旧载荷)→ queue_wait_ms=None,评测照常。"""
+    graph = _render_one_asset(db_session, user, storage)
+    captured = _capture_log_events(monkeypatch)
+
+    quality_tasks.run_quality_evaluation(
+        _payload(graph), db_session=db_session, storage=storage
+    )
+
+    completed = [
+        entry for entry in captured if entry.get("event") == "quality.report.completed"
+    ]
+    assert len(completed) == 1
+    assert completed[0]["queue_wait_ms"] is None
+
+
+def test_direct_dispatch_enriches_payload_with_event_created_at(
+    db_session: Session, user: db_models.User, storage: _MemStorage
+) -> None:
+    """直投路径(pipeline._commit_succeeded_asset)落库的 outbox 事件载荷
+    自带 event_created_at——beat 重投同源复用,两端埋点基准一致。"""
+    _render_one_asset(db_session, user, storage)
+    event_row = db_session.scalar(
+        select(OutboxEvent).where(
+            OutboxEvent.event_type == "render_asset.quality_requested"
+        )
+    )
+    assert event_row is not None
+    assert event_row.payload.get("event_created_at")
+    # 与行 created_at 同值(提交时刻),beat 重投不再改写
+    assert event_row.created_at is not None
+    payload_created = datetime.fromisoformat(event_row.payload["event_created_at"])
+    row_created = event_row.created_at
+    if row_created.tzinfo is None:
+        row_created = row_created.replace(tzinfo=UTC)
+    assert abs((payload_created - row_created).total_seconds()) < 1
 
 
 def test_worker_redelivery_is_idempotent(

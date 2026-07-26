@@ -293,11 +293,18 @@ def test_quality_outbox_event_written_only_on_selected_commit(
     event = events[0]
     assert event.aggregate_id == asset.id
     assert event.tenant_id == TENANT_ID
-    assert event.payload == {
-        "tenant_id": TENANT_ID,
-        "render_scene_id": scene.id,
-        "render_asset_id": asset.id,
+    # P2 埋点:event_created_at(事件提交时刻)随载荷传递,worker 据此算
+    # queue_wait_ms;其余身份字段不变。
+    assert event.payload.keys() == {
+        "tenant_id",
+        "render_scene_id",
+        "render_asset_id",
+        "event_created_at",
     }
+    assert event.payload["tenant_id"] == TENANT_ID
+    assert event.payload["render_scene_id"] == scene.id
+    assert event.payload["render_asset_id"] == asset.id
+    assert event.payload["event_created_at"]
 
 
 def test_rejected_candidate_does_not_emit_quality_event(

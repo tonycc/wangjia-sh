@@ -9,7 +9,9 @@ pending 由 beat ``dispatch_outbox_events`` 补发;worker 收到消息后崩溃�
 acks_late 重投覆盖。ack 后已发出的可见副作用(save_report 提交 + 崩溃)
 由唯一键幂等吸收;若未来需要"每个资产必有报告"的更强保证,文档化的
 backstop 是周期性 reconciliation(扫描缺报告的资产重发质量事件),
-shadow 模式非关键路径,当前不建。
+shadow 模式非关键路径,当前不建。质量队列等待时长以
+``queue_wait_ms``(outbox 事件提交时刻 ``event_created_at`` 随载荷
+传递,beat 重投同基准)单独监控,不计入渲染主链 P95。
 
 报告装配(唯一出口 ``_merge_reports``):Q0/Q1/Q2 合并为**一份** deterministic
 报告——报告表唯一键 ``(render_asset_id, report_type, schema_version,
@@ -68,6 +70,7 @@ missing-bytes(对象路径/字节缺失)= 不属失败,Q1 裁决语义。
 
 import platform
 from dataclasses import replace
+from datetime import UTC, datetime
 from time import perf_counter
 from typing import Any
 
@@ -163,6 +166,7 @@ def run_quality_evaluation(
     tenant_id = str(payload["tenant_id"])
     scene_id = str(payload["render_scene_id"])
     asset_id = str(payload["render_asset_id"])
+    queue_wait_ms = _queue_wait_ms(payload)
 
     asset = db_session.get(db_models.RenderAsset, asset_id)
     scene = db_session.get(db_models.RenderScene, scene_id)
@@ -293,8 +297,30 @@ def run_quality_evaluation(
         decision=row.decision,
         provenance_attached=attached,
         duration_ms=int((perf_counter() - started) * 1000),
+        queue_wait_ms=queue_wait_ms,
     )
     return row
+
+
+def _queue_wait_ms(payload: dict) -> int | None:
+    """质量队列等待时长(事件入队 → worker 开始评测),供完成日志埋点。
+
+    基准是 outbox 事件提交时刻(直投路径于 ``_commit_succeeded_asset``
+    把 ``event_created_at`` 写进载荷;beat ``dispatch_outbox_events`` 重投
+    复用同一载荷不改写,两端同基准)。缺/坏字段(手工回放、旧载荷)
+    → None,埋点缺失绝不阻断评测。该指标衡量分钟级最终一致性(§10),
+    明确**不计入渲染主链 P95**;worker 时钟回拨等异常夹到 0 不报错。
+    """
+    raw = payload.get("event_created_at")
+    if not isinstance(raw, str) or not raw:
+        return None
+    try:
+        created_at = datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+    if created_at.tzinfo is None:
+        created_at = created_at.replace(tzinfo=UTC)
+    return max(int((datetime.now(UTC) - created_at).total_seconds() * 1000), 0)
 
 
 # ---------------------------------------------------------------------------

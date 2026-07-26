@@ -1169,6 +1169,10 @@ class RenderPipeline:
                 "tenant_id": scene.render_job.tenant_id,
                 "render_scene_id": scene.id,
                 "render_asset_id": asset_id,
+                # P2 埋点:事件提交时刻入载荷,worker 据此算 queue_wait_ms
+                # (质量队列等待时长,分钟级最终一致性指标,不入渲染 P95);
+                # beat 重投复用同一载荷,两端同基准。
+                "event_created_at": datetime.now(UTC).isoformat(),
             },
         )
         self.db_session.commit()
