@@ -246,11 +246,52 @@ class TestRuleErrorEstimates:
         assert out["fpr"].denominator == 1
         assert out["fnr"].denominator == 1
 
+    def test_identical_duplicates_report_no_conflicts(self) -> None:
+        # 幂等重投(载荷完全一致)是正常路径:静默去重,conflicts 为空。
+        pairs = [
+            _pair("c", 0, fired=True, defect=False),
+            _pair("c", 0, fired=True, defect=False),
+            _pair("c", 1, fired=False, defect=None),
+            _pair("c", 1, fired=False, defect=None),
+        ]
+        out = rule_error_estimates(pairs, min_sample=1)
+        assert out["conflicts"] == []
+
+    def test_conflicting_duplicates_are_surfaced(self) -> None:
+        # P2 评审:同 key 但 true_defect/rule_fired 冲突 = 标注数据完整性
+        # 问题,必须显式可见(冲突键列表),不得静默 first-win 吞掉;
+        # 统计口径不变(仍按首行计,不 raise——合法的幂等重投不能被殃及)。
+        pairs = [
+            _pair("c", 0, fired=False, defect=False),
+            _pair("c", 0, fired=False, defect=True),  # true_defect 冲突
+            _pair("c", 1, fired=False, defect=True),
+            _pair("c", 1, fired=True, defect=True),  # rule_fired 冲突
+            _pair("c", 2, fired=False, defect=False),
+        ]
+        out = rule_error_estimates(pairs, min_sample=1)
+        conflicts = out["conflicts"]
+        assert conflicts == [
+            {"case_id": "c", "output_index": 0},
+            {"case_id": "c", "output_index": 1},
+        ]
+        # 首行口径不受影响
+        assert out["fpr"].denominator == 2
+        assert out["fnr"].denominator == 1
+
+    def test_conflict_payload_fields_are_compared(self) -> None:
+        # 无关字段不同(如标注者/时间戳元数据)不算冲突:只比对称职字段
+        # (rule_fired, true_defect)。
+        first = _pair("c", 0, fired=True, defect=False) | {"annotator": "a"}
+        dupe = _pair("c", 0, fired=True, defect=False) | {"annotator": "b"}
+        out = rule_error_estimates([first, dupe], min_sample=1)
+        assert out["conflicts"] == []
+
     def test_empty_pairs_are_insufficient(self) -> None:
         out = rule_error_estimates([], min_sample=1)
         assert out["fpr"].insufficient
         assert out["fnr"].insufficient
         assert out["unknown_share"].insufficient
+        assert out["conflicts"] == []
 
     def test_all_unknown_leaves_error_rates_without_denominator(self) -> None:
         pairs = [_pair("c", i, fired=i % 2 == 0, defect=None) for i in range(4)]

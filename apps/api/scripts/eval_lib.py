@@ -472,15 +472,29 @@ def rule_error_estimates(
     - UNKNOWN 不进 FPR/FNR 任一分母,单独以「全样本中 UNKNOWN 占比」报告
       (不可判样本若被悄悄剔除,FPR/FNR 会被美化;占比因此必须显式);
     - 分母纪律:按 ``(case_id, output_index)`` 去重——同一输出的幂等
-      重复投递/重复读取只计一次(重复行与首行冲突时按首行计,§6.5
+      重复投递/重复读取只计一次(载荷完全一致的重复静默按首行计,§6.5
       「同一资产的幂等报告只计一次」);不同 output_index 即使内容
-      相同仍分别计数(不同 generation attempt)。
+      相同仍分别计数(不同 generation attempt);
+    - 冲突纪律(P2 评审):同 key 但对称职字段(``rule_fired`` /
+      ``true_defect``)取值不同的重复行 = 标注数据完整性问题——统计口径
+      仍按首行计(不 raise,合法幂等重投不受殃及),但冲突键以
+      ``conflicts`` 列表显式返回(按 (case_id, output_index) 排序,
+      deterministic),由 harness 落入 summary 并 stderr 警告,绝不静默
+      first-win;无关元数据字段差异不算冲突。
     """
     seen: dict[tuple[Any, Any], dict[str, Any]] = {}
+    conflicts: list[tuple[Any, Any]] = []
     for pair in pairs:
         key = (pair.get("case_id"), pair.get("output_index"))
-        if key not in seen:
+        first = seen.get(key)
+        if first is None:
             seen[key] = pair
+            continue
+        if any(
+            pair.get(field) != first.get(field)
+            for field in ("rule_fired", "true_defect")
+        ):
+            conflicts.append(key)
     deduped = list(seen.values())
 
     clean = [p for p in deduped if p.get("true_defect") is False]
@@ -501,6 +515,10 @@ def rule_error_estimates(
             len(unknown), len(deduped),
             side="upper", min_sample=min_sample, confidence=confidence,
         ),
+        "conflicts": [
+            {"case_id": case_id, "output_index": output_index}
+            for case_id, output_index in sorted(conflicts)
+        ],
     }
 
 

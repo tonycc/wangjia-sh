@@ -428,3 +428,30 @@ class TestOutputs:
         out = summarize_records(records)
         # 干净样本上 Q1 触发 → 族整体误杀分子 1(任一 code 即 fired)。
         assert out["families"]["q1_technical"]["overall"]["fpr"]["numerator"] == 1
+
+    def test_summarize_records_surfaces_conflicting_labels(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """P2 评审:同 (case, output) 的两条记录标注冲突 → 冲突键落 summary
+        并 stderr 警告(不静默 first-win,也不 raise 打断跑批)。"""
+        base = {
+            "case_id": "c", "output_index": 0, "sample_kind": "run_output",
+            "content_sha256": "x", "strata": {},
+            "label_unknown": False,
+        }
+        records = [
+            base
+            | {
+                "rule_codes": {"q1_technical": [], "q2_artifacts": []},
+                "expected_defect_codes": {},
+            },
+            base
+            | {
+                "rule_codes": {"q1_technical": [], "q2_artifacts": []},
+                "expected_defect_codes": {"q1_technical": ["quality_technical_blank"]},
+            },
+        ]
+        out = summarize_records(records)
+        conflicts = out["families"]["q1_technical"]["overall"]["conflicts"]
+        assert conflicts == [{"case_id": "c", "output_index": 0}]
+        assert "冲突重复键" in capsys.readouterr().err

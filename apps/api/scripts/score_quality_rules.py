@@ -431,12 +431,23 @@ def _family_pairs(records: list[dict[str, Any]], family: str) -> list[dict[str, 
     return pairs
 
 
-def _rule_block(pairs: list[dict[str, Any]]) -> dict[str, Any]:
+def _rule_block(pairs: list[dict[str, Any]], *, context: str) -> dict[str, Any]:
     estimates = rule_error_estimates(pairs)
+    conflicts = estimates["conflicts"]
+    if conflicts:
+        # 同 (case, output) 的冲突标注/判定记录是数据完整性问题:统计仍
+        # 按首行计(口径见 eval_lib.rule_error_estimates),但必须 loud——
+        # stderr 警告 + 落 summary 冲突键列表,供标注复核闭环。
+        print(
+            f"[score] 警告:{context} 发现 {len(conflicts)} 个冲突重复键"
+            f"(同 key 标注/判定不一致,按首行计): {conflicts}",
+            file=sys.stderr,
+        )
     return {
         "fpr": estimates["fpr"].to_dict(),
         "fnr": estimates["fnr"].to_dict(),
         "unknown_share": estimates["unknown_share"].to_dict(),
+        "conflicts": conflicts,
     }
 
 
@@ -445,11 +456,16 @@ def summarize_records(records: list[dict[str, Any]]) -> dict[str, Any]:
     families: dict[str, Any] = {}
     for family in _RULE_FAMILIES:
         rules = {
-            code: _rule_block(_record_pairs(records, family, code))
+            code: _rule_block(
+                _record_pairs(records, family, code),
+                context=f"{family}/{code}",
+            )
             for code in RULE_CODES[family]
         }
         families[family] = {
-            "overall": _rule_block(_family_pairs(records, family)),
+            "overall": _rule_block(
+                _family_pairs(records, family), context=f"{family}/overall"
+            ),
             "rules": rules,
         }
     return {"families": families}
