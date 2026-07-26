@@ -3,8 +3,9 @@
 钉住的契约:
 - 冻结词表:decision/severity/report_type/mode 只取冻结值,越界构造即拒绝;
 - canonical 文档只含 §5.2 列举字段,DB 身份/时间/审计元数据/message 一律不进 hash;
-- 序列化固定:UTF-8、键递归字典序、issues 按 (code, object_id, bbox) 排序、
-  浮点按 schema 小数位量化、-0 → 0、NaN/Infinity 显式拒绝;
+- 序列化固定:UTF-8、键递归字典序、issues 按 (code, object_id, bbox) +
+  canonical 条目决胜键全序排序(任意排列同 hash,P2-7)、浮点按 schema
+  小数位量化、-0 → 0、NaN/Infinity 显式拒绝;
 - 同一份质量事实:字段构造顺序、issue 顺序、审计字段不同 → report_hash 恒同;
   任一质量事实字段变化 → report_hash 必变;
 - 黄金 fixture:canonical 规则或词表被意外改动 → hash 对不上,测试立刻响亮失败;
@@ -15,6 +16,7 @@
 """
 
 import hashlib
+import itertools
 import json
 from pathlib import Path
 
@@ -562,6 +564,99 @@ class TestIssueSorting:
             ("a_code", "z", None),
             ("b_code", None, None),
         ]
+
+
+class TestIssueSortPermutationInvariance:
+    """P2-7 修复钉住:issues canonical 排序是 canonical 内容上的全序——同一组
+    issue 的任意排列必须得到同一份 canonical 文档与同一个 report_hash。
+
+    修复前 (code, object_id, bbox) 相同但其余字段不同的 issue 落在稳定排序的
+    构造顺序上,排列即产生不同 hash,违反 §5.2「相同质量事实 → 相同 hash」。
+    """
+
+    # 两条 issue 共享 (code, object_id=None, bbox=None),value/evidence 不同:
+    # 修复前排序键完全相等,canonical 顺序由构造顺序泄漏决定。
+    _COLLIDING_ISSUES = (
+        QualityIssueV1(
+            code="quality_technical_overexposed",
+            severity="error",
+            decision="FAIL",
+            metric="highlight_clip_ratio",
+            value=0.42,
+            threshold=0.25,
+            confidence=1.0,
+            evidence={"region": "a"},
+        ),
+        QualityIssueV1(
+            code="quality_technical_overexposed",
+            severity="error",
+            decision="FAIL",
+            metric="highlight_clip_ratio",
+            value=0.99,
+            threshold=0.25,
+            confidence=1.0,
+            evidence={"region": "b"},
+        ),
+    )
+
+    def test_same_sort_key_different_content_permuted(self) -> None:
+        forward = compute_report_hash(_minimal_report(issues=self._COLLIDING_ISSUES))
+        backward = compute_report_hash(
+            _minimal_report(issues=tuple(reversed(self._COLLIDING_ISSUES)))
+        )
+        assert forward == backward
+
+    def test_colliding_issues_have_deterministic_canonical_order(self) -> None:
+        forward_doc = canonical_report_document(_minimal_report(issues=self._COLLIDING_ISSUES))
+        backward_doc = canonical_report_document(
+            _minimal_report(issues=tuple(reversed(self._COLLIDING_ISSUES)))
+        )
+        assert forward_doc["issues"] == backward_doc["issues"]
+        # 并列落在最终决胜键(整条 canonical 条目的规范化 JSON)上:0.42 排在 0.99 前
+        assert [issue["value"] for issue in forward_doc["issues"]] == [0.42, 0.99]
+
+    def test_all_permutations_share_one_hash(self) -> None:
+        issues = (
+            self._COLLIDING_ISSUES[0],
+            self._COLLIDING_ISSUES[1],
+            QualityIssueV1(
+                code="quality_technical_overexposed",
+                severity="warning",
+                decision="UNKNOWN",
+                metric="highlight_clip_ratio",
+                value=0.5,
+                threshold=0.25,
+                confidence=0.7,
+            ),
+            QualityIssueV1(
+                code="quality_wireframe_leak_local",
+                severity="warning",
+                decision="UNKNOWN",
+                metric="wireframe_local_coverage",
+                value=0.12,
+                threshold=0.1,
+                confidence=0.8,
+                bbox=(10, 20, 30, 40),
+                evidence={"region": "top-left"},
+                object_id="cabinet-01",
+            ),
+            QualityIssueV1(code="quality_technical_blank", severity="info", decision="PASS"),
+        )
+        hashes = {
+            compute_report_hash(_minimal_report(issues=perm))
+            for perm in itertools.permutations(issues)
+        }
+        assert len(hashes) == 1, f"排列改变了 report_hash: {len(hashes)} 个不同值"
+
+    def test_duplicate_identical_issues_kept(self) -> None:
+        # 完全重复的 issue 相邻保留(逐字节相同,相互顺序无意义),不丢弃、不报错
+        issues = (ISSUE_WIREFRAME_LOCAL, ISSUE_WIREFRAME_LOCAL, ISSUE_OVEREXPOSED)
+        doc = canonical_report_document(_minimal_report(issues=issues))
+        assert len(doc["issues"]) == 3
+        assert doc["issues"][0]["code"] == "quality_technical_overexposed"
+        assert doc["issues"][1] == doc["issues"][2]
+        assert doc["issues"][1]["code"] == "quality_wireframe_leak_local"
+
 
 
 class TestGoldenFixture:

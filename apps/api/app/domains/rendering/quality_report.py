@@ -24,7 +24,8 @@ canonical 文档的进出口径(§5.2,逐字段冻结):
 1. UTF-8;
 2. JSON object key 递归字典序;
 3. array 保持 schema 定义顺序;metrics 按 name 排序(object),issues 按
-   (code, object_id, bbox) 排序;
+   (code, object_id, bbox) 排序,排序键并列时以**整条 canonical issue 条目的
+   规范化 JSON** 决胜(见 ``_issue_sort_key`` 对规则 3 补全的说明);
 4. NaN/Infinity/-Infinity 禁止——在量化前显式拒绝(``CanonicalizationError``),
    不靠 json.dumps(allow_nan=False) 兜底:Python 会先静默产出非法 JSON;
 5. 浮点按字段 schema 小数位量化(``METRIC_DECIMAL_PLACES``,v1 统一 6 位;个别
@@ -97,6 +98,15 @@ class CanonicalizationError(ValueError):
     """canonical 化失败:非有限浮点(NaN/±Infinity)等违反 §5.2 规则 4 的内容。"""
 
 
+def _canonical_json_text(payload: object) -> str:
+    """canonical JSON 文本(不取 hash 的 ``canonical_json_sha256`` 序列化层)。
+
+    与 ``canonical_json_sha256`` 严格同源——sort_keys / ensure_ascii=False /
+    紧凑分隔符——``canonical_json_sha256`` 只是在此基础上取 SHA-256。
+    """
+    return json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+
+
 def canonical_json_sha256(payload: object) -> str:
     """canonical JSON SHA-256(全链唯一 helper,§5.2 序列化规则 1/2/6)。
 
@@ -106,10 +116,7 @@ def canonical_json_sha256(payload: object) -> str:
     q0/q1/q2 各自维护私有副本且 ensure_ascii 语义不同(冻结快照为 ASCII
     时结果恰好一致,非 ASCII 即漂移),故统一为本函数并锁死语义。
     """
-    serialized = json.dumps(
-        payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")
-    )
-    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+    return hashlib.sha256(_canonical_json_text(payload).encode("utf-8")).hexdigest()
 
 
 def derive_quality_input_hash(report: "QualityReportV1") -> str:
@@ -248,10 +255,13 @@ def canonical_report_document(report: QualityReportV1) -> dict[str, Any]:
     """派生 §5.2 canonical 报告文档(纯函数,不含任何运行事实)。
 
     返回的 dict 只含冻结进出口径内的字段;浮点已按字段 schema 量化、-0 已归一、
-    issues 已按 (code, object_id, bbox) 排序、evidence 已递归规范化。调用方再经
+    issues 已按 (code, object_id, bbox) + canonical 条目决胜键全序排序、evidence
+    已递归规范化。调用方再经
     ``json.dumps(sort_keys=True, separators=(",", ":"), ensure_ascii=False)`` 序列化
     即满足规则 1/2/6(见 ``compute_report_hash``)。
     """
+    canonical_issues = [(issue, _canonical_issue(issue)) for issue in report.issues]
+    canonical_issues.sort(key=lambda pair: _issue_sort_key(*pair))
     return {
         "schema_version": report.schema_version,
         "policy_version": report.policy_version,
@@ -264,9 +274,7 @@ def canonical_report_document(report: QualityReportV1) -> dict[str, Any]:
             metric.name: _canonical_metric(metric)
             for metric in sorted(report.metrics, key=lambda metric: metric.name)
         },
-        "issues": [
-            _canonical_issue(issue) for issue in sorted(report.issues, key=_issue_sort_key)
-        ],
+        "issues": [entry for _, entry in canonical_issues],
     }
 
 
@@ -318,15 +326,30 @@ def _canonical_issue(issue: QualityIssueV1) -> dict[str, Any]:
     return entry
 
 
-def _issue_sort_key(issue: QualityIssueV1) -> tuple[str, str, tuple[float, ...]]:
+def _issue_sort_key(
+    issue: QualityIssueV1, entry: dict[str, Any]
+) -> tuple[str, str, tuple[float, ...], str]:
     """§5.2 规则 3:issues 按 (code, 对象 id, bbox) 排序;可空项以空值占位,
     保证排序只取决于内容而非 Python None 比较语义。
 
     占位语义:object_id=None 与 "" 视为同键(v1 词表不允许空串 object_id,无歧义);
-    bbox=None 以 () 占位,按元组字典序排在任何四元组之前;排序键完全相等的
-    退化情形由 Python 稳定排序保持构造顺序——canonical 文档仍确定。
+    bbox=None 以 () 占位,按元组字典序排在任何四元组之前。
+
+    规则 3 补全(缺陷 P2-7 修复,v1 排序规则的补全而非升版):(code, object_id,
+    bbox) 三元组只是排序键的**前缀**;三元组相同但其余 canonical 字段(severity/
+    decision/metric/value/threshold/confidence/evidence)不同的 issue,若落在
+    Python 稳定排序上,canonical 顺序会被**构造顺序**泄漏决定——同一组 issue 换个
+    追加顺序就产出不同 report_hash,违反 §5.2「相同质量事实 → 相同 hash」。故以
+    整条 canonical 条目的规范化 JSON 文本作最终决胜键:它由量化后的 canonical 值
+    计算,与最终序列化同规则(``_canonical_json_text``,规则 2/6),因此
+    canonical 内容不同的两条 issue 排序位置必不同(全序);canonical 条目逐字节
+    相同的完全重复 issue 并列相邻,相互顺序无意义。首个版本实现中尚未有线上报告
+    出现三元组并列(规则实现按对象逐条产出,object_id/bbox 各不相同),故此补全
+    不改变任何既有报告的 canonical 文档与 hash,作为 v1 规则 3 的补全随
+    ``quality-report-v1`` 冻结,不升 schema 版本。
     """
-    return (issue.code, issue.object_id or "", tuple(issue.bbox) if issue.bbox else ())
+    bbox_key = tuple(issue.bbox) if issue.bbox else ()
+    return (issue.code, issue.object_id or "", bbox_key, _canonical_json_text(entry))
 
 
 def _places_for(field_name: str | None) -> int:
