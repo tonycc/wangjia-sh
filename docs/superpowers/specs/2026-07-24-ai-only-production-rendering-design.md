@@ -8,6 +8,7 @@
 - 切换策略：系统尚未正式上线，采用一次性干净切换；不保留 PBR、Liblib、旧全图 Refiner 或单图控制协议的运行时兼容层
 - 历史参考：[AI 渲染全方案蓝图](2026-07-04-ai-render-full-solution-blueprint.md)、[AI 渲染优化计划](2026-07-04-ai-render-optimization-plan.md)
 - 实施约束：后续 AI 渲染优化必须以本设计为准；本次确认不自动启动代码改造，实施前需另行生成任务级实施计划
+- 2026-07-26 澄清：`EDIT_UNCERTAIN` 仅在 A 已独立通过可交付硬闸时默认选择 A；不得用比较证据不足绕过 A 自身的硬失败
 
 ## 1. 决策结论
 
@@ -441,7 +442,7 @@ VLM 用于难以通过像素规则判断的语义问题，但必须遵守：
 - `EDIT_ACCEPTED`：B 修复目标问题，且保护区域保持稳定；
 - `EDIT_REJECTED_DRIFT`：选择 A 或进入全局重试；
 - `EDIT_REJECTED_QUALITY`：选择 A 或进入全局重试；
-- `EDIT_UNCERTAIN`：默认选择 A。
+- `EDIT_UNCERTAIN`：A 已独立通过可交付硬闸时默认选择 A；A 自身未通过硬闸时，不得用“比较不确定”绕过质量门槛，应进入剩余的全局重试或失败分支。
 
 ## 11. 失败分类与自动重试
 

@@ -344,9 +344,9 @@ class RenderAsset(TimestampMixin, Base):
     provider_request_id: Mapped[str | None] = mapped_column(String(128))
     # 候选资产状态(OPT1-13 S10):candidate | selected | rejected
     status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="selected")
-    # 当前 AI 产物默认 ai_enhanced；后续 ControlBundle 迁移时再演进候选语义。
+    # AI 主产物使用 ai_primary；ai_repaired 由阶段 C repair 写入。
     variant: Mapped[str] = mapped_column(
-        String(32), nullable=False, server_default="ai_enhanced"
+        String(32), nullable=False, server_default="ai_primary"
     )
     object_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
     content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -358,6 +358,60 @@ class RenderAsset(TimestampMixin, Base):
     )
 
     scene: Mapped[RenderScene] = relationship(back_populates="assets")
+
+
+class RenderRecoveryDecision(Base):
+    """阶段 C 不可变恢复决策证据；不使用 TimestampMixin 以禁止更新语义。"""
+
+    __tablename__ = "render_recovery_decisions"
+    __table_args__ = (
+        UniqueConstraint(
+            "render_scene_id", "mode", "policy_hash", "decision_hash",
+            name="uq_render_recovery_decisions_idem",
+        ),
+        Index("ix_render_recovery_decisions_tenant_scene", "tenant_id", "render_scene_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(
+        ForeignKey("tenants.id", ondelete="RESTRICT"), nullable=False, default=DEFAULT_TENANT_ID
+    )
+    render_scene_id: Mapped[str] = mapped_column(
+        ForeignKey("render_scenes.id", ondelete="RESTRICT"), nullable=False
+    )
+    source_asset_id: Mapped[str] = mapped_column(
+        ForeignKey("render_assets.id", ondelete="RESTRICT"), nullable=False
+    )
+    mode: Mapped[str] = mapped_column(String(16), nullable=False)
+    policy_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    policy_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    decision_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    action: Mapped[str] = mapped_column(String(32), nullable=False)
+    reason_code: Mapped[str] = mapped_column(String(96), nullable=False)
+    decision_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    provenance_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RenderRecoveryDecisionReport(Base):
+    """决策与质量报告的显式、不可变多对多审计关联。"""
+
+    __tablename__ = "render_recovery_decision_reports"
+    __table_args__ = (
+        UniqueConstraint(
+            "render_recovery_decision_id", "render_quality_report_id",
+            name="uq_render_recovery_decision_reports",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    render_recovery_decision_id: Mapped[str] = mapped_column(
+        ForeignKey("render_recovery_decisions.id", ondelete="RESTRICT"), nullable=False
+    )
+    render_quality_report_id: Mapped[str] = mapped_column(
+        ForeignKey("render_quality_reports.id", ondelete="RESTRICT"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class RenderQualityReport(Base):

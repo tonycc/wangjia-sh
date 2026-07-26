@@ -128,8 +128,10 @@ class AliMultimodalRenderAdapter:
         parameters: dict[str, Any] = {"size": self.size, "n": 1}
         if request.negative_prompt:
             parameters["negative_prompt"] = request.negative_prompt
-        parameters.update(self.extra_parameters)  # 配置的编辑参数覆盖内置默认
-        parameters.update(request.extra_edit_parameters)  # 单次调用编辑参数(bbox_list 等)
+        parameters.update(self.extra_parameters)
+        if request.repair is not None:
+            x1, y1, x2, y2 = request.repair.region.pixel_bbox
+            parameters["bbox_list"] = [[[x1, y1, x2, y2]]]
         return {
             "model": self.model,
             "input": {"messages": [{"role": "user", "content": content}]},

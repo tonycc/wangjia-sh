@@ -191,6 +191,32 @@ def build_refiner_from_frozen_snapshot(
         return None
 
 
+def build_recovery_adapter_from_frozen_snapshot(
+    db_session, tenant_id: str, model_snapshot: dict | None, *, role: str
+) -> tuple[AiRenderAdapter | None, dict]:
+    """阶段 C execute：冻结 repair/backup 模型快照 → 适配器 + 非密钥快照。
+
+    execute 准入校验已保证 repair 模型存在且能力/价格合规；运行时取不到实体或
+    构建失败 → (None, {})，pipeline 侧 fail-closed（绝不静默调用未准入供应商）。
+    """
+    if not isinstance(model_snapshot, dict) or not model_snapshot.get("config_id"):
+        return None, {}
+    entity = resolve_model_entity_by_id(db_session, tenant_id, str(model_snapshot["config_id"]))
+    if entity is None:
+        log_event(f"worker.render_job.frozen_{role}_not_found")
+        return None, {}
+    db_session.expunge(entity)
+    entity.protocol = str(model_snapshot.get("protocol", entity.protocol))
+    entity.model_id = str(model_snapshot.get("model", entity.model_id))
+    entity.parameters_json = filter_secret_like_params(model_snapshot.get("params"))
+    try:
+        adapter = build_renderer_for_config(db_session, tenant_id, entity)
+    except Exception:
+        log_event(f"worker.render_job.frozen_{role}_build_failed")
+        return None, {}
+    return adapter, model_snapshot
+
+
 def frozen_control_image_size(snapshot: dict, renderer: AiRenderAdapter) -> tuple[int, int]:
     """worker 的控制图尺寸与冻结 size_contract.provider_input 一致(A8 pipeline 同源)。
 
@@ -717,7 +743,13 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
                 control_image_size = control_canvas_for_image_size(
                     getattr(renderer, "size", None)
                 )
-            else:
+            # 阶段 C execute 适配器默认空（无冻结快照回退路径或未配置 repair/backup
+            # 模型时）；仅冻结分支按快照装配，缺失即 None，pipeline fail-closed。
+            repairer = None
+            repairer_snapshot: dict = {}
+            backup_renderer = None
+            backup_snapshot: dict = {}
+            if frozen_snapshot is not None:
                 try:
                     renderer = build_renderer_from_frozen_snapshot(
                         db_session, tenant_id, frozen_snapshot
@@ -765,6 +797,14 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
                 control_image_size = frozen_control_image_size(
                     frozen_snapshot, renderer
                 )
+                # 阶段 C execute：按冻结快照装配 repair/backup 适配器（准入校验保证
+                # 配置；构建失败 → None，pipeline fail-closed 不静默调用）。
+                repairer, repairer_snapshot = build_recovery_adapter_from_frozen_snapshot(
+                    db_session, tenant_id, frozen_snapshot.get("repair_model"), role="repair"
+                )
+                backup_renderer, backup_snapshot = build_recovery_adapter_from_frozen_snapshot(
+                    db_session, tenant_id, frozen_snapshot.get("backup_model"), role="backup"
+                )
             RenderPipeline(
                 db_session=db_session,
                 renderer=renderer,
@@ -790,6 +830,10 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
                 render_mode=render_mode,
                 refiner=refiner,
                 refiner_snapshot=refiner_snapshot,
+                repairer=repairer,
+                repairer_snapshot=repairer_snapshot,
+                backup_renderer=backup_renderer,
+                backup_snapshot=backup_snapshot,
             ).run(job_id)
             cfg = get_effective_config(db_session, tenant_id)
             subscribe_client = build_subscribe_message_client(cfg)

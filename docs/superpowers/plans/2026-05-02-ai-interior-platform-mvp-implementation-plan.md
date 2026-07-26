@@ -1952,7 +1952,7 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 ### 任务 AI-RENDER-400: 阶段 B2 Q3 结构语义质量
 
-状态: 未开始（下一项；依赖 AI-RENDER-300 已完成）
+状态: 进行中（30 输出 Q3 pilot、`EXTEND` 决策与 Q3 严格响应稳定化已完成；待正式人工准入）
 
 任务级实施计划: [AI-RENDER-400 Q3 结构语义质量实施计划](2026-07-26-task-ai-render-400-q3-semantic-quality-implementation-plan.md)
 
@@ -1960,10 +1960,34 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 目标: 从冻结输入构造当前机位结构化期望，建立空间类型、可见门窗、核心家具、位置、构图和严重结构漂移的 Q3 报告；接入 `quality_vlm` shadow、write-ahead attempt 和人工标注校准，形成生产准入证据。
 
-- [ ] 冻结 `SemanticExpectationV1` 和 Q3 报告 schema。
-- [ ] 实现当前机位可见门窗、核心家具和相机期望摘要。
-- [ ] 实现独立 Quality VLM 适配器和质量模型配置冻结。
-- [ ] 接入 `quality_vlm` write-ahead attempt 和异步 shadow。
+- [x] 冻结 `SemanticExpectationV1` 和 Q3 报告 schema。
+- [x] 实现当前机位可见门窗、核心家具和相机期望摘要。
+- [x] 实现独立 Quality VLM 适配器和质量模型配置冻结。
+- [x] 接入 `quality_vlm` write-ahead attempt 和异步 shadow。
 - [ ] 完成双人工标注、校准集/holdout 评估和置信度校准。
-- [ ] 形成 `GO | EXTEND | NO_GO` 决策记录。
-- [ ] 未经单独确认不启用 hard gate。
+- [x] 形成 [`EXTEND` 决策记录](2026-07-26-ai-render-400-q3-pilot-admission-record.md)；该记录不构成生产准入。
+- [x] 本轮未经单独确认不启用 hard gate，且 hard gate 继续关闭。
+
+### 任务 AI-RENDER-500: 阶段 C 针对性重试、局部修复与候选裁决
+
+状态: 功能完成，生产启用阻塞（2026-07-26；C1-C9 工程层完成，C9 结论 `EXTEND`。生产 `execute` 启用受 B2 `GO` 与真实 execute 固定集评测阻塞）
+
+任务级实施计划: [AI-RENDER-500 阶段 C 实施计划](2026-07-26-task-ai-render-500-targeted-retry-local-repair-implementation-plan.md)
+
+C1 任务级实施计划: [AI-RENDER-500 C1 恢复契约、配置与决策矩阵实施计划](2026-07-26-task-ai-render-500-c1-recovery-contracts-implementation-plan.md)
+
+实施方案: [阶段 C：针对性重试、局部修复与候选裁决设计](../specs/2026-07-26-ai-render-stage-c-retry-local-repair-design.md)
+
+准入记录: [AI-RENDER-500 阶段 C 恢复准入记录](2026-07-26-ai-render-500-stage-c-admission-record.md)
+
+目标: 将阶段 B 的结构化质量报告转换为有限、可审计的恢复动作；实现候选优先质量闸、单对象 bbox 局部修复、保护区漂移比较、一次全局重生成、成本与 deadline 硬上限以及唯一 selected 裁决，不回退 PBR 或旧 AI refiner。
+
+- [x] C1：冻结恢复契约、配置、错误码和 issue-to-action 决策矩阵。
+- [x] C2：新增恢复决策审计表、候选生命周期和 candidate 质量评测。
+- [x] C3：实现单对象 bbox 区域与类型化 repair 请求。
+- [x] C4：实现保护区、A/B 比较和 `edit_comparison` 报告。
+- [x] C5：以 `plan_only` 接入真实质量报告，不增加供应商调用。
+- [x] C6：实现受准入开关保护的 candidate-first 局部修复闭环（编排核心；pipeline 分流接线属 execute 准入后）。
+- [x] C7：实现一次全局重生成、合格备用模型和成本/deadline 限制（决策路径；A2/备用调用接线属 execute 准入后）。
+- [x] C8：完成最终候选裁决、provenance、API 和端到端状态（候选排序与决策契约；唯一 selected fencing 事务接线属 execute 准入后）。
+- [x] C9：完成固定评测、人工裁决和阶段 C `GO/EXTEND/NO-GO` 准入记录（结论 `EXTEND`）。

@@ -41,6 +41,23 @@ class Settings(BaseSettings):
     # 精修模型名(OPT4-5 双模型串联):指向已配置模型的 name;空=单模型(现状)。非空则主模型
     # 出结构准底图后,由该模型 img2img 精修补美学。回退零风险:清空即回单模型。
     render_refiner_model_name: str = ""
+    # Q3 独立质量模型名；空=当前 job 不投递 VLM shadow，主渲染不受影响。
+    render_quality_model_name: str = ""
+    # 阶段 C 自动恢复。默认 off；execute 仅允许在质量准入、预算与模型契约齐备时建单。
+    render_recovery_mode: Literal["off", "plan_only", "execute"] = "off"
+    render_recovery_policy_version: str = "recovery-v1"
+    render_recovery_max_generation_attempts: int = 2
+    render_recovery_max_repair_attempts: int = 1
+    render_recovery_max_total_cost_fen: int = 0
+    render_recovery_deadline_seconds: int = 0
+    render_recovery_quality_admission_decision: Literal["UNSET", "GO", "EXTEND", "NO_GO"] = (
+        "EXTEND"
+    )
+    render_recovery_quality_admission_record_hash: str = ""
+    render_recovery_quality_policy_hash: str = ""
+    render_recovery_quality_model_config_hash: str = ""
+    render_repair_model_name: str = ""
+    render_backup_model_name: str = ""
     # 家具体块进控制图(LI-4 硬约束,spike 定稿 wireframe):none=不画(现状 OPT4-2 配方)|
     # footprint|wireframe(A 钳位、B 精修的产线配方)|filled。仅 solid 控制图生效;配非 none 则
     # 把求解布局(含用户覆盖)的家具体块叠加进控制图,配合双模型让家具摆位忠实到出图。

@@ -17,6 +17,7 @@ from app.domains.quotas.service import (
     QuotaReversalError,
     QuotaService,
 )
+from app.domains.rendering.config_freeze import RecoveryConfigError
 from app.domains.rendering.schemas import (
     CreateRenderJobRequest,
     RenderJob,
@@ -106,6 +107,12 @@ def create_render_job(
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="尚未配置默认 AI 模型",
+        ) from error
+    except RecoveryConfigError as error:
+        log_event("render.job.recovery_preflight_failed", error_code=error.error_code)
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="自动恢复配置未通过准入校验",
         ) from error
     except KujialeConfigurationError as error:
         # real 模式错配下冷 plan_id 兜底建快照:此前静默走 mock 拿假数据,现显式报错

@@ -42,6 +42,8 @@ INPUT_SNAPSHOT_INVALID = "input_snapshot_invalid"
 CAPABILITY_PROTOCOL_UNKNOWN = "capability_protocol_unknown"  # 协议不在能力矩阵内
 CAPABILITY_CONTROL_ROLE_UNSUPPORTED = "capability_control_role_unsupported"
 CAPABILITY_MULTI_IMAGE_UNSUPPORTED = "capability_multi_image_unsupported"
+CAPABILITY_RECOVERY_ACTION_UNSUPPORTED = "capability_recovery_action_unsupported"
+CAPABILITY_BACKUP_MODEL_UNAVAILABLE = "capability_backup_model_unavailable"
 
 # provider_*:超时、限流、5xx、请求失败、响应缺失
 PROVIDER_TIMEOUT = "provider_timeout"
@@ -118,6 +120,42 @@ QUALITY_TECHNICAL_CORRUPTION = "quality_technical_corruption"
 QUALITY_WIREFRAME_LEAK_LOCAL = "quality_wireframe_leak_local"
 QUALITY_WIREFRAME_LEAK_GLOBAL = "quality_wireframe_leak_global"
 
+# quality_structure_*: Q3 结构语义报告 issue 码（阶段 B2 / Task B2.1）。
+# 这些码描述 VLM 已确认的视觉结构事实，不用于 provider/解析错误；后者在 B2.4
+# 降级为 UNKNOWN 并走 quality_vlm_* 运行错误码。
+QUALITY_STRUCTURE_ROOM_TYPE_MISMATCH = "quality_structure_room_type_mismatch"
+QUALITY_STRUCTURE_OPENING_MISSING = "quality_structure_opening_missing"
+QUALITY_STRUCTURE_OPENING_UNEXPECTED = "quality_structure_opening_unexpected"
+QUALITY_STRUCTURE_OPENING_POSITION_DRIFT = "quality_structure_opening_position_drift"
+QUALITY_STRUCTURE_FURNITURE_MISSING = "quality_structure_furniture_missing"
+QUALITY_STRUCTURE_FURNITURE_POSITION_DRIFT = "quality_structure_furniture_position_drift"
+QUALITY_STRUCTURE_CAMERA_COMPOSITION_DRIFT = "quality_structure_camera_composition_drift"
+QUALITY_STRUCTURE_WIREFRAME_OR_PLACEHOLDER = "quality_structure_wireframe_or_placeholder"
+QUALITY_STRUCTURE_SEVERE_DRIFT = "quality_structure_severe_drift"
+
+# quality_vlm_config_*: Q3 模型配置/冻结上下文错误。B2 shadow 仅将其记录为
+# UNKNOWN，绝不改变 selected、scene/job 或用户配额。
+QUALITY_VLM_CONFIG_MISSING = "quality_vlm_config_missing"
+QUALITY_VLM_CONFIG_UNVERIFIED = "quality_vlm_config_unverified"
+QUALITY_VLM_CONFIG_CAPABILITY = "quality_vlm_config_capability"
+QUALITY_VLM_CONFIG_SNAPSHOT_INVALID = "quality_vlm_config_snapshot_invalid"
+QUALITY_VLM_CONFIG_DELETED = "quality_vlm_config_deleted"
+QUALITY_VLM_CONFIG_DRIFT = "quality_vlm_config_drift"
+QUALITY_VLM_TIMEOUT = "quality_vlm_timeout"
+QUALITY_VLM_RATE_LIMITED = "quality_vlm_rate_limited"
+QUALITY_VLM_PROVIDER_ERROR = "quality_vlm_provider_error"
+QUALITY_VLM_RESPONSE_INVALID = "quality_vlm_response_invalid"
+QUALITY_VLM_RESPONSE_TOO_LARGE = "quality_vlm_response_too_large"
+QUALITY_VLM_INTERRUPTED = "quality_vlm_interrupted"
+
+# quality_edit_*:阶段 C 局部修复区域、比较与候选裁决码。C1 只冻结词表，
+# 具体 writer/状态机由 C2-C8 接入。
+QUALITY_EDIT_REGION_INVALID = "quality_edit_region_invalid"
+QUALITY_EDIT_REGION_UNSAFE = "quality_edit_region_unsafe"
+QUALITY_EDIT_REJECTED_DRIFT = "quality_edit_rejected_drift"
+QUALITY_EDIT_REJECTED_QUALITY = "quality_edit_rejected_quality"
+QUALITY_EDIT_COMPARISON_UNCERTAIN = "quality_edit_comparison_uncertain"
+
 # quality_input_*:Q0 输入一致性对账 issue 码(阶段 B1 / Task B1.3,设计 §6.1)。
 # 独立于 quality_technical_*(Q1 产物技术质量):Q0 只对账留痕/冻结输入,不解码产物。
 QUALITY_INPUT_HASH_MISMATCH = "quality_input_hash_mismatch"  # 跨记录 hash/identity 不一致
@@ -133,6 +171,11 @@ QUALITY_INPUT_PREFLIGHT_REPLAY_FAILED = "quality_input_preflight_replay_failed"
 
 # system_*:数据库、租约、对象存储、内部异常;也是未知码的统一归口
 SYSTEM_INTERNAL = "system_internal"
+SYSTEM_RECOVERY_POLICY_INVALID = "system_recovery_policy_invalid"
+SYSTEM_RECOVERY_DECISION_INVALID = "system_recovery_decision_invalid"
+SYSTEM_RECOVERY_BUDGET_EXHAUSTED = "system_recovery_budget_exhausted"
+SYSTEM_CANDIDATE_SELECTION_UNCERTAIN = "system_candidate_selection_uncertain"
+SYSTEM_AUTOMATIC_RECOVERY_EXHAUSTED = "system_automatic_recovery_exhausted"
 
 # ---------------------------------------------------------------------------
 # 旧码 → 新码映射(旧码仍由 structure_validation/pipeline/quality 产出,

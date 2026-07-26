@@ -84,8 +84,27 @@ def _run_bbox_repair(renderer, out_dir: Path, args):
     backend.put_bytes(object_path, "image/png", primary_png.read_bytes())
     base_url = backend.signed_url(object_path, expires_seconds=3600)
 
-    # bbox_list 为 [图][框][坐标] 三层:1 张底图 + 1 个框。
-    bbox = [[560, 600, 1030, 1400]]
+    from app.domains.rendering.recovery_contracts import RepairRegionV1
+    from app.domains.rendering.repair import build_typed_repair_request
+
+    # 业务层构造类型化 repair 请求；适配器边界负责转为供应商三层 bbox_list。
+    x1, y1, x2, y2 = 560, 600, 1030, 1400
+    region = RepairRegionV1(
+        target_object_id="spike-door",
+        source="instance_expected",
+        source_asset_content_hash="0" * 64,
+        normalized_bbox=(x1 / 2048, y1 / 2048, x2 / 2048, y2 / 2048),
+        pixel_bbox=(x1, y1, x2, y2),
+        source_width=2048,
+        source_height=2048,
+        padding_policy_version="repair-padding-v1",
+    )
+    repair = build_typed_repair_request(
+        source_asset_content_hash="0" * 64,
+        region=region,
+        object_name="木门",
+        model_config_hash="0" * 64,
+    )
     request = AiRenderRequest(
         job_id="spike-repair", scene_id="spike-repair",
         room_type="living_room", style_code="modern_minimal",
@@ -96,8 +115,9 @@ def _run_bbox_repair(renderer, out_dir: Path, args):
                 size_bytes=0, role="base_image",
             )
         ],
-        extra_edit_parameters={"bbox_list": [bbox]},
+        repair=repair,
     )
+    bbox = [[x1, y1, x2, y2]]
     return run_case(renderer, "bbox-repair", request, out_dir,
                     notes=[f"bbox={bbox}", "目标:门→白色推拉门,保护区不漂移"])
 
@@ -115,7 +135,7 @@ def _build_fake_renderer():
                 height=1024,
                 provider_request_id="fake-req",
                 usage_json={"image_count": 1},
-                seed=request.extra_edit_parameters.get("seed"),
+                seed=None,
             )
 
     return _Fake()

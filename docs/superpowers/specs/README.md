@@ -14,6 +14,7 @@
 - [轻量应用服务器规范化生产部署设计](2026-07-02-lighthouse-production-deployment-design.md) — 单机生产加固、不可变镜像发布、显式迁移、异机备份与托管服务演进边界
 - [AI 唯一生产渲染链优化设计](2026-07-24-ai-only-production-rendering-design.md) — **已确认的当前渲染目标态权威规格**：带家具布局 → 同源白模/Semantic/实例图 → 多图 AI 主渲染 → 结构质量闸与局部修复；已删除 PBR/Blender/shadow，Liblib、旧 Refiner 与单图协议在供应商 Spike GO 后退出
 - [阶段 B AI 渲染质量评测与结构语义裁决设计](2026-07-26-ai-render-stage-b-quality-evaluation-design.md) — **已确认（2026-07-26）**；细化固定评测集、Q0-Q2 版本化报告、Q3 结构语义、`quality_vlm` shadow 与准入证据
+- [阶段 C 针对性重试、局部修复与候选裁决设计](2026-07-26-ai-render-stage-c-retry-local-repair-design.md) — **已确认（2026-07-26）**；冻结 `off/plan_only/execute`、候选优先质量闸、单 bbox 修复、保护区漂移硬闸、一次全局重生成和生产准入边界
 - [Scene-first 确定性效果图渲染架构](2026-07-18-scene-first-rendering-architecture.md) — 历史 PBR 在线主链规格；SceneSpec、布局、编译和评测能力继续复用
 - [AI 渲染优化计划（L1→L4 忠实度阶梯）](2026-07-04-ai-render-optimization-plan.md) — 历史增量路线；已落地能力由 2026-07-24 AI 唯一生产链设计重新收编
 - [AI 渲染全方案蓝图](2026-07-04-ai-render-full-solution-blueprint.md) — 历史“控制图 + 生成模型”整体蓝图；可复用能力已由 2026-07-24 AI 唯一生产链设计重新收编
@@ -35,7 +36,8 @@
 - [AI-RENDER-100 供应商能力 Spike 实施计划](../plans/2026-07-24-task-ai-render-100-provider-capability-spike-implementation-plan.md) — 已完成，有条件 GO
 - [AI-RENDER-200 契约与输入正确性实施计划](../plans/2026-07-24-task-ai-render-200-contract-input-correctness-implementation-plan.md) — 已完成；阶段 A 输入冻结、ControlBundle、preflight 和 provenance 基线
 - [AI-RENDER-300 评测基础与 Q0-Q2 实施计划](../plans/2026-07-26-task-ai-render-300-evaluation-q0-q2-implementation-plan.md) — 已完成；版本化质量报告、Q0-Q2 shadow 规则、异步质量链路与固定评测基线，仅内部测试
-- [AI-RENDER-400 Q3 结构语义质量实施计划](../plans/2026-07-26-task-ai-render-400-q3-semantic-quality-implementation-plan.md) — 未开始（下一项；依赖 AI-RENDER-300 已完成）
+- [AI-RENDER-400 Q3 结构语义质量实施计划](../plans/2026-07-26-task-ai-render-400-q3-semantic-quality-implementation-plan.md) — 进行中；30 输出 pilot 与 `EXTEND` 决策已完成，待正式人工准入
+- [AI-RENDER-500 阶段 C 针对性重试、局部修复与候选裁决实施计划](../plans/2026-07-26-task-ai-render-500-targeted-retry-local-repair-implementation-plan.md) — 功能完成，生产启用阻塞；C1-C9 工程层完成，C9 结论 `EXTEND`，execute 受 B2 `GO` 阻塞
 - DEPLOY-001 轻量应用服务器规范化生产部署实施计划
 - AI-001 AI 模型配置中心、供应链 P0-01~P0-04、P1-01~P1-02、智能算量 v2 等阶段任务级计划已随对应阶段落地归档清理，不再作为开发依据。
 

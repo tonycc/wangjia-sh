@@ -390,6 +390,82 @@ def get_rendering_config(
             stored.get("render_refiner_model_name", settings.render_refiner_model_name)
             if stored else settings.render_refiner_model_name
         ),
+        render_quality_model_name=(
+            stored.get("render_quality_model_name", settings.render_quality_model_name)
+            if stored else settings.render_quality_model_name
+        ),
+        render_recovery_mode=(
+            stored.get("render_recovery_mode", settings.render_recovery_mode)
+            if stored else settings.render_recovery_mode
+        ),
+        render_recovery_policy_version=(
+            stored.get("render_recovery_policy_version", settings.render_recovery_policy_version)
+            if stored else settings.render_recovery_policy_version
+        ),
+        render_recovery_max_generation_attempts=(
+            stored.get(
+                "render_recovery_max_generation_attempts",
+                settings.render_recovery_max_generation_attempts,
+            )
+            if stored else settings.render_recovery_max_generation_attempts
+        ),
+        render_recovery_max_repair_attempts=(
+            stored.get(
+                "render_recovery_max_repair_attempts",
+                settings.render_recovery_max_repair_attempts,
+            )
+            if stored else settings.render_recovery_max_repair_attempts
+        ),
+        render_recovery_max_total_cost_fen=(
+            stored.get(
+                "render_recovery_max_total_cost_fen",
+                settings.render_recovery_max_total_cost_fen,
+            )
+            if stored else settings.render_recovery_max_total_cost_fen
+        ),
+        render_recovery_deadline_seconds=(
+            stored.get(
+                "render_recovery_deadline_seconds",
+                settings.render_recovery_deadline_seconds,
+            )
+            if stored else settings.render_recovery_deadline_seconds
+        ),
+        render_recovery_quality_admission_decision=(
+            stored.get(
+                "render_recovery_quality_admission_decision",
+                settings.render_recovery_quality_admission_decision,
+            )
+            if stored else settings.render_recovery_quality_admission_decision
+        ),
+        render_recovery_quality_admission_record_hash=(
+            stored.get(
+                "render_recovery_quality_admission_record_hash",
+                settings.render_recovery_quality_admission_record_hash,
+            )
+            if stored else settings.render_recovery_quality_admission_record_hash
+        ),
+        render_recovery_quality_policy_hash=(
+            stored.get(
+                "render_recovery_quality_policy_hash",
+                settings.render_recovery_quality_policy_hash,
+            )
+            if stored else settings.render_recovery_quality_policy_hash
+        ),
+        render_recovery_quality_model_config_hash=(
+            stored.get(
+                "render_recovery_quality_model_config_hash",
+                settings.render_recovery_quality_model_config_hash,
+            )
+            if stored else settings.render_recovery_quality_model_config_hash
+        ),
+        render_repair_model_name=(
+            stored.get("render_repair_model_name", settings.render_repair_model_name)
+            if stored else settings.render_repair_model_name
+        ),
+        render_backup_model_name=(
+            stored.get("render_backup_model_name", settings.render_backup_model_name)
+            if stored else settings.render_backup_model_name
+        ),
         render_furniture_control_style=(
             stored.get(
                 "render_furniture_control_style", settings.render_furniture_control_style
@@ -419,6 +495,25 @@ def update_rendering_config(
         patch["render_control_map_style"] = body.render_control_map_style
     if body.render_refiner_model_name is not None:
         patch["render_refiner_model_name"] = body.render_refiner_model_name
+    if body.render_quality_model_name is not None:
+        patch["render_quality_model_name"] = body.render_quality_model_name
+    for field in (
+        "render_recovery_mode",
+        "render_recovery_policy_version",
+        "render_recovery_max_generation_attempts",
+        "render_recovery_max_repair_attempts",
+        "render_recovery_max_total_cost_fen",
+        "render_recovery_deadline_seconds",
+        "render_recovery_quality_admission_decision",
+        "render_recovery_quality_admission_record_hash",
+        "render_recovery_quality_policy_hash",
+        "render_recovery_quality_model_config_hash",
+        "render_repair_model_name",
+        "render_backup_model_name",
+    ):
+        value = getattr(body, field)
+        if value is not None:
+            patch[field] = value
     if body.render_furniture_control_style is not None:
         patch["render_furniture_control_style"] = body.render_furniture_control_style
     if patch:

@@ -143,6 +143,43 @@ def seed_refiner_model(
     return entity
 
 
+def seed_quality_vlm_model(
+    db_session: Session,
+    *,
+    tenant_id: str = DEFAULT_TENANT_ID,
+    name: str = "quality-vlm",
+) -> db_models.AiModelConfig:
+    from app.core import secret_crypto
+    from app.domains.ai_models.models import AiModelConfig
+
+    entity = AiModelConfig(
+        id="quality-vlm-model-001",
+        tenant_id=tenant_id,
+        name=name,
+        provider_preset="ali",
+        protocol="ali_multimodal",
+        endpoint_mode="base_url",
+        endpoint="https://api.example.com/v1",
+        model_id="qwen-vl-max",
+        api_key_ciphertext=secret_crypto.encrypt("test-quality-vlm-key"),
+        parameters_json={
+            "quality_vlm": {
+                "supports_multi_image": True,
+                "supports_structured_json": True,
+                "max_images": 4,
+                "max_pixels_per_image": 1048576,
+                "region": "cn-beijing",
+            },
+            "unit_price": "0.01",
+        },
+        is_default=False,
+        verification_status="passed",
+    )
+    db_session.add(entity)
+    db_session.commit()
+    return entity
+
+
 def write_rendering_overrides(
     db_session: Session,
     values: dict,
@@ -229,6 +266,7 @@ class TestFreezeConfigSnapshotShape:
             "min_height": 256,
             "require_public_url": True,
         }
+        assert job.renderer_config_snapshot_json["quality_vlm"]["status"] == "disabled"
 
     def test_size_contract_derived_from_model_image_size(
         self,
@@ -329,6 +367,39 @@ class TestFreezeCapturesCreationTimeConfig:
         job = create_frozen_job(db_session, user)
 
         assert job.renderer_config_snapshot_json["refiner"] is None
+
+    def test_quality_vlm_is_frozen_from_creation_time_config(
+        self,
+        db_session: Session,
+        user: db_models.User,
+    ) -> None:
+        seed_default_ai_model(db_session)
+        quality_model = seed_quality_vlm_model(db_session)
+        write_rendering_overrides(
+            db_session, {"render_quality_model_name": quality_model.name}
+        )
+
+        job = create_frozen_job(db_session, user)
+
+        assert job.renderer_config_snapshot_json["quality_vlm"] == {
+            "config_version": "quality-vlm-config-v1",
+            "policy_version": "q3-semantic-shadow-v2",
+            "status": "ready",
+            "model": {
+                "config_id": quality_model.id,
+                "protocol": "ali_multimodal",
+                "model": "qwen-vl-max",
+                "params": quality_model.parameters_json,
+                "unit_price": "0.01",
+            },
+            "capabilities": {
+                "supports_multi_image": True,
+                "supports_structured_json": True,
+                "max_images": 4,
+                "max_pixels_per_image": 1048576,
+                "region": "cn-beijing",
+            },
+        }
 
     def test_later_admin_change_does_not_mutate_frozen_job(
         self,
