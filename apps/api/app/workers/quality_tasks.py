@@ -147,6 +147,14 @@ QUALITY_WORKER_VERSION = "b2.5-shadow-v1"
 QUALITY_VLM_ATTEMPT_TYPE = "quality_vlm"
 QUALITY_VLM_INTERRUPTED = error_codes.QUALITY_VLM_INTERRUPTED
 
+#: Q3 wireframe_or_placeholder 降级开关（评审后降级，2026-07-27）：Q3 线框判定
+#: 在 2048² 写实图上把护墙板分缝/木地板纹理/条纹织物误判为线框占位（误杀率高）。
+#: 未经人工标注校准前，wireframe_or_placeholder_detected 字段与对应 issue 不驱动
+#: FAIL——字段保守置 False、issue 过滤（观测维度仍保留在 issue confidence/metrics
+#: 与报告 metrics_json 的 wireframe 字段上，供后续校准）。校准后改回 True。
+Q3_WIREFRAME_DRIVES_FAIL = False
+_Q3_WIREFRAME_ISSUE_CODE = "quality_structure_wireframe_or_placeholder"
+
 # decision 最差聚合序(§5.3:UNKNOWN 是证据不足而非失败,介于 FAIL 与 PASS)。
 _DECISION_RANK = {DECISION_PASS: 0, DECISION_UNKNOWN: 1, DECISION_FAIL: 2}
 
@@ -517,7 +525,7 @@ def _run_q3_shadow(
                 usage_json=result.usage_json,
             )
             row = QualityReportService(db_session).save_semantic_report(
-                result.report,
+                _downgrade_q3_wireframe(result.report),
                 tenant_id=tenant_id,
                 render_scene_id=scene.id,
                 render_asset_id=asset.id,
@@ -525,7 +533,14 @@ def _run_q3_shadow(
                 input_hashes=input_hashes,
                 policy_version=policy_version,
                 source_attempt_id=attempt.id,
-                runtime_version_json=_runtime_version(),
+                runtime_version_json={
+                    **_runtime_version(),
+                    **(
+                        {"q3_normalization": result.normalization}
+                        if result.normalization
+                        else {}
+                    ),
+                },
             )
             db_session.commit()
             _attach_q3_report(
@@ -927,6 +942,30 @@ def _settle_existing_quality_vlm_attempt(
         policy_version=policy_version,
         attempt=attempt,
         error_code=error_code,
+    )
+
+
+def _downgrade_q3_wireframe(
+    report: SemanticQualityReportV1,
+) -> SemanticQualityReportV1:
+    """Q3 线框降级：wireframe_or_placeholder 字段与对应 issue 不驱动 FAIL（评审
+    后降级，2026-07-27）。字段保守置 False、过滤 wireframe issue；其余字段与
+    decision 原样保留（decision 由 VLM 基于未被降级的字段自报，不被本函数改动）。
+    校准后经 ``Q3_WIREFRAME_DRIVES_FAIL`` 升回。"""
+    if Q3_WIREFRAME_DRIVES_FAIL:
+        return report
+    if not report.wireframe_or_placeholder_detected and not any(
+        issue.code == _Q3_WIREFRAME_ISSUE_CODE for issue in report.issues
+    ):
+        return report
+    from dataclasses import replace as _dc_replace
+
+    return _dc_replace(
+        report,
+        wireframe_or_placeholder_detected=False,
+        issues=tuple(
+            issue for issue in report.issues if issue.code != _Q3_WIREFRAME_ISSUE_CODE
+        ),
     )
 
 

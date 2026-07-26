@@ -126,6 +126,12 @@ RULE_VERSION_Q2_CORRUPTION = "q2-corruption-v1"
 #: 替换初值,旧报告凭版本号可解释。
 Q2_THRESHOLD_VERSION_V1 = "q2-thresholds-v1"
 
+#: 线框 issue 产出开关（评审后降级，2026-07-27）：线框规则在 2048² 写实图上把
+#: 护墙板分缝/木地板纹理/条纹织物误判为线框（误杀率过高）。未经标注集校准前，
+#: 线框只记录 metrics、不产出 issue——不经 ``_merge_reports`` 进 FAIL、不进
+#: 阶段 C 恢复决策矩阵。校准阈值并升 ``RULE_VERSION_Q2_WIREFRAME`` 后改回 True。
+Q2_WIREFRAME_EMIT_ISSUE = False
+
 #: 阈值初值(全部带语义注释;进入报告证据的正是这套值,改值即升
 #: Q2_THRESHOLD_VERSION)。INITIAL 取「明显伪影才报」的偏严口径——
 #: shadow 阶段宁可漏报也要控制误报面,校准数据回来前不为召回付误杀成本。
@@ -359,6 +365,9 @@ def _wireframe_rule(
         ]
     )
     if not (thin_ok and lines_ok and coverage > local_min):
+        return
+    # 降级（Q2_WIREFRAME_EMIT_ISSUE=False）：metrics 已记录，线框不产出 issue。
+    if not Q2_WIREFRAME_EMIT_ISSUE:
         return
 
     classification = "global" if coverage > global_min else "local"

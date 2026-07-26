@@ -51,6 +51,7 @@ from app.domains.rendering.quality_report import (
     canonical_report_document,
     compute_report_hash,
 )
+from app.domains.rendering.quality_rules import q2_artifacts as q2_artifacts_module
 from app.domains.rendering.quality_rules.q2_artifacts import (
     Q2_THRESHOLD_VERSION_V1,
     Q2_THRESHOLDS_V1,
@@ -61,6 +62,13 @@ from app.domains.rendering.quality_rules.q2_artifacts import (
     RULE_VERSION_Q2_WIREFRAME,
     evaluate_q2_artifacts,
 )
+
+
+@pytest.fixture
+def wireframe_issue_enabled(monkeypatch: pytest.MonkeyPatch):
+    """显式开启线框 issue 产出（覆盖规则的完整行为；默认降级见降级语义测试）。"""
+    monkeypatch.setattr(q2_artifacts_module, "Q2_WIREFRAME_EMIT_ISSUE", True)
+    yield
 
 # ---------------------------------------------------------------------------
 # 确定性 PIL 语料(种子固定;图像即夹具,不落盘)
@@ -367,7 +375,7 @@ class TestReportSkeleton:
 
 
 class TestWireframeRule:
-    def test_global_full_frame_grid(self) -> None:
+    def test_global_full_frame_grid(self, wireframe_issue_enabled) -> None:
         report = _evaluate(_wireframe_global_image(), quality_config={})
         metrics = _metrics(report)
 
@@ -406,7 +414,7 @@ class TestWireframeRule:
         assert evidence["thin_line_pixels"] == 35242
         assert len(evidence["top_regions"]) >= 1
 
-    def test_local_patch_classified_local_only(self) -> None:
+    def test_local_patch_classified_local_only(self, wireframe_issue_enabled) -> None:
         report = _evaluate(_wireframe_local_image(), quality_config={})
         metrics = _metrics(report)
 
@@ -426,6 +434,21 @@ class TestWireframeRule:
         assert local_min < metrics["wireframe_coverage"] <= global_min
         assert issue.bbox == pytest.approx((130.0, 130.0, 129.0, 129.0), abs=0.5)
         assert issue.evidence["largest_region_px"] == 2160
+
+    def test_default_downgrade_suppresses_wireframe_issue_keeps_metrics(self) -> None:
+        """默认降级（Q2_WIREFRAME_EMIT_ISSUE=False）：metrics 保留、线框 issue 抑制、
+        不进 FAIL——未校准前不冤枉真实设计线条（护墙板分缝/木地板纹理/条纹织物）。"""
+        report = _evaluate(_wireframe_global_image(), quality_config={})
+        metrics = _metrics(report)
+
+        assert report.decision == DECISION_PASS
+        assert metrics["wireframe_coverage"] == pytest.approx(0.5071, abs=1e-3)
+        assert metrics["wireframe_directional_lines"] == 24.0
+        assert metrics["wireframe_thin_line_density"] == pytest.approx(
+            35242 / 147456, abs=1e-9
+        )
+        assert _issues(report, error_codes.QUALITY_WIREFRAME_LEAK_LOCAL) == []
+        assert _issues(report, error_codes.QUALITY_WIREFRAME_LEAK_GLOBAL) == []
 
     def test_legit_thin_lines_below_directional_gate(self) -> None:
         """少量合理细线:旧启发式判 True(发散如实钉住),新规则结构闸不检出。"""
@@ -634,7 +657,7 @@ class TestBorderRule:
 
 
 class TestNonSquareScale:
-    def test_wireframe_bbox_uses_per_axis_scale(self) -> None:
+    def test_wireframe_bbox_uses_per_axis_scale(self, wireframe_issue_enabled) -> None:
         """768×384(分析面 384×192,x 轴缩 2 倍):bbox 两轴独立还原。
 
         残片源坐标 (300,130)-(428,258);BILINEAR 重采样边缘过渡带使
@@ -778,7 +801,7 @@ class TestShadowAndDeterminism:
         )
         assert compute_report_hash(default) != compute_report_hash(overridden)
 
-    def test_purity_no_orm_writes(self) -> None:
+    def test_purity_no_orm_writes(self, wireframe_issue_enabled) -> None:
         """评测不 add/commit/flush(§2.2 纯函数边界;输入全是物化值)。"""
         engine = create_engine("sqlite:///:memory:")
         Base.metadata.create_all(engine)

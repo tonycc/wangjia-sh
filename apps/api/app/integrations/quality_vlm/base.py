@@ -162,6 +162,9 @@ class QualityVlmResult:
     provider_request_id: str | None
     usage_json: dict | None
     response_hash: str
+    # 宽松归一诊断（Q3 response_invalid 稳定化）：严格解析通过时为 None；
+    # 经宽松归一救回时记录忽略/补齐字段与 decision 归一，供审计与诊断。
+    normalization: dict | None = None
 
 
 class QualityVlmAdapter(Protocol):

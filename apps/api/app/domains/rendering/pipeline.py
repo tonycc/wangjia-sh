@@ -241,6 +241,7 @@ class RenderPipeline:
         repairer_snapshot: dict | None = None,
         backup_renderer: AiRenderAdapter | None = None,
         backup_snapshot: dict | None = None,
+        wireframe_delivery_gate: bool = True,
     ) -> None:
         self.db_session = db_session
         self.renderer = renderer
@@ -281,6 +282,9 @@ class RenderPipeline:
         self.repairer_snapshot = repairer_snapshot or {}
         self.backup_renderer = backup_renderer
         self.backup_snapshot = backup_snapshot or {}
+        # 线框泄漏交付闸开关（默认 True=硬拒绝）。评测跑批期显式置 False 改为
+        # shadow 记录，让 Q2/Q3 采到线框资产；生产默认保持 True 不变。
+        self.wireframe_delivery_gate = wireframe_delivery_gate
 
     def run(self, job_id: str) -> None:
         job = self._get_job(job_id)
@@ -765,8 +769,11 @@ class RenderPipeline:
                 # 线框泄漏交付闸（非 execute 路径）：execute 由 candidate-first 的
                 # Q2/Q3 候选闸承担拦截；off/plan_only 没有该闸，落库前必须恢复
                 # 线框硬拒绝，避免线框图直达用户可见结果（既有交付语义不回归）。
-                if self._execute_policy_or_none(scene) is None and looks_like_wireframe_leak(
-                    final.image_bytes
+                # 评测跑批期可显式关闭（wireframe_delivery_gate=False）改 shadow 记录。
+                if (
+                    self.wireframe_delivery_gate
+                    and self._execute_policy_or_none(scene) is None
+                    and looks_like_wireframe_leak(final.image_bytes)
                 ):
                     raise QualityCheckError(
                         [

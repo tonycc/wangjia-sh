@@ -354,7 +354,8 @@ def _asset_for_job(
 
 
 def _run_case(
-    db_session: Session, *, job: db_models.RenderJob, tenant_id: str, mode: str, storage: Any
+    db_session: Session, *, job: db_models.RenderJob, tenant_id: str, mode: str, storage: Any,
+    render_mode_override: str | None = None,
 ) -> tuple[db_models.RenderScene, db_models.RenderAsset]:
     if job.status == RenderJobStatus.FAILED.value:
         failed_scene = db_session.scalar(
@@ -396,7 +397,12 @@ def _run_case(
             model_snapshot=dict(snapshot.get("model") or {}),
             control_map_style=str(snapshot.get("control_map_style") or "lineart"),
             furniture_control_style=str(snapshot.get("furniture_control_style") or "none"),
-            render_mode=str(snapshot.get("render_mode") or "reference"),
+            # render_mode 可被 run_pilot 的 render_mode_override 覆盖（对照实验：
+            # reference vs edit 同 case 对比线框残留）。默认仍取冻结快照。
+            render_mode=render_mode_override or str(snapshot.get("render_mode") or "reference"),
+            # 评测跑批：线框图落库 + Q2/Q3 shadow 记录（采集真实失败模式供 Q3 评测），
+            # 不做落库前硬拒绝。生产 worker 不传此参数，默认保持硬拒绝。
+            wireframe_delivery_gate=False,
         ).run(job.id)
         db_session.expire_all()
         job = db_session.get(db_models.RenderJob, job.id)
@@ -427,7 +433,8 @@ def _require_real_ready(db_session: Session, tenant_id: str) -> None:
 
 
 def run_pilot(
-    *, manifest_path: Path, output_dir: Path, source_tenant_id: str, label: str, mode: str
+    *, manifest_path: Path, output_dir: Path, source_tenant_id: str, label: str, mode: str,
+    render_mode_override: str | None = None,
 ) -> Path:
     cases = _read_cases(manifest_path)
     db_session = SessionLocal()
@@ -449,7 +456,8 @@ def run_pilot(
                 db_session, tenant_id=tenant_id, user=user, case=case, label=label
             )
             scene, asset = _run_case(
-                db_session, job=job, tenant_id=tenant_id, mode=mode, storage=storage
+                db_session, job=job, tenant_id=tenant_id, mode=mode, storage=storage,
+                render_mode_override=render_mode_override,
             )
             bindings.append({
                 "case_id": case.case_id, "output_index": case.output_index,
@@ -475,6 +483,10 @@ def main() -> None:
     parser.add_argument("--tenant-id", default=DEFAULT_TENANT_ID)
     parser.add_argument("--out", type=Path, default=API_ROOT / "runs" / "q3" / "pilot")
     parser.add_argument("--execute", action="store_true", help="实际写入隔离 pilot 数据并执行调用")
+    parser.add_argument(
+        "--render-mode", choices=("reference", "edit"), default=None,
+        help="覆盖冻结快照的 render_mode（对照实验：reference vs edit 对比线框残留）",
+    )
     args = parser.parse_args()
     cases = _read_cases(args.manifest)
     if not args.execute:
@@ -482,7 +494,7 @@ def main() -> None:
         return
     bindings = run_pilot(
         manifest_path=args.manifest, output_dir=args.out, source_tenant_id=args.tenant_id,
-        label=args.label, mode=args.mode,
+        label=args.label, mode=args.mode, render_mode_override=args.render_mode,
     )
     print(f"[q3-shadow-pilot] {args.mode} {len(cases)} outputs -> {bindings}")
 

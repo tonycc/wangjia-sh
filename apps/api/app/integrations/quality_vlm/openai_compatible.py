@@ -17,6 +17,7 @@ from app.domains.rendering.semantic_expectation import canonical_semantic_expect
 from app.domains.rendering.semantic_quality import (
     SemanticQualityReportValidationError,
     parse_semantic_quality_report,
+    parse_semantic_quality_report_lenient,
 )
 from app.integrations.ai_render.safe_http import MAX_PROVIDER_JSON_BYTES, read_limited_response
 from app.integrations.quality_vlm.base import (
@@ -191,7 +192,17 @@ class OpenAICompatibleQualityVlmAdapter(QualityVlmAdapter):
                 report_payload = report_payload["semantic_quality_report"]
             if not isinstance(report_payload, dict):
                 raise ValueError("semantic report wrapper is not an object")
-            report = parse_semantic_quality_report(report_payload)
+            try:
+                report = parse_semantic_quality_report(report_payload)
+                normalization = None
+            except SemanticQualityReportValidationError:
+                # 严格判定失败 → 宽松接收 + 严格归一（Q3 response_invalid 稳定化）：
+                # 把"格式漂移但语义可读"的响应救回为合法报告；不可读仍 invalid。
+                report, normalization = parse_semantic_quality_report_lenient(report_payload)
+                if report is None:
+                    raise ValueError(
+                        f"semantic report unrecoverable: {normalization.get('error')}"
+                    ) from None
         except (
             KeyError,
             IndexError,
@@ -221,6 +232,7 @@ class OpenAICompatibleQualityVlmAdapter(QualityVlmAdapter):
             provider_request_id=request_id if isinstance(request_id, str) and request_id else None,
             usage_json=usage if isinstance(usage, dict) else None,
             response_hash=response_hash,
+            normalization=normalization,
         )
 
     def _log_success(

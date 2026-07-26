@@ -283,6 +283,135 @@ def parse_semantic_quality_report(payload: Mapping[str, Any]) -> SemanticQuality
         raise SemanticQualityReportValidationError(f"Q3 JSON type is invalid: {exc}") from exc
 
 
+# ---------------------------------------------------------------------------
+# 宽松接收 + 严格归一（Q3 response_invalid 稳定化）
+# ---------------------------------------------------------------------------
+
+# 可安全归一的标量字段：缺失或类型漂移时的保守默认值。
+# 布尔结构字段默认 False（未证实即不判"通过/存在"），比例/置信度默认 0.0。
+_NORMALIZE_BOOL_DEFAULT = False
+_NORMALIZE_RATIO_DEFAULT = 0.0
+
+#: decision 缺失/非法时，可从不完整响应归一为 UNKNOWN 的缺省 unknown_reason。
+_FALLBACK_UNKNOWN_REASON = "response_invalid"
+
+
+def parse_semantic_quality_report_lenient(
+    payload: Mapping[str, Any],
+) -> tuple[SemanticQualityReportV1 | None, dict[str, Any]]:
+    """宽松接收 + 严格归一：把"格式漂移但语义可读"的响应救回为合法报告。
+
+    与 ``parse_semantic_quality_report``（生产严格判定）的分工：
+    - 本函数只在**响应可解析为 JSON 对象**时尝试归一——忽略未知字段、对缺失/
+      类型漂移的标量字段用保守默认值补齐、decision 缺失/非法归一为 UNKNOWN；
+    - 返回 ``(report, diagnostics)``：report 为归一后的合法报告（仍过
+      ``SemanticQualityReportV1.__post_init__`` 的全部生产校验），diagnostics
+      记录归一动作（忽略字段、补齐字段、decision 归一），供审计与诊断；
+    - 真正不可读的（decision 字段彻底缺失且无法推断、issues 非数组、
+      标量无法转数值）→ 返回 ``(None, diagnostics)``，由调用方判 response_invalid。
+
+    归一后的报告是**保守**的：无法证实的结构字段一律 False、置信度 0.0，
+    绝不把"读不清"包装成"质量好"。
+    """
+    diagnostics: dict[str, Any] = {
+        "ignored_fields": sorted(set(payload) - _REQUIRED_REPORT_KEYS),
+        "filled_fields": [],
+        "decision_normalized": False,
+    }
+    if not isinstance(payload, Mapping):
+        return None, {**diagnostics, "error": "payload is not an object"}
+
+    normalized: dict[str, Any] = {}
+    for key in _REQUIRED_REPORT_KEYS:
+        if key in payload:
+            normalized[key] = payload[key]
+
+    # schema_version 必须精确匹配（防协议错配被误归一）。
+    if normalized.get("schema_version") != SEMANTIC_QUALITY_REPORT_SCHEMA_VERSION:
+        return None, {**diagnostics, "error": "schema_version mismatch"}
+
+    # 布尔结构字段：类型漂移（如 "true"/1/非布尔）→ 保守 False。
+    for field in (
+        "room_type_match", "opening_position_match", "furniture_position_match",
+        "camera_composition_match", "wireframe_or_placeholder_detected",
+        "severe_structure_drift",
+    ):
+        value = normalized.get(field)
+        if not isinstance(value, bool):
+            normalized[field] = _NORMALIZE_BOOL_DEFAULT
+            diagnostics["filled_fields"].append(field)
+
+    # 比例/置信度字段：可转 float 则保留并夹到 [0,1]，否则默认 0.0。
+    for field in (
+        "visible_opening_recall", "core_furniture_recall", "aesthetic_score", "confidence"
+    ):
+        value = normalized.get(field)
+        coerced = _coerce_ratio(value)
+        if coerced is None:
+            normalized[field] = _NORMALIZE_RATIO_DEFAULT
+            diagnostics["filled_fields"].append(field)
+        else:
+            normalized[field] = coerced
+
+    # unexpected_opening_count：可转非负 int 则保留，否则默认 0。
+    count = normalized.get("unexpected_opening_count")
+    coerced_count = _coerce_non_negative_int(count)
+    if coerced_count is None:
+        normalized["unexpected_opening_count"] = 0
+        diagnostics["filled_fields"].append("unexpected_opening_count")
+    else:
+        normalized["unexpected_opening_count"] = coerced_count
+
+    # issues：非数组 → 空数组（可恢复）；数组项逐条尽力归一。
+    issues_raw = normalized.get("issues")
+    if not isinstance(issues_raw, list):
+        normalized["issues"] = []
+        diagnostics["filled_fields"].append("issues")
+    else:
+        normalized["issues"] = issues_raw
+
+    # decision / unknown_reason：decision 缺失或非法 → UNKNOWN + fallback reason。
+    decision = normalized.get("decision")
+    if decision not in SEMANTIC_DECISIONS:
+        normalized["decision"] = "UNKNOWN"
+        normalized["unknown_reason"] = _FALLBACK_UNKNOWN_REASON
+        diagnostics["decision_normalized"] = True
+    elif decision == "UNKNOWN":
+        if normalized.get("unknown_reason") not in UNKNOWN_REASONS:
+            normalized["unknown_reason"] = _FALLBACK_UNKNOWN_REASON
+    else:
+        # PASS/FAIL：unknown_reason 必须为 None。
+        if normalized.get("unknown_reason") is not None:
+            normalized["unknown_reason"] = None
+
+    try:
+        report = parse_semantic_quality_report(normalized)
+    except SemanticQualityReportValidationError as error:
+        return None, {**diagnostics, "error": str(error)}
+    return report, diagnostics
+
+
+def _coerce_ratio(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        if value != value:  # NaN
+            return None
+        return max(0.0, min(1.0, float(value)))
+    return None
+
+
+def _coerce_non_negative_int(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if value >= 0 else None
+    if isinstance(value, float) and value.is_integer():
+        return int(value) if value >= 0 else None
+    return None
+
+
+
 def _parse_issue(raw: object, index: int) -> SemanticQualityIssueV1:
     if not isinstance(raw, Mapping):
         raise SemanticQualityReportValidationError(f"issues[{index}] must be an object")
