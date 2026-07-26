@@ -223,6 +223,43 @@ class TestBytesAndDecode:
         codes = {i.code for i in report.issues}
         assert error_codes.QUALITY_TECHNICAL_OBJECT_MISSING in codes
 
+    def test_bytes_none_with_object_path_fails_as_bytes_unavailable(self) -> None:
+        """对象路径在但字节缺(存储读取失败)→ quality_technical_bytes_unavailable + FAIL。
+
+        P1-6 回归:metric 级 bytes_present=FAIL 不参与裁决,缺 error issue 时
+        整体曾误判 PASS——对象落库但评测期读不到字节的资产是技术上破损的
+        产物,报告必须 FAIL。旧 checker 无对应形参组合(字节 None + 存储对象
+        存在,见模块 docstring),映射多重集合不变。
+        """
+        report = _evaluate_bytes(
+            None,
+            object_path="renders/job-1/scene-1.png",
+            expected_content_hash="a" * 64,
+        )
+
+        assert report.decision == DECISION_FAIL
+        issue = _issue_by_code(report, error_codes.QUALITY_TECHNICAL_BYTES_UNAVAILABLE)
+        assert issue.severity == SEVERITY_ERROR
+        assert issue.decision == DECISION_FAIL
+        assert issue.evidence["bytes_present"] is False
+        assert issue.evidence["object_path_present"] is True
+        # object 仍在,不重复报 object_missing;指标如实记录
+        assert error_codes.QUALITY_TECHNICAL_OBJECT_MISSING not in _issue_codes(report)
+        metrics = _metrics(report)
+        assert metrics["bytes_present"].value == 0.0
+        assert metrics["bytes_present"].decision == DECISION_FAIL
+        assert metrics["object_present"].value == 1.0
+        # 字节缺 → 实际 hash 无从计算,input 分量如实留空(不伪造)
+        assert report.input_hashes["asset_content_hash"] == ""
+
+    def test_empty_bytes_still_blank_not_bytes_unavailable(self) -> None:
+        """三态边界:空字节(b"")仍走 blank(旧 asset_empty 映射),不滑入新码。"""
+        report = _evaluate_bytes(b"", object_path="renders/job-1/scene-1.png")
+
+        assert report.decision == DECISION_FAIL
+        assert error_codes.QUALITY_TECHNICAL_BLANK in _issue_codes(report)
+        assert error_codes.QUALITY_TECHNICAL_BYTES_UNAVAILABLE not in _issue_codes(report)
+
     def test_truncated_jpeg_decode_failed(self) -> None:
         jpeg = _encode(_noise_rgb_image((512, 512), seed=3), "JPEG")
         truncated = jpeg[: len(jpeg) // 3]

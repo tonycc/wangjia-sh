@@ -28,6 +28,12 @@ Q1 只回答「产物文件本身是否完好且与留痕一致」:字节存在�
 - 不可解码:旧路径对空字节以外的坏字节不产出码(维度声明值可能通过),
   新路径产出 quality_technical_decode_failed——这是 B1 新增的探测能力,
   映射多重集合自然只覆盖两侧都有的码,decode_failed 留在报告里;
+- 字节缺失但对象路径在(P1-6):新码 quality_technical_bytes_unavailable
+  (FAIL)。旧 checker 无对应形参组合——check_render_result 的
+  asset_missing 要求字节与 URL 同时缺失(字节 None + URL 在 = 旧路径
+  放行,产物以 URL 形式存在,与本入口的"存储对象在"不同义),check_asset
+  只有 URL 维度没有字节维度;故本码与 decode_failed 同类,是报告路径
+  新增探测,不进映射多重集合;
 - 线框泄漏**不属于** Q1(§6.2):本模块绝不产出线框 issue code;pipeline
   层 ``looks_like_wireframe_leak`` 既有 hard check 不移动、不放宽,由
   tests/domains/test_wireframe_leak.py 与本模块的无漂移语料共同钉住。
@@ -166,9 +172,14 @@ def evaluate_q1_technical(
     # 三态(与旧 checker 的 issue 面一一对应,无漂移适配的语义基础):
     # - bytes==b""(有字节、长度 0)→ blank code(旧 asset_empty 的映射码);
     # - bytes is None 且对象路径也缺 → object_missing(旧 asset_missing);
-    # - bytes is None 但对象路径在 → object 检查照常,像素级检查无从执行
-    #   (bytes_present=0 如实记录,不重复报错——缺失事实已由 object/字节
-    #   指标表达,级联只会污染多重集合比较)。
+    # - bytes is None 但对象路径在 → bytes_unavailable(P1-6):产物落库
+    #   却读不到字节,属技术破损,必须 FAIL——此前只记 bytes_present=0 的
+    #   metric 级 FAIL,而 metric 不参与 _assemble 裁决,曾整体误判 PASS。
+    #   旧 checker 无对应组合:check_render_result 的 asset_missing 要求
+    #   字节与 URL 同时缺失(字节 None + URL 在 = 旧路径放行,产物以 URL
+    #   形式存在);check_asset 只有 URL 维度没有字节维度。故本码无旧映射
+    #   可入,LEGACY_TO_Q1_REPORT_CODE_V1 多重集合保持不变;像素级检查
+    #   无从执行仍不级联(缺失事实由本条 error issue 表达)。
     bytes_supplied = image_bytes is not None and len(image_bytes) > 0
     object_present = bool(object_path and object_path.strip())
     if not bytes_supplied and not object_present:
@@ -189,6 +200,17 @@ def evaluate_q1_technical(
                     "object_path_present": False,
                 },
                 message="渲染产物对象路径缺失",
+            )
+        )
+    elif not bytes_supplied and image_bytes is None:
+        # 对象路径在但字节为 None(存储读取失败/对象已清理):产物存在而
+        # 无法核验——资产质量结论 FAIL(worker 侧 QUALITY_SYSTEM_ASSET_BYTES_
+        # UNAVAILABLE 日志码记同一事件的系统侧,不重复进报告)。
+        issues.append(
+            _error(
+                error_codes.QUALITY_TECHNICAL_BYTES_UNAVAILABLE,
+                evidence={"bytes_present": False, "object_path_present": True},
+                message="产物对象路径在但字节不可用(存储读取失败或对象已清理)",
             )
         )
     metrics.append(

@@ -75,6 +75,11 @@ QUALITY_TECHNICAL_ASPECT_RATIO_MISMATCH = "quality_technical_aspect_ratio_mismat
 # 留痕 content hash ≠ 字节 SHA-256
 QUALITY_TECHNICAL_HASH_MISMATCH = "quality_technical_hash_mismatch"
 QUALITY_TECHNICAL_OBJECT_MISSING = "quality_technical_object_missing"  # 对象路径缺失/不可访问
+# 对象路径在但字节取不到(评测期存储读取失败/对象已清理):产物存在而无法
+# 核验,属资产质量结论(FAIL)。与 worker 日志码
+# QUALITY_SYSTEM_ASSET_BYTES_UNAVAILABLE(评测系统自身状态,不翻转裁决)
+# 严格分工——同一事件的两个侧面,归口词表不混用。
+QUALITY_TECHNICAL_BYTES_UNAVAILABLE = "quality_technical_bytes_unavailable"
 # 规则引擎自身异常兜底(解码零像素、单测夹具组装错误等)——不属于被评测
 # 资产的质量结论,报告 decision=UNKNOWN(证据不足而非失败,§5.3 词表)。
 QUALITY_SYSTEM_REPORT_FAILED = "quality_system_report_failed"
