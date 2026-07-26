@@ -659,6 +659,43 @@ def test_worker_dead_letters_cleanly_on_missing_graph(db_session: Session) -> No
     assert _reports(db_session) == []
 
 
+def test_worker_dead_letters_on_asset_scene_mismatch(
+    db_session: Session, user: db_models.User, storage: _MemStorage
+) -> None:
+    """归属链断裂(P1-4):事件把 A 场景的资产指到 B 场景——载荷与 DB 留痕
+    不符属 permanent(重放同载荷永不自愈),死信收敛:日志 + 返回 None,
+    不重抛、不产生报告行、资产 provenance 不被挂接。"""
+    graph = _render_one_asset(db_session, user, storage)
+    scene = graph["scene"]
+    asset = graph["asset"]
+    assert isinstance(scene, db_models.RenderScene)
+    assert isinstance(asset, db_models.RenderAsset)
+    job = db_session.get(db_models.RenderJob, scene.render_job_id)
+    assert job is not None
+
+    # 同一 job 下另起一个场景(真实双链):资产仍挂在原场景,事件错指新场景。
+    other_scene = db_models.RenderScene(
+        id="scene-quality-other", render_job_id=job.id, room_type="卧室"
+    )
+    db_session.add(other_scene)
+    db_session.commit()
+
+    result = quality_tasks.run_quality_evaluation(
+        {
+            "tenant_id": TENANT_ID,
+            "render_scene_id": other_scene.id,
+            "render_asset_id": asset.id,
+        },
+        db_session=db_session,
+        storage=storage,
+    )
+
+    assert result is None
+    assert _reports(db_session) == []
+    db_session.refresh(asset)
+    assert not (asset.provenance_manifest_json or {}).get("quality_reports")
+
+
 def test_worker_dispatch_handler_registered_and_routed() -> None:
     handler = outbox_dispatcher.HANDLERS.get("render_asset.quality_requested")
     assert handler is not None

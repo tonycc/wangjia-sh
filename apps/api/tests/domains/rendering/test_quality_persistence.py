@@ -46,6 +46,7 @@ from app.domains.rendering.quality_report import (
 )
 from app.domains.rendering.quality_service import (
     QualityReportConflictError,
+    QualityReportOwnershipError,
     QualityReportPersistenceError,
     QualityReportService,
     report_from_row,
@@ -455,24 +456,42 @@ def test_save_report_tenants_do_not_share_rows(db_session: Session) -> None:
     对当前租户不可见。
 
     注:设计 §5.1 的表级唯一键不含 tenant_id,同一 (asset, policy, input)
-    在两个租户下落库会撞表级约束;本测试用不同 input_hash 区分两侧(等价于
-    不同评测样本;policy_version 在 v1 契约中固定不可变),聚焦验证"行不跨
-    租户共享/泄露"这一隔离语义。若未来确认需要同键多租户并存,唯一键须升级
-    为含 tenant_id(升版本处理)。
+    在两个租户下落库会撞表级约束;且归属链校验(P1-4)要求 scene 所属 job
+    的 tenant 与传入 tenant 一致——本测试为 OTHER 租户种一条独立但同形的
+    job → scene → asset 链,两侧资产不同(等价不同评测对象;policy_version
+    在 v1 契约中固定不可变),聚焦验证"行不跨租户共享/泄露"这一隔离语义。
     """
     scene_id, asset_id = _seed_scene_asset(db_session)
     service = QualityReportService(db_session)
     first = _save_default(service, scene_id, asset_id)
     db_session.commit()
 
-    other_inputs = dict(INPUT_HASHES)
-    other_inputs["asset_content_hash"] = "44" * 32
-    second = service.save_report(
-        _make_report(input_hashes=other_inputs),
+    other_job = db_models.RenderJob(
+        id="job-q-other",
         tenant_id=OTHER_TENANT_ID,
-        render_scene_id=scene_id,
-        render_asset_id=asset_id,
-        input_hash=_combined_input_hash(other_inputs),
+        user_id="user-q",
+        style_template_id="style-q",
+    )
+    other_scene = db_models.RenderScene(
+        id="scene-q-other", render_job_id=other_job.id, room_type="客厅"
+    )
+    other_asset = db_models.RenderAsset(
+        id="asset-q-other",
+        render_scene_id=other_scene.id,
+        image_url="https://assets.test/q-other.png",
+        width=8,
+        height=8,
+        status="selected",
+    )
+    db_session.add_all([other_job, other_scene, other_asset])
+    db_session.commit()
+
+    second = service.save_report(
+        _make_report(),
+        tenant_id=OTHER_TENANT_ID,
+        render_scene_id=other_scene.id,
+        render_asset_id=other_asset.id,
+        input_hash=COMBINED_INPUT_HASH,
         runtime_version_json=dict(RUNTIME_VERSION),
     )
     db_session.commit()
@@ -483,6 +502,108 @@ def test_save_report_tenants_do_not_share_rows(db_session: Session) -> None:
     assert service.get_report(first.id, tenant_id=DEFAULT_TENANT_ID).id == first.id
     assert service.get_report(second.id, tenant_id=OTHER_TENANT_ID).id == second.id
     assert db_session.scalar(select(func.count()).select_from(db_models.RenderQualityReport)) == 2
+
+
+# ---------------------------------------------------------------------------
+# 归属链校验(P1-4):tenant/scene/asset 三键必须同属一条链,错链拒写
+# ---------------------------------------------------------------------------
+
+
+def _assert_no_report_rows(db_session: Session) -> None:
+    assert db_session.scalar(select(func.count()).select_from(db_models.RenderQualityReport)) == 0
+
+
+def test_save_report_rejects_missing_asset(db_session: Session) -> None:
+    """报告必须引用真实资产:FK 只挡 flush,归属链校验在写之前显式拒。"""
+    _seed_scene_asset(db_session)
+    service = QualityReportService(db_session)
+
+    with pytest.raises(QualityReportOwnershipError, match="no-such-asset"):
+        service.save_report(
+            _make_report(),
+            tenant_id=DEFAULT_TENANT_ID,
+            render_scene_id="scene-q-1",
+            render_asset_id="no-such-asset",
+            input_hash=COMBINED_INPUT_HASH,
+            runtime_version_json=dict(RUNTIME_VERSION),
+        )
+    _assert_no_report_rows(db_session)
+
+
+def test_save_report_rejects_asset_from_other_scene(db_session: Session) -> None:
+    """asset.render_scene_id ≠ 传入 render_scene_id → 拒写,不落行。
+
+    资产存在但挂在另一条链上(错 scene/错租户场景的代表)——归属链校验
+    必须在 FK 之前拦下:行一旦写入即 insert-only,无法回改。
+    """
+    _seed_scene_asset(db_session)  # asset-q-1 挂在 scene-q-1(job-q-1,默认租户)
+    other_job = db_models.RenderJob(
+        id="job-q-2",
+        tenant_id=DEFAULT_TENANT_ID,
+        user_id="user-q",
+        style_template_id="style-q",
+    )
+    other_scene = db_models.RenderScene(
+        id="scene-q-2", render_job_id=other_job.id, room_type="卧室"
+    )
+    db_session.add_all([other_job, other_scene])
+    db_session.commit()
+    service = QualityReportService(db_session)
+
+    with pytest.raises(QualityReportOwnershipError, match="资产不属于传入场景"):
+        service.save_report(
+            _make_report(),
+            tenant_id=DEFAULT_TENANT_ID,
+            render_scene_id="scene-q-2",  # 传入别的场景
+            render_asset_id="asset-q-1",
+            input_hash=COMBINED_INPUT_HASH,
+            runtime_version_json=dict(RUNTIME_VERSION),
+        )
+    _assert_no_report_rows(db_session)
+
+
+def test_save_report_rejects_tenant_mismatch_with_scene_job(db_session: Session) -> None:
+    """scene 所属 job 的 tenant ≠ 传入 tenant_id → 拒写,不落行。"""
+    scene_id, asset_id = _seed_scene_asset(db_session)  # job-q-1 属默认租户
+    service = QualityReportService(db_session)
+
+    with pytest.raises(QualityReportOwnershipError, match="租户不符"):
+        service.save_report(
+            _make_report(),
+            tenant_id=OTHER_TENANT_ID,
+            render_scene_id=scene_id,
+            render_asset_id=asset_id,
+            input_hash=COMBINED_INPUT_HASH,
+            runtime_version_json=dict(RUNTIME_VERSION),
+        )
+    _assert_no_report_rows(db_session)
+
+
+def test_save_report_idempotent_redelivery_skips_ownership_check(
+    db_session: Session,
+) -> None:
+    """幂等命中既有行直接返回:同一报告事实重放不再重复校验归属链。
+
+    归属正确性由写入时一次校验 + 写入后 insert-only 钉死;幂等查询仍按
+    tenant_id 限定,跨租户永不命中他租户唯一键行。
+    """
+    scene_id, asset_id = _seed_scene_asset(db_session)
+    service = QualityReportService(db_session)
+    row = _save_default(service, scene_id, asset_id)
+    db_session.commit()
+
+    again = service.save_report(
+        _make_report(),
+        tenant_id=DEFAULT_TENANT_ID,
+        render_scene_id=scene_id,
+        render_asset_id=asset_id,
+        input_hash=COMBINED_INPUT_HASH,
+        runtime_version_json=dict(RUNTIME_VERSION),
+    )
+    db_session.commit()
+
+    assert again.id == row.id
+    assert db_session.scalar(select(func.count()).select_from(db_models.RenderQualityReport)) == 1
 
 
 def test_service_exposes_no_update_path() -> None:

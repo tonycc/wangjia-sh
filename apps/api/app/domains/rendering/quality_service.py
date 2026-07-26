@@ -21,6 +21,15 @@ content_hash 为条件的 UPDATE」两步完成:条件 UPDATE 未命中即视为
 变化(过期任务),返回 False 且不写入。若未来出现多 worker 并发挂接同一资产,
 需升级为数据库级 JSON merge 或对资产行加锁——报告表唯一键仍保证报告本身不
 重复。
+
+归属链与隔离语义(§5.1 + 评审 P1-4):表级 FK 只保证 scene/asset 存在
+(且 ON DELETE RESTRICT),不保证三键同属一条 tenant → job → scene → asset
+链;tenants 无独立表(house 惯例),租户隔离只能靠应用层。``save_report``
+落库前强制校验归属链:资产必须存在、``asset.render_scene_id`` 必须等于传入
+scene、``scene.render_job.tenant_id`` 必须等于传入 tenant——任一不符抛
+``QualityReportOwnershipError`` 且绝不写行。幂等命中路径仍按 tenant_id 限定
+查询(跨租户永不命中彼此唯一键行),既有行一致性由 ``_verify_existing``
+的 report_hash 对账兜底。
 """
 
 from typing import Any
@@ -58,6 +67,16 @@ class QualityReportConflictError(RuntimeError):
     """
 
 
+class QualityReportOwnershipError(RuntimeError):
+    """归属链断裂(P1-4):tenant/scene/asset 三键不属同一条 tenant → job →
+    scene → asset 链(资产缺失、资产挂在别的场景、或场景所属 job 的 tenant
+    与传入不符)。
+
+    报告是租户隔离的审计事实:错链落库会把 A 租户/A 场景的质量结论记到 B
+    名下,且行一旦写入便 insert-only、无法回改——宁可拒写,绝不放行。
+    """
+
+
 class QualityReportService:
     """质量报告持久化面:save/get/attach,无 update 路径(insert-only)。"""
 
@@ -92,6 +111,12 @@ class QualityReportService:
           显式传入时参与唯一键,必须与报告一致;
         - B1 不变量(§4.1):``source_attempt_id`` 必须为空,B2 开放 quality_vlm
           时移除本拒绝;
+        - 归属链(P1-4):``render_asset_id``/``render_scene_id``/``tenant_id``
+          必须同属一条 tenant → job → scene → asset 链,落库前经
+          ``_verify_ownership_chain`` 校验,错链抛
+          ``QualityReportOwnershipError``,绝不写行(幂等命中既有行时跳过
+          该校验——同一报告事实重复提交直接返回原行,行归属由写入时一次
+          校验 + 写入后 insert-only 共同钉死);
         - ``_assume_unique_key_raced`` 仅测试/竞态模拟用:跳过 pre-SELECT
           直走 insert,强制暴露 flush 时唯一冲突的竞态回退路径(B1.2 评审
           minor #1 的覆盖入口);生产调用方不得传——它只会让正常路径多
@@ -142,6 +167,12 @@ class QualityReportService:
             if existing is not None:
                 return self._verify_existing(existing, report_hash=report_hash)
 
+        self._verify_ownership_chain(
+            tenant_id=tenant_id,
+            render_scene_id=render_scene_id,
+            render_asset_id=render_asset_id,
+        )
+
         row = db_models.RenderQualityReport(
             id=str(uuid4()),
             tenant_id=tenant_id,
@@ -183,6 +214,50 @@ class QualityReportService:
                 raise
             return self._verify_existing(existing, report_hash=report_hash)
         return row
+
+    def _verify_ownership_chain(
+        self, *, tenant_id: str, render_scene_id: str, render_asset_id: str
+    ) -> None:
+        """落库前校验 tenant → job → scene → asset 归属链(P1-4)。
+
+        三键在签名上是独立参数、表级 FK 只查存在性——``asset.render_scene_id``
+        与传入 scene 的从属关系、scene 所属 job 的租户归属均无数据库兜底
+        (tenants 无表,house 惯例),只能在这里应用层钉死:报告是租户隔离的
+        审计事实,错链写入即污染他租户/他场景,且 insert-only 无法回改。
+
+        校验放在唯一键 pre-SELECT 之后、insert 之前:同一报告事实的幂等重放
+        直接返回既有行(按 tenant_id 限定查询,跨租户永不命中),不再为防御性
+        校验多付一次父链读取;行归属由「写入时一次校验 + 写入后 insert-only」
+        钉死。竞态插入回退路径同理:回退只发生在唯一键已命中(他人已合法
+        写入)时。
+        """
+        asset = self.db_session.get(db_models.RenderAsset, render_asset_id)
+        if asset is None:
+            raise QualityReportOwnershipError(
+                f"报告引用的资产不存在: render_asset_id={render_asset_id!r}"
+                "(FK 之外显式校验——归属链校验必须先有真实资产)"
+            )
+        if asset.render_scene_id != render_scene_id:
+            raise QualityReportOwnershipError(
+                "资产不属于传入场景: "
+                f"asset.render_scene_id={asset.render_scene_id!r} "
+                f"传入 render_scene_id={render_scene_id!r} "
+                f"(render_asset_id={render_asset_id!r})"
+            )
+        scene = self.db_session.get(db_models.RenderScene, render_scene_id)
+        if scene is None:
+            raise QualityReportOwnershipError(
+                f"报告引用的场景不存在: render_scene_id={render_scene_id!r}"
+            )
+        job = self.db_session.get(db_models.RenderJob, scene.render_job_id)
+        if job is None or job.tenant_id != tenant_id:
+            raise QualityReportOwnershipError(
+                "场景所属 job 与传入租户不符: "
+                f"render_job_id={scene.render_job_id!r} "
+                f"job.tenant_id={(job.tenant_id if job is not None else None)!r} "
+                f"传入 tenant_id={tenant_id!r} "
+                f"(render_scene_id={render_scene_id!r})"
+            )
 
     def get_report(
         self, report_id: str, *, tenant_id: str

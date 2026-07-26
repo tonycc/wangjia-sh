@@ -48,9 +48,10 @@ content_hash 变化即放弃,过期任务不重试风暴)。
 失败隔离(§10):评测任何异常 → 结构化日志 ``quality_system_report_failed``
 error_code 重抛,经 outbox dispatcher 退避重试、上限后 failed;场景/job/资产
 状态、配额账本与通知字段在本模块全程只读。资产/场景/job 缺失(评测期间被
-清理)→ 死信收敛:日志 + 返回,不重抛(事件被消化,不产生重试风暴)。
+清理)与归属链断裂(资产不属事件场景,载荷与 DB 留痕不符)→ 死信收敛:
+日志 + 返回,不重抛(事件被消化,不产生重试风暴)。
 失败分类一句话:transient(评测/存储/DB 异常)= 重抛进退避重试;
-permanent(父链缺失、资产内容已变)= 死信或跳过挂接,不重试;
+permanent(父链缺失、归属链断裂、资产内容已变)= 死信或跳过挂接,不重试;
 missing-bytes(对象路径/字节缺失)= 不属失败,Q1 裁决语义。
 """
 
@@ -161,6 +162,18 @@ def run_quality_evaluation(
             render_asset_id=asset_id,
             error_code=error_codes.QUALITY_SYSTEM_REPORT_FAILED,
             reason="job_missing_or_tenant_mismatch",
+        )
+        return None
+    if asset.render_scene_id != scene.id:
+        # 归属链断裂(P1-4):资产挂在别的场景下,事件载荷与 DB 留痕不符——
+        # 与父链缺失同为 permanent(重放同载荷永不自愈),死信收敛不重试;
+        # save_report 的 _verify_ownership_chain 是第二道闸。
+        log_event(
+            "quality.report.dead_letter",
+            render_scene_id=scene_id,
+            render_asset_id=asset_id,
+            error_code=error_codes.QUALITY_SYSTEM_REPORT_FAILED,
+            reason="asset_scene_mismatch",
         )
         return None
 
