@@ -45,6 +45,7 @@ EVAL_SET = "stage-c-recovery-execute-v1"
 EXPECTED_CASE_COUNT = 18
 EXPECTED_OUTPUT_COUNT = 54
 PANEL_LIMIT = 3
+EVALUATION_SPLITS = frozenset({"calibration", "holdout"})
 
 
 class StageCFixedSetRunError(Q3PilotRunError):
@@ -131,8 +132,17 @@ def _read_stage_c_cases(manifest_path: Path) -> tuple[dict[str, Any], list[Stage
     ]
 
 
+def _select_split_cases(stage_cases: list[StageCCase], split: str | None) -> list[StageCCase]:
+    if split not in EVALUATION_SPLITS:
+        raise StageCFixedSetRunError("阶段 C fixed-set 必须显式传入 --split calibration 或 holdout")
+    selected = [stage_case for stage_case in stage_cases if stage_case.split == split]
+    if not selected:
+        raise StageCFixedSetRunError(f"阶段 C manifest 没有 {split} 输出")
+    return selected
+
+
 def _validate_execute_gate(
-    *, execute: bool, mode: str, recovery_mode: str | None, no_isolate: bool
+    *, execute: bool, mode: str, recovery_mode: str | None, no_isolate: bool, split: str | None
 ) -> None:
     if not execute:
         raise StageCFixedSetRunError("阶段 C fixed-set 必须显式传入 --execute")
@@ -143,6 +153,10 @@ def _validate_execute_gate(
     if not no_isolate:
         raise StageCFixedSetRunError(
             "阶段 C fixed-set 必须显式传入 --no-isolate，以保持已冻结的模型配置 hash"
+        )
+    if split not in EVALUATION_SPLITS:
+        raise StageCFixedSetRunError(
+            "阶段 C fixed-set 必须显式传入 --split calibration 或 holdout"
         )
 
 
@@ -253,18 +267,27 @@ def _validate_output_records(outputs: list[FixedSetOutput]) -> None:
             )
 
 
-def _validate_fixed_set_outputs(outputs: list[FixedSetOutput]) -> None:
-    if len(outputs) != EXPECTED_OUTPUT_COUNT:
+def _validate_fixed_set_outputs(
+    outputs: list[FixedSetOutput], *, expected_output_count: int, split: str
+) -> None:
+    if len(outputs) != expected_output_count:
         raise StageCFixedSetRunError(
-            f"阶段 C run 必须恰好包含 {EXPECTED_OUTPUT_COUNT} 个基础输出，实际 {len(outputs)}"
+            f"阶段 C {split} run 必须恰好包含 {expected_output_count} 个基础输出，"
+            f"实际 {len(outputs)}"
         )
+    if any(output.stage_case.split != split for output in outputs):
+        raise StageCFixedSetRunError("阶段 C run 不得混合 calibration 与 holdout 输出")
     _validate_output_records(outputs)
 
 
 def _write_run_package(
-    *, output_dir: Path, run_label: str, tenant_id: str, outputs: list[FixedSetOutput]
+    *, output_dir: Path, run_label: str, tenant_id: str, split: str, outputs: list[FixedSetOutput]
 ) -> tuple[Path, Path, Path]:
     _validate_output_dir(output_dir)
+    if split not in EVALUATION_SPLITS:
+        raise StageCFixedSetRunError("阶段 C run split 无效")
+    if any(output.stage_case.split != split for output in outputs):
+        raise StageCFixedSetRunError("阶段 C 盲评包不得混合 calibration 与 holdout 输出")
     _validate_output_records(outputs)
     output_dir.mkdir(parents=True, exist_ok=True)
     panel_dir = output_dir / "blind-panels"
@@ -275,7 +298,7 @@ def _write_run_package(
     reveal_records: list[dict[str, Any]] = []
     for output in outputs:
         case = output.stage_case.case
-        attempt_alias = f"stage-c-{_slug(run_label)}-{case.case_id}-{case.output_index}"
+        attempt_alias = f"stage-c-{_slug(run_label)}-{split}-{case.case_id}-{case.output_index}"
         panel_entries: list[dict[str, str]] = []
         reveal_panels: list[dict[str, Any]] = []
         candidate_bindings: list[dict[str, Any]] = []
@@ -324,6 +347,7 @@ def _write_run_package(
         "schema_version": "stage-c-recovery-run-bindings-v1",
         "eval_set": EVAL_SET,
         "run_label": run_label,
+        "split": split,
         "tenant_id": tenant_id,
         "mode": "real",
         "recovery_mode": "execute",
@@ -333,12 +357,14 @@ def _write_run_package(
         "schema_version": "stage-c-recovery-blind-panels-v1",
         "eval_set": EVAL_SET,
         "run_label": run_label,
+        "split": split,
         "records": blind_records,
     }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     reveal_path.write_text(json.dumps({
         "schema_version": "stage-c-recovery-reveal-map-v1",
         "eval_set": EVAL_SET,
         "run_label": run_label,
+        "split": split,
         "records": reveal_records,
     }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return bindings_path, blind_path, reveal_path
@@ -346,12 +372,17 @@ def _write_run_package(
 
 def run_fixed_set(
     *, manifest_path: Path, output_dir: Path, source_tenant_id: str, label: str,
-    execute: bool, mode: str, recovery_mode: str | None, no_isolate: bool,
+    execute: bool, mode: str, recovery_mode: str | None, no_isolate: bool, split: str | None,
 ) -> tuple[Path, Path, Path]:
     _validate_execute_gate(
-        execute=execute, mode=mode, recovery_mode=recovery_mode, no_isolate=no_isolate
+        execute=execute,
+        mode=mode,
+        recovery_mode=recovery_mode,
+        no_isolate=no_isolate,
+        split=split,
     )
     _, stage_cases = _read_stage_c_cases(manifest_path)
+    split_cases = _select_split_cases(stage_cases, split)
     _validate_output_dir(output_dir)
     if len(stage_cases) != EXPECTED_OUTPUT_COUNT:
         raise StageCFixedSetRunError("阶段 C manifest 未展开为 54 个基础输出")
@@ -365,7 +396,7 @@ def run_fixed_set(
         storage = build_storage(get_settings())
         user = _pilot_user(db_session)
         outputs: list[FixedSetOutput] = []
-        for stage_case in stage_cases:
+        for stage_case in split_cases:
             job = _materialize_job(
                 db_session,
                 tenant_id=source_tenant_id,
@@ -386,9 +417,15 @@ def run_fixed_set(
             outputs.append(
                 _output_for_scene(db_session, stage_case=stage_case, scene=scene, storage=storage)
             )
-        _validate_fixed_set_outputs(outputs)
+        _validate_fixed_set_outputs(
+            outputs, expected_output_count=len(split_cases), split=str(split)
+        )
         return _write_run_package(
-            output_dir=output_dir, run_label=label, tenant_id=source_tenant_id, outputs=outputs
+            output_dir=output_dir,
+            run_label=label,
+            tenant_id=source_tenant_id,
+            split=str(split),
+            outputs=outputs,
         )
     finally:
         db_session.close()
@@ -400,6 +437,7 @@ def main() -> None:
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
     parser.add_argument("--tenant-id", default=DEFAULT_TENANT_ID)
     parser.add_argument("--out", type=Path, default=None)
+    parser.add_argument("--split", choices=("calibration", "holdout"), required=True)
     parser.add_argument("--execute", action="store_true", help="确认实际执行供应商调用")
     parser.add_argument("--mode", choices=("fake", "real"), default="fake")
     parser.add_argument("--recovery-mode", choices=("off", "plan_only", "execute"), default=None)
@@ -411,8 +449,9 @@ def main() -> None:
             mode=args.mode,
             recovery_mode=args.recovery_mode,
             no_isolate=args.no_isolate,
+            split=args.split,
         )
-        output_dir = args.out or DEFAULT_OUTPUT_ROOT / _slug(args.label)
+        output_dir = args.out or DEFAULT_OUTPUT_ROOT / _slug(args.label) / args.split
         bindings, blind_panels, reveal_map = run_fixed_set(
             manifest_path=args.manifest,
             output_dir=output_dir,
@@ -422,6 +461,7 @@ def main() -> None:
             mode=args.mode,
             recovery_mode=args.recovery_mode,
             no_isolate=args.no_isolate,
+            split=args.split,
         )
     except Q3PilotRunError as error:
         parser.error(str(error))

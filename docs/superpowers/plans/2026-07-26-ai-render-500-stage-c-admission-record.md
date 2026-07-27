@@ -66,6 +66,6 @@
 
 1. candidate-first pipeline 分流已接入：generation A 先落 candidate、同步 Q0-Q3 质量闸、真实付费 repair attempt、A2 全局重生成和唯一 selected fencing 事务均走同一主链；
 2. plan_only 实流量已采集（§16.2 第 5 层）：动作分布、预计成本和误触发初判见上文；
-3. 使用固定 runner 执行真实 generation/repair，完成双盲人工评测与受控故障重放（§16.2 第 6 层）；
+3. 先用 fixed-set runner 执行 calibration（39 输出），完成双盲人工评测、仲裁与配置冻结；再以独立 run 执行 holdout（15 输出）和受控故障重放（§16.2 第 6 层）；
 4. `EditComparisonPolicyV1` 阈值经真实样本校准后提升版本；
 5. 灰度发布与回退演练（设计 §17）。

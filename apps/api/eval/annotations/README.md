@@ -171,12 +171,15 @@ fixture/hash 漂移或缺失问题组都使本轮保持 `EXTEND`，必须新建�
 cd apps/api
 uv run python scripts/run_stage_c_execute_fixed_set.py \
   --label <run-label> --tenant-id <frozen-eval-tenant> \
-  --out runs/stage-c/<run-label> \
+  --out runs/stage-c/<run-label>/calibration \
+  --split calibration \
   --execute --mode real --recovery-mode execute --no-isolate
 ```
 
-执行前，runner 会校验固定 manifest 的 18 个 fixture/54 个基础输出、空的 run 目录与每输出
-至多 3 个候选；任一条件不满足即在供应商调用前失败。它在 git-ignore 的
+runner 始终校验完整 frozen manifest 的 18 个 fixture/54 个基础输出，但每次只接受一个显式
+split：calibration 为 39 个输出，holdout 为 15 个输出。必须先完成 calibration 的双盲评分、
+仲裁和配置冻结，才能以新的 run 标签执行 `--split holdout`；禁止一次性跨 split 执行。空的
+run 目录或每输出超过 3 个候选时，会在供应商调用前失败。它在 git-ignore 的
 `runs/stage-c/<run>/` 写入：
 
 - `bindings.json`：仅供运行负责人使用的 scene/asset 内部绑定；

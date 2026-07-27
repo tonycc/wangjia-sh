@@ -40,10 +40,16 @@ def _candidate(*, suffix: str, variant: str = "ai_primary") -> fixed_set.Candida
 
 def test_stage_c_manifest_expands_to_frozen_fifty_four_outputs() -> None:
     _, cases = fixed_set._read_stage_c_cases(fixed_set.DEFAULT_MANIFEST)
+    calibration = fixed_set._select_split_cases(cases, "calibration")
+    holdout = fixed_set._select_split_cases(cases, "holdout")
 
     assert len(cases) == 54
     assert len({(item.case.case_id, item.case.output_index) for item in cases}) == 54
     assert {item.split for item in cases} == {"calibration", "holdout"}
+    assert len(calibration) == 39
+    assert len(holdout) == 15
+    assert {item.split for item in calibration} == {"calibration"}
+    assert {item.split for item in holdout} == {"holdout"}
 
 
 def test_stage_c_manifest_rejects_the_wrong_schema(tmp_path: Path) -> None:
@@ -55,16 +61,17 @@ def test_stage_c_manifest_rejects_the_wrong_schema(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("execute", "mode", "recovery_mode", "no_isolate"),
+    ("execute", "mode", "recovery_mode", "no_isolate", "split"),
     [
-        (False, "real", "execute", True),
-        (True, "fake", "execute", True),
-        (True, "real", "plan_only", True),
-        (True, "real", "execute", False),
+        (False, "real", "execute", True, "calibration"),
+        (True, "fake", "execute", True, "calibration"),
+        (True, "real", "plan_only", True, "calibration"),
+        (True, "real", "execute", False, "calibration"),
+        (True, "real", "execute", True, None),
     ],
 )
 def test_stage_c_execute_gate_rejects_any_missing_explicit_approval(
-    execute: bool, mode: str, recovery_mode: str, no_isolate: bool
+    execute: bool, mode: str, recovery_mode: str, no_isolate: bool, split: str | None
 ) -> None:
     with pytest.raises(fixed_set.StageCFixedSetRunError):
         fixed_set._validate_execute_gate(
@@ -72,6 +79,7 @@ def test_stage_c_execute_gate_rejects_any_missing_explicit_approval(
             mode=mode,
             recovery_mode=recovery_mode,
             no_isolate=no_isolate,
+            split=split,
         )
 
 
@@ -98,6 +106,7 @@ def test_stage_c_blind_package_hides_internal_candidate_identity(tmp_path: Path)
         output_dir=tmp_path / "run",
         run_label="C9 execute",
         tenant_id="tenant-eval",
+        split="calibration",
         outputs=outputs,
     )
 
@@ -105,6 +114,9 @@ def test_stage_c_blind_package_hides_internal_candidate_identity(tmp_path: Path)
     blind = json.loads(blind_path.read_text(encoding="utf-8"))
     reveal = json.loads(reveal_path.read_text(encoding="utf-8"))
     assert len(bindings["bindings"]) == 2
+    assert bindings["split"] == "calibration"
+    assert blind["split"] == "calibration"
+    assert reveal["split"] == "calibration"
     assert [len(record["panels"]) for record in blind["records"]] == [2, 1]
     panel_ids = [
         panel["panel_id"] for record in blind["records"] for panel in record["panels"]
@@ -130,6 +142,7 @@ def test_stage_c_blind_package_refuses_to_mix_with_an_existing_run(tmp_path: Pat
             output_dir=output_dir,
             run_label="run",
             tenant_id="tenant-eval",
+            split="calibration",
             outputs=[],
         )
 
@@ -182,4 +195,5 @@ def test_stage_c_existing_output_dir_stops_before_opening_a_database(
             mode="real",
             recovery_mode="execute",
             no_isolate=True,
+            split="calibration",
         )
