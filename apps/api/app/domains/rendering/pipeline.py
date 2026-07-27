@@ -1247,6 +1247,11 @@ class RenderPipeline:
         image_url = self._store_render_result(
             scene.render_job_id, scene.id, attempt.attempt_no, result, suffix="-repair"
         )
+        # repair B 的 Q0 上下文继承源 generation A(Q0 对账基准是 generation 的
+        # 实发输入,不是 repair request):render_input_hash 与 control_maps_sent 复用
+        # 源 candidate 的留痕——否则 Q0 拿 repair request hash/base_image 对 generation
+        # 基准,必报 hash/control_map mismatch(审核 P1)。
+        source_quality = (source.provenance_manifest_json or {})
         b_id = self._store_candidate_asset(
             scene, image_url, result, attempt=attempt, variant="ai_repaired",
             object_path=(
@@ -1257,23 +1262,15 @@ class RenderPipeline:
                 else None
             ),
             asset_quality_context={
-                "render_input_hash": request.input_hash,
+                "render_input_hash": source.render_input_hash,
                 "renderer_config_hash": renderer_config_snapshot_hash(
                     scene.render_job.renderer_config_snapshot_json
                 ),
                 # repair 的 generation 锚点指向初次 generation attempt(源 candidate 的
                 # provenance.generation_attempt_id),不是 repair attempt——Q0 只认
                 # attempt_type == "generation"(审核 P1)。
-                "generation_attempt_id": (
-                    (source.provenance_manifest_json or {}).get("generation_attempt_id")
-                ),
-                "control_maps_sent": [
-                    {
-                        "role": "base_image",
-                        "delivery": "model_input",
-                        "content_hash": source.content_hash,
-                    }
-                ],
+                "generation_attempt_id": source_quality.get("generation_attempt_id"),
+                "control_maps_sent": source_quality.get("control_maps_sent") or [],
             },
         )
         self._finalize_attempt(attempt, "SUCCEEDED", result=result, asset_id=b_id)
@@ -1375,6 +1372,20 @@ class RenderPipeline:
         spatial_model = SpatialModelBuilder().build(
             structure_snapshot_source(job.structure_snapshot)
         )
+        # 派生机位(非用户选定):_spec_camera_xy 返回 None 时,按初次生成同源经
+        # camera_for_room 推导——不能直接用 None 构建 bundle(_camera_hash(None)),
+        # 否则 A2 与 Q0 回放按 provider 尺寸推导的相机得到不同 hash(审核 P1)。
+        if camera_xy is None:
+            target_room = select_target_room(
+                spatial_model.rooms, scene.structure_room_id, scene.room_type
+            )
+            if target_room is not None:
+                control_width, control_height = size_contract.provider_input
+                derived = camera_for_room(target_room, control_width, control_height)
+                camera_xy = (
+                    (derived.eye[0] * 1000, derived.eye[2] * 1000),
+                    (derived.target[0] * 1000, derived.target[2] * 1000),
+                )
         scene_spec_hash = (
             frozen_spec.metadata.content_hash
             if frozen_spec.metadata and frozen_spec.metadata.content_hash
