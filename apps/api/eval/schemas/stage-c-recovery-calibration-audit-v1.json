@@ -1,0 +1,288 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "stage-c-recovery-calibration-audit-v1",
+  "title": "阶段 C calibration 失败归因报告 v1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "eval_set",
+    "run_label",
+    "split",
+    "frozen_inputs",
+    "root_cause_counts",
+    "records"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "stage-c-recovery-calibration-audit-v1"
+    },
+    "eval_set": {
+      "type": "string",
+      "minLength": 1
+    },
+    "run_label": {
+      "type": "string",
+      "minLength": 1
+    },
+    "split": {
+      "const": "calibration"
+    },
+    "frozen_inputs": {
+      "type": "object",
+      "required": [
+        "summary_sha256",
+        "annotations_sha256",
+        "reveal_map_sha256",
+        "bindings_sha256",
+        "manifest_sha256",
+        "output_count",
+        "panel_count"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "summary_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "annotations_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "reveal_map_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "bindings_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "manifest_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "output_count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "panel_count": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "root_cause_counts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 1
+      }
+    },
+    "records": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/record"
+      }
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "nullable_boolean": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "quality_decision": {
+      "enum": [
+        "PASS",
+        "FAIL",
+        "UNKNOWN"
+      ]
+    },
+    "selection_action": {
+      "enum": [
+        "PRIMARY",
+        "LOCAL_BBOX_REPAIR",
+        "GLOBAL_REGENERATE",
+        "USE_BACKUP_MODEL",
+        "none",
+        "unknown"
+      ]
+    },
+    "record": {
+      "type": "object",
+      "required": [
+        "case_id",
+        "output_ref",
+        "target_issue_group",
+        "scene_status",
+        "decision_action",
+        "decision_reason",
+        "human_final_selection_action",
+        "system_selection_action",
+        "root_causes",
+        "panels"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "case_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "output_ref": {
+          "type": "object",
+          "required": [
+            "attempt_alias",
+            "output_index"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "attempt_alias": {
+              "type": "string",
+              "minLength": 1
+            },
+            "output_index": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "target_issue_group": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scene_status": {
+          "enum": [
+            "SUCCEEDED",
+            "FAILED"
+          ]
+        },
+        "decision_action": {
+          "enum": [
+            "ACCEPT_PRIMARY",
+            "LOCAL_BBOX_REPAIR",
+            "GLOBAL_REGENERATE",
+            "USE_BACKUP_MODEL",
+            "DEFER",
+            "FAIL"
+          ]
+        },
+        "decision_reason": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "human_final_selection_action": {
+          "$ref": "#/$defs/selection_action"
+        },
+        "system_selection_action": {
+          "$ref": "#/$defs/selection_action"
+        },
+        "root_causes": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "q3_false_positive_selected",
+              "q3_false_negative_primary",
+              "false_failure_primary_available",
+              "global_regeneration_no_human_benefit",
+              "deterministic_human_disagreement",
+              "human_unknown",
+              "system_selection_mismatch"
+            ]
+          }
+        },
+        "panels": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": {
+            "$ref": "#/$defs/panel"
+          }
+        }
+      }
+    },
+    "panel": {
+      "type": "object",
+      "required": [
+        "panel_id",
+        "action",
+        "system_status",
+        "human_label",
+        "deterministic_decision",
+        "semantic_decision",
+        "semantic_issue_codes",
+        "semantic_unknown_reason"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "panel_id": {
+          "type": "string",
+          "pattern": "^panel-[a-z0-9]{6}$"
+        },
+        "action": {
+          "enum": [
+            "PRIMARY",
+            "LOCAL_BBOX_REPAIR",
+            "GLOBAL_REGENERATE",
+            "USE_BACKUP_MODEL"
+          ]
+        },
+        "system_status": {
+          "enum": [
+            "candidate",
+            "selected",
+            "rejected"
+          ]
+        },
+        "human_label": {
+          "type": "object",
+          "required": [
+            "deliverable",
+            "target_issue_improved",
+            "protected_region_drift"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "deliverable": {
+              "$ref": "#/$defs/nullable_boolean"
+            },
+            "target_issue_improved": {
+              "$ref": "#/$defs/nullable_boolean"
+            },
+            "protected_region_drift": {
+              "$ref": "#/$defs/nullable_boolean"
+            }
+          }
+        },
+        "deterministic_decision": {
+          "$ref": "#/$defs/quality_decision"
+        },
+        "semantic_decision": {
+          "$ref": "#/$defs/quality_decision"
+        },
+        "semantic_issue_codes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "semantic_unknown_reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

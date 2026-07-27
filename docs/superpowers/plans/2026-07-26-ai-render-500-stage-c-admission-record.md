@@ -85,6 +85,26 @@ generation/recovery 调用、双盲人工定稿和正式揭盲评分。B2 已在
 - Selected provenance 27/27 完整。自然 calibration 只直接命中要求的 3/11 个问题组，
   仍缺 8 组；人工终值共有 75 个三态字段为显式 `unknown`。
 
+#### Calibration 逐例失败归因
+
+- 使用冻结 summary、annotation、reveal、bindings、manifest 及数据库 Q0-Q3/恢复决策生成
+  39 条脱敏逐例报告；报告通过
+  `stage-c-recovery-calibration-audit-v1` schema 和敏感字段扫描，SHA-256=
+  `9f5528a3172faf537024bbe80f3742545b1c7ac0bf076387ef8ff043bf875a8d`。
+- `q3_false_negative_primary=22`：人工判 primary 可交付，但 Q3 为 `FAIL/UNKNOWN`；
+  `q3_false_positive_selected=15`：系统 selected 被人工判不可交付，但 Q3 为 `PASS`。
+- `false_failure_primary_available=12`：12 个系统失败输出全部存在人工选择的 primary；
+  `global_regeneration_no_human_benefit=24`：24 个 A2 均被人工判不可交付。
+- `system_selection_mismatch=28`，`human_unknown=30`；没有
+  `deterministic_human_disagreement`。根因标签按输出可重叠，不作为互斥分母。
+- 归因确认当前主要缺口位于 Q3 与人工语义判断之间，以及其后候选裁决产生的级联结果；
+  没有证据支持直接放宽 Q3 hard gate。后续必须先针对样本修正质量策略并运行新版本
+  calibration。
+- fixed-set runner 已增加 holdout fail-closed 门禁：只接受
+  `stage-c-recovery-calibration-summary-v2` 的 `READY_FOR_HOLDOUT` 结果及双人批准 freeze，
+  并在输出目录、数据库和供应商调用前核对全部输入和配置 hash。当前 v1 `EXTEND` summary
+  无法通过。
+
 ## 决策与后续
 
 决定为 `EXTEND`：阶段 C 工程层已实现，但 calibration 显示当前全局重生成和最终候选裁决
@@ -106,8 +126,9 @@ generation/recovery 调用、双盲人工定稿和正式揭盲评分。B2 已在
 
 1. candidate-first pipeline 分流已接入：generation A 先落 candidate、同步 Q0-Q3 质量闸、真实付费 repair attempt、A2 全局重生成和唯一 selected fencing 事务均走同一主链；
 2. plan_only 实流量已采集（§16.2 第 5 层）：动作分布、预计成本和误触发初判见上文；
-3. calibration 39 输出、双盲人工定稿和正式揭盲评分已完成；下一步先对 24 个全局重生成
-   负样本、15 个误接受和 12 个误失败做逐例归因，修正策略/候选裁决后新建 calibration 版本；
+3. calibration 39 输出、双盲人工定稿、正式揭盲评分和逐例失败归因已完成；下一步依据 22 个
+   Q3 false negative、15 个 Q3 false positive 和 12 个 false failure 修正质量策略/候选
+   裁决，并新建 calibration 版本；
 4. 通过受控故障重放补齐缺失的 8 个要求问题组、局部修复和保护区漂移证据；
 5. 新 calibration 达标后再冻结配置与 `EditComparisonPolicyV1`，随后以独立 run 一次性执行
    holdout（15 输出）；

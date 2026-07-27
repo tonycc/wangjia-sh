@@ -53,7 +53,7 @@ def score_calibration(
     provenance: dict[OutputKey, dict[str, Any]],
     frozen_hashes: dict[str, str],
 ) -> dict[str, Any]:
-    outputs = _join_outputs(annotations, reveal_map, bindings)
+    outputs = join_calibration_outputs(annotations, reveal_map, bindings)
     output_keys = [output["key"] for output in outputs]
     if set(provenance) != set(output_keys):
         raise StageCRecoveryScoringError("provenance 与 calibration 输出身份集合不一致")
@@ -167,7 +167,7 @@ def score_calibration(
     }
 
 
-def _join_outputs(
+def join_calibration_outputs(
     annotations: dict[str, Any],
     reveal_map: dict[str, Any],
     bindings: dict[str, Any],

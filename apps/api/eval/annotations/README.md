@@ -279,3 +279,58 @@ scene/asset/attempt/report/decision ID、对象路径、URL、Prompt 或供应�
 通过已记录的受控故障重放补齐；不能把未观察到的问题当作通过，也不能把 B2 的 30 输出
 shadow pilot 当作阶段 C 准入样本。全部分组、holdout、成本、P95、无结果率与人工分歧具备
 完整证据前，阶段 C 结论保持 `EXTEND`，生产模式维持 `off`/`plan_only`。
+
+### Calibration 失败归因与 Holdout 门禁
+
+`calibration-summary.json` 冻结后，用其 SHA-256 和前述四份输入 hash 导出逐例失败归因。
+导出器只保留 case/output/panel alias、候选 action、稳定 reason code、Q0-Q3 决策与 issue
+code、人工终值；不输出内部 scene/asset/report/decision ID、URL、对象路径、Prompt 或
+供应商 request：
+
+```sh
+uv run python scripts/audit_stage_c_recovery_calibration.py \
+  --summary runs/stage-c/stage-c-calibration-v1/calibration-summary.json \
+  --annotations runs/stage-c/stage-c-calibration-v1/annotation/annotations.json \
+  --reveal-map runs/stage-c/stage-c-calibration-v1/calibration/reveal-map.json \
+  --bindings runs/stage-c/stage-c-calibration-v1/calibration/bindings.json \
+  --manifest eval/manifests/stage-c-recovery-execute-v1.json \
+  --expected-summary-sha256 0cc99e1e8d6c4f9ee22f5881e5dfcd8241866cc8a9b3e10114d86e227d42c4e5 \
+  --expected-annotations-sha256 1ed02cd60ffbc406b7ad750272e91a37e2e1991f05a41758ccce5e49011f5b33 \
+  --expected-reveal-map-sha256 b73ef0deebe143d42adc0200eeda716e3a5f72ddfec970a88b10ab5a993c1a0b \
+  --expected-bindings-sha256 dd6dcadf5c71418718c0278b067fdc2f64a4f7eabad9010c69fa53d39d65fdaa \
+  --expected-manifest-sha256 244c3059f2c48c5b51c3bf16c0781915d2f1833a5236a80df37445d1d7c5d1cf \
+  --out runs/stage-c/stage-c-calibration-v1/calibration-audit.json
+```
+
+本轮真实 audit SHA-256 为
+`9f5528a3172faf537024bbe80f3742545b1c7ac0bf076387ef8ff043bf875a8d`。逐输出计数为：
+`q3_false_negative_primary=22`、`q3_false_positive_selected=15`、
+`false_failure_primary_available=12`、`global_regeneration_no_human_benefit=24`、
+`human_unknown=30`、`system_selection_mismatch=28`；没有观察到
+`deterministic_human_disagreement`。这些分类可重叠，不能相加当作独立输出分母。
+
+holdout runner 现在强制要求以下两个文件：
+
+- `--calibration-summary`：由后续修正版 scorer 产生的
+  `stage-c-recovery-calibration-summary-v2`，且 `calibration_verdict` 必须为
+  `READY_FOR_HOLDOUT`；
+- `--calibration-freeze`：符合
+  [`stage-c-recovery-calibration-freeze-v1.json`](../schemas/stage-c-recovery-calibration-freeze-v1.json)
+  的双人批准文件，冻结 summary、annotation、reveal、bindings、manifest、renderer
+  snapshot 与 recovery 配置 hash。
+
+未来只有新 calibration 达标并完成上述冻结后，才可执行：
+
+```sh
+uv run python scripts/run_stage_c_execute_fixed_set.py \
+  --label <new-holdout-run-label> --tenant-id <frozen-eval-tenant> \
+  --out runs/stage-c/<new-holdout-run-label>/holdout \
+  --split holdout \
+  --calibration-summary runs/stage-c/<calibration-run>/calibration-summary.json \
+  --calibration-freeze runs/stage-c/<calibration-run>/calibration-freeze.json \
+  --execute --mode real --recovery-mode execute --no-isolate
+```
+
+门禁先于输出目录、数据库和供应商调用校验。当前
+`stage-c-recovery-calibration-summary-v1` 固定为 `EXTEND`，不能生成有效 freeze，也不能
+进入 holdout；calibration split 反向拒绝两个 holdout 专用参数。

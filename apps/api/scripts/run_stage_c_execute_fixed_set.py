@@ -7,11 +7,13 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import secrets
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +28,7 @@ from app.core.tenancy import DEFAULT_TENANT_ID  # noqa: E402
 from app.db import models as db_models  # noqa: E402
 from app.db.session import SessionLocal  # noqa: E402
 from app.domains.rendering.config_freeze import build_renderer_config_snapshot  # noqa: E402
+from app.domains.rendering.pipeline import renderer_config_snapshot_hash  # noqa: E402
 from scripts.run_q3_shadow_pilot import (  # noqa: E402
     API_ROOT,
     PilotCase,
@@ -46,6 +49,18 @@ EXPECTED_CASE_COUNT = 18
 EXPECTED_OUTPUT_COUNT = 54
 PANEL_LIMIT = 3
 EVALUATION_SPLITS = frozenset({"calibration", "holdout"})
+CALIBRATION_FREEZE_SCHEMA = "stage-c-recovery-calibration-freeze-v1"
+READY_CALIBRATION_SUMMARY_SCHEMA = "stage-c-recovery-calibration-summary-v2"
+READY_FOR_HOLDOUT = "READY_FOR_HOLDOUT"
+CONFIG_HASH_FIELDS = {
+    "quality_admission_record_hash": "quality_admission_record_hash",
+    "quality_policy_hash": "quality_policy_hash",
+    "quality_model_config_hash": "quality_model_config_hash",
+    "primary_model_config_hash": "primary_model_config_hash",
+    "repair_model_config_hash": "repair_model_config_hash",
+    "backup_model_config_hash": "backup_model_config_hash",
+    "recovery_policy_hash": "policy_hash",
+}
 
 
 class StageCFixedSetRunError(Q3PilotRunError):
@@ -142,8 +157,16 @@ def _select_split_cases(stage_cases: list[StageCCase], split: str | None) -> lis
 
 
 def _validate_execute_gate(
-    *, execute: bool, mode: str, recovery_mode: str | None, no_isolate: bool, split: str | None
-) -> None:
+    *,
+    execute: bool,
+    mode: str,
+    recovery_mode: str | None,
+    no_isolate: bool,
+    split: str | None,
+    manifest_path: Path = DEFAULT_MANIFEST,
+    calibration_summary_path: Path | None = None,
+    calibration_freeze_path: Path | None = None,
+) -> dict[str, Any] | None:
     if not execute:
         raise StageCFixedSetRunError("阶段 C fixed-set 必须显式传入 --execute")
     if mode != "real":
@@ -158,6 +181,180 @@ def _validate_execute_gate(
         raise StageCFixedSetRunError(
             "阶段 C fixed-set 必须显式传入 --split calibration 或 holdout"
         )
+    if split == "calibration":
+        if calibration_summary_path is not None or calibration_freeze_path is not None:
+            raise StageCFixedSetRunError("calibration 不接受 holdout freeze 参数")
+        return None
+    if calibration_summary_path is None or calibration_freeze_path is None:
+        raise StageCFixedSetRunError(
+            "holdout 必须显式传入 --calibration-summary 和 --calibration-freeze"
+        )
+    return _validate_holdout_freeze(
+        summary_path=calibration_summary_path,
+        freeze_path=calibration_freeze_path,
+        manifest_path=manifest_path,
+    )
+
+
+def _validate_holdout_freeze(
+    *,
+    summary_path: Path,
+    freeze_path: Path,
+    manifest_path: Path,
+) -> dict[str, Any]:
+    summary = _read_json_object(summary_path, "calibration summary")
+    freeze = _read_json_object(freeze_path, "calibration freeze")
+    required_freeze_fields = {
+        "schema_version",
+        "eval_set",
+        "calibration_run_label",
+        "decision",
+        "summary_schema_version",
+        "summary_sha256",
+        "annotations_sha256",
+        "reveal_map_sha256",
+        "bindings_sha256",
+        "manifest_sha256",
+        "renderer_config_snapshot_hash",
+        "config_hashes",
+        "approved_by",
+        "approved_at",
+    }
+    if set(freeze) != required_freeze_fields:
+        raise StageCFixedSetRunError("calibration freeze 字段集合无效")
+    if (
+        freeze["schema_version"] != CALIBRATION_FREEZE_SCHEMA
+        or freeze["eval_set"] != EVAL_SET
+        or freeze["decision"] != READY_FOR_HOLDOUT
+        or freeze["summary_schema_version"] != READY_CALIBRATION_SUMMARY_SCHEMA
+    ):
+        raise StageCFixedSetRunError("calibration freeze 版本或 READY_FOR_HOLDOUT 决策无效")
+    if (
+        summary.get("schema_version") != READY_CALIBRATION_SUMMARY_SCHEMA
+        or summary.get("eval_set") != EVAL_SET
+        or summary.get("split") != "calibration"
+        or summary.get("calibration_verdict") != READY_FOR_HOLDOUT
+        or not isinstance(summary.get("run_label"), str)
+        or not summary["run_label"]
+        or summary.get("run_label") != freeze["calibration_run_label"]
+    ):
+        raise StageCFixedSetRunError("calibration summary 尚未正式批准进入 holdout")
+    for name in (
+        "summary_sha256",
+        "annotations_sha256",
+        "reveal_map_sha256",
+        "bindings_sha256",
+        "manifest_sha256",
+    ):
+        _require_sha256(freeze[name], name)
+    if _sha256_file(summary_path) != freeze["summary_sha256"]:
+        raise StageCFixedSetRunError("calibration summary SHA-256 与 freeze 不一致")
+    if _sha256_file(manifest_path) != freeze["manifest_sha256"]:
+        raise StageCFixedSetRunError("阶段 C manifest SHA-256 与 calibration freeze 不一致")
+    frozen_inputs = summary.get("frozen_inputs")
+    if not isinstance(frozen_inputs, dict):
+        raise StageCFixedSetRunError("calibration summary 缺少 frozen_inputs")
+    for name in (
+        "annotations_sha256",
+        "reveal_map_sha256",
+        "bindings_sha256",
+        "manifest_sha256",
+    ):
+        if frozen_inputs.get(name) != freeze[name]:
+            raise StageCFixedSetRunError(f"calibration {name} 与 freeze 不一致")
+    approved_by = freeze["approved_by"]
+    if (
+        not isinstance(approved_by, list)
+        or len(approved_by) != 2
+        or not all(_valid_approver_alias(alias) for alias in approved_by)
+        or len(set(approved_by)) != 2
+    ):
+        raise StageCFixedSetRunError("holdout freeze 必须由两个不同 alias 批准")
+    approved_at = freeze["approved_at"]
+    try:
+        if not isinstance(approved_at, str):
+            raise ValueError
+        datetime.strptime(approved_at, "%Y-%m-%dT%H:%M:%SZ")
+    except ValueError:
+        raise StageCFixedSetRunError(
+            "holdout freeze approved_at 必须是 UTC 秒级时间"
+        ) from None
+    _require_sha256(freeze["renderer_config_snapshot_hash"], "renderer config snapshot")
+    config_hashes = freeze["config_hashes"]
+    if not isinstance(config_hashes, dict) or set(config_hashes) != set(CONFIG_HASH_FIELDS):
+        raise StageCFixedSetRunError("holdout freeze config_hashes 字段集合无效")
+    for name, value in config_hashes.items():
+        if name == "backup_model_config_hash" and value is None:
+            continue
+        _require_sha256(value, name)
+    return freeze
+
+
+def _read_json_object(path: Path, label: str) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise StageCFixedSetRunError(f"{label} 无法读取: {path}") from error
+    if not isinstance(value, dict):
+        raise StageCFixedSetRunError(f"{label} 必须是 JSON object")
+    return value
+
+
+def _sha256_file(path: Path) -> str:
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError as error:
+        raise StageCFixedSetRunError(f"冻结文件无法读取: {path}") from error
+
+
+def _require_sha256(value: object, label: str) -> str:
+    if (
+        not isinstance(value, str)
+        or len(value) != 64
+        or any(character not in "0123456789abcdef" for character in value)
+    ):
+        raise StageCFixedSetRunError(f"{label} SHA-256 无效")
+    return value
+
+
+def _valid_approver_alias(value: object) -> bool:
+    return (
+        isinstance(value, str)
+        and bool(value)
+        and value[0].isalnum()
+        and all(
+            character.isascii() and (character.isalnum() or character in "_-")
+            for character in value
+        )
+    )
+
+
+def _config_hashes_from_snapshot(snapshot: object) -> dict[str, str | None]:
+    recovery = snapshot.get("recovery") if isinstance(snapshot, dict) else None
+    if not isinstance(recovery, dict):
+        raise StageCFixedSetRunError("源租户冻结快照缺少 recovery")
+    hashes = {
+        freeze_name: recovery.get(snapshot_name)
+        for freeze_name, snapshot_name in CONFIG_HASH_FIELDS.items()
+    }
+    for name, value in hashes.items():
+        if name == "backup_model_config_hash" and value is None:
+            continue
+        _require_sha256(value, name)
+    return hashes
+
+
+def _validate_runtime_freeze(
+    freeze: dict[str, Any] | None,
+    snapshot: dict[str, Any],
+) -> None:
+    if freeze is None:
+        return
+    actual_snapshot_hash = renderer_config_snapshot_hash(snapshot)
+    if actual_snapshot_hash != freeze["renderer_config_snapshot_hash"]:
+        raise StageCFixedSetRunError("当前 renderer config snapshot 与 holdout freeze 不一致")
+    if _config_hashes_from_snapshot(snapshot) != freeze["config_hashes"]:
+        raise StageCFixedSetRunError("当前 recovery 配置 hash 集合与 holdout freeze 不一致")
 
 
 def _candidate_action(variant: str) -> str:
@@ -373,13 +570,18 @@ def _write_run_package(
 def run_fixed_set(
     *, manifest_path: Path, output_dir: Path, source_tenant_id: str, label: str,
     execute: bool, mode: str, recovery_mode: str | None, no_isolate: bool, split: str | None,
+    calibration_summary_path: Path | None = None,
+    calibration_freeze_path: Path | None = None,
 ) -> tuple[Path, Path, Path]:
-    _validate_execute_gate(
+    holdout_freeze = _validate_execute_gate(
         execute=execute,
         mode=mode,
         recovery_mode=recovery_mode,
         no_isolate=no_isolate,
         split=split,
+        manifest_path=manifest_path,
+        calibration_summary_path=calibration_summary_path,
+        calibration_freeze_path=calibration_freeze_path,
     )
     _, stage_cases = _read_stage_c_cases(manifest_path)
     split_cases = _select_split_cases(stage_cases, split)
@@ -390,6 +592,7 @@ def run_fixed_set(
     try:
         _require_real_ready(db_session, source_tenant_id)
         snapshot = build_renderer_config_snapshot(db_session, source_tenant_id)
+        _validate_runtime_freeze(holdout_freeze, snapshot)
         recovery = snapshot.get("recovery") if isinstance(snapshot, dict) else None
         if not isinstance(recovery, dict) or recovery.get("mode") != "execute":
             raise StageCFixedSetRunError("源租户冻结快照未处于 execute；runner 不会修改该配置")
@@ -442,6 +645,8 @@ def main() -> None:
     parser.add_argument("--mode", choices=("fake", "real"), default="fake")
     parser.add_argument("--recovery-mode", choices=("off", "plan_only", "execute"), default=None)
     parser.add_argument("--no-isolate", action="store_true", help="确认使用已冻结 hash 的评测租户")
+    parser.add_argument("--calibration-summary", type=Path)
+    parser.add_argument("--calibration-freeze", type=Path)
     args = parser.parse_args()
     try:
         _validate_execute_gate(
@@ -450,6 +655,9 @@ def main() -> None:
             recovery_mode=args.recovery_mode,
             no_isolate=args.no_isolate,
             split=args.split,
+            manifest_path=args.manifest,
+            calibration_summary_path=args.calibration_summary,
+            calibration_freeze_path=args.calibration_freeze,
         )
         output_dir = args.out or DEFAULT_OUTPUT_ROOT / _slug(args.label) / args.split
         bindings, blind_panels, reveal_map = run_fixed_set(
@@ -462,6 +670,8 @@ def main() -> None:
             recovery_mode=args.recovery_mode,
             no_isolate=args.no_isolate,
             split=args.split,
+            calibration_summary_path=args.calibration_summary,
+            calibration_freeze_path=args.calibration_freeze,
         )
     except Q3PilotRunError as error:
         parser.error(str(error))

@@ -537,11 +537,11 @@ npm run typecheck:wechat
 
 ## C9：固定评测、准入与生产切换决定
 
-状态: 进行中（2026-07-27；真实 calibration 39 输出、双盲定稿与正式揭盲评分已完成；系统选图匹配 11/39，全局重生成可交付 0/24，当前配置不得冻结或运行 holdout。B2 已 GO，阶段 C 仍为 EXTEND；待负样本归因修正、新 calibration、受控故障重放与 holdout）
+状态: 进行中（2026-07-27；真实 calibration 39 输出、双盲定稿、正式揭盲评分与逐例失败归因已完成；22 个 primary 为 Q3 false negative、15 个 selected 为 Q3 false positive、12 个系统失败存在人工可选 primary，全局重生成可交付 0/24。holdout fail-closed 门禁已补齐，当前配置不得冻结或运行 holdout。B2 已 GO，阶段 C 仍为 EXTEND；待质量策略修正、新 calibration、受控故障重放与 holdout）
 
-任务级实施计划: [AI-RENDER-500 C9 Calibration 揭盲评分实施计划](2026-07-27-task-ai-render-500-c9-calibration-reveal-scoring-implementation-plan.md)
+任务级实施计划: [AI-RENDER-500 C9 Calibration 失败归因与 Holdout 门禁实施计划](2026-07-27-task-ai-render-500-c9-calibration-failure-audit-holdout-gate-implementation-plan.md)
 
-前置任务级实施计划: [AI-RENDER-500 C9 Calibration 双盲标注与仲裁工具实施计划](2026-07-27-task-ai-render-500-c9-calibration-blind-annotation-tool-implementation-plan.md)、[AI-RENDER-500 C9 真实 Calibration Fixed-Set 执行计划](2026-07-27-task-ai-render-500-c9-calibration-execute-implementation-plan.md)、[AI-RENDER-500 C9 Calibration/Holdout 执行分层门禁实施计划](2026-07-27-task-ai-render-500-c9-split-execution-gate-implementation-plan.md)、[AI-RENDER-500 C9 Execute 固定集 Runner 与盲评包实施计划](2026-07-27-task-ai-render-500-c9-execute-runner-blind-package-implementation-plan.md)、[AI-RENDER-500 C9 恢复固定评测集与盲评契约冻结实施计划](2026-07-27-task-ai-render-500-c9-recovery-eval-freeze-implementation-plan.md)、[AI-RENDER-500 C9 Pilot Execute 准入评测准备实施计划](2026-07-27-task-ai-render-500-c9-pilot-execute-preparation-implementation-plan.md)
+前置任务级实施计划: [AI-RENDER-500 C9 Calibration 揭盲评分实施计划](2026-07-27-task-ai-render-500-c9-calibration-reveal-scoring-implementation-plan.md)、[AI-RENDER-500 C9 Calibration 双盲标注与仲裁工具实施计划](2026-07-27-task-ai-render-500-c9-calibration-blind-annotation-tool-implementation-plan.md)、[AI-RENDER-500 C9 真实 Calibration Fixed-Set 执行计划](2026-07-27-task-ai-render-500-c9-calibration-execute-implementation-plan.md)、[AI-RENDER-500 C9 Calibration/Holdout 执行分层门禁实施计划](2026-07-27-task-ai-render-500-c9-split-execution-gate-implementation-plan.md)、[AI-RENDER-500 C9 Execute 固定集 Runner 与盲评包实施计划](2026-07-27-task-ai-render-500-c9-execute-runner-blind-package-implementation-plan.md)、[AI-RENDER-500 C9 恢复固定评测集与盲评契约冻结实施计划](2026-07-27-task-ai-render-500-c9-recovery-eval-freeze-implementation-plan.md)、[AI-RENDER-500 C9 Pilot Execute 准入评测准备实施计划](2026-07-27-task-ai-render-500-c9-pilot-execute-preparation-implementation-plan.md)
 
 准入记录: [AI-RENDER-500 阶段 C 恢复准入记录](2026-07-26-ai-render-500-stage-c-admission-record.md)
 
@@ -557,7 +557,7 @@ npm run typecheck:wechat
 - [x] 运行纯决策、plan_only 和真实 execute 三层评测。
 - [ ] 统计 action 准确率、repair 改善率、漂移拒绝率和最终选图正确率。
 - [ ] 统计增量成本、调用数、P50/P95 和无结果率。
-- [ ] 对误触发、误接受 B、误失败和 unknown 做逐例裁决。
+- [x] 对误触发、误接受 B、误失败和 unknown 做逐例裁决。
 - [ ] 确认 B2 准入状态；未 `GO` 时阶段 C 不得生产 execute。
 - [ ] 形成阶段 C 准入记录。
 - [ ] 根据证据给出 `GO`、`EXTEND` 或 `NO-GO`。

@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "stage-c-recovery-calibration-freeze-v1",
+  "title": "阶段 C holdout 前 calibration 冻结批准 v1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "eval_set",
+    "calibration_run_label",
+    "decision",
+    "summary_schema_version",
+    "summary_sha256",
+    "annotations_sha256",
+    "reveal_map_sha256",
+    "bindings_sha256",
+    "manifest_sha256",
+    "renderer_config_snapshot_hash",
+    "config_hashes",
+    "approved_by",
+    "approved_at"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "stage-c-recovery-calibration-freeze-v1"
+    },
+    "eval_set": {
+      "const": "stage-c-recovery-execute-v1"
+    },
+    "calibration_run_label": {
+      "type": "string",
+      "minLength": 1
+    },
+    "decision": {
+      "const": "READY_FOR_HOLDOUT"
+    },
+    "summary_schema_version": {
+      "const": "stage-c-recovery-calibration-summary-v2"
+    },
+    "summary_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "annotations_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "reveal_map_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "bindings_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "manifest_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "renderer_config_snapshot_hash": {
+      "$ref": "#/$defs/sha256"
+    },
+    "config_hashes": {
+      "type": "object",
+      "required": [
+        "quality_admission_record_hash",
+        "quality_policy_hash",
+        "quality_model_config_hash",
+        "primary_model_config_hash",
+        "repair_model_config_hash",
+        "backup_model_config_hash",
+        "recovery_policy_hash"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "quality_admission_record_hash": {
+          "$ref": "#/$defs/sha256"
+        },
+        "quality_policy_hash": {
+          "$ref": "#/$defs/sha256"
+        },
+        "quality_model_config_hash": {
+          "$ref": "#/$defs/sha256"
+        },
+        "primary_model_config_hash": {
+          "$ref": "#/$defs/sha256"
+        },
+        "repair_model_config_hash": {
+          "$ref": "#/$defs/sha256"
+        },
+        "backup_model_config_hash": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/sha256"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "recovery_policy_hash": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "approved_by": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+      }
+    },
+    "approved_at": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  }
+}
