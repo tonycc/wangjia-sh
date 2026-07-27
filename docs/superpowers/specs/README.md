@@ -36,9 +36,9 @@
 - [AI-RENDER-100 供应商能力 Spike 实施计划](../plans/2026-07-24-task-ai-render-100-provider-capability-spike-implementation-plan.md) — 已完成，有条件 GO
 - [AI-RENDER-200 契约与输入正确性实施计划](../plans/2026-07-24-task-ai-render-200-contract-input-correctness-implementation-plan.md) — 已完成；阶段 A 输入冻结、ControlBundle、preflight 和 provenance 基线
 - [AI-RENDER-300 评测基础与 Q0-Q2 实施计划](../plans/2026-07-26-task-ai-render-300-evaluation-q0-q2-implementation-plan.md) — 已完成；版本化质量报告、Q0-Q2 shadow 规则、异步质量链路与固定评测基线，仅内部测试
-- [AI-RENDER-400 Q3 结构语义质量实施计划](../plans/2026-07-26-task-ai-render-400-q3-semantic-quality-implementation-plan.md) — 进行中；30 输出 pilot 与 `EXTEND` 决策已完成，待正式人工准入
-- [AI-RENDER-500 阶段 C 针对性重试、局部修复与候选裁决实施计划](../plans/2026-07-26-task-ai-render-500-targeted-retry-local-repair-implementation-plan.md) — 功能完成，生产启用阻塞；C1-C9 工程层完成，C9 结论 `EXTEND`，execute 受 B2 `GO` 阻塞
-- [AI-RENDER-600 阶段 D AI 唯一在线链切换实施计划](../plans/2026-07-27-task-ai-render-600-ai-only-online-cutover-implementation-plan.md) — D1-D3 代码清理已完成（2026-07-27，含三轮审核修复与 execute 闭环测试）；D4-D7 上线验收受 B2/阶段 C 双 `GO` 阻塞
+- [AI-RENDER-400 Q3 结构语义质量实施计划](../plans/2026-07-26-task-ai-render-400-q3-semantic-quality-implementation-plan.md) — 已完成（2026-07-27，正式人工准入 `GO`）
+- [AI-RENDER-500 阶段 C 针对性重试、局部修复与候选裁决实施计划](../plans/2026-07-26-task-ai-render-500-targeted-retry-local-repair-implementation-plan.md) — 功能完成；C1-C9 工程层完成；B2 已 `GO`，execute 待阶段 C execute 固定集评测准入
+- [AI-RENDER-600 阶段 D AI 唯一在线链切换实施计划](../plans/2026-07-27-task-ai-render-600-ai-only-online-cutover-implementation-plan.md) — D1-D3 代码清理已完成（2026-07-27，含三轮审核修复与 execute 闭环测试）；B2 已 `GO`，D4-D7 上线验收待阶段 C execute 固定集评测准入
 - DEPLOY-001 轻量应用服务器规范化生产部署实施计划
 - AI-001 AI 模型配置中心、供应链 P0-01~P0-04、P1-01~P1-02、智能算量 v2 等阶段任务级计划已随对应阶段落地归档清理，不再作为开发依据。
 

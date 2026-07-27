@@ -1952,7 +1952,7 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 ### 任务 AI-RENDER-400: 阶段 B2 Q3 结构语义质量
 
-状态: 进行中（30 输出 Q3 pilot、`EXTEND` 决策与 Q3 严格响应稳定化已完成；待正式人工准入）
+状态: 已完成（2026-07-27，正式人工准入 `GO`）
 
 任务级实施计划: [AI-RENDER-400 Q3 结构语义质量实施计划](2026-07-26-task-ai-render-400-q3-semantic-quality-implementation-plan.md)
 
@@ -1970,7 +1970,7 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 ### 任务 AI-RENDER-500: 阶段 C 针对性重试、局部修复与候选裁决
 
-状态: 功能完成，生产启用阻塞（2026-07-26；C1-C9 工程层完成，C9 结论 `EXTEND`。生产 `execute` 启用受 B2 `GO` 与真实 execute 固定集评测阻塞）
+状态: 功能完成（2026-07-26；C1-C9 工程层完成。B2 已 `GO`，生产 `execute` 待阶段 C execute 固定集评测准入）
 
 任务级实施计划: [AI-RENDER-500 阶段 C 实施计划](2026-07-26-task-ai-render-500-targeted-retry-local-repair-implementation-plan.md)
 
@@ -1994,7 +1994,7 @@ C1 任务级实施计划: [AI-RENDER-500 C1 恢复契约、配置与决策矩阵
 
 ### 任务 AI-RENDER-600: 阶段 D AI 唯一在线链切换
 
-状态: 未开始（下一项；计划已建立，代码清理与在线切换受 B2 `GO`、阶段 C `GO` 和真实链路验收阻塞）
+状态: D1-D3 代码清理已完成（2026-07-27，含三轮审核修复与 execute 闭环测试）；B2 已 `GO`，D4-D7 上线验收待阶段 C execute 固定集评测准入
 
 任务级实施计划: [AI-RENDER-600 阶段 D AI 唯一在线链切换实施计划](2026-07-27-task-ai-render-600-ai-only-online-cutover-implementation-plan.md)
 

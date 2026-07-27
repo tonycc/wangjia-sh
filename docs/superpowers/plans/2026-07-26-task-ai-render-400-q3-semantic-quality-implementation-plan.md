@@ -4,7 +4,7 @@
 > 实施方案：[阶段 B：AI 渲染质量评测与结构语义裁决设计](../specs/2026-07-26-ai-render-stage-b-quality-evaluation-design.md)
 > 上位设计：[AI 唯一生产渲染链优化设计](../specs/2026-07-24-ai-only-production-rendering-design.md)
 > 前置：[AI-RENDER-300](2026-07-26-task-ai-render-300-evaluation-q0-q2-implementation-plan.md) 完成并通过退出验收
-> 状态：进行中（2026-07-26，B2.8 已完成；待正式人工准入）
+> 状态：已完成（2026-07-27，正式人工准入 `GO`）
 > 执行约束：AI-RENDER-300 未完成前不得开始；本任务默认仅 shadow，不自动开启 hard gate。
 
 ## 一、任务目标
@@ -189,7 +189,7 @@ Q3 `report_hash` 只保证同一个已落库 attempt 响应重新解析时稳定
 
 ### Task B2.7：准入评审与退出
 
-状态：已完成（2026-07-26，pilot `EXTEND` 决策；整体 B2 仍进行中）
+状态：已完成（2026-07-27，正式人工准入 `GO`）
 
 任务级实施计划: [Task B2.7 Q3 准入评审与退出实施计划](2026-07-26-task-b2-7-admission-review-implementation-plan.md)
 
