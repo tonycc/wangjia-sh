@@ -1996,9 +1996,11 @@ C1 任务级实施计划: [AI-RENDER-500 C1 恢复契约、配置与决策矩阵
 
 ### 任务 AI-RENDER-600: 阶段 D AI 唯一在线链切换
 
-状态: 进行中（2026-07-27；D1-D5 与 C9-R1 已完成，下一项为 D6-A 自动化验收，随后开展专用内部租户 D6-B 真实演练。阶段 C `GO` 只阻塞 D6-C 正式质量准入、扩大灰度和真实用户自动交付）
+状态: 进行中（2026-07-28；D1-D6-A 与 C9-R1 已完成，下一项为专用内部租户 D6-B 真实演练。阶段 C `GO` 只阻塞 D6-C 正式质量准入、扩大灰度和真实用户自动交付）
 
 任务级实施计划: [AI-RENDER-600 阶段 D AI 唯一在线链切换实施计划](2026-07-27-task-ai-render-600-ai-only-online-cutover-implementation-plan.md)
+
+D6-A 任务级实施计划: [AI-RENDER-600 D6-A 自动化工程验收实施计划](2026-07-28-task-ai-render-600-d6-a-automated-engineering-acceptance-implementation-plan.md)
 
 清理清单: [AI-RENDER-600 阶段 D 清理清单](2026-07-27-task-ai-render-600-cleanup-checklist.md)
 
@@ -2014,7 +2016,7 @@ C1 任务级实施计划: [AI-RENDER-500 C1 恢复契约、配置与决策矩阵
 - [x] D5：清理部署依赖并完成全仓旧链静态退出断言。
 - [x] C9-R1：用现有 63 张 panel/人工终值完成 Q3 离线回放与最小保守修正；内部演练门
   `PASS`，阶段 C 仍为 `EXTEND`。
-- [ ] D6-A：完成自动化端到端、故障注入、配额/通知/幂等/fencing 验收。
+- [x] D6-A：完成自动化端到端、故障注入、配额/通知/幂等/fencing 验收。
 - [ ] D6-B：专用内部租户小批量真实 `execute`，逐输出人工确认并演练回退。
 - [ ] D7-A：归档工程链路与内部演练证据，状态为“内部演练完成、公开生产阻塞”。
 - [ ] D6-C/D7-B：链路稳定后只运行一次新 calibration/holdout，正式 `GO` 后扩大灰度并收口生产状态。

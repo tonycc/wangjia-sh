@@ -1,6 +1,6 @@
 # AI-RENDER-600 阶段 D 清理清单
 
-状态: 进行中（2026-07-27；D1-D5 与 C9-R1 已完成，部署静态门禁和 Q3 离线保守回放已验证；下一项 D6-A）
+状态: 进行中（2026-07-28；D1-D6-A 与 C9-R1 已完成，自动化工程验收和静态门禁已验证；下一项 D6-B）
 
 任务编号：AI-RENDER-600
 
@@ -133,24 +133,24 @@
 
 ## 8. PBR、Blender 与 Shadow 回归检查
 
-- [ ] `apps/api/app` 不存在 PBR pipeline、PBR Worker、Blender adapter 或 shadow 调度注册。
-- [ ] `apps/admin-web/src`、小程序、OpenAPI 和运行配置不存在 AI/PBR 路由选择。
+- [x] `apps/api/app` 不存在 PBR pipeline、PBR Worker、Blender adapter 或 shadow 调度注册。
+- [x] `apps/admin-web/src`、小程序、OpenAPI 和运行配置不存在 AI/PBR 路由选择。
 - [x] 部署镜像、依赖和健康检查不安装或调用 Blender。
 - [x] PBR/shadow 历史 migration 和文档只作为审计记录保留，不被运行时代码引用。
-- [ ] AI 终局失败不会回退 PBR、Liblib、旧 Refiner 或其他旧链。
+- [x] AI 终局失败不会回退 PBR、Liblib、旧 Refiner 或其他旧链。
 
 ## 9. 必须保留
 
-- [ ] `SceneSpecSnapshot`、布局 revision、用户机位和冻结配置。
-- [ ] 确定性家具布局、碰撞、遮挡和可见性计算。
-- [ ] `semantic_map.py`、`perspective.py` 中新 ControlBundle 仍调用的通用软光栅能力。
-- [ ] 白模图、Semantic 图、实例图、深度图和保护 mask 的生成能力。
-- [ ] `ControlBundle`、输入/资产 hash、对象存储和 provenance。
-- [ ] 租约、claim token、幂等、write-ahead attempt、fencing 和事务失败收敛。
-- [ ] Q0-Q3、Q2 线框泄漏检测、质量负样本、固定评测集、成本和时延统计。
-- [ ] generation、repair、quality_vlm attempt 及恢复决策审计。
+- [x] `SceneSpecSnapshot`、布局 revision、用户机位和冻结配置。
+- [x] 确定性家具布局、碰撞、遮挡和可见性计算。
+- [x] `semantic_map.py`、`perspective.py` 中新 ControlBundle 仍调用的通用软光栅能力。
+- [x] 白模图、Semantic 图、实例图、深度图和保护 mask 的生成能力。
+- [x] `ControlBundle`、输入/资产 hash、对象存储和 provenance。
+- [x] 租约、claim token、幂等、write-ahead attempt、fencing 和事务失败收敛。
+- [x] Q0-Q3、Q2 线框泄漏检测、质量负样本、固定评测集、成本和时延统计。
+- [x] generation、repair、quality_vlm attempt 及恢复决策审计。
 - [x] 小程序显式渲染、任务轮询、稳定错误码、配额和通知语义。
-- [ ] 历史规格、归档 migration、准入记录、评测报告和只读 Git 检查点。
+- [x] 历史规格、归档 migration、准入记录、评测报告和只读 Git 检查点。
 
 ## 10. 静态扫描与允许残留
 
@@ -167,7 +167,7 @@
 - [ ] OpenAPI 导出、API client 生成、契约漂移和共享包 typecheck 通过。
 - [x] 管理端 typecheck、lint、UI validation 通过。
 - [x] 小程序 typecheck、lint、project validation、UI validation 通过。
-- [ ] D6-A：自动化 E2E、配额、通知、幂等、租约、fencing 和失败注入通过。
+- [x] D6-A：自动化 E2E、配额、通知、幂等、租约、fencing 和失败注入通过。
 - [ ] D6-B：专用内部租户真实 generation/repair/regeneration 与新链内部回退演练通过，
   每个输出已有人工确认。
 - [ ] D6-C：新 calibration、人工盲评、一次性 holdout 和公开生产门槛达标。

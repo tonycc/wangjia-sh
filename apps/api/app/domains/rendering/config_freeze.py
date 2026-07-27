@@ -28,6 +28,10 @@ from app.domains.ai_models.errors import AiModelNotFoundError
 from app.domains.ai_models.models import AiModelConfig
 from app.domains.ai_models.service import AiModelService
 from app.domains.rendering import error_codes
+from app.domains.rendering.recovery_budget import (
+    RecoveryBudgetError,
+    frozen_call_cost_fen,
+)
 from app.domains.rendering.recovery_contracts import (
     RECOVERY_MODE_EXECUTE,
     RecoveryContractError,
@@ -518,6 +522,17 @@ def _validate_execute_recovery_preflight(
                 error_codes.CAPABILITY_BACKUP_MODEL_UNAVAILABLE,
                 "备用模型缺少正数价格快照",
             )
+    try:
+        frozen_call_cost_fen(primary_model, role="primary")
+        frozen_call_cost_fen(repair_model, role="repair")
+        frozen_call_cost_fen(quality_model, role="quality")
+        if backup_model is not None:
+            frozen_call_cost_fen(backup_model, role="backup")
+    except RecoveryBudgetError as error:
+        raise RecoveryConfigError(
+            error_codes.SYSTEM_RECOVERY_POLICY_INVALID,
+            f"execute 模型价格无法用于成本硬闸: {error}",
+        ) from error
 
 
 def build_recovery_policy_snapshot(

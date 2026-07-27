@@ -134,7 +134,11 @@ class CandidateOrchestrator:
         generation_attempts_used: int,
         repair_attempts_used: int,
         projected_cost_fen: int,
+        generation_cost_fen: int | None = None,
+        repair_cost_fen: int | None = None,
+        backup_cost_fen: int | None = None,
         budget_remaining_fen: int,
+        deadline_exceeded: bool = False,
         backup_available: bool,
     ):
         """对候选 A 生成并持久化 execute 恢复决策（幂等）。"""
@@ -147,7 +151,11 @@ class CandidateOrchestrator:
             generation_attempts_used=generation_attempts_used,
             repair_attempts_used=repair_attempts_used,
             projected_cost_fen=projected_cost_fen,
+            generation_cost_fen=generation_cost_fen,
+            repair_cost_fen=repair_cost_fen,
+            backup_cost_fen=backup_cost_fen,
             budget_remaining_fen=budget_remaining_fen,
+            deadline_exceeded=deadline_exceeded,
             primary_deliverable=verdict.deliverable,
             q3_state=verdict.q3_state,
             q3_unknown_reason=verdict.q3_unknown_reason,  # type: ignore[arg-type]

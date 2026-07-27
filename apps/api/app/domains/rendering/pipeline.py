@@ -895,8 +895,45 @@ class RenderPipeline:
         from app.domains.rendering.candidate_orchestrator import (
             CandidateOrchestrator,
         )
+        from app.domains.rendering.recovery_budget import (
+            RecoveryBudgetError,
+            quality_model_from_renderer_snapshot,
+            recovery_action_costs,
+            recovery_deadline_exceeded,
+        )
 
         recovery_policy, policy_hash = policy
+        renderer_snapshot = scene.render_job.renderer_config_snapshot_json
+        try:
+            if not isinstance(renderer_snapshot, dict):
+                raise RecoveryBudgetError("renderer 配置快照缺失")
+            action_costs = recovery_action_costs(
+                primary_model=renderer_snapshot.get("model"),
+                repair_model=renderer_snapshot.get("repair_model"),
+                backup_model=renderer_snapshot.get("backup_model"),
+                quality_model=quality_model_from_renderer_snapshot(renderer_snapshot),
+            )
+
+            def deadline_check() -> bool:
+                return recovery_deadline_exceeded(
+                    started_at=generation_attempt.started_at,
+                    deadline_seconds=recovery_policy.deadline_seconds,
+                )
+
+        except RecoveryBudgetError as error:
+            self._finalize_attempt_in_transaction(
+                generation_attempt,
+                "FAILED",
+                error_code=error_codes.SYSTEM_RECOVERY_POLICY_INVALID,
+            )
+            self._finalize_scene_failed(
+                scene,
+                token,
+                f"execute 恢复预算配置无效（{error}）",
+                failure_code=error_codes.SYSTEM_RECOVERY_POLICY_INVALID,
+                failure_origin="system",
+            )
+            return None
         orchestrator = CandidateOrchestrator(
             self.db_session,
             policy=recovery_policy,
@@ -923,12 +960,18 @@ class RenderPipeline:
             verdict_a=verdict_a,
             repair_region=self._build_candidate_repair_region(scene, candidate_id, verdict_a),
             projected_cost_fen=0,
+            generation_cost_fen=action_costs.generation_fen,
+            repair_cost_fen=action_costs.repair_fen,
+            backup_cost_fen=action_costs.backup_fen,
             budget_remaining_fen=recovery_policy.max_total_cost_fen,
-            backup_available=self.backup_renderer is not None,
+            backup_available=(
+                self.backup_renderer is not None and action_costs.backup_fen is not None
+            ),
             evaluate_candidate=lambda cid: self._evaluate_candidate_after_sync(scene, cid),
             run_repair=lambda src, region: self._run_paid_repair(scene, token, src, region),
             run_regenerate=lambda kind: self._run_paid_regenerate(scene, token, kind),
             compare_ab=lambda a_id, b_id: self._compare_candidates_ab(scene, a_id, b_id),
+            recovery_deadline_exceeded=deadline_check,
         )
         if outcome.outcome == "selected" and outcome.selected_candidate_id is not None:
             return self._select_winning_candidate(

@@ -67,6 +67,10 @@ def run_candidate_first_execute(
     run_repair: Callable[[str, Any], str],
     run_regenerate: Callable[[str], str],
     compare_ab: Callable[[str, str], str],
+    generation_cost_fen: int,
+    repair_cost_fen: int,
+    backup_cost_fen: int | None,
+    recovery_deadline_exceeded: Callable[[], bool],
 ) -> ExecuteOutcome:
     """execute candidate-first 主流程。返回终局，不写 scene/selected。
 
@@ -79,6 +83,7 @@ def run_candidate_first_execute(
     generation_used = orchestrator.generation_attempts_used(scene.id)
     repair_used = orchestrator.repair_attempts_used(scene.id)
     actions: list[str] = []
+    deadline_exceeded = recovery_deadline_exceeded
 
     decision, _row = orchestrator.decide(
         scene=scene,
@@ -88,7 +93,11 @@ def run_candidate_first_execute(
         generation_attempts_used=generation_used,
         repair_attempts_used=repair_used,
         projected_cost_fen=projected_cost_fen,
+        generation_cost_fen=generation_cost_fen,
+        repair_cost_fen=repair_cost_fen,
+        backup_cost_fen=backup_cost_fen,
         budget_remaining_fen=budget_remaining_fen,
+        deadline_exceeded=deadline_exceeded(),
         backup_available=backup_available,
     )
     action = decision.action
@@ -116,6 +125,8 @@ def run_candidate_first_execute(
         )
 
     if action == RECOVERY_ACTION_LOCAL_BBOX_REPAIR:
+        if deadline_exceeded():
+            return _deadline_failure(actions)
         b_id = run_repair(primary_candidate_id, repair_region)
         actions.append("repair_done")
         comparison = compare_ab(primary_candidate_id, b_id)
@@ -136,8 +147,11 @@ def run_candidate_first_execute(
             evaluate_candidate=evaluate_candidate,
             run_regenerate=run_regenerate,
             actions=actions,
-            budget_remaining_fen=budget_remaining_fen,
+            budget_remaining_fen=max(0, budget_remaining_fen - repair_cost_fen),
             backup_available=backup_available,
+            generation_cost_fen=generation_cost_fen,
+            backup_cost_fen=backup_cost_fen,
+            deadline_exceeded=deadline_exceeded,
         )
 
     if action in (RECOVERY_ACTION_GLOBAL_REGENERATE, RECOVERY_ACTION_USE_BACKUP_MODEL):
@@ -153,6 +167,9 @@ def run_candidate_first_execute(
             actions=actions,
             budget_remaining_fen=budget_remaining_fen,
             backup_available=backup_available,
+            generation_cost_fen=generation_cost_fen,
+            backup_cost_fen=backup_cost_fen,
+            deadline_exceeded=deadline_exceeded,
             kind=kind,
         )
 
@@ -176,8 +193,18 @@ def _regenerate_or_fail(
     actions: list[str],
     budget_remaining_fen: int,
     backup_available: bool,
+    generation_cost_fen: int,
+    backup_cost_fen: int | None,
+    deadline_exceeded: Callable[[], bool],
     kind: str = "prompt_delta",
 ) -> ExecuteOutcome:
+    if deadline_exceeded():
+        return _deadline_failure(actions)
+    projected_cost_fen = (
+        backup_cost_fen if kind == "backup" else generation_cost_fen
+    )
+    if projected_cost_fen is None or projected_cost_fen > budget_remaining_fen:
+        return _budget_failure(actions)
     a2_id = run_regenerate(kind)
     actions.append(f"regenerate_{kind}")
     verdict_a2 = evaluate_candidate(a2_id)
@@ -195,6 +222,28 @@ def _regenerate_or_fail(
         "failed", None,
         error_codes.SYSTEM_AUTOMATIC_RECOVERY_EXHAUSTED,
         f"execute 全局重生成后仍不可交付（q3={verdict_a2.q3_state}）",
+        tuple(actions),
+    )
+
+
+def _deadline_failure(actions: list[str]) -> ExecuteOutcome:
+    actions.append("blocked_recovery_deadline")
+    return ExecuteOutcome(
+        "failed",
+        None,
+        error_codes.SYSTEM_RECOVERY_DEADLINE_EXCEEDED,
+        "execute 恢复 deadline 已到期，停止新的付费恢复",
+        tuple(actions),
+    )
+
+
+def _budget_failure(actions: list[str]) -> ExecuteOutcome:
+    actions.append("blocked_recovery_budget")
+    return ExecuteOutcome(
+        "failed",
+        None,
+        error_codes.SYSTEM_RECOVERY_BUDGET_EXHAUSTED,
+        "execute 恢复预算不足，停止新的付费恢复",
         tuple(actions),
     )
 

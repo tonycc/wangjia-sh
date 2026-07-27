@@ -1,6 +1,6 @@
 # 项目进度
 
-> 更新日期：2026-07-27。本文档以代码仓库当前 `main` 实际落地和最新准入记录为准。
+> 更新日期：2026-07-28。本文档以代码仓库当前 `main` 实际落地和最新准入记录为准。
 
 ## 当前口径
 
@@ -36,10 +36,11 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
   22 个 Q3 false negative、15 个 false positive、12 个 false failure；24 个全局重生成
   没有人工正收益。C9-R1 将 8 条干净主图保留为自动接受、31 条收敛为人工复核、0 条
   全局重生成，内部演练门为 `PASS`；正式 holdout 仍被 fail-closed 阻塞。
-- **阶段 D**：D1-D5 与 C9-R1 已完成，API、管理端、小程序和部署链已统一为新 AI 链；
-  静态退出与密钥扫描进入发布 CI；下一项为 D6-A 自动化工程验收。
-- **上线策略**：阶段 C `EXTEND` 不再阻塞 D6-A 自动化验收。C9-R1 通过后，可为专用内部
-  租户 D6-B 小批量 `execute` 做准备并逐输出人工确认；公开生产
+- **阶段 D**：D1-D6-A 与 C9-R1 已完成，API、管理端、小程序和部署链已统一为新 AI 链；
+  generation/repair/regeneration/备用模型、成本/deadline、失败注入、配额、通知、幂等、
+  租约和 fencing 已通过自动化验收；下一项为 D6-B 专用内部租户真实演练。
+- **上线策略**：阶段 C `EXTEND` 不再阻塞 D6-B 专用内部租户小批量 `execute`，但每个输出
+  必须人工确认且不得向真实用户自动交付；公开生产
   自动交付仍需一次新 calibration、holdout 和阶段 C 正式 `GO`。
 
 ### 管理端与运行时配置
@@ -61,8 +62,8 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
 
 ## 已知待办
 
-1. **D6-A/B 受控演练**：先自动化 E2E/失败注入，再以专用内部租户小批量真实 `execute`，
-   逐输出人工确认并演练 `execute -> plan_only -> off`。
+1. **D6-B 受控演练**：以专用内部租户小批量真实 `execute`，逐输出人工确认并演练
+   `execute -> plan_only -> off`；D6-A 自动化工程验收已完成。
 2. **正式质量准入**：链路稳定后只运行一次新 calibration 和一次性 holdout；达标后才扩大
    灰度并允许真实用户自动交付。
 3. **接入真实酷家乐 adapter**，替换当前临时样本数据源（公开生产真实户型的核心阻塞）。
@@ -82,13 +83,17 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
   `1979 passed`，Ruff、前端验证、OpenAPI drift、Shell/Compose 和旧链/密钥扫描通过。
 - C9-R1 纯离线回放完成：输入 39 输出/63 panel，策略分布 8/31/0；新增付费调用和人工
   标签均为 0，定向与相关回归 `31 passed`，真实回放重复执行逐字节一致。
+- D6-A 自动化工程验收完成：最终定向 `67 passed`，worker/质量/配额/通知/API 扩展集
+  `145 passed`，后端全量 `2009 passed`；Ruff、管理端 75 测试、小程序 13 测试、两端
+  typecheck/lint/UI 门禁、OpenAPI drift 和旧链静态退出扫描通过。验收记录见
+  [D6-A 自动化工程验收记录](runbooks/ai-render-d6a-automated-acceptance.md)。
 
 完整发布前验证的标准命令集另见 [本地开发 runbook](runbooks/local-development.md)、[管理端本地验收清单](runbooks/admin-web-local-acceptance-checklist.md) 与 [小程序发布检查清单](runbooks/wechat-miniapp-release-checklist.md)，至少包括 `ruff check`、`validate:ui`、`lint:admin`、`build`、`typecheck:wechat`、`lint:wechat`、`scripts/start-local.sh --check`、`git diff --check`。
 
 ## 下一步
 
-1. 执行 D6-A：自动化 E2E、失败注入、配额、通知、幂等、租约和 fencing 验收。
-2. 执行 D6-B：专用内部租户小批量真实演练并回退，逐输出人工确认。
-3. 归档 D7-A，状态写为“内部演练完成、公开生产阻塞”。
-4. 链路稳定后只执行一次新 calibration/holdout；阶段 C 正式 `GO` 后扩大灰度。
-5. 并行准备真实酷家乐 adapter 与生产环境依赖，公开生产前完成真机验收。
+1. 执行 D6-B：先冻结专用租户、内部账号、批次任务数、成本/deadline 和停止条件，再进行
+   小批量真实演练、逐输出人工确认及 `execute -> plan_only -> off` 回退。
+2. 归档 D7-A，状态写为“内部演练完成、公开生产阻塞”。
+3. 链路稳定后只执行一次新 calibration/holdout；阶段 C 正式 `GO` 后扩大灰度。
+4. 并行准备真实酷家乐 adapter 与生产环境依赖，公开生产前完成真机验收。

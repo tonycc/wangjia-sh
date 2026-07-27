@@ -94,6 +94,12 @@ describe("render failure copy policy", () => {
     ["database_commit_failed", "database", "database", "任务状态保存失败"],
     ["deadline_exceeded", "system", "deadline", "生成超时"],
     [
+      "system_recovery_deadline_exceeded",
+      "system",
+      "deadline",
+      "生成超时",
+    ],
+    [
       "system_automatic_recovery_exhausted",
       "system",
       "no_deliverable",

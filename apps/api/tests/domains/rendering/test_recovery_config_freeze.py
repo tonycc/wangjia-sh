@@ -125,3 +125,21 @@ def test_execute_preflight_rejects_mask_seed() -> None:
             quality_vlm=quality_vlm,
         )
     assert mask_seed_error.value.error_code == error_codes.CAPABILITY_RECOVERY_ACTION_UNSUPPORTED
+
+
+def test_execute_preflight_rejects_token_price_without_usage_bound() -> None:
+    quality_vlm = _quality_vlm()
+    settings = _execute_settings(quality_vlm=quality_vlm)
+    primary = _model()
+    primary["unit_price"] = {"per_input_token": "0.0001"}
+
+    with pytest.raises(RecoveryConfigError) as error:
+        build_recovery_policy_snapshot(
+            settings,
+            primary_model=primary,
+            repair_model=_model(),
+            backup_model=None,
+            quality_vlm=quality_vlm,
+        )
+
+    assert error.value.error_code == error_codes.SYSTEM_RECOVERY_POLICY_INVALID

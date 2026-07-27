@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.db import models as db_models
 from app.db.base import Base
+from app.domains.rendering import error_codes
 from app.domains.rendering.candidate_first_execute import run_candidate_first_execute
 from app.domains.rendering.candidate_orchestrator import (
     CandidateOrchestrator,
@@ -127,6 +128,7 @@ class _Hooks:
         self.comparison = comparison
         self.repair_calls = 0
         self.regen_calls = 0
+        self.regen_kinds = []
 
     def evaluate(self, cid):
         return self.verdict_map.get(cid, _verdict())
@@ -137,20 +139,51 @@ class _Hooks:
 
     def regenerate(self, kind):
         self.regen_calls += 1
+        self.regen_kinds.append(kind)
         return f"cand-a2-{kind}"
 
     def compare(self, a_id, b_id):
         return self.comparison
 
 
-def _run(db_session, hooks, verdict_a, region=None):
+def _run(
+    db_session,
+    hooks,
+    verdict_a,
+    region=None,
+    *,
+    budget_remaining_fen=1000,
+    generation_cost_fen=100,
+    repair_cost_fen=100,
+    backup_cost_fen=100,
+    backup_available=False,
+    generation_attempts=0,
+    recovery_deadline_exceeded=None,
+):
     scene, a = _graph(db_session)
+    for attempt_no in range(1, generation_attempts + 1):
+        db_session.add(
+            db_models.RenderAttempt(
+                id=f"generation-{attempt_no}",
+                render_scene_id=scene.id,
+                attempt_type="generation",
+                attempt_no=attempt_no,
+                status="SUCCEEDED",
+            )
+        )
+    db_session.commit()
     return run_candidate_first_execute(
         db_session=db_session, orchestrator=_orch(db_session), scene=scene, tenant_id=TENANT,
         primary_candidate_id=a.id, verdict_a=verdict_a, repair_region=region,
-        projected_cost_fen=100, budget_remaining_fen=1000, backup_available=False,
+        projected_cost_fen=0,
+        generation_cost_fen=generation_cost_fen,
+        repair_cost_fen=repair_cost_fen,
+        backup_cost_fen=backup_cost_fen,
+        budget_remaining_fen=budget_remaining_fen,
+        backup_available=backup_available,
         evaluate_candidate=hooks.evaluate, run_repair=hooks.repair,
         run_regenerate=hooks.regenerate, compare_ab=hooks.compare,
+        recovery_deadline_exceeded=recovery_deadline_exceeded or (lambda: False),
     )
 
 
@@ -230,6 +263,75 @@ def test_regenerate_failure_ends_scene(db_session) -> None:
     )
     assert outcome.outcome == "failed"
     assert hooks.regen_calls == 1  # 重生成只调一次
+
+
+def test_backup_model_runs_only_after_primary_generation_budget_is_used(
+    db_session,
+) -> None:
+    hooks = _Hooks()
+    outcome = _run(
+        db_session,
+        hooks,
+        _verdict(
+            deliverable=False,
+            issue_codes=("provider_timeout",),
+        ),
+        backup_available=True,
+        generation_attempts=2,
+    )
+    assert outcome.outcome == "selected"
+    assert hooks.regen_kinds == ["backup"]
+    assert outcome.selected_candidate_id == "cand-a2-backup"
+
+
+def test_repair_then_regeneration_respects_cumulative_budget(db_session) -> None:
+    hooks = _Hooks(comparison=EDIT_REJECTED_DRIFT)
+    outcome = _run(
+        db_session,
+        hooks,
+        _local_verdict(deliverable=False),
+        region=_region(),
+        budget_remaining_fen=100,
+        repair_cost_fen=60,
+        generation_cost_fen=60,
+    )
+    assert outcome.outcome == "failed"
+    assert outcome.failure_code == error_codes.SYSTEM_RECOVERY_BUDGET_EXHAUSTED
+    assert hooks.repair_calls == 1
+    assert hooks.regen_calls == 0
+
+
+def test_deadline_recheck_blocks_paid_call_after_decision(db_session) -> None:
+    checks = iter([False, True])
+    hooks = _Hooks()
+    outcome = _run(
+        db_session,
+        hooks,
+        _local_verdict(deliverable=False),
+        region=_region(),
+        recovery_deadline_exceeded=lambda: next(checks),
+    )
+    assert outcome.outcome == "failed"
+    assert outcome.failure_code == error_codes.SYSTEM_RECOVERY_DEADLINE_EXCEEDED
+    assert hooks.repair_calls == 0
+    assert hooks.regen_calls == 0
+
+
+def test_expired_deadline_fails_before_any_recovery_call(db_session) -> None:
+    hooks = _Hooks()
+    outcome = _run(
+        db_session,
+        hooks,
+        _verdict(
+            deliverable=False,
+            issue_codes=("quality_structure_room_type_mismatch",),
+        ),
+        recovery_deadline_exceeded=lambda: True,
+    )
+    assert outcome.outcome == "failed"
+    assert outcome.failure_code == error_codes.SYSTEM_RECOVERY_DEADLINE_EXCEEDED
+    assert hooks.repair_calls == 0
+    assert hooks.regen_calls == 0
 
 
 @pytest.mark.parametrize(

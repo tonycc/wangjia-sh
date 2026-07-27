@@ -174,6 +174,7 @@ SYSTEM_INTERNAL = "system_internal"
 SYSTEM_RECOVERY_POLICY_INVALID = "system_recovery_policy_invalid"
 SYSTEM_RECOVERY_DECISION_INVALID = "system_recovery_decision_invalid"
 SYSTEM_RECOVERY_BUDGET_EXHAUSTED = "system_recovery_budget_exhausted"
+SYSTEM_RECOVERY_DEADLINE_EXCEEDED = "system_recovery_deadline_exceeded"
 SYSTEM_CANDIDATE_SELECTION_UNCERTAIN = "system_candidate_selection_uncertain"
 SYSTEM_AUTOMATIC_RECOVERY_EXHAUSTED = "system_automatic_recovery_exhausted"
 

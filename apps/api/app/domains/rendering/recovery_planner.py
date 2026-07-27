@@ -66,7 +66,11 @@ class RecoveryPlanningInputV1:
     generation_attempts_used: int = 1
     repair_attempts_used: int = 0
     projected_cost_fen: int = 0
+    generation_cost_fen: int | None = None
+    repair_cost_fen: int | None = None
+    backup_cost_fen: int | None = None
     budget_remaining_fen: int = 0
+    deadline_exceeded: bool = False
     primary_deliverable: bool = False
     q3_state: Literal["PASS", "FAIL", "UNKNOWN"] = "PASS"
     q3_unknown_reason: Literal[
@@ -119,14 +123,26 @@ def _decision(
         ),
         generation_attempts_used=planning.generation_attempts_used,
         repair_attempts_used=planning.repair_attempts_used,
-        projected_cost_fen=planning.projected_cost_fen,
+        projected_cost_fen=_projected_cost(planning, action),
         budget_remaining_fen=planning.budget_remaining_fen,
         reason_code=reason_code,
     )
 
 
-def _can_pay(planning: RecoveryPlanningInputV1) -> bool:
-    return planning.projected_cost_fen <= planning.budget_remaining_fen
+def _projected_cost(
+    planning: RecoveryPlanningInputV1,
+    action: str,
+) -> int:
+    action_cost = {
+        RECOVERY_ACTION_LOCAL_BBOX_REPAIR: planning.repair_cost_fen,
+        RECOVERY_ACTION_GLOBAL_REGENERATE: planning.generation_cost_fen,
+        RECOVERY_ACTION_USE_BACKUP_MODEL: planning.backup_cost_fen,
+    }.get(action)
+    return planning.projected_cost_fen if action_cost is None else action_cost
+
+
+def _can_pay(planning: RecoveryPlanningInputV1, action: str) -> bool:
+    return _projected_cost(planning, action) <= planning.budget_remaining_fen
 
 
 def _global_or_fail(
@@ -135,22 +151,28 @@ def _global_or_fail(
     *,
     reason_code: str,
 ) -> RecoveryDecisionV1:
-    if planning.generation_attempts_used < policy.max_generation_attempts and _can_pay(planning):
-        return _decision(
-            policy,
-            planning,
-            action=RECOVERY_ACTION_GLOBAL_REGENERATE,
-            scope="global",
-            reason_code=reason_code,
-        )
-    if planning.backup_available and _can_pay(planning):
-        return _decision(
-            policy,
-            planning,
-            action=RECOVERY_ACTION_USE_BACKUP_MODEL,
-            scope="provider",
-            reason_code=f"{reason_code}_backup",
-        )
+    budget_blocked = False
+    if not planning.deadline_exceeded:
+        if planning.generation_attempts_used < policy.max_generation_attempts:
+            if _can_pay(planning, RECOVERY_ACTION_GLOBAL_REGENERATE):
+                return _decision(
+                    policy,
+                    planning,
+                    action=RECOVERY_ACTION_GLOBAL_REGENERATE,
+                    scope="global",
+                    reason_code=reason_code,
+                )
+            budget_blocked = True
+        if planning.backup_available:
+            if _can_pay(planning, RECOVERY_ACTION_USE_BACKUP_MODEL):
+                return _decision(
+                    policy,
+                    planning,
+                    action=RECOVERY_ACTION_USE_BACKUP_MODEL,
+                    scope="provider",
+                    reason_code=f"{reason_code}_backup",
+                )
+            budget_blocked = True
     if planning.primary_deliverable:
         return _decision(
             policy,
@@ -165,9 +187,13 @@ def _global_or_fail(
         action=RECOVERY_ACTION_FAIL,
         scope="none",
         reason_code=(
-            error_codes.SYSTEM_RECOVERY_BUDGET_EXHAUSTED
-            if not _can_pay(planning)
-            else error_codes.SYSTEM_AUTOMATIC_RECOVERY_EXHAUSTED
+            error_codes.SYSTEM_RECOVERY_DEADLINE_EXCEEDED
+            if planning.deadline_exceeded
+            else (
+                error_codes.SYSTEM_RECOVERY_BUDGET_EXHAUSTED
+                if budget_blocked
+                else error_codes.SYSTEM_AUTOMATIC_RECOVERY_EXHAUSTED
+            )
         ),
     )
 
@@ -220,9 +246,10 @@ def plan_recovery(
         return _global_or_fail(policy, planning, reason_code="global_issue")
     if any(code in _LOCAL_ISSUES for code in issues):
         if (
-            planning.repair_region is not None
+            not planning.deadline_exceeded
+            and planning.repair_region is not None
             and planning.repair_attempts_used < policy.max_repair_attempts
-            and _can_pay(planning)
+            and _can_pay(planning, RECOVERY_ACTION_LOCAL_BBOX_REPAIR)
         ):
             return _decision(
                 policy,

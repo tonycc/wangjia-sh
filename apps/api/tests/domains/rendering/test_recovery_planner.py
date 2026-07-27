@@ -168,6 +168,57 @@ def test_q3_unknown_defers_in_plan_only_and_fails_in_execute() -> None:
     assert execute.reason_code == error_codes.SYSTEM_CANDIDATE_SELECTION_UNCERTAIN
 
 
+def test_action_specific_cost_is_used_for_repair_decision() -> None:
+    decision = plan_recovery(
+        _policy(),
+        _input(
+            issue_codes=(error_codes.QUALITY_STRUCTURE_FURNITURE_MISSING,),
+            target_object_ids=("slot-1",),
+            repair_region=_region(),
+            projected_cost_fen=999,
+            generation_cost_fen=80,
+            repair_cost_fen=40,
+            budget_remaining_fen=50,
+        ),
+    )
+    assert decision.action == RECOVERY_ACTION_LOCAL_BBOX_REPAIR
+    assert decision.projected_cost_fen == 40
+
+
+def test_global_recovery_budget_exhaustion_fails_without_backup() -> None:
+    decision = plan_recovery(
+        _policy(RECOVERY_MODE_EXECUTE),
+        _input(
+            issue_codes=(error_codes.QUALITY_STRUCTURE_SEVERE_DRIFT,),
+            generation_cost_fen=51,
+            budget_remaining_fen=50,
+        ),
+    )
+    assert decision.action == RECOVERY_ACTION_FAIL
+    assert decision.reason_code == error_codes.SYSTEM_RECOVERY_BUDGET_EXHAUSTED
+
+
+def test_deadline_blocks_paid_recovery_but_keeps_deliverable_primary() -> None:
+    failed = plan_recovery(
+        _policy(RECOVERY_MODE_EXECUTE),
+        _input(
+            issue_codes=(error_codes.QUALITY_STRUCTURE_SEVERE_DRIFT,),
+            deadline_exceeded=True,
+        ),
+    )
+    fallback = plan_recovery(
+        _policy(RECOVERY_MODE_EXECUTE),
+        _input(
+            issue_codes=(error_codes.QUALITY_STRUCTURE_SEVERE_DRIFT,),
+            deadline_exceeded=True,
+            primary_deliverable=True,
+        ),
+    )
+    assert failed.action == RECOVERY_ACTION_FAIL
+    assert failed.reason_code == error_codes.SYSTEM_RECOVERY_DEADLINE_EXCEEDED
+    assert fallback.action == RECOVERY_ACTION_ACCEPT_PRIMARY
+
+
 def test_unrepairable_local_issue_keeps_deliverable_primary() -> None:
     decision = plan_recovery(
         _policy(),
