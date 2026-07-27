@@ -12,7 +12,7 @@ class UnsafeOutboundUrlError(ValueError):
 def validate_public_https_url(url: str, *, allow_private_ips: bool | None = None) -> str:
     if allow_private_ips is None:
         # 缺省读全局逃逸开关(AI_INTERIOR_AI_MODEL_ALLOW_PRIVATE_IPS,默认 False 严格),
-        # 否则只有部分调用方传参,渲染适配器(liblib/ali/openai)的校验漏过豁免
+        # 否则只有部分调用方传参,AI/质量适配器的校验会漏过豁免
         allow_private_ips = get_settings().ai_model_allow_private_ips
     try:
         parsed = urlsplit(url.strip())

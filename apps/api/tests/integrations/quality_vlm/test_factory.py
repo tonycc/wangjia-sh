@@ -44,7 +44,7 @@ def _entity(**changes: object) -> AiModelConfig:
         "tenant_id": "tenant-1",
         "name": "Quality VLM",
         "provider_preset": "openai",
-        "protocol": "openai_images",
+        "protocol": "ali_multimodal",
         "endpoint_mode": "base_url",
         "endpoint": "https://quality.example/v1",
         "model_id": "qwen-vl-max",
@@ -110,7 +110,8 @@ def test_factory_rejects_model_drift_and_invalid_snapshot() -> None:
     assert captured.value.error_code == error_codes.QUALITY_VLM_CONFIG_SNAPSHOT_INVALID
 
 
-def test_url_resolution_rejects_generation_only_protocol() -> None:
+@pytest.mark.parametrize("protocol", ["liblib_ultra", "openai_images"])
+def test_url_resolution_rejects_deleted_protocols(protocol: str) -> None:
     with pytest.raises(QualityVlmError) as captured:
-        resolve_quality_vlm_url("liblib_ultra", "base_url", "https://quality.example")
+        resolve_quality_vlm_url(protocol, "base_url", "https://quality.example")
     assert captured.value.error_code == error_codes.QUALITY_VLM_CONFIG_CAPABILITY

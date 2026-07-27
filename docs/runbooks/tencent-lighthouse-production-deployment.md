@@ -117,6 +117,12 @@ COS 支持资源级 CAM 授权，权限粒度说明见[CAM 对象存储授权](h
 
 生产服务器不编译项目。GitHub Actions 负责验证源码、构建 GHCR 镜像并生成部署包。
 
+发布 verify 会执行 `npm run check:ai-render-retired-paths`，确认部署依赖和跟踪文件中没有
+已删除的 Liblib、旧 Refiner、单图控制、PBR/Blender 生产链或高置信度密钥。允许保留的
+历史 migration、负向测试、Q0-Q3 shadow、glTF PBR 和 UI shadow 边界见
+[AI 渲染旧链静态退出检查](ai-render-retired-path-static-scan.md)。该检查失败时不得构建或
+发布镜像。
+
 **执行位置：GitHub**
 
 1. 确认待部署代码已经进入 `main`。

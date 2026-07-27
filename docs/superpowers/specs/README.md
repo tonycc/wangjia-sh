@@ -38,7 +38,7 @@
 - [AI-RENDER-300 评测基础与 Q0-Q2 实施计划](../plans/2026-07-26-task-ai-render-300-evaluation-q0-q2-implementation-plan.md) — 已完成；版本化质量报告、Q0-Q2 shadow 规则、异步质量链路与固定评测基线，仅内部测试
 - [AI-RENDER-400 Q3 结构语义质量实施计划](../plans/2026-07-26-task-ai-render-400-q3-semantic-quality-implementation-plan.md) — 已完成（2026-07-27，正式人工准入 `GO`）
 - [AI-RENDER-500 阶段 C 针对性重试、局部修复与候选裁决实施计划](../plans/2026-07-26-task-ai-render-500-targeted-retry-local-repair-implementation-plan.md) — 功能完成、公开生产阻塞；阶段 C 为 `EXTEND`，C9-R1 后仅允许专用内部租户受控演练
-- [AI-RENDER-600 阶段 D AI 唯一在线链切换实施计划](../plans/2026-07-27-task-ai-render-600-ai-only-online-cutover-implementation-plan.md) — 进行中；D1-D4 已完成，下一项 D5；D5/D6-A 不等待阶段 C `GO`，D6-B 为专用内部租户演练，D6-C 正式生产仍需阶段 C `GO`
+- [AI-RENDER-600 阶段 D AI 唯一在线链切换实施计划](../plans/2026-07-27-task-ai-render-600-ai-only-online-cutover-implementation-plan.md) — 进行中；D1-D5 已完成，下一项 C9-R1 离线 Q3 回放；随后执行 D6-A，D6-B 为专用内部租户演练，D6-C 正式生产仍需阶段 C `GO`
 - [AI-RENDER-600 尽快上线受控演练路线调整实施计划](../plans/2026-07-27-task-ai-render-600-fast-track-controlled-drill-plan-adjustment-implementation-plan.md) — 双门路线：先完成内部真实演练，链路稳定后集中执行一次正式 calibration/holdout
 - DEPLOY-001 轻量应用服务器规范化生产部署实施计划
 - AI-001 AI 模型配置中心、供应链 P0-01~P0-04、P1-01~P1-02、智能算量 v2 等阶段任务级计划已随对应阶段落地归档清理，不再作为开发依据。

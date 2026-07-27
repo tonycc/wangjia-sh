@@ -20,7 +20,7 @@ from app.integrations.quality_vlm.base import QualityVlmError
 from app.integrations.quality_vlm.openai_compatible import OpenAICompatibleQualityVlmAdapter
 
 QUALITY_CHAT_COMPLETIONS_PATH = "/chat/completions"
-QUALITY_VLM_PROTOCOLS = frozenset({"ali_multimodal", "openai_images"})
+QUALITY_VLM_PROTOCOLS = frozenset({"ali_multimodal"})
 
 
 def resolve_quality_vlm_url(protocol: str, endpoint_mode: str, endpoint: str) -> str:

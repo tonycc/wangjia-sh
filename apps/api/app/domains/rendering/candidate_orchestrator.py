@@ -3,7 +3,7 @@
 execute 模式下，generation A 不再直接 ``selected``，而是先落 ``candidate``，
 经 Q0-Q3 同步质量闸与恢复决策，按决策执行 ACCEPT / 单 bbox 修复 B /
 一次全局重生成 A2 / 备用模型，最终在 fencing 事务中选择唯一可交付候选或
-稳定失败。不回退 PBR、Blender、Liblib 或旧 refiner。
+稳定失败。不回退其他渲染链。
 
 铁律（设计 §2 第一性原则，逐条冻结）：
 - 先有候选，后做裁决：execute 下未经质量闸和候选裁决的图片不得标记 selected；

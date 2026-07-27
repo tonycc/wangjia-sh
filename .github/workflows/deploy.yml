@@ -30,6 +30,7 @@ jobs:
       - run: npm run typecheck:wechat
       - run: npm --workspace apps/wechat-miniapp run validate:project
       - run: npm --workspace apps/wechat-miniapp run validate:ui
+      - run: npm run check:ai-render-retired-paths
       - run: npm run check:openapi-drift
       - run: bash -n infra/production/scripts/*.sh
       - run: >-

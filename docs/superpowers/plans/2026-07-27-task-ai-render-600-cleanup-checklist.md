@@ -1,6 +1,6 @@
 # AI-RENDER-600 阶段 D 清理清单
 
-状态: 进行中（2026-07-27；D1-D4 已完成，小程序 selected-only、稳定失败提示和显式重新生成流程已验证；下一项 D5）
+状态: 进行中（2026-07-27；D1-D5 已完成，部署依赖、静态退出 allowlist、密钥扫描和发布前 CI 门禁已验证；下一项 C9-R1）
 
 任务编号：AI-RENDER-600
 
@@ -14,13 +14,13 @@
 
 - [x] D1-D3 死代码、兼容层和旧变体迁移已按用户确认的删除边界完成；不以阶段 C
   `GO` 作为已完成清理的追认条件。
-- [ ] 阶段 C `GO` 前允许继续 D4-D5、C9-R1、D6-A 和满足专用租户边界的 D6-B；不得扩大
+- [x] 阶段 C `GO` 前允许继续 D4-D5、C9-R1、D6-A 和满足专用租户边界的 D6-B；不得扩大
   灰度、向真实用户自动交付或把普通租户默认模式切为 `execute`。
-- [ ] 每项实施前核对当前调用图和工作区改动，禁止覆盖他人未确认修改。
-- [ ] `删除` 表示移除可执行实现；历史文档、归档 migration、报告和 Git 历史不因关键词命中而删除。
-- [ ] `改写` 表示保留通用能力，但移除旧协议分支或兼容语义。
+- [x] 每项实施前核对当前调用图和工作区改动，禁止覆盖他人未确认修改。
+- [x] `删除` 表示移除可执行实现；历史文档、归档 migration、报告和 Git 历史不因关键词命中而删除。
+- [x] `改写` 表示保留通用能力，但移除旧协议分支或兼容语义。
 - [ ] 数据删除必须先生成 dry-run 统计，再记录执行结果、失败项和恢复方式。
-- [ ] 每完成一项立即勾选并记录验证，不得一次性提前勾选。
+- [x] 每完成一项立即勾选并记录验证，不得一次性提前勾选。
 
 ## 2. 演练与生产证据
 
@@ -52,9 +52,9 @@
 
 - [ ] 改写 `apps/admin-web/src/views/config/AiModelDialog.vue`，删除 Liblib 选项、AK/SK 拼接和专属参数。
 - [ ] 改写 `apps/admin-web/src/views/config/AiModelDialog.test.ts`，删除 Liblib 用例并增加已删除协议不可选断言。
-- [ ] 删除 `apps/api/scripts/gen_furniture_photos.py` 的 Liblib 直接调用；若该业务工具仍需保留，先用保留协议重写并新增测试。
-- [ ] 改写 `apps/api/scripts/check_object_storage.py`，删除 Liblib 专属配置或分支。
-- [ ] 删除 `.env.example`、部署配置和运行手册中的 Liblib 凭证项。
+- [x] 删除 `apps/api/scripts/gen_furniture_photos.py` 的 Liblib 直接调用；该归档脚本已整体删除，历史来源仅在文档审计链保留。
+- [x] 改写 `apps/api/scripts/check_object_storage.py`，确认不存在 Liblib 专属配置或分支。
+- [x] 删除 `.env.example`、部署配置和运行手册中的 Liblib 凭证项；审计确认当前模板与手册无此类残留。
 
 ### 3.3 测试
 
@@ -134,8 +134,8 @@
 
 - [ ] `apps/api/app` 不存在 PBR pipeline、PBR Worker、Blender adapter 或 shadow 调度注册。
 - [ ] `apps/admin-web/src`、小程序、OpenAPI 和运行配置不存在 AI/PBR 路由选择。
-- [ ] 部署镜像、依赖和健康检查不安装或调用 Blender。
-- [ ] PBR/shadow 历史 migration 和文档只作为审计记录保留，不被运行时代码引用。
+- [x] 部署镜像、依赖和健康检查不安装或调用 Blender。
+- [x] PBR/shadow 历史 migration 和文档只作为审计记录保留，不被运行时代码引用。
 - [ ] AI 终局失败不会回退 PBR、Liblib、旧 Refiner 或其他旧链。
 
 ## 9. 必须保留
@@ -153,24 +153,24 @@
 
 ## 10. 静态扫描与允许残留
 
-- [ ] 为 `liblib_ultra|LiblibAI|render_refiner_model_name|_maybe_refine|control_image_bytes|ai_enhanced` 建立运行代码零命中断言。
-- [ ] 为 `pbr|blender|shadow` 建立运行时零装配断言；测试语料中的普通 CSS shadow 或 glTF 名称不作为渲染旧链命中。
-- [ ] `wireframe` 逐命中人工分类：旧 Refiner/旧控制输入删除，Q2 检测、负样本和必要软光栅能力保留。
-- [ ] 历史 docs、migration 和报告命中进入 allowlist，记录路径和保留原因。
-- [ ] 检查 import、factory 注册、协议枚举、Worker task、Celery route、API schema、环境变量和前端选项，不只做文本计数。
+- [x] 为 `liblib_ultra|LiblibAI|render_refiner_model_name|_maybe_refine|control_image_bytes|ai_enhanced` 建立运行代码零命中断言。
+- [x] 为 `pbr|blender|shadow` 建立运行时零装配断言；测试语料中的普通 CSS shadow 或 glTF 名称不作为渲染旧链命中。
+- [x] `wireframe` 逐命中人工分类：旧 Refiner/旧控制输入删除，Q2 检测、负样本和必要软光栅能力保留。
+- [x] 历史 docs、migration 和报告命中进入 allowlist，记录路径和保留原因。
+- [x] 检查 import、factory 注册、协议枚举、Worker task、Celery route、API schema、环境变量和前端选项，不只做文本计数。
 
 ## 11. 验证与交付
 
 - [ ] Alembic 空库升级、现有开发库升级和数据清理验证通过。
-- [ ] 后端全量 pytest 与 Ruff 通过。
+- [x] 后端全量 pytest 与 Ruff 通过。
 - [ ] OpenAPI 导出、API client 生成、契约漂移和共享包 typecheck 通过。
-- [ ] 管理端 typecheck、lint、UI validation 通过。
+- [x] 管理端 typecheck、lint、UI validation 通过。
 - [x] 小程序 typecheck、lint、project validation、UI validation 通过。
 - [ ] D6-A：自动化 E2E、配额、通知、幂等、租约、fencing 和失败注入通过。
 - [ ] D6-B：专用内部租户真实 generation/repair/regeneration 与新链内部回退演练通过，
   每个输出已有人工确认。
 - [ ] D6-C：新 calibration、人工盲评、一次性 holdout 和公开生产门槛达标。
-- [ ] `git diff --check` 和敏感信息检查通过。
+- [x] `git diff --check` 和敏感信息检查通过。
 - [ ] 输出阶段 D 清理报告并同步实施计划、MVP 主计划、规格索引和运维文档状态。
 
 ## 12. 完成判定

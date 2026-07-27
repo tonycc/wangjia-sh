@@ -1,0 +1,150 @@
+{
+  "schema_version": 1,
+  "rules": [
+    {
+      "path_pattern": "^docs/",
+      "terms": [
+        "liblib",
+        "legacy_refiner_config",
+        "legacy_refiner_method",
+        "single_control_image",
+        "legacy_asset_variant",
+        "legacy_openai_images",
+        "blender",
+        "pbr_pipeline",
+        "render_shadow_pipeline",
+        "pbr",
+        "shadow",
+        "wireframe"
+      ],
+      "reason": "规格、计划、准入记录和历史报告保留旧链决策与证据，不参与运行装配。"
+    },
+    {
+      "path_pattern": "^apps/api/app/db/migrations/versions/",
+      "terms": [
+        "liblib",
+        "legacy_refiner_config",
+        "legacy_refiner_method",
+        "single_control_image",
+        "legacy_asset_variant",
+        "legacy_openai_images",
+        "blender",
+        "pbr_pipeline",
+        "render_shadow_pipeline",
+        "pbr",
+        "shadow",
+        "wireframe"
+      ],
+      "reason": "历史 migration 必须保留升级链和删除审计，不是当前运行时入口。"
+    },
+    {
+      "path_pattern": "^apps/api/tests/",
+      "terms": [
+        "liblib",
+        "legacy_refiner_config",
+        "legacy_refiner_method",
+        "single_control_image",
+        "legacy_asset_variant",
+        "legacy_openai_images",
+        "blender",
+        "pbr_pipeline",
+        "render_shadow_pipeline",
+        "pbr",
+        "shadow",
+        "wireframe"
+      ],
+      "reason": "后端测试保留已删除协议拒绝断言、历史 fixture 与现行质量规则回归。"
+    },
+    {
+      "path_pattern": "^apps/admin-web/src/.*\\.test\\.ts$",
+      "terms": [
+        "liblib",
+        "legacy_refiner_config",
+        "legacy_refiner_method",
+        "single_control_image",
+        "legacy_asset_variant",
+        "legacy_openai_images",
+        "blender",
+        "pbr_pipeline",
+        "render_shadow_pipeline",
+        "pbr",
+        "shadow",
+        "wireframe"
+      ],
+      "reason": "管理端负向测试保留已删除协议不可选断言。"
+    },
+    {
+      "path_pattern": "^apps/api/eval/",
+      "terms": ["pbr", "shadow", "wireframe"],
+      "reason": "固定评测数据与说明保留历史对照和现行 Q0-Q3 质量语义。"
+    },
+    {
+      "path_pattern": "^apps/api/scripts/(run_q3_shadow_pilot|score_q3_shadow_pilot|export_q3_shadow_pilot|score_quality_rules)\\.py$",
+      "terms": ["shadow", "wireframe"],
+      "reason": "Q3/Q0-Q2 离线评测脚本中的 shadow 和 wireframe 是保留的质量语义。"
+    },
+    {
+      "path_pattern": "^apps/api/scripts/(build_annotation_sheet|eval_corpus|stage_c_annotation)\\.py$",
+      "terms": ["wireframe"],
+      "reason": "离线标注和评测语料仍需标识 wireframe 质量问题，不参与在线渲染装配。"
+    },
+    {
+      "path_pattern": "^apps/api/app/(core/config|db/models|workers/(quality_tasks|celery_app)|domains/admin/(schemas|router)|domains/rendering/(pipeline|config_freeze|quality_service|quality_report|error_codes|recovery_[^/]+|quality_rules/[^/]+))\\.py$",
+      "terms": ["shadow", "wireframe"],
+      "reason": "当前质量评测、恢复编排和配置冻结仍使用 shadow/wireframe 质量词表，不代表旧渲染链。"
+    },
+    {
+      "path_pattern": "^apps/api/app/domains/rendering/(perspective|semantic_map)\\.py$",
+      "terms": ["wireframe"],
+      "reason": "新 ControlBundle 保留的通用软光栅能力使用 wireframe 术语，不是旧 Refiner 或 PBR 链。"
+    },
+    {
+      "path_pattern": "^apps/wechat-miniapp/miniprogram/.*\\.wxss$",
+      "terms": ["shadow"],
+      "reason": "小程序 WXSS 的 box-shadow/text-shadow 是界面样式。"
+    },
+    {
+      "path_pattern": "^apps/wechat-miniapp/miniprogram/(types/threejs-miniprogram\\.d\\.ts|pages/model-spike/index\\.ts|components/structure-viewer-3d/index\\.ts)$",
+      "terms": ["shadow"],
+      "reason": "Three.js 光照阴影属于小程序实时预览，不是已删除的渲染生产链。"
+    },
+    {
+      "path_pattern": "^apps/wechat-miniapp/miniprogram/lib/gltf/mini-gltf\\.ts$",
+      "terms": ["pbr"],
+      "reason": "glTF 2.0 标准 PBR 材质字段用于客户端模型预览。"
+    },
+    {
+      "path_pattern": "^apps/admin-web/src/.*\\.vue$",
+      "terms": ["shadow"],
+      "reason": "管理端 Vue 中的 box-shadow 或组件 shadow 属性属于界面样式。"
+    },
+    {
+      "path_pattern": "^apps/wechat-miniapp/scripts/validate-ui-contract\\.mjs$",
+      "terms": ["shadow"],
+      "reason": "小程序 UI 契约校验中的 box-shadow 断言属于界面样式验证。"
+    },
+    {
+      "path_pattern": "^AGENTS\\.md$",
+      "terms": [
+        "liblib",
+        "legacy_refiner_config",
+        "legacy_refiner_method",
+        "single_control_image",
+        "legacy_asset_variant",
+        "legacy_openai_images",
+        "blender",
+        "pbr_pipeline",
+        "render_shadow_pipeline",
+        "pbr",
+        "shadow",
+        "wireframe"
+      ],
+      "reason": "仓库执行规则需要描述历史链和保留边界，但不得包含真实凭证。"
+    },
+    {
+      "path_pattern": "^scripts/(check-ai-render-retired-paths\\.mjs|ai-render-retired-path-allowlist\\.json)$",
+      "terms": ["*"],
+      "reason": "扫描器及其配置需要声明被检测词表与高置信度凭证格式。"
+    }
+  ]
+}
