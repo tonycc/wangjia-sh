@@ -2,12 +2,15 @@
 
 > 日期：2026-07-26
 > 范围：阶段 C 恢复决策层、工程门槛与真实 calibration fixed-set（设计 §16.2 第 1-6 层）
-> 结论：`EXTEND`（工程层、真实 calibration 输出与双盲人工定稿已就绪；execute 生产启用仍受揭盲评分、配置冻结、受控故障重放与 holdout 阻塞）
+> 结论：`EXTEND`（真实 calibration 揭盲评分已完成并出现明确负向证据；禁止冻结当前配置或运行 holdout，execute 生产启用继续阻塞）
 > hard gate / execute：保持关闭，默认 `off`/`plan_only`
 
 ## 证据范围
 
-本记录包含确定性决策/契约/比较层、plan_only 实流量、calibration split 的真实 execute generation/repair 调用和双盲人工定稿。B2 已在上位 AI-RENDER-400 计划中取得正式人工准入 `GO`；calibration 尚未完成揭盲评分、受控故障覆盖与配置冻结，holdout 尚未运行，不能以人工定稿完成替代阶段 C 生产准入证据。
+本记录包含确定性决策/契约/比较层、plan_only 实流量、calibration split 的真实 execute
+generation/recovery 调用、双盲人工定稿和正式揭盲评分。B2 已在上位 AI-RENDER-400 计划中
+取得正式人工准入 `GO`；当前 calibration 未观察到全局重生成正收益，局部修复和 8 个要求
+问题组无真实覆盖，成本证据不完整，holdout 尚未运行，因此阶段 C 继续保持 `EXTEND`。
 
 ## 已完成评测层（§16.2 第 1-4 层）
 
@@ -27,18 +30,18 @@
 | 超次数/成本/deadline 后新增付费动作决策为 0 | ✅ | `over_budget_paid_decisions: 0` |
 | bbox payload 与供应商已验证结构一致率 100% | ✅ | C3 适配器 golden（单图三层 `bbox_list`） |
 | B 硬漂移被选择的比例为 0 | ✅ | C4 `test_drift_rejected_regardless_of_q3_pass` 等 |
-| crash/retry 重复付费调用为 0 | 部分 | write-ahead + input hash 幂等与 candidate-first pipeline 接线已实现；真实崩溃恢复样本待 fixed-set execute 留证 |
-| selected provenance 必填字段完整率 100% | 部分 | C8 唯一 selected fencing 事务已接入 pipeline；真实 fixed-set 证据待采集 |
+| crash/retry 重复付费调用为 0 | ✅ | calibration 意外重复付费 0；2 次 `quality_vlm_response_invalid` 补偿调用均在冻结的一次重试预算内，成功后再次付费 0 |
+| selected provenance 必填字段完整率 100% | ✅（计数事实） | calibration 27/27 个 selected 资产完整；比例推断因 n=27 保留 `INSUFFICIENT_SAMPLE` |
 
 ## 生产准入门槛（§16.4）—— 当前不可判定
 
 | 门槛 | 状态 | 说明 |
 | --- | --- | --- |
-| 局部修复相对 A 显著提高目标问题解决率 | 不可判定 | 需 execute 固定集真实 repair + 人工盲评（第 6 层） |
-| 保护区结构保真达标 | 不可判定 | 阈值 `EditComparisonPolicyV1` 初值未经真实样本校准 |
-| 全局重生成对全局问题有正收益 | 不可判定 | 需 A2 真实重生成评测 |
-| 自动动作误触发可接受 | 部分（第 5 层已采集） | plan_only 实流量分布：30 决策中 ACCEPT 33% / GLOBAL_REGENERATE 60% / DEFER 7%；恢复动作率 60% 与同批 Q3 FAIL 率（60%）一致，未见明显误触发；但 LOCAL_BBOX_REPAIR 未触发（线框已降级 shadow，局部家具 issue 不足），局部修复误触发面待 execute 真实批评估 |
-| 最终结构错误率/P95/单位成本/无结果率 | 不可判定 | 需 execute 真实链路 |
+| 局部修复相对 A 显著提高目标问题解决率 | 不可判定 | calibration 局部修复候选 0，必须通过受控故障重放补证 |
+| 保护区结构保真达标 | 不可判定 | 全局重生成的保护区漂移 24/24 为 `unknown`，局部修复无样本 |
+| 全局重生成对全局问题有正收益 | 未观察到正收益 | 24 个 A2 候选人工可交付 0/24，人工最终选择 A2 为 0；n=24 保留 `INSUFFICIENT_SAMPLE`，但正收益分子为 0 |
+| 自动动作误触发可接受 | 负向证据 | 系统最终选图与人工终值一致 11/39（28.21%，单侧 95% 下界 18.07%）；系统失败 12 条中人工均选择 primary |
+| 最终结构错误率/P95/单位成本/无结果率 | 未达标且成本不完整 | 系统无结果 12/39（30.77%，单侧 95% 上界 43.84%），人工无结果 6/39；端到端 P95 133226.8 ms；116/128 次调用成本可计算，12 次缺 usage，不能判单位成功成本 |
 
 ### §16.2 第 5 层：plan_only 实流量分布（2026-07-27 采集）
 
@@ -59,12 +62,34 @@
 - 受限 `reveal-map.json` 在 annotation 定稿前未读取；原始 SHA-256=
   `b73ef0deebe143d42adc0200eeda716e3a5f72ddfec970a88b10ab5a993c1a0b`。评分与 run
   产物全部位于 git-ignore 目录。
-- 本节当前证明真实输出、盲评材料与人工真值完整，不判断 repair 收益、漂移、选图正确率、
-  成本/P95 或阶段 C GO；这些指标等待正式揭盲评分、受控故障重放和后续 holdout。
+
+#### Calibration 揭盲评分
+
+- 正式 summary 使用 annotation、reveal map、bindings、manifest 四个冻结 SHA-256 严格
+  配对，并与数据库 scene/asset/attempt/report/decision 一一校验；输出不含内部 ID、URL、
+  Prompt 或供应商 request。summary SHA-256=
+  `0cc99e1e8d6c4f9ee22f5881e5dfcd8241866cc8a9b3e10114d86e227d42c4e5`。
+- 39 条双评全部一致，63 个 panel 包含 39 个 primary 和 24 个
+  `GLOBAL_REGENERATE`；没有 `LOCAL_BBOX_REPAIR`。人工最终选择为 primary 33、`none` 6，
+  从未选择全局重生成。
+- Primary 人工可交付 33/38，1 个 `unknown`；点估计 86.84%，单侧 95% 下界 75.34%。
+  全局重生成可交付 0/24；20 个具有明确候选选择的配对中人工偏好全局重生成为 0，
+  两项均因 n<30 保留 `INSUFFICIENT_SAMPLE`。
+- 系统最终选图与人工终值一致 11/39；27 个系统 selected 中 26 个可判可交付，其中 15 个
+  被人工判不可交付、1 个 `unknown`。12 个系统失败输出均存在人工选择的 primary。
+- 系统无结果 12/39，人工无结果 6/39。全批端到端 attempt 时长 P50=70767 ms、
+  P95=133226.8 ms、max=311939 ms。
+- 128 个 attempt 中 116 个具备完整 usage/价格，可计算成本下界 CNY 5.8051644；12 个
+  generation attempt 缺 usage，不能补 0 或判定单位成功成本。意外重复付费调用 0，
+  允许的 invalid-response 补偿调用 2，成功后再次付费 0。
+- Selected provenance 27/27 完整。自然 calibration 只直接命中要求的 3/11 个问题组，
+  仍缺 8 组；人工终值共有 75 个三态字段为显式 `unknown`。
 
 ## 决策与后续
 
-决定为 `EXTEND`：阶段 C 工程层（契约、决策矩阵、保护区比较、plan_only 编排、execute 编排核心、预算与备用模型决策路径）已实现并通过确定性测试，但**不构成生产准入**。
+决定为 `EXTEND`：阶段 C 工程层已实现，但 calibration 显示当前全局重生成和最终候选裁决
+不具备可接受的人工收益，且局部修复、保护区漂移、问题组覆盖和成本证据不足。当前配置不得
+冻结，holdout 不得运行；必须先完成负向样本逐例归因、修正和新版本 calibration。
 
 生产 `execute` 启用必须同时满足（设计 §5.4、§20）：
 
@@ -81,6 +106,9 @@
 
 1. candidate-first pipeline 分流已接入：generation A 先落 candidate、同步 Q0-Q3 质量闸、真实付费 repair attempt、A2 全局重生成和唯一 selected fencing 事务均走同一主链；
 2. plan_only 实流量已采集（§16.2 第 5 层）：动作分布、预计成本和误触发初判见上文；
-3. calibration 39 输出与双盲人工定稿已完成；下一步按冻结 annotation 揭盲评分、补齐受控故障重放并冻结配置，再以独立 run 执行 holdout（15 输出，§16.2 第 6 层）；
-4. `EditComparisonPolicyV1` 阈值经真实样本校准后提升版本；
-5. 灰度发布与回退演练（设计 §17）。
+3. calibration 39 输出、双盲人工定稿和正式揭盲评分已完成；下一步先对 24 个全局重生成
+   负样本、15 个误接受和 12 个误失败做逐例归因，修正策略/候选裁决后新建 calibration 版本；
+4. 通过受控故障重放补齐缺失的 8 个要求问题组、局部修复和保护区漂移证据；
+5. 新 calibration 达标后再冻结配置与 `EditComparisonPolicyV1`，随后以独立 run 一次性执行
+   holdout（15 输出）；
+6. holdout 达标且阶段 C 正式 `GO` 后才进入灰度发布与回退演练（设计 §17）。

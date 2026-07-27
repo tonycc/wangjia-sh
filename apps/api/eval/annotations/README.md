@@ -241,6 +241,31 @@ uv run python scripts/build_stage_c_annotation_sheet.py finalize \
 所有评分中间件和真实定稿均留在 git-ignore 的 `runs/`。`finalize` 成功后才可由运行负责人
 读取 reveal map、计算分组指标并冻结 calibration 配置；评分员和仲裁员不参与揭盲。
 
+定稿 annotation 的 SHA-256 冻结后，运行负责人使用四个显式 hash 执行揭盲评分。脚本会把
+annotation、reveal、bindings、manifest、数据库 scene/asset/attempt/report/decision 严格
+配对；任一输入或身份漂移都会在输出前失败：
+
+```sh
+uv run python scripts/score_stage_c_recovery_calibration.py \
+  --annotations runs/stage-c/stage-c-calibration-v1/annotation/annotations.json \
+  --reveal-map runs/stage-c/stage-c-calibration-v1/calibration/reveal-map.json \
+  --bindings runs/stage-c/stage-c-calibration-v1/calibration/bindings.json \
+  --manifest eval/manifests/stage-c-recovery-execute-v1.json \
+  --expected-annotations-sha256 1ed02cd60ffbc406b7ad750272e91a37e2e1991f05a41758ccce5e49011f5b33 \
+  --expected-reveal-map-sha256 b73ef0deebe143d42adc0200eeda716e3a5f72ddfec970a88b10ab5a993c1a0b \
+  --expected-bindings-sha256 dd6dcadf5c71418718c0278b067fdc2f64a4f7eabad9010c69fa53d39d65fdaa \
+  --expected-manifest-sha256 244c3059f2c48c5b51c3bf16c0781915d2f1833a5236a80df37445d1d7c5d1cf \
+  --out runs/stage-c/stage-c-calibration-v1/calibration-summary.json
+```
+
+输出遵循
+[`stage-c-recovery-calibration-summary-v1.json`](../schemas/stage-c-recovery-calibration-summary-v1.json)，
+只包含聚合后的 action、人工质量、选图、成本、时延、provenance 和覆盖率指标，不包含
+scene/asset/attempt/report/decision ID、对象路径、URL、Prompt 或供应商 request。合法的一次
+`quality_vlm_response_invalid` 补偿调用单独计数；超出冻结预算或成功后再次付费才计为重复
+调用。缺失 usage 的调用成本记为未知，不得补 0。calibration summary 固定保持 `EXTEND`，
+直到受控故障重放、配置冻结和一次性 holdout 另行完成。
+
 人工定稿使用
 [`stage-c-recovery-human-annotation-v1.json`](../schemas/stage-c-recovery-human-annotation-v1.json)：
 每个基础输出记录 1-3 个真实 panel 的可交付性、目标问题改善、保护区漂移与最终选择；主候选
