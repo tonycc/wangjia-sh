@@ -344,7 +344,7 @@ class RenderAsset(TimestampMixin, Base):
     provider_request_id: Mapped[str | None] = mapped_column(String(128))
     # 候选资产状态(OPT1-13 S10):candidate | selected | rejected
     status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="selected")
-    # AI 主产物使用 ai_primary；ai_repaired 由阶段 C repair 写入。
+    # AI 主产物使用 ai_primary；ai_repaired/ai_regenerated 由阶段 C repair/A2 写入。
     variant: Mapped[str] = mapped_column(
         String(32), nullable=False, server_default="ai_primary"
     )

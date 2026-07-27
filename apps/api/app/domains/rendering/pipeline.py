@@ -1315,7 +1315,7 @@ class RenderPipeline:
             scene.render_job_id, scene.id, attempt.attempt_no, result, suffix=f"-{kind}"
         )
         a2_id = self._store_candidate_asset(
-            scene, image_url, result, attempt=attempt, variant="ai_primary",
+            scene, image_url, result, attempt=attempt, variant="ai_regenerated",
             object_path=(
                 self._asset_path(
                     scene.render_job_id, scene.id, attempt.attempt_no, result, f"-{kind}"
