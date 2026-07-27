@@ -1970,7 +1970,7 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 ### 任务 AI-RENDER-500: 阶段 C 针对性重试、局部修复与候选裁决
 
-状态: 功能完成（2026-07-26；C1-C9 工程层完成。B2 已 `GO`，生产 `execute` 待阶段 C execute 固定集评测准入）
+状态: 功能完成、公开生产阻塞（2026-07-27；C1-C9 工程层、真实 calibration 与失败归因完成，阶段 C 为 `EXTEND`。不再阻塞 D4-D5 和自动化验收；C9-R1 后允许专用内部租户受控 `execute` 演练，正式 holdout 与真实用户自动交付继续阻塞）
 
 任务级实施计划: [AI-RENDER-500 阶段 C 实施计划](2026-07-26-task-ai-render-500-targeted-retry-local-repair-implementation-plan.md)
 
@@ -1994,19 +1994,24 @@ C1 任务级实施计划: [AI-RENDER-500 C1 恢复契约、配置与决策矩阵
 
 ### 任务 AI-RENDER-600: 阶段 D AI 唯一在线链切换
 
-状态: D1-D3 代码清理已完成（2026-07-27，含三轮审核修复与 execute 闭环测试）；B2 已 `GO`，D4-D7 上线验收待阶段 C execute 固定集评测准入
+状态: 进行中（2026-07-27；D1-D3 代码清理已完成，下一项为 D4。D4-D5 和 D6-A 自动化验收立即推进；C9-R1 后开展专用内部租户 D6-B 真实演练。阶段 C `GO` 只阻塞 D6-C 正式质量准入、扩大灰度和真实用户自动交付）
 
 任务级实施计划: [AI-RENDER-600 阶段 D AI 唯一在线链切换实施计划](2026-07-27-task-ai-render-600-ai-only-online-cutover-implementation-plan.md)
 
 清理清单: [AI-RENDER-600 阶段 D 清理清单](2026-07-27-task-ai-render-600-cleanup-checklist.md)
 
-目标: 在新 AI 链取得完整生产准入后，物理删除 Liblib、旧全图 Refiner、线框清理重绘和单图控制兼容层，清理未上线环境中的旧任务、产物与配置，使 API、管理端、小程序和 Worker 只保留冻结输入、多图主生成、Q0-Q3、局部 repair、一次全局重生成和唯一 selected 裁决。
+路线调整: [AI-RENDER-600 尽快上线受控演练路线调整实施计划](2026-07-27-task-ai-render-600-fast-track-controlled-drill-plan-adjustment-implementation-plan.md)
 
-- [ ] D0：确认 B2/阶段 C 双 `GO`、模型与价格快照、保护区 hard gate、数据策略和删除基线。
-- [ ] D1：删除 Liblib 适配器、协议枚举、配置、凭证、脚本和测试。
-- [ ] D2：删除旧 Refiner、全图 refine、线框清理重绘和单图控制兼容。
-- [ ] D3：完成数据库、运行配置、旧任务、产物和对象存储的一次性清理。
+目标: 先完成新 AI 链的 API/管理端/小程序、部署和真实内部演练闭环，再集中执行一次正式质量准入。内部演练只面向专用租户并逐输出人工确认；普通租户继续 `off/plan_only`。新 calibration 与 holdout 达标后，才允许公开生产自动交付。
+
+- [x] D0：删除边界和数据策略已确认；正式生产准入证据继续独立跟踪。
+- [x] D1：删除 Liblib 适配器、协议枚举、配置、凭证、脚本和测试。
+- [x] D2：删除旧 Refiner、全图 refine、线框清理重绘和单图控制兼容。
+- [x] D3：完成数据库、运行配置和旧变体的一次性迁移与审计链保留。
 - [ ] D4：收口 API、OpenAPI、管理端和小程序，只暴露新 AI 链。
 - [ ] D5：清理部署依赖并完成全仓旧链静态退出断言。
-- [ ] D6：完成完整固定评测、真实端到端、故障注入、灰度和新链内部回退演练。
-- [ ] D7：归档清理报告、允许残留清单和验收证据，更新计划状态。
+- [ ] C9-R1：用现有 63 张 panel/人工终值做 Q3 离线回放与最小保守修正，不生成新装修图片。
+- [ ] D6-A：完成自动化端到端、故障注入、配额/通知/幂等/fencing 验收。
+- [ ] D6-B：专用内部租户小批量真实 `execute`，逐输出人工确认并演练回退。
+- [ ] D7-A：归档工程链路与内部演练证据，状态为“内部演练完成、公开生产阻塞”。
+- [ ] D6-C/D7-B：链路稳定后只运行一次新 calibration/holdout，正式 `GO` 后扩大灰度并收口生产状态。

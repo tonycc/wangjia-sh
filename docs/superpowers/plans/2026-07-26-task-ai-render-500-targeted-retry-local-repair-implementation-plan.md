@@ -537,7 +537,7 @@ npm run typecheck:wechat
 
 ## C9：固定评测、准入与生产切换决定
 
-状态: 进行中（2026-07-27；真实 calibration 39 输出、双盲定稿、正式揭盲评分与逐例失败归因已完成；22 个 primary 为 Q3 false negative、15 个 selected 为 Q3 false positive、12 个系统失败存在人工可选 primary，全局重生成可交付 0/24。holdout fail-closed 门禁已补齐，当前配置不得冻结或运行 holdout。B2 已 GO，阶段 C 仍为 EXTEND；待质量策略修正、新 calibration、受控故障重放与 holdout）
+状态: 功能完成、公开生产阻塞（2026-07-27；真实 calibration、双盲定稿、揭盲评分与逐例归因已完成，阶段 C 为 `EXTEND`。当前结果不再阻塞 D4-D5 和自动化验收；完成 C9-R1 低成本 Q3 最小修正后，允许专用内部租户开展小批量真实 `execute` 演练，但继续阻塞 holdout、扩大灰度和真实用户自动交付）
 
 任务级实施计划: [AI-RENDER-500 C9 Calibration 失败归因与 Holdout 门禁实施计划](2026-07-27-task-ai-render-500-c9-calibration-failure-audit-holdout-gate-implementation-plan.md)
 
@@ -547,6 +547,17 @@ npm run typecheck:wechat
 
 目标：用真实候选和人工标签证明阶段 C 的收益、保真、成本和时延，形成正式 `GO`、`EXTEND` 或 `NO-GO`。
 
+### 尽快上线受控演练调整（2026-07-27）
+
+- 阶段 C `EXTEND` 继续阻塞正式 holdout、普通租户生产 `execute` 和真实用户自动交付。
+- D4-D5、D6 自动化验收不再等待阶段 C `GO`。
+- 新增 C9-R1 最小任务：优先回放既有 Q3 报告和人工终值；只有 Prompt/模型变化才复用
+  现有 63 张 panel 重跑 quality VLM，不重新生成装修图片、不新增人工标签。
+- C9-R1 通过后可由 AI-RENDER-600 D6-B 在专用内部租户运行小批量 `execute`；逐输出人工
+  确认、限制任务数/成本/deadline，并可立即切回 `plan_only/off`。
+- 内部演练不是生产质量准入，不得生成 `READY_FOR_HOLDOUT`、阶段 C `GO` 或扩大租户范围。
+- 完整链路稳定后只运行一次新 calibration；达标后冻结配置并一次性运行 holdout。
+
 ### 开发步骤
 
 - [x] 冻结阶段 C 恢复评测集和人工标注 schema。
@@ -555,12 +566,12 @@ npm run typecheck:wechat
 - [x] 强制 runner 按 calibration（39 输出）和 holdout（15 输出）分层执行；calibration 仲裁与配置冻结前不得运行 holdout。
 - [ ] 覆盖详细设计第 16 节全部问题组和对抗样本。
 - [x] 运行纯决策、plan_only 和真实 execute 三层评测。
-- [ ] 统计 action 准确率、repair 改善率、漂移拒绝率和最终选图正确率。
-- [ ] 统计增量成本、调用数、P50/P95 和无结果率。
+- [x] 统计现有样本的 action、人工可交付率和最终选图正确率；repair 与漂移因样本缺失保持不可判定。
+- [x] 统计增量成本下界、调用数、P50/P95 和无结果率；12 个 generation usage 缺失保持 unknown。
 - [x] 对误触发、误接受 B、误失败和 unknown 做逐例裁决。
-- [ ] 确认 B2 准入状态；未 `GO` 时阶段 C 不得生产 execute。
-- [ ] 形成阶段 C 准入记录。
-- [ ] 根据证据给出 `GO`、`EXTEND` 或 `NO-GO`。
+- [x] 确认 B2 准入状态为 `GO`；阶段 C 当前为 `EXTEND`。
+- [x] 形成阶段 C 准入记录。
+- [x] 根据证据给出 `EXTEND`。
 - [ ] 只有双 `GO` 才执行生产模式切换。
 
 ### 关键验证
@@ -579,9 +590,9 @@ npm run typecheck:wechat
 
 ### 退出条件
 
-- [ ] 阶段 C 准入记录完成。
-- [ ] `GO/EXTEND/NO-GO` 决策有证据。
-- [ ] 未 `GO` 时保持 plan_only。
+- [x] 阶段 C 准入记录完成。
+- [x] `EXTEND` 决策有证据。
+- [x] 未 `GO` 时普通租户保持 `off/plan_only`；专用内部租户只按 D6-B 边界短时演练。
 - [ ] 双 `GO` 时生产切换已按 runbook 验证。
 - [ ] 主计划和规格索引状态已更新。
 
@@ -664,6 +675,9 @@ npm --workspace apps/wechat-miniapp run validate:ui
 - [ ] 最终模式切换有审批和配置审计记录。
 
 工程完成不等于生产完成。B2 或 C9 未 `GO` 时，AI-RENDER-500 必须标记为“功能完成，生产启用阻塞”，不能标记为生产已完成。
+
+“生产启用阻塞”不再阻塞专用内部租户的受控演练。内部演练必须由 AI-RENDER-600 D6-B
+承接，且不能改变本节生产完成判定。
 
 ## 10. 第一轮设计审核处置
 

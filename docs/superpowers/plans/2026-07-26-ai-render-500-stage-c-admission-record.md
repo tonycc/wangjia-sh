@@ -2,8 +2,8 @@
 
 > 日期：2026-07-26
 > 范围：阶段 C 恢复决策层、工程门槛与真实 calibration fixed-set（设计 §16.2 第 1-6 层）
-> 结论：`EXTEND`（真实 calibration 揭盲评分已完成并出现明确负向证据；禁止冻结当前配置或运行 holdout，execute 生产启用继续阻塞）
-> hard gate / execute：保持关闭，默认 `off`/`plan_only`
+> 结论：`EXTEND`（真实 calibration 揭盲评分已完成并出现明确负向证据；禁止将当前配置作为生产准入配置冻结或运行 holdout，公开生产 `execute` 继续阻塞）
+> hard gate / execute：普通租户保持 `off`/`plan_only`；完成 C9-R1 后仅允许专用内部租户按 D6-B 边界短时 `execute` 演练
 
 ## 证据范围
 
@@ -109,7 +109,12 @@ generation/recovery 调用、双盲人工定稿和正式揭盲评分。B2 已在
 
 决定为 `EXTEND`：阶段 C 工程层已实现，但 calibration 显示当前全局重生成和最终候选裁决
 不具备可接受的人工收益，且局部修复、保护区漂移、问题组覆盖和成本证据不足。当前配置不得
-冻结，holdout 不得运行；必须先完成负向样本逐例归因、修正和新版本 calibration。
+作为生产准入配置冻结，holdout 不得运行。
+
+为尽快完成完整 AI 链路并部署真实演练，阶段 C `EXTEND` 不再阻塞 D4-D5、自动化 D6-A
+和专用内部租户 D6-B。D6-B 前必须先完成 C9-R1：用既有 Q3 报告、63 张 panel 和人工终值
+做低成本离线回放与保守策略修正；不重新生成装修图片、不新增人工标签。内部演练配置只做
+run-scoped hash 留证，不等同于 production freeze。
 
 生产 `execute` 启用必须同时满足（设计 §5.4、§20）：
 
@@ -120,16 +125,26 @@ generation/recovery 调用、双盲人工定稿和正式揭盲评分。B2 已在
 5. 旧 refiner 已关闭；
 6. 配置发布双人复核 + 一键切回 plan_only/off。
 
-未满足前，AI-RENDER-500 标记为「**功能完成，生产启用阻塞**」，不得标记为生产已完成；不得以「代码已完成」替代生产准入。
+未满足前，AI-RENDER-500 标记为「**功能完成，公开生产启用阻塞**」，不得标记为生产已完成；不得以「代码已完成」或“内部演练通过”替代生产准入。
+
+### 内部受控演练例外
+
+本例外只为验证工程链路，不改变 `EXTEND`：
+
+1. 仅专用内部租户和内部账号，普通租户继续 `off/plan_only`；
+2. 每批冻结任务数、最大生成次数、成本上限和 deadline；
+3. 每个结果由内部人员确认，不向真实用户自动交付；
+4. 保持 Q0-Q3、保护区漂移、唯一 selected、provenance、配额和幂等约束；
+5. 演练 `execute -> plan_only -> off`，异常时立即停止；
+6. 不运行 holdout、不签发 `READY_FOR_HOLDOUT`、不生成阶段 C `GO`。
 
 ### 阶段 C execute 准入的剩余清单
 
 1. candidate-first pipeline 分流已接入：generation A 先落 candidate、同步 Q0-Q3 质量闸、真实付费 repair attempt、A2 全局重生成和唯一 selected fencing 事务均走同一主链；
 2. plan_only 实流量已采集（§16.2 第 5 层）：动作分布、预计成本和误触发初判见上文；
-3. calibration 39 输出、双盲人工定稿、正式揭盲评分和逐例失败归因已完成；下一步依据 22 个
-   Q3 false negative、15 个 Q3 false positive 和 12 个 false failure 修正质量策略/候选
-   裁决，并新建 calibration 版本；
-4. 通过受控故障重放补齐缺失的 8 个要求问题组、局部修复和保护区漂移证据；
-5. 新 calibration 达标后再冻结配置与 `EditComparisonPolicyV1`，随后以独立 run 一次性执行
+3. 下一步优先完成 D4、D5；随后执行 C9-R1 离线回放与最小保守修正，不生成新装修图片；
+4. C9-R1 通过后进入 D6-A 自动化验收和 D6-B 专用内部租户小批量真实演练；
+5. 完整链路稳定后，通过受控故障重放补齐缺失问题组，并只运行一次新 calibration；
+6. 新 calibration 达标后冻结配置与 `EditComparisonPolicyV1`，以独立 run 一次性执行
    holdout（15 输出）；
-6. holdout 达标且阶段 C 正式 `GO` 后才进入灰度发布与回退演练（设计 §17）。
+7. holdout 达标且阶段 C 正式 `GO` 后才扩大灰度、允许真实用户自动交付并完成正式生产切换。

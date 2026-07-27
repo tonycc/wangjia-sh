@@ -1,26 +1,35 @@
 # AI-RENDER-600 阶段 D 清理清单
 
-状态: 待执行（2026-07-27 初始盘点）
+状态: 进行中（2026-07-27；D1-D3 实现已完成，详细证据勾选待 D7-A 逐项回填；下一项 D4）
 
 任务编号：AI-RENDER-600
 
 实施计划：[AI-RENDER-600 阶段 D：AI 唯一在线链切换实施计划](2026-07-27-task-ai-render-600-ai-only-online-cutover-implementation-plan.md)
 
+路线调整：[AI-RENDER-600 尽快上线受控演练路线调整实施计划](2026-07-27-task-ai-render-600-fast-track-controlled-drill-plan-adjustment-implementation-plan.md)
+
 上位规格：[AI 唯一生产渲染链优化设计 §23](../specs/2026-07-24-ai-only-production-rendering-design.md#23-旧实现退出与代码清理)
 
 ## 1. 使用规则
 
-- [ ] D0 准入门槛通过前，本清单只允许盘点和补充证据，不执行删除或数据清理。
+- [x] D1-D3 死代码、兼容层和旧变体迁移已按用户确认的删除边界完成；不以阶段 C
+  `GO` 作为已完成清理的追认条件。
+- [ ] 阶段 C `GO` 前允许继续 D4-D5、C9-R1、D6-A 和满足专用租户边界的 D6-B；不得扩大
+  灰度、向真实用户自动交付或把普通租户默认模式切为 `execute`。
 - [ ] 每项实施前核对当前调用图和工作区改动，禁止覆盖他人未确认修改。
 - [ ] `删除` 表示移除可执行实现；历史文档、归档 migration、报告和 Git 历史不因关键词命中而删除。
 - [ ] `改写` 表示保留通用能力，但移除旧协议分支或兼容语义。
 - [ ] 数据删除必须先生成 dry-run 统计，再记录执行结果、失败项和恢复方式。
 - [ ] 每完成一项立即勾选并记录验证，不得一次性提前勾选。
 
-## 2. 删除前证据
+## 2. 演练与生产证据
 
-- [ ] B2 正式准入记录：结论 `GO`，包含双人工标注、校准集、holdout 与置信度结果。
-- [ ] 阶段 C 正式准入记录：结论 `GO`，包含真实 execute 固定集与人工盲评。
+- [x] B2 正式准入记录：结论 `GO`。
+- [x] 阶段 C 准入记录：当前结论 `EXTEND`，真实 calibration、人工盲评和逐例失败归因可追溯。
+- [ ] C9-R1：既有 63 张 panel/人工终值离线回放和最小保守修正完成。
+- [ ] D6-B 内部演练前：专用租户、内部账号、批次任务数、成本上限、deadline、人工确认和
+  `execute -> plan_only -> off` 回退边界全部冻结。
+- [ ] 公开生产前：阶段 C 新 calibration 与一次性 holdout 达标，正式结论为 `GO`。
 - [ ] 主模型、备用主模型、repair 模型、quality VLM 的配置和价格快照。
 - [ ] 保护区漂移 hard gate 启用证据。
 - [ ] 删除前 Git commit、migration head、OpenAPI hash 和运行配置 hash。
@@ -157,8 +166,10 @@
 - [ ] OpenAPI 导出、API client 生成、契约漂移和共享包 typecheck 通过。
 - [ ] 管理端 typecheck、lint、UI validation 通过。
 - [ ] 小程序 typecheck、lint、project validation、UI validation 通过。
-- [ ] 固定评测集、人工盲评、真实 generation/repair 和完整 E2E 达标。
-- [ ] 配额、通知、幂等、租约、fencing、失败注入和新链内部回退演练通过。
+- [ ] D6-A：自动化 E2E、配额、通知、幂等、租约、fencing 和失败注入通过。
+- [ ] D6-B：专用内部租户真实 generation/repair/regeneration 与新链内部回退演练通过，
+  每个输出已有人工确认。
+- [ ] D6-C：新 calibration、人工盲评、一次性 holdout 和公开生产门槛达标。
 - [ ] `git diff --check` 和敏感信息检查通过。
 - [ ] 输出阶段 D 清理报告并同步实施计划、MVP 主计划、规格索引和运维文档状态。
 
@@ -168,5 +179,7 @@
 - [ ] 管理端和 API 无法创建旧配置，小程序无法触发或展示旧路径。
 - [ ] Worker 只有新 AI pipeline，失败不会串到其他渲染链。
 - [ ] 数据库 schema、运行配置、OpenAPI 和生成 client 不含旧契约。
-- [ ] 新链单元、集成、契约、固定评测和真实端到端测试全部通过。
-- [ ] B2、阶段 C 与阶段 D 的准入/验收证据均可追溯，且结论允许生产切换。
+- [ ] D7-A 内部演练完成判定：新链单元、集成、契约、自动化 E2E 和专用租户真实演练通过；
+  状态必须写为“内部演练完成、公开生产阻塞”。
+- [ ] D7-B 正式完成判定：B2、阶段 C 与阶段 D 的准入/验收证据均可追溯，阶段 C 正式
+  `GO`，且结论允许公开生产切换。

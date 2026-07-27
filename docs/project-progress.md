@@ -1,12 +1,15 @@
 # 项目进度
 
-> 更新日期：2026-07-11。本文档以代码仓库当前 `main` 实际落地为准；实施计划文档中的勾选状态可能滞后，不作为进度依据。
+> 更新日期：2026-07-27。本文档以代码仓库当前 `main` 实际落地和最新准入记录为准。
 
 ## 当前口径
 
-本项目已形成微信小程序、FastAPI API、Celery worker、对象存储、Vue 管理端的本地验收闭环，并在 MVP 主链路之上完成了**供应链能力扩展 Phase 0–1**（IAM、物料域；原 Phase 2 报价域已被智能算量 v2 干净切换取代）、一轮**管理端 UI 重构**、**AI 渲染增强**（几何忠实渲染、几何布局图预览、家具方案一致性、布局交互化），以及**运行时配置单一来源**收口。
+本项目已形成微信小程序、FastAPI API、Celery worker、对象存储、Vue 管理端的本地验收闭环，并在 MVP 主链路之上完成了**供应链能力扩展 Phase 0–1**（IAM、物料域；原 Phase 2 报价域已被智能算量 v2 干净切换取代）、一轮**管理端 UI 重构**、**AI 唯一在线链 D1-D3 清理**，以及**运行时配置单一来源**收口。
 
-运行时只保留酷家乐临时样本数据；除酷家乐真实 API 尚未接入外，微信登录、手机号授权、渲染队列、AI 渲染、对象存储和管理端认证均按真实依赖路径运行。
+当前渲染运行目标态为：冻结输入与 ControlBundle → 多图 AI 主生成 → Q0-Q3 → 单 bbox
+repair/一次全局重生成 → 唯一 selected 或稳定失败。PBR、Blender、shadow、Liblib、旧
+Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家乐临时样本数据；真实酷家乐 API
+尚未接入。
 
 ## 已完成范围
 
@@ -22,12 +25,21 @@
 - **Phase 1 物料域**：物料品牌/分类/产品/SKU/价目表 模型与接口，管理端物料供应 UI。
 - **原 Phase 2 报价域**：已被智能算量 v2 干净切换取代，无兼容入口；现由 quantity 域承载 SU 算量接入（`POST /api/v1/su/quantities`）与导出。
 
-### AI 渲染增强（自研 L1→L4 路线，2026-07 spec 主线收官）
+### AI 唯一在线链（当前主线）
 
-- **忠实度阶梯 L1→L4 自研渲染**（[优化 spec](superpowers/specs/2026-07-04-ai-render-optimization-plan.md)）：控制信号完全体（语义/solid 控制图，阶段一 OPT1-1~14）、几何家具布局引擎（阶段二 OPT2-1~3）、内容级质检（阶段三 OPT3-1/2/5：空白/纯色图检测、场景重试上限 + 结构化失败归因 `failure_code`/`failure_origin`、P2 清理）、**L4 硬约束双模型串联**（LiblibAI ultra 控制图 A → 百炼 wan2.7 img2img 精修 B，阶段四 OPT4）。控制图存腾讯云 COS（公网预签名供云端 A fetch）。
-- **布局交互化**（阶段五 LI-1~4）：几何布局图（纯 Python 确定性绘制 + 本地家具图标，**替代已退役的 AI 彩平图**）、布局读取 / 覆盖持久化（钉住重排 + 结构化校验）、小程序拖拽调整、渲染链路消费用户布局（wireframe 家具体块钳位 + 双模型精修）。
-- **逐空间渲染**：布局确认页进效果页，用户点选空间逐个渲染（每 job 单场景，`structure_room_ids` 过滤），页内轮询展示。
-- 未做：阶段二后半 OPT2-4/6/7/8 被 L4 取代、OPT2-5 扇出被逐空间渲染替代、阶段三 OPT3-3/4 在 backlog。
+- **输入与控制**：SceneSpec/layout revision、相机、尺寸和模型配置冻结；同源白模、Semantic、
+  instance、depth、protect mask 组成版本化 ControlBundle。
+- **质量与恢复**：Q0-Q3、write-ahead attempt、候选优先质量闸、单 bbox repair、一次全局
+  重生成、成本/deadline、候选裁决、唯一 selected 和 provenance 已接入。
+- **阶段 B2**：Q3 正式人工准入为 `GO`。
+- **阶段 C**：工程链和真实 calibration 已完成，当前结论 `EXTEND`。39 输出中识别出
+  22 个 Q3 false negative、15 个 false positive、12 个 false failure；24 个全局重生成
+  没有人工正收益。holdout fail-closed 门禁已启用，当前配置不能进入正式 holdout。
+- **阶段 D**：D1-D3 已完成，删除 Liblib、旧 Refiner、单图兼容和旧变体运行语义；下一项
+  为 D4 小程序/API/管理端真实流程收口。
+- **上线策略**：阶段 C `EXTEND` 不再阻塞 D4-D5 和 D6-A 自动化验收。完成 C9-R1 低成本
+  Q3 离线回放后，可在专用内部租户小批量运行 D6-B `execute`，逐输出人工确认；公开生产
+  自动交付仍需一次新 calibration、holdout 和阶段 C 正式 `GO`。
 
 ### 管理端与运行时配置
 
@@ -48,26 +60,38 @@
 
 ## 已知待办
 
-1. **接入真实酷家乐 adapter**，替换当前临时样本数据源（核心阻塞，影响生产渲染真实户型）。
-2. **管理端 Dashboard「渲染趋势」图后端数据缺失**：前端图表骨架已就绪并以 `daily_trend` 取数，但后端 `getAdminDashboardSummary()` 尚未返回该字段，趋势图当前恒显「暂无数据」、指标卡 sparkline 为空。需在 admin dashboard 响应中补 `daily_trend`（近 N 天成功/失败计数）并回填类型契约，去掉前端的 `as any` 兜底。
-3. **生产环境准备**：密钥、对象存储、Redis、Celery worker、管理端账号配置，以及小程序真机验收和发布前检查。
+1. **D4-D5 上线工程收口**：小程序真实成功/失败/重新生成流程、失败文案、部署依赖、
+   运行手册、静态退出 allowlist 和发布前检查。
+2. **C9-R1 低成本质量修正**：复用既有 63 张 panel 和人工终值；优先纯规则回放，不重新
+   生成装修图片。
+3. **D6-A/B 受控演练**：先自动化 E2E/失败注入，再以专用内部租户小批量真实 `execute`，
+   逐输出人工确认并演练 `execute -> plan_only -> off`。
+4. **正式质量准入**：链路稳定后只运行一次新 calibration 和一次性 holdout；达标后才扩大
+   灰度并允许真实用户自动交付。
+5. **接入真实酷家乐 adapter**，替换当前临时样本数据源（公开生产真实户型的核心阻塞）。
+6. **管理端 Dashboard `daily_trend`**：补近 N 天成功/失败计数和前端类型契约。
+7. **生产环境准备**：密钥、对象存储、Redis、Celery worker、管理端账号、小程序真机验收。
 
 代码级遗留问题（渲染/布局链路梳理出的 6 项）见 [待处理问题清单](backlog.md)。
 
 ## 最近验证
 
-2026-07-11 在 `main`：
+2026-07-27 在 `main`：
 
-- `uv run pytest -q`（apps/api）：**994 passed**
-- 逐空间渲染真机端到端跑通（选空间 → 渲染 → 控制图存 COS → LiblibAI+双模型出图）；L4 黑框泄漏（wireframe 线框残留）已由 refine prompt 修复，客餐厅真机验证黑框消除
-- `npm run typecheck`（wechat/admin）、`validate:ui`、`validate:project`、`check:openapi-drift`：通过
+- 阶段 C calibration 39/39 输出终态、双盲定稿、揭盲评分和逐例失败归因完成。
+- Calibration audit、holdout 门禁及 eval schema 定向验证：`115 passed`；Ruff、脱敏扫描、
+  OpenAPI drift 和 `git diff --check` 通过。
+- D1-D3 的代码清理、迁移、OpenAPI/client 和 execute 闭环测试已完成，详细验证见
+  AI-RENDER-600 阶段计划；D4-D7 尚未完成。
 
 完整发布前验证的标准命令集另见 [本地开发 runbook](runbooks/local-development.md)、[管理端本地验收清单](runbooks/admin-web-local-acceptance-checklist.md) 与 [小程序发布检查清单](runbooks/wechat-miniapp-release-checklist.md)，至少包括 `ruff check`、`validate:ui`、`lint:admin`、`build`、`typecheck:wechat`、`lint:wechat`、`scripts/start-local.sh --check`、`git diff --check`。
 
 ## 下一步
 
-1. 接入真实酷家乐 adapter，替换当前临时样本数据源。
-2. 补齐 Dashboard `daily_trend` 后端数据并打通趋势图。
-3. 准备生产环境密钥、对象存储、Redis、Celery worker 和管理端账号配置。
-4. 按发布清单执行小程序真机验收、管理端验收和生产发布前检查。
-5. 渲染收尾：LI 闭环真机验证（拖拽调整 → 出图跟随）、渲染质量优化（主卧语义类型、家具丰富度）。
+1. 执行 D4：完成小程序真实成功/失败/重新生成流程和管理端/API 收口。
+2. 执行 D5：完成部署依赖、运行手册、静态退出 allowlist 和发布前检查。
+3. 执行 C9-R1：现有 63 张 panel 离线回放与最小保守修正，不生成新装修图片。
+4. 执行 D6-A/B：自动化 E2E/失败注入后，专用内部租户小批量真实演练并回退。
+5. 归档 D7-A，状态写为“内部演练完成、公开生产阻塞”。
+6. 链路稳定后只执行一次新 calibration/holdout；阶段 C 正式 `GO` 后扩大灰度。
+7. 并行准备真实酷家乐 adapter 与生产环境依赖，公开生产前完成真机验收。
