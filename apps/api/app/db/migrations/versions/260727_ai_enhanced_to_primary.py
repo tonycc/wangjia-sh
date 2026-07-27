@@ -33,13 +33,13 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # 仅回退列默认值;不回滚 ai_enhanced→ai_primary 的 UPDATE——
-    # 迁移后阶段 C/D 新写入的原生 ai_primary 行与被迁移行无法区分,
-    # 盲目 UPDATE ... SET variant='ai_enhanced' WHERE variant='ai_primary'
-    # 会误改原生数据(审核 P2)。数据标签迁移属一次性前向操作,不设回滚。
+    # 数据标签迁移(ai_enhanced→ai_primary)属一次性前向操作,不设回滚——
+    # 迁移后阶段 C/D 新写入的原生 ai_primary 行与被迁移行无法区分,不回滚数据。
+    # 列默认值在 upgrade 前即已是 ai_primary(260726_recovery_decisions 设定),
+    # downgrade 应保持 ai_primary,不恢复成 ai_enhanced(审核 P2)。
     op.alter_column(
         "render_assets",
         "variant",
         existing_type=sa.String(32),
-        server_default="ai_enhanced",
+        server_default="ai_primary",
     )

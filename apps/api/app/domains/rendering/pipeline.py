@@ -1256,6 +1256,25 @@ class RenderPipeline:
                 if self.storage is not None
                 else None
             ),
+            asset_quality_context={
+                "render_input_hash": request.input_hash,
+                "renderer_config_hash": renderer_config_snapshot_hash(
+                    scene.render_job.renderer_config_snapshot_json
+                ),
+                # repair 的 generation 锚点指向初次 generation attempt(源 candidate 的
+                # provenance.generation_attempt_id),不是 repair attempt——Q0 只认
+                # attempt_type == "generation"(审核 P1)。
+                "generation_attempt_id": (
+                    (source.provenance_manifest_json or {}).get("generation_attempt_id")
+                ),
+                "control_maps_sent": [
+                    {
+                        "role": "base_image",
+                        "delivery": "model_input",
+                        "content_hash": source.content_hash,
+                    }
+                ],
+            },
         )
         self._finalize_attempt(attempt, "SUCCEEDED", result=result, asset_id=b_id)
         return b_id
@@ -1272,7 +1291,7 @@ class RenderPipeline:
         snapshot = self.backup_snapshot if kind == "backup" else self.model_snapshot
         # A2 必须发送与初次生成同源的冻结 ControlBundle（结构一致性的唯一来源）——
         # 缺 control_maps 会让阿里适配器退化为纯文本生成（审核 P1）。
-        bundle, control_maps, base_input_hash = self._regenerate_control_inputs(scene, kind)
+        bundle, control_maps, input_hash = self._regenerate_control_inputs(scene, kind)
         # prompt delta：版本化重生成指令，确保 input hash 实质变化（禁止 seed 伪差异）。
         prompt = (
             f"[regenerate-v1:{kind}] 重新生成该空间效果图，严格保持房间类型、"
@@ -1283,7 +1302,7 @@ class RenderPipeline:
             bundle.control_maps[0].content_hash if bundle.control_maps else None,
             attempt_type="generation",
             snapshot=snapshot or self.model_snapshot,
-            input_hash=base_input_hash,
+            input_hash=input_hash,
         )
         ai_request = AiRenderRequest(
             job_id=scene.render_job_id, scene_id=scene.id,
@@ -1307,6 +1326,25 @@ class RenderPipeline:
                 if self.storage is not None
                 else None
             ),
+            asset_quality_context={
+                "render_input_hash": input_hash,
+                "renderer_config_hash": renderer_config_snapshot_hash(
+                    scene.render_job.renderer_config_snapshot_json
+                ),
+                "generation_attempt_id": attempt.id,
+                "control_maps_sent": (
+                    [
+                        {
+                            "role": c.role,
+                            "delivery": c.delivery,
+                            "content_hash": bundle_asset.content_hash,
+                        }
+                        for c, bundle_asset in zip(control_maps, bundle.control_maps, strict=False)
+                    ]
+                    if bundle is not None
+                    else []
+                ),
+            },
         )
         self._finalize_attempt(attempt, "SUCCEEDED", result=result, asset_id=a2_id)
         return a2_id
@@ -1355,20 +1393,15 @@ class RenderPipeline:
             layout_hash=(layout_structure_hash(layout.to_dict()) if layout is not None else ""),
         )
         control_maps = self._sign_control_maps(job, scene, bundle, self._next_attempt_no(scene.id))
-        base_input_hash = _derive_bundle_hash(
+        # A2 input_hash 与 Q0 契约一致:重建 bundle 的 _derive_bundle_hash(与初次生成
+        # 同一实发口径),Q0 据此对账。prompt delta 只记 attempt.prompt,不进入控制
+        # 输入 hash(审核 P1:包装 regenerate_kind 会让 A2 报 bundle_mismatch)。
+        input_hash = _derive_bundle_hash(
             scene_spec_hash=bundle.scene_spec_hash,
             camera_hash=bundle.camera_hash,
             layout_hash=bundle.layout_hash,
             output_size=bundle.output_size,
             control_maps=bundle.control_maps,
-        )
-        # prompt delta 参与 input hash,保证与初次生成的 input hash 实质不同。
-        input_hash = _canonical_json_sha256(
-            {
-                "base_input_hash": base_input_hash,
-                "regenerate_kind": kind,
-                "version": "regenerate-v1",
-            }
         )
         return bundle, control_maps, input_hash
 
@@ -1398,14 +1431,18 @@ class RenderPipeline:
         return control_maps
 
     def _store_candidate_asset(
-        self, scene, image_url, result, *, attempt, variant, object_path: str | None = None
+        self, scene, image_url, result, *, attempt, variant, object_path: str | None = None,
+        asset_quality_context: dict | None = None,
     ) -> str:
         """execute 下把 repair/regenerate 结果落为 candidate（非 selected）。
 
         ``object_path`` 必须与 ``_store_render_result`` 上传路径同源：后续
         ``evaluate_candidate_quality`` 与 A/B 比较都按 ``asset.object_path`` 读字节，
-        缺失会被 Q1 判对象缺失失败。
+        缺失会被 Q1 判对象缺失失败。``asset_quality_context`` 提供 Q0 对账所需的
+        ``render_input_hash``/``renderer_config_hash``/``control_maps_sent``——缺失
+        会让 repair B / A2 在 Q0 报 provenance_missing（审核 P1）。
         """
+        quality = asset_quality_context or {}
         asset_id = str(uuid4())
         self.db_session.add(
             db_models.RenderAsset(
@@ -1418,7 +1455,12 @@ class RenderPipeline:
                     hashlib.sha256(result.image_bytes).hexdigest() if result.image_bytes else None
                 ),
                 mime_type=result.mime_type,
-                provenance_manifest_json={"generation_attempt_id": attempt.id},
+                render_input_hash=quality.get("render_input_hash"),
+                renderer_config_hash=quality.get("renderer_config_hash"),
+                provenance_manifest_json={
+                    "generation_attempt_id": quality.get("generation_attempt_id"),
+                    "control_maps_sent": quality.get("control_maps_sent") or [],
+                },
             )
         )
         self.db_session.flush()

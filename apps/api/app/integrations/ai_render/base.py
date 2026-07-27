@@ -1,18 +1,21 @@
 from collections.abc import Callable
 from typing import Protocol
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.domains.rendering.repair import TypedRepairRequestV1
 
 
 class AiRenderControlMap(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str
     url: str
     content_type: str
     size_bytes: int
-    # 控制图角色声明:whitebox | semantic | instance | depth | style_ref | lineart(旧)。
-    role: str = "lineart"
+    # 控制图角色声明:whitebox | semantic | instance | depth | style_ref(真实角色,
+    # 阶段 D 起不再有 lineart 兼容默认值——调用方必须显式声明真实 role)。
+    role: str
     # §7.1 完整字段(阶段 A / Task A8):对象存储路径(留档/对账)、图强度(供应商权重
     # 语义,协议适配器各自映射)、投递方式(与 control_bundle DELIVERY_* 词表一致)。
     object_path: str | None = None
@@ -25,6 +28,8 @@ class AiRenderControlMap(BaseModel):
 
 
 class AiRenderRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     job_id: str
     scene_id: str
     room_type: str

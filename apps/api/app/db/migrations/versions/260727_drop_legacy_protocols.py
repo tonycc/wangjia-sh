@@ -37,21 +37,29 @@ def upgrade() -> None:
     # 2) 删除旧协议配置(无审计引用:AiModelConfig 不被质量报告/决策 FK 引用)。
     connection.execute(sa.text(f"DELETE FROM ai_model_configs WHERE {legacy_filter}"))
 
-    # 3) 受影响租户:默认重置到任一 ali_multimodal 配置(优先 verified=passed)。
+    # 3) 受影响租户:默认只重置到 verified=passed 的 ali_multimodal 配置——
+    # 不绕过 set_default() 的强制验证规则选 failed/unverified(审核 P1);
+    # 无 passed 配置即报错,不静默留下无默认模型的租户。
     for tenant_id in legacy_defaults:
         fallback = connection.execute(
             sa.text(
                 "SELECT id FROM ai_model_configs "
                 "WHERE tenant_id = :tenant_id AND protocol = 'ali_multimodal' "
-                "ORDER BY (verification_status = 'passed') DESC, created_at ASC LIMIT 1"
+                "AND verification_status = 'passed' "
+                "ORDER BY created_at ASC LIMIT 1"
             ).bindparams(tenant_id=tenant_id)
         ).scalar()
-        if fallback is not None:
-            connection.execute(
-                sa.text(
-                    "UPDATE ai_model_configs SET is_default = true WHERE id = :id"
-                ).bindparams(id=fallback)
+        if fallback is None:
+            raise RuntimeError(
+                f"租户 {tenant_id} 的旧默认模型已删除,但无 verified=passed 的 "
+                "ali_multimodal 配置可重置默认——请先在管理端配置并验证一个模型,"
+                "再重跑本 migration"
             )
+        connection.execute(
+            sa.text(
+                "UPDATE ai_model_configs SET is_default = true WHERE id = :id"
+            ).bindparams(id=fallback)
+        )
 
 
 def downgrade() -> None:

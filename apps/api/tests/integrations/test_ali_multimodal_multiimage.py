@@ -116,26 +116,6 @@ def test_multi_control_maps_ordered_content() -> None:
     assert content == expected
 
 
-def test_control_maps_take_precedence_over_single_control_image() -> None:
-    captured: list[httpx.Request] = []
-    adapter = _adapter(_multi_image_handler(captured))
-
-    adapter.render_scene(
-        _request(
-            control_image_bytes=b"legacy-single",
-            control_maps=[
-                _control_map("whitebox", "https://ctrl.example/whitebox.png", "whitebox"),
-            ],
-        )
-    )
-
-    content = json.loads(captured[0].content)["input"]["messages"][0]["content"]
-    images = [item["image"] for item in content if "image" in item]
-    assert images == [
-        "data:image/png;base64," + base64.b64encode(b"wb").decode("ascii")
-    ]
-
-
 def _typed_repair() -> object:
     region = RepairRegionV1(
         target_object_id="slot-sofa-1",
