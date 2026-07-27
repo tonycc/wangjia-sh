@@ -25,10 +25,10 @@
 
 - [x] 只读核对候选评测租户的 B2 GO、recovery mode、策略/model hash、repair/backup 模型、正数价格快照和对象存储配置。
 - [x] 固定 run 标签 `stage-c-calibration-v1`、split `calibration` 和空输出目录；确认 manifest 展开为 calibration 39 输出。
-- [ ] 通过显式 `--execute --mode real --recovery-mode execute --no-isolate --split calibration` 运行真实 fixed-set。
+- [x] 通过显式 `--execute --mode real --recovery-mode execute --no-isolate --split calibration` 运行真实 fixed-set。
 - [x] 修复真实续跑暴露的 execute 重复 Q3 与 FAILED candidate 重跑：复用 pipeline 已落质量报告和既有失败候选，补充幂等回归测试后再继续同一 run。
-- [ ] 只检查 bindings 与盲评材料的数量、匿名性、文件完整性及 reveal map 文件存在/hash；人工评分前不读取 reveal map 内容。
-- [ ] 更新准入记录和计划状态；真实运行未完整成功时保持 `EXTEND` 并记录阻塞原因。
+- [x] 只检查 bindings 与盲评材料的数量、匿名性、文件完整性及 reveal map 文件存在/hash；人工评分前不读取 reveal map 内容。
+- [x] 更新准入记录和计划状态；calibration 完整运行后仍保持 `EXTEND`，等待双评分与仲裁。
 - [ ] 提交本任务范围内的计划/准入记录更新；`runs/` 真实产物保持 git-ignore。
 
 ## 验证方式
@@ -64,3 +64,5 @@ uv run python scripts/run_stage_c_execute_fixed_set.py \
 首次真实运行在 14/39 处 fail-closed：Q3 重评尝试删除已被 `render_recovery_decision_reports` 引用的 `render_quality_reports` 行，PostgreSQL 以外键冲突拒绝；异常收尾随后因 session 未 rollback 触发 `PendingRollbackError`。已创建 job/attempt/asset 保留，不改分母、不删除证据；修复并验证后使用相同 run 标签幂等续跑。
 
 修复后定向 pytest `27 passed`、目标 Ruff 通过。中断现场唯一一条重复 Q3 `RUNNING` attempt 在确认同输入已有 semantic report 后终态化为 `FAILED/quality_vlm_interrupted`；供应商 request 与费用证据保留，未删除任何行、未重新调用供应商。
+
+同一 run 标签续跑完成 39/39 个 calibration 输出：27 个 job/scene `SUCCEEDED`、12 个 `FAILED`，共 63 个资产（27 `selected`、36 `candidate`）和 128 个 attempt（63 generation、65 quality_vlm；112 `SUCCEEDED`、16 `FAILED`、0 `RUNNING`）。盲评包含 39 条输出记录、63 个随机 panel，全部图片可解码且不含资产/动作/供应商/对象路径/URL 身份。`reveal-map.json` 未读取，文件大小 49,148 bytes，SHA-256=`b73ef0deebe143d42adc0200eeda716e3a5f72ddfec970a88b10ab5a993c1a0b`。全部 run 产物受 `.gitignore` 保护。

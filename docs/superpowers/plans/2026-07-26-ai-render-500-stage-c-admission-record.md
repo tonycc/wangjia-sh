@@ -1,13 +1,13 @@
 # AI-RENDER-500：阶段 C 恢复准入记录（框架）
 
 > 日期：2026-07-26
-> 范围：阶段 C 恢复决策层 + 工程门槛评测（设计 §16.2 第 1-4 层）
-> 结论：`EXTEND`（工程层证据就绪；execute 生产启用受 B2 GO 与真实 execute 固定集评测阻塞）
+> 范围：阶段 C 恢复决策层、工程门槛与真实 calibration fixed-set（设计 §16.2 第 1-6 层）
+> 结论：`EXTEND`（工程层与真实 calibration 输出就绪；execute 生产启用仍受双盲人工评测、仲裁、配置冻结与 holdout 阻塞）
 > hard gate / execute：保持关闭，默认 `off`/`plan_only`
 
 ## 证据范围
 
-本记录基于**确定性决策层与契约/比较层**评测，未含真实 execute generation/repair 付费调用（§16.2 第 5-6 层）。B2 已在上位 AI-RENDER-400 计划中取得正式人工准入 `GO`；当前 execute 仍受阶段 C 自身的固定集真实评测与双 GO 条件阻塞，不能以 B2 已通过替代阶段 C 的生产准入证据。
+本记录包含确定性决策/契约/比较层、plan_only 实流量和 calibration split 的真实 execute generation/repair 调用。B2 已在上位 AI-RENDER-400 计划中取得正式人工准入 `GO`；calibration 尚未完成双评分、仲裁和配置冻结，holdout 尚未运行，不能以真实输出已生成替代阶段 C 生产准入证据。
 
 ## 已完成评测层（§16.2 第 1-4 层）
 
@@ -47,6 +47,14 @@
 - 预计成本：全部 0（plan_only 不占预算，符合设计 §14.2）。
 - 误触发初判：60% 全局重生成率与同城 Q3 FAIL 率（60%）一致，未见明显误触发；LOCAL_BBOX_REPAIR 0 触发（线框判定已降级 shadow、局部家具 issue 不足），局部修复动作分布需 execute 真实批补充。
 
+### §16.2 第 6 层：真实 calibration fixed-set（2026-07-27 采集）
+
+- 评测批 `stage-c-calibration-v1`，专用租户 `stage-c-execute-v1`，split=`calibration`：固定 39/39 个基础输出全部终态，27 `SUCCEEDED`、12 `FAILED`；失败输出保留 candidate 并继续进入盲评分母。
+- 共 63 个资产（27 `selected`、36 `candidate`），生成 39 条匿名盲评记录与 63 个随机 panel；图片全部可解码，盲评包不含资产 ID、动作、供应商 request、对象路径或 URL。
+- 共 128 个 attempt：63 generation、65 quality_vlm；112 `SUCCEEDED`、16 `FAILED`、0 `RUNNING`。首次运行暴露 runner 重复 Q3，修复提交 `cef8973` 后以同一 run 标签幂等续跑；唯一中断重复 attempt 终态化为 `quality_vlm_interrupted`，没有删除证据或重复调用。
+- 受限 `reveal-map.json` 在人工评分前未读取；SHA-256=`b73ef0deebe143d42adc0200eeda716e3a5f72ddfec970a88b10ab5a993c1a0b`。run 产物全部位于 git-ignore 目录。
+- 本节只证明真实输出与盲评材料完整，不判断 repair 收益、漂移、选图正确率、成本/P95 或阶段 C GO；这些指标等待双评分、仲裁和后续 holdout。
+
 ## 决策与后续
 
 决定为 `EXTEND`：阶段 C 工程层（契约、决策矩阵、保护区比较、plan_only 编排、execute 编排核心、预算与备用模型决策路径）已实现并通过确定性测试，但**不构成生产准入**。
@@ -66,6 +74,6 @@
 
 1. candidate-first pipeline 分流已接入：generation A 先落 candidate、同步 Q0-Q3 质量闸、真实付费 repair attempt、A2 全局重生成和唯一 selected fencing 事务均走同一主链；
 2. plan_only 实流量已采集（§16.2 第 5 层）：动作分布、预计成本和误触发初判见上文；
-3. 先用 fixed-set runner 执行 calibration（39 输出），完成双盲人工评测、仲裁与配置冻结；再以独立 run 执行 holdout（15 输出）和受控故障重放（§16.2 第 6 层）；
+3. calibration 39 输出已完成；下一步完成双盲人工评测、仲裁与配置冻结，再以独立 run 执行 holdout（15 输出）和受控故障重放（§16.2 第 6 层）；
 4. `EditComparisonPolicyV1` 阈值经真实样本校准后提升版本；
 5. 灰度发布与回退演练（设计 §17）。
