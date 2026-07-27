@@ -1,6 +1,6 @@
 # AI-RENDER-500 C9：Calibration/Holdout 执行分层门禁实施计划
 
-状态: 进行中
+状态: 已完成（2026-07-27；已提交 `c7536e6`）
 
 任务编号：AI-RENDER-500 C9
 
@@ -25,7 +25,7 @@
 - [x] 将 runner 的 split 改为必填参数，只允许 `calibration` 或 `holdout`，拒绝全量跨 split 执行。
 - [x] 在 bindings、盲评包和 reveal map 中写入当前 split，并让输出数量与该 split 的冻结样本严格相等。
 - [x] 补充 split 门禁与数量测试，运行定向 pytest、Ruff 和 OpenAPI 漂移检查。
-- [ ] 提交本任务范围改动。
+- [x] 提交本任务范围改动（`c7536e6`）。
 
 ## 验证方式
 
