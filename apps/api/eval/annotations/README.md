@@ -191,6 +191,56 @@ run 目录或每输出超过 3 个候选时，会在供应商调用前失败。�
 主候选直接通过时只有 1 个真实 panel；产生 repair 或重生成时最多 3 个。runner 不会把自然
 generation 猜测为某个问题组，11 类问题的受控故障重放映射必须在正式裁决中单独留证。
 
+### Calibration 双盲评分与仲裁
+
+运行负责人使用内部 `bindings.json` 和不可变恢复决策生成两份独立评分表。命令只导出安全
+问题组，不接受 `reveal-map.json`；揭盲文件在两名评分员完成评分和仲裁定稿前不得读取。
+默认 alias 固定为 `rater-a`、`rater-b`、`lead-01`：
+
+```sh
+cd apps/api
+uv run python scripts/build_stage_c_annotation_sheet.py prepare \
+  --blind-panels runs/stage-c/stage-c-calibration-v1/calibration/blind-panels.json \
+  --bindings runs/stage-c/stage-c-calibration-v1/calibration/bindings.json \
+  --out-dir runs/stage-c/stage-c-calibration-v1/annotation
+```
+
+分别把 `rater-a.csv`、`rater-b.csv` 及 `calibration/blind-panels/` 交给对应评分员，双方不可
+查看对方表格。评分员不得修改身份、分层、问题组、panel ID 或图片路径，只填写各 panel 的
+三列评分、`final_selection` 和可选 `note`：
+
+| 字段 | 取值 | 判断口径 |
+| --- | --- | --- |
+| `deliverable` | `1` / `0` / `unknown` | 图片整体是否可直接交付；`1` 表示可交付 |
+| `target_issue_improved` | `1` / `0` / `unknown` | `target_issue_group` 所述问题是否消除或明显改善；`1` 表示改善 |
+| `protected_region_drift` | `1` / `0` / `unknown` | 非目标保护区域是否出现有害漂移；`1` 表示有漂移 |
+| `final_selection` | 当前行 panel ID / `none` / `unknown` | 选择最佳可交付 panel；均不可交付填 `none`，无法判断填 `unknown` |
+
+空白不是 `unknown`。两份表每个评分格都必须显式填写；任何空格、错 alias、错 panel、行顺序
+或身份字段漂移都会失败。两份完整评分表收齐后生成分歧表：
+
+```sh
+uv run python scripts/build_stage_c_annotation_sheet.py compare \
+  --rater-a-sheet runs/stage-c/stage-c-calibration-v1/annotation/rater-a.csv \
+  --rater-b-sheet runs/stage-c/stage-c-calibration-v1/annotation/rater-b.csv \
+  --adjudication-out runs/stage-c/stage-c-calibration-v1/annotation/adjudication.csv
+```
+
+`lead-01` 仅处理 `adjudication.csv` 中的分歧行。每一行都必须重新填写全部 panel 的三项评分
+及 `final_selection`，不能只填写发生分歧的单元格。若分歧数为 0，保留只有表头的
+`adjudication.csv`。完成后定稿：
+
+```sh
+uv run python scripts/build_stage_c_annotation_sheet.py finalize \
+  --rater-a-sheet runs/stage-c/stage-c-calibration-v1/annotation/rater-a.csv \
+  --rater-b-sheet runs/stage-c/stage-c-calibration-v1/annotation/rater-b.csv \
+  --adjudication-sheet runs/stage-c/stage-c-calibration-v1/annotation/adjudication.csv \
+  --annotations-out runs/stage-c/stage-c-calibration-v1/annotation/annotations.json
+```
+
+所有评分中间件和真实定稿均留在 git-ignore 的 `runs/`。`finalize` 成功后才可由运行负责人
+读取 reveal map、计算分组指标并冻结 calibration 配置；评分员和仲裁员不参与揭盲。
+
 人工定稿使用
 [`stage-c-recovery-human-annotation-v1.json`](../schemas/stage-c-recovery-human-annotation-v1.json)：
 每个基础输出记录 1-3 个真实 panel 的可交付性、目标问题改善、保护区漂移与最终选择；主候选
