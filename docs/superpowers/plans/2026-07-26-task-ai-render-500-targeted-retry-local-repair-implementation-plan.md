@@ -537,7 +537,7 @@ npm run typecheck:wechat
 
 ## C9：固定评测、准入与生产切换决定
 
-状态: 进行中（2026-07-27；candidate-first execute 主链路、plan_only 真实流量、真实 fixed-set 与双盲标签契约均已具备。B2 已 GO，阶段 C 正式准入仍为 EXTEND；待 fixed-set runner、真实 fixed-set 与人工盲评）
+状态: 进行中（2026-07-27；candidate-first execute 主链路、plan_only 真实流量、fixed-set runner 与双盲标签契约均已具备。B2 已 GO，阶段 C 正式准入仍为 EXTEND；待真实 fixed-set、受控故障重放与人工盲评）
 
 任务级实施计划: [AI-RENDER-500 C9 Execute 固定集 Runner 与盲评包实施计划](2026-07-27-task-ai-render-500-c9-execute-runner-blind-package-implementation-plan.md)
 

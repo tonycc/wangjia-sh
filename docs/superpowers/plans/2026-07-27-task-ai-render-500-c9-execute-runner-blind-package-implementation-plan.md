@@ -1,6 +1,6 @@
 # AI-RENDER-500 C9：Execute 固定集 Runner 与盲评包实施计划
 
-状态: 进行中
+状态: 已完成（2026-07-27；已提交 `151a5ce`）
 
 任务编号：AI-RENDER-500 C9
 
@@ -28,7 +28,7 @@
 - [x] 为每个基础输出写内部 binding；按随机 blind panel 标识生成不含动作/资产 ID 的评测清单，并把 panel 到 candidate/动作/资产的映射单独写入 reveal map。
 - [x] 对缺失 candidate、超出 panel 上限、错误 manifest、缺少显式 execute 或不满足 mode/recovery 门禁 fail-closed。
 - [x] 运行定向 pytest、Ruff 和 OpenAPI 漂移检查，并更新计划状态。
-- [ ] 提交本任务范围改动。
+- [x] 提交本任务范围改动（`151a5ce`）。
 
 ## 验证方式
 
