@@ -25,9 +25,9 @@ def frozen_call_cost_fen(model_snapshot: object, *, role: str) -> int:
     """读取单次调用价格并向上取整到分。
 
     图片模型允许 ``unit_price`` 直接为数字/数字字符串，或使用
-    ``{"per_image": value}`` 或
-    ``{"per_image": value, "currency": "CNY"}``。token 价格缺少冻结输入/输出
-    token 上界，不能用于 execute 成本硬闸，因此 fail-closed。
+    ``{"per_image": value, ...}``。token 模型必须在 ``params`` 中显式冻结
+    ``max_call_cost_fen``，真实 token 单价仍用于事后核算；缺少该上界时不能用于
+    execute 成本硬闸，因此 fail-closed。
     """
 
     if not isinstance(model_snapshot, dict):
@@ -35,12 +35,24 @@ def frozen_call_cost_fen(model_snapshot: object, *, role: str) -> int:
     raw_price = model_snapshot.get("unit_price")
     if isinstance(raw_price, dict):
         keys = set(raw_price)
-        if "per_image" not in keys or not keys <= {"per_image", "currency"}:
-            raise RecoveryBudgetError(f"{role} 价格必须包含 per_image")
-        currency = raw_price.get("currency", "CNY")
-        if not isinstance(currency, str) or currency.upper() != "CNY":
-            raise RecoveryBudgetError(f"{role} 价格币种必须为 CNY")
-        raw_price = raw_price["per_image"]
+        allowed_metadata = {"currency", "pricing_version"}
+        if "per_image" in keys:
+            if not keys <= {"per_image", *allowed_metadata}:
+                raise RecoveryBudgetError(f"{role} 单图价格含不支持字段")
+            _validate_cny_price_metadata(raw_price, role=role)
+            raw_price = raw_price["per_image"]
+        elif keys & {"per_input_token", "per_output_token"}:
+            if not keys <= {
+                "per_input_token",
+                "per_output_token",
+                *allowed_metadata,
+            }:
+                raise RecoveryBudgetError(f"{role} token 价格含不支持字段")
+            _validate_cny_price_metadata(raw_price, role=role)
+            _validate_token_rates(raw_price, role=role)
+            return _frozen_max_call_cost_fen(model_snapshot, role=role)
+        else:
+            raise RecoveryBudgetError(f"{role} 价格必须包含 per_image 或 token 单价")
     if isinstance(raw_price, bool) or raw_price is None:
         raise RecoveryBudgetError(f"{role} 单次价格无效")
     try:
@@ -50,6 +62,44 @@ def frozen_call_cost_fen(model_snapshot: object, *, role: str) -> int:
     if not price.is_finite() or price <= 0:
         raise RecoveryBudgetError(f"{role} 单次价格必须为正数")
     return int((price * 100).quantize(Decimal("1"), rounding=ROUND_CEILING))
+
+
+def _validate_cny_price_metadata(price: dict, *, role: str) -> None:
+    currency = price.get("currency", "CNY")
+    if not isinstance(currency, str) or currency.upper() != "CNY":
+        raise RecoveryBudgetError(f"{role} 价格币种必须为 CNY")
+    pricing_version = price.get("pricing_version")
+    if pricing_version is not None and (
+        not isinstance(pricing_version, str) or not pricing_version.strip()
+    ):
+        raise RecoveryBudgetError(f"{role} pricing_version 无效")
+
+
+def _frozen_max_call_cost_fen(model_snapshot: dict, *, role: str) -> int:
+    params = model_snapshot.get("params")
+    raw_cap = params.get("max_call_cost_fen") if isinstance(params, dict) else None
+    if isinstance(raw_cap, bool) or not isinstance(raw_cap, int) or raw_cap <= 0:
+        raise RecoveryBudgetError(f"{role} token 价格缺少正整数 max_call_cost_fen")
+    return raw_cap
+
+
+def _validate_token_rates(price: dict, *, role: str) -> None:
+    rates: list[Decimal] = []
+    for key in ("per_input_token", "per_output_token"):
+        if key not in price:
+            continue
+        raw = price[key]
+        if isinstance(raw, bool):
+            raise RecoveryBudgetError(f"{role} token 单价无效")
+        try:
+            rate = Decimal(str(raw))
+        except (InvalidOperation, ValueError) as error:
+            raise RecoveryBudgetError(f"{role} token 单价无效") from error
+        if not rate.is_finite() or rate < 0:
+            raise RecoveryBudgetError(f"{role} token 单价无效")
+        rates.append(rate)
+    if not rates or not any(rate > 0 for rate in rates):
+        raise RecoveryBudgetError(f"{role} token 单价必须至少有一项为正数")
 
 
 def recovery_action_costs(

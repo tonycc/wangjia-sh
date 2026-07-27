@@ -38,7 +38,8 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
   全局重生成，内部演练门为 `PASS`；正式 holdout 仍被 fail-closed 阻塞。
 - **阶段 D**：D1-D6-A 与 C9-R1 已完成，API、管理端、小程序和部署链已统一为新 AI 链；
   generation/repair/regeneration/备用模型、成本/deadline、失败注入、配额、通知、幂等、
-  租约和 fencing 已通过自动化验收；下一项为 D6-B 专用内部租户真实演练。
+  租约和 fencing 已通过自动化验收。D6-B 已冻结三输出、专用租户、15 元批次停止线和
+  自动回退，旧 `execute` 租户均已降到 `plan_only`；真实外发与逐图确认等待明确授权。
 - **上线策略**：阶段 C `EXTEND` 不再阻塞 D6-B 专用内部租户小批量 `execute`，但每个输出
   必须人工确认且不得向真实用户自动交付；公开生产
   自动交付仍需一次新 calibration、holdout 和阶段 C 正式 `GO`。
@@ -63,7 +64,7 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
 ## 已知待办
 
 1. **D6-B 受控演练**：以专用内部租户小批量真实 `execute`，逐输出人工确认并演练
-   `execute -> plan_only -> off`；D6-A 自动化工程验收已完成。
+   `execute -> plan_only -> off`；准备门禁已 `READY`，等待真实外发授权。
 2. **正式质量准入**：链路稳定后只运行一次新 calibration 和一次性 holdout；达标后才扩大
    灰度并允许真实用户自动交付。
 3. **接入真实酷家乐 adapter**，替换当前临时样本数据源（公开生产真实户型的核心阻塞）。
@@ -87,12 +88,16 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
   `145 passed`，后端全量 `2009 passed`；Ruff、管理端 75 测试、小程序 13 测试、两端
   typecheck/lint/UI 门禁、OpenAPI drift 和旧链静态退出扫描通过。验收记录见
   [D6-A 自动化工程验收记录](runbooks/ai-render-d6a-automated-acceptance.md)。
+- D6-B 演练准备完成：3 个 calibration-only 输出、专用租户、内部用户、动作/成本/deadline
+  和 `execute -> plan_only -> off` 已冻结；相关回归 `84 passed`，Ruff、OpenAPI drift
+  和旧链扫描通过。准备记录见
+  [D6-B 专用内部租户受控演练](runbooks/ai-render-d6b-controlled-drill.md)。
 
 完整发布前验证的标准命令集另见 [本地开发 runbook](runbooks/local-development.md)、[管理端本地验收清单](runbooks/admin-web-local-acceptance-checklist.md) 与 [小程序发布检查清单](runbooks/wechat-miniapp-release-checklist.md)，至少包括 `ruff check`、`validate:ui`、`lint:admin`、`build`、`typecheck:wechat`、`lint:wechat`、`scripts/start-local.sh --check`、`git diff --check`。
 
 ## 下一步
 
-1. 执行 D6-B：先冻结专用租户、内部账号、批次任务数、成本/deadline 和停止条件，再进行
+1. 明确授权 D6-B 将三个脱敏 fixture 的结构与控制图发送给第三方万相/Qwen 后，执行
    小批量真实演练、逐输出人工确认及 `execute -> plan_only -> off` 回退。
 2. 归档 D7-A，状态写为“内部演练完成、公开生产阻塞”。
 3. 链路稳定后只执行一次新 calibration/holdout；阶段 C 正式 `GO` 后扩大灰度。

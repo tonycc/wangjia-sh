@@ -24,6 +24,14 @@ def _model(price: object) -> dict:
         (0.0101, 2),
         ({"per_image": 1}, 100),
         ({"per_image": "0.10", "currency": "CNY"}, 10),
+        (
+            {
+                "per_image": "0.10",
+                "currency": "CNY",
+                "pricing_version": "provider-2026-07",
+            },
+            10,
+        ),
     ],
 )
 def test_frozen_call_cost_rounds_up_to_fen(
@@ -48,6 +56,46 @@ def test_frozen_call_cost_rounds_up_to_fen(
 def test_frozen_call_cost_fails_closed_for_ambiguous_price(price: object) -> None:
     with pytest.raises(RecoveryBudgetError):
         frozen_call_cost_fen(_model(price), role="primary")
+
+
+def test_token_price_uses_explicit_frozen_call_cap() -> None:
+    model = _model(
+        {
+            "currency": "CNY",
+            "per_input_token": "0.0000012",
+            "per_output_token": "0.0000072",
+            "pricing_version": "dashscope-2026-07",
+        }
+    )
+    model["params"] = {"max_call_cost_fen": 100}
+
+    assert frozen_call_cost_fen(model, role="quality") == 100
+
+
+@pytest.mark.parametrize("cap", [None, 0, -1, True, 1.5, "100"])
+def test_token_price_rejects_invalid_frozen_call_cap(cap: object) -> None:
+    model = _model({"per_input_token": "0.0000012"})
+    model["params"] = {"max_call_cost_fen": cap}
+
+    with pytest.raises(RecoveryBudgetError):
+        frozen_call_cost_fen(model, role="quality")
+
+
+@pytest.mark.parametrize(
+    "price",
+    [
+        {"per_input_token": 0, "per_output_token": 0},
+        {"per_input_token": -1},
+        {"per_output_token": True},
+        {"per_output_token": "invalid"},
+    ],
+)
+def test_token_price_rejects_invalid_rates(price: object) -> None:
+    model = _model(price)
+    model["params"] = {"max_call_cost_fen": 100}
+
+    with pytest.raises(RecoveryBudgetError):
+        frozen_call_cost_fen(model, role="quality")
 
 
 def test_action_cost_includes_two_quality_calls_per_candidate() -> None:

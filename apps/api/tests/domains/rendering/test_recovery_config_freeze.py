@@ -143,3 +143,34 @@ def test_execute_preflight_rejects_token_price_without_usage_bound() -> None:
         )
 
     assert error.value.error_code == error_codes.SYSTEM_RECOVERY_POLICY_INVALID
+
+
+def test_execute_preflight_accepts_token_price_with_frozen_call_cap() -> None:
+    quality_vlm = _quality_vlm()
+    quality_model = quality_vlm["model"]
+    assert isinstance(quality_model, dict)
+    quality_model["unit_price"] = {
+        "currency": "CNY",
+        "per_input_token": "0.0000012",
+        "per_output_token": "0.0000072",
+        "pricing_version": "test-token-v1",
+    }
+    params = quality_model["params"]
+    assert isinstance(params, dict)
+    params.update(
+        {
+            "unit_price": quality_model["unit_price"],
+            "max_call_cost_fen": 100,
+        }
+    )
+    settings = _execute_settings(quality_vlm=quality_vlm)
+
+    snapshot = build_recovery_policy_snapshot(
+        settings,
+        primary_model=_model(),
+        repair_model=_model(),
+        backup_model=None,
+        quality_vlm=quality_vlm,
+    )
+
+    assert snapshot["mode"] == "execute"
