@@ -150,3 +150,34 @@ uv run python scripts/score_q3_semantic.py \
 双标注与供应商运行时，B2.6 不能产出 `GO | EXTEND | NO_GO` 决策。
 
 正式人工协作、冻结与 holdout 执行顺序见 [Q3 Calibration 与 Holdout 执行手册](q3-calibration-runbook.md)。
+
+## 阶段 C execute 固定集与双盲评测
+
+阶段 C 的真实 execute 固定集使用
+[`stage-c-recovery-execute-v1.json`](../manifests/stage-c-recovery-execute-v1.json)，并以
+[`stage-c-recovery-evaluation-v1.json`](../schemas/stage-c-recovery-evaluation-v1.json) 校验。
+它从阶段 B 的 `q0-q2-baseline-v2` 选择 18 个脱敏 fixture，每个 fixture 固定 3 次独立
+generation，共 54 个基础输出。质量任务重试、局部修复和全局重生成均不得增加这个基础
+generation 分母。
+
+执行时先在 calibration split 跑完、完成双评分和仲裁，并冻结 prompt、模型、价格、质量
+policy、恢复 policy 和比较阈值的 hash。冻结后只允许一次性运行 holdout；任何配置变动、
+fixture/hash 漂移或缺失问题组都使本轮保持 `EXTEND`，必须新建版本后重跑。
+
+真实 run 的内部绑定、候选资产 ID、动作、供应商 request ID、对象 URL 和 panel 映射只写入
+git-ignore 的 `runs/stage-c/<run>/`：其中 `reveal-map.json` 仅在两名评分员完成独立评分和
+仲裁后才可读取。盲评材料仅暴露随机 `panel-xxxxxx` 标识，不得透露 primary、repair、A2、
+backup 或 selected 身份。
+
+人工定稿使用
+[`stage-c-recovery-human-annotation-v1.json`](../schemas/stage-c-recovery-human-annotation-v1.json)：
+每个基础输出记录 2-3 个 panel 的可交付性、目标问题改善、保护区漂移与最终选择。两位评分员
+分别完成全行；任一缺格或分歧必须由仲裁员给出完整 final 行。`unknown`、`none`、缺失问题组
+或无法揭盲的 panel 均不得被统计为通过。合成格式样例见
+[`stage-c-recovery-human-annotation-v1.example.json`](stage-c-recovery-human-annotation-v1.example.json)，
+它不是评测证据。
+
+运行结果必须覆盖固定集声明的 11 类恢复/故障/对抗问题组。自然 generation 未出现的组只能
+通过已记录的受控故障重放补齐；不能把未观察到的问题当作通过，也不能把 B2 的 30 输出
+shadow pilot 当作阶段 C 准入样本。全部分组、holdout、成本、P95、无结果率与人工分歧具备
+完整证据前，阶段 C 结论保持 `EXTEND`，生产模式维持 `off`/`plan_only`。

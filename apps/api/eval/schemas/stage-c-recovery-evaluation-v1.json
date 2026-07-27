@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "stage-c-recovery-evaluation-v1",
+  "title": "阶段 C 恢复固定评测集 v1",
+  "description": "阶段 C execute 固定评测输入。复用阶段 B 脱敏 fixture 与 split；每个输出的候选动作和内部资产映射只存在于 git-ignore run 目录的揭盲表。",
+  "type": "object",
+  "required": ["schema_version", "eval_set", "source_eval_set", "independent_generation_outputs_per_case", "candidate_panel_limit", "required_problem_groups", "cases"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": "stage-c-recovery-evaluation-v1"},
+    "eval_set": {"type": "string", "minLength": 1},
+    "source_eval_set": {"const": "q0-q2-baseline-v2"},
+    "independent_generation_outputs_per_case": {"type": "integer", "minimum": 3},
+    "candidate_panel_limit": {"type": "integer", "minimum": 2, "maximum": 3},
+    "required_problem_groups": {
+      "type": "array",
+      "minItems": 11,
+      "items": {"type": "string", "enum": ["single_furniture_missing", "single_furniture_position_drift", "local_wireframe_or_material_artifact", "multiple_furniture_missing", "room_type_mismatch", "camera_perspective_drift", "opening_missing_added_or_drift", "blank_corrupt_or_provider_transient_failure", "bbox_overlaps_opening", "q3_timeout_invalid_or_low_confidence", "repair_improves_target_with_protected_drift"]}
+    },
+    "cases": {"type": "array", "minItems": 18, "items": {"$ref": "#/$defs/case"}}
+  },
+  "$defs": {
+    "strata": {
+      "type": "object",
+      "required": ["space_type", "layout_shape", "camera", "occlusion", "style", "aspect"],
+      "additionalProperties": false,
+      "properties": {
+        "space_type": {"type": "string", "minLength": 1},
+        "layout_shape": {"type": "string", "minLength": 1},
+        "camera": {"type": "string", "minLength": 1},
+        "occlusion": {"type": "string", "minLength": 1},
+        "style": {"type": "string", "minLength": 1},
+        "aspect": {"enum": ["landscape", "portrait", "square"]}
+      }
+    },
+    "case": {
+      "type": "object",
+      "required": ["case_id", "alias", "scene_spec_hash", "fixture_path", "strata", "split", "outputs_per_case"],
+      "additionalProperties": false,
+      "properties": {
+        "case_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+        "alias": {"type": "string", "minLength": 1},
+        "scene_spec_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "fixture_path": {"type": "string", "pattern": "^fixtures/generated/[a-z0-9][a-z0-9-]*\\.json$"},
+        "strata": {"$ref": "#/$defs/strata"},
+        "split": {"enum": ["calibration", "holdout"]},
+        "outputs_per_case": {"type": "integer", "minimum": 3}
+      }
+    }
+  }
+}

@@ -537,9 +537,11 @@ npm run typecheck:wechat
 
 ## C9：固定评测、准入与生产切换决定
 
-状态: 功能完成，生产启用阻塞（2026-07-27；工程层、plan_only 真实流量采集及 execute 固定集跑批前的 runner/Q3 补偿验证已完成；B2 已 GO，阶段 C 正式准入仍为 EXTEND，待真实 execute 固定集与人工盲评）
+状态: 进行中（2026-07-27；工程层、plan_only 真实流量、真实 fixed-set 与双盲标签契约均已冻结。B2 已 GO，阶段 C 正式准入仍为 EXTEND；待 candidate-first execute 接线、真实 fixed-set 与人工盲评）
 
-任务级实施计划: [AI-RENDER-500 C9 Pilot Execute 准入评测准备实施计划](2026-07-27-task-ai-render-500-c9-pilot-execute-preparation-implementation-plan.md)
+任务级实施计划: [AI-RENDER-500 C9 恢复固定评测集与盲评契约冻结实施计划](2026-07-27-task-ai-render-500-c9-recovery-eval-freeze-implementation-plan.md)
+
+前置任务级实施计划: [AI-RENDER-500 C9 Pilot Execute 准入评测准备实施计划](2026-07-27-task-ai-render-500-c9-pilot-execute-preparation-implementation-plan.md)
 
 准入记录: [AI-RENDER-500 阶段 C 恢复准入记录](2026-07-26-ai-render-500-stage-c-admission-record.md)
 
@@ -547,9 +549,9 @@ npm run typecheck:wechat
 
 ### 开发步骤
 
-- [ ] 冻结阶段 C 恢复评测集和人工标注 schema。
-- [ ] 复用阶段 B 的 manifest/schema/annotations/scoring 基础设施，不另建不兼容评测体系。
-- [ ] 保持户型族 calibration/holdout 隔离、双评分员加仲裁和独立 generation 输出分母。
+- [x] 冻结阶段 C 恢复评测集和人工标注 schema。
+- [x] 复用阶段 B 的 manifest/schema/annotations/scoring 基础设施，不另建不兼容评测体系。
+- [x] 保持户型族 calibration/holdout 隔离、双评分员加仲裁和独立 generation 输出分母。
 - [ ] 覆盖详细设计第 16 节全部问题组和对抗样本。
 - [ ] 运行纯决策、plan_only 和真实 execute 三层评测。
 - [ ] 统计 action 准确率、repair 改善率、漂移拒绝率和最终选图正确率。

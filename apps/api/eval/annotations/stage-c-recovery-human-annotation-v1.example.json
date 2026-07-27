@@ -1,0 +1,19 @@
+{
+  "schema_version": "stage-c-recovery-human-annotation-v1",
+  "eval_set": "stage-c-recovery-execute-v1",
+  "records": [
+    {
+      "case_id": "gen-fam00-living-midwall-s",
+      "output_ref": {"attempt_alias": "stage-c-execute-v1", "output_index": 0},
+      "split": "calibration",
+      "strata": {"space_type": "living_room", "layout_shape": "rectangle", "camera": "mid_wall", "occlusion": "heavy", "style": "log_wood", "aspect": "square"},
+      "target_issue_group": "single_furniture_missing",
+      "panels": [{"panel_id": "panel-a1b2c3"}, {"panel_id": "panel-d4e5f6"}],
+      "raters": [
+        {"rater_alias": "rater-a", "label": {"panels": [{"panel_id": "panel-a1b2c3", "deliverable": false, "target_issue_improved": false, "protected_region_drift": false}, {"panel_id": "panel-d4e5f6", "deliverable": true, "target_issue_improved": true, "protected_region_drift": false}], "final_selection": "panel-d4e5f6"}},
+        {"rater_alias": "rater-b", "label": {"panels": [{"panel_id": "panel-a1b2c3", "deliverable": false, "target_issue_improved": false, "protected_region_drift": false}, {"panel_id": "panel-d4e5f6", "deliverable": true, "target_issue_improved": true, "protected_region_drift": false}], "final_selection": "panel-d4e5f6"}}
+      ],
+      "adjudication": {"status": "agree", "final": {"panels": [{"panel_id": "panel-a1b2c3", "deliverable": false, "target_issue_improved": false, "protected_region_drift": false}, {"panel_id": "panel-d4e5f6", "deliverable": true, "target_issue_improved": true, "protected_region_drift": false}], "final_selection": "panel-d4e5f6"}}
+    }
+  ]
+}
