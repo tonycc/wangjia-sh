@@ -33,12 +33,13 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # 仅回退列默认值;不回滚 ai_enhanced→ai_primary 的 UPDATE——
+    # 迁移后阶段 C/D 新写入的原生 ai_primary 行与被迁移行无法区分,
+    # 盲目 UPDATE ... SET variant='ai_enhanced' WHERE variant='ai_primary'
+    # 会误改原生数据(审核 P2)。数据标签迁移属一次性前向操作,不设回滚。
     op.alter_column(
         "render_assets",
         "variant",
         existing_type=sa.String(32),
         server_default="ai_enhanced",
-    )
-    op.execute(
-        sa.text("UPDATE render_assets SET variant = 'ai_enhanced' WHERE variant = 'ai_primary'")
     )

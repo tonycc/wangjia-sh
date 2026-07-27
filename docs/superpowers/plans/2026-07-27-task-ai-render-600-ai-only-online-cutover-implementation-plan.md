@@ -1,6 +1,6 @@
 # AI-RENDER-600 阶段 D：AI 唯一在线链切换实施计划
 
-状态: 未开始（下一项；计划已建立，代码清理与在线切换受 B2 `GO`、阶段 C `GO` 和真实链路验收阻塞）
+状态: D1-D3 代码清理已完成（2026-07-27）；D4-D7 上线验收受 B2 `GO`、阶段 C `GO` 和真实链路验收阻塞，未开始
 
 任务编号：AI-RENDER-600
 
@@ -177,7 +177,7 @@ scripts/
 
 ### D4：API、管理端与小程序收口
 
-状态: 未开始
+状态: 部分完成（2026-07-27；后端 schema/路由删除旧协议/旧 Refiner/单图控制/旧配置字段,OpenAPI 重导出、API client 与共享契约重新生成,管理端只保留主模型/备用/局部修复/质量 VLM/恢复模式/质量策略;小程序真实流程与失败提示验收属上线阶段,未开始）
 
 - [ ] 后端 schema 和路由删除旧协议、旧 Refiner、单图控制和旧配置字段。
 - [ ] 导出 OpenAPI，重新生成 API client 和共享契约。
@@ -190,7 +190,7 @@ scripts/
 
 ### D5：部署依赖与静态清理
 
-状态: 未开始
+状态: 部分完成（2026-07-27；运行代码静态零命中(liblib_ultra/render_refiner_model_name/_maybe_refine/control_image_bytes/_SINGLE_IMAGE_CHECK_PROTOCOL/ai_enhanced),git diff --check 通过,gen_furniture_photos 已改为拒绝执行;部署镜像凭证/运行手册/allowlist 属上线阶段,未开始）
 
 - [ ] 删除 Liblib 凭证、环境变量、运行手册和部署检查。
 - [ ] 验证部署镜像不含 Blender/PBR/shadow 依赖回归。

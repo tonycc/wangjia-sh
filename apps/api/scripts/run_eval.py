@@ -129,8 +129,8 @@ def main() -> None:
         help="real 渲染器读系统已配置的租户默认模型(免填 endpoint/model/api-key)",
     )
     parser.add_argument("--tenant-id", default=DEFAULT_TENANT_ID)
-    parser.add_argument("--provider", default="openai")
-    parser.add_argument("--protocol", default="openai_images")
+    parser.add_argument("--provider", default="wanxiang")
+    parser.add_argument("--protocol", default="ali_multimodal")
     parser.add_argument("--endpoint", default="")
     parser.add_argument("--model", default="")
     parser.add_argument("--api-key", default="")
@@ -153,13 +153,20 @@ def main() -> None:
     if args.renderer == "real":
         renderer, model_snapshot = _build_real_renderer(args)
         renderer = RetryingRenderer(renderer, retries=args.retries, pace_s=args.sleep)
+        # 真实跑批:多图 control_maps 需要可下载的公网 URL,必须用真实对象存储(COS);
+        # LocalDirStorage 无法提供签名 URL,会让 control_maps 无法投递(审核 P1)。
+        from app.core.config import get_settings
+        from app.core.storage import build_storage
+
+        storage = build_storage(get_settings())
     else:
         renderer, model_snapshot = FakeRenderer(), {
             "protocol": "fake", "model": "fake", "params": {}, "unit_price": None,
         }
+        storage = LocalDirStorage(out / "assets")
 
     result = run_eval_batch(
-        fixtures, renderer, LocalDirStorage(out / "assets"),
+        fixtures, renderer, storage,
         repeats=repeats, width=args.width, height=args.height,
         model_snapshot=model_snapshot, control_map_style=args.control_style,
         render_mode=args.render_mode,

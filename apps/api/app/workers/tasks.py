@@ -611,6 +611,8 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
     db_session = SessionLocal()
     started_at = perf_counter()
     renderer: AiRenderAdapter | None = None
+    repairer: AiRenderAdapter | None = None
+    backup_renderer: AiRenderAdapter | None = None
     with trace_context(f"worker-{job_id}"):
         try:
             log_event("worker.render_job.start", render_job_id=job_id)
@@ -662,10 +664,14 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
                         failure_reason=f"input_snapshot_invalid: {error}",
                     )
                     return
-                effective = get_effective_config(db_session, tenant_id)
                 model_snapshot = build_model_snapshot(db_session, tenant_id) or {}
-                control_map_style = effective.render_control_map_style
-                furniture_control_style = effective.render_furniture_control_style
+                from app.domains.rendering.config_freeze import (
+                    CONTROL_MAP_STYLE_V1,
+                    FURNITURE_CONTROL_STYLE_V1,
+                )
+
+                control_map_style = CONTROL_MAP_STYLE_V1
+                furniture_control_style = FURNITURE_CONTROL_STYLE_V1
                 # 渲染模式随默认模型的 parameters_json 配置(OPT1-11),取不到回退 reference
                 render_mode = str(
                     model_snapshot.get("params", {}).get("render_mode", "reference")
@@ -677,9 +683,7 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
                 )
             # 阶段 C execute 适配器默认空（无冻结快照回退路径或未配置 repair/backup
             # 模型时）；仅冻结分支按快照装配，缺失即 None，pipeline fail-closed。
-            repairer = None
             repairer_snapshot: dict = {}
-            backup_renderer = None
             backup_snapshot: dict = {}
             if frozen_snapshot is not None:
                 try:
@@ -797,9 +801,12 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
             raise
         finally:
             try:
-                close_renderer = getattr(renderer, "close", None)
-                if callable(close_renderer):
-                    close_renderer()
+                # 主 renderer + execute 的 repair/backup 适配器各持 httpx.Client,
+                # 全部关闭,避免长生命周期 Celery worker 泄漏连接资源(审核 P2)。
+                for active in (renderer, repairer, backup_renderer):
+                    close_renderer = getattr(active, "close", None)
+                    if callable(close_renderer):
+                        close_renderer()
             finally:
                 redis_lock.release(job_id, lock_token)
                 db_session.close()

@@ -1501,8 +1501,6 @@ export interface components {
             render_job_expire_after_minutes: number;
             /** Render Job Expiry Check Interval Seconds */
             render_job_expiry_check_interval_seconds: number;
-            /** Render Control Map Style */
-            render_control_map_style: string;
             /** Render Quality Model Name */
             render_quality_model_name: string;
             /**
@@ -1535,8 +1533,6 @@ export interface components {
             render_repair_model_name: string;
             /** Render Backup Model Name */
             render_backup_model_name: string;
-            /** Render Furniture Control Style */
-            render_furniture_control_style: string;
             /** Customized Fields */
             customized_fields: string[];
         };
@@ -3316,8 +3312,6 @@ export interface components {
             render_job_expire_after_minutes?: number | null;
             /** Render Job Expiry Check Interval Seconds */
             render_job_expiry_check_interval_seconds?: number | null;
-            /** Render Control Map Style */
-            render_control_map_style?: ("lineart" | "semantic" | "solid") | null;
             /** Render Quality Model Name */
             render_quality_model_name?: string | null;
             /** Render Recovery Mode */
@@ -3344,8 +3338,6 @@ export interface components {
             render_repair_model_name?: string | null;
             /** Render Backup Model Name */
             render_backup_model_name?: string | null;
-            /** Render Furniture Control Style */
-            render_furniture_control_style?: ("none" | "footprint" | "wireframe" | "filled") | null;
         };
         /** UpdateAdminWechatConfigRequest */
         UpdateAdminWechatConfigRequest: {

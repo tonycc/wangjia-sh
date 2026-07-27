@@ -23,7 +23,6 @@ MANAGED_CONFIG: dict[str, list[ManagedField]] = {
     "rendering": [
         ManagedField("render_job_expire_after_minutes"),
         ManagedField("render_job_expiry_check_interval_seconds"),
-        ManagedField("render_control_map_style"),
         ManagedField("render_quality_model_name"),
         ManagedField("render_recovery_mode"),
         ManagedField("render_recovery_policy_version"),
@@ -37,7 +36,6 @@ MANAGED_CONFIG: dict[str, list[ManagedField]] = {
         ManagedField("render_recovery_quality_model_config_hash"),
         ManagedField("render_repair_model_name"),
         ManagedField("render_backup_model_name"),
-        ManagedField("render_furniture_control_style"),
     ],
     "feature_flags": [
         ManagedField("consult_lead_enabled"),

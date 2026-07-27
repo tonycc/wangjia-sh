@@ -8,6 +8,15 @@
 # miniprogram/lib/floorplan/furniture-icons.ts 的 FURNITURE_PHOTOS
 from __future__ import annotations
 
+import sys as _sys
+
+if __name__ == "__main__":
+    _sys.stderr.write(
+        "gen_furniture_photos.py 已随阶段 D 归档:Liblib 协议已删除,本工具不再可执行。\n"
+        "素材产物在 COS assets/furniture-photos/v2(小程序 furniture-icons.ts 引用)。\n"
+    )
+    _sys.exit(1)
+
 import argparse
 import base64
 import hashlib

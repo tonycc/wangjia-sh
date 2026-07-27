@@ -164,30 +164,6 @@ def test_kujiale_config_rejects_unknown_mode(ctx: AdminConfigRouteContext) -> No
     assert response.status_code == 422
 
 
-def test_rendering_config_control_map_style_patch_and_validation(
-    ctx: AdminConfigRouteContext,
-) -> None:
-    base = ctx.client.get("/api/v1/admin/config/rendering").json()
-    assert base["render_control_map_style"] == "lineart"  # 默认线框
-
-    ok = ctx.client.patch(
-        "/api/v1/admin/config/rendering",
-        json={"render_control_map_style": "semantic"},
-    )
-    assert ok.status_code == 200
-    assert ok.json()["render_control_map_style"] == "semantic"
-
-    with ctx.session_factory() as session:
-        cfg = get_effective_config(session, DEFAULT_TENANT_ID)
-    assert cfg.render_control_map_style == "semantic"
-
-    bad = ctx.client.patch(
-        "/api/v1/admin/config/rendering",
-        json={"render_control_map_style": "cartoon"},
-    )
-    assert bad.status_code == 422
-
-
 def test_rendering_config_quality_model_name_patch(
     ctx: AdminConfigRouteContext,
 ) -> None:

@@ -367,13 +367,6 @@ class TestFrozenSnapshotAssembly:
         worker_harness: dict,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        write_rendering_overrides(
-            db_session,
-            {
-                "render_control_map_style": "solid",
-                "render_furniture_control_style": "wireframe",
-            },
-        )
         seed_model(
             db_session,
             entity_id="model-at-create",
@@ -407,7 +400,7 @@ class TestFrozenSnapshotAssembly:
         assert len(effective_calls) <= 1
         assert captured["ran_job_id"] == job_id
         assert captured["control_map_style"] == "solid"
-        assert captured["furniture_control_style"] == "wireframe"
+        assert captured["furniture_control_style"] == "none"  # 阶段 D 算法冻结
         assert captured["render_mode"] == "edit"
         # 主 renderer 按冻结 config_id 从 DB 实体重建(密钥仍走实体密文)
         assert worker_harness["built_renderer_entity_ids"] == ["model-at-create"]
@@ -512,7 +505,7 @@ class TestRuntimeFallbackWithoutSnapshot:
         worker_harness: dict,
     ) -> None:
         write_rendering_overrides(
-            db_session, {"render_control_map_style": "semantic"}
+            db_session, {"render_recovery_mode": "plan_only"}
         )
         seed_model(
             db_session,
@@ -534,8 +527,8 @@ class TestRuntimeFallbackWithoutSnapshot:
         assert captured["ran_job_id"] == job_id
         assert captured["renderer"].delegate is worker_harness["renderer"]  # guard 包裹
         assert worker_harness["built_renderer_entity_ids"] == ["model-runtime"]
-        # control_map_style 等链路配置回退到运行时 effective 配置
-        assert captured["control_map_style"] == "semantic"
+        # 阶段 D:控制图风格冻结为算法版本(solid + none),不读运营 effective
+        assert captured["control_map_style"] == "solid"
         assert captured["furniture_control_style"] == "none"
         assert captured["render_mode"] == "reference"  # params 无 render_mode → 默认
         # model_snapshot 为运行时默认模型的非密钥快照(无 config_id 字段)

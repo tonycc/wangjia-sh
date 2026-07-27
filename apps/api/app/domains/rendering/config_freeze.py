@@ -40,6 +40,11 @@ from app.integrations.ai_render.capabilities import get_capabilities
 # 冻结快照整体结构版本:字段增删/语义变化时递增,旧任务凭 version 回放解释。
 RENDER_CONFIG_SNAPSHOT_V1 = "render-config-v1"
 
+# 控制图风格:阶段 D 起冻结为算法版本(LI-4 产线配方 solid + 家具不叠加),
+# 不再作为管理端运营可选字段。后续调整须改代码发版并升版本。
+CONTROL_MAP_STYLE_V1 = "solid"
+FURNITURE_CONTROL_STYLE_V1 = "none"
+
 # 质量配置版本:BasicQualityChecker 阈值口径演进时递增,与 settings 取值无关。
 QUALITY_CONFIG_V1 = "quality-v1"
 QUALITY_VLM_CONFIG_V1 = "quality-vlm-config-v1"
@@ -595,8 +600,8 @@ def build_renderer_config_snapshot(db_session: Session, tenant_id: str) -> dict[
     render_mode = str(params.get("render_mode", "reference"))
     return {
         "version": RENDER_CONFIG_SNAPSHOT_V1,
-        "control_map_style": effective.render_control_map_style,
-        "furniture_control_style": effective.render_furniture_control_style,
+        "control_map_style": CONTROL_MAP_STYLE_V1,
+        "furniture_control_style": FURNITURE_CONTROL_STYLE_V1,
         "render_mode": render_mode,
         "model": model_snapshot,
         "repair_model": repair_snapshot,

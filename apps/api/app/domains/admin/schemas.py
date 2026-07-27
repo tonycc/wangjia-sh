@@ -35,7 +35,6 @@ class AdminRenderingConfig(BaseModel):
     render_job_queue_backend: str
     render_job_expire_after_minutes: int
     render_job_expiry_check_interval_seconds: int
-    render_control_map_style: str
     render_quality_model_name: str
     render_recovery_mode: Literal["off", "plan_only", "execute"]
     render_recovery_policy_version: str
@@ -49,14 +48,12 @@ class AdminRenderingConfig(BaseModel):
     render_recovery_quality_model_config_hash: str
     render_repair_model_name: str
     render_backup_model_name: str
-    render_furniture_control_style: str
     customized_fields: list[str]
 
 
 class UpdateAdminRenderingConfigRequest(BaseModel):
     render_job_expire_after_minutes: int | None = None
     render_job_expiry_check_interval_seconds: int | None = None
-    render_control_map_style: Literal["lineart", "semantic", "solid"] | None = None
     # Q3 独立质量模型名；空字符串=关闭后续 VLM shadow，不影响主渲染。
     render_quality_model_name: str | None = None
     render_recovery_mode: Literal["off", "plan_only", "execute"] | None = None
@@ -73,10 +70,6 @@ class UpdateAdminRenderingConfigRequest(BaseModel):
     render_recovery_quality_model_config_hash: str | None = None
     render_repair_model_name: str | None = None
     render_backup_model_name: str | None = None
-    # 家具体块进控制图(LI-4):none=关闭|wireframe(产线配方)等,仅 solid 生效
-    render_furniture_control_style: (
-        Literal["none", "footprint", "wireframe", "filled"] | None
-    ) = None
 
 
 class AdminFeatureFlagsConfig(BaseModel):

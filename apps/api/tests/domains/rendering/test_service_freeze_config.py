@@ -183,7 +183,7 @@ class TestFreezeConfigSnapshotShape:
         snapshot = job.renderer_config_snapshot_json
         assert snapshot is not None
         assert snapshot["version"] == RENDER_CONFIG_SNAPSHOT_V1
-        assert snapshot["control_map_style"] == "lineart"
+        assert snapshot["control_map_style"] == "solid"
         assert snapshot["furniture_control_style"] == "none"
         assert snapshot["render_mode"] == "reference"
 
@@ -302,19 +302,13 @@ class TestFreezeCapturesCreationTimeConfig:
         user: db_models.User,
     ) -> None:
         seed_default_ai_model(db_session)
-        write_rendering_overrides(
-            db_session,
-            {
-                "render_control_map_style": "solid",
-                "render_furniture_control_style": "wireframe",
-            },
-        )
 
         job = create_frozen_job(db_session, user)
 
+        # 阶段 D:控制图风格冻结为算法版本(solid + 家具不叠加),不随运营覆盖
         snapshot = job.renderer_config_snapshot_json
         assert snapshot["control_map_style"] == "solid"
-        assert snapshot["furniture_control_style"] == "wireframe"
+        assert snapshot["furniture_control_style"] == "none"
         assert "refiner" not in snapshot
 
     def test_quality_vlm_is_frozen_from_creation_time_config(
@@ -362,12 +356,12 @@ class TestFreezeCapturesCreationTimeConfig:
         write_rendering_overrides(
             db_session,
             {
-                "render_control_map_style": "semantic",
-                "render_furniture_control_style": "filled",
+                "render_recovery_mode": "plan_only",
             },
         )
 
         reloaded = db_session.get(db_models.RenderJob, job.id)
         assert reloaded is not None
         assert reloaded.renderer_config_snapshot_json == frozen_before
-        assert reloaded.renderer_config_snapshot_json["control_map_style"] == "lineart"
+        # 阶段 D:控制图风格冻结为算法版本,运营变更不回溯影响已建任务
+        assert reloaded.renderer_config_snapshot_json["control_map_style"] == "solid"

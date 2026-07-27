@@ -571,9 +571,13 @@ class LocalDirStorage:
         return _Stored(str(path), target.resolve().as_uri(), content_type, len(data))
 
     def signed_url(self, path: str, expires_seconds: int) -> str:
-        # 阶段 D:多图协议经 control_maps 发图需要签名 URL;离线评测用本地
-        # file:// 占位(pipeline 的 _control_signed_url 仅接受 https,返回 None
-        # 时 model_input 不投递——离线 smoke 只需完整 bundle,见 pipeline 实发口径)。
+        """离线 smoke 的签名占位(https 形式)。
+
+        pipeline 的 ``url_delivery_required`` 对多图协议要求 model_input 有 https
+        签名 URL,否则场景失败。FakeRenderer 不真下载,占位即可走通离线 smoke;
+        **真实跑批(--renderer real)绝不能用本存储**——真实适配器会真下载该
+        URL 而失败,必须用真实对象存储(COS,见 run_eval.py)。
+        """
         return f"https://eval.local/{path}?expires={expires_seconds}"
 
 

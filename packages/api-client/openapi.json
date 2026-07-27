@@ -6465,10 +6465,6 @@
             "type": "integer",
             "title": "Render Job Expiry Check Interval Seconds"
           },
-          "render_control_map_style": {
-            "type": "string",
-            "title": "Render Control Map Style"
-          },
           "render_quality_model_name": {
             "type": "string",
             "title": "Render Quality Model Name"
@@ -6532,10 +6528,6 @@
             "type": "string",
             "title": "Render Backup Model Name"
           },
-          "render_furniture_control_style": {
-            "type": "string",
-            "title": "Render Furniture Control Style"
-          },
           "customized_fields": {
             "items": {
               "type": "string"
@@ -6549,7 +6541,6 @@
           "render_job_queue_backend",
           "render_job_expire_after_minutes",
           "render_job_expiry_check_interval_seconds",
-          "render_control_map_style",
           "render_quality_model_name",
           "render_recovery_mode",
           "render_recovery_policy_version",
@@ -6563,7 +6554,6 @@
           "render_recovery_quality_model_config_hash",
           "render_repair_model_name",
           "render_backup_model_name",
-          "render_furniture_control_style",
           "customized_fields"
         ],
         "title": "AdminRenderingConfig"
@@ -11814,22 +11804,6 @@
             ],
             "title": "Render Job Expiry Check Interval Seconds"
           },
-          "render_control_map_style": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "lineart",
-                  "semantic",
-                  "solid"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Render Control Map Style"
-          },
           "render_quality_model_name": {
             "anyOf": [
               {
@@ -11983,23 +11957,6 @@
               }
             ],
             "title": "Render Backup Model Name"
-          },
-          "render_furniture_control_style": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "none",
-                  "footprint",
-                  "wireframe",
-                  "filled"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Render Furniture Control Style"
           }
         },
         "type": "object",

@@ -1270,6 +1270,9 @@ class RenderPipeline:
             raise RuntimeError("execute 备用模型缺少 backup_renderer 适配器（execute 准入未接线）")
         adapter = self.backup_renderer if kind == "backup" else self.renderer
         snapshot = self.backup_snapshot if kind == "backup" else self.model_snapshot
+        # A2 必须发送与初次生成同源的冻结 ControlBundle（结构一致性的唯一来源）——
+        # 缺 control_maps 会让阿里适配器退化为纯文本生成（审核 P1）。
+        bundle, control_maps, base_input_hash = self._regenerate_control_inputs(scene, kind)
         # prompt delta：版本化重生成指令，确保 input hash 实质变化（禁止 seed 伪差异）。
         prompt = (
             f"[regenerate-v1:{kind}] 重新生成该空间效果图，严格保持房间类型、"
@@ -1277,14 +1280,16 @@ class RenderPipeline:
         )
         attempt = self._start_attempt(
             scene.id, self._next_attempt_no(scene.id), prompt, "",
-            None, attempt_type="generation",
+            bundle.control_maps[0].content_hash if bundle.control_maps else None,
+            attempt_type="generation",
             snapshot=snapshot or self.model_snapshot,
-            input_hash=f"regenerate:{kind}:{scene.id}:{self._next_attempt_no(scene.id)}",
+            input_hash=base_input_hash,
         )
         ai_request = AiRenderRequest(
             job_id=scene.render_job_id, scene_id=scene.id,
             room_type=scene.room_type, style_code=scene.render_job.style_template.code,
             prompt=prompt,
+            control_maps=control_maps,
             on_provider_request_id=lambda rid, a=attempt: self._record_provider_request_id(a, rid),
         )
         recovery_request_id = self._interrupted_provider_request_id(scene.id, "generation")
@@ -1305,6 +1310,92 @@ class RenderPipeline:
         )
         self._finalize_attempt(attempt, "SUCCEEDED", result=result, asset_id=a2_id)
         return a2_id
+
+    def _regenerate_control_inputs(self, scene, kind: str):
+        """重建 A2 的冻结 ControlBundle + 签名 control_maps + 实发 input hash。
+
+        与初次生成同源（spatial_model + layout + size_contract + camera，均从冻结
+        SceneSpec/结构快照重建）；input hash 在初次生成的实发口径上叠加 prompt
+        delta（版本化重生成指令），保证 input hash 实质变化（禁止 seed 伪差异）。
+        """
+        from app.domains.rendering.control_bundle import (
+            _derive_bundle_hash,
+            build_control_bundle,
+        )
+        from app.domains.rendering.control_maps import SpatialModelBuilder
+        from app.domains.rendering.structure_validation import structure_snapshot_source
+
+        job = scene.render_job
+        size_contract = self._size_contract_for_job(job)
+        if job.structure_snapshot is None or size_contract is None:
+            raise RuntimeError("execute 全局重生成缺少结构快照或 size_contract")
+        frozen_spec = self._load_frozen_scene_spec(job, scene)
+        if frozen_spec is None:
+            raise RuntimeError("execute 全局重生成缺少冻结 SceneSpec")
+        layout = _layout_from_spec(frozen_spec)
+        camera_xy = _spec_camera_xy(frozen_spec)
+        spatial_model = SpatialModelBuilder().build(
+            structure_snapshot_source(job.structure_snapshot)
+        )
+        scene_spec_hash = (
+            frozen_spec.metadata.content_hash
+            if frozen_spec.metadata and frozen_spec.metadata.content_hash
+            else (job.structure_snapshot.id if job.structure_snapshot is not None else "runtime")
+        )
+        bundle = build_control_bundle(
+            spatial_model,
+            scene.room_type,
+            size_contract,
+            room_id=scene.structure_room_id,
+            camera_xy=camera_xy,
+            furniture_layout=(layout if self.furniture_control_style != "none" else None),
+            furniture_style=self.furniture_control_style,
+            scene_spec_hash=scene_spec_hash,
+            camera_hash=_camera_hash(camera_xy),
+            layout_hash=(layout_structure_hash(layout.to_dict()) if layout is not None else ""),
+        )
+        control_maps = self._sign_control_maps(job, scene, bundle, self._next_attempt_no(scene.id))
+        base_input_hash = _derive_bundle_hash(
+            scene_spec_hash=bundle.scene_spec_hash,
+            camera_hash=bundle.camera_hash,
+            layout_hash=bundle.layout_hash,
+            output_size=bundle.output_size,
+            control_maps=bundle.control_maps,
+        )
+        # prompt delta 参与 input hash,保证与初次生成的 input hash 实质不同。
+        input_hash = _canonical_json_sha256(
+            {
+                "base_input_hash": base_input_hash,
+                "regenerate_kind": kind,
+                "version": "regenerate-v1",
+            }
+        )
+        return bundle, control_maps, input_hash
+
+    def _sign_control_maps(self, job, scene, bundle, attempt_no: int) -> list:
+        """与初次生成同源的 control_maps 签名投递（URL 失败即确定性失败）。"""
+        control_maps = []
+        if self.storage is None:
+            return control_maps
+        for asset in bundle.control_maps:
+            if asset.delivery != DELIVERY_MODEL_INPUT:
+                continue
+            control_path = (
+                f"render-jobs/{job.id}/control-maps/{scene.id}/{attempt_no}-{asset.role}.png"
+            )
+            self.storage.put_bytes(control_path, "image/png", asset.png_bytes)
+            control_url = self._control_signed_url(control_path)
+            if control_url is None:
+                raise RuntimeError(f"execute 全局重生成控制图签名 URL 失败: role={asset.role}")
+            control_maps.append(
+                AiRenderControlMap(
+                    name=asset.role, url=control_url, content_type="image/png",
+                    size_bytes=len(asset.png_bytes), role=asset.role,
+                    object_path=control_path, strength=_CONTROL_MAP_STRENGTH,
+                    delivery=asset.delivery,
+                )
+            )
+        return control_maps
 
     def _store_candidate_asset(
         self, scene, image_url, result, *, attempt, variant, object_path: str | None = None
