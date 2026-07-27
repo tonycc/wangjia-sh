@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -262,6 +263,103 @@ def test_run_exception_always_rolls_back_plan_only_then_off(
     assert report["stop_reasons"] == [
         "运行异常: RuntimeError: provider down"
     ]
+
+
+def test_storage_download_bytes_reads_body_and_closes() -> None:
+    body = BytesIO(b"review-image")
+
+    result = drill._storage_download_bytes(SimpleNamespace(body=body))
+
+    assert result == b"review-image"
+    assert body.closed is True
+
+
+def test_review_asset_prefers_selected_and_falls_back_to_latest_candidate() -> None:
+    first = SimpleNamespace(object_path="first.png")
+    latest = SimpleNamespace(object_path="latest.png")
+    selected = SimpleNamespace(object_path="selected.png")
+
+    assert drill._review_asset([first, latest, selected], [selected]) is selected
+    assert drill._review_asset([first, latest], []) is latest
+
+
+@pytest.mark.parametrize(
+    ("status", "terminal"),
+    [
+        ("CREATED", False),
+        ("PROCESSING", False),
+        ("SUCCEEDED", True),
+        ("PARTIAL_READY", True),
+        ("FAILED", True),
+    ],
+)
+def test_terminal_statuses_are_safe_to_reuse(status: str, terminal: bool) -> None:
+    assert (status in drill.TERMINAL_JOB_STATUSES) is terminal
+
+
+def test_refresh_report_only_reads_existing_terminal_jobs(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manifest = drill.load_manifest()
+    output_dir = tmp_path / "d6b-refresh"
+    output_dir.mkdir()
+    report_path = output_dir / "drill-report.json"
+    report_path.write_text(
+        json.dumps(
+            {
+                "schema_version": drill.REPORT_SCHEMA,
+                "manifest_sha256": manifest.sha256,
+                "tenant_id": manifest.tenant_id,
+                "cases": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    jobs = [
+        SimpleNamespace(id=f"job-{index}", status="SUCCEEDED")
+        for index in range(3)
+    ]
+    fake_session = SimpleNamespace(scalar=lambda _query: jobs.pop(0))
+    monkeypatch.setattr(drill, "_execute_tenants", lambda *args, **kwargs: [])
+    monkeypatch.setattr(
+        drill,
+        "get_effective_config",
+        lambda *args: SimpleNamespace(render_recovery_mode="off"),
+    )
+    monkeypatch.setattr(
+        drill,
+        "_internal_user",
+        lambda *args: SimpleNamespace(id="internal-user"),
+    )
+    monkeypatch.setattr(
+        drill,
+        "_case_evidence",
+        lambda *args, job, **kwargs: (
+            {
+                "job_id": job.id,
+                "cost_upper_fen": 1,
+                "manual_review": None,
+            },
+            [],
+        ),
+    )
+
+    refreshed = drill.refresh_report(
+        fake_session,
+        manifest,
+        label="d6b-refresh",
+        output_root=tmp_path,
+    )
+    document = json.loads(refreshed.read_text(encoding="utf-8"))
+
+    assert [case["job_id"] for case in document["cases"]] == [
+        "job-0",
+        "job-1",
+        "job-2",
+    ]
+    assert document["final_recovery_mode"] == "off"
+    assert document["conclusion"] == "AWAITING_MANUAL_REVIEW"
 
 
 def test_manual_reviews_only_pass_when_all_outputs_pass(tmp_path: Path) -> None:

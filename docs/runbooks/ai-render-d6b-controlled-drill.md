@@ -71,7 +71,16 @@ uv run python scripts/run_d6b_controlled_drill.py execute \
 apps/api/runs/d6b/d6b-20260728-r1/drill-report.json
 ```
 
-每个 selected 图片会导出到同目录的 `review/`，无需再次调用模型。逐图确认命令：
+每个输出优先导出 selected；系统失败但保留 candidate 时导出最后一个真实候选到同目录的
+`review/`，无需再次调用模型。已有任务全部终态且专用租户为 `off` 时，可使用严格只读命令
+重建报告和评审图：
+
+```sh
+uv run python scripts/run_d6b_controlled_drill.py refresh-report \
+  --label d6b-20260728-r1
+```
+
+该命令拒绝任何 `execute` 租户和非终态任务，不进入 worker 或供应商调用。逐图确认命令：
 
 ```sh
 uv run python scripts/run_d6b_controlled_drill.py review \

@@ -59,6 +59,11 @@ EXPECTED_DRILL_ID = "ai-render-d6b-internal-v1"
 EXPECTED_TENANT_ID = "ai-render-d6b-internal-v1"
 EXPECTED_INTERNAL_OPENID = "ai-render-d6b-internal-runner"
 MAX_QUALITY_CALLS_PER_CANDIDATE = 2
+TERMINAL_JOB_STATUSES = {
+    RenderJobStatus.SUCCEEDED.value,
+    RenderJobStatus.PARTIAL_READY.value,
+    RenderJobStatus.FAILED.value,
+}
 
 
 class D6BDrillError(RuntimeError):
@@ -673,6 +678,26 @@ def _scene_attempts(
     )
 
 
+def _storage_download_bytes(download: Any) -> bytes:
+    body = download.body
+    try:
+        return body.read() if hasattr(body, "read") else bytes(body)
+    finally:
+        close = getattr(body, "close", None)
+        if callable(close):
+            close()
+
+
+def _review_asset(
+    assets: list[db_models.RenderAsset],
+    selected: list[db_models.RenderAsset],
+) -> db_models.RenderAsset | None:
+    if len(selected) == 1:
+        return selected[0]
+    reviewable = [asset for asset in assets if asset.object_path]
+    return reviewable[-1] if reviewable else None
+
+
 def _case_evidence(
     db_session: Session,
     *,
@@ -741,25 +766,23 @@ def _case_evidence(
 
     review_path: str | None = None
     selected_asset = selected[0] if len(selected) == 1 else None
-    if selected_asset is not None:
-        provenance = selected_asset.provenance_manifest_json or {}
+    review_asset = _review_asset(assets, selected)
+    if review_asset is not None:
+        provenance = review_asset.provenance_manifest_json or {}
         if (
-            not selected_asset.content_hash
-            or not selected_asset.renderer_config_hash
+            not review_asset.content_hash
+            or not review_asset.renderer_config_hash
             or not provenance.get("generation_attempt_id")
             or not provenance.get("control_maps_sent")
         ):
-            stop_reasons.append("selected provenance 不完整")
-    if selected_asset is not None and selected_asset.object_path:
+            stop_reasons.append("review asset provenance 不完整")
+    if review_asset is not None and review_asset.object_path:
         storage = build_storage(get_settings())
-        download = storage.open_object(selected_asset.object_path)
-        suffix = Path(selected_asset.object_path).suffix or ".bin"
+        download = storage.open_object(review_asset.object_path)
+        suffix = Path(review_asset.object_path).suffix or ".bin"
         target = output_dir / "review" / f"{scene.id}{suffix}"
         target.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            target.write_bytes(download.stream.read())
-        finally:
-            download.stream.close()
+        target.write_bytes(_storage_download_bytes(download))
         review_path = str(target.resolve())
 
     return (
@@ -773,6 +796,8 @@ def _case_evidence(
             "selected_object_path": (
                 selected_asset.object_path if selected_asset else None
             ),
+            "review_asset_id": review_asset.id if review_asset else None,
+            "review_asset_status": review_asset.status if review_asset else None,
             "review_image_path": review_path,
             "candidate_count": len(assets),
             "attempt_counts": {
@@ -908,7 +933,8 @@ def run_drill(
                 case=case,
                 label=label,
             )
-            _run_render_job_pipeline(job.id, get_settings())
+            if job.status not in TERMINAL_JOB_STATUSES:
+                _run_render_job_pipeline(job.id, get_settings())
             evidence, stop_reasons = _case_evidence(
                 db_session,
                 job=job,
@@ -960,6 +986,82 @@ def run_drill(
             json.dumps(report, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
+    return report_path
+
+
+def refresh_report(
+    db_session: Session,
+    manifest: DrillManifest,
+    *,
+    label: str,
+    output_root: Path = DEFAULT_OUTPUT_ROOT,
+) -> Path:
+    label = _safe_label(label)
+    if _execute_tenants(db_session):
+        raise D6BDrillError("只读证据刷新要求所有租户均非 execute")
+    mode = get_effective_config(db_session, manifest.tenant_id).render_recovery_mode
+    if mode != "off":
+        raise D6BDrillError(f"只读证据刷新要求专用租户为 off，当前为 {mode}")
+
+    output_dir = (output_root / label).resolve()
+    report_path = output_dir / "drill-report.json"
+    if not report_path.is_file():
+        raise D6BDrillError("只读证据刷新要求已有真实演练报告")
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    if (
+        report.get("schema_version") != REPORT_SCHEMA
+        or report.get("manifest_sha256") != manifest.sha256
+        or report.get("tenant_id") != manifest.tenant_id
+    ):
+        raise D6BDrillError("已有真实演练报告与冻结 manifest 不一致")
+
+    existing_reviews = {
+        case.get("case_id"): case.get("manual_review")
+        for case in report.get("cases", [])
+        if isinstance(case, dict)
+    }
+    user = _internal_user(db_session, manifest.internal_user_openid)
+    cases: list[dict[str, Any]] = []
+    stop_reasons: list[str] = []
+    for case in manifest.cases:
+        key = f"q3pilot:{label}:{case.case_id}:{case.output_index}"
+        job = db_session.scalar(
+            select(db_models.RenderJob).where(
+                db_models.RenderJob.user_id == user.id,
+                db_models.RenderJob.idempotency_key == key,
+            )
+        )
+        if job is None or job.status not in TERMINAL_JOB_STATUSES:
+            raise D6BDrillError(f"case {case.case_id} 不存在或尚未终态")
+        evidence, case_stops = _case_evidence(
+            db_session,
+            job=job,
+            output_dir=output_dir,
+            limits=manifest.limits,
+        )
+        evidence.update(
+            {
+                "case_id": case.case_id,
+                "output_index": case.output_index,
+                "space_type": case.room_type,
+                "style": case.style_code,
+                "manual_review": existing_reviews.get(case.case_id),
+            }
+        )
+        cases.append(evidence)
+        stop_reasons.extend(case_stops)
+
+    report["cases"] = cases
+    report["stop_reasons"] = stop_reasons
+    report["completed_at"] = datetime.now(UTC).isoformat()
+    report["final_recovery_mode"] = mode
+    report["conclusion"] = (
+        "STOP" if stop_reasons else "AWAITING_MANUAL_REVIEW"
+    )
+    report_path.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
     return report_path
 
 
@@ -1026,6 +1128,10 @@ def main() -> None:
     execute_parser.add_argument("--out", type=Path, default=DEFAULT_OUTPUT_ROOT)
     execute_parser.add_argument("--confirm-paid-calls", required=True)
 
+    refresh_parser = subparsers.add_parser("refresh-report")
+    refresh_parser.add_argument("--label", required=True)
+    refresh_parser.add_argument("--out", type=Path, default=DEFAULT_OUTPUT_ROOT)
+
     review_parser = subparsers.add_parser("review")
     review_parser.add_argument("--report", type=Path, required=True)
     review_parser.add_argument("--case-id", required=True)
@@ -1067,6 +1173,15 @@ def main() -> None:
             if args.confirm_isolation != PREPARE_CONFIRMATION:
                 raise D6BDrillError("prepare 缺少显式隔离确认")
             _print(prepare_drill(db_session, manifest))
+            return
+        if args.command == "refresh-report":
+            report_path = refresh_report(
+                db_session,
+                manifest,
+                label=args.label,
+                output_root=args.out,
+            )
+            _print({"report_path": str(report_path)})
             return
         if args.command == "execute":
             if args.confirm_paid_calls != PAID_CALL_CONFIRMATION:
