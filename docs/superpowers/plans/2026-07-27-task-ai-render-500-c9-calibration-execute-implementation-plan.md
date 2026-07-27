@@ -1,6 +1,6 @@
 # AI-RENDER-500 C9：真实 Calibration Fixed-Set 执行计划
 
-状态: 进行中
+状态: 已完成（2026-07-27；代码修复 `cef8973`，运行记录 `58c3a3f`）
 
 任务编号：AI-RENDER-500 C9
 
@@ -29,7 +29,7 @@
 - [x] 修复真实续跑暴露的 execute 重复 Q3 与 FAILED candidate 重跑：复用 pipeline 已落质量报告和既有失败候选，补充幂等回归测试后再继续同一 run。
 - [x] 只检查 bindings 与盲评材料的数量、匿名性、文件完整性及 reveal map 文件存在/hash；人工评分前不读取 reveal map 内容。
 - [x] 更新准入记录和计划状态；calibration 完整运行后仍保持 `EXTEND`，等待双评分与仲裁。
-- [ ] 提交本任务范围内的计划/准入记录更新；`runs/` 真实产物保持 git-ignore。
+- [x] 提交本任务范围内的计划/准入记录更新（`58c3a3f`）；`runs/` 真实产物保持 git-ignore。
 
 ## 验证方式
 
