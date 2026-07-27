@@ -1,6 +1,6 @@
 # AI-RENDER-500 阶段 C：针对性重试、局部修复与候选裁决实施计划
 
-状态: 阶段 C 准入进行中，生产启用阻塞（2026-07-27；candidate-first 工程链已接入，C9 正在准备真实 fixed-set 与人工盲评；正式结论仍为 EXTEND）
+状态: 阶段 C 准入进行中，生产启用阻塞（2026-07-27；candidate-first 工程链、真实 calibration fixed-set 与双盲人工定稿已完成；待揭盲评分、受控故障重放、配置冻结和 holdout，正式结论仍为 EXTEND）
 
 任务编号：AI-RENDER-500
 
@@ -537,7 +537,7 @@ npm run typecheck:wechat
 
 ## C9：固定评测、准入与生产切换决定
 
-状态: 进行中（2026-07-27；candidate-first execute 主链路、plan_only 真实流量与真实 calibration 39 输出均已完成，盲评材料已匿名冻结，双评/仲裁工具和 `rater-a`、`rater-b` 空白表已就绪。B2 已 GO，阶段 C 正式准入仍为 EXTEND；待人工双评分/仲裁/配置冻结、受控故障重放与 holdout）
+状态: 进行中（2026-07-27；candidate-first execute 主链路、plan_only 真实流量与真实 calibration 39 输出均已完成；`rater-a`、`rater-b` 双评 39 条全部一致，schema 合法定稿已冻结。B2 已 GO，阶段 C 正式准入仍为 EXTEND；待揭盲评分、配置冻结、受控故障重放与 holdout）
 
 任务级实施计划: [AI-RENDER-500 C9 Calibration 双盲标注与仲裁工具实施计划](2026-07-27-task-ai-render-500-c9-calibration-blind-annotation-tool-implementation-plan.md)
 

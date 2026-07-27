@@ -1,6 +1,6 @@
 # AI-RENDER-500 C9：Calibration 双盲标注与仲裁工具实施计划
 
-状态: 已完成（2026-07-27；工具与门禁验证通过，真实 calibration 两份空白评分表已生成，待人工独立评分）
+状态: 已完成（2026-07-27；工具与门禁验证通过，真实 calibration 双评已定稿，39 条全部一致、仲裁 0 条）
 
 任务编号：AI-RENDER-500 C9
 
@@ -53,8 +53,11 @@ npm run check:openapi-drift
 - `uv run pytest tests/scripts/test_stage_c_annotation.py
   tests/eval/test_stage_c_recovery_evaluation.py` 通过，共 15 个测试。
 - `npm run check:openapi-drift` 通过。
-- 真实评分表保留在 git-ignore 的 `runs/`；评分、仲裁、揭盲与 calibration 配置冻结不在本任务
-  的工具实现完成态内，阶段 C 结论继续保持 `EXTEND`。
+- 真实评分表保留在 git-ignore 的 `runs/`；评分员完成后运行 `compare` 与 `finalize`，39 条
+  双评全部一致、仲裁 0 条，定稿 annotation 通过 schema，SHA-256 为
+  `1ed02cd60ffbc406b7ad750272e91a37e2e1991f05a41758ccce5e49011f5b33`。
+- 定稿前未读取 reveal map；揭盲评分、受控故障重放与 calibration 配置冻结不在本任务的工具
+  实现完成态内，阶段 C 结论继续保持 `EXTEND`。
 
 ## 上下游影响
 
