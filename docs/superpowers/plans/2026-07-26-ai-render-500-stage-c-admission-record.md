@@ -27,8 +27,8 @@
 | 超次数/成本/deadline 后新增付费动作决策为 0 | ✅ | `over_budget_paid_decisions: 0` |
 | bbox payload 与供应商已验证结构一致率 100% | ✅ | C3 适配器 golden（单图三层 `bbox_list`） |
 | B 硬漂移被选择的比例为 0 | ✅ | C4 `test_drift_rejected_regardless_of_q3_pass` 等 |
-| crash/retry 重复付费调用为 0 | 部分 | write-ahead + input hash 幂等已实现；真实崩溃恢复链路待 execute 接线 |
-| selected provenance 必填字段完整率 100% | 部分 | C8 契约就绪；唯一 selected fencing 事务接线属 execute 准入后 |
+| crash/retry 重复付费调用为 0 | 部分 | write-ahead + input hash 幂等与 candidate-first pipeline 接线已实现；真实崩溃恢复样本待 fixed-set execute 留证 |
+| selected provenance 必填字段完整率 100% | 部分 | C8 唯一 selected fencing 事务已接入 pipeline；真实 fixed-set 证据待采集 |
 
 ## 生产准入门槛（§16.4）—— 当前不可判定
 
@@ -62,10 +62,10 @@
 
 未满足前，AI-RENDER-500 标记为「**功能完成，生产启用阻塞**」，不得标记为生产已完成；不得以「代码已完成」替代生产准入。
 
-### execute 准入（双 GO）后的接线清单
+### 阶段 C execute 准入的剩余清单
 
-1. pipeline candidate-first 分流：generation A 先落 candidate、同步 Q0-Q3 质量闸、真实付费 repair attempt 调供应商、A2 全局重生成、唯一 selected 的 fencing 事务；
-2. plan_only 实流量采集（§16.2 第 5 层）：动作分布、预计成本、误触发评审；
-3. execute 固定集真实 generation/repair 调用 + 人工盲评（§16.2 第 6 层）；
+1. candidate-first pipeline 分流已接入：generation A 先落 candidate、同步 Q0-Q3 质量闸、真实付费 repair attempt、A2 全局重生成和唯一 selected fencing 事务均走同一主链；
+2. plan_only 实流量已采集（§16.2 第 5 层）：动作分布、预计成本和误触发初判见上文；
+3. 使用固定 runner 执行真实 generation/repair，完成双盲人工评测与受控故障重放（§16.2 第 6 层）；
 4. `EditComparisonPolicyV1` 阈值经真实样本校准后提升版本；
 5. 灰度发布与回退演练（设计 §17）。

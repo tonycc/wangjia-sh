@@ -1987,9 +1987,9 @@ C1 任务级实施计划: [AI-RENDER-500 C1 恢复契约、配置与决策矩阵
 - [x] C3：实现单对象 bbox 区域与类型化 repair 请求。
 - [x] C4：实现保护区、A/B 比较和 `edit_comparison` 报告。
 - [x] C5：以 `plan_only` 接入真实质量报告，不增加供应商调用。
-- [x] C6：实现受准入开关保护的 candidate-first 局部修复闭环（编排核心；pipeline 分流接线属 execute 准入后）。
-- [x] C7：实现一次全局重生成、合格备用模型和成本/deadline 限制（决策路径；A2/备用调用接线属 execute 准入后）。
-- [x] C8：完成最终候选裁决、provenance、API 和端到端状态（候选排序与决策契约；唯一 selected fencing 事务接线属 execute 准入后）。
+- [x] C6：实现受准入开关保护的 candidate-first 局部修复闭环（编排核心与 pipeline 分流已接入；真实 fixed-set 证据属 C9 准入）。
+- [x] C7：实现一次全局重生成、合格备用模型和成本/deadline 限制（决策路径与 A2/备用调用已接入；真实 fixed-set 证据属 C9 准入）。
+- [x] C8：完成最终候选裁决、provenance、API 和端到端状态（候选排序、唯一 selected fencing 事务已接入；真实 fixed-set 证据属 C9 准入）。
 - [x] C9：完成固定评测、人工裁决和阶段 C `GO/EXTEND/NO-GO` 准入记录（结论 `EXTEND`）。
 
 ### 任务 AI-RENDER-600: 阶段 D AI 唯一在线链切换

@@ -1,0 +1,434 @@
+"""执行阶段 C 的 54 输出固定集，并导出隔离的双盲评测材料。
+
+本脚本只接受已经明确批准的真实 execute 配置。它不修改租户 recovery 配置，
+以免把评测用开关误留在生产默认配置中。
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import secrets
+import sys
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.core.config import get_settings  # noqa: E402
+from app.core.storage import build_storage  # noqa: E402
+from app.core.tenancy import DEFAULT_TENANT_ID  # noqa: E402
+from app.db import models as db_models  # noqa: E402
+from app.db.session import SessionLocal  # noqa: E402
+from app.domains.rendering.config_freeze import build_renderer_config_snapshot  # noqa: E402
+from scripts.run_q3_shadow_pilot import (  # noqa: E402
+    API_ROOT,
+    PilotCase,
+    Q3PilotRunError,
+    _materialize_job,
+    _pilot_user,
+    _read_fixture_cases,
+    _require_real_ready,
+    _run_case,
+    _slug,
+)
+
+DEFAULT_MANIFEST = API_ROOT / "eval" / "manifests" / "stage-c-recovery-execute-v1.json"
+DEFAULT_OUTPUT_ROOT = API_ROOT / "runs" / "stage-c"
+MANIFEST_SCHEMA_VERSION = "stage-c-recovery-evaluation-v1"
+EVAL_SET = "stage-c-recovery-execute-v1"
+EXPECTED_CASE_COUNT = 18
+EXPECTED_OUTPUT_COUNT = 54
+PANEL_LIMIT = 3
+
+
+class StageCFixedSetRunError(Q3PilotRunError):
+    """阶段 C 固定集未满足冻结或运行安全条件。"""
+
+
+@dataclass(frozen=True)
+class StageCCase:
+    case: PilotCase
+    split: str
+    strata: dict[str, str]
+
+
+@dataclass(frozen=True)
+class CandidatePanel:
+    render_asset_id: str
+    status: str
+    variant: str
+    provider_request_id: str | None
+    object_path: str
+    image_url: str
+    mime_type: str
+    image_bytes: bytes
+
+
+@dataclass(frozen=True)
+class FixedSetOutput:
+    stage_case: StageCCase
+    scene_id: str
+    scene_status: str
+    candidates: tuple[CandidatePanel, ...]
+
+
+def _read_stage_c_cases(manifest_path: Path) -> tuple[dict[str, Any], list[StageCCase]]:
+    document = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if document.get("schema_version") != MANIFEST_SCHEMA_VERSION:
+        raise StageCFixedSetRunError("阶段 C manifest schema_version 不受支持")
+    if document.get("eval_set") != EVAL_SET:
+        raise StageCFixedSetRunError("阶段 C manifest eval_set 不受支持")
+    if document.get("independent_generation_outputs_per_case") != 3:
+        raise StageCFixedSetRunError("阶段 C manifest 必须固定每 case 3 个基础 generation 输出")
+    if document.get("candidate_panel_limit") != PANEL_LIMIT:
+        raise StageCFixedSetRunError("阶段 C manifest candidate_panel_limit 必须为 3")
+    required_groups = document.get("required_problem_groups")
+    if not isinstance(required_groups, list) or len(required_groups) != 11:
+        raise StageCFixedSetRunError("阶段 C manifest 必须声明 11 个问题组")
+    if len({item for item in required_groups if isinstance(item, str)}) != len(required_groups):
+        raise StageCFixedSetRunError("阶段 C manifest 问题组必须是唯一字符串")
+
+    try:
+        cases = _read_fixture_cases(
+            manifest_path,
+            expected_schema_version=MANIFEST_SCHEMA_VERSION,
+            expected_output_count=EXPECTED_OUTPUT_COUNT,
+            run_name="阶段 C fixed-set",
+        )
+    except Q3PilotRunError as error:
+        raise StageCFixedSetRunError(str(error)) from error
+    entries = document.get("cases")
+    if not isinstance(entries, list) or len(entries) != EXPECTED_CASE_COUNT:
+        raise StageCFixedSetRunError("阶段 C manifest 必须恰好包含 18 个 fixture")
+    metadata: dict[str, tuple[str, dict[str, str]]] = {}
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise StageCFixedSetRunError("阶段 C manifest case 无效")
+        case_id = entry.get("case_id")
+        split = entry.get("split")
+        strata = entry.get("strata")
+        if (
+            not isinstance(case_id, str)
+            or split not in {"calibration", "holdout"}
+            or not isinstance(strata, dict)
+            or not all(
+                isinstance(key, str) and isinstance(value, str) for key, value in strata.items()
+            )
+        ):
+            raise StageCFixedSetRunError(f"阶段 C manifest case 元数据无效: {case_id}")
+        if case_id in metadata:
+            raise StageCFixedSetRunError(f"阶段 C manifest case 重复: {case_id}")
+        metadata[case_id] = (split, dict(strata))
+    return document, [
+        StageCCase(case=case, split=metadata[case.case_id][0], strata=metadata[case.case_id][1])
+        for case in cases
+    ]
+
+
+def _validate_execute_gate(
+    *, execute: bool, mode: str, recovery_mode: str | None, no_isolate: bool
+) -> None:
+    if not execute:
+        raise StageCFixedSetRunError("阶段 C fixed-set 必须显式传入 --execute")
+    if mode != "real":
+        raise StageCFixedSetRunError("阶段 C fixed-set 只允许 --mode real")
+    if recovery_mode != "execute":
+        raise StageCFixedSetRunError("阶段 C fixed-set 必须显式传入 --recovery-mode execute")
+    if not no_isolate:
+        raise StageCFixedSetRunError(
+            "阶段 C fixed-set 必须显式传入 --no-isolate，以保持已冻结的模型配置 hash"
+        )
+
+
+def _candidate_action(variant: str) -> str:
+    if variant == "ai_primary":
+        return "PRIMARY"
+    if variant == "ai_repaired":
+        return "LOCAL_BBOX_REPAIR"
+    if variant == "ai_regenerated":
+        return "GLOBAL_REGENERATE"
+    return "UNKNOWN_VARIANT"
+
+
+def _read_asset_bytes(storage: Any, asset: db_models.RenderAsset) -> tuple[str, bytes]:
+    if not asset.object_path:
+        raise StageCFixedSetRunError(f"candidate 缺少 object_path: {asset.id}")
+    download = storage.open_object(asset.object_path)
+    body = download.body
+    try:
+        image_bytes = body.read()
+    finally:
+        close = getattr(body, "close", None)
+        if callable(close):
+            close()
+    mime_type = asset.mime_type or download.content_type
+    if (
+        not isinstance(image_bytes, bytes)
+        or not image_bytes
+        or not isinstance(mime_type, str)
+        or not mime_type.startswith("image/")
+    ):
+        raise StageCFixedSetRunError(f"candidate 图片不可用于盲评: {asset.id}")
+    return mime_type, image_bytes
+
+
+def _output_for_scene(
+    db_session: Session, *, stage_case: StageCCase, scene: db_models.RenderScene, storage: Any
+) -> FixedSetOutput:
+    assets = list(db_session.scalars(
+        select(db_models.RenderAsset)
+        .where(db_models.RenderAsset.render_scene_id == scene.id)
+        .order_by(db_models.RenderAsset.created_at.asc(), db_models.RenderAsset.id.asc())
+    ))
+    if not assets:
+        raise StageCFixedSetRunError(f"阶段 C 输出缺少 candidate: {stage_case.case.case_id}")
+    if len(assets) > PANEL_LIMIT:
+        raise StageCFixedSetRunError(
+            f"阶段 C 输出 candidate 超过 {PANEL_LIMIT}: {stage_case.case.case_id}"
+        )
+    candidates: list[CandidatePanel] = []
+    for asset in assets:
+        mime_type, image_bytes = _read_asset_bytes(storage, asset)
+        candidates.append(
+            CandidatePanel(
+                render_asset_id=asset.id,
+                status=asset.status,
+                variant=asset.variant,
+                provider_request_id=asset.provider_request_id,
+                object_path=asset.object_path or "",
+                image_url=asset.image_url,
+                mime_type=mime_type,
+                image_bytes=image_bytes,
+            )
+        )
+    return FixedSetOutput(
+        stage_case=stage_case,
+        scene_id=scene.id,
+        scene_status=scene.status,
+        candidates=tuple(candidates),
+    )
+
+
+def _panel_id(used: set[str], token_factory: Callable[[int], str] = secrets.token_hex) -> str:
+    for _ in range(100):
+        candidate = f"panel-{token_factory(3)}"
+        if candidate not in used:
+            used.add(candidate)
+            return candidate
+    raise StageCFixedSetRunError("无法生成唯一盲评 panel 标识")
+
+
+def _suffix_for_mime_type(mime_type: str) -> str:
+    suffixes = {
+        "image/jpeg": ".jpg",
+        "image/jpg": ".jpg",
+        "image/png": ".png",
+        "image/webp": ".webp",
+    }
+    return suffixes.get(mime_type, ".img")
+
+
+def _validate_output_dir(output_dir: Path) -> None:
+    if output_dir.exists() and any(output_dir.iterdir()):
+        raise StageCFixedSetRunError(f"run 输出目录必须为空: {output_dir}")
+
+
+def _validate_output_records(outputs: list[FixedSetOutput]) -> None:
+    output_keys = {
+        (output.stage_case.case.case_id, output.stage_case.case.output_index) for output in outputs
+    }
+    if len(output_keys) != len(outputs):
+        raise StageCFixedSetRunError("阶段 C run 输出身份重复")
+    for output in outputs:
+        panel_count = len(output.candidates)
+        if not 1 <= panel_count <= PANEL_LIMIT:
+            raise StageCFixedSetRunError(
+                f"阶段 C 输出 panel 数必须为 1-{PANEL_LIMIT}: {output.stage_case.case.case_id}"
+            )
+
+
+def _validate_fixed_set_outputs(outputs: list[FixedSetOutput]) -> None:
+    if len(outputs) != EXPECTED_OUTPUT_COUNT:
+        raise StageCFixedSetRunError(
+            f"阶段 C run 必须恰好包含 {EXPECTED_OUTPUT_COUNT} 个基础输出，实际 {len(outputs)}"
+        )
+    _validate_output_records(outputs)
+
+
+def _write_run_package(
+    *, output_dir: Path, run_label: str, tenant_id: str, outputs: list[FixedSetOutput]
+) -> tuple[Path, Path, Path]:
+    _validate_output_dir(output_dir)
+    _validate_output_records(outputs)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    panel_dir = output_dir / "blind-panels"
+    panel_dir.mkdir()
+    used_panel_ids: set[str] = set()
+    bindings: list[dict[str, Any]] = []
+    blind_records: list[dict[str, Any]] = []
+    reveal_records: list[dict[str, Any]] = []
+    for output in outputs:
+        case = output.stage_case.case
+        attempt_alias = f"stage-c-{_slug(run_label)}-{case.case_id}-{case.output_index}"
+        panel_entries: list[dict[str, str]] = []
+        reveal_panels: list[dict[str, Any]] = []
+        candidate_bindings: list[dict[str, Any]] = []
+        for candidate in output.candidates:
+            panel_id = _panel_id(used_panel_ids)
+            image_file = f"blind-panels/{panel_id}{_suffix_for_mime_type(candidate.mime_type)}"
+            (output_dir / image_file).write_bytes(candidate.image_bytes)
+            panel_entries.append({"panel_id": panel_id, "image_file": image_file})
+            reveal_panels.append({
+                "panel_id": panel_id,
+                "render_asset_id": candidate.render_asset_id,
+                "action": _candidate_action(candidate.variant),
+                "variant": candidate.variant,
+                "status": candidate.status,
+                "provider_request_id": candidate.provider_request_id,
+                "object_path": candidate.object_path,
+                "image_url": candidate.image_url,
+            })
+            candidate_bindings.append({
+                "render_asset_id": candidate.render_asset_id,
+                "status": candidate.status,
+                "variant": candidate.variant,
+            })
+        output_ref = {"attempt_alias": attempt_alias, "output_index": case.output_index}
+        bindings.append({
+            "case_id": case.case_id,
+            "output_ref": output_ref,
+            "render_scene_id": output.scene_id,
+            "scene_status": output.scene_status,
+            "candidates": candidate_bindings,
+        })
+        blind_records.append({
+            "case_id": case.case_id,
+            "output_ref": output_ref,
+            "split": output.stage_case.split,
+            "strata": output.stage_case.strata,
+            "panels": panel_entries,
+        })
+        reveal_records.append(
+            {"case_id": case.case_id, "output_ref": output_ref, "panels": reveal_panels}
+        )
+    bindings_path = output_dir / "bindings.json"
+    blind_path = output_dir / "blind-panels.json"
+    reveal_path = output_dir / "reveal-map.json"
+    bindings_path.write_text(json.dumps({
+        "schema_version": "stage-c-recovery-run-bindings-v1",
+        "eval_set": EVAL_SET,
+        "run_label": run_label,
+        "tenant_id": tenant_id,
+        "mode": "real",
+        "recovery_mode": "execute",
+        "bindings": bindings,
+    }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    blind_path.write_text(json.dumps({
+        "schema_version": "stage-c-recovery-blind-panels-v1",
+        "eval_set": EVAL_SET,
+        "run_label": run_label,
+        "records": blind_records,
+    }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    reveal_path.write_text(json.dumps({
+        "schema_version": "stage-c-recovery-reveal-map-v1",
+        "eval_set": EVAL_SET,
+        "run_label": run_label,
+        "records": reveal_records,
+    }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return bindings_path, blind_path, reveal_path
+
+
+def run_fixed_set(
+    *, manifest_path: Path, output_dir: Path, source_tenant_id: str, label: str,
+    execute: bool, mode: str, recovery_mode: str | None, no_isolate: bool,
+) -> tuple[Path, Path, Path]:
+    _validate_execute_gate(
+        execute=execute, mode=mode, recovery_mode=recovery_mode, no_isolate=no_isolate
+    )
+    _, stage_cases = _read_stage_c_cases(manifest_path)
+    _validate_output_dir(output_dir)
+    if len(stage_cases) != EXPECTED_OUTPUT_COUNT:
+        raise StageCFixedSetRunError("阶段 C manifest 未展开为 54 个基础输出")
+    db_session = SessionLocal()
+    try:
+        _require_real_ready(db_session, source_tenant_id)
+        snapshot = build_renderer_config_snapshot(db_session, source_tenant_id)
+        recovery = snapshot.get("recovery") if isinstance(snapshot, dict) else None
+        if not isinstance(recovery, dict) or recovery.get("mode") != "execute":
+            raise StageCFixedSetRunError("源租户冻结快照未处于 execute；runner 不会修改该配置")
+        storage = build_storage(get_settings())
+        user = _pilot_user(db_session)
+        outputs: list[FixedSetOutput] = []
+        for stage_case in stage_cases:
+            job = _materialize_job(
+                db_session,
+                tenant_id=source_tenant_id,
+                user=user,
+                case=stage_case.case,
+                label=label,
+            )
+            job_recovery = (job.renderer_config_snapshot_json or {}).get("recovery")
+            if not isinstance(job_recovery, dict) or job_recovery.get("mode") != "execute":
+                raise StageCFixedSetRunError(f"job 未冻结 execute recovery: {job.id}")
+            scene, _ = _run_case(
+                db_session,
+                job=job,
+                tenant_id=source_tenant_id,
+                mode="real",
+                storage=storage,
+            )
+            outputs.append(
+                _output_for_scene(db_session, stage_case=stage_case, scene=scene, storage=storage)
+            )
+        _validate_fixed_set_outputs(outputs)
+        return _write_run_package(
+            output_dir=output_dir, run_label=label, tenant_id=source_tenant_id, outputs=outputs
+        )
+    finally:
+        db_session.close()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="执行阶段 C 54 输出 execute fixed-set")
+    parser.add_argument("--label", required=True, help="本次固定集 run 标签")
+    parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
+    parser.add_argument("--tenant-id", default=DEFAULT_TENANT_ID)
+    parser.add_argument("--out", type=Path, default=None)
+    parser.add_argument("--execute", action="store_true", help="确认实际执行供应商调用")
+    parser.add_argument("--mode", choices=("fake", "real"), default="fake")
+    parser.add_argument("--recovery-mode", choices=("off", "plan_only", "execute"), default=None)
+    parser.add_argument("--no-isolate", action="store_true", help="确认使用已冻结 hash 的评测租户")
+    args = parser.parse_args()
+    try:
+        _validate_execute_gate(
+            execute=args.execute,
+            mode=args.mode,
+            recovery_mode=args.recovery_mode,
+            no_isolate=args.no_isolate,
+        )
+        output_dir = args.out or DEFAULT_OUTPUT_ROOT / _slug(args.label)
+        bindings, blind_panels, reveal_map = run_fixed_set(
+            manifest_path=args.manifest,
+            output_dir=output_dir,
+            source_tenant_id=args.tenant_id,
+            label=args.label,
+            execute=args.execute,
+            mode=args.mode,
+            recovery_mode=args.recovery_mode,
+            no_isolate=args.no_isolate,
+        )
+    except Q3PilotRunError as error:
+        parser.error(str(error))
+    print(f"[stage-c-fixed-set] bindings: {bindings}")
+    print(f"[stage-c-fixed-set] blind panels: {blind_panels}")
+    print(f"[stage-c-fixed-set] reveal map (restricted): {reveal_map}")
+
+
+if __name__ == "__main__":
+    main()

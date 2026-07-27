@@ -164,14 +164,34 @@ generation 分母。
 policy、恢复 policy 和比较阈值的 hash。冻结后只允许一次性运行 holdout；任何配置变动、
 fixture/hash 漂移或缺失问题组都使本轮保持 `EXTEND`，必须新建版本后重跑。
 
-真实 run 的内部绑定、候选资产 ID、动作、供应商 request ID、对象 URL 和 panel 映射只写入
-git-ignore 的 `runs/stage-c/<run>/`：其中 `reveal-map.json` 仅在两名评分员完成独立评分和
-仲裁后才可读取。盲评材料仅暴露随机 `panel-xxxxxx` 标识，不得透露 primary、repair、A2、
-backup 或 selected 身份。
+真实 run 通过固定 runner 启动；评测租户必须已由双人复核冻结为 `execute`，runner 不会修改
+该租户配置，也不会接受 fake 或隔离克隆配置：
+
+```sh
+cd apps/api
+uv run python scripts/run_stage_c_execute_fixed_set.py \
+  --label <run-label> --tenant-id <frozen-eval-tenant> \
+  --out runs/stage-c/<run-label> \
+  --execute --mode real --recovery-mode execute --no-isolate
+```
+
+执行前，runner 会校验固定 manifest 的 18 个 fixture/54 个基础输出、空的 run 目录与每输出
+至多 3 个候选；任一条件不满足即在供应商调用前失败。它在 git-ignore 的
+`runs/stage-c/<run>/` 写入：
+
+- `bindings.json`：仅供运行负责人使用的 scene/asset 内部绑定；
+- `blind-panels/` 与 `blind-panels.json`：随机 `panel-xxxxxx` 文件和盲评清单，不含原资产
+  ID、候选动作、供应商 request ID、对象路径或 URL；
+- `reveal-map.json`：panel 到候选/动作/资产/供应商请求的受限映射，仅在两名评分员完成独立
+  评分和仲裁后才可读取。
+
+主候选直接通过时只有 1 个真实 panel；产生 repair 或重生成时最多 3 个。runner 不会把自然
+generation 猜测为某个问题组，11 类问题的受控故障重放映射必须在正式裁决中单独留证。
 
 人工定稿使用
 [`stage-c-recovery-human-annotation-v1.json`](../schemas/stage-c-recovery-human-annotation-v1.json)：
-每个基础输出记录 2-3 个 panel 的可交付性、目标问题改善、保护区漂移与最终选择。两位评分员
+每个基础输出记录 1-3 个真实 panel 的可交付性、目标问题改善、保护区漂移与最终选择；主候选
+直接通过时只有 1 个 panel，不得伪造候选。两位评分员
 分别完成全行；任一缺格或分歧必须由仲裁员给出完整 final 行。`unknown`、`none`、缺失问题组
 或无法揭盲的 panel 均不得被统计为通过。合成格式样例见
 [`stage-c-recovery-human-annotation-v1.example.json`](stage-c-recovery-human-annotation-v1.example.json)，

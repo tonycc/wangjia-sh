@@ -100,3 +100,16 @@ def test_stage_c_blind_annotation_example_is_schema_valid_and_hides_action_ident
     final = record["adjudication"]["final"]
     assert {panel["panel_id"] for panel in final["panels"]} == panel_ids
     assert final["final_selection"] in panel_ids | {"none", "unknown", None}
+
+
+def test_stage_c_annotation_schema_allows_a_single_real_candidate_panel() -> None:
+    document = _load(ANNOTATION_EXAMPLE_PATH)
+    record = document["records"][0]
+    panel_id = record["panels"][0]["panel_id"]
+    for label_owner in [*record["raters"], record["adjudication"]]:
+        label = label_owner["label"] if "label" in label_owner else label_owner["final"]
+        label["panels"] = [label["panels"][0]]
+        label["final_selection"] = panel_id
+    record["panels"] = [record["panels"][0]]
+
+    validate(document, load_schema("stage-c-recovery-human-annotation-v1"))

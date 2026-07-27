@@ -1,6 +1,6 @@
 # AI-RENDER-500 阶段 C：针对性重试、局部修复与候选裁决实施计划
 
-状态: 功能完成，生产启用阻塞（2026-07-26；C1-C9 工程层完成，C9 结论 EXTEND，execute 受 B2 GO 阻塞）
+状态: 阶段 C 准入进行中，生产启用阻塞（2026-07-27；candidate-first 工程链已接入，C9 正在准备真实 fixed-set 与人工盲评；正式结论仍为 EXTEND）
 
 任务编号：AI-RENDER-500
 
@@ -381,7 +381,7 @@ npm run typecheck:admin
 
 ## C6：candidate-first `execute` 编排与局部修复
 
-状态: 功能完成（2026-07-26；编排核心 6 项测试通过，pipeline 分流接线属 execute 准入后）
+状态: 功能完成（2026-07-27；编排核心与 candidate-first pipeline 分流均已接入；真实 fixed-set 证据属 C9 准入）
 
 任务级实施计划: [AI-RENDER-500 C6-C8 execute 编排实施计划](2026-07-26-task-ai-render-500-c6-c8-execute-orchestration-implementation-plan.md)
 
@@ -431,7 +431,7 @@ uv run ruff check app tests
 
 ## C7：全局重生成、备用模型与预算
 
-状态: 功能完成（2026-07-26；预算计数与备用模型决策路径已实现并测试，A2/备用调用接线属 execute 准入后）
+状态: 功能完成（2026-07-27；预算计数、备用模型决策路径与 A2/备用调用均已接入；真实 fixed-set 证据属 C9 准入）
 
 任务级实施计划: [AI-RENDER-500 C6-C8 execute 编排实施计划](2026-07-26-task-ai-render-500-c6-c8-execute-orchestration-implementation-plan.md)
 
@@ -477,7 +477,7 @@ uv run ruff check app tests
 
 ## C8：最终候选裁决、API 与端到端状态
 
-状态: 功能完成（2026-07-26；候选排序与决策契约已实现并测试，唯一 selected fencing 事务接线属 execute 准入后）
+状态: 功能完成（2026-07-27；候选排序、决策契约与唯一 selected fencing 事务均已接入；真实 fixed-set 证据属 C9 准入）
 
 任务级实施计划: [AI-RENDER-500 C6-C8 execute 编排实施计划](2026-07-26-task-ai-render-500-c6-c8-execute-orchestration-implementation-plan.md)
 
@@ -537,11 +537,11 @@ npm run typecheck:wechat
 
 ## C9：固定评测、准入与生产切换决定
 
-状态: 进行中（2026-07-27；工程层、plan_only 真实流量、真实 fixed-set 与双盲标签契约均已冻结。B2 已 GO，阶段 C 正式准入仍为 EXTEND；待 candidate-first execute 接线、真实 fixed-set 与人工盲评）
+状态: 进行中（2026-07-27；candidate-first execute 主链路、plan_only 真实流量、真实 fixed-set 与双盲标签契约均已具备。B2 已 GO，阶段 C 正式准入仍为 EXTEND；待 fixed-set runner、真实 fixed-set 与人工盲评）
 
-任务级实施计划: [AI-RENDER-500 C9 恢复固定评测集与盲评契约冻结实施计划](2026-07-27-task-ai-render-500-c9-recovery-eval-freeze-implementation-plan.md)
+任务级实施计划: [AI-RENDER-500 C9 Execute 固定集 Runner 与盲评包实施计划](2026-07-27-task-ai-render-500-c9-execute-runner-blind-package-implementation-plan.md)
 
-前置任务级实施计划: [AI-RENDER-500 C9 Pilot Execute 准入评测准备实施计划](2026-07-27-task-ai-render-500-c9-pilot-execute-preparation-implementation-plan.md)
+前置任务级实施计划: [AI-RENDER-500 C9 恢复固定评测集与盲评契约冻结实施计划](2026-07-27-task-ai-render-500-c9-recovery-eval-freeze-implementation-plan.md)、[AI-RENDER-500 C9 Pilot Execute 准入评测准备实施计划](2026-07-27-task-ai-render-500-c9-pilot-execute-preparation-implementation-plan.md)
 
 准入记录: [AI-RENDER-500 阶段 C 恢复准入记录](2026-07-26-ai-render-500-stage-c-admission-record.md)
 

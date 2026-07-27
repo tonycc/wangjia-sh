@@ -138,35 +138,60 @@ class _FakeQualityAdapter:
         )
 
 
-def _read_cases(manifest_path: Path) -> list[PilotCase]:
+def _read_fixture_cases(
+    manifest_path: Path,
+    *,
+    expected_schema_version: str,
+    expected_output_count: int,
+    run_name: str,
+) -> list[PilotCase]:
+    """读取冻结 manifest 并展开为可物化的独立 generation 输出。"""
     document = json.loads(manifest_path.read_text(encoding="utf-8"))
-    if document.get("schema_version") != "eval-manifest-v1":
-        raise Q3PilotRunError("pilot manifest schema_version 不受支持")
+    if document.get("schema_version") != expected_schema_version:
+        raise Q3PilotRunError(f"{run_name} manifest schema_version 不受支持")
     cases: list[PilotCase] = []
+    fixtures_root = FIXTURES_DIR.resolve()
     for entry in document.get("cases", []):
         case_id = entry.get("case_id") if isinstance(entry, dict) else None
         output_count = entry.get("outputs_per_case") if isinstance(entry, dict) else None
         strata = entry.get("strata") if isinstance(entry, dict) else None
         if not isinstance(case_id, str) or not isinstance(output_count, int) or output_count < 1:
-            raise Q3PilotRunError("pilot manifest case 身份或输出数无效")
+            raise Q3PilotRunError(f"{run_name} manifest case 身份或输出数无效")
         if not isinstance(strata, dict):
-            raise Q3PilotRunError(f"pilot manifest case 缺少 strata: {case_id}")
+            raise Q3PilotRunError(f"{run_name} manifest case 缺少 strata: {case_id}")
         room_type = strata.get("space_type")
         style_code = strata.get("style")
-        fixture_path = FIXTURES_DIR / f"{case_id}.json"
+        fixture_ref = entry.get("fixture_path")
+        fixture_path = (
+            (API_ROOT / "eval" / fixture_ref).resolve()
+            if isinstance(fixture_ref, str)
+            else FIXTURES_DIR / f"{case_id}.json"
+        )
         if (
             not isinstance(room_type, str)
             or not isinstance(style_code, str)
-            or not fixture_path.exists()
+            or not fixture_path.is_relative_to(fixtures_root)
+            or not fixture_path.is_file()
         ):
-            raise Q3PilotRunError(f"pilot case 无法物化 fixture: {case_id}")
+            raise Q3PilotRunError(f"{run_name} case 无法物化 fixture: {case_id}")
         cases.extend(
             PilotCase(case_id, output_index, fixture_path, style_code, room_type)
             for output_index in range(output_count)
         )
-    if len(cases) != 30:
-        raise Q3PilotRunError(f"pilot 必须恰好为 30 个输出，实际 {len(cases)}")
+    if len(cases) != expected_output_count:
+        raise Q3PilotRunError(
+            f"{run_name} 必须恰好为 {expected_output_count} 个输出，实际 {len(cases)}"
+        )
     return cases
+
+
+def _read_cases(manifest_path: Path) -> list[PilotCase]:
+    return _read_fixture_cases(
+        manifest_path,
+        expected_schema_version="eval-manifest-v1",
+        expected_output_count=30,
+        run_name="pilot",
+    )
 
 
 def _slug(value: str) -> str:

@@ -43,7 +43,7 @@
       "required": ["panels", "final_selection"],
       "additionalProperties": false,
       "properties": {
-        "panels": {"type": "array", "minItems": 2, "maxItems": 3, "items": {"$ref": "#/$defs/panel_label"}},
+        "panels": {"type": "array", "minItems": 1, "maxItems": 3, "items": {"$ref": "#/$defs/panel_label"}},
         "final_selection": {"anyOf": [{"type": "string", "pattern": "^(panel-[a-z0-9]{6}|none|unknown)$"}, {"type": "null"}]}
       }
     },
@@ -77,7 +77,7 @@
         "split": {"enum": ["calibration", "holdout"]},
         "strata": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1}},
         "target_issue_group": {"type": "string", "minLength": 1},
-        "panels": {"type": "array", "minItems": 2, "maxItems": 3, "items": {"$ref": "#/$defs/panel"}},
+        "panels": {"type": "array", "minItems": 1, "maxItems": 3, "items": {"$ref": "#/$defs/panel"}},
         "raters": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"$ref": "#/$defs/rater"}},
         "adjudication": {"$ref": "#/$defs/adjudication"}
       }
