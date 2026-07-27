@@ -20,12 +20,12 @@ from app.domains.ai_models.schemas import (
 
 def valid_create_payload() -> dict[str, str]:
     return {
-        "name": "Primary OpenAI",
-        "provider_preset": "openai",
-        "protocol": "openai_images",
+        "name": "Primary Wanxiang",
+        "provider_preset": "wanxiang",
+        "protocol": "ali_multimodal",
         "endpoint_mode": "base_url",
-        "endpoint": "https://api.openai.com/v1",
-        "model_id": "gpt-image-2",
+        "endpoint": "https://dashscope.aliyuncs.com",
+        "model_id": "wan2.7-image-pro",
         "api_key": "secret",
     }
 
@@ -33,12 +33,12 @@ def valid_create_payload() -> dict[str, str]:
 def valid_response_payload() -> dict[str, object]:
     return {
         "id": "model-1",
-        "name": "Primary OpenAI",
-        "provider_preset": "openai",
-        "protocol": "openai_images",
+        "name": "Primary Wanxiang",
+        "provider_preset": "wanxiang",
+        "protocol": "ali_multimodal",
         "endpoint_mode": "base_url",
-        "endpoint": "https://api.openai.com/v1",
-        "model_id": "gpt-image-2",
+        "endpoint": "https://dashscope.aliyuncs.com",
+        "model_id": "wan2.7-image-pro",
         "parameters": {},
         "api_key_configured": True,
         "api_key_masked": "****cret",
@@ -52,20 +52,7 @@ def valid_response_payload() -> dict[str, object]:
 def test_presets_expose_confirmed_configuration() -> None:
     presets = {item.code: item for item in get_model_presets()}
 
-    assert list(presets) == ["wanxiang", "bailian_token_plan", "openai", "liblib", "custom"]
-    assert presets["liblib"].model_dump() == {
-        "code": "liblib",
-        "name": "LiblibAI 星流(L4 硬约束)",
-        "protocol": "liblib_ultra",
-        "endpoint": "https://openapi.liblibai.cloud",
-        "endpoint_mode": "base_url",
-        "default_model_id": "star-3-ultra",
-        "parameters": {
-            "image_size": "1280x1280",
-            "control_type": "line",
-            "timeout_seconds": 300,
-        },
-    }
+    assert list(presets) == ["wanxiang", "bailian_token_plan", "custom"]
     assert presets["wanxiang"].model_dump() == {
         "code": "wanxiang",
         "name": "通义万相",
@@ -83,20 +70,6 @@ def test_presets_expose_confirmed_configuration() -> None:
         "endpoint_mode": "base_url",
         "default_model_id": "qwen-image-2.0-pro",
         "parameters": {"image_size": "1024*1024", "timeout_seconds": 300},
-    }
-    assert presets["openai"].model_dump() == {
-        "code": "openai",
-        "name": "OpenAI",
-        "protocol": "openai_images",
-        "endpoint": "https://api.openai.com/v1",
-        "endpoint_mode": "base_url",
-        "default_model_id": "gpt-image-2",
-        "parameters": {
-            "image_size": "1024x1024",
-            "quality": "low",
-            "output_format": "jpeg",
-            "timeout_seconds": 120,
-        },
     }
     assert presets["custom"].model_dump() == {
         "code": "custom",

@@ -6469,10 +6469,6 @@
             "type": "string",
             "title": "Render Control Map Style"
           },
-          "render_refiner_model_name": {
-            "type": "string",
-            "title": "Render Refiner Model Name"
-          },
           "render_quality_model_name": {
             "type": "string",
             "title": "Render Quality Model Name"
@@ -6554,7 +6550,6 @@
           "render_job_expire_after_minutes",
           "render_job_expiry_check_interval_seconds",
           "render_control_map_style",
-          "render_refiner_model_name",
           "render_quality_model_name",
           "render_recovery_mode",
           "render_recovery_policy_version",
@@ -6636,19 +6631,13 @@
             "enum": [
               "wanxiang",
               "bailian_token_plan",
-              "openai",
-              "custom",
-              "liblib"
+              "custom"
             ],
             "title": "Provider Preset"
           },
           "protocol": {
             "type": "string",
-            "enum": [
-              "ali_multimodal",
-              "openai_images",
-              "liblib_ultra"
-            ],
+            "const": "ali_multimodal",
             "title": "Protocol"
           },
           "endpoint_mode": {
@@ -6707,11 +6696,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "ali_multimodal",
-                  "openai_images",
-                  "liblib_ultra"
-                ]
+                "const": "ali_multimodal"
               },
               {
                 "type": "null"
@@ -6783,11 +6768,7 @@
           },
           "protocol": {
             "type": "string",
-            "enum": [
-              "ali_multimodal",
-              "openai_images",
-              "liblib_ultra"
-            ],
+            "const": "ali_multimodal",
             "title": "Protocol"
           },
           "endpoint_mode": {
@@ -6929,11 +6910,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "ali_multimodal",
-                  "openai_images",
-                  "liblib_ultra"
-                ]
+                "const": "ali_multimodal"
               },
               {
                 "type": "null"
@@ -10273,7 +10250,7 @@
           "variant": {
             "type": "string",
             "title": "Variant",
-            "default": "ai_enhanced"
+            "default": "ai_primary"
           },
           "content_hash": {
             "anyOf": [
@@ -11852,17 +11829,6 @@
               }
             ],
             "title": "Render Control Map Style"
-          },
-          "render_refiner_model_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Render Refiner Model Name"
           },
           "render_quality_model_name": {
             "anyOf": [

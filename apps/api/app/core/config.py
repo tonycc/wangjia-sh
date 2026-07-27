@@ -40,7 +40,6 @@ class Settings(BaseSettings):
     render_control_map_style: Literal["lineart", "semantic", "solid"] = "lineart"
     # 精修模型名(OPT4-5 双模型串联):指向已配置模型的 name;空=单模型(现状)。非空则主模型
     # 出结构准底图后,由该模型 img2img 精修补美学。回退零风险:清空即回单模型。
-    render_refiner_model_name: str = ""
     # Q3 独立质量模型名；空=当前 job 不投递 VLM shadow，主渲染不受影响。
     render_quality_model_name: str = ""
     # 阶段 C 自动恢复。默认 off；execute 仅允许在质量准入、预算与模型契约齐备时建单。

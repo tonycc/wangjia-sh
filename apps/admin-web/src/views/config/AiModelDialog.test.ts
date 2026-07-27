@@ -8,12 +8,12 @@ import { emptyAiModelForm, type AiModelFormState } from "./ai-model-form";
 
 const presets: AiModelPreset[] = [
   {
-    code: "openai",
-    name: "OpenAI",
-    protocol: "openai_images",
+    code: "wanxiang",
+    name: "通义万相",
+    protocol: "ali_multimodal",
     endpoint_mode: "base_url",
-    endpoint: "https://api.openai.com/v1",
-    default_model_id: "gpt-image-2",
+    endpoint: "https://dashscope.aliyuncs.com",
+    default_model_id: "wan2.7-image-pro",
     parameters: {},
   },
   {
@@ -61,11 +61,11 @@ describe("AiModelDialog", () => {
     const values = inputs(wrapper);
 
     expect(values["例如：OpenAI 主模型"]).toBe("我的自定义模型");
-    expect(values["例如：gpt-image-2"]).toBe("custom-model-v2");
+    expect(values["例如：wan2.7-image-pro"]).toBe("custom-model-v2");
     expect(values["例如：https://example.com/v1/images/generations"]).toBe("https://my-api.example.com/v1/images");
   });
 
-  it("offers liblib_ultra as a selectable protocol (L4 硬约束)", async () => {
+  it("offers only ali_multimodal as the selectable protocol (stage D)", async () => {
     const wrapper = mount(AiModelDialog, {
       props: {
         modelValue: true, form: emptyAiModelForm(), mode: "create", presets, saving: false,
@@ -73,51 +73,49 @@ describe("AiModelDialog", () => {
       global: { plugins: [ElementPlus] },
     });
     await flushPromises();
-    // 协议下拉硬编码选项须含 liblib_ultra(OPT4-3 T6 补齐,否则 UI 选不到);
-    // el-option 懒渲染进 teleport,用组件实例查 value 而非 html 文本
+    // 阶段 D 起只保留 ali_multimodal;已删除协议(openai_images/liblib_ultra)不可选
     const optionValues = wrapper
       .findAllComponents({ name: "ElOption" })
       .map((option) => option.props("value"));
-    expect(optionValues).toContain("liblib_ultra");
+    expect(optionValues).toEqual(["ali_multimodal"]);
+    expect(optionValues).not.toContain("openai_images");
+    expect(optionValues).not.toContain("liblib_ultra");
   });
 
-  it("combines AccessKey and SecretKey into api_key for liblib on save", async () => {
-    const liblibForm: AiModelFormState = {
+  it("saves plain API key for ali_multimodal on create", async () => {
+    const form: AiModelFormState = {
       ...emptyAiModelForm(),
-      name: "星流", protocol: "liblib_ultra", provider_preset: "liblib",
-      endpoint: "https://openapi.liblibai.cloud", model_id: "star-3-ultra",
+      name: "万相", protocol: "ali_multimodal", provider_preset: "wanxiang",
+      endpoint: "https://dashscope.aliyuncs.com", model_id: "wan2.7-image-pro",
     };
     const wrapper = mount(AiModelDialog, {
-      props: { modelValue: true, form: liblibForm, mode: "create", presets, saving: false },
+      props: { modelValue: true, form, mode: "create", presets, saving: false },
       global: { plugins: [ElementPlus] },
     });
     await flushPromises();
 
-    const passwords = wrapper.findAll('input[type="password"]');
-    await passwords[0]!.setValue("AK-abc"); // AccessKey
-    await passwords[1]!.setValue("SK-xyz"); // SecretKey
+    await wrapper.find('input[type="password"]').setValue("plain-api-key");
     await wrapper.find("button.el-button--primary").trigger("click");
     await flushPromises();
 
     const saved = wrapper.emitted("save")?.[0]?.[0] as AiModelFormState;
-    expect(saved.apiKeyInput).toBe("AK-abc:SK-xyz"); // 拼成后端认的 AK:SK
+    expect(saved.apiKeyInput).toBe("plain-api-key");
   });
 
-  it("blocks save when liblib SecretKey is missing", async () => {
-    const liblibForm: AiModelFormState = {
+  it("blocks save when API key is missing on create", async () => {
+    const form: AiModelFormState = {
       ...emptyAiModelForm(),
-      name: "星流", protocol: "liblib_ultra",
-      endpoint: "https://openapi.liblibai.cloud", model_id: "star-3-ultra",
+      name: "万相", protocol: "ali_multimodal",
+      endpoint: "https://dashscope.aliyuncs.com", model_id: "wan2.7-image-pro",
     };
     const wrapper = mount(AiModelDialog, {
-      props: { modelValue: true, form: liblibForm, mode: "create", presets, saving: false },
+      props: { modelValue: true, form, mode: "create", presets, saving: false },
       global: { plugins: [ElementPlus] },
     });
     await flushPromises();
-    await wrapper.findAll('input[type="password"]')[0]!.setValue("AK-only");
     await wrapper.find("button.el-button--primary").trigger("click");
     await flushPromises();
 
-    expect(wrapper.emitted("save")).toBeUndefined(); // 缺 SecretKey → 不发请求
+    expect(wrapper.emitted("save")).toBeUndefined();
   });
 });

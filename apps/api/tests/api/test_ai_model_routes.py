@@ -38,12 +38,12 @@ def _subject(tenant_id: str) -> CurrentSubject:
 
 def _payload(**changes: object) -> dict[str, object]:
     body: dict[str, object] = {
-        "name": "OpenAI Primary",
-        "provider_preset": "openai",
-        "protocol": "openai_images",
+        "name": "Wanxiang Primary",
+        "provider_preset": "wanxiang",
+        "protocol": "ali_multimodal",
         "endpoint_mode": "base_url",
         "endpoint": "https://api.example.com/v1",
-        "model_id": "gpt-image-2",
+        "model_id": "wan2.7-image-pro",
         "api_key": "plain-api-key",
         "parameters": {
             "image_size": "1024x1024",
@@ -130,8 +130,15 @@ def test_list_presets_uses_confirmed_display_names(ctx: AiModelRouteContext) -> 
     assert response.status_code == 200
     names = {item["name"] for item in response.json()}
     assert names == {
-        "通义万相", "百炼 Token Plan", "OpenAI", "LiblibAI 星流(L4 硬约束)", "自定义配置",
+        "通义万相", "百炼 Token Plan", "自定义配置",
     }
+
+
+def test_create_rejects_deleted_liblib_protocol(ctx: AiModelRouteContext) -> None:
+    # 阶段 D 起 liblib_ultra 已从协议枚举删除:schema 层即拒(Literal 不含),不再可达
+    body = _payload(provider_preset="custom", protocol="liblib_ultra")
+    response = ctx.client.post("/api/v1/admin/ai-models", json=body)
+    assert response.status_code == 422
 
 
 def test_create_list_get_update_model_without_returning_secret(
@@ -159,10 +166,10 @@ def test_create_list_get_update_model_without_returning_secret(
 
     patch_response = ctx.client.patch(
         f"/api/v1/admin/ai-models/{model_id}",
-        json={"name": "OpenAI Backup", "api_key": "rotated-api-key"},
+        json={"name": "Wanxiang Backup", "api_key": "rotated-api-key"},
     )
     assert patch_response.status_code == 200
-    assert patch_response.json()["name"] == "OpenAI Backup"
+    assert patch_response.json()["name"] == "Wanxiang Backup"
     assert "rotated-api-key" not in patch_response.text
 
     with ctx.session_factory() as session:
@@ -201,7 +208,7 @@ def test_connection_test_marks_model_passed(
     model_id = create_response.json()["id"]
 
     def handler(_request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json={"data": [{"id": "gpt-image-2"}]})
+        return httpx.Response(200, json={"data": [{"id": "wan2.7-image-pro"}]})
 
     original_client = httpx.Client
     monkeypatch.setattr(
@@ -219,54 +226,6 @@ def test_connection_test_marks_model_passed(
         assert entity is not None
         assert entity.verification_status == "passed"
         assert entity.last_tested_at is not None
-
-
-def _liblib_payload(**changes: object) -> dict[str, object]:
-    body = _payload(
-        name="Liblib Ultra", provider_preset="liblib", protocol="liblib_ultra",
-        endpoint="https://openapi.liblibai.cloud", model_id="star-3-ultra",
-        api_key="AK123:SK456", parameters={"image_size": "1280x1280"},
-    )
-    body.update(changes)
-    return body
-
-
-def test_liblib_connection_probe_success(
-    ctx: AiModelRouteContext, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    model_id = ctx.client.post("/api/v1/admin/ai-models", json=_liblib_payload()).json()["id"]
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.path.endswith("/status")  # 探活走 status 端点
-        assert "Signature" in request.url.query.decode()  # 带签名
-        # 假 uuid 返回业务错误(非签名错)= 密钥有效
-        return httpx.Response(200, json={"code": 100003, "msg": "任务不存在"})
-
-    original = httpx.Client
-    monkeypatch.setattr(
-        "app.domains.ai_models.service.httpx.Client",
-        lambda **kwargs: original(transport=httpx.MockTransport(handler)),
-    )
-    response = ctx.client.post(f"/api/v1/admin/ai-models/{model_id}/test-connection")
-    assert response.status_code == 200 and response.json()["success"] is True
-
-
-def test_liblib_connection_probe_rejects_bad_signature(
-    ctx: AiModelRouteContext, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    model_id = ctx.client.post("/api/v1/admin/ai-models", json=_liblib_payload()).json()["id"]
-
-    def handler(_request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json={"code": 401, "msg": "签名验证失败"})
-
-    original = httpx.Client
-    monkeypatch.setattr(
-        "app.domains.ai_models.service.httpx.Client",
-        lambda **kwargs: original(transport=httpx.MockTransport(handler)),
-    )
-    response = ctx.client.post(f"/api/v1/admin/ai-models/{model_id}/test-connection")
-    assert response.status_code == 200 and response.json()["success"] is False
-
 
 def test_connection_test_failure_marks_model_failed(
     ctx: AiModelRouteContext,

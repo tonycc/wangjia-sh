@@ -358,8 +358,8 @@ def _build_optional_model_config_snapshot(
 ) -> dict[str, Any] | None:
     """可选模型的非密钥快照；未配置/取不到时返回 None。
 
-    是否允许降级由调用方决定。阶段 A 旧 refiner 保持尽力而为语义；阶段 C
-    execute 会在本函数返回后执行 fail-closed preflight。
+    是否允许降级由调用方决定；阶段 C execute 会在本函数返回后执行
+    fail-closed preflight。
     """
     if not model_name.strip():
         return None
@@ -376,21 +376,6 @@ def _build_optional_model_config_snapshot(
         )
         return None
     return model_snapshot_from_entity(entity)
-
-
-def build_refiner_config_snapshot(
-    db_session: Session,
-    tenant_id: str,
-    refiner_name: str,
-) -> dict[str, Any] | None:
-    """旧 Refiner 的非密钥快照；保留既有降级语义。"""
-
-    return _build_optional_model_config_snapshot(
-        db_session,
-        tenant_id,
-        refiner_name,
-        role="refiner",
-    )
 
 
 def _model_config_hash(snapshot: object) -> str:
@@ -451,16 +436,10 @@ def _validate_execute_recovery_preflight(
     primary_model: dict[str, Any],
     repair_model: dict[str, Any] | None,
     backup_model: dict[str, Any] | None,
-    refiner_model: dict[str, Any] | None,
     quality_vlm: dict[str, Any],
 ) -> None:
     """在建单时验证 execute 的能力、证据和成本契约。"""
 
-    if refiner_model is not None:
-        raise RecoveryConfigError(
-            error_codes.SYSTEM_RECOVERY_POLICY_INVALID,
-            "execute 不允许旧 refiner 与局部 repair 共存",
-        )
     if quality_vlm.get("status") != QUALITY_VLM_READY:
         raise RecoveryConfigError(
             str(quality_vlm.get("error_code") or error_codes.QUALITY_VLM_CONFIG_MISSING),
@@ -542,7 +521,6 @@ def build_recovery_policy_snapshot(
     primary_model: dict[str, Any],
     repair_model: dict[str, Any] | None,
     backup_model: dict[str, Any] | None,
-    refiner_model: dict[str, Any] | None,
     quality_vlm: dict[str, Any],
 ) -> dict[str, Any]:
     """构建并在 execute 时验证阶段 C 的不可变恢复策略。"""
@@ -578,7 +556,6 @@ def build_recovery_policy_snapshot(
             primary_model=primary_model,
             repair_model=repair_model,
             backup_model=backup_model,
-            refiner_model=refiner_model,
             quality_vlm=quality_vlm,
         )
     return {**policy.canonical_document(), "policy_hash": policy.policy_hash}
@@ -598,9 +575,6 @@ def build_renderer_config_snapshot(db_session: Session, tenant_id: str) -> dict[
     default_model = AiModelService(db_session).get_default_entity(tenant_id=tenant_id)
     model_snapshot = model_snapshot_from_entity(default_model)
     params = filter_secret_like_params(default_model.parameters_json)
-    refiner_snapshot = build_refiner_config_snapshot(
-        db_session, tenant_id, effective.render_refiner_model_name
-    )
     repair_snapshot = _build_optional_model_config_snapshot(
         db_session,
         tenant_id,
@@ -625,7 +599,6 @@ def build_renderer_config_snapshot(db_session: Session, tenant_id: str) -> dict[
         "furniture_control_style": effective.render_furniture_control_style,
         "render_mode": render_mode,
         "model": model_snapshot,
-        "refiner": refiner_snapshot,
         "repair_model": repair_snapshot,
         "backup_model": backup_snapshot,
         "quality": build_quality_config_snapshot(effective),
@@ -635,7 +608,6 @@ def build_renderer_config_snapshot(db_session: Session, tenant_id: str) -> dict[
             primary_model=model_snapshot,
             repair_model=repair_snapshot,
             backup_model=backup_snapshot,
-            refiner_model=refiner_snapshot,
             quality_vlm=quality_vlm_snapshot,
         ),
         "size_contract": build_size_contract(params.get("image_size")).to_dict(),

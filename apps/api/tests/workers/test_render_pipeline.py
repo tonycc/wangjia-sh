@@ -63,12 +63,12 @@ class FakeAiRenderAdapter:
         if request.room_type in self.failing_room_types:
             raise AiRenderError(f"render failed for {request.room_type}")
         return AiRenderResult(
-            image_url=f"openai://images/{request.scene_id}",
+            image_url=f"wanxiang://images/{request.scene_id}",
             image_bytes=b"real-image-bytes",
             mime_type="image/jpeg",
             width=1024,
             height=768,
-            provider_request_id=f"openai-{request.scene_id}",
+            provider_request_id=f"req-{request.scene_id}",
         )
 
 
@@ -214,8 +214,8 @@ def seed_default_ai_model(
         id=model_id,
         tenant_id=tenant_id,
         name=f"Default {tenant_id}",
-        provider_preset="openai",
-        protocol="openai_images",
+        provider_preset="wanxiang",
+        protocol="ali_multimodal",
         endpoint_mode="base_url",
         endpoint="https://api.example.com/v1",
         model_id="gpt-image-2",
@@ -327,12 +327,12 @@ def test_render_pipeline_stores_renderer_image_bytes_when_available(
 
         def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
             return AiRenderResult(
-                image_url=f"openai://images/{request.scene_id}",
+                image_url=f"wanxiang://images/{request.scene_id}",
                 image_bytes=b"real-image-bytes",
                 mime_type="image/png",
                 width=1024,
                 height=1024,
-                provider_request_id=f"openai-{request.scene_id}",
+                provider_request_id=f"req-{request.scene_id}",
             )
 
     class RecordingStorage:
@@ -424,74 +424,6 @@ class _FixedRenderer:
         )
 
 
-def test_render_pipeline_two_stage_delivers_refined_keeps_base(
-    db_session: Session, user: db_models.User
-) -> None:
-    job_id = create_render_job(db_session, user)
-    refiner = _FixedRenderer("B")
-    pipeline = RenderPipeline(
-        db_session=db_session, renderer=_FixedRenderer("A"), storage=_MemStorage(),
-        refiner=refiner, refiner_snapshot={"protocol": "ali_multimodal", "model": "wan2.7"},
-    )
-    pipeline.run(job_id)
-
-    # 精修跳收到 A 底图 bytes + 家具精修 prompt
-    assert refiner.seen and refiner.seen[0].control_image_bytes == b"A-image"
-    assert "家具" in refiner.seen[0].prompt
-    # 交付 B(selected),A 留 candidate;各 2 场景
-    assets = db_session.scalars(select(db_models.RenderAsset)).all()
-    assert len([a for a in assets if a.status == "selected"]) == 2
-    assert len([a for a in assets if a.status == "candidate"]) == 2
-    assert all(
-        a.image_url.endswith("-image") is False for a in assets
-    )  # url 是路径不是内容
-    # 两跳 attempt:generation(A) + refine(B,记 refiner 快照)
-    attempts = db_session.scalars(select(db_models.RenderAttempt)).all()
-    refine = [a for a in attempts if a.attempt_type == "refine"]
-    assert len([a for a in attempts if a.attempt_type == "generation"]) == 2
-    assert len(refine) == 2
-    assert all(a.status == "SUCCEEDED" for a in attempts)
-    assert all(a.model_name == "wan2.7" for a in refine)
-    # scene 交付 B:selected 资产指向 refine attempt 的 asset
-    scenes = db_session.scalars(select(db_models.RenderScene)).all()
-    selected_ids = {s.selected_asset_id for s in scenes}
-    assert selected_ids == {a.asset_id for a in refine}
-
-
-def test_render_pipeline_refine_failure_degrades_to_base(
-    db_session: Session, user: db_models.User
-) -> None:
-    from app.integrations.ai_render.base import AiRenderError
-
-    job_id = create_render_job(db_session, user)
-
-    class FailingRefiner:
-
-        protocol = "ali_multimodal"
-        def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
-            raise AiRenderError("refiner down")
-
-    pipeline = RenderPipeline(
-        db_session=db_session, renderer=_FixedRenderer("A"), storage=_MemStorage(),
-        refiner=FailingRefiner(), refiner_snapshot={"model": "wan2.7"},
-    )
-    pipeline.run(job_id)
-
-    # 降级:场景仍 SUCCEEDED,交付 A(无 candidate)
-    job = db_session.get(db_models.RenderJob, job_id)
-    assert job.status == "SUCCEEDED"
-    assets = db_session.scalars(select(db_models.RenderAsset)).all()
-    assert len([a for a in assets if a.status == "selected"]) == 2
-    assert [a for a in assets if a.status == "candidate"] == []
-    # refine attempt 记 FAILED;generation SUCCEEDED
-    attempts = db_session.scalars(select(db_models.RenderAttempt)).all()
-    refine = [a for a in attempts if a.attempt_type == "refine"]
-    assert len(refine) == 2 and all(a.status == "FAILED" for a in refine)
-    assert all(
-        a.status == "SUCCEEDED" for a in attempts if a.attempt_type == "generation"
-    )
-
-
 def test_render_pipeline_commits_rendering_progress_for_polling(
     tmp_path,
 ) -> None:
@@ -533,12 +465,12 @@ def test_render_pipeline_commits_rendering_progress_for_polling(
                 observer_session.close()
 
             return AiRenderResult(
-                image_url=f"openai://images/{request.scene_id}",
+                image_url=f"wanxiang://images/{request.scene_id}",
                 image_bytes=b"real-image-bytes",
                 mime_type="image/jpeg",
                 width=1024,
                 height=768,
-                provider_request_id=f"openai-{request.scene_id}",
+                provider_request_id=f"req-{request.scene_id}",
             )
 
     pipeline_session = session_factory()
@@ -591,6 +523,7 @@ def test_render_pipeline_generates_wireframe_and_passes_control_image(
     captured_requests: list[AiRenderRequest] = []
 
     class CapturingRenderer:
+        protocol = "ali_multimodal"
 
         protocol = "ali_multimodal"
         def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
@@ -624,7 +557,7 @@ def test_render_pipeline_generates_wireframe_and_passes_control_image(
 
         def signed_url(self, path: str, expires_seconds: int) -> str:
             # #2:多图协议(ali_multimodal)经 control_maps 发图 → 签名必须可用,
-            # 否则场景以 input_control_map_failed 失败;单图降级协议走 bytes 不受影响
+            # 否则场景以 input_control_map_failed 失败
             return f"https://assets.test/{path}?expires={expires_seconds}"
 
     pipeline = RenderPipeline(
@@ -632,7 +565,7 @@ def test_render_pipeline_generates_wireframe_and_passes_control_image(
     )
     pipeline.run(job_id)
 
-    # A8:whitebox+semantic 双图全量留档上传(每场景 2 张);发包按协议降级另测
+    # A8:whitebox+semantic 双图全量留档上传(每场景 2 张);多图经 control_maps 发包
     control_paths = [p for p, _, _ in stored_objects if "/control-maps/" in p]
     assert len(control_paths) == 4
     assert all(p.endswith(".png") for p in control_paths)
@@ -640,8 +573,8 @@ def test_render_pipeline_generates_wireframe_and_passes_control_image(
     assert any(p.endswith("-semantic.png") for p in control_paths)
     assert len(captured_requests) == 2
     for request in captured_requests:
-        assert request.control_image_bytes is not None
-        assert request.control_image_bytes[:8] == b"\x89PNG\r\n\x1a\n"
+        # 阶段 D:control_image_bytes 已删除,多图经 control_maps 投递(URL)
+        assert request.control_maps
         assert "参考图" in request.prompt
         assert "现代简约" in request.prompt
 
@@ -710,7 +643,7 @@ def test_render_pipeline_marks_scene_failed_when_quality_rejects_invalid_dimensi
         protocol = "ali_multimodal"
         def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
             return AiRenderResult(
-                image_url=f"openai://images/{request.scene_id}",
+                image_url=f"wanxiang://images/{request.scene_id}",
                 width=64,
                 height=64,
                 provider_request_id=f"tiny-{request.scene_id}",
@@ -1461,6 +1394,7 @@ def test_render_pipeline_conditions_each_scene_on_its_own_room(
     captured: list[AiRenderRequest] = []
 
     class CapturingRenderer:
+        protocol = "ali_multimodal"
         def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
             captured.append(request)
             return AiRenderResult(
@@ -1501,6 +1435,7 @@ def _preflight_pass(renderer_class):
 
 
 class _CountingRenderer:
+    protocol = "ali_multimodal"
 
 
     protocol = "ali_multimodal"
@@ -1656,6 +1591,7 @@ def test_pipeline_semantic_injects_palette_legend_into_prompt(db_session: Sessio
     captured: list[AiRenderRequest] = []
 
     class CapturingRenderer:
+        protocol = "ali_multimodal"
         def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
             captured.append(request)
             return AiRenderResult(
@@ -1695,6 +1631,7 @@ def test_pipeline_prompt_only_describes_visible_openings(db_session: Session) ->
     captured: list[AiRenderRequest] = []
 
     class CapturingRenderer:
+        protocol = "ali_multimodal"
         def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
             captured.append(request)
             return AiRenderResult(
@@ -1717,6 +1654,7 @@ def test_pipeline_render_mode_edit_reaches_prompt(db_session: Session) -> None:
     captured: list[AiRenderRequest] = []
 
     class CapturingRenderer:
+        protocol = "ali_multimodal"
         def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
             captured.append(request)
             return AiRenderResult(
@@ -1748,7 +1686,7 @@ def test_pipeline_records_renderer_seed_in_attempt(db_session: Session) -> None:
 
     pipeline = RenderPipeline(
         db_session=db_session, renderer=SeedRenderer(),
-        model_snapshot={"protocol": "p", "model": "m"},
+        model_snapshot={"protocol": "ali_multimodal", "model": "m"},
     )
     pipeline._prepare_spatial_model = lambda job: model  # type: ignore[method-assign]
     pipeline.run(job_id)
@@ -2104,11 +2042,9 @@ def test_user_override_flows_end_to_end_into_control_map(
 
     model, _ = _square_room_model()  # room id "A",匹配覆盖 slot + scene
     captured = _capture_solid(monkeypatch)
-    refiner = _FixedRenderer("B")
     pipeline = RenderPipeline(
         db_session=db_session, renderer=_FixedRenderer("A"), storage=_MemStorage(),
         control_map_style="solid", furniture_control_style="wireframe",
-        refiner=refiner, refiner_snapshot={"protocol": "ali_multimodal", "model": "wan2.7"},
     )
     pipeline._prepare_spatial_model = lambda job: model  # type: ignore[method-assign]
     pipeline.run("job-e2e")
@@ -2118,9 +2054,7 @@ def test_user_override_flows_end_to_end_into_control_map(
     assert layout is not None
     sofa = next(item for item in layout.items if item.slot_id == "A:primary:0")
     assert (sofa.x_mm, sofa.y_mm) == (2000.0, 2000.0)
-    # ② 双模型走通:B 精修收到 A 底图 bytes
-    assert refiner.seen and refiner.seen[0].control_image_bytes == b"A-image"
-    # ③ 场景 + 整 job 成功交付
+    # ② 场景 + 整 job 成功交付
     assert db_session.get(db_models.RenderScene, "scene-e2e").status == (
         RenderSceneStatus.SUCCEEDED.value
     )

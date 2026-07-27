@@ -51,8 +51,8 @@ def create_payload(
 ) -> AiModelCreate:
     return AiModelCreate(
         name=name,
-        provider_preset="openai",
-        protocol="openai_images",
+        provider_preset="wanxiang",
+        protocol="ali_multimodal",
         endpoint_mode="base_url",
         endpoint=endpoint,
         model_id=model_id,
@@ -69,13 +69,13 @@ def add_entity(
     name: str,
     is_default: bool = False,
     verification_status: str = "unverified",
-    protocol: str = "openai_images",
+    protocol: str = "ali_multimodal",
 ) -> AiModelConfig:
     entity = AiModelConfig(
         id=model_id,
         tenant_id=tenant_id,
         name=name,
-        provider_preset="openai",
+        provider_preset="wanxiang",
         protocol=protocol,
         endpoint_mode="base_url",
         endpoint="https://api.example.com/v1",
@@ -104,10 +104,10 @@ def test_get_edit_capable_returns_default_when_it_supports_edit(
 def test_get_edit_capable_falls_back_when_default_cannot_edit(
     db_session: Session,
 ) -> None:
-    # 默认是只做 controlnet 的 liblib_ultra(L4 主渲染)→ 彩色预览回退到支持 edit 的百炼
+    # 默认协议不支持 edit(本测试用桩协议)→ 彩色预览回退到支持 edit 的百炼
     add_entity(
-        db_session, model_id="lib", tenant_id="t", name="LiblibAI",
-        is_default=True, protocol="liblib_ultra",
+        db_session, model_id="noedit", tenant_id="t", name="NoEdit",
+        is_default=True, protocol="no_edit_protocol",
     )
     add_entity(
         db_session, model_id="ali", tenant_id="t", name="百炼",
@@ -659,7 +659,7 @@ def test_create_rejects_edit_when_protocol_lacks_support(
 
 
 def test_create_accepts_edit_when_protocol_supports_it(db_session: Session) -> None:
-    # openai_images 能力矩阵支持 edit —— 合法配置通过
+    # ali_multimodal 能力矩阵支持 edit —— 合法配置通过
     payload = create_payload().model_copy(update={"parameters": {"render_mode": "edit"}})
     result = AiModelService(db_session).create_model(tenant_id="tenant-1", data=payload)
     assert result.parameters["render_mode"] == "edit"

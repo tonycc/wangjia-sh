@@ -78,7 +78,6 @@ def test_default_off_policy_is_frozen_without_execute_preflight() -> None:
         primary_model=_model("openai_images"),
         repair_model=None,
         backup_model=None,
-        refiner_model=None,
         quality_vlm=quality_vlm,
     )
     assert snapshot["mode"] == "off"
@@ -93,7 +92,6 @@ def test_execute_preflight_requires_matching_quality_evidence() -> None:
         primary_model=_model(),
         repair_model=_model(),
         backup_model=None,
-        refiner_model=None,
         quality_vlm=quality_vlm,
     )
     assert snapshot["mode"] == "execute"
@@ -108,13 +106,12 @@ def test_execute_preflight_requires_matching_quality_evidence() -> None:
             primary_model=_model(),
             repair_model=_model(),
             backup_model=None,
-            refiner_model=None,
-            quality_vlm=quality_vlm,
+                quality_vlm=quality_vlm,
         )
     assert error.value.error_code == error_codes.SYSTEM_RECOVERY_POLICY_INVALID
 
 
-def test_execute_preflight_rejects_mask_seed_and_refiner() -> None:
+def test_execute_preflight_rejects_mask_seed() -> None:
     quality_vlm = _quality_vlm()
     settings = _execute_settings(quality_vlm=quality_vlm)
     repair = _model()
@@ -125,18 +122,6 @@ def test_execute_preflight_rejects_mask_seed_and_refiner() -> None:
             primary_model=_model(),
             repair_model=repair,
             backup_model=None,
-            refiner_model=None,
             quality_vlm=quality_vlm,
         )
     assert mask_seed_error.value.error_code == error_codes.CAPABILITY_RECOVERY_ACTION_UNSUPPORTED
-
-    with pytest.raises(RecoveryConfigError) as refiner_error:
-        build_recovery_policy_snapshot(
-            settings,
-            primary_model=_model(),
-            repair_model=_model(),
-            backup_model=None,
-            refiner_model=_model(),
-            quality_vlm=quality_vlm,
-        )
-    assert refiner_error.value.error_code == error_codes.SYSTEM_RECOVERY_POLICY_INVALID

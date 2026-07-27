@@ -425,9 +425,6 @@ class TestFrozenSnapshotAssembly:
         size_contract = job.renderer_config_snapshot_json["size_contract"]
         assert captured["control_image_size"] == tuple(size_contract["provider_input"])
         assert size_contract["provider_input"] == [1280, 640]
-        # 未配精修 → None(冻结语义),而非回退运行时
-        assert captured["refiner"] is None
-        assert not captured["refiner_snapshot"]  # None 或 {} 经 pipeline 均归一为 {}
 
     def test_default_model_switch_keeps_frozen_model_for_inflight_job(
         self,
@@ -506,46 +503,6 @@ class TestFrozenSnapshotAssembly:
         assert (quality_checker.min_width, quality_checker.min_height) == (512, 384)
         assert quality_checker.require_public_url is False
 
-    def test_refiner_snapshot_resolves_entity_for_secret(
-        self,
-        db_session: Session,
-        worker_harness: dict,
-    ) -> None:
-        write_rendering_overrides(
-            db_session, {"render_refiner_model_name": "refiner-pro"}
-        )
-        seed_model(
-            db_session,
-            entity_id="model-main",
-            name="Main Model",
-            remote_model_id="gpt-image-main",
-            is_default=True,
-        )
-        seed_model(
-            db_session,
-            entity_id="model-refiner",
-            name="refiner-pro",
-            remote_model_id="refiner-image-1",
-            parameters={"image_size": "1024*1024", "unit_price": "0.02"},
-        )
-        job_id = create_render_job(db_session)
-        job = db_session.get(db_models.RenderJob, job_id)
-        assert job is not None
-        # 冻结的 refiner 快照钉住创建时刻解析出的实体
-        refiner = job.renderer_config_snapshot_json["refiner"]
-        assert refiner is not None and refiner["config_id"] == "model-refiner"
-
-        worker_tasks._run_render_job_pipeline(job_id, Settings())
-
-        captured = worker_harness["pipeline_kwargs"]
-        assert worker_harness["built_renderer_entity_ids"] == [
-            "model-main",
-            "model-refiner",
-        ]
-        assert captured["refiner"].delegate is worker_harness["renderer"]  # guard 包裹
-        assert captured["refiner_snapshot"]["model"] == "refiner-image-1"
-
-
 class TestRuntimeFallbackWithoutSnapshot:
     """job 无冻结快照(旧数据):装配与现状运行时逻辑逐点一致。"""
 
@@ -585,8 +542,6 @@ class TestRuntimeFallbackWithoutSnapshot:
         model_snapshot = captured["model_snapshot"]
         assert model_snapshot["model"] == "gpt-image-runtime"
         assert "config_id" not in model_snapshot
-        assert captured["refiner"] is None
-        assert not captured["refiner_snapshot"]  # 现状语义:None(pipeline 归一为 {})
         # 质检来自运行时 settings 构造器
         assert captured["quality_checker"].blank_min_variance == 16.0
 
@@ -955,17 +910,6 @@ class TestFrozenEdgeCases:
         assert job.status == RenderJobStatus.FAILED.value
         assert job.failure_summary is not None
 
-    def test_frozen_refiner_model_deleted_degrades_to_none(
-        self, db_session: Session
-    ) -> None:
-        # 精修是增强:模型被删/构建失败降级为单模型,不中断主渲染
-        assert (
-            worker_tasks.build_refiner_from_frozen_snapshot(
-                db_session, TENANT, {"config_id": "model-gone"}
-            )
-            is None
-        )
-
     def test_quality_checker_from_snapshot_defaults_for_sparse_quality(
         self,
     ) -> None:
@@ -1000,11 +944,11 @@ class TestParamsSecretFiltering:
             id="model-secret-params",
             tenant_id=TENANT,
             name="Secret Params Model",
-            provider_preset="openai",
-            protocol="openai_images",
+            provider_preset="wanxiang",
+            protocol="ali_multimodal",
             endpoint_mode="base_url",
             endpoint="https://api.example.com/v1",
-            model_id="gpt-image-2",
+            model_id="wan2.7-image-pro",
             api_key_ciphertext=secret_crypto.encrypt("stored-key"),
             parameters_json={
                 "quality": "low",
@@ -1021,32 +965,6 @@ class TestParamsSecretFiltering:
 
         assert snapshot["params"] == {"quality": "low", "nested": {"ok": True}}
         assert snapshot["config_id"] == "model-secret-params"
-
-    def test_secret_like_params_keys_filtered_from_refiner_snapshot(self) -> None:
-        from app.domains.rendering.config_freeze import model_snapshot_from_entity
-
-        entity = AiModelConfig(
-            id="model-refiner-secret",
-            tenant_id=TENANT,
-            name="refiner-pro",
-            provider_preset="openai",
-            protocol="openai_images",
-            endpoint_mode="base_url",
-            endpoint="https://api.example.com/v1",
-            model_id="refiner-image-1",
-            api_key_ciphertext=secret_crypto.encrypt("stored-key"),
-            parameters_json={
-                "unit_price": "0.02",
-                "proxy_api_key": "sk-refiner-leak",
-            },
-            is_default=False,
-            verification_status="passed",
-        )
-
-        snapshot = model_snapshot_from_entity(entity)
-
-        assert snapshot["params"] == {"unit_price": "0.02"}
-        assert snapshot["unit_price"] == "0.02"  # 过滤后仍取到合法字段
 
     def test_frozen_job_renderer_built_with_filtered_params(
         self,

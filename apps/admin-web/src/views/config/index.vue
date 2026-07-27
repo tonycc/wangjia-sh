@@ -67,11 +67,6 @@
               <div class="status-note">L4 硬约束路线用 solid。注意：下方“家具进控制图”仅在此项为 solid 时才生效。</div>
             </el-form-item>
             <el-form-item>
-              <template #label>精修模型 <SrcTag :fields="renderingConfig?.customized_fields" name="render_refiner_model_name" /></template>
-              <el-input v-model.trim="renderingForm.render_refiner_model_name" placeholder="填精修模型的配置名称启用双模型串联；留空=单模型" clearable />
-              <div class="status-note">双模型串联(OPT4-5)：主模型出结构准底图 → 该模型 img2img 精修补家具美学。填一个已配置模型的名称(如 wan2.7)。</div>
-            </el-form-item>
-            <el-form-item>
               <template #label>家具进控制图 <SrcTag :fields="renderingConfig?.customized_fields" name="render_furniture_control_style" /></template>
               <el-select v-model="renderingForm.render_furniture_control_style" style="width: 240px">
                 <el-option label="none（关闭）" value="none" />
@@ -271,7 +266,6 @@ const renderingForm = reactive({
   render_job_expire_after_minutes: 30,
   render_job_expiry_check_interval_seconds: 300, render_job_queue_backend: "celery" as string,
   render_control_map_style: "lineart" as string,
-  render_refiner_model_name: "",
   render_furniture_control_style: "none" as string,
 });
 
@@ -283,7 +277,6 @@ async function loadRendering() {
     renderingForm.render_job_expiry_check_interval_seconds = c.render_job_expiry_check_interval_seconds;
     renderingForm.render_job_queue_backend = c.render_job_queue_backend;
     renderingForm.render_control_map_style = c.render_control_map_style;
-    renderingForm.render_refiner_model_name = c.render_refiner_model_name;
     renderingForm.render_furniture_control_style = c.render_furniture_control_style;
   } catch {}
   renderingLoading.value = false;
@@ -291,7 +284,7 @@ async function loadRendering() {
 async function saveRendering() {
   try { await ElMessageBox.confirm("保存渲染策略配置将影响任务调度和过期判断。", "二次确认", { confirmButtonText: "确认保存", cancelButtonText: "取消", type: "warning" }); } catch { return; }
   renderingSaving.value = true;
-  try { await updateAdminRenderingConfig({ render_job_expire_after_minutes: renderingForm.render_job_expire_after_minutes, render_job_expiry_check_interval_seconds: renderingForm.render_job_expiry_check_interval_seconds, render_control_map_style: renderingForm.render_control_map_style, render_refiner_model_name: renderingForm.render_refiner_model_name.trim(), render_furniture_control_style: renderingForm.render_furniture_control_style }); ElMessage.success("已保存"); await loadRendering(); } catch (e) { ElMessage.error(getErrorMessage(e)); }
+  try { await updateAdminRenderingConfig({ render_job_expire_after_minutes: renderingForm.render_job_expire_after_minutes, render_job_expiry_check_interval_seconds: renderingForm.render_job_expiry_check_interval_seconds, render_control_map_style: renderingForm.render_control_map_style, render_furniture_control_style: renderingForm.render_furniture_control_style }); ElMessage.success("已保存"); await loadRendering(); } catch (e) { ElMessage.error(getErrorMessage(e)); }
   renderingSaving.value = false;
 }
 

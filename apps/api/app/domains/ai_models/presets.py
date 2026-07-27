@@ -20,33 +20,6 @@ _PRESETS = (
         parameters={"image_size": "1024*1024", "timeout_seconds": 300},
     ),
     AiModelPreset(
-        code="openai",
-        name="OpenAI",
-        protocol="openai_images",
-        endpoint="https://api.openai.com/v1",
-        endpoint_mode="base_url",
-        default_model_id="gpt-image-2",
-        parameters={
-            "image_size": "1024x1024",
-            "quality": "low",
-            "output_format": "jpeg",
-            "timeout_seconds": 120,
-        },
-    ),
-    AiModelPreset(
-        code="liblib",
-        name="LiblibAI 星流(L4 硬约束)",
-        protocol="liblib_ultra",
-        endpoint="https://openapi.liblibai.cloud",
-        endpoint_mode="base_url",
-        default_model_id="star-3-ultra",
-        parameters={
-            "image_size": "1280x1280",
-            "control_type": "line",
-            "timeout_seconds": 300,
-        },
-    ),
-    AiModelPreset(
         code="custom",
         name="自定义配置",
         protocol=None,

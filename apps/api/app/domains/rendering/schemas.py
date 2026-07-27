@@ -61,7 +61,7 @@ class RenderAsset(BaseModel):
     height: int
     provider_request_id: str | None = None
     status: str = "selected"
-    variant: str = "ai_enhanced"
+    variant: str = "ai_primary"
     content_hash: str | None = None
     provenance: dict | None = None
 

@@ -1503,8 +1503,6 @@ export interface components {
             render_job_expiry_check_interval_seconds: number;
             /** Render Control Map Style */
             render_control_map_style: string;
-            /** Render Refiner Model Name */
-            render_refiner_model_name: string;
             /** Render Quality Model Name */
             render_quality_model_name: string;
             /**
@@ -1563,12 +1561,12 @@ export interface components {
              * Provider Preset
              * @enum {string}
              */
-            provider_preset: "wanxiang" | "bailian_token_plan" | "openai" | "custom" | "liblib";
+            provider_preset: "wanxiang" | "bailian_token_plan" | "custom";
             /**
              * Protocol
-             * @enum {string}
+             * @constant
              */
-            protocol: "ali_multimodal" | "openai_images" | "liblib_ultra";
+            protocol: "ali_multimodal";
             /**
              * Endpoint Mode
              * @enum {string}
@@ -1592,7 +1590,7 @@ export interface components {
             /** Name */
             name: string;
             /** Protocol */
-            protocol: ("ali_multimodal" | "openai_images" | "liblib_ultra") | null;
+            protocol: "ali_multimodal" | null;
             /** Endpoint */
             endpoint: string | null;
             /**
@@ -1617,9 +1615,9 @@ export interface components {
             provider_preset: string;
             /**
              * Protocol
-             * @enum {string}
+             * @constant
              */
-            protocol: "ali_multimodal" | "openai_images" | "liblib_ultra";
+            protocol: "ali_multimodal";
             /**
              * Endpoint Mode
              * @enum {string}
@@ -1668,7 +1666,7 @@ export interface components {
             /** Provider Preset */
             provider_preset?: string | null;
             /** Protocol */
-            protocol?: ("ali_multimodal" | "openai_images" | "liblib_ultra") | null;
+            protocol?: "ali_multimodal" | null;
             /** Endpoint Mode */
             endpoint_mode?: ("base_url" | "full_url") | null;
             /** Endpoint */
@@ -2803,7 +2801,7 @@ export interface components {
             status: string;
             /**
              * Variant
-             * @default ai_enhanced
+             * @default ai_primary
              */
             variant: string;
             /** Content Hash */
@@ -3320,8 +3318,6 @@ export interface components {
             render_job_expiry_check_interval_seconds?: number | null;
             /** Render Control Map Style */
             render_control_map_style?: ("lineart" | "semantic" | "solid") | null;
-            /** Render Refiner Model Name */
-            render_refiner_model_name?: string | null;
             /** Render Quality Model Name */
             render_quality_model_name?: string | null;
             /** Render Recovery Mode */

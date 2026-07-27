@@ -386,10 +386,6 @@ def get_rendering_config(
             stored.get("render_control_map_style", settings.render_control_map_style)
             if stored else settings.render_control_map_style
         ),
-        render_refiner_model_name=(
-            stored.get("render_refiner_model_name", settings.render_refiner_model_name)
-            if stored else settings.render_refiner_model_name
-        ),
         render_quality_model_name=(
             stored.get("render_quality_model_name", settings.render_quality_model_name)
             if stored else settings.render_quality_model_name
@@ -493,8 +489,6 @@ def update_rendering_config(
         )
     if body.render_control_map_style is not None:
         patch["render_control_map_style"] = body.render_control_map_style
-    if body.render_refiner_model_name is not None:
-        patch["render_refiner_model_name"] = body.render_refiner_model_name
     if body.render_quality_model_name is not None:
         patch["render_quality_model_name"] = body.render_quality_model_name
     for field in (

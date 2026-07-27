@@ -41,10 +41,10 @@ describe("ai-model-form", () => {
     const payload = toCreatePayload({
       ...emptyAiModelForm(),
       name: "OpenAI Main",
-      provider_preset: "openai",
-      protocol: "openai_images",
+      provider_preset: "wanxiang",
+      protocol: "ali_multimodal",
       endpoint_mode: "base_url",
-      endpoint: "https://api.openai.com/v1",
+      endpoint: "https://dashscope.aliyuncs.com",
       model_id: "gpt-image-2",
       apiKeyInput: "secret-key",
       parameters: {

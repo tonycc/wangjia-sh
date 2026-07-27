@@ -51,7 +51,7 @@ export function emptyAiModelForm(): AiModelFormState {
     id: null,
     name: "",
     provider_preset: "custom",
-    protocol: "openai_images",
+    protocol: "ali_multimodal",
     endpoint_mode: "base_url",
     endpoint: "",
     model_id: "",

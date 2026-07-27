@@ -3,7 +3,7 @@
 填好 .env 真实密钥后运行:
     .venv/bin/python scripts/check_object_storage.py
 
-验证的正是控制图给 LiblibAI 的那条链路(signed_url 预签名 → 公网 https → 可下载)。
+验证的正是控制图那条链路(signed_url 预签名 → 公网 https → 可下载)。
 不打印任何密钥;任一步失败会给出定位提示。
 """
 
@@ -43,7 +43,7 @@ def main() -> int:
         return 1
     print("✓ 上传 OK")
 
-    # 2) 预签名(控制图给 LiblibAI 用的就是这个)
+    # 2) 预签名(控制图用的就是这个)
     signed = getattr(storage, "signed_url", None)
     if not callable(signed):
         print("❌ 该 storage 无 signed_url(非 s3 后端?)")
@@ -55,13 +55,13 @@ def main() -> int:
         print("❌ 预签名非 https —— endpoint 必须是 https://cos.<region>.myqcloud.com")
         return 1
 
-    # 3) 公网 https 校验(LiblibAI 适配器 _control_url 会做同样的校验)
+    # 3) 公网 https 校验(渲染适配器会做同样的校验)
     try:
         validate_public_https_url(url)
     except Exception as error:  # noqa: BLE001
         print(f"❌ 未过公网校验(域名解析到内网/保留地址?): {error}")
         return 1
-    print("✓ 过公网 https 校验(LiblibAI 可 fetch)")
+    print("✓ 过公网 https 校验(渲染适配器可 fetch)")
 
     # 4) 实际下载校验(桶策略/防盗链/签名不匹配会在这步暴露)
     try:

@@ -41,14 +41,14 @@ quality_technical_hash_mismatch issue),合并取实际值、Q1/Q2 算不出时�
   子集基准(全量 bundle_hash 含未发图,拿它当基准是设计内恒误报);
   相机与 preflight 实跑口径一致(camera_is_derived → None);
 - preflight 回放调同一个 ``run_preflight``,协议选择与 pipeline 同规则
-  (多图协议用真协议,单图降级用 ``_SINGLE_IMAGE_CHECK_PROTOCOL``);
+  (多图协议用真协议);
 - 快照缺失/损坏(无 SceneSpec 冻结、无 size_contract 冻结、bundle 重建失败)
   → None:回放项跳过,Q0 以 ``quality_input_provenance_missing`` 如实记录,
   绝不回退运行时重解(§4 原则 #10)。
 
 依赖说明:本模块复用 pipeline/control_bundle 包内私有构建件
 (``_layout_from_spec``/``_spec_camera_xy``/``_camera_hash``/
-``_SINGLE_IMAGE_CHECK_PROTOCOL``/``ASSET_EXTENSIONS_BY_MIME_TYPE``/
+``ASSET_EXTENSIONS_BY_MIME_TYPE``/
 ``renderer_config_snapshot_hash``/``_derive_bundle_hash``),
 以保证回放与实发逐字节同源——下划线是包内可见性约定(防外部模块依赖),
 quality worker 与 pipeline 同属 rendering 域的在线装配面,非跨域依赖;
@@ -70,7 +70,6 @@ missing-bytes(对象路径/字节缺失)= 不属失败,Q1 裁决语义。
 """
 
 import platform
-from dataclasses import replace
 from datetime import UTC, datetime
 from hashlib import sha256
 from time import perf_counter
@@ -96,7 +95,7 @@ from app.domains.rendering.config_freeze import (
     quality_vlm_response_invalid_retry_budget,
     resolve_frozen_quality_vlm_model,
 )
-from app.domains.rendering.control_bundle import _derive_bundle_hash, build_control_bundle
+from app.domains.rendering.control_bundle import build_control_bundle
 from app.domains.rendering.control_maps import (
     SpatialModelBuilder,
     select_target_room,
@@ -131,7 +130,6 @@ from app.domains.rendering.semantic_quality import SemanticQualityReportV1
 from app.domains.rendering.size_contract import SizeContract
 from app.domains.rendering.structure_validation import structure_snapshot_source
 from app.domains.scenes.service import SceneSpecSnapshotService
-from app.integrations.ai_render.capabilities import get_capabilities
 from app.integrations.quality_vlm.base import (
     Q3_PROMPT_TEMPLATE_VERSION,
     QualityVlmError,
@@ -1265,48 +1263,24 @@ def _materialize_replay_context(
         )
         return (None, None, spec_row, None)
 
-    # 实发口径(P2-8 冻结约定):协议不支持多图 → 截首图 + 实发子集派生
-    # bundle_hash(与 pipeline attempt.input_hash 同一推导规则:_derive_bundle_hash
-    # 带 scene_spec/camera/layout/output_size 上下文,按 role 排序规范形);
-    # bundle_hash 置空是 P2-8 的 bug 向量——会让 Q0 的对账基准与报告 input
-    # 分量退回全量包口径,合法单图资产恒误报 bundle mismatch。
-    # 相机按 preflight 实跑口径(推导相机 → None)。
+    # 实发口径(阶段 D:新链只走多图协议,bundle 完整发送,与 pipeline
+    # attempt.input_hash / control_maps_sent 同一实发口径);相机按 preflight
+    # 实跑口径(推导相机 → None)。
     model_snapshot = (job.renderer_config_snapshot_json or {}).get("model") or {}
     protocol = str(model_snapshot.get("protocol") or "")
-    capabilities = get_capabilities(protocol)
-    bundle_for_model = bundle
-    if capabilities is None or not capabilities.supports_multi_image:
-        sent_subset = bundle.control_maps[:1]
-        bundle_for_model = replace(
-            bundle,
-            control_maps=sent_subset,
-            bundle_hash=_derive_bundle_hash(
-                scene_spec_hash=bundle.scene_spec_hash,
-                camera_hash=bundle.camera_hash,
-                layout_hash=bundle.layout_hash,
-                output_size=bundle.output_size,
-                control_maps=sent_subset,
-            ),
-        )
     replay_context = Q0PreflightReplayContext(
         spatial_model=spatial_model,
         room_id=scene.structure_room_id,
         room_type=scene.room_type,
         camera_xy=camera_xy,
-        bundle=bundle_for_model,
+        bundle=bundle,
         size_contract=size_contract,
-        protocol=(
-            protocol
-            if capabilities is not None and capabilities.supports_multi_image
-            else pipeline_module._SINGLE_IMAGE_CHECK_PROTOCOL
-        ),
+        protocol=protocol,
         furniture_layout=layout,
     )
-    # expected_bundle = 实发口径的 bundle_for_model(实发子集 hash):Q0 的
-    # 报告 input 分量(control_bundle_hash)、(a') 对账基准、(c) 控制图对账
-    # 都以它为参照——与 pipeline attempt.input_hash / control_maps_sent
-    # 留痕同一实发子集口径(P2-8:全量包口径是设计内恒误报)。
-    return replay_context, bundle_for_model, spec_row, frozen_spec
+    # expected_bundle = 完整 bundle(与 pipeline attempt.input_hash / control_maps_sent
+    # 留痕同一实发口径)。
+    return replay_context, bundle, spec_row, frozen_spec
 
 
 def _size_contract_for(job: db_models.RenderJob) -> SizeContract | None:

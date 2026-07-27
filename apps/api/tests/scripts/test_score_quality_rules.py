@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from app.domains.rendering.quality_rules import q2_artifacts as q2_artifacts_module
 from scripts import eval_corpus, score_quality_rules
 from scripts.eval_lib import INSUFFICIENT_SAMPLE
 from scripts.score_quality_rules import (
@@ -34,13 +35,20 @@ NEGATIVES_DIR = API_ROOT / "eval" / "negatives"
 MANIFEST_PATH = API_ROOT / "eval" / "manifests" / "quality-v2.json"
 
 
+@pytest.fixture
+def wireframe_issue_enabled(monkeypatch: pytest.MonkeyPatch):
+    """显式开启线框 issue 产出（离线评测规则的完整行为；在线默认降级为 shadow）。"""
+    monkeypatch.setattr(q2_artifacts_module, "Q2_WIREFRAME_EMIT_ISSUE", True)
+    yield
+
+
 # ---------------------------------------------------------------------------
 # Mode A:真实负样本(生成器确定性已被 B1.7 钉住;hash 不符即报错)
 # ---------------------------------------------------------------------------
 
 
 class TestNegativesMode:
-    def test_all_expected_codes_detected(self) -> None:
+    def test_all_expected_codes_detected(self, wireframe_issue_enabled) -> None:
         records = build_negatives_records(NEGATIVES_DIR)
         negatives = [r for r in records if r["sample_kind"] == "programmatic_negative"]
         assert len(negatives) == 8
@@ -62,7 +70,7 @@ class TestNegativesMode:
                 f"{record['case_id']}: 干净样本误杀 {record['rule_codes']}"
             )
 
-    def test_summary_small_cells_emit_sentinel(self) -> None:
+    def test_summary_small_cells_emit_sentinel(self, wireframe_issue_enabled) -> None:
         records = build_negatives_records(NEGATIVES_DIR)
         summary = build_summary(
             records, mode="negatives", manifest=None, eval_set="q0-q2-baseline-v1",
@@ -98,7 +106,7 @@ class TestNegativesMode:
 
 
 class TestEvaluateEngines:
-    def test_wireframe_global_fires_only_q2_code(self) -> None:
+    def test_wireframe_global_fires_only_q2_code(self, wireframe_issue_enabled) -> None:
         payload = eval_corpus.NEGATIVE_BUILDERS["wireframe-global"][2]()
         codes = evaluate_engines(payload)
         assert "quality_wireframe_leak_global" in codes["q2_artifacts"]

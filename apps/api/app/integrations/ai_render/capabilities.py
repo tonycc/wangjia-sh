@@ -32,11 +32,6 @@ class ProtocolCapabilities:
 
 
 CAPABILITIES: dict[str, ProtocolCapabilities] = {
-    "openai_images": ProtocolCapabilities(
-        roles=frozenset({"lineart", "semantic"}),
-        supports_edit=True,
-        max_control_images=1,
-    ),
     # ali_multimodal 覆盖 wan2.7 / qwen-image 等多模态编辑模型。阶段 0 spike 实测
     # (wan2.7-image-pro, 2026-07-24):多图 messages 顺序输入 ✅、bbox_list 定点编辑 ✅
     # (结构 [图][框][坐标] 三层)、mask ❌、seed ❌(仅 wan2.5-i2i / qwen-image 支持)。
@@ -51,12 +46,6 @@ CAPABILITIES: dict[str, ProtocolCapabilities] = {
         supports_bbox_edit=True,
         supports_mask_edit=False,
         supports_seed=False,
-    ),
-    # L4 托管硬约束(OPT4-3):内置线稿控制(controlType=line),控制图为 solid 消隐图
-    # (门实心黑/窗描边)——即 whitebox 白模几何图(见 liblib_ultra.py 模块注释);
-    # ultra 简参无编辑模式,单控制图
-    "liblib_ultra": ProtocolCapabilities(
-        roles=frozenset({"whitebox"}), supports_edit=False, max_control_images=1
     ),
 }
 

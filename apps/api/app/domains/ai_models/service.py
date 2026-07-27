@@ -31,7 +31,6 @@ from app.integrations.ai_render.base import AiRenderError, AiRenderRequest
 from app.integrations.ai_render.capabilities import get_capabilities
 from app.integrations.ai_render.factory import (
     ALI_GENERATION_PATH,
-    OPENAI_GENERATION_PATH,
     RendererConfigError,
     build_ai_renderer_from_model,
 )
@@ -72,14 +71,14 @@ def _mask_secret(secret: str) -> str:
 
 def resolve_models_url(protocol: str, endpoint_mode: str, endpoint: str) -> str:
     base = endpoint.rstrip("/")
-    generation_path = (
-        ALI_GENERATION_PATH if protocol == "ali_multimodal" else OPENAI_GENERATION_PATH
-    )
+    if protocol != "ali_multimodal":
+        raise UnsafeOutboundUrlError(f"不支持的 AI 渲染协议: {protocol}")
+    generation_path = ALI_GENERATION_PATH
     if endpoint_mode == "full_url":
         if not base.endswith(generation_path):
             raise UnsafeOutboundUrlError("完整请求地址与所选协议不匹配")
         base = base.removesuffix(generation_path)
-    suffix = "/compatible-mode/v1/models" if protocol == "ali_multimodal" else "/models"
+    suffix = "/compatible-mode/v1/models"
     return _validate_endpoint_url(f"{base}{suffix}")
 
 
@@ -341,11 +340,10 @@ class AiModelService:
         return entity
 
     def get_edit_capable_entity(self, *, tenant_id: str) -> AiModelConfig:
-        """取一个支持 img2img(control_image_bytes)的模型——彩色布局图预览用。
+        """取一个支持编辑式调用的模型——彩色布局图预览用。
 
-        默认模型若支持 edit 就用它;否则(如 L4 把默认设成只做 controlnet 的 liblib_ultra)
-        回退到任一 edit-capable 模型,让"liblib 当默认(主渲染)"与"彩色预览(img2img)"
-        互不打架。都没有则抛 AiModelNotFoundError。
+        默认模型若支持 edit 就用它;否则回退到任一 edit-capable 模型。
+        都没有则抛 AiModelNotFoundError。
         """
         try:
             default = self.get_default_entity(tenant_id=tenant_id)
@@ -380,8 +378,6 @@ class AiModelService:
     def test_connection(self, *, tenant_id: str, model_id: str) -> AiModelTestResult:
         entity = self._get_entity(tenant_id=tenant_id, model_id=model_id)
         tested_at = _now()
-        if entity.protocol == "liblib_ultra":
-            return self._test_liblib_connection(entity, tested_at)
         try:
             api_key = self._decrypt_required_secret(entity)
             url = resolve_models_url(entity.protocol, entity.endpoint_mode, entity.endpoint)
@@ -451,70 +447,6 @@ class AiModelService:
             success=True,
             message=f"基础连接成功，已识别模型 {entity.model_id}",
             tested_at=tested_at,
-        )
-
-    def _test_liblib_connection(
-        self, entity: AiModelConfig, tested_at: datetime
-    ) -> AiModelTestResult:
-        """LiblibAI 无 /models 端点:用签名 status 探活。签名正确 → 非"签名验证失败";
-        假 uuid 返回业务错误码而非签名错,即证密钥有效。"""
-        from app.integrations.ai_render.liblib_ultra import (
-            STATUS_PATH,
-            sign_query,
-            split_credentials,
-        )
-
-        try:
-            api_key = self._decrypt_required_secret(entity)
-            access_key, secret_key = split_credentials(api_key)
-            base = _validate_endpoint_url(entity.endpoint.rstrip("/"))
-            query = sign_query(STATUS_PATH, secret_key)
-            url = _validate_endpoint_url(
-                f"{base}{STATUS_PATH}?AccessKey={access_key}"
-                f"&Signature={query['Signature']}&Timestamp={query['Timestamp']}"
-                f"&SignatureNonce={query['SignatureNonce']}"
-            )
-            with httpx.Client(follow_redirects=False) as client:
-                response = client.post(
-                    url, json={"generateUuid": "connection-probe"}, timeout=10.0
-                )
-        except AiModelSecretMissingError:
-            return self._record_test_result(
-                entity, success=False, message="未配置 API Key(AccessKey:SecretKey)",
-                tested_at=tested_at,
-            )
-        except (AiRenderError, UnsafeOutboundUrlError) as error:
-            return self._record_test_result(
-                entity, success=False, message=str(error), tested_at=tested_at
-            )
-        except httpx.HTTPError:
-            return self._record_test_result(
-                entity, success=False, message="无法连接上游模型服务", tested_at=tested_at
-            )
-
-        if response.status_code == 429:
-            return self._record_test_result(
-                entity, success=True, message="连接成功(触发限流,密钥有效)", tested_at=tested_at
-            )
-        if not response.is_success:
-            return self._record_test_result(
-                entity, success=False, message=f"连接异常(HTTP {response.status_code})",
-                tested_at=tested_at,
-            )
-        try:
-            payload = response.json()
-        except ValueError:
-            return self._record_test_result(
-                entity, success=False, message="探活响应无法解析", tested_at=tested_at
-            )
-        code = payload.get("code")
-        message = payload.get("msg") or ""
-        if code == 401 or "签名" in message:
-            return self._record_test_result(
-                entity, success=False, message="密钥或签名被拒绝", tested_at=tested_at
-            )
-        return self._record_test_result(
-            entity, success=True, message="基础连接成功，凭据签名有效", tested_at=tested_at
         )
 
     def test_generation(self, *, tenant_id: str, model_id: str) -> AiModelTestResult:

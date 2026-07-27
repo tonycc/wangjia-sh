@@ -188,7 +188,6 @@ def _renderer_config_snapshot() -> dict[str, object]:
             "params": {"image_size": "1024x1024"},
             "unit_price": None,
         },
-        "refiner": None,
         "quality": _quality_snapshot(),
         "size_contract": _size_contract().to_dict(),
     }

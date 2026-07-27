@@ -77,8 +77,8 @@ describe("admin AI model client", () => {
     await listAdminAiModels();
     await createAdminAiModel({
       name: "Test Model",
-      provider_preset: "openai",
-      protocol: "openai_images",
+      provider_preset: "wanxiang",
+      protocol: "ali_multimodal",
       endpoint_mode: "base_url",
       endpoint: "https://api.example.com/v1",
       model_id: "gpt-image-2",

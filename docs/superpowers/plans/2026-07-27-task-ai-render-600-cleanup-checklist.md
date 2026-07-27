@@ -1,0 +1,172 @@
+# AI-RENDER-600 阶段 D 清理清单
+
+状态: 待执行（2026-07-27 初始盘点）
+
+任务编号：AI-RENDER-600
+
+实施计划：[AI-RENDER-600 阶段 D：AI 唯一在线链切换实施计划](2026-07-27-task-ai-render-600-ai-only-online-cutover-implementation-plan.md)
+
+上位规格：[AI 唯一生产渲染链优化设计 §23](../specs/2026-07-24-ai-only-production-rendering-design.md#23-旧实现退出与代码清理)
+
+## 1. 使用规则
+
+- [ ] D0 准入门槛通过前，本清单只允许盘点和补充证据，不执行删除或数据清理。
+- [ ] 每项实施前核对当前调用图和工作区改动，禁止覆盖他人未确认修改。
+- [ ] `删除` 表示移除可执行实现；历史文档、归档 migration、报告和 Git 历史不因关键词命中而删除。
+- [ ] `改写` 表示保留通用能力，但移除旧协议分支或兼容语义。
+- [ ] 数据删除必须先生成 dry-run 统计，再记录执行结果、失败项和恢复方式。
+- [ ] 每完成一项立即勾选并记录验证，不得一次性提前勾选。
+
+## 2. 删除前证据
+
+- [ ] B2 正式准入记录：结论 `GO`，包含双人工标注、校准集、holdout 与置信度结果。
+- [ ] 阶段 C 正式准入记录：结论 `GO`，包含真实 execute 固定集与人工盲评。
+- [ ] 主模型、备用主模型、repair 模型、quality VLM 的配置和价格快照。
+- [ ] 保护区漂移 hard gate 启用证据。
+- [ ] 删除前 Git commit、migration head、OpenAPI hash 和运行配置 hash。
+- [ ] 数据库旧记录计数、对象存储待清理对象数与预计字节数。
+- [ ] 非渲染业务数据保留范围和环境恢复方式。
+
+## 3. Liblib 清理
+
+### 3.1 后端实现
+
+- [ ] 删除 `apps/api/app/integrations/ai_render/liblib_ultra.py`。
+- [ ] 改写 `apps/api/app/integrations/ai_render/factory.py`，删除 import、`SUPPORTED_PROTOCOLS` 成员、URL 和 adapter 分支。
+- [ ] 改写 `apps/api/app/integrations/ai_render/capabilities.py`，删除 `liblib_ultra` 能力声明。
+- [ ] 改写 `apps/api/app/domains/ai_models/schemas.py`，从 `AiProtocol` 删除 `liblib_ultra`。
+- [ ] 改写 `apps/api/app/domains/ai_models/presets.py`，删除 Liblib 预设。
+- [ ] 改写 `apps/api/app/domains/ai_models/service.py`，删除 Liblib 探活、凭证和默认模型特例。
+- [ ] 改写 `apps/api/app/domains/rendering/pipeline.py`，删除 `_SINGLE_IMAGE_CHECK_PROTOCOL` 和 Liblib 分支。
+
+### 3.2 管理端与脚本
+
+- [ ] 改写 `apps/admin-web/src/views/config/AiModelDialog.vue`，删除 Liblib 选项、AK/SK 拼接和专属参数。
+- [ ] 改写 `apps/admin-web/src/views/config/AiModelDialog.test.ts`，删除 Liblib 用例并增加已删除协议不可选断言。
+- [ ] 删除 `apps/api/scripts/gen_furniture_photos.py` 的 Liblib 直接调用；若该业务工具仍需保留，先用保留协议重写并新增测试。
+- [ ] 改写 `apps/api/scripts/check_object_storage.py`，删除 Liblib 专属配置或分支。
+- [ ] 删除 `.env.example`、部署配置和运行手册中的 Liblib 凭证项。
+
+### 3.3 测试
+
+- [ ] 删除 `apps/api/tests/integrations/test_liblib_ultra.py`。
+- [ ] 改写 `apps/api/tests/integrations/test_ai_render_factory.py` 和 `test_ai_render_capabilities.py`。
+- [ ] 改写 AI model route、preset、service 测试中的 Liblib 用例。
+- [ ] 改写 pipeline、preflight、Q0 和 worker 测试中的单图 Liblib fixture。
+- [ ] 将仍有价值的通用供应商错误、超时、幂等和签名安全测试迁移到保留适配器；不保留 Liblib 实现只为通过测试。
+
+## 4. 旧 Refiner 清理
+
+### 4.1 配置与 API
+
+- [ ] 删除 `apps/api/app/core/config.py` 的 `render_refiner_model_name`。
+- [ ] 删除 `apps/api/app/core/runtime_config.py` 的对应 managed field。
+- [ ] 删除 `apps/api/app/domains/admin/schemas.py` 和 `router.py` 的请求、响应与 patch 字段。
+- [ ] 改写 `apps/api/app/domains/rendering/config_freeze.py`，删除 refiner snapshot 和 execute 互斥兼容检查。
+- [ ] 改写 `apps/api/app/workers/tasks.py`，删除 refiner 模型解析和 pipeline 注入。
+
+### 4.2 Pipeline 与 Prompt
+
+- [ ] 删除 `apps/api/app/domains/rendering/pipeline.py` 的 `_maybe_refine()` 及其调用。
+- [ ] 删除全图 `attempt_type=refine` 的 write-ahead、成功、失败和恢复路径。
+- [ ] 删除 `apps/api/app/domains/rendering/prompt.py` 的 `build_refine_wireframe_cleanup()`。
+- [ ] 删除线框泄漏后二次全图重绘逻辑；Q2 线框检测与阶段 C issue-to-action 决策继续保留。
+- [ ] 保证全局错误只允许阶段 C 的一次主模型重生成，局部错误只允许类型化 bbox repair。
+
+### 4.3 管理端与测试
+
+- [ ] 删除 `apps/admin-web/src/views/config/index.vue` 的“精修模型”字段和请求拼装。
+- [ ] 由 OpenAPI 变更同步更新 `apps/admin-web/src/api/client.ts`，不得遗漏旧字段。
+- [ ] 改写 service config freeze、worker frozen config、render pipeline 和 wireframe leak 测试。
+- [ ] 新增断言：新 job snapshot 不含 `refiner`，Worker 不创建 `refine` attempt。
+
+## 5. 单图控制兼容清理
+
+### 5.1 请求契约与适配器
+
+- [ ] 删除 `apps/api/app/integrations/ai_render/base.py` 的 `control_image_bytes` 和对应 MIME 兼容字段。
+- [ ] 改写 `apps/api/app/integrations/ai_render/ali_multimodal.py`，删除单图 base64 fallback。
+- [ ] 改写 `apps/api/app/integrations/ai_render/openai_images.py`，删除单图 multipart fallback。
+- [ ] generation 请求必须发送冻结 `ControlBundle` 中由协议能力声明支持的全部必需角色。
+- [ ] repair 请求必须使用类型化 `RepairRequest`/`RepairRegionV1`；不得继续借用旧单图字段。
+
+### 5.2 Pipeline、Q0 与 preflight
+
+- [ ] 删除 `pipeline.py` 的单图降级、whitebox-only hash 和能力校验豁免。
+- [ ] 改写 `quality_rules/q0_input.py`，删除单图子集特殊对账口径。
+- [ ] 删除 `role=lineart` 和 `solid -> lineart` 的协议兼容映射。
+- [ ] 核对 `render_control_map_style` 和 `render_furniture_control_style`：新链必需行为先冻结为算法/配置版本，再删除旧运营可选字段。
+- [ ] 删除单图协议 fixture，新增多图角色缺失、顺序漂移、hash 漂移和能力不足的硬失败测试。
+
+## 6. 数据库与运行数据清理
+
+- [ ] 核对 `RenderAsset.variant` 当前默认值，确保新 writer 只写 `ai_primary | ai_repaired` 及明确保留的 `preview`。
+- [ ] 一次性迁移需保留的 `ai_enhanced` 记录；迁移后删除兼容 reader、writer 和默认值。
+- [ ] 清理 `RenderAttempt.attempt_type=refine` 记录，先确认其是否被 selected provenance、质量报告或恢复决策引用。
+- [ ] 清理 `AiModel.protocol=liblib_ultra` 配置和相关密文引用。
+- [ ] 清理运行时配置中的 `render_refiner_model_name`、旧控制图选择和 Liblib 专属键。
+- [ ] 盘点并清理旧任务、candidate/asset 和对象存储产物；selected 审计链需要的资产不得误删。
+- [ ] 新增前向 Alembic migration；不手工修改或删除 `260721_render_002_pbr_pipeline.py`、`260722_shadow_001_eval_run_case.py`、`260723_shadow_001_schema_reconcile.py`、`260724_ai_render_cleanup.py` 等历史 migration。
+- [ ] 在空库完整升级和保留业务数据升级两条路径验证最终 schema。
+- [ ] 输出数据清理报告：表级行数、对象数、字节数、跳过原因、失败项和恢复方式。
+
+## 7. 管理端、API 与小程序
+
+- [ ] 管理端模型协议列表仅包含经保留和准入的协议。
+- [ ] 管理端渲染配置不再显示 Refiner、旧控制图风格或旧家具线框选项。
+- [ ] API request/response、枚举和错误码不含 Liblib、Refiner、单图兼容或旧变体。
+- [ ] 重新导出 `packages/api-client/openapi.json` 并生成 `packages/api-client/src/generated/`。
+- [ ] `packages/shared-contracts/` 与后端契约一致，漂移检查通过。
+- [ ] 小程序只展示唯一 selected 资产；candidate 不作为降级展示。
+- [ ] 小程序覆盖 input、capability、provider、quality、storage、database、deadline 和无可交付候选的稳定失败提示。
+- [ ] “重新生成”不绕过 hard gate、成本/deadline、配额和幂等规则。
+
+## 8. PBR、Blender 与 Shadow 回归检查
+
+- [ ] `apps/api/app` 不存在 PBR pipeline、PBR Worker、Blender adapter 或 shadow 调度注册。
+- [ ] `apps/admin-web/src`、小程序、OpenAPI 和运行配置不存在 AI/PBR 路由选择。
+- [ ] 部署镜像、依赖和健康检查不安装或调用 Blender。
+- [ ] PBR/shadow 历史 migration 和文档只作为审计记录保留，不被运行时代码引用。
+- [ ] AI 终局失败不会回退 PBR、Liblib、旧 Refiner 或其他旧链。
+
+## 9. 必须保留
+
+- [ ] `SceneSpecSnapshot`、布局 revision、用户机位和冻结配置。
+- [ ] 确定性家具布局、碰撞、遮挡和可见性计算。
+- [ ] `semantic_map.py`、`perspective.py` 中新 ControlBundle 仍调用的通用软光栅能力。
+- [ ] 白模图、Semantic 图、实例图、深度图和保护 mask 的生成能力。
+- [ ] `ControlBundle`、输入/资产 hash、对象存储和 provenance。
+- [ ] 租约、claim token、幂等、write-ahead attempt、fencing 和事务失败收敛。
+- [ ] Q0-Q3、Q2 线框泄漏检测、质量负样本、固定评测集、成本和时延统计。
+- [ ] generation、repair、quality_vlm attempt 及恢复决策审计。
+- [ ] 小程序显式渲染、任务轮询、稳定错误码、配额和通知语义。
+- [ ] 历史规格、归档 migration、准入记录、评测报告和只读 Git 检查点。
+
+## 10. 静态扫描与允许残留
+
+- [ ] 为 `liblib_ultra|LiblibAI|render_refiner_model_name|_maybe_refine|control_image_bytes|ai_enhanced` 建立运行代码零命中断言。
+- [ ] 为 `pbr|blender|shadow` 建立运行时零装配断言；测试语料中的普通 CSS shadow 或 glTF 名称不作为渲染旧链命中。
+- [ ] `wireframe` 逐命中人工分类：旧 Refiner/旧控制输入删除，Q2 检测、负样本和必要软光栅能力保留。
+- [ ] 历史 docs、migration 和报告命中进入 allowlist，记录路径和保留原因。
+- [ ] 检查 import、factory 注册、协议枚举、Worker task、Celery route、API schema、环境变量和前端选项，不只做文本计数。
+
+## 11. 验证与交付
+
+- [ ] Alembic 空库升级、现有开发库升级和数据清理验证通过。
+- [ ] 后端全量 pytest 与 Ruff 通过。
+- [ ] OpenAPI 导出、API client 生成、契约漂移和共享包 typecheck 通过。
+- [ ] 管理端 typecheck、lint、UI validation 通过。
+- [ ] 小程序 typecheck、lint、project validation、UI validation 通过。
+- [ ] 固定评测集、人工盲评、真实 generation/repair 和完整 E2E 达标。
+- [ ] 配额、通知、幂等、租约、fencing、失败注入和新链内部回退演练通过。
+- [ ] `git diff --check` 和敏感信息检查通过。
+- [ ] 输出阶段 D 清理报告并同步实施计划、MVP 主计划、规格索引和运维文档状态。
+
+## 12. 完成判定
+
+- [ ] 运行仓库不存在可执行的 PBR、Blender、shadow、Liblib、旧 Refiner 和单图控制路径。
+- [ ] 管理端和 API 无法创建旧配置，小程序无法触发或展示旧路径。
+- [ ] Worker 只有新 AI pipeline，失败不会串到其他渲染链。
+- [ ] 数据库 schema、运行配置、OpenAPI 和生成 client 不含旧契约。
+- [ ] 新链单元、集成、契约、固定评测和真实端到端测试全部通过。
+- [ ] B2、阶段 C 与阶段 D 的准入/验收证据均可追溯，且结论允许生产切换。

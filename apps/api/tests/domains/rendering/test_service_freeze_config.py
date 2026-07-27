@@ -5,7 +5,6 @@
 
 冻结配置的来源与 worker 运行时取数同源:
 - effective 配置(get_effective_config):control_map_style / furniture_control_style /
-  refiner 模型名;
 - 租户默认模型实体(AiModelService.get_default_entity):protocol/model/params/unit_price
   (只存非密钥字段,绝不落 api_key_ciphertext)、render_mode、image_size;
 - 质量阈值(settings):blank 检测阈值与尺寸/URL 约束,带 config_version;
@@ -115,34 +114,6 @@ def _walk_strings(value: object):
             yield from _walk_strings(item)
 
 
-def seed_refiner_model(
-    db_session: Session,
-    *,
-    tenant_id: str = DEFAULT_TENANT_ID,
-    name: str = "refiner-pro",
-) -> db_models.AiModelConfig:
-    from app.core import secret_crypto
-    from app.domains.ai_models.models import AiModelConfig
-
-    entity = AiModelConfig(
-        id="refiner-model-001",
-        tenant_id=tenant_id,
-        name=name,
-        provider_preset="openai",
-        protocol="openai_images",
-        endpoint_mode="base_url",
-        endpoint="https://api.example.com/v1",
-        model_id="refiner-image-1",
-        api_key_ciphertext=secret_crypto.encrypt("test-refiner-key"),
-        parameters_json={"image_size": "1024*768", "unit_price": "0.02"},
-        is_default=False,
-        verification_status="passed",
-    )
-    db_session.add(entity)
-    db_session.commit()
-    return entity
-
-
 def seed_quality_vlm_model(
     db_session: Session,
     *,
@@ -241,14 +212,15 @@ class TestFreezeConfigSnapshotShape:
         }
         assert job.renderer_config_snapshot_json["render_mode"] == "edit"
 
-    def test_refiner_is_null_when_not_configured(
+    def test_snapshot_has_no_refiner_after_stage_d(
         self,
         db_session: Session,
         user: db_models.User,
     ) -> None:
+        # 阶段 D 起旧 Refiner 已删除:新建任务冻结快照不再含 refiner 键
         seed_default_ai_model(db_session)
         job = create_frozen_job(db_session, user)
-        assert job.renderer_config_snapshot_json["refiner"] is None
+        assert "refiner" not in job.renderer_config_snapshot_json
 
     def test_quality_thresholds_match_creation_settings(
         self,
@@ -324,19 +296,17 @@ class TestFreezeConfigSnapshotShape:
 class TestFreezeCapturesCreationTimeConfig:
     """冻结值必须取创建时刻的 effective 配置——之后的运营变更不回溯影响已建任务。"""
 
-    def test_freezes_effective_styles_refiner_and_quality_at_creation(
+    def test_freezes_effective_styles_and_quality_at_creation(
         self,
         db_session: Session,
         user: db_models.User,
     ) -> None:
         seed_default_ai_model(db_session)
-        seed_refiner_model(db_session)
         write_rendering_overrides(
             db_session,
             {
                 "render_control_map_style": "solid",
                 "render_furniture_control_style": "wireframe",
-                "render_refiner_model_name": "refiner-pro",
             },
         )
 
@@ -345,28 +315,7 @@ class TestFreezeCapturesCreationTimeConfig:
         snapshot = job.renderer_config_snapshot_json
         assert snapshot["control_map_style"] == "solid"
         assert snapshot["furniture_control_style"] == "wireframe"
-        assert snapshot["refiner"] == {
-            "config_id": "refiner-model-001",
-            "protocol": "openai_images",
-            "model": "refiner-image-1",
-            "params": {"image_size": "1024*768", "unit_price": "0.02"},
-            "unit_price": "0.02",
-        }
-
-    def test_refiner_missing_degrades_to_none(
-        self,
-        db_session: Session,
-        user: db_models.User,
-    ) -> None:
-        # 运营配了精修名但模型不存在:与 worker 同语义降级为单模型,不阻断建单
-        seed_default_ai_model(db_session)
-        write_rendering_overrides(
-            db_session, {"render_refiner_model_name": "no-such-model"}
-        )
-
-        job = create_frozen_job(db_session, user)
-
-        assert job.renderer_config_snapshot_json["refiner"] is None
+        assert "refiner" not in snapshot
 
     def test_quality_vlm_is_frozen_from_creation_time_config(
         self,

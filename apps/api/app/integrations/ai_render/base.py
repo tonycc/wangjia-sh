@@ -31,8 +31,6 @@ class AiRenderRequest(BaseModel):
     style_code: str
     prompt: str = ""
     negative_prompt: str = ""
-    control_image_bytes: bytes | None = None
-    control_image_mime: str = "image/png"
     control_maps: list[AiRenderControlMap] = Field(default_factory=list)
     layout_constraints: list[str] = Field(default_factory=list)
     repair: TypedRepairRequestV1 | None = None

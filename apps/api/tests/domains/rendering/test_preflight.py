@@ -358,23 +358,22 @@ class TestCheckControlBundleCapability:
         assert result.failure_reason and "no_such_protocol" in result.failure_reason
 
     def test_unsupported_role_rejected(self) -> None:
-        # liblib_ultra 只声明 whitebox,semantic 不在其 roles 内(单图不超配额)
-        bundle = _bundle(_asset("semantic"))
-        result = check_control_bundle(bundle, _size_contract(), "liblib_ultra")
+        # ali_multimodal 声明 whitebox/semantic,depth 不在其 roles 内
+        bundle = _bundle(_asset("depth"))
+        result = check_control_bundle(bundle, _size_contract(), "ali_multimodal")
         assert result.ok is False
         assert result.failure_code == error_codes.CAPABILITY_CONTROL_ROLE_UNSUPPORTED
-        assert result.failure_reason and "semantic" in result.failure_reason
+        assert result.failure_reason and "depth" in result.failure_reason
 
     @pytest.mark.parametrize("role", ["depth", "instance", "style_ref"])
     def test_undeclared_vocabulary_role_fail_closed(self, role: str) -> None:
-        # fail-closed:depth/instance/style_ref 虽在 §7.2 词表内,但各协议均未声明
+        # fail-closed:depth/instance/style_ref 虽在 §7.2 词表内,但协议未声明
         # 支持 → 一律拦下,不做 role→信号类别的隐式映射(映射放行正是被修掉的缺陷)
         bundle = _bundle(_asset(role))
-        for protocol in ("ali_multimodal", "openai_images", "liblib_ultra"):
-            result = check_control_bundle(bundle, _size_contract(), protocol)
-            assert result.ok is False
-            assert result.failure_code == error_codes.CAPABILITY_CONTROL_ROLE_UNSUPPORTED
-            assert result.failure_reason and role in result.failure_reason
+        result = check_control_bundle(bundle, _size_contract(), "ali_multimodal")
+        assert result.ok is False
+        assert result.failure_code == error_codes.CAPABILITY_CONTROL_ROLE_UNSUPPORTED
+        assert result.failure_reason and role in result.failure_reason
 
     def test_unknown_role_fail_closed(self) -> None:
         # 词表外的任意字符串同样被拦(无任何协议声明它)
@@ -384,34 +383,35 @@ class TestCheckControlBundleCapability:
         assert result.failure_code == error_codes.CAPABILITY_CONTROL_ROLE_UNSUPPORTED
 
     def test_supported_role_passes(self) -> None:
-        # liblib_ultra 的托管 solid 消隐图即 whitebox,单图在配额内 → 放行
+        # ali_multimodal 接受 whitebox 白模几何图(9 图配额内)→ 放行
         bundle = _bundle(_asset("whitebox"))
-        result = check_control_bundle(bundle, _size_contract(), "liblib_ultra")
+        result = check_control_bundle(bundle, _size_contract(), "ali_multimodal")
         assert result.ok is True
 
     def test_multi_image_over_quota_rejected(self) -> None:
-        # openai_images max_control_images=1,双图 model_input 超配额
-        bundle = _bundle(_asset("whitebox"), _asset("semantic"))
-        result = check_control_bundle(bundle, _size_contract(), "openai_images")
+        # ali_multimodal max_control_images=9:10 张 model_input 超配额
+        bundle = _bundle(*[_asset("whitebox") for _ in range(10)])
+        result = check_control_bundle(bundle, _size_contract(), "ali_multimodal")
         assert result.ok is False
         assert result.failure_code == error_codes.CAPABILITY_MULTI_IMAGE_UNSUPPORTED
         assert result.failure_reason
 
-    def test_liblib_double_whitebox_blocked_by_count_gate(self) -> None:
-        # liblib 单 whitebox 放行(见上),但两张 whitebox 超 max_control_images=1:
-        # 数量闸先于 role 判定,超配额时整个 bundle 该协议都消化不了
+    def test_over_quota_blocked_by_count_gate(self) -> None:
+        # 数量闸先于 role 判定:超 max_control_images=9 时整个 bundle 该协议都消化不了
         bundle = _bundle(
-            _asset("whitebox"),
-            ControlMapAsset(
-                role="whitebox",
-                delivery=DELIVERY_MODEL_INPUT,
-                png_bytes=b"png-whitebox-2",
-                width=1280,
-                height=720,
-                content_hash="hash-whitebox-2",
-            ),
+            *[
+                ControlMapAsset(
+                    role="whitebox",
+                    delivery=DELIVERY_MODEL_INPUT,
+                    png_bytes=b"png-whitebox",
+                    width=1280,
+                    height=720,
+                    content_hash=f"hash-whitebox-{index}",
+                )
+                for index in range(10)
+            ]
         )
-        result = check_control_bundle(bundle, _size_contract(), "liblib_ultra")
+        result = check_control_bundle(bundle, _size_contract(), "ali_multimodal")
         assert result.ok is False
         assert result.failure_code == error_codes.CAPABILITY_MULTI_IMAGE_UNSUPPORTED
 
@@ -421,18 +421,18 @@ class TestCheckControlBundleCapability:
         result = check_control_bundle(bundle, _size_contract(), "ali_multimodal")
         assert result.ok is True
 
-    def test_single_lineart_image_passes_openai(self) -> None:
-        bundle = _bundle(_asset("lineart"))
-        result = check_control_bundle(bundle, _size_contract(), "openai_images")
+    def test_ali_semantic_image_passes(self) -> None:
+        bundle = _bundle(_asset("semantic"))
+        result = check_control_bundle(bundle, _size_contract(), "ali_multimodal")
         assert result.ok is True
 
     def test_non_model_input_maps_do_not_consume_quota(self) -> None:
-        # quality_only 的 semantic 不发模型:openai_images 只收到单张 lineart
+        # quality_only 的 semantic 不发模型:ali_multimodal 只收到单张 whitebox
         bundle = _bundle(
-            _asset("lineart"),
+            _asset("whitebox"),
             _asset("semantic", delivery=DELIVERY_QUALITY_ONLY),
         )
-        result = check_control_bundle(bundle, _size_contract(), "openai_images")
+        result = check_control_bundle(bundle, _size_contract(), "ali_multimodal")
         assert result.ok is True
 
     def test_unknown_protocol_wins_over_role_mismatch(self) -> None:

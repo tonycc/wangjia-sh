@@ -70,14 +70,16 @@ class FakeStreamingBody:
 
 
 class BytesRenderer:
+    protocol = "ali_multimodal"
+
     def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
         return AiRenderResult(
-            image_url=f"openai://images/{request.scene_id}",
+            image_url=f"wanxiang://images/{request.scene_id}",
             image_bytes=b"real-image-bytes",
             mime_type="image/png",
             width=1024,
             height=1024,
-            provider_request_id=f"openai-{request.scene_id}",
+            provider_request_id=f"req-{request.scene_id}",
         )
 
 

@@ -1,6 +1,8 @@
 # 家具俯视贴图素材生成(一次性离线工程 MVP:24 类 × 1 张)。
-# LiblibAI star-3-ultra 纯文生图(无 controlnet)→ 白底边界泛洪抠图 → 透明 PNG。
-# 用法:cd apps/api && uv run python scripts/gen_furniture_photos.py [--only 床,沙发] [--sheet-only]
+# 【已归档】本工具曾用 LiblibAI star-3-ultra 纯文生图产素材,产物已上传 COS
+# (assets/furniture-photos/v2,小程序 furniture-icons.ts 引用)。阶段 D 起 Liblib
+# 协议已删除,本脚本不再可运行,仅作素材来源的考古记录保留。
+# 用法(历史):cd apps/api && uv run python scripts/gen_furniture_photos.py
 # 产物在 scripts/runs/furniture-photos/(git-ignore);挑选合格项上传 COS
 # assets/furniture-photos/v1/(对象级 public-read ACL),前端映射见
 # miniprogram/lib/floorplan/furniture-icons.ts 的 FURNITURE_PHOTOS

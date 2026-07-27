@@ -162,35 +162,6 @@ def build_renderer_from_frozen_snapshot(
     return build_renderer_for_config(db_session, tenant_id, entity)
 
 
-def build_refiner_from_frozen_snapshot(
-    db_session, tenant_id: str, refiner_snapshot: dict
-) -> AiRenderAdapter | None:
-    """冻结 refiner 快照 → refiner renderer;取不到/构建失败 → None(尽力而为)。
-
-    与运行时 ``build_refiner`` 容错语义一致:精修是增强,配错/模型删除不中断主渲染,
-    退化为单模型。密钥同样按快照 config_id 从 DB 实体取(快照绝不含密钥)。
-    """
-    config_id = refiner_snapshot.get("config_id")
-    entity = (
-        resolve_model_entity_by_id(db_session, tenant_id, str(config_id))
-        if config_id
-        else None
-    )
-    if entity is None:
-        log_event("worker.render_job.frozen_refiner_not_found")
-        return None
-    # 同主链:冻结覆盖仅限构建期视图,先脱离 session 防写回
-    db_session.expunge(entity)
-    entity.protocol = str(refiner_snapshot.get("protocol", entity.protocol))
-    entity.model_id = str(refiner_snapshot.get("model", entity.model_id))
-    entity.parameters_json = filter_secret_like_params(refiner_snapshot.get("params"))
-    try:
-        return build_renderer_for_config(db_session, tenant_id, entity)
-    except Exception:
-        log_event("worker.render_job.frozen_refiner_build_failed")
-        return None
-
-
 def build_recovery_adapter_from_frozen_snapshot(
     db_session, tenant_id: str, model_snapshot: dict | None, *, role: str
 ) -> tuple[AiRenderAdapter | None, dict]:
@@ -232,40 +203,6 @@ def frozen_control_image_size(snapshot: dict, renderer: AiRenderAdapter) -> tupl
         ):
             return int(provider_input[0]), int(provider_input[1])
     return control_canvas_for_image_size(getattr(renderer, "size", None))
-
-
-def build_refiner(db_session, tenant_id: str, refiner_name: str):
-    """OPT4-5 精修模型:按 name 取管理端配置的模型,构造 refiner renderer + 非密钥快照。
-
-    取不到/构造失败 → (None, None):精修是增强,配错不应中断主渲染(退化为单模型)。
-    """
-    if not refiner_name.strip():
-        return None, None
-    try:
-        entity = AiModelService(db_session).get_entity_by_name(
-            tenant_id=tenant_id, name=refiner_name.strip()
-        )
-    except AiModelNotFoundError:
-        log_event("worker.render_job.refiner_not_found", refiner_name=refiner_name)
-        return None, None
-    try:
-        renderer = guard_ai_renderer(
-            build_ai_renderer_from_model(entity),
-            tenant_id=tenant_id,
-            model_config_id=entity.id,
-            parameters=entity.parameters_json or {},
-        )
-    except Exception:
-        log_event("worker.render_job.refiner_build_failed", refiner_name=refiner_name)
-        return None, None
-    params = entity.parameters_json or {}
-    snapshot = {
-        "protocol": entity.protocol,
-        "model": entity.model_id,
-        "params": params,
-        "unit_price": params.get("unit_price"),
-    }
-    return renderer, snapshot
 
 
 def build_model_snapshot(db_session, tenant_id: str) -> dict | None:
@@ -674,7 +611,6 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
     db_session = SessionLocal()
     started_at = perf_counter()
     renderer: AiRenderAdapter | None = None
-    refiner: AiRenderAdapter | None = None
     with trace_context(f"worker-{job_id}"):
         try:
             log_event("worker.render_job.start", render_job_id=job_id)
@@ -728,10 +664,6 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
                     return
                 effective = get_effective_config(db_session, tenant_id)
                 model_snapshot = build_model_snapshot(db_session, tenant_id) or {}
-                # OPT4-5 双模型串联:配了精修模型则两跳,否则单模型(现状)
-                refiner, refiner_snapshot = build_refiner(
-                    db_session, tenant_id, effective.render_refiner_model_name
-                )
                 control_map_style = effective.render_control_map_style
                 furniture_control_style = effective.render_furniture_control_style
                 # 渲染模式随默认模型的 parameters_json 配置(OPT1-11),取不到回退 reference
@@ -783,17 +715,6 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
                 quality_checker = build_quality_checker_from_snapshot(
                     frozen_snapshot.get("quality") or {}
                 )
-                frozen_refiner_snapshot = frozen_snapshot.get("refiner")
-                if isinstance(frozen_refiner_snapshot, dict):
-                    refiner = build_refiner_from_frozen_snapshot(
-                        db_session, tenant_id, frozen_refiner_snapshot
-                    )
-                    refiner_snapshot = (
-                        frozen_refiner_snapshot if refiner is not None else {}
-                    )
-                else:
-                    refiner = None
-                    refiner_snapshot = {}
                 control_image_size = frozen_control_image_size(
                     frozen_snapshot, renderer
                 )
@@ -828,8 +749,6 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
                 control_map_style=control_map_style,
                 furniture_control_style=furniture_control_style,
                 render_mode=render_mode,
-                refiner=refiner,
-                refiner_snapshot=refiner_snapshot,
                 repairer=repairer,
                 repairer_snapshot=repairer_snapshot,
                 backup_renderer=backup_renderer,
@@ -878,10 +797,9 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
             raise
         finally:
             try:
-                for active_renderer in (renderer, refiner):
-                    close_renderer = getattr(active_renderer, "close", None)
-                    if callable(close_renderer):
-                        close_renderer()
+                close_renderer = getattr(renderer, "close", None)
+                if callable(close_renderer):
+                    close_renderer()
             finally:
                 redis_lock.release(job_id, lock_token)
                 db_session.close()

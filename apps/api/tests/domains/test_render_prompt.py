@@ -148,28 +148,6 @@ def test_prompt_reference_mode_unchanged() -> None:
     assert "不要增加或删减任何门窗" in result.prompt  # OPT4-3 T4 防增减(图文一致)
 
 
-def test_build_refine_prompt_keeps_structure_adds_furniture() -> None:
-    result = RenderPromptBuilder().build_refine(
-        "现代简约", {"style_keywords": ["极简", "留白"], "material_keywords": ["原木"]}
-    )
-    assert "保持墙体、门、窗" in result.prompt      # 精修跳强调不动结构
-    assert "占位标记" in result.prompt             # 去线框前置声明
-    assert "不得残留任何黑线" in result.prompt     # 含灰/黑线框残留禁令
-    assert "家具" in result.prompt                  # 重心是补家具
-    assert "现代简约" in result.prompt and "极简" in result.prompt  # 带风格
-    assert "原木" in result.prompt                  # 带材质
-    assert "不要移动、增加或删减任何门窗" in result.prompt
-    assert "不等于改变建筑结构" in result.prompt
-    assert "黑色线框" in result.negative_prompt
-    assert "灰色线框" in result.negative_prompt
-    assert "床架空框" in result.negative_prompt
-
-
-def test_build_refine_prompt_without_style_config() -> None:
-    result = RenderPromptBuilder().build_refine("奶油风", None)
-    assert "奶油风" in result.prompt and "家具" in result.prompt
-
-
 def test_prompt_semantic_style_injects_palette_legend() -> None:
     result = RenderPromptBuilder().build(
         model=None, room_type="客厅", style_name="现代简约",
@@ -325,29 +303,6 @@ def test_prompt_no_window_declaration_when_no_visible_window() -> None:
     assert "没有窗户" not in with_window.prompt
 
 
-def test_refine_prompt_injects_furniture_checklist() -> None:
-    # 清单化(真机失真:餐桌框被 B 当残留线框擦掉):逐框成家具,不得留空/删除
-    result = RenderPromptBuilder().build_refine(
-        "奶油风", None,
-        furniture_names=["沙发", "茶几", "餐桌", "餐椅", "餐椅"],
-        visible_openings=[_vo("d1", "door", "left")],
-    )
-    assert "沙发、茶几、餐桌、餐椅×2" in result.prompt
-    assert "不得留空、不得当作杂物删除" in result.prompt
-    assert "床要有床垫" in result.prompt  # 主卧高柜/床类实体化指引
-    assert "画面左侧有门" in result.prompt
-    assert "没有窗户" in result.prompt
-
-
-def test_refine_prompt_without_checklist_keeps_generic_wording() -> None:
-    result = RenderPromptBuilder().build_refine("奶油风", None)
-    assert "占位标记" in result.prompt
-    assert "应包含以下家具" not in result.prompt
-    assert "没有窗户" not in result.prompt
-    # 去线框声明须先于「保持结构」,避免模型把黑框当墙体结构
-    assert result.prompt.index("占位标记") < result.prompt.index("保持墙体、门、窗")
-
-
 def test_prompt_furniture_anchor_orders_left_to_right_with_depth() -> None:
     # 第三轮方位锚定:逐框点名画面位置(左中右×近远),防两跳重排家具身份
     spots = [
@@ -391,16 +346,6 @@ def test_prompt_anchor_absent_without_wireframe() -> None:
     )
     assert "占位框的对应位置" not in result.prompt
     assert "面对面摆放" not in result.prompt
-
-
-def test_refine_prompt_includes_anchor_and_relations() -> None:
-    result = RenderPromptBuilder().build_refine(
-        "奶油风", None,
-        furniture_names=["沙发", "茶几"],
-        furniture_spots=[_spot("沙发", 0.2, 2.0), _spot("茶几", 0.5, 1.5)],
-    )
-    assert "沙发在画面左侧" in result.prompt
-    assert "茶几位于沙发正前方" in result.prompt
 
 
 def test_prompt_wireframe_flag_injects_furniture_placeholder_clause() -> None:

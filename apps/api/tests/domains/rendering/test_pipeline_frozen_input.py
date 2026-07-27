@@ -17,7 +17,6 @@
 - **尺寸契约**:控制图尺寸取 job.renderer_config_snapshot_json.size_contract
   (A7 冻结);无冻结回退运行时推导(control_image_size 参数 → SizeContract)。
 - **preflight**:调模型前 run_preflight,失败不调模型、不写 attempt,场景以
-  input_*/capability_* 分组码失败;Liblib(单图无 edit)被 capability_* 干净
   拦截是**预期行为**(A9b 才切在线默认模型到 wan2.7)。
 - **错误码分组**:旧码(structure_*/异常类名/质检码)经 to_grouped_code 落库,
   消费方只认分组码。
@@ -412,8 +411,6 @@ def test_pipeline_sends_control_bundle_with_real_roles_and_trace_fields(
     # 两张控制图真的上传了对象存储
     control_puts = [put for put in storage.puts if "/control-maps/" in put[0]]
     assert len(control_puts) == 2
-    # 首图 bytes 仍走 control_image_bytes(单图协议回退载荷,与旧行为兼容)
-    assert request.control_image_bytes == control_puts[0][2]
     # bundle_hash 参与 attempt.input_hash(可追溯/对账)
     attempt = db_session.scalar(select(db_models.RenderAttempt))
     assert attempt is not None
@@ -477,33 +474,6 @@ def test_pipeline_control_size_falls_back_to_runtime_when_unfrozen(
 # ---------------------------------------------------------------------------
 # 3. preflight:失败不调模型、分组码落 scene
 # ---------------------------------------------------------------------------
-
-
-def test_single_image_protocol_degrades_to_whitebox_only(
-    db_session: Session,
-) -> None:
-    """单图协议(liblib_ultra / openai_images)→ 自动降级只发 whitebox。
-
-    保持 Liblib 在线主链不被本 Task 破坏:A9b 切 wan2.7(ali_multimodal,
-    supports_multi_image)之前,单图协议收到的仍是与 A8 前等价的一张 whitebox
-    (真实 role,不再是硬编码 lineart),干净降级而非 capability_* 失败。
-    """
-    job, scene_id = _job_with_scene(db_session)
-    renderer = _RecordingRenderer(protocol="liblib_ultra")
-    pipeline = RenderPipeline(
-        db_session=db_session, renderer=renderer, storage=_MemStorage(),
-        model_snapshot=_model_snapshot("liblib_ultra"),
-    )
-    pipeline._prepare_spatial_model = lambda current_job: _model()  # type: ignore[method-assign]
-    pipeline.run(job.id)
-
-    scene = db_session.get(db_models.RenderScene, scene_id)
-    assert scene.status == RenderSceneStatus.SUCCEEDED.value
-    assert len(renderer.requests) == 1
-    request = renderer.requests[0]
-    # 降级:只发 whitebox 一张,role 真实
-    assert [control.role for control in request.control_maps] == [ROLE_WHITEBOX]
-    assert request.control_image_bytes is not None
 
 
 def test_capability_blocked_when_multi_role_unsupported(

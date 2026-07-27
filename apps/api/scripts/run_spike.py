@@ -153,7 +153,7 @@ def _build_real_renderer(args):
 
         session = SessionLocal()
         try:
-            # 选租户下支持 edit 且匹配 --model 的模型(跳过 liblib 等无 edit 的默认)。
+            # 选租户下支持 edit 且匹配 --model 的模型(跳过无 edit 的默认)。
             candidates = session.scalars(
                 select(AiModelConfig).where(AiModelConfig.tenant_id == args.tenant_id)
             ).all()

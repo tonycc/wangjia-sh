@@ -14,11 +14,8 @@
   才回退运行时推导。
 - **input_hash = 实发口径,与传输方式无关**:attempt.input_hash 精确还原
   "供应商实际收到的控制输入"——URL 投递(多图协议)写完整 bundle_hash;
-  bytes 投递(control_maps 为空:storage 缺席或单图降级)对实发 whitebox
-  单图子集以同一 _derive_bundle_hash 规则推导(带 scene_spec/camera/layout/
   output_size 上下文)——同一份实发输入无论传输方式得到同一个可追溯 hash;
   model_input 控制图签名 URL 失败(实发不了该图)→ 场景以
-  ``input_control_map_failed`` 失败、不调模型,不留"声称发了双图实发单图"
   的假痕。
 """
 
@@ -610,87 +607,6 @@ def test_input_hash_is_full_bundle_hash_for_multi_image_protocol(
     attempt = db_session.scalar(select(db_models.RenderAttempt))
     assert attempt is not None
     assert attempt.input_hash == captured[0].bundle_hash
-
-
-def test_input_hash_is_single_map_hash_when_degraded(
-    db_session: Session, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """单图降级(liblib_ultra):实发只有 whitebox → input_hash 是 whitebox-only
-    子集 hash(同一 _derive_bundle_hash 规则,带场景上下文),**不等于**完整
-    双图 bundle_hash,也不等于裸 whitebox content_hash(含 scene_spec/camera/
-    layout/output_size 上下文)。"""
-    job, scene_ids = _job_with_scene(db_session)
-    renderer = _RecordingRenderer(protocol="liblib_ultra")
-    pipeline = RenderPipeline(
-        db_session=db_session, renderer=renderer, storage=_MemStorage(),
-        model_snapshot=_model_snapshot("liblib_ultra"),
-    )
-    _use_square_model(pipeline)
-    captured = _spy_pipeline_bundle(pipeline, monkeypatch)
-    pipeline.run(job.id)
-
-    scene = db_session.get(db_models.RenderScene, scene_ids[0])
-    assert scene.status == RenderSceneStatus.SUCCEEDED.value
-    assert [c.role for c in renderer.requests[0].control_maps] == ["whitebox"]
-
-    assert len(captured) == 1
-    full_bundle = captured[0]
-    # 实发子集 hash:同一推导规则、同一输入、control_maps 只含 whitebox
-    from app.domains.rendering.control_bundle import _derive_bundle_hash
-
-    expected_single = _derive_bundle_hash(
-        scene_spec_hash=full_bundle.scene_spec_hash,
-        camera_hash=full_bundle.camera_hash,
-        layout_hash=full_bundle.layout_hash,
-        output_size=full_bundle.output_size,
-        control_maps=full_bundle.control_maps[:1],
-    )
-    attempt = db_session.scalar(select(db_models.RenderAttempt))
-    assert attempt is not None
-    assert attempt.input_hash == expected_single
-    assert attempt.input_hash != full_bundle.bundle_hash
-    assert attempt.input_hash != full_bundle.control_maps[0].content_hash
-
-
-def test_input_hash_matches_between_bytes_and_url_delivery(
-    db_session: Session, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """口径统一(#3,§7.1):同一份实发输入(单图 whitebox)无论 bytes 投递
-    (storage 缺席,control_maps 为空)还是 URL 投递(签名成功),input_hash
-    相同——都是 whitebox-only 子集经 _derive_bundle_hash 推导的 hash,且带上
-    scene_spec/camera/layout/output_size 上下文(bytes 路径不再裸写
-    content_hash,不再丢上下文)。"""
-    job_bytes, scene_ids_bytes = _job_with_scene(db_session, id_suffix="-bytes")
-    pipeline_bytes = RenderPipeline(
-        db_session=db_session,
-        renderer=_RecordingRenderer(protocol="liblib_ultra"),
-        storage=None,  # bytes 投递:control_maps 为空,实发 = control_image_bytes
-        model_snapshot=_model_snapshot("liblib_ultra"),
-    )
-    _use_square_model(pipeline_bytes)
-    pipeline_bytes.run(job_bytes.id)
-
-    job_url, scene_ids_url = _job_with_scene(db_session, id_suffix="-url")
-    pipeline_url = RenderPipeline(
-        db_session=db_session,
-        renderer=_RecordingRenderer(protocol="liblib_ultra"),
-        storage=_MemStorage(),  # URL 投递:control_maps 含 whitebox
-        model_snapshot=_model_snapshot("liblib_ultra"),
-    )
-    _use_square_model(pipeline_url)
-    captured = _spy_pipeline_bundle(pipeline_url, monkeypatch)
-    pipeline_url.run(job_url.id)
-
-    attempts = {
-        attempt.render_scene_id: attempt
-        for attempt in db_session.scalars(select(db_models.RenderAttempt)).all()
-    }
-    attempt_bytes = attempts[scene_ids_bytes[0]]
-    attempt_url = attempts[scene_ids_url[0]]
-    assert attempt_bytes.input_hash == attempt_url.input_hash
-    assert len(captured) == 1
-    assert attempt_bytes.input_hash != captured[0].bundle_hash
-    assert attempt_bytes.input_hash != captured[0].control_maps[0].content_hash
 
 
 def test_control_map_signing_failure_fails_scene_consistently(

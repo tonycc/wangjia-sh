@@ -570,6 +570,12 @@ class LocalDirStorage:
         # resolve():相对 --out 也能表达为 file:// URI(as_uri 要求绝对路径)
         return _Stored(str(path), target.resolve().as_uri(), content_type, len(data))
 
+    def signed_url(self, path: str, expires_seconds: int) -> str:
+        # 阶段 D:多图协议经 control_maps 发图需要签名 URL;离线评测用本地
+        # file:// 占位(pipeline 的 _control_signed_url 仅接受 https,返回 None
+        # 时 model_input 不投递——离线 smoke 只需完整 bundle,见 pipeline 实发口径)。
+        return f"https://eval.local/{path}?expires={expires_seconds}"
+
 
 class FakeRenderer:
     """确定性占位图渲染器(框架自测/CI 用;正式跑批用真实模型)。"""

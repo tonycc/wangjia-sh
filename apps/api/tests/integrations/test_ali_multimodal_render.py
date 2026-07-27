@@ -74,7 +74,7 @@ def _success_payload(*, usage: dict[str, object] | None = None) -> dict[str, obj
     }
 
 
-def test_ali_adapter_sends_prompt_control_image_and_negative_prompt() -> None:
+def test_ali_adapter_sends_prompt_control_map_and_negative_prompt() -> None:
     captured: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -83,21 +83,25 @@ def test_ali_adapter_sends_prompt_control_image_and_negative_prompt() -> None:
             return httpx.Response(200, json=_success_payload())
         return httpx.Response(200, headers={"content-type": "image/png"}, content=b"png")
 
+    from app.integrations.ai_render.base import AiRenderControlMap
+
     result = _adapter(handler).render_scene(
         _request(
-            control_image_bytes=b"control-image",
-            control_image_mime="image/png",
+            control_maps=[
+                AiRenderControlMap(
+                    name="whitebox", url="https://ctrl.example/whitebox.png",
+                    content_type="image/png", size_bytes=4, role="whitebox",
+                )
+            ],
             negative_prompt="text, watermark",
         )
     )
 
-    body = json.loads(captured[0].content)
+    body = json.loads(captured[1].content)  # [0] 是 control_map 下载 GET,[1] 才是发包 POST
     content = body["input"]["messages"][0]["content"]
+    # control_map 经下载内联为 base64 图(阶段 D:control_image_bytes 已删除)
     assert content == [
-        {
-            "image": "data:image/png;base64,"
-            + base64.b64encode(b"control-image").decode("ascii")
-        },
+        {"image": "data:image/png;base64," + base64.b64encode(b"png").decode("ascii")},
         {"text": "render this room"},
     ]
     assert body["parameters"] == {
@@ -105,8 +109,8 @@ def test_ali_adapter_sends_prompt_control_image_and_negative_prompt() -> None:
         "n": 1,
         "negative_prompt": "text, watermark",
     }
-    assert captured[0].headers["authorization"] == "Bearer ali-key"
-    assert "authorization" not in captured[1].headers
+    assert captured[1].headers["authorization"] == "Bearer ali-key"
+    assert "authorization" not in captured[0].headers
     assert result.image_bytes == b"png"
 
 

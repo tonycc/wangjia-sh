@@ -211,7 +211,7 @@ def test_run_eval_batch_fake_smoke(tmp_path) -> None:
         FakeRenderer(),
         LocalDirStorage(tmp_path),
         repeats=2,
-        model_snapshot={"protocol": "fake", "model": "fake",
+        model_snapshot={"protocol": "ali_multimodal", "model": "wan2.7-image-pro",
                         "unit_price": {"per_image": 0.04}},
     )
 

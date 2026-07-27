@@ -4,7 +4,6 @@ import io
 
 from PIL import Image, ImageDraw
 
-from app.domains.rendering.prompt import RenderPromptBuilder
 from app.domains.rendering.quality import looks_like_wireframe_leak
 
 
@@ -44,13 +43,3 @@ def test_looks_like_wireframe_leak_ignores_solid_furniture() -> None:
 def test_looks_like_wireframe_leak_empty_bytes() -> None:
     assert looks_like_wireframe_leak(None) is False
     assert looks_like_wireframe_leak(b"") is False
-
-
-def test_build_refine_wireframe_cleanup_prompt() -> None:
-    result = RenderPromptBuilder().build_refine_wireframe_cleanup(
-        "现代简约", furniture_names=["床", "衣柜", "衣架"],
-    )
-    assert "线框" in result.prompt
-    assert "床、衣柜、衣架" in result.prompt
-    assert "不是建筑结构" in result.prompt
-    assert "灰色线框" in result.negative_prompt or "线框" in result.negative_prompt

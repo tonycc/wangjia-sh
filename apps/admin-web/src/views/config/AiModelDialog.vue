@@ -33,8 +33,6 @@
         <el-form-item label="协议" required>
           <el-select v-model="draft.protocol">
             <el-option label="Ali Multimodal" value="ali_multimodal" />
-            <el-option label="OpenAI Images" value="openai_images" />
-            <el-option label="LiblibAI 星流 (L4 硬约束)" value="liblib_ultra" />
           </el-select>
         </el-form-item>
       </div>
@@ -50,14 +48,14 @@
           />
         </el-form-item>
         <el-form-item label="模型 ID" required>
-          <el-input v-model.trim="draft.model_id" placeholder="例如：gpt-image-2" />
+          <el-input v-model.trim="draft.model_id" placeholder="例如：wan2.7-image-pro" />
         </el-form-item>
       </div>
 
       <el-form-item label="请求地址" required>
         <el-input
           v-model.trim="draft.endpoint"
-          :placeholder="draft.endpoint_mode === 'base_url' ? '例如：https://api.openai.com/v1' : '例如：https://example.com/v1/images/generations'"
+          :placeholder="draft.endpoint_mode === 'base_url' ? '例如：https://dashscope.aliyuncs.com' : '例如：https://example.com/v1/images/generations'"
         />
       </el-form-item>
 
@@ -71,19 +69,6 @@
             :placeholder="apiKeyPlaceholder"
           />
         </el-form-item>
-        <el-form-item
-          v-if="draft.protocol === 'liblib_ultra'"
-          label="SecretKey"
-          :required="mode === 'create'"
-        >
-          <el-input
-            v-model.trim="secretInput"
-            type="password"
-            show-password
-            autocomplete="new-password"
-            :placeholder="mode === 'create' ? '请输入 SecretKey' : '留空则保持不变'"
-          />
-        </el-form-item>
       </div>
 
       <el-collapse>
@@ -94,27 +79,6 @@
             </el-form-item>
             <el-form-item label="超时秒数">
               <el-input-number v-model="timeoutSeconds" :min="1" :max="600" controls-position="right" />
-            </el-form-item>
-            <el-form-item v-if="draft.protocol === 'openai_images'" label="质量">
-              <el-select v-model="quality">
-                <el-option label="low" value="low" />
-                <el-option label="medium" value="medium" />
-                <el-option label="high" value="high" />
-              </el-select>
-            </el-form-item>
-            <el-form-item v-if="draft.protocol === 'openai_images'" label="输出格式">
-              <el-select v-model="outputFormat">
-                <el-option label="jpeg" value="jpeg" />
-                <el-option label="png" value="png" />
-                <el-option label="webp" value="webp" />
-              </el-select>
-            </el-form-item>
-            <el-form-item v-if="draft.protocol === 'liblib_ultra'" label="控制类型">
-              <el-select v-model="controlType">
-                <el-option label="线稿 (line)" value="line" />
-                <el-option label="深度 (depth)" value="depth" />
-                <el-option label="姿态 (pose)" value="pose" />
-              </el-select>
             </el-form-item>
           </div>
         </el-collapse-item>
@@ -157,32 +121,18 @@ const emit = defineEmits<{
 const draft = ref<AiModelFormState>(emptyAiModelForm());
 const presetCode = ref<AiModelPreset["code"]>("custom");
 const isInitializing = ref(false);
-// LiblibAI 需 AccessKey + SecretKey 两个凭据:AccessKey 复用 apiKeyInput,SecretKey 独立;
-// 提交时拼成 "AccessKey:SecretKey" 存入单一 api_key 字段(后端适配器按冒号拆)
-const secretInput = ref("");
 
 const title = computed(() => (props.mode === "create" ? "添加模型" : "编辑模型"));
-const apiKeyLabel = computed(() => {
-  if (draft.value.protocol === "liblib_ultra") return "AccessKey";
-  return props.mode === "create" ? "API Key" : "API Key 重置";
-});
-const apiKeyPlaceholder = computed(() => {
-  if (props.mode !== "create") return "留空则保持不变";
-  return draft.value.protocol === "liblib_ultra" ? "请输入 AccessKey" : "请输入 API Key";
-});
+const apiKeyLabel = computed(() => (props.mode === "create" ? "API Key" : "API Key 重置"));
+const apiKeyPlaceholder = computed(() =>
+  props.mode !== "create" ? "留空则保持不变" : "请输入 API Key",
+);
 
 function cloneDraft(): AiModelFormState {
-  const cloned: AiModelFormState = {
+  return {
     ...draft.value,
     parameters: { ...draft.value.parameters },
   };
-  if (draft.value.protocol === "liblib_ultra") {
-    const accessKey = draft.value.apiKeyInput.trim();
-    const secretKey = secretInput.value.trim();
-    // 两者皆空 = 编辑时保持不变;否则拼接(save 前已校验 create 时两者必填)
-    cloned.apiKeyInput = accessKey || secretKey ? `${accessKey}:${secretKey}` : "";
-  }
-  return cloned;
 }
 
 function onSave(): void {
@@ -191,16 +141,9 @@ function onSave(): void {
     ElMessage.error("请填写必填项:配置名称、请求地址、模型 ID");
     return;
   }
-  if (props.mode === "create") {
-    if (draft.value.protocol === "liblib_ultra") {
-      if (!draft.value.apiKeyInput.trim() || !secretInput.value.trim()) {
-        ElMessage.error("LiblibAI 需同时填写 AccessKey 与 SecretKey");
-        return;
-      }
-    } else if (!payload.apiKeyInput.trim()) {
-      ElMessage.error("请填写 API Key");
-      return;
-    }
+  if (props.mode === "create" && !payload.apiKeyInput.trim()) {
+    ElMessage.error("请填写 API Key");
+    return;
   }
   emit("save", payload);
 }
@@ -214,7 +157,6 @@ watch(
       parameters: { ...props.form.parameters },
     };
     presetCode.value = props.form.provider_preset;
-    secretInput.value = "";  // 切换模型/重开对话框时清空 SecretKey,不残留
   },
   { deep: true, immediate: true },
 );
@@ -246,28 +188,6 @@ const timeoutSeconds = computed({
   },
 });
 
-const quality = computed({
-  get: () => String(draft.value.parameters.quality ?? "low"),
-  set: (value: string) => {
-    draft.value.parameters.quality = value;
-  },
-});
-
-const outputFormat = computed({
-  get: () => String(draft.value.parameters.output_format ?? "jpeg"),
-  set: (value: string) => {
-    draft.value.parameters.output_format = value;
-  },
-});
-
-// liblib_ultra 控制类型(controlType=line/depth/pose);其余参数(ultra_template 等)
-// 经 preset 透传保留,不在此暴露
-const controlType = computed({
-  get: () => String(draft.value.parameters.control_type ?? "line"),
-  set: (value: string) => {
-    draft.value.parameters.control_type = value;
-  },
-});
 </script>
 
 <style scoped>

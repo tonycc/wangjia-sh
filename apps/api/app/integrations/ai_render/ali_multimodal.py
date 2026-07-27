@@ -112,17 +112,11 @@ class AliMultimodalRenderAdapter:
 
     def _request_payload(self, request: AiRenderRequest) -> dict[str, Any]:
         content: list[dict[str, str]] = []
-        if request.control_maps:
-            # 多图控制包:按 control_maps 顺序下载并内联,顺序即供应商"图1/图2/..."语义。
-            for control_map in request.control_maps:
-                image_bytes, mime_type = self._download(control_map.url)
-                encoded = base64.b64encode(image_bytes).decode("ascii")
-                content.append({"image": f"data:{mime_type};base64,{encoded}"})
-        elif request.control_image_bytes:
-            encoded = base64.b64encode(request.control_image_bytes).decode("ascii")
-            content.append(
-                {"image": f"data:{request.control_image_mime};base64,{encoded}"}
-            )
+        # 多图控制包:按 control_maps 顺序下载并内联,顺序即供应商"图1/图2/..."语义。
+        for control_map in request.control_maps:
+            image_bytes, mime_type = self._download(control_map.url)
+            encoded = base64.b64encode(image_bytes).decode("ascii")
+            content.append({"image": f"data:{mime_type};base64,{encoded}"})
         content.append({"text": request.prompt or self._fallback_prompt(request)})
 
         parameters: dict[str, Any] = {"size": self.size, "n": 1}

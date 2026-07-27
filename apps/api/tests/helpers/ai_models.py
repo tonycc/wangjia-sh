@@ -12,11 +12,11 @@ def seed_default_ai_model(
     *,
     tenant_id: str = DEFAULT_TENANT_ID,
     model_id: str | None = None,
-    provider_preset: str = "openai",
-    protocol: str = "openai_images",
+    provider_preset: str = "wanxiang",
+    protocol: str = "ali_multimodal",
     endpoint_mode: str = "base_url",
     endpoint: str = "https://api.example.com/v1",
-    remote_model_id: str = "gpt-image-2",
+    remote_model_id: str = "wan2.7-image-pro",
     parameters: dict[str, str | int] | None = None,
 ) -> AiModelConfig:
     existing = db_session.query(AiModelConfig).filter(

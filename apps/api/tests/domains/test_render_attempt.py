@@ -20,8 +20,8 @@ from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
 
 MODEL_SNAPSHOT = {
-    "protocol": "openai_images",
-    "model": "gpt-image-2",
+    "protocol": "ali_multimodal",
+    "model": "wan2.7-image-pro",
     "params": {"quality": "low", "unit_price": {"per_image": 0.04}},
     "unit_price": {"per_image": 0.04},
 }
@@ -198,8 +198,8 @@ def test_successful_render_records_succeeded_attempt(db_session: Session) -> Non
     assert attempt.attempt_type == "generation"
     assert attempt.attempt_no == 1
     assert attempt.status == "SUCCEEDED"
-    assert attempt.model_protocol == "openai_images"
-    assert attempt.model_name == "gpt-image-2"
+    assert attempt.model_protocol == "ali_multimodal"
+    assert attempt.model_name == "wan2.7-image-pro"
     assert attempt.model_params_json == MODEL_SNAPSHOT["params"]
     assert attempt.unit_price_snapshot_json == {"per_image": 0.04}
     assert attempt.prompt

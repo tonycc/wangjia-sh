@@ -1,7 +1,6 @@
 import hashlib
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from threading import Event, Thread
 from uuid import uuid4
@@ -89,17 +88,12 @@ ASSET_EXTENSIONS_BY_MIME_TYPE = {
 # pipeline 只留痕"发的是全强度几何约束"。
 _CONTROL_MAP_STRENGTH = 1.0
 
-# 单图降级时 preflight 的占位协议:whitebox ∈ roles 且 max_control_images=1——
-# 尺寸/结构/相机校验照常,role 校验语义上必然通过(单图协议的实际 role 词表
-# 各异,见 bundle_for_model 注释)。
-_SINGLE_IMAGE_CHECK_PROTOCOL = "liblib_ultra"
-
 # 异步 shadow 质量评测事件(阶段 B1 / Task B1.6,设计 §4 顺序 1-2):资产完成
 # 既有选择流程时,与资产落库同一事务写入 outbox;独立 quality worker 消费。
 # 覆盖范围决策(冻结):只对**完成选择流程的 selected 终态资产**发事件——
-# refine 底图 candidate 与质检 rejected 资产同样补齐留痕列(供审计/离线评测),
-# 但不发在线评测事件:rejected 字节已被既有 hard gate 裁决(失败码落 scene),
-# refine 底图是中间产物;它们的 shadow 评测属 B1.7 离线评测集范畴,不在线补发。
+# 中间 candidate 与质检 rejected 资产同样补齐留痕列(供审计/离线评测),
+# 但不发在线评测事件:rejected 字节已被既有 hard gate 裁决(失败码落 scene);
+# 它们的 shadow 评测属 B1.7 离线评测集范畴,不在线补发。
 QUALITY_REQUESTED_EVENT_TYPE = "render_asset.quality_requested"
 
 
@@ -235,8 +229,6 @@ class RenderPipeline:
         furniture_control_style: str = "none",
         render_mode: str = "reference",
         control_url_expire_seconds: int = 1800,
-        refiner: AiRenderAdapter | None = None,
-        refiner_snapshot: dict | None = None,
         repairer: AiRenderAdapter | None = None,
         repairer_snapshot: dict | None = None,
         backup_renderer: AiRenderAdapter | None = None,
@@ -269,13 +261,9 @@ class RenderPipeline:
         self.furniture_control_style = furniture_control_style
         # 渲染模式(OPT1-11):reference(参考图口吻)| edit(指令式重绘);随模型能力配置
         self.render_mode = render_mode
-        # 控制图公网签名 URL 过期(OPT4-3 T3):托管硬约束(liblib_ultra)的 controlImage
+        # 控制图公网签名 URL 过期(OPT4-3 T3):托管硬约束的 controlImage
         # 只收公网 URL;默认 30min 覆盖并发排队窗口。仅公网 https storage 生效。
         self.control_url_expire_seconds = control_url_expire_seconds
-        # 精修模型(OPT4-5 双模型串联 B 臂):非 None 时启用两跳——主 renderer 出结构准底图,
-        # refiner 对该底图 img2img 精修补美学;refiner 失败降级交付底图,不致场景失败。
-        self.refiner = refiner
-        self.refiner_snapshot = refiner_snapshot or {}
         # 阶段 C execute 局部修复 / 备用模型适配器（可选；execute 准入校验保证配置，
         # 运行时缺失即确定性失败，绝不静默调用未准入供应商）。
         self.repairer = repairer
@@ -490,68 +478,34 @@ class RenderPipeline:
                     continue
                 # A8 preflight(§6.2):调模型前的确定性校验(结构/机位/尺寸契约/协议能力)。
                 # 失败不调模型、不写 attempt(无 HTTP 调用),分组码(input_*/capability_*)
-                # 直接落 scene。
-                # 能力检查只覆盖多图协议:单图(whitebox)是所有现网协议的公共分母——
-                # 收不动双图的单图协议(liblib_ultra/openai_images)与未声明协议
-                # (直构/测试留空)自动降级只发 whitebox,与 A8 前单图行为一致;
-                # 声明多图的协议(ali_multimodal / wan2.7,A9b 切在线默认)才消费完整
-                # bundle 并接受 role/数量校验。
+                # 直接落 scene。阶段 D:新链只走多图协议(ali_multimodal / wan2.7),
+                # 消费完整 bundle 并接受 role/数量校验。
                 preflight_protocol = str(
                     self.model_snapshot.get("protocol")
                     or getattr(self.renderer, "protocol", "")
                 )
                 capabilities = get_capabilities(preflight_protocol)
+                # 阶段 D:新链只走多图协议(ali_multimodal)。协议未声明或不支持多图 →
+                # fail-closed,不再做单图降级(单图兼容层已删除)。
                 bundle_for_model = bundle
-                if capabilities is None or not capabilities.supports_multi_image:
-                    bundle_for_model = replace(
-                        bundle,
-                        control_maps=bundle.control_maps[:1],
-                        bundle_hash="",
-                    )
-                # #2 留痕口径:input_hash = 实发 hash——供应商实际收到的控制输入指纹。
-                # 与最终发送决策同源:上传/签名后、发模型前,对**实际发送的控制图
-                # 子集**(URL 投递的 model_input 图,或 bytes 投递的 whitebox 单图)
-                # 按同一推导规则重算;计算点在上传/签名循环之后(见下)。
                 input_hash = bundle.bundle_hash  # 上传后按实发口径重算;置位仅为类型
                 control_maps: list[AiRenderControlMap] = []
                 unsigned_role: str | None = None
-                # 单图降级后 role 校验失真:单图协议的能力矩阵声明的是各自历史 role
-                # 词表(liblib=whitebox 消隐图, openai_images=lineart 线稿),bundle 的
-                # 真实 role 语义与之一一对应但字面值未必相同——role/数量校验只对实际
-                # 发送多图的协议生效,避免把语义等价的单图场景误判为 capability_*。
-                check_bundle = (
-                    bundle_for_model
-                    if capabilities is not None and capabilities.supports_multi_image
-                    else None
-                )
                 if camera_override_invalid:
                     preflight_failure = (
                         error_codes.INPUT_CAMERA_INVALID,
                         "用户选定机位非法(坐标越界或几何越出房间),请重新选定机位",
                     )
                 else:
-                    if check_bundle is None:
-                        preflight = run_preflight(
-                            spatial_model,
-                            scene.structure_room_id,
-                            scene.room_type,
-                            None if camera_is_derived else scene_camera_xy,
-                            # 单图降级:尺寸仍按 bundle 全图校验(同尺寸),能力校验跳过
-                            # (role 词表语义等价,字面值按各协议历史配置)
-                            bundle_for_model,
-                            size_contract,
-                            _SINGLE_IMAGE_CHECK_PROTOCOL,
-                        )
-                    else:
-                        preflight = run_preflight(
-                            spatial_model,
-                            scene.structure_room_id,
-                            scene.room_type,
-                            None if camera_is_derived else scene_camera_xy,
-                            check_bundle,
-                            size_contract,
-                            preflight_protocol,
-                        )
+                    preflight = run_preflight(
+                        spatial_model,
+                        scene.structure_room_id,
+                        scene.room_type,
+                        None if camera_is_derived else scene_camera_xy,
+                        bundle_for_model,
+                        size_contract,
+                        preflight_protocol,
+                    )
                     preflight_failure = (
                         (preflight.failure_code, preflight.failure_reason)
                         if not preflight.ok else None
@@ -566,19 +520,14 @@ class RenderPipeline:
                     )
                     self._notify_scene_progress()
                     continue
-                whitebox_png = bundle.control_maps[0].png_bytes
                 # 上传 → AiRenderControlMap(§7.1:role/delivery/object_path/signed_url/
-                # strength 齐)。storage 缺席(本地/测试)时 control_maps 为空,回退
-                # control_image_bytes 单图载荷,与旧行为一致。留档上传(put_bytes)
-                # 不依赖签名,无条件全量执行。
+                # strength 齐)。storage 缺席(本地/测试)时 control_maps 为空。
+                # 留档上传(put_bytes)不依赖签名,无条件全量执行。
                 # #2 实发口径:model_input 图签名 URL 失败则该图**发不出去**——继续
                 # 渲染会让实发与 input_hash 不符(声称双图实发单图),故显式失败
-                # (input_control_map_failed),不留假痕、不调模型。豁免:单图降级
-                # 协议(liblib_ultra/openai_images 等 max_control_images=1)本就只
-                # 经 control_image_bytes 发首图,control_maps 不参与发包——与 A8 前
-                # 行为逐字节一致,签名不可用不阻断该链路。
-                control_maps: list[AiRenderControlMap] = []
-                unsigned_role: str | None = None
+                # (input_control_map_failed),不留假痕、不调模型。
+                control_maps = []
+                unsigned_role = None
                 url_delivery_required = (
                     self.storage is not None
                     and capabilities is not None
@@ -622,20 +571,17 @@ class RenderPipeline:
                     )
                     self._notify_scene_progress()
                     continue
-                # #2 留痕口径:input_hash = 实发 hash,与发送方式无关——URL 投递与
-                # bytes 投递都按**实发资产子集**以 _derive_bundle_hash 推导(带上
-                # scene_spec/camera/layout/output_size 上下文)。URL 投递时实发 =
-                # 签名成功的 model_input 图;bytes 投递(control_maps 为空,含
-                # storage 缺席与单图降级)时实发 = control_image_bytes 的 whitebox
-                # 单图。同一份实发输入无论传输方式得到同一个可追溯 hash。
+                # #2 留痕口径:input_hash = 实发 hash——按**实际发送的控制图子集**
+                # (签名成功的 model_input 图)以 _derive_bundle_hash 推导;无 storage
+                # 时(control_maps 为空)实发即完整 bundle。同一份实发输入得到同一
+                # 个可追溯 hash。
                 sent_assets = tuple(
                     asset
                     for asset in bundle_for_model.control_maps
                     if any(control.role == asset.role for control in control_maps)
                 )
                 if not sent_assets:
-                    # bytes 投递:实发即 control_image_bytes(whitebox 首图)
-                    sent_assets = bundle.control_maps[:1]
+                    sent_assets = bundle.control_maps
                 input_hash = _derive_bundle_hash(
                     scene_spec_hash=bundle_for_model.scene_spec_hash,
                     camera_hash=bundle_for_model.camera_hash,
@@ -708,7 +654,6 @@ class RenderPipeline:
                             style_code=job.style_template.code,
                             prompt=render_prompt.prompt,
                             negative_prompt=render_prompt.negative_prompt,
-                            control_image_bytes=whitebox_png,
                             control_maps=control_maps,
                             on_provider_request_id=lambda request_id, current_attempt=attempt: (
                                 self._record_provider_request_id(current_attempt, request_id)
@@ -732,17 +677,10 @@ class RenderPipeline:
                 self._notify_scene_progress()
                 continue
 
-            # OPT4-5 精修跳:主渲染(result=A 结构准底图)成功后,refiner 对 A 做 img2img 精修
-            # 补美学 → final=B;refiner 未配或失败 → final=A(降级,不致场景失败)
-            final, refine_attempt, base_asset_id = self._maybe_refine(
-                job, scene, attempt_no, result,
-                claim_token=token,
-                furniture_names=(
-                    [item.name for item in layout.items] if layout is not None else None
-                ),
-                scene_openings=scene_openings,
-                furniture_spots=furniture_spots,
-            )
+            # 阶段 D:旧全图 Refiner 已删除,主渲染 result 即最终候选,无双模型精修跳。
+            final = result
+            refine_attempt = None
+            base_asset_id = None
             # B1.6 质量留痕上下文(B1.3 移交约定,纯增量):实发控制图集合与实发
             # input hash 在此刻已最终确定,随资产落库写入 Q0/Q1 对账所需列;
             # 不改变任何选择/状态语义。
@@ -828,10 +766,6 @@ class RenderPipeline:
                 self._finalize_attempt(
                     attempt, "QUALITY_REJECTED", error_code="quality_rejected", asset_id=asset_id
                 )
-                if refine_attempt is not None:
-                    self._finalize_attempt(
-                        refine_attempt, "QUALITY_REJECTED", error_code="quality_rejected"
-                    )
                 self._notify_scene_progress()
                 continue
 
@@ -856,215 +790,6 @@ class RenderPipeline:
             self._check_job(job)
         except QualityCheckError as error:
             self._apply_job_quality_failure(job, error)
-
-    def _maybe_refine(
-        self,
-        job: db_models.RenderJob,
-        scene: db_models.RenderScene,
-        attempt_no: int,
-        a_result: AiRenderResult,
-        claim_token: str,
-        furniture_names: list[str] | None = None,
-        scene_openings: list[VisibleOpening] | None = None,
-        furniture_spots: list[FurnitureSpot] | None = None,
-    ) -> tuple[AiRenderResult, db_models.RenderAttempt | None, str | None]:
-        """OPT4-5 精修跳:refiner 对 A 底图 img2img 精修补美学。
-
-        返回 (final_result, refine_attempt, base_asset_id):
-        - 无 refiner / A 无图 → (A, None, None)(单模型,行为不变);
-        - refiner 成功 → (B, refine_attempt, A的candidate资产id);
-        - B 仍线框泄漏 → 再用 cleanup prompt 精修一次(仍喂 A 底图);
-        - refiner 失败 → (A, None, None)(降级交付底图,不致场景失败;供应商风险对冲)。
-        """
-        if self.refiner is None or not a_result.image_bytes:
-            return a_result, None, None
-        prompt_builder = RenderPromptBuilder()
-        refine = prompt_builder.build_refine(
-            job.style_template.name, job.style_template.prompt_config,
-            furniture_names=furniture_names,
-            visible_openings=scene_openings,
-            furniture_spots=furniture_spots,
-        )
-        a_hash = hashlib.sha256(a_result.image_bytes).hexdigest()
-        refine_no = self._next_attempt_no(scene.id, "refine")
-        refine_attempt = self._start_attempt(
-            scene.id, refine_no, refine.prompt, refine.negative_prompt, a_hash,
-            attempt_type="refine", snapshot=self.refiner_snapshot,
-        )
-        recovery_request_id = self._interrupted_provider_request_id(scene.id, "refine")
-        try:
-            with self._keep_scene_alive(scene.id, claim_token):
-                b_result = self._render_or_resume(
-                    self.refiner,
-                    AiRenderRequest(
-                        job_id=job.id,
-                        scene_id=scene.id,
-                        room_type=scene.room_type,
-                        style_code=job.style_template.code,
-                        prompt=refine.prompt,
-                        negative_prompt=refine.negative_prompt,
-                        control_image_bytes=a_result.image_bytes,
-                        on_provider_request_id=lambda request_id: (
-                            self._record_provider_request_id(refine_attempt, request_id)
-                        ),
-                    ),
-                    refine_attempt,
-                    recovery_request_id,
-                )
-        except AiRenderError as error:
-            self._finalize_attempt(
-                refine_attempt,
-                "FAILED",
-                error_code=error.__class__.__name__,
-                usage_json=getattr(error, "usage_json", None),
-            )
-            log_event(
-                "render.scene.refine_degraded", scene_id=scene.id, error=str(error)
-            )
-            # 仅当 A 已线框泄漏时再试 cleanup;普通精修失败仍降级交 A
-            if looks_like_wireframe_leak(a_result.image_bytes):
-                cleaned = self._try_wireframe_cleanup_refine(
-                    job, scene, a_result, a_hash, furniture_names, claim_token,
-                )
-                if cleaned is not None:
-                    return cleaned
-            return a_result, None, None
-
-        if looks_like_wireframe_leak(b_result.image_bytes):
-            log_event(
-                "render.scene.wireframe_leak_after_refine", scene_id=scene.id,
-            )
-            # 首跳 B 有线框:标记 QUALITY_REJECTED,改走 cleanup(仍喂 A)
-            self._finalize_attempt(
-                refine_attempt, "QUALITY_REJECTED", error_code="wireframe_leak",
-            )
-            cleaned = self._try_wireframe_cleanup_refine(
-                job, scene, a_result, a_hash, furniture_names, claim_token,
-            )
-            if cleaned is not None:
-                return cleaned
-            # cleanup 失败或仍泄漏:交回 B,由调用方质检拦截(不静默交付线框图)
-            base_asset_id = self._store_refine_base_candidate(
-                job, scene, attempt_no, a_result,
-                renderer_config_hash=renderer_config_snapshot_hash(
-                    job.renderer_config_snapshot_json
-                ),
-            )
-            return b_result, refine_attempt, base_asset_id
-
-        # B 成功:A 底图存 candidate 留档(交付的是 B)
-        base_asset_id = self._store_refine_base_candidate(
-            job, scene, attempt_no, a_result,
-            renderer_config_hash=renderer_config_snapshot_hash(
-                job.renderer_config_snapshot_json
-            ),
-        )
-        return b_result, refine_attempt, base_asset_id
-
-    def _try_wireframe_cleanup_refine(
-        self,
-        job: db_models.RenderJob,
-        scene: db_models.RenderScene,
-        a_result: AiRenderResult,
-        a_hash: str,
-        furniture_names: list[str] | None,
-        claim_token: str,
-    ) -> tuple[AiRenderResult, db_models.RenderAttempt, str | None] | None:
-        """线框泄漏二次精修:专用 cleanup prompt,仍以 A 为底图。失败返回 None。"""
-        if self.refiner is None or not a_result.image_bytes:
-            return None
-        cleanup = RenderPromptBuilder().build_refine_wireframe_cleanup(
-            job.style_template.name, furniture_names=furniture_names,
-        )
-        cleanup_no = self._next_attempt_no(scene.id, "refine")
-        cleanup_attempt = self._start_attempt(
-            scene.id, cleanup_no, cleanup.prompt, cleanup.negative_prompt, a_hash,
-            attempt_type="refine", snapshot=self.refiner_snapshot,
-        )
-        recovery_request_id = self._interrupted_provider_request_id(scene.id, "refine")
-        try:
-            with self._keep_scene_alive(scene.id, claim_token):
-                cleaned = self._render_or_resume(
-                    self.refiner,
-                    AiRenderRequest(
-                        job_id=job.id,
-                        scene_id=scene.id,
-                        room_type=scene.room_type,
-                        style_code=job.style_template.code,
-                        prompt=cleanup.prompt,
-                        negative_prompt=cleanup.negative_prompt,
-                        control_image_bytes=a_result.image_bytes,
-                        on_provider_request_id=lambda request_id: (
-                            self._record_provider_request_id(cleanup_attempt, request_id)
-                        ),
-                    ),
-                    cleanup_attempt,
-                    recovery_request_id,
-                )
-        except AiRenderError as error:
-            self._finalize_attempt(
-                cleanup_attempt,
-                "FAILED",
-                error_code=error.__class__.__name__,
-                usage_json=getattr(error, "usage_json", None),
-            )
-            log_event(
-                "render.scene.wireframe_cleanup_failed",
-                scene_id=scene.id,
-                error=str(error),
-            )
-            return None
-        if looks_like_wireframe_leak(cleaned.image_bytes):
-            log_event(
-                "render.scene.wireframe_leak_after_cleanup", scene_id=scene.id,
-            )
-            self._finalize_attempt(
-                cleanup_attempt, "QUALITY_REJECTED", error_code="wireframe_leak",
-            )
-            return None
-        base_asset_id = self._store_refine_base_candidate(
-            job, scene, cleanup_no, a_result,
-            renderer_config_hash=renderer_config_snapshot_hash(
-                job.renderer_config_snapshot_json
-            ),
-        )
-        return cleaned, cleanup_attempt, base_asset_id
-
-    def _store_refine_base_candidate(
-        self,
-        job: db_models.RenderJob,
-        scene: db_models.RenderScene,
-        attempt_no: int,
-        a_result: AiRenderResult,
-        *,
-        renderer_config_hash: str | None = None,
-    ) -> str | None:
-        if self.storage is None or not a_result.image_bytes:
-            return None
-        base_url = self._store_render_result(
-            job.id, scene.id, attempt_no, a_result, "-base"
-        )
-        base_asset_id = str(uuid4())
-        # B1.6 留痕补齐(纯增量):candidate 底图同样落字节/配置留痕——
-        # 不发质量事件(中间产物,在线评测只覆盖 selected,见模块头决策记录)。
-        self.db_session.add(
-            db_models.RenderAsset(
-                id=base_asset_id,
-                render_scene_id=scene.id,
-                image_url=base_url,
-                width=a_result.width,
-                height=a_result.height,
-                provider_request_id=a_result.provider_request_id,
-                status="candidate",
-                object_path=self._asset_path(job.id, scene.id, attempt_no, a_result, "-base"),
-                content_hash=hashlib.sha256(a_result.image_bytes).hexdigest(),
-                mime_type=a_result.mime_type,
-                renderer_config_hash=renderer_config_hash,
-                provenance_manifest_json={},
-            )
-        )
-        self.db_session.commit()
-        return base_asset_id
 
     def _control_signed_url(self, path: str) -> str | None:
         """控制图公网签名 URL(OPT4-3 T3):仅公网 https storage 生效;file:// 等本地存储
@@ -1490,7 +1215,7 @@ class RenderPipeline:
         source = self.db_session.get(db_models.RenderAsset, source_id)
         if source is None or not source.content_hash:
             raise RuntimeError(f"execute 局部修复源 candidate 缺失: {source_id}")
-        source_bytes = self._read_asset_bytes(source)
+        source_url = self._repair_source_url(source)
         request = build_typed_repair_request(
             source_asset_content_hash=source.content_hash,
             region=region,
@@ -1506,7 +1231,14 @@ class RenderPipeline:
         ai_request = AiRenderRequest(
             job_id=scene.render_job_id, scene_id=scene.id,
             room_type=scene.room_type, style_code=scene.render_job.style_template.code,
-            prompt=request.prompt, control_image_bytes=source_bytes, repair=request,
+            prompt=request.prompt,
+            control_maps=[
+                AiRenderControlMap(
+                    name="base", url=source_url, content_type=source.mime_type or "image/png",
+                    size_bytes=0, role="base_image",
+                )
+            ],
+            repair=request,
             on_provider_request_id=lambda rid, a=attempt: self._record_provider_request_id(a, rid),
         )
         recovery_request_id = self._interrupted_provider_request_id(scene.id, "repair")
@@ -1612,6 +1344,15 @@ class RenderPipeline:
                 if callable(close):
                     close()
         raise RuntimeError(f"无法读取 candidate 字节: {asset.id}")
+
+    def _repair_source_url(self, asset) -> str:
+        """execute 局部修复源 candidate 的公网 URL（control_maps 投递）。"""
+        if self.storage is None or not asset.object_path:
+            raise RuntimeError(f"局部修复源 candidate 无对象路径: {asset.id}")
+        url = self._control_signed_url(asset.object_path)
+        if url is None:
+            raise RuntimeError(f"局部修复源 candidate 签名 URL 失败: {asset.id}")
+        return url
 
     def _repair_model_config_hash(self) -> str:
         from app.domains.rendering.recovery_contracts import canonical_recovery_sha256
@@ -1763,8 +1504,7 @@ class RenderPipeline:
                 "同输入重渲染与既有幂等身份约束冲突,须以新 variant 或输入演进"
             ) from error
         # 质量事件与它依赖的 attempt 证据必须同一 commit 可见。精修链里
-        # generation 关联 A candidate，refine 关联 selected B；selected B 的
-        # provenance 显式锚定 generation attempt，worker 不再猜测“最新终态”。
+        # selected B 的 provenance 显式锚定 generation attempt，worker 不再猜测"最新终态"。
         generation_asset_id = (
             generation_base_asset_id if refine_attempt is not None else asset_id
         )
@@ -1774,13 +1514,6 @@ class RenderPipeline:
             result=generation_result,
             asset_id=generation_asset_id,
         )
-        if refine_attempt is not None:
-            self._finalize_attempt_in_transaction(
-                refine_attempt,
-                "SUCCEEDED",
-                result=result,
-                asset_id=asset_id,
-            )
         quality_event = OutboxService(self.db_session).write_event(
             tenant_id=scene.render_job.tenant_id,
             event_type=QUALITY_REQUESTED_EVENT_TYPE,
@@ -2024,8 +1757,8 @@ class RenderPipeline:
     ) -> db_models.RenderAttempt:
         """write-ahead:调外部前写 RUNNING 行并独立 commit。
 
-        attempt_type:generation(主) | refine(精修跳,OPT4-5) | quality_vlm。
-        snapshot 缺省用主模型快照;精修跳传 refiner_snapshot 以留痕 B 模型。
+        attempt_type:generation(主) | repair(局部修复) | quality_vlm。
+        snapshot 缺省用主模型快照;repair/quality 传对应模型快照以留痕。
         input_hash(A8, #2 实发口径):**实际发给供应商**的控制输入指纹——按实发图
         集合以 bundle_hash 同一规则推导(单图降级 = whitebox-only 子集 hash;
         storage 缺席无图可发 = whitebox content_hash),消费方可据此精确还原
