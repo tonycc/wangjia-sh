@@ -224,6 +224,13 @@ def _prepare_isolated_tenant(db_session: Session, *, source_tenant_id: str, labe
         tenant_id=source_tenant_id, name=quality_name
     )
     pilot_tenant_id = f"q3-pilot-{_slug(label)}"
+    # 隔离租户必须在 tenants 表存在——plan_only 恢复决策的 FK 要求租户行
+    # (此前只克隆模型配置不建行,plan_only 写 render_recovery_decisions 时 FK 违约)。
+    if db_session.get(db_models.Tenant, pilot_tenant_id) is None:
+        db_session.add(
+            db_models.Tenant(id=pilot_tenant_id, code=pilot_tenant_id, name=f"pilot {label}")
+        )
+        db_session.flush()
     _clone_model(db_session, source=default_model, tenant_id=pilot_tenant_id, default=True)
     pilot_quality = _clone_model(
         db_session, source=quality_model, tenant_id=pilot_tenant_id, default=False
@@ -408,7 +415,21 @@ def _run_case(
         job = db_session.get(db_models.RenderJob, job.id)
         if job is None:
             raise Q3PilotRunError("pilot job 在渲染后消失")
-        scene, asset = _asset_for_job(db_session, job)
+        scene = db_session.scalar(
+            select(db_models.RenderScene).where(
+                db_models.RenderScene.render_job_id == job.id
+            )
+        )
+        # execute candidate-first 下,裁决失败的场景只有 candidate 没有 selected;
+        # 失败的 case 也是有效盲评样本(决策 FAIL 的候选),取 candidate 继续质量评测,
+        # 不中断整个跑批。
+        asset = db_session.scalar(
+            select(db_models.RenderAsset).where(
+                db_models.RenderAsset.render_scene_id == scene.id,
+            ).order_by(db_models.RenderAsset.created_at.desc()).limit(1)
+        )
+        if asset is None:
+            raise Q3PilotRunError(f"pilot 场景无候选/选中资产: {job.id}")
     original_factory = quality_tasks.build_quality_vlm_adapter
     if mode == "fake":
         quality_tasks.build_quality_vlm_adapter = lambda **_: _FakeQualityAdapter()
@@ -420,6 +441,37 @@ def _run_case(
     finally:
         quality_tasks.build_quality_vlm_adapter = original_factory
     return scene, asset
+
+
+def _set_tenant_recovery_mode(db_session: Session, tenant_id: str, mode: str) -> None:
+    """给隔离租户写 recovery.mode 配置(plan_only/execute 评测用)。"""
+    config = db_session.scalar(
+        select(db_models.AdminConfig).where(
+            db_models.AdminConfig.tenant_id == tenant_id,
+            db_models.AdminConfig.key == "rendering",
+        )
+    )
+    values = dict(config.value_json if config is not None else {})
+    values["render_recovery_mode"] = mode
+    if config is None:
+        config = db_models.AdminConfig(
+            id=str(uuid4()), tenant_id=tenant_id, key="rendering", value_json=values
+        )
+        db_session.add(config)
+    else:
+        config.value_json = values
+    db_session.commit()
+    invalidate_cache(tenant_id)
+
+
+def _set_job_recovery_mode(db_session: Session, job: db_models.RenderJob, mode: str) -> None:
+    """建单后改写冻结快照的 recovery.mode(不经重新建单)。"""
+    snapshot = dict(job.renderer_config_snapshot_json or {})
+    recovery = dict(snapshot.get("recovery") or {})
+    recovery["mode"] = mode
+    snapshot["recovery"] = recovery
+    job.renderer_config_snapshot_json = snapshot
+    db_session.commit()
 
 
 def _require_real_ready(db_session: Session, tenant_id: str) -> None:
@@ -435,15 +487,24 @@ def _require_real_ready(db_session: Session, tenant_id: str) -> None:
 def run_pilot(
     *, manifest_path: Path, output_dir: Path, source_tenant_id: str, label: str, mode: str,
     render_mode_override: str | None = None,
+    recovery_mode_override: str | None = None,
+    no_isolate: bool = False,
 ) -> Path:
     cases = _read_cases(manifest_path)
     db_session = SessionLocal()
     try:
         if mode == "real":
             _require_real_ready(db_session, source_tenant_id)
-        tenant_id = _prepare_isolated_tenant(
-            db_session, source_tenant_id=source_tenant_id, label=label
-        )
+        if no_isolate:
+            # 不隔离:直接用源租户(execute 评测需要稳定实体 hash,隔离克隆会让准入
+            # hash 失效;系统未上线,评测可直接用 system_default)。
+            tenant_id = source_tenant_id
+        else:
+            tenant_id = _prepare_isolated_tenant(
+                db_session, source_tenant_id=source_tenant_id, label=label
+            )
+        if recovery_mode_override is not None:
+            _set_tenant_recovery_mode(db_session, tenant_id, recovery_mode_override)
         if mode == "real":
             _require_real_ready(db_session, tenant_id)
             storage: Any = build_storage(get_settings())
@@ -455,6 +516,8 @@ def run_pilot(
             job = _materialize_job(
                 db_session, tenant_id=tenant_id, user=user, case=case, label=label
             )
+            if recovery_mode_override is not None:
+                _set_job_recovery_mode(db_session, job, recovery_mode_override)
             scene, asset = _run_case(
                 db_session, job=job, tenant_id=tenant_id, mode=mode, storage=storage,
                 render_mode_override=render_mode_override,
@@ -487,6 +550,14 @@ def main() -> None:
         "--render-mode", choices=("reference", "edit"), default=None,
         help="覆盖冻结快照的 render_mode（对照实验：reference vs edit 对比线框残留）",
     )
+    parser.add_argument(
+        "--recovery-mode", choices=("off", "plan_only", "execute"), default=None,
+        help="覆盖隔离租户与 job 冻结快照的 recovery.mode（阶段 C execute 准入评测用）",
+    )
+    parser.add_argument(
+        "--no-isolate", action="store_true",
+        help="不建隔离租户,直接用源租户跑(execute 评测需要稳定实体 hash)",
+    )
     args = parser.parse_args()
     cases = _read_cases(args.manifest)
     if not args.execute:
@@ -495,6 +566,7 @@ def main() -> None:
     bindings = run_pilot(
         manifest_path=args.manifest, output_dir=args.out, source_tenant_id=args.tenant_id,
         label=args.label, mode=args.mode, render_mode_override=args.render_mode,
+        recovery_mode_override=args.recovery_mode, no_isolate=args.no_isolate,
     )
     print(f"[q3-shadow-pilot] {args.mode} {len(cases)} outputs -> {bindings}")
 

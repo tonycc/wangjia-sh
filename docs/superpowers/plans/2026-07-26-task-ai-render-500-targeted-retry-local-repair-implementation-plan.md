@@ -537,7 +537,9 @@ npm run typecheck:wechat
 
 ## C9：固定评测、准入与生产切换决定
 
-状态: 工程层完成（2026-07-26；决策层 11/11 + 工程门槛全过，结论 EXTEND，execute 受 B2 GO 与真实固定集评测阻塞）
+状态: 功能完成，生产启用阻塞（2026-07-27；工程层、plan_only 真实流量采集及 execute 固定集跑批前的 runner/Q3 补偿验证已完成；B2 已 GO，阶段 C 正式准入仍为 EXTEND，待真实 execute 固定集与人工盲评）
+
+任务级实施计划: [AI-RENDER-500 C9 Pilot Execute 准入评测准备实施计划](2026-07-27-task-ai-render-500-c9-pilot-execute-preparation-implementation-plan.md)
 
 准入记录: [AI-RENDER-500 阶段 C 恢复准入记录](2026-07-26-ai-render-500-stage-c-admission-record.md)
 

@@ -257,10 +257,18 @@ class QualityReportService:
                 existing.report_hash != report_hash
                 or existing.source_attempt_id != source_attempt_id
             ):
-                raise QualityReportConflictError(
-                    "同一 Q3 输入已关联到不同 attempt 或报告内容，拒绝覆盖"
-                )
-            return existing
+                # B2.8 补偿重试:首次 response_invalid 已落 UNKNOWN 占位(attempt 1),
+                # 补偿调用成功(attempt 2)应以成功报告替换占位,而非与占位冲突。
+                # 仅当既有报告是 UNKNOWN 占位且本次是成功重试时允许替换。
+                if existing.decision == "UNKNOWN" and report.decision != "UNKNOWN":
+                    self.db_session.delete(existing)
+                    self.db_session.flush()
+                else:
+                    raise QualityReportConflictError(
+                        "同一 Q3 输入已关联到不同 attempt 或报告内容，拒绝覆盖"
+                    )
+            else:
+                return existing
 
         self._verify_ownership_chain(
             tenant_id=tenant_id,

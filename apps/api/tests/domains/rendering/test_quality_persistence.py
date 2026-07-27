@@ -54,6 +54,7 @@ from app.domains.rendering.quality_service import (
 )
 from app.domains.rendering.recovery_contracts import RecoveryDecisionV1
 from app.domains.rendering.recovery_service import RecoveryDecisionError, RecoveryDecisionService
+from app.domains.rendering.semantic_quality import SemanticQualityReportV1
 
 OTHER_TENANT_ID = "tenant-other"
 
@@ -192,6 +193,41 @@ def _recovery_decision() -> RecoveryDecisionV1:
         repair_attempts_used=0, projected_cost_fen=0, budget_remaining_fen=0,
         reason_code="no_blocking_issue",
     )
+
+
+def _q3_report(*, decision: str, unknown_reason: str | None = None) -> SemanticQualityReportV1:
+    return SemanticQualityReportV1(
+        room_type_match=True,
+        visible_opening_recall=1.0,
+        unexpected_opening_count=0,
+        opening_position_match=True,
+        core_furniture_recall=1.0,
+        furniture_position_match=True,
+        camera_composition_match=True,
+        wireframe_or_placeholder_detected=False,
+        severe_structure_drift=False,
+        aesthetic_score=0.8,
+        confidence=0.9,
+        issues=(),
+        decision=decision,
+        unknown_reason=unknown_reason,
+    )
+
+
+def _seed_quality_vlm_attempts(db_session: Session, scene_id: str) -> tuple[str, str, str]:
+    attempt_ids = ("attempt-q3-1", "attempt-q3-2", "attempt-q3-3")
+    db_session.add_all(
+        db_models.RenderAttempt(
+            id=attempt_id,
+            render_scene_id=scene_id,
+            attempt_type="quality_vlm",
+            attempt_no=index,
+            status="FAILED" if index != 2 else "SUCCEEDED",
+        )
+        for index, attempt_id in enumerate(attempt_ids, start=1)
+    )
+    db_session.commit()
+    return attempt_ids
 
 
 # ---------------------------------------------------------------------------
@@ -436,6 +472,54 @@ def test_save_report_rejects_source_attempt_id_in_b1(db_session: Session) -> Non
             runtime_version_json=dict(RUNTIME_VERSION),
             source_attempt_id="attempt-1",
         )
+
+
+def test_save_semantic_report_replaces_only_unknown_placeholder_on_compensation(
+    db_session: Session,
+) -> None:
+    """response_invalid 占位可被补偿成功替换，其他 Q3 输入冲突仍不可覆盖。"""
+    scene_id, asset_id = _seed_scene_asset(db_session)
+    first_attempt, second_attempt, third_attempt = _seed_quality_vlm_attempts(db_session, scene_id)
+    service = QualityReportService(db_session)
+    kwargs = {
+        "tenant_id": DEFAULT_TENANT_ID,
+        "render_scene_id": scene_id,
+        "render_asset_id": asset_id,
+        "input_hash": "12" * 32,
+        "input_hashes": {"request_hash": "34" * 32},
+        "policy_version": "q3-semantic-v2",
+        "runtime_version_json": {"worker": "q3"},
+    }
+
+    placeholder = service.save_semantic_report(
+        _q3_report(decision="UNKNOWN", unknown_reason="response_invalid"),
+        source_attempt_id=first_attempt,
+        **kwargs,
+    )
+    db_session.commit()
+
+    compensated = service.save_semantic_report(
+        _q3_report(decision="PASS"),
+        source_attempt_id=second_attempt,
+        **kwargs,
+    )
+    db_session.commit()
+
+    assert compensated.id != placeholder.id
+    assert compensated.decision == "PASS"
+    assert compensated.source_attempt_id == second_attempt
+    assert db_session.scalar(select(func.count()).select_from(db_models.RenderQualityReport)) == 1
+
+    with pytest.raises(QualityReportConflictError, match="拒绝覆盖"):
+        service.save_semantic_report(
+            _q3_report(decision="UNKNOWN", unknown_reason="response_invalid"),
+            source_attempt_id=third_attempt,
+            **kwargs,
+        )
+
+    persisted = db_session.scalar(select(db_models.RenderQualityReport))
+    assert persisted is not None
+    assert persisted.id == compensated.id
 
 
 def test_save_report_rejects_report_mismatch_with_unique_key(db_session: Session) -> None:
