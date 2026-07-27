@@ -539,9 +539,9 @@ npm run typecheck:wechat
 
 状态: 进行中（2026-07-27；candidate-first execute 主链路、plan_only 真实流量、按 calibration/holdout 分层的 fixed-set runner 与双盲标签契约均已具备。B2 已 GO，阶段 C 正式准入仍为 EXTEND；待真实 calibration、受控故障重放与人工盲评）
 
-任务级实施计划: [AI-RENDER-500 C9 Calibration/Holdout 执行分层门禁实施计划](2026-07-27-task-ai-render-500-c9-split-execution-gate-implementation-plan.md)
+任务级实施计划: [AI-RENDER-500 C9 真实 Calibration Fixed-Set 执行计划](2026-07-27-task-ai-render-500-c9-calibration-execute-implementation-plan.md)
 
-前置任务级实施计划: [AI-RENDER-500 C9 Execute 固定集 Runner 与盲评包实施计划](2026-07-27-task-ai-render-500-c9-execute-runner-blind-package-implementation-plan.md)、[AI-RENDER-500 C9 恢复固定评测集与盲评契约冻结实施计划](2026-07-27-task-ai-render-500-c9-recovery-eval-freeze-implementation-plan.md)、[AI-RENDER-500 C9 Pilot Execute 准入评测准备实施计划](2026-07-27-task-ai-render-500-c9-pilot-execute-preparation-implementation-plan.md)
+前置任务级实施计划: [AI-RENDER-500 C9 Calibration/Holdout 执行分层门禁实施计划](2026-07-27-task-ai-render-500-c9-split-execution-gate-implementation-plan.md)、[AI-RENDER-500 C9 Execute 固定集 Runner 与盲评包实施计划](2026-07-27-task-ai-render-500-c9-execute-runner-blind-package-implementation-plan.md)、[AI-RENDER-500 C9 恢复固定评测集与盲评契约冻结实施计划](2026-07-27-task-ai-render-500-c9-recovery-eval-freeze-implementation-plan.md)、[AI-RENDER-500 C9 Pilot Execute 准入评测准备实施计划](2026-07-27-task-ai-render-500-c9-pilot-execute-preparation-implementation-plan.md)
 
 准入记录: [AI-RENDER-500 阶段 C 恢复准入记录](2026-07-26-ai-render-500-stage-c-admission-record.md)
 

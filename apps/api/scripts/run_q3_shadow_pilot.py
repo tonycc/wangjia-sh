@@ -389,6 +389,10 @@ def _run_case(
     db_session: Session, *, job: db_models.RenderJob, tenant_id: str, mode: str, storage: Any,
     render_mode_override: str | None = None,
 ) -> tuple[db_models.RenderScene, db_models.RenderAsset]:
+    snapshot = job.renderer_config_snapshot_json or {}
+    recovery = snapshot.get("recovery") if isinstance(snapshot, dict) else None
+    recovery_mode = recovery.get("mode") if isinstance(recovery, dict) else None
+    terminal_failed_result: tuple[db_models.RenderScene, db_models.RenderAsset] | None = None
     if job.status == RenderJobStatus.FAILED.value:
         failed_scene = db_session.scalar(
             select(db_models.RenderScene).where(
@@ -399,7 +403,7 @@ def _run_case(
             db_session.scalar(
                 select(db_models.RenderAsset).where(
                     db_models.RenderAsset.render_scene_id == failed_scene.id
-                )
+                ).order_by(db_models.RenderAsset.created_at.desc()).limit(1)
             )
             if failed_scene is not None
             else None
@@ -413,11 +417,16 @@ def _run_case(
             job.status = RenderJobStatus.QUEUED.value
             job.failure_summary = None
             db_session.commit()
+        elif failed_scene is not None and existing_asset is not None:
+            terminal_failed_result = (failed_scene, existing_asset)
     if job.status == RenderJobStatus.SUCCEEDED.value:
         scene, asset = _asset_for_job(db_session, job)
+    elif terminal_failed_result is not None:
+        # execute 终态失败仍是固定集有效样本。续跑直接复用既有候选，禁止再次
+        # 进入渲染或 Q3，避免为同一基础输出重复付费。
+        scene, asset = terminal_failed_result
     else:
         scene, asset = None, None
-    snapshot = job.renderer_config_snapshot_json or {}
     if scene is None or asset is None:
         if mode == "real":
             model = AiModelService(db_session).get_default_entity(tenant_id=tenant_id)
@@ -455,6 +464,11 @@ def _run_case(
         )
         if asset is None:
             raise Q3PilotRunError(f"pilot 场景无候选/选中资产: {job.id}")
+    if recovery_mode == "execute":
+        # candidate-first pipeline 已对每个候选同步完成 Q0-Q3 并把报告写入恢复
+        # 决策 provenance。runner 再调用一次会重复付费，且可能试图替换已被
+        # 不可变决策引用的 UNKNOWN 报告。
+        return scene, asset
     original_factory = quality_tasks.build_quality_vlm_adapter
     if mode == "fake":
         quality_tasks.build_quality_vlm_adapter = lambda **_: _FakeQualityAdapter()

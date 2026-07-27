@@ -274,6 +274,105 @@ def test_run_case_uses_candidate_when_execute_cannot_select_an_asset(
     ]
 
 
+def test_run_case_reuses_failed_execute_candidate_without_duplicate_calls(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    job = _seed_job_graph(db_session)
+    scene = db_session.get(db_models.RenderScene, "pilot-scene")
+    assert scene is not None
+    job.status = "FAILED"
+    job.renderer_config_snapshot_json = {
+        "recovery": {"policy_version": "recovery-v1", "mode": "execute"}
+    }
+    scene.status = "FAILED"
+    db_session.add(
+        db_models.RenderAsset(
+            id="failed-execute-candidate",
+            render_scene_id=scene.id,
+            image_url="https://assets.test/failed-execute.png",
+            width=8,
+            height=8,
+            status="candidate",
+            content_hash="cd" * 32,
+        )
+    )
+    db_session.commit()
+    monkeypatch.setattr(
+        pilot,
+        "RenderPipeline",
+        lambda **_: pytest.fail("FAILED execute candidate 续跑不得重进 pipeline"),
+    )
+    monkeypatch.setattr(
+        pilot.quality_tasks,
+        "run_quality_evaluation",
+        lambda *_args, **_kwargs: pytest.fail("execute pipeline 后不得重复运行 Q3"),
+    )
+
+    returned_scene, asset = _run_case(
+        db_session,
+        job=job,
+        tenant_id=job.tenant_id,
+        mode="fake",
+        storage=object(),
+    )
+
+    assert returned_scene.id == scene.id
+    assert asset.id == "failed-execute-candidate"
+
+
+def test_run_case_execute_pipeline_does_not_dispatch_post_quality(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    job = _seed_job_graph(db_session)
+    job.renderer_config_snapshot_json = {
+        "recovery": {"policy_version": "recovery-v1", "mode": "execute"}
+    }
+    db_session.commit()
+
+    class CandidateFirstPipeline:
+        def __init__(self, **_: object) -> None:
+            pass
+
+        def run(self, job_id: str) -> None:
+            scene = db_session.scalar(
+                select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == job_id)
+            )
+            assert scene is not None
+            db_session.add(
+                db_models.RenderAsset(
+                    id="new-execute-candidate",
+                    render_scene_id=scene.id,
+                    image_url="https://assets.test/new-execute.png",
+                    width=8,
+                    height=8,
+                    status="candidate",
+                    content_hash="ef" * 32,
+                )
+            )
+            stored_job = db_session.get(db_models.RenderJob, job_id)
+            assert stored_job is not None
+            stored_job.status = "FAILED"
+            db_session.commit()
+
+    monkeypatch.setattr(pilot, "RenderPipeline", CandidateFirstPipeline)
+    monkeypatch.setattr(
+        pilot.quality_tasks,
+        "run_quality_evaluation",
+        lambda *_args, **_kwargs: pytest.fail("execute pipeline 后不得重复运行 Q3"),
+    )
+
+    scene, asset = _run_case(
+        db_session,
+        job=job,
+        tenant_id=job.tenant_id,
+        mode="fake",
+        storage=object(),
+    )
+
+    assert scene.id == "pilot-scene"
+    assert asset.id == "new-execute-candidate"
+
+
 def test_run_pilot_no_isolate_uses_source_tenant_without_cloning(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
