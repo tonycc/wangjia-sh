@@ -4,7 +4,7 @@
 
 ## 当前口径
 
-本项目已形成微信小程序、FastAPI API、Celery worker、对象存储、Vue 管理端的本地验收闭环，并在 MVP 主链路之上完成了**供应链能力扩展 Phase 0–1**（IAM、物料域；原 Phase 2 报价域已被智能算量 v2 干净切换取代）、一轮**管理端 UI 重构**、**AI 唯一在线链 D1-D5 收口**，以及**运行时配置单一来源**收口。
+本项目已形成微信小程序、FastAPI API、Celery worker、对象存储、Vue 管理端的本地验收闭环，并在 MVP 主链路之上完成了**供应链能力扩展 Phase 0–1**（IAM、物料域；原 Phase 2 报价域已被智能算量 v2 干净切换取代）、一轮**管理端 UI 重构**、**AI 唯一在线链 D1-D5 收口**、**C9-R1 Q3 离线保守回放**，以及**运行时配置单一来源**收口。
 
 当前渲染运行目标态为：冻结输入与 ControlBundle → 多图 AI 主生成 → Q0-Q3 → 单 bbox
 repair/一次全局重生成 → 唯一 selected 或稳定失败。PBR、Blender、shadow、Liblib、旧
@@ -34,12 +34,12 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
 - **阶段 B2**：Q3 正式人工准入为 `GO`。
 - **阶段 C**：工程链和真实 calibration 已完成，当前结论 `EXTEND`。39 输出中识别出
   22 个 Q3 false negative、15 个 false positive、12 个 false failure；24 个全局重生成
-  没有人工正收益。holdout fail-closed 门禁已启用，当前配置不能进入正式 holdout。
-- **阶段 D**：D1-D5 已完成，删除 Liblib、旧 Refiner、单图兼容和旧变体运行语义；
-  API、管理端、小程序和部署链已统一为新 AI 链，静态退出与密钥扫描进入发布 CI；下一项为
-  C9-R1 离线 Q3 回放。
-- **上线策略**：阶段 C `EXTEND` 不再阻塞 D4-D5 和 D6-A 自动化验收。完成 C9-R1 低成本
-  Q3 离线回放后，可在专用内部租户小批量运行 D6-B `execute`，逐输出人工确认；公开生产
+  没有人工正收益。C9-R1 将 8 条干净主图保留为自动接受、31 条收敛为人工复核、0 条
+  全局重生成，内部演练门为 `PASS`；正式 holdout 仍被 fail-closed 阻塞。
+- **阶段 D**：D1-D5 与 C9-R1 已完成，API、管理端、小程序和部署链已统一为新 AI 链；
+  静态退出与密钥扫描进入发布 CI；下一项为 D6-A 自动化工程验收。
+- **上线策略**：阶段 C `EXTEND` 不再阻塞 D6-A 自动化验收。C9-R1 通过后，可为专用内部
+  租户 D6-B 小批量 `execute` 做准备并逐输出人工确认；公开生产
   自动交付仍需一次新 calibration、holdout 和阶段 C 正式 `GO`。
 
 ### 管理端与运行时配置
@@ -61,15 +61,13 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
 
 ## 已知待办
 
-1. **C9-R1 低成本质量修正**：复用既有 63 张 panel 和人工终值；优先纯规则回放，不重新
-   生成装修图片。
-2. **D6-A/B 受控演练**：先自动化 E2E/失败注入，再以专用内部租户小批量真实 `execute`，
+1. **D6-A/B 受控演练**：先自动化 E2E/失败注入，再以专用内部租户小批量真实 `execute`，
    逐输出人工确认并演练 `execute -> plan_only -> off`。
-3. **正式质量准入**：链路稳定后只运行一次新 calibration 和一次性 holdout；达标后才扩大
+2. **正式质量准入**：链路稳定后只运行一次新 calibration 和一次性 holdout；达标后才扩大
    灰度并允许真实用户自动交付。
-4. **接入真实酷家乐 adapter**，替换当前临时样本数据源（公开生产真实户型的核心阻塞）。
-5. **管理端 Dashboard `daily_trend`**：补近 N 天成功/失败计数和前端类型契约。
-6. **生产环境准备**：密钥、对象存储、Redis、Celery worker、管理端账号、小程序真机验收。
+3. **接入真实酷家乐 adapter**，替换当前临时样本数据源（公开生产真实户型的核心阻塞）。
+4. **管理端 Dashboard `daily_trend`**：补近 N 天成功/失败计数和前端类型契约。
+5. **生产环境准备**：密钥、对象存储、Redis、Celery worker、管理端账号、小程序真机验收。
 
 代码级遗留问题（渲染/布局链路梳理出的 6 项）见 [待处理问题清单](backlog.md)。
 
@@ -82,13 +80,15 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
   OpenAPI drift 和 `git diff --check` 通过。
 - D1-D5 的代码清理、迁移、OpenAPI/client、小程序和部署静态退出已完成；D5 后端全量
   `1979 passed`，Ruff、前端验证、OpenAPI drift、Shell/Compose 和旧链/密钥扫描通过。
+- C9-R1 纯离线回放完成：输入 39 输出/63 panel，策略分布 8/31/0；新增付费调用和人工
+  标签均为 0，定向与相关回归 `31 passed`，真实回放重复执行逐字节一致。
 
 完整发布前验证的标准命令集另见 [本地开发 runbook](runbooks/local-development.md)、[管理端本地验收清单](runbooks/admin-web-local-acceptance-checklist.md) 与 [小程序发布检查清单](runbooks/wechat-miniapp-release-checklist.md)，至少包括 `ruff check`、`validate:ui`、`lint:admin`、`build`、`typecheck:wechat`、`lint:wechat`、`scripts/start-local.sh --check`、`git diff --check`。
 
 ## 下一步
 
-1. 执行 C9-R1：现有 63 张 panel 离线回放与最小保守修正，不生成新装修图片。
-2. 执行 D6-A/B：自动化 E2E/失败注入后，专用内部租户小批量真实演练并回退。
+1. 执行 D6-A：自动化 E2E、失败注入、配额、通知、幂等、租约和 fencing 验收。
+2. 执行 D6-B：专用内部租户小批量真实演练并回退，逐输出人工确认。
 3. 归档 D7-A，状态写为“内部演练完成、公开生产阻塞”。
 4. 链路稳定后只执行一次新 calibration/holdout；阶段 C 正式 `GO` 后扩大灰度。
 5. 并行准备真实酷家乐 adapter 与生产环境依赖，公开生产前完成真机验收。

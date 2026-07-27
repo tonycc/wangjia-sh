@@ -1970,9 +1970,11 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 ### 任务 AI-RENDER-500: 阶段 C 针对性重试、局部修复与候选裁决
 
-状态: 功能完成、公开生产阻塞（2026-07-27；C1-C9 工程层、真实 calibration 与失败归因完成，阶段 C 为 `EXTEND`。不再阻塞 D4-D5 和自动化验收；C9-R1 后允许专用内部租户受控 `execute` 演练，正式 holdout 与真实用户自动交付继续阻塞）
+状态: 功能完成、公开生产阻塞（2026-07-27；C1-C9、真实 calibration、失败归因与 C9-R1 离线保守回放完成，阶段 C 仍为 `EXTEND`。内部演练门为 `PASS`，正式 holdout 与真实用户自动交付继续阻塞）
 
 任务级实施计划: [AI-RENDER-500 阶段 C 实施计划](2026-07-26-task-ai-render-500-targeted-retry-local-repair-implementation-plan.md)
+
+C9-R1 任务级实施计划: [AI-RENDER-500 C9-R1 Q3 离线保守回放实施计划](2026-07-27-task-ai-render-500-c9-r1-offline-q3-conservative-replay-implementation-plan.md)
 
 C1 任务级实施计划: [AI-RENDER-500 C1 恢复契约、配置与决策矩阵实施计划](2026-07-26-task-ai-render-500-c1-recovery-contracts-implementation-plan.md)
 
@@ -1994,7 +1996,7 @@ C1 任务级实施计划: [AI-RENDER-500 C1 恢复契约、配置与决策矩阵
 
 ### 任务 AI-RENDER-600: 阶段 D AI 唯一在线链切换
 
-状态: 进行中（2026-07-27；D1-D5 已完成，下一项为 C9-R1 离线 Q3 回放。随后推进 D6-A 自动化验收，并在 C9-R1 后开展专用内部租户 D6-B 真实演练。阶段 C `GO` 只阻塞 D6-C 正式质量准入、扩大灰度和真实用户自动交付）
+状态: 进行中（2026-07-27；D1-D5 与 C9-R1 已完成，下一项为 D6-A 自动化验收，随后开展专用内部租户 D6-B 真实演练。阶段 C `GO` 只阻塞 D6-C 正式质量准入、扩大灰度和真实用户自动交付）
 
 任务级实施计划: [AI-RENDER-600 阶段 D AI 唯一在线链切换实施计划](2026-07-27-task-ai-render-600-ai-only-online-cutover-implementation-plan.md)
 
@@ -2010,7 +2012,8 @@ C1 任务级实施计划: [AI-RENDER-500 C1 恢复契约、配置与决策矩阵
 - [x] D3：完成数据库、运行配置和旧变体的一次性迁移与审计链保留。
 - [x] D4：收口 API、OpenAPI、管理端和小程序，只暴露新 AI 链。
 - [x] D5：清理部署依赖并完成全仓旧链静态退出断言。
-- [ ] C9-R1：用现有 63 张 panel/人工终值做 Q3 离线回放与最小保守修正，不生成新装修图片。
+- [x] C9-R1：用现有 63 张 panel/人工终值完成 Q3 离线回放与最小保守修正；内部演练门
+  `PASS`，阶段 C 仍为 `EXTEND`。
 - [ ] D6-A：完成自动化端到端、故障注入、配额/通知/幂等/fencing 验收。
 - [ ] D6-B：专用内部租户小批量真实 `execute`，逐输出人工确认并演练回退。
 - [ ] D7-A：归档工程链路与内部演练证据，状态为“内部演练完成、公开生产阻塞”。

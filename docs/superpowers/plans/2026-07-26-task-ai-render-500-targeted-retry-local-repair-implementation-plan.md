@@ -537,9 +537,11 @@ npm run typecheck:wechat
 
 ## C9：固定评测、准入与生产切换决定
 
-状态: 功能完成、公开生产阻塞（2026-07-27；真实 calibration、双盲定稿、揭盲评分与逐例归因已完成，阶段 C 为 `EXTEND`。当前结果不再阻塞 D4-D5 和自动化验收；完成 C9-R1 低成本 Q3 最小修正后，允许专用内部租户开展小批量真实 `execute` 演练，但继续阻塞 holdout、扩大灰度和真实用户自动交付）
+状态: 功能完成、公开生产阻塞（2026-07-27；真实 calibration、双盲定稿、揭盲评分、逐例归因和 C9-R1 离线保守回放已完成，阶段 C 仍为 `EXTEND`。C9-R1 内部演练门为 `PASS`，允许继续 D6-A，并为专用内部租户 D6-B 做准备，但继续阻塞 holdout、扩大灰度和真实用户自动交付）
 
 任务级实施计划: [AI-RENDER-500 C9 Calibration 失败归因与 Holdout 门禁实施计划](2026-07-27-task-ai-render-500-c9-calibration-failure-audit-holdout-gate-implementation-plan.md)
+
+C9-R1 任务级实施计划: [AI-RENDER-500 C9-R1 Q3 离线保守回放实施计划](2026-07-27-task-ai-render-500-c9-r1-offline-q3-conservative-replay-implementation-plan.md)
 
 前置任务级实施计划: [AI-RENDER-500 C9 Calibration 揭盲评分实施计划](2026-07-27-task-ai-render-500-c9-calibration-reveal-scoring-implementation-plan.md)、[AI-RENDER-500 C9 Calibration 双盲标注与仲裁工具实施计划](2026-07-27-task-ai-render-500-c9-calibration-blind-annotation-tool-implementation-plan.md)、[AI-RENDER-500 C9 真实 Calibration Fixed-Set 执行计划](2026-07-27-task-ai-render-500-c9-calibration-execute-implementation-plan.md)、[AI-RENDER-500 C9 Calibration/Holdout 执行分层门禁实施计划](2026-07-27-task-ai-render-500-c9-split-execution-gate-implementation-plan.md)、[AI-RENDER-500 C9 Execute 固定集 Runner 与盲评包实施计划](2026-07-27-task-ai-render-500-c9-execute-runner-blind-package-implementation-plan.md)、[AI-RENDER-500 C9 恢复固定评测集与盲评契约冻结实施计划](2026-07-27-task-ai-render-500-c9-recovery-eval-freeze-implementation-plan.md)、[AI-RENDER-500 C9 Pilot Execute 准入评测准备实施计划](2026-07-27-task-ai-render-500-c9-pilot-execute-preparation-implementation-plan.md)
 
@@ -557,6 +559,18 @@ npm run typecheck:wechat
   确认、限制任务数/成本/deadline，并可立即切回 `plan_only/off`。
 - 内部演练不是生产质量准入，不得生成 `READY_FOR_HOLDOUT`、阶段 C `GO` 或扩大租户范围。
 - 完整链路稳定后只运行一次新 calibration；达标后冻结配置并一次性运行 holdout。
+
+### C9-R1 离线回放结果（2026-07-27）
+
+- [x] 使用冻结 audit 的 39 条输出/63 张 panel 完成纯离线复算；未新增 generation、
+  quality VLM 或人工标签。
+- [x] 冻结 `internal-rehearsal-conservative-v1`：8 条干净主图建议自动接受，31 条进入
+  人工复核，0 条稳定失败，0 条全局重生成。
+- [x] 15 个已知 Q3 false positive 自动选择数为 0，22 个已知 Q3 false negative 自动
+  失败数为 0；24 次无人工收益的全局重生成全部被抑制。
+- [x] 内部演练门为 `PASS`，但阶段 C 仍为 `EXTEND`，`ready_for_holdout=false`。
+- [x] 任务级实施计划与证据：
+  [AI-RENDER-500 C9-R1 Q3 离线保守回放实施计划](2026-07-27-task-ai-render-500-c9-r1-offline-q3-conservative-replay-implementation-plan.md)。
 
 ### 开发步骤
 

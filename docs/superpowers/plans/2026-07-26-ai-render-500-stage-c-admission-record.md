@@ -3,7 +3,7 @@
 > 日期：2026-07-26
 > 范围：阶段 C 恢复决策层、工程门槛与真实 calibration fixed-set（设计 §16.2 第 1-6 层）
 > 结论：`EXTEND`（真实 calibration 揭盲评分已完成并出现明确负向证据；禁止将当前配置作为生产准入配置冻结或运行 holdout，公开生产 `execute` 继续阻塞）
-> hard gate / execute：普通租户保持 `off`/`plan_only`；完成 C9-R1 后仅允许专用内部租户按 D6-B 边界短时 `execute` 演练
+> hard gate / execute：普通租户保持 `off`/`plan_only`；C9-R1 内部演练门已 `PASS`，仅允许继续 D6-A，并按 D6-B 边界准备专用内部租户短时 `execute` 演练
 
 ## 证据范围
 
@@ -111,10 +111,11 @@ generation/recovery 调用、双盲人工定稿和正式揭盲评分。B2 已在
 不具备可接受的人工收益，且局部修复、保护区漂移、问题组覆盖和成本证据不足。当前配置不得
 作为生产准入配置冻结，holdout 不得运行。
 
-为尽快完成完整 AI 链路并部署真实演练，阶段 C `EXTEND` 不再阻塞 D4-D5、自动化 D6-A
-和专用内部租户 D6-B。D6-B 前必须先完成 C9-R1：用既有 Q3 报告、63 张 panel 和人工终值
-做低成本离线回放与保守策略修正；不重新生成装修图片、不新增人工标签。内部演练配置只做
-run-scoped hash 留证，不等同于 production freeze。
+为尽快完成完整 AI 链路并部署真实演练，阶段 C `EXTEND` 不再阻塞自动化 D6-A 和专用
+内部租户 D6-B。C9-R1 已用既有 Q3 报告、63 张 panel 和人工终值完成低成本离线回放：
+8 条干净主图建议自动接受、31 条进入人工复核、0 条全局重生成，未重新生成装修图片或新增
+人工标签。内部演练门为 `PASS`，但配置只做 run-scoped hash 留证，不等同于 production
+freeze，阶段 C 仍为 `EXTEND`。
 
 生产 `execute` 启用必须同时满足（设计 §5.4、§20）：
 
@@ -142,8 +143,8 @@ run-scoped hash 留证，不等同于 production freeze。
 
 1. candidate-first pipeline 分流已接入：generation A 先落 candidate、同步 Q0-Q3 质量闸、真实付费 repair attempt、A2 全局重生成和唯一 selected fencing 事务均走同一主链；
 2. plan_only 实流量已采集（§16.2 第 5 层）：动作分布、预计成本和误触发初判见上文；
-3. 下一步优先完成 D4、D5；随后执行 C9-R1 离线回放与最小保守修正，不生成新装修图片；
-4. C9-R1 通过后进入 D6-A 自动化验收和 D6-B 专用内部租户小批量真实演练；
+3. C9-R1 离线回放与最小保守修正已完成，没有生成新装修图片；
+4. 下一步进入 D6-A 自动化验收，再准备 D6-B 专用内部租户小批量真实演练；
 5. 完整链路稳定后，通过受控故障重放补齐缺失问题组，并只运行一次新 calibration；
 6. 新 calibration 达标后冻结配置与 `EditComparisonPolicyV1`，以独立 run 一次性执行
    holdout（15 输出）；
