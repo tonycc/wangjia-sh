@@ -22,7 +22,11 @@ import {
   retryRenderScene,
 } from "../../services/api";
 import { env } from "../../config/env";
-import { isRenderJobFailed, isRenderJobResultReady } from "../../models/render";
+import {
+  getSelectedSceneAsset,
+  isRenderJobFailed,
+  isRenderJobResultReady,
+} from "../../models/render";
 import type { CameraPreset } from "../../lib/floorplan/camera-presets";
 import { roomCameraPresets } from "../../lib/floorplan/camera-presets";
 import type { Point2D } from "../../lib/floorplan/geometry";
@@ -105,32 +109,11 @@ function cameraFromSceneParams(cameraParams: unknown): CameraPreset | null {
   };
 }
 
-// 终图=selected;candidate 是双模型链第一跳底图(留档),误取会把"体块风底图"
-// 当效果图展示(2026-07-13 真机 bug:资产顺序不定,candidate 排前就被选中)
-function sceneImageUrl(scene: { assets?: Array<{ image_url?: string; status?: string }> } | undefined): string {
-  let fallback = "";
-  for (const asset of scene?.assets ?? []) {
-    if (!asset.image_url || !asset.image_url.startsWith("http")) {
-      continue;
-    }
-    if (asset.status === "selected") {
-      return asset.image_url;
-    }
-    if (!fallback) {
-      fallback = asset.image_url;
-    }
-  }
-  return fallback;
-}
-
-function firstImageUrl(job: RenderJobResult): string {
-  for (const scene of job.scenes ?? []) {
-    const url = sceneImageUrl(scene);
-    if (url) {
-      return url;
-    }
-  }
-  return "";
+function sceneImageUrl(
+  scene: NonNullable<RenderJobResult["scenes"]>[number] | undefined,
+): string {
+  const asset = getSelectedSceneAsset(scene);
+  return asset?.image_url?.startsWith("http") ? asset.image_url : "";
 }
 
 function waitMs(ms: number): Promise<void> {
@@ -806,8 +789,7 @@ Page({
         this.stopPolling();
         this.stopProgress();
         this.setData({ renderProgress: 100, viewMode: "interior" });
-        // 优先本 scene 的 selected 图,避免多场景 job 误取其他房间
-        const url = sceneImageUrl(scene) || firstImageUrl(job);
+        const url = sceneImageUrl(scene);
         const space = this.data.spaces.find((item) => item.roomId === roomId);
         const renderedPresetIndex = space?.presetIndex ?? 0;
         if (!url) {

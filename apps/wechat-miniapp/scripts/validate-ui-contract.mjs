@@ -282,6 +282,57 @@ if (existsSync(join(root, renderResultWxmlPath))) {
   }
 }
 
+const renderModelScript = readText("miniprogram/models/render.ts");
+const renderResultD4Script = readText("miniprogram/pages/render-result/index.ts");
+const renderSpaceD4Script = readText("miniprogram/pages/render-space/index.ts");
+const renderWaitD4Script = readText("miniprogram/pages/render-wait/index.ts");
+const taskDetailD4Script = readText("miniprogram/pages/task-detail/index.ts");
+for (const snippet of [
+  "getSelectedSceneAsset",
+  "getSelectedRenderAssets",
+  'asset.status === "selected"',
+  "input_",
+  "capability_",
+  "provider_",
+  "quality_",
+  "asset_",
+  "storage_",
+  "database_",
+  "deadline_",
+  "system_automatic_recovery_exhausted",
+]) {
+  if (!renderModelScript.includes(snippet)) {
+    failures.push(`渲染共享模型缺少 D4 selected-only 或稳定失败分类: ${snippet}`);
+  }
+}
+for (const snippet of [
+  "getSelectedSceneAsset",
+  "confirmRegeneration",
+  "当前结果会保留",
+  "/pages/render-space/index",
+]) {
+  if (!renderResultD4Script.includes(snippet)) {
+    failures.push(`渲染结果页缺少 D4 结果或重新生成边界: ${snippet}`);
+  }
+}
+for (const forbidden of [
+  "displayable[0]",
+  "retryRenderScene",
+  "createRenderJob",
+  "failure_summary",
+  "failure_reason",
+]) {
+  if (renderResultD4Script.includes(forbidden)) {
+    failures.push(`渲染结果页不得回退旧资产、直接发起任务或展示自由失败文本: ${forbidden}`);
+  }
+}
+if (renderSpaceD4Script.includes("firstImageUrl") || renderSpaceD4Script.includes("let fallback")) {
+  failures.push("逐空间效果页不得把其他场景或 candidate 资产作为 selected 终图兜底");
+}
+if (renderWaitD4Script.includes("failure_summary") || taskDetailD4Script.includes("failure_reason")) {
+  failures.push("等待页和任务详情不得直接展示后端自由失败文本");
+}
+
 for (const file of visiblePageFiles) {
   if (!existsSync(join(root, file))) {
     continue;

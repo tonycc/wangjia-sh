@@ -6,11 +6,25 @@ export type RenderJobStatus = components["schemas"]["RenderJobStatus"];
 export type RenderScene = components["schemas"]["RenderScene"];
 export type RenderSceneStatus = components["schemas"]["RenderSceneStatus"];
 export type RenderStatusTone = "active" | "failed" | "neutral" | "success" | "warning";
+export type RenderFailureCategory =
+  | "capability"
+  | "database"
+  | "deadline"
+  | "input"
+  | "no_deliverable"
+  | "provider"
+  | "quality"
+  | "storage"
+  | "system";
 
 export interface RenderStatusCopy {
   note: string;
   title: string;
   tone: RenderStatusTone;
+}
+
+export interface RenderFailureCopy extends RenderStatusCopy {
+  category: RenderFailureCategory;
 }
 
 export const RENDER_JOB_STATUS_TEXT: Record<RenderJobStatus, string> = {
@@ -67,12 +81,150 @@ export function isRenderJobFailed(status: RenderJobStatus): boolean {
   return FAILED_RENDER_STATUSES.includes(status);
 }
 
-export function getRenderAssets(job: RenderJob): RenderAsset[] {
-  return (job.scenes ?? []).flatMap((scene) => scene.assets ?? []);
+export function getSelectedSceneAsset(scene?: RenderScene): RenderAsset | undefined {
+  return (scene?.assets ?? []).find((asset) => asset.status === "selected");
+}
+
+export function getSelectedRenderAssets(job: RenderJob): RenderAsset[] {
+  return (job.scenes ?? [])
+    .map((scene) => getSelectedSceneAsset(scene))
+    .filter((asset): asset is RenderAsset => Boolean(asset));
 }
 
 export function getResultImageUrls(job: RenderJob): string[] {
-  return getRenderAssets(job).map((asset) => asset.image_url);
+  return getSelectedRenderAssets(job).map((asset) => asset.image_url);
+}
+
+function getFailureCategory(
+  failureCode?: string | null,
+  failureOrigin?: string | null,
+  status?: RenderJobStatus,
+): RenderFailureCategory {
+  const code = failureCode?.toLowerCase() ?? "";
+  const origin = failureOrigin?.toLowerCase() ?? "";
+
+  if (status === "EXPIRED" || code.startsWith("deadline_") || code.includes("deadline")) {
+    return "deadline";
+  }
+
+  if (code.startsWith("input_") || origin === "user") {
+    return "input";
+  }
+
+  if (code.startsWith("capability_")) {
+    return "capability";
+  }
+
+  if (code.startsWith("provider_") || origin === "provider") {
+    return "provider";
+  }
+
+  if (code.startsWith("quality_")) {
+    return "quality";
+  }
+
+  if (
+    code === "system_automatic_recovery_exhausted" ||
+    code === "system_candidate_selection_uncertain" ||
+    code === "system_recovery_budget_exhausted"
+  ) {
+    return "no_deliverable";
+  }
+
+  if (code.startsWith("asset_") || code.startsWith("storage_") || origin === "storage") {
+    return "storage";
+  }
+
+  if (code.startsWith("database_") || origin === "database") {
+    return "database";
+  }
+
+  return code ? "system" : "no_deliverable";
+}
+
+function copyForFailureCategory(category: RenderFailureCategory): RenderFailureCopy {
+  switch (category) {
+    case "input":
+      return {
+        category,
+        note: "请返回检查户型、空间或视角后重新生成。",
+        title: "渲染信息需要调整",
+        tone: "failed",
+      };
+    case "capability":
+      return {
+        category,
+        note: "请调整空间或视角后重试，也可以稍后重新生成。",
+        title: "当前渲染方式暂不支持",
+        tone: "failed",
+      };
+    case "provider":
+      return {
+        category,
+        note: "生成服务暂时繁忙，请稍后重新生成。",
+        title: "生成服务暂时不可用",
+        tone: "failed",
+      };
+    case "quality":
+      return {
+        category,
+        note: "请调整空间或视角后重新生成。",
+        title: "结果未通过质量检查",
+        tone: "failed",
+      };
+    case "storage":
+      return {
+        category,
+        note: "效果图未能安全保存，请稍后重新生成。",
+        title: "效果图保存失败",
+        tone: "failed",
+      };
+    case "database":
+      return {
+        category,
+        note: "任务状态未能保存，请稍后刷新或重新生成。",
+        title: "任务状态保存失败",
+        tone: "failed",
+      };
+    case "deadline":
+      return {
+        category,
+        note: "本次生成耗时超过限制，请稍后重新生成。",
+        title: "生成超时",
+        tone: "warning",
+      };
+    case "no_deliverable":
+      return {
+        category,
+        note: "本次没有通过质量检查的可交付结果，请调整视角后重新生成。",
+        title: "暂无可交付结果",
+        tone: "failed",
+      };
+    default:
+      return {
+        category,
+        note: "任务未能完成，请稍后刷新或重新生成。",
+        title: "生成失败",
+        tone: "failed",
+      };
+  }
+}
+
+export function getSceneFailureCopy(
+  scene?: RenderScene,
+  status?: RenderJobStatus,
+): RenderFailureCopy {
+  return copyForFailureCategory(
+    getFailureCategory(scene?.failure_code, scene?.failure_origin, status),
+  );
+}
+
+export function getRenderFailureCopy(job: RenderJob): RenderFailureCopy {
+  const failedScene = (job.scenes ?? []).find(
+    (scene) => scene.status === "FAILED" && Boolean(scene.failure_code),
+  ) ?? (job.scenes ?? []).find((scene) => scene.status === "FAILED");
+
+  return getSceneFailureCopy(failedScene, job.status);
 }
 
 export function getSceneProgressText(job: RenderJob): string {
@@ -159,7 +311,7 @@ export function getWaitStatusCopy(status: RenderJobStatus): RenderStatusCopy {
 }
 
 export function getResultStatusCopy(job: RenderJob): RenderStatusCopy {
-  const assetCount = getRenderAssets(job).length;
+  const assetCount = getSelectedRenderAssets(job).length;
 
   if (isRenderJobInProgress(job.status)) {
     return {
@@ -170,27 +322,15 @@ export function getResultStatusCopy(job: RenderJob): RenderStatusCopy {
   }
 
   if (job.status === "FAILED") {
-    return {
-      note: job.failure_summary ?? "本次任务未能生成可用结果，可以重新选择或提交咨询。",
-      title: "生成失败",
-      tone: "failed",
-    };
+    return getRenderFailureCopy(job);
   }
 
   if (job.status === "EXPIRED") {
-    return {
-      note: job.failure_summary ?? "任务长时间未完成，建议重新选择户型或重新生成。",
-      title: "任务已过期",
-      tone: "warning",
-    };
+    return getRenderFailureCopy(job);
   }
 
   if (assetCount === 0) {
-    return {
-      note: "当前任务暂未返回可展示图片，请刷新结果或稍后到任务中心查看。",
-      title: "暂无可展示的结果图",
-      tone: "warning",
-    };
+    return copyForFailureCategory("no_deliverable");
   }
 
   if (job.status === "SUCCEEDED") {

@@ -1,7 +1,10 @@
 import type { RenderJob, RenderScene } from "../../models/render";
 import {
-  getRenderAssets,
+  getResultStatusCopy,
+  getSceneFailureCopy,
   getSceneStatusText,
+  getSelectedRenderAssets,
+  getSelectedSceneAsset,
 } from "../../models/render";
 import {
   getErrorMessage,
@@ -19,6 +22,7 @@ interface RoomView {
   imageUrl: string;
   previewUrl: string;
   isReady: boolean;
+  placeholderTitle: string;
   statusText: string;
   sizeText: string;
 }
@@ -59,11 +63,25 @@ function isDisplayableImageUrl(imageUrl: string): boolean {
   return imageUrl.startsWith("http://") || imageUrl.startsWith("https://");
 }
 
+function confirmRegeneration(): Promise<boolean> {
+  return new Promise((resolve) => {
+    wx.showModal({
+      cancelText: "保留当前结果",
+      confirmColor: "#E8663A",
+      confirmText: "选择新视角",
+      content: "将返回空间页重新选择视角，并在确认后创建新的渲染任务。当前结果会保留。",
+      fail: () => resolve(false),
+      success: (result) => resolve(result.confirm),
+      title: "重新生成效果图",
+    });
+  });
+}
+
 function toRooms(job: RenderJob): RoomView[] {
   const scenes = job.scenes ?? [];
 
   if (scenes.length === 0) {
-    return getRenderAssets(job)
+    return getSelectedRenderAssets(job)
       .filter((asset) => isDisplayableImageUrl(asset.image_url))
       .map((asset, index) => ({
         id: asset.id,
@@ -72,19 +90,22 @@ function toRooms(job: RenderJob): RoomView[] {
         imageUrl: asset.image_url,
         previewUrl: asset.image_url,
         isReady: true,
+        placeholderTitle: "效果图已生成",
         statusText: "完成",
         sizeText: `${asset.width} × ${asset.height}`,
       }));
   }
 
   return scenes.map((scene, index) => {
-    // 终图=selected 优先;candidate 是精修前底图(留档),不作展示图
-    const displayable = (scene.assets ?? []).filter((item) =>
-      isDisplayableImageUrl(item.image_url),
-    );
-    const asset = displayable.find((item) => item.status === "selected") ?? displayable[0];
+    const selectedAsset = getSelectedSceneAsset(scene);
+    const asset = selectedAsset && isDisplayableImageUrl(selectedAsset.image_url)
+      ? selectedAsset
+      : undefined;
     const isReady = Boolean(asset);
     const roomName = getRoomName(scene, index);
+    const failureCopy = scene.status === "FAILED" || (scene.status === "SUCCEEDED" && !asset)
+      ? getSceneFailureCopy(scene)
+      : null;
 
     return {
       id: scene.id,
@@ -93,7 +114,8 @@ function toRooms(job: RenderJob): RoomView[] {
       imageUrl: asset?.image_url ?? "",
       previewUrl: asset?.image_url ?? "",
       isReady,
-      statusText: getSceneStatusText(scene),
+      placeholderTitle: failureCopy?.title ?? `我的${roomName}效果图`,
+      statusText: failureCopy?.note ?? getSceneStatusText(scene),
       sizeText: asset ? `${asset.width} × ${asset.height}` : "",
     };
   });
@@ -244,7 +266,7 @@ Page({
   // 与主流程同构:恢复该任务的户型/风格上下文,进逐空间渲染页重渲
   // (旧逻辑:创建整户旧式任务 → render-wait——丢房间名覆盖、无 room_cameras、
   // 构图与 render-space 不同源,且 UI 写死「2点」与后端每任务扣 1 次额度不符)
-  handleRegenerate() {
+  async handleRegenerate() {
     const job = this.data.job;
 
     if (!job) {
@@ -256,6 +278,10 @@ Page({
 
     if (!snapshot?.source_plan_id || !job.style_template?.id || !structureSnapshotId) {
       this.setData({ errorMessage: "缺少户型或风格信息，请重新选择后再生成" });
+      return;
+    }
+
+    if (!(await confirmRegeneration())) {
       return;
     }
 
@@ -343,8 +369,8 @@ Page({
     this.setData({
       activeRoom,
       heroMode: "placeholder",
-      placeholderTitle: activeRoom ? `我的${activeRoom.roomName}效果图` : "效果图准备中",
-      placeholderSub: activeRoom?.statusText ?? "效果图生成后将在此展示",
+      placeholderTitle: activeRoom?.placeholderTitle ?? getResultStatusCopy(this.data.job!).title,
+      placeholderSub: activeRoom?.statusText ?? getResultStatusCopy(this.data.job!).note,
     });
   },
 });

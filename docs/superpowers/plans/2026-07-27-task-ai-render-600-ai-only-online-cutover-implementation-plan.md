@@ -204,20 +204,22 @@ scripts/
 
 ### D4：API、管理端与小程序收口
 
-状态: 进行中（下一项；后端/OpenAPI/API client/管理端已收口，剩余小程序真实成功/失败/重新生成流程与失败提示验收）
+状态: 已完成（2026-07-27；后端/OpenAPI/API client/管理端和小程序已统一为新 AI 链，selected-only、稳定失败提示与显式重新生成流程验证通过）
+
+任务级实施计划: [AI-RENDER-600 D4 小程序结果流程收口实施计划](2026-07-27-task-ai-render-600-d4-miniapp-result-flow-implementation-plan.md)
 
 - [x] 后端 schema 和路由删除旧协议、旧 Refiner、单图控制和旧配置字段。
 - [x] 导出 OpenAPI，重新生成 API client 和共享契约。
 - [x] 管理端仅展示主模型、备用主模型、局部修复模型、质量 VLM、恢复模式和质量策略。
-- [ ] 小程序只消费唯一 selected 结果，不展示 candidate 或旧链标识。
-- [ ] 对 input、capability、provider、quality、storage、database、deadline 和无可交付候选等失败码逐项验收文案与操作。
-- [ ] 验证“重新生成”创建新用户动作，不绕过质量闸、不触发旧链。
+- [x] 小程序只消费唯一 selected 结果，不展示 candidate 或旧链标识。
+- [x] 对 input、capability、provider、quality、storage、database、deadline 和无可交付候选等失败码逐项验收文案与操作。
+- [x] 验证“重新生成”创建新用户动作，不绕过质量闸、不触发旧链。
 
 退出条件：用户和运营界面无法表达旧链配置或路由，小程序真实流程与失败提示通过验收。
 
 ### D5：部署依赖与静态清理
 
-状态: 未开始（D4 后执行；既有运行代码静态零命中结果可复用，聚焦部署镜像、凭证、运行手册、allowlist 和发布前检查）
+状态: 未开始（下一项；既有运行代码静态零命中结果可复用，聚焦部署镜像、凭证、运行手册、allowlist 和发布前检查）
 
 - [ ] 删除 Liblib 凭证、环境变量、运行手册和部署检查。
 - [ ] 验证部署镜像不含 Blender/PBR/shadow 依赖回归。

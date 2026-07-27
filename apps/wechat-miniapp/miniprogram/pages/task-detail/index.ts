@@ -1,6 +1,7 @@
 import type { RenderJob, RenderScene } from "../../models/render";
 import {
   getRenderJobStatusText,
+  getSceneFailureCopy,
   getSceneProgressText,
   getSceneStatusText,
   isRenderJobReadyOrTerminal,
@@ -36,7 +37,7 @@ function toSceneViews(job: RenderJob): SceneView[] {
     id: scene.id,
     name: getRoomName(scene, index),
     statusText: getSceneStatusText(scene),
-    failureReason: scene.failure_reason ?? "",
+    failureReason: scene.status === "FAILED" ? getSceneFailureCopy(scene, job.status).note : "",
   }));
 }
 

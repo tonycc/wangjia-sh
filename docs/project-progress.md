@@ -4,7 +4,7 @@
 
 ## 当前口径
 
-本项目已形成微信小程序、FastAPI API、Celery worker、对象存储、Vue 管理端的本地验收闭环，并在 MVP 主链路之上完成了**供应链能力扩展 Phase 0–1**（IAM、物料域；原 Phase 2 报价域已被智能算量 v2 干净切换取代）、一轮**管理端 UI 重构**、**AI 唯一在线链 D1-D3 清理**，以及**运行时配置单一来源**收口。
+本项目已形成微信小程序、FastAPI API、Celery worker、对象存储、Vue 管理端的本地验收闭环，并在 MVP 主链路之上完成了**供应链能力扩展 Phase 0–1**（IAM、物料域；原 Phase 2 报价域已被智能算量 v2 干净切换取代）、一轮**管理端 UI 重构**、**AI 唯一在线链 D1-D4 收口**，以及**运行时配置单一来源**收口。
 
 当前渲染运行目标态为：冻结输入与 ControlBundle → 多图 AI 主生成 → Q0-Q3 → 单 bbox
 repair/一次全局重生成 → 唯一 selected 或稳定失败。PBR、Blender、shadow、Liblib、旧
@@ -35,8 +35,8 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
 - **阶段 C**：工程链和真实 calibration 已完成，当前结论 `EXTEND`。39 输出中识别出
   22 个 Q3 false negative、15 个 false positive、12 个 false failure；24 个全局重生成
   没有人工正收益。holdout fail-closed 门禁已启用，当前配置不能进入正式 holdout。
-- **阶段 D**：D1-D3 已完成，删除 Liblib、旧 Refiner、单图兼容和旧变体运行语义；下一项
-  为 D4 小程序/API/管理端真实流程收口。
+- **阶段 D**：D1-D4 已完成，删除 Liblib、旧 Refiner、单图兼容和旧变体运行语义；
+  API、管理端和小程序已统一为新 AI 链；下一项为 D5 部署依赖与静态清理。
 - **上线策略**：阶段 C `EXTEND` 不再阻塞 D4-D5 和 D6-A 自动化验收。完成 C9-R1 低成本
   Q3 离线回放后，可在专用内部租户小批量运行 D6-B `execute`，逐输出人工确认；公开生产
   自动交付仍需一次新 calibration、holdout 和阶段 C 正式 `GO`。

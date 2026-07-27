@@ -1,6 +1,6 @@
 # AI-RENDER-600 阶段 D 清理清单
 
-状态: 进行中（2026-07-27；D1-D3 实现已完成，详细证据勾选待 D7-A 逐项回填；下一项 D4）
+状态: 进行中（2026-07-27；D1-D4 已完成，小程序 selected-only、稳定失败提示和显式重新生成流程已验证；下一项 D5）
 
 任务编号：AI-RENDER-600
 
@@ -121,14 +121,14 @@
 
 ## 7. 管理端、API 与小程序
 
-- [ ] 管理端模型协议列表仅包含经保留和准入的协议。
-- [ ] 管理端渲染配置不再显示 Refiner、旧控制图风格或旧家具线框选项。
-- [ ] API request/response、枚举和错误码不含 Liblib、Refiner、单图兼容或旧变体。
-- [ ] 重新导出 `packages/api-client/openapi.json` 并生成 `packages/api-client/src/generated/`。
-- [ ] `packages/shared-contracts/` 与后端契约一致，漂移检查通过。
-- [ ] 小程序只展示唯一 selected 资产；candidate 不作为降级展示。
-- [ ] 小程序覆盖 input、capability、provider、quality、storage、database、deadline 和无可交付候选的稳定失败提示。
-- [ ] “重新生成”不绕过 hard gate、成本/deadline、配额和幂等规则。
+- [x] 管理端模型协议列表仅包含经保留和准入的协议。
+- [x] 管理端渲染配置不再显示 Refiner、旧控制图风格或旧家具线框选项。
+- [x] API request/response、枚举和错误码不含 Liblib、Refiner、单图兼容或旧变体。
+- [x] 重新导出 `packages/api-client/openapi.json` 并生成 `packages/api-client/src/generated/`。
+- [x] `packages/shared-contracts/` 与后端契约一致，漂移检查通过。
+- [x] 小程序只展示唯一 selected 资产；candidate 不作为降级展示。
+- [x] 小程序覆盖 input、capability、provider、quality、storage、database、deadline 和无可交付候选的稳定失败提示。
+- [x] “重新生成”不绕过 hard gate、成本/deadline、配额和幂等规则。
 
 ## 8. PBR、Blender 与 Shadow 回归检查
 
@@ -148,7 +148,7 @@
 - [ ] 租约、claim token、幂等、write-ahead attempt、fencing 和事务失败收敛。
 - [ ] Q0-Q3、Q2 线框泄漏检测、质量负样本、固定评测集、成本和时延统计。
 - [ ] generation、repair、quality_vlm attempt 及恢复决策审计。
-- [ ] 小程序显式渲染、任务轮询、稳定错误码、配额和通知语义。
+- [x] 小程序显式渲染、任务轮询、稳定错误码、配额和通知语义。
 - [ ] 历史规格、归档 migration、准入记录、评测报告和只读 Git 检查点。
 
 ## 10. 静态扫描与允许残留
@@ -165,7 +165,7 @@
 - [ ] 后端全量 pytest 与 Ruff 通过。
 - [ ] OpenAPI 导出、API client 生成、契约漂移和共享包 typecheck 通过。
 - [ ] 管理端 typecheck、lint、UI validation 通过。
-- [ ] 小程序 typecheck、lint、project validation、UI validation 通过。
+- [x] 小程序 typecheck、lint、project validation、UI validation 通过。
 - [ ] D6-A：自动化 E2E、配额、通知、幂等、租约、fencing 和失败注入通过。
 - [ ] D6-B：专用内部租户真实 generation/repair/regeneration 与新链内部回退演练通过，
   每个输出已有人工确认。

@@ -7,6 +7,7 @@ import {
 import { env } from "../../config/env";
 import type { RenderJob, RenderJobStatus } from "../../models/render";
 import {
+  getRenderFailureCopy,
   getSceneProgressText,
   isRenderJobFailed,
   isRenderJobResultReady,
@@ -130,7 +131,7 @@ function getWaitStatusDetail(job: RenderJob): string {
     return "全部空间已完成";
   }
 
-  return job.failure_summary ?? "任务状态已停止";
+  return getRenderFailureCopy(job).title;
 }
 
 function getWaitHeroTitle(status: RenderJobStatus): string {
@@ -159,7 +160,7 @@ function getWaitHeroNote(job: RenderJob): string {
   }
 
   if (job.status === "FAILED" || job.status === "EXPIRED") {
-    return job.failure_summary ?? "可查看结果详情或重新选择户型。";
+    return getRenderFailureCopy(job).note;
   }
 
   return "正在准备渲染资源，任务开始后会自动更新。";
