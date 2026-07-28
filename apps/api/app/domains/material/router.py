@@ -6,6 +6,8 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db_session
 from app.domains.identity.dependencies import (
     CurrentSubject,
+    require_client_id,
+    require_module,
     require_permission,
 )
 from app.domains.material.errors import (
@@ -61,6 +63,42 @@ def search_materials(
     category_id: str | None = None,
     brand_id: str | None = None,
     status: str | None = None,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+) -> MaterialSearchResponse:
+    return service.search_materials(
+        tenant_id=subject.tenant_id,
+        keyword=keyword,
+        category_id=category_id,
+        brand_id=brand_id,
+        status=status,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.get(
+    "/api/v1/su/materials",
+    response_model=MaterialSearchResponse,
+)
+def search_su_materials(
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_permission("material:read")),
+    ],
+    _client: Annotated[
+        CurrentSubject,
+        Depends(require_client_id("su-plugin")),
+    ],
+    _module: Annotated[
+        CurrentSubject,
+        Depends(require_module("supply")),
+    ],
+    service: Annotated[MaterialService, Depends(get_material_service)],
+    keyword: str | None = None,
+    category_id: str | None = None,
+    brand_id: str | None = None,
+    status: str | None = "active",
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
 ) -> MaterialSearchResponse:

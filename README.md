@@ -7,6 +7,7 @@
 - [项目当前进度](docs/project-progress.md) —— 以代码仓库当前 `main` 实际落地为准的权威现状文档
 - [本地开发运行手册](docs/runbooks/local-development.md)
 - [OpenAPI 与 API Client 说明](docs/api/openapi-notes.md)
+- [SU 算量插件接口对接文档](docs/api/su-plugin-integration.md)
 - [MVP 主实施计划](docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md)
 - [Superpowers 规格文档索引](docs/superpowers/specs/README.md)
 - [供应链能力扩展设计文档](docs/superpowers/specs/2026-06-05-supply-chain-extension-design.md)
