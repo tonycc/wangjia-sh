@@ -22,6 +22,7 @@
 - [阶段 C 针对性重试、局部修复与候选裁决设计](2026-07-26-ai-render-stage-c-retry-local-repair-design.md) — **已确认（2026-07-26，2026-07-28 补充质量门禁模式）**；冻结 `off/plan_only/execute`、Q2/Q3 `off/shadow/enforce`、候选优先质量闸、单 bbox 修复、保护区漂移硬闸、一次全局重生成和生产准入边界
 - [AI 渲染评审维度清单](2026-07-05-ai-render-review-dimensions-checklist.md) — 渲染方案评审维度与检查项
 - [效果图页面(render-space)无 3D 化重构设计方案](2026-07-28-render-space-no3d-redesign.md) — **评审通过（2026-07-28 修订）**：视角选择由 3D 预览改为 2D 户型平面 + 机位标记，相机指纹结果身份、自适应 FOV 扇形裁剪、无预设机位状态已定义
+- [户型确认页墙体编辑设计](2026-07-28-floorplan-wall-editing-design.md) — **范围已确认，待实施**：仅允许来源明确为非承重的室内直墙移动与删除，采用用户派生结构快照贯穿 2D、3D、布局、机位和渲染链路
 
 ## 当前实施计划入口
 
@@ -38,6 +39,7 @@
 - [AI-RENDER-600 阶段 D 总计划与归档](../plans/2026-07-27-task-ai-render-600-ai-only-online-cutover-implementation-plan.md) — 工程与内部演练完成，公开生产阻塞
 - [AI-RENDER-600 D6-C 公开生产质量准入](../plans/2026-07-28-task-ai-render-600-d6-c-production-quality-admission-implementation-plan.md) — C0-C1 完成，C2-C3 延期
 - [AI-RENDER-610 受控生产环境上线](../plans/2026-07-28-task-ai-render-610-controlled-production-launch-implementation-plan.md) — L0 `BLOCKED`，待外部资源
+- [W9.6 户型墙体编辑实施计划](../plans/2026-07-28-task-W9.6-floorplan-wall-editing-implementation-plan.md) — 计划与设计已建立，待确认后开发
 
 已完成的 AI-RENDER-000/200、B2.5-B2.8、C1-C9、D0-D7-A 和 L0 任务级计划已将关键
 结论合并到上述总记录，原文仅通过 Git 历史追溯。AI-001、供应链 P0/P1 和智能算量 v2

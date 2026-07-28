@@ -1579,6 +1579,27 @@ uv run alembic revision --autogenerate -m "create core tables"
 - `npm --prefix apps/wechat-miniapp run lint`: 通过。
 - `git diff --check`: 通过。
 
+### 任务 W9.6: 户型确认页墙体删除与移动
+
+状态: 进行中（计划与设计已建立，待确认后开始开发）
+
+任务级实施计划:
+[W9.6 户型墙体编辑实施计划](2026-07-28-task-W9.6-floorplan-wall-editing-implementation-plan.md)
+
+设计文档:
+[户型确认页墙体编辑设计](../specs/2026-07-28-floorplan-wall-editing-design.md)
+
+目标: 在确认户型页为符合条件的室内直墙增加移动和删除能力，并通过派生结构快照保证
+房间、墙体、门窗、2D、3D、布局、机位和渲染主链路使用同一份编辑结果。
+
+- [x] 确认第一版范围、交互和数据契约。
+- [x] 创建任务级实施计划并登记设计文档。
+- [ ] 更新产品原型和页面字段矩阵。
+- [ ] 实现后端派生快照、墙体编辑引擎、API 和安全校验。
+- [ ] 更新 OpenAPI、生成 API client 和共享契约。
+- [ ] 实现小程序编辑交互并贯穿下游页面。
+- [ ] 完成全链路验证并同步计划状态。
+
 ### 任务 W9.4: 空间名称关闭胶囊样式
 
 状态: 已完成
