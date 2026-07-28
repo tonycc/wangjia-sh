@@ -1,6 +1,6 @@
 # AI-RENDER-600 D6-C：公开生产质量准入实施计划
 
-状态: 进行中（C1 已完成，下一项 C2 calibration 批次冻结与新授权）
+状态: 延期（2026-07-28；用户决定跳过 C2/C3，转 AI-RENDER-610 受控 production 上线）
 
 任务编号：AI-RENDER-600 D6-C
 
@@ -61,6 +61,8 @@ fail-closed 门禁一次性运行 holdout，形成阶段 C `GO/EXTEND/NO-GO` 与
 
 ### C2：一次新 calibration
 
+状态: 延期（未执行，不计为完成）
+
 - [ ] 冻结新 run label、租户、39 或经批准扩展后的输出集、配置 hash、调用上限、成本上限、
   deadline、脱敏外发范围和异常回退。
 - [ ] 取得新的明确外发与费用授权。
@@ -69,6 +71,8 @@ fail-closed 门禁一次性运行 holdout，形成阶段 C `GO/EXTEND/NO-GO` 与
 - [ ] 揭盲评分并形成 `READY_FOR_HOLDOUT/EXTEND/NO-GO`。
 
 ### C3：一次 holdout 与正式结论
+
+状态: 延期（C2 未执行，不可运行）
 
 - [ ] 仅当 calibration 为 `READY_FOR_HOLDOUT` 时冻结 summary、annotation、reveal、
   bindings、manifest、renderer snapshot、recovery/config hash 和双人批准。
@@ -113,6 +117,10 @@ git diff --check
 D6-C 只有在新 calibration、一次性 holdout、双盲人工评估、正式阶段 C 结论和回退记录
 全部完成后才能标记完成。C0 readiness 完成只表示付费前阻断条件可机器复核，不代表允许
 供应商调用，也不改变当前“公开生产阻塞”状态。
+
+2026-07-28 用户决定跳过 C2；C2/C3 保持延期和未完成，不将受控 production 演练替代为
+质量准入。当前执行入口切换为
+[AI-RENDER-610 受控生产环境上线](2026-07-28-task-ai-render-610-controlled-production-launch-implementation-plan.md)。
 
 ## 7. C0 证据
 

@@ -1,6 +1,6 @@
 # AI-RENDER-600 D6-C 公开生产质量准入
 
-状态: C0-C1 已完成；公开生产阻塞，下一项 C2 calibration 批次冻结与新授权
+状态: C0-C1 已完成，C2-C3 延期；执行入口转 AI-RENDER-610 受控 production 上线
 
 对应计划：[D6-C 公开生产质量准入实施计划](../superpowers/plans/2026-07-28-task-ai-render-600-d6-c-production-quality-admission-implementation-plan.md)
 
@@ -125,3 +125,13 @@ C1 冻结 `controlled_manual_review`：
 
 C1 定向回归 `46 passed`，Ruff、OpenAPI drift、旧链扫描（1057 tracked 文件、16 条
 allowlist）和 `git diff --check` 通过；供应商调用、图片生成和费用均为 0。
+
+## 8. C2/C3 延期决定
+
+2026-07-28 用户决定跳过 C2，以尽快推进上线。C2/C3 保持“延期、未执行”，阶段 C 继续
+为 `EXTEND`，最新 readiness 继续为 `BLOCKED_BEFORE_PAID_RUN`。
+
+后续转入
+[AI-RENDER-610 受控生产环境上线](../superpowers/plans/2026-07-28-task-ai-render-610-controlled-production-launch-implementation-plan.md)：
+先以 recovery `off` 部署 production，再对专用租户做最小受控演练。该路径不构成
+`READY_FOR_HOLDOUT`、阶段 C `GO`、普通用户自动交付或 D7-B 完成。

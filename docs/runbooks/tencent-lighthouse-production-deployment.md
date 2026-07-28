@@ -4,6 +4,11 @@
 
 后续如果单机资源不足，再参考[单机 A 方案向托管 B 方案演进](production-a-to-b-migration.md)。
 
+AI 渲染当前只允许按
+[受控生产环境上线](ai-render-controlled-production-launch.md)执行：首次部署和升级必须以
+recovery `off` 启动，普通租户保持关闭；专用租户的真实供应商调用必须另行冻结批次并
+取得明确授权。D6-C C2/C3 已延期，不得把部署成功写成阶段 C `GO` 或公开自动交付完成。
+
 ## 0. 使用规则与占位符
 
 命令前会标明执行位置：

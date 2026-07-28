@@ -1,6 +1,6 @@
 # AI-RENDER-600 阶段 D 清理清单
 
-状态: 工程完成、内部演练完成、公开生产阻塞（2026-07-28；D6-C C0-C1 已完成，下一项 C2）
+状态: 工程完成、内部演练完成、公开生产阻塞（2026-07-28；D6-C C2/C3 延期，下一项 AI-RENDER-610 L0）
 
 任务编号：AI-RENDER-600
 
@@ -182,6 +182,8 @@
 - [x] D6-C C1：受控 profile、summary-v2、评分 CLI 与双人 calibration freeze 工具
   完成；旧 calibration 仍为 `EXTEND`，未产生供应商调用。
 - [ ] D6-C：新 calibration、人工盲评、一次性 holdout 和公开生产门槛达标。
+- [ ] AI-RENDER-610：production 以 `off` 部署，专用租户完成最小受控演练和回退；该项
+  不替代 D6-C 或 D7-B。
 - [x] `git diff --check` 和敏感信息检查通过。
 - [x] 输出 D7-A 工程与内部演练归档并同步实施计划、MVP 主计划、规格索引和项目进度。
 

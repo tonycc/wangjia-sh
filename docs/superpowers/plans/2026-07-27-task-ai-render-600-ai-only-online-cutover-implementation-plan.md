@@ -1,6 +1,6 @@
 # AI-RENDER-600 阶段 D：AI 唯一在线链切换实施计划
 
-状态: 工程完成、内部演练完成、公开生产阻塞（2026-07-28；D1-D7-A、C9-R1 与 D6-C C0-C1 已完成，下一项 C2 calibration 批次冻结与授权。阶段 C 仍为 `EXTEND`）
+状态: 工程完成、内部演练完成、公开生产阻塞（2026-07-28；D6-C C2/C3 延期，下一项转 AI-RENDER-610 L0 受控 production 上线预检。阶段 C 仍为 `EXTEND`）
 
 任务编号：AI-RENDER-600
 
@@ -233,7 +233,7 @@ scripts/
 
 ### D6：完整评测与端到端验收
 
-状态: 内部验收已完成（2026-07-28；D6-A/B 与 D6-C C0-C1 已完成，下一项 C2）
+状态: 内部验收已完成（2026-07-28；D6-C C2/C3 延期，转 AI-RENDER-610）
 
 #### D6-A：自动化工程验收
 
@@ -260,7 +260,7 @@ scripts/
 
 #### D6-C：公开生产质量准入
 
-状态: 进行中（C1 已完成，下一项 C2 calibration 批次冻结与新授权）
+状态: 延期（C0-C1 已完成，C2-C3 未执行；转 AI-RENDER-610 受控 production 上线）
 
 任务级实施计划: [AI-RENDER-600 D6-C 公开生产质量准入实施计划](2026-07-28-task-ai-render-600-d6-c-production-quality-admission-implementation-plan.md)
 
@@ -295,6 +295,21 @@ C1 任务级实施计划: [AI-RENDER-600 D6-C1 受控准入口径冻结实施计
 
 退出条件：D7-A 允许阶段 D 标记为“工程完成、公开生产阻塞”；只有 D7-B 才允许阶段 D
 标记为“已完成”。
+
+### 加速上线旁路：AI-RENDER-610
+
+状态: 未开始（下一项 L0）
+
+实施计划: [AI-RENDER-610 受控生产环境上线实施计划](2026-07-28-task-ai-render-610-controlled-production-launch-implementation-plan.md)
+
+- [ ] L0：零付费 production 上线预检。
+- [ ] L1：以 recovery `off` 部署同一 Git SHA。
+- [ ] L2：冻结专用租户、脱敏 fixture、成本/deadline/人工复核和新授权。
+- [ ] L3：production 最小受控真实供应商演练并回退到 `off`。
+- [ ] L4：形成 `CONTROLLED_PRODUCTION_DRILL_PASS/STOP`。
+- [ ] L5：真实酷家乐与正式质量准入完成后才开放普通用户。
+
+该旁路不改变 D6-C/D7-B 状态，不得把受控 production 演练写成阶段 C `GO`。
 
 ## 6. 验证矩阵
 

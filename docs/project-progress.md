@@ -69,11 +69,16 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
 
 ## 已知待办
 
-1. **D6-C 正式质量准入**：C0-C1 已完成；下一步 C2 冻结新 calibration 的 run、租户、
-   输入 hash、调用/成本/deadline 与脱敏外发范围，取得新授权后只运行一次。
+1. **AI-RENDER-610 受控 production 上线**：用户决定跳过 D6-C C2/C3；下一步 L0
+   零付费盘点生产服务器、域名/备案、GitHub Environment、GHCR、COS、密钥模板、部署和
+   回退条件。
 2. **接入真实酷家乐 adapter**，替换当前临时样本数据源（公开生产真实户型的核心阻塞）。
 3. **管理端 Dashboard `daily_trend`**：补近 N 天成功/失败计数和前端类型契约。
 4. **生产环境准备**：密钥、对象存储、Redis、Celery worker、管理端账号、小程序真机验收。
+
+> 2026-07-28 路线决策：D6-C C2/C3 延期且保持未完成，阶段 C 维持 `EXTEND`；
+> 先执行 AI-RENDER-610 受控 production 上线。本次调整未调用供应商、未生成图片、
+> 未产生供应商费用。
 
 代码级遗留问题（渲染/布局链路梳理出的 6 项）见 [待处理问题清单](backlog.md)。
 
@@ -121,6 +126,6 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
 
 ## 下一步
 
-1. 执行 D6-C C2：冻结一次新 calibration 的 39 输出批次、专用租户、配置/input hash、
-   最大调用数、15 元成本停止线、deadline 与脱敏外发范围，再请求新的明确授权。
+1. 执行 AI-RENDER-610 L0：完成零付费 production 上线预检，形成
+   `READY_TO_DEPLOY_OFF/BLOCKED`。
 2. 并行准备真实酷家乐 adapter 与生产环境依赖，公开生产前完成真机验收。

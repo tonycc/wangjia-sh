@@ -1996,7 +1996,7 @@ C1 任务级实施计划: [AI-RENDER-500 C1 恢复契约、配置与决策矩阵
 
 ### 任务 AI-RENDER-600: 阶段 D AI 唯一在线链切换
 
-状态: 工程完成、内部演练完成、公开生产阻塞（2026-07-28；D1-D7-A、C9-R1 与 D6-C C0-C1 已完成，下一项 C2 calibration 批次冻结与授权。阶段 C 仍为 `EXTEND`）
+状态: 工程完成、内部演练完成、公开生产阻塞（2026-07-28；D6-C C2/C3 延期，转 AI-RENDER-610 受控 production 上线。阶段 C 仍为 `EXTEND`）
 
 任务级实施计划: [AI-RENDER-600 阶段 D AI 唯一在线链切换实施计划](2026-07-27-task-ai-render-600-ai-only-online-cutover-implementation-plan.md)
 
@@ -2032,3 +2032,19 @@ D7-A 任务级实施计划: [AI-RENDER-600 D7-A 工程链路与内部演练归�
 - [x] D6-C C1：冻结专用范围 100% 人工复核、54 输出受控证据边界、成本/时延阈值、
   summary-v2 和双人 freeze 工具；公开生产 98%/99% 门槛不豁免。
 - [ ] D6-C/D7-B：链路稳定后只运行一次新 calibration/holdout，正式 `GO` 后扩大灰度并收口生产状态。
+
+### 任务 AI-RENDER-610: 受控生产环境上线
+
+状态: 未开始（下一项 L0 零付费生产上线预检）
+
+任务级实施计划: [AI-RENDER-610 受控生产环境上线实施计划](2026-07-28-task-ai-render-610-controlled-production-launch-implementation-plan.md)
+
+目标: 按用户决定延期 D6-C C2/C3，先把新 AI 链以 `off` 部署到 production，再通过专用
+租户、内部账号、脱敏 fixture、100% 人工复核和明确付费授权完成最小 production 演练。
+普通租户继续关闭，真实酷家乐和正式质量准入完成前不得自动用户交付。
+
+- [ ] L0：零付费 production 上线预检。
+- [ ] L1：同一 Git SHA 部署、migration、Smoke 和 rollback。
+- [ ] L2：专用租户、供应商、fixture、成本/deadline、人工复核与新授权冻结。
+- [ ] L3-L4：最小真实供应商演练、回退和受控上线结论。
+- [ ] L5：真实酷家乐、正式质量准入和公开用户上线。
