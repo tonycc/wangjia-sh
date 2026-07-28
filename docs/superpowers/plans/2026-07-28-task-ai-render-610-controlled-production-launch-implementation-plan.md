@@ -1,6 +1,6 @@
 # AI-RENDER-610：受控生产环境上线实施计划
 
-状态: 未开始（下一项 L0 生产上线预检）
+状态: 阻塞（L0 已完成，结论 `BLOCKED`；待外部生产资源就绪）
 
 任务编号：AI-RENDER-610
 
@@ -43,17 +43,19 @@
 
 ### L0：零付费生产上线预检
 
-状态: 未开始（下一项）
+状态: 已完成（结论 `BLOCKED`）
 
-- [ ] 创建独立任务级实施计划并冻结目标 Git SHA、生产域名/服务器、部署账号、镜像、
-  `.env.production`、备份和回退检查项。
-- [ ] 运行 production Compose/脚本/工作流测试、配置模板检查、镜像构建前验证和密钥扫描。
-- [ ] 盘点腾讯云服务器、域名/备案、GitHub Environment、GHCR、COS 和微信真机的实际状态。
-- [ ] 形成 `READY_TO_DEPLOY_OFF/BLOCKED` 结论；不得调用供应商。
+L0 任务级实施计划：[AI-RENDER-610 L0 零付费生产上线预检实施计划](2026-07-28-task-ai-render-610-l0-production-preflight-implementation-plan.md)
+
+- [x] 创建独立任务级实施计划，冻结候选 Git SHA，并将生产域名/服务器、部署账号、镜像、
+  `.env.production`、备份和回退逐项记录为已确认或阻塞。
+- [x] 运行 production Compose/脚本/工作流测试、配置模板检查、镜像构建前验证和密钥扫描。
+- [x] 盘点腾讯云服务器、域名/备案、GitHub Environment、GHCR、COS 和微信真机的实际状态。
+- [x] 形成 `BLOCKED` 结论；供应商调用、图片生成和费用均为 0。
 
 ### L1：以 `off` 部署 production
 
-状态: 未开始
+状态: 未开始（L0 阻塞项解除后进入）
 
 - [ ] 构建并冻结同一完整 Git SHA 的 API/Admin 镜像和部署包。
 - [ ] 执行环境校验、备份、migration、Compose 部署和 `/healthz`、`/readyz`、管理端 Smoke。

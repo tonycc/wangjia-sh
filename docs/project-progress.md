@@ -69,9 +69,9 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
 
 ## 已知待办
 
-1. **AI-RENDER-610 受控 production 上线**：用户决定跳过 D6-C C2/C3；下一步 L0
-   零付费盘点生产服务器、域名/备案、GitHub Environment、GHCR、COS、密钥模板、部署和
-   回退条件。
+1. **AI-RENDER-610 受控 production 上线**：L0 已完成并结论 `BLOCKED`；本地部署资产
+   通过，待推送候选 SHA，并确认 GitHub Production Environment/GHCR、腾讯云服务器、
+   域名/备案、COS、生产配置和微信真机。
 2. **接入真实酷家乐 adapter**，替换当前临时样本数据源（公开生产真实户型的核心阻塞）。
 3. **管理端 Dashboard `daily_trend`**：补近 N 天成功/失败计数和前端类型契约。
 4. **生产环境准备**：密钥、对象存储、Redis、Celery worker、管理端账号、小程序真机验收。
@@ -121,11 +121,18 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
   报告 SHA-256 为 `099ba48a0ae810edaaf8a0bf73a5417d25e85967334bb88da8235d7574edcf4d`，
   结论仍为 `BLOCKED_BEFORE_PAID_RUN`。定向回归 `46 passed`，Ruff、OpenAPI drift、
   旧链扫描和 diff 检查通过；供应商调用、图片生成和费用均为 0。
+- AI-RENDER-610 L0 完成：候选源码基线
+  `22eed921539d6d6153efc33ad89a5061fad67781`；部署定向测试 `17 passed`，
+  Compose、shell、API/Admin Dockerfile、小程序静态门禁和旧链/密钥扫描通过。远端
+  `main` 仍为 `aca313c6dd554dd90a154fcaccd778d703e4d9b7`，GitHub 登录失效，
+  腾讯云/域名/COS/生产配置和微信真机无法确认，结论 `BLOCKED`。供应商调用、图片生成
+  和费用均为 0。
 
 完整发布前验证的标准命令集另见 [本地开发 runbook](runbooks/local-development.md)、[管理端本地验收清单](runbooks/admin-web-local-acceptance-checklist.md) 与 [小程序发布检查清单](runbooks/wechat-miniapp-release-checklist.md)，至少包括 `ruff check`、`validate:ui`、`lint:admin`、`build`、`typecheck:wechat`、`lint:wechat`、`scripts/start-local.sh --check`、`git diff --check`。
 
 ## 下一步
 
-1. 执行 AI-RENDER-610 L0：完成零付费 production 上线预检，形成
-   `READY_TO_DEPLOY_OFF/BLOCKED`。
-2. 并行准备真实酷家乐 adapter 与生产环境依赖，公开生产前完成真机验收。
+1. 解除 AI-RENDER-610 L0 阻塞：恢复 GitHub 登录、确认并推送发布提交、核验
+   Production Environment/GHCR、腾讯云服务器、正式域名/备案、COS 和生产配置。
+2. 将小程序 `trial/release` 切换到正式 HTTPS 域名并完成微信后台合法域名和真机验收。
+3. 阻塞清零后进入 L1，以 recovery `off` 部署同一完整 Git SHA。

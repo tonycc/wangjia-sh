@@ -1,6 +1,6 @@
 # AI-RENDER-600 阶段 D：AI 唯一在线链切换实施计划
 
-状态: 工程完成、内部演练完成、公开生产阻塞（2026-07-28；D6-C C2/C3 延期，下一项转 AI-RENDER-610 L0 受控 production 上线预检。阶段 C 仍为 `EXTEND`）
+状态: 工程完成、内部演练完成、公开生产阻塞（2026-07-28；AI-RENDER-610 L0 已完成并结论 `BLOCKED`，待外部生产资源就绪。阶段 C 仍为 `EXTEND`）
 
 任务编号：AI-RENDER-600
 
@@ -298,11 +298,11 @@ C1 任务级实施计划: [AI-RENDER-600 D6-C1 受控准入口径冻结实施计
 
 ### 加速上线旁路：AI-RENDER-610
 
-状态: 未开始（下一项 L0）
+状态: 阻塞（L0 已完成，结论 `BLOCKED`）
 
 实施计划: [AI-RENDER-610 受控生产环境上线实施计划](2026-07-28-task-ai-render-610-controlled-production-launch-implementation-plan.md)
 
-- [ ] L0：零付费 production 上线预检。
+- [x] L0：零付费 production 上线预检，结论 `BLOCKED`；本地资产通过，外部生产资源未就绪。
 - [ ] L1：以 recovery `off` 部署同一 Git SHA。
 - [ ] L2：冻结专用租户、脱敏 fixture、成本/deadline/人工复核和新授权。
 - [ ] L3：production 最小受控真实供应商演练并回退到 `off`。

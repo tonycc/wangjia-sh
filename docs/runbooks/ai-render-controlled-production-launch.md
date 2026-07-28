@@ -1,6 +1,6 @@
 # AI 渲染受控生产环境上线
 
-状态: 未开始；下一项 L0 零付费生产上线预检
+状态: L0 已完成，结论 `BLOCKED`；L1 未开始
 
 实施计划：[AI-RENDER-610 受控生产环境上线](../superpowers/plans/2026-07-28-task-ai-render-610-controlled-production-launch-implementation-plan.md)
 
@@ -35,13 +35,29 @@
 - production 供应商调用没有新授权；D6-B 授权不得复用。
 - 正式 calibration/holdout 被用户决定延期，公开自动交付质量门不成立。
 
-## 4. 下一操作
+## 4. L0 执行记录
 
-L0 只做零付费预检：
+执行日期：2026-07-28
 
-1. 冻结目标 Git SHA 与 production release 输入。
-2. 运行 production Compose、部署脚本、工作流和配置模板检查。
-3. 逐项盘点外部云资源和凭证状态，只记录“已确认/未确认”，不读取或输出密钥值。
-4. 形成 `READY_TO_DEPLOY_OFF/BLOCKED`。
+结论：`BLOCKED`
 
-L0 不创建渲染任务、不调用供应商、不生成图片。
+| 检查项 | 状态 | 证据或阻塞 |
+| --- | --- | --- |
+| 候选源码 | 已确认 | `22eed921539d6d6153efc33ad89a5061fad67781`，生产资产无工作区漂移 |
+| Compose/脚本/工作流 | 已确认 | 部署定向测试 `17 passed`；Compose、shell、Dockerfile 检查通过 |
+| recovery 默认模式 | 已确认 | 应用默认 `off`；L1 仍需复核实际租户数据库配置 |
+| 环境与敏感信息 | 已确认 | 真实 `.env.production` 未跟踪；占位模板 fail-closed；旧链/密钥扫描通过 |
+| 远端候选 | 阻塞 | 远端仅有旧 `main`，候选超前 25 个提交且未推送 |
+| GitHub Environment/GHCR | 阻塞 | GitHub CLI 登录失效，变量、secrets 和镜像状态无法确认 |
+| 腾讯云服务器/域名/备案 | 阻塞 | 无可核验资源标识、部署账号或 SSH 连通性记录 |
+| COS/生产配置 | 阻塞 | 无可核验 Bucket/CAM、备份来源和真实生产配置 |
+| 微信发布 | 阻塞 | release 仍指向开发隧道，订阅模板 ID 与真机验收未确认 |
+
+本轮未创建渲染任务，供应商调用 0、图片生成 0、供应商费用 0 元。
+
+## 5. 下一操作
+
+1. 恢复 GitHub 登录，确认 25 个本地提交的发布范围并推送，重新冻结远端完整 SHA。
+2. 核验 Production Environment、GHCR、腾讯云服务器、正式域名/备案、COS 和生产配置。
+3. 修正小程序 release 域名并完成微信后台合法域名和真机验收。
+4. 全部阻塞清零后进入 L1，以 recovery `off` 部署。

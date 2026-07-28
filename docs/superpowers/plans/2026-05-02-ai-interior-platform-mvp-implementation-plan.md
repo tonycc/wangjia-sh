@@ -2035,15 +2035,18 @@ D7-A 任务级实施计划: [AI-RENDER-600 D7-A 工程链路与内部演练归�
 
 ### 任务 AI-RENDER-610: 受控生产环境上线
 
-状态: 未开始（下一项 L0 零付费生产上线预检）
+状态: 阻塞（L0 已完成，结论 `BLOCKED`；待远端候选和外部生产资源就绪）
 
 任务级实施计划: [AI-RENDER-610 受控生产环境上线实施计划](2026-07-28-task-ai-render-610-controlled-production-launch-implementation-plan.md)
+
+L0 任务级实施计划: [AI-RENDER-610 L0 零付费生产上线预检实施计划](2026-07-28-task-ai-render-610-l0-production-preflight-implementation-plan.md)
 
 目标: 按用户决定延期 D6-C C2/C3，先把新 AI 链以 `off` 部署到 production，再通过专用
 租户、内部账号、脱敏 fixture、100% 人工复核和明确付费授权完成最小 production 演练。
 普通租户继续关闭，真实酷家乐和正式质量准入完成前不得自动用户交付。
 
-- [ ] L0：零付费 production 上线预检。
+- [x] L0：零付费 production 上线预检，结论 `BLOCKED`；本地资产通过，远端候选、
+  GitHub Production Environment、服务器/域名/COS/生产配置和真机状态未就绪。
 - [ ] L1：同一 Git SHA 部署、migration、Smoke 和 rollback。
 - [ ] L2：专用租户、供应商、fixture、成本/deadline、人工复核与新授权冻结。
 - [ ] L3-L4：最小真实供应商演练、回退和受控上线结论。
