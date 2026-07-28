@@ -98,6 +98,24 @@ const tabIconPaths = [
   "assets/tabbar/profile.png",
   "assets/tabbar/profile-active.png",
 ];
+const maxMediaBytes = 200 * 1024;
+const mediaExtensions = new Set([
+  ".aac",
+  ".gif",
+  ".jpeg",
+  ".jpg",
+  ".m4a",
+  ".mp3",
+  ".mp4",
+  ".png",
+  ".wav",
+  ".webp",
+]);
+const productionPackageIgnores = [
+  { value: "assets/images/login-hero.jpg", type: "file" },
+  { value: "pages/model-spike", type: "folder" },
+  { value: "pages/model-orient", type: "folder" },
+];
 
 function readText(filePath) {
   return readFileSync(filePath, "utf8");
@@ -116,11 +134,50 @@ function sourceFilesUnder(directory) {
   return files;
 }
 
+function filesUnder(directory) {
+  const files = [];
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const entryPath = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...filesUnder(entryPath));
+    } else if (entry.isFile()) {
+      files.push(entryPath);
+    }
+  }
+  return files;
+}
+
 function assertNoSensitiveSnippets(label, source) {
   for (const snippet of ["AppSecret", "真实密钥", "13800000000", "mock-session:", "wechat-session:"]) {
     if (source.includes(snippet)) {
       errors.push(`${label}: 不应包含敏感信息或固定测试数据 ${snippet}`);
     }
+  }
+}
+
+for (const mediaPath of filesUnder(miniprogramRoot)) {
+  if (!mediaExtensions.has(path.extname(mediaPath).toLowerCase())) {
+    continue;
+  }
+  const mediaBytes = statSync(mediaPath).size;
+  if (mediaBytes > maxMediaBytes) {
+    errors.push(
+      `${path.relative(miniprogramRoot, mediaPath)}: 图片或音频资源不得超过 200 KB（当前 ${mediaBytes} bytes）`,
+    );
+  }
+}
+
+const packageIgnores = Array.isArray(projectConfig.packOptions?.ignore)
+  ? projectConfig.packOptions.ignore
+  : [];
+for (const requiredIgnore of productionPackageIgnores) {
+  const isIgnored = packageIgnores.some((entry) =>
+    entry?.value === requiredIgnore.value && entry?.type === requiredIgnore.type
+  );
+  if (!isIgnored) {
+    errors.push(
+      `project.config.json: 生产包必须忽略 ${requiredIgnore.type} ${requiredIgnore.value}，避免未使用资源占用主包`,
+    );
   }
 }
 
@@ -155,6 +212,11 @@ for (const page of actualPages) {
   if (!protectedPages.includes(page) && !publicPages.includes(page)) {
     errors.push(`${page}: 未纳入受保护页面或公开页面白名单`);
   }
+}
+
+if (!Array.isArray(appJson.requiredPrivateInfos) ||
+    !appJson.requiredPrivateInfos.includes("getFuzzyLocation")) {
+  errors.push("app.json: 户型城市定位必须声明 requiredPrivateInfos.getFuzzyLocation");
 }
 
 if (!existsSync(releaseChecklistPath)) {

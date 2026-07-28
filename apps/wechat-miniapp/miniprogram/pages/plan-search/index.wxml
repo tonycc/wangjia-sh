@@ -17,6 +17,13 @@
             <text class="picker-arrow"></text>
           </view>
         </picker>
+        <view
+          class="location-trigger {{locating ? 'location-trigger-loading' : ''}}"
+          catchtap="handleLocateCurrentCity"
+          aria-label="定位当前城市"
+        >
+          <view class="location-icon"></view>
+        </view>
       </view>
       <view class="search-divider"></view>
       <view class="search-icon"></view>
@@ -31,6 +38,10 @@
         <text wx:if="{{communitySearchLoading}}">...</text>
         <text wx:else>搜索</text>
       </view>
+    </view>
+    <view wx:if="{{locationStatus}}" class="location-status">
+      <text class="location-status-dot"></text>
+      <text>{{locationStatus}}</text>
     </view>
 
     <view wx:if="{{communityOptions.length > 0}}" class="community-dropdown soft-card">

@@ -10,6 +10,8 @@ import {
   searchFloorplanCommunities,
   searchFloorplans,
 } from "../../services/api";
+import { findNearestCatalogCity } from "../../lib/location/city-location";
+
 type FloorPlanView = FloorPlanSearchResult & {
   floorplanImage: string;
 };
@@ -44,6 +46,27 @@ function toPlanViews(plans: FloorPlanSearchResult[]): FloorPlanView[] {
   }));
 }
 
+function getFuzzyLocation(): Promise<{ latitude: number; longitude: number }> {
+  return new Promise((resolve, reject) => {
+    if (typeof wx.getFuzzyLocation !== "function") {
+      reject(new Error("当前微信版本不支持模糊定位"));
+      return;
+    }
+    wx.getFuzzyLocation({
+      type: "gcj02",
+      success: ({ latitude, longitude }) => resolve({ latitude, longitude }),
+      fail: reject,
+    });
+  });
+}
+
+function getLocationErrorMessage(error: unknown): string {
+  if (typeof error === "object" && error !== null && "errMsg" in error) {
+    return String(error.errMsg);
+  }
+  return error instanceof Error ? error.message : String(error);
+}
+
 Page({
   data: {
     provinces: [] as FloorPlanAreaCatalog["provinces"],
@@ -71,7 +94,11 @@ Page({
     searched: false,
     errorMessage: "",
     areasLoading: true,
+    locating: false,
+    locationStatus: "",
   },
+
+  hasAttemptedAutoLocation: false,
 
   onLoad() {
     void this.loadAreas();
@@ -86,6 +113,7 @@ Page({
   },
 
   async loadAreas() {
+    this.setData({ areasLoading: true });
     try {
       const catalog = await listFloorplanAreas();
       const provinces = catalog.provinces ?? [];
@@ -101,12 +129,99 @@ Page({
         areaPickerValue: [0, 0],
         areasLoading: false,
       });
+      if (!this.hasAttemptedAutoLocation) {
+        this.hasAttemptedAutoLocation = true;
+        await this.locateCurrentCity(false);
+      }
     } catch {
       this.setData({
         errorMessage: "城市列表加载失败，请稍后重试",
         areasLoading: false,
       });
     }
+  },
+
+  async locateCurrentCity(manual: boolean) {
+    const provinces = this.data.provinces ?? [];
+    if (this.data.locating || this.data.areasLoading || provinces.length === 0) {
+      return;
+    }
+
+    this.setData({ locating: true, locationStatus: "正在定位当前城市…" });
+    try {
+      const location = await getFuzzyLocation();
+      const match = findNearestCatalogCity(
+        provinces,
+        location.latitude,
+        location.longitude,
+      );
+      if (!match) {
+        this.setData({ locationStatus: "暂未匹配到可用城市，请手动选择" });
+        if (manual) {
+          wx.showToast({ title: "暂未匹配到可用城市", icon: "none" });
+        }
+        return;
+      }
+
+      const cityNames = (
+        provinces[match.provinceIndex]?.cities ?? []
+      ).map((city) => city.name);
+      const selectionChanged =
+        match.provinceIndex !== this.data.selectedProvinceIndex ||
+        match.cityIndex !== this.data.selectedCityIndex;
+      this.setData({
+        selectedProvinceIndex: match.provinceIndex,
+        selectedCityIndex: match.cityIndex,
+        cityNames,
+        areaPickerRange: [this.data.provinceNames, cityNames],
+        areaPickerValue: [match.provinceIndex, match.cityIndex],
+        locationStatus: `已定位到 ${match.cityName}`,
+        ...(selectionChanged
+          ? {
+              communityKeyword: "",
+              communityOptions: [],
+              selectedCommunity: null,
+              allPlans: [],
+              plans: [],
+              searched: false,
+              selectedPlanKey: "",
+              errorMessage: "",
+            }
+          : {}),
+      });
+      if (manual) {
+        wx.showToast({ title: `已定位到 ${match.cityName}`, icon: "none" });
+      }
+    } catch (error) {
+      const message = getLocationErrorMessage(error);
+      const denied = /auth deny|authorize|permission/i.test(message);
+      this.setData({
+        locationStatus: denied
+          ? "定位权限未开启，仍可手动选择城市"
+          : "定位失败，仍可手动选择城市",
+      });
+      if (manual && denied) {
+        wx.showModal({
+          title: "开启定位权限",
+          content: "仅使用模糊位置在本地匹配城市，不会上传或保存您的经纬度。",
+          cancelText: "暂不开启",
+          confirmText: "去设置",
+          success: (result) => {
+            if (result.confirm) {
+              wx.openSetting();
+            }
+          },
+        });
+      } else if (manual) {
+        wx.showToast({ title: "定位失败，请手动选择城市", icon: "none" });
+      }
+    } finally {
+      this.setData({ locating: false });
+    }
+  },
+
+  handleLocateCurrentCity() {
+    void this.locateCurrentCity(true);
   },
 
   getSelectedCity() {
@@ -168,6 +283,7 @@ Page({
       searched: false,
       selectedPlanKey: "",
       errorMessage: "",
+      locationStatus: "",
     });
   },
 

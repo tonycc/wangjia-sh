@@ -1,12 +1,19 @@
 <view class="privacy-page">
   <view class="privacy-shell">
     <view class="privacy-title">隐私政策</view>
-    <view class="privacy-updated">更新日期：2026 年 5 月 17 日</view>
+    <view class="privacy-updated">更新日期：2026 年 7 月 28 日</view>
 
     <view class="privacy-section">
       <view class="section-title">信息收集范围</view>
       <view class="section-text">
         为完成账号登录、手机号校验、户型检索、渲染任务创建和装修咨询提交，我们会在您主动授权或提交时处理必要信息。
+      </view>
+    </view>
+
+    <view class="privacy-section">
+      <view class="section-title">模糊位置使用说明</view>
+      <view class="section-text">
+        在选择户型时，经您授权后，我们会获取模糊经纬度，仅在小程序本地匹配当前可选城市。经纬度不会上传、保存或用于持续追踪；您也可以拒绝授权并手动选择城市。
       </view>
     </view>
 

@@ -31,5 +31,8 @@
   },
   "style": "v2",
   "lazyCodeLoading": "requiredComponents",
+  "requiredPrivateInfos": [
+    "getFuzzyLocation"
+  ],
   "sitemapLocation": "sitemap.json"
 }

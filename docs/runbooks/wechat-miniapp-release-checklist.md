@@ -196,6 +196,8 @@ git diff --check
 - 不展示 AppSecret、真实密钥或供应商内部信息。
 - 不展示固定测试手机号。
 - 分享路径固定为首页，不携带内部标识。
+- 户型搜索页仅申请模糊位置权限，拒绝授权后仍可手动选城。
+- 小程序后台已开通 `getFuzzyLocation`，隐私保护指引与 `app.json.requiredPrivateInfos` 声明一致。
 
 ## 11. 验收结论记录
 
