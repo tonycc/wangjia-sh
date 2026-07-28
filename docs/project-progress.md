@@ -58,7 +58,8 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
 ### 环境与运行时收口
 
 - 只维护 `local` 和 `production` 两类环境口径，本地启动默认使用 API 端口 `8001`。
-- 已删除微信登录替身、手动手机号绑定、固定 admin token 兜底、AI 渲染替身、本地文件存储暴露、轻量渲染队列、小程序结果页静态兜底图，以及静态 HTML 原型（C 端以 `docs/product/prototypes/final-ui/` 设计稿为基准）。
+- 已删除微信登录替身、手动手机号绑定、固定 admin token 兜底、AI 渲染替身、本地文件存储暴露、轻量渲染队列、小程序结果页静态兜底图，以及静态 HTML 原型（C 端以 [高保真 UI 基准](product/prototypes/final-ui/README.md) 为准）。
+- 文档入口已收口：当前渲染规格只保留 AI 唯一生产链、阶段 B/C 与 AI-RENDER-100～610 实施记录；旧控制图、Scene-first/PBR、Blender/shadow 规格、计划和离线评测资料通过 Git 历史追溯，不再留在当前文档集。
 
 ## 当前保留项
 

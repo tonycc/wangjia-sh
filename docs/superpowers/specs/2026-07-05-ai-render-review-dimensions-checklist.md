@@ -18,15 +18,16 @@
 | 8 | 安全与留存 | 完整请求留痕会不会带上 API key/Authorization？签名 URL 是否脱敏？base64 是否落对象存储而非 JSON？保留期限与清理任务？生产数据与脱敏夹具权限分离？ |
 | 9 | 文档/代码一致性 | 编号/枚举/字段名/门槛数字跨文档一致？增量修订是否引入自相矛盾？"现状描述"是否与代码核对过（引用 file:line）？ |
 
-## 涉及文档清单
+## 当前适用文档
 
-- 主方案：`2026-07-04-ai-render-optimization-plan.md`（S1~S10、F1~F6、§6 两级决策、里程碑）
-- 蓝图：`2026-07-04-ai-render-full-solution-blueprint.md`（领域模型、7.x 子系统、§8 评测）
-- 阶段计划：stage1（OPT1-1~14）、stage2（OPT2-1~8）、stage3（OPT3-1~5）、stage4（OPT4-0~4）、layout-interaction（LI-1~4）
+- 主方案：`2026-07-24-ai-only-production-rendering-design.md`
+- 质量评测：`2026-07-26-ai-render-stage-b-quality-evaluation-design.md`
+- 恢复与裁决：`2026-07-26-ai-render-stage-c-retry-local-repair-design.md`
+- 实施入口：`../plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md` 中的 AI-RENDER 系列任务
 
-## 附录：2026-07-05 终版一致性核对记录（首次应用，维度 9）
+## 附录：历史首次应用记录
 
-修订四轮后的机械性核对，只修引用与措辞、不改设计。结果：
+以下内容记录 2026-07-05 首次应用结果，仅供理解检查项来源；对应旧方案与阶段计划已退出当前文档集。
 
 **检查通过（无需改动）**
 

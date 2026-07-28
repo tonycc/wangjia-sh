@@ -15,7 +15,7 @@
 
 - `docs/superpowers/specs/2026-07-24-ai-only-production-rendering-design.md`
 - `docs/superpowers/specs/README.md`
-- `docs/superpowers/specs/2026-07-18-scene-first-rendering-architecture.md`
+- 已退出的 Scene-first/PBR 规格（仅通过设计基线提交 `74c2d32` 追溯）
 - `docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md`
 - 本文件
 - 当前未提交的 API、管理端、小程序、生成契约、部署文档与测试改动

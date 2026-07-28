@@ -212,13 +212,13 @@ uv run ruff check app tests
 
 ### 关键测试
 
-- [ ] migration upgrade 成功。
-- [ ] decision 不可更新和不可级联删除。
-- [ ] 相同 decision input 幂等命中。
-- [ ] candidate 可评测且不自动 selected。
-- [ ] selected-only 旧流程在 `off` 下无回归。
-- [ ] 质量报告重复任务不重复写。
-- [ ] 租户隔离和 FK 约束测试。
+- [x] migration upgrade 成功。
+- [x] decision 不可更新和不可级联删除。
+- [x] 相同 decision input 幂等命中。
+- [x] candidate 可评测且不自动 selected。
+- [x] selected-only 旧流程在 `off` 下无回归。
+- [x] 质量报告重复任务不重复写。
+- [x] 租户隔离和 FK 约束测试。
 
 ### 验证命令
 
@@ -232,10 +232,10 @@ uv run ruff check app tests
 
 ### 退出条件
 
-- [ ] 决策表、候选评测和新 variant 可用。
-- [ ] `off` 模式仍保持阶段 B 行为。
-- [ ] schema 与 migration 一致。
-- [ ] 本任务状态与主计划已更新。
+- [x] 决策表、候选评测和新 variant 可用。
+- [x] `off` 模式仍保持阶段 B 行为。
+- [x] schema 与 migration 一致。
+- [x] 本任务状态与主计划已更新。
 
 ## C3：单对象 bbox 区域与结构化 repair 请求
 
@@ -247,26 +247,26 @@ uv run ruff check app tests
 
 ### 开发步骤
 
-- [ ] 实现 expected object ID 到实例图 bbox 的绑定。
-- [ ] 将 normalized bbox 锚定源候选实际解码画布，并把 coordinate space、源 content hash、宽高和转换版本纳入 region hash。
-- [ ] 实现 expected/observed bbox 并集、padding、clamp、取整和最小/最大区域校验。
-- [ ] 实现主要开口和保护结构交叠检查。
-- [ ] 生成 `RepairRegionV1` 和 `region_hash`。
-- [ ] 将业务层自由编辑参数替换为类型化 repair request。
-- [ ] 在 Ali 适配器边界转换为供应商三层 `bbox_list`。
-- [ ] 明确不发送 mask 和 seed。
-- [ ] 实现版本化局部修复中文 Prompt。
-- [ ] 冻结 repair 模型配置、价格、超时和能力快照。
-- [ ] 为过小、过大、多对象、低置信度和无实例 bbox 返回稳定错误码。
+- [x] 实现 expected object ID 到实例图 bbox 的绑定。
+- [x] 将 normalized bbox 锚定源候选实际解码画布，并把 coordinate space、源 content hash、宽高和转换版本纳入 region hash。
+- [x] 实现 expected/observed bbox 并集、padding、clamp、取整和最小/最大区域校验。
+- [x] 实现主要开口和保护结构交叠检查。
+- [x] 生成 `RepairRegionV1` 和 `region_hash`。
+- [x] 将业务层自由编辑参数替换为类型化 repair request。
+- [x] 在 Ali 适配器边界转换为供应商三层 `bbox_list`。
+- [x] 明确不发送 mask 和 seed。
+- [x] 实现版本化局部修复中文 Prompt。
+- [x] 冻结 repair 模型配置、价格、超时和能力快照。
+- [x] 为过小、过大、多对象、低置信度和无实例 bbox 返回稳定错误码。
 
 ### 关键测试
 
-- [ ] 逻辑画布、控制图画布和 2048 级源候选画布之间的坐标转换、边界、取整和 padding golden。
-- [ ] 单对象 payload 精确等于 spike 已验证格式。
-- [ ] 多对象和 unsafe region 不调用供应商。
-- [ ] 请求中没有 mask、seed 和实例图。
-- [ ] Prompt 不拼接 VLM 自由文本。
-- [ ] repair input hash 覆盖源资产、region、Prompt 和模型配置。
+- [x] 逻辑画布、控制图画布和 2048 级源候选画布之间的坐标转换、边界、取整和 padding golden。
+- [x] 单对象 payload 精确等于 spike 已验证格式。
+- [x] 多对象和 unsafe region 不调用供应商。
+- [x] 请求中没有 mask、seed 和实例图。
+- [x] Prompt 不拼接 VLM 自由文本。
+- [x] repair input hash 覆盖源资产、region、Prompt 和模型配置。
 
 ### 验证命令
 
@@ -279,9 +279,9 @@ uv run ruff check app tests
 
 ### 退出条件
 
-- [ ] 单对象区域和供应商请求契约稳定。
-- [ ] 仅完成请求构造测试，不接生产 pipeline。
-- [ ] 本任务状态与主计划已更新。
+- [x] 单对象区域和供应商请求契约稳定。
+- [x] 仅完成请求构造测试，不接生产 pipeline。
+- [x] 本任务状态与主计划已更新。
 
 ## C4：保护区与 A/B 比较硬闸
 
@@ -293,28 +293,28 @@ uv run ruff check app tests
 
 ### 开发步骤
 
-- [ ] 实现保护区、修复区和 uncertain boundary band。
-- [ ] 按 `EditComparisonMetricsV1` 固定 EXIF/RGB 预处理、禁止隐式 resize/crop/配准。
-- [ ] 实现画布、尺寸、裁剪和解码校验。
-- [ ] 实现保护区像素变化和边缘漂移指标。
-- [ ] 实现主要开口和墙体轮廓比较。
-- [ ] 复跑触发修复的同版本 Q2/Q3 检测器，形成 `target_region_improvement`。
-- [ ] 接入候选 B 的 Q1-Q3 复评。
-- [ ] 实现目标 issue 改善和新增严重 issue 比较。
-- [ ] 生成 `EditComparisonReportV1`。
-- [ ] 实现四态裁决。
-- [ ] 把阈值放入冻结质量配置，不硬编码。
-- [ ] 建立人工构造的漂移、无漂移、局部改善和不确定 fixture。
+- [x] 实现保护区、修复区和 uncertain boundary band。
+- [x] 按 `EditComparisonMetricsV1` 固定 EXIF/RGB 预处理、禁止隐式 resize/crop/配准。
+- [x] 实现画布、尺寸、裁剪和解码校验。
+- [x] 实现保护区像素变化和边缘漂移指标。
+- [x] 实现主要开口和墙体轮廓比较。
+- [x] 复跑触发修复的同版本 Q2/Q3 检测器，形成 `target_region_improvement`。
+- [x] 接入候选 B 的 Q1-Q3 复评。
+- [x] 实现目标 issue 改善和新增严重 issue 比较。
+- [x] 生成 `EditComparisonReportV1`。
+- [x] 实现四态裁决。
+- [x] 把阈值放入冻结质量配置，不硬编码。
+- [x] 建立人工构造的漂移、无漂移、局部改善和不确定 fixture。
 
 ### 关键测试
 
-- [ ] bbox 内修改且外部不变时通过确定性保护层。
-- [ ] bbox 外家具、墙体或开口变化时拒绝。
-- [ ] 尺寸、裁剪或 FOV 代理变化时拒绝。
-- [ ] 目标未改善时拒绝。
-- [ ] Q3 unavailable 时返回 uncertain，不冒充 accepted。
-- [ ] `EDIT_UNCERTAIN` 且 A 可交付时默认选择 A；A 自身未通过硬闸时进入剩余全局重试或失败，不得绕过门槛。
-- [ ] report hash 可复算、重复写幂等。
+- [x] bbox 内修改且外部不变时通过确定性保护层。
+- [x] bbox 外家具、墙体或开口变化时拒绝。
+- [x] 尺寸、裁剪或 FOV 代理变化时拒绝。
+- [x] 目标未改善时拒绝。
+- [x] Q3 unavailable 时返回 uncertain，不冒充 accepted。
+- [x] `EDIT_UNCERTAIN` 且 A 可交付时默认选择 A；A 自身未通过硬闸时进入剩余全局重试或失败，不得绕过门槛。
+- [x] report hash 可复算、重复写幂等。
 
 ### 验证命令
 
@@ -327,9 +327,9 @@ uv run ruff check app tests
 
 ### 退出条件
 
-- [ ] 漂移硬闸和比较报告已实现。
-- [ ] B 硬漂移被选择的测试比例为 0。
-- [ ] 本任务状态与主计划已更新。
+- [x] 漂移硬闸和比较报告已实现。
+- [x] B 硬漂移被选择的测试比例为 0。
+- [x] 本任务状态与主计划已更新。
 
 ## C5：`plan_only` 恢复编排
 
@@ -341,25 +341,25 @@ uv run ruff check app tests
 
 ### 开发步骤
 
-- [ ] 在质量任务完成后触发恢复规划。
-- [ ] 使用报告 hash、候选 hash、策略和预算状态建立 decision input hash。
-- [ ] decision canonical/hash 明确包含 mode，验证同一报告的 plan_only/execute 决策相互隔离。
-- [ ] 保存 `RecoveryDecisionV1`。
-- [ ] 保存 projected cost、调用次数、目标对象和 bbox。
-- [ ] 对重复 outbox、重复 worker 和乱序报告做幂等处理。
-- [ ] 对缺失报告、Q3 unknown 和损坏快照写 `DEFER` 或稳定失败证据。
-- [ ] 增加 plan_only 指标和结构化日志。
-- [ ] 管理端增加只读决策详情，不提供用户侧动作按钮。
-- [ ] 验证 plan_only 不创建 generation/repair attempt。
+- [x] 在质量任务完成后触发恢复规划。
+- [x] 使用报告 hash、候选 hash、策略和预算状态建立 decision input hash。
+- [x] decision canonical/hash 明确包含 mode，验证同一报告的 plan_only/execute 决策相互隔离。
+- [x] 保存 `RecoveryDecisionV1`。
+- [x] 保存 projected cost、调用次数、目标对象和 bbox。
+- [x] 对重复 outbox、重复 worker 和乱序报告做幂等处理。
+- [x] 对缺失报告、Q3 unknown 和损坏快照写 `DEFER` 或稳定失败证据。
+- [x] 增加 plan_only 指标和结构化日志。
+- [x] 管理端增加只读决策详情，不提供用户侧动作按钮。
+- [x] 验证 plan_only 不创建 generation/repair attempt。
 
 ### 关键测试
 
-- [ ] 重复任务只产生一条 decision。
-- [ ] plan_only 的供应商额外调用数为 0。
-- [ ] selected 和 scene 状态不被修改。
-- [ ] 所有 action 均能追溯源报告。
-- [ ] 预计成本缺失时显式标记，不猜测。
-- [ ] outbox 失败可恢复。
+- [x] 重复任务只产生一条 decision。
+- [x] plan_only 的供应商额外调用数为 0。
+- [x] selected 和 scene 状态不被修改。
+- [x] 所有 action 均能追溯源报告。
+- [x] 预计成本缺失时显式标记，不猜测。
+- [x] outbox 失败可恢复。
 
 ### 验证命令
 
@@ -374,10 +374,10 @@ npm run typecheck:admin
 
 ### 退出条件
 
-- [ ] plan_only 在本地真实链路可运行。
-- [ ] 不增加任何付费 generation/repair 调用。
-- [ ] 形成首份动作分布样本。
-- [ ] 本任务状态与主计划已更新。
+- [x] plan_only 在本地真实链路可运行。
+- [x] 不增加任何付费 generation/repair 调用。
+- [x] 形成首份动作分布样本。
+- [x] 本任务状态与主计划已更新。
 
 ## C6：candidate-first `execute` 编排与局部修复
 

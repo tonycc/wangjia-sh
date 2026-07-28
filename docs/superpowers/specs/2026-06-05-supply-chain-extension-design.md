@@ -2,7 +2,7 @@
 
 **版本**：v3.0
 **日期**：2026-06-05
-**状态**：spec 骨架版（L1+L2），v3.0 简化角色模型并引入租户自治
+**状态**：Phase 0–1 已落地；智能算量 v2 已取代原 Phase 2 Quote 域；Phase 3 未冻结
 **目标项目**：wangjia-sh（AI 装修渲染平台）
 
 ---
@@ -20,7 +20,7 @@ owner 反馈：5 个 seed role（supply-admin / material-admin / quantity-survey
 3. **新成员零权限**：加入 tenant 后默认 0 role，必须 tenant-admin 显式绑定才能访问任何业务数据
 4. **roles 表加 `tenant_id`**：nullable；null = 平台预设 role（`platform-admin` / `tenant-admin`），非 null = 该租户自建 role
 5. **新增 3 个权限点**：`platform:membership:manage`（平台兜底管理租户 membership / role 绑定）+ `tenant:role:manage`（管理本租户 role）+ `tenant:invite`（邀请新成员）
-6. **C 端用户身份模型**：方向已定 — **独立 `consumer_users` 表 + 每租户独立小程序 appid + 单 openid 绑一 tenant**(详 §10.6.1);Phase 0 只做占位(`SubjectScope.CONSUMER` enum + `app_clients` 加 2 条 disabled 微信 client),**不实施 C 端表与 API**;落地留给 C 端入口 spec
+6. **C 端用户身份模型**：方向已定 — **独立 `consumer_users` 表 + 每租户独立小程序 appid + 单 openid 绑一 tenant**(详 §10.6);Phase 0 只做占位(`SubjectScope.CONSUMER` enum + `app_clients` 加 2 条 disabled 微信 client),**不实施 C 端表与 API**;落地留给 C 端入口 spec
 
 **简化的含义**：平台不再预设"业务岗位"，只提供"权限点 + 角色容器"两个原语；每个租户根据自己的组织结构与岗位划分自建 role 组合。
 
@@ -66,29 +66,31 @@ v1.x 系列经历 8 轮迭代(IAM 模型定稿、scope 体系引入、状态机�
 
 ### 0.1 目的
 
-在现有 **wangjia-sh AI 装修渲染平台**之上,扩展**供应链能力**。让用户在 AI 渲染出装修效果后,能够:
+在现有 **wangjia-sh AI 装修渲染平台**之上扩展供应链能力，当前覆盖：
 
 1. 浏览材料库
-2. 接收 SketchUp 算量插件推送的 BoM 数据
-3. 算量员把 BoM 标签映射到具体材料 SKU
-4. 导出报价单(Excel / PDF)
-5. 通过看板查看供应链运营指标
+2. 接收 SketchUp 算量插件推送的智能算量 v2 数据
+3. 在运营版本中把面和部品映射到具体材料 SKU
+4. 导出含价或不含价的算量 Excel / PDF
+
+供应链运营分析仍属于待重新设计的 Phase 3，不在当前已交付范围。
 
 ### 0.2 范围
 
-- ✅ 业务域:**材料库**、**算量报价**(SU 推送 → 匹配材料 → 导出)、**运营分析**
+- ✅ 当前业务域：**材料库**、**智能算量 v2**（SU 推送 → 匹配材料 → 导出）
 - ✅ 同步引入最小 IAM/租户基础(身份、租户、membership、客户端、角色权限、会话)
-- ❌ 不在本 spec 范围:AI 渲染本身、采购交易、CAD 文件解析、设计选材域、完整 SaaS 平台后台
+- ❌ 未冻结范围：运营分析 Phase 3、采购交易、CAD 文件解析、设计选材域、完整 SaaS 平台后台
+- ❌ 不在本 spec 范围：AI 渲染本身
 
 ### 0.3 与现有 MVP 的关系
 
-- 当前系统尚无真实运行数据与线上用户,Phase 0 采用**干净切换**:统一以 `identity_users` / `user_sessions` / JWT / permission dependency 作为后台与供应链入口的唯一身份模型,不为旧 `admin_users/admin_sessions` 保留兼容桥接
+- Phase 0 已采用**干净切换**：统一以 `identity_users` / `user_sessions` / JWT / permission dependency 作为后台与供应链入口的唯一身份模型，不为旧 `admin_users/admin_sessions` 保留兼容桥接
 - 共享 `apps/api` 进程、PostgreSQL、Redis、Celery、对象存储、Vue admin-web 工程、基础 core 模块
 - 现有 MVP 主计划见 `docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md`,并行不阻塞
 
 ### 0.3.1 身份、租户、模块授权方针
 
-**当前 wangjia-sh 是"代码多租户化、运行时单租户"状态**:`app/core/tenancy.py` 仅有硬编码 `DEFAULT_TENANT_ID = "system_default"`,没有 `tenants` 表、统一身份中心、跨租户模块授权机制。
+**当前状态**：Phase 0 的租户、membership、统一身份、角色权限、会话和模块授权已落地；以下方针继续作为扩展约束。
 
 **目标方针**:
 - ✅ 引入最小 IAM:统一身份表、租户、membership、模块授权、客户端、角色、权限、会话、refresh token
@@ -104,7 +106,7 @@ v1.x 系列经历 8 轮迭代(IAM 模型定稿、scope 体系引入、状态机�
 2. **tenant 纪律**:访问 `tenant` scope 表的 service / repository 必须带 `tenant_id` 过滤,禁止跳过
 3. **身份判断**:基于 `subject_scope + identity_user_id + client_id + (optional tenant_id, membership_id) + permission`,不得硬编码角色名
 4. **角色自治**:平台只 seed 2 个 role(`platform-admin` + `tenant-admin`);业务 role 由 tenant-admin 在租户内自建,组合 permission;新成员零默认权限,必须显式绑定 role
-5. **C 端用户独立**:C 端用户(微信小程序等)不进入 IAM `identity_users`,身份模型方案已定(独立 `consumer_users` 表 + 每租户独立小程序 appid + 单 openid 绑一 tenant,详 §10.6.1);Phase 0 预留 schema 占位,实际表与 API 在 C 端入口 spec 落地
+5. **C 端用户独立**:C 端用户(微信小程序等)不进入 IAM `identity_users`,身份模型方案已定(独立 `consumer_users` 表 + 每租户独立小程序 appid + 单 openid 绑一 tenant,详 §10.6);Phase 0 预留 schema 占位,实际表与 API 在 C 端入口 spec 落地
 
 ### 0.4 核心方针
 
@@ -128,7 +130,7 @@ v1.x 系列经历 8 轮迭代(IAM 模型定稿、scope 体系引入、状态机�
 | 鉴权 | 统一 IAM + JWT access + opaque refresh token | **新增/重构** |
 | 多租户 | `tenants` + `tenant_memberships` + token 上下文 | **新增** |
 | 前端 | Vue 3 + Vite 5 + TS + Element Plus + Pinia + ECharts | 复用 admin-web,扩展 supply-web/platform-admin-web 入口 |
-| Excel / PDF | openpyxl / WeasyPrint | 新增依赖 |
+| Excel / PDF | openpyxl / WeasyPrint | 智能算量 v2 已使用 |
 | 测试 / Lint | pytest + ruff | 复用 |
 | 部署 | docker-compose + `npm run start:local` | 复用 |
 
@@ -138,7 +140,7 @@ v1.x 系列经历 8 轮迭代(IAM 模型定稿、scope 体系引入、状态机�
 
 ### 1.1 进程拓扑
 
-**保持单进程**。在现有 `apps/api` 内新增 4 个 domain,不引入新服务:
+**保持单体 API 边界**。Identity、Material 和 Quantity 已位于现有 `apps/api`；Analytics 待 Phase 3 重新设计，不引入第二套业务后端：
 
 ```
                           ┌──────────────────────┐
@@ -164,10 +166,10 @@ SU 插件 (我方开发) ──────►│   Vue 3 SPA          │
 
 | 域 | 职责 | 不职责 |
 |---|---|---|
-| **identity**(新) | 统一 IAM、租户、membership、JWT/refresh、角色权限、会话 | 不承载业务数据 |
-| **material**(新) | 类目/品牌/产品/SKU/价格表 CRUD,材料浏览搜索 | 不参与算量,不直接处理 SU 推送 |
+| **identity** | 统一 IAM、租户、membership、JWT/refresh、角色权限、会话 | 不承载业务数据 |
+| **material** | 类目/品牌/产品/SKU/价格表 CRUD,材料浏览搜索 | 不参与算量,不直接处理 SU 推送 |
 | **quantity** | 接收 SU v2 算量推送、保存模型/运营版本、SKU 映射、算量导出 | 不修改材料库内容(只读引用) |
-| **analytics**(新) | 订阅域事件、预聚合指标、提供看板数据 | 不直查业务表 |
+| **analytics**（未冻结） | 未来供应链指标与看板 | 当前无权威数据模型或 API |
 
 ### 1.3 设计原则
 
@@ -177,7 +179,7 @@ SU 插件 (我方开发) ──────►│   Vue 3 SPA          │
 4. **身份统一、授权分层**:平台权限(`platform:*`)、租户权限(`material:*` 等)、客户端类型断言(如 `client_id='su-plugin'`)三层分开判断
 5. **故障域隔离**:SU 推送失败 ≠ 业务降级;导出 PDF 慢 → 异步走 Celery
 
-> 本期不集成 AI;如后续需要,可在 quote/analytics 内新增 Celery 任务调用 `app/integrations/` 的 AI 客户端,主架构不变
+> 供应链域不直接集成 AI 渲染能力；未来若引入供应链 AI，必须另行设计和评审。
 
 ---
 
@@ -199,7 +201,7 @@ SU 插件 (我方开发) ──────►│   Vue 3 SPA          │
        └───────────────┘ (Quantity 引用 Material 做 SKU 映射 / 取价)
 ```
 
-**依赖规则**:箭头不可逆。Material 不知道 Quote 存在;Analytics 通过事件订阅获取数据。
+**依赖规则**：箭头不可逆。Material 不依赖 Quantity；未来 Analytics 若实施，只通过已批准的事件契约获取数据。
 
 ### 2.2 模块对外能力(高层)
 
@@ -214,10 +216,10 @@ SU 插件 (我方开发) ──────►│   Vue 3 SPA          │
 
 ### 2.3 关键设计取舍
 
-**① Material 是只读目录、不是事务核心**
+**① Material 是独立目录、不是算量事务核心**
 - 材料库变更走供应链后台(P1 仅 CRUD;**调价审批流为 MT-15 P3+ 能力**,本期不实现)
-- Quote 引用 Material 时**冗余存储关键字段**(SKU 编号、名称、品牌、单价快照),不靠运行时 join
-- 调价不会让历史报价变化
+- Quantity 引用 Material 时保存材料快照，不靠导出时运行时 join
+- 调价不会改变历史算量运营版本的材料快照
 
 **② Quantity 用"模型版本 + 运营版本"做显式版本管理**
 - SU v2 每次成功推送创建一个只读 `QuantityModelVersion`
@@ -230,7 +232,7 @@ SU 插件 (我方开发) ──────►│   Vue 3 SPA          │
 - 后期可独立把 `EventLog` 换成 ClickHouse,不动业务
 
 **④ 客户端与鉴权(概念层)**
-- 统一 IAM 登录,客户端通过 `client_id` 区分;本期实际启用 3 个:`platform-admin-web` / `supply-web` / `su-plugin`;另含 2 个 v3.0 占位(`wechat-mini-app` / `wechat-h5`,`enabled=False`,详 §10.6.1)
+- 统一 IAM 登录,客户端通过 `client_id` 区分;本期实际启用 3 个:`platform-admin-web` / `supply-web` / `su-plugin`;另含 2 个 v3.0 占位(`wechat-mini-app` / `wechat-h5`,`enabled=False`,详 §10.6)
 - `client_type` 取值集合:`web` / `plugin` / `wechat` / `browser` / `mobile`(后 3 个为 C 端/移动端预留;Phase 0 实际仅 web + plugin 通过 login 链路);具体映射详见 p0-02 plan
 - access_token 短期 JWT, refresh token opaque + 服务端存 hash,支持轮换吊销
 - 跨入口/跨租户切换必须重签 token;**所有"未传 tenant_id 但用户多 membership"场景统一返回 `400 TENANT_SELECTION_REQUIRED` + 候选列表,客户端选完后重试**(详见 p0-02 plan)
@@ -268,7 +270,7 @@ apps/api/app/
 │   ├── celery_app.py            (已有)
 │   ├── outbox_publisher.py      ← 新增
 │   ├── analytics_projector.py   ← 新增
-│   └── quote_export_tasks.py    ← 新增
+│   └── quantity_export_tasks.py
 └── integrations/                (已有)
 ```
 
@@ -356,7 +358,7 @@ apps/api/app/
 
 **层次**:权限点(permission code)是底层授权;角色是权限点集合,用于配置和默认授权模板;业务代码只检查权限点。
 
-**权限点清单**(15 个,v3.0 含新增 `platform:membership:manage`):
+**权限点清单**（当前 19 个）:
 
 | 范围 | 权限点 | 用途 |
 |---|---|---|
@@ -370,6 +372,7 @@ apps/api/app/
 | 租户 | `material:read` / `material:write` / `material:price:write` | 材料库相关 |
 | 租户 | `quantity:read` / `quantity:write` / `quantity:price:read` / `quantity:export` / `quantity:ingest` | 智能算量相关 |
 | 租户 | `analytics:dashboard:read` | 看板查看 |
+| 租户 | `admin:read` / `admin:config:write` / `admin:leads:write` | 运营管理 |
 
 **默认 seed 角色**(仅 2 个 — 平台预设):
 
@@ -382,7 +385,7 @@ apps/api/app/
 
 **租户自定义 role**:
 - `roles` 表 `tenant_id` 字段 nullable:**null** = 平台预设模板,**非 null** = 该租户自建
-- tenant-admin 通过 `tenant:role:manage` 权限创建本租户 role,组合任意租户级 permission(`material:*` / `quote:*` / `analytics:*` 等),**不能授予 platform:* 或 `tenant:role:manage` / `tenant:member:manage` / `tenant:invite` 这类管理权限**(避免提权)
+- tenant-admin 通过 `tenant:role:manage` 权限创建本租户 role,组合任意租户级 permission(`material:*` / `quantity:*` 等),**不能授予 platform:* 或 `tenant:role:manage` / `tenant:member:manage` / `tenant:invite` 这类管理权限**(避免提权)
 - 同一 tenant 内 role.code 唯一(由 `(tenant_id, code)` 约束保证)
 - `tenant-admin` 模板 role 不带业务 permission,租户 admin 若自己也要做业务,需另外绑定自建的业务 role
 
@@ -400,7 +403,7 @@ apps/api/app/
 **典型租户初始化流程**:
 1. 平台管理员开通租户 → tenant + 1 个 `tenant_module_access(supply_chain, enabled=true)`
 2. 平台管理员把首位用户 invite 到该 tenant + 绑 `tenant-admin` role
-3. tenant-admin 在租户内创建业务 role(如自定义 `算量员` = `material:read` + `quote:*`)
+3. tenant-admin 在租户内创建业务 role(如自定义 `算量员` = `material:read` + `quantity:*`)
 4. tenant-admin 邀请其他成员并绑业务 role
 
 **permission_version 机制**:JWT 携带 `permission_version`,后端校验与当前 membership/user 记录一致,不一致时 access token 失效。bump 触发场景:
@@ -414,8 +417,8 @@ apps/api/app/
 **关键操作必须 audit**(按域分组):
 - **identity 域(P0 起)**:登录成功/失败、登出、refresh 异常、会话吊销、模块授权变更、角色权限模板变更、membership 状态变更
 - **material 域(P1 起)**:类目/品牌/产品/SKU CRUD、价格表 CRUD、产品上架/下架
-- **quote 域(P2 起)**:SU 推送 ingest(含失败)、BoM 编辑、SKU 映射、报价导出、报价归档/删除
-- **analytics 域(P3 起)**:Outbox failed 事件手动 retry、看板配置变更
+- **quantity 域**:SU v2 同步(含失败)、运营版本编辑、SKU 映射、算量导出
+- **analytics 域**:待 Phase 3 重新设计后补充
 
 **audit subject 模型**:`subject_scope + identity_user_id + client_id + optional (tenant_id, membership_id)`。Phase 0 抽象 identity-aware audit service,不沿用旧 `AdminAuditService` 的 `admin_user_id` 语义。
 
@@ -435,9 +438,9 @@ apps/api/app/
 ### 4.7 可观测性
 
 **指标维度**(具体指标名与标签见各 phase plan):
-- 业务计数:`quote_ingestions_total`、`quote_exports_total` 等
+- 业务计数：SU 同步、算量导出等 Quantity 指标
 - 业务质量:`material_mapping_rate`、`material_search_p95_ms`
-- 基础设施:`outbox_pending_age_seconds`、`outbox_failed_total`
+- 基础设施：数据库、Celery、对象存储和外部同步失败指标
 
 **日志**:沿用 `app/core/logging.py` structured logger,必带 `trace_id` + `subject_scope` + `identity_user_id` + `client_id`;`tenant_id` / `membership_id` 仅 `subject_scope='tenant'` 时必带。
 
@@ -452,10 +455,9 @@ apps/api/app/
 - `get_db_session()` 不自动 commit/rollback,事务边界落在 service 层
 - service 方法显式 `session.begin()` 或 `with session.begin():` 包裹写
 - 业务异常按业务错误类抛出,让事务 context 自动 rollback
-- **写 Outbox 事件必须与业务写入同事务**(同 session、同 `begin()` 块)
 - 跨 domain 调用通过显式 service 注入同一 session
 - 幂等冲突:捕获 `IntegrityError` 查回已有结果返回,不抛 500
-- 跨服务最终一致走 Outbox,绝不跨进程同步强一致
+- 未来跨服务一致性方案必须在对应规格中明确，不在当前文档预设 Outbox
 
 ---
 
@@ -465,9 +467,9 @@ apps/api/app/
 
 | 层 | 用途 | 复用/新增 |
 |---|---|---|
-| PostgreSQL | IAM、租户、业务数据、outbox | 复用,加新表 |
+| PostgreSQL | IAM、租户、Material、Quantity 业务数据 | 复用 |
 | Redis | 限流、缓存 | 复用 |
-| Celery + Redis | 异步任务(导出、Outbox publisher、Analytics 聚合) | 复用 |
+| Celery + Redis | 异步任务（算量导出等） | 复用 |
 | S3 / OSS | 材料图、导出文件 | 复用 storage 抽象 |
 
 ### 5.2 通用表基类
@@ -494,7 +496,7 @@ apps/api/app/
 | identity | `tenants` | platform | 租户主表,由 `platform:tenant:manage` 维护 |
 | identity | `tenant_memberships` | global | user-tenant 桥接表 + 角色集合 + `permission_version` |
 | identity | `tenant_module_access` | platform | 租户模块授权,本期 `module_code` 取值 = `{supply_chain}` |
-| identity | `app_clients` | platform | 客户端登记;v3.0 seed 5 条 = 3 启用(platform-admin-web / supply-web / su-plugin)+ 2 disabled 占位(wechat-mini-app / wechat-h5,见 §10.6.1) |
+| identity | `app_clients` | platform | 客户端登记;v3.0 seed 5 条 = 3 启用(platform-admin-web / supply-web / su-plugin)+ 2 disabled 占位(wechat-mini-app / wechat-h5,见 §10.6) |
 | identity | `roles` | global | 角色模板,含 `scope` + `tenant_id`(null=平台预设,非 null=租户自建)+ `is_system` |
 | identity | `permissions` | global | 权限点定义 |
 | identity | `role_permissions` | global | 角色 → 权限点映射 |
@@ -509,56 +511,24 @@ apps/api/app/
 | material | `materials_price_lists` | tenant | 价格表(版本化) |
 | material | `materials_price_list_items` | tenant | 价格表行 |
 | material | `materials_media_assets` | tenant | 图片/3D 模型引用 OSS |
-| **quote** | `quotes_projects` | tenant | 报价项目 |
-| quote | `quotes_imports` | tenant | 导入批次(每次 SU 推送一个) |
-| quote | `quotes_scenes` | tenant | 场景(房间) |
-| quote | `quotes_bom_items` | tenant | BoM 行(含 SKU 映射 + 价格快照) |
-| quote | `quotes_exports` | tenant | 异步导出记录 |
-| **analytics** | `analytics_event_log` | tenant | 事件流(append-only) |
-| analytics | `analytics_consumed_events` | cross-cutting | 消费侧幂等去重表(`event_id` PK) |
-| analytics | `analytics_metric_snapshots` | tenant | 预聚合指标(日/周/月) |
-| analytics | `analytics_dashboard_configs` | tenant | 看板配置(JSON) |
-| **横切** | `platform_outbox` | cross-cutting | Outbox 事件出箱表 |
+| **quantity** | `quantities_*` | tenant | 算量单、模型/运营版本、组件、面、部品、材料快照、导出和同步失败；详见智能算量 v2 设计 |
 | 横切 | `platform_file_objects` | cross-cutting | 文件对象索引;复用如有,否则新增 |
 
 > 具体字段、唯一约束、索引详见各 phase plan。Phase 0 后后台与供应链入口统一使用 `identity_users` / `user_sessions`;旧 `admin_users/admin_sessions` 不作为兼容目标。
 
-### 5.4 Outbox 模式
+### 5.4 数据库迁移
 
-**为什么**:Analytics 域订阅事件做预聚合(解耦);未来可外发事件。
+- 使用现有 Alembic（`apps/api/alembic.ini`）。
+- 数据库结构变更必须同时更新 SQLAlchemy model、migration 和测试。
+- 生产 migration 通过发布流程显式执行，严禁直接修改生产数据库。
 
-**写入路径**:业务事务里同时写主表和 outbox 行(同 session 同 begin)。
+### 5.5 对象存储
 
-**消费路径**:Celery Beat 定时扫 `status='pending'`,用 `FOR UPDATE SKIP LOCKED` 锁定,投递到本地 Celery 队列(Redis backend,不引入 RabbitMQ)。
+材料媒体与算量导出复用 `app/core/storage.py`。对象 key 和数据库引用以 Material、Quantity 当前实现为准，不保留旧 Quote 导出路径。
 
-**失败与幂等原则**:
-- 消费侧用 `event.id` 做幂等键,`analytics_consumed_events` 去重
-- 失败重试:单事件最多 N 次,指数退避,达上限标 `status='failed'` 并触发告警
-- 不引入独立失败队列;failed 留在 `platform_outbox`,管理端提供"失败事件"列表 + 手动重置
+### 5.6 Analytics 状态
 
-> 具体表字段、重试次数、退避间隔、消费 worker 实现见 **p3-01** plan。
-
-### 5.5 数据库迁移
-
-- 用现有 Alembic(`apps/api/alembic.ini`)
-- 每个 plan ≥ 1 migration 文件,命名约定 `alembic/versions/2026060501_<desc>.py`
-- 生产 migration 分两步:发兼容 schema → 发新应用代码
-- 严禁直接改生产 DB
-
-### 5.6 OSS 用法
-
-复用 `app/core/storage.py`。路径模板示例:
-- 材料库产品图:`tenants/{tenant_id}/materials/{product_id}/{asset_id}.{ext}`
-- 品牌 Logo:`tenants/{tenant_id}/brands/{brand_id}/logo.{ext}`
-- 报价导出:`tenants/{tenant_id}/exports/quotes/{export_id}.{xlsx|pdf}`
-
-业务表只存 `file_object_id`,不存 OSS 路径。
-
-### 5.7 Analytics 数据策略
-
-**MVP**(PG 内):`analytics_event_log` append-only + `analytics_metric_snapshots` 预聚合 + 看板只查预聚合表。
-
-**V2 演进**:event_log 同步 ClickHouse(如需);看板直查列存;analytics 域退化为看板配置。
+Phase 3 尚未冻结。当前规格不声明 Outbox、Analytics 表、事件、重试策略或看板 API；启动 Phase 3 时必须依据现行 Material 与 Quantity 领域重新设计。
 
 ### 5.8 备份与灾备
 
@@ -579,45 +549,21 @@ apps/api/app/
 
 沿用现有 Vue 3 + Vite 5 + TS + Element Plus + Pinia + ECharts + vue-router 技术栈与目录约定。
 
-### 6.2 新增目录
+### 6.2 当前目录
 
-```
-apps/admin-web/src/
-├── api/
-│   ├── auth.ts            ← 新增:登录/refresh/logout/租户选择/入口切换
-│   ├── identity.ts        ← 新增:当前 subject、membership、sessions、modules
-│   ├── material.ts        ← 新增
-│   ├── quote.ts           ← 新增
-│   └── analytics.ts       ← 新增
-├── views/
-│   ├── auth/              ← 新增:Login / TenantSelect / EntrySelect
-│   ├── identity/          ← 新增:MySessions(P0) / MemberSessions(P2)
-│   ├── tenant-admin/      ← 新增(P0,p0-04):RoleManagement / MemberRoles — tenant-admin 在租户内管理 role 与成员
-│   ├── material/          ← 新增
-│   ├── quote/             ← 新增
-│   └── analytics/         ← 新增
-└── router/                ← 现有,扩展
-```
+供应链能力已落在现有管理端工程：
 
-注:`views/tenant-admin/` 是 v3.0 角色自治模型的载体,由 p0-04 plan 落地;permission gate 用 `tenant:role:manage` / `tenant:member:manage`,普通 tenant-member 看不到这些页面。
+- `src/api/material.ts`、`src/api/quantity.ts`；
+- `src/stores/auth.ts`、`src/stores/identity.ts`、`src/stores/material.ts`、`src/stores/quantity.ts`；
+- `src/views/auth/`、`src/views/identity/`、`src/views/tenant-admin/`、`src/views/material/`、`src/views/quantity/`。
 
-### 6.3 路由约定
+Analytics 目录和路由未冻结，不作为当前实现入口。
 
-- tenant 路由用 `meta.permission`,由 `require_permission` 校验
-- platform 路由(`/platform/*`)用 `meta.platformPermission`,由 `require_platform_permission` 校验
-- 平台级路由不进入供应链菜单
+### 6.3 路由与状态管理
 
-具体路由表代码示例见各 UI plan。
-
-### 6.4 状态管理
-
-新增 Pinia stores(具体字段见各 plan):
-- `stores/auth.ts` — token、登录/登出/refresh 操作、失效拦截
-- `stores/identity.ts` — 当前 subject、tenant_id、membership_id、roles、permissions
-- `stores/material.ts` — 类目树、筛选状态
-- `stores/quote.ts` — 当前报价、BoM 编辑草稿
-
-不引入新状态库。
+- tenant 路由使用 permission 元数据并由后端权限 dependency 最终校验；
+- platform 路由使用平台权限，且不进入供应链业务菜单；
+- auth、identity、material、quantity 状态分别由现有 Pinia store 管理。
 
 ### 6.5 API 客户端
 
@@ -629,10 +575,10 @@ apps/admin-web/src/
 
 ### 6.7 会话识别
 
-**Phase 划分**:
-- **P0**:`MySessions.vue`(当前用户查看与吊销自己的所有客户端会话,含 SU 插件)
-- **P2**:`MemberSessions.vue`(租户管理员查看与吊销本租户成员会话,实现 QT-15)
-- **后续 spec**:平台级跨租户会话管理
+**当前范围**:
+- `MySessions.vue`：当前用户查看与吊销自己的所有客户端会话，含 SU 插件
+- 租户管理员可通过现有身份管理能力管理成员会话
+- 平台级跨租户会话管理留待后续规格
 
 会话按 `client_id` + `client_type` 展示标签;吊销同步 revoke refresh token,自吊销当前 session 触发跳转登录页。
 
@@ -658,7 +604,7 @@ apps/admin-web/src/
 
 新增 `app/core/config.py` settings(向后兼容,默认值合理):
 - material 搜索相关
-- quote SU 限流
+- quantity SU 同步限流
 - 导出大小限制
 - Outbox publisher 配置
 
@@ -689,8 +635,8 @@ apps/admin-web/src/
 
 | 功能矩阵称谓 | v3.0 标准身份 | 说明 |
 |---|---|---|
-| 普通用户 | C 端用户(本期不落地供应链入口) | 仅用于 V2 / 后续 C 端材料浏览;身份模型见 §10.6.1 |
-| 算量员 | 持有 `material:read` + `quote:read/write/export/ingest` 的 tenant-member | 由 tenant-admin 自建 role(命名由租户自定,例如"高级算量员"、"初级算量员"、"报价操作员")绑定,平台不预设任何业务岗位 role |
+| 普通用户 | C 端用户(本期不落地供应链入口) | 仅用于 V2 / 后续 C 端材料浏览;身份模型见 §10.6 |
+| 算量员 | 持有 `material:read` + 所需 `quantity:*` 权限的 tenant-member | 由 tenant-admin 自建 role(命名由租户自定)绑定,平台不预设任何业务岗位 role |
 | 管理员 | 持有 `material:*` 等业务权限的 tenant-member | 同上,由 tenant-admin 自建 role 绑定(例如"材料库管理员"、"看板管理员") |
 | 租户管理员 | seed role `tenant-admin`(仅管成员/角色/邀请,**不含业务能力**) | 平台预设,管租户内的人和 role,不参与业务操作 |
 | 平台超管 | seed role `platform-admin` | 平台级 subject,跨租户管理 |
@@ -719,59 +665,13 @@ apps/admin-web/src/
 | MT-16 | 收藏 | 普通用户 | P3+ | V2(需 C 端入口) |
 | MT-17 | C 端浏览入口 | 普通用户 | P3+ | 推迟到独立 spec |
 
-### 8.3 Quote 域（已被智能算量 v2 取代）
+### 8.3 智能算量 v2
 
-> 本节描述的旧 quote 域（`quotes_*` 表、`/api/v1/su/quotes`、`/api/v1/supply/quotes*`、`quote:*` 权限、QT-01..15 用户任务）已被智能算量 v2 干净切换删除，不保留兼容入口。当前算量能力以 §8.1 `quantity` 域与 [智能算量 v2 设计](2026-06-21-intelligent-quantity-v2-design.md) 为准。下表仅作历史设计记录，不得作为新设计或开发依据。
+原 Quote 功能矩阵已删除。当前算量范围包括 SU v2 同步、算量单与模型版本、面/部品明细、运营版本、材料匹配、版本对比、同步失败处理，以及含价/不含价 Excel/PDF 导出。功能和权限以 [智能算量 v2 设计](2026-06-21-intelligent-quantity-v2-design.md) 与当前 OpenAPI 为准。
 
-| # | 功能 | 角色 | Phase | 描述 |
-|---|---|---|---|---|
-| QT-01 | 接收 SU 推送 | 系统 | P2 | 异步入库,新批次 active,旧批次 superseded |
-| QT-02 | 报价项目列表 | 算量员 | P2 | 搜索 + 筛选 + 排序 |
-| QT-03 | 报价项目详情 | 算量员 | P2 | 场景树 + BoM 表 + 金额汇总 |
-| QT-04 | BoM 行编辑 | 算量员 | P2 | 数量调整、增删行 |
-| QT-05 | 材料标签映射 SKU | 算量员 | P2 | 把 `material_tag` 绑定到 SKU,自动取价 |
-| QT-06 | 报价整体汇总 | 算量员 | P2 | 场景级 + 项目级金额 |
-| QT-07 | Excel 导出 | 算量员 | P2 | 多模板,异步任务 |
-| QT-08 | PDF 导出 | 算量员 | P2 | 带封面/盖章位,异步任务 |
-| QT-09 | 报价归档/删除 | 算量员 | P2 | 软删 |
-| QT-10 | 版本管理(列表/切换) | 算量员 | P3+ | V2 |
-| QT-11 | 版本对比 | 算量员 | P3+ | V2 |
-| QT-12 | 批量映射建议 | 算量员 | P3+ | 可选引入 AI |
-| QT-13 | 整体调价 | 算量员 | P3+ | V2 |
-| QT-14 | 报价审批流 | 算量员 | P3+ | V2 |
-| QT-15 | SU 会话识别与吊销 | 管理员 | P2 | 通过 MemberSessions.vue 吊销成员 SU 会话,需 `tenant:member:manage` |
+### 8.4 Analytics
 
-### 8.4 Analytics 域
-
-| # | 功能 | 角色 | Phase | 描述 |
-|---|---|---|---|---|
-| AN-01 | 供应链驾驶舱 | 管理员 | P3 | 报价数、金额、活跃算量员、SU 同步成功率 |
-| AN-02 | 报价项目状态分布 | 管理员 | P3 | 饼图 |
-| AN-03 | 报价金额趋势 | 管理员 | P3 | 折线图(按周/月) |
-| AN-04 | 材料使用排行 | 管理员 | P3 | Top N SKU |
-| AN-05 | 品类销量分布 | 管理员 | P3 | 柱状图 |
-| AN-06 | SU 同步统计 | 管理员 | P3 | 总次数、成功率、平均 BoM 项数 |
-| AN-07 | 算量员活跃度 | 管理员 | P3 | DAU/WAU |
-| AN-08 | 时间维度筛选 | 管理员 | P3 | 日/周/月/年/自定义 |
-| AN-09 | 维度交叉筛选 | 管理员 | P3 | 项目/品牌/类目 |
-| AN-10 | 看板导出 | 管理员 | P3 | PDF/PNG |
-| AN-11 | 自定义看板布局 | 管理员 | P3+ | V2 |
-| AN-12 | 自定义指标 | 平台超管 | P3+ | SQL 配置(V2) |
-
-### 8.5 汇总
-
-| 域 | 总数 | P1(最小闭环) | P1-ext | P2 | P3 | P3+ |
-|---|---|---|---|---|---|---|
-| Material | 17 | 11 | 2 | 0 | 0 | 4 |
-| Quote | 15 | 0 | 0 | 10 | 0 | 5 |
-| Analytics | 12 | 0 | 0 | 0 | 10 | 2 |
-| **合计** | **44** | **11** | **2** | **10** | **10** | **11** |
-
-> 业务功能最小闭环 V1(P1+P2+P3,不含 P0 基础设施):31 个
-> P1-ext 候选:2 个(MT-11/MT-13)
-> V2 储备:11 个
-
----
+Phase 3 未冻结，当前不保留历史 Quote 指标、看板组件或功能数量占位。启动时另行形成规格与实施计划。
 
 ## 9. 阶段规划
 
@@ -780,7 +680,7 @@ apps/admin-web/src/
 ```
 ┌──────────┬──────────┬──────────┬──────────┐
 │ Phase 0  │ Phase 1  │ Phase 2  │ Phase 3  │
-│ IAM/RBAC │ Material │  Quote   │Analytics │
+│ IAM/RBAC │ Material │ Quantity │Analytics │
 │  1-2 周  │  1-2 周  │  2-3 周  │  1-2 周  │
 └──────────┴──────────┴──────────┴──────────┘
 ```
@@ -792,7 +692,7 @@ apps/admin-web/src/
 **目标**:建立统一身份中心、租户 membership、JWT/refresh token、permission code 模型,为后续 phase 提供共同授权基础。
 
 **plan**:
-- **p0-01 identity-foundation**:identity 域 12 张表(含 `tenant_membership_roles`、`identity_audit_events`)+ migration + seed 默认租户/2 个 seed role/15 个 permission/模块授权 + C 端占位;TenantScopedBase/PlatformBase 基类;identity-aware audit service
+- **p0-01 identity-foundation**:identity 域 12 张表(含 `tenant_membership_roles`、`identity_audit_events`)+ migration + seed 默认租户/2 个 seed role/当前 permission/模块授权 + C 端占位;TenantScopedBase/PlatformBase 基类;identity-aware audit service
 - **p0-02 auth-token-permission**:所有 `/api/v1/auth/*` 与 `/api/v1/identity/*` 接口(含租户自定义 role CRUD + membership-role 绑定);JWT 签发/校验;refresh token 轮换;4 个 dependency scope 校验;permission_version bump 机制(6 个本期场景 + 1 个预留场景);租户模块授权 CRUD;防提权与"最少 1 个 tenant-admin"约束;SU 鉴权链路 smoke test
 - **p0-03 supply-auth-ui-shell**:supply-web 登录页(Login/TenantSelect/EntrySelect)、`stores/auth.ts` + `stores/identity.ts`、`MySessions.vue`、基于 permission 的菜单过滤;**零权限新成员场景**(空菜单 + 引导提示)
 - **p0-04 tenant-role-management-ui**(**P1 启动前置**):tenant-admin 在 supply-web 内的"角色与成员管理"页(`views/tenant-admin/RoleManagement.vue` + `MemberRoles.vue`)— 创建/编辑/删除自建 role(含 permission 多选 + 防提权前端校验)、列出本租户成员、整体覆盖式绑定 role;**作为 P1 启动前置条件**:若 p0-04 未完成,Phase 1 实施时算量员/材料管理员等业务角色没法在租户内被创建,等于业务功能无法验证。本 plan 不允许跳过
@@ -808,7 +708,7 @@ apps/admin-web/src/
 
 ### 9.3 Phase 1:Material 域(1-2 周)
 
-**目标**:建好材料库最小闭环,算量员/管理员可在 supply-web 内浏览搜索(为 P2 SKU 映射做准备)。
+**目标**:建好材料库最小闭环,算量员/管理员可在 supply-web 内浏览搜索，并为智能算量材料匹配提供 SKU。
 
 **业务功能**:MT-01~MT-10、MT-12(最小闭环,不含 MT-11 批量导入与 MT-13 图片上传)。
 
@@ -824,53 +724,22 @@ apps/admin-web/src/
 
 **高层退出条件**:管理员能完整建一个类目树→品牌→产品→SKU→价格;搜索可用;material 域写操作 audit 覆盖;pytest/ruff 通过。
 
-### 9.4 Phase 2:Quote 域(2-3 周)（已被智能算量 v2 取代）
+### 9.4 智能算量 v2（已落地）
 
-> 本阶段原计划的 quote 域骨架、SU v1 接入、报价 UI 与映射导出均已被智能算量 v2 干净切换取代，对应 P2-01..04 计划已标记为已废弃。当前算量业务闭环以 智能算量 v2 实施计划 为准。下文仅作历史设计记录。
+原 Phase 2 Quote 域及 P2-01..04 计划已删除。当前闭环为 SU v2 同步 → 算量单/模型版本 → 运营版本 → 面和部品材料匹配 → 版本对比 → 含价或不含价导出；实现和退出条件以 [智能算量 v2 设计](2026-06-21-intelligent-quantity-v2-design.md) 与当前测试为准。
 
-**目标**:接入 SU 插件,把 BoM 算量数据变成可导出的报价单。**核心业务闭环**。
+### 9.5 Phase 3:Analytics（未冻结）
 
-**业务功能**:QT-01~QT-09、QT-15。
-
-**前置依赖**:
-- **Phase 0 完成**(IAM + tenant-admin 自治 UI)
-- **Phase 1 Material 最小闭环完成**(p1-01 + p1-02):Quote 域的 SKU 映射(QT-05)、单价快照取价、报价导出明细均依赖 `materials_skus` / `materials_price_lists` / `materials_brands` 等表与查询接口存在;P1-ext(批量导入、图片上传)不阻塞 P2
-
-**plan**:
-- **p2-01 quote-domain-skeleton**:后端 domain 骨架 + 5 张表 + 单元测试;**若 `platform_outbox` 表未在 P1 创建**(取决于 P1 是否预埋 Material 事件),则在此创建 + L3 ref §5.2 完整 schema + outbox 单元测试 stub(写入即可,publisher 留 p3-01)
-- **p2-02 su-ingestion**:SU 推送接口(完整鉴权链路 + 多 membership 选择)+ 幂等 + 批次管理 + 自动映射继承 + 集成测试
-- **p2-03 quote-supply-ui-bom**:supply-web 报价列表/详情/BoM 编辑 UI + 成员会话管理页(MemberSessions.vue,实现 QT-15)
-- **p2-04 material-mapping-export**:SKU 映射 UI + Excel/PDF 异步导出(含 WeasyPrint 系统依赖落地);需 WeasyPrint 三处验证(Docker/本地/CI)
-
-**高层退出条件**:SU 推送 → 报价 → 映射 → 汇总 → 导出全流程跑通;BoM 快照不被调价影响;批次自动继承映射;quote 域写操作 audit 覆盖;SU 会话识别与吊销可用。
-
-### 9.5 Phase 3:Analytics 域(1-2 周)
-
-**目标**:基于 Outbox 事件总线,搭出供应链运营看板。
-
-**业务功能**:AN-01~AN-10。
-
-**前置依赖**:
-- `platform_outbox` 表已在首次需要事件预埋的 phase 创建(v3.0:**P1 启动时由 `p1-01 material-domain` 创建**,Material 域有价格变更等事件需预埋);若 Material 域本期不发事件,则**最晚由 `p2-01 quote-domain-skeleton` 创建**(`quote.ingested` 事件)
-- P1/P2 业务写入路径已预埋 Outbox 事件(同事务写入)
-
-**plan**:
-- **p3-01 analytics-events-outbox**:Outbox publisher worker(消费已存在的 `platform_outbox` 表)+ analytics 域 4 张表 + 订阅 worker(消费 → 写 analytics_event_log + 预聚合)+ 失败重试与去重 + 管理端 failed retry 接口
-- **p3-02 analytics-dashboard**:supply-web 供应链看板页 + ECharts 图表 + 时间/维度筛选 + 失败事件管理视图
-
-> 注:`platform_outbox` 表 schema 由 L3 ref §5.2 维护;**创建该表的 plan 必须包含完整字段**(status / attempt_count / next_attempt_at 等),即便本 phase 暂时不实现 publisher。
-
-**高层退出条件**:业务写入 → Outbox → analytics 表更新 < 5s P95;看板查询不查业务表;Outbox failed 事件可管理。
+Phase 3 尚未进入实施。历史基于 Quote 事件和指标的方案已删除；启动前需基于 Material 与 Quantity 当前数据模型重新确认目标、隐私边界、事件契约、指标口径、存储和前端范围，再创建独立规格与计划。
 
 ### 9.6 风险与应对
 
 | 风险 | 触发 | 应对 |
 |---|---|---|
 | SU 插件输出格式变化 | 插件升级 | 先更新智能算量 v2 契约、`SuQuantityPayload`、OpenAPI、API client 与插件版本,不保留旧 SU quote 协议兼容 |
-| 材料映射工作量大 | 用户实际推数据后才发现 | P2 内置"映射继承",V2 引入 AI 辅助 |
-| 搜索性能不达标 | P3 压测/真实数据上线后发现 | **P1 必做基线**:基础索引(`materials_skus.code` / `name` 等)+ 强制分页(默认 20,上限 100)+ 查询字段白名单(防滥用);**P3 优化**:pg_trgm gin 索引、只读副本、Meilisearch(详 p1-01 / L3 ref §3.3) |
+| 材料映射工作量大 | 用户实际推数据后才发现 | 智能算量 v2 复用上一模型版本映射，后续辅助能力另行设计 |
+| 搜索性能不达标 | 压测或真实数据上线后发现 | 保持分页与字段白名单，按实测决定是否启用 `pg_trgm` 或独立搜索服务 |
 | 与现有 MVP 冲突 | 团队改了 core | 严格 domain 边界,每 plan 收口 |
-| Outbox 积压 | 业务量大或 publisher 故障 | 监控 + 多副本 publisher + failed 状态手动 retry |
 | IAM 切换遗漏旧调用 | Phase 0 统一 identity 后仍有代码读取旧 admin session | P0-02 全局检索旧鉴权入口并替换为统一 dependency;不保留双写或旧 session 兼容 |
 
 ---
@@ -883,10 +752,8 @@ apps/admin-web/src/
 |---|---|
 | BoM | Bill of Materials,材料/算量清单 |
 | SKU | Stock Keeping Unit,最小可售单元 |
-| QuoteImport | 一次 SU 推送对应的导入批次(隐式版本) |
+| QuantityModelVersion | 一次成功 SU v2 同步形成的只读模型版本 |
 | material_tag | SU 模型材质标签,算量员负责映射到 SKU |
-| Outbox | 事务性消息出箱模式 |
-| superseded | 旧批次被新批次取代后的状态(数据保留) |
 | subject_scope | 鉴权范围分类:`platform` / `tenant` / `anonymous` / `consumer`(v3.0 占位,C 端入口 spec 实施) |
 | client_id / client_type | 客户端实例 / 客户端形态分类(详 p0-02) |
 | permission_version | 权限版本号,bump 后旧 token 失效 |
@@ -895,16 +762,12 @@ apps/admin-web/src/
 
 **后端新增依赖**(`apps/api/pyproject.toml`):
 - `openpyxl >= 3.1.5` (Excel 导出)
-- `weasyprint >= 63.0` (PDF 生成;系统库依赖详见 p2-04 plan)
+- `weasyprint >= 63.0` (智能算量 PDF 生成)
 - `jinja2 >= 3.1.4` (PDF 模板)
 - `python-multipart >= 0.0.12` (文件上传)
-- JWT / refresh token 相关库由 p0-02 plan 决定具体选型
+- JWT / refresh token 依赖以当前 `apps/api/pyproject.toml` 为准
 
-**前端依赖**(`admin-web/package.json`):按需引入 vue-virtual-scroller(BoM 大表性能,详 p2-03 plan)。
-
-**WeasyPrint 部署**:p2-04 启动前需在 Docker / 本地启动文档 / CI 三处同步落地系统库(libpango/libcairo/libharfbuzz/中文字体);具体清单与 smoke test 见 p2-04 plan。
-
-**搜索方案**:默认 PG `ILIKE`,性能不达标启用 `pg_trgm`,V2 备选 Meilisearch;具体启用条件与 migration 见 p1-01 plan。
+**部署与搜索：** WeasyPrint 系统库以当前 Dockerfile 和生产部署资产为准；材料搜索默认使用 PostgreSQL，扩展方案必须以实际压测为触发条件。
 
 ### 10.3 未在本 spec 覆盖的工作(后续 spec)
 
@@ -917,67 +780,18 @@ apps/admin-web/src/
 - 移动端 App
 - 平台级跨租户会话管理 UI
 
-### 10.4 待创建的 plan 文件清单
+### 10.4 实施入口
 
-> **L3 详细设计参考**:本 spec 外移的 L3 内容(具体 API 规格、表 schema 字段、错误码、退出 checklist、监控指标等)已整理到独立文档 [`2026-06-05-supply-chain-extension-l3-reference.md`](./2026-06-05-supply-chain-extension-l3-reference.md)。plan 启动时按 phase 章节(§2 Phase 0 / §3 Phase 1 / §4 Phase 2 / §5 Phase 3)直接取用素材,plan 内可按实施需要修订。
+Phase 0–1 的任务级计划已随落地归档清理，不再作为开发入口。智能算量 v2 以 [智能算量 v2 设计](2026-06-21-intelligent-quantity-v2-design.md) 和当前代码为准。Phase 3 尚未冻结；启动时应新建规格与实施计划，不复用已删除的 Quote 计划。
 
-每个 plan 启动前按 writing-plans 流程产出,放在 `docs/superpowers/plans/`:
+### 10.5 后续业务决策
 
-**Phase 0**:
-- `2026-06-05-p0-01-identity-foundation.md`
-- `2026-06-05-p0-02-auth-token-permission.md`
-- `2026-06-05-p0-03-supply-auth-ui-shell.md`
-- `2026-06-05-p0-04-tenant-role-management-ui.md`(**P1 启动前置**)
+- P1-ext 批量导入和材料媒体上传是否进入后续范围
+- 供应链 C 端入口是否启动；如启动，先复核 §10.6 的身份模型
 
-**Phase 1**:
-- `2026-06-05-p1-01-material-domain.md`
-- `2026-06-05-p1-02-material-supply-ui.md`
-- (可选)`2026-06-05-p1-ext-01-material-bulk-import.md`
-- (可选)`2026-06-05-p1-ext-02-material-image-upload.md`
+### 10.6 供应链 C 端身份模型（未启动提案）
 
-**Phase 2**:
-- `2026-06-05-p2-01-quote-domain-skeleton.md`
-- `2026-06-05-p2-02-su-ingestion.md`
-- `2026-06-05-p2-03-quote-supply-ui-bom.md`
-- `2026-06-05-p2-04-material-mapping-export.md`
-
-**Phase 3**:
-- `2026-06-05-p3-01-analytics-events-outbox.md`
-- `2026-06-05-p3-02-analytics-dashboard.md`
-
-**每个 plan 必须包含的 L3 内容**(从 [L3 reference](./2026-06-05-supply-chain-extension-l3-reference.md) 对应 phase 章节取材 + plan 内按 TDD 拆 task):
-- 该 phase 涉及的具体 API 接口表(URL、请求/响应、错误码、鉴权依赖)
-- 该 phase 涉及的表 schema(完整字段、索引、约束)
-- 该 phase 的迁移脚本设计
-- 该 phase 的退出标准 checklist(可执行)
-- 该 phase 的测试计划(unit/integration/smoke)
-
-**L3 reference 章节对应**:
-- Phase 0 plans → L3 reference §2(IAM/RBAC)
-- Phase 1 plans → L3 reference §3(Material)
-- Phase 2 plans → L3 reference §4(Quote)
-- Phase 3 plans → L3 reference §5(Analytics)
-- 通用基础(基类、错误码集合、技术栈) → L3 reference §1
-- OSS 路径、配置项 → L3 reference §6、§7
-- plan 阶段决策的未定项 → L3 reference §8
-
-### 10.5 待业务方/owner 提供
-
-- 现有 SU 插件 payload 格式样例(供 p2-02 实施时对齐)
-- Excel/PDF 报价模板(p2-04 开始前)
-- DP-SCOPE-P1(P1-ext 是否本期落地)由 owner 在 P1 启动前确认
-- DP-NORMAL-USER(C 端入口本期默认排除)如需调整请在 spec 修订时确认
-
-### 10.6 待 Phase 0 plan 在启动时定稿
-
-- 旧 `admin_users/admin_sessions` 的清理方式(若表已存在则删除或停止引用;不做兼容桥接)
-- 平台级 `permission_version` 字段位置(建议 `identity_users.platform_permission_version`)与批量 bump 实现策略
-- 现有其他 domain 的事务约定(是否已有 router 层 commit 或 context manager 约定,与 §4.9 对齐)
-- JWT 库具体选型(PyJWT vs python-jose 等)
-
-### 10.6.1 C 端用户身份模型(v3.0 已定最优方案,实施留 C 端入口 spec)
-
-owner 确认了 4 项关键决策,据此本期敲定 C 端身份模型方向,并在 Phase 0 预留占位。
+以下内容是供应链 C 端入口的未来提案，不描述当前微信小程序身份实现。真正启动前必须结合现有 `users`、微信登录和多租户现状重新评审；Phase 0 只保留了 subject/client 占位。
 
 #### 决策定稿
 
@@ -1034,36 +848,12 @@ owner 确认了 4 项关键决策,据此本期敲定 C 端身份模型方向,并
 - C 端入口 spec 启动时:决定迁移路径(可能用 `consumer_users` 替代 + 历史 `users` 数据迁入,或保留两套各自演进)
 - 长期目标:`users` 表退役,所有 C 端身份统一到 `consumer_users`
 
-### 10.6.2 v3.0 简化模型对 Phase 0 plan 的影响
-
-v3.0 角色简化已落实到四份 P0 plan(`p0-01` / `p0-02` / `p0-03` / `p0-04`);实施时以这些 plan + L3 ref 为准:
-
-- **p0-01**:
-  - `roles` 表加 `tenant_id` nullable 字段 + 约束改为 `UniqueConstraint(coalesce(tenant_id, ''), code)` 或独立约束
-  - seed 从 5 个 role 缩减为 2 个(platform-admin + tenant-admin)
-  - permission seed 从 12 增到 15(新增 `platform:membership:manage` + `tenant:role:manage` + `tenant:invite`)
-  - **C 端占位**(见 §10.6.1):`app_clients` seed 加 2 条(`wechat-mini-app` / `wechat-h5`);`SubjectScope` enum 加 `CONSUMER`(audit service 暂拒绝写入);`client_type` 取值扩展为 `web` / `plugin` / `wechat` / `browser` / `mobile`
-- **p0-02**:
-  - 新增 `/api/v1/identity/tenants/{tenant_id}/roles` CRUD 接口(仅 tenant-admin / 持有 `tenant:role:manage` 的租户 subject 可访问;平台 subject 只负责 bootstrap / 兜底 membership 操作,不直接维护租户自定义业务 role)
-  - 新增 `/api/v1/identity/tenants/{tenant_id}/memberships/{member_id}/roles` 绑定/解绑接口
-  - permission_version bump 触发场景加"自定义 role permission 组合变化"+"membership-role 绑定变化"
-  - 加防提权检查:租户自建 role 不能绑 `platform:*` 或 `tenant:role:manage` 类的管理 permission
-  - **C 端占位**:dependency `require_subject` / `require_permission` 等遇到 `subject_scope='consumer'` 的 token 时返回 `403 WRONG_SCOPE`(防御性拒绝;Phase 0 不签发 consumer token,但 dependency 应防御)
-- **p0-03**:
-  - SupplyHome 菜单逻辑不变(仍按 permission 显隐),不依赖具体业务 role 名
-  - **零权限新成员**:`permissions = []` 时菜单空 + 提示"请联系本租户管理员授予权限"
-- **p0-04**(v3.0 新增,P1 启动前置):
-  - 新建 `views/tenant-admin/RoleManagement.vue`(本租户 role 列表 + 创建/编辑/删除自建 role + permission 多选 + 防提权前端校验)
-  - 新建 `views/tenant-admin/MemberRoles.vue`(本租户成员 + 当前 role + 整体覆盖式重设)
-  - 路由 `meta: { permission: 'tenant:role:manage' }` 与 `meta: { permission: 'tenant:member:manage' }`
-  - 消费 p0-02 新增的 7 个 role/membership CRUD 接口
-
 ### 10.7 文档定位
 
 **本文档是供应链扩展的设计 spec(L1+L2)**。
 
-- 覆盖 4 个 Phase 共 5-9 周工作量
-- L3 详细设计按 §10.4 plan 清单单独编写
+- Phase 0–1 与智能算量 v2 已落地，Phase 3 尚未冻结
+- L3 reference 只保留 Phase 0–1 契约和智能算量 v2 入口
 - 任何 plan 内的设计决策不得违反本 spec;如需违反,先修订 spec 并触发 review
 - 本 spec 独立于现有 AI 渲染 MVP plan,不冲突、不替代
 

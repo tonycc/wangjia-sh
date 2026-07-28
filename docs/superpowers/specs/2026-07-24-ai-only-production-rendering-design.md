@@ -4,9 +4,9 @@
 - 状态：已确认，作为后续 AI 渲染优化的权威设计依据
 - 适用范围：微信小程序逐空间、逐视角效果图生成
 - 目标：优化现有生成式 AI 渲染链，并将其作为唯一在线生产渲染流程
-- 替代关系：本设计取代 [Scene-first 确定性效果图渲染架构](2026-07-18-scene-first-rendering-architecture.md) 中“PBR 基础图作为在线权威主链”的目标态；SceneSpec、确定性布局、场景编译和质量评测能力继续复用
+- 替代关系：本设计已取代并删除历史 Scene-first/PBR 在线主链规格；SceneSpec、确定性布局、场景编译和质量评测能力继续复用
 - 切换策略：系统尚未正式上线，采用一次性干净切换；不保留 PBR、Liblib、旧全图 Refiner 或单图控制协议的运行时兼容层
-- 历史参考：[AI 渲染全方案蓝图](2026-07-04-ai-render-full-solution-blueprint.md)、[AI 渲染优化计划](2026-07-04-ai-render-optimization-plan.md)
+- 历史参考：旧“控制图 + 生成模型”、Scene-first/PBR、Blender/shadow 路线已退出当前文档集；如需审计可查 Git 历史和 AI-RENDER-CLEANUP-001 清理记录
 - 实施约束：后续 AI 渲染优化必须以本设计为准；本次确认不自动启动代码改造，实施前需另行生成任务级实施计划
 - 2026-07-26 澄清：`EDIT_UNCERTAIN` 仅在 A 已独立通过可交付硬闸时默认选择 A；不得用比较证据不足绕过 A 自身的硬失败
 

@@ -1,5 +1,7 @@
 # 酷家乐数据本地化缓存 + 生成方案集成
 
+**状态：** 未实施；当前仍使用 `MockKujialeAdapter`，本文仅作为真实接入候选设计，实施前需按当前 API 契约重新评审。
+
 ## 背景
 
 当前小程序户型搜索流程中，用户从公搜接口 (`/v2/floorplan/image/search`) 选择的户型无法直接获取矢量结构数据（rooms, walls, doors/windows），原因是公搜户型不属于当前账号，调用 `/v2/floorplanstructure/data` 会返回 "Owner check failed"。

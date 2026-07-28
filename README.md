@@ -1,22 +1,25 @@
 # AI 装修渲染平台
 
-本仓库用于构建微信小程序、Vue 管理端和 FastAPI 后端组成的 AI 装修渲染平台，已在 MVP 基础上完成供应链能力扩展（Phase 0-1，原 Phase 2 报价域已被智能算量 v2 干净切换取代）、AI 渲染忠实度阶梯自研（L1→L4 双模型串联）与布局交互化。当前链路包含微信登录、手机号授权、渲染队列、AI 渲染、对象存储、管理端认证、材料库管理、智能算量与导出。完整现状以 [项目当前进度](docs/project-progress.md) 为准。
+本仓库用于构建由微信小程序、Vue 管理端和 FastAPI 后端组成的 AI 装修渲染平台。项目已在 MVP 基础上完成供应链能力扩展 Phase 0–1（原 Phase 2 报价域已被智能算量 v2 干净切换取代），并将渲染链收口为单一 AI 生产链。当前能力包括微信登录、手机号授权、渲染队列、多图 AI 渲染、质量评测与候选恢复、对象存储、管理端认证、材料库管理、智能算量与导出。完整现状以 [项目当前进度](docs/project-progress.md) 为准。
 
 ## 文档入口
 
 - [项目当前进度](docs/project-progress.md) —— 以代码仓库当前 `main` 实际落地为准的权威现状文档
 - [本地开发运行手册](docs/runbooks/local-development.md)
+- [Web 管理端产品方案](docs/product/admin-web-product-solution.md)
+- [微信小程序高保真 UI 基准](docs/product/prototypes/final-ui/README.md)
 - [OpenAPI 与 API Client 说明](docs/api/openapi-notes.md)
 - [SU 算量插件接口对接文档](docs/api/su-plugin-integration.md)
 - [MVP 主实施计划](docs/superpowers/plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md)
 - [Superpowers 规格文档索引](docs/superpowers/specs/README.md)
 - [供应链能力扩展设计文档](docs/superpowers/specs/2026-06-05-supply-chain-extension-design.md)
 - [供应链能力扩展 L3 Reference](docs/superpowers/specs/2026-06-05-supply-chain-extension-l3-reference.md)
-- [AI 渲染评测框架](docs/eval/README.md)
+- [AI 唯一生产渲染链设计](docs/superpowers/specs/2026-07-24-ai-only-production-rendering-design.md)
+- [阶段 B AI 渲染质量评测设计](docs/superpowers/specs/2026-07-26-ai-render-stage-b-quality-evaluation-design.md)
+- [阶段 C 恢复与候选裁决设计](docs/superpowers/specs/2026-07-26-ai-render-stage-c-retry-local-repair-design.md)
 - [运行时替身清单](docs/runbooks/runtime-substitutes.md)
 - [管理端本地验收清单](docs/runbooks/admin-web-local-acceptance-checklist.md)
 - [小程序发布检查清单](docs/runbooks/wechat-miniapp-release-checklist.md)
-- [本地开发环境（WeasyPrint/PDF 导出依赖）](docs/setup/local.md)
 - [腾讯云轻量应用服务器生产部署操作手册](docs/runbooks/tencent-lighthouse-production-deployment.md)
 - [单机 A 方案向托管 B 方案演进](docs/runbooks/production-a-to-b-migration.md)
 

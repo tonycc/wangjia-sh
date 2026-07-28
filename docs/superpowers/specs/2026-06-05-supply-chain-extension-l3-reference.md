@@ -52,7 +52,7 @@
 | 表的具体字段、索引、约束 SQL | **L3 ref** | `code: String(64), UniqueConstraint(tenant_id, code)` |
 | API 风格(URL 前缀、auth 方式) | spec | "供应链 API 用 `/api/v1/supply/*`" |
 | API 完整规格(req/resp/error) | **L3 ref** | 完整 OpenAPI 风格规格 |
-| 权限点清单 + 默认角色 | spec | 15 个 permission code + 2 个 seed role(v3.0) |
+| 权限点清单 + 默认角色 | spec | 当前 19 个 permission code + 2 个 seed role |
 | Permission_version bump 触发的具体场景代码 | **L3 ref** | "角色绑定变化时执行 SQL UPDATE..." |
 | Phase 目标 + plan 列表 + 高层退出条件 | spec | "Phase 0 目标:建立 IAM 基础" |
 | Phase 退出 checklist 可执行项 | **L3 ref** | 具体可勾选 checklist |
@@ -109,7 +109,7 @@ class PlatformBase(_AuditedBase):
 | `AUTH_INVALID` | 401 | Token 无效 / 过期 | identity, 所有需鉴权域 |
 | `PERMISSION_VERSION_MISMATCH` | 401 | JWT claim 的 `permission_version` 与 DB 当前值不一致;客户端 refresh 或重新登录拿新 token(详 §2.5) | identity (refresh / require_subject) |
 | `WRONG_SCOPE` | 403 | Token scope 与路由 scope 不匹配(如 platform token 调 `/api/v1/supply/*`) | identity, supply, su |
-| `WRONG_CLIENT` | 403 | client_id 不符合接口约束(如 SU 推送要求 `client_id='su-plugin'`) | quote |
+| `WRONG_CLIENT` | 403 | client_id 不符合接口约束(如 SU 推送要求 `client_id='su-plugin'`) | quantity |
 | `PERMISSION_DENIED` | 403 | 缺权限点 | 所有 |
 | `NO_MEMBERSHIP` | 403 | 用户在目标 tenant 无 active membership | identity (login/switch-entry) |
 | `MODULE_DISABLED` | 403 | 目标 tenant 未启用所需模块 | identity, su |
@@ -117,17 +117,14 @@ class PlatformBase(_AuditedBase):
 | `SYSTEM_ROLE_IMMUTABLE` | 403 | 试图修改/删除 `is_system=True` 的平台预设 role(`platform-admin` / `tenant-admin`)| identity (role PATCH/DELETE) |
 | `CROSS_TENANT_ROLE` | 403 | 试图绑定其他 tenant 的自建 role 给本租户成员(v3.0,详 §2.1.8a 业务约束) | identity (PUT memberships/.../roles) |
 | `TENANT_SELECTION_REQUIRED` | 400 | 多 membership 用户未传 `tenant_id`,返回候选列表 | identity (login/switch-entry) |
-| `RATE_LIMITED` | 429 | 限流命中 | quote (SU 推送) |
-| `INGEST_FAILED` | 500 | 数据库写入失败 | quote |
-| `NOT_FOUND` | 404 | **通用**:用于跨租户访问防护场景(故意不暴露资源是否存在,避免枚举攻击;如成员 / 会话 / 导出 不属于当前 tenant 时) | identity, quote(资源归属校验) |
-| `<DOMAIN>_NOT_FOUND` | 404 | **域内**:明确告知客户端某域内资源不存在(如 `MATERIAL_NOT_FOUND` / `QUOTE_NOT_FOUND`),用于域内业务 ID 直接不存在的场景 | material, quote |
-| `MATERIAL_MAPPING_CONFLICT` | 409 | SKU 映射冲突 | quote |
+| `NOT_FOUND` | 404 | **通用**:用于跨租户访问防护场景(故意不暴露资源是否存在,避免枚举攻击;如成员 / 会话 / 导出 不属于当前 tenant 时) | identity, quantity |
+| `<DOMAIN>_NOT_FOUND` | 404 | **域内**:明确告知客户端某域内资源不存在(如 `MATERIAL_NOT_FOUND` / `QUANTITY_SHEET_NOT_FOUND`),用于域内业务 ID 直接不存在的场景 | material, quantity |
+| `INVALID_QUANTITY_PAYLOAD` | 422 | SU v2 算量 payload 不符合当前契约 | quantity |
 | `CODE_EXISTS` | 409 | 当前 tenant 内 code 已存在(类目/品牌/产品/SKU/价格表等) | material |
 | `MATERIAL_IN_USE` | 409 | 产品/品牌/类目仍被 active 下游实体引用,不能软删 | material |
-| `PRICE_NOT_AVAILABLE` | 409 | SKU 无当前生效价格,不能写入报价价格快照 | quote |
 | `INVALID_PRICE_LIST` | 422 | 价格表请求非法(如重复 SKU、价格为负、日期范围非法) | material |
 | `PRICE_LIST_NOT_DRAFT` | 409 | 非 draft 价格表不允许编辑或重复 publish | material |
-| `INVALID_BOM_ITEM` | 422 | BoM 行数据异常 | quote |
+| `INVALID_PART_UPDATE` | 400 | 算量部品更新不符合运营版本约束 | quantity |
 | `ROLE_CODE_EXISTS` | 409 | 同 tenant 内 role.code 已存在(v3.0,租户自建 role 唯一约束) | identity (POST roles) |
 | `LAST_TENANT_ADMIN_REQUIRED` | 409 | 解绑后该 tenant 将没有任何 active tenant-admin(v3.0 委派规则,详 spec §4.3);仅持有 `platform:membership:manage` 的平台 subject 可强制操作 | identity (PUT memberships/.../roles, DELETE role) |
 
@@ -147,10 +144,9 @@ class PlatformBase(_AuditedBase):
 | 数据库 | PostgreSQL | 复用现有版本(建议 ≥ 14 支持 `gin_trgm_ops`) |
 | 对象存储 | S3 兼容(boto3) | 复用 |
 | Excel 导出 | openpyxl | ≥ 3.1.5 |
-| PDF 生成 | WeasyPrint | ≥ 63.0 |
-| 模板渲染 | Jinja2 | ≥ 3.1.4 |
-| 文件上传 | python-multipart | ≥ 0.0.12 |
-| JWT 库 | PyJWT 或 python-jose | **Phase 0 plan 决定** |
+| PDF 生成 | WeasyPrint | ≥ 62 |
+| 模板渲染 | Jinja2 | ≥ 3.1 |
+| JWT 库 | PyJWT | ≥ 2.13 |
 | 测试 | pytest | 复用 |
 | Lint | ruff | 复用 |
 | 包管理 | uv | 复用 |
@@ -160,8 +156,7 @@ class PlatformBase(_AuditedBase):
 | 状态管理 | Pinia | 复用 |
 | 路由 | Vue Router | 复用 |
 | 图表 | ECharts + vue-echarts | 按需引入 |
-| 虚拟滚动 | vue-virtual-scroller | ^2.0.0-beta.8(可选,P2 决定) |
-| 前端测试 | Vitest | 如现有未配置 |
+| 前端测试 | Vitest | 当前已配置 |
 
 ---
 
@@ -429,7 +424,7 @@ class IdentityAuditEvent(PlatformBase):
 | `platform-admin-web` | `web` | 平台管理后台 | 同 SPA,`/platform/*` 路由 |
 | `supply-web` | `web` | 供应链后台 | 同 SPA,`/supply/*` 路由 |
 | `su-plugin` | `plugin` | SketchUp 算量插件 | 桌面客户端 |
-| `wechat-mini-app` | `wechat` | 微信小程序(占位) | v3.0 占位;实际 appid 由 `tenant_app_bindings` 表登记(每租户独立 appid,见 spec §10.6.1);本期不签发 token |
+| `wechat-mini-app` | `wechat` | 微信小程序(占位) | v3.0 占位;实际 appid 由 `tenant_app_bindings` 表登记(每租户独立 appid,见 spec §10.6);本期不签发 token |
 | `wechat-h5` | `browser` | 微信公众号 H5(占位) | v3.0 占位;本期不签发 token |
 
 **`client_type` 取值集合**:`web` / `plugin` / `wechat` / `browser` / `mobile`(mobile 为 iOS/Android 原生 App 预留,无 seed)
@@ -563,7 +558,7 @@ audit 记录字段:
     "subject_scope": "tenant",
     "client_id": "supply-web",
     "roles": ["material-operator"],  // v3.0:示例为租户自建 role(承载业务能力);平台仅 seed platform-admin/tenant-admin
-    "permissions": ["material:read", "quote:write", "..."]
+    "permissions": ["material:read", "quantity:write", "..."]
   }
 }
 ```
@@ -575,7 +570,7 @@ audit 记录字段:
   "message": "Please select a tenant",
   "available_tenants": [
     {"tenant_id": "t1", "tenant_name": "Tenant A", "roles": ["material-operator"]},  // v3.0:租户自建 role 示例
-    {"tenant_id": "t2", "tenant_name": "Tenant B", "roles": ["quote-operator"]}      // 同上
+    {"tenant_id": "t2", "tenant_name": "Tenant B", "roles": ["quantity-operator"]}   // 同上
   ]
 }
 ```
@@ -871,7 +866,7 @@ Phase 0 migration 必须 seed:
 | `wechat-mini-app` | `wechat` | 微信小程序(占位) | **false** | v3.0 占位,Phase 0 不签发 token;`enabled=false` 让 `_validate_app_client_exists` 自然拒绝 |
 | `wechat-h5` | `browser` | 微信公众号 H5(占位) | **false** | 同上 |
 
-**默认 permissions(15 个,v3.0 含新增 `platform:membership:manage`)**:
+**默认 permissions（当前 19 个）**:
 
 | 范围 | code | scope |
 |---|---|---|
@@ -891,6 +886,9 @@ Phase 0 migration 必须 seed:
 | 租户(业务) | `quantity:export` | tenant |
 | 租户(业务) | `quantity:ingest` | tenant |
 | 租户(业务) | `analytics:dashboard:read` | tenant |
+| 租户(运营) | `admin:read` | tenant |
+| 租户(运营) | `admin:config:write` | tenant |
+| 租户(运营) | `admin:leads:write` | tenant |
 
 **默认 roles(仅 2 个,均 `is_system=true`、`tenant_id=null`)**:
 
@@ -910,11 +908,11 @@ Phase 0 migration 必须 seed:
 - 所有 `platform:*`
 - `tenant:role:manage`、`tenant:member:manage`、`tenant:invite`(防止 tenant-admin 越级把"管理权"传给业务用户)
 
-允许的 permission 白名单 = `material:*` + `quote:*` + `analytics:*` + 未来业务域 permission(以 `material:`、`quote:`、`analytics:` 等业务前缀开头)。
+允许的业务 permission 包括 `material:*`、`quantity:*`、`analytics:*`、`admin:*` 及未来批准的租户业务前缀；平台权限和租户管理权限仍受防提权黑名单约束。
 
 ### 2.13 IAM 干净切换策略
 
-当前系统尚无真实运行数据与线上用户,Phase 0 不做旧 `admin_users` / `admin_sessions` 的迁移、双写或兼容桥接。后台与供应链入口统一切到 `identity_users` / `user_sessions` / `refresh_tokens` / JWT / permission dependency。
+Phase 0 实施时采用干净切换，不做旧 `admin_users` / `admin_sessions` 的迁移、双写或兼容桥接。后台与供应链入口统一使用 `identity_users` / `user_sessions` / `refresh_tokens` / JWT / permission dependency。
 
 **实施约束**:
 - 新登录只写入 `identity_users`、`user_sessions`、`refresh_tokens`
@@ -1204,7 +1202,7 @@ class MaterialMediaAsset(TenantScopedBase):
 **当前生效价规则**:
 1. 只考虑 `status='published'` 且 `effective_from <= today` 且 (`effective_to IS NULL` 或 `effective_to >= today`) 的价格表。
 2. 若同一 SKU 命中多个 published 价格表,选 `effective_from` 最新的一张;若仍并列,选 `created_at` 最新的一张。
-3. 若没有命中价格,`current_price=null`;Quote 映射时若 SKU 无当前价,返回 `409 PRICE_NOT_AVAILABLE`。
+3. 若没有命中价格，`current_price=null`；算量导出是否允许缺价由智能算量 v2 契约决定。
 4. `publish` 时允许时间段重叠,但必须记录 audit;若业务后续要求强排他,在 P1 plan 中改为 publish 校验冲突。
 
 **Material / PriceList request-response 契约简表**:
@@ -1324,595 +1322,30 @@ interface MaterialStore {
 
 ---
 
-## 4. Phase 2 L3:Quote
+## 4. 智能算量 v2
 
-### 4.1 quote 域表 schema（已废弃）
+原 Phase 2 Quote 域已干净切换删除，不保留 `quotes_*` 表、`/api/v1/su/quotes`、`/api/v1/supply/quotes*`、`quote:*` 权限或前端兼容入口。当前算量契约统一以 [智能算量 v2 设计](2026-06-21-intelligent-quantity-v2-design.md)、`apps/api/app/domains/quantity/` 和生成的 OpenAPI 为准。
 
-旧 quote 域表（`quotes_projects`、`quotes_imports`、`quotes_scenes`、`quotes_bom_items`、`quotes_exports`）已被智能算量 v2 干净切换删除，对应 Alembic 清理 migration 已按外键逆序 drop，不保留兼容表与桥接。当前算量域表为 `quantities_*`（算量单、模型版本、组件、面、部品、运营版本、材料快照、导出、同步失败），ORM 与字段以 `apps/api/app/domains/quantity/models.py` 和 [智能算量 v2 设计](2026-06-21-intelligent-quantity-v2-design.md) 为准，租户 FK 约束（跨租户引用返回 `404 NOT_FOUND`、所有 `{id}` 组合按 `tenant_id` 过滤）同样适用于 `quantities_*`。不得恢复或引用旧 `quotes_*` 表。
+当前有效边界：
 
-### 4.2 SU 推送接口完整规格
+- SU 接口：`POST /api/v1/su/quantities`，`protocol_version=2`；
+- 鉴权：JWT、`client_id=su-plugin`、租户启用 `supply`、`quantity:ingest`；
+- 数据：`quantities_*` 表承载算量单、模型版本、组件、面、部品、运营版本、材料快照、导出和同步失败；
+- 管理端：`/supply/quantities`，使用 `quantity:read/write/export/price:read` 权限；
+- 导出：`apps/api/app/workers/quantity_export_tasks.py` 生成含价或不含价 Excel/PDF；
+- 租户隔离、幂等、版本继承、价格脱敏和导出验收以智能算量 v2 规格与测试为准。
 
-旧 SU v1 quote 推送格式已删除。后续设计和实现只能使用智能算量 v2 协议:
+## 5. Phase 3 Analytics
 
-- 接口: `POST /api/v1/su/quantities`
-- 鉴权:JWT + `client_id='su-plugin'` + `quantity:ingest` + 租户启用 `supply`
-- Payload schema: `apps/api/app/domains/quantity/su_schemas.py`
-- 设计依据:[智能算量 v2 设计 §5](2026-06-21-intelligent-quantity-v2-design.md#5-su-v2-同步协议)
+Phase 3 尚未进入实施，当前不冻结 analytics 表、Outbox 事件、指标 API、看板组件或配置项。未来启动时必须基于现行 Material 与 Quantity 领域重新编写规格和实施计划，不得复用已删除 Quote 域的事件、指标或示例代码。
 
-当前有效 payload 只允许以下顶层结构:
+## 6. 对象存储
 
-```json
-{
-  "protocol_version": 2,
-  "idempotency_key": "su-2026-06-26-xm001-v3",
-  "project": {
-    "code": "XM-20260626-001",
-    "name": "云栖样板间"
-  },
-  "model_key": "yunqi-su-model",
-  "source_version": "2026.06.26-01",
-  "components": [
-    {
-      "code": "living-room-wall-001",
-      "name": "客厅墙面",
-      "component_type": "wall",
-      "faces": [
-        {
-          "code": "living-wall-face-a",
-          "material_tag": "乳胶漆-暖白",
-          "area_m2": 28.5
-        }
-      ],
-      "parts": [
-        {
-          "code": "paint-living-wall",
-          "name": "客厅墙面漆",
-          "quantity": 28.5,
-          "unit": "㎡",
-          "material_tag": "乳胶漆-暖白"
-        }
-      ]
-    }
-  ]
-}
-```
+当前智能算量导出复用 `app/core/storage.py`，对象 key 为 `tenants/{tenant_id}/exports/quantities/{export_id}.{xlsx|pdf}`。材料媒体上传仍属 P1-ext，未实施前不冻结路径或文件对象表。
 
-响应 200:
+## 7. Settings 配置
 
-```json
-{
-  "sheet_id": "<quantity_sheet_id>",
-  "model_version_id": "<quantity_model_version_id>"
-}
-```
-
-禁止在新设计中继续引用历史 SU quote 推送入口、字符串型 v1 协议号、场景列表式 payload 或 BoM 数组式 payload。
-
-### 4.3 SU 推送处理逻辑(事务内)
-
-1. 校验 JWT、`client_id='su-plugin'`、租户模块和 `quantity:ingest` 权限。
-2. 按 `(tenant_id, idempotency_key)` 去重:同 key 已存在则直接返回已有 `{sheet_id, model_version_id}`。
-3. Pydantic schema 校验 `SuQuantityPayload`。
-4. 调 `QuantityService.ingest(tenant_id, payload)`,事务内:
-   - 找/建 `QuantitySheet`(按 `tenant_id + project.code`)。
-   - 创建新的 `QuantityModelVersion`。
-   - 写入 `QuantityComponent`、`QuantityFace`、`QuantityPart`。
-   - 创建初始 `QuantityOperationVersion`。
-   - 对新模型版本继承上一模型版本中相同"组件编码 + 面/部品编码 + 材料标签"的 SKU 映射。
-5. 返回 `{sheet_id, model_version_id}`。
-
-**幂等冲突处理**:同租户同 `idempotency_key` 必须返回已有模型版本,不得重复创建模型版本、组件、面或部品。
-
-### 4.4 supply quote API 详细规格（已废弃）
-
-旧 supply quote API（`GET/PATCH/POST/DELETE /api/v1/supply/quotes*`、`quote:read/write/export` 权限、`QuoteProject` 响应、BoM 行编辑与归档/软删）已被智能算量 v2 干净切换删除，不保留兼容入口。当前算量管理端 API 为：
-
-- 列表：`GET /api/v1/supply/quantities`（`quantity:read`）
-- 详情：`GET /api/v1/supply/quantities/{id}`（`QuantitySheetDetailResponse`）
-- 运营版本与部品更新：`quantity:write`
-- 版本对比：compare 接口
-- 导出：`POST /api/v1/supply/quantities/{id}/exports`（`quantity:export`，含价/不含价，价格字段按 `quantity:price:read` 字段级脱敏）
-
-接口、字段、错误码与状态机以 [智能算量 v2 设计](2026-06-21-intelligent-quantity-v2-design.md) 和当前 `apps/api/app/domains/quantity/` 实现为准，不得恢复或引用旧 supply quote API。
-
-### 4.5 WeasyPrint 系统依赖完整列表
-
-WeasyPrint 不是纯 Python,**任一缺失会导致导出阶段卡住**。
-
-**必装系统库**(Debian/Ubuntu apt 名):
-- `libpango-1.0-0` `libpangoft2-1.0-0`(文本布局)
-- `libharfbuzz0b`(字形 shaping)
-- `libcairo2`
-- `libgdk-pixbuf-2.0-0`
-- `shared-mime-info`
-
-**中文字体**(任选一组,确保 PDF 中文不裁字):
-- 推荐:`fonts-noto-cjk` + `fonts-noto-cjk-extra`
-- 备选:`fonts-wqy-microhei` + `fonts-wqy-zenhei`
-
-**macOS Homebrew**(本地开发):
-```bash
-brew install pango cairo gdk-pixbuf libffi
-# 字体:从 Apple 系统已带或手动安装 Noto Sans CJK
-```
-
-**三处必须同步**(p2-04 plan 退出条件):
-1. **Docker**:`apps/api/Dockerfile` 加 `apt-get install ...`
-2. **本地启动文档**:`docs/setup/local.md` 加 macOS 指南
-3. **CI**:CI 容器或 base image 同样安装;在 `apps/api/tests/` 加 smoke test "生成 1 页含中文 PDF" 作为 CI 阻断点
-
-### 4.6 Excel/PDF 导出实现策略（已废弃）
-
-旧 quote 导出 Celery 任务（`workers/quote_export_tasks.py`、`export_quote`、`quote_service.get_full`、`quote_{template}.html`、`exports/quotes/` 路径）已被智能算量 v2 干净切换删除。当前算量导出任务为 `apps/api/app/workers/quantity_export_tasks.py`，复用同一 `Storage`/Celery 模式，按 `quantity:price:read` 字段级脱敏生成含价/不含价 Excel/PDF，模板位于 `apps/api/app/domains/quantity/templates/`。异步任务状态、失败摘要与完成时间记录在 `quantities_exports`，详见 [智能算量 v2 设计](2026-06-21-intelligent-quantity-v2-design.md)。WeasyPrint 系统依赖（Docker/本地/CI 三处验证 + 中文 PDF smoke test）仍适用于 v2 导出。
-
-### 4.7 quote 前端（已废弃）
-
-旧 quote 前端（`/supply/quote` 路由、`views/quote/*`、`stores/quote.ts`、本地 BoM 草稿）已被智能算量 v2 管理端干净切换删除。当前算量管理端为 `/supply/quantities` 路由、`views/quantity/*` 与 `stores/quantity.ts`，价格字段按 `quantity:price:read` 字段级脱敏，不得在浏览器保存脱敏前响应。详见 [智能算量 v2 设计](2026-06-21-intelligent-quantity-v2-design.md)。
-
-### 4.8 P2 退出 checklist
-
-P2 报价域（p2-01 骨架、p2-02 SU 接入、p2-03 报价 UI、p2-04 映射与导出）已被智能算量 v2 干净切换取代，下列旧 checklist 不再维护。当前算量域退出验收以 智能算量 v2 实施计划 任务 9 的完整验证为准：`quantities_*` 表 migration、`QuantityService` 单元/集成测试、SU v2 推送幂等与映射继承、字段级价格脱敏、Excel/PDF 含价/不含价导出、运营版本对比与 audit 覆盖。
-
-### 4.9 算量域监控指标
-
-> 命名以智能算量 v2 的 `quantity_*` 前缀为准；下表为 P3 落地时的指标素材，最终指标名以 analytics 域实现为准。
-
-| 指标 | 类型 | 标签 | 用途 |
-|---|---|---|---|
-| `quantity_ingestions_total` | counter | `status`(success/failed), `tenant_id` | SU 同步成功率 |
-| `quantity_ingestion_p95_ms` | histogram | - | ingest 性能 |
-| `quantity_exports_total` | counter | `format`(excel/pdf), `status` | 导出量 |
-| `quantity_export_duration_seconds` | histogram | `format` | 导出耗时 |
-| `material_mapping_rate` | gauge | `tenant_id` | 当前所有部品映射 SKU 的覆盖率(业务异常信号) |
-
-**告警**:
-- SU 同步失败率 > 1% / 5min
-- 报价导出 P95 > 30s
-- BoM 平均映射率 < 50%
-
----
-
-## 5. Phase 3 L3:Analytics
-
-### 5.1 analytics 域表 schema
-
-#### 5.1.1 `analytics_event_log`(scope=tenant)
-
-```python
-class AnalyticsEventLog(TenantScopedBase):
-    __tablename__ = "analytics_event_log"
-    event_type: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
-    aggregate_id: Mapped[str | None] = mapped_column(String(36), index=True)
-    payload: Mapped[dict] = mapped_column(JSONB, nullable=False)
-    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    consumed_from_outbox_id: Mapped[str] = mapped_column(String(36), nullable=False)
-
-    __table_args__ = (
-        Index("ix_event_log_tenant_type_time", "tenant_id", "event_type", "occurred_at"),
-    )
-```
-
-#### 5.1.2 `analytics_consumed_events`(scope=cross-cutting,跨租户去重)
-
-```python
-class AnalyticsConsumedEvent(Base):
-    __tablename__ = "analytics_consumed_events"
-    # 主键就是 event_id (outbox 行 id)
-    event_id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    consumed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
-    consumer: Mapped[str] = mapped_column(String(64), nullable=False)  # 标识哪个 consumer 消费的
-```
-
-> 注:`analytics_consumed_events` 不继承 `_AuditedBase` / `PlatformBase`,避免同时拥有 `id` 与 `event_id` 两个主键。`event_id` 是唯一幂等键,也是该表唯一主键。
-
-#### 5.1.3 `analytics_metric_snapshots`(scope=tenant)
-
-```python
-class AnalyticsMetricSnapshot(TenantScopedBase):
-    __tablename__ = "analytics_metric_snapshots"
-    metric_key: Mapped[str] = mapped_column(String(64), nullable=False)  # quote_amount_daily
-    bucket: Mapped[str] = mapped_column(String(16), nullable=False)  # day|week|month
-    bucket_start: Mapped[date] = mapped_column(Date, nullable=False)
-    # 空对象 {} 表示无维度;禁止 NULL,否则 PG unique constraint 无法阻止重复无维度快照
-    dimensions: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
-    value: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
-    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
-
-    __table_args__ = (
-        UniqueConstraint("tenant_id", "metric_key", "bucket", "bucket_start", "dimensions",
-                         name="uq_snapshot_unique"),
-        Index("ix_snapshot_tenant_metric_time", "tenant_id", "metric_key", "bucket_start"),
-    )
-```
-
-#### 5.1.4 `analytics_dashboard_configs`(scope=tenant)
-
-```python
-class AnalyticsDashboardConfig(TenantScopedBase):
-    __tablename__ = "analytics_dashboard_configs"
-    key: Mapped[str] = mapped_column(String(64), nullable=False)  # supply_chain_overview
-    name: Mapped[str] = mapped_column(String(128), nullable=False)
-    layout: Mapped[dict] = mapped_column(JSONB, nullable=False)
-    visibility: Mapped[str] = mapped_column(String(16), default="tenant")  # MVP 仅 tenant;user 级看板留 P3+
-
-    __table_args__ = (UniqueConstraint("tenant_id", "key", name="uq_dashboard_tenant_key"),)
-```
-
-### 5.2 `platform_outbox` 完整 schema(scope=cross-cutting)
-
-> **⚠ 创建阶段(主 spec §9.5)**:`platform_outbox` 表**不是** p3-01 创建,而是在首次需要预埋事件的 phase 创建:
-> - **首选**:`p1-01 material-domain` 创建(若 Material 域本期发 `material.price_changed` 等事件)
-> - **兜底**:`p2-01 quote-domain-skeleton` 创建(`quote.ingested` 事件)— 二选一,不重复创建
-> - **p3-01 仅消费已存在的表**:实现 publisher worker + analytics 域 4 张表 + 订阅 worker;不重复定义 schema
->
-> 本节 schema 是表创建时的权威字段定义,由首次创建它的 plan 完整 migration 落地;后续 phase 若需新增字段(如 batch_id),走 schema 升级 migration。
-
-```python
-class OutboxEvent(PlatformBase):
-    __tablename__ = "platform_outbox"
-    tenant_id: Mapped[str | None] = mapped_column(String(36), index=True)  # 路由用,可 null(platform 事件)
-    event_type: Mapped[str] = mapped_column(String(64), nullable=False)  # quote.ingested, material.price_changed
-    aggregate_id: Mapped[str | None] = mapped_column(String(36), index=True)
-    payload: Mapped[dict] = mapped_column(JSONB, nullable=False)
-    status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)  # pending|processing|published|failed
-    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    failed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    attempt_count: Mapped[int] = mapped_column(Integer, default=0)
-    last_error: Mapped[str | None] = mapped_column(Text)
-    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
-
-    __table_args__ = (
-        Index("ix_outbox_status_next", "status", "next_attempt_at"),
-        Index("ix_outbox_type_time", "event_type", "created_at"),
-    )
-```
-
-### 5.3 Outbox 写入路径(业务方使用模式)
-
-```python
-# 业务事务里同时写主表和 outbox(同一事务,原子化)
-class QuoteService:
-    def ingest_su_payload(self, payload: SuQuotePayload, subject: Subject) -> QuoteResult:
-        with self.session.begin():
-            # 1. 业务写入
-            quote_project = self._upsert_project(payload.project, subject.tenant_id)
-            new_import = self._create_import(quote_project, payload, subject)
-            self._supersede_old_imports(quote_project.id, exclude_id=new_import.id)
-            self._create_scenes_and_bom(new_import, payload.scenes, subject.tenant_id)
-            self._inherit_previous_mappings(new_import, subject.tenant_id)
-
-            # 2. 写 outbox (同事务)
-            self.outbox.publish(
-                event_type="quote.ingested",
-                tenant_id=subject.tenant_id,
-                aggregate_id=quote_project.id,
-                payload={
-                    "quote_id": quote_project.id,
-                    "tenant_id": subject.tenant_id,
-                    "import_id": new_import.id,
-                    "scene_count": len(payload.scenes),
-                    "bom_count": sum(len(s.bom) for s in payload.scenes),
-                    "imported_by": subject.identity_user_id,
-                },
-            )
-
-        return QuoteResult(quote_id=quote_project.id, import_id=new_import.id)
-```
-
-### 5.4 Outbox publisher worker(`workers/outbox_publisher.py`)
-
-```python
-@celery_app.task(name="outbox.publish_pending")
-def publish_pending_outbox_events():
-    """Celery Beat 每 5 秒触发"""
-    batch_size = settings.outbox_publisher_batch_size  # 默认 100
-    now = now_utc()
-
-    with session_scope() as session:
-        # 用 FOR UPDATE SKIP LOCKED 避免多 worker 重复
-        events = session.execute(
-            select(OutboxEvent)
-            .where(
-                OutboxEvent.status.in_(["pending", "processing"]),
-                or_(
-                    OutboxEvent.next_attempt_at.is_(None),
-                    OutboxEvent.next_attempt_at <= now,
-                ),
-            )
-            .limit(batch_size)
-            .with_for_update(skip_locked=True)
-        ).scalars().all()
-
-        for event in events:
-            event.status = "processing"
-            event.locked_at = now
-            event.attempt_count += 1
-            # processing 超过 visibility timeout 后允许 publisher 重新投递;避免投递后永久卡住
-            event.next_attempt_at = now + timedelta(seconds=settings.outbox_visibility_timeout_seconds)
-
-        session.commit()
-
-        for event in events:
-            try:
-                # 只投递 outbox id;consumer 重新读 OutboxEvent,确保拿到 tenant_id/status/attempt_count
-                process_outbox_event.delay(event.id)
-            except Exception as e:
-                event.last_error = str(e)
-                if event.attempt_count >= settings.outbox_max_retry_attempts:
-                    event.status = "failed"
-                    event.failed_at = now
-                    metrics.outbox_failed_total.labels(event_type=event.event_type).inc()
-                else:
-                    event.status = "pending"
-                    # 指数退避: 30s / 1m / 5m / 30m / 1h
-                    delays = [30, 60, 300, 1800, 3600]
-                    event.next_attempt_at = now + timedelta(seconds=delays[event.attempt_count - 1])
-                session.commit()
-```
-
-### 5.5 Analytics projector(`workers/analytics_projector.py`)
-
-```python
-@celery_app.task(name="analytics.consume_outbox_event")
-def process_outbox_event(outbox_id: str):
-    """消费 outbox 事件,幂等写入 analytics 表"""
-    try:
-        with session_scope() as session:
-            event = session.execute(
-                select(OutboxEvent)
-                .where(OutboxEvent.id == outbox_id)
-                .with_for_update()
-            ).scalar_one_or_none()
-            if not event or event.status == "published":
-                return
-
-            # 先插入幂等记录抢占消费权;并发重复投递时,只有一个 worker 能成功插入
-            try:
-                session.add(AnalyticsConsumedEvent(
-                    event_id=outbox_id,
-                    consumer="analytics_projector",
-                ))
-                session.flush()
-            except IntegrityError:
-                session.rollback()
-                mark_outbox_published_if_consumed(outbox_id)
-                return  # 已被其他 worker 消费
-
-            # 路由到对应处理器
-            handler = EVENT_HANDLERS.get(event.event_type)
-            if not handler:
-                logger.warning(f"No handler for {event.event_type}")
-                event.status = "published"
-                event.published_at = now_utc()
-                session.commit()
-                return
-
-            try:
-                # handler 必须使用 event.tenant_id 写 tenant-scoped analytics 表
-                handler(session, event)
-                event.status = "published"
-                event.published_at = now_utc()
-                session.commit()
-            except Exception:
-                # 关键:先 rollback,确保 handler 已写入的 event_log/snapshot 不会部分提交
-                session.rollback()
-                raise
-    except Exception as e:
-        record_outbox_failure(outbox_id, str(e))
-        raise
-
-
-def mark_outbox_published_if_consumed(outbox_id: str):
-    with session_scope() as session:
-        event = session.get(OutboxEvent, outbox_id)
-        if event and event.status != "published":
-            event.status = "published"
-            event.published_at = now_utc()
-            session.commit()
-
-
-def record_outbox_failure(outbox_id: str, error_message: str):
-    with session_scope() as session:
-        event = session.execute(
-            select(OutboxEvent)
-            .where(OutboxEvent.id == outbox_id)
-            .with_for_update()
-        ).scalar_one_or_none()
-        if not event or event.status == "published":
-            return
-
-        event.last_error = error_message
-        if event.attempt_count >= settings.outbox_max_retry_attempts:
-            event.status = "failed"
-            event.failed_at = now_utc()
-            metrics.outbox_failed_total.labels(event_type=event.event_type).inc()
-        else:
-            event.status = "pending"
-            delays = [30, 60, 300, 1800, 3600]
-            event.next_attempt_at = now_utc() + timedelta(seconds=delays[event.attempt_count - 1])
-        session.commit()
-
-
-EVENT_HANDLERS = {
-    "quote.ingested": handle_quote_ingested,
-    "material.price_changed": handle_price_changed,
-    # ...
-}
-```
-
-### 5.6 失败重试与幂等策略
-
-- **消费侧幂等键**:`event.id`(outbox 行 id),`analytics_consumed_events` PK
-- **重试**:单事件最多 5 次,指数退避 30s / 1m / 5m / 30m / 1h(由 outbox `next_attempt_at` 控制)
-- **达上限**:`status='failed'`,`last_error` 记录原因;触发 `outbox_failed_total` 告警
-- **失败事件池**:MVP 不新增独立失败队列;failed 事件留在 `platform_outbox`,管理端提供"失败事件"列表 + 手动 `POST /api/v1/supply/admin/outbox/{event_id}/retry` 重置 `status='pending'`
-- **监控**:`outbox_pending_age_seconds`(最老 pending 事件年龄) + `outbox_failed_total{event_type}`
-
-### 5.7 analytics API 详细规格
-
-#### `GET /api/v1/supply/dashboards/{key}`
-
-**鉴权**:`require_permission('analytics:dashboard:read')`
-**响应**:看板配置 JSON(layout + widgets)
-
-#### `GET /api/v1/supply/metrics/{key}?from=&to=&bucket=&dimensions=`
-
-**鉴权**:`require_permission('analytics:dashboard:read')`
-**Query**:
-- `from` / `to`:日期范围
-- `bucket`:day|week|month
-- `dimensions`:JSON 编码,如 `{"brand_id": "..."}`
-
-**响应**:
-```json
-{
-  "metric_key": "quote_amount_daily",
-  "bucket": "day",
-  "data": [
-    {"bucket_start": "2026-06-01", "value": "12500.00"},
-    {"bucket_start": "2026-06-02", "value": "15800.00"}
-  ]
-}
-```
-
-#### `GET /api/v1/supply/admin/outbox?status=failed`
-
-**鉴权**:`require_permission('analytics:dashboard:read')` 或 `require_permission('tenant:member:manage')`
-**响应**:当前 tenant 的 failed 事件列表;不得返回其他 tenant 或 platform 事件
-
-#### `POST /api/v1/supply/admin/outbox/{event_id}/retry`
-
-**鉴权**:`require_permission('tenant:member:manage')`;这是有副作用的运维动作,不能只用 `analytics:dashboard:read`
-**行为**:仅允许重试当前 tenant 的 failed 事件;reset `status='pending'`, `next_attempt_at=now`, `attempt_count=0`,事件会被下次 publisher 重试
-
-### 5.8 看板前端
-
-**路由**:
-```ts
-{
-  path: '/supply/analytics',
-  meta: { title: '供应链看板', permission: 'analytics:dashboard:read' },
-  component: () => import('@/views/analytics/SupplyChainDashboard.vue'),
-}
-```
-
-**Widgets**(`views/analytics/widgets/`):
-- `QuoteAmountTrend.vue`(AN-03)
-- `MaterialUsageRanking.vue`(AN-04)
-- `SuSyncStats.vue`(AN-06)
-- `QuoteStatusPie.vue`(AN-02)
-- `CategorySalesDistribution.vue`(AN-05)
-- `OperatorActivity.vue`(AN-07)
-
-每个 widget 接受 `{ from, to, bucket, filters }` props,内部调 `/api/v1/supply/metrics/<key>`。
-
-**看板导出**:P3 MVP 不新增后端导出 API;供应链看板 PDF/PNG 由前端基于当前筛选状态本地生成(如浏览器打印 PDF / canvas 截图),导出内容不写数据库。
-
-### 5.9 P3 退出 checklist
-
-#### p3-01 退出
-- [ ] Outbox publisher worker 落地并消费已存在的 `platform_outbox` 表(若前置 phase 未创建,本 plan 必须先补完整 schema migration)
-- [ ] `FOR UPDATE SKIP LOCKED` 多 worker 并发测试通过(无重复消费)
-- [ ] 失败重试:5 次指数退避验证通过;达上限 `status='failed'` + 告警触发
-- [ ] `analytics_event_log` + `analytics_metric_snapshots` + `analytics_dashboard_configs` + `analytics_consumed_events` 4 张表 migration 通过
-- [ ] Analytics projector 消费 `quote.ingested` 写入 event_log,幂等检查通过(重复投递不重复写)
-- [ ] Material/Quote 业务写入 → Outbox 投递 → analytics 表更新 < 5s P95
-
-#### p3-02 退出
-- [ ] 供应链看板页(6 个 widgets)实现,数据正确
-- [ ] 时间维度(day/week/month)和维度交叉(项目/品牌/类目)筛选可用;年/自定义 bucket 留后续增强
-- [ ] 看板导出 PDF/PNG 可用
-- [ ] 看板查询不查业务表(检查 SQL log)
-- [ ] **基于已有事件**新增聚合指标只改 analytics 域,业务域零变动(若新指标需业务域未发出的事件,走业务域 spec 修订流程)
-- [ ] Outbox failed 事件能在 supply-web 管理视图列出、手动 retry
-
-### 5.10 P3 监控指标
-
-| 指标 | 类型 | 标签 | 用途 |
-|---|---|---|---|
-| `outbox_pending_age_seconds` | gauge | - | 最老 pending 事件年龄 |
-| `outbox_failed_total` | counter | `event_type` | failed 事件累计 |
-| `outbox_published_total` | counter | `event_type` | published 累计 |
-| `analytics_projector_lag_seconds` | gauge | `event_type` | event 从 outbox 写入到 analytics 表的延迟 |
-| `dashboard_query_duration_ms` | histogram | `dashboard_key` | 看板查询性能 |
-
----
-
-## 6. 完整 OSS 路径模板
-
-复用 `app/core/storage.py`。所有路径以 `tenants/{tenant_id}/` 开头(便于按租户清理与配额管理):
-
-| 内容 | 路径模板 | 用途 |
-|---|---|---|
-| 材料产品图 | `tenants/{tenant_id}/materials/{product_id}/{asset_id}.{jpg|png|webp}` | P1-ext |
-| 材料 3D 模型 | `tenants/{tenant_id}/materials/{product_id}/{asset_id}.glb` | P3+ |
-| 品牌 Logo | `tenants/{tenant_id}/brands/{brand_id}/logo.{png|svg}` | P1-ext |
-| 报价 Excel | `tenants/{tenant_id}/exports/quotes/{export_id}.xlsx` | P2 |
-| 报价 PDF | `tenants/{tenant_id}/exports/quotes/{export_id}.pdf` | P2 |
-| 批量导入模板 / 上传 | `tenants/{tenant_id}/imports/products/{import_id}.xlsx` | P1-ext |
-
-业务表只存 `file_object_id`,不直接存 OSS 路径(由 `platform_file_objects` 表维护映射)。
-
-### 6.1 `platform_file_objects` schema(scope=cross-cutting)
-
-若现有项目已有等价文件对象表,按现有表复用;否则新增下列字段作为统一契约:
-
-```python
-class PlatformFileObject(PlatformBase):
-    __tablename__ = "platform_file_objects"
-    tenant_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("tenants.id"), index=True)
-    bucket: Mapped[str] = mapped_column(String(64), nullable=False)
-    object_key: Mapped[str] = mapped_column(String(512), nullable=False)
-    filename: Mapped[str | None] = mapped_column(String(255))
-    content_type: Mapped[str | None] = mapped_column(String(128))
-    byte_size: Mapped[int | None] = mapped_column(Integer)
-    checksum_sha256: Mapped[str | None] = mapped_column(String(64))
-    purpose: Mapped[str] = mapped_column(String(64), nullable=False)  # material_media|quote_export|import_upload
-    storage_provider: Mapped[str] = mapped_column(String(32), default="oss")
-    status: Mapped[str] = mapped_column(String(16), default="active")  # active|deleted
-
-    __table_args__ = (
-        UniqueConstraint("bucket", "object_key", name="uq_file_object_bucket_key"),
-        Index("ix_file_objects_tenant_purpose", "tenant_id", "purpose"),
-    )
-```
-
----
-
-## 7. 完整 settings 配置项
-
-`app/core/config.py` 新增(所有项有合理默认值,向后兼容):
-
-```python
-# Phase 0 IAM
-jwt_secret_key: str  # 必须环境变量
-jwt_algorithm: str = "HS256"
-jwt_access_token_expire_minutes: int = 15
-jwt_refresh_token_expire_days: int = 30
-password_hash_scheme: str = "argon2"
-session_max_active_per_user: int = 20
-
-# Phase 1 Material
-material_search_enable_fuzzy: bool = True  # 是否启用 pg_trgm
-material_default_page_size: int = 20
-material_max_page_size: int = 100
-
-# Phase 2 Quote
-quote_su_rate_limit_per_minute: int = 60
-quote_export_excel_max_rows: int = 50000
-quote_export_pdf_max_pages: int = 200
-quote_export_signed_url_expire_seconds: int = 3600
-
-# Phase 3 Analytics / Outbox
-outbox_publisher_batch_size: int = 100
-outbox_publisher_poll_interval_seconds: int = 5
-outbox_visibility_timeout_seconds: int = 300  # processing 超时后允许重新投递
-outbox_max_retry_attempts: int = 5
-outbox_pending_alert_threshold_seconds: int = 300  # 5 分钟未消费触发告警
-```
-
----
+Identity、Material 与 Quantity 的运行配置以 `apps/api/app/core/config.py`、管理端运行时配置和 `.env.example` 为准。本 reference 不重复维护默认值，避免与代码漂移；新增配置必须同步 schema、部署样例、管理端入口和测试。
 
 ## 8. 待 plan 阶段决定的细节
 
@@ -1924,12 +1357,10 @@ outbox_pending_alert_threshold_seconds: int = 300  # 5 分钟未消费触发告�
 - `materials_media_assets` 是否在 P1 主线引入(默认 P1-ext)
 - 是否引入 MFA 支持(默认不强制)
 - 平台级 permission_version 字段位置(建议 `identity_users.platform_permission_version`)
-- 是否引入独立失败队列(默认否,失败留 outbox)
 - pg_trgm 是 P1-01 直接启用还是按性能压测结果触发(默认按需启用)
-- 报价 Excel/PDF 三种模板的具体样式(由业务方提供模板)
 - ~~`tenant_membership_roles` 关联表 schema 详情~~(v3.0 已在 §2.1.8a 完整列出)
 - `password_reset` / 邮件验证 / MFA 等扩展接口(本期不要求,后续 spec)
-- **C 端用户身份模型**:**方案已定**(独立 `consumer_users` + 每租户独立 appid + 单 openid 绑一 tenant,见 spec §10.6.1);Phase 0 仅做占位(`SubjectScope.CONSUMER` enum + 2 个 disabled 微信 client_id);完整表与 API 落地由 C 端入口 spec 实施
+- **C 端用户身份模型**:**方案已定**(独立 `consumer_users` + 每租户独立 appid + 单 openid 绑一 tenant,见 spec §10.6);Phase 0 仅做占位(`SubjectScope.CONSUMER` enum + 2 个 disabled 微信 client_id);完整表与 API 落地由 C 端入口 spec 实施
 - **租户邀请流程具体实现**(v3.0 新增):邮件邀请 vs 邀请码链接 vs 平台 admin 直建,Phase 0 plan 选一种(本期可 stub 为"平台 admin 直建 + 首次登录改密码")
 - **平台预设 role 的升级机制**:若未来需要给 `tenant-admin` 加新 permission,如何在不破坏现有租户授权语义的前提下完成 migration
 - **租户级"默认新成员 role"配置**:是否支持 tenant-admin 配置"新加入成员自动绑定某 role"(本期默认 0 role,见 spec §4.3)

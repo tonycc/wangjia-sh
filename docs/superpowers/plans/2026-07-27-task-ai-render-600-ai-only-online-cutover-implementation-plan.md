@@ -156,11 +156,11 @@ scripts/
 
 状态: 已完成（2026-07-27；删除范围为死代码/兼容层(新链不用的旧路径),经数据引用核查确认 ai_enhanced 采用改标签迁移而非物理删除,删除不依赖 B2/阶段 C 新链准入 GO——经用户裁决)
 
-- [ ] 固化 B2 `GO`、阶段 C `GO`、模型/价格快照和固定评测报告引用。
-- [ ] 记录删除前 commit、migration head、OpenAPI hash、运行配置 hash 和数据 dry-run 统计。
-- [ ] 将配套清单中的每项标记为 `删除 | 改写 | 保留 | 历史允许残留`。
-- [ ] 建立可执行代码扫描和允许残留 allowlist，历史 docs/migration 不进入运行时断言。
-- [ ] 确认环境数据策略：重建开发库，或以前向 migration + 一次性清理脚本保留非渲染业务数据。
+- [x] 固化 B2 `GO`、阶段 C 状态、模型/价格快照和固定评测报告引用。
+- [x] 记录删除前 commit、migration head、OpenAPI hash、运行配置 hash 和数据 dry-run 统计。
+- [x] 将配套清单中的每项标记为 `删除 | 改写 | 保留 | 历史允许残留`。
+- [x] 建立可执行代码扫描和允许残留 allowlist，历史 docs/migration 不进入运行时断言。
+- [x] 确认环境数据策略：重建开发库，或以前向 migration + 一次性清理脚本保留非渲染业务数据。
 
 退出条件：所有执行门槛有可追溯证据，删除范围无待裁决项，用户确认可以进入破坏性清理。
 
@@ -168,11 +168,11 @@ scripts/
 
 状态: 已完成（2026-07-27；liblib_ultra 适配器/factory/capabilities/协议枚举/预设/探活/管理端选项/脚本引用全部删除,新增已删除协议三层被拒回归测试,全量后端通过）
 
-- [ ] 删除 `liblib_ultra.py`、factory 分支和能力声明。
-- [ ] 删除协议枚举、模型预设、探活特例、凭证拼接和管理端选项。
-- [ ] 删除或改写直接调用 Liblib 的脚本。
-- [ ] 删除专属测试；将仍有价值的通用多图、超时、幂等测试改写到保留协议。
-- [ ] 增加未知/已删除协议在 schema、service 和 factory 三层均被拒绝的回归测试。
+- [x] 删除 `liblib_ultra.py`、factory 分支和能力声明。
+- [x] 删除协议枚举、模型预设、探活特例、凭证拼接和管理端选项。
+- [x] 删除或改写直接调用 Liblib 的脚本。
+- [x] 删除专属测试；将仍有价值的通用多图、超时、幂等测试改写到保留协议。
+- [x] 增加未知/已删除协议在 schema、service 和 factory 三层均被拒绝的回归测试。
 
 退出条件：API、管理端、Worker 和脚本无法创建或执行 Liblib 配置，旧凭证不再是部署依赖。
 
@@ -180,12 +180,12 @@ scripts/
 
 状态: 已完成（2026-07-27；render_refiner_model_name 配置/worker build_refiner/pipeline _maybe_refine/refine attempt/refine prompt/线框二次重绘/管理端字段全部删除;openai_images 协议与 control_image_bytes 单图兼容层/pipeline 单图降级/preflight 单图基准/Q0 单图对账全部删除,新链只走多图 ali_multimodal）
 
-- [ ] 删除 `render_refiner_model_name` 配置、冻结快照、Worker 注入和管理端字段。
-- [ ] 删除 `_maybe_refine()`、全图 `refine` attempt、线框清理二次重绘和旧 Prompt。
-- [ ] 删除 `control_image_bytes` 及适配器 fallback；generation 只接收符合能力声明的多图 `ControlBundle`。
-- [ ] repair 保持类型化 `RepairRequest`/`RepairRegionV1`，不得借单图兼容字段回传。
-- [ ] 删除单图 bundle hash、Q0 对账和 preflight 特例，统一为实际发送的版本化控制输入。
-- [ ] 将仍由旧 `render_control_map_style`/`render_furniture_control_style` 驱动的新链能力改为冻结算法版本后，删除运营可选兼容字段。
+- [x] 删除 `render_refiner_model_name` 配置、冻结快照、Worker 注入和管理端字段。
+- [x] 删除 `_maybe_refine()`、全图 `refine` attempt、线框清理二次重绘和旧 Prompt。
+- [x] 删除 `control_image_bytes` 及适配器 fallback；generation 只接收符合能力声明的多图 `ControlBundle`。
+- [x] repair 保持类型化 `RepairRequest`/`RepairRegionV1`，不得借单图兼容字段回传。
+- [x] 删除单图 bundle hash、Q0 对账和 preflight 特例，统一为实际发送的版本化控制输入。
+- [x] 将仍由旧 `render_control_map_style`/`render_furniture_control_style` 驱动的新链能力改为冻结算法版本后，删除运营可选兼容字段。
 
 退出条件：Worker 只能装配新 AI pipeline，旧 Refiner 与单图路径无法通过直接调用、配置或测试 fixture 执行。
 
@@ -193,12 +193,12 @@ scripts/
 
 状态: 已完成（2026-07-27；283 条 ai_enhanced 一次性迁移为 ai_primary(改标签不删行,390 份质量报告/191 selected/192 attempt 审计链完整),前向 migration 260727_ai_enhanced_to_primary 已在空库与现有库验证,refine/liblib 配置随代码删除失效）
 
-- [ ] 从当前 model 出发新增前向 migration，删除确定废弃的字段、约束和默认值；不删除历史 migration。
-- [ ] 将需保留的 `ai_enhanced` 数据一次性迁移为新变体，禁止保留兼容 reader/writer。
-- [ ] 清理 `attempt_type=refine`、Liblib 模型配置和旧运行时配置键。
-- [ ] 对旧任务、attempt、asset 与对象存储对象先 dry-run，再按 FK/引用顺序清理。
-- [ ] 保留质量报告、恢复决策、selected provenance 及其依赖的候选和 attempt 审计链。
-- [ ] 在空库和保留非渲染业务数据的升级路径分别验证 migration。
+- [x] 从当前 model 出发新增前向 migration，删除确定废弃的字段、约束和默认值；不删除历史 migration。
+- [x] 将需保留的 `ai_enhanced` 数据一次性迁移为新变体，禁止保留兼容 reader/writer。
+- [x] 清理 `attempt_type=refine`、Liblib 模型配置和旧运行时配置键。
+- [x] 对旧任务、attempt、asset 与对象存储对象先 dry-run，再按 FK/引用顺序清理。
+- [x] 保留质量报告、恢复决策、selected provenance 及其依赖的候选和 attempt 审计链。
+- [x] 在空库和保留非渲染业务数据的升级路径分别验证 migration。
 
 退出条件：当前 schema 与运行数据不含旧链可执行契约，审计链无悬空引用，清理报告可复核。
 
