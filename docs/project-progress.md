@@ -59,7 +59,8 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
 
 - 只维护 `local` 和 `production` 两类环境口径，本地启动默认使用 API 端口 `8001`。
 - 已删除微信登录替身、手动手机号绑定、固定 admin token 兜底、AI 渲染替身、本地文件存储暴露、轻量渲染队列、小程序结果页静态兜底图，以及静态 HTML 原型（C 端以 [高保真 UI 基准](product/prototypes/final-ui/README.md) 为准）。
-- 文档入口已收口：当前渲染规格只保留 AI 唯一生产链、阶段 B/C 与 AI-RENDER-100～610 实施记录；旧控制图、Scene-first/PBR、Blender/shadow 规格、计划和离线评测资料通过 Git 历史追溯，不再留在当前文档集。
+- 文档入口已收口：当前渲染规格只保留 AI 唯一生产链、阶段 B/C、阶段 D 总记录与
+  AI-RENDER-610；已完成的逐任务计划通过 Git 历史追溯，不再留在当前文档集。
 
 ## 当前保留项
 
@@ -96,12 +97,10 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
   标签均为 0，定向与相关回归 `31 passed`，真实回放重复执行逐字节一致。
 - D6-A 自动化工程验收完成：最终定向 `67 passed`，worker/质量/配额/通知/API 扩展集
   `145 passed`，后端全量 `2009 passed`；Ruff、管理端 75 测试、小程序 13 测试、两端
-  typecheck/lint/UI 门禁、OpenAPI drift 和旧链静态退出扫描通过。验收记录见
-  [D6-A 自动化工程验收记录](runbooks/ai-render-d6a-automated-acceptance.md)。
+  typecheck/lint/UI 门禁、OpenAPI drift 和旧链静态退出扫描通过。
 - D6-B 演练准备完成：3 个 calibration-only 输出、专用租户、内部用户、动作/成本/deadline
   和 `execute -> plan_only -> off` 已冻结；相关回归 `84 passed`，Ruff、OpenAPI drift
-  和旧链扫描通过。准备记录见
-  [D6-B 专用内部租户受控演练](runbooks/ai-render-d6b-controlled-drill.md)。
+  和旧链扫描通过。
 - D6-B 真实演练 `d6b-20260728-r1` 完成：3 个任务均终态，1 个
   `SUCCEEDED/selected/Q3 PASS`、2 个 `FAILED/candidate/Q3 FAIL`；每例各一次 generation
   与 quality VLM，未触发 repair/A2/备用模型，最终回退到 `off`。三张本地评审图已导出，
@@ -110,8 +109,8 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
   `9a95183b5c94cc432434cfe26419ca46b364a590980ae4f707d9013282443907`。
 - D7-A 已归档 D1-D6-B 的提交链、删除/改写范围、migration 和数据统计、验证矩阵、
   允许残留、回退边界及未执行项。统一状态为“工程完成、内部演练完成、公开生产阻塞”。
-  归档入口见
-  [D7-A 工程链路与内部演练归档](runbooks/ai-render-d7a-engineering-internal-archive.md)。
+  统一证据入口见
+  [阶段 D 总计划与归档](superpowers/plans/2026-07-27-task-ai-render-600-ai-only-online-cutover-implementation-plan.md)。
 - D6-C C0 零付费 readiness 完成：D6-C、holdout 门禁与旧 scorer 回归 `35 passed`，
   Ruff 通过；报告结论 `BLOCKED_BEFORE_PAID_RUN`，报告 SHA-256 为
   `c7ef5796c2061d39bbe08820d7b60cbd2115aa25352583b3b5b478c38247e631`。本步骤供应商调用

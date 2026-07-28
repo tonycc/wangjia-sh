@@ -1716,10 +1716,6 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 状态: 已完成（2026-07-24）
 
-任务级实施计划: [AI-RENDER-000 工作区基线整理实施计划](2026-07-24-task-ai-render-000-workspace-baseline-implementation-plan.md)
-
-处置清单: [AI-RENDER-000 工作区改动处置清单](2026-07-24-task-ai-render-000-workspace-disposition.md)
-
 目标: 在不删除任何业务改动的前提下，将 AI 唯一生产链设计固定为版本基线，为当前混合工作区建立可恢复检查点，并逐 hunk 给出保留、改写或删除处置，作为后续供应商 Spike 和代码重构的唯一起点。
 
 - [x] 创建隔离分支并提交权威设计与任务级计划。
@@ -1730,8 +1726,6 @@ uv run alembic revision --autogenerate -m "create core tables"
 ### 任务 AI-RENDER-CLEANUP-001: PBR/Blender/Shadow 代码库清理
 
 状态: 已完成（2026-07-24）
-
-任务级实施计划: [AI-RENDER-CLEANUP-001 PBR/Blender/Shadow 代码库清理实施计划](2026-07-24-task-ai-render-cleanup-001-pbr-blender-shadow-cleanup-implementation-plan.md)
 
 计划状态: 已完成；PBR/Blender/shadow 运行时、当前 schema 与契约已清理。
 
@@ -1747,8 +1741,6 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 状态: 已完成（2026-07-24，有条件 GO）
 
-任务级实施计划: [AI-RENDER-100 供应商能力 Spike 实施计划](2026-07-24-task-ai-render-100-provider-capability-spike-implementation-plan.md)
-
 结论报告: [AI-RENDER-100 供应商能力 Spike 报告](2026-07-24-task-ai-render-100-spike-report.md)
 
 目标: 使用真实账号、真实请求和最小场景验证 `wan2.7-image-pro` 的多图输入、中文 Prompt、bbox 编辑、画幅、时延、成本和错误行为，为 AI 唯一生产链的输入契约提供供应商证据。
@@ -1762,8 +1754,6 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 状态: 已完成（2026-07-25）
 
-任务级实施计划: [AI-RENDER-200 契约与输入正确性实施计划](2026-07-24-task-ai-render-200-contract-input-correctness-implementation-plan.md)
-
 目标: 让 AI 主渲染输入可冻结、可校验、可追溯；完成同源白模图、Semantic 图和家具实例图，建立 ControlBundle、尺寸契约、模型能力 preflight、稳定 input hash 和冻结配置消费。
 
 - [x] 完成 Q0 输入契约、错误码和尺寸契约。
@@ -1774,8 +1764,6 @@ uv run alembic revision --autogenerate -m "create core tables"
 ### 任务 AI-RENDER-300: 阶段 B1 评测基础与 Q0-Q2
 
 状态: 已完成（2026-07-26；审核修复已验证，真实评测与人工标注仍为生产准入前置）
-
-任务级实施计划: [AI-RENDER-300 评测基础与 Q0-Q2 实施计划](2026-07-26-task-ai-render-300-evaluation-q0-q2-implementation-plan.md)
 
 实施方案: [阶段 B：AI 渲染质量评测与结构语义裁决设计](../specs/2026-07-26-ai-render-stage-b-quality-evaluation-design.md)
 
@@ -1797,8 +1785,6 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 状态: 已完成（2026-07-27，正式人工准入 `GO`）
 
-任务级实施计划: [AI-RENDER-400 Q3 结构语义质量实施计划](2026-07-26-task-ai-render-400-q3-semantic-quality-implementation-plan.md)
-
 实施方案: [阶段 B：AI 渲染质量评测与结构语义裁决设计](../specs/2026-07-26-ai-render-stage-b-quality-evaluation-design.md)
 
 目标: 从冻结输入构造当前机位结构化期望，建立空间类型、可见门窗、核心家具、位置、构图和严重结构漂移的 Q3 报告；接入 `quality_vlm` shadow、write-ahead attempt 和人工标注校准，形成生产准入证据。
@@ -1815,11 +1801,7 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 状态: 功能完成、公开生产阻塞（2026-07-27；C1-C9、真实 calibration、失败归因与 C9-R1 离线保守回放完成，阶段 C 仍为 `EXTEND`。内部演练门为 `PASS`，正式 holdout 与真实用户自动交付继续阻塞）
 
-任务级实施计划: [AI-RENDER-500 阶段 C 实施计划](2026-07-26-task-ai-render-500-targeted-retry-local-repair-implementation-plan.md)
-
-C9-R1 任务级实施计划: [AI-RENDER-500 C9-R1 Q3 离线保守回放实施计划](2026-07-27-task-ai-render-500-c9-r1-offline-q3-conservative-replay-implementation-plan.md)
-
-C1 任务级实施计划: [AI-RENDER-500 C1 恢复契约、配置与决策矩阵实施计划](2026-07-26-task-ai-render-500-c1-recovery-contracts-implementation-plan.md)
+实施总记录: [AI-RENDER-500 阶段 C 实施与准入总记录](2026-07-26-task-ai-render-500-targeted-retry-local-repair-implementation-plan.md)
 
 实施方案: [阶段 C：针对性重试、局部修复与候选裁决设计](../specs/2026-07-26-ai-render-stage-c-retry-local-repair-design.md)
 
@@ -1841,21 +1823,9 @@ C1 任务级实施计划: [AI-RENDER-500 C1 恢复契约、配置与决策矩阵
 
 状态: 工程完成、内部演练完成、公开生产阻塞（2026-07-28；D6-C C2/C3 延期，转 AI-RENDER-610 受控 production 上线。阶段 C 仍为 `EXTEND`）
 
-任务级实施计划: [AI-RENDER-600 阶段 D AI 唯一在线链切换实施计划](2026-07-27-task-ai-render-600-ai-only-online-cutover-implementation-plan.md)
-
-D6-A 任务级实施计划: [AI-RENDER-600 D6-A 自动化工程验收实施计划](2026-07-28-task-ai-render-600-d6-a-automated-engineering-acceptance-implementation-plan.md)
-
-D6-B 任务级实施计划: [AI-RENDER-600 D6-B 专用内部租户受控演练实施计划](2026-07-28-task-ai-render-600-d6-b-internal-controlled-drill-implementation-plan.md)
+阶段总记录: [AI-RENDER-600 阶段 D AI 唯一在线链切换实施计划](2026-07-27-task-ai-render-600-ai-only-online-cutover-implementation-plan.md)
 
 D6-C 任务级实施计划: [AI-RENDER-600 D6-C 公开生产质量准入实施计划](2026-07-28-task-ai-render-600-d6-c-production-quality-admission-implementation-plan.md)
-
-D6-C1 任务级实施计划: [AI-RENDER-600 D6-C1 受控准入口径冻结实施计划](2026-07-28-task-ai-render-600-d6-c1-controlled-admission-freeze-implementation-plan.md)
-
-D7-A 任务级实施计划: [AI-RENDER-600 D7-A 工程链路与内部演练归档实施计划](2026-07-28-task-ai-render-600-d7-a-engineering-internal-archive-implementation-plan.md)
-
-清理清单: [AI-RENDER-600 阶段 D 清理清单](2026-07-27-task-ai-render-600-cleanup-checklist.md)
-
-路线调整: [AI-RENDER-600 尽快上线受控演练路线调整实施计划](2026-07-27-task-ai-render-600-fast-track-controlled-drill-plan-adjustment-implementation-plan.md)
 
 目标: 先完成新 AI 链的 API/管理端/小程序、部署和真实内部演练闭环，再集中执行一次正式质量准入。内部演练只面向专用租户并逐输出人工确认；普通租户继续 `off/plan_only`。新 calibration 与 holdout 达标后，才允许公开生产自动交付。
 
@@ -1881,8 +1851,6 @@ D7-A 任务级实施计划: [AI-RENDER-600 D7-A 工程链路与内部演练归�
 状态: 阻塞（L0 已完成，结论 `BLOCKED`；待远端候选和外部生产资源就绪）
 
 任务级实施计划: [AI-RENDER-610 受控生产环境上线实施计划](2026-07-28-task-ai-render-610-controlled-production-launch-implementation-plan.md)
-
-L0 任务级实施计划: [AI-RENDER-610 L0 零付费生产上线预检实施计划](2026-07-28-task-ai-render-610-l0-production-preflight-implementation-plan.md)
 
 目标: 按用户决定延期 D6-C C2/C3，先把新 AI 链以 `off` 部署到 production，再通过专用
 租户、内部账号、脱敏 fixture、100% 人工复核和明确付费授权完成最小 production 演练。

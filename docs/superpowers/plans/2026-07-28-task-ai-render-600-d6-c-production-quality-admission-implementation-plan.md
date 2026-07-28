@@ -6,7 +6,7 @@
 
 上位计划：[AI-RENDER-600 阶段 D AI 唯一在线链切换实施计划](2026-07-27-task-ai-render-600-ai-only-online-cutover-implementation-plan.md)
 
-前置归档：[D7-A 工程链路与内部演练归档](2026-07-28-task-ai-render-600-d7-a-engineering-internal-archive-implementation-plan.md)
+前置归档：[阶段 D AI 唯一在线链切换总记录](2026-07-27-task-ai-render-600-ai-only-online-cutover-implementation-plan.md)
 
 ## 1. 目标与边界
 
@@ -48,8 +48,6 @@ fail-closed 门禁一次性运行 holdout，形成阶段 C `GO/EXTEND/NO-GO` 与
 
 ### C1：冻结生产准入口径
 
-任务级实施计划：[AI-RENDER-600 D6-C1 受控准入口径冻结实施计划](2026-07-28-task-ai-render-600-d6-c1-controlled-admission-freeze-implementation-plan.md)
-
 - [x] 按尽快上线与成本优先目标冻结为专用范围、100% 人工复核试运行；自动用户交付关闭。
 - [x] 在查看新 calibration 标签前冻结结构、Q3、成功率、无结果率、P95 和单位成功成本
   门槛，明确点估计与单侧 95% 置信界口径。
@@ -85,7 +83,7 @@ fail-closed 门禁一次性运行 holdout，形成阶段 C `GO/EXTEND/NO-GO` 与
 - `apps/api/scripts/d6c_admission_readiness.py`
 - `apps/api/tests/scripts/test_d6c_admission_readiness.py`
 - `docs/runbooks/ai-render-d6c-production-admission.md`
-- 阶段 D 主计划、MVP 主计划、清理清单、规格索引和项目进度
+- 阶段 D 主计划、MVP 主计划、规格索引和项目进度
 
 ## 5. C0 验证方式
 

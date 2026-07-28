@@ -6,7 +6,7 @@
 
 来源决策：用户于 2026-07-28 明确要求跳过 D6-C C2，以尽快完成上线步骤。
 
-前置归档：[D7-A 工程链路与内部演练归档](2026-07-28-task-ai-render-600-d7-a-engineering-internal-archive-implementation-plan.md)
+前置归档：[阶段 D AI 唯一在线链切换总记录](2026-07-27-task-ai-render-600-ai-only-online-cutover-implementation-plan.md)
 
 延期质量任务：[D6-C 公开生产质量准入](2026-07-28-task-ai-render-600-d6-c-production-quality-admission-implementation-plan.md)
 
@@ -45,13 +45,27 @@
 
 状态: 已完成（结论 `BLOCKED`）
 
-L0 任务级实施计划：[AI-RENDER-610 L0 零付费生产上线预检实施计划](2026-07-28-task-ai-render-610-l0-production-preflight-implementation-plan.md)
-
-- [x] 创建独立任务级实施计划，冻结候选 Git SHA，并将生产域名/服务器、部署账号、镜像、
+- [x] 冻结候选 Git SHA，并将生产域名/服务器、部署账号、镜像、
   `.env.production`、备份和回退逐项记录为已确认或阻塞。
 - [x] 运行 production Compose/脚本/工作流测试、配置模板检查、镜像构建前验证和密钥扫描。
 - [x] 盘点腾讯云服务器、域名/备案、GitHub Environment、GHCR、COS 和微信真机的实际状态。
 - [x] 形成 `BLOCKED` 结论；供应商调用、图片生成和费用均为 0。
+
+L0 历史执行快照（2026-07-28）：
+
+- 候选源码基线为 `22eed921539d6d6153efc33ad89a5061fad67781`；production Compose、
+  API/Admin Dockerfile 和全部生产 shell 脚本检查通过。
+- 部署定向测试 `17 passed`；环境模板占位值、旧链和高置信度密钥扫描均 fail-closed。
+- 应用 recovery 默认值为 `off`；L1 仍需在实际数据库和租户配置上复核。
+- 当时远端缺少候选提交，GitHub 登录失效，Production Environment、GHCR 和部署 secrets
+  无法确认。
+- 腾讯云服务器、正式域名/备案、部署账号、COS、真实生产配置和微信真机状态没有可核验
+  证据。
+- 小程序 `trial/release` 当时仍指向临时域名，正式域名和订阅模板未完成。
+
+进入 L1 的最短顺序：恢复 GitHub 登录并推送发布 SHA，确认 Production Environment/GHCR，
+再核验腾讯云、域名/备案、COS、生产配置和微信合法域名。该快照只记录 L0 当时状态；
+执行 L1 前必须重新盘点外部资源，不能沿用历史判断。
 
 ### L1：以 `off` 部署 production
 
@@ -105,7 +119,7 @@ L0 任务级实施计划：[AI-RENDER-610 L0 零付费生产上线预检实施�
 - L0-L2 的只读检查、部署和配置冻结不得产生供应商调用。
 - L3 前必须重新展示脱敏外发范围、最大输出数和最大费用，并取得明确授权。
 - 外部资源或凭证缺失时标记具体阻塞，不用本地替身冒充 production 成功。
-- 所有状态同步到本计划、阶段 D/MVP 主计划、清理清单、规格索引和项目进度。
+- 所有状态同步到本计划、阶段 D/MVP 主计划、规格索引和项目进度。
 
 ## 5. 完成条件
 

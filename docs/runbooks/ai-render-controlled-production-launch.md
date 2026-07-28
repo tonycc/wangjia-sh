@@ -25,7 +25,8 @@
 - `infra/production/scripts/`：宿主机准备、环境检查、部署、Smoke、备份、恢复和回退。
 - GitHub Actions production 构建/部署流程与 GHCR 镜像。
 - `/healthz`、`/readyz`、管理端登录和 identity/dashboard Smoke。
-- D6-A 自动化工程验收、D6-B 内部真实供应商演练和 D7-A 工程归档。
+- D6-A 自动化工程验收、D6-B 内部真实供应商演练和 D7-A 工程归档证据已合并到
+  [阶段 D 总记录](../superpowers/plans/2026-07-27-task-ai-render-600-ai-only-online-cutover-implementation-plan.md)。
 
 ## 3. 当前阻塞
 

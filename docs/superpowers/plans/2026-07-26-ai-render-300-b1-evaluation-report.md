@@ -3,7 +3,7 @@
 > 日期:2026-07-26
 > 范围:阶段 B1(确定性质量基础:Q0 输入一致性、Q1 技术质量、Q2 图像伪影 shadow 规则、固定评测集、统计体系)
 > 设计依据:[阶段 B:AI 渲染质量评测与结构语义裁决设计](../specs/2026-07-26-ai-render-stage-b-quality-evaluation-design.md)(§6.5 统计口径为绑定口径)
-> 实施计划:[AI-RENDER-300 实施计划](2026-07-26-task-ai-render-300-evaluation-q0-q2-implementation-plan.md)
+> 本报告为 AI-RENDER-300 的保留证据入口；原任务级实施计划已归档至 Git 历史。
 
 ## 0. 结论声明(冻结)
 

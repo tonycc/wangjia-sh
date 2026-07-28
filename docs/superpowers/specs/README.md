@@ -17,33 +17,30 @@
 - [AI 模型配置中心设计](2026-06-30-ai-model-registry-design.md) — AI 模型注册中心、租户默认模型与渲染协议工厂的权威设计说明
 - [轻量应用服务器规范化生产部署设计](2026-07-02-lighthouse-production-deployment-design.md) — 单机生产加固、不可变镜像发布、显式迁移、异机备份与托管服务演进边界
 - [AI 唯一生产渲染链优化设计](2026-07-24-ai-only-production-rendering-design.md) — **已确认的当前渲染目标态权威规格**：带家具布局 → 同源白模/Semantic/实例图 → 多图 AI 主渲染 → 结构质量闸与局部修复；已删除 PBR/Blender/shadow，Liblib、旧 Refiner 与单图协议在供应商 Spike GO 后退出
+- [渲染异常收敛路径不变量](2026-07-25-render-convergence-invariants.md) — Worker 配置异常、快照三态、scene/job 终态和 fencing 的维护约束
 - [阶段 B AI 渲染质量评测与结构语义裁决设计](2026-07-26-ai-render-stage-b-quality-evaluation-design.md) — **已确认（2026-07-26）**；细化固定评测集、Q0-Q2 版本化报告、Q3 结构语义、`quality_vlm` shadow 与准入证据
 - [阶段 C 针对性重试、局部修复与候选裁决设计](2026-07-26-ai-render-stage-c-retry-local-repair-design.md) — **已确认（2026-07-26）**；冻结 `off/plan_only/execute`、候选优先质量闸、单 bbox 修复、保护区漂移硬闸、一次全局重生成和生产准入边界
 - [AI 渲染评审维度清单](2026-07-05-ai-render-review-dimensions-checklist.md) — 渲染方案评审维度与检查项
 
 ## 当前实施计划入口
 
-供应链扩展 Phase 0–1（IAM、物料域）已落地，原 Phase 2 报价域已被智能算量 v2 干净切换取代；以下为各阶段实施计划：
+供应链扩展 Phase 0–1（IAM、物料域）已落地，原 Phase 2 报价域已被智能算量 v2
+干净切换取代。当前只保留仍可作为实施入口或准入证据的文档：
 
 - [AI 装修渲染平台 MVP 实施计划](../plans/2026-05-02-ai-interior-platform-mvp-implementation-plan.md)
-- [AI-RENDER-CLEANUP-001 PBR/Blender/Shadow 代码库清理实施计划](../plans/2026-07-24-task-ai-render-cleanup-001-pbr-blender-shadow-cleanup-implementation-plan.md) — 已完成；AI 是当前唯一渲染运行链，历史检查点仅供审计恢复
-- [AI-RENDER-100 供应商能力 Spike 实施计划](../plans/2026-07-24-task-ai-render-100-provider-capability-spike-implementation-plan.md) — 已完成，有条件 GO
-- [AI-RENDER-200 契约与输入正确性实施计划](../plans/2026-07-24-task-ai-render-200-contract-input-correctness-implementation-plan.md) — 已完成；阶段 A 输入冻结、ControlBundle、preflight 和 provenance 基线
-- [AI-RENDER-300 评测基础与 Q0-Q2 实施计划](../plans/2026-07-26-task-ai-render-300-evaluation-q0-q2-implementation-plan.md) — 已完成；版本化质量报告、Q0-Q2 shadow 规则、异步质量链路与固定评测基线，仅内部测试
-- [AI-RENDER-400 Q3 结构语义质量实施计划](../plans/2026-07-26-task-ai-render-400-q3-semantic-quality-implementation-plan.md) — 已完成（2026-07-27，正式人工准入 `GO`）
-- [AI-RENDER-500 阶段 C 针对性重试、局部修复与候选裁决实施计划](../plans/2026-07-26-task-ai-render-500-targeted-retry-local-repair-implementation-plan.md) — 功能完成、公开生产阻塞；阶段 C 为 `EXTEND`，C9-R1 内部演练门已 `PASS`
-- [AI-RENDER-500 C9-R1 Q3 离线保守回放实施计划](../plans/2026-07-27-task-ai-render-500-c9-r1-offline-q3-conservative-replay-implementation-plan.md) — 已完成；39 输出/63 panel 零新增付费回放，内部演练门 `PASS`
-- [AI-RENDER-600 D6-A 自动化工程验收实施计划](../plans/2026-07-28-task-ai-render-600-d6-a-automated-engineering-acceptance-implementation-plan.md) — 已完成；后端全量 2009 passed，两端与静态门禁通过
-- [AI-RENDER-600 D6-B 专用内部租户受控演练实施计划](../plans/2026-07-28-task-ai-render-600-d6-b-internal-controlled-drill-implementation-plan.md) — 已完成；3 个真实输出人工 PASS，结论 `INTERNAL_DRILL_PASS`，最终模式 `off`
-- [AI-RENDER-600 D6-C 公开生产质量准入实施计划](../plans/2026-07-28-task-ai-render-600-d6-c-production-quality-admission-implementation-plan.md) — 延期；C0-C1 已完成，C2-C3 未执行，阶段 C 仍为 `EXTEND`
-- [AI-RENDER-600 D6-C1 受控准入口径冻结实施计划](../plans/2026-07-28-task-ai-render-600-d6-c1-controlled-admission-freeze-implementation-plan.md) — 已完成；冻结 100% 人工复核、54 输出受控证据边界、summary-v2 与双人 freeze 工具
-- [AI-RENDER-600 D7-A 工程链路与内部演练归档实施计划](../plans/2026-07-28-task-ai-render-600-d7-a-engineering-internal-archive-implementation-plan.md) — 已完成；状态为“工程完成、内部演练完成、公开生产阻塞”
-- [AI-RENDER-600 阶段 D AI 唯一在线链切换实施计划](../plans/2026-07-27-task-ai-render-600-ai-only-online-cutover-implementation-plan.md) — 工程完成、内部演练完成、公开生产阻塞；AI-RENDER-610 L0 结论 `BLOCKED`，公开自动交付仍需阶段 C `GO`
-- [AI-RENDER-600 尽快上线受控演练路线调整实施计划](../plans/2026-07-27-task-ai-render-600-fast-track-controlled-drill-plan-adjustment-implementation-plan.md) — 双门路线：先完成内部真实演练，链路稳定后集中执行一次正式 calibration/holdout
-- [AI-RENDER-610 受控生产环境上线实施计划](../plans/2026-07-28-task-ai-render-610-controlled-production-launch-implementation-plan.md) — 阻塞；L0 已完成并结论 `BLOCKED`，待外部生产资源就绪
-- [AI-RENDER-610 L0 零付费生产上线预检实施计划](../plans/2026-07-28-task-ai-render-610-l0-production-preflight-implementation-plan.md) — 已完成；本地资产通过，远端候选、GitHub/腾讯云/COS/生产配置和微信真机未就绪
 - [DEPLOY-001 轻量应用服务器规范化生产部署实施计划](../plans/2026-07-02-task-deploy-001-lighthouse-production-deployment-implementation-plan.md)
-- AI-001 AI 模型配置中心、供应链 P0-01~P0-04、P1-01~P1-02、智能算量 v2 等阶段任务级计划已随对应阶段落地归档清理，不再作为开发依据。
+- [AI-RENDER-100 供应商能力 Spike 报告](../plans/2026-07-24-task-ai-render-100-spike-report.md) — 有条件 `GO`
+- [AI-RENDER-300 B1 评测报告](../plans/2026-07-26-ai-render-300-b1-evaluation-report.md) — Q0-Q2 评测基线
+- [AI-RENDER-400 Q3 Pilot 准入记录](../plans/2026-07-26-ai-render-400-q3-pilot-admission-record.md) — B2 正式人工准入 `GO`
+- [AI-RENDER-500 阶段 C 实施总记录](../plans/2026-07-26-task-ai-render-500-targeted-retry-local-repair-implementation-plan.md) — 工程完成，阶段 C `EXTEND`
+- [AI-RENDER-500 阶段 C 准入记录](../plans/2026-07-26-ai-render-500-stage-c-admission-record.md) — calibration 与 C9-R1 正式证据
+- [AI-RENDER-600 阶段 D 总计划与归档](../plans/2026-07-27-task-ai-render-600-ai-only-online-cutover-implementation-plan.md) — 工程与内部演练完成，公开生产阻塞
+- [AI-RENDER-600 D6-C 公开生产质量准入](../plans/2026-07-28-task-ai-render-600-d6-c-production-quality-admission-implementation-plan.md) — C0-C1 完成，C2-C3 延期
+- [AI-RENDER-610 受控生产环境上线](../plans/2026-07-28-task-ai-render-610-controlled-production-launch-implementation-plan.md) — L0 `BLOCKED`，待外部资源
+
+已完成的 AI-RENDER-000/200、B2.5-B2.8、C1-C9、D0-D7-A 和 L0 任务级计划已将关键
+结论合并到上述总记录，原文仅通过 Git 历史追溯。AI-001、供应链 P0/P1 和智能算量 v2
+等已落地任务也不再保留逐任务计划。
 
 旧 P2 报价计划已随智能算量 v2 干净切换删除，不在当前索引保留占位入口。
 
@@ -51,7 +48,8 @@
 
 - 2026-05-02 系列文档是当前 AI 装修渲染平台的基础规格，覆盖 MVP 主链路、产品范围、技术架构与演进约束。
 - 2026-07-24 AI 唯一生产渲染链设计是户型结构图到效果图目标架构的最高优先级实施依据。
-- 旧“控制图 + 生成模型”、Scene-first/PBR、Blender/shadow 规格、计划和离线评测记录已从当前文档集删除；需要审计时通过 Git 历史和 AI-RENDER-CLEANUP-001 清理记录追溯。
+- 旧“控制图 + 生成模型”、Scene-first/PBR、Blender/shadow 规格、逐任务计划和离线评测
+  记录已从当前文档集删除；需要审计时通过 Git 历史和阶段 D 总记录追溯。
 - 2026-06-05 供应链扩展由 **2 份配套文档** 组成（必须保持同版本）：
   - **主 spec**（`-design.md`）：L1 战略 + L2 架构 + 不变量，版本权威 v3.0
   - **L3 reference**（`-l3-reference.md`）：L3 详细设计素材（API/字段/错误码/退出 checklist），配套 v3.0

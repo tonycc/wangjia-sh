@@ -3,7 +3,7 @@
 > 任务编号：AI-RENDER-100
 > 日期：2026-07-24
 > 权威设计：[2026-07-24-ai-only-production-rendering-design.md](../specs/2026-07-24-ai-only-production-rendering-design.md) §18 阶段 0
-> 实施计划：[2026-07-24-task-ai-render-100-provider-capability-spike-implementation-plan.md](2026-07-24-task-ai-render-100-provider-capability-spike-implementation-plan.md)
+> 本报告为 AI-RENDER-100 的保留证据入口；原任务级实施计划已归档至 Git 历史。
 > 状态：已完成（结论：**有条件 GO**，见 §5）
 
 ## 1. 验证对象与方法

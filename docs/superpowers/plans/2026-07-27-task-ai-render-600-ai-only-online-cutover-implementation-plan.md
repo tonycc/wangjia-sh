@@ -10,16 +10,14 @@
 
 上级实施计划：[AI 装修渲染平台 MVP 实施计划](2026-05-02-ai-interior-platform-mvp-implementation-plan.md)
 
-前置任务：
+前置证据：
 
-- [AI-RENDER-CLEANUP-001 PBR/Blender/Shadow 代码库清理](2026-07-24-task-ai-render-cleanup-001-pbr-blender-shadow-cleanup-implementation-plan.md)
-- [AI-RENDER-400 阶段 B2 Q3 结构语义质量](2026-07-26-task-ai-render-400-q3-semantic-quality-implementation-plan.md)
-- [AI-RENDER-500 阶段 C 针对性重试、局部修复与候选裁决](2026-07-26-task-ai-render-500-targeted-retry-local-repair-implementation-plan.md)
+- [AI-RENDER-400 Q3 Shadow Pilot 准入记录](2026-07-26-ai-render-400-q3-pilot-admission-record.md)
+- [AI-RENDER-500 阶段 C 实施总记录](2026-07-26-task-ai-render-500-targeted-retry-local-repair-implementation-plan.md)
 - [AI-RENDER-500 阶段 C 恢复准入记录](2026-07-26-ai-render-500-stage-c-admission-record.md)
 
-配套清单：[AI-RENDER-600 阶段 D 清理清单](2026-07-27-task-ai-render-600-cleanup-checklist.md)
-
-当前路线调整：[AI-RENDER-600 尽快上线受控演练路线调整实施计划](2026-07-27-task-ai-render-600-fast-track-controlled-drill-plan-adjustment-implementation-plan.md)
+> D0-D7-A 的任务级计划、清理清单和路线调整记录已合并到本文；历史原文通过 Git
+> 历史追溯。
 
 ## 1. 目标
 
@@ -45,10 +43,10 @@
 
 ### 2.1 无需阶段 C `GO` 即可执行
 
-- [ ] 只读盘点旧链调用图、配置、数据库记录和对象存储资产。
-- [ ] 建立删除清单、允许残留清单和全仓静态断言。
-- [ ] 准备新链端到端夹具、失败提示验收用例和数据清理 dry-run。
-- [ ] 核实共享环境是否存在必须保留的用户、户型、物料和渲染审计数据。
+- [x] 只读盘点旧链调用图、配置、数据库记录和对象存储资产。
+- [x] 建立删除清单、允许残留清单和全仓静态断言。
+- [x] 准备新链端到端夹具、失败提示验收用例和数据清理 dry-run。
+- [x] 核实共享环境是否存在必须保留的用户、户型、物料和渲染审计数据。
 - [x] 完成 D4 API、OpenAPI、管理端、小程序成功/失败/重新生成流程收口。
 - [x] 完成 D5 部署依赖、运行手册、静态退出 allowlist 和发布前检查。
 - [x] 完成 D6-A 自动化端到端、失败注入、配额、通知、幂等、租约和 fencing 验收。
@@ -61,9 +59,9 @@
   不确定结果收敛为人工复核或稳定失败。
 - [x] 仅专用内部租户和内部账号可配置 `execute`；普通租户继续 `off/plan_only`。
 - [x] 每批任务数、生成次数、成本上限和 deadline 已书面冻结，超限自动停止。
-- [ ] 所有结果逐输出人工确认，只用于链路演练，不向真实用户自动交付。
+- [x] 所有结果逐输出人工确认，只用于链路演练，不向真实用户自动交付。
 - [x] Q0-Q3、保护区漂移、唯一 selected、provenance、配额、幂等和通知硬约束保持启用。
-- [ ] 已准备并演练 `execute -> plan_only -> off`；发现错误 selected、重复付费、越权、
+- [x] 已准备并演练 `execute -> plan_only -> off`；发现错误 selected、重复付费、越权、
   隐私泄漏、重复通知或无法回退时立即停止。
 
 满足本节只允许进入 D6-B，不代表阶段 C `GO`、`READY_FOR_HOLDOUT` 或公开生产准入。
@@ -206,8 +204,6 @@ scripts/
 
 状态: 已完成（2026-07-27；后端/OpenAPI/API client/管理端和小程序已统一为新 AI 链，selected-only、稳定失败提示与显式重新生成流程验证通过）
 
-任务级实施计划: [AI-RENDER-600 D4 小程序结果流程收口实施计划](2026-07-27-task-ai-render-600-d4-miniapp-result-flow-implementation-plan.md)
-
 - [x] 后端 schema 和路由删除旧协议、旧 Refiner、单图控制和旧配置字段。
 - [x] 导出 OpenAPI，重新生成 API client 和共享契约。
 - [x] 管理端仅展示主模型、备用主模型、局部修复模型、质量 VLM、恢复模式和质量策略。
@@ -220,8 +216,6 @@ scripts/
 ### D5：部署依赖与静态清理
 
 状态: 已完成（2026-07-27；部署镜像/环境/依赖无旧链，孤立 Liblib 脚本已删除，全仓静态扫描、最小 allowlist、高置信度密钥扫描和 CI 门禁已生效）
-
-任务级实施计划: [AI-RENDER-600 D5 部署依赖与静态清理实施计划](2026-07-27-task-ai-render-600-d5-deployment-static-cleanup-implementation-plan.md)
 
 - [x] 删除 Liblib 凭证、环境变量、运行手册和部署检查。
 - [x] 验证部署镜像不含 Blender/PBR/shadow 依赖回归。
@@ -239,8 +233,6 @@ scripts/
 
 状态: 已完成
 
-任务级实施计划: [AI-RENDER-600 D6-A 自动化工程验收实施计划](2026-07-28-task-ai-render-600-d6-a-automated-engineering-acceptance-implementation-plan.md)
-
 - [x] 验证 generation A、repair B、regeneration A2、备用模型和唯一 selected 的完整路径。
 - [x] 验证 Q3 unknown、预算耗尽、deadline、供应商超时、对象存储失败和数据库失败稳定收敛。
 - [x] 验证租约、claim token、幂等、write-ahead attempt、fencing、配额扣减/冲正和通知恰好一次。
@@ -249,8 +241,6 @@ scripts/
 #### D6-B：专用内部租户真实演练
 
 状态: 已完成（2026-07-28；3 个输出人工 PASS，结论 INTERNAL_DRILL_PASS）
-
-任务级实施计划: [AI-RENDER-600 D6-B 专用内部租户受控演练实施计划](2026-07-28-task-ai-render-600-d6-b-internal-controlled-drill-implementation-plan.md)
 
 - [x] C9-R1 完成后，以小批量覆盖主生成成功、全局重生成被保守策略抑制和稳定失败；
   3 例未自然触发局部 repair，不为凑路径扩大无效生成。
@@ -263,8 +253,6 @@ scripts/
 状态: 延期（C0-C1 已完成，C2-C3 未执行；转 AI-RENDER-610 受控 production 上线）
 
 任务级实施计划: [AI-RENDER-600 D6-C 公开生产质量准入实施计划](2026-07-28-task-ai-render-600-d6-c-production-quality-admission-implementation-plan.md)
-
-C1 任务级实施计划: [AI-RENDER-600 D6-C1 受控准入口径冻结实施计划](2026-07-28-task-ai-render-600-d6-c1-controlled-admission-freeze-implementation-plan.md)
 
 - [x] 完成零付费 readiness；现有 18 case/54 输出不足以证明 98%/99% 推荐门槛，旧
   summary/scorer、生产策略 freeze、成本阈值和新授权均未满足，结论
@@ -283,8 +271,6 @@ C1 任务级实施计划: [AI-RENDER-600 D6-C1 受控准入口径冻结实施计
 
 状态: D7-A 已完成，D7-B 阻塞于 D6-C
 
-任务级实施计划: [AI-RENDER-600 D7-A 工程链路与内部演练归档实施计划](2026-07-28-task-ai-render-600-d7-a-engineering-internal-archive-implementation-plan.md)
-
 - [x] 输出实际删除文件、改写文件、migration、数据清理统计和允许残留清单。
 - [x] 记录所有验证命令、通过数量、警告和未执行项。
 - [x] 更新本计划、MVP 主计划、规格索引和运维文档。
@@ -295,6 +281,29 @@ C1 任务级实施计划: [AI-RENDER-600 D6-C1 受控准入口径冻结实施计
 
 退出条件：D7-A 允许阶段 D 标记为“工程完成、公开生产阻塞”；只有 D7-B 才允许阶段 D
 标记为“已完成”。
+
+#### D7-A 归档证据摘要
+
+| 范围 | 提交或结果 |
+| --- | --- |
+| 删除前只读基线 | `161b668` |
+| D1-D3 与审核加固 | `1758a91`、`3d1b687`、`91516df`、`d3f19c2`、`6270bc6` |
+| D4-D5 | `6c0c914`、`a7808a2` |
+| C9-R1 | `01fb2a7`；39 输出/63 panel 离线回放，策略分布 8/31/0 |
+| D6-A | `904c3c0`；后端全量 `2009 passed`，管理端 75 项、小程序 13 项通过 |
+| D6-B | `13bf057`、`d6405b0`、`581e4f4`；三输出人工 PASS，最终模式 `off` |
+
+迁移将 283 条 `ai_enhanced` 资产改标签为 `ai_primary`，保留 390 份质量报告、191 条
+selected 和 192 条 attempt 审计引用；唯一 Alembic head 为
+`260727_drop_legacy_protocols`。D6-B 报告 SHA-256：
+
+```text
+9a95183b5c94cc432434cfe26419ca46b364a590980ae4f707d9013282443907
+```
+
+允许残留仅限历史 migration/证据、Q0-Q3 质量语义、ControlBundle 所需几何能力及当前
+酷家乐临时样本 adapter。回退只允许 `execute -> plan_only -> off` 或回到已验证的新链
+发布版本，不得恢复任何已删除渲染链。
 
 ### 加速上线旁路：AI-RENDER-610
 

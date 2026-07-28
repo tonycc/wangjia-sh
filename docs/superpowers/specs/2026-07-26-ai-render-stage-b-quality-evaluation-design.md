@@ -3,11 +3,11 @@
 - 日期：2026-07-26
 - 状态：已确认（2026-07-26，完成设计评审修订）
 - 上位设计：[AI 唯一生产渲染链优化设计](2026-07-24-ai-only-production-rendering-design.md)
-- 前置任务：[AI-RENDER-200 契约与输入正确性实施计划](../plans/2026-07-24-task-ai-render-200-contract-input-correctness-implementation-plan.md)
+- 前置基线：[AI 唯一生产渲染链设计](2026-07-24-ai-only-production-rendering-design.md)
 - 对应范围：上位设计 §10、§13、§17、§18 阶段 B1/B2
 - 实施计划：
-  - [AI-RENDER-300 评测基础与 Q0-Q2](../plans/2026-07-26-task-ai-render-300-evaluation-q0-q2-implementation-plan.md)
-  - [AI-RENDER-400 Q3 结构语义质量](../plans/2026-07-26-task-ai-render-400-q3-semantic-quality-implementation-plan.md)
+  - [AI-RENDER-300 B1 评测报告](../plans/2026-07-26-ai-render-300-b1-evaluation-report.md)
+  - [AI-RENDER-400 Q3 Pilot 准入记录](../plans/2026-07-26-ai-render-400-q3-pilot-admission-record.md)
 
 ## 1. 决策结论
 
