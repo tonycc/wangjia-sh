@@ -54,15 +54,15 @@ INDEX_HTML = """<!DOCTYPE html>
   button:disabled { background: #4b5563; cursor: default; }
   select { padding: 5px 8px; border-radius: 6px; border: 1px solid #d1d5db; }
   main { padding: 16px; max-width: 1500px; margin: 0 auto; }
-  .row-info { background: #fff; border-radius: 10px; padding: 12px 16px; margin-bottom: 14px;
-              box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  .row-info { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px;
+              padding: 12px 16px; margin-bottom: 14px; }
   .row-info h2 { margin: 0 0 6px; font-size: 17px; }
   .chip { display: inline-block; background: #eef2ff; color: #3730a3; border-radius: 10px;
           padding: 2px 10px; font-size: 12px; margin: 2px 4px 2px 0; }
   .chip.issue { background: #fef3c7; color: #92400e; font-weight: 600; }
   #panels { display: flex; gap: 14px; flex-wrap: wrap; }
-  .panel-card { background: #fff; border-radius: 10px; padding: 12px; flex: 1 1 380px;
-                min-width: 340px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  .panel-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px;
+                padding: 12px; flex: 1 1 380px; min-width: 340px; }
   .panel-card h3 { margin: 0 0 8px; font-size: 14px; color: #374151; }
   .panel-card img { width: 100%; border-radius: 8px; cursor: zoom-in; display: block;
                     background: #e5e7eb; }
@@ -75,8 +75,8 @@ INDEX_HTML = """<!DOCTYPE html>
   .opts input { display: none; }
   .opts label.checked { background: #2563eb; border-color: #2563eb; color: #fff; }
   .opts label.checked.bad { background: #dc2626; border-color: #dc2626; }
-  .final { background: #fff; border-radius: 10px; padding: 12px 16px; margin-top: 14px;
-           box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  .final { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px;
+           padding: 12px 16px; margin-top: 14px; }
   .final textarea { width: 100%; margin-top: 8px; border: 1px solid #d1d5db; border-radius: 6px;
                     padding: 8px; font-size: 13px; font-family: inherit; }
   .nav { display: flex; gap: 10px; justify-content: space-between; margin-top: 14px; }
