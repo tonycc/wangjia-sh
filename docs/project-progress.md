@@ -41,7 +41,9 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
   generation/repair/regeneration/备用模型、成本/deadline、失败注入、配额、通知、幂等、
   租约和 fencing 已通过自动化验收。D6-B 已冻结三输出、专用租户、15 元批次停止线和
   自动回退；3 个真实输出均由 `lead-01` 判定 `PASS`，结论为
-  `INTERNAL_DRILL_PASS`，最终模式为 `off`。
+  `INTERNAL_DRILL_PASS`，最终模式为 `off`。D6-C C0 零付费 readiness 已完成：现有
+  18 case/54 输出即使全通过也不能用单侧 95% Wilson 界证明推荐的 98%/99% 门槛；
+  结论为 `BLOCKED_BEFORE_PAID_RUN`。
 - **上线策略**：阶段 C `EXTEND` 不再阻塞 D6-B 专用内部租户小批量 `execute`，但每个输出
   必须人工确认且不得向真实用户自动交付；公开生产
   自动交付仍需一次新 calibration、holdout 和阶段 C 正式 `GO`。
@@ -65,8 +67,8 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
 
 ## 已知待办
 
-1. **D6-C 正式质量准入**：链路稳定后只运行一次新 calibration 和一次性 holdout；达标后才扩大
-   灰度并允许真实用户自动交付。
+1. **D6-C 正式质量准入**：C0 已完成；先在 C1 冻结发布层级、样本量、质量/时延/成本
+   阈值和生产裁决策略，再决定一次新 calibration 和一次性 holdout 的固定集与预算。
 2. **接入真实酷家乐 adapter**，替换当前临时样本数据源（公开生产真实户型的核心阻塞）。
 3. **管理端 Dashboard `daily_trend`**：补近 N 天成功/失败计数和前端类型契约。
 4. **生产环境准备**：密钥、对象存储、Redis、Celery worker、管理端账号、小程序真机验收。
@@ -102,10 +104,16 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
   允许残留、回退边界及未执行项。统一状态为“工程完成、内部演练完成、公开生产阻塞”。
   归档入口见
   [D7-A 工程链路与内部演练归档](runbooks/ai-render-d7a-engineering-internal-archive.md)。
+- D6-C C0 零付费 readiness 完成：D6-C、holdout 门禁与旧 scorer 回归 `35 passed`，
+  Ruff 通过；报告结论 `BLOCKED_BEFORE_PAID_RUN`，报告 SHA-256 为
+  `c7ef5796c2061d39bbe08820d7b60cbd2115aa25352583b3b5b478c38247e631`。本步骤供应商调用
+  0、图片生成 0、费用 0 元。详见
+  [D6-C 公开生产质量准入](runbooks/ai-render-d6c-production-admission.md)。
 
 完整发布前验证的标准命令集另见 [本地开发 runbook](runbooks/local-development.md)、[管理端本地验收清单](runbooks/admin-web-local-acceptance-checklist.md) 与 [小程序发布检查清单](runbooks/wechat-miniapp-release-checklist.md)，至少包括 `ruff check`、`validate:ui`、`lint:admin`、`build`、`typecheck:wechat`、`lint:wechat`、`scripts/start-local.sh --check`、`git diff --check`。
 
 ## 下一步
 
-1. 执行 D6-C：只运行一次新 calibration/holdout；阶段 C 正式 `GO` 后扩大灰度。
+1. 执行 D6-C C1：冻结自动交付或人工复核发布层级、样本量、阈值与生产候选策略；所有
+   付费前门禁通过并取得新授权后，才运行一次新 calibration/holdout。
 2. 并行准备真实酷家乐 adapter 与生产环境依赖，公开生产前完成真机验收。
