@@ -7,56 +7,56 @@
       "category": "q1_blank",
       "expected_issue_code": "quality_technical_blank",
       "file": "runs/blank-solid.png",
-      "content_sha256": "ae306583149593566e481642e6a184874a7f5739038f023555d0e2db79d77e6f"
+      "content_sha256": "804423e68beee29da2a582640a3b7a57a79103da3e19b1a643633e1327063bcc"
     },
     {
       "name": "corruption-block",
       "category": "q2_corruption",
       "expected_issue_code": "quality_technical_corruption",
       "file": "runs/corruption-block.png",
-      "content_sha256": "059341c580ecd59ce668bf0d7b609a8b54216673f1a2c275cdac231652fe3961"
+      "content_sha256": "85f8d51f94e2b594add11585ae48a1a2474b71aa7a4993e8cefb8aea0df49e22"
     },
     {
       "name": "letterbox-border",
       "category": "q2_border",
       "expected_issue_code": "quality_technical_abnormal_border",
       "file": "runs/letterbox-border.png",
-      "content_sha256": "76924cbab2d873a09d6da808adc6ba912a96e06d8c367e5d044d5db7659e25fb"
+      "content_sha256": "c096c80d9b56ff8a2df5f1556df87db1ccf0f6ff5857b739c0f4732b5946dd97"
     },
     {
       "name": "overexposed",
       "category": "q2_exposure",
       "expected_issue_code": "quality_technical_overexposed",
       "file": "runs/overexposed.png",
-      "content_sha256": "6564422edd0a7022d298d84661d5aa01a1aafcd34021a670c263a572a858013b"
+      "content_sha256": "06054272432053ccd7b3566bf42394b5f957b0722ecb3ed6890dbec8229c3f89"
     },
     {
       "name": "truncated-file",
       "category": "q1_decode",
       "expected_issue_code": "quality_technical_decode_failed",
       "file": "runs/truncated-file.png",
-      "content_sha256": "9f3bd2bbee2b3c3f30c68c9825ea912479b74bf3cafb68d9f7ae92aa3b86b383"
+      "content_sha256": "02230edd5a2f4d8b153941634c151ad9e6ca644088e52bc5aa330426bb313ffd"
     },
     {
       "name": "underexposed",
       "category": "q2_exposure",
       "expected_issue_code": "quality_technical_underexposed",
       "file": "runs/underexposed.png",
-      "content_sha256": "ada9a95ff2f024b696d5bbbc430fb4deae3092c8791f42bc2fcc8ad17cb687e2"
+      "content_sha256": "4616f443194f9b58d1f240dde7f3ea3f7270095be1f0c275ef72e2248be900fe"
     },
     {
       "name": "wireframe-global",
       "category": "q2_wireframe",
       "expected_issue_code": "quality_wireframe_leak_global",
       "file": "runs/wireframe-global.png",
-      "content_sha256": "6fc248b6b20cfea3d4133a2720999ed6b72bfbe739c660bddb9a5b1d9841e291"
+      "content_sha256": "f0d2aec91f1e48f07bc8ad7568a942f8d2dfbb09883f8b8652de2670ca02eb13"
     },
     {
       "name": "wireframe-local",
       "category": "q2_wireframe",
       "expected_issue_code": "quality_wireframe_leak_local",
       "file": "runs/wireframe-local.png",
-      "content_sha256": "91eacb7ae7e7becd256236570c1a4bf7a8cefefb5a20cb61e4445ff3adec160a"
+      "content_sha256": "e1072d269294db6abba0bca5aa57b4661ce2db1dcf1f35d9fd07693a3c8558bb"
     }
   ]
 }

@@ -843,7 +843,9 @@ def fixture_json_text(fixture: dict[str, Any]) -> str:
 
 def _png_bytes(image: Any) -> bytes:
     buffer = io.BytesIO()
-    image.save(buffer, format="PNG")
+    # Pillow 默认 PNG 压缩会受宿主 zlib 实现影响。无压缩输出在受支持平台上
+    # 字节稳定，使负样本清单的 content_sha256 可在 macOS/Linux 复算。
+    image.save(buffer, format="PNG", compress_level=0, optimize=False)
     return buffer.getvalue()
 
 
@@ -941,9 +943,7 @@ def _blank_solid() -> bytes:
 def _truncated_png() -> bytes:
     """截断 PNG(前 40% 字节):PIL 严格解码失败 → Q1 decode_failed 口径。"""
     full = _noise_image((384, 384), seed=21)
-    buffer = io.BytesIO()
-    full.save(buffer, format="PNG")
-    data = buffer.getvalue()
+    data = _png_bytes(full)
     return data[: int(len(data) * 0.4)]
 
 

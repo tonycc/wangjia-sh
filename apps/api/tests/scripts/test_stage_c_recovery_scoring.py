@@ -260,10 +260,8 @@ def _admission_profile() -> tuple[dict, str]:
 
 
 def _ready_v1_summary() -> dict:
-    summary_path = (
-        API_ROOT / "runs/stage-c/stage-c-calibration-v1/calibration-summary.json"
-    )
-    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    summary = _score()
+    summary["frozen_inputs"]["output_count"] = 39
     summary["human_evaluation"]["unknown_label_count"] = 0
     summary["human_evaluation"]["unknown_selection_count"] = 0
     summary["human_evaluation"]["by_action"].pop("GLOBAL_REGENERATE", None)
@@ -307,6 +305,23 @@ def _ready_v1_summary() -> dict:
     operations["selected_provenance"]["complete"].update(
         {"numerator": 39, "denominator": 39}
     )
+    return summary
+
+
+def _blocked_v1_summary() -> dict:
+    summary = _ready_v1_summary()
+    summary["selection"]["human_no_result_rate"].update(
+        {"numerator": 5, "denominator": 39}
+    )
+    required = summary["coverage"]["required_problem_groups"]
+    summary["coverage"]["directly_covered_required_groups"] = required[1:]
+    summary["coverage"]["missing_required_problem_groups"] = required[:1]
+    summary["coverage"]["local_repair_candidate_count"] = 0
+    summary["human_evaluation"]["by_action"].pop("LOCAL_BBOX_REPAIR")
+    summary["human_evaluation"]["by_action"]["GLOBAL_REGENERATE"] = (
+        _score()["human_evaluation"]["by_action"]["GLOBAL_REGENERATE"]
+    )
+    summary["operations"]["cost"]["unknown_cost_attempts"] = 1
     return summary
 
 
@@ -359,13 +374,9 @@ def test_controlled_admission_profile_and_summary_v2_are_schema_valid() -> None:
 
 def test_old_calibration_remains_extend_under_controlled_profile() -> None:
     profile, profile_hash = _admission_profile()
-    summary_path = (
-        API_ROOT / "runs/stage-c/stage-c-calibration-v1/calibration-summary.json"
-    )
-    old_summary = json.loads(summary_path.read_text(encoding="utf-8"))
 
     summary = stage_c_recovery_scoring.apply_controlled_admission_profile(
-        old_summary,
+        _blocked_v1_summary(),
         admission_profile=profile,
         admission_profile_sha256=profile_hash,
     )

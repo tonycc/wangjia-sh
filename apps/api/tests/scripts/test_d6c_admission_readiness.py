@@ -12,13 +12,6 @@ from scripts import d6c_admission_readiness as readiness
 
 API_ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = API_ROOT / "eval/manifests/stage-c-recovery-execute-v1.json"
-CALIBRATION_SUMMARY = (
-    API_ROOT / "runs/stage-c/stage-c-calibration-v1/calibration-summary.json"
-)
-CONSERVATIVE_REPLAY = (
-    API_ROOT
-    / "runs/stage-c/stage-c-calibration-v1/c9-r1-conservative-replay-v1.json"
-)
 ADMISSION_PROFILE = (
     API_ROOT / "eval/policies/d6c-controlled-manual-review-v1.json"
 )
@@ -28,15 +21,64 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _write_input_documents(tmp_path: Path) -> tuple[Path, Path]:
+    inputs = tmp_path / "inputs"
+    inputs.mkdir(parents=True, exist_ok=True)
+    calibration_summary = inputs / "calibration-summary.json"
+    calibration_summary.write_text(
+        json.dumps(
+            {
+                "schema_version": "stage-c-recovery-calibration-summary-v1",
+                "calibration_verdict": "EXTEND",
+                "frozen_inputs": {"output_count": 39},
+                "coverage": {
+                    "missing_required_problem_groups": ["camera_perspective_drift"],
+                    "local_repair_candidate_count": 0,
+                },
+                "operations": {"cost": {"unknown_cost_attempts": 1}},
+                "blockers": ["holdout_not_run"],
+            },
+            sort_keys=True,
+        ),
+        encoding="utf-8",
+    )
+    conservative_replay = inputs / "conservative-replay.json"
+    conservative_replay.write_text(
+        json.dumps(
+            {
+                "schema_version": "stage-c-recovery-conservative-replay-v1",
+                "internal_rehearsal_gate": {
+                    "scope": "internal_rehearsal_only",
+                    "verdict": "PASS",
+                    "ready_for_holdout": False,
+                    "stage_c_admission_decision": "EXTEND",
+                },
+                "policy": {
+                    "recommendation_scope": "operational_disposition_only",
+                },
+                "recommendation_counts": {
+                    "AUTO_ACCEPT_PRIMARY": 8,
+                    "MANUAL_REVIEW": 31,
+                    "STABLE_FAILURE": 0,
+                },
+            },
+            sort_keys=True,
+        ),
+        encoding="utf-8",
+    )
+    return calibration_summary, conservative_replay
+
+
 def _write_report(tmp_path: Path, **overrides: object) -> dict:
+    calibration_summary, conservative_replay = _write_input_documents(tmp_path)
     arguments: dict[str, object] = {
         "manifest_path": MANIFEST,
-        "calibration_summary_path": CALIBRATION_SUMMARY,
-        "conservative_replay_path": CONSERVATIVE_REPLAY,
+        "calibration_summary_path": calibration_summary,
+        "conservative_replay_path": conservative_replay,
         "admission_profile_path": ADMISSION_PROFILE,
         "expected_manifest_sha256": _sha256(MANIFEST),
-        "expected_calibration_summary_sha256": _sha256(CALIBRATION_SUMMARY),
-        "expected_conservative_replay_sha256": _sha256(CONSERVATIVE_REPLAY),
+        "expected_calibration_summary_sha256": _sha256(calibration_summary),
+        "expected_conservative_replay_sha256": _sha256(conservative_replay),
         "expected_admission_profile_sha256": _sha256(ADMISSION_PROFILE),
         "output_path": tmp_path / "evidence/readiness.json",
     }
@@ -44,7 +86,7 @@ def _write_report(tmp_path: Path, **overrides: object) -> dict:
     return readiness.write_readiness_report(**arguments)
 
 
-def test_current_evidence_blocks_before_any_paid_run(tmp_path: Path) -> None:
+def test_blocked_evidence_stops_before_any_paid_run(tmp_path: Path) -> None:
     report = _write_report(tmp_path)
 
     assert report["schema_version"] == readiness.READINESS_SCHEMA
@@ -133,6 +175,7 @@ def test_readiness_report_is_deterministic(tmp_path: Path) -> None:
 
 def test_cli_entrypoint_runs_without_provider_dependencies(tmp_path: Path) -> None:
     output = tmp_path / "cli/readiness.json"
+    calibration_summary, conservative_replay = _write_input_documents(tmp_path)
     result = subprocess.run(
         [
             sys.executable,
@@ -140,17 +183,17 @@ def test_cli_entrypoint_runs_without_provider_dependencies(tmp_path: Path) -> No
             "--manifest",
             str(MANIFEST),
             "--calibration-summary",
-            str(CALIBRATION_SUMMARY),
+            str(calibration_summary),
             "--conservative-replay",
-            str(CONSERVATIVE_REPLAY),
+            str(conservative_replay),
             "--admission-profile",
             str(ADMISSION_PROFILE),
             "--expected-manifest-sha256",
             _sha256(MANIFEST),
             "--expected-calibration-summary-sha256",
-            _sha256(CALIBRATION_SUMMARY),
+            _sha256(calibration_summary),
             "--expected-conservative-replay-sha256",
-            _sha256(CONSERVATIVE_REPLAY),
+            _sha256(conservative_replay),
             "--expected-admission-profile-sha256",
             _sha256(ADMISSION_PROFILE),
             "--out",
