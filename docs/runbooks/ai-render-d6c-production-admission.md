@@ -1,6 +1,6 @@
 # AI-RENDER-600 D6-C 公开生产质量准入
 
-状态: C0 付费前 readiness 已完成；公开生产阻塞，等待 C1 准入口径决策
+状态: C0-C1 已完成；公开生产阻塞，下一项 C2 calibration 批次冻结与新授权
 
 对应计划：[D6-C 公开生产质量准入实施计划](../superpowers/plans/2026-07-28-task-ai-render-600-d6-c-production-quality-admission-implementation-plan.md)
 
@@ -27,6 +27,11 @@ Qwen 或其他供应商，没有生成图片，新增供应商费用为 0。D6-B
 本地确定性报告位于 `apps/api/runs/d6c/readiness-v1.json`，SHA-256 为
 `c7ef5796c2061d39bbe08820d7b60cbd2115aa25352583b3b5b478c38247e631`。`runs/` 为本地证据
 目录，不作为源码提交；输入 hash、报告 hash 和结论在本 runbook 中归档。
+
+C1 完成后的最新报告位于 `apps/api/runs/d6c/readiness-c1-v2.json`，SHA-256 为
+`099ba48a0ae810edaaf8a0bf73a5417d25e85967334bb88da8235d7574edcf4d`。新增冻结输入
+`d6c-controlled-manual-review-v1.json` 的 SHA-256 为
+`cdcf33be03ea8560a8510ebaaed8702ea2651bab611164263124d80555dccca9`。
 
 ## 3. 样本与统计能力
 
@@ -76,17 +81,47 @@ readiness 工具确认以下阻断：
 cd apps/api
 uv run pytest tests/scripts/test_d6c_admission_readiness.py \
   tests/scripts/test_run_stage_c_execute_fixed_set.py \
-  tests/scripts/test_stage_c_recovery_scoring.py
+  tests/scripts/test_stage_c_recovery_scoring.py \
+  tests/scripts/test_freeze_stage_c_calibration.py
 uv run ruff check scripts/d6c_admission_readiness.py \
-  tests/scripts/test_d6c_admission_readiness.py
+  scripts/stage_c_recovery_scoring.py \
+  scripts/score_stage_c_recovery_calibration.py \
+  scripts/freeze_stage_c_calibration.py \
+  tests/scripts/test_d6c_admission_readiness.py \
+  tests/scripts/test_stage_c_recovery_scoring.py \
+  tests/scripts/test_freeze_stage_c_calibration.py
 uv run python scripts/d6c_admission_readiness.py \
   --manifest eval/manifests/stage-c-recovery-execute-v1.json \
   --calibration-summary runs/stage-c/stage-c-calibration-v1/calibration-summary.json \
   --conservative-replay runs/stage-c/stage-c-calibration-v1/c9-r1-conservative-replay-v1.json \
+  --admission-profile eval/policies/d6c-controlled-manual-review-v1.json \
   --expected-manifest-sha256 244c3059f2c48c5b51c3bf16c0781915d2f1833a5236a80df37445d1d7c5d1cf \
   --expected-calibration-summary-sha256 0cc99e1e8d6c4f9ee22f5881e5dfcd8241866cc8a9b3e10114d86e227d42c4e5 \
   --expected-conservative-replay-sha256 973d72d6c08fcc38e0fd2bd4f47214825a388eb383c48ad6ce5d1a35cc892503 \
-  --out runs/d6c/readiness-v1.json
+  --expected-admission-profile-sha256 cdcf33be03ea8560a8510ebaaed8702ea2651bab611164263124d80555dccca9 \
+  --out runs/d6c/readiness-c1-v2.json
 ```
 
-结果：`35 passed`，Ruff 通过；确定性报告结论与本 runbook 一致。
+当前结果：`46 passed`，Ruff 通过；确定性报告结论与本 runbook 一致。C0 历史执行为
+`35 passed`。
+
+## 7. C1 受控准入口径
+
+C1 冻结 `controlled_manual_review`：
+
+- 只允许专用内部范围，人工复核覆盖率 100%，自动用户交付关闭。
+- 18 case/54 输出仅用于受控运行证据；公开生产仍要求扩样，不豁免 98%/99% 门槛。
+- calibration P95 不高于 180 秒，完整计费输出平均成本不高于 0.50 元。
+- calibration/holdout 供应商费用停止线分别为 15 元/6 元，但停止线不构成外发授权。
+- 人工可交付率不低于 90%，无结果率不高于 10%；未知标签、未知成本、意外重复付费和
+  provenance 缺失必须为 0。
+- 11 个问题组全部覆盖，至少一个局部修复正例，可交付率与目标改善率均为 100%、保护区
+  漂移率 0%。
+- 全局重生成和备用模型关闭；没有正收益证据时不进入受控策略。
+
+新增 `summary-v2` scorer 与双人 freeze 工具。旧 calibration 按新 profile 复核仍为
+`EXTEND`；合成完整证据可进入 `READY_FOR_HOLDOUT`，观察到局部修复保护区漂移则为
+`NO_GO`。freeze 只接受两个不同批准 alias，并已通过现有 holdout fail-closed 门禁回归。
+
+C1 定向回归 `46 passed`，Ruff、OpenAPI drift、旧链扫描（1057 tracked 文件、16 条
+allowlist）和 `git diff --check` 通过；供应商调用、图片生成和费用均为 0。

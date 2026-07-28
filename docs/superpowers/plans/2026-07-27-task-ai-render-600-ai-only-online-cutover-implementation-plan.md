@@ -1,6 +1,6 @@
 # AI-RENDER-600 阶段 D：AI 唯一在线链切换实施计划
 
-状态: 工程完成、内部演练完成、公开生产阻塞（2026-07-28；D1-D7-A、C9-R1 与 D6-C C0 已完成，下一项 C1 准入口径决策。阶段 C 仍为 `EXTEND`）
+状态: 工程完成、内部演练完成、公开生产阻塞（2026-07-28；D1-D7-A、C9-R1 与 D6-C C0-C1 已完成，下一项 C2 calibration 批次冻结与授权。阶段 C 仍为 `EXTEND`）
 
 任务编号：AI-RENDER-600
 
@@ -233,7 +233,7 @@ scripts/
 
 ### D6：完整评测与端到端验收
 
-状态: 内部验收已完成（2026-07-28；D6-A/B 与 D6-C C0 已完成，C1 准入口径待决策）
+状态: 内部验收已完成（2026-07-28；D6-A/B 与 D6-C C0-C1 已完成，下一项 C2）
 
 #### D6-A：自动化工程验收
 
@@ -260,13 +260,17 @@ scripts/
 
 #### D6-C：公开生产质量准入
 
-状态: 进行中（C0 已完成，等待 C1 发布层级、样本量与阈值决策）
+状态: 进行中（C1 已完成，下一项 C2 calibration 批次冻结与新授权）
 
 任务级实施计划: [AI-RENDER-600 D6-C 公开生产质量准入实施计划](2026-07-28-task-ai-render-600-d6-c-production-quality-admission-implementation-plan.md)
+
+C1 任务级实施计划: [AI-RENDER-600 D6-C1 受控准入口径冻结实施计划](2026-07-28-task-ai-render-600-d6-c1-controlled-admission-freeze-implementation-plan.md)
 
 - [x] 完成零付费 readiness；现有 18 case/54 输出不足以证明 98%/99% 推荐门槛，旧
   summary/scorer、生产策略 freeze、成本阈值和新授权均未满足，结论
   `BLOCKED_BEFORE_PAID_RUN`。
+- [x] 冻结 `controlled_manual_review` profile、受控样本/成本边界、summary-v2 scorer 和
+  双人 freeze 工具；公开自动交付门槛继续保持未满足。
 - [ ] 链路稳定后只运行一次新 calibration 与双盲人工评估。
 - [ ] calibration 达标后冻结配置，通过现有 fail-closed 门禁一次性运行 holdout。
 - [ ] 阶段 C 正式 `GO` 后执行受限灰度，确认结构、成功率、保护区、时延、成本和无结果率

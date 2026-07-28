@@ -19,6 +19,9 @@ CONSERVATIVE_REPLAY = (
     API_ROOT
     / "runs/stage-c/stage-c-calibration-v1/c9-r1-conservative-replay-v1.json"
 )
+ADMISSION_PROFILE = (
+    API_ROOT / "eval/policies/d6c-controlled-manual-review-v1.json"
+)
 
 
 def _sha256(path: Path) -> str:
@@ -30,9 +33,11 @@ def _write_report(tmp_path: Path, **overrides: object) -> dict:
         "manifest_path": MANIFEST,
         "calibration_summary_path": CALIBRATION_SUMMARY,
         "conservative_replay_path": CONSERVATIVE_REPLAY,
+        "admission_profile_path": ADMISSION_PROFILE,
         "expected_manifest_sha256": _sha256(MANIFEST),
         "expected_calibration_summary_sha256": _sha256(CALIBRATION_SUMMARY),
         "expected_conservative_replay_sha256": _sha256(CONSERVATIVE_REPLAY),
+        "expected_admission_profile_sha256": _sha256(ADMISSION_PROFILE),
         "output_path": tmp_path / "evidence/readiness.json",
     }
     arguments.update(overrides)
@@ -61,17 +66,22 @@ def test_current_evidence_blocks_before_any_paid_run(tmp_path: Path) -> None:
     assert report["authorization"]["d6b_authorization_reusable"] is False
     assert {
         "fixed_set_below_design_minimum",
-        "calibration_summary_v2_scorer_missing",
         "current_calibration_not_ready_for_holdout",
         "required_problem_group_coverage_incomplete",
         "local_repair_evidence_missing",
         "cost_evidence_incomplete",
-        "production_policy_freeze_missing",
-        "production_threshold_profile_missing",
+        "public_production_thresholds_unproven",
         "holdout_freeze_missing",
         "fresh_external_authorization_required",
-        "paid_cost_envelope_unfrozen",
     } <= set(report["blockers"])
+    assert "calibration_summary_v2_scorer_missing" not in report["blockers"]
+    assert "production_policy_freeze_missing" not in report["blockers"]
+    assert "production_threshold_profile_missing" not in report["blockers"]
+    assert "paid_cost_envelope_unfrozen" not in report["blockers"]
+    assert report["authorization"]["paid_cost_envelope_frozen"] is True
+    assert report["controlled_admission_profile"]["release_tier"] == (
+        "controlled_manual_review"
+    )
 
 
 def test_current_fixed_set_cannot_prove_recommended_thresholds() -> None:
@@ -133,12 +143,16 @@ def test_cli_entrypoint_runs_without_provider_dependencies(tmp_path: Path) -> No
             str(CALIBRATION_SUMMARY),
             "--conservative-replay",
             str(CONSERVATIVE_REPLAY),
+            "--admission-profile",
+            str(ADMISSION_PROFILE),
             "--expected-manifest-sha256",
             _sha256(MANIFEST),
             "--expected-calibration-summary-sha256",
             _sha256(CALIBRATION_SUMMARY),
             "--expected-conservative-replay-sha256",
             _sha256(CONSERVATIVE_REPLAY),
+            "--expected-admission-profile-sha256",
+            _sha256(ADMISSION_PROFILE),
             "--out",
             str(output),
         ],

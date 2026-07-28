@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "stage-c-recovery-calibration-summary-v2",
+  "title": "阶段 C calibration 受控准入评分汇总 v2",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "eval_set",
+    "run_label",
+    "split",
+    "calibration_verdict",
+    "frozen_inputs",
+    "admission_profile",
+    "human_evaluation",
+    "selection",
+    "operations",
+    "coverage",
+    "threshold_evaluation",
+    "blockers"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "stage-c-recovery-calibration-summary-v2"
+    },
+    "eval_set": {
+      "type": "string",
+      "minLength": 1
+    },
+    "run_label": {
+      "type": "string",
+      "minLength": 1
+    },
+    "split": {
+      "const": "calibration"
+    },
+    "calibration_verdict": {
+      "enum": [
+        "READY_FOR_HOLDOUT",
+        "EXTEND",
+        "NO_GO"
+      ]
+    },
+    "frozen_inputs": {
+      "type": "object",
+      "required": [
+        "annotations_sha256",
+        "reveal_map_sha256",
+        "bindings_sha256",
+        "manifest_sha256",
+        "admission_profile_sha256",
+        "output_count",
+        "panel_count"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "annotations_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "reveal_map_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "bindings_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "manifest_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "admission_profile_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "output_count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "panel_count": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "admission_profile": {
+      "type": "object",
+      "required": [
+        "profile_name",
+        "release_tier",
+        "automatic_user_delivery_enabled",
+        "manual_review_rate",
+        "statistical_claim_scope",
+        "public_production_thresholds_status"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "profile_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "release_tier": {
+          "const": "controlled_manual_review"
+        },
+        "automatic_user_delivery_enabled": {
+          "const": false
+        },
+        "manual_review_rate": {
+          "const": 1.0
+        },
+        "statistical_claim_scope": {
+          "const": "controlled_operational_evidence_only"
+        },
+        "public_production_thresholds_status": {
+          "const": "UNPROVEN_NOT_WAIVED"
+        }
+      }
+    },
+    "human_evaluation": {
+      "type": "object"
+    },
+    "selection": {
+      "type": "object"
+    },
+    "operations": {
+      "type": "object"
+    },
+    "coverage": {
+      "type": "object"
+    },
+    "threshold_evaluation": {
+      "type": "object"
+    },
+    "blockers": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  }
+}

@@ -1,6 +1,6 @@
 # AI-RENDER-600 D6-C：公开生产质量准入实施计划
 
-状态: 进行中（C0 已完成，等待 C1 发布层级、样本量与阈值决策）
+状态: 进行中（C1 已完成，下一项 C2 calibration 批次冻结与新授权）
 
 任务编号：AI-RENDER-600 D6-C
 
@@ -25,8 +25,8 @@ fail-closed 门禁一次性运行 holdout，形成阶段 C `GO/EXTEND/NO-GO` 与
   holdout 5 case/15 输出。
 - [x] 上位生产设计建议不少于 100 case/300 输出；当前固定集即使全通过，也不足以用单侧
   95% Wilson 界证明 98%/99% 门槛。
-- [x] 当前 `stage_c_recovery_scoring.SUMMARY_SCHEMA` 仍为
-  `stage-c-recovery-calibration-summary-v1`，且 scorer 固定输出 `EXTEND`。
+- [x] C0 审计时历史 `SUMMARY_SCHEMA` 为 v1 且固定 `EXTEND`；C1 已保留历史输出并新增
+  profile 驱动的 `stage-c-recovery-calibration-summary-v2` 裁决。
 - [x] holdout runner 只接受 `stage-c-recovery-calibration-summary-v2`、
   `READY_FOR_HOLDOUT` 和双人批准 freeze；现有门禁保持 fail-closed。
 - [x] C9-R1 保守策略只做 run-scoped 离线回放，不是 production freeze，也没有改变运行时
@@ -48,14 +48,16 @@ fail-closed 门禁一次性运行 holdout，形成阶段 C `GO/EXTEND/NO-GO` 与
 
 ### C1：冻结生产准入口径
 
-- [ ] 用户确认发布层级：正式生产自动交付，或继续专用/人工复核试运行。
-- [ ] 在查看新 calibration 标签前冻结结构、Q3、成功率、无结果率、P95 和单位成功成本
+任务级实施计划：[AI-RENDER-600 D6-C1 受控准入口径冻结实施计划](2026-07-28-task-ai-render-600-d6-c1-controlled-admission-freeze-implementation-plan.md)
+
+- [x] 按尽快上线与成本优先目标冻结为专用范围、100% 人工复核试运行；自动用户交付关闭。
+- [x] 在查看新 calibration 标签前冻结结构、Q3、成功率、无结果率、P95 和单位成功成本
   门槛，明确点估计与单侧 95% 置信界口径。
-- [ ] 决定扩大到不少于 100 case/300 输出，或形成经批准的较小样本发布边界；不得静默
-  降低上位 98%/99% 门槛。
-- [ ] 将 C9-R1 保守策略实现为可执行、版本化且可冻结的生产候选策略，或明确采用人工复核
-  作为裁决链；不得把离线建议冒充运行时动作。
-- [ ] 实现 `stage-c-recovery-calibration-summary-v2` scorer 和 freeze 生成/双人批准工具。
+- [x] 冻结 18 case/54 输出只支撑受控运行证据；公开自动交付仍需扩到不少于 100
+  case/300 输出，不静默降低上位 98%/99% 门槛。
+- [x] 明确采用 100% 人工复核作为受控裁决链，以版本化 profile 冻结动作与发布边界；
+  C9-R1 仍只是历史离线建议，不冒充运行时动作。
+- [x] 实现 `stage-c-recovery-calibration-summary-v2` scorer 和 freeze 生成/双人批准工具。
 
 ### C2：一次新 calibration
 
@@ -94,10 +96,12 @@ uv run python scripts/d6c_admission_readiness.py \
   --manifest eval/manifests/stage-c-recovery-execute-v1.json \
   --calibration-summary runs/stage-c/stage-c-calibration-v1/calibration-summary.json \
   --conservative-replay runs/stage-c/stage-c-calibration-v1/c9-r1-conservative-replay-v1.json \
+  --admission-profile eval/policies/d6c-controlled-manual-review-v1.json \
   --expected-manifest-sha256 244c3059f2c48c5b51c3bf16c0781915d2f1833a5236a80df37445d1d7c5d1cf \
   --expected-calibration-summary-sha256 0cc99e1e8d6c4f9ee22f5881e5dfcd8241866cc8a9b3e10114d86e227d42c4e5 \
   --expected-conservative-replay-sha256 973d72d6c08fcc38e0fd2bd4f47214825a388eb383c48ad6ce5d1a35cc892503 \
-  --out runs/d6c/readiness-v1.json
+  --expected-admission-profile-sha256 cdcf33be03ea8560a8510ebaaed8702ea2651bab611164263124d80555dccca9 \
+  --out runs/d6c/readiness-c1-v2.json
 cd ../..
 npm run check:openapi-drift
 npm run check:ai-render-retired-paths
@@ -119,3 +123,14 @@ D6-C 只有在新 calibration、一次性 holdout、双盲人工评估、正式�
 - 验证：D6-C、holdout 门禁和旧 scorer 定向回归 `35 passed`，Ruff、OpenAPI drift、
   旧链静态扫描（1053 tracked 文件、16 条 allowlist）和 `git diff --check` 通过。
 - 运行记录：[D6-C 公开生产质量准入](../../runbooks/ai-render-d6c-production-admission.md)。
+
+## 8. C1 证据
+
+- 受控 profile：
+  `d6c-controlled-manual-review-v1`，SHA-256
+  `cdcf33be03ea8560a8510ebaaed8702ea2651bab611164263124d80555dccca9`。
+- 最新 readiness 仍为 `BLOCKED_BEFORE_PAID_RUN`，但 v2 scorer、人工复核边界、阈值和
+  成本停止线缺口已关闭；报告 SHA-256 为
+  `099ba48a0ae810edaaf8a0bf73a5417d25e85967334bb88da8235d7574edcf4d`。
+- 定向回归 `46 passed`；Ruff、OpenAPI drift、旧链扫描和 `git diff --check` 通过。
+- 付费影响：供应商调用 0、生成图片 0、供应商费用 0 元。

@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 from copy import deepcopy
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -21,6 +22,10 @@ HASHES = {
     "bindings_sha256": "c" * 64,
     "manifest_sha256": "d" * 64,
 }
+API_ROOT = Path(__file__).resolve().parents[2]
+ADMISSION_PROFILE_PATH = (
+    API_ROOT / "eval/policies/d6c-controlled-manual-review-v1.json"
+)
 
 
 def _label(panel_id: str, deliverable: bool | None, improved: bool | None) -> dict:
@@ -248,6 +253,63 @@ def _sync_agree(record: dict) -> None:
         rater["label"] = deepcopy(final_label)
 
 
+def _admission_profile() -> tuple[dict, str]:
+    profile = json.loads(ADMISSION_PROFILE_PATH.read_text(encoding="utf-8"))
+    profile_hash = hashlib.sha256(ADMISSION_PROFILE_PATH.read_bytes()).hexdigest()
+    return profile, profile_hash
+
+
+def _ready_v1_summary() -> dict:
+    summary_path = (
+        API_ROOT / "runs/stage-c/stage-c-calibration-v1/calibration-summary.json"
+    )
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    summary["human_evaluation"]["unknown_label_count"] = 0
+    summary["human_evaluation"]["unknown_selection_count"] = 0
+    summary["human_evaluation"]["by_action"].pop("GLOBAL_REGENERATE", None)
+    summary["human_evaluation"]["by_action"]["LOCAL_BBOX_REPAIR"] = {
+        "candidate_count": 1,
+        "deliverable_rate": {
+            "numerator": 1,
+            "denominator": 1,
+        },
+        "target_issue_improved_rate": {
+            "numerator": 1,
+            "denominator": 1,
+        },
+        "protected_region_drift_rate": {
+            "numerator": 0,
+            "denominator": 1,
+        },
+    }
+    summary["selection"]["human_no_result_rate"].update(
+        {"numerator": 3, "denominator": 39}
+    )
+    required = summary["coverage"]["required_problem_groups"]
+    summary["coverage"]["directly_covered_required_groups"] = required
+    summary["coverage"]["missing_required_problem_groups"] = []
+    summary["coverage"]["local_repair_candidate_count"] = 1
+    operations = summary["operations"]
+    operations["output_latency_ms"]["p95"] = 100_000
+    operations["cost"].update(
+        {
+            "currency": "CNY",
+            "known_total": 10.0,
+            "unknown_cost_attempts": 0,
+            "fully_costed_outputs": 39,
+            "mean_per_fully_costed_output": 0.3,
+        }
+    )
+    operations["duplicate_paid_calls"].update(
+        {"unexpected_count": 0, "paid_after_success_count": 0}
+    )
+    operations["selected_provenance"]["selected_output_count"] = 39
+    operations["selected_provenance"]["complete"].update(
+        {"numerator": 39, "denominator": 39}
+    )
+    return summary
+
+
 def test_calibration_summary_scores_actions_selection_and_schema() -> None:
     summary = _score()
 
@@ -269,6 +331,85 @@ def test_calibration_summary_scores_actions_selection_and_schema() -> None:
     serialized = json.dumps(summary, sort_keys=True)
     for forbidden in ("asset-a", "scene-a", "https://", "provider_request"):
         assert forbidden not in serialized
+
+
+def test_controlled_admission_profile_and_summary_v2_are_schema_valid() -> None:
+    profile, profile_hash = _admission_profile()
+    validate(profile, load_schema("d6c-controlled-admission-profile-v1"))
+
+    summary = stage_c_recovery_scoring.apply_controlled_admission_profile(
+        _ready_v1_summary(),
+        admission_profile=profile,
+        admission_profile_sha256=profile_hash,
+    )
+
+    validate(summary, load_schema("stage-c-recovery-calibration-summary-v2"))
+    assert summary["calibration_verdict"] == "READY_FOR_HOLDOUT"
+    assert summary["blockers"] == []
+    assert summary["admission_profile"] == {
+        "profile_name": "d6c-controlled-manual-review-v1",
+        "release_tier": "controlled_manual_review",
+        "automatic_user_delivery_enabled": False,
+        "manual_review_rate": 1.0,
+        "statistical_claim_scope": "controlled_operational_evidence_only",
+        "public_production_thresholds_status": "UNPROVEN_NOT_WAIVED",
+    }
+    assert summary["frozen_inputs"]["admission_profile_sha256"] == profile_hash
+
+
+def test_old_calibration_remains_extend_under_controlled_profile() -> None:
+    profile, profile_hash = _admission_profile()
+    summary_path = (
+        API_ROOT / "runs/stage-c/stage-c-calibration-v1/calibration-summary.json"
+    )
+    old_summary = json.loads(summary_path.read_text(encoding="utf-8"))
+
+    summary = stage_c_recovery_scoring.apply_controlled_admission_profile(
+        old_summary,
+        admission_profile=profile,
+        admission_profile_sha256=profile_hash,
+    )
+
+    assert summary["calibration_verdict"] == "EXTEND"
+    assert {
+        "human_deliverable_rate_below_threshold",
+        "required_problem_group_coverage_incomplete",
+        "local_repair_evidence_missing",
+        "cost_evidence_incomplete",
+        "disabled_global_regeneration_observed",
+    } <= set(summary["blockers"])
+
+
+def test_controlled_summary_uses_no_go_for_observed_protected_drift() -> None:
+    profile, profile_hash = _admission_profile()
+    summary = _ready_v1_summary()
+    summary["human_evaluation"]["by_action"]["LOCAL_BBOX_REPAIR"][
+        "protected_region_drift_rate"
+    ]["numerator"] = 1
+
+    result = stage_c_recovery_scoring.apply_controlled_admission_profile(
+        summary,
+        admission_profile=profile,
+        admission_profile_sha256=profile_hash,
+    )
+
+    assert result["calibration_verdict"] == "NO_GO"
+    assert "local_repair_protected_region_drift_exceeded" in result["blockers"]
+
+
+def test_controlled_profile_cannot_waive_public_production_thresholds() -> None:
+    profile, profile_hash = _admission_profile()
+    profile["public_production_thresholds"]["final_technical_success_rate_min"] = 0.9
+
+    with pytest.raises(
+        stage_c_recovery_scoring.StageCRecoveryScoringError,
+        match="不得被受控 profile 降级",
+    ):
+        stage_c_recovery_scoring.apply_controlled_admission_profile(
+            _ready_v1_summary(),
+            admission_profile=profile,
+            admission_profile_sha256=profile_hash,
+        )
 
 
 def test_unknown_labels_are_not_counted_as_pass() -> None:

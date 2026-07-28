@@ -1,0 +1,69 @@
+{
+  "schema_version": "d6c-controlled-admission-profile-v1",
+  "profile_name": "d6c-controlled-manual-review-v1",
+  "release": {
+    "tier": "controlled_manual_review",
+    "tenant_scope": "dedicated_internal_only",
+    "automatic_user_delivery_enabled": false,
+    "manual_review_required": true,
+    "manual_review_rate": 1.0,
+    "statistical_claim_scope": "controlled_operational_evidence_only"
+  },
+  "sample_boundary": {
+    "eval_set": "stage-c-recovery-execute-v1",
+    "case_count": 18,
+    "output_count": 54,
+    "calibration_output_count": 39,
+    "holdout_output_count": 15,
+    "public_production_minimum_case_count": 100,
+    "public_production_minimum_output_count": 300,
+    "proves_public_98_99_thresholds": false
+  },
+  "thresholds": {
+    "human_deliverable_rate_min": 0.9,
+    "human_no_result_rate_max": 0.1,
+    "output_latency_p95_ms_max": 180000,
+    "mean_cost_per_fully_costed_output_cny_max": 0.5,
+    "unknown_human_label_count_max": 0,
+    "unknown_human_selection_count_max": 0,
+    "unknown_cost_attempt_count_max": 0,
+    "unexpected_duplicate_paid_call_count_max": 0,
+    "paid_after_success_count_max": 0,
+    "selected_provenance_complete_rate_min": 1.0,
+    "required_problem_group_coverage_rate_min": 1.0,
+    "local_repair_candidate_count_min": 1,
+    "local_repair_deliverable_rate_min": 1.0,
+    "local_repair_target_improvement_rate_min": 1.0,
+    "local_repair_protected_region_drift_rate_max": 0.0
+  },
+  "cost_envelope": {
+    "currency": "CNY",
+    "calibration_supplier_cost_cny_max": 15.0,
+    "holdout_supplier_cost_cny_max": 6.0,
+    "constitutes_external_call_authorization": false
+  },
+  "recovery_actions": {
+    "local_bbox_repair_enabled": true,
+    "global_regeneration_enabled": false,
+    "backup_model_enabled": false,
+    "max_total_generation_calls_per_output": 2
+  },
+  "public_production_thresholds": {
+    "status": "UNPROVEN_NOT_WAIVED",
+    "final_technical_success_rate_min": 0.98,
+    "severe_structure_error_rate_max": 0.01,
+    "space_type_accuracy_rate_min": 0.98,
+    "visible_opening_pass_rate_min": 0.95,
+    "core_furniture_pass_rate_min": 0.95,
+    "local_repair_protection_rate_min": 0.99,
+    "quality_false_negative_rate_max": 0.02,
+    "quality_false_positive_rate_max": 0.05,
+    "confidence": 0.95,
+    "confidence_side": "one_sided"
+  },
+  "holdout_freeze": {
+    "required_summary_schema_version": "stage-c-recovery-calibration-summary-v2",
+    "required_calibration_verdict": "READY_FOR_HOLDOUT",
+    "distinct_approver_count": 2
+  }
+}

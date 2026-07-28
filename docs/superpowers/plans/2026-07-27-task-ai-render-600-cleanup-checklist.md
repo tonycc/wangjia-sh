@@ -1,6 +1,6 @@
 # AI-RENDER-600 阶段 D 清理清单
 
-状态: 工程完成、内部演练完成、公开生产阻塞（2026-07-28；D6-C C0 已完成，下一项 C1）
+状态: 工程完成、内部演练完成、公开生产阻塞（2026-07-28；D6-C C0-C1 已完成，下一项 C2）
 
 任务编号：AI-RENDER-600
 
@@ -34,6 +34,8 @@
   `INTERNAL_DRILL_PASS`，最终模式为 `off`。
 - [x] D6-C C0：零付费 readiness 结论为 `BLOCKED_BEFORE_PAID_RUN`；现有 18 case/54
   输出统计能力不足，生产策略/阈值/freeze/新授权缺口已机器化归档。
+- [x] D6-C C1：冻结专用范围、100% 人工复核、禁止自动用户交付、54 输出受控证据边界、
+  calibration 15 元/holdout 6 元停止线和未豁免的公开生产门槛。
 - [ ] 公开生产前：阶段 C 新 calibration 与一次性 holdout 达标，正式结论为 `GO`。
 - [ ] 主模型、备用主模型、repair 模型、quality VLM 的配置和价格快照。
 - [x] 保护区漂移 hard gate 已由 D6-A 自动化证据覆盖。
@@ -177,6 +179,8 @@
   每个输出已有人工确认；未为凑齐 repair/regeneration 路径额外生成图片。
 - [x] D6-C C0：付费前 readiness 工具、回归和确定性报告完成；供应商调用、图片生成和
   新增费用均为 0。
+- [x] D6-C C1：受控 profile、summary-v2、评分 CLI 与双人 calibration freeze 工具
+  完成；旧 calibration 仍为 `EXTEND`，未产生供应商调用。
 - [ ] D6-C：新 calibration、人工盲评、一次性 holdout 和公开生产门槛达标。
 - [x] `git diff --check` 和敏感信息检查通过。
 - [x] 输出 D7-A 工程与内部演练归档并同步实施计划、MVP 主计划、规格索引和项目进度。

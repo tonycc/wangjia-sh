@@ -13,7 +13,10 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from scripts.eval_lib import wilson_interval  # noqa: E402
-from scripts.stage_c_recovery_scoring import SUMMARY_SCHEMA  # noqa: E402
+from scripts.stage_c_recovery_scoring import (  # noqa: E402
+    SUMMARY_SCHEMA,
+    SUMMARY_SCHEMA_V2,
+)
 
 READINESS_SCHEMA = "d6c-admission-readiness-v1"
 READY_CALIBRATION_SUMMARY_SCHEMA = "stage-c-recovery-calibration-summary-v2"
@@ -116,6 +119,7 @@ def build_readiness_report(
     manifest: dict[str, Any],
     calibration_summary: dict[str, Any],
     conservative_replay: dict[str, Any],
+    admission_profile: dict[str, Any],
     input_hashes: dict[str, str],
 ) -> dict[str, Any]:
     fixed_set = _manifest_metrics(manifest)
@@ -123,12 +127,20 @@ def build_readiness_report(
     operations = calibration_summary.get("operations")
     replay_gate = conservative_replay.get("internal_rehearsal_gate")
     replay_policy = conservative_replay.get("policy")
+    profile_release = admission_profile.get("release")
+    profile_envelope = admission_profile.get("cost_envelope")
+    public_thresholds = admission_profile.get("public_production_thresholds")
     if not isinstance(coverage, dict):
         raise D6CReadinessError("calibration summary coverage 无效")
     if not isinstance(operations, dict):
         raise D6CReadinessError("calibration summary operations 无效")
     if not isinstance(replay_gate, dict) or not isinstance(replay_policy, dict):
         raise D6CReadinessError("conservative replay gate/policy 无效")
+    if not all(
+        isinstance(value, dict)
+        for value in (profile_release, profile_envelope, public_thresholds)
+    ):
+        raise D6CReadinessError("admission profile 区块无效")
 
     missing_groups = coverage.get("missing_required_problem_groups")
     local_repair_count = coverage.get("local_repair_candidate_count")
@@ -170,7 +182,7 @@ def build_readiness_report(
         blockers.append(
             "fixed_set_cannot_prove_recommended_protection_threshold"
         )
-    if SUMMARY_SCHEMA != READY_CALIBRATION_SUMMARY_SCHEMA:
+    if SUMMARY_SCHEMA_V2 != READY_CALIBRATION_SUMMARY_SCHEMA:
         blockers.append("calibration_summary_v2_scorer_missing")
     if (
         calibration_summary.get("schema_version")
@@ -184,19 +196,34 @@ def build_readiness_report(
         blockers.append("local_repair_evidence_missing")
     if unknown_cost_attempts:
         blockers.append("cost_evidence_incomplete")
-    if (
-        replay_gate.get("scope") != "production"
-        or replay_policy.get("recommendation_scope")
-        != "production_runtime_disposition"
-    ):
+    controlled_manual_review_frozen = (
+        profile_release.get("tier") == "controlled_manual_review"
+        and profile_release.get("automatic_user_delivery_enabled") is False
+        and profile_release.get("manual_review_required") is True
+        and profile_release.get("manual_review_rate") == 1.0
+    )
+    if not controlled_manual_review_frozen:
         blockers.append("production_policy_freeze_missing")
+    cost_envelope_frozen = (
+        profile_envelope.get("currency") == "CNY"
+        and isinstance(
+            profile_envelope.get("calibration_supplier_cost_cny_max"),
+            (int, float),
+        )
+        and isinstance(
+            profile_envelope.get("holdout_supplier_cost_cny_max"),
+            (int, float),
+        )
+        and profile_envelope.get("constitutes_external_call_authorization") is False
+    )
+    if not cost_envelope_frozen:
+        blockers.append("paid_cost_envelope_unfrozen")
+    if public_thresholds.get("status") != "UNPROVEN_NOT_WAIVED":
+        blockers.append("production_threshold_profile_missing")
+    else:
+        blockers.append("public_production_thresholds_unproven")
     blockers.extend(
-        [
-            "production_threshold_profile_missing",
-            "holdout_freeze_missing",
-            "fresh_external_authorization_required",
-            "paid_cost_envelope_unfrozen",
-        ]
+        ["holdout_freeze_missing", "fresh_external_authorization_required"]
     )
 
     return {
@@ -218,7 +245,8 @@ def build_readiness_report(
         },
         "current_calibration": {
             "summary_schema_version": calibration_summary.get("schema_version"),
-            "scorer_schema_version": SUMMARY_SCHEMA,
+            "historical_scorer_schema_version": SUMMARY_SCHEMA,
+            "available_scorer_schema_version": SUMMARY_SCHEMA_V2,
             "required_summary_schema_version": READY_CALIBRATION_SUMMARY_SCHEMA,
             "verdict": calibration_summary.get("calibration_verdict"),
             "output_count": calibration_summary.get("frozen_inputs", {}).get(
@@ -242,6 +270,25 @@ def build_readiness_report(
                 "recommendation_counts"
             ),
         },
+        "controlled_admission_profile": {
+            "schema_version": admission_profile.get("schema_version"),
+            "profile_name": admission_profile.get("profile_name"),
+            "release_tier": profile_release.get("tier"),
+            "automatic_user_delivery_enabled": profile_release.get(
+                "automatic_user_delivery_enabled"
+            ),
+            "manual_review_rate": profile_release.get("manual_review_rate"),
+            "statistical_claim_scope": profile_release.get(
+                "statistical_claim_scope"
+            ),
+            "public_production_thresholds_status": public_thresholds.get("status"),
+            "calibration_supplier_cost_cny_max": profile_envelope.get(
+                "calibration_supplier_cost_cny_max"
+            ),
+            "holdout_supplier_cost_cny_max": profile_envelope.get(
+                "holdout_supplier_cost_cny_max"
+            ),
+        },
         "holdout_gate_contract": {
             "required_summary_schema_version": READY_CALIBRATION_SUMMARY_SCHEMA,
             "required_summary_verdict": READY_FOR_HOLDOUT,
@@ -251,7 +298,7 @@ def build_readiness_report(
         "authorization": {
             "d6b_authorization_reusable": False,
             "fresh_external_data_authorization_present": False,
-            "paid_cost_envelope_frozen": False,
+            "paid_cost_envelope_frozen": cost_envelope_frozen,
         },
         "sample_observations": {
             "calibration_output_count": split_outputs.get("calibration", 0),
@@ -266,11 +313,10 @@ def build_readiness_report(
         },
         "blockers": sorted(set(blockers)),
         "next_decisions": [
-            "freeze_release_tier_automatic_or_manual_review",
-            "expand_to_design_minimum_or_approve_lower_scope_boundary",
-            "freeze_latency_cost_no_result_and_quality_thresholds",
-            "implement_versioned_runtime_policy_summary_v2_and_freeze_tooling",
+            "freeze_c2_calibration_batch_scope_and_expected_hashes",
             "obtain_fresh_external_authorization_only_after_all_prepaid_gates_pass",
+            "run_exactly_one_new_calibration_then_score_with_summary_v2",
+            "expand_sample_before_any_public_automatic_delivery_claim",
         ],
     }
 
@@ -280,9 +326,11 @@ def write_readiness_report(
     manifest_path: Path,
     calibration_summary_path: Path,
     conservative_replay_path: Path,
+    admission_profile_path: Path,
     expected_manifest_sha256: str,
     expected_calibration_summary_sha256: str,
     expected_conservative_replay_sha256: str,
+    expected_admission_profile_sha256: str,
     output_path: Path,
 ) -> dict[str, Any]:
     if output_path.exists():
@@ -304,6 +352,11 @@ def write_readiness_report(
             expected_conservative_replay_sha256,
             "conservative replay",
         ),
+        "admission_profile_sha256": _verify_hash(
+            admission_profile_path,
+            expected_admission_profile_sha256,
+            "admission profile",
+        ),
     }
     report = build_readiness_report(
         manifest=_read_json(manifest_path, "manifest"),
@@ -315,6 +368,7 @@ def write_readiness_report(
             conservative_replay_path,
             "conservative replay",
         ),
+        admission_profile=_read_json(admission_profile_path, "admission profile"),
         input_hashes=input_hashes,
     )
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -330,9 +384,11 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
     parser.add_argument("--calibration-summary", type=Path, required=True)
     parser.add_argument("--conservative-replay", type=Path, required=True)
+    parser.add_argument("--admission-profile", type=Path, required=True)
     parser.add_argument("--expected-manifest-sha256", required=True)
     parser.add_argument("--expected-calibration-summary-sha256", required=True)
     parser.add_argument("--expected-conservative-replay-sha256", required=True)
+    parser.add_argument("--expected-admission-profile-sha256", required=True)
     parser.add_argument("--out", type=Path, required=True)
     return parser.parse_args()
 
@@ -343,6 +399,7 @@ def main() -> int:
         manifest_path=args.manifest,
         calibration_summary_path=args.calibration_summary,
         conservative_replay_path=args.conservative_replay,
+        admission_profile_path=args.admission_profile,
         expected_manifest_sha256=args.expected_manifest_sha256,
         expected_calibration_summary_sha256=(
             args.expected_calibration_summary_sha256
@@ -350,6 +407,7 @@ def main() -> int:
         expected_conservative_replay_sha256=(
             args.expected_conservative_replay_sha256
         ),
+        expected_admission_profile_sha256=args.expected_admission_profile_sha256,
         output_path=args.out,
     )
     print(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True))

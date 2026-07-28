@@ -1,4 +1,8 @@
-"""对已定稿的阶段 C calibration 双盲结果执行正式揭盲评分。"""
+"""对已定稿的阶段 C calibration 双盲结果执行正式揭盲评分。
+
+不传 admission profile 时只生成历史 summary-v1/EXTEND；显式冻结 profile 及其 hash
+后才允许生成 summary-v2 准入裁决。
+"""
 
 from __future__ import annotations
 
@@ -323,8 +327,14 @@ def main() -> None:
     parser.add_argument("--expected-reveal-map-sha256", required=True)
     parser.add_argument("--expected-bindings-sha256", required=True)
     parser.add_argument("--expected-manifest-sha256", required=True)
+    parser.add_argument("--admission-profile")
+    parser.add_argument("--expected-admission-profile-sha256")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
+    if bool(args.admission_profile) != bool(args.expected_admission_profile_sha256):
+        parser.error(
+            "--admission-profile 与 --expected-admission-profile-sha256 必须同时传入"
+        )
 
     paths = {
         "annotations_sha256": Path(args.annotations),
@@ -366,6 +376,17 @@ def main() -> None:
             provenance=provenance,
             frozen_hashes=frozen_hashes,
         )
+        if args.admission_profile:
+            profile_path = Path(args.admission_profile)
+            profile_sha256 = _verify_hash(
+                profile_path,
+                args.expected_admission_profile_sha256,
+            )
+            summary = stage_c_recovery_scoring.apply_controlled_admission_profile(
+                summary,
+                admission_profile=_load_json(profile_path),
+                admission_profile_sha256=profile_sha256,
+            )
         target = Path(args.out)
         if target.exists():
             raise stage_c_recovery_scoring.StageCRecoveryScoringError(

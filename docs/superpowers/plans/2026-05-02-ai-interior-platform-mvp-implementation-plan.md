@@ -1996,7 +1996,7 @@ C1 任务级实施计划: [AI-RENDER-500 C1 恢复契约、配置与决策矩阵
 
 ### 任务 AI-RENDER-600: 阶段 D AI 唯一在线链切换
 
-状态: 工程完成、内部演练完成、公开生产阻塞（2026-07-28；D1-D7-A、C9-R1 与 D6-C C0 已完成，下一项为 C1 准入口径决策。阶段 C 仍为 `EXTEND`）
+状态: 工程完成、内部演练完成、公开生产阻塞（2026-07-28；D1-D7-A、C9-R1 与 D6-C C0-C1 已完成，下一项 C2 calibration 批次冻结与授权。阶段 C 仍为 `EXTEND`）
 
 任务级实施计划: [AI-RENDER-600 阶段 D AI 唯一在线链切换实施计划](2026-07-27-task-ai-render-600-ai-only-online-cutover-implementation-plan.md)
 
@@ -2005,6 +2005,8 @@ D6-A 任务级实施计划: [AI-RENDER-600 D6-A 自动化工程验收实施计�
 D6-B 任务级实施计划: [AI-RENDER-600 D6-B 专用内部租户受控演练实施计划](2026-07-28-task-ai-render-600-d6-b-internal-controlled-drill-implementation-plan.md)
 
 D6-C 任务级实施计划: [AI-RENDER-600 D6-C 公开生产质量准入实施计划](2026-07-28-task-ai-render-600-d6-c-production-quality-admission-implementation-plan.md)
+
+D6-C1 任务级实施计划: [AI-RENDER-600 D6-C1 受控准入口径冻结实施计划](2026-07-28-task-ai-render-600-d6-c1-controlled-admission-freeze-implementation-plan.md)
 
 D7-A 任务级实施计划: [AI-RENDER-600 D7-A 工程链路与内部演练归档实施计划](2026-07-28-task-ai-render-600-d7-a-engineering-internal-archive-implementation-plan.md)
 
@@ -2027,4 +2029,6 @@ D7-A 任务级实施计划: [AI-RENDER-600 D7-A 工程链路与内部演练归�
 - [x] D7-A：归档工程链路与内部演练证据，状态为“内部演练完成、公开生产阻塞”。
 - [x] D6-C C0：完成零付费 readiness，结论 `BLOCKED_BEFORE_PAID_RUN`；未调用供应商或
   生成新图片。
+- [x] D6-C C1：冻结专用范围 100% 人工复核、54 输出受控证据边界、成本/时延阈值、
+  summary-v2 和双人 freeze 工具；公开生产 98%/99% 门槛不豁免。
 - [ ] D6-C/D7-B：链路稳定后只运行一次新 calibration/holdout，正式 `GO` 后扩大灰度并收口生产状态。

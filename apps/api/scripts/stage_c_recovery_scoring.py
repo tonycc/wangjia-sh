@@ -12,6 +12,9 @@ ANNOTATION_SCHEMA = "stage-c-recovery-human-annotation-v1"
 REVEAL_SCHEMA = "stage-c-recovery-reveal-map-v1"
 BINDINGS_SCHEMA = "stage-c-recovery-run-bindings-v1"
 SUMMARY_SCHEMA = "stage-c-recovery-calibration-summary-v1"
+SUMMARY_SCHEMA_V2 = "stage-c-recovery-calibration-summary-v2"
+ADMISSION_PROFILE_SCHEMA = "d6c-controlled-admission-profile-v1"
+READY_FOR_HOLDOUT = "READY_FOR_HOLDOUT"
 ALLOWED_ACTIONS = {
     "PRIMARY",
     "LOCAL_BBOX_REPAIR",
@@ -164,6 +167,339 @@ def score_calibration(
             "holdout_run": False,
         },
         "blockers": sorted(set(blockers)),
+    }
+
+
+def apply_controlled_admission_profile(
+    summary: dict[str, Any],
+    *,
+    admission_profile: dict[str, Any],
+    admission_profile_sha256: str,
+) -> dict[str, Any]:
+    """将 v1 评分证据按冻结的受控人工复核 profile 裁决为 summary-v2。"""
+
+    _validate_admission_profile(admission_profile)
+    _validate_sha256(admission_profile_sha256, "admission_profile_sha256")
+    if summary.get("schema_version") != SUMMARY_SCHEMA:
+        raise StageCRecoveryScoringError("受控准入只接受 calibration summary-v1")
+    if summary.get("split") != "calibration":
+        raise StageCRecoveryScoringError("受控准入只接受 calibration split")
+    if summary.get("eval_set") != admission_profile["sample_boundary"]["eval_set"]:
+        raise StageCRecoveryScoringError("summary 与 admission profile eval_set 不一致")
+
+    frozen_inputs = summary.get("frozen_inputs")
+    human = summary.get("human_evaluation")
+    selection = summary.get("selection")
+    operations = summary.get("operations")
+    coverage = summary.get("coverage")
+    if not all(
+        isinstance(value, dict)
+        for value in (frozen_inputs, human, selection, operations, coverage)
+    ):
+        raise StageCRecoveryScoringError("summary-v1 评分区块不完整")
+
+    thresholds = admission_profile["thresholds"]
+    output_count = _required_non_negative_int(
+        frozen_inputs.get("output_count"),
+        "frozen_inputs.output_count",
+        positive=True,
+    )
+    if (
+        output_count
+        != admission_profile["sample_boundary"]["calibration_output_count"]
+    ):
+        raise StageCRecoveryScoringError("summary 输出数与 admission profile 不一致")
+
+    threshold_evaluation: dict[str, dict[str, Any]] = {}
+
+    def evaluate(
+        name: str,
+        *,
+        observed: int | float | None,
+        operator: str,
+        threshold: int | float,
+    ) -> bool:
+        passed = (
+            observed is not None
+            and (
+                observed >= threshold
+                if operator == ">="
+                else observed <= threshold
+            )
+        )
+        threshold_evaluation[name] = {
+            "observed": observed,
+            "operator": operator,
+            "threshold": threshold,
+            "passed": passed,
+        }
+        return passed
+
+    blockers: list[str] = []
+    safety_blockers: list[str] = []
+
+    unknown_labels = _required_non_negative_int(
+        human.get("unknown_label_count"),
+        "human_evaluation.unknown_label_count",
+    )
+    if not evaluate(
+        "unknown_human_label_count",
+        observed=unknown_labels,
+        operator="<=",
+        threshold=thresholds["unknown_human_label_count_max"],
+    ):
+        blockers.append("human_unknown_labels_present")
+    unknown_selections = _required_non_negative_int(
+        human.get("unknown_selection_count"),
+        "human_evaluation.unknown_selection_count",
+    )
+    if not evaluate(
+        "unknown_human_selection_count",
+        observed=unknown_selections,
+        operator="<=",
+        threshold=thresholds["unknown_human_selection_count_max"],
+    ):
+        blockers.append("human_unknown_selections_present")
+
+    human_no_result_rate = _required_rate_point_estimate(
+        selection.get("human_no_result_rate"),
+        "selection.human_no_result_rate",
+    )
+    if not evaluate(
+        "human_no_result_rate",
+        observed=human_no_result_rate,
+        operator="<=",
+        threshold=thresholds["human_no_result_rate_max"],
+    ):
+        blockers.append("human_no_result_rate_exceeded")
+    if not evaluate(
+        "human_deliverable_rate",
+        observed=1.0 - human_no_result_rate,
+        operator=">=",
+        threshold=thresholds["human_deliverable_rate_min"],
+    ):
+        blockers.append("human_deliverable_rate_below_threshold")
+
+    required_groups = coverage.get("required_problem_groups")
+    covered_groups = coverage.get("directly_covered_required_groups")
+    missing_groups = coverage.get("missing_required_problem_groups")
+    if not all(
+        isinstance(value, list)
+        for value in (required_groups, covered_groups, missing_groups)
+    ):
+        raise StageCRecoveryScoringError("coverage problem groups 无效")
+    if not required_groups:
+        raise StageCRecoveryScoringError("coverage.required_problem_groups 不能为空")
+    coverage_rate = len(set(covered_groups)) / len(set(required_groups))
+    if missing_groups or not evaluate(
+        "required_problem_group_coverage_rate",
+        observed=coverage_rate,
+        operator=">=",
+        threshold=thresholds["required_problem_group_coverage_rate_min"],
+    ):
+        blockers.append("required_problem_group_coverage_incomplete")
+
+    local_count = _required_non_negative_int(
+        coverage.get("local_repair_candidate_count"),
+        "coverage.local_repair_candidate_count",
+    )
+    if not evaluate(
+        "local_repair_candidate_count",
+        observed=local_count,
+        operator=">=",
+        threshold=thresholds["local_repair_candidate_count_min"],
+    ):
+        blockers.append("local_repair_evidence_missing")
+    action_metrics = human.get("by_action")
+    if not isinstance(action_metrics, dict):
+        raise StageCRecoveryScoringError("human_evaluation.by_action 无效")
+    local_metrics = action_metrics.get("LOCAL_BBOX_REPAIR")
+    local_deliverable_rate = None
+    local_target_rate = None
+    local_drift_rate = None
+    if isinstance(local_metrics, dict):
+        local_deliverable_rate = _rate_point_estimate(
+            local_metrics.get("deliverable_rate"),
+            "LOCAL_BBOX_REPAIR.deliverable_rate",
+        )
+        local_target_rate = _rate_point_estimate(
+            local_metrics.get("target_issue_improved_rate"),
+            "LOCAL_BBOX_REPAIR.target_issue_improved_rate",
+        )
+        local_drift_rate = _rate_point_estimate(
+            local_metrics.get("protected_region_drift_rate"),
+            "LOCAL_BBOX_REPAIR.protected_region_drift_rate",
+        )
+    if not evaluate(
+        "local_repair_deliverable_rate",
+        observed=local_deliverable_rate,
+        operator=">=",
+        threshold=thresholds["local_repair_deliverable_rate_min"],
+    ):
+        blockers.append("local_repair_deliverable_rate_below_threshold")
+    target_improvement_passed = evaluate(
+        "local_repair_target_improvement_rate",
+        observed=local_target_rate,
+        operator=">=",
+        threshold=thresholds["local_repair_target_improvement_rate_min"],
+    )
+    if not target_improvement_passed:
+        blockers.append("local_repair_target_improvement_below_threshold")
+    protected_drift_passed = evaluate(
+        "local_repair_protected_region_drift_rate",
+        observed=local_drift_rate,
+        operator="<=",
+        threshold=thresholds["local_repair_protected_region_drift_rate_max"],
+    )
+    if local_drift_rate is None:
+        blockers.append("local_repair_protection_evidence_missing")
+    elif not protected_drift_passed:
+        safety_blockers.append("local_repair_protected_region_drift_exceeded")
+
+    global_metrics = action_metrics.get("GLOBAL_REGENERATE")
+    global_count = (
+        _required_non_negative_int(
+            global_metrics.get("candidate_count"),
+            "GLOBAL_REGENERATE.candidate_count",
+        )
+        if isinstance(global_metrics, dict)
+        else 0
+    )
+    if (
+        not admission_profile["recovery_actions"]["global_regeneration_enabled"]
+        and global_count
+    ):
+        blockers.append("disabled_global_regeneration_observed")
+
+    latency = operations.get("output_latency_ms")
+    cost = operations.get("cost")
+    duplicates = operations.get("duplicate_paid_calls")
+    provenance = operations.get("selected_provenance")
+    if not all(
+        isinstance(value, dict)
+        for value in (latency, cost, duplicates, provenance)
+    ):
+        raise StageCRecoveryScoringError("operations 评分区块不完整")
+    if not evaluate(
+        "output_latency_p95_ms",
+        observed=_required_number(latency.get("p95"), "output_latency_ms.p95"),
+        operator="<=",
+        threshold=thresholds["output_latency_p95_ms_max"],
+    ):
+        blockers.append("output_latency_p95_exceeded")
+    mean_cost = cost.get("mean_per_fully_costed_output")
+    if mean_cost is not None:
+        mean_cost = _required_number(
+            mean_cost,
+            "cost.mean_per_fully_costed_output",
+        )
+    if cost.get("currency") != admission_profile["cost_envelope"]["currency"]:
+        blockers.append("cost_currency_mismatch")
+    if not evaluate(
+        "mean_cost_per_fully_costed_output_cny",
+        observed=mean_cost,
+        operator="<=",
+        threshold=thresholds["mean_cost_per_fully_costed_output_cny_max"],
+    ):
+        blockers.append("mean_cost_per_output_exceeded_or_missing")
+    known_total = _required_number(cost.get("known_total"), "cost.known_total")
+    if not evaluate(
+        "calibration_supplier_cost_cny",
+        observed=known_total,
+        operator="<=",
+        threshold=admission_profile["cost_envelope"][
+            "calibration_supplier_cost_cny_max"
+        ],
+    ):
+        blockers.append("calibration_cost_envelope_exceeded")
+    unknown_costs = _required_non_negative_int(
+        cost.get("unknown_cost_attempts"),
+        "cost.unknown_cost_attempts",
+    )
+    if not evaluate(
+        "unknown_cost_attempt_count",
+        observed=unknown_costs,
+        operator="<=",
+        threshold=thresholds["unknown_cost_attempt_count_max"],
+    ):
+        blockers.append("cost_evidence_incomplete")
+    fully_costed = _required_non_negative_int(
+        cost.get("fully_costed_outputs"),
+        "cost.fully_costed_outputs",
+    )
+    if not evaluate(
+        "fully_costed_output_count",
+        observed=fully_costed,
+        operator=">=",
+        threshold=output_count,
+    ):
+        blockers.append("fully_costed_output_coverage_incomplete")
+
+    unexpected_duplicates = _required_non_negative_int(
+        duplicates.get("unexpected_count"),
+        "duplicate_paid_calls.unexpected_count",
+    )
+    if not evaluate(
+        "unexpected_duplicate_paid_call_count",
+        observed=unexpected_duplicates,
+        operator="<=",
+        threshold=thresholds["unexpected_duplicate_paid_call_count_max"],
+    ):
+        safety_blockers.append("duplicate_paid_calls_detected")
+    paid_after_success = _required_non_negative_int(
+        duplicates.get("paid_after_success_count"),
+        "duplicate_paid_calls.paid_after_success_count",
+    )
+    if not evaluate(
+        "paid_after_success_count",
+        observed=paid_after_success,
+        operator="<=",
+        threshold=thresholds["paid_after_success_count_max"],
+    ):
+        safety_blockers.append("paid_after_success_detected")
+
+    provenance_rate = _rate_point_estimate(
+        provenance.get("complete"),
+        "selected_provenance.complete",
+    )
+    if not evaluate(
+        "selected_provenance_complete_rate",
+        observed=provenance_rate,
+        operator=">=",
+        threshold=thresholds["selected_provenance_complete_rate_min"],
+    ):
+        safety_blockers.append("selected_provenance_incomplete")
+
+    all_blockers = sorted(set([*blockers, *safety_blockers]))
+    verdict = (
+        "NO_GO"
+        if safety_blockers
+        else ("EXTEND" if blockers else READY_FOR_HOLDOUT)
+    )
+    return {
+        **summary,
+        "schema_version": SUMMARY_SCHEMA_V2,
+        "calibration_verdict": verdict,
+        "frozen_inputs": {
+            **frozen_inputs,
+            "admission_profile_sha256": admission_profile_sha256,
+        },
+        "admission_profile": {
+            "profile_name": admission_profile["profile_name"],
+            "release_tier": admission_profile["release"]["tier"],
+            "automatic_user_delivery_enabled": admission_profile["release"][
+                "automatic_user_delivery_enabled"
+            ],
+            "manual_review_rate": admission_profile["release"]["manual_review_rate"],
+            "statistical_claim_scope": admission_profile["release"][
+                "statistical_claim_scope"
+            ],
+            "public_production_thresholds_status": admission_profile[
+                "public_production_thresholds"
+            ]["status"],
+        },
+        "threshold_evaluation": dict(sorted(threshold_evaluation.items())),
+        "blockers": all_blockers,
     }
 
 
@@ -736,6 +1072,185 @@ def _count_rate(
     result = proportion_estimate(numerator, denominator, side=side).to_dict()
     result["unknown_count"] = unknown
     return result
+
+
+def _rate_point_estimate(value: object, label: str) -> float | None:
+    if not isinstance(value, dict):
+        raise StageCRecoveryScoringError(f"{label} 无效")
+    numerator = _required_non_negative_int(value.get("numerator"), f"{label}.numerator")
+    denominator = _required_non_negative_int(value.get("denominator"), f"{label}.denominator")
+    if numerator > denominator:
+        raise StageCRecoveryScoringError(f"{label} numerator 超过 denominator")
+    if denominator == 0:
+        return None
+    return numerator / denominator
+
+
+def _required_rate_point_estimate(value: object, label: str) -> float:
+    estimate = _rate_point_estimate(value, label)
+    if estimate is None:
+        raise StageCRecoveryScoringError(f"{label} denominator 不能为空")
+    return estimate
+
+
+def _required_non_negative_int(
+    value: object,
+    label: str,
+    *,
+    positive: bool = False,
+) -> int:
+    if (
+        not isinstance(value, int)
+        or isinstance(value, bool)
+        or value < (1 if positive else 0)
+    ):
+        raise StageCRecoveryScoringError(f"{label} 必须是有效整数")
+    return value
+
+
+def _required_number(value: object, label: str) -> float:
+    if (
+        not isinstance(value, (int, float))
+        or isinstance(value, bool)
+        or not math.isfinite(value)
+        or value < 0
+    ):
+        raise StageCRecoveryScoringError(f"{label} 必须是非负有限数")
+    return float(value)
+
+
+def _validate_sha256(value: object, label: str) -> str:
+    if (
+        not isinstance(value, str)
+        or len(value) != 64
+        or any(character not in "0123456789abcdef" for character in value)
+    ):
+        raise StageCRecoveryScoringError(f"{label} SHA-256 无效")
+    return value
+
+
+def _validate_admission_profile(profile: dict[str, Any]) -> None:
+    required_top_level = {
+        "schema_version",
+        "profile_name",
+        "release",
+        "sample_boundary",
+        "thresholds",
+        "cost_envelope",
+        "recovery_actions",
+        "public_production_thresholds",
+        "holdout_freeze",
+    }
+    if (
+        not isinstance(profile, dict)
+        or profile.get("schema_version") != ADMISSION_PROFILE_SCHEMA
+        or profile.get("profile_name") != "d6c-controlled-manual-review-v1"
+        or set(profile) != required_top_level
+    ):
+        raise StageCRecoveryScoringError("admission profile 顶层身份无效")
+    release = profile.get("release")
+    sample = profile.get("sample_boundary")
+    thresholds = profile.get("thresholds")
+    envelope = profile.get("cost_envelope")
+    recovery = profile.get("recovery_actions")
+    public = profile.get("public_production_thresholds")
+    holdout = profile.get("holdout_freeze")
+    if not all(
+        isinstance(value, dict)
+        for value in (
+            release,
+            sample,
+            thresholds,
+            envelope,
+            recovery,
+            public,
+            holdout,
+        )
+    ):
+        raise StageCRecoveryScoringError("admission profile 区块不完整")
+    if (
+        release.get("tier") != "controlled_manual_review"
+        or release.get("tenant_scope") != "dedicated_internal_only"
+        or release.get("automatic_user_delivery_enabled") is not False
+        or release.get("manual_review_required") is not True
+        or release.get("manual_review_rate") != 1.0
+        or release.get("statistical_claim_scope")
+        != "controlled_operational_evidence_only"
+    ):
+        raise StageCRecoveryScoringError("admission profile release 边界无效")
+    if (
+        sample.get("eval_set") != "stage-c-recovery-execute-v1"
+        or sample.get("case_count") != 18
+        or sample.get("output_count") != 54
+        or sample.get("calibration_output_count") != 39
+        or sample.get("holdout_output_count") != 15
+        or sample.get("public_production_minimum_case_count") != 100
+        or sample.get("public_production_minimum_output_count") != 300
+        or sample.get("proves_public_98_99_thresholds") is not False
+    ):
+        raise StageCRecoveryScoringError("admission profile sample boundary 无效")
+    required_thresholds = {
+        "human_deliverable_rate_min",
+        "human_no_result_rate_max",
+        "output_latency_p95_ms_max",
+        "mean_cost_per_fully_costed_output_cny_max",
+        "unknown_human_label_count_max",
+        "unknown_human_selection_count_max",
+        "unknown_cost_attempt_count_max",
+        "unexpected_duplicate_paid_call_count_max",
+        "paid_after_success_count_max",
+        "selected_provenance_complete_rate_min",
+        "required_problem_group_coverage_rate_min",
+        "local_repair_candidate_count_min",
+        "local_repair_deliverable_rate_min",
+        "local_repair_target_improvement_rate_min",
+        "local_repair_protected_region_drift_rate_max",
+    }
+    if set(thresholds) != required_thresholds:
+        raise StageCRecoveryScoringError("admission profile thresholds 字段无效")
+    for name, value in thresholds.items():
+        _required_number(value, f"admission profile thresholds.{name}")
+    if (
+        envelope.get("currency") != "CNY"
+        or envelope.get("constitutes_external_call_authorization") is not False
+    ):
+        raise StageCRecoveryScoringError("admission profile cost envelope 无效")
+    _required_number(
+        envelope.get("calibration_supplier_cost_cny_max"),
+        "calibration_supplier_cost_cny_max",
+    )
+    _required_number(
+        envelope.get("holdout_supplier_cost_cny_max"),
+        "holdout_supplier_cost_cny_max",
+    )
+    if (
+        recovery.get("local_bbox_repair_enabled") is not True
+        or recovery.get("global_regeneration_enabled") is not False
+        or recovery.get("backup_model_enabled") is not False
+        or recovery.get("max_total_generation_calls_per_output") != 2
+    ):
+        raise StageCRecoveryScoringError("admission profile recovery actions 无效")
+    expected_public_thresholds = {
+        "status": "UNPROVEN_NOT_WAIVED",
+        "final_technical_success_rate_min": 0.98,
+        "severe_structure_error_rate_max": 0.01,
+        "space_type_accuracy_rate_min": 0.98,
+        "visible_opening_pass_rate_min": 0.95,
+        "core_furniture_pass_rate_min": 0.95,
+        "local_repair_protection_rate_min": 0.99,
+        "quality_false_negative_rate_max": 0.02,
+        "quality_false_positive_rate_max": 0.05,
+        "confidence": 0.95,
+        "confidence_side": "one_sided",
+    }
+    if public != expected_public_thresholds:
+        raise StageCRecoveryScoringError("公开生产门槛不得被受控 profile 降级")
+    if (
+        holdout.get("required_summary_schema_version") != SUMMARY_SCHEMA_V2
+        or holdout.get("required_calibration_verdict") != READY_FOR_HOLDOUT
+        or holdout.get("distinct_approver_count") != 2
+    ):
+        raise StageCRecoveryScoringError("admission profile holdout freeze 无效")
 
 
 def _percentile(values: list[float], percentile: float) -> float:
