@@ -184,7 +184,7 @@ def test_furniture_orientation_and_revision_change_hash() -> None:
 
 def test_camera_change_changes_hash() -> None:
     a = _build()
-    b = _build(camera_xy=((1200.0, 1200.0), (3800.0, 2800.0)))
+    b = _build(camera_xy=((1000.0, 3000.0), (3500.0, 2500.0)))
     assert a.metadata.content_hash != b.metadata.content_hash
 
 
