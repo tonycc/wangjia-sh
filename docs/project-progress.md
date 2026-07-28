@@ -36,10 +36,11 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
   22 个 Q3 false negative、15 个 false positive、12 个 false failure；24 个全局重生成
   没有人工正收益。C9-R1 将 8 条干净主图保留为自动接受、31 条收敛为人工复核、0 条
   全局重生成，内部演练门为 `PASS`；正式 holdout 仍被 fail-closed 阻塞。
-- **阶段 D**：D1-D6-A 与 C9-R1 已完成，API、管理端、小程序和部署链已统一为新 AI 链；
+- **阶段 D**：D1-D6-B 与 C9-R1 已完成，API、管理端、小程序和部署链已统一为新 AI 链；
   generation/repair/regeneration/备用模型、成本/deadline、失败注入、配额、通知、幂等、
   租约和 fencing 已通过自动化验收。D6-B 已冻结三输出、专用租户、15 元批次停止线和
-  自动回退；3 个真实输出已终态并回退到 `off`，等待逐图人工确认。
+  自动回退；3 个真实输出均由 `lead-01` 判定 `PASS`，结论为
+  `INTERNAL_DRILL_PASS`，最终模式为 `off`。
 - **上线策略**：阶段 C `EXTEND` 不再阻塞 D6-B 专用内部租户小批量 `execute`，但每个输出
   必须人工确认且不得向真实用户自动交付；公开生产
   自动交付仍需一次新 calibration、holdout 和阶段 C 正式 `GO`。
@@ -63,8 +64,7 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
 
 ## 已知待办
 
-1. **D6-B 受控演练**：以专用内部租户小批量真实 `execute`，逐输出人工确认并演练
-   `execute -> plan_only -> off`；真实执行与回退已完成，等待逐图人工确认。
+1. **D7-A 交付归档**：归档工程链路和内部演练证据，明确“内部演练完成、公开生产阻塞”。
 2. **正式质量准入**：链路稳定后只运行一次新 calibration 和一次性 holdout；达标后才扩大
    灰度并允许真实用户自动交付。
 3. **接入真实酷家乐 adapter**，替换当前临时样本数据源（公开生产真实户型的核心阻塞）。
@@ -95,13 +95,14 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
 - D6-B 真实演练 `d6b-20260728-r1` 完成：3 个任务均终态，1 个
   `SUCCEEDED/selected/Q3 PASS`、2 个 `FAILED/candidate/Q3 FAIL`；每例各一次 generation
   与 quality VLM，未触发 repair/A2/备用模型，最终回退到 `off`。三张本地评审图已导出，
-  等待 `lead-01` 确认。
+  `lead-01` 均判定 `PASS`，报告结论为 `INTERNAL_DRILL_PASS`。后两例作为 Q3 false
+  negative 留存，原始报告 SHA-256 为
+  `9a95183b5c94cc432434cfe26419ca46b364a590980ae4f707d9013282443907`。
 
 完整发布前验证的标准命令集另见 [本地开发 runbook](runbooks/local-development.md)、[管理端本地验收清单](runbooks/admin-web-local-acceptance-checklist.md) 与 [小程序发布检查清单](runbooks/wechat-miniapp-release-checklist.md)，至少包括 `ruff check`、`validate:ui`、`lint:admin`、`build`、`typecheck:wechat`、`lint:wechat`、`scripts/start-local.sh --check`、`git diff --check`。
 
 ## 下一步
 
-1. 完成 D6-B 三张输出的 `lead-01` 人工确认，归档内部演练通过/停止结论。
-2. 归档 D7-A，状态写为“内部演练完成、公开生产阻塞”。
-3. 链路稳定后只执行一次新 calibration/holdout；阶段 C 正式 `GO` 后扩大灰度。
-4. 并行准备真实酷家乐 adapter 与生产环境依赖，公开生产前完成真机验收。
+1. 归档 D7-A，状态写为“内部演练完成、公开生产阻塞”。
+2. 链路稳定后只执行一次新 calibration/holdout；阶段 C 正式 `GO` 后扩大灰度。
+3. 并行准备真实酷家乐 adapter 与生产环境依赖，公开生产前完成真机验收。

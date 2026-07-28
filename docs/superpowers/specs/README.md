@@ -40,8 +40,8 @@
 - [AI-RENDER-500 阶段 C 针对性重试、局部修复与候选裁决实施计划](../plans/2026-07-26-task-ai-render-500-targeted-retry-local-repair-implementation-plan.md) — 功能完成、公开生产阻塞；阶段 C 为 `EXTEND`，C9-R1 内部演练门已 `PASS`
 - [AI-RENDER-500 C9-R1 Q3 离线保守回放实施计划](../plans/2026-07-27-task-ai-render-500-c9-r1-offline-q3-conservative-replay-implementation-plan.md) — 已完成；39 输出/63 panel 零新增付费回放，内部演练门 `PASS`
 - [AI-RENDER-600 D6-A 自动化工程验收实施计划](../plans/2026-07-28-task-ai-render-600-d6-a-automated-engineering-acceptance-implementation-plan.md) — 已完成；后端全量 2009 passed，两端与静态门禁通过
-- [AI-RENDER-600 D6-B 专用内部租户受控演练实施计划](../plans/2026-07-28-task-ai-render-600-d6-b-internal-controlled-drill-implementation-plan.md) — 进行中；3 个真实输出已终态并回退到 `off`，等待逐图人工确认
-- [AI-RENDER-600 阶段 D AI 唯一在线链切换实施计划](../plans/2026-07-27-task-ai-render-600-ai-only-online-cutover-implementation-plan.md) — 进行中；D1-D6-A 与 C9-R1 已完成，D6-B 真实执行与回退完成并等待人工确认；D6-C 正式生产仍需阶段 C `GO`
+- [AI-RENDER-600 D6-B 专用内部租户受控演练实施计划](../plans/2026-07-28-task-ai-render-600-d6-b-internal-controlled-drill-implementation-plan.md) — 已完成；3 个真实输出人工 PASS，结论 `INTERNAL_DRILL_PASS`，最终模式 `off`
+- [AI-RENDER-600 阶段 D AI 唯一在线链切换实施计划](../plans/2026-07-27-task-ai-render-600-ai-only-online-cutover-implementation-plan.md) — 进行中；D1-D6-B 与 C9-R1 已完成，下一项 D7-A；D6-C 正式生产仍需阶段 C `GO`
 - [AI-RENDER-600 尽快上线受控演练路线调整实施计划](../plans/2026-07-27-task-ai-render-600-fast-track-controlled-drill-plan-adjustment-implementation-plan.md) — 双门路线：先完成内部真实演练，链路稳定后集中执行一次正式 calibration/holdout
 - DEPLOY-001 轻量应用服务器规范化生产部署实施计划
 - AI-001 AI 模型配置中心、供应链 P0-01~P0-04、P1-01~P1-02、智能算量 v2 等阶段任务级计划已随对应阶段落地归档清理，不再作为开发依据。

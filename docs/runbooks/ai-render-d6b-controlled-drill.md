@@ -1,6 +1,6 @@
 # AI 渲染 D6-B 专用内部租户受控演练
 
-状态: 准备完成，等待真实外发授权
+状态: 已完成（2026-07-28；INTERNAL_DRILL_PASS）
 
 执行日期：2026-07-28
 
@@ -93,6 +93,19 @@ uv run python scripts/run_d6b_controlled_drill.py review \
 
 人工结论只允许 `PASS`、`FAIL` 或 `STOP`。三个真实输出全部为 `PASS` 且回退成功时，报告
 才会形成 `INTERNAL_DRILL_PASS`；该结论仍不是阶段 C `GO`。
+
+### 4.1 本次演练记录
+
+- run label：`d6b-20260728-r1`
+- 三个输出人工结论：`lead-01` 全部 `PASS`
+- 系统结果：客厅 `selected/Q3 PASS`；卧室、厨房 `candidate/Q3 FAIL`
+- 最终结论：`INTERNAL_DRILL_PASS`
+- 回退：`execute -> plan_only -> off`
+- 原始报告 SHA-256：
+  `9a95183b5c94cc432434cfe26419ca46b364a590980ae4f707d9013282443907`
+
+卧室和厨房属于人工可交付但 Q3 拒绝的 false negative。本次结论只完成内部链路演练，
+不改变阶段 C `EXTEND`，不得据此启用真实用户自动交付。
 
 ## 5. 停止与恢复
 

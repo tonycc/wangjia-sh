@@ -1,6 +1,6 @@
 # AI-RENDER-600 D6-B：专用内部租户受控演练实施计划
 
-状态: 进行中（3 个真实输出已终态并完成回退，等待逐图人工确认）
+状态: 已完成（2026-07-28；3 个真实输出均由 lead-01 判定 PASS，结论 INTERNAL_DRILL_PASS）
 
 任务编号：AI-RENDER-600 D6-B
 
@@ -68,24 +68,27 @@ generation、repair、quality VLM、selected、失败码、成本、时延和 pr
 - [x] 运行定向、后端相关回归、Ruff、OpenAPI drift、旧链扫描和 `git diff --check`。
 - [x] 执行只读 preflight；通过后准备专用租户并确认所有其他租户非 `execute`。
 - [x] 显式执行最多 3 个真实输出；达到停止条件时不得继续后续 case。
-- [ ] 完成逐输出人工确认并形成“内部演练通过/停止”记录。
+- [x] 完成逐输出人工确认并形成“内部演练通过/停止”记录。
 - [x] 同步上位计划、MVP 主计划、清理清单、规格索引和项目进度。
 - [x] 提交 D6-B 演练准备独立变更。
-- [ ] 提交真实演练证据与本任务最终状态。
+- [x] 提交真实演练证据与本任务最终状态。
 
 真实执行进展（2026-07-28）：
 
 - 已获三个脱敏 fixture 外发授权，使用 `d6b-20260728-r1` 完成客厅、卧室、厨房各一个
   真实输出；三个任务均终态，未运行 holdout，未触发 repair、A2 或备用模型。
 - 客厅为 `SUCCEEDED/selected/Q3 PASS`；卧室、厨房为
-  `FAILED/candidate/Q3 FAIL/system_automatic_recovery_exhausted`，三个输出均已导出本地
-  评审图，等待 `lead-01` 逐图确认。
+  `FAILED/candidate/Q3 FAIL/system_automatic_recovery_exhausted`。三个输出均由
+  `lead-01` 判定 `PASS`，后两例明确记录为 Q3 false negative。
 - 每个输出各发生一次 generation 和一次 quality VLM；批次预算上界为 `330` 分，按三次
   单图固定价和 Qwen usage 事后估算约 `35` 分，低于用户授权的 `1500` 分。
 - 首次证据导出暴露 `StorageDownload.body` 接口适配问题；修复后增加终态任务复用保护、
   失败 candidate 导出和严格只读 `refresh-report`，没有为修复重复生成图片。
 - 两次真实执行路径均完成 `execute -> plan_only -> off`；最终专用租户为 `off`，
-  `stop_reasons=[]`，报告结论为 `AWAITING_MANUAL_REVIEW`。
+  `stop_reasons=[]`，报告结论为 `INTERNAL_DRILL_PASS`。gitignored 原始报告 SHA-256 为
+  `9a95183b5c94cc432434cfe26419ca46b364a590980ae4f707d9013282443907`。
+- 本结论只表示专用内部租户演练闭环完成，不改变阶段 C `EXTEND`，不等于公开生产
+  `GO`；卧室、厨房的 Q3 false negative 继续作为 D6-C 前质量风险。
 
 ## 6. 验证方式
 

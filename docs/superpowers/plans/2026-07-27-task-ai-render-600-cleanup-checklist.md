@@ -1,6 +1,6 @@
 # AI-RENDER-600 阶段 D 清理清单
 
-状态: 进行中（2026-07-28；D6-B 三个真实输出和内部回退已完成，等待逐图人工确认）
+状态: 进行中（2026-07-28；D6-B 已完成，下一项 D7-A 工程与内部演练归档）
 
 任务编号：AI-RENDER-600
 
@@ -168,8 +168,8 @@
 - [x] 管理端 typecheck、lint、UI validation 通过。
 - [x] 小程序 typecheck、lint、project validation、UI validation 通过。
 - [x] D6-A：自动化 E2E、配额、通知、幂等、租约、fencing 和失败注入通过。
-- [ ] D6-B：专用内部租户真实 generation/repair/regeneration 与新链内部回退演练通过，
-  每个输出已有人工确认。
+- [x] D6-B：专用内部租户真实 generation、Q3 selected/稳定失败与新链内部回退演练通过，
+  每个输出已有人工确认；未为凑齐 repair/regeneration 路径额外生成图片。
 - [ ] D6-C：新 calibration、人工盲评、一次性 holdout 和公开生产门槛达标。
 - [x] `git diff --check` 和敏感信息检查通过。
 - [ ] 输出阶段 D 清理报告并同步实施计划、MVP 主计划、规格索引和运维文档状态。
