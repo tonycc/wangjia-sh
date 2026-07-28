@@ -36,7 +36,8 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
   22 个 Q3 false negative、15 个 false positive、12 个 false failure；24 个全局重生成
   没有人工正收益。C9-R1 将 8 条干净主图保留为自动接受、31 条收敛为人工复核、0 条
   全局重生成，内部演练门为 `PASS`；正式 holdout 仍被 fail-closed 阻塞。
-- **阶段 D**：D1-D6-B 与 C9-R1 已完成，API、管理端、小程序和部署链已统一为新 AI 链；
+- **阶段 D**：D1-D7-A 与 C9-R1 已完成，状态为“工程完成、内部演练完成、公开生产阻塞”。
+  API、管理端、小程序和部署链已统一为新 AI 链；
   generation/repair/regeneration/备用模型、成本/deadline、失败注入、配额、通知、幂等、
   租约和 fencing 已通过自动化验收。D6-B 已冻结三输出、专用租户、15 元批次停止线和
   自动回退；3 个真实输出均由 `lead-01` 判定 `PASS`，结论为
@@ -64,12 +65,11 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
 
 ## 已知待办
 
-1. **D7-A 交付归档**：归档工程链路和内部演练证据，明确“内部演练完成、公开生产阻塞”。
-2. **正式质量准入**：链路稳定后只运行一次新 calibration 和一次性 holdout；达标后才扩大
+1. **D6-C 正式质量准入**：链路稳定后只运行一次新 calibration 和一次性 holdout；达标后才扩大
    灰度并允许真实用户自动交付。
-3. **接入真实酷家乐 adapter**，替换当前临时样本数据源（公开生产真实户型的核心阻塞）。
-4. **管理端 Dashboard `daily_trend`**：补近 N 天成功/失败计数和前端类型契约。
-5. **生产环境准备**：密钥、对象存储、Redis、Celery worker、管理端账号、小程序真机验收。
+2. **接入真实酷家乐 adapter**，替换当前临时样本数据源（公开生产真实户型的核心阻塞）。
+3. **管理端 Dashboard `daily_trend`**：补近 N 天成功/失败计数和前端类型契约。
+4. **生产环境准备**：密钥、对象存储、Redis、Celery worker、管理端账号、小程序真机验收。
 
 代码级遗留问题（渲染/布局链路梳理出的 6 项）见 [待处理问题清单](backlog.md)。
 
@@ -98,11 +98,14 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
   `lead-01` 均判定 `PASS`，报告结论为 `INTERNAL_DRILL_PASS`。后两例作为 Q3 false
   negative 留存，原始报告 SHA-256 为
   `9a95183b5c94cc432434cfe26419ca46b364a590980ae4f707d9013282443907`。
+- D7-A 已归档 D1-D6-B 的提交链、删除/改写范围、migration 和数据统计、验证矩阵、
+  允许残留、回退边界及未执行项。统一状态为“工程完成、内部演练完成、公开生产阻塞”。
+  归档入口见
+  [D7-A 工程链路与内部演练归档](runbooks/ai-render-d7a-engineering-internal-archive.md)。
 
 完整发布前验证的标准命令集另见 [本地开发 runbook](runbooks/local-development.md)、[管理端本地验收清单](runbooks/admin-web-local-acceptance-checklist.md) 与 [小程序发布检查清单](runbooks/wechat-miniapp-release-checklist.md)，至少包括 `ruff check`、`validate:ui`、`lint:admin`、`build`、`typecheck:wechat`、`lint:wechat`、`scripts/start-local.sh --check`、`git diff --check`。
 
 ## 下一步
 
-1. 归档 D7-A，状态写为“内部演练完成、公开生产阻塞”。
-2. 链路稳定后只执行一次新 calibration/holdout；阶段 C 正式 `GO` 后扩大灰度。
-3. 并行准备真实酷家乐 adapter 与生产环境依赖，公开生产前完成真机验收。
+1. 执行 D6-C：只运行一次新 calibration/holdout；阶段 C 正式 `GO` 后扩大灰度。
+2. 并行准备真实酷家乐 adapter 与生产环境依赖，公开生产前完成真机验收。
