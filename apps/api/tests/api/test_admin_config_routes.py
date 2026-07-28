@@ -183,6 +183,43 @@ def test_rendering_config_quality_model_name_patch(
         )
 
 
+def test_rendering_config_quality_gate_modes(
+    ctx: AdminConfigRouteContext,
+) -> None:
+    base = ctx.client.get("/api/v1/admin/config/rendering").json()
+    assert base["render_quality_q0_mode"] == "enforce"
+    assert base["render_quality_q1_mode"] == "enforce"
+    assert base["render_quality_q2_mode"] == "shadow"
+    assert base["render_quality_q3_mode"] == "shadow"
+
+    response = ctx.client.patch(
+        "/api/v1/admin/config/rendering",
+        json={
+            "render_quality_q2_mode": "off",
+            "render_quality_q3_mode": "enforce",
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["render_quality_q2_mode"] == "off"
+    assert response.json()["render_quality_q3_mode"] == "enforce"
+
+    with ctx.session_factory() as session:
+        config = get_effective_config(session, DEFAULT_TENANT_ID)
+    assert config.render_quality_q2_mode == "off"
+    assert config.render_quality_q3_mode == "enforce"
+
+
+def test_rendering_config_rejects_invalid_quality_gate_mode(
+    ctx: AdminConfigRouteContext,
+) -> None:
+    response = ctx.client.patch(
+        "/api/v1/admin/config/rendering",
+        json={"render_quality_q2_mode": "disabled"},
+    )
+
+    assert response.status_code == 422
+
+
 def test_rendering_config_recovery_defaults_and_plan_only_patch(
     ctx: AdminConfigRouteContext,
 ) -> None:
@@ -207,6 +244,27 @@ def test_rendering_config_recovery_defaults_and_plan_only_patch(
     assert config.render_recovery_max_total_cost_fen == 100
 
 
+
+
+def test_render_space_plan_flag_defaults_false_and_patches(
+    ctx: AdminConfigRouteContext,
+) -> None:
+    base = ctx.client.get("/api/v1/admin/config/feature-flags")
+    assert base.status_code == 200
+    assert base.json()["render_space_plan_enabled"] is False
+    assert "render_space_plan_enabled" not in base.json()["customized_fields"]
+
+    response = ctx.client.patch(
+        "/api/v1/admin/config/feature-flags",
+        json={"render_space_plan_enabled": True},
+    )
+    assert response.status_code == 200
+    assert response.json()["render_space_plan_enabled"] is True
+    assert "render_space_plan_enabled" in response.json()["customized_fields"]
+
+    with ctx.session_factory() as session:
+        cfg = get_effective_config(session, DEFAULT_TENANT_ID)
+    assert cfg.render_space_plan_enabled is True
 
 
 def test_feature_flags_config_requires_config_write_permission(

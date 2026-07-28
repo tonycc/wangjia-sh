@@ -143,6 +143,8 @@ def build_control_bundle(
         ceiling_height=_DEFAULT_CEILING_HEIGHT_M,
         room_id=room_id,
         camera_xy=camera_xy,
+        furniture_layout=furniture_layout,
+        furniture_style=furniture_style,
     )
     if semantic_png is None:
         raise ControlMapBuildError(

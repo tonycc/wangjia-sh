@@ -1,5 +1,5 @@
 // 真实家具模型层:布局家具项 → COS 上的 glTF 模型 + fit-to-footprint 摆位。
-// 未映射的家具(床头柜/餐椅/衣柜/卫浴/厨房…)由调用方回退到体块 buildFurnitureModelGroup。
+// 未映射的家具(床头柜/衣柜/卫浴/厨房…)由调用方回退到体块 buildFurnitureModelGroup。
 // 摆位算法已在 harness(mock-room)验证:映射 → fit-to-footprint(与轴向/单位无关)→ 居中落地 → 朝向 → 摆位。
 import type { ThreeNamespace, ThreeObject } from "threejs-miniprogram";
 import { env } from "../../config/env";

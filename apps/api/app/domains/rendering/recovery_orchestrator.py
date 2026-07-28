@@ -153,6 +153,8 @@ def _build_planning_input(
     for report in reports:
         report_hashes.append(report.report_hash)
         for issue in report.issues_json or []:
+            if issue.get("severity") != "error":
+                continue
             code = issue.get("code")
             if isinstance(code, str) and code:
                 issue_codes.append(code)

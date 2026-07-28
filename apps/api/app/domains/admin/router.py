@@ -41,7 +41,7 @@ from app.domains.leads.service import (
     LeadService,
 )
 from app.domains.quotas.service import QuotaService
-from app.domains.rendering.schemas import RenderJob
+from app.domains.rendering.schemas import AdminRenderJobDetail, RenderJob
 from app.domains.rendering.service import (
     RenderJobNotFoundError,
     RenderJobService,
@@ -63,19 +63,21 @@ def _get_render_service(
 ) -> RenderJobService:
     # 懒构建:admin dashboard/列表/详情从不触 adapter;kujiale 错配不应炸掉这些端点。
     cfg = get_effective_config(db)
+    storage = build_storage(settings)
     return RenderJobService(
         db_session=db,
         floorplan_service=FloorPlanService(
             db_session=db,
             adapter=LazyKujialeAdapter(lambda: build_kujiale_adapter(cfg)),
             cache=KujialeCache(db),
-            storage=build_storage(settings),
+            storage=storage,
         ),
         quota_service=QuotaService(
             db_session=db, daily_limit=get_effective_config(db).daily_free_quota
         ),
         queue=CeleryRenderJobQueue(),
         scene_max_retries=settings.render_scene_max_retries,
+        storage=storage,
     )
 
 
@@ -150,13 +152,13 @@ def list_admin_render_jobs(
     return svc.list_admin_render_jobs()
 
 
-@router.get("/api/v1/admin/render-jobs/{job_id}", response_model=RenderJob)
+@router.get("/api/v1/admin/render-jobs/{job_id}", response_model=AdminRenderJobDetail)
 def get_admin_render_job(
     job_id: str,
     svc: Annotated[RenderJobService, Depends(_get_render_service)],
     _subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
     _module: Annotated[CurrentSubject, Depends(require_module("render"))],
-) -> RenderJob:
+) -> AdminRenderJobDetail:
     try:
         return svc.get_admin_render_job(job_id)
     except RenderJobNotFoundError as exc:
@@ -386,6 +388,16 @@ def get_rendering_config(
             stored.get("render_quality_model_name", settings.render_quality_model_name)
             if stored else settings.render_quality_model_name
         ),
+        render_quality_q0_mode="enforce",
+        render_quality_q1_mode="enforce",
+        render_quality_q2_mode=(
+            stored.get("render_quality_q2_mode", settings.render_quality_q2_mode)
+            if stored else settings.render_quality_q2_mode
+        ),
+        render_quality_q3_mode=(
+            stored.get("render_quality_q3_mode", settings.render_quality_q3_mode)
+            if stored else settings.render_quality_q3_mode
+        ),
         render_recovery_mode=(
             stored.get("render_recovery_mode", settings.render_recovery_mode)
             if stored else settings.render_recovery_mode
@@ -480,6 +492,8 @@ def update_rendering_config(
     if body.render_quality_model_name is not None:
         patch["render_quality_model_name"] = body.render_quality_model_name
     for field in (
+        "render_quality_q2_mode",
+        "render_quality_q3_mode",
         "render_recovery_mode",
         "render_recovery_policy_version",
         "render_recovery_max_generation_attempts",
@@ -518,6 +532,13 @@ def get_feature_flags_config(
     return AdminFeatureFlagsConfig(
         consult_lead_enabled=stored.get("consult_lead_enabled", True) if stored else True,
         render_retry_enabled=stored.get("render_retry_enabled", True) if stored else True,
+        render_space_plan_enabled=(
+            stored.get(
+                "render_space_plan_enabled",
+                settings.render_space_plan_enabled,
+            )
+            if stored else settings.render_space_plan_enabled
+        ),
         wechat_subscribe_message_enabled=(
             stored.get(
                 "wechat_subscribe_message_enabled",
@@ -542,6 +563,8 @@ def update_feature_flags_config(
         patch["consult_lead_enabled"] = body.consult_lead_enabled
     if body.render_retry_enabled is not None:
         patch["render_retry_enabled"] = body.render_retry_enabled
+    if body.render_space_plan_enabled is not None:
+        patch["render_space_plan_enabled"] = body.render_space_plan_enabled
     if body.wechat_subscribe_message_enabled is not None:
         patch["wechat_subscribe_message_enabled"] = body.wechat_subscribe_message_enabled
     if patch:

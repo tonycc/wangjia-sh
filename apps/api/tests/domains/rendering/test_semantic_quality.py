@@ -8,9 +8,11 @@ import pytest
 
 from app.domains.rendering.semantic_quality import (
     SEMANTIC_ISSUE_CODES,
+    SemanticQualityIssueV1,
     SemanticQualityReportValidationError,
     canonical_semantic_quality_report_document,
     compute_semantic_quality_report_hash,
+    normalize_semantic_quality_report,
     parse_semantic_quality_report,
 )
 from tests.eval.eval_schema_helpers import load_schema, validate
@@ -127,3 +129,93 @@ def test_schema_rejects_version_incompatibility() -> None:
     payload["schema_version"] = "semantic-quality-report-v2"
     with pytest.raises(AssertionError, match="const"):
         validate(payload, load_schema("semantic-quality-report-v1"))
+
+
+def test_server_policy_derives_fail_from_metrics_and_ignores_provider_pass() -> None:
+    report = parse_semantic_quality_report(
+        {
+            **_payload(),
+            "room_type_match": False,
+            "decision": "PASS",
+        }
+    )
+
+    normalized, diagnostics = normalize_semantic_quality_report(
+        report, wireframe_drives_fail=False
+    )
+
+    assert normalized.decision == "FAIL"
+    assert normalized.issues[0].code == "quality_structure_room_type_mismatch"
+    assert normalized.issues[0].severity == "error"
+    assert diagnostics["provider_decision"] == "PASS"
+    assert diagnostics["decision_changed"] is True
+
+
+def test_server_policy_turns_fail_without_blocking_evidence_into_pass() -> None:
+    report = parse_semantic_quality_report({**_payload(), "decision": "FAIL"})
+
+    normalized, diagnostics = normalize_semantic_quality_report(
+        report, wireframe_drives_fail=False
+    )
+
+    assert normalized.decision == "PASS"
+    assert normalized.issues == ()
+    assert diagnostics["decision_changed"] is True
+
+
+def test_server_policy_keeps_warning_non_blocking_without_failed_metric() -> None:
+    report = parse_semantic_quality_report(
+        {
+            **_payload(),
+            "issues": [
+                {
+                    "code": "quality_structure_severe_drift",
+                    "severity": "warning",
+                    "confidence": 0.8,
+                }
+            ],
+        }
+    )
+
+    normalized, _diagnostics = normalize_semantic_quality_report(
+        report, wireframe_drives_fail=False
+    )
+
+    assert normalized.decision == "PASS"
+    assert normalized.issues == (
+        SemanticQualityIssueV1(
+            code="quality_structure_severe_drift",
+            severity="warning",
+            confidence=0.8,
+        ),
+    )
+
+
+def test_wireframe_downgrade_preserves_raw_calibration_observation() -> None:
+    report = parse_semantic_quality_report(
+        {
+            **_payload(),
+            "wireframe_or_placeholder_detected": True,
+            "decision": "FAIL",
+            "issues": [
+                {
+                    "code": "quality_structure_wireframe_or_placeholder",
+                    "severity": "error",
+                    "confidence": 0.97,
+                }
+            ],
+        }
+    )
+
+    normalized, diagnostics = normalize_semantic_quality_report(
+        report, wireframe_drives_fail=False
+    )
+
+    assert normalized.decision == "PASS"
+    assert normalized.wireframe_or_placeholder_detected is False
+    assert normalized.issues == ()
+    assert diagnostics["raw_observation"] == {
+        "wireframe_or_placeholder_detected": True,
+        "wireframe_issue_present": True,
+        "wireframe_issue_confidences": [0.97],
+    }

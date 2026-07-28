@@ -1,7 +1,7 @@
 """Q3 wireframe_or_placeholder 降级测试（评审后降级，2026-07-27）。
 
-钉住：默认降级时，wireframe 字段保守置 False、对应 issue 被过滤（不驱动 FAIL）；
-其余字段与 decision 原样保留；开启（校准后）时字段与 issue 原样透传。
+钉住：默认降级时，wireframe 字段置 False、对应 issue 被过滤且重新推导
+decision；原始观测由 worker runtime metadata 留存；开启时字段与 issue 参与 FAIL。
 """
 
 from __future__ import annotations
@@ -55,6 +55,26 @@ def test_downgrade_suppresses_wireframe_field_and_issue(monkeypatch) -> None:
     # 其他 issue 与 decision 保留（VLM 基于真实结构问题判的 FAIL 不动）。
     assert any(issue.code == "quality_structure_severe_drift" for issue in result.issues)
     assert result.decision == "FAIL"
+
+
+def test_downgrade_recomputes_sole_wireframe_fail_to_pass(monkeypatch) -> None:
+    monkeypatch.setattr(quality_tasks, "Q3_WIREFRAME_DRIVES_FAIL", False)
+    report = _report(
+        wireframe=True,
+        issues=(
+            SemanticQualityIssueV1(
+                code="quality_structure_wireframe_or_placeholder",
+                severity="error",
+                confidence=0.99,
+            ),
+        ),
+    )
+
+    result = quality_tasks._downgrade_q3_wireframe(report)
+
+    assert result.decision == "PASS"
+    assert result.wireframe_or_placeholder_detected is False
+    assert result.issues == ()
 
 
 def test_downgrade_noop_when_no_wireframe(monkeypatch) -> None:

@@ -667,11 +667,11 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
                 model_snapshot = build_model_snapshot(db_session, tenant_id) or {}
                 from app.domains.rendering.config_freeze import (
                     CONTROL_MAP_STYLE_V1,
-                    FURNITURE_CONTROL_STYLE_V1,
+                    FURNITURE_CONTROL_STYLE_VERSION,
                 )
 
                 control_map_style = CONTROL_MAP_STYLE_V1
-                furniture_control_style = FURNITURE_CONTROL_STYLE_V1
+                furniture_control_style = FURNITURE_CONTROL_STYLE_VERSION
                 # 渲染模式随默认模型的 parameters_json 配置(OPT1-11),取不到回退 reference
                 render_mode = str(
                     model_snapshot.get("params", {}).get("render_mode", "reference")

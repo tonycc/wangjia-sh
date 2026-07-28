@@ -325,6 +325,7 @@ def test_plan_only_local_repair_reachable_with_instance_bbox(db_session, user, s
             metrics_json={},
             issues_json=[{
                 "code": "quality_structure_furniture_missing", "object_id": "slot-sofa",
+                "severity": "error",
                 "bbox": [0.2, 0.2, 0.5, 0.5],
             }],
         )

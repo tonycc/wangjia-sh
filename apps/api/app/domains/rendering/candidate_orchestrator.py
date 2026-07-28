@@ -262,23 +262,28 @@ class CandidateOrchestrator:
 def frozen_execute_policy(
     job: db_models.RenderJob,
 ) -> tuple[RecoveryPolicyV1, str] | None:
-    """从 job 冻结快照读取 execute 恢复策略；非 execute / 损坏 → None。
+    """从 job 冻结快照读取 execute 恢复策略；非 execute → None，损坏 → 失败。
 
     execute 策略在建单时已通过 fail-closed 准入校验；运行时只按快照重建，
-    快照 mode 非 execute 即返回 None（pipeline 走既有 selected 流程）。
+    快照 mode 非 execute 即返回 None。只要快照声明了 recovery，损坏或 hash
+    不一致都不得降级到既有 selected 流程。
     """
     snapshot = job.renderer_config_snapshot_json
     if not isinstance(snapshot, dict):
         return None
+    if "recovery" not in snapshot:
+        return None
     raw = snapshot.get("recovery")
     if not isinstance(raw, dict):
-        return None
+        raise CandidateOrchestrationError("冻结 recovery 策略不是对象")
     document = {key: value for key, value in raw.items() if key != "policy_hash"}
     try:
         policy = RecoveryPolicyV1.model_validate(document)
-    except Exception:  # noqa: BLE001 — 快照损坏不接管，走既有流程
-        return None
+    except Exception as error:  # noqa: BLE001 — 统一转稳定域错误
+        raise CandidateOrchestrationError("冻结 recovery 策略损坏") from error
     if policy.mode != RECOVERY_MODE_EXECUTE:
         return None
     policy_hash = raw.get("policy_hash")
-    return policy, (policy_hash if isinstance(policy_hash, str) else "")
+    if not isinstance(policy_hash, str) or policy_hash != policy.policy_hash:
+        raise CandidateOrchestrationError("冻结 execute 策略 hash 不一致")
+    return policy, policy_hash

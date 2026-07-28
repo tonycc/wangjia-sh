@@ -9,6 +9,8 @@ from app.db.base import Base
 from app.domains.ai_models.models import AiModelConfig
 from app.domains.rendering import error_codes
 from app.domains.rendering.config_freeze import (
+    Q3_SEMANTIC_POLICY_V1,
+    Q3_SEMANTIC_POLICY_V2,
     Q3_SEMANTIC_POLICY_VERSION,
     QUALITY_VLM_CONFIG_V1,
     QUALITY_VLM_DISABLED,
@@ -17,6 +19,7 @@ from app.domains.rendering.config_freeze import (
     QualityVlmConfigError,
     build_quality_vlm_config_snapshot,
     quality_vlm_capabilities_from_params,
+    quality_vlm_response_invalid_retry_budget,
     resolve_frozen_quality_vlm_model,
 )
 
@@ -92,6 +95,18 @@ def test_empty_quality_model_name_freezes_disabled_without_blocking() -> None:
         "policy_version": Q3_SEMANTIC_POLICY_VERSION,
         "status": QUALITY_VLM_DISABLED,
     }
+
+
+def test_q3_policy_versions_preserve_retry_budget_compatibility() -> None:
+    assert quality_vlm_response_invalid_retry_budget(
+        {"policy_version": Q3_SEMANTIC_POLICY_V1}
+    ) == 0
+    assert quality_vlm_response_invalid_retry_budget(
+        {"policy_version": Q3_SEMANTIC_POLICY_V2}
+    ) == 1
+    assert quality_vlm_response_invalid_retry_budget(
+        {"policy_version": Q3_SEMANTIC_POLICY_VERSION}
+    ) == 1
 
 
 @pytest.mark.parametrize(

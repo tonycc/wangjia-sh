@@ -117,7 +117,14 @@ class AliMultimodalRenderAdapter:
             image_bytes, mime_type = self._download(control_map.url)
             encoded = base64.b64encode(image_bytes).decode("ascii")
             content.append({"image": f"data:{mime_type};base64,{encoded}"})
-        content.append({"text": request.prompt or self._fallback_prompt(request)})
+        prompt = request.prompt or self._fallback_prompt(request)
+        if request.control_maps:
+            roles = "；".join(
+                f"图{index}={self._control_map_role_label(control_map.role)}"
+                for index, control_map in enumerate(request.control_maps, start=1)
+            )
+            prompt = f"输入图角色（按发送顺序）：{roles}。{prompt}"
+        content.append({"text": prompt})
 
         parameters: dict[str, Any] = {"size": self.size, "n": 1}
         if request.negative_prompt:
@@ -131,6 +138,18 @@ class AliMultimodalRenderAdapter:
             "input": {"messages": [{"role": "user", "content": content}]},
             "parameters": parameters,
         }
+
+    @staticmethod
+    def _control_map_role_label(role: str) -> str:
+        labels = {
+            "whitebox": "白模结构控制图",
+            "semantic": "语义分区控制图",
+            "instance": "实例分区控制图",
+            "depth": "深度控制图",
+            "style_ref": "风格参考图",
+            "base_image": "待编辑底图",
+        }
+        return labels.get(role, role)
 
     def _download(self, image_url: str) -> tuple[bytes, str]:
         safe_url = validate_public_https_url(image_url)

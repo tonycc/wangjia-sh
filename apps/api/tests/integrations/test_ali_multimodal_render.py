@@ -102,7 +102,12 @@ def test_ali_adapter_sends_prompt_control_map_and_negative_prompt() -> None:
     # control_map 经下载内联为 base64 图(阶段 D:control_image_bytes 已删除)
     assert content == [
         {"image": "data:image/png;base64," + base64.b64encode(b"png").decode("ascii")},
-        {"text": "render this room"},
+        {
+            "text": (
+                "输入图角色（按发送顺序）：图1=白模结构控制图。"
+                "render this room"
+            )
+        },
     ]
     assert body["parameters"] == {
         "size": "1024*1024",

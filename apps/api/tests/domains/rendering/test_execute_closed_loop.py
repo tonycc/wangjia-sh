@@ -154,9 +154,14 @@ def test_regenerate_candidate_passes_q0_without_bundle_mismatch_derived_camera(
     """A2 candidate(默认派生机位)-> 真实 Q0 -> 不报 bundle/hash/provenance mismatch。"""
     graph = _render_one_asset(db_session, user, storage)
     scene = graph["scene"]
+    snapshot = scene.render_job.renderer_config_snapshot_json or {}
 
     pipeline = RenderPipeline(
         db_session=db_session, renderer=PngRenderAdapter(), storage=storage,
+        control_map_style=str(snapshot.get("control_map_style", "solid")),
+        furniture_control_style=str(
+            snapshot.get("furniture_control_style", "none")
+        ),
     )
     a2_id = pipeline._run_paid_regenerate(scene, "tok-closed", "prompt_delta")
 

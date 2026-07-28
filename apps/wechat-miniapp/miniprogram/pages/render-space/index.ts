@@ -23,38 +23,35 @@ import {
 } from "../../services/api";
 import { env } from "../../config/env";
 import {
-  getSelectedSceneAsset,
   isRenderJobFailed,
   isRenderJobResultReady,
 } from "../../models/render";
 import type { CameraPreset } from "../../lib/floorplan/camera-presets";
-import { roomCameraPresets } from "../../lib/floorplan/camera-presets";
-import type { Point2D } from "../../lib/floorplan/geometry";
-import { pointInPolygon } from "../../lib/floorplan/geometry";
+import type { SpaceCore, SpaceState } from "../../lib/render-space/index";
+import {
+  buildSpaceCores,
+  cameraFromSceneParams,
+  cameraKeyOf,
+  downloadImageToTemp,
+  readStoredCameras,
+  sceneImageUrl,
+  showRenderChargeConfirm,
+  waitMs,
+  writeStoredCameras,
+  type RenderJobResult,
+} from "../../lib/render-space/index";
 import type { ThreeFurnitureItem, ThreeSceneData } from "../../lib/floorplan/three-scene";
 import { toThreeFurnitureItems, toThreeSceneData } from "../../lib/floorplan/three-scene";
 
-const MIN_ROOM_AREA_SQM = 2; // 碎片房间(<2㎡)不进可渲染列表
 const THUMB_RETRY_DELAY_MS = 500; // canvas 懒初始化未就绪时的缩略图重试间隔
 const THUMB_MAX_ATTEMPTS = 6;
-// 机位持久化(按 plan):微调/选择的机位跨页面重进保留;结构同源(同 plan 同几何)
-const CAMERA_STORAGE_PREFIX = "render-space-cameras:";
-// 与后端覆盖机位校验同口径:eye/target 均在房内且间距 ≥300mm
-const MIN_CAMERA_SEPARATION_MM = 300;
 
-type SpaceState = "idle" | "rendering" | "done" | "failed";
-
-interface SpaceItem {
-  roomId: string;
-  label: string;
-  areaText: string;
+interface SpaceItem extends SpaceCore {
   state: SpaceState;
   imageUrl: string;
-  presets: CameraPreset[];
   presetIndex: number; // 当前选中机位(进页默认 0=下方第一视角)
   renderedPresetIndex: number; // 当前效果图对应的机位(-1=尚未出图);与 presetIndex 相等时展示效果图,否则展示该机位 3D 预览
   thumbs: string[]; // 与 presets 对齐的缩略图临时路径(空串=待生成)
-  worldPolygon: Point2D[]; // 世界坐标多边形(mm):偏航钳制与机位合法性校验用
   // 失败重试/冲正:绑定最近一次该空间任务与出图机位指纹
   jobId: string;
   sceneId: string;
@@ -66,89 +63,8 @@ type PresetView = { id: string; thumb: string };
 type SpaceViewer = {
   renderFrame: () => void;
   snapshotView: (camera?: CameraPreset) => Promise<string>;
+  waitFurnitureSettled: (timeoutMs?: number) => Promise<void>;
 } | null;
-
-type RenderJobResult = Awaited<ReturnType<typeof getRenderJob>>;
-
-// 房间局部多边形(mm)→ 面积(㎡),shoelace
-function polygonAreaSqm(polygon: number[][]): number {
-  let area = 0;
-  const n = polygon.length;
-  for (let i = 0; i < n; i += 1) {
-    const a = polygon[i];
-    const b = polygon[(i + 1) % n];
-    area += a[0] * b[1] - b[0] * a[1];
-  }
-  return Math.abs(area) / 2 / 1e6;
-}
-
-function cameraKeyOf(camera: CameraPreset | null | undefined): string {
-  if (!camera) {
-    return "";
-  }
-  return [
-    Math.round(camera.eyeXMm),
-    Math.round(camera.eyeYMm),
-    Math.round(camera.targetXMm),
-    Math.round(camera.targetYMm),
-  ].join(":");
-}
-
-function cameraFromSceneParams(cameraParams: unknown): CameraPreset | null {
-  const params = cameraParams as
-    | { eye?: [number, number]; target?: [number, number] }
-    | undefined;
-  if (!params?.eye || !params?.target) {
-    return null;
-  }
-  return {
-    eyeXMm: params.eye[0],
-    eyeYMm: params.eye[1],
-    targetXMm: params.target[0],
-    targetYMm: params.target[1],
-  };
-}
-
-function sceneImageUrl(
-  scene: NonNullable<RenderJobResult["scenes"]>[number] | undefined,
-): string {
-  const asset = getSelectedSceneAsset(scene);
-  return asset?.image_url?.startsWith("http") ? asset.image_url : "";
-}
-
-function waitMs(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function downloadImageToTemp(url: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    wx.downloadFile({
-      url,
-      success: (res) => {
-        if (res.statusCode >= 200 && res.statusCode < 300 && res.tempFilePath) {
-          resolve(res.tempFilePath);
-          return;
-        }
-        reject(new Error(`download status ${res.statusCode}`));
-      },
-      fail: reject,
-    });
-  });
-}
-
-function showRenderChargeConfirm(content: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    wx.showModal({
-      cancelText: "再看看",
-      confirmColor: "#E8663A",
-      confirmText: "确认渲染",
-      content,
-      fail: () => resolve(false),
-      success: (result) => resolve(result.confirm),
-      title: "消耗 1 次空间渲染额度",
-    });
-  });
-}
 
 Page({
   data: {
@@ -211,48 +127,23 @@ Page({
         getStructureSnapshot(this.data.snapshotId),
         getTodayQuota().catch(() => null),
       ]);
-      const spaces: SpaceItem[] = [];
-      for (const room of layout.rooms ?? []) {
-        const localPolygon = (room.polygon ?? []) as number[][];
-        const area = polygonAreaSqm(localPolygon);
-        if (area < MIN_ROOM_AREA_SQM) {
-          continue; // 碎片房间不列
-        }
-        // 机位预设在世界坐标多边形上计算(与后端 RoomCameraOverride 同坐标系)
-        const worldPolygon = localPolygon.map((point) => ({
-          x: room.origin_world_x + point[0],
-          y: room.origin_world_y + point[1],
-        }));
-        // 房内家具平面位置(世界坐标)+ 占地面积 + 名称/朝向 → 机位按语义主角与朝向评分
-        const furniturePoints = (room.items ?? []).map((item) => ({
-          areaMm2: item.width_mm * item.depth_mm,
-          xMm: room.origin_world_x + item.x_mm,
-          yMm: room.origin_world_y + item.y_mm,
-          name: item.name as string | undefined,
-          frontDeg: item.orientation_deg as number | undefined,
-        }));
-        spaces.push({
-          roomId: room.room_id,
-          label: room.room_label,
-          areaText: `${area.toFixed(1)}㎡`,
-          state: "idle",
-          imageUrl: "",
-          presets: roomCameraPresets(worldPolygon, furniturePoints, room.room_label),
-          presetIndex: 0,
-          renderedPresetIndex: -1,
-          thumbs: [],
-          worldPolygon,
-          jobId: "",
-          sceneId: "",
-          cameraKey: "",
-        });
-      }
+      const spaces: SpaceItem[] = buildSpaceCores(layout).map((core) => ({
+        ...core,
+        state: "idle" as SpaceState,
+        imageUrl: "",
+        presetIndex: 0,
+        renderedPresetIndex: -1,
+        thumbs: [],
+        jobId: "",
+        sceneId: "",
+        cameraKey: "",
+      }));
       if (spaces.length === 0) {
         this.setData({ loading: false, errorText: "没有可渲染的空间" });
         return;
       }
       // 恢复上次微调/选择的机位(按 plan 持久化,结构同源;非法值已按后端口径过滤)
-      this.cameraByRoom = this.readStoredCameras(plan.plan_id, spaces);
+      this.cameraByRoom = readStoredCameras(plan.plan_id, spaces);
       this.setData({
         loading: false,
         spaces,
@@ -467,48 +358,14 @@ Page({
     }
   },
 
-  // 机位持久化:按 plan 存 wx.Storage;读取时按后端口径校验(eye/target 在房内、
-  // 间距 ≥300mm),结构变更产生的陈旧机位弃用回预设
-  readStoredCameras(planId: string, spaces: SpaceItem[]): Record<string, CameraPreset> {
-    let raw: unknown;
-    try {
-      raw = wx.getStorageSync(CAMERA_STORAGE_PREFIX + planId);
-    } catch {
-      return {};
-    }
-    if (!raw || typeof raw !== "object") {
-      return {};
-    }
-    const byRoom = raw as Record<string, CameraPreset>;
-    const result: Record<string, CameraPreset> = {};
-    for (const space of spaces) {
-      const camera = byRoom[space.roomId];
-      if (!camera) {
-        continue;
-      }
-      const eye = { x: camera.eyeXMm, y: camera.eyeYMm };
-      const target = { x: camera.targetXMm, y: camera.targetYMm };
-      const valid =
-        pointInPolygon(eye, space.worldPolygon) &&
-        pointInPolygon(target, space.worldPolygon) &&
-        Math.hypot(eye.x - target.x, eye.y - target.y) >= MIN_CAMERA_SEPARATION_MM;
-      if (valid) {
-        result[space.roomId] = camera;
-      }
-    }
-    return result;
-  },
-
+  // 机位持久化:按 plan 存 wx.Storage;读取校验在共享 lib(readStoredCameras)按
+  // 后端口径执行(eye/target 在房内、间距 ≥300mm、视线不出房),陈旧机位弃用回预设
   writeStoredCameras(): void {
     const plan = this.plan;
     if (!plan) {
       return;
     }
-    try {
-      wx.setStorageSync(CAMERA_STORAGE_PREFIX + plan.plan_id, this.cameraByRoom);
-    } catch {
-      // 存储失败不影响当前会话
-    }
+    writeStoredCameras(plan.plan_id, this.cameraByRoom);
   },
 
   // 逐机位截图出缩略图;canvas 懒初始化未就绪时重试。
@@ -530,6 +387,8 @@ Page({
         continue;
       }
       try {
+        // 先等真实家具模型加载/回退完成再截:避免弱网下缩略图停留在临时体块
+        await viewer.waitFurnitureSettled();
         const thumbs: string[] = [];
         for (const preset of presets) {
           thumbs.push(await viewer.snapshotView(preset));

@@ -53,6 +53,12 @@ PALETTE = {
     "door": (40, 125, 255),
     # 窗用天空蓝/青(玻璃/天空联想),与门的纯蓝拉开、远离 green(易被读成挂画/绿植,spike 实测翻车)
     "window": (80, 200, 235),
+    # 家具用紫色实体块,与门/窗/墙保持高区分度；只表达占位和体量,不是成图材质。
+    "furniture": (170, 95, 210),
+    # 卫浴洁具必须可按类别辨认，不能让生成模型仅凭三个同色盒体猜身份。
+    "furniture_toilet": (225, 75, 140),
+    "furniture_washbasin": (75, 180, 105),
+    "furniture_shower": (240, 145, 55),
     "outline": (0, 0, 0),
 }
 
@@ -60,7 +66,8 @@ PALETTE = {
 # 控制图切 semantic 时 prompt 注入此句(OPT1-10 收尾)。**改 PALETTE 颜色须同步改此句。**
 SEMANTIC_PALETTE_LEGEND = (
     "参考图为室内空间的语义分区图，颜色仅用于标注各部分的位置：浅棕色=地面、"
-    "浅灰色=天花、中灰色=墙面、蓝色=门、天蓝色=窗（玻璃窗/开口，不是挂画或装饰）。"
+    "浅灰色=天花、中灰色=墙面、蓝色=门、天蓝色=窗（玻璃窗/开口，不是挂画或装饰）、"
+    "紫色=通用家具占位实体、粉红色=马桶、绿色=洗手台、橙色=淋浴区。"
     "请据此理解房间结构与门窗位置；"
     "实际效果图中门、窗及各表面应采用自然、常见的材质与颜色，"
     "不要把这些标注色当作材质本身的颜色（例如不要把门画成蓝色）。"
@@ -75,10 +82,13 @@ def render_room_semantic(
     model: SpatialModel, room_type: str, width: int = 1280, height: int = 1280,
     ceiling_height: float = 2.8, room_id: str | None = None,
     camera_xy: CameraXY | None = None,
+    furniture_layout: FurnitureLayout | None = None,
+    furniture_style: str = "none",
 ) -> bytes | None:
     """目标房间语义平涂 PNG。找不到目标房间返回 None(与 render_room_wireframe 同语义)。"""
     canvas = build_semantic_canvas(
-        model, room_type, width, height, ceiling_height, room_id, camera_xy
+        model, room_type, width, height, ceiling_height, room_id, camera_xy,
+        furniture_layout, furniture_style,
     )
     if canvas is None:
         return None
@@ -89,6 +99,8 @@ def build_semantic_canvas(
     model: SpatialModel, room_type: str, width: int, height: int,
     ceiling_height: float = 2.8, room_id: str | None = None,
     camera_xy: CameraXY | None = None,
+    furniture_layout: FurnitureLayout | None = None,
+    furniture_style: str = "none",
 ) -> RasterCanvas | None:
     """光栅化到 RasterCanvas(供测试逐像素采样);None 语义同上。"""
     room = select_target_room(model.rooms, room_id, room_type)
@@ -102,6 +114,23 @@ def build_semantic_canvas(
     for tri, color, is_opening in _assemble_faces(model, room, ceiling_height):
         bias = _OPENING_DEPTH_BIAS if is_opening else 0.0
         _raster_triangle(canvas, zbuffer, tri, color, camera, basis, width, height, bias=bias)
+
+    if furniture_layout is not None and furniture_style != "none":
+        # Semantic 图表达类别而非白模绘制强度：只要家具控制启用，就以实体色块
+        # 承载与 whitebox 同源的位置和体量，避免门洞被模型拿去补成柜体。
+        proxy_v2 = furniture_style == "filled_v2"
+        _draw_furniture(
+            canvas,
+            zbuffer,
+            furniture_layout,
+            camera,
+            basis,
+            width,
+            height,
+            "filled_v2" if proxy_v2 else "filled",
+            fill_color=PALETTE["furniture"],
+            semantic_palette=proxy_v2,
+        )
 
     _draw_outline(
         canvas, zbuffer, model, room_type, room_id, ceiling_height,
@@ -246,6 +275,8 @@ def _furniture_footprint(
 def _draw_furniture(
     canvas: RasterCanvas, zbuffer: list, layout: FurnitureLayout,
     camera, basis, width: int, height: int, style: str,
+    fill_color: tuple[int, int, int] = _GRAY,
+    semantic_palette: bool = False,
 ) -> None:
     """家具体块叠加到 solid 控制图(LI-4 硬约束 spike)。三档强度供真机找平衡:
     footprint 地面占位框描边(最轻)/ wireframe 3D 盒线框(中)/ filled 盒面灰填充(强)。
@@ -267,13 +298,135 @@ def _draw_furniture(
                             camera, basis, width, height, bias=_FURNITURE_DEPTH_BIAS)
                 _draw_zline(canvas, zbuffer, base[i], top[i],
                             camera, basis, width, height, bias=_FURNITURE_DEPTH_BIAS)
-        elif style == "filled":
-            _fill_furniture_box(canvas, zbuffer, base, top, camera, basis, width, height)
+        elif style in {"filled", "filled_v2"}:
+            color = (
+                _semantic_furniture_color(item.name)
+                if semantic_palette
+                else fill_color
+            )
+            proxies = (
+                _furniture_proxy_boxes(item)
+                if style == "filled_v2"
+                else (
+                    (
+                        float(item.width_mm),
+                        float(item.depth_mm),
+                        0.0,
+                        float(item.height_mm),
+                        0.0,
+                        0.0,
+                    ),
+                )
+            )
+            for proxy in proxies:
+                proxy_base, proxy_top = _proxy_box_vertices(
+                    item, origin_x, origin_y, proxy
+                )
+                _fill_furniture_box(
+                    canvas,
+                    zbuffer,
+                    proxy_base,
+                    proxy_top,
+                    camera,
+                    basis,
+                    width,
+                    height,
+                    color,
+                )
+
+
+# width, depth, base_height, height, front_offset, tangent_offset（均为 mm）
+_FurnitureProxyBox = tuple[float, float, float, float, float, float]
+
+
+def _furniture_proxy_boxes(item: FurnitureItem) -> tuple[_FurnitureProxyBox, ...]:
+    """filled 控制图的类别代理几何。
+
+    通用家具保持单盒；卫浴洁具使用稳定的低多边形轮廓，避免马桶/洗手台被读成
+    柜体，也避免淋浴占位区以 2m 高实心块遮住整个房间。
+    """
+    if item.name == "马桶":
+        return (
+            (320.0, 520.0, 0.0, 360.0, 80.0, 0.0),
+            (400.0, 560.0, 360.0, 80.0, 70.0, 0.0),
+            (400.0, 180.0, 0.0, 750.0, -260.0, 0.0),
+        )
+    if item.name == "洗手台":
+        return (
+            (760.0, 420.0, 0.0, 650.0, 40.0, 0.0),
+            (820.0, 500.0, 650.0, 120.0, 0.0, 0.0),
+            (700.0, 30.0, 900.0, 800.0, -235.0, 0.0),
+        )
+    if item.name == "淋浴":
+        boxes: list[_FurnitureProxyBox] = [
+            (900.0, 900.0, 0.0, 80.0, 0.0, 0.0),
+        ]
+        for front_offset in (-430.0, 430.0):
+            for tangent_offset in (-430.0, 430.0):
+                boxes.append(
+                    (40.0, 40.0, 0.0, 2000.0, front_offset, tangent_offset)
+                )
+        boxes.extend(
+            [
+                (900.0, 40.0, 1950.0, 50.0, -430.0, 0.0),
+                (900.0, 40.0, 1950.0, 50.0, 430.0, 0.0),
+                (40.0, 900.0, 1950.0, 50.0, 0.0, -430.0),
+                (40.0, 900.0, 1950.0, 50.0, 0.0, 430.0),
+            ]
+        )
+        return tuple(boxes)
+    return (
+        (
+            float(item.width_mm),
+            float(item.depth_mm),
+            0.0,
+            float(item.height_mm),
+            0.0,
+            0.0,
+        ),
+    )
+
+
+def _proxy_box_vertices(
+    item: FurnitureItem,
+    origin_x: float,
+    origin_y: float,
+    proxy: _FurnitureProxyBox,
+) -> tuple[list[Vec3], list[Vec3]]:
+    box_width, box_depth, base_height, box_height, front_offset, tangent_offset = proxy
+    theta = math.radians(item.orientation_deg)
+    nx, ny = math.cos(theta), math.sin(theta)
+    tx, ty = -ny, nx
+    center_x = origin_x + item.x_mm + nx * front_offset + tx * tangent_offset
+    center_y = origin_y + item.y_mm + ny * front_offset + ty * tangent_offset
+    proxy_item = FurnitureItem(
+        slot_id=item.slot_id,
+        name=item.name,
+        role=item.role,
+        x_mm=center_x - origin_x,
+        y_mm=center_y - origin_y,
+        width_mm=round(box_width),
+        depth_mm=round(box_depth),
+        height_mm=round(box_height),
+        orientation_deg=item.orientation_deg,
+    )
+    foot = _furniture_footprint(proxy_item, origin_x, origin_y)
+    base = [_to_world(point, base_height / 1000) for point in foot]
+    top = [_to_world(point, (base_height + box_height) / 1000) for point in foot]
+    return base, top
+
+
+def _semantic_furniture_color(name: str) -> tuple[int, int, int]:
+    return {
+        "马桶": PALETTE["furniture_toilet"],
+        "洗手台": PALETTE["furniture_washbasin"],
+        "淋浴": PALETTE["furniture_shower"],
+    }.get(name, PALETTE["furniture"])
 
 
 def _fill_furniture_box(
     canvas: RasterCanvas, zbuffer: list, base: list[Vec3], top: list[Vec3],
-    camera, basis, width: int, height: int,
+    camera, basis, width: int, height: int, color: tuple[int, int, int] = _GRAY,
 ) -> None:
     """盒子顶面 + 4 侧面灰填充,z-buffer 天然遮挡后墙、被前景墙遮挡。"""
     faces = [(top[0], top[1], top[2]), (top[0], top[2], top[3])]
@@ -282,7 +435,7 @@ def _fill_furniture_box(
         faces.append((base[i], base[j], top[j]))
         faces.append((base[i], top[j], top[i]))
     for tri in faces:
-        _raster_triangle(canvas, zbuffer, tri, _GRAY, camera, basis, width, height,
+        _raster_triangle(canvas, zbuffer, tri, color, camera, basis, width, height,
                          bias=_FURNITURE_DEPTH_BIAS)
 
 

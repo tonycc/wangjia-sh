@@ -2,6 +2,10 @@ from pathlib import Path
 
 import pytest
 
+from app.domains.rendering.perspective import (
+    _clip_camera_polygon_near,
+    _clipped_opening_bbox,
+)
 from scripts.eval_lib import (
     FakeRenderer,
     LocalDirStorage,
@@ -72,6 +76,33 @@ def test_visible_openings_orientation_is_screen_relative() -> None:
     by_id = {vo.id: vo for vo in visible_openings(model, room, 1280, 1280)}
     assert by_id["w1"].orientation == "right"
     assert by_id["d1"].orientation == "front"
+    assert by_id["w1"].wall_plane in {"left", "front", "right"}
+    assert by_id["d1"].wall_plane in {"left", "front", "right"}
+
+
+def test_edge_visible_opening_bbox_is_kept_when_raw_midpoint_is_outside() -> None:
+    # 原投影中心 x=1320 已在 1280 画幅外，但 [1200,1280] 仍有 80px 可见；
+    # Semantic 会画出这部分，Prompt 可见开口集合也必须保留。
+    assert _clipped_opening_bbox(
+        [1200, 1440, 1440, 1200],
+        [100, 100, 900, 900],
+        1280,
+        1280,
+    ) == (1200.0, 100.0, 1280.0, 900.0)
+
+
+def test_opening_polygon_straddling_near_plane_keeps_visible_part() -> None:
+    clipped = _clip_camera_polygon_near(
+        [
+            (-1.0, -1.0, -0.2),
+            (1.0, -1.0, 1.0),
+            (1.0, 1.0, 1.0),
+            (-1.0, 1.0, -0.2),
+        ],
+        near=0.05,
+    )
+    assert len(clipped) == 4
+    assert all(point[2] >= 0.05 for point in clipped)
 
 
 # ---- scoring / summary ----

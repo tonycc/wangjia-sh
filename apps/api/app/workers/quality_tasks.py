@@ -104,6 +104,10 @@ from app.domains.rendering.furniture_layout import layout_structure_hash
 from app.domains.rendering.instance_map import render_instance_map
 from app.domains.rendering.perspective import camera_for_room
 from app.domains.rendering.preflight import check_camera
+from app.domains.rendering.quality_gate import (
+    QUALITY_MODE_OFF,
+    quality_gate_modes_from_renderer_snapshot,
+)
 from app.domains.rendering.quality_report import (
     DECISION_FAIL,
     DECISION_PASS,
@@ -126,7 +130,10 @@ from app.domains.rendering.semantic_expectation import (
     build_semantic_expectation,
     compute_semantic_expectation_hash,
 )
-from app.domains.rendering.semantic_quality import SemanticQualityReportV1
+from app.domains.rendering.semantic_quality import (
+    SemanticQualityReportV1,
+    normalize_semantic_quality_report,
+)
 from app.domains.rendering.size_contract import SizeContract
 from app.domains.rendering.structure_validation import structure_snapshot_source
 from app.domains.scenes.service import SceneSpecSnapshotService
@@ -148,13 +155,17 @@ QUALITY_VLM_INTERRUPTED = error_codes.QUALITY_VLM_INTERRUPTED
 #: Q3 wireframe_or_placeholder 降级开关（评审后降级，2026-07-27）：Q3 线框判定
 #: 在 2048² 写实图上把护墙板分缝/木地板纹理/条纹织物误判为线框占位（误杀率高）。
 #: 未经人工标注校准前，wireframe_or_placeholder_detected 字段与对应 issue 不驱动
-#: FAIL——字段保守置 False、issue 过滤（观测维度仍保留在 issue confidence/metrics
-#: 与报告 metrics_json 的 wireframe 字段上，供后续校准）。校准后改回 True。
+#: FAIL——规范化报告中的字段置 False、issue 过滤，供应商原始字段和 issue 是否
+#: 出现保留在 runtime_version_json.q3_policy_normalization.raw_observation。
+#: 校准后改回 True。
 Q3_WIREFRAME_DRIVES_FAIL = False
-_Q3_WIREFRAME_ISSUE_CODE = "quality_structure_wireframe_or_placeholder"
 
 # decision 最差聚合序(§5.3:UNKNOWN 是证据不足而非失败,介于 FAIL 与 PASS)。
 _DECISION_RANK = {DECISION_PASS: 0, DECISION_UNKNOWN: 1, DECISION_FAIL: 2}
+
+
+class QualityVlmAttemptInProgressError(RuntimeError):
+    """同一冻结输入已有未过期 Q3 调用，重投任务应稍后重试。"""
 
 
 @celery_app.task(
@@ -206,7 +217,7 @@ def run_quality_evaluation(
     db_session: Session,
     storage: Storage | None = None,
 ) -> db_models.RenderQualityReport | None:
-    """执行一次 Q0-Q2 合并评测(事件消费的事实源;测试与 task 共用)。
+    """按冻结门禁执行 Q0/Q1、可选 Q2/Q3 评测。
 
     返回落库报告行;死信(父链缺失)/无报告路径返回 None。``storage`` 缺省
     按 settings 构建;日志只落 hash/id/时延,绝不落签名 URL 与字节内容。
@@ -250,6 +261,9 @@ def run_quality_evaluation(
             reason="asset_scene_mismatch",
         )
         return None
+    quality_gate = quality_gate_modes_from_renderer_snapshot(
+        job.renderer_config_snapshot_json
+    )
 
     # 评测起点指纹:报告与 provenance 都以"评测开始时的资产"为准(§10:
     # 资产 content hash 改变时旧任务不得写 provenance)。
@@ -292,10 +306,21 @@ def run_quality_evaluation(
         size_contract=_size_contract_for(job),
         quality_config=quality_snapshot,
     )
-    q2_report = evaluate_q2_artifacts(
-        image_bytes=image_bytes,
-        quality_config=quality_snapshot,
+    q2_report = (
+        evaluate_q2_artifacts(
+            image_bytes=image_bytes,
+            quality_config=quality_snapshot,
+        )
+        if quality_gate.q2 != QUALITY_MODE_OFF
+        else None
     )
+    if q2_report is None:
+        log_event(
+            "quality.q2.skipped",
+            render_scene_id=scene.id,
+            render_asset_id=asset.id,
+            reason="quality_gate_off",
+        )
     merged = _merge_reports(
         q0_report=q0_report, q1_report=q1_report, q2_report=q2_report
     )
@@ -337,17 +362,25 @@ def run_quality_evaluation(
             quality_report_id=row.id,
             error_code=error_codes.QUALITY_SYSTEM_REPORT_STALE_ASSET,
         )
-    _run_q3_shadow(
-        db_session=db_session,
-        storage=effective_storage,
-        tenant_id=tenant_id,
-        job=job,
-        scene=scene,
-        asset=asset,
-        image_bytes=image_bytes,
-        replay_context=replay_context,
-        expected_content_hash=expected_content_hash,
-    )
+    if quality_gate.q3 != QUALITY_MODE_OFF:
+        _run_q3_shadow(
+            db_session=db_session,
+            storage=effective_storage,
+            tenant_id=tenant_id,
+            job=job,
+            scene=scene,
+            asset=asset,
+            image_bytes=image_bytes,
+            replay_context=replay_context,
+            expected_content_hash=expected_content_hash,
+        )
+    else:
+        log_event(
+            "quality.q3.skipped",
+            render_scene_id=scene.id,
+            render_asset_id=asset.id,
+            reason="quality_gate_off",
+        )
     _run_plan_only_recovery_safe(
         db_session=db_session,
         tenant_id=tenant_id,
@@ -470,6 +503,13 @@ def _run_q3_shadow(
         "asset_content_hash": expected_content_hash or "",
         "quality_vlm_config_hash": canonical_json_sha256(snapshot),
     }
+    # 同一 scene 上串行化「查找或创建」窗口，避免并发重复投递都看不到 attempt
+    # 而各自发起一次供应商调用。事务在 start/settle 的 commit 处释放。
+    db_session.execute(
+        select(db_models.RenderScene.id)
+        .where(db_models.RenderScene.id == scene.id)
+        .with_for_update()
+    ).scalar_one()
     existing_attempt = _find_quality_vlm_attempt(
         db_session, scene_id=scene.id, input_hash=input_hash
     )
@@ -499,6 +539,7 @@ def _run_q3_shadow(
                 attempt=existing_attempt,
                 input_hashes=input_hashes,
                 policy_version=str(snapshot.get("policy_version") or Q3_SEMANTIC_POLICY_VERSION),
+                snapshot=snapshot,
             )
             return
     else:
@@ -522,8 +563,12 @@ def _run_q3_shadow(
                 provider_request_id=result.provider_request_id,
                 usage_json=result.usage_json,
             )
+            normalized_report, policy_normalization = normalize_semantic_quality_report(
+                result.report,
+                wireframe_drives_fail=Q3_WIREFRAME_DRIVES_FAIL,
+            )
             row = QualityReportService(db_session).save_semantic_report(
-                _downgrade_q3_wireframe(result.report),
+                normalized_report,
                 tenant_id=tenant_id,
                 render_scene_id=scene.id,
                 render_asset_id=asset.id,
@@ -538,6 +583,7 @@ def _run_q3_shadow(
                         if result.normalization
                         else {}
                     ),
+                    "q3_policy_normalization": policy_normalization,
                 },
             )
             db_session.commit()
@@ -909,6 +955,7 @@ def _settle_existing_quality_vlm_attempt(
     attempt: db_models.RenderAttempt,
     input_hashes: dict[str, str],
     policy_version: str,
+    snapshot: dict[str, Any],
 ) -> None:
     existing_report = db_session.scalar(
         select(db_models.RenderQualityReport).where(
@@ -920,6 +967,25 @@ def _settle_existing_quality_vlm_attempt(
             _finalize_quality_vlm_attempt(db_session, attempt, status="SUCCEEDED")
         return
     if attempt.status == "RUNNING":
+        now = datetime.now(UTC)
+        started_at = attempt.started_at
+        if started_at is not None and started_at.tzinfo is None:
+            started_at = started_at.replace(tzinfo=UTC)
+        stale_after_seconds = _quality_vlm_stale_after_seconds(snapshot)
+        if (
+            started_at is not None
+            and (now - started_at).total_seconds() < stale_after_seconds
+        ):
+            log_event(
+                "quality.q3.attempt_in_progress",
+                render_scene_id=scene.id,
+                render_asset_id=asset.id,
+                render_attempt_id=attempt.id,
+                stale_after_seconds=stale_after_seconds,
+            )
+            raise QualityVlmAttemptInProgressError(
+                f"Q3 attempt {attempt.id} 仍在租约窗口内"
+            )
         _finalize_quality_vlm_attempt(
             db_session,
             attempt,
@@ -943,28 +1009,27 @@ def _settle_existing_quality_vlm_attempt(
     )
 
 
+def _quality_vlm_stale_after_seconds(snapshot: dict[str, Any]) -> int:
+    """供应商超时之外留出收据与事务提交余量，再判定 attempt 已中断。"""
+    model = snapshot.get("model") if isinstance(snapshot.get("model"), dict) else {}
+    params = model.get("params") if isinstance(model.get("params"), dict) else {}
+    raw_timeout = params.get("timeout_seconds", 60)
+    if isinstance(raw_timeout, bool) or not isinstance(raw_timeout, (int, float)):
+        timeout_seconds = 60.0
+    else:
+        timeout_seconds = max(float(raw_timeout), 1.0)
+    return max(int(timeout_seconds * 2 + 60), 180)
+
+
 def _downgrade_q3_wireframe(
     report: SemanticQualityReportV1,
 ) -> SemanticQualityReportV1:
-    """Q3 线框降级：wireframe_or_placeholder 字段与对应 issue 不驱动 FAIL（评审
-    后降级，2026-07-27）。字段保守置 False、过滤 wireframe issue；其余字段与
-    decision 原样保留（decision 由 VLM 基于未被降级的字段自报，不被本函数改动）。
-    校准后经 ``Q3_WIREFRAME_DRIVES_FAIL`` 升回。"""
-    if Q3_WIREFRAME_DRIVES_FAIL:
-        return report
-    if not report.wireframe_or_placeholder_detected and not any(
-        issue.code == _Q3_WIREFRAME_ISSUE_CODE for issue in report.issues
-    ):
-        return report
-    from dataclasses import replace as _dc_replace
-
-    return _dc_replace(
+    """兼容调用面：按当前服务端策略归一 Q3 线框及最终裁决。"""
+    normalized, _diagnostics = normalize_semantic_quality_report(
         report,
-        wireframe_or_placeholder_detected=False,
-        issues=tuple(
-            issue for issue in report.issues if issue.code != _Q3_WIREFRAME_ISSUE_CODE
-        ),
+        wireframe_drives_fail=Q3_WIREFRAME_DRIVES_FAIL,
     )
+    return normalized
 
 
 def _save_q3_unknown(
@@ -1109,9 +1174,9 @@ def _merge_reports(
     *,
     q0_report: QualityReportV1,
     q1_report: QualityReportV1,
-    q2_report: QualityReportV1,
+    q2_report: QualityReportV1 | None,
 ) -> QualityReportV1:
-    """Q0+Q1+Q2 → 一份 deterministic 报告(装配规则见模块 docstring)。
+    """Q0+Q1+(可选 Q2) → 一份 deterministic 报告。
 
     input 分量:Q0 的六分量为主;Q1/Q2 只填 asset_content_hash 与
     quality_config_hash。asset_content_hash 是唯一的双源分量(P1-5):
@@ -1129,7 +1194,10 @@ def _merge_reports(
     merged_inputs = {field: INPUT_HASH_UNKNOWN_PLACEHOLDER for field in INPUT_HASH_FIELDS}
     merged_inputs.update(q0_report.input_hashes)
     actual_asset_hash: str | None = None
-    for label, report in (("q1", q1_report), ("q2", q2_report)):
+    evaluated_reports = [("q1", q1_report)]
+    if q2_report is not None:
+        evaluated_reports.append(("q2", q2_report))
+    for label, report in evaluated_reports:
         for field, value in report.input_hashes.items():
             if field == "asset_content_hash":
                 # 双源分量:Q1/Q2 的实际值优先于已并入的 Q0 声明值;
@@ -1157,20 +1225,23 @@ def _merge_reports(
         merged_inputs["asset_content_hash"] = actual_asset_hash
 
     rule_versions: dict[str, str] = {}
-    rule_versions.update(q2_report.rule_versions)
+    if q2_report is not None:
+        rule_versions.update(q2_report.rule_versions)
     rule_versions.update(q1_report.rule_versions)
     rule_versions.update(q0_report.rule_versions)
 
-    decision = max(
-        (q0_report.decision, q1_report.decision, q2_report.decision),
-        key=lambda item: _DECISION_RANK[item],
-    )
+    decisions = [q0_report.decision, q1_report.decision]
+    if q2_report is not None:
+        decisions.append(q2_report.decision)
+    decision = max(decisions, key=lambda item: _DECISION_RANK[item])
+    q2_metrics = q2_report.metrics if q2_report is not None else ()
+    q2_issues = q2_report.issues if q2_report is not None else ()
     return QualityReportV1(
         decision=decision,
         rule_versions=rule_versions,
         input_hashes=merged_inputs,
-        metrics=q0_report.metrics + q1_report.metrics + q2_report.metrics,
-        issues=q0_report.issues + q1_report.issues + q2_report.issues,
+        metrics=q0_report.metrics + q1_report.metrics + q2_metrics,
+        issues=q0_report.issues + q1_report.issues + q2_issues,
     )
 
 

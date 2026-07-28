@@ -400,7 +400,7 @@ class TestFrozenSnapshotAssembly:
         assert len(effective_calls) <= 1
         assert captured["ran_job_id"] == job_id
         assert captured["control_map_style"] == "solid"
-        assert captured["furniture_control_style"] == "none"  # 阶段 D 算法冻结
+        assert captured["furniture_control_style"] == "filled_v2"
         assert captured["render_mode"] == "edit"
         # 主 renderer 按冻结 config_id 从 DB 实体重建(密钥仍走实体密文)
         assert worker_harness["built_renderer_entity_ids"] == ["model-at-create"]
@@ -418,6 +418,56 @@ class TestFrozenSnapshotAssembly:
         size_contract = job.renderer_config_snapshot_json["size_contract"]
         assert captured["control_image_size"] == tuple(size_contract["provider_input"])
         assert size_contract["provider_input"] == [1280, 640]
+
+    def test_historical_none_furniture_style_is_replayed(
+        self,
+        db_session: Session,
+        worker_harness: dict,
+    ) -> None:
+        seed_model(
+            db_session,
+            entity_id="model-historical-none",
+            name="Historical Model",
+            remote_model_id="gpt-image-historical",
+            is_default=True,
+        )
+        job_id = create_render_job(db_session)
+        job = db_session.get(db_models.RenderJob, job_id)
+        assert job is not None
+        snapshot = dict(job.renderer_config_snapshot_json or {})
+        snapshot["furniture_control_style"] = "none"
+        job.renderer_config_snapshot_json = snapshot
+        db_session.commit()
+
+        worker_tasks._run_render_job_pipeline(job_id, Settings())
+
+        captured = worker_harness["pipeline_kwargs"]
+        assert captured["furniture_control_style"] == "none"
+
+    def test_historical_filled_furniture_style_is_replayed(
+        self,
+        db_session: Session,
+        worker_harness: dict,
+    ) -> None:
+        seed_model(
+            db_session,
+            entity_id="model-historical-filled",
+            name="Historical Filled Model",
+            remote_model_id="gpt-image-historical-filled",
+            is_default=True,
+        )
+        job_id = create_render_job(db_session)
+        job = db_session.get(db_models.RenderJob, job_id)
+        assert job is not None
+        snapshot = dict(job.renderer_config_snapshot_json or {})
+        snapshot["furniture_control_style"] = "filled"
+        job.renderer_config_snapshot_json = snapshot
+        db_session.commit()
+
+        worker_tasks._run_render_job_pipeline(job_id, Settings())
+
+        captured = worker_harness["pipeline_kwargs"]
+        assert captured["furniture_control_style"] == "filled"
 
     def test_default_model_switch_keeps_frozen_model_for_inflight_job(
         self,
@@ -527,9 +577,9 @@ class TestRuntimeFallbackWithoutSnapshot:
         assert captured["ran_job_id"] == job_id
         assert captured["renderer"].delegate is worker_harness["renderer"]  # guard 包裹
         assert worker_harness["built_renderer_entity_ids"] == ["model-runtime"]
-        # 阶段 D:控制图风格冻结为算法版本(solid + none),不读运营 effective
+        # 无快照旧数据按当前代码配方恢复，不读运营 effective。
         assert captured["control_map_style"] == "solid"
-        assert captured["furniture_control_style"] == "none"
+        assert captured["furniture_control_style"] == "filled_v2"
         assert captured["render_mode"] == "reference"  # params 无 render_mode → 默认
         # model_snapshot 为运行时默认模型的非密钥快照(无 config_id 字段)
         model_snapshot = captured["model_snapshot"]

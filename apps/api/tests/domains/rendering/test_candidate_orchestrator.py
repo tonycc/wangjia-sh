@@ -154,6 +154,29 @@ def test_frozen_execute_policy_none_for_non_execute(db_session) -> None:
     assert frozen_execute_policy(job) is None
 
 
+def test_frozen_execute_policy_rejects_malformed_declared_recovery(db_session) -> None:
+    _scene, _a, _r = _graph(db_session)
+    job = db_session.get(db_models.RenderJob, "job-c6")
+    job.renderer_config_snapshot_json = {"recovery": {"mode": "execute"}}
+    db_session.commit()
+
+    with pytest.raises(CandidateOrchestrationError, match="损坏"):
+        frozen_execute_policy(job)
+
+
+def test_frozen_execute_policy_rejects_hash_mismatch(db_session) -> None:
+    _scene, _a, _r = _graph(db_session)
+    job = db_session.get(db_models.RenderJob, "job-c6")
+    policy = _execute_policy()
+    job.renderer_config_snapshot_json = {
+        "recovery": {**policy.canonical_document(), "policy_hash": _hash("f")}
+    }
+    db_session.commit()
+
+    with pytest.raises(CandidateOrchestrationError, match="hash"):
+        frozen_execute_policy(job)
+
+
 # ---------------------------------------------------------------------------
 # 决策与幂等
 # ---------------------------------------------------------------------------

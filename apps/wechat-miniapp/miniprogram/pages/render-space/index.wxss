@@ -207,11 +207,22 @@
   padding: 20rpx 24rpx 8rpx;
 }
 
+.preset-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16rpx;
+}
+
 .preset-title {
   font-size: 28rpx;
   font-weight: 600;
   color: #33415a;
-  margin-bottom: 16rpx;
+}
+
+.preset-count {
+  color: #9aa0a8;
+  font-size: 22rpx;
 }
 
 .preset-row {
@@ -221,18 +232,19 @@
 .thumb {
   position: relative;
   display: inline-block;
-  width: 200rpx;
-  height: 200rpx;
+  width: 288rpx;
+  height: 180rpx;
   margin-right: 16rpx;
-  border-radius: 16rpx;
+  border-radius: 14rpx;
   overflow: hidden;
-  border: 3rpx solid transparent;
+  border: 4rpx solid transparent;
   background: #eef0f3;
   box-sizing: border-box;
 }
 
 .thumb-on {
   border-color: #f4703f;
+  box-shadow: 0 6rpx 16rpx rgba(244, 112, 63, 0.18);
 }
 
 .thumb-img {
@@ -253,16 +265,17 @@
 /* 选中态右上角对勾徽标 */
 .thumb-check {
   position: absolute;
-  top: 10rpx;
-  right: 10rpx;
-  width: 40rpx;
-  height: 40rpx;
+  top: 8rpx;
+  right: 8rpx;
+  width: 38rpx;
+  height: 38rpx;
   border-radius: 50%;
   background: #f4703f;
   color: #ffffff;
-  font-size: 24rpx;
-  line-height: 40rpx;
+  font-size: 22rpx;
+  line-height: 38rpx;
   text-align: center;
+  box-shadow: 0 2rpx 8rpx rgba(122, 48, 21, 0.2);
 }
 
 /* ── 渲染按钮 ── */

@@ -519,14 +519,26 @@ if (styleSelectScript.includes("createRenderJob")) {
 const layoutConfirmScriptPath = "miniprogram/pages/layout-confirm/index.ts";
 if (existsSync(join(root, layoutConfirmScriptPath))) {
   const layoutConfirmScript = readText(layoutConfirmScriptPath);
+  // 双轨并存:跳转路径由 page-variant 服务按运营端开关解析(3D/2D 两个效果图页)
   for (const snippet of [
     "createFloorplanSnapshot",
     "getSelectedStyleTemplate",
     "getSelectedRoomNameOverrides",
-    "/pages/render-space/index",
+    "resolveRenderSpaceUrl(snapshotId)",
   ]) {
     if (!layoutConfirmScript.includes(snippet)) {
       failures.push(`户型布局确认页应携参进入逐空间效果页: ${snippet}`);
+    }
+  }
+  // 双轨路由契约:page-variant 服务必须同时知晓两个效果图页且默认回退 3D
+  const pageVariantScript = readText("miniprogram/services/page-variant.ts");
+  for (const snippet of [
+    "/pages/render-space/index",
+    "/pages/render-space-plan/index",
+    "render_space_plan_enabled",
+  ]) {
+    if (!pageVariantScript.includes(snippet)) {
+      failures.push(`双轨路由服务缺少契约: ${snippet}`);
     }
   }
   if (
@@ -541,9 +553,10 @@ if (existsSync(join(root, renderSpaceScriptPath))) {
   const renderSpaceScript = readText(renderSpaceScriptPath);
   const renderSpaceMarkup = readText("miniprogram/pages/render-space/index.wxml");
   const renderSpaceConfig = readText("miniprogram/pages/render-space/index.json");
-  // 所见机位=出图机位:3D 预览选定机位必须随 room_cameras 提交渲染。
+  // 所见机位=出图机位:3D 预览选定机位必须随 room_cameras 提交渲染;
+  // 机位预设经共享 lib(buildSpaceCores → roomCameraPresets)装配
   for (const snippet of [
-    "roomCameraPresets",
+    "buildSpaceCores",
     "room_cameras",
     "snapshotView",
     "toThreeFurnitureItems",
@@ -592,6 +605,57 @@ if (existsSync(join(root, renderSpaceScriptPath))) {
   }
   if (!renderSpaceConfig.includes("structure-viewer-3d")) {
     failures.push("逐空间效果页需注册 structure-viewer-3d 组件");
+  }
+}
+// 双轨 2D 平面选版(render-space-plan):机位标记层 + 指纹结果身份 + 同一渲染契约
+const renderSpacePlanScriptPath = "miniprogram/pages/render-space-plan/index.ts";
+if (existsSync(join(root, renderSpacePlanScriptPath))) {
+  const renderSpacePlanScript = readText(renderSpacePlanScriptPath);
+  const renderSpacePlanMarkup = readText("miniprogram/pages/render-space-plan/index.wxml");
+  const renderSpacePlanConfig = readText("miniprogram/pages/render-space-plan/index.json");
+  for (const snippet of [
+    "toCameraOverlay",
+    "isResultEligible",
+    "room_cameras",
+    "cameraKeyOf",
+    "buildSpaceCores",
+  ]) {
+    if (!renderSpacePlanScript.includes(snippet)) {
+      failures.push(`效果图平面选版缺少机位渲染链路: ${snippet}`);
+    }
+  }
+  for (const snippet of [
+    "plan-viewer-2d",
+    "camera-markers",
+    "bind:cameratap",
+    "bind:cameradrag",
+    "{{renderButtonText}}",
+  ]) {
+    if (!renderSpacePlanMarkup.includes(snippet)) {
+      failures.push(`效果图平面选版缺少平面机位 UI: ${snippet}`);
+    }
+  }
+  for (const snippet of [
+    "getTodayQuota",
+    "isSameJobRetry",
+    "showRenderChargeConfirm",
+    "reverseRenderJobQuota",
+  ]) {
+    if (!renderSpacePlanScript.includes(snippet)) {
+      failures.push(`效果图平面选版缺少按空间计费闭环: ${snippet}`);
+    }
+  }
+  for (const snippet of [
+    "今日剩余空间渲染 {{quota.remaining}}/{{quota.daily_limit}} 次",
+    "每个新空间或新视角扣 1 次",
+    "同任务失败重试不扣",
+  ]) {
+    if (!renderSpacePlanMarkup.includes(snippet)) {
+      failures.push(`效果图平面选版缺少额度说明: ${snippet}`);
+    }
+  }
+  if (!renderSpacePlanConfig.includes("plan-viewer-2d")) {
+    failures.push("效果图平面选版需注册 plan-viewer-2d 组件");
   }
 }
 for (const snippet of ["createFloorplanSnapshot", "structure_snapshot", "rooms: []"]) {

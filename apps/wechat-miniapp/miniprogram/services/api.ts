@@ -366,6 +366,7 @@ export function getTodayQuota(): Promise<QuotaSummary> {
 
 export interface AppConfig {
   consult_lead_enabled: boolean;
+  render_space_plan_enabled: boolean;
 }
 
 export function getAppConfig(): Promise<AppConfig> {

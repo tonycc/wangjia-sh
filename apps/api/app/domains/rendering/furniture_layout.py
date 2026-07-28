@@ -20,7 +20,7 @@ from app.domains.rendering.control_maps import RoomGeometry
 FURNITURE_CATALOG: dict[str, list[tuple[str, str]]] = {
     "客厅": [
         ("沙发", "primary"), ("电视柜", "storage"), ("餐边柜", "storage"),
-        ("茶几", "central"), ("餐桌", "central"), ("餐椅", "central"),
+        ("茶几", "central"), ("餐桌", "central"),
     ],
     "卧室": [("床", "primary"), ("床头柜", "storage"), ("衣柜", "storage")],
     "儿童房": [
@@ -28,7 +28,7 @@ FURNITURE_CATALOG: dict[str, list[tuple[str, str]]] = {
         ("衣柜", "storage"),
     ],
     "书房": [("书桌", "desk"), ("书架", "storage"), ("座椅", "central")],
-    "餐厅": [("餐桌", "central"), ("餐椅", "central"), ("餐边柜", "storage")],
+    "餐厅": [("餐桌", "central"), ("餐边柜", "storage")],
     "厨房": [("橱柜", "fixture"), ("灶台", "fixture"), ("水槽", "fixture")],
     "卫生间": [("马桶", "fixture"), ("洗手台", "fixture"), ("淋浴", "fixture")],
     "阳台": [("休闲椅", "central"), ("洗衣机", "fixture")],
@@ -63,17 +63,17 @@ def _normalize_room_key(label: str) -> str:
     return text
 
 SCHEMA_VERSION = 1
-CATALOG_VERSION = 2  # 客厅=客餐一体(LDK):客厅组 + 餐厅组家具
-RULESET_VERSION = 2  # 语义组摆位:电视柜对沙发/茶几沙发前/餐区靠厨房/餐椅贴桌
+CATALOG_VERSION = 4  # 卫浴洁具尺寸修正；删除独立餐椅的 v3 语义继续保留
+RULESET_VERSION = 2  # 语义组摆位:电视柜对沙发/茶几沙发前/餐区靠厨房
 
 # 家具真实占位尺寸(mm):name -> (width 面宽, depth 进深, height 高)
 FURNITURE_DIMENSIONS: dict[str, tuple[int, int, int]] = {
     "沙发": (2200, 900, 800), "茶几": (1200, 600, 450), "电视柜": (1800, 400, 500),
     "床": (1800, 2000, 500), "床头柜": (500, 400, 500), "衣柜": (1600, 600, 2200),
     "儿童床": (1200, 2000, 500), "书桌": (1200, 600, 750), "书架": (800, 300, 2000),
-    "座椅": (500, 500, 900), "餐桌": (1400, 800, 750), "餐椅": (450, 450, 900),
+    "座椅": (500, 500, 900), "餐桌": (1400, 800, 750),
     "餐边柜": (1200, 400, 800), "橱柜": (2000, 600, 850), "灶台": (700, 600, 850),
-    "水槽": (800, 600, 850), "马桶": (700, 400, 750), "洗手台": (800, 500, 800),
+    "水槽": (800, 600, 850), "马桶": (400, 700, 750), "洗手台": (800, 500, 800),
     "淋浴": (900, 900, 2000), "休闲椅": (700, 700, 900), "洗衣机": (600, 600, 850),
     "鞋柜": (1000, 350, 1200), "挂衣架": (1000, 600, 1800), "储物柜": (800, 400, 1800),
 }
@@ -245,7 +245,7 @@ def solve_room_layout(
     (凹房正确);无解逐件降级(记 skipped 而非失败)。
     LI-2 钉住重排:fixed_items(用户拖定的家具,按 slot_id)原位不动并作障碍,其余件绕开重排。
     RULESET 2 语义组:电视柜放沙发对面墙、茶几放沙发正前;餐桌向厨房方向锚定
-    (kitchen_hint=厨房质心世界坐标)、餐椅贴桌、餐边柜就近餐桌;语义位无解回退通用策略。
+    (kitchen_hint=厨房质心世界坐标)、餐边柜就近餐桌;语义位无解回退通用策略。
     按名称特判而非扩 role:slot_id 含 role,保持稳定以兼容已保存的用户覆盖。
     """
     label = room_label or room.name
@@ -280,7 +280,7 @@ def solve_room_layout(
     skipped: list[str] = []
     role_index: dict[str, int] = {}
     sofa_ref: FurnitureItem | None = None   # 客厅组锚:电视柜/茶几跟随
-    table_ref: FurnitureItem | None = None  # 餐厅组锚:餐椅/餐边柜跟随
+    table_ref: FurnitureItem | None = None  # 餐厅组锚:餐边柜跟随
     local_kitchen = (
         (kitchen_hint[0] - origin_x, kitchen_hint[1] - origin_y)
         if kitchen_hint is not None else None
@@ -318,10 +318,6 @@ def solve_room_layout(
         elif name == "餐桌" and local_kitchen is not None:
             placement = _place_biased_central(
                 width, depth, centroid, local_kitchen, polygon, room_box, placed
-            )
-        elif name == "餐椅" and table_ref is not None:
-            placement = _place_beside_table(
-                width, depth, table_ref, polygon, room_box, placed
             )
         elif name == "餐边柜" and table_ref is not None:
             near_order = _walls_near_point(
@@ -416,7 +412,7 @@ def _place_central(
 
 
 # ---------------------------------------------------------------------------
-# RULESET 2 语义组摆位:客厅组(沙发-电视-茶几)与餐厅组(餐桌-餐椅-餐边柜)
+# RULESET 2 语义组摆位:客厅组(沙发-电视-茶几)与餐厅组(餐桌-餐边柜)
 # ---------------------------------------------------------------------------
 
 
@@ -501,31 +497,6 @@ def _place_biased_central(
         pull = min(dist, span * 0.3)
         anchor = (centroid[0] + dx / dist * pull, centroid[1] + dy / dist * pull)
     return _place_central(width, depth, anchor, polygon, room_box, placed)
-
-
-def _place_beside_table(
-    width: int, depth: int, table: FurnitureItem, polygon: list,
-    room_box: tuple[float, float, float, float], placed: list,
-) -> tuple[float, float, float, tuple] | None:
-    """餐椅:贴餐桌四边、面向桌心,按固定边序取首个合法位。"""
-    theta = math.radians(table.orientation_deg)
-    nx, ny = math.cos(theta), math.sin(theta)
-    tx, ty = -ny, nx
-    gap = 60.0
-    sides = [
-        ((nx, ny), table.depth_mm / 2 + depth / 2 + gap),
-        ((-nx, -ny), table.depth_mm / 2 + depth / 2 + gap),
-        ((tx, ty), table.width_mm / 2 + depth / 2 + gap),
-        ((-tx, -ty), table.width_mm / 2 + depth / 2 + gap),
-    ]
-    for (dx, dy), offset in sides:
-        cx = table.x_mm + dx * offset
-        cy = table.y_mm + dy * offset
-        orientation = math.degrees(math.atan2(-dy, -dx))  # 面向餐桌
-        aabb = _item_aabb(cx, cy, width, depth, orientation)
-        if _fits(aabb, polygon, room_box, placed):
-            return cx, cy, orientation, aabb
-    return None
 
 
 def _walls_near_point(ordered: list[int], walls: list, point: tuple[float, float]) -> list[int]:
@@ -623,7 +594,7 @@ def _polygon_contains_aabb(aabb: tuple, polygon: list) -> bool:
 
 
 def _dedup_counts(names: list[str]) -> list[str]:
-    """去重保序,重复计数:['餐椅','餐椅'] → ['餐椅×2']。"""
+    """去重保序,重复计数:['床头柜','床头柜'] → ['床头柜×2']。"""
     counts: dict[str, int] = {}
     for name in names:
         counts[name] = counts.get(name, 0) + 1

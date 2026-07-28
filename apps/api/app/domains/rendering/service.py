@@ -1,3 +1,4 @@
+import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -9,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.logging import log_event
+from app.core.storage import Storage
 from app.db import models as db_models
 from app.domains.ai_models.errors import AiModelNotFoundError
 from app.domains.ai_models.service import AiModelService
@@ -20,12 +22,19 @@ from app.domains.rendering.attempt_fencing import interrupt_running_attempts
 from app.domains.rendering.config_freeze import build_renderer_config_snapshot
 from app.domains.rendering.control_maps import SpatialModelBuilder
 from app.domains.rendering.schemas import (
+    AdminRenderJobDetail,
     CreateRenderJobRequest,
     RenderAsset,
+    RenderAttemptDetail,
+    RenderControlMapArtifact,
     RenderJob,
     RenderJobListItem,
     RenderJobStatus,
+    RenderQualityReportDetail,
+    RenderRecoveryDecisionDetail,
     RenderScene,
+    RenderSceneExecutionDetail,
+    RenderSceneSpecSnapshot,
     RenderSceneStatus,
     RetryRenderSceneResponse,
 )
@@ -192,12 +201,14 @@ class RenderJobService:
         quota_service: QuotaService,
         queue: RenderJobQueue,
         scene_max_retries: int = 3,
+        storage: Storage | None = None,
     ) -> None:
         self.db_session = db_session
         self.floorplan_service = floorplan_service
         self.quota_service = quota_service
         self.queue = queue
         self.scene_max_retries = scene_max_retries
+        self.storage = storage
 
     def create_render_job(
         self,
@@ -329,11 +340,19 @@ class RenderJobService:
             raise RenderJobNotFoundError(job_id)
         return self._to_render_job_schema(job)
 
-    def get_admin_render_job(self, job_id: str) -> RenderJob:
-        job = self._find_render_job_with_details(job_id=job_id)
+    def get_admin_render_job(self, job_id: str) -> AdminRenderJobDetail:
+        job = self._find_render_job_with_details(
+            job_id=job_id,
+            include_execution_evidence=True,
+        )
         if job is None:
             raise RenderJobNotFoundError(job_id)
-        return self._to_render_job_schema(job, include_all_assets=True)
+        render_job = self._to_render_job_schema(job, include_all_assets=True)
+        return AdminRenderJobDetail(
+            **render_job.model_dump(),
+            renderer_config_snapshot=job.renderer_config_snapshot_json,
+            execution_details=self._build_execution_details(job),
+        )
 
     def list_user_render_jobs(
         self,
@@ -585,20 +604,302 @@ class RenderJobService:
         self,
         job_id: str,
         user_id: str | None = None,
+        *,
+        include_execution_evidence: bool = False,
     ) -> db_models.RenderJob | None:
         query = select(db_models.RenderJob).where(db_models.RenderJob.id == job_id)
         if user_id is not None:
             query = query.where(db_models.RenderJob.user_id == user_id)
 
-        return self.db_session.scalar(
-            query.options(
-                selectinload(db_models.RenderJob.floor_plan_snapshot),
-                selectinload(db_models.RenderJob.structure_snapshot),
-                selectinload(db_models.RenderJob.style_template),
-                selectinload(db_models.RenderJob.scenes).selectinload(
-                    db_models.RenderScene.assets
-                ),
+        options = [
+            selectinload(db_models.RenderJob.floor_plan_snapshot),
+            selectinload(db_models.RenderJob.structure_snapshot),
+            selectinload(db_models.RenderJob.style_template),
+            selectinload(db_models.RenderJob.scenes).selectinload(
+                db_models.RenderScene.assets
+            ),
+        ]
+        if include_execution_evidence:
+            options.extend(
+                [
+                    selectinload(db_models.RenderJob.scenes).selectinload(
+                        db_models.RenderScene.attempts
+                    ),
+                    selectinload(db_models.RenderJob.scenes).selectinload(
+                        db_models.RenderScene.scene_spec_snapshot
+                    ),
+                ]
             )
+        return self.db_session.scalar(
+            query.options(*options)
+        )
+
+    def _build_execution_details(
+        self,
+        job: db_models.RenderJob,
+    ) -> list[RenderSceneExecutionDetail]:
+        scenes = sorted(job.scenes, key=lambda scene: scene.room_type)
+        scene_ids = [scene.id for scene in scenes]
+        if not scene_ids:
+            return []
+
+        reports = list(
+            self.db_session.scalars(
+                select(db_models.RenderQualityReport)
+                .where(db_models.RenderQualityReport.render_scene_id.in_(scene_ids))
+                .order_by(
+                    db_models.RenderQualityReport.created_at,
+                    db_models.RenderQualityReport.id,
+                )
+            )
+        )
+        decisions = list(
+            self.db_session.scalars(
+                select(db_models.RenderRecoveryDecision)
+                .where(db_models.RenderRecoveryDecision.render_scene_id.in_(scene_ids))
+                .order_by(
+                    db_models.RenderRecoveryDecision.created_at,
+                    db_models.RenderRecoveryDecision.id,
+                )
+            )
+        )
+        decision_report_ids: dict[str, list[str]] = {}
+        if decisions:
+            links = self.db_session.scalars(
+                select(db_models.RenderRecoveryDecisionReport).where(
+                    db_models.RenderRecoveryDecisionReport.render_recovery_decision_id.in_(
+                        [decision.id for decision in decisions]
+                    )
+                )
+            ).all()
+            for link in links:
+                decision_report_ids.setdefault(
+                    link.render_recovery_decision_id, []
+                ).append(link.render_quality_report_id)
+
+        reports_by_scene: dict[str, list[db_models.RenderQualityReport]] = {}
+        for report in reports:
+            reports_by_scene.setdefault(report.render_scene_id, []).append(report)
+        decisions_by_scene: dict[str, list[db_models.RenderRecoveryDecision]] = {}
+        for decision in decisions:
+            decisions_by_scene.setdefault(decision.render_scene_id, []).append(decision)
+
+        return [
+            RenderSceneExecutionDetail(
+                scene_id=scene.id,
+                selected_asset_id=scene.selected_asset_id,
+                retry_count=scene.retry_count,
+                scene_spec_snapshot=self._to_scene_spec_snapshot_schema(
+                    scene.scene_spec_snapshot
+                ),
+                control_maps=self._build_control_map_artifacts(job, scene),
+                attempts=[
+                    self._to_render_attempt_detail(attempt)
+                    for attempt in sorted(
+                        scene.attempts,
+                        key=lambda attempt: (
+                            attempt.started_at or attempt.created_at,
+                            attempt.attempt_type,
+                            attempt.attempt_no,
+                            attempt.id,
+                        ),
+                    )
+                ],
+                quality_reports=[
+                    self._to_render_quality_report_detail(report)
+                    for report in reports_by_scene.get(scene.id, [])
+                ],
+                recovery_decisions=[
+                    self._to_recovery_decision_detail(
+                        decision,
+                        decision_report_ids.get(decision.id, []),
+                    )
+                    for decision in decisions_by_scene.get(scene.id, [])
+                ],
+            )
+            for scene in scenes
+        ]
+
+    def _to_scene_spec_snapshot_schema(
+        self,
+        snapshot: db_models.SceneSpecSnapshot | None,
+    ) -> RenderSceneSpecSnapshot | None:
+        if snapshot is None:
+            return None
+        try:
+            parsed = json.loads(snapshot.canonical_json)
+        except (TypeError, ValueError):
+            parsed = {"_raw": snapshot.canonical_json}
+        if not isinstance(parsed, dict):
+            parsed = {"_value": parsed}
+        return RenderSceneSpecSnapshot(
+            id=snapshot.id,
+            schema_version=snapshot.schema_version,
+            content_hash=snapshot.content_hash,
+            revision=snapshot.revision,
+            spec=parsed,
+            created_at=snapshot.created_at,
+        )
+
+    def _build_control_map_artifacts(
+        self,
+        job: db_models.RenderJob,
+        scene: db_models.RenderScene,
+    ) -> list[RenderControlMapArtifact]:
+        attempts_by_id = {attempt.id: attempt for attempt in scene.attempts}
+        attempts_by_asset_id = {
+            attempt.asset_id: attempt
+            for attempt in scene.attempts
+            if attempt.asset_id is not None
+        }
+        artifacts: dict[
+            tuple[str | None, str, str],
+            RenderControlMapArtifact,
+        ] = {}
+        for asset in sorted(scene.assets, key=lambda item: item.id):
+            provenance = asset.provenance_manifest_json or {}
+            generation_attempt_id = provenance.get("generation_attempt_id")
+            if not isinstance(generation_attempt_id, str):
+                inferred_attempt = attempts_by_asset_id.get(asset.id)
+                generation_attempt_id = (
+                    inferred_attempt.id if inferred_attempt is not None else None
+                )
+            generation_attempt = (
+                attempts_by_id.get(generation_attempt_id)
+                if generation_attempt_id is not None
+                else None
+            )
+            for entry in provenance.get("control_maps_sent") or []:
+                if not isinstance(entry, Mapping):
+                    continue
+                role = entry.get("role")
+                delivery = entry.get("delivery")
+                content_hash = entry.get("content_hash")
+                if not all(
+                    isinstance(value, str) and value
+                    for value in (role, delivery, content_hash)
+                ):
+                    continue
+                key = (generation_attempt_id, role, content_hash)
+                artifact = artifacts.get(key)
+                if artifact is None:
+                    attempt_no = (
+                        generation_attempt.attempt_no
+                        if generation_attempt is not None
+                        else None
+                    )
+                    object_path = (
+                        f"render-jobs/{job.id}/control-maps/"
+                        f"{scene.id}/{attempt_no}-{role}.png"
+                        if attempt_no is not None
+                        else None
+                    )
+                    artifact = RenderControlMapArtifact(
+                        role=role,
+                        delivery=delivery,
+                        content_hash=content_hash,
+                        generation_attempt_id=generation_attempt_id,
+                        generation_attempt_no=attempt_no,
+                        object_path=object_path,
+                        image_url=self._signed_artifact_url(object_path),
+                    )
+                    artifacts[key] = artifact
+                if asset.id not in artifact.source_asset_ids:
+                    artifact.source_asset_ids.append(asset.id)
+        return sorted(
+            artifacts.values(),
+            key=lambda item: (
+                item.generation_attempt_no or 0,
+                {
+                    "whitebox": 0,
+                    "semantic": 1,
+                    "instance": 2,
+                    "depth": 3,
+                    "style_ref": 4,
+                }.get(item.role, 99),
+                item.content_hash,
+            ),
+        )
+
+    def _signed_artifact_url(self, object_path: str | None) -> str | None:
+        if object_path is None or self.storage is None:
+            return None
+        try:
+            return self.storage.signed_url(object_path, 3600)
+        except Exception:  # noqa: BLE001 - 中间产物签名失败不阻断详情主数据。
+            return None
+
+    def _to_render_attempt_detail(
+        self,
+        attempt: db_models.RenderAttempt,
+    ) -> RenderAttemptDetail:
+        return RenderAttemptDetail(
+            id=attempt.id,
+            attempt_type=attempt.attempt_type,
+            attempt_no=attempt.attempt_no,
+            status=attempt.status,
+            model_protocol=attempt.model_protocol,
+            model_name=attempt.model_name,
+            model_params=attempt.model_params_json,
+            prompt=attempt.prompt,
+            negative_prompt=attempt.negative_prompt,
+            control_image_hash=attempt.control_image_hash,
+            seed=attempt.seed,
+            provider_request_id=attempt.provider_request_id,
+            started_at=attempt.started_at,
+            finished_at=attempt.finished_at,
+            duration_ms=attempt.duration_ms,
+            error_code=attempt.error_code,
+            usage=attempt.usage_json,
+            unit_price_snapshot=attempt.unit_price_snapshot_json,
+            asset_id=attempt.asset_id,
+            input_hash=attempt.input_hash,
+            renderer_config_hash=attempt.renderer_config_hash,
+            output_manifest_hash=attempt.output_manifest_hash,
+            runtime_version=attempt.runtime_version_json,
+        )
+
+    def _to_render_quality_report_detail(
+        self,
+        report: db_models.RenderQualityReport,
+    ) -> RenderQualityReportDetail:
+        return RenderQualityReportDetail(
+            id=report.id,
+            asset_id=report.render_asset_id,
+            source_attempt_id=report.source_attempt_id,
+            report_type=report.report_type,
+            schema_version=report.schema_version,
+            policy_version=report.policy_version,
+            mode=report.mode,
+            decision=report.decision,
+            input_hash=report.input_hash,
+            input_hashes=report.input_hashes_json,
+            report_hash=report.report_hash,
+            rule_versions=report.rule_versions_json,
+            metrics=report.metrics_json,
+            issues=report.issues_json,
+            runtime_version=report.runtime_version_json,
+            created_at=report.created_at,
+        )
+
+    def _to_recovery_decision_detail(
+        self,
+        decision: db_models.RenderRecoveryDecision,
+        report_ids: list[str],
+    ) -> RenderRecoveryDecisionDetail:
+        return RenderRecoveryDecisionDetail(
+            id=decision.id,
+            source_asset_id=decision.source_asset_id,
+            mode=decision.mode,
+            policy_version=decision.policy_version,
+            policy_hash=decision.policy_hash,
+            decision_hash=decision.decision_hash,
+            action=decision.action,
+            reason_code=decision.reason_code,
+            decision=decision.decision_json,
+            provenance=decision.provenance_json,
+            quality_report_ids=sorted(report_ids),
+            created_at=decision.created_at,
         )
 
     def _get_available_style_template(self, template_id: str) -> db_models.StyleTemplate:

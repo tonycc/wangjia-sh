@@ -6,8 +6,11 @@
 
 本项目已形成微信小程序、FastAPI API、Celery worker、对象存储、Vue 管理端的本地验收闭环，并在 MVP 主链路之上完成了**供应链能力扩展 Phase 0–1**（IAM、物料域；原 Phase 2 报价域已被智能算量 v2 干净切换取代）、一轮**管理端 UI 重构**、**AI 唯一在线链 D1-D5 收口**、**C9-R1 Q3 离线保守回放**，以及**运行时配置单一来源**收口。
 
-当前渲染运行目标态为：冻结输入与 ControlBundle → 多图 AI 主生成 → Q0-Q3 → 单 bbox
-repair/一次全局重生成 → 唯一 selected 或稳定失败。PBR、Blender、shadow、Liblib、旧
+当前渲染运行目标态为：冻结输入与 ControlBundle → 多图 AI 主生成 → Q0/Q1 固定执行
+与 Q2/Q3 可配置门禁 → 单 bbox repair/一次全局重生成 → 唯一 selected 或稳定失败。
+Q2/Q3 默认 `shadow`；运营端可切换 `off/shadow/enforce`，配置只影响新任务，Q3
+为 `off` 时不调用质量 VLM。`off/plan_only` 先交付后异步评测，只有恢复模式
+`execute` 才在 selected 前应用 `enforce` 候选闸。PBR、Blender、PBR shadow、Liblib、旧
 Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家乐临时样本数据；真实酷家乐 API
 尚未接入。
 
@@ -28,9 +31,14 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
 ### AI 唯一在线链（当前主线）
 
 - **输入与控制**：SceneSpec/layout revision、相机、尺寸和模型配置冻结；同源白模、Semantic、
-  instance、depth、protect mask 组成版本化 ControlBundle。
+  instance、depth、protect mask 组成版本化 ControlBundle。新任务的生成控制配方已切换为
+  `solid + filled_v2`：白模使用类别代理几何，Semantic 使用同源家具分类色块；多图请求
+  显式标注图1/图2角色并保护门洞不被解释为柜体。历史 `none/filled` 任务继续按冻结
+  快照回放。
 - **质量与恢复**：Q0-Q3、write-ahead attempt、候选优先质量闸、单 bbox repair、一次全局
-  重生成、成本/deadline、候选裁决、唯一 selected 和 provenance 已接入。
+  重生成、成本/deadline、候选裁决、唯一 selected 和 provenance 已接入；运营端已增加
+  Q2/Q3 `off/shadow/enforce` 配置，Q0/Q1 固定执行；运营端同时展示恢复交付模式和
+  质检是否实际参与 selected 前裁决。
 - **阶段 B2**：Q3 正式人工准入为 `GO`。
 - **阶段 C**：工程链和真实 calibration 已完成，当前结论 `EXTEND`。39 输出中识别出
   22 个 Q3 false negative、15 个 false positive、12 个 false failure；24 个全局重生成
@@ -85,6 +93,27 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
 代码级遗留问题（渲染/布局链路梳理出的 6 项）见 [待处理问题清单](backlog.md)。
 
 ## 最近验证
+
+2026-07-28 在 `main`：
+
+- 修复生成控制链：新任务冻结 `furniture_control_style=filled_v2`，whitebox 与 Semantic
+  共用同一 FurnitureLayout、相机和 z-buffer；卫生间使用可辨认的马桶/洗手台代理几何、
+  非实心淋浴框和独立分类色，Prompt 明确洁具完整性并禁止替换为厨房水槽或岛台。历史
+  `none/filled` 保持可回放；边缘开口按 Semantic 同口径执行近平面和画幅裁剪，部分进入
+  画幅的窗不再被 Prompt 错写为“无窗”。可见开口进一步记录左/正面/右侧所属墙面，
+  Prompt 明确禁止侧墙窗跨墙角移动到正面墙或家具后方。未调用供应商、未生成效果图、
+  未产生供应商费用。
+- 完成质检与 candidate-first 复审修复：局部修复候选 B 强制完整 Q0-Q3 复评，
+  A/B 比较改用真实候选裁决；Q3 由服务端按指标和 error issue 归一 PASS/FAIL，
+  warning/info 不驱动恢复，线框降级保留原始布尔值、issue presence 和 confidence；
+  Q3 `FAIL` 无可执行 issue 时 fail-closed，损坏 execute 快照不得回落普通 selected。
+- Q3 重投增加同场景查找/创建行锁与冻结超时租约窗口：活跃 attempt 只重试、不二次
+  调用供应商，过期 attempt 才收敛 `quality_vlm_interrupted/UNKNOWN`。新任务冻结
+  `q3-semantic-shadow-v3`，旧 v1/v2 保持可回放。
+- 后端全量 `2106 passed`；窗户墙面归属链回归 `106 passed`；修复定向 `98 passed`、
+  二次交叉回归 `69 passed`、
+  v3/旧版本兼容回归 `44 passed`，Ruff 通过。管理端 `75 passed`，typecheck、lint、
+  production build、UI 契约和 OpenAPI drift 均通过。
 
 2026-07-27 在 `main`：
 

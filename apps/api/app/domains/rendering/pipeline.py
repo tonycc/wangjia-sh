@@ -52,6 +52,12 @@ from app.domains.rendering.quality import (
     QualityIssue,
     looks_like_wireframe_leak,
 )
+from app.domains.rendering.quality_gate import (
+    QUALITY_MODE_ENFORCE,
+    QUALITY_MODE_OFF,
+    QualityGateConfigError,
+    quality_gate_modes_from_renderer_snapshot,
+)
 from app.domains.rendering.quality_report import canonical_json_sha256 as _canonical_json_sha256
 from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
 from app.domains.rendering.service import RenderJobNotFoundError
@@ -592,9 +598,17 @@ class RenderPipeline:
                 furniture_plan_text = ""
                 scene_openings: list[VisibleOpening] | None = None
                 furniture_spots: list[FurnitureSpot] | None = None
-                # 家具体块进了控制图 → prompt 必须声明线框=占位语义 + 逐框身份锚定
-                wireframe_active = (
+                # 家具体块进了控制图 → prompt 必须声明占位语义 + 逐件身份锚定。
+                furniture_control_active = (
                     self.furniture_control_style != "none"
+                    and layout is not None
+                )
+                wireframe_active = (
+                    self.furniture_control_style == "wireframe"
+                    and layout is not None
+                )
+                filled_active = (
+                    self.furniture_control_style in {"filled", "filled_v2"}
                     and layout is not None
                 )
                 if target_room is not None and layout is not None:
@@ -606,8 +620,8 @@ class RenderPipeline:
                         spatial_model, target_room, control_width, control_height,
                         camera_xy=scene_camera_xy,
                     )
-                    if wireframe_active:
-                        # 家具方位锚定与控制图同一相机:逐框点名身份,防两跳重排
+                    if furniture_control_active:
+                        # 家具方位锚定与控制图同一相机:逐件点名身份,防两跳重排
                         furniture_spots = furniture_screen_spots(
                             target_room, layout.items, control_width, control_height,
                             camera_xy=scene_camera_xy,
@@ -624,6 +638,7 @@ class RenderPipeline:
                     render_mode=self.render_mode,
                     control_map_style=self.control_map_style,
                     furniture_wireframe=wireframe_active,
+                    furniture_filled=filled_active,
                     furniture_spots=furniture_spots,
                     furniture_names=(
                         [item.name for item in layout.items] if layout is not None else None
@@ -704,13 +719,16 @@ class RenderPipeline:
             image_url: str | None = None
             try:
                 self._check_render_result(scene.id, final)
-                # 线框泄漏交付闸（非 execute 路径）：execute 由 candidate-first 的
-                # Q2/Q3 候选闸承担拦截；off/plan_only 没有该闸，落库前必须恢复
-                # 线框硬拒绝，避免线框图直达用户可见结果（既有交付语义不回归）。
-                # 评测跑批期可显式关闭（wireframe_delivery_gate=False）改 shadow 记录。
+                # 线框泄漏交付闸（非 execute 路径）：只在本次确实向模型发送了家具
+                # wireframe 控制层时启用。未发送家具线框时，瓷砖缝、玻璃边框和柜体
+                # 棱线会被旧细线密度启发式误判，不能以不存在的“占位线框泄漏”拒绝
+                # 成图。execute 由 candidate-first 的 Q2/Q3 候选闸承担拦截；评测
+                # 跑批期仍可显式关闭（wireframe_delivery_gate=False）改 shadow 记录。
                 if (
                     self.wireframe_delivery_gate
-                    and self._execute_policy_or_none(scene) is None
+                    and not self._has_execute_policy_intent(scene)
+                    and self.furniture_control_style == "wireframe"
+                    and layout is not None
                     and looks_like_wireframe_leak(final.image_bytes)
                 ):
                     raise QualityCheckError(
@@ -848,7 +866,26 @@ class RenderPipeline:
         可交付候选或稳定失败；Q3 UNKNOWN/线框等阻断问题 fail-closed，绝不交付。
         off/plan_only 维持既有"先 selected 后 shadow 评测"行为不变。
         """
-        execute = self._execute_policy_or_none(scene)
+        from app.domains.rendering.candidate_orchestrator import (
+            CandidateOrchestrationError,
+        )
+
+        try:
+            execute = self._execute_policy_or_none(scene)
+        except CandidateOrchestrationError as error:
+            self._finalize_attempt_in_transaction(
+                generation_attempt,
+                "FAILED",
+                error_code=error_codes.SYSTEM_RECOVERY_POLICY_INVALID,
+            )
+            self._finalize_scene_failed(
+                scene,
+                token,
+                f"execute 冻结恢复策略无效（{error}）",
+                failure_code=error_codes.SYSTEM_RECOVERY_POLICY_INVALID,
+                failure_origin="system",
+            )
+            return None
         if execute is not None:
             return self._finalize_scene_candidate_first(
                 scene, token, image_url, result,
@@ -875,6 +912,13 @@ class RenderPipeline:
         from app.domains.rendering.candidate_orchestrator import frozen_execute_policy
 
         return frozen_execute_policy(scene.render_job)
+
+    @staticmethod
+    def _has_execute_policy_intent(scene: db_models.RenderScene) -> bool:
+        """只用于旧线框闸分流；正式策略解析在终态化入口 fail-closed。"""
+        snapshot = scene.render_job.renderer_config_snapshot_json
+        raw = snapshot.get("recovery") if isinstance(snapshot, dict) else None
+        return isinstance(raw, dict) and raw.get("mode") == "execute"
 
     def _finalize_scene_candidate_first(
         self,
@@ -907,11 +951,22 @@ class RenderPipeline:
         try:
             if not isinstance(renderer_snapshot, dict):
                 raise RecoveryBudgetError("renderer 配置快照缺失")
+            quality_gate = quality_gate_modes_from_renderer_snapshot(
+                renderer_snapshot
+            )
+            quality_model = (
+                None
+                if quality_gate.q3 == QUALITY_MODE_OFF
+                else quality_model_from_renderer_snapshot(
+                    renderer_snapshot,
+                    required=quality_gate.q3 == QUALITY_MODE_ENFORCE,
+                )
+            )
             action_costs = recovery_action_costs(
                 primary_model=renderer_snapshot.get("model"),
                 repair_model=renderer_snapshot.get("repair_model"),
                 backup_model=renderer_snapshot.get("backup_model"),
-                quality_model=quality_model_from_renderer_snapshot(renderer_snapshot),
+                quality_model=quality_model,
             )
 
             def deadline_check() -> bool:
@@ -920,7 +975,7 @@ class RenderPipeline:
                     deadline_seconds=recovery_policy.deadline_seconds,
                 )
 
-        except RecoveryBudgetError as error:
+        except (QualityGateConfigError, RecoveryBudgetError) as error:
             self._finalize_attempt_in_transaction(
                 generation_attempt,
                 "FAILED",
@@ -970,7 +1025,15 @@ class RenderPipeline:
             evaluate_candidate=lambda cid: self._evaluate_candidate_after_sync(scene, cid),
             run_repair=lambda src, region: self._run_paid_repair(scene, token, src, region),
             run_regenerate=lambda kind: self._run_paid_regenerate(scene, token, kind),
-            compare_ab=lambda a_id, b_id: self._compare_candidates_ab(scene, a_id, b_id),
+            compare_ab=lambda a_id, b_id, verdict_a, verdict_b: (
+                self._compare_candidates_ab(
+                    scene,
+                    a_id,
+                    b_id,
+                    verdict_a=verdict_a,
+                    verdict_b=verdict_b,
+                )
+            ),
             recovery_deadline_exceeded=deadline_check,
         )
         if outcome.outcome == "selected" and outcome.selected_candidate_id is not None:
@@ -1184,7 +1247,7 @@ class RenderPipeline:
         return asset_id
 
     def _evaluate_candidate_verdict(self, scene: db_models.RenderScene, candidate_id: str):
-        """同步候选 Q0-Q3 闸：聚合已落库质量报告为 CandidateVerdict（只读）。"""
+        """按冻结模式聚合候选报告；shadow 证据不参与阻断或恢复。"""
         from sqlalchemy import select as _select
 
         from app.domains.rendering.candidate_orchestrator import CandidateVerdict
@@ -1205,22 +1268,76 @@ class RenderPipeline:
         q3_unknown_reason: str | None = None
         q3_error_code: str | None = None
         deliverable = True
+        has_deterministic = False
         has_semantic = False
+        quality_gate = quality_gate_modes_from_renderer_snapshot(
+            scene.render_job.renderer_config_snapshot_json
+        )
+        q2_issue_codes = {
+            error_codes.QUALITY_TECHNICAL_OVEREXPOSED,
+            error_codes.QUALITY_TECHNICAL_UNDEREXPOSED,
+            error_codes.QUALITY_TECHNICAL_ABNORMAL_BORDER,
+            error_codes.QUALITY_TECHNICAL_CORRUPTION,
+            error_codes.QUALITY_WIREFRAME_LEAK_LOCAL,
+            error_codes.QUALITY_WIREFRAME_LEAK_GLOBAL,
+        }
         for report in reports:
             report_ids.append(report.id)
             report_hashes.append(report.report_hash)
+            report_is_enforced = (
+                report.report_type != "semantic"
+                or quality_gate.q3 == QUALITY_MODE_ENFORCE
+            )
+            raw_issue_count = 0
+            included_issue_count = 0
             for issue in report.issues_json or []:
+                raw_issue_count += 1
                 code = issue.get("code")
-                if isinstance(code, str) and code:
+                evidence = issue.get("evidence")
+                rule_version = (
+                    evidence.get("rule_version")
+                    if isinstance(evidence, dict)
+                    else None
+                )
+                is_q2_issue = (
+                    code in q2_issue_codes
+                    or (
+                        isinstance(rule_version, str)
+                        and rule_version.startswith("q2-")
+                    )
+                )
+                is_shadow_q2 = (
+                    report.report_type == "deterministic"
+                    and quality_gate.q2 != QUALITY_MODE_ENFORCE
+                    and is_q2_issue
+                )
+                if (
+                    report_is_enforced
+                    and not is_shadow_q2
+                    and issue.get("severity") == "error"
+                    and isinstance(code, str)
+                    and code
+                ):
                     issue_codes.append(code)
-                object_id = issue.get("object_id")
-                if isinstance(object_id, str) and object_id:
-                    target_ids.append(object_id)
-            if report.decision == "FAIL":
-                deliverable = False
+                    included_issue_count += 1
+                    deliverable = False
+                    object_id = issue.get("object_id")
+                    if isinstance(object_id, str) and object_id:
+                        target_ids.append(object_id)
+            if report.report_type == "deterministic":
+                has_deterministic = True
+                if (
+                    report.decision == "FAIL"
+                    and raw_issue_count == 0
+                    and included_issue_count == 0
+                ):
+                    deliverable = False
             if report.report_type == "semantic":
                 has_semantic = True
-                q3_state = report.decision
+                if quality_gate.q3 == QUALITY_MODE_ENFORCE:
+                    q3_state = report.decision
+                    if report.decision == "FAIL":
+                        deliverable = False
                 metrics = report.metrics_json or {}
                 unknown = metrics.get("unknown_reason")
                 if isinstance(unknown, dict) and isinstance(unknown.get("value"), str):
@@ -1228,11 +1345,17 @@ class RenderPipeline:
                 runtime = report.runtime_version_json or {}
                 if isinstance(runtime.get("quality_vlm_error_code"), str):
                     q3_error_code = runtime["quality_vlm_error_code"]
-        # Q3 语义证据缺失 → 未知不等于通过（execute q3_required）。
-        if not has_semantic:
+        if not has_deterministic:
+            deliverable = False
+        # 只有 enforce 要求 Q3 证据；off/shadow 对恢复规划呈现为 PASS。
+        if quality_gate.q3 == QUALITY_MODE_ENFORCE and not has_semantic:
             q3_state = "UNKNOWN"
             q3_unknown_reason = q3_unknown_reason or "provider_unavailable"
             deliverable = False
+        elif quality_gate.q3 != QUALITY_MODE_ENFORCE:
+            q3_state = "PASS"
+            q3_unknown_reason = None
+            q3_error_code = None
         return CandidateVerdict(
             deliverable=deliverable,
             q3_state=q3_state,  # type: ignore[arg-type]
@@ -1546,7 +1669,15 @@ class RenderPipeline:
 
         return canonical_recovery_sha256(self.repairer_snapshot or self.model_snapshot or {})
 
-    def _compare_candidates_ab(self, scene, a_id, b_id) -> str:
+    def _compare_candidates_ab(
+        self,
+        scene,
+        a_id,
+        b_id,
+        *,
+        verdict_a,
+        verdict_b,
+    ) -> str:
         """C4 A/B 保护区漂移硬闸：读 A/B 字节 + repair_region，返回比较 decision。"""
         from app.domains.rendering.edit_comparison import compare_candidates
 
@@ -1576,9 +1707,13 @@ class RenderPipeline:
             source_asset_content_hash=a.content_hash or "",
             candidate_asset_content_hash=b.content_hash or "",
             region=region,
-            target_region_improvement="pass",  # 由 B 的 Q0-Q3 复评在编排层判定
-            q3_candidate_result="pass",
-            new_blocking_issue=False,
+            target_region_improvement=(
+                "pass"
+                if verdict_b.deliverable
+                else ("unknown" if verdict_b.q3_state == "UNKNOWN" else "fail")
+            ),
+            q3_candidate_result=verdict_b.q3_state.lower(),
+            new_blocking_issue=verdict_b.new_blocking_issue,
         )
         return report.decision
 

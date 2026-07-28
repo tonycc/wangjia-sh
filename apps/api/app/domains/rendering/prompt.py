@@ -9,6 +9,11 @@ from app.domains.rendering.semantic_map import SEMANTIC_PALETTE_LEGEND
 
 # 屏幕方位(相机 forward 相对,visible_openings.orientation)→ 中文方位词
 _ORIENTATION_CN = {"left": "左侧", "front": "中部", "right": "右侧"}
+_WALL_PLANE_CN = {
+    "left": "左侧纵深墙面",
+    "front": "正面墙",
+    "right": "右侧纵深墙面",
+}
 
 
 def _door_anchor_sentence(openings: list[VisibleOpening]) -> str | None:
@@ -43,6 +48,28 @@ def _no_window_sentence(openings: list[VisibleOpening] | None) -> str | None:
     )
 
 
+def _window_anchor_sentence(openings: list[VisibleOpening]) -> str | None:
+    """同时锚定窗的画面位置和实际墙面，防止侧墙窗被模型摊平到正面墙。"""
+    windows = [opening for opening in openings if opening.kind == "window"]
+    if not windows:
+        return None
+    anchors: list[str] = []
+    for window in windows:
+        screen_position = _ORIENTATION_CN.get(window.orientation, "中部")
+        wall_plane = _WALL_PLANE_CN.get(window.wall_plane or "")
+        if wall_plane is None:
+            anchors.append(f"画面{screen_position}的天蓝色区域")
+        else:
+            anchors.append(
+                f"画面{screen_position}、位于{wall_plane}的天蓝色区域"
+            )
+    return (
+        "、".join(anchors)
+        + "是窗户。每扇窗必须保留在对应墙面和平面内，不得跨过墙角移动到相邻墙面；"
+        "侧墙窗不得改到正面墙或家具后方。"
+    )
+
+
 def _furniture_anchor_sentence(spots: list[FurnitureSpot] | None) -> str | None:
     """家具占位框的身份对应表(第三轮,2026-07-13):框位置对但身份丢失时,
     B 跳按客厅模板重排(沙发挪去贴墙、电视柜换墙,轴线关系尽失)。
@@ -69,7 +96,6 @@ def _furniture_anchor_sentence(spots: list[FurnitureSpot] | None) -> str | None:
 _FURNITURE_RELATIONS: list[tuple[frozenset[str], str]] = [
     (frozenset({"沙发", "电视柜"}), "电视柜与沙发面对面摆放"),
     (frozenset({"沙发", "茶几"}), "茶几位于沙发正前方"),
-    (frozenset({"餐桌", "餐椅"}), "餐椅紧贴餐桌摆放"),
 ]
 
 
@@ -84,7 +110,7 @@ def _furniture_relation_sentence(furniture_names: list[str] | None) -> str | Non
 
 
 def _furniture_checklist(furniture_names: list[str]) -> str:
-    """家具清单(去重保序,重复计数):['餐椅','餐椅'] → '餐椅×2'。"""
+    """家具清单(去重保序,重复计数):['床头柜','床头柜'] → '床头柜×2'。"""
     counts: Counter[str] = Counter()
     ordered: list[str] = []
     for name in furniture_names:
@@ -93,6 +119,18 @@ def _furniture_checklist(furniture_names: list[str]) -> str:
         counts[name] += 1
     return "、".join(
         f"{name}×{counts[name]}" if counts[name] > 1 else name for name in ordered
+    )
+
+
+def _bathroom_fixture_sentence(furniture_names: list[str] | None) -> str | None:
+    names = set(furniture_names or [])
+    required = {"马桶", "洗手台", "淋浴"}
+    if not required <= names:
+        return None
+    return (
+        "必须完整且清晰地生成三类卫生间洁具：马桶应呈现可辨认的坐便器与水箱，"
+        "洗手台应呈现台盆与水龙头，淋浴区应呈现花洒和可通行的淋浴空间；"
+        "三者不得缺失、互相替代，也不得把洗手台画成厨房水槽、橱柜或岛台。"
     )
 
 
@@ -117,6 +155,7 @@ class RenderPromptBuilder:
         render_mode: str = "reference",
         control_map_style: str = "lineart",
         furniture_wireframe: bool = False,
+        furniture_filled: bool = False,
         furniture_spots: list[FurnitureSpot] | None = None,
         furniture_names: list[str] | None = None,
     ) -> RenderPrompt:
@@ -144,9 +183,11 @@ class RenderPromptBuilder:
             sentences.append(geometry)
 
         if has_control_image:
-            # semantic 控制图:先告知色板语义,否则彩色分区图无从解读(OPT1-10 收尾)。
-            # lineart 是自解释线框,不需图例。
-            if control_map_style == "semantic":
+            if control_map_style in {"solid", "semantic"}:
+                sentences.append(
+                    "输入包含两张同机位控制图：图1是白模结构控制图，图2是语义分区图；"
+                    "两图表达同一房间、同一机位，必须同时遵守。"
+                )
                 sentences.append(SEMANTIC_PALETTE_LEGEND)
             # edit:指令式重绘口吻(编辑模型);reference:参考图口吻(默认)。措辞随
             # 模型能力配置切换,参考图模式为配置回退(OPT1-11)。
@@ -154,7 +195,7 @@ class RenderPromptBuilder:
             # "不得增减"——spike ②″ 实测对门形式与防幻觉有效
             if render_mode == "edit":
                 lead = (
-                    "这张图是房间的结构参考图。请将其重绘为写实的室内设计效果图，"
+                    "图1白模和图2语义图是房间的结构参考图。请将其重绘为写实的室内设计效果图，"
                     "严格保持墙体、门、窗的位置与房间结构不变，不要增加或删减任何门窗；"
                 )
             else:
@@ -168,6 +209,15 @@ class RenderPromptBuilder:
             # (2026-07-13 真机失真案例)——有可见开口信息时按方位锚定(视角内无门则
             # 不提门,避免诱导);无开口信息时保底通用句
             if control_map_style == "solid":
+                has_visible_door = (
+                    visible_openings is None
+                    or any(item.kind == "door" for item in visible_openings)
+                )
+                if has_visible_door:
+                    sentences.append(
+                        "图1中的黑色门洞与图2中的蓝色门区是同一个门，"
+                        "门区必须保持为门，不得改成衣柜、橱柜、储物柜或其他家具。"
+                    )
                 if visible_openings is not None:
                     anchor = _door_anchor_sentence(visible_openings)
                     if anchor:
@@ -180,6 +230,10 @@ class RenderPromptBuilder:
             no_window = _no_window_sentence(visible_openings)
             if no_window:
                 sentences.append(no_window)
+            elif visible_openings is not None:
+                window_anchor = _window_anchor_sentence(visible_openings)
+                if window_anchor:
+                    sentences.append(window_anchor)
             # LI-4 家具体块:线框语义必须在第一跳声明——只靠 controlnet 线吸附时,
             # 框会被画成金属架/货架且家具自行摆位(2026-07-13 真机失真案例),
             # 第二跳只能清理框残影、救不回位置
@@ -190,6 +244,16 @@ class RenderPromptBuilder:
                     "必须有实体材质与体积，不要把线框画成金属架、货架、衣架空框或线描轮廓，"
                     "成图中不得残留任何线框。"
                 )
+            elif furniture_filled:
+                sentences.append(
+                    "图1中的灰色实体几何块与图2中的家具语义色块是同一家具占位："
+                    "请在对应位置生成与其体量相符的实体家具，保持位置、朝向和大致尺寸，"
+                    "不得把家具移到门洞处，也不得用家具遮挡门窗。"
+                )
+            if furniture_wireframe or furniture_filled:
+                bathroom_fixtures = _bathroom_fixture_sentence(furniture_names)
+                if bathroom_fixtures:
+                    sentences.append(bathroom_fixtures)
                 anchor_furniture = _furniture_anchor_sentence(furniture_spots)
                 if anchor_furniture:
                     sentences.append(anchor_furniture)
@@ -205,6 +269,12 @@ class RenderPromptBuilder:
         negatives = list(_BASE_NEGATIVES)
         if furniture_wireframe:
             negatives.extend(["金属框架", "空心盒子", "货架", "线框家具"])
+        if furniture_wireframe or furniture_filled:
+            negatives.extend(["家具移位", "家具遮挡门窗", "门洞变成柜体"])
+        if visible_openings and any(item.kind == "window" for item in visible_openings):
+            negatives.append("窗户跨墙移位")
+        if _bathroom_fixture_sentence(furniture_names):
+            negatives.extend(["厨房水槽", "厨房岛台", "洁具缺失"])
         style_negative = config.get("negative_prompt")
         if isinstance(style_negative, str) and style_negative:
             negatives.append(style_negative)

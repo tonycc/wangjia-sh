@@ -267,6 +267,14 @@ def plan_recovery(
                 reason_code="local_issue_primary_deliverable",
             )
         return _global_or_fail(policy, planning, reason_code="local_issue_not_repairable")
+    if planning.q3_state == "FAIL":
+        return _decision(
+            policy,
+            planning,
+            action=RECOVERY_ACTION_FAIL,
+            scope="none",
+            reason_code="q3_failed_without_actionable_issue",
+        )
     return _decision(
         policy,
         planning,

@@ -111,7 +111,13 @@ def test_multi_control_maps_ordered_content() -> None:
         {"image": "data:image/png;base64," + base64.b64encode(b"wb").decode("ascii")},
         {"image": "data:image/png;base64," + base64.b64encode(b"sm").decode("ascii")},
         {"image": "data:image/png;base64," + base64.b64encode(b"st").decode("ascii")},
-        {"text": "按图1白模、图2语义、图3风格渲染"},
+        {
+            "text": (
+                "输入图角色（按发送顺序）：图1=白模结构控制图；"
+                "图2=语义分区控制图；图3=风格参考图。"
+                "按图1白模、图2语义、图3风格渲染"
+            )
+        },
     ]
     assert content == expected
 

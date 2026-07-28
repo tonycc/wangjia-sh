@@ -1,13 +1,14 @@
 // 出图机位(平视效果图):注视点=按房间类型语义选「主角」(卧室→床/客厅→沙发/书房→书桌…,
 // 无匹配退「占地最大那件」),相机站位按评分选取——朝向对齐(站主角正面半球,不拍背板)
-// + 距离带(理想 3m 中景,不远不贴脸);备选=与主视角张角 ≥90° 的候选中评分最高。
+// + 距离带(理想 3m 中景,不远不贴脸);备选优先主角侧前方,并保证与主视角有足够区分。
+// 所有机位都要求视线线段完整留在房间内、眼位避开家具占地,避免凹形房间穿墙和镜头钻进家具。
 // 眼高在小程序与后端(camera_for_room)都冻结 1.5m。
 // 注:浏览用的"俯视全景"是另一套相机(structure-viewer-3d roomOverview),不受此约束。
 //
 // 用内点网格而非多边形顶点:真实户型的飘窗凸台/AC 凹角会制造大量假「墙角」,顶点法不鲁棒;
 // 内点网格 + 边界距离对复杂形状稳定。坐标世界毫米,直接作为 RoomCameraOverride 提交后端。
 import type { Point2D } from "./geometry";
-import { pointInPolygon } from "./geometry";
+import { pointInPolygon, rayPolygonIntersection } from "./geometry";
 
 export type CameraPreset = {
   eyeXMm: number;
@@ -20,10 +21,12 @@ export type CameraPreset = {
 // name/frontDeg(世界系正面法向,0=+x)用于语义选主角与站位朝向评分
 export type FurniturePoint = {
   areaMm2: number;
+  depthMm?: number;
   xMm: number;
   yMm: number;
   frontDeg?: number;
   name?: string;
+  widthMm?: number;
 };
 
 // 俯视全景机位(浏览用,非出图):平面站位在墙角、抬高俯瞰,含注视点高度与水平 FOV。
@@ -42,6 +45,9 @@ const INTERIOR_GRID = 16; // 手机端够密(后端 32);预设只需构图近似
 const MIN_WALL_CLEARANCE_MM = 300; // 相机离墙余量,避免贴墙/怼家具
 const MIN_EYE_TARGET_SEPARATION_MM = 1200; // eye 到注视点最小间距,保证纵深、不贴脸
 const MIN_PRESET_SEPARATION_MM = 1200; // 两机位 eye 去重(太近视为同一视角)
+const MIN_PRESET_ANGLE_DEG = 42; // 两推荐视角至少错开约 45°,但不强迫拍主角背面
+const FURNITURE_CAMERA_CLEARANCE_MM = 180; // 眼位与家具占地额外安全边界
+const SIGHTLINE_SAMPLE_COUNT = 24; // 凹形房间视线采样,避免 eye/target 都合法但中间穿墙
 
 // 站位评分(取代单纯"离主角最远"):朝向对齐 + 距离带。
 // 朝向:站主角正面半球(±90°)避免拍床背/沙发背;正背向相差 3000mm 评分当量。
@@ -109,6 +115,42 @@ function distanceToBoundary(point: Point2D, polygon: Point2D[]): number {
     }
   }
   return best;
+}
+
+// eye/target 均在多边形内仍不足以保证凹形房间不穿墙；对整条视线做等距采样。
+// 该函数也供 3D 预览的手势偏航钳制复用。
+export function sightlineStaysInsidePolygon(
+  eye: Point2D,
+  target: Point2D,
+  polygon: Point2D[],
+): boolean {
+  for (let index = 0; index <= SIGHTLINE_SAMPLE_COUNT; index += 1) {
+    const ratio = index / SIGHTLINE_SAMPLE_COUNT;
+    const point = {
+      x: eye.x + (target.x - eye.x) * ratio,
+      y: eye.y + (target.y - eye.y) * ratio,
+    };
+    if (!pointInPolygon(point, polygon)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function eyeClearsFurniture(point: Point2D, furniture: FurniturePoint[]): boolean {
+  return furniture.every((item) => {
+    const width = item.widthMm ?? Math.sqrt(Math.max(item.areaMm2, 0));
+    const depth = item.depthMm ?? Math.sqrt(Math.max(item.areaMm2, 0));
+    const rotation = -((item.frontDeg ?? 0) * Math.PI) / 180;
+    const deltaX = point.x - item.xMm;
+    const deltaY = point.y - item.yMm;
+    const localX = deltaX * Math.cos(rotation) - deltaY * Math.sin(rotation);
+    const localY = deltaX * Math.sin(rotation) + deltaY * Math.cos(rotation);
+    return (
+      Math.abs(localX) > width / 2 + FURNITURE_CAMERA_CLEARANCE_MM
+      || Math.abs(localY) > depth / 2 + FURNITURE_CAMERA_CLEARANCE_MM
+    );
+  });
 }
 
 function toPreset(eye: Point2D, target: Point2D): CameraPreset {
@@ -181,7 +223,9 @@ export function roomCameraPresets(
     .map((entry) => entry.point)
     .filter(
       (point) =>
-        Math.hypot(point.x - target.x, point.y - target.y) >= MIN_EYE_TARGET_SEPARATION_MM,
+        Math.hypot(point.x - target.x, point.y - target.y) >= MIN_EYE_TARGET_SEPARATION_MM
+        && eyeClearsFurniture(point, furniture)
+        && sightlineStaysInsidePolygon(point, target, polygon),
     );
   if (candidates.length === 0) {
     return [];
@@ -198,8 +242,8 @@ export function roomCameraPresets(
     }
   }
 
-  // 备选 = 与主视角张角 ≥90°(方向点积 ≤0)的候选中评分最高(约束下最优,不再纯求对望);
-  // 无满足者放宽为「与主视角间距达标」中评分最高,兜底保证有第二视角可选
+  // 备选 = 与主视角至少错开约 45°的高分侧前方视角。
+  // 不再强制 ≥90°/对望,避免为了差异度转到床、沙发等主角背面。
   const vPrimary = unitFrom(target, primary);
   let secondary: Point2D | null = null;
   let secondaryScore = -Infinity;
@@ -215,7 +259,9 @@ export function roomCameraPresets(
       relaxed = point;
     }
     const v = unitFrom(target, point);
-    if (vPrimary.x * v.x + vPrimary.y * v.y <= 0 && score > secondaryScore) {
+    const dot = Math.max(-1, Math.min(1, vPrimary.x * v.x + vPrimary.y * v.y));
+    const angleDeg = (Math.acos(dot) * 180) / Math.PI;
+    if (angleDeg >= MIN_PRESET_ANGLE_DEG && score > secondaryScore) {
       secondaryScore = score;
       secondary = point;
     }
@@ -364,4 +410,145 @@ function nearestInteriorPoint(target: Point2D, interior: { point: Point2D }[]): 
     }
   }
   return best;
+}
+
+// ── 机位语义文案(render-space-plan 视角信息卡) ────────────────────────────
+// 倾向性描述而非确定性承诺("主要朝向/预计包含");纯前端确定性规则,失败回退
+// "机位 N · 推荐视角"。微调后的相机由页面以 presetIndex=-1 临时生成,不缓存
+
+export interface CameraDescriptionInput {
+  camera: CameraPreset;
+  presetIndex: number; // -1 = 自定义视角(微调后)
+  furniture: { areaMm2: number; xMm: number; yMm: number; name?: string }[];
+  roomPolygon: Point2D[];
+  doorMidpoints?: Point2D[]; // 已归属当前房间的门洞中点(可空)
+}
+
+export interface CameraDescription {
+  title: string;
+  desc: string;
+}
+
+// 门洞归属:开口点集中点到房间任一边的最近距离 ≤ toleranceMm 时归属该房间。
+// 开口点集由页面经 parse.toOpeningPoints(StructureSnapshot.openings)提供
+export function filterRoomDoorMidpoints(
+  openingPoints: Point2D[][],
+  roomPolygon: Point2D[],
+  toleranceMm = 300,
+): Point2D[] {
+  const result: Point2D[] = [];
+  const segments: { a: Point2D; b: Point2D }[] = [];
+  for (let i = 0; i < roomPolygon.length; i += 1) {
+    segments.push({ a: roomPolygon[i], b: roomPolygon[(i + 1) % roomPolygon.length] });
+  }
+  for (const points of openingPoints) {
+    if (points.length === 0) {
+      continue;
+    }
+    const midpoint = {
+      x: points.reduce((sum, p) => sum + p.x, 0) / points.length,
+      y: points.reduce((sum, p) => sum + p.y, 0) / points.length,
+    };
+    const nearest = Math.min(
+      ...segments.map((seg) => pointSegmentDistance(midpoint, seg.a, seg.b)),
+    );
+    if (nearest <= toleranceMm) {
+      result.push(midpoint);
+    }
+  }
+  return result;
+}
+
+function roomDiagonalMm(polygon: Point2D[]): number {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const p of polygon) {
+    minX = Math.min(minX, p.x);
+    minY = Math.min(minY, p.y);
+    maxX = Math.max(maxX, p.x);
+    maxY = Math.max(maxY, p.y);
+  }
+  return Math.hypot(maxX - minX, maxY - minY);
+}
+
+// 主角:视线注视点 1.2m 内面积最大的命名家具;没有则房间内面积最大的命名家具
+function heroFurnitureName(input: CameraDescriptionInput): string {
+  const named = input.furniture.filter((item) => item.name);
+  if (named.length === 0) {
+    return "";
+  }
+  const near = named.filter(
+    (item) =>
+      Math.hypot(item.xMm - input.camera.targetXMm, item.yMm - input.camera.targetYMm)
+      <= 1200,
+  );
+  const pool = near.length > 0 ? near : named;
+  let best = pool[0];
+  for (const item of pool) {
+    if (item.areaMm2 > best.areaMm2) {
+      best = item;
+    }
+  }
+  return best.name ?? "";
+}
+
+// 预计包含:落在视野扇形内(方位角差 ≤ fov/2 且距离 ≤ 该方向裁剪半径)的命名家具,取前 3
+function coveredFurnitureNames(input: CameraDescriptionInput): string[] {
+  const eye = { x: input.camera.eyeXMm, y: input.camera.eyeYMm };
+  const base = Math.atan2(
+    input.camera.targetYMm - input.camera.eyeYMm,
+    input.camera.targetXMm - input.camera.eyeXMm,
+  );
+  const halfFov = ((adaptiveFovDeg(input.camera) / 2) * Math.PI) / 180;
+  const names: string[] = [];
+  for (const item of input.furniture) {
+    if (!item.name || names.includes(item.name)) {
+      continue;
+    }
+    const angle = Math.atan2(item.yMm - eye.y, item.xMm - eye.x);
+    let diff = Math.abs(angle - base) % (2 * Math.PI);
+    if (diff > Math.PI) {
+      diff = 2 * Math.PI - diff;
+    }
+    if (diff > halfFov) {
+      continue;
+    }
+    const distance = Math.hypot(item.xMm - eye.x, item.yMm - eye.y);
+    const clip = rayPolygonIntersection(eye, angle, input.roomPolygon);
+    if (clip !== null && distance <= clip + 1) {
+      names.push(item.name);
+    }
+    if (names.length >= 3) {
+      break;
+    }
+  }
+  return names;
+}
+
+export function describeCameraPreset(input: CameraDescriptionInput): CameraDescription {
+  const hero = heroFurnitureName(input);
+  const covered = coveredFurnitureNames(input);
+  const label = input.presetIndex >= 0 ? `机位 ${input.presetIndex + 1}` : "自定义视角";
+
+  if (!hero) {
+    return {
+      title: input.presetIndex >= 0 ? `${label} · 推荐视角` : `${label} · 当前构图`,
+      desc: "预计呈现该空间整体布局",
+    };
+  }
+
+  // "入户侧"前缀:存在归属当前房间的门洞且 eye 贴近(距离 < 房间对角线 1/4)时启用
+  const eye = { x: input.camera.eyeXMm, y: input.camera.eyeYMm };
+  const nearDoor = (input.doorMidpoints ?? []).some(
+    (door) => Math.hypot(door.x - eye.x, door.y - eye.y) < roomDiagonalMm(input.roomPolygon) / 4,
+  );
+  const title = nearDoor
+    ? `${label} · 从入户侧看向${hero}区`
+    : `${label} · 主要朝向${hero}区`;
+  return {
+    title,
+    desc: covered.length > 0 ? `预计包含${covered.join("、")}` : "预计呈现该空间整体布局",
+  };
 }

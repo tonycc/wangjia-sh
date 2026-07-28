@@ -168,6 +168,16 @@ def test_q3_unknown_defers_in_plan_only_and_fails_in_execute() -> None:
     assert execute.reason_code == error_codes.SYSTEM_CANDIDATE_SELECTION_UNCERTAIN
 
 
+def test_q3_fail_without_actionable_issue_fails_closed() -> None:
+    decision = plan_recovery(
+        _policy(RECOVERY_MODE_EXECUTE),
+        _input(q3_state="FAIL"),
+    )
+
+    assert decision.action == RECOVERY_ACTION_FAIL
+    assert decision.reason_code == "q3_failed_without_actionable_issue"
+
+
 def test_action_specific_cost_is_used_for_repair_decision() -> None:
     decision = plan_recovery(
         _policy(),

@@ -28,6 +28,10 @@ from app.domains.ai_models.errors import AiModelNotFoundError
 from app.domains.ai_models.models import AiModelConfig
 from app.domains.ai_models.service import AiModelService
 from app.domains.rendering import error_codes
+from app.domains.rendering.quality_gate import (
+    QUALITY_MODE_ENFORCE,
+    build_quality_gate_snapshot,
+)
 from app.domains.rendering.recovery_budget import (
     RecoveryBudgetError,
     frozen_call_cost_fen,
@@ -44,16 +48,21 @@ from app.integrations.ai_render.capabilities import get_capabilities
 # 冻结快照整体结构版本:字段增删/语义变化时递增,旧任务凭 version 回放解释。
 RENDER_CONFIG_SNAPSHOT_V1 = "render-config-v1"
 
-# 控制图风格:阶段 D 起冻结为算法版本(LI-4 产线配方 solid + 家具不叠加),
-# 不再作为管理端运营可选字段。后续调整须改代码发版并升版本。
+# 控制图风格:阶段 D 起冻结为算法版本,不再作为管理端运营可选字段。
+# 历史任务保留 V1=none、V2=filled 回放；新任务使用 V3=filled_v2，
+# 将类别代理几何和分类色板送入双控制图。
 CONTROL_MAP_STYLE_V1 = "solid"
 FURNITURE_CONTROL_STYLE_V1 = "none"
+FURNITURE_CONTROL_STYLE_V2 = "filled"
+FURNITURE_CONTROL_STYLE_V3 = "filled_v2"
+FURNITURE_CONTROL_STYLE_VERSION = FURNITURE_CONTROL_STYLE_V3
 
 # 质量配置版本:BasicQualityChecker 阈值口径演进时递增,与 settings 取值无关。
 QUALITY_CONFIG_V1 = "quality-v1"
 QUALITY_VLM_CONFIG_V1 = "quality-vlm-config-v1"
 Q3_SEMANTIC_POLICY_V1 = "q3-semantic-shadow-v1"
-Q3_SEMANTIC_POLICY_VERSION = "q3-semantic-shadow-v2"
+Q3_SEMANTIC_POLICY_V2 = "q3-semantic-shadow-v2"
+Q3_SEMANTIC_POLICY_VERSION = "q3-semantic-shadow-v3"
 QUALITY_VLM_REQUIRED_IMAGE_COUNT = 4
 QUALITY_VLM_DISABLED = "disabled"
 QUALITY_VLM_UNAVAILABLE = "unavailable"
@@ -107,14 +116,14 @@ class RecoveryConfigError(ValueError):
 def quality_vlm_response_invalid_retry_budget(snapshot: object) -> int:
     """Return the frozen extra-call budget for strictly invalid provider responses.
 
-    v1 jobs retain their original one-call behavior. New v2 jobs get exactly one
-    independently recorded compensating call, never a schema relaxation or an
+    v1 jobs retain their original one-call behavior. v2 and newer jobs get exactly
+    one independently recorded compensating call, never a schema relaxation or an
     unbounded retry loop.
     """
     policy_version = snapshot.get("policy_version") if isinstance(snapshot, dict) else None
     if policy_version == Q3_SEMANTIC_POLICY_V1:
         return 0
-    if policy_version == Q3_SEMANTIC_POLICY_VERSION:
+    if policy_version in {Q3_SEMANTIC_POLICY_V2, Q3_SEMANTIC_POLICY_VERSION}:
         return 1
     raise QualityVlmConfigError(
         error_codes.QUALITY_VLM_CONFIG_SNAPSHOT_INVALID,
@@ -449,29 +458,35 @@ def _validate_execute_recovery_preflight(
 ) -> None:
     """在建单时验证 execute 的能力、证据和成本契约。"""
 
-    if quality_vlm.get("status") != QUALITY_VLM_READY:
-        raise RecoveryConfigError(
-            str(quality_vlm.get("error_code") or error_codes.QUALITY_VLM_CONFIG_MISSING),
-            "execute 需要 ready 的 Q3 质量模型",
-        )
-    quality_model = quality_vlm.get("model")
-    if not isinstance(quality_model, dict):
-        raise RecoveryConfigError(
-            error_codes.QUALITY_VLM_CONFIG_SNAPSHOT_INVALID,
-            "execute 的质量模型快照缺少 model",
-        )
-    actual_quality_policy_hash = _quality_policy_hash(quality_vlm)
-    actual_quality_model_hash = _model_config_hash(quality_model)
-    if policy.quality_policy_hash != actual_quality_policy_hash:
-        raise RecoveryConfigError(
-            error_codes.SYSTEM_RECOVERY_POLICY_INVALID,
-            "质量 policy hash 与准入证据不一致",
-        )
-    if policy.quality_model_config_hash != actual_quality_model_hash:
-        raise RecoveryConfigError(
-            error_codes.SYSTEM_RECOVERY_POLICY_INVALID,
-            "质量模型 hash 与准入证据不一致",
-        )
+    quality_model: dict[str, Any] | None = None
+    if policy.q3_required:
+        if quality_vlm.get("status") != QUALITY_VLM_READY:
+            raise RecoveryConfigError(
+                str(
+                    quality_vlm.get("error_code")
+                    or error_codes.QUALITY_VLM_CONFIG_MISSING
+                ),
+                "Q3 enforce 的 execute 需要 ready 的质量模型",
+            )
+        raw_quality_model = quality_vlm.get("model")
+        if not isinstance(raw_quality_model, dict):
+            raise RecoveryConfigError(
+                error_codes.QUALITY_VLM_CONFIG_SNAPSHOT_INVALID,
+                "execute 的质量模型快照缺少 model",
+            )
+        quality_model = raw_quality_model
+        actual_quality_policy_hash = _quality_policy_hash(quality_vlm)
+        actual_quality_model_hash = _model_config_hash(quality_model)
+        if policy.quality_policy_hash != actual_quality_policy_hash:
+            raise RecoveryConfigError(
+                error_codes.SYSTEM_RECOVERY_POLICY_INVALID,
+                "质量 policy hash 与准入证据不一致",
+            )
+        if policy.quality_model_config_hash != actual_quality_model_hash:
+            raise RecoveryConfigError(
+                error_codes.SYSTEM_RECOVERY_POLICY_INVALID,
+                "质量模型 hash 与准入证据不一致",
+            )
 
     if not _has_positive_price(primary_model.get("unit_price")):
         raise RecoveryConfigError(
@@ -525,7 +540,8 @@ def _validate_execute_recovery_preflight(
     try:
         frozen_call_cost_fen(primary_model, role="primary")
         frozen_call_cost_fen(repair_model, role="repair")
-        frozen_call_cost_fen(quality_model, role="quality")
+        if quality_model is not None:
+            frozen_call_cost_fen(quality_model, role="quality")
         if backup_model is not None:
             frozen_call_cost_fen(backup_model, role="backup")
     except RecoveryBudgetError as error:
@@ -564,6 +580,7 @@ def build_recovery_policy_snapshot(
             backup_model_config_hash=(
                 _model_config_hash(backup_model) if backup_model is not None else None
             ),
+            q3_required=settings.render_quality_q3_mode == QUALITY_MODE_ENFORCE,
         )
     except (RecoveryContractError, ValueError) as error:
         raise RecoveryConfigError(
@@ -616,12 +633,16 @@ def build_renderer_config_snapshot(db_session: Session, tenant_id: str) -> dict[
     return {
         "version": RENDER_CONFIG_SNAPSHOT_V1,
         "control_map_style": CONTROL_MAP_STYLE_V1,
-        "furniture_control_style": FURNITURE_CONTROL_STYLE_V1,
+        "furniture_control_style": FURNITURE_CONTROL_STYLE_VERSION,
         "render_mode": render_mode,
         "model": model_snapshot,
         "repair_model": repair_snapshot,
         "backup_model": backup_snapshot,
         "quality": build_quality_config_snapshot(effective),
+        "quality_gate": build_quality_gate_snapshot(
+            q2_mode=effective.render_quality_q2_mode,
+            q3_mode=effective.render_quality_q3_mode,
+        ),
         "quality_vlm": quality_vlm_snapshot,
         "recovery": build_recovery_policy_snapshot(
             effective,

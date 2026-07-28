@@ -40,8 +40,8 @@
         <div v-if="activeNav === 'rendering'" v-loading="renderingLoading" class="content-panel config-panel">
           <div class="panel-heading">
             <div>
-              <div class="panel-title">渲染参数</div>
-              <div class="status-note">任务过期和调度参数配置。</div>
+              <div class="panel-title">渲染与质检</div>
+              <div class="status-note">任务调度和质量门禁配置。</div>
             </div>
             <el-tag effect="plain" type="info">system_default</el-tag>
           </div>
@@ -56,6 +56,38 @@
             <el-form-item>
               <template #label>过期扫描间隔秒数 <SrcTag :fields="renderingConfig?.customized_fields" name="render_job_expiry_check_interval_seconds" /></template>
               <el-input-number v-model="renderingForm.render_job_expiry_check_interval_seconds" :min="30" :max="3600" controls-position="right" />
+            </el-form-item>
+            <el-divider content-position="left">质量门禁</el-divider>
+            <el-form-item label="恢复交付模式">
+              <div class="mode-summary">
+                <el-tag
+                  :type="renderingForm.render_recovery_mode === 'execute' ? 'danger' : 'info'"
+                  effect="plain"
+                >
+                  {{ recoveryModeLabel }}
+                </el-tag>
+                <span class="status-note">
+                  {{ renderingForm.render_recovery_mode === "execute"
+                    ? "候选完成同步质检后再决定是否交付。"
+                    : "效果图先交付，质检报告仅用于观测，不会撤回结果。" }}
+                </span>
+              </div>
+            </el-form-item>
+            <div class="form-grid quality-grid">
+              <el-form-item label="Q0 输入一致性">
+                <el-tag type="info" effect="plain">固定开启</el-tag>
+              </el-form-item>
+              <el-form-item label="Q1 文件完整性">
+                <el-tag type="info" effect="plain">固定开启</el-tag>
+              </el-form-item>
+            </div>
+            <el-form-item>
+              <template #label>Q2 图像伪影 <SrcTag :fields="renderingConfig?.customized_fields" name="render_quality_q2_mode" /></template>
+              <el-segmented v-model="renderingForm.render_quality_q2_mode" :options="qualityModeOptions" />
+            </el-form-item>
+            <el-form-item>
+              <template #label>Q3 语义结构 <SrcTag :fields="renderingConfig?.customized_fields" name="render_quality_q3_mode" /></template>
+              <el-segmented v-model="renderingForm.render_quality_q3_mode" :options="qualityModeOptions" />
             </el-form-item>
             <el-form-item>
               <div class="form-actions">
@@ -82,6 +114,11 @@
             <el-form-item>
               <template #label>失败场景重试 <SrcTag :fields="flagsConfig?.customized_fields" name="render_retry_enabled" /></template>
               <el-switch v-model="flagsForm.render_retry_enabled" />
+            </el-form-item>
+            <el-form-item>
+              <template #label>效果图平面选版 <SrcTag :fields="flagsConfig?.customized_fields" name="render_space_plan_enabled" /></template>
+              <el-switch v-model="flagsForm.render_space_plan_enabled" />
+              <div class="field-note">开启后 C 端效果图页使用 2D 平面选机位版本；关闭回退 3D 预览版本</div>
             </el-form-item>
             <el-form-item>
               <template #label>微信订阅通知 <SrcTag :fields="flagsConfig?.customized_fields" name="wechat_subscribe_message_enabled" /></template>
@@ -185,7 +222,7 @@
 </template>
 
 <script setup lang="ts">
-import { h, reactive, ref, watch } from "vue";
+import { computed, h, reactive, ref, watch } from "vue";
 import { ElMessage, ElMessageBox, ElTag } from "element-plus";
 
 import {
@@ -196,6 +233,7 @@ import {
   updateAdminWechatConfig, resetAdminConfigFields,
   type AdminFeatureFlagsConfig, type AdminKujialeConfig,
   type AdminQuotaConfig, type AdminRenderingConfig, type AdminWechatConfig,
+  type QualityGateMode,
   type ProviderConnectionTestResult,
   type UpdateAdminKujialeConfigRequest,
   type UpdateAdminWechatConfigRequest,
@@ -243,10 +281,23 @@ async function saveQuota() {
 // ---- Rendering ----
 const renderingLoading = ref(false), renderingSaving = ref(false);
 const renderingConfig = ref<AdminRenderingConfig | null>(null);
+const qualityModeOptions = [
+  { label: "关闭", value: "off" },
+  { label: "仅记录", value: "shadow" },
+  { label: "门禁", value: "enforce" },
+] satisfies Array<{ label: string; value: QualityGateMode }>;
 const renderingForm = reactive({
   render_job_expire_after_minutes: 30,
   render_job_expiry_check_interval_seconds: 300, render_job_queue_backend: "celery" as string,
+  render_quality_q2_mode: "shadow" as QualityGateMode,
+  render_quality_q3_mode: "shadow" as QualityGateMode,
+  render_recovery_mode: "off" as "off" | "plan_only" | "execute",
 });
+const recoveryModeLabel = computed(() => ({
+  off: "关闭恢复",
+  plan_only: "仅规划",
+  execute: "同步执行",
+}[renderingForm.render_recovery_mode]));
 
 async function loadRendering() {
   renderingLoading.value = true;
@@ -255,13 +306,24 @@ async function loadRendering() {
     renderingForm.render_job_expire_after_minutes = c.render_job_expire_after_minutes;
     renderingForm.render_job_expiry_check_interval_seconds = c.render_job_expiry_check_interval_seconds;
     renderingForm.render_job_queue_backend = c.render_job_queue_backend;
+    renderingForm.render_quality_q2_mode = c.render_quality_q2_mode;
+    renderingForm.render_quality_q3_mode = c.render_quality_q3_mode;
+    renderingForm.render_recovery_mode = c.render_recovery_mode;
   } catch {}
   renderingLoading.value = false;
 }
 async function saveRendering() {
-  try { await ElMessageBox.confirm("保存渲染策略配置将影响任务调度和过期判断。", "二次确认", { confirmButtonText: "确认保存", cancelButtonText: "取消", type: "warning" }); } catch { return; }
+  const deliveryEffect = renderingForm.render_recovery_mode === "execute"
+    ? "门禁模式会参与候选拦截和自动恢复。"
+    : "当前恢复模式不会阻断或撤回已交付效果图。";
+  try { await ElMessageBox.confirm(`保存后仅影响新建任务；${deliveryEffect}`, "二次确认", { confirmButtonText: "确认保存", cancelButtonText: "取消", type: "warning" }); } catch { return; }
   renderingSaving.value = true;
-  try { await updateAdminRenderingConfig({ render_job_expire_after_minutes: renderingForm.render_job_expire_after_minutes, render_job_expiry_check_interval_seconds: renderingForm.render_job_expiry_check_interval_seconds }); ElMessage.success("已保存"); await loadRendering(); } catch (e) { ElMessage.error(getErrorMessage(e)); }
+  try { await updateAdminRenderingConfig({
+    render_job_expire_after_minutes: renderingForm.render_job_expire_after_minutes,
+    render_job_expiry_check_interval_seconds: renderingForm.render_job_expiry_check_interval_seconds,
+    render_quality_q2_mode: renderingForm.render_quality_q2_mode,
+    render_quality_q3_mode: renderingForm.render_quality_q3_mode,
+  }); ElMessage.success("已保存"); await loadRendering(); } catch (e) { ElMessage.error(getErrorMessage(e)); }
   renderingSaving.value = false;
 }
 
@@ -271,6 +333,7 @@ const flagsConfig = ref<AdminFeatureFlagsConfig | null>(null);
 const flagsForm = reactive({
   consult_lead_enabled: true,
   render_retry_enabled: true,
+  render_space_plan_enabled: false,
   wechat_subscribe_message_enabled: false,
 });
 
@@ -280,6 +343,7 @@ async function loadFlags() {
     flagsConfig.value = c;
     flagsForm.consult_lead_enabled = c.consult_lead_enabled;
     flagsForm.render_retry_enabled = c.render_retry_enabled;
+    flagsForm.render_space_plan_enabled = c.render_space_plan_enabled;
     flagsForm.wechat_subscribe_message_enabled = c.wechat_subscribe_message_enabled;
   } catch {}
   flagsLoading.value = false;
@@ -399,6 +463,8 @@ watch(activeNav, (key) => { void loaders[key]?.(); }, { immediate: true });
 }
 
 .form-actions { display: flex; gap: 10px; }
+.quality-grid { margin-bottom: 2px; }
+.mode-summary { display: flex; align-items: center; gap: 10px; min-height: 32px; }
 
 .key-tags { display: flex; gap: 8px; }
 

@@ -107,17 +107,22 @@ def recovery_action_costs(
     primary_model: object,
     repair_model: object,
     backup_model: object | None,
-    quality_model: object,
+    quality_model: object | None,
     max_quality_calls_per_candidate: int = 2,
 ) -> RecoveryActionCostsV1:
     """计算 generation/repair/backup 加候选 Q3 的保守动作成本。"""
 
-    if max_quality_calls_per_candidate < 1:
+    if max_quality_calls_per_candidate < 0:
+        raise RecoveryBudgetError("每个候选的 quality VLM 调用上限不能为负数")
+    if quality_model is None:
+        quality_fen = 0
+    elif max_quality_calls_per_candidate < 1:
         raise RecoveryBudgetError("每个候选的 quality VLM 调用上限必须为正数")
-    quality_fen = (
-        frozen_call_cost_fen(quality_model, role="quality")
-        * max_quality_calls_per_candidate
-    )
+    else:
+        quality_fen = (
+            frozen_call_cost_fen(quality_model, role="quality")
+            * max_quality_calls_per_candidate
+        )
     primary_fen = frozen_call_cost_fen(primary_model, role="primary")
     repair_fen = frozen_call_cost_fen(repair_model, role="repair")
     backup_fen = (
@@ -153,8 +158,14 @@ def recovery_deadline_exceeded(
     return normalized_now >= normalized_start + timedelta(seconds=deadline_seconds)
 
 
-def quality_model_from_renderer_snapshot(snapshot: object) -> object:
-    """从完整 renderer 快照提取冻结 quality model。"""
+def quality_model_from_renderer_snapshot(
+    snapshot: object, *, required: bool = True
+) -> object | None:
+    """从完整 renderer 快照提取冻结 quality model。
+
+    shadow 模式允许模型未配置或创建时不可用，此时调用方可传
+    ``required=False`` 并按零次 Q3 调用计费。
+    """
 
     if not isinstance(snapshot, dict):
         raise RecoveryBudgetError("renderer 配置快照缺失")
@@ -162,5 +173,7 @@ def quality_model_from_renderer_snapshot(snapshot: object) -> object:
     if not isinstance(quality_vlm, dict) or not isinstance(
         quality_vlm.get("model"), dict
     ):
+        if not required:
+            return None
         raise RecoveryBudgetError("quality 模型快照缺失")
     return quality_vlm["model"]

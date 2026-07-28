@@ -37,3 +37,8 @@ def test_legend_describes_window_with_new_color_and_glass_semantics() -> None:
     # 图例必须仍在,且描述窗时带"玻璃/开口"语义,颜色词与新窗色一致(不再是"绿色=窗")。
     assert "窗" in SEMANTIC_PALETTE_LEGEND
     assert "玻璃" in SEMANTIC_PALETTE_LEGEND or "开口" in SEMANTIC_PALETTE_LEGEND
+
+
+def test_legend_describes_bathroom_fixture_colors() -> None:
+    for name in ("马桶", "洗手台", "淋浴"):
+        assert name in SEMANTIC_PALETTE_LEGEND

@@ -305,10 +305,17 @@ def _render_one_asset(
         model_config.protocol = model_protocol
     db_session.commit()
 
+    job_row = db_session.get(db_models.RenderJob, job.id)
+    assert job_row is not None
+    frozen = job_row.renderer_config_snapshot_json or {}
     RenderPipeline(
         db_session=db_session,
         renderer=renderer if renderer is not None else PngRenderAdapter(payload),
         storage=storage,
+        control_map_style=str(frozen.get("control_map_style", "solid")),
+        furniture_control_style=str(
+            frozen.get("furniture_control_style", "none")
+        ),
     ).run(job.id)
 
     scene = db_session.scalars(
@@ -534,6 +541,15 @@ def test_q3_write_ahead_attempt_is_idempotent_and_preserves_delivery_state(
     assert len(semantic_rows) == 1
     assert semantic_rows[0].source_attempt_id == attempt.id
     assert semantic_rows[0].decision == DECISION_PASS
+    policy_normalization = (
+        semantic_rows[0].runtime_version_json or {}
+    )["q3_policy_normalization"]
+    assert policy_normalization["provider_decision"] == "PASS"
+    assert policy_normalization["raw_observation"] == {
+        "wireframe_or_placeholder_detected": False,
+        "wireframe_issue_present": False,
+        "wireframe_issue_confidences": [],
+    }
     with pytest.raises(IntegrityError):
         db_session.execute(
             delete(db_models.RenderAttempt).where(db_models.RenderAttempt.id == attempt.id)
@@ -733,7 +749,7 @@ def test_q3_v1_snapshot_does_not_retry_invalid_response(
     assert calls == 1
 
 
-def test_q3_worker_crash_replay_does_not_recall_provider(
+def test_q3_fresh_running_attempt_retries_without_recalling_provider(
     db_session: Session,
     user: db_models.User,
     storage: _MemStorage,
@@ -773,7 +789,65 @@ def test_q3_worker_crash_replay_does_not_recall_provider(
         "build_quality_vlm_adapter",
         lambda **kwargs: MustNotRunAdapter(),
     )
-    quality_tasks.run_quality_evaluation(_payload(graph), db_session=db_session, storage=storage)
+    with pytest.raises(quality_tasks.QualityVlmAttemptInProgressError):
+        quality_tasks.run_quality_evaluation(
+            _payload(graph), db_session=db_session, storage=storage
+        )
+
+    db_session.refresh(running)
+    assert running.status == "RUNNING"
+    assert running.error_code is None
+    report = db_session.scalar(
+        select(db_models.RenderQualityReport).where(
+            db_models.RenderQualityReport.source_attempt_id == running.id
+        )
+    )
+    assert report is None
+
+
+def test_q3_stale_running_attempt_settles_unknown_without_recalling_provider(
+    db_session: Session,
+    user: db_models.User,
+    storage: _MemStorage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    graph = _render_one_asset(db_session, user, storage)
+    _enable_q3_quality_model(db_session, graph)
+
+    class CrashingAdapter:
+        def evaluate(self, request: object) -> QualityVlmResult:
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(
+        quality_tasks,
+        "build_quality_vlm_adapter",
+        lambda **kwargs: CrashingAdapter(),
+    )
+    with pytest.raises(KeyboardInterrupt):
+        quality_tasks.run_quality_evaluation(
+            _payload(graph), db_session=db_session, storage=storage
+        )
+    running = db_session.scalar(
+        select(db_models.RenderAttempt).where(
+            db_models.RenderAttempt.attempt_type == "quality_vlm"
+        )
+    )
+    assert running is not None
+    running.started_at = datetime.now(UTC) - timedelta(minutes=10)
+    db_session.commit()
+
+    class MustNotRunAdapter:
+        def evaluate(self, request: object) -> QualityVlmResult:
+            pytest.fail("stale Q3 replay must not issue a second provider call")
+
+    monkeypatch.setattr(
+        quality_tasks,
+        "build_quality_vlm_adapter",
+        lambda **kwargs: MustNotRunAdapter(),
+    )
+    quality_tasks.run_quality_evaluation(
+        _payload(graph), db_session=db_session, storage=storage
+    )
 
     db_session.refresh(running)
     assert running.status == "FAILED"
@@ -1051,12 +1125,17 @@ def test_rerender_same_input_collides_with_identity_constraint(
     scene.status = RenderSceneStatus.PENDING.value
     job.status = RenderJobStatus.RENDERING.value
     db_session.commit()
+    frozen = job.renderer_config_snapshot_json or {}
 
     with pytest.raises(RuntimeError, match="render asset identity conflict"):
         RenderPipeline(
             db_session=db_session,
             renderer=PngRenderAdapter(_png_bytes(seed=42)),
             storage=storage,
+            control_map_style=str(frozen.get("control_map_style", "solid")),
+            furniture_control_style=str(
+                frozen.get("furniture_control_style", "none")
+            ),
         ).run(job.id)
 
     db_session.rollback()
@@ -1566,3 +1645,38 @@ def test_worker_storage_read_failure_produces_fail_report_not_pass(
     assert row.decision == DECISION_FAIL
     issue_codes = [entry["code"] for entry in row.issues_json]
     assert error_codes.QUALITY_TECHNICAL_BYTES_UNAVAILABLE in issue_codes
+
+
+def test_worker_skips_q2_and_q3_when_frozen_modes_are_off(
+    db_session: Session,
+    user: db_models.User,
+    storage: _MemStorage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    graph = _render_one_asset(db_session, user, storage)
+    job_response = graph["job"]
+    job = db_session.get(db_models.RenderJob, job_response.id)
+    assert job is not None
+    snapshot = dict(job.renderer_config_snapshot_json or {})
+    snapshot["quality_gate"] = {
+        "config_version": "quality-gate-v1",
+        "q0_mode": "enforce",
+        "q1_mode": "enforce",
+        "q2_mode": "off",
+        "q3_mode": "off",
+    }
+    job.renderer_config_snapshot_json = snapshot
+    db_session.commit()
+
+    def unexpected(*args, **kwargs):
+        raise AssertionError("关闭的质检级别不应执行")
+
+    monkeypatch.setattr(quality_tasks, "evaluate_q2_artifacts", unexpected)
+    monkeypatch.setattr(quality_tasks, "_run_q3_shadow", unexpected)
+
+    row = quality_tasks.run_quality_evaluation(
+        _payload(graph), db_session=db_session, storage=storage
+    )
+
+    assert row is not None
+    assert "q2_artifacts" not in row.rule_versions_json

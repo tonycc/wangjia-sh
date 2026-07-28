@@ -332,7 +332,7 @@ def test_core_furniture_category_rules_are_versioned_and_fail_closed() -> None:
         "living_room"
     )
     assert core_furniture_categories_for_room("living_room") == frozenset(
-        {"沙发", "电视柜", "茶几", "餐桌", "餐椅"}
+        {"沙发", "电视柜", "茶几", "餐桌"}
     )
     assert core_furniture_categories_for_room("主卧") == core_furniture_categories_for_room(
         "master_bedroom"

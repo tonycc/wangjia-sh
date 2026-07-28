@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>效果图页(无 3D 预览)· 设计草稿</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      min-height: 100vh;
+      padding: 48px 24px;
+      background: #e9e6e0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+      color: #33415a;
+    }
+
+    .draft-banner {
+      max-width: 1200px;
+      margin: 0 auto 32px;
+      padding: 14px 20px;
+      border-radius: 12px;
+      background: #fff7ed;
+      border: 1px solid #f4703f33;
+      font-size: 14px;
+      color: #9a5a33;
+    }
+
+    .draft-banner strong {
+      color: #e04f22;
+    }
+
+    .frame-row {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 40px;
+      justify-content: center;
+    }
+
+    .frame-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .frame-label {
+      font-size: 14px;
+      font-weight: 600;
+      color: #6b7280;
+      letter-spacing: 1px;
+    }
+
+    /* ── 手机外框 ── */
+    .phone {
+      width: 375px;
+      height: 812px;
+      border-radius: 44px;
+      background: #1c1c1e;
+      padding: 10px;
+      box-shadow: 0 24px 60px rgba(30, 27, 24, 0.28);
+    }
+
+    .phone-screen {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 36px;
+      overflow: hidden;
+      background: #f5f6f8;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── 导航栏(模拟微信胶囊区) ── */
+    .nav-bar {
+      flex-shrink: 0;
+      height: 88px;
+      padding: 44px 16px 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #f5f6f8;
+    }
+
+    .nav-back {
+      width: 28px;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #33415a;
+      font-size: 20px;
+    }
+
+    .nav-title {
+      font-size: 17px;
+      font-weight: 600;
+    }
+
+    /* ── 主图区 ── */
+    .stage {
+      position: relative;
+      flex: 1;
+      margin: 10px 14px 0;
+      border-radius: 18px;
+      overflow: hidden;
+      background: #eef0f2;
+    }
+
+    .stage-plan {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(160deg, #f7f4ee 0%, #efede8 100%);
+    }
+
+    .stage-plan svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    .stage-hint {
+      position: absolute;
+      left: 50%;
+      bottom: 12px;
+      transform: translateX(-50%);
+      white-space: nowrap;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(51, 65, 90, 0.72);
+      color: #ffffff;
+      font-size: 11px;
+      letter-spacing: 0.5px;
+    }
+
+    .stage-image {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .stage-image-dim {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(20, 22, 26, 0.18) 0%, transparent 30%, transparent 70%, rgba(20, 22, 26, 0.32) 100%);
+    }
+
+    .stage-fab {
+      position: absolute;
+      right: 12px;
+      bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 16px;
+      border: none;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.94);
+      color: #33415a;
+      font-size: 12px;
+      font-weight: 600;
+      box-shadow: 0 4px 14px rgba(30, 27, 24, 0.18);
+      cursor: pointer;
+    }
+
+    .stage-badge {
+      position: absolute;
+      left: 12px;
+      top: 12px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(51, 65, 90, 0.72);
+      color: #ffffff;
+      font-size: 11px;
+    }
+
+    /* ── 2D 平面内元素 ── */
+    .plan-wall {
+      fill: #ffffff;
+      stroke: #3c4356;
+      stroke-width: 7;
+    }
+
+    .plan-door-arc {
+      fill: none;
+      stroke: #b6bcc8;
+      stroke-width: 1.5;
+      stroke-dasharray: 4 3;
+    }
+
+    .plan-furniture {
+      stroke: rgba(60, 67, 86, 0.28);
+      stroke-width: 1.2;
+    }
+
+    .plan-label {
+      fill: #8a8f99;
+      font-size: 11px;
+    }
+
+    .camera-fov {
+      fill: rgba(244, 112, 63, 0.14);
+      stroke: rgba(244, 112, 63, 0.4);
+      stroke-width: 1;
+    }
+
+    .camera-fov-off {
+      fill: rgba(120, 130, 148, 0.08);
+      stroke: rgba(120, 130, 148, 0.3);
+      stroke-width: 1;
+      stroke-dasharray: 3 3;
+    }
+
+    .camera-line {
+      stroke: #f4703f;
+      stroke-width: 2;
+    }
+
+    .camera-line-off {
+      stroke: #9aa0a8;
+      stroke-width: 1.5;
+      stroke-dasharray: 4 3;
+    }
+
+    .camera-dot {
+      fill: #f4703f;
+      stroke: #ffffff;
+      stroke-width: 2.5;
+      cursor: pointer;
+    }
+
+    .camera-dot-off {
+      fill: #ffffff;
+      stroke: #9aa0a8;
+      stroke-width: 2;
+      cursor: pointer;
+    }
+
+    .camera-num {
+      fill: #ffffff;
+      font-size: 12px;
+      font-weight: 700;
+      text-anchor: middle;
+      dominant-baseline: central;
+      pointer-events: none;
+    }
+
+    .camera-num-off {
+      fill: #6b7280;
+    }
+
+    /* ── 底部控制区 ── */
+    .panel {
+      flex-shrink: 0;
+      padding: 14px 14px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .space-bar {
+      display: flex;
+      gap: 8px;
+      overflow: hidden;
+    }
+
+    .chip {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: #ffffff;
+      color: #5c6470;
+      font-size: 13px;
+      box-shadow: 0 1px 4px rgba(30, 27, 24, 0.06);
+      white-space: nowrap;
+    }
+
+    .chip-on {
+      background: #33415a;
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    .chip-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+    }
+
+    .chip-dot-done {
+      background: #4caf7d;
+    }
+
+    .chip-dot-rendering {
+      background: #f0a53a;
+    }
+
+    /* ── 视角信息卡 ── */
+    .view-info {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+      border-radius: 14px;
+      background: #ffffff;
+      box-shadow: 0 1px 4px rgba(30, 27, 24, 0.06);
+    }
+
+    .view-info-icon {
+      flex-shrink: 0;
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: #fff1e8;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+    }
+
+    .view-info-text {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .view-info-title {
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .view-info-desc {
+      font-size: 11.5px;
+      color: #9aa0a8;
+    }
+
+    /* ── 额度与按钮 ── */
+    .quota {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding: 0 4px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #33415a;
+    }
+
+    .quota-rule {
+      font-size: 10.5px;
+      font-weight: 400;
+      color: #8a8f99;
+    }
+
+    .render-button {
+      height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: none;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #f4703f 0%, #e04f22 100%);
+      color: #ffffff;
+      font-size: 15.5px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="draft-banner">
+    <strong>设计草稿</strong> · 效果图页(无 3D 预览方案):视角选择由「3D 截图缩略图」改为「2D 户型平面 + 机位标记」。
+    点按机位圆点可切换选中视角;右侧帧演示出图完成后「效果图 ↔ 平面图」切换。
+    已同步 spec 口径(2026-07-28):扇形按 adaptiveFovDeg 60°–86° 自适应并裁剪到房间边界,文案为倾向性描述;其余交互细节以 spec 为准。
+  </div>
+
+  <main class="frame-row">
+    <!-- 帧 1:选择视角(未渲染) -->
+    <section class="frame-item">
+      <div class="phone">
+        <div class="phone-screen">
+          <header class="nav-bar">
+            <span class="nav-back">‹</span>
+            <span class="nav-title">效果图</span>
+          </header>
+
+          <div class="stage">
+            <div class="stage-plan">
+              <svg viewBox="0 0 420 360" data-plan="select"></svg>
+            </div>
+            <div class="stage-hint">点按机位切换视角 · 扇形为预计视野范围</div>
+          </div>
+
+          <div class="panel">
+            <div class="space-bar">
+              <span class="chip chip-on">客厅</span>
+              <span class="chip">主卧</span>
+              <span class="chip">厨房</span>
+            </div>
+            <div class="view-info">
+              <div class="view-info-icon">📷</div>
+              <div class="view-info-text">
+                <span class="view-info-title" data-view-title>机位 1 · 从入户侧看向沙发区</span>
+                <span class="view-info-desc" data-view-desc>覆盖沙发、茶几与电视墙,适合整体氛围图</span>
+              </div>
+            </div>
+            <div class="quota">
+              <span>今日剩余空间渲染 3/5 次</span>
+              <span class="quota-rule">每个新空间或新视角扣 1 次;同任务失败重试不扣</span>
+            </div>
+            <button class="render-button" type="button">渲染该空间</button>
+          </div>
+        </div>
+      </div>
+      <div class="frame-label">① 选择视角(未渲染)</div>
+    </section>
+
+    <!-- 帧 2:出图完成(效果图 ↔ 平面图) -->
+    <section class="frame-item">
+      <div class="phone">
+        <div class="phone-screen">
+          <header class="nav-bar">
+            <span class="nav-back">‹</span>
+            <span class="nav-title">效果图</span>
+          </header>
+
+          <div class="stage" data-stage="done">
+            <div class="stage-plan" data-plan-wrap hidden>
+              <svg viewBox="0 0 420 360" data-plan="done"></svg>
+            </div>
+            <img
+              class="stage-image"
+              data-image-wrap
+              src="../../../../apps/wechat-miniapp/miniprogram/assets/images/interior-modern.jpg"
+              alt="客厅效果图"
+            >
+            <div class="stage-image-dim" data-image-dim></div>
+            <span class="stage-badge" data-image-badge>机位 1 · 客厅</span>
+            <button class="stage-fab" type="button" data-action="toggle-plan">
+              <span data-fab-text>⌖ 调整视角</span>
+            </button>
+          </div>
+
+          <div class="panel">
+            <div class="space-bar">
+              <span class="chip chip-on">客厅<span class="chip-dot chip-dot-done"></span></span>
+              <span class="chip">主卧<span class="chip-dot chip-dot-rendering"></span></span>
+              <span class="chip">厨房</span>
+            </div>
+            <div class="view-info">
+              <div class="view-info-icon">🖼️</div>
+              <div class="view-info-text">
+                <span class="view-info-title">已按机位 1 出图</span>
+                <span class="view-info-desc">长按图片可保存;换个机位可再出新视角</span>
+              </div>
+            </div>
+            <div class="quota">
+              <span>今日剩余空间渲染 2/5 次</span>
+              <span class="quota-rule">每个新空间或新视角扣 1 次;同任务失败重试不扣</span>
+            </div>
+            <button class="render-button" type="button">重新渲染</button>
+          </div>
+        </div>
+      </div>
+      <div class="frame-label">② 出图完成(可切回平面调整视角)</div>
+    </section>
+  </main>
+
+  <script>
+    // ── 示例数据:客厅 4000×3400mm,3 个推荐机位(eye/target,100mm=1 单位) ──
+    const ROOM = { x: 10, y: 10, width: 400, height: 340 };
+
+    const FURNITURE = [
+      { kind: "sofa", x: 70, y: 16, width: 170, height: 52, label: "沙发" },
+      { kind: "table", x: 115, y: 120, width: 90, height: 55, label: "茶几" },
+      { kind: "tv", x: 70, y: 314, width: 170, height: 30, label: "电视柜" },
+      { kind: "chair", x: 300, y: 100, width: 56, height: 56, label: "单椅" },
+    ];
+
+    const CAMERAS = [
+      {
+        eye: { x: 352, y: 306 },
+        target: { x: 140, y: 66 },
+        title: "机位 1 · 主要朝向沙发区",
+        desc: "预计包含沙发、茶几、电视柜",
+      },
+      {
+        eye: { x: 52, y: 52 },
+        target: { x: 185, y: 300 },
+        title: "机位 2 · 主要朝向电视墙",
+        desc: "预计包含电视柜、茶几",
+      },
+      {
+        eye: { x: 372, y: 60 },
+        target: { x: 120, y: 210 },
+        title: "机位 3 · 侧向斜向构图",
+        desc: "预计包含沙发区、单椅",
+      },
+    ];
+
+    const FURNITURE_FILL = {
+      chair: "#ded7c9",
+      sofa: "#c7beb0",
+      table: "#d6b98e",
+      tv: "#a5825c",
+    };
+
+    const SVG_NS = "http://www.w3.org/2000/svg";
+
+    // ── FOV 口径与 spec/前后端一致:eye→target 距离自适应 60°–86°,100mm=1 单位 ──
+    const MM_PER_UNIT = 100;
+    const FOV_BASE_DEG = 60;
+    const FOV_NEAR_DEG = 86;
+    const FOV_D_NEAR_MM = 1600;
+    const FOV_D_FAR_MM = 3500;
+    const FOV_SAMPLE_STEP_RAD = (3 * Math.PI) / 180;
+
+    function adaptiveFovDeg(camera) {
+      const d = Math.hypot(camera.target.x - camera.eye.x, camera.target.y - camera.eye.y) * MM_PER_UNIT;
+      if (d <= FOV_D_NEAR_MM) {
+        return FOV_NEAR_DEG;
+      }
+      if (d >= FOV_D_FAR_MM) {
+        return FOV_BASE_DEG;
+      }
+      const t = (d - FOV_D_NEAR_MM) / (FOV_D_FAR_MM - FOV_D_NEAR_MM);
+      return FOV_NEAR_DEG + (FOV_BASE_DEG - FOV_NEAR_DEG) * t;
+    }
+
+    // 射线到房间矩形内缘的最近交点距离(单位);与 spec 的 rayPolygonIntersection 同思路
+    function rayRoomDistance(origin, angleRad) {
+      const dx = Math.cos(angleRad);
+      const dy = Math.sin(angleRad);
+      const x0 = ROOM.x + 4;
+      const y0 = ROOM.y + 4;
+      const x1 = ROOM.x + ROOM.width - 4;
+      const y1 = ROOM.y + ROOM.height - 4;
+      let best = Infinity;
+      if (Math.abs(dx) > 1e-9) {
+        for (const x of [x0, x1]) {
+          const t = (x - origin.x) / dx;
+          const y = origin.y + t * dy;
+          if (t > 0 && y >= y0 && y <= y1) {
+            best = Math.min(best, t);
+          }
+        }
+      }
+      if (Math.abs(dy) > 1e-9) {
+        for (const y of [y0, y1]) {
+          const t = (y - origin.y) / dy;
+          const x = origin.x + t * dx;
+          if (t > 0 && x >= x0 && x <= x1) {
+            best = Math.min(best, t);
+          }
+        }
+      }
+      return best;
+    }
+
+    function svgEl(tag, attrs) {
+      const el = document.createElementNS(SVG_NS, tag);
+      for (const [key, value] of Object.entries(attrs)) {
+        el.setAttribute(key, String(value));
+      }
+      return el;
+    }
+
+    // 视野扇形:从 -fov/2 到 +fov/2 每 3° 一条射线,各自裁剪到房间边界,
+    // 生成变半径闭合多边形(凹形房间不穿墙;本示例为矩形)
+    function fovPath(camera) {
+      const base = Math.atan2(camera.target.y - camera.eye.y, camera.target.x - camera.eye.x);
+      const halfFov = ((adaptiveFovDeg(camera) / 2) * Math.PI) / 180;
+      const parts = [`M ${camera.eye.x} ${camera.eye.y}`];
+      for (let offset = -halfFov; offset <= halfFov + 1e-9; offset += FOV_SAMPLE_STEP_RAD) {
+        const angle = base + Math.min(offset, halfFov);
+        const radius = rayRoomDistance(camera.eye, angle);
+        parts.push(`L ${camera.eye.x + radius * Math.cos(angle)} ${camera.eye.y + radius * Math.sin(angle)}`);
+      }
+      parts.push("Z");
+      return parts.join(" ");
+    }
+
+    function drawRoom(svg) {
+      svg.appendChild(svgEl("rect", {
+        class: "plan-wall",
+        x: ROOM.x,
+        y: ROOM.y,
+        width: ROOM.width,
+        height: ROOM.height,
+        rx: 4,
+      }));
+      // 入户门(右下角):墙线开口 + 门扇摆动虚线弧
+      svg.appendChild(svgEl("path", {
+        class: "plan-door-arc",
+        d: "M 330 350 A 55 55 0 0 1 385 295",
+      }));
+      svg.appendChild(svgEl("rect", {
+        x: 330, y: 346, width: 80, height: 8, fill: "#f7f4ee",
+      }));
+      svg.appendChild(svgEl("text", { class: "plan-label", x: 200, y: 195, "text-anchor": "middle" }))
+        .textContent = "客厅 14.6㎡";
+    }
+
+    function drawFurniture(svg) {
+      for (const item of FURNITURE) {
+        svg.appendChild(svgEl("rect", {
+          class: "plan-furniture",
+          x: item.x,
+          y: item.y,
+          width: item.width,
+          height: item.height,
+          rx: 6,
+          fill: FURNITURE_FILL[item.kind],
+        }));
+        const label = svgEl("text", {
+          class: "plan-label",
+          x: item.x + item.width / 2,
+          y: item.y + item.height / 2 + 4,
+          "text-anchor": "middle",
+        });
+        label.textContent = item.label;
+        svg.appendChild(label);
+      }
+    }
+
+    function drawCameras(svg, selectedIndex, onSelect) {
+      CAMERAS.forEach((camera, index) => {
+        const selected = index === selectedIndex;
+        const group = svgEl("g", {});
+        group.appendChild(svgEl("path", {
+          class: selected ? "camera-fov" : "camera-fov-off",
+          d: fovPath(camera),
+        }));
+        group.appendChild(svgEl("line", {
+          class: selected ? "camera-line" : "camera-line-off",
+          x1: camera.eye.x,
+          y1: camera.eye.y,
+          x2: camera.target.x,
+          y2: camera.target.y,
+        }));
+        const dot = svgEl("circle", {
+          class: selected ? "camera-dot" : "camera-dot-off",
+          cx: camera.eye.x,
+          cy: camera.eye.y,
+          r: selected ? 15 : 13,
+        });
+        dot.addEventListener("click", () => onSelect(index));
+        group.appendChild(dot);
+        const num = svgEl("text", {
+          class: selected ? "camera-num" : "camera-num camera-num-off",
+          x: camera.eye.x,
+          y: camera.eye.y + 1,
+        });
+        num.textContent = String(index + 1);
+        group.appendChild(num);
+        svg.appendChild(group);
+      });
+    }
+
+    // 帧 1:点按机位切换选中视角(联动信息卡文案)
+    const selectSvg = document.querySelector('[data-plan="select"]');
+    const viewTitle = document.querySelector("[data-view-title]");
+    const viewDesc = document.querySelector("[data-view-desc]");
+
+    function renderSelectPlan(selectedIndex) {
+      selectSvg.replaceChildren();
+      drawRoom(selectSvg);
+      drawFurniture(selectSvg);
+      drawCameras(selectSvg, selectedIndex, renderSelectPlan);
+      viewTitle.textContent = CAMERAS[selectedIndex].title;
+      viewDesc.textContent = CAMERAS[selectedIndex].desc;
+    }
+
+    renderSelectPlan(0);
+
+    // 帧 2:效果图 ↔ 平面图切换,平面内机位同样可点选
+    const doneSvg = document.querySelector('[data-plan="done"]');
+    const planWrap = document.querySelector("[data-plan-wrap]");
+    const imageWrap = document.querySelector("[data-image-wrap]");
+    const imageDim = document.querySelector("[data-image-dim]");
+    const imageBadge = document.querySelector("[data-image-badge]");
+    const fabText = document.querySelector("[data-fab-text]");
+    const toggleButton = document.querySelector('[data-action="toggle-plan"]');
+    let showingPlan = false;
+    let doneSelected = 0;
+
+    function renderDonePlan(selectedIndex) {
+      doneSelected = selectedIndex;
+      doneSvg.replaceChildren();
+      drawRoom(doneSvg);
+      drawFurniture(doneSvg);
+      drawCameras(doneSvg, selectedIndex, renderDonePlan);
+    }
+
+    function syncDoneStage() {
+      planWrap.hidden = !showingPlan;
+      imageWrap.hidden = showingPlan;
+      imageDim.hidden = showingPlan;
+      imageBadge.hidden = showingPlan;
+      fabText.textContent = showingPlan ? "🖼 查看效果图" : "⌖ 调整视角";
+      if (showingPlan) {
+        renderDonePlan(doneSelected);
+      }
+    }
+
+    toggleButton.addEventListener("click", () => {
+      showingPlan = !showingPlan;
+      syncDoneStage();
+    });
+
+    syncDoneStage();
+  </script>
+</body>
+</html>

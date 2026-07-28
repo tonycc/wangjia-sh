@@ -60,6 +60,20 @@ def test_execute_policy_requires_go_budget_deadline_and_hashes() -> None:
     assert len(policy.policy_hash) == 64
 
 
+def test_execute_policy_without_q3_requires_only_generation_hashes() -> None:
+    policy = RecoveryPolicyV1(
+        mode=RECOVERY_MODE_EXECUTE,
+        max_total_cost_fen=100,
+        deadline_seconds=60,
+        primary_model_config_hash=_hash("e"),
+        repair_model_config_hash=_hash("f"),
+        q3_required=False,
+    )
+
+    assert policy.q3_required is False
+    assert policy.quality_admission_decision == "EXTEND"
+
+
 def test_repair_region_is_bound_to_source_candidate_canvas() -> None:
     region = _region()
     assert len(region.region_hash) == 64

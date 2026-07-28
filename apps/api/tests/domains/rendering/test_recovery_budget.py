@@ -112,6 +112,20 @@ def test_action_cost_includes_two_quality_calls_per_candidate() -> None:
     assert costs.quality_vlm_fen_per_candidate == 20
 
 
+def test_action_cost_omits_quality_calls_when_q3_is_off() -> None:
+    costs = recovery_action_costs(
+        primary_model=_model({"per_image": "1.00"}),
+        repair_model=_model({"per_image": "0.50"}),
+        backup_model=None,
+        quality_model=None,
+    )
+
+    assert costs.generation_fen == 100
+    assert costs.repair_fen == 50
+    assert costs.backup_fen is None
+    assert costs.quality_vlm_fen_per_candidate == 0
+
+
 def test_deadline_uses_initial_generation_start_and_accepts_naive_sqlite_time() -> None:
     started_at = datetime(2026, 7, 28, 0, 0)
 

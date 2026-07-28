@@ -5453,7 +5453,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RenderJob"
+                  "$ref": "#/components/schemas/AdminRenderJobDetail"
                 }
               }
             }
@@ -6505,6 +6505,10 @@
             "type": "boolean",
             "title": "Render Retry Enabled"
           },
+          "render_space_plan_enabled": {
+            "type": "boolean",
+            "title": "Render Space Plan Enabled"
+          },
           "wechat_subscribe_message_enabled": {
             "type": "boolean",
             "title": "Wechat Subscribe Message Enabled"
@@ -6521,6 +6525,7 @@
         "required": [
           "consult_lead_enabled",
           "render_retry_enabled",
+          "render_space_plan_enabled",
           "wechat_subscribe_message_enabled",
           "customized_fields"
         ],
@@ -6588,6 +6593,129 @@
         ],
         "title": "AdminQuotaConfig"
       },
+      "AdminRenderJobDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RenderJobStatus"
+          },
+          "floor_plan_snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FloorPlanSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "structure_snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StructureSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "style_template": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StyleTemplate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scenes": {
+            "items": {
+              "$ref": "#/components/schemas/RenderScene"
+            },
+            "type": "array",
+            "title": "Scenes"
+          },
+          "completed_scene_count": {
+            "type": "integer",
+            "title": "Completed Scene Count",
+            "default": 0
+          },
+          "failed_scene_count": {
+            "type": "integer",
+            "title": "Failed Scene Count",
+            "default": 0
+          },
+          "failure_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Summary"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "renderer_config_snapshot": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renderer Config Snapshot"
+          },
+          "execution_details": {
+            "items": {
+              "$ref": "#/components/schemas/RenderSceneExecutionDetail"
+            },
+            "type": "array",
+            "title": "Execution Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "status"
+        ],
+        "title": "AdminRenderJobDetail"
+      },
       "AdminRenderingConfig": {
         "properties": {
           "render_job_queue_backend": {
@@ -6605,6 +6733,34 @@
           "render_quality_model_name": {
             "type": "string",
             "title": "Render Quality Model Name"
+          },
+          "render_quality_q0_mode": {
+            "type": "string",
+            "const": "enforce",
+            "title": "Render Quality Q0 Mode"
+          },
+          "render_quality_q1_mode": {
+            "type": "string",
+            "const": "enforce",
+            "title": "Render Quality Q1 Mode"
+          },
+          "render_quality_q2_mode": {
+            "type": "string",
+            "enum": [
+              "off",
+              "shadow",
+              "enforce"
+            ],
+            "title": "Render Quality Q2 Mode"
+          },
+          "render_quality_q3_mode": {
+            "type": "string",
+            "enum": [
+              "off",
+              "shadow",
+              "enforce"
+            ],
+            "title": "Render Quality Q3 Mode"
           },
           "render_recovery_mode": {
             "type": "string",
@@ -6679,6 +6835,10 @@
           "render_job_expire_after_minutes",
           "render_job_expiry_check_interval_seconds",
           "render_quality_model_name",
+          "render_quality_q0_mode",
+          "render_quality_q1_mode",
+          "render_quality_q2_mode",
+          "render_quality_q3_mode",
           "render_recovery_mode",
           "render_recovery_policy_version",
           "render_recovery_max_generation_attempts",
@@ -7119,11 +7279,16 @@
           "consult_lead_enabled": {
             "type": "boolean",
             "title": "Consult Lead Enabled"
+          },
+          "render_space_plan_enabled": {
+            "type": "boolean",
+            "title": "Render Space Plan Enabled"
           }
         },
         "type": "object",
         "required": [
-          "consult_lead_enabled"
+          "consult_lead_enabled",
+          "render_space_plan_enabled"
         ],
         "title": "AppConfig",
         "description": "Public, non-sensitive runtime flags the miniapp reads to toggle UI entries."
@@ -10413,6 +10578,323 @@
         ],
         "title": "RenderAsset"
       },
+      "RenderAttemptDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "attempt_type": {
+            "type": "string",
+            "title": "Attempt Type"
+          },
+          "attempt_no": {
+            "type": "integer",
+            "title": "Attempt No"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "model_protocol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Protocol"
+          },
+          "model_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Name"
+          },
+          "model_params": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Params"
+          },
+          "prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt"
+          },
+          "negative_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Negative Prompt"
+          },
+          "control_image_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Control Image Hash"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "provider_request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Request Id"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usage"
+          },
+          "unit_price_snapshot": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price Snapshot"
+          },
+          "asset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
+          },
+          "input_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Hash"
+          },
+          "renderer_config_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renderer Config Hash"
+          },
+          "output_manifest_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Manifest Hash"
+          },
+          "runtime_version": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runtime Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "attempt_type",
+          "attempt_no",
+          "status"
+        ],
+        "title": "RenderAttemptDetail"
+      },
+      "RenderControlMapArtifact": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "delivery": {
+            "type": "string",
+            "title": "Delivery"
+          },
+          "content_hash": {
+            "type": "string",
+            "title": "Content Hash"
+          },
+          "generation_attempt_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generation Attempt Id"
+          },
+          "generation_attempt_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generation Attempt No"
+          },
+          "object_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Object Path"
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
+          },
+          "source_asset_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Source Asset Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role",
+          "delivery",
+          "content_hash"
+        ],
+        "title": "RenderControlMapArtifact"
+      },
       "RenderJob": {
         "properties": {
           "id": {
@@ -10614,6 +11096,199 @@
         ],
         "title": "RenderJobStatus"
       },
+      "RenderQualityReportDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "asset_id": {
+            "type": "string",
+            "title": "Asset Id"
+          },
+          "source_attempt_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Attempt Id"
+          },
+          "report_type": {
+            "type": "string",
+            "title": "Report Type"
+          },
+          "schema_version": {
+            "type": "string",
+            "title": "Schema Version"
+          },
+          "policy_version": {
+            "type": "string",
+            "title": "Policy Version"
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode"
+          },
+          "decision": {
+            "type": "string",
+            "title": "Decision"
+          },
+          "input_hash": {
+            "type": "string",
+            "title": "Input Hash"
+          },
+          "input_hashes": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Input Hashes"
+          },
+          "report_hash": {
+            "type": "string",
+            "title": "Report Hash"
+          },
+          "rule_versions": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Rule Versions"
+          },
+          "metrics": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metrics"
+          },
+          "issues": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Issues"
+          },
+          "runtime_version": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runtime Version"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "asset_id",
+          "report_type",
+          "schema_version",
+          "policy_version",
+          "mode",
+          "decision",
+          "input_hash",
+          "input_hashes",
+          "report_hash",
+          "rule_versions",
+          "metrics"
+        ],
+        "title": "RenderQualityReportDetail"
+      },
+      "RenderRecoveryDecisionDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "source_asset_id": {
+            "type": "string",
+            "title": "Source Asset Id"
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode"
+          },
+          "policy_version": {
+            "type": "string",
+            "title": "Policy Version"
+          },
+          "policy_hash": {
+            "type": "string",
+            "title": "Policy Hash"
+          },
+          "decision_hash": {
+            "type": "string",
+            "title": "Decision Hash"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "reason_code": {
+            "type": "string",
+            "title": "Reason Code"
+          },
+          "decision": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Decision"
+          },
+          "provenance": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Provenance"
+          },
+          "quality_report_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Quality Report Ids"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "source_asset_id",
+          "mode",
+          "policy_version",
+          "policy_hash",
+          "decision_hash",
+          "action",
+          "reason_code",
+          "decision",
+          "provenance"
+        ],
+        "title": "RenderRecoveryDecisionDetail"
+      },
       "RenderRoomNameOverride": {
         "properties": {
           "room_id": {
@@ -10725,6 +11400,119 @@
           "status"
         ],
         "title": "RenderScene"
+      },
+      "RenderSceneExecutionDetail": {
+        "properties": {
+          "scene_id": {
+            "type": "string",
+            "title": "Scene Id"
+          },
+          "selected_asset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Asset Id"
+          },
+          "retry_count": {
+            "type": "integer",
+            "title": "Retry Count",
+            "default": 0
+          },
+          "scene_spec_snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RenderSceneSpecSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "control_maps": {
+            "items": {
+              "$ref": "#/components/schemas/RenderControlMapArtifact"
+            },
+            "type": "array",
+            "title": "Control Maps"
+          },
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/RenderAttemptDetail"
+            },
+            "type": "array",
+            "title": "Attempts"
+          },
+          "quality_reports": {
+            "items": {
+              "$ref": "#/components/schemas/RenderQualityReportDetail"
+            },
+            "type": "array",
+            "title": "Quality Reports"
+          },
+          "recovery_decisions": {
+            "items": {
+              "$ref": "#/components/schemas/RenderRecoveryDecisionDetail"
+            },
+            "type": "array",
+            "title": "Recovery Decisions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scene_id"
+        ],
+        "title": "RenderSceneExecutionDetail"
+      },
+      "RenderSceneSpecSnapshot": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "schema_version": {
+            "type": "integer",
+            "title": "Schema Version"
+          },
+          "content_hash": {
+            "type": "string",
+            "title": "Content Hash"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "spec": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Spec"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "schema_version",
+          "content_hash",
+          "revision",
+          "spec"
+        ],
+        "title": "RenderSceneSpecSnapshot"
       },
       "RenderSceneStatus": {
         "type": "string",
@@ -11842,6 +12630,17 @@
             ],
             "title": "Render Retry Enabled"
           },
+          "render_space_plan_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Render Space Plan Enabled"
+          },
           "wechat_subscribe_message_enabled": {
             "anyOf": [
               {
@@ -11951,6 +12750,38 @@
               }
             ],
             "title": "Render Quality Model Name"
+          },
+          "render_quality_q2_mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "shadow",
+                  "enforce"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Render Quality Q2 Mode"
+          },
+          "render_quality_q3_mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "shadow",
+                  "enforce"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Render Quality Q3 Mode"
           },
           "render_recovery_mode": {
             "anyOf": [

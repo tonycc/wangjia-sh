@@ -16,9 +16,11 @@ import {
   ViewportGestureController,
 } from "../../lib/floorplan/gesture";
 import type { CameraPreset, OverviewCamera } from "../../lib/floorplan/camera-presets";
-import { adaptiveFovDeg } from "../../lib/floorplan/camera-presets";
+import {
+  adaptiveFovDeg,
+  sightlineStaysInsidePolygon,
+} from "../../lib/floorplan/camera-presets";
 import type { Point2D } from "../../lib/floorplan/geometry";
-import { pointInPolygon } from "../../lib/floorplan/geometry";
 import type { ThreeFurnitureItem, ThreeSceneData } from "../../lib/floorplan/three-scene";
 import {
   buildFurnitureModelGroup,
@@ -38,6 +40,13 @@ import { FurnitureModelCache, makeWxLoadTexture } from "../../lib/gltf/wx-model-
 const CANVAS_MIN_MEASURED_PX = 50;
 // 真实橡木地板贴图(内置无缝图,平铺;取代早期程序化木纹)
 const FLOOR_TEXTURE_PATH = "assets/textures/wood-floor.jpg";
+
+// 机位缩略图导出:与 render-space 页 .thumb(288×180rpx)同比例居中裁剪,
+// 输出 2x 清晰度;截图期间用不透明暖米白清屏(jpg 无透明通道,透明底会导出成黑色)
+const THUMB_ASPECT_RATIO = 288 / 180;
+const THUMB_EXPORT_WIDTH = 640;
+const THUMB_EXPORT_HEIGHT = Math.round(THUMB_EXPORT_WIDTH / THUMB_ASPECT_RATIO);
+const THUMB_BACKGROUND_COLOR = 0xf3efe7;
 // 室内视角:与后端 camera_for_room 同一冻结参数(眼高 1.5m、视线落点 1.2m、水平 FOV 72°)
 const INTERIOR_EYE_HEIGHT_MM = 1500;
 const INTERIOR_TARGET_HEIGHT_MM = 1200;
@@ -80,6 +89,8 @@ type StructureViewerState = {
   interiorYawDeg: number;
   // 家具模型异步加载的代际:每次重建 +1;旧代的加载回来时丢弃(房间已切),避免脏加。
   furnitureGen: number;
+  // 当代家具模型加载/回退全部 settle 的 Promise;缩略图截图前等待,避免截到临时体块
+  furnitureSettled: Promise<void> | null;
   // sceneData/furniture 变化后置脏；下次激活或立即（激活中）重建模型组，renderer 与场景复用。
   modelDirty: boolean;
   rotationBaseX: number;
@@ -100,6 +111,7 @@ function getState(component: object): StructureViewerState {
       canvasInitRetries: 0,
       gesture: null,
       furnitureGen: 0,
+      furnitureSettled: null,
       interiorYawBase: 0,
       interiorYawDeg: 0,
       modelDirty: false,
@@ -305,8 +317,8 @@ Component({
       };
     },
 
-    // 偏航钳制:视线落点绕 eye 旋转后必须仍在房内——后端覆盖机位校验
-    // eye/target 均在房内,否则静默回退启发式、预览≠出图。基准角恒合法,
+    // 偏航钳制:视线落点绕 eye 旋转后的整段视线必须仍在房内——后端覆盖机位校验
+    // 仅校验 eye/target 会让凹形空间的视线中途穿墙。基准角恒合法,
     // 候选越界时在 [基准角, 候选角] 二分回收到可行边界
     clampInteriorYaw(yawDeg: number): number {
       const polygon = this.properties.interiorPolygon as Point2D[] | null;
@@ -326,7 +338,8 @@ Component({
         };
       };
 
-      if (pointInPolygon(rotatedTarget(yawDeg), polygon)) {
+      const eye = { x: preset.eyeXMm, y: preset.eyeYMm };
+      if (sightlineStaysInsidePolygon(eye, rotatedTarget(yawDeg), polygon)) {
         return yawDeg;
       }
 
@@ -334,7 +347,7 @@ Component({
       let hi = yawDeg;
       for (let index = 0; index < 12; index += 1) {
         const mid = (lo + hi) / 2;
-        if (pointInPolygon(rotatedTarget(mid), polygon)) {
+        if (sightlineStaysInsidePolygon(eye, rotatedTarget(mid), polygon)) {
           lo = mid;
         } else {
           hi = mid;
@@ -619,6 +632,7 @@ Component({
       }
       this.disposeModelResources();
       state.furnitureGen += 1; // 作废上一次未回来的家具模型异步加载
+      state.furnitureSettled = null; // 重建期间截图不等待上一代家具
 
       const sceneData = this.properties.sceneData as ThreeSceneData | null;
 
@@ -640,7 +654,9 @@ Component({
           root.add(boxes.modelGroup);
           runtime.geometries.push(...boxes.geometries);
           runtime.materials.push(...boxes.materials);
-          this.loadFurnitureModels(mapped, sceneData, root, state.furnitureGen);
+          state.furnitureSettled = this.loadFurnitureModels(mapped, sceneData, root, state.furnitureGen);
+        } else {
+          state.furnitureSettled = null;
         }
 
         runtime.modelGroup = root;
@@ -652,18 +668,18 @@ Component({
 
     // 逐件异步加载真实家具模型:到位后 fit-to-footprint 摆位、加进当前模型组、补一帧。
     // 单件失败回退到体块(与未映射家具一致),保证 3D 与 2D 家具清单始终一致;
-    // 房间已切(gen 变化)则丢弃。
+    // 房间已切(gen 变化)则丢弃。返回全部加载/回退 settle 的 Promise(缩略图截图前等待用)。
     loadFurnitureModels(
       mapped: ReturnType<typeof splitFurnitureByModel>["mapped"],
       sceneData: ThreeSceneData,
       root: ThreeObject,
       gen: number,
-    ): void {
+    ): Promise<void> {
       const runtime = getState(this).runtime;
       if (!runtime) {
-        return;
+        return Promise.resolve();
       }
-      for (const { def, item } of mapped) {
+      const pending = mapped.map(({ def, item }) =>
         runtime.furnitureCache
           .loadClone(furnitureModelUrl(def.file))
           .then((model) => {
@@ -686,8 +702,25 @@ Component({
             state.runtime.materials.push(...boxes.materials);
             root.add(boxes.modelGroup);
             this.renderFrame();
-          });
+          }),
+      );
+      // 单件成功/回退都视为 settle(已 catch);全部完成后画面上的家具即定型
+      return Promise.all(pending).then(() => undefined);
+    },
+
+    // 等待当代真实家具模型加载/回退完成(带超时兜底):机位缩略图截图前调用,
+    // 避免弱网下截到临时体块。超时仍正常返回,不阻塞截图流程。
+    waitFurnitureSettled(timeoutMs = 8000): Promise<void> {
+      const pending = getState(this).furnitureSettled;
+      if (!pending) {
+        return Promise.resolve();
       }
+      return Promise.race([
+        pending,
+        new Promise<void>((resolve) => {
+          setTimeout(resolve, timeoutMs);
+        }),
+      ]);
     },
 
     renderFrame(overrideCamera?: CameraPreset) {
@@ -853,14 +886,44 @@ Component({
         return Promise.reject(new Error("3D 场景未就绪"));
       }
 
+      // 截图期间换不透明暖色底:jpg 无透明通道,透明底会导出成黑色;
+      // 按缩略图比例居中裁剪,避免展示时 aspectFill 硬裁构图失控
+      runtime.renderer.setClearColor(THUMB_BACKGROUND_COLOR, 1);
       this.renderFrame(camera);
+
+      const canvasW = runtime.canvasWidth;
+      const canvasH = runtime.canvasHeight;
+      let cropW = canvasW;
+      let cropH = cropW / THUMB_ASPECT_RATIO;
+      if (cropH > canvasH) {
+        cropH = canvasH;
+        cropW = cropH * THUMB_ASPECT_RATIO;
+      }
+
       return new Promise((resolve, reject) => {
+        const restore = () => {
+          // 只恢复透明清屏色;画面由调用方在批量截图后统一 renderFrame 恢复,
+          // 这里重绘会让大图区在逐机位截图间来回闪帧
+          runtime.renderer.setClearColor(0xf7f8fa, 0);
+        };
         wx.canvasToTempFilePath({
           canvas: runtime.canvas as WechatMiniprogram.Canvas,
+          x: (canvasW - cropW) / 2,
+          y: (canvasH - cropH) / 2,
+          width: cropW,
+          height: cropH,
+          destWidth: THUMB_EXPORT_WIDTH,
+          destHeight: THUMB_EXPORT_HEIGHT,
           fileType: "jpg",
-          quality: 0.8,
-          success: (result) => resolve(result.tempFilePath),
-          fail: (error) => reject(new Error(error.errMsg)),
+          quality: 0.9,
+          success: (result) => {
+            restore();
+            resolve(result.tempFilePath);
+          },
+          fail: (error) => {
+            restore();
+            reject(new Error(error.errMsg));
+          },
         });
       });
     },

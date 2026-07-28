@@ -15,7 +15,7 @@ Q0-Q3 同步候选闸 → 恢复决策 → ACCEPT / 单 bbox 修复 B / 一次�
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal
 
 from sqlalchemy.orm import Session
@@ -66,7 +66,7 @@ def run_candidate_first_execute(
     evaluate_candidate: Callable[[str], CandidateVerdict],
     run_repair: Callable[[str, Any], str],
     run_regenerate: Callable[[str], str],
-    compare_ab: Callable[[str, str], str],
+    compare_ab: Callable[[str, str, CandidateVerdict, CandidateVerdict], str],
     generation_cost_fen: int,
     repair_cost_fen: int,
     backup_cost_fen: int | None,
@@ -78,7 +78,7 @@ def run_candidate_first_execute(
     - ``evaluate_candidate(candidate_id) -> CandidateVerdict``：同步 Q0-Q3 候选闸；
     - ``run_repair(source_candidate_id, region) -> candidate_id``：一次 bbox 修复；
     - ``run_regenerate(kind) -> candidate_id``：一次全局重生成（"prompt_delta"|"backup"）；
-    - ``compare_ab(source_id, candidate_id) -> comparison decision``：C4 硬闸。
+    - ``compare_ab(source_id, candidate_id, verdict_a, verdict_b)``：C4 硬闸。
     """
     generation_used = orchestrator.generation_attempts_used(scene.id)
     repair_used = orchestrator.repair_attempts_used(scene.id)
@@ -129,9 +129,22 @@ def run_candidate_first_execute(
             return _deadline_failure(actions)
         b_id = run_repair(primary_candidate_id, repair_region)
         actions.append("repair_done")
-        comparison = compare_ab(primary_candidate_id, b_id)
+        verdict_b = evaluate_candidate(b_id)
+        verdict_b = replace(
+            verdict_b,
+            new_blocking_issue=bool(
+                set(verdict_b.issue_codes) - set(verdict_a.issue_codes)
+            ),
+        )
+        actions.append(f"b_q3_{verdict_b.q3_state}")
+        comparison = compare_ab(primary_candidate_id, b_id, verdict_a, verdict_b)
         actions.append(f"comparison_{comparison}")
-        if comparison == EDIT_ACCEPTED:
+        if (
+            comparison == EDIT_ACCEPTED
+            and verdict_b.deliverable
+            and verdict_b.q3_state == "PASS"
+            and not verdict_b.new_blocking_issue
+        ):
             return ExecuteOutcome("selected", b_id, None, "repair_accepted", tuple(actions))
         # B 被拒/不确定：A 可交付→选 A；否则全局重生成或失败。
         if verdict_a.deliverable:

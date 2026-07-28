@@ -73,3 +73,24 @@ def test_app_config_reflects_disabled_consult_lead_override(
 
     assert response.status_code == 200
     assert response.json()["consult_lead_enabled"] is False
+
+
+def test_app_config_render_space_plan_disabled_by_default(
+    client: TestClient,
+) -> None:
+    response = client.get("/api/v1/app-config")
+
+    assert response.status_code == 200
+    assert response.json()["render_space_plan_enabled"] is False
+
+
+def test_app_config_reflects_render_space_plan_override(
+    client: TestClient,
+    session_factory: Callable[[], Session],
+) -> None:
+    seed_feature_flags(session_factory, render_space_plan_enabled=True)
+
+    response = client.get("/api/v1/app-config")
+
+    assert response.status_code == 200
+    assert response.json()["render_space_plan_enabled"] is True

@@ -8,9 +8,19 @@ from app.domains.rendering.perspective import FurnitureSpot, VisibleOpening
 from app.domains.rendering.prompt import RenderPromptBuilder
 
 
-def _vo(opening_id: str, kind: str, orientation: str = "front") -> VisibleOpening:
+def _vo(
+    opening_id: str,
+    kind: str,
+    orientation: str = "front",
+    wall_plane: str | None = None,
+) -> VisibleOpening:
     return VisibleOpening(
-        id=opening_id, kind=kind, norm_x=0.5, norm_y=0.5, orientation=orientation
+        id=opening_id,
+        kind=kind,
+        norm_x=0.5,
+        norm_y=0.5,
+        orientation=orientation,
+        wall_plane=wall_plane,
     )
 
 
@@ -303,6 +313,22 @@ def test_prompt_no_window_declaration_when_no_visible_window() -> None:
     assert "没有窗户" not in with_window.prompt
 
 
+def test_prompt_window_anchor_preserves_side_wall_plane() -> None:
+    result = RenderPromptBuilder().build(
+        model=None,
+        room_type="卫生间",
+        style_name="现代简约",
+        style_prompt_config=None,
+        has_control_image=True,
+        control_map_style="solid",
+        visible_openings=[_vo("w1", "window", "right", "right")],
+    )
+    assert "画面右侧、位于右侧纵深墙面的天蓝色区域是窗户" in result.prompt
+    assert "不得跨过墙角移动到相邻墙面" in result.prompt
+    assert "侧墙窗不得改到正面墙或家具后方" in result.prompt
+    assert "窗户跨墙移位" in result.negative_prompt
+
+
 def test_prompt_furniture_anchor_orders_left_to_right_with_depth() -> None:
     # 第三轮方位锚定:逐框点名画面位置(左中右×近远),防两跳重排家具身份
     spots = [
@@ -328,11 +354,10 @@ def test_prompt_furniture_relations_follow_ruleset_semantics() -> None:
         model=None, room_type="起居室", style_name="奶油风",
         style_prompt_config=None, has_control_image=True,
         control_map_style="solid", furniture_wireframe=True,
-        furniture_names=["沙发", "电视柜", "茶几", "餐桌", "餐椅"],
+        furniture_names=["沙发", "电视柜", "茶几", "餐桌"],
     )
     assert "电视柜与沙发面对面摆放" in result.prompt
     assert "茶几位于沙发正前方" in result.prompt
-    assert "餐椅紧贴餐桌摆放" in result.prompt
 
 
 def test_prompt_anchor_absent_without_wireframe() -> None:
@@ -370,6 +395,41 @@ def test_prompt_without_wireframe_flag_stays_clean() -> None:
     )
     assert "占位标记" not in result.prompt
     assert "金属框架" not in result.negative_prompt
+
+
+def test_prompt_filled_control_declares_dual_image_roles_and_door_protection() -> None:
+    result = RenderPromptBuilder().build(
+        model=None,
+        room_type="步入式衣柜",
+        style_name="现代简约",
+        style_prompt_config=None,
+        has_control_image=True,
+        control_map_style="solid",
+        furniture_filled=True,
+    )
+    assert "图1是白模结构控制图，图2是语义分区图" in result.prompt
+    assert "紫色=通用家具占位实体" in result.prompt
+    assert "门区必须保持为门" in result.prompt
+    assert "灰色实体几何块与图2中的家具语义色块" in result.prompt
+    assert "门洞变成柜体" in result.negative_prompt
+
+
+def test_prompt_bathroom_filled_control_requires_identifiable_fixtures() -> None:
+    result = RenderPromptBuilder().build(
+        model=None,
+        room_type="卫生间",
+        style_name="现代简约",
+        style_prompt_config=None,
+        has_control_image=True,
+        control_map_style="solid",
+        furniture_filled=True,
+        furniture_names=["马桶", "洗手台", "淋浴"],
+    )
+    assert "马桶应呈现可辨认的坐便器与水箱" in result.prompt
+    assert "洗手台应呈现台盆与水龙头" in result.prompt
+    assert "淋浴区应呈现花洒" in result.prompt
+    assert "不得把洗手台画成厨房水槽" in result.prompt
+    assert "厨房水槽" in result.negative_prompt
 
 
 def test_prompt_solid_style_declares_black_door_semantics() -> None:

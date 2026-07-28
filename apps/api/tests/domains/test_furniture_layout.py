@@ -119,6 +119,20 @@ def test_catalog_all_furniture_have_dimensions() -> None:
         for name, _role in items:
             assert name in FURNITURE_DIMENSIONS, f"{name} 缺尺寸"
 
+    assert "餐椅" not in FURNITURE_DIMENSIONS
+    assert all(
+        name != "餐椅"
+        for items in FURNITURE_CATALOG.values()
+        for name, _role in items
+    )
+
+
+def test_toilet_uses_narrow_width_and_longer_depth() -> None:
+    width, depth, height = FURNITURE_DIMENSIONS["马桶"]
+    assert width == 400
+    assert depth == 700
+    assert height == 750
+
 
 def test_layout_structure_hash_stable_and_order_independent() -> None:
     a = layout_structure_hash({"rooms": [{"id": "1"}, {"id": "2"}]})
@@ -225,7 +239,7 @@ def test_real_fixture_layout_respects_constraints() -> None:
 
 
 def test_dedup_counts() -> None:
-    assert _dedup_counts(["餐椅", "餐椅", "餐桌"]) == ["餐椅×2", "餐桌"]
+    assert _dedup_counts(["床头柜", "床头柜", "床"]) == ["床头柜×2", "床"]
     assert _dedup_counts(["沙发"]) == ["沙发"]
 
 
@@ -277,7 +291,7 @@ def test_validate_flags_out_of_bounds() -> None:
 
 
 def test_validate_allows_overlap() -> None:
-    # 重叠已放开:真实摆法本就有重叠(如餐椅塞桌下),不再拦截保存
+    # 重叠已放开:用户可能主动采用嵌套摆法,不再拦截保存
     room = _rect_room("r1", "客厅", 5000, 4000)
     a = _item("r1:primary:0", "沙发", "primary", x=2500, y=2000)
     b = _item("r1:central:0", "茶几", "central", x=2500, y=2000)  # 同位重叠
@@ -366,11 +380,11 @@ def test_dining_table_pulled_toward_kitchen() -> None:
     assert t1.x_mm > t0.x_mm  # 向厨房方向(+x)偏移
 
 
-def test_dining_chair_beside_table() -> None:
+@pytest.mark.parametrize("room_name", ["客厅", "客餐厅", "餐厅"])
+def test_future_layouts_never_include_standalone_dining_chair(room_name: str) -> None:
     layout = solve_room_layout(
-        _rect_room("r1", "客餐厅", 7000, 5000), "h", kitchen_hint=(9000.0, 2500.0)
+        _rect_room("r1", room_name, 7000, 5000), "h",
+        kitchen_hint=(9000.0, 2500.0),
     )
-    table = next(i for i in layout.items if i.name == "餐桌")
-    chair = next(i for i in layout.items if i.name == "餐椅")
-    dist = math.hypot(chair.x_mm - table.x_mm, chair.y_mm - table.y_mm)
-    assert dist < (table.width_mm + table.depth_mm) / 2 + 600  # 紧贴桌旁
+    assert "餐椅" not in {item.name for item in layout.items}
+    assert "餐椅" not in layout.skipped

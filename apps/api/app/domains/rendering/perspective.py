@@ -396,6 +396,7 @@ def render_room_wireframe(
 
 # 匹配集最小投影阈值(方案 S4/四轮):开口投影宽度须 ≥ 画布长边此比例,滤除像素级/侧视窄开口
 MIN_OPENING_WIDTH_FRAC = 0.02
+_OPENING_NEAR_M = 0.05
 
 
 @dataclass(frozen=True)
@@ -405,6 +406,7 @@ class VisibleOpening:
     norm_x: float  # 归一化画幅位置 [0,1]
     norm_y: float
     orientation: str  # left | front | right(相机 forward 相对,屏幕水平三分)
+    wall_plane: str | None = None  # left | front | right（开口实际所属墙面）
     bbox: tuple[float, float, float, float] | None = None  # 归一化 x1,y1,x2,y2；B2 Q3 用
 
 
@@ -414,6 +416,69 @@ def _orientation_from_x(norm_x: float) -> str:
     if norm_x > 2 / 3:
         return "right"
     return "front"
+
+
+def _opening_wall_plane(a: Vec3, b: Vec3) -> str:
+    """按开口墙段在相机平面的走向区分正面墙和左右纵深墙。
+
+    ``orientation`` 只描述开口落在画面左/中/右，不能阻止模型把侧墙窗平移到
+    正面墙。墙段沿相机深度方向延伸时属于侧墙，再由其中点的 camera-x 判左右；
+    墙段横跨视线时属于正面墙。
+    """
+    delta_x = b[0] - a[0]
+    delta_z = b[2] - a[2]
+    if abs(delta_z) > abs(delta_x):
+        return "right" if (a[0] + b[0]) / 2 >= 0.0 else "left"
+    return "front"
+
+
+def _clipped_opening_bbox(
+    xs: list[int],
+    ys: list[int],
+    width: int,
+    height: int,
+) -> tuple[float, float, float, float] | None:
+    """开口投影与画幅的交集；边缘局部可见也必须与控制图保持同口径。"""
+    x1 = max(0.0, float(min(xs)))
+    y1 = max(0.0, float(min(ys)))
+    x2 = min(float(width), float(max(xs)))
+    y2 = min(float(height), float(max(ys)))
+    if x2 <= x1 or y2 <= y1:
+        return None
+    return x1, y1, x2, y2
+
+
+def _clip_camera_polygon_near(
+    vertices: list[Vec3],
+    near: float = _OPENING_NEAR_M,
+) -> list[Vec3]:
+    """Sutherland-Hodgman 近平面裁剪，与 Semantic 光栅器的可见面口径一致。"""
+    if not vertices:
+        return []
+    result: list[Vec3] = []
+    previous = vertices[-1]
+    previous_inside = previous[2] >= near
+    for current in vertices:
+        current_inside = current[2] >= near
+        if current_inside != previous_inside:
+            denominator = current[2] - previous[2]
+            ratio = (
+                0.0
+                if abs(denominator) < 1e-12
+                else (near - previous[2]) / denominator
+            )
+            result.append(
+                (
+                    previous[0] + (current[0] - previous[0]) * ratio,
+                    previous[1] + (current[1] - previous[1]) * ratio,
+                    near,
+                )
+            )
+        if current_inside:
+            result.append(current)
+        previous = current
+        previous_inside = current_inside
+    return result
 
 
 def visible_openings(
@@ -429,10 +494,13 @@ def visible_openings(
     """控制图中机位可见的开口(评测匹配集 + prompt 可见过滤同一口径)。
 
     确定性:相机(OPT1-12)+ 房间开口 + 阈值全固定。单机位只见约 2~3 面墙——逐开口:
-    端点角均可投影、投影宽度 ≥ 阈值、中点在画幅内 → 计入,记归一化位置与屏幕方位。
+    端点角均可投影、投影矩形与画幅相交且可见宽度 ≥ 阈值 → 计入，记裁剪后
+    归一化位置与屏幕方位。不能用原投影中点过滤：开口中心在画外但边缘进入画幅时，
+    Semantic 仍会光栅化可见部分，Prompt 也必须承认该开口。
     camera_xy 必须与控制图渲染用同一值,否则可见开口过滤与图内容不一致。
     """
     camera = camera_for_room(room, width, height, override_xy=camera_xy)
+    basis = camera_basis(camera)
     long_edge = max(width, height)
     result: list[VisibleOpening] = []
     for opening in openings_for_room(room, model.openings):
@@ -444,17 +512,26 @@ def visible_openings(
             (b.x / 1000, high, b.y / 1000),
             (a.x / 1000, high, a.y / 1000),
         ]
-        projected = [project_point(corner, camera) for corner in corners_3d]
-        if any(point is None for point in projected):
-            continue  # 有角在相机背后 → 不完整,不计
+        camera_corners = [
+            to_camera_space(corner, camera, basis) for corner in corners_3d
+        ]
+        wall_plane = _opening_wall_plane(camera_corners[0], camera_corners[1])
+        clipped_polygon = _clip_camera_polygon_near(camera_corners)
+        if len(clipped_polygon) < 3:
+            continue
+        projected = [
+            project_camera_space(point, camera) for point in clipped_polygon
+        ]
         xs = [point[0] for point in projected]
         ys = [point[1] for point in projected]
-        if (max(xs) - min(xs)) < min_width_frac * long_edge:
+        clipped = _clipped_opening_bbox(xs, ys, width, height)
+        if clipped is None:
+            continue
+        x1, y1, x2, y2 = clipped
+        if (x2 - x1) < min_width_frac * long_edge:
             continue  # 侧视/像素级窄开口,滤除
-        mid_x = sum(xs) / len(xs)
-        mid_y = sum(ys) / len(ys)
-        if not (0 <= mid_x <= width and 0 <= mid_y <= height):
-            continue  # 中点出画幅
+        mid_x = (x1 + x2) / 2
+        mid_y = (y1 + y2) / 2
         result.append(
             VisibleOpening(
                 id=opening.id,
@@ -462,11 +539,12 @@ def visible_openings(
                 norm_x=round(mid_x / width, 4),
                 norm_y=round(mid_y / height, 4),
                 orientation=_orientation_from_x(mid_x / width),
+                wall_plane=wall_plane,
                 bbox=(
-                    round(max(0.0, min(xs)) / width, 6),
-                    round(max(0.0, min(ys)) / height, 6),
-                    round(min(float(width), max(xs)) / width, 6),
-                    round(min(float(height), max(ys)) / height, 6),
+                    round(x1 / width, 6),
+                    round(y1 / height, 6),
+                    round(x2 / width, 6),
+                    round(y2 / height, 6),
                 ),
             )
         )

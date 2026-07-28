@@ -46,17 +46,17 @@ INPUT_HASH_FIELDS = (
     "control_bundle_hash",
     "instance_map_hash",
 )
-CORE_FURNITURE_RULESET_VERSION = "core-furniture-v1"
+CORE_FURNITURE_RULESET_VERSION = "core-furniture-v2"
 COMPOSITION_SAFE_AREAS_V1 = ((0.05, 0.05, 0.95, 0.95),)
 
 # 类别取 FurnitureItem.name，与冻结布局和 prompt 使用同一受控词表。未知房型
 # 不猜测核心对象，保留空集合给后续 Q3 做结构以外的判断。
 ROOM_TYPE_CORE_FURNITURE_CATEGORIES_V1: dict[str, frozenset[str]] = {
-    "living_room": frozenset({"沙发", "电视柜", "茶几", "餐桌", "餐椅"}),
+    "living_room": frozenset({"沙发", "电视柜", "茶几", "餐桌"}),
     "bedroom": frozenset({"床", "衣柜"}),
     "children_room": frozenset({"儿童床", "书桌", "衣柜"}),
     "study": frozenset({"书桌", "书架"}),
-    "dining_room": frozenset({"餐桌", "餐椅"}),
+    "dining_room": frozenset({"餐桌"}),
     "kitchen": frozenset({"橱柜", "灶台", "水槽"}),
     "bathroom": frozenset({"马桶", "洗手台", "淋浴"}),
     "balcony": frozenset({"洗衣机", "休闲椅"}),

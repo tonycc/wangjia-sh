@@ -137,13 +137,6 @@ ICONS["dining-table.svg"] = svg(160, 90, (
     f'<circle cx="80" cy="41" r="3.5" fill="#8a4325"/>'
 ), grad("dt", WOOD_L, WOOD_M))
 
-# ---- 餐椅(50×50):软垫+靠背 ----
-ICONS["dining-chair.svg"] = svg(50, 50, (
-    f'<rect x="5" y="2" width="40" height="12" rx="6" fill="{WOOD_M}" stroke="{WOOD_LINE}" stroke-width="1.2"/>'
-    f'<rect x="6" y="10" width="38" height="36" rx="9" fill="url(#dc)" stroke="{WOOD_LINE}" stroke-width="1.2"/>'
-    f'<rect x="12" y="16" width="26" height="24" rx="6" fill="{CREAM}" opacity="0.65"/>'
-), grad("dc", WOOD_L, WOOD_M))
-
 # ---- 座椅(55×55) ----
 ICONS["chair.svg"] = svg(55, 55, (
     f'<rect x="6" y="2" width="43" height="13" rx="6" fill="{FABRIC_M}" stroke="#3c4650" stroke-width="1.2"/>'

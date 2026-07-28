@@ -127,10 +127,12 @@ class _Hooks:
         self.verdict_map = verdict_map or {}
         self.comparison = comparison
         self.repair_calls = 0
+        self.evaluate_calls = []
         self.regen_calls = 0
         self.regen_kinds = []
 
     def evaluate(self, cid):
+        self.evaluate_calls.append(cid)
         return self.verdict_map.get(cid, _verdict())
 
     def repair(self, source_id, region):
@@ -142,7 +144,7 @@ class _Hooks:
         self.regen_kinds.append(kind)
         return f"cand-a2-{kind}"
 
-    def compare(self, a_id, b_id):
+    def compare(self, a_id, b_id, verdict_a, verdict_b):
         return self.comparison
 
 
@@ -217,6 +219,28 @@ def test_local_repair_accepted(db_session) -> None:
     assert outcome.outcome == "selected"
     assert outcome.selected_candidate_id == "cand-b"
     assert hooks.repair_calls == 1
+    assert hooks.evaluate_calls == ["cand-b"]
+
+
+def test_local_repair_candidate_must_pass_full_quality_recheck(db_session) -> None:
+    hooks = _Hooks(
+        verdict_map={
+            "cand-b": _verdict(
+                deliverable=False,
+                q3_state="FAIL",
+                issue_codes=("quality_structure_severe_drift",),
+            )
+        },
+        comparison=EDIT_ACCEPTED,
+    )
+    outcome = _run(
+        db_session,
+        hooks,
+        _local_verdict(deliverable=False),
+        region=_region(),
+    )
+    assert hooks.evaluate_calls[0] == "cand-b"
+    assert outcome.selected_candidate_id != "cand-b"
 
 
 def test_local_repair_drift_falls_back_to_deliverable_primary(db_session) -> None:

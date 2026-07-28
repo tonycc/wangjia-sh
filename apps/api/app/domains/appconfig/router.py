@@ -15,4 +15,7 @@ def get_app_config(
     db_session: Annotated[Session, Depends(get_db_session)],
 ) -> AppConfig:
     cfg = get_effective_config(db_session)
-    return AppConfig(consult_lead_enabled=cfg.consult_lead_enabled)
+    return AppConfig(
+        consult_lead_enabled=cfg.consult_lead_enabled,
+        render_space_plan_enabled=cfg.render_space_plan_enabled,
+    )

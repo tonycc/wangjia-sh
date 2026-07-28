@@ -165,17 +165,20 @@ class RecoveryPolicyV1(_FrozenContract):
             return self
         if self.max_total_cost_fen <= 0 or self.deadline_seconds <= 0:
             raise ValueError("execute 必须设置正数成本上限和 deadline")
-        if not self.q3_required:
-            raise ValueError("execute 必须要求 Q3")
-        if self.quality_admission_decision != QUALITY_ADMISSION_GO:
-            raise ValueError("execute 需要质量准入 GO")
         required_hashes = {
-            "quality_admission_record_hash": self.quality_admission_record_hash,
-            "quality_policy_hash": self.quality_policy_hash,
-            "quality_model_config_hash": self.quality_model_config_hash,
             "primary_model_config_hash": self.primary_model_config_hash,
             "repair_model_config_hash": self.repair_model_config_hash,
         }
+        if self.q3_required:
+            if self.quality_admission_decision != QUALITY_ADMISSION_GO:
+                raise ValueError("Q3 enforce 的 execute 需要质量准入 GO")
+            required_hashes.update(
+                {
+                    "quality_admission_record_hash": self.quality_admission_record_hash,
+                    "quality_policy_hash": self.quality_policy_hash,
+                    "quality_model_config_hash": self.quality_model_config_hash,
+                }
+            )
         missing = [name for name, value in required_hashes.items() if not value]
         if missing:
             raise ValueError(f"execute 缺少冻结 hash: {', '.join(missing)}")

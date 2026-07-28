@@ -26,7 +26,7 @@ def _model(protocol: str = "ali_multimodal") -> dict[str, object]:
 def _quality_vlm() -> dict[str, object]:
     return {
         "config_version": "quality-vlm-config-v1",
-        "policy_version": "q3-semantic-shadow-v2",
+        "policy_version": "q3-semantic-shadow-v3",
         "status": "ready",
         "model": {
             "config_id": "quality-model",
@@ -59,6 +59,7 @@ def _execute_settings(
     )
     quality_model_hash = canonical_recovery_sha256(quality_vlm["model"])
     values: dict[str, object] = {
+        "render_quality_q3_mode": "enforce",
         "render_recovery_mode": "execute",
         "render_recovery_max_total_cost_fen": 100,
         "render_recovery_deadline_seconds": 60,
@@ -109,6 +110,24 @@ def test_execute_preflight_requires_matching_quality_evidence() -> None:
                 quality_vlm=quality_vlm,
         )
     assert error.value.error_code == error_codes.SYSTEM_RECOVERY_POLICY_INVALID
+
+
+def test_execute_with_q3_shadow_does_not_require_quality_admission() -> None:
+    snapshot = build_recovery_policy_snapshot(
+        Settings(
+            render_quality_q3_mode="shadow",
+            render_recovery_mode="execute",
+            render_recovery_max_total_cost_fen=100,
+            render_recovery_deadline_seconds=60,
+        ),
+        primary_model=_model(),
+        repair_model=_model(),
+        backup_model=None,
+        quality_vlm={"status": "disabled"},
+    )
+
+    assert snapshot["mode"] == "execute"
+    assert snapshot["q3_required"] is False
 
 
 def test_execute_preflight_rejects_mask_seed() -> None:

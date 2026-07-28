@@ -184,7 +184,7 @@ class TestFreezeConfigSnapshotShape:
         assert snapshot is not None
         assert snapshot["version"] == RENDER_CONFIG_SNAPSHOT_V1
         assert snapshot["control_map_style"] == "solid"
-        assert snapshot["furniture_control_style"] == "none"
+        assert snapshot["furniture_control_style"] == "filled_v2"
         assert snapshot["render_mode"] == "reference"
 
     def test_model_snapshot_matches_default_model_non_secret_fields(
@@ -237,6 +237,13 @@ class TestFreezeConfigSnapshotShape:
             "min_width": 256,
             "min_height": 256,
             "require_public_url": True,
+        }
+        assert job.renderer_config_snapshot_json["quality_gate"] == {
+            "config_version": "quality-gate-v1",
+            "q0_mode": "enforce",
+            "q1_mode": "enforce",
+            "q2_mode": "shadow",
+            "q3_mode": "shadow",
         }
         assert job.renderer_config_snapshot_json["quality_vlm"]["status"] == "disabled"
 
@@ -305,10 +312,10 @@ class TestFreezeCapturesCreationTimeConfig:
 
         job = create_frozen_job(db_session, user)
 
-        # 阶段 D:控制图风格冻结为算法版本(solid + 家具不叠加),不随运营覆盖
+        # 生成控制链 v3:控制图风格冻结为算法版本(solid + filled_v2),不随运营覆盖
         snapshot = job.renderer_config_snapshot_json
         assert snapshot["control_map_style"] == "solid"
-        assert snapshot["furniture_control_style"] == "none"
+        assert snapshot["furniture_control_style"] == "filled_v2"
         assert "refiner" not in snapshot
 
     def test_quality_vlm_is_frozen_from_creation_time_config(
@@ -326,7 +333,7 @@ class TestFreezeCapturesCreationTimeConfig:
 
         assert job.renderer_config_snapshot_json["quality_vlm"] == {
             "config_version": "quality-vlm-config-v1",
-            "policy_version": "q3-semantic-shadow-v2",
+            "policy_version": "q3-semantic-shadow-v3",
             "status": "ready",
             "model": {
                 "config_id": quality_model.id,

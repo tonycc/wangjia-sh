@@ -8,7 +8,7 @@ This module has no provider, database, worker, or selected-asset behavior.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from app.domains.rendering.error_codes import (
@@ -43,7 +43,6 @@ SEMANTIC_ISSUE_CODES = frozenset(
         QUALITY_STRUCTURE_SEVERE_DRIFT,
     }
 )
-
 
 class SemanticQualityReportValidationError(ValueError):
     """Provider output does not satisfy the frozen Q3 v1 report contract."""
@@ -162,6 +161,147 @@ class SemanticQualityReportV1:
             raise SemanticQualityReportValidationError(
                 "PASS/FAIL reports must not contain unknown_reason"
             )
+
+
+def normalize_semantic_quality_report(
+    report: SemanticQualityReportV1,
+    *,
+    wireframe_drives_fail: bool,
+) -> tuple[SemanticQualityReportV1, dict[str, Any]]:
+    """按服务端质量策略归一供应商 Q3 观测与最终裁决。
+
+    供应商的 ``decision`` 不是交付策略。服务端从明确的结构指标补齐或提升
+    error issue，再由 error issue 推导 PASS/FAIL；warning/info 保持非阻断。
+    UNKNOWN 保持 UNKNOWN，避免把证据不足误装成确定性结论。
+    """
+
+    provider_issues = tuple(report.issues)
+    suppressed_wireframe = False
+    metric_promoted_codes: set[str] = set()
+    normalized_issues: list[SemanticQualityIssueV1] = []
+    seen: dict[tuple[object, ...], int] = {}
+    severity_rank = {"info": 0, "warning": 1, "error": 2}
+
+    for issue in provider_issues:
+        if (
+            issue.code == QUALITY_STRUCTURE_WIREFRAME_OR_PLACEHOLDER
+            and not wireframe_drives_fail
+        ):
+            suppressed_wireframe = True
+            continue
+        normalized_issue = issue
+        key = (
+            normalized_issue.code,
+            normalized_issue.expected_id,
+            normalized_issue.observed_bbox,
+        )
+        if key not in seen:
+            normalized_issues.append(normalized_issue)
+            seen[key] = len(normalized_issues) - 1
+        elif severity_rank[normalized_issue.severity] > severity_rank[
+            normalized_issues[seen[key]].severity
+        ]:
+            normalized_issues[seen[key]] = normalized_issue
+
+    derived_codes: list[str] = []
+    if report.decision != "UNKNOWN":
+        metric_issues = (
+            (not report.room_type_match, QUALITY_STRUCTURE_ROOM_TYPE_MISMATCH),
+            (report.unexpected_opening_count > 0, QUALITY_STRUCTURE_OPENING_UNEXPECTED),
+            (not report.opening_position_match, QUALITY_STRUCTURE_OPENING_POSITION_DRIFT),
+            (
+                not report.furniture_position_match,
+                QUALITY_STRUCTURE_FURNITURE_POSITION_DRIFT,
+            ),
+            (
+                not report.camera_composition_match,
+                QUALITY_STRUCTURE_CAMERA_COMPOSITION_DRIFT,
+            ),
+            (report.severe_structure_drift, QUALITY_STRUCTURE_SEVERE_DRIFT),
+            (
+                wireframe_drives_fail and report.wireframe_or_placeholder_detected,
+                QUALITY_STRUCTURE_WIREFRAME_OR_PLACEHOLDER,
+            ),
+        )
+        for is_present, code in metric_issues:
+            if not is_present:
+                continue
+            matching_indexes = [
+                index
+                for index, issue in enumerate(normalized_issues)
+                if issue.code == code
+            ]
+            if any(
+                normalized_issues[index].severity == "error"
+                for index in matching_indexes
+            ):
+                continue
+            if matching_indexes:
+                index = matching_indexes[0]
+                normalized_issues[index] = replace(
+                    normalized_issues[index], severity="error"
+                )
+                metric_promoted_codes.add(code)
+            else:
+                normalized_issues.append(
+                    SemanticQualityIssueV1(
+                        code=code,
+                        severity="error",
+                        confidence=report.confidence,
+                    )
+                )
+                derived_codes.append(code)
+
+    if report.decision == "UNKNOWN":
+        decision = "UNKNOWN"
+    else:
+        decision = (
+            "FAIL"
+            if any(issue.severity == "error" for issue in normalized_issues)
+            else "PASS"
+        )
+
+    normalized_wireframe = (
+        report.wireframe_or_placeholder_detected if wireframe_drives_fail else False
+    )
+    normalized_issue_tuple = tuple(normalized_issues)
+    if (
+        normalized_wireframe == report.wireframe_or_placeholder_detected
+        and normalized_issue_tuple == report.issues
+        and decision == report.decision
+    ):
+        normalized = report
+    else:
+        normalized = replace(
+            report,
+            wireframe_or_placeholder_detected=normalized_wireframe,
+            issues=normalized_issue_tuple,
+            decision=decision,
+        )
+    diagnostics = {
+        "provider_decision": report.decision,
+        "normalized_decision": decision,
+        "decision_changed": decision != report.decision,
+        "derived_issue_codes": sorted(derived_codes),
+        "metric_promoted_codes": sorted(metric_promoted_codes),
+        "wireframe_suppressed": suppressed_wireframe
+        or (report.wireframe_or_placeholder_detected and not wireframe_drives_fail),
+        "raw_observation": {
+            "wireframe_or_placeholder_detected": (
+                report.wireframe_or_placeholder_detected
+            ),
+            "wireframe_issue_present": any(
+                issue.code == QUALITY_STRUCTURE_WIREFRAME_OR_PLACEHOLDER
+                for issue in provider_issues
+            ),
+            "wireframe_issue_confidences": sorted(
+                issue.confidence
+                for issue in provider_issues
+                if issue.code == QUALITY_STRUCTURE_WIREFRAME_OR_PLACEHOLDER
+            ),
+        },
+    }
+    return normalized, diagnostics
 
 
 def canonical_semantic_quality_report_document(

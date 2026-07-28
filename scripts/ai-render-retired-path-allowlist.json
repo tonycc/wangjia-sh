@@ -89,9 +89,14 @@
       "reason": "离线标注和评测语料仍需标识 wireframe 质量问题，不参与在线渲染装配。"
     },
     {
-      "path_pattern": "^apps/api/app/(core/config|db/models|workers/(quality_tasks|celery_app)|domains/admin/(schemas|router)|domains/rendering/(pipeline|config_freeze|quality_service|quality_report|error_codes|recovery_[^/]+|quality_rules/[^/]+))\\.py$",
+      "path_pattern": "^apps/api/app/(core/config|db/models|workers/(quality_tasks|celery_app)|domains/admin/(schemas|router)|domains/rendering/(pipeline|config_freeze|quality_gate|quality_service|quality_report|error_codes|recovery_[^/]+|quality_rules/[^/]+))\\.py$",
       "terms": ["shadow", "wireframe"],
       "reason": "当前质量评测、恢复编排和配置冻结仍使用 shadow/wireframe 质量词表，不代表旧渲染链。"
+    },
+    {
+      "path_pattern": "^(apps/api/\\.env\\.example|apps/admin-web/src/api/client\\.ts|packages/api-client/(openapi\\.json|src/generated/schema\\.d\\.ts))$",
+      "terms": ["shadow"],
+      "reason": "运营 API、环境说明与生成契约中的 shadow 是 Q2/Q3 仅记录模式，不是已删除的 PBR 影子渲染链。"
     },
     {
       "path_pattern": "^apps/api/app/domains/rendering/(perspective|semantic_map)\\.py$",

@@ -522,3 +522,105 @@
   border-style: dashed;
   border-color: rgba(82, 91, 86, 0.7);
 }
+
+/* ── 机位标记层(效果图平面选版) ── */
+/* 扇形:clip-path 盒,无触控(事件冒泡到画布手势) */
+.camera-fan {
+  position: absolute;
+}
+
+.camera-fan-selected {
+  background: rgba(244, 112, 63, 0.14);
+}
+
+.camera-fan-preset {
+  background: rgba(120, 130, 148, 0.08);
+}
+
+.camera-fan-rendered {
+  background: rgba(244, 112, 63, 0.1);
+}
+
+/* 朝向线命中带:高 44rpx 透明条,旋转原点取左端中点 */
+.camera-line-hit {
+  position: absolute;
+  height: 44rpx;
+  margin-top: -22rpx;
+  transform-origin: 0 50%;
+  display: flex;
+  align-items: center;
+}
+
+.camera-line {
+  width: 100%;
+  height: 4rpx;
+}
+
+.camera-line-selected {
+  background: #f4703f;
+}
+
+.camera-line-preset {
+  background: #9aa0a8;
+}
+
+.camera-line-rendered {
+  background: repeating-linear-gradient(90deg, #f4703f 0 8rpx, transparent 8rpx 16rpx);
+}
+
+/* 圆点透明命中区 ≥88rpx(约 44px),视觉圆点居中 */
+.camera-hit {
+  position: absolute;
+  width: 88rpx;
+  height: 88rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.camera-dot {
+  width: 30rpx;
+  height: 30rpx;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18rpx;
+  font-weight: 700;
+  box-sizing: border-box;
+}
+
+.camera-dot-selected {
+  width: 36rpx;
+  height: 36rpx;
+  background: #f4703f;
+  color: #ffffff;
+  border: 4rpx solid #ffffff;
+  box-shadow: 0 2rpx 8rpx rgba(122, 48, 21, 0.3);
+}
+
+.camera-dot-preset {
+  background: #ffffff;
+  color: #6b7280;
+  border: 3rpx solid #9aa0a8;
+}
+
+.camera-dot-rendered {
+  background: rgba(255, 255, 255, 0.85);
+  color: #f4703f;
+  border: 3rpx dashed #f4703f;
+}
+
+/* 选中与出图指纹相等时的"已出图"徽标 */
+.camera-badge {
+  position: absolute;
+  top: -12rpx;
+  right: -56rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: #f4703f;
+  color: #ffffff;
+  font-size: 16rpx;
+  white-space: nowrap;
+  box-shadow: 0 2rpx 6rpx rgba(122, 48, 21, 0.25);
+}

@@ -135,6 +135,10 @@
 
 模式必须冻结到 render job 的 renderer config snapshot。运行中修改管理端配置不得改变已创建 job 的行为。
 
+`off/plan_only` 下，Q0/Q1 的“固定执行”和 Q2/Q3 的 `enforce` 只影响报告与恢复
+规划输入，不会撤回已 selected 资产；它们不是用户交付闸。只有 `execute` 使用
+同步 candidate-first 流程，才会在 selected 之前应用对应 `enforce` 裁决。
+
 ### 5.2 总体流程
 
 ```mermaid
@@ -168,6 +172,7 @@ flowchart TD
 3. 恢复规划器读取报告并写入 `RecoveryDecisionV1`。
 4. 记录若执行该动作所需的模型、预计成本、调用次数和目标 bbox。
 5. 不创建 generation/repair attempt，不调用供应商，不改变资产状态。
+6. 异步报告即使为 `FAIL` 也不撤回 selected；该结论仅供运营观测和后续策略校准。
 
 ### 5.4 `execute` 启用条件
 
@@ -203,7 +208,7 @@ flowchart TD
   "primary_model_config_hash": "",
   "repair_model_config_hash": "",
   "backup_model_config_hash": null,
-  "q3_required": true
+  "q3_required": false
 }
 ```
 
@@ -212,9 +217,10 @@ flowchart TD
 - `max_generation_attempts` 最大为 2，包含初次生成。
 - `max_repair_attempts` 最大为 1。
 - `max_total_cost_fen` 和 `deadline_seconds` 必须为正数才能启用 `execute`。
-- `execute` 下 `q3_required` 必须为 `true`；不得由单 job 临时关闭。
+- `q3_required` 由同一 renderer snapshot 中的 Q3 门禁模式派生：
+  `enforce=true`，`off/shadow=false`；不得在恢复策略中独立修改。
 - `quality_admission_decision` 只允许 `UNSET`、`GO`、`EXTEND`、`NO_GO`；当前冻结值为 `EXTEND`。
-- `execute` 要求 admission decision 为 `GO`，且 admission record hash、Q3 policy hash 和质量模型配置 hash 与获批证据完全一致。
+- 仅当 Q3 为 `enforce` 时，`execute` 要求 admission decision 为 `GO`，且 admission record hash、Q3 policy hash 和质量模型配置 hash 与获批证据完全一致。
 - admission 变更必须经过管理端重要操作审计；不得只靠环境变量或单个布尔值绕过。
 - 配置 hash 只引用已冻结模型配置，不读取运行时可变配置。
 - provider rate limit 的指数退避、jitter 和恢复调用由供应商适配器在同一 attempt 内执行，只使用冻结模型配置中的 timeout 和场景总 deadline；`RecoveryPolicyV1` 不另设 provider retry 次数。
@@ -460,7 +466,8 @@ edit_comparison
 
 ### 8.3 Q3 未知语义
 
-- `off`：保持阶段 B shadow 行为。
+- Q3 门禁为 `off`：不执行 Q3，不产生供应商调用；Q3 不参与恢复裁决。
+- Q3 门禁为 `shadow`：报告仅留证据，不参与恢复裁决。
 - `plan_only`：保存 `DEFER`，不调用任何恢复模型。
 - `execute`：如果冻结策略要求 Q3，当前场景不得选择或修复。供应商或协议异常沿用实际的 `quality_vlm_timeout`、`quality_vlm_rate_limited`、`quality_vlm_provider_error`、`quality_vlm_response_invalid` 等既有错误码；合法报告因 `insufficient_evidence` 或 `low_confidence` 为 UNKNOWN 时，使用 `system_candidate_selection_uncertain`。
 - 不得把 timeout、invalid response、低置信度或 schema 不兼容转换为通过。
@@ -880,7 +887,7 @@ Q3 运行失败继续复用阶段 B2 已落地的 `quality_vlm_timeout`、`quali
 | selected-only 质量事件 | 抽取候选评测服务；保持 selected 审计事件 | 统一候选和最终资产评测入口 |
 | 已删除的 PBR/Blender 在线运行时 | 不恢复、不回退 | 保持删除状态 |
 | Liblib 现役协议与 factory 接线 | `execute` preflight 拒绝，不新增阶段 C 调用或回退 | 按上位规格 §23.1 在阶段 D 物理删除 |
-| Q3 shadow-only | 继续 shadow；`execute` 受准入阻塞 | 准入后参与硬闸 |
+| Q3 shadow-only | 默认继续 shadow，不阻断 `execute` | 准入后切换 `enforce` 参与硬闸 |
 
 系统尚未正式上线，因此不保留新增 `ai_enhanced` 或 `refine` 数据的兼容 writer；已有本地测试数据使用一次性迁移清理。
 
@@ -888,7 +895,7 @@ Q3 运行失败继续复用阶段 B2 已落地的 `quality_vlm_timeout`、`quali
 
 | 风险 | 影响 | 缓解 |
 |---|---|---|
-| Q3 尚未正式准入 | 错误动作或误杀 | 默认 off，先 plan_only，execute 受 GO 阻塞 |
+| Q3 尚未正式准入 | 错误动作或误杀 | 默认 shadow；仅切换 enforce 时要求 GO |
 | bbox 外区域被供应商改动 | 结构损坏 | 保护区硬闸，漂移即拒绝 B |
 | 单 bbox 无法解决复杂问题 | 修复无效 | 首版只处理单对象，复杂问题升级全局重生成 |
 | Q3 与像素指标结论冲突 | 候选不确定 | 硬漂移优先，其他冲突返回 uncertain |

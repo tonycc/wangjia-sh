@@ -106,3 +106,62 @@ export function toSegments(points: Point2D[]): Segment2D[] {
 
   return segments;
 }
+
+// 排除 origin 位于边上时的零距离自交(容差 ε=1mm)
+const RAY_SELF_INTERSECTION_EPSILON_MM = 1;
+const RAY_PARALLEL_EPSILON = 1e-6;
+
+function cross2d(ax: number, ay: number, bx: number, by: number): number {
+  return ax * by - ay * bx;
+}
+
+// 射线求交:origin 沿 angleRad 方向到多边形边界的最近交点距离(mm);无交点返回 null。
+// 边界规则:多边形按闭合处理(末点回连首点);origin 位于某条边上时排除与该边的
+// 零距离自交(ε=1mm);射线与边共线时取该边近端点距离;射线穿过顶点时共点的两条边
+// 各报一次同一距离,取最近即天然去重。机位视野扇形边界裁剪用(render-space-plan)。
+export function rayPolygonIntersection(
+  origin: Point2D,
+  angleRad: number,
+  polygon: Point2D[],
+): number | null {
+  if (polygon.length < 3) {
+    return null;
+  }
+  const dx = Math.cos(angleRad);
+  const dy = Math.sin(angleRad);
+  let best = Infinity;
+  const n = polygon.length;
+  for (let i = 0; i < n; i += 1) {
+    const a = polygon[i];
+    const b = polygon[(i + 1) % n];
+    const ex = b.x - a.x;
+    const ey = b.y - a.y;
+    if (Math.hypot(ex, ey) < 1e-9) {
+      continue; // 零长边
+    }
+    const wx = a.x - origin.x;
+    const wy = a.y - origin.y;
+    const denom = cross2d(dx, dy, ex, ey);
+    if (Math.abs(denom) < RAY_PARALLEL_EPSILON) {
+      // 平行:共线(cross(W,D)=A 到射线所在直线的垂距,|D|=1)时取边近端点距离
+      if (Math.abs(cross2d(wx, wy, dx, dy)) < RAY_PARALLEL_EPSILON) {
+        const tA = wx * dx + wy * dy;
+        const tB = tA + ex * dx + ey * dy;
+        for (const t of [tA, tB]) {
+          if (t > RAY_SELF_INTERSECTION_EPSILON_MM && t < best) {
+            best = t;
+          }
+        }
+      }
+      continue;
+    }
+    const t = cross2d(wx, wy, ex, ey) / denom;
+    const u = cross2d(wx, wy, dx, dy) / denom;
+    if (t > RAY_SELF_INTERSECTION_EPSILON_MM && u >= -1e-9 && u <= 1 + 1e-9) {
+      if (t < best) {
+        best = t;
+      }
+    }
+  }
+  return best === Infinity ? null : best;
+}

@@ -328,14 +328,14 @@ def test_quality_rejection_before_store_records_no_asset(db_session: Session) ->
     assert asset_count == 0
 
 
-def test_wireframe_leak_rejected_before_delivery(
+def test_wireframe_leak_rejected_before_delivery_when_wireframe_control_sent(
     db_session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """线框泄漏在非 execute 路径落库前被交付闸拒绝，不直达用户可见结果。
+    """实际发送家具 wireframe 时，泄漏在非 execute 路径落库前被拒绝。
 
     execute 路径由 candidate-first 的 Q2/Q3 候选闸承担拦截；off/plan_only 没有
-    该闸，必须恢复落库前硬拒绝以维持既有交付语义（P2 审核裁决）。被拒绝时
-    attempt 落 QUALITY_REJECTED、不产出 selected 资产、场景失败。
+    该闸，真实线框输入仍由旧交付闸兜底。被拒绝时 attempt 落
+    QUALITY_REJECTED、不产出 selected 资产、场景失败。
     """
     monkeypatch.setattr(
         pipeline_module, "looks_like_wireframe_leak", lambda image_bytes: True
@@ -347,6 +347,7 @@ def test_wireframe_leak_rejected_before_delivery(
         renderer=SuccessRenderer(),
         storage=RecordingStorage(),
         model_snapshot=MODEL_SNAPSHOT,
+        furniture_control_style="wireframe",
     ).run(job_id)
 
     attempt = db_session.scalar(select(db_models.RenderAttempt))
@@ -357,6 +358,34 @@ def test_wireframe_leak_rejected_before_delivery(
     assert attempt is not None and attempt.status == "QUALITY_REJECTED"
     assert selected is None
     assert scene is not None and scene.status == RenderSceneStatus.FAILED.value
+
+
+def test_wireframe_heuristic_does_not_reject_without_wireframe_control(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """未发送家具线框时，细线密度命中不能伪造线框泄漏并拒绝成图。"""
+    monkeypatch.setattr(
+        pipeline_module, "looks_like_wireframe_leak", lambda image_bytes: True
+    )
+    job_id, scene_id = _make_job_with_scene(db_session)
+
+    RenderPipeline(
+        db_session=db_session,
+        renderer=SuccessRenderer(),
+        storage=RecordingStorage(),
+        model_snapshot=MODEL_SNAPSHOT,
+        furniture_control_style="none",
+    ).run(job_id)
+
+    attempt = db_session.scalar(select(db_models.RenderAttempt))
+    selected = db_session.scalar(
+        select(db_models.RenderAsset).where(db_models.RenderAsset.status == "selected")
+    )
+    scene = db_session.get(db_models.RenderScene, scene_id)
+    assert attempt is not None and attempt.status == "SUCCEEDED"
+    assert selected is not None
+    assert scene is not None and scene.status == RenderSceneStatus.SUCCEEDED.value
+    assert scene.selected_asset_id == selected.id
 
 
 def test_reclaim_interrupts_running_attempt(db_session: Session) -> None:
@@ -452,3 +481,133 @@ def test_consumer_sees_only_selected_admin_sees_all_candidates(db_session: Sessi
     admin_job = service.get_admin_render_job(job_id=job_id)
     admin_assets = {a.id: a.status for a in admin_job.scenes[0].assets}
     assert admin_assets == {"asset-selected": "selected", "asset-rejected": "rejected"}
+
+
+def test_admin_detail_includes_full_execution_evidence(db_session: Session) -> None:
+    job_id, scene_id = _make_job_with_scene(db_session)
+    now = datetime.now(UTC)
+    job = db_session.get(db_models.RenderJob, job_id)
+    scene = db_session.get(db_models.RenderScene, scene_id)
+    assert job is not None and scene is not None
+    job.renderer_config_snapshot_json = {
+        "version": "render-config-v1",
+        "model": {"model": "wan2.7-image-pro", "protocol": "ali_multimodal"},
+    }
+    scene_spec = db_models.SceneSpecSnapshot(
+        id="spec-admin-detail",
+        tenant_id=DEFAULT_TENANT_ID,
+        structure_snapshot_id=job.structure_snapshot_id,
+        target_room_id="room-1",
+        schema_version=1,
+        canonical_rules_version="v1",
+        content_hash="1" * 64,
+        canonical_json='{"camera":{"fov":70},"layout":{"items":[]}}',
+        revision=1,
+    )
+    scene.scene_spec_snapshot_id = scene_spec.id
+    attempt = db_models.RenderAttempt(
+        id="attempt-admin-detail",
+        render_scene_id=scene_id,
+        attempt_type="generation",
+        attempt_no=1,
+        status="SUCCEEDED",
+        model_protocol="ali_multimodal",
+        model_name="wan2.7-image-pro",
+        provider_request_id="provider-request-1",
+        started_at=now,
+        finished_at=now,
+        duration_ms=1200,
+        asset_id="asset-admin-detail",
+        input_hash="2" * 64,
+    )
+    asset = db_models.RenderAsset(
+        id="asset-admin-detail",
+        render_scene_id=scene_id,
+        image_url="https://assets.test/selected.png",
+        width=1024,
+        height=1024,
+        status="selected",
+        variant="ai_primary",
+        content_hash="3" * 64,
+        provenance_manifest_json={
+            "generation_attempt_id": attempt.id,
+            "control_maps_sent": [
+                {
+                    "role": "whitebox",
+                    "delivery": "model_input",
+                    "content_hash": "4" * 64,
+                },
+                {
+                    "role": "semantic",
+                    "delivery": "model_input",
+                    "content_hash": "5" * 64,
+                },
+            ],
+        },
+    )
+    scene.selected_asset_id = asset.id
+    report = db_models.RenderQualityReport(
+        id="report-admin-detail",
+        tenant_id=DEFAULT_TENANT_ID,
+        render_scene_id=scene_id,
+        render_asset_id=asset.id,
+        report_type="deterministic",
+        schema_version="quality-report-v1",
+        policy_version="quality-v1",
+        mode="hard_gate",
+        decision="PASS",
+        input_hash="6" * 64,
+        input_hashes_json={"asset_content_hash": "3" * 64},
+        report_hash="7" * 64,
+        rule_versions_json={"q0": "v1", "q1": "v1", "q2": "v1"},
+        metrics_json={"q0": {"decision": "PASS"}},
+        issues_json=[],
+    )
+    decision = db_models.RenderRecoveryDecision(
+        id="decision-admin-detail",
+        tenant_id=DEFAULT_TENANT_ID,
+        render_scene_id=scene_id,
+        source_asset_id=asset.id,
+        mode="execute",
+        policy_version="recovery-v1",
+        policy_hash="8" * 64,
+        decision_hash="9" * 64,
+        action="ACCEPT_PRIMARY",
+        reason_code="quality_passed",
+        decision_json={"action": "ACCEPT_PRIMARY"},
+        provenance_json={"source": "candidate_orchestrator"},
+    )
+    decision_report = db_models.RenderRecoveryDecisionReport(
+        id="decision-report-admin-detail",
+        render_recovery_decision_id=decision.id,
+        render_quality_report_id=report.id,
+    )
+    db_session.add_all([scene_spec, attempt, asset, report, decision, decision_report])
+    db_session.commit()
+
+    storage = RecordingStorage()
+    service = RenderJobService(
+        db_session=db_session,
+        floorplan_service=FloorPlanService(
+            db_session=db_session,
+            adapter=MockKujialeAdapter(),
+            cache=KujialeCache(db_session),
+        ),
+        quota_service=QuotaService(db_session=db_session, daily_limit=3),
+        queue=_NoopQueue(),
+        storage=storage,
+    )
+    admin_job = service.get_admin_render_job(job_id=job_id)
+
+    assert admin_job.renderer_config_snapshot == job.renderer_config_snapshot_json
+    assert len(admin_job.execution_details) == 1
+    detail = admin_job.execution_details[0]
+    assert detail.selected_asset_id == asset.id
+    assert detail.scene_spec_snapshot is not None
+    assert detail.scene_spec_snapshot.spec["camera"]["fov"] == 70
+    assert [item.role for item in detail.control_maps] == ["whitebox", "semantic"]
+    assert all(item.image_url and "expires=3600" in item.image_url for item in detail.control_maps)
+    assert detail.attempts[0].provider_request_id == "provider-request-1"
+    assert detail.quality_reports[0].decision == "PASS"
+    assert detail.recovery_decisions[0].action == "ACCEPT_PRIMARY"
+    assert detail.recovery_decisions[0].quality_report_ids == [report.id]

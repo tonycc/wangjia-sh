@@ -1,4 +1,5 @@
 import type { StructureLayout, StructureSnapshot } from "../../services/api";
+import { adaptiveFovDeg, type CameraPreset } from "./camera-presets";
 import { FURNITURE_ICONS, FURNITURE_PHOTOS } from "./furniture-icons";
 import type { GeometryBounds, Point2D, Segment2D } from "./geometry";
 import {
@@ -6,6 +7,7 @@ import {
   expandBounds,
   pointInPolygon,
   polygonArea,
+  rayPolygonIntersection,
   toBounds,
   toSegments,
 } from "./geometry";
@@ -382,6 +384,22 @@ function toOpeningKind(opening: Record<string, unknown>): "door" | "window" | "p
     return "window";
   }
   return "pass";
+}
+
+// 导出给效果图平面选版(render-space-plan):提取门/通道开口点集(机位"入户侧"文案用,
+// 窗贴外墙但非入口故排除);房间归属判断在 camera-presets.filterRoomDoorMidpoints
+export function toDoorOpeningPoints(structureSnapshot: StructureSnapshot): Point2D[][] {
+  const result: Point2D[][] = [];
+  for (const opening of getRecordList(structureSnapshot.openings)) {
+    if (toOpeningKind(opening) === "window") {
+      continue;
+    }
+    const points = toOpeningPoints(opening);
+    if (points.length > 0) {
+      result.push(points);
+    }
+  }
+  return result;
 }
 
 function toOpeningHostThickness(
@@ -1215,4 +1233,117 @@ export function toFurnitureOverlay(
     }
   }
   return items;
+}
+
+// ── 机位标记层(render-space-plan 效果图平面选版) ────────────────────────────
+// 与 toFurnitureOverlay 同模式:内部自建 mapper(与房间/家具层同坐标系);
+// 扇形 = adaptiveFovDeg(60°–86°) + rayPolygonIntersection 按角度采样变半径裁剪
+
+export type CameraOverlayRole = "preset" | "selected" | "rendered";
+
+// 机位输入:带标记身份(角色/编号/可交互)。去重(选中与出图指纹相等时只传
+// selected 且 badge=true)由页面在装配输入时执行
+export type CameraOverlayInput = {
+  id: string; // 稳定标识("preset-0"/"rendered"),事件回传用
+  camera: CameraPreset; // 世界毫米
+  role: CameraOverlayRole;
+  presetIndex: number | null; // 编号来源;自定义出图机位为 null
+  interactive: boolean; // false=出图标记只响应点按回看
+  badge?: boolean; // 选中与出图指纹相等时附"已出图"徽标
+};
+
+export type PlanCameraMarker = {
+  badge: boolean;
+  fanStyleText: string; // 扇形 clip-path 盒(role 决定配色 class)
+  hitStyleText: string; // 圆点透明命中区(≥88rpx,触控规范)
+  id: string;
+  interactive: boolean;
+  label: string; // 编号文本;自定义出图机位为 "✓"
+  lineStyleText: string; // 朝向线(旋转 div,宽度=视线长)
+  presetIndex: number | null;
+  role: CameraOverlayRole;
+};
+
+const CAMERA_FAN_SAMPLE_STEP_RAD = (3 * Math.PI) / 180; // 扇形采样:每 3° 一条射线
+const CAMERA_HIT_SIZE_RPX = 88; // 触控命中区(约 44px)
+
+// 扇形样式:从视线 -fov/2 到 +fov/2 逐射线裁剪到房间边界,生成变半径闭合多边形
+// (bounding box + clip-path,与房间多边形同套路);任一条射线无交点说明 eye 在房外,
+// 整体不画
+function toCameraFanStyleText(
+  camera: CameraPreset,
+  roomPolygon: Point2D[],
+  mapper: StageMapper,
+): string {
+  const eye = { x: camera.eyeXMm, y: camera.eyeYMm };
+  const base = Math.atan2(
+    camera.targetYMm - camera.eyeYMm,
+    camera.targetXMm - camera.eyeXMm,
+  );
+  const halfFov = ((adaptiveFovDeg(camera) / 2) * Math.PI) / 180;
+  const worldPoints: Point2D[] = [eye];
+  for (
+    let offset = -halfFov;
+    offset <= halfFov + 1e-9;
+    offset += CAMERA_FAN_SAMPLE_STEP_RAD
+  ) {
+    const angle = base + Math.min(offset, halfFov);
+    const radius = rayPolygonIntersection(eye, angle, roomPolygon);
+    if (radius === null) {
+      return "display: none";
+    }
+    worldPoints.push({
+      x: eye.x + radius * Math.cos(angle),
+      y: eye.y + radius * Math.sin(angle),
+    });
+  }
+  return toPolygonStyleText(worldPoints, mapper);
+}
+
+// 世界毫米机位 + 房间多边形 → 舞台机位标记;focusRoomId 收拢视野到单空间
+export function toCameraOverlay(
+  structureSnapshot: StructureSnapshot,
+  markers: CameraOverlayInput[],
+  roomPolygon: Point2D[],
+  focusRoomId: string,
+): PlanCameraMarker[] {
+  const mapper = buildSnapshotMapper(structureSnapshot, focusRoomId);
+
+  if (!mapper) {
+    return [];
+  }
+
+  const result: PlanCameraMarker[] = [];
+  for (const marker of markers) {
+    const eyeStage = toStagePoint(
+      { x: marker.camera.eyeXMm, y: marker.camera.eyeYMm },
+      mapper,
+    );
+    const targetStage = toStagePoint(
+      { x: marker.camera.targetXMm, y: marker.camera.targetYMm },
+      mapper,
+    );
+    const lineDx = targetStage.x - eyeStage.x;
+    const lineDy = targetStage.y - eyeStage.y;
+    result.push({
+      badge: marker.badge === true,
+      fanStyleText: toCameraFanStyleText(marker.camera, roomPolygon, mapper),
+      hitStyleText: [
+        `left: ${toRpx(eyeStage.x - CAMERA_HIT_SIZE_RPX / 2)}`,
+        `top: ${toRpx(eyeStage.y - CAMERA_HIT_SIZE_RPX / 2)}`,
+      ].join("; "),
+      id: marker.id,
+      interactive: marker.interactive,
+      label: marker.presetIndex !== null ? String(marker.presetIndex + 1) : "✓",
+      lineStyleText: [
+        `left: ${toRpx(eyeStage.x)}`,
+        `top: ${toRpx(eyeStage.y)}`,
+        `width: ${toRpx(Math.hypot(lineDx, lineDy))}`,
+        `transform: rotate(${((Math.atan2(lineDy, lineDx) * 180) / Math.PI).toFixed(2)}deg)`,
+      ].join("; "),
+      presetIndex: marker.presetIndex,
+      role: marker.role,
+    });
+  }
+  return result;
 }

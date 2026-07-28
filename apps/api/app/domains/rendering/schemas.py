@@ -95,6 +95,102 @@ class RenderJob(BaseModel):
     updated_at: datetime | None = None
 
 
+class RenderSceneSpecSnapshot(BaseModel):
+    id: str
+    schema_version: int
+    content_hash: str
+    revision: int
+    spec: dict
+    created_at: datetime | None = None
+
+
+class RenderControlMapArtifact(BaseModel):
+    role: str
+    delivery: str
+    content_hash: str
+    generation_attempt_id: str | None = None
+    generation_attempt_no: int | None = None
+    object_path: str | None = None
+    image_url: str | None = None
+    source_asset_ids: list[str] = Field(default_factory=list)
+
+
+class RenderAttemptDetail(BaseModel):
+    id: str
+    attempt_type: str
+    attempt_no: int
+    status: str
+    model_protocol: str | None = None
+    model_name: str | None = None
+    model_params: dict | None = None
+    prompt: str | None = None
+    negative_prompt: str | None = None
+    control_image_hash: str | None = None
+    seed: int | None = None
+    provider_request_id: str | None = None
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    duration_ms: int | None = None
+    error_code: str | None = None
+    usage: dict | None = None
+    unit_price_snapshot: dict | None = None
+    asset_id: str | None = None
+    input_hash: str | None = None
+    renderer_config_hash: str | None = None
+    output_manifest_hash: str | None = None
+    runtime_version: dict | None = None
+
+
+class RenderQualityReportDetail(BaseModel):
+    id: str
+    asset_id: str
+    source_attempt_id: str | None = None
+    report_type: str
+    schema_version: str
+    policy_version: str
+    mode: str
+    decision: str
+    input_hash: str
+    input_hashes: dict
+    report_hash: str
+    rule_versions: dict
+    metrics: dict
+    issues: list[dict] = Field(default_factory=list)
+    runtime_version: dict | None = None
+    created_at: datetime | None = None
+
+
+class RenderRecoveryDecisionDetail(BaseModel):
+    id: str
+    source_asset_id: str
+    mode: str
+    policy_version: str
+    policy_hash: str
+    decision_hash: str
+    action: str
+    reason_code: str
+    decision: dict
+    provenance: dict
+    quality_report_ids: list[str] = Field(default_factory=list)
+    created_at: datetime | None = None
+
+
+class RenderSceneExecutionDetail(BaseModel):
+    scene_id: str
+    selected_asset_id: str | None = None
+    retry_count: int = 0
+    scene_spec_snapshot: RenderSceneSpecSnapshot | None = None
+    control_maps: list[RenderControlMapArtifact] = Field(default_factory=list)
+    attempts: list[RenderAttemptDetail] = Field(default_factory=list)
+    quality_reports: list[RenderQualityReportDetail] = Field(default_factory=list)
+    recovery_decisions: list[RenderRecoveryDecisionDetail] = Field(default_factory=list)
+
+
+class AdminRenderJobDetail(RenderJob):
+    renderer_config_snapshot: dict | None = None
+    execution_details: list[RenderSceneExecutionDetail] = Field(default_factory=list)
+
+
 class RenderJobListItem(BaseModel):
     id: str
     status: RenderJobStatus

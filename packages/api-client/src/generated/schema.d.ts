@@ -1483,6 +1483,8 @@ export interface components {
             consult_lead_enabled: boolean;
             /** Render Retry Enabled */
             render_retry_enabled: boolean;
+            /** Render Space Plan Enabled */
+            render_space_plan_enabled: boolean;
             /** Wechat Subscribe Message Enabled */
             wechat_subscribe_message_enabled: boolean;
             /** Customized Fields */
@@ -1510,6 +1512,41 @@ export interface components {
             /** Customized Fields */
             customized_fields: string[];
         };
+        /** AdminRenderJobDetail */
+        AdminRenderJobDetail: {
+            /** Id */
+            id: string;
+            /** User Id */
+            user_id: string;
+            status: components["schemas"]["RenderJobStatus"];
+            floor_plan_snapshot?: components["schemas"]["FloorPlanSnapshot"] | null;
+            structure_snapshot?: components["schemas"]["StructureSnapshot"] | null;
+            style_template?: components["schemas"]["StyleTemplate"] | null;
+            /** Scenes */
+            scenes?: components["schemas"]["RenderScene"][];
+            /**
+             * Completed Scene Count
+             * @default 0
+             */
+            completed_scene_count: number;
+            /**
+             * Failed Scene Count
+             * @default 0
+             */
+            failed_scene_count: number;
+            /** Failure Summary */
+            failure_summary?: string | null;
+            /** Created At */
+            created_at?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+            /** Renderer Config Snapshot */
+            renderer_config_snapshot?: {
+                [key: string]: unknown;
+            } | null;
+            /** Execution Details */
+            execution_details?: components["schemas"]["RenderSceneExecutionDetail"][];
+        };
         /** AdminRenderingConfig */
         AdminRenderingConfig: {
             /** Render Job Queue Backend */
@@ -1520,6 +1557,26 @@ export interface components {
             render_job_expiry_check_interval_seconds: number;
             /** Render Quality Model Name */
             render_quality_model_name: string;
+            /**
+             * Render Quality Q0 Mode
+             * @constant
+             */
+            render_quality_q0_mode: "enforce";
+            /**
+             * Render Quality Q1 Mode
+             * @constant
+             */
+            render_quality_q1_mode: "enforce";
+            /**
+             * Render Quality Q2 Mode
+             * @enum {string}
+             */
+            render_quality_q2_mode: "off" | "shadow" | "enforce";
+            /**
+             * Render Quality Q3 Mode
+             * @enum {string}
+             */
+            render_quality_q3_mode: "off" | "shadow" | "enforce";
             /**
              * Render Recovery Mode
              * @enum {string}
@@ -1705,6 +1762,8 @@ export interface components {
         AppConfig: {
             /** Consult Lead Enabled */
             consult_lead_enabled: boolean;
+            /** Render Space Plan Enabled */
+            render_space_plan_enabled: boolean;
         };
         /** AuthSession */
         AuthSession: {
@@ -2824,6 +2883,82 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /** RenderAttemptDetail */
+        RenderAttemptDetail: {
+            /** Id */
+            id: string;
+            /** Attempt Type */
+            attempt_type: string;
+            /** Attempt No */
+            attempt_no: number;
+            /** Status */
+            status: string;
+            /** Model Protocol */
+            model_protocol?: string | null;
+            /** Model Name */
+            model_name?: string | null;
+            /** Model Params */
+            model_params?: {
+                [key: string]: unknown;
+            } | null;
+            /** Prompt */
+            prompt?: string | null;
+            /** Negative Prompt */
+            negative_prompt?: string | null;
+            /** Control Image Hash */
+            control_image_hash?: string | null;
+            /** Seed */
+            seed?: number | null;
+            /** Provider Request Id */
+            provider_request_id?: string | null;
+            /** Started At */
+            started_at?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+            /** Duration Ms */
+            duration_ms?: number | null;
+            /** Error Code */
+            error_code?: string | null;
+            /** Usage */
+            usage?: {
+                [key: string]: unknown;
+            } | null;
+            /** Unit Price Snapshot */
+            unit_price_snapshot?: {
+                [key: string]: unknown;
+            } | null;
+            /** Asset Id */
+            asset_id?: string | null;
+            /** Input Hash */
+            input_hash?: string | null;
+            /** Renderer Config Hash */
+            renderer_config_hash?: string | null;
+            /** Output Manifest Hash */
+            output_manifest_hash?: string | null;
+            /** Runtime Version */
+            runtime_version?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** RenderControlMapArtifact */
+        RenderControlMapArtifact: {
+            /** Role */
+            role: string;
+            /** Delivery */
+            delivery: string;
+            /** Content Hash */
+            content_hash: string;
+            /** Generation Attempt Id */
+            generation_attempt_id?: string | null;
+            /** Generation Attempt No */
+            generation_attempt_no?: number | null;
+            /** Object Path */
+            object_path?: string | null;
+            /** Image Url */
+            image_url?: string | null;
+            /** Source Asset Ids */
+            source_asset_ids?: string[];
+        };
         /** RenderJob */
         RenderJob: {
             /** Id */
@@ -2882,6 +3017,82 @@ export interface components {
          * @enum {string}
          */
         RenderJobStatus: "CREATED" | "PLAN_RESOLVED" | "STRUCTURE_READY" | "QUEUED" | "RENDERING" | "PARTIAL_READY" | "SUCCEEDED" | "FAILED" | "EXPIRED";
+        /** RenderQualityReportDetail */
+        RenderQualityReportDetail: {
+            /** Id */
+            id: string;
+            /** Asset Id */
+            asset_id: string;
+            /** Source Attempt Id */
+            source_attempt_id?: string | null;
+            /** Report Type */
+            report_type: string;
+            /** Schema Version */
+            schema_version: string;
+            /** Policy Version */
+            policy_version: string;
+            /** Mode */
+            mode: string;
+            /** Decision */
+            decision: string;
+            /** Input Hash */
+            input_hash: string;
+            /** Input Hashes */
+            input_hashes: {
+                [key: string]: unknown;
+            };
+            /** Report Hash */
+            report_hash: string;
+            /** Rule Versions */
+            rule_versions: {
+                [key: string]: unknown;
+            };
+            /** Metrics */
+            metrics: {
+                [key: string]: unknown;
+            };
+            /** Issues */
+            issues?: {
+                [key: string]: unknown;
+            }[];
+            /** Runtime Version */
+            runtime_version?: {
+                [key: string]: unknown;
+            } | null;
+            /** Created At */
+            created_at?: string | null;
+        };
+        /** RenderRecoveryDecisionDetail */
+        RenderRecoveryDecisionDetail: {
+            /** Id */
+            id: string;
+            /** Source Asset Id */
+            source_asset_id: string;
+            /** Mode */
+            mode: string;
+            /** Policy Version */
+            policy_version: string;
+            /** Policy Hash */
+            policy_hash: string;
+            /** Decision Hash */
+            decision_hash: string;
+            /** Action */
+            action: string;
+            /** Reason Code */
+            reason_code: string;
+            /** Decision */
+            decision: {
+                [key: string]: unknown;
+            };
+            /** Provenance */
+            provenance: {
+                [key: string]: unknown;
+            };
+            /** Quality Report Ids */
+            quality_report_ids?: string[];
+            /** Created At */
+            created_at?: string | null;
+        };
         /** RenderRoomNameOverride */
         RenderRoomNameOverride: {
             /** Room Id */
@@ -2912,6 +3123,44 @@ export interface components {
             camera_params?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /** RenderSceneExecutionDetail */
+        RenderSceneExecutionDetail: {
+            /** Scene Id */
+            scene_id: string;
+            /** Selected Asset Id */
+            selected_asset_id?: string | null;
+            /**
+             * Retry Count
+             * @default 0
+             */
+            retry_count: number;
+            scene_spec_snapshot?: components["schemas"]["RenderSceneSpecSnapshot"] | null;
+            /** Control Maps */
+            control_maps?: components["schemas"]["RenderControlMapArtifact"][];
+            /** Attempts */
+            attempts?: components["schemas"]["RenderAttemptDetail"][];
+            /** Quality Reports */
+            quality_reports?: components["schemas"]["RenderQualityReportDetail"][];
+            /** Recovery Decisions */
+            recovery_decisions?: components["schemas"]["RenderRecoveryDecisionDetail"][];
+        };
+        /** RenderSceneSpecSnapshot */
+        RenderSceneSpecSnapshot: {
+            /** Id */
+            id: string;
+            /** Schema Version */
+            schema_version: number;
+            /** Content Hash */
+            content_hash: string;
+            /** Revision */
+            revision: number;
+            /** Spec */
+            spec: {
+                [key: string]: unknown;
+            };
+            /** Created At */
+            created_at?: string | null;
         };
         /**
          * RenderSceneStatus
@@ -3306,6 +3555,8 @@ export interface components {
             consult_lead_enabled?: boolean | null;
             /** Render Retry Enabled */
             render_retry_enabled?: boolean | null;
+            /** Render Space Plan Enabled */
+            render_space_plan_enabled?: boolean | null;
             /** Wechat Subscribe Message Enabled */
             wechat_subscribe_message_enabled?: boolean | null;
         };
@@ -3331,6 +3582,10 @@ export interface components {
             render_job_expiry_check_interval_seconds?: number | null;
             /** Render Quality Model Name */
             render_quality_model_name?: string | null;
+            /** Render Quality Q2 Mode */
+            render_quality_q2_mode?: ("off" | "shadow" | "enforce") | null;
+            /** Render Quality Q3 Mode */
+            render_quality_q3_mode?: ("off" | "shadow" | "enforce") | null;
             /** Render Recovery Mode */
             render_recovery_mode?: ("off" | "plan_only" | "execute") | null;
             /** Render Recovery Policy Version */
@@ -6469,7 +6724,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RenderJob"];
+                    "application/json": components["schemas"]["AdminRenderJobDetail"];
                 };
             };
             /** @description Validation Error */

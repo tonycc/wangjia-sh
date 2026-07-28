@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -36,6 +36,7 @@ const expectedPages = [
   "pages/render-wait/index",
   "pages/render-result/index",
   "pages/render-space/index",
+  "pages/render-space-plan/index",
   "pages/case-detail/index",
   "pages/task-list/index",
   "pages/task-detail/index",
@@ -58,6 +59,7 @@ const protectedPages = [
   "pages/render-wait/index",
   "pages/render-result/index",
   "pages/render-space/index",
+  "pages/render-space-plan/index",
   "pages/case-detail/index",
   "pages/lead-submit/index",
   "pages/lead-success/index",
@@ -101,10 +103,38 @@ function readText(filePath) {
   return readFileSync(filePath, "utf8");
 }
 
+function sourceFilesUnder(directory) {
+  const files = [];
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const entryPath = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...sourceFilesUnder(entryPath));
+    } else if (entry.isFile() && entry.name.endsWith(".ts")) {
+      files.push(entryPath);
+    }
+  }
+  return files;
+}
+
 function assertNoSensitiveSnippets(label, source) {
   for (const snippet of ["AppSecret", "真实密钥", "13800000000", "mock-session:", "wechat-session:"]) {
     if (source.includes(snippet)) {
       errors.push(`${label}: 不应包含敏感信息或固定测试数据 ${snippet}`);
+    }
+  }
+}
+
+// 微信小程序编译器会原样保留 CommonJS require 路径，不保证像 TypeScript/Node
+// 一样把目录导入补成 /index。目录省略写法会让页面脚本在 Page 注册前加载失败，
+// 最终只显示一个无任何内容的空白页。
+for (const sourcePath of sourceFilesUnder(miniprogramRoot)) {
+  const source = readText(sourcePath);
+  const importPattern = /(?:from\s+|import\s*)["'](\.[^"']+)["']/g;
+  for (const match of source.matchAll(importPattern)) {
+    const importTarget = path.resolve(path.dirname(sourcePath), match[1]);
+    if (existsSync(importTarget) && statSync(importTarget).isDirectory()) {
+      const label = path.relative(miniprogramRoot, sourcePath);
+      errors.push(`${label}: 小程序不支持省略 /index 的目录导入 ${match[1]}`);
     }
   }
 }

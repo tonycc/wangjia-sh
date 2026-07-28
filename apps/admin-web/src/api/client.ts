@@ -381,15 +381,22 @@ export interface AdminDashboardSummary {
   recent_leads?: ConsultLead[];
 }
 export interface AdminQuotaConfig { daily_free_quota: number; customized_fields: string[]; }
+export type QualityGateMode = "off" | "shadow" | "enforce";
 export interface AdminRenderingConfig {
   render_job_queue_backend: string;
   render_job_expire_after_minutes: number;
   render_job_expiry_check_interval_seconds: number;
+  render_quality_q0_mode: "enforce";
+  render_quality_q1_mode: "enforce";
+  render_quality_q2_mode: QualityGateMode;
+  render_quality_q3_mode: QualityGateMode;
+  render_recovery_mode: "off" | "plan_only" | "execute";
   customized_fields: string[];
 }
 export interface AdminFeatureFlagsConfig {
   consult_lead_enabled: boolean;
   render_retry_enabled: boolean;
+  render_space_plan_enabled: boolean;
   wechat_subscribe_message_enabled: boolean;
   customized_fields: string[];
 }
@@ -428,11 +435,18 @@ export interface UserDetail {
   recent_render_jobs?: RenderJobListItem[]; recent_leads?: ConsultLead[];
 }
 export type RenderAsset = components["schemas"]["RenderAsset"];
+export type AdminRenderJobDetail = components["schemas"]["AdminRenderJobDetail"];
 export type RenderJob = components["schemas"]["RenderJob"];
 export type RenderJobListItem = components["schemas"]["RenderJobListItem"];
 export type RenderJobStatus = components["schemas"]["RenderJobStatus"];
+export type RenderAttemptDetail = components["schemas"]["RenderAttemptDetail"];
+export type RenderControlMapArtifact = components["schemas"]["RenderControlMapArtifact"];
+export type RenderQualityReportDetail = components["schemas"]["RenderQualityReportDetail"];
+export type RenderRecoveryDecisionDetail = components["schemas"]["RenderRecoveryDecisionDetail"];
 export type RenderScene = components["schemas"]["RenderScene"];
+export type RenderSceneExecutionDetail = components["schemas"]["RenderSceneExecutionDetail"];
 export type RenderSceneStatus = components["schemas"]["RenderSceneStatus"];
+export type RenderSceneSpecSnapshot = components["schemas"]["RenderSceneSpecSnapshot"];
 export type AiModelCreate = components["schemas"]["AiModelCreate"];
 export type AiModelPreset = components["schemas"]["AiModelPreset"];
 export type AiModelResponse = components["schemas"]["AiModelResponse"];
@@ -444,12 +458,18 @@ export interface RetryRenderSceneResponse { scene_id: string; status: string; re
 export interface UpdateAdminFeatureFlagsConfigRequest {
   consult_lead_enabled?: boolean;
   render_retry_enabled?: boolean;
+  render_space_plan_enabled?: boolean;
   wechat_subscribe_message_enabled?: boolean;
 }
 export interface UpdateAdminKujialeConfigRequest { kujiale_mode?: string; app_key?: string; app_secret?: string; }
 export interface UpdateAdminWechatConfigRequest { wechat_app_id?: string; wechat_app_secret?: string; wechat_subscribe_template_render_done?: string; }
 export interface UpdateAdminQuotaConfigRequest { daily_free_quota?: number; }
-export interface UpdateAdminRenderingConfigRequest { render_job_expire_after_minutes?: number; render_job_expiry_check_interval_seconds?: number; }
+export interface UpdateAdminRenderingConfigRequest {
+  render_job_expire_after_minutes?: number;
+  render_job_expiry_check_interval_seconds?: number;
+  render_quality_q2_mode?: QualityGateMode;
+  render_quality_q3_mode?: QualityGateMode;
+}
 export interface UpdateConsultLeadRequest { status?: string | null; follow_up_note?: string | null; }
 export interface UpdateStyleTemplateRequest { name?: string | null; description?: string | null; enabled?: boolean | null; prompt_config?: Record<string, unknown> | null; }
 
@@ -520,7 +540,7 @@ export function getAdminUser(userId: string): Promise<UserDetail> { return apiRe
 
 // Admin Render Jobs
 export function listAdminRenderJobs(): Promise<RenderJobListItem[]> { return apiRequest({ method: "GET", path: "/api/v1/admin/render-jobs" }); }
-export function getAdminRenderJob(jobId: string): Promise<RenderJob> { return apiRequest({ method: "GET", path: `/api/v1/admin/render-jobs/${encodeURIComponent(jobId)}` }); }
+export function getAdminRenderJob(jobId: string): Promise<AdminRenderJobDetail> { return apiRequest({ method: "GET", path: `/api/v1/admin/render-jobs/${encodeURIComponent(jobId)}` }); }
 export function retryRenderScene(sceneId: string): Promise<RetryRenderSceneResponse> { return apiRequest({ method: "POST", path: `/api/v1/admin/render-scenes/${encodeURIComponent(sceneId)}/retry` }); }
 
 // Admin Leads

@@ -24,6 +24,8 @@ MANAGED_CONFIG: dict[str, list[ManagedField]] = {
         ManagedField("render_job_expire_after_minutes"),
         ManagedField("render_job_expiry_check_interval_seconds"),
         ManagedField("render_quality_model_name"),
+        ManagedField("render_quality_q2_mode"),
+        ManagedField("render_quality_q3_mode"),
         ManagedField("render_recovery_mode"),
         ManagedField("render_recovery_policy_version"),
         ManagedField("render_recovery_max_generation_attempts"),
@@ -40,6 +42,7 @@ MANAGED_CONFIG: dict[str, list[ManagedField]] = {
     "feature_flags": [
         ManagedField("consult_lead_enabled"),
         ManagedField("render_retry_enabled"),
+        ManagedField("render_space_plan_enabled"),
         ManagedField("wechat_subscribe_message_enabled"),
     ],
     "kujiale": [

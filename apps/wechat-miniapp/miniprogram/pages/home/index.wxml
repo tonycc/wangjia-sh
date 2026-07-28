@@ -9,7 +9,7 @@
     <!-- Brand row (on image, white) -->
     <view class="brand-row">
       <view class="brand-logo">Z</view>
-      <text class="brand-name">正煜智能 · 煜空间 AI</text>
+      <text class="brand-name">AI煜空间</text>
       <view class="brand-bell">
         <view class="ico-bell"></view>
       </view>

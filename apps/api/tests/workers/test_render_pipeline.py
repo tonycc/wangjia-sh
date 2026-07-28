@@ -1301,6 +1301,56 @@ def test_scene_claim_and_finalize_refresh_job_heartbeat(
     )
 
 
+def test_malformed_execute_snapshot_fails_closed_before_asset_selection(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    job_id = create_render_job(db_session, user, room_types=("living_room",))
+    job = db_session.get(db_models.RenderJob, job_id)
+    scene = db_session.scalar(
+        select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == job_id)
+    )
+    assert job is not None and scene is not None
+    job.status = RenderJobStatus.RENDERING.value
+    job.renderer_config_snapshot_json = {"recovery": {"mode": "execute"}}
+    db_session.commit()
+
+    pipeline = RenderPipeline(db_session=db_session, renderer=FakeAiRenderAdapter())
+    token = "token-invalid-execute"
+    assert pipeline._claim_scene(scene, token) is True
+    result = AiRenderResult(
+        image_url="x://invalid-execute",
+        image_bytes=b"x",
+        mime_type="image/png",
+        width=8,
+        height=8,
+        provider_request_id="request-invalid-execute",
+    )
+    attempt = pipeline._start_attempt(scene.id, 1, "prompt", "", None)
+
+    selected = pipeline._finalize_scene_succeeded(
+        scene,
+        token,
+        "http://assets.test/invalid-execute.png",
+        result,
+        generation_attempt=attempt,
+        generation_result=result,
+        generation_base_asset_id=None,
+        refine_attempt=None,
+    )
+
+    db_session.refresh(scene)
+    db_session.refresh(attempt)
+    assert selected is None
+    assert scene.status == RenderSceneStatus.FAILED.value
+    assert scene.selected_asset_id is None
+    assert attempt.status == "FAILED"
+    assert attempt.error_code == error_codes.SYSTEM_RECOVERY_POLICY_INVALID
+    assert db_session.scalar(
+        select(func.count()).select_from(db_models.RenderAsset)
+    ) == 0
+
+
 def test_render_pipeline_short_circuits_when_job_expired_mid_render(tmp_path) -> None:
     # job 在渲染期间被 expire beat(另一 session)置 EXPIRED:_summarize_job 必须短路,
     # 保留场景结果、不做 EXPIRED->SUCCEEDED 非法转移、不覆写"已过期"文案。
