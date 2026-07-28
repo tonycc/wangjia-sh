@@ -122,7 +122,7 @@ jobs:
           username: wangjia-deploy
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           passphrase: ${{ secrets.DEPLOY_SSH_PASSPHRASE }}
-          command_timeout: 30m
+          command_timeout: 90m
           envs: IMAGE_OWNER,GITHUB_SHA,SMOKE_USERNAME,SMOKE_PASSWORD,SMOKE_CLIENT_ID,SMOKE_TENANT_ID
           script: |
             set -eu

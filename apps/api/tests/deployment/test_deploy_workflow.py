@@ -2,6 +2,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
 WORKFLOW = ROOT / ".github/workflows/deploy.yml"
+API_DOCKERFILE = ROOT / "apps/api/Dockerfile"
+DOCKERIGNORE = ROOT / ".dockerignore"
 
 
 def test_deploy_workflow_verifies_builds_packages_and_deploys_sha_images() -> None:
@@ -18,5 +20,16 @@ def test_deploy_workflow_verifies_builds_packages_and_deploys_sha_images() -> No
     assert "actions/download-artifact" in source
     assert "smoke is executed inside deploy.sh" in source
     assert "npm run check:ai-render-retired-paths" in source
-    assert "command_timeout: 30m" in source
+    assert "command_timeout: 90m" in source
     assert source.count("passphrase: ${{ secrets.DEPLOY_SSH_PASSPHRASE }}") == 2
+
+
+def test_api_image_excludes_local_artifacts_and_dependency_caches() -> None:
+    dockerfile = API_DOCKERFILE.read_text(encoding="utf-8")
+    dockerignore = DOCKERIGNORE.read_text(encoding="utf-8")
+
+    assert "pip install --no-cache-dir uv" in dockerfile
+    assert "uv sync --frozen --no-cache" in dockerfile
+    assert "ENV UV_NO_SYNC=1" in dockerfile
+    for ignored_path in ("**/.venv", "**/node_modules", "apps/api/runs"):
+        assert ignored_path in dockerignore
