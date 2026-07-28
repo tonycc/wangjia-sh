@@ -370,9 +370,8 @@ class TestNegativesManifest:
     def test_entries_match_generator_and_content_hash(self) -> None:
         negatives = json.loads(NEGATIVES_MANIFEST_PATH.read_text(encoding="utf-8"))
         assert negatives["negatives"] == eval_corpus.negatives_manifest_entries()
-        runs_dir = API_ROOT / "eval" / "negatives" / "runs"
         for entry in negatives["negatives"]:
-            payload = (runs_dir / f"{entry['name']}.png").read_bytes()
+            payload = eval_corpus.NEGATIVE_BUILDERS[entry["name"]][2]()
             assert hashlib.sha256(payload).hexdigest() == entry["content_sha256"]
 
     def test_expected_codes_are_stable_error_codes(self) -> None:
