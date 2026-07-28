@@ -30,6 +30,7 @@ from app.domains.styles.style_kit import (
 CLIENT_SCENE_SPEC_FREEZE_CODES = frozenset(
     {
         "missing_structure_room_id",
+        "no_safe_camera",
         "target_room_missing",
         "input_camera_invalid",
     }
@@ -118,10 +119,10 @@ def freeze_job_scenes(
             )
         fixed_items = fixed_by_room.get(target_room.id) or []
         # 建单机位闸(设计「用户机位不得静默改道」):用户提交的机位在冻结前先经
-        # 统一校验(有限+房间内+最小间距 300mm,与 preflight.check_camera /
+        # 统一校验(有限+整段在房内+最小间距 300mm,与 preflight.check_camera /
         # camera_for_room 同一事实源);非法 → 客户端错误(→422)整单回滚,
         # 绝不把非法机位静默替换成系统默认机位再冻结——否则 worker 收到的合法
-        # 默认机位掩盖了用户原始输入。用户未选机位(None)不受影响,正常走默认。
+        # 默认机位掩盖了用户原始输入。布局求解后 Builder 还会增加家具/结构避障。
         user_camera_xy = parse_camera_params(scene.camera_params)
         if user_camera_xy is not None:
             camera_invalid_reason = validate_user_camera_xy(

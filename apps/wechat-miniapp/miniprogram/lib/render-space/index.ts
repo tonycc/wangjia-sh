@@ -1,19 +1,32 @@
 // 效果图页双轨共享工具:3D 版(render-space)与 2D 平面版(render-space-plan)共用的
 // 纯函数与常量——机位指纹、空间列表构建、机位持久化、配额确认弹窗等。
 // 渲染编排逻辑(renderSpace/轮询/恢复)与页面 setData 耦合,双轨期仍由各页面持有。
-import type { CameraPreset } from "../floorplan/camera-presets";
+import type {
+  CameraObstacle,
+  CameraPreset,
+} from "../floorplan/camera-presets";
 import {
+  isCameraPresetSafe,
   roomCameraPresets,
-  sightlineStaysInsidePolygon,
 } from "../floorplan/camera-presets";
 import type { Point2D } from "../floorplan/geometry";
 import { pointInPolygon } from "../floorplan/geometry";
+import {
+  getRecordList,
+  getString,
+  toInterval,
+  toStructureElementPoints,
+} from "../floorplan/parse";
 import { getSelectedSceneAsset } from "../../models/render";
-import type { getRenderJob, getStructureLayout } from "../../services/api";
+import type {
+  getRenderJob,
+  getStructureLayout,
+  getStructureSnapshot,
+} from "../../services/api";
 
 export const MIN_ROOM_AREA_SQM = 2; // 碎片房间(<2㎡)不进可渲染列表
-// 机位持久化(按 plan):微调/选择的机位跨页面重进保留;结构同源(同 plan 同几何)
-export const CAMERA_STORAGE_PREFIX = "render-space-cameras:v2:";
+// 缓存 scope 同时绑定结构快照/hash/布局版本；家具移动或结构更新后不复用旧机位。
+export const CAMERA_STORAGE_PREFIX = "render-space-cameras:v5:";
 // 与后端覆盖机位校验同口径:eye/target 均在房内且间距 ≥300mm
 export const MIN_CAMERA_SEPARATION_MM = 300;
 
@@ -62,12 +75,14 @@ export function trackRenderSpaceEvent(
 
 export type RenderJobResult = Awaited<ReturnType<typeof getRenderJob>>;
 export type StructureLayoutResult = Awaited<ReturnType<typeof getStructureLayout>>;
+export type StructureSnapshotResult = Awaited<ReturnType<typeof getStructureSnapshot>>;
 export type RenderSceneResult = NonNullable<RenderJobResult["scenes"]>[number];
 
 // 房内家具平面位置(世界坐标)+ 占地面积 + 名称/朝向 → 机位按语义主角与朝向评分
 export interface SpaceFurniturePoint {
   areaMm2: number;
   depthMm: number;
+  heightMm: number;
   xMm: number;
   yMm: number;
   name?: string;
@@ -82,6 +97,7 @@ export interface SpaceCore {
   areaText: string;
   presets: CameraPreset[];
   furniturePoints: SpaceFurniturePoint[];
+  cameraObstacles: CameraObstacle[];
   worldPolygon: Point2D[]; // 世界坐标多边形(mm):机位合法性校验与扇形裁剪用
 }
 
@@ -108,6 +124,33 @@ export function cameraKeyOf(camera: CameraPreset | null | undefined): string {
     Math.round(camera.targetXMm),
     Math.round(camera.targetYMm),
   ].join(":");
+}
+
+export function selectedCameraForSpace(
+  space: Pick<SpaceCore, "roomId" | "presets"> & { presetIndex?: number },
+  cameraByRoom: Record<string, CameraPreset>,
+): CameraPreset | null {
+  return (
+    cameraByRoom[space.roomId]
+    ?? space.presets[Math.max(0, space.presetIndex ?? 0)]
+    ?? null
+  );
+}
+
+export function isSpaceCameraSafe(
+  space: SpaceCore,
+  camera: CameraPreset | null | undefined,
+): camera is CameraPreset {
+  return Boolean(
+    camera
+    && isCameraPresetSafe(
+      camera,
+      space.worldPolygon,
+      space.furniturePoints,
+      space.cameraObstacles,
+      MIN_CAMERA_SEPARATION_MM,
+    ),
+  );
 }
 
 export function cameraFromSceneParams(cameraParams: unknown): CameraPreset | null {
@@ -165,7 +208,63 @@ export function showRenderChargeConfirm(content: string): Promise<boolean> {
 }
 
 // 布局 → 可渲染空间核心列表(面积过滤 + 世界多边形 + 家具点 + 机位预设)
-export function buildSpaceCores(layout: StructureLayoutResult): SpaceCore[] {
+export function cameraStorageScope(
+  planId: string,
+  layout: StructureLayoutResult,
+): string {
+  return [
+    planId,
+    layout.structure_snapshot_id,
+    layout.structure_hash,
+    layout.layout_revision,
+  ].join(":");
+}
+
+function cameraObstaclesFromSnapshot(
+  structure: StructureSnapshotResult,
+): CameraObstacle[] {
+  return getRecordList(structure.element_mesh_summary)
+    .map((element): CameraObstacle | null => {
+      const points = toStructureElementPoints(element);
+      if (points.length < 3) {
+        return null;
+      }
+      const interval = toInterval(element);
+      const kind =
+        getString(element.type)
+        || getString(element.elementType)
+        || getString(element.tp);
+      const fallbackTop = /beam/i.test(kind)
+        ? 0
+        : /floorHole/i.test(kind)
+          ? 1
+          : 2800;
+      return {
+        bottomMm: interval.bottom,
+        points,
+        topMm: interval.top > interval.bottom ? interval.top : fallbackTop,
+      };
+    })
+    .filter((obstacle): obstacle is CameraObstacle => obstacle !== null);
+}
+
+function obstacleBelongsToRoom(obstacle: CameraObstacle, roomPolygon: Point2D[]): boolean {
+  const center = {
+    x: obstacle.points.reduce((sum, point) => sum + point.x, 0) / obstacle.points.length,
+    y: obstacle.points.reduce((sum, point) => sum + point.y, 0) / obstacle.points.length,
+  };
+  return (
+    pointInPolygon(center, roomPolygon)
+    || obstacle.points.some((point) => pointInPolygon(point, roomPolygon))
+    || roomPolygon.some((point) => pointInPolygon(point, obstacle.points))
+  );
+}
+
+export function buildSpaceCores(
+  layout: StructureLayoutResult,
+  structure?: StructureSnapshotResult,
+): SpaceCore[] {
+  const allObstacles = structure ? cameraObstaclesFromSnapshot(structure) : [];
   const spaces: SpaceCore[] = [];
   for (const room of layout.rooms ?? []) {
     const localPolygon = (room.polygon ?? []) as number[][];
@@ -181,18 +280,28 @@ export function buildSpaceCores(layout: StructureLayoutResult): SpaceCore[] {
     const furniturePoints: SpaceFurniturePoint[] = (room.items ?? []).map((item) => ({
       areaMm2: item.width_mm * item.depth_mm,
       depthMm: item.depth_mm,
+      heightMm: item.height_mm,
       xMm: room.origin_world_x + item.x_mm,
       yMm: room.origin_world_y + item.y_mm,
       name: item.name as string | undefined,
       frontDeg: item.orientation_deg as number | undefined,
       widthMm: item.width_mm,
     }));
+    const cameraObstacles = allObstacles.filter((obstacle) =>
+      obstacleBelongsToRoom(obstacle, worldPolygon),
+    );
     spaces.push({
       roomId: room.room_id,
       label: room.room_label,
       areaText: `${area.toFixed(1)}㎡`,
-      presets: roomCameraPresets(worldPolygon, furniturePoints, room.room_label),
+      presets: roomCameraPresets(
+        worldPolygon,
+        furniturePoints,
+        room.room_label,
+        cameraObstacles,
+      ),
       furniturePoints,
+      cameraObstacles,
       worldPolygon,
     });
   }
@@ -202,12 +311,17 @@ export function buildSpaceCores(layout: StructureLayoutResult): SpaceCore[] {
 // 机位持久化:按 plan 存 wx.Storage;读取时按后端口径校验(eye/target 在房内、
 // 间距 ≥300mm、视线不出房),结构变更产生的陈旧机位弃用回预设
 export function readStoredCameras(
-  planId: string,
-  spaces: Array<{ roomId: string; worldPolygon: Point2D[] }>,
+  cacheScope: string,
+  spaces: Array<{
+    cameraObstacles: CameraObstacle[];
+    furniturePoints: SpaceFurniturePoint[];
+    roomId: string;
+    worldPolygon: Point2D[];
+  }>,
 ): Record<string, CameraPreset> {
   let raw: unknown;
   try {
-    raw = wx.getStorageSync(CAMERA_STORAGE_PREFIX + planId);
+    raw = wx.getStorageSync(CAMERA_STORAGE_PREFIX + cacheScope);
   } catch {
     return {};
   }
@@ -221,14 +335,15 @@ export function readStoredCameras(
     if (!camera) {
       continue;
     }
-    const eye = { x: camera.eyeXMm, y: camera.eyeYMm };
-    const target = { x: camera.targetXMm, y: camera.targetYMm };
-    const valid =
-      pointInPolygon(eye, space.worldPolygon) &&
-      pointInPolygon(target, space.worldPolygon) &&
-      Math.hypot(eye.x - target.x, eye.y - target.y) >= MIN_CAMERA_SEPARATION_MM &&
-      sightlineStaysInsidePolygon(eye, target, space.worldPolygon);
-    if (valid) {
+    if (
+      isCameraPresetSafe(
+        camera,
+        space.worldPolygon,
+        space.furniturePoints,
+        space.cameraObstacles,
+        MIN_CAMERA_SEPARATION_MM,
+      )
+    ) {
       result[space.roomId] = camera;
     }
   }
@@ -236,11 +351,11 @@ export function readStoredCameras(
 }
 
 export function writeStoredCameras(
-  planId: string,
+  cacheScope: string,
   cameraByRoom: Record<string, CameraPreset>,
 ): void {
   try {
-    wx.setStorageSync(CAMERA_STORAGE_PREFIX + planId, cameraByRoom);
+    wx.setStorageSync(CAMERA_STORAGE_PREFIX + cacheScope, cameraByRoom);
   } catch {
     // 存储失败不影响当前会话
   }

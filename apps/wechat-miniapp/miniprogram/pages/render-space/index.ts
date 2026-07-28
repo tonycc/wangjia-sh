@@ -1,9 +1,12 @@
 // 逐空间渲染效果页(所见机位=出图机位):选空间 → 3D 体块预览 + 机位缩略图 →
-// 选机位/单指微调视角 → 渲染,机位经 room_cameras 直达后端控制图相机 → 内联轮询 → 效果图。
+// 系统最佳机位/单指微调视角 → 渲染,机位经 room_cameras 直达后端控制图相机
+// → 内联轮询 → 效果图。每个空间只保留一个最高分预设。
 // 每空间独立 job/状态;一次只渲一个。plan/style 走 storage,snapshotId 走 URL(既有约定)。
 import type {
   FloorPlanSearchResult,
   QuotaSummary,
+  StructureLayout,
+  StructureSnapshot,
   StyleTemplate,
 } from "../../services/api";
 import {
@@ -30,11 +33,14 @@ import type { CameraPreset } from "../../lib/floorplan/camera-presets";
 import type { SpaceCore, SpaceState } from "../../lib/render-space/index";
 import {
   buildSpaceCores,
+  cameraStorageScope,
   cameraFromSceneParams,
   cameraKeyOf,
   downloadImageToTemp,
+  isSpaceCameraSafe,
   readStoredCameras,
   sceneImageUrl,
+  selectedCameraForSpace,
   showRenderChargeConfirm,
   waitMs,
   writeStoredCameras,
@@ -49,8 +55,8 @@ const THUMB_MAX_ATTEMPTS = 6;
 interface SpaceItem extends SpaceCore {
   state: SpaceState;
   imageUrl: string;
-  presetIndex: number; // 当前选中机位(进页默认 0=下方第一视角)
-  renderedPresetIndex: number; // 当前效果图对应的机位(-1=尚未出图);与 presetIndex 相等时展示效果图,否则展示该机位 3D 预览
+  presetIndex: number; // 当前最佳机位(固定为 0；-1 仅用于自定义/默认语义)
+  renderedPresetIndex: number; // 当前效果图对应的机位(-1=尚未出图/默认构图)
   thumbs: string[]; // 与 presets 对齐的缩略图临时路径(空串=待生成)
   // 失败重试/冲正:绑定最近一次该空间任务与出图机位指纹
   jobId: string;
@@ -90,6 +96,9 @@ Page({
 
   plan: null as FloorPlanSearchResult | null,
   style: null as StyleTemplate | null,
+  layout: null as StructureLayout | null,
+  structure: null as StructureSnapshot | null,
+  cameraCacheScope: "",
   pollingTimer: null as number | null,
   progressTimer: null as number | null,
   // 每空间当前生效机位(含单指微调后的视线落点),渲染提交以此为准
@@ -127,7 +136,10 @@ Page({
         getStructureSnapshot(this.data.snapshotId),
         getTodayQuota().catch(() => null),
       ]);
-      const spaces: SpaceItem[] = buildSpaceCores(layout).map((core) => ({
+      this.layout = layout;
+      this.structure = structure;
+      this.cameraCacheScope = cameraStorageScope(plan.plan_id, layout);
+      const spaces: SpaceItem[] = buildSpaceCores(layout, structure).map((core) => ({
         ...core,
         state: "idle" as SpaceState,
         imageUrl: "",
@@ -143,12 +155,10 @@ Page({
         return;
       }
       // 恢复上次微调/选择的机位(按 plan 持久化,结构同源;非法值已按后端口径过滤)
-      this.cameraByRoom = readStoredCameras(plan.plan_id, spaces);
+      this.cameraByRoom = readStoredCameras(this.cameraCacheScope, spaces);
       this.setData({
         loading: false,
         spaces,
-        sceneData: toThreeSceneData(structure),
-        furniture: toThreeFurnitureItems(layout),
         quota,
       });
       this.selectSpace(spaces[0].roomId); // 默认进入第一个空间的 3D 预览
@@ -259,9 +269,8 @@ Page({
         patch.presetIndex = matchIndex;
         patch.renderedPresetIndex = matchIndex;
       } else {
-        // 机位来自微调(不在预设里):作为当前机位恢复,缩略图位置不变
-        this.cameraByRoom[space.roomId] = camera;
-        patch.renderedPresetIndex = space.presetIndex;
+        // 历史自定义机位仅作为结果身份保留，不覆盖新版策略选出的安全机位。
+        patch.renderedPresetIndex = -1;
       }
     } else {
       patch.renderedPresetIndex = space.presetIndex;
@@ -281,13 +290,18 @@ Page({
       return;
     }
     // 已出图:回到出图机位平视(大图展示效果图);否则默认下方第一视角平视预览
-    const isRenderedDone = found.state === "done" && found.renderedPresetIndex >= 0;
+    const selected = selectedCameraForSpace(found, this.cameraByRoom);
+    const isRenderedDone =
+      found.state === "done"
+      && found.renderedPresetIndex >= 0
+      && found.cameraKey !== ""
+      && found.cameraKey === cameraKeyOf(selected);
     const targetIndex = isRenderedDone
       ? found.renderedPresetIndex
       : Math.max(0, found.presetIndex);
     const space =
       targetIndex === found.presetIndex ? found : { ...found, presetIndex: targetIndex };
-    const camera = this.cameraByRoom[roomId] ?? space.presets[targetIndex] ?? null;
+    const camera = selectedCameraForSpace(space, this.cameraByRoom);
     if (camera) {
       this.cameraByRoom[roomId] = camera;
     }
@@ -299,6 +313,8 @@ Page({
       spaces,
       active: space,
       activeRoomId: roomId,
+      sceneData: this.structure ? toThreeSceneData(this.structure, roomId) : null,
+      furniture: this.layout ? toThreeFurnitureItems(this.layout, roomId) : [],
       viewMode: "interior",
       viewerCamera: camera,
     });
@@ -316,7 +332,7 @@ Page({
     if (!space || !preset) {
       return;
     }
-    this.cameraByRoom[roomId] = preset; // 换机位重置单指微调
+    this.cameraByRoom[roomId] = preset; // 恢复系统最佳机位并重置单指微调
     this.writeStoredCameras();
     // 选中机位平视预览;若正是已出图机位则 syncStage 回效果图
     this.setData({ viewMode: "interior", viewerCamera: preset });
@@ -329,7 +345,14 @@ Page({
 
   handleCameraChange(e: WechatMiniprogram.CustomEvent<CameraPreset>): void {
     const roomId = this.data.activeRoomId;
-    if (!roomId) {
+    const space = this.data.spaces.find((item) => item.roomId === roomId);
+    if (!roomId || !space) {
+      return;
+    }
+    if (!isSpaceCameraSafe(space, e.detail)) {
+      const current = selectedCameraForSpace(space, this.cameraByRoom);
+      this.setData({ viewerCamera: current });
+      wx.showToast({ title: "视线被墙体、柱体或高家具遮挡", icon: "none" });
       return;
     }
     this.cameraByRoom[roomId] = e.detail; // 微调后的机位,提交渲染用
@@ -361,11 +384,10 @@ Page({
   // 机位持久化:按 plan 存 wx.Storage;读取校验在共享 lib(readStoredCameras)按
   // 后端口径执行(eye/target 在房内、间距 ≥300mm、视线不出房),陈旧机位弃用回预设
   writeStoredCameras(): void {
-    const plan = this.plan;
-    if (!plan) {
+    if (!this.cameraCacheScope) {
       return;
     }
-    writeStoredCameras(plan.plan_id, this.cameraByRoom);
+    writeStoredCameras(this.cameraCacheScope, this.cameraByRoom);
   },
 
   // 逐机位截图出缩略图;canvas 懒初始化未就绪时重试。
@@ -390,8 +412,13 @@ Page({
         // 先等真实家具模型加载/回退完成再截:避免弱网下缩略图停留在临时体块
         await viewer.waitFurnitureSettled();
         const thumbs: string[] = [];
-        for (const preset of presets) {
-          thumbs.push(await viewer.snapshotView(preset));
+        const space = this.data.spaces.find((item) => item.roomId === roomId);
+        for (let index = 0; index < presets.length; index += 1) {
+          const camera =
+            index === space?.presetIndex
+              ? selectedCameraForSpace(space, this.cameraByRoom) ?? presets[index]
+              : presets[index];
+          thumbs.push(await viewer.snapshotView(camera));
         }
         this.updateSpace(roomId, { thumbs });
         viewer.renderFrame(); // 恢复当前选中机位画面
@@ -472,7 +499,7 @@ Page({
   },
 
   isSameJobRetry(space: SpaceItem): boolean {
-    const camera = this.cameraByRoom[space.roomId] ?? null;
+    const camera = selectedCameraForSpace(space, this.cameraByRoom);
     return Boolean(
       space.state === "failed"
       && space.jobId
@@ -519,7 +546,11 @@ Page({
     if (!space) {
       return;
     }
-    const camera = this.cameraByRoom[roomId] ?? null;
+    const camera = selectedCameraForSpace(space, this.cameraByRoom);
+    if (!isSpaceCameraSafe(space, camera)) {
+      wx.showToast({ title: "该空间暂无安全视角，请先调整家具布局", icon: "none" });
+      return;
+    }
     const key = cameraKeyOf(camera);
     const presetIndex = space.presetIndex;
     const prevState = space.state;
@@ -584,16 +615,14 @@ Page({
           structure_snapshot_id: this.data.snapshotId,
           structure_room_ids: [roomId],
           room_name_overrides: getSelectedRoomNameOverrides(),
-          // 所见即所得:3D 预览选定机位直达控制图相机(缺省=后端启发式机位)
-          room_cameras: camera
-            ? [{
-                room_id: roomId,
-                eye_x_mm: camera.eyeXMm,
-                eye_y_mm: camera.eyeYMm,
-                target_x_mm: camera.targetXMm,
-                target_y_mm: camera.targetYMm,
-              }]
-            : [],
+          // 所见即所得:当前安全机位必须显式提交，禁止退回不含家具约束的默认构图。
+          room_cameras: [{
+            room_id: roomId,
+            eye_x_mm: camera.eyeXMm,
+            eye_y_mm: camera.eyeYMm,
+            target_x_mm: camera.targetXMm,
+            target_y_mm: camera.targetYMm,
+          }],
         },
         { idempotencyKey: createIdempotencyKey(`render-space-${roomId}-${Date.now()}`) },
       );
@@ -701,9 +730,13 @@ Page({
         && active.state === "done"
         && active.imageUrl
         && this.data.viewMode === "interior"
-        && active.presetIndex === active.renderedPresetIndex,
+        && active.cameraKey !== ""
+        && active.cameraKey === cameraKeyOf(selectedCameraForSpace(active, this.cameraByRoom)),
     );
     // 渲染中走冻结帧块,live canvas 隐藏(否则原生 canvas 盖住冻结帧+进度条)
+    const hasSafeCamera = Boolean(
+      active && isSpaceCameraSafe(active, selectedCameraForSpace(active, this.cameraByRoom)),
+    );
     const showViewer = Boolean(active && this.data.sceneData && !showImage && !isRendering);
     const presetViews: PresetView[] = (active?.presets ?? []).map((_, index) => ({
       id: String(index),
@@ -713,16 +746,21 @@ Page({
       showViewer,
       showImage,
       presetViews,
-      renderDisabled: !active || active.state === "rendering" || quotaBlocksNewJob,
+      renderDisabled:
+        !active || !hasSafeCamera || active.state === "rendering" || quotaBlocksNewJob,
       renderButtonText:
-        quotaBlocksNewJob
+        !hasSafeCamera
+          ? "暂无安全视角"
+          : quotaBlocksNewJob
           ? "今日次数已用完"
           : active?.state === "rendering"
           ? "渲染中…"
           : active?.state === "failed"
             ? "重新渲染"
             : active?.state === "done"
-              ? active.presetIndex === active.renderedPresetIndex
+              ? active.cameraKey === cameraKeyOf(
+                  selectedCameraForSpace(active, this.cameraByRoom),
+                )
                 ? "重新渲染" // 停在出图机位:重出这张
                 : "渲染该视角" // 切到了别的机位:出这个新视角
               : "渲染该空间",

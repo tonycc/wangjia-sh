@@ -69,6 +69,7 @@ const requiredPageSnippets = {
     "我的报价单",
   ],
   "miniprogram/pages/plan-search/index.wxml": [
+    "定位当前城市",
     "筛选户型",
     "最新户型",
     "下一步",
@@ -142,6 +143,7 @@ const requiredPageSnippets = {
   "miniprogram/pages/privacy-policy/index.wxml": [
     "隐私政策",
     "信息收集范围",
+    "模糊位置使用说明",
     "用户权利说明",
   ],
 };
@@ -250,6 +252,9 @@ for (const snippet of [
   "areaPickerValue",
   "handleAreaColumnChange",
   "handleAreaChange",
+  "getFuzzyLocation",
+  "findNearestCatalogCity",
+  "handleLocateCurrentCity",
 ]) {
   if (!planSearchScript.includes(snippet)) {
     failures.push(`选择户型页脚本缺少省市联动逻辑: ${snippet}`);
@@ -596,7 +601,7 @@ if (existsSync(join(root, renderSpaceScriptPath))) {
   }
   for (const snippet of [
     "今日剩余空间渲染 {{quota.remaining}}/{{quota.daily_limit}} 次",
-    "每个新空间或新视角扣 1 次",
+    "每个空间每次渲染扣 1 次",
     "同任务失败重试不扣",
   ]) {
     if (!renderSpaceMarkup.includes(snippet)) {
@@ -647,7 +652,7 @@ if (existsSync(join(root, renderSpacePlanScriptPath))) {
   }
   for (const snippet of [
     "今日剩余空间渲染 {{quota.remaining}}/{{quota.daily_limit}} 次",
-    "每个新空间或新视角扣 1 次",
+    "每个空间每次渲染扣 1 次",
     "同任务失败重试不扣",
   ]) {
     if (!renderSpacePlanMarkup.includes(snippet)) {

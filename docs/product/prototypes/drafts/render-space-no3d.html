@@ -402,7 +402,7 @@
             <div class="stage-plan">
               <svg viewBox="0 0 420 360" data-plan="select"></svg>
             </div>
-            <div class="stage-hint">点按机位切换视角 · 扇形为预计视野范围</div>
+            <div class="stage-hint">已选择系统最佳视角 · 扇形为预计视野范围</div>
           </div>
 
           <div class="panel">
@@ -414,13 +414,13 @@
             <div class="view-info">
               <div class="view-info-icon">📷</div>
               <div class="view-info-text">
-                <span class="view-info-title" data-view-title>机位 1 · 从入户侧看向沙发区</span>
+                <span class="view-info-title" data-view-title>最佳视角 · 从入户侧看向沙发区</span>
                 <span class="view-info-desc" data-view-desc>覆盖沙发、茶几与电视墙,适合整体氛围图</span>
               </div>
             </div>
             <div class="quota">
               <span>今日剩余空间渲染 3/5 次</span>
-              <span class="quota-rule">每个新空间或新视角扣 1 次;同任务失败重试不扣</span>
+              <span class="quota-rule">每个空间每次渲染扣 1 次;同任务失败重试不扣</span>
             </div>
             <button class="render-button" type="button">渲染该空间</button>
           </div>
@@ -449,7 +449,7 @@
               alt="客厅效果图"
             >
             <div class="stage-image-dim" data-image-dim></div>
-            <span class="stage-badge" data-image-badge>机位 1 · 客厅</span>
+            <span class="stage-badge" data-image-badge>最佳视角 · 客厅</span>
             <button class="stage-fab" type="button" data-action="toggle-plan">
               <span data-fab-text>⌖ 调整视角</span>
             </button>
@@ -464,13 +464,13 @@
             <div class="view-info">
               <div class="view-info-icon">🖼️</div>
               <div class="view-info-text">
-                <span class="view-info-title">已按机位 1 出图</span>
-                <span class="view-info-desc">长按图片可保存;换个机位可再出新视角</span>
+                <span class="view-info-title">已按最佳视角出图</span>
+                <span class="view-info-desc">长按图片可保存;需要时可微调后重新渲染</span>
               </div>
             </div>
             <div class="quota">
               <span>今日剩余空间渲染 2/5 次</span>
-              <span class="quota-rule">每个新空间或新视角扣 1 次;同任务失败重试不扣</span>
+              <span class="quota-rule">每个空间每次渲染扣 1 次;同任务失败重试不扣</span>
             </div>
             <button class="render-button" type="button">重新渲染</button>
           </div>
@@ -481,7 +481,7 @@
   </main>
 
   <script>
-    // ── 示例数据:客厅 4000×3400mm,3 个推荐机位(eye/target,100mm=1 单位) ──
+    // ── 示例数据:客厅 4000×3400mm,仅保留最高分机位(eye/target,100mm=1 单位) ──
     const ROOM = { x: 10, y: 10, width: 400, height: 340 };
 
     const FURNITURE = [
@@ -495,20 +495,8 @@
       {
         eye: { x: 352, y: 306 },
         target: { x: 140, y: 66 },
-        title: "机位 1 · 主要朝向沙发区",
+        title: "最佳视角 · 主要朝向沙发区",
         desc: "预计包含沙发、茶几、电视柜",
-      },
-      {
-        eye: { x: 52, y: 52 },
-        target: { x: 185, y: 300 },
-        title: "机位 2 · 主要朝向电视墙",
-        desc: "预计包含电视柜、茶几",
-      },
-      {
-        eye: { x: 372, y: 60 },
-        target: { x: 120, y: 210 },
-        title: "机位 3 · 侧向斜向构图",
-        desc: "预计包含沙发区、单椅",
       },
     ];
 

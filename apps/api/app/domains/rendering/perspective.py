@@ -1,6 +1,7 @@
 import logging
 import math
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from app.domains.rendering.control_maps import (
     Point2D,
@@ -15,6 +16,9 @@ from app.domains.rendering.room_openings import (
     point_in_polygon,
 )
 
+if TYPE_CHECKING:
+    from app.domains.rendering.furniture_layout import FurnitureLayout
+
 # 相机内点采样(OPT1-12):bbox 上固定网格,取到边界最深的内点。固定分辨率保证
 # 同房间恒同相机——正式 L1 基线可复现的前提(随代码版本冻结,不进 settings)。
 _INTERIOR_GRID = 32
@@ -26,10 +30,131 @@ logger = logging.getLogger(__name__)
 # 高度与 FOV 不随覆盖变(1.5m 平视、60° 水平≈30mm 等效,人眼自然不夸张),只覆盖平面构图。
 CameraXY = tuple[tuple[float, float], tuple[float, float]]
 _MIN_OVERRIDE_SEPARATION_MM = 300.0  # eye/target 过近则 forward 退化
+_SIGHTLINE_SAMPLE_STEP_MM = 50.0
+_EYE_OBSTACLE_CLEARANCE_MM = 180.0
+_SIGHTLINE_OBSTACLE_CLEARANCE_MM = 120.0
+_CAMERA_EYE_HEIGHT_MM = 1500.0
+_CAMERA_TARGET_HEIGHT_MM = 1200.0
+
+
+@dataclass(frozen=True)
+class CameraObstacle:
+    polygon: list[Point2D]
+    bottom_mm: float
+    top_mm: float
+    allow_target_inside: bool = False
+
+
+class CameraPlacementError(ValueError):
+    pass
+
+
+def _point_segment_distance(point: Point2D, a: Point2D, b: Point2D) -> float:
+    dx, dy = b.x - a.x, b.y - a.y
+    length_sq = dx * dx + dy * dy
+    if length_sq < 1e-9:
+        return math.dist((point.x, point.y), (a.x, a.y))
+    ratio = max(
+        0.0,
+        min(1.0, ((point.x - a.x) * dx + (point.y - a.y) * dy) / length_sq),
+    )
+    return math.dist(
+        (point.x, point.y),
+        (a.x + ratio * dx, a.y + ratio * dy),
+    )
+
+
+def _point_polygon_clearance(point: Point2D, polygon: list[Point2D]) -> float:
+    if point_in_polygon(point, polygon):
+        return 0.0
+    return min(
+        _point_segment_distance(point, polygon[index], polygon[(index + 1) % len(polygon)])
+        for index in range(len(polygon))
+    )
+
+
+def _sample_segment(eye: Point2D, target: Point2D) -> list[tuple[float, Point2D]]:
+    distance = math.dist((eye.x, eye.y), (target.x, target.y))
+    sample_count = max(1, math.ceil(distance / _SIGHTLINE_SAMPLE_STEP_MM))
+    return [
+        (
+            index / sample_count,
+            Point2D(
+                eye.x + (target.x - eye.x) * index / sample_count,
+                eye.y + (target.y - eye.y) * index / sample_count,
+            ),
+        )
+        for index in range(sample_count + 1)
+    ]
+
+
+def camera_obstacles_for_layout(layout: FurnitureLayout) -> list[CameraObstacle]:
+    obstacles: list[CameraObstacle] = []
+    for item in layout.items:
+        theta = math.radians(item.orientation_deg)
+        normal = (math.cos(theta), math.sin(theta))
+        tangent = (-normal[1], normal[0])
+        half_depth = item.depth_mm / 2
+        half_width = item.width_mm / 2
+        center_x = layout.origin_world_x + item.x_mm
+        center_y = layout.origin_world_y + item.y_mm
+        polygon = [
+            Point2D(
+                center_x + normal[0] * depth_sign * half_depth
+                + tangent[0] * width_sign * half_width,
+                center_y + normal[1] * depth_sign * half_depth
+                + tangent[1] * width_sign * half_width,
+            )
+            for depth_sign, width_sign in ((-1, -1), (1, -1), (1, 1), (-1, 1))
+        ]
+        obstacles.append(
+            CameraObstacle(
+                polygon=polygon,
+                bottom_mm=0.0,
+                top_mm=float(item.height_mm),
+                allow_target_inside=True,
+            )
+        )
+    return obstacles
+
+
+def structural_camera_obstacles(
+    model: SpatialModel,
+    room: RoomGeometry,
+) -> list[CameraObstacle]:
+    obstacles: list[CameraObstacle] = []
+    for element in model.structural_elements:
+        if not element.polygon:
+            continue
+        kind = element.kind.lower()
+        if "beam" in kind:
+            # SpatialModel 当前不保留梁的竖向区间；梁默认位于相机视线上方。
+            continue
+        center = Point2D(
+            sum(point.x for point in element.polygon) / len(element.polygon),
+            sum(point.y for point in element.polygon) / len(element.polygon),
+        )
+        if not (
+            point_in_polygon(center, room.polygon)
+            or any(point_in_polygon(point, room.polygon) for point in element.polygon)
+            or any(point_in_polygon(point, element.polygon) for point in room.polygon)
+        ):
+            continue
+        obstacles.append(
+            CameraObstacle(
+                polygon=element.polygon,
+                bottom_mm=0.0,
+                # 楼板洞只限制眼位落点，不作为 1.2~1.5m 视线上的实体遮挡。
+                top_mm=1.0 if "floorhole" in kind else 2800.0,
+            )
+        )
+    return obstacles
 
 
 def validate_user_camera_xy(
-    camera_xy: CameraXY, room_polygon: list[Point2D] | None
+    camera_xy: CameraXY,
+    room_polygon: list[Point2D] | None,
+    obstacles: list[CameraObstacle] | None = None,
 ) -> str | None:
     """统一的「用户机位合法性」校验：非法原因字符串；合法 → None。
 
@@ -52,12 +177,49 @@ def validate_user_camera_xy(
         for label, x, y in (("eye", eye_x, eye_y), ("target", target_x, target_y)):
             if not point_in_polygon(Point2D(x, y), room_polygon):
                 return f"机位在目标房间外: {label}=({x!r}, {y!r})"
+        eye = Point2D(eye_x, eye_y)
+        target = Point2D(target_x, target_y)
+        if any(
+            not point_in_polygon(point, room_polygon)
+            for _, point in _sample_segment(eye, target)
+        ):
+            return "机位视线穿过目标房间边界"
     d = math.dist((eye_x, eye_y), (target_x, target_y))
     if d < _MIN_OVERRIDE_SEPARATION_MM:
         return (
             f"机位 eye/target 间距 {d:.1f}mm < {_MIN_OVERRIDE_SEPARATION_MM:g}mm"
             "(forward 退化)"
         )
+    eye = Point2D(eye_x, eye_y)
+    target = Point2D(target_x, target_y)
+    for obstacle in obstacles or []:
+        if len(obstacle.polygon) < 3:
+            continue
+        if (
+            obstacle.bottom_mm < _CAMERA_EYE_HEIGHT_MM
+            and obstacle.top_mm > 0
+            and _point_polygon_clearance(eye, obstacle.polygon)
+            < _EYE_OBSTACLE_CLEARANCE_MM
+        ):
+            return "相机眼位与家具或结构件重叠"
+        if not (
+            obstacle.bottom_mm < _CAMERA_EYE_HEIGHT_MM
+            and obstacle.top_mm > _CAMERA_TARGET_HEIGHT_MM
+        ):
+            continue
+        target_inside = (
+            obstacle.allow_target_inside
+            and _point_polygon_clearance(target, obstacle.polygon) <= 1.0
+        )
+        for ratio, point in _sample_segment(eye, target)[1:]:
+            if ratio > 0.95:
+                break
+            if (
+                _point_polygon_clearance(point, obstacle.polygon)
+                < _SIGHTLINE_OBSTACLE_CLEARANCE_MM
+                and not (target_inside and ratio >= 0.7)
+            ):
+                return "机位视线被高家具或结构件遮挡"
     return None
 
 
@@ -304,10 +466,11 @@ def _interior_grid_points(
 def _camera_from_override(
     polygon: list[Point2D], override_xy: CameraXY,
     width: int, height: int, eye_height: float, fov_deg: float,
+    obstacles: list[CameraObstacle] | None = None,
 ) -> Camera | None:
     """用户机位合法(eye/target 均在房内且间距足够)→ Camera;否则 None 由调用方回退启发式。"""
     (eye_x, eye_y), (target_x, target_y) = override_xy
-    if validate_user_camera_xy(override_xy, polygon) is not None:
+    if validate_user_camera_xy(override_xy, polygon, obstacles) is not None:
         return None
     d = math.dist((eye_x, eye_y), (target_x, target_y))
     return Camera(
@@ -323,6 +486,7 @@ def camera_for_room(
     room: RoomGeometry, width: int, height: int,
     eye_height: float = 1.5, fov_deg: float = 60.0,
     override_xy: CameraXY | None = None,
+    obstacles: list[CameraObstacle] | None = None,
 ) -> Camera:
     """Place an eye-level camera at an interior point aimed at the room's deepest
     interior point.
@@ -334,12 +498,21 @@ def camera_for_room(
     from target, so the view still runs corner→centre with the room centred. A
     single view still only shows ~2-3 walls — openings on other walls won't appear.
 
-    override_xy(用户在小程序 3D 预览选定的机位)合法时直接采用,只覆盖平面坐标;
-    非法(结构变更后陈旧/出界/重合)警告一行并回退启发式——机位永不使渲染失败。
+    override_xy(用户在小程序预览选定的机位)合法时直接采用,只覆盖平面坐标。
+    传入 obstacles 时，默认机位与覆盖机位都必须避开家具/结构；无安全组合则抛出
+    CameraPlacementError，由冻结链稳定拒绝建单。
     """
     polygon = room.polygon
     if override_xy is not None:
-        camera = _camera_from_override(polygon, override_xy, width, height, eye_height, fov_deg)
+        camera = _camera_from_override(
+            polygon,
+            override_xy,
+            width,
+            height,
+            eye_height,
+            fov_deg,
+            obstacles,
+        )
         if camera is not None:
             return camera
         logger.warning("render.camera_override.invalid room=%s 回退启发式机位", room.id)
@@ -350,10 +523,56 @@ def camera_for_room(
         # 大房间保证 30cm 离墙;小房间 clearance 按最深深度降档,不至候选空集
         clearance = min(_MIN_WALL_CLEARANCE_MM, deepest * 0.8)
         candidates = [pt for pt, dist in interior if dist >= clearance]
-        eye_pt = max(
-            candidates,
-            key=lambda pt: math.dist((pt.x, pt.y), (target_pt.x, target_pt.y)),
-        )
+        if obstacles:
+            eye_candidates = sorted(
+                candidates,
+                key=lambda point: math.dist(
+                    (point.x, point.y),
+                    (target_pt.x, target_pt.y),
+                ),
+                reverse=True,
+            )[:32]
+            target_candidates = [
+                point
+                for point, _ in sorted(
+                    interior,
+                    key=lambda item: item[1],
+                    reverse=True,
+                )[:12]
+            ]
+            safe_pairs = [
+                (eye_candidate, target_candidate)
+                for target_candidate in target_candidates
+                for eye_candidate in eye_candidates
+                if validate_user_camera_xy(
+                    (
+                        (eye_candidate.x, eye_candidate.y),
+                        (target_candidate.x, target_candidate.y),
+                    ),
+                    polygon,
+                    obstacles,
+                )
+                is None
+            ]
+            if not safe_pairs:
+                raise CameraPlacementError(
+                    f"room {room.id} 没有避开家具和结构件的安全机位"
+                )
+            eye_pt, target_pt = max(
+                safe_pairs,
+                key=lambda pair: (
+                    math.dist(
+                        (pair[0].x, pair[0].y),
+                        (pair[1].x, pair[1].y),
+                    ),
+                    distance_to_boundary(pair[1], polygon),
+                ),
+            )
+        else:
+            eye_pt = max(
+                candidates,
+                key=lambda pt: math.dist((pt.x, pt.y), (target_pt.x, target_pt.y)),
+            )
         if math.dist((eye_pt.x, eye_pt.y), (target_pt.x, target_pt.y)) < step:
             # 仅一个达标内点(极小房间):偏移半格,使 eye≠target、forward 有定义
             eye_pt = Point2D(target_pt.x + step, target_pt.y + step)

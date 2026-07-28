@@ -26,7 +26,7 @@ describe("describeCameraPreset", () => {
       furniture: [SOFA, COFFEE, TV],
       roomPolygon: LIVING,
     });
-    expect(result.title).toBe("机位 1 · 主要朝向沙发区");
+    expect(result.title).toBe("最佳视角 · 主要朝向沙发区");
     expect(result.desc).toContain("预计包含");
     expect(result.desc).toContain("沙发");
   });
@@ -34,12 +34,12 @@ describe("describeCameraPreset", () => {
   it("uses 入户侧 prefix when the eye is near the room door", () => {
     const result = describeCameraPreset({
       camera: { eyeXMm: 3400, eyeYMm: 300, targetXMm: 1400, targetYMm: 2400 },
-      presetIndex: 1,
+      presetIndex: 0,
       furniture: [SOFA, COFFEE, TV],
       roomPolygon: LIVING,
       doorMidpoints: [{ x: 3300, y: 0 }], // 入户门中点贴底边,距 eye 约 400mm
     });
-    expect(result.title).toBe("机位 2 · 从入户侧看向沙发区");
+    expect(result.title).toBe("最佳视角 · 从入户侧看向沙发区");
   });
 
   it("omits 入户侧 when the door is far from the eye", () => {
@@ -50,7 +50,7 @@ describe("describeCameraPreset", () => {
       roomPolygon: LIVING,
       doorMidpoints: [{ x: 200, y: 3000 }], // 门在对角,距 eye 约 4400mm > 对角线 1/4
     });
-    expect(result.title).toBe("机位 1 · 主要朝向沙发区");
+    expect(result.title).toBe("最佳视角 · 主要朝向沙发区");
   });
 
   it("labels custom (fine-tuned) cameras as 自定义视角", () => {
@@ -66,11 +66,11 @@ describe("describeCameraPreset", () => {
   it("falls back when the room has no named furniture", () => {
     const result = describeCameraPreset({
       camera: { eyeXMm: 3400, eyeYMm: 600, targetXMm: 1400, targetYMm: 2400 },
-      presetIndex: 2,
+      presetIndex: 0,
       furniture: [],
       roomPolygon: LIVING,
     });
-    expect(result.title).toBe("机位 3 · 推荐视角");
+    expect(result.title).toBe("最佳视角");
     expect(result.desc).toBe("预计呈现该空间整体布局");
   });
 

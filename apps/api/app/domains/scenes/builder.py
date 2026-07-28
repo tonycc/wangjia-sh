@@ -18,7 +18,15 @@ from app.domains.rendering.control_maps import (
     select_target_room,
 )
 from app.domains.rendering.furniture_layout import FurnitureLayout
-from app.domains.rendering.perspective import CameraXY, camera_for_room, validate_user_camera_xy
+from app.domains.rendering.perspective import (
+    CameraObstacle,
+    CameraPlacementError,
+    CameraXY,
+    camera_for_room,
+    camera_obstacles_for_layout,
+    structural_camera_obstacles,
+    validate_user_camera_xy,
+)
 from app.domains.scenes.canonical import CanonicalError, with_content_hash
 from app.domains.scenes.schemas import (
     BUILDER_RULE_VERSION,
@@ -276,8 +284,12 @@ def _build_design(
 # 用户机位合法性统一走 perspective.validate_user_camera_xy(有限+房间内+最小间距),
 # 与建单冻结闸(scenes/freezing)、preflight.check_camera、camera_for_room 同一
 # 事实源——本模块不再自备判定,避免多套阈值漂移。
-def _camera_override_valid(room_polygon: list[Point2D], camera_xy: CameraXY) -> bool:
-    return validate_user_camera_xy(camera_xy, room_polygon) is None
+def _camera_override_valid(
+    room_polygon: list[Point2D],
+    camera_xy: CameraXY,
+    obstacles: list[CameraObstacle],
+) -> bool:
+    return validate_user_camera_xy(camera_xy, room_polygon, obstacles) is None
 
 
 def _build_presentation(
@@ -285,6 +297,7 @@ def _build_presentation(
     room,
     *,
     camera_xy: CameraXY | None,
+    camera_obstacles: list[CameraObstacle],
     output_width: int,
     output_height: int,
     eye_height: AssumedValue,
@@ -293,17 +306,29 @@ def _build_presentation(
     near: AssumedValue,
     far: AssumedValue,
 ) -> PresentationLayer:
-    used_override = (
-        camera_xy is not None and _camera_override_valid(room_polygon, camera_xy)
-    )
-    camera = camera_for_room(
-        room,
-        output_width,
-        output_height,
-        eye_height=float(eye_height.value) / 1000.0,
-        fov_deg=float(fov.value),
-        override_xy=camera_xy if used_override else None,
-    )
+    used_override = camera_xy is not None
+    if camera_xy is not None and not _camera_override_valid(
+        room_polygon,
+        camera_xy,
+        camera_obstacles,
+    ):
+        reason = validate_user_camera_xy(camera_xy, room_polygon, camera_obstacles)
+        raise SceneSpecValidationError(
+            "input_camera_invalid",
+            reason or "用户机位未通过家具与结构安全校验",
+        )
+    try:
+        camera = camera_for_room(
+            room,
+            output_width,
+            output_height,
+            eye_height=float(eye_height.value) / 1000.0,
+            fov_deg=float(fov.value),
+            override_xy=camera_xy,
+            obstacles=camera_obstacles,
+        )
+    except CameraPlacementError as exc:
+        raise SceneSpecValidationError("no_safe_camera", str(exc)) from exc
     # perspective Camera 使用米；SceneSpec 统一毫米
     eye_mm = Vec3Mm(x=camera.eye[0] * 1000, y=camera.eye[1] * 1000, z=camera.eye[2] * 1000)
     target_mm = Vec3Mm(
@@ -450,10 +475,15 @@ def build_scene_spec(inp: SceneSpecBuildInput) -> SceneSpecV1:
         style_kit_config=inp.style_kit_config,
         user_override_slot_ids=inp.user_override_slot_ids,
     )
+    camera_obstacles = [
+        *camera_obstacles_for_layout(inp.furniture_layout),
+        *structural_camera_obstacles(inp.spatial_model, room),
+    ]
     presentation = _build_presentation(
         room.polygon,
         room,
         camera_xy=inp.camera_xy,
+        camera_obstacles=camera_obstacles,
         output_width=inp.output_width,
         output_height=inp.output_height,
         eye_height=eye_h,

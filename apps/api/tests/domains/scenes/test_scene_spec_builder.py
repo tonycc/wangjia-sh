@@ -134,12 +134,12 @@ def test_user_camera_override_source(rect_input: SceneSpecBuildInput) -> None:
         spatial_model=rect_input.spatial_model,
         target_room_id=rect_input.target_room_id,
         furniture_layout=rect_input.furniture_layout,
-        camera_xy=((1500.0, 1500.0), (3500.0, 2500.0)),
+        camera_xy=((1000.0, 3000.0), (3500.0, 2500.0)),
     )
     spec = build_scene_spec(inp)
     assert spec.presentation.camera.source == ValueSource.USER_OVERRIDE
-    assert spec.presentation.camera.plan_eye.x == pytest.approx(1500.0)
-    assert spec.presentation.camera.plan_eye.y == pytest.approx(1500.0)
+    assert spec.presentation.camera.plan_eye.x == pytest.approx(1000.0)
+    assert spec.presentation.camera.plan_eye.y == pytest.approx(3000.0)
     assert spec.presentation.camera.eye_mm.y == pytest.approx(DEFAULT_EYE_HEIGHT_MM)
     assert spec.presentation.camera.target_mm.y == pytest.approx(
         DEFAULT_EYE_HEIGHT_MM * 0.8
@@ -149,11 +149,23 @@ def test_user_camera_override_source(rect_input: SceneSpecBuildInput) -> None:
 def test_default_camera_matches_perspective_semantics(
     rect_input: SceneSpecBuildInput,
 ) -> None:
-    from app.domains.rendering.perspective import camera_for_room
+    from app.domains.rendering.perspective import (
+        camera_for_room,
+        camera_obstacles_for_layout,
+        structural_camera_obstacles,
+    )
 
     spec = build_scene_spec(rect_input)
     room = rect_input.spatial_model.rooms[0]
-    cam = camera_for_room(room, 1280, 1280)
+    cam = camera_for_room(
+        room,
+        1280,
+        1280,
+        obstacles=[
+            *camera_obstacles_for_layout(rect_input.furniture_layout),
+            *structural_camera_obstacles(rect_input.spatial_model, room),
+        ],
+    )
     assert spec.presentation.camera.source == ValueSource.SYSTEM_DEFAULT
     assert spec.presentation.camera.eye_mm.x == pytest.approx(cam.eye[0] * 1000, abs=0.5)
     assert spec.presentation.camera.eye_mm.y == pytest.approx(cam.eye[1] * 1000, abs=0.5)
@@ -213,7 +225,7 @@ def test_user_camera_override_does_not_confirm_fov(
         spatial_model=rect_input.spatial_model,
         target_room_id=rect_input.target_room_id,
         furniture_layout=rect_input.furniture_layout,
-        camera_xy=((1500.0, 1500.0), (3500.0, 2500.0)),
+        camera_xy=((1000.0, 3000.0), (3500.0, 2500.0)),
     )
     spec = build_scene_spec(inp)
     assert spec.presentation.camera.source == ValueSource.USER_OVERRIDE
@@ -272,7 +284,7 @@ def test_golden_l_shaped_room() -> None:
         spatial_model=model,
         target_room_id=room.id,
         furniture_layout=layout,
-        camera_xy=((1500.0, 1500.0), (2500.0, 2500.0)),
+        camera_xy=((1000.0, 2500.0), (2500.0, 2500.0)),
     )
     spec = build_scene_spec(inp)
     target = next(r for r in spec.structure.rooms if r.is_target)

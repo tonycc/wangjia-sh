@@ -3,10 +3,12 @@ import math
 from app.domains.rendering.control_maps import OpeningGeometry, Point2D, RoomGeometry, SpatialModel
 from app.domains.rendering.perspective import (
     Camera,
+    CameraObstacle,
     build_room_edges,
     camera_for_room,
     project_point,
     render_room_wireframe,
+    validate_user_camera_xy,
 )
 from app.domains.rendering.room_openings import distance_to_boundary, point_in_polygon
 
@@ -208,6 +210,98 @@ def test_camera_override_degenerate_separation_falls_back() -> None:
         override_xy=((2000.0, 1500.0), (2100.0, 1500.0)),  # 间距 100mm < 300mm
     )
     assert cam == fallback
+
+
+def test_camera_override_rejects_sightline_crossing_concave_notch() -> None:
+    room = RoomGeometry(
+        id="notch",
+        name="次卧",
+        room_type="bedroom",
+        area=9.0,
+        polygon=[
+            Point2D(0, 0),
+            Point2D(2380, 0),
+            Point2D(2380, 1100),
+            Point2D(2460, 1100),
+            Point2D(2460, 0),
+            Point2D(5000, 0),
+            Point2D(5000, 2000),
+            Point2D(0, 2000),
+        ],
+    )
+
+    reason = validate_user_camera_xy(
+        ((500.0, 1000.0), (4500.0, 1000.0)),
+        room.polygon,
+    )
+
+    assert reason == "机位视线穿过目标房间边界"
+
+
+def test_camera_for_room_avoids_high_furniture_obstacle() -> None:
+    room = RoomGeometry(
+        id="bedroom",
+        name="次卧",
+        room_type="bedroom",
+        area=24.0,
+        polygon=[
+            Point2D(0, 0),
+            Point2D(6000, 0),
+            Point2D(6000, 4000),
+            Point2D(0, 4000),
+        ],
+    )
+    wardrobe = CameraObstacle(
+        polygon=[
+            Point2D(3200, 800),
+            Point2D(3800, 800),
+            Point2D(3800, 3200),
+            Point2D(3200, 3200),
+        ],
+        bottom_mm=0,
+        top_mm=2200,
+    )
+
+    cam = camera_for_room(room, 1280, 1280, obstacles=[wardrobe])
+    camera_xy = (
+        (_eye_mm(cam).x, _eye_mm(cam).y),
+        (_target_mm(cam).x, _target_mm(cam).y),
+    )
+
+    assert validate_user_camera_xy(camera_xy, room.polygon, [wardrobe]) is None
+
+
+def test_camera_override_rejects_high_furniture_in_sightline() -> None:
+    room = RoomGeometry(
+        id="bedroom",
+        name="次卧",
+        room_type="bedroom",
+        area=24.0,
+        polygon=[
+            Point2D(0, 0),
+            Point2D(6000, 0),
+            Point2D(6000, 4000),
+            Point2D(0, 4000),
+        ],
+    )
+    wardrobe = CameraObstacle(
+        polygon=[
+            Point2D(3200, 800),
+            Point2D(3800, 800),
+            Point2D(3800, 3200),
+            Point2D(3200, 3200),
+        ],
+        bottom_mm=0,
+        top_mm=2200,
+    )
+
+    reason = validate_user_camera_xy(
+        ((1000.0, 2000.0), (5000.0, 2000.0)),
+        room.polygon,
+        [wardrobe],
+    )
+
+    assert reason == "机位视线被高家具或结构件遮挡"
 
 
 def test_render_wireframe_l_shaped_room_has_black_lines() -> None:

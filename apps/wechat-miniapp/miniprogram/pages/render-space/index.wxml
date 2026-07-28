@@ -37,7 +37,7 @@
         binderror="handleStageImageError"
       ></image>
       <view wx:if="{{active && active.state === 'failed'}}" class="stage-fail-band">
-        「{{active.label}}」渲染失败,可换机位重试
+        「{{active.label}}」渲染失败,可重试当前最佳视角
       </view>
     </view>
 
@@ -65,7 +65,7 @@
       <view wx:if="{{presetViews.length > 0}}" class="preset-section">
         <view class="preset-heading">
           <view class="preset-title">效果图视角</view>
-          <view class="preset-count">推荐 {{presetViews.length}} 个机位</view>
+          <view class="preset-count">系统最佳视角</view>
         </view>
         <scroll-view class="preset-row" scroll-x enhanced show-scrollbar="{{false}}">
           <view
@@ -81,23 +81,23 @@
               src="{{item.thumb}}"
               mode="aspectFill"
             ></image>
-            <view wx:else class="thumb-holder">机位 {{index + 1}}</view>
+            <view wx:else class="thumb-holder">最佳视角</view>
             <view wx:if="{{viewMode === 'interior' && active.presetIndex === index}}" class="thumb-check">✓</view>
           </view>
         </scroll-view>
       </view>
 
-      <!-- 无机位预设(凹形/极小空间):显式告知将用后端默认机位,预览仅供参考 -->
+      <!-- 无安全机位时不发起付费渲染，先回布局页调整家具或结构。 -->
       <view
         wx:if="{{active && active.presets.length === 0 && active.state === 'idle'}}"
         class="preset-empty"
-      >该空间暂无机位预设,将以默认机位出图(预览仅供参考)</view>
+      >墙体、柱体或高家具遮挡了可用视角，请先调整空间布局</view>
 
       <!-- 渲染按钮 -->
       <view class="render-bar">
         <view class="quota-summary" wx:if="{{quota}}">
           <text>今日剩余空间渲染 {{quota.remaining}}/{{quota.daily_limit}} 次</text>
-          <text class="quota-rule">每个新空间或新视角扣 1 次；同任务失败重试不扣</text>
+          <text class="quota-rule">每个空间每次渲染扣 1 次；同任务失败重试不扣</text>
         </view>
         <view
           class="render-button {{renderDisabled ? 'render-button-disabled' : ''}}"

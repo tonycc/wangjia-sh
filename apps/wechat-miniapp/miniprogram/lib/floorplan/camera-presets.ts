@@ -1,6 +1,6 @@
-// 出图机位(平视效果图):注视点=按房间类型语义选「主角」(卧室→床/客厅→沙发/书房→书桌…,
-// 无匹配退「占地最大那件」),相机站位按评分选取——朝向对齐(站主角正面半球,不拍背板)
-// + 距离带(理想 3m 中景,不远不贴脸);备选优先主角侧前方,并保证与主视角有足够区分。
+// 出图机位(平视效果图):每个空间只保留一个最高分视角。注视点按房间类型语义选「主角」
+// (卧室→床/客厅→沙发/书房→书桌…,无匹配退「占地最大那件」),相机站位按评分选取——
+// 朝向对齐(站主角正面半球,不拍背板)+ 距离带(理想 3m 中景,不远不贴脸)。
 // 所有机位都要求视线线段完整留在房间内、眼位避开家具占地,避免凹形房间穿墙和镜头钻进家具。
 // 眼高在小程序与后端(camera_for_room)都冻结 1.5m。
 // 注:浏览用的"俯视全景"是另一套相机(structure-viewer-3d roomOverview),不受此约束。
@@ -22,11 +22,18 @@ export type CameraPreset = {
 export type FurniturePoint = {
   areaMm2: number;
   depthMm?: number;
+  heightMm?: number;
   xMm: number;
   yMm: number;
   frontDeg?: number;
   name?: string;
   widthMm?: number;
+};
+
+export type CameraObstacle = {
+  bottomMm: number;
+  points: Point2D[];
+  topMm: number;
 };
 
 // 俯视全景机位(浏览用,非出图):平面站位在墙角、抬高俯瞰,含注视点高度与水平 FOV。
@@ -42,12 +49,15 @@ export type OverviewCamera = {
 };
 
 const INTERIOR_GRID = 16; // 手机端够密(后端 32);预设只需构图近似
-const MIN_WALL_CLEARANCE_MM = 300; // 相机离墙余量,避免贴墙/怼家具
+const PREFERRED_WALL_CLEARANCE_MM = 600; // 优先保证广角镜头两侧不贴墙
+const RELAXED_WALL_CLEARANCE_MM = 300; // 极小空间无严格候选时的保底余量
 const MIN_EYE_TARGET_SEPARATION_MM = 1200; // eye 到注视点最小间距,保证纵深、不贴脸
-const MIN_PRESET_SEPARATION_MM = 1200; // 两机位 eye 去重(太近视为同一视角)
-const MIN_PRESET_ANGLE_DEG = 42; // 两推荐视角至少错开约 45°,但不强迫拍主角背面
-const FURNITURE_CAMERA_CLEARANCE_MM = 180; // 眼位与家具占地额外安全边界
-const SIGHTLINE_SAMPLE_COUNT = 24; // 凹形房间视线采样,避免 eye/target 都合法但中间穿墙
+const PREFERRED_FURNITURE_CLEARANCE_MM = 500; // 避免衣柜等高大家具贴住镜头
+const RELAXED_FURNITURE_CLEARANCE_MM = 180; // 严格净空无解时仍不进入家具占地
+const SIGHTLINE_SAMPLE_STEP_MM = 50; // 按实际长度采样,避免长视线跨过窄凹口/柱体
+const CAMERA_TARGET_HEIGHT_MM = 1200;
+const CAMERA_EYE_HEIGHT_MM = 1500;
+const SIGHTLINE_OBSTACLE_CLEARANCE_MM = 120;
 
 // 站位评分(取代单纯"离主角最远"):朝向对齐 + 距离带。
 // 朝向:站主角正面半球(±90°)避免拍床背/沙发背;正背向相差 3000mm 评分当量。
@@ -55,6 +65,8 @@ const SIGHTLINE_SAMPLE_COUNT = 24; // 凹形房间视线采样,避免 eye/target
 const EYE_DIST_IDEAL_MM = 3000;
 const EYE_DIST_WEIGHT = 0.5;
 const EYE_FRONT_WEIGHT = 1500;
+const EYE_OPENNESS_WEIGHT = 0.4;
+const EYE_OPENNESS_CAP_MM = 1500;
 
 // 主角语义表:按房间类型选视觉主体(关键词按序优先,类内取占地最大),无匹配退最大件
 const HERO_KEYWORDS_BY_ROOM: [RegExp, string[]][] = [
@@ -124,8 +136,10 @@ export function sightlineStaysInsidePolygon(
   target: Point2D,
   polygon: Point2D[],
 ): boolean {
-  for (let index = 0; index <= SIGHTLINE_SAMPLE_COUNT; index += 1) {
-    const ratio = index / SIGHTLINE_SAMPLE_COUNT;
+  const distance = Math.hypot(target.x - eye.x, target.y - eye.y);
+  const sampleCount = Math.max(1, Math.ceil(distance / SIGHTLINE_SAMPLE_STEP_MM));
+  for (let index = 0; index <= sampleCount; index += 1) {
+    const ratio = index / sampleCount;
     const point = {
       x: eye.x + (target.x - eye.x) * ratio,
       y: eye.y + (target.y - eye.y) * ratio,
@@ -137,20 +151,146 @@ export function sightlineStaysInsidePolygon(
   return true;
 }
 
-function eyeClearsFurniture(point: Point2D, furniture: FurniturePoint[]): boolean {
-  return furniture.every((item) => {
-    const width = item.widthMm ?? Math.sqrt(Math.max(item.areaMm2, 0));
-    const depth = item.depthMm ?? Math.sqrt(Math.max(item.areaMm2, 0));
-    const rotation = -((item.frontDeg ?? 0) * Math.PI) / 180;
-    const deltaX = point.x - item.xMm;
-    const deltaY = point.y - item.yMm;
-    const localX = deltaX * Math.cos(rotation) - deltaY * Math.sin(rotation);
-    const localY = deltaX * Math.sin(rotation) + deltaY * Math.cos(rotation);
-    return (
-      Math.abs(localX) > width / 2 + FURNITURE_CAMERA_CLEARANCE_MM
-      || Math.abs(localY) > depth / 2 + FURNITURE_CAMERA_CLEARANCE_MM
+function furnitureFootprint(item: FurniturePoint): Point2D[] {
+  const width = item.widthMm ?? Math.sqrt(Math.max(item.areaMm2, 0));
+  const depth = item.depthMm ?? Math.sqrt(Math.max(item.areaMm2, 0));
+  const theta = ((item.frontDeg ?? 0) * Math.PI) / 180;
+  const normal = { x: Math.cos(theta), y: Math.sin(theta) };
+  const tangent = { x: -normal.y, y: normal.x };
+  const halfDepth = depth / 2;
+  const halfWidth = width / 2;
+  return [
+    {
+      x: item.xMm - normal.x * halfDepth - tangent.x * halfWidth,
+      y: item.yMm - normal.y * halfDepth - tangent.y * halfWidth,
+    },
+    {
+      x: item.xMm + normal.x * halfDepth - tangent.x * halfWidth,
+      y: item.yMm + normal.y * halfDepth - tangent.y * halfWidth,
+    },
+    {
+      x: item.xMm + normal.x * halfDepth + tangent.x * halfWidth,
+      y: item.yMm + normal.y * halfDepth + tangent.y * halfWidth,
+    },
+    {
+      x: item.xMm - normal.x * halfDepth + tangent.x * halfWidth,
+      y: item.yMm - normal.y * halfDepth + tangent.y * halfWidth,
+    },
+  ];
+}
+
+function pointPolygonClearance(point: Point2D, polygon: Point2D[]): number {
+  if (pointInPolygon(point, polygon)) {
+    return 0;
+  }
+  let best = Infinity;
+  for (let index = 0; index < polygon.length; index += 1) {
+    best = Math.min(
+      best,
+      pointSegmentDistance(point, polygon[index], polygon[(index + 1) % polygon.length]),
     );
-  });
+  }
+  return best;
+}
+
+function pointFurnitureClearance(point: Point2D, item: FurniturePoint): number {
+  return pointPolygonClearance(point, furnitureFootprint(item));
+}
+
+function eyeFurnitureClearance(point: Point2D, furniture: FurniturePoint[]): number {
+  if (furniture.length === 0) {
+    return EYE_OPENNESS_CAP_MM;
+  }
+  return Math.min(...furniture.map((item) => pointFurnitureClearance(point, item)));
+}
+
+function pointAtRatio(eye: Point2D, target: Point2D, ratio: number): Point2D {
+  return {
+    x: eye.x + (target.x - eye.x) * ratio,
+    y: eye.y + (target.y - eye.y) * ratio,
+  };
+}
+
+function sightlineAvoidsPolygon(
+  eye: Point2D,
+  target: Point2D,
+  polygon: Point2D[],
+  allowTargetInside: boolean,
+): boolean {
+  const targetInside = allowTargetInside && pointPolygonClearance(target, polygon) <= 1;
+  const distance = Math.hypot(target.x - eye.x, target.y - eye.y);
+  const sampleCount = Math.max(1, Math.ceil(distance / SIGHTLINE_SAMPLE_STEP_MM));
+  // 末端 5% 是注视对象表面；非目标障碍仍会在此前被检出。
+  const lastSample = Math.max(0, Math.floor(sampleCount * 0.95));
+  for (let index = 1; index <= lastSample; index += 1) {
+    const ratio = index / sampleCount;
+    if (
+      pointPolygonClearance(pointAtRatio(eye, target, ratio), polygon)
+        < SIGHTLINE_OBSTACLE_CLEARANCE_MM
+      && !(targetInside && ratio >= 0.7)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function isCameraPresetSafe(
+  camera: CameraPreset,
+  roomPolygon: Point2D[],
+  furniture: FurniturePoint[] = [],
+  obstacles: CameraObstacle[] = [],
+  minSeparationMm = 300,
+): boolean {
+  const coordinates = [
+    camera.eyeXMm,
+    camera.eyeYMm,
+    camera.targetXMm,
+    camera.targetYMm,
+  ];
+  if (!coordinates.every(Number.isFinite) || roomPolygon.length < 3) {
+    return false;
+  }
+  const eye = { x: camera.eyeXMm, y: camera.eyeYMm };
+  const target = { x: camera.targetXMm, y: camera.targetYMm };
+  if (
+    !pointInPolygon(eye, roomPolygon)
+    || !pointInPolygon(target, roomPolygon)
+    || Math.hypot(eye.x - target.x, eye.y - target.y) < minSeparationMm
+    || !sightlineStaysInsidePolygon(eye, target, roomPolygon)
+    || eyeFurnitureClearance(eye, furniture) < RELAXED_FURNITURE_CLEARANCE_MM
+  ) {
+    return false;
+  }
+  for (const obstacle of obstacles) {
+    if (
+      obstacle.points.length >= 3
+      && obstacle.bottomMm < CAMERA_EYE_HEIGHT_MM
+      && obstacle.topMm > 0
+      && pointPolygonClearance(eye, obstacle.points) < RELAXED_FURNITURE_CLEARANCE_MM
+    ) {
+      return false;
+    }
+  }
+  for (const item of furniture) {
+    if (
+      (item.heightMm ?? 0) >= CAMERA_TARGET_HEIGHT_MM
+      && !sightlineAvoidsPolygon(eye, target, furnitureFootprint(item), true)
+    ) {
+      return false;
+    }
+  }
+  for (const obstacle of obstacles) {
+    if (
+      obstacle.points.length >= 3
+      && obstacle.bottomMm < CAMERA_EYE_HEIGHT_MM
+      && obstacle.topMm > CAMERA_TARGET_HEIGHT_MM
+      && !sightlineAvoidsPolygon(eye, target, obstacle.points, false)
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function toPreset(eye: Point2D, target: Point2D): CameraPreset {
@@ -185,7 +325,7 @@ export function roomCameraPresets(
   polygon: Point2D[],
   furniture: FurniturePoint[] = [],
   roomLabel?: string,
-  maxCount = 2,
+  obstacles: CameraObstacle[] = [],
 ): CameraPreset[] {
   if (polygon.length < 3) {
     return [];
@@ -217,62 +357,69 @@ export function roomCameraPresets(
           y: Math.sin((hero.frontDeg * Math.PI) / 180),
         }
       : null;
-  const clearance = Math.min(MIN_WALL_CLEARANCE_MM, deepest.depth * 0.8);
-  const candidates = interior
-    .filter((entry) => entry.depth >= clearance)
-    .map((entry) => entry.point)
-    .filter(
-      (point) =>
-        Math.hypot(point.x - target.x, point.y - target.y) >= MIN_EYE_TARGET_SEPARATION_MM
-        && eyeClearsFurniture(point, furniture)
-        && sightlineStaysInsidePolygon(point, target, polygon),
+  const candidateEntries = (
+    wallClearance: number,
+    furnitureClearance: number,
+  ): { depth: number; furnitureClearance: number; point: Point2D }[] =>
+    interior
+      .filter((entry) => entry.depth >= wallClearance)
+      .map((entry) => ({
+        ...entry,
+        furnitureClearance: eyeFurnitureClearance(entry.point, furniture),
+      }))
+      .filter(
+        (entry) =>
+          entry.furnitureClearance >= furnitureClearance
+          && Math.hypot(entry.point.x - target.x, entry.point.y - target.y)
+            >= MIN_EYE_TARGET_SEPARATION_MM
+          && isCameraPresetSafe(
+            toPreset(entry.point, target),
+            polygon,
+            furniture,
+            obstacles,
+            MIN_EYE_TARGET_SEPARATION_MM,
+          ),
+      );
+
+  const preferredWallClearance = Math.min(
+    PREFERRED_WALL_CLEARANCE_MM,
+    deepest.depth * 0.8,
+  );
+  let candidates = candidateEntries(
+    preferredWallClearance,
+    PREFERRED_FURNITURE_CLEARANCE_MM,
+  );
+  if (candidates.length === 0) {
+    const relaxedWallClearance = Math.min(
+      RELAXED_WALL_CLEARANCE_MM,
+      deepest.depth * 0.8,
     );
+    candidates = candidateEntries(
+      relaxedWallClearance,
+      RELAXED_FURNITURE_CLEARANCE_MM,
+    );
+  }
   if (candidates.length === 0) {
     return [];
   }
 
-  // 主视角 = 评分最高(朝向对齐 + 距离带),取代单纯"离主角最远"——杜绝拍家具背板、过远小景
-  let primary = candidates[0];
+  // 主视角 = 朝向 + 距离 + 镜头净空综合最高，避免评分相同落到网格边缘。
+  let primary = candidates[0].point;
   let primaryScore = -Infinity;
-  for (const point of candidates) {
-    const score = scoreEyePoint(point, target, heroPos, heroFront);
+  for (const entry of candidates) {
+    const openness =
+      Math.min(entry.depth, EYE_OPENNESS_CAP_MM)
+      + Math.min(entry.furnitureClearance, EYE_OPENNESS_CAP_MM);
+    const score =
+      scoreEyePoint(entry.point, target, heroPos, heroFront)
+      + openness * EYE_OPENNESS_WEIGHT;
     if (score > primaryScore) {
       primaryScore = score;
-      primary = point;
+      primary = entry.point;
     }
   }
 
-  // 备选 = 与主视角至少错开约 45°的高分侧前方视角。
-  // 不再强制 ≥90°/对望,避免为了差异度转到床、沙发等主角背面。
-  const vPrimary = unitFrom(target, primary);
-  let secondary: Point2D | null = null;
-  let secondaryScore = -Infinity;
-  let relaxed: Point2D | null = null;
-  let relaxedScore = -Infinity;
-  for (const point of candidates) {
-    if (Math.hypot(point.x - primary.x, point.y - primary.y) < MIN_PRESET_SEPARATION_MM) {
-      continue;
-    }
-    const score = scoreEyePoint(point, target, heroPos, heroFront);
-    if (score > relaxedScore) {
-      relaxedScore = score;
-      relaxed = point;
-    }
-    const v = unitFrom(target, point);
-    const dot = Math.max(-1, Math.min(1, vPrimary.x * v.x + vPrimary.y * v.y));
-    const angleDeg = (Math.acos(dot) * 180) / Math.PI;
-    if (angleDeg >= MIN_PRESET_ANGLE_DEG && score > secondaryScore) {
-      secondaryScore = score;
-      secondary = point;
-    }
-  }
-
-  const presets = [toPreset(primary, target)];
-  const second = secondary ?? relaxed;
-  if (second && maxCount > 1) {
-    presets.push(toPreset(second, target));
-  }
-  return presets;
+  return [toPreset(primary, target)];
 }
 
 // 浏览用「俯视全景」机位:站在离主角最远的墙角、抬到 2.4m 俯瞰房心,近墙落镜头背后不挡视线,
@@ -414,7 +561,7 @@ function nearestInteriorPoint(target: Point2D, interior: { point: Point2D }[]): 
 
 // ── 机位语义文案(render-space-plan 视角信息卡) ────────────────────────────
 // 倾向性描述而非确定性承诺("主要朝向/预计包含");纯前端确定性规则,失败回退
-// "机位 N · 推荐视角"。微调后的相机由页面以 presetIndex=-1 临时生成,不缓存
+// "最佳视角"。微调后的相机由页面以 presetIndex=-1 临时生成,不缓存
 
 export interface CameraDescriptionInput {
   camera: CameraPreset;
@@ -530,11 +677,11 @@ function coveredFurnitureNames(input: CameraDescriptionInput): string[] {
 export function describeCameraPreset(input: CameraDescriptionInput): CameraDescription {
   const hero = heroFurnitureName(input);
   const covered = coveredFurnitureNames(input);
-  const label = input.presetIndex >= 0 ? `机位 ${input.presetIndex + 1}` : "自定义视角";
+  const label = input.presetIndex >= 0 ? "最佳视角" : "自定义视角";
 
   if (!hero) {
     return {
-      title: input.presetIndex >= 0 ? `${label} · 推荐视角` : `${label} · 当前构图`,
+      title: input.presetIndex >= 0 ? label : `${label} · 当前构图`,
       desc: "预计呈现该空间整体布局",
     };
   }
