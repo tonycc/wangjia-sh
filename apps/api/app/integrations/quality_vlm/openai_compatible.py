@@ -21,6 +21,7 @@ from app.domains.rendering.semantic_quality import (
 )
 from app.integrations.ai_render.safe_http import MAX_PROVIDER_JSON_BYTES, read_limited_response
 from app.integrations.quality_vlm.base import (
+    Q3_PROMPT_TEMPLATE_V2,
     QualityVlmAdapter,
     QualityVlmError,
     QualityVlmRequest,
@@ -147,6 +148,17 @@ class OpenAICompatibleQualityVlmAdapter(QualityVlmAdapter):
 
     def _summary_text(self, request: QualityVlmRequest) -> str:
         expectation = canonical_semantic_expectation_document(request.expectation)
+        furniture_direction_instruction = ""
+        if request.prompt_template_version == Q3_PROMPT_TEMPLATE_V2:
+            furniture_direction_instruction = (
+                "Treat furniture orientation and wall attachment as part of "
+                "furniture_position_match. In filled_v3 controls, a bed's tall thin panel marks "
+                "the headboard side and a sofa's tall rear panel marks the backrest side. If the "
+                "effect reverses that direction, attaches the headboard/backrest to another wall, "
+                "or changes the expected furniture-to-wall relationship, set "
+                "furniture_position_match=false and add "
+                "quality_structure_furniture_position_drift. "
+            )
         return (
             "Evaluate the rendered room against the four images in this exact order: "
             "effect, whitebox, semantic, instance. Return only one JSON object, with no "
@@ -168,7 +180,8 @@ class OpenAICompatibleQualityVlmAdapter(QualityVlmAdapter):
             "quality_structure_camera_composition_drift, "
             "quality_structure_wireframe_or_placeholder, "
             "quality_structure_severe_drift. decision must be PASS, FAIL, or UNKNOWN. "
-            "unknown_reason must be null for PASS/FAIL; for UNKNOWN it must be one of "
+            + furniture_direction_instruction
+            + "unknown_reason must be null for PASS/FAIL; for UNKNOWN it must be one of "
             "insufficient_evidence, low_confidence, provider_unavailable, response_invalid. "
             "Frozen expectation summary: "
             + json.dumps(expectation, ensure_ascii=False, sort_keys=True, separators=(",", ":"))

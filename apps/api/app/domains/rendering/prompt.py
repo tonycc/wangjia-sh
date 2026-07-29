@@ -48,6 +48,22 @@ def _no_window_sentence(openings: list[VisibleOpening] | None) -> str | None:
     )
 
 
+def _no_door_sentence(openings: list[VisibleOpening] | None) -> str | None:
+    """当前机位没有可见门时钉死连续墙面，抑制卧室模板凭空补门。
+
+    与 ``_no_window_sentence`` 同样只在可见开口集合已计算时启用；未知开口信息
+    不做否定，避免误删真实门洞。
+    """
+    if openings is None:
+        return None
+    if any(vo.kind == "door" for vo in openings):
+        return None
+    return (
+        "当前视角范围内没有可见门、门框或门洞：画面中的墙面必须保持连续完整，"
+        "不得凭空增加通往其他空间的门或墙面开口。"
+    )
+
+
 def _window_anchor_sentence(openings: list[VisibleOpening]) -> str | None:
     """同时锚定窗的画面位置和实际墙面，防止侧墙窗被模型摊平到正面墙。"""
     windows = [opening for opening in openings if opening.kind == "window"]
@@ -140,7 +156,50 @@ class RenderPrompt:
     negative_prompt: str
 
 
-_BASE_NEGATIVES = ["文字", "水印", "人物", "变形", "低质量", "畸变透视"]
+_BASE_NEGATIVES = [
+    "文字",
+    "水印",
+    "人物",
+    "变形",
+    "低质量",
+    "畸变透视",
+    "家具比例过大",
+    "家具近景特写",
+    "家具占满画面",
+    "前景家具遮挡空间",
+    "主要家具被裁切",
+]
+
+_OVERVIEW_COMPOSITION = (
+    "构图：以展示空间整体为主，采用自然广角的全景视角，"
+    "清楚呈现主要墙面、地面和天花边界，保留空间纵深与通行动线；"
+    "家具不得被放大，应保持控制图中的真实尺度，不得占据画面主体或形成近景遮挡，"
+    "主要家具应完整入镜。"
+)
+
+
+def _bedroom_atmosphere_sentence(
+    room_type: str,
+    visible_openings: list[VisibleOpening] | None,
+) -> str | None:
+    if not any(keyword in room_type for keyword in ("卧室", "主卧", "次卧")):
+        return None
+    window_treatment = ""
+    if visible_openings and any(item.kind == "window" for item in visible_openings):
+        window_treatment = (
+            "真实窗采用通高纱帘与简洁侧帘，引入柔和自然光，但不得改变窗的位置和尺寸。"
+        )
+    return (
+        "卧室整体气质参考高品质现代样板间：以暖灰、浅米色和低饱和木色为主，"
+        "使用有质感的软包床、分层床品、床边地毯、简洁床头柜和暖光床头灯，"
+        "墙面采用克制的护墙板或木饰面层次，避免毛坯感和整屋单一灰白材质。"
+        + window_treatment
+        + "构图上床是主体之一而不是画面全部：床应完整入镜，约占画面宽度45%至55%，"
+        "衣柜退居侧面或背景，不得贴近镜头形成高大屏障；"
+        "家具合计不得封满画面，至少保留约三分之一画面展示连续墙面、地面、顶面和空间纵深。"
+    )
+
+
 class RenderPromptBuilder:
     def build(
         self,
@@ -156,6 +215,7 @@ class RenderPromptBuilder:
         control_map_style: str = "lineart",
         furniture_wireframe: bool = False,
         furniture_filled: bool = False,
+        furniture_directional: bool = False,
         furniture_spots: list[FurnitureSpot] | None = None,
         furniture_names: list[str] | None = None,
     ) -> RenderPrompt:
@@ -177,6 +237,12 @@ class RenderPromptBuilder:
         lighting = config.get("lighting")
         if isinstance(lighting, str) and lighting:
             sentences.append(f"灯光：{lighting}。")
+        bedroom_atmosphere = _bedroom_atmosphere_sentence(
+            room_type,
+            visible_openings,
+        )
+        if bedroom_atmosphere:
+            sentences.append(bedroom_atmosphere)
 
         geometry = self._geometry_sentence(model, room_type, room_id, visible_opening_ids)
         if geometry:
@@ -227,6 +293,9 @@ class RenderPromptBuilder:
                         "参考图中的黑色实心矩形是门洞（不是窗户、画框或黑色家具），"
                         "请在对应位置绘制门，不得画成窗。"
                     )
+            no_door = _no_door_sentence(visible_openings)
+            if no_door:
+                sentences.append(no_door)
             no_window = _no_window_sentence(visible_openings)
             if no_window:
                 sentences.append(no_window)
@@ -250,6 +319,12 @@ class RenderPromptBuilder:
                     "请在对应位置生成与其体量相符的实体家具，保持位置、朝向和大致尺寸，"
                     "不得把家具移到门洞处，也不得用家具遮挡门窗。"
                 )
+                if furniture_directional:
+                    sentences.append(
+                        "方向性几何必须严格遵守：床体一端的高薄板是床头板，"
+                        "沙发一侧的高背板是靠背；床头板和沙发靠背所在方向及其贴靠墙面"
+                        "不得翻转、旋转或移动到其他墙面。"
+                    )
             if furniture_wireframe or furniture_filled:
                 bathroom_fixtures = _bathroom_fixture_sentence(furniture_names)
                 if bathroom_fixtures:
@@ -261,6 +336,7 @@ class RenderPromptBuilder:
                 if relations:
                     sentences.append(relations)
 
+        sentences.append(_OVERVIEW_COMPOSITION)
         sentences.append(
             "要求：保留合理的房间比例与门窗位置，自然采光，材质统一，"
             "居住感真实，构图整洁，eye-level 透视视角。"
@@ -273,8 +349,24 @@ class RenderPromptBuilder:
             negatives.extend(["家具移位", "家具遮挡门窗", "门洞变成柜体"])
         if visible_openings and any(item.kind == "window" for item in visible_openings):
             negatives.append("窗户跨墙移位")
+        if visible_openings is not None:
+            if any(item.kind == "door" for item in visible_openings):
+                negatives.extend(["额外门", "新增门洞", "门数量错误"])
+            else:
+                negatives.extend(["凭空出现的门", "门框", "门洞", "墙面开口"])
         if _bathroom_fixture_sentence(furniture_names):
             negatives.extend(["厨房水槽", "厨房岛台", "洁具缺失"])
+        if bedroom_atmosphere:
+            negatives.extend(
+                [
+                    "毛坯房",
+                    "白模质感",
+                    "整屋单一灰白材质",
+                    "床垫近景",
+                    "柜体贴近镜头",
+                    "家具封满画面",
+                ]
+            )
         style_negative = config.get("negative_prompt")
         if isinstance(style_negative, str) and style_negative:
             negatives.append(style_negative)

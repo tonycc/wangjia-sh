@@ -1,11 +1,41 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  adaptiveFovDeg,
   isCameraPresetSafe,
   roomCameraPresets,
   sightlineStaysInsidePolygon,
 } from "../miniprogram/lib/floorplan/camera-presets";
 import type { Point2D } from "../miniprogram/lib/floorplan/geometry";
+
+function isPointInHorizontalView(
+  preset: ReturnType<typeof roomCameraPresets>[number],
+  point: Point2D,
+): boolean {
+  const baseAngle = Math.atan2(
+    preset.targetYMm - preset.eyeYMm,
+    preset.targetXMm - preset.eyeXMm,
+  );
+  const pointAngle = Math.atan2(
+    point.y - preset.eyeYMm,
+    point.x - preset.eyeXMm,
+  );
+  let delta = Math.abs(pointAngle - baseAngle) % (2 * Math.PI);
+  if (delta > Math.PI) {
+    delta = 2 * Math.PI - delta;
+  }
+  return delta <= (adaptiveFovDeg(preset) * Math.PI) / 360;
+}
+
+function isFurnitureCenterInHorizontalView(
+  preset: ReturnType<typeof roomCameraPresets>[number],
+  furniture: { xMm: number; yMm: number },
+): boolean {
+  return isPointInHorizontalView(preset, {
+    x: furniture.xMm,
+    y: furniture.yMm,
+  });
+}
 
 describe("room camera presets", () => {
   it("keeps only the highest-scoring view in a regular room", () => {
@@ -130,6 +160,131 @@ describe("room camera presets", () => {
       Math.max(outsideWidth, 0),
     );
     expect(wardrobeClearance).toBeGreaterThanOrEqual(500);
+  });
+
+  it("prioritizes bedroom furniture over its real window wall", () => {
+    const room: Point2D[] = [
+      { x: 0, y: 0 },
+      { x: 4500, y: 0 },
+      { x: 4500, y: 7200 },
+      { x: 0, y: 7200 },
+    ];
+    const bed = {
+      areaMm2: 1800 * 2000,
+      depthMm: 2000,
+      frontDeg: 0,
+      heightMm: 500,
+      name: "双人床",
+      widthMm: 1800,
+      xMm: 1100,
+      yMm: 6100,
+    };
+    const wardrobe = {
+      areaMm2: 1600 * 600,
+      depthMm: 600,
+      frontDeg: 0,
+      heightMm: 2200,
+      name: "衣柜",
+      widthMm: 1600,
+      xMm: 350,
+      yMm: 3900,
+    };
+    const window = { x: 2250, y: 0 };
+
+    const [preset] = roomCameraPresets(
+      room,
+      [bed, wardrobe],
+      "主卧",
+      [],
+      [window],
+    );
+
+    expect(preset).toBeDefined();
+    expect(
+      Math.hypot(preset.targetXMm - bed.xMm, preset.targetYMm - bed.yMm),
+    ).toBeGreaterThan(800);
+    expect(
+      Math.hypot(
+        preset.eyeXMm - preset.targetXMm,
+        preset.eyeYMm - preset.targetYMm,
+      ),
+    ).toBeGreaterThan(3000);
+    expect(isFurnitureCenterInHorizontalView(preset, bed)).toBe(true);
+    expect(isFurnitureCenterInHorizontalView(preset, wardrobe)).toBe(true);
+    expect(
+      Math.hypot(preset.targetXMm - bed.xMm, preset.targetYMm - bed.yMm),
+    ).toBeLessThan(
+      Math.hypot(preset.targetXMm - window.x, preset.targetYMm - window.y),
+    );
+  });
+
+  it("keeps the reported master-bedroom furniture in the production regression view", () => {
+    const room: Point2D[] = [
+      { x: 875.586, y: 3477.011 },
+      { x: -2446.705, y: 3477.011 },
+      { x: -2446.705, y: -3761.846 },
+      { x: 2032.372, y: -3761.846 },
+      { x: 2032.372, y: 1072.388 },
+      { x: 935.586, y: 1072.388 },
+      { x: 935.586, y: 1192.388 },
+      { x: 2032.372, y: 1192.388 },
+      { x: 2032.372, y: 3477.011 },
+    ];
+    const bed = {
+      areaMm2: 1800 * 2000,
+      depthMm: 2000,
+      frontDeg: 0,
+      heightMm: 500,
+      name: "床",
+      widthMm: 1800,
+      xMm: -1396.705,
+      yMm: 2477.011,
+    };
+    const nightstand = {
+      areaMm2: 500 * 400,
+      depthMm: 400,
+      frontDeg: 0,
+      heightMm: 500,
+      name: "床头柜",
+      widthMm: 500,
+      xMm: -2196.705,
+      yMm: 1327.011,
+    };
+    const wardrobe = {
+      areaMm2: 1600 * 600,
+      depthMm: 600,
+      frontDeg: 0,
+      heightMm: 2200,
+      name: "衣柜",
+      widthMm: 1600,
+      xMm: -2096.705,
+      yMm: 277.011,
+    };
+    const window = { x: -160.104, y: -3881.846 };
+
+    const [preset] = roomCameraPresets(
+      room,
+      [bed, nightstand, wardrobe],
+      "主卧",
+      [],
+      [window],
+    );
+
+    expect(preset).toBeDefined();
+    expect(
+      Math.hypot(
+        preset.eyeXMm - preset.targetXMm,
+        preset.eyeYMm - preset.targetYMm,
+      ),
+    ).toBeGreaterThanOrEqual(3000);
+    expect(isFurnitureCenterInHorizontalView(preset, bed)).toBe(true);
+    expect(isFurnitureCenterInHorizontalView(preset, nightstand)).toBe(true);
+    expect(isFurnitureCenterInHorizontalView(preset, wardrobe)).toBe(true);
+    expect(
+      Math.hypot(preset.targetXMm - bed.xMm, preset.targetYMm - bed.yMm),
+    ).toBeLessThan(
+      Math.hypot(preset.targetXMm - window.x, preset.targetYMm - window.y),
+    );
   });
 
   it("does not aim through a high wardrobe on the way to the room hero", () => {

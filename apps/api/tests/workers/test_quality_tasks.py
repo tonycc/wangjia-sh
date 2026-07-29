@@ -86,6 +86,8 @@ from app.integrations.ai_render.base import AiRenderRequest, AiRenderResult
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
 from app.integrations.quality_vlm.base import (
+    Q3_PROMPT_TEMPLATE_V1,
+    Q3_PROMPT_TEMPLATE_V2,
     QualityVlmError,
     QualityVlmResponseInvalidError,
     QualityVlmResult,
@@ -388,6 +390,21 @@ def _enable_q3_quality_model(db_session: Session, graph: dict[str, object]) -> N
     }
     job.renderer_config_snapshot_json = snapshot
     db_session.commit()
+
+
+def test_q3_prompt_template_follows_frozen_policy_version() -> None:
+    assert (
+        quality_tasks._q3_prompt_template_version(
+            {"policy_version": Q3_SEMANTIC_POLICY_V1}
+        )
+        == Q3_PROMPT_TEMPLATE_V1
+    )
+    assert (
+        quality_tasks._q3_prompt_template_version(
+            {"policy_version": Q3_SEMANTIC_POLICY_VERSION}
+        )
+        == Q3_PROMPT_TEMPLATE_V2
+    )
 
 
 def _q3_pass_report() -> SemanticQualityReportV1:

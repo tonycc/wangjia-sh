@@ -11,6 +11,7 @@ from app.domains.rendering import error_codes
 from app.domains.rendering.config_freeze import (
     Q3_SEMANTIC_POLICY_V1,
     Q3_SEMANTIC_POLICY_V2,
+    Q3_SEMANTIC_POLICY_V3,
     Q3_SEMANTIC_POLICY_VERSION,
     QUALITY_VLM_CONFIG_V1,
     QUALITY_VLM_DISABLED,
@@ -103,6 +104,9 @@ def test_q3_policy_versions_preserve_retry_budget_compatibility() -> None:
     ) == 0
     assert quality_vlm_response_invalid_retry_budget(
         {"policy_version": Q3_SEMANTIC_POLICY_V2}
+    ) == 1
+    assert quality_vlm_response_invalid_retry_budget(
+        {"policy_version": Q3_SEMANTIC_POLICY_V3}
     ) == 1
     assert quality_vlm_response_invalid_retry_budget(
         {"policy_version": Q3_SEMANTIC_POLICY_VERSION}

@@ -1,6 +1,6 @@
-// 出图机位(平视效果图):每个空间只保留一个最高分视角。注视点按房间类型语义选「主角」
-// (卧室→床/客厅→沙发/书房→书桌…,无匹配退「占地最大那件」),相机站位按评分选取——
-// 朝向对齐(站主角正面半球,不拍背板)+ 距离带(理想 3m 中景,不远不贴脸)。
+// 出图机位(平视效果图):每个空间只保留一个最高分视角。通用空间按房间类型语义选
+// 「主角」(客厅→沙发/书房→书桌…,无匹配退「占地最大那件」)；卧室优先完整框入
+// 床、床头柜、衣柜等家具，再兼顾房心。真实窗墙只在不降低家具覆盖率时次级加分。
 // 所有机位都要求视线线段完整留在房间内、眼位避开家具占地,避免凹形房间穿墙和镜头钻进家具。
 // 眼高在小程序与后端(camera_for_room)都冻结 1.5m。
 // 注:浏览用的"俯视全景"是另一套相机(structure-viewer-3d roomOverview),不受此约束。
@@ -17,7 +17,7 @@ export type CameraPreset = {
   targetYMm: number;
 };
 
-// 房内一件家具的平面位置 + 占地面积(面积加权求"主角"重心作注视点);
+// 房内一件家具的平面位置 + 占地面积；
 // name/frontDeg(世界系正面法向,0=+x)用于语义选主角与站位朝向评分
 export type FurniturePoint = {
   areaMm2: number;
@@ -52,6 +52,7 @@ const INTERIOR_GRID = 16; // 手机端够密(后端 32);预设只需构图近似
 const PREFERRED_WALL_CLEARANCE_MM = 600; // 优先保证广角镜头两侧不贴墙
 const RELAXED_WALL_CLEARANCE_MM = 300; // 极小空间无严格候选时的保底余量
 const MIN_EYE_TARGET_SEPARATION_MM = 1200; // eye 到注视点最小间距,保证纵深、不贴脸
+const BEDROOM_MIN_EYE_TARGET_SEPARATION_MM = 3000; // 卧室优先拉远，避免床垫近景
 const PREFERRED_FURNITURE_CLEARANCE_MM = 500; // 避免衣柜等高大家具贴住镜头
 const RELAXED_FURNITURE_CLEARANCE_MM = 180; // 严格净空无解时仍不进入家具占地
 const SIGHTLINE_SAMPLE_STEP_MM = 50; // 按实际长度采样,避免长视线跨过窄凹口/柱体
@@ -60,13 +61,19 @@ const CAMERA_EYE_HEIGHT_MM = 1500;
 const SIGHTLINE_OBSTACLE_CLEARANCE_MM = 120;
 
 // 站位评分(取代单纯"离主角最远"):朝向对齐 + 距离带。
-// 朝向:站主角正面半球(±90°)避免拍床背/沙发背;正背向相差 3000mm 评分当量。
-// 距离:理想 3m 中景(2~4.5m 带内自然),每偏离 1mm 扣 0.5 分。
+// 通用空间保持 3m 中景；卧室改用 4m 环境人像式构图，注视点以床和家具群为主、
+// 房心为辅。窗墙不参与注视点，只在家具覆盖率相当时作为次级构图加分。
 const EYE_DIST_IDEAL_MM = 3000;
+const BEDROOM_EYE_DIST_IDEAL_MM = 4000;
 const EYE_DIST_WEIGHT = 0.5;
 const EYE_FRONT_WEIGHT = 1500;
 const EYE_OPENNESS_WEIGHT = 0.4;
 const EYE_OPENNESS_CAP_MM = 1500;
+const BEDROOM_HERO_TARGET_WEIGHT = 0.45;
+const BEDROOM_FURNITURE_TARGET_WEIGHT = 0.4;
+const BEDROOM_FURNITURE_FRAMING_WEIGHT = 5200;
+const BEDROOM_FURNITURE_COUNT_WEIGHT = 1800;
+const BEDROOM_WINDOW_FRAMING_WEIGHT = 250;
 
 // 主角语义表:按房间类型选视觉主体(关键词按序优先,类内取占地最大),无匹配退最大件
 const HERO_KEYWORDS_BY_ROOM: [RegExp, string[]][] = [
@@ -326,6 +333,7 @@ export function roomCameraPresets(
   furniture: FurniturePoint[] = [],
   roomLabel?: string,
   obstacles: CameraObstacle[] = [],
+  windowMidpoints: Point2D[] = [],
 ): CameraPreset[] {
   if (polygon.length < 3) {
     return [];
@@ -343,11 +351,29 @@ export function roomCameraPresets(
       deepest = entry;
     }
   }
-  // 注视点:语义主角(夹到最近内点保证在房内)居中;无家具/无匹配 → 最深内点
+  const isBedroom = Boolean(roomLabel && /卧室|主卧|次卧/.test(roomLabel));
+  // 通用空间注视语义主角；卧室注视点以床和家具群中心为主、房间开阔处为辅。
+  // 真实窗墙不参与注视点，避免镜头为了追窗而漏掉床头柜或衣柜。
   let target = deepest.point;
   const hero = selectHero(furniture, roomLabel);
   if (hero) {
-    target = nearestInteriorPoint({ x: hero.xMm, y: hero.yMm }, interior);
+    const furnitureFocus = isBedroom ? furnitureGroupFocus(furniture) : null;
+    const heroWeight = isBedroom ? BEDROOM_HERO_TARGET_WEIGHT : 1;
+    const furnitureWeight = furnitureFocus ? BEDROOM_FURNITURE_TARGET_WEIGHT : 0;
+    const deepestWeight = 1 - heroWeight - furnitureWeight;
+    target = nearestInteriorPoint(
+      {
+        x:
+          hero.xMm * heroWeight
+          + deepest.point.x * deepestWeight
+          + (furnitureFocus?.x ?? 0) * furnitureWeight,
+        y:
+          hero.yMm * heroWeight
+          + deepest.point.y * deepestWeight
+          + (furnitureFocus?.y ?? 0) * furnitureWeight,
+      },
+      interior,
+    );
   }
   const heroPos = hero ? { x: hero.xMm, y: hero.yMm } : null;
   const heroFront =
@@ -360,6 +386,7 @@ export function roomCameraPresets(
   const candidateEntries = (
     wallClearance: number,
     furnitureClearance: number,
+    minSeparationMm: number,
   ): { depth: number; furnitureClearance: number; point: Point2D }[] =>
     interior
       .filter((entry) => entry.depth >= wallClearance)
@@ -371,13 +398,13 @@ export function roomCameraPresets(
         (entry) =>
           entry.furnitureClearance >= furnitureClearance
           && Math.hypot(entry.point.x - target.x, entry.point.y - target.y)
-            >= MIN_EYE_TARGET_SEPARATION_MM
+            >= minSeparationMm
           && isCameraPresetSafe(
             toPreset(entry.point, target),
             polygon,
             furniture,
             obstacles,
-            MIN_EYE_TARGET_SEPARATION_MM,
+            minSeparationMm,
           ),
       );
 
@@ -388,6 +415,9 @@ export function roomCameraPresets(
   let candidates = candidateEntries(
     preferredWallClearance,
     PREFERRED_FURNITURE_CLEARANCE_MM,
+    isBedroom
+      ? BEDROOM_MIN_EYE_TARGET_SEPARATION_MM
+      : MIN_EYE_TARGET_SEPARATION_MM,
   );
   if (candidates.length === 0) {
     const relaxedWallClearance = Math.min(
@@ -396,14 +426,54 @@ export function roomCameraPresets(
     );
     candidates = candidateEntries(
       relaxedWallClearance,
+      PREFERRED_FURNITURE_CLEARANCE_MM,
+      isBedroom
+        ? BEDROOM_MIN_EYE_TARGET_SEPARATION_MM
+        : MIN_EYE_TARGET_SEPARATION_MM,
+    );
+  }
+  if (candidates.length === 0) {
+    const relaxedWallClearance = Math.min(
+      RELAXED_WALL_CLEARANCE_MM,
+      deepest.depth * 0.8,
+    );
+    candidates = candidateEntries(
+      relaxedWallClearance,
       RELAXED_FURNITURE_CLEARANCE_MM,
+      isBedroom
+        ? BEDROOM_MIN_EYE_TARGET_SEPARATION_MM
+        : MIN_EYE_TARGET_SEPARATION_MM,
+    );
+  }
+  // 极小卧室无法拉到 3m 时仍保留安全机位，不让空间失去渲染入口。
+  if (candidates.length === 0 && isBedroom) {
+    const relaxedWallClearance = Math.min(
+      RELAXED_WALL_CLEARANCE_MM,
+      deepest.depth * 0.8,
+    );
+    candidates = candidateEntries(
+      relaxedWallClearance,
+      PREFERRED_FURNITURE_CLEARANCE_MM,
+      MIN_EYE_TARGET_SEPARATION_MM,
+    );
+  }
+  if (candidates.length === 0 && isBedroom) {
+    const relaxedWallClearance = Math.min(
+      RELAXED_WALL_CLEARANCE_MM,
+      deepest.depth * 0.8,
+    );
+    candidates = candidateEntries(
+      relaxedWallClearance,
+      RELAXED_FURNITURE_CLEARANCE_MM,
+      MIN_EYE_TARGET_SEPARATION_MM,
     );
   }
   if (candidates.length === 0) {
     return [];
   }
 
-  // 主视角 = 朝向 + 距离 + 镜头净空综合最高，避免评分相同落到网格边缘。
+  // 卧室先以高权重最大化家具面积与件数覆盖，再比较朝向、距离和镜头净空；
+  // 真实窗墙只提供很小的同分加分，不能反向牺牲核心家具。
   let primary = candidates[0].point;
   let primaryScore = -Infinity;
   for (const entry of candidates) {
@@ -411,7 +481,19 @@ export function roomCameraPresets(
       Math.min(entry.depth, EYE_OPENNESS_CAP_MM)
       + Math.min(entry.furnitureClearance, EYE_OPENNESS_CAP_MM);
     const score =
-      scoreEyePoint(entry.point, target, heroPos, heroFront)
+      scoreEyePoint(
+        entry.point,
+        target,
+        heroPos,
+        heroFront,
+        isBedroom ? BEDROOM_EYE_DIST_IDEAL_MM : EYE_DIST_IDEAL_MM,
+      )
+      + (
+        isBedroom
+          ? furnitureFramingScore(entry.point, target, furniture)
+            + windowFramingScore(entry.point, target, windowMidpoints)
+          : 0
+      )
       + openness * EYE_OPENNESS_WEIGHT;
     if (score > primaryScore) {
       primaryScore = score;
@@ -516,6 +598,19 @@ function selectHero(furniture: FurniturePoint[], roomLabel?: string): FurnitureP
   );
 }
 
+function furnitureGroupFocus(furniture: FurniturePoint[]): Point2D | null {
+  if (furniture.length === 0) {
+    return null;
+  }
+  const footprint = furniture.flatMap((item) => furnitureFootprint(item));
+  const xs = footprint.map((point) => point.x);
+  const ys = footprint.map((point) => point.y);
+  return {
+    x: (Math.min(...xs) + Math.max(...xs)) / 2,
+    y: (Math.min(...ys) + Math.max(...ys)) / 2,
+  };
+}
+
 // 站位评分:朝向对齐(站主角正面半球,+EYE_FRONT_WEIGHT×点积)+
 // 距离带(-|d-3m|×权重,过远主角显小、过近贴脸)。无主角时只剩距离项。
 function scoreEyePoint(
@@ -523,14 +618,85 @@ function scoreEyePoint(
   target: Point2D,
   hero: Point2D | null,
   heroFront: Point2D | null,
+  idealDistanceMm = EYE_DIST_IDEAL_MM,
 ): number {
   const d = Math.hypot(point.x - target.x, point.y - target.y);
-  let score = -Math.abs(d - EYE_DIST_IDEAL_MM) * EYE_DIST_WEIGHT;
+  let score = -Math.abs(d - idealDistanceMm) * EYE_DIST_WEIGHT;
   if (hero && heroFront) {
     const toEye = unitFrom(hero, point);
     score += EYE_FRONT_WEIGHT * (toEye.x * heroFront.x + toEye.y * heroFront.y);
   }
   return score;
+}
+
+function windowFramingScore(
+  eye: Point2D,
+  target: Point2D,
+  windowMidpoints: Point2D[],
+): number {
+  if (windowMidpoints.length === 0) {
+    return 0;
+  }
+  const camera = toPreset(eye, target);
+  const baseAngle = Math.atan2(target.y - eye.y, target.x - eye.x);
+  const halfFov = (adaptiveFovDeg(camera) * Math.PI) / 360;
+  let best = 0;
+  for (const window of windowMidpoints) {
+    const delta = angleDeltaFrom(baseAngle, eye, window);
+    if (delta <= halfFov) {
+      best = Math.max(
+        best,
+        BEDROOM_WINDOW_FRAMING_WEIGHT * (1 - delta / Math.max(halfFov, 1e-6)),
+      );
+    }
+  }
+  return best;
+}
+
+function furnitureFramingScore(
+  eye: Point2D,
+  target: Point2D,
+  furniture: FurniturePoint[],
+): number {
+  if (furniture.length === 0) {
+    return 0;
+  }
+  const camera = toPreset(eye, target);
+  const baseAngle = Math.atan2(target.y - eye.y, target.x - eye.x);
+  const halfFov = (adaptiveFovDeg(camera) * Math.PI) / 360;
+  const totalArea = furniture.reduce(
+    (sum, item) => sum + Math.max(item.areaMm2, 1),
+    0,
+  );
+  let framedArea = 0;
+  let framedCount = 0;
+  for (const item of furniture) {
+    const corners = furnitureFootprint(item);
+    const fullyFramed = corners.every(
+      (corner) => angleDeltaFrom(baseAngle, eye, corner) <= halfFov * 0.95,
+    );
+    const centerFramed =
+      angleDeltaFrom(baseAngle, eye, { x: item.xMm, y: item.yMm }) <= halfFov;
+    if (fullyFramed) {
+      framedArea += Math.max(item.areaMm2, 1);
+      framedCount += 1;
+    } else if (centerFramed) {
+      framedArea += Math.max(item.areaMm2, 1) * 0.45;
+    }
+  }
+  return (
+    BEDROOM_FURNITURE_FRAMING_WEIGHT * (framedArea / totalArea)
+    + BEDROOM_FURNITURE_COUNT_WEIGHT * (framedCount / furniture.length)
+  );
+}
+
+function angleDeltaFrom(baseAngle: number, origin: Point2D, point: Point2D): number {
+  const angle = Math.atan2(point.y - origin.y, point.x - origin.x);
+  let delta = Math.abs(angle - baseAngle) % (2 * Math.PI);
+  if (delta > Math.PI) {
+    delta = 2 * Math.PI - delta;
+  }
+  return delta;
 }
 
 // 占地最大的那件家具(=主角,如沙发/床)的位置;无家具返回 null。

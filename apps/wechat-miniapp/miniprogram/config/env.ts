@@ -24,7 +24,7 @@ const configs: Record<string, EnvConfig> = {
     subscribeMessageTemplateRenderDone: "",
   },
   trial: {
-    apiBaseUrl: "https://zhengyu.nat300.top",
+    apiBaseUrl: "https://gzzyai.com",
     devLoginOpenid: "",
     devLoginPhone: "",
     furnitureModelBaseUrl:
@@ -35,7 +35,7 @@ const configs: Record<string, EnvConfig> = {
     subscribeMessageTemplateRenderDone: "",
   },
   release: {
-    apiBaseUrl: "https://zhengyu.nat300.top",
+    apiBaseUrl: "https://gzzyai.com",
     devLoginOpenid: "",
     devLoginPhone: "",
     furnitureModelBaseUrl:

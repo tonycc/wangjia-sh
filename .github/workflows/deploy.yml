@@ -9,6 +9,26 @@ env:
   REGISTRY: ghcr.io
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      production: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.production == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Detect production deployment changes
+        if: ${{ github.event_name != 'workflow_dispatch' }}
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            production:
+              - 'apps/api/**'
+              - 'apps/admin-web/**'
+              - 'infra/production/**'
+              - '.dockerignore'
+
   verify:
     runs-on: ubuntu-latest
     permissions:
@@ -41,7 +61,8 @@ jobs:
           config >/dev/null
 
   build:
-    needs: verify
+    if: ${{ needs.changes.outputs.production == 'true' }}
+    needs: [changes, verify]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -74,7 +95,8 @@ jobs:
           cache-to: type=gha,mode=max,scope=admin-web
 
   package:
-    needs: verify
+    if: ${{ needs.changes.outputs.production == 'true' }}
+    needs: [changes, verify]
     runs-on: ubuntu-latest
     permissions:
       contents: read

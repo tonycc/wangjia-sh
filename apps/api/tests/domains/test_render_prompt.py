@@ -96,6 +96,64 @@ def test_prompt_degrades_gracefully_without_geometry_or_style() -> None:
     assert result.negative_prompt  # 仍有通用负向词
 
 
+def test_prompt_prioritizes_full_room_over_oversized_furniture() -> None:
+    result = RenderPromptBuilder().build(
+        model=None,
+        room_type="客厅",
+        style_name="现代简约",
+        style_prompt_config=None,
+        has_control_image=True,
+        control_map_style="solid",
+        furniture_filled=True,
+    )
+
+    assert "以展示空间整体为主" in result.prompt
+    assert "自然广角的全景视角" in result.prompt
+    assert "家具不得被放大" in result.prompt
+    assert "不得占据画面主体" in result.prompt
+    assert "家具比例过大" in result.negative_prompt
+    assert "家具近景特写" in result.negative_prompt
+    assert "家具占满画面" in result.negative_prompt
+
+
+def test_bedroom_prompt_uses_warm_layered_showroom_composition() -> None:
+    result = RenderPromptBuilder().build(
+        model=None,
+        room_type="主卧",
+        style_name="现代简约",
+        style_prompt_config=STYLE_CONFIG,
+        has_control_image=True,
+        control_map_style="solid",
+        furniture_filled=True,
+        visible_openings=[_vo("w1", "window", "left", "left")],
+    )
+
+    assert "高品质现代样板间" in result.prompt
+    assert "暖灰、浅米色和低饱和木色" in result.prompt
+    assert "软包床" in result.prompt
+    assert "通高纱帘" in result.prompt
+    assert "约占画面宽度45%至55%" in result.prompt
+    assert "至少保留约三分之一画面" in result.prompt
+    assert "柜体贴近镜头" in result.negative_prompt
+    assert "家具封满画面" in result.negative_prompt
+
+
+def test_bedroom_prompt_does_not_invent_curtains_without_visible_window() -> None:
+    result = RenderPromptBuilder().build(
+        model=None,
+        room_type="主卧",
+        style_name="现代简约",
+        style_prompt_config=STYLE_CONFIG,
+        has_control_image=True,
+        control_map_style="solid",
+        visible_openings=[],
+    )
+
+    assert "高品质现代样板间" in result.prompt
+    assert "通高纱帘" not in result.prompt
+    assert "没有窗户" in result.prompt
+
+
 def test_prompt_selects_matching_room_by_name_not_first() -> None:
     model = SpatialModel(
         rooms=[
@@ -275,16 +333,22 @@ def test_prompt_door_anchor_names_screen_positions() -> None:
     )
     assert "画面左侧、画面右侧的黑色实心矩形是门洞" in result.prompt
     assert "不得画成窗或装饰线条" in result.prompt
+    assert "额外门" in result.negative_prompt
+    assert "新增门洞" in result.negative_prompt
 
 
-def test_prompt_no_door_visible_omits_door_sentence() -> None:
-    # 有开口信息但视角内无门:不注入门句(画面里没有黑矩形,避免诱导)
+def test_prompt_no_visible_door_forbids_hallucinated_door() -> None:
+    # 有开口信息但视角内无门：不诱导绘门，并钉死连续墙面。
     result = RenderPromptBuilder().build(
         model=None, room_type="客厅", style_name="奶油风",
         style_prompt_config=None, has_control_image=True, control_map_style="solid",
-        visible_openings=[_vo("w1", "window")],
+        visible_openings=[],
     )
-    assert "门洞" not in result.prompt
+    assert "黑色实心矩形是门洞" not in result.prompt
+    assert "没有可见门、门框或门洞" in result.prompt
+    assert "墙面必须保持连续完整" in result.prompt
+    assert "凭空出现的门" in result.negative_prompt
+    assert "墙面开口" in result.negative_prompt
 
 
 def test_prompt_without_opening_info_keeps_generic_door_sentence() -> None:
@@ -412,6 +476,24 @@ def test_prompt_filled_control_declares_dual_image_roles_and_door_protection() -
     assert "门区必须保持为门" in result.prompt
     assert "灰色实体几何块与图2中的家具语义色块" in result.prompt
     assert "门洞变成柜体" in result.negative_prompt
+
+
+def test_prompt_directional_furniture_preserves_headboard_wall_attachment() -> None:
+    result = RenderPromptBuilder().build(
+        model=None,
+        room_type="主卧",
+        style_name="现代简约",
+        style_prompt_config=None,
+        has_control_image=True,
+        control_map_style="solid",
+        furniture_filled=True,
+        furniture_directional=True,
+        furniture_names=["床", "床头柜", "衣柜"],
+    )
+
+    assert "高薄板是床头板" in result.prompt
+    assert "所在方向及其贴靠墙面" in result.prompt
+    assert "不得翻转、旋转或移动到其他墙面" in result.prompt
 
 
 def test_prompt_bathroom_filled_control_requires_identifiable_fixtures() -> None:

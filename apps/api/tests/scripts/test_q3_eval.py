@@ -16,7 +16,7 @@ def _config(*, mode: str = "calibration", frozen: bool = False, **overrides: obj
         "schema_version": "q3-evaluation-config-v1",
         "mode": mode,
         "frozen": frozen,
-        "prompt_template_version": "q3-semantic-prompt-v1",
+        "prompt_template_version": "q3-semantic-prompt-v2",
         "model_config_hash": "a" * 64,
         "semantic_schema_version": "semantic-quality-report-v1",
         "policy_version": "q3-semantic-shadow-v1",
@@ -66,6 +66,16 @@ def _prediction(
     value = _label(decision=decision, room_type_match=room_type_match)
     value.update({"schema_version": "semantic-quality-report-v1", "confidence": confidence})
     return value
+
+
+def test_q3_evaluation_accepts_historical_prompt_v1() -> None:
+    rows = [_record("a", "calibration", expected=_label(), predicted=_prediction())]
+    summary = summarize_q3_evaluation(
+        rows,
+        frozen_config=_config(prompt_template_version="q3-semantic-prompt-v1"),
+        min_sample=1,
+    )
+    assert summary["sample_count"] == 1
 
 
 def test_q3_summary_reports_field_metrics_errors_confidence_and_strata() -> None:

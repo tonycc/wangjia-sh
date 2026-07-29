@@ -30,6 +30,9 @@ REQUIRED_FREEZE_FINGERPRINT = (
     "threshold_version",
 )
 Q3_EVALUATION_CONFIG_SCHEMA_VERSION = "q3-evaluation-config-v1"
+Q3_SUPPORTED_PROMPT_TEMPLATE_VERSIONS = frozenset(
+    {"q3-semantic-prompt-v1", "q3-semantic-prompt-v2"}
+)
 Q3_EVALUATION_CONFIG_KEYS = frozenset(
     {
         "schema_version",
@@ -71,7 +74,7 @@ def validate_q3_evaluation_config(config: dict[str, Any], *, split: str) -> None
         )
     if not isinstance(config["frozen"], bool):
         raise Q3EvaluationError("Q3 evaluation config frozen 必须是布尔值")
-    if config["prompt_template_version"] != "q3-semantic-prompt-v1":
+    if config["prompt_template_version"] not in Q3_SUPPORTED_PROMPT_TEMPLATE_VERSIONS:
         raise Q3EvaluationError("Q3 evaluation config prompt_template_version 不受支持")
     if not isinstance(config["model_config_hash"], str) or not _SHA256_RE.fullmatch(
         config["model_config_hash"]

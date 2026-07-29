@@ -6,6 +6,7 @@ import type {
   CameraPreset,
 } from "../floorplan/camera-presets";
 import {
+  filterRoomDoorMidpoints,
   isCameraPresetSafe,
   roomCameraPresets,
 } from "../floorplan/camera-presets";
@@ -14,6 +15,7 @@ import { pointInPolygon } from "../floorplan/geometry";
 import {
   getRecordList,
   getString,
+  toOpeningPoints,
   toInterval,
   toStructureElementPoints,
 } from "../floorplan/parse";
@@ -26,7 +28,7 @@ import type {
 
 export const MIN_ROOM_AREA_SQM = 2; // 碎片房间(<2㎡)不进可渲染列表
 // 缓存 scope 同时绑定结构快照/hash/布局版本；家具移动或结构更新后不复用旧机位。
-export const CAMERA_STORAGE_PREFIX = "render-space-cameras:v5:";
+export const CAMERA_STORAGE_PREFIX = "render-space-cameras:v7:";
 // 与后端覆盖机位校验同口径:eye/target 均在房内且间距 ≥300mm
 export const MIN_CAMERA_SEPARATION_MM = 300;
 
@@ -248,6 +250,18 @@ function cameraObstaclesFromSnapshot(
     .filter((obstacle): obstacle is CameraObstacle => obstacle !== null);
 }
 
+function windowOpeningPointSets(
+  structure: StructureSnapshotResult,
+): Point2D[][] {
+  return getRecordList(structure.openings)
+    .filter((opening) => {
+      const kind = (getString(opening.type) || getString(opening.tp)).toLowerCase();
+      return kind.includes("window");
+    })
+    .map((opening) => toOpeningPoints(opening))
+    .filter((points) => points.length >= 2);
+}
+
 function obstacleBelongsToRoom(obstacle: CameraObstacle, roomPolygon: Point2D[]): boolean {
   const center = {
     x: obstacle.points.reduce((sum, point) => sum + point.x, 0) / obstacle.points.length,
@@ -265,6 +279,7 @@ export function buildSpaceCores(
   structure?: StructureSnapshotResult,
 ): SpaceCore[] {
   const allObstacles = structure ? cameraObstaclesFromSnapshot(structure) : [];
+  const allWindowPointSets = structure ? windowOpeningPointSets(structure) : [];
   const spaces: SpaceCore[] = [];
   for (const room of layout.rooms ?? []) {
     const localPolygon = (room.polygon ?? []) as number[][];
@@ -290,6 +305,12 @@ export function buildSpaceCores(
     const cameraObstacles = allObstacles.filter((obstacle) =>
       obstacleBelongsToRoom(obstacle, worldPolygon),
     );
+    // filterRoomDoorMidpoints 的实现是通用“开口点集贴房间边界”判定；这里复用同一
+    // 几何口径筛选本房间窗中点。窗墙只作卧室机位的次级加分，不改变家具优先注视点。
+    const windowMidpoints = filterRoomDoorMidpoints(
+      allWindowPointSets,
+      worldPolygon,
+    );
     spaces.push({
       roomId: room.room_id,
       label: room.room_label,
@@ -299,6 +320,7 @@ export function buildSpaceCores(
         furniturePoints,
         room.room_label,
         cameraObstacles,
+        windowMidpoints,
       ),
       furniturePoints,
       cameraObstacles,

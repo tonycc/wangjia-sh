@@ -362,7 +362,8 @@ Q3 不让 VLM 自由猜测目标。系统先从冻结输入构造 `SemanticExpec
 - 当前机位可见核心家具：instance id、category、屏幕 bbox、可见比例、遮挡率；
 - 相机 horizon、主要消失方向和构图安全区；
 - 允许变化项：材质、软装细节、装饰摆件；
-- 禁止变化项：空间类型、门窗数量与方位、核心家具类别与主要位置。
+- 禁止变化项：空间类型、门窗数量与方位、核心家具类别与主要位置；家具位置匹配同时
+  包含方向和贴墙关系，`filled_v3` 中床头板/沙发靠背的方向性代理是该判断的证据。
 
 期望集合必须使用 `perspective.py`、Semantic 图和 instance 图的同源投影结果，不按房间全量对象计算。
 
@@ -384,6 +385,8 @@ Q3 不让 VLM 自由猜测目标。系统先从冻结输入构造 `SemanticExpec
 - `issues[]`。
 
 每个对象级问题尽量携带 expected id、observed bbox 和证据索引，为阶段 C 的 bbox 局部修复提供输入。
+床头/靠背翻转、旋转到另一面墙或改变冻结布局中的贴墙关系，统一记为
+`furniture_position_match=false` 和 `quality_structure_furniture_position_drift`。
 
 ### 7.3 Quality VLM 边界
 
@@ -397,7 +400,9 @@ Q3 不让 VLM 自由猜测目标。系统先从冻结输入构造 `SemanticExpec
 - JSON 解析失败、超时和限流使用稳定 `quality_vlm_*` 错误码；
 - 阶段 B2 失败只记录 `UNKNOWN`，不得影响当前 selected。
 
-质量模型配置必须冻结。job 创建时在质量配置快照中记录质量模型 config id、协议、模型名、参数和 policy version；运行时只从模型实体读取密钥。
+质量模型配置必须冻结。job 创建时在质量配置快照中记录质量模型 config id、协议、模型名、参数和 policy version；运行时只从模型实体读取密钥。Q3 保持 `shadow` 时，
+无论报告为 `PASS`、`FAIL`、`UNKNOWN` 或质量模型调用失败，都不得阻断成功生成资产的
+selected 状态和小程序展示。
 
 ### 7.4 校准与准入
 

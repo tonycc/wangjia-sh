@@ -88,6 +88,10 @@ from app.domains.outbox import dispatcher as outbox_dispatcher
 from app.domains.rendering import error_codes
 from app.domains.rendering import pipeline as pipeline_module
 from app.domains.rendering.config_freeze import (
+    Q3_SEMANTIC_POLICY_V1,
+    Q3_SEMANTIC_POLICY_V2,
+    Q3_SEMANTIC_POLICY_V3,
+    Q3_SEMANTIC_POLICY_V4,
     Q3_SEMANTIC_POLICY_VERSION,
     QUALITY_VLM_READY,
     QualityVlmConfigError,
@@ -138,6 +142,8 @@ from app.domains.rendering.size_contract import SizeContract
 from app.domains.rendering.structure_validation import structure_snapshot_source
 from app.domains.scenes.service import SceneSpecSnapshotService
 from app.integrations.quality_vlm.base import (
+    Q3_PROMPT_TEMPLATE_V1,
+    Q3_PROMPT_TEMPLATE_V2,
     Q3_PROMPT_TEMPLATE_VERSION,
     QualityVlmError,
     QualityVlmImage,
@@ -486,6 +492,7 @@ def _run_q3_shadow(
             instance_png=instance_map.png_bytes,
             expectation=expectation,
             max_pixels_per_image=capabilities.max_pixels_per_image,
+            prompt_template_version=_q3_prompt_template_version(snapshot),
         )
     except (SemanticExpectationBuildError, QualityVlmError, ValueError) as error:
         log_event(
@@ -528,6 +535,7 @@ def _run_q3_shadow(
                 input_hash=input_hash,
                 control_image_hash=request.whitebox_image.content_hash,
                 expectation_hash=compute_semantic_expectation_hash(expectation),
+                prompt_template_version=request.prompt_template_version,
             )
         else:
             _settle_existing_quality_vlm_attempt(
@@ -550,6 +558,7 @@ def _run_q3_shadow(
             input_hash=input_hash,
             control_image_hash=request.whitebox_image.content_hash,
             expectation_hash=compute_semantic_expectation_hash(expectation),
+            prompt_template_version=request.prompt_template_version,
         )
     policy_version = str(snapshot.get("policy_version") or Q3_SEMANTIC_POLICY_VERSION)
     while True:
@@ -636,6 +645,7 @@ def _run_q3_shadow(
                     input_hash=input_hash,
                     control_image_hash=request.whitebox_image.content_hash,
                     expectation_hash=compute_semantic_expectation_hash(expectation),
+                    prompt_template_version=request.prompt_template_version,
                 )
                 continue
             _save_q3_unknown(
@@ -742,6 +752,7 @@ def _quality_vlm_request(
     instance_png: bytes,
     expectation: Any,
     max_pixels_per_image: int,
+    prompt_template_version: str = Q3_PROMPT_TEMPLATE_VERSION,
 ) -> QualityVlmRequest:
     maps = {item.role: item for item in replay_context.bundle.control_maps}
     whitebox = maps.get("whitebox")
@@ -788,6 +799,7 @@ def _quality_vlm_request(
             content_hash=sha256(instance_png).hexdigest(),
         ),
         expectation=expectation,
+        prompt_template_version=prompt_template_version,
     )
     resized = {
         image.role: resize_quality_vlm_image(
@@ -801,13 +813,32 @@ def _quality_vlm_request(
         semantic_image=resized["semantic"],
         instance_image=resized["instance"],
         expectation=expectation,
+        prompt_template_version=prompt_template_version,
+    )
+
+
+def _q3_prompt_template_version(snapshot: dict[str, Any]) -> str:
+    """按冻结 Q3 policy 选择提示词；历史任务不被当前方向规则改写。"""
+
+    policy_version = snapshot.get("policy_version")
+    if policy_version in {
+        Q3_SEMANTIC_POLICY_V1,
+        Q3_SEMANTIC_POLICY_V2,
+        Q3_SEMANTIC_POLICY_V3,
+    }:
+        return Q3_PROMPT_TEMPLATE_V1
+    if policy_version == Q3_SEMANTIC_POLICY_V4:
+        return Q3_PROMPT_TEMPLATE_V2
+    raise QualityVlmError(
+        error_codes.QUALITY_VLM_CONFIG_SNAPSHOT_INVALID,
+        "unsupported Q3 semantic policy version",
     )
 
 
 def _quality_vlm_input_hash(request: QualityVlmRequest, snapshot: dict[str, Any]) -> str:
     return canonical_json_sha256(
         {
-            "prompt_template_version": Q3_PROMPT_TEMPLATE_VERSION,
+            "prompt_template_version": request.prompt_template_version,
             "expectation_hash": compute_semantic_expectation_hash(request.expectation),
             "images": {image.role: image.content_hash for image in request.images},
             "quality_vlm_config_hash": canonical_json_sha256(snapshot),
@@ -838,6 +869,7 @@ def _start_quality_vlm_attempt(
     input_hash: str,
     control_image_hash: str,
     expectation_hash: str,
+    prompt_template_version: str = Q3_PROMPT_TEMPLATE_VERSION,
 ) -> db_models.RenderAttempt:
     model = snapshot.get("model") if isinstance(snapshot.get("model"), dict) else {}
     next_attempt = db_session.scalar(
@@ -855,7 +887,7 @@ def _start_quality_vlm_attempt(
         model_protocol=model.get("protocol"),
         model_name=model.get("model"),
         model_params_json=model.get("params"),
-        prompt=f"{Q3_PROMPT_TEMPLATE_VERSION}:{expectation_hash}",
+        prompt=f"{prompt_template_version}:{expectation_hash}",
         control_image_hash=control_image_hash,
         input_hash=input_hash,
         renderer_config_hash=canonical_json_sha256(snapshot),

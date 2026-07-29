@@ -19,6 +19,7 @@ from app.domains.rendering.semantic_expectation import (
     VisibleOpeningExpectationV1,
 )
 from app.integrations.quality_vlm.base import (
+    Q3_PROMPT_TEMPLATE_V1,
     QualityVlmError,
     QualityVlmImage,
     QualityVlmRequest,
@@ -76,13 +77,19 @@ def _image(role: str) -> QualityVlmImage:
     )
 
 
-def _request() -> QualityVlmRequest:
+def _request(*, prompt_template_version: str | None = None) -> QualityVlmRequest:
+    options = (
+        {"prompt_template_version": prompt_template_version}
+        if prompt_template_version is not None
+        else {}
+    )
     return QualityVlmRequest(
         effect_image=_image("effect"),
         whitebox_image=_image("whitebox"),
         semantic_image=_image("semantic"),
         instance_image=_image("instance"),
         expectation=_expectation(),
+        **options,
     )
 
 
@@ -137,10 +144,24 @@ def test_serializes_exact_image_order_and_strict_json_request() -> None:
     assert "room_type_match" in content[-1]["text"]
     assert "unknown_reason" in content[-1]["text"]
     assert "no per-image keys" in content[-1]["text"]
+    assert "headboard side" in content[-1]["text"]
+    assert "furniture_position_match=false" in content[-1]["text"]
     assert body["response_format"] == {"type": "json_object"}
     assert body["temperature"] == 0
     assert result.provider_request_id == "quality-request-1"
     assert result.usage_json == {"input_tokens": 123, "output_tokens": 45}
+
+
+def test_historical_prompt_does_not_gain_filled_v3_direction_policy() -> None:
+    captured: list[httpx.Request] = []
+    adapter = _adapter(lambda request: (captured.append(request), _success_response())[1])
+
+    adapter.evaluate(_request(prompt_template_version=Q3_PROMPT_TEMPLATE_V1))
+
+    body = json.loads(captured[0].content)
+    summary = body["messages"][0]["content"][-1]["text"]
+    assert "headboard side" not in summary
+    assert "wall attachment" not in summary
 
 
 def test_rejects_markdown_fence_and_missing_schema_fields() -> None:

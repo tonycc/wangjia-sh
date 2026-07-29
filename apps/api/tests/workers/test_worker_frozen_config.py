@@ -400,7 +400,7 @@ class TestFrozenSnapshotAssembly:
         assert len(effective_calls) <= 1
         assert captured["ran_job_id"] == job_id
         assert captured["control_map_style"] == "solid"
-        assert captured["furniture_control_style"] == "filled_v2"
+        assert captured["furniture_control_style"] == "filled_v3"
         assert captured["render_mode"] == "edit"
         # 主 renderer 按冻结 config_id 从 DB 实体重建(密钥仍走实体密文)
         assert worker_harness["built_renderer_entity_ids"] == ["model-at-create"]
@@ -468,6 +468,31 @@ class TestFrozenSnapshotAssembly:
 
         captured = worker_harness["pipeline_kwargs"]
         assert captured["furniture_control_style"] == "filled"
+
+    def test_historical_filled_v2_furniture_style_is_replayed(
+        self,
+        db_session: Session,
+        worker_harness: dict,
+    ) -> None:
+        seed_model(
+            db_session,
+            entity_id="model-historical-filled-v2",
+            name="Historical Filled V2 Model",
+            remote_model_id="gpt-image-historical-filled-v2",
+            is_default=True,
+        )
+        job_id = create_render_job(db_session)
+        job = db_session.get(db_models.RenderJob, job_id)
+        assert job is not None
+        snapshot = dict(job.renderer_config_snapshot_json or {})
+        snapshot["furniture_control_style"] = "filled_v2"
+        job.renderer_config_snapshot_json = snapshot
+        db_session.commit()
+
+        worker_tasks._run_render_job_pipeline(job_id, Settings())
+
+        captured = worker_harness["pipeline_kwargs"]
+        assert captured["furniture_control_style"] == "filled_v2"
 
     def test_default_model_switch_keeps_frozen_model_for_inflight_job(
         self,
@@ -579,7 +604,7 @@ class TestRuntimeFallbackWithoutSnapshot:
         assert worker_harness["built_renderer_entity_ids"] == ["model-runtime"]
         # 无快照旧数据按当前代码配方恢复，不读运营 effective。
         assert captured["control_map_style"] == "solid"
-        assert captured["furniture_control_style"] == "filled_v2"
+        assert captured["furniture_control_style"] == "filled_v3"
         assert captured["render_mode"] == "reference"  # params 无 render_mode → 默认
         # model_snapshot 为运行时默认模型的非密钥快照(无 config_id 字段)
         model_snapshot = captured["model_snapshot"]

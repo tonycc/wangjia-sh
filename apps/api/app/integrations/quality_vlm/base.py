@@ -13,7 +13,13 @@ from app.domains.rendering.semantic_expectation import SemanticExpectationV1
 from app.domains.rendering.semantic_quality import SemanticQualityReportV1
 
 QUALITY_VLM_IMAGE_ROLES = ("effect", "whitebox", "semantic", "instance")
-Q3_PROMPT_TEMPLATE_VERSION = "q3-semantic-prompt-v1"
+Q3_PROMPT_TEMPLATE_V1 = "q3-semantic-prompt-v1"
+Q3_PROMPT_TEMPLATE_V2 = "q3-semantic-prompt-v2"
+Q3_PROMPT_TEMPLATE_VERSION = Q3_PROMPT_TEMPLATE_V2
+Q3_SUPPORTED_PROMPT_TEMPLATE_VERSIONS = {
+    Q3_PROMPT_TEMPLATE_V1,
+    Q3_PROMPT_TEMPLATE_V2,
+}
 
 
 class QualityVlmError(Exception):
@@ -141,7 +147,7 @@ class QualityVlmRequest:
                 QUALITY_VLM_RESPONSE_INVALID,
                 f"Q3 images must be ordered as {QUALITY_VLM_IMAGE_ROLES!r}, got {actual_roles!r}",
             )
-        if self.prompt_template_version != Q3_PROMPT_TEMPLATE_VERSION:
+        if self.prompt_template_version not in Q3_SUPPORTED_PROMPT_TEMPLATE_VERSIONS:
             raise QualityVlmError(
                 QUALITY_VLM_RESPONSE_INVALID, "unsupported Q3 prompt template version"
             )

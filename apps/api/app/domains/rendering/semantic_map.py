@@ -118,7 +118,11 @@ def build_semantic_canvas(
     if furniture_layout is not None and furniture_style != "none":
         # Semantic 图表达类别而非白模绘制强度：只要家具控制启用，就以实体色块
         # 承载与 whitebox 同源的位置和体量，避免门洞被模型拿去补成柜体。
-        proxy_v2 = furniture_style == "filled_v2"
+        proxy_style = (
+            furniture_style
+            if furniture_style in {"filled_v2", "filled_v3"}
+            else "filled"
+        )
         _draw_furniture(
             canvas,
             zbuffer,
@@ -127,9 +131,9 @@ def build_semantic_canvas(
             basis,
             width,
             height,
-            "filled_v2" if proxy_v2 else "filled",
+            proxy_style,
             fill_color=PALETTE["furniture"],
-            semantic_palette=proxy_v2,
+            semantic_palette=proxy_style in {"filled_v2", "filled_v3"},
         )
 
     _draw_outline(
@@ -298,16 +302,18 @@ def _draw_furniture(
                             camera, basis, width, height, bias=_FURNITURE_DEPTH_BIAS)
                 _draw_zline(canvas, zbuffer, base[i], top[i],
                             camera, basis, width, height, bias=_FURNITURE_DEPTH_BIAS)
-        elif style in {"filled", "filled_v2"}:
+        elif style in {"filled", "filled_v2", "filled_v3"}:
             color = (
                 _semantic_furniture_color(item.name)
                 if semantic_palette
                 else fill_color
             )
-            proxies = (
-                _furniture_proxy_boxes(item)
-                if style == "filled_v2"
-                else (
+            if style == "filled_v3":
+                proxies = _furniture_proxy_boxes_v3(item)
+            elif style == "filled_v2":
+                proxies = _furniture_proxy_boxes(item)
+            else:
+                proxies = (
                     (
                         float(item.width_mm),
                         float(item.depth_mm),
@@ -317,7 +323,6 @@ def _draw_furniture(
                         0.0,
                     ),
                 )
-            )
             for proxy in proxies:
                 proxy_base, proxy_top = _proxy_box_vertices(
                     item, origin_x, origin_y, proxy
@@ -340,7 +345,7 @@ _FurnitureProxyBox = tuple[float, float, float, float, float, float]
 
 
 def _furniture_proxy_boxes(item: FurnitureItem) -> tuple[_FurnitureProxyBox, ...]:
-    """filled 控制图的类别代理几何。
+    """filled_v2 控制图的类别代理几何。
 
     通用家具保持单盒；卫浴洁具使用稳定的低多边形轮廓，避免马桶/洗手台被读成
     柜体，也避免淋浴占位区以 2m 高实心块遮住整个房间。
@@ -385,6 +390,41 @@ def _furniture_proxy_boxes(item: FurnitureItem) -> tuple[_FurnitureProxyBox, ...
             0.0,
         ),
     )
+
+
+def _furniture_proxy_boxes_v3(
+    item: FurnitureItem,
+) -> tuple[_FurnitureProxyBox, ...]:
+    """filled_v3 方向性代理；V2 保持原样供历史快照回放。
+
+    床/儿童床的普通占位盒接近正方形且只有 0.5m 高，无法表达哪一侧是床头。
+    V3 在保持原占地和中心不变的前提下增加床架、床垫与靠背侧床头板。沙发同理
+    增加低座面和靠背，使 ``orientation_deg`` 在白模/语义图中成为可见信号。
+    其余家具继续复用 V2，避免无关类别的控制表达同时漂移。
+    """
+    if item.name in {"床", "儿童床"}:
+        width = float(item.width_mm)
+        depth = float(item.depth_mm)
+        headboard_depth = min(100.0, depth * 0.08)
+        headboard_offset = -(depth - headboard_depth) / 2
+        mattress_width = max(100.0, width - 100.0)
+        mattress_depth = max(100.0, depth - 180.0)
+        return (
+            (width, depth, 0.0, 280.0, 0.0, 0.0),
+            (mattress_width, mattress_depth, 280.0, 220.0, 40.0, 0.0),
+            (width, headboard_depth, 0.0, 1100.0, headboard_offset, 0.0),
+        )
+    if item.name == "沙发":
+        width = float(item.width_mm)
+        depth = float(item.depth_mm)
+        back_depth = min(140.0, depth * 0.2)
+        back_offset = -(depth - back_depth) / 2
+        return (
+            (width, depth, 0.0, 360.0, 0.0, 0.0),
+            (max(100.0, width - 120.0), max(100.0, depth - 260.0), 360.0, 140.0, 80.0, 0.0),
+            (width, back_depth, 360.0, 440.0, back_offset, 0.0),
+        )
+    return _furniture_proxy_boxes(item)
 
 
 def _proxy_box_vertices(

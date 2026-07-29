@@ -608,7 +608,7 @@ class RenderPipeline:
                     and layout is not None
                 )
                 filled_active = (
-                    self.furniture_control_style in {"filled", "filled_v2"}
+                    self.furniture_control_style in {"filled", "filled_v2", "filled_v3"}
                     and layout is not None
                 )
                 if target_room is not None and layout is not None:
@@ -639,6 +639,9 @@ class RenderPipeline:
                     control_map_style=self.control_map_style,
                     furniture_wireframe=wireframe_active,
                     furniture_filled=filled_active,
+                    furniture_directional=(
+                        self.furniture_control_style == "filled_v3"
+                    ),
                     furniture_spots=furniture_spots,
                     furniture_names=(
                         [item.name for item in layout.items] if layout is not None else None
