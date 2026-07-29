@@ -119,6 +119,13 @@ class S3Storage:
 
     def signed_url(self, path: str, expires_seconds: int) -> str:
         normalized_path = normalize_storage_path(path)
+        # 生产 MinIO 使用容器内 endpoint（如 http://minio:9000）完成读写，
+        # boto3 基于该 endpoint 生成的预签名 URL 无法被外部 AI 供应商访问。
+        # 已配置公网 API 与签名密钥时，复用 /storage 代理生成公网限时 URL；
+        # 未配置代理的 S3/COS 环境继续使用供应商原生预签名地址。
+        if self.api_public_base_url and self.signing_secret:
+            raw = f"{self.api_public_base_url}/storage/{normalized_path}"
+            return sign_storage_url(raw, self.signing_secret, expires_seconds)
         return self.client.generate_presigned_url(
             "get_object",
             Params={

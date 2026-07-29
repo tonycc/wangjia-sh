@@ -24,6 +24,7 @@ dependencies = [
   "pydantic-settings>=2.5.2",
   "pyjwt>=2.13.0",
   "pytest>=8.3.3",
+  "pytest-xdist>=3.6.1",
   "redis>=5.0.8",
   "ruff>=0.6.8",
   "sqlalchemy>=2.0.35",

@@ -15,6 +15,10 @@ jobs:
       contents: read
     outputs:
       production: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.production == 'true' }}
+      api: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.api == 'true' }}
+      admin: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.admin == 'true' }}
+      wechat: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.wechat == 'true' }}
+      contracts: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.contracts == 'true' }}
     steps:
       - uses: actions/checkout@v4
       - name: Detect production deployment changes
@@ -26,11 +30,38 @@ jobs:
             production:
               - 'apps/api/**'
               - 'apps/admin-web/**'
+              - 'packages/api-client/**'
+              - 'package.json'
+              - 'package-lock.json'
               - 'infra/production/**'
+              - '.github/workflows/deploy.yml'
               - '.dockerignore'
+            api:
+              - 'apps/api/**'
+            admin:
+              - 'apps/admin-web/**'
+              - 'packages/api-client/**'
+              - 'package.json'
+              - 'package-lock.json'
+            wechat:
+              - 'apps/wechat-miniapp/**'
+              - 'packages/api-client/**'
+              - 'package.json'
+              - 'package-lock.json'
+            contracts:
+              - 'apps/api/**'
+              - 'packages/api-client/**'
+              - 'packages/shared-contracts/**'
+              - 'package.json'
+              - 'package-lock.json'
 
-  verify:
+  verify-api:
+    if: ${{ needs.changes.outputs.api == 'true' }}
+    needs: changes
     runs-on: ubuntu-latest
+    concurrency:
+      group: verify-api-${{ github.ref }}
+      cancel-in-progress: true
     permissions:
       contents: read
     steps:
@@ -39,19 +70,89 @@ jobs:
         with:
           python-version: "3.12"
       - uses: astral-sh/setup-uv@v6
+      - run: cd apps/api && uv sync --frozen
+      - run: cd apps/api && uv run pytest -n 4 tests
+      - run: cd apps/api && uv run ruff check app tests
+
+  verify-admin:
+    if: ${{ needs.changes.outputs.admin == 'true' }}
+    needs: changes
+    runs-on: ubuntu-latest
+    concurrency:
+      group: verify-admin-${{ github.ref }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
           cache: npm
       - run: npm ci
-      - run: cd apps/api && uv sync --frozen
-      - run: cd apps/api && uv run pytest tests && uv run ruff check app tests
       - run: npm run typecheck:admin
+
+  verify-wechat:
+    if: ${{ needs.changes.outputs.wechat == 'true' }}
+    needs: changes
+    runs-on: ubuntu-latest
+    concurrency:
+      group: verify-wechat-${{ github.ref }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - run: npm ci
       - run: npm run typecheck:wechat
       - run: npm --workspace apps/wechat-miniapp run validate:project
       - run: npm --workspace apps/wechat-miniapp run validate:ui
-      - run: npm run check:ai-render-retired-paths
+
+  verify-contracts:
+    if: ${{ needs.changes.outputs.contracts == 'true' }}
+    needs: changes
+    runs-on: ubuntu-latest
+    concurrency:
+      group: verify-contracts-${{ github.ref }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - run: npm ci
       - run: npm run check:openapi-drift
+
+  verify-policy:
+    needs: changes
+    runs-on: ubuntu-latest
+    concurrency:
+      group: verify-policy-${{ github.ref }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/check-ai-render-retired-paths.mjs
+
+  verify-production:
+    if: ${{ needs.changes.outputs.production == 'true' }}
+    needs: changes
+    runs-on: ubuntu-latest
+    concurrency:
+      group: verify-production-${{ github.ref }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
       - run: bash -n infra/production/scripts/*.sh
       - run: >-
           docker compose --project-name wangjia-prod
@@ -60,10 +161,53 @@ jobs:
           --env-file infra/production/.release.env.example
           config >/dev/null
 
+  verify:
+    if: ${{ always() }}
+    needs:
+      - changes
+      - verify-api
+      - verify-admin
+      - verify-wechat
+      - verify-contracts
+      - verify-policy
+      - verify-production
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all selected verification jobs to pass
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          API_RESULT: ${{ needs.verify-api.result }}
+          ADMIN_RESULT: ${{ needs.verify-admin.result }}
+          WECHAT_RESULT: ${{ needs.verify-wechat.result }}
+          CONTRACTS_RESULT: ${{ needs.verify-contracts.result }}
+          POLICY_RESULT: ${{ needs.verify-policy.result }}
+          PRODUCTION_RESULT: ${{ needs.verify-production.result }}
+        run: |
+          for result in \
+            "$CHANGES_RESULT" \
+            "$API_RESULT" \
+            "$ADMIN_RESULT" \
+            "$WECHAT_RESULT" \
+            "$CONTRACTS_RESULT" \
+            "$POLICY_RESULT" \
+            "$PRODUCTION_RESULT"
+          do
+            case "$result" in
+              success|skipped) ;;
+              *)
+                echo "Verification job did not pass: $result" >&2
+                exit 1
+                ;;
+            esac
+          done
+
   build:
     if: ${{ needs.changes.outputs.production == 'true' }}
     needs: [changes, verify]
     runs-on: ubuntu-latest
+    concurrency:
+      group: production-build-${{ github.ref }}
+      cancel-in-progress: true
     permissions:
       contents: read
       packages: write
@@ -98,6 +242,9 @@ jobs:
     if: ${{ needs.changes.outputs.production == 'true' }}
     needs: [changes, verify]
     runs-on: ubuntu-latest
+    concurrency:
+      group: production-package-${{ github.ref }}
+      cancel-in-progress: true
     permissions:
       contents: read
     steps:
@@ -114,6 +261,9 @@ jobs:
     if: ${{ vars.PRODUCTION_BOOTSTRAPPED == 'true' }}
     needs: [build, package]
     runs-on: ubuntu-latest
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
     environment: production
     permissions:
       contents: read

@@ -1,6 +1,7 @@
 import json
 from collections.abc import Generator
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 from sqlalchemy import create_engine, select
@@ -8,6 +9,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.storage import StoragePathError, build_storage, normalize_storage_path
 from app.core.storage_s3 import S3Storage
+from app.core.storage_signing import verify_storage_signature
 from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db import models as db_models
 from app.db.base import Base
@@ -137,6 +139,37 @@ def test_s3_storage_puts_objects_and_generates_signed_urls() -> None:
     ]
     assert url == "https://signed.test/ai-interior-test/snapshots/raw.json?expires=120"
     assert client.presign_calls[0]["ClientMethod"] == "get_object"
+
+
+def test_s3_storage_uses_signed_api_proxy_for_private_object_urls() -> None:
+    client = FakeS3Client()
+    storage = S3Storage(
+        bucket="ai-interior-test",
+        region="us-east-1",
+        endpoint_url="http://minio:9000",
+        public_base_url=None,
+        access_key_id="access-key",
+        secret_access_key="secret-key",
+        client=client,
+        api_public_base_url="https://api.example.com/",
+        signing_secret="proxy-signing-secret",
+    )
+
+    url = storage.signed_url(
+        "render-jobs/job-1/control-maps/scene-1/1-whitebox.png",
+        expires_seconds=1800,
+    )
+    parsed = urlsplit(url)
+
+    assert parsed.scheme == "https"
+    assert parsed.netloc == "api.example.com"
+    assert parsed.path == "/storage/render-jobs/job-1/control-maps/scene-1/1-whitebox.png"
+    assert verify_storage_signature(
+        parsed.path,
+        parsed.query,
+        "proxy-signing-secret",
+    )
+    assert client.presign_calls == []
 
 
 def test_s3_storage_opens_private_object_with_credentials() -> None:
