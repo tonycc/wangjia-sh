@@ -23,6 +23,7 @@
 """
 
 import hashlib
+import json
 import struct
 from dataclasses import replace
 
@@ -35,6 +36,8 @@ from app.db import models as db_models
 from app.db.base import Base
 from app.domains.rendering import error_codes
 from app.domains.rendering.control_bundle import (
+    CONTROL_BUNDLE_SCHEMA_VERSION,
+    CONTROL_RENDERER_VERSION,
     DELIVERY_ARCHIVE_ONLY,
     DELIVERY_MODEL_INPUT,
     DELIVERY_QUALITY_ONLY,
@@ -48,10 +51,18 @@ from app.domains.rendering.control_maps import (
     SpatialModel,
 )
 from app.domains.rendering.furniture_layout import FurnitureItem, FurnitureLayout
+from app.domains.rendering.perspective import CAMERA_CONTRACT_VERSION
 from app.domains.rendering.pipeline import RenderPipeline
+from app.domains.rendering.prompt import (
+    RENDER_PROMPT_TEMPLATE_HASH,
+    RENDER_PROMPT_TEMPLATE_VERSION,
+)
 from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
+from app.domains.rendering.semantic_map import SEMANTIC_PALETTE_VERSION
 from app.domains.rendering.size_contract import build_size_contract
 from app.domains.scenes.builder import SceneSpecBuildInput, build_scene_spec
+from app.domains.scenes.builder_v2 import build_scene_spec_v2
+from app.domains.scenes.schemas_v2 import FrozenInputContractV2, SceneSpecV2
 from app.domains.scenes.service import SceneSpecSnapshotService
 from app.integrations.ai_render.base import AiRenderError, AiRenderRequest, AiRenderResult
 
@@ -107,6 +118,69 @@ def _persist_spec(
     scene.scene_spec_snapshot_id = row.id
     db_session.commit()
     return row
+
+
+def _v2_contract(layout: FurnitureLayout) -> FrozenInputContractV2:
+    size = build_size_contract("1280x1280")
+    size_payload = size.to_dict()
+    size_hash = hashlib.sha256(
+        json.dumps(
+            size_payload,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    ).hexdigest()
+    return FrozenInputContractV2(
+        structure_parser_version="kujiale-opening-parser-v2",
+        layout_schema_version=layout.schema_version,
+        layout_catalog_version=layout.catalog_version,
+        layout_ruleset_version=layout.ruleset_version,
+        camera_contract_version=CAMERA_CONTRACT_VERSION,
+        control_bundle_schema_version=CONTROL_BUNDLE_SCHEMA_VERSION,
+        control_renderer_version=CONTROL_RENDERER_VERSION,
+        semantic_palette_version=SEMANTIC_PALETTE_VERSION,
+        control_map_style="lineart",
+        furniture_control_style="none",
+        render_mode="reference",
+        prompt_template_version=RENDER_PROMPT_TEMPLATE_VERSION,
+        prompt_template_hash=RENDER_PROMPT_TEMPLATE_HASH,
+        size_contract=size_payload,
+        size_contract_hash=size_hash,
+    )
+
+
+def _persist_spec_v2(
+    db_session: Session,
+    scene: db_models.RenderScene,
+    *,
+    structure_snapshot: db_models.StructureSnapshot,
+    layout: FurnitureLayout,
+) -> tuple[db_models.SceneSpecSnapshot, str]:
+    contract = _v2_contract(layout)
+    spec = build_scene_spec_v2(
+        SceneSpecBuildInput(
+            structure_snapshot_id=structure_snapshot.id,
+            structure_hash=layout.structure_hash,
+            spatial_model=_model(),
+            target_room_id=ROOM_ID,
+            furniture_layout=layout,
+            style_template_id="st-frozen",
+            style_template_code="modern_minimal",
+            style_prompt_config={"style_keywords": ["冻结风格"]},
+        ),
+        input_contract=contract,
+        style_name="现代简约",
+        room_type="客厅",
+    )
+    row = SceneSpecSnapshotService(db_session).create(tenant_id=TENANT, spec=spec)
+    scene.scene_spec_snapshot_id = row.id
+    scene.render_job.renderer_config_snapshot_json = {
+        "version": "render-config-v1",
+        "size_contract": contract.size_contract.model_dump(mode="json"),
+        "input_contract": contract.model_dump(mode="json"),
+    }
+    db_session.commit()
+    return row, spec.design.frozen_prompt
 
 
 def _frozen_layout(*, structure_hash: str, with_user_sofa: bool) -> FurnitureLayout:
@@ -241,6 +315,140 @@ def _png_size(png: bytes) -> tuple[int, int]:
 # ---------------------------------------------------------------------------
 # 1. 冻结 SceneSpec:布局不重解、机位取冻结值
 # ---------------------------------------------------------------------------
+
+
+def test_v2_pipeline_and_retry_use_frozen_structure_prompt_and_style(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    snapshot = _structure_snapshot(db_session)
+    job, scene_id = _job_with_scene(db_session, structure_snapshot=snapshot)
+    scene = db_session.get(db_models.RenderScene, scene_id)
+    assert scene is not None
+    layout = _frozen_layout(
+        structure_hash="struct-hash-v2",
+        with_user_sofa=True,
+    )
+    _row, frozen_prompt = _persist_spec_v2(
+        db_session,
+        scene,
+        structure_snapshot=snapshot,
+        layout=layout,
+    )
+    assert scene.scene_spec_snapshot_id is not None
+    loaded = SceneSpecSnapshotService(db_session).load_spec(
+        tenant_id=TENANT,
+        snapshot_id=scene.scene_spec_snapshot_id,
+    )
+    assert isinstance(loaded, SceneSpecV2)
+    assert loaded.structure.rooms
+
+    template = db_session.get(db_models.StyleTemplate, "st-frozen")
+    assert template is not None
+    template.code = "mutated-style-code"
+    template.name = "事后修改"
+    template.prompt_config = {"style_keywords": ["事后修改"]}
+    db_session.commit()
+    monkeypatch.setattr(
+        "app.domains.rendering.pipeline.RenderPromptBuilder.build",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("V2 pipeline must not rebuild prompt")
+        ),
+    )
+
+    class _FailOnceRenderer(_RecordingRenderer):
+        def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
+            if not self.requests:
+                self.requests.append(request)
+                raise AiRenderError("首次调用模拟失败")
+            return super().render_scene(request)
+
+    renderer = _FailOnceRenderer()
+    pipeline = RenderPipeline(
+        db_session=db_session,
+        renderer=renderer,
+        storage=_MemStorage(),
+        model_snapshot=_model_snapshot("ali_multimodal"),
+        control_map_style="lineart",
+        furniture_control_style="none",
+        render_mode="reference",
+    )
+    pipeline._prepare_spatial_model = lambda current_job: SpatialModel(  # type: ignore[method-assign]
+        rooms=[],
+        walls=[],
+        openings=[],
+        structural_elements=[],
+    )
+    pipeline.run(job.id)
+
+    reloaded = db_session.get(db_models.RenderScene, scene_id)
+    assert reloaded is not None
+    assert reloaded.status == RenderSceneStatus.FAILED.value
+    assert len(renderer.requests) == 1
+    assert renderer.requests[0].prompt == frozen_prompt
+    assert renderer.requests[0].style_code == "modern_minimal"
+
+    reloaded.status = RenderSceneStatus.PENDING.value
+    reloaded.failure_code = None
+    reloaded.failure_reason = None
+    reloaded.failure_origin = None
+    job = db_session.get(db_models.RenderJob, job.id)
+    assert job is not None
+    job.status = RenderJobStatus.QUEUED.value
+    db_session.commit()
+    pipeline.run(job.id)
+
+    assert len(renderer.requests) == 2
+    assert [request.prompt for request in renderer.requests] == [
+        frozen_prompt,
+        frozen_prompt,
+    ]
+    assert [request.style_code for request in renderer.requests] == [
+        "modern_minimal",
+        "modern_minimal",
+    ]
+
+
+def test_v2_pipeline_rejects_job_contract_drift_without_calling_provider(
+    db_session: Session,
+) -> None:
+    snapshot = _structure_snapshot(db_session)
+    job, scene_id = _job_with_scene(db_session, structure_snapshot=snapshot)
+    scene = db_session.get(db_models.RenderScene, scene_id)
+    assert scene is not None
+    layout = _frozen_layout(
+        structure_hash="struct-hash-v2-drift",
+        with_user_sofa=True,
+    )
+    _persist_spec_v2(
+        db_session,
+        scene,
+        structure_snapshot=snapshot,
+        layout=layout,
+    )
+    renderer_config = dict(job.renderer_config_snapshot_json or {})
+    input_contract = dict(renderer_config["input_contract"])
+    input_contract["control_renderer_version"] = "mutated-after-freeze"
+    renderer_config["input_contract"] = input_contract
+    job.renderer_config_snapshot_json = renderer_config
+    db_session.commit()
+
+    renderer = _RecordingRenderer()
+    RenderPipeline(
+        db_session=db_session,
+        renderer=renderer,
+        storage=_MemStorage(),
+        model_snapshot=_model_snapshot("ali_multimodal"),
+        control_map_style="lineart",
+        furniture_control_style="none",
+        render_mode="reference",
+    ).run(job.id)
+
+    reloaded = db_session.get(db_models.RenderScene, scene_id)
+    assert reloaded is not None
+    assert reloaded.status == RenderSceneStatus.FAILED.value
+    assert reloaded.failure_code == error_codes.INPUT_SNAPSHOT_INVALID
+    assert renderer.requests == []
 
 
 def test_pipeline_uses_frozen_layout_without_resolving(

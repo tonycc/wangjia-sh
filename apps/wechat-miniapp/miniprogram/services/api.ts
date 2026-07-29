@@ -61,8 +61,8 @@ type ReverseRenderJobQuotaResponse =
   paths["/api/v1/render-jobs/{job_id}/quota-reversal"]["post"]["responses"][200]["content"]["application/json"];
 type GetStructureSnapshotResponse =
   paths["/api/v1/structure-snapshots/{snapshot_id}"]["get"]["responses"][200]["content"]["application/json"];
-type SubmitConsultLeadResponse =
-  paths["/api/v1/render-jobs/{job_id}/leads"]["post"]["responses"][201]["content"]["application/json"];
+type CreateConsultLeadResponse =
+  paths["/api/v1/leads"]["post"]["responses"][201]["content"]["application/json"];
 
 type HttpMethod = "GET" | "POST" | "PUT";
 
@@ -540,13 +540,12 @@ export function listUserRenderJobs(
 }
 
 export function submitConsultLead(
-  jobId: string,
   body: CreateConsultLeadRequest,
-): Promise<SubmitConsultLeadResponse> {
-  return request<SubmitConsultLeadResponse>({
+): Promise<CreateConsultLeadResponse> {
+  return request<CreateConsultLeadResponse>({
     auth: true,
     body,
     method: "POST",
-    path: `/api/v1/render-jobs/${jobId}/leads`,
+    path: "/api/v1/leads",
   });
 }

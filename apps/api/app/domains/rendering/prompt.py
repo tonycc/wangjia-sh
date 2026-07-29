@@ -1,3 +1,5 @@
+import hashlib
+import json
 from collections import Counter
 from dataclasses import dataclass
 from typing import Any
@@ -81,7 +83,9 @@ def _window_anchor_sentence(openings: list[VisibleOpening]) -> str | None:
             )
     return (
         "、".join(anchors)
-        + "是窗户。每扇窗必须保留在对应墙面和平面内，不得跨过墙角移动到相邻墙面；"
+        + "是窗户（包括落地窗、飘窗或玻璃窗），不是门、门洞或木门。"
+        "每扇窗必须保留玻璃、窗框和原有分格，并留在对应墙面和平面内，"
+        "不得改成任何门扇或门框，不得跨过墙角移动到相邻墙面；"
         "侧墙窗不得改到正面墙或家具后方。"
     )
 
@@ -177,6 +181,29 @@ _OVERVIEW_COMPOSITION = (
     "主要家具应完整入镜。"
 )
 
+_CAMERA_LOCK = (
+    "机位与构图硬约束：图1和图2使用同一最终出图机位，其像素坐标就是最终画面的"
+    "取景基准；必须保持相机位置、朝向、水平线、透视消失点、可见墙面及画面裁切关系"
+    "与控制图一致。不得旋转、镜像、反向取景、切换到房间另一侧或重新选择主墙；"
+    "门、窗、墙角和家具占位必须留在控制图对应的画面位置与相对大小。"
+)
+
+RENDER_PROMPT_TEMPLATE_VERSION = "render-prompt-v2"
+RENDER_PROMPT_TEMPLATE_HASH = hashlib.sha256(
+    json.dumps(
+        {
+            "version": RENDER_PROMPT_TEMPLATE_VERSION,
+            "base_negatives": _BASE_NEGATIVES,
+            "overview_composition": _OVERVIEW_COMPOSITION,
+            "camera_lock": _CAMERA_LOCK,
+            "semantic_palette_legend": SEMANTIC_PALETTE_LEGEND,
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+).hexdigest()
+
 
 def _bedroom_atmosphere_sentence(
     room_type: str,
@@ -255,6 +282,7 @@ class RenderPromptBuilder:
                     "两图表达同一房间、同一机位，必须同时遵守。"
                 )
                 sentences.append(SEMANTIC_PALETTE_LEGEND)
+            sentences.append(_CAMERA_LOCK)
             # edit:指令式重绘口吻(编辑模型);reference:参考图口吻(默认)。措辞随
             # 模型能力配置切换,参考图模式为配置回退(OPT1-11)。
             # 图文一致(蓝图 §5-⑥)+ 防增减:控制图已定门窗位置,prompt 再钳一道
@@ -343,12 +371,31 @@ class RenderPromptBuilder:
         )
 
         negatives = list(_BASE_NEGATIVES)
+        if has_control_image:
+            negatives.extend(
+                [
+                    "切换视角",
+                    "反向视角",
+                    "镜像构图",
+                    "相机旋转",
+                    "机位漂移",
+                    "重新选择主墙",
+                    "门窗屏幕位置漂移",
+                ]
+            )
         if furniture_wireframe:
             negatives.extend(["金属框架", "空心盒子", "货架", "线框家具"])
         if furniture_wireframe or furniture_filled:
             negatives.extend(["家具移位", "家具遮挡门窗", "门洞变成柜体"])
         if visible_openings and any(item.kind == "window" for item in visible_openings):
-            negatives.append("窗户跨墙移位")
+            negatives.extend(
+                [
+                    "窗户跨墙移位",
+                    "窗户变成门",
+                    "落地窗变成木门",
+                    "玻璃窗变成门扇",
+                ]
+            )
         if visible_openings is not None:
             if any(item.kind == "door" for item in visible_openings):
                 negatives.extend(["额外门", "新增门洞", "门数量错误"])

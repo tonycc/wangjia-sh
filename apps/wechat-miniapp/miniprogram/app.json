@@ -23,7 +23,7 @@
     "backgroundColor": "#F7F3EC",
     "navigationBarBackgroundColor": "#F7F3EC",
     "navigationBarTextStyle": "black",
-    "navigationBarTitleText": "煜空间 AI"
+    "navigationBarTitleText": "煜空间"
   },
   "usingComponents": {
     "bottom-tab": "/components/bottom-tab/index",

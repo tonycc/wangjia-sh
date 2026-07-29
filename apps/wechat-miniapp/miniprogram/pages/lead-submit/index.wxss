@@ -2,14 +2,8 @@
   background: #fbfaf7;
 }
 
-.lead-hero {
-  width: 100%;
-  height: 192rpx;
-  border-radius: 18rpx;
-}
-
 .lead-copy {
-  margin-top: 20rpx;
+  padding: 16rpx 4rpx 4rpx;
 }
 
 .lead-title {
@@ -28,45 +22,6 @@
 .form-card {
   margin-top: 24rpx;
   padding: 20rpx 22rpx 24rpx;
-}
-
-.summary-strip {
-  display: flex;
-  align-items: center;
-  min-height: 96rpx;
-  padding-bottom: 18rpx;
-  border-bottom: 1rpx solid #eeece5;
-}
-
-.summary-floorplan {
-  width: 92rpx;
-  height: 70rpx;
-  overflow: hidden;
-  background: #f4f2eb;
-  border-radius: 10rpx;
-}
-
-.summary-text {
-  flex: 1;
-  min-width: 0;
-  margin-left: 16rpx;
-  color: #171d18;
-  font-size: 24rpx;
-  font-weight: 700;
-}
-
-.summary-text text {
-  display: block;
-  margin-top: 6rpx;
-  color: #777e76;
-  font-size: 20rpx;
-  font-weight: 400;
-}
-
-.summary-thumb {
-  width: 92rpx;
-  height: 62rpx;
-  border-radius: 8rpx;
 }
 
 .phone-input-wrap {

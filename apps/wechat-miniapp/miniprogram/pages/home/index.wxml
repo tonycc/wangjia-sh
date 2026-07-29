@@ -9,7 +9,7 @@
     <!-- Brand row (on image, white) -->
     <view class="brand-row">
       <view class="brand-logo">Z</view>
-      <text class="brand-name">AI煜空间</text>
+      <text class="brand-name">煜空间</text>
       <view class="brand-bell">
         <view class="ico-bell"></view>
       </view>
@@ -17,7 +17,7 @@
 
 <!-- Content (bottom-left, white on image) -->
     <view class="hero-content">
-      <text class="hero-mono">AI · 30 秒出图</text>
+      <text class="hero-mono">自动生成 · 快速出图</text>
       <text class="hero-title">整屋设计</text>
       <text class="hero-sub">一键生成 3D 装修效果图</text>
       <button class="hero-cta" bindtap="handleGenerate">

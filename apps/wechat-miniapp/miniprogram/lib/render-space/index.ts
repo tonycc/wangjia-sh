@@ -15,6 +15,7 @@ import { pointInPolygon } from "../floorplan/geometry";
 import {
   getRecordList,
   getString,
+  toOpeningKind,
   toOpeningPoints,
   toInterval,
   toStructureElementPoints,
@@ -255,8 +256,7 @@ function windowOpeningPointSets(
 ): Point2D[][] {
   return getRecordList(structure.openings)
     .filter((opening) => {
-      const kind = (getString(opening.type) || getString(opening.tp)).toLowerCase();
-      return kind.includes("window");
+      return toOpeningKind(opening) === "window";
     })
     .map((opening) => toOpeningPoints(opening))
     .filter((points) => points.length >= 2);

@@ -16,9 +16,9 @@ class CreateConsultLeadRequest(BaseModel):
 class ConsultLead(BaseModel):
     id: str
     user_id: str
-    render_job_id: str
-    plan_snapshot_id: str
-    style_template_id: str
+    render_job_id: str | None
+    plan_snapshot_id: str | None
+    style_template_id: str | None
     phone: str
     contact_name: str
     city: str
@@ -59,7 +59,3 @@ class UpdateConsultLeadRequest(BaseModel):
         if self.status is None and self.follow_up_note is None:
             raise ValueError("status or follow_up_note is required")
         return self
-
-
-class SubmitConsultLeadResponse(ConsultLead):
-    duplicated: bool = False

@@ -1,34 +1,23 @@
 import {
   getErrorMessage,
-  getLatestRenderJob,
-  getSelectedPlan,
   submitConsultLead,
 } from "../../services/api";
+import { getSession } from "../../services/session";
 
 Page({
   data: {
-    city: "上海",
-    contactName: "王先生",
+    city: "",
+    contactName: "",
     errorMessage: "",
-    jobId: "",
     note: "",
     phone: "",
     submitting: false,
   },
 
-  onLoad(options: Record<string, string | undefined>) {
-    const latestJob = getLatestRenderJob();
-    const selectedPlan = getSelectedPlan();
-    const jobId = options.jobId ? decodeURIComponent(options.jobId) : latestJob?.id ?? "";
-    const city = latestJob?.floor_plan_snapshot?.city ?? selectedPlan?.city ?? this.data.city;
-
-    this.setData({
-      city,
-      jobId,
-    });
-
-    if (!jobId) {
-      this.setData({ errorMessage: "暂时无法找到渲染任务" });
+  onLoad() {
+    const phone = getSession()?.phone;
+    if (phone) {
+      this.setData({ phone });
     }
   },
 
@@ -49,16 +38,10 @@ Page({
   },
 
   async handleSubmit() {
-    const jobId = this.data.jobId;
     const contactName = this.data.contactName.trim();
     const phone = this.data.phone.trim();
     const city = this.data.city.trim();
     const note = this.data.note.trim();
-
-    if (!jobId) {
-      this.setData({ errorMessage: "暂时无法找到渲染任务" });
-      return;
-    }
 
     if (!contactName) {
       this.setData({ errorMessage: "请输入联系人" });
@@ -81,7 +64,7 @@ Page({
     });
 
     try {
-      const lead = await submitConsultLead(jobId, {
+      await submitConsultLead({
         city,
         contact_name: contactName,
         note: note || undefined,
@@ -89,9 +72,7 @@ Page({
       });
 
       wx.redirectTo({
-        url: `/pages/lead-success/index?jobId=${encodeURIComponent(jobId)}&duplicated=${
-          lead.duplicated ? "1" : "0"
-        }`,
+        url: "/pages/lead-success/index",
       });
     } catch (error) {
       this.setData({
@@ -101,5 +82,4 @@ Page({
       this.setData({ submitting: false });
     }
   },
-
 });

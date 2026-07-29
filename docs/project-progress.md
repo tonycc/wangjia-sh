@@ -1,18 +1,20 @@
 # 项目进度
 
-> 更新日期：2026-07-28。本文档以代码仓库当前 `main` 实际落地和最新准入记录为准。
+> 更新日期：2026-07-29。本文档以代码仓库当前实际落地、AI-RENDER-620 R2
+> 完成状态和最新正式记录为准。
 
 ## 当前口径
 
 本项目已形成微信小程序、FastAPI API、Celery worker、对象存储、Vue 管理端的本地验收闭环，并在 MVP 主链路之上完成了**供应链能力扩展 Phase 0–1**（IAM、物料域；原 Phase 2 报价域已被智能算量 v2 干净切换取代）、一轮**管理端 UI 重构**、**AI 唯一在线链 D1-D5 收口**、**C9-R1 Q3 离线保守回放**，以及**运行时配置单一来源**收口。
 
-当前渲染运行目标态为：冻结输入与 ControlBundle → 多图 AI 主生成 → Q0/Q1 固定执行
+当前渲染目标态为：冻结输入与 ControlBundle → 多图 AI 主生成 → Q0/Q1 固定执行
 与 Q2/Q3 可配置门禁 → 单 bbox repair/一次全局重生成 → 唯一 selected 或稳定失败。
-Q2/Q3 默认 `shadow`；运营端可切换 `off/shadow/enforce`，配置只影响新任务，Q3
-为 `off` 时不调用质量 VLM。`off/plan_only` 先交付后异步评测，只有恢复模式
-`execute` 才在 selected 前应用 `enforce` 候选闸。PBR、Blender、PBR shadow、Liblib、旧
-Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家乐临时样本数据；真实酷家乐 API
-尚未接入。
+当前实际主模型输入仍是 `whitebox + semantic` 双图，尚未接入 `style_ref`；Q2/Q3
+默认 `shadow`，普通业务基线 recovery=`off`。恢复代码仍存在，但本轮不启用
+`plan_only/execute`。PBR、Blender、PBR shadow、Liblib、旧 Refiner 和单图控制兼容
+不再是在线回退链。RealKujialeAdapter 已接线并可由运行配置选择；Mock 只保留给测试和
+本地演示。用户已确认 production/体验版存在真实户型搜索与渲染流量，精确 production
+SHA、模型配置和任务快照仍由 AI-RENDER-620 R8 随新建真实任务补证。
 
 ## 已完成范围
 
@@ -30,16 +32,23 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
 
 ### AI 唯一在线链（当前主线）
 
-- **输入与控制**：SceneSpec/layout revision、相机、尺寸和模型配置冻结；同源白模、Semantic、
-  instance、depth、protect mask 组成版本化 ControlBundle。新任务的生成控制配方已切换为
-  `solid + filled_v2`：白模使用类别代理几何，Semantic 使用同源家具分类色块；多图请求
-  显式标注图1/图2角色并保护门洞不被解释为柜体。历史 `none/filled` 任务继续按冻结
-  快照回放。
+- **输入与控制**：当前 `ControlBundleV1` 只包含同源 whitebox/semantic；instance、
+  depth、protect mask 和 style_ref 尚未进入当前 bundle。新任务家具控制算法版本为
+  `filled_v3`，多图请求显式标注图1/图2角色。完整视口与风格图仍由 AI-RENDER-620
+  后续整改。
+- **真实开口规范化**：AI-RENDER-620 R1 已完成。真实与 Mock 酷家乐入口统一归一
+  门、窗、普通开口，保留原始类型/子类型/宿主墙/自身跨度/真实标高；SceneSpec V1、
+  whitebox、semantic、透视可见性和小程序 2D/3D 预览使用同一几何。未知类型、缺失
+  自身几何和宿主墙不匹配均有可观测告警。
+- **SceneSpec 冻结回放**：AI-RENDER-620 R2 已完成。新任务使用 `SceneSpecV2`
+  冻结规范化开口、结构/布局版本、控制图与尺寸配方、StyleTemplate 和最终 Prompt；
+  pipeline/preflight/控制图及重试只消费 V2 冻结输入，历史任务继续按 V1 回放。job
+  与 SceneSpec 配方漂移会在供应商调用前以 `input_snapshot_invalid` 失败。
 - **质量与恢复**：Q0-Q3、write-ahead attempt、候选优先质量闸、单 bbox repair、一次全局
   重生成、成本/deadline、候选裁决、唯一 selected 和 provenance 已接入；运营端已增加
   Q2/Q3 `off/shadow/enforce` 配置，Q0/Q1 固定执行；运营端同时展示恢复交付模式和
   质检是否实际参与 selected 前裁决。
-- **阶段 B2**：Q3 正式人工准入为 `GO`。
+- **阶段 B2**：Q3 工程接入完成，Pilot 正式记录结论为 `EXTEND`，Q3 保持 `shadow`。
 - **阶段 C**：工程链和真实 calibration 已完成，当前结论 `EXTEND`。39 输出中识别出
   22 个 Q3 false negative、15 个 false positive、12 个 false failure；24 个全局重生成
   没有人工正收益。C9-R1 将 8 条干净主图保留为自动接受、31 条收敛为人工复核、0 条
@@ -54,9 +63,9 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
   结论为 `BLOCKED_BEFORE_PAID_RUN`。C1 已冻结专用范围 100% 人工复核、禁止自动用户
   交付、54 输出受控证据边界、calibration 15 元/holdout 6 元停止线，以及
   summary-v2/双人 freeze 工具；公开生产 98%/99% 门槛保持未满足、不豁免。
-- **上线策略**：阶段 C `EXTEND` 不再阻塞 D6-B 专用内部租户小批量 `execute`，但每个输出
-  必须人工确认且不得向真实用户自动交付；公开生产
-  自动交付仍需一次新 calibration、holdout 和阶段 C 正式 `GO`。
+- **当前实测策略**：按 2026-07-29 决定，AI-RENDER-620 不再执行双图/三图 A/B 或统计
+  准入；功能开发完成后直接走真实小程序、酷家乐、后端、对象存储和供应商全链路实测。
+  Q3 保持 `shadow`，recovery 保持 `off`，成功主结果始终允许用户查看。
 
 ### 管理端与运行时配置
 
@@ -75,14 +84,14 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
 - `apps/api/app/integrations/kujiale/mock.py`：酷家乐临时样本 adapter。
 - `apps/api/app/integrations/kujiale/mock_meshes.json`：酷家乐临时样本 mesh 数据。
 
-保留原因：酷家乐真实 API 还没有正式对接，小程序确认户型和渲染链路仍需要 `MockKujialeAdapter` 提供户型与 mesh 数据。真实 adapter 完成并通过小程序户型确认、3D 结构展示、渲染任务创建和管理端任务详情验收后，再删除上述两项。详见 [运行时替身清单](runbooks/runtime-substitutes.md)。
+保留原因：作为自动化测试和本地演示 fixture。业务租户可通过 `kujiale_mode=real` 使用
+RealKujialeAdapter，不得再把 Mock 描述为 production 唯一数据源。
 
 ## 已知待办
 
-1. **AI-RENDER-610 受控 production 上线**：L0 已完成并结论 `BLOCKED`；本地部署资产
-   通过，待推送候选 SHA，并确认 GitHub Production Environment/GHCR、腾讯云服务器、
-   域名/备案、COS、生产配置和微信真机。
-2. **接入真实酷家乐 adapter**，替换当前临时样本数据源（公开生产真实户型的核心阻塞）。
+1. **AI-RENDER-620 R3-R8**：统一视口、接入 style_ref 三图并完成真实流程实测。
+2. **R8 production 证据采集**：随新建真实任务同步保存运行 SHA、默认业务租户渲染配置、
+   job 冻结快照和酷家乐原始类型分布；不再阻塞本地 R1-R7 开发。
 3. **管理端 Dashboard `daily_trend`**：补近 N 天成功/失败计数和前端类型契约。
 4. **生产环境准备**：密钥、对象存储、Redis、Celery worker、管理端账号、小程序真机验收。
 
@@ -94,12 +103,21 @@ Refiner 和单图控制兼容不再是在线回退链。运行时仍保留酷家
 
 ## 最近验证
 
+2026-07-29 在当前工作区：
+
+- AI-RENDER-620 R2 完成：SceneSpec、建单冻结、pipeline/worker、快照完整性和 scene
+  compiler 相关回归 `187 passed`；最终核心冻结/回放复跑 `47 passed`；Ruff 与
+  `git diff --check` 通过。未调用 AI 供应商、未生成付费图片。
+- AI-RENDER-620 R1 完成：后端户型、适配器、缓存、SceneSpec、控制图、scene compiler
+  和 worker 相关回归 `249 passed`，Ruff 通过；小程序 `55 passed`，typecheck、lint
+  通过。未调用 AI 供应商、未生成付费图片。
+
 2026-07-28 在 `main`：
 
 - 效果图机位收敛为每个空间一个系统最佳视角：沿用主角、家具正面、理想距离、
   避障和凹房视线合法性评分，仅返回最高分项；历史多机位缓存通过 storage v3 隔离，
   3D/2D 两套效果图页统一移除第二预设入口，仍允许在最佳视角上微调。
-- 修复生成控制链：新任务冻结 `furniture_control_style=filled_v2`，whitebox 与 Semantic
+- 修复生成控制链：新任务冻结 `furniture_control_style=filled_v3`，whitebox 与 Semantic
   共用同一 FurnitureLayout、相机和 z-buffer；卫生间使用可辨认的马桶/洗手台代理几何、
   非实心淋浴框和独立分类色，Prompt 明确洁具完整性并禁止替换为厨房水槽或岛台。历史
   `none/filled` 保持可回放；边缘开口按 Semantic 同口径执行近平面和画幅裁剪，部分进入

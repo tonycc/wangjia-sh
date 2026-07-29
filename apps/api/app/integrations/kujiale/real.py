@@ -7,6 +7,11 @@ import time
 import httpx
 
 from app.core.logging import log_event
+from app.domains.floorplans.openings import (
+    normalize_opening_kind,
+    normalize_opening_payload,
+    opening_raw_type,
+)
 from app.domains.floorplans.schemas import (
     FloorPlanAreaCatalog,
     FloorPlanCity,
@@ -216,15 +221,40 @@ class RealKujialeAdapter:
         elements: list[dict] = []
 
         for item in infos:
-            tp = item.get("tp", "")
-            if tp == "room":
+            if not isinstance(item, dict):
+                continue
+            raw_type = opening_raw_type(item) or ""
+            normalized_type = raw_type.casefold()
+            opening_kind = normalize_opening_kind(item)
+            if normalized_type == "room":
                 rooms.append(self._map_room(item))
-            elif tp == "wall":
+            elif normalized_type == "wall":
                 walls.append(item)
-            elif tp in ("door", "window", "opening"):
-                openings.append(item)
+            elif opening_kind is not None:
+                normalized = normalize_opening_payload(item)
+                assert normalized is not None
+                openings.append(normalized)
+                if not normalized.get("plan_span"):
+                    log_event(
+                        "kujiale.structure.opening_geometry_missing",
+                        plan_id=plan_id,
+                        item_id=str(item.get("id") or ""),
+                        raw_type=raw_type or "<missing>",
+                    )
             else:
                 elements.append(item)
+                if normalized_type not in {
+                    "beam",
+                    "column",
+                    "floorhole",
+                    "pillar",
+                }:
+                    log_event(
+                        "kujiale.structure.unknown_type",
+                        plan_id=plan_id,
+                        item_id=str(item.get("id") or ""),
+                        raw_type=raw_type or "<missing>",
+                    )
 
         return KujialeStructureMesh(
             plan_id=plan_id,

@@ -27,7 +27,26 @@ from app.core.runtime_config import get_effective_config
 from app.domains.ai_models.errors import AiModelNotFoundError
 from app.domains.ai_models.models import AiModelConfig
 from app.domains.ai_models.service import AiModelService
+from app.domains.floorplans.openings import KUJIALE_OPENING_PARSER_VERSION
 from app.domains.rendering import error_codes
+from app.domains.rendering.control_bundle import (
+    CONTROL_BUNDLE_SCHEMA_VERSION,
+    CONTROL_RENDERER_VERSION,
+)
+from app.domains.rendering.furniture_layout import (
+    CATALOG_VERSION as LAYOUT_CATALOG_VERSION,
+)
+from app.domains.rendering.furniture_layout import (
+    RULESET_VERSION as LAYOUT_RULESET_VERSION,
+)
+from app.domains.rendering.furniture_layout import (
+    SCHEMA_VERSION as LAYOUT_SCHEMA_VERSION,
+)
+from app.domains.rendering.perspective import CAMERA_CONTRACT_VERSION
+from app.domains.rendering.prompt import (
+    RENDER_PROMPT_TEMPLATE_HASH,
+    RENDER_PROMPT_TEMPLATE_VERSION,
+)
 from app.domains.rendering.quality_gate import (
     QUALITY_MODE_ENFORCE,
     build_quality_gate_snapshot,
@@ -42,6 +61,7 @@ from app.domains.rendering.recovery_contracts import (
     RecoveryPolicyV1,
     canonical_recovery_sha256,
 )
+from app.domains.rendering.semantic_map import SEMANTIC_PALETTE_VERSION
 from app.domains.rendering.size_contract import build_size_contract
 from app.integrations.ai_render.capabilities import get_capabilities
 
@@ -638,6 +658,25 @@ def build_renderer_config_snapshot(db_session: Session, tenant_id: str) -> dict[
     # 渲染模式随默认模型 parameters_json 配置(OPT1-11),取不到回退 reference——
     # 与 worker 装配时的回退口径一致。
     render_mode = str(params.get("render_mode", "reference"))
+    size_contract = build_size_contract(params.get("image_size"))
+    size_contract_payload = size_contract.to_dict()
+    input_contract = {
+        "structure_parser_version": KUJIALE_OPENING_PARSER_VERSION,
+        "layout_schema_version": LAYOUT_SCHEMA_VERSION,
+        "layout_catalog_version": LAYOUT_CATALOG_VERSION,
+        "layout_ruleset_version": LAYOUT_RULESET_VERSION,
+        "camera_contract_version": CAMERA_CONTRACT_VERSION,
+        "control_bundle_schema_version": CONTROL_BUNDLE_SCHEMA_VERSION,
+        "control_renderer_version": CONTROL_RENDERER_VERSION,
+        "semantic_palette_version": SEMANTIC_PALETTE_VERSION,
+        "control_map_style": CONTROL_MAP_STYLE_V1,
+        "furniture_control_style": FURNITURE_CONTROL_STYLE_VERSION,
+        "render_mode": render_mode,
+        "prompt_template_version": RENDER_PROMPT_TEMPLATE_VERSION,
+        "prompt_template_hash": RENDER_PROMPT_TEMPLATE_HASH,
+        "size_contract": size_contract_payload,
+        "size_contract_hash": canonical_recovery_sha256(size_contract_payload),
+    }
     return {
         "version": RENDER_CONFIG_SNAPSHOT_V1,
         "control_map_style": CONTROL_MAP_STYLE_V1,
@@ -659,5 +698,6 @@ def build_renderer_config_snapshot(db_session: Session, tenant_id: str) -> dict[
             backup_model=backup_snapshot,
             quality_vlm=quality_vlm_snapshot,
         ),
-        "size_contract": build_size_contract(params.get("image_size")).to_dict(),
+        "size_contract": size_contract_payload,
+        "input_contract": input_contract,
     }

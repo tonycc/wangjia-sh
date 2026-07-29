@@ -66,7 +66,7 @@ npm --workspace packages/api-client run typecheck
 
 线索:
 
-- `POST /api/v1/render-jobs/{job_id}/leads`
+- `POST /api/v1/leads`
 - `GET /api/v1/admin/leads`
 
 运维:

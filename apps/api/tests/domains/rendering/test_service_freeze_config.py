@@ -21,13 +21,26 @@ from app.core.runtime_config import invalidate_cache
 from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db import models as db_models
 from app.db.base import Base
+from app.domains.floorplans.openings import KUJIALE_OPENING_PARSER_VERSION
 from app.domains.floorplans.service import FloorPlanService
 from app.domains.quotas.service import QuotaService
 from app.domains.rendering.config_freeze import (
+    CONTROL_MAP_STYLE_V1,
+    FURNITURE_CONTROL_STYLE_VERSION,
     QUALITY_CONFIG_V1,
     RENDER_CONFIG_SNAPSHOT_V1,
 )
+from app.domains.rendering.control_bundle import (
+    CONTROL_BUNDLE_SCHEMA_VERSION,
+    CONTROL_RENDERER_VERSION,
+)
+from app.domains.rendering.perspective import CAMERA_CONTRACT_VERSION
+from app.domains.rendering.prompt import (
+    RENDER_PROMPT_TEMPLATE_HASH,
+    RENDER_PROMPT_TEMPLATE_VERSION,
+)
 from app.domains.rendering.schemas import CreateRenderJobRequest
+from app.domains.rendering.semantic_map import SEMANTIC_PALETTE_VERSION
 from app.domains.rendering.service import RenderJobService
 from app.domains.rendering.size_contract import RESIZE_POLICY_V1
 from app.integrations.kujiale.cache import KujialeCache
@@ -275,6 +288,31 @@ class TestFreezeConfigSnapshotShape:
         size_contract = job.renderer_config_snapshot_json["size_contract"]
         assert size_contract["requested_output"] == [1280, 1280]
         assert size_contract["logical_viewport"] == [1280, 1280]
+
+    def test_input_recipe_versions_are_frozen_with_size_contract(
+        self,
+        db_session: Session,
+        user: db_models.User,
+    ) -> None:
+        seed_default_ai_model(db_session)
+        job = create_frozen_job(db_session, user)
+
+        snapshot = job.renderer_config_snapshot_json
+        contract = snapshot["input_contract"]
+        assert contract["structure_parser_version"] == KUJIALE_OPENING_PARSER_VERSION
+        assert contract["camera_contract_version"] == CAMERA_CONTRACT_VERSION
+        assert contract["control_bundle_schema_version"] == CONTROL_BUNDLE_SCHEMA_VERSION
+        assert contract["control_renderer_version"] == CONTROL_RENDERER_VERSION
+        assert contract["semantic_palette_version"] == SEMANTIC_PALETTE_VERSION
+        assert contract["control_map_style"] == CONTROL_MAP_STYLE_V1
+        assert (
+            contract["furniture_control_style"]
+            == FURNITURE_CONTROL_STYLE_VERSION
+        )
+        assert contract["prompt_template_version"] == RENDER_PROMPT_TEMPLATE_VERSION
+        assert contract["prompt_template_hash"] == RENDER_PROMPT_TEMPLATE_HASH
+        assert contract["size_contract"] == snapshot["size_contract"]
+        assert len(contract["size_contract_hash"]) == 64
 
     def test_snapshot_is_json_serializable(
         self,

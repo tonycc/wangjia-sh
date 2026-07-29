@@ -72,6 +72,51 @@ def test_door_filled_window_outlined() -> None:
     assert door_delta > window_delta * 3  # 门实心填充远大于窗描边增量
 
 
+def test_floor_window_whitebox_regression_uses_snapshot_height() -> None:
+    room = _square_room()
+    default_window = OpeningGeometry(
+        id="w",
+        kind="window",
+        points=[Point2D(1000, 4000), Point2D(3000, 4000)],
+        host_ids=[],
+    )
+    floor_window = OpeningGeometry(
+        id="w",
+        kind="window",
+        points=default_window.points,
+        host_ids=[],
+        raw_type="FloorWindow",
+        subtype="FloorWindow",
+        sill_mm=0.0,
+        head_mm=2300.0,
+    )
+    default_canvas = build_solid_canvas(
+        SpatialModel(
+            rooms=[room],
+            walls=[],
+            openings=[default_window],
+            structural_elements=[],
+        ),
+        "living_room",
+        256,
+        256,
+    )
+    floor_canvas = build_solid_canvas(
+        SpatialModel(
+            rooms=[room],
+            walls=[],
+            openings=[floor_window],
+            structural_elements=[],
+        ),
+        "living_room",
+        256,
+        256,
+    )
+
+    assert bytes(floor_canvas.pixels) != bytes(default_canvas.pixels)
+    assert _count_black(floor_canvas) > _count_black(default_canvas)
+
+
 def test_no_semantic_colors_in_solid() -> None:
     # solid 是黑白控制图:不得混入语义色板颜色(门蓝/窗绿/地棕)
     canvas = build_solid_canvas(_model(), "living_room", 128, 128)

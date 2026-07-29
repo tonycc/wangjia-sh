@@ -27,7 +27,7 @@
 
   <!-- Content Sheet -->
   <view class="sheet">
-    <!-- AI Quota Card -->
+    <!-- Render Quota Card -->
     <view class="quota-card">
       <view class="quota-left">
         <text class="quota-label">空间渲染额度</text>

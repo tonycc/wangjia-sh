@@ -30,10 +30,12 @@
             <span v-else class="muted">无关联任务</span>
           </el-descriptions-item>
           <el-descriptions-item label="风格模板 ID">
-            <span class="code-text">{{ lead.style_template_id }}</span>
+            <span v-if="lead.style_template_id" class="code-text">{{ lead.style_template_id }}</span>
+            <span v-else class="muted">无关联风格</span>
           </el-descriptions-item>
           <el-descriptions-item label="户型快照 ID">
-            <span class="code-text">{{ lead.plan_snapshot_id }}</span>
+            <span v-if="lead.plan_snapshot_id" class="code-text">{{ lead.plan_snapshot_id }}</span>
+            <span v-else class="muted">无关联户型</span>
           </el-descriptions-item>
         </el-descriptions>
         <el-empty v-else description="暂无线索详情" />

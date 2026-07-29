@@ -1,6 +1,7 @@
 # AI-RENDER-610：受控生产环境上线实施计划
 
-状态: 阻塞（L0 已完成，结论 `BLOCKED`；待外部生产资源就绪）
+状态: 历史 L0 记录已过时（用户确认 production 已有真实流量；精确 SHA/config 在
+AI-RENDER-620 R8 新建真实任务中采集）
 
 任务编号：AI-RENDER-610
 
@@ -32,8 +33,11 @@
 ## 2. 已知边界
 
 - D6-C C2/C3 延期且未执行；旧 calibration 仍为 `EXTEND`。
-- 真实酷家乐 adapter 尚未接入，本轮只能使用已脱敏 fixture 验证 production 新 AI 链；
-  真实用户户型仍被阻塞。
+- RealKujialeAdapter 已接线，用户已确认 production/体验版户型搜索和渲染存在真实流量；
+  但 production 运行 SHA、数据库配置与 job 快照尚未归档，不能把用户侧可见结果等同于
+  L1-L5 全部验收完成。
+- 当前实际 ControlBundle 仍是 whitebox/semantic 双图，Q3 保持 `shadow`，recovery
+  保持 `off`；输入保真与 style_ref 三图整改转 AI-RENDER-620。
 - 生产 Compose、部署、迁移、备份、回退和 Smoke 脚本已存在。
 - 服务器、域名/备案、GitHub Production Environment、GHCR、COS、生产密钥和微信真机状态
   属外部环境，必须在 L0 据实盘点。

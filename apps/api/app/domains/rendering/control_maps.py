@@ -1,3 +1,4 @@
+import logging
 import math
 import struct
 import zlib
@@ -6,6 +7,18 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.core.storage import Storage
+from app.domains.floorplans.openings import (
+    normalize_opening_kind as canonical_opening_kind,
+)
+from app.domains.floorplans.openings import (
+    opening_host_ids,
+    opening_plan_span,
+    opening_raw_type,
+    opening_subtype,
+    opening_vertical_range_mm,
+)
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -37,6 +50,36 @@ class OpeningGeometry:
     kind: str
     points: list[Point2D]
     host_ids: list[str]
+    raw_type: str | None = None
+    subtype: str | None = None
+    sill_mm: float | None = None
+    head_mm: float | None = None
+
+
+def normalize_opening_kind(item: dict[str, Any], fallback: str = "opening") -> str:
+    """兼容旧调用，同时把类型解释集中到 floorplans 领域唯一入口。"""
+
+    return canonical_opening_kind(item) or fallback
+
+
+def opening_height_range_m(
+    opening: OpeningGeometry,
+    ceiling_height: float,
+) -> tuple[float, float]:
+    """控制图使用结构快照真实标高；旧数据缺失时保留版本化既有默认。"""
+
+    if (
+        opening.sill_mm is not None
+        and opening.head_mm is not None
+        and 0 <= opening.sill_mm < opening.head_mm
+    ):
+        low = opening.sill_mm / 1000
+        high = min(opening.head_mm / 1000, ceiling_height)
+        if low < high:
+            return low, high
+    if opening.kind == "window":
+        return 0.9, min(2.2, ceiling_height)
+    return 0.0, min(2.1, ceiling_height)
 
 
 @dataclass(frozen=True)
@@ -97,10 +140,11 @@ class SpatialModelBuilder:
         structural_elements: list[StructuralElementGeometry] = []
 
         for item in structure_infos:
-            item_type = str(item.get("tp") or "")
-            item_id = str(item.get("id") or item_type)
+            item_type = str(item.get("tp") or "").strip()
+            normalized_type = item_type.casefold()
+            item_id = str(item.get("id") or normalized_type)
 
-            if item_type == "room":
+            if normalized_type == "room":
                 polygon = self._curve_loop_points(item.get("roomContour"))
                 if polygon:
                     rooms.append(
@@ -112,7 +156,7 @@ class SpatialModelBuilder:
                             polygon=polygon,
                         )
                     )
-            elif item_type == "wall":
+            elif normalized_type == "wall":
                 points = self._location_points(item.get("location"))
                 if len(points) >= 2:
                     walls.append(
@@ -123,18 +167,24 @@ class SpatialModelBuilder:
                             thickness=self._optional_float(item.get("thickness")),
                         )
                     )
-            elif item_type in {"opening", "door", "window"}:
-                points = self._segment_info_points(item.get("segmentInfos"))
+            elif canonical_opening_kind(item) is not None:
+                points = self._opening_points(item)
                 if len(points) >= 2:
+                    kind = normalize_opening_kind(item)
+                    vertical = opening_vertical_range_mm(item)
                     openings.append(
                         OpeningGeometry(
                             id=item_id,
-                            kind=item_type,
+                            kind=kind,
                             points=points,
-                            host_ids=self._host_ids(item),
+                            host_ids=opening_host_ids(item),
+                            raw_type=opening_raw_type(item),
+                            subtype=opening_subtype(item, kind),
+                            sill_mm=vertical[0] if vertical else None,
+                            head_mm=vertical[1] if vertical else None,
                         )
                     )
-            elif item_type in {"beam", "floorHole", "pillar"}:
+            elif normalized_type in {"beam", "floorhole", "pillar"}:
                 polygon = self._curve_loop_points(item.get("geomLoop2d"))
                 if polygon:
                     structural_elements.append(
@@ -148,7 +198,7 @@ class SpatialModelBuilder:
         return SpatialModel(
             rooms=rooms,
             walls=walls,
-            openings=openings,
+            openings=self._validate_opening_hosts(openings, walls),
             structural_elements=structural_elements,
         )
 
@@ -179,19 +229,21 @@ class SpatialModelBuilder:
         for hole in source.get("holeInfoList") or []:
             if not isinstance(hole, dict):
                 continue
-            wall_id = str(hole.get("wallId") or "")
-            wall = next((candidate for candidate in walls if candidate.id == wall_id), None)
-            points = wall.points if wall is not None else self._segment_info_points(
-                hole.get("segmentInfos")
-            )
+            points = self._opening_points(hole)
             if len(points) < 2:
                 continue
+            kind = normalize_opening_kind(hole)
+            vertical = opening_vertical_range_mm(hole)
             openings.append(
                 OpeningGeometry(
                     id=str(hole.get("holeId") or hole.get("id") or "opening"),
-                    kind=str(hole.get("type") or hole.get("tp") or "opening"),
+                    kind=kind,
                     points=points,
-                    host_ids=[wall_id] if wall_id else [],
+                    host_ids=opening_host_ids(hole),
+                    raw_type=opening_raw_type(hole),
+                    subtype=opening_subtype(hole, kind),
+                    sill_mm=vertical[0] if vertical else None,
+                    head_mm=vertical[1] if vertical else None,
                 )
             )
 
@@ -202,7 +254,7 @@ class SpatialModelBuilder:
         return SpatialModel(
             rooms=rooms,
             walls=walls,
-            openings=openings,
+            openings=self._validate_opening_hosts(openings, walls),
             structural_elements=structural_elements,
         )
 
@@ -409,38 +461,74 @@ class SpatialModelBuilder:
             Point2D(min_x, max_y),
         ]
 
-    def _segment_info_points(self, segment_infos: Any) -> list[Point2D]:
-        if not isinstance(segment_infos, list):
-            return []
+    def _opening_points(self, item: dict[str, Any]) -> list[Point2D]:
+        return [
+            point
+            for value in opening_plan_span(item)
+            if (point := self._dict_point(value)) is not None
+        ]
 
-        longest: tuple[float, list[Point2D]] = (0.0, [])
-        for segment_info in segment_infos:
-            if not isinstance(segment_info, dict):
+    def _validate_opening_hosts(
+        self,
+        openings: list[OpeningGeometry],
+        walls: list[WallGeometry],
+    ) -> list[OpeningGeometry]:
+        wall_by_id = {wall.id: wall for wall in walls}
+        for opening in openings:
+            if not opening.host_ids:
                 continue
-            curve3d = segment_info.get("curve3d")
-            if not isinstance(curve3d, dict):
-                continue
-            for curve in curve3d.get("curves") or []:
-                if not isinstance(curve, dict):
-                    continue
-                p0 = self._dict_point(curve.get("p0"))
-                p1 = self._dict_point(curve.get("p1"))
-                if p0 is None or p1 is None:
-                    continue
-                length = math.dist((p0.x, p0.y), (p1.x, p1.y))
-                if length > longest[0]:
-                    longest = (length, [p0, p1])
-        return longest[1]
+            hosts = [
+                wall_by_id[host_id]
+                for host_id in opening.host_ids
+                if host_id in wall_by_id
+            ]
+            if not hosts or not any(
+                self._opening_lies_on_wall(opening, wall) for wall in hosts
+            ):
+                logger.warning(
+                    "opening_host_mismatch opening_id=%s host_ids=%s",
+                    opening.id,
+                    opening.host_ids,
+                )
+        return openings
 
-    def _host_ids(self, item: dict[str, Any]) -> list[str]:
-        host_id = item.get("hostId")
-        host_ids = [str(host_id)] if host_id else []
-        for segment_info in item.get("segmentInfos") or []:
-            if not isinstance(segment_info, dict):
-                continue
-            for host in segment_info.get("hosts") or []:
-                host_ids.append(str(host))
-        return list(dict.fromkeys(host_ids))
+    def _opening_lies_on_wall(
+        self,
+        opening: OpeningGeometry,
+        wall: WallGeometry,
+    ) -> bool:
+        if len(opening.points) < 2 or len(wall.points) < 2:
+            return False
+        tolerance = max((wall.thickness or 0.0) / 2 + 50.0, 100.0)
+        return all(
+            min(
+                self._point_segment_distance(point, start, end)
+                for start, end in zip(wall.points, wall.points[1:], strict=False)
+            )
+            <= tolerance
+            for point in (opening.points[0], opening.points[-1])
+        )
+
+    def _point_segment_distance(
+        self,
+        point: Point2D,
+        start: Point2D,
+        end: Point2D,
+    ) -> float:
+        dx, dy = end.x - start.x, end.y - start.y
+        length_squared = dx * dx + dy * dy
+        if length_squared <= 1e-12:
+            return math.dist((point.x, point.y), (start.x, start.y))
+        ratio = max(
+            0.0,
+            min(
+                1.0,
+                ((point.x - start.x) * dx + (point.y - start.y) * dy)
+                / length_squared,
+            ),
+        )
+        projection = Point2D(start.x + ratio * dx, start.y + ratio * dy)
+        return math.dist((point.x, point.y), (projection.x, projection.y))
 
     def _dict_point(self, value: Any) -> Point2D | None:
         if not isinstance(value, dict):

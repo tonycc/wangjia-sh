@@ -1,7 +1,9 @@
-"""SceneSpecV1 领域校验（SCENE-001）。"""
+"""SceneSpec V1/V2 领域校验（SCENE-001 / AI-RENDER-620 R2）。"""
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 from typing import Any
 
@@ -25,6 +27,12 @@ from app.domains.scenes.schemas import (
     AssumedValue,
     SceneSpecV1,
     ValueSource,
+)
+from app.domains.scenes.schemas_v2 import (
+    CANONICAL_RULES_VERSION_V2,
+    REQUIRED_RULE_VERSIONS_V2,
+    SCHEMA_VERSION_V2,
+    SceneSpecV2,
 )
 from app.domains.styles.style_kit import StyleKitError, validate_style_kit_integrity
 
@@ -102,7 +110,10 @@ def _approx_eq(left: float, right: float, *, eps: float = COORD_CONSISTENCY_EPS_
     return abs(left_q - right_q) <= eps + 1e-9
 
 
-def _validate_style_kit_fields(spec: SceneSpecV1) -> None:
+SceneSpec = SceneSpecV1 | SceneSpecV2
+
+
+def _validate_style_kit_fields(spec: SceneSpec) -> None:
     """StyleKit 三者全缺（历史兼容）或三者齐全且通过完整性校验。"""
     kit = spec.design.style_kit
     revision = spec.metadata.style_kit_revision
@@ -128,19 +139,78 @@ def _validate_style_kit_fields(spec: SceneSpecV1) -> None:
         raise SceneSpecValidationError(exc.code, str(exc)) from exc
 
 
-def validate_scene_spec(spec: SceneSpecV1) -> None:
+def _validate_v2_input_contract(spec: SceneSpecV2) -> None:
+    contract = spec.metadata.input_contract
+    required_text = {
+        "structure_parser_version": contract.structure_parser_version,
+        "camera_contract_version": contract.camera_contract_version,
+        "control_bundle_schema_version": contract.control_bundle_schema_version,
+        "control_renderer_version": contract.control_renderer_version,
+        "semantic_palette_version": contract.semantic_palette_version,
+        "control_map_style": contract.control_map_style,
+        "furniture_control_style": contract.furniture_control_style,
+        "render_mode": contract.render_mode,
+        "prompt_template_version": contract.prompt_template_version,
+        "prompt_template_hash": contract.prompt_template_hash,
+        "size_contract_hash": contract.size_contract_hash,
+    }
+    for name, value in required_text.items():
+        if not value:
+            raise SceneSpecValidationError(
+                "incomplete_input_contract",
+                f"metadata.input_contract.{name} empty",
+            )
+    design = spec.design
+    if (
+        contract.layout_schema_version != design.layout_schema_version
+        or contract.layout_catalog_version != design.layout_catalog_version
+        or contract.layout_ruleset_version != design.layout_ruleset_version
+    ):
+        raise SceneSpecValidationError(
+            "layout_contract_mismatch",
+            "metadata.input_contract layout versions != design layout versions",
+        )
+    size_payload = contract.size_contract.model_dump(mode="json")
+    expected_size_hash = hashlib.sha256(
+        json.dumps(
+            size_payload,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    ).hexdigest()
+    if contract.size_contract_hash != expected_size_hash:
+        raise SceneSpecValidationError(
+            "size_contract_hash_mismatch",
+            (
+                f"metadata.input_contract.size_contract_hash="
+                f"{contract.size_contract_hash!r} expected={expected_size_hash!r}"
+            ),
+        )
+
+
+def validate_scene_spec(spec: SceneSpec) -> None:
     """校验结构 ID、有限坐标、正尺寸、布局 hash、家具稳定 ID、相机、来源与 content_hash。"""
-    if spec.metadata.schema_version != SCHEMA_VERSION:
+    if isinstance(spec, SceneSpecV2):
+        expected_schema_version = SCHEMA_VERSION_V2
+        expected_canonical_version = CANONICAL_RULES_VERSION_V2
+        expected_rule_versions = REQUIRED_RULE_VERSIONS_V2
+        _validate_v2_input_contract(spec)
+    else:
+        expected_schema_version = SCHEMA_VERSION
+        expected_canonical_version = CANONICAL_RULES_VERSION
+        expected_rule_versions = REQUIRED_RULE_VERSIONS
+    if spec.metadata.schema_version != expected_schema_version:
         raise SceneSpecValidationError(
             "unsupported_schema_version",
             f"schema_version={spec.metadata.schema_version!r}",
         )
-    if spec.metadata.canonical_rules_version != CANONICAL_RULES_VERSION:
+    if spec.metadata.canonical_rules_version != expected_canonical_version:
         raise SceneSpecValidationError(
             "unsupported_canonical_rules_version",
             (
                 f"canonical_rules_version={spec.metadata.canonical_rules_version!r} "
-                f"!= {CANONICAL_RULES_VERSION!r}"
+                f"!= {expected_canonical_version!r}"
             ),
         )
     if spec.metadata.hash_algorithm != HASH_ALGORITHM:
@@ -148,12 +218,12 @@ def validate_scene_spec(spec: SceneSpecV1) -> None:
             "unsupported_hash_algorithm",
             f"hash_algorithm={spec.metadata.hash_algorithm!r}",
         )
-    if dict(spec.metadata.rule_versions) != REQUIRED_RULE_VERSIONS:
+    if dict(spec.metadata.rule_versions) != expected_rule_versions:
         raise SceneSpecValidationError(
             "invalid_rule_versions",
             (
                 f"rule_versions={dict(spec.metadata.rule_versions)!r} "
-                f"!= required={REQUIRED_RULE_VERSIONS!r}"
+                f"!= required={expected_rule_versions!r}"
             ),
         )
     if not spec.metadata.structure_snapshot_id:
@@ -267,6 +337,20 @@ def validate_scene_spec(spec: SceneSpecV1) -> None:
                 "opening_above_ceiling",
                 f"opening {opening.id!r} head_mm={head} > ceiling_height_mm={ceiling_mm}",
             )
+        if isinstance(spec, SceneSpecV2):
+            if opening.source_snapshot_hash != spec.metadata.structure_hash:
+                raise SceneSpecValidationError(
+                    "opening_snapshot_hash_mismatch",
+                    f"opening {opening.id!r} source_snapshot_hash mismatch",
+                )
+            if (
+                opening.parser_version
+                != spec.metadata.input_contract.structure_parser_version
+            ):
+                raise SceneSpecValidationError(
+                    "opening_parser_version_mismatch",
+                    f"opening {opening.id!r} parser_version mismatch",
+                )
 
     for element in spec.structure.structural_elements:
         if len(element.polygon) < 3:

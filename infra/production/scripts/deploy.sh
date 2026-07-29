@@ -82,7 +82,7 @@ if [[ "$(grep -c ":$GIT_SHA$" "$CANDIDATE")" -ne 2 ]]; then
 fi
 compose=(docker compose --project-name "$COMPOSE_PROJECT_NAME" --file "$COMPOSE_FILE" \
   --env-file "$ENV_FILE" --env-file "$CANDIDATE")
-"${compose[@]}" pull
+"${compose[@]}" pull --quiet api admin-web
 "${compose[@]}" up -d postgres redis minio
 "${compose[@]}" run --rm migration
 

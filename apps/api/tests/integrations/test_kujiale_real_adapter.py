@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
@@ -13,6 +15,9 @@ from app.integrations.kujiale.real import RealKujialeAdapter
 
 APP_KEY = "test-app-key"
 APP_SECRET = "test-app-secret"
+OPENING_VARIANTS_FIXTURE = (
+    Path(__file__).parents[1] / "fixtures" / "kujiale_opening_variants.json"
+)
 
 
 # ------------------------------------------------------------------
@@ -465,6 +470,71 @@ class TestGetStructureMesh:
         assert mesh.elementMeshInfoList[0]["tp"] == "pillar"
 
         assert mesh.raw_snapshot_url is None
+
+    def test_normalizes_opening_variants_and_preserves_source_semantics(
+        self,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        payload = json.loads(OPENING_VARIANTS_FIXTURE.read_text(encoding="utf-8"))
+
+        def handler(_: httpx.Request) -> httpx.Response:
+            return _ok_response(payload)
+
+        client = httpx.Client(transport=httpx.MockTransport(handler))
+        adapter = RealKujialeAdapter(
+            app_key=APP_KEY,
+            app_secret=APP_SECRET,
+            client=client,
+        )
+
+        with caplog.at_level("INFO", logger="app.observability"):
+            mesh = adapter.get_structure_mesh("PLAN-OPENING-VARIANTS")
+
+        openings = {item["id"]: item for item in mesh.holeInfoList}
+        assert set(openings) == {
+            "floor-window",
+            "bay-window",
+            "sliding-door",
+            "normal-window",
+            "plain-opening",
+        }
+        assert openings["floor-window"] == {
+            **next(
+                item
+                for item in payload["structureInfos"]
+                if item.get("id") == "floor-window"
+            ),
+            "tp": "window",
+            "opening_kind": "window",
+            "opening_subtype": "FloorWindow",
+            "raw_type": "FloorWindow",
+            "host_ids": ["wall-bottom"],
+            "plan_span": [
+                {"x": 500.0, "y": 0.0},
+                {"x": 1700.0, "y": 0.0},
+            ],
+            "sill_mm": 0.0,
+            "head_mm": 2300.0,
+        }
+        assert openings["bay-window"]["opening_kind"] == "window"
+        assert openings["bay-window"]["opening_subtype"] == "BayWindow"
+        assert openings["bay-window"]["host_ids"] == ["wall-bottom"]
+        assert (openings["bay-window"]["sill_mm"], openings["bay-window"]["head_mm"]) == (
+            700.0,
+            2100.0,
+        )
+        assert openings["sliding-door"]["opening_kind"] == "door"
+        assert openings["sliding-door"]["opening_subtype"] == "SlidingDoor"
+        assert openings["sliding-door"]["host_ids"] == ["wall-right"]
+        assert openings["normal-window"]["raw_type"] == "Window"
+        assert openings["plain-opening"]["opening_kind"] == "opening"
+        assert len(mesh.roomInfoList) == 1
+        assert len(mesh.wallProfile) == 6
+        assert [
+            item["id"] for item in mesh.elementMeshInfoList
+        ] == ["unknown-opening-like-element"]
+        assert "kujiale.structure.unknown_type" in caplog.text
+        assert "PocketPortal" in caplog.text
 
     def test_handles_empty_structure_infos(self) -> None:
         def handler(_: httpx.Request) -> httpx.Response:

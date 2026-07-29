@@ -183,6 +183,55 @@ def test_semantic_palette_coverage() -> None:
         assert _color_pixels(canvas, PALETTE[name]), f"{name} not rendered"
 
 
+def test_floor_window_visual_regression_uses_snapshot_height() -> None:
+    room = _square_room()
+    default_window = OpeningGeometry(
+        id="window",
+        kind="window",
+        points=[Point2D(1000, 4000), Point2D(3000, 4000)],
+        host_ids=[],
+    )
+    floor_window = OpeningGeometry(
+        id="window",
+        kind="window",
+        points=default_window.points,
+        host_ids=[],
+        raw_type="FloorWindow",
+        subtype="FloorWindow",
+        sill_mm=0.0,
+        head_mm=2300.0,
+    )
+    default_canvas = build_semantic_canvas(
+        SpatialModel(
+            rooms=[room],
+            walls=[],
+            openings=[default_window],
+            structural_elements=[],
+        ),
+        "living_room",
+        256,
+        256,
+    )
+    floor_canvas = build_semantic_canvas(
+        SpatialModel(
+            rooms=[room],
+            walls=[],
+            openings=[floor_window],
+            structural_elements=[],
+        ),
+        "living_room",
+        256,
+        256,
+    )
+
+    default_pixels = _color_pixels(default_canvas, PALETTE["window"])
+    floor_pixels = _color_pixels(floor_canvas, PALETTE["window"])
+    assert default_pixels
+    assert len(floor_pixels) > len(default_pixels) * 1.4
+    assert min(y for _, y in floor_pixels) <= min(y for _, y in default_pixels)
+    assert max(y for _, y in floor_pixels) > max(y for _, y in default_pixels)
+
+
 def test_floor_renders_below_ceiling_in_image() -> None:
     canvas = build_semantic_canvas(_model_with_far_wall_openings(), "living_room", 128, 128)
     floor_ys = [y for _, y in _color_pixels(canvas, PALETTE["floor"])]

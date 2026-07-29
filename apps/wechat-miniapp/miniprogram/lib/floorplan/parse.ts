@@ -118,19 +118,122 @@ export function toStructureElementPoints(element: Record<string, unknown>): Poin
   return toCurveLoopPoints(element.geomLoop2d);
 }
 
-export function toOpeningPoints(opening: Record<string, unknown>): Point2D[] {
-  const points: Point2D[] = [];
-
+function toOpeningCurves(opening: Record<string, unknown>): Record<string, unknown>[] {
+  const curves: Record<string, unknown>[] = [];
   for (const segmentInfo of getRecordList(opening.segmentInfos)) {
     const curve3d = getRecord(segmentInfo.curve3d);
-    for (const curveValue of getArray(curve3d?.curves)) {
-      for (const point of toCurvePoints(curveValue)) {
-        pushPoint(points, point);
+    curves.push(...getRecordList(curve3d?.curves));
+    if (curve3d?.p0 && curve3d.p1) {
+      curves.push(curve3d);
+    }
+    const curve = getRecord(segmentInfo.curve);
+    if (curve) {
+      curves.push(curve);
+    }
+  }
+  return curves;
+}
+
+export function toOpeningPoints(opening: Record<string, unknown>): Point2D[] {
+  const explicit = getRecordList(opening.plan_span)
+    .map((point) => toPoint(point))
+    .filter((point): point is Point2D => point !== null);
+  if (explicit.length >= 2) {
+    return explicit.slice(0, 2);
+  }
+
+  const points: Point2D[] = [];
+  for (const curve of toOpeningCurves(opening)) {
+    for (const point of toCurvePoints(curve)) {
+      pushPoint(points, point);
+    }
+  }
+  return points;
+}
+
+export type CanonicalOpeningKind = "door" | "window" | "opening";
+
+export function toOpeningKind(
+  opening: Record<string, unknown>,
+): CanonicalOpeningKind {
+  const canonical = getString(opening.opening_kind).toLowerCase();
+  if (canonical === "door" || canonical === "window" || canonical === "opening") {
+    return canonical;
+  }
+  const raw = [
+    getString(opening.type),
+    getString(opening.tp),
+    getString(opening.elementType),
+  ].join(" ").toLowerCase();
+  if (opening.windowType !== undefined || raw.includes("window") || raw.includes("窗")) {
+    return "window";
+  }
+  if (opening.doorType !== undefined || raw.includes("door") || raw.includes("门")) {
+    return "door";
+  }
+  return "opening";
+}
+
+export function toOpeningHostIds(opening: Record<string, unknown>): string[] {
+  const ids = new Set<string>();
+  const add = (value: unknown): void => {
+    if (Array.isArray(value)) {
+      value.forEach(add);
+      return;
+    }
+    const record = getRecord(value);
+    if (record) {
+      add(record.id ?? record.hostId ?? record.wallId);
+      return;
+    }
+    const id = typeof value === "number" ? String(value) : getString(value);
+    if (id) {
+      ids.add(id);
+    }
+  };
+  add(opening.host_ids);
+  add(opening.hostIds);
+  add(opening.hostId);
+  add(opening.wallId);
+  for (const segmentInfo of getRecordList(opening.segmentInfos)) {
+    add(segmentInfo.hosts);
+    add(segmentInfo.hostId);
+    add(segmentInfo.wallId);
+  }
+  return [...ids];
+}
+
+export function toOpeningVerticalRange(
+  opening: Record<string, unknown>,
+): { bottom: number; top: number } {
+  const explicitBottom = getNumber(opening.sill_mm);
+  const explicitTop = getNumber(opening.head_mm);
+  if (
+    explicitBottom !== null
+    && explicitTop !== null
+    && explicitBottom >= 0
+    && explicitTop > explicitBottom
+  ) {
+    return { bottom: explicitBottom, top: explicitTop };
+  }
+
+  let bottom = Number.POSITIVE_INFINITY;
+  let top = Number.NEGATIVE_INFINITY;
+  for (const curve of toOpeningCurves(opening)) {
+    for (const key of ["p0", "p1"]) {
+      const z = getNumber(getRecord(curve[key])?.z);
+      if (z !== null) {
+        bottom = Math.min(bottom, z);
+        top = Math.max(top, z);
       }
     }
   }
-
-  return points;
+  if (Number.isFinite(bottom) && top - bottom >= 100) {
+    return { bottom: Math.max(0, bottom), top };
+  }
+  return toOpeningKind(opening) === "window"
+    ? { bottom: 900, top: 2200 }
+    : { bottom: 0, top: 2100 };
 }
 
 export function toInterval(record: Record<string, unknown>): { bottom: number; top: number } {

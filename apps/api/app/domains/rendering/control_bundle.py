@@ -39,6 +39,7 @@ from app.domains.rendering.size_contract import SizeContract
 # 契约版本:字段增删、role/delivery 词表或 bundle_hash 派生规则变化时递增,
 # 旧任务凭此字段回放解释(与 SizeContract.resize_policy_version 同理)。
 CONTROL_BUNDLE_SCHEMA_VERSION = "control-bundle-v1"
+CONTROL_RENDERER_VERSION = "control-renderer-v2"
 
 # 控制图角色(设计 §7.2 词表)。本模块只产出前两个;instance/depth/style_ref
 # 由后续 Task 扩展,词表先冻结避免各 Task 各写一份。

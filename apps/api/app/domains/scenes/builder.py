@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.domains.rendering.control_maps import (
+    OpeningGeometry,
     Point2D,
     SpatialModel,
     select_target_room,
@@ -139,28 +140,58 @@ def _style_keywords(prompt_config: dict[str, Any] | None) -> list[str]:
     return ordered
 
 
-def _opening_vertical(kind: str, ceiling_mm: float) -> OpeningVerticalRange:
-    if kind == "window":
+def _opening_vertical(
+    opening: OpeningGeometry,
+    ceiling_mm: float,
+) -> OpeningVerticalRange:
+    if (
+        opening.sill_mm is not None
+        and opening.head_mm is not None
+        and 0 <= opening.sill_mm < opening.head_mm <= ceiling_mm
+    ):
+        return OpeningVerticalRange(
+            sill_mm=_assumed(
+                opening.sill_mm,
+                ValueSource.SOURCE_SNAPSHOT,
+                confidence=0.95,
+                rule_version=BUILDER_RULE_VERSION,
+            ),
+            head_mm=_assumed(
+                opening.head_mm,
+                ValueSource.SOURCE_SNAPSHOT,
+                confidence=0.95,
+                rule_version=BUILDER_RULE_VERSION,
+            ),
+        )
+    if opening.kind == "window":
         sill, head = WINDOW_SILL_MM, min(WINDOW_HEAD_MM, ceiling_mm)
         return OpeningVerticalRange(
             sill_mm=_assumed(
-                sill, ValueSource.SYSTEM_DEFAULT,
-                confidence=0.55, rule_version=OPENING_HEIGHTS_RULE_VERSION,
+                sill,
+                ValueSource.SYSTEM_DEFAULT,
+                confidence=0.55,
+                rule_version=OPENING_HEIGHTS_RULE_VERSION,
             ),
             head_mm=_assumed(
-                head, ValueSource.SYSTEM_DEFAULT,
-                confidence=0.55, rule_version=OPENING_HEIGHTS_RULE_VERSION,
+                head,
+                ValueSource.SYSTEM_DEFAULT,
+                confidence=0.55,
+                rule_version=OPENING_HEIGHTS_RULE_VERSION,
             ),
         )
     sill, head = DOOR_SILL_MM, min(DOOR_HEAD_MM, ceiling_mm)
     return OpeningVerticalRange(
         sill_mm=_assumed(
-            sill, ValueSource.SYSTEM_DEFAULT,
-            confidence=0.6, rule_version=OPENING_HEIGHTS_RULE_VERSION,
+            sill,
+            ValueSource.SYSTEM_DEFAULT,
+            confidence=0.6,
+            rule_version=OPENING_HEIGHTS_RULE_VERSION,
         ),
         head_mm=_assumed(
-            head, ValueSource.SYSTEM_DEFAULT,
-            confidence=0.6, rule_version=OPENING_HEIGHTS_RULE_VERSION,
+            head,
+            ValueSource.SYSTEM_DEFAULT,
+            confidence=0.6,
+            rule_version=OPENING_HEIGHTS_RULE_VERSION,
         ),
     )
 
@@ -206,7 +237,7 @@ def _build_structure(
             kind=opening.kind,
             points=[_plan_point(p) for p in opening.points],
             host_ids=list(opening.host_ids),
-            vertical_range=_opening_vertical(opening.kind, float(ceiling.value)),
+            vertical_range=_opening_vertical(opening, float(ceiling.value)),
         )
         for opening in model.openings
     ]

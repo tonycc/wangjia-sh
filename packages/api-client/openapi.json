@@ -4712,23 +4712,14 @@
         }
       }
     },
-    "/api/v1/render-jobs/{job_id}/leads": {
+    "/api/v1/leads": {
       "post": {
         "tags": [
           "leads"
         ],
         "summary": "Create Consult Lead",
-        "operationId": "create_consult_lead_api_v1_render_jobs__job_id__leads_post",
+        "operationId": "create_consult_lead_api_v1_leads_post",
         "parameters": [
-          {
-            "name": "job_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Job Id"
-            }
-          },
           {
             "name": "Authorization",
             "in": "header",
@@ -4762,7 +4753,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SubmitConsultLeadResponse"
+                  "$ref": "#/components/schemas/ConsultLead"
                 }
               }
             }
@@ -7809,15 +7800,36 @@
             "title": "User Id"
           },
           "render_job_id": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Render Job Id"
           },
           "plan_snapshot_id": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Plan Snapshot Id"
           },
           "style_template_id": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Style Template Id"
           },
           "phone": {
@@ -7879,15 +7891,36 @@
             "title": "User Id"
           },
           "render_job_id": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Render Job Id"
           },
           "plan_snapshot_id": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Plan Snapshot Id"
           },
           "style_template_id": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Style Template Id"
           },
           "phone": {
@@ -12424,81 +12457,6 @@
           "name"
         ],
         "title": "SuQuantityProject"
-      },
-      "SubmitConsultLeadResponse": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "user_id": {
-            "type": "string",
-            "title": "User Id"
-          },
-          "render_job_id": {
-            "type": "string",
-            "title": "Render Job Id"
-          },
-          "plan_snapshot_id": {
-            "type": "string",
-            "title": "Plan Snapshot Id"
-          },
-          "style_template_id": {
-            "type": "string",
-            "title": "Style Template Id"
-          },
-          "phone": {
-            "type": "string",
-            "title": "Phone"
-          },
-          "contact_name": {
-            "type": "string",
-            "title": "Contact Name"
-          },
-          "city": {
-            "type": "string",
-            "title": "City"
-          },
-          "note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Note"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "new",
-              "contacted",
-              "invalid",
-              "closed"
-            ],
-            "title": "Status",
-            "default": "new"
-          },
-          "duplicated": {
-            "type": "boolean",
-            "title": "Duplicated",
-            "default": false
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "user_id",
-          "render_job_id",
-          "plan_snapshot_id",
-          "style_template_id",
-          "phone",
-          "contact_name",
-          "city"
-        ],
-        "title": "SubmitConsultLeadResponse"
       },
       "SwitchEntryRequest": {
         "properties": {

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import math
+from dataclasses import replace
 
 import pytest
 
@@ -60,6 +61,31 @@ def test_defaults_have_system_default_source(rect_input: SceneSpecBuildInput) ->
     assert door.vertical_range.sill_mm.source == ValueSource.SYSTEM_DEFAULT
     assert window.vertical_range.sill_mm.source == ValueSource.SYSTEM_DEFAULT
     assert door.vertical_range.sill_mm.value != window.vertical_range.sill_mm.value
+
+
+def test_opening_vertical_range_uses_structure_snapshot(
+    rect_input: SceneSpecBuildInput,
+) -> None:
+    source_opening = replace(
+        rect_input.spatial_model.openings[0],
+        sill_mm=0.0,
+        head_mm=2300.0,
+        raw_type="FloorWindow",
+        subtype="FloorWindow",
+    )
+    model = replace(
+        rect_input.spatial_model,
+        openings=[source_opening, *rect_input.spatial_model.openings[1:]],
+    )
+    inp = replace(rect_input, spatial_model=model)
+
+    spec = build_scene_spec(inp)
+
+    opening = next(item for item in spec.structure.openings if item.id == source_opening.id)
+    assert opening.vertical_range.sill_mm.value == 0.0
+    assert opening.vertical_range.head_mm.value == 2300.0
+    assert opening.vertical_range.sill_mm.source == ValueSource.SOURCE_SNAPSHOT
+    assert opening.vertical_range.head_mm.source == ValueSource.SOURCE_SNAPSHOT
 
 
 def test_snapshot_thickness_keeps_source_snapshot(rect_input: SceneSpecBuildInput) -> None:

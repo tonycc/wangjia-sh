@@ -14,9 +14,7 @@ from app.domains.leads.schemas import (
     ConsultLeadFollowUp,
     CreateConsultLeadRequest,
     LeadStatus,
-    SubmitConsultLeadResponse,
 )
-from app.domains.rendering.service import RenderJobNotFoundError
 
 
 class LeadNotFoundError(Exception):
@@ -37,33 +35,14 @@ class LeadService:
     def create_lead(
         self,
         user_id: str,
-        job_id: str,
         request: CreateConsultLeadRequest,
-    ) -> SubmitConsultLeadResponse:
-        job = self.db_session.scalar(
-            select(db_models.RenderJob).where(
-                db_models.RenderJob.id == job_id,
-                db_models.RenderJob.user_id == user_id,
-            )
-        )
-        if job is None:
-            raise RenderJobNotFoundError(job_id)
-
-        existing_lead = self.db_session.scalar(
-            select(db_models.ConsultLead).where(
-                db_models.ConsultLead.user_id == user_id,
-                db_models.ConsultLead.render_job_id == job.id,
-            )
-        )
-        if existing_lead is not None:
-            return self._to_submit_schema(existing_lead, duplicated=True)
-
+    ) -> ConsultLead:
         lead = db_models.ConsultLead(
             id=str(uuid4()),
             user_id=user_id,
-            render_job_id=job.id,
-            floor_plan_snapshot_id=job.floor_plan_snapshot_id,
-            style_template_id=job.style_template_id,
+            render_job_id=None,
+            floor_plan_snapshot_id=None,
+            style_template_id=None,
             phone=request.phone,
             phone_hash=hash_phone(request.phone, get_settings().phone_hash_secret),
             contact_name=request.contact_name,
@@ -74,7 +53,7 @@ class LeadService:
         self.db_session.add(lead)
         self.db_session.commit()
         self.db_session.refresh(lead)
-        return self._to_submit_schema(lead, duplicated=False)
+        return self._to_schema(lead)
 
     def list_admin_leads(
         self,
@@ -178,14 +157,4 @@ class LeadService:
                 )
                 for followup in lead.followups
             ],
-        )
-
-    def _to_submit_schema(
-        self,
-        lead: db_models.ConsultLead,
-        duplicated: bool,
-    ) -> SubmitConsultLeadResponse:
-        return SubmitConsultLeadResponse(
-            **self._to_schema(lead).model_dump(),
-            duplicated=duplicated,
         )

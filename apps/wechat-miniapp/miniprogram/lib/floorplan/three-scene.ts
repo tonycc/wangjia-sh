@@ -15,12 +15,14 @@ import {
   toSegments,
 } from "./geometry";
 import {
-  getArray,
   getNumber,
   getRecord,
   getRecordList,
   getString,
+  toOpeningHostIds,
+  toOpeningKind as toCanonicalOpeningKind,
   toOpeningPoints,
+  toOpeningVerticalRange,
   toRoomPoints,
   toStructureElementPoints,
   toWallPoints,
@@ -231,38 +233,12 @@ function toOpeningSpan(points: Point2D[]): Segment2D | null {
   return bestDistance >= 80 * 80 ? best : null;
 }
 
-// 洞口竖向范围:取 segmentInfos 曲线所有 z 值的 min/max(门约 0~2100、窗约 900~2300)
-function toOpeningZRange(opening: Record<string, unknown>): { bottom: number; top: number } {
-  let min = Number.POSITIVE_INFINITY;
-  let max = Number.NEGATIVE_INFINITY;
-
-  for (const segmentInfo of getRecordList(opening.segmentInfos)) {
-    const curve3d = getRecord(segmentInfo.curve3d);
-    for (const curveValue of getArray(curve3d?.curves)) {
-      const curve = getRecord(curveValue);
-      for (const key of ["p0", "p1"]) {
-        const z = getNumber(getRecord(curve?.[key])?.z);
-        if (z !== null) {
-          min = Math.min(min, z);
-          max = Math.max(max, z);
-        }
-      }
-    }
-  }
-
-  if (!Number.isFinite(min) || max - min < 100) {
-    return { bottom: 0, top: 2100 };
-  }
-  return { bottom: Math.max(0, min), top: max };
-}
-
 function toOpeningKind(opening: Record<string, unknown>): WallOpeningKind {
-  const raw = (getString(opening.type) || getString(opening.tp)).toLowerCase();
-
-  if (raw.includes("door")) {
+  const kind = toCanonicalOpeningKind(opening);
+  if (kind === "door") {
     return getNumber(opening.doorType) === SLIDE_DOOR_TYPE ? "slide" : "door";
   }
-  if (raw.includes("window")) {
+  if (kind === "window") {
     return getNumber(opening.windowType) === BAY_WINDOW_TYPE ? "bay" : "window";
   }
   return "pass";
@@ -304,8 +280,7 @@ function attachOpeningToWall(
   walls: ThreeWall[],
   wallIndexById: Map<string, number>,
 ): ThreeWall | null {
-  const segmentInfo = getRecordList(opening.segmentInfos)[0];
-  const hostId = getString(getArray(segmentInfo?.hosts)[0]) || getString(opening.hostId);
+  const hostId = toOpeningHostIds(opening)[0];
   const hosted = hostId ? walls[wallIndexById.get(hostId) ?? -1] : undefined;
 
   if (hosted) {
@@ -496,7 +471,7 @@ export function toThreeSceneData(
       continue;
     }
 
-    const zRange = toOpeningZRange(opening);
+    const zRange = toOpeningVerticalRange(opening);
     wall.openings.push({
       bottom: Math.max(wall.bottom, zRange.bottom),
       exterior,

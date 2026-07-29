@@ -10,6 +10,7 @@ from app.domains.rendering.control_maps import (
     RasterCanvas,
     RoomGeometry,
     SpatialModel,
+    opening_height_range_m,
     select_target_room,
 )
 from app.domains.rendering.room_openings import (
@@ -37,6 +38,7 @@ _EYE_OBSTACLE_CLEARANCE_MM = 180.0
 _SIGHTLINE_OBSTACLE_CLEARANCE_MM = 120.0
 _CAMERA_EYE_HEIGHT_MM = 1500.0
 _CAMERA_TARGET_HEIGHT_MM = 1200.0
+CAMERA_CONTRACT_VERSION = "camera-contract-v1"
 
 
 @dataclass(frozen=True)
@@ -400,12 +402,6 @@ def furniture_screen_spots(
     return spots
 
 
-def _opening_height_range(kind: str, ceiling_height: float) -> tuple[float, float]:
-    if kind == "window":
-        return 0.9, min(2.2, ceiling_height)
-    return 0.0, min(2.1, ceiling_height)  # door / opening / default
-
-
 def build_room_edges(
     model: SpatialModel, room_type: str, ceiling_height: float = 2.8,
     room_id: str | None = None,
@@ -426,13 +422,10 @@ def build_room_edges(
         edges.append((floor[i], ceiling[i]))
 
     # 门窗归属走共享贴边判定(room_openings),与 prompt 计数同口径——图文一致。
-    # points[0]/points[-1] are the opening's segment endpoints; for some
-    # mock-mesh inputs these are the whole wall's endpoints, so the rect may
-    # span the full wall — placement on the right wall is correct, width is
-    # approximate.
+    # points[0]/points[-1] are always the opening's own segment endpoints.
     for opening in openings_for_room(room, model.openings):
         a, b = opening.points[0], opening.points[-1]
-        low, high = _opening_height_range(opening.kind, ceiling_height)
+        low, high = opening_height_range_m(opening, ceiling_height)
         rect = [
             (a.x / 1000, low, a.y / 1000),
             (b.x / 1000, low, b.y / 1000),
@@ -726,7 +719,7 @@ def visible_openings(
     result: list[VisibleOpening] = []
     for opening in openings_for_room(room, model.openings):
         a, b = opening.points[0], opening.points[-1]
-        low, high = _opening_height_range(opening.kind, ceiling_height)
+        low, high = opening_height_range_m(opening, ceiling_height)
         corners_3d = [
             (a.x / 1000, low, a.y / 1000),
             (b.x / 1000, low, b.y / 1000),

@@ -81,22 +81,9 @@ def user_auth_headers(session: dict) -> dict[str, str]:
     return {"Authorization": f"Bearer {session['session_token']}"}
 
 
-def create_render_job(client: TestClient, session: dict) -> dict:
+def submit_lead(client: TestClient, session: dict) -> dict:
     response = client.post(
-        "/api/v1/render-jobs",
-        headers=user_auth_headers(session),
-        json={
-            "plan_id": "kjl-sz-sunshine-a2",
-            "style_template_id": "style-modern-minimal",
-        },
-    )
-    assert response.status_code == 201
-    return response.json()
-
-
-def submit_lead(client: TestClient, session: dict, job_id: str) -> dict:
-    response = client.post(
-        f"/api/v1/render-jobs/{job_id}/leads",
+        "/api/v1/leads",
         headers=user_auth_headers(session),
         json={
             "phone": "13800000000",
@@ -109,18 +96,17 @@ def submit_lead(client: TestClient, session: dict, job_id: str) -> dict:
     return response.json()
 
 
-def test_create_lead_route_persists_links(
+def test_create_lead_route_persists_independent_lead(
     client: TestClient,
 ) -> None:
     session = login(client)
-    job = create_render_job(client, session)
 
-    lead = submit_lead(client, session, job["id"])
+    lead = submit_lead(client, session)
 
     assert lead["user_id"] == session["user_id"]
-    assert lead["render_job_id"] == job["id"]
-    assert lead["plan_snapshot_id"] == job["floor_plan_snapshot"]["id"]
-    assert lead["style_template_id"] == job["style_template"]["id"]
+    assert lead["render_job_id"] is None
+    assert lead["plan_snapshot_id"] is None
+    assert lead["style_template_id"] is None
     assert lead["phone"] == "138****0000"
     assert lead["contact_name"] == "王先生"
     assert lead["city"] == "深圳"
@@ -128,23 +114,20 @@ def test_create_lead_route_persists_links(
     assert lead["status"] == "new"
 
 
-def test_create_lead_route_is_idempotent_for_same_user_and_job(
+def test_create_lead_route_keeps_separate_submissions(
     client: TestClient,
 ) -> None:
     session = login(client)
-    job = create_render_job(client, session)
 
-    first_lead = submit_lead(client, session, job["id"])
-    second_lead = submit_lead(client, session, job["id"])
+    first_lead = submit_lead(client, session)
+    second_lead = submit_lead(client, session)
 
-    assert first_lead["duplicated"] is False
-    assert second_lead["duplicated"] is True
-    assert second_lead["id"] == first_lead["id"]
+    assert second_lead["id"] != first_lead["id"]
 
 
 def test_create_lead_route_requires_wechat_session(client: TestClient) -> None:
     response = client.post(
-        "/api/v1/render-jobs/not-found/leads",
+        "/api/v1/leads",
         json={
             "phone": "13800000000",
             "contact_name": "王先生",
@@ -160,7 +143,7 @@ def test_create_lead_route_rejects_forged_user_header(client: TestClient) -> Non
     session = login(client)
 
     response = client.post(
-        "/api/v1/render-jobs/not-found/leads",
+        "/api/v1/leads",
         headers={"X-Mock-User-Id": session["user_id"]},
         json={
             "phone": "13800000000",
@@ -192,10 +175,9 @@ def test_create_lead_route_blocked_when_consult_lead_disabled(
 ) -> None:
     seed_feature_flags(session_factory, consult_lead_enabled=False)
     session = login(client)
-    job = create_render_job(client, session)
 
     response = client.post(
-        f"/api/v1/render-jobs/{job['id']}/leads",
+        "/api/v1/leads",
         headers=user_auth_headers(session),
         json={
             "phone": "13800000000",
@@ -206,35 +188,3 @@ def test_create_lead_route_blocked_when_consult_lead_disabled(
     )
 
     assert response.status_code == 403
-
-
-def test_create_lead_route_returns_404_for_unknown_or_other_user_job(
-    client: TestClient,
-) -> None:
-    session = login(client)
-    other_session = login(client, openid="wechat-openid-lead-route-002")
-    job = create_render_job(client, session)
-
-    unknown_response = client.post(
-        "/api/v1/render-jobs/not-found/leads",
-        headers=user_auth_headers(session),
-        json={
-            "phone": "13800000000",
-            "contact_name": "王先生",
-            "city": "深圳",
-            "note": None,
-        },
-    )
-    other_user_response = client.post(
-        f"/api/v1/render-jobs/{job['id']}/leads",
-        headers=user_auth_headers(other_session),
-        json={
-            "phone": "13800000000",
-            "contact_name": "王先生",
-            "city": "深圳",
-            "note": None,
-        },
-    )
-
-    assert unknown_response.status_code == 404
-    assert other_user_response.status_code == 404

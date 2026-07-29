@@ -13,7 +13,7 @@ def test_openapi_contains_core_mvp_paths() -> None:
         "/api/v1/style-templates",
         "/api/v1/render-jobs",
         "/api/v1/render-jobs/{job_id}",
-        "/api/v1/render-jobs/{job_id}/leads",
+        "/api/v1/leads",
     }
 
     assert expected_paths.issubset(schema["paths"].keys())
@@ -29,7 +29,7 @@ def test_openapi_contains_core_response_schemas() -> None:
         "RenderJob",
         "RenderScene",
         "RenderAsset",
-        "SubmitConsultLeadResponse",
+        "ConsultLead",
     ]:
         assert schema_name in component_schemas
 
@@ -40,7 +40,7 @@ def test_core_routes_declare_response_models() -> None:
     route_checks = [
         ("post", "/api/v1/render-jobs", "RenderJob"),
         ("get", "/api/v1/render-jobs/{job_id}", "RenderJob"),
-        ("post", "/api/v1/render-jobs/{job_id}/leads", "SubmitConsultLeadResponse"),
+        ("post", "/api/v1/leads", "ConsultLead"),
     ]
 
     for method, path, schema_name in route_checks:

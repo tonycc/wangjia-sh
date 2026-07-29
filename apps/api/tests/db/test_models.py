@@ -32,6 +32,14 @@ def test_metadata_contains_phone_privacy_columns() -> None:
     assert "phone_hash" in consult_leads.columns
 
 
+def test_consult_leads_allow_independent_submissions() -> None:
+    consult_leads = Base.metadata.tables["consult_leads"]
+
+    assert consult_leads.columns["render_job_id"].nullable is True
+    assert consult_leads.columns["floor_plan_snapshot_id"].nullable is True
+    assert consult_leads.columns["style_template_id"].nullable is True
+
+
 def test_style_templates_include_style_kit_columns() -> None:
     style_templates = Base.metadata.tables["style_templates"]
     assert "style_kit_schema_version" in style_templates.columns

@@ -4,6 +4,7 @@ import { getSession } from "../../services/session";
 Page({
   data: {
     cases: SHOWCASE_CASES,
+    pendingAction: "" as "" | "floorplan" | "measure",
     showLoginSheet: false,
     statusBarHeight: 44,
   },
@@ -19,16 +20,21 @@ Page({
       return;
     }
 
-    this.setData({ showLoginSheet: true });
+    this.setData({ pendingAction: "floorplan", showLoginSheet: true });
   },
 
   handleLoginSuccess() {
-    this.setData({ showLoginSheet: false });
+    const pendingAction = this.data.pendingAction;
+    this.setData({ pendingAction: "", showLoginSheet: false });
+    if (pendingAction === "measure") {
+      wx.navigateTo({ url: "/pages/lead-submit/index" });
+      return;
+    }
     wx.reLaunch({ url: "/pages/plan-search/index" });
   },
 
   handleLoginClose() {
-    this.setData({ showLoginSheet: false });
+    this.setData({ pendingAction: "", showLoginSheet: false });
   },
 
   handleActionTap(event: WechatMiniprogram.TouchEvent) {
@@ -37,12 +43,16 @@ Page({
     switch (key) {
       case "floorplan":
         if (!getSession()) {
-          this.setData({ showLoginSheet: true });
+          this.setData({ pendingAction: "floorplan", showLoginSheet: true });
           return;
         }
         wx.reLaunch({ url: "/pages/plan-search/index" });
         break;
       case "measure":
+        if (!getSession()) {
+          this.setData({ pendingAction: "measure", showLoginSheet: true });
+          return;
+        }
         wx.navigateTo({ url: "/pages/lead-submit/index" });
         break;
       default:

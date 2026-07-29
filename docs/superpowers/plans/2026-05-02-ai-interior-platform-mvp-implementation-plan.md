@@ -839,7 +839,7 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 创建:
 
-- `POST /api/v1/render-jobs/{job_id}/leads`
+- `POST /api/v1/leads`
 
 请求包含:
 
@@ -906,7 +906,7 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 - [x] **步骤 6: 实现结果页和线索页**
 
-展示 render assets，并通过 `POST /api/v1/render-jobs/{job_id}/leads` 提交线索。
+展示 render assets，并通过 `POST /api/v1/leads` 提交独立咨询线索。
 
 ### 任务 11: 构建 Vue 管理端 MVP
 
@@ -1766,20 +1766,25 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 目标: 使用真实账号、真实请求和最小场景验证 `wan2.7-image-pro` 的多图输入、中文 Prompt、bbox 编辑、画幅、时延、成本和错误行为，为 AI 唯一生产链的输入契约提供供应商证据。
 
-- [x] 验证 `whitebox + semantic + style_ref` 多图输入。
+- [x] 验证 `whitebox + semantic` 双图多图输入；`style_ref` 只完成组包工具，
+  未验证生产主渲染投递。
 - [x] 验证 bbox 编辑可用，mask 与 seed 不可用，保护区域不能视为冻结。
 - [x] 记录结构保持、时延、成本、错误响应和适配器改造项。
 - [x] 形成有条件 GO；固定评测集扩样移交阶段 B1。
 
 ### 任务 AI-RENDER-200: 阶段 A 契约与输入正确性
 
-状态: 已完成（2026-07-25）
+状态: 历史阶段归档；当前输入差距转 AI-RENDER-620 整改
 
-目标: 让 AI 主渲染输入可冻结、可校验、可追溯；完成同源白模图、Semantic 图和家具实例图，建立 ControlBundle、尺寸契约、模型能力 preflight、稳定 input hash 和冻结配置消费。
+目标: 让 AI 主渲染输入可冻结、可校验、可追溯。R0 复核确认当前
+`ControlBundleV1` 实际只含 whitebox/semantic；instance/depth/style_ref、完整视口与
+StyleTemplate Prompt 版本冻结差距统一转 AI-RENDER-620；其中 Prompt 冻结已在 R2
+完成，其他输入仍由 R3/R5 收口。
 
 - [x] 完成 Q0 输入契约、错误码和尺寸契约。
-- [x] 完成同源 ControlBundle、家具实例图和 provenance。
-- [x] pipeline 与 worker 消费冻结 SceneSpec、布局、机位、模型和质量配置。
+- [x] 完成同源 whitebox/semantic ControlBundle 和基础 provenance。
+- [ ] instance/depth/style_ref、完整视口与三图 provenance 转 AI-RENDER-620 R3/R5。
+- [x] StyleTemplate Prompt 版本/hash 的冻结消费已由 AI-RENDER-620 R2 完成。
 - [x] 完成真实链 smoke、全量测试、ruff 和多轮外部审核修复。
 
 ### 任务 AI-RENDER-300: 阶段 B1 评测基础与 Q0-Q2
@@ -1804,7 +1809,7 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 ### 任务 AI-RENDER-400: 阶段 B2 Q3 结构语义质量
 
-状态: 已完成（2026-07-27，正式人工准入 `GO`）
+状态: 工程接入完成（2026-07-27；Q3 Pilot 正式记录结论为 `EXTEND`）
 
 实施方案: [阶段 B：AI 渲染质量评测与结构语义裁决设计](../specs/2026-07-26-ai-render-stage-b-quality-evaluation-design.md)
 
@@ -1814,7 +1819,7 @@ uv run alembic revision --autogenerate -m "create core tables"
 - [x] 实现当前机位可见门窗、核心家具和相机期望摘要。
 - [x] 实现独立 Quality VLM 适配器和质量模型配置冻结。
 - [x] 接入 `quality_vlm` write-ahead attempt 和异步 shadow。
-- [x] 完成双人工标注、校准集评估和正式人工准入；本阶段不单独运行 holdout，生产 holdout 由阶段 C/D6-C 门禁承接。
+- [x] 完成双人工标注和校准集评估；证据不足以形成 `GO`。
 - [x] 形成 [`EXTEND` 决策记录](2026-07-26-ai-render-400-q3-pilot-admission-record.md)；该记录不构成生产准入。
 - [x] 本轮未经单独确认不启用 hard gate，且 hard gate 继续关闭。
 
@@ -1883,3 +1888,23 @@ D6-C 任务级实施计划: [AI-RENDER-600 D6-C 公开生产质量准入实施�
 - [ ] L2：专用租户、供应商、fixture、成本/deadline、人工复核与新授权冻结。
 - [ ] L3-L4：最小真实供应商演练、回退和受控上线结论。
 - [ ] L5：真实酷家乐、正式质量准入和公开用户上线。
+
+### 任务 AI-RENDER-620: 真实户型输入保真与三图风格控制整改
+
+状态: 进行中（R3 统一视口，下一项）
+
+任务级实施计划: [AI-RENDER-620 真实户型输入保真与三图风格控制整改实施计划](2026-07-29-task-ai-render-620-input-fidelity-style-ref-implementation-plan.md)
+
+R0 基线记录: [AI-RENDER-620 R0 现状证据与文档真源基线记录](2026-07-29-ai-render-620-r0-baseline-record.md)
+
+目标: 针对生产实测中的视角不一致、窗变门、凭空新增门、家具占满画面和风格控制不足，
+先修正真实酷家乐门窗/开口结构、SceneSpec 冻结消费和跨端画幅同源，再把经审核的
+`style_ref` 作为第三张主模型输入；Q3 继续保持 `shadow`，recovery 继续保持 `off`，
+供应商成功返回的主结果始终允许用户查看。
+
+- [x] R0-R2：冻结现状证据，规范化真实门窗/开口几何，升级 SceneSpec 与历史回放契约。
+- [ ] R3-R4：统一小程序预览、控制图和供应商输出视口，调整家具优先且兼顾整体空间的机位。
+- [ ] R5-R6：建立风格参考资产、三图 ControlBundle 和经过实测的供应商能力/失败语义。
+- [ ] R7：保持主结果可见与 Q3 shadow，补齐失败兜底和质量可观测性。
+- [ ] R8：功能开发完成后直接走真实小程序、真实酷家乐、真实后端和真实供应商全链路
+  实测；不设置双图/三图 A/B、固定样本量或统计准入门槛。

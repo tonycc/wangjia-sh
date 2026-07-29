@@ -7,11 +7,10 @@ from app.core.runtime_config import get_effective_config
 from app.core.security import get_current_user_id
 from app.db.session import get_db_session
 from app.domains.leads.schemas import (
+    ConsultLead,
     CreateConsultLeadRequest,
-    SubmitConsultLeadResponse,
 )
 from app.domains.leads.service import LeadService
-from app.domains.rendering.service import RenderJobNotFoundError
 
 router = APIRouter(tags=["leads"])
 
@@ -31,18 +30,14 @@ def require_consult_lead_enabled(
 
 
 @router.post(
-    "/api/v1/render-jobs/{job_id}/leads",
-    response_model=SubmitConsultLeadResponse,
+    "/api/v1/leads",
+    response_model=ConsultLead,
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_consult_lead_enabled)],
 )
 def create_consult_lead(
-    job_id: str,
     request: CreateConsultLeadRequest,
     service: Annotated[LeadService, Depends(get_lead_service)],
     current_user_id: Annotated[str, Depends(get_current_user_id)] = "",
-) -> SubmitConsultLeadResponse:
-    try:
-        return service.create_lead(current_user_id, job_id, request)
-    except RenderJobNotFoundError as error:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
+) -> ConsultLead:
+    return service.create_lead(current_user_id, request)

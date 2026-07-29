@@ -1,7 +1,7 @@
 <view class="result-page">
   <!-- Immersive Hero -->
   <view class="hero-wrap" style="padding-top: {{statusBarHeight}}px;">
-    <!-- AI render image -->
+    <!-- Generated render image -->
     <image
       wx:if="{{heroMode === 'image'}}"
       class="hero-img"

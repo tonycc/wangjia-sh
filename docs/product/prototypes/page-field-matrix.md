@@ -26,7 +26,7 @@
 | 风格选择页 | 选择固定风格并创建渲染任务 | 已选户型、剩余次数、风格名称、描述、预览图、适用说明 | `floorplan_snapshot_id`、`style_template_id` | `GET /api/v1/users/me/quota`、`GET /api/v1/style-templates`、`POST /api/v1/render-jobs` | 额度状态、模板启用状态 | 加载、模板为空、次数不足、创建失败 | 是 |
 | 生成等待页 | 轮询渲染任务状态 | 任务状态、已完成房间数、总房间数、已等待时长、风格名、户型摘要 | 无 | `GET /api/v1/render-jobs/{job_id}` | `CREATED`、`PLAN_RESOLVED`、`STRUCTURE_READY`、`RENDERING`、`PARTIAL_READY`、`SUCCEEDED`、`FAILED`、`EXPIRED` | 轮询中、轮询失败、超时、任务不存在 | 是 |
 | 结果页 | 展示成功或部分成功结果 | 户型摘要、风格名、任务状态、房间类型、图片 URL、场景状态、失败摘要 | 无 | `GET /api/v1/render-jobs/{job_id}` | 任务状态、场景状态、资产状态 | 图片加载失败、无可展示图片、部分成功 | 是 |
-| 咨询留资页 | 提交装修咨询线索 | 户型摘要、风格名、手机号、联系人、城市、备注 | `phone`、`contact_name`、`city`、`note` | `POST /api/v1/render-jobs/{job_id}/leads` | 线索提交状态 | 加载、必填缺失、提交失败、重复提交 | 是 |
+| 咨询留资页 | 提交独立装修咨询线索 | 手机号、联系人、城市、备注 | `phone`、`contact_name`、`city`、`note` | `POST /api/v1/leads` | 线索提交状态 | 必填缺失、提交失败 | 是 |
 
 ## 3. Web 管理端页面字段矩阵
 
@@ -37,7 +37,7 @@
 | 渲染任务列表 | 监控渲染任务 | 任务 ID、用户、手机号脱敏、户型摘要、风格、AI 供应商、状态、场景数量、创建时间、等待时长、失败摘要 | 状态、时间、风格、AI 供应商、城市、失败筛选 | `GET /api/v1/admin/render-jobs` | 任务状态、场景状态 | 加载、无任务、查询失败 | 是 |
 | 渲染任务详情 | 排查任务并重试失败场景 | 任务信息、用户、户型快照、结构摘要、风格、AI 模型、时间线、场景、资产、失败原因、外部请求 ID、操作日志 | `scene_id`、重试原因 | `GET /api/v1/admin/render-jobs/{job_id}`、`POST /api/v1/admin/render-scenes/{scene_id}/retry` | 任务状态、场景状态、重试状态 | 加载、重试失败、资产失效 | 是 |
 | 风格模板管理 | 管理小程序展示模板 | 模板 ID、code、名称、排序、启用状态、预览图、房间类型、绑定策略、修改人、修改时间 | 名称、描述、排序、启用状态、预览图、prompt 引用、房间类型 | `GET /api/v1/admin/style-templates`、`POST /api/v1/admin/style-templates`、`PATCH /api/v1/admin/style-templates/{template_id}` | 模板启用状态 | 加载、保存失败、模板冲突 | 是 |
-| 线索管理 | 管理咨询线索 | 线索 ID、用户、手机号脱敏、联系人、城市、户型、风格、关联任务、线索状态、创建时间、跟进时间 | 线索状态、跟进备注 | `GET /api/v1/admin/leads`、`GET /api/v1/admin/leads/{lead_id}`、`PATCH /api/v1/admin/leads/{lead_id}` | 线索状态 | 加载、无结果、更新失败 | 是 |
+| 线索管理 | 管理咨询线索 | 线索 ID、用户、手机号脱敏、联系人、城市、可选户型/风格/任务关联、线索状态、创建时间、跟进时间 | 线索状态、跟进备注 | `GET /api/v1/admin/leads`、`GET /api/v1/admin/leads/{lead_id}`、`PATCH /api/v1/admin/leads/{lead_id}` | 线索状态 | 加载、无结果、更新失败 | 是 |
 | LLM / AI 供应商配置 | 管理 AI 渲染供应商 | 供应商 ID、名称、code、启用状态、默认供应商、endpoint、密钥状态、密钥后缀或引用、默认模型、尺寸、超时、重试、并发、成本、测试结果 | 名称、启用状态、默认标记、endpoint、新密钥、模型、尺寸、超时、重试、并发、成本阈值 | `GET /api/v1/admin/config/ai-providers`、`POST /api/v1/admin/config/ai-providers`、`PATCH /api/v1/admin/config/ai-providers/{provider_id}`、`POST /api/v1/admin/config/ai-providers/{provider_id}/test` | 供应商状态、密钥状态、测试状态 | 加载、保存失败、测试失败 | 是 |
 | 每日免费额度配置 | 控制生成成本 | 默认每日免费次数、额度限制开关、单用户最大任务数、修改人、修改时间 | 默认次数、限制开关、最大任务数 | `GET /api/v1/admin/config/quota`、`PATCH /api/v1/admin/config/quota` | 配置状态 | 加载、保存失败 | 是 |
 | 渲染策略配置 | 控制渲染范围和质量 | 默认房间类型、每房间图片数、轮询间隔、等待预算、质检开关、部分成功开关、最大重试次数、默认供应商 | 房间类型、图片数、轮询间隔、等待预算、重试次数、质检阈值、部分成功开关 | `GET /api/v1/admin/config/rendering`、`PATCH /api/v1/admin/config/rendering` | 配置状态、供应商状态 | 加载、保存失败、配置冲突 | 是 |
@@ -88,9 +88,9 @@
 
 ### 4.5 咨询线索
 
-- `POST /api/v1/render-jobs/{job_id}/leads`
+- `POST /api/v1/leads`
   - request: `phone`、`contact_name`、`city`、`note`
-  - response: `lead_id`、`status`
+  - response: `lead_id`、`status`，任务、户型和风格关联为空
 - `GET /api/v1/admin/leads`
 - `GET /api/v1/admin/leads/{lead_id}`
 - `PATCH /api/v1/admin/leads/{lead_id}`

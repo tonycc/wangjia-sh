@@ -11,7 +11,7 @@
   </view>
 
   <view class="style-heading">选择您喜欢的装修风格</view>
-  <view class="style-note">AI 将基于所选风格生成空间效果图</view>
+  <view class="style-note">系统将根据所选风格自动生成空间效果图</view>
 
   <view wx:if="{{loading}}" class="soft-card loading-card">正在加载风格模板</view>
   <view wx:if="{{errorMessage}}" class="error-text">{{errorMessage}}</view>

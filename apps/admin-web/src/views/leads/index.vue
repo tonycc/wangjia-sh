@@ -118,7 +118,7 @@ function maskPhone(phone: string): string {
   return phone.length === 11 ? `${phone.slice(0, 3)}****${phone.slice(7)}` : phone;
 }
 
-function getStyleName(templateId: string): string {
+function getStyleName(templateId: string | null): string {
   return styles.value.find((s: StyleTemplate) => s.id === templateId)?.name ?? "—";
 }
 

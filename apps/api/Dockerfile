@@ -16,7 +16,7 @@ WORKDIR /app
 
 # Install Python dependencies
 COPY apps/api/pyproject.toml apps/api/uv.lock ./
-RUN pip install --no-cache-dir uv && uv sync --frozen --no-cache
+RUN pip install --no-cache-dir uv && uv sync --frozen --no-cache --no-dev
 
 # Dependencies are frozen into the image; runtime commands must not contact package indexes.
 ENV UV_NO_SYNC=1

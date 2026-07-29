@@ -12,6 +12,7 @@ from app.domains.rendering.control_maps import (
     RasterCanvas,
     RoomGeometry,
     SpatialModel,
+    opening_height_range_m,
     select_target_room,
 )
 from app.domains.rendering.furniture_layout import FurnitureItem, FurnitureLayout
@@ -25,6 +26,8 @@ from app.domains.rendering.perspective import (
     to_camera_space,
 )
 from app.domains.rendering.room_openings import openings_for_room
+
+SEMANTIC_PALETTE_VERSION = "semantic-palette-v1"
 
 # 近裁剪面(相机前 5cm);更近的几何被裁掉,避免除零/翻转
 _NEAR = 0.05
@@ -202,7 +205,7 @@ def build_solid_canvas(
     )
     for opening in openings_for_room(room, model.openings):
         a, b = opening.points[0], opening.points[-1]
-        low, high = _opening_height_range(opening.kind, ceiling_height)
+        low, high = opening_height_range_m(opening, ceiling_height)
         offset = _opening_inset(a, b, centroid)
         corners = (
             _to_world(a, low, offset), _to_world(b, low, offset),
@@ -544,7 +547,7 @@ def _assemble_faces(
     # 门窗:开口线段 × 高度带,内插至内壁面 + 深度偏置(z-buffer 置于墙前)
     for opening in openings_for_room(room, model.openings):
         a, b = opening.points[0], opening.points[-1]
-        low, high = _opening_height_range(opening.kind, ceiling_height)
+        low, high = opening_height_range_m(opening, ceiling_height)
         offset = _opening_inset(a, b, centroid)
         color = PALETTE["window"] if opening.kind == "window" else PALETTE["door"]
         a0, b0 = _to_world(a, low, offset), _to_world(b, low, offset)
@@ -553,12 +556,6 @@ def _assemble_faces(
         faces.append(((a0, b1, a1), color, True))
 
     return faces
-
-
-def _opening_height_range(kind: str, ceiling_height: float) -> tuple[float, float]:
-    if kind == "window":
-        return 0.9, min(2.2, ceiling_height)
-    return 0.0, min(2.1, ceiling_height)
 
 
 def _opening_inset(a: Point2D, b: Point2D, centroid: tuple[float, float]) -> tuple[float, float]:

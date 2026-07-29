@@ -1,4 +1,4 @@
-"""SceneSpecV1 canonical JSON 与 content_hash（SCENE-001）。
+"""SceneSpec V1/V2 canonical JSON 与 content_hash（SCENE-001 / AI-RENDER-620 R2）。
 
 规则版本冻结为 scene-canonical-v1：
 - 排除 content_hash 自身及任何时间戳类字段；
@@ -18,11 +18,10 @@ import math
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from app.domains.scenes.schemas import (
-    CANONICAL_RULES_VERSION,
-    HASH_ALGORITHM,
-    SceneSpecV1,
-)
+from app.domains.scenes.schemas import HASH_ALGORITHM, SceneSpecV1
+from app.domains.scenes.schemas_v2 import SceneSpecV2
+
+SceneSpec = SceneSpecV1 | SceneSpecV2
 
 FLOAT_DECIMALS = 3
 # 契约级舍入模式：远离零的一半进位。跨语言须实现同一规则，禁止依赖宿主 round()。
@@ -142,7 +141,7 @@ def _omit_new_optional_nones(data: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
-def hash_payload(spec: SceneSpecV1) -> dict[str, Any]:
+def hash_payload(spec: SceneSpec) -> dict[str, Any]:
     """生成参与 content_hash 的 payload（不含 content_hash 自身）。
 
     使用 mode="python" 保留 float，避免 mode="json" 把 NaN/Inf 变成 null。
@@ -156,20 +155,19 @@ def hash_payload(spec: SceneSpecV1) -> dict[str, Any]:
     return _sort_keys(quantize_floats(data))
 
 
-def canonical_json(spec: SceneSpecV1) -> str:
+def canonical_json(spec: SceneSpec) -> str:
     """稳定 JSON 字符串：键排序、浮点量化、集合数组按 ID 排序。"""
     payload = hash_payload(spec)
     return json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=False)
 
 
-def content_hash(spec: SceneSpecV1) -> str:
+def content_hash(spec: SceneSpec) -> str:
     digest = hashlib.sha256(canonical_json(spec).encode("utf-8")).hexdigest()
     assert HASH_ALGORITHM == "sha256"
-    assert CANONICAL_RULES_VERSION == "scene-canonical-v1"
     return digest
 
 
-def with_content_hash(spec: SceneSpecV1) -> SceneSpecV1:
+def with_content_hash(spec: SceneSpec) -> SceneSpec:
     """返回填入 content_hash 的新 SceneSpec（原对象不变）。"""
     digest = content_hash(spec)
     return spec.model_copy(

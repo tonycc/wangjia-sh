@@ -7,12 +7,16 @@ from app.core.storage import StorageObject
 from app.domains.rendering.control_maps import (
     ControlMapRenderer,
     LayoutConstraintBuilder,
+    Point2D,
     SpatialModelBuilder,
     store_control_maps,
 )
 from app.integrations.kujiale.mock import _load_mock_meshes
 
 FIXTURE_PATH = Path(__file__).parents[1] / "fixtures" / "kujiale_structure_infos_sample.json"
+OPENING_VARIANTS_FIXTURE = (
+    Path(__file__).parents[1] / "fixtures" / "kujiale_opening_variants.json"
+)
 
 
 def load_structure_infos_sample() -> dict:
@@ -79,6 +83,230 @@ def test_spatial_model_builder_keeps_mock_mesh_element_summary() -> None:
     assert model.walls
     assert model.openings
     assert model.structural_elements
+
+
+def test_spatial_model_builder_normalizes_real_world_window_variants() -> None:
+    source = {
+        "wallProfile": [
+            {
+                "wallId": "wall-window",
+                "start": [0, 0],
+                "end": [2000, 0],
+            },
+            {
+                "wallId": "wall-door",
+                "start": [2000, 0],
+                "end": [3000, 0],
+            },
+        ],
+        "holeInfoList": [
+            {
+                "holeId": "window-mixed-case",
+                "type": "FloorWindow",
+                "wallId": "wall-window",
+                "segmentInfos": [
+                    {
+                        "curve3d": {
+                            "curves": [
+                                {
+                                    "p0": {"x": 200, "y": 0, "z": 0},
+                                    "p1": {"x": 900, "y": 0, "z": 0},
+                                }
+                            ]
+                        }
+                    }
+                ],
+            },
+            {
+                "holeId": "window-field-only",
+                "windowType": 2,
+                "wallId": "wall-window",
+                "segmentInfos": [
+                    {
+                        "curve3d": {
+                            "curves": [
+                                {
+                                    "p0": {"x": 1100, "y": 0, "z": 900},
+                                    "p1": {"x": 1800, "y": 0, "z": 900},
+                                }
+                            ]
+                        }
+                    }
+                ],
+            },
+            {
+                "holeId": "door-mixed-case",
+                "tp": "SlidingDoor",
+                "wallId": "wall-door",
+                "segmentInfos": [
+                    {
+                        "curve3d": {
+                            "curves": [
+                                {
+                                    "p0": {"x": 2100, "y": 0, "z": 0},
+                                    "p1": {"x": 2900, "y": 0, "z": 0},
+                                }
+                            ]
+                        }
+                    }
+                ],
+            },
+        ],
+    }
+
+    model = SpatialModelBuilder().build(source)
+
+    assert [(opening.id, opening.kind) for opening in model.openings] == [
+        ("window-mixed-case", "window"),
+        ("window-field-only", "window"),
+        ("door-mixed-case", "door"),
+    ]
+    assert model.openings[0].points == [Point2D(200, 0), Point2D(900, 0)]
+    assert model.openings[0].points != model.walls[0].points
+
+
+def test_spatial_model_builder_never_uses_whole_wall_as_opening_fallback() -> None:
+    source = {
+        "wallProfile": [
+            {"wallId": "wall-1", "start": [0, 0], "end": [4000, 0]},
+        ],
+        "holeInfoList": [
+            {
+                "holeId": "missing-own-geometry",
+                "type": "Window",
+                "wallId": "wall-1",
+            }
+        ],
+    }
+
+    model = SpatialModelBuilder().build(source)
+
+    assert model.walls[0].points == [Point2D(0, 0), Point2D(4000, 0)]
+    assert model.openings == []
+
+
+def test_spatial_model_builder_accepts_singular_curve_and_explicit_height() -> None:
+    source = {
+        "wallProfile": [
+            {"wallId": "wall-1", "start": [0, 0], "end": [4000, 0]},
+        ],
+        "holeInfoList": [
+            {
+                "holeId": "window-1",
+                "type": "Window",
+                "sillHeight": 800,
+                "openingHeight": 1600,
+                "wallHeight": 2300,
+                "segmentInfos": [
+                    {
+                        "hosts": [{"id": "wall-1"}],
+                        "curve": {
+                            "p0": {"x": 1000, "y": 0, "z": 800},
+                            "p1": {"x": 2000, "y": 0, "z": 800},
+                        },
+                    }
+                ],
+            }
+        ],
+    }
+
+    model = SpatialModelBuilder().build(source)
+
+    opening = model.openings[0]
+    assert opening.points == [Point2D(1000, 0), Point2D(2000, 0)]
+    assert opening.host_ids == ["wall-1"]
+    assert (opening.sill_mm, opening.head_mm) == (800.0, 2300.0)
+
+
+def test_spatial_model_builder_normalizes_structure_info_window_variants() -> None:
+    source = {
+        "structureInfos": [
+            {
+                "tp": "BayWindow",
+                "id": "window-1",
+                "windowType": 2,
+                "segmentInfos": [
+                    {
+                        "curve3d": {
+                            "curves": [
+                                {
+                                    "tp": "LS",
+                                    "p0": {"x": 0, "y": 0, "z": 0},
+                                    "p1": {"x": 2000, "y": 0, "z": 0},
+                                }
+                            ]
+                        }
+                    }
+                ],
+            }
+        ]
+    }
+
+    model = SpatialModelBuilder().build(source)
+
+    assert len(model.openings) == 1
+    assert model.openings[0].kind == "window"
+
+
+def test_spatial_model_builder_parses_variant_fixture_from_one_geometry_source() -> None:
+    source = json.loads(OPENING_VARIANTS_FIXTURE.read_text(encoding="utf-8"))
+
+    model = SpatialModelBuilder().build(source)
+
+    assert len(model.rooms[0].polygon) == 6
+    assert len(model.walls) == 6
+    openings = {opening.id: opening for opening in model.openings}
+    assert set(openings) == {
+        "floor-window",
+        "bay-window",
+        "sliding-door",
+        "normal-window",
+        "plain-opening",
+    }
+    floor_window = openings["floor-window"]
+    assert floor_window.kind == "window"
+    assert floor_window.raw_type == "FloorWindow"
+    assert floor_window.subtype == "FloorWindow"
+    assert floor_window.host_ids == ["wall-bottom"]
+    assert floor_window.points == [Point2D(500, 0), Point2D(1700, 0)]
+    assert (floor_window.sill_mm, floor_window.head_mm) == (0.0, 2300.0)
+    bay_window = openings["bay-window"]
+    assert bay_window.points == [Point2D(2200, 0), Point2D(3200, 0)]
+    assert (bay_window.sill_mm, bay_window.head_mm) == (700.0, 2100.0)
+    assert openings["sliding-door"].kind == "door"
+    assert openings["normal-window"].host_ids == ["wall-top"]
+    assert (
+        openings["normal-window"].sill_mm,
+        openings["normal-window"].head_mm,
+    ) == (900.0, 2200.0)
+
+
+def test_spatial_model_builder_warns_when_host_geometry_does_not_match(
+    caplog,
+) -> None:
+    source = {
+        "wallProfile": [
+            {"wallId": "wall-1", "start": [0, 0], "end": [4000, 0]},
+        ],
+        "holeInfoList": [
+            {
+                "holeId": "off-wall",
+                "type": "Window",
+                "wallId": "wall-1",
+                "plan_span": [
+                    {"x": 1000, "y": 1000},
+                    {"x": 2000, "y": 1000},
+                ],
+            }
+        ],
+    }
+
+    with caplog.at_level("WARNING"):
+        model = SpatialModelBuilder().build(source)
+
+    assert len(model.openings) == 1
+    assert "opening_host_mismatch" in caplog.text
+    assert "off-wall" in caplog.text
 
 
 def test_control_map_renderer_generates_non_empty_pngs() -> None:

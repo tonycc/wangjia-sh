@@ -117,6 +117,7 @@ def test_release_scripts_define_atomic_switch_and_safe_deployment_user() -> None
     assert ".env.production" in deploy_source
     assert ".release.env" in deploy_source
     assert "run --rm migration" in deploy_source
+    assert '"${compose[@]}" pull --quiet api admin-web' in deploy_source
     assert 'mv "$CANDIDATE" "$CURRENT"' in deploy_source
     assert "application_switch_started=0" in deploy_source
     assert 'if [ "$application_switch_started" -eq 1 ]' in deploy_source
@@ -241,7 +242,9 @@ def test_deploy_commits_candidate_only_after_successful_smoke(tmp_path: Path) ->
         "API_IMAGE=127.0.0.1:15000/acme/wangjia-sh-api:2222222\n"
         "ADMIN_WEB_IMAGE=127.0.0.1:15000/acme/wangjia-sh-admin-web:2222222\n"
     )
-    assert "--project-name wangjia-isolated" in docker_log.read_text(encoding="utf-8")
+    docker_commands = docker_log.read_text(encoding="utf-8")
+    assert "--project-name wangjia-isolated" in docker_commands
+    assert "pull --quiet api admin-web" in docker_commands
     smoke_requests = curl_log.read_text(encoding="utf-8")
     assert "http://127.0.0.1:8000/healthz" in smoke_requests
     assert "http://127.0.0.1:8000/readyz" in smoke_requests

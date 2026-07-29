@@ -30,7 +30,7 @@ const requiredPageSnippets = {
   ],
   "miniprogram/pages/lead-submit/index.wxml": [
     "为您提供更专业的设计建议",
-    "已绑定手机号",
+    "请填写方便设计顾问联系的手机号码",
     "提交专属咨询",
     "我们将严格保护您的隐私信息",
   ],
@@ -38,7 +38,6 @@ const requiredPageSnippets = {
     "咨询已提交",
     "我们已收到您的咨询",
     "预计联系时间",
-    "返回效果图",
     "返回首页",
     "<bottom-tab",
   ],
@@ -460,6 +459,11 @@ if (!phoneBindScript.includes("bindWechatPhone")) {
 const leadSubmitScript = readText("miniprogram/pages/lead-submit/index.ts");
 if (leadSubmitScript.includes("13800000000")) {
   failures.push("咨询提交页脚本不应默认使用固定测试手机号");
+}
+for (const snippet of ["getLatestRenderJob", "getSelectedPlan", "jobId", "暂时无法找到渲染任务"]) {
+  if (leadSubmitScript.includes(snippet)) {
+    failures.push(`独立咨询提交页脚本不应依赖渲染上下文: ${snippet}`);
+  }
 }
 
 const styleSelectScript = readText("miniprogram/pages/style-select/index.ts");

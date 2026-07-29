@@ -12,11 +12,12 @@ import {
   toSegments,
 } from "./geometry";
 import {
-  getArray,
   getNumber,
   getRecord,
   getRecordList,
   getString,
+  toOpeningHostIds,
+  toOpeningKind as toCanonicalOpeningKind,
   toOpeningPoints,
   toRoomPoints,
   toStructureElementPoints,
@@ -375,12 +376,11 @@ function toOpeningSpan(points: Point2D[]): Segment2D | null {
 }
 
 function toOpeningKind(opening: Record<string, unknown>): "door" | "window" | "pass" {
-  const kind = (getString(opening.type) || getString(opening.tp)).toLowerCase();
-
-  if (kind.includes("door")) {
+  const kind = toCanonicalOpeningKind(opening);
+  if (kind === "door") {
     return "door";
   }
-  if (kind.includes("window")) {
+  if (kind === "window") {
     return "window";
   }
   return "pass";
@@ -406,8 +406,7 @@ function toOpeningHostThickness(
   opening: Record<string, unknown>,
   thicknessById: Map<string, number>,
 ): number {
-  const segmentInfo = getRecordList(opening.segmentInfos)[0];
-  const hostId = getString(getArray(segmentInfo?.hosts)[0]) || getString(opening.hostId);
+  const hostId = toOpeningHostIds(opening)[0];
   return thicknessById.get(hostId) ?? DEFAULT_WALL_THICKNESS_MM;
 }
 

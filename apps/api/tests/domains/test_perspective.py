@@ -81,6 +81,33 @@ def test_build_room_edges_includes_opening_rect() -> None:
     assert len(edges) == 16  # shell 12 + window rect 4
 
 
+def test_build_room_edges_uses_opening_snapshot_vertical_range() -> None:
+    floor_window = OpeningGeometry(
+        id="w-floor",
+        kind="window",
+        points=[Point2D(4000, 1000), Point2D(4000, 2000)],
+        host_ids=[],
+        raw_type="FloorWindow",
+        subtype="FloorWindow",
+        sill_mm=0.0,
+        head_mm=2300.0,
+    )
+
+    edges = build_room_edges(
+        _square_room_model([floor_window]),
+        "living_room",
+        ceiling_height=2.8,
+    )
+    opening_edges = edges[-4:]
+    opening_heights = {
+        round(point[1], 3)
+        for edge in opening_edges
+        for point in edge
+    }
+
+    assert opening_heights == {0.0, 2.3}
+
+
 def test_build_room_edges_no_rooms_returns_empty() -> None:
     empty = SpatialModel(rooms=[], walls=[], openings=[], structural_elements=[])
     assert build_room_edges(empty, "anything", ceiling_height=2.8) == []

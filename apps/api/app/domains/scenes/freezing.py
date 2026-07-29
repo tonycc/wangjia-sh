@@ -18,6 +18,8 @@ from app.domains.rendering.furniture_layout import (
 from app.domains.rendering.perspective import parse_camera_params, validate_user_camera_xy
 from app.domains.rendering.structure_validation import structure_snapshot_source
 from app.domains.scenes.builder import SceneSpecBuildInput, build_scene_spec
+from app.domains.scenes.builder_v2 import build_scene_spec_v2
+from app.domains.scenes.schemas_v2 import FrozenInputContractV2
 from app.domains.scenes.service import SceneSpecSnapshotService
 from app.domains.scenes.validation import SceneSpecValidationError
 from app.domains.styles.style_kit import (
@@ -163,23 +165,40 @@ def freeze_job_scenes(
                 style_kit_config = kit.model_dump(mode="python")
                 style_kit_revision = style_template.style_kit_revision
                 style_kit_content_hash = style_template.style_kit_content_hash
-            spec = build_scene_spec(
-                SceneSpecBuildInput(
-                    structure_snapshot_id=structure_snapshot.id,
-                    structure_hash=structure_hash,
-                    spatial_model=spatial_model,
-                    target_room_id=target_room.id,
-                    furniture_layout=layout,
-                    style_template_id=style_template.id,
-                    style_template_code=style_template.code,
-                    style_prompt_config=style_template.prompt_config,
-                    style_kit_config=style_kit_config,
-                    style_kit_revision=style_kit_revision,
-                    style_kit_content_hash=style_kit_content_hash,
-                    camera_xy=user_camera_xy,
-                    user_override_slot_ids=user_override_slot_ids,
-                )
+            build_input = SceneSpecBuildInput(
+                structure_snapshot_id=structure_snapshot.id,
+                structure_hash=structure_hash,
+                spatial_model=spatial_model,
+                target_room_id=target_room.id,
+                furniture_layout=layout,
+                style_template_id=style_template.id,
+                style_template_code=style_template.code,
+                style_prompt_config=style_template.prompt_config,
+                style_kit_config=style_kit_config,
+                style_kit_revision=style_kit_revision,
+                style_kit_content_hash=style_kit_content_hash,
+                camera_xy=user_camera_xy,
+                user_override_slot_ids=user_override_slot_ids,
             )
+            renderer_snapshot = job.renderer_config_snapshot_json
+            raw_input_contract = (
+                renderer_snapshot.get("input_contract")
+                if isinstance(renderer_snapshot, dict)
+                else None
+            )
+            if raw_input_contract is None:
+                # 历史/直接构造任务保持 V1 冻结路径，不把旧数据静默升级为 V2。
+                spec = build_scene_spec(build_input)
+            else:
+                input_contract = FrozenInputContractV2.model_validate(
+                    raw_input_contract
+                )
+                spec = build_scene_spec_v2(
+                    build_input,
+                    input_contract=input_contract,
+                    style_name=style_template.name,
+                    room_type=scene.room_type,
+                )
         except SceneSpecValidationError as exc:
             raise SceneSpecFreezeError(exc.code, str(exc)) from exc
         except Exception as exc:  # noqa: BLE001 — 冻结失败必须整单回滚

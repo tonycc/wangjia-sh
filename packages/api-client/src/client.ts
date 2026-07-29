@@ -15,10 +15,10 @@ interface CreateRenderJobOptions {
 }
 
 type CreateConsultLeadRequest =
-  paths["/api/v1/render-jobs/{job_id}/leads"]["post"]["requestBody"]["content"]["application/json"];
+  paths["/api/v1/leads"]["post"]["requestBody"]["content"]["application/json"];
 
 type ConsultLeadResponse =
-  paths["/api/v1/render-jobs/{job_id}/leads"]["post"]["responses"][201]["content"]["application/json"];
+  paths["/api/v1/leads"]["post"]["responses"][201]["content"]["application/json"];
 
 export const apiClient = {
   listStyleTemplates(): Promise<StyleTemplatesResponse> {
@@ -49,10 +49,10 @@ export const apiClient = {
     });
   },
 
-  submitConsultLead(jobId: string, body: CreateConsultLeadRequest): Promise<ConsultLeadResponse> {
+  submitConsultLead(body: CreateConsultLeadRequest): Promise<ConsultLeadResponse> {
     return apiRequest<ConsultLeadResponse>({
       method: "POST",
-      path: `/api/v1/render-jobs/${jobId}/leads`,
+      path: "/api/v1/leads",
       body,
     });
   },

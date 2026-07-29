@@ -549,11 +549,14 @@ class ConsultLead(TimestampMixin, Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
     render_job_id: Mapped[str | None] = mapped_column(ForeignKey("render_jobs.id"))
-    floor_plan_snapshot_id: Mapped[str] = mapped_column(
+    floor_plan_snapshot_id: Mapped[str | None] = mapped_column(
         ForeignKey("floor_plan_snapshots.id"),
-        nullable=False,
+        nullable=True,
     )
-    style_template_id: Mapped[str] = mapped_column(ForeignKey("style_templates.id"), nullable=False)
+    style_template_id: Mapped[str | None] = mapped_column(
+        ForeignKey("style_templates.id"),
+        nullable=True,
+    )
     phone: Mapped[str] = mapped_column(String(32), nullable=False)
     phone_hash: Mapped[str | None] = mapped_column(String(64))
     contact_name: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -563,8 +566,10 @@ class ConsultLead(TimestampMixin, Base):
 
     user: Mapped[User] = relationship(back_populates="consult_leads")
     render_job: Mapped[RenderJob | None] = relationship(back_populates="consult_leads")
-    floor_plan_snapshot: Mapped[FloorPlanSnapshot] = relationship(back_populates="consult_leads")
-    style_template: Mapped[StyleTemplate] = relationship(back_populates="consult_leads")
+    floor_plan_snapshot: Mapped[FloorPlanSnapshot | None] = relationship(
+        back_populates="consult_leads"
+    )
+    style_template: Mapped[StyleTemplate | None] = relationship(back_populates="consult_leads")
     followups: Mapped[list["ConsultLeadFollowUp"]] = relationship(
         back_populates="lead",
         order_by="ConsultLeadFollowUp.created_at, ConsultLeadFollowUp.id",

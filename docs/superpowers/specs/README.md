@@ -33,12 +33,13 @@
 - [DEPLOY-001 轻量应用服务器规范化生产部署实施计划](../plans/2026-07-02-task-deploy-001-lighthouse-production-deployment-implementation-plan.md)
 - [AI-RENDER-100 供应商能力 Spike 报告](../plans/2026-07-24-task-ai-render-100-spike-report.md) — 有条件 `GO`
 - [AI-RENDER-300 B1 评测报告](../plans/2026-07-26-ai-render-300-b1-evaluation-report.md) — Q0-Q2 评测基线
-- [AI-RENDER-400 Q3 Pilot 准入记录](../plans/2026-07-26-ai-render-400-q3-pilot-admission-record.md) — B2 正式人工准入 `GO`
+- [AI-RENDER-400 Q3 Pilot 准入记录](../plans/2026-07-26-ai-render-400-q3-pilot-admission-record.md) — 正式记录结论 `EXTEND`
 - [AI-RENDER-500 阶段 C 实施总记录](../plans/2026-07-26-task-ai-render-500-targeted-retry-local-repair-implementation-plan.md) — 工程完成，阶段 C `EXTEND`
 - [AI-RENDER-500 阶段 C 准入记录](../plans/2026-07-26-ai-render-500-stage-c-admission-record.md) — calibration 与 C9-R1 正式证据
 - [AI-RENDER-600 阶段 D 总计划与归档](../plans/2026-07-27-task-ai-render-600-ai-only-online-cutover-implementation-plan.md) — 工程与内部演练完成，公开生产阻塞
 - [AI-RENDER-600 D6-C 公开生产质量准入](../plans/2026-07-28-task-ai-render-600-d6-c-production-quality-admission-implementation-plan.md) — C0-C1 完成，C2-C3 延期
-- [AI-RENDER-610 受控生产环境上线](../plans/2026-07-28-task-ai-render-610-controlled-production-launch-implementation-plan.md) — L0 `BLOCKED`，待外部资源
+- [AI-RENDER-610 受控生产环境上线](../plans/2026-07-28-task-ai-render-610-controlled-production-launch-implementation-plan.md) — L0 `BLOCKED` 为历史快照；用户确认 production 已有真实流量，精确 SHA/config 待 AI-RENDER-620 R0 补证
+- [AI-RENDER-620 真实户型输入保真与三图风格控制整改](../plans/2026-07-29-task-ai-render-620-input-fidelity-style-ref-implementation-plan.md) — R0-R2 已完成，R3 统一视口为下一项
 - [W9.6 户型墙体编辑实施计划](../plans/2026-07-28-task-W9.6-floorplan-wall-editing-implementation-plan.md) — 计划与设计已建立，待确认后开发
 
 已完成的 AI-RENDER-000/200、B2.5-B2.8、C1-C9、D0-D7-A 和 L0 任务级计划已将关键

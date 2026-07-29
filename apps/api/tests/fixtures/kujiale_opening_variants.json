@@ -1,0 +1,150 @@
+{
+  "structureInfos": [
+    {
+      "tp": "Room",
+      "id": "room-l",
+      "roomName": "客餐厅",
+      "roomType": "living_room",
+      "area": 30.0,
+      "roomContour": {
+        "curves": [
+          { "tp": "LS2", "p0": { "x": 0, "y": 0 }, "p1": { "x": 6000, "y": 0 } },
+          { "tp": "LS2", "p0": { "x": 6000, "y": 0 }, "p1": { "x": 6000, "y": 4000 } },
+          { "tp": "LS2", "p0": { "x": 6000, "y": 4000 }, "p1": { "x": 3000, "y": 4000 } },
+          { "tp": "LS2", "p0": { "x": 3000, "y": 4000 }, "p1": { "x": 3000, "y": 6000 } },
+          { "tp": "LS2", "p0": { "x": 3000, "y": 6000 }, "p1": { "x": 0, "y": 6000 } },
+          { "tp": "LS2", "p0": { "x": 0, "y": 6000 }, "p1": { "x": 0, "y": 0 } }
+        ]
+      }
+    },
+    {
+      "tp": "Wall",
+      "id": "wall-bottom",
+      "location": { "tp": "LS2", "p0": { "x": 0, "y": 0 }, "p1": { "x": 6000, "y": 0 } },
+      "thickness": 240
+    },
+    {
+      "tp": "wall",
+      "id": "wall-right",
+      "location": { "tp": "LS2", "p0": { "x": 6000, "y": 0 }, "p1": { "x": 6000, "y": 4000 } },
+      "thickness": 240
+    },
+    {
+      "tp": "wall",
+      "id": "wall-notch-bottom",
+      "location": { "tp": "LS2", "p0": { "x": 6000, "y": 4000 }, "p1": { "x": 3000, "y": 4000 } },
+      "thickness": 240
+    },
+    {
+      "tp": "wall",
+      "id": "wall-notch-left",
+      "location": { "tp": "LS2", "p0": { "x": 3000, "y": 4000 }, "p1": { "x": 3000, "y": 6000 } },
+      "thickness": 240
+    },
+    {
+      "tp": "wall",
+      "id": "wall-top",
+      "location": { "tp": "LS2", "p0": { "x": 3000, "y": 6000 }, "p1": { "x": 0, "y": 6000 } },
+      "thickness": 240
+    },
+    {
+      "tp": "wall",
+      "id": "wall-left",
+      "location": { "tp": "LS2", "p0": { "x": 0, "y": 6000 }, "p1": { "x": 0, "y": 0 } },
+      "thickness": 240
+    },
+    {
+      "type": "FloorWindow",
+      "id": "floor-window",
+      "windowType": 7,
+      "wallId": "wall-bottom",
+      "segmentInfos": [
+        {
+          "hosts": ["wall-bottom"],
+          "curve3d": {
+            "curves": [
+              { "tp": "LS", "p0": { "x": 500, "y": 0, "z": 0 }, "p1": { "x": 1700, "y": 0, "z": 0 } },
+              { "tp": "LS", "p0": { "x": 1700, "y": 0, "z": 0 }, "p1": { "x": 1700, "y": 0, "z": 2300 } },
+              { "tp": "LS", "p0": { "x": 1700, "y": 0, "z": 2300 }, "p1": { "x": 500, "y": 0, "z": 2300 } },
+              { "tp": "LS", "p0": { "x": 500, "y": 0, "z": 2300 }, "p1": { "x": 500, "y": 0, "z": 0 } }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "tp": "BayWindow",
+      "id": "bay-window",
+      "windowType": 3,
+      "hostId": "wall-bottom",
+      "segmentInfos": [
+        {
+          "curve3d": {
+            "curves": [
+              { "tp": "LS", "p0": { "x": 2200, "y": 0, "z": 700 }, "p1": { "x": 3200, "y": 0, "z": 700 } },
+              { "tp": "LS", "p0": { "x": 3200, "y": 0, "z": 700 }, "p1": { "x": 3200, "y": 0, "z": 2100 } },
+              { "tp": "LS", "p0": { "x": 3200, "y": 0, "z": 2100 }, "p1": { "x": 2200, "y": 0, "z": 2100 } },
+              { "tp": "LS", "p0": { "x": 2200, "y": 0, "z": 2100 }, "p1": { "x": 2200, "y": 0, "z": 700 } }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "tp": "SlidingDoor",
+      "id": "sliding-door",
+      "doorType": 4,
+      "segmentInfos": [
+        {
+          "wallId": "wall-right",
+          "curve3d": {
+            "curves": [
+              { "tp": "LS", "p0": { "x": 6000, "y": 500, "z": 0 }, "p1": { "x": 6000, "y": 1700, "z": 0 } },
+              { "tp": "LS", "p0": { "x": 6000, "y": 1700, "z": 0 }, "p1": { "x": 6000, "y": 1700, "z": 2200 } },
+              { "tp": "LS", "p0": { "x": 6000, "y": 1700, "z": 2200 }, "p1": { "x": 6000, "y": 500, "z": 2200 } },
+              { "tp": "LS", "p0": { "x": 6000, "y": 500, "z": 2200 }, "p1": { "x": 6000, "y": 500, "z": 0 } }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "tp": "Window",
+      "id": "normal-window",
+      "windowType": 1,
+      "sillHeight": 900,
+      "headHeight": 2200,
+      "hostId": "wall-top",
+      "segmentInfos": [
+        {
+          "curve3d": {
+            "curves": [
+              { "tp": "LS", "p0": { "x": 500, "y": 6000, "z": 900 }, "p1": { "x": 1800, "y": 6000, "z": 900 } }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "tp": "opening",
+      "id": "plain-opening",
+      "wallId": "wall-left",
+      "bottomHeight": 0,
+      "topHeight": 2100,
+      "segmentInfos": [
+        {
+          "curve3d": {
+            "curves": [
+              { "tp": "LS", "p0": { "x": 0, "y": 2400, "z": 0 }, "p1": { "x": 0, "y": 3400, "z": 0 } }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "tp": "PocketPortal",
+      "id": "unknown-opening-like-element",
+      "segmentInfos": []
+    }
+  ]
+}

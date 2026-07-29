@@ -1696,6 +1696,9 @@ def test_pipeline_prompt_only_describes_visible_openings(db_session: Session) ->
     prompt = captured[0].prompt
     assert "1处窗" in prompt      # 可见的顶墙窗计入
     assert "处门" not in prompt   # 不可见的左墙门被过滤,图文一致
+    assert "其像素坐标就是最终画面的取景基准" in prompt
+    assert "不是门、门洞或木门" in prompt
+    assert "落地窗变成木门" in captured[0].negative_prompt
 
 
 def test_pipeline_render_mode_edit_reaches_prompt(db_session: Session) -> None:

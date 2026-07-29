@@ -26,7 +26,7 @@ export const FURNITURE_ICONS: Record<string, string> = {
   "储物柜": "/assets/furniture-icons/storage-cabinet.svg",
 };
 
-// 家具名 -> 照片级俯视贴图(COS 公读静态素材,离线 AI 生成一次性入库)。
+// 家具名 -> 照片级俯视贴图(COS 公读静态素材,离线自动生成并一次性入库)。
 // 仅收录真俯视合格的软装/卫浴类;柜体类按彩平惯例继续用 SVG 简图。
 // 加载失败由渲染层回退 FURNITURE_ICONS 的本地 SVG。
 const FURNITURE_PHOTO_BASE =

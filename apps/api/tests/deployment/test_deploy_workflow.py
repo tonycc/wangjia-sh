@@ -1,8 +1,10 @@
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
 WORKFLOW = ROOT / ".github/workflows/deploy.yml"
 API_DOCKERFILE = ROOT / "apps/api/Dockerfile"
+API_PYPROJECT = ROOT / "apps/api/pyproject.toml"
 DOCKERIGNORE = ROOT / ".dockerignore"
 
 
@@ -32,7 +34,18 @@ def test_api_image_excludes_local_artifacts_and_dependency_caches() -> None:
     dockerignore = DOCKERIGNORE.read_text(encoding="utf-8")
 
     assert "pip install --no-cache-dir uv" in dockerfile
-    assert "uv sync --frozen --no-cache" in dockerfile
+    assert "uv sync --frozen --no-cache --no-dev" in dockerfile
     assert "ENV UV_NO_SYNC=1" in dockerfile
     for ignored_path in ("**/.venv", "**/node_modules", "apps/api/runs"):
         assert ignored_path in dockerignore
+
+
+def test_api_image_excludes_test_and_lint_dependencies() -> None:
+    pyproject = tomllib.loads(API_PYPROJECT.read_text(encoding="utf-8"))
+    runtime_dependencies = pyproject["project"]["dependencies"]
+    dev_dependencies = pyproject["dependency-groups"]["dev"]
+    development_tools = ("pytest", "pytest-xdist", "ruff")
+
+    for tool in development_tools:
+        assert not any(dependency.startswith(tool) for dependency in runtime_dependencies)
+        assert any(dependency.startswith(tool) for dependency in dev_dependencies)

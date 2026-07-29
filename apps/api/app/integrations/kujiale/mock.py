@@ -3,6 +3,7 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
+from app.domains.floorplans.openings import normalize_opening_payload, opening_raw_type
 from app.domains.floorplans.schemas import (
     FloorPlanAreaCatalog,
     FloorPlanCity,
@@ -93,25 +94,31 @@ def _provider_envelope_to_mesh_payload(
     rooms = [
         _to_provider_room(info, index)
         for index, info in enumerate(
-            item for item in structure_infos if _is_mapping(item) and item.get("tp") == "room"
+            item
+            for item in structure_infos
+            if _is_mapping(item)
+            and str(opening_raw_type(item) or "").casefold() == "room"
         )
     ]
     walls = [
         item
         for item in structure_infos
-        if _is_mapping(item) and item.get("tp") == "wall"
-    ]
-    openings = [
-        item
-        for item in structure_infos
-        if _is_mapping(item) and item.get("tp") in {"opening", "door", "window"}
-    ]
-    elements = [
-        item
-        for item in structure_infos
         if _is_mapping(item)
-        and item.get("tp") not in {"wall", "room", "opening", "door", "window"}
+        and str(opening_raw_type(item) or "").casefold() == "wall"
     ]
+    openings: list[dict[str, Any]] = []
+    elements: list[dict[str, Any]] = []
+    for item in structure_infos:
+        if not _is_mapping(item):
+            continue
+        item_type = str(opening_raw_type(item) or "").casefold()
+        if item_type in {"wall", "room"}:
+            continue
+        normalized = normalize_opening_payload(item)
+        if normalized is not None:
+            openings.append(normalized)
+        else:
+            elements.append(item)
     return {
         "plan_id": plan_id,
         "roomInfoList": rooms,

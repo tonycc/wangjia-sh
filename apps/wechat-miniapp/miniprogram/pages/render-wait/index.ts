@@ -261,7 +261,7 @@ function buildStageItems(status: RenderJobStatus): StageItem[] {
       statusText: structureDone ? "已完成" : planDone ? "进行中" : "等待中",
     },
     {
-      label: "AI渲染",
+      label: "自动生成",
       state: renderState(),
       statusText: renderDone ? "已完成" : renderEnded ? "未完成" : structureDone ? "进行中" : "等待中",
     },
@@ -375,13 +375,8 @@ Page({
   },
 
   handleSubmitLead() {
-    if (!this.data.jobId) {
-      this.setData({ errorMessage: "暂时无法找到渲染任务" });
-      return;
-    }
-
     wx.navigateTo({
-      url: `/pages/lead-submit/index?jobId=${encodeURIComponent(this.data.jobId)}`,
+      url: "/pages/lead-submit/index",
     });
   },
 

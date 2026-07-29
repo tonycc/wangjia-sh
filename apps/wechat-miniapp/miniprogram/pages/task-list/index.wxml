@@ -44,7 +44,7 @@
 
   <view wx:if="{{!loading && jobs.length === 0}}" class="soft-card empty-panel">
     <view class="empty-title">{{emptyText}}</view>
-    <view class="empty-note">选择户型后即可创建新的 AI 渲染任务。</view>
+    <view class="empty-note">选择户型后即可自动生成空间效果图。</view>
     <button class="secondary-button empty-action" bindtap="handleCreateTask">去选择户型</button>
   </view>
 

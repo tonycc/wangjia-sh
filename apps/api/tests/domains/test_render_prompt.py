@@ -116,6 +116,29 @@ def test_prompt_prioritizes_full_room_over_oversized_furniture() -> None:
     assert "家具占满画面" in result.negative_prompt
 
 
+def test_prompt_hard_locks_control_map_camera_and_screen_positions() -> None:
+    result = RenderPromptBuilder().build(
+        model=None,
+        room_type="客餐厅",
+        style_name="现代简约",
+        style_prompt_config=None,
+        has_control_image=True,
+        control_map_style="solid",
+        visible_openings=[_vo("w1", "window", "front", "front")],
+    )
+
+    assert "其像素坐标就是最终画面的取景基准" in result.prompt
+    assert "保持相机位置、朝向、水平线、透视消失点" in result.prompt
+    assert "不得旋转、镜像、反向取景" in result.prompt
+    assert "门、窗、墙角和家具占位必须留在控制图对应的画面位置" in result.prompt
+    assert "不是门、门洞或木门" in result.prompt
+    assert "不得改成任何门扇或门框" in result.prompt
+    assert "反向视角" in result.negative_prompt
+    assert "机位漂移" in result.negative_prompt
+    assert "门窗屏幕位置漂移" in result.negative_prompt
+    assert "落地窗变成木门" in result.negative_prompt
+
+
 def test_bedroom_prompt_uses_warm_layered_showroom_composition() -> None:
     result = RenderPromptBuilder().build(
         model=None,

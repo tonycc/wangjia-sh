@@ -1073,7 +1073,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/render-jobs/{job_id}/leads": {
+    "/api/v1/leads": {
         parameters: {
             query?: never;
             header?: never;
@@ -1083,7 +1083,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Create Consult Lead */
-        post: operations["create_consult_lead_api_v1_render_jobs__job_id__leads_post"];
+        post: operations["create_consult_lead_api_v1_leads_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1927,11 +1927,11 @@ export interface components {
             /** User Id */
             user_id: string;
             /** Render Job Id */
-            render_job_id: string;
+            render_job_id: string | null;
             /** Plan Snapshot Id */
-            plan_snapshot_id: string;
+            plan_snapshot_id: string | null;
             /** Style Template Id */
-            style_template_id: string;
+            style_template_id: string | null;
             /** Phone */
             phone: string;
             /** Contact Name */
@@ -1954,11 +1954,11 @@ export interface components {
             /** User Id */
             user_id: string;
             /** Render Job Id */
-            render_job_id: string;
+            render_job_id: string | null;
             /** Plan Snapshot Id */
-            plan_snapshot_id: string;
+            plan_snapshot_id: string | null;
             /** Style Template Id */
-            style_template_id: string;
+            style_template_id: string | null;
             /** Phone */
             phone: string;
             /** Contact Name */
@@ -3483,38 +3483,6 @@ export interface components {
             code: string;
             /** Name */
             name: string;
-        };
-        /** SubmitConsultLeadResponse */
-        SubmitConsultLeadResponse: {
-            /** Id */
-            id: string;
-            /** User Id */
-            user_id: string;
-            /** Render Job Id */
-            render_job_id: string;
-            /** Plan Snapshot Id */
-            plan_snapshot_id: string;
-            /** Style Template Id */
-            style_template_id: string;
-            /** Phone */
-            phone: string;
-            /** Contact Name */
-            contact_name: string;
-            /** City */
-            city: string;
-            /** Note */
-            note?: string | null;
-            /**
-             * Status
-             * @default new
-             * @enum {string}
-             */
-            status: "new" | "contacted" | "invalid" | "closed";
-            /**
-             * Duplicated
-             * @default false
-             */
-            duplicated: boolean;
         };
         /** SwitchEntryRequest */
         SwitchEntryRequest: {
@@ -6289,15 +6257,13 @@ export interface operations {
             };
         };
     };
-    create_consult_lead_api_v1_render_jobs__job_id__leads_post: {
+    create_consult_lead_api_v1_leads_post: {
         parameters: {
             query?: never;
             header?: {
                 Authorization?: string | null;
             };
-            path: {
-                job_id: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody: {
@@ -6312,7 +6278,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SubmitConsultLeadResponse"];
+                    "application/json": components["schemas"]["ConsultLead"];
                 };
             };
             /** @description Validation Error */

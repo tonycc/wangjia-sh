@@ -417,8 +417,8 @@ export interface AdminWechatConfig {
 }
 export interface ProviderConnectionTestResult { provider: string; success: boolean; message: string; }
 export interface ConsultLead {
-  id: string; render_job_id: string; plan_snapshot_id: string;
-  style_template_id: string; user_id: string; status: string;
+  id: string; render_job_id: string | null; plan_snapshot_id: string | null;
+  style_template_id: string | null; user_id: string; status: string;
   contact_name: string; phone: string; city: string;
   note: string | null; created_at: string;
 }

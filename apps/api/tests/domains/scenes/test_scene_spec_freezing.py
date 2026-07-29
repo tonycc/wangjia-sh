@@ -14,6 +14,7 @@ from app.db.base import Base
 from app.domains.rendering.schemas import CreateRenderJobRequest, RoomCameraOverride
 from app.domains.scenes.freezing import SceneSpecFreezeError
 from app.domains.scenes.schemas import ValueSource
+from app.domains.scenes.schemas_v2 import SceneSpecV2
 from app.domains.scenes.service import SceneSpecSnapshotService
 from app.domains.styles.seed import seed_default_style_templates
 from tests.domains.test_render_job_creation import build_service, create_request
@@ -76,6 +77,10 @@ def test_create_job_binds_snapshot_per_scene(
             snapshot_id=scene.scene_spec_snapshot_id,
         )
         target = next(r for r in spec.structure.rooms if r.is_target)
+        assert isinstance(spec, SceneSpecV2)
+        assert spec.metadata.schema_version == 2
+        assert spec.metadata.input_contract.prompt_template_hash
+        assert spec.design.frozen_prompt
         assert target.id == scene.structure_room_id
         orm_job = db_session.get(db_models.RenderJob, job.id)
         assert orm_job is not None
