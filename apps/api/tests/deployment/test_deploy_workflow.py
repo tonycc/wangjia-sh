@@ -22,6 +22,9 @@ def test_deploy_workflow_verifies_builds_packages_and_deploys_sha_images() -> No
     assert "npm run check:ai-render-retired-paths" in source
     assert "command_timeout: 90m" in source
     assert source.count("passphrase: ${{ secrets.DEPLOY_SSH_PASSPHRASE }}") == 2
+    assert source.count("needs.verify.result == 'success'") == 2
+    assert "needs.build.result == 'success'" in source
+    assert "needs.package.result == 'success'" in source
 
 
 def test_api_image_excludes_local_artifacts_and_dependency_caches() -> None:

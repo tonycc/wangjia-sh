@@ -202,7 +202,12 @@ jobs:
           done
 
   build:
-    if: ${{ needs.changes.outputs.production == 'true' }}
+    if: >-
+      ${{
+        always() &&
+        needs.changes.outputs.production == 'true' &&
+        needs.verify.result == 'success'
+      }}
     needs: [changes, verify]
     runs-on: ubuntu-latest
     concurrency:
@@ -239,7 +244,12 @@ jobs:
           cache-to: type=gha,mode=max,scope=admin-web
 
   package:
-    if: ${{ needs.changes.outputs.production == 'true' }}
+    if: >-
+      ${{
+        always() &&
+        needs.changes.outputs.production == 'true' &&
+        needs.verify.result == 'success'
+      }}
     needs: [changes, verify]
     runs-on: ubuntu-latest
     concurrency:
@@ -258,7 +268,13 @@ jobs:
           retention-days: 30
 
   deploy:
-    if: ${{ vars.PRODUCTION_BOOTSTRAPPED == 'true' }}
+    if: >-
+      ${{
+        always() &&
+        vars.PRODUCTION_BOOTSTRAPPED == 'true' &&
+        needs.build.result == 'success' &&
+        needs.package.result == 'success'
+      }}
     needs: [build, package]
     runs-on: ubuntu-latest
     concurrency:
