@@ -95,7 +95,18 @@ class AliMultimodalRenderAdapter:
         if request.on_provider_request_id is not None:
             request.on_provider_request_id(request_id)
         image_bytes, mime_type = self._download(image_url)
-        width, height = self._dimensions(payload)
+        width, height = self._dimensions(
+            payload,
+            fallback=request.requested_output_size,
+        )
+        if (
+            request.requested_output_size is not None
+            and (width, height) != request.requested_output_size
+        ):
+            raise AiRenderError(
+                "Alibaba multimodal generation returned an output size that "
+                "does not match the frozen viewport contract"
+            )
         usage = payload.get("usage")
         # seed 回显(OPT1-13 遗留闭合):供应商不回显,但请求侧配置的 seed 已知,回填留痕
         requested_seed = self.extra_parameters.get("seed")
@@ -130,6 +141,13 @@ class AliMultimodalRenderAdapter:
         if request.negative_prompt:
             parameters["negative_prompt"] = request.negative_prompt
         parameters.update(self.extra_parameters)
+        # 冻结场景显式携带的尺寸合同优先于模型配置与自由参数，避免运营侧
+        # ``extra_parameters.size`` 再次把 R3 的 3:2 画幅改回方图。
+        if request.requested_output_size is not None:
+            parameters["size"] = (
+                f"{request.requested_output_size[0]}"
+                f"*{request.requested_output_size[1]}"
+            )
         if request.repair is not None:
             x1, y1, x2, y2 = request.repair.region.pixel_bbox
             parameters["bbox_list"] = [[[x1, y1, x2, y2]]]
@@ -187,7 +205,12 @@ class AliMultimodalRenderAdapter:
         if self._owns_client:
             self.client.close()
 
-    def _dimensions(self, payload: dict[str, Any]) -> tuple[int, int]:
+    def _dimensions(
+        self,
+        payload: dict[str, Any],
+        *,
+        fallback: tuple[int, int] | None = None,
+    ) -> tuple[int, int]:
         usage = payload.get("usage")
         if isinstance(usage, dict):
             width = usage.get("width")
@@ -200,6 +223,8 @@ class AliMultimodalRenderAdapter:
                 if parsed is not None:
                     return parsed
 
+        if fallback is not None:
+            return fallback
         configured = self._parse_size(self.size)
         if configured is not None:
             return configured

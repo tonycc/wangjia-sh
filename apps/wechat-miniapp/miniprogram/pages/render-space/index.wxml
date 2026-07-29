@@ -12,6 +12,9 @@
           active="{{!!sceneData}}"
           camera-mode="interior"
           interior-camera="{{viewerCamera}}"
+          interior-fov-horizontal-deg="{{viewerFovHorizontalDeg}}"
+          interior-near-mm="{{viewerNearMm}}"
+          interior-far-mm="{{viewerFarMm}}"
           interior-polygon="{{active.worldPolygon}}"
           furniture="{{furniture}}"
           scene-data="{{sceneData}}"
@@ -79,7 +82,7 @@
               wx:if="{{item.thumb}}"
               class="thumb-img"
               src="{{item.thumb}}"
-              mode="aspectFill"
+              mode="aspectFit"
             ></image>
             <view wx:else class="thumb-holder">最佳视角</view>
             <view wx:if="{{viewMode === 'interior' && active.presetIndex === index}}" class="thumb-check">✓</view>

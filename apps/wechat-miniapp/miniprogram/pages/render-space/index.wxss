@@ -30,28 +30,28 @@
   background: #eef0f2;
 }
 
-/* 铺满大图区。展示效果图时整个 viewer 被 wx:if 卸载:webgl 原生 canvas 浮于
-   WebView 之上,display:none 撤不下原生层、会盖住效果图 */
+/* R3 单一 3:2 视口。预览 viewer 与结果图使用相同显示框，stage 余量作为
+   letterbox；展示效果图时整个 viewer 被 wx:if 卸载，避免原生 canvas 盖图。 */
 .stage-viewer {
   position: absolute;
   left: 0;
   right: 0;
-  top: 0;
-  bottom: 0;
+  top: 50%;
+  height: 500rpx;
+  transform: translateY(-50%);
   background: #eef0f2;
 }
 
-/* 绝对铺满 stage:相对定位 + height:100% 在 flex:1 父级上常算成 0 高,
-   效果图「加载成功」却只剩灰底(真机已复现) */
+/* 与预览严格同框且使用 aspectFit，禁止客户端再次裁剪供应商结果。 */
 .stage-image {
   position: absolute;
   left: 0;
   right: 0;
-  top: 0;
-  bottom: 0;
+  top: 50%;
   z-index: 1;
   width: 100%;
-  height: 100%;
+  height: 500rpx;
+  transform: translateY(-50%);
 }
 
 /* 渲染中:占满大图区,置灰 + 居中旋转圆环 + 百分比(全普通 view,零原生层级) */
@@ -233,7 +233,7 @@
   position: relative;
   display: inline-block;
   width: 288rpx;
-  height: 180rpx;
+  height: 192rpx;
   margin-right: 16rpx;
   border-radius: 14rpx;
   overflow: hidden;

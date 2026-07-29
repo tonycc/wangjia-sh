@@ -21,6 +21,8 @@ import {
   toStructureElementPoints,
 } from "../floorplan/parse";
 import { getSelectedSceneAsset } from "../../models/render";
+import type { CameraViewportContract } from "../floorplan/viewport-contract";
+import { cameraFromViewport } from "../floorplan/viewport-contract";
 import type {
   getRenderJob,
   getStructureLayout,
@@ -102,6 +104,7 @@ export interface SpaceCore {
   furniturePoints: SpaceFurniturePoint[];
   cameraObstacles: CameraObstacle[];
   worldPolygon: Point2D[]; // 世界坐标多边形(mm):机位合法性校验与扇形裁剪用
+  viewportContract: CameraViewportContract | null;
 }
 
 // 房间局部多边形(mm)→ 面积(㎡),shoelace
@@ -311,20 +314,27 @@ export function buildSpaceCores(
       allWindowPointSets,
       worldPolygon,
     );
+    const viewportContract = (
+      room.camera_viewport as CameraViewportContract | null | undefined
+    ) ?? null;
+    const backendCamera = cameraFromViewport(viewportContract);
     spaces.push({
       roomId: room.room_id,
       label: room.room_label,
       areaText: `${area.toFixed(1)}㎡`,
-      presets: roomCameraPresets(
-        worldPolygon,
-        furniturePoints,
-        room.room_label,
-        cameraObstacles,
-        windowMidpoints,
-      ),
+      presets: backendCamera
+        ? [backendCamera]
+        : roomCameraPresets(
+          worldPolygon,
+          furniturePoints,
+          room.room_label,
+          cameraObstacles,
+          windowMidpoints,
+        ),
       furniturePoints,
       cameraObstacles,
       worldPolygon,
+      viewportContract,
     });
   }
   return spaces;

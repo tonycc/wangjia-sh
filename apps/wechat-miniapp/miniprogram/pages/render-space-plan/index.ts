@@ -58,6 +58,7 @@ import type {
   SpaceState,
   StructureLayoutResult,
 } from "../../lib/render-space/index";
+import { viewportForCamera } from "../../lib/floorplan/viewport-contract";
 import {
   buildSpaceCores,
   cameraStorageScope,
@@ -638,6 +639,9 @@ Page({
       return;
     }
     const key = cameraKeyOf(camera);
+    const selectedViewport = space.viewportContract
+      ? viewportForCamera(space.viewportContract, camera)
+      : null;
     const prevState = space.state;
     const prevJobId = space.jobId;
     const prevSceneId = space.sceneId;
@@ -712,6 +716,13 @@ Page({
               eye_y_mm: camera.eyeYMm,
               target_x_mm: camera.targetXMm,
               target_y_mm: camera.targetYMm,
+              ...(selectedViewport
+                ? {
+                  camera_preset_id: selectedViewport.camera_preset_id,
+                  camera_hash: selectedViewport.camera_hash,
+                  viewport_contract_version: selectedViewport.version,
+                }
+                : {}),
             },
           ],
         },

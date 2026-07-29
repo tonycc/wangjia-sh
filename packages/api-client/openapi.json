@@ -7466,6 +7466,132 @@
         "type": "object",
         "title": "BrandUpdate"
       },
+      "CameraViewportContractV2": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "const": "camera-viewport-v2",
+            "title": "Version",
+            "default": "camera-viewport-v2"
+          },
+          "hash_version": {
+            "type": "string",
+            "const": "camera-viewport-hash-v1",
+            "title": "Hash Version",
+            "default": "camera-viewport-hash-v1"
+          },
+          "camera_preset_id": {
+            "type": "string",
+            "title": "Camera Preset Id"
+          },
+          "camera_hash": {
+            "type": "string",
+            "title": "Camera Hash"
+          },
+          "eye_mm": {
+            "$ref": "#/components/schemas/ViewportPoint3Mm"
+          },
+          "target_mm": {
+            "$ref": "#/components/schemas/ViewportPoint3Mm"
+          },
+          "up": {
+            "$ref": "#/components/schemas/ViewportPoint3Mm",
+            "default": {
+              "x": 0.0,
+              "y": 1.0,
+              "z": 0.0
+            }
+          },
+          "fov_horizontal_deg": {
+            "type": "number",
+            "exclusiveMaximum": 179.0,
+            "exclusiveMinimum": 1.0,
+            "title": "Fov Horizontal Deg"
+          },
+          "near_mm": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Near Mm"
+          },
+          "far_mm": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Far Mm"
+          },
+          "logical_viewport": {
+            "$ref": "#/components/schemas/ViewportSize"
+          },
+          "provider_input": {
+            "$ref": "#/components/schemas/ViewportSize"
+          },
+          "requested_output": {
+            "$ref": "#/components/schemas/ViewportSize"
+          },
+          "display_size": {
+            "$ref": "#/components/schemas/ViewportSize"
+          },
+          "resize_policy_version": {
+            "type": "string",
+            "title": "Resize Policy Version"
+          },
+          "crop_policy": {
+            "type": "string",
+            "const": "none",
+            "title": "Crop Policy",
+            "default": "none"
+          },
+          "structure_hash": {
+            "type": "string",
+            "title": "Structure Hash"
+          },
+          "layout_revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Layout Revision"
+          },
+          "preview_asset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Asset Id"
+          },
+          "preview_content_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Content Hash"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "camera_preset_id",
+          "camera_hash",
+          "eye_mm",
+          "target_mm",
+          "fov_horizontal_deg",
+          "near_mm",
+          "far_mm",
+          "logical_viewport",
+          "provider_input",
+          "requested_output",
+          "display_size",
+          "resize_policy_version",
+          "structure_hash",
+          "layout_revision"
+        ],
+        "title": "CameraViewportContractV2"
+      },
       "CategoryCreate": {
         "properties": {
           "code": {
@@ -11423,6 +11549,16 @@
               }
             ],
             "title": "Camera Params"
+          },
+          "camera_viewport": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CameraViewportContractV2"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -11674,6 +11810,69 @@
           "target_y_mm": {
             "type": "number",
             "title": "Target Y Mm"
+          },
+          "camera_preset_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Camera Preset Id"
+          },
+          "camera_hash": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Camera Hash"
+          },
+          "viewport_contract_version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Viewport Contract Version"
+          },
+          "preview_asset_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Asset Id"
+          },
+          "preview_content_hash": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Content Hash"
           }
         },
         "type": "object",
@@ -11685,7 +11884,7 @@
           "target_y_mm"
         ],
         "title": "RoomCameraOverride",
-        "description": "逐房间机位(小程序 3D 预览选定):世界毫米平面坐标;高度/FOV 服务端固定不受覆盖。"
+        "description": "逐房间机位与 R3 视口身份；世界毫米平面坐标。"
       },
       "RoomLayoutOverrideInput": {
         "properties": {
@@ -11749,6 +11948,16 @@
             },
             "type": "array",
             "title": "Skipped"
+          },
+          "camera_viewport": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CameraViewportContractV2"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -13175,6 +13384,51 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "ViewportPoint3Mm": {
+        "properties": {
+          "x": {
+            "type": "number",
+            "title": "X"
+          },
+          "y": {
+            "type": "number",
+            "title": "Y"
+          },
+          "z": {
+            "type": "number",
+            "title": "Z"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "x",
+          "y",
+          "z"
+        ],
+        "title": "ViewportPoint3Mm"
+      },
+      "ViewportSize": {
+        "properties": {
+          "width": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Width"
+          },
+          "height": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Height"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "width",
+          "height"
+        ],
+        "title": "ViewportSize"
       },
       "WechatLoginRequest": {
         "properties": {

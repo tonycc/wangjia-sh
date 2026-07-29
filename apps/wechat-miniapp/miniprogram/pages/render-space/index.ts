@@ -48,6 +48,10 @@ import {
 } from "../../lib/render-space/index";
 import type { ThreeFurnitureItem, ThreeSceneData } from "../../lib/floorplan/three-scene";
 import { toThreeFurnitureItems, toThreeSceneData } from "../../lib/floorplan/three-scene";
+import {
+  localPreviewHash,
+  viewportForCamera,
+} from "../../lib/floorplan/viewport-contract";
 
 const THUMB_RETRY_DELAY_MS = 500; // canvas 懒初始化未就绪时的缩略图重试间隔
 const THUMB_MAX_ATTEMPTS = 6;
@@ -85,6 +89,9 @@ Page({
     // 大图始终平视出图机位(interior);进空间默认下方第一视角
     viewMode: "interior" as "overview" | "roomOverview" | "interior",
     viewerCamera: null as CameraPreset | null,
+    viewerFovHorizontalDeg: 0,
+    viewerNearMm: 50,
+    viewerFarMm: 50000,
     presetViews: [] as PresetView[],
     showViewer: false,
     showImage: false,
@@ -552,6 +559,26 @@ Page({
       return;
     }
     const key = cameraKeyOf(camera);
+    let selectedViewport = space.viewportContract
+      ? viewportForCamera(space.viewportContract, camera)
+      : null;
+    if (selectedViewport) {
+      try {
+        const viewer = this.selectComponent("#space-viewer") as unknown as SpaceViewer;
+        if (viewer) {
+          await viewer.waitFurnitureSettled(2500);
+          const previewPath = await viewer.snapshotView(camera);
+          const previewHash = await localPreviewHash(previewPath);
+          selectedViewport = {
+            ...selectedViewport,
+            preview_asset_id: `client-preview:${previewHash}`,
+            preview_content_hash: previewHash,
+          };
+        }
+      } catch {
+        // 预览指纹缺失不阻断渲染；相机/画幅合同仍完整冻结。
+      }
+    }
     const presetIndex = space.presetIndex;
     const prevState = space.state;
     const prevJobId = space.jobId;
@@ -622,6 +649,15 @@ Page({
             eye_y_mm: camera.eyeYMm,
             target_x_mm: camera.targetXMm,
             target_y_mm: camera.targetYMm,
+            ...(selectedViewport
+              ? {
+                camera_preset_id: selectedViewport.camera_preset_id,
+                camera_hash: selectedViewport.camera_hash,
+                viewport_contract_version: selectedViewport.version,
+                preview_asset_id: selectedViewport.preview_asset_id ?? undefined,
+                preview_content_hash: selectedViewport.preview_content_hash ?? undefined,
+              }
+              : {}),
           }],
         },
         { idempotencyKey: createIdempotencyKey(`render-space-${roomId}-${Date.now()}`) },
@@ -742,10 +778,19 @@ Page({
       id: String(index),
       thumb: active?.thumbs[index] ?? "",
     }));
+    const selectedCamera = active
+      ? selectedCameraForSpace(active, this.cameraByRoom)
+      : null;
+    const selectedViewport = active?.viewportContract && selectedCamera
+      ? viewportForCamera(active.viewportContract, selectedCamera)
+      : null;
     this.setData({
       showViewer,
       showImage,
       presetViews,
+      viewerFovHorizontalDeg: selectedViewport?.fov_horizontal_deg ?? 0,
+      viewerNearMm: selectedViewport?.near_mm ?? 50,
+      viewerFarMm: selectedViewport?.far_mm ?? 50000,
       renderDisabled:
         !active || !hasSafeCamera || active.state === "rendering" || quotaBlocksNewJob,
       renderButtonText:

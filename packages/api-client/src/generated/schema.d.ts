@@ -1816,6 +1816,61 @@ export interface components {
             /** Description */
             description?: string | null;
         };
+        /** CameraViewportContractV2 */
+        CameraViewportContractV2: {
+            /**
+             * Version
+             * @default camera-viewport-v2
+             * @constant
+             */
+            version: "camera-viewport-v2";
+            /**
+             * Hash Version
+             * @default camera-viewport-hash-v1
+             * @constant
+             */
+            hash_version: "camera-viewport-hash-v1";
+            /** Camera Preset Id */
+            camera_preset_id: string;
+            /** Camera Hash */
+            camera_hash: string;
+            eye_mm: components["schemas"]["ViewportPoint3Mm"];
+            target_mm: components["schemas"]["ViewportPoint3Mm"];
+            /**
+             * @default {
+             *       "x": 0,
+             *       "y": 1,
+             *       "z": 0
+             *     }
+             */
+            up: components["schemas"]["ViewportPoint3Mm"];
+            /** Fov Horizontal Deg */
+            fov_horizontal_deg: number;
+            /** Near Mm */
+            near_mm: number;
+            /** Far Mm */
+            far_mm: number;
+            logical_viewport: components["schemas"]["ViewportSize"];
+            provider_input: components["schemas"]["ViewportSize"];
+            requested_output: components["schemas"]["ViewportSize"];
+            display_size: components["schemas"]["ViewportSize"];
+            /** Resize Policy Version */
+            resize_policy_version: string;
+            /**
+             * Crop Policy
+             * @default none
+             * @constant
+             */
+            crop_policy: "none";
+            /** Structure Hash */
+            structure_hash: string;
+            /** Layout Revision */
+            layout_revision: number;
+            /** Preview Asset Id */
+            preview_asset_id?: string | null;
+            /** Preview Content Hash */
+            preview_content_hash?: string | null;
+        };
         /** CategoryCreate */
         CategoryCreate: {
             /** Code */
@@ -3123,6 +3178,7 @@ export interface components {
             camera_params?: {
                 [key: string]: unknown;
             } | null;
+            camera_viewport?: components["schemas"]["CameraViewportContractV2"] | null;
         };
         /** RenderSceneExecutionDetail */
         RenderSceneExecutionDetail: {
@@ -3198,7 +3254,7 @@ export interface components {
         };
         /**
          * RoomCameraOverride
-         * @description 逐房间机位(小程序 3D 预览选定):世界毫米平面坐标;高度/FOV 服务端固定不受覆盖。
+         * @description 逐房间机位与 R3 视口身份；世界毫米平面坐标。
          */
         RoomCameraOverride: {
             /** Room Id */
@@ -3211,6 +3267,16 @@ export interface components {
             target_x_mm: number;
             /** Target Y Mm */
             target_y_mm: number;
+            /** Camera Preset Id */
+            camera_preset_id?: string | null;
+            /** Camera Hash */
+            camera_hash?: string | null;
+            /** Viewport Contract Version */
+            viewport_contract_version?: string | null;
+            /** Preview Asset Id */
+            preview_asset_id?: string | null;
+            /** Preview Content Hash */
+            preview_content_hash?: string | null;
         };
         /** RoomLayoutOverrideInput */
         RoomLayoutOverrideInput: {
@@ -3235,6 +3301,7 @@ export interface components {
             items: components["schemas"]["FurnitureItemView"][];
             /** Skipped */
             skipped?: string[];
+            camera_viewport?: components["schemas"]["CameraViewportContractV2"] | null;
         };
         /** SaveLayoutOverrideRequest */
         SaveLayoutOverrideRequest: {
@@ -3655,6 +3722,22 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** ViewportPoint3Mm */
+        ViewportPoint3Mm: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Z */
+            z: number;
+        };
+        /** ViewportSize */
+        ViewportSize: {
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
         };
         /** WechatLoginRequest */
         WechatLoginRequest: {

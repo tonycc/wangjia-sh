@@ -32,7 +32,9 @@ from app.domains.rendering.furniture_layout import (
     solve_room_layout,
     validate_layout,
 )
+from app.domains.rendering.perspective import CameraPlacementError
 from app.domains.rendering.structure_validation import structure_snapshot_source
+from app.domains.rendering.viewport_contract import build_camera_viewport_contract
 from app.integrations.kujiale.base import KujialeAdapter
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.schemas import (
@@ -402,10 +404,24 @@ class FloorPlanService:
             layout = solve_room_layout(
                 room, structure_hash,
                 room_label=room.name or room.room_type,
+                layout_revision=revision,
                 openings=model.openings,
                 fixed_items=fixed_by_room.get(room.id),
                 kitchen_hint=kitchen_hint,
             )
+            try:
+                viewport = build_camera_viewport_contract(
+                    room=room,
+                    spatial_model=model,
+                    layout=layout,
+                    structure_hash=structure_hash,
+                    layout_revision=revision,
+                    camera_preset_id=(
+                        f"system-best-v2:{room.id}:layout-{revision}"
+                    ),
+                )
+            except CameraPlacementError:
+                viewport = None
             rooms.append(RoomLayoutView(
                 room_id=room.id,
                 room_label=room.name or room.room_type,
@@ -417,6 +433,7 @@ class FloorPlanService:
                 ],
                 items=[FurnitureItemView(**item.to_dict()) for item in layout.items],
                 skipped=layout.skipped,
+                camera_viewport=viewport,
             ))
         return StructureLayoutResponse(
             structure_snapshot_id=snapshot_id, structure_hash=structure_hash,

@@ -86,3 +86,12 @@ export function sha256Hex(buffer: ArrayBuffer): string {
     .map((value) => value.toString(16).padStart(8, "0"))
     .join("");
 }
+
+export function sha256Text(text: string): string {
+  const encoded = unescape(encodeURIComponent(text));
+  const bytes = new Uint8Array(encoded.length);
+  for (let index = 0; index < encoded.length; index += 1) {
+    bytes[index] = encoded.charCodeAt(index);
+  }
+  return sha256Hex(bytes.buffer);
+}

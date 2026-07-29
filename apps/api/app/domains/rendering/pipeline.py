@@ -82,6 +82,9 @@ from app.domains.rendering.structure_validation import (
     structure_snapshot_source,
     validate_room,
 )
+from app.domains.rendering.viewport_contract import (
+    CAMERA_VIEWPORT_CONTRACT_VERSION,
+)
 from app.domains.scenes.schemas import SceneSpecV1, ValueSource
 from app.domains.scenes.schemas_v2 import SceneSpecV2
 from app.domains.scenes.service import SceneSpecSnapshotService
@@ -166,6 +169,13 @@ def _spec_camera_xy(spec: SceneSpec) -> CameraXY | None:
     取整到毫米:canonical 3 位小数往返会引入 1e-13 mm 量级浮点抖动,而投影/
     renderer 实际按整数像素栅格工作——取整不改变任何可见几何。
     """
+    if isinstance(spec, SceneSpecV2):
+        viewport = spec.presentation.viewport_contract
+        if viewport is not None:
+            return (
+                (viewport.eye_mm.x, viewport.eye_mm.z),
+                (viewport.target_mm.x, viewport.target_mm.z),
+            )
     camera = spec.presentation.camera
     output = spec.presentation.output_size
     if (output.width, output.height) != (1280, 1280):
@@ -191,6 +201,17 @@ def _camera_hash(camera_xy: CameraXY | None) -> str:
         (eye_x, eye_y), (target_x, target_y) = camera_xy
         canonical = repr((round(eye_x), round(eye_y), round(target_x), round(target_y)))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
+
+
+def _camera_hash_for_spec(
+    spec: SceneSpec | None,
+    camera_xy: CameraXY | None,
+) -> str:
+    if isinstance(spec, SceneSpecV2):
+        viewport = spec.presentation.viewport_contract
+        if viewport is not None:
+            return viewport.camera_hash
+    return _camera_hash(camera_xy)
 
 
 def _layout_from_spec(spec: SceneSpec) -> FurnitureLayout | None:
@@ -549,7 +570,10 @@ class RenderPipeline:
                                 if job.structure_snapshot is not None else "runtime"
                             )
                         ),
-                        camera_hash=_camera_hash(scene_camera_xy),
+                        camera_hash=_camera_hash_for_spec(
+                            frozen_spec,
+                            scene_camera_xy,
+                        ),
                         layout_hash=(
                             layout_structure_hash(layout.to_dict())
                             if layout is not None else ""
@@ -767,6 +791,7 @@ class RenderPipeline:
                             prompt=render_prompt.prompt,
                             negative_prompt=render_prompt.negative_prompt,
                             control_maps=control_maps,
+                            requested_output_size=size_contract.requested_output,
                             on_provider_request_id=lambda request_id, current_attempt=attempt: (
                                 self._record_provider_request_id(current_attempt, request_id)
                             ),
@@ -1508,6 +1533,11 @@ class RenderPipeline:
                 )
             ],
             repair=request,
+            requested_output_size=(
+                self._size_contract_for_job(scene.render_job).requested_output
+                if self._size_contract_for_job(scene.render_job) is not None
+                else None
+            ),
             on_provider_request_id=lambda rid, a=attempt: self._record_provider_request_id(a, rid),
         )
         recovery_request_id = self._interrupted_provider_request_id(scene.id, "repair")
@@ -1576,6 +1606,11 @@ class RenderPipeline:
             style_code=self._style_code_for_scene(scene),
             prompt=prompt,
             control_maps=control_maps,
+            requested_output_size=(
+                self._size_contract_for_job(scene.render_job).requested_output
+                if self._size_contract_for_job(scene.render_job) is not None
+                else None
+            ),
             on_provider_request_id=lambda rid, a=attempt: self._record_provider_request_id(a, rid),
         )
         recovery_request_id = self._interrupted_provider_request_id(scene.id, "generation")
@@ -1674,7 +1709,7 @@ class RenderPipeline:
             furniture_layout=(layout if self.furniture_control_style != "none" else None),
             furniture_style=self.furniture_control_style,
             scene_spec_hash=scene_spec_hash,
-            camera_hash=_camera_hash(camera_xy),
+            camera_hash=_camera_hash_for_spec(frozen_spec, camera_xy),
             layout_hash=(layout_structure_hash(layout.to_dict()) if layout is not None else ""),
         )
         control_maps = self._sign_control_maps(job, scene, bundle, self._next_attempt_no(scene.id))
@@ -2438,6 +2473,14 @@ class RenderPipeline:
                     f"SceneSpec V2 {field}={getattr(frozen_contract, field)!r} "
                     f"当前运行时不支持"
                 )
+        if (
+            frozen_contract.viewport_contract_version is not None
+            and frozen_contract.viewport_contract_version
+            != CAMERA_VIEWPORT_CONTRACT_VERSION
+        ):
+            raise ValueError(
+                "SceneSpec V2 viewport_contract_version 当前运行时不支持"
+            )
         if (
             frozen_contract.control_map_style != self.control_map_style
             or frozen_contract.furniture_control_style

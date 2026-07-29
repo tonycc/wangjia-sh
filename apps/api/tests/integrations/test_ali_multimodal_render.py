@@ -173,6 +173,39 @@ def test_ali_adapter_extra_parameters_override_builtin() -> None:
     assert parameters["size"] == "1280*720"  # extra 覆盖内置 size
 
 
+def test_frozen_request_size_overrides_model_and_extra_parameters() -> None:
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        if request.method == "POST":
+            return httpx.Response(200, json=_success_payload())
+        return httpx.Response(200, headers={"content-type": "image/png"}, content=b"png")
+
+    result = _adapter_with_extra(handler, {"size": "1280*1280"}).render_scene(
+        _request(requested_output_size=(1200, 800))
+    )
+
+    parameters = json.loads(captured[0].content)["parameters"]
+    assert parameters["size"] == "1200*800"
+    assert (result.width, result.height) == (1200, 800)
+
+
+def test_frozen_request_rejects_provider_output_size_mismatch() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            return httpx.Response(
+                200,
+                json=_success_payload(usage={"width": 1024, "height": 1024}),
+            )
+        return httpx.Response(200, headers={"content-type": "image/png"}, content=b"png")
+
+    with pytest.raises(AiRenderError, match="frozen viewport contract"):
+        _adapter(handler).render_scene(
+            _request(requested_output_size=(1200, 800))
+        )
+
+
 def test_ali_adapter_echoes_configured_seed() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.method == "POST":

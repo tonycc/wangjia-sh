@@ -28,6 +28,7 @@ from app.domains.rendering.perspective import (
     structural_camera_obstacles,
     validate_user_camera_xy,
 )
+from app.domains.rendering.viewport_contract import CameraViewportContractV2
 from app.domains.scenes.canonical import CanonicalError, with_content_hash
 from app.domains.scenes.schemas import (
     BUILDER_RULE_VERSION,
@@ -84,6 +85,7 @@ class SceneSpecBuildInput:
     style_kit_revision: int | None = None
     style_kit_content_hash: str | None = None
     camera_xy: CameraXY | None = None
+    viewport_contract: CameraViewportContractV2 | None = None
     output_width: int = DEFAULT_OUTPUT_WIDTH
     output_height: int = DEFAULT_OUTPUT_HEIGHT
     # 仅列出用户覆盖的家具 slot；未列出的保持 layout_solver，避免混合布局误标

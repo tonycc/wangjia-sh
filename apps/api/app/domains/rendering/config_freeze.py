@@ -62,7 +62,10 @@ from app.domains.rendering.recovery_contracts import (
     canonical_recovery_sha256,
 )
 from app.domains.rendering.semantic_map import SEMANTIC_PALETTE_VERSION
-from app.domains.rendering.size_contract import build_size_contract
+from app.domains.rendering.viewport_contract import (
+    CAMERA_VIEWPORT_CONTRACT_VERSION,
+    render_size_contract,
+)
 from app.integrations.ai_render.capabilities import get_capabilities
 
 # 冻结快照整体结构版本:字段增删/语义变化时递增,旧任务凭 version 回放解释。
@@ -658,7 +661,8 @@ def build_renderer_config_snapshot(db_session: Session, tenant_id: str) -> dict[
     # 渲染模式随默认模型 parameters_json 配置(OPT1-11),取不到回退 reference——
     # 与 worker 装配时的回退口径一致。
     render_mode = str(params.get("render_mode", "reference"))
-    size_contract = build_size_contract(params.get("image_size"))
+    # R3 新任务统一使用显式 3:2 输出，不再让供应商模型配置中的 2K/方图默认决定画幅。
+    size_contract = render_size_contract()
     size_contract_payload = size_contract.to_dict()
     input_contract = {
         "structure_parser_version": KUJIALE_OPENING_PARSER_VERSION,
@@ -666,6 +670,7 @@ def build_renderer_config_snapshot(db_session: Session, tenant_id: str) -> dict[
         "layout_catalog_version": LAYOUT_CATALOG_VERSION,
         "layout_ruleset_version": LAYOUT_RULESET_VERSION,
         "camera_contract_version": CAMERA_CONTRACT_VERSION,
+        "viewport_contract_version": CAMERA_VIEWPORT_CONTRACT_VERSION,
         "control_bundle_schema_version": CONTROL_BUNDLE_SCHEMA_VERSION,
         "control_renderer_version": CONTROL_RENDERER_VERSION,
         "semantic_palette_version": SEMANTIC_PALETTE_VERSION,

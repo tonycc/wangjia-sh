@@ -8,7 +8,7 @@
 - 租户默认模型实体(AiModelService.get_default_entity):protocol/model/params/unit_price
   (只存非密钥字段,绝不落 api_key_ciphertext)、render_mode、image_size;
 - 质量阈值(settings):blank 检测阈值与尺寸/URL 约束,带 config_version;
-- 尺寸契约:由主模型 image_size 经 build_size_contract 派生三尺寸。
+- 尺寸契约:R3 新任务固定为单一 3:2 视口，不受主模型 image_size 影响。
 """
 
 import json
@@ -43,6 +43,9 @@ from app.domains.rendering.schemas import CreateRenderJobRequest
 from app.domains.rendering.semantic_map import SEMANTIC_PALETTE_VERSION
 from app.domains.rendering.service import RenderJobService
 from app.domains.rendering.size_contract import RESIZE_POLICY_V1
+from app.domains.rendering.viewport_contract import (
+    CAMERA_VIEWPORT_CONTRACT_VERSION,
+)
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
 from tests.helpers.ai_models import seed_default_ai_model
@@ -260,7 +263,7 @@ class TestFreezeConfigSnapshotShape:
         }
         assert job.renderer_config_snapshot_json["quality_vlm"]["status"] == "disabled"
 
-    def test_size_contract_derived_from_model_image_size(
+    def test_size_contract_ignores_model_image_size(
         self,
         db_session: Session,
         user: db_models.User,
@@ -272,12 +275,12 @@ class TestFreezeConfigSnapshotShape:
         job = create_frozen_job(db_session, user)
 
         size_contract = job.renderer_config_snapshot_json["size_contract"]
-        assert size_contract["requested_output"] == [2048, 1024]
-        assert size_contract["logical_viewport"] == [1280, 640]
-        assert size_contract["provider_input"] == [1280, 640]
+        assert size_contract["requested_output"] == [1200, 800]
+        assert size_contract["logical_viewport"] == [1200, 800]
+        assert size_contract["provider_input"] == [1200, 800]
         assert size_contract["resize_policy_version"] == RESIZE_POLICY_V1
 
-    def test_size_contract_falls_back_to_square_without_image_size(
+    def test_size_contract_stays_three_by_two_without_image_size(
         self,
         db_session: Session,
         user: db_models.User,
@@ -286,8 +289,8 @@ class TestFreezeConfigSnapshotShape:
         job = create_frozen_job(db_session, user)
 
         size_contract = job.renderer_config_snapshot_json["size_contract"]
-        assert size_contract["requested_output"] == [1280, 1280]
-        assert size_contract["logical_viewport"] == [1280, 1280]
+        assert size_contract["requested_output"] == [1200, 800]
+        assert size_contract["logical_viewport"] == [1200, 800]
 
     def test_input_recipe_versions_are_frozen_with_size_contract(
         self,
@@ -301,6 +304,10 @@ class TestFreezeConfigSnapshotShape:
         contract = snapshot["input_contract"]
         assert contract["structure_parser_version"] == KUJIALE_OPENING_PARSER_VERSION
         assert contract["camera_contract_version"] == CAMERA_CONTRACT_VERSION
+        assert (
+            contract["viewport_contract_version"]
+            == CAMERA_VIEWPORT_CONTRACT_VERSION
+        )
         assert contract["control_bundle_schema_version"] == CONTROL_BUNDLE_SCHEMA_VERSION
         assert contract["control_renderer_version"] == CONTROL_RENDERER_VERSION
         assert contract["semantic_palette_version"] == SEMANTIC_PALETTE_VERSION

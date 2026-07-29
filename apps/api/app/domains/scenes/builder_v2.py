@@ -16,6 +16,7 @@ from app.domains.scenes.schemas_v2 import (
     CanonicalOpeningV2,
     DesignLayerV2,
     FrozenInputContractV2,
+    PresentationLayerV2,
     SceneSpecMetadataV2,
     SceneSpecV2,
     StructureLayerV2,
@@ -73,12 +74,17 @@ def build_scene_spec_v2(
     target_room = next(
         room for room in inp.spatial_model.rooms if room.id == inp.target_room_id
     )
+    camera_xy = (
+        inp.viewport_contract.camera_xy
+        if inp.viewport_contract is not None
+        else inp.camera_xy
+    )
     openings_in_view = visible_openings(
         inp.spatial_model,
         target_room,
         width,
         height,
-        camera_xy=inp.camera_xy,
+        camera_xy=camera_xy,
     )
     furniture_control_active = input_contract.furniture_control_style != "none"
     furniture_spots = (
@@ -87,7 +93,7 @@ def build_scene_spec_v2(
             inp.furniture_layout.items,
             width,
             height,
-            camera_xy=inp.camera_xy,
+            camera_xy=camera_xy,
         )
         if furniture_control_active
         else None
@@ -139,11 +145,23 @@ def build_scene_spec_v2(
         input_contract=input_contract,
         rule_versions=dict(REQUIRED_RULE_VERSIONS_V2),
     )
+    if (
+        input_contract.viewport_contract_version is not None
+        and inp.viewport_contract is None
+    ):
+        raise SceneSpecValidationError(
+            "missing_viewport_contract",
+            "SceneSpec V2 requires frozen CameraViewportContractV2",
+        )
+    presentation = PresentationLayerV2(
+        **v1.presentation.model_dump(mode="python"),
+        viewport_contract=inp.viewport_contract,
+    )
     spec = SceneSpecV2(
         metadata=metadata,
         structure=structure,
         design=design,
-        presentation=v1.presentation,
+        presentation=presentation,
         assumptions=v1.assumptions,
     )
     validate_scene_spec(spec)

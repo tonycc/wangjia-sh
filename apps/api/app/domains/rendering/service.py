@@ -46,6 +46,7 @@ from app.domains.rendering.structure_validation import (
     structure_snapshot_source,
     validate_spatial_model,
 )
+from app.domains.rendering.viewport_contract import CameraViewportContractV2
 from app.domains.scenes.freezing import freeze_job_scenes
 from app.domains.styles.schemas import StyleTemplate
 from app.domains.styles.seed import seed_default_style_templates
@@ -1143,14 +1144,27 @@ class RenderJobService:
     ) -> dict[str, dict]:
         """机位覆盖收敛为 structure_room_id → camera_params(scene JSON 列格式)。
 
-        建 job 时不卡几何合法性:机位只影响构图,陈旧/出界值由 pipeline 回退
-        启发式机位,不阻断已扣配额的渲染。
+        此处只做字段归一化；几何合法性及 R3 camera hash 在扣额事务内的
+        SceneSpec 冻结阶段硬校验，禁止陈旧/出界机位静默回退。
         """
         return {
             override.room_id.strip(): {
-                "v": 1,
+                "v": 2 if override.viewport_contract_version else 1,
                 "eye": [override.eye_x_mm, override.eye_y_mm],
                 "target": [override.target_x_mm, override.target_y_mm],
+                **(
+                    {
+                        "camera_preset_id": override.camera_preset_id,
+                        "camera_hash": override.camera_hash,
+                        "viewport_contract_version": (
+                            override.viewport_contract_version
+                        ),
+                        "preview_asset_id": override.preview_asset_id,
+                        "preview_content_hash": override.preview_content_hash,
+                    }
+                    if override.viewport_contract_version
+                    else {}
+                ),
             }
             for override in request.room_cameras
             if override.room_id.strip()
@@ -1231,6 +1245,20 @@ class RenderJobService:
         assets = sorted(scene.assets, key=lambda asset: asset.id)
         if not include_all_assets:
             assets = [asset for asset in assets if asset.status == "selected"]
+        camera_viewport = None
+        snapshot = scene.scene_spec_snapshot
+        if snapshot is not None and snapshot.schema_version >= 2:
+            try:
+                payload = json.loads(snapshot.canonical_json)
+                raw_viewport = (
+                    (payload.get("presentation") or {}).get("viewport_contract")
+                )
+                if isinstance(raw_viewport, dict):
+                    camera_viewport = CameraViewportContractV2.model_validate(
+                        raw_viewport
+                    )
+            except (TypeError, ValueError):
+                camera_viewport = None
         return RenderScene(
             id=scene.id,
             job_id=scene.render_job_id,
@@ -1242,6 +1270,7 @@ class RenderJobService:
             failure_origin=scene.failure_origin,
             structure_room_id=scene.structure_room_id,
             camera_params=scene.camera_params,
+            camera_viewport=camera_viewport,
         )
 
     def _to_render_asset_schema(self, asset: db_models.RenderAsset) -> RenderAsset:

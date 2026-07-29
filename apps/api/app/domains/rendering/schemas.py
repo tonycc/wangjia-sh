@@ -1,9 +1,10 @@
 from datetime import datetime
 from enum import StrEnum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.domains.floorplans.schemas import FloorPlanSnapshot, StructureSnapshot
+from app.domains.rendering.viewport_contract import CameraViewportContractV2
 from app.domains.styles.schemas import StyleTemplate
 
 
@@ -32,13 +33,48 @@ class RenderRoomNameOverride(BaseModel):
 
 
 class RoomCameraOverride(BaseModel):
-    """逐房间机位(小程序 3D 预览选定):世界毫米平面坐标;高度/FOV 服务端固定不受覆盖。"""
+    """逐房间机位与 R3 视口身份；世界毫米平面坐标。"""
 
     room_id: str = Field(min_length=1, max_length=128)
     eye_x_mm: float
     eye_y_mm: float
     target_x_mm: float
     target_y_mm: float
+    camera_preset_id: str | None = Field(default=None, min_length=1, max_length=256)
+    camera_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    viewport_contract_version: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=64,
+    )
+    preview_asset_id: str | None = Field(default=None, min_length=1, max_length=256)
+    preview_content_hash: str | None = Field(
+        default=None,
+        pattern=r"^[0-9a-f]{64}$",
+    )
+
+    @model_validator(mode="after")
+    def validate_viewport_identity(self) -> "RoomCameraOverride":
+        identity = (
+            self.camera_preset_id,
+            self.camera_hash,
+            self.viewport_contract_version,
+        )
+        if any(value is not None for value in identity) and not all(
+            value is not None for value in identity
+        ):
+            raise ValueError(
+                "camera_preset_id, camera_hash and viewport_contract_version "
+                "must be submitted together"
+            )
+        preview_identity = (self.preview_asset_id, self.preview_content_hash)
+        if any(value is not None for value in preview_identity) and not all(
+            value is not None for value in preview_identity
+        ):
+            raise ValueError(
+                "preview_asset_id and preview_content_hash must be submitted together"
+            )
+        return self
 
 
 class CreateRenderJobRequest(BaseModel):
@@ -47,7 +83,7 @@ class CreateRenderJobRequest(BaseModel):
     room_name_overrides: list[RenderRoomNameOverride] = Field(default_factory=list)
     # 逐空间渲染:None=整户所有房间(向后兼容);非空=只渲这些 structure_room_id
     structure_room_ids: list[str] | None = None
-    # 所见即所得机位:按 structure_room_id 覆盖控制图相机;缺省/非法回退启发式
+    # 所见即所得机位:新客户端同时提交 preset/version/hash；历史客户端可只传 eye/target。
     room_cameras: list[RoomCameraOverride] = Field(default_factory=list)
     # 绑定布局确认页快照:有值时出图必须用该结构快照(含家具覆盖),禁止静默取最新快照
     structure_snapshot_id: str | None = None
@@ -78,6 +114,7 @@ class RenderScene(BaseModel):
     # 逐空间渲染状态恢复(小程序重进页面把任务映射回空间):房间关联与出图机位
     structure_room_id: str | None = None
     camera_params: dict | None = None
+    camera_viewport: CameraViewportContractV2 | None = None
 
 
 class RenderJob(BaseModel):

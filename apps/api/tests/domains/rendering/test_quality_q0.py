@@ -840,6 +840,23 @@ class TestControlMapReconciliation:
 
 
 class TestFrozenInputHashConsistency:
+    def test_full_r3_camera_hash_is_replayed_without_legacy_rehash(
+        self,
+        db_session: Session,
+    ) -> None:
+        camera_hash = hashlib.sha256(b"camera-viewport-v2").hexdigest()
+        bundle = _build_bundle(camera_hash=camera_hash)
+        graph = _seed_render_graph(db_session, bundle=bundle)
+
+        report = _evaluate(
+            graph,
+            bundle=bundle,
+            replay=_replay_context(bundle, camera_hash=camera_hash),
+        )
+
+        assert report.decision == DECISION_PASS
+        assert report.input_hashes["camera_hash"] == camera_hash
+
     def test_scene_spec_hash_mismatch(self, db_session: Session) -> None:
         bundle = _build_bundle()
         graph = _seed_render_graph(

@@ -140,6 +140,7 @@ from app.domains.rendering.semantic_quality import (
 )
 from app.domains.rendering.size_contract import SizeContract
 from app.domains.rendering.structure_validation import structure_snapshot_source
+from app.domains.scenes.schemas_v2 import SceneSpecV2
 from app.domains.scenes.service import SceneSpecSnapshotService
 from app.integrations.quality_vlm.base import (
     Q3_PROMPT_TEMPLATE_V1,
@@ -1309,7 +1310,11 @@ def _materialize_replay_context(
         frozen_spec = SceneSpecSnapshotService(db_session).load_spec(
             tenant_id=tenant_id, snapshot_id=spec_row.id
         )
-        spatial_model = SpatialModelBuilder().build(structure_snapshot_source(structure))
+        spatial_model = (
+            pipeline_module._spatial_model_from_v2(frozen_spec)
+            if isinstance(frozen_spec, SceneSpecV2)
+            else SpatialModelBuilder().build(structure_snapshot_source(structure))
+        )
         layout = pipeline_module._layout_from_spec(frozen_spec)
         # 相机:与 pipeline 全链路同源——_spec_camera_xy 为 None(推导相机)
         # 时,按渲染画布经 camera_for_room 推导并与 pipeline 同形缩放成世界
@@ -1351,7 +1356,10 @@ def _materialize_replay_context(
                 )
             ),
             scene_spec_hash=scene_spec_hash,
-            camera_hash=pipeline_module._camera_hash(camera_xy),
+            camera_hash=pipeline_module._camera_hash_for_spec(
+                frozen_spec,
+                camera_xy,
+            ),
             layout_hash=(
                 layout_structure_hash(layout.to_dict()) if layout is not None else ""
             ),
@@ -1380,6 +1388,10 @@ def _materialize_replay_context(
         size_contract=size_contract,
         protocol=protocol,
         furniture_layout=layout,
+        camera_hash=pipeline_module._camera_hash_for_spec(
+            frozen_spec,
+            camera_xy,
+        ),
     )
     # expected_bundle = 完整 bundle(与 pipeline attempt.input_hash / control_maps_sent
     # 留痕同一实发口径)。

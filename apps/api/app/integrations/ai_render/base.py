@@ -38,6 +38,7 @@ class AiRenderRequest(BaseModel):
     negative_prompt: str = ""
     control_maps: list[AiRenderControlMap] = Field(default_factory=list)
     layout_constraints: list[str] = Field(default_factory=list)
+    requested_output_size: tuple[int, int] | None = None
     repair: TypedRepairRequestV1 | None = None
     # 异步供应商提交成功后立即回传任务 ID。该回调只用于进程内 write-ahead
     # 持久化，不属于供应商请求载荷，也不参与 Pydantic 序列化。

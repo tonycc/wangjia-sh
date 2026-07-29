@@ -97,20 +97,20 @@ from app.integrations.quality_vlm.base import (
 TENANT_ID = "tenant-quality-worker"
 
 
-def _png_bytes(seed: int = 7, size: int = 1024) -> bytes:
+def _png_bytes(seed: int = 7, width: int = 1200, height: int = 800) -> bytes:
     """确定性非空白 PNG:随机渐变带(种子固定),直方图方差远离 blank 阈值。"""
     rng = random.Random(seed)
-    image = Image.new("RGB", (size, size))
+    image = Image.new("RGB", (width, height))
     base = tuple(rng.randint(0, 255) for _ in range(3))
-    for y in range(size):
-        shade = y * 255 // size
+    for y in range(height):
+        shade = y * 255 // height
         image.paste(
             (
                 (base[0] + shade) % 256,
                 (base[1] + 2 * shade) % 256,
                 (base[2] + 3 * shade) % 256,
             ),
-            (0, y, size, y + 1),
+            (0, y, width, y + 1),
         )
     buffer = io.BytesIO()
     image.save(buffer, format="PNG")
@@ -126,7 +126,7 @@ class FakeRenderJobQueue:
 
 
 class PngRenderAdapter:
-    """返回真实 PNG 字节(1024x1024,与冻结 size_contract 同宽高比)。"""
+    """返回真实 1200×800 PNG 字节，与 R3 冻结视口同画幅。"""
 
     protocol = "ali_multimodal"
 
@@ -138,8 +138,8 @@ class PngRenderAdapter:
             image_url=f"openai://images/{request.scene_id}",
             image_bytes=self.payload,
             mime_type="image/png",
-            width=1024,
-            height=1024,
+            width=1200,
+            height=800,
             provider_request_id=f"openai-{request.scene_id}",
         )
 
@@ -1097,6 +1097,9 @@ def test_worker_stale_content_hash_skips_provenance_attach(
     scene.failure_reason = None
     scene.failure_code = None
     scene.failure_origin = None
+    # R3 后 SceneSpec 已冻结完整相机合同；本用例要构造“输入已演进”的第二次
+    # 渲染，显式解除当前场景冻结，才允许新的 camera_params 进入回退链路。
+    scene.scene_spec_snapshot_id = None
     job.status = RenderJobStatus.RENDERING.value
     db_session.commit()
     RenderPipeline(

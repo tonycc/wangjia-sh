@@ -417,7 +417,7 @@ class TestFrozenSnapshotAssembly:
         # control_image_size 与冻结 size_contract.provider_input 一致
         size_contract = job.renderer_config_snapshot_json["size_contract"]
         assert captured["control_image_size"] == tuple(size_contract["provider_input"])
-        assert size_contract["provider_input"] == [1280, 640]
+        assert size_contract["provider_input"] == [1200, 800]
 
     def test_historical_none_furniture_style_is_replayed(
         self,
@@ -528,7 +528,7 @@ class TestFrozenSnapshotAssembly:
         model_snapshot = captured["model_snapshot"]
         assert model_snapshot["config_id"] == "model-old"
         assert model_snapshot["params"]["image_size"] == "1024x1024"  # 冻结 params
-        assert captured["control_image_size"] == (1280, 1280)  # 冻结 size_contract
+        assert captured["control_image_size"] == (1200, 800)  # R3 冻结视口
         assert captured["renderer"].delegate is worker_harness["renderer"]  # guard 包裹
         # 冻结值只覆盖构建期视图:DB 行仍是运营改后的参数(不得写回冻结值)。
         # 注:worker 装配会把实体 expunge 出 session(防御写回),故走新查询重读
@@ -828,7 +828,7 @@ class TestInvalidFrozenSnapshotFailsHard:
         assert job is not None
         v0_snapshot = dict(job.renderer_config_snapshot_json)
         v0_snapshot["version"] = "render-config-v0"  # 其余字段(含 size_contract)完整
-        assert v0_snapshot["size_contract"]["provider_input"] == [1280, 1280]
+        assert v0_snapshot["size_contract"]["provider_input"] == [1200, 800]
 
         # 建单后运营切换默认模型:旧模型下架 + 新模型上架——回退路径一旦
         # 触发,构建的就是新模型 renderer(tenant+name 唯一,名也不能重)

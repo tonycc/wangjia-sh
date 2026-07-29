@@ -17,6 +17,10 @@ from app.domains.rendering.furniture_layout import (
 )
 from app.domains.rendering.perspective import parse_camera_params, validate_user_camera_xy
 from app.domains.rendering.structure_validation import structure_snapshot_source
+from app.domains.rendering.viewport_contract import (
+    CAMERA_VIEWPORT_CONTRACT_VERSION,
+    build_camera_viewport_contract,
+)
 from app.domains.scenes.builder import SceneSpecBuildInput, build_scene_spec
 from app.domains.scenes.builder_v2 import build_scene_spec_v2
 from app.domains.scenes.schemas_v2 import FrozenInputContractV2
@@ -35,6 +39,7 @@ CLIENT_SCENE_SPEC_FREEZE_CODES = frozenset(
         "no_safe_camera",
         "target_room_missing",
         "input_camera_invalid",
+        "input_camera_contract_invalid",
     }
 )
 
@@ -165,6 +170,43 @@ def freeze_job_scenes(
                 style_kit_config = kit.model_dump(mode="python")
                 style_kit_revision = style_template.style_kit_revision
                 style_kit_content_hash = style_template.style_kit_content_hash
+            raw_camera = scene.camera_params if isinstance(scene.camera_params, dict) else {}
+            camera_preset_id = str(
+                raw_camera.get("camera_preset_id")
+                or f"system-best-v2:{target_room.id}:layout-{layout_revision}"
+            )
+            viewport_contract = build_camera_viewport_contract(
+                room=target_room,
+                spatial_model=spatial_model,
+                layout=layout,
+                structure_hash=structure_hash,
+                layout_revision=layout_revision,
+                camera_preset_id=camera_preset_id,
+                camera_xy=user_camera_xy,
+                preview_asset_id=(
+                    str(raw_camera["preview_asset_id"])
+                    if raw_camera.get("preview_asset_id")
+                    else None
+                ),
+                preview_content_hash=(
+                    str(raw_camera["preview_content_hash"])
+                    if raw_camera.get("preview_content_hash")
+                    else None
+                ),
+            )
+            submitted_version = raw_camera.get("viewport_contract_version")
+            submitted_hash = raw_camera.get("camera_hash")
+            if submitted_version is not None:
+                if submitted_version != CAMERA_VIEWPORT_CONTRACT_VERSION:
+                    raise SceneSpecFreezeError(
+                        "input_camera_contract_invalid",
+                        f"scene {scene.id} viewport contract version unsupported",
+                    )
+                if submitted_hash != viewport_contract.camera_hash:
+                    raise SceneSpecFreezeError(
+                        "input_camera_contract_invalid",
+                        f"scene {scene.id} camera hash mismatch",
+                    )
             build_input = SceneSpecBuildInput(
                 structure_snapshot_id=structure_snapshot.id,
                 structure_hash=structure_hash,
@@ -178,6 +220,9 @@ def freeze_job_scenes(
                 style_kit_revision=style_kit_revision,
                 style_kit_content_hash=style_kit_content_hash,
                 camera_xy=user_camera_xy,
+                viewport_contract=viewport_contract,
+                output_width=viewport_contract.logical_viewport.width,
+                output_height=viewport_contract.logical_viewport.height,
                 user_override_slot_ids=user_override_slot_ids,
             )
             renderer_snapshot = job.renderer_config_snapshot_json
@@ -199,6 +244,8 @@ def freeze_job_scenes(
                     style_name=style_template.name,
                     room_type=scene.room_type,
                 )
+        except SceneSpecFreezeError:
+            raise
         except SceneSpecValidationError as exc:
             raise SceneSpecFreezeError(exc.code, str(exc)) from exc
         except Exception as exc:  # noqa: BLE001 — 冻结失败必须整单回滚

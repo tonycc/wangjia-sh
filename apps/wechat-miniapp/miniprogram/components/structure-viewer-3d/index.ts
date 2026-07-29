@@ -41,11 +41,9 @@ const CANVAS_MIN_MEASURED_PX = 50;
 // 真实橡木地板贴图(内置无缝图,平铺;取代早期程序化木纹)
 const FLOOR_TEXTURE_PATH = "assets/textures/wood-floor.jpg";
 
-// 机位缩略图导出:与 render-space 页 .thumb(288×180rpx)同比例居中裁剪,
-// 输出 2x 清晰度;截图期间用不透明暖米白清屏(jpg 无透明通道,透明底会导出成黑色)
-const THUMB_ASPECT_RATIO = 288 / 180;
-const THUMB_EXPORT_WIDTH = 640;
-const THUMB_EXPORT_HEIGHT = Math.round(THUMB_EXPORT_WIDTH / THUMB_ASPECT_RATIO);
+// R3 预览与供应商输出共享 3:2 画幅；截图导出完整视口，禁止二次中心裁剪。
+const THUMB_EXPORT_WIDTH = 720;
+const THUMB_EXPORT_HEIGHT = 480;
 const THUMB_BACKGROUND_COLOR = 0xf3efe7;
 // 室内视角:与后端 camera_for_room 同一冻结参数(眼高 1.5m、视线落点 1.2m、水平 FOV 72°)
 const INTERIOR_EYE_HEIGHT_MM = 1500;
@@ -153,6 +151,19 @@ Component({
       type: null,
       value: null as CameraPreset | null,
     },
+    // R3 冻结视口参数；未传时仅为历史页面保留旧默认。
+    interiorFovHorizontalDeg: {
+      type: Number,
+      value: 0,
+    },
+    interiorNearMm: {
+      type: Number,
+      value: 50,
+    },
+    interiorFarMm: {
+      type: Number,
+      value: 50000,
+    },
     // 当前 interior 机位所在房间的世界多边形(mm):偏航钳制用——视线落点旋转后
     // 不出房,保证提交后端的覆盖机位永远合法(后端校验 eye/target 均在房内)
     interiorPolygon: {
@@ -203,6 +214,10 @@ Component({
       const state = getState(this);
       state.interiorYawBase = 0;
       state.interiorYawDeg = 0;
+      this.renderFrame();
+    },
+
+    "interiorFovHorizontalDeg, interiorNearMm, interiorFarMm"() {
       this.renderFrame();
     },
 
@@ -367,7 +382,7 @@ Component({
         const aspect = runtime.canvasWidth / Math.max(runtime.canvasHeight, 1);
         // 垂直 FOV 每帧按机位自适应更新(见 renderFrame);此处给初始占位值
         const fovVertical = this.verticalFovDeg(INTERIOR_FOV_HORIZONTAL_DEG, aspect);
-        runtime.interiorCamera = new runtime.three.PerspectiveCamera(fovVertical, aspect, 0.05, 60);
+        runtime.interiorCamera = new runtime.three.PerspectiveCamera(fovVertical, aspect, 0.05, 50);
       }
 
       return runtime.interiorCamera;
@@ -788,9 +803,25 @@ Component({
             sceneData.bounds,
             scale,
           );
-          // 自适应 FOV:小房间(eye 离 target 近)放宽广角,与后端同公式;每帧更新
+          // R3 优先消费后端冻结 FOV；历史调用方未传时才按同公式本地推导。
           const aspect = runtime.canvasWidth / Math.max(runtime.canvasHeight, 1);
-          camera.fov = this.verticalFovDeg(adaptiveFovDeg(worldCamera), aspect);
+          const frozenFov = Number(this.properties.interiorFovHorizontalDeg);
+          const horizontalFov = frozenFov > 1
+            ? frozenFov
+            : adaptiveFovDeg(worldCamera);
+          camera.fov = this.verticalFovDeg(horizontalFov, aspect);
+          const perspectiveCamera = camera as ThreeCamera & {
+            far: number;
+            near: number;
+          };
+          perspectiveCamera.near = Math.max(
+            Number(this.properties.interiorNearMm) * scale,
+            0.0001,
+          );
+          perspectiveCamera.far = Math.max(
+            Number(this.properties.interiorFarMm) * scale,
+            perspectiveCamera.near + 0.0001,
+          );
           camera.updateProjectionMatrix();
           camera.position.set(eye.x, INTERIOR_EYE_HEIGHT_MM * scale, eye.z);
           camera.lookAt(target.x, INTERIOR_TARGET_HEIGHT_MM * scale, target.z);
@@ -886,20 +917,13 @@ Component({
         return Promise.reject(new Error("3D 场景未就绪"));
       }
 
-      // 截图期间换不透明暖色底:jpg 无透明通道,透明底会导出成黑色;
-      // 按缩略图比例居中裁剪,避免展示时 aspectFill 硬裁构图失控
+      // 截图期间换不透明暖色底:jpg 无透明通道,透明底会导出成黑色。
+      // 直接导出完整 canvas，确保用户预览与冻结 CameraViewportContract 一致。
       runtime.renderer.setClearColor(THUMB_BACKGROUND_COLOR, 1);
       this.renderFrame(camera);
 
       const canvasW = runtime.canvasWidth;
       const canvasH = runtime.canvasHeight;
-      let cropW = canvasW;
-      let cropH = cropW / THUMB_ASPECT_RATIO;
-      if (cropH > canvasH) {
-        cropH = canvasH;
-        cropW = cropH * THUMB_ASPECT_RATIO;
-      }
-
       return new Promise((resolve, reject) => {
         const restore = () => {
           // 只恢复透明清屏色;画面由调用方在批量截图后统一 renderFrame 恢复,
@@ -908,10 +932,10 @@ Component({
         };
         wx.canvasToTempFilePath({
           canvas: runtime.canvas as WechatMiniprogram.Canvas,
-          x: (canvasW - cropW) / 2,
-          y: (canvasH - cropH) / 2,
-          width: cropW,
-          height: cropH,
+          x: 0,
+          y: 0,
+          width: canvasW,
+          height: canvasH,
           destWidth: THUMB_EXPORT_WIDTH,
           destHeight: THUMB_EXPORT_HEIGHT,
           fileType: "jpg",

@@ -54,16 +54,16 @@
   font-size: 22rpx;
 }
 
-/* 结果模式:效果图大图 */
+/* 结果模式与 R3 供应商输出共享 3:2 显示框，不再铺满裁切。 */
 .stage-image {
   position: absolute;
   left: 0;
   right: 0;
-  top: 0;
-  bottom: 0;
+  top: 50%;
   z-index: 1;
   width: 100%;
-  height: 100%;
+  height: 500rpx;
+  transform: translateY(-50%);
 }
 
 .stage-badge {

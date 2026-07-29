@@ -79,6 +79,15 @@ def test_get_structure_layout_returns_solved_layout(db_session, monkeypatch) -> 
     assert all(item.slot_id.startswith("r1:") for item in room.items)
     assert len(room.polygon) == 4  # 房间局部多边形(供俯视图 + 客户端校验)
     assert min(p[0] for p in room.polygon) == 0  # 局部坐标:原点在 min 角
+    assert room.camera_viewport is not None
+    assert room.camera_viewport.camera_preset_id == "system-best-v2:r1:layout-0"
+    assert room.camera_viewport.layout_revision == 0
+    assert room.camera_viewport.camera_hash
+    assert (
+        room.camera_viewport.logical_viewport.width,
+        room.camera_viewport.logical_viewport.height,
+    ) == (1200, 800)
+    assert room.camera_viewport.crop_policy == "none"
 
 
 def test_get_structure_layout_deterministic(db_session, monkeypatch) -> None:
@@ -158,6 +167,9 @@ def test_save_layout_override_then_get_applies_it(db_session, monkeypatch) -> No
     again_sofa = next(i for r in again.rooms for i in r.items if i.name == "沙发")
     assert again.layout_revision == 1
     assert (again_sofa.x_mm, again_sofa.y_mm) == (2500.0, 2000.0)
+    assert again.rooms[0].camera_viewport is not None
+    assert again.rooms[0].camera_viewport.layout_revision == 1
+    assert again.rooms[0].camera_viewport.camera_preset_id.endswith("layout-1")
     # 匿名读(无 user)→ baseline,不泄漏他人覆盖
     anon = service.get_structure_layout("snap1")
     assert anon.layout_revision == 0 and anon.override_stale is False

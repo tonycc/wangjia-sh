@@ -1,5 +1,7 @@
 from pydantic import BaseModel, Field
 
+from app.domains.rendering.viewport_contract import CameraViewportContractV2
+
 
 class FloorPlanSearchResult(BaseModel):
     plan_id: str
@@ -99,6 +101,7 @@ class RoomLayoutView(BaseModel):
     polygon: list[list[float]] = Field(default_factory=list)
     items: list[FurnitureItemView]
     skipped: list[str] = Field(default_factory=list)
+    camera_viewport: CameraViewportContractV2 | None = None
 
 
 class StructureLayoutResponse(BaseModel):

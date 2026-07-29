@@ -10,6 +10,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.domains.rendering.viewport_contract import CameraViewportContractV2
 from app.domains.scenes.schemas import (
     HASH_ALGORITHM,
     AssumedValue,
@@ -56,6 +57,7 @@ class FrozenInputContractV2(BaseModel):
     layout_catalog_version: int
     layout_ruleset_version: int
     camera_contract_version: str
+    viewport_contract_version: str | None = None
     control_bundle_schema_version: str
     control_renderer_version: str
     semantic_palette_version: str
@@ -143,11 +145,18 @@ class SceneSpecMetadataV2(SceneSpecMetadata):
     input_contract: FrozenInputContractV2
 
 
+class PresentationLayerV2(PresentationLayer):
+    model_config = ConfigDict(extra="forbid")
+
+    # R2 已落库的 V2 快照没有该字段；仅 R3 及之后的新任务必填。
+    viewport_contract: CameraViewportContractV2 | None = None
+
+
 class SceneSpecV2(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     metadata: SceneSpecMetadataV2
     structure: StructureLayerV2
     design: DesignLayerV2
-    presentation: PresentationLayer
+    presentation: PresentationLayerV2
     assumptions: SceneAssumptions

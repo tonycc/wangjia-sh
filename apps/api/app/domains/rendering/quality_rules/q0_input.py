@@ -145,6 +145,7 @@ class Q0PreflightReplayContext:
     size_contract: SizeContract
     protocol: str
     furniture_layout: FurnitureLayout | None = None
+    camera_hash: str | None = None
 
 
 def evaluate_q0_input_consistency(
@@ -558,7 +559,10 @@ def _frozen_input_reconcile(
     """
     mismatch = False
     if preflight_replay is not None and expected_bundle is not None:
-        replay_camera_hash = _camera_hash(preflight_replay.camera_xy)
+        replay_camera_hash = (
+            preflight_replay.camera_hash
+            or _camera_hash(preflight_replay.camera_xy)
+        )
         if replay_camera_hash != expected_bundle.camera_hash:
             mismatch = True
             issues.append(
