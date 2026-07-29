@@ -61,6 +61,7 @@ import type {
 import { viewportForCamera } from "../../lib/floorplan/viewport-contract";
 import {
   buildSpaceCores,
+  cameraSelectionHint,
   cameraStorageScope,
   cameraFromSceneParams,
   cameraKeyOf,
@@ -165,6 +166,7 @@ Page({
     cameraMarkers: [] as PlanCameraMarker[],
     cameraInteraction: "tap" as "tap" | "adjust",
     hasPresets: false,
+    cameraSelectionHint: "系统最佳视角",
     infoTitle: "",
     infoDesc: "",
     quota: null as QuotaSummary | null,
@@ -354,6 +356,7 @@ Page({
       cameraMarkers: toCameraOverlay(this.structure, inputs, space.worldPolygon, roomId),
       cameraInteraction: space.presets.length > 0 ? "adjust" : "tap",
       hasPresets: space.presets.length > 0,
+      cameraSelectionHint: cameraSelectionHint(space.cameraSelectionReasonCode),
     });
     this.syncInfo(space);
   },

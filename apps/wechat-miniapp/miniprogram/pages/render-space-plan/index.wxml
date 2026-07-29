@@ -19,8 +19,8 @@
           bind:cameratap="onCameraTap"
           bind:cameradrag="onCameraDrag"
         />
-        <view wx:if="{{hasPresets}}" class="stage-hint">已选择系统最佳视角 · 拖动箭头可微调朝向</view>
-        <view wx:elif="{{active}}" class="stage-hint">暂无安全视角，请先调整家具布局</view>
+        <view wx:if="{{hasPresets}}" class="stage-hint">{{cameraSelectionHint}} · 拖动箭头可微调朝向</view>
+        <view wx:elif="{{active}}" class="stage-hint">{{cameraSelectionHint}}</view>
       </view>
       <image
         wx:if="{{showResult}}"

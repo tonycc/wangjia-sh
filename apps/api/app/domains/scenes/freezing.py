@@ -19,6 +19,7 @@ from app.domains.rendering.perspective import parse_camera_params, validate_user
 from app.domains.rendering.structure_validation import structure_snapshot_source
 from app.domains.rendering.viewport_contract import (
     CAMERA_VIEWPORT_CONTRACT_VERSION,
+    SYSTEM_BEST_CAMERA_PRESET_VERSION,
     build_camera_viewport_contract,
 )
 from app.domains.scenes.builder import SceneSpecBuildInput, build_scene_spec
@@ -173,7 +174,10 @@ def freeze_job_scenes(
             raw_camera = scene.camera_params if isinstance(scene.camera_params, dict) else {}
             camera_preset_id = str(
                 raw_camera.get("camera_preset_id")
-                or f"system-best-v2:{target_room.id}:layout-{layout_revision}"
+                or (
+                    f"{SYSTEM_BEST_CAMERA_PRESET_VERSION}:"
+                    f"{target_room.id}:layout-{layout_revision}"
+                )
             )
             viewport_contract = build_camera_viewport_contract(
                 room=target_room,

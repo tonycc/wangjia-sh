@@ -1,5 +1,6 @@
 from pydantic import BaseModel, Field
 
+from app.domains.rendering.camera_composition import CameraSelectionReason
 from app.domains.rendering.viewport_contract import CameraViewportContractV2
 
 
@@ -102,6 +103,9 @@ class RoomLayoutView(BaseModel):
     items: list[FurnitureItemView]
     skipped: list[str] = Field(default_factory=list)
     camera_viewport: CameraViewportContractV2 | None = None
+    camera_selection_reason_code: CameraSelectionReason | None = None
+    camera_composition_version: str | None = None
+    camera_composition_metrics: dict[str, bool | float | str | None] | None = None
 
 
 class StructureLayoutResponse(BaseModel):

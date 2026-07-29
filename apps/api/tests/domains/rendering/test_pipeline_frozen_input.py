@@ -120,7 +120,11 @@ def _persist_spec(
     return row
 
 
-def _v2_contract(layout: FurnitureLayout) -> FrozenInputContractV2:
+def _v2_contract(
+    layout: FurnitureLayout,
+    *,
+    camera_contract_version: str = CAMERA_CONTRACT_VERSION,
+) -> FrozenInputContractV2:
     size = build_size_contract("1280x1280")
     size_payload = size.to_dict()
     size_hash = hashlib.sha256(
@@ -135,7 +139,7 @@ def _v2_contract(layout: FurnitureLayout) -> FrozenInputContractV2:
         layout_schema_version=layout.schema_version,
         layout_catalog_version=layout.catalog_version,
         layout_ruleset_version=layout.ruleset_version,
-        camera_contract_version=CAMERA_CONTRACT_VERSION,
+        camera_contract_version=camera_contract_version,
         control_bundle_schema_version=CONTROL_BUNDLE_SCHEMA_VERSION,
         control_renderer_version=CONTROL_RENDERER_VERSION,
         semantic_palette_version=SEMANTIC_PALETTE_VERSION,
@@ -155,8 +159,12 @@ def _persist_spec_v2(
     *,
     structure_snapshot: db_models.StructureSnapshot,
     layout: FurnitureLayout,
+    camera_contract_version: str = CAMERA_CONTRACT_VERSION,
 ) -> tuple[db_models.SceneSpecSnapshot, str]:
-    contract = _v2_contract(layout)
+    contract = _v2_contract(
+        layout,
+        camera_contract_version=camera_contract_version,
+    )
     spec = build_scene_spec_v2(
         SceneSpecBuildInput(
             structure_snapshot_id=structure_snapshot.id,
@@ -449,6 +457,47 @@ def test_v2_pipeline_rejects_job_contract_drift_without_calling_provider(
     assert reloaded.status == RenderSceneStatus.FAILED.value
     assert reloaded.failure_code == error_codes.INPUT_SNAPSHOT_INVALID
     assert renderer.requests == []
+
+
+def test_v2_pipeline_accepts_frozen_camera_contract_v1(
+    db_session: Session,
+) -> None:
+    snapshot = _structure_snapshot(db_session)
+    job, scene_id = _job_with_scene(
+        db_session,
+        structure_snapshot=snapshot,
+        id_suffix="-camera-v1",
+    )
+    scene = db_session.get(db_models.RenderScene, scene_id)
+    assert scene is not None
+    layout = _frozen_layout(
+        structure_hash="struct-hash-camera-v1",
+        with_user_sofa=True,
+    )
+    _persist_spec_v2(
+        db_session,
+        scene,
+        structure_snapshot=snapshot,
+        layout=layout,
+        camera_contract_version="camera-contract-v1",
+    )
+    pipeline = RenderPipeline(
+        db_session=db_session,
+        renderer=_RecordingRenderer(),
+        storage=_MemStorage(),
+        model_snapshot=_model_snapshot("ali_multimodal"),
+        control_map_style="lineart",
+        furniture_control_style="none",
+        render_mode="reference",
+    )
+
+    loaded = pipeline._load_frozen_scene_spec(job, scene)
+
+    assert isinstance(loaded, SceneSpecV2)
+    assert (
+        loaded.metadata.input_contract.camera_contract_version
+        == "camera-contract-v1"
+    )
 
 
 def test_pipeline_uses_frozen_layout_without_resolving(

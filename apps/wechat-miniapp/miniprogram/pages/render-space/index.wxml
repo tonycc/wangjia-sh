@@ -68,7 +68,7 @@
       <view wx:if="{{presetViews.length > 0}}" class="preset-section">
         <view class="preset-heading">
           <view class="preset-title">效果图视角</view>
-          <view class="preset-count">系统最佳视角</view>
+          <view class="preset-count">{{cameraSelectionHint}}</view>
         </view>
         <scroll-view class="preset-row" scroll-x enhanced show-scrollbar="{{false}}">
           <view

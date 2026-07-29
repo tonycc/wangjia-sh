@@ -5,7 +5,10 @@ import {
   viewportForCamera,
 } from "../miniprogram/lib/floorplan/viewport-contract";
 import type { CameraViewportContract } from "../miniprogram/lib/floorplan/viewport-contract";
-import { buildSpaceCores } from "../miniprogram/lib/render-space/index";
+import {
+  buildSpaceCores,
+  cameraSelectionHint,
+} from "../miniprogram/lib/render-space/index";
 
 
 function fixture(): CameraViewportContract {
@@ -74,6 +77,9 @@ describe("camera viewport contract", () => {
         items: [],
         skipped: [],
         camera_viewport: viewport,
+        camera_selection_reason_code: "preferred_distance_relaxed",
+        camera_composition_version: "camera-composition-v1",
+        camera_composition_metrics: null,
       }],
     });
 
@@ -85,5 +91,11 @@ describe("camera viewport contract", () => {
       targetXMm: viewport.target_mm.x,
       targetYMm: viewport.target_mm.z,
     }]);
+    expect(spaces[0].cameraSelectionReasonCode).toBe(
+      "preferred_distance_relaxed",
+    );
+    expect(cameraSelectionHint(spaces[0].cameraSelectionReasonCode)).toBe(
+      "空间较小 · 已采用安全广角视角",
+    );
   });
 });

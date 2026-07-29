@@ -3302,6 +3302,14 @@ export interface components {
             /** Skipped */
             skipped?: string[];
             camera_viewport?: components["schemas"]["CameraViewportContractV2"] | null;
+            /** Camera Selection Reason Code */
+            camera_selection_reason_code?: ("optimal" | "preferred_distance_relaxed" | "furniture_clearance_relaxed" | "hero_framing_relaxed" | "user_override" | "no_safe_camera") | null;
+            /** Camera Composition Version */
+            camera_composition_version?: string | null;
+            /** Camera Composition Metrics */
+            camera_composition_metrics?: {
+                [key: string]: boolean | number | string | null;
+            } | null;
         };
         /** SaveLayoutOverrideRequest */
         SaveLayoutOverrideRequest: {

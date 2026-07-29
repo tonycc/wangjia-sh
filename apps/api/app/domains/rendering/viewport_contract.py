@@ -13,14 +13,13 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.domains.rendering.camera_composition import (
+    CameraSelection,
+    select_composed_camera,
+)
 from app.domains.rendering.control_maps import RoomGeometry, SpatialModel
 from app.domains.rendering.furniture_layout import FurnitureLayout
-from app.domains.rendering.perspective import (
-    CameraXY,
-    camera_for_room,
-    camera_obstacles_for_layout,
-    structural_camera_obstacles,
-)
+from app.domains.rendering.perspective import CameraXY
 from app.domains.rendering.size_contract import SizeContract, build_size_contract
 
 CAMERA_VIEWPORT_CONTRACT_VERSION = "camera-viewport-v2"
@@ -29,6 +28,7 @@ CAMERA_VIEWPORT_OUTPUT_SIZE = (1200, 800)
 CAMERA_VIEWPORT_OUTPUT_SIZE_TEXT = "1200*800"
 CAMERA_VIEWPORT_CROP_POLICY = "none"
 CAMERA_VIEWPORT_DISPLAY_SIZE = (750, 500)
+SYSTEM_BEST_CAMERA_PRESET_VERSION = "system-best-v3"
 CAMERA_EYE_HEIGHT_MM = 1500.0
 CAMERA_TARGET_HEIGHT_MM = 1200.0
 CAMERA_NEAR_MM = 50.0
@@ -150,20 +150,44 @@ def build_camera_viewport_contract(
     preview_asset_id: str | None = None,
     preview_content_hash: str | None = None,
 ) -> CameraViewportContractV2:
+    contract, _ = build_camera_viewport_selection(
+        room=room,
+        spatial_model=spatial_model,
+        layout=layout,
+        structure_hash=structure_hash,
+        layout_revision=layout_revision,
+        camera_preset_id=camera_preset_id,
+        camera_xy=camera_xy,
+        preview_asset_id=preview_asset_id,
+        preview_content_hash=preview_content_hash,
+    )
+    return contract
+
+
+def build_camera_viewport_selection(
+    *,
+    room: RoomGeometry,
+    spatial_model: SpatialModel,
+    layout: FurnitureLayout,
+    structure_hash: str,
+    layout_revision: int,
+    camera_preset_id: str,
+    camera_xy: CameraXY | None = None,
+    preview_asset_id: str | None = None,
+    preview_content_hash: str | None = None,
+) -> tuple[CameraViewportContractV2, CameraSelection]:
     size_contract = render_size_contract()
     width, height = size_contract.logical_viewport
-    obstacles = [
-        *camera_obstacles_for_layout(layout),
-        *structural_camera_obstacles(spatial_model, room),
-    ]
-    camera = camera_for_room(
-        room,
-        width,
-        height,
+    selection = select_composed_camera(
+        room=room,
+        spatial_model=spatial_model,
+        layout=layout,
+        width=width,
+        height=height,
         eye_height=CAMERA_EYE_HEIGHT_MM / 1000,
-        override_xy=camera_xy,
-        obstacles=obstacles,
+        camera_xy=camera_xy,
     )
+    camera = selection.camera
     contract = CameraViewportContractV2(
         camera_preset_id=camera_preset_id,
         camera_hash="",
@@ -195,7 +219,10 @@ def build_camera_viewport_contract(
         preview_asset_id=preview_asset_id,
         preview_content_hash=preview_content_hash,
     )
-    return contract.model_copy(update={"camera_hash": camera_viewport_hash(contract)})
+    return (
+        contract.model_copy(update={"camera_hash": camera_viewport_hash(contract)}),
+        selection,
+    )
 
 
 def validate_camera_viewport_contract(contract: CameraViewportContractV2) -> None:
@@ -231,8 +258,10 @@ __all__ = [
     "CAMERA_VIEWPORT_CONTRACT_VERSION",
     "CAMERA_VIEWPORT_OUTPUT_SIZE",
     "CAMERA_VIEWPORT_OUTPUT_SIZE_TEXT",
+    "SYSTEM_BEST_CAMERA_PRESET_VERSION",
     "CameraViewportContractV2",
     "build_camera_viewport_contract",
+    "build_camera_viewport_selection",
     "camera_viewport_hash",
     "render_size_contract",
     "validate_camera_viewport_contract",

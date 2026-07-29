@@ -223,6 +223,16 @@ def test_create_job_freezes_and_validates_r3_viewport_identity(
     room = next(item for item in layout.rooms if item.room_id == "843")
     viewport = room.camera_viewport
     assert viewport is not None
+    assert room.camera_composition_version == "camera-composition-v1"
+    assert room.camera_selection_reason_code in {
+        "optimal",
+        "preferred_distance_relaxed",
+        "furniture_clearance_relaxed",
+        "hero_framing_relaxed",
+    }
+    assert room.camera_composition_metrics is not None
+    assert room.camera_composition_metrics["hero_fully_framed"] is True
+    assert 0.025 <= room.camera_composition_metrics["hero_screen_ratio"] <= 0.52
 
     camera = RoomCameraOverride(
         room_id=room.room_id,

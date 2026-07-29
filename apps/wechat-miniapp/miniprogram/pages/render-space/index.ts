@@ -33,6 +33,7 @@ import type { CameraPreset } from "../../lib/floorplan/camera-presets";
 import type { SpaceCore, SpaceState } from "../../lib/render-space/index";
 import {
   buildSpaceCores,
+  cameraSelectionHint,
   cameraStorageScope,
   cameraFromSceneParams,
   cameraKeyOf,
@@ -92,6 +93,7 @@ Page({
     viewerFovHorizontalDeg: 0,
     viewerNearMm: 50,
     viewerFarMm: 50000,
+    cameraSelectionHint: "系统最佳视角",
     presetViews: [] as PresetView[],
     showViewer: false,
     showImage: false,
@@ -791,6 +793,9 @@ Page({
       viewerFovHorizontalDeg: selectedViewport?.fov_horizontal_deg ?? 0,
       viewerNearMm: selectedViewport?.near_mm ?? 50,
       viewerFarMm: selectedViewport?.far_mm ?? 50000,
+      cameraSelectionHint: cameraSelectionHint(
+        active?.cameraSelectionReasonCode,
+      ),
       renderDisabled:
         !active || !hasSafeCamera || active.state === "rendering" || quotaBlocksNewJob,
       renderButtonText:

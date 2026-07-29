@@ -43,7 +43,7 @@ from app.domains.rendering.furniture_layout import (
     solve_room_layout,
 )
 from app.domains.rendering.perspective import (
-    CAMERA_CONTRACT_VERSION,
+    SUPPORTED_CAMERA_CONTRACT_VERSIONS,
     CameraXY,
     FurnitureSpot,
     VisibleOpening,
@@ -2461,8 +2461,15 @@ class RenderPipeline:
             raise ValueError(
                 "SceneSpec V2 input_contract 与 job renderer_config 快照不一致"
             )
+        if (
+            frozen_contract.camera_contract_version
+            not in SUPPORTED_CAMERA_CONTRACT_VERSIONS
+        ):
+            raise ValueError(
+                "SceneSpec V2 camera_contract_version="
+                f"{frozen_contract.camera_contract_version!r} 当前运行时不支持"
+            )
         current_versions = {
-            "camera_contract_version": CAMERA_CONTRACT_VERSION,
             "control_bundle_schema_version": CONTROL_BUNDLE_SCHEMA_VERSION,
             "control_renderer_version": CONTROL_RENDERER_VERSION,
             "semantic_palette_version": SEMANTIC_PALETTE_VERSION,

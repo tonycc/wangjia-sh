@@ -11958,6 +11958,63 @@
                 "type": "null"
               }
             ]
+          },
+          "camera_selection_reason_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "optimal",
+                  "preferred_distance_relaxed",
+                  "furniture_clearance_relaxed",
+                  "hero_framing_relaxed",
+                  "user_override",
+                  "no_safe_camera"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Camera Selection Reason Code"
+          },
+          "camera_composition_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Camera Composition Version"
+          },
+          "camera_composition_metrics": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Camera Composition Metrics"
           }
         },
         "type": "object",

@@ -105,6 +105,19 @@ export interface SpaceCore {
   cameraObstacles: CameraObstacle[];
   worldPolygon: Point2D[]; // 世界坐标多边形(mm):机位合法性校验与扇形裁剪用
   viewportContract: CameraViewportContract | null;
+  cameraSelectionReasonCode: string | null;
+}
+
+export function cameraSelectionHint(reasonCode: string | null | undefined): string {
+  const messages: Record<string, string> = {
+    optimal: "家具完整优先 · 空间整体最佳",
+    preferred_distance_relaxed: "空间较小 · 已采用安全广角视角",
+    furniture_clearance_relaxed: "家具较密 · 已采用安全净空视角",
+    hero_framing_relaxed: "优选构图受限 · 已采用安全视角",
+    user_override: "自定义安全视角",
+    no_safe_camera: "暂无安全视角，请先调整家具布局",
+  };
+  return messages[reasonCode ?? ""] ?? "系统最佳视角";
 }
 
 // 房间局部多边形(mm)→ 面积(㎡),shoelace
@@ -335,6 +348,7 @@ export function buildSpaceCores(
       cameraObstacles,
       worldPolygon,
       viewportContract,
+      cameraSelectionReasonCode: room.camera_selection_reason_code ?? null,
     });
   }
   return spaces;
