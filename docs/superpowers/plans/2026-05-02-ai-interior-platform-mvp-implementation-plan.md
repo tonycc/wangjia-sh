@@ -1891,7 +1891,7 @@ D6-C 任务级实施计划: [AI-RENDER-600 D6-C 公开生产质量准入实施�
 
 ### 任务 AI-RENDER-620: 真实户型输入保真与三图风格控制整改
 
-状态: 进行中（R0-R7 工程完成，R8 真实流程实测为下一项）
+状态: 进行中（R8 真实流程实测零费用准备）
 
 任务级实施计划: [AI-RENDER-620 真实户型输入保真与三图风格控制整改实施计划](2026-07-29-task-ai-render-620-input-fidelity-style-ref-implementation-plan.md)
 

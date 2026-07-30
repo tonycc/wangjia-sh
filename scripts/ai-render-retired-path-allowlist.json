@@ -94,6 +94,11 @@
       "reason": "当前质量评测、恢复编排和配置冻结仍使用 shadow/wireframe 质量词表，不代表旧渲染链。"
     },
     {
+      "path_pattern": "^apps/api/app/domains/rendering/(schemas|service)\\.py$",
+      "terms": ["shadow"],
+      "reason": "渲染任务响应汇总现行 Q2/Q3 shadow 质量状态，不是已删除的影子渲染链。"
+    },
+    {
       "path_pattern": "^(apps/api/\\.env\\.example|apps/admin-web/src/api/client\\.ts|packages/api-client/(openapi\\.json|src/generated/schema\\.d\\.ts))$",
       "terms": ["shadow"],
       "reason": "运营 API、环境说明与生成契约中的 shadow 是 Q2/Q3 仅记录模式，不是已删除的 PBR 影子渲染链。"
@@ -132,6 +137,11 @@
       "path_pattern": "^apps/wechat-miniapp/scripts/validate-ui-contract\\.mjs$",
       "terms": ["shadow"],
       "reason": "小程序 UI 契约校验中的 box-shadow 断言属于界面样式验证。"
+    },
+    {
+      "path_pattern": "^apps/wechat-miniapp/tests/render-result-policy\\.test\\.ts$",
+      "terms": ["shadow"],
+      "reason": "结果页测试验证现行 Q2/Q3 shadow 质量摘要不阻断 selected 结果。"
     },
     {
       "path_pattern": "^AGENTS\\.md$",
