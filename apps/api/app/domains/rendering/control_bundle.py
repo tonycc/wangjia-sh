@@ -161,12 +161,18 @@ def load_style_reference_input(
     if snapshot is None:
         return None
     if storage is None:
-        raise ControlMapBuildError("冻结 style_ref 存在但对象存储不可用")
+        raise ControlMapBuildError(
+            "冻结 style_ref 存在但对象存储不可用",
+            error_code=error_codes.INPUT_CONTROL_MAP_OBJECT_UNREADABLE,
+        )
     object_path = str(snapshot.object_path)
     try:
         download = storage.open_object(object_path)
     except Exception as exc:
-        raise ControlMapBuildError("冻结 style_ref 对象不可读") from exc
+        raise ControlMapBuildError(
+            "冻结 style_ref 对象不可读",
+            error_code=error_codes.INPUT_CONTROL_MAP_OBJECT_UNREADABLE,
+        ) from exc
     body = download.body
     try:
         data = body.read() if hasattr(body, "read") else bytes(body)
@@ -176,7 +182,10 @@ def load_style_reference_input(
             close()
     expected_size = int(snapshot.byte_size)
     if len(data) != expected_size:
-        raise ControlMapBuildError("style_ref 对象字节数与冻结快照不一致")
+        raise ControlMapBuildError(
+            "style_ref 对象字节数与冻结快照不一致",
+            error_code=error_codes.INPUT_CONTROL_MAP_HASH_MISMATCH,
+        )
     return StyleReferenceInput(
         png_bytes=data,
         content_hash=str(snapshot.content_hash),
@@ -332,7 +341,10 @@ def _make_style_reference_asset(
     height: int,
 ) -> ControlMapAsset:
     if hashlib.sha256(source.png_bytes).hexdigest() != source.content_hash:
-        raise ControlMapBuildError("style_ref 内容 hash 与冻结快照不一致")
+        raise ControlMapBuildError(
+            "style_ref 内容 hash 与冻结快照不一致",
+            error_code=error_codes.INPUT_CONTROL_MAP_HASH_MISMATCH,
+        )
     try:
         with Image.open(io.BytesIO(source.png_bytes)) as image:
             image.load()

@@ -19,6 +19,8 @@
   的假痕。
 """
 
+from datetime import UTC, datetime
+
 import pytest
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
@@ -174,6 +176,13 @@ class _UnsignedStorage(_MemStorage):
 
     def signed_url(self, path: str, expires_seconds: int) -> str:
         raise RuntimeError("signing service unavailable")
+
+
+class _UnreadableStorage(_MemStorage):
+    def open_object(self, path: str):
+        raise RuntimeError(
+            "https://assets.test/private?signature=must-not-leak"
+        )
 
 
 class _RecordingRenderer:
@@ -612,7 +621,7 @@ def test_input_hash_is_full_bundle_hash_for_multi_image_protocol(
 def test_control_map_signing_failure_fails_scene_consistently(
     db_session: Session,
 ) -> None:
-    """model_input 控制图签名失败 → 实发必然缺图 → 场景以 input_control_map_failed
+    """model_input 控制图签名失败 → 实发必然缺图 → 场景以稳定签名失败码
     显式失败,不调模型、不写 attempt(不留"声称双图实发单图"的假痕)。"""
     job, scene_ids = _job_with_scene(db_session)
     renderer = _RecordingRenderer()
@@ -626,6 +635,112 @@ def test_control_map_signing_failure_fails_scene_consistently(
     scene = db_session.get(db_models.RenderScene, scene_ids[0])
     assert renderer.requests == []
     assert scene.status == RenderSceneStatus.FAILED.value
-    assert scene.failure_code == error_codes.INPUT_CONTROL_MAP_FAILED
+    assert scene.failure_code == error_codes.INPUT_CONTROL_MAP_SIGNATURE_FAILED
     assert scene.failure_origin == "system"
     assert _attempt_count(db_session) == 0
+    assert "https://" not in (scene.failure_reason or "")
+
+
+def test_control_map_unreadable_fails_before_provider_without_url_leak(
+    db_session: Session,
+) -> None:
+    job, scene_ids = _job_with_scene(db_session, id_suffix="-unreadable")
+    renderer = _RecordingRenderer()
+    pipeline = RenderPipeline(
+        db_session=db_session,
+        renderer=renderer,
+        storage=_UnreadableStorage(),
+        model_snapshot=_model_snapshot("ali_multimodal"),
+    )
+    _use_square_model(pipeline)
+    pipeline.run(job.id)
+
+    scene = db_session.get(db_models.RenderScene, scene_ids[0])
+    assert renderer.requests == []
+    assert scene.failure_code == error_codes.INPUT_CONTROL_MAP_OBJECT_UNREADABLE
+    assert "https://" not in (scene.failure_reason or "")
+    assert _attempt_count(db_session) == 0
+
+
+def test_pre_provider_input_failure_reverses_quota_once(
+    db_session: Session,
+) -> None:
+    job, _scene_ids = _job_with_scene(db_session, id_suffix="-quota")
+    debit = db_models.DailyQuotaLedger(
+        id="debit-input-failure",
+        user_id=job.user_id,
+        render_job_id=job.id,
+        quota_date=datetime.now(UTC).date(),
+        delta=-1,
+        reason="render_job_create",
+        entry_type="debit",
+        idempotency_key=f"debit:{job.id}",
+    )
+    db_session.add(debit)
+    db_session.commit()
+    pipeline = RenderPipeline(
+        db_session=db_session,
+        renderer=_RecordingRenderer(),
+        storage=_UnsignedStorage(),
+        model_snapshot=_model_snapshot("ali_multimodal"),
+    )
+    _use_square_model(pipeline)
+
+    pipeline.run(job.id)
+    pipeline.run(job.id)
+
+    entries = db_session.scalars(
+        select(db_models.DailyQuotaLedger).where(
+            db_models.DailyQuotaLedger.render_job_id == job.id
+        )
+    ).all()
+    assert [(entry.entry_type, entry.delta) for entry in entries] == [
+        ("debit", -1),
+        ("reversal", 1),
+    ]
+
+
+def test_generation_attempt_keeps_existing_billing_semantics(
+    db_session: Session,
+) -> None:
+    job, scene_ids = _job_with_scene(db_session, id_suffix="-accepted")
+    scene = db_session.get(db_models.RenderScene, scene_ids[0])
+    scene.status = RenderSceneStatus.FAILED.value
+    scene.failure_code = error_codes.INPUT_CONTROL_BUNDLE_INVALID
+    scene.failure_origin = "system"
+    job.status = RenderJobStatus.FAILED.value
+    db_session.add_all(
+        [
+            db_models.DailyQuotaLedger(
+                id="debit-provider-accepted",
+                user_id=job.user_id,
+                render_job_id=job.id,
+                quota_date=datetime.now(UTC).date(),
+                delta=-1,
+                reason="render_job_create",
+                entry_type="debit",
+                idempotency_key=f"debit:{job.id}",
+            ),
+            db_models.RenderAttempt(
+                id="attempt-provider-accepted",
+                render_scene_id=scene.id,
+                attempt_type="generation",
+                attempt_no=1,
+                status="FAILED",
+                provider_request_id="provider-request-accepted",
+            ),
+        ]
+    )
+    db_session.commit()
+    pipeline = RenderPipeline(db_session=db_session, renderer=_RecordingRenderer())
+
+    pipeline._reverse_quota_if_pre_provider_input_failure(job)
+
+    entries = db_session.scalars(
+        select(db_models.DailyQuotaLedger).where(
+            db_models.DailyQuotaLedger.render_job_id == job.id
+        )
+    ).all()
+    assert [(entry.entry_type, entry.delta) for entry in entries] == [
+        ("debit", -1)
+    ]

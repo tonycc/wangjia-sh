@@ -30,13 +30,25 @@ class FakeS3Client:
         self.get_response: dict = {}
         self.put_calls: list[dict] = []
         self.presign_calls: list[dict] = []
+        self.objects: dict[str, tuple[str, bytes]] = {}
 
     def get_object(self, **kwargs):
         self.get_calls.append(kwargs)
-        return self.get_response
+        if self.get_response:
+            return self.get_response
+        content_type, data = self.objects[kwargs["Key"]]
+        return {
+            "Body": FakeStreamingBody(data),
+            "ContentLength": len(data),
+            "ContentType": content_type,
+        }
 
     def put_object(self, **kwargs) -> None:
         self.put_calls.append(kwargs)
+        self.objects[kwargs["Key"]] = (
+            kwargs["ContentType"],
+            kwargs["Body"],
+        )
 
     def generate_presigned_url(
         self,
@@ -66,6 +78,9 @@ class FakeStreamingBody:
 
     def iter_chunks(self, chunk_size: int = 65536):
         yield self.data
+
+    def read(self) -> bytes:
+        return self.data
 
     def close(self) -> None:
         self.closed = True

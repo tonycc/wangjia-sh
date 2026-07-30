@@ -13,6 +13,7 @@ from app.core.logging import log_event
 from app.core.storage import Storage
 from app.db import models as db_models
 from app.domains.outbox.service import OutboxService
+from app.domains.quotas.service import QuotaReversalError, QuotaService
 from app.domains.rendering import error_codes
 from app.domains.rendering.config_freeze import RENDER_CONFIG_SNAPSHOT_V1
 from app.domains.rendering.control_bundle import (
@@ -105,10 +106,6 @@ ASSET_EXTENSIONS_BY_MIME_TYPE = {
     "image/png": "png",
     "image/webp": "webp",
 }
-
-# 控制图强度默认值(§7.1 strength 字段):语义/权重映射由各协议适配器负责,
-# pipeline 只留痕"发的是全强度几何约束"。
-_CONTROL_MAP_STRENGTH = 1.0
 
 # 异步 shadow 质量评测事件(阶段 B1 / Task B1.6,设计 §4 顺序 1-2):资产完成
 # 既有选择流程时,与资产落库同一事务写入 outbox;独立 quality worker 消费。
@@ -382,6 +379,7 @@ class RenderPipeline:
         self._render_scenes(job)
         self._summarize_job(job)
         self.db_session.commit()
+        self._reverse_quota_if_pre_provider_input_failure(job)
 
     def _get_job(self, job_id: str) -> db_models.RenderJob:
         job = self.db_session.scalar(
@@ -618,7 +616,7 @@ class RenderPipeline:
                 bundle_for_model = bundle_for_delivery(bundle)
                 input_hash = bundle.bundle_hash  # 上传后按实发口径重算;置位仅为类型
                 control_maps: list[AiRenderControlMap] = []
-                unsigned_role: str | None = None
+                delivery_failure: tuple[str, str, str] | None = None
                 if camera_override_invalid:
                     preflight_failure = (
                         error_codes.INPUT_CAMERA_INVALID,
@@ -633,6 +631,7 @@ class RenderPipeline:
                         bundle_for_model,
                         size_contract,
                         preflight_protocol,
+                        render_mode=self.render_mode,
                     )
                     preflight_failure = (
                         (preflight.failure_code, preflight.failure_reason)
@@ -648,14 +647,14 @@ class RenderPipeline:
                     )
                     self._notify_scene_progress()
                     continue
-                # 上传 → AiRenderControlMap(§7.1:role/delivery/object_path/signed_url/
-                # strength 齐)。storage 缺席(本地/测试)时 control_maps 为空。
+                # 上传 → AiRenderControlMap(§7.1:role/delivery/object_path/signed_url)。
+                # R6 已删除供应商未消费的 strength 伪字段。
                 # 留档上传(put_bytes)不依赖签名,无条件全量执行。
                 # #2 实发口径:model_input 图签名 URL 失败则该图**发不出去**——继续
                 # 渲染会让实发与 input_hash 不符(声称双图实发单图),故显式失败
                 # (input_control_map_failed),不留假痕、不调模型。
                 control_maps = []
-                unsigned_role = None
+                delivery_failure = None
                 url_delivery_required = (
                     self.storage is not None
                     and capabilities is not None
@@ -674,10 +673,25 @@ class RenderPipeline:
                         self.storage.put_bytes(control_path, "image/png", asset.png_bytes)
                         if asset.delivery != DELIVERY_MODEL_INPUT:
                             continue
+                        object_error = self._control_object_error(
+                            control_path,
+                            expected_bytes=asset.png_bytes,
+                        )
+                        if object_error is not None:
+                            delivery_failure = (
+                                asset.role,
+                                object_error,
+                                "控制图对象写入后不可读取或内容不一致",
+                            )
+                            break
                         control_url = self._control_signed_url(control_path)
                         if control_url is None:
                             if url_delivery_required:
-                                unsigned_role = asset.role
+                                delivery_failure = (
+                                    asset.role,
+                                    error_codes.INPUT_CONTROL_MAP_SIGNATURE_FAILED,
+                                    "控制图签名 URL 失败，无法投递 model_input",
+                                )
                                 break
                             continue
                         control_maps.append(
@@ -686,15 +700,15 @@ class RenderPipeline:
                                 content_type="image/png",
                                 size_bytes=len(asset.png_bytes), role=asset.role,
                                 object_path=control_path,
-                                strength=_CONTROL_MAP_STRENGTH,
                                 delivery=asset.delivery,
                             )
                         )
-                if unsigned_role is not None:
+                if delivery_failure is not None:
+                    failed_role, failure_code, failure_message = delivery_failure
                     self._finalize_scene_failed(
                         scene, token,
-                        f"控制图签名 URL 失败,无法投递 model_input: role={unsigned_role}",
-                        failure_code=error_codes.INPUT_CONTROL_MAP_FAILED,
+                        f"{failure_message}: role={failed_role}",
+                        failure_code=failure_code,
                         failure_origin="system",
                     )
                     self._notify_scene_progress()
@@ -961,6 +975,36 @@ class RenderPipeline:
         except Exception:  # noqa: BLE001 — 是否阻断由调用方按 delivery 语义决定
             return None
         return url if isinstance(url, str) and url.startswith("https://") else None
+
+    def _control_object_error(
+        self,
+        path: str,
+        *,
+        expected_bytes: bytes,
+    ) -> str | None:
+        """上传后、付费调用前回读并核对控制图对象，不泄露对象 URL 或响应正文。"""
+        open_object = getattr(self.storage, "open_object", None)
+        # 历史本地替身没有读接口；真实生产 Storage 与 v2 三图链路均有 open_object。
+        if not callable(open_object):
+            return None
+        try:
+            download = open_object(path)
+            body = download.body
+            try:
+                actual = body.read() if hasattr(body, "read") else bytes(body)
+            finally:
+                close = getattr(body, "close", None)
+                if callable(close):
+                    close()
+        except Exception:  # noqa: BLE001 — 归一为稳定码
+            return error_codes.INPUT_CONTROL_MAP_OBJECT_UNREADABLE
+        if (
+            len(actual) != len(expected_bytes)
+            or hashlib.sha256(actual).digest()
+            != hashlib.sha256(expected_bytes).digest()
+        ):
+            return error_codes.INPUT_CONTROL_MAP_HASH_MISMATCH
+        return None
 
     def _claim_scene(self, scene: db_models.RenderScene, token: str) -> bool:
         """原子抢占:仅 PENDING → RENDERING,写入租约。rowcount==0 表示未抢到。"""
@@ -1763,14 +1807,25 @@ class RenderPipeline:
                 f"render-jobs/{job.id}/control-maps/{scene.id}/{attempt_no}-{asset.role}.png"
             )
             self.storage.put_bytes(control_path, "image/png", asset.png_bytes)
+            object_error = self._control_object_error(
+                control_path,
+                expected_bytes=asset.png_bytes,
+            )
+            if object_error is not None:
+                raise RuntimeError(
+                    f"{object_error}: execute 控制图对象预检失败: role={asset.role}"
+                )
             control_url = self._control_signed_url(control_path)
             if control_url is None:
-                raise RuntimeError(f"execute 全局重生成控制图签名 URL 失败: role={asset.role}")
+                raise RuntimeError(
+                    f"{error_codes.INPUT_CONTROL_MAP_SIGNATURE_FAILED}: "
+                    f"execute 全局重生成控制图签名失败: role={asset.role}"
+                )
             control_maps.append(
                 AiRenderControlMap(
                     name=asset.role, url=control_url, content_type="image/png",
                     size_bytes=len(asset.png_bytes), role=asset.role,
-                    object_path=control_path, strength=_CONTROL_MAP_STRENGTH,
+                    object_path=control_path,
                     delivery=asset.delivery,
                 )
             )
@@ -2404,6 +2459,61 @@ class RenderPipeline:
         else:
             self._set_job_status(job, RenderJobStatus.PARTIAL_READY)
             job.failure_summary = f"{failed_count} 个场景渲染失败"
+
+    def _reverse_quota_if_pre_provider_input_failure(
+        self,
+        job: db_models.RenderJob,
+    ) -> None:
+        """所有场景在供应商调用前因输入/能力失败时，幂等返还整单额度。
+
+        generation attempt 是供应商调用的 write-ahead 边界；只要存在一行就保守
+        视为供应商可能已受理，不自动返还。这样不会改变已受理后的既有计费语义。
+        """
+        if RenderJobStatus(job.status) != RenderJobStatus.FAILED or not job.scenes:
+            return
+        if any(
+            scene.status != RenderSceneStatus.FAILED.value
+            or error_codes.group_of(scene.failure_code or "")
+            not in {error_codes.PREFIX_INPUT, error_codes.PREFIX_CAPABILITY}
+            for scene in job.scenes
+        ):
+            return
+        generation_attempt_id = self.db_session.scalar(
+            select(db_models.RenderAttempt.id)
+            .join(db_models.RenderScene)
+            .where(
+                db_models.RenderScene.render_job_id == job.id,
+                db_models.RenderAttempt.attempt_type == "generation",
+            )
+            .limit(1)
+        )
+        if generation_attempt_id is not None:
+            return
+        debit_id = self.db_session.scalar(
+            select(db_models.DailyQuotaLedger.id)
+            .where(
+                db_models.DailyQuotaLedger.render_job_id == job.id,
+                db_models.DailyQuotaLedger.entry_type == "debit",
+            )
+            .limit(1)
+        )
+        if debit_id is None:
+            return
+        try:
+            QuotaService(self.db_session, daily_limit=0).reverse_for_render_job(
+                job.user_id,
+                job.id,
+            )
+            log_event(
+                "render.job.pre_provider_input_quota_reversed",
+                render_job_id=job.id,
+            )
+        except QuotaReversalError as error:
+            log_event(
+                "render.job.pre_provider_input_quota_reversal_skipped",
+                render_job_id=job.id,
+                error_code=error.__class__.__name__,
+            )
 
     def _set_job_status(self, job: db_models.RenderJob, target: RenderJobStatus) -> None:
         current = RenderJobStatus(job.status)

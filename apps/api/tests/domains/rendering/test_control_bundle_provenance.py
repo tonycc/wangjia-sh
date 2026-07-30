@@ -366,16 +366,11 @@ class TestTamperedBundleFailsPreflight:
         assert result.ok is False
         assert result.failure_code == error_codes.INPUT_CONTROL_SIZE_MISMATCH
 
-    def test_output_size_drift_alone_does_not_gate(self) -> None:
-        """如实钉住现状口径:仅篡改 bundle.output_size 声明(图尺寸不变)仍放行。
-
-        check_control_bundle 只逐图比对 model_input 尺寸与 provider_input,
-        不读 bundle.output_size。控制图正确即可发供应商,output_size 漂移属
-        可追溯性元数据问题(会改变重算 bundle_hash),非"错误控制图进入供应商"
-        场景。若阶段 A 退出条件要求连声明尺寸也闸,需改实现——本测试记录现状。
-        """
+    def test_output_size_drift_fails_with_viewport_code(self) -> None:
+        """R6:bundle 画幅声明漂移必须在付费调用前 fail-closed。"""
         result = self._run(self._tampered_bundle(width=128, height=128, output_size=(64, 64)))
-        assert result.ok is True
+        assert result.ok is False
+        assert result.failure_code == error_codes.INPUT_VIEWPORT_MISMATCH
 
     def test_genuine_bundle_passes(self) -> None:
         """对照组:同源构建的 bundle(尺寸未篡改)preflight 放行。"""

@@ -12,7 +12,7 @@
 - **冻结机位**:相机取 spec.presentation.camera.plan_eye/plan_target(冻结时经
   camera_for_room 验证/回退),不再运行时重解 scene.camera_params。
 - **ControlBundle 替换单图分支**:whitebox+semantic 双图、真实 role(非 lineart
-  硬编码),上传后 AiRenderControlMap 带 object_path/signed_url/strength(§7.1),
+  硬编码),上传后 AiRenderControlMap 带 object_path/signed_url/delivery(§7.1),
   bundle_hash 参与 attempt.input_hash。
 - **尺寸契约**:控制图尺寸取 job.renderer_config_snapshot_json.size_contract
   (A7 冻结);无冻结回退运行时推导(control_image_size 参数 → SizeContract)。
@@ -132,6 +132,7 @@ def _v2_contract(
     camera_contract_version: str = CAMERA_CONTRACT_VERSION,
     style_reference_recipe_version: str | None = None,
     control_map_style: str = "lineart",
+    render_mode: str = "reference",
 ) -> FrozenInputContractV2:
     size = build_size_contract("1280x1280")
     size_payload = size.to_dict()
@@ -153,7 +154,7 @@ def _v2_contract(
         semantic_palette_version=SEMANTIC_PALETTE_VERSION,
         control_map_style=control_map_style,
         furniture_control_style="none",
-        render_mode="reference",
+        render_mode=render_mode,
         prompt_template_version=RENDER_PROMPT_TEMPLATE_VERSION,
         prompt_template_hash=RENDER_PROMPT_TEMPLATE_HASH,
         size_contract=size_payload,
@@ -171,6 +172,7 @@ def _persist_spec_v2(
     camera_contract_version: str = CAMERA_CONTRACT_VERSION,
     style_reference: StyleReferenceSnapshotV1 | None = None,
     control_map_style: str = "lineart",
+    render_mode: str = "reference",
 ) -> tuple[db_models.SceneSpecSnapshot, str]:
     contract = _v2_contract(
         layout,
@@ -179,6 +181,7 @@ def _persist_spec_v2(
             "style-reference-recipe-v1" if style_reference is not None else None
         ),
         control_map_style=control_map_style,
+        render_mode=render_mode,
     )
     spec = build_scene_spec_v2(
         SceneSpecBuildInput(
@@ -484,6 +487,7 @@ def test_v2_pipeline_sends_frozen_style_reference_as_third_image(
         layout=layout,
         style_reference=style_snapshot,
         control_map_style="solid",
+        render_mode="edit",
     )
     storage = _MemStorage()
     storage.objects[style_path] = style_bytes
@@ -495,7 +499,7 @@ def test_v2_pipeline_sends_frozen_style_reference_as_third_image(
         model_snapshot=_model_snapshot("ali_multimodal"),
         control_map_style="solid",
         furniture_control_style="none",
-        render_mode="reference",
+        render_mode="edit",
     )
     _use_square_model(pipeline)
 
@@ -757,7 +761,7 @@ def test_pipeline_sends_control_bundle_with_real_roles_and_trace_fields(
     # whitebox + semantic 双图、真实角色(lineart 硬编码已退役)
     roles = [control.role for control in request.control_maps]
     assert roles == [ROLE_WHITEBOX, ROLE_SEMANTIC]
-    # §7.1 字段:object_path / signed_url / strength / delivery 全部落齐
+    # §7.1 字段:object_path / signed_url / delivery 全部落齐；未消费的 strength 已删除
     for control in request.control_maps:
         assert control.object_path.startswith(
             f"render-jobs/{job.id}/control-maps/"
@@ -768,7 +772,7 @@ def test_pipeline_sends_control_bundle_with_real_roles_and_trace_fields(
         assert control.content_type == "image/png"
         assert control.size_bytes > 0
         assert control.delivery == "model_input"
-        assert control.strength is not None
+        assert "strength" not in type(control).model_fields
     # 两张控制图真的上传了对象存储
     control_puts = [put for put in storage.puts if "/control-maps/" in put[0]]
     assert len(control_puts) == 2

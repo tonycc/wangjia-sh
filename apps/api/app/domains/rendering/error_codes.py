@@ -31,9 +31,16 @@ PREFIX_SYSTEM = "system"  # 数据库、租约、对象存储和内部异常
 INPUT_STRUCTURE_EMPTY = "input_structure_empty"  # 构建后无任何有效房间
 INPUT_STRUCTURE_ROOM_MISSING = "input_structure_room_missing"  # 目标房间不存在
 INPUT_STRUCTURE_ROOM_INVALID = "input_structure_room_invalid"  # 目标房间几何无效
+INPUT_STRUCTURE_TYPE_UNKNOWN = "input_structure_type_unknown"  # 供应商结构元素类型无法识别
 INPUT_CONTROL_MAP_FAILED = "input_control_map_failed"  # 控制图构建失败
+INPUT_CONTROL_MAP_SIGNATURE_FAILED = "input_control_map_signature_failed"
+INPUT_CONTROL_MAP_OBJECT_UNREADABLE = "input_control_map_object_unreadable"
+INPUT_CONTROL_MAP_HASH_MISMATCH = "input_control_map_hash_mismatch"
+INPUT_CONTROL_BUNDLE_INVALID = "input_control_bundle_invalid"
+INPUT_STYLE_REFERENCE_MISSING = "input_style_reference_missing"
 INPUT_CAMERA_INVALID = "input_camera_invalid"  # 机位坐标非有限或越出合理范围
 INPUT_CONTROL_SIZE_MISMATCH = "input_control_size_mismatch"  # 控制图尺寸/宽高比与尺寸契约不符
+INPUT_VIEWPORT_MISMATCH = "input_viewport_mismatch"
 # 冻结输入快照损坏:scene/job 已绑定快照但取不到/校验失败/字段残缺——
 # §4 原则 #10「配置变更只影响新任务」:硬失败,绝不回退运行时重解(§6.1)
 INPUT_SNAPSHOT_INVALID = "input_snapshot_invalid"
@@ -42,6 +49,9 @@ INPUT_SNAPSHOT_INVALID = "input_snapshot_invalid"
 CAPABILITY_PROTOCOL_UNKNOWN = "capability_protocol_unknown"  # 协议不在能力矩阵内
 CAPABILITY_CONTROL_ROLE_UNSUPPORTED = "capability_control_role_unsupported"
 CAPABILITY_MULTI_IMAGE_UNSUPPORTED = "capability_multi_image_unsupported"
+CAPABILITY_STYLE_REFERENCE_REQUIRES_EDIT = (
+    "capability_style_reference_requires_edit"
+)
 CAPABILITY_RECOVERY_ACTION_UNSUPPORTED = "capability_recovery_action_unsupported"
 CAPABILITY_BACKUP_MODEL_UNAVAILABLE = "capability_backup_model_unavailable"
 
@@ -188,6 +198,9 @@ LEGACY_TO_GROUPED: dict[str, str] = {
     "structure_empty": INPUT_STRUCTURE_EMPTY,
     "structure_room_missing": INPUT_STRUCTURE_ROOM_MISSING,
     "structure_room_invalid": INPUT_STRUCTURE_ROOM_INVALID,
+    "structure_unknown_type": INPUT_STRUCTURE_TYPE_UNKNOWN,
+    "style_reference_missing": INPUT_STYLE_REFERENCE_MISSING,
+    "input_camera_contract_invalid": INPUT_VIEWPORT_MISMATCH,
     # pipeline 控制图失败 → input 组
     "control_map_failed": INPUT_CONTROL_MAP_FAILED,
     # provider 类:现泄露 Python 异常类名 → provider 组

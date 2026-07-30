@@ -12,6 +12,7 @@ from app.core.runtime_config import invalidate_cache
 from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db import models as db_models
 from app.db.base import Base
+from app.domains.rendering import error_codes
 from app.domains.rendering.schemas import CreateRenderJobRequest, RoomCameraOverride
 from app.domains.scenes.freezing import SceneSpecFreezeError
 from app.domains.scenes.schemas import ValueSource
@@ -230,7 +231,7 @@ def test_required_style_reference_mode_rejects_missing_asset(
             tenant_id=DEFAULT_TENANT_ID,
         )
 
-    assert exc.value.code == "style_reference_missing"
+    assert exc.value.code == error_codes.INPUT_STYLE_REFERENCE_MISSING
     assert db_session.scalar(
         select(func.count()).select_from(db_models.RenderJob)
     ) == 0
@@ -354,7 +355,7 @@ def test_create_job_freezes_and_validates_r3_viewport_identity(
             bad_request,
             tenant_id=DEFAULT_TENANT_ID,
         )
-    assert exc.value.code == "input_camera_contract_invalid"
+    assert exc.value.code == error_codes.INPUT_VIEWPORT_MISMATCH
     assert exc.value.is_client_error
 
     job = service.create_render_job(

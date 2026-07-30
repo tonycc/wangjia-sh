@@ -254,6 +254,7 @@ class RealKujialeAdapter:
                         plan_id=plan_id,
                         item_id=str(item.get("id") or ""),
                         raw_type=raw_type or "<missing>",
+                        error_code="input_structure_type_unknown",
                     )
 
         return KujialeStructureMesh(

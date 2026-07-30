@@ -22,17 +22,20 @@
 只依赖纯几何与纯函数,不触数据库/网络/供应商。
 """
 
+import hashlib
 from dataclasses import FrozenInstanceError
 
 import pytest
 
 from app.domains.rendering import error_codes
 from app.domains.rendering.control_bundle import (
+    CONTROL_BUNDLE_SCHEMA_VERSION,
     DELIVERY_ARCHIVE_ONLY,
     DELIVERY_MODEL_INPUT,
     DELIVERY_QUALITY_ONLY,
     ControlBundle,
     ControlMapAsset,
+    _derive_bundle_hash,
 )
 from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
 from app.domains.rendering.perspective import CameraXY
@@ -122,6 +125,35 @@ def _bundle(
 def _default_bundle() -> ControlBundle:
     """合法基线:whitebox + semantic 双图,尺寸对齐 16:9 契约。"""
     return _bundle(_asset("whitebox"), _asset("semantic"))
+
+
+def _v2_bundle(
+    *roles: str,
+    output_size: tuple[int, int] = (1280, 720),
+) -> ControlBundle:
+    maps = tuple(
+        ControlMapAsset(
+            role=role,
+            delivery=DELIVERY_MODEL_INPUT,
+            png_bytes=(data := f"png-v2-{role}".encode()),
+            width=1280,
+            height=720,
+            content_hash=hashlib.sha256(data).hexdigest(),
+        )
+        for role in roles
+    )
+    kwargs = {
+        "schema_version": CONTROL_BUNDLE_SCHEMA_VERSION,
+        "scene_spec_hash": "scene-v2",
+        "camera_hash": "camera-v2",
+        "layout_hash": "layout-v2",
+        "output_size": output_size,
+        "control_maps": maps,
+    }
+    return ControlBundle(
+        **kwargs,
+        bundle_hash=_derive_bundle_hash(**kwargs),
+    )
 
 
 class TestPreflightResultShape:
@@ -445,6 +477,78 @@ class TestCheckControlBundleCapability:
         result = check_control_bundle(_default_bundle(), _size_contract(), "ghost")
         assert result.ok is False
         assert result.failure_code == error_codes.CAPABILITY_PROTOCOL_UNKNOWN
+
+
+class TestV2ControlBundleContract:
+    def test_three_image_recipe_requires_edit_mode(self) -> None:
+        bundle = _v2_bundle("whitebox", "semantic", "style_ref")
+        result = check_control_bundle(
+            bundle,
+            _size_contract(),
+            "ali_multimodal",
+            render_mode="reference",
+        )
+        assert result.failure_code == (
+            error_codes.CAPABILITY_STYLE_REFERENCE_REQUIRES_EDIT
+        )
+
+    def test_three_image_recipe_passes_in_edit_mode(self) -> None:
+        result = check_control_bundle(
+            _v2_bundle("whitebox", "semantic", "style_ref"),
+            _size_contract(),
+            "ali_multimodal",
+            render_mode="edit",
+        )
+        assert result.ok is True
+
+    def test_wrong_role_order_fails_before_provider(self) -> None:
+        result = check_control_bundle(
+            _v2_bundle("semantic", "whitebox", "style_ref"),
+            _size_contract(),
+            "ali_multimodal",
+            render_mode="edit",
+        )
+        assert result.failure_code == error_codes.INPUT_CONTROL_BUNDLE_INVALID
+
+    def test_viewport_mismatch_has_stable_code(self) -> None:
+        result = check_control_bundle(
+            _v2_bundle("whitebox", "semantic", output_size=(720, 1280)),
+            _size_contract(),
+            "ali_multimodal",
+            render_mode="edit",
+        )
+        assert result.failure_code == error_codes.INPUT_VIEWPORT_MISMATCH
+
+    def test_content_hash_mismatch_has_stable_code(self) -> None:
+        bundle = _v2_bundle("whitebox", "semantic")
+        bad_asset = bundle.control_maps[0]
+        bad_maps = (
+            ControlMapAsset(
+                role=bad_asset.role,
+                delivery=bad_asset.delivery,
+                png_bytes=b"tampered",
+                width=bad_asset.width,
+                height=bad_asset.height,
+                content_hash=bad_asset.content_hash,
+            ),
+            bundle.control_maps[1],
+        )
+        tampered = ControlBundle(
+            schema_version=bundle.schema_version,
+            scene_spec_hash=bundle.scene_spec_hash,
+            camera_hash=bundle.camera_hash,
+            layout_hash=bundle.layout_hash,
+            output_size=bundle.output_size,
+            control_maps=bad_maps,
+            bundle_hash=bundle.bundle_hash,
+        )
+        result = check_control_bundle(
+            tampered,
+            _size_contract(),
+            "ali_multimodal",
+            render_mode="edit",
+        )
+        assert result.failure_code == error_codes.INPUT_CONTROL_MAP_HASH_MISMATCH
 
 
 class TestRunPreflight:

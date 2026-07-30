@@ -144,6 +144,7 @@ class Q0PreflightReplayContext:
     bundle: ControlBundle
     size_contract: SizeContract
     protocol: str
+    render_mode: str = "reference"
     furniture_layout: FurnitureLayout | None = None
     camera_hash: str | None = None
 
@@ -831,6 +832,7 @@ def _preflight_replay(
             preflight_replay.bundle,
             preflight_replay.size_contract,
             preflight_replay.protocol,
+            render_mode=preflight_replay.render_mode,
         )
         preflight_ok = result.ok
         preflight_failure_code = result.failure_code

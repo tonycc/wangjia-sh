@@ -38,10 +38,25 @@ class TestCodeConstants:
             ("INPUT_STRUCTURE_EMPTY", "input_structure_empty"),
             ("INPUT_STRUCTURE_ROOM_MISSING", "input_structure_room_missing"),
             ("INPUT_STRUCTURE_ROOM_INVALID", "input_structure_room_invalid"),
+            ("INPUT_STRUCTURE_TYPE_UNKNOWN", "input_structure_type_unknown"),
             ("INPUT_CONTROL_MAP_FAILED", "input_control_map_failed"),
+            (
+                "INPUT_CONTROL_MAP_SIGNATURE_FAILED",
+                "input_control_map_signature_failed",
+            ),
+            (
+                "INPUT_CONTROL_MAP_OBJECT_UNREADABLE",
+                "input_control_map_object_unreadable",
+            ),
+            ("INPUT_STYLE_REFERENCE_MISSING", "input_style_reference_missing"),
+            ("INPUT_VIEWPORT_MISMATCH", "input_viewport_mismatch"),
             # capability_*:模型与控制信号不兼容
             ("CAPABILITY_CONTROL_ROLE_UNSUPPORTED", "capability_control_role_unsupported"),
             ("CAPABILITY_MULTI_IMAGE_UNSUPPORTED", "capability_multi_image_unsupported"),
+            (
+                "CAPABILITY_STYLE_REFERENCE_REQUIRES_EDIT",
+                "capability_style_reference_requires_edit",
+            ),
             # provider_*:超时、限流、5xx、请求失败、响应缺失
             ("PROVIDER_TIMEOUT", "provider_timeout"),
             ("PROVIDER_RATE_LIMITED", "provider_rate_limited"),
@@ -70,6 +85,9 @@ class TestToGroupedCode:
             ("structure_empty", "input_structure_empty"),
             ("structure_room_missing", "input_structure_room_missing"),
             ("structure_room_invalid", "input_structure_room_invalid"),
+            ("structure_unknown_type", "input_structure_type_unknown"),
+            ("style_reference_missing", "input_style_reference_missing"),
+            ("input_camera_contract_invalid", "input_viewport_mismatch"),
             # pipeline 控制图失败 → input 组
             ("control_map_failed", "input_control_map_failed"),
             # provider 类:现泄露 Python 异常类名 → provider 组

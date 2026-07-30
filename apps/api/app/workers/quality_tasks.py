@@ -1403,6 +1403,9 @@ def _materialize_replay_context(
     # 实跑口径(推导相机 → None)。
     model_snapshot = (job.renderer_config_snapshot_json or {}).get("model") or {}
     protocol = str(model_snapshot.get("protocol") or "")
+    render_mode = str(
+        (job.renderer_config_snapshot_json or {}).get("render_mode", "reference")
+    )
     replay_context = Q0PreflightReplayContext(
         spatial_model=spatial_model,
         room_id=scene.structure_room_id,
@@ -1411,6 +1414,7 @@ def _materialize_replay_context(
         bundle=bundle,
         size_contract=size_contract,
         protocol=protocol,
+        render_mode=render_mode,
         furniture_layout=layout,
         camera_hash=pipeline_module._camera_hash_for_spec(
             frozen_spec,

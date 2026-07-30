@@ -25,11 +25,23 @@
 交付校验契约。
 """
 
+import hashlib
 import math
 from dataclasses import dataclass
 
 from app.domains.rendering import error_codes
-from app.domains.rendering.control_bundle import DELIVERY_MODEL_INPUT, ControlBundle
+from app.domains.rendering.control_bundle import (
+    CONTROL_BUNDLE_SCHEMA_VERSION,
+    DELIVERY_ARCHIVE_ONLY,
+    DELIVERY_MODEL_INPUT,
+    DELIVERY_QUALITY_ONLY,
+    ROLE_SEMANTIC,
+    ROLE_STYLE_REF,
+    ROLE_WHITEBOX,
+    SUPPORTED_CONTROL_BUNDLE_SCHEMA_VERSIONS,
+    ControlBundle,
+    _derive_bundle_hash,
+)
 from app.domains.rendering.control_maps import RoomGeometry, SpatialModel
 from app.domains.rendering.perspective import CameraXY, validate_user_camera_xy
 from app.domains.rendering.size_contract import SizeContract
@@ -121,7 +133,11 @@ def check_camera(camera_xy: CameraXY | None, room: RoomGeometry | None) -> Prefl
 
 
 def check_control_bundle(
-    bundle: ControlBundle, size_contract: SizeContract, protocol: str
+    bundle: ControlBundle,
+    size_contract: SizeContract,
+    protocol: str,
+    *,
+    render_mode: str = "reference",
 ) -> PreflightResult:
     """控制包校验:model_input 图尺寸契约一致性 + 协议能力矩阵。
 
@@ -137,9 +153,41 @@ def check_control_bundle(
     真实 role 直接进行、fail-closed:bundle 扩出的新 role(如 depth/instance/
     style_ref)须先在协议 roles 里显式声明,否则被拦,不做隐式类别映射。
     """
+    if bundle.schema_version not in SUPPORTED_CONTROL_BUNDLE_SCHEMA_VERSIONS:
+        return _fail(
+            error_codes.INPUT_CONTROL_BUNDLE_INVALID,
+            f"控制包版本不受支持: schema_version={bundle.schema_version!r}",
+        )
+
+    allowed_deliveries = {
+        DELIVERY_MODEL_INPUT,
+        DELIVERY_QUALITY_ONLY,
+        DELIVERY_ARCHIVE_ONLY,
+    }
+    invalid_delivery = next(
+        (
+            asset.delivery
+            for asset in bundle.control_maps
+            if asset.delivery not in allowed_deliveries
+        ),
+        None,
+    )
+    if invalid_delivery is not None:
+        return _fail(
+            error_codes.INPUT_CONTROL_BUNDLE_INVALID,
+            f"控制图 delivery 非法: delivery={invalid_delivery!r}",
+        )
+
     model_inputs = [m for m in bundle.control_maps if m.delivery == DELIVERY_MODEL_INPUT]
 
     expected_width, expected_height = size_contract.provider_input
+    if bundle.output_size != (expected_width, expected_height):
+        return _fail(
+            error_codes.INPUT_VIEWPORT_MISMATCH,
+            "控制包画幅与冻结 provider_input 不一致: "
+            f"actual={bundle.output_size} "
+            f"expected=({expected_width}, {expected_height})",
+        )
     for asset in model_inputs:
         if (asset.width, asset.height) != (expected_width, expected_height):
             return _fail(
@@ -171,6 +219,47 @@ def check_control_bundle(
                 error_codes.CAPABILITY_CONTROL_ROLE_UNSUPPORTED,
                 f"协议不支持该控制图角色: protocol={protocol!r} role={asset.role!r}",
             )
+
+    roles = [asset.role for asset in model_inputs]
+    if bundle.schema_version == CONTROL_BUNDLE_SCHEMA_VERSION:
+        expected_roles = [ROLE_WHITEBOX, ROLE_SEMANTIC]
+        if ROLE_STYLE_REF in roles:
+            expected_roles.append(ROLE_STYLE_REF)
+        if ROLE_STYLE_REF in roles and render_mode != "edit":
+            return _fail(
+                error_codes.CAPABILITY_STYLE_REFERENCE_REQUIRES_EDIT,
+                "三图 style_ref 配方只允许 edit 模式: "
+                f"render_mode={render_mode!r}",
+            )
+        if roles != expected_roles:
+            return _fail(
+                error_codes.INPUT_CONTROL_BUNDLE_INVALID,
+                "控制图角色或固定顺序不符合版本化配方: "
+                f"actual={roles!r} expected={expected_roles!r}",
+            )
+
+    # v1 是历史回放合同，旧留痕可能没有可重算的真实 hash；v2 起 fail-closed。
+    if bundle.schema_version == CONTROL_BUNDLE_SCHEMA_VERSION:
+        for asset in bundle.control_maps:
+            actual_hash = hashlib.sha256(asset.png_bytes).hexdigest()
+            if actual_hash != asset.content_hash:
+                return _fail(
+                    error_codes.INPUT_CONTROL_MAP_HASH_MISMATCH,
+                    f"控制图内容 hash 不一致: role={asset.role!r}",
+                )
+        actual_bundle_hash = _derive_bundle_hash(
+            schema_version=bundle.schema_version,
+            scene_spec_hash=bundle.scene_spec_hash,
+            camera_hash=bundle.camera_hash,
+            layout_hash=bundle.layout_hash,
+            output_size=bundle.output_size,
+            control_maps=bundle.control_maps,
+        )
+        if actual_bundle_hash != bundle.bundle_hash:
+            return _fail(
+                error_codes.INPUT_CONTROL_MAP_HASH_MISMATCH,
+                "控制包 hash 与实际控制图内容不一致",
+            )
     return PreflightResult(ok=True)
 
 
@@ -182,6 +271,8 @@ def run_preflight(
     bundle: ControlBundle,
     size_contract: SizeContract,
     protocol: str,
+    *,
+    render_mode: str = "reference",
 ) -> PreflightResult:
     """按 结构 → 相机 → 控制包 顺序执行全部校验,首个失败即返回(短路)。
 
@@ -196,4 +287,9 @@ def run_preflight(
     result = check_camera(camera_xy, room)
     if not result.ok:
         return result
-    return check_control_bundle(bundle, size_contract, protocol)
+    return check_control_bundle(
+        bundle,
+        size_contract,
+        protocol,
+        render_mode=render_mode,
+    )

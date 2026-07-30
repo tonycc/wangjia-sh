@@ -8,6 +8,7 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app.db import models as db_models
+from app.domains.rendering import error_codes
 from app.domains.rendering.control_maps import SpatialModelBuilder
 from app.domains.rendering.furniture_layout import (
     kitchen_hint_from_rooms,
@@ -45,7 +46,7 @@ CLIENT_SCENE_SPEC_FREEZE_CODES = frozenset(
         "no_safe_camera",
         "target_room_missing",
         "input_camera_invalid",
-        "input_camera_contract_invalid",
+        error_codes.INPUT_VIEWPORT_MISMATCH,
     }
 )
 
@@ -215,12 +216,12 @@ def freeze_job_scenes(
             if submitted_version is not None:
                 if submitted_version != CAMERA_VIEWPORT_CONTRACT_VERSION:
                     raise SceneSpecFreezeError(
-                        "input_camera_contract_invalid",
+                        error_codes.INPUT_VIEWPORT_MISMATCH,
                         f"scene {scene.id} viewport contract version unsupported",
                     )
                 if submitted_hash != viewport_contract.camera_hash:
                     raise SceneSpecFreezeError(
-                        "input_camera_contract_invalid",
+                        error_codes.INPUT_VIEWPORT_MISMATCH,
                         f"scene {scene.id} camera hash mismatch",
                     )
             build_input = SceneSpecBuildInput(
@@ -265,7 +266,7 @@ def freeze_job_scenes(
                         and input_contract.style_reference_mode == "required"
                     ):
                         raise SceneSpecFreezeError(
-                            "style_reference_missing",
+                            error_codes.INPUT_STYLE_REFERENCE_MISSING,
                             "style template "
                             f"{style_template.id} has no approved reference "
                             f"for room_family={room_family}",

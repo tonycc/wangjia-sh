@@ -16,10 +16,10 @@ class AiRenderControlMap(BaseModel):
     # 控制图角色声明:whitebox | semantic | instance | depth | style_ref(真实角色,
     # 阶段 D 起不再有 lineart 兼容默认值——调用方必须显式声明真实 role)。
     role: str
-    # §7.1 完整字段(阶段 A / Task A8):对象存储路径(留档/对账)、图强度(供应商权重
-    # 语义,协议适配器各自映射)、投递方式(与 control_bundle DELIVERY_* 词表一致)。
+    # §7.1 完整字段(阶段 A / Task A8):对象存储路径(留档/对账)与投递方式。
+    # R6 审计确认 ali_multimodal 没有逐图 strength 参数，禁止保留仅在本地存在、
+    # 供应商实际未消费的伪控制字段。
     object_path: str | None = None
-    strength: float | None = None
     delivery: str = "model_input"
     # 便捷别名:内容上传后经 storage.signed_url 得到的公网 URL 即 url 字段本身。
     @property
