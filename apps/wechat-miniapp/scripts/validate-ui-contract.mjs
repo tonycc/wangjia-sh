@@ -467,6 +467,17 @@ for (const snippet of ["getLatestRenderJob", "getSelectedPlan", "jobId", "暂时
 }
 
 const styleSelectScript = readText("miniprogram/pages/style-select/index.ts");
+const styleSelectMarkup = readText("miniprogram/pages/style-select/index.wxml");
+for (const snippet of ["displayName", "displayDescription"]) {
+  if (styleSelectScript.includes(snippet) || styleSelectMarkup.includes(snippet)) {
+    failures.push(`风格选择页不得用本地展示字段覆盖管理端模板字段: ${snippet}`);
+  }
+}
+for (const snippet of ["{{item.name}}", "{{item.description}}"]) {
+  if (!styleSelectMarkup.includes(snippet)) {
+    failures.push(`风格选择页必须直接展示管理端模板字段: ${snippet}`);
+  }
+}
 const miniappApiScript = readText("miniprogram/services/api.ts");
 const floorplanConfirmMarkup = readText("miniprogram/pages/floorplan-confirm/index.wxml");
 const floorplanConfirmScript = readText("miniprogram/pages/floorplan-confirm/index.ts");

@@ -605,7 +605,9 @@ class TestRuntimeFallbackWithoutSnapshot:
         # 无快照旧数据按当前代码配方恢复，不读运营 effective。
         assert captured["control_map_style"] == "solid"
         assert captured["furniture_control_style"] == "filled_v3"
-        assert captured["render_mode"] == "reference"  # params 无 render_mode → 默认
+        # 该历史测试模型使用已删除的 openai_images 协议，能力矩阵不声明 edit，
+        # 因而继续使用 reference；ali_multimodal 缺字段时才按能力补齐 edit。
+        assert captured["render_mode"] == "reference"
         # model_snapshot 为运行时默认模型的非密钥快照(无 config_id 字段)
         model_snapshot = captured["model_snapshot"]
         assert model_snapshot["model"] == "gpt-image-runtime"

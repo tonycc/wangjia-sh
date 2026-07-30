@@ -8,6 +8,8 @@ from app.domains.rendering.control_maps import (
 from app.domains.rendering.furniture_layout import FurnitureItem, solve_room_layout
 from app.domains.rendering.semantic_map import (
     PALETTE,
+    SEMANTIC_PALETTE_V1,
+    SEMANTIC_PALETTE_V2,
     _clip_near_polygon,
     _clip_near_segment,
     _fill_triangle,
@@ -134,6 +136,45 @@ def test_versioned_filled_styles_use_fixture_palette_while_legacy_replays_generi
     assert not any(_color_pixels(legacy, color) for color in fixture_colors)
     assert any(_color_pixels(current_v2, color) for color in fixture_colors)
     assert any(_color_pixels(current_v3, color) for color in fixture_colors)
+
+
+def test_palette_v2_distinguishes_bedroom_furniture_while_v1_replays_generic() -> None:
+    model = _model_with_far_wall_openings()
+    layout = solve_room_layout(
+        model.rooms[0], "layout-hash", room_label="主卧"
+    )
+    legacy = build_semantic_canvas(
+        model,
+        "living_room",
+        256,
+        256,
+        furniture_layout=layout,
+        furniture_style="filled_v3",
+        semantic_palette_version=SEMANTIC_PALETTE_V1,
+    )
+    current = build_semantic_canvas(
+        model,
+        "living_room",
+        256,
+        256,
+        furniture_layout=layout,
+        furniture_style="filled_v3",
+        semantic_palette_version=SEMANTIC_PALETTE_V2,
+    )
+
+    assert legacy is not None and current is not None
+    category_colors = {
+        _semantic_furniture_color("床", SEMANTIC_PALETTE_V2),
+        _semantic_furniture_color("床头柜", SEMANTIC_PALETTE_V2),
+        _semantic_furniture_color("衣柜", SEMANTIC_PALETTE_V2),
+    }
+    assert len(category_colors) == 3
+    # 默认测试机位可能让部分代理被完整遮挡；可见家具必须使用类别色，且 v2
+    # 不再回退通用紫色。三件家具的映射本身在上一断言中保证互异。
+    assert any(_color_pixels(current, color) for color in category_colors)
+    assert not _color_pixels(current, PALETTE["furniture"])
+    assert not any(_color_pixels(legacy, color) for color in category_colors)
+    assert _color_pixels(legacy, PALETTE["furniture"])
 
 
 def test_shower_filled_proxy_is_open_frame_not_opaque_volume() -> None:

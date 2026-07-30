@@ -24,6 +24,7 @@ from app.domains.rendering.config_freeze import (
     RENDER_CONFIG_SNAPSHOT_V1,
     filter_secret_like_params,
     resolve_model_entity_by_id,
+    resolve_render_mode,
 )
 from app.domains.rendering.pipeline import RenderPipeline
 from app.domains.rendering.quality import BasicQualityChecker
@@ -672,10 +673,9 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
 
                 control_map_style = CONTROL_MAP_STYLE_V1
                 furniture_control_style = FURNITURE_CONTROL_STYLE_VERSION
-                # 渲染模式随默认模型的 parameters_json 配置(OPT1-11),取不到回退 reference
-                render_mode = str(
-                    model_snapshot.get("params", {}).get("render_mode", "reference")
-                )
+                # 无冻结快照的历史任务也复用建单侧的能力感知缺省，避免同一模型在
+                # service/worker 两侧得到不同 render_mode。
+                render_mode = resolve_render_mode(model_snapshot)
                 quality_checker = build_quality_checker(settings)
                 # 适配器的 size 同源于模型配置 image_size;取不到(如测试 Fake)回退方图
                 control_image_size = control_canvas_for_image_size(

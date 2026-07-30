@@ -60,7 +60,11 @@ def test_presets_expose_confirmed_configuration() -> None:
         "endpoint": "https://dashscope.aliyuncs.com",
         "endpoint_mode": "base_url",
         "default_model_id": "wan2.7-image-pro",
-        "parameters": {"image_size": "2K", "timeout_seconds": 300},
+        "parameters": {
+            "image_size": "2K",
+            "timeout_seconds": 300,
+            "render_mode": "edit",
+        },
     }
     assert presets["bailian_token_plan"].model_dump() == {
         "code": "bailian_token_plan",
@@ -69,7 +73,11 @@ def test_presets_expose_confirmed_configuration() -> None:
         "endpoint": None,
         "endpoint_mode": "base_url",
         "default_model_id": "qwen-image-2.0-pro",
-        "parameters": {"image_size": "1024*1024", "timeout_seconds": 300},
+        "parameters": {
+            "image_size": "1024*1024",
+            "timeout_seconds": 300,
+            "render_mode": "edit",
+        },
     }
     assert presets["custom"].model_dump() == {
         "code": "custom",
@@ -93,7 +101,11 @@ def test_presets_are_isolated_between_calls() -> None:
     second_wanxiang = second[0]
 
     assert second_wanxiang.name == "通义万相"
-    assert second_wanxiang.parameters == {"image_size": "2K", "timeout_seconds": 300}
+    assert second_wanxiang.parameters == {
+        "image_size": "2K",
+        "timeout_seconds": 300,
+        "render_mode": "edit",
+    }
     assert first_wanxiang is not second_wanxiang
     assert first_wanxiang.parameters is not second_wanxiang.parameters
 

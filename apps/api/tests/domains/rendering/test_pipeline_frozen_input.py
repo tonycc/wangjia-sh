@@ -60,7 +60,10 @@ from app.domains.rendering.prompt import (
     RENDER_PROMPT_TEMPLATE_VERSION,
 )
 from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
-from app.domains.rendering.semantic_map import SEMANTIC_PALETTE_VERSION
+from app.domains.rendering.semantic_map import (
+    SEMANTIC_PALETTE_V1,
+    SEMANTIC_PALETTE_VERSION,
+)
 from app.domains.rendering.size_contract import build_size_contract
 from app.domains.scenes.builder import SceneSpecBuildInput, build_scene_spec
 from app.domains.scenes.builder_v2 import build_scene_spec_v2
@@ -133,6 +136,7 @@ def _v2_contract(
     style_reference_recipe_version: str | None = None,
     control_map_style: str = "lineart",
     render_mode: str = "reference",
+    semantic_palette_version: str = SEMANTIC_PALETTE_VERSION,
 ) -> FrozenInputContractV2:
     size = build_size_contract("1280x1280")
     size_payload = size.to_dict()
@@ -151,7 +155,7 @@ def _v2_contract(
         camera_contract_version=camera_contract_version,
         control_bundle_schema_version=CONTROL_BUNDLE_SCHEMA_VERSION,
         control_renderer_version=CONTROL_RENDERER_VERSION,
-        semantic_palette_version=SEMANTIC_PALETTE_VERSION,
+        semantic_palette_version=semantic_palette_version,
         control_map_style=control_map_style,
         furniture_control_style="none",
         render_mode=render_mode,
@@ -173,6 +177,7 @@ def _persist_spec_v2(
     style_reference: StyleReferenceSnapshotV1 | None = None,
     control_map_style: str = "lineart",
     render_mode: str = "reference",
+    semantic_palette_version: str = SEMANTIC_PALETTE_VERSION,
 ) -> tuple[db_models.SceneSpecSnapshot, str]:
     contract = _v2_contract(
         layout,
@@ -182,6 +187,7 @@ def _persist_spec_v2(
         ),
         control_map_style=control_map_style,
         render_mode=render_mode,
+        semantic_palette_version=semantic_palette_version,
     )
     spec = build_scene_spec_v2(
         SceneSpecBuildInput(
@@ -605,6 +611,48 @@ def test_v2_pipeline_accepts_frozen_camera_contract_v1(
     assert (
         loaded.metadata.input_contract.camera_contract_version
         == "camera-contract-v1"
+    )
+
+
+def test_v2_pipeline_accepts_frozen_semantic_palette_v1(
+    db_session: Session,
+) -> None:
+    """运行时升级 v2 后，存量 v1 SceneSpec 仍按冻结语义色板回放。"""
+    snapshot = _structure_snapshot(db_session)
+    job, scene_id = _job_with_scene(
+        db_session,
+        structure_snapshot=snapshot,
+        id_suffix="-semantic-v1",
+    )
+    scene = db_session.get(db_models.RenderScene, scene_id)
+    assert scene is not None
+    layout = _frozen_layout(
+        structure_hash="struct-hash-semantic-v1",
+        with_user_sofa=True,
+    )
+    _persist_spec_v2(
+        db_session,
+        scene,
+        structure_snapshot=snapshot,
+        layout=layout,
+        semantic_palette_version=SEMANTIC_PALETTE_V1,
+    )
+    pipeline = RenderPipeline(
+        db_session=db_session,
+        renderer=_RecordingRenderer(),
+        storage=_MemStorage(),
+        model_snapshot=_model_snapshot("ali_multimodal"),
+        control_map_style="lineart",
+        furniture_control_style="none",
+        render_mode="reference",
+    )
+
+    loaded = pipeline._load_frozen_scene_spec(job, scene)
+
+    assert isinstance(loaded, SceneSpecV2)
+    assert (
+        loaded.metadata.input_contract.semantic_palette_version
+        == SEMANTIC_PALETTE_V1
     )
 
 

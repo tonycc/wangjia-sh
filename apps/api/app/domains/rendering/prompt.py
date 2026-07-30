@@ -7,7 +7,11 @@ from typing import Any
 from app.domains.rendering.control_maps import Point2D, SpatialModel, select_target_room
 from app.domains.rendering.perspective import FurnitureSpot, VisibleOpening
 from app.domains.rendering.room_openings import openings_for_room
-from app.domains.rendering.semantic_map import SEMANTIC_PALETTE_LEGEND
+from app.domains.rendering.semantic_map import (
+    SEMANTIC_PALETTE_LEGEND,
+    SEMANTIC_PALETTE_VERSION,
+    semantic_palette_legend,
+)
 
 # 屏幕方位(相机 forward 相对,visible_openings.orientation)→ 中文方位词
 _ORIENTATION_CN = {"left": "左侧", "front": "中部", "right": "右侧"}
@@ -194,7 +198,7 @@ _STYLE_REFERENCE_LOCK = (
     "优先级最高，图3不得覆盖、移动、增删或重新解释这些内容。"
 )
 
-RENDER_PROMPT_TEMPLATE_VERSION = "render-prompt-v3"
+RENDER_PROMPT_TEMPLATE_VERSION = "render-prompt-v4"
 RENDER_PROMPT_TEMPLATE_HASH = hashlib.sha256(
     json.dumps(
         {
@@ -203,6 +207,7 @@ RENDER_PROMPT_TEMPLATE_HASH = hashlib.sha256(
             "overview_composition": _OVERVIEW_COMPOSITION,
             "camera_lock": _CAMERA_LOCK,
             "style_reference_lock": _STYLE_REFERENCE_LOCK,
+            "semantic_palette_version": SEMANTIC_PALETTE_VERSION,
             "semantic_palette_legend": SEMANTIC_PALETTE_LEGEND,
         },
         ensure_ascii=False,
@@ -253,6 +258,7 @@ class RenderPromptBuilder:
         furniture_spots: list[FurnitureSpot] | None = None,
         furniture_names: list[str] | None = None,
         has_style_reference: bool = False,
+        semantic_palette_version: str = SEMANTIC_PALETTE_VERSION,
     ) -> RenderPrompt:
         config = style_prompt_config or {}
         visible_opening_ids = (
@@ -296,7 +302,12 @@ class RenderPromptBuilder:
                         "输入包含两张同机位控制图：图1是白模结构控制图，图2是语义分区图；"
                         "两图表达同一房间、同一机位，必须同时遵守。"
                     )
-                sentences.append(SEMANTIC_PALETTE_LEGEND)
+                sentences.append(
+                    semantic_palette_legend(
+                        furniture_names,
+                        version=semantic_palette_version,
+                    )
+                )
             sentences.append(_CAMERA_LOCK)
             # edit:指令式重绘口吻(编辑模型);reference:参考图口吻(默认)。措辞随
             # 模型能力配置切换,参考图模式为配置回退(OPT1-11)。

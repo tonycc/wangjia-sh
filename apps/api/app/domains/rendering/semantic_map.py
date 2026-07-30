@@ -27,7 +27,12 @@ from app.domains.rendering.perspective import (
 )
 from app.domains.rendering.room_openings import openings_for_room
 
-SEMANTIC_PALETTE_VERSION = "semantic-palette-v1"
+SEMANTIC_PALETTE_V1 = "semantic-palette-v1"
+SEMANTIC_PALETTE_V2 = "semantic-palette-v2"
+SEMANTIC_PALETTE_VERSION = SEMANTIC_PALETTE_V2
+SUPPORTED_SEMANTIC_PALETTE_VERSIONS = frozenset(
+    {SEMANTIC_PALETTE_V1, SEMANTIC_PALETTE_V2}
+)
 
 # 近裁剪面(相机前 5cm);更近的几何被裁掉,避免除零/翻转
 _NEAR = 0.05
@@ -62,19 +67,88 @@ PALETTE = {
     "furniture_toilet": (225, 75, 140),
     "furniture_washbasin": (75, 180, 105),
     "furniture_shower": (240, 145, 55),
+    # v2 常用家具类别色：同一空间内优先保证身份可分辨，避免多个同色代理盒在
+    # semantic 图中连成一个无身份的大色块。颜色名称由下方映射同步提供给 Prompt。
+    "furniture_bed": (165, 90, 215),
+    "furniture_nightstand": (245, 195, 55),
+    "furniture_wardrobe": (230, 95, 65),
+    "furniture_sofa": (105, 90, 215),
+    "furniture_coffee_table": (45, 175, 145),
+    "furniture_tv_stand": (235, 135, 45),
+    "furniture_dining_table": (145, 185, 65),
+    "furniture_sideboard": (215, 75, 155),
+    "furniture_desk": (190, 135, 45),
+    "furniture_bookshelf": (205, 100, 45),
+    "furniture_chair": (65, 165, 95),
+    "furniture_cabinet": (210, 115, 55),
     "outline": (0, 0, 0),
 }
 
-# 色板图例(自然语言),与 PALETTE 同源。semantic 控制图无从被解读除非告知颜色语义——
-# 控制图切 semantic 时 prompt 注入此句(OPT1-10 收尾)。**改 PALETTE 颜色须同步改此句。**
+_FURNITURE_STYLE_V2: dict[str, tuple[str, str]] = {
+    "床": ("furniture_bed", "紫色"),
+    "儿童床": ("furniture_bed", "紫色"),
+    "床头柜": ("furniture_nightstand", "黄色"),
+    "衣柜": ("furniture_wardrobe", "橙红色"),
+    "沙发": ("furniture_sofa", "靛紫色"),
+    "茶几": ("furniture_coffee_table", "青绿色"),
+    "电视柜": ("furniture_tv_stand", "橙色"),
+    "餐桌": ("furniture_dining_table", "黄绿色"),
+    "餐边柜": ("furniture_sideboard", "玫红色"),
+    "书桌": ("furniture_desk", "金棕色"),
+    "书架": ("furniture_bookshelf", "棕橙色"),
+    "座椅": ("furniture_chair", "绿色"),
+    "橱柜": ("furniture_cabinet", "棕橙色"),
+    "灶台": ("furniture_tv_stand", "橙色"),
+    "水槽": ("furniture_coffee_table", "青绿色"),
+    "鞋柜": ("furniture_cabinet", "棕橙色"),
+    "挂衣架": ("furniture_wardrobe", "橙红色"),
+    "储物柜": ("furniture_cabinet", "棕橙色"),
+    "马桶": ("furniture_toilet", "粉红色"),
+    "洗手台": ("furniture_washbasin", "绿色"),
+    "淋浴": ("furniture_shower", "橙色"),
+}
+
+# 色板基础图例(自然语言),与 PALETTE 同源。家具类别对应关系由
+# semantic_palette_legend() 按当前场景动态追加，避免把无关房间的全部家具词表塞进
+# Prompt。**改 PALETTE 或 _FURNITURE_STYLE_V2 须同步检查此句。**
 SEMANTIC_PALETTE_LEGEND = (
     "参考图为室内空间的语义分区图，颜色仅用于标注各部分的位置：浅棕色=地面、"
     "浅灰色=天花、中灰色=墙面、蓝色=门、天蓝色=窗（玻璃窗/开口，不是挂画或装饰）、"
-    "紫色=通用家具占位实体、粉红色=马桶、绿色=洗手台、橙色=淋浴区。"
+    "粉红色=马桶、绿色=洗手台、橙色=淋浴区。"
     "请据此理解房间结构与门窗位置；"
     "实际效果图中门、窗及各表面应采用自然、常见的材质与颜色，"
     "不要把这些标注色当作材质本身的颜色（例如不要把门画成蓝色）。"
 )
+
+SEMANTIC_PALETTE_LEGEND_V1 = SEMANTIC_PALETTE_LEGEND.replace(
+    "粉红色=马桶",
+    "紫色=通用家具占位实体、粉红色=马桶",
+)
+
+
+def semantic_palette_legend(
+    furniture_names: list[str] | None,
+    *,
+    version: str = SEMANTIC_PALETTE_VERSION,
+) -> str:
+    """返回与冻结 semantic palette 版本一致的 Prompt 图例。"""
+    if version == SEMANTIC_PALETTE_V1:
+        return SEMANTIC_PALETTE_LEGEND_V1
+    if version != SEMANTIC_PALETTE_V2:
+        raise ValueError(f"unsupported semantic palette version: {version}")
+    names = list(dict.fromkeys(furniture_names or []))
+    assignments = [
+        f"{_furniture_style_v2(name)[1]}={name}"
+        for name in names
+    ]
+    furniture_legend = (
+        "家具使用按类别区分的实体色块，当前场景颜色对应关系："
+        + "、".join(assignments)
+        + "；每个色块的屏幕位置、朝向和体量就是对应家具的硬约束，不得互换或移动。"
+        if assignments
+        else "紫色=通用家具占位实体。"
+    )
+    return SEMANTIC_PALETTE_LEGEND + furniture_legend
 
 _Tri = tuple[Vec3, Vec3, Vec3]
 _WHITE = (255, 255, 255)
@@ -87,11 +161,12 @@ def render_room_semantic(
     camera_xy: CameraXY | None = None,
     furniture_layout: FurnitureLayout | None = None,
     furniture_style: str = "none",
+    semantic_palette_version: str = SEMANTIC_PALETTE_VERSION,
 ) -> bytes | None:
     """目标房间语义平涂 PNG。找不到目标房间返回 None(与 render_room_wireframe 同语义)。"""
     canvas = build_semantic_canvas(
         model, room_type, width, height, ceiling_height, room_id, camera_xy,
-        furniture_layout, furniture_style,
+        furniture_layout, furniture_style, semantic_palette_version,
     )
     if canvas is None:
         return None
@@ -104,6 +179,7 @@ def build_semantic_canvas(
     camera_xy: CameraXY | None = None,
     furniture_layout: FurnitureLayout | None = None,
     furniture_style: str = "none",
+    semantic_palette_version: str = SEMANTIC_PALETTE_VERSION,
 ) -> RasterCanvas | None:
     """光栅化到 RasterCanvas(供测试逐像素采样);None 语义同上。"""
     room = select_target_room(model.rooms, room_id, room_type)
@@ -137,6 +213,7 @@ def build_semantic_canvas(
             proxy_style,
             fill_color=PALETTE["furniture"],
             semantic_palette=proxy_style in {"filled_v2", "filled_v3"},
+            semantic_palette_version=semantic_palette_version,
         )
 
     _draw_outline(
@@ -284,6 +361,7 @@ def _draw_furniture(
     camera, basis, width: int, height: int, style: str,
     fill_color: tuple[int, int, int] = _GRAY,
     semantic_palette: bool = False,
+    semantic_palette_version: str = SEMANTIC_PALETTE_VERSION,
 ) -> None:
     """家具体块叠加到 solid 控制图(LI-4 硬约束 spike)。三档强度供真机找平衡:
     footprint 地面占位框描边(最轻)/ wireframe 3D 盒线框(中)/ filled 盒面灰填充(强)。
@@ -307,7 +385,7 @@ def _draw_furniture(
                             camera, basis, width, height, bias=_FURNITURE_DEPTH_BIAS)
         elif style in {"filled", "filled_v2", "filled_v3"}:
             color = (
-                _semantic_furniture_color(item.name)
+                _semantic_furniture_color(item.name, semantic_palette_version)
                 if semantic_palette
                 else fill_color
             )
@@ -459,12 +537,26 @@ def _proxy_box_vertices(
     return base, top
 
 
-def _semantic_furniture_color(name: str) -> tuple[int, int, int]:
-    return {
+def _furniture_style_v2(name: str) -> tuple[str, str]:
+    return _FURNITURE_STYLE_V2.get(name, ("furniture", "紫色"))
+
+
+def _semantic_furniture_color(
+    name: str,
+    version: str = SEMANTIC_PALETTE_VERSION,
+) -> tuple[int, int, int]:
+    fixtures = {
         "马桶": PALETTE["furniture_toilet"],
         "洗手台": PALETTE["furniture_washbasin"],
         "淋浴": PALETTE["furniture_shower"],
-    }.get(name, PALETTE["furniture"])
+    }
+    if name in fixtures:
+        return fixtures[name]
+    if version == SEMANTIC_PALETTE_V1:
+        return PALETTE["furniture"]
+    if version == SEMANTIC_PALETTE_V2:
+        return PALETTE[_furniture_style_v2(name)[0]]
+    raise ValueError(f"unsupported semantic palette version: {version}")
 
 
 def _fill_furniture_box(

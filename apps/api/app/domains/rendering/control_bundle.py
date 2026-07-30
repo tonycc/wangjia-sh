@@ -40,7 +40,12 @@ from app.domains.rendering.control_maps import SpatialModel
 from app.domains.rendering.furniture_layout import FurnitureLayout
 from app.domains.rendering.instance_map import render_instance_map
 from app.domains.rendering.perspective import CameraXY
-from app.domains.rendering.semantic_map import render_room_semantic, render_room_solid
+from app.domains.rendering.semantic_map import (
+    SEMANTIC_PALETTE_VERSION,
+    SUPPORTED_SEMANTIC_PALETTE_VERSIONS,
+    render_room_semantic,
+    render_room_solid,
+)
 from app.domains.rendering.size_contract import SizeContract
 
 # 契约版本:字段增删、role/delivery 词表或 bundle_hash 派生规则变化时递增,
@@ -208,6 +213,7 @@ def build_control_bundle(
     layout_hash: str = "",
     schema_version: str = CONTROL_BUNDLE_SCHEMA_VERSION,
     style_reference: StyleReferenceInput | None = None,
+    semantic_palette_version: str = SEMANTIC_PALETTE_VERSION,
 ) -> ControlBundle:
     """按冻结 schema 构建可回放 ControlBundle。
 
@@ -224,6 +230,10 @@ def build_control_bundle(
     if schema_version not in SUPPORTED_CONTROL_BUNDLE_SCHEMA_VERSIONS:
         raise ControlMapBuildError(
             f"不支持的 ControlBundle schema: {schema_version}"
+        )
+    if semantic_palette_version not in SUPPORTED_SEMANTIC_PALETTE_VERSIONS:
+        raise ControlMapBuildError(
+            f"不支持的 semantic palette: {semantic_palette_version}"
         )
     width, height = size_contract.provider_input
     whitebox_png = render_room_solid(
@@ -251,6 +261,7 @@ def build_control_bundle(
         camera_xy=camera_xy,
         furniture_layout=furniture_layout,
         furniture_style=furniture_style,
+        semantic_palette_version=semantic_palette_version,
     )
     if semantic_png is None:
         raise ControlMapBuildError(

@@ -139,6 +139,7 @@ from app.domains.rendering.semantic_expectation import (
     build_semantic_expectation,
     compute_semantic_expectation_hash,
 )
+from app.domains.rendering.semantic_map import SEMANTIC_PALETTE_V1
 from app.domains.rendering.semantic_quality import (
     SemanticQualityReportV1,
     normalize_semantic_quality_report,
@@ -1385,6 +1386,11 @@ def _materialize_replay_context(
                     else None
                 ),
                 storage,
+            ),
+            semantic_palette_version=(
+                frozen_spec.metadata.input_contract.semantic_palette_version
+                if isinstance(frozen_spec, SceneSpecV2)
+                else SEMANTIC_PALETTE_V1
             ),
         )
         bundle = bundle_for_delivery(full_bundle)

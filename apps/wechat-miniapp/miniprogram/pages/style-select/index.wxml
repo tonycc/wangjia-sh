@@ -29,10 +29,10 @@
       </view>
       <view class="style-copy">
         <view class="style-title-row">
-          <text class="style-title">{{item.displayName}}</text>
+          <text class="style-title">{{item.name}}</text>
           <text wx:if="{{item.badge}}" class="style-badge">{{item.badge}}</text>
         </view>
-        <view class="style-desc">{{item.displayDescription}}</view>
+        <view class="style-desc">{{item.description}}</view>
       </view>
       <view class="style-check {{selectedStyleId === item.id ? 'style-check-active' : ''}}"></view>
     </view>

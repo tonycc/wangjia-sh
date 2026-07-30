@@ -77,9 +77,23 @@ describe("AiModelDialog", () => {
     const optionValues = wrapper
       .findAllComponents({ name: "ElOption" })
       .map((option) => option.props("value"));
-    expect(optionValues).toEqual(["ali_multimodal"]);
+    expect(optionValues).toContain("ali_multimodal");
     expect(optionValues).not.toContain("openai_images");
     expect(optionValues).not.toContain("liblib_ultra");
+  });
+
+  it("offers edit mode for style reference input", async () => {
+    const wrapper = mount(AiModelDialog, {
+      props: { modelValue: true, form: savedModel, mode: "edit", presets, saving: false },
+      global: { plugins: [ElementPlus] },
+    });
+    await flushPromises();
+
+    const optionValues = wrapper
+      .findAllComponents({ name: "ElOption" })
+      .map((option) => option.props("value"));
+    expect(optionValues).toContain("edit");
+    expect(optionValues).toContain("reference");
   });
 
   it("saves plain API key for ali_multimodal on create", async () => {

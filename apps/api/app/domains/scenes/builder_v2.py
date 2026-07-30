@@ -127,6 +127,7 @@ def build_scene_spec_v2(
         furniture_spots=furniture_spots,
         furniture_names=[item.name for item in inp.furniture_layout.items],
         has_style_reference=style_reference is not None,
+        semantic_palette_version=input_contract.semantic_palette_version,
     )
     design = DesignLayerV2(
         **v1.design.model_dump(mode="python"),

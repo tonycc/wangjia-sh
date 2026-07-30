@@ -8,7 +8,11 @@ _PRESETS = (
         endpoint="https://dashscope.aliyuncs.com",
         endpoint_mode="base_url",
         default_model_id="wan2.7-image-pro",
-        parameters={"image_size": "2K", "timeout_seconds": 300},
+        parameters={
+            "image_size": "2K",
+            "timeout_seconds": 300,
+            "render_mode": "edit",
+        },
     ),
     AiModelPreset(
         code="bailian_token_plan",
@@ -17,7 +21,11 @@ _PRESETS = (
         endpoint=None,
         endpoint_mode="base_url",
         default_model_id="qwen-image-2.0-pro",
-        parameters={"image_size": "1024*1024", "timeout_seconds": 300},
+        parameters={
+            "image_size": "1024*1024",
+            "timeout_seconds": 300,
+            "render_mode": "edit",
+        },
     ),
     AiModelPreset(
         code="custom",

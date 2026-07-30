@@ -56,7 +56,7 @@ export function emptyAiModelForm(): AiModelFormState {
     endpoint: "",
     model_id: "",
     apiKeyInput: "",
-    parameters: {},
+    parameters: { render_mode: "edit" },
   };
 }
 
@@ -108,6 +108,10 @@ export function toUpdatePayload(form: AiModelFormState): AiModelUpdate {
 }
 
 export function formFromAiModel(model: AiModelResponse): AiModelFormState {
+  const parameters = normalizeParameters(model.parameters);
+  if (parameters.render_mode === undefined) {
+    parameters.render_mode = "edit";
+  }
   return {
     id: model.id,
     name: model.name,
@@ -117,6 +121,6 @@ export function formFromAiModel(model: AiModelResponse): AiModelFormState {
     endpoint: model.endpoint,
     model_id: model.model_id,
     apiKeyInput: "",
-    parameters: normalizeParameters(model.parameters),
+    parameters,
   };
 }

@@ -501,6 +501,24 @@ def test_prompt_filled_control_declares_dual_image_roles_and_door_protection() -
     assert "门洞变成柜体" in result.negative_prompt
 
 
+def test_prompt_declares_current_furniture_category_colors() -> None:
+    result = RenderPromptBuilder().build(
+        model=None,
+        room_type="主卧",
+        style_name="现代简约",
+        style_prompt_config=None,
+        has_control_image=True,
+        control_map_style="solid",
+        furniture_filled=True,
+        furniture_names=["床", "床头柜", "衣柜"],
+    )
+
+    assert "紫色=床" in result.prompt
+    assert "黄色=床头柜" in result.prompt
+    assert "橙红色=衣柜" in result.prompt
+    assert "每个色块的屏幕位置、朝向和体量就是对应家具的硬约束" in result.prompt
+
+
 def test_prompt_directional_furniture_preserves_headboard_wall_attachment() -> None:
     result = RenderPromptBuilder().build(
         model=None,

@@ -31,7 +31,7 @@
           <el-input v-model.trim="draft.name" placeholder="例如：OpenAI 主模型" />
         </el-form-item>
         <el-form-item label="协议" required>
-          <el-select v-model="draft.protocol">
+          <el-select v-model="draft.protocol" class="protocol-select">
             <el-option label="Ali Multimodal" value="ali_multimodal" />
           </el-select>
         </el-form-item>
@@ -81,6 +81,15 @@
               <el-input-number v-model="timeoutSeconds" :min="1" :max="600" controls-position="right" />
             </el-form-item>
           </div>
+          <el-form-item label="渲染模式">
+            <el-select v-model="renderMode" class="render-mode-select">
+              <el-option label="编辑模式（三图风格参考）" value="edit" />
+              <el-option label="参考模式（仅兼容历史双图任务）" value="reference" />
+            </el-select>
+            <div class="form-tip">
+              使用白模、语义图和风格参考图的三图渲染必须选择编辑模式。
+            </div>
+          </el-form-item>
         </el-collapse-item>
       </el-collapse>
     </el-form>
@@ -188,6 +197,13 @@ const timeoutSeconds = computed({
   },
 });
 
+const renderMode = computed({
+  get: () => String(draft.value.parameters.render_mode ?? "edit"),
+  set: (value: string) => {
+    draft.value.parameters.render_mode = value;
+  },
+});
+
 </script>
 
 <style scoped>
@@ -216,6 +232,13 @@ const timeoutSeconds = computed({
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
+}
+
+.form-tip {
+  margin-top: 6px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .form-grid {

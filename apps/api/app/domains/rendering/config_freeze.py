@@ -643,7 +643,6 @@ def build_renderer_config_snapshot(db_session: Session, tenant_id: str) -> dict[
     effective = get_effective_config(db_session, tenant_id)
     default_model = AiModelService(db_session).get_default_entity(tenant_id=tenant_id)
     model_snapshot = model_snapshot_from_entity(default_model)
-    params = filter_secret_like_params(default_model.parameters_json)
     repair_snapshot = _build_optional_model_config_snapshot(
         db_session,
         tenant_id,
@@ -659,9 +658,10 @@ def build_renderer_config_snapshot(db_session: Session, tenant_id: str) -> dict[
     quality_vlm_snapshot = build_quality_vlm_config_snapshot(
         db_session, tenant_id, effective.render_quality_model_name
     )
-    # 渲染模式随默认模型 parameters_json 配置(OPT1-11),取不到回退 reference——
-    # 与 worker 装配时的回退口径一致。
-    render_mode = str(params.get("render_mode", "reference"))
+    # 三图 style_ref 配方只允许供应商已验证的 edit 链路。历史模型配置可能没有
+    # render_mode；此时按协议能力推导，而不是继续回退 reference，避免新任务在
+    # 付费调用前必然失败。显式配置仍优先，错误值继续由 preflight fail-closed。
+    render_mode = resolve_render_mode(model_snapshot)
     # R3 新任务统一使用显式 3:2 输出，不再让供应商模型配置中的 2K/方图默认决定画幅。
     size_contract = render_size_contract()
     size_contract_payload = size_contract.to_dict()
@@ -709,3 +709,20 @@ def build_renderer_config_snapshot(db_session: Session, tenant_id: str) -> dict[
         "size_contract": size_contract_payload,
         "input_contract": input_contract,
     }
+
+
+def resolve_render_mode(model_snapshot: dict[str, Any]) -> str:
+    """解析模型渲染模式；缺省时按协议能力选择安全可用值。
+
+    新三图链要求 edit。当前生产协议 ali_multimodal 已在能力矩阵声明
+    supports_edit；存量模型配置缺少 render_mode 时应自动冻结为 edit。未知或不支持
+    edit 的协议仍回退 reference，由后续 ControlBundle preflight 按实际角色拦截。
+    """
+    params = model_snapshot.get("params")
+    if isinstance(params, dict) and params.get("render_mode") is not None:
+        return str(params["render_mode"])
+    protocol = str(model_snapshot.get("protocol") or "")
+    capabilities = get_capabilities(protocol)
+    if capabilities is not None and capabilities.supports_edit:
+        return "edit"
+    return "reference"

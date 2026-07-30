@@ -72,7 +72,10 @@ from app.domains.rendering.quality_gate import (
 )
 from app.domains.rendering.quality_report import canonical_json_sha256 as _canonical_json_sha256
 from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
-from app.domains.rendering.semantic_map import SEMANTIC_PALETTE_VERSION
+from app.domains.rendering.semantic_map import (
+    SEMANTIC_PALETTE_V1,
+    SUPPORTED_SEMANTIC_PALETTE_VERSIONS,
+)
 from app.domains.rendering.service import RenderJobNotFoundError
 from app.domains.rendering.size_contract import SizeContract
 from app.domains.rendering.state_machine import (
@@ -593,6 +596,11 @@ class RenderPipeline:
                         ),
                         schema_version=bundle_schema_version,
                         style_reference=style_reference,
+                        semantic_palette_version=(
+                            frozen_spec.metadata.input_contract.semantic_palette_version
+                            if isinstance(frozen_spec, SceneSpecV2)
+                            else SEMANTIC_PALETTE_V1
+                        ),
                     )
                 except ControlMapBuildError as error:
                     # 理论不可达:结构闸已确认目标房间存在且有效。显式失败而非无控制图裸跑。
@@ -795,6 +803,7 @@ class RenderPipeline:
                             if layout is not None
                             else None
                         ),
+                        semantic_palette_version=SEMANTIC_PALETTE_V1,
                     )
                     style_code = job.style_template.code
                 # write-ahead:调 renderer 前先写 RUNNING 行并独立 commit(调用前崩溃亦有痕)。
@@ -1787,6 +1796,11 @@ class RenderPipeline:
                 ),
                 self.storage,
             ),
+            semantic_palette_version=(
+                frozen_spec.metadata.input_contract.semantic_palette_version
+                if isinstance(frozen_spec, SceneSpecV2)
+                else SEMANTIC_PALETTE_V1
+            ),
         )
         control_maps = self._sign_control_maps(job, scene, bundle, self._next_attempt_no(scene.id))
         # A2 input_hash 与 Q0 契约一致:重建 bundle 的 _derive_bundle_hash(与初次生成
@@ -2620,16 +2634,21 @@ class RenderPipeline:
                 f"{frozen_contract.control_bundle_schema_version!r} "
                 "当前运行时不支持"
             )
-        current_versions = {
-            "control_renderer_version": CONTROL_RENDERER_VERSION,
-            "semantic_palette_version": SEMANTIC_PALETTE_VERSION,
-        }
+        current_versions = {"control_renderer_version": CONTROL_RENDERER_VERSION}
         for field, current in current_versions.items():
             if getattr(frozen_contract, field) != current:
                 raise ValueError(
                     f"SceneSpec V2 {field}={getattr(frozen_contract, field)!r} "
                     f"当前运行时不支持"
                 )
+        if (
+            frozen_contract.semantic_palette_version
+            not in SUPPORTED_SEMANTIC_PALETTE_VERSIONS
+        ):
+            raise ValueError(
+                "SceneSpec V2 semantic_palette_version="
+                f"{frozen_contract.semantic_palette_version!r} 当前运行时不支持"
+            )
         if (
             frozen_contract.viewport_contract_version is not None
             and frozen_contract.viewport_contract_version

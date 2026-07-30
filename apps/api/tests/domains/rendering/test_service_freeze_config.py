@@ -201,7 +201,8 @@ class TestFreezeConfigSnapshotShape:
         assert snapshot["version"] == RENDER_CONFIG_SNAPSHOT_V1
         assert snapshot["control_map_style"] == "solid"
         assert snapshot["furniture_control_style"] == "filled_v3"
-        assert snapshot["render_mode"] == "reference"
+        assert snapshot["render_mode"] == "edit"
+        assert snapshot["input_contract"]["render_mode"] == "edit"
 
     def test_model_snapshot_matches_default_model_non_secret_fields(
         self,
@@ -275,6 +276,7 @@ class TestFreezeConfigSnapshotShape:
         job = create_frozen_job(db_session, user)
 
         size_contract = job.renderer_config_snapshot_json["size_contract"]
+        assert job.renderer_config_snapshot_json["render_mode"] == "reference"
         assert size_contract["requested_output"] == [1200, 800]
         assert size_contract["logical_viewport"] == [1200, 800]
         assert size_contract["provider_input"] == [1200, 800]

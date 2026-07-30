@@ -9,28 +9,20 @@ import {
 
 type StyleView = StyleTemplate & {
   badge: string;
-  displayDescription: string;
-  displayName: string;
   imageUrl: string;
 };
 
 const STYLE_PRESENTATION: Record<string, Omit<StyleView, keyof StyleTemplate>> = {
   light_luxury: {
     badge: "",
-    displayDescription: "精致硬装，细节考究，演绎都市生活格调。",
-    displayName: "都会精装",
     imageUrl: "/assets/images/interior-urban.jpg",
   },
   modern_minimal: {
     badge: "推荐",
-    displayDescription: "简约利落，质感克制，适合追求品质感的家。",
-    displayName: "现代雅致",
     imageUrl: "/assets/images/interior-modern.jpg",
   },
   warm_wood: {
     badge: "",
-    displayDescription: "原木与暖色基调，舒适治愈，回归自然。",
-    displayName: "温润自然",
     imageUrl: "/assets/images/interior-natural.jpg",
   },
 };
@@ -38,8 +30,6 @@ const STYLE_PRESENTATION: Record<string, Omit<StyleView, keyof StyleTemplate>> =
 function toStyleView(style: StyleTemplate): StyleView {
   const presentation = STYLE_PRESENTATION[style.code] ?? {
     badge: "",
-    displayDescription: style.description,
-    displayName: style.name,
     imageUrl: "/assets/images/interior-modern.jpg",
   };
 

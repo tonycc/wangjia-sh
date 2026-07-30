@@ -318,6 +318,7 @@ def _render_one_asset(
         furniture_control_style=str(
             frozen.get("furniture_control_style", "none")
         ),
+        render_mode=str(frozen.get("render_mode", "reference")),
     ).run(job.id)
 
     scene = db_session.scalars(
@@ -1156,6 +1157,7 @@ def test_rerender_same_input_collides_with_identity_constraint(
             furniture_control_style=str(
                 frozen.get("furniture_control_style", "none")
             ),
+            render_mode=str(frozen.get("render_mode", "reference")),
         ).run(job.id)
 
     db_session.rollback()
