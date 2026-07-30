@@ -390,6 +390,7 @@ export interface AdminRenderingConfig {
   render_quality_q1_mode: "enforce";
   render_quality_q2_mode: QualityGateMode;
   render_quality_q3_mode: QualityGateMode;
+  render_style_reference_mode: "dual_fallback" | "required";
   render_recovery_mode: "off" | "plan_only" | "execute";
   customized_fields: string[];
 }
@@ -469,9 +470,49 @@ export interface UpdateAdminRenderingConfigRequest {
   render_job_expiry_check_interval_seconds?: number;
   render_quality_q2_mode?: QualityGateMode;
   render_quality_q3_mode?: QualityGateMode;
+  render_style_reference_mode?: "dual_fallback" | "required";
 }
 export interface UpdateConsultLeadRequest { status?: string | null; follow_up_note?: string | null; }
 export interface UpdateStyleTemplateRequest { name?: string | null; description?: string | null; enabled?: boolean | null; prompt_config?: Record<string, unknown> | null; }
+export type StyleReferenceAssetStatus = "draft" | "active" | "inactive";
+export type StyleReferenceReviewStatus = "pending" | "approved" | "rejected";
+export interface StyleReferenceAsset {
+  id: string;
+  tenant_id: string;
+  style_template_id: string;
+  room_family: string;
+  object_path: string;
+  content_hash: string;
+  mime_type: string;
+  width: number;
+  height: number;
+  byte_size: number;
+  revision: number;
+  status: StyleReferenceAssetStatus;
+  quality_status: StyleReferenceReviewStatus;
+  source_name: string | null;
+  source_url: string | null;
+  license_status: StyleReferenceReviewStatus;
+  license_name: string | null;
+  preview_url: string | null;
+  created_at: string;
+  updated_at: string;
+}
+export interface CreateStyleReferenceAssetRequest {
+  room_family: string;
+  image_base64: string;
+  mime_type: "image/png" | "image/jpeg" | "image/webp";
+  source_name?: string | null;
+  source_url?: string | null;
+  license_status?: StyleReferenceReviewStatus;
+  license_name?: string | null;
+}
+export interface UpdateStyleReferenceAssetRequest {
+  status?: StyleReferenceAssetStatus;
+  quality_status?: StyleReferenceReviewStatus;
+  license_status?: StyleReferenceReviewStatus;
+  license_name?: string | null;
+}
 
 // Admin Dashboard
 export function getAdminDashboardSummary(): Promise<AdminDashboardSummary> {
@@ -551,3 +592,30 @@ export function updateAdminLead(leadId: string, body: UpdateConsultLeadRequest):
 // Style Templates (admin)
 export function listStyleTemplates(): Promise<StyleTemplate[]> { return apiRequest({ method: "GET", path: "/api/v1/style-templates" }); }
 export function updateStyleTemplate(templateId: string, body: UpdateStyleTemplateRequest): Promise<StyleTemplate> { return apiRequest({ body, method: "PATCH", path: `/api/v1/admin/style-templates/${encodeURIComponent(templateId)}` }); }
+export function listStyleReferenceAssets(templateId: string, roomFamily?: string): Promise<StyleReferenceAsset[]> {
+  return apiRequest({
+    method: "GET",
+    path: `/api/v1/admin/style-templates/${encodeURIComponent(templateId)}/style-reference-assets`,
+    query: roomFamily ? { room_family: roomFamily } : {},
+  });
+}
+export function createStyleReferenceAsset(
+  templateId: string,
+  body: CreateStyleReferenceAssetRequest,
+): Promise<StyleReferenceAsset> {
+  return apiRequest({
+    body,
+    method: "POST",
+    path: `/api/v1/admin/style-templates/${encodeURIComponent(templateId)}/style-reference-assets`,
+  });
+}
+export function updateStyleReferenceAsset(
+  assetId: string,
+  body: UpdateStyleReferenceAssetRequest,
+): Promise<StyleReferenceAsset> {
+  return apiRequest({
+    body,
+    method: "PATCH",
+    path: `/api/v1/admin/style-reference-assets/${encodeURIComponent(assetId)}`,
+  });
+}

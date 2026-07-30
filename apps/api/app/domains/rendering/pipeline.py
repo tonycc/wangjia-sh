@@ -16,12 +16,15 @@ from app.domains.outbox.service import OutboxService
 from app.domains.rendering import error_codes
 from app.domains.rendering.config_freeze import RENDER_CONFIG_SNAPSHOT_V1
 from app.domains.rendering.control_bundle import (
-    CONTROL_BUNDLE_SCHEMA_VERSION,
+    CONTROL_BUNDLE_SCHEMA_V1,
     CONTROL_RENDERER_VERSION,
     DELIVERY_MODEL_INPUT,
+    SUPPORTED_CONTROL_BUNDLE_SCHEMA_VERSIONS,
     ControlMapBuildError,
     _derive_bundle_hash,
     build_control_bundle,
+    bundle_for_delivery,
+    load_style_reference_input,
 )
 from app.domains.rendering.control_maps import (
     OpeningGeometry,
@@ -86,7 +89,7 @@ from app.domains.rendering.viewport_contract import (
     CAMERA_VIEWPORT_CONTRACT_VERSION,
 )
 from app.domains.scenes.schemas import SceneSpecV1, ValueSource
-from app.domains.scenes.schemas_v2 import SceneSpecV2
+from app.domains.scenes.schemas_v2 import FrozenInputContractV2, SceneSpecV2
 from app.domains.scenes.service import SceneSpecSnapshotService
 from app.integrations.ai_render.base import (
     AiRenderAdapter,
@@ -320,8 +323,8 @@ class RenderPipeline:
         on_scene_progress: Callable[[], None] | None = None,
         on_scene_heartbeat: Callable[[str, str], bool] | None = None,
         model_snapshot: dict | None = None,
-        control_map_style: str = "lineart",
-        furniture_control_style: str = "none",
+        control_map_style: str = "solid",
+        furniture_control_style: str = "filled_v3",
         render_mode: str = "reference",
         control_url_expire_seconds: int = 1800,
         repairer: AiRenderAdapter | None = None,
@@ -348,11 +351,10 @@ class RenderPipeline:
         # 只含非密钥字段(worker 从 AiModelConfig 提取时不复制 api_key_ciphertext)。
         self.model_snapshot = model_snapshot or {}
         # 控制图风格:lineart | semantic(OPT1-10)| solid(OPT4-2 定稿,L4 硬约束配方);
-        # 默认线框,切换经评测 AB 后运营配置
+        # 新任务当前冻结默认是 solid；历史任务仍按各自 SceneSpec 合同回放。
         self.control_map_style = control_map_style
-        # 家具体块进控制图(LI-4 硬约束,spike 定稿 wireframe):none=不画|footprint|wireframe|
-        # filled,仅 solid 生效;非 none 则求解布局(含用户覆盖)的家具体块叠加进控制图,配合
-        # 双模型让家具摆位忠实到出图
+        # 家具体块进控制图:none=不画|footprint|wireframe|filled*；当前新任务默认
+        # filled_v3。仅 solid 生效；非 none 时把冻结布局叠加进白模控制图。
         self.furniture_control_style = furniture_control_style
         # 渲染模式(OPT1-11):reference(参考图口吻)| edit(指令式重绘);随模型能力配置
         self.render_mode = render_mode
@@ -551,6 +553,19 @@ class RenderPipeline:
                 # A8:ControlBundle 替换单图三分支——whitebox(含可选家具体块)+ semantic
                 # 双图同源构建(同一 size_contract/room/camera),真实 role。
                 try:
+                    bundle_schema_version = (
+                        frozen_spec.metadata.input_contract.control_bundle_schema_version
+                        if isinstance(frozen_spec, SceneSpecV2)
+                        else CONTROL_BUNDLE_SCHEMA_V1
+                    )
+                    style_reference = load_style_reference_input(
+                        (
+                            frozen_spec.design.style_reference
+                            if isinstance(frozen_spec, SceneSpecV2)
+                            else None
+                        ),
+                        self.storage,
+                    )
                     bundle = build_control_bundle(
                         scene_spatial_model,
                         scene.room_type,
@@ -578,6 +593,8 @@ class RenderPipeline:
                             layout_structure_hash(layout.to_dict())
                             if layout is not None else ""
                         ),
+                        schema_version=bundle_schema_version,
+                        style_reference=style_reference,
                     )
                 except ControlMapBuildError as error:
                     # 理论不可达:结构闸已确认目标房间存在且有效。显式失败而非无控制图裸跑。
@@ -598,7 +615,7 @@ class RenderPipeline:
                 capabilities = get_capabilities(preflight_protocol)
                 # 阶段 D:新链只走多图协议(ali_multimodal)。协议未声明或不支持多图 →
                 # fail-closed,不再做单图降级(单图兼容层已删除)。
-                bundle_for_model = bundle
+                bundle_for_model = bundle_for_delivery(bundle)
                 input_hash = bundle.bundle_hash  # 上传后按实发口径重算;置位仅为类型
                 control_maps: list[AiRenderControlMap] = []
                 unsigned_role: str | None = None
@@ -645,7 +662,7 @@ class RenderPipeline:
                     and capabilities.supports_multi_image
                 )
                 if self.storage is not None:
-                    for asset in bundle_for_model.control_maps:
+                    for asset in bundle.control_maps:
                         control_path = (
                             f"render-jobs/{job.id}/control-maps/"
                             f"{scene.id}/{attempt_no}-{asset.role}.png"
@@ -692,8 +709,9 @@ class RenderPipeline:
                     if any(control.role == asset.role for control in control_maps)
                 )
                 if not sent_assets:
-                    sent_assets = bundle.control_maps
+                    sent_assets = bundle_for_model.control_maps
                 input_hash = _derive_bundle_hash(
+                    schema_version=bundle_for_model.schema_version,
                     scene_spec_hash=bundle_for_model.scene_spec_hash,
                     camera_hash=bundle_for_model.camera_hash,
                     layout_hash=bundle_for_model.layout_hash,
@@ -1659,8 +1677,9 @@ class RenderPipeline:
         delta（版本化重生成指令），保证 input hash 实质变化（禁止 seed 伪差异）。
         """
         from app.domains.rendering.control_bundle import (
-            _derive_bundle_hash,
             build_control_bundle,
+            bundle_for_delivery,
+            load_style_reference_input,
         )
         from app.domains.rendering.control_maps import SpatialModelBuilder
         from app.domains.rendering.structure_validation import structure_snapshot_source
@@ -1711,18 +1730,25 @@ class RenderPipeline:
             scene_spec_hash=scene_spec_hash,
             camera_hash=_camera_hash_for_spec(frozen_spec, camera_xy),
             layout_hash=(layout_structure_hash(layout.to_dict()) if layout is not None else ""),
+            schema_version=(
+                frozen_spec.metadata.input_contract.control_bundle_schema_version
+                if isinstance(frozen_spec, SceneSpecV2)
+                else CONTROL_BUNDLE_SCHEMA_V1
+            ),
+            style_reference=load_style_reference_input(
+                (
+                    frozen_spec.design.style_reference
+                    if isinstance(frozen_spec, SceneSpecV2)
+                    else None
+                ),
+                self.storage,
+            ),
         )
         control_maps = self._sign_control_maps(job, scene, bundle, self._next_attempt_no(scene.id))
         # A2 input_hash 与 Q0 契约一致:重建 bundle 的 _derive_bundle_hash(与初次生成
         # 同一实发口径),Q0 据此对账。prompt delta 只记 attempt.prompt,不进入控制
         # 输入 hash(审核 P1:包装 regenerate_kind 会让 A2 报 bundle_mismatch)。
-        input_hash = _derive_bundle_hash(
-            scene_spec_hash=bundle.scene_spec_hash,
-            camera_hash=bundle.camera_hash,
-            layout_hash=bundle.layout_hash,
-            output_size=bundle.output_size,
-            control_maps=bundle.control_maps,
-        )
+        input_hash = bundle_for_delivery(bundle).bundle_hash
         return bundle, control_maps, input_hash
 
     def _sign_control_maps(self, job, scene, bundle, attempt_no: int) -> list:
@@ -2457,7 +2483,13 @@ class RenderPipeline:
             else None
         )
         frozen_contract = spec.metadata.input_contract
-        if raw_contract != frozen_contract.model_dump(mode="json"):
+        try:
+            normalized_raw_contract = FrozenInputContractV2.model_validate(
+                raw_contract
+            ).model_dump(mode="json")
+        except Exception as exc:
+            raise ValueError("job renderer_config input_contract 无效") from exc
+        if normalized_raw_contract != frozen_contract.model_dump(mode="json"):
             raise ValueError(
                 "SceneSpec V2 input_contract 与 job renderer_config 快照不一致"
             )
@@ -2469,8 +2501,16 @@ class RenderPipeline:
                 "SceneSpec V2 camera_contract_version="
                 f"{frozen_contract.camera_contract_version!r} 当前运行时不支持"
             )
+        if (
+            frozen_contract.control_bundle_schema_version
+            not in SUPPORTED_CONTROL_BUNDLE_SCHEMA_VERSIONS
+        ):
+            raise ValueError(
+                "SceneSpec V2 control_bundle_schema_version="
+                f"{frozen_contract.control_bundle_schema_version!r} "
+                "当前运行时不支持"
+            )
         current_versions = {
-            "control_bundle_schema_version": CONTROL_BUNDLE_SCHEMA_VERSION,
             "control_renderer_version": CONTROL_RENDERER_VERSION,
             "semantic_palette_version": SEMANTIC_PALETTE_VERSION,
         }

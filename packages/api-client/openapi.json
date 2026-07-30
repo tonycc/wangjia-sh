@@ -5834,6 +5834,219 @@
         }
       }
     },
+    "/api/v1/admin/style-templates/{template_id}/style-reference-assets": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Style Reference Assets",
+        "operationId": "list_style_reference_assets_api_v1_admin_style_templates__template_id__style_reference_assets_get",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template Id"
+            }
+          },
+          {
+            "name": "room_family",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Room Family"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StyleReferenceAsset"
+                  },
+                  "title": "Response List Style Reference Assets Api V1 Admin Style Templates  Template Id  Style Reference Assets Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Create Style Reference Asset",
+        "operationId": "create_style_reference_asset_api_v1_admin_style_templates__template_id__style_reference_assets_post",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStyleReferenceAssetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StyleReferenceAsset"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/style-reference-assets/{asset_id}": {
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Update Style Reference Asset",
+        "operationId": "update_style_reference_asset_api_v1_admin_style_reference_assets__asset_id__patch",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateStyleReferenceAssetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StyleReferenceAsset"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/config/quota": {
       "get": {
         "tags": [
@@ -6753,6 +6966,14 @@
             ],
             "title": "Render Quality Q3 Mode"
           },
+          "render_style_reference_mode": {
+            "type": "string",
+            "enum": [
+              "dual_fallback",
+              "required"
+            ],
+            "title": "Render Style Reference Mode"
+          },
           "render_recovery_mode": {
             "type": "string",
             "enum": [
@@ -6830,6 +7051,7 @@
           "render_quality_q1_mode",
           "render_quality_q2_mode",
           "render_quality_q3_mode",
+          "render_style_reference_mode",
           "render_recovery_mode",
           "render_recovery_policy_version",
           "render_recovery_max_generation_attempts",
@@ -8376,6 +8598,92 @@
           "structure_snapshot"
         ],
         "title": "CreateSnapshotResponse"
+      },
+      "CreateStyleReferenceAssetRequest": {
+        "properties": {
+          "room_family": {
+            "type": "string",
+            "enum": [
+              "all",
+              "bedroom",
+              "living_room",
+              "dining_room",
+              "bathroom",
+              "kitchen",
+              "balcony",
+              "wardrobe",
+              "other"
+            ],
+            "title": "Room Family"
+          },
+          "image_base64": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Image Base64"
+          },
+          "mime_type": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/webp"
+            ],
+            "title": "Mime Type"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1024
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "license_status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected"
+            ],
+            "title": "License Status",
+            "default": "pending"
+          },
+          "license_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "room_family",
+          "image_base64",
+          "mime_type"
+        ],
+        "title": "CreateStyleReferenceAssetRequest"
       },
       "CurrentUser": {
         "properties": {
@@ -12505,6 +12813,169 @@
         ],
         "title": "StyleCode"
       },
+      "StyleReferenceAsset": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "tenant_id": {
+            "type": "string",
+            "title": "Tenant Id"
+          },
+          "style_template_id": {
+            "type": "string",
+            "title": "Style Template Id"
+          },
+          "room_family": {
+            "type": "string",
+            "enum": [
+              "all",
+              "bedroom",
+              "living_room",
+              "dining_room",
+              "bathroom",
+              "kitchen",
+              "balcony",
+              "wardrobe",
+              "other"
+            ],
+            "title": "Room Family"
+          },
+          "object_path": {
+            "type": "string",
+            "title": "Object Path"
+          },
+          "content_hash": {
+            "type": "string",
+            "title": "Content Hash"
+          },
+          "mime_type": {
+            "type": "string",
+            "title": "Mime Type"
+          },
+          "width": {
+            "type": "integer",
+            "title": "Width"
+          },
+          "height": {
+            "type": "integer",
+            "title": "Height"
+          },
+          "byte_size": {
+            "type": "integer",
+            "title": "Byte Size"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "active",
+              "inactive"
+            ],
+            "title": "Status"
+          },
+          "quality_status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected"
+            ],
+            "title": "Quality Status"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "license_status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected"
+            ],
+            "title": "License Status"
+          },
+          "license_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License Name"
+          },
+          "preview_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Url"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "tenant_id",
+          "style_template_id",
+          "room_family",
+          "object_path",
+          "content_hash",
+          "mime_type",
+          "width",
+          "height",
+          "byte_size",
+          "revision",
+          "status",
+          "quality_status",
+          "source_name",
+          "source_url",
+          "license_status",
+          "license_name",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "StyleReferenceAsset"
+      },
       "StyleTemplate": {
         "properties": {
           "id": {
@@ -13007,6 +13478,21 @@
             ],
             "title": "Render Quality Q3 Mode"
           },
+          "render_style_reference_mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "dual_fallback",
+                  "required"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Render Style Reference Mode"
+          },
           "render_recovery_mode": {
             "anyOf": [
               {
@@ -13298,6 +13784,72 @@
         },
         "type": "object",
         "title": "UpdateRoleRequest"
+      },
+      "UpdateStyleReferenceAssetRequest": {
+        "properties": {
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "draft",
+                  "active",
+                  "inactive"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "quality_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "approved",
+                  "rejected"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quality Status"
+          },
+          "license_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "approved",
+                  "rejected"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License Status"
+          },
+          "license_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License Name"
+          }
+        },
+        "type": "object",
+        "title": "UpdateStyleReferenceAssetRequest"
       },
       "UpdateStyleTemplateRequest": {
         "properties": {

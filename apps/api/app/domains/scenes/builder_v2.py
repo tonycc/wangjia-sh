@@ -20,6 +20,7 @@ from app.domains.scenes.schemas_v2 import (
     SceneSpecMetadataV2,
     SceneSpecV2,
     StructureLayerV2,
+    StyleReferenceSnapshotV1,
 )
 from app.domains.scenes.validation import SceneSpecValidationError, validate_scene_spec
 
@@ -30,6 +31,7 @@ def build_scene_spec_v2(
     input_contract: FrozenInputContractV2,
     style_name: str,
     room_type: str,
+    style_reference: StyleReferenceSnapshotV1 | None = None,
 ) -> SceneSpecV2:
     """生成 V2；V1 builder 继续作为历史契约的唯一实现，不原地改写。"""
 
@@ -124,12 +126,14 @@ def build_scene_spec_v2(
         ),
         furniture_spots=furniture_spots,
         furniture_names=[item.name for item in inp.furniture_layout.items],
+        has_style_reference=style_reference is not None,
     )
     design = DesignLayerV2(
         **v1.design.model_dump(mode="python"),
         style_name=style_name,
         frozen_prompt=frozen_prompt.prompt,
         frozen_negative_prompt=frozen_prompt.negative_prompt,
+        style_reference=style_reference,
     )
     v1_metadata = v1.metadata.model_dump(
         mode="python",

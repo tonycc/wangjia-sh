@@ -89,6 +89,17 @@
               <template #label>Q3 语义结构 <SrcTag :fields="renderingConfig?.customized_fields" name="render_quality_q3_mode" /></template>
               <el-segmented v-model="renderingForm.render_quality_q3_mode" :options="qualityModeOptions" />
             </el-form-item>
+            <el-divider content-position="left">风格参考图</el-divider>
+            <el-form-item>
+              <template #label>缺少适配风格图时 <SrcTag :fields="renderingConfig?.customized_fields" name="render_style_reference_mode" /></template>
+              <el-segmented
+                v-model="renderingForm.render_style_reference_mode"
+                :options="styleReferenceModeOptions"
+              />
+              <div class="field-note">
+                双图降级会继续使用白模和语义图；严格要求会在建单冻结阶段拒绝缺少已审核参考图的空间。
+              </div>
+            </el-form-item>
             <el-form-item>
               <div class="form-actions">
                 <el-button @click="loadRendering">重置</el-button>
@@ -286,11 +297,16 @@ const qualityModeOptions = [
   { label: "仅记录", value: "shadow" },
   { label: "门禁", value: "enforce" },
 ] satisfies Array<{ label: string; value: QualityGateMode }>;
+const styleReferenceModeOptions = [
+  { label: "双图降级", value: "dual_fallback" },
+  { label: "严格要求", value: "required" },
+] satisfies Array<{ label: string; value: "dual_fallback" | "required" }>;
 const renderingForm = reactive({
   render_job_expire_after_minutes: 30,
   render_job_expiry_check_interval_seconds: 300, render_job_queue_backend: "celery" as string,
   render_quality_q2_mode: "shadow" as QualityGateMode,
   render_quality_q3_mode: "shadow" as QualityGateMode,
+  render_style_reference_mode: "dual_fallback" as "dual_fallback" | "required",
   render_recovery_mode: "off" as "off" | "plan_only" | "execute",
 });
 const recoveryModeLabel = computed(() => ({
@@ -308,6 +324,7 @@ async function loadRendering() {
     renderingForm.render_job_queue_backend = c.render_job_queue_backend;
     renderingForm.render_quality_q2_mode = c.render_quality_q2_mode;
     renderingForm.render_quality_q3_mode = c.render_quality_q3_mode;
+    renderingForm.render_style_reference_mode = c.render_style_reference_mode;
     renderingForm.render_recovery_mode = c.render_recovery_mode;
   } catch {}
   renderingLoading.value = false;
@@ -323,6 +340,7 @@ async function saveRendering() {
     render_job_expiry_check_interval_seconds: renderingForm.render_job_expiry_check_interval_seconds,
     render_quality_q2_mode: renderingForm.render_quality_q2_mode,
     render_quality_q3_mode: renderingForm.render_quality_q3_mode,
+    render_style_reference_mode: renderingForm.render_style_reference_mode,
   }); ElMessage.success("已保存"); await loadRendering(); } catch (e) { ElMessage.error(getErrorMessage(e)); }
   renderingSaving.value = false;
 }

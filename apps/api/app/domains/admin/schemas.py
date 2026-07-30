@@ -40,6 +40,7 @@ class AdminRenderingConfig(BaseModel):
     render_quality_q1_mode: Literal["enforce"]
     render_quality_q2_mode: Literal["off", "shadow", "enforce"]
     render_quality_q3_mode: Literal["off", "shadow", "enforce"]
+    render_style_reference_mode: Literal["dual_fallback", "required"]
     render_recovery_mode: Literal["off", "plan_only", "execute"]
     render_recovery_policy_version: str
     render_recovery_max_generation_attempts: int
@@ -62,6 +63,7 @@ class UpdateAdminRenderingConfigRequest(BaseModel):
     render_quality_model_name: str | None = None
     render_quality_q2_mode: Literal["off", "shadow", "enforce"] | None = None
     render_quality_q3_mode: Literal["off", "shadow", "enforce"] | None = None
+    render_style_reference_mode: Literal["dual_fallback", "required"] | None = None
     render_recovery_mode: Literal["off", "plan_only", "execute"] | None = None
     render_recovery_policy_version: str | None = None
     render_recovery_max_generation_attempts: int | None = None

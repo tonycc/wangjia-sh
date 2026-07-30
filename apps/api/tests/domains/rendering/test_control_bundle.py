@@ -11,18 +11,24 @@
 """
 
 import hashlib
+import io
 
 import pytest
+from PIL import Image
 
 from app.domains.rendering.control_bundle import (
+    CONTROL_BUNDLE_SCHEMA_V1,
     CONTROL_BUNDLE_SCHEMA_VERSION,
     ControlBundle,
     ControlMapAsset,
     ControlMapBuildError,
+    StyleReferenceInput,
     build_control_bundle,
+    bundle_for_delivery,
 )
 from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
 from app.domains.rendering.error_codes import INPUT_CONTROL_MAP_FAILED
+from app.domains.rendering.furniture_layout import FurnitureLayout
 from app.domains.rendering.perspective import CameraXY
 from app.domains.rendering.size_contract import SizeContract, build_size_contract
 
@@ -92,6 +98,29 @@ def _asset(bundle: ControlBundle, role: str) -> ControlMapAsset:
     return matches[0]
 
 
+def _style_reference() -> StyleReferenceInput:
+    output = io.BytesIO()
+    Image.new("RGB", (320, 256), (198, 172, 145)).save(output, format="PNG")
+    data = output.getvalue()
+    return StyleReferenceInput(
+        png_bytes=data,
+        content_hash=hashlib.sha256(data).hexdigest(),
+        width=320,
+        height=256,
+        object_path="style-references/tenant/style/bedroom/r1.png",
+    )
+
+
+def _empty_layout() -> FurnitureLayout:
+    return FurnitureLayout(
+        room_id="room-living",
+        items=[],
+        structure_hash="fixture",
+        origin_world_x=0,
+        origin_world_y=0,
+    )
+
+
 class TestBundleContents:
     """多图契约:两图都在、真实 role、delivery、版本与透传字段。"""
 
@@ -126,6 +155,39 @@ class TestBundleContents:
         whitebox = _asset(bundle, "whitebox")
         semantic = _asset(bundle, "semantic")
         assert whitebox.content_hash != semantic.content_hash
+
+    def test_v2_order_and_delivery_include_style_then_quality_instance(self) -> None:
+        bundle = _build(
+            style_reference=_style_reference(),
+            furniture_layout=_empty_layout(),
+        )
+
+        assert [asset.role for asset in bundle.control_maps] == [
+            "whitebox",
+            "semantic",
+            "style_ref",
+            "instance",
+        ]
+        assert [asset.delivery for asset in bundle.control_maps] == [
+            "model_input",
+            "model_input",
+            "model_input",
+            "quality_only",
+        ]
+        assert bundle_for_delivery(bundle).control_maps == bundle.control_maps[:3]
+
+    def test_v1_replay_ignores_new_style_and_instance_layers(self) -> None:
+        bundle = _build(
+            schema_version=CONTROL_BUNDLE_SCHEMA_V1,
+            style_reference=_style_reference(),
+            furniture_layout=_empty_layout(),
+        )
+
+        assert bundle.schema_version == CONTROL_BUNDLE_SCHEMA_V1
+        assert [asset.role for asset in bundle.control_maps] == [
+            "whitebox",
+            "semantic",
+        ]
 
 
 class TestBundleHash:

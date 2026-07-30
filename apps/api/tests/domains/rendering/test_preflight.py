@@ -13,7 +13,7 @@
 - check_control_bundle:model_input 图尺寸 != provider_input →
   input_control_size_mismatch(provider_input 已与 requested_output 同宽高比,
   像素相等即蕴含宽高比一致);未知协议 → capability_protocol_unknown;role
-  不在能力矩阵(含词表内但协议未声明的 depth/instance/style_ref,fail-closed)→
+  不在能力矩阵(含词表内但协议未声明的 depth/instance,fail-closed)→
   capability_control_role_unsupported;model_input 图数超 max_control_images →
   capability_multi_image_supported 的反面 capability_multi_image_unsupported;
   quality_only/archive_only 图不校验尺寸、不占多图配额;
@@ -365,15 +365,20 @@ class TestCheckControlBundleCapability:
         assert result.failure_code == error_codes.CAPABILITY_CONTROL_ROLE_UNSUPPORTED
         assert result.failure_reason and "depth" in result.failure_reason
 
-    @pytest.mark.parametrize("role", ["depth", "instance", "style_ref"])
+    @pytest.mark.parametrize("role", ["depth", "instance"])
     def test_undeclared_vocabulary_role_fail_closed(self, role: str) -> None:
-        # fail-closed:depth/instance/style_ref 虽在 §7.2 词表内,但协议未声明
+        # fail-closed:depth/instance 虽在 §7.2 词表内,但协议未声明
         # 支持 → 一律拦下,不做 role→信号类别的隐式映射(映射放行正是被修掉的缺陷)
         bundle = _bundle(_asset(role))
         result = check_control_bundle(bundle, _size_contract(), "ali_multimodal")
         assert result.ok is False
         assert result.failure_code == error_codes.CAPABILITY_CONTROL_ROLE_UNSUPPORTED
         assert result.failure_reason and role in result.failure_reason
+
+    def test_style_reference_role_is_supported(self) -> None:
+        bundle = _bundle(_asset("style_ref"))
+        result = check_control_bundle(bundle, _size_contract(), "ali_multimodal")
+        assert result.ok is True
 
     def test_unknown_role_fail_closed(self) -> None:
         # 词表外的任意字符串同样被拦(无任何协议声明它)

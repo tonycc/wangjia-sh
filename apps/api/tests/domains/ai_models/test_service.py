@@ -671,5 +671,5 @@ def test_update_rejects_unsupported_role(db_session: Session) -> None:
     with pytest.raises(AiModelCapabilityError):
         service.update_model(
             tenant_id="tenant-1", model_id=created.id,
-            data=AiModelUpdate(parameters={"control_map_role": "style_ref"}),
+            data=AiModelUpdate(parameters={"control_map_role": "depth"}),
         )

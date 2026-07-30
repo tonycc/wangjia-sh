@@ -1349,6 +1349,41 @@ export interface paths {
         patch: operations["update_style_template_api_v1_admin_style_templates__template_id__patch"];
         trace?: never;
     };
+    "/api/v1/admin/style-templates/{template_id}/style-reference-assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Style Reference Assets */
+        get: operations["list_style_reference_assets_api_v1_admin_style_templates__template_id__style_reference_assets_get"];
+        put?: never;
+        /** Create Style Reference Asset */
+        post: operations["create_style_reference_asset_api_v1_admin_style_templates__template_id__style_reference_assets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/style-reference-assets/{asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Style Reference Asset */
+        patch: operations["update_style_reference_asset_api_v1_admin_style_reference_assets__asset_id__patch"];
+        trace?: never;
+    };
     "/api/v1/admin/config/quota": {
         parameters: {
             query?: never;
@@ -1577,6 +1612,11 @@ export interface components {
              * @enum {string}
              */
             render_quality_q3_mode: "off" | "shadow" | "enforce";
+            /**
+             * Render Style Reference Mode
+             * @enum {string}
+             */
+            render_style_reference_mode: "dual_fallback" | "required";
             /**
              * Render Recovery Mode
              * @enum {string}
@@ -2132,6 +2172,33 @@ export interface components {
         CreateSnapshotResponse: {
             floor_plan_snapshot: components["schemas"]["FloorPlanSnapshot"];
             structure_snapshot: components["schemas"]["StructureSnapshot"];
+        };
+        /** CreateStyleReferenceAssetRequest */
+        CreateStyleReferenceAssetRequest: {
+            /**
+             * Room Family
+             * @enum {string}
+             */
+            room_family: "all" | "bedroom" | "living_room" | "dining_room" | "bathroom" | "kitchen" | "balcony" | "wardrobe" | "other";
+            /** Image Base64 */
+            image_base64: string;
+            /**
+             * Mime Type
+             * @enum {string}
+             */
+            mime_type: "image/png" | "image/jpeg" | "image/webp";
+            /** Source Name */
+            source_name?: string | null;
+            /** Source Url */
+            source_url?: string | null;
+            /**
+             * License Status
+             * @default pending
+             * @enum {string}
+             */
+            license_status: "pending" | "approved" | "rejected";
+            /** License Name */
+            license_name?: string | null;
         };
         /** CurrentUser */
         CurrentUser: {
@@ -3487,6 +3554,67 @@ export interface components {
          * @enum {string}
          */
         StyleCode: "modern_minimal" | "warm_wood" | "light_luxury";
+        /** StyleReferenceAsset */
+        StyleReferenceAsset: {
+            /** Id */
+            id: string;
+            /** Tenant Id */
+            tenant_id: string;
+            /** Style Template Id */
+            style_template_id: string;
+            /**
+             * Room Family
+             * @enum {string}
+             */
+            room_family: "all" | "bedroom" | "living_room" | "dining_room" | "bathroom" | "kitchen" | "balcony" | "wardrobe" | "other";
+            /** Object Path */
+            object_path: string;
+            /** Content Hash */
+            content_hash: string;
+            /** Mime Type */
+            mime_type: string;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+            /** Byte Size */
+            byte_size: number;
+            /** Revision */
+            revision: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "active" | "inactive";
+            /**
+             * Quality Status
+             * @enum {string}
+             */
+            quality_status: "pending" | "approved" | "rejected";
+            /** Source Name */
+            source_name: string | null;
+            /** Source Url */
+            source_url: string | null;
+            /**
+             * License Status
+             * @enum {string}
+             */
+            license_status: "pending" | "approved" | "rejected";
+            /** License Name */
+            license_name: string | null;
+            /** Preview Url */
+            preview_url?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
         /** StyleTemplate */
         StyleTemplate: {
             /** Id */
@@ -3629,6 +3757,8 @@ export interface components {
             render_quality_q2_mode?: ("off" | "shadow" | "enforce") | null;
             /** Render Quality Q3 Mode */
             render_quality_q3_mode?: ("off" | "shadow" | "enforce") | null;
+            /** Render Style Reference Mode */
+            render_style_reference_mode?: ("dual_fallback" | "required") | null;
             /** Render Recovery Mode */
             render_recovery_mode?: ("off" | "plan_only" | "execute") | null;
             /** Render Recovery Policy Version */
@@ -3688,6 +3818,17 @@ export interface components {
             description?: string | null;
             /** Permissions */
             permissions?: string[] | null;
+        };
+        /** UpdateStyleReferenceAssetRequest */
+        UpdateStyleReferenceAssetRequest: {
+            /** Status */
+            status?: ("draft" | "active" | "inactive") | null;
+            /** Quality Status */
+            quality_status?: ("pending" | "approved" | "rejected") | null;
+            /** License Status */
+            license_status?: ("pending" | "approved" | "rejected") | null;
+            /** License Name */
+            license_name?: string | null;
         };
         /** UpdateStyleTemplateRequest */
         UpdateStyleTemplateRequest: {
@@ -6986,6 +7127,115 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StyleTemplate"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_style_reference_assets_api_v1_admin_style_templates__template_id__style_reference_assets_get: {
+        parameters: {
+            query?: {
+                room_family?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StyleReferenceAsset"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_style_reference_asset_api_v1_admin_style_templates__template_id__style_reference_assets_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateStyleReferenceAssetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StyleReferenceAsset"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_style_reference_asset_api_v1_admin_style_reference_assets__asset_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateStyleReferenceAssetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StyleReferenceAsset"];
                 };
             };
             /** @description Validation Error */

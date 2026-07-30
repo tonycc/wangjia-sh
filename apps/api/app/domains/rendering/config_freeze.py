@@ -32,6 +32,7 @@ from app.domains.rendering import error_codes
 from app.domains.rendering.control_bundle import (
     CONTROL_BUNDLE_SCHEMA_VERSION,
     CONTROL_RENDERER_VERSION,
+    STYLE_REFERENCE_RECIPE_VERSION,
 )
 from app.domains.rendering.furniture_layout import (
     CATALOG_VERSION as LAYOUT_CATALOG_VERSION,
@@ -681,6 +682,8 @@ def build_renderer_config_snapshot(db_session: Session, tenant_id: str) -> dict[
         "prompt_template_hash": RENDER_PROMPT_TEMPLATE_HASH,
         "size_contract": size_contract_payload,
         "size_contract_hash": canonical_recovery_sha256(size_contract_payload),
+        "style_reference_mode": effective.render_style_reference_mode,
+        "style_reference_recipe_version": STYLE_REFERENCE_RECIPE_VERSION,
     }
     return {
         "version": RENDER_CONFIG_SNAPSHOT_V1,

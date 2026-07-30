@@ -88,7 +88,7 @@ from app.db import models as db_models
 from app.domains.rendering import error_codes
 from app.domains.rendering.config_freeze import QUALITY_CONFIG_V1
 from app.domains.rendering.control_bundle import (
-    CONTROL_BUNDLE_SCHEMA_VERSION,
+    SUPPORTED_CONTROL_BUNDLE_SCHEMA_VERSIONS,
     ControlBundle,
 )
 from app.domains.rendering.control_maps import SpatialModel
@@ -392,20 +392,21 @@ def _schema_version_reconcile(
 ) -> None:
     """(e) 留痕 schema/version 漂移:ControlBundle schema 与质量配置版本。"""
     if expected_bundle is not None and (
-        expected_bundle.schema_version != CONTROL_BUNDLE_SCHEMA_VERSION
+        expected_bundle.schema_version
+        not in SUPPORTED_CONTROL_BUNDLE_SCHEMA_VERSIONS
     ):
         issues.append(
             _error(
                 error_codes.QUALITY_INPUT_SCHEMA_VERSION_DRIFT,
                 evidence={
                     "field": "control_bundle_schema_version",
-                    "expected": CONTROL_BUNDLE_SCHEMA_VERSION,
+                    "expected": sorted(SUPPORTED_CONTROL_BUNDLE_SCHEMA_VERSIONS),
                     "actual": expected_bundle.schema_version,
                 },
                 message=(
                     f"ControlBundle schema_version 漂移: "
                     f"{expected_bundle.schema_version!r} != "
-                    f"{CONTROL_BUNDLE_SCHEMA_VERSION!r}"
+                    f"{sorted(SUPPORTED_CONTROL_BUNDLE_SCHEMA_VERSIONS)!r}"
                 ),
             )
         )

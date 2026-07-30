@@ -814,9 +814,9 @@ class RenderJobService:
                 {
                     "whitebox": 0,
                     "semantic": 1,
-                    "instance": 2,
-                    "depth": 3,
-                    "style_ref": 4,
+                    "style_ref": 2,
+                    "instance": 3,
+                    "depth": 4,
                 }.get(item.role, 99),
                 item.content_hash,
             ),

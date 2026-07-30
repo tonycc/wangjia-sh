@@ -46,7 +46,19 @@ from app.domains.rendering.service import (
     RenderJobNotFoundError,
     RenderJobService,
 )
-from app.domains.styles.schemas import StyleTemplate, UpdateStyleTemplateRequest
+from app.domains.styles.reference_service import (
+    StyleReferenceAssetConflictError,
+    StyleReferenceAssetNotFoundError,
+    StyleReferenceAssetService,
+    StyleReferenceAssetValidationError,
+)
+from app.domains.styles.schemas import (
+    CreateStyleReferenceAssetRequest,
+    StyleReferenceAsset,
+    StyleTemplate,
+    UpdateStyleReferenceAssetRequest,
+    UpdateStyleTemplateRequest,
+)
 from app.domains.styles.service import StyleTemplateNotFoundError, StyleTemplateService
 from app.domains.users.schemas import CurrentUser, UserDetail
 from app.domains.users.service import UserNotFoundError, UserService
@@ -91,6 +103,16 @@ def _get_user_service(db: Annotated[Session, Depends(get_db_session)]) -> UserSe
 
 def _get_style_service(db: Annotated[Session, Depends(get_db_session)]) -> StyleTemplateService:
     return StyleTemplateService(db_session=db)
+
+
+def _get_style_reference_service(
+    db: Annotated[Session, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> StyleReferenceAssetService:
+    return StyleReferenceAssetService(
+        db_session=db,
+        storage=build_storage(settings),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -264,6 +286,96 @@ def update_style_template(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from exc
 
 
+@router.get(
+    "/api/v1/admin/style-templates/{template_id}/style-reference-assets",
+    response_model=list[StyleReferenceAsset],
+)
+def list_style_reference_assets(
+    template_id: str,
+    svc: Annotated[
+        StyleReferenceAssetService,
+        Depends(_get_style_reference_service),
+    ],
+    subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
+    room_family: Annotated[str | None, Query(max_length=64)] = None,
+) -> list[StyleReferenceAsset]:
+    try:
+        return svc.list_assets(
+            tenant_id=subject.tenant_id,
+            style_template_id=template_id,
+            room_family=room_family,
+        )
+    except StyleReferenceAssetNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from exc
+
+
+@router.post(
+    "/api/v1/admin/style-templates/{template_id}/style-reference-assets",
+    response_model=StyleReferenceAsset,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_style_reference_asset(
+    template_id: str,
+    body: CreateStyleReferenceAssetRequest,
+    svc: Annotated[
+        StyleReferenceAssetService,
+        Depends(_get_style_reference_service),
+    ],
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_permission("admin:config:write")),
+    ],
+    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
+) -> StyleReferenceAsset:
+    try:
+        return svc.create_asset(
+            tenant_id=subject.tenant_id,
+            style_template_id=template_id,
+            request=body,
+            created_by_identity_user_id=subject.identity_user_id,
+        )
+    except StyleReferenceAssetNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from exc
+    except StyleReferenceAssetValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+
+
+@router.patch(
+    "/api/v1/admin/style-reference-assets/{asset_id}",
+    response_model=StyleReferenceAsset,
+)
+def update_style_reference_asset(
+    asset_id: str,
+    body: UpdateStyleReferenceAssetRequest,
+    svc: Annotated[
+        StyleReferenceAssetService,
+        Depends(_get_style_reference_service),
+    ],
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_permission("admin:config:write")),
+    ],
+    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
+) -> StyleReferenceAsset:
+    try:
+        return svc.update_asset(
+            tenant_id=subject.tenant_id,
+            asset_id=asset_id,
+            request=body,
+        )
+    except StyleReferenceAssetNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from exc
+    except StyleReferenceAssetConflictError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+
+
 # ---------------------------------------------------------------------------
 # Config helpers
 # ---------------------------------------------------------------------------
@@ -398,6 +510,13 @@ def get_rendering_config(
             stored.get("render_quality_q3_mode", settings.render_quality_q3_mode)
             if stored else settings.render_quality_q3_mode
         ),
+        render_style_reference_mode=(
+            stored.get(
+                "render_style_reference_mode",
+                settings.render_style_reference_mode,
+            )
+            if stored else settings.render_style_reference_mode
+        ),
         render_recovery_mode=(
             stored.get("render_recovery_mode", settings.render_recovery_mode)
             if stored else settings.render_recovery_mode
@@ -494,6 +613,7 @@ def update_rendering_config(
     for field in (
         "render_quality_q2_mode",
         "render_quality_q3_mode",
+        "render_style_reference_mode",
         "render_recovery_mode",
         "render_recovery_policy_version",
         "render_recovery_max_generation_attempts",

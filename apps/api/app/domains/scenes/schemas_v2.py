@@ -68,6 +68,8 @@ class FrozenInputContractV2(BaseModel):
     prompt_template_hash: str
     size_contract: FrozenSizeContractV2
     size_contract_hash: str
+    style_reference_mode: Literal["dual_fallback", "required"] = "dual_fallback"
+    style_reference_recipe_version: str | None = None
 
 
 class CanonicalOpeningV2(BaseModel):
@@ -128,12 +130,32 @@ class StructureLayerV2(BaseModel):
     wall_height_mm: AssumedValue
 
 
+class StyleReferenceSnapshotV1(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: Literal["style-reference-snapshot-v1"] = "style-reference-snapshot-v1"
+    asset_id: str
+    revision: int
+    content_hash: str
+    object_path: str
+    mime_type: str
+    width: int
+    height: int
+    byte_size: int
+    room_family: str
+    status: Literal["active"]
+    quality_status: Literal["approved"]
+    license_status: Literal["approved"]
+    license_name: str | None = None
+
+
 class DesignLayerV2(DesignLayer):
     model_config = ConfigDict(extra="forbid")
 
     style_name: str
     frozen_prompt: str
     frozen_negative_prompt: str
+    style_reference: StyleReferenceSnapshotV1 | None = None
 
 
 class SceneSpecMetadataV2(SceneSpecMetadata):

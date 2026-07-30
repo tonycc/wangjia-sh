@@ -24,9 +24,14 @@ from app.domains.rendering.viewport_contract import (
 )
 from app.domains.scenes.builder import SceneSpecBuildInput, build_scene_spec
 from app.domains.scenes.builder_v2 import build_scene_spec_v2
-from app.domains.scenes.schemas_v2 import FrozenInputContractV2
+from app.domains.scenes.schemas_v2 import (
+    FrozenInputContractV2,
+    StyleReferenceSnapshotV1,
+)
 from app.domains.scenes.service import SceneSpecSnapshotService
 from app.domains.scenes.validation import SceneSpecValidationError
+from app.domains.styles.reference_repository import StyleReferenceAssetRepository
+from app.domains.styles.reference_service import room_family_for_room
 from app.domains.styles.style_kit import (
     StyleKitError,
     load_validated_style_kit,
@@ -107,6 +112,13 @@ def freeze_job_scenes(
     )
     kitchen_hint = kitchen_hint_from_rooms(spatial_model.rooms)
     snapshot_service = SceneSpecSnapshotService(db_session)
+    style_reference_repository = StyleReferenceAssetRepository(db_session)
+    renderer_snapshot = job.renderer_config_snapshot_json
+    raw_input_contract = (
+        renderer_snapshot.get("input_contract")
+        if isinstance(renderer_snapshot, dict)
+        else None
+    )
 
     for scene in scenes:
         if not scene.structure_room_id:
@@ -229,12 +241,6 @@ def freeze_job_scenes(
                 output_height=viewport_contract.logical_viewport.height,
                 user_override_slot_ids=user_override_slot_ids,
             )
-            renderer_snapshot = job.renderer_config_snapshot_json
-            raw_input_contract = (
-                renderer_snapshot.get("input_contract")
-                if isinstance(renderer_snapshot, dict)
-                else None
-            )
             if raw_input_contract is None:
                 # 历史/直接构造任务保持 V1 冻结路径，不把旧数据静默升级为 V2。
                 spec = build_scene_spec(build_input)
@@ -242,11 +248,50 @@ def freeze_job_scenes(
                 input_contract = FrozenInputContractV2.model_validate(
                     raw_input_contract
                 )
+                style_reference = None
+                if input_contract.style_reference_recipe_version is not None:
+                    room_family = room_family_for_room(
+                        target_room.room_type,
+                        target_room.name,
+                    )
+                    candidates = style_reference_repository.eligible_for_room(
+                        tenant_id=job.tenant_id,
+                        style_template_id=style_template.id,
+                        room_family=room_family,
+                    )
+                    selected = candidates[0] if candidates else None
+                    if (
+                        selected is None
+                        and input_contract.style_reference_mode == "required"
+                    ):
+                        raise SceneSpecFreezeError(
+                            "style_reference_missing",
+                            "style template "
+                            f"{style_template.id} has no approved reference "
+                            f"for room_family={room_family}",
+                        )
+                    if selected is not None:
+                        style_reference = StyleReferenceSnapshotV1(
+                            asset_id=selected.id,
+                            revision=selected.revision,
+                            content_hash=selected.content_hash,
+                            object_path=selected.object_path,
+                            mime_type=selected.mime_type,
+                            width=selected.width,
+                            height=selected.height,
+                            byte_size=selected.byte_size,
+                            room_family=selected.room_family,
+                            status="active",
+                            quality_status="approved",
+                            license_status="approved",
+                            license_name=selected.license_name,
+                        )
                 spec = build_scene_spec_v2(
                     build_input,
                     input_contract=input_contract,
                     style_name=style_template.name,
                     room_type=scene.room_type,
+                    style_reference=style_reference,
                 )
         except SceneSpecFreezeError:
             raise

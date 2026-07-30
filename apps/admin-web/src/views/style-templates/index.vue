@@ -28,6 +28,7 @@
         </div>
         <div class="style-actions">
           <el-button link type="primary" size="small" @click="openEditor(style)">编辑</el-button>
+          <el-button link type="primary" size="small" @click="openReferenceManager(style)">风格参考图</el-button>
           <el-button v-if="style.enabled" link size="small" @click="openEditor(style)">预览</el-button>
           <el-button v-else link type="success" size="small" @click="toggleEnable(style)">启用</el-button>
         </div>
@@ -61,6 +62,128 @@
         <el-button type="primary" :loading="saving" @click="saveStyle">保存修改</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog
+      v-model="referenceVisible"
+      :title="`${referenceStyle?.name ?? ''} · 风格参考图`"
+      width="980px"
+    >
+      <el-alert
+        title="风格图只控制材料、色彩、灯光和软装气质，不覆盖门窗、墙体、家具布局与相机。"
+        type="info"
+        show-icon
+        :closable="false"
+      />
+      <el-form class="reference-upload" label-position="top">
+        <div class="reference-form-grid">
+          <el-form-item label="适用房间">
+            <el-select v-model="referenceForm.roomFamily">
+              <el-option
+                v-for="option in roomFamilyOptions"
+                :key="option.value"
+                :label="option.label"
+                :value="option.value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="授权状态">
+            <el-select v-model="referenceForm.licenseStatus">
+              <el-option label="待审核" value="pending" />
+              <el-option label="已批准" value="approved" />
+              <el-option label="已拒绝" value="rejected" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="来源名称">
+            <el-input v-model.trim="referenceForm.sourceName" placeholder="例如：品牌官方案例" />
+          </el-form-item>
+          <el-form-item label="授权名称">
+            <el-input v-model.trim="referenceForm.licenseName" placeholder="合同、图库或版权说明" />
+          </el-form-item>
+        </div>
+        <el-form-item label="图片文件">
+          <input
+            class="file-input"
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            @change="handleReferenceFile"
+          />
+          <span class="field-hint">{{ referenceForm.fileName || "PNG/JPEG/WebP，最大 10 MiB，边长 256–8192 px" }}</span>
+        </el-form-item>
+        <el-button
+          type="primary"
+          :loading="referenceUploading"
+          :disabled="!referenceForm.imageBase64"
+          @click="uploadReference"
+        >
+          上传为新修订
+        </el-button>
+      </el-form>
+
+      <el-table v-loading="referenceLoading" :data="referenceAssets" empty-text="暂无风格参考图">
+        <el-table-column label="预览" width="104">
+          <template #default="{ row }">
+            <el-image
+              v-if="row.preview_url"
+              class="reference-preview"
+              :src="row.preview_url"
+              :preview-src-list="[row.preview_url]"
+              fit="cover"
+              preview-teleported
+            />
+            <span v-else>不可预览</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="房间 / 修订" width="130">
+          <template #default="{ row }">
+            <div>{{ roomFamilyLabel(row.room_family) }}</div>
+            <span class="field-hint">R{{ row.revision }} · {{ row.width }}×{{ row.height }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="启用状态" width="130">
+          <template #default="{ row }">
+            <el-select v-model="row.status" size="small">
+              <el-option label="草稿" value="draft" />
+              <el-option label="启用" value="active" />
+              <el-option label="停用" value="inactive" />
+            </el-select>
+          </template>
+        </el-table-column>
+        <el-table-column label="质量审核" width="130">
+          <template #default="{ row }">
+            <el-select v-model="row.quality_status" size="small">
+              <el-option label="待审核" value="pending" />
+              <el-option label="已批准" value="approved" />
+              <el-option label="已拒绝" value="rejected" />
+            </el-select>
+          </template>
+        </el-table-column>
+        <el-table-column label="授权审核" width="130">
+          <template #default="{ row }">
+            <el-select v-model="row.license_status" size="small">
+              <el-option label="待审核" value="pending" />
+              <el-option label="已批准" value="approved" />
+              <el-option label="已拒绝" value="rejected" />
+            </el-select>
+          </template>
+        </el-table-column>
+        <el-table-column label="来源" min-width="130">
+          <template #default="{ row }">
+            <div>{{ row.source_name || "—" }}</div>
+            <span class="field-hint">{{ row.license_name || "无授权说明" }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="82" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" :loading="referenceSavingId === row.id" @click="saveReference(row)">
+              保存
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <template #footer>
+        <el-button @click="referenceVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </section>
 </template>
 
@@ -68,9 +191,14 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import { ElMessage } from "element-plus";
 import {
+  createStyleReferenceAsset,
   getErrorMessage,
+  listStyleReferenceAssets,
   listStyleTemplates,
+  updateStyleReferenceAsset,
   updateStyleTemplate,
+  type StyleReferenceAsset,
+  type StyleReferenceReviewStatus,
   type StyleTemplate,
 } from "../../api/client";
 
@@ -82,9 +210,35 @@ const search = ref("");
 const enabledFilter = ref("");
 const editorVisible = ref(false);
 const editingStyle = ref<StyleTemplate | null>(null);
+const referenceVisible = ref(false);
+const referenceStyle = ref<StyleTemplate | null>(null);
+const referenceAssets = ref<StyleReferenceAsset[]>([]);
+const referenceLoading = ref(false);
+const referenceUploading = ref(false);
+const referenceSavingId = ref("");
 const form = reactive({
   description: "", enabled: true, name: "", promptConfigJson: "{}",
 });
+const referenceForm = reactive({
+  roomFamily: "all",
+  imageBase64: "",
+  mimeType: "" as "" | "image/png" | "image/jpeg" | "image/webp",
+  fileName: "",
+  sourceName: "",
+  licenseStatus: "pending" as StyleReferenceReviewStatus,
+  licenseName: "",
+});
+const roomFamilyOptions = [
+  { label: "全部空间", value: "all" },
+  { label: "卧室", value: "bedroom" },
+  { label: "客厅 / 客餐厅", value: "living_room" },
+  { label: "餐厅", value: "dining_room" },
+  { label: "卫生间", value: "bathroom" },
+  { label: "厨房", value: "kitchen" },
+  { label: "阳台", value: "balcony" },
+  { label: "衣帽间", value: "wardrobe" },
+  { label: "其他", value: "other" },
+];
 
 const thumbColors = [
   "linear-gradient(135deg, #DBEAFE 0%, #BFDBFE 100%)",
@@ -126,6 +280,100 @@ function openEditor(style: StyleTemplate): void {
 
 function openCreate(): void {
   ElMessage.info("新建模板功能即将上线");
+}
+
+async function openReferenceManager(style: StyleTemplate): Promise<void> {
+  referenceStyle.value = style;
+  referenceVisible.value = true;
+  await loadReferenceAssets();
+}
+
+async function loadReferenceAssets(): Promise<void> {
+  if (!referenceStyle.value) return;
+  referenceLoading.value = true;
+  try {
+    referenceAssets.value = await listStyleReferenceAssets(referenceStyle.value.id);
+  } catch (error) {
+    referenceAssets.value = [];
+    ElMessage.error(getErrorMessage(error, "风格参考图加载失败"));
+  } finally {
+    referenceLoading.value = false;
+  }
+}
+
+function handleReferenceFile(event: Event): void {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  referenceForm.imageBase64 = "";
+  referenceForm.mimeType = "";
+  referenceForm.fileName = "";
+  if (!file) return;
+  if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+    ElMessage.error("仅支持 PNG、JPEG 或 WebP");
+    input.value = "";
+    return;
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    ElMessage.error("图片不能超过 10 MiB");
+    input.value = "";
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    const result = String(reader.result ?? "");
+    referenceForm.imageBase64 = result.split(",", 2)[1] ?? "";
+    referenceForm.mimeType = file.type as "image/png" | "image/jpeg" | "image/webp";
+    referenceForm.fileName = file.name;
+  };
+  reader.onerror = () => ElMessage.error("图片读取失败");
+  reader.readAsDataURL(file);
+}
+
+async function uploadReference(): Promise<void> {
+  if (!referenceStyle.value || !referenceForm.imageBase64 || !referenceForm.mimeType) return;
+  referenceUploading.value = true;
+  try {
+    await createStyleReferenceAsset(referenceStyle.value.id, {
+      room_family: referenceForm.roomFamily,
+      image_base64: referenceForm.imageBase64,
+      mime_type: referenceForm.mimeType,
+      source_name: referenceForm.sourceName || null,
+      license_status: referenceForm.licenseStatus,
+      license_name: referenceForm.licenseName || null,
+    });
+    referenceForm.imageBase64 = "";
+    referenceForm.mimeType = "";
+    referenceForm.fileName = "";
+    ElMessage.success("已上传为草稿，请完成质量与授权审核后启用");
+    await loadReferenceAssets();
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, "风格参考图上传失败"));
+  } finally {
+    referenceUploading.value = false;
+  }
+}
+
+async function saveReference(asset: StyleReferenceAsset): Promise<void> {
+  referenceSavingId.value = asset.id;
+  try {
+    await updateStyleReferenceAsset(asset.id, {
+      status: asset.status,
+      quality_status: asset.quality_status,
+      license_status: asset.license_status,
+      license_name: asset.license_name,
+    });
+    ElMessage.success("风格参考图状态已保存");
+    await loadReferenceAssets();
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, "状态保存失败"));
+    await loadReferenceAssets();
+  } finally {
+    referenceSavingId.value = "";
+  }
+}
+
+function roomFamilyLabel(value: string): string {
+  return roomFamilyOptions.find((option) => option.value === value)?.label ?? value;
 }
 
 async function toggleEnable(style: StyleTemplate): Promise<void> {
@@ -250,5 +498,27 @@ onMounted(() => { void loadStyles(); });
 .json-textarea :deep(textarea) {
   font-family: 'SF Mono', 'Menlo', monospace;
   font-size: 12px;
+}
+
+.reference-upload {
+  padding: 16px 0 20px;
+}
+.reference-form-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0 12px;
+}
+.file-input {
+  max-width: 320px;
+}
+.field-hint {
+  margin-left: 8px;
+  color: #9CA3AF;
+  font-size: 11px;
+}
+.reference-preview {
+  width: 72px;
+  height: 56px;
+  border-radius: 4px;
 }
 </style>

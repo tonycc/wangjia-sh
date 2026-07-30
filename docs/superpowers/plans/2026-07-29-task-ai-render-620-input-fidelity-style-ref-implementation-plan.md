@@ -1,6 +1,6 @@
 # AI-RENDER-620：真实户型输入保真与三图风格控制整改实施计划
 
-状态: 进行中（R4 已完成，R5 下一项）
+状态: 进行中（R5 已完成，R6 未开始）
 
 任务编号：AI-RENDER-620
 
@@ -319,20 +319,22 @@ ControlBundle、模型配置和最终资产；文档不再对当前能力作超�
 
 ### R5：接入真实 `style_ref` 三图控制
 
-状态: 未开始（下一项）
+状态: 已完成（2026-07-30；真实流程实测转 R8）
 
-- [ ] 新增 `style_reference_assets` model、Alembic migration、repository、service 和测试。
-- [ ] 增加按 StyleTemplate/room family 管理、审核和停用风格图的管理 API 与管理端入口。
-- [ ] 冻结 `StyleReferenceSnapshotV1`，包含资产 ID、revision、hash、尺寸、授权状态和房间
+任务级实施计划：[AI-RENDER-620 R5 真实 style_ref 三图控制实施计划](2026-07-30-task-ai-render-620-r5-style-reference-control-implementation-plan.md)
+
+- [x] 新增 `style_reference_assets` model、Alembic migration、repository、service 和测试。
+- [x] 增加按 StyleTemplate/room family 管理、审核和停用风格图的管理 API 与管理端入口。
+- [x] 冻结 `StyleReferenceSnapshotV1`，包含资产 ID、revision、hash、尺寸、授权状态和房间
   适配。
-- [ ] 升级 `ControlBundleV2`，纳入 `style_ref:model_input` 和
+- [x] 升级 `ControlBundleV2`，纳入 `style_ref:model_input` 和
   `instance:quality_only`，并将 delivery、hash、顺序和实际有效参数纳入 bundle hash。
-- [ ] 按供应商既有多图协议完成三图顺序、图片上限、尺寸和编辑模式适配，并用 request
+- [x] 按供应商既有多图协议完成三图顺序、图片上限、尺寸和编辑模式适配，并用 request
   fixture、mock 响应和单元测试验证实际发包内容。
-- [ ] 将 `style_ref` 能力绑定到新的三图配方和配置开关；真实供应商消费情况统一在 R8
+- [x] 将 `style_ref` 能力绑定到新的三图配方和配置开关；真实供应商消费情况统一在 R8
   全链路实测中验证，不额外运行独立 A/B 或付费 Spike。
-- [ ] Prompt 固定三图职责，并增加“图 3 不得改变图 1/图 2 结构事实”的约束。
-- [ ] 风格资产缺失时按冻结配方显式选择 `dual_fallback` 或在付费前失败；不得在 worker
+- [x] Prompt 固定三图职责，并增加“图 3 不得改变图 1/图 2 结构事实”的约束。
+- [x] 风格资产缺失时按冻结配方显式选择 `dual_fallback` 或在付费前失败；不得在 worker
   中静默换图。
 
 退出条件：任务详情能核对实际发送的三张图及顺序；更换风格只改变材料、配色、灯光和
@@ -340,7 +342,7 @@ ControlBundle、模型配置和最终资产；文档不再对当前能力作超�
 
 ### R6：收口供应商能力、强度和失败语义
 
-状态: 未开始
+状态: 未开始（下一项）
 
 - [ ] 实测 `strength` 是否有供应商级参数映射；若没有，删除“强度已生效”的能力声明和
   运行时无效字段，若有则加入 request fixture 与响应证据。

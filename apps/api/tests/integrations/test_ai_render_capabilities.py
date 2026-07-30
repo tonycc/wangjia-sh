@@ -21,11 +21,11 @@ def test_protocol_roles_are_subset_of_vocabulary() -> None:
         assert caps.roles <= CONTROL_MAP_ROLES
 
 
-def test_ali_multimodal_consumes_whitebox_and_semantic() -> None:
-    # 实测(wan2.7-image-pro):消费 whitebox + semantic 双图,支持编辑
+def test_ali_multimodal_consumes_structure_and_style_reference() -> None:
+    # R5 三图协议：whitebox + semantic + style_ref，支持编辑。
     caps = get_capabilities("ali_multimodal")
     assert caps is not None
-    assert caps.roles == frozenset({"whitebox", "semantic"})
+    assert caps.roles == frozenset({"whitebox", "semantic", "style_ref"})
     assert caps.supports_edit is True
 
 

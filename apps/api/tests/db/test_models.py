@@ -11,6 +11,7 @@ def test_metadata_contains_core_tables() -> None:
         "floor_plan_snapshots",
         "structure_snapshots",
         "style_templates",
+        "style_reference_assets",
         "render_jobs",
         "render_scenes",
         "render_assets",
@@ -46,6 +47,36 @@ def test_style_templates_include_style_kit_columns() -> None:
     assert "style_kit_revision" in style_templates.columns
     assert "style_kit_config" in style_templates.columns
     assert "style_kit_content_hash" in style_templates.columns
+
+
+def test_style_reference_assets_include_versioned_review_contract() -> None:
+    assets = Base.metadata.tables["style_reference_assets"]
+    assert {
+        "tenant_id",
+        "style_template_id",
+        "room_family",
+        "object_path",
+        "content_hash",
+        "mime_type",
+        "width",
+        "height",
+        "byte_size",
+        "revision",
+        "status",
+        "quality_status",
+        "license_status",
+    }.issubset(assets.columns.keys())
+    unique_columns = {
+        tuple(column.name for column in constraint.columns)
+        for constraint in assets.constraints
+        if isinstance(constraint, UniqueConstraint)
+    }
+    assert (
+        "tenant_id",
+        "style_template_id",
+        "room_family",
+        "revision",
+    ) in unique_columns
 
 
 def test_render_002_identity_columns_are_declared() -> None:

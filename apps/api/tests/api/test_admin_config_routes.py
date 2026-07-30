@@ -1,14 +1,18 @@
+import base64
+import io
 from collections.abc import Callable, Generator
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core.runtime_config import get_effective_config
+from app.core.storage import StorageDownload, StorageObject
 from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db.base import Base
 from app.db.session import get_db_session
@@ -37,6 +41,42 @@ def _make_admin_subject() -> CurrentSubject:
 class AdminConfigRouteContext:
     client: TestClient
     session_factory: Callable[[], Session]
+
+
+class _MemoryStorage:
+    def __init__(self) -> None:
+        self.objects: dict[str, bytes] = {}
+
+    def put_bytes(
+        self,
+        path: str,
+        content_type: str,
+        data: bytes,
+        *,
+        public_read: bool = False,
+    ) -> StorageObject:
+        del public_read
+        self.objects[path] = data
+        return StorageObject(
+            path=path,
+            url=f"memory://{path}",
+            content_type=content_type,
+            size_bytes=len(data),
+        )
+
+    def put_json(self, path: str, data) -> StorageObject:
+        raise NotImplementedError
+
+    def open_object(self, path: str) -> StorageDownload:
+        data = self.objects[path]
+        return StorageDownload(
+            body=io.BytesIO(data),
+            content_type="image/png",
+            content_length=len(data),
+        )
+
+    def signed_url(self, path: str, expires_seconds: int) -> str:
+        return f"https://assets.example/{path}?expires={expires_seconds}"
 
 
 @pytest.fixture
@@ -218,6 +258,81 @@ def test_rendering_config_rejects_invalid_quality_gate_mode(
     )
 
     assert response.status_code == 422
+
+
+def test_rendering_config_style_reference_mode(
+    ctx: AdminConfigRouteContext,
+) -> None:
+    base = ctx.client.get("/api/v1/admin/config/rendering").json()
+    assert base["render_style_reference_mode"] == "dual_fallback"
+
+    response = ctx.client.patch(
+        "/api/v1/admin/config/rendering",
+        json={"render_style_reference_mode": "required"},
+    )
+    assert response.status_code == 200
+    assert response.json()["render_style_reference_mode"] == "required"
+
+    with ctx.session_factory() as session:
+        config = get_effective_config(session, DEFAULT_TENANT_ID)
+    assert config.render_style_reference_mode == "required"
+
+    invalid = ctx.client.patch(
+        "/api/v1/admin/config/rendering",
+        json={"render_style_reference_mode": "disabled"},
+    )
+    assert invalid.status_code == 422
+
+
+def test_style_reference_asset_admin_lifecycle(
+    ctx: AdminConfigRouteContext,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    storage = _MemoryStorage()
+    monkeypatch.setattr(
+        "app.domains.admin.router.build_storage",
+        lambda _settings: storage,
+    )
+    assert ctx.client.get("/api/v1/style-templates").status_code == 200
+    output = io.BytesIO()
+    Image.new("RGB", (320, 256), (210, 190, 160)).save(output, format="PNG")
+
+    created = ctx.client.post(
+        "/api/v1/admin/style-templates/style-modern-minimal/style-reference-assets",
+        json={
+            "room_family": "bedroom",
+            "image_base64": base64.b64encode(output.getvalue()).decode("ascii"),
+            "mime_type": "image/png",
+            "source_name": "licensed fixture",
+            "license_status": "approved",
+            "license_name": "internal",
+        },
+    )
+    assert created.status_code == 201
+    asset = created.json()
+    assert asset["status"] == "draft"
+    assert asset["quality_status"] == "pending"
+    assert asset["revision"] == 1
+    assert storage.objects[asset["object_path"]]
+
+    reviewed = ctx.client.patch(
+        f"/api/v1/admin/style-reference-assets/{asset['id']}",
+        json={
+            "status": "active",
+            "quality_status": "approved",
+            "license_status": "approved",
+        },
+    )
+    assert reviewed.status_code == 200
+    assert reviewed.json()["status"] == "active"
+
+    listed = ctx.client.get(
+        "/api/v1/admin/style-templates/style-modern-minimal/style-reference-assets",
+        params={"room_family": "bedroom"},
+    )
+    assert listed.status_code == 200
+    assert [row["id"] for row in listed.json()] == [asset["id"]]
+    assert listed.json()[0]["preview_url"].startswith("https://assets.example/")
 
 
 def test_rendering_config_recovery_defaults_and_plan_only_patch(

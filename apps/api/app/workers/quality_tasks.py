@@ -99,7 +99,12 @@ from app.domains.rendering.config_freeze import (
     quality_vlm_response_invalid_retry_budget,
     resolve_frozen_quality_vlm_model,
 )
-from app.domains.rendering.control_bundle import build_control_bundle
+from app.domains.rendering.control_bundle import (
+    CONTROL_BUNDLE_SCHEMA_V1,
+    build_control_bundle,
+    bundle_for_delivery,
+    load_style_reference_input,
+)
 from app.domains.rendering.control_maps import (
     SpatialModelBuilder,
     select_target_room,
@@ -281,7 +286,11 @@ def run_quality_evaluation(
     image_bytes = _fetch_asset_bytes(asset, effective_storage)
     replay_context, expected_bundle, spec_snapshot_row, frozen_spec = (
         _materialize_replay_context(
-            db_session, job=job, scene=scene, tenant_id=tenant_id
+            db_session,
+            job=job,
+            scene=scene,
+            tenant_id=tenant_id,
+            storage=effective_storage,
         )
     )
     generation_attempt = _resolve_generation_attempt(
@@ -1289,6 +1298,7 @@ def _materialize_replay_context(
     job: db_models.RenderJob,
     scene: db_models.RenderScene,
     tenant_id: str,
+    storage: Storage,
 ):
     """物化 Q0 回放上下文;快照缺失/损坏 → 四项皆 None(Q0 记缺失,不回退)。
 
@@ -1343,7 +1353,7 @@ def _materialize_replay_context(
         ).ok:
             raise ValueError("frozen camera rejected by check_camera")
         scene_spec_hash = spec_row.content_hash or ""
-        bundle = build_control_bundle(
+        full_bundle = build_control_bundle(
             spatial_model,
             scene.room_type,
             size_contract,
@@ -1363,7 +1373,21 @@ def _materialize_replay_context(
             layout_hash=(
                 layout_structure_hash(layout.to_dict()) if layout is not None else ""
             ),
+            schema_version=(
+                frozen_spec.metadata.input_contract.control_bundle_schema_version
+                if isinstance(frozen_spec, SceneSpecV2)
+                else CONTROL_BUNDLE_SCHEMA_V1
+            ),
+            style_reference=load_style_reference_input(
+                (
+                    frozen_spec.design.style_reference
+                    if isinstance(frozen_spec, SceneSpecV2)
+                    else None
+                ),
+                storage,
+            ),
         )
+        bundle = bundle_for_delivery(full_bundle)
     except Exception as error:  # noqa: BLE001 — 物化失败 = 记缺失,不翻转评测
         log_event(
             "quality.context.materialize_failed",

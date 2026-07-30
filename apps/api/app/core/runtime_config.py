@@ -26,6 +26,7 @@ MANAGED_CONFIG: dict[str, list[ManagedField]] = {
         ManagedField("render_quality_model_name"),
         ManagedField("render_quality_q2_mode"),
         ManagedField("render_quality_q3_mode"),
+        ManagedField("render_style_reference_mode"),
         ManagedField("render_recovery_mode"),
         ManagedField("render_recovery_policy_version"),
         ManagedField("render_recovery_max_generation_attempts"),

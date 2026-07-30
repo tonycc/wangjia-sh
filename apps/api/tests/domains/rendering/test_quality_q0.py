@@ -41,7 +41,7 @@ from app.domains.rendering.config_freeze import (
     RENDER_CONFIG_SNAPSHOT_V1,
 )
 from app.domains.rendering.control_bundle import (
-    CONTROL_BUNDLE_SCHEMA_VERSION,
+    SUPPORTED_CONTROL_BUNDLE_SCHEMA_VERSIONS,
     ControlBundle,
     _derive_bundle_hash,
     build_control_bundle,
@@ -1135,7 +1135,9 @@ class TestSchemaVersionDrift:
         assert report.decision == DECISION_FAIL
         issue = _issue(report, error_codes.QUALITY_INPUT_SCHEMA_VERSION_DRIFT)
         assert issue.evidence["field"] == "control_bundle_schema_version"
-        assert issue.evidence["expected"] == CONTROL_BUNDLE_SCHEMA_VERSION
+        assert issue.evidence["expected"] == sorted(
+            SUPPORTED_CONTROL_BUNDLE_SCHEMA_VERSIONS
+        )
 
     def test_quality_config_version_drift(self, db_session: Session) -> None:
         bundle = _build_bundle()

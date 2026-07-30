@@ -1,4 +1,4 @@
-"""ControlBundle 契约与构建器(阶段 A / Task A4,设计 §7.1「主渲染调用输入契约」)。
+"""版本化 ControlBundle 契约与构建器。
 
 为什么需要多图契约:现状 pipeline 只向主模型发**一张**控制图,且 role 硬编码
 "lineart"——白模/语义图两种控制信号只能二选一,供应商侧收到的角色标注与真实
@@ -7,7 +7,8 @@
 
 - 多图同包(§7.2):whitebox(白模几何)与 semantic(语义分区)由同一次 build
   产出,各自带真实 role 与 delivery(model_input 发主模型 / quality_only 仅质检
-  / archive_only 留档),后续 Task 可扩展 instance/depth/style_ref;
+  / archive_only 留档)。v2 固定可审核 style_ref 为第三张 model_input，
+  instance 只作 quality_only；
 - 内容可核(§7.1):每张图带 sha256 content_hash,留档资产与发包 payload 可对账;
 - 整体可追溯:bundle_hash 由 schema_version + scene_spec/camera/layout 三个输入
   hash + output_size + 各图 (role, content_hash) 经稳定序列化派生——同输入恒同,
@@ -19,30 +20,40 @@
 时两渲染器内部走同一房间推导的确定性相机(perspective.camera_for_room 固定网格),
 结果仍逐字节一致。
 
-边界(YAGNI):本模块只交付契约与构建逻辑——不接对象存储上传、不进 pipeline
-(接线是 Task A8)、不生成 instance 图(Task A5)。失败语义:任一控制图构建
-失败(目标房间不存在等)→ 抛 ControlMapBuildError,携带
+风格源图从 SceneSpec 冻结快照指向的私有对象读取，构建时验证字节数、内容 hash
+和像素尺寸，再按冻结配方确定性裁切到供应商输入画幅。失败语义:任一控制图构建
+或风格图校验失败 → 抛 ControlMapBuildError,携带
 error_codes.INPUT_CONTROL_MAP_FAILED,与 pipeline 现状 control_map_failed 归组一致。
 """
 
 import hashlib
+import io
 import json
 from dataclasses import dataclass
+from typing import Protocol
 
+from PIL import Image, ImageOps
+
+from app.core.storage import Storage
 from app.domains.rendering import error_codes
 from app.domains.rendering.control_maps import SpatialModel
 from app.domains.rendering.furniture_layout import FurnitureLayout
+from app.domains.rendering.instance_map import render_instance_map
 from app.domains.rendering.perspective import CameraXY
 from app.domains.rendering.semantic_map import render_room_semantic, render_room_solid
 from app.domains.rendering.size_contract import SizeContract
 
 # 契约版本:字段增删、role/delivery 词表或 bundle_hash 派生规则变化时递增,
 # 旧任务凭此字段回放解释(与 SizeContract.resize_policy_version 同理)。
-CONTROL_BUNDLE_SCHEMA_VERSION = "control-bundle-v1"
+CONTROL_BUNDLE_SCHEMA_V1 = "control-bundle-v1"
+CONTROL_BUNDLE_SCHEMA_VERSION = "control-bundle-v2"
+SUPPORTED_CONTROL_BUNDLE_SCHEMA_VERSIONS = frozenset(
+    {CONTROL_BUNDLE_SCHEMA_V1, CONTROL_BUNDLE_SCHEMA_VERSION}
+)
 CONTROL_RENDERER_VERSION = "control-renderer-v2"
+STYLE_REFERENCE_RECIPE_VERSION = "style-reference-recipe-v1"
 
-# 控制图角色(设计 §7.2 词表)。本模块只产出前两个;instance/depth/style_ref
-# 由后续 Task 扩展,词表先冻结避免各 Task 各写一份。
+# 控制图角色(设计 §7.2 词表)。
 ROLE_WHITEBOX = "whitebox"  # 白模几何(消隐墙线 + 门黑洞 + 窗描边,+可选家具体块)
 ROLE_SEMANTIC = "semantic"  # 语义分区平涂(地/天/墙/门/窗固定配色)
 ROLE_INSTANCE = "instance"
@@ -70,6 +81,24 @@ class ControlMapAsset:
     width: int
     height: int
     content_hash: str  # sha256(png_bytes)
+    parameters: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
+class StyleReferenceInput:
+    png_bytes: bytes
+    content_hash: str
+    width: int
+    height: int
+    object_path: str
+
+
+class StyleReferenceSnapshot(Protocol):
+    object_path: str
+    content_hash: str
+    width: int
+    height: int
+    byte_size: int
 
 
 @dataclass(frozen=True)
@@ -98,6 +127,65 @@ class ControlMapBuildError(Exception):
         self.error_code = error_code
 
 
+def bundle_for_delivery(
+    bundle: ControlBundle,
+    delivery: str = DELIVERY_MODEL_INPUT,
+) -> ControlBundle:
+    """按投递语义裁剪控制包，并以相同版本规则重算可对账哈希。"""
+
+    control_maps = tuple(
+        asset for asset in bundle.control_maps if asset.delivery == delivery
+    )
+    return ControlBundle(
+        schema_version=bundle.schema_version,
+        scene_spec_hash=bundle.scene_spec_hash,
+        camera_hash=bundle.camera_hash,
+        layout_hash=bundle.layout_hash,
+        output_size=bundle.output_size,
+        control_maps=control_maps,
+        bundle_hash=_derive_bundle_hash(
+            schema_version=bundle.schema_version,
+            scene_spec_hash=bundle.scene_spec_hash,
+            camera_hash=bundle.camera_hash,
+            layout_hash=bundle.layout_hash,
+            output_size=bundle.output_size,
+            control_maps=control_maps,
+        ),
+    )
+
+
+def load_style_reference_input(
+    snapshot: StyleReferenceSnapshot | None,
+    storage: Storage | None,
+) -> StyleReferenceInput | None:
+    if snapshot is None:
+        return None
+    if storage is None:
+        raise ControlMapBuildError("冻结 style_ref 存在但对象存储不可用")
+    object_path = str(snapshot.object_path)
+    try:
+        download = storage.open_object(object_path)
+    except Exception as exc:
+        raise ControlMapBuildError("冻结 style_ref 对象不可读") from exc
+    body = download.body
+    try:
+        data = body.read() if hasattr(body, "read") else bytes(body)
+    finally:
+        close = getattr(body, "close", None)
+        if callable(close):
+            close()
+    expected_size = int(snapshot.byte_size)
+    if len(data) != expected_size:
+        raise ControlMapBuildError("style_ref 对象字节数与冻结快照不一致")
+    return StyleReferenceInput(
+        png_bytes=data,
+        content_hash=str(snapshot.content_hash),
+        width=int(snapshot.width),
+        height=int(snapshot.height),
+        object_path=object_path,
+    )
+
+
 def build_control_bundle(
     spatial_model: SpatialModel,
     room_type: str,
@@ -109,17 +197,25 @@ def build_control_bundle(
     scene_spec_hash: str = "",
     camera_hash: str = "",
     layout_hash: str = "",
+    schema_version: str = CONTROL_BUNDLE_SCHEMA_VERSION,
+    style_reference: StyleReferenceInput | None = None,
 ) -> ControlBundle:
-    """构建 whitebox + semantic 双图 ControlBundle(同源、同尺寸、可追溯)。
+    """按冻结 schema 构建可回放 ControlBundle。
 
-    同源性的构造保证:两图在同一份参数(尺寸取 size_contract.provider_input、
+    v1 只含 whitebox + semantic；v2 可含第三张 style_ref:model_input，并在
+    有冻结家具布局时加入 instance:quality_only。whitebox/semantic/instance
+    在同一份参数(尺寸取 size_contract.provider_input、
     同一 room_id、同一 camera_xy、同一 ceiling_height)下各渲染一次,不存在
-    "两图各自推导机位"的缝隙。
+    "各图各自推导机位"的缝隙。
 
     失败语义:任一渲染器返回 None(目标房间不存在/几何无效)→
     ControlMapBuildError(error_code=INPUT_CONTROL_MAP_FAILED),显式失败而非
     带缺图的不完整 bundle 继续裸跑。
     """
+    if schema_version not in SUPPORTED_CONTROL_BUNDLE_SCHEMA_VERSIONS:
+        raise ControlMapBuildError(
+            f"不支持的 ControlBundle schema: {schema_version}"
+        )
     width, height = size_contract.provider_input
     whitebox_png = render_room_solid(
         spatial_model,
@@ -152,11 +248,46 @@ def build_control_bundle(
             f"semantic 控制图构建失败: room_id={room_id!r} room_type={room_type!r}"
         )
 
-    control_maps = (
+    assets: list[ControlMapAsset] = [
         _make_asset(ROLE_WHITEBOX, whitebox_png, width, height),
         _make_asset(ROLE_SEMANTIC, semantic_png, width, height),
-    )
+    ]
+    if schema_version == CONTROL_BUNDLE_SCHEMA_VERSION:
+        if style_reference is not None:
+            assets.append(
+                _make_style_reference_asset(
+                    style_reference,
+                    width=width,
+                    height=height,
+                )
+            )
+        if furniture_layout is not None:
+            instance = render_instance_map(
+                spatial_model,
+                room_type,
+                furniture_layout,
+                width,
+                height,
+                room_id=room_id,
+                camera_xy=camera_xy,
+            )
+            if instance is None:
+                raise ControlMapBuildError(
+                    "instance 质量图构建失败: "
+                    f"room_id={room_id!r} room_type={room_type!r}"
+                )
+            assets.append(
+                _make_asset(
+                    ROLE_INSTANCE,
+                    instance.png_bytes,
+                    width,
+                    height,
+                    delivery=DELIVERY_QUALITY_ONLY,
+                )
+            )
+    control_maps = tuple(assets)
     bundle_hash = _derive_bundle_hash(
+        schema_version=schema_version,
         scene_spec_hash=scene_spec_hash,
         camera_hash=camera_hash,
         layout_hash=layout_hash,
@@ -164,7 +295,7 @@ def build_control_bundle(
         control_maps=control_maps,
     )
     return ControlBundle(
-        schema_version=CONTROL_BUNDLE_SCHEMA_VERSION,
+        schema_version=schema_version,
         scene_spec_hash=scene_spec_hash,
         camera_hash=camera_hash,
         layout_hash=layout_hash,
@@ -174,19 +305,64 @@ def build_control_bundle(
     )
 
 
-def _make_asset(role: str, png_bytes: bytes, width: int, height: int) -> ControlMapAsset:
+def _make_asset(
+    role: str,
+    png_bytes: bytes,
+    width: int,
+    height: int,
+    *,
+    delivery: str = DELIVERY_MODEL_INPUT,
+    parameters: tuple[tuple[str, str], ...] = (),
+) -> ControlMapAsset:
     return ControlMapAsset(
         role=role,
-        delivery=DELIVERY_MODEL_INPUT,
+        delivery=delivery,
         png_bytes=png_bytes,
         width=width,
         height=height,
         content_hash=hashlib.sha256(png_bytes).hexdigest(),
+        parameters=parameters,
+    )
+
+
+def _make_style_reference_asset(
+    source: StyleReferenceInput,
+    *,
+    width: int,
+    height: int,
+) -> ControlMapAsset:
+    if hashlib.sha256(source.png_bytes).hexdigest() != source.content_hash:
+        raise ControlMapBuildError("style_ref 内容 hash 与冻结快照不一致")
+    try:
+        with Image.open(io.BytesIO(source.png_bytes)) as image:
+            image.load()
+            if image.size != (source.width, source.height):
+                raise ControlMapBuildError("style_ref 图片尺寸与冻结快照不一致")
+            normalized = ImageOps.fit(
+                ImageOps.exif_transpose(image).convert("RGB"),
+                (width, height),
+                method=Image.Resampling.LANCZOS,
+            )
+    except OSError as exc:
+        raise ControlMapBuildError("style_ref 图片无法解码") from exc
+    output = io.BytesIO()
+    normalized.save(output, format="PNG", optimize=True)
+    return _make_asset(
+        ROLE_STYLE_REF,
+        output.getvalue(),
+        width,
+        height,
+        parameters=(
+            ("source_content_hash", source.content_hash),
+            ("source_object_path", source.object_path),
+            ("transform", "style-ref-cover-v1"),
+        ),
     )
 
 
 def _derive_bundle_hash(
     *,
+    schema_version: str = CONTROL_BUNDLE_SCHEMA_VERSION,
     scene_spec_hash: str,
     camera_hash: str,
     layout_hash: str,
@@ -195,24 +371,44 @@ def _derive_bundle_hash(
 ) -> str:
     """稳定序列化 → sha256。
 
-    规范形:schema_version + 三个输入 hash + output_size + 各图 (role, content_hash)
-    按 role 排序组成的 JSON(sort_keys + 紧凑分隔符),与控制图产出顺序解耦——
-    只要内容集合一致,bundle_hash 一致;任一输入或任一图变化则必变。
+    v1 保留按 role 排序的历史规范形；v2 把控制图顺序、delivery、尺寸和实际
+    变换参数纳入 JSON 规范形。任一输入、顺序或图像内容变化则 hash 必变。
 
     pipeline 降级/裁剪发送子集(如单图协议只发 whitebox)时,用本函数对**实发
     子集**重算 hash 写 attempt.input_hash——留痕口径 = 供应商实际收到的控制输入,
     而非完整构建产物。
     """
-    canonical = {
-        "schema_version": CONTROL_BUNDLE_SCHEMA_VERSION,
-        "scene_spec_hash": scene_spec_hash,
-        "camera_hash": camera_hash,
-        "layout_hash": layout_hash,
-        "output_size": list(output_size),
-        "control_maps": [
-            {"role": asset.role, "content_hash": asset.content_hash}
-            for asset in sorted(control_maps, key=lambda asset: asset.role)
-        ],
-    }
+    if schema_version == CONTROL_BUNDLE_SCHEMA_V1:
+        canonical = {
+            "schema_version": schema_version,
+            "scene_spec_hash": scene_spec_hash,
+            "camera_hash": camera_hash,
+            "layout_hash": layout_hash,
+            "output_size": list(output_size),
+            "control_maps": [
+                {"role": asset.role, "content_hash": asset.content_hash}
+                for asset in sorted(control_maps, key=lambda asset: asset.role)
+            ],
+        }
+    else:
+        canonical = {
+            "schema_version": schema_version,
+            "scene_spec_hash": scene_spec_hash,
+            "camera_hash": camera_hash,
+            "layout_hash": layout_hash,
+            "output_size": list(output_size),
+            "control_maps": [
+                {
+                    "order": index,
+                    "role": asset.role,
+                    "delivery": asset.delivery,
+                    "content_hash": asset.content_hash,
+                    "width": asset.width,
+                    "height": asset.height,
+                    "parameters": [list(item) for item in asset.parameters],
+                }
+                for index, asset in enumerate(control_maps)
+            ],
+        }
     serialized = json.dumps(canonical, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()

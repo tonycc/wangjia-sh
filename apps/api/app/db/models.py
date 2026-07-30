@@ -167,6 +167,64 @@ class StyleTemplate(TimestampMixin, Base):
 
     render_jobs: Mapped[list["RenderJob"]] = relationship(back_populates="style_template")
     consult_leads: Mapped[list["ConsultLead"]] = relationship(back_populates="style_template")
+    style_reference_assets: Mapped[list["StyleReferenceAsset"]] = relationship(
+        back_populates="style_template"
+    )
+
+
+class StyleReferenceAsset(TimestampMixin, Base):
+    __tablename__ = "style_reference_assets"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "style_template_id",
+            "room_family",
+            "revision",
+            name="uq_style_reference_asset_revision",
+        ),
+        Index(
+            "ix_style_reference_asset_selection",
+            "tenant_id",
+            "style_template_id",
+            "room_family",
+            "status",
+            "quality_status",
+            "license_status",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(
+        String(64), nullable=False, default=DEFAULT_TENANT_ID
+    )
+    style_template_id: Mapped[str] = mapped_column(
+        ForeignKey("style_templates.id"), nullable=False
+    )
+    room_family: Mapped[str] = mapped_column(String(64), nullable=False)
+    object_path: Mapped[str] = mapped_column(String(512), nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    mime_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    width: Mapped[int] = mapped_column(Integer, nullable=False)
+    height: Mapped[int] = mapped_column(Integer, nullable=False)
+    byte_size: Mapped[int] = mapped_column(Integer, nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="draft")
+    quality_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="pending"
+    )
+    source_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    source_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    license_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="pending"
+    )
+    license_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_by_identity_user_id: Mapped[str | None] = mapped_column(
+        String(36), nullable=True
+    )
+
+    style_template: Mapped[StyleTemplate] = relationship(
+        back_populates="style_reference_assets"
+    )
 
 
 class AdminConfig(TimestampMixin, Base):

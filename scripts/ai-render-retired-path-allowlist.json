@@ -104,6 +104,11 @@
       "reason": "新 ControlBundle 保留的通用软光栅能力使用 wireframe 术语，不是旧 Refiner 或 PBR 链。"
     },
     {
+      "path_pattern": "^apps/api/app/domains/scenes/builder_v2\\.py$",
+      "terms": ["wireframe"],
+      "reason": "SceneSpec V2 冻结现行家具控制配方名称，不是已删除的旧渲染链。"
+    },
+    {
       "path_pattern": "^apps/wechat-miniapp/miniprogram/.*\\.wxss$",
       "terms": ["shadow"],
       "reason": "小程序 WXSS 的 box-shadow/text-shadow 是界面样式。"

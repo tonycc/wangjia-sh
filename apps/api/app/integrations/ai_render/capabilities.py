@@ -37,9 +37,10 @@ CAPABILITIES: dict[str, ProtocolCapabilities] = {
     # (结构 [图][框][坐标] 三层)、mask ❌、seed ❌(仅 wan2.5-i2i / qwen-image 支持)。
     # bbox 为"引导重绘"而非"冻结保护区":相机/大结构稳定,但地板纹理/墙色/陈设会重绘,
     # 故协议级标记支持,保护区漂移须靠质量闸前后比较拦截(设计 §10.4)。
-    # roles 实测消费 whitebox(白模几何)+ semantic(语义分区)双图。
+    # R5 在既有多图 messages 协议上启用第三张 style_ref；真实消费效果统一在
+    # R8 全链路实测，R6 再收口强度等供应商能力语义。
     "ali_multimodal": ProtocolCapabilities(
-        roles=frozenset({"whitebox", "semantic"}),
+        roles=frozenset({"whitebox", "semantic", "style_ref"}),
         supports_edit=True,
         max_control_images=9,
         supports_multi_image=True,

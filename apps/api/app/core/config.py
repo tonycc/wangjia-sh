@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     # 避免未校准的伪影/语义误判阻断交付或触发额外修复/重生成调用。
     render_quality_q2_mode: Literal["off", "shadow", "enforce"] = "shadow"
     render_quality_q3_mode: Literal["off", "shadow", "enforce"] = "shadow"
+    # R5 风格参考图策略：dual_fallback=无合格资产时冻结双图配方；
+    # required=无合格资产时在建单冻结阶段失败，绝不进入付费调用。
+    render_style_reference_mode: Literal["dual_fallback", "required"] = "dual_fallback"
     # 阶段 C 自动恢复。默认 off；execute 仅允许在质量准入、预算与模型契约齐备时建单。
     render_recovery_mode: Literal["off", "plan_only", "execute"] = "off"
     render_recovery_policy_version: str = "recovery-v1"

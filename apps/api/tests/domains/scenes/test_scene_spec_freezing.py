@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core.runtime_config import invalidate_cache
 from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db import models as db_models
 from app.db.base import Base
@@ -146,6 +147,94 @@ def test_create_job_freezes_style_kit_and_ignores_later_template_edits(
         )
         assert reloaded.metadata.style_kit_revision == frozen_revision
         assert reloaded.metadata.style_kit_content_hash == frozen_hash
+
+
+def test_create_job_freezes_approved_style_reference_snapshot(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    seed_default_style_templates(db_session)
+    db_session.add(
+        db_models.StyleReferenceAsset(
+            id="style-ref-approved",
+            tenant_id=DEFAULT_TENANT_ID,
+            style_template_id="style-modern-minimal",
+            room_family="all",
+            object_path="style-references/default/style-modern-minimal/all/r1.png",
+            content_hash="a" * 64,
+            mime_type="image/png",
+            width=1200,
+            height=800,
+            byte_size=1024,
+            revision=1,
+            status="active",
+            quality_status="approved",
+            license_status="approved",
+            license_name="internal-license",
+        )
+    )
+    db_session.commit()
+
+    service, _queue = build_service(db_session)
+    job = service.create_render_job(
+        user.id,
+        create_request(style_template_id="style-modern-minimal"),
+        tenant_id=DEFAULT_TENANT_ID,
+    )
+    scene = _orm_scenes(db_session, job.id)[0]
+    assert scene.scene_spec_snapshot_id is not None
+    spec = SceneSpecSnapshotService(db_session).load_spec(
+        tenant_id=DEFAULT_TENANT_ID,
+        snapshot_id=scene.scene_spec_snapshot_id,
+    )
+    assert isinstance(spec, SceneSpecV2)
+    assert spec.design.style_reference is not None
+    assert spec.design.style_reference.asset_id == "style-ref-approved"
+    assert spec.design.style_reference.content_hash == "a" * 64
+    assert spec.metadata.input_contract.style_reference_recipe_version == (
+        "style-reference-recipe-v1"
+    )
+
+    row = db_session.get(db_models.StyleReferenceAsset, "style-ref-approved")
+    assert row is not None
+    row.status = "inactive"
+    db_session.commit()
+    reloaded = SceneSpecSnapshotService(db_session).load_spec(
+        tenant_id=DEFAULT_TENANT_ID,
+        snapshot_id=scene.scene_spec_snapshot_id,
+    )
+    assert reloaded.design.style_reference.asset_id == "style-ref-approved"
+    assert reloaded.design.style_reference.status == "active"
+
+
+def test_required_style_reference_mode_rejects_missing_asset(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    db_session.add(
+        db_models.AdminConfig(
+            id="cfg-style-reference-required",
+            tenant_id=DEFAULT_TENANT_ID,
+            key="rendering",
+            value_json={"render_style_reference_mode": "required"},
+        )
+    )
+    db_session.commit()
+    invalidate_cache(DEFAULT_TENANT_ID)
+    service, _queue = build_service(db_session)
+
+    with pytest.raises(SceneSpecFreezeError) as exc:
+        service.create_render_job(
+            user.id,
+            create_request(style_template_id="style-modern-minimal"),
+            tenant_id=DEFAULT_TENANT_ID,
+        )
+
+    assert exc.value.code == "style_reference_missing"
+    assert db_session.scalar(
+        select(func.count()).select_from(db_models.RenderJob)
+    ) == 0
+    invalidate_cache(DEFAULT_TENANT_ID)
 
 
 def test_create_job_with_camera_marks_user_override_source(

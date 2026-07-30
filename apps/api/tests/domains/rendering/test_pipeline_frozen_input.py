@@ -23,15 +23,17 @@
 """
 
 import hashlib
+import io
 import json
 import struct
 from dataclasses import replace
 
 import pytest
+from PIL import Image
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.core.storage import StorageObject
+from app.core.storage import StorageDownload, StorageObject
 from app.db import models as db_models
 from app.db.base import Base
 from app.domains.rendering import error_codes
@@ -62,7 +64,11 @@ from app.domains.rendering.semantic_map import SEMANTIC_PALETTE_VERSION
 from app.domains.rendering.size_contract import build_size_contract
 from app.domains.scenes.builder import SceneSpecBuildInput, build_scene_spec
 from app.domains.scenes.builder_v2 import build_scene_spec_v2
-from app.domains.scenes.schemas_v2 import FrozenInputContractV2, SceneSpecV2
+from app.domains.scenes.schemas_v2 import (
+    FrozenInputContractV2,
+    SceneSpecV2,
+    StyleReferenceSnapshotV1,
+)
 from app.domains.scenes.service import SceneSpecSnapshotService
 from app.integrations.ai_render.base import AiRenderError, AiRenderRequest, AiRenderResult
 
@@ -124,6 +130,8 @@ def _v2_contract(
     layout: FurnitureLayout,
     *,
     camera_contract_version: str = CAMERA_CONTRACT_VERSION,
+    style_reference_recipe_version: str | None = None,
+    control_map_style: str = "lineart",
 ) -> FrozenInputContractV2:
     size = build_size_contract("1280x1280")
     size_payload = size.to_dict()
@@ -143,13 +151,14 @@ def _v2_contract(
         control_bundle_schema_version=CONTROL_BUNDLE_SCHEMA_VERSION,
         control_renderer_version=CONTROL_RENDERER_VERSION,
         semantic_palette_version=SEMANTIC_PALETTE_VERSION,
-        control_map_style="lineart",
+        control_map_style=control_map_style,
         furniture_control_style="none",
         render_mode="reference",
         prompt_template_version=RENDER_PROMPT_TEMPLATE_VERSION,
         prompt_template_hash=RENDER_PROMPT_TEMPLATE_HASH,
         size_contract=size_payload,
         size_contract_hash=size_hash,
+        style_reference_recipe_version=style_reference_recipe_version,
     )
 
 
@@ -160,10 +169,16 @@ def _persist_spec_v2(
     structure_snapshot: db_models.StructureSnapshot,
     layout: FurnitureLayout,
     camera_contract_version: str = CAMERA_CONTRACT_VERSION,
+    style_reference: StyleReferenceSnapshotV1 | None = None,
+    control_map_style: str = "lineart",
 ) -> tuple[db_models.SceneSpecSnapshot, str]:
     contract = _v2_contract(
         layout,
         camera_contract_version=camera_contract_version,
+        style_reference_recipe_version=(
+            "style-reference-recipe-v1" if style_reference is not None else None
+        ),
+        control_map_style=control_map_style,
     )
     spec = build_scene_spec_v2(
         SceneSpecBuildInput(
@@ -179,6 +194,7 @@ def _persist_spec_v2(
         input_contract=contract,
         style_name="现代简约",
         room_type="客厅",
+        style_reference=style_reference,
     )
     row = SceneSpecSnapshotService(db_session).create(tenant_id=TENANT, spec=spec)
     scene.scene_spec_snapshot_id = row.id
@@ -277,6 +293,7 @@ class _MemStorage:
 
     def __init__(self) -> None:
         self.puts: list[tuple[str, str, bytes]] = []
+        self.objects: dict[str, bytes] = {}
 
     def put_bytes(
         self,
@@ -287,9 +304,18 @@ class _MemStorage:
         public_read: bool = False,
     ) -> StorageObject:
         self.puts.append((path, content_type, data))
+        self.objects[path] = data
         return StorageObject(
             path=path, url=f"https://assets.test/{path}",
             content_type=content_type, size_bytes=len(data),
+        )
+
+    def open_object(self, path: str) -> StorageDownload:
+        data = self.objects[path]
+        return StorageDownload(
+            body=io.BytesIO(data),
+            content_type="image/png",
+            content_length=len(data),
         )
 
     def signed_url(self, path: str, expires_seconds: int) -> str:
@@ -414,6 +440,84 @@ def test_v2_pipeline_and_retry_use_frozen_structure_prompt_and_style(
     assert [request.style_code for request in renderer.requests] == [
         "modern_minimal",
         "modern_minimal",
+    ]
+
+
+def test_v2_pipeline_sends_frozen_style_reference_as_third_image(
+    db_session: Session,
+) -> None:
+    snapshot = _structure_snapshot(db_session)
+    job, scene_id = _job_with_scene(
+        db_session,
+        structure_snapshot=snapshot,
+        id_suffix="-style-ref",
+    )
+    scene = db_session.get(db_models.RenderScene, scene_id)
+    assert scene is not None
+    layout = _frozen_layout(
+        structure_hash="struct-hash-style-ref",
+        with_user_sofa=True,
+    )
+    output = io.BytesIO()
+    Image.new("RGB", (320, 256), (198, 172, 145)).save(output, format="PNG")
+    style_bytes = output.getvalue()
+    style_path = "style-references/tenant-frozen/st-frozen/all/r1.png"
+    style_snapshot = StyleReferenceSnapshotV1(
+        asset_id="style-ref-1",
+        revision=1,
+        content_hash=hashlib.sha256(style_bytes).hexdigest(),
+        object_path=style_path,
+        mime_type="image/png",
+        width=320,
+        height=256,
+        byte_size=len(style_bytes),
+        room_family="all",
+        status="active",
+        quality_status="approved",
+        license_status="approved",
+        license_name="fixture",
+    )
+    _row, frozen_prompt = _persist_spec_v2(
+        db_session,
+        scene,
+        structure_snapshot=snapshot,
+        layout=layout,
+        style_reference=style_snapshot,
+        control_map_style="solid",
+    )
+    storage = _MemStorage()
+    storage.objects[style_path] = style_bytes
+    renderer = _RecordingRenderer()
+    pipeline = RenderPipeline(
+        db_session=db_session,
+        renderer=renderer,
+        storage=storage,
+        model_snapshot=_model_snapshot("ali_multimodal"),
+        control_map_style="solid",
+        furniture_control_style="none",
+        render_mode="reference",
+    )
+    _use_square_model(pipeline)
+
+    pipeline.run(job.id)
+
+    reloaded = db_session.get(db_models.RenderScene, scene_id)
+    assert reloaded is not None
+    assert len(renderer.requests) == 1, (
+        reloaded.failure_code,
+        reloaded.failure_reason,
+    )
+    request = renderer.requests[0]
+    assert [control.role for control in request.control_maps] == [
+        "whitebox",
+        "semantic",
+        "style_ref",
+    ]
+    assert "图3仅用于材质、颜色、灯光、软装和家具审美参考" in frozen_prompt
+    assert [control.delivery for control in request.control_maps] == [
+        "model_input",
+        "model_input",
+        "model_input",
     ]
 
 

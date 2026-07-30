@@ -188,7 +188,13 @@ _CAMERA_LOCK = (
     "门、窗、墙角和家具占位必须留在控制图对应的画面位置与相对大小。"
 )
 
-RENDER_PROMPT_TEMPLATE_VERSION = "render-prompt-v2"
+_STYLE_REFERENCE_LOCK = (
+    "图3仅用于材质、颜色、灯光、软装和家具审美参考，不承载任何结构事实；"
+    "图1白模和图2语义图的墙体、门窗、房间形状、家具数量与位置、相机和裁切关系"
+    "优先级最高，图3不得覆盖、移动、增删或重新解释这些内容。"
+)
+
+RENDER_PROMPT_TEMPLATE_VERSION = "render-prompt-v3"
 RENDER_PROMPT_TEMPLATE_HASH = hashlib.sha256(
     json.dumps(
         {
@@ -196,6 +202,7 @@ RENDER_PROMPT_TEMPLATE_HASH = hashlib.sha256(
             "base_negatives": _BASE_NEGATIVES,
             "overview_composition": _OVERVIEW_COMPOSITION,
             "camera_lock": _CAMERA_LOCK,
+            "style_reference_lock": _STYLE_REFERENCE_LOCK,
             "semantic_palette_legend": SEMANTIC_PALETTE_LEGEND,
         },
         ensure_ascii=False,
@@ -245,6 +252,7 @@ class RenderPromptBuilder:
         furniture_directional: bool = False,
         furniture_spots: list[FurnitureSpot] | None = None,
         furniture_names: list[str] | None = None,
+        has_style_reference: bool = False,
     ) -> RenderPrompt:
         config = style_prompt_config or {}
         visible_opening_ids = (
@@ -277,10 +285,17 @@ class RenderPromptBuilder:
 
         if has_control_image:
             if control_map_style in {"solid", "semantic"}:
-                sentences.append(
-                    "输入包含两张同机位控制图：图1是白模结构控制图，图2是语义分区图；"
-                    "两图表达同一房间、同一机位，必须同时遵守。"
-                )
+                if has_style_reference:
+                    sentences.append(
+                        "输入包含三张图：图1是白模结构控制图，图2是同机位语义分区图，"
+                        "图3是风格参考图；图1和图2表达同一房间、同一机位，必须同时遵守。"
+                    )
+                    sentences.append(_STYLE_REFERENCE_LOCK)
+                else:
+                    sentences.append(
+                        "输入包含两张同机位控制图：图1是白模结构控制图，图2是语义分区图；"
+                        "两图表达同一房间、同一机位，必须同时遵守。"
+                    )
                 sentences.append(SEMANTIC_PALETTE_LEGEND)
             sentences.append(_CAMERA_LOCK)
             # edit:指令式重绘口吻(编辑模型);reference:参考图口吻(默认)。措辞随
