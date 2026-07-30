@@ -580,7 +580,7 @@ export function listAdminUsers(): Promise<AdminUser[]> { return apiRequest({ met
 export function getAdminUser(userId: string): Promise<UserDetail> { return apiRequest({ method: "GET", path: `/api/v1/admin/users/${encodeURIComponent(userId)}` }); }
 
 // Admin Render Jobs
-export function listAdminRenderJobs(): Promise<RenderJobListItem[]> { return apiRequest({ method: "GET", path: "/api/v1/admin/render-jobs" }); }
+export function listAdminRenderJobs(): Promise<RenderJob[]> { return apiRequest({ method: "GET", path: "/api/v1/admin/render-jobs" }); }
 export function getAdminRenderJob(jobId: string): Promise<AdminRenderJobDetail> { return apiRequest({ method: "GET", path: `/api/v1/admin/render-jobs/${encodeURIComponent(jobId)}` }); }
 export function retryRenderScene(sceneId: string): Promise<RetryRenderSceneResponse> { return apiRequest({ method: "POST", path: `/api/v1/admin/render-scenes/${encodeURIComponent(sceneId)}/retry` }); }
 

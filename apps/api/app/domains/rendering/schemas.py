@@ -1,5 +1,6 @@
 from datetime import datetime
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -102,6 +103,25 @@ class RenderAsset(BaseModel):
     provenance: dict | None = None
 
 
+class RenderShadowQualitySummary(BaseModel):
+    status: Literal["not_applicable", "pending", "partial", "completed"]
+    mode: Literal["shadow"] = "shadow"
+    decision: Literal["PASS", "FAIL", "UNKNOWN"] | None = None
+    report_count: int = 0
+    report_types: list[str] = Field(default_factory=list)
+    issue_codes: list[str] = Field(default_factory=list)
+    manual_review_status: Literal["not_configured"] = "not_configured"
+
+
+class RenderInputProfile(BaseModel):
+    model_protocol: str | None = None
+    model_name: str | None = None
+    input_recipe: str = "legacy_unknown"
+    control_bundle_schema_version: str | None = None
+    structure_parser_version: str | None = None
+    kujiale_structure_types: list[str] = Field(default_factory=list)
+
+
 class RenderScene(BaseModel):
     id: str
     job_id: str
@@ -115,6 +135,17 @@ class RenderScene(BaseModel):
     structure_room_id: str | None = None
     camera_params: dict | None = None
     camera_viewport: CameraViewportContractV2 | None = None
+    selected_asset_id: str | None = None
+    result_state: Literal[
+        "ai_result",
+        "preview_only",
+        "pending",
+        "failed",
+    ] = "pending"
+    result_source: str | None = None
+    shadow_quality: RenderShadowQualitySummary = Field(
+        default_factory=lambda: RenderShadowQualitySummary(status="not_applicable")
+    )
 
 
 class RenderJob(BaseModel):
@@ -128,6 +159,7 @@ class RenderJob(BaseModel):
     completed_scene_count: int = 0
     failed_scene_count: int = 0
     failure_summary: str | None = None
+    input_profile: RenderInputProfile = Field(default_factory=RenderInputProfile)
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

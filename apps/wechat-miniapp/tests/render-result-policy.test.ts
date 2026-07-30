@@ -7,9 +7,12 @@ import type {
   RenderScene,
 } from "../miniprogram/models/render";
 import {
+  getResultSourceLabel,
   getRenderFailureCopy,
   getResultImageUrls,
   getResultStatusCopy,
+  getSceneResultKind,
+  getShadowQualityText,
   getSelectedRenderAssets,
   getSelectedSceneAsset,
 } from "../miniprogram/models/render";
@@ -67,6 +70,64 @@ describe("render result asset policy", () => {
     expect(getSelectedSceneAsset(scene)).toEqual(selected);
     expect(getSelectedRenderAssets(job)).toEqual([selected]);
     expect(getResultImageUrls(job)).toEqual([selected.image_url]);
+  });
+
+  it("uses selected_asset_id as the authoritative selected pointer", () => {
+    const statusSelected = buildAsset("status-selected", "selected");
+    const pointerSelected = buildAsset("pointer-selected", "candidate");
+    const scene = buildScene(
+      { selected_asset_id: pointerSelected.id, status: "SUCCEEDED" },
+      [statusSelected, pointerSelected],
+    );
+
+    expect(getSelectedSceneAsset(scene)).toEqual(pointerSelected);
+    expect(getSceneResultKind(scene)).toBe("ai_result");
+  });
+
+  it("labels recent results and camera previews without treating them as current AI output", () => {
+    const recent = buildAsset("recent", "selected");
+    const waitingScene = buildScene({ result_state: "pending", status: "FAILED" });
+    const previewScene = buildScene({
+      camera_viewport: {
+        camera_hash: "a".repeat(64),
+        camera_preset_id: "preset-1",
+        eye_x_mm: 100,
+        eye_y_mm: 100,
+        preview_asset_id: "client-preview:hash",
+        preview_content_hash: "b".repeat(64),
+        target_x_mm: 200,
+        target_y_mm: 200,
+        viewport_contract_version: "camera_viewport_v2",
+      },
+      result_state: "preview_only",
+      status: "PENDING",
+    });
+
+    expect(getSceneResultKind(waitingScene, recent)).toBe("recent_result");
+    expect(getResultSourceLabel("recent_result")).toBe("最近一次 AI 效果图");
+    expect(getSceneResultKind(previewScene)).toBe("camera_preview");
+    expect(getResultSourceLabel("camera_preview")).toBe("机位预览");
+  });
+
+  it("shows shadow quality progress without hiding the selected result", () => {
+    const selected = buildAsset("selected", "selected");
+    const scene = buildScene({
+      assets: [selected],
+      selected_asset_id: selected.id,
+      shadow_quality: {
+        decision: "FAIL",
+        issue_codes: ["unexpected_opening"],
+        manual_review_status: "not_configured",
+        mode: "shadow",
+        report_count: 2,
+        report_types: ["deterministic", "semantic"],
+        status: "completed",
+      },
+      status: "SUCCEEDED",
+    });
+
+    expect(getSelectedSceneAsset(scene)).toEqual(selected);
+    expect(getShadowQualityText(scene)).toBe("质量观察：发现待复核问题");
   });
 
   it("treats a succeeded job without selected assets as having no deliverable", () => {

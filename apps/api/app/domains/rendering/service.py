@@ -27,6 +27,7 @@ from app.domains.rendering.schemas import (
     RenderAsset,
     RenderAttemptDetail,
     RenderControlMapArtifact,
+    RenderInputProfile,
     RenderJob,
     RenderJobListItem,
     RenderJobStatus,
@@ -36,6 +37,7 @@ from app.domains.rendering.schemas import (
     RenderSceneExecutionDetail,
     RenderSceneSpecSnapshot,
     RenderSceneStatus,
+    RenderShadowQualitySummary,
     RetryRenderSceneResponse,
 )
 from app.domains.rendering.state_machine import (
@@ -1021,6 +1023,7 @@ class RenderJobService:
         failed_scene_count = sum(
             scene.status == RenderSceneStatus.FAILED.value for scene in scenes
         )
+        shadow_quality_by_scene = self._build_shadow_quality_summaries(job, scenes)
         return RenderJob(
             id=job.id,
             user_id=job.user_id,
@@ -1031,12 +1034,17 @@ class RenderJobService:
             structure_snapshot=self._to_structure_snapshot_schema(job.structure_snapshot),
             style_template=self._to_style_template_schema(job.style_template),
             scenes=[
-                self._to_render_scene_schema(scene, include_all_assets=include_all_assets)
+                self._to_render_scene_schema(
+                    scene,
+                    include_all_assets=include_all_assets,
+                    shadow_quality=shadow_quality_by_scene[scene.id],
+                )
                 for scene in scenes
             ],
             completed_scene_count=completed_scene_count,
             failed_scene_count=failed_scene_count,
             failure_summary=job.failure_summary,
+            input_profile=self._build_render_input_profile(job),
             created_at=job.created_at,
             updated_at=job.updated_at,
         )
@@ -1240,6 +1248,7 @@ class RenderJobService:
         scene: db_models.RenderScene,
         *,
         include_all_assets: bool = False,
+        shadow_quality: RenderShadowQualitySummary | None = None,
     ) -> RenderScene:
         # 消费端默认只回 selected 候选;评测/管理端 include_all_assets 回全部候选(OPT1-13 S10)
         assets = sorted(scene.assets, key=lambda asset: asset.id)
@@ -1259,6 +1268,30 @@ class RenderJobService:
                     )
             except (TypeError, ValueError):
                 camera_viewport = None
+        selected_asset = next(
+            (
+                asset
+                for asset in scene.assets
+                if asset.id == scene.selected_asset_id
+                or (
+                    scene.selected_asset_id is None
+                    and asset.status == "selected"
+                )
+            ),
+            None,
+        )
+        if selected_asset is not None:
+            result_state = "ai_result"
+            result_source = selected_asset.variant
+        elif scene.status == RenderSceneStatus.FAILED.value:
+            result_state = "failed"
+            result_source = None
+        elif camera_viewport is not None and camera_viewport.preview_asset_id:
+            result_state = "preview_only"
+            result_source = "camera_preview"
+        else:
+            result_state = "pending"
+            result_source = None
         return RenderScene(
             id=scene.id,
             job_id=scene.render_job_id,
@@ -1271,6 +1304,194 @@ class RenderJobService:
             structure_room_id=scene.structure_room_id,
             camera_params=scene.camera_params,
             camera_viewport=camera_viewport,
+            selected_asset_id=selected_asset.id if selected_asset is not None else None,
+            result_state=result_state,
+            result_source=result_source,
+            shadow_quality=(
+                shadow_quality
+                or RenderShadowQualitySummary(status="not_applicable")
+            ),
+        )
+
+    def _build_shadow_quality_summaries(
+        self,
+        job: db_models.RenderJob,
+        scenes: list[db_models.RenderScene],
+    ) -> dict[str, RenderShadowQualitySummary]:
+        renderer_snapshot = (
+            job.renderer_config_snapshot_json
+            if isinstance(job.renderer_config_snapshot_json, dict)
+            else {}
+        )
+        quality_gate = renderer_snapshot.get("quality_gate")
+        quality_gate = quality_gate if isinstance(quality_gate, dict) else {}
+        shadow_expected = any(
+            quality_gate.get(key) == "shadow"
+            for key in ("q2_mode", "q3_mode")
+        )
+        selected_by_scene = {
+            scene.id: scene.selected_asset_id
+            or next(
+                (
+                    asset.id
+                    for asset in scene.assets
+                    if asset.status == "selected"
+                ),
+                None,
+            )
+            for scene in scenes
+        }
+        selected_asset_ids = [
+            asset_id for asset_id in selected_by_scene.values() if asset_id
+        ]
+        reports_by_asset: dict[str, list[db_models.RenderQualityReport]] = {}
+        if selected_asset_ids:
+            reports = self.db_session.scalars(
+                select(db_models.RenderQualityReport)
+                .where(
+                    db_models.RenderQualityReport.render_asset_id.in_(
+                        selected_asset_ids
+                    ),
+                    db_models.RenderQualityReport.mode == "shadow",
+                )
+                .order_by(
+                    db_models.RenderQualityReport.created_at,
+                    db_models.RenderQualityReport.id,
+                )
+            ).all()
+            for report in reports:
+                reports_by_asset.setdefault(report.render_asset_id, []).append(report)
+
+        summaries: dict[str, RenderShadowQualitySummary] = {}
+        for scene in scenes:
+            selected_asset_id = selected_by_scene[scene.id]
+            if selected_asset_id is None:
+                summaries[scene.id] = RenderShadowQualitySummary(
+                    status="not_applicable"
+                )
+                continue
+            reports = reports_by_asset.get(selected_asset_id, [])
+            if not reports:
+                summaries[scene.id] = RenderShadowQualitySummary(
+                    status="pending" if shadow_expected else "not_applicable"
+                )
+                continue
+            report_types = sorted({report.report_type for report in reports})
+            decisions = {report.decision for report in reports}
+            if "FAIL" in decisions:
+                decision = "FAIL"
+            elif "UNKNOWN" in decisions:
+                decision = "UNKNOWN"
+            else:
+                decision = "PASS"
+            issue_codes = sorted(
+                {
+                    str(code)
+                    for report in reports
+                    for issue in (report.issues_json or [])
+                    if isinstance(issue, dict)
+                    for code in [issue.get("code") or issue.get("issue_code")]
+                    if isinstance(code, str) and code
+                }
+            )
+            summaries[scene.id] = RenderShadowQualitySummary(
+                status=(
+                    "completed"
+                    if {"deterministic", "semantic"}.issubset(report_types)
+                    else "partial"
+                ),
+                decision=decision,
+                report_count=len(reports),
+                report_types=report_types,
+                issue_codes=issue_codes,
+            )
+        return summaries
+
+    def _build_render_input_profile(
+        self,
+        job: db_models.RenderJob,
+    ) -> RenderInputProfile:
+        snapshot = (
+            job.renderer_config_snapshot_json
+            if isinstance(job.renderer_config_snapshot_json, dict)
+            else {}
+        )
+        model = snapshot.get("model")
+        model = model if isinstance(model, dict) else {}
+        input_contract = snapshot.get("input_contract")
+        input_contract = input_contract if isinstance(input_contract, dict) else {}
+        has_style_reference = any(
+            self._scene_uses_style_reference(scene)
+            for scene in job.scenes
+        )
+        structure_types = sorted(
+            {
+                str(value)
+                for opening in (
+                    job.structure_snapshot.openings
+                    if job.structure_snapshot is not None
+                    and isinstance(job.structure_snapshot.openings, list)
+                    else []
+                )
+                if isinstance(opening, dict)
+                for value in [
+                    opening.get("raw_type")
+                    or opening.get("opening_subtype")
+                    or opening.get("opening_kind")
+                    or opening.get("tp")
+                ]
+                if value
+            }
+        )
+        return RenderInputProfile(
+            model_protocol=(
+                str(model["protocol"]) if model.get("protocol") else None
+            ),
+            model_name=str(model["model"]) if model.get("model") else None,
+            input_recipe=(
+                "whitebox+semantic+style_ref"
+                if has_style_reference
+                else "whitebox+semantic"
+            ),
+            control_bundle_schema_version=(
+                str(input_contract["control_bundle_schema_version"])
+                if input_contract.get("control_bundle_schema_version")
+                else None
+            ),
+            structure_parser_version=(
+                str(input_contract["structure_parser_version"])
+                if input_contract.get("structure_parser_version")
+                else None
+            ),
+            kujiale_structure_types=structure_types,
+        )
+
+    def _scene_uses_style_reference(self, scene: db_models.RenderScene) -> bool:
+        snapshot = scene.scene_spec_snapshot
+        if snapshot is not None:
+            try:
+                document = json.loads(snapshot.canonical_json)
+                style_reference = (
+                    (document.get("design") or {}).get("style_reference")
+                    if isinstance(document, dict)
+                    else None
+                )
+                if isinstance(style_reference, dict) and style_reference:
+                    return True
+            except (TypeError, ValueError):
+                pass
+        return any(
+            any(
+                item.get("role") == "style_ref"
+                and item.get("delivery") == "model_input"
+                for item in (
+                    (asset.provenance_manifest_json or {}).get("control_maps_sent")
+                    or []
+                )
+                if isinstance(item, dict)
+            )
+            for asset in scene.assets
+            if isinstance(asset.provenance_manifest_json, dict)
         )
 
     def _to_render_asset_schema(self, asset: db_models.RenderAsset) -> RenderAsset:

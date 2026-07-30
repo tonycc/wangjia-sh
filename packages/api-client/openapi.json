@@ -6868,6 +6868,9 @@
             ],
             "title": "Failure Summary"
           },
+          "input_profile": {
+            "$ref": "#/components/schemas/RenderInputProfile"
+          },
           "created_at": {
             "anyOf": [
               {
@@ -11362,6 +11365,68 @@
         ],
         "title": "RenderControlMapArtifact"
       },
+      "RenderInputProfile": {
+        "properties": {
+          "model_protocol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Protocol"
+          },
+          "model_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Name"
+          },
+          "input_recipe": {
+            "type": "string",
+            "title": "Input Recipe",
+            "default": "legacy_unknown"
+          },
+          "control_bundle_schema_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Control Bundle Schema Version"
+          },
+          "structure_parser_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Structure Parser Version"
+          },
+          "kujiale_structure_types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Kujiale Structure Types"
+          }
+        },
+        "type": "object",
+        "title": "RenderInputProfile"
+      },
       "RenderJob": {
         "properties": {
           "id": {
@@ -11432,6 +11497,9 @@
               }
             ],
             "title": "Failure Summary"
+          },
+          "input_profile": {
+            "$ref": "#/components/schemas/RenderInputProfile"
           },
           "created_at": {
             "anyOf": [
@@ -11867,6 +11935,42 @@
                 "type": "null"
               }
             ]
+          },
+          "selected_asset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Asset Id"
+          },
+          "result_state": {
+            "type": "string",
+            "enum": [
+              "ai_result",
+              "preview_only",
+              "pending",
+              "failed"
+            ],
+            "title": "Result State",
+            "default": "pending"
+          },
+          "result_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Source"
+          },
+          "shadow_quality": {
+            "$ref": "#/components/schemas/RenderShadowQualitySummary"
           }
         },
         "type": "object",
@@ -12000,6 +12104,72 @@
           "FAILED"
         ],
         "title": "RenderSceneStatus"
+      },
+      "RenderShadowQualitySummary": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "not_applicable",
+              "pending",
+              "partial",
+              "completed"
+            ],
+            "title": "Status"
+          },
+          "mode": {
+            "type": "string",
+            "const": "shadow",
+            "title": "Mode",
+            "default": "shadow"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "PASS",
+                  "FAIL",
+                  "UNKNOWN"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision"
+          },
+          "report_count": {
+            "type": "integer",
+            "title": "Report Count",
+            "default": 0
+          },
+          "report_types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Report Types"
+          },
+          "issue_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Issue Codes"
+          },
+          "manual_review_status": {
+            "type": "string",
+            "const": "not_configured",
+            "title": "Manual Review Status",
+            "default": "not_configured"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "RenderShadowQualitySummary"
       },
       "ResetConfigFieldsRequest": {
         "properties": {

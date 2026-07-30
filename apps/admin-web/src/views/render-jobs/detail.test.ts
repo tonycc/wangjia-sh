@@ -55,6 +55,7 @@ const succeededJob: AdminRenderJobDetail = {
       id: "scene-1",
       job_id: "job-1",
       room_type: "客厅",
+      result_state: "ai_result",
       status: "SUCCEEDED",
       structure_room_id: "room-1",
       assets: [

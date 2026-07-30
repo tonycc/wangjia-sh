@@ -1571,6 +1571,7 @@ export interface components {
             failed_scene_count: number;
             /** Failure Summary */
             failure_summary?: string | null;
+            input_profile?: components["schemas"]["RenderInputProfile"];
             /** Created At */
             created_at?: string | null;
             /** Updated At */
@@ -3081,6 +3082,24 @@ export interface components {
             /** Source Asset Ids */
             source_asset_ids?: string[];
         };
+        /** RenderInputProfile */
+        RenderInputProfile: {
+            /** Model Protocol */
+            model_protocol?: string | null;
+            /** Model Name */
+            model_name?: string | null;
+            /**
+             * Input Recipe
+             * @default legacy_unknown
+             */
+            input_recipe: string;
+            /** Control Bundle Schema Version */
+            control_bundle_schema_version?: string | null;
+            /** Structure Parser Version */
+            structure_parser_version?: string | null;
+            /** Kujiale Structure Types */
+            kujiale_structure_types?: string[];
+        };
         /** RenderJob */
         RenderJob: {
             /** Id */
@@ -3105,6 +3124,7 @@ export interface components {
             failed_scene_count: number;
             /** Failure Summary */
             failure_summary?: string | null;
+            input_profile?: components["schemas"]["RenderInputProfile"];
             /** Created At */
             created_at?: string | null;
             /** Updated At */
@@ -3246,6 +3266,17 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             camera_viewport?: components["schemas"]["CameraViewportContractV2"] | null;
+            /** Selected Asset Id */
+            selected_asset_id?: string | null;
+            /**
+             * Result State
+             * @default pending
+             * @enum {string}
+             */
+            result_state: "ai_result" | "preview_only" | "pending" | "failed";
+            /** Result Source */
+            result_source?: string | null;
+            shadow_quality?: components["schemas"]["RenderShadowQualitySummary"];
         };
         /** RenderSceneExecutionDetail */
         RenderSceneExecutionDetail: {
@@ -3290,6 +3321,37 @@ export interface components {
          * @enum {string}
          */
         RenderSceneStatus: "PENDING" | "RENDERING" | "SUCCEEDED" | "FAILED";
+        /** RenderShadowQualitySummary */
+        RenderShadowQualitySummary: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "not_applicable" | "pending" | "partial" | "completed";
+            /**
+             * Mode
+             * @default shadow
+             * @constant
+             */
+            mode: "shadow";
+            /** Decision */
+            decision?: ("PASS" | "FAIL" | "UNKNOWN") | null;
+            /**
+             * Report Count
+             * @default 0
+             */
+            report_count: number;
+            /** Report Types */
+            report_types?: string[];
+            /** Issue Codes */
+            issue_codes?: string[];
+            /**
+             * Manual Review Status
+             * @default not_configured
+             * @constant
+             */
+            manual_review_status: "not_configured";
+        };
         /** ResetConfigFieldsRequest */
         ResetConfigFieldsRequest: {
             /** Fields */

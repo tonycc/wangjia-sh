@@ -27,6 +27,13 @@ export interface RenderFailureCopy extends RenderStatusCopy {
   category: RenderFailureCategory;
 }
 
+export type RenderResultKind =
+  | "ai_result"
+  | "recent_result"
+  | "camera_preview"
+  | "failed"
+  | "pending";
+
 export const RENDER_JOB_STATUS_TEXT: Record<RenderJobStatus, string> = {
   CREATED: "已创建",
   EXPIRED: "已过期",
@@ -82,7 +89,43 @@ export function isRenderJobFailed(status: RenderJobStatus): boolean {
 }
 
 export function getSelectedSceneAsset(scene?: RenderScene): RenderAsset | undefined {
-  return (scene?.assets ?? []).find((asset) => asset.status === "selected");
+  const assets = scene?.assets ?? [];
+  return assets.find((asset) => asset.id === scene?.selected_asset_id)
+    ?? assets.find((asset) => asset.status === "selected");
+}
+
+export function getSceneResultKind(
+  scene: RenderScene,
+  recentAsset?: RenderAsset,
+): RenderResultKind {
+  if (getSelectedSceneAsset(scene)) return "ai_result";
+  if (recentAsset) return "recent_result";
+  if (scene.result_state === "preview_only" || scene.camera_viewport?.preview_asset_id) {
+    return "camera_preview";
+  }
+  if (scene.status === "FAILED" || scene.result_state === "failed") return "failed";
+  return "pending";
+}
+
+export function getResultSourceLabel(kind: RenderResultKind): string {
+  const labels: Record<RenderResultKind, string> = {
+    ai_result: "AI 效果图",
+    recent_result: "最近一次 AI 效果图",
+    camera_preview: "机位预览",
+    failed: "渲染失败",
+    pending: "效果图生成中",
+  };
+  return labels[kind];
+}
+
+export function getShadowQualityText(scene: RenderScene): string {
+  const quality = scene.shadow_quality;
+  if (!quality || quality.status === "not_applicable") return "尚无质量报告";
+  if (quality.status === "pending") return "质量检查排队中";
+  if (quality.status === "partial") return "质量检查进行中";
+  if (quality.decision === "FAIL") return "质量观察：发现待复核问题";
+  if (quality.decision === "UNKNOWN") return "质量观察：证据不足";
+  return "质量观察完成";
 }
 
 export function getSelectedRenderAssets(job: RenderJob): RenderAsset[] {

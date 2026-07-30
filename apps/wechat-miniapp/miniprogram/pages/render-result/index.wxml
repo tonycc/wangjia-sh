@@ -45,8 +45,12 @@
     <!-- Bottom info on hero -->
     <view class="hero-info" wx:if="{{rooms.length > 0}}">
       <view class="info-left">
+        <text class="result-source {{activeRoom.resultKind === 'recent_result' ? 'result-source-recent' : ''}}">
+          {{activeRoom.sourceLabel}}
+        </text>
         <text class="room-title">{{activeRoom.roomName}}</text>
         <text class="room-sub">我的设计 · {{areaText}} · {{counterText}}</text>
+        <text class="quality-sub">{{activeRoom.qualityText}}</text>
       </view>
       <view class="regen-btn" bindtap="handleRegenerate">
         <text class="regen-ico">↻</text>
@@ -76,6 +80,7 @@
             </view>
           </view>
           <text class="strip-label {{index === currentIndex ? 'strip-label-on' : ''}}">{{item.roomName}}</text>
+          <text wx:if="{{item.resultKind === 'recent_result'}}" class="strip-source">最近结果</text>
         </view>
       </view>
     </scroll-view>

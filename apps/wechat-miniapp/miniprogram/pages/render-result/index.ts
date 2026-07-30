@@ -1,8 +1,11 @@
-import type { RenderJob, RenderScene } from "../../models/render";
+import type { RenderAsset, RenderJob, RenderScene } from "../../models/render";
 import {
+  getResultSourceLabel,
   getResultStatusCopy,
   getSceneFailureCopy,
+  getSceneResultKind,
   getSceneStatusText,
+  getShadowQualityText,
   getSelectedRenderAssets,
   getSelectedSceneAsset,
 } from "../../models/render";
@@ -10,6 +13,7 @@ import {
   getErrorMessage,
   getLatestRenderJob,
   getRenderJob,
+  listUserRenderJobs,
   saveLatestRenderJob,
   saveSelectedPlan,
   saveSelectedStyleTemplate,
@@ -23,6 +27,9 @@ interface RoomView {
   previewUrl: string;
   isReady: boolean;
   placeholderTitle: string;
+  qualityText: string;
+  resultKind: ReturnType<typeof getSceneResultKind>;
+  sourceLabel: string;
   statusText: string;
   sizeText: string;
 }
@@ -77,7 +84,10 @@ function confirmRegeneration(): Promise<boolean> {
   });
 }
 
-function toRooms(job: RenderJob): RoomView[] {
+function toRooms(
+  job: RenderJob,
+  recentByRoom: Record<string, RenderAsset> = {},
+): RoomView[] {
   const scenes = job.scenes ?? [];
 
   if (scenes.length === 0) {
@@ -91,6 +101,9 @@ function toRooms(job: RenderJob): RoomView[] {
         previewUrl: asset.image_url,
         isReady: true,
         placeholderTitle: "效果图已生成",
+        qualityText: "尚无质量报告",
+        resultKind: "ai_result",
+        sourceLabel: "AI 效果图",
         statusText: "完成",
         sizeText: `${asset.width} × ${asset.height}`,
       }));
@@ -98,12 +111,21 @@ function toRooms(job: RenderJob): RoomView[] {
 
   return scenes.map((scene, index) => {
     const selectedAsset = getSelectedSceneAsset(scene);
-    const asset = selectedAsset && isDisplayableImageUrl(selectedAsset.image_url)
+    const recentAsset = scene.structure_room_id
+      ? recentByRoom[scene.structure_room_id]
+      : undefined;
+    const resultKind = getSceneResultKind(scene, recentAsset);
+    const chosenAsset = selectedAsset ?? recentAsset;
+    const asset = chosenAsset && isDisplayableImageUrl(chosenAsset.image_url)
       ? selectedAsset
+        ? selectedAsset
+        : recentAsset
       : undefined;
     const isReady = Boolean(asset);
     const roomName = getRoomName(scene, index);
-    const failureCopy = scene.status === "FAILED" || (scene.status === "SUCCEEDED" && !asset)
+    const failureCopy = !asset && (
+      scene.status === "FAILED" || scene.status === "SUCCEEDED"
+    )
       ? getSceneFailureCopy(scene)
       : null;
 
@@ -114,8 +136,19 @@ function toRooms(job: RenderJob): RoomView[] {
       imageUrl: asset?.image_url ?? "",
       previewUrl: asset?.image_url ?? "",
       isReady,
-      placeholderTitle: failureCopy?.title ?? `我的${roomName}效果图`,
-      statusText: failureCopy?.note ?? getSceneStatusText(scene),
+      placeholderTitle: (
+        resultKind === "camera_preview"
+          ? "当前机位预览已保留"
+          : failureCopy?.title ?? `我的${roomName}效果图`
+      ),
+      qualityText: getShadowQualityText(scene),
+      resultKind,
+      sourceLabel: getResultSourceLabel(resultKind),
+      statusText: (
+        resultKind === "recent_result"
+          ? "当前任务未生成新图，正在展示最近一次结果"
+          : failureCopy?.note ?? getSceneStatusText(scene)
+      ),
       sizeText: asset ? `${asset.width} × ${asset.height}` : "",
     };
   });
@@ -147,6 +180,8 @@ Page({
     showFloorplan: false,
     statusBarHeight: 44,
   },
+
+  recentByRoom: {} as Record<string, RenderAsset>,
 
   onLoad(options: Record<string, string | undefined>) {
     const { statusBarHeight, windowWidth } = wx.getWindowInfo();
@@ -315,6 +350,7 @@ Page({
       const job = await getRenderJob(jobId);
       saveLatestRenderJob(job);
       this.renderJob(job);
+      void this.loadRecentResults(job);
     } catch (error) {
       this.setData({
         errorMessage: getErrorMessage(error, "结果刷新失败"),
@@ -325,7 +361,7 @@ Page({
   },
 
   renderJob(job: RenderJob) {
-    const rooms = toRooms(job);
+    const rooms = toRooms(job, this.recentByRoom);
     const area = job.floor_plan_snapshot?.area_square_meters ?? 0;
     const index = Math.min(this.data.currentIndex, Math.max(rooms.length - 1, 0));
 
@@ -336,6 +372,39 @@ Page({
     });
 
     this.applyIndex(index);
+  },
+
+  async loadRecentResults(job: RenderJob) {
+    const missingRoomIds = new Set(
+      (job.scenes ?? [])
+        .filter((scene) => !getSelectedSceneAsset(scene))
+        .map((scene) => scene.structure_room_id)
+        .filter((roomId): roomId is string => Boolean(roomId)),
+    );
+    if (missingRoomIds.size === 0) return;
+
+    try {
+      const sourcePlanId = job.floor_plan_snapshot?.source_plan_id;
+      if (!sourcePlanId) return;
+      const jobs = await listUserRenderJobs();
+      for (const item of jobs.slice(0, 8)) {
+        if (item.id === job.id) continue;
+        if (item.floor_plan_snapshot?.source_plan_id !== sourcePlanId) continue;
+        const previous = await getRenderJob(item.id);
+        for (const scene of previous.scenes ?? []) {
+          const roomId = scene.structure_room_id;
+          const asset = getSelectedSceneAsset(scene);
+          if (roomId && missingRoomIds.has(roomId) && asset) {
+            this.recentByRoom[roomId] = asset;
+            missingRoomIds.delete(roomId);
+          }
+        }
+        if (missingRoomIds.size === 0) break;
+      }
+      this.renderJob(job);
+    } catch {
+      // 最近结果是非阻断兜底；当前任务状态仍可正常展示。
+    }
   },
 
   applyIndex(index: number) {

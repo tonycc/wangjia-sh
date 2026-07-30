@@ -492,7 +492,19 @@ def test_admin_detail_includes_full_execution_evidence(db_session: Session) -> N
     job.renderer_config_snapshot_json = {
         "version": "render-config-v1",
         "model": {"model": "wan2.7-image-pro", "protocol": "ali_multimodal"},
+        "input_contract": {
+            "control_bundle_schema_version": "control-bundle-v2",
+            "structure_parser_version": "kujiale-opening-v3",
+            "style_reference_recipe_version": "style-reference-v1",
+        },
     }
+    job.structure_snapshot.openings = [
+        {
+            "opening_kind": "window",
+            "opening_subtype": "bay_window",
+            "raw_type": "PBayWindow",
+        }
+    ]
     scene_spec = db_models.SceneSpecSnapshot(
         id="spec-admin-detail",
         tenant_id=DEFAULT_TENANT_ID,
@@ -501,7 +513,10 @@ def test_admin_detail_includes_full_execution_evidence(db_session: Session) -> N
         schema_version=1,
         canonical_rules_version="v1",
         content_hash="1" * 64,
-        canonical_json='{"camera":{"fov":70},"layout":{"items":[]}}',
+        canonical_json=(
+            '{"camera":{"fov":70},"design":{"style_reference":'
+            '{"asset_id":"style-ref-1"}},"layout":{"items":[]}}'
+        ),
         revision=1,
     )
     scene.scene_spec_snapshot_id = scene_spec.id
@@ -563,6 +578,43 @@ def test_admin_detail_includes_full_execution_evidence(db_session: Session) -> N
         metrics_json={"q0": {"decision": "PASS"}},
         issues_json=[],
     )
+    shadow_deterministic_report = db_models.RenderQualityReport(
+        id="report-admin-shadow-deterministic",
+        tenant_id=DEFAULT_TENANT_ID,
+        render_scene_id=scene_id,
+        render_asset_id=asset.id,
+        report_type="deterministic",
+        schema_version="quality-report-v2",
+        policy_version="quality-shadow-v1",
+        mode="shadow",
+        decision="PASS",
+        input_hash="a" * 64,
+        input_hashes_json={"asset_content_hash": "3" * 64},
+        report_hash="b" * 64,
+        rule_versions_json={"q2": "v2"},
+        metrics_json={"q2": {"decision": "PASS"}},
+        issues_json=[],
+    )
+    shadow_semantic_report = db_models.RenderQualityReport(
+        id="report-admin-shadow-semantic",
+        tenant_id=DEFAULT_TENANT_ID,
+        render_scene_id=scene_id,
+        render_asset_id=asset.id,
+        report_type="semantic",
+        schema_version="semantic-quality-report-v1",
+        policy_version="q3-semantic-shadow-v1",
+        mode="shadow",
+        decision="FAIL",
+        input_hash="c" * 64,
+        input_hashes_json={"asset_content_hash": "3" * 64},
+        report_hash="d" * 64,
+        rule_versions_json={"q3": "v1"},
+        metrics_json={"q3": {"decision": "FAIL"}},
+        issues_json=[
+            {"code": "unexpected_opening", "message": "检测到意外开口"},
+            {"issue_code": "camera_viewpoint_drift", "message": "机位偏移"},
+        ],
+    )
     decision = db_models.RenderRecoveryDecision(
         id="decision-admin-detail",
         tenant_id=DEFAULT_TENANT_ID,
@@ -582,7 +634,18 @@ def test_admin_detail_includes_full_execution_evidence(db_session: Session) -> N
         render_recovery_decision_id=decision.id,
         render_quality_report_id=report.id,
     )
-    db_session.add_all([scene_spec, attempt, asset, report, decision, decision_report])
+    db_session.add_all(
+        [
+            scene_spec,
+            attempt,
+            asset,
+            report,
+            shadow_deterministic_report,
+            shadow_semantic_report,
+            decision,
+            decision_report,
+        ]
+    )
     db_session.commit()
 
     storage = RecordingStorage()
@@ -600,6 +663,25 @@ def test_admin_detail_includes_full_execution_evidence(db_session: Session) -> N
     admin_job = service.get_admin_render_job(job_id=job_id)
 
     assert admin_job.renderer_config_snapshot == job.renderer_config_snapshot_json
+    assert admin_job.input_profile.model_protocol == "ali_multimodal"
+    assert admin_job.input_profile.model_name == "wan2.7-image-pro"
+    assert admin_job.input_profile.input_recipe == "whitebox+semantic+style_ref"
+    assert admin_job.input_profile.control_bundle_schema_version == "control-bundle-v2"
+    assert admin_job.input_profile.structure_parser_version == "kujiale-opening-v3"
+    assert admin_job.input_profile.kujiale_structure_types == ["PBayWindow"]
+    response_scene = admin_job.scenes[0]
+    assert response_scene.selected_asset_id == asset.id
+    assert response_scene.result_state == "ai_result"
+    assert response_scene.result_source == "ai_primary"
+    assert response_scene.shadow_quality.status == "completed"
+    assert response_scene.shadow_quality.decision == "FAIL"
+    assert response_scene.shadow_quality.report_count == 2
+    assert response_scene.shadow_quality.report_types == ["deterministic", "semantic"]
+    assert response_scene.shadow_quality.issue_codes == [
+        "camera_viewpoint_drift",
+        "unexpected_opening",
+    ]
+    assert response_scene.shadow_quality.manual_review_status == "not_configured"
     assert len(admin_job.execution_details) == 1
     detail = admin_job.execution_details[0]
     assert detail.selected_asset_id == asset.id
