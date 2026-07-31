@@ -20,10 +20,10 @@ def _hash_fixture() -> CameraViewportContractV2:
         fov_horizontal_deg=60,
         near_mm=50,
         far_mm=50000,
-        logical_viewport={"width": 1200, "height": 800},
-        provider_input={"width": 1200, "height": 800},
-        requested_output={"width": 1200, "height": 800},
-        display_size={"width": 750, "height": 500},
+        logical_viewport={"width": 960, "height": 1280},
+        provider_input={"width": 960, "height": 1280},
+        requested_output={"width": 960, "height": 1280},
+        display_size={"width": 750, "height": 1000},
         resize_policy_version="resize-policy-v1",
         structure_hash="a" * 64,
         layout_revision=3,
@@ -34,8 +34,8 @@ def test_camera_viewport_hash_matches_cross_runtime_vector() -> None:
     contract = _hash_fixture()
 
     assert camera_viewport_hash(contract) == (
-        "6c13e60942025124bd1780ce6ad2d1cf"
-        "b6dd9356633f689dfb4b5118190aaf23"
+        "7bc38b63a4c85887b90a119b0b098e66"
+        "b2d7868f1e18711c508fb6b222289d64"
     )
 
     validated = contract.model_copy(
@@ -70,7 +70,7 @@ def test_camera_viewport_hash_changes_with_camera_or_layout_revision() -> None:
         ("窄长空间", 1800, 5200),
     ],
 )
-def test_standard_viewport_is_three_by_two_without_crop(
+def test_standard_viewport_is_portrait_three_by_four_without_crop(
     room_label: str,
     width_mm: float,
     depth_mm: float,
@@ -107,13 +107,20 @@ def test_standard_viewport_is_three_by_two_without_crop(
         layout=layout,
         structure_hash=layout.structure_hash,
         layout_revision=0,
-        camera_preset_id=f"system-best-v2:{room.id}:layout-0",
+        camera_preset_id=f"user-selected-v1:{room.id}",
+        camera_xy=(
+            (width_mm * 0.2, depth_mm * 0.2),
+            (width_mm * 0.7, depth_mm * 0.7),
+        ),
+        eye_height_mm=1600,
+        target_height_mm=1000,
+        fov_horizontal_deg=65,
     )
 
-    assert render_size_contract().requested_output == (1200, 800)
-    assert viewport.logical_viewport.model_dump() == {"width": 1200, "height": 800}
-    assert viewport.provider_input.model_dump() == {"width": 1200, "height": 800}
-    assert viewport.requested_output.model_dump() == {"width": 1200, "height": 800}
-    assert viewport.display_size.model_dump() == {"width": 750, "height": 500}
+    assert render_size_contract().requested_output == (960, 1280)
+    assert viewport.logical_viewport.model_dump() == {"width": 960, "height": 1280}
+    assert viewport.provider_input.model_dump() == {"width": 960, "height": 1280}
+    assert viewport.requested_output.model_dump() == {"width": 960, "height": 1280}
+    assert viewport.display_size.model_dump() == {"width": 750, "height": 1000}
     assert viewport.crop_policy == "none"
     validate_camera_viewport_contract(viewport)

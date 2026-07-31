@@ -29,21 +29,21 @@ from app.core.storage import StorageObject
 from app.db import models as db_models
 from app.db.base import Base
 from app.domains.rendering import error_codes
+from app.domains.rendering.control_bundle import bundle_for_delivery
 from app.domains.rendering.control_maps import (
     Point2D,
     RoomGeometry,
     SpatialModel,
 )
-from app.domains.rendering.furniture_layout import FurnitureItem, FurnitureLayout
 from app.domains.rendering.pipeline import RenderPipeline
 from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
-from app.domains.scenes.builder import SceneSpecBuildInput, build_scene_spec
-from app.domains.scenes.service import SceneSpecSnapshotService
 from app.integrations.ai_render.base import AiRenderRequest, AiRenderResult
+from tests.helpers.rendering import freeze_scene_for_test
 
 TENANT = "tenant-integrity"
 ROOM_ID = "A"
 SQUARE = [Point2D(0, 0), Point2D(4000, 0), Point2D(4000, 4000), Point2D(0, 4000)]
+_UNSET = object()
 
 
 @pytest.fixture
@@ -70,9 +70,10 @@ def _model() -> SpatialModel:
 def _job_with_scene(
     db_session: Session,
     *,
-    renderer_config_snapshot: dict | None = None,
+    renderer_config_snapshot: dict | None | object = _UNSET,
     scene_count: int = 1,
     id_suffix: str = "",
+    freeze_scenes: bool = True,
 ) -> tuple[db_models.RenderJob, list[str]]:
     if db_session.get(db_models.User, "user-integrity") is None:
         db_session.add(db_models.User(id="user-integrity", openid="openid-integrity"))
@@ -83,11 +84,49 @@ def _job_with_scene(
                 description="d", enabled=True, prompt_config={},
             )
         )
+    floorplan = db_models.FloorPlanSnapshot(
+        id=f"fp-integrity{id_suffix}",
+        source_plan_id=f"plan-integrity{id_suffix}",
+        city="深圳",
+        community_name="测试小区",
+        name="测试户型",
+        area_square_meters=16,
+        room_summary="1室",
+    )
+    structure = db_models.StructureSnapshot(
+        id=f"snap-integrity{id_suffix}",
+        floor_plan_snapshot_id=floorplan.id,
+        rooms=[
+            {
+                "roomId": ROOM_ID,
+                "name": "客厅",
+                "roomType": "living_room",
+                "area": 16.0,
+                "roomContour": {
+                    "curves": [
+                        {
+                            "tp": "LS2",
+                            "p0": {"x": a[0], "y": a[1]},
+                            "p1": {"x": b[0], "y": b[1]},
+                        }
+                        for a, b in zip(
+                            [(0, 0), (4000, 0), (4000, 4000), (0, 4000), (0, 0)],
+                            [(4000, 0), (4000, 4000), (0, 4000), (0, 0)],
+                            strict=False,
+                        )
+                    ]
+                },
+            }
+        ],
+        walls=[],
+        openings=[],
+        element_mesh_summary=[],
+    )
     job = db_models.RenderJob(
         id=f"job-integrity{id_suffix}", tenant_id=TENANT, user_id="user-integrity",
-        structure_snapshot_id=None,
+        floor_plan_snapshot_id=floorplan.id,
+        structure_snapshot_id=structure.id,
         style_template_id="st-integrity", status=RenderJobStatus.QUEUED.value,
-        renderer_config_snapshot_json=renderer_config_snapshot,
     )
     scene_ids = []
     for index in range(scene_count):
@@ -98,8 +137,23 @@ def _job_with_scene(
         )
         db_session.add(scene)
         scene_ids.append(scene.id)
-    db_session.add(job)
+    db_session.add_all([floorplan, structure, job])
     db_session.commit()
+    if freeze_scenes:
+        for scene_id in scene_ids:
+            scene = db_session.get(db_models.RenderScene, scene_id)
+            assert scene is not None
+            freeze_scene_for_test(
+                db_session,
+                job,
+                scene,
+                camera_xy=((500.0, 3000.0), (2000.0, 2000.0)),
+                render_mode="reference",
+                model_snapshot=_model_snapshot("ali_multimodal"),
+            )
+    if renderer_config_snapshot is not _UNSET:
+        job.renderer_config_snapshot_json = renderer_config_snapshot
+        db_session.commit()
     return job, scene_ids
 
 
@@ -112,33 +166,12 @@ def _persist_spec(
     布局/家具与求解器默认摆位不同(沙发钉 1700,1200),据此可区分 pipeline
     用的是冻结布局还是运行时重解结果。
     """
-    layout = FurnitureLayout(
-        room_id=ROOM_ID,
-        items=[
-            FurnitureItem(
-                slot_id="A:primary:0", name="沙发", role="primary",
-                x_mm=1700.0, y_mm=1200.0, width_mm=2200, depth_mm=900,
-                height_mm=800, orientation_deg=90.0,
-            ),
-        ],
-        structure_hash="struct-hash-integrity",
-        origin_world_x=0.0, origin_world_y=0.0, layout_revision=1,
+    assert scene.scene_spec_snapshot_id is not None
+    row = db_session.get(
+        db_models.SceneSpecSnapshot,
+        scene.scene_spec_snapshot_id,
     )
-    spec = build_scene_spec(
-        SceneSpecBuildInput(
-            structure_snapshot_id="snap-integrity",
-            structure_hash=layout.structure_hash,
-            spatial_model=_model(),
-            target_room_id=ROOM_ID,
-            furniture_layout=layout,
-            style_template_id="st-integrity",
-            style_template_code="modern_minimal",
-            style_prompt_config={},
-        )
-    )
-    row = SceneSpecSnapshotService(db_session).create(tenant_id=TENANT, spec=spec)
-    scene.scene_spec_snapshot_id = row.id
-    db_session.commit()
+    assert row is not None
     return row
 
 
@@ -234,7 +267,7 @@ def _spy_pipeline_bundle(pipeline: RenderPipeline, monkeypatch: pytest.MonkeyPat
 
 
 def test_corrupt_scene_spec_snapshot_fails_scene_without_runtime_fallback(
-    db_session: Session, monkeypatch: pytest.MonkeyPatch
+    db_session: Session,
 ) -> None:
     """快照行在但 canonical_json 损坏(校验失败)→ input_snapshot_invalid,
     不重解布局、不调模型、不写 attempt(§4 原则 #10:已冻结任务不受后续数据影响)。
@@ -247,13 +280,6 @@ def test_corrupt_scene_spec_snapshot_fails_scene_without_runtime_fallback(
     spec_row = _persist_spec(db_session, scene)
     spec_row.canonical_json = "{not-valid-json"
     db_session.commit()
-
-    from app.domains.rendering import pipeline as pipeline_mod
-
-    def _solve_forbidden(*args, **kwargs):
-        raise AssertionError("corrupt frozen snapshot must not fall back to re-solve")
-
-    monkeypatch.setattr(pipeline_mod, "solve_room_layout", _solve_forbidden)
 
     renderer = _RecordingRenderer()
     pipeline = RenderPipeline(
@@ -276,7 +302,7 @@ def test_corrupt_scene_spec_snapshot_fails_scene_without_runtime_fallback(
 
 
 def test_missing_snapshot_row_after_first_render_fails_hard(
-    db_session: Session, monkeypatch: pytest.MonkeyPatch
+    db_session: Session,
 ) -> None:
     """首次渲染成功(已消费冻结输入)→ 快照行丢失 → 重试必须硬失败,
     绝不拿运行时重解冒充原冻结输入(§6.1 不允许在运行中修改输入)。"""
@@ -307,13 +333,6 @@ def test_missing_snapshot_row_after_first_render_fails_hard(
     reloaded.status = RenderSceneStatus.PENDING.value
     db_session.commit()
 
-    from app.domains.rendering import pipeline as pipeline_mod
-
-    def _solve_forbidden(*args, **kwargs):
-        raise AssertionError("re-render must not re-solve without the frozen spec")
-
-    monkeypatch.setattr(pipeline_mod, "solve_room_layout", _solve_forbidden)
-
     job2 = db_session.get(db_models.RenderJob, job.id)
     job2.status = RenderJobStatus.QUEUED.value
     db_session.commit()
@@ -328,7 +347,7 @@ def test_missing_snapshot_row_after_first_render_fails_hard(
 
 
 def test_missing_snapshot_row_before_first_render_fails_hard(
-    db_session: Session, monkeypatch: pytest.MonkeyPatch
+    db_session: Session,
 ) -> None:
     """无豁免:scene 仍 PENDING、从未渲染(无 attempt)而快照行物理缺失 →
     同样 input_snapshot_invalid 硬失败。fail-closed 边界只看快照字段是否
@@ -343,13 +362,6 @@ def test_missing_snapshot_row_before_first_render_fails_hard(
     db_session.commit()
     scene.scene_spec_snapshot_id = snapshot_id
     db_session.commit()
-
-    from app.domains.rendering import pipeline as pipeline_mod
-
-    def _solve_forbidden(*args, **kwargs):
-        raise AssertionError("dangling snapshot id must not fall back to re-solve")
-
-    monkeypatch.setattr(pipeline_mod, "solve_room_layout", _solve_forbidden)
 
     renderer = _RecordingRenderer()
     pipeline = RenderPipeline(
@@ -367,22 +379,11 @@ def test_missing_snapshot_row_before_first_render_fails_hard(
     assert _attempt_count(db_session) == 0  # 无 HTTP 调用 → 无 attempt
 
 
-def test_missing_snapshot_id_still_falls_back_to_runtime(
-    db_session: Session, monkeypatch: pytest.MonkeyPatch
+def test_missing_snapshot_id_fails_closed(
+    db_session: Session,
 ) -> None:
-    """兼容性:scene_spec_snapshot_id IS NULL(旧数据/直接构造)→ 运行时求解。"""
-    job, scene_ids = _job_with_scene(db_session)
-
-    from app.domains.rendering import pipeline as pipeline_mod
-
-    solve_calls: list = []
-    real_solve = pipeline_mod.solve_room_layout
-
-    def spy_solve(*args, **kwargs):
-        solve_calls.append(True)
-        return real_solve(*args, **kwargs)
-
-    monkeypatch.setattr(pipeline_mod, "solve_room_layout", spy_solve)
+    """缺少 SceneSpec V2 一律硬失败，不再运行时重解。"""
+    job, scene_ids = _job_with_scene(db_session, freeze_scenes=False)
 
     renderer = _RecordingRenderer()
     pipeline = RenderPipeline(
@@ -392,10 +393,10 @@ def test_missing_snapshot_id_still_falls_back_to_runtime(
     _use_square_model(pipeline)
     pipeline.run(job.id)
 
-    assert solve_calls  # 回退路径确实重解
     reloaded = db_session.get(db_models.RenderScene, scene_ids[0])
-    assert reloaded.status == RenderSceneStatus.SUCCEEDED.value
-    assert len(renderer.requests) == 1
+    assert reloaded.status == RenderSceneStatus.FAILED.value
+    assert reloaded.failure_code == error_codes.INPUT_SNAPSHOT_INVALID
+    assert renderer.requests == []
 
 
 # ---------------------------------------------------------------------------
@@ -567,11 +568,10 @@ def test_unsupported_snapshot_version_fails_hard(db_session: Session) -> None:
     )
 
 
-def test_unfrozen_job_still_derives_size_contract_at_runtime(
+def test_unfrozen_job_fails_closed_without_runtime_size_derivation(
     db_session: Session,
 ) -> None:
-    """兼容性:job 完全无 renderer_config_snapshot_json(NULL,旧数据/直接构造)
-    → 回退运行时推导(control_image_size),正常渲染。"""
+    """缺少 renderer 快照不再运行时推导尺寸。"""
     job, scene_ids = _job_with_scene(db_session, renderer_config_snapshot=None)
     storage = _MemStorage()
     renderer = _RecordingRenderer()
@@ -584,10 +584,10 @@ def test_unfrozen_job_still_derives_size_contract_at_runtime(
     pipeline.run(job.id)
 
     scene = db_session.get(db_models.RenderScene, scene_ids[0])
-    assert scene.status == RenderSceneStatus.SUCCEEDED.value
-    assert len(renderer.requests) == 1
-    control_puts = [put for put in storage.puts if "/control-maps/" in put[0]]
-    assert len(control_puts) == 2
+    assert scene.status == RenderSceneStatus.FAILED.value
+    assert scene.failure_code == error_codes.INPUT_SNAPSHOT_INVALID
+    assert renderer.requests == []
+    assert storage.puts == []
 
 
 # ---------------------------------------------------------------------------
@@ -598,7 +598,7 @@ def test_unfrozen_job_still_derives_size_contract_at_runtime(
 def test_input_hash_is_full_bundle_hash_for_multi_image_protocol(
     db_session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """多图协议(ali_multimodal):实发双图 → input_hash == 完整 bundle_hash。"""
+    """主模型实发 whitebox+semantic，input_hash 仍取完整 bundle_hash。"""
     job, scene_ids = _job_with_scene(db_session)
     renderer = _RecordingRenderer()
     pipeline = RenderPipeline(
@@ -615,14 +615,14 @@ def test_input_hash_is_full_bundle_hash_for_multi_image_protocol(
     assert len(captured) == 1
     attempt = db_session.scalar(select(db_models.RenderAttempt))
     assert attempt is not None
-    assert attempt.input_hash == captured[0].bundle_hash
+    assert attempt.input_hash == bundle_for_delivery(captured[0]).bundle_hash
 
 
 def test_control_map_signing_failure_fails_scene_consistently(
     db_session: Session,
 ) -> None:
     """model_input 控制图签名失败 → 实发必然缺图 → 场景以稳定签名失败码
-    显式失败,不调模型、不写 attempt(不留"声称双图实发单图"的假痕)。"""
+    显式失败,不调模型、不写 attempt(不留"声称多图实发少图"的假痕)。"""
     job, scene_ids = _job_with_scene(db_session)
     renderer = _RecordingRenderer()
     pipeline = RenderPipeline(

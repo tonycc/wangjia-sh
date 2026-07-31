@@ -19,6 +19,7 @@ from PIL import Image
 from app.domains.rendering.control_bundle import (
     CONTROL_BUNDLE_SCHEMA_V1,
     CONTROL_BUNDLE_SCHEMA_VERSION,
+    CONTROL_RENDERER_VERSION,
     ControlBundle,
     ControlMapAsset,
     ControlMapBuildError,
@@ -84,6 +85,9 @@ def _build(**overrides: object) -> ControlBundle:
         "size_contract": _size_contract(),
         "room_id": "room-living",
         "camera_xy": CAMERA_XY,
+        "camera_eye_height_m": 1.6,
+        "camera_target_height_m": 1.0,
+        "camera_fov_horizontal_deg": 65.0,
         "scene_spec_hash": SCENE_SPEC_HASH,
         "camera_hash": CAMERA_HASH,
         "layout_hash": LAYOUT_HASH,
@@ -108,6 +112,22 @@ def _style_reference() -> StyleReferenceInput:
         width=320,
         height=256,
         object_path="style-references/tenant/style/bedroom/r1.png",
+    )
+
+
+def _wide_style_reference() -> StyleReferenceInput:
+    image = Image.new("RGB", (300, 100), (24, 180, 80))
+    image.paste((230, 32, 32), (0, 0, 60, 100))
+    image.paste((32, 48, 230), (240, 0, 300, 100))
+    output = io.BytesIO()
+    image.save(output, format="PNG")
+    data = output.getvalue()
+    return StyleReferenceInput(
+        png_bytes=data,
+        content_hash=hashlib.sha256(data).hexdigest(),
+        width=300,
+        height=100,
+        object_path="style-references/tenant/style/living-room/wide.png",
     )
 
 
@@ -189,6 +209,29 @@ class TestBundleContents:
             "semantic",
         ]
 
+    def test_portrait_style_reference_preserves_full_landscape_foreground(
+        self,
+    ) -> None:
+        contract = SizeContract(
+            logical_viewport=(96, 128),
+            provider_input=(96, 128),
+            requested_output=(960, 1280),
+            resize_policy_version="resize-policy-v1",
+        )
+        bundle = _build(
+            size_contract=contract,
+            style_reference=_wide_style_reference(),
+        )
+        style = _asset(bundle, "style_ref")
+
+        assert (style.width, style.height) == (96, 128)
+        assert ("transform", "style-ref-contain-blur-v2") in style.parameters
+        with Image.open(io.BytesIO(style.png_bytes)) as rendered:
+            left = rendered.convert("RGB").getpixel((1, 64))
+            right = rendered.convert("RGB").getpixel((94, 64))
+        assert left[0] > 180 and left[2] < 100
+        assert right[2] > 180 and right[0] < 100
+
 
 class TestBundleHash:
     """bundle_hash 稳定性与敏感性(可追溯的前提)。"""
@@ -234,17 +277,43 @@ class TestSameOrigin:
         semantic = _asset(bundle, "semantic")
         assert (whitebox.width, whitebox.height) == (semantic.width, semantic.height)
 
-    def test_default_camera_is_deterministic_per_room(self) -> None:
-        # camera_xy=None 时两图与重复 build 仍走同一房间推导相机(逐字节稳定)
-        bundle = _build(camera_xy=None)
-        again = _build(camera_xy=None)
-        assert bundle.bundle_hash == again.bundle_hash
+    def test_missing_user_camera_is_rejected(self) -> None:
+        with pytest.raises(ControlMapBuildError, match="缺少冻结的完整用户相机"):
+            _build(camera_xy=None)
 
     def test_size_contract_long_edge_flows_into_maps(self) -> None:
         contract = build_size_contract("2048*2048", long_edge=256)
         bundle = _build(size_contract=contract)
         for asset in bundle.control_maps:
             assert (asset.width, asset.height) == contract.provider_input == (256, 256)
+
+    def test_v3_consumes_frozen_target_height_and_horizontal_fov(self) -> None:
+        baseline = _build(
+            control_renderer_version=CONTROL_RENDERER_VERSION,
+            camera_eye_height_m=1.5,
+            camera_target_height_m=1.0,
+            camera_fov_horizontal_deg=60.0,
+        )
+        changed = _build(
+            control_renderer_version=CONTROL_RENDERER_VERSION,
+            camera_eye_height_m=2.2,
+            camera_target_height_m=1.2,
+            camera_fov_horizontal_deg=74.0,
+        )
+
+        assert _asset(baseline, "semantic").content_hash != _asset(
+            changed,
+            "semantic",
+        ).content_hash
+
+    def test_legacy_v2_renderer_is_rejected(self) -> None:
+        with pytest.raises(ControlMapBuildError, match="不支持的 control renderer"):
+            _build(
+                control_renderer_version="control-renderer-v2",
+                camera_eye_height_m=1.5,
+                camera_target_height_m=1.0,
+                camera_fov_horizontal_deg=60.0,
+            )
 
 
 class TestFailureSemantics:

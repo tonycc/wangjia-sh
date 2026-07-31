@@ -238,10 +238,10 @@ class TestCheckCamera:
         assert result.ok is True
         assert result.failure_code is None
 
-    def test_none_camera_passes(self) -> None:
-        # 未选定机位 → 渲染器走确定性推导相机,preflight 不拦
+    def test_none_camera_rejected(self) -> None:
         result = check_camera(None, _room())
-        assert result.ok is True
+        assert result.ok is False
+        assert result.failure_code == error_codes.INPUT_CAMERA_INVALID
 
     @pytest.mark.parametrize(
         "bad_point",
@@ -641,7 +641,7 @@ class TestRunPreflight:
         assert result.ok is False
         assert result.failure_code == error_codes.INPUT_STRUCTURE_ROOM_MISSING
 
-    def test_none_camera_still_reaches_bundle_check(self) -> None:
+    def test_none_camera_is_rejected(self) -> None:
         result = run_preflight(
             _spatial_model(),
             "room-living",
@@ -651,4 +651,5 @@ class TestRunPreflight:
             _size_contract(),
             "ali_multimodal",
         )
-        assert result.ok is True
+        assert result.ok is False
+        assert result.failure_code == error_codes.INPUT_CAMERA_INVALID

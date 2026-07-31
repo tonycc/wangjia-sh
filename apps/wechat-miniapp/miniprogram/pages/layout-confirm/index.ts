@@ -15,10 +15,6 @@ import {
   saveLayoutOverride,
 } from "../../services/api";
 import { ApiError } from "../../services/api";
-import {
-  refreshRenderSpaceVariant,
-  resolveRenderSpaceUrl,
-} from "../../services/page-variant";
 import type { ConfirmStructure, PlanFurniture } from "../../lib/floorplan/plan-view";
 import {
   getSnapshotStageScale,
@@ -348,7 +344,6 @@ Page({
     });
     void this.loadLayout(plan);
     // 双轨开关:进页时异步刷新缓存,跳转效果图页时按缓存选 3D/2D 链路
-    void refreshRenderSpaceVariant();
   },
 
   onShow() {
@@ -680,7 +675,7 @@ Page({
     // 逐空间渲染:进入效果页(plan/style 已存于 storage),用户在页内选空间逐个渲染;
     // 双轨并存:按运营端开关选择 2D 平面版/3D 预览版页面
     wx.navigateTo({
-      url: resolveRenderSpaceUrl(snapshotId),
+      url: `/pages/render-space/index?snapshotId=${encodeURIComponent(snapshotId)}`,
     });
   },
 });

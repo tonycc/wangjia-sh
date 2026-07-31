@@ -13,6 +13,7 @@ export default defineConfig(({ mode }) => {
     plugins: [vue()],
     test: {
       environment: "jsdom",
+      setupFiles: ["./src/test/setup.ts"],
     },
     server: {
       host: "0.0.0.0",

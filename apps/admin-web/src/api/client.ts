@@ -397,7 +397,6 @@ export interface AdminRenderingConfig {
 export interface AdminFeatureFlagsConfig {
   consult_lead_enabled: boolean;
   render_retry_enabled: boolean;
-  render_space_plan_enabled: boolean;
   wechat_subscribe_message_enabled: boolean;
   customized_fields: string[];
 }
@@ -459,7 +458,6 @@ export interface RetryRenderSceneResponse { scene_id: string; status: string; re
 export interface UpdateAdminFeatureFlagsConfigRequest {
   consult_lead_enabled?: boolean;
   render_retry_enabled?: boolean;
-  render_space_plan_enabled?: boolean;
   wechat_subscribe_message_enabled?: boolean;
 }
 export interface UpdateAdminKujialeConfigRequest { kujiale_mode?: string; app_key?: string; app_secret?: string; }

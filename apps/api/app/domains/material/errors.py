@@ -36,6 +36,25 @@ class CodeExistsError(Exception):
 
 
 class MaterialInUseError(Exception):
-    def __init__(self, product_id: str) -> None:
-        self.product_id = product_id
-        super().__init__(f"Cannot delete product {product_id}: active SKUs exist")
+    def __init__(self, entity: str, entity_id: str, reason: str) -> None:
+        self.entity = entity
+        self.entity_id = entity_id
+        self.reason = reason
+        super().__init__(f"Cannot delete {entity} {entity_id}: {reason}")
+
+
+class CategoryHierarchyError(Exception):
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+
+
+class TagGroupNotFoundError(Exception):
+    def __init__(self, group_id: str) -> None:
+        self.group_id = group_id
+        super().__init__(f"Tag group not found: {group_id}")
+
+
+class TagNotFoundError(Exception):
+    def __init__(self, tag_id: str) -> None:
+        self.tag_id = tag_id
+        super().__init__(f"Tag not found: {tag_id}")

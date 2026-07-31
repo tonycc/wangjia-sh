@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { CameraPreset } from "../miniprogram/lib/floorplan/camera-presets";
+import type { UserCamera } from "../miniprogram/lib/floorplan/camera-navigation";
 import {
+  CAMERA_STORAGE_PREFIX,
   cameraStorageScope,
   readStoredCameras,
   selectedCameraForSpace,
@@ -15,15 +16,17 @@ const roomPolygon = [
   { x: 6000, y: 4000 },
   { x: 0, y: 4000 },
 ];
-const preset: CameraPreset = {
+const preset: UserCamera = {
   eyeXMm: 1000,
   eyeYMm: 1000,
+  fovHorizontalDeg: 65,
   targetXMm: 5000,
   targetYMm: 3000,
 };
-const blockedCamera: CameraPreset = {
+const blockedCamera: UserCamera = {
   eyeXMm: 1000,
   eyeYMm: 2000,
+  fovHorizontalDeg: 65,
   targetXMm: 5000,
   targetYMm: 2000,
 };
@@ -42,8 +45,8 @@ const space: SpaceCore = {
       yMm: 2000,
     },
   ],
+  initialCamera: preset,
   label: "次卧",
-  presets: [preset],
   roomId: "bedroom",
   worldPolygon: roomPolygon,
 };
@@ -71,13 +74,32 @@ describe("render-space camera persistence", () => {
     ).not.toBe(cameraStorageScope("plan-1", layout));
   });
 
-  it("uses the visible preset when no custom camera was restored", () => {
-    expect(selectedCameraForSpace({ ...space, presetIndex: 0 }, {})).toEqual(preset);
+  it("uses a new cache namespace for cameras that include optical FOV", () => {
+    expect(CAMERA_STORAGE_PREFIX).toBe("render-space-cameras:v11:");
+  });
+
+  it("uses the navigation start when no user camera was restored", () => {
+    expect(selectedCameraForSpace(space, {})).toEqual(preset);
   });
 
   it("drops a cached camera whose sightline is now blocked by furniture", () => {
     vi.stubGlobal("wx", {
       getStorageSync: vi.fn(() => ({ bedroom: blockedCamera })),
+    });
+
+    expect(readStoredCameras("scope-1", [space])).toEqual({});
+  });
+
+  it("does not restore legacy cached cameras without optical FOV", () => {
+    vi.stubGlobal("wx", {
+      getStorageSync: vi.fn(() => ({
+        bedroom: {
+          eyeXMm: 1000,
+          eyeYMm: 1000,
+          targetXMm: 5000,
+          targetYMm: 3000,
+        },
+      })),
     });
 
     expect(readStoredCameras("scope-1", [space])).toEqual({});

@@ -26,6 +26,7 @@ from app.domains.rendering.perspective import (
     camera_for_room,
     camera_obstacles_for_layout,
     structural_camera_obstacles,
+    validate_user_camera,
     validate_user_camera_xy,
 )
 from app.domains.rendering.viewport_contract import CameraViewportContractV2
@@ -330,6 +331,7 @@ def _build_presentation(
     room,
     *,
     camera_xy: CameraXY | None,
+    viewport_contract: CameraViewportContractV2 | None,
     camera_obstacles: list[CameraObstacle],
     output_width: int,
     output_height: int,
@@ -339,6 +341,61 @@ def _build_presentation(
     near: AssumedValue,
     far: AssumedValue,
 ) -> PresentationLayer:
+    if viewport_contract is not None:
+        viewport_camera_xy = viewport_contract.camera_xy
+        reason = validate_user_camera(
+            viewport_camera_xy,
+            room_polygon,
+            eye_height_mm=viewport_contract.eye_mm.y,
+            target_height_mm=viewport_contract.target_mm.y,
+            fov_horizontal_deg=viewport_contract.fov_horizontal_deg,
+            obstacles=camera_obstacles,
+        )
+        if reason is not None:
+            raise SceneSpecValidationError("input_camera_invalid", reason)
+        def user_value(value: float) -> AssumedValue:
+            return _assumed(
+                value,
+                ValueSource.USER_OVERRIDE,
+                confidence=1.0,
+                rule_version=viewport_contract.version,
+                user_confirmed=True,
+            )
+        return PresentationLayer(
+            camera=CameraSpec(
+                eye_mm=Vec3Mm(
+                    x=viewport_contract.eye_mm.x,
+                    y=viewport_contract.eye_mm.y,
+                    z=viewport_contract.eye_mm.z,
+                ),
+                target_mm=Vec3Mm(
+                    x=viewport_contract.target_mm.x,
+                    y=viewport_contract.target_mm.y,
+                    z=viewport_contract.target_mm.z,
+                ),
+                eye_height_mm=user_value(viewport_contract.eye_mm.y),
+                target_height_mm=user_value(viewport_contract.target_mm.y),
+                fov_horizontal_deg=user_value(
+                    viewport_contract.fov_horizontal_deg
+                ),
+                near_mm=near,
+                far_mm=far,
+                plan_eye=PlanPointMm(
+                    x=viewport_contract.eye_mm.x,
+                    y=viewport_contract.eye_mm.z,
+                ),
+                plan_target=PlanPointMm(
+                    x=viewport_contract.target_mm.x,
+                    y=viewport_contract.target_mm.z,
+                ),
+                source=ValueSource.USER_OVERRIDE,
+            ),
+            output_size=OutputSize(
+                width=output_width,
+                height=output_height,
+                source=ValueSource.SYSTEM_DEFAULT,
+            ),
+        )
     used_override = camera_xy is not None
     if camera_xy is not None and not _camera_override_valid(
         room_polygon,
@@ -516,6 +573,7 @@ def build_scene_spec(inp: SceneSpecBuildInput) -> SceneSpecV1:
         room.polygon,
         room,
         camera_xy=inp.camera_xy,
+        viewport_contract=inp.viewport_contract,
         camera_obstacles=camera_obstacles,
         output_width=inp.output_width,
         output_height=inp.output_height,

@@ -165,6 +165,11 @@ const router = createRouter({
           meta: { title: "类目管理", permission: "material:write" },
         },
         {
+          path: "materials/tags",
+          component: () => import("./views/material/TagManagement.vue"),
+          meta: { title: "标签管理", permission: "material:write" },
+        },
+        {
           path: "materials/brands",
           component: () => import("./views/material/BrandList.vue"),
           meta: { title: "品牌管理", permission: "material:write" },

@@ -57,7 +57,7 @@ from app.domains.rendering.config_freeze import (
     QUALITY_VLM_READY,
 )
 from app.domains.rendering.control_maps import SpatialModelBuilder
-from app.domains.rendering.pipeline import RenderPipeline
+from app.domains.rendering.pipeline import RenderPipeline, _layout_from_spec
 from app.domains.rendering.quality_report import (
     DECISION_FAIL,
     DECISION_PASS,
@@ -82,6 +82,13 @@ from app.domains.rendering.schemas import (
 from app.domains.rendering.semantic_quality import SemanticQualityReportV1
 from app.domains.rendering.service import RenderJobService
 from app.domains.rendering.structure_validation import structure_snapshot_source
+from app.domains.rendering.viewport_contract import (
+    CAMERA_VIEWPORT_OUTPUT_SIZE,
+    build_camera_viewport_contract,
+)
+from app.domains.scenes.canonical import with_content_hash
+from app.domains.scenes.schemas_v2 import SceneSpecV2
+from app.domains.scenes.service import SceneSpecSnapshotService
 from app.integrations.ai_render.base import AiRenderRequest, AiRenderResult
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
@@ -97,7 +104,11 @@ from app.integrations.quality_vlm.base import (
 TENANT_ID = "tenant-quality-worker"
 
 
-def _png_bytes(seed: int = 7, width: int = 1200, height: int = 800) -> bytes:
+def _png_bytes(
+    seed: int = 7,
+    width: int = CAMERA_VIEWPORT_OUTPUT_SIZE[0],
+    height: int = CAMERA_VIEWPORT_OUTPUT_SIZE[1],
+) -> bytes:
     """确定性非空白 PNG:随机渐变带(种子固定),直方图方差远离 blank 阈值。"""
     rng = random.Random(seed)
     image = Image.new("RGB", (width, height))
@@ -126,7 +137,7 @@ class FakeRenderJobQueue:
 
 
 class PngRenderAdapter:
-    """返回真实 1200×800 PNG 字节，与 R3 冻结视口同画幅。"""
+    """返回真实 960×1280 PNG 字节，与冻结的 3:4 竖版视口同画幅。"""
 
     protocol = "ali_multimodal"
 
@@ -138,8 +149,8 @@ class PngRenderAdapter:
             image_url=f"openai://images/{request.scene_id}",
             image_bytes=self.payload,
             mime_type="image/png",
-            width=1200,
-            height=800,
+            width=CAMERA_VIEWPORT_OUTPUT_SIZE[0],
+            height=CAMERA_VIEWPORT_OUTPUT_SIZE[1],
             provider_request_id=f"openai-{request.scene_id}",
         )
 
@@ -255,17 +266,14 @@ def _render_one_asset(
     storage: _MemStorage,
     *,
     payload: bytes = ASSET_BYTES,
-    keep_frozen_scene_specs: bool = True,
     renderer: PngRenderAdapter | None = None,
     model_protocol: str | None = None,
 ) -> dict[str, object]:
     """真实 pipeline 跑一个场景到成功,返回 job/scene/asset 对象。
 
     保留建单生成的首个场景及其 SceneSpec 冻结(SCENE-002 生产在线路径),
-    只删除多余场景——quality worker 的 Q0 回放上下文依赖这条冻结链。
-    keep_frozen_scene_specs=False 时解除冻结(无冻结回退路径,用于重渲染/
-    content-hash 变化场景:回退路径的 layout 是运行时求解,新渲染的
-    input_hash 与旧资产不同)。
+    只删除多余场景——quality worker 的 Q0 回放上下文依赖这条冻结链；
+    当前合同要求完整用户相机和 SceneSpec V2，测试不再提供解除冻结的旧回退。
     renderer 可替换渲染适配器(默认 ali_multimodal 多图协议);
     model_protocol 在建单后改写冻结快照与模型配置的 protocol——单图协议
     变体用它把整条链路(pipeline 降级 + worker 回放)切到同一协议。
@@ -285,6 +293,17 @@ def _render_one_asset(
         CreateRenderJobRequest(
             plan_id="kjl-sz-sunshine-a2",
             style_template_id="style-modern-minimal",
+            structure_room_ids=["843"],
+            room_cameras=[{
+                "room_id": "843",
+                "eye_x_mm": -17800,
+                "eye_y_mm": -1700,
+                "target_x_mm": -14500,
+                "target_y_mm": 500,
+                "eye_height_mm": 1600,
+                "target_height_mm": 1000,
+                "fov_horizontal_deg": 65,
+            }],
         ),
         tenant_id=TENANT_ID,
     )
@@ -294,8 +313,6 @@ def _render_one_asset(
     for scene in existing_scenes[1:]:
         db_session.delete(scene)
     db_session.flush()
-    if not keep_frozen_scene_specs:
-        existing_scenes[0].scene_spec_snapshot_id = None
     if model_protocol is not None:
         job_row = db_session.get(db_models.RenderJob, job.id)
         assert job_row is not None
@@ -1055,9 +1072,9 @@ def test_worker_stale_content_hash_skips_provenance_attach(
 ) -> None:
     """资产内容变化后(重渲染新产物),旧事件不写 provenance、不爆重试。
 
-    真实序列:第一版渲染成功(事件 E 生成、未消费)→ 家具覆盖演进
-    layout_revision(重渲染的正常语义:输入已演进,新 input_hash 不与
-    260721 唯一约束冲突)→ 第二版渲染产出新资产(新字节、新
+    真实序列:第一版渲染成功(事件 E 生成、未消费)→ 用户调整完整冻结相机
+    (重渲染的正常语义:输入已演进,新 input_hash 不与 260721 唯一约束
+    冲突)→ 第二版渲染产出新资产(新字节、新
     content_hash)→ 迟到的 E 此时消费:报告仍属被评测旧字节(落库
     保留,唯一键含 asset_id 与新资产不冲突),旧资产的 provenance 挂接
     合法;selected/状态不被 shadow 回写(§10)。
@@ -1071,26 +1088,62 @@ def test_worker_stale_content_hash_skips_provenance_attach(
     assert job is not None
     old_event_payload = _payload(graph)
 
-    # 机位覆盖演进(生产「换机位重渲」路径):scene.camera_params 是
-    # pipeline 机位选择的第二优先源(冻结 spec 未冻结用户机位时),改
-    # camera_params → camera_hash 变 → input_hash 变,绕开 260721 唯一约束
-    # (同输入重试的冲突语义由下面的 test_rerender_same_input_collides 钉住)。
-    # 机位按真实房间多边形内取点(mock 户型坐标随 Kujiale mock 数据演进,
-    # 不硬编码世界坐标)。
+    # 用一份新的、完整的 SceneSpec V2 冻结用户相机模拟「用户调整视角后
+    # 重新渲染」：只调整合法 FOV，保持原 eye/target 和结构/布局不变。
+    # 新 viewport camera_hash 与 SceneSpec content_hash 会让 render_input_hash
+    # 演进，从而不依赖已删除的 scene.camera_params/无快照回退。
+    snapshot_service = SceneSpecSnapshotService(db_session)
+    assert scene.scene_spec_snapshot_id is not None
+    old_spec = snapshot_service.load_spec(
+        tenant_id=TENANT_ID,
+        snapshot_id=scene.scene_spec_snapshot_id,
+    )
+    assert isinstance(old_spec, SceneSpecV2)
+    old_viewport = old_spec.presentation.viewport_contract
+    assert old_viewport is not None
+    layout = _layout_from_spec(old_spec)
+    assert layout is not None
     spatial_model = SpatialModelBuilder().build(
         structure_snapshot_source(job.structure_snapshot)
     )
-    room_polygon = spatial_model.rooms[0].polygon
-    xs = [point.x for point in room_polygon]
-    ys = [point.y for point in room_polygon]
-    mid_x, mid_y = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
-    span = max(min(max(xs) - min(xs), max(ys) - min(ys)) / 4, 400.0)
-    scene.camera_params = {
-        "v": 1,
-        "eye": [mid_x - span / 2, mid_y - span / 2],
-        "target": [mid_x + span / 2, mid_y + span / 2],
-    }
-    db_session.commit()
+    room = next(item for item in spatial_model.rooms if item.id == scene.structure_room_id)
+    rerender_fov = old_viewport.fov_horizontal_deg + 1
+    new_viewport = build_camera_viewport_contract(
+        room=room,
+        spatial_model=spatial_model,
+        layout=layout,
+        structure_hash=layout.structure_hash,
+        layout_revision=layout.layout_revision,
+        camera_preset_id=old_viewport.camera_preset_id,
+        camera_xy=old_viewport.camera_xy,
+        eye_height_mm=old_viewport.eye_mm.y,
+        target_height_mm=old_viewport.target_mm.y,
+        fov_horizontal_deg=rerender_fov,
+    )
+    old_camera = old_spec.presentation.camera
+    new_camera = old_camera.model_copy(
+        update={
+            "fov_horizontal_deg": old_camera.fov_horizontal_deg.model_copy(
+                update={"value": rerender_fov}
+            )
+        }
+    )
+    new_spec = with_content_hash(
+        old_spec.model_copy(
+            update={
+                "metadata": old_spec.metadata.model_copy(
+                    update={"content_hash": None}
+                ),
+                "presentation": old_spec.presentation.model_copy(
+                    update={
+                        "camera": new_camera,
+                        "viewport_contract": new_viewport,
+                    }
+                ),
+            }
+        )
+    )
+    new_snapshot = snapshot_service.create(tenant_id=TENANT_ID, spec=new_spec)
 
     # retry 重置场景(生产 retry_failed_scene 的状态面:场景回 PENDING、
     # job 回 RENDERING;selected_asset_id 保留至新资产落库时替换)
@@ -1098,18 +1151,27 @@ def test_worker_stale_content_hash_skips_provenance_attach(
     scene.failure_reason = None
     scene.failure_code = None
     scene.failure_origin = None
-    # R3 后 SceneSpec 已冻结完整相机合同；本用例要构造“输入已演进”的第二次
-    # 渲染，显式解除当前场景冻结，才允许新的 camera_params 进入回退链路。
-    scene.scene_spec_snapshot_id = None
+    scene.scene_spec_snapshot_id = new_snapshot.id
     job.status = RenderJobStatus.RENDERING.value
     db_session.commit()
+    frozen = job.renderer_config_snapshot_json or {}
     RenderPipeline(
         db_session=db_session,
         renderer=PngRenderAdapter(_png_bytes(seed=42)),
         storage=storage,
+        control_map_style=str(frozen.get("control_map_style", "solid")),
+        furniture_control_style=str(
+            frozen.get("furniture_control_style", "none")
+        ),
+        render_mode=str(frozen.get("render_mode", "reference")),
     ).run(job.id)
 
     db_session.expire_all()  # 二版渲染后按 DB 提交态断言(会话缓存会掩盖新资产)
+    db_session.refresh(scene)
+    assert scene.status == RenderSceneStatus.SUCCEEDED.value, (
+        scene.failure_code,
+        scene.failure_reason,
+    )
     new_asset = db_session.get(db_models.RenderAsset, scene.selected_asset_id)
     assert new_asset is not None
     assert new_asset.id != old_asset.id

@@ -22,6 +22,7 @@ from app.domains.ai_models.models import AiModelConfig
 from app.domains.rendering import error_codes
 from app.domains.rendering.pipeline import RenderPipeline
 from app.domains.rendering.recovery_contracts import RepairRegionV1
+from tests.helpers.rendering import frozen_pipeline_kwargs
 from tests.workers.test_quality_tasks import (
     TENANT_ID,
     PngRenderAdapter,
@@ -134,6 +135,7 @@ def test_repair_candidate_passes_q0_without_mismatch(db_session, user, storage) 
     pipeline = RenderPipeline(
         db_session=db_session, renderer=PngRenderAdapter(), storage=storage,
         repairer=PngRenderAdapter(), repairer_snapshot={"protocol": "ali_multimodal"},
+        **frozen_pipeline_kwargs(scene.render_job),
     )
     b_id = pipeline._run_paid_repair(scene, "tok-closed", source.id, _region(source))
 
@@ -154,14 +156,9 @@ def test_regenerate_candidate_passes_q0_without_bundle_mismatch_derived_camera(
     """A2 candidate(默认派生机位)-> 真实 Q0 -> 不报 bundle/hash/provenance mismatch。"""
     graph = _render_one_asset(db_session, user, storage)
     scene = graph["scene"]
-    snapshot = scene.render_job.renderer_config_snapshot_json or {}
-
     pipeline = RenderPipeline(
         db_session=db_session, renderer=PngRenderAdapter(), storage=storage,
-        control_map_style=str(snapshot.get("control_map_style", "solid")),
-        furniture_control_style=str(
-            snapshot.get("furniture_control_style", "none")
-        ),
+        **frozen_pipeline_kwargs(scene.render_job),
     )
     a2_id = pipeline._run_paid_regenerate(scene, "tok-closed", "prompt_delta")
 

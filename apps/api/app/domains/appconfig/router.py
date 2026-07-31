@@ -17,5 +17,4 @@ def get_app_config(
     cfg = get_effective_config(db_session)
     return AppConfig(
         consult_lead_enabled=cfg.consult_lead_enabled,
-        render_space_plan_enabled=cfg.render_space_plan_enabled,
     )

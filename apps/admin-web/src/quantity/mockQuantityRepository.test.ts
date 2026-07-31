@@ -1,5 +1,32 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createMockQuantityRepository } from "./mockQuantityRepository";
+
+vi.mock("../material/materialRepository", () => ({
+  materialRepository: {
+    getSku: vi.fn(async (skuId: string) => ({
+      id: skuId,
+      code: skuId,
+      name: skuId === "c-288t" ? "288T-净水器" : skuId,
+      category_id: "water-purifier",
+      brand_id: "brand-central",
+      brand_name: "集采价格表",
+      description: null,
+      status: "active",
+      tags: [],
+      price: "2999.00",
+    })),
+    listBrands: vi.fn(async () => ({
+      brands: [{
+        id: "brand-central",
+        code: "central",
+        name: "集采价格表",
+        country: "中国",
+        description: null,
+        status: "active",
+      }],
+    })),
+  },
+}));
 
 describe("mock quantity repository", () => {
   it("provides filterable sample sheets for local acceptance", async () => {

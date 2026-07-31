@@ -2496,6 +2496,492 @@
         }
       }
     },
+    "/api/v1/supply/materials/tag-groups": {
+      "get": {
+        "tags": [
+          "material"
+        ],
+        "summary": "List Tag Groups",
+        "operationId": "list_tag_groups_api_v1_supply_materials_tag_groups_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TagGroupResponse"
+                  },
+                  "title": "Response List Tag Groups Api V1 Supply Materials Tag Groups Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "material"
+        ],
+        "summary": "Create Tag Group",
+        "operationId": "create_tag_group_api_v1_supply_materials_tag_groups_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagGroupCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagGroupResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supply/materials/tag-groups/{group_id}": {
+      "patch": {
+        "tags": [
+          "material"
+        ],
+        "summary": "Update Tag Group",
+        "operationId": "update_tag_group_api_v1_supply_materials_tag_groups__group_id__patch",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagGroupUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagGroupResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "material"
+        ],
+        "summary": "Delete Tag Group",
+        "operationId": "delete_tag_group_api_v1_supply_materials_tag_groups__group_id__delete",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supply/materials/tags": {
+      "get": {
+        "tags": [
+          "material"
+        ],
+        "summary": "List Tags",
+        "operationId": "list_tags_api_v1_supply_materials_tags_get",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TagResponse"
+                  },
+                  "title": "Response List Tags Api V1 Supply Materials Tags Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "material"
+        ],
+        "summary": "Create Tag",
+        "operationId": "create_tag_api_v1_supply_materials_tags_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/supply/materials/tags/{tag_id}": {
+      "patch": {
+        "tags": [
+          "material"
+        ],
+        "summary": "Update Tag",
+        "operationId": "update_tag_api_v1_supply_materials_tags__tag_id__patch",
+        "parameters": [
+          {
+            "name": "tag_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tag Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "material"
+        ],
+        "summary": "Delete Tag",
+        "operationId": "delete_tag_api_v1_supply_materials_tags__tag_id__delete",
+        "parameters": [
+          {
+            "name": "tag_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tag Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/supply/materials/brands": {
       "get": {
         "tags": [
@@ -2833,6 +3319,38 @@
                 }
               ],
               "title": "Status"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Keyword"
+            }
+          },
+          {
+            "name": "tag_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tag Id"
             }
           },
           {
@@ -6709,10 +7227,6 @@
             "type": "boolean",
             "title": "Render Retry Enabled"
           },
-          "render_space_plan_enabled": {
-            "type": "boolean",
-            "title": "Render Space Plan Enabled"
-          },
           "wechat_subscribe_message_enabled": {
             "type": "boolean",
             "title": "Wechat Subscribe Message Enabled"
@@ -6729,7 +7243,6 @@
         "required": [
           "consult_lead_enabled",
           "render_retry_enabled",
-          "render_space_plan_enabled",
           "wechat_subscribe_message_enabled",
           "customized_fields"
         ],
@@ -7495,16 +8008,11 @@
           "consult_lead_enabled": {
             "type": "boolean",
             "title": "Consult Lead Enabled"
-          },
-          "render_space_plan_enabled": {
-            "type": "boolean",
-            "title": "Render Space Plan Enabled"
           }
         },
         "type": "object",
         "required": [
-          "consult_lead_enabled",
-          "render_space_plan_enabled"
+          "consult_lead_enabled"
         ],
         "title": "AppConfig",
         "description": "Public, non-sensitive runtime flags the miniapp reads to toggle UI entries."
@@ -7534,12 +8042,6 @@
       },
       "BrandCreate": {
         "properties": {
-          "code": {
-            "type": "string",
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Code"
-          },
           "name": {
             "type": "string",
             "maxLength": 128,
@@ -7571,7 +8073,6 @@
         },
         "type": "object",
         "required": [
-          "code",
           "name"
         ],
         "title": "BrandCreate"
@@ -7686,6 +8187,21 @@
               }
             ],
             "title": "Description"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "active",
+                  "inactive"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
           }
         },
         "type": "object",
@@ -7819,12 +8335,6 @@
       },
       "CategoryCreate": {
         "properties": {
-          "code": {
-            "type": "string",
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Code"
-          },
           "name": {
             "type": "string",
             "maxLength": 128,
@@ -7861,7 +8371,6 @@
         },
         "type": "object",
         "required": [
-          "code",
           "name"
         ],
         "title": "CategoryCreate"
@@ -9321,6 +9830,46 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "InitialSkuCreate": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "spec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spec"
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 16,
+            "minLength": 1,
+            "title": "Unit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "unit"
+        ],
+        "title": "InitialSkuCreate"
+      },
       "LodBinding": {
         "properties": {
           "lod_id": {
@@ -9567,7 +10116,14 @@
             "$ref": "#/components/schemas/DetailProductInfo"
           },
           "brand": {
-            "$ref": "#/components/schemas/DetailBrandInfo"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DetailBrandInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "category_path": {
             "items": {
@@ -9584,8 +10140,7 @@
           "name",
           "unit",
           "status",
-          "product",
-          "brand"
+          "product"
         ],
         "title": "MaterialDetailResponse"
       },
@@ -9607,7 +10162,14 @@
             "$ref": "#/components/schemas/SearchProductInfo"
           },
           "brand": {
-            "$ref": "#/components/schemas/SearchBrandInfo"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchBrandInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "category_path": {
             "items": {
@@ -9653,7 +10215,6 @@
           "code",
           "name",
           "product",
-          "brand",
           "unit",
           "status"
         ],
@@ -10135,12 +10696,6 @@
       },
       "ProductCreate": {
         "properties": {
-          "code": {
-            "type": "string",
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Code"
-          },
           "name": {
             "type": "string",
             "maxLength": 128,
@@ -10152,7 +10707,14 @@
             "title": "Category Id"
           },
           "brand_id": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Brand Id"
           },
           "description": {
@@ -10165,14 +10727,23 @@
               }
             ],
             "title": "Description"
+          },
+          "tag_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tag Ids"
+          },
+          "initial_sku": {
+            "$ref": "#/components/schemas/InitialSkuCreate"
           }
         },
         "type": "object",
         "required": [
-          "code",
           "name",
           "category_id",
-          "brand_id"
+          "initial_sku"
         ],
         "title": "ProductCreate"
       },
@@ -10195,7 +10766,14 @@
             "title": "Category Id"
           },
           "brand_id": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Brand Id"
           },
           "description": {
@@ -10212,6 +10790,13 @@
           "status": {
             "type": "string",
             "title": "Status"
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/TagResponse"
+            },
+            "type": "array",
+            "title": "Tags"
           },
           "created_at": {
             "anyOf": [
@@ -10244,7 +10829,6 @@
           "code",
           "name",
           "category_id",
-          "brand_id",
           "status"
         ],
         "title": "ProductResponse"
@@ -10300,13 +10884,31 @@
           "status": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "active",
+                  "discontinued"
+                ]
               },
               {
                 "type": "null"
               }
             ],
             "title": "Status"
+          },
+          "tag_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag Ids"
           }
         },
         "type": "object",
@@ -12289,68 +12891,23 @@
             "type": "number",
             "title": "Target Y Mm"
           },
-          "camera_preset_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 256,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Camera Preset Id"
+          "eye_height_mm": {
+            "type": "number",
+            "maximum": 2300.0,
+            "minimum": 1200.0,
+            "title": "Eye Height Mm"
           },
-          "camera_hash": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-9a-f]{64}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Camera Hash"
+          "target_height_mm": {
+            "type": "number",
+            "maximum": 1800.0,
+            "minimum": 300.0,
+            "title": "Target Height Mm"
           },
-          "viewport_contract_version": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 64,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Viewport Contract Version"
-          },
-          "preview_asset_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 256,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Preview Asset Id"
-          },
-          "preview_content_hash": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-9a-f]{64}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Preview Content Hash"
+          "fov_horizontal_deg": {
+            "type": "number",
+            "maximum": 74.0,
+            "minimum": 50.0,
+            "title": "Fov Horizontal Deg"
           }
         },
         "type": "object",
@@ -12359,10 +12916,13 @@
           "eye_x_mm",
           "eye_y_mm",
           "target_x_mm",
-          "target_y_mm"
+          "target_y_mm",
+          "eye_height_mm",
+          "target_height_mm",
+          "fov_horizontal_deg"
         ],
         "title": "RoomCameraOverride",
-        "description": "逐房间机位与 R3 视口身份；世界毫米平面坐标。"
+        "description": "用户逐房选择的完整相机；平面坐标为世界毫米。"
       },
       "RoomLayoutOverrideInput": {
         "properties": {
@@ -12426,73 +12986,6 @@
             },
             "type": "array",
             "title": "Skipped"
-          },
-          "camera_viewport": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CameraViewportContractV2"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "camera_selection_reason_code": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "optimal",
-                  "preferred_distance_relaxed",
-                  "furniture_clearance_relaxed",
-                  "hero_framing_relaxed",
-                  "user_override",
-                  "no_safe_camera"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Camera Selection Reason Code"
-          },
-          "camera_composition_version": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Camera Composition Version"
-          },
-          "camera_composition_metrics": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "anyOf": [
-                    {
-                      "type": "boolean"
-                    },
-                    {
-                      "type": "number"
-                    },
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Camera Composition Metrics"
           }
         },
         "type": "object",
@@ -12704,12 +13197,6 @@
       },
       "SkuCreate": {
         "properties": {
-          "code": {
-            "type": "string",
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Code"
-          },
           "name": {
             "type": "string",
             "maxLength": 128,
@@ -12741,7 +13228,6 @@
         },
         "type": "object",
         "required": [
-          "code",
           "name",
           "product_id"
         ],
@@ -12860,7 +13346,11 @@
           "status": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "active",
+                  "discontinued"
+                ]
               },
               {
                 "type": "null"
@@ -13389,6 +13879,351 @@
         ],
         "title": "SwitchEntryRequest"
       },
+      "TagCreate": {
+        "properties": {
+          "group_id": {
+            "type": "string",
+            "title": "Group Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "sort_order": {
+            "type": "integer",
+            "title": "Sort Order",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "group_id",
+          "name"
+        ],
+        "title": "TagCreate"
+      },
+      "TagGroupCreate": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "sort_order": {
+            "type": "integer",
+            "title": "Sort Order",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name"
+        ],
+        "title": "TagGroupCreate"
+      },
+      "TagGroupResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "sort_order": {
+            "type": "integer",
+            "title": "Sort Order",
+            "default": 0
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/TagResponse"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name",
+          "status"
+        ],
+        "title": "TagGroupResponse"
+      },
+      "TagGroupUpdate": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "sort_order": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Order"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "active",
+                  "inactive"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "title": "TagGroupUpdate"
+      },
+      "TagResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "group_id": {
+            "type": "string",
+            "title": "Group Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "sort_order": {
+            "type": "integer",
+            "title": "Sort Order",
+            "default": 0
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "group_id",
+          "code",
+          "name",
+          "status"
+        ],
+        "title": "TagResponse"
+      },
+      "TagUpdate": {
+        "properties": {
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "sort_order": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Order"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "active",
+                  "inactive"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "title": "TagUpdate"
+      },
       "TenantInfo": {
         "properties": {
           "id": {
@@ -13494,17 +14329,6 @@
               }
             ],
             "title": "Render Retry Enabled"
-          },
-          "render_space_plan_enabled": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Render Space Plan Enabled"
           },
           "wechat_subscribe_message_enabled": {
             "anyOf": [

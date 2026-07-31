@@ -48,6 +48,19 @@
   - [x] R8-F2：将 `semantic-palette-v1` 的通用家具单色块升级为按家具类别可辨认的
     v2 调色板，并让 Prompt 动态声明当前场景的颜色—家具对应关系；保持
     `whitebox + semantic + style_ref` 三图数量不变，`instance` 继续仅用于质检。
+  - [x] R8-F3：修复小空间“安全净空视角”仍被墙体/近景家具遮挡：
+    - [x] 将评分相机的冻结 eye/target height / FOV 传递到小程序预览及
+      whitebox、semantic、instance 控制图，消除“评分相机与实发相机不同源”。
+    - [x] 小空间自适应水平 FOV 上限由 86° 收窄为 74°，按房间对角线设置
+      750–1200mm 动态最小视距；标准 1.5m 机位仍无法完整框入主家具时，仅对
+      5㎡及以下空间启用 2.2m 高位俯视兜底。
+    - [x] 降级候选优先避免主家具占屏过大，再比较家具朝向；升级
+      camera composition / control renderer 版本并保留旧任务回放。
+    - [x] 使用最新本地真实户型的三个卫生间离线重建控制图，并运行后端、小程序回归。
+  - [x] R8-F4：干净切换为用户在3D空间中自主选择并提交完整渲染相机，彻底删除
+    系统最佳视角生成、缩略图选择和旧视角任务兼容链；开发环境历史渲染数据允许清空。
+    任务级实施计划：
+    [R8-F4 用户自主选择渲染视角实施计划](2026-07-30-task-ai-render-620-r8-f4-user-camera-selection-implementation-plan.md)
   - [ ] 使用新任务复测家具身份、位置、朝向和尺寸是否与布局视角一致。
 - [ ] 同步本计划、上级计划、主计划和规格索引的真实状态。
 
@@ -78,7 +91,8 @@
   `style-reference-recipe-v1` 与 `render_mode=reference`，确认是存量默认模型未显式
   配置 `render_mode` 时的回退口径与三图 edit 硬约束冲突。
 - 失败任务没有产生供应商 attempt，`pre_provider_input_quota_reversed` 已完成额度回补。
-  旧任务保持冻结不可变，不用“重试当前最佳视角”改写历史输入；修复后必须创建新任务。
+  开发环境已采用干净切换；旧任务不再支持读取、重试或运行时回退，联调前可使用显式
+  清理脚本删除历史渲染数据。
 - 已修复新任务配置源：支持 edit 的协议在模型参数缺字段时按能力冻结为 `edit`，通义万相/
   百炼预设显式携带 `render_mode=edit`，管理端高级配置新增渲染模式入口；显式
   `reference` 与三图不兼容时仍由 preflight fail-closed，不放宽供应商能力约束。
@@ -110,8 +124,29 @@
   唯一失败为测试夹具未按生产 worker 读取冻结 `render_mode`，修正后该用例
   `1 passed`；另增存量 `semantic-palette-v1` 冻结回放测试 `1 passed`；相关 Ruff
   与 `git diff --check` 均通过。
-- 截至当前：R8-F2 未推送、未部署，本轮修复没有发起新增供应商调用；必须创建新任务
+- 截至当前：R8-F2/R8-F3 未推送、未部署，本轮修复没有发起新增供应商调用；必须创建新任务
   才能验证真实模型是否保持家具身份、位置、朝向和尺寸，旧任务及旧结果保持冻结不变。
+- 用户反馈多个空间仍出现“家具较密 · 已采用安全净空视角”但画面被遮挡。对最新本地
+  真实快照 `353a1109-ce72-43ff-a111-bcb1657208b3` 离线复现后确认，三个卫生间的
+  现行 eye→target 距离仅约 696mm、518mm、655mm，且都使用 86° 超广角；实际
+  semantic 控制图同样出现大面积近墙/洁具遮挡，排除仅为小程序预览问题。
+- 进一步发现 camera composition 评分会按主家具把 target height 调至约
+  0.75–0.90m，但小程序 3D 预览和控制图重建固定使用 1.20m；FOV 也由平面坐标重新
+  推导，导致冻结视口虽然记录完整相机，实际消费者只读取 XY。R8-F3 先修复完整相机
+  同源，再收窄小空间广角、提高动态最小视距和调整降级排序；离线诊断未调用供应商。
+- R8-F3 已完成：`camera-composition-v2` 将近距 FOV 上限收窄至 74°，动态最小视距
+  为 750–1200mm；5㎡及以下空间仅在 1.5m 标准机位无法形成舒适构图时，使用 2.2m
+  高位俯视兜底。`control-renderer-v3` 消费冻结 eye/target height 与 FOV，小程序
+  预览同步消费 eye/target height；`control-renderer-v2` 存量任务继续按旧参数回放。
+- 使用快照 `353a1109-ce72-43ff-a111-bcb1657208b3` 的三个真实卫生间离线重建后，
+  新 eye→target 距离分别约为 921mm、1212mm、767mm，FOV 均不超过 74°；其中
+  2.02㎡卫生间从两件家具均被截断改善为两件全部完整入画，2.54㎡凹形卫生间的
+  主洗手台由截断改善为完整入画。离线输出位于 `/private/tmp/wangjia-camera-final/`，
+  未调用主模型或 Q3。
+- R8-F3 回归：相机/控制图/冻结输入定向测试 `76 passed`，结构布局、SceneSpec、
+  Q0、instance、semantic expectation、provenance 与 quality worker 扩展测试
+  `159 passed`；后端 Ruff 通过；小程序 typecheck、lint、viewport contract
+  `3 passed` 与 project config 校验均通过。
 
 ## 5. 验证方式
 

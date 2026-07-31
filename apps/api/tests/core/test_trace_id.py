@@ -72,9 +72,21 @@ def test_worker_task_logs_start_and_finish_events(monkeypatch) -> None:
 
     class FakeSession:
         def get(self, _model, _job_id: str):
-            # A9:worker 取 job 实体判冻结;None 快照 → 运行时回退路径
             return SimpleNamespace(
-                tenant_id="tenant-1", renderer_config_snapshot_json=None
+                tenant_id="tenant-1",
+                renderer_config_snapshot_json={
+                    "version": "render-config-v1",
+                    "model": {"config_id": "model-1"},
+                    "control_map_style": "solid",
+                    "furniture_control_style": "filled_v3",
+                    "render_mode": "reference",
+                    "size_contract": {
+                        "logical_viewport": [960, 1280],
+                        "provider_input": [960, 1280],
+                        "requested_output": [960, 1280],
+                        "resize_policy_version": "resize-policy-v1",
+                    },
+                },
             )
 
         def close(self) -> None:
@@ -97,13 +109,8 @@ def test_worker_task_logs_start_and_finish_events(monkeypatch) -> None:
     )
     monkeypatch.setattr(
         worker_tasks,
-        "build_tenant_default_renderer",
-        lambda db_session, tenant_id: None,
-    )
-    monkeypatch.setattr(
-        worker_tasks,
-        "build_model_snapshot",
-        lambda db_session, tenant_id: None,
+        "build_renderer_from_frozen_snapshot",
+        lambda db_session, tenant_id, snapshot: None,
     )
     monkeypatch.setattr(
         worker_tasks,

@@ -12,46 +12,59 @@ const errorMsg = ref("");
 const dialogVisible = ref(false);
 const dialogIsEdit = ref(false);
 const dialogId = ref("");
-const dialogCode = ref("");
 const dialogName = ref("");
 const dialogCountry = ref("");
+const dialogDescription = ref("");
+const dialogStatus = ref<"active" | "inactive">("active");
+const submitting = ref(false);
 
 function openCreate() {
   dialogIsEdit.value = false;
   dialogId.value = "";
-  dialogCode.value = "";
   dialogName.value = "";
   dialogCountry.value = "";
+  dialogDescription.value = "";
+  dialogStatus.value = "active";
   dialogVisible.value = true;
 }
 
 function openEdit(row: BrandItem) {
   dialogIsEdit.value = true;
   dialogId.value = row.id;
-  dialogCode.value = row.code;
   dialogName.value = row.name;
   dialogCountry.value = row.country || "";
+  dialogDescription.value = row.description || "";
+  dialogStatus.value = row.status === "inactive" ? "inactive" : "active";
   dialogVisible.value = true;
 }
 
 async function handleSubmit() {
   errorMsg.value = "";
+  if (!dialogName.value.trim()) {
+    errorMsg.value = "品牌名称不能为空";
+    return;
+  }
+  submitting.value = true;
   try {
     if (dialogIsEdit.value) {
       await store.editBrand(dialogId.value, {
         name: dialogName.value || undefined,
-        country: dialogCountry.value || undefined,
+        country: dialogCountry.value || null,
+        description: dialogDescription.value || null,
+        status: dialogStatus.value,
       });
     } else {
       await store.addBrand({
-        code: dialogCode.value,
         name: dialogName.value,
-        country: dialogCountry.value || undefined,
+        country: dialogCountry.value || null,
+        description: dialogDescription.value || null,
       });
     }
     dialogVisible.value = false;
   } catch (err) {
     errorMsg.value = getErrorMessage(err);
+  } finally {
+    submitting.value = false;
   }
 }
 
@@ -85,11 +98,11 @@ onMounted(async () => {
 <template>
   <div class="ops-page">
     <el-alert
-      v-if="errorMsg"
-      :title="errorMsg"
+      v-if="errorMsg || store.error"
+      :title="errorMsg || store.error"
       type="error"
       show-icon
-      @close="errorMsg = ''"
+      @close="errorMsg = ''; store.clearError()"
     />
 
     <div class="content-panel">
@@ -129,19 +142,25 @@ onMounted(async () => {
       width="480px"
     >
       <el-form label-position="top">
-        <el-form-item label="品牌 Code" v-if="!dialogIsEdit">
-          <el-input v-model="dialogCode" placeholder="如：marcopolo" />
-        </el-form-item>
         <el-form-item label="品牌名称">
           <el-input v-model="dialogName" placeholder="如：马可波罗" />
         </el-form-item>
         <el-form-item label="国家/地区（选填）">
           <el-input v-model="dialogCountry" placeholder="如：中国" />
         </el-form-item>
+        <el-form-item label="说明（选填）">
+          <el-input v-model="dialogDescription" type="textarea" :rows="2" />
+        </el-form-item>
+        <el-form-item v-if="dialogIsEdit" label="状态">
+          <el-radio-group v-model="dialogStatus">
+            <el-radio-button value="active">启用</el-radio-button>
+            <el-radio-button value="inactive">停用</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleSubmit">
+        <el-button type="primary" :loading="submitting" @click="handleSubmit">
           {{ dialogIsEdit ? "保存" : "创建" }}
         </el-button>
       </template>

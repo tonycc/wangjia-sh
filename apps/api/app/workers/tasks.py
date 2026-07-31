@@ -24,7 +24,6 @@ from app.domains.rendering.config_freeze import (
     RENDER_CONFIG_SNAPSHOT_V1,
     filter_secret_like_params,
     resolve_model_entity_by_id,
-    resolve_render_mode,
 )
 from app.domains.rendering.pipeline import RenderPipeline
 from app.domains.rendering.quality import BasicQualityChecker
@@ -69,6 +68,8 @@ def build_subscribe_message_client(settings) -> WechatSubscribeMessageClient | N
         app_id=settings.wechat_app_id,
         app_secret=settings.wechat_app_secret,
     )
+
+
 def build_quality_checker(settings) -> BasicQualityChecker:
     return BasicQualityChecker(
         blank_min_variance=settings.render_blank_image_min_variance,
@@ -127,6 +128,7 @@ def build_renderer_for_config(
 
 
 def build_tenant_default_renderer(db_session, tenant_id: str) -> AiRenderAdapter:
+    """通用默认模型装配工具；渲染主链只使用冻结快照装配函数。"""
     try:
         model_config = AiModelService(db_session).get_default_entity(tenant_id=tenant_id)
     except AiModelNotFoundError as error:
@@ -207,12 +209,7 @@ def frozen_control_image_size(snapshot: dict, renderer: AiRenderAdapter) -> tupl
 
 
 def build_model_snapshot(db_session, tenant_id: str) -> dict | None:
-    """默认模型的非密钥快照(OPT1-13),写入 RenderAttempt 留痕。取不到则 None。
-
-    只复制 protocol/model/params/unit_price——绝不含 api_key_ciphertext(禁存密钥)。
-    快照是尽力而为的观测元数据:取用失败(模型缺失/瞬时错误)一律降级为 None,
-    绝不因元数据获取失败中断渲染。
-    """
+    """返回默认模型的非密钥观测快照；不参与渲染主链装配。"""
     try:
         cfg = AiModelService(db_session).get_default_entity(tenant_id=tenant_id)
         params = cfg.parameters_json or {}
@@ -569,20 +566,7 @@ def _converge_invalid_snapshot_scenes(
 
 
 def _usable_frozen_renderer_config(snapshot: object) -> dict | None:
-    """worker 装配的冻结快照外形守卫(A-fix3 #2;第四轮审核 P1 改三态)。
-
-    三态语义,与 pipeline 的 fail-closed 边界严格一致:
-
-    - ``None``(NULL,无冻结旧数据)→ 返回 None,调用方回退运行时装配
-      (合法常态,不记事件);
-    - dict 且 version 支持 → 返回快照,走冻结装配;
-    - **非 dict 或 version 不支持 → 返回 {}("invalid" 标记),调用方绝不
-      回退运行时装配**:worker 不经 pipeline 直接把场景终结为
-      ``input_snapshot_invalid``(见 _converge_invalid_snapshot_scenes)
-      ——worker 不按旧版本重建 renderer,pipeline 对同一快照也独立判定
-      version 非 v1 → size_contract 不可用硬失败,两侧共用同一边界,杜绝
-      "worker 回退当前默认模型渲染、pipeline 却消费旧快照字段"的混用。
-    """
+    """只接受当前版本冻结快照；NULL、旧版本和非法外形均返回 None。"""
     if snapshot is None:
         return None
     if not isinstance(snapshot, dict):
@@ -590,14 +574,14 @@ def _usable_frozen_renderer_config(snapshot: object) -> dict | None:
             "worker.render_job.frozen_snapshot_invalid_shape",
             snapshot_type=snapshot.__class__.__name__,
         )
-        return {}
+        return None
     version = snapshot.get("version")
     if version != RENDER_CONFIG_SNAPSHOT_V1:
         log_event(
             "worker.render_job.frozen_snapshot_unsupported_version",
             snapshot_version=version,
         )
-        return {}
+        return None
     return snapshot
 
 
@@ -619,21 +603,11 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
             log_event("worker.render_job.start", render_job_id=job_id)
             render_job = get_render_job(db_session, job_id)
             tenant_id = render_job.tenant_id
-            # A9 冻结优先(设计 §4 原则 #10),三态分支:
-            # - job 带合法冻结配置 → renderer/链路风格/render_mode/quality/
-            #   control_image_size 全部取冻结值;
-            # - 快照为 None(NULL,旧数据)→ 回退运行时取数,行为与现状一致;
-            # - 快照非 NULL 但非法(非 dict/版本不支持,见
-            #   _usable_frozen_renderer_config)→ 绝不回退运行时:worker 直出
-            #   场景终结,不经 pipeline——场景/job 终结语义(claim/fencing/
-            #   input_snapshot_invalid/FAILED 终态)与 pipeline 的
-            #   SceneSpec/size_contract 硬失败分支同源,见
-            #   _converge_invalid_snapshot_scenes;pipeline 侧对同一
-            #   快照独立 fail-closed(version 非 v1 → size_contract 不可用)兜底。
+            # 只按当前冻结快照装配；缺失、旧版本和非法快照直接收敛失败。
             frozen_snapshot = _usable_frozen_renderer_config(
                 render_job.renderer_config_snapshot_json
             )
-            if frozen_snapshot is not None and not frozen_snapshot:
+            if frozen_snapshot is None:
                 _converge_invalid_snapshot_scenes(
                     db_session,
                     job_id,
@@ -644,92 +618,47 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
                     ),
                 )
                 return
-            if frozen_snapshot is None:
-                try:
-                    renderer = build_tenant_default_renderer(db_session, tenant_id)
-                except _DETERMINISTIC_RENDERER_CONFIG_ERRORS as error:
-                    # 运行时默认模型未配置/已删、密钥被清除、协议端点非法:
-                    # 与冻结模型缺失同族——渲染前置配置确定性失效,收敛(场景
-                    # input_snapshot_invalid + job 终态)而非向外重抛让 job
-                    # 悬停非终态(Celery 无自动重试);基础设施异常不在集合内,重抛。
-                    log_event(
-                        "worker.render_job.runtime_renderer_unavailable",
-                        render_job_id=job_id,
-                        render_job_tenant=tenant_id,
-                        error_code=error.__class__.__name__,
-                    )
-                    _converge_invalid_snapshot_scenes(
-                        db_session,
-                        job_id,
-                        tenant_id=tenant_id,
-                        failure_reason=f"input_snapshot_invalid: {error}",
-                    )
-                    return
-                model_snapshot = build_model_snapshot(db_session, tenant_id) or {}
-                from app.domains.rendering.config_freeze import (
-                    CONTROL_MAP_STYLE_V1,
-                    FURNITURE_CONTROL_STYLE_VERSION,
-                )
-
-                control_map_style = CONTROL_MAP_STYLE_V1
-                furniture_control_style = FURNITURE_CONTROL_STYLE_VERSION
-                # 无冻结快照的历史任务也复用建单侧的能力感知缺省，避免同一模型在
-                # service/worker 两侧得到不同 render_mode。
-                render_mode = resolve_render_mode(model_snapshot)
-                quality_checker = build_quality_checker(settings)
-                # 适配器的 size 同源于模型配置 image_size;取不到(如测试 Fake)回退方图
-                control_image_size = control_canvas_for_image_size(
-                    getattr(renderer, "size", None)
-                )
-            # 阶段 C execute 适配器默认空（无冻结快照回退路径或未配置 repair/backup
-            # 模型时）；仅冻结分支按快照装配，缺失即 None，pipeline fail-closed。
+            # 阶段 C execute 适配器默认空；按冻结快照装配 repair/backup。
             repairer_snapshot: dict = {}
             backup_snapshot: dict = {}
-            if frozen_snapshot is not None:
-                try:
-                    renderer = build_renderer_from_frozen_snapshot(
-                        db_session, tenant_id, frozen_snapshot
-                    )
-                except _DETERMINISTIC_RENDERER_CONFIG_ERRORS as error:
-                    # 冻结配置确定性失效(第六轮审核 P1):冻结模型已删/config_id 缺失、
-                    # 运营清除密钥或密钥无法解密、非法协议/端点——统一由工厂/装配函数
-                    # 包装为 RendererConfigError。本质是快照失效,确定性收敛(场景
-                    # input_snapshot_invalid + job 终态)而非向外重抛让 job 悬停非终态
-                    # (Celery 无自动重试,重抛 = 消息异常悬死);基础设施异常(DB/存储/
-                    # 意外 bug)不在集合内,保留重抛。
-                    log_event(
-                        "worker.render_job.frozen_renderer_rebuild_failed",
-                        render_job_id=job_id,
-                        render_job_tenant=tenant_id,
-                        error_code=error.__class__.__name__,
-                    )
-                    _converge_invalid_snapshot_scenes(
-                        db_session,
-                        job_id,
-                        tenant_id=tenant_id,
-                        failure_reason=f"input_snapshot_invalid: {error}",
-                    )
-                    return
-                model_snapshot = frozen_snapshot.get("model") or {}
-                control_map_style = frozen_snapshot.get("control_map_style", "lineart")
-                furniture_control_style = frozen_snapshot.get(
-                    "furniture_control_style", "none"
+            try:
+                renderer = build_renderer_from_frozen_snapshot(
+                    db_session, tenant_id, frozen_snapshot
                 )
-                render_mode = str(frozen_snapshot.get("render_mode", "reference"))
-                quality_checker = build_quality_checker_from_snapshot(
-                    frozen_snapshot.get("quality") or {}
+            except _DETERMINISTIC_RENDERER_CONFIG_ERRORS as error:
+                # 冻结配置确定性失效时收敛为 input_snapshot_invalid。
+                log_event(
+                    "worker.render_job.frozen_renderer_rebuild_failed",
+                    render_job_id=job_id,
+                    render_job_tenant=tenant_id,
+                    error_code=error.__class__.__name__,
                 )
-                control_image_size = frozen_control_image_size(
-                    frozen_snapshot, renderer
+                _converge_invalid_snapshot_scenes(
+                    db_session,
+                    job_id,
+                    tenant_id=tenant_id,
+                    failure_reason=f"input_snapshot_invalid: {error}",
                 )
-                # 阶段 C execute：按冻结快照装配 repair/backup 适配器（准入校验保证
-                # 配置；构建失败 → None，pipeline fail-closed 不静默调用）。
-                repairer, repairer_snapshot = build_recovery_adapter_from_frozen_snapshot(
-                    db_session, tenant_id, frozen_snapshot.get("repair_model"), role="repair"
-                )
-                backup_renderer, backup_snapshot = build_recovery_adapter_from_frozen_snapshot(
-                    db_session, tenant_id, frozen_snapshot.get("backup_model"), role="backup"
-                )
+                return
+            model_snapshot = frozen_snapshot.get("model") or {}
+            control_map_style = frozen_snapshot.get("control_map_style", "lineart")
+            furniture_control_style = frozen_snapshot.get(
+                "furniture_control_style", "none"
+            )
+            render_mode = str(frozen_snapshot.get("render_mode", "reference"))
+            quality_checker = build_quality_checker_from_snapshot(
+                frozen_snapshot.get("quality") or {}
+            )
+            control_image_size = frozen_control_image_size(
+                frozen_snapshot, renderer
+            )
+            # 阶段 C execute：按冻结快照装配 repair/backup 适配器。
+            repairer, repairer_snapshot = build_recovery_adapter_from_frozen_snapshot(
+                db_session, tenant_id, frozen_snapshot.get("repair_model"), role="repair"
+            )
+            backup_renderer, backup_snapshot = build_recovery_adapter_from_frozen_snapshot(
+                db_session, tenant_id, frozen_snapshot.get("backup_model"), role="backup"
+            )
             RenderPipeline(
                 db_session=db_session,
                 renderer=renderer,

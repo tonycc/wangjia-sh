@@ -79,9 +79,9 @@
       "reason": "固定评测数据与说明保留历史对照和现行 Q0-Q3 质量语义。"
     },
     {
-      "path_pattern": "^apps/api/scripts/(run_q3_shadow_pilot|score_q3_shadow_pilot|export_q3_shadow_pilot|score_quality_rules)\\.py$",
+      "path_pattern": "^apps/api/scripts/(run_q3_shadow_pilot|score_q3_shadow_pilot|export_q3_shadow_pilot|score_quality_rules|render_r8_production_preflight)\\.py$",
       "terms": ["shadow", "wireframe"],
-      "reason": "Q3/Q0-Q2 离线评测脚本中的 shadow 和 wireframe 是保留的质量语义。"
+      "reason": "Q3/Q0-Q2 评测与生产预检中的 shadow 和 wireframe 是保留的质量语义。"
     },
     {
       "path_pattern": "^apps/api/scripts/(build_annotation_sheet|eval_corpus|stage_c_annotation)\\.py$",

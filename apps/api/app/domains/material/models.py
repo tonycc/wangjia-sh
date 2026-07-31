@@ -32,9 +32,7 @@ class MaterialBrand(TenantScopedBase):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(16), default="active")
 
-    __table_args__ = (
-        UniqueConstraint("tenant_id", "code", name="uq_brands_tenant_code"),
-    )
+    __table_args__ = (UniqueConstraint("tenant_id", "code", name="uq_brands_tenant_code"),)
 
 
 class MaterialProduct(TenantScopedBase):
@@ -43,8 +41,8 @@ class MaterialProduct(TenantScopedBase):
     category_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("materials_categories.id"), nullable=False
     )
-    brand_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("materials_brands.id"), nullable=False
+    brand_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("materials_brands.id"), nullable=True
     )
     code: Mapped[str] = mapped_column(String(64), nullable=False)
     name: Mapped[str] = mapped_column(String(128), nullable=False)
@@ -76,6 +74,53 @@ class MaterialSku(TenantScopedBase):
     )
 
 
+class MaterialTagGroup(TenantScopedBase):
+    __tablename__ = "materials_tag_groups"
+
+    code: Mapped[str] = mapped_column(String(64), nullable=False)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(16), default="active")
+
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "code", name="uq_tag_groups_tenant_code"),
+        Index("ix_tag_groups_tenant_sort", "tenant_id", "sort_order"),
+    )
+
+
+class MaterialTag(TenantScopedBase):
+    __tablename__ = "materials_tags"
+
+    group_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("materials_tag_groups.id"), nullable=False
+    )
+    code: Mapped[str] = mapped_column(String(64), nullable=False)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(16), default="active")
+
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "code", name="uq_tags_tenant_code"),
+        Index("ix_tags_tenant_group_sort", "tenant_id", "group_id", "sort_order"),
+    )
+
+
+class MaterialProductTag(TenantScopedBase):
+    __tablename__ = "materials_product_tags"
+
+    product_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("materials_products.id"), nullable=False
+    )
+    tag_id: Mapped[str] = mapped_column(String(36), ForeignKey("materials_tags.id"), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("product_id", "tag_id", name="uq_product_tags_product_tag"),
+        Index("ix_product_tags_tenant_tag", "tenant_id", "tag_id"),
+    )
+
+
 class MaterialPriceList(TenantScopedBase):
     __tablename__ = "materials_price_lists"
 
@@ -97,9 +142,7 @@ class MaterialPriceListItem(TenantScopedBase):
     price_list_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("materials_price_lists.id"), nullable=False
     )
-    sku_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("materials_skus.id"), nullable=False
-    )
+    sku_id: Mapped[str] = mapped_column(String(36), ForeignKey("materials_skus.id"), nullable=False)
     unit_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     currency: Mapped[str] = mapped_column(String(8), default="CNY")
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -108,5 +151,3 @@ class MaterialPriceListItem(TenantScopedBase):
         UniqueConstraint("price_list_id", "sku_id", name="uq_price_item_list_sku"),
         Index("ix_price_items_tenant_sku", "tenant_id", "sku_id"),
     )
-
-

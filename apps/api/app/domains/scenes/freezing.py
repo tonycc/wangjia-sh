@@ -16,14 +16,13 @@ from app.domains.rendering.furniture_layout import (
     rebuild_fixed_items,
     solve_room_layout,
 )
-from app.domains.rendering.perspective import parse_camera_params, validate_user_camera_xy
+from app.domains.rendering.perspective import parse_camera_params, validate_user_camera
 from app.domains.rendering.structure_validation import structure_snapshot_source
 from app.domains.rendering.viewport_contract import (
-    CAMERA_VIEWPORT_CONTRACT_VERSION,
-    SYSTEM_BEST_CAMERA_PRESET_VERSION,
+    USER_SELECTED_CAMERA_PRESET_VERSION,
     build_camera_viewport_contract,
 )
-from app.domains.scenes.builder import SceneSpecBuildInput, build_scene_spec
+from app.domains.scenes.builder import SceneSpecBuildInput
 from app.domains.scenes.builder_v2 import build_scene_spec_v2
 from app.domains.scenes.schemas_v2 import (
     FrozenInputContractV2,
@@ -43,10 +42,10 @@ from app.domains.styles.style_kit import (
 CLIENT_SCENE_SPEC_FREEZE_CODES = frozenset(
     {
         "missing_structure_room_id",
+        "input_camera_required",
         "no_safe_camera",
         "target_room_missing",
         "input_camera_invalid",
-        error_codes.INPUT_VIEWPORT_MISMATCH,
     }
 )
 
@@ -120,6 +119,18 @@ def freeze_job_scenes(
         if isinstance(renderer_snapshot, dict)
         else None
     )
+    if raw_input_contract is None:
+        raise SceneSpecFreezeError(
+            "scene_spec_build_failed",
+            f"job {job.id} 缺少冻结 input_contract",
+        )
+    try:
+        input_contract = FrozenInputContractV2.model_validate(raw_input_contract)
+    except Exception as exc:
+        raise SceneSpecFreezeError(
+            "scene_spec_build_failed",
+            f"job {job.id} 冻结 input_contract 非法: {exc}",
+        ) from exc
 
     for scene in scenes:
         if not scene.structure_room_id:
@@ -140,20 +151,38 @@ def freeze_job_scenes(
             )
         fixed_items = fixed_by_room.get(target_room.id) or []
         # 建单机位闸(设计「用户机位不得静默改道」):用户提交的机位在冻结前先经
-        # 统一校验(有限+整段在房内+最小间距 300mm,与 preflight.check_camera /
-        # camera_for_room 同一事实源);非法 → 客户端错误(→422)整单回滚,
+        # 统一校验(有限+整段在房内+最小间距 300mm,与 preflight.check_camera
+        # 同一事实源);非法 → 客户端错误(→422)整单回滚,
         # 绝不把非法机位静默替换成系统默认机位再冻结——否则 worker 收到的合法
         # 默认机位掩盖了用户原始输入。布局求解后 Builder 还会增加家具/结构避障。
         user_camera_xy = parse_camera_params(scene.camera_params)
-        if user_camera_xy is not None:
-            camera_invalid_reason = validate_user_camera_xy(
-                user_camera_xy, target_room.polygon
+        raw_camera = scene.camera_params if isinstance(scene.camera_params, dict) else {}
+        if user_camera_xy is None:
+            raise SceneSpecFreezeError(
+                "input_camera_required",
+                f"scene {scene.id} 缺少用户选定机位",
             )
-            if camera_invalid_reason is not None:
-                raise SceneSpecFreezeError(
-                    "input_camera_invalid",
-                    f"scene {scene.id} 用户机位非法: {camera_invalid_reason}",
-                )
+        try:
+            eye_height_mm = float(raw_camera["eye_height_mm"])
+            target_height_mm = float(raw_camera["target_height_mm"])
+            fov_horizontal_deg = float(raw_camera["fov_horizontal_deg"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise SceneSpecFreezeError(
+                "input_camera_required",
+                f"scene {scene.id} 缺少完整用户相机参数",
+            ) from exc
+        camera_invalid_reason = validate_user_camera(
+            user_camera_xy,
+            target_room.polygon,
+            eye_height_mm=eye_height_mm,
+            target_height_mm=target_height_mm,
+            fov_horizontal_deg=fov_horizontal_deg,
+        )
+        if camera_invalid_reason is not None:
+            raise SceneSpecFreezeError(
+                "input_camera_invalid",
+                f"scene {scene.id} 用户机位非法: {camera_invalid_reason}",
+            )
         try:
             layout = solve_room_layout(
                 target_room,
@@ -184,46 +213,20 @@ def freeze_job_scenes(
                 style_kit_config = kit.model_dump(mode="python")
                 style_kit_revision = style_template.style_kit_revision
                 style_kit_content_hash = style_template.style_kit_content_hash
-            raw_camera = scene.camera_params if isinstance(scene.camera_params, dict) else {}
-            camera_preset_id = str(
-                raw_camera.get("camera_preset_id")
-                or (
-                    f"{SYSTEM_BEST_CAMERA_PRESET_VERSION}:"
-                    f"{target_room.id}:layout-{layout_revision}"
-                )
-            )
             viewport_contract = build_camera_viewport_contract(
                 room=target_room,
                 spatial_model=spatial_model,
                 layout=layout,
                 structure_hash=structure_hash,
                 layout_revision=layout_revision,
-                camera_preset_id=camera_preset_id,
+                camera_preset_id=(
+                    f"{USER_SELECTED_CAMERA_PRESET_VERSION}:{target_room.id}"
+                ),
                 camera_xy=user_camera_xy,
-                preview_asset_id=(
-                    str(raw_camera["preview_asset_id"])
-                    if raw_camera.get("preview_asset_id")
-                    else None
-                ),
-                preview_content_hash=(
-                    str(raw_camera["preview_content_hash"])
-                    if raw_camera.get("preview_content_hash")
-                    else None
-                ),
+                eye_height_mm=eye_height_mm,
+                target_height_mm=target_height_mm,
+                fov_horizontal_deg=fov_horizontal_deg,
             )
-            submitted_version = raw_camera.get("viewport_contract_version")
-            submitted_hash = raw_camera.get("camera_hash")
-            if submitted_version is not None:
-                if submitted_version != CAMERA_VIEWPORT_CONTRACT_VERSION:
-                    raise SceneSpecFreezeError(
-                        error_codes.INPUT_VIEWPORT_MISMATCH,
-                        f"scene {scene.id} viewport contract version unsupported",
-                    )
-                if submitted_hash != viewport_contract.camera_hash:
-                    raise SceneSpecFreezeError(
-                        error_codes.INPUT_VIEWPORT_MISMATCH,
-                        f"scene {scene.id} camera hash mismatch",
-                    )
             build_input = SceneSpecBuildInput(
                 structure_snapshot_id=structure_snapshot.id,
                 structure_hash=structure_hash,
@@ -242,58 +245,51 @@ def freeze_job_scenes(
                 output_height=viewport_contract.logical_viewport.height,
                 user_override_slot_ids=user_override_slot_ids,
             )
-            if raw_input_contract is None:
-                # 历史/直接构造任务保持 V1 冻结路径，不把旧数据静默升级为 V2。
-                spec = build_scene_spec(build_input)
-            else:
-                input_contract = FrozenInputContractV2.model_validate(
-                    raw_input_contract
+            style_reference = None
+            if input_contract.style_reference_recipe_version is not None:
+                room_family = room_family_for_room(
+                    target_room.room_type,
+                    target_room.name,
                 )
-                style_reference = None
-                if input_contract.style_reference_recipe_version is not None:
-                    room_family = room_family_for_room(
-                        target_room.room_type,
-                        target_room.name,
-                    )
-                    candidates = style_reference_repository.eligible_for_room(
-                        tenant_id=job.tenant_id,
-                        style_template_id=style_template.id,
-                        room_family=room_family,
-                    )
-                    selected = candidates[0] if candidates else None
-                    if (
-                        selected is None
-                        and input_contract.style_reference_mode == "required"
-                    ):
-                        raise SceneSpecFreezeError(
-                            error_codes.INPUT_STYLE_REFERENCE_MISSING,
-                            "style template "
-                            f"{style_template.id} has no approved reference "
-                            f"for room_family={room_family}",
-                        )
-                    if selected is not None:
-                        style_reference = StyleReferenceSnapshotV1(
-                            asset_id=selected.id,
-                            revision=selected.revision,
-                            content_hash=selected.content_hash,
-                            object_path=selected.object_path,
-                            mime_type=selected.mime_type,
-                            width=selected.width,
-                            height=selected.height,
-                            byte_size=selected.byte_size,
-                            room_family=selected.room_family,
-                            status="active",
-                            quality_status="approved",
-                            license_status="approved",
-                            license_name=selected.license_name,
-                        )
-                spec = build_scene_spec_v2(
-                    build_input,
-                    input_contract=input_contract,
-                    style_name=style_template.name,
-                    room_type=scene.room_type,
-                    style_reference=style_reference,
+                candidates = style_reference_repository.eligible_for_room(
+                    tenant_id=job.tenant_id,
+                    style_template_id=style_template.id,
+                    room_family=room_family,
                 )
+                selected = candidates[0] if candidates else None
+                if (
+                    selected is None
+                    and input_contract.style_reference_mode == "required"
+                ):
+                    raise SceneSpecFreezeError(
+                        error_codes.INPUT_STYLE_REFERENCE_MISSING,
+                        "style template "
+                        f"{style_template.id} has no approved reference "
+                        f"for room_family={room_family}",
+                    )
+                if selected is not None:
+                    style_reference = StyleReferenceSnapshotV1(
+                        asset_id=selected.id,
+                        revision=selected.revision,
+                        content_hash=selected.content_hash,
+                        object_path=selected.object_path,
+                        mime_type=selected.mime_type,
+                        width=selected.width,
+                        height=selected.height,
+                        byte_size=selected.byte_size,
+                        room_family=selected.room_family,
+                        status="active",
+                        quality_status="approved",
+                        license_status="approved",
+                        license_name=selected.license_name,
+                    )
+            spec = build_scene_spec_v2(
+                build_input,
+                input_contract=input_contract,
+                style_name=style_template.name,
+                room_type=scene.room_type,
+                style_reference=style_reference,
+            )
         except SceneSpecFreezeError:
             raise
         except SceneSpecValidationError as exc:

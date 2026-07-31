@@ -15,7 +15,9 @@ from app.domains.quotas.service import QuotaExceededError, QuotaService
 from app.domains.rendering.schemas import (
     CreateRenderJobRequest,
     RenderJobStatus,
+    RenderRoomNameOverride,
     RenderSceneStatus,
+    RoomCameraOverride,
 )
 from app.domains.rendering.service import (
     NoRenderableRoomsError,
@@ -24,6 +26,7 @@ from app.domains.rendering.service import (
     StructureSemanticInvalidError,
     StyleTemplateUnavailableError,
 )
+from app.domains.scenes.freezing import SceneSpecFreezeError
 from app.domains.styles.seed import seed_default_style_templates
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
@@ -90,6 +93,19 @@ def create_request(
     return CreateRenderJobRequest(
         plan_id=plan_id,
         style_template_id=style_template_id,
+        structure_room_ids=["843"],
+        room_cameras=[
+            RoomCameraOverride(
+                room_id="843",
+                eye_x_mm=-17800,
+                eye_y_mm=-1700,
+                target_x_mm=-14500,
+                target_y_mm=500,
+                eye_height_mm=1600,
+                target_height_mm=1000,
+                fov_horizontal_deg=65,
+            )
+        ],
     )
 
 
@@ -151,6 +167,36 @@ def test_create_render_job_persists_job_scenes_quota_and_queue(
     assert job.failed_scene_count == 0
 
 
+def test_create_render_job_requires_complete_user_camera_before_persisting(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service, queue = build_service(db_session)
+
+    with pytest.raises(SceneSpecFreezeError) as exc:
+        service.create_render_job(
+            user.id,
+            CreateRenderJobRequest(
+                plan_id="kjl-sz-sunshine-a2",
+                style_template_id="style-modern-minimal",
+                structure_room_ids=["843"],
+            ),
+            tenant_id=DEFAULT_TENANT_ID,
+        )
+
+    assert exc.value.code == "input_camera_required"
+    assert db_session.scalar(
+        select(func.count()).select_from(db_models.RenderJob)
+    ) == 0
+    assert db_session.scalar(
+        select(func.count()).select_from(db_models.RenderScene)
+    ) == 0
+    assert db_session.scalar(
+        select(func.count()).select_from(db_models.DailyQuotaLedger)
+    ) == 0
+    assert queue.enqueued_job_ids == []
+
+
 def test_create_render_job_persists_explicit_tenant_id(
     db_session: Session,
     user: db_models.User,
@@ -176,15 +222,12 @@ def test_create_render_job_uses_room_name_overrides(
 
     job = service.create_render_job(
         user.id,
-        CreateRenderJobRequest(
-            plan_id="kjl-sz-sunshine-a2",
-            style_template_id="style-modern-minimal",
-            room_name_overrides=[
-                {
-                    "room_id": "843",
-                    "name": "客餐厅",
-                }
-            ],
+        create_request().model_copy(
+            update={
+                "room_name_overrides": [
+                    RenderRoomNameOverride(room_id="843", name="客餐厅")
+                ]
+            }
         ),
         tenant_id=DEFAULT_TENANT_ID,
     )
@@ -215,11 +258,8 @@ def test_create_render_job_binds_explicit_structure_snapshot(
 
     job = service.create_render_job(
         user.id,
-        CreateRenderJobRequest(
-            plan_id="kjl-sz-sunshine-a2",
-            style_template_id="style-modern-minimal",
-            structure_snapshot_id=first.structure_snapshot.id,
-            structure_room_ids=["843"],
+        create_request().model_copy(
+            update={"structure_snapshot_id": first.structure_snapshot.id}
         ),
         tenant_id=DEFAULT_TENANT_ID,
     )
@@ -268,11 +308,7 @@ def test_create_render_job_renders_only_selected_rooms(
 
     job = service.create_render_job(
         user.id,
-        CreateRenderJobRequest(
-            plan_id="kjl-sz-sunshine-a2",
-            style_template_id="style-modern-minimal",
-            structure_room_ids=["843"],
-        ),
+        create_request(),
         tenant_id=DEFAULT_TENANT_ID,
     )
 
@@ -305,6 +341,9 @@ def test_create_render_job_persists_room_camera_params(
                     "eye_y_mm": -1000.0,
                     "target_x_mm": -12000.0,
                     "target_y_mm": 2000.0,
+                    "eye_height_mm": 1600,
+                    "target_height_mm": 1000,
+                    "fov_horizontal_deg": 65,
                 }
             ],
         ),
@@ -315,17 +354,32 @@ def test_create_render_job_persists_room_camera_params(
         select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == job.id)
     ).one()
     assert scene.camera_params == {
-        "v": 1,
+        "v": 3,
         "eye": [-17000.0, -1000.0],
         "target": [-12000.0, 2000.0],
+        "eye_height_mm": 1600.0,
+        "target_height_mm": 1000.0,
+        "fov_horizontal_deg": 65.0,
+        "selection_mode": "user",
     }
 
 
 def test_scene_camera_xy_parses_valid_and_rejects_malformed() -> None:
-    # pipeline 解析层:合法 → ((eye),(target));缺省/畸形 → None(回退启发式机位)
+    # pipeline 几何解析层只提取 v3 完整用户相机的 eye/target；
+    # 缺省或畸形返回 None，并由上层按“用户相机必需”契约拒绝。
     from app.domains.rendering.pipeline import _scene_camera_xy
 
-    valid = SimpleNamespace(camera_params={"v": 1, "eye": [1000, 500], "target": [3000, 2500]})
+    valid = SimpleNamespace(
+        camera_params={
+            "v": 3,
+            "eye": [1000, 500],
+            "target": [3000, 2500],
+            "eye_height_mm": 1600,
+            "target_height_mm": 1000,
+            "fov_horizontal_deg": 65,
+            "selection_mode": "user",
+        }
+    )
     assert _scene_camera_xy(valid) == ((1000.0, 500.0), (3000.0, 2500.0))
     malformed = (
         None,

@@ -13,10 +13,11 @@ const dialogVisible = ref(false);
 const dialogIsEdit = ref(false);
 const dialogKind = ref<"engineering" | "material">("engineering");
 const dialogId = ref("");
-const dialogCode = ref("");
 const dialogName = ref("");
 const dialogParentId = ref("");
 const dialogSortOrder = ref(0);
+const dialogDescription = ref("");
+const submitting = ref(false);
 
 const engineeringCategories = computed(() => store.categoryTree);
 const selectedEngineering = computed(() => {
@@ -27,8 +28,8 @@ const selectedEngineering = computed(() => {
 
 const materialTypes = computed(() => selectedEngineering.value?.children ?? []);
 const dialogTitle = computed(() => {
-  if (dialogIsEdit.value) return dialogKind.value === "engineering" ? "编辑工程分类" : "编辑材料类型";
-  return dialogKind.value === "engineering" ? "新建工程分类" : "新建材料类型";
+  if (dialogIsEdit.value) return dialogKind.value === "engineering" ? "编辑一级类目" : "编辑二级类目";
+  return dialogKind.value === "engineering" ? "新建一级类目" : "新建二级类目";
 });
 
 function ensureSelectedEngineering() {
@@ -44,10 +45,10 @@ function openCreateEngineering() {
   dialogIsEdit.value = false;
   dialogKind.value = "engineering";
   dialogId.value = "";
-  dialogCode.value = "";
   dialogName.value = "";
   dialogParentId.value = "";
   dialogSortOrder.value = engineeringCategories.value.length * 10 + 10;
+  dialogDescription.value = "";
   dialogVisible.value = true;
 }
 
@@ -56,10 +57,10 @@ function openCreateMaterial() {
   dialogIsEdit.value = false;
   dialogKind.value = "material";
   dialogId.value = "";
-  dialogCode.value = "";
   dialogName.value = "";
   dialogParentId.value = selectedEngineering.value.id;
   dialogSortOrder.value = materialTypes.value.length * 10 + 10;
+  dialogDescription.value = "";
   dialogVisible.value = true;
 }
 
@@ -67,41 +68,49 @@ function openEdit(row: CategoryItem, kind: "engineering" | "material") {
   dialogIsEdit.value = true;
   dialogKind.value = kind;
   dialogId.value = row.id;
-  dialogCode.value = row.code;
   dialogName.value = row.name;
   dialogParentId.value = row.parent_id || "";
   dialogSortOrder.value = row.sort_order;
+  dialogDescription.value = row.description || "";
   dialogVisible.value = true;
 }
 
 async function handleSubmit() {
   errorMsg.value = "";
+  if (!dialogName.value.trim()) {
+    errorMsg.value = "类目名称不能为空";
+    return;
+  }
+  submitting.value = true;
   try {
     if (dialogIsEdit.value) {
       await store.editCategory(dialogId.value, {
         name: dialogName.value || undefined,
         sort_order: dialogSortOrder.value,
+        description: dialogDescription.value || null,
       });
     } else {
       await store.addCategory({
-        code: dialogCode.value,
         name: dialogName.value,
         parent_id: dialogKind.value === "material" ? dialogParentId.value : undefined,
         sort_order: dialogSortOrder.value,
+        description: dialogDescription.value || null,
       });
     }
     dialogVisible.value = false;
     ensureSelectedEngineering();
   } catch (err) {
     errorMsg.value = getErrorMessage(err);
+  } finally {
+    submitting.value = false;
   }
 }
 
 async function handleDelete(row: CategoryItem, kind: "engineering" | "material") {
-  const label = kind === "engineering" ? "工程分类" : "材料类型";
+  const label = kind === "engineering" ? "一级类目" : "二级类目";
   const message = kind === "engineering"
-    ? `确定要删除工程分类「${row.name}」吗？请先删除其下材料类型。`
-    : `确定要删除材料类型「${row.name}」吗？`;
+    ? `确定要删除一级类目「${row.name}」吗？请先删除其下二级类目。`
+    : `确定要删除二级类目「${row.name}」吗？`;
   try {
     await ElMessageBox.confirm(
       message,
@@ -142,7 +151,7 @@ onMounted(async () => {
 
     <section class="category-guide content-panel">
       <div>
-        <p>一级类目维护为产品管理页的工程分类；选中工程分类后，在右侧维护其下的材料类型。</p>
+        <p>类目固定支持两级；产品只能归属二级类目。一级、二级类目均可由租户自定义维护。</p>
       </div>
     </section>
 
@@ -150,10 +159,10 @@ onMounted(async () => {
       <div class="content-panel category-panel" data-section="engineering-maintenance">
         <div class="panel-heading">
           <div>
-            <h3>工程分类</h3>
-            <p>产品管理页第一行筛选项。</p>
+            <h3>一级类目</h3>
+            <p>如卫浴五金、厨卫电器、室内装修材料。</p>
           </div>
-          <el-button type="primary" @click="openCreateEngineering">新建工程分类</el-button>
+          <el-button type="primary" @click="openCreateEngineering">新建一级类目</el-button>
         </div>
 
         <div class="category-list" v-loading="store.categoriesLoading">
@@ -169,9 +178,9 @@ onMounted(async () => {
               <strong>{{ item.name }}</strong>
               <small>{{ item.code }}</small>
             </span>
-            <span class="row-count">{{ item.children.length }} 个材料类型</span>
+            <span class="row-count">{{ item.children.length }} 个二级类目</span>
           </button>
-          <el-empty v-if="engineeringCategories.length === 0 && !store.categoriesLoading" description="暂无工程分类" />
+          <el-empty v-if="engineeringCategories.length === 0 && !store.categoriesLoading" description="暂无一级类目" />
         </div>
 
         <div v-if="selectedEngineering" class="panel-foot-actions">
@@ -185,11 +194,11 @@ onMounted(async () => {
       <div class="content-panel category-panel" data-section="material-type-maintenance">
         <div class="panel-heading">
           <div>
-            <h3>{{ selectedEngineering?.name || "-" }}下的材料类型</h3>
-            <p>产品管理页第二行筛选项，仅显示当前工程分类的子类目。</p>
+            <h3>{{ selectedEngineering?.name || "-" }}下的二级类目</h3>
+            <p>产品创建和编辑时只能选择这里维护的二级类目。</p>
           </div>
           <el-button type="primary" :disabled="!selectedEngineering" @click="openCreateMaterial">
-            新建材料类型
+            新建二级类目
           </el-button>
         </div>
 
@@ -200,7 +209,7 @@ onMounted(async () => {
           class="data-table"
           style="width: 100%"
         >
-          <el-table-column prop="name" label="材料类型" min-width="160" />
+          <el-table-column prop="name" label="二级类目" min-width="160" />
           <el-table-column prop="code" label="Code" min-width="150">
             <template #default="{ row }">
               <span class="code-text">{{ row.code }}</span>
@@ -217,7 +226,7 @@ onMounted(async () => {
           </el-table-column>
         </el-table>
 
-        <el-empty v-if="materialTypes.length === 0 && !store.categoriesLoading" description="暂无材料类型" />
+        <el-empty v-if="materialTypes.length === 0 && !store.categoriesLoading" description="暂无二级类目" />
       </div>
     </section>
 
@@ -227,16 +236,13 @@ onMounted(async () => {
       width="480px"
     >
       <el-form label-position="top">
-        <el-form-item :label="dialogKind === 'engineering' ? '工程分类 Code' : '材料类型 Code'" v-if="!dialogIsEdit">
-          <el-input v-model="dialogCode" placeholder="如：equipment 或 fridge" />
-        </el-form-item>
-        <el-form-item :label="dialogKind === 'engineering' ? '工程分类名称' : '材料类型名称'">
+        <el-form-item :label="dialogKind === 'engineering' ? '一级类目名称' : '二级类目名称'">
           <el-input v-model="dialogName" placeholder="请输入名称" />
         </el-form-item>
-        <el-form-item label="所属工程分类" v-if="dialogKind === 'material'">
+        <el-form-item label="所属一级类目" v-if="dialogKind === 'material'">
           <el-select
             v-model="dialogParentId"
-            placeholder="选择工程分类"
+            placeholder="选择一级类目"
             :disabled="dialogIsEdit"
             style="width: 100%"
           >
@@ -251,10 +257,13 @@ onMounted(async () => {
         <el-form-item label="排序">
           <el-input-number v-model="dialogSortOrder" :min="0" style="width: 100%" />
         </el-form-item>
+        <el-form-item label="说明（选填）">
+          <el-input v-model="dialogDescription" type="textarea" :rows="2" />
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleSubmit">
+        <el-button type="primary" :loading="submitting" @click="handleSubmit">
           {{ dialogIsEdit ? "保存" : "创建" }}
         </el-button>
       </template>

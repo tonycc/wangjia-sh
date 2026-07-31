@@ -49,7 +49,7 @@ from app.domains.rendering.structure_validation import (
     validate_spatial_model,
 )
 from app.domains.rendering.viewport_contract import CameraViewportContractV2
-from app.domains.scenes.freezing import freeze_job_scenes
+from app.domains.scenes.freezing import SceneSpecFreezeError, freeze_job_scenes
 from app.domains.styles.schemas import StyleTemplate
 from app.domains.styles.seed import seed_default_style_templates
 
@@ -250,6 +250,17 @@ class RenderJobService:
         )
         if selected_room_ids is not None and not scene_rooms:
             raise NoRenderableRoomsError(sorted(selected_room_ids))
+        missing_camera_room_ids = [
+            room_id
+            for room_id, _room_type in scene_rooms
+            if room_id is None or room_id not in room_cameras
+        ]
+        if missing_camera_room_ids:
+            raise SceneSpecFreezeError(
+                "input_camera_required",
+                "缺少待渲空间的完整用户相机: "
+                + ", ".join(str(room_id) for room_id in missing_camera_room_ids),
+            )
 
         # 原则 #10「配置变更只影响新任务」:建单前读取与 worker 同源的 effective 配置,
         # 冻结链路/模型(非密钥)/质量/尺寸契约进 job;创建后再改运营配置不影响本任务。
@@ -1157,22 +1168,13 @@ class RenderJobService:
         """
         return {
             override.room_id.strip(): {
-                "v": 2 if override.viewport_contract_version else 1,
+                "v": 3,
                 "eye": [override.eye_x_mm, override.eye_y_mm],
                 "target": [override.target_x_mm, override.target_y_mm],
-                **(
-                    {
-                        "camera_preset_id": override.camera_preset_id,
-                        "camera_hash": override.camera_hash,
-                        "viewport_contract_version": (
-                            override.viewport_contract_version
-                        ),
-                        "preview_asset_id": override.preview_asset_id,
-                        "preview_content_hash": override.preview_content_hash,
-                    }
-                    if override.viewport_contract_version
-                    else {}
-                ),
+                "eye_height_mm": override.eye_height_mm,
+                "target_height_mm": override.target_height_mm,
+                "fov_horizontal_deg": override.fov_horizontal_deg,
+                "selection_mode": "user",
             }
             for override in request.room_cameras
             if override.room_id.strip()

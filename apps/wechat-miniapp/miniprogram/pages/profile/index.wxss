@@ -136,6 +136,13 @@
   font-weight: 600;
 }
 
+.login-hint {
+  display: block;
+  margin-top: 8rpx;
+  color: #857F76;
+  font-size: 22rpx;
+}
+
 /* ── Sheet ── */
 .sheet {
   position: relative;
@@ -224,6 +231,10 @@
   font-family: "Noto Serif SC", "Songti SC", "STSong", serif;
   font-size: 38rpx;
   font-weight: 900;
+}
+
+.stat-num-unavailable {
+  color: #B3AA9D;
 }
 
 .stat-label {

@@ -17,7 +17,6 @@
 """
 
 import hashlib
-from uuid import uuid4
 
 import pytest
 from sqlalchemy import create_engine, func, select
@@ -48,6 +47,7 @@ from app.domains.rendering.service import RenderJobService
 from app.integrations.ai_render.base import AiRenderRequest, AiRenderResult
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
+from tests.helpers.rendering import frozen_pipeline_kwargs
 
 TENANT_ID = "tenant-quality-backfill"
 
@@ -190,24 +190,27 @@ def _create_job(
         CreateRenderJobRequest(
             plan_id="kjl-sz-sunshine-a2",
             style_template_id="style-modern-minimal",
+            structure_room_ids=["843"],
+            room_cameras=[{
+                "room_id": "843",
+                "eye_x_mm": -17800,
+                "eye_y_mm": -1700,
+                "target_x_mm": -14500,
+                "target_y_mm": 500,
+                "eye_height_mm": 1600,
+                "target_height_mm": 1000,
+                "fov_horizontal_deg": 65,
+            }],
         ),
         tenant_id=TENANT_ID,
     )
     existing_scenes = db_session.scalars(
         select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == job.id)
     ).all()
-    for scene in existing_scenes:
+    if room_types != ("living_room",):
+        raise AssertionError("当前夹具只支持一个已冻结场景")
+    for scene in existing_scenes[1:]:
         db_session.delete(scene)
-    db_session.flush()
-    for room_type in room_types:
-        db_session.add(
-            db_models.RenderScene(
-                id=str(uuid4()),
-                render_job_id=job.id,
-                room_type=room_type,
-                status=RenderSceneStatus.PENDING.value,
-            )
-        )
     db_session.commit()
     return job.id
 
@@ -232,6 +235,7 @@ def test_selected_asset_carries_full_quality_provenance(
         db_session=db_session,
         renderer=FakeAiRenderAdapter(),
         storage=_MemStorage(),
+        **frozen_pipeline_kwargs(job),
     ).run(job_id)
 
     scene = db_session.scalars(
@@ -275,10 +279,13 @@ def test_quality_outbox_event_written_only_on_selected_commit(
     db_session: Session, user: db_models.User
 ) -> None:
     job_id = _create_job(db_session, user)
+    job = db_session.get(db_models.RenderJob, job_id)
+    assert job is not None
     RenderPipeline(
         db_session=db_session,
         renderer=FakeAiRenderAdapter(),
         storage=_MemStorage(),
+        **frozen_pipeline_kwargs(job),
     ).run(job_id)
 
     events = _quality_events(db_session)
@@ -311,11 +318,14 @@ def test_rejected_candidate_does_not_emit_quality_event(
     db_session: Session, user: db_models.User
 ) -> None:
     job_id = _create_job(db_session, user)
+    job = db_session.get(db_models.RenderJob, job_id)
+    assert job is not None
     RenderPipeline(
         db_session=db_session,
         renderer=FakeAiRenderAdapter(),
         storage=_MemStorage(),
         quality_checker=RejectingQualityChecker(),
+        **frozen_pipeline_kwargs(job),
     ).run(job_id)
 
     assets = db_session.scalars(
@@ -401,10 +411,13 @@ def test_quality_backfill_does_not_change_selection_or_status(
 ) -> None:
     """补齐是纯增量:job/scene 终态与 selected 语义与补齐前完全一致。"""
     job_id = _create_job(db_session, user)
+    job = db_session.get(db_models.RenderJob, job_id)
+    assert job is not None
     RenderPipeline(
         db_session=db_session,
         renderer=FakeAiRenderAdapter(),
         storage=_MemStorage(),
+        **frozen_pipeline_kwargs(job),
     ).run(job_id)
 
     job = db_session.get(db_models.RenderJob, job_id)

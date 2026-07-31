@@ -28,6 +28,7 @@ from app.domains.identity.router import router as identity_router
 from app.domains.identity.seed import seed_identity
 from app.domains.leads.router import router as leads_router
 from app.domains.material.router import router as material_router
+from app.domains.material.seed import seed_default_material_catalog
 from app.domains.quantity.router import router as quantity_router
 from app.domains.quotas.router import router as quotas_router
 from app.domains.rendering.router import router as rendering_router
@@ -42,6 +43,7 @@ async def lifespan(app: FastAPI):
     db = SessionLocal()
     try:
         seed_identity(db, environment=settings.environment)
+        seed_default_material_catalog(db)
     finally:
         db.close()
     yield

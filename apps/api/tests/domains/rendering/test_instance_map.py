@@ -115,6 +115,9 @@ def _render(**overrides: object) -> InstanceMapResult:
         "height": HEIGHT,
         "room_id": "room-living",
         "camera_xy": CAMERA_XY,
+        "camera_eye_height_m": 1.6,
+        "camera_target_height_m": 1.0,
+        "camera_fov_horizontal_deg": 65.0,
     }
     kwargs.update(overrides)
     result = render_instance_map(**kwargs)  # type: ignore[arg-type]
@@ -304,5 +307,8 @@ class TestMissingRoom:
         result = render_instance_map(
             _spatial_model(), "kitchen", _layout_occluded_pair(),
             WIDTH, HEIGHT, room_id="room-not-exist", camera_xy=CAMERA_XY,
+            camera_eye_height_m=1.6,
+            camera_target_height_m=1.0,
+            camera_fov_horizontal_deg=65.0,
         )
         assert result is None

@@ -18,6 +18,7 @@ from app.domains.identity.models import (
 )
 from app.domains.material.errors import (
     BrandNotFoundError,
+    CategoryHierarchyError,
     CategoryNotFoundError,
     CodeExistsError,
     MaterialInUseError,
@@ -32,10 +33,15 @@ from app.domains.material.schemas import (
     BrandUpdate,
     CategoryCreate,
     CategoryUpdate,
+    InitialSkuCreate,
     ProductCreate,
     ProductUpdate,
     SkuCreate,
     SkuUpdate,
+    TagCreate,
+    TagGroupCreate,
+    TagGroupUpdate,
+    TagUpdate,
 )
 from app.domains.material.service import MaterialService
 
@@ -60,9 +66,7 @@ class MockSubject:
 @pytest.fixture
 def db_session() -> Session:
     """SQLite in-memory database with all identity + material tables created."""
-    engine = create_engine(
-        "sqlite:///:memory:", connect_args={"check_same_thread": False}
-    )
+    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
     _AuditedBase.metadata.create_all(engine)
     SessionLocal = sessionmaker(bind=engine)
     with SessionLocal() as session:
@@ -89,9 +93,7 @@ def _seed_test_data(session: Session) -> None:
         # Create the supply-web client if not already seeded
         from sqlalchemy import select
 
-        client = session.scalar(
-            select(AppClient).where(AppClient.client_id == "supply-web")
-        )
+        client = session.scalar(select(AppClient).where(AppClient.client_id == "supply-web"))
         if client is None:
             session.add(
                 AppClient(
@@ -116,36 +118,41 @@ def _make_subject(tenant_id: str = TENANT_ID) -> MockSubject:
 
 
 def _cat(service: MaterialService, code: str, name: str = "", **kwargs) -> MaterialCategory:
-    data = CategoryCreate(code=code, name=name or code, **kwargs)
+    data = CategoryCreate(name=name or code, **kwargs)
     return service.create_category(TENANT_ID, data, _make_subject())
 
 
-def _create_cat(
-    service: MaterialService, code: str, name: str = ""
-) -> str:
-    """Create a category and return its ID."""
-    data = CategoryCreate(code=code, name=name or code)
+def _create_cat(service: MaterialService, code: str, name: str = "") -> str:
+    """Create a two-level category path and return the leaf ID."""
+    parent = service.create_category(
+        TENANT_ID,
+        CategoryCreate(name=f"{name or code} Root"),
+        _make_subject(),
+    )
+    data = CategoryCreate(
+        name=name or code,
+        parent_id=parent.id,
+    )
     result = service.create_category(TENANT_ID, data, _make_subject())
     return result.id
 
 
-def _create_brand(
-    service: MaterialService, code: str, name: str = ""
-) -> str:
+def _create_brand(service: MaterialService, code: str, name: str = "") -> str:
     """Create a brand and return its ID."""
-    data = BrandCreate(code=code, name=name or code)
+    data = BrandCreate(name=name or code)
     result = service.create_brand(TENANT_ID, data, _make_subject())
     return result.id
 
 
-def _create_product(
-    service: MaterialService, code: str, name: str = ""
-) -> str:
+def _create_product(service: MaterialService, code: str, name: str = "") -> str:
     """Create a product (with auto-created category+brand) and return its ID."""
     cat_id = _create_cat(service, f"cat-{code}", f"Category {code}")
     brand_id = _create_brand(service, f"br-{code}", f"Brand {code}")
     data = ProductCreate(
-        code=code, name=name or code, category_id=cat_id, brand_id=brand_id
+        name=name or code,
+        category_id=cat_id,
+        brand_id=brand_id,
+        initial_sku=InitialSkuCreate(name=name or code, unit="piece"),
     )
     result = service.create_product(TENANT_ID, data, _make_subject())
     return result.id
@@ -157,7 +164,8 @@ def _create_sku(
     """Create a SKU and return its ID."""
     if product_id is None:
         product_id = _create_product(service, f"prod-{code}", f"Product {code}")
-    data = SkuCreate(code=code, name=name or code, product_id=product_id, unit="piece")
+        return service.list_skus(TENANT_ID, product_id=product_id)[0].id
+    data = SkuCreate(name=name or code, product_id=product_id, unit="piece")
     result = service.create_sku(TENANT_ID, data, _make_subject())
     return result.id
 
@@ -171,40 +179,39 @@ class TestCategoryCRUD:
         assert isinstance(result, list)
 
     def test_create_category(self, service: MaterialService):
-        data = CategoryCreate(code="CAT-A", name="Category A", sort_order=5)
+        data = CategoryCreate(name="Category A", sort_order=5)
         result = service.create_category(TENANT_ID, data, _make_subject())
-        assert result.code == "CAT-A"
+        assert result.code.startswith("cat_")
+        assert len(result.code) == 20
         assert result.name == "Category A"
         assert result.sort_order == 5
         assert result.id is not None
 
-    def test_create_category_duplicate_code(self, service: MaterialService):
-        data = CategoryCreate(code="DUP-CAT", name="First")
-        service.create_category(TENANT_ID, data, _make_subject())
-        with pytest.raises(CodeExistsError):
-            service.create_category(TENANT_ID, data, _make_subject())
+    def test_create_categories_generate_distinct_codes(self, service: MaterialService):
+        first = service.create_category(TENANT_ID, CategoryCreate(name="Same"), _make_subject())
+        second = service.create_category(TENANT_ID, CategoryCreate(name="Same"), _make_subject())
+        assert first.code != second.code
 
     def test_create_category_with_parent(self, service: MaterialService):
-        parent_data = CategoryCreate(code="PARENT", name="Parent")
+        parent_data = CategoryCreate(name="Parent")
         parent = service.create_category(TENANT_ID, parent_data, _make_subject())
-        child_data = CategoryCreate(code="CHILD", name="Child", parent_id=parent.id)
+        child_data = CategoryCreate(name="Child", parent_id=parent.id)
         child = service.create_category(TENANT_ID, child_data, _make_subject())
         assert child.parent_id == parent.id
 
     def test_create_category_invalid_parent(self, service: MaterialService):
-        data = CategoryCreate(
-            code="ORPHAN", name="Orphan", parent_id="nonexistent-id"
-        )
+        data = CategoryCreate(name="Orphan", parent_id="nonexistent-id")
         with pytest.raises(CategoryNotFoundError):
             service.create_category(TENANT_ID, data, _make_subject())
 
     def test_update_category(self, service: MaterialService):
         cat_id = _create_cat(service, "UPD-CAT", "Original")
+        original_code = service._get_category_or_raise(cat_id, TENANT_ID).code
         data = CategoryUpdate(name="Updated", sort_order=10)
         result = service.update_category(TENANT_ID, cat_id, data, _make_subject())
         assert result.name == "Updated"
         assert result.sort_order == 10
-        assert result.code == "UPD-CAT"  # unchanged
+        assert result.code == original_code
 
     def test_update_category_empty_changes(self, service: MaterialService):
         cat_id = _create_cat(service, "NOCHG", "No Change")
@@ -220,37 +227,138 @@ class TestCategoryCRUD:
             service._get_category_or_raise(cat_id, TENANT_ID)
 
     def test_delete_category_with_children_fails(self, service: MaterialService):
-        parent_data = CategoryCreate(code="PAR-DEL", name="Parent Delete")
+        parent_data = CategoryCreate(name="Parent Delete")
         parent = service.create_category(TENANT_ID, parent_data, _make_subject())
-        child_data = CategoryCreate(
-            code="CHILD-DEL", name="Child Delete", parent_id=parent.id
-        )
+        child_data = CategoryCreate(name="Child Delete", parent_id=parent.id)
         service.create_category(TENANT_ID, child_data, _make_subject())
         with pytest.raises(MaterialInUseError):
             service.delete_category(TENANT_ID, parent.id, _make_subject())
 
-    def test_get_category_tree(self, service: MaterialService):
-        # Create: root -> child -> grandchild
-        root = CategoryCreate(code="ROOT", name="Root")
+    def test_get_category_tree_rejects_third_level(self, service: MaterialService):
+        root = CategoryCreate(name="Root")
         root_resp = service.create_category(TENANT_ID, root, _make_subject())
-        child = CategoryCreate(
-            code="CHILD-T", name="Child", parent_id=root_resp.id
-        )
+        child = CategoryCreate(name="Child", parent_id=root_resp.id)
         child_resp = service.create_category(TENANT_ID, child, _make_subject())
-        gc = CategoryCreate(
-            code="GC", name="Grandchild", parent_id=child_resp.id
-        )
-        service.create_category(TENANT_ID, gc, _make_subject())
+        gc = CategoryCreate(name="Grandchild", parent_id=child_resp.id)
+        with pytest.raises(CategoryHierarchyError):
+            service.create_category(TENANT_ID, gc, _make_subject())
 
-        tree = service.get_category_tree(TENANT_ID)
-        assert len(tree.categories) >= 1
-        root_item = tree.categories[0]
-        assert root_item.code == "ROOT"
-        assert len(root_item.children) >= 1
-        child_item = root_item.children[0]
-        assert child_item.code == "CHILD-T"
-        assert len(child_item.children) >= 1
-        assert child_item.children[0].code == "GC"
+
+# ===================================================================
+# Custom tag CRUD and product binding
+# ===================================================================
+class TestTagCRUD:
+    def test_tag_group_and_tag_crud(self, service: MaterialService):
+        group = service.create_tag_group(
+            TENANT_ID,
+            TagGroupCreate(code="STYLE", name="风格", sort_order=1),
+            _make_subject(),
+        )
+        tag = service.create_tag(
+            TENANT_ID,
+            TagCreate(
+                group_id=group.id,
+                name="现代",
+                sort_order=2,
+            ),
+            _make_subject(),
+        )
+        assert tag.code.startswith("tag_")
+        assert len(tag.code) == 20
+
+        groups = service.list_tag_groups(TENANT_ID)
+        assert groups[0].tags[0].id == tag.id
+
+        updated = service.update_tag(
+            TENANT_ID,
+            tag.id,
+            TagUpdate(name="现代简约"),
+            _make_subject(),
+        )
+        assert updated.name == "现代简约"
+
+        updated_group = service.update_tag_group(
+            TENANT_ID,
+            group.id,
+            TagGroupUpdate(name="设计风格"),
+            _make_subject(),
+        )
+        assert updated_group.name == "设计风格"
+
+    def test_product_can_bind_and_replace_tags(self, service: MaterialService):
+        group = service.create_tag_group(
+            TENANT_ID,
+            TagGroupCreate(code="SOURCE", name="来源"),
+            _make_subject(),
+        )
+        domestic = service.create_tag(
+            TENANT_ID,
+            TagCreate(
+                group_id=group.id,
+                name="国产",
+            ),
+            _make_subject(),
+        )
+        imported = service.create_tag(
+            TENANT_ID,
+            TagCreate(
+                group_id=group.id,
+                name="进口",
+            ),
+            _make_subject(),
+        )
+        category_id = _create_cat(service, "TAG-CAT")
+        brand_id = _create_brand(service, "TAG-BRAND")
+        product = service.create_product(
+            TENANT_ID,
+            ProductCreate(
+                name="标签产品",
+                category_id=category_id,
+                brand_id=brand_id,
+                tag_ids=[domestic.id],
+                initial_sku=InitialSkuCreate(unit="piece"),
+            ),
+            _make_subject(),
+        )
+        assert [tag.id for tag in product.tags] == [domestic.id]
+
+        updated = service.update_product(
+            TENANT_ID,
+            product.id,
+            ProductUpdate(tag_ids=[imported.id]),
+            _make_subject(),
+        )
+        assert [tag.id for tag in updated.tags] == [imported.id]
+
+    def test_tag_in_use_cannot_be_deleted(self, service: MaterialService):
+        group = service.create_tag_group(
+            TENANT_ID,
+            TagGroupCreate(code="FEATURE", name="特性"),
+            _make_subject(),
+        )
+        tag = service.create_tag(
+            TENANT_ID,
+            TagCreate(
+                group_id=group.id,
+                name="防水",
+            ),
+            _make_subject(),
+        )
+        category_id = _create_cat(service, "FEATURE-CAT")
+        brand_id = _create_brand(service, "FEATURE-BRAND")
+        service.create_product(
+            TENANT_ID,
+            ProductCreate(
+                name="特性产品",
+                category_id=category_id,
+                brand_id=brand_id,
+                tag_ids=[tag.id],
+                initial_sku=InitialSkuCreate(unit="piece"),
+            ),
+            _make_subject(),
+        )
+        with pytest.raises(MaterialInUseError):
+            service.delete_tag(TENANT_ID, tag.id, _make_subject())
 
 
 # ===================================================================
@@ -261,18 +369,18 @@ class TestBrandCRUD:
         assert service.list_brands(TENANT_ID) == []
 
     def test_create_brand(self, service: MaterialService):
-        data = BrandCreate(code="B-A", name="Brand A", country="CN")
+        data = BrandCreate(name="Brand A", country="CN")
         result = service.create_brand(TENANT_ID, data, _make_subject())
-        assert result.code == "B-A"
+        assert result.code.startswith("brand_")
+        assert len(result.code) == 22
         assert result.name == "Brand A"
         assert result.country == "CN"
         assert result.status == "active"
 
-    def test_create_brand_duplicate_code(self, service: MaterialService):
-        data = BrandCreate(code="DUP-BR", name="First")
-        service.create_brand(TENANT_ID, data, _make_subject())
-        with pytest.raises(CodeExistsError):
-            service.create_brand(TENANT_ID, data, _make_subject())
+    def test_create_brands_generate_distinct_codes(self, service: MaterialService):
+        first = service.create_brand(TENANT_ID, BrandCreate(name="Same"), _make_subject())
+        second = service.create_brand(TENANT_ID, BrandCreate(name="Same"), _make_subject())
+        assert first.code != second.code
 
     def test_update_brand(self, service: MaterialService):
         brand_id = _create_brand(service, "UPD-BR", "Original")
@@ -292,7 +400,10 @@ class TestBrandCRUD:
         brand_id = _create_brand(service, "INUSE-BR", "In Use")
         cat_id = _create_cat(service, "CAT-BR", "Category")
         data = ProductCreate(
-            code="PROD-BR", name="Product", category_id=cat_id, brand_id=brand_id
+            name="Product",
+            category_id=cat_id,
+            brand_id=brand_id,
+            initial_sku=InitialSkuCreate(unit="piece"),
         )
         service.create_product(TENANT_ID, data, _make_subject())
         with pytest.raises(MaterialInUseError):
@@ -302,9 +413,7 @@ class TestBrandCRUD:
         with pytest.raises(BrandNotFoundError):
             service._get_brand_or_raise("nonexistent", TENANT_ID)
         with pytest.raises(BrandNotFoundError):
-            service.update_brand(
-                TENANT_ID, "nonexistent", BrandUpdate(name="X"), _make_subject()
-            )
+            service.update_brand(TENANT_ID, "nonexistent", BrandUpdate(name="X"), _make_subject())
 
 
 # ===================================================================
@@ -321,18 +430,24 @@ class TestProductCRUD:
         cat_id = _create_cat(service, "FILTER-CAT", "Filter")
         brand_id = _create_brand(service, "FILTER-BR", "Filter")
         data = ProductCreate(
-            code="P-CAT", name="P Cat", category_id=cat_id, brand_id=brand_id
+            name="P Cat",
+            category_id=cat_id,
+            brand_id=brand_id,
+            initial_sku=InitialSkuCreate(unit="piece"),
         )
         service.create_product(TENANT_ID, data, _make_subject())
         result = service.list_products(TENANT_ID, category_id=cat_id)
         assert len(result) == 1
-        assert result[0].code == "P-CAT"
+        assert result[0].code.startswith("prod_")
 
     def test_list_products_filter_brand(self, service: MaterialService):
         cat_id = _create_cat(service, "CAT-BF", "")
         brand_id = _create_brand(service, "BF-BR", "Filter")
         data = ProductCreate(
-            code="P-BR", name="P Brand", category_id=cat_id, brand_id=brand_id
+            name="P Brand",
+            category_id=cat_id,
+            brand_id=brand_id,
+            initial_sku=InitialSkuCreate(unit="piece"),
         )
         service.create_product(TENANT_ID, data, _make_subject())
         result = service.list_products(TENANT_ID, brand_id=brand_id)
@@ -347,29 +462,53 @@ class TestProductCRUD:
         cat_id = _create_cat(service, "PROD-CAT", "Product Cat")
         brand_id = _create_brand(service, "PROD-BR", "Product Brand")
         data = ProductCreate(
-            code="PROD-1", name="Product 1", category_id=cat_id, brand_id=brand_id
+            name="Product 1",
+            category_id=cat_id,
+            brand_id=brand_id,
+            initial_sku=InitialSkuCreate(
+                name="Product 1 Default",
+                spec="default",
+                unit="set",
+            ),
         )
         result = service.create_product(TENANT_ID, data, _make_subject())
-        assert result.code == "PROD-1"
+        assert result.code.startswith("prod_")
+        assert len(result.code) == 15
+        assert result.code[5:].isalnum()
+        assert result.code[5:] == result.code[5:].upper()
         assert result.category_id == cat_id
         assert result.brand_id == brand_id
         assert result.status == "active"
+        skus = service.list_skus(TENANT_ID, product_id=result.id)
+        assert len(skus) == 1
+        assert skus[0].code.startswith("sku_")
+        assert len(skus[0].code) == 14
+        assert skus[0].code[4:] == skus[0].code[4:].upper()
+        assert skus[0].name == "Product 1 Default"
+        assert skus[0].spec == "default"
+        assert skus[0].unit == "set"
 
-    def test_create_product_duplicate_code(self, service: MaterialService):
+    def test_create_products_generate_distinct_codes(self, service: MaterialService):
         cat_id = _create_cat(service, "CAT-DUP-P", "")
         brand_id = _create_brand(service, "BR-DUP-P", "")
         data = ProductCreate(
-            code="DUP-PROD", name="P1", category_id=cat_id, brand_id=brand_id
+            name="P1",
+            category_id=cat_id,
+            brand_id=brand_id,
+            initial_sku=InitialSkuCreate(unit="piece"),
         )
-        service.create_product(TENANT_ID, data, _make_subject())
-        with pytest.raises(CodeExistsError):
-            service.create_product(TENANT_ID, data, _make_subject())
+        first = service.create_product(TENANT_ID, data, _make_subject())
+        second = service.create_product(TENANT_ID, data, _make_subject())
+        assert first.code != second.code
 
     def test_create_product_cross_tenant_category_fails(self, service: MaterialService):
         """Product creation fails when category belongs to a different tenant."""
         brand_id = _create_brand(service, "BR-XT", "")
         data = ProductCreate(
-            code="XT-P1", name="Cross", category_id="nonexistent", brand_id=brand_id
+            name="Cross",
+            category_id="nonexistent",
+            brand_id=brand_id,
+            initial_sku=InitialSkuCreate(unit="piece"),
         )
         with pytest.raises(CategoryNotFoundError):
             service.create_product(TENANT_ID, data, _make_subject())
@@ -378,19 +517,39 @@ class TestProductCRUD:
         """Product creation fails when brand belongs to a different tenant."""
         cat_id = _create_cat(service, "CAT-XT2", "")
         data = ProductCreate(
-            code="XT-P2", name="Cross", category_id=cat_id, brand_id="nonexistent"
+            name="Cross",
+            category_id=cat_id,
+            brand_id="nonexistent",
+            initial_sku=InitialSkuCreate(unit="piece"),
         )
         with pytest.raises(BrandNotFoundError):
             service.create_product(TENANT_ID, data, _make_subject())
 
+    def test_create_product_without_brand(self, service: MaterialService):
+        cat_id = _create_cat(service, "NO-BRAND-CAT")
+        result = service.create_product(
+            TENANT_ID,
+            ProductCreate(
+                name="No Brand",
+                category_id=cat_id,
+                initial_sku=InitialSkuCreate(unit="piece"),
+            ),
+            _make_subject(),
+        )
+        assert result.brand_id is None
+        assert len(service.list_skus(TENANT_ID, product_id=result.id)) == 1
+
     def test_update_product(self, service: MaterialService):
         prod_id = _create_product(service, "UPD-PROD", "Original")
-        data = ProductUpdate(name="Updated Product")
+        data = ProductUpdate(name="Updated Product", brand_id=None)
         result = service.update_product(TENANT_ID, prod_id, data, _make_subject())
         assert result.name == "Updated Product"
+        assert result.brand_id is None
 
     def test_delete_product_no_skus(self, service: MaterialService, db_session: Session):
         prod_id = _create_product(service, "DEL-PROD", "Delete Me")
+        for sku in service.list_skus(TENANT_ID, product_id=prod_id):
+            service.delete_sku(TENANT_ID, sku.id, _make_subject())
         service.delete_product(TENANT_ID, prod_id, _make_subject())
         db_session.flush()
         with pytest.raises(ProductNotFoundError):
@@ -419,7 +578,6 @@ class TestSkuCRUD:
 
     def test_list_skus_filter_product(self, service: MaterialService):
         prod_id = _create_product(service, "PROD-SKU-F", "Filter")
-        _create_sku(service, "SKU-F1", "SKU F", product_id=prod_id)
         result = service.list_skus(TENANT_ID, product_id=prod_id)
         assert len(result) == 1
 
@@ -430,11 +588,11 @@ class TestSkuCRUD:
 
     def test_create_sku(self, service: MaterialService):
         prod_id = _create_product(service, "PROD-SKU1", "Product")
-        data = SkuCreate(
-            code="NEW-SKU", name="New SKU", product_id=prod_id, unit="m", spec="10x10"
-        )
+        data = SkuCreate(name="New SKU", product_id=prod_id, unit="m", spec="10x10")
         result = service.create_sku(TENANT_ID, data, _make_subject())
-        assert result.code == "NEW-SKU"
+        assert result.code.startswith("sku_")
+        assert len(result.code) == 14
+        assert result.code[4:] == result.code[4:].upper()
         assert result.product_id == prod_id
         assert result.unit == "m"
         assert result.spec == "10x10"
@@ -442,23 +600,21 @@ class TestSkuCRUD:
 
     def test_create_sku_default_unit(self, service: MaterialService):
         prod_id = _create_product(service, "PROD-SKU2", "Product")
-        data = SkuCreate(code="DEFAULT-UNIT", name="No Unit", product_id=prod_id)
+        data = SkuCreate(name="No Unit", product_id=prod_id)
         result = service.create_sku(TENANT_ID, data, _make_subject())
         assert result.unit == "piece"
 
     def test_create_sku_invalid_product(self, service: MaterialService):
-        data = SkuCreate(
-            code="BAD-SKU", name="Bad SKU", product_id="nonexistent", unit="piece"
-        )
+        data = SkuCreate(name="Bad SKU", product_id="nonexistent", unit="piece")
         with pytest.raises(ProductNotFoundError):
             service.create_sku(TENANT_ID, data, _make_subject())
 
-    def test_create_sku_duplicate_code(self, service: MaterialService):
+    def test_create_skus_generate_distinct_codes(self, service: MaterialService):
         prod_id = _create_product(service, "PROD-SKU-DUP", "")
-        data = SkuCreate(code="DUP-SKU", name="First", product_id=prod_id, unit="piece")
-        service.create_sku(TENANT_ID, data, _make_subject())
-        with pytest.raises(CodeExistsError):
-            service.create_sku(TENANT_ID, data, _make_subject())
+        data = SkuCreate(name="First", product_id=prod_id, unit="piece")
+        first = service.create_sku(TENANT_ID, data, _make_subject())
+        second = service.create_sku(TENANT_ID, data, _make_subject())
+        assert first.code != second.code
 
     def test_update_sku(self, service: MaterialService):
         sku_id = _create_sku(service, "UPD-SKU", "Original")
@@ -477,6 +633,7 @@ class TestSkuCRUD:
     def test_sku_not_found(self, service: MaterialService):
         with pytest.raises(SkuNotFoundError):
             service._get_sku_or_raise("nonexistent", TENANT_ID)
+
 
 class TestSearchMaterials:
     def _setup_search_data(self, service: MaterialService):
@@ -559,16 +716,32 @@ class TestSearchMaterials:
         assert result.total >= 1
         item = result.items[0]
         assert len(item.category_path) >= 1
-        assert item.category_path[0].id == cat_id
+        assert item.category_path[-1].id == cat_id
 
     def test_search_result_includes_product_and_brand(self, service: MaterialService):
         sku_id, _, _ = self._setup_search_data(service)
         result = service.search_materials(TENANT_ID)
         item = result.items[0]
         assert item.product is not None
-        assert item.product.code == "SRCH-PROD"
+        assert item.product.code.startswith("prod_")
         assert item.brand is not None
         assert item.brand.name == "Acme Corp"
+
+    def test_search_includes_product_without_brand(self, service: MaterialService):
+        cat_id = _create_cat(service, "SEARCH-NO-BRAND")
+        product = service.create_product(
+            TENANT_ID,
+            ProductCreate(
+                name="Unbranded Product",
+                category_id=cat_id,
+                initial_sku=InitialSkuCreate(name="Unbranded SKU", unit="piece"),
+            ),
+            _make_subject(),
+        )
+        result = service.search_materials(TENANT_ID, keyword="Unbranded SKU")
+        assert result.total == 1
+        assert result.items[0].product.id == product.id
+        assert result.items[0].brand is None
 
 
 # ===================================================================
@@ -579,24 +752,44 @@ class TestMaterialDetail:
         cat_id = _create_cat(service, "DETAIL-CAT", "Detail Cat")
         brand_id = _create_brand(service, "DETAIL-BR", "Detail Brand")
         prod_data = ProductCreate(
-            code="DETAIL-PROD", name="Detail Product",
-            category_id=cat_id, brand_id=brand_id,
+            name="Detail Product",
+            category_id=cat_id,
+            brand_id=brand_id,
+            initial_sku=InitialSkuCreate(unit="piece"),
         )
         prod = service.create_product(TENANT_ID, prod_data, _make_subject())
         sku_data = SkuCreate(
-            code="DETAIL-SKU", name="Detail SKU",
-            product_id=prod.id, unit="bag", spec="50kg",
+            name="Detail SKU",
+            product_id=prod.id,
+            unit="bag",
+            spec="50kg",
         )
         sku = service.create_sku(TENANT_ID, sku_data, _make_subject())
 
         detail = service.get_material_detail(TENANT_ID, sku.id)
         assert detail.sku_id == sku.id
-        assert detail.code == "DETAIL-SKU"
+        assert detail.code.startswith("sku_")
         assert detail.product.id == prod.id
-        assert detail.product.code == "DETAIL-PROD"
+        assert detail.product.code.startswith("prod_")
+        assert detail.brand is not None
         assert detail.brand.id == brand_id
         assert detail.brand.name == "Detail Brand"
         assert len(detail.category_path) >= 1
+
+    def test_get_material_detail_without_brand(self, service: MaterialService):
+        cat_id = _create_cat(service, "DETAIL-NO-BRAND")
+        product = service.create_product(
+            TENANT_ID,
+            ProductCreate(
+                name="No Brand Detail",
+                category_id=cat_id,
+                initial_sku=InitialSkuCreate(unit="piece"),
+            ),
+            _make_subject(),
+        )
+        sku = service.list_skus(TENANT_ID, product_id=product.id)[0]
+        detail = service.get_material_detail(TENANT_ID, sku.id)
+        assert detail.brand is None
 
 
 # ===================================================================
@@ -626,9 +819,8 @@ class TestErrorMessages:
         assert "CAT001" in str(err)
 
     def test_material_in_use_message(self):
-        err = MaterialInUseError("prod-1")
+        err = MaterialInUseError("product", "prod-1", "active SKUs reference it")
         assert "prod-1" in str(err)
-
 
 
 # ===================================================================

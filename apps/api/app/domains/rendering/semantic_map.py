@@ -17,11 +17,11 @@ from app.domains.rendering.control_maps import (
 )
 from app.domains.rendering.furniture_layout import FurnitureItem, FurnitureLayout
 from app.domains.rendering.perspective import (
+    Camera,
     CameraXY,
     Vec3,
     build_room_edges,
     camera_basis,
-    camera_for_room,
     project_camera_space,
     to_camera_space,
 )
@@ -155,6 +155,35 @@ _WHITE = (255, 255, 255)
 _BLACK = (0, 0, 0)
 
 
+def control_camera_for_room(
+    room: RoomGeometry,
+    width: int,
+    height: int,
+    *,
+    camera_xy: CameraXY | None = None,
+    eye_height_m: float | None = None,
+    target_height_m: float | None = None,
+    fov_horizontal_deg: float | None = None,
+) -> Camera:
+    """从冻结的完整用户相机直接构建控制图相机，不做系统推导。"""
+    if (
+        camera_xy is None
+        or eye_height_m is None
+        or target_height_m is None
+        or fov_horizontal_deg is None
+    ):
+        raise ValueError("控制图缺少冻结的完整用户相机")
+    (eye_x, eye_z), (target_x, target_z) = camera_xy
+    return Camera(
+        eye=(eye_x / 1000, eye_height_m, eye_z / 1000),
+        target=(target_x / 1000, target_height_m, target_z / 1000),
+        up=(0.0, 1.0, 0.0),
+        fov_horizontal_rad=math.radians(fov_horizontal_deg),
+        width=width,
+        height=height,
+    )
+
+
 def render_room_semantic(
     model: SpatialModel, room_type: str, width: int = 1280, height: int = 1280,
     ceiling_height: float = 2.8, room_id: str | None = None,
@@ -162,11 +191,25 @@ def render_room_semantic(
     furniture_layout: FurnitureLayout | None = None,
     furniture_style: str = "none",
     semantic_palette_version: str = SEMANTIC_PALETTE_VERSION,
+    camera_eye_height_m: float | None = None,
+    camera_target_height_m: float | None = None,
+    camera_fov_horizontal_deg: float | None = None,
 ) -> bytes | None:
     """目标房间语义平涂 PNG。找不到目标房间返回 None(与 render_room_wireframe 同语义)。"""
     canvas = build_semantic_canvas(
-        model, room_type, width, height, ceiling_height, room_id, camera_xy,
-        furniture_layout, furniture_style, semantic_palette_version,
+        model,
+        room_type,
+        width,
+        height,
+        ceiling_height,
+        room_id,
+        camera_xy,
+        furniture_layout,
+        furniture_style,
+        semantic_palette_version,
+        camera_eye_height_m,
+        camera_target_height_m,
+        camera_fov_horizontal_deg,
     )
     if canvas is None:
         return None
@@ -180,12 +223,23 @@ def build_semantic_canvas(
     furniture_layout: FurnitureLayout | None = None,
     furniture_style: str = "none",
     semantic_palette_version: str = SEMANTIC_PALETTE_VERSION,
+    camera_eye_height_m: float | None = None,
+    camera_target_height_m: float | None = None,
+    camera_fov_horizontal_deg: float | None = None,
 ) -> RasterCanvas | None:
     """光栅化到 RasterCanvas(供测试逐像素采样);None 语义同上。"""
     room = select_target_room(model.rooms, room_id, room_type)
     if room is None:
         return None
-    camera = camera_for_room(room, width, height, eye_height=1.5, override_xy=camera_xy)
+    camera = control_camera_for_room(
+        room,
+        width,
+        height,
+        camera_xy=camera_xy,
+        eye_height_m=camera_eye_height_m,
+        target_height_m=camera_target_height_m,
+        fov_horizontal_deg=camera_fov_horizontal_deg,
+    )
     basis = camera_basis(camera)
     canvas = RasterCanvas(width, height, PALETTE["background"])
     zbuffer = [0.0] * (width * height)  # 存 w=1/zc,越大越近;0=无穷远
@@ -228,6 +282,9 @@ def render_room_solid(
     ceiling_height: float = 2.8, room_id: str | None = None,
     furniture_layout: FurnitureLayout | None = None, furniture_style: str = "none",
     camera_xy: CameraXY | None = None,
+    camera_eye_height_m: float | None = None,
+    camera_target_height_m: float | None = None,
+    camera_fov_horizontal_deg: float | None = None,
 ) -> bytes | None:
     """目标房间 solid 控制图 PNG(L4 定稿配方,OPT4-2 spike 四轮收敛):
     消隐墙线(z-test 描边)+ 门实心黑矩形("黑洞=门洞",翻转"远墙矩形=窗"先验)
@@ -237,7 +294,12 @@ def render_room_solid(
     则叠加家具体块钉住摆位;默认 none 保持 OPT4-2 定稿配方逐字节不变。"""
     canvas = build_solid_canvas(
         model, room_type, width, height, ceiling_height, room_id,
-        furniture_layout, furniture_style, camera_xy,
+        furniture_layout,
+        furniture_style,
+        camera_xy,
+        camera_eye_height_m,
+        camera_target_height_m,
+        camera_fov_horizontal_deg,
     )
     if canvas is None:
         return None
@@ -249,6 +311,9 @@ def build_solid_canvas(
     ceiling_height: float = 2.8, room_id: str | None = None,
     furniture_layout: FurnitureLayout | None = None, furniture_style: str = "none",
     camera_xy: CameraXY | None = None,
+    camera_eye_height_m: float | None = None,
+    camera_target_height_m: float | None = None,
+    camera_fov_horizontal_deg: float | None = None,
 ) -> RasterCanvas | None:
     """光栅化到 RasterCanvas(供测试逐像素采样);None 语义同上。
 
@@ -259,7 +324,15 @@ def build_solid_canvas(
     room = select_target_room(model.rooms, room_id, room_type)
     if room is None:
         return None
-    camera = camera_for_room(room, width, height, eye_height=1.5, override_xy=camera_xy)
+    camera = control_camera_for_room(
+        room,
+        width,
+        height,
+        camera_xy=camera_xy,
+        eye_height_m=camera_eye_height_m,
+        target_height_m=camera_target_height_m,
+        fov_horizontal_deg=camera_fov_horizontal_deg,
+    )
     basis = camera_basis(camera)
     canvas = RasterCanvas(width, height, _WHITE)
     zbuffer = [0.0] * (width * height)

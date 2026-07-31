@@ -134,6 +134,9 @@ def _build_bundle(**overrides: object) -> ControlBundle:
         "size_contract": _size_contract(),
         "room_id": "room-living",
         "camera_xy": CAMERA_XY,
+        "camera_eye_height_m": 1.6,
+        "camera_target_height_m": 1.0,
+        "camera_fov_horizontal_deg": 65.0,
         "scene_spec_hash": SCENE_SPEC_HASH,
         "camera_hash": CAMERA_HASH,
         "layout_hash": LAYOUT_HASH,
@@ -152,6 +155,9 @@ def _render_instance(**overrides: object) -> InstanceMapResult:
         "height": height,
         "room_id": "room-living",
         "camera_xy": CAMERA_XY,
+        "camera_eye_height_m": 1.6,
+        "camera_target_height_m": 1.0,
+        "camera_fov_horizontal_deg": 65.0,
     }
     kwargs.update(overrides)
     result = render_instance_map(**kwargs)  # type: ignore[arg-type]

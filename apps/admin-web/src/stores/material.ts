@@ -5,6 +5,7 @@ import { materialRepository } from "../material/materialRepository";
 import {
   type CategoryItem,
   type BrandItem,
+  type MaterialTagGroupItem,
   type ProductItem,
 } from "../api/material";
 
@@ -16,6 +17,10 @@ export const useMaterialStore = defineStore("material", () => {
   // Brands
   const brands = ref<BrandItem[]>([]);
   const brandsLoading = ref(false);
+
+  // Tags
+  const tagGroups = ref<MaterialTagGroupItem[]>([]);
+  const tagsLoading = ref(false);
 
   // Products
   const products = ref<ProductItem[]>([]);
@@ -81,6 +86,56 @@ export const useMaterialStore = defineStore("material", () => {
     await loadBrands();
   }
 
+  // ---- Tags ----
+  async function loadTagGroups() {
+    tagsLoading.value = true;
+    try {
+      tagGroups.value = await materialRepository.listTagGroups();
+    } catch (err) {
+      error.value = getErrorMessage(err);
+    } finally {
+      tagsLoading.value = false;
+    }
+  }
+
+  async function addTagGroup(
+    data: Parameters<typeof materialRepository.createTagGroup>[0],
+  ) {
+    await materialRepository.createTagGroup(data);
+    await loadTagGroups();
+  }
+
+  async function editTagGroup(
+    id: string,
+    data: Parameters<typeof materialRepository.updateTagGroup>[1],
+  ) {
+    await materialRepository.updateTagGroup(id, data);
+    await loadTagGroups();
+  }
+
+  async function removeTagGroup(id: string) {
+    await materialRepository.deleteTagGroup(id);
+    await loadTagGroups();
+  }
+
+  async function addTag(data: Parameters<typeof materialRepository.createTag>[0]) {
+    await materialRepository.createTag(data);
+    await loadTagGroups();
+  }
+
+  async function editTag(
+    id: string,
+    data: Parameters<typeof materialRepository.updateTag>[1],
+  ) {
+    await materialRepository.updateTag(id, data);
+    await loadTagGroups();
+  }
+
+  async function removeTag(id: string) {
+    await materialRepository.deleteTag(id);
+    await loadTagGroups();
+  }
+
   // ---- Products ----
   async function loadProducts(params?: Parameters<typeof materialRepository.listProducts>[0]) {
     productsLoading.value = true;
@@ -131,10 +186,13 @@ export const useMaterialStore = defineStore("material", () => {
   return {
     categoryTree, categoriesLoading,
     brands, brandsLoading,
+    tagGroups, tagsLoading,
     products, currentProduct, productsLoading, productDetailLoading,
     error,
     loadCategories, addCategory, editCategory, removeCategory,
     loadBrands, addBrand, editBrand, removeBrand,
+    loadTagGroups, addTagGroup, editTagGroup, removeTagGroup,
+    addTag, editTag, removeTag,
     loadProducts, searchProducts, loadProduct, addProduct, editProduct, removeProduct,
     clearError,
   };

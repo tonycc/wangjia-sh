@@ -15,7 +15,10 @@ from app.domains.material.models import (
     MaterialBrand,
     MaterialCategory,
     MaterialProduct,
+    MaterialProductTag,
     MaterialSku,
+    MaterialTag,
+    MaterialTagGroup,
 )
 
 TENANT_ID = "test-tenant"
@@ -54,14 +57,15 @@ class TestTableExistence:
         "materials_brands",
         "materials_products",
         "materials_skus",
+        "materials_tag_groups",
+        "materials_tags",
+        "materials_product_tags",
     }
 
     def test_all_material_tables_exist(self, engine):
         inspector = inspect(engine)
         actual = set(inspector.get_table_names())
-        assert self.ALL_TABLES <= actual, (
-            f"Missing tables: {self.ALL_TABLES - actual}"
-        )
+        assert self.ALL_TABLES <= actual, f"Missing tables: {self.ALL_TABLES - actual}"
 
     def test_materials_categories_schema(self, engine):
         inspector = inspect(engine)
@@ -87,6 +91,7 @@ class TestTableExistence:
         assert bool(cols["id"]["primary_key"]) is True
         assert "category_id" in cols
         assert "brand_id" in cols
+        assert cols["brand_id"]["nullable"] is True
         assert cols["code"]["nullable"] is False
 
     def test_materials_skus_schema(self, engine):
@@ -96,6 +101,15 @@ class TestTableExistence:
         assert "product_id" in cols
         assert cols["code"]["nullable"] is False
         assert cols["unit"]["nullable"] is False
+
+    def test_material_tag_tables_schema(self, engine):
+        inspector = inspect(engine)
+        tag_columns = {column["name"] for column in inspector.get_columns("materials_tags")}
+        mapping_columns = {
+            column["name"] for column in inspector.get_columns("materials_product_tags")
+        }
+        assert {"group_id", "code", "name", "sort_order", "status"} <= tag_columns
+        assert {"product_id", "tag_id", "tenant_id"} <= mapping_columns
 
 
 # ===================================================================
@@ -215,7 +229,6 @@ class TestUniqueConstraints:
             db_session.flush()
 
 
-
 # ===================================================================
 # Default values
 # ===================================================================
@@ -255,6 +268,36 @@ class TestDefaultValues:
 # Foreign key relationships
 # ===================================================================
 class TestForeignKeyRelationships:
+    def test_product_tag_refs_product_and_tag(self, db_session: Session):
+        product = _create_product(db_session)
+        group = MaterialTagGroup(
+            id=str(uuid4()),
+            tenant_id=TENANT_ID,
+            code="STYLE",
+            name="Style",
+        )
+        db_session.add(group)
+        db_session.flush()
+        tag = MaterialTag(
+            id=str(uuid4()),
+            tenant_id=TENANT_ID,
+            group_id=group.id,
+            code="MODERN",
+            name="Modern",
+        )
+        db_session.add(tag)
+        db_session.flush()
+        mapping = MaterialProductTag(
+            id=str(uuid4()),
+            tenant_id=TENANT_ID,
+            product_id=product.id,
+            tag_id=tag.id,
+        )
+        db_session.add(mapping)
+        db_session.flush()
+        assert mapping.product_id == product.id
+        assert mapping.tag_id == tag.id
+
     def test_product_refs_valid_category(self, db_session: Session):
         product = _create_product(db_session)
         db_session.flush()
@@ -268,6 +311,20 @@ class TestForeignKeyRelationships:
         found_brand = db_session.get(MaterialBrand, product.brand_id)
         assert found_brand is not None
         assert found_brand.id == product.brand_id
+
+    def test_product_allows_missing_brand(self, db_session: Session):
+        category = _create_category(db_session)
+        product = MaterialProduct(
+            id=str(uuid4()),
+            tenant_id=TENANT_ID,
+            code="PROD-NO-BRAND",
+            name="No Brand Product",
+            category_id=category.id,
+            brand_id=None,
+        )
+        db_session.add(product)
+        db_session.flush()
+        assert product.brand_id is None
 
     def test_product_fails_with_invalid_category(self, db_session: Session):
         brand = _create_brand(db_session)
@@ -338,9 +395,7 @@ class TestForeignKeyRelationships:
         cat = _create_category(db_session, code="ROUNDTRIP", name="Roundtrip")
         db_session.flush()
 
-        result = db_session.scalar(
-            select(MaterialCategory).where(MaterialCategory.id == cat.id)
-        )
+        result = db_session.scalar(select(MaterialCategory).where(MaterialCategory.id == cat.id))
         assert result is not None
         assert result.code == "ROUNDTRIP"
         assert result.name == "Roundtrip"

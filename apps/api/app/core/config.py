@@ -83,9 +83,6 @@ class Settings(BaseSettings):
     wechat_subscribe_template_render_done: str | None = None
     consult_lead_enabled: bool = True
     render_retry_enabled: bool = True
-    # 双轨并存开关:True = C 端效果图页使用 2D 平面选机位版本(render-space-plan);
-    # False(默认) = 3D 预览版本(render-space)。小程序经 /api/v1/app-config 只读
-    render_space_plan_enabled: bool = False
     # OPT3-2:单场景手动重试次数上限,retry_count 达此值即拒绝(明确原因),防无限重试
     render_scene_max_retries: int = 3
     jwt_secret_key: str = "local-dev-jwt-secret-change-in-production"

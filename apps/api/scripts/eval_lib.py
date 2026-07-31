@@ -7,6 +7,7 @@ domain 不 import 本库——评测是旁路工具。
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import time
@@ -656,10 +657,10 @@ def run_eval_batch(
     storage: Any,
     *,
     repeats: int = 1,
-    width: int = 1280,
+    width: int = 960,
     height: int = 1280,
     model_snapshot: dict[str, Any] | None = None,
-    control_map_style: str = "lineart",
+    control_map_style: str = "solid",
     render_mode: str = "reference",
 ) -> RunResult:
     """逐夹具 × 重复直跑 RenderPipeline,汇出 attempts + 打分表行。
@@ -667,6 +668,15 @@ def run_eval_batch(
     每 (夹具, 重复) 建独立 job(重试语义下同一 SUCCEEDED 场景不重跑,故按重复分 job)。
     quality_checker 不挂——评测要模型原始产出。
     """
+    from app.domains.rendering.viewport_contract import render_size_contract
+
+    frozen_size = render_size_contract().provider_input
+    if (width, height) != frozen_size:
+        raise ValueError(
+            f"eval 画布必须与生产冻结尺寸一致: expected={frozen_size}, "
+            f"actual={(width, height)}"
+        )
+
     from sqlalchemy import create_engine, select
     from sqlalchemy.orm import sessionmaker
     from sqlalchemy.pool import StaticPool
@@ -704,7 +714,17 @@ def run_eval_batch(
             model = fixture_to_spatial_model(fixture)
             for repeat in range(repeats):
                 job_id = f"{alias}-r{repeat}"
-                _seed_eval_job(session, db_models, fixture, model, job_id, style.id)
+                _seed_eval_job(
+                    session,
+                    db_models,
+                    fixture,
+                    model,
+                    job_id,
+                    style.id,
+                    model_snapshot=model_snapshot,
+                    control_map_style=control_map_style,
+                    render_mode=render_mode,
+                )
                 RenderPipeline(
                     db_session=session,
                     renderer=renderer,
@@ -716,7 +736,13 @@ def run_eval_batch(
                 ).run(job_id)
 
                 for room in model.rooms:
-                    visible = visible_openings(model, room, width, height)
+                    visible = visible_openings(
+                        model,
+                        room,
+                        width,
+                        height,
+                        camera_xy=_eval_camera_xy(fixture, room.id),
+                    )
                     opening_rows.extend(
                         opening_score_rows(alias, room, visible, repeat)
                     )
@@ -751,8 +777,132 @@ def run_eval_batch(
     )
 
 
-def _seed_eval_job(session, db_models, fixture, model, job_id, style_id) -> None:
+def _eval_camera_params(fixture: dict[str, Any], room_id: str) -> dict[str, Any]:
+    cameras = fixture.get("cameras")
+    camera = cameras.get(room_id) if isinstance(cameras, dict) else None
+    if not isinstance(camera, dict):
+        raise ValueError(f"eval fixture 缺少房间 {room_id!r} 的完整用户相机")
+    required = {
+        "eye_x_mm",
+        "eye_y_mm",
+        "target_x_mm",
+        "target_y_mm",
+        "eye_height_mm",
+        "target_height_mm",
+        "fov_horizontal_deg",
+    }
+    missing = sorted(required - set(camera))
+    if missing:
+        raise ValueError(f"eval fixture 房间 {room_id!r} 相机缺字段: {missing}")
+    return {
+        "v": 3,
+        "eye": [float(camera["eye_x_mm"]), float(camera["eye_y_mm"])],
+        "target": [
+            float(camera["target_x_mm"]),
+            float(camera["target_y_mm"]),
+        ],
+        "eye_height_mm": float(camera["eye_height_mm"]),
+        "target_height_mm": float(camera["target_height_mm"]),
+        "fov_horizontal_deg": float(camera["fov_horizontal_deg"]),
+        "selection_mode": "user",
+    }
+
+
+def _eval_camera_xy(
+    fixture: dict[str, Any],
+    room_id: str,
+) -> tuple[tuple[float, float], tuple[float, float]]:
+    camera = _eval_camera_params(fixture, room_id)
+    return (
+        (float(camera["eye"][0]), float(camera["eye"][1])),
+        (float(camera["target"][0]), float(camera["target"][1])),
+    )
+
+
+def _eval_renderer_snapshot(
+    *,
+    model_snapshot: dict[str, Any] | None,
+    control_map_style: str,
+    render_mode: str,
+) -> dict[str, Any]:
+    from app.domains.floorplans.openings import KUJIALE_OPENING_PARSER_VERSION
+    from app.domains.rendering.config_freeze import (
+        FURNITURE_CONTROL_STYLE_VERSION,
+        RENDER_CONFIG_SNAPSHOT_V1,
+    )
+    from app.domains.rendering.control_bundle import (
+        CONTROL_BUNDLE_SCHEMA_VERSION,
+        CONTROL_RENDERER_VERSION,
+    )
+    from app.domains.rendering.furniture_layout import (
+        CATALOG_VERSION,
+        RULESET_VERSION,
+        SCHEMA_VERSION,
+    )
+    from app.domains.rendering.perspective import CAMERA_CONTRACT_VERSION
+    from app.domains.rendering.prompt import (
+        RENDER_PROMPT_TEMPLATE_HASH,
+        RENDER_PROMPT_TEMPLATE_VERSION,
+    )
+    from app.domains.rendering.semantic_map import SEMANTIC_PALETTE_VERSION
+    from app.domains.rendering.viewport_contract import (
+        CAMERA_VIEWPORT_CONTRACT_VERSION,
+        render_size_contract,
+    )
+
+    size_payload = render_size_contract().to_dict()
+    size_hash = hashlib.sha256(
+        json.dumps(
+            size_payload,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    ).hexdigest()
+    input_contract = {
+        "structure_parser_version": KUJIALE_OPENING_PARSER_VERSION,
+        "layout_schema_version": SCHEMA_VERSION,
+        "layout_catalog_version": CATALOG_VERSION,
+        "layout_ruleset_version": RULESET_VERSION,
+        "camera_contract_version": CAMERA_CONTRACT_VERSION,
+        "viewport_contract_version": CAMERA_VIEWPORT_CONTRACT_VERSION,
+        "control_bundle_schema_version": CONTROL_BUNDLE_SCHEMA_VERSION,
+        "control_renderer_version": CONTROL_RENDERER_VERSION,
+        "semantic_palette_version": SEMANTIC_PALETTE_VERSION,
+        "control_map_style": control_map_style,
+        "furniture_control_style": FURNITURE_CONTROL_STYLE_VERSION,
+        "render_mode": render_mode,
+        "prompt_template_version": RENDER_PROMPT_TEMPLATE_VERSION,
+        "prompt_template_hash": RENDER_PROMPT_TEMPLATE_HASH,
+        "size_contract": size_payload,
+        "size_contract_hash": size_hash,
+        "style_reference_mode": "dual_fallback",
+        "style_reference_recipe_version": None,
+    }
+    return {
+        "version": RENDER_CONFIG_SNAPSHOT_V1,
+        "control_map_style": control_map_style,
+        "furniture_control_style": FURNITURE_CONTROL_STYLE_VERSION,
+        "render_mode": render_mode,
+        "model": model_snapshot or {},
+        "size_contract": size_payload,
+        "input_contract": input_contract,
+    }
+
+
+def _seed_eval_job(
+    session,
+    db_models,
+    fixture,
+    model,
+    job_id,
+    style_id,
+    *,
+    model_snapshot: dict[str, Any] | None,
+    control_map_style: str,
+    render_mode: str,
+) -> None:
     from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
+    from app.domains.scenes.freezing import freeze_job_scenes
 
     structure = db_models.StructureSnapshot(
         id=f"struct-{job_id}",
@@ -766,16 +916,33 @@ def _seed_eval_job(session, db_models, fixture, model, job_id, style_id) -> None
         id=job_id, tenant_id="eval", user_id="eval",
         structure_snapshot_id=structure.id, style_template_id=style_id,
         status=RenderJobStatus.QUEUED.value,
+        renderer_config_snapshot_json=_eval_renderer_snapshot(
+            model_snapshot=model_snapshot,
+            control_map_style=control_map_style,
+            render_mode=render_mode,
+        ),
     )
     session.add_all([structure, job])
+    scenes = []
     for index, room in enumerate(model.rooms):
-        session.add(
-            db_models.RenderScene(
-                id=f"{job_id}-s{index}",
-                render_job_id=job_id,
-                room_type=room.room_type or room.name or f"room-{index}",
-                structure_room_id=room.id,
-                status=RenderSceneStatus.PENDING.value,
-            )
+        scene = db_models.RenderScene(
+            id=f"{job_id}-s{index}",
+            render_job_id=job_id,
+            room_type=room.room_type or room.name or f"room-{index}",
+            structure_room_id=room.id,
+            camera_params=_eval_camera_params(fixture, room.id),
+            status=RenderSceneStatus.PENDING.value,
         )
+        scenes.append(scene)
+        session.add(scene)
+    session.flush()
+    style = session.get(db_models.StyleTemplate, style_id)
+    assert style is not None
+    freeze_job_scenes(
+        session,
+        job=job,
+        structure_snapshot=structure,
+        style_template=style,
+        scenes=scenes,
+    )
     session.commit()

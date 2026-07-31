@@ -12,11 +12,14 @@ from app.domains.identity.dependencies import (
 )
 from app.domains.material.errors import (
     BrandNotFoundError,
+    CategoryHierarchyError,
     CategoryNotFoundError,
     CodeExistsError,
     MaterialInUseError,
     ProductNotFoundError,
     SkuNotFoundError,
+    TagGroupNotFoundError,
+    TagNotFoundError,
 )
 from app.domains.material.schemas import (
     BrandCreate,
@@ -34,10 +37,19 @@ from app.domains.material.schemas import (
     SkuCreate,
     SkuResponse,
     SkuUpdate,
+    TagCreate,
+    TagGroupCreate,
+    TagGroupResponse,
+    TagGroupUpdate,
+    TagResponse,
+    TagUpdate,
 )
 from app.domains.material.service import MaterialService
 
-router = APIRouter(tags=["material"])
+router = APIRouter(
+    tags=["material"],
+    dependencies=[Depends(require_module("supply"))],
+)
 
 
 def get_material_service(
@@ -89,10 +101,6 @@ def search_su_materials(
     _client: Annotated[
         CurrentSubject,
         Depends(require_client_id("su-plugin")),
-    ],
-    _module: Annotated[
-        CurrentSubject,
-        Depends(require_module("supply")),
     ],
     service: Annotated[MaterialService, Depends(get_material_service)],
     keyword: str | None = None,
@@ -162,15 +170,18 @@ def create_category(
         result = service.create_category(subject.tenant_id, data, subject)
         db.commit()
         return result
-    except CodeExistsError as error:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={"code": "CODE_EXISTS", "message": str(error)},
-        ) from error
     except CategoryNotFoundError as error:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "CATEGORY_NOT_FOUND", "message": str(error)},
+        ) from error
+    except CategoryHierarchyError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "code": "INVALID_CATEGORY_HIERARCHY",
+                "message": str(error),
+            },
         ) from error
 
 
@@ -212,15 +223,21 @@ def update_category(
     db: Annotated[Session, Depends(get_db_session)],
 ) -> CategoryResponse:
     try:
-        result = service.update_category(
-            subject.tenant_id, category_id, data, subject
-        )
+        result = service.update_category(subject.tenant_id, category_id, data, subject)
         db.commit()
         return result
     except CategoryNotFoundError as error:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "CATEGORY_NOT_FOUND", "message": str(error)},
+        ) from error
+    except CategoryHierarchyError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "code": "INVALID_CATEGORY_HIERARCHY",
+                "message": str(error),
+            },
         ) from error
 
 
@@ -244,6 +261,200 @@ def delete_category(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "CATEGORY_NOT_FOUND", "message": str(error)},
+        ) from error
+    except MaterialInUseError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "MATERIAL_IN_USE", "message": str(error)},
+        ) from error
+
+
+# ---------------------------------------------------------------------------
+# Custom tag groups and tags
+# ---------------------------------------------------------------------------
+@router.get(
+    "/api/v1/supply/materials/tag-groups",
+    response_model=list[TagGroupResponse],
+)
+def list_tag_groups(
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_permission("material:read")),
+    ],
+    service: Annotated[MaterialService, Depends(get_material_service)],
+) -> list[TagGroupResponse]:
+    return service.list_tag_groups(subject.tenant_id)
+
+
+@router.post(
+    "/api/v1/supply/materials/tag-groups",
+    response_model=TagGroupResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_tag_group(
+    data: TagGroupCreate,
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_permission("material:write")),
+    ],
+    service: Annotated[MaterialService, Depends(get_material_service)],
+    db: Annotated[Session, Depends(get_db_session)],
+) -> TagGroupResponse:
+    try:
+        result = service.create_tag_group(subject.tenant_id, data, subject)
+        db.commit()
+        return result
+    except CodeExistsError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "CODE_EXISTS", "message": str(error)},
+        ) from error
+
+
+@router.patch(
+    "/api/v1/supply/materials/tag-groups/{group_id}",
+    response_model=TagGroupResponse,
+)
+def update_tag_group(
+    group_id: str,
+    data: TagGroupUpdate,
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_permission("material:write")),
+    ],
+    service: Annotated[MaterialService, Depends(get_material_service)],
+    db: Annotated[Session, Depends(get_db_session)],
+) -> TagGroupResponse:
+    try:
+        result = service.update_tag_group(subject.tenant_id, group_id, data, subject)
+        db.commit()
+        return result
+    except TagGroupNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "TAG_GROUP_NOT_FOUND", "message": str(error)},
+        ) from error
+
+
+@router.delete(
+    "/api/v1/supply/materials/tag-groups/{group_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_tag_group(
+    group_id: str,
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_permission("material:write")),
+    ],
+    service: Annotated[MaterialService, Depends(get_material_service)],
+    db: Annotated[Session, Depends(get_db_session)],
+) -> None:
+    try:
+        service.delete_tag_group(subject.tenant_id, group_id, subject)
+        db.commit()
+    except TagGroupNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "TAG_GROUP_NOT_FOUND", "message": str(error)},
+        ) from error
+    except MaterialInUseError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "MATERIAL_IN_USE", "message": str(error)},
+        ) from error
+
+
+@router.get(
+    "/api/v1/supply/materials/tags",
+    response_model=list[TagResponse],
+)
+def list_tags(
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_permission("material:read")),
+    ],
+    service: Annotated[MaterialService, Depends(get_material_service)],
+    group_id: str | None = None,
+    status: str | None = None,
+) -> list[TagResponse]:
+    return service.list_tags(subject.tenant_id, group_id=group_id, status=status)
+
+
+@router.post(
+    "/api/v1/supply/materials/tags",
+    response_model=TagResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_tag(
+    data: TagCreate,
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_permission("material:write")),
+    ],
+    service: Annotated[MaterialService, Depends(get_material_service)],
+    db: Annotated[Session, Depends(get_db_session)],
+) -> TagResponse:
+    try:
+        result = service.create_tag(subject.tenant_id, data, subject)
+        db.commit()
+        return result
+    except TagGroupNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "TAG_GROUP_NOT_FOUND", "message": str(error)},
+        ) from error
+
+
+@router.patch(
+    "/api/v1/supply/materials/tags/{tag_id}",
+    response_model=TagResponse,
+)
+def update_tag(
+    tag_id: str,
+    data: TagUpdate,
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_permission("material:write")),
+    ],
+    service: Annotated[MaterialService, Depends(get_material_service)],
+    db: Annotated[Session, Depends(get_db_session)],
+) -> TagResponse:
+    try:
+        result = service.update_tag(subject.tenant_id, tag_id, data, subject)
+        db.commit()
+        return result
+    except TagNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "TAG_NOT_FOUND", "message": str(error)},
+        ) from error
+    except TagGroupNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "TAG_GROUP_NOT_FOUND", "message": str(error)},
+        ) from error
+
+
+@router.delete(
+    "/api/v1/supply/materials/tags/{tag_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_tag(
+    tag_id: str,
+    subject: Annotated[
+        CurrentSubject,
+        Depends(require_permission("material:write")),
+    ],
+    service: Annotated[MaterialService, Depends(get_material_service)],
+    db: Annotated[Session, Depends(get_db_session)],
+) -> None:
+    try:
+        service.delete_tag(subject.tenant_id, tag_id, subject)
+        db.commit()
+    except TagNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "TAG_NOT_FOUND", "message": str(error)},
         ) from error
     except MaterialInUseError as error:
         raise HTTPException(
@@ -283,15 +494,9 @@ def create_brand(
     service: Annotated[MaterialService, Depends(get_material_service)],
     db: Annotated[Session, Depends(get_db_session)],
 ) -> BrandResponse:
-    try:
-        result = service.create_brand(subject.tenant_id, data, subject)
-        db.commit()
-        return result
-    except CodeExistsError as error:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={"code": "CODE_EXISTS", "message": str(error)},
-        ) from error
+    result = service.create_brand(subject.tenant_id, data, subject)
+    db.commit()
+    return result
 
 
 @router.get(
@@ -332,9 +537,7 @@ def update_brand(
     db: Annotated[Session, Depends(get_db_session)],
 ) -> BrandResponse:
     try:
-        result = service.update_brand(
-            subject.tenant_id, brand_id, data, subject
-        )
+        result = service.update_brand(subject.tenant_id, brand_id, data, subject)
         db.commit()
         return result
     except BrandNotFoundError as error:
@@ -388,12 +591,16 @@ def list_products(
     category_id: str | None = None,
     brand_id: str | None = None,
     status: str | None = None,
+    keyword: str | None = None,
+    tag_id: str | None = None,
 ) -> list[ProductResponse]:
     return service.list_products(
         tenant_id=subject.tenant_id,
         category_id=category_id,
         brand_id=brand_id,
         status=status,
+        keyword=keyword,
+        tag_id=tag_id,
     )
 
 
@@ -415,16 +622,24 @@ def create_product(
         result = service.create_product(subject.tenant_id, data, subject)
         db.commit()
         return result
-    except CodeExistsError as error:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={"code": "CODE_EXISTS", "message": str(error)},
-        ) from error
     except (CategoryNotFoundError, BrandNotFoundError) as error:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={
                 "code": "REFERENCE_NOT_FOUND",
+                "message": str(error),
+            },
+        ) from error
+    except TagNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "TAG_NOT_FOUND", "message": str(error)},
+        ) from error
+    except CategoryHierarchyError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "code": "INVALID_CATEGORY_HIERARCHY",
                 "message": str(error),
             },
         ) from error
@@ -443,7 +658,7 @@ def get_product(
     service: Annotated[MaterialService, Depends(get_material_service)],
 ) -> ProductResponse:
     try:
-        return ProductResponse.model_validate(
+        return service._to_product_response(
             service._get_product_or_raise(product_id, subject.tenant_id)
         )
     except ProductNotFoundError as error:
@@ -468,9 +683,7 @@ def update_product(
     db: Annotated[Session, Depends(get_db_session)],
 ) -> ProductResponse:
     try:
-        result = service.update_product(
-            subject.tenant_id, product_id, data, subject
-        )
+        result = service.update_product(subject.tenant_id, product_id, data, subject)
         db.commit()
         return result
     except ProductNotFoundError as error:
@@ -483,6 +696,19 @@ def update_product(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={
                 "code": "REFERENCE_NOT_FOUND",
+                "message": str(error),
+            },
+        ) from error
+    except TagNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "TAG_NOT_FOUND", "message": str(error)},
+        ) from error
+    except CategoryHierarchyError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "code": "INVALID_CATEGORY_HIERARCHY",
                 "message": str(error),
             },
         ) from error
@@ -557,11 +783,6 @@ def create_sku(
         result = service.create_sku(subject.tenant_id, data, subject)
         db.commit()
         return result
-    except CodeExistsError as error:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={"code": "CODE_EXISTS", "message": str(error)},
-        ) from error
     except ProductNotFoundError as error:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -582,9 +803,7 @@ def get_sku(
     service: Annotated[MaterialService, Depends(get_material_service)],
 ) -> SkuResponse:
     try:
-        return SkuResponse.model_validate(
-            service._get_sku_or_raise(sku_id, subject.tenant_id)
-        )
+        return SkuResponse.model_validate(service._get_sku_or_raise(sku_id, subject.tenant_id))
     except SkuNotFoundError as error:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -607,9 +826,7 @@ def update_sku(
     db: Annotated[Session, Depends(get_db_session)],
 ) -> SkuResponse:
     try:
-        result = service.update_sku(
-            subject.tenant_id, sku_id, data, subject
-        )
+        result = service.update_sku(subject.tenant_id, sku_id, data, subject)
         db.commit()
         return result
     except SkuNotFoundError as error:

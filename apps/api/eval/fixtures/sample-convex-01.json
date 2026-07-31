@@ -6,6 +6,17 @@
     "note": "mock-derived convex room, framework self-test only — NOT part of any formal baseline",
     "pulled_at": null
   },
+  "cameras": {
+    "living": {
+      "eye_x_mm": 300,
+      "eye_y_mm": 1300,
+      "target_x_mm": 1000,
+      "target_y_mm": 2000,
+      "eye_height_mm": 1600,
+      "target_height_mm": 1000,
+      "fov_horizontal_deg": 65
+    }
+  },
   "rooms": [
     {
       "roomId": "living",
@@ -27,8 +38,18 @@
     {"wallId": "ww", "start": [1000, 3000], "end": [2200, 3000]}
   ],
   "openings": [
-    {"holeId": "d1", "type": "door", "wallId": "wd"},
-    {"holeId": "w1", "type": "window", "wallId": "ww"}
+    {
+      "holeId": "d1",
+      "type": "door",
+      "wallId": "wd",
+      "plan_span": [{"x": 0, "y": 1000}, {"x": 0, "y": 2200}]
+    },
+    {
+      "holeId": "w1",
+      "type": "window",
+      "wallId": "ww",
+      "plan_span": [{"x": 1000, "y": 3000}, {"x": 2200, "y": 3000}]
+    }
   ],
   "elements": []
 }

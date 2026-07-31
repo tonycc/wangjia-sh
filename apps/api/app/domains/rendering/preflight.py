@@ -13,10 +13,10 @@
   input_structure_* 产出);
 - 相机:与 ``structure_validation.MAX_COORD_MM`` 同语义的有限性 + 坐标界校验,
   几何合法性(房间内/最小间距)统一走
-  ``perspective.validate_user_camera_xy``——与建单冻结闸、SceneSpec Builder、
-  camera_for_room 同一事实源(目标房间非空时加做「相机位于合法区域」,
+  ``perspective.validate_user_camera_xy``——与建单冻结闸和 SceneSpec Builder
+  同一事实源(目标房间非空时加做「相机位于合法区域」,
   eye/target 须在房间多边形内,复用 ``room_openings.point_in_polygon``
-  射线法,与 camera_for_room 同口径);
+  射线法);
 - 控制包:``ControlBundle`` 各 model_input 图与 ``SizeContract`` 的一致性;
 - 能力:``ai_render.capabilities.get_capabilities`` 协议能力矩阵。
 
@@ -99,16 +99,14 @@ def check_camera(camera_xy: CameraXY | None, room: RoomGeometry | None) -> Prefl
     """机位校验:eye/target 四点有限、不越出 MAX_COORD_MM 荒谬坐标界、落在
     目标房间合法区域内,且 eye/target 间距不退化(≥300mm)。
 
-    camera_xy 为 None(未选定机位,由渲染器按渲染画布推导确定性相机)时不拦。
+    camera_xy 为 None 时直接失败；新流程不存在系统推导相机。
     几何规则(有限/房间内/最小间距)统一走 ``perspective.validate_user_camera_xy``
-    ——与建单冻结闸、SceneSpec Builder、camera_for_room 的回退判定同一事实源,
-    worker 路径与建单路径同码同阈值。room 非 None 时房间外机位 →
-    input_camera_invalid 硬失败,不让它在下游被 camera_for_room 静默替换成
-    启发式机位(用户冻结的视角被改道而留痕声称照发)。room 为 None(无目标房间
+    ——与建单冻结闸、SceneSpec Builder 同一事实源，worker 路径与建单路径
+    同码同阈值。room 非 None 时房间外机位 → input_camera_invalid。room 为 None(无目标房间
     上下文)时只校验有限性/坐标界/间距。
     """
     if camera_xy is None:
-        return PreflightResult(ok=True)
+        return _fail(error_codes.INPUT_CAMERA_INVALID, "缺少用户选定机位")
     for label, point in (("eye", camera_xy[0]), ("target", camera_xy[1])):
         x, y = point
         if not (math.isfinite(x) and math.isfinite(y)):

@@ -118,7 +118,7 @@ function cross2d(ax: number, ay: number, bx: number, by: number): number {
 // 射线求交:origin 沿 angleRad 方向到多边形边界的最近交点距离(mm);无交点返回 null。
 // 边界规则:多边形按闭合处理(末点回连首点);origin 位于某条边上时排除与该边的
 // 零距离自交(ε=1mm);射线与边共线时取该边近端点距离;射线穿过顶点时共点的两条边
-// 各报一次同一距离,取最近即天然去重。机位视野扇形边界裁剪用(render-space-plan)。
+// 各报一次同一距离,取最近即天然去重。供通用射线与多边形相交计算。
 export function rayPolygonIntersection(
   origin: Point2D,
   angleRad: number,

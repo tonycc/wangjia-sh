@@ -1,102 +1,112 @@
 <view class="space-page">
-  <view wx:if="{{errorText}}" class="space-state space-error">{{errorText}}</view>
-  <view wx:elif="{{loading}}" class="space-state">加载空间中…</view>
+  <view class="page-top" style="padding-top: {{statusBarHeight}}px;">
+    <view class="page-nav" style="padding-right: {{navPaddingRight}}px;">
+      <view class="nav-circle" bindtap="handleBack">
+        <view class="nav-arrow"></view>
+      </view>
+      <text class="nav-title">设计效果</text>
+    </view>
+  </view>
+
+  <view wx:if="{{errorText}}" class="space-state-wrap">
+    <view class="space-state space-error">{{errorText}}</view>
+  </view>
+  <view wx:elif="{{loading}}" class="space-state-wrap">
+    <view class="space-state">加载空间中…</view>
+  </view>
+
   <block wx:else>
-    <!-- 大图区:黑底铺满(letterbox),3D 预览 / 效果图 / 渲染中圆环 -->
-    <view class="stage">
-      <!-- live 3D 预览。webgl canvas 是原生组件浮于 WebView 之上(会盖住效果图,
-           display:none 撤不下原生层),所以展示效果图时用 wx:if 直接卸载组件 -->
-      <view class="stage-viewer" wx:if="{{showViewer}}">
-        <structure-viewer-3d
-          id="space-viewer"
-          active="{{!!sceneData}}"
-          camera-mode="interior"
-          interior-camera="{{viewerCamera}}"
-          interior-fov-horizontal-deg="{{viewerFovHorizontalDeg}}"
-          interior-near-mm="{{viewerNearMm}}"
-          interior-far-mm="{{viewerFarMm}}"
-          interior-polygon="{{active.worldPolygon}}"
-          furniture="{{furniture}}"
-          scene-data="{{sceneData}}"
-          bind:camerachange="handleCameraChange"
-        />
-      </view>
-      <!-- 渲染中:隐藏 live canvas,置灰 + 旋转圆环 + 居中百分比(全普通 view) -->
-      <view wx:if="{{active && active.state === 'rendering'}}" class="stage-rendering">
-        <view class="render-ring-wrap">
-          <view class="render-ring"></view>
-          <view class="render-percent">{{renderProgress}}%</view>
+    <view class="hero-wrap">
+      <view class="stage-toolbar">
+        <view class="view-badge">
+          {{active && active.state === 'rendering' ? 'AI 渲染中' : showImage ? 'AI 效果图' : showEmptyStage ? '暂无可用视角' : '360° 空间预览'}}
         </view>
-        <view class="render-caption">正在渲染「{{active.label}}」</view>
+        <view
+          wx:if="{{canShowResult}}"
+          class="view-toggle"
+          bindtap="handleToggleView"
+        >{{viewingThreeD ? '查看效果图' : '360° 看空间'}}</view>
       </view>
-      <image
-        wx:if="{{showImage}}"
-        class="stage-image"
-        src="{{active.imageUrl}}"
-        mode="aspectFit"
-        lazy-load="{{false}}"
-        show-menu-by-longpress
-        bindload="handleStageImageLoad"
-        binderror="handleStageImageError"
-      ></image>
-      <view wx:if="{{active && active.state === 'failed'}}" class="stage-fail-band">
-        「{{active.label}}」渲染失败,可重试当前最佳视角
+
+      <view class="stage">
+        <!-- WebGL 是原生组件，展示效果图/渲染进度时必须通过 wx:if 卸载。 -->
+        <view class="stage-viewer" wx:if="{{showViewer}}">
+          <structure-viewer-3d
+            id="space-viewer"
+            active="{{!!sceneData}}"
+            camera-mode="interior"
+            interior-camera="{{viewerCamera}}"
+            interior-eye-height-mm="{{viewerEyeHeightMm}}"
+            interior-target-height-mm="{{viewerTargetHeightMm}}"
+            interior-near-mm="{{viewerNearMm}}"
+            interior-far-mm="{{viewerFarMm}}"
+            furniture="{{furniture}}"
+            scene-data="{{sceneData}}"
+            bind:camerachange="handleCameraChange"
+          />
+        </view>
+
+        <view wx:if="{{active && active.state === 'rendering'}}" class="stage-rendering">
+          <view class="render-ring-wrap">
+            <view class="render-ring"></view>
+            <view class="render-percent">{{renderProgress}}%</view>
+          </view>
+          <view class="render-caption">正在渲染「{{active.label}}」</view>
+        </view>
+
+        <view wx:if="{{showEmptyStage}}" class="stage-empty">
+          <view class="stage-empty-icon"></view>
+          <text class="stage-empty-title">暂无可进入的安全位置</text>
+          <text class="stage-empty-sub">请返回布局页调整家具或空间结构</text>
+        </view>
+
+        <image
+          wx:if="{{showImage}}"
+          class="stage-image"
+          src="{{active.imageUrl}}"
+          mode="aspectFit"
+          lazy-load="{{false}}"
+          show-menu-by-longpress
+          bindload="handleStageImageLoad"
+          binderror="handleStageImageError"
+        ></image>
       </view>
     </view>
 
-    <!-- 底部深色控制区 -->
-    <view class="panel">
-      <!-- 提示放大图区外(canvas 上叠不住普通 view) -->
-      <view wx:if="{{showViewer}}" class="drag-hint">← 左右拖动微调视角 →</view>
-      <!-- 空间胶囊 tab -->
-      <scroll-view class="space-bar" scroll-x enhanced show-scrollbar="{{false}}">
-        <view
-          wx:for="{{spaces}}"
-          wx:key="roomId"
-          class="chip {{activeRoomId === item.roomId ? 'chip-on' : ''}}"
-          data-room-id="{{item.roomId}}"
-          bindtap="onTapSpace"
-        >
-          <text class="chip-name">{{item.label}}</text>
-          <text wx:if="{{item.state === 'done'}}" class="chip-dot chip-dot-done"></text>
-          <text wx:elif="{{item.state === 'rendering'}}" class="chip-dot chip-dot-rendering"></text>
-          <text wx:elif="{{item.state === 'failed'}}" class="chip-dot chip-dot-failed"></text>
+    <view class="room-strip">
+      <scroll-view class="strip-scroll" scroll-x enhanced show-scrollbar="{{false}}">
+        <view class="strip-track">
+          <view
+            wx:for="{{spaces}}"
+            wx:key="roomId"
+            class="strip-item"
+            data-room-id="{{item.roomId}}"
+            bindtap="onTapSpace"
+          >
+            <view class="strip-thumb {{activeRoomId === item.roomId ? 'strip-thumb-on' : ''}}">
+              <image
+                wx:if="{{item.defaultThumbnailUrl}}"
+                class="strip-img"
+                src="{{item.defaultThumbnailUrl}}"
+                mode="aspectFill"
+              ></image>
+              <view wx:else class="strip-ph">
+                <text class="strip-ph-text">{{item.shortLabel}}</text>
+              </view>
+              <view class="strip-state strip-state-{{item.state}}"></view>
+            </view>
+            <text class="strip-label {{activeRoomId === item.roomId ? 'strip-label-on' : ''}}">
+              {{item.label}}
+            </text>
+          </view>
         </view>
       </scroll-view>
 
-      <!-- 效果图视角:机位缩略图 -->
-      <view wx:if="{{presetViews.length > 0}}" class="preset-section">
-        <view class="preset-heading">
-          <view class="preset-title">效果图视角</view>
-          <view class="preset-count">{{cameraSelectionHint}}</view>
-        </view>
-        <scroll-view class="preset-row" scroll-x enhanced show-scrollbar="{{false}}">
-          <view
-            wx:for="{{presetViews}}"
-            wx:key="id"
-            class="thumb {{viewMode === 'interior' && active.presetIndex === index ? 'thumb-on' : ''}}"
-            data-index="{{index}}"
-            bindtap="onTapPreset"
-          >
-            <image
-              wx:if="{{item.thumb}}"
-              class="thumb-img"
-              src="{{item.thumb}}"
-              mode="aspectFit"
-            ></image>
-            <view wx:else class="thumb-holder">最佳视角</view>
-            <view wx:if="{{viewMode === 'interior' && active.presetIndex === index}}" class="thumb-check">✓</view>
-          </view>
-        </scroll-view>
-      </view>
-
-      <!-- 无安全机位时不发起付费渲染，先回布局页调整家具或结构。 -->
       <view
-        wx:if="{{active && active.presets.length === 0 && active.state === 'idle'}}"
+        wx:if="{{active && !active.initialCamera && active.state === 'idle'}}"
         class="preset-empty"
-      >墙体、柱体或高家具遮挡了可用视角，请先调整空间布局</view>
+      >当前空间没有可进入的安全位置，请先调整空间布局</view>
 
-      <!-- 渲染按钮 -->
       <view class="render-bar">
         <view class="quota-summary" wx:if="{{quota}}">
           <text>今日剩余空间渲染 {{quota.remaining}}/{{quota.daily_limit}} 次</text>
@@ -110,4 +120,19 @@
       </view>
     </view>
   </block>
+
+  <!-- 专用于批量生成默认视角缩略图；与主预览分离，避免切房/闪帧和选中态污染。 -->
+  <view class="thumbnail-renderer-host">
+    <structure-viewer-3d
+      id="thumbnail-viewer"
+      active="{{thumbnailViewerActive}}"
+      camera-mode="interior"
+      interior-eye-height-mm="{{viewerEyeHeightMm}}"
+      interior-target-height-mm="{{viewerTargetHeightMm}}"
+      interior-near-mm="{{viewerNearMm}}"
+      interior-far-mm="{{viewerFarMm}}"
+      furniture="{{thumbnailFurniture}}"
+      scene-data="{{thumbnailSceneData}}"
+    />
+  </view>
 </view>

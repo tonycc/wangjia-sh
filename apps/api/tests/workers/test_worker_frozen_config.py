@@ -4,7 +4,7 @@
 worker 的 renderer/control_map_style/furniture_control_style/render_mode/quality
 一律取冻结值;快照不含密钥材料(api_key_ciphertext),主 renderer 按冻结的
 ``model.config_id`` 从 DB 取实体重建(密钥仍走实体密文解密),运营切换默认模型/
-修改模型参数不影响进行中的 job。无冻结(旧数据)→ 回退现状运行时取数。
+修改模型参数不影响进行中的 job；缺少冻结快照直接失败，不做运行时回退。
 """
 
 from datetime import UTC, datetime, timedelta
@@ -158,6 +158,17 @@ def create_render_job(
         CreateRenderJobRequest(
             plan_id="kjl-sz-sunshine-a2",
             style_template_id="style-modern-minimal",
+            structure_room_ids=["843"],
+            room_cameras=[{
+                "room_id": "843",
+                "eye_x_mm": -17800,
+                "eye_y_mm": -1700,
+                "target_x_mm": -14500,
+                "target_y_mm": 500,
+                "eye_height_mm": 1600,
+                "target_height_mm": 1000,
+                "fov_horizontal_deg": 65,
+            }],
         ),
         tenant_id=TENANT,
     )
@@ -417,7 +428,7 @@ class TestFrozenSnapshotAssembly:
         # control_image_size 与冻结 size_contract.provider_input 一致
         size_contract = job.renderer_config_snapshot_json["size_contract"]
         assert captured["control_image_size"] == tuple(size_contract["provider_input"])
-        assert size_contract["provider_input"] == [1200, 800]
+        assert size_contract["provider_input"] == [960, 1280]
 
     def test_historical_none_furniture_style_is_replayed(
         self,
@@ -528,7 +539,7 @@ class TestFrozenSnapshotAssembly:
         model_snapshot = captured["model_snapshot"]
         assert model_snapshot["config_id"] == "model-old"
         assert model_snapshot["params"]["image_size"] == "1024x1024"  # 冻结 params
-        assert captured["control_image_size"] == (1200, 800)  # R3 冻结视口
+        assert captured["control_image_size"] == (960, 1280)  # 冻结 3:4 视口
         assert captured["renderer"].delegate is worker_harness["renderer"]  # guard 包裹
         # 冻结值只覆盖构建期视图:DB 行仍是运营改后的参数(不得写回冻结值)。
         # 注:worker 装配会把实体 expunge 出 session(防御写回),故走新查询重读
@@ -571,58 +582,8 @@ class TestFrozenSnapshotAssembly:
         assert (quality_checker.min_width, quality_checker.min_height) == (512, 384)
         assert quality_checker.require_public_url is False
 
-class TestRuntimeFallbackWithoutSnapshot:
-    """job 无冻结快照(旧数据):装配与现状运行时逻辑逐点一致。"""
-
-    def test_no_snapshot_falls_back_to_runtime_config(
-        self,
-        db_session: Session,
-        worker_harness: dict,
-    ) -> None:
-        write_rendering_overrides(
-            db_session, {"render_recovery_mode": "plan_only"}
-        )
-        seed_model(
-            db_session,
-            entity_id="model-runtime",
-            name="Runtime Model",
-            remote_model_id="gpt-image-runtime",
-            parameters={"quality": "low", "image_size": "1024x1024"},
-            is_default=True,
-        )
-        job_id = create_render_job(db_session)
-        job = db_session.get(db_models.RenderJob, job_id)
-        assert job is not None
-        job.renderer_config_snapshot_json = None  # 模拟 A7 前的旧数据
-        db_session.commit()
-
-        worker_tasks._run_render_job_pipeline(job_id, Settings())
-
-        captured = worker_harness["pipeline_kwargs"]
-        assert captured["ran_job_id"] == job_id
-        assert captured["renderer"].delegate is worker_harness["renderer"]  # guard 包裹
-        assert worker_harness["built_renderer_entity_ids"] == ["model-runtime"]
-        # 无快照旧数据按当前代码配方恢复，不读运营 effective。
-        assert captured["control_map_style"] == "solid"
-        assert captured["furniture_control_style"] == "filled_v3"
-        # 该历史测试模型使用已删除的 openai_images 协议，能力矩阵不声明 edit，
-        # 因而继续使用 reference；ali_multimodal 缺字段时才按能力补齐 edit。
-        assert captured["render_mode"] == "reference"
-        # model_snapshot 为运行时默认模型的非密钥快照(无 config_id 字段)
-        model_snapshot = captured["model_snapshot"]
-        assert model_snapshot["model"] == "gpt-image-runtime"
-        assert "config_id" not in model_snapshot
-        # 质检来自运行时 settings 构造器
-        assert captured["quality_checker"].blank_min_variance == 16.0
-
-
 class TestInvalidFrozenSnapshotFailsHard:
-    """快照三态边界(第四轮审核 P1):NULL → 运行时回退(合法旧数据);
-    dict 且 version=render-config-v1 → 冻结路径;非 NULL 但非法(非 dict /
-    version 不支持 / 内容损坏)→ **硬失败 input_snapshot_invalid,绝不回退
-    运行时装配**——worker 直出场景终结(复用 pipeline 的 _finalize_scene_failed
-    语义),pipeline 侧对同一快照独立 fail-closed 兜底,两侧共用同一边界,
-    杜绝"worker 回退当前默认模型渲染、pipeline 却消费旧快照字段"的混用。"""
+    """NULL、旧版本或损坏快照均硬失败 input_snapshot_invalid。"""
 
     @pytest.mark.parametrize(
         "snapshot",
@@ -830,7 +791,7 @@ class TestInvalidFrozenSnapshotFailsHard:
         assert job is not None
         v0_snapshot = dict(job.renderer_config_snapshot_json)
         v0_snapshot["version"] = "render-config-v0"  # 其余字段(含 size_contract)完整
-        assert v0_snapshot["size_contract"]["provider_input"] == [1200, 800]
+        assert v0_snapshot["size_contract"]["provider_input"] == [960, 1280]
 
         # 建单后运营切换默认模型:旧模型下架 + 新模型上架——回退路径一旦
         # 触发,构建的就是新模型 renderer(tenant+name 唯一,名也不能重)

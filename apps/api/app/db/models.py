@@ -342,10 +342,10 @@ class RenderScene(TimestampMixin, Base):
     render_job_id: Mapped[str] = mapped_column(ForeignKey("render_jobs.id"), nullable=False)
     room_type: Mapped[str] = mapped_column(String(64), nullable=False)
     structure_room_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    # 用户选定机位(小程序 3D 预览):{"v":1,"eye":[x,y],"target":[x,y]} 世界毫米;
-    # None=启发式机位。几何非法由 pipeline 回退启发式,不使渲染失败
+    # 用户选定的完整 v3 相机（小程序 3D 预览），坐标单位为世界毫米；
+    # 新建任务应用层强制非空且不提供系统推导。
     camera_params: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    # SCENE-002:旁路冻结 SceneSpec；历史行允许 NULL，新建任务应用层强制非空
+    # 新建任务必须绑定 SceneSpec V2；NULL/旧版本在 worker 中直接失败。
     scene_spec_snapshot_id: Mapped[str | None] = mapped_column(
         ForeignKey("scene_spec_snapshots.id"),
         nullable=True,
@@ -760,7 +760,10 @@ from app.domains.material.models import (  # noqa: E402, F401
     MaterialPriceList,
     MaterialPriceListItem,
     MaterialProduct,
+    MaterialProductTag,
     MaterialSku,
+    MaterialTag,
+    MaterialTagGroup,
 )
 
 # Outbox model

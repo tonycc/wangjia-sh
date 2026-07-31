@@ -81,45 +81,4 @@
     </block>
     <view wx:elif="{{item.kind === 'window'}}" class="window-mid"></view>
   </view>
-  <!-- 机位标记层(效果图平面选版):三层分离渲染——扇形在最底,命中区在最顶,
-       避免大范围扇形遮挡其他标记的触控;空数组时整层不渲染 -->
-  <view
-    wx:for="{{cameraMarkers}}"
-    wx:key="id"
-    class="camera-fan camera-fan-{{item.role}}"
-    style="{{item.fanStyleText}}"
-  ></view>
-  <view
-    wx:for="{{cameraMarkers}}"
-    wx:key="id"
-    class="camera-line-hit"
-    style="{{item.lineStyleText}}"
-    data-id="{{item.id}}"
-    data-role="{{item.role}}"
-    data-preset-index="{{item.presetIndex}}"
-    data-handle="target"
-    catchtouchstart="handleCameraTouchStart"
-    catchtouchmove="handleCameraTouchMove"
-    catchtouchend="handleCameraTouchEnd"
-    catchtouchcancel="handleCameraTouchEnd"
-  >
-    <view class="camera-line camera-line-{{item.role}}"></view>
-  </view>
-  <view
-    wx:for="{{cameraMarkers}}"
-    wx:key="id"
-    class="camera-hit"
-    style="{{item.hitStyleText}}"
-    data-id="{{item.id}}"
-    data-role="{{item.role}}"
-    data-preset-index="{{item.presetIndex}}"
-    data-handle="eye"
-    catchtouchstart="handleCameraTouchStart"
-    catchtouchmove="handleCameraTouchMove"
-    catchtouchend="handleCameraTouchEnd"
-    catchtouchcancel="handleCameraTouchEnd"
-  >
-    <view class="camera-dot camera-dot-{{item.role}}"><text>{{item.label}}</text></view>
-    <view wx:if="{{item.badge}}" class="camera-badge">已出图</view>
-  </view>
 </view>

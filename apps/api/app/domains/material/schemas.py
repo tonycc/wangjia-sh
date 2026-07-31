@@ -1,13 +1,16 @@
 from datetime import datetime
+from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+MaterialEntityStatus = Literal["active", "inactive"]
+ProductStatus = Literal["active", "discontinued"]
 
 
 # ---------------------------------------------------------------------------
 # Category
 # ---------------------------------------------------------------------------
 class CategoryCreate(BaseModel):
-    code: str = Field(min_length=1, max_length=64)
     name: str = Field(min_length=1, max_length=128)
     parent_id: str | None = None
     sort_order: int = 0
@@ -39,7 +42,6 @@ class CategoryResponse(BaseModel):
 # Brand
 # ---------------------------------------------------------------------------
 class BrandCreate(BaseModel):
-    code: str = Field(min_length=1, max_length=64)
     name: str = Field(min_length=1, max_length=128)
     country: str | None = None
     description: str | None = None
@@ -49,6 +51,7 @@ class BrandUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=128)
     country: str | None = None
     description: str | None = None
+    status: MaterialEntityStatus | None = None
 
 
 class BrandResponse(BaseModel):
@@ -65,14 +68,88 @@ class BrandResponse(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Product
+# Custom tag groups and tags
 # ---------------------------------------------------------------------------
-class ProductCreate(BaseModel):
+class TagGroupCreate(BaseModel):
     code: str = Field(min_length=1, max_length=64)
     name: str = Field(min_length=1, max_length=128)
-    category_id: str
-    brand_id: str
     description: str | None = None
+    sort_order: int = 0
+
+
+class TagGroupUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=128)
+    description: str | None = None
+    sort_order: int | None = None
+    status: MaterialEntityStatus | None = None
+
+
+class TagCreate(BaseModel):
+    group_id: str
+    name: str = Field(min_length=1, max_length=128)
+    description: str | None = None
+    sort_order: int = 0
+
+
+class TagUpdate(BaseModel):
+    group_id: str | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=128)
+    description: str | None = None
+    sort_order: int | None = None
+    status: MaterialEntityStatus | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_null_group(cls, data):
+        if isinstance(data, dict) and "group_id" in data and data["group_id"] is None:
+            raise ValueError("group_id cannot be null")
+        return data
+
+
+class TagResponse(BaseModel):
+    model_config = {"from_attributes": True}
+
+    id: str
+    group_id: str
+    code: str
+    name: str
+    description: str | None = None
+    sort_order: int = 0
+    status: str
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class TagGroupResponse(BaseModel):
+    model_config = {"from_attributes": True}
+
+    id: str
+    code: str
+    name: str
+    description: str | None = None
+    sort_order: int = 0
+    status: str
+    tags: list[TagResponse] = Field(default_factory=list)
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+# ---------------------------------------------------------------------------
+# Product
+# ---------------------------------------------------------------------------
+class InitialSkuCreate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=128)
+    spec: str | None = Field(default=None, max_length=128)
+    unit: str = Field(min_length=1, max_length=16)
+
+
+class ProductCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    category_id: str
+    brand_id: str | None = None
+    description: str | None = None
+    tag_ids: list[str] = Field(default_factory=list)
+    initial_sku: InitialSkuCreate
 
 
 class ProductUpdate(BaseModel):
@@ -80,7 +157,16 @@ class ProductUpdate(BaseModel):
     category_id: str | None = None
     brand_id: str | None = None
     description: str | None = None
-    status: str | None = None
+    status: ProductStatus | None = None
+    tag_ids: list[str] | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_null_references(cls, data):
+        if isinstance(data, dict):
+            if "category_id" in data and data["category_id"] is None:
+                raise ValueError("category_id cannot be null")
+        return data
 
 
 class ProductResponse(BaseModel):
@@ -90,9 +176,10 @@ class ProductResponse(BaseModel):
     code: str
     name: str
     category_id: str
-    brand_id: str
+    brand_id: str | None = None
     description: str | None = None
     status: str
+    tags: list[TagResponse] = Field(default_factory=list)
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -101,7 +188,6 @@ class ProductResponse(BaseModel):
 # SKU
 # ---------------------------------------------------------------------------
 class SkuCreate(BaseModel):
-    code: str = Field(min_length=1, max_length=64)
     name: str = Field(min_length=1, max_length=128)
     product_id: str
     spec: str | None = None
@@ -112,7 +198,14 @@ class SkuUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=128)
     spec: str | None = None
     unit: str | None = None
-    status: str | None = None
+    status: ProductStatus | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_null_unit(cls, data):
+        if isinstance(data, dict) and "unit" in data and data["unit"] is None:
+            raise ValueError("unit cannot be null")
+        return data
 
 
 class SkuResponse(BaseModel):
@@ -153,7 +246,7 @@ class MaterialSearchItem(BaseModel):
     code: str
     name: str
     product: SearchProductInfo
-    brand: SearchBrandInfo
+    brand: SearchBrandInfo | None = None
     category_path: list[SearchCategoryPathItem] = Field(default_factory=list)
     spec: str | None = None
     unit: str
@@ -195,7 +288,7 @@ class MaterialDetailResponse(BaseModel):
     unit: str
     status: str
     product: DetailProductInfo
-    brand: DetailBrandInfo
+    brand: DetailBrandInfo | None = None
     category_path: list[CategoryPathItem] = Field(default_factory=list)
 
 

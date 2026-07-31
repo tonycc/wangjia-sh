@@ -15,12 +15,14 @@ import {
   TOUCH_ROTATION_SENSITIVITY,
   ViewportGestureController,
 } from "../../lib/floorplan/gesture";
-import type { CameraPreset, OverviewCamera } from "../../lib/floorplan/camera-presets";
+import type { UserCamera, OverviewCamera } from "../../lib/floorplan/camera-navigation";
 import {
-  adaptiveFovDeg,
-  sightlineStaysInsidePolygon,
-} from "../../lib/floorplan/camera-presets";
-import type { Point2D } from "../../lib/floorplan/geometry";
+  cameraAtRelativeYaw,
+  clampUserCameraFov,
+  DEFAULT_USER_CAMERA_FOV_HORIZONTAL_DEG,
+  horizontalFovForOpticalScale,
+  opticalScaleForHorizontalFov,
+} from "../../lib/floorplan/camera-navigation";
 import type { ThreeFurnitureItem, ThreeSceneData } from "../../lib/floorplan/three-scene";
 import {
   buildFurnitureModelGroup,
@@ -41,14 +43,13 @@ const CANVAS_MIN_MEASURED_PX = 50;
 // 真实橡木地板贴图(内置无缝图,平铺;取代早期程序化木纹)
 const FLOOR_TEXTURE_PATH = "assets/textures/wood-floor.jpg";
 
-// R3 预览与供应商输出共享 3:2 画幅；截图导出完整视口，禁止二次中心裁剪。
+// 预览与供应商输出共享 3:4 竖向画幅；截图导出完整视口，禁止二次中心裁剪。
 const THUMB_EXPORT_WIDTH = 720;
-const THUMB_EXPORT_HEIGHT = 480;
+const THUMB_EXPORT_HEIGHT = 960;
 const THUMB_BACKGROUND_COLOR = 0xf3efe7;
-// 室内视角:与后端 camera_for_room 同一冻结参数(眼高 1.5m、视线落点 1.2m、水平 FOV 72°)
+// 用户视角默认展示参数；提交渲染时页面会显式发送完整高度与 FOV。
 const INTERIOR_EYE_HEIGHT_MM = 1500;
 const INTERIOR_TARGET_HEIGHT_MM = 1200;
-const INTERIOR_FOV_HORIZONTAL_DEG = 60; // ≈30mm 等效,人眼平视自然、边缘不变形(原 72°≈24mm 偏广)
 const INTERIOR_YAW_SENSITIVITY = 0.3; // 单指水平拖 → 视线偏转(度/px)
 
 // 俯视正交机位预设(overview 模式):default=户型确认页(略斜看结构);
@@ -83,6 +84,8 @@ type StructureViewerState = {
   // 首次建画布时布局未稳定的重试次数(量到 0 尺寸不建 1px 画布,延迟重试)
   canvasInitRetries: number;
   // 室内视角单指水平拖的视线偏转(度),切换机位(interiorCamera prop)时归零
+  // 双指缩放期间的临时水平 FOV；松手后随 camerachange 一次性提交页面持久化。
+  interiorGestureFovDeg: number | null;
   interiorYawBase: number;
   interiorYawDeg: number;
   // 家具模型异步加载的代际:每次重建 +1;旧代的加载回来时丢弃(房间已切),避免脏加。
@@ -110,6 +113,7 @@ function getState(component: object): StructureViewerState {
       gesture: null,
       furnitureGen: 0,
       furnitureSettled: null,
+      interiorGestureFovDeg: null,
       interiorYawBase: 0,
       interiorYawDeg: 0,
       modelDirty: false,
@@ -146,15 +150,18 @@ Component({
       type: String,
       value: "default",
     },
-    // 室内机位(世界毫米,CameraPreset 形状);null 时 interior 模式退回俯视
+    // 室内机位(世界毫米,UserCamera 形状);null 时 interior 模式退回俯视
     interiorCamera: {
       type: null,
-      value: null as CameraPreset | null,
+      value: null as UserCamera | null,
     },
-    // R3 冻结视口参数；未传时仅为历史页面保留旧默认。
-    interiorFovHorizontalDeg: {
+    interiorEyeHeightMm: {
       type: Number,
-      value: 0,
+      value: INTERIOR_EYE_HEIGHT_MM,
+    },
+    interiorTargetHeightMm: {
+      type: Number,
+      value: INTERIOR_TARGET_HEIGHT_MM,
     },
     interiorNearMm: {
       type: Number,
@@ -163,12 +170,6 @@ Component({
     interiorFarMm: {
       type: Number,
       value: 50000,
-    },
-    // 当前 interior 机位所在房间的世界多边形(mm):偏航钳制用——视线落点旋转后
-    // 不出房,保证提交后端的覆盖机位永远合法(后端校验 eye/target 均在房内)
-    interiorPolygon: {
-      type: null,
-      value: null as Point2D[] | null,
     },
     // 俯视全景机位(浏览用,含抬高/注视高度/fov);cameraMode="roomOverview" 时生效
     overviewCamera: {
@@ -212,12 +213,13 @@ Component({
 
     interiorCamera() {
       const state = getState(this);
+      state.interiorGestureFovDeg = null;
       state.interiorYawBase = 0;
       state.interiorYawDeg = 0;
       this.renderFrame();
     },
 
-    "interiorFovHorizontalDeg, interiorNearMm, interiorFarMm"() {
+    "interiorEyeHeightMm, interiorTargetHeightMm, interiorNearMm, interiorFarMm"() {
       this.renderFrame();
     },
 
@@ -242,10 +244,24 @@ Component({
     attached() {
       const state = getState(this);
       state.gesture = new ViewportGestureController({
-        getScale: () => this.properties.scale,
-        onPinchScale: (scale) => {
-          // 室内视角焦距冻结(与控制图同构图),忽略捏合
+        getScale: () => {
           if (this.properties.cameraMode === "interior") {
+            const camera = this.interiorWorldCamera();
+            return camera
+              ? opticalScaleForHorizontalFov(camera.fovHorizontalDeg)
+              : 1;
+          }
+          return this.properties.scale;
+        },
+        onPinchScale: (scale) => {
+          if (this.properties.cameraMode === "interior") {
+            const worldCamera = this.interiorWorldCamera();
+            if (!worldCamera) {
+              return;
+            }
+            // 室内模式只改变水平 FOV：不缩放 Canvas、不推拉眼位与注视点。
+            state.interiorGestureFovDeg = horizontalFovForOpticalScale(scale);
+            this.renderFrame();
             return;
           }
           this.triggerEvent("scalechange", { scale: clampCanvasScale(scale) });
@@ -257,9 +273,9 @@ Component({
         },
         onRotateMove: (deltaX, deltaY) => {
           if (this.properties.cameraMode === "interior") {
-            // 单指水平拖 = 视线偏转;落点钳在房内(预览=出图,后端机位校验恒过)
+            // 单指水平拖 = 连续偏航；不做角度钳制，允许水平转满 360°。
             const candidate = state.interiorYawBase + deltaX * INTERIOR_YAW_SENSITIVITY;
-            state.interiorYawDeg = this.clampInteriorYaw(candidate);
+            state.interiorYawDeg = normalizeCanvasRotation(candidate);
             this.renderFrame();
             return;
           }
@@ -312,63 +328,20 @@ Component({
     },
 
     // 当前生效的室内机位(prop 机位 + 手势视线偏转),世界毫米
-    interiorWorldCamera(): CameraPreset | null {
-      const preset = this.properties.interiorCamera as CameraPreset | null;
+    interiorWorldCamera(): UserCamera | null {
+      const preset = this.properties.interiorCamera as UserCamera | null;
 
       if (!preset) {
         return null;
       }
 
-      const yawRad = toRadians(getState(this).interiorYawDeg);
-      const deltaX = preset.targetXMm - preset.eyeXMm;
-      const deltaY = preset.targetYMm - preset.eyeYMm;
-      const cos = Math.cos(yawRad);
-      const sin = Math.sin(yawRad);
+      const state = getState(this);
+      const rotated = cameraAtRelativeYaw(preset, state.interiorYawDeg);
       return {
-        eyeXMm: preset.eyeXMm,
-        eyeYMm: preset.eyeYMm,
-        targetXMm: preset.eyeXMm + deltaX * cos - deltaY * sin,
-        targetYMm: preset.eyeYMm + deltaX * sin + deltaY * cos,
+        ...rotated,
+        fovHorizontalDeg:
+          state.interiorGestureFovDeg ?? rotated.fovHorizontalDeg,
       };
-    },
-
-    // 偏航钳制:视线落点绕 eye 旋转后的整段视线必须仍在房内——后端覆盖机位校验
-    // 仅校验 eye/target 会让凹形空间的视线中途穿墙。基准角恒合法,
-    // 候选越界时在 [基准角, 候选角] 二分回收到可行边界
-    clampInteriorYaw(yawDeg: number): number {
-      const polygon = this.properties.interiorPolygon as Point2D[] | null;
-      const preset = this.properties.interiorCamera as CameraPreset | null;
-
-      if (!polygon || polygon.length < 3 || !preset) {
-        return yawDeg;
-      }
-
-      const rotatedTarget = (deg: number): Point2D => {
-        const rad = toRadians(deg);
-        const deltaX = preset.targetXMm - preset.eyeXMm;
-        const deltaY = preset.targetYMm - preset.eyeYMm;
-        return {
-          x: preset.eyeXMm + deltaX * Math.cos(rad) - deltaY * Math.sin(rad),
-          y: preset.eyeYMm + deltaX * Math.sin(rad) + deltaY * Math.cos(rad),
-        };
-      };
-
-      const eye = { x: preset.eyeXMm, y: preset.eyeYMm };
-      if (sightlineStaysInsidePolygon(eye, rotatedTarget(yawDeg), polygon)) {
-        return yawDeg;
-      }
-
-      let lo = getState(this).interiorYawBase;
-      let hi = yawDeg;
-      for (let index = 0; index < 12; index += 1) {
-        const mid = (lo + hi) / 2;
-        if (sightlineStaysInsidePolygon(eye, rotatedTarget(mid), polygon)) {
-          lo = mid;
-        } else {
-          hi = mid;
-        }
-      }
-      return lo;
     },
 
     ensureInteriorCamera(): ThreeCamera | null {
@@ -381,7 +354,10 @@ Component({
       if (!runtime.interiorCamera) {
         const aspect = runtime.canvasWidth / Math.max(runtime.canvasHeight, 1);
         // 垂直 FOV 每帧按机位自适应更新(见 renderFrame);此处给初始占位值
-        const fovVertical = this.verticalFovDeg(INTERIOR_FOV_HORIZONTAL_DEG, aspect);
+        const fovVertical = this.verticalFovDeg(
+          DEFAULT_USER_CAMERA_FOV_HORIZONTAL_DEG,
+          aspect,
+        );
         runtime.interiorCamera = new runtime.three.PerspectiveCamera(fovVertical, aspect, 0.05, 50);
       }
 
@@ -738,7 +714,7 @@ Component({
       ]);
     },
 
-    renderFrame(overrideCamera?: CameraPreset) {
+    renderFrame(overrideCamera?: UserCamera) {
       const state = getState(this);
       const runtime = state.runtime;
 
@@ -803,12 +779,9 @@ Component({
             sceneData.bounds,
             scale,
           );
-          // R3 优先消费后端冻结 FOV；历史调用方未传时才按同公式本地推导。
           const aspect = runtime.canvasWidth / Math.max(runtime.canvasHeight, 1);
-          const frozenFov = Number(this.properties.interiorFovHorizontalDeg);
-          const horizontalFov = frozenFov > 1
-            ? frozenFov
-            : adaptiveFovDeg(worldCamera);
+          // UserCamera 是室内模式唯一 FOV 来源。
+          const horizontalFov = clampUserCameraFov(worldCamera.fovHorizontalDeg);
           camera.fov = this.verticalFovDeg(horizontalFov, aspect);
           const perspectiveCamera = camera as ThreeCamera & {
             far: number;
@@ -823,8 +796,12 @@ Component({
             perspectiveCamera.near + 0.0001,
           );
           camera.updateProjectionMatrix();
-          camera.position.set(eye.x, INTERIOR_EYE_HEIGHT_MM * scale, eye.z);
-          camera.lookAt(target.x, INTERIOR_TARGET_HEIGHT_MM * scale, target.z);
+          const eyeHeightMm =
+            Number(this.properties.interiorEyeHeightMm) || INTERIOR_EYE_HEIGHT_MM;
+          const targetHeightMm =
+            Number(this.properties.interiorTargetHeightMm) || INTERIOR_TARGET_HEIGHT_MM;
+          camera.position.set(eye.x, eyeHeightMm * scale, eye.z);
+          camera.lookAt(target.x, targetHeightMm * scale, target.z);
           runtime.renderer.render(runtime.scene, camera);
           return;
         }
@@ -908,9 +885,9 @@ Component({
       runtime.renderer.render(runtime.scene, runtime.camera);
     },
 
-    // 画面截图(机位缩略图用):渲染一帧后导出临时图片路径。
-    // 传 camera 则按该机位出图(批量缩略图),不改组件状态;调用方随后自行 renderFrame 恢复
-    snapshotView(camera?: CameraPreset): Promise<string> {
+    // 画面截图(机位缩略图用):传 camera 时按该机位渲染一帧后导出临时图片，
+    // 不改组件属性；可见画布调用方如需恢复当前画面，可在截图后自行 renderFrame。
+    snapshotView(camera?: UserCamera): Promise<string> {
       const runtime = getState(this).runtime;
 
       if (!runtime) {

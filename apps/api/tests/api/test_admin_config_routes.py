@@ -361,27 +361,6 @@ def test_rendering_config_recovery_defaults_and_plan_only_patch(
 
 
 
-def test_render_space_plan_flag_defaults_false_and_patches(
-    ctx: AdminConfigRouteContext,
-) -> None:
-    base = ctx.client.get("/api/v1/admin/config/feature-flags")
-    assert base.status_code == 200
-    assert base.json()["render_space_plan_enabled"] is False
-    assert "render_space_plan_enabled" not in base.json()["customized_fields"]
-
-    response = ctx.client.patch(
-        "/api/v1/admin/config/feature-flags",
-        json={"render_space_plan_enabled": True},
-    )
-    assert response.status_code == 200
-    assert response.json()["render_space_plan_enabled"] is True
-    assert "render_space_plan_enabled" in response.json()["customized_fields"]
-
-    with ctx.session_factory() as session:
-        cfg = get_effective_config(session, DEFAULT_TENANT_ID)
-    assert cfg.render_space_plan_enabled is True
-
-
 def test_feature_flags_config_requires_config_write_permission(
     ctx: AdminConfigRouteContext,
 ) -> None:

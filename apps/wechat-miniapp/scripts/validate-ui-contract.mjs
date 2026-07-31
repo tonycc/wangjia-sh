@@ -539,26 +539,14 @@ if (styleSelectScript.includes("createRenderJob")) {
 const layoutConfirmScriptPath = "miniprogram/pages/layout-confirm/index.ts";
 if (existsSync(join(root, layoutConfirmScriptPath))) {
   const layoutConfirmScript = readText(layoutConfirmScriptPath);
-  // 双轨并存:跳转路径由 page-variant 服务按运营端开关解析(3D/2D 两个效果图页)
   for (const snippet of [
     "createFloorplanSnapshot",
     "getSelectedStyleTemplate",
     "getSelectedRoomNameOverrides",
-    "resolveRenderSpaceUrl(snapshotId)",
+    "/pages/render-space/index?snapshotId=",
   ]) {
     if (!layoutConfirmScript.includes(snippet)) {
       failures.push(`户型布局确认页应携参进入逐空间效果页: ${snippet}`);
-    }
-  }
-  // 双轨路由契约:page-variant 服务必须同时知晓两个效果图页且默认回退 3D
-  const pageVariantScript = readText("miniprogram/services/page-variant.ts");
-  for (const snippet of [
-    "/pages/render-space/index",
-    "/pages/render-space-plan/index",
-    "render_space_plan_enabled",
-  ]) {
-    if (!pageVariantScript.includes(snippet)) {
-      failures.push(`双轨路由服务缺少契约: ${snippet}`);
     }
   }
   if (
@@ -572,13 +560,20 @@ const renderSpaceScriptPath = "miniprogram/pages/render-space/index.ts";
 if (existsSync(join(root, renderSpaceScriptPath))) {
   const renderSpaceScript = readText(renderSpaceScriptPath);
   const renderSpaceMarkup = readText("miniprogram/pages/render-space/index.wxml");
+  const renderSpaceStyles = readText("miniprogram/pages/render-space/index.wxss");
   const renderSpaceConfig = readText("miniprogram/pages/render-space/index.json");
-  // 所见机位=出图机位:3D 预览选定机位必须随 room_cameras 提交渲染;
-  // 机位预设经共享 lib(buildSpaceCores → roomCameraPresets)装配
+  // 用户当前完整相机必须随 room_cameras 提交渲染。
   for (const snippet of [
     "buildSpaceCores",
     "room_cameras",
+    "eye_height_mm",
+    "fov_horizontal_deg",
+    "fov_horizontal_deg: camera.fovHorizontalDeg",
+    "handleCameraChange",
+    "currentViewCameraSafe",
+    "generateDefaultThumbnails",
     "snapshotView",
+    "waitFurnitureSettled",
     "toThreeFurnitureItems",
   ]) {
     if (!renderSpaceScript.includes(snippet)) {
@@ -589,17 +584,101 @@ if (existsSync(join(root, renderSpaceScriptPath))) {
   for (const snippet of [
     'camera-mode="interior"',
     'interior-camera="{{viewerCamera}}"',
-    'interior-polygon="{{active.worldPolygon}}"',
     "structure-viewer-3d",
-    "效果图视角",
+    "360° 空间预览",
+    "strip-track",
+    "thumbnail-viewer",
+    "item.defaultThumbnailUrl",
     "{{renderButtonText}}",
   ]) {
     if (!renderSpaceMarkup.includes(snippet)) {
       failures.push(`逐空间效果页缺少 3D 机位预览 UI: ${snippet}`);
     }
   }
-  // 渲染按钮状态文案(空闲/渲染中/出图机位重渲/切到别的机位出该视角)
-  for (const snippet of ["渲染该空间", "重新渲染", "渲染中…", "渲染该视角"]) {
+  if (!renderSpaceMarkup.includes('src="{{item.defaultThumbnailUrl}}"')) {
+    failures.push("逐空间效果页底部空间条必须固定绑定默认视角缩略图");
+  }
+  if (
+    renderSpaceMarkup.includes("item.thumbnailUrl")
+    || renderSpaceMarkup.includes("item.imageUrl")
+    || renderSpaceScript.includes("spaceThumbnailUrl")
+  ) {
+    failures.push("逐空间效果页底部缩略图不得从最终效果图派生");
+  }
+  for (const forbidden of [
+    "hero-info",
+    "hero-copy",
+    "room-title",
+    "room-sub",
+    "camera-hint",
+    "failure-hint",
+    "counter-badge",
+    "activePosition",
+    "cameraHint",
+    "styleName",
+  ]) {
+    if (
+      renderSpaceScript.includes(forbidden)
+      || renderSpaceMarkup.includes(forbidden)
+      || renderSpaceStyles.includes(forbidden)
+    ) {
+      failures.push(`逐空间效果页不应保留占用预览高度的空间信息层: ${forbidden}`);
+    }
+  }
+  const singleScreenStyleContracts = [
+    {
+      label: "页面根容器",
+      block: renderSpaceStyles.match(/\.space-page\s*\{[\s\S]*?\n\}/)?.[0] ?? "",
+      snippets: ["height: 100vh;", "min-height: 0;", "overflow: hidden;"],
+    },
+    {
+      label: "预览区容器",
+      block: renderSpaceStyles.match(/\.hero-wrap\s*\{[\s\S]*?\n\}/)?.[0] ?? "",
+      snippets: ["flex: 1 1 0;", "min-height: 0;", "overflow: hidden;"],
+    },
+    {
+      label: "主预览",
+      block: renderSpaceStyles.match(/\.stage\s*\{[\s\S]*?\n\}/)?.[0] ?? "",
+      snippets: ["flex: 1 1 0;", "min-height: 0;", "width: 100%;"],
+    },
+    {
+      label: "底部操作区",
+      block: renderSpaceStyles.match(/\.room-strip\s*\{[\s\S]*?\n\}/)?.[0] ?? "",
+      snippets: [
+        "flex-shrink: 0;",
+        "overflow: hidden;",
+        "env(safe-area-inset-bottom)",
+      ],
+    },
+  ];
+  for (const contract of singleScreenStyleContracts) {
+    for (const snippet of contract.snippets) {
+      if (!contract.block.includes(snippet)) {
+        failures.push(`逐空间效果页${contract.label}缺少首屏自适应布局: ${snippet}`);
+      }
+    }
+  }
+  if (
+    renderSpaceScript.includes("stageHeightPx")
+    || renderSpaceScript.includes("stageWidthPx")
+    || renderSpaceMarkup.includes("stageHeightPx")
+    || renderSpaceMarkup.includes("stageWidthPx")
+  ) {
+    failures.push("逐空间效果页不应使用固定 3:4 高度挤出渲染按钮");
+  }
+  for (const forbidden of [
+    "推荐默认视角",
+    "restoreDefaultCamera",
+    "defaultViewSelected",
+    "handleUseDefaultCamera",
+    "isDefaultCameraSelected",
+  ]) {
+    if (renderSpaceScript.includes(forbidden) || renderSpaceMarkup.includes(forbidden)) {
+      failures.push(`逐空间效果页不应保留独立默认视角卡片状态: ${forbidden}`);
+    }
+  }
+  // 渲染按钮状态文案(空闲/渲染中/当前相机重渲)
+  for (const snippet of ["渲染当前视角", "重新渲染", "渲染中…"]) {
     if (!renderSpaceScript.includes(snippet)) {
       failures.push(`逐空间效果页缺少渲染按钮状态文案: ${snippet}`);
     }
@@ -614,6 +693,26 @@ if (existsSync(join(root, renderSpaceScriptPath))) {
       failures.push(`逐空间效果页缺少按空间计费闭环: ${snippet}`);
     }
   }
+  for (const forbidden of [
+    "availableStageHeight",
+    "handleMoveCamera",
+    "camera-controls",
+    "camera-key-forward",
+    "camera-key-backward",
+  ]) {
+    if (renderSpaceScript.includes(forbidden) || renderSpaceMarkup.includes(forbidden)) {
+      failures.push(`逐空间效果页不应保留前后左右方向按钮: ${forbidden}`);
+    }
+  }
+  if (
+    renderSpaceScript.includes("viewerFovHorizontalDeg")
+    || renderSpaceMarkup.includes("interior-fov-horizontal-deg")
+  ) {
+    failures.push("逐空间效果页不应复制 UserCamera 的 FOV 到独立页面状态或组件属性");
+  }
+  if (structureViewer3dScript.includes("interiorFovHorizontalDeg")) {
+    failures.push("3D 室内预览不应保留独立 FOV 属性，UserCamera 必须是唯一 FOV 来源");
+  }
   for (const snippet of [
     "今日剩余空间渲染 {{quota.remaining}}/{{quota.daily_limit}} 次",
     "每个空间每次渲染扣 1 次",
@@ -623,59 +722,12 @@ if (existsSync(join(root, renderSpaceScriptPath))) {
       failures.push(`逐空间效果页缺少额度说明: ${snippet}`);
     }
   }
-  if (!renderSpaceConfig.includes("structure-viewer-3d")) {
-    failures.push("逐空间效果页需注册 structure-viewer-3d 组件");
-  }
-}
-// 双轨 2D 平面选版(render-space-plan):机位标记层 + 指纹结果身份 + 同一渲染契约
-const renderSpacePlanScriptPath = "miniprogram/pages/render-space-plan/index.ts";
-if (existsSync(join(root, renderSpacePlanScriptPath))) {
-  const renderSpacePlanScript = readText(renderSpacePlanScriptPath);
-  const renderSpacePlanMarkup = readText("miniprogram/pages/render-space-plan/index.wxml");
-  const renderSpacePlanConfig = readText("miniprogram/pages/render-space-plan/index.json");
-  for (const snippet of [
-    "toCameraOverlay",
-    "isResultEligible",
-    "room_cameras",
-    "cameraKeyOf",
-    "buildSpaceCores",
-  ]) {
-    if (!renderSpacePlanScript.includes(snippet)) {
-      failures.push(`效果图平面选版缺少机位渲染链路: ${snippet}`);
-    }
-  }
-  for (const snippet of [
-    "plan-viewer-2d",
-    "camera-markers",
-    "bind:cameratap",
-    "bind:cameradrag",
-    "{{renderButtonText}}",
-  ]) {
-    if (!renderSpacePlanMarkup.includes(snippet)) {
-      failures.push(`效果图平面选版缺少平面机位 UI: ${snippet}`);
-    }
-  }
-  for (const snippet of [
-    "getTodayQuota",
-    "isSameJobRetry",
-    "showRenderChargeConfirm",
-    "reverseRenderJobQuota",
-  ]) {
-    if (!renderSpacePlanScript.includes(snippet)) {
-      failures.push(`效果图平面选版缺少按空间计费闭环: ${snippet}`);
-    }
-  }
-  for (const snippet of [
-    "今日剩余空间渲染 {{quota.remaining}}/{{quota.daily_limit}} 次",
-    "每个空间每次渲染扣 1 次",
-    "同任务失败重试不扣",
-  ]) {
-    if (!renderSpacePlanMarkup.includes(snippet)) {
-      failures.push(`效果图平面选版缺少额度说明: ${snippet}`);
-    }
-  }
-  if (!renderSpacePlanConfig.includes("plan-viewer-2d")) {
-    failures.push("效果图平面选版需注册 plan-viewer-2d 组件");
+  if (
+    !renderSpaceConfig.includes("structure-viewer-3d")
+    || !renderSpaceConfig.includes('"navigationStyle": "custom"')
+    || !renderSpaceConfig.includes('"disableScroll": true')
+  ) {
+    failures.push("逐空间效果页需注册 3D 组件、使用自定义导航并禁用纵向滚动");
   }
 }
 for (const snippet of ["createFloorplanSnapshot", "structure_snapshot", "rooms: []"]) {
@@ -722,9 +774,12 @@ for (const snippet of [
   "handleViewportTouchStart",
   "handleViewportTouchMove",
   "handleViewportTouchEnd",
+  "horizontalFovForOpticalScale",
+  "opticalScaleForHorizontalFov",
   "updateThreeRotation",
   "THREE_TOUCH_PITCH_SENSITIVITY",
   "scalechange",
+  "THUMB_EXPORT_HEIGHT = 960",
 ]) {
   if (!structureViewer3dScript.includes(snippet)) {
     failures.push(`3D 结构组件缺少触摸旋转缩放交互: ${snippet}`);

@@ -18,6 +18,7 @@ from app.domains.rendering.service import RenderJobService
 from app.integrations.ai_render.base import AiRenderError, AiRenderRequest, AiRenderResult
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
+from tests.helpers.rendering import freeze_scene_for_test
 
 MODEL_SNAPSHOT = {
     "protocol": "ali_multimodal",
@@ -128,7 +129,11 @@ def _valid_room_contour() -> dict:
     }
 
 
-def _make_job_with_scene(db_session: Session) -> tuple[str, str]:
+def _make_job_with_scene(
+    db_session: Session,
+    *,
+    furniture_control_style: str = "filled_v3",
+) -> tuple[str, str]:
     style = db_models.StyleTemplate(
         id="style-x",
         code="modern_minimal",
@@ -181,6 +186,15 @@ def _make_job_with_scene(db_session: Session) -> tuple[str, str]:
     user = db_models.User(id="user-x", openid="openid-x")
     db_session.add_all([user, style, floorplan, structure, job, scene])
     db_session.commit()
+    freeze_scene_for_test(
+        db_session,
+        job,
+        scene,
+        camera_xy=((500.0, 3000.0), (2000.0, 2000.0)),
+        furniture_control_style=furniture_control_style,
+        render_mode="reference",
+        model_snapshot=MODEL_SNAPSHOT,
+    )
     return job.id, scene.id
 
 
@@ -340,7 +354,10 @@ def test_wireframe_leak_rejected_before_delivery_when_wireframe_control_sent(
     monkeypatch.setattr(
         pipeline_module, "looks_like_wireframe_leak", lambda image_bytes: True
     )
-    job_id, scene_id = _make_job_with_scene(db_session)
+    job_id, scene_id = _make_job_with_scene(
+        db_session,
+        furniture_control_style="wireframe",
+    )
 
     RenderPipeline(
         db_session=db_session,
@@ -367,7 +384,10 @@ def test_wireframe_heuristic_does_not_reject_without_wireframe_control(
     monkeypatch.setattr(
         pipeline_module, "looks_like_wireframe_leak", lambda image_bytes: True
     )
-    job_id, scene_id = _make_job_with_scene(db_session)
+    job_id, scene_id = _make_job_with_scene(
+        db_session,
+        furniture_control_style="none",
+    )
 
     RenderPipeline(
         db_session=db_session,

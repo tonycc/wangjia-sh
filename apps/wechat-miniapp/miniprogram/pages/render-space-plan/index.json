@@ -1,8 +1,0 @@
-{
-  "navigationBarTitleText": "效果图",
-  "navigationBarBackgroundColor": "#ffffff",
-  "navigationBarTextStyle": "black",
-  "usingComponents": {
-    "plan-viewer-2d": "/components/plan-viewer-2d/index"
-  }
-}

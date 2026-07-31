@@ -8,7 +8,7 @@
 - 租户默认模型实体(AiModelService.get_default_entity):protocol/model/params/unit_price
   (只存非密钥字段,绝不落 api_key_ciphertext)、render_mode、image_size;
 - 质量阈值(settings):blank 检测阈值与尺寸/URL 约束,带 config_version;
-- 尺寸契约:R3 新任务固定为单一 3:2 视口，不受主模型 image_size 影响。
+- 尺寸契约:新任务固定为单一 3:4 竖版视口，不受主模型 image_size 影响。
 """
 
 import json
@@ -103,6 +103,19 @@ def create_request(
     return CreateRenderJobRequest(
         plan_id=plan_id,
         style_template_id=style_template_id,
+        structure_room_ids=["843"],
+        room_cameras=[
+            {
+                "room_id": "843",
+                "eye_x_mm": -17800,
+                "eye_y_mm": -1700,
+                "target_x_mm": -14500,
+                "target_y_mm": 500,
+                "eye_height_mm": 1600,
+                "target_height_mm": 1000,
+                "fov_horizontal_deg": 65,
+            }
+        ],
     )
 
 
@@ -277,12 +290,12 @@ class TestFreezeConfigSnapshotShape:
 
         size_contract = job.renderer_config_snapshot_json["size_contract"]
         assert job.renderer_config_snapshot_json["render_mode"] == "reference"
-        assert size_contract["requested_output"] == [1200, 800]
-        assert size_contract["logical_viewport"] == [1200, 800]
-        assert size_contract["provider_input"] == [1200, 800]
+        assert size_contract["requested_output"] == [960, 1280]
+        assert size_contract["logical_viewport"] == [960, 1280]
+        assert size_contract["provider_input"] == [960, 1280]
         assert size_contract["resize_policy_version"] == RESIZE_POLICY_V1
 
-    def test_size_contract_stays_three_by_two_without_image_size(
+    def test_size_contract_stays_portrait_three_by_four_without_image_size(
         self,
         db_session: Session,
         user: db_models.User,
@@ -291,8 +304,8 @@ class TestFreezeConfigSnapshotShape:
         job = create_frozen_job(db_session, user)
 
         size_contract = job.renderer_config_snapshot_json["size_contract"]
-        assert size_contract["requested_output"] == [1200, 800]
-        assert size_contract["logical_viewport"] == [1200, 800]
+        assert size_contract["requested_output"] == [960, 1280]
+        assert size_contract["logical_viewport"] == [960, 1280]
 
     def test_input_recipe_versions_are_frozen_with_size_contract(
         self,

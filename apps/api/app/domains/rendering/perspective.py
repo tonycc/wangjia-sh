@@ -38,10 +38,11 @@ _EYE_OBSTACLE_CLEARANCE_MM = 180.0
 _SIGHTLINE_OBSTACLE_CLEARANCE_MM = 120.0
 _CAMERA_EYE_HEIGHT_MM = 1500.0
 _CAMERA_TARGET_HEIGHT_MM = 1200.0
+USER_CAMERA_EYE_HEIGHT_RANGE_MM = (1200.0, 2300.0)
+USER_CAMERA_TARGET_HEIGHT_RANGE_MM = (300.0, 1800.0)
+USER_CAMERA_FOV_RANGE_DEG = (50.0, 74.0)
 CAMERA_CONTRACT_VERSION = "camera-contract-v2"
-SUPPORTED_CAMERA_CONTRACT_VERSIONS = frozenset(
-    {"camera-contract-v1", CAMERA_CONTRACT_VERSION}
-)
+SUPPORTED_CAMERA_CONTRACT_VERSIONS = frozenset({CAMERA_CONTRACT_VERSION})
 
 
 @dataclass(frozen=True)
@@ -163,6 +164,26 @@ def validate_user_camera_xy(
     room_polygon: list[Point2D] | None,
     obstacles: list[CameraObstacle] | None = None,
 ) -> str | None:
+    """兼容存量平面机位的校验；高度/FOV使用历史固定值。"""
+    return validate_user_camera(
+        camera_xy,
+        room_polygon,
+        eye_height_mm=_CAMERA_EYE_HEIGHT_MM,
+        target_height_mm=_CAMERA_TARGET_HEIGHT_MM,
+        fov_horizontal_deg=60.0,
+        obstacles=obstacles,
+    )
+
+
+def validate_user_camera(
+    camera_xy: CameraXY,
+    room_polygon: list[Point2D] | None,
+    *,
+    eye_height_mm: float,
+    target_height_mm: float,
+    fov_horizontal_deg: float,
+    obstacles: list[CameraObstacle] | None = None,
+) -> str | None:
     """统一的「用户机位合法性」校验：非法原因字符串；合法 → None。
 
     唯一事实源，四处共用，避免多套口径漂移：
@@ -176,6 +197,32 @@ def validate_user_camera_xy(
     2. room_polygon 非 None 时 eye 与 target 均须在房间多边形内(含边界,射线法);
     3. eye→target 间距 ≥ _MIN_OVERRIDE_SEPARATION_MM(过近 forward 退化)。
     """
+    numeric_parameters = (
+        ("eye_height_mm", eye_height_mm),
+        ("target_height_mm", target_height_mm),
+        ("fov_horizontal_deg", fov_horizontal_deg),
+    )
+    for label, value in numeric_parameters:
+        if not math.isfinite(value):
+            return f"相机参数非有限: {label}={value!r}"
+    eye_min, eye_max = USER_CAMERA_EYE_HEIGHT_RANGE_MM
+    if not eye_min <= eye_height_mm <= eye_max:
+        return f"相机眼高 {eye_height_mm:g}mm 不在 {eye_min:g}–{eye_max:g}mm"
+    target_min, target_max = USER_CAMERA_TARGET_HEIGHT_RANGE_MM
+    if not target_min <= target_height_mm <= target_max:
+        return (
+            f"相机注视高度 {target_height_mm:g}mm "
+            f"不在 {target_min:g}–{target_max:g}mm"
+        )
+    if target_height_mm > eye_height_mm:
+        return "相机注视高度不得高于眼高"
+    fov_min, fov_max = USER_CAMERA_FOV_RANGE_DEG
+    if not fov_min <= fov_horizontal_deg <= fov_max:
+        return (
+            f"相机水平 FOV {fov_horizontal_deg:g}° "
+            f"不在 {fov_min:g}–{fov_max:g}°"
+        )
+
     (eye_x, eye_y), (target_x, target_y) = camera_xy
     for label, x, y in (("eye", eye_x, eye_y), ("target", target_x, target_y)):
         if not (math.isfinite(x) and math.isfinite(y)):
@@ -203,15 +250,15 @@ def validate_user_camera_xy(
         if len(obstacle.polygon) < 3:
             continue
         if (
-            obstacle.bottom_mm < _CAMERA_EYE_HEIGHT_MM
+            obstacle.bottom_mm < eye_height_mm
             and obstacle.top_mm > 0
             and _point_polygon_clearance(eye, obstacle.polygon)
             < _EYE_OBSTACLE_CLEARANCE_MM
         ):
             return "相机眼位与家具或结构件重叠"
         if not (
-            obstacle.bottom_mm < _CAMERA_EYE_HEIGHT_MM
-            and obstacle.top_mm > _CAMERA_TARGET_HEIGHT_MM
+            obstacle.bottom_mm < eye_height_mm
+            and obstacle.top_mm > target_height_mm
         ):
             continue
         target_inside = (
@@ -254,19 +301,23 @@ def parse_camera_params(params: object) -> CameraXY | None:
         return None
 
 # 自适应水平 FOV:相机离注视点越近(小房间退不开)FOV 越广,补偿"框不住全景";
-# 大房间保持 base_fov(60°≈30mm 人眼自然)。前后端同款(前端 camera-presets 复制)。
+# 大房间保持 base_fov(60°≈30mm 人眼自然)。仅供仍需自动画幅的通用投影工具。
 _FOV_NEAR_DEG = 86.0  # 近距离(小房间)放宽到的广角
 _FOV_D_NEAR_MM = 1600.0  # eye→target 距离 ≤ 此值用 _FOV_NEAR_DEG
 _FOV_D_FAR_MM = 3500.0  # ≥ 此值用 base_fov(大房间)
 
 
-def _adaptive_fov_deg(d_mm: float, base_fov_deg: float) -> float:
+def _adaptive_fov_deg(
+    d_mm: float,
+    base_fov_deg: float,
+    near_fov_deg: float = _FOV_NEAR_DEG,
+) -> float:
     if d_mm <= _FOV_D_NEAR_MM:
-        return _FOV_NEAR_DEG
+        return near_fov_deg
     if d_mm >= _FOV_D_FAR_MM:
         return base_fov_deg
     t = (d_mm - _FOV_D_NEAR_MM) / (_FOV_D_FAR_MM - _FOV_D_NEAR_MM)
-    return _FOV_NEAR_DEG + (base_fov_deg - _FOV_NEAR_DEG) * t
+    return near_fov_deg + (base_fov_deg - near_fov_deg) * t
 
 Vec3 = tuple[float, float, float]
 
@@ -465,6 +516,7 @@ def _camera_from_override(
     polygon: list[Point2D], override_xy: CameraXY,
     width: int, height: int, eye_height: float, fov_deg: float,
     obstacles: list[CameraObstacle] | None = None,
+    near_fov_deg: float = _FOV_NEAR_DEG,
 ) -> Camera | None:
     """用户机位合法(eye/target 均在房内且间距足够)→ Camera;否则 None 由调用方回退启发式。"""
     (eye_x, eye_y), (target_x, target_y) = override_xy
@@ -475,7 +527,9 @@ def _camera_from_override(
         eye=(eye_x / 1000, eye_height, eye_y / 1000),
         target=(target_x / 1000, eye_height * 0.8, target_y / 1000),
         up=(0.0, 1.0, 0.0),
-        fov_horizontal_rad=math.radians(_adaptive_fov_deg(d, fov_deg)),
+        fov_horizontal_rad=math.radians(
+            _adaptive_fov_deg(d, fov_deg, near_fov_deg)
+        ),
         width=width, height=height,
     )
 
@@ -485,6 +539,7 @@ def camera_for_room(
     eye_height: float = 1.5, fov_deg: float = 60.0,
     override_xy: CameraXY | None = None,
     obstacles: list[CameraObstacle] | None = None,
+    near_fov_deg: float = _FOV_NEAR_DEG,
 ) -> Camera:
     """Place an eye-level camera at an interior point aimed at the room's deepest
     interior point.
@@ -510,6 +565,7 @@ def camera_for_room(
             eye_height,
             fov_deg,
             obstacles,
+            near_fov_deg,
         )
         if camera is not None:
             return camera
@@ -586,7 +642,9 @@ def camera_for_room(
     d = math.dist((eye_pt.x, eye_pt.y), (target_pt.x, target_pt.y))
     return Camera(
         eye=eye, target=target, up=(0.0, 1.0, 0.0),
-        fov_horizontal_rad=math.radians(_adaptive_fov_deg(d, fov_deg)),
+        fov_horizontal_rad=math.radians(
+            _adaptive_fov_deg(d, fov_deg, near_fov_deg)
+        ),
         width=width, height=height,
     )
 

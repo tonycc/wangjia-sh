@@ -20,7 +20,6 @@ from app.domains.floorplans.service import (
     LayoutValidationError,
 )
 from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
-from app.domains.rendering.perspective import CameraPlacementError
 
 
 @pytest.fixture
@@ -80,61 +79,11 @@ def test_get_structure_layout_returns_solved_layout(db_session, monkeypatch) -> 
     assert all(item.slot_id.startswith("r1:") for item in room.items)
     assert len(room.polygon) == 4  # 房间局部多边形(供俯视图 + 客户端校验)
     assert min(p[0] for p in room.polygon) == 0  # 局部坐标:原点在 min 角
-    assert room.camera_viewport is not None
-    assert room.camera_viewport.camera_preset_id == "system-best-v3:r1:layout-0"
-    assert room.camera_viewport.layout_revision == 0
-    assert room.camera_viewport.camera_hash
-    assert (
-        room.camera_viewport.logical_viewport.width,
-        room.camera_viewport.logical_viewport.height,
-    ) == (1200, 800)
-    assert room.camera_viewport.crop_policy == "none"
-    assert room.camera_selection_reason_code in {
-        "optimal",
-        "preferred_distance_relaxed",
-        "furniture_clearance_relaxed",
-        "hero_framing_relaxed",
-    }
-    assert room.camera_composition_version == "camera-composition-v1"
-    assert room.camera_composition_metrics is not None
-    assert room.camera_composition_metrics["hero_name"] == "沙发"
-
-
-def test_get_structure_layout_returns_stable_reason_when_no_camera(
-    db_session,
-    monkeypatch,
-) -> None:
-    _seed_snapshot(db_session)
-    model = SpatialModel(
-        rooms=[RoomGeometry(
-            id="r1", name="客厅", room_type="living_room", area=20.0,
-            polygon=[
-                Point2D(0, 0),
-                Point2D(5000, 0),
-                Point2D(5000, 4000),
-                Point2D(0, 4000),
-            ],
-        )],
-        walls=[],
-        openings=[],
-        structural_elements=[],
-    )
-    _mock_model(monkeypatch, model)
-
-    def _raise_no_camera(**_kwargs):
-        raise CameraPlacementError("no safe camera")
-
-    monkeypatch.setattr(
-        "app.domains.floorplans.service.build_camera_viewport_selection",
-        _raise_no_camera,
-    )
-
-    room = _service(db_session).get_structure_layout("snap1").rooms[0]
-
-    assert room.camera_viewport is None
-    assert room.camera_selection_reason_code == "no_safe_camera"
-    assert room.camera_composition_version == "camera-composition-v1"
-    assert room.camera_composition_metrics is None
+    dumped = room.model_dump()
+    assert "camera_viewport" not in dumped
+    assert "camera_selection_reason_code" not in dumped
+    assert "camera_composition_version" not in dumped
+    assert "camera_composition_metrics" not in dumped
 
 
 def test_get_structure_layout_deterministic(db_session, monkeypatch) -> None:
@@ -214,9 +163,7 @@ def test_save_layout_override_then_get_applies_it(db_session, monkeypatch) -> No
     again_sofa = next(i for r in again.rooms for i in r.items if i.name == "沙发")
     assert again.layout_revision == 1
     assert (again_sofa.x_mm, again_sofa.y_mm) == (2500.0, 2000.0)
-    assert again.rooms[0].camera_viewport is not None
-    assert again.rooms[0].camera_viewport.layout_revision == 1
-    assert again.rooms[0].camera_viewport.camera_preset_id.endswith("layout-1")
+    assert "camera_viewport" not in again.rooms[0].model_dump()
     # 匿名读(无 user)→ baseline,不泄漏他人覆盖
     anon = service.get_structure_layout("snap1")
     assert anon.layout_revision == 0 and anon.override_stale is False

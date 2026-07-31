@@ -9,9 +9,32 @@ from app.domains.rendering.furniture_layout import solve_room_layout
 from app.domains.rendering.semantic_map import (
     PALETTE,
     _dilate_black,
-    build_solid_canvas,
-    render_room_solid,
 )
+from app.domains.rendering.semantic_map import (
+    build_solid_canvas as _build_solid_canvas,
+)
+from app.domains.rendering.semantic_map import (
+    render_room_solid as _render_room_solid,
+)
+
+_CAMERA_KWARGS: dict[str, object] = {
+    "camera_xy": ((375.0, 375.0), (2000.0, 2000.0)),
+    "camera_eye_height_m": 1.5,
+    "camera_target_height_m": 1.2,
+    "camera_fov_horizontal_deg": 74.0,
+}
+
+
+def build_solid_canvas(*args: object, **kwargs: object) -> RasterCanvas | None:
+    for key, value in _CAMERA_KWARGS.items():
+        kwargs.setdefault(key, value)
+    return _build_solid_canvas(*args, **kwargs)  # type: ignore[arg-type]
+
+
+def render_room_solid(*args: object, **kwargs: object) -> bytes | None:
+    for key, value in _CAMERA_KWARGS.items():
+        kwargs.setdefault(key, value)
+    return _render_room_solid(*args, **kwargs)  # type: ignore[arg-type]
 
 
 def _square_room(size: float = 4000.0) -> RoomGeometry:

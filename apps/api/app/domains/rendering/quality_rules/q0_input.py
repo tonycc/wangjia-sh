@@ -147,6 +147,9 @@ class Q0PreflightReplayContext:
     render_mode: str = "reference"
     furniture_layout: FurnitureLayout | None = None
     camera_hash: str | None = None
+    camera_eye_height_m: float | None = None
+    camera_target_height_m: float | None = None
+    camera_fov_horizontal_deg: float | None = None
 
 
 def evaluate_q0_input_consistency(

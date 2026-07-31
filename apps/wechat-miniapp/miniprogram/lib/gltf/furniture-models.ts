@@ -19,6 +19,7 @@ const MODEL_OFFSETS: Record<string, number> = {
   double_bed_3: 0,
   lamp: 0,
   low_poly_bedside_table: 90,
+  shower_cabin: 90,
   sofa: 90,
   toilet: 0,
   tv_stand_merlin: 90,
@@ -40,6 +41,7 @@ const REGISTRY: { file: string; keyword: string }[] = [
   { keyword: "马桶", file: "toilet" },
   { keyword: "洗手台", file: "designer_vessel_on_wooden_vanity_unit" }, // 布局求解器用"洗手台"
   { keyword: "浴室柜", file: "designer_vessel_on_wooden_vanity_unit" },
+  { keyword: "淋浴", file: "shower_cabin" },
 ];
 
 // 标定器遍历用:去重后的模型文件列表

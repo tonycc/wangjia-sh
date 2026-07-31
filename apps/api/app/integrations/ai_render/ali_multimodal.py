@@ -142,7 +142,7 @@ class AliMultimodalRenderAdapter:
             parameters["negative_prompt"] = request.negative_prompt
         parameters.update(self.extra_parameters)
         # 冻结场景显式携带的尺寸合同优先于模型配置与自由参数，避免运营侧
-        # ``extra_parameters.size`` 再次把 R3 的 3:2 画幅改回方图。
+        # ``extra_parameters.size`` 再次把冻结的 3:4 画幅改回模型默认画幅。
         if request.requested_output_size is not None:
             parameters["size"] = (
                 f"{request.requested_output_size[0]}"

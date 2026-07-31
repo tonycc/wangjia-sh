@@ -652,13 +652,6 @@ def get_feature_flags_config(
     return AdminFeatureFlagsConfig(
         consult_lead_enabled=stored.get("consult_lead_enabled", True) if stored else True,
         render_retry_enabled=stored.get("render_retry_enabled", True) if stored else True,
-        render_space_plan_enabled=(
-            stored.get(
-                "render_space_plan_enabled",
-                settings.render_space_plan_enabled,
-            )
-            if stored else settings.render_space_plan_enabled
-        ),
         wechat_subscribe_message_enabled=(
             stored.get(
                 "wechat_subscribe_message_enabled",
@@ -683,8 +676,6 @@ def update_feature_flags_config(
         patch["consult_lead_enabled"] = body.consult_lead_enabled
     if body.render_retry_enabled is not None:
         patch["render_retry_enabled"] = body.render_retry_enabled
-    if body.render_space_plan_enabled is not None:
-        patch["render_space_plan_enabled"] = body.render_space_plan_enabled
     if body.wechat_subscribe_message_enabled is not None:
         patch["wechat_subscribe_message_enabled"] = body.wechat_subscribe_message_enabled
     if patch:

@@ -83,7 +83,6 @@ class UpdateAdminRenderingConfigRequest(BaseModel):
 class AdminFeatureFlagsConfig(BaseModel):
     consult_lead_enabled: bool
     render_retry_enabled: bool
-    render_space_plan_enabled: bool
     wechat_subscribe_message_enabled: bool
     customized_fields: list[str]
 
@@ -91,7 +90,6 @@ class AdminFeatureFlagsConfig(BaseModel):
 class UpdateAdminFeatureFlagsConfigRequest(BaseModel):
     consult_lead_enabled: bool | None = None
     render_retry_enabled: bool | None = None
-    render_space_plan_enabled: bool | None = None
     wechat_subscribe_message_enabled: bool | None = None
 
 

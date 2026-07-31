@@ -1,18 +1,21 @@
 from datetime import UTC, date, datetime
 from uuid import uuid4
 
-from sqlalchemy import desc, func, or_, select
+from sqlalchemy import and_, delete, desc, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.domains.identity.audit_schemas import SubjectScope
 from app.domains.identity.audit_service import IdentityAuditService
 from app.domains.material.errors import (
     BrandNotFoundError,
+    CategoryHierarchyError,
     CategoryNotFoundError,
     CodeExistsError,
     MaterialInUseError,
     ProductNotFoundError,
     SkuNotFoundError,
+    TagGroupNotFoundError,
+    TagNotFoundError,
 )
 from app.domains.material.models import (
     MaterialBrand,
@@ -20,7 +23,10 @@ from app.domains.material.models import (
     MaterialPriceList,
     MaterialPriceListItem,
     MaterialProduct,
+    MaterialProductTag,
     MaterialSku,
+    MaterialTag,
+    MaterialTagGroup,
 )
 from app.domains.material.schemas import (
     BrandCreate,
@@ -45,13 +51,17 @@ from app.domains.material.schemas import (
     SkuCreate,
     SkuResponse,
     SkuUpdate,
+    TagCreate,
+    TagGroupCreate,
+    TagGroupResponse,
+    TagGroupUpdate,
+    TagResponse,
+    TagUpdate,
 )
 from app.domains.outbox.service import OutboxService
 
 
-def _make_audit_data(
-    subject, action: str, target_type: str, target_id: str
-) -> dict:
+def _make_audit_data(subject, action: str, target_type: str, target_id: str) -> dict:
     return {
         "subject_scope": SubjectScope.TENANT,
         "identity_user_id": subject.identity_user_id,
@@ -108,18 +118,15 @@ class MaterialService:
             result.append(node)
         return result
 
-    def create_category(
-        self, tenant_id: str, data: CategoryCreate, subject
-    ) -> CategoryResponse:
-        self._check_code_unique(
-            MaterialCategory, tenant_id, data.code, "Category"
-        )
+    def create_category(self, tenant_id: str, data: CategoryCreate, subject) -> CategoryResponse:
         if data.parent_id is not None:
-            self._get_category_or_raise(data.parent_id, tenant_id)
+            parent = self._get_category_or_raise(data.parent_id, tenant_id)
+            if parent.parent_id is not None:
+                raise CategoryHierarchyError("Only two category levels are supported")
         cat = MaterialCategory(
             id=str(uuid4()),
             tenant_id=tenant_id,
-            code=data.code,
+            code=self._generate_internal_code(MaterialCategory, tenant_id, "cat"),
             name=data.name,
             parent_id=data.parent_id,
             sort_order=data.sort_order,
@@ -141,54 +148,52 @@ class MaterialService:
         changes = data.model_dump(exclude_unset=True)
         if not changes:
             return self._to_category_response(cat)
+        if "parent_id" in changes:
+            self._validate_category_parent_change(tenant_id, cat, changes["parent_id"])
         for field, value in changes.items():
             setattr(cat, field, value)
         cat.updated_by = subject.identity_user_id
         cat.version += 1
         self.db_session.flush()
         self._audit.record_event(
-            **_make_audit_data(
-                subject, "category.update", "material_category", cat.id
-            ),
+            **_make_audit_data(subject, "category.update", "material_category", cat.id),
         )
         return self._to_category_response(cat)
 
-    def delete_category(
-        self, tenant_id: str, category_id: str, subject
-    ) -> None:
+    def delete_category(self, tenant_id: str, category_id: str, subject) -> None:
         cat = self._get_category_or_raise(category_id, tenant_id)
         # Check no child categories
         child_count = self.db_session.scalar(
-            select(func.count()).select_from(MaterialCategory).where(
+            select(func.count())
+            .select_from(MaterialCategory)
+            .where(
                 MaterialCategory.parent_id == category_id,
                 MaterialCategory.tenant_id == tenant_id,
                 MaterialCategory.deleted_at.is_(None),
             )
         )
         if child_count:
-            raise MaterialInUseError(category_id)
+            raise MaterialInUseError("category", category_id, "child categories exist")
         # Check no products referencing this category
         product_count = self.db_session.scalar(
-            select(func.count()).select_from(MaterialProduct).where(
+            select(func.count())
+            .select_from(MaterialProduct)
+            .where(
                 MaterialProduct.category_id == category_id,
                 MaterialProduct.tenant_id == tenant_id,
                 MaterialProduct.deleted_at.is_(None),
             )
         )
         if product_count:
-            raise MaterialInUseError(category_id)
+            raise MaterialInUseError("category", category_id, "products reference it")
         cat.deleted_at = datetime.now(UTC)
         cat.updated_by = subject.identity_user_id
         self.db_session.flush()
         self._audit.record_event(
-            **_make_audit_data(
-                subject, "category.delete", "material_category", cat.id
-            ),
+            **_make_audit_data(subject, "category.delete", "material_category", cat.id),
         )
 
-    def _get_category_or_raise(
-        self, category_id: str, tenant_id: str
-    ) -> MaterialCategory:
+    def _get_category_or_raise(self, category_id: str, tenant_id: str) -> MaterialCategory:
         cat = self.db_session.scalar(
             select(MaterialCategory).where(
                 MaterialCategory.id == category_id,
@@ -200,6 +205,54 @@ class MaterialService:
             raise CategoryNotFoundError(category_id)
         return cat
 
+    def _validate_category_parent_change(
+        self,
+        tenant_id: str,
+        category: MaterialCategory,
+        parent_id: str | None,
+    ) -> None:
+        if parent_id == category.id:
+            raise CategoryHierarchyError("A category cannot be its own parent")
+
+        child_count = self.db_session.scalar(
+            select(func.count())
+            .select_from(MaterialCategory)
+            .where(
+                MaterialCategory.tenant_id == tenant_id,
+                MaterialCategory.parent_id == category.id,
+                MaterialCategory.deleted_at.is_(None),
+            )
+        )
+        if parent_id is not None:
+            parent = self._get_category_or_raise(parent_id, tenant_id)
+            if parent.parent_id is not None:
+                raise CategoryHierarchyError("Only two category levels are supported")
+            if child_count:
+                raise CategoryHierarchyError(
+                    "A category with children cannot become a second-level category"
+                )
+            return
+
+        product_count = self.db_session.scalar(
+            select(func.count())
+            .select_from(MaterialProduct)
+            .where(
+                MaterialProduct.tenant_id == tenant_id,
+                MaterialProduct.category_id == category.id,
+                MaterialProduct.deleted_at.is_(None),
+            )
+        )
+        if product_count:
+            raise CategoryHierarchyError(
+                "A category referenced by products cannot become a first-level category"
+            )
+
+    def _require_second_level_category(self, category_id: str, tenant_id: str) -> MaterialCategory:
+        category = self._get_category_or_raise(category_id, tenant_id)
+        if category.parent_id is None:
+            raise CategoryHierarchyError("Products must belong to a second-level category")
+        return category
+
     def _to_category_response(self, cat: MaterialCategory) -> CategoryResponse:
         return CategoryResponse(
             id=cat.id,
@@ -210,6 +263,213 @@ class MaterialService:
             description=cat.description,
             created_at=cat.created_at,
             updated_at=cat.updated_at,
+        )
+
+    # ------------------------------------------------------------------
+    # Custom tag groups and tags
+    # ------------------------------------------------------------------
+    def list_tag_groups(self, tenant_id: str) -> list[TagGroupResponse]:
+        groups = self.db_session.scalars(
+            select(MaterialTagGroup)
+            .where(
+                MaterialTagGroup.tenant_id == tenant_id,
+                MaterialTagGroup.deleted_at.is_(None),
+            )
+            .order_by(MaterialTagGroup.sort_order, MaterialTagGroup.name)
+        ).all()
+        tags = self.list_tags(tenant_id)
+        tags_by_group: dict[str, list[TagResponse]] = {}
+        for tag in tags:
+            tags_by_group.setdefault(tag.group_id, []).append(tag)
+        return [
+            self._to_tag_group_response(group, tags=tags_by_group.get(group.id, []))
+            for group in groups
+        ]
+
+    def create_tag_group(self, tenant_id: str, data: TagGroupCreate, subject) -> TagGroupResponse:
+        self._check_code_unique(MaterialTagGroup, tenant_id, data.code, "Tag group")
+        group = MaterialTagGroup(
+            id=str(uuid4()),
+            tenant_id=tenant_id,
+            code=data.code,
+            name=data.name,
+            description=data.description,
+            sort_order=data.sort_order,
+            status="active",
+            created_by=subject.identity_user_id,
+            updated_by=subject.identity_user_id,
+        )
+        self.db_session.add(group)
+        self.db_session.flush()
+        self._audit.record_event(
+            **_make_audit_data(subject, "tag_group.create", "material_tag_group", group.id),
+        )
+        return self._to_tag_group_response(group)
+
+    def update_tag_group(
+        self,
+        tenant_id: str,
+        group_id: str,
+        data: TagGroupUpdate,
+        subject,
+    ) -> TagGroupResponse:
+        group = self._get_tag_group_or_raise(group_id, tenant_id)
+        changes = data.model_dump(exclude_unset=True)
+        for field, value in changes.items():
+            setattr(group, field, value)
+        if changes:
+            group.updated_by = subject.identity_user_id
+            group.version += 1
+            self.db_session.flush()
+            self._audit.record_event(
+                **_make_audit_data(
+                    subject,
+                    "tag_group.update",
+                    "material_tag_group",
+                    group.id,
+                ),
+            )
+        tags = self.list_tags(tenant_id, group_id=group.id)
+        return self._to_tag_group_response(group, tags=tags)
+
+    def delete_tag_group(self, tenant_id: str, group_id: str, subject) -> None:
+        group = self._get_tag_group_or_raise(group_id, tenant_id)
+        tag_count = self.db_session.scalar(
+            select(func.count())
+            .select_from(MaterialTag)
+            .where(
+                MaterialTag.tenant_id == tenant_id,
+                MaterialTag.group_id == group_id,
+                MaterialTag.deleted_at.is_(None),
+            )
+        )
+        if tag_count:
+            raise MaterialInUseError("tag group", group_id, "tags belong to it")
+        group.deleted_at = datetime.now(UTC)
+        group.updated_by = subject.identity_user_id
+        self.db_session.flush()
+        self._audit.record_event(
+            **_make_audit_data(subject, "tag_group.delete", "material_tag_group", group.id),
+        )
+
+    def list_tags(
+        self,
+        tenant_id: str,
+        group_id: str | None = None,
+        status: str | None = None,
+    ) -> list[TagResponse]:
+        stmt = select(MaterialTag).where(
+            MaterialTag.tenant_id == tenant_id,
+            MaterialTag.deleted_at.is_(None),
+        )
+        if group_id is not None:
+            stmt = stmt.where(MaterialTag.group_id == group_id)
+        if status is not None:
+            stmt = stmt.where(MaterialTag.status == status)
+        tags = self.db_session.scalars(
+            stmt.order_by(MaterialTag.sort_order, MaterialTag.name)
+        ).all()
+        return [self._to_tag_response(tag) for tag in tags]
+
+    def create_tag(self, tenant_id: str, data: TagCreate, subject) -> TagResponse:
+        self._get_tag_group_or_raise(data.group_id, tenant_id)
+        tag = MaterialTag(
+            id=str(uuid4()),
+            tenant_id=tenant_id,
+            group_id=data.group_id,
+            code=self._generate_internal_code(MaterialTag, tenant_id, "tag"),
+            name=data.name,
+            description=data.description,
+            sort_order=data.sort_order,
+            status="active",
+            created_by=subject.identity_user_id,
+            updated_by=subject.identity_user_id,
+        )
+        self.db_session.add(tag)
+        self.db_session.flush()
+        self._audit.record_event(
+            **_make_audit_data(subject, "tag.create", "material_tag", tag.id),
+        )
+        return self._to_tag_response(tag)
+
+    def update_tag(self, tenant_id: str, tag_id: str, data: TagUpdate, subject) -> TagResponse:
+        tag = self._get_tag_or_raise(tag_id, tenant_id)
+        changes = data.model_dump(exclude_unset=True)
+        if "group_id" in changes:
+            self._get_tag_group_or_raise(changes["group_id"], tenant_id)
+        for field, value in changes.items():
+            setattr(tag, field, value)
+        if changes:
+            tag.updated_by = subject.identity_user_id
+            tag.version += 1
+            self.db_session.flush()
+            self._audit.record_event(
+                **_make_audit_data(subject, "tag.update", "material_tag", tag.id),
+            )
+        return self._to_tag_response(tag)
+
+    def delete_tag(self, tenant_id: str, tag_id: str, subject) -> None:
+        tag = self._get_tag_or_raise(tag_id, tenant_id)
+        product_count = self.db_session.scalar(
+            select(func.count())
+            .select_from(MaterialProductTag)
+            .where(
+                MaterialProductTag.tenant_id == tenant_id,
+                MaterialProductTag.tag_id == tag_id,
+                MaterialProductTag.deleted_at.is_(None),
+            )
+        )
+        if product_count:
+            raise MaterialInUseError("tag", tag_id, "products reference it")
+        tag.deleted_at = datetime.now(UTC)
+        tag.updated_by = subject.identity_user_id
+        self.db_session.flush()
+        self._audit.record_event(
+            **_make_audit_data(subject, "tag.delete", "material_tag", tag.id),
+        )
+
+    def _get_tag_group_or_raise(self, group_id: str, tenant_id: str) -> MaterialTagGroup:
+        group = self.db_session.scalar(
+            select(MaterialTagGroup).where(
+                MaterialTagGroup.id == group_id,
+                MaterialTagGroup.tenant_id == tenant_id,
+                MaterialTagGroup.deleted_at.is_(None),
+            )
+        )
+        if group is None:
+            raise TagGroupNotFoundError(group_id)
+        return group
+
+    def _get_tag_or_raise(self, tag_id: str, tenant_id: str) -> MaterialTag:
+        tag = self.db_session.scalar(
+            select(MaterialTag).where(
+                MaterialTag.id == tag_id,
+                MaterialTag.tenant_id == tenant_id,
+                MaterialTag.deleted_at.is_(None),
+            )
+        )
+        if tag is None:
+            raise TagNotFoundError(tag_id)
+        return tag
+
+    def _to_tag_response(self, tag: MaterialTag) -> TagResponse:
+        return TagResponse.model_validate(tag)
+
+    def _to_tag_group_response(
+        self,
+        group: MaterialTagGroup,
+        tags: list[TagResponse] | None = None,
+    ) -> TagGroupResponse:
+        return TagGroupResponse(
+            id=group.id,
+            code=group.code,
+            name=group.name,
+            description=group.description,
+            sort_order=group.sort_order or 0,
+            status=group.status,
+            tags=tags or [],
+            created_at=group.created_at,
+            updated_at=group.updated_at,
         )
 
     # ------------------------------------------------------------------
@@ -226,14 +486,11 @@ class MaterialService:
         ).all()
         return [self._to_brand_response(b) for b in brands]
 
-    def create_brand(
-        self, tenant_id: str, data: BrandCreate, subject
-    ) -> BrandResponse:
-        self._check_code_unique(MaterialBrand, tenant_id, data.code, "Brand")
+    def create_brand(self, tenant_id: str, data: BrandCreate, subject) -> BrandResponse:
         brand = MaterialBrand(
             id=str(uuid4()),
             tenant_id=tenant_id,
-            code=data.code,
+            code=self._generate_internal_code(MaterialBrand, tenant_id, "brand"),
             name=data.name,
             country=data.country,
             description=data.description,
@@ -265,20 +522,20 @@ class MaterialService:
         )
         return self._to_brand_response(brand)
 
-    def delete_brand(
-        self, tenant_id: str, brand_id: str, subject
-    ) -> None:
+    def delete_brand(self, tenant_id: str, brand_id: str, subject) -> None:
         brand = self._get_brand_or_raise(brand_id, tenant_id)
         # Check no products referencing this brand
         product_count = self.db_session.scalar(
-            select(func.count()).select_from(MaterialProduct).where(
+            select(func.count())
+            .select_from(MaterialProduct)
+            .where(
                 MaterialProduct.brand_id == brand_id,
                 MaterialProduct.tenant_id == tenant_id,
                 MaterialProduct.deleted_at.is_(None),
             )
         )
         if product_count:
-            raise MaterialInUseError(brand_id)
+            raise MaterialInUseError("brand", brand_id, "products reference it")
         brand.deleted_at = datetime.now(UTC)
         brand.updated_by = subject.identity_user_id
         self.db_session.flush()
@@ -286,9 +543,7 @@ class MaterialService:
             **_make_audit_data(subject, "brand.delete", "material_brand", brand.id),
         )
 
-    def _get_brand_or_raise(
-        self, brand_id: str, tenant_id: str
-    ) -> MaterialBrand:
+    def _get_brand_or_raise(self, brand_id: str, tenant_id: str) -> MaterialBrand:
         brand = self.db_session.scalar(
             select(MaterialBrand).where(
                 MaterialBrand.id == brand_id,
@@ -321,37 +576,61 @@ class MaterialService:
         category_id: str | None = None,
         brand_id: str | None = None,
         status: str | None = None,
+        keyword: str | None = None,
+        tag_id: str | None = None,
     ) -> list[ProductResponse]:
         stmt = select(MaterialProduct).where(
             MaterialProduct.tenant_id == tenant_id,
             MaterialProduct.deleted_at.is_(None),
         )
+        if tag_id is not None:
+            stmt = stmt.join(
+                MaterialProductTag,
+                MaterialProductTag.product_id == MaterialProduct.id,
+            ).where(
+                MaterialProductTag.tenant_id == tenant_id,
+                MaterialProductTag.tag_id == tag_id,
+                MaterialProductTag.deleted_at.is_(None),
+            )
         if category_id is not None:
             stmt = stmt.where(MaterialProduct.category_id == category_id)
         if brand_id is not None:
             stmt = stmt.where(MaterialProduct.brand_id == brand_id)
         if status is not None:
             stmt = stmt.where(MaterialProduct.status == status)
+        if keyword:
+            pattern = f"%{keyword}%"
+            stmt = stmt.where(
+                or_(
+                    MaterialProduct.code.ilike(pattern),
+                    MaterialProduct.name.ilike(pattern),
+                )
+            )
         stmt = stmt.order_by(MaterialProduct.name)
         products = self.db_session.scalars(stmt).all()
         return [self._to_product_response(p) for p in products]
 
-    def create_product(
-        self, tenant_id: str, data: ProductCreate, subject
-    ) -> ProductResponse:
-        self._check_code_unique(
-            MaterialProduct, tenant_id, data.code, "Product"
+    def create_product(self, tenant_id: str, data: ProductCreate, subject) -> ProductResponse:
+        cat = self._require_second_level_category(data.category_id, tenant_id)
+        brand = (
+            self._get_brand_or_raise(data.brand_id, tenant_id)
+            if data.brand_id is not None
+            else None
         )
-        # Cross-tenant validation: category and brand must belong to same tenant
-        cat = self._get_category_or_raise(data.category_id, tenant_id)
-        brand = self._get_brand_or_raise(data.brand_id, tenant_id)
+        self._validate_tag_ids(tenant_id, data.tag_ids)
         product = MaterialProduct(
             id=str(uuid4()),
             tenant_id=tenant_id,
-            code=data.code,
+            code=self._generate_internal_code(
+                MaterialProduct,
+                tenant_id,
+                "prod",
+                random_length=10,
+                uppercase=True,
+            ),
             name=data.name,
             category_id=cat.id,
-            brand_id=brand.id,
+            brand_id=brand.id if brand is not None else None,
             description=data.description,
             status="active",
             created_by=subject.identity_user_id,
@@ -359,10 +638,19 @@ class MaterialService:
         )
         self.db_session.add(product)
         self.db_session.flush()
-        self._audit.record_event(
-            **_make_audit_data(
-                subject, "product.create", "material_product", product.id
+        self._set_product_tags(tenant_id, product.id, data.tag_ids, subject.identity_user_id)
+        self.create_sku(
+            tenant_id,
+            SkuCreate(
+                name=data.initial_sku.name or data.name,
+                product_id=product.id,
+                spec=data.initial_sku.spec,
+                unit=data.initial_sku.unit,
             ),
+            subject,
+        )
+        self._audit.record_event(
+            **_make_audit_data(subject, "product.create", "material_product", product.id),
         )
         return self._to_product_response(product)
 
@@ -373,30 +661,33 @@ class MaterialService:
         changes = data.model_dump(exclude_unset=True)
         if not changes:
             return self._to_product_response(product)
+        tag_ids = changes.pop("tag_ids", None)
         # Validate cross-references
         if "category_id" in changes and changes["category_id"] is not None:
-            self._get_category_or_raise(changes["category_id"], tenant_id)
+            self._require_second_level_category(changes["category_id"], tenant_id)
         if "brand_id" in changes and changes["brand_id"] is not None:
             self._get_brand_or_raise(changes["brand_id"], tenant_id)
+        if tag_ids is not None:
+            self._validate_tag_ids(tenant_id, tag_ids)
         for field, value in changes.items():
             setattr(product, field, value)
+        if tag_ids is not None:
+            self._set_product_tags(tenant_id, product.id, tag_ids, subject.identity_user_id)
         product.updated_by = subject.identity_user_id
         product.version += 1
         self.db_session.flush()
         self._audit.record_event(
-            **_make_audit_data(
-                subject, "product.update", "material_product", product.id
-            ),
+            **_make_audit_data(subject, "product.update", "material_product", product.id),
         )
         return self._to_product_response(product)
 
-    def delete_product(
-        self, tenant_id: str, product_id: str, subject
-    ) -> None:
+    def delete_product(self, tenant_id: str, product_id: str, subject) -> None:
         product = self._get_product_or_raise(product_id, tenant_id)
         # Reject if active SKUs exist
         active_sku_count = self.db_session.scalar(
-            select(func.count()).select_from(MaterialSku).where(
+            select(func.count())
+            .select_from(MaterialSku)
+            .where(
                 MaterialSku.product_id == product_id,
                 MaterialSku.tenant_id == tenant_id,
                 MaterialSku.deleted_at.is_(None),
@@ -404,19 +695,21 @@ class MaterialService:
             )
         )
         if active_sku_count:
-            raise MaterialInUseError(product_id)
+            raise MaterialInUseError("product", product_id, "active SKUs reference it")
+        self.db_session.execute(
+            delete(MaterialProductTag).where(
+                MaterialProductTag.tenant_id == tenant_id,
+                MaterialProductTag.product_id == product_id,
+            )
+        )
         product.deleted_at = datetime.now(UTC)
         product.updated_by = subject.identity_user_id
         self.db_session.flush()
         self._audit.record_event(
-            **_make_audit_data(
-                subject, "product.delete", "material_product", product.id
-            ),
+            **_make_audit_data(subject, "product.delete", "material_product", product.id),
         )
 
-    def _get_product_or_raise(
-        self, product_id: str, tenant_id: str
-    ) -> MaterialProduct:
+    def _get_product_or_raise(self, product_id: str, tenant_id: str) -> MaterialProduct:
         product = self.db_session.scalar(
             select(MaterialProduct).where(
                 MaterialProduct.id == product_id,
@@ -428,9 +721,7 @@ class MaterialService:
             raise ProductNotFoundError(product_id)
         return product
 
-    def _to_product_response(
-        self, product: MaterialProduct
-    ) -> ProductResponse:
+    def _to_product_response(self, product: MaterialProduct) -> ProductResponse:
         return ProductResponse(
             id=product.id,
             code=product.code,
@@ -439,9 +730,73 @@ class MaterialService:
             brand_id=product.brand_id,
             description=product.description,
             status=product.status,
+            tags=self._get_product_tags(product.tenant_id, product.id),
             created_at=product.created_at,
             updated_at=product.updated_at,
         )
+
+    def _validate_tag_ids(self, tenant_id: str, tag_ids: list[str]) -> list[str]:
+        unique_tag_ids = list(dict.fromkeys(tag_ids))
+        if not unique_tag_ids:
+            return []
+        tags = self.db_session.scalars(
+            select(MaterialTag).where(
+                MaterialTag.tenant_id == tenant_id,
+                MaterialTag.id.in_(unique_tag_ids),
+                MaterialTag.deleted_at.is_(None),
+                MaterialTag.status == "active",
+            )
+        ).all()
+        found_ids = {tag.id for tag in tags}
+        missing_ids = [tag_id for tag_id in unique_tag_ids if tag_id not in found_ids]
+        if missing_ids:
+            raise TagNotFoundError(missing_ids[0])
+        return unique_tag_ids
+
+    def _set_product_tags(
+        self,
+        tenant_id: str,
+        product_id: str,
+        tag_ids: list[str],
+        actor_id: str,
+    ) -> None:
+        unique_tag_ids = self._validate_tag_ids(tenant_id, tag_ids)
+        self.db_session.execute(
+            delete(MaterialProductTag).where(
+                MaterialProductTag.tenant_id == tenant_id,
+                MaterialProductTag.product_id == product_id,
+            )
+        )
+        for tag_id in unique_tag_ids:
+            self.db_session.add(
+                MaterialProductTag(
+                    id=str(uuid4()),
+                    tenant_id=tenant_id,
+                    product_id=product_id,
+                    tag_id=tag_id,
+                    created_by=actor_id,
+                    updated_by=actor_id,
+                )
+            )
+        self.db_session.flush()
+
+    def _get_product_tags(self, tenant_id: str, product_id: str) -> list[TagResponse]:
+        tags = self.db_session.scalars(
+            select(MaterialTag)
+            .join(
+                MaterialProductTag,
+                MaterialProductTag.tag_id == MaterialTag.id,
+            )
+            .where(
+                MaterialTag.tenant_id == tenant_id,
+                MaterialTag.deleted_at.is_(None),
+                MaterialProductTag.tenant_id == tenant_id,
+                MaterialProductTag.product_id == product_id,
+                MaterialProductTag.deleted_at.is_(None),
+            )
+            .order_by(MaterialTag.sort_order, MaterialTag.name)
+        ).all()
+        return [self._to_tag_response(tag) for tag in tags]
 
     # ------------------------------------------------------------------
     # SKU
@@ -464,15 +819,18 @@ class MaterialService:
         skus = self.db_session.scalars(stmt).all()
         return [self._to_sku_response(s) for s in skus]
 
-    def create_sku(
-        self, tenant_id: str, data: SkuCreate, subject
-    ) -> SkuResponse:
-        self._check_code_unique(MaterialSku, tenant_id, data.code, "SKU")
+    def create_sku(self, tenant_id: str, data: SkuCreate, subject) -> SkuResponse:
         self._get_product_or_raise(data.product_id, tenant_id)
         sku = MaterialSku(
             id=str(uuid4()),
             tenant_id=tenant_id,
-            code=data.code,
+            code=self._generate_internal_code(
+                MaterialSku,
+                tenant_id,
+                "sku",
+                random_length=10,
+                uppercase=True,
+            ),
             name=data.name,
             product_id=data.product_id,
             spec=data.spec,
@@ -488,9 +846,7 @@ class MaterialService:
         )
         return self._to_sku_response(sku)
 
-    def update_sku(
-        self, tenant_id: str, sku_id: str, data: SkuUpdate, subject
-    ) -> SkuResponse:
+    def update_sku(self, tenant_id: str, sku_id: str, data: SkuUpdate, subject) -> SkuResponse:
         sku = self._get_sku_or_raise(sku_id, tenant_id)
         changes = data.model_dump(exclude_unset=True)
         if not changes:
@@ -505,9 +861,7 @@ class MaterialService:
         )
         return self._to_sku_response(sku)
 
-    def delete_sku(
-        self, tenant_id: str, sku_id: str, subject
-    ) -> None:
+    def delete_sku(self, tenant_id: str, sku_id: str, subject) -> None:
         sku = self._get_sku_or_raise(sku_id, tenant_id)
         sku.deleted_at = datetime.now(UTC)
         sku.updated_by = subject.identity_user_id
@@ -516,9 +870,7 @@ class MaterialService:
             **_make_audit_data(subject, "sku.delete", "material_sku", sku.id),
         )
 
-    def _get_sku_or_raise(
-        self, sku_id: str, tenant_id: str
-    ) -> MaterialSku:
+    def _get_sku_or_raise(self, sku_id: str, tenant_id: str) -> MaterialSku:
         sku = self.db_session.scalar(
             select(MaterialSku).where(
                 MaterialSku.id == sku_id,
@@ -573,7 +925,14 @@ class MaterialService:
             )
             .select_from(MaterialSku)
             .join(MaterialProduct, MaterialSku.product_id == MaterialProduct.id)
-            .join(MaterialBrand, MaterialProduct.brand_id == MaterialBrand.id)
+            .outerjoin(
+                MaterialBrand,
+                and_(
+                    MaterialProduct.brand_id == MaterialBrand.id,
+                    MaterialBrand.tenant_id == tenant_id,
+                    MaterialBrand.deleted_at.is_(None),
+                ),
+            )
             .join(
                 MaterialCategory,
                 MaterialProduct.category_id == MaterialCategory.id,
@@ -581,6 +940,10 @@ class MaterialService:
             .where(
                 MaterialSku.tenant_id == tenant_id,
                 MaterialSku.deleted_at.is_(None),
+                MaterialProduct.tenant_id == tenant_id,
+                MaterialProduct.deleted_at.is_(None),
+                MaterialCategory.tenant_id == tenant_id,
+                MaterialCategory.deleted_at.is_(None),
             )
         )
 
@@ -610,9 +973,7 @@ class MaterialService:
         # Paginate
         stmt = stmt.order_by(MaterialSku.name)
         offset = (page - 1) * page_size
-        rows = self.db_session.execute(
-            stmt.offset(offset).limit(page_size)
-        ).all()
+        rows = self.db_session.execute(stmt.offset(offset).limit(page_size)).all()
 
         # Build category lookup for computing category_path per result
         cat_map: dict[str, MaterialCategory] = {}
@@ -632,9 +993,7 @@ class MaterialService:
                 cat = cat_map.get(current_id)
                 if cat is None:
                     break
-                path.append(
-                    SearchCategoryPathItem(id=cat.id, name=cat.name)
-                )
+                path.append(SearchCategoryPathItem(id=cat.id, name=cat.name))
                 current_id = cat.parent_id
             path.reverse()
             return path
@@ -651,9 +1010,13 @@ class MaterialService:
                         name=row.product_name,
                         code=row.product_code,
                     ),
-                    brand=SearchBrandInfo(
-                        id=row.brand_id,
-                        name=row.brand_name,
+                    brand=(
+                        SearchBrandInfo(
+                            id=row.brand_id,
+                            name=row.brand_name,
+                        )
+                        if row.brand_id is not None
+                        else None
                     ),
                     category_path=_build_cat_path(row.category_id),
                     spec=row.spec,
@@ -670,12 +1033,14 @@ class MaterialService:
             items=items,
         )
 
-    def get_material_detail(
-        self, tenant_id: str, sku_id: str
-    ) -> MaterialDetailResponse:
+    def get_material_detail(self, tenant_id: str, sku_id: str) -> MaterialDetailResponse:
         sku = self._get_sku_or_raise(sku_id, tenant_id)
         product = self._get_product_or_raise(sku.product_id, tenant_id)
-        brand = self._get_brand_or_raise(product.brand_id, tenant_id)
+        brand = (
+            self._get_brand_or_raise(product.brand_id, tenant_id)
+            if product.brand_id is not None
+            else None
+        )
         category = self._get_category_or_raise(product.category_id, tenant_id)
 
         # Build category path
@@ -694,10 +1059,14 @@ class MaterialService:
                 name=product.name,
                 status=product.status,
             ),
-            brand=DetailBrandInfo(
-                id=brand.id,
-                name=brand.name,
-                code=brand.code,
+            brand=(
+                DetailBrandInfo(
+                    id=brand.id,
+                    name=brand.name,
+                    code=brand.code,
+                )
+                if brand is not None
+                else None
             ),
             category_path=category_path,
         )
@@ -716,9 +1085,7 @@ class MaterialService:
                 )
             )
             if current.parent_id:
-                current = self._get_category_or_raise(
-                    current.parent_id, tenant_id
-                )
+                current = self._get_category_or_raise(current.parent_id, tenant_id)
             else:
                 current = None
         path.reverse()
@@ -784,8 +1151,31 @@ class MaterialService:
             select(model_class).where(
                 model_class.tenant_id == tenant_id,
                 model_class.code == code,
-                model_class.deleted_at.is_(None),
             )
         )
         if existing is not None:
             raise CodeExistsError(entity_name, code)
+
+    def _generate_internal_code(
+        self,
+        model_class,
+        tenant_id: str,
+        prefix: str,
+        *,
+        random_length: int = 16,
+        uppercase: bool = False,
+    ) -> str:
+        for _ in range(5):
+            random_value = uuid4().hex[:random_length]
+            if uppercase:
+                random_value = random_value.upper()
+            code = f"{prefix}_{random_value}"
+            existing = self.db_session.scalar(
+                select(model_class.id).where(
+                    model_class.tenant_id == tenant_id,
+                    model_class.code == code,
+                )
+            )
+            if existing is None:
+                return code
+        raise RuntimeError(f"Unable to generate a unique {prefix} code")

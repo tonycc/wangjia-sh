@@ -1,164 +1,217 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { ElMessageBox } from "element-plus";
 import { useRouter } from "vue-router";
-import { useMaterialStore } from "../../stores/material";
 import { getErrorMessage } from "../../api/client";
 import type { CategoryItem, ProductItem } from "../../api/material";
+import { useMaterialStore } from "../../stores/material";
 
 const router = useRouter();
 const store = useMaterialStore();
 const errorMsg = ref("");
-const selectedEngineeringId = ref("");
-const selectedMaterialTypeId = ref("");
+const keyword = ref("");
+const primaryCategoryId = ref("");
+const secondaryCategoryId = ref("");
+const brandId = ref("");
+const tagId = ref("");
+const statusFilter = ref("");
+const submitting = ref(false);
 
 const dialogVisible = ref(false);
 const dialogIsEdit = ref(false);
 const dialogId = ref("");
-const dialogCode = ref("");
 const dialogName = ref("");
+const dialogPrimaryCategoryId = ref("");
 const dialogCategoryId = ref("");
 const dialogBrandId = ref("");
 const dialogDescription = ref("");
+const dialogStatus = ref<"active" | "discontinued">("active");
+const dialogTagIds = ref<string[]>([]);
+const dialogSkuName = ref("");
+const dialogSkuNameCustomized = ref(false);
+const dialogSkuSpec = ref("");
+const dialogSkuUnit = ref("");
 
-const engineeringCategories = computed(() => store.categoryTree);
-const materialTypeOptions = computed(() => {
-  if (!selectedEngineeringId.value) {
-    return store.categoryTree.flatMap((item) => item.children);
+const primaryCategories = computed(() => store.categoryTree);
+const secondaryCategories = computed(() => {
+  if (!primaryCategoryId.value) {
+    return store.categoryTree.flatMap((category) => category.children);
   }
-  return store.categoryTree.find((item) => item.id === selectedEngineeringId.value)?.children ?? [];
+  return store.categoryTree.find((category) => category.id === primaryCategoryId.value)?.children ?? [];
 });
+const allSecondaryCategories = computed(() => store.categoryTree.flatMap((category) => category.children));
+const dialogSecondaryCategories = computed(
+  () => store.categoryTree.find(
+    (category) => category.id === dialogPrimaryCategoryId.value,
+  )?.children ?? [],
+);
+const activeTagGroups = computed(() => store.tagGroups.filter((group) => group.status === "active"));
 
-const brandById = computed(() => new Map(store.brands.map((item) => [item.id, item])));
-const categoryById = computed(() => {
+const categoryById = computed(() => new Map(
+  allSecondaryCategories.value.map((category) => [category.id, category]),
+));
+const categoryParentById = computed(() => {
   const result = new Map<string, CategoryItem>();
-  function walk(nodes: CategoryItem[]) {
-    for (const item of nodes) {
-      result.set(item.id, item);
-      walk(item.children);
-    }
+  for (const parent of store.categoryTree) {
+    for (const child of parent.children) result.set(child.id, parent);
   }
-  walk(store.categoryTree);
   return result;
 });
+const brandById = computed(() => new Map(store.brands.map((brand) => [brand.id, brand])));
 
-const filteredProducts = computed(() => store.products.filter((product) => {
-  if (selectedMaterialTypeId.value) return product.category_id === selectedMaterialTypeId.value;
-  if (!selectedEngineeringId.value) return true;
-  const engineering = store.categoryTree.find((item) => item.id === selectedEngineeringId.value);
-  return engineering?.children.some((child) => child.id === product.category_id) ?? false;
-}));
-
-function selectEngineering(id: string) {
-  selectedEngineeringId.value = id;
-  selectedMaterialTypeId.value = "";
+function getBrandName(brandIdValue: string | null) {
+  if (!brandIdValue) return "未设置品牌";
+  return brandById.value.get(brandIdValue)?.name || "—";
 }
 
-function selectMaterialType(id: string) {
-  selectedMaterialTypeId.value = id;
-}
-
-function flattenCategories(nodes: CategoryItem[]): { id: string; name: string }[] {
-  const result: { id: string; name: string }[] = [];
-  function walk(items: CategoryItem[]) {
-    for (const item of items) {
-      result.push({ id: item.id, name: item.name });
-      walk(item.children);
-    }
+watch(dialogName, (name) => {
+  if (!dialogIsEdit.value && !dialogSkuNameCustomized.value) {
+    dialogSkuName.value = name;
   }
-  walk(nodes);
-  return result;
+});
+
+const filteredProducts = computed(() => {
+  const normalizedKeyword = keyword.value.trim().toLocaleLowerCase();
+  const primaryLeafIds = new Set(
+    primaryCategories.value.find((category) => category.id === primaryCategoryId.value)
+      ?.children.map((category) => category.id) ?? [],
+  );
+  return store.products.filter((product) => {
+    if (normalizedKeyword
+      && !product.name.toLocaleLowerCase().includes(normalizedKeyword)
+      && !product.code.toLocaleLowerCase().includes(normalizedKeyword)) return false;
+    if (secondaryCategoryId.value && product.category_id !== secondaryCategoryId.value) return false;
+    if (primaryCategoryId.value && !primaryLeafIds.has(product.category_id)) return false;
+    if (brandId.value && product.brand_id !== brandId.value) return false;
+    if (tagId.value && !product.tags.some((tag) => tag.id === tagId.value)) return false;
+    if (statusFilter.value && product.status !== statusFilter.value) return false;
+    return true;
+  });
+});
+
+function selectPrimaryCategory(value: string) {
+  primaryCategoryId.value = value;
+  secondaryCategoryId.value = "";
 }
 
-function fallbackImage(product: ProductItem) {
-  return product.image_url?.startsWith("data:image") ? product.image_url : `data:image/svg+xml;utf8,${encodeURIComponent(`
-    <svg xmlns="http://www.w3.org/2000/svg" width="640" height="480" viewBox="0 0 640 480">
-      <rect width="640" height="480" rx="18" fill="#f8fafc"/>
-      <rect x="92" y="96" width="456" height="240" rx="24" fill="#eef2f7"/>
-      <text x="320" y="390" text-anchor="middle" font-family="Arial, sans-serif" font-size="26" font-weight="700" fill="#6b7280">${product.model || product.code}</text>
-    </svg>
-  `)}`;
-}
-
-function handleImageError(event: Event, product: ProductItem) {
-  const image = event.currentTarget as HTMLImageElement;
-  image.src = fallbackImage(product);
+function selectDialogPrimaryCategory(value: string) {
+  dialogPrimaryCategoryId.value = value;
+  dialogCategoryId.value = "";
 }
 
 function openCreate() {
   dialogIsEdit.value = false;
   dialogId.value = "";
-  dialogCode.value = "";
+  const selectedParent = categoryParentById.value.get(secondaryCategoryId.value);
+  dialogPrimaryCategoryId.value = selectedParent?.id || primaryCategoryId.value;
   dialogName.value = "";
-  dialogCategoryId.value = selectedMaterialTypeId.value;
-  dialogBrandId.value = "";
+  dialogCategoryId.value = selectedParent ? secondaryCategoryId.value : "";
+  dialogBrandId.value = brandId.value;
   dialogDescription.value = "";
+  dialogStatus.value = "active";
+  dialogTagIds.value = [];
+  dialogSkuNameCustomized.value = false;
+  dialogSkuName.value = "";
+  dialogSkuSpec.value = "";
+  dialogSkuUnit.value = "";
   dialogVisible.value = true;
 }
 
-function openEdit(row: ProductItem) {
+function openEdit(product: ProductItem) {
   dialogIsEdit.value = true;
-  dialogId.value = row.id;
-  dialogCode.value = row.code;
-  dialogName.value = row.name;
-  dialogCategoryId.value = row.category_id;
-  dialogBrandId.value = row.brand_id;
-  dialogDescription.value = row.description || "";
+  dialogId.value = product.id;
+  dialogName.value = product.name;
+  dialogPrimaryCategoryId.value = categoryParentById.value.get(product.category_id)?.id || "";
+  dialogCategoryId.value = product.category_id;
+  dialogBrandId.value = product.brand_id || "";
+  dialogDescription.value = product.description || "";
+  dialogStatus.value = product.status === "discontinued" ? "discontinued" : "active";
+  dialogTagIds.value = product.tags.map((tag) => tag.id);
   dialogVisible.value = true;
 }
 
-async function handleSubmit() {
+async function submitProduct() {
   errorMsg.value = "";
+  if (
+    !dialogName.value.trim()
+    || !dialogPrimaryCategoryId.value
+    || !dialogCategoryId.value
+    || (
+      !dialogIsEdit.value
+      && (!dialogSkuName.value.trim() || !dialogSkuUnit.value.trim())
+    )
+  ) {
+    errorMsg.value = dialogIsEdit.value
+      ? "请填写产品名称、一级类目和二级类目"
+      : "请填写产品名称、一级类目、二级类目以及首个 SKU 的名称和单位";
+    return;
+  }
+  submitting.value = true;
   try {
     if (dialogIsEdit.value) {
       await store.editProduct(dialogId.value, {
-        name: dialogName.value || undefined,
-        description: dialogDescription.value || undefined,
+        name: dialogName.value,
+        category_id: dialogCategoryId.value,
+        brand_id: dialogBrandId.value || null,
+        description: dialogDescription.value || null,
+        status: dialogStatus.value,
+        tag_ids: dialogTagIds.value,
       });
     } else {
       await store.addProduct({
-        code: dialogCode.value,
         name: dialogName.value,
         category_id: dialogCategoryId.value,
-        brand_id: dialogBrandId.value,
-        description: dialogDescription.value || undefined,
+        brand_id: dialogBrandId.value || null,
+        description: dialogDescription.value || null,
+        tag_ids: dialogTagIds.value,
+        initial_sku: {
+          name: dialogSkuName.value,
+          spec: dialogSkuSpec.value || null,
+          unit: dialogSkuUnit.value,
+        },
       });
     }
     dialogVisible.value = false;
-  } catch (err) {
-    errorMsg.value = getErrorMessage(err);
+  } catch (error) {
+    errorMsg.value = getErrorMessage(error);
+  } finally {
+    submitting.value = false;
   }
 }
 
-async function handleDelete(row: ProductItem) {
+async function removeProduct(product: ProductItem) {
   try {
     await ElMessageBox.confirm(
-      `确定要删除产品「${row.name}」吗？`,
+      `确定删除产品「${product.name}」吗？存在启用 SKU 时不能删除。`,
       "删除产品",
       { confirmButtonText: "确定", cancelButtonText: "取消", type: "warning" },
     );
   } catch {
     return;
   }
-  errorMsg.value = "";
   try {
-    await store.removeProduct(row.id);
-  } catch (err) {
-    errorMsg.value = getErrorMessage(err);
+    await store.removeProduct(product.id);
+  } catch (error) {
+    errorMsg.value = getErrorMessage(error);
   }
 }
 
 function openDetail(product: ProductItem) {
-  router.push(`/supply/materials/products/${encodeURIComponent(product.id)}`);
+  void router.push(`/supply/materials/products/${encodeURIComponent(product.id)}`);
 }
 
 onMounted(async () => {
-  await Promise.all([store.loadProducts(), store.loadCategories(), store.loadBrands()]);
+  await Promise.all([
+    store.loadProducts(),
+    store.loadCategories(),
+    store.loadBrands(),
+    store.loadTagGroups(),
+  ]);
 });
 </script>
 
 <template>
-  <div class="product-page">
+  <div class="ops-page">
     <el-alert
       v-if="errorMsg || store.error"
       :title="errorMsg || store.error"
@@ -168,324 +221,248 @@ onMounted(async () => {
     />
 
     <section class="content-panel filter-panel">
-      <div class="filter-row" data-section="engineering-categories">
-        <span class="filter-label">工程分类</span>
-        <div class="filter-options">
-          <button
-            class="filter-chip"
-            :class="{ active: selectedEngineeringId === '' }"
-            data-filter-engineering="all"
-            @click="selectEngineering('')"
-          >
-            全部
-          </button>
-          <button
-            v-for="item in engineeringCategories"
-            :key="item.id"
-            class="filter-chip"
-            :class="{ active: selectedEngineeringId === item.id }"
-            :data-filter-engineering="item.id"
-            @click="selectEngineering(item.id)"
-          >
-            {{ item.name }}
-          </button>
-        </div>
-      </div>
-
-      <div class="filter-row" data-section="material-types">
-        <span class="filter-label">材料类型</span>
-        <div class="filter-options">
-          <button
-            class="filter-chip"
-            :class="{ active: selectedMaterialTypeId === '' }"
-            data-filter-category="all"
-            @click="selectMaterialType('')"
-          >
-            全部
-          </button>
-          <button
-            v-for="item in materialTypeOptions"
-            :key="item.id"
-            class="filter-chip"
-            :class="{ active: selectedMaterialTypeId === item.id }"
-            :data-filter-category="item.id"
-            @click="selectMaterialType(item.id)"
-          >
-            {{ item.name }}
-          </button>
-        </div>
-      </div>
-    </section>
-
-    <section class="content-panel product-grid-panel" v-loading="store.productsLoading">
-      <div class="panel-toolbar">
-        <div>
-          <p class="panel-subtitle">{{ filteredProducts.length }} 个产品</p>
-        </div>
-        <el-button type="primary" @click="openCreate">新建产品</el-button>
-      </div>
-
-      <div v-if="filteredProducts.length > 0" class="product-grid">
-        <button
-          v-for="product in filteredProducts"
-          :key="product.id"
-          class="product-card"
-          :data-product-card="product.id"
-          @click="openDetail(product)"
+      <div class="filter-bar product-filter-bar">
+        <el-input v-model="keyword" clearable placeholder="搜索产品名称或 Code" style="width: 230px" />
+        <el-select
+          :model-value="primaryCategoryId"
+          clearable
+          placeholder="一级类目"
+          style="width: 160px"
+          @update:model-value="selectPrimaryCategory"
         >
-          <span class="product-code">{{ product.system_code || product.code }}</span>
-          <span class="product-image-wrap">
-            <img
-              :src="product.image_url || fallbackImage(product)"
-              :alt="product.name"
-              @error="handleImageError($event, product)"
-            />
-          </span>
-          <span class="product-name">{{ product.name }}</span>
-          <span class="tag-list">
-            <span v-for="tag in product.tags.slice(0, 9)" :key="tag" class="product-tag">{{ tag }}</span>
-          </span>
-          <span class="product-meta">型号：{{ product.model || "-" }}</span>
-          <span class="product-divider"></span>
-          <span class="product-footer">
-            <span>系统编码：{{ product.system_code || product.code }}</span>
-            <span class="card-actions">
-              <span role="button" tabindex="0" @click.stop="openEdit(product)">编辑</span>
-              <span role="button" tabindex="0" @click.stop="handleDelete(product)">删除</span>
-            </span>
-          </span>
-        </button>
+          <el-option v-for="category in primaryCategories" :key="category.id" :label="category.name" :value="category.id" />
+        </el-select>
+        <el-select v-model="secondaryCategoryId" clearable placeholder="二级类目" style="width: 160px">
+          <el-option v-for="category in secondaryCategories" :key="category.id" :label="category.name" :value="category.id" />
+        </el-select>
+        <el-select v-model="brandId" clearable placeholder="品牌" style="width: 150px">
+          <el-option v-for="brand in store.brands" :key="brand.id" :label="brand.name" :value="brand.id" />
+        </el-select>
+        <el-select v-model="tagId" clearable placeholder="标签" style="width: 150px">
+          <el-option-group v-for="group in store.tagGroups" :key="group.id" :label="group.name">
+            <el-option v-for="tag in group.tags" :key="tag.id" :label="tag.name" :value="tag.id" />
+          </el-option-group>
+        </el-select>
+        <el-select v-model="statusFilter" clearable placeholder="状态" style="width: 120px">
+          <el-option label="启用" value="active" />
+          <el-option label="已停用" value="discontinued" />
+        </el-select>
+        <el-button type="primary" class="create-button" @click="openCreate">新建产品</el-button>
       </div>
-
-      <el-empty v-else description="暂无匹配产品" />
     </section>
 
-    <el-dialog
-      v-model="dialogVisible"
-      :title="dialogIsEdit ? '编辑产品' : '新建产品'"
-      width="480px"
-    >
+    <section class="content-panel">
+      <el-table
+        :data="filteredProducts"
+        v-loading="store.productsLoading"
+        class="data-table"
+        empty-text="暂无产品"
+        row-key="id"
+        style="width: 100%"
+      >
+        <el-table-column label="产品 Code" width="170">
+          <template #default="{ row }"><span class="code-text">{{ row.code }}</span></template>
+        </el-table-column>
+        <el-table-column prop="name" label="产品名称" min-width="210" />
+        <el-table-column label="类目" min-width="180">
+          <template #default="{ row }">
+            {{ categoryParentById.get(row.category_id)?.name || "—" }}
+            / {{ categoryById.get(row.category_id)?.name || "—" }}
+          </template>
+        </el-table-column>
+        <el-table-column label="品牌" min-width="130">
+          <template #default="{ row }">{{ getBrandName(row.brand_id) }}</template>
+        </el-table-column>
+        <el-table-column label="标签" min-width="210">
+          <template #default="{ row }">
+            <div class="tag-cell">
+              <el-tag v-for="tag in row.tags" :key="tag.id" size="small">{{ tag.name }}</el-tag>
+              <span v-if="row.tags.length === 0">—</span>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="100">
+          <template #default="{ row }">
+            <el-tag :type="row.status === 'active' ? 'success' : 'info'" size="small">
+              {{ row.status === "active" ? "启用" : "已停用" }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="190" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" size="small" @click="openDetail(row)">详情</el-button>
+            <el-button link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
+            <el-button link type="danger" size="small" @click="removeProduct(row)">删除</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </section>
+
+    <el-dialog v-model="dialogVisible" :title="dialogIsEdit ? '编辑产品' : '新建产品'" width="620px">
       <el-form label-position="top">
-        <el-form-item label="产品 Code" v-if="!dialogIsEdit">
-          <el-input v-model="dialogCode" placeholder="如：floor_tile_800" />
-        </el-form-item>
         <el-form-item label="产品名称">
-          <el-input v-model="dialogName" placeholder="如：800x800 地砖" />
+          <el-input v-model="dialogName" data-field="product-name" />
         </el-form-item>
-        <el-form-item label="所属类目">
-          <el-select v-model="dialogCategoryId" placeholder="选择类目" style="width: 100%">
-            <el-option
-              v-for="item in flattenCategories(store.categoryTree)"
-              :key="item.id"
-              :label="item.name"
-              :value="item.id"
-            />
+        <div class="form-grid">
+          <el-form-item label="一级类目">
+            <el-select
+              :model-value="dialogPrimaryCategoryId"
+              data-field="product-primary-category"
+              placeholder="请先选择一级类目"
+              style="width: 100%"
+              @update:model-value="selectDialogPrimaryCategory"
+            >
+              <el-option v-for="category in store.categoryTree" :key="category.id" :label="category.name" :value="category.id" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="二级类目">
+            <el-select
+              v-model="dialogCategoryId"
+              data-field="product-secondary-category"
+              :disabled="!dialogPrimaryCategoryId"
+              placeholder="请选择二级类目"
+              style="width: 100%"
+            >
+              <el-option v-for="category in dialogSecondaryCategories" :key="category.id" :label="category.name" :value="category.id" />
+            </el-select>
+          </el-form-item>
+        </div>
+        <el-form-item label="品牌（选填）">
+          <el-select
+            v-model="dialogBrandId"
+            clearable
+            data-field="product-brand"
+            placeholder="不选择品牌"
+            style="width: 100%"
+          >
+            <el-option v-for="brand in store.brands" :key="brand.id" :label="brand.name" :value="brand.id" />
           </el-select>
         </el-form-item>
-        <el-form-item label="所属品牌">
-          <el-select v-model="dialogBrandId" placeholder="选择品牌" style="width: 100%">
-            <el-option
-              v-for="item in store.brands"
-              :key="item.id"
-              :label="item.name"
-              :value="item.id"
-            />
-          </el-select>
+        <el-form-item label="产品标签">
+          <div class="tag-selector">
+            <div v-for="group in activeTagGroups" :key="group.id" class="tag-selector-group">
+              <strong>{{ group.name }}</strong>
+              <el-checkbox-group v-model="dialogTagIds">
+                <el-checkbox v-for="tag in group.tags.filter((item) => item.status === 'active')" :key="tag.id" :value="tag.id">
+                  {{ tag.name }}
+                </el-checkbox>
+              </el-checkbox-group>
+            </div>
+            <span v-if="activeTagGroups.length === 0">请先在标签管理中创建可用标签</span>
+          </div>
         </el-form-item>
-        <el-form-item label="描述（选填）">
-          <el-input
-            v-model="dialogDescription"
-            type="textarea"
-            :rows="2"
-            placeholder="产品简要说明"
-          />
+        <el-form-item label="描述（选填)">
+          <el-input v-model="dialogDescription" type="textarea" :rows="3" />
+        </el-form-item>
+        <section v-if="!dialogIsEdit" class="initial-sku-section" data-section="initial-sku">
+          <div>
+            <h4>首个 SKU</h4>
+            <p>产品与首个 SKU 将同时创建，Code 均由系统自动生成。</p>
+          </div>
+          <el-form-item label="SKU 名称">
+            <el-input
+              v-model="dialogSkuName"
+              data-field="initial-sku-name"
+              @input="dialogSkuNameCustomized = true"
+            />
+          </el-form-item>
+          <div class="form-grid">
+            <el-form-item label="规格（选填）">
+              <el-input v-model="dialogSkuSpec" placeholder="如：哑光黑 / 300mm" />
+            </el-form-item>
+            <el-form-item label="单位">
+              <el-select
+                v-model="dialogSkuUnit"
+                allow-create
+                data-field="initial-sku-unit"
+                filterable
+                placeholder="请选择或输入单位"
+                style="width: 100%"
+              >
+                <el-option label="件" value="piece" />
+                <el-option label="套" value="set" />
+                <el-option label="米" value="m" />
+                <el-option label="平方米" value="m2" />
+                <el-option label="箱" value="box" />
+              </el-select>
+            </el-form-item>
+          </div>
+        </section>
+        <el-form-item v-if="dialogIsEdit" label="状态">
+          <el-radio-group v-model="dialogStatus">
+            <el-radio-button value="active">启用</el-radio-button>
+            <el-radio-button value="discontinued">停用</el-radio-button>
+          </el-radio-group>
         </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleSubmit">
-          {{ dialogIsEdit ? "保存" : "创建" }}
-        </el-button>
+        <el-button type="primary" :loading="submitting" @click="submitProduct">保存</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <style scoped>
-.product-page {
+.product-filter-bar {
+  flex-wrap: wrap;
+}
+
+.create-button {
+  margin-left: auto;
+}
+
+.tag-cell {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
 }
 
-.filter-row {
+.tag-selector {
   display: grid;
-  grid-template-columns: 92px 1fr;
-  align-items: start;
+  gap: 12px;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-button);
+}
+
+.tag-selector-group {
+  display: grid;
+  grid-template-columns: 90px 1fr;
   gap: 12px;
 }
 
-.filter-label {
-  padding-top: 6px;
-  color: var(--color-text-secondary);
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.filter-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.filter-chip {
-  min-height: 32px;
-  padding: 6px 14px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-button);
-  color: var(--color-text-secondary);
-  background: var(--color-bg-page);
-  font-size: var(--font-size-body);
-  font-weight: 600;
-  line-height: 1.3;
-  cursor: pointer;
-}
-
-.filter-chip:hover {
-  color: var(--color-primary);
-  background: var(--color-primary-light);
-}
-
-.filter-chip.active {
-  color: #fff;
-  background: var(--color-primary);
-}
-
-.product-grid-panel {
-  padding: 18px;
-}
-
-.panel-toolbar {
-  margin-bottom: 16px;
-}
-
-.panel-subtitle {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
-}
-
-.product-grid {
+.initial-sku-section {
   display: grid;
-  grid-template-columns: repeat(4, minmax(220px, 1fr));
-  gap: 18px;
-}
-
-.product-card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-  min-height: 352px;
-  padding: 14px;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 16px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-bg-base);
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
+  border-radius: var(--radius-button);
+  background: var(--color-surface-muted);
 }
 
-.product-card:hover {
-  border-color: var(--color-primary);
-  box-shadow: 0 8px 22px rgb(15 23 42 / 8%);
+.initial-sku-section h4,
+.initial-sku-section p {
+  margin: 0;
 }
 
-.product-code {
+.initial-sku-section p {
+  margin-top: 4px;
   color: var(--color-text-muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: var(--font-size-caption);
-  font-weight: 700;
 }
 
-.product-image-wrap {
-  display: grid;
-  place-items: center;
-  aspect-ratio: 4 / 3;
-  overflow: hidden;
-  border-radius: 7px;
-  background: var(--color-bg-page);
-}
-
-.product-image-wrap img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
-.product-name {
-  display: -webkit-box;
-  min-height: 44px;
-  overflow: hidden;
-  color: var(--color-text-heading);
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 1.45;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.tag-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.product-tag {
-  padding: 3px 6px;
-  border-radius: var(--radius-tag);
-  color: var(--color-primary);
-  background: var(--color-primary-light);
-  font-size: var(--font-size-caption);
-  font-weight: 600;
-  line-height: 1.3;
-}
-
-.product-meta,
-.product-footer {
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-body);
-  line-height: 1.5;
-}
-
-.product-divider {
-  display: block;
-  height: 1px;
-  margin-top: auto;
-  background: var(--color-border);
-}
-
-.product-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.card-actions {
-  display: inline-flex;
-  gap: 8px;
-  color: var(--color-primary);
-  white-space: nowrap;
-}
-
-.card-actions span:last-child {
-  color: var(--color-danger);
-}
-
-@media (max-width: 1280px) {
-  .product-grid {
-    grid-template-columns: repeat(3, minmax(220px, 1fr));
+@media (max-width: 720px) {
+  .form-grid {
+    grid-template-columns: 1fr;
   }
 }
 </style>

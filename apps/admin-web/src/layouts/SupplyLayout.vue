@@ -87,6 +87,7 @@ const menuGroups = ref<MenuGroup[]>([
     collapsed: false,
     items: [
       { path: "/supply/materials/categories", label: "类目管理", icon: Folder, permission: "material:write", module: "supply" },
+      { path: "/supply/materials/tags", label: "标签管理", icon: PriceTag, permission: "material:write", module: "supply" },
       { path: "/supply/materials/brands", label: "品牌管理", icon: PriceTag, permission: "material:write", module: "supply" },
       { path: "/supply/materials/products", label: "产品管理", icon: Grid, permission: "material:write", module: "supply" },
     ],

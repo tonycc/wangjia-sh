@@ -35,6 +35,7 @@ from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
 from app.workers import tasks as worker_tasks
 from app.workers.celery_app import WORKER_QUEUE_NAMES, celery_app
+from tests.helpers.rendering import freeze_scene_for_test
 
 
 class FakeRenderJobQueue:
@@ -42,12 +43,20 @@ class FakeRenderJobQueue:
         pass
 
 
-def _clear_frozen_snapshot(db_session: Session, job_id: str) -> None:
-    """清掉 A7 冻结配置,让 worker 走 A9 的运行时回退路径(模拟旧数据)。"""
-    job = db_session.get(db_models.RenderJob, job_id)
-    assert job is not None
-    job.renderer_config_snapshot_json = None
-    db_session.commit()
+def _worker_snapshot() -> dict:
+    return {
+        "version": "render-config-v1",
+        "model": {"config_id": "model-default"},
+        "control_map_style": "solid",
+        "furniture_control_style": "filled_v3",
+        "render_mode": "reference",
+        "size_contract": {
+            "logical_viewport": [960, 1280],
+            "provider_input": [960, 1280],
+            "requested_output": [960, 1280],
+            "resize_policy_version": "resize-policy-v1",
+        },
+    }
 
 
 class FakeAiRenderAdapter:
@@ -182,6 +191,17 @@ def create_render_job(
         CreateRenderJobRequest(
             plan_id="kjl-sz-sunshine-a2",
             style_template_id="style-modern-minimal",
+            structure_room_ids=["843"],
+            room_cameras=[{
+                "room_id": "843",
+                "eye_x_mm": -17800,
+                "eye_y_mm": -1700,
+                "target_x_mm": -14500,
+                "target_y_mm": 500,
+                "eye_height_mm": 1600,
+                "target_height_mm": 1000,
+                "fov_horizontal_deg": 65,
+            }],
         ),
         tenant_id=tenant_id,
     )
@@ -192,15 +212,24 @@ def create_render_job(
         db_session.delete(scene)
     db_session.flush()
     for room_type in room_types:
-        db_session.add(
-            db_models.RenderScene(
-                id=str(uuid4()),
-                render_job_id=job.id,
-                room_type=room_type,
-                status=RenderSceneStatus.PENDING.value,
-            )
+        scene = db_models.RenderScene(
+            id=str(uuid4()),
+            render_job_id=job.id,
+            room_type=room_type,
+            structure_room_id="843",
+            status=RenderSceneStatus.PENDING.value,
         )
-    db_session.commit()
+        db_session.add(scene)
+        db_session.flush()
+        orm_job = db_session.get(db_models.RenderJob, job.id)
+        assert orm_job is not None
+        freeze_scene_for_test(
+            db_session,
+            orm_job,
+            scene,
+            camera_xy=((-17800.0, -1700.0), (-14500.0, 500.0)),
+            render_mode="reference",
+        )
     return job.id
 
 
@@ -565,12 +594,13 @@ def test_render_pipeline_generates_wireframe_and_passes_control_image(
     )
     pipeline.run(job_id)
 
-    # A8:whitebox+semantic 双图全量留档上传(每场景 2 张);多图经 control_maps 发包
+    # 当前主模型三图输入：whitebox + semantic + instance。
     control_paths = [p for p, _, _ in stored_objects if "/control-maps/" in p]
-    assert len(control_paths) == 4
+    assert len(control_paths) == 6
     assert all(p.endswith(".png") for p in control_paths)
     assert any(p.endswith("-whitebox.png") for p in control_paths)
     assert any(p.endswith("-semantic.png") for p in control_paths)
+    assert any(p.endswith("-instance.png") for p in control_paths)
     assert len(captured_requests) == 2
     for request in captured_requests:
         # 阶段 D:control_image_bytes 已删除,多图经 control_maps 投递(URL)
@@ -611,11 +641,7 @@ def test_render_pipeline_control_canvas_follows_configured_size(
             # 否则场景以 input_control_map_failed 失败;单图降级协议走 bytes 不受影响
             return f"https://assets.test/{path}"
 
-    # A8:控制图尺寸取 job 冻结的 size_contract(§6.3),control_image_size 仅作
-    # 无冻结时的运行时回退——该 job 经 service 创建已带冻结,清掉以测回退路径
-    job = db_session.get(db_models.RenderJob, job_id)
-    job.renderer_config_snapshot_json = None
-    db_session.commit()
+    # 控制图尺寸只取任务冻结的 3:4 size_contract；构造器参数不能覆盖冻结输入。
     pipeline = RenderPipeline(
         db_session=db_session,
         renderer=FakeAiRenderAdapter(),
@@ -625,11 +651,11 @@ def test_render_pipeline_control_canvas_follows_configured_size(
     pipeline.run(job_id)
 
     control_pngs = [data for path, data in stored_objects if "/control-maps/" in path]
-    assert len(control_pngs) == 2  # whitebox + semantic
+    assert len(control_pngs) == 3  # whitebox + semantic + instance
     for control_png in control_pngs:
         # PNG IHDR: 8 字节签名 + 4 长度 + 4 "IHDR",宽高在偏移 16..24
         width, height = struct.unpack(">II", control_png[16:24])
-        assert (width, height) == (1280, 853)
+        assert (width, height) == (960, 1280)
 
 
 def test_render_pipeline_marks_scene_failed_when_quality_rejects_invalid_dimensions(
@@ -816,18 +842,13 @@ def test_process_render_job_task_runs_pipeline_in_eager_mode(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     job_id = create_render_job(db_session, user)
-    # A9:job 经 service 创建带冻结配置,worker 装配走冻结路径——这里验证的是
-    # 任务端到端跑通,清掉冻结走运行时回退路径(A9 前旧数据的口径)。
-    job = db_session.get(db_models.RenderJob, job_id)
-    assert job is not None
-    job.renderer_config_snapshot_json = None
-    db_session.commit()
+    # worker 只消费任务冻结配置；测试替换冻结模型重建结果，不清空快照。
     monkeypatch.setattr(worker_tasks, "SessionLocal", lambda: db_session)
     monkeypatch.setattr(worker_tasks, "get_settings", lambda: Settings())
     monkeypatch.setattr(
         worker_tasks,
-        "build_tenant_default_renderer",
-        lambda db_session, tenant_id: FakeAiRenderAdapter(),
+        "build_renderer_from_frozen_snapshot",
+        lambda db_session, tenant_id, snapshot: FakeAiRenderAdapter(),
     )
     monkeypatch.setattr(worker_tasks, "build_storage", lambda settings: RecordingStorage())
     celery_app.conf.task_always_eager = True
@@ -856,11 +877,7 @@ def test_worker_uses_render_job_tenant_default_ai_model(
     seed_default_ai_model(db_session, tenant_id="tenant-alpha", model_id="model-alpha")
     seed_default_ai_model(db_session, tenant_id="tenant-beta", model_id="model-beta")
     job_id = create_render_job(db_session, user, tenant_id="tenant-alpha")
-    # A9:冻结路径按 job 快照定位模型;本测验运行时回退路径按租户默认模型装配
-    job = db_session.get(db_models.RenderJob, job_id)
-    assert job is not None
-    job.renderer_config_snapshot_json = None
-    db_session.commit()
+    # 冻结路径必须按 job 快照中的 config_id 重建模型。
     captured: dict[str, object] = {}
 
     class FakePipeline:
@@ -969,9 +986,9 @@ def test_run_render_job_pipeline_closes_renderer_on_success_and_failure(
 
     class FakeSession:
         def get(self, _model, _job_id: str):
-            # A9:worker 取 job 实体(冻结判断);None 快照 → 运行时回退路径
             return SimpleNamespace(
-                tenant_id="tenant-1", renderer_config_snapshot_json=None
+                tenant_id="tenant-1",
+                renderer_config_snapshot_json=_worker_snapshot(),
             )
 
         def close(self) -> None:
@@ -995,13 +1012,8 @@ def test_run_render_job_pipeline_closes_renderer_on_success_and_failure(
     monkeypatch.setattr(worker_tasks, "get_effective_config", lambda session, *args: Settings())
     monkeypatch.setattr(
         worker_tasks,
-        "build_tenant_default_renderer",
-        lambda db_session, tenant_id: renderer,
-    )
-    monkeypatch.setattr(
-        worker_tasks,
-        "build_model_snapshot",
-        lambda db_session, tenant_id: None,
+        "build_renderer_from_frozen_snapshot",
+        lambda db_session, tenant_id, snapshot: renderer,
     )
     monkeypatch.setattr(worker_tasks, "build_storage", lambda settings: object())
     monkeypatch.setattr(worker_tasks, "build_quality_checker", lambda settings: object())
@@ -1026,9 +1038,7 @@ def test_process_render_job_sends_subscribe_message_when_job_succeeds(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     job_id = create_render_job(db_session, user)
-    # A9:冻结路径会按 job 快照从 DB 重建 renderer(真工厂),而本测验通知逻辑——
-    # 清掉冻结走运行时回退,沿用 build_tenant_default_renderer 桩
-    _clear_frozen_snapshot(db_session, job_id)
+    # 通知逻辑使用完整冻结任务；只替换冻结模型重建结果。
     sent_messages: list[object] = []
 
     class RecordingSubscribeMessageClient:
@@ -1043,8 +1053,8 @@ def test_process_render_job_sends_subscribe_message_when_job_succeeds(
     )
     monkeypatch.setattr(
         worker_tasks,
-        "build_tenant_default_renderer",
-        lambda db_session, tenant_id: FakeAiRenderAdapter(),
+        "build_renderer_from_frozen_snapshot",
+        lambda db_session, tenant_id, snapshot: FakeAiRenderAdapter(),
     )
     monkeypatch.setattr(worker_tasks, "build_storage", lambda settings: RecordingStorage())
     # 渲染完成通知的开关/模板由 DB 配置(单一来源)经 get_effective_config 解析, 不再来自 env Settings
@@ -1079,7 +1089,6 @@ def test_process_render_job_notifies_only_once_when_message_is_delivered_twice(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     job_id = create_render_job(db_session, user)
-    _clear_frozen_snapshot(db_session, job_id)  # A9:回退路径,见上一条用例注释
     sent_messages: list[object] = []
 
     class RecordingSubscribeMessageClient:
@@ -1094,8 +1103,8 @@ def test_process_render_job_notifies_only_once_when_message_is_delivered_twice(
     )
     monkeypatch.setattr(
         worker_tasks,
-        "build_tenant_default_renderer",
-        lambda _db_session, _tenant_id: FakeAiRenderAdapter(),
+        "build_renderer_from_frozen_snapshot",
+        lambda _db_session, _tenant_id, _snapshot: FakeAiRenderAdapter(),
     )
     monkeypatch.setattr(worker_tasks, "build_storage", lambda _settings: RecordingStorage())
     monkeypatch.setattr(
@@ -1128,7 +1137,6 @@ def test_process_render_job_skips_subscribe_message_when_disabled(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     job_id = create_render_job(db_session, user)
-    _clear_frozen_snapshot(db_session, job_id)  # A9:回退路径,见上一条用例注释
     sent_messages: list[object] = []
 
     class RecordingSubscribeMessageClient:
@@ -1143,8 +1151,8 @@ def test_process_render_job_skips_subscribe_message_when_disabled(
     )
     monkeypatch.setattr(
         worker_tasks,
-        "build_tenant_default_renderer",
-        lambda db_session, tenant_id: FakeAiRenderAdapter(),
+        "build_renderer_from_frozen_snapshot",
+        lambda db_session, tenant_id, snapshot: FakeAiRenderAdapter(),
     )
     monkeypatch.setattr(worker_tasks, "build_storage", lambda settings: RecordingStorage())
     monkeypatch.setattr(
@@ -1419,61 +1427,6 @@ def test_render_pipeline_short_circuits_when_job_expired_mid_render(tmp_path) ->
     assert asset_count == 1
 
 
-def test_render_pipeline_conditions_each_scene_on_its_own_room(
-    db_session: Session,
-    user: db_models.User,
-) -> None:
-    from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
-
-    job_id = create_render_job(db_session, user, room_types=("X",))
-    for scene in db_session.scalars(
-        select(db_models.RenderScene).where(db_models.RenderScene.render_job_id == job_id)
-    ).all():
-        db_session.delete(scene)
-    db_session.flush()
-    db_session.add(db_models.RenderScene(
-        id=str(uuid4()), render_job_id=job_id, room_type="客厅",
-        structure_room_id="A", status=RenderSceneStatus.PENDING.value,
-    ))
-    db_session.add(db_models.RenderScene(
-        id=str(uuid4()), render_job_id=job_id, room_type="主卧",
-        structure_room_id="B", status=RenderSceneStatus.PENDING.value,
-    ))
-    db_session.commit()
-
-    captured: list[AiRenderRequest] = []
-
-    class CapturingRenderer:
-        protocol = "ali_multimodal"
-        def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
-            captured.append(request)
-            return AiRenderResult(
-                image_url="x://1", image_bytes=b"x", mime_type="image/png",
-                width=8, height=8, provider_request_id="r",
-            )
-
-    two = SpatialModel(
-        rooms=[
-            RoomGeometry(
-                id="A", name="客厅", room_type="x", area=4.0,
-                polygon=[Point2D(0, 0), Point2D(2000, 0), Point2D(2000, 2000), Point2D(0, 2000)],
-            ),
-            RoomGeometry(
-                id="B", name="主卧", room_type="y", area=24.0,
-                polygon=[Point2D(0, 0), Point2D(6000, 0), Point2D(6000, 4000), Point2D(0, 4000)],
-            ),
-        ],
-        walls=[], openings=[], structural_elements=[],
-    )
-    pipeline = RenderPipeline(db_session=db_session, renderer=CapturingRenderer())
-    pipeline._prepare_spatial_model = lambda job: two  # type: ignore[method-assign]
-    pipeline.run(job_id)
-
-    by_room = {r.room_type: r for r in captured}
-    assert "2.0m×2.0m" in by_room["客厅"].prompt   # scene A → room A footprint
-    assert "6.0m×4.0m" in by_room["主卧"].prompt   # scene B → room B footprint
-
-
 def _preflight_pass(renderer_class):
     """A8:pipeline 接 preflight——测试 renderer 需声明放行双图 bundle 的协议,
     否则被 capability_* 干净拦截(见 test_pipeline_frozen_input.py 专项)。"""
@@ -1506,28 +1459,100 @@ def _direct_job_and_scene(
     *,
     room_type: str = "客厅",
     structure_room_id: str | None = None,
+    freeze_contract: bool = True,
+    control_map_style: str = "solid",
+    furniture_control_style: str = "filled_v3",
+    render_mode: str = "reference",
+    model_snapshot: dict | None = None,
+    openings: list[dict] | None = None,
+    camera_xy: tuple[tuple[float, float], tuple[float, float]] = (
+        (500.0, 3000.0),
+        (2000.0, 2000.0),
+    ),
 ) -> tuple[str, str]:
+    floorplan = db_models.FloorPlanSnapshot(
+        id="fp-direct",
+        source_plan_id="plan-direct",
+        city="深圳",
+        community_name="测试小区",
+        name="测试户型",
+        area_square_meters=16,
+        room_summary="1室",
+    )
+    structure = db_models.StructureSnapshot(
+        id="struct-direct",
+        floor_plan_snapshot_id=floorplan.id,
+        rooms=[
+            {
+                "roomId": "A",
+                "name": "客厅",
+                "roomType": "living_room",
+                "area": 16.0,
+                "roomContour": {
+                    "curves": [
+                        {
+                            "tp": "LS2",
+                            "p0": {"x": a[0], "y": a[1]},
+                            "p1": {"x": b[0], "y": b[1]},
+                        }
+                        for a, b in zip(
+                            [(0, 0), (4000, 0), (4000, 4000), (0, 4000), (0, 0)],
+                            [(4000, 0), (4000, 4000), (0, 4000), (0, 0)],
+                            strict=False,
+                        )
+                    ]
+                },
+            }
+        ],
+        walls=[],
+        openings=openings or [],
+        element_mesh_summary=[],
+    )
     style = db_models.StyleTemplate(
         id="st-direct", code="modern_minimal", name="现代简约",
         description="d", enabled=True, prompt_config={},
     )
     job = db_models.RenderJob(
         id="job-direct", tenant_id="tenant-worker-default", user_id="user-direct",
-        style_template_id="st-direct", status=RenderJobStatus.QUEUED.value,
+        floor_plan_snapshot_id=floorplan.id,
+        structure_snapshot_id=structure.id,
+        style_template_id="st-direct",
+        status=RenderJobStatus.QUEUED.value,
     )
     scene = db_models.RenderScene(
         id="scene-direct", render_job_id="job-direct", room_type=room_type,
-        structure_room_id=structure_room_id, status=RenderSceneStatus.PENDING.value,
+        structure_room_id=structure_room_id or "A",
+        status=RenderSceneStatus.PENDING.value,
     )
     db_session.add_all(
-        [db_models.User(id="user-direct", openid="openid-direct"), style, job, scene]
+        [
+            db_models.User(id="user-direct", openid="openid-direct"),
+            floorplan,
+            structure,
+            style,
+            job,
+            scene,
+        ]
     )
     db_session.commit()
+    if freeze_contract:
+        freeze_scene_for_test(
+            db_session,
+            job,
+            scene,
+            camera_xy=camera_xy,
+            control_map_style=control_map_style,
+            furniture_control_style=furniture_control_style,
+            render_mode=render_mode,
+            model_snapshot=model_snapshot,
+        )
     return job.id, scene.id
 
 
-def test_structure_empty_fails_scene_without_calling_renderer(db_session: Session) -> None:
-    job_id, scene_id = _direct_job_and_scene(db_session)
+def test_missing_frozen_scene_contract_fails_before_structure_fallback(
+    db_session: Session,
+) -> None:
+    job_id, scene_id = _direct_job_and_scene(db_session, freeze_contract=False)
     renderer = _CountingRenderer()
     pipeline = RenderPipeline(db_session=db_session, renderer=renderer)
     pipeline._prepare_spatial_model = lambda job: None  # type: ignore[method-assign]
@@ -1537,19 +1562,23 @@ def test_structure_empty_fails_scene_without_calling_renderer(db_session: Sessio
     attempt_count = db_session.scalar(select(func.count()).select_from(db_models.RenderAttempt))
     assert scene is not None
     assert scene.status == RenderSceneStatus.FAILED.value
-    assert scene.failure_reason.startswith("structure_empty")
-    # A8:旧码 structure_empty 分组落库(§11.1)
-    assert scene.failure_code == "input_structure_empty"
+    assert scene.failure_reason.startswith("input_snapshot_invalid")
+    assert scene.failure_code == error_codes.INPUT_SNAPSHOT_INVALID
     assert renderer.calls == 0          # 无外部调用
     assert attempt_count == 0           # 无 attempt 留痕(无 HTTP 调用)
     assert db_session.get(db_models.RenderJob, job_id).status == RenderJobStatus.FAILED.value
 
 
-def test_structure_room_missing_fails_scene(db_session: Session) -> None:
+def test_missing_room_without_frozen_scene_contract_fails_closed(
+    db_session: Session,
+) -> None:
     from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
 
     job_id, scene_id = _direct_job_and_scene(
-        db_session, room_type="书房", structure_room_id="Z"
+        db_session,
+        room_type="书房",
+        structure_room_id="Z",
+        freeze_contract=False,
     )
     square = [Point2D(0, 0), Point2D(4000, 0), Point2D(4000, 4000), Point2D(0, 4000)]
     two_rooms = SpatialModel(
@@ -1566,14 +1595,17 @@ def test_structure_room_missing_fails_scene(db_session: Session) -> None:
 
     scene = db_session.get(db_models.RenderScene, scene_id)
     assert scene.status == RenderSceneStatus.FAILED.value
-    assert scene.failure_reason.startswith("structure_room_missing")
+    assert scene.failure_reason.startswith("input_snapshot_invalid")
+    assert scene.failure_code == error_codes.INPUT_SNAPSHOT_INVALID
     assert renderer.calls == 0
 
 
-def test_structure_room_invalid_fails_scene(db_session: Session) -> None:
+def test_invalid_room_without_frozen_scene_contract_fails_closed(
+    db_session: Session,
+) -> None:
     from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
 
-    job_id, scene_id = _direct_job_and_scene(db_session)
+    job_id, scene_id = _direct_job_and_scene(db_session, freeze_contract=False)
     tiny = [Point2D(0, 0), Point2D(100, 0), Point2D(100, 100), Point2D(0, 100)]
     degenerate = SpatialModel(
         rooms=[RoomGeometry(id="A", name="客厅", room_type="living_room", area=None, polygon=tiny)],
@@ -1586,7 +1618,8 @@ def test_structure_room_invalid_fails_scene(db_session: Session) -> None:
 
     scene = db_session.get(db_models.RenderScene, scene_id)
     assert scene.status == RenderSceneStatus.FAILED.value
-    assert scene.failure_reason.startswith("structure_room_invalid")
+    assert scene.failure_reason.startswith("input_snapshot_invalid")
+    assert scene.failure_code == error_codes.INPUT_SNAPSHOT_INVALID
     assert renderer.calls == 0
 
 
@@ -1599,9 +1632,16 @@ def _square_room_model():
 
 
 def test_pipeline_uses_semantic_renderer_when_configured(db_session: Session) -> None:
+    from app.domains.rendering.pipeline import _layout_from_spec
     from app.domains.rendering.semantic_map import render_room_semantic
+    from app.domains.scenes.service import SceneSpecSnapshotService
 
-    job_id, _ = _direct_job_and_scene(db_session, room_type="客厅", structure_room_id="A")
+    job_id, scene_id = _direct_job_and_scene(
+        db_session,
+        room_type="客厅",
+        structure_room_id="A",
+        control_map_style="semantic",
+    )
     model, _ = _square_room_model()
     captured: dict[str, bytes] = {}
 
@@ -1614,7 +1654,7 @@ def test_pipeline_uses_semantic_renderer_when_configured(db_session: Session) ->
             *,
             public_read: bool = False,
         ):
-            if "control-maps" in path:
+            if path.endswith("-semantic.png"):
                 captured["control"] = data
             return StorageObject(
                 path=path, url="x", content_type=content_type, size_bytes=len(data)
@@ -1626,18 +1666,41 @@ def test_pipeline_uses_semantic_renderer_when_configured(db_session: Session) ->
 
     pipeline = RenderPipeline(
         db_session=db_session, renderer=FakeAiRenderAdapter(), storage=CapturingStorage(),
-        control_image_size=(128, 128), control_map_style="semantic",
+        control_map_style="semantic",
     )
     pipeline._prepare_spatial_model = lambda job: model  # type: ignore[method-assign]
     pipeline.run(job_id)
 
-    expected = render_room_semantic(model, "客厅", 128, 128, room_id="A")
+    scene = db_session.get(db_models.RenderScene, scene_id)
+    assert scene is not None and scene.scene_spec_snapshot_id is not None
+    spec = SceneSpecSnapshotService(db_session).load_spec(
+        tenant_id="tenant-worker-default",
+        snapshot_id=scene.scene_spec_snapshot_id,
+    )
+    expected = render_room_semantic(
+        model,
+        "客厅",
+        960,
+        1280,
+        room_id="A",
+        camera_xy=((500.0, 3000.0), (2000.0, 2000.0)),
+        furniture_layout=_layout_from_spec(spec),
+        furniture_style="filled_v3",
+        camera_eye_height_m=1.6,
+        camera_target_height_m=1.0,
+        camera_fov_horizontal_deg=65.0,
+    )
     assert captured["control"] == expected  # 语义分支确实调了 render_room_semantic
 
 
 def test_pipeline_semantic_injects_palette_legend_into_prompt(db_session: Session) -> None:
     model, _ = _square_room_model()
-    job_id, _ = _direct_job_and_scene(db_session, room_type="客厅", structure_room_id="A")
+    job_id, _ = _direct_job_and_scene(
+        db_session,
+        room_type="客厅",
+        structure_room_id="A",
+        control_map_style="semantic",
+    )
     captured: list[AiRenderRequest] = []
 
     class CapturingRenderer:
@@ -1651,7 +1714,7 @@ def test_pipeline_semantic_injects_palette_legend_into_prompt(db_session: Sessio
 
     pipeline = RenderPipeline(
         db_session=db_session, renderer=CapturingRenderer(),
-        control_image_size=(128, 128), control_map_style="semantic",
+        control_map_style="semantic",
     )
     pipeline._prepare_spatial_model = lambda job: model  # type: ignore[method-assign]
     pipeline.run(job_id)
@@ -1662,7 +1725,27 @@ def test_pipeline_semantic_injects_palette_legend_into_prompt(db_session: Sessio
 def test_pipeline_prompt_only_describes_visible_openings(db_session: Session) -> None:
     from app.domains.rendering.control_maps import OpeningGeometry, RoomGeometry, SpatialModel
 
-    job_id, _ = _direct_job_and_scene(db_session, room_type="客厅", structure_room_id="A")
+    job_id, _ = _direct_job_and_scene(
+        db_session,
+        room_type="客厅",
+        structure_room_id="A",
+        openings=[
+            {
+                "holeId": "d",
+                "type": "door",
+                "plan_span": [{"x": 0, "y": 1000}, {"x": 0, "y": 2200}],
+            },
+            {
+                "holeId": "w",
+                "type": "window",
+                "plan_span": [
+                    {"x": 1000, "y": 4000},
+                    {"x": 2200, "y": 4000},
+                ],
+            },
+        ],
+        camera_xy=((300.0, 2000.0), (2000.0, 3000.0)),
+    )
     _, Point2D = _square_room_model()
     square = [Point2D(0, 0), Point2D(4000, 0), Point2D(4000, 4000), Point2D(0, 4000)]
     # 相机落左下角:门在左墙(近,不可见)、窗在顶墙(远,可见)
@@ -1703,7 +1786,12 @@ def test_pipeline_prompt_only_describes_visible_openings(db_session: Session) ->
 
 def test_pipeline_render_mode_edit_reaches_prompt(db_session: Session) -> None:
     model, _ = _square_room_model()
-    job_id, _ = _direct_job_and_scene(db_session, room_type="客厅", structure_room_id="A")
+    job_id, _ = _direct_job_and_scene(
+        db_session,
+        room_type="客厅",
+        structure_room_id="A",
+        render_mode="edit",
+    )
     captured: list[AiRenderRequest] = []
 
     class CapturingRenderer:
@@ -1726,7 +1814,12 @@ def test_pipeline_render_mode_edit_reaches_prompt(db_session: Session) -> None:
 
 def test_pipeline_records_renderer_seed_in_attempt(db_session: Session) -> None:
     model, _ = _square_room_model()
-    job_id, _ = _direct_job_and_scene(db_session, room_type="客厅", structure_room_id="A")
+    job_id, _ = _direct_job_and_scene(
+        db_session,
+        room_type="客厅",
+        structure_room_id="A",
+        model_snapshot={"protocol": "ali_multimodal", "model": "m"},
+    )
 
     class SeedRenderer:
 
@@ -1919,62 +2012,6 @@ def test_worker_heartbeat_renews_scene_job_and_redis_lock(
     assert redis_calls == [(job_id, "lock-heartbeat", 420)]
 
 
-def test_load_layout_overrides_applies_and_falls_back(db_session: Session) -> None:
-    """LI-4:渲染读取用户布局覆盖→fixed_items;结构快照内容变更致失效则回退(不静默套用)。"""
-    from app.domains.rendering.furniture_layout import layout_structure_hash
-    from app.domains.rendering.structure_validation import structure_snapshot_source
-
-    snapshot = db_models.StructureSnapshot(
-        id="snap-li4", floor_plan_snapshot_id="fp-li4",
-        rooms=[{"id": "A"}], walls=[], openings=[], element_mesh_summary=[],
-    )
-    job = db_models.RenderJob(
-        id="job-li4", tenant_id="tenant-li4", user_id="user-li4",
-        structure_snapshot_id="snap-li4", style_template_id="st-li4",
-        status=RenderJobStatus.QUEUED.value,
-    )
-    db_session.add_all([
-        db_models.FloorPlanSnapshot(
-            id="fp-li4", source_plan_id="p", city="c", community_name="cc",
-            name="n", area_square_meters=50, room_summary="s",
-        ),
-        db_models.User(id="user-li4", openid="openid-li4"),
-        db_models.StyleTemplate(
-            id="st-li4", code="m", name="现代简约", description="d", prompt_config={}
-        ),
-        snapshot, job,
-    ])
-    db_session.commit()
-
-    struct_hash = layout_structure_hash(structure_snapshot_source(snapshot))
-    item = {
-        "slot_id": "A:primary:0", "name": "沙发", "role": "primary",
-        "x_mm": 2000.0, "y_mm": 2000.0, "width_mm": 2200, "depth_mm": 900,
-        "height_mm": 800, "orientation_deg": 90.0,
-    }
-    db_session.add(db_models.FurnitureLayoutOverride(
-        id="ov-li4", tenant_id="tenant-li4", user_id="user-li4",
-        structure_snapshot_id="snap-li4", structure_hash=struct_hash,
-        layout_revision=1, overrides={"A": [item]},
-    ))
-    db_session.commit()
-
-    pipeline = RenderPipeline(db_session=db_session, renderer=FakeAiRenderAdapter())
-    fixed = pipeline._load_layout_overrides(job)
-    assert "A" in fixed and fixed["A"][0].slot_id == "A:primary:0"  # 覆盖被消费
-
-    snapshot.rooms = [{"id": "A", "changed": True}]  # 结构变更 → hash 不匹配
-    db_session.commit()
-    assert pipeline._load_layout_overrides(job) == {}  # 失效回退,不静默套用
-
-
-def test_load_layout_overrides_absent_returns_empty(db_session: Session) -> None:
-    job_id, _ = _direct_job_and_scene(db_session, structure_room_id="A")
-    job = db_session.get(db_models.RenderJob, job_id)
-    pipeline = RenderPipeline(db_session=db_session, renderer=FakeAiRenderAdapter())
-    assert pipeline._load_layout_overrides(job) == {}  # 无快照/无覆盖 → 纯求解器兜底
-
-
 class _OkRenderer:
 
 
@@ -1993,8 +2030,19 @@ def _capture_solid(monkeypatch: pytest.MonkeyPatch) -> dict:
 
     captured: dict = {}
 
-    def fake_solid(model, room_type, *, width, height, ceiling_height=2.8, room_id,
-                   furniture_layout=None, furniture_style="none", camera_xy=None):
+    def fake_solid(
+        model,
+        room_type,
+        *,
+        width,
+        height,
+        ceiling_height=2.8,
+        room_id,
+        furniture_layout=None,
+        furniture_style="none",
+        camera_xy=None,
+        **camera_kwargs,
+    ):
         captured["style"] = furniture_style
         captured["has_layout"] = furniture_layout is not None
         captured["layout"] = furniture_layout
@@ -2011,7 +2059,12 @@ def test_furniture_control_style_feeds_blocks_into_solid_map(
 ) -> None:
     # LI-4 产线化:开关 wireframe → 求解布局(家具体块)喂进 solid 控制图
     model, _ = _square_room_model()
-    job_id, _ = _direct_job_and_scene(db_session, room_type="客厅", structure_room_id="A")
+    job_id, _ = _direct_job_and_scene(
+        db_session,
+        room_type="客厅",
+        structure_room_id="A",
+        furniture_control_style="wireframe",
+    )
     captured = _capture_solid(monkeypatch)
 
     pipeline = RenderPipeline(
@@ -2029,88 +2082,21 @@ def test_furniture_none_keeps_solid_map_furniture_free(
 ) -> None:
     # 默认 none:不喂布局,OPT4-2 定稿配方不变
     model, _ = _square_room_model()
-    job_id, _ = _direct_job_and_scene(db_session, room_type="客厅", structure_room_id="A")
+    job_id, _ = _direct_job_and_scene(
+        db_session,
+        room_type="客厅",
+        structure_room_id="A",
+        furniture_control_style="none",
+    )
     captured = _capture_solid(monkeypatch)
 
     pipeline = RenderPipeline(
-        db_session=db_session, renderer=_OkRenderer(), control_map_style="solid",
+        db_session=db_session,
+        renderer=_OkRenderer(),
+        control_map_style="solid",
+        furniture_control_style="none",
     )
     pipeline._prepare_spatial_model = lambda job: model  # type: ignore[method-assign]
     pipeline.run(job_id)
 
     assert captured["style"] == "none" and captured["has_layout"] is False
-
-
-def test_user_override_flows_end_to_end_into_control_map(
-    db_session: Session, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """LI-4 端到端(回退路径):用户布局覆盖 → pipeline.run → 家具体块进 solid 控制图。
-
-    覆盖消费/家具进控制图/双模型各有单测,本测验三者在完整 run 里串通——用户覆盖真的
-    从 _load_layout_overrides 流经 solve_room_layout 到 render_room_solid(集成点)。
-    A8 起该路径仅服务无 SceneSpecSnapshot 的旧数据/直构 job;新建任务冻结布局
-    (含用户覆盖)进 SceneSpec,pipeline 直接消费冻结值、不重解——冻结路径的对偶
-    钉住在 tests/domains/rendering/test_pipeline_frozen_input.py。
-    """
-    from app.domains.rendering.furniture_layout import layout_structure_hash
-    from app.domains.rendering.structure_validation import structure_snapshot_source
-
-    snapshot = db_models.StructureSnapshot(
-        id="snap-e2e", floor_plan_snapshot_id="fp-e2e",
-        rooms=[{"id": "A"}], walls=[], openings=[], element_mesh_summary=[],
-    )
-    db_session.add_all([
-        db_models.FloorPlanSnapshot(
-            id="fp-e2e", source_plan_id="p", city="c", community_name="cc",
-            name="n", area_square_meters=50, room_summary="s",
-        ),
-        db_models.User(id="user-e2e", openid="openid-e2e"),
-        db_models.StyleTemplate(
-            id="st-e2e", code="m", name="现代简约", description="d", prompt_config={}
-        ),
-        snapshot,
-        db_models.RenderJob(
-            id="job-e2e", tenant_id="tenant-e2e", user_id="user-e2e",
-            structure_snapshot_id="snap-e2e", style_template_id="st-e2e",
-            status=RenderJobStatus.QUEUED.value,
-        ),
-        db_models.RenderScene(
-            id="scene-e2e", render_job_id="job-e2e", room_type="客厅",
-            structure_room_id="A", status=RenderSceneStatus.PENDING.value,
-        ),
-    ])
-    db_session.commit()
-
-    struct_hash = layout_structure_hash(structure_snapshot_source(snapshot))
-    db_session.add(db_models.FurnitureLayoutOverride(
-        id="ov-e2e", tenant_id="tenant-e2e", user_id="user-e2e",
-        structure_snapshot_id="snap-e2e", structure_hash=struct_hash, layout_revision=1,
-        overrides={"A": [{
-            "slot_id": "A:primary:0", "name": "沙发", "role": "primary",
-            "x_mm": 2000.0, "y_mm": 2000.0, "width_mm": 2200, "depth_mm": 900,
-            "height_mm": 800, "orientation_deg": 90.0,
-        }]},
-    ))
-    db_session.commit()
-
-    model, _ = _square_room_model()  # room id "A",匹配覆盖 slot + scene
-    captured = _capture_solid(monkeypatch)
-    pipeline = RenderPipeline(
-        db_session=db_session, renderer=_FixedRenderer("A"), storage=_MemStorage(),
-        control_map_style="solid", furniture_control_style="wireframe",
-    )
-    pipeline._prepare_spatial_model = lambda job: model  # type: ignore[method-assign]
-    pipeline.run("job-e2e")
-
-    # ① 用户覆盖流到控制图:家具体块在用户钉住位置(非求解器默认摆位)
-    layout = captured["layout"]
-    assert layout is not None
-    sofa = next(item for item in layout.items if item.slot_id == "A:primary:0")
-    assert (sofa.x_mm, sofa.y_mm) == (2000.0, 2000.0)
-    # ② 场景 + 整 job 成功交付
-    assert db_session.get(db_models.RenderScene, "scene-e2e").status == (
-        RenderSceneStatus.SUCCEEDED.value
-    )
-    assert db_session.get(db_models.RenderJob, "job-e2e").status == (
-        RenderJobStatus.SUCCEEDED.value
-    )

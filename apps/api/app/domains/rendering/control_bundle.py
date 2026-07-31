@@ -15,13 +15,11 @@
   任一输入或任一图变化则变,重放/对账/缓存键都挂在它上面。
 
 同源性如何钉住:whitebox 与 semantic 在 build_control_bundle 内以**同一组参数**
-(size_contract.provider_input 尺寸、同一 room_id、同一 camera_xy)各调用一次
-渲染器——同源不靠事后比对,靠构造时只有一份参数。camera_xy=None(未选定机位)
-时两渲染器内部走同一房间推导的确定性相机(perspective.camera_for_room 固定网格),
-结果仍逐字节一致。
+(size_contract.provider_input 尺寸、同一 room_id、同一完整用户相机)各调用一次
+渲染器——同源不靠事后比对,靠构造时只有一份参数；缺少任一相机字段直接失败。
 
 风格源图从 SceneSpec 冻结快照指向的私有对象读取，构建时验证字节数、内容 hash
-和像素尺寸，再按冻结配方确定性裁切到供应商输入画幅。失败语义:任一控制图构建
+和像素尺寸，再按冻结配方确定性适配到供应商输入画幅。失败语义:任一控制图构建
 或风格图校验失败 → 抛 ControlMapBuildError,携带
 error_codes.INPUT_CONTROL_MAP_FAILED,与 pipeline 现状 control_map_failed 归组一致。
 """
@@ -32,7 +30,7 @@ import json
 from dataclasses import dataclass
 from typing import Protocol
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageFilter, ImageOps
 
 from app.core.storage import Storage
 from app.domains.rendering import error_codes
@@ -55,8 +53,9 @@ CONTROL_BUNDLE_SCHEMA_VERSION = "control-bundle-v2"
 SUPPORTED_CONTROL_BUNDLE_SCHEMA_VERSIONS = frozenset(
     {CONTROL_BUNDLE_SCHEMA_V1, CONTROL_BUNDLE_SCHEMA_VERSION}
 )
-CONTROL_RENDERER_VERSION = "control-renderer-v2"
-STYLE_REFERENCE_RECIPE_VERSION = "style-reference-recipe-v1"
+CONTROL_RENDERER_VERSION = "control-renderer-v3"
+SUPPORTED_CONTROL_RENDERER_VERSIONS = frozenset({CONTROL_RENDERER_VERSION})
+STYLE_REFERENCE_RECIPE_VERSION = "style-reference-recipe-v2"
 
 # 控制图角色(设计 §7.2 词表)。
 ROLE_WHITEBOX = "whitebox"  # 白模几何(消隐墙线 + 门黑洞 + 窗描边,+可选家具体块)
@@ -214,6 +213,10 @@ def build_control_bundle(
     schema_version: str = CONTROL_BUNDLE_SCHEMA_VERSION,
     style_reference: StyleReferenceInput | None = None,
     semantic_palette_version: str = SEMANTIC_PALETTE_VERSION,
+    control_renderer_version: str = CONTROL_RENDERER_VERSION,
+    camera_eye_height_m: float | None = None,
+    camera_target_height_m: float | None = None,
+    camera_fov_horizontal_deg: float | None = None,
 ) -> ControlBundle:
     """按冻结 schema 构建可回放 ControlBundle。
 
@@ -235,6 +238,17 @@ def build_control_bundle(
         raise ControlMapBuildError(
             f"不支持的 semantic palette: {semantic_palette_version}"
         )
+    if control_renderer_version not in SUPPORTED_CONTROL_RENDERER_VERSIONS:
+        raise ControlMapBuildError(
+            f"不支持的 control renderer: {control_renderer_version}"
+        )
+    if (
+        camera_xy is None
+        or camera_eye_height_m is None
+        or camera_target_height_m is None
+        or camera_fov_horizontal_deg is None
+    ):
+        raise ControlMapBuildError("控制图缺少冻结的完整用户相机")
     width, height = size_contract.provider_input
     whitebox_png = render_room_solid(
         spatial_model,
@@ -246,6 +260,9 @@ def build_control_bundle(
         furniture_layout=furniture_layout,
         furniture_style=furniture_style,
         camera_xy=camera_xy,
+        camera_eye_height_m=camera_eye_height_m,
+        camera_target_height_m=camera_target_height_m,
+        camera_fov_horizontal_deg=camera_fov_horizontal_deg,
     )
     if whitebox_png is None:
         raise ControlMapBuildError(
@@ -262,6 +279,9 @@ def build_control_bundle(
         furniture_layout=furniture_layout,
         furniture_style=furniture_style,
         semantic_palette_version=semantic_palette_version,
+        camera_eye_height_m=camera_eye_height_m,
+        camera_target_height_m=camera_target_height_m,
+        camera_fov_horizontal_deg=camera_fov_horizontal_deg,
     )
     if semantic_png is None:
         raise ControlMapBuildError(
@@ -290,6 +310,9 @@ def build_control_bundle(
                 height,
                 room_id=room_id,
                 camera_xy=camera_xy,
+                camera_eye_height_m=camera_eye_height_m,
+                camera_target_height_m=camera_target_height_m,
+                camera_fov_horizontal_deg=camera_fov_horizontal_deg,
             )
             if instance is None:
                 raise ControlMapBuildError(
@@ -361,10 +384,27 @@ def _make_style_reference_asset(
             image.load()
             if image.size != (source.width, source.height):
                 raise ControlMapBuildError("style_ref 图片尺寸与冻结快照不一致")
-            normalized = ImageOps.fit(
-                ImageOps.exif_transpose(image).convert("RGB"),
+            oriented = ImageOps.exif_transpose(image).convert("RGB")
+            background = ImageOps.fit(
+                oriented,
                 (width, height),
                 method=Image.Resampling.LANCZOS,
+            )
+            background = background.filter(
+                ImageFilter.GaussianBlur(radius=max(width, height) / 32)
+            )
+            foreground = ImageOps.contain(
+                oriented,
+                (width, height),
+                method=Image.Resampling.LANCZOS,
+            )
+            normalized = background
+            normalized.paste(
+                foreground,
+                (
+                    (width - foreground.width) // 2,
+                    (height - foreground.height) // 2,
+                ),
             )
     except OSError as exc:
         raise ControlMapBuildError("style_ref 图片无法解码") from exc
@@ -378,7 +418,7 @@ def _make_style_reference_asset(
         parameters=(
             ("source_content_hash", source.content_hash),
             ("source_object_path", source.object_path),
-            ("transform", "style-ref-cover-v1"),
+            ("transform", "style-ref-contain-blur-v2"),
         ),
     )
 

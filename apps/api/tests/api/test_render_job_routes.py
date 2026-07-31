@@ -137,6 +137,24 @@ def login_with_openid(client: TestClient, openid: str) -> dict:
     return response.json()
 
 
+def user_camera_payload() -> dict:
+    return {
+        "structure_room_ids": ["843"],
+        "room_cameras": [
+            {
+                "room_id": "843",
+                "eye_x_mm": -17800,
+                "eye_y_mm": -1700,
+                "target_x_mm": -14500,
+                "target_y_mm": 500,
+                "eye_height_mm": 1600,
+                "target_height_mm": 1000,
+                "fov_horizontal_deg": 65,
+            }
+        ],
+    }
+
+
 def create_render_job(
     client: TestClient,
     session: dict,
@@ -148,9 +166,10 @@ def create_render_job(
         json={
             "plan_id": plan_id,
             "style_template_id": "style-modern-minimal",
+            **user_camera_payload(),
         },
     )
-    assert response.status_code == 201
+    assert response.status_code == 201, response.text
     return response.json()
 
 
@@ -204,7 +223,11 @@ def test_create_render_job_route_rejects_semantically_empty_structure() -> None:
         response = context.client.post(
             "/api/v1/render-jobs",
             headers=user_auth_headers(session),
-            json={"plan_id": "plan-bad", "style_template_id": "style-modern-minimal"},
+            json={
+                "plan_id": "plan-bad",
+                "style_template_id": "style-modern-minimal",
+                **user_camera_payload(),
+            },
         )
 
         assert response.status_code == 422
@@ -242,6 +265,7 @@ def test_create_render_job_returns_503_without_default_ai_model() -> None:
             json={
                 "plan_id": "kjl-sz-sunshine-a2",
                 "style_template_id": "style-modern-minimal",
+                **user_camera_payload(),
             },
         )
         quota_response = context.client.get(
@@ -273,6 +297,7 @@ def test_create_render_job_route_uses_room_name_overrides(
         json={
             "plan_id": "kjl-sz-sunshine-a2",
             "style_template_id": "style-modern-minimal",
+            **user_camera_payload(),
             "room_name_overrides": [
                 {
                     "room_id": "843",
@@ -321,6 +346,7 @@ def test_create_render_job_route_is_idempotent_with_idempotency_key(
         json={
             "plan_id": "kjl-sz-sunshine-a2",
             "style_template_id": "style-modern-minimal",
+            **user_camera_payload(),
         },
     )
     second_response = client.post(
@@ -329,6 +355,7 @@ def test_create_render_job_route_is_idempotent_with_idempotency_key(
         json={
             "plan_id": "kjl-sz-sunshine-a2",
             "style_template_id": "style-modern-minimal",
+            **user_camera_payload(),
         },
     )
     quota_response = client.get(
@@ -366,6 +393,7 @@ def test_render_job_routes_require_wechat_session(client: TestClient) -> None:
         json={
             "plan_id": "kjl-sz-sunshine-a2",
             "style_template_id": "style-modern-minimal",
+            **user_camera_payload(),
         },
     )
     get_response = client.get("/api/v1/render-jobs/not-found")
@@ -383,6 +411,7 @@ def test_render_job_routes_reject_forged_user_header(client: TestClient) -> None
         json={
             "plan_id": "kjl-sz-sunshine-a2",
             "style_template_id": "style-modern-minimal",
+            **user_camera_payload(),
         },
     )
 
@@ -411,6 +440,7 @@ def test_create_render_job_route_returns_404_for_unknown_plan(
         json={
             "plan_id": "not-found",
             "style_template_id": "style-modern-minimal",
+            **user_camera_payload(),
         },
     )
 
@@ -446,6 +476,7 @@ def test_create_render_job_route_binds_structure_snapshot_id(
         json={
             "plan_id": "kjl-sz-sunshine-a2",
             "style_template_id": "style-modern-minimal",
+            **user_camera_payload(),
             "structure_snapshot_id": structure_snapshot_id,
             "structure_room_ids": ["843"],
         },
@@ -529,6 +560,7 @@ def test_create_render_job_route_returns_409_when_quota_exceeded() -> None:
             json={
                 "plan_id": "kjl-sz-sunshine-a2",
                 "style_template_id": "style-modern-minimal",
+                **user_camera_payload(),
             },
         )
     finally:
@@ -589,6 +621,7 @@ def test_create_render_job_route_maps_client_freeze_error_to_422(
             json={
                 "plan_id": "kjl-sz-sunshine-a2",
                 "style_template_id": "style-modern-minimal",
+                **user_camera_payload(),
             },
         )
         assert response.status_code == 422
@@ -619,6 +652,7 @@ def test_create_render_job_route_maps_build_failed_freeze_error_to_500(
             json={
                 "plan_id": "kjl-sz-sunshine-a2",
                 "style_template_id": "style-modern-minimal",
+                **user_camera_payload(),
             },
         )
         assert response.status_code == 500

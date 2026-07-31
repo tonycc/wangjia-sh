@@ -17,10 +17,9 @@ from app.domains.quotas.service import QuotaReversalError, QuotaService
 from app.domains.rendering import error_codes
 from app.domains.rendering.config_freeze import RENDER_CONFIG_SNAPSHOT_V1
 from app.domains.rendering.control_bundle import (
-    CONTROL_BUNDLE_SCHEMA_V1,
-    CONTROL_RENDERER_VERSION,
     DELIVERY_MODEL_INPUT,
     SUPPORTED_CONTROL_BUNDLE_SCHEMA_VERSIONS,
+    SUPPORTED_CONTROL_RENDERER_VERSIONS,
     ControlMapBuildError,
     _derive_bundle_hash,
     build_control_bundle,
@@ -40,24 +39,15 @@ from app.domains.rendering.control_maps import (
 from app.domains.rendering.furniture_layout import (
     FurnitureItem,
     FurnitureLayout,
-    kitchen_hint_from_rooms,
     layout_structure_hash,
-    layout_to_prompt_text,
-    rebuild_fixed_items,
-    solve_room_layout,
 )
 from app.domains.rendering.perspective import (
     SUPPORTED_CAMERA_CONTRACT_VERSIONS,
     CameraXY,
-    FurnitureSpot,
-    VisibleOpening,
-    camera_for_room,
-    furniture_screen_spots,
     parse_camera_params,
-    visible_openings,
 )
 from app.domains.rendering.preflight import check_camera, run_preflight
-from app.domains.rendering.prompt import RenderPrompt, RenderPromptBuilder
+from app.domains.rendering.prompt import RenderPrompt
 from app.domains.rendering.quality import (
     QualityChecker,
     QualityCheckError,
@@ -72,10 +62,7 @@ from app.domains.rendering.quality_gate import (
 )
 from app.domains.rendering.quality_report import canonical_json_sha256 as _canonical_json_sha256
 from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
-from app.domains.rendering.semantic_map import (
-    SEMANTIC_PALETTE_V1,
-    SUPPORTED_SEMANTIC_PALETTE_VERSIONS,
-)
+from app.domains.rendering.semantic_map import SUPPORTED_SEMANTIC_PALETTE_VERSIONS
 from app.domains.rendering.service import RenderJobNotFoundError
 from app.domains.rendering.size_contract import SizeContract
 from app.domains.rendering.state_machine import (
@@ -92,7 +79,7 @@ from app.domains.rendering.structure_validation import (
 from app.domains.rendering.viewport_contract import (
     CAMERA_VIEWPORT_CONTRACT_VERSION,
 )
-from app.domains.scenes.schemas import SceneSpecV1, ValueSource
+from app.domains.scenes.schemas import SceneSpecV1
 from app.domains.scenes.schemas_v2 import FrozenInputContractV2, SceneSpecV2
 from app.domains.scenes.service import SceneSpecSnapshotService
 from app.integrations.ai_render.base import (
@@ -163,15 +150,7 @@ SceneSpec = SceneSpecV1 | SceneSpecV2
 
 
 def _spec_camera_xy(spec: SceneSpec) -> CameraXY | None:
-    """冻结机位:spec.presentation.camera 的平面 eye/target。
-
-    冻结时若用户未选定机位,builder 存的是 output_size=1280 方图下的推导相机,
-    与渲染画布(尺寸契约)不同源——该情形返回 None,由调用点按渲染画布经
-    camera_for_room 推导(与运行时相机逐字节同源,bundle camera_hash 相等)。
-
-    取整到毫米:canonical 3 位小数往返会引入 1e-13 mm 量级浮点抖动,而投影/
-    renderer 实际按整数像素栅格工作——取整不改变任何可见几何。
-    """
+    """读取冻结的完整用户相机；无 v2 viewport 即视为不支持的历史任务。"""
     if isinstance(spec, SceneSpecV2):
         viewport = spec.presentation.viewport_contract
         if viewport is not None:
@@ -179,20 +158,26 @@ def _spec_camera_xy(spec: SceneSpec) -> CameraXY | None:
                 (viewport.eye_mm.x, viewport.eye_mm.z),
                 (viewport.target_mm.x, viewport.target_mm.z),
             )
-    camera = spec.presentation.camera
-    output = spec.presentation.output_size
-    if (output.width, output.height) != (1280, 1280):
-        # 未来 builder 开始按渲染画布冻结推导相机后,直接采用冻结值
-        return (
-            (round(camera.plan_eye.x), round(camera.plan_eye.y)),
-            (round(camera.plan_target.x), round(camera.plan_target.y)),
-        )
-    if camera.source is ValueSource.USER_OVERRIDE:
-        return (
-            (round(camera.plan_eye.x), round(camera.plan_eye.y)),
-            (round(camera.plan_target.x), round(camera.plan_target.y)),
-        )
     return None
+
+
+def _spec_camera_render_parameters(
+    spec: SceneSpec | None,
+) -> tuple[float | None, float | None, float | None]:
+    """返回控制图消费的冻结 eye/target height(m) 与水平 FOV(deg)。
+
+    仅 V2 viewport 合同具备跨预览/控制图可复用的完整相机；缺失返回 None，
+    由当前链路确定性拒绝，不做兼容推导。
+    """
+    if isinstance(spec, SceneSpecV2):
+        viewport = spec.presentation.viewport_contract
+        if viewport is not None:
+            return (
+                viewport.eye_mm.y / 1000,
+                viewport.target_mm.y / 1000,
+                viewport.fov_horizontal_deg,
+            )
+    return (None, None, None)
 
 
 def _camera_hash(camera_xy: CameraXY | None) -> str:
@@ -415,15 +400,9 @@ class RenderPipeline:
             self._set_job_status(job, RenderJobStatus.RENDERING)
 
     def _render_scenes(self, job: db_models.RenderJob) -> None:
-        spatial_model = self._prepare_spatial_model(job)
-        fixed_by_room = self._load_layout_overrides(job)  # 回退路径:用户覆盖钉住重排
-        # A7 冻结优先;job 有冻结(字段非 NULL,含 `{}`)但 size_contract 残缺/非法 →
-        # None,各场景以 input_snapshot_invalid 硬失败(§4 原则 #10,绝不回退运行时推导)。
+        # 新任务必须具备冻结尺寸合同；缺失或非法直接失败。
         size_contract = self._size_contract_for_job(job)
-        size_contract_invalid = (
-            size_contract is None and job.renderer_config_snapshot_json is not None
-        )
-        prompt_builder = RenderPromptBuilder()
+        size_contract_invalid = size_contract is None
         for scene in sorted(job.scenes, key=lambda render_scene: render_scene.room_type):
             if RenderSceneStatus(scene.status) == RenderSceneStatus.SUCCEEDED:
                 continue
@@ -434,13 +413,8 @@ class RenderPipeline:
                 # retry_failed_scene 显式重置)。跳过,不调模型不写资产。
                 continue
 
-            # A8 冻结输入(设计 §4 原则 #1):scene 挂了 SceneSpecSnapshot → 布局/机位从
-            # 冻结 spec 读(layout_revision 与用户确认摆位已固化,绝不重解);无快照
-            # (scene_spec_snapshot_id IS NULL,旧数据/直接构造)→ 回退现状的运行时
-            # 求解 + scene.camera_params。
-            # #3(§4 原则 #10):fail-closed 边界只看快照字段是否 NULL——id 非 NULL
-            # 而读取/校验失败(行缺失或内容损坏),一律 input_snapshot_invalid 硬失败,
-            # 绝不回退运行时重解,无任何豁免(不看是否首渲、不看行是否缺失)。
+            # 新任务只消费完整 SceneSpec V2：结构、布局、用户相机和输入合同均冻结；
+            # 缺失、旧版本或损坏一律 input_snapshot_invalid，不存在运行时重解分支。
             try:
                 frozen_spec = self._load_frozen_scene_spec(job, scene)
             except InputSnapshotInvalidError as error:
@@ -461,20 +435,11 @@ class RenderPipeline:
                 )
                 self._notify_scene_progress()
                 continue
-            if frozen_spec is not None:
-                frozen_camera_xy = _spec_camera_xy(frozen_spec)
-                frozen_layout = _layout_from_spec(frozen_spec)
-                scene_spatial_model = (
-                    _spatial_model_from_v2(frozen_spec)
-                    if isinstance(frozen_spec, SceneSpecV2)
-                    else spatial_model
-                )
-            else:
-                frozen_camera_xy = None
-                frozen_layout = None
-                scene_spatial_model = spatial_model
+            frozen_camera_xy = _spec_camera_xy(frozen_spec)
+            frozen_layout = _layout_from_spec(frozen_spec)
+            scene_spatial_model = _spatial_model_from_v2(frozen_spec)
 
-            # V2 的结构闸只看冻结规范化结果；V1/无快照保持历史运行时结构语义。
+            # 结构闸只看冻结后的规范化结构。
             structure_failure = self._structure_scene_failure(
                 scene_spatial_model,
                 scene,
@@ -495,75 +460,34 @@ class RenderPipeline:
             attempt: db_models.RenderAttempt | None = None
             try:
                 control_width, control_height = size_contract.provider_input
-                # 布局:frozen 优先(不重解,§3.1);回退路径才 solve_room_layout(含用户覆盖)
+                # 布局只取冻结结果，不在 worker 内重解。
                 target_room = select_target_room(
                     scene_spatial_model.rooms,
                     scene.structure_room_id,
                     scene.room_type,
                 )
-                if frozen_layout is not None:
-                    layout = frozen_layout
-                else:
-                    layout = (
-                        solve_room_layout(
-                            target_room,
-                            structure_hash=(
-                                job.structure_snapshot.id
-                                if job.structure_snapshot is not None else "runtime"
-                            ),
-                            room_label=scene.room_type,
-                            openings=scene_spatial_model.openings,
-                            fixed_items=fixed_by_room.get(target_room.id),
-                            kitchen_hint=kitchen_hint_from_rooms(
-                                scene_spatial_model.rooms
-                            ),
-                        )
-                        if target_room is not None else None
-                    )
-                # 机位:冻结 spec 的 presentation.camera(用户确认的)优先;
-                # spec 相机是冻结时 output_size 下的推导值(无用户机位)→ None,
-                # 按渲染画布经 camera_for_room 推导,与运行时相机逐字节同源;
-                # 无 spec 回退运行时解析用户选定机位(小程序 3D 预览)。
-                # 用户机位(冻结 spec 或 scene.camera_params)被 check_camera 判非法
-                # (数值越界/几何上越出目标房间)→ 不再由 camera_for_room 静默替换为
-                # 启发式机位:以 input_camera_invalid 显式失败(§6.2「相机位于合法
-                # 区域」,与 preflight 同码)。target_room=None 时房间校验跳过。
+                layout = frozen_layout
+                # 机位只读取冻结的 v2 viewport。开发环境已干净切换，不再从
+                # scene.camera_params 或房间几何推导历史机位。
                 scene_camera_xy = frozen_camera_xy
-                camera_is_derived = scene_camera_xy is None
-                camera_override_invalid = False
-                if scene_camera_xy is None:
-                    user_camera_xy = _scene_camera_xy(scene)
-                    if user_camera_xy is not None:
-                        user_result = check_camera(user_camera_xy, target_room)
-                        if user_result.ok:
-                            scene_camera_xy = user_camera_xy
-                            camera_is_derived = False
-                        else:
-                            camera_override_invalid = True
-                else:
-                    if not check_camera(scene_camera_xy, target_room).ok:
-                        camera_override_invalid = True
-                if scene_camera_xy is None and target_room is not None:
-                    derived = camera_for_room(
-                        target_room, control_width, control_height
-                    )
-                    scene_camera_xy = (
-                        (derived.eye[0] * 1000, derived.eye[2] * 1000),
-                        (derived.target[0] * 1000, derived.target[2] * 1000),
-                    )
+                camera_override_invalid = (
+                    scene_camera_xy is None
+                    or not check_camera(scene_camera_xy, target_room).ok
+                )
                 # A8:ControlBundle 替换单图三分支——whitebox(含可选家具体块)+ semantic
                 # 双图同源构建(同一 size_contract/room/camera),真实 role。
                 try:
                     bundle_schema_version = (
                         frozen_spec.metadata.input_contract.control_bundle_schema_version
-                        if isinstance(frozen_spec, SceneSpecV2)
-                        else CONTROL_BUNDLE_SCHEMA_V1
                     )
+                    (
+                        camera_eye_height_m,
+                        camera_target_height_m,
+                        camera_fov_horizontal_deg,
+                    ) = _spec_camera_render_parameters(frozen_spec)
                     style_reference = load_style_reference_input(
                         (
                             frozen_spec.design.style_reference
-                            if isinstance(frozen_spec, SceneSpecV2)
-                            else None
                         ),
                         self.storage,
                     )
@@ -579,9 +503,7 @@ class RenderPipeline:
                         furniture_style=self.furniture_control_style,
                         scene_spec_hash=(
                             frozen_spec.metadata.content_hash
-                            if frozen_spec is not None
-                            and frozen_spec.metadata.content_hash
-                            else (
+                            or (
                                 job.structure_snapshot.id
                                 if job.structure_snapshot is not None else "runtime"
                             )
@@ -598,9 +520,13 @@ class RenderPipeline:
                         style_reference=style_reference,
                         semantic_palette_version=(
                             frozen_spec.metadata.input_contract.semantic_palette_version
-                            if isinstance(frozen_spec, SceneSpecV2)
-                            else SEMANTIC_PALETTE_V1
                         ),
+                        control_renderer_version=(
+                            frozen_spec.metadata.input_contract.control_renderer_version
+                        ),
+                        camera_eye_height_m=camera_eye_height_m,
+                        camera_target_height_m=camera_target_height_m,
+                        camera_fov_horizontal_deg=camera_fov_horizontal_deg,
                     )
                 except ControlMapBuildError as error:
                     # 理论不可达:结构闸已确认目标房间存在且有效。显式失败而非无控制图裸跑。
@@ -635,7 +561,7 @@ class RenderPipeline:
                         scene_spatial_model,
                         scene.structure_room_id,
                         scene.room_type,
-                        None if camera_is_derived else scene_camera_xy,
+                        scene_camera_xy,
                         bundle_for_model,
                         size_contract,
                         preflight_protocol,
@@ -740,72 +666,11 @@ class RenderPipeline:
                     output_size=bundle_for_model.output_size,
                     control_maps=sent_assets,
                 )
-                furniture_plan_text = ""
-                scene_openings: list[VisibleOpening] | None = None
-                furniture_spots: list[FurnitureSpot] | None = None
-                # 家具体块进了控制图 → prompt 必须声明占位语义 + 逐件身份锚定。
-                furniture_control_active = (
-                    self.furniture_control_style != "none"
-                    and layout is not None
+                render_prompt = RenderPrompt(
+                    prompt=frozen_spec.design.frozen_prompt,
+                    negative_prompt=frozen_spec.design.frozen_negative_prompt,
                 )
-                wireframe_active = (
-                    self.furniture_control_style == "wireframe"
-                    and layout is not None
-                )
-                filled_active = (
-                    self.furniture_control_style in {"filled", "filled_v2", "filled_v3"}
-                    and layout is not None
-                )
-                if target_room is not None and layout is not None:
-                    # 布局(冻结重建或运行时求解)→ prompt 家具描述(图文一致,只述放下的家具)
-                    furniture_plan_text = layout_to_prompt_text(layout, scene.room_type)
-                    # 可见开口(含方位)与控制图同一相机,图文一致(OPT1-3 收尾);
-                    # 门方位锚定/无窗声明据此生成
-                    scene_openings = visible_openings(
-                        scene_spatial_model,
-                        target_room,
-                        control_width,
-                        control_height,
-                        camera_xy=scene_camera_xy,
-                    )
-                    if furniture_control_active:
-                        # 家具方位锚定与控制图同一相机:逐件点名身份,防两跳重排
-                        furniture_spots = furniture_screen_spots(
-                            target_room, layout.items, control_width, control_height,
-                            camera_xy=scene_camera_xy,
-                        )
-                if isinstance(frozen_spec, SceneSpecV2):
-                    render_prompt = RenderPrompt(
-                        prompt=frozen_spec.design.frozen_prompt,
-                        negative_prompt=frozen_spec.design.frozen_negative_prompt,
-                    )
-                    style_code = frozen_spec.metadata.style_template_code or ""
-                else:
-                    render_prompt = prompt_builder.build(
-                        model=scene_spatial_model,
-                        room_type=scene.room_type,
-                        style_name=job.style_template.name,
-                        style_prompt_config=job.style_template.prompt_config,
-                        has_control_image=True,
-                        room_id=scene.structure_room_id,
-                        furniture_plan_text=furniture_plan_text,
-                        visible_openings=scene_openings,
-                        render_mode=self.render_mode,
-                        control_map_style=self.control_map_style,
-                        furniture_wireframe=wireframe_active,
-                        furniture_filled=filled_active,
-                        furniture_directional=(
-                            self.furniture_control_style == "filled_v3"
-                        ),
-                        furniture_spots=furniture_spots,
-                        furniture_names=(
-                            [item.name for item in layout.items]
-                            if layout is not None
-                            else None
-                        ),
-                        semantic_palette_version=SEMANTIC_PALETTE_V1,
-                    )
-                    style_code = job.style_template.code
+                style_code = frozen_spec.metadata.style_template_code or ""
                 # write-ahead:调 renderer 前先写 RUNNING 行并独立 commit(调用前崩溃亦有痕)。
                 # A8:bundle_hash 参与 attempt.input_hash(重放/对账/缓存键)。
                 # #2:input_hash 写实发口径(单图降级 = whitebox-only 子集 hash)。
@@ -1271,12 +1136,26 @@ class RenderPipeline:
             replay = self._candidate_replay_context(scene)
             if replay is None:
                 return
-            spatial_model, layout, size_contract = replay
+            spatial_model, layout, size_contract, frozen_spec = replay
+            (
+                camera_eye_height_m,
+                camera_target_height_m,
+                camera_fov_horizontal_deg,
+            ) = _spec_camera_render_parameters(frozen_spec)
             instance_map = render_instance_map(
                 spatial_model, scene.room_type, layout,
                 *size_contract.provider_input,
                 room_id=scene.structure_room_id,
                 camera_xy=self._candidate_camera_xy(scene),
+                camera_eye_height_m=(
+                    camera_eye_height_m
+                ),
+                camera_target_height_m=(
+                    camera_target_height_m
+                ),
+                camera_fov_horizontal_deg=(
+                    camera_fov_horizontal_deg
+                ),
             )
             if instance_map is None:
                 return
@@ -1329,7 +1208,7 @@ class RenderPipeline:
             layout = self._candidate_layout(scene)
             if layout is None:
                 return None
-            return spatial_model, layout, size_contract
+            return spatial_model, layout, size_contract, frozen_spec
         except Exception:  # noqa: BLE001
             return None
 
@@ -1734,44 +1613,27 @@ class RenderPipeline:
             bundle_for_delivery,
             load_style_reference_input,
         )
-        from app.domains.rendering.control_maps import SpatialModelBuilder
-        from app.domains.rendering.structure_validation import structure_snapshot_source
 
         job = scene.render_job
         size_contract = self._size_contract_for_job(job)
         if job.structure_snapshot is None or size_contract is None:
             raise RuntimeError("execute 全局重生成缺少结构快照或 size_contract")
         frozen_spec = self._load_frozen_scene_spec(job, scene)
-        if frozen_spec is None:
-            raise RuntimeError("execute 全局重生成缺少冻结 SceneSpec")
         layout = _layout_from_spec(frozen_spec)
         camera_xy = _spec_camera_xy(frozen_spec)
-        spatial_model = (
-            _spatial_model_from_v2(frozen_spec)
-            if isinstance(frozen_spec, SceneSpecV2)
-            else SpatialModelBuilder().build(
-                structure_snapshot_source(job.structure_snapshot)
-            )
-        )
-        # 派生机位(非用户选定):_spec_camera_xy 返回 None 时,按初次生成同源经
-        # camera_for_room 推导——不能直接用 None 构建 bundle(_camera_hash(None)),
-        # 否则 A2 与 Q0 回放按 provider 尺寸推导的相机得到不同 hash(审核 P1)。
+        spatial_model = _spatial_model_from_v2(frozen_spec)
         if camera_xy is None:
-            target_room = select_target_room(
-                spatial_model.rooms, scene.structure_room_id, scene.room_type
-            )
-            if target_room is not None:
-                control_width, control_height = size_contract.provider_input
-                derived = camera_for_room(target_room, control_width, control_height)
-                camera_xy = (
-                    (derived.eye[0] * 1000, derived.eye[2] * 1000),
-                    (derived.target[0] * 1000, derived.target[2] * 1000),
-                )
+            raise RuntimeError("execute 全局重生成缺少冻结用户相机")
         scene_spec_hash = (
             frozen_spec.metadata.content_hash
             if frozen_spec.metadata and frozen_spec.metadata.content_hash
             else (job.structure_snapshot.id if job.structure_snapshot is not None else "runtime")
         )
+        (
+            camera_eye_height_m,
+            camera_target_height_m,
+            camera_fov_horizontal_deg,
+        ) = _spec_camera_render_parameters(frozen_spec)
         bundle = build_control_bundle(
             spatial_model,
             scene.room_type,
@@ -1783,24 +1645,16 @@ class RenderPipeline:
             scene_spec_hash=scene_spec_hash,
             camera_hash=_camera_hash_for_spec(frozen_spec, camera_xy),
             layout_hash=(layout_structure_hash(layout.to_dict()) if layout is not None else ""),
-            schema_version=(
-                frozen_spec.metadata.input_contract.control_bundle_schema_version
-                if isinstance(frozen_spec, SceneSpecV2)
-                else CONTROL_BUNDLE_SCHEMA_V1
-            ),
+            schema_version=frozen_spec.metadata.input_contract.control_bundle_schema_version,
             style_reference=load_style_reference_input(
-                (
-                    frozen_spec.design.style_reference
-                    if isinstance(frozen_spec, SceneSpecV2)
-                    else None
-                ),
+                frozen_spec.design.style_reference,
                 self.storage,
             ),
-            semantic_palette_version=(
-                frozen_spec.metadata.input_contract.semantic_palette_version
-                if isinstance(frozen_spec, SceneSpecV2)
-                else SEMANTIC_PALETTE_V1
-            ),
+            semantic_palette_version=frozen_spec.metadata.input_contract.semantic_palette_version,
+            control_renderer_version=frozen_spec.metadata.input_contract.control_renderer_version,
+            camera_eye_height_m=camera_eye_height_m,
+            camera_target_height_m=camera_target_height_m,
+            camera_fov_horizontal_deg=camera_fov_horizontal_deg,
         )
         control_maps = self._sign_control_maps(job, scene, bundle, self._next_attempt_no(scene.id))
         # A2 input_hash 与 Q0 契约一致:重建 bundle 的 _derive_bundle_hash(与初次生成
@@ -2552,23 +2406,12 @@ class RenderPipeline:
 
     def _load_frozen_scene_spec(
         self, job: db_models.RenderJob, scene: db_models.RenderScene
-    ) -> SceneSpecV1 | SceneSpecV2 | None:
-        """A8 冻结输入(设计 §4 原则 #1):读 scene 绑定的 SceneSpecSnapshot。
-
-        - scene_spec_snapshot_id IS NULL(旧数据/直接构造)→ 返回 None,调用方
-          回退运行时求解路径,兼容性不变;
-        - id 存在但行缺失/校验失败 → 抛 InputSnapshotInvalidError(#3,
-          §4 原则 #10「配置变更只影响新任务」):调用方以 input_snapshot_invalid
-          显式失败该场景,**绝不回退运行时重解**——行物理缺失与内容损坏同等
-          处理,无豁免。
-
-        实现:同一 session 的 identity map 可能缓存着冻结期读入的干净行——
-        与 SceneSpecSnapshotService.load_spec 同路径但另起一个同引擎的干净
-        session(autoflush=False,直读 DB 提交态)加载,绕开 identity map,
-        以持久化的提交态为准(损坏检测不被会话缓存掩盖)。
-        """
+    ) -> SceneSpecV2:
+        """读取当前唯一受支持的 SceneSpec V2；缺失或旧版本均硬失败。"""
         if scene.scene_spec_snapshot_id is None:
-            return None
+            raise InputSnapshotInvalidError(
+                "input_snapshot_invalid: 渲染场景缺少冻结 SceneSpec V2"
+            )
         clean_factory = sessionmaker(
             bind=self.db_session.get_bind(), autoflush=False, autocommit=False
         )
@@ -2578,8 +2421,9 @@ class RenderPipeline:
                     tenant_id=job.tenant_id,
                     snapshot_id=scene.scene_spec_snapshot_id,
                 )
-                if isinstance(spec, SceneSpecV2):
-                    self._validate_v2_runtime_contract(job, spec)
+                if not isinstance(spec, SceneSpecV2):
+                    raise ValueError("仅支持 SceneSpec V2")
+                self._validate_v2_runtime_contract(job, spec)
                 return spec
         except Exception as error:
             log_event(
@@ -2634,13 +2478,14 @@ class RenderPipeline:
                 f"{frozen_contract.control_bundle_schema_version!r} "
                 "当前运行时不支持"
             )
-        current_versions = {"control_renderer_version": CONTROL_RENDERER_VERSION}
-        for field, current in current_versions.items():
-            if getattr(frozen_contract, field) != current:
-                raise ValueError(
-                    f"SceneSpec V2 {field}={getattr(frozen_contract, field)!r} "
-                    f"当前运行时不支持"
-                )
+        if (
+            frozen_contract.control_renderer_version
+            not in SUPPORTED_CONTROL_RENDERER_VERSIONS
+        ):
+            raise ValueError(
+                "SceneSpec V2 control_renderer_version="
+                f"{frozen_contract.control_renderer_version!r} 当前运行时不支持"
+            )
         if (
             frozen_contract.semantic_palette_version
             not in SUPPORTED_SEMANTIC_PALETTE_VERSIONS
@@ -2669,60 +2514,36 @@ class RenderPipeline:
 
     def _style_code_for_scene(self, scene: db_models.RenderScene) -> str:
         spec = self._load_frozen_scene_spec(scene.render_job, scene)
-        if isinstance(spec, SceneSpecV2):
-            return spec.metadata.style_template_code or ""
-        return scene.render_job.style_template.code
+        return spec.metadata.style_template_code or ""
 
     def _size_contract_for_job(self, job: db_models.RenderJob) -> SizeContract | None:
-        """A8 尺寸契约(§6.3 / A7):优先 job 冻结的 renderer_config_snapshot_json
-        .size_contract;仅当该字段为 None(NULL,旧数据/直接构造)→ 运行时推导
-        (control_image_size 视为 logical_viewport/provider_input 同源,
-        requested_output 近似取同值)。
-
-        推导路径挂 resize-policy-v1 之外显式版本,留痕可与冻结契约区分。
-
-        fail-closed 边界只看快照字段是否 NULL(#3,§4 原则 #10):字段非 None
-        即视为"有冻结"——此时 version 缺失/非 RENDER_CONFIG_SNAPSHOT_V1、
-        size_contract 缺失(含字段为 ``{}``)/非 dict/解析失败/非法值,一律
-        返回 None,调用方对全部场景以 input_snapshot_invalid 硬失败,绝不回退
-        运行时推导(第四轮审核 P1:version 校验与 size_contract 校验同一边界,
-        worker 不按旧版本重建、pipeline 也不按旧版本消费,杜绝两侧口径分裂
-        的混用);仅字段为 None 才回退运行时推导,与旧行为一致。
-        """
+        """只读取新任务冻结的尺寸合同；缺失、旧版本或非法值均返回 None。"""
         snapshot = job.renderer_config_snapshot_json
-        if snapshot is not None:
-            if (
-                not isinstance(snapshot, dict)
-                or snapshot.get("version") != RENDER_CONFIG_SNAPSHOT_V1
-            ):
-                log_event(
-                    "render.renderer_config_snapshot.unsupported_version",
-                    job_id=job.id,
-                    snapshot_version=(
-                        snapshot.get("version") if isinstance(snapshot, dict) else None
-                    ),
-                )
-                return None
-            raw = snapshot.get("size_contract")
-            if isinstance(raw, dict):
-                try:
-                    return SizeContract(
-                        logical_viewport=_size_pair(raw["logical_viewport"]),
-                        provider_input=_size_pair(raw["provider_input"]),
-                        requested_output=_size_pair(raw["requested_output"]),
-                        resize_policy_version=str(raw["resize_policy_version"]),
-                    )
-                except (KeyError, TypeError, ValueError):
-                    pass
-            log_event("render.size_contract.snapshot_invalid", job_id=job.id)
+        if (
+            not isinstance(snapshot, dict)
+            or snapshot.get("version") != RENDER_CONFIG_SNAPSHOT_V1
+        ):
+            log_event(
+                "render.renderer_config_snapshot.unsupported_version",
+                job_id=job.id,
+                snapshot_version=(
+                    snapshot.get("version") if isinstance(snapshot, dict) else None
+                ),
+            )
             return None
-        provider_input = self.control_image_size or (1280, 1280)
-        return SizeContract(
-            logical_viewport=provider_input,
-            provider_input=provider_input,
-            requested_output=provider_input,
-            resize_policy_version="runtime-derived",
-        )
+        raw = snapshot.get("size_contract")
+        if isinstance(raw, dict):
+            try:
+                return SizeContract(
+                    logical_viewport=_size_pair(raw["logical_viewport"]),
+                    provider_input=_size_pair(raw["provider_input"]),
+                    requested_output=_size_pair(raw["requested_output"]),
+                    resize_policy_version=str(raw["resize_policy_version"]),
+                )
+            except (KeyError, TypeError, ValueError):
+                pass
+        log_event("render.size_contract.snapshot_invalid", job_id=job.id)
+        return None
 
     @staticmethod
     def _provider_failure_code(error: AiRenderError) -> str:
@@ -2732,38 +2553,6 @@ class RenderPipeline:
         if class_name in error_codes.LEGACY_TO_GROUPED:
             return error_codes.to_grouped_code(class_name)
         return error_codes.PROVIDER_ERROR
-
-    def _load_layout_overrides(
-        self, job: db_models.RenderJob
-    ) -> dict[str, list[FurnitureItem]]:
-        """LI-4:该 job 用户对本结构快照的布局覆盖 → fixed_items(钉住重排)。
-
-        覆盖按 (tenant, user, structure_snapshot) 定位;结构快照内容变更致 structure_hash
-        不匹配则判失效,回退求解器布局(不静默套用旧摆位)。
-        """
-        snapshot = job.structure_snapshot
-        if snapshot is None or not job.user_id:
-            return {}
-        override = (
-            self.db_session.query(db_models.FurnitureLayoutOverride)
-            .filter_by(
-                tenant_id=job.tenant_id,
-                user_id=job.user_id,
-                structure_snapshot_id=snapshot.id,
-            )
-            .one_or_none()
-        )
-        if override is None:
-            return {}
-        source = structure_snapshot_source(snapshot)
-        if override.structure_hash != layout_structure_hash(source):
-            log_event(
-                "render.layout_override.stale",
-                job_id=job.id,
-                snapshot_id=snapshot.id,
-            )
-            return {}
-        return rebuild_fixed_items(override.overrides)
 
     def _structure_scene_failure(
         self,

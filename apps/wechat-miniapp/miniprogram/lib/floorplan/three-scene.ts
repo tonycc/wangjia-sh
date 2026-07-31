@@ -1063,6 +1063,14 @@ export function buildFurnitureModelGroup(
   const pillowWhite = trackMaterial(new THREE.MeshLambertMaterial({ color: 0xf7f3ea }));
   const ceramic = trackMaterial(new THREE.MeshLambertMaterial({ color: 0xf4f5f2 }));
   const appliance = trackMaterial(new THREE.MeshLambertMaterial({ color: 0x9aa1a7 }));
+  const showerFrame = trackMaterial(new THREE.MeshLambertMaterial({ color: 0x9ca7aa }));
+  const showerGlass = trackMaterial(new THREE.MeshBasicMaterial({
+    color: 0xc9e4eb,
+    depthWrite: false,
+    opacity: 0.22,
+    side: THREE.DoubleSide,
+    transparent: true,
+  }));
 
   for (const item of items) {
     const center = toThreePoint({ x: item.worldX, y: item.worldY }, sceneData.bounds, scale);
@@ -1148,9 +1156,48 @@ export function buildFurnitureModelGroup(
       // 马桶:座体 + 背侧水箱
       addBox(ceramic, depth - 120, height * 0.6, width * 0.75, 60, (height * 0.6) / 2, 0);
       addBox(ceramic, 120, height, width, -(depth - 120) / 2, height / 2, 0);
+    } else if (name.includes("淋浴")) {
+      // 淋浴加载失败回退：薄底盘 + 透明玻璃 + 细框，禁止用2米高实心块遮挡其他卫浴。
+      const trayHeight = Math.min(Math.max(height * 0.035, 40), 80);
+      const glassHeight = Math.max(height - trayHeight, 900);
+      const glassCenterUp = trayHeight + glassHeight / 2;
+      const glassThickness = 18;
+      const frameSize = 24;
+      addBox(ceramic, depth, trayHeight, width, 0, trayHeight / 2, 0);
+      addBox(
+        showerGlass,
+        glassThickness,
+        glassHeight,
+        width,
+        -(depth - glassThickness) / 2,
+        glassCenterUp,
+        0,
+      );
+      addBox(
+        showerGlass,
+        depth,
+        glassHeight,
+        glassThickness,
+        0,
+        glassCenterUp,
+        (width - glassThickness) / 2,
+      );
+      for (const front of [-(depth - frameSize) / 2, (depth - frameSize) / 2]) {
+        for (const side of [-(width - frameSize) / 2, (width - frameSize) / 2]) {
+          addBox(
+            showerFrame,
+            frameSize,
+            glassHeight,
+            frameSize,
+            front,
+            glassCenterUp,
+            side,
+          );
+        }
+      }
     } else if (
       name.includes("洗手台") || name.includes("水槽")
-      || name.includes("淋浴") || name.includes("浴缸")
+      || name.includes("浴缸")
     ) {
       addBox(ceramic, depth, height, width, 0, height / 2, 0);
     } else if (name.includes("灶") || name.includes("洗衣机") || name.includes("冰箱")) {

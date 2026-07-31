@@ -458,9 +458,7 @@ class QuantityService:
             statement = statement.where(QuantityExport.created_by == created_by)
         return list(self.db_session.scalars(statement))
 
-    def list_sync_failures(
-        self, tenant_id: str, project_code: str
-    ) -> list[QuantitySyncFailure]:
+    def list_sync_failures(self, tenant_id: str, project_code: str) -> list[QuantitySyncFailure]:
         return list(
             self.db_session.scalars(
                 select(QuantitySyncFailure)
@@ -572,7 +570,7 @@ class QuantityService:
         row = self.db_session.execute(
             select(MaterialSku.name, MaterialBrand.name)
             .join(MaterialProduct, MaterialSku.product_id == MaterialProduct.id)
-            .join(MaterialBrand, MaterialProduct.brand_id == MaterialBrand.id)
+            .outerjoin(MaterialBrand, MaterialProduct.brand_id == MaterialBrand.id)
             .where(
                 MaterialSku.id == sku_id,
                 MaterialSku.tenant_id == tenant_id,

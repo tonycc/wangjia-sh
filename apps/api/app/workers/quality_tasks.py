@@ -101,6 +101,7 @@ from app.domains.rendering.config_freeze import (
 )
 from app.domains.rendering.control_bundle import (
     CONTROL_BUNDLE_SCHEMA_V1,
+    CONTROL_RENDERER_VERSION,
     build_control_bundle,
     bundle_for_delivery,
     load_style_reference_input,
@@ -111,7 +112,6 @@ from app.domains.rendering.control_maps import (
 )
 from app.domains.rendering.furniture_layout import layout_structure_hash
 from app.domains.rendering.instance_map import render_instance_map
-from app.domains.rendering.perspective import camera_for_room
 from app.domains.rendering.preflight import check_camera
 from app.domains.rendering.quality_gate import (
     QUALITY_MODE_OFF,
@@ -484,6 +484,9 @@ def _run_q3_shadow(
             *replay_context.bundle.output_size,
             room_id=scene.structure_room_id,
             camera_xy=replay_context.camera_xy,
+            camera_eye_height_m=replay_context.camera_eye_height_m,
+            camera_target_height_m=replay_context.camera_target_height_m,
+            camera_fov_horizontal_deg=replay_context.camera_fov_horizontal_deg,
         )
         if instance_map is None:
             raise SemanticExpectationBuildError("instance map cannot be materialized")
@@ -1327,26 +1330,11 @@ def _materialize_replay_context(
             else SpatialModelBuilder().build(structure_snapshot_source(structure))
         )
         layout = pipeline_module._layout_from_spec(frozen_spec)
-        # 相机:与 pipeline 全链路同源——_spec_camera_xy 为 None(推导相机)
-        # 时,按渲染画布经 camera_for_room 推导并与 pipeline 同形缩放成世界
-        # 毫米;check_camera 判非法 → 视为物化失败(生产会以
-        # input_camera_invalid 硬失败,资产根本不该存在,回放无可信基准)。
+        # 相机只允许来自冻结的 v2 viewport；缺失视为历史任务，不再推导。
         camera_xy = pipeline_module._spec_camera_xy(frozen_spec)
         if camera_xy is None:
-            target_room = select_target_room(
-                spatial_model.rooms, scene.structure_room_id, scene.room_type
-            )
-            if target_room is not None:
-                control_width, control_height = size_contract.provider_input
-                derived = camera_for_room(target_room, control_width, control_height)
-                candidate = (
-                    (derived.eye[0] * 1000, derived.eye[2] * 1000),
-                    (derived.target[0] * 1000, derived.target[2] * 1000),
-                )
-                if not check_camera(candidate, target_room).ok:
-                    raise ValueError("derived camera rejected by check_camera")
-                camera_xy = candidate
-        elif not check_camera(
+            raise ValueError("frozen user camera missing")
+        if not check_camera(
             camera_xy,
             select_target_room(
                 spatial_model.rooms, scene.structure_room_id, scene.room_type
@@ -1354,6 +1342,11 @@ def _materialize_replay_context(
         ).ok:
             raise ValueError("frozen camera rejected by check_camera")
         scene_spec_hash = spec_row.content_hash or ""
+        (
+            camera_eye_height_m,
+            camera_target_height_m,
+            camera_fov_horizontal_deg,
+        ) = pipeline_module._spec_camera_render_parameters(frozen_spec)
         full_bundle = build_control_bundle(
             spatial_model,
             scene.room_type,
@@ -1392,6 +1385,14 @@ def _materialize_replay_context(
                 if isinstance(frozen_spec, SceneSpecV2)
                 else SEMANTIC_PALETTE_V1
             ),
+            control_renderer_version=(
+                frozen_spec.metadata.input_contract.control_renderer_version
+                if isinstance(frozen_spec, SceneSpecV2)
+                else CONTROL_RENDERER_VERSION
+            ),
+            camera_eye_height_m=camera_eye_height_m,
+            camera_target_height_m=camera_target_height_m,
+            camera_fov_horizontal_deg=camera_fov_horizontal_deg,
         )
         bundle = bundle_for_delivery(full_bundle)
     except Exception as error:  # noqa: BLE001 — 物化失败 = 记缺失,不翻转评测
@@ -1425,6 +1426,15 @@ def _materialize_replay_context(
         camera_hash=pipeline_module._camera_hash_for_spec(
             frozen_spec,
             camera_xy,
+        ),
+        camera_eye_height_m=(
+            camera_eye_height_m
+        ),
+        camera_target_height_m=(
+            camera_target_height_m
+        ),
+        camera_fov_horizontal_deg=(
+            camera_fov_horizontal_deg
         ),
     )
     # expected_bundle = 完整 bundle(与 pipeline attempt.input_hash / control_maps_sent

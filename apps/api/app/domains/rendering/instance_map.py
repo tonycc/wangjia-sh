@@ -31,13 +31,13 @@ from app.domains.rendering.perspective import (
     CameraXY,
     Vec3,
     camera_basis,
-    camera_for_room,
 )
 from app.domains.rendering.semantic_map import (
     _assemble_faces,
     _furniture_footprint,
     _raster_triangle,
     _to_world,
+    control_camera_for_room,
 )
 
 # 实例图背景:黑。24-bit ID 色空间排除背景色,黑色像素恒等于"无实例",
@@ -89,6 +89,9 @@ def render_instance_map(
     ceiling_height: float = 2.8,
     room_id: str | None = None,
     camera_xy: CameraXY | None = None,
+    camera_eye_height_m: float | None = None,
+    camera_target_height_m: float | None = None,
+    camera_fov_horizontal_deg: float | None = None,
 ) -> InstanceMapResult | None:
     """目标房间家具实例图 + 每实例统计。找不到目标房间返回 None(与其余渲染器同语义)。
 
@@ -100,7 +103,15 @@ def render_instance_map(
     room = select_target_room(model.rooms, room_id, room_type)
     if room is None:
         return None
-    camera = camera_for_room(room, width, height, eye_height=1.5, override_xy=camera_xy)
+    camera = control_camera_for_room(
+        room,
+        width,
+        height,
+        camera_xy=camera_xy,
+        eye_height_m=camera_eye_height_m,
+        target_height_m=camera_target_height_m,
+        fov_horizontal_deg=camera_fov_horizontal_deg,
+    )
     basis = camera_basis(camera)
     origin_x, origin_y = layout.origin_world_x, layout.origin_world_y
 

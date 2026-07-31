@@ -237,6 +237,9 @@ def _built_expectation(
         size_contract=contract,
         room_id="room-living",
         camera_xy=CAMERA_XY,
+        camera_eye_height_m=1.6,
+        camera_target_height_m=1.0,
+        camera_fov_horizontal_deg=65.0,
         furniture_layout=layout,
         furniture_style="filled",
         scene_spec_hash=HASHES["scene_spec_hash"],
@@ -250,6 +253,9 @@ def _built_expectation(
         *provider_input,
         room_id="room-living",
         camera_xy=CAMERA_XY,
+        camera_eye_height_m=1.6,
+        camera_target_height_m=1.0,
+        camera_fov_horizontal_deg=65.0,
     )
     assert instance is not None
     return build_semantic_expectation(
@@ -307,12 +313,24 @@ def test_builder_rejects_instance_map_dimension_mismatch() -> None:
         size_contract=contract,
         room_id="room-living",
         camera_xy=CAMERA_XY,
+        camera_eye_height_m=1.6,
+        camera_target_height_m=1.0,
+        camera_fov_horizontal_deg=65.0,
         scene_spec_hash=HASHES["scene_spec_hash"],
         camera_hash=HASHES["camera_hash"],
         layout_hash=HASHES["layout_hash"],
     )
     instance = render_instance_map(
-        model, "living_room", layout, 128, 128, room_id="room-living", camera_xy=CAMERA_XY
+        model,
+        "living_room",
+        layout,
+        128,
+        128,
+        room_id="room-living",
+        camera_xy=CAMERA_XY,
+        camera_eye_height_m=1.6,
+        camera_target_height_m=1.0,
+        camera_fov_horizontal_deg=65.0,
     )
     assert instance is not None
     with pytest.raises(SemanticExpectationBuildError, match="dimensions"):

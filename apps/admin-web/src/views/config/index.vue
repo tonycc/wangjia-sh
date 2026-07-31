@@ -127,11 +127,6 @@
               <el-switch v-model="flagsForm.render_retry_enabled" />
             </el-form-item>
             <el-form-item>
-              <template #label>效果图平面选版 <SrcTag :fields="flagsConfig?.customized_fields" name="render_space_plan_enabled" /></template>
-              <el-switch v-model="flagsForm.render_space_plan_enabled" />
-              <div class="field-note">开启后 C 端效果图页使用 2D 平面选机位版本；关闭回退 3D 预览版本</div>
-            </el-form-item>
-            <el-form-item>
               <template #label>微信订阅通知 <SrcTag :fields="flagsConfig?.customized_fields" name="wechat_subscribe_message_enabled" /></template>
               <el-switch v-model="flagsForm.wechat_subscribe_message_enabled" />
             </el-form-item>
@@ -351,7 +346,6 @@ const flagsConfig = ref<AdminFeatureFlagsConfig | null>(null);
 const flagsForm = reactive({
   consult_lead_enabled: true,
   render_retry_enabled: true,
-  render_space_plan_enabled: false,
   wechat_subscribe_message_enabled: false,
 });
 
@@ -361,7 +355,6 @@ async function loadFlags() {
     flagsConfig.value = c;
     flagsForm.consult_lead_enabled = c.consult_lead_enabled;
     flagsForm.render_retry_enabled = c.render_retry_enabled;
-    flagsForm.render_space_plan_enabled = c.render_space_plan_enabled;
     flagsForm.wechat_subscribe_message_enabled = c.wechat_subscribe_message_enabled;
   } catch {}
   flagsLoading.value = false;

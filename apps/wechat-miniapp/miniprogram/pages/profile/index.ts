@@ -2,51 +2,74 @@ import {
   clearSession,
   getSession,
   getTodayQuota,
+  listUserRenderJobs,
   type AuthSession,
 } from "../../services/api";
 
 function getAvatarLetter(session: AuthSession | null): string {
-  return session?.user_id ? "林" : "?";
+  return session ? "用" : "访";
 }
 
 function getUserName(session: AuthSession | null): string {
-  return session?.user_id ? "林女士" : "未登录";
+  if (!session) {
+    return "点击登录";
+  }
+
+  return session.phone || "微信用户";
 }
 
 Page({
   data: {
-    appointmentCount: 3,
+    appointmentCountText: "—",
     avatarLetter: "?",
-    designCount: 12,
-    favoriteCount: 8,
+    dashboardLoading: false,
+    designCountText: "—",
+    favoriteCountText: "—",
     loggedIn: false,
     phoneVerified: false,
     dailyQuotaLimit: 0,
     quotaLoaded: false,
     remainingQuota: 0,
+    showLoginSheet: false,
     statusBarHeight: 44,
-    userName: "未登录",
+    userName: "点击登录",
   },
 
   onLoad() {
     const { statusBarHeight } = wx.getWindowInfo();
     this.setData({ statusBarHeight });
-    this.refreshSessionView();
-    void this.refreshQuota();
   },
 
   onShow() {
     this.refreshSessionView();
-    void this.refreshQuota();
+    void this.refreshDashboard();
   },
 
   async onPullDownRefresh() {
     try {
       this.refreshSessionView();
-      await this.refreshQuota();
+      await this.refreshDashboard();
     } finally {
       wx.stopPullDownRefresh();
     }
+  },
+
+  dashboardRequestId: 0,
+
+  handleUserTap() {
+    if (!getSession()) {
+      this.setData({ showLoginSheet: true });
+    }
+  },
+
+  handleLoginSuccess() {
+    this.setData({ showLoginSheet: false });
+    this.refreshSessionView();
+    void this.refreshDashboard();
+  },
+
+  handleLoginClose() {
+    this.setData({ showLoginSheet: false });
   },
 
   handleUpgrade() {
@@ -54,6 +77,11 @@ Page({
   },
 
   handleGoDesigns() {
+    if (!getSession()) {
+      this.setData({ showLoginSheet: true });
+      return;
+    }
+
     wx.reLaunch({ url: "/pages/task-list/index" });
   },
 
@@ -77,9 +105,10 @@ Page({
       confirmColor: "#D14B4B",
       success: (res) => {
         if (!res.confirm) return;
+        this.dashboardRequestId += 1;
         clearSession();
         this.refreshSessionView();
-        this.setData({ dailyQuotaLimit: 0, quotaLoaded: false, remainingQuota: 0 });
+        this.resetDashboard();
       },
     });
   },
@@ -95,20 +124,59 @@ Page({
     });
   },
 
-  async refreshQuota(): Promise<void> {
-    if (!getSession()) {
-      this.setData({ dailyQuotaLimit: 0, quotaLoaded: false, remainingQuota: 0 });
+  resetDashboard() {
+    this.setData({
+      appointmentCountText: "—",
+      dailyQuotaLimit: 0,
+      dashboardLoading: false,
+      designCountText: "—",
+      favoriteCountText: "—",
+      quotaLoaded: false,
+      remainingQuota: 0,
+    });
+  },
+
+  async refreshDashboard(): Promise<void> {
+    const session = getSession();
+    const requestId = this.dashboardRequestId + 1;
+    this.dashboardRequestId = requestId;
+
+    if (!session) {
+      this.resetDashboard();
       return;
     }
-    try {
-      const quota = await getTodayQuota();
-      this.setData({
-        dailyQuotaLimit: quota.daily_limit,
-        quotaLoaded: true,
-        remainingQuota: quota.remaining,
-      });
-    } catch {
-      this.setData({ quotaLoaded: false });
+
+    this.setData({ dashboardLoading: true });
+    const [quotaResult, jobsResult] = await Promise.allSettled([
+      getTodayQuota(),
+      listUserRenderJobs(),
+    ]);
+
+    if (
+      requestId !== this.dashboardRequestId ||
+      getSession()?.user_id !== session.user_id
+    ) {
+      return;
     }
+
+    const nextData: {
+      dailyQuotaLimit?: number;
+      dashboardLoading: boolean;
+      designCountText: string;
+      quotaLoaded: boolean;
+      remainingQuota?: number;
+    } = {
+      dashboardLoading: false,
+      designCountText:
+        jobsResult.status === "fulfilled" ? String(jobsResult.value.length) : "—",
+      quotaLoaded: quotaResult.status === "fulfilled",
+    };
+
+    if (quotaResult.status === "fulfilled") {
+      nextData.dailyQuotaLimit = quotaResult.value.daily_limit;
+      nextData.remainingQuota = quotaResult.value.remaining;
+    }
+
+    this.setData(nextData);
   },
 });

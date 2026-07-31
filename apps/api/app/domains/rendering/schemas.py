@@ -34,47 +34,20 @@ class RenderRoomNameOverride(BaseModel):
 
 
 class RoomCameraOverride(BaseModel):
-    """逐房间机位与 R3 视口身份；世界毫米平面坐标。"""
+    """用户逐房选择的完整相机；平面坐标为世界毫米。"""
 
     room_id: str = Field(min_length=1, max_length=128)
     eye_x_mm: float
     eye_y_mm: float
     target_x_mm: float
     target_y_mm: float
-    camera_preset_id: str | None = Field(default=None, min_length=1, max_length=256)
-    camera_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
-    viewport_contract_version: str | None = Field(
-        default=None,
-        min_length=1,
-        max_length=64,
-    )
-    preview_asset_id: str | None = Field(default=None, min_length=1, max_length=256)
-    preview_content_hash: str | None = Field(
-        default=None,
-        pattern=r"^[0-9a-f]{64}$",
-    )
-
+    eye_height_mm: float = Field(ge=1200, le=2300)
+    target_height_mm: float = Field(ge=300, le=1800)
+    fov_horizontal_deg: float = Field(ge=50, le=74)
     @model_validator(mode="after")
-    def validate_viewport_identity(self) -> "RoomCameraOverride":
-        identity = (
-            self.camera_preset_id,
-            self.camera_hash,
-            self.viewport_contract_version,
-        )
-        if any(value is not None for value in identity) and not all(
-            value is not None for value in identity
-        ):
-            raise ValueError(
-                "camera_preset_id, camera_hash and viewport_contract_version "
-                "must be submitted together"
-            )
-        preview_identity = (self.preview_asset_id, self.preview_content_hash)
-        if any(value is not None for value in preview_identity) and not all(
-            value is not None for value in preview_identity
-        ):
-            raise ValueError(
-                "preview_asset_id and preview_content_hash must be submitted together"
-            )
+    def validate_heights(self) -> "RoomCameraOverride":
+        if self.target_height_mm > self.eye_height_mm:
+            raise ValueError("target_height_mm must not exceed eye_height_mm")
         return self
 
 
@@ -82,12 +55,26 @@ class CreateRenderJobRequest(BaseModel):
     plan_id: str
     style_template_id: str
     room_name_overrides: list[RenderRoomNameOverride] = Field(default_factory=list)
-    # 逐空间渲染:None=整户所有房间(向后兼容);非空=只渲这些 structure_room_id
+    # 逐空间渲染:None=整户所有房间；非空=只渲这些 structure_room_id。
     structure_room_ids: list[str] | None = None
-    # 所见即所得机位:新客户端同时提交 preset/version/hash；历史客户端可只传 eye/target。
+    # 所见即所得机位：每个待渲房间必须提交完整用户相机。
     room_cameras: list[RoomCameraOverride] = Field(default_factory=list)
     # 绑定布局确认页快照:有值时出图必须用该结构快照(含家具覆盖),禁止静默取最新快照
     structure_snapshot_id: str | None = None
+
+    @model_validator(mode="after")
+    def validate_unique_room_inputs(self) -> "CreateRenderJobRequest":
+        selected = [
+            room_id.strip()
+            for room_id in (self.structure_room_ids or [])
+            if room_id.strip()
+        ]
+        if len(selected) != len(set(selected)):
+            raise ValueError("structure_room_ids must not contain duplicates")
+        camera_room_ids = [camera.room_id.strip() for camera in self.room_cameras]
+        if len(camera_room_ids) != len(set(camera_room_ids)):
+            raise ValueError("room_cameras must not contain duplicate room_id values")
+        return self
 
 
 class RenderAsset(BaseModel):

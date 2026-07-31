@@ -21,7 +21,8 @@ import { materialRepository } from "../material/materialRepository";
 // 价格按产品当前价冻结到运营版本快照。品牌名经物料中心类目/品牌接口解析。
 let brandNameCache: Record<string, string> | null = null;
 
-async function resolveBrandName(brandId: string): Promise<string> {
+async function resolveBrandName(brandId: string | null): Promise<string> {
+  if (!brandId) return "未设置品牌";
   if (!brandNameCache) {
     const brands = (await materialRepository.listBrands()).brands;
     brandNameCache = Object.fromEntries(brands.map((item) => [item.id, item.name]));
@@ -30,12 +31,12 @@ async function resolveBrandName(brandId: string): Promise<string> {
 }
 
 async function resolveSku(skuId: string) {
-  const product = await materialRepository.getProduct(skuId);
+  const product = await materialRepository.getSku(skuId);
   return {
     mapped_sku_id: product.id,
     mapped_sku_name: product.name,
     unit_price: product.price ?? null,
-    price_list_name: await resolveBrandName(product.brand_id),
+    price_list_name: product.brand_name ?? await resolveBrandName(product.brand_id),
   };
 }
 

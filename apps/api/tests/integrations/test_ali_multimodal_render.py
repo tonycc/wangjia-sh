@@ -183,12 +183,12 @@ def test_frozen_request_size_overrides_model_and_extra_parameters() -> None:
         return httpx.Response(200, headers={"content-type": "image/png"}, content=b"png")
 
     result = _adapter_with_extra(handler, {"size": "1280*1280"}).render_scene(
-        _request(requested_output_size=(1200, 800))
+        _request(requested_output_size=(960, 1280))
     )
 
     parameters = json.loads(captured[0].content)["parameters"]
-    assert parameters["size"] == "1200*800"
-    assert (result.width, result.height) == (1200, 800)
+    assert parameters["size"] == "960*1280"
+    assert (result.width, result.height) == (960, 1280)
 
 
 def test_frozen_request_rejects_provider_output_size_mismatch() -> None:
@@ -202,7 +202,7 @@ def test_frozen_request_rejects_provider_output_size_mismatch() -> None:
 
     with pytest.raises(AiRenderError, match="frozen viewport contract"):
         _adapter(handler).render_scene(
-            _request(requested_output_size=(1200, 800))
+            _request(requested_output_size=(960, 1280))
         )
 
 

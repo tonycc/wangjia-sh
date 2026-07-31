@@ -55,12 +55,14 @@ def _override_require_subject():
 
 def _override_db_session(session_factory):
     """Yield an in-memory session for each request."""
+
     def override():
         session = session_factory()
         try:
             yield session
         finally:
             session.close()
+
     return override
 
 
@@ -80,7 +82,8 @@ def client() -> TestClient:
 
     # Seed a test tenant into the in-memory DB
     with SessionLocal() as seed_session:
-        from app.domains.identity.models import Tenant
+        from app.domains.identity.models import Tenant, TenantModuleAccess
+
         tenant = Tenant(
             id=TENANT_ID,
             code="test-tenant",
@@ -88,6 +91,14 @@ def client() -> TestClient:
             status="active",
         )
         seed_session.add(tenant)
+        seed_session.add(
+            TenantModuleAccess(
+                id="test-supply-module",
+                tenant_id=TENANT_ID,
+                module_code="supply",
+                enabled=True,
+            )
+        )
         # Also seed the app client needed for audit
         from uuid import uuid4
 
@@ -114,6 +125,19 @@ def client() -> TestClient:
     app.dependency_overrides.clear()
 
 
+def _create_leaf_category(client: TestClient, code: str, name: str) -> str:
+    parent_response = client.post(
+        "/api/v1/supply/materials/categories",
+        json={"name": f"{name} Root"},
+    )
+    parent_id = parent_response.json()["id"]
+    response = client.post(
+        "/api/v1/supply/materials/categories",
+        json={"name": name, "parent_id": parent_id},
+    )
+    return response.json()["id"]
+
+
 # ===================================================================
 # Search Route
 # ===================================================================
@@ -134,9 +158,7 @@ class TestSearchMaterialsRoute:
         assert response.status_code == 200
 
     def test_search_with_pagination(self, client: TestClient):
-        response = client.get(
-            "/api/v1/supply/materials", params={"page": 1, "page_size": 10}
-        )
+        response = client.get("/api/v1/supply/materials", params={"page": 1, "page_size": 10})
         assert response.status_code == 200
         data = response.json()
         assert data["page"] == 1
@@ -166,30 +188,30 @@ class TestCategoryRoutes:
     def test_create_category_returns_201(self, client: TestClient):
         response = client.post(
             "/api/v1/supply/materials/categories",
-            json={"code": "API-CAT-1", "name": "API Category 1"},
+            json={"name": "API Category 1"},
         )
         assert response.status_code == 201
         data = response.json()
-        assert data["code"] == "API-CAT-1"
+        assert data["code"].startswith("cat_")
+        assert len(data["code"]) == 20
         assert data["name"] == "API Category 1"
         assert "id" in data
 
-    def test_create_category_duplicate_returns_409(self, client: TestClient):
-        client.post(
+    def test_create_categories_generate_unique_codes(self, client: TestClient):
+        first = client.post(
             "/api/v1/supply/materials/categories",
-            json={"code": "API-CAT-DUP", "name": "First"},
+            json={"name": "Same"},
         )
-        response = client.post(
+        second = client.post(
             "/api/v1/supply/materials/categories",
-            json={"code": "API-CAT-DUP", "name": "Second"},
+            json={"name": "Same"},
         )
-        assert response.status_code == 409
-        assert response.json()["detail"]["code"] == "CODE_EXISTS"
+        assert first.status_code == 201
+        assert second.status_code == 201
+        assert first.json()["code"] != second.json()["code"]
 
     def test_get_category_returns_404_for_unknown(self, client: TestClient):
-        response = client.get(
-            "/api/v1/supply/materials/categories/nonexistent-id"
-        )
+        response = client.get("/api/v1/supply/materials/categories/nonexistent-id")
         assert response.status_code == 404
 
     def test_get_category_tree_returns_200(self, client: TestClient):
@@ -201,7 +223,7 @@ class TestCategoryRoutes:
     def test_update_category_returns_200(self, client: TestClient):
         create_resp = client.post(
             "/api/v1/supply/materials/categories",
-            json={"code": "API-CAT-UPD", "name": "Original"},
+            json={"name": "Original"},
         )
         cat_id = create_resp.json()["id"]
         response = client.patch(
@@ -214,13 +236,61 @@ class TestCategoryRoutes:
     def test_delete_category_returns_204(self, client: TestClient):
         create_resp = client.post(
             "/api/v1/supply/materials/categories",
-            json={"code": "API-CAT-DEL", "name": "To Delete"},
+            json={"name": "To Delete"},
         )
         cat_id = create_resp.json()["id"]
-        response = client.delete(
-            f"/api/v1/supply/materials/categories/{cat_id}"
-        )
+        response = client.delete(f"/api/v1/supply/materials/categories/{cat_id}")
         assert response.status_code == 204
+
+
+# ===================================================================
+# Tag Routes
+# ===================================================================
+class TestTagRoutes:
+    def test_tag_group_tag_and_product_binding(self, client: TestClient):
+        group_response = client.post(
+            "/api/v1/supply/materials/tag-groups",
+            json={"code": "ORIGIN", "name": "产地"},
+        )
+        assert group_response.status_code == 201
+        group_id = group_response.json()["id"]
+
+        tag_response = client.post(
+            "/api/v1/supply/materials/tags",
+            json={
+                "group_id": group_id,
+                "name": "进口",
+            },
+        )
+        assert tag_response.status_code == 201
+        assert tag_response.json()["code"].startswith("tag_")
+        assert len(tag_response.json()["code"]) == 20
+        tag_id = tag_response.json()["id"]
+
+        groups_response = client.get("/api/v1/supply/materials/tag-groups")
+        assert groups_response.status_code == 200
+        assert groups_response.json()[0]["tags"][0]["id"] == tag_id
+
+        category_id = _create_leaf_category(client, "TAG-PRODUCT-CAT", "标签产品类目")
+        brand_id = client.post(
+            "/api/v1/supply/materials/brands",
+            json={"name": "标签产品品牌"},
+        ).json()["id"]
+        product_response = client.post(
+            "/api/v1/supply/materials/products",
+            json={
+                "name": "标签产品",
+                "category_id": category_id,
+                "brand_id": brand_id,
+                "tag_ids": [tag_id],
+                "initial_sku": {"unit": "piece"},
+            },
+        )
+        assert product_response.status_code == 201
+        assert product_response.json()["tags"][0]["id"] == tag_id
+
+        delete_response = client.delete(f"/api/v1/supply/materials/tags/{tag_id}")
+        assert delete_response.status_code == 409
 
 
 # ===================================================================
@@ -235,34 +305,35 @@ class TestBrandRoutes:
     def test_create_brand_returns_201(self, client: TestClient):
         response = client.post(
             "/api/v1/supply/materials/brands",
-            json={"code": "API-BR-1", "name": "API Brand 1", "country": "CN"},
+            json={"name": "API Brand 1", "country": "CN"},
         )
         assert response.status_code == 201
         data = response.json()
-        assert data["code"] == "API-BR-1"
+        assert data["code"].startswith("brand_")
+        assert len(data["code"]) == 22
         assert data["status"] == "active"
 
-    def test_create_brand_duplicate_returns_409(self, client: TestClient):
-        client.post(
+    def test_create_brands_generate_unique_codes(self, client: TestClient):
+        first = client.post(
             "/api/v1/supply/materials/brands",
-            json={"code": "API-BR-DUP", "name": "First"},
+            json={"name": "Same"},
         )
-        response = client.post(
+        second = client.post(
             "/api/v1/supply/materials/brands",
-            json={"code": "API-BR-DUP", "name": "Second"},
+            json={"name": "Same"},
         )
-        assert response.status_code == 409
+        assert first.status_code == 201
+        assert second.status_code == 201
+        assert first.json()["code"] != second.json()["code"]
 
     def test_get_brand_returns_404_for_unknown(self, client: TestClient):
-        response = client.get(
-            "/api/v1/supply/materials/brands/nonexistent-id"
-        )
+        response = client.get("/api/v1/supply/materials/brands/nonexistent-id")
         assert response.status_code == 404
 
     def test_update_brand_returns_200(self, client: TestClient):
         create_resp = client.post(
             "/api/v1/supply/materials/brands",
-            json={"code": "API-BR-UPD", "name": "Original"},
+            json={"name": "Original"},
         )
         brand_id = create_resp.json()["id"]
         response = client.patch(
@@ -275,12 +346,10 @@ class TestBrandRoutes:
     def test_delete_brand_returns_204(self, client: TestClient):
         create_resp = client.post(
             "/api/v1/supply/materials/brands",
-            json={"code": "API-BR-DEL", "name": "To Delete"},
+            json={"name": "To Delete"},
         )
         brand_id = create_resp.json()["id"]
-        response = client.delete(
-            f"/api/v1/supply/materials/brands/{brand_id}"
-        )
+        response = client.delete(f"/api/v1/supply/materials/brands/{brand_id}")
         assert response.status_code == 204
 
 
@@ -295,74 +364,129 @@ class TestProductRoutes:
 
     def test_create_product_returns_201(self, client: TestClient):
         # Create prerequisite category and brand
-        cat_resp = client.post(
-            "/api/v1/supply/materials/categories",
-            json={"code": "PROD-CAT", "name": "Product Cat"},
-        )
-        cat_id = cat_resp.json()["id"]
+        cat_id = _create_leaf_category(client, "PROD-CAT", "Product Cat")
         brand_resp = client.post(
             "/api/v1/supply/materials/brands",
-            json={"code": "PROD-BR", "name": "Product Brand"},
+            json={"name": "Product Brand"},
         )
         brand_id = brand_resp.json()["id"]
 
         response = client.post(
             "/api/v1/supply/materials/products",
             json={
-                "code": "API-PROD-1",
                 "name": "API Product 1",
                 "category_id": cat_id,
                 "brand_id": brand_id,
+                "initial_sku": {
+                    "name": "API Product 1 Default",
+                    "spec": "default",
+                    "unit": "set",
+                },
             },
         )
         assert response.status_code == 201
         data = response.json()
-        assert data["code"] == "API-PROD-1"
+        assert data["code"].startswith("prod_")
+        assert len(data["code"]) == 15
+        assert data["code"][5:] == data["code"][5:].upper()
         assert data["status"] == "active"
+        skus = client.get(
+            "/api/v1/supply/materials/skus",
+            params={"product_id": data["id"]},
+        ).json()
+        assert len(skus) == 1
+        assert skus[0]["code"].startswith("sku_")
+        assert len(skus[0]["code"]) == 14
+        assert skus[0]["code"][4:] == skus[0]["code"][4:].upper()
+        assert skus[0]["name"] == "API Product 1 Default"
+        assert skus[0]["unit"] == "set"
 
-    def test_create_product_duplicate_code_returns_409(self, client: TestClient):
-        cat_resp = client.post(
-            "/api/v1/supply/materials/categories",
-            json={"code": "P-CAT-DUP", "name": "Cat"},
-        )
-        cat_id = cat_resp.json()["id"]
+    def test_create_products_generate_unique_codes(self, client: TestClient):
+        cat_id = _create_leaf_category(client, "P-CAT-DUP", "Cat")
         brand_resp = client.post(
             "/api/v1/supply/materials/brands",
-            json={"code": "P-BR-DUP", "name": "Brand"},
+            json={"name": "Brand"},
         )
         brand_id = brand_resp.json()["id"]
 
         payload = {
-            "code": "API-PROD-DUP",
             "name": "Product",
             "category_id": cat_id,
             "brand_id": brand_id,
+            "initial_sku": {"unit": "piece"},
         }
-        client.post("/api/v1/supply/materials/products", json=payload)
-        response = client.post("/api/v1/supply/materials/products", json=payload)
-        assert response.status_code == 409
+        first = client.post("/api/v1/supply/materials/products", json=payload)
+        second = client.post("/api/v1/supply/materials/products", json=payload)
+        assert first.status_code == 201
+        assert second.status_code == 201
+        assert first.json()["code"] != second.json()["code"]
+
+    def test_create_product_without_brand_returns_201(self, client: TestClient):
+        cat_id = _create_leaf_category(client, "P-CAT-NO-BRAND", "Cat")
+        response = client.post(
+            "/api/v1/supply/materials/products",
+            json={
+                "name": "Unbranded Product",
+                "category_id": cat_id,
+                "initial_sku": {"unit": "piece"},
+            },
+        )
+        assert response.status_code == 201
+        assert response.json()["brand_id"] is None
+
+    def test_create_product_requires_initial_sku(self, client: TestClient):
+        cat_id = _create_leaf_category(client, "P-CAT-NO-SKU", "Cat")
+        response = client.post(
+            "/api/v1/supply/materials/products",
+            json={
+                "name": "Missing Initial SKU",
+                "category_id": cat_id,
+            },
+        )
+        assert response.status_code == 422
 
     def test_create_product_invalid_category_returns_404(self, client: TestClient):
         brand_resp = client.post(
             "/api/v1/supply/materials/brands",
-            json={"code": "BR-NOCAT", "name": "Brand No Cat"},
+            json={"name": "Brand No Cat"},
         )
         response = client.post(
             "/api/v1/supply/materials/products",
             json={
-                "code": "BAD-PROD",
                 "name": "Bad",
                 "category_id": "nonexistent",
                 "brand_id": brand_resp.json()["id"],
+                "initial_sku": {"unit": "piece"},
             },
         )
         assert response.status_code == 404
 
     def test_get_product_returns_404_for_unknown(self, client: TestClient):
-        response = client.get(
-            "/api/v1/supply/materials/products/nonexistent-id"
-        )
+        response = client.get("/api/v1/supply/materials/products/nonexistent-id")
         assert response.status_code == 404
+
+    def test_update_product_can_clear_brand(self, client: TestClient):
+        category_id = _create_leaf_category(client, "P-CAT-CLEAR-BRAND", "Cat")
+        brand_id = client.post(
+            "/api/v1/supply/materials/brands",
+            json={"name": "Optional Brand"},
+        ).json()["id"]
+        product_id = client.post(
+            "/api/v1/supply/materials/products",
+            json={
+                "name": "Clear Brand Product",
+                "category_id": category_id,
+                "brand_id": brand_id,
+                "initial_sku": {"unit": "piece"},
+            },
+        ).json()["id"]
+
+        response = client.patch(
+            f"/api/v1/supply/materials/products/{product_id}",
+            json={"brand_id": None},
+        )
+        assert response.status_code == 200
+        assert response.json()["brand_id"] is None
 
 
 # ===================================================================
@@ -370,21 +494,18 @@ class TestProductRoutes:
 # ===================================================================
 class TestSkuRoutes:
     def _create_product_for_sku(self, client: TestClient) -> str:
-        cat_resp = client.post(
-            "/api/v1/supply/materials/categories",
-            json={"code": "SKU-CAT", "name": "SKU Cat"},
-        )
+        category_id = _create_leaf_category(client, "SKU-CAT", "SKU Cat")
         brand_resp = client.post(
             "/api/v1/supply/materials/brands",
-            json={"code": "SKU-BR", "name": "SKU Brand"},
+            json={"name": "SKU Brand"},
         )
         prod_resp = client.post(
             "/api/v1/supply/materials/products",
             json={
-                "code": "SKU-PROD",
                 "name": "SKU Product",
-                "category_id": cat_resp.json()["id"],
+                "category_id": category_id,
                 "brand_id": brand_resp.json()["id"],
+                "initial_sku": {"unit": "piece"},
             },
         )
         return prod_resp.json()["id"]
@@ -399,7 +520,6 @@ class TestSkuRoutes:
         response = client.post(
             "/api/v1/supply/materials/skus",
             json={
-                "code": "API-SKU-1",
                 "name": "API SKU 1",
                 "product_id": prod_id,
                 "unit": "m",
@@ -408,26 +528,28 @@ class TestSkuRoutes:
         )
         assert response.status_code == 201
         data = response.json()
-        assert data["code"] == "API-SKU-1"
+        assert data["code"].startswith("sku_")
+        assert len(data["code"]) == 14
+        assert data["code"][4:] == data["code"][4:].upper()
         assert data["unit"] == "m"
 
-    def test_create_sku_duplicate_returns_409(self, client: TestClient):
+    def test_create_skus_generate_unique_codes(self, client: TestClient):
         prod_id = self._create_product_for_sku(client)
         payload = {
-            "code": "API-SKU-DUP",
             "name": "SKU",
             "product_id": prod_id,
             "unit": "piece",
         }
-        client.post("/api/v1/supply/materials/skus", json=payload)
-        response = client.post("/api/v1/supply/materials/skus", json=payload)
-        assert response.status_code == 409
+        first = client.post("/api/v1/supply/materials/skus", json=payload)
+        second = client.post("/api/v1/supply/materials/skus", json=payload)
+        assert first.status_code == 201
+        assert second.status_code == 201
+        assert first.json()["code"] != second.json()["code"]
 
     def test_create_sku_invalid_product_returns_404(self, client: TestClient):
         response = client.post(
             "/api/v1/supply/materials/skus",
             json={
-                "code": "BAD-SKU",
                 "name": "Bad SKU",
                 "product_id": "nonexistent",
                 "unit": "piece",
@@ -436,9 +558,7 @@ class TestSkuRoutes:
         assert response.status_code == 404
 
     def test_get_sku_returns_404_for_unknown(self, client: TestClient):
-        response = client.get(
-            "/api/v1/supply/materials/skus/nonexistent-id"
-        )
+        response = client.get("/api/v1/supply/materials/skus/nonexistent-id")
         assert response.status_code == 404
 
     def test_update_sku_returns_200(self, client: TestClient):
@@ -446,7 +566,6 @@ class TestSkuRoutes:
         create_resp = client.post(
             "/api/v1/supply/materials/skus",
             json={
-                "code": "API-SKU-UPD",
                 "name": "Original SKU",
                 "product_id": prod_id,
                 "unit": "piece",
@@ -465,16 +584,13 @@ class TestSkuRoutes:
         create_resp = client.post(
             "/api/v1/supply/materials/skus",
             json={
-                "code": "API-SKU-DEL",
                 "name": "Delete Me",
                 "product_id": prod_id,
                 "unit": "piece",
             },
         )
         sku_id = create_resp.json()["id"]
-        response = client.delete(
-            f"/api/v1/supply/materials/skus/{sku_id}"
-        )
+        response = client.delete(f"/api/v1/supply/materials/skus/{sku_id}")
         assert response.status_code == 204
 
 

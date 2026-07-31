@@ -193,7 +193,7 @@ def test_create_job_freezes_approved_style_reference_snapshot(
     assert spec.design.style_reference.asset_id == "style-ref-approved"
     assert spec.design.style_reference.content_hash == "a" * 64
     assert spec.metadata.input_contract.style_reference_recipe_version == (
-        "style-reference-recipe-v1"
+        "style-reference-recipe-v2"
     )
 
     row = db_session.get(db_models.StyleReferenceAsset, "style-ref-approved")
@@ -278,6 +278,9 @@ def test_create_job_with_camera_marks_user_override_source(
                     eye_y_mm=eye[1],
                     target_x_mm=target[0],
                     target_y_mm=target[1],
+                    eye_height_mm=1600,
+                    target_height_mm=1000,
+                    fov_horizontal_deg=65,
                 )
             ],
         ),
@@ -294,73 +297,14 @@ def test_create_job_with_camera_marks_user_override_source(
     assert spec.presentation.camera.plan_eye.y == pytest.approx(eye[1], abs=0.5)
 
 
-def test_create_job_freezes_and_validates_r3_viewport_identity(
+def test_create_job_freezes_complete_user_camera(
     db_session: Session,
     user: db_models.User,
 ) -> None:
     service, _queue = build_service(db_session)
-    probe = service.create_render_job(
-        user.id,
-        create_request(),
-        tenant_id=DEFAULT_TENANT_ID,
-    )
-    orm_probe = db_session.get(db_models.RenderJob, probe.id)
-    assert orm_probe is not None and orm_probe.structure_snapshot_id is not None
-    layout = service.floorplan_service.get_structure_layout(
-        orm_probe.structure_snapshot_id,
-        user_id=user.id,
-    )
-    room = next(item for item in layout.rooms if item.room_id == "843")
-    viewport = room.camera_viewport
-    assert viewport is not None
-    assert room.camera_composition_version == "camera-composition-v1"
-    assert room.camera_selection_reason_code in {
-        "optimal",
-        "preferred_distance_relaxed",
-        "furniture_clearance_relaxed",
-        "hero_framing_relaxed",
-    }
-    assert room.camera_composition_metrics is not None
-    assert room.camera_composition_metrics["hero_fully_framed"] is True
-    assert 0.025 <= room.camera_composition_metrics["hero_screen_ratio"] <= 0.52
-
-    camera = RoomCameraOverride(
-        room_id=room.room_id,
-        eye_x_mm=viewport.eye_mm.x,
-        eye_y_mm=viewport.eye_mm.z,
-        target_x_mm=viewport.target_mm.x,
-        target_y_mm=viewport.target_mm.z,
-        camera_preset_id=viewport.camera_preset_id,
-        camera_hash=viewport.camera_hash,
-        viewport_contract_version=viewport.version,
-    )
-    request = CreateRenderJobRequest(
-        plan_id="kjl-sz-sunshine-a2",
-        style_template_id="style-modern-minimal",
-        structure_snapshot_id=orm_probe.structure_snapshot_id,
-        structure_room_ids=[room.room_id],
-        room_cameras=[camera],
-    )
-
-    bad_request = request.model_copy(
-        update={
-            "room_cameras": [
-                camera.model_copy(update={"camera_hash": "0" * 64})
-            ]
-        }
-    )
-    with pytest.raises(SceneSpecFreezeError) as exc:
-        service.create_render_job(
-            user.id,
-            bad_request,
-            tenant_id=DEFAULT_TENANT_ID,
-        )
-    assert exc.value.code == error_codes.INPUT_VIEWPORT_MISMATCH
-    assert exc.value.is_client_error
-
     job = service.create_render_job(
         user.id,
-        request,
+        create_request(),
         tenant_id=DEFAULT_TENANT_ID,
     )
     scene = _orm_scenes(db_session, job.id)[0]
@@ -370,10 +314,22 @@ def test_create_job_freezes_and_validates_r3_viewport_identity(
     )
 
     assert isinstance(spec, SceneSpecV2)
-    assert spec.presentation.viewport_contract is not None
-    assert spec.presentation.viewport_contract.camera_hash == viewport.camera_hash
-    assert spec.presentation.viewport_contract.requested_output.width == 1200
-    assert spec.presentation.viewport_contract.requested_output.height == 800
+    viewport = spec.presentation.viewport_contract
+    assert viewport is not None
+    assert viewport.camera_preset_id == "user-selected-v1:843"
+    assert viewport.eye_mm.model_dump() == {
+        "x": -17800.0,
+        "y": 1600.0,
+        "z": -1700.0,
+    }
+    assert viewport.target_mm.model_dump() == {
+        "x": -14500.0,
+        "y": 1000.0,
+        "z": 500.0,
+    }
+    assert viewport.fov_horizontal_deg == 65
+    assert viewport.requested_output.width == 960
+    assert viewport.requested_output.height == 1280
 
 
 def _room_center_camera(
@@ -410,6 +366,9 @@ def _camera_request(
                 eye_y_mm=eye[1],
                 target_x_mm=target[0],
                 target_y_mm=target[1],
+                eye_height_mm=1600,
+                target_height_mm=1000,
+                fov_horizontal_deg=65,
             )
         ],
     )
@@ -652,11 +611,7 @@ def test_obsolete_override_slots_do_not_fail_create_job(
 
     job = service.create_render_job(
         user.id,
-        CreateRenderJobRequest(
-            plan_id="kjl-sz-sunshine-a2",
-            style_template_id="style-modern-minimal",
-            structure_room_ids=["843"],
-        ),
+        create_request(),
         tenant_id=DEFAULT_TENANT_ID,
     )
     scene = next(s for s in _orm_scenes(db_session, job.id) if s.structure_room_id == "843")

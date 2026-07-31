@@ -1,6 +1,6 @@
-"""R3 单一相机与视口合同。
+"""用户选择相机与视口合同。
 
-合同由后端构建；小程序只允许在保持视口配方不变时微调平面 eye/target。
+合同由后端按用户提交的完整相机构建。
 camera_hash 不包含自身及预览资产指纹，因此同一相机在预览上传前后身份稳定。
 """
 
@@ -8,29 +8,28 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.domains.rendering.camera_composition import (
-    CameraSelection,
-    select_composed_camera,
-)
 from app.domains.rendering.control_maps import RoomGeometry, SpatialModel
 from app.domains.rendering.furniture_layout import FurnitureLayout
-from app.domains.rendering.perspective import CameraXY
+from app.domains.rendering.perspective import (
+    CameraPlacementError,
+    CameraXY,
+    camera_obstacles_for_layout,
+    structural_camera_obstacles,
+    validate_user_camera,
+)
 from app.domains.rendering.size_contract import SizeContract, build_size_contract
 
 CAMERA_VIEWPORT_CONTRACT_VERSION = "camera-viewport-v2"
 CAMERA_VIEWPORT_HASH_VERSION = "camera-viewport-hash-v1"
-CAMERA_VIEWPORT_OUTPUT_SIZE = (1200, 800)
-CAMERA_VIEWPORT_OUTPUT_SIZE_TEXT = "1200*800"
+CAMERA_VIEWPORT_OUTPUT_SIZE = (960, 1280)
+CAMERA_VIEWPORT_OUTPUT_SIZE_TEXT = "960*1280"
 CAMERA_VIEWPORT_CROP_POLICY = "none"
-CAMERA_VIEWPORT_DISPLAY_SIZE = (750, 500)
-SYSTEM_BEST_CAMERA_PRESET_VERSION = "system-best-v3"
-CAMERA_EYE_HEIGHT_MM = 1500.0
-CAMERA_TARGET_HEIGHT_MM = 1200.0
+CAMERA_VIEWPORT_DISPLAY_SIZE = (750, 1000)
+USER_SELECTED_CAMERA_PRESET_VERSION = "user-selected-v1"
 CAMERA_NEAR_MM = 50.0
 CAMERA_FAR_MM = 50_000.0
 
@@ -83,11 +82,11 @@ class CameraViewportContractV2(BaseModel):
 
 
 def render_size_contract() -> SizeContract:
-    """R3 新任务唯一尺寸合同；不再从供应商默认 ``2K`` 推导方图。"""
+    """新任务唯一 3:4 竖版尺寸合同；不读取供应商模型的默认画幅。"""
 
     return build_size_contract(
         CAMERA_VIEWPORT_OUTPUT_SIZE_TEXT,
-        long_edge=CAMERA_VIEWPORT_OUTPUT_SIZE[0],
+        long_edge=max(CAMERA_VIEWPORT_OUTPUT_SIZE),
     )
 
 
@@ -146,67 +145,43 @@ def build_camera_viewport_contract(
     structure_hash: str,
     layout_revision: int,
     camera_preset_id: str,
-    camera_xy: CameraXY | None = None,
+    camera_xy: CameraXY,
+    eye_height_mm: float,
+    target_height_mm: float,
+    fov_horizontal_deg: float,
     preview_asset_id: str | None = None,
     preview_content_hash: str | None = None,
 ) -> CameraViewportContractV2:
-    contract, _ = build_camera_viewport_selection(
-        room=room,
-        spatial_model=spatial_model,
-        layout=layout,
-        structure_hash=structure_hash,
-        layout_revision=layout_revision,
-        camera_preset_id=camera_preset_id,
-        camera_xy=camera_xy,
-        preview_asset_id=preview_asset_id,
-        preview_content_hash=preview_content_hash,
+    invalid_reason = validate_user_camera(
+        camera_xy,
+        room.polygon,
+        eye_height_mm=eye_height_mm,
+        target_height_mm=target_height_mm,
+        fov_horizontal_deg=fov_horizontal_deg,
+        obstacles=[
+            *camera_obstacles_for_layout(layout),
+            *structural_camera_obstacles(spatial_model, room),
+        ],
     )
-    return contract
-
-
-def build_camera_viewport_selection(
-    *,
-    room: RoomGeometry,
-    spatial_model: SpatialModel,
-    layout: FurnitureLayout,
-    structure_hash: str,
-    layout_revision: int,
-    camera_preset_id: str,
-    camera_xy: CameraXY | None = None,
-    preview_asset_id: str | None = None,
-    preview_content_hash: str | None = None,
-) -> tuple[CameraViewportContractV2, CameraSelection]:
+    if invalid_reason is not None:
+        raise CameraPlacementError(invalid_reason)
     size_contract = render_size_contract()
-    width, height = size_contract.logical_viewport
-    selection = select_composed_camera(
-        room=room,
-        spatial_model=spatial_model,
-        layout=layout,
-        width=width,
-        height=height,
-        eye_height=CAMERA_EYE_HEIGHT_MM / 1000,
-        camera_xy=camera_xy,
-    )
-    camera = selection.camera
+    (eye_x, eye_z), (target_x, target_z) = camera_xy
     contract = CameraViewportContractV2(
         camera_preset_id=camera_preset_id,
         camera_hash="",
         eye_mm=ViewportPoint3Mm(
-            x=_rounded(camera.eye[0] * 1000),
-            y=_rounded(camera.eye[1] * 1000),
-            z=_rounded(camera.eye[2] * 1000),
+            x=_rounded(eye_x),
+            y=_rounded(eye_height_mm),
+            z=_rounded(eye_z),
         ),
         target_mm=ViewportPoint3Mm(
-            x=_rounded(camera.target[0] * 1000),
-            y=_rounded(camera.target[1] * 1000),
-            z=_rounded(camera.target[2] * 1000),
+            x=_rounded(target_x),
+            y=_rounded(target_height_mm),
+            z=_rounded(target_z),
         ),
-        up=ViewportPoint3Mm(
-            x=_rounded(camera.up[0]),
-            y=_rounded(camera.up[1]),
-            z=_rounded(camera.up[2]),
-        ),
-        fov_horizontal_deg=_rounded(math.degrees(camera.fov_horizontal_rad)),
+        up=ViewportPoint3Mm(x=0.0, y=1.0, z=0.0),
+        fov_horizontal_deg=_rounded(fov_horizontal_deg),
         near_mm=CAMERA_NEAR_MM,
         far_mm=CAMERA_FAR_MM,
         logical_viewport=_size(size_contract.logical_viewport),
@@ -219,9 +194,8 @@ def build_camera_viewport_selection(
         preview_asset_id=preview_asset_id,
         preview_content_hash=preview_content_hash,
     )
-    return (
-        contract.model_copy(update={"camera_hash": camera_viewport_hash(contract)}),
-        selection,
+    return contract.model_copy(
+        update={"camera_hash": camera_viewport_hash(contract)}
     )
 
 
@@ -258,10 +232,9 @@ __all__ = [
     "CAMERA_VIEWPORT_CONTRACT_VERSION",
     "CAMERA_VIEWPORT_OUTPUT_SIZE",
     "CAMERA_VIEWPORT_OUTPUT_SIZE_TEXT",
-    "SYSTEM_BEST_CAMERA_PRESET_VERSION",
+    "USER_SELECTED_CAMERA_PRESET_VERSION",
     "CameraViewportContractV2",
     "build_camera_viewport_contract",
-    "build_camera_viewport_selection",
     "camera_viewport_hash",
     "render_size_contract",
     "validate_camera_viewport_contract",

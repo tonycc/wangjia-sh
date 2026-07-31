@@ -17,9 +17,32 @@ from app.domains.rendering.semantic_map import (
     _furniture_proxy_boxes_v3,
     _semantic_furniture_color,
     _triangulate,
-    build_semantic_canvas,
-    render_room_semantic,
 )
+from app.domains.rendering.semantic_map import (
+    build_semantic_canvas as _build_semantic_canvas,
+)
+from app.domains.rendering.semantic_map import (
+    render_room_semantic as _render_room_semantic,
+)
+
+_CAMERA_KWARGS: dict[str, object] = {
+    "camera_xy": ((375.0, 375.0), (2000.0, 2000.0)),
+    "camera_eye_height_m": 1.5,
+    "camera_target_height_m": 1.2,
+    "camera_fov_horizontal_deg": 74.0,
+}
+
+
+def build_semantic_canvas(*args: object, **kwargs: object) -> RasterCanvas | None:
+    for key, value in _CAMERA_KWARGS.items():
+        kwargs.setdefault(key, value)
+    return _build_semantic_canvas(*args, **kwargs)  # type: ignore[arg-type]
+
+
+def render_room_semantic(*args: object, **kwargs: object) -> bytes | None:
+    for key, value in _CAMERA_KWARGS.items():
+        kwargs.setdefault(key, value)
+    return _render_room_semantic(*args, **kwargs)  # type: ignore[arg-type]
 
 
 def _square_room(size: float = 4000.0) -> RoomGeometry:
@@ -291,7 +314,13 @@ def test_l_shape_floor_triangulates_and_renders() -> None:
         ],
     )
     model = SpatialModel(rooms=[l_room], walls=[], openings=[], structural_elements=[])
-    canvas = build_semantic_canvas(model, "living_room", 128, 128)
+    canvas = build_semantic_canvas(
+        model,
+        "living_room",
+        128,
+        128,
+        camera_xy=((5500.0, 500.0), (3000.0, 4000.0)),
+    )
     assert canvas is not None
     assert _color_pixels(canvas, PALETTE["floor"])  # 地面渲染出(未崩溃、非空)
 

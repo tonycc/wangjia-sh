@@ -12,15 +12,16 @@
     </view>
 
     <!-- User Row -->
-    <view class="user-row">
+    <view class="user-row" bindtap="handleUserTap">
       <view class="user-avatar">
         <text class="avatar-letter">{{avatarLetter}}</text>
       </view>
       <view class="user-info">
         <text class="user-name">{{userName}}</text>
         <view class="verified-badge" wx:if="{{phoneVerified}}">
-          <text>已认证业主</text>
+          <text>手机号已绑定</text>
         </view>
+        <text class="login-hint" wx:if="{{!loggedIn}}">登录后查看设计记录与渲染额度</text>
       </view>
     </view>
   </view>
@@ -37,7 +38,8 @@
             <text class="quota-num">{{remainingQuota}}</text>
             <text>/{{dailyQuotaLimit}} 次</text>
           </block>
-          <text wx:else>额度暂不可用</text>
+          <text wx:elif="{{dashboardLoading}}">正在加载额度</text>
+          <text wx:else>{{loggedIn ? '额度暂不可用' : '登录后查看额度'}}</text>
         </view>
       </view>
       <button class="quota-btn" bindtap="handleUpgrade">升级会员</button>
@@ -46,17 +48,17 @@
     <!-- Stats Row -->
     <view class="stats-card">
       <view class="stat-item" bindtap="handleGoDesigns">
-        <text class="stat-num">{{designCount}}</text>
+        <text class="stat-num">{{designCountText}}</text>
         <text class="stat-label">我的设计</text>
       </view>
       <view class="stat-divider"></view>
       <view class="stat-item" bindtap="handleGoFavorites">
-        <text class="stat-num">{{favoriteCount}}</text>
+        <text class="stat-num stat-num-unavailable">{{favoriteCountText}}</text>
         <text class="stat-label">收藏</text>
       </view>
       <view class="stat-divider"></view>
       <view class="stat-item" bindtap="handleGoAppointments">
-        <text class="stat-num">{{appointmentCount}}</text>
+        <text class="stat-num stat-num-unavailable">{{appointmentCountText}}</text>
         <text class="stat-label">预约</text>
       </view>
     </view>
@@ -103,4 +105,9 @@
   </view>
 
   <bottom-tab active="profile" />
+  <login-sheet
+    visible="{{showLoginSheet}}"
+    bind:close="handleLoginClose"
+    bind:success="handleLoginSuccess"
+  />
 </view>

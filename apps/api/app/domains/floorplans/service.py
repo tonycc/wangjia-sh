@@ -21,10 +21,6 @@ from app.domains.floorplans.schemas import (
     StructureLayoutResponse,
     StructureSnapshot,
 )
-from app.domains.rendering.camera_composition import (
-    CAMERA_COMPOSITION_VERSION,
-    NO_SAFE_CAMERA_REASON,
-)
 from app.domains.rendering.control_maps import SpatialModelBuilder
 from app.domains.rendering.furniture_layout import (
     SCHEMA_VERSION,
@@ -36,12 +32,7 @@ from app.domains.rendering.furniture_layout import (
     solve_room_layout,
     validate_layout,
 )
-from app.domains.rendering.perspective import CameraPlacementError
 from app.domains.rendering.structure_validation import structure_snapshot_source
-from app.domains.rendering.viewport_contract import (
-    SYSTEM_BEST_CAMERA_PRESET_VERSION,
-    build_camera_viewport_selection,
-)
 from app.integrations.kujiale.base import KujialeAdapter
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.schemas import (
@@ -416,21 +407,6 @@ class FloorPlanService:
                 fixed_items=fixed_by_room.get(room.id),
                 kitchen_hint=kitchen_hint,
             )
-            try:
-                viewport, camera_selection = build_camera_viewport_selection(
-                    room=room,
-                    spatial_model=model,
-                    layout=layout,
-                    structure_hash=structure_hash,
-                    layout_revision=revision,
-                    camera_preset_id=(
-                        f"{SYSTEM_BEST_CAMERA_PRESET_VERSION}:"
-                        f"{room.id}:layout-{revision}"
-                    ),
-                )
-            except CameraPlacementError:
-                viewport = None
-                camera_selection = None
             rooms.append(RoomLayoutView(
                 room_id=room.id,
                 room_label=room.name or room.room_type,
@@ -442,20 +418,6 @@ class FloorPlanService:
                 ],
                 items=[FurnitureItemView(**item.to_dict()) for item in layout.items],
                 skipped=layout.skipped,
-                camera_viewport=viewport,
-                camera_selection_reason_code=(
-                    camera_selection.reason_code
-                    if camera_selection
-                    else NO_SAFE_CAMERA_REASON
-                ),
-                camera_composition_version=(
-                    camera_selection.composition_version
-                    if camera_selection
-                    else CAMERA_COMPOSITION_VERSION
-                ),
-                camera_composition_metrics=(
-                    camera_selection.metrics.to_dict() if camera_selection else None
-                ),
             ))
         return StructureLayoutResponse(
             structure_snapshot_id=snapshot_id, structure_hash=structure_hash,

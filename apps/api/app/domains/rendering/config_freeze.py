@@ -662,7 +662,7 @@ def build_renderer_config_snapshot(db_session: Session, tenant_id: str) -> dict[
     # render_mode；此时按协议能力推导，而不是继续回退 reference，避免新任务在
     # 付费调用前必然失败。显式配置仍优先，错误值继续由 preflight fail-closed。
     render_mode = resolve_render_mode(model_snapshot)
-    # R3 新任务统一使用显式 3:2 输出，不再让供应商模型配置中的 2K/方图默认决定画幅。
+    # 新任务统一使用显式 3:4 竖版输出，不再让供应商模型配置中的默认尺寸决定画幅。
     size_contract = render_size_contract()
     size_contract_payload = size_contract.to_dict()
     input_contract = {

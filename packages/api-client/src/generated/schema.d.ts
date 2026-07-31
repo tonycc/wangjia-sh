@@ -632,6 +632,78 @@ export interface paths {
         patch: operations["update_category_api_v1_supply_materials_categories__category_id__patch"];
         trace?: never;
     };
+    "/api/v1/supply/materials/tag-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Tag Groups */
+        get: operations["list_tag_groups_api_v1_supply_materials_tag_groups_get"];
+        put?: never;
+        /** Create Tag Group */
+        post: operations["create_tag_group_api_v1_supply_materials_tag_groups_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/materials/tag-groups/{group_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Tag Group */
+        delete: operations["delete_tag_group_api_v1_supply_materials_tag_groups__group_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Tag Group */
+        patch: operations["update_tag_group_api_v1_supply_materials_tag_groups__group_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/supply/materials/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Tags */
+        get: operations["list_tags_api_v1_supply_materials_tags_get"];
+        put?: never;
+        /** Create Tag */
+        post: operations["create_tag_api_v1_supply_materials_tags_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/materials/tags/{tag_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Tag */
+        delete: operations["delete_tag_api_v1_supply_materials_tags__tag_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Tag */
+        patch: operations["update_tag_api_v1_supply_materials_tags__tag_id__patch"];
+        trace?: never;
+    };
     "/api/v1/supply/materials/brands": {
         parameters: {
             query?: never;
@@ -1518,8 +1590,6 @@ export interface components {
             consult_lead_enabled: boolean;
             /** Render Retry Enabled */
             render_retry_enabled: boolean;
-            /** Render Space Plan Enabled */
-            render_space_plan_enabled: boolean;
             /** Wechat Subscribe Message Enabled */
             wechat_subscribe_message_enabled: boolean;
             /** Customized Fields */
@@ -1803,8 +1873,6 @@ export interface components {
         AppConfig: {
             /** Consult Lead Enabled */
             consult_lead_enabled: boolean;
-            /** Render Space Plan Enabled */
-            render_space_plan_enabled: boolean;
         };
         /** AuthSession */
         AuthSession: {
@@ -1820,8 +1888,6 @@ export interface components {
         };
         /** BrandCreate */
         BrandCreate: {
-            /** Code */
-            code: string;
             /** Name */
             name: string;
             /** Country */
@@ -1856,6 +1922,8 @@ export interface components {
             country?: string | null;
             /** Description */
             description?: string | null;
+            /** Status */
+            status?: ("active" | "inactive") | null;
         };
         /** CameraViewportContractV2 */
         CameraViewportContractV2: {
@@ -1914,8 +1982,6 @@ export interface components {
         };
         /** CategoryCreate */
         CategoryCreate: {
-            /** Code */
-            code: string;
             /** Name */
             name: string;
             /** Parent Id */
@@ -2412,6 +2478,15 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** InitialSkuCreate */
+        InitialSkuCreate: {
+            /** Name */
+            name?: string | null;
+            /** Spec */
+            spec?: string | null;
+            /** Unit */
+            unit: string;
+        };
         /** LodBinding */
         LodBinding: {
             /** Lod Id */
@@ -2496,7 +2571,7 @@ export interface components {
             /** Status */
             status: string;
             product: components["schemas"]["DetailProductInfo"];
-            brand: components["schemas"]["DetailBrandInfo"];
+            brand?: components["schemas"]["DetailBrandInfo"] | null;
             /** Category Path */
             category_path?: components["schemas"]["CategoryPathItem"][];
         };
@@ -2509,7 +2584,7 @@ export interface components {
             /** Name */
             name: string;
             product: components["schemas"]["SearchProductInfo"];
-            brand: components["schemas"]["SearchBrandInfo"];
+            brand?: components["schemas"]["SearchBrandInfo"] | null;
             /** Category Path */
             category_path?: components["schemas"]["SearchCategoryPathItem"][];
             /** Spec */
@@ -2697,16 +2772,17 @@ export interface components {
         };
         /** ProductCreate */
         ProductCreate: {
-            /** Code */
-            code: string;
             /** Name */
             name: string;
             /** Category Id */
             category_id: string;
             /** Brand Id */
-            brand_id: string;
+            brand_id?: string | null;
             /** Description */
             description?: string | null;
+            /** Tag Ids */
+            tag_ids?: string[];
+            initial_sku: components["schemas"]["InitialSkuCreate"];
         };
         /** ProductResponse */
         ProductResponse: {
@@ -2719,11 +2795,13 @@ export interface components {
             /** Category Id */
             category_id: string;
             /** Brand Id */
-            brand_id: string;
+            brand_id?: string | null;
             /** Description */
             description?: string | null;
             /** Status */
             status: string;
+            /** Tags */
+            tags?: components["schemas"]["TagResponse"][];
             /** Created At */
             created_at?: string | null;
             /** Updated At */
@@ -2740,7 +2818,9 @@ export interface components {
             /** Description */
             description?: string | null;
             /** Status */
-            status?: string | null;
+            status?: ("active" | "discontinued") | null;
+            /** Tag Ids */
+            tag_ids?: string[] | null;
         };
         /** ProviderConnectionTestResult */
         ProviderConnectionTestResult: {
@@ -3383,7 +3463,7 @@ export interface components {
         };
         /**
          * RoomCameraOverride
-         * @description 逐房间机位与 R3 视口身份；世界毫米平面坐标。
+         * @description 用户逐房选择的完整相机；平面坐标为世界毫米。
          */
         RoomCameraOverride: {
             /** Room Id */
@@ -3396,16 +3476,12 @@ export interface components {
             target_x_mm: number;
             /** Target Y Mm */
             target_y_mm: number;
-            /** Camera Preset Id */
-            camera_preset_id?: string | null;
-            /** Camera Hash */
-            camera_hash?: string | null;
-            /** Viewport Contract Version */
-            viewport_contract_version?: string | null;
-            /** Preview Asset Id */
-            preview_asset_id?: string | null;
-            /** Preview Content Hash */
-            preview_content_hash?: string | null;
+            /** Eye Height Mm */
+            eye_height_mm: number;
+            /** Target Height Mm */
+            target_height_mm: number;
+            /** Fov Horizontal Deg */
+            fov_horizontal_deg: number;
         };
         /** RoomLayoutOverrideInput */
         RoomLayoutOverrideInput: {
@@ -3430,15 +3506,6 @@ export interface components {
             items: components["schemas"]["FurnitureItemView"][];
             /** Skipped */
             skipped?: string[];
-            camera_viewport?: components["schemas"]["CameraViewportContractV2"] | null;
-            /** Camera Selection Reason Code */
-            camera_selection_reason_code?: ("optimal" | "preferred_distance_relaxed" | "furniture_clearance_relaxed" | "hero_framing_relaxed" | "user_override" | "no_safe_camera") | null;
-            /** Camera Composition Version */
-            camera_composition_version?: string | null;
-            /** Camera Composition Metrics */
-            camera_composition_metrics?: {
-                [key: string]: boolean | number | string | null;
-            } | null;
         };
         /** SaveLayoutOverrideRequest */
         SaveLayoutOverrideRequest: {
@@ -3519,8 +3586,6 @@ export interface components {
         };
         /** SkuCreate */
         SkuCreate: {
-            /** Code */
-            code: string;
             /** Name */
             name: string;
             /** Product Id */
@@ -3563,7 +3628,7 @@ export interface components {
             /** Unit */
             unit?: string | null;
             /** Status */
-            status?: string | null;
+            status?: ("active" | "discontinued") | null;
         };
         /** StructureLayoutResponse */
         StructureLayoutResponse: {
@@ -3756,6 +3821,106 @@ export interface components {
             /** Target Tenant Id */
             target_tenant_id?: string | null;
         };
+        /** TagCreate */
+        TagCreate: {
+            /** Group Id */
+            group_id: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description?: string | null;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order: number;
+        };
+        /** TagGroupCreate */
+        TagGroupCreate: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description?: string | null;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order: number;
+        };
+        /** TagGroupResponse */
+        TagGroupResponse: {
+            /** Id */
+            id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description?: string | null;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order: number;
+            /** Status */
+            status: string;
+            /** Tags */
+            tags?: components["schemas"]["TagResponse"][];
+            /** Created At */
+            created_at?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /** TagGroupUpdate */
+        TagGroupUpdate: {
+            /** Name */
+            name?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Sort Order */
+            sort_order?: number | null;
+            /** Status */
+            status?: ("active" | "inactive") | null;
+        };
+        /** TagResponse */
+        TagResponse: {
+            /** Id */
+            id: string;
+            /** Group Id */
+            group_id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description?: string | null;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order: number;
+            /** Status */
+            status: string;
+            /** Created At */
+            created_at?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /** TagUpdate */
+        TagUpdate: {
+            /** Group Id */
+            group_id?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Sort Order */
+            sort_order?: number | null;
+            /** Status */
+            status?: ("active" | "inactive") | null;
+        };
         /** TenantInfo */
         TenantInfo: {
             /** Id */
@@ -3788,8 +3953,6 @@ export interface components {
             consult_lead_enabled?: boolean | null;
             /** Render Retry Enabled */
             render_retry_enabled?: boolean | null;
-            /** Render Space Plan Enabled */
-            render_space_plan_enabled?: boolean | null;
             /** Wechat Subscribe Message Enabled */
             wechat_subscribe_message_enabled?: boolean | null;
         };
@@ -5352,6 +5515,277 @@ export interface operations {
             };
         };
     };
+    list_tag_groups_api_v1_supply_materials_tag_groups_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagGroupResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_tag_group_api_v1_supply_materials_tag_groups_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagGroupCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagGroupResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_tag_group_api_v1_supply_materials_tag_groups__group_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_tag_group_api_v1_supply_materials_tag_groups__group_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagGroupUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagGroupResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tags_api_v1_supply_materials_tags_get: {
+        parameters: {
+            query?: {
+                group_id?: string | null;
+                status?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_tag_api_v1_supply_materials_tags_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_tag_api_v1_supply_materials_tags__tag_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                tag_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_tag_api_v1_supply_materials_tags__tag_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                tag_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_brands_api_v1_supply_materials_brands_get: {
         parameters: {
             query?: never;
@@ -5525,6 +5959,8 @@ export interface operations {
                 category_id?: string | null;
                 brand_id?: string | null;
                 status?: string | null;
+                keyword?: string | null;
+                tag_id?: string | null;
             };
             header?: {
                 Authorization?: string | null;

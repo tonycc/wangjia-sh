@@ -43,7 +43,6 @@ MANAGED_CONFIG: dict[str, list[ManagedField]] = {
     "feature_flags": [
         ManagedField("consult_lead_enabled"),
         ManagedField("render_retry_enabled"),
-        ManagedField("render_space_plan_enabled"),
         ManagedField("wechat_subscribe_message_enabled"),
     ],
     "kujiale": [
