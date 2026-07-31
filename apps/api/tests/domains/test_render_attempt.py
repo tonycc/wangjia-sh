@@ -132,7 +132,7 @@ def _valid_room_contour() -> dict:
 def _make_job_with_scene(
     db_session: Session,
     *,
-    furniture_control_style: str = "filled_v3",
+    furniture_control_style: str = "semantic_footprint_v1",
 ) -> tuple[str, str]:
     style = db_models.StyleTemplate(
         id="style-x",

@@ -415,6 +415,7 @@ class FurnitureSpot:
     name: str
     norm_x: float  # 画面归一化横向位置 [0,1]
     depth_m: float  # 相机前向距离(米),近/远排序用
+    norm_y: float = 0.5  # 画面归一化纵向位置 [0,1]，原点为左上角
 
 
 _FURNITURE_SPOT_HEIGHT_M = 0.4  # 投影取家具体量中心近似高度
@@ -427,13 +428,32 @@ def furniture_screen_spots(
     height: int,
     *,
     camera_xy: CameraXY | None = None,
+    camera_eye_height_m: float | None = None,
+    camera_target_height_m: float | None = None,
+    camera_fov_horizontal_deg: float | None = None,
 ) -> list[FurnitureSpot]:
     """家具中心投影到控制图相机(与控制图/可见开口同一相机,图文一致)。
 
     items 为求解器 FurnitureItem(x_mm/y_mm 是房间局部坐标,相对 polygon bbox min)。
     相机身后或画幅外的家具不计——prompt 只述画面中真实存在的框。
     """
-    camera = camera_for_room(room, width, height, override_xy=camera_xy)
+    if (
+        camera_xy is not None
+        and camera_eye_height_m is not None
+        and camera_target_height_m is not None
+        and camera_fov_horizontal_deg is not None
+    ):
+        (eye_x, eye_z), (target_x, target_z) = camera_xy
+        camera = Camera(
+            eye=(eye_x / 1000, camera_eye_height_m, eye_z / 1000),
+            target=(target_x / 1000, camera_target_height_m, target_z / 1000),
+            up=(0.0, 1.0, 0.0),
+            fov_horizontal_rad=math.radians(camera_fov_horizontal_deg),
+            width=width,
+            height=height,
+        )
+    else:
+        camera = camera_for_room(room, width, height, override_xy=camera_xy)
     basis = camera_basis(camera)
     origin_x = min(p.x for p in room.polygon)
     origin_y = min(p.y for p in room.polygon)
@@ -447,11 +467,16 @@ def furniture_screen_spots(
         camera_point = to_camera_space(world, camera, basis)
         if camera_point[2] <= 1e-6:
             continue
-        px, _ = project_camera_space(camera_point, camera)
-        if not 0 <= px <= width:
+        px, py = project_camera_space(camera_point, camera)
+        if not (0 <= px <= width and 0 <= py <= height):
             continue
         spots.append(
-            FurnitureSpot(name=item.name, norm_x=px / width, depth_m=camera_point[2])
+            FurnitureSpot(
+                name=item.name,
+                norm_x=px / width,
+                norm_y=py / height,
+                depth_m=camera_point[2],
+            )
         )
     return spots
 

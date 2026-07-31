@@ -68,7 +68,7 @@ def freeze_scene_for_test(
     camera_target_height_mm: float = 1000.0,
     camera_fov_horizontal_deg: float = 65.0,
     control_map_style: str = "solid",
-    furniture_control_style: str = "filled_v3",
+    furniture_control_style: str = "semantic_footprint_v1",
     render_mode: str = "edit",
     model_snapshot: dict[str, Any] | None = None,
 ) -> None:

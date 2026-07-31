@@ -20,6 +20,7 @@ from app.domains.rendering.semantic_expectation import (
 )
 from app.integrations.quality_vlm.base import (
     Q3_PROMPT_TEMPLATE_V1,
+    Q3_PROMPT_TEMPLATE_V2,
     QualityVlmError,
     QualityVlmImage,
     QualityVlmRequest,
@@ -144,8 +145,9 @@ def test_serializes_exact_image_order_and_strict_json_request() -> None:
     assert "room_type_match" in content[-1]["text"]
     assert "unknown_reason" in content[-1]["text"]
     assert "no per-image keys" in content[-1]["text"]
-    assert "headboard side" in content[-1]["text"]
-    assert "furniture_position_match=false" in content[-1]["text"]
+    assert "semantic_footprint_v1" in content[-1]["text"]
+    assert "wireframe_or_placeholder_detected=true" in content[-1]["text"]
+    assert "colored solid boxes" in content[-1]["text"]
     assert body["response_format"] == {"type": "json_object"}
     assert body["temperature"] == 0
     assert result.provider_request_id == "quality-request-1"
@@ -162,6 +164,18 @@ def test_historical_prompt_does_not_gain_filled_v3_direction_policy() -> None:
     summary = body["messages"][0]["content"][-1]["text"]
     assert "headboard side" not in summary
     assert "wall attachment" not in summary
+
+
+def test_v2_prompt_retains_filled_v3_direction_policy() -> None:
+    captured: list[httpx.Request] = []
+    adapter = _adapter(lambda request: (captured.append(request), _success_response())[1])
+
+    adapter.evaluate(_request(prompt_template_version=Q3_PROMPT_TEMPLATE_V2))
+
+    body = json.loads(captured[0].content)
+    summary = body["messages"][0]["content"][-1]["text"]
+    assert "headboard side" in summary
+    assert "furniture_position_match=false" in summary
 
 
 def test_rejects_markdown_fence_and_missing_schema_fields() -> None:

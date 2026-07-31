@@ -109,9 +109,16 @@ def _furniture_anchor_sentence(spots: list[FurnitureSpot] | None) -> str | None:
         zone = "左侧" if spot.norm_x < 1 / 3 else ("右侧" if spot.norm_x > 2 / 3 else "中部")
         distance = "近处" if spot.depth_m <= median_depth else "远处"
         parts.append(f"{spot.name}在画面{zone}{distance}")
+    exact_centers = "、".join(
+        f"{spot.name}=({spot.norm_x * 100:.0f}%,{spot.norm_y * 100:.0f}%)"
+        for spot in ordered
+    )
     return (
         "各家具占位框的对应位置：" + "、".join(parts)
-        + "。请严格按此对应关系生成家具，不得调换彼此的位置。"
+        + "。以画面左上角为(0%,0%)，各家具地面落位中心约为："
+        + exact_centers
+        + "。请严格按图2轮廓及上述中心坐标生成家具，不得调换彼此的位置，也不得"
+        "平移、合并或让彼此占地范围发生重叠。"
     )
 
 
@@ -119,7 +126,11 @@ def _furniture_anchor_sentence(spots: list[FurnitureSpot] | None) -> str | None:
 # 家具身份锚定后再钉相对关系,防止实体化时组关系被"常见客厅模板"重排
 _FURNITURE_RELATIONS: list[tuple[frozenset[str], str]] = [
     (frozenset({"沙发", "电视柜"}), "电视柜与沙发面对面摆放"),
-    (frozenset({"沙发", "茶几"}), "茶几位于沙发正前方"),
+    (
+        frozenset({"沙发", "茶几"}),
+        "茶几位于沙发正前方，茶几中心与沙发中心线对齐，茶几和沙发前沿之间保留"
+        "正常通行间距；两者不得左右错位、贴合、穿插或占地重叠",
+    ),
 ]
 
 
@@ -154,8 +165,44 @@ def _bathroom_fixture_sentence(furniture_names: list[str] | None) -> str | None:
     return (
         "必须完整且清晰地生成三类卫生间洁具：马桶应呈现可辨认的坐便器与水箱，"
         "洗手台应呈现台盆与水龙头，淋浴区应呈现花洒和可通行的淋浴空间；"
-        "三者不得缺失、互相替代，也不得把洗手台画成厨房水槽、橱柜或岛台。"
+        "三者必须分别位于图2各自颜色轮廓的独立占地范围内，保持各自中心、前后"
+        "顺序和相互间距，不得按常见卫生间模板重新排列；三者不得缺失、互相替代、"
+        "合并、穿插或重叠，也不得把洗手台画成厨房水槽、橱柜或岛台。"
     )
+
+
+def _shower_installation_sentence(furniture_names: list[str] | None) -> str | None:
+    if "淋浴" not in set(furniture_names or []):
+        return None
+    return (
+        "淋浴区必须按真实施工方式生成：薄底盘或挡水条水平贴地，透明玻璃围挡、"
+        "玻璃门及其边框必须竖直并固定在墙面或地面上，花洒安装在墙面；"
+        "不得让玻璃板、玻璃门、金属框或淋浴隔断倒伏、倾斜、脱落或平铺在地面。"
+    )
+
+
+def _living_dining_furniture_sentence(
+    room_type: str,
+    furniture_names: list[str] | None,
+) -> str | None:
+    names = set(furniture_names or [])
+    if "餐桌" not in names or not any(
+        keyword in room_type for keyword in ("客餐厅", "客厅", "餐厅")
+    ):
+        return None
+    clauses = [
+        "餐桌落位必须生成一套可辨认、可正常使用的完整餐桌椅组合：一张有桌面和桌腿的"
+        "餐桌，以及围绕餐桌合理摆放的配套餐椅；每把餐椅必须拥有独立占地，椅座中心"
+        "位于桌面外缘之外并朝向餐桌，桌椅之间保留清晰缝隙，不得穿模或堆叠",
+        "不得遗漏餐桌或餐椅，不得把餐桌落位替换成木板、地台、长凳、矮柜、电视柜、"
+        "第二张茶几或其他低矮平台",
+    ]
+    if {"沙发", "茶几"} <= names:
+        clauses.append(
+            "沙发与茶几组成客厅区，餐桌椅组成独立餐厅区；两个功能区都必须完整保留，"
+            "不得合并、互换或用一组家具代替另一组"
+        )
+    return "；".join(clauses) + "。"
 
 
 @dataclass(frozen=True)
@@ -198,7 +245,7 @@ _STYLE_REFERENCE_LOCK = (
     "优先级最高，图3不得覆盖、移动、增删或重新解释这些内容。"
 )
 
-RENDER_PROMPT_TEMPLATE_VERSION = "render-prompt-v4"
+RENDER_PROMPT_TEMPLATE_VERSION = "render-prompt-v7"
 RENDER_PROMPT_TEMPLATE_HASH = hashlib.sha256(
     json.dumps(
         {
@@ -254,6 +301,7 @@ class RenderPromptBuilder:
         control_map_style: str = "lineart",
         furniture_wireframe: bool = False,
         furniture_filled: bool = False,
+        furniture_footprint: bool = False,
         furniture_directional: bool = False,
         furniture_spots: list[FurnitureSpot] | None = None,
         furniture_names: list[str] | None = None,
@@ -306,6 +354,9 @@ class RenderPromptBuilder:
                     semantic_palette_legend(
                         furniture_names,
                         version=semantic_palette_version,
+                        furniture_marker_style=(
+                            "footprint" if furniture_footprint else "filled"
+                        ),
                     )
                 )
             sentences.append(_CAMERA_LOCK)
@@ -360,7 +411,15 @@ class RenderPromptBuilder:
             # LI-4 家具体块:线框语义必须在第一跳声明——只靠 controlnet 线吸附时,
             # 框会被画成金属架/货架且家具自行摆位(2026-07-13 真机失真案例),
             # 第二跳只能清理框残影、救不回位置
-            if furniture_wireframe:
+            if furniture_footprint:
+                sentences.append(
+                    "图2中的彩色粗线矩形仅是家具平面落位标记，不是家具外观、材质或"
+                    "实体几何：颜色按图例标识家具类别，轮廓表示占地位置、尺寸和旋转"
+                    "方向。请在每个轮廓位置生成对应类别的真实完整家具，并让成品家具"
+                    "自然覆盖该落位范围；最终效果图中不得保留彩色线、纯色方块、占位盒"
+                    "或其他代理几何。图1只约束墙地顶和门窗结构。"
+                )
+            elif furniture_wireframe:
                 sentences.append(
                     "参考图中的细线立方体框是家具摆放占位标记：请在每个框的位置生成"
                     "一件与其体量相符的实体家具（如沙发、茶几、餐桌、柜体、床、衣柜），"
@@ -379,10 +438,19 @@ class RenderPromptBuilder:
                         "沙发一侧的高背板是靠背；床头板和沙发靠背所在方向及其贴靠墙面"
                         "不得翻转、旋转或移动到其他墙面。"
                     )
-            if furniture_wireframe or furniture_filled:
+            if furniture_footprint or furniture_wireframe or furniture_filled:
                 bathroom_fixtures = _bathroom_fixture_sentence(furniture_names)
                 if bathroom_fixtures:
                     sentences.append(bathroom_fixtures)
+                shower_installation = _shower_installation_sentence(furniture_names)
+                if shower_installation:
+                    sentences.append(shower_installation)
+                living_dining_furniture = _living_dining_furniture_sentence(
+                    room_type,
+                    furniture_names,
+                )
+                if living_dining_furniture:
+                    sentences.append(living_dining_furniture)
                 anchor_furniture = _furniture_anchor_sentence(furniture_spots)
                 if anchor_furniture:
                     sentences.append(anchor_furniture)
@@ -411,7 +479,18 @@ class RenderPromptBuilder:
             )
         if furniture_wireframe:
             negatives.extend(["金属框架", "空心盒子", "货架", "线框家具"])
-        if furniture_wireframe or furniture_filled:
+        if furniture_footprint:
+            negatives.extend(
+                [
+                    "彩色方块",
+                    "纯色方块家具",
+                    "家具占位盒",
+                    "几何代理块",
+                    "彩色地面标记",
+                    "未实体化家具",
+                ]
+            )
+        if furniture_footprint or furniture_wireframe or furniture_filled:
             negatives.extend(["家具移位", "家具遮挡门窗", "门洞变成柜体"])
         if visible_openings and any(item.kind == "window" for item in visible_openings):
             negatives.extend(
@@ -429,6 +508,30 @@ class RenderPromptBuilder:
                 negatives.extend(["凭空出现的门", "门框", "门洞", "墙面开口"])
         if _bathroom_fixture_sentence(furniture_names):
             negatives.extend(["厨房水槽", "厨房岛台", "洁具缺失"])
+        if _shower_installation_sentence(furniture_names):
+            negatives.extend(
+                [
+                    "倒地玻璃板",
+                    "平铺玻璃门",
+                    "脱落淋浴隔断",
+                    "倾倒淋浴房",
+                    "地面玻璃框",
+                ]
+            )
+        if _living_dining_furniture_sentence(room_type, furniture_names):
+            negatives.extend(
+                [
+                    "餐桌缺失",
+                    "餐椅缺失",
+                    "餐桌变木板",
+                    "餐桌变地台",
+                    "桌椅重叠",
+                    "餐椅穿过桌面",
+                    "餐椅堆叠",
+                    "家具变矮台",
+                    "客餐厅功能区混淆",
+                ]
+            )
         if bedroom_atmosphere:
             negatives.extend(
                 [

@@ -15,6 +15,7 @@ from app.domains.rendering.semantic_map import (
     _fill_triangle,
     _furniture_proxy_boxes,
     _furniture_proxy_boxes_v3,
+    _semantic_footprints,
     _semantic_furniture_color,
     _triangulate,
 )
@@ -198,6 +199,76 @@ def test_palette_v2_distinguishes_bedroom_furniture_while_v1_replays_generic() -
     assert not _color_pixels(current, PALETTE["furniture"])
     assert not any(_color_pixels(legacy, color) for color in category_colors)
     assert _color_pixels(legacy, PALETTE["furniture"])
+
+
+def test_semantic_footprint_uses_category_outlines_without_filled_proxy_volume() -> None:
+    model = _model_with_far_wall_openings()
+    layout = solve_room_layout(model.rooms[0], "layout-hash", room_label="客餐厅")
+    footprint = build_semantic_canvas(
+        model,
+        "living_room",
+        256,
+        256,
+        furniture_layout=layout,
+        furniture_style="semantic_footprint_v1",
+        semantic_palette_version=SEMANTIC_PALETTE_V2,
+    )
+    filled = build_semantic_canvas(
+        model,
+        "living_room",
+        256,
+        256,
+        furniture_layout=layout,
+        furniture_style="filled_v3",
+        semantic_palette_version=SEMANTIC_PALETTE_V2,
+    )
+
+    assert footprint is not None and filled is not None
+    furniture_colors = {
+        _semantic_furniture_color(item.name, SEMANTIC_PALETTE_V2)
+        for item in layout.items
+    }
+    footprint_pixels = sum(
+        len(_color_pixels(footprint, color)) for color in furniture_colors
+    )
+    filled_pixels = sum(len(_color_pixels(filled, color)) for color in furniture_colors)
+    assert footprint_pixels > 0
+    assert footprint_pixels < filled_pixels
+
+
+def test_semantic_dining_footprint_separates_table_and_four_chairs() -> None:
+    dining = FurnitureItem(
+        slot_id="living:central:0",
+        name="餐桌",
+        role="central",
+        x_mm=2000.0,
+        y_mm=1500.0,
+        width_mm=1400,
+        depth_mm=800,
+        height_mm=750,
+        orientation_deg=0.0,
+    )
+
+    footprints = _semantic_footprints(dining, 0.0, 0.0)
+
+    assert len(footprints) == 5
+    bounds = [
+        (
+            min(point.x for point in polygon),
+            min(point.y for point in polygon),
+            max(point.x for point in polygon),
+            max(point.y for point in polygon),
+        )
+        for polygon in footprints
+    ]
+    table = bounds[0]
+    for chair in bounds[1:]:
+        assert (
+            chair[2] < table[0]
+            or chair[0] > table[2]
+            or chair[3] < table[1]
+            or chair[1] > table[3]
+        )
 
 
 def test_shower_filled_proxy_is_open_frame_not_opaque_volume() -> None:

@@ -92,6 +92,7 @@ from app.domains.rendering.config_freeze import (
     Q3_SEMANTIC_POLICY_V2,
     Q3_SEMANTIC_POLICY_V3,
     Q3_SEMANTIC_POLICY_V4,
+    Q3_SEMANTIC_POLICY_V5,
     Q3_SEMANTIC_POLICY_VERSION,
     QUALITY_VLM_READY,
     QualityVlmConfigError,
@@ -151,6 +152,7 @@ from app.domains.scenes.service import SceneSpecSnapshotService
 from app.integrations.quality_vlm.base import (
     Q3_PROMPT_TEMPLATE_V1,
     Q3_PROMPT_TEMPLATE_V2,
+    Q3_PROMPT_TEMPLATE_V3,
     Q3_PROMPT_TEMPLATE_VERSION,
     QualityVlmError,
     QualityVlmImage,
@@ -843,6 +845,8 @@ def _q3_prompt_template_version(snapshot: dict[str, Any]) -> str:
         return Q3_PROMPT_TEMPLATE_V1
     if policy_version == Q3_SEMANTIC_POLICY_V4:
         return Q3_PROMPT_TEMPLATE_V2
+    if policy_version == Q3_SEMANTIC_POLICY_V5:
+        return Q3_PROMPT_TEMPLATE_V3
     raise QualityVlmError(
         error_codes.QUALITY_VLM_CONFIG_SNAPSHOT_INVALID,
         "unsupported Q3 semantic policy version",

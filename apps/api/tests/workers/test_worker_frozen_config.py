@@ -411,7 +411,7 @@ class TestFrozenSnapshotAssembly:
         assert len(effective_calls) <= 1
         assert captured["ran_job_id"] == job_id
         assert captured["control_map_style"] == "solid"
-        assert captured["furniture_control_style"] == "filled_v3"
+        assert captured["furniture_control_style"] == "semantic_footprint_v1"
         assert captured["render_mode"] == "edit"
         # 主 renderer 按冻结 config_id 从 DB 实体重建(密钥仍走实体密文)
         assert worker_harness["built_renderer_entity_ids"] == ["model-at-create"]

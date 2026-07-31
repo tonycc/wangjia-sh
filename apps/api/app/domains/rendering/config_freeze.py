@@ -73,15 +73,17 @@ from app.integrations.ai_render.capabilities import get_capabilities
 RENDER_CONFIG_SNAPSHOT_V1 = "render-config-v1"
 
 # 控制图风格:阶段 D 起冻结为算法版本,不再作为管理端运营可选字段。
-# 历史任务保留 V1=none、V2=filled、V3=filled_v2 回放；新任务使用
-# V4=filled_v3，在 V3 类别代理基础上增加床头板/沙发靠背等方向性几何，
-# 避免对称盒体让模型猜错家具朝向。
+# 历史任务保留 V1=none、V2=filled、V3=filled_v2、V4=filled_v3 回放；
+# 新任务使用 V5=semantic_footprint_v1：白模不再绘制家具实体盒，语义图只绘制
+# 带类别颜色的平面落位轮廓。单跳主模型因此不会把代理盒直接当成成品家具，同时
+# 仍能获得家具身份、位置、占地尺寸和旋转方向约束。
 CONTROL_MAP_STYLE_V1 = "solid"
 FURNITURE_CONTROL_STYLE_V1 = "none"
 FURNITURE_CONTROL_STYLE_V2 = "filled"
 FURNITURE_CONTROL_STYLE_V3 = "filled_v2"
 FURNITURE_CONTROL_STYLE_V4 = "filled_v3"
-FURNITURE_CONTROL_STYLE_VERSION = FURNITURE_CONTROL_STYLE_V4
+FURNITURE_CONTROL_STYLE_V5 = "semantic_footprint_v1"
+FURNITURE_CONTROL_STYLE_VERSION = FURNITURE_CONTROL_STYLE_V5
 
 # 质量配置版本:BasicQualityChecker 阈值口径演进时递增,与 settings 取值无关。
 QUALITY_CONFIG_V1 = "quality-v1"
@@ -90,7 +92,8 @@ Q3_SEMANTIC_POLICY_V1 = "q3-semantic-shadow-v1"
 Q3_SEMANTIC_POLICY_V2 = "q3-semantic-shadow-v2"
 Q3_SEMANTIC_POLICY_V3 = "q3-semantic-shadow-v3"
 Q3_SEMANTIC_POLICY_V4 = "q3-semantic-shadow-v4"
-Q3_SEMANTIC_POLICY_VERSION = Q3_SEMANTIC_POLICY_V4
+Q3_SEMANTIC_POLICY_V5 = "q3-semantic-shadow-v5"
+Q3_SEMANTIC_POLICY_VERSION = Q3_SEMANTIC_POLICY_V5
 QUALITY_VLM_REQUIRED_IMAGE_COUNT = 4
 QUALITY_VLM_DISABLED = "disabled"
 QUALITY_VLM_UNAVAILABLE = "unavailable"
@@ -155,6 +158,7 @@ def quality_vlm_response_invalid_retry_budget(snapshot: object) -> int:
         Q3_SEMANTIC_POLICY_V2,
         Q3_SEMANTIC_POLICY_V3,
         Q3_SEMANTIC_POLICY_V4,
+        Q3_SEMANTIC_POLICY_V5,
     }:
         return 1
     raise QualityVlmConfigError(

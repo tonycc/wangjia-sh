@@ -309,7 +309,7 @@ class RenderPipeline:
         on_scene_heartbeat: Callable[[str, str], bool] | None = None,
         model_snapshot: dict | None = None,
         control_map_style: str = "solid",
-        furniture_control_style: str = "filled_v3",
+        furniture_control_style: str = "semantic_footprint_v1",
         render_mode: str = "reference",
         control_url_expire_seconds: int = 1800,
         repairer: AiRenderAdapter | None = None,
@@ -338,8 +338,9 @@ class RenderPipeline:
         # 控制图风格:lineart | semantic(OPT1-10)| solid(OPT4-2 定稿,L4 硬约束配方);
         # 新任务当前冻结默认是 solid；历史任务仍按各自 SceneSpec 合同回放。
         self.control_map_style = control_map_style
-        # 家具体块进控制图:none=不画|footprint|wireframe|filled*；当前新任务默认
-        # filled_v3。仅 solid 生效；非 none 时把冻结布局叠加进白模控制图。
+        # 家具控制:none=不画|历史 footprint/wireframe/filled*|当前
+        # semantic_footprint_v1。当前配方让白模保持纯结构、只在语义图绘制家具
+        # 平面落位轮廓，避免单跳模型把实体代理盒直接输出为方块家具。
         self.furniture_control_style = furniture_control_style
         # 渲染模式(OPT1-11):reference(参考图口吻)| edit(指令式重绘);随模型能力配置
         self.render_mode = render_mode

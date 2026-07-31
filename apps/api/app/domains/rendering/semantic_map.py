@@ -130,6 +130,7 @@ def semantic_palette_legend(
     furniture_names: list[str] | None,
     *,
     version: str = SEMANTIC_PALETTE_VERSION,
+    furniture_marker_style: str = "filled",
 ) -> str:
     """返回与冻结 semantic palette 版本一致的 Prompt 图例。"""
     if version == SEMANTIC_PALETTE_V1:
@@ -141,13 +142,27 @@ def semantic_palette_legend(
         f"{_furniture_style_v2(name)[1]}={name}"
         for name in names
     ]
-    furniture_legend = (
-        "家具使用按类别区分的实体色块，当前场景颜色对应关系："
-        + "、".join(assignments)
-        + "；每个色块的屏幕位置、朝向和体量就是对应家具的硬约束，不得互换或移动。"
-        if assignments
-        else "紫色=通用家具占位实体。"
-    )
+    if assignments and furniture_marker_style == "footprint":
+        furniture_legend = (
+            "家具使用按类别区分的彩色平面落位轮廓，当前场景颜色对应关系："
+            + "、".join(assignments)
+            + "；每个轮廓的位置、占地尺寸和旋转方向就是对应家具的落位约束，"
+            "不得互换或移动；轮廓不是家具外观。"
+        )
+        if "餐桌" in names:
+            furniture_legend += (
+                "餐桌类别中的中央大轮廓表示桌体，周围小轮廓分别表示配套餐椅；"
+                "桌体和每把餐椅都必须保持独立边界，不得合并或重叠。"
+            )
+    elif assignments:
+        furniture_legend = (
+            "家具使用按类别区分的实体色块，当前场景颜色对应关系："
+            + "、".join(assignments)
+            + "；每个色块的屏幕位置、朝向和体量就是对应家具的硬约束，"
+            "不得互换或移动。"
+        )
+    else:
+        furniture_legend = "紫色=通用家具占位实体。"
     return SEMANTIC_PALETTE_LEGEND + furniture_legend
 
 _Tri = tuple[Vec3, Vec3, Vec3]
@@ -249,11 +264,12 @@ def build_semantic_canvas(
         _raster_triangle(canvas, zbuffer, tri, color, camera, basis, width, height, bias=bias)
 
     if furniture_layout is not None and furniture_style != "none":
-        # Semantic 图表达类别而非白模绘制强度：只要家具控制启用，就以实体色块
-        # 承载与 whitebox 同源的位置和体量，避免门洞被模型拿去补成柜体。
+        # Semantic 图表达类别而非白模绘制强度。历史 filled* 使用实体代理；
+        # 当前 semantic_footprint_v1 只画类别着色的平面落位轮廓。
         proxy_style = (
             furniture_style
-            if furniture_style in {"filled_v2", "filled_v3"}
+            if furniture_style
+            in {"filled_v2", "filled_v3", "semantic_footprint_v1"}
             else "filled"
         )
         _draw_furniture(
@@ -266,7 +282,8 @@ def build_semantic_canvas(
             height,
             proxy_style,
             fill_color=PALETTE["furniture"],
-            semantic_palette=proxy_style in {"filled_v2", "filled_v3"},
+            semantic_palette=proxy_style
+            in {"filled_v2", "filled_v3", "semantic_footprint_v1"},
             semantic_palette_version=semantic_palette_version,
         )
 
@@ -389,6 +406,8 @@ def build_solid_canvas(
 def _draw_zline(
     canvas: RasterCanvas, zbuffer: list, start: Vec3, end: Vec3,
     camera, basis, width: int, height: int, bias: float,
+    color: tuple[int, int, int] = _BLACK,
+    radius: int = 0,
 ) -> None:
     """z-test 画线(消隐):被更近面片遮挡的段不绘,bias 决定共面平局归属。"""
     clipped = _clip_near_segment(
@@ -409,7 +428,11 @@ def _draw_zline(
             continue
         w = ws + (we - ws) * t
         if w * (1.0 + bias) >= zbuffer[py * width + px]:
-            canvas.set_pixel(px, py, _BLACK)
+            for dy in range(-radius, radius + 1):
+                for dx in range(-radius, radius + 1):
+                    nx, ny = px + dx, py + dy
+                    if 0 <= nx < width and 0 <= ny < height:
+                        canvas.set_pixel(nx, ny, color)
 
 
 def _furniture_footprint(
@@ -429,6 +452,74 @@ def _furniture_footprint(
     ]
 
 
+def _semantic_footprints(
+    item: FurnitureItem,
+    origin_x: float,
+    origin_y: float,
+) -> tuple[list[Point2D], ...]:
+    """单跳语义落位轮廓；餐桌组在原占地内部拆成桌体和四把独立餐椅。"""
+    if item.name != "餐桌":
+        return (_furniture_footprint(item, origin_x, origin_y),)
+
+    theta = math.radians(item.orientation_deg)
+    nx, ny = math.cos(theta), math.sin(theta)
+    tx, ty = -ny, nx
+
+    def component(
+        *,
+        width_mm: int,
+        depth_mm: int,
+        front_offset_mm: float = 0.0,
+        tangent_offset_mm: float = 0.0,
+    ) -> list[Point2D]:
+        proxy = FurnitureItem(
+            slot_id=item.slot_id,
+            name=item.name,
+            role=item.role,
+            x_mm=item.x_mm + nx * front_offset_mm + tx * tangent_offset_mm,
+            y_mm=item.y_mm + ny * front_offset_mm + ty * tangent_offset_mm,
+            width_mm=width_mm,
+            depth_mm=depth_mm,
+            height_mm=item.height_mm,
+            orientation_deg=item.orientation_deg,
+        )
+        return _furniture_footprint(proxy, origin_x, origin_y)
+
+    table_width = max(600, round(item.width_mm * 0.7))
+    table_depth = max(280, round(item.depth_mm * 0.45))
+    chair_width = max(180, round(item.width_mm * 0.18))
+    chair_depth = max(160, round(item.depth_mm * 0.24))
+    chair_front_offset = (table_depth + chair_depth) / 2 + 25
+    chair_tangent_offset = table_width * 0.27
+    return (
+        component(width_mm=table_width, depth_mm=table_depth),
+        component(
+            width_mm=chair_width,
+            depth_mm=chair_depth,
+            front_offset_mm=chair_front_offset,
+            tangent_offset_mm=-chair_tangent_offset,
+        ),
+        component(
+            width_mm=chair_width,
+            depth_mm=chair_depth,
+            front_offset_mm=chair_front_offset,
+            tangent_offset_mm=chair_tangent_offset,
+        ),
+        component(
+            width_mm=chair_width,
+            depth_mm=chair_depth,
+            front_offset_mm=-chair_front_offset,
+            tangent_offset_mm=-chair_tangent_offset,
+        ),
+        component(
+            width_mm=chair_width,
+            depth_mm=chair_depth,
+            front_offset_mm=-chair_front_offset,
+            tangent_offset_mm=chair_tangent_offset,
+        ),
+    )
+
+
 def _draw_furniture(
     canvas: RasterCanvas, zbuffer: list, layout: FurnitureLayout,
     camera, basis, width: int, height: int, style: str,
@@ -436,15 +527,42 @@ def _draw_furniture(
     semantic_palette: bool = False,
     semantic_palette_version: str = SEMANTIC_PALETTE_VERSION,
 ) -> None:
-    """家具体块叠加到 solid 控制图(LI-4 硬约束 spike)。三档强度供真机找平衡:
+    """家具布局叠加到控制图。
+
+    footprint/wireframe/filled* 为历史配方；semantic_footprint_v1 是单跳主渲染
+    配方，只在地面绘制类别着色的粗轮廓，不向模型提供可被照抄为成品的实体盒。
+
+    历史三档强度:
     footprint 地面占位框描边(最轻)/ wireframe 3D 盒线框(中)/ filled 盒面灰填充(强)。
-    双模型链下 A 底图只需位置对(是盒子无妨),B 精修成真家具并保位置。"""
+    """
     origin_x, origin_y = layout.origin_world_x, layout.origin_world_y
     for item in layout.items:
         foot = _furniture_footprint(item, origin_x, origin_y)
         base = [_to_world(p, 0.0) for p in foot]
         top = [_to_world(p, item.height_mm / 1000) for p in foot]
-        if style == "footprint":
+        if style == "semantic_footprint_v1":
+            color = _semantic_furniture_color(item.name, semantic_palette_version)
+            for semantic_footprint in _semantic_footprints(
+                item,
+                origin_x,
+                origin_y,
+            ):
+                semantic_base = [_to_world(point, 0.0) for point in semantic_footprint]
+                for i in range(4):
+                    _draw_zline(
+                        canvas,
+                        zbuffer,
+                        semantic_base[i],
+                        semantic_base[(i + 1) % 4],
+                        camera,
+                        basis,
+                        width,
+                        height,
+                        bias=_FURNITURE_DEPTH_BIAS,
+                        color=color,
+                        radius=2,
+                    )
+        elif style == "footprint":
             for i in range(4):
                 _draw_zline(canvas, zbuffer, base[i], base[(i + 1) % 4],
                             camera, basis, width, height, bias=_FURNITURE_DEPTH_BIAS)

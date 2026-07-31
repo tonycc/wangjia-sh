@@ -96,6 +96,21 @@ def build_scene_spec_v2(
             width,
             height,
             camera_xy=camera_xy,
+            camera_eye_height_m=(
+                inp.viewport_contract.eye_mm.y / 1000
+                if inp.viewport_contract is not None
+                else None
+            ),
+            camera_target_height_m=(
+                inp.viewport_contract.target_mm.y / 1000
+                if inp.viewport_contract is not None
+                else None
+            ),
+            camera_fov_horizontal_deg=(
+                inp.viewport_contract.fov_horizontal_deg
+                if inp.viewport_contract is not None
+                else None
+            ),
         )
         if furniture_control_active
         else None
@@ -120,6 +135,9 @@ def build_scene_spec_v2(
         furniture_filled=(
             input_contract.furniture_control_style
             in {"filled", "filled_v2", "filled_v3"}
+        ),
+        furniture_footprint=(
+            input_contract.furniture_control_style == "semantic_footprint_v1"
         ),
         furniture_directional=(
             input_contract.furniture_control_style == "filled_v3"

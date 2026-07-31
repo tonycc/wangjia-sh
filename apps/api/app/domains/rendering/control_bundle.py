@@ -53,7 +53,7 @@ CONTROL_BUNDLE_SCHEMA_VERSION = "control-bundle-v2"
 SUPPORTED_CONTROL_BUNDLE_SCHEMA_VERSIONS = frozenset(
     {CONTROL_BUNDLE_SCHEMA_V1, CONTROL_BUNDLE_SCHEMA_VERSION}
 )
-CONTROL_RENDERER_VERSION = "control-renderer-v3"
+CONTROL_RENDERER_VERSION = "control-renderer-v5"
 SUPPORTED_CONTROL_RENDERER_VERSIONS = frozenset({CONTROL_RENDERER_VERSION})
 STYLE_REFERENCE_RECIPE_VERSION = "style-reference-recipe-v2"
 
@@ -250,6 +250,13 @@ def build_control_bundle(
     ):
         raise ControlMapBuildError("控制图缺少冻结的完整用户相机")
     width, height = size_contract.provider_input
+    # 单跳主渲染不能把实体代理盒当作待精修底图：真实链路没有保证执行第二次
+    # “盒子→家具”重绘，filled_v3 同时出现在 whitebox/semantic 时会被模型忠实
+    # 保留为彩色方块。V5 配方让 whitebox 只表达建筑结构，家具仅在 semantic 中
+    # 以类别着色的平面轮廓表达。
+    whitebox_furniture_style = (
+        "none" if furniture_style == "semantic_footprint_v1" else furniture_style
+    )
     whitebox_png = render_room_solid(
         spatial_model,
         room_type,
@@ -258,7 +265,7 @@ def build_control_bundle(
         ceiling_height=_DEFAULT_CEILING_HEIGHT_M,
         room_id=room_id,
         furniture_layout=furniture_layout,
-        furniture_style=furniture_style,
+        furniture_style=whitebox_furniture_style,
         camera_xy=camera_xy,
         camera_eye_height_m=camera_eye_height_m,
         camera_target_height_m=camera_target_height_m,

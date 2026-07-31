@@ -15,10 +15,12 @@ from app.domains.rendering.semantic_quality import SemanticQualityReportV1
 QUALITY_VLM_IMAGE_ROLES = ("effect", "whitebox", "semantic", "instance")
 Q3_PROMPT_TEMPLATE_V1 = "q3-semantic-prompt-v1"
 Q3_PROMPT_TEMPLATE_V2 = "q3-semantic-prompt-v2"
-Q3_PROMPT_TEMPLATE_VERSION = Q3_PROMPT_TEMPLATE_V2
+Q3_PROMPT_TEMPLATE_V3 = "q3-semantic-prompt-v3"
+Q3_PROMPT_TEMPLATE_VERSION = Q3_PROMPT_TEMPLATE_V3
 Q3_SUPPORTED_PROMPT_TEMPLATE_VERSIONS = {
     Q3_PROMPT_TEMPLATE_V1,
     Q3_PROMPT_TEMPLATE_V2,
+    Q3_PROMPT_TEMPLATE_V3,
 }
 
 

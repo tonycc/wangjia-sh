@@ -29,7 +29,7 @@ from app.domains.rendering.control_bundle import (
 )
 from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
 from app.domains.rendering.error_codes import INPUT_CONTROL_MAP_FAILED
-from app.domains.rendering.furniture_layout import FurnitureLayout
+from app.domains.rendering.furniture_layout import FurnitureItem, FurnitureLayout
 from app.domains.rendering.perspective import CameraXY
 from app.domains.rendering.size_contract import SizeContract, build_size_contract
 
@@ -141,6 +141,28 @@ def _empty_layout() -> FurnitureLayout:
     )
 
 
+def _sofa_layout() -> FurnitureLayout:
+    return FurnitureLayout(
+        room_id="room-living",
+        items=[
+            FurnitureItem(
+                slot_id="living:sofa:0",
+                name="沙发",
+                role="primary",
+                x_mm=2500,
+                y_mm=2300,
+                width_mm=2100,
+                depth_mm=900,
+                height_mm=850,
+                orientation_deg=90,
+            )
+        ],
+        structure_hash="fixture",
+        origin_world_x=0,
+        origin_world_y=0,
+    )
+
+
 class TestBundleContents:
     """多图契约:两图都在、真实 role、delivery、版本与透传字段。"""
 
@@ -175,6 +197,20 @@ class TestBundleContents:
         whitebox = _asset(bundle, "whitebox")
         semantic = _asset(bundle, "semantic")
         assert whitebox.content_hash != semantic.content_hash
+
+    def test_semantic_footprint_keeps_whitebox_free_of_furniture_boxes(self) -> None:
+        structure_only = _build()
+        controlled = _build(
+            furniture_layout=_sofa_layout(),
+            furniture_style="semantic_footprint_v1",
+        )
+
+        assert _asset(controlled, "whitebox").content_hash == _asset(
+            structure_only, "whitebox"
+        ).content_hash
+        assert _asset(controlled, "semantic").content_hash != _asset(
+            structure_only, "semantic"
+        ).content_hash
 
     def test_v2_order_and_delivery_include_style_then_quality_instance(self) -> None:
         bundle = _build(

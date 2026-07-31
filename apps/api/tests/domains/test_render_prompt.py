@@ -24,8 +24,18 @@ def _vo(
     )
 
 
-def _spot(name: str, norm_x: float, depth_m: float) -> FurnitureSpot:
-    return FurnitureSpot(name=name, norm_x=norm_x, depth_m=depth_m)
+def _spot(
+    name: str,
+    norm_x: float,
+    depth_m: float,
+    norm_y: float = 0.5,
+) -> FurnitureSpot:
+    return FurnitureSpot(
+        name=name,
+        norm_x=norm_x,
+        norm_y=norm_y,
+        depth_m=depth_m,
+    )
 
 STYLE_CONFIG = {
     "style_keywords": ["现代", "简约", "通透"],
@@ -114,6 +124,78 @@ def test_prompt_prioritizes_full_room_over_oversized_furniture() -> None:
     assert "家具比例过大" in result.negative_prompt
     assert "家具近景特写" in result.negative_prompt
     assert "家具占满画面" in result.negative_prompt
+
+
+def test_semantic_footprint_prompt_requires_real_furniture_and_rejects_proxy_boxes() -> None:
+    result = RenderPromptBuilder().build(
+        model=None,
+        room_type="客餐厅",
+        style_name="现代简约",
+        style_prompt_config=None,
+        has_control_image=True,
+        control_map_style="solid",
+        furniture_footprint=True,
+        furniture_names=["沙发", "茶几", "餐桌"],
+    )
+
+    assert "彩色粗线矩形仅是家具平面落位标记" in result.prompt
+    assert "生成对应类别的真实完整家具" in result.prompt
+    assert "不得保留彩色线、纯色方块、占位盒" in result.prompt
+    assert "彩色平面落位轮廓" in result.prompt
+    assert "轮廓不是家具外观" in result.prompt
+    assert "彩色方块" in result.negative_prompt
+    assert "家具占位盒" in result.negative_prompt
+    assert "未实体化家具" in result.negative_prompt
+
+
+def test_semantic_footprint_prompt_keeps_complete_living_and_dining_zones() -> None:
+    result = RenderPromptBuilder().build(
+        model=None,
+        room_type="客餐厅",
+        style_name="现代简约",
+        style_prompt_config=None,
+        has_control_image=True,
+        control_map_style="solid",
+        furniture_footprint=True,
+        furniture_names=["沙发", "茶几", "餐桌"],
+    )
+
+    assert "完整餐桌椅组合" in result.prompt
+    assert "每把餐椅必须拥有独立占地" in result.prompt
+    assert "椅座中心位于桌面外缘之外" in result.prompt
+    assert "不得遗漏餐桌或餐椅" in result.prompt
+    assert "不得把餐桌落位替换成木板、地台" in result.prompt
+    assert "两个功能区都必须完整保留" in result.prompt
+    assert "餐桌缺失" in result.negative_prompt
+    assert "餐椅缺失" in result.negative_prompt
+    assert "餐桌变木板" in result.negative_prompt
+    assert "桌椅重叠" in result.negative_prompt
+    assert "餐椅穿过桌面" in result.negative_prompt
+    assert "家具变矮台" in result.negative_prompt
+
+
+def test_prompt_anchors_furniture_with_exact_screen_centers_and_spacing() -> None:
+    result = RenderPromptBuilder().build(
+        model=None,
+        room_type="客餐厅",
+        style_name="现代简约",
+        style_prompt_config=None,
+        has_control_image=True,
+        control_map_style="solid",
+        furniture_footprint=True,
+        furniture_names=["沙发", "茶几"],
+        furniture_spots=[
+            _spot("沙发", 0.22, 3.0, 0.61),
+            _spot("茶几", 0.38, 2.0, 0.73),
+        ],
+    )
+
+    assert "沙发=(22%,61%)" in result.prompt
+    assert "茶几=(38%,73%)" in result.prompt
+    assert "不得调换彼此的位置" in result.prompt
+    assert "不得平移、合并" in result.prompt
+    assert "茶几中心与沙发中心线对齐" in result.prompt
+    assert "两者不得左右错位、贴合、穿插或占地重叠" in result.prompt
 
 
 def test_prompt_hard_locks_control_map_camera_and_screen_positions() -> None:
@@ -551,8 +633,15 @@ def test_prompt_bathroom_filled_control_requires_identifiable_fixtures() -> None
     assert "马桶应呈现可辨认的坐便器与水箱" in result.prompt
     assert "洗手台应呈现台盆与水龙头" in result.prompt
     assert "淋浴区应呈现花洒" in result.prompt
+    assert "保持各自中心、前后顺序和相互间距" in result.prompt
+    assert "不得按常见卫生间模板重新排列" in result.prompt
     assert "不得把洗手台画成厨房水槽" in result.prompt
+    assert "透明玻璃围挡、玻璃门及其边框必须竖直" in result.prompt
+    assert "不得让玻璃板、玻璃门、金属框或淋浴隔断倒伏" in result.prompt
     assert "厨房水槽" in result.negative_prompt
+    assert "倒地玻璃板" in result.negative_prompt
+    assert "平铺玻璃门" in result.negative_prompt
+    assert "地面玻璃框" in result.negative_prompt
 
 
 def test_prompt_solid_style_declares_black_door_semantics() -> None:

@@ -1,11 +1,13 @@
 import math
 
 from app.domains.rendering.control_maps import OpeningGeometry, Point2D, RoomGeometry, SpatialModel
+from app.domains.rendering.furniture_layout import FurnitureItem
 from app.domains.rendering.perspective import (
     Camera,
     CameraObstacle,
     build_room_edges,
     camera_for_room,
+    furniture_screen_spots,
     project_point,
     render_room_wireframe,
     validate_user_camera_xy,
@@ -54,6 +56,47 @@ def test_horizontal_offsets_are_symmetric_about_center() -> None:
     px_b, _ = project_point((-0.5, 0.0, 5.0), _camera())
     assert (px_a - 100) == -(px_b - 100)
     assert px_a != px_b
+
+
+def test_furniture_spots_use_the_frozen_full_camera_contract() -> None:
+    room = _square_room_model().rooms[0]
+    item = FurnitureItem(
+        slot_id="living:central:0",
+        name="茶几",
+        role="central",
+        x_mm=3000.0,
+        y_mm=1700.0,
+        width_mm=1200,
+        depth_mm=600,
+        height_mm=450,
+        orientation_deg=0.0,
+    )
+    camera_xy = ((500.0, 1500.0), (3500.0, 1500.0))
+    camera = Camera(
+        eye=(0.5, 1.8, 1.5),
+        target=(3.5, 0.9, 1.5),
+        up=(0.0, 1.0, 0.0),
+        fov_horizontal_rad=math.radians(52.0),
+        width=400,
+        height=300,
+    )
+    expected = project_point((3.0, 0.4, 1.7), camera)
+    assert expected is not None
+
+    spots = furniture_screen_spots(
+        room,
+        [item],
+        400,
+        300,
+        camera_xy=camera_xy,
+        camera_eye_height_m=1.8,
+        camera_target_height_m=0.9,
+        camera_fov_horizontal_deg=52.0,
+    )
+
+    assert len(spots) == 1
+    assert spots[0].norm_x == expected[0] / 400
+    assert spots[0].norm_y == expected[1] / 300
 
 
 def _square_room_model(openings=None) -> SpatialModel:

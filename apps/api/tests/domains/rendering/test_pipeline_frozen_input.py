@@ -335,7 +335,7 @@ def _frozen_job_with_scene(
             with_user_sofa=True,
         ),
         control_map_style="solid",
-        furniture_control_style="filled_v3",
+        furniture_control_style="semantic_footprint_v1",
     )
     return job, scene_id
 

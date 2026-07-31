@@ -94,7 +94,7 @@ from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
 from app.integrations.quality_vlm.base import (
     Q3_PROMPT_TEMPLATE_V1,
-    Q3_PROMPT_TEMPLATE_V2,
+    Q3_PROMPT_TEMPLATE_V3,
     QualityVlmError,
     QualityVlmResponseInvalidError,
     QualityVlmResult,
@@ -421,7 +421,7 @@ def test_q3_prompt_template_follows_frozen_policy_version() -> None:
         quality_tasks._q3_prompt_template_version(
             {"policy_version": Q3_SEMANTIC_POLICY_VERSION}
         )
-        == Q3_PROMPT_TEMPLATE_V2
+        == Q3_PROMPT_TEMPLATE_V3
     )
 
 
