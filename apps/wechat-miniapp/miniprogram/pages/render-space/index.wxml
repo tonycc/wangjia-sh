@@ -46,6 +46,11 @@
           />
         </view>
 
+        <view wx:if="{{thumbnailBatchActive}}" class="thumbnail-building">
+          <view class="thumbnail-building-spinner"></view>
+          <text>正在生成空间预览…</text>
+        </view>
+
         <view wx:if="{{active && active.state === 'rendering'}}" class="stage-rendering">
           <view class="render-ring-wrap">
             <view class="render-ring"></view>
@@ -121,18 +126,4 @@
     </view>
   </block>
 
-  <!-- 专用于批量生成默认视角缩略图；与主预览分离，避免切房/闪帧和选中态污染。 -->
-  <view class="thumbnail-renderer-host">
-    <structure-viewer-3d
-      id="thumbnail-viewer"
-      active="{{thumbnailViewerActive}}"
-      camera-mode="interior"
-      interior-eye-height-mm="{{viewerEyeHeightMm}}"
-      interior-target-height-mm="{{viewerTargetHeightMm}}"
-      interior-near-mm="{{viewerNearMm}}"
-      interior-far-mm="{{viewerFarMm}}"
-      furniture="{{thumbnailFurniture}}"
-      scene-data="{{thumbnailSceneData}}"
-    />
-  </view>
 </view>

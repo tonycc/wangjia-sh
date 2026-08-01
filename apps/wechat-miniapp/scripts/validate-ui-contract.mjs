@@ -587,7 +587,7 @@ if (existsSync(join(root, renderSpaceScriptPath))) {
     "structure-viewer-3d",
     "360° 空间预览",
     "strip-track",
-    "thumbnail-viewer",
+    "thumbnailBatchActive",
     "item.defaultThumbnailUrl",
     "{{renderButtonText}}",
   ]) {
@@ -597,6 +597,14 @@ if (existsSync(join(root, renderSpaceScriptPath))) {
   }
   if (!renderSpaceMarkup.includes('src="{{item.defaultThumbnailUrl}}"')) {
     failures.push("逐空间效果页底部空间条必须固定绑定默认视角缩略图");
+  }
+  if (
+    renderSpaceMarkup.includes('id="thumbnail-viewer"')
+    || renderSpaceStyles.includes(".thumbnail-renderer-host")
+    || renderSpaceScript.includes("thumbnailViewerActive")
+    || renderSpaceScript.includes("thumbnailSceneData")
+  ) {
+    failures.push("默认视角缩略图必须复用主预览 Canvas，不得创建第二个真机 WebGL 上下文");
   }
   if (
     renderSpaceMarkup.includes("item.thumbnailUrl")
@@ -783,6 +791,16 @@ for (const snippet of [
 ]) {
   if (!structureViewer3dScript.includes(snippet)) {
     failures.push(`3D 结构组件缺少触摸旋转缩放交互: ${snippet}`);
+  }
+}
+for (const snippet of [
+  "wx.canvasToTempFilePath({",
+  "}, this);",
+  'canvas.toDataURL("image/jpeg", 0.9)',
+  'writeFileSync(',
+]) {
+  if (!structureViewer3dScript.includes(snippet)) {
+    failures.push(`3D 结构组件缺少真机 Canvas 缩略图导出保障: ${snippet}`);
   }
 }
 for (const snippet of ["rotationBaseX", "rotationBaseY", "deltaY"]) {

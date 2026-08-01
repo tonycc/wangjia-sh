@@ -305,16 +305,30 @@
   font-weight: 700;
 }
 
-.thumbnail-renderer-host {
-  position: fixed;
-  top: 0;
-  left: 0;
-  z-index: -1;
-  width: 180px;
-  height: 240px;
-  opacity: 0.001;
-  pointer-events: none;
-  transform: translateX(-200vw);
+.thumbnail-building {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18rpx;
+  color: rgba(74, 64, 54, 0.72);
+  font-size: 23rpx;
+  font-weight: 700;
+  background: rgba(238, 236, 231, 0.94);
+  pointer-events: auto;
+}
+
+.thumbnail-building-spinner {
+  width: 54rpx;
+  height: 54rpx;
+  box-sizing: border-box;
+  border: 6rpx solid rgba(168, 68, 44, 0.16);
+  border-top-color: #c2603f;
+  border-radius: 50%;
+  animation: render-ring-spin 0.9s linear infinite;
 }
 
 .preset-empty {

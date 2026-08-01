@@ -47,6 +47,7 @@ const FLOOR_TEXTURE_PATH = "assets/textures/wood-floor.jpg";
 const THUMB_EXPORT_WIDTH = 720;
 const THUMB_EXPORT_HEIGHT = 960;
 const THUMB_BACKGROUND_COLOR = 0xf3efe7;
+let thumbnailExportSequence = 0;
 // 用户视角默认展示参数；提交渲染时页面会显式发送完整高度与 FOV。
 const INTERIOR_EYE_HEIGHT_MM = 1500;
 const INTERIOR_TARGET_HEIGHT_MM = 1200;
@@ -907,25 +908,86 @@ Component({
           // 这里重绘会让大图区在逐机位截图间来回闪帧
           runtime.renderer.setClearColor(0xf7f8fa, 0);
         };
-        wx.canvasToTempFilePath({
-          canvas: runtime.canvas as WechatMiniprogram.Canvas,
-          x: 0,
-          y: 0,
-          width: canvasW,
-          height: canvasH,
-          destWidth: THUMB_EXPORT_WIDTH,
-          destHeight: THUMB_EXPORT_HEIGHT,
-          fileType: "jpg",
-          quality: 0.9,
-          success: (result) => {
+        const exportSnapshot = () => {
+          if (getState(this).runtime !== runtime) {
             restore();
-            resolve(result.tempFilePath);
-          },
-          fail: (error) => {
-            restore();
-            reject(new Error(error.errMsg));
-          },
-        });
+            reject(new Error("3D 场景已切换，取消旧缩略图截图"));
+            return;
+          }
+          const canvas = runtime.canvas as WechatMiniprogram.Canvas;
+          const resolveFromCanvasDataUrl = (primaryError: unknown) => {
+            try {
+              // 部分真机基础库对 WebGL canvasToTempFilePath 仍可能失败；直接读取
+              // Canvas 数据并落到小程序本地文件，保证缩略图仍可交给 <image> 展示。
+              const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
+              const marker = ";base64,";
+              const markerIndex = dataUrl.indexOf(marker);
+              if (markerIndex < 0) {
+                throw new Error("Canvas 未返回 base64 图片数据");
+              }
+              thumbnailExportSequence += 1;
+              // 循环覆盖有限数量的兜底文件，避免用户反复进入页面后占满本地存储。
+              const fileSlot = thumbnailExportSequence % 64;
+              const filePath = `${wx.env.USER_DATA_PATH}/render-space-thumb-${fileSlot}.jpg`;
+              wx.getFileSystemManager().writeFileSync(
+                filePath,
+                dataUrl.slice(markerIndex + marker.length),
+                "base64",
+              );
+              restore();
+              resolve(filePath);
+            } catch (fallbackError) {
+              restore();
+              const primaryMessage = primaryError instanceof Error
+                ? primaryError.message
+                : String(primaryError);
+              const fallbackMessage = fallbackError instanceof Error
+                ? fallbackError.message
+                : String(fallbackError);
+              reject(new Error(
+                `Canvas 导出失败: ${primaryMessage}; dataURL 降级失败: ${fallbackMessage}`,
+              ));
+            }
+          };
+          wx.canvasToTempFilePath({
+            canvas,
+            x: 0,
+            y: 0,
+            width: canvasW,
+            height: canvasH,
+            destWidth: THUMB_EXPORT_WIDTH,
+            destHeight: THUMB_EXPORT_HEIGHT,
+            fileType: "jpg",
+            quality: 0.9,
+            success: (result) => {
+              restore();
+              resolve(result.tempFilePath);
+            },
+            fail: (error) => {
+              resolveFromCanvasDataUrl(new Error(error.errMsg));
+            },
+          }, this);
+        };
+        const canvas = runtime.canvas as WechatMiniprogram.Canvas & {
+          requestAnimationFrame?: (callback: () => void) => number;
+        };
+        const renderSettledFrame = () => {
+          if (getState(this).runtime !== runtime) {
+            exportSnapshot();
+            return;
+          }
+          this.renderFrame(camera);
+          exportSnapshot();
+        };
+        // 真机 WebGL 提交给 GPU 是异步的。至少跨两个 Canvas 帧后再导出，避免
+        // 开发者工具可见、体验版却截到空缓冲或 canvasToTempFilePath 失败。
+        if (typeof canvas.requestAnimationFrame === "function") {
+          canvas.requestAnimationFrame(() => {
+            canvas.requestAnimationFrame(renderSettledFrame);
+          });
+        } else {
+          setTimeout(renderSettledFrame, 34);
+        }
       });
     },
 
