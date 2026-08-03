@@ -26,7 +26,7 @@ def _model(protocol: str = "ali_multimodal") -> dict[str, object]:
 def _quality_vlm() -> dict[str, object]:
     return {
         "config_version": "quality-vlm-config-v1",
-        "policy_version": "q3-semantic-shadow-v3",
+        "policy_version": "q3-semantic-shadow-v5",
         "status": "ready",
         "model": {
             "config_id": "quality-model",

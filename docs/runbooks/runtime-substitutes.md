@@ -1,34 +1,36 @@
-# 运行时替身清单
+# 外部服务替身边界
 
-当前运行时只保留酷家乐临时样本。原因是酷家乐真实 API 尚未正式对接，小程序确认户型和渲染链路仍需要 `MockKujialeAdapter` 提供户型与 mesh 数据。
+生产业务链使用真实酷家乐适配器、真实 AI 模型和 S3 兼容对象存储。运行时代码不得返回
+“看起来成功”的伪造渲染结果。
 
-## 保留项
+## 当前允许的替身
 
-| 模块 | 位置 | 状态 |
+| 模块 | 位置 | 使用范围 |
 | --- | --- | --- |
-| 酷家乐临时样本 adapter | `apps/api/app/integrations/kujiale/mock.py` | 保留，直到真实酷家乐 adapter 完成 |
-| 酷家乐临时样本 mesh 数据 | `apps/api/app/integrations/kujiale/mock_meshes.json` | 保留，作为当前户型结构数据源 |
+| 酷家乐 Mock adapter | `apps/api/app/integrations/kujiale/mock.py` | 自动化测试、本地演示 |
+| 酷家乐 Mock mesh | `apps/api/app/integrations/kujiale/mock_meshes.json` | 自动化测试、本地演示 |
+| 测试 fake client / fixture | `apps/api/tests/` | 单元与集成测试隔离外部网络 |
 
-## 已移除项
+业务环境通过运行时配置选择 `RealKujialeAdapter`。Mock 不得被描述为生产唯一数据源，
+也不得在真实适配器配置错误时静默兜底。
+
+## 当前运行要求
+
+- 用户登录走 `POST /api/v1/auth/wechat-login`。
+- 手机号绑定走 `POST /api/v1/users/me/phone/wechat`。
+- 管理端使用统一 Identity JWT 和 refresh token。
+- 渲染任务进入 Celery 队列。
+- 渲染 worker 使用已配置且通过能力预检的真实 AI 模型。
+- 对象存储使用 S3 兼容后端；生产架构为私有 MinIO。
+- 酷家乐真实模式配置缺失或调用失败时返回明确错误，不切换 Mock。
+
+## 已退出内容
 
 - 微信登录替身和手动手机号绑定接口。
 - 管理端固定 token 兜底。
 - AI 渲染替身 adapter。
-- 已废弃的轻量渲染队列。
-- API 本地文件存储和本地文件暴露路径。
-- 小程序结果页的静态兜底图片。
+- 轻量渲染队列。
+- API 本地文件存储暴露路径。
+- 小程序结果页静态兜底图。
 
-## 当前运行要求
-
-- 用户登录必须走 `POST /api/v1/auth/wechat-login`。
-- 手机号绑定必须走 `POST /api/v1/users/me/phone/wechat`。
-- 管理端必须使用账号密码登录并换取 admin session。
-- 渲染任务必须进入 Celery 队列。
-- 渲染 worker 必须配置 OpenAI 兼容供应商密钥。
-- 对象存储必须使用 S3 兼容后端。
-
-测试代码中允许使用 fake client 或 fixture 隔离外部网络，但应用运行时代码不再返回“看起来成功”的非酷家乐替身结果。
-
-## 后续删除条件
-
-当真实酷家乐 adapter 接入并通过小程序户型确认、3D 结构展示、渲染任务创建和管理端任务详情验收后，再删除 `apps/api/app/integrations/kujiale/mock.py` 与 `mock_meshes.json`。
+上述退出项由静态扫描和回归测试保护；需要调查历史实现时使用 Git 历史。

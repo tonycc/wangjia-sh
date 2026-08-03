@@ -251,6 +251,27 @@ const router = createRouter({
       ],
     },
     {
+      path: "/admin",
+      component: () => import("./layouts/SupplyLayout.vue"),
+      children: [
+        {
+          path: "design-assets",
+          component: () => import("./views/design-assets/index.vue"),
+          meta: { title: "设计资产", permission: "design_asset:read" },
+        },
+        {
+          path: "design-assets/:id",
+          component: () => import("./views/design-assets/detail.vue"),
+          props: (route) => ({ assetId: route.params.id }),
+          meta: {
+            title: "设计资产详情",
+            permission: "design_asset:read",
+            backTo: { label: "返回设计资产", to: "/admin/design-assets" },
+          },
+        },
+      ],
+    },
+    {
       path: "/platform",
       name: "platform-home",
       component: () => import("./views/platform/PlatformHome.vue"),
@@ -288,7 +309,7 @@ router.beforeEach(async (to) => {
   if (to.meta.scope === "platform" && identity.subjectScope !== "platform") {
     return "/supply";
   }
-  if (to.path.startsWith("/supply") && identity.subjectScope !== "tenant") {
+  if ((to.path.startsWith("/supply") || to.path.startsWith("/admin")) && identity.subjectScope !== "tenant") {
     return "/platform";
   }
 

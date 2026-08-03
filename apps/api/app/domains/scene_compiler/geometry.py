@@ -16,6 +16,7 @@ from app.domains.scenes.schemas import (
 
 # 酷家乐 location.tp：LS2=直线段；ARC2 等曲线进入 unsupported。
 _STRAIGHT_WALL_TYPES = frozenset({"", "line", "straight", "polyline", "ls2"})
+DEFAULT_WALL_THICKNESS_MM = 240.0
 
 
 class GeometryError(ValueError):
@@ -214,7 +215,11 @@ def _wall_segments(wall: SceneWall, *, height_mm: float) -> list[WallSegment] | 
         return None
     if len(wall.points) < 2:
         return None
-    thickness = float(wall.thickness_mm.value) if wall.thickness_mm else 120.0
+    thickness = (
+        float(wall.thickness_mm.value)
+        if wall.thickness_mm
+        else DEFAULT_WALL_THICKNESS_MM
+    )
     segments: list[WallSegment] = []
     for index in range(len(wall.points) - 1):
         a = wall.points[index]

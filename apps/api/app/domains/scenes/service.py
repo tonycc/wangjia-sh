@@ -9,11 +9,8 @@ from sqlalchemy.orm import Session
 
 from app.db import models as db_models
 from app.domains.scenes.canonical import canonical_json, content_hash
-from app.domains.scenes.schemas import SceneSpecV1
 from app.domains.scenes.schemas_v2 import SceneSpecV2
 from app.domains.scenes.validation import SceneSpecValidationError, validate_scene_spec
-
-SceneSpec = SceneSpecV1 | SceneSpecV2
 
 
 class SceneSpecSnapshotNotFoundError(Exception):
@@ -32,10 +29,15 @@ class SceneSpecSnapshotService:
         self,
         *,
         tenant_id: str,
-        spec: SceneSpec,
+        spec: SceneSpecV2,
     ) -> db_models.SceneSpecSnapshot:
         if not tenant_id:
             raise SceneSpecValidationError("missing_tenant_id", "tenant_id empty")
+        if not isinstance(spec, SceneSpecV2):
+            raise SceneSpecValidationError(
+                "unsupported_schema_version",
+                "only SceneSpec V2 can be persisted",
+            )
         validate_scene_spec(spec)
         if not spec.metadata.content_hash:
             raise SceneSpecValidationError(
@@ -91,7 +93,7 @@ class SceneSpecSnapshotService:
         *,
         tenant_id: str,
         snapshot_id: str,
-    ) -> SceneSpec:
+    ) -> SceneSpecV2:
         row = self.get(tenant_id=tenant_id, snapshot_id=snapshot_id)
         try:
             data = json.loads(row.canonical_json)
@@ -103,15 +105,12 @@ class SceneSpecSnapshotService:
         metadata = dict(data.get("metadata") or {})
         metadata["content_hash"] = row.content_hash
         data["metadata"] = metadata
-        if row.schema_version == 1:
-            spec: SceneSpec = SceneSpecV1.model_validate(data)
-        elif row.schema_version == 2:
-            spec = SceneSpecV2.model_validate(data)
-        else:
+        if row.schema_version != 2:
             raise SceneSpecValidationError(
                 "unsupported_schema_version",
                 f"snapshot {snapshot_id}: schema_version={row.schema_version}",
             )
+        spec = SceneSpecV2.model_validate(data)
         validate_scene_spec(spec)
         if (
             spec.metadata.structure_snapshot_id != row.structure_snapshot_id

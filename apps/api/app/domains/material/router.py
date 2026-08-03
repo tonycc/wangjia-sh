@@ -177,7 +177,7 @@ def create_category(
         ) from error
     except CategoryHierarchyError as error:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={
                 "code": "INVALID_CATEGORY_HIERARCHY",
                 "message": str(error),
@@ -233,7 +233,7 @@ def update_category(
         ) from error
     except CategoryHierarchyError as error:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={
                 "code": "INVALID_CATEGORY_HIERARCHY",
                 "message": str(error),
@@ -637,7 +637,7 @@ def create_product(
         ) from error
     except CategoryHierarchyError as error:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={
                 "code": "INVALID_CATEGORY_HIERARCHY",
                 "message": str(error),
@@ -706,7 +706,7 @@ def update_product(
         ) from error
     except CategoryHierarchyError as error:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={
                 "code": "INVALID_CATEGORY_HIERARCHY",
                 "message": str(error),

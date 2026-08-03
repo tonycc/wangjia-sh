@@ -641,11 +641,11 @@ def _run_render_job_pipeline(job_id: str, settings) -> None:
                 )
                 return
             model_snapshot = frozen_snapshot.get("model") or {}
-            control_map_style = frozen_snapshot.get("control_map_style", "lineart")
-            furniture_control_style = frozen_snapshot.get(
-                "furniture_control_style", "none"
+            control_map_style = str(frozen_snapshot.get("control_map_style") or "")
+            furniture_control_style = str(
+                frozen_snapshot.get("furniture_control_style") or ""
             )
-            render_mode = str(frozen_snapshot.get("render_mode", "reference"))
+            render_mode = str(frozen_snapshot.get("render_mode") or "")
             quality_checker = build_quality_checker_from_snapshot(
                 frozen_snapshot.get("quality") or {}
             )

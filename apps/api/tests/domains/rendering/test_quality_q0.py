@@ -179,8 +179,8 @@ def _renderer_config_snapshot() -> dict[str, object]:
     return {
         "version": RENDER_CONFIG_SNAPSHOT_V1,
         "control_map_style": "solid",
-        "furniture_control_style": "none",
-        "render_mode": "reference",
+        "furniture_control_style": "semantic_footprint_v1",
+        "render_mode": "edit",
         "model": {
             "config_id": "aimodel-1",
             "protocol": PREFLIGHT_PROTOCOL,

@@ -1639,6 +1639,6 @@ class TestJwtUtils:
             permission_version=1,
             settings=settings,
         )
-        bad_settings = Settings(jwt_secret_key="a-different-secret-key")
+        bad_settings = Settings(jwt_secret_key="a-different-secret-key-at-least-32-bytes")
         with pytest.raises(jwt.InvalidSignatureError):
             decode_access_token(token, bad_settings)

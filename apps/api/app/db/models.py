@@ -737,6 +737,8 @@ from app.domains.ai_models.models import AiModelConfig  # noqa: E402, F401
 from app.domains.design_assets.models import (  # noqa: E402, F401
     DesignAsset,
     DesignAssetLod,
+    DesignAssetReview,
+    DesignAssetVersion,
 )
 from app.domains.identity.models import (  # noqa: E402, F401
     AppClient,

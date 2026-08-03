@@ -661,7 +661,7 @@ def run_eval_batch(
     height: int = 1280,
     model_snapshot: dict[str, Any] | None = None,
     control_map_style: str = "solid",
-    render_mode: str = "reference",
+    render_mode: str = "edit",
 ) -> RunResult:
     """逐夹具 × 重复直跑 RenderPipeline,汇出 attempts + 打分表行。
 

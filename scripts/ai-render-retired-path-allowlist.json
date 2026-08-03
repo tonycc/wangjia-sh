@@ -119,7 +119,7 @@
       "reason": "小程序 WXSS 的 box-shadow/text-shadow 是界面样式。"
     },
     {
-      "path_pattern": "^apps/wechat-miniapp/miniprogram/(types/threejs-miniprogram\\.d\\.ts|pages/model-spike/index\\.ts|components/structure-viewer-3d/index\\.ts)$",
+      "path_pattern": "^apps/wechat-miniapp/miniprogram/(types/threejs-miniprogram\\.d\\.ts|components/structure-viewer-3d/index\\.ts)$",
       "terms": ["shadow"],
       "reason": "Three.js 光照阴影属于小程序实时预览，不是已删除的渲染生产链。"
     },

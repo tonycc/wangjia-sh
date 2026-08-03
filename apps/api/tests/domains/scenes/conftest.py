@@ -2,8 +2,16 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+from dataclasses import replace
+
 import pytest
 
+from app.domains.rendering.control_bundle import (
+    CONTROL_BUNDLE_SCHEMA_VERSION,
+    CONTROL_RENDERER_VERSION,
+)
 from app.domains.rendering.control_maps import (
     OpeningGeometry,
     Point2D,
@@ -13,7 +21,19 @@ from app.domains.rendering.control_maps import (
     WallGeometry,
 )
 from app.domains.rendering.furniture_layout import FurnitureItem, FurnitureLayout
+from app.domains.rendering.perspective import CAMERA_CONTRACT_VERSION
+from app.domains.rendering.prompt import (
+    RENDER_PROMPT_TEMPLATE_HASH,
+    RENDER_PROMPT_TEMPLATE_VERSION,
+)
+from app.domains.rendering.semantic_map import SEMANTIC_PALETTE_VERSION
+from app.domains.rendering.viewport_contract import (
+    CAMERA_VIEWPORT_CONTRACT_VERSION,
+    build_camera_viewport_contract,
+    render_size_contract,
+)
 from app.domains.scenes.builder import SceneSpecBuildInput
+from app.domains.scenes.schemas_v2 import FrozenInputContractV2
 
 
 def rect_room(
@@ -157,6 +177,52 @@ def sample_layout(
         origin_world_x=origin_x,
         origin_world_y=origin_y,
         layout_revision=revision,
+    )
+
+
+def current_v2_input(inp: SceneSpecBuildInput) -> SceneSpecBuildInput:
+    """为测试输入绑定当前完整用户相机。"""
+    room = next(room for room in inp.spatial_model.rooms if room.id == inp.target_room_id)
+    viewport = build_camera_viewport_contract(
+        room=room,
+        spatial_model=inp.spatial_model,
+        layout=inp.furniture_layout,
+        structure_hash=inp.structure_hash,
+        layout_revision=inp.furniture_layout.layout_revision,
+        camera_preset_id="user-selected",
+        camera_xy=((4500.0, 3500.0), (3000.0, 2500.0)),
+        eye_height_mm=1600.0,
+        target_height_mm=1000.0,
+        fov_horizontal_deg=65.0,
+    )
+    return replace(inp, camera_xy=viewport.camera_xy, viewport_contract=viewport)
+
+
+def current_v2_contract(inp: SceneSpecBuildInput) -> FrozenInputContractV2:
+    """构造当前三图编辑链的冻结输入合同。"""
+    size = render_size_contract()
+    payload = size.to_dict()
+    digest = hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    layout = inp.furniture_layout
+    return FrozenInputContractV2(
+        structure_parser_version="kujiale-opening-parser-v2",
+        layout_schema_version=layout.schema_version,
+        layout_catalog_version=layout.catalog_version,
+        layout_ruleset_version=layout.ruleset_version,
+        camera_contract_version=CAMERA_CONTRACT_VERSION,
+        viewport_contract_version=CAMERA_VIEWPORT_CONTRACT_VERSION,
+        control_bundle_schema_version=CONTROL_BUNDLE_SCHEMA_VERSION,
+        control_renderer_version=CONTROL_RENDERER_VERSION,
+        semantic_palette_version=SEMANTIC_PALETTE_VERSION,
+        control_map_style="solid",
+        furniture_control_style="semantic_footprint_v1",
+        render_mode="edit",
+        prompt_template_version=RENDER_PROMPT_TEMPLATE_VERSION,
+        prompt_template_hash=RENDER_PROMPT_TEMPLATE_HASH,
+        size_contract=payload,
+        size_contract_hash=digest,
     )
 
 

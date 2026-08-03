@@ -88,11 +88,6 @@ from app.domains.outbox import dispatcher as outbox_dispatcher
 from app.domains.rendering import error_codes
 from app.domains.rendering import pipeline as pipeline_module
 from app.domains.rendering.config_freeze import (
-    Q3_SEMANTIC_POLICY_V1,
-    Q3_SEMANTIC_POLICY_V2,
-    Q3_SEMANTIC_POLICY_V3,
-    Q3_SEMANTIC_POLICY_V4,
-    Q3_SEMANTIC_POLICY_V5,
     Q3_SEMANTIC_POLICY_VERSION,
     QUALITY_VLM_READY,
     QualityVlmConfigError,
@@ -101,16 +96,11 @@ from app.domains.rendering.config_freeze import (
     resolve_frozen_quality_vlm_model,
 )
 from app.domains.rendering.control_bundle import (
-    CONTROL_BUNDLE_SCHEMA_V1,
-    CONTROL_RENDERER_VERSION,
     build_control_bundle,
     bundle_for_delivery,
     load_style_reference_input,
 )
-from app.domains.rendering.control_maps import (
-    SpatialModelBuilder,
-    select_target_room,
-)
+from app.domains.rendering.control_maps import select_target_room
 from app.domains.rendering.furniture_layout import layout_structure_hash
 from app.domains.rendering.instance_map import render_instance_map
 from app.domains.rendering.preflight import check_camera
@@ -140,19 +130,13 @@ from app.domains.rendering.semantic_expectation import (
     build_semantic_expectation,
     compute_semantic_expectation_hash,
 )
-from app.domains.rendering.semantic_map import SEMANTIC_PALETTE_V1
 from app.domains.rendering.semantic_quality import (
     SemanticQualityReportV1,
     normalize_semantic_quality_report,
 )
 from app.domains.rendering.size_contract import SizeContract
-from app.domains.rendering.structure_validation import structure_snapshot_source
-from app.domains.scenes.schemas_v2 import SceneSpecV2
 from app.domains.scenes.service import SceneSpecSnapshotService
 from app.integrations.quality_vlm.base import (
-    Q3_PROMPT_TEMPLATE_V1,
-    Q3_PROMPT_TEMPLATE_V2,
-    Q3_PROMPT_TEMPLATE_V3,
     Q3_PROMPT_TEMPLATE_VERSION,
     QualityVlmError,
     QualityVlmImage,
@@ -834,19 +818,10 @@ def _quality_vlm_request(
 
 
 def _q3_prompt_template_version(snapshot: dict[str, Any]) -> str:
-    """按冻结 Q3 policy 选择提示词；历史任务不被当前方向规则改写。"""
+    """当前 Q3 policy 只允许当前提示词合同。"""
 
-    policy_version = snapshot.get("policy_version")
-    if policy_version in {
-        Q3_SEMANTIC_POLICY_V1,
-        Q3_SEMANTIC_POLICY_V2,
-        Q3_SEMANTIC_POLICY_V3,
-    }:
-        return Q3_PROMPT_TEMPLATE_V1
-    if policy_version == Q3_SEMANTIC_POLICY_V4:
-        return Q3_PROMPT_TEMPLATE_V2
-    if policy_version == Q3_SEMANTIC_POLICY_V5:
-        return Q3_PROMPT_TEMPLATE_V3
+    if snapshot.get("policy_version") == Q3_SEMANTIC_POLICY_VERSION:
+        return Q3_PROMPT_TEMPLATE_VERSION
     raise QualityVlmError(
         error_codes.QUALITY_VLM_CONFIG_SNAPSHOT_INVALID,
         "unsupported Q3 semantic policy version",
@@ -1310,7 +1285,7 @@ def _materialize_replay_context(
 ):
     """物化 Q0 回放上下文;快照缺失/损坏 → 四项皆 None(Q0 记缺失,不回退)。
 
-    分两段守卫:无 SceneSpec 冻结(旧任务)= 无冻结输入可回放,直接全 None;
+    分两段守卫:无 SceneSpec 冻结 = 无冻结输入可回放,直接全 None;
     有冻结但物化失败(快照损坏/几何非法)→ 同样全 None,异常进日志——
     评测绝不因上下文损坏而整体失败(Q0 的 provenance_missing 才是正确表达)。
     """
@@ -1328,16 +1303,9 @@ def _materialize_replay_context(
         frozen_spec = SceneSpecSnapshotService(db_session).load_spec(
             tenant_id=tenant_id, snapshot_id=spec_row.id
         )
-        spatial_model = (
-            pipeline_module._spatial_model_from_v2(frozen_spec)
-            if isinstance(frozen_spec, SceneSpecV2)
-            else SpatialModelBuilder().build(structure_snapshot_source(structure))
-        )
+        spatial_model = pipeline_module._spatial_model_from_v2(frozen_spec)
         layout = pipeline_module._layout_from_spec(frozen_spec)
-        # 相机只允许来自冻结的 v2 viewport；缺失视为历史任务，不再推导。
         camera_xy = pipeline_module._spec_camera_xy(frozen_spec)
-        if camera_xy is None:
-            raise ValueError("frozen user camera missing")
         if not check_camera(
             camera_xy,
             select_target_room(
@@ -1358,10 +1326,8 @@ def _materialize_replay_context(
             room_id=scene.structure_room_id,
             camera_xy=camera_xy,
             furniture_layout=layout,
-            furniture_style=str(
-                (job.renderer_config_snapshot_json or {}).get(
-                    "furniture_control_style", "none"
-                )
+            furniture_style=(
+                frozen_spec.metadata.input_contract.furniture_control_style
             ),
             scene_spec_hash=scene_spec_hash,
             camera_hash=pipeline_module._camera_hash_for_spec(
@@ -1371,29 +1337,13 @@ def _materialize_replay_context(
             layout_hash=(
                 layout_structure_hash(layout.to_dict()) if layout is not None else ""
             ),
-            schema_version=(
-                frozen_spec.metadata.input_contract.control_bundle_schema_version
-                if isinstance(frozen_spec, SceneSpecV2)
-                else CONTROL_BUNDLE_SCHEMA_V1
-            ),
+            schema_version=frozen_spec.metadata.input_contract.control_bundle_schema_version,
             style_reference=load_style_reference_input(
-                (
-                    frozen_spec.design.style_reference
-                    if isinstance(frozen_spec, SceneSpecV2)
-                    else None
-                ),
+                frozen_spec.design.style_reference,
                 storage,
             ),
-            semantic_palette_version=(
-                frozen_spec.metadata.input_contract.semantic_palette_version
-                if isinstance(frozen_spec, SceneSpecV2)
-                else SEMANTIC_PALETTE_V1
-            ),
-            control_renderer_version=(
-                frozen_spec.metadata.input_contract.control_renderer_version
-                if isinstance(frozen_spec, SceneSpecV2)
-                else CONTROL_RENDERER_VERSION
-            ),
+            semantic_palette_version=frozen_spec.metadata.input_contract.semantic_palette_version,
+            control_renderer_version=frozen_spec.metadata.input_contract.control_renderer_version,
             camera_eye_height_m=camera_eye_height_m,
             camera_target_height_m=camera_target_height_m,
             camera_fov_horizontal_deg=camera_fov_horizontal_deg,
@@ -1414,9 +1364,7 @@ def _materialize_replay_context(
     # 实跑口径(推导相机 → None)。
     model_snapshot = (job.renderer_config_snapshot_json or {}).get("model") or {}
     protocol = str(model_snapshot.get("protocol") or "")
-    render_mode = str(
-        (job.renderer_config_snapshot_json or {}).get("render_mode", "reference")
-    )
+    render_mode = frozen_spec.metadata.input_contract.render_mode
     replay_context = Q0PreflightReplayContext(
         spatial_model=spatial_model,
         room_id=scene.structure_room_id,

@@ -12,7 +12,6 @@
 - [项目管理前端设计](2026-06-21-project-management-frontend-design.md) — 项目主数据前端闭环与智能算量关联入口
 - [智能算量 Mock 数据与紧凑列表设计](2026-06-22-quantity-mock-ui-design.md) — 当前管理端 Quantity repository 与内置验收样例
 - [智能算量只读详情与操作页导航设计](2026-06-23-quantity-readonly-detail-operation-navigation-design.md) — 当前详情、材料匹配、版本、导出与同步异常页面职责
-- [酷家乐数据本地化缓存与生成方案设计](2026-06-26-kujiale-local-cache-and-design-creation-design.md) — 未实施候选设计；当前仍使用 `MockKujialeAdapter`
 - [管理端列表页样式规范](2026-06-28-admin-list-page-style-spec.md) — 管理端列表页统一骨架与样式约定
 - [AI 模型配置中心设计](2026-06-30-ai-model-registry-design.md) — AI 模型注册中心、租户默认模型与渲染协议工厂的权威设计说明
 - [轻量应用服务器规范化生产部署设计](2026-07-02-lighthouse-production-deployment-design.md) — 单机生产加固、不可变镜像发布、显式迁移、异机备份与托管服务演进边界
@@ -21,8 +20,9 @@
 - [阶段 B AI 渲染质量评测与结构语义裁决设计](2026-07-26-ai-render-stage-b-quality-evaluation-design.md) — **已确认（2026-07-26）**；细化固定评测集、Q0-Q2 版本化报告、Q3 结构语义、`quality_vlm` shadow 与准入证据
 - [阶段 C 针对性重试、局部修复与候选裁决设计](2026-07-26-ai-render-stage-c-retry-local-repair-design.md) — **已确认（2026-07-26，2026-07-28 补充质量门禁模式）**；冻结 `off/plan_only/execute`、Q2/Q3 `off/shadow/enforce`、候选优先质量闸、单 bbox 修复、保护区漂移硬闸、一次全局重生成和生产准入边界
 - [AI 渲染评审维度清单](2026-07-05-ai-render-review-dimensions-checklist.md) — 渲染方案评审维度与检查项
-- [效果图页面(render-space)无 3D 化重构设计方案](2026-07-28-render-space-no3d-redesign.md) — **评审通过（2026-07-28 修订）**：视角选择由 3D 预览改为 2D 户型平面 + 机位标记，相机指纹结果身份、自适应 FOV 扇形裁剪、无预设机位状态已定义
+- [效果图页面用户自主相机设计](2026-08-03-render-space-user-camera-design.md) — **当前已实施方案**：用户在 3D 空间中提交完整相机，预览、SceneSpec 和三类控制图使用同一冻结相机；系统最佳视角和 2D 机位双轨已退出
 - [户型确认页墙体编辑设计](2026-07-28-floorplan-wall-editing-design.md) — **范围已确认，待实施**：仅允许来源明确为非承重的室内直墙移动与删除，采用用户派生结构快照贯穿 2D、3D、布局、机位和渲染链路
+- [设计资产运营管理设计](2026-08-02-design-asset-operations-management-design.md) — **实施中（阶段 A）**：统一管理家具 `plan_2d`/预览 3D/渲染 3D 资产的上传、质量审核、自动发布、版本和小程序降级，不引入 SKU、价格或库存
 
 ## 当前实施计划入口
 

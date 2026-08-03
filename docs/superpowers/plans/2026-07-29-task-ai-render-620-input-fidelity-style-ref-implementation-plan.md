@@ -17,7 +17,7 @@
 - [阶段 C：针对性重试、局部修复与候选裁决设计](../specs/2026-07-26-ai-render-stage-c-retry-local-repair-design.md)
 - [AI-RENDER-600 D6-C 公开生产质量准入](2026-07-28-task-ai-render-600-d6-c-production-quality-admission-implementation-plan.md)
 
-R0 基线记录：[AI-RENDER-620 R0 现状证据与文档真源基线记录](2026-07-29-ai-render-620-r0-baseline-record.md)
+R0 基线结论已合并到本计划，过程记录通过 Git 历史追溯。
 
 ## 1. 目标与成功定义
 
@@ -135,20 +135,14 @@ R0 基线记录：[AI-RENDER-620 R0 现状证据与文档真源基线记录](202
 小程序预览、whitebox、semantic、instance、质量期望和供应商输出都从该合同取值。
 禁止在小程序组件、后端控制图和供应商适配器中分别维护默认画幅。
 
-### 3.3 构图优先级以家具为先，但禁止家具封满画面
+### 3.3 用户自主相机是唯一构图入口
 
-系统最佳视角的评分顺序固定为：
+当前方案不再生成或评分系统最佳视角。用户在 3D 空间中提交完整相机，服务端只执行
+房间边界、视线、家具/结构净空、眼高、注视高度和 FOV 的确定性校验。小程序预览、
+whitebox、semantic、instance 和供应商输出全部消费同一冻结相机。
 
-1. 核心家具完整入镜，床、沙发、餐桌等方向和主要关系清晰。
-2. 房间整体边界、连续墙地顶和空间纵深。
-3. 真实窗墙、窗帘和自然采光面。
-
-卧室目标：
-
-- 床完整入镜，建议占画面宽度约 45%～55%。
-- 衣柜退居侧面或背景，不能在前景遮挡房间。
-- 家具合计不得封满画面，尽量保留不少于约三分之一的连续墙面、地面、顶面和纵深。
-- 小空间无法达到优选距离时进入可解释的安全机位，不允许眼位进入家具或墙体。
+当前合同详见
+[效果图页面用户自主相机设计](../specs/2026-08-03-render-space-user-camera-design.md)。
 
 ### 3.4 三张主模型输入的职责不可混用
 
@@ -238,8 +232,8 @@ ControlBundle、模型配置和最终资产；文档不再对当前能力作超�
 
 - 真实与 Mock adapter 共用唯一类型归一化入口；规范化结果保留 `raw_type`、
   `opening_subtype`、`host_ids`、`plan_span`、`sill_mm/head_mm`。
-- `SpatialModel`、SceneSpec V1、whitebox、semantic、透视可见性和小程序 2D/3D 预览
-  均消费同一开口自身跨度和真实竖向范围；历史缺失数据继续使用原版本默认值。
+- `SpatialModel`、SceneSpec V2、whitebox、semantic、透视可见性和小程序 2D/3D 预览
+  均消费同一开口自身跨度和真实竖向范围；测试夹具缺失竖向数据时使用显式默认值。
 - 未知类型进入普通构件并记录 `kujiale.structure.unknown_type`；已识别开口缺少自身
   几何时记录 `kujiale.structure.opening_geometry_missing`；宿主墙不匹配记录告警。
 - 验证：后端相关链路 `249 passed`，Ruff 通过；小程序 `55 passed`，typecheck、lint
@@ -252,21 +246,21 @@ ControlBundle、模型配置和最终资产；文档不再对当前能力作超�
 
 状态: 已完成（2026-07-29）
 
-- [x] 新增版本化 `CanonicalOpeningV2` 和 `SceneSpecV2`，保持 `SceneSpecV1` 原样回放。
+- [x] 新增版本化 `CanonicalOpeningV2` 和 `SceneSpecV2`，生产持久化与回放统一使用 V2。
 - [x] 将结构解析器、布局 revision、相机合同、控制图配方、Prompt 模板版本和输出尺寸
   纳入冻结 hash。
 - [x] Pipeline/worker 只消费任务创建时冻结的 SceneSpec、布局、机位和 StyleTemplate
   快照，不在重试时读取可变数据库模板。
 - [x] 冻结 `prompt_template_version/hash`、`control_renderer_version`、
   `semantic_palette_version`、`furniture_control_style` 和 `size_contract_version`。
-- [x] 为旧任务、新任务和重试任务增加回放测试，确保历史任务不会被新解析器或新风格资产
-  静默升级。
+- [x] 为新任务和重试任务增加回放测试，确保冻结输入不会被新解析器或新风格资产
+  静默改变。
 
 完成记录：
 
-- 新任务使用 `SceneSpecV2`，冻结规范化开口、结构/布局版本、控制图配方、尺寸契约、
-  StyleTemplate 代码与名称以及最终 Prompt；历史或直接构造任务仍按 `SceneSpecV1`
-  构建和读取，不做原地升级。
+- 任务使用 `SceneSpecV2`，冻结规范化开口、结构/布局版本、控制图配方、尺寸契约、
+  StyleTemplate 代码与名称以及最终 Prompt；`SceneSpecV1` 仅作为 V2 builder 内部规范化
+  中间结构，不允许持久化或进入生产回放。
 - Pipeline 的结构闸、统一 preflight、控制图、Prompt、候选回放和全局重生成均优先从
   V2 重建冻结结构；任务创建后修改 StyleTemplate、原始 StructureSnapshot 解析结果
   或运行时默认值不会改变已冻结请求。
@@ -279,11 +273,9 @@ ControlBundle、模型配置和最终资产；文档不再对当前能力作超�
 退出条件：相同输入 hash 必须生成相同控制输入；修改 StyleTemplate、默认机位或算法版本
 不会改变已创建任务。
 
-### R3：统一小程序预览、控制图和输出视口
+### R3：统一小程序预览、控制图和输出视口（历史中间态）
 
-状态: 已完成（2026-07-29；真实流程实测转 R8）
-
-任务级实施计划：[AI-RENDER-620 R3 统一相机与视口合同实施计划](2026-07-29-task-ai-render-620-r3-camera-viewport-implementation-plan.md)
+状态: 已退出（视口同源约束保留，系统机位选择已由 R8-F4 用户自主相机取代）
 
 - [x] 新增 `CameraViewportContractV2`，由后端在进入渲染页时下发并作为单一画幅真源。
 - [x] 小程序提交 `camera_preset_id + camera_hash + viewport_contract_version`，不只提交
@@ -300,11 +292,9 @@ ControlBundle、模型配置和最终资产；文档不再对当前能力作超�
 退出条件：同一任务的预览与控制图在墙角、门窗、核心家具和画幅边界上可像素级对账；
 最终图的宽高比不再由供应商默认值决定。
 
-### R4：调整最佳视角与家具体量构图
+### R4：调整最佳视角与家具体量构图（历史中间态）
 
-状态: 已完成（2026-07-29；真实流程实测转 R8）
-
-任务级实施计划：[AI-RENDER-620 R4 家具优先且兼顾整体空间的最佳视角实施计划](2026-07-29-task-ai-render-620-r4-furniture-first-composition-implementation-plan.md)
+状态: 已退出（系统最佳视角已由 R8-F4 用户自主相机取代）
 
 - [x] 将机位评分改为“核心家具完整度 → 空间边界/纵深 → 真实窗墙”的明确权重顺序。
 - [x] 为核心家具建立屏幕占比、完整入镜、遮挡和方向性评分。
@@ -320,8 +310,6 @@ ControlBundle、模型配置和最终资产；文档不再对当前能力作超�
 ### R5：接入真实 `style_ref` 三图控制
 
 状态: 已完成（2026-07-30；真实流程实测转 R8）
-
-任务级实施计划：[AI-RENDER-620 R5 真实 style_ref 三图控制实施计划](2026-07-30-task-ai-render-620-r5-style-reference-control-implementation-plan.md)
 
 - [x] 新增 `style_reference_assets` model、Alembic migration、repository、service 和测试。
 - [x] 增加按 StyleTemplate/room family 管理、审核和停用风格图的管理 API 与管理端入口。
@@ -344,8 +332,6 @@ ControlBundle、模型配置和最终资产；文档不再对当前能力作超�
 
 状态: 已完成（2026-07-30）
 
-任务级实施计划：[AI-RENDER-620 R6 供应商能力、强度和失败语义收口实施计划](2026-07-30-task-ai-render-620-r6-provider-capability-failure-semantics-implementation-plan.md)
-
 - [x] 实测 `strength` 是否有供应商级参数映射；若没有，删除“强度已生效”的能力声明和
   运行时无效字段，若有则加入 request fixture 与响应证据。
 - [x] 三图配方只允许经过实测的编辑模式；配置为参考/生成模式时 preflight 失败。
@@ -360,8 +346,6 @@ ControlBundle、模型配置和最终资产；文档不再对当前能力作超�
 ### R7：可见结果、shadow 质检和运营可观测性
 
 状态: 已完成（2026-07-30）
-
-任务级实施计划：[AI-RENDER-620 R7 结果可见性、shadow 质检和运营可观测性实施计划](2026-07-30-task-ai-render-620-r7-result-visibility-observability-implementation-plan.md)
 
 - [x] 保持 primary 成功后立即 selected，并向小程序返回；Q2/Q3 后完成不改变 selected。
 - [x] 小程序区分 `AI 效果图`、`机位预览`、`最近一次结果` 和 `渲染失败`，均提供明确
@@ -467,11 +451,11 @@ ControlBundle、模型配置和最终资产；文档不再对当前能力作超�
 如发生契约变更，必须从 Pydantic schema 和 FastAPI 路由开始，导出 OpenAPI 后重新生成
 API client；不得手工修改 `packages/api-client/src/generated/*`。
 
-### 历史任务
+### 当前任务契约
 
-- `SceneSpecV1`、`ControlBundleV1` 和既有双图任务按原快照回放。
-- 新三图配方使用新 schema/version/hash，不对历史任务回填 style_ref。
-- 配方回退通过新任务的 feature/config version 完成，不通过删除历史资产或修改旧记录完成。
+- 仅接受 `SceneSpecV2`、`ControlBundleV2` 和 `whitebox + semantic + style_ref` 三图配方。
+- 缺失当前 schema、完整视口、style_ref 或冻结 hash 的任务在供应商调用前失败，不做静默回退。
+- 开发环境旧运行产物不作为兼容输入保留。
 
 ## 7. 验证矩阵
 

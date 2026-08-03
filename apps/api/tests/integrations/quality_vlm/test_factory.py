@@ -60,7 +60,7 @@ def _entity(**changes: object) -> AiModelConfig:
 def _snapshot(entity: AiModelConfig) -> dict:
     return {
         "config_version": "quality-vlm-config-v1",
-        "policy_version": "q3-semantic-shadow-v1",
+        "policy_version": "q3-semantic-shadow-v5",
         "status": "ready",
         "model": {
             "config_id": entity.id,

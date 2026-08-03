@@ -23,6 +23,7 @@ from app.db.session import SessionLocal
 from app.domains.admin.router import router as admin_router
 from app.domains.ai_models.router import router as ai_models_router
 from app.domains.appconfig.router import router as app_config_router
+from app.domains.design_assets.router import router as design_assets_router
 from app.domains.floorplans.router import router as floorplans_router
 from app.domains.identity.router import router as identity_router
 from app.domains.identity.seed import seed_identity
@@ -163,6 +164,7 @@ def create_app() -> FastAPI:
     app.include_router(app_config_router)
     app.include_router(ai_models_router)
     app.include_router(admin_router)
+    app.include_router(design_assets_router)
 
     return app
 

@@ -83,10 +83,20 @@ Component({
       type: Array,
       value: [] as PlanOpening[],
     },
+    // draft = 本地低清/SVG 占位图；final = 已预加载的俯视贴图彩平图
+    presentation: {
+      type: String,
+      value: "final",
+    },
     // blueprint = 户型确认(默认制图风);decor = 布局预览彩平风
     theme: {
       type: String,
       value: "blueprint",
+    },
+    // 彩平图视觉配方，只影响材质和家具调色，不影响几何。
+    decorStyle: {
+      type: String,
+      value: "modern-minimal",
     },
     rooms: {
       type: Array,

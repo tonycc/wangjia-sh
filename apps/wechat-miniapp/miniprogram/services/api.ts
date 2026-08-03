@@ -10,6 +10,8 @@ import {
 export const MINIAPP_STORAGE_KEYS = {
   latestRenderJob: "ai-interior-latest-render-job",
   selectedPlan: "ai-interior-selected-plan",
+  // v2 只记录用户点击“下一步”确认过的户型，不混入搜索结果。
+  selectedPlanHistory: "ai-interior-selected-plan-history:v2",
   selectedRoomNameOverrides: "ai-interior-selected-room-name-overrides",
   selectedStyleTemplate: "ai-interior-selected-style-template",
 } as const;
@@ -104,8 +106,50 @@ function writeStorage<TValue>(key: string, value: TValue): void {
   wx.setStorageSync(key, value);
 }
 
+const RECENT_FLOORPLAN_LIMIT = 8;
+
+function selectedPlanHistoryStorageKey(): string {
+  // 历史记录按登录用户隔离；未登录时使用临时访客空间，避免不同账号
+  // 共用一台设备时互相看到户型记录。
+  const userId = getSession()?.user_id ?? "guest";
+  return `${MINIAPP_STORAGE_KEYS.selectedPlanHistory}:${userId}`;
+}
+
+export function getSelectedPlanHistory(): FloorPlanSearchResult[] {
+  const plans = readStorage<FloorPlanSearchResult[]>(selectedPlanHistoryStorageKey());
+  if (!Array.isArray(plans)) {
+    return [];
+  }
+  return plans.filter(
+    (plan): plan is FloorPlanSearchResult =>
+      Boolean(plan)
+      && typeof plan.plan_id === "string"
+      && typeof plan.name === "string"
+      && typeof plan.community_name === "string",
+  );
+}
+
+export function saveSelectedPlanHistory(plans: FloorPlanSearchResult[]): void {
+  const existing = getSelectedPlanHistory();
+  const merged = [...plans, ...existing];
+  const unique: FloorPlanSearchResult[] = [];
+  const seen = new Set<string>();
+  for (const plan of merged) {
+    if (seen.has(plan.plan_id)) {
+      continue;
+    }
+    seen.add(plan.plan_id);
+    unique.push(plan);
+    if (unique.length >= RECENT_FLOORPLAN_LIMIT) {
+      break;
+    }
+  }
+  writeStorage(selectedPlanHistoryStorageKey(), unique);
+}
+
 export function saveSelectedPlan(plan: FloorPlanSearchResult): void {
   writeStorage(MINIAPP_STORAGE_KEYS.selectedPlan, plan);
+  saveSelectedPlanHistory([plan]);
   // 换户型后清空下游流程残留，避免旧流程的空间命名/风格模板污染新流程
   wx.removeStorageSync(MINIAPP_STORAGE_KEYS.selectedRoomNameOverrides);
   wx.removeStorageSync(MINIAPP_STORAGE_KEYS.selectedStyleTemplate);

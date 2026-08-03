@@ -64,7 +64,7 @@ class TestGetCurrentUser:
 
     def test_rejects_token_signed_with_other_secret(self):
         forged = create_session_token(
-            "user-123", Settings(jwt_secret_key="attacker-forged-secret")
+            "user-123", Settings(jwt_secret_key="attacker-forged-secret-at-least-32-bytes")
         )
         with pytest.raises(HTTPException) as exc_info:
             get_current_user_id(authorization=f"Bearer {forged}")

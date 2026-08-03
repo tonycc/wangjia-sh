@@ -81,13 +81,17 @@ def seed_model(
         id=entity_id,
         tenant_id=tenant_id,
         name=name,
-        provider_preset="openai",
-        protocol="openai_images",
+        provider_preset="wanxiang",
+        protocol="ali_multimodal",
         endpoint_mode="base_url",
         endpoint="https://api.example.com/v1",
         model_id=remote_model_id,
         api_key_ciphertext=secret_crypto.encrypt(f"key-of-{entity_id}"),
-        parameters_json=parameters if parameters is not None else {"quality": "low"},
+        parameters_json=(
+            parameters
+            if parameters is not None
+            else {"quality": "low", "render_mode": "edit"}
+        ),
         is_default=is_default,
         verification_status="passed",
     )
@@ -429,81 +433,6 @@ class TestFrozenSnapshotAssembly:
         size_contract = job.renderer_config_snapshot_json["size_contract"]
         assert captured["control_image_size"] == tuple(size_contract["provider_input"])
         assert size_contract["provider_input"] == [960, 1280]
-
-    def test_historical_none_furniture_style_is_replayed(
-        self,
-        db_session: Session,
-        worker_harness: dict,
-    ) -> None:
-        seed_model(
-            db_session,
-            entity_id="model-historical-none",
-            name="Historical Model",
-            remote_model_id="gpt-image-historical",
-            is_default=True,
-        )
-        job_id = create_render_job(db_session)
-        job = db_session.get(db_models.RenderJob, job_id)
-        assert job is not None
-        snapshot = dict(job.renderer_config_snapshot_json or {})
-        snapshot["furniture_control_style"] = "none"
-        job.renderer_config_snapshot_json = snapshot
-        db_session.commit()
-
-        worker_tasks._run_render_job_pipeline(job_id, Settings())
-
-        captured = worker_harness["pipeline_kwargs"]
-        assert captured["furniture_control_style"] == "none"
-
-    def test_historical_filled_furniture_style_is_replayed(
-        self,
-        db_session: Session,
-        worker_harness: dict,
-    ) -> None:
-        seed_model(
-            db_session,
-            entity_id="model-historical-filled",
-            name="Historical Filled Model",
-            remote_model_id="gpt-image-historical-filled",
-            is_default=True,
-        )
-        job_id = create_render_job(db_session)
-        job = db_session.get(db_models.RenderJob, job_id)
-        assert job is not None
-        snapshot = dict(job.renderer_config_snapshot_json or {})
-        snapshot["furniture_control_style"] = "filled"
-        job.renderer_config_snapshot_json = snapshot
-        db_session.commit()
-
-        worker_tasks._run_render_job_pipeline(job_id, Settings())
-
-        captured = worker_harness["pipeline_kwargs"]
-        assert captured["furniture_control_style"] == "filled"
-
-    def test_historical_filled_v2_furniture_style_is_replayed(
-        self,
-        db_session: Session,
-        worker_harness: dict,
-    ) -> None:
-        seed_model(
-            db_session,
-            entity_id="model-historical-filled-v2",
-            name="Historical Filled V2 Model",
-            remote_model_id="gpt-image-historical-filled-v2",
-            is_default=True,
-        )
-        job_id = create_render_job(db_session)
-        job = db_session.get(db_models.RenderJob, job_id)
-        assert job is not None
-        snapshot = dict(job.renderer_config_snapshot_json or {})
-        snapshot["furniture_control_style"] = "filled_v2"
-        job.renderer_config_snapshot_json = snapshot
-        db_session.commit()
-
-        worker_tasks._run_render_job_pipeline(job_id, Settings())
-
-        captured = worker_harness["pipeline_kwargs"]
-        assert captured["furniture_control_style"] == "filled_v2"
 
     def test_default_model_switch_keeps_frozen_model_for_inflight_job(
         self,

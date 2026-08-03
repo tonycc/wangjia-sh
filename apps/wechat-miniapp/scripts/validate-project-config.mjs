@@ -111,7 +111,6 @@ const mediaExtensions = new Set([
 ]);
 const productionPackageIgnores = [
   { value: "assets/images/login-hero.jpg", type: "file" },
-  { value: "pages/model-spike", type: "folder" },
   { value: "pages/model-orient", type: "folder" },
 ];
 

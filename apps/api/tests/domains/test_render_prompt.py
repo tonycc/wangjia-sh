@@ -1,3 +1,5 @@
+import pytest
+
 from app.domains.rendering.control_maps import (
     OpeningGeometry,
     Point2D,
@@ -114,7 +116,6 @@ def test_prompt_prioritizes_full_room_over_oversized_furniture() -> None:
         style_prompt_config=None,
         has_control_image=True,
         control_map_style="solid",
-        furniture_filled=True,
     )
 
     assert "以展示空间整体为主" in result.prompt
@@ -134,7 +135,6 @@ def test_semantic_footprint_prompt_requires_real_furniture_and_rejects_proxy_box
         style_prompt_config=None,
         has_control_image=True,
         control_map_style="solid",
-        furniture_footprint=True,
         furniture_names=["沙发", "茶几", "餐桌"],
     )
 
@@ -156,7 +156,6 @@ def test_semantic_footprint_prompt_keeps_complete_living_and_dining_zones() -> N
         style_prompt_config=None,
         has_control_image=True,
         control_map_style="solid",
-        furniture_footprint=True,
         furniture_names=["沙发", "茶几", "餐桌"],
     )
 
@@ -182,7 +181,6 @@ def test_prompt_anchors_furniture_with_exact_screen_centers_and_spacing() -> Non
         style_prompt_config=None,
         has_control_image=True,
         control_map_style="solid",
-        furniture_footprint=True,
         furniture_names=["沙发", "茶几"],
         furniture_spots=[
             _spot("沙发", 0.22, 3.0, 0.61),
@@ -229,7 +227,6 @@ def test_bedroom_prompt_uses_warm_layered_showroom_composition() -> None:
         style_prompt_config=STYLE_CONFIG,
         has_control_image=True,
         control_map_style="solid",
-        furniture_filled=True,
         visible_openings=[_vo("w1", "window", "left", "left")],
     )
 
@@ -302,29 +299,19 @@ def test_prompt_adds_structure_and_furnish_clause_when_control_image() -> None:
     assert "家具" in result.prompt            # 布置家具
 
 
-def test_prompt_edit_mode_uses_repaint_wording() -> None:
+def test_prompt_uses_edit_repaint_wording() -> None:
     result = RenderPromptBuilder().build(
         model=None, room_type="客厅", style_name="现代简约",
-        style_prompt_config=None, has_control_image=True, render_mode="edit",
+        style_prompt_config=None, has_control_image=True,
     )
     assert "重绘" in result.prompt              # 指令式口吻(编辑模型)
     assert "保持墙体、门、窗的位置" in result.prompt
 
 
-def test_prompt_reference_mode_unchanged() -> None:
+def test_prompt_current_style_injects_palette_legend() -> None:
     result = RenderPromptBuilder().build(
         model=None, room_type="客厅", style_name="现代简约",
-        style_prompt_config=None, has_control_image=True, render_mode="reference",
-    )
-    assert result.prompt.count("重绘") == 0     # 参考图口吻,无"重绘"指令
-    assert "严格保持参考图中的墙体、门、窗位置与房间结构" in result.prompt
-    assert "不要增加或删减任何门窗" in result.prompt  # OPT4-3 T4 防增减(图文一致)
-
-
-def test_prompt_semantic_style_injects_palette_legend() -> None:
-    result = RenderPromptBuilder().build(
-        model=None, room_type="客厅", style_name="现代简约",
-        style_prompt_config=None, has_control_image=True, control_map_style="semantic",
+        style_prompt_config=None, has_control_image=True, control_map_style="solid",
     )
     assert "语义分区图" in result.prompt        # 告知色板语义
     assert "蓝色=门" in result.prompt
@@ -332,18 +319,19 @@ def test_prompt_semantic_style_injects_palette_legend() -> None:
     assert "玻璃" in result.prompt
 
 
-def test_prompt_lineart_style_omits_palette_legend() -> None:
-    result = RenderPromptBuilder().build(
-        model=None, room_type="客厅", style_name="现代简约",
-        style_prompt_config=None, has_control_image=True, control_map_style="lineart",
-    )
-    assert "语义分区图" not in result.prompt     # 线框自解释,无需图例
+def test_prompt_rejects_retired_control_map_style() -> None:
+    with pytest.raises(ValueError, match="control_map_style=solid"):
+        RenderPromptBuilder().build(
+            model=None, room_type="客厅", style_name="现代简约",
+            style_prompt_config=None, has_control_image=True,
+            control_map_style="lineart",
+        )
 
 
 def test_prompt_no_legend_without_control_image() -> None:
     result = RenderPromptBuilder().build(
         model=None, room_type="客厅", style_name="现代简约",
-        style_prompt_config=None, has_control_image=False, control_map_style="semantic",
+        style_prompt_config=None, has_control_image=False, control_map_style="solid",
     )
     assert "语义分区图" not in result.prompt     # 无控制图则不注入图例
 
@@ -508,7 +496,7 @@ def test_prompt_furniture_anchor_orders_left_to_right_with_depth() -> None:
     result = RenderPromptBuilder().build(
         model=None, room_type="起居室", style_name="奶油风",
         style_prompt_config=None, has_control_image=True,
-        control_map_style="solid", furniture_wireframe=True,
+        control_map_style="solid",
         furniture_spots=spots,
         furniture_names=["沙发", "电视柜", "餐桌"],
     )
@@ -522,51 +510,14 @@ def test_prompt_furniture_relations_follow_ruleset_semantics() -> None:
     result = RenderPromptBuilder().build(
         model=None, room_type="起居室", style_name="奶油风",
         style_prompt_config=None, has_control_image=True,
-        control_map_style="solid", furniture_wireframe=True,
+        control_map_style="solid",
         furniture_names=["沙发", "电视柜", "茶几", "餐桌"],
     )
     assert "电视柜与沙发面对面摆放" in result.prompt
     assert "茶几位于沙发正前方" in result.prompt
 
 
-def test_prompt_anchor_absent_without_wireframe() -> None:
-    # 家具框没进控制图(none 路径):不注入锚定/关系句
-    result = RenderPromptBuilder().build(
-        model=None, room_type="起居室", style_name="奶油风",
-        style_prompt_config=None, has_control_image=True,
-        control_map_style="solid", furniture_wireframe=False,
-        furniture_spots=[_spot("沙发", 0.5, 2.0)],
-        furniture_names=["沙发", "电视柜"],
-    )
-    assert "占位框的对应位置" not in result.prompt
-    assert "面对面摆放" not in result.prompt
-
-
-def test_prompt_wireframe_flag_injects_furniture_placeholder_clause() -> None:
-    # LI-4:家具体块进控制图时,第一跳必须声明线框=占位语义
-    # (2026-07-13 真机失真:框被画成金属架、沙发自行摆位)
-    result = RenderPromptBuilder().build(
-        model=None, room_type="客厅", style_name="奶油风",
-        style_prompt_config=None, has_control_image=True,
-        control_map_style="solid", furniture_wireframe=True,
-    )
-    assert "家具摆放占位标记" in result.prompt
-    assert "不得残留任何线框" in result.prompt
-    assert "金属框架" in result.negative_prompt
-
-
-def test_prompt_without_wireframe_flag_stays_clean() -> None:
-    # 开关关(furniture_control_style=none 路径):不注入占位句/负面词,配方不变
-    result = RenderPromptBuilder().build(
-        model=None, room_type="客厅", style_name="奶油风",
-        style_prompt_config=None, has_control_image=True,
-        control_map_style="solid",
-    )
-    assert "占位标记" not in result.prompt
-    assert "金属框架" not in result.negative_prompt
-
-
-def test_prompt_filled_control_declares_dual_image_roles_and_door_protection() -> None:
+def test_prompt_current_control_declares_dual_image_roles_and_door_protection() -> None:
     result = RenderPromptBuilder().build(
         model=None,
         room_type="步入式衣柜",
@@ -574,12 +525,11 @@ def test_prompt_filled_control_declares_dual_image_roles_and_door_protection() -
         style_prompt_config=None,
         has_control_image=True,
         control_map_style="solid",
-        furniture_filled=True,
     )
     assert "图1是白模结构控制图，图2是语义分区图" in result.prompt
-    assert "紫色=通用家具占位实体" in result.prompt
+    assert "彩色平面落位轮廓" in result.prompt
     assert "门区必须保持为门" in result.prompt
-    assert "灰色实体几何块与图2中的家具语义色块" in result.prompt
+    assert "图1只约束墙地顶和门窗结构" in result.prompt
     assert "门洞变成柜体" in result.negative_prompt
 
 
@@ -591,35 +541,16 @@ def test_prompt_declares_current_furniture_category_colors() -> None:
         style_prompt_config=None,
         has_control_image=True,
         control_map_style="solid",
-        furniture_filled=True,
         furniture_names=["床", "床头柜", "衣柜"],
     )
 
     assert "紫色=床" in result.prompt
     assert "黄色=床头柜" in result.prompt
     assert "橙红色=衣柜" in result.prompt
-    assert "每个色块的屏幕位置、朝向和体量就是对应家具的硬约束" in result.prompt
+    assert "每个轮廓的位置、占地尺寸和旋转方向就是对应家具的落位约束" in result.prompt
 
 
-def test_prompt_directional_furniture_preserves_headboard_wall_attachment() -> None:
-    result = RenderPromptBuilder().build(
-        model=None,
-        room_type="主卧",
-        style_name="现代简约",
-        style_prompt_config=None,
-        has_control_image=True,
-        control_map_style="solid",
-        furniture_filled=True,
-        furniture_directional=True,
-        furniture_names=["床", "床头柜", "衣柜"],
-    )
-
-    assert "高薄板是床头板" in result.prompt
-    assert "所在方向及其贴靠墙面" in result.prompt
-    assert "不得翻转、旋转或移动到其他墙面" in result.prompt
-
-
-def test_prompt_bathroom_filled_control_requires_identifiable_fixtures() -> None:
+def test_prompt_bathroom_control_requires_identifiable_fixtures() -> None:
     result = RenderPromptBuilder().build(
         model=None,
         room_type="卫生间",
@@ -627,7 +558,6 @@ def test_prompt_bathroom_filled_control_requires_identifiable_fixtures() -> None
         style_prompt_config=None,
         has_control_image=True,
         control_map_style="solid",
-        furniture_filled=True,
         furniture_names=["马桶", "洗手台", "淋浴"],
     )
     assert "马桶应呈现可辨认的坐便器与水箱" in result.prompt
@@ -653,13 +583,3 @@ def test_prompt_solid_style_declares_black_door_semantics() -> None:
     )
     assert "黑色实心矩形是门洞" in result.prompt
     assert "不得画成窗" in result.prompt
-
-
-def test_prompt_lineart_style_omits_door_semantics() -> None:
-    # lineart 控制图门不是实心黑,不注入该句
-    result = RenderPromptBuilder().build(
-        model=None, room_type="客厅", style_name="奶油风",
-        style_prompt_config=None, has_control_image=True,
-        control_map_style="lineart",
-    )
-    assert "黑色实心矩形" not in result.prompt

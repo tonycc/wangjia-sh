@@ -229,6 +229,7 @@ for (const snippet of [
   "plan-image-shell",
   "plan-selected-badge",
   "最新户型",
+  "历史查询",
 ]) {
   if (!planSearchMarkup.includes(snippet)) {
     failures.push(`选择户型页缺少参考图双列结构: ${snippet}`);
@@ -254,10 +255,15 @@ for (const snippet of [
   "getFuzzyLocation",
   "findNearestCatalogCity",
   "handleLocateCurrentCity",
+  "getSelectedPlanHistory",
+  "displayPlans",
 ]) {
   if (!planSearchScript.includes(snippet)) {
     failures.push(`选择户型页脚本缺少省市联动逻辑: ${snippet}`);
   }
+}
+if (planSearchScript.includes("saveRecentFloorplans(results)")) {
+  failures.push("选择户型页历史记录只能保存用户点击下一步确认的户型，不能保存整个搜索结果集");
 }
 for (const snippet of [
   'bindchange="handleProvinceChange"',

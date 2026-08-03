@@ -72,28 +72,17 @@ from app.integrations.ai_render.capabilities import get_capabilities
 # 冻结快照整体结构版本:字段增删/语义变化时递增,旧任务凭 version 回放解释。
 RENDER_CONFIG_SNAPSHOT_V1 = "render-config-v1"
 
-# 控制图风格:阶段 D 起冻结为算法版本,不再作为管理端运营可选字段。
-# 历史任务保留 V1=none、V2=filled、V3=filled_v2、V4=filled_v3 回放；
-# 新任务使用 V5=semantic_footprint_v1：白模不再绘制家具实体盒，语义图只绘制
+# 控制图风格固定为当前算法版本,不再作为管理端运营可选字段。
+# 白模不再绘制家具实体盒，语义图只绘制
 # 带类别颜色的平面落位轮廓。单跳主模型因此不会把代理盒直接当成成品家具，同时
 # 仍能获得家具身份、位置、占地尺寸和旋转方向约束。
 CONTROL_MAP_STYLE_V1 = "solid"
-FURNITURE_CONTROL_STYLE_V1 = "none"
-FURNITURE_CONTROL_STYLE_V2 = "filled"
-FURNITURE_CONTROL_STYLE_V3 = "filled_v2"
-FURNITURE_CONTROL_STYLE_V4 = "filled_v3"
-FURNITURE_CONTROL_STYLE_V5 = "semantic_footprint_v1"
-FURNITURE_CONTROL_STYLE_VERSION = FURNITURE_CONTROL_STYLE_V5
+FURNITURE_CONTROL_STYLE_VERSION = "semantic_footprint_v1"
 
 # 质量配置版本:BasicQualityChecker 阈值口径演进时递增,与 settings 取值无关。
 QUALITY_CONFIG_V1 = "quality-v1"
 QUALITY_VLM_CONFIG_V1 = "quality-vlm-config-v1"
-Q3_SEMANTIC_POLICY_V1 = "q3-semantic-shadow-v1"
-Q3_SEMANTIC_POLICY_V2 = "q3-semantic-shadow-v2"
-Q3_SEMANTIC_POLICY_V3 = "q3-semantic-shadow-v3"
-Q3_SEMANTIC_POLICY_V4 = "q3-semantic-shadow-v4"
-Q3_SEMANTIC_POLICY_V5 = "q3-semantic-shadow-v5"
-Q3_SEMANTIC_POLICY_VERSION = Q3_SEMANTIC_POLICY_V5
+Q3_SEMANTIC_POLICY_VERSION = "q3-semantic-shadow-v5"
 QUALITY_VLM_REQUIRED_IMAGE_COUNT = 4
 QUALITY_VLM_DISABLED = "disabled"
 QUALITY_VLM_UNAVAILABLE = "unavailable"
@@ -145,21 +134,9 @@ class RecoveryConfigError(ValueError):
 
 
 def quality_vlm_response_invalid_retry_budget(snapshot: object) -> int:
-    """Return the frozen extra-call budget for strictly invalid provider responses.
-
-    v1 jobs retain their original one-call behavior. v2 and newer jobs get exactly
-    one independently recorded compensating call, never a schema relaxation or an
-    unbounded retry loop.
-    """
+    """返回当前 Q3 合同对严格 JSON 失败允许的额外调用次数。"""
     policy_version = snapshot.get("policy_version") if isinstance(snapshot, dict) else None
-    if policy_version == Q3_SEMANTIC_POLICY_V1:
-        return 0
-    if policy_version in {
-        Q3_SEMANTIC_POLICY_V2,
-        Q3_SEMANTIC_POLICY_V3,
-        Q3_SEMANTIC_POLICY_V4,
-        Q3_SEMANTIC_POLICY_V5,
-    }:
+    if policy_version == Q3_SEMANTIC_POLICY_VERSION:
         return 1
     raise QualityVlmConfigError(
         error_codes.QUALITY_VLM_CONFIG_SNAPSHOT_INVALID,
@@ -662,9 +639,8 @@ def build_renderer_config_snapshot(db_session: Session, tenant_id: str) -> dict[
     quality_vlm_snapshot = build_quality_vlm_config_snapshot(
         db_session, tenant_id, effective.render_quality_model_name
     )
-    # 三图 style_ref 配方只允许供应商已验证的 edit 链路。历史模型配置可能没有
-    # render_mode；此时按协议能力推导，而不是继续回退 reference，避免新任务在
-    # 付费调用前必然失败。显式配置仍优先，错误值继续由 preflight fail-closed。
+    # 三图 style_ref 配方只允许供应商已验证的 edit 链路。未显式配置时按协议能力
+    # 推导；错误值继续由 preflight fail-closed。
     render_mode = resolve_render_mode(model_snapshot)
     # 新任务统一使用显式 3:4 竖版输出，不再让供应商模型配置中的默认尺寸决定画幅。
     size_contract = render_size_contract()
@@ -716,17 +692,12 @@ def build_renderer_config_snapshot(db_session: Session, tenant_id: str) -> dict[
 
 
 def resolve_render_mode(model_snapshot: dict[str, Any]) -> str:
-    """解析模型渲染模式；缺省时按协议能力选择安全可用值。
-
-    新三图链要求 edit。当前生产协议 ali_multimodal 已在能力矩阵声明
-    supports_edit；存量模型配置缺少 render_mode 时应自动冻结为 edit。未知或不支持
-    edit 的协议仍回退 reference，由后续 ControlBundle preflight 按实际角色拦截。
-    """
+    """解析当前唯一支持的编辑模式；缺省配置按 edit 冻结。"""
     params = model_snapshot.get("params")
-    if isinstance(params, dict) and params.get("render_mode") is not None:
-        return str(params["render_mode"])
+    if isinstance(params, dict) and params.get("render_mode") not in (None, "edit"):
+        raise ValueError("当前 AI 渲染链仅支持 render_mode=edit")
     protocol = str(model_snapshot.get("protocol") or "")
     capabilities = get_capabilities(protocol)
     if capabilities is not None and capabilities.supports_edit:
         return "edit"
-    return "reference"
+    raise ValueError(f"协议 {protocol!r} 不支持当前编辑渲染链")

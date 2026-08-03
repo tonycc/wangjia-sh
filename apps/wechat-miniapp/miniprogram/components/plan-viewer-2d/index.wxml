@@ -1,5 +1,5 @@
 <view
-  class="floorplan-stage theme-{{theme}}"
+  class="floorplan-stage theme-{{theme}} presentation-{{presentation}} decor-style-{{decorStyle}}"
   style="{{transformStyle}}"
   bindtouchstart="handleViewportTouchStart"
   catchtouchmove="handleViewportTouchMove"
@@ -13,11 +13,18 @@
     style="{{item.planStyleText}}"
     data-room-id="{{item.id}}"
     bindtap="handleSelectRoom"
-  ></view>
+  >
+    <image
+      wx:if="{{theme === 'decor' && presentation === 'final' && item.materialSrc}}"
+      class="room-material"
+      src="{{item.materialSrc}}"
+      mode="aspectFill"
+    ></image>
+  </view>
   <view
     wx:for="{{furniture}}"
     wx:key="id"
-    class="plan-furniture {{editable ? 'plan-furniture-editable' : ''}} {{item.invalid ? 'plan-furniture-invalid' : ''}}"
+    class="plan-furniture {{item.assetClass}} {{editable ? 'plan-furniture-editable' : ''}} {{item.invalid ? 'plan-furniture-invalid' : ''}}"
     style="{{item.styleText}}"
     data-fid="{{item.id}}"
     catchtouchstart="handleFurnitureTouchStart"
@@ -26,9 +33,9 @@
     catchtouchcancel="handleFurnitureTouchEnd"
   >
     <image
-      wx:if="{{item.icon}}"
+      wx:if="{{presentation === 'draft' ? item.fallbackIcon : item.icon}}"
       class="plan-furniture-icon"
-      src="{{photoFailed[item.id] ? item.fallbackIcon : item.icon}}"
+      src="{{presentation === 'draft' || photoFailed[item.id] ? item.fallbackIcon : item.icon}}"
       mode="scaleToFill"
       data-fid="{{item.id}}"
       binderror="handleFurnitureIconError"

@@ -82,7 +82,7 @@ describe("AiModelDialog", () => {
     expect(optionValues).not.toContain("liblib_ultra");
   });
 
-  it("offers edit mode for style reference input", async () => {
+  it("only offers the current edit mode", async () => {
     const wrapper = mount(AiModelDialog, {
       props: { modelValue: true, form: savedModel, mode: "edit", presets, saving: false },
       global: { plugins: [ElementPlus] },
@@ -93,7 +93,7 @@ describe("AiModelDialog", () => {
       .findAllComponents({ name: "ElOption" })
       .map((option) => option.props("value"));
     expect(optionValues).toContain("edit");
-    expect(optionValues).toContain("reference");
+    expect(optionValues).not.toContain("reference");
   });
 
   it("saves plain API key for ali_multimodal on create", async () => {

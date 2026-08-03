@@ -11,6 +11,7 @@ import {
   getRefreshToken,
   setTokens,
   setOnUnauthorized,
+  setOnTokensRefreshed,
   type LoginRequest,
   type LoginResponse,
   type SwitchEntryRequest,
@@ -25,10 +26,13 @@ export const useAuthStore = defineStore("auth", () => {
   const isAuthenticated = computed(() => Boolean(accessToken.value));
   const subject = computed(() => lastLoginResponse.value?.subject ?? null);
 
+  setOnTokensRefreshed((resp) => {
+    persistTokens(resp.access_token, resp.refresh_token);
+    lastLoginResponse.value = resp;
+  });
+
   setOnUnauthorized(() => {
-    if (!isRefreshing.value) {
-      clearAuth();
-    }
+    if (!isRefreshing.value) clearAuth();
   });
 
   function persistTokens(access: string, refresh: string) {

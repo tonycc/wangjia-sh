@@ -292,7 +292,90 @@
 }
 
 .colored-stage {
+  position: relative;
   width: 100%;
+}
+
+/* 渐进式布局:草稿始终留在遮罩下可见，避免求解/贴图阶段回到空白页。 */
+.layout-stage-mask {
+  position: absolute;
+  z-index: 20;
+  inset: 0;
+  min-height: 880rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 96rpx;
+  background: rgba(235, 238, 238, 0.68);
+  pointer-events: auto;
+}
+
+.layout-stage-brand {
+  width: 76rpx;
+  height: 76rpx;
+  margin-bottom: 28rpx;
+  background: linear-gradient(145deg, #8c5df4, #e75aa7 54%, #ef8a45);
+  border-radius: 24rpx;
+  color: #ffffff;
+  font-size: 30rpx;
+  font-weight: 900;
+  line-height: 76rpx;
+  text-align: center;
+  transform: rotate(12deg);
+}
+
+.layout-stage-progress-track {
+  width: 100%;
+  height: 14rpx;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.88);
+  border-radius: 999rpx;
+}
+
+.layout-stage-progress-value {
+  width: 58%;
+  height: 100%;
+  background: linear-gradient(90deg, #f05956, #f3a03e);
+  border-radius: inherit;
+  animation: layout-stage-progress 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes layout-stage-progress {
+  from {
+    width: 24%;
+  }
+  to {
+    width: 82%;
+  }
+}
+
+.layout-stage-progress-title {
+  margin-top: 24rpx;
+  color: #313834;
+  font-size: 29rpx;
+  font-weight: 800;
+}
+
+.layout-stage-progress-hint {
+  margin-top: 10rpx;
+  color: #747c76;
+  font-size: 23rpx;
+}
+
+.layout-stage-error {
+  position: absolute;
+  z-index: 22;
+  top: 118rpx;
+  right: 28rpx;
+  left: 28rpx;
+  padding: 18rpx 22rpx;
+  background: rgba(255, 244, 242, 0.96);
+  border: 1rpx solid rgba(192, 57, 43, 0.2);
+  border-radius: 16rpx;
+  color: #b33a2d;
+  font-size: 24rpx;
+  text-align: center;
 }
 
 /* 布局预览:结构+家具由 plan-viewer-2d 组件渲染(与户型确认页同一符号系统) */
@@ -305,7 +388,7 @@
 /* 平面 / 鸟瞰 切换器:左上角,与户型确认页一致 */
 .mode-switch {
   position: absolute;
-  z-index: 6;
+  z-index: 25;
   top: 32rpx;
   left: 28rpx;
   display: flex;

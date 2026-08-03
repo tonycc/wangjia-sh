@@ -1,6 +1,7 @@
-"""从现有结构/布局/风格/机位构建 SceneSpecV1 的纯函数 Builder（SCENE-001）。
+"""SceneSpec V2 builder 使用的内部规范化 Builder。
 
-不读当前时间、随机数、数据库或外部服务。不修改传入的 SpatialModel / FurnitureLayout。
+输出不得持久化或进入生产回放。不读当前时间、随机数、数据库或外部服务，
+不修改传入的 SpatialModel / FurnitureLayout。
 """
 
 from __future__ import annotations
@@ -464,7 +465,7 @@ def _build_presentation(
 
 
 def build_scene_spec(inp: SceneSpecBuildInput) -> SceneSpecV1:
-    """构建并校验 SceneSpecV1，附带 content_hash。"""
+    """构建并校验仅供 V2 组装使用的内部规范化结果。"""
     if inp.furniture_layout.structure_hash != inp.structure_hash:
         raise SceneSpecValidationError(
             "layout_structure_hash_mismatch",

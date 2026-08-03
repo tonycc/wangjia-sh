@@ -364,35 +364,6 @@ def test_create_render_job_persists_room_camera_params(
     }
 
 
-def test_scene_camera_xy_parses_valid_and_rejects_malformed() -> None:
-    # pipeline 几何解析层只提取 v3 完整用户相机的 eye/target；
-    # 缺省或畸形返回 None，并由上层按“用户相机必需”契约拒绝。
-    from app.domains.rendering.pipeline import _scene_camera_xy
-
-    valid = SimpleNamespace(
-        camera_params={
-            "v": 3,
-            "eye": [1000, 500],
-            "target": [3000, 2500],
-            "eye_height_mm": 1600,
-            "target_height_mm": 1000,
-            "fov_horizontal_deg": 65,
-            "selection_mode": "user",
-        }
-    )
-    assert _scene_camera_xy(valid) == ((1000.0, 500.0), (3000.0, 2500.0))
-    malformed = (
-        None,
-        {},
-        {"eye": [1, 2]},
-        {"eye": [1], "target": [2, 3]},
-        {"eye": ["a", 2], "target": [3, 4]},
-        "junk",
-    )
-    for params in malformed:
-        assert _scene_camera_xy(SimpleNamespace(camera_params=params)) is None
-
-
 def test_create_render_job_rejects_unknown_selected_room(
     db_session: Session,
     user: db_models.User,

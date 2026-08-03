@@ -1,8 +1,4 @@
-"""SceneSpec V2：真实开口与完整输入配方冻结契约。
-
-V1 保持原文件和原字段不变；V2 只用于新建任务。历史快照由快照服务按
-``schema_version`` 分派回原模型，避免解析器或默认值升级静默改写旧证据。
-"""
+"""当前 SceneSpec V2：真实开口、完整用户相机与输入配方冻结契约。"""
 
 from __future__ import annotations
 
@@ -57,13 +53,13 @@ class FrozenInputContractV2(BaseModel):
     layout_catalog_version: int
     layout_ruleset_version: int
     camera_contract_version: str
-    viewport_contract_version: str | None = None
-    control_bundle_schema_version: str
-    control_renderer_version: str
-    semantic_palette_version: str
-    control_map_style: str
-    furniture_control_style: str
-    render_mode: str
+    viewport_contract_version: Literal["camera-viewport-v2"]
+    control_bundle_schema_version: Literal["control-bundle-v2"]
+    control_renderer_version: Literal["control-renderer-v5"]
+    semantic_palette_version: Literal["semantic-palette-v2"]
+    control_map_style: Literal["solid"]
+    furniture_control_style: Literal["semantic_footprint_v1"]
+    render_mode: Literal["edit"]
     prompt_template_version: str
     prompt_template_hash: str
     size_contract: FrozenSizeContractV2
@@ -170,8 +166,7 @@ class SceneSpecMetadataV2(SceneSpecMetadata):
 class PresentationLayerV2(PresentationLayer):
     model_config = ConfigDict(extra="forbid")
 
-    # R2 已落库的 V2 快照没有该字段；仅 R3 及之后的新任务必填。
-    viewport_contract: CameraViewportContractV2 | None = None
+    viewport_contract: CameraViewportContractV2
 
 
 class SceneSpecV2(BaseModel):

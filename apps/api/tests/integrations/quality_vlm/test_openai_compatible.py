@@ -19,8 +19,6 @@ from app.domains.rendering.semantic_expectation import (
     VisibleOpeningExpectationV1,
 )
 from app.integrations.quality_vlm.base import (
-    Q3_PROMPT_TEMPLATE_V1,
-    Q3_PROMPT_TEMPLATE_V2,
     QualityVlmError,
     QualityVlmImage,
     QualityVlmRequest,
@@ -152,30 +150,6 @@ def test_serializes_exact_image_order_and_strict_json_request() -> None:
     assert body["temperature"] == 0
     assert result.provider_request_id == "quality-request-1"
     assert result.usage_json == {"input_tokens": 123, "output_tokens": 45}
-
-
-def test_historical_prompt_does_not_gain_filled_v3_direction_policy() -> None:
-    captured: list[httpx.Request] = []
-    adapter = _adapter(lambda request: (captured.append(request), _success_response())[1])
-
-    adapter.evaluate(_request(prompt_template_version=Q3_PROMPT_TEMPLATE_V1))
-
-    body = json.loads(captured[0].content)
-    summary = body["messages"][0]["content"][-1]["text"]
-    assert "headboard side" not in summary
-    assert "wall attachment" not in summary
-
-
-def test_v2_prompt_retains_filled_v3_direction_policy() -> None:
-    captured: list[httpx.Request] = []
-    adapter = _adapter(lambda request: (captured.append(request), _success_response())[1])
-
-    adapter.evaluate(_request(prompt_template_version=Q3_PROMPT_TEMPLATE_V2))
-
-    body = json.loads(captured[0].content)
-    summary = body["messages"][0]["content"][-1]["text"]
-    assert "headboard side" in summary
-    assert "furniture_position_match=false" in summary
 
 
 def test_rejects_markdown_fence_and_missing_schema_fields() -> None:

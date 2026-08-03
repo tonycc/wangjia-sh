@@ -1,5 +1,5 @@
 // 小程序端 glTF 模型加载器:COS 下载 → mini-gltf 解析 → wx 临时文件建贴图。
-// 整条链已在真机 spike(pages/model-spike)验证。按 URL 缓存模型模板,每次摆位取 clone。
+// 模型加载链已完成真机验证。按 URL 缓存模型模板,每次摆位取 clone。
 import type { ThreeNamespace, ThreeObject, ThreeTexture } from "threejs-miniprogram";
 import { parseGlb } from "./mini-gltf";
 
@@ -59,7 +59,7 @@ export function makeWxLoadTexture(three: ThreeNamespace) {
 
 // COS(或任意 URL)→ ArrayBuffer。
 // 首选 wx.request(responseType=arraybuffer):不经文件系统,开发者工具与真机都可用;
-// 失败(如 request 域名未加白名单)回退 downloadFile 读临时文件——该路径在真机 spike 验证过,
+// 失败(如 request 域名未加白名单)回退 downloadFile 读临时文件——该路径已完成真机验证,
 // 但开发者工具的临时文件是 http://tmp/ URL,FileSystemManager 读不了,所以只作兜底。
 function downloadArrayBuffer(url: string): Promise<ArrayBuffer> {
   return new Promise((resolve, reject) => {

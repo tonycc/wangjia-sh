@@ -82,6 +82,10 @@ _PERMISSIONS = [
     ("admin:read", "tenant", "运营管理只读"),
     ("admin:config:write", "tenant", "运营配置写入"),
     ("admin:leads:write", "tenant", "线索管理写入"),
+    ("design_asset:read", "tenant", "设计资产查看"),
+    ("design_asset:write", "tenant", "设计资产编辑与上传"),
+    ("design_asset:review", "tenant", "设计资产质量审核"),
+    ("design_asset:publish", "tenant", "设计资产发布与生命周期管理"),
 ]
 
 _PLATFORM_ADMIN_PERMISSIONS = {
@@ -101,6 +105,10 @@ _OPS_ADMIN_PERMISSIONS = {
     "admin:read",
     "admin:config:write",
     "admin:leads:write",
+    "design_asset:read",
+    "design_asset:write",
+    "design_asset:review",
+    "design_asset:publish",
     "material:read",
     "material:write",
     "material:price:write",
@@ -137,9 +145,7 @@ def seed_identity(db_session: Session, *, environment: str = "local") -> None:
 
 
 def _seed_default_tenant(db_session: Session) -> Tenant:
-    existing = db_session.scalar(
-        select(Tenant).where(Tenant.code == DEFAULT_TENANT_CODE)
-    )
+    existing = db_session.scalar(select(Tenant).where(Tenant.code == DEFAULT_TENANT_CODE))
     if existing is not None:
         return existing
     tenant = Tenant(
@@ -161,9 +167,7 @@ def _seed_permissions(db_session: Session) -> dict[str, Permission]:
 
     for code, scope, description in _PERMISSIONS:
         if code not in existing_codes:
-            perm = Permission(
-                id=str(uuid4()), code=code, scope=scope, description=description
-            )
+            perm = Permission(id=str(uuid4()), code=code, scope=scope, description=description)
             db_session.add(perm)
             permission_map[code] = perm
     db_session.flush()
@@ -228,13 +232,9 @@ def _seed_roles(db_session: Session) -> None:
             _bind_role_permissions(db_session, role.id, permission_codes)
 
 
-def _bind_role_permissions(
-    db_session: Session, role_id: str, permission_codes: set[str]
-) -> None:
+def _bind_role_permissions(db_session: Session, role_id: str, permission_codes: set[str]) -> None:
     perms = list(
-        db_session.scalars(
-            select(Permission).where(Permission.code.in_(permission_codes))
-        ).all()
+        db_session.scalars(select(Permission).where(Permission.code.in_(permission_codes))).all()
     )
     existing_rps = {
         rp.permission_id
@@ -244,9 +244,7 @@ def _bind_role_permissions(
     }
     for perm in perms:
         if perm.id not in existing_rps:
-            db_session.add(
-                RolePermission(id=str(uuid4()), role_id=role_id, permission_id=perm.id)
-            )
+            db_session.add(RolePermission(id=str(uuid4()), role_id=role_id, permission_id=perm.id))
     db_session.flush()
 
 
@@ -257,9 +255,7 @@ def _bind_platform_admin(db_session: Session, user_id: str) -> None:
     a row here the platform entry rejects the login.
     """
     role = db_session.scalar(
-        select(Role).where(
-            Role.code == "platform-admin", Role.tenant_id.is_(None)
-        )
+        select(Role).where(Role.code == "platform-admin", Role.tenant_id.is_(None))
     )
     if role is None:
         return
@@ -281,9 +277,7 @@ def _bind_platform_admin(db_session: Session, user_id: str) -> None:
 
 
 def _seed_app_clients(db_session: Session) -> None:
-    existing = {
-        c.client_id for c in db_session.scalars(select(AppClient)).all()
-    }
+    existing = {c.client_id for c in db_session.scalars(select(AppClient)).all()}
     for client_data in _APP_CLIENTS:
         if client_data["client_id"] not in existing:
             db_session.add(AppClient(id=str(uuid4()), **client_data))
@@ -318,9 +312,7 @@ def _seed_initial_admin(db_session: Session) -> None:
         return
 
     username = settings.admin_local_username
-    existing = db_session.scalar(
-        select(IdentityUser).where(IdentityUser.username == username)
-    )
+    existing = db_session.scalar(select(IdentityUser).where(IdentityUser.username == username))
     if existing is not None:
         # Repair the platform-admin binding for an already-seeded admin
         _bind_platform_admin(db_session, existing.id)
@@ -364,9 +356,7 @@ def _seed_initial_admin(db_session: Session) -> None:
 
 
 def _seed_dev_admin(db_session: Session) -> None:
-    existing = db_session.scalar(
-        select(IdentityUser).where(IdentityUser.email == _DEV_ADMIN_EMAIL)
-    )
+    existing = db_session.scalar(select(IdentityUser).where(IdentityUser.email == _DEV_ADMIN_EMAIL))
     if existing is not None:
         # Repair the platform-admin binding for an already-seeded admin
         _bind_platform_admin(db_session, existing.id)

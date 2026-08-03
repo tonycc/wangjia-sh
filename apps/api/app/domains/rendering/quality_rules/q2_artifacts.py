@@ -998,13 +998,10 @@ def _relaxed_decode_ok(image_bytes: bytes) -> bool:
 def _plane_pixels(image: Any) -> list[Any]:
     """像素平面物化为行优先 list(唯一取数口)。
 
-    Pillow 12.2 起 ``getdata`` 弃用;``get_flattened_data`` 是其后继但
-    旧版 Pillow 不存在——按能力探测,语义相同(行优先、全通道展开)。
+    项目要求 Pillow >= 12.2，统一使用 ``get_flattened_data``，其语义与
+    旧 ``getdata`` 相同（行优先、全通道展开）。
     """
-    get_flattened = getattr(image, "get_flattened_data", None)
-    if get_flattened is not None:
-        return list(get_flattened())
-    return list(image.getdata())  # noqa: PD901 — Pillow < 12.2 回退路径
+    return list(image.get_flattened_data())
 
 
 def _resolve_thresholds(quality_config: dict[str, Any]) -> dict[str, float | int]:

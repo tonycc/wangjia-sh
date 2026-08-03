@@ -90,5 +90,5 @@
 
 - 适配器契约测试：`uv run pytest tests/integrations/test_ali_multimodal_multiimage.py -v`（3 passed）。
 - 全量 integration：`uv run pytest tests/integrations/ -q`（131 passed）、`uv run ruff check app tests scripts`（clean）。
-- spike runner：`uv run python scripts/run_spike.py --renderer real --use-default-model --tenant-id system_default --model wan2.7-image-pro --bbox-case --out runs/spike-<ts>`。
+- 一次性 spike runner 已在方案确认后删除；当次命令和实现可通过 Git 历史追溯。
 - 关键提交：`21a8137`（多图+bbox 适配器）、`0abd19a`（spike runner）、`940ce28`（能力矩阵回填）。

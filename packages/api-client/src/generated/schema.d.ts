@@ -1580,6 +1580,162 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/design-assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Design Assets */
+        get: operations["list_design_assets_api_v1_admin_design_assets_get"];
+        put?: never;
+        /** Create Design Asset */
+        post: operations["create_design_asset_api_v1_admin_design_assets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/design-assets/{asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Design Asset */
+        get: operations["get_design_asset_api_v1_admin_design_assets__asset_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Design Asset */
+        delete: operations["delete_design_asset_api_v1_admin_design_assets__asset_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Design Asset */
+        patch: operations["update_design_asset_api_v1_admin_design_assets__asset_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/design-assets/{asset_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Design Asset Version */
+        post: operations["create_design_asset_version_api_v1_admin_design_assets__asset_id__versions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/design-assets/{asset_id}/versions/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Design Asset Version */
+        patch: operations["update_design_asset_version_api_v1_admin_design_assets__asset_id__versions__version_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/design-assets/{asset_id}/versions/{version_id}/lods/{purpose}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Design Asset Lod */
+        post: operations["upload_design_asset_lod_api_v1_admin_design_assets__asset_id__versions__version_id__lods__purpose__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/design-assets/{asset_id}/versions/{version_id}/quality-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Quality Review */
+        post: operations["quality_review_api_v1_admin_design_assets__asset_id__versions__version_id__quality_reviews_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/design-assets/{asset_id}/versions/{version_id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Activate Design Asset Version */
+        post: operations["activate_design_asset_version_api_v1_admin_design_assets__asset_id__versions__version_id__activate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/design-assets/{asset_id}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retire Design Asset */
+        post: operations["retire_design_asset_api_v1_admin_design_assets__asset_id__retire_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/design-assets/{asset_id}/block": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Block Design Asset */
+        post: operations["block_design_asset_api_v1_admin_design_assets__asset_id__block_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2333,6 +2489,294 @@ export interface components {
              * @default scene-asset-match-v6
              */
             match_rule_version: string;
+        };
+        /** DesignAssetCreateRequest */
+        DesignAssetCreateRequest: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Semantic Category */
+            semantic_category: string;
+            /** Width Mm */
+            width_mm?: number | null;
+            /** Depth Mm */
+            depth_mm?: number | null;
+            /** Height Mm */
+            height_mm?: number | null;
+            /**
+             * Default Orientation Deg
+             * @default 0
+             */
+            default_orientation_deg: number;
+            /** License Name */
+            license_name?: string | null;
+            /** License Source Url */
+            license_source_url?: string | null;
+            /** Source Uri */
+            source_uri?: string | null;
+            /** Source Registry */
+            source_registry?: string | null;
+            /** Canonical Frame Version */
+            canonical_frame_version?: number | null;
+            /** Source To Canonical Matrix Json */
+            source_to_canonical_matrix_json?: number[] | null;
+            /** Canonical Bounds Json */
+            canonical_bounds_json?: {
+                [key: string]: unknown;
+            } | null;
+            /** Canonical Forward Axis */
+            canonical_forward_axis?: string | null;
+        };
+        /** DesignAssetLifecycleRequest */
+        DesignAssetLifecycleRequest: {
+            /** Reason */
+            reason: string;
+        };
+        /** DesignAssetLodView */
+        DesignAssetLodView: {
+            /** Id */
+            id: string;
+            /** Purpose */
+            purpose: string;
+            /** Format */
+            format: string;
+            /** Content Version */
+            content_version: string;
+            /** Object Path */
+            object_path?: string | null;
+            /** Preview Url */
+            preview_url?: string | null;
+            /** Mime Type */
+            mime_type?: string | null;
+            /** Pixel Width */
+            pixel_width?: number | null;
+            /** Pixel Height */
+            pixel_height?: number | null;
+            /** Content Hash */
+            content_hash?: string | null;
+            /** Byte Size */
+            byte_size?: number | null;
+            /** Quality Status */
+            quality_status: string;
+        };
+        /** DesignAssetOperationsDetail */
+        DesignAssetOperationsDetail: {
+            /** Id */
+            id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Semantic Category */
+            semantic_category: string;
+            /** Asset Kind */
+            asset_kind: string;
+            /** Status */
+            status: string;
+            /** Active Content Version */
+            active_content_version?: string | null;
+            /** Working Content Version */
+            working_content_version?: string | null;
+            /** Projected Version Id */
+            projected_version_id?: string | null;
+            /** Quality Status */
+            quality_status: string;
+            /** License Status */
+            license_status: string;
+            /** Layout Ready */
+            layout_ready: boolean;
+            /** Resolver Ready */
+            resolver_ready: boolean;
+            /** Missing Purposes */
+            missing_purposes: string[];
+            /** Activation Issue */
+            activation_issue?: {
+                [key: string]: string;
+            } | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            version?: components["schemas"]["DesignAssetVersionView"] | null;
+        };
+        /** DesignAssetOperationsView */
+        DesignAssetOperationsView: {
+            /** Id */
+            id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Semantic Category */
+            semantic_category: string;
+            /** Asset Kind */
+            asset_kind: string;
+            /** Status */
+            status: string;
+            /** Active Content Version */
+            active_content_version?: string | null;
+            /** Working Content Version */
+            working_content_version?: string | null;
+            /** Projected Version Id */
+            projected_version_id?: string | null;
+            /** Quality Status */
+            quality_status: string;
+            /** License Status */
+            license_status: string;
+            /** Layout Ready */
+            layout_ready: boolean;
+            /** Resolver Ready */
+            resolver_ready: boolean;
+            /** Missing Purposes */
+            missing_purposes: string[];
+            /** Activation Issue */
+            activation_issue?: {
+                [key: string]: string;
+            } | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** DesignAssetReviewRequest */
+        DesignAssetReviewRequest: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "passed" | "failed";
+            /** Note */
+            note?: string | null;
+            /** Policy Version */
+            policy_version?: string | null;
+        };
+        /** DesignAssetUpdateRequest */
+        DesignAssetUpdateRequest: {
+            /** Name */
+            name?: string | null;
+            /** Semantic Category */
+            semantic_category?: string | null;
+        };
+        /** DesignAssetVersionCreateRequest */
+        DesignAssetVersionCreateRequest: {
+            /** Content Version */
+            content_version: string;
+            /** Width Mm */
+            width_mm?: number | null;
+            /** Depth Mm */
+            depth_mm?: number | null;
+            /** Height Mm */
+            height_mm?: number | null;
+            /**
+             * Default Orientation Deg
+             * @default 0
+             */
+            default_orientation_deg: number;
+            /** License Name */
+            license_name?: string | null;
+            /** License Source Url */
+            license_source_url?: string | null;
+            /** Source Uri */
+            source_uri?: string | null;
+            /** Source Registry */
+            source_registry?: string | null;
+            /** Canonical Frame Version */
+            canonical_frame_version?: number | null;
+            /** Source To Canonical Matrix Json */
+            source_to_canonical_matrix_json?: number[] | null;
+            /** Canonical Bounds Json */
+            canonical_bounds_json?: {
+                [key: string]: unknown;
+            } | null;
+            /** Canonical Forward Axis */
+            canonical_forward_axis?: string | null;
+        };
+        /** DesignAssetVersionUpdateRequest */
+        DesignAssetVersionUpdateRequest: {
+            /** Width Mm */
+            width_mm?: number | null;
+            /** Depth Mm */
+            depth_mm?: number | null;
+            /** Height Mm */
+            height_mm?: number | null;
+            /** Default Orientation Deg */
+            default_orientation_deg?: number | null;
+            /** License Name */
+            license_name?: string | null;
+            /** License Source Url */
+            license_source_url?: string | null;
+            /** Source Uri */
+            source_uri?: string | null;
+            /** Source Registry */
+            source_registry?: string | null;
+            /** Canonical Frame Version */
+            canonical_frame_version?: number | null;
+            /** Source To Canonical Matrix Json */
+            source_to_canonical_matrix_json?: number[] | null;
+            /** Canonical Bounds Json */
+            canonical_bounds_json?: {
+                [key: string]: unknown;
+            } | null;
+            /** Canonical Forward Axis */
+            canonical_forward_axis?: string | null;
+        };
+        /** DesignAssetVersionView */
+        DesignAssetVersionView: {
+            /** Id */
+            id: string;
+            /** Content Version */
+            content_version: string;
+            /** Status */
+            status: string;
+            /** License Status */
+            license_status: string;
+            /** License Name */
+            license_name?: string | null;
+            /** License Source Url */
+            license_source_url?: string | null;
+            /** Quality Status */
+            quality_status: string;
+            /** Width Mm */
+            width_mm?: number | null;
+            /** Depth Mm */
+            depth_mm?: number | null;
+            /** Height Mm */
+            height_mm?: number | null;
+            /** Default Orientation Deg */
+            default_orientation_deg: number;
+            /** Source Uri */
+            source_uri?: string | null;
+            /** Source Registry */
+            source_registry?: string | null;
+            /** Canonical Frame Version */
+            canonical_frame_version?: number | null;
+            /** Canonical Bounds Json */
+            canonical_bounds_json?: {
+                [key: string]: unknown;
+            } | null;
+            /** Canonical Forward Axis */
+            canonical_forward_axis?: string | null;
+            /** Lods */
+            lods: components["schemas"]["DesignAssetLodView"][];
+            /** Missing Purposes */
+            missing_purposes: string[];
+            /** Activation Issue */
+            activation_issue?: {
+                [key: string]: string;
+            } | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /** DetailBrandInfo */
         DetailBrandInfo: {
@@ -8134,6 +8578,433 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_design_assets_api_v1_admin_design_assets_get: {
+        parameters: {
+            query?: {
+                keyword?: string | null;
+                semantic_category?: string | null;
+                status?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignAssetOperationsView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_design_asset_api_v1_admin_design_assets_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesignAssetCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignAssetOperationsDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_design_asset_api_v1_admin_design_assets__asset_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignAssetOperationsDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_design_asset_api_v1_admin_design_assets__asset_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_design_asset_api_v1_admin_design_assets__asset_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesignAssetUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignAssetOperationsDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_design_asset_version_api_v1_admin_design_assets__asset_id__versions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesignAssetVersionCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignAssetOperationsDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_design_asset_version_api_v1_admin_design_assets__asset_id__versions__version_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                asset_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesignAssetVersionUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignAssetOperationsDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_design_asset_lod_api_v1_admin_design_assets__asset_id__versions__version_id__lods__purpose__post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                asset_id: string;
+                version_id: string;
+                purpose: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignAssetOperationsDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    quality_review_api_v1_admin_design_assets__asset_id__versions__version_id__quality_reviews_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                asset_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesignAssetReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignAssetOperationsDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    activate_design_asset_version_api_v1_admin_design_assets__asset_id__versions__version_id__activate_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                asset_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignAssetOperationsDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retire_design_asset_api_v1_admin_design_assets__asset_id__retire_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesignAssetLifecycleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignAssetOperationsDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    block_design_asset_api_v1_admin_design_assets__asset_id__block_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesignAssetLifecycleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignAssetOperationsDetail"];
                 };
             };
             /** @description Validation Error */

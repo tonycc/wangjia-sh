@@ -135,7 +135,7 @@ def check_control_bundle(
     size_contract: SizeContract,
     protocol: str,
     *,
-    render_mode: str = "reference",
+    render_mode: str = "edit",
 ) -> PreflightResult:
     """控制包校验:model_input 图尺寸契约一致性 + 协议能力矩阵。
 
@@ -236,28 +236,26 @@ def check_control_bundle(
                 f"actual={roles!r} expected={expected_roles!r}",
             )
 
-    # v1 是历史回放合同，旧留痕可能没有可重算的真实 hash；v2 起 fail-closed。
-    if bundle.schema_version == CONTROL_BUNDLE_SCHEMA_VERSION:
-        for asset in bundle.control_maps:
-            actual_hash = hashlib.sha256(asset.png_bytes).hexdigest()
-            if actual_hash != asset.content_hash:
-                return _fail(
-                    error_codes.INPUT_CONTROL_MAP_HASH_MISMATCH,
-                    f"控制图内容 hash 不一致: role={asset.role!r}",
-                )
-        actual_bundle_hash = _derive_bundle_hash(
-            schema_version=bundle.schema_version,
-            scene_spec_hash=bundle.scene_spec_hash,
-            camera_hash=bundle.camera_hash,
-            layout_hash=bundle.layout_hash,
-            output_size=bundle.output_size,
-            control_maps=bundle.control_maps,
-        )
-        if actual_bundle_hash != bundle.bundle_hash:
+    for asset in bundle.control_maps:
+        actual_hash = hashlib.sha256(asset.png_bytes).hexdigest()
+        if actual_hash != asset.content_hash:
             return _fail(
                 error_codes.INPUT_CONTROL_MAP_HASH_MISMATCH,
-                "控制包 hash 与实际控制图内容不一致",
+                f"控制图内容 hash 不一致: role={asset.role!r}",
             )
+    actual_bundle_hash = _derive_bundle_hash(
+        schema_version=bundle.schema_version,
+        scene_spec_hash=bundle.scene_spec_hash,
+        camera_hash=bundle.camera_hash,
+        layout_hash=bundle.layout_hash,
+        output_size=bundle.output_size,
+        control_maps=bundle.control_maps,
+    )
+    if actual_bundle_hash != bundle.bundle_hash:
+        return _fail(
+            error_codes.INPUT_CONTROL_MAP_HASH_MISMATCH,
+            "控制包 hash 与实际控制图内容不一致",
+        )
     return PreflightResult(ok=True)
 
 
@@ -270,7 +268,7 @@ def run_preflight(
     size_contract: SizeContract,
     protocol: str,
     *,
-    render_mode: str = "reference",
+    render_mode: str = "edit",
 ) -> PreflightResult:
     """按 结构 → 相机 → 控制包 顺序执行全部校验,首个失败即返回(短路)。
 

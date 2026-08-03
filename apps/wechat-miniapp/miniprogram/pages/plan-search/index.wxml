@@ -86,17 +86,18 @@
     </view>
   </view>
 
-  <view wx:if="{{searched}}" class="result-heading">
-    <view class="result-title">最新户型</view>
-    <view class="result-count">共 {{plans.length}} 个</view>
+  <view wx:if="{{searched || displayPlans.length > 0}}" class="result-heading">
+    <view class="result-title">{{searched ? '最新户型' : '历史查询'}}</view>
+    <view class="result-count">共 {{displayPlans.length}} 个</view>
   </view>
   <view wx:if="{{loading}}" class="soft-card loading-card">正在查找合适户型</view>
   <view wx:if="{{errorMessage}}" class="error-text">{{errorMessage}}</view>
 
   <view class="result-list plan-grid">
+    <view wx:if="{{!searched && displayPlans.length === 0 && !loading}}" class="empty-panel soft-card">暂无历史查询，搜索小区后即可看到户型图</view>
     <view wx:if="{{searched && plans.length === 0 && !loading}}" class="empty-panel soft-card">没有找到匹配户型</view>
     <view
-      wx:for="{{plans}}"
+      wx:for="{{displayPlans}}"
       wx:key="plan_id"
       class="plan-card {{selectedPlanKey === item.plan_id ? 'plan-card-selected' : ''}}"
       data-plan-key="{{item.plan_id}}"

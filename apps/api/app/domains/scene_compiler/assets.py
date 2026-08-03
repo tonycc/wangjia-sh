@@ -16,7 +16,8 @@ from app.domains.scene_compiler.schemas import (
     DesignAssetBinding,
     LodBinding,
 )
-from app.domains.scenes.schemas import FurnitureInstance, SceneSpecV1
+from app.domains.scenes.schemas import FurnitureInstance
+from app.domains.scenes.schemas_v2 import SceneSpecV2
 
 # 版本化语义别名：左为 StyleKit/布局类别，右为 DesignAsset.semantic_category 候选
 SEMANTIC_CATEGORY_ALIASES_V1: dict[str, tuple[str, ...]] = {
@@ -182,7 +183,7 @@ def _categories_for_instance(
 
 
 def resolve_furniture_bindings(
-    spec: SceneSpecV1,
+    spec: SceneSpecV2,
     *,
     ready_assets: list[ReadyDesignAsset],
     style_kit: dict[str, Any] | None,

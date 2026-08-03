@@ -83,7 +83,7 @@ def resolve_models_url(protocol: str, endpoint_mode: str, endpoint: str) -> str:
 
 
 def _validate_capabilities(protocol: str, parameters: dict | None) -> None:
-    """配置时拦截协议能力错配(OPT1-11):edit/role 配到不支持的协议 → 拒绝。
+    """配置时拦截当前编辑链与协议能力错配。
 
     未知协议返回 None(由 factory/URL 校验兜底),不在此重复拦截。
     """
@@ -91,6 +91,9 @@ def _validate_capabilities(protocol: str, parameters: dict | None) -> None:
     if caps is None:
         return
     params = parameters or {}
+    render_mode = params.get("render_mode")
+    if render_mode not in (None, "edit"):
+        raise AiModelCapabilityError("当前 AI 渲染链仅支持 render_mode=edit")
     if params.get("render_mode") == "edit" and not caps.supports_edit:
         raise AiModelCapabilityError(f"协议 {protocol} 不支持编辑模式(render_mode=edit)")
     role = params.get("control_map_role")

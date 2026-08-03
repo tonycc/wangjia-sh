@@ -11,13 +11,20 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.db import models as db_models
 from app.db.base import Base
 from app.domains.scenes.builder import SceneSpecBuildInput, build_scene_spec
+from app.domains.scenes.builder_v2 import build_scene_spec_v2
 from app.domains.scenes.canonical import canonical_json
 from app.domains.scenes.service import (
     SceneSpecSnapshotNotFoundError,
     SceneSpecSnapshotService,
 )
 from app.domains.scenes.validation import SceneSpecValidationError
-from tests.domains.scenes.conftest import rect_room, rect_spatial_model, sample_layout
+from tests.domains.scenes.conftest import (
+    current_v2_contract,
+    current_v2_input,
+    rect_room,
+    rect_spatial_model,
+    sample_layout,
+)
 
 
 @pytest.fixture
@@ -59,6 +66,28 @@ def structure_row(db_session: Session) -> db_models.StructureSnapshot:
 
 def _build_spec(structure_snapshot_id: str = "struct-1"):
     room = rect_room()
+    inp = current_v2_input(
+        SceneSpecBuildInput(
+            structure_snapshot_id=structure_snapshot_id,
+            structure_hash="struct-hash-1",
+            spatial_model=rect_spatial_model(room=room),
+            target_room_id=room.id,
+            furniture_layout=sample_layout(room),
+            style_template_id="style-1",
+            style_template_code="modern_minimal",
+            style_prompt_config={"keywords": ["现代"]},
+        )
+    )
+    return build_scene_spec_v2(
+        inp,
+        input_contract=current_v2_contract(inp),
+        style_name="现代简约",
+        room_type="客厅",
+    )
+
+
+def _build_internal_v1(structure_snapshot_id: str = "struct-1"):
+    room = rect_room()
     return build_scene_spec(
         SceneSpecBuildInput(
             structure_snapshot_id=structure_snapshot_id,
@@ -94,11 +123,24 @@ def test_create_and_load_round_trip(
     assert row.content_hash == spec.metadata.content_hash
     assert row.canonical_json == canonical_json(spec)
     assert row.revision == spec.metadata.layout_revision
-    assert row.schema_version == 1
+    assert row.schema_version == 2
 
     loaded = service.load_spec(tenant_id="tenant-a", snapshot_id=row.id)
     assert loaded.metadata.content_hash == spec.metadata.content_hash
     assert canonical_json(loaded) == canonical_json(spec)
+
+
+def test_create_rejects_internal_v1_intermediate(
+    db_session: Session,
+    structure_row: db_models.StructureSnapshot,
+) -> None:
+    service = SceneSpecSnapshotService(db_session)
+    with pytest.raises(SceneSpecValidationError) as exc:
+        service.create(
+            tenant_id="tenant-a",
+            spec=_build_internal_v1(structure_row.id),  # type: ignore[arg-type]
+        )
+    assert exc.value.code == "unsupported_schema_version"
 
 
 def test_load_rejects_tampered_canonical_or_hash(

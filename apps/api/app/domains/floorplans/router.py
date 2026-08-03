@@ -129,7 +129,7 @@ def create_floorplan_snapshot(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
     except StructureResolutionError as error:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(error),
         ) from error
 
@@ -184,7 +184,7 @@ def save_structure_layout(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
     except LayoutValidationError as error:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={
                 "message": str(error),
                 "violations": [v.to_dict() for v in error.violations],

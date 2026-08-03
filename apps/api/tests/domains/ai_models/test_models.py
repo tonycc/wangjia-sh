@@ -14,13 +14,13 @@ def make_model(
         id=id,
         tenant_id=tenant_id,
         name=name,
-        provider_preset="openai",
-        protocol="openai_images",
+        provider_preset="wanxiang",
+        protocol="ali_multimodal",
         endpoint_mode="base_url",
         endpoint="https://api.openai.com/v1",
-        model_id="gpt-image-2",
+        model_id="wan2.7-image-pro",
         api_key_ciphertext="encrypted",
-        parameters_json={"image_size": "1024x1024"},
+        parameters_json={"image_size": "1024x1024", "render_mode": "edit"},
         is_default=is_default,
     )
 

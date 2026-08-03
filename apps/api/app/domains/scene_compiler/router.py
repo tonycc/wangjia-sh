@@ -54,6 +54,6 @@ def put_preview_artifact(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from exc
     except SceneCompilerError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={"code": exc.code, "message": str(exc)},
         ) from exc

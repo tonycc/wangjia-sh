@@ -25,7 +25,7 @@ from app.domains.scene_compiler.schemas import (
     CompileIssue,
     PreviewManifestV1,
 )
-from app.domains.scenes.schemas import SceneSpecV1
+from app.domains.scenes.schemas_v2 import SceneSpecV2
 
 
 class CompileError(ValueError):
@@ -44,7 +44,7 @@ class CompileResult:
 
 
 def compile_preview_scene(
-    spec: SceneSpecV1,
+    spec: SceneSpecV2,
     *,
     ready_assets: list[ReadyDesignAsset],
 ) -> CompileResult:

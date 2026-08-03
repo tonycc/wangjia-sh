@@ -27,7 +27,8 @@ import {
   toStructureElementPoints,
   toWallPoints,
 } from "./parse";
-import { formatAreaText, isAcRoomName } from "./plan-view";
+import { resolveWallThicknessMm } from "./wall-thickness";
+import { formatAreaText, isAcRoomName, toOpeningSpan } from "./plan-view";
 
 // ---------- 数据层类型 ----------
 
@@ -87,7 +88,6 @@ const THREE_FLOOR_THICKNESS = 0.035;
 // 木纹贴图物理平铺尺寸:每 FLOOR_TILE_MM 重复一次,跨户型保持板材观感一致(见 repeat 计算)
 const FLOOR_TILE_MM = 1150;
 
-const DEFAULT_WALL_THICKNESS_MM = 240;
 const DEFAULT_WALL_TOP_MM = 2800;
 // 酷家乐 doorType=4 为推拉门、windowType=2 为飘窗(与 2D 视图同口径)
 const SLIDE_DOOR_TYPE = 4;
@@ -211,26 +211,6 @@ function toFloorColor(name: string): number {
     return 0xdde1f0;
   }
   return 0xece1c8;
-}
-
-// 洞口平面跨度:取两两距离最远的点对(segmentInfos 立面轮廓的平面投影)
-function toOpeningSpan(points: Point2D[]): Segment2D | null {
-  let best: Segment2D | null = null;
-  let bestDistance = 0;
-
-  for (let i = 0; i < points.length; i += 1) {
-    for (let j = i + 1; j < points.length; j += 1) {
-      const deltaX = points[j].x - points[i].x;
-      const deltaY = points[j].y - points[i].y;
-      const distance = deltaX * deltaX + deltaY * deltaY;
-      if (distance > bestDistance) {
-        bestDistance = distance;
-        best = { p0: points[i], p1: points[j] };
-      }
-    }
-  }
-
-  return bestDistance >= 80 * 80 ? best : null;
 }
 
 function toOpeningKind(opening: Record<string, unknown>): WallOpeningKind {
@@ -391,7 +371,7 @@ export function toThreeSceneData(
     seenWallLocations.add(locationKey);
 
     const wallId = getString(wall.wallId) || getString(wall.id) || `wall-${walls.length + 1}`;
-    const thickness = getNumber(wall.thickness) ?? DEFAULT_WALL_THICKNESS_MM;
+    const thickness = resolveWallThicknessMm(wall.thickness);
     const interval = getRecord(wall.interval);
     const bottom = Math.max(0, getNumber(interval?.s) ?? 0);
     const rawTop = getNumber(interval?.e) ?? 0;
@@ -426,15 +406,27 @@ export function toThreeSceneData(
     }
   }
 
+  // 与 2D 户型图共用宿主墙方向。酷家乐部分洞口返回穿墙深度线,
+  // 必须按宿主墙方向重建门宽后再投影到墙轴,否则 3D 洞口宽度会变成 0。
+  const wallSegmentById = new Map<string, Segment2D>();
+  for (const wall of sourceWalls) {
+    const wallId = getString(wall.wallId) || getString(wall.id);
+    const segment = toSegments(toWallPoints(wall))[0];
+    if (wallId && segment) {
+      wallSegmentById.set(wallId, segment);
+    }
+  }
+
   for (const opening of sourceOpenings) {
-    const span = toOpeningSpan(toOpeningPoints(opening));
+    const hostId = toOpeningHostIds(opening)[0];
+    const span = toOpeningSpan(toOpeningPoints(opening), wallSegmentById.get(hostId));
 
     if (!span) {
       continue;
     }
 
     let kind = toOpeningKind(opening);
-    const thicknessGuess = DEFAULT_WALL_THICKNESS_MM;
+    const thicknessGuess = resolveWallThicknessMm(null);
     if (isAcOpeningSpan(span, thicknessGuess, acShapes)) {
       continue;
     }

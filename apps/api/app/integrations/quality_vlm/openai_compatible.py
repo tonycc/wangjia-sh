@@ -21,8 +21,6 @@ from app.domains.rendering.semantic_quality import (
 )
 from app.integrations.ai_render.safe_http import MAX_PROVIDER_JSON_BYTES, read_limited_response
 from app.integrations.quality_vlm.base import (
-    Q3_PROMPT_TEMPLATE_V2,
-    Q3_PROMPT_TEMPLATE_V3,
     QualityVlmAdapter,
     QualityVlmError,
     QualityVlmRequest,
@@ -149,27 +147,15 @@ class OpenAICompatibleQualityVlmAdapter(QualityVlmAdapter):
 
     def _summary_text(self, request: QualityVlmRequest) -> str:
         expectation = canonical_semantic_expectation_document(request.expectation)
-        furniture_direction_instruction = ""
-        if request.prompt_template_version == Q3_PROMPT_TEMPLATE_V2:
-            furniture_direction_instruction = (
-                "Treat furniture orientation and wall attachment as part of "
-                "furniture_position_match. In filled_v3 controls, a bed's tall thin panel marks "
-                "the headboard side and a sofa's tall rear panel marks the backrest side. If the "
-                "effect reverses that direction, attaches the headboard/backrest to another wall, "
-                "or changes the expected furniture-to-wall relationship, set "
-                "furniture_position_match=false and add "
-                "quality_structure_furniture_position_drift. "
-            )
-        elif request.prompt_template_version == Q3_PROMPT_TEMPLATE_V3:
-            furniture_direction_instruction = (
-                "In semantic_footprint_v1 controls, colored floor outlines are placement and "
-                "category markers only; they are not finished furniture geometry or material. "
-                "Judge furniture identity, footprint position, size, and rotation against those "
-                "outlines and the instance image. If the effect contains colored solid boxes, "
-                "plain cuboids, proxy blocks, or visible placement marks instead of recognizable "
-                "finished furniture, set wireframe_or_placeholder_detected=true and add "
-                "quality_structure_wireframe_or_placeholder. "
-            )
+        furniture_direction_instruction = (
+            "In semantic_footprint_v1 controls, colored floor outlines are placement and "
+            "category markers only; they are not finished furniture geometry or material. "
+            "Judge furniture identity, footprint position, size, and rotation against those "
+            "outlines and the instance image. If the effect contains colored solid boxes, "
+            "plain cuboids, proxy blocks, or visible placement marks instead of recognizable "
+            "finished furniture, set wireframe_or_placeholder_detected=true and add "
+            "quality_structure_wireframe_or_placeholder. "
+        )
         return (
             "Evaluate the rendered room against the four images in this exact order: "
             "effect, whitebox, semantic, instance. Return only one JSON object, with no "

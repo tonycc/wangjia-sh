@@ -21,7 +21,7 @@ from app.domains.scene_compiler.schemas import (
     DesignAssetBinding,
     ManifestNodeRef,
 )
-from app.domains.scenes.schemas import SceneSpecV1
+from app.domains.scenes.schemas_v2 import SceneSpecV2
 
 MM_TO_M = 0.001
 _GLB_MAGIC = 0x46546C67
@@ -332,7 +332,7 @@ def _compute_uv_for_planar_mesh(
 
 
 def build_preview_glb(
-    spec: SceneSpecV1,
+    spec: SceneSpecV2,
     *,
     floor: FloorMesh,
     ceiling: FloorMesh | None = None,

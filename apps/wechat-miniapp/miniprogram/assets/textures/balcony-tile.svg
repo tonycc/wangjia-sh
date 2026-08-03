@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="768" viewBox="0 0 768 768">
+  <defs>
+    <linearGradient id="base" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c9c7b9"/>
+      <stop offset="1" stop-color="#aaa99c"/>
+    </linearGradient>
+    <pattern id="planks" width="768" height="72" patternUnits="userSpaceOnUse">
+      <rect width="768" height="72" fill="url(#base)"/>
+      <path d="M0 71H768" stroke="#85877d" stroke-width="3" opacity=".58"/>
+      <path d="M25 18C146 3 246 32 372 17S596 6 744 22M40 52C178 37 302 63 451 49S634 38 730 53" fill="none" stroke="#e1dfd3" stroke-width="2" opacity=".23"/>
+    </pattern>
+  </defs>
+  <rect width="768" height="768" fill="url(#planks)"/>
+</svg>

@@ -1,4 +1,4 @@
-"""从 V1 稳定结构层构建新任务专用 SceneSpec V2。"""
+"""从内部规范化结构层构建当前 SceneSpec V2。"""
 
 from __future__ import annotations
 
@@ -33,8 +33,16 @@ def build_scene_spec_v2(
     room_type: str,
     style_reference: StyleReferenceSnapshotV1 | None = None,
 ) -> SceneSpecV2:
-    """生成 V2；V1 builder 继续作为历史契约的唯一实现，不原地改写。"""
+    """生成当前唯一可持久化的 SceneSpec V2。"""
 
+    viewport = inp.viewport_contract
+    if viewport is None:
+        raise SceneSpecValidationError(
+            "missing_viewport_contract",
+            "SceneSpec V2 requires frozen CameraViewportContractV2",
+        )
+
+    # 复用稳定的结构规范化中间层，不持久化其中间结果。
     v1 = build_scene_spec(inp)
     source_openings = {opening.id: opening for opening in inp.spatial_model.openings}
     openings: list[CanonicalOpeningV2] = []
@@ -76,11 +84,7 @@ def build_scene_spec_v2(
     target_room = next(
         room for room in inp.spatial_model.rooms if room.id == inp.target_room_id
     )
-    camera_xy = (
-        inp.viewport_contract.camera_xy
-        if inp.viewport_contract is not None
-        else inp.camera_xy
-    )
+    camera_xy = viewport.camera_xy
     openings_in_view = visible_openings(
         inp.spatial_model,
         target_room,
@@ -88,32 +92,15 @@ def build_scene_spec_v2(
         height,
         camera_xy=camera_xy,
     )
-    furniture_control_active = input_contract.furniture_control_style != "none"
-    furniture_spots = (
-        furniture_screen_spots(
-            target_room,
-            inp.furniture_layout.items,
-            width,
-            height,
-            camera_xy=camera_xy,
-            camera_eye_height_m=(
-                inp.viewport_contract.eye_mm.y / 1000
-                if inp.viewport_contract is not None
-                else None
-            ),
-            camera_target_height_m=(
-                inp.viewport_contract.target_mm.y / 1000
-                if inp.viewport_contract is not None
-                else None
-            ),
-            camera_fov_horizontal_deg=(
-                inp.viewport_contract.fov_horizontal_deg
-                if inp.viewport_contract is not None
-                else None
-            ),
-        )
-        if furniture_control_active
-        else None
+    furniture_spots = furniture_screen_spots(
+        target_room,
+        inp.furniture_layout.items,
+        width,
+        height,
+        camera_xy=camera_xy,
+        camera_eye_height_m=viewport.eye_mm.y / 1000,
+        camera_target_height_m=viewport.target_mm.y / 1000,
+        camera_fov_horizontal_deg=viewport.fov_horizontal_deg,
     )
     frozen_prompt = RenderPromptBuilder().build(
         model=inp.spatial_model,
@@ -127,21 +114,6 @@ def build_scene_spec_v2(
             room_type,
         ),
         visible_openings=openings_in_view,
-        render_mode=input_contract.render_mode,
-        control_map_style=input_contract.control_map_style,
-        furniture_wireframe=(
-            input_contract.furniture_control_style == "wireframe"
-        ),
-        furniture_filled=(
-            input_contract.furniture_control_style
-            in {"filled", "filled_v2", "filled_v3"}
-        ),
-        furniture_footprint=(
-            input_contract.furniture_control_style == "semantic_footprint_v1"
-        ),
-        furniture_directional=(
-            input_contract.furniture_control_style == "filled_v3"
-        ),
         furniture_spots=furniture_spots,
         furniture_names=[item.name for item in inp.furniture_layout.items],
         has_style_reference=style_reference is not None,
@@ -168,17 +140,9 @@ def build_scene_spec_v2(
         input_contract=input_contract,
         rule_versions=dict(REQUIRED_RULE_VERSIONS_V2),
     )
-    if (
-        input_contract.viewport_contract_version is not None
-        and inp.viewport_contract is None
-    ):
-        raise SceneSpecValidationError(
-            "missing_viewport_contract",
-            "SceneSpec V2 requires frozen CameraViewportContractV2",
-        )
     presentation = PresentationLayerV2(
         **v1.presentation.model_dump(mode="python"),
-        viewport_contract=inp.viewport_contract,
+        viewport_contract=viewport,
     )
     spec = SceneSpecV2(
         metadata=metadata,

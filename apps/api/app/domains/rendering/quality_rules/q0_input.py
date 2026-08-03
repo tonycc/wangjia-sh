@@ -144,7 +144,7 @@ class Q0PreflightReplayContext:
     bundle: ControlBundle
     size_contract: SizeContract
     protocol: str
-    render_mode: str = "reference"
+    render_mode: str = "edit"
     furniture_layout: FurnitureLayout | None = None
     camera_hash: str | None = None
     camera_eye_height_m: float | None = None

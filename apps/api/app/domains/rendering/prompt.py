@@ -245,7 +245,7 @@ _STYLE_REFERENCE_LOCK = (
     "优先级最高，图3不得覆盖、移动、增删或重新解释这些内容。"
 )
 
-RENDER_PROMPT_TEMPLATE_VERSION = "render-prompt-v7"
+RENDER_PROMPT_TEMPLATE_VERSION = "render-prompt-v8"
 RENDER_PROMPT_TEMPLATE_HASH = hashlib.sha256(
     json.dumps(
         {
@@ -297,17 +297,14 @@ class RenderPromptBuilder:
         room_id: str | None = None,
         furniture_plan_text: str = "",
         visible_openings: list[VisibleOpening] | None = None,
-        render_mode: str = "reference",
-        control_map_style: str = "lineart",
-        furniture_wireframe: bool = False,
-        furniture_filled: bool = False,
-        furniture_footprint: bool = False,
-        furniture_directional: bool = False,
+        control_map_style: str = "solid",
         furniture_spots: list[FurnitureSpot] | None = None,
         furniture_names: list[str] | None = None,
         has_style_reference: bool = False,
         semantic_palette_version: str = SEMANTIC_PALETTE_VERSION,
     ) -> RenderPrompt:
+        if control_map_style != "solid":
+            raise ValueError("当前渲染链仅支持 control_map_style=solid")
         config = style_prompt_config or {}
         visible_opening_ids = (
             {vo.id for vo in visible_openings} if visible_openings is not None else None
@@ -338,66 +335,55 @@ class RenderPromptBuilder:
             sentences.append(geometry)
 
         if has_control_image:
-            if control_map_style in {"solid", "semantic"}:
-                if has_style_reference:
-                    sentences.append(
-                        "输入包含三张图：图1是白模结构控制图，图2是同机位语义分区图，"
-                        "图3是风格参考图；图1和图2表达同一房间、同一机位，必须同时遵守。"
-                    )
-                    sentences.append(_STYLE_REFERENCE_LOCK)
-                else:
-                    sentences.append(
-                        "输入包含两张同机位控制图：图1是白模结构控制图，图2是语义分区图；"
-                        "两图表达同一房间、同一机位，必须同时遵守。"
-                    )
+            if has_style_reference:
                 sentences.append(
-                    semantic_palette_legend(
-                        furniture_names,
-                        version=semantic_palette_version,
-                        furniture_marker_style=(
-                            "footprint" if furniture_footprint else "filled"
-                        ),
-                    )
+                    "输入包含三张图：图1是白模结构控制图，图2是同机位语义分区图，"
+                    "图3是风格参考图；图1和图2表达同一房间、同一机位，必须同时遵守。"
                 )
+                sentences.append(_STYLE_REFERENCE_LOCK)
+            else:
+                sentences.append(
+                    "输入包含两张同机位控制图：图1是白模结构控制图，图2是语义分区图；"
+                    "两图表达同一房间、同一机位，必须同时遵守。"
+                )
+            sentences.append(
+                semantic_palette_legend(
+                    furniture_names,
+                    version=semantic_palette_version,
+                    furniture_marker_style="footprint",
+                )
+            )
             sentences.append(_CAMERA_LOCK)
-            # edit:指令式重绘口吻(编辑模型);reference:参考图口吻(默认)。措辞随
-            # 模型能力配置切换,参考图模式为配置回退(OPT1-11)。
+            # 当前渲染链只支持 edit 协议，提示词固定使用指令式重绘口吻。
             # 图文一致(蓝图 §5-⑥)+ 防增减:控制图已定门窗位置,prompt 再钳一道
             # "不得增减"——spike ②″ 实测对门形式与防幻觉有效
-            if render_mode == "edit":
-                lead = (
-                    "图1白模和图2语义图是房间的结构参考图。请将其重绘为写实的室内设计效果图，"
-                    "严格保持墙体、门、窗的位置与房间结构不变，不要增加或删减任何门窗；"
-                )
-            else:
-                lead = (
-                    "严格保持参考图中的墙体、门、窗位置与房间结构，"
-                    "不要增加或删减任何门窗；"
-                )
+            lead = (
+                "图1白模和图2语义图是房间的结构参考图。请将其重绘为写实的室内设计效果图，"
+                "严格保持墙体、门、窗的位置与房间结构不变，不要增加或删减任何门窗；"
+            )
             tail = furniture_plan_text or "在此空间内布置合适的家具与软装。"
             sentences.append(lead + tail)
             # solid 配方:门=实心黑矩形。窗光先验强,机位正对门时门常被画成大窗
             # (2026-07-13 真机失真案例)——有可见开口信息时按方位锚定(视角内无门则
             # 不提门,避免诱导);无开口信息时保底通用句
-            if control_map_style == "solid":
-                has_visible_door = (
-                    visible_openings is None
-                    or any(item.kind == "door" for item in visible_openings)
+            has_visible_door = (
+                visible_openings is None
+                or any(item.kind == "door" for item in visible_openings)
+            )
+            if has_visible_door:
+                sentences.append(
+                    "图1中的黑色门洞与图2中的蓝色门区是同一个门，"
+                    "门区必须保持为门，不得改成衣柜、橱柜、储物柜或其他家具。"
                 )
-                if has_visible_door:
-                    sentences.append(
-                        "图1中的黑色门洞与图2中的蓝色门区是同一个门，"
-                        "门区必须保持为门，不得改成衣柜、橱柜、储物柜或其他家具。"
-                    )
-                if visible_openings is not None:
-                    anchor = _door_anchor_sentence(visible_openings)
-                    if anchor:
-                        sentences.append(anchor)
-                else:
-                    sentences.append(
-                        "参考图中的黑色实心矩形是门洞（不是窗户、画框或黑色家具），"
-                        "请在对应位置绘制门，不得画成窗。"
-                    )
+            if visible_openings is not None:
+                anchor = _door_anchor_sentence(visible_openings)
+                if anchor:
+                    sentences.append(anchor)
+            else:
+                sentences.append(
+                    "参考图中的黑色实心矩形是门洞（不是窗户、画框或黑色家具），"
+                    "请在对应位置绘制门，不得画成窗。"
+                )
             no_door = _no_door_sentence(visible_openings)
             if no_door:
                 sentences.append(no_door)
@@ -408,55 +394,31 @@ class RenderPromptBuilder:
                 window_anchor = _window_anchor_sentence(visible_openings)
                 if window_anchor:
                     sentences.append(window_anchor)
-            # LI-4 家具体块:线框语义必须在第一跳声明——只靠 controlnet 线吸附时,
-            # 框会被画成金属架/货架且家具自行摆位(2026-07-13 真机失真案例),
-            # 第二跳只能清理框残影、救不回位置
-            if furniture_footprint:
-                sentences.append(
-                    "图2中的彩色粗线矩形仅是家具平面落位标记，不是家具外观、材质或"
-                    "实体几何：颜色按图例标识家具类别，轮廓表示占地位置、尺寸和旋转"
-                    "方向。请在每个轮廓位置生成对应类别的真实完整家具，并让成品家具"
-                    "自然覆盖该落位范围；最终效果图中不得保留彩色线、纯色方块、占位盒"
-                    "或其他代理几何。图1只约束墙地顶和门窗结构。"
-                )
-            elif furniture_wireframe:
-                sentences.append(
-                    "参考图中的细线立方体框是家具摆放占位标记：请在每个框的位置生成"
-                    "一件与其体量相符的实体家具（如沙发、茶几、餐桌、柜体、床、衣柜），"
-                    "必须有实体材质与体积，不要把线框画成金属架、货架、衣架空框或线描轮廓，"
-                    "成图中不得残留任何线框。"
-                )
-            elif furniture_filled:
-                sentences.append(
-                    "图1中的灰色实体几何块与图2中的家具语义色块是同一家具占位："
-                    "请在对应位置生成与其体量相符的实体家具，保持位置、朝向和大致尺寸，"
-                    "不得把家具移到门洞处，也不得用家具遮挡门窗。"
-                )
-                if furniture_directional:
-                    sentences.append(
-                        "方向性几何必须严格遵守：床体一端的高薄板是床头板，"
-                        "沙发一侧的高背板是靠背；床头板和沙发靠背所在方向及其贴靠墙面"
-                        "不得翻转、旋转或移动到其他墙面。"
-                    )
-            if furniture_footprint or furniture_wireframe or furniture_filled:
-                bathroom_fixtures = _bathroom_fixture_sentence(furniture_names)
-                if bathroom_fixtures:
-                    sentences.append(bathroom_fixtures)
-                shower_installation = _shower_installation_sentence(furniture_names)
-                if shower_installation:
-                    sentences.append(shower_installation)
-                living_dining_furniture = _living_dining_furniture_sentence(
-                    room_type,
-                    furniture_names,
-                )
-                if living_dining_furniture:
-                    sentences.append(living_dining_furniture)
-                anchor_furniture = _furniture_anchor_sentence(furniture_spots)
-                if anchor_furniture:
-                    sentences.append(anchor_furniture)
-                relations = _furniture_relation_sentence(furniture_names)
-                if relations:
-                    sentences.append(relations)
+            sentences.append(
+                "图2中的彩色粗线矩形仅是家具平面落位标记，不是家具外观、材质或"
+                "实体几何：颜色按图例标识家具类别，轮廓表示占地位置、尺寸和旋转"
+                "方向。请在每个轮廓位置生成对应类别的真实完整家具，并让成品家具"
+                "自然覆盖该落位范围；最终效果图中不得保留彩色线、纯色方块、占位盒"
+                "或其他代理几何。图1只约束墙地顶和门窗结构。"
+            )
+            bathroom_fixtures = _bathroom_fixture_sentence(furniture_names)
+            if bathroom_fixtures:
+                sentences.append(bathroom_fixtures)
+            shower_installation = _shower_installation_sentence(furniture_names)
+            if shower_installation:
+                sentences.append(shower_installation)
+            living_dining_furniture = _living_dining_furniture_sentence(
+                room_type,
+                furniture_names,
+            )
+            if living_dining_furniture:
+                sentences.append(living_dining_furniture)
+            anchor_furniture = _furniture_anchor_sentence(furniture_spots)
+            if anchor_furniture:
+                sentences.append(anchor_furniture)
+            relations = _furniture_relation_sentence(furniture_names)
+            if relations:
+                sentences.append(relations)
 
         sentences.append(_OVERVIEW_COMPOSITION)
         sentences.append(
@@ -477,9 +439,7 @@ class RenderPromptBuilder:
                     "门窗屏幕位置漂移",
                 ]
             )
-        if furniture_wireframe:
-            negatives.extend(["金属框架", "空心盒子", "货架", "线框家具"])
-        if furniture_footprint:
+        if has_control_image:
             negatives.extend(
                 [
                     "彩色方块",
@@ -490,7 +450,6 @@ class RenderPromptBuilder:
                     "未实体化家具",
                 ]
             )
-        if furniture_footprint or furniture_wireframe or furniture_filled:
             negatives.extend(["家具移位", "家具遮挡门窗", "门洞变成柜体"])
         if visible_openings and any(item.kind == "window" for item in visible_openings):
             negatives.extend(

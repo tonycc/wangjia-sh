@@ -260,7 +260,7 @@ def update_admin_lead(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from exc
     except EmptyLeadUpdateError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="status or follow_up_note is required",
         ) from exc
 
@@ -339,7 +339,7 @@ def create_style_reference_asset(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from exc
     except StyleReferenceAssetValidationError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
         ) from exc
 

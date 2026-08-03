@@ -8,6 +8,7 @@ import {
   listAdminAiModelPresets,
   listAdminAiModels,
   setOnUnauthorized,
+  setOnTokensRefreshed,
   setAdminAiModelDefault,
   setTokens,
   testAdminAiModelConnection,
@@ -22,6 +23,7 @@ describe("api client unauthorized handling", () => {
 
   afterEach(() => {
     setOnUnauthorized(() => {});
+    setOnTokensRefreshed(() => {});
     vi.unstubAllGlobals();
     clearTokens();
   });
@@ -59,6 +61,36 @@ describe("api client unauthorized handling", () => {
     });
     expect(onUnauthorized).toHaveBeenCalledOnce();
     expect(getAccessToken()).toBeNull();
+  });
+
+  it("refreshes an expired access token and retries the original request", async () => {
+    const refreshed = {
+      access_token: "refreshed-access-token",
+      refresh_token: "refreshed-refresh-token",
+      expires_in: 900,
+      subject: {
+        identity_user_id: "user-1",
+        tenant_id: "tenant-1",
+        membership_id: "membership-1",
+        subject_scope: "tenant",
+        client_id: "supply-web",
+        roles: ["ops-admin"],
+        permissions: ["admin:read"],
+      },
+    };
+    setTokens("expired-access-token", "active-refresh-token");
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ detail: "Unauthorized" }), { status: 401 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(refreshed), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(apiRequest<{ ok: boolean }>({ method: "GET", path: "/api/v1/identity/me" })).resolves.toEqual({ ok: true });
+    expect(getAccessToken()).toBe("refreshed-access-token");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls[2][1]).toEqual(expect.objectContaining({
+      headers: expect.objectContaining({ Authorization: "Bearer refreshed-access-token" }),
+    }));
   });
 });
 

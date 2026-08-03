@@ -39,7 +39,7 @@ def looks_like_wireframe_leak(image_bytes: bytes | None) -> bool:
             gray = image.convert("L")
             gray.thumbnail((_WIREFRAME_ANALYZE_SIZE, _WIREFRAME_ANALYZE_SIZE))
             width, height = gray.size
-            pixels = list(gray.getdata())
+            pixels = list(gray.get_flattened_data())
     except Exception:  # noqa: BLE001 — 解码失败不拦交付
         return False
 

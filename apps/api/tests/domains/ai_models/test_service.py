@@ -665,6 +665,14 @@ def test_create_accepts_edit_when_protocol_supports_it(db_session: Session) -> N
     assert result.parameters["render_mode"] == "edit"
 
 
+def test_create_rejects_retired_reference_mode(db_session: Session) -> None:
+    payload = create_payload().model_copy(
+        update={"parameters": {"render_mode": "reference"}}
+    )
+    with pytest.raises(AiModelCapabilityError, match="仅支持 render_mode=edit"):
+        AiModelService(db_session).create_model(tenant_id="tenant-1", data=payload)
+
+
 def test_update_rejects_unsupported_role(db_session: Session) -> None:
     service = AiModelService(db_session)
     created = service.create_model(tenant_id="tenant-1", data=create_payload())

@@ -148,7 +148,7 @@ def _job_with_scene(
                 job,
                 scene,
                 camera_xy=((500.0, 3000.0), (2000.0, 2000.0)),
-                render_mode="reference",
+                render_mode="edit",
                 model_snapshot=_model_snapshot("ali_multimodal"),
             )
     if renderer_config_snapshot is not _UNSET:
@@ -272,8 +272,8 @@ def test_corrupt_scene_spec_snapshot_fails_scene_without_runtime_fallback(
     """快照行在但 canonical_json 损坏(校验失败)→ input_snapshot_invalid,
     不重解布局、不调模型、不写 attempt(§4 原则 #10:已冻结任务不受后续数据影响)。
 
-    家具开关打开:若错误回退运行时路径,控制图会画上求解器默认摆位的家具体块——
-    与冻结 spec 的用户摆位(1700,1200)逐字节不同,回退在视觉上也必然露馅。
+    若错误回退运行时路径，控制图会使用求解器默认摆位，与冻结 spec 的用户摆位
+    (1700,1200)不同，回退在视觉上也必然露馅。
     """
     job, scene_ids = _job_with_scene(db_session)
     scene = db_session.get(db_models.RenderScene, scene_ids[0])
@@ -285,7 +285,7 @@ def test_corrupt_scene_spec_snapshot_fails_scene_without_runtime_fallback(
     pipeline = RenderPipeline(
         db_session=db_session, renderer=renderer, storage=_MemStorage(),
         model_snapshot=_model_snapshot("ali_multimodal"),
-        furniture_control_style="wireframe",
+        furniture_control_style="semantic_footprint_v1",
     )
     _use_square_model(pipeline)
     pipeline.run(job.id)

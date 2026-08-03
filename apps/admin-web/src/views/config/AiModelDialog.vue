@@ -84,10 +84,9 @@
           <el-form-item label="渲染模式">
             <el-select v-model="renderMode" class="render-mode-select">
               <el-option label="编辑模式（三图风格参考）" value="edit" />
-              <el-option label="参考模式（仅兼容历史双图任务）" value="reference" />
             </el-select>
             <div class="form-tip">
-              使用白模、语义图和风格参考图的三图渲染必须选择编辑模式。
+              当前渲染链固定使用白模、语义图和风格参考图的编辑模式。
             </div>
           </el-form-item>
         </el-collapse-item>

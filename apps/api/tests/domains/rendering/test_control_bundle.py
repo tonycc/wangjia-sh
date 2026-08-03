@@ -17,7 +17,6 @@ import pytest
 from PIL import Image
 
 from app.domains.rendering.control_bundle import (
-    CONTROL_BUNDLE_SCHEMA_V1,
     CONTROL_BUNDLE_SCHEMA_VERSION,
     CONTROL_RENDERER_VERSION,
     ControlBundle,
@@ -232,19 +231,6 @@ class TestBundleContents:
         ]
         assert bundle_for_delivery(bundle).control_maps == bundle.control_maps[:3]
 
-    def test_v1_replay_ignores_new_style_and_instance_layers(self) -> None:
-        bundle = _build(
-            schema_version=CONTROL_BUNDLE_SCHEMA_V1,
-            style_reference=_style_reference(),
-            furniture_layout=_empty_layout(),
-        )
-
-        assert bundle.schema_version == CONTROL_BUNDLE_SCHEMA_V1
-        assert [asset.role for asset in bundle.control_maps] == [
-            "whitebox",
-            "semantic",
-        ]
-
     def test_portrait_style_reference_preserves_full_landscape_foreground(
         self,
     ) -> None:
@@ -342,7 +328,7 @@ class TestSameOrigin:
             "semantic",
         ).content_hash
 
-    def test_legacy_v2_renderer_is_rejected(self) -> None:
+    def test_retired_renderer_is_rejected(self) -> None:
         with pytest.raises(ControlMapBuildError, match="不支持的 control renderer"):
             _build(
                 control_renderer_version="control-renderer-v2",
@@ -350,6 +336,17 @@ class TestSameOrigin:
                 camera_target_height_m=1.0,
                 camera_fov_horizontal_deg=60.0,
             )
+
+    def test_retired_palette_is_rejected(self) -> None:
+        with pytest.raises(ControlMapBuildError, match="不支持的 semantic palette"):
+            _build(semantic_palette_version="semantic-palette-v1")
+
+    def test_retired_furniture_style_is_rejected(self) -> None:
+        with pytest.raises(
+            ControlMapBuildError,
+            match="不支持的 furniture control style",
+        ):
+            _build(furniture_style="filled_v3")
 
 
 class TestFailureSemantics:

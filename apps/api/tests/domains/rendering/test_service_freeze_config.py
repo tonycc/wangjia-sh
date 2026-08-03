@@ -284,12 +284,12 @@ class TestFreezeConfigSnapshotShape:
     ) -> None:
         seed_default_ai_model(
             db_session,
-            parameters={"image_size": "2048*1024", "render_mode": "reference"},
+            parameters={"image_size": "2048*1024", "render_mode": "edit"},
         )
         job = create_frozen_job(db_session, user)
 
         size_contract = job.renderer_config_snapshot_json["size_contract"]
-        assert job.renderer_config_snapshot_json["render_mode"] == "reference"
+        assert job.renderer_config_snapshot_json["render_mode"] == "edit"
         assert size_contract["requested_output"] == [960, 1280]
         assert size_contract["logical_viewport"] == [960, 1280]
         assert size_contract["provider_input"] == [960, 1280]

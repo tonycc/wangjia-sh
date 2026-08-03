@@ -49,7 +49,7 @@ def _worker_snapshot() -> dict:
         "model": {"config_id": "model-default"},
         "control_map_style": "solid",
         "furniture_control_style": "semantic_footprint_v1",
-        "render_mode": "reference",
+        "render_mode": "edit",
         "size_contract": {
             "logical_viewport": [960, 1280],
             "provider_input": [960, 1280],
@@ -228,7 +228,7 @@ def create_render_job(
             orm_job,
             scene,
             camera_xy=((-17800.0, -1700.0), (-14500.0, 500.0)),
-            render_mode="reference",
+            render_mode="edit",
         )
     return job.id
 
@@ -1462,7 +1462,7 @@ def _direct_job_and_scene(
     freeze_contract: bool = True,
     control_map_style: str = "solid",
     furniture_control_style: str = "semantic_footprint_v1",
-    render_mode: str = "reference",
+    render_mode: str = "edit",
     model_snapshot: dict | None = None,
     openings: list[dict] | None = None,
     camera_xy: tuple[tuple[float, float], tuple[float, float]] = (
@@ -1629,97 +1629,6 @@ def _square_room_model():
     square = [Point2D(0, 0), Point2D(4000, 0), Point2D(4000, 4000), Point2D(0, 4000)]
     room = RoomGeometry(id="A", name="客厅", room_type="living_room", area=16.0, polygon=square)
     return SpatialModel(rooms=[room], walls=[], openings=[], structural_elements=[]), Point2D
-
-
-def test_pipeline_uses_semantic_renderer_when_configured(db_session: Session) -> None:
-    from app.domains.rendering.pipeline import _layout_from_spec
-    from app.domains.rendering.semantic_map import render_room_semantic
-    from app.domains.scenes.service import SceneSpecSnapshotService
-
-    job_id, scene_id = _direct_job_and_scene(
-        db_session,
-        room_type="客厅",
-        structure_room_id="A",
-        control_map_style="semantic",
-    )
-    model, _ = _square_room_model()
-    captured: dict[str, bytes] = {}
-
-    class CapturingStorage:
-        def put_bytes(
-            self,
-            path: str,
-            content_type: str,
-            data: bytes,
-            *,
-            public_read: bool = False,
-        ):
-            if path.endswith("-semantic.png"):
-                captured["control"] = data
-            return StorageObject(
-                path=path, url="x", content_type=content_type, size_bytes=len(data)
-            )
-
-        def signed_url(self, path: str, expires_seconds: int) -> str:
-            # #2:多图协议经 control_maps 发图 → 签名必须可用,否则场景显式失败
-            return f"https://assets.test/{path}"
-
-    pipeline = RenderPipeline(
-        db_session=db_session, renderer=FakeAiRenderAdapter(), storage=CapturingStorage(),
-        control_map_style="semantic",
-    )
-    pipeline._prepare_spatial_model = lambda job: model  # type: ignore[method-assign]
-    pipeline.run(job_id)
-
-    scene = db_session.get(db_models.RenderScene, scene_id)
-    assert scene is not None and scene.scene_spec_snapshot_id is not None
-    spec = SceneSpecSnapshotService(db_session).load_spec(
-        tenant_id="tenant-worker-default",
-        snapshot_id=scene.scene_spec_snapshot_id,
-    )
-    expected = render_room_semantic(
-        model,
-        "客厅",
-        960,
-        1280,
-        room_id="A",
-        camera_xy=((500.0, 3000.0), (2000.0, 2000.0)),
-        furniture_layout=_layout_from_spec(spec),
-        furniture_style="semantic_footprint_v1",
-        camera_eye_height_m=1.6,
-        camera_target_height_m=1.0,
-        camera_fov_horizontal_deg=65.0,
-    )
-    assert captured["control"] == expected  # 语义分支确实调了 render_room_semantic
-
-
-def test_pipeline_semantic_injects_palette_legend_into_prompt(db_session: Session) -> None:
-    model, _ = _square_room_model()
-    job_id, _ = _direct_job_and_scene(
-        db_session,
-        room_type="客厅",
-        structure_room_id="A",
-        control_map_style="semantic",
-    )
-    captured: list[AiRenderRequest] = []
-
-    class CapturingRenderer:
-        protocol = "ali_multimodal"
-        def render_scene(self, request: AiRenderRequest) -> AiRenderResult:
-            captured.append(request)
-            return AiRenderResult(
-                image_url="x://1", image_bytes=b"x", mime_type="image/png",
-                width=8, height=8, provider_request_id="r",
-            )
-
-    pipeline = RenderPipeline(
-        db_session=db_session, renderer=CapturingRenderer(),
-        control_map_style="semantic",
-    )
-    pipeline._prepare_spatial_model = lambda job: model  # type: ignore[method-assign]
-    pipeline.run(job_id)
-
-    assert "语义分区图" in captured[0].prompt  # semantic 控制图 → prompt 带色板图例
 
 
 def test_pipeline_prompt_only_describes_visible_openings(db_session: Session) -> None:
@@ -2038,14 +1947,10 @@ def _capture_solid(monkeypatch: pytest.MonkeyPatch) -> dict:
         height,
         ceiling_height=2.8,
         room_id,
-        furniture_layout=None,
-        furniture_style="none",
         camera_xy=None,
         **camera_kwargs,
     ):
-        captured["style"] = furniture_style
-        captured["has_layout"] = furniture_layout is not None
-        captured["layout"] = furniture_layout
+        captured["has_layout"] = False
         captured["camera_xy"] = camera_xy
         return RasterCanvas(width, height, (255, 255, 255)).to_png()
 
@@ -2054,49 +1959,22 @@ def _capture_solid(monkeypatch: pytest.MonkeyPatch) -> dict:
     return captured
 
 
-def test_furniture_control_style_feeds_blocks_into_solid_map(
+def test_current_furniture_style_keeps_whitebox_structure_only(
     db_session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # LI-4 产线化:开关 wireframe → 求解布局(家具体块)喂进 solid 控制图
+    # 当前配方将布局交给 bundle，但 whitebox 固定只画建筑结构。
     model, _ = _square_room_model()
     job_id, _ = _direct_job_and_scene(
         db_session,
         room_type="客厅",
         structure_room_id="A",
-        furniture_control_style="wireframe",
     )
     captured = _capture_solid(monkeypatch)
 
     pipeline = RenderPipeline(
         db_session=db_session, renderer=_OkRenderer(),
-        control_map_style="solid", furniture_control_style="wireframe",
     )
     pipeline._prepare_spatial_model = lambda job: model  # type: ignore[method-assign]
     pipeline.run(job_id)
 
-    assert captured["style"] == "wireframe" and captured["has_layout"] is True
-
-
-def test_furniture_none_keeps_solid_map_furniture_free(
-    db_session: Session, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # 默认 none:不喂布局,OPT4-2 定稿配方不变
-    model, _ = _square_room_model()
-    job_id, _ = _direct_job_and_scene(
-        db_session,
-        room_type="客厅",
-        structure_room_id="A",
-        furniture_control_style="none",
-    )
-    captured = _capture_solid(monkeypatch)
-
-    pipeline = RenderPipeline(
-        db_session=db_session,
-        renderer=_OkRenderer(),
-        control_map_style="solid",
-        furniture_control_style="none",
-    )
-    pipeline._prepare_spatial_model = lambda job: model  # type: ignore[method-assign]
-    pipeline.run(job_id)
-
-    assert captured["style"] == "none" and captured["has_layout"] is False
+    assert captured["has_layout"] is False

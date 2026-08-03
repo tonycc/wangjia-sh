@@ -10,7 +10,7 @@
     "schema_version": {"const": "q3-evaluation-config-v1"},
     "mode": {"enum": ["calibration", "holdout"]},
     "frozen": {"type": "boolean"},
-    "prompt_template_version": {"const": "q3-semantic-prompt-v1"},
+    "prompt_template_version": {"const": "q3-semantic-prompt-v3"},
     "model_config_hash": {"type": "string", "pattern": "[0-9a-f]{64}"},
     "semantic_schema_version": {"const": "semantic-quality-report-v1"},
     "policy_version": {"type": "string", "minLength": 1},

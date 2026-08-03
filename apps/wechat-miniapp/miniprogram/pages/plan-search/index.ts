@@ -5,6 +5,7 @@ import type {
 } from "../../services/api";
 import {
   getErrorMessage,
+  getSelectedPlanHistory,
   listFloorplanAreas,
   saveSelectedPlan,
   searchFloorplanCommunities,
@@ -84,6 +85,8 @@ Page({
 
     allPlans: [] as FloorPlanView[],
     plans: [] as FloorPlanView[],
+    historyPlans: [] as FloorPlanView[],
+    displayPlans: [] as FloorPlanView[],
     areaRanges: ["不限", "80-100", "100-120", "120+"],
     roomOptions: ["不限", "2室", "3室", "4室"],
     selectedRoom: "不限",
@@ -101,6 +104,12 @@ Page({
   hasAttemptedAutoLocation: false,
 
   onLoad() {
+    const historyPlans = toPlanViews(getSelectedPlanHistory());
+    this.setData({
+      historyPlans,
+      displayPlans: historyPlans,
+      selectedPlanKey: historyPlans[0]?.plan_id ?? "",
+    });
     void this.loadAreas();
   },
 
@@ -183,8 +192,9 @@ Page({
               selectedCommunity: null,
               allPlans: [],
               plans: [],
+              displayPlans: this.data.historyPlans,
               searched: false,
-              selectedPlanKey: "",
+              selectedPlanKey: this.data.historyPlans[0]?.plan_id ?? "",
               errorMessage: "",
             }
           : {}),
@@ -280,8 +290,9 @@ Page({
       selectedCommunity: null,
       allPlans: [],
       plans: [],
+      displayPlans: this.data.historyPlans,
       searched: false,
-      selectedPlanKey: "",
+      selectedPlanKey: this.data.historyPlans[0]?.plan_id ?? "",
       errorMessage: "",
       locationStatus: "",
     });
@@ -354,6 +365,7 @@ Page({
       communityKeyword: community.name,
       loading: true,
       searched: true,
+      displayPlans: [],
       errorMessage: "",
     });
 
@@ -365,7 +377,7 @@ Page({
       });
       const plans = toPlanViews(results);
       this.setData(
-        { allPlans: plans, selectedPlanKey: plans[0]?.plan_id ?? "" },
+        { allPlans: plans, displayPlans: plans, selectedPlanKey: plans[0]?.plan_id ?? "" },
         () => {
           this.applyFilters();
         },
@@ -375,6 +387,7 @@ Page({
         errorMessage: getErrorMessage(error, "户型搜索失败"),
         allPlans: [],
         plans: [],
+        displayPlans: [],
         selectedPlanKey: "",
       });
     } finally {
@@ -403,7 +416,7 @@ Page({
         matchesArea(plan, this.data.selectedAreaRange),
     );
 
-    this.setData({ plans });
+    this.setData({ plans, displayPlans: plans });
   },
 
   handleSelectPlan(event: WechatMiniprogram.TouchEvent) {
@@ -412,7 +425,7 @@ Page({
   },
 
   handleNext() {
-    const plan = this.data.plans.find((item) => item.plan_id === this.data.selectedPlanKey);
+    const plan = this.data.displayPlans.find((item) => item.plan_id === this.data.selectedPlanKey);
 
     if (!plan) {
       this.setData({ errorMessage: "请选择一个户型" });

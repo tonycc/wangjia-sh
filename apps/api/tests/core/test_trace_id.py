@@ -78,8 +78,8 @@ def test_worker_task_logs_start_and_finish_events(monkeypatch) -> None:
                     "version": "render-config-v1",
                     "model": {"config_id": "model-1"},
                     "control_map_style": "solid",
-                    "furniture_control_style": "filled_v3",
-                    "render_mode": "reference",
+                    "furniture_control_style": "semantic_footprint_v1",
+                    "render_mode": "edit",
                     "size_contract": {
                         "logical_viewport": [960, 1280],
                         "provider_input": [960, 1280],

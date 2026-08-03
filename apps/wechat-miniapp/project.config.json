@@ -48,10 +48,6 @@
         "type": "file"
       },
       {
-        "value": "pages/model-spike",
-        "type": "folder"
-      },
-      {
         "value": "pages/model-orient",
         "type": "folder"
       }

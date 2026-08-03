@@ -51,7 +51,6 @@ from app.domains.outbox.models import OutboxEvent
 from app.domains.quotas.service import QuotaService
 from app.domains.rendering import error_codes
 from app.domains.rendering.config_freeze import (
-    Q3_SEMANTIC_POLICY_V1,
     Q3_SEMANTIC_POLICY_VERSION,
     QUALITY_VLM_CONFIG_V1,
     QUALITY_VLM_READY,
@@ -93,8 +92,7 @@ from app.integrations.ai_render.base import AiRenderRequest, AiRenderResult
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
 from app.integrations.quality_vlm.base import (
-    Q3_PROMPT_TEMPLATE_V1,
-    Q3_PROMPT_TEMPLATE_V3,
+    Q3_PROMPT_TEMPLATE_VERSION,
     QualityVlmError,
     QualityVlmResponseInvalidError,
     QualityVlmResult,
@@ -331,11 +329,9 @@ def _render_one_asset(
         db_session=db_session,
         renderer=renderer if renderer is not None else PngRenderAdapter(payload),
         storage=storage,
-        control_map_style=str(frozen.get("control_map_style", "solid")),
-        furniture_control_style=str(
-            frozen.get("furniture_control_style", "none")
-        ),
-        render_mode=str(frozen.get("render_mode", "reference")),
+        control_map_style=str(frozen["control_map_style"]),
+        furniture_control_style=str(frozen["furniture_control_style"]),
+        render_mode=str(frozen["render_mode"]),
     ).run(job.id)
 
     scene = db_session.scalars(
@@ -413,16 +409,14 @@ def _enable_q3_quality_model(db_session: Session, graph: dict[str, object]) -> N
 def test_q3_prompt_template_follows_frozen_policy_version() -> None:
     assert (
         quality_tasks._q3_prompt_template_version(
-            {"policy_version": Q3_SEMANTIC_POLICY_V1}
-        )
-        == Q3_PROMPT_TEMPLATE_V1
-    )
-    assert (
-        quality_tasks._q3_prompt_template_version(
             {"policy_version": Q3_SEMANTIC_POLICY_VERSION}
         )
-        == Q3_PROMPT_TEMPLATE_V3
+        == Q3_PROMPT_TEMPLATE_VERSION
     )
+    with pytest.raises(QualityVlmError):
+        quality_tasks._q3_prompt_template_version(
+            {"policy_version": "q3-semantic-shadow-v1"}
+        )
 
 
 def _q3_pass_report() -> SemanticQualityReportV1:
@@ -733,55 +727,6 @@ def test_q3_response_invalid_retries_once_with_independent_write_ahead_attempt(
     db_session.refresh(scene)
     db_session.refresh(job)
     assert (scene.status, scene.selected_asset_id, job.status) == delivery_state
-
-
-def test_q3_v1_snapshot_does_not_retry_invalid_response(
-    db_session: Session,
-    user: db_models.User,
-    storage: _MemStorage,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    graph = _render_one_asset(db_session, user, storage)
-    _enable_q3_quality_model(db_session, graph)
-    scene = graph["scene"]
-    assert isinstance(scene, db_models.RenderScene)
-    job = db_session.get(db_models.RenderJob, scene.render_job_id)
-    assert job is not None
-    snapshot = dict(job.renderer_config_snapshot_json or {})
-    quality_vlm_snapshot = dict(snapshot["quality_vlm"])
-    quality_vlm_snapshot["policy_version"] = Q3_SEMANTIC_POLICY_V1
-    snapshot["quality_vlm"] = quality_vlm_snapshot
-    job.renderer_config_snapshot_json = snapshot
-    db_session.commit()
-    calls = 0
-
-    class InvalidStrictJsonAdapter:
-        def evaluate(self, request: object) -> QualityVlmResult:
-            nonlocal calls
-            calls += 1
-            raise QualityVlmResponseInvalidError(
-                "strict JSON failed",
-                response_hash="c" * 64,
-                provider_request_id="legacy-invalid-request",
-                usage_json={"input_tokens": 11, "output_tokens": 2},
-            )
-
-    monkeypatch.setattr(
-        quality_tasks,
-        "build_quality_vlm_adapter",
-        lambda **kwargs: InvalidStrictJsonAdapter(),
-    )
-    quality_tasks.run_quality_evaluation(_payload(graph), db_session=db_session, storage=storage)
-
-    attempts = db_session.scalars(
-        select(db_models.RenderAttempt).where(
-            db_models.RenderAttempt.attempt_type == "quality_vlm"
-        )
-    ).all()
-    assert len(attempts) == 1
-    assert attempts[0].status == "FAILED"
-    assert attempts[0].error_code == error_codes.QUALITY_VLM_RESPONSE_INVALID
-    assert calls == 1
 
 
 def test_q3_fresh_running_attempt_retries_without_recalling_provider(
@@ -1159,11 +1104,9 @@ def test_worker_stale_content_hash_skips_provenance_attach(
         db_session=db_session,
         renderer=PngRenderAdapter(_png_bytes(seed=42)),
         storage=storage,
-        control_map_style=str(frozen.get("control_map_style", "solid")),
-        furniture_control_style=str(
-            frozen.get("furniture_control_style", "none")
-        ),
-        render_mode=str(frozen.get("render_mode", "reference")),
+        control_map_style=str(frozen["control_map_style"]),
+        furniture_control_style=str(frozen["furniture_control_style"]),
+        render_mode=str(frozen["render_mode"]),
     ).run(job.id)
 
     db_session.expire_all()  # 二版渲染后按 DB 提交态断言(会话缓存会掩盖新资产)
@@ -1215,11 +1158,9 @@ def test_rerender_same_input_collides_with_identity_constraint(
             db_session=db_session,
             renderer=PngRenderAdapter(_png_bytes(seed=42)),
             storage=storage,
-            control_map_style=str(frozen.get("control_map_style", "solid")),
-            furniture_control_style=str(
-                frozen.get("furniture_control_style", "none")
-            ),
-            render_mode=str(frozen.get("render_mode", "reference")),
+            control_map_style=str(frozen["control_map_style"]),
+            furniture_control_style=str(frozen["furniture_control_style"]),
+            render_mode=str(frozen["render_mode"]),
         ).run(job.id)
 
     db_session.rollback()

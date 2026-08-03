@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 from uuid import UUID, uuid5
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.tenancy import DEFAULT_TENANT_ID
@@ -15,7 +15,7 @@ from app.domains.design_assets.integrity import (
     is_seed_lifecycle_draft,
     matches_seed_identity,
 )
-from app.domains.design_assets.models import DesignAsset, DesignAssetLod
+from app.domains.design_assets.models import DesignAsset, DesignAssetLod, DesignAssetVersion
 
 # 固定命名空间，保证同一 (tenant_id, code) 生成稳定 ID
 _SEED_NS = UUID("a7e0c3f1-2b4d-4e8a-9c1f-0d5e6a7b8c9d")
@@ -35,9 +35,7 @@ class SeedFurnitureModel:
 SEED_FURNITURE_MODELS: tuple[SeedFurnitureModel, ...] = (
     SeedFurnitureModel("closet_m34223", 90.0, "closet", "衣柜"),
     SeedFurnitureModel("coffee_table_marina", 0.0, "table", "茶几"),
-    SeedFurnitureModel(
-        "designer_vessel_on_wooden_vanity_unit", 180.0, "vanity", "浴室柜"
-    ),
+    SeedFurnitureModel("designer_vessel_on_wooden_vanity_unit", 180.0, "vanity", "浴室柜"),
     SeedFurnitureModel("dlx_-_wooden_sideboard", 90.0, "sideboard", "餐边柜"),
     SeedFurnitureModel("dining_set", 90.0, "dining", "餐桌椅"),
     SeedFurnitureModel("double_bed_3", 0.0, "bed", "双人床"),
@@ -55,6 +53,10 @@ def seed_design_asset_id(tenant_id: str, code: str) -> str:
 
 def seed_design_asset_lod_id(tenant_id: str, code: str, purpose: str) -> str:
     return str(uuid5(_SEED_NS, f"design-asset-lod:{tenant_id}:{code}:{purpose}"))
+
+
+def seed_design_asset_version_id(tenant_id: str, code: str) -> str:
+    return str(uuid5(_SEED_NS, f"design-asset-version:{tenant_id}:{code}:v1"))
 
 
 def furniture_source_uri(file: str) -> str:
@@ -133,6 +135,52 @@ def _ensure_preview_lod(
     return "exists"
 
 
+def _ensure_seed_version(db_session: Session, *, tenant_id: str, asset: DesignAsset) -> None:
+    version = db_session.scalar(
+        select(DesignAssetVersion).where(
+            DesignAssetVersion.tenant_id == tenant_id,
+            DesignAssetVersion.design_asset_id == asset.id,
+            DesignAssetVersion.content_version == asset.content_version,
+        )
+    )
+    if version is None:
+        version = DesignAssetVersion(
+            id=seed_design_asset_version_id(tenant_id, asset.code),
+            tenant_id=tenant_id,
+            design_asset_id=asset.id,
+            content_version=asset.content_version,
+            status=asset.status,
+            license_status=asset.license_status,
+            license_name=asset.license_name,
+            license_source_url=asset.license_source_url,
+            quality_status=asset.quality_status,
+            width_mm=asset.width_mm,
+            depth_mm=asset.depth_mm,
+            height_mm=asset.height_mm,
+            default_orientation_deg=asset.default_orientation_deg,
+            source_uri=asset.source_uri,
+            source_registry=asset.source_registry,
+            canonical_frame_version=asset.canonical_frame_version,
+            source_to_canonical_matrix_json=asset.source_to_canonical_matrix_json,
+            canonical_bounds_json=asset.canonical_bounds_json,
+            canonical_forward_axis=asset.canonical_forward_axis,
+        )
+        db_session.add(version)
+        db_session.flush()
+    db_session.execute(
+        update(DesignAssetLod)
+        .where(
+            DesignAssetLod.tenant_id == tenant_id,
+            DesignAssetLod.design_asset_id == asset.id,
+            DesignAssetLod.content_version == asset.content_version,
+            DesignAssetLod.design_asset_version_id.is_(None),
+        )
+        .values(design_asset_version_id=version.id)
+    )
+    if asset.status == C.ASSET_STATUS_ACTIVE and asset.active_version_id is None:
+        asset.active_version_id = version.id
+
+
 def seed_miniapp_furniture_design_assets(
     db_session: Session,
     *,
@@ -195,6 +243,7 @@ def seed_miniapp_furniture_design_assets(
                 created_lods += 1
             elif lod_result == "revived":
                 revived_lods += 1
+            _ensure_seed_version(db_session, tenant_id=tenant_id, asset=existing)
             continue
 
         asset = DesignAsset(
@@ -231,6 +280,7 @@ def seed_miniapp_furniture_design_assets(
             created_lods += 1
         elif lod_result == "revived":
             revived_lods += 1
+        _ensure_seed_version(db_session, tenant_id=tenant_id, asset=asset)
 
     if created_assets or created_lods or revived_assets or revived_lods:
         db_session.commit()

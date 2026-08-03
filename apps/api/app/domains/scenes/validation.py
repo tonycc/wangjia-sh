@@ -193,39 +193,38 @@ def _validate_v2_input_contract(spec: SceneSpecV2) -> None:
         )
     viewport_version = contract.viewport_contract_version
     viewport = spec.presentation.viewport_contract
-    if viewport_version is not None:
-        if viewport_version != CAMERA_VIEWPORT_CONTRACT_VERSION or viewport is None:
-            raise SceneSpecValidationError(
-                "viewport_contract_mismatch",
-                "R3 input contract requires supported viewport contract",
-            )
-        try:
-            validate_camera_viewport_contract(viewport)
-        except ValueError as exc:
-            raise SceneSpecValidationError(
-                "viewport_contract_invalid",
-                str(exc),
-            ) from exc
-        if viewport.version != viewport_version:
-            raise SceneSpecValidationError(
-                "viewport_contract_mismatch",
-                "viewport version != frozen input contract version",
-            )
-        viewport_sizes = (
-            (viewport.logical_viewport.width, viewport.logical_viewport.height),
-            (viewport.provider_input.width, viewport.provider_input.height),
-            (viewport.requested_output.width, viewport.requested_output.height),
+    if viewport_version != CAMERA_VIEWPORT_CONTRACT_VERSION:
+        raise SceneSpecValidationError(
+            "viewport_contract_mismatch",
+            "SceneSpec V2 requires the current viewport contract",
         )
-        frozen_sizes = (
-            tuple(contract.size_contract.logical_viewport),
-            tuple(contract.size_contract.provider_input),
-            tuple(contract.size_contract.requested_output),
+    try:
+        validate_camera_viewport_contract(viewport)
+    except ValueError as exc:
+        raise SceneSpecValidationError(
+            "viewport_contract_invalid",
+            str(exc),
+        ) from exc
+    if viewport.version != viewport_version:
+        raise SceneSpecValidationError(
+            "viewport_contract_mismatch",
+            "viewport version != frozen input contract version",
         )
-        if viewport_sizes != frozen_sizes:
-            raise SceneSpecValidationError(
-                "viewport_size_contract_mismatch",
-                "viewport sizes != frozen size contract",
-            )
+    viewport_sizes = (
+        (viewport.logical_viewport.width, viewport.logical_viewport.height),
+        (viewport.provider_input.width, viewport.provider_input.height),
+        (viewport.requested_output.width, viewport.requested_output.height),
+    )
+    frozen_sizes = (
+        tuple(contract.size_contract.logical_viewport),
+        tuple(contract.size_contract.provider_input),
+        tuple(contract.size_contract.requested_output),
+    )
+    if viewport_sizes != frozen_sizes:
+        raise SceneSpecValidationError(
+            "viewport_size_contract_mismatch",
+            "viewport sizes != frozen size contract",
+        )
 
 
 def validate_scene_spec(spec: SceneSpec) -> None:

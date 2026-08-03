@@ -40,25 +40,22 @@ from app.domains.rendering.instance_map import render_instance_map
 from app.domains.rendering.perspective import CameraXY
 from app.domains.rendering.semantic_map import (
     SEMANTIC_PALETTE_VERSION,
-    SUPPORTED_SEMANTIC_PALETTE_VERSIONS,
     render_room_semantic,
     render_room_solid,
 )
 from app.domains.rendering.size_contract import SizeContract
 
-# 契约版本:字段增删、role/delivery 词表或 bundle_hash 派生规则变化时递增,
-# 旧任务凭此字段回放解释(与 SizeContract.resize_policy_version 同理)。
-CONTROL_BUNDLE_SCHEMA_V1 = "control-bundle-v1"
+# 契约版本:字段增删、role/delivery 词表或 bundle_hash 派生规则变化时递增。
 CONTROL_BUNDLE_SCHEMA_VERSION = "control-bundle-v2"
 SUPPORTED_CONTROL_BUNDLE_SCHEMA_VERSIONS = frozenset(
-    {CONTROL_BUNDLE_SCHEMA_V1, CONTROL_BUNDLE_SCHEMA_VERSION}
+    {CONTROL_BUNDLE_SCHEMA_VERSION}
 )
 CONTROL_RENDERER_VERSION = "control-renderer-v5"
 SUPPORTED_CONTROL_RENDERER_VERSIONS = frozenset({CONTROL_RENDERER_VERSION})
 STYLE_REFERENCE_RECIPE_VERSION = "style-reference-recipe-v2"
 
 # 控制图角色(设计 §7.2 词表)。
-ROLE_WHITEBOX = "whitebox"  # 白模几何(消隐墙线 + 门黑洞 + 窗描边,+可选家具体块)
+ROLE_WHITEBOX = "whitebox"  # 白模几何(消隐墙线 + 门黑洞 + 窗描边)
 ROLE_SEMANTIC = "semantic"  # 语义分区平涂(地/天/墙/门/窗固定配色)
 ROLE_INSTANCE = "instance"
 ROLE_DEPTH = "depth"
@@ -72,7 +69,7 @@ DELIVERY_ARCHIVE_ONLY = "archive_only"
 
 # 相机/投影默认值,与 pipeline 现状及渲染器签名缺省保持一致(同源的一部分)。
 _DEFAULT_CEILING_HEIGHT_M = 2.8
-_DEFAULT_FURNITURE_STYLE = "none"
+_CURRENT_FURNITURE_STYLE = "semantic_footprint_v1"
 
 
 @dataclass(frozen=True)
@@ -206,7 +203,7 @@ def build_control_bundle(
     room_id: str | None = None,
     camera_xy: CameraXY | None = None,
     furniture_layout: FurnitureLayout | None = None,
-    furniture_style: str = _DEFAULT_FURNITURE_STYLE,
+    furniture_style: str = _CURRENT_FURNITURE_STYLE,
     scene_spec_hash: str = "",
     camera_hash: str = "",
     layout_hash: str = "",
@@ -220,8 +217,8 @@ def build_control_bundle(
 ) -> ControlBundle:
     """按冻结 schema 构建可回放 ControlBundle。
 
-    v1 只含 whitebox + semantic；v2 可含第三张 style_ref:model_input，并在
-    有冻结家具布局时加入 instance:quality_only。whitebox/semantic/instance
+    当前契约可含第三张 style_ref:model_input，并在有冻结家具布局时加入
+    instance:quality_only。whitebox/semantic/instance
     在同一份参数(尺寸取 size_contract.provider_input、
     同一 room_id、同一 camera_xy、同一 ceiling_height)下各渲染一次,不存在
     "各图各自推导机位"的缝隙。
@@ -234,13 +231,17 @@ def build_control_bundle(
         raise ControlMapBuildError(
             f"不支持的 ControlBundle schema: {schema_version}"
         )
-    if semantic_palette_version not in SUPPORTED_SEMANTIC_PALETTE_VERSIONS:
+    if semantic_palette_version != SEMANTIC_PALETTE_VERSION:
         raise ControlMapBuildError(
             f"不支持的 semantic palette: {semantic_palette_version}"
         )
     if control_renderer_version not in SUPPORTED_CONTROL_RENDERER_VERSIONS:
         raise ControlMapBuildError(
             f"不支持的 control renderer: {control_renderer_version}"
+        )
+    if furniture_style != _CURRENT_FURNITURE_STYLE:
+        raise ControlMapBuildError(
+            f"不支持的 furniture control style: {furniture_style}"
         )
     if (
         camera_xy is None
@@ -250,13 +251,8 @@ def build_control_bundle(
     ):
         raise ControlMapBuildError("控制图缺少冻结的完整用户相机")
     width, height = size_contract.provider_input
-    # 单跳主渲染不能把实体代理盒当作待精修底图：真实链路没有保证执行第二次
-    # “盒子→家具”重绘，filled_v3 同时出现在 whitebox/semantic 时会被模型忠实
-    # 保留为彩色方块。V5 配方让 whitebox 只表达建筑结构，家具仅在 semantic 中
-    # 以类别着色的平面轮廓表达。
-    whitebox_furniture_style = (
-        "none" if furniture_style == "semantic_footprint_v1" else furniture_style
-    )
+    # 当前单跳配方让 whitebox 只表达建筑结构，家具仅在 semantic 中以类别着色的
+    # 平面轮廓表达，避免代理盒被模型照抄为成品家具。
     whitebox_png = render_room_solid(
         spatial_model,
         room_type,
@@ -264,8 +260,6 @@ def build_control_bundle(
         height=height,
         ceiling_height=_DEFAULT_CEILING_HEIGHT_M,
         room_id=room_id,
-        furniture_layout=furniture_layout,
-        furniture_style=whitebox_furniture_style,
         camera_xy=camera_xy,
         camera_eye_height_m=camera_eye_height_m,
         camera_target_height_m=camera_target_height_m,
@@ -299,42 +293,41 @@ def build_control_bundle(
         _make_asset(ROLE_WHITEBOX, whitebox_png, width, height),
         _make_asset(ROLE_SEMANTIC, semantic_png, width, height),
     ]
-    if schema_version == CONTROL_BUNDLE_SCHEMA_VERSION:
-        if style_reference is not None:
-            assets.append(
-                _make_style_reference_asset(
-                    style_reference,
-                    width=width,
-                    height=height,
-                )
+    if style_reference is not None:
+        assets.append(
+            _make_style_reference_asset(
+                style_reference,
+                width=width,
+                height=height,
             )
-        if furniture_layout is not None:
-            instance = render_instance_map(
-                spatial_model,
-                room_type,
-                furniture_layout,
+        )
+    if furniture_layout is not None:
+        instance = render_instance_map(
+            spatial_model,
+            room_type,
+            furniture_layout,
+            width,
+            height,
+            room_id=room_id,
+            camera_xy=camera_xy,
+            camera_eye_height_m=camera_eye_height_m,
+            camera_target_height_m=camera_target_height_m,
+            camera_fov_horizontal_deg=camera_fov_horizontal_deg,
+        )
+        if instance is None:
+            raise ControlMapBuildError(
+                "instance 质量图构建失败: "
+                f"room_id={room_id!r} room_type={room_type!r}"
+            )
+        assets.append(
+            _make_asset(
+                ROLE_INSTANCE,
+                instance.png_bytes,
                 width,
                 height,
-                room_id=room_id,
-                camera_xy=camera_xy,
-                camera_eye_height_m=camera_eye_height_m,
-                camera_target_height_m=camera_target_height_m,
-                camera_fov_horizontal_deg=camera_fov_horizontal_deg,
+                delivery=DELIVERY_QUALITY_ONLY,
             )
-            if instance is None:
-                raise ControlMapBuildError(
-                    "instance 质量图构建失败: "
-                    f"room_id={room_id!r} room_type={room_type!r}"
-                )
-            assets.append(
-                _make_asset(
-                    ROLE_INSTANCE,
-                    instance.png_bytes,
-                    width,
-                    height,
-                    delivery=DELIVERY_QUALITY_ONLY,
-                )
-            )
+        )
     control_maps = tuple(assets)
     bundle_hash = _derive_bundle_hash(
         schema_version=schema_version,
@@ -441,44 +434,31 @@ def _derive_bundle_hash(
 ) -> str:
     """稳定序列化 → sha256。
 
-    v1 保留按 role 排序的历史规范形；v2 把控制图顺序、delivery、尺寸和实际
-    变换参数纳入 JSON 规范形。任一输入、顺序或图像内容变化则 hash 必变。
+    控制图顺序、delivery、尺寸和实际变换参数均进入 JSON 规范形。任一输入、
+    顺序或图像内容变化则 hash 必变。
 
     pipeline 降级/裁剪发送子集(如单图协议只发 whitebox)时,用本函数对**实发
     子集**重算 hash 写 attempt.input_hash——留痕口径 = 供应商实际收到的控制输入,
     而非完整构建产物。
     """
-    if schema_version == CONTROL_BUNDLE_SCHEMA_V1:
-        canonical = {
-            "schema_version": schema_version,
-            "scene_spec_hash": scene_spec_hash,
-            "camera_hash": camera_hash,
-            "layout_hash": layout_hash,
-            "output_size": list(output_size),
-            "control_maps": [
-                {"role": asset.role, "content_hash": asset.content_hash}
-                for asset in sorted(control_maps, key=lambda asset: asset.role)
-            ],
-        }
-    else:
-        canonical = {
-            "schema_version": schema_version,
-            "scene_spec_hash": scene_spec_hash,
-            "camera_hash": camera_hash,
-            "layout_hash": layout_hash,
-            "output_size": list(output_size),
-            "control_maps": [
-                {
-                    "order": index,
-                    "role": asset.role,
-                    "delivery": asset.delivery,
-                    "content_hash": asset.content_hash,
-                    "width": asset.width,
-                    "height": asset.height,
-                    "parameters": [list(item) for item in asset.parameters],
-                }
-                for index, asset in enumerate(control_maps)
-            ],
-        }
+    canonical = {
+        "schema_version": schema_version,
+        "scene_spec_hash": scene_spec_hash,
+        "camera_hash": camera_hash,
+        "layout_hash": layout_hash,
+        "output_size": list(output_size),
+        "control_maps": [
+            {
+                "order": index,
+                "role": asset.role,
+                "delivery": asset.delivery,
+                "content_hash": asset.content_hash,
+                "width": asset.width,
+                "height": asset.height,
+                "parameters": [list(item) for item in asset.parameters],
+            }
+            for index, asset in enumerate(control_maps)
+        ],
+    }
     serialized = json.dumps(canonical, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()

@@ -30,9 +30,7 @@ REQUIRED_FREEZE_FINGERPRINT = (
     "threshold_version",
 )
 Q3_EVALUATION_CONFIG_SCHEMA_VERSION = "q3-evaluation-config-v1"
-Q3_SUPPORTED_PROMPT_TEMPLATE_VERSIONS = frozenset(
-    {"q3-semantic-prompt-v1", "q3-semantic-prompt-v2"}
-)
+Q3_SUPPORTED_PROMPT_TEMPLATE_VERSIONS = frozenset({"q3-semantic-prompt-v3"})
 Q3_EVALUATION_CONFIG_KEYS = frozenset(
     {
         "schema_version",

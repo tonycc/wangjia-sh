@@ -28,8 +28,37 @@ import {
   toOverrideItem,
   validateFurniture,
 } from "../../lib/floorplan/furniture-edit";
+import {
+  applyFurnitureAssetMap,
+  applyRoomMaterialProfile,
+  preloadFurnitureAssetMap,
+  toLayoutDecorStyle,
+} from "../../lib/floorplan/layout-preview";
 import type { ThreeFurnitureItem, ThreeSceneData } from "../../lib/floorplan/three-scene";
 import { toThreeFurnitureItems, toThreeSceneData } from "../../lib/floorplan/three-scene";
+
+type LayoutPresentation = "structure" | "draft" | "final";
+
+function loadFurniturePreviewAsset(source: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (path: string | null) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      clearTimeout(timeoutId);
+      resolve(path);
+    };
+    // 单个COS资源异常不能让页面永久停留在草稿态；超时后统一使用本地SVG。
+    const timeoutId = setTimeout(() => finish(null), 5000);
+    wx.getImageInfo({
+      src: source,
+      success: (result) => finish(result.path || source),
+      fail: () => finish(null),
+    });
+  });
+}
 
 // 编辑态:按房间持有可变家具(x/y 为相对 origin_world 的局部坐标)
 type EditRoomState = {
@@ -300,6 +329,8 @@ Page({
     previewStructure: null as ConfirmStructure | null,
     previewFurniture: [] as PlanFurniture[],
     previewScale: 1,
+    layoutPresentation: "structure" as LayoutPresentation,
+    layoutDecorStyle: "modern-minimal" as ReturnType<typeof toLayoutDecorStyle>,
     // 鸟瞰 3D:整屋娃娃屋(木地板+真实家具模型),与 2D 布局图切换。浏览态,家具编辑仍在 2D
     viewMode: "2d" as "2d" | "3d",
     threeSceneData: null as ThreeSceneData | null,
@@ -322,6 +353,8 @@ Page({
   layoutDirty: false,
   savingLayout: false,
   pendingSave: false,
+  layoutPresentationToken: 0,
+  resolvedFurnitureAssets: new Map<string, string>(),
 
   onLoad() {
     const plan = getSelectedPlan();
@@ -339,6 +372,7 @@ Page({
 
     this.setData({
       errorMessage: "",
+      layoutDecorStyle: toLayoutDecorStyle(style.code),
       plan,
       style,
     });
@@ -346,22 +380,35 @@ Page({
     // 双轨开关:进页时异步刷新缓存,跳转效果图页时按缓存选 3D/2D 链路
   },
 
+  onUnload() {
+    // 使离页后完成的贴图预加载失效，避免异步回写已销毁页面。
+    this.layoutPresentationToken += 1;
+  },
+
   onShow() {
     const plan = this.data.plan;
     if (!plan) {
       return;
     }
-    // 几何布局图与风格无关(求解器不吃风格),换风格只更新后续渲染用的风格记录,不重载预览
+    // 几何布局与风格无关(求解器不吃风格),换风格仅重新绑定彩平材质,不重新求解。
     const style = getSelectedStyleTemplate();
     if (style && style.id !== this.data.style?.id) {
-      this.setData({ style });
+      this.setData({
+        layoutDecorStyle: toLayoutDecorStyle(style.code),
+        style,
+      });
+      this.setData({ previewStructure: this.buildStructureView() });
     }
   },
 
   async loadLayout(plan: FloorPlanSearchResult) {
+    this.layoutPresentationToken += 1;
+    this.resolvedFurnitureAssets.clear();
     this.setData({
       errorMessage: "",
+      layoutPresentation: "structure",
       loading: true,
+      previewFurniture: [],
       rooms: [],
     });
 
@@ -412,6 +459,7 @@ Page({
       const name = nameById.get(room.id);
       return name ? { ...room, name } : room;
     });
+    structure.rooms = applyRoomMaterialProfile(structure.rooms, this.data.layoutDecorStyle);
     return structure;
   },
 
@@ -420,11 +468,14 @@ Page({
     if (!this.structureSnapshot || !this.layoutData) {
       return [];
     }
-    return toFurnitureOverlay(
-      this.structureSnapshot,
-      this.layoutData,
-      undefined,
-      this.data.focusRoomId,
+    return applyFurnitureAssetMap(
+      toFurnitureOverlay(
+        this.structureSnapshot,
+        this.layoutData,
+        undefined,
+        this.data.focusRoomId,
+      ),
+      this.resolvedFurnitureAssets,
     );
   },
 
@@ -474,11 +525,14 @@ Page({
     });
     const draftLayout = { ...this.layoutData, rooms } as StructureLayout;
     this.setData({
-      previewFurniture: toFurnitureOverlay(
-        this.structureSnapshot,
-        draftLayout,
-        invalidIds,
-        this.data.focusRoomId,
+      previewFurniture: applyFurnitureAssetMap(
+        toFurnitureOverlay(
+          this.structureSnapshot,
+          draftLayout,
+          invalidIds,
+          this.data.focusRoomId,
+        ),
+        this.resolvedFurnitureAssets,
       ),
     });
   },
@@ -582,22 +636,54 @@ Page({
 
   // 家具布局层(含用户拖拽覆盖),与结构层共用同一坐标映射叠加渲染
   async loadGeometricPreview(snapshotId: string) {
-    this.setData({ previewLoading: true, previewError: "", previewFurniture: [] });
+    const presentationToken = ++this.layoutPresentationToken;
+    this.resolvedFurnitureAssets.clear();
+    this.setData({
+      layoutPresentation: "structure",
+      previewLoading: true,
+      previewError: "",
+      previewFurniture: [],
+    });
     try {
       const layout = await getStructureLayout(snapshotId);
+      if (presentationToken !== this.layoutPresentationToken) {
+        return;
+      }
       this.layoutData = layout;
       this.layoutRevision = layout.layout_revision;
       this.stageScale = this.structureSnapshot
         ? getSnapshotStageScale(this.structureSnapshot, this.data.focusRoomId) ?? 0
         : 0;
       this.buildEditState(layout);
+      const draftFurniture = this.buildFurnitureView();
+      // 第一阶段:结构与本地 SVG 家具立即可见；setData 回调确保至少先完成一次草稿绘制。
+      await new Promise<void>((resolve) => {
+        this.setData({
+          layoutPresentation: "draft",
+          previewFurniture: draftFurniture,
+          // 鸟瞰 3D 家具(含用户覆盖);与 render-space 同源 toThreeFurnitureItems,聚焦时只取该空间
+          threeFurniture: toThreeFurnitureItems(layout, this.data.focusRoomId || undefined),
+          previewLoading: false,
+        }, resolve);
+      });
+
+      // 第二阶段:并行预加载照片级俯视贴图；失败项提前回退本地 SVG，再原位切换彩平态。
+      const resolvedAssets = await preloadFurnitureAssetMap(
+        draftFurniture,
+        loadFurniturePreviewAsset,
+      );
+      if (presentationToken !== this.layoutPresentationToken) {
+        return;
+      }
+      this.resolvedFurnitureAssets = resolvedAssets;
       this.setData({
+        layoutPresentation: "final",
         previewFurniture: this.buildFurnitureView(),
-        // 鸟瞰 3D 家具(含用户覆盖);与 render-space 同源 toThreeFurnitureItems,聚焦时只取该空间
-        threeFurniture: toThreeFurnitureItems(layout, this.data.focusRoomId || undefined),
-        previewLoading: false,
       });
     } catch (error) {
+      if (presentationToken !== this.layoutPresentationToken) {
+        return;
+      }
       this.setData({
         previewError: getErrorMessage(error, "户型布局图加载失败"),
         previewLoading: false,
@@ -658,7 +744,12 @@ Page({
     const style = this.data.style;
     const snapshotId = this.data.structureSnapshotId;
 
-    if (this.data.loading || this.data.rooms.length === 0) {
+    if (
+      this.data.loading ||
+      this.data.previewLoading ||
+      this.data.layoutPresentation !== "final" ||
+      this.data.rooms.length === 0
+    ) {
       return;
     }
 

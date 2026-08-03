@@ -111,7 +111,7 @@ def create_render_job(
     except RecoveryConfigError as error:
         log_event("render.job.recovery_preflight_failed", error_code=error.error_code)
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="自动恢复配置未通过准入校验",
         ) from error
     except KujialeConfigurationError as error:
@@ -123,7 +123,7 @@ def create_render_job(
     except StructureSemanticInvalidError as error:
         # 结构语义为空(OPT1-14):扣配额前拒绝,不产出与户型无关的纯文生图
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="户型结构数据不完整，暂无法生成效果图",
         ) from error
     except NoRenderableRoomsError as error:
@@ -145,7 +145,7 @@ def create_render_job(
     except SceneSpecFreezeError as error:
         if error.is_client_error:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="场景规格冻结失败，请重新确认空间与布局后重试",
             ) from error
         # 求解器/程序缺陷等不得伪装成客户端输入问题

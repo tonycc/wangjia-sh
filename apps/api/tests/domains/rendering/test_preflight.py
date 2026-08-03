@@ -103,7 +103,7 @@ def _asset(
         png_bytes=png_bytes,
         width=width,
         height=height,
-        content_hash=f"hash-{role}-{width}x{height}",
+        content_hash=hashlib.sha256(png_bytes).hexdigest(),
     )
 
 
@@ -111,14 +111,17 @@ def _bundle(
     *maps: ControlMapAsset,
     output_size: tuple[int, int] = (1280, 720),
 ) -> ControlBundle:
+    kwargs = {
+        "schema_version": CONTROL_BUNDLE_SCHEMA_VERSION,
+        "scene_spec_hash": "scene-hash",
+        "camera_hash": "camera-hash",
+        "layout_hash": "layout-hash",
+        "output_size": output_size,
+        "control_maps": maps,
+    }
     return ControlBundle(
-        schema_version="control-bundle-v1",
-        scene_spec_hash="scene-hash",
-        camera_hash="camera-hash",
-        layout_hash="layout-hash",
-        output_size=output_size,
-        control_maps=maps,
-        bundle_hash="bundle-hash",
+        **kwargs,
+        bundle_hash=_derive_bundle_hash(**kwargs),
     )
 
 
@@ -373,11 +376,10 @@ class TestCheckControlBundleSize:
         result = check_control_bundle(bundle, _size_contract(), "ali_multimodal")
         assert result.ok is True
 
-    def test_bundle_without_model_input_maps_passes_size_check(self) -> None:
-        # 没有 model_input 图:尺寸校验无事可校(能力校验同样不拦 role/count)
+    def test_bundle_without_required_model_inputs_is_rejected(self) -> None:
         bundle = _bundle(_asset("depth", delivery=DELIVERY_QUALITY_ONLY, width=64, height=64))
         result = check_control_bundle(bundle, _size_contract(), "ali_multimodal")
-        assert result.ok is True
+        assert result.failure_code == error_codes.INPUT_CONTROL_BUNDLE_INVALID
 
 
 class TestCheckControlBundleCapability:
@@ -408,8 +410,17 @@ class TestCheckControlBundleCapability:
         assert result.failure_reason and role in result.failure_reason
 
     def test_style_reference_role_is_supported(self) -> None:
-        bundle = _bundle(_asset("style_ref"))
-        result = check_control_bundle(bundle, _size_contract(), "ali_multimodal")
+        bundle = _bundle(
+            _asset("whitebox"),
+            _asset("semantic"),
+            _asset("style_ref"),
+        )
+        result = check_control_bundle(
+            bundle,
+            _size_contract(),
+            "ali_multimodal",
+            render_mode="edit",
+        )
         assert result.ok is True
 
     def test_unknown_role_fail_closed(self) -> None:
@@ -418,12 +429,6 @@ class TestCheckControlBundleCapability:
         result = check_control_bundle(bundle, _size_contract(), "ali_multimodal")
         assert result.ok is False
         assert result.failure_code == error_codes.CAPABILITY_CONTROL_ROLE_UNSUPPORTED
-
-    def test_supported_role_passes(self) -> None:
-        # ali_multimodal 接受 whitebox 白模几何图(9 图配额内)→ 放行
-        bundle = _bundle(_asset("whitebox"))
-        result = check_control_bundle(bundle, _size_contract(), "ali_multimodal")
-        assert result.ok is True
 
     def test_multi_image_over_quota_rejected(self) -> None:
         # ali_multimodal max_control_images=9:10 张 model_input 超配额
@@ -458,19 +463,13 @@ class TestCheckControlBundleCapability:
         result = check_control_bundle(bundle, _size_contract(), "ali_multimodal")
         assert result.ok is True
 
-    def test_ali_semantic_image_passes(self) -> None:
-        bundle = _bundle(_asset("semantic"))
-        result = check_control_bundle(bundle, _size_contract(), "ali_multimodal")
-        assert result.ok is True
-
-    def test_non_model_input_maps_do_not_consume_quota(self) -> None:
-        # quality_only 的 semantic 不发模型:ali_multimodal 只收到单张 whitebox
+    def test_required_semantic_cannot_be_quality_only(self) -> None:
         bundle = _bundle(
             _asset("whitebox"),
             _asset("semantic", delivery=DELIVERY_QUALITY_ONLY),
         )
         result = check_control_bundle(bundle, _size_contract(), "ali_multimodal")
-        assert result.ok is True
+        assert result.failure_code == error_codes.INPUT_CONTROL_BUNDLE_INVALID
 
     def test_unknown_protocol_wins_over_role_mismatch(self) -> None:
         # 协议都不存在时无从谈 role 支持性:先报 protocol_unknown

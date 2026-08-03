@@ -8,13 +8,10 @@ from app.domains.rendering.control_maps import (
 from app.domains.rendering.furniture_layout import FurnitureItem, solve_room_layout
 from app.domains.rendering.semantic_map import (
     PALETTE,
-    SEMANTIC_PALETTE_V1,
     SEMANTIC_PALETTE_V2,
     _clip_near_polygon,
     _clip_near_segment,
     _fill_triangle,
-    _furniture_proxy_boxes,
-    _furniture_proxy_boxes_v3,
     _semantic_footprints,
     _semantic_furniture_color,
     _triangulate,
@@ -100,12 +97,15 @@ def test_semantic_furniture_control_paints_furniture_palette() -> None:
         128,
         128,
         furniture_layout=layout,
-        furniture_style="filled",
+        furniture_style="semantic_footprint_v1",
     )
     assert canvas is not None
-    furniture_color = bytearray(PALETTE["furniture"])
+    furniture_colors = [
+        bytearray(_semantic_furniture_color(item.name))
+        for item in layout.items
+    ]
     assert any(
-        canvas.pixels[index : index + 3] == furniture_color
+        canvas.pixels[index : index + 3] in furniture_colors
         for index in range(0, len(canvas.pixels), 3)
     )
 
@@ -122,59 +122,10 @@ def test_bathroom_fixture_semantic_colors_are_distinct() -> None:
     )
 
 
-def test_versioned_filled_styles_use_fixture_palette_while_legacy_replays_generic() -> None:
-    model = _model_with_far_wall_openings()
-    layout = solve_room_layout(
-        model.rooms[0], "layout-hash", room_label="卫生间"
-    )
-    legacy = build_semantic_canvas(
-        model,
-        "living_room",
-        128,
-        128,
-        furniture_layout=layout,
-        furniture_style="filled",
-    )
-    current_v2 = build_semantic_canvas(
-        model,
-        "living_room",
-        128,
-        128,
-        furniture_layout=layout,
-        furniture_style="filled_v2",
-    )
-    current_v3 = build_semantic_canvas(
-        model,
-        "living_room",
-        128,
-        128,
-        furniture_layout=layout,
-        furniture_style="filled_v3",
-    )
-    assert legacy is not None and current_v2 is not None and current_v3 is not None
-    fixture_colors = {
-        PALETTE["furniture_toilet"],
-        PALETTE["furniture_washbasin"],
-        PALETTE["furniture_shower"],
-    }
-    assert not any(_color_pixels(legacy, color) for color in fixture_colors)
-    assert any(_color_pixels(current_v2, color) for color in fixture_colors)
-    assert any(_color_pixels(current_v3, color) for color in fixture_colors)
-
-
-def test_palette_v2_distinguishes_bedroom_furniture_while_v1_replays_generic() -> None:
+def test_current_palette_distinguishes_bedroom_furniture() -> None:
     model = _model_with_far_wall_openings()
     layout = solve_room_layout(
         model.rooms[0], "layout-hash", room_label="主卧"
-    )
-    legacy = build_semantic_canvas(
-        model,
-        "living_room",
-        256,
-        256,
-        furniture_layout=layout,
-        furniture_style="filled_v3",
-        semantic_palette_version=SEMANTIC_PALETTE_V1,
     )
     current = build_semantic_canvas(
         model,
@@ -182,11 +133,11 @@ def test_palette_v2_distinguishes_bedroom_furniture_while_v1_replays_generic() -
         256,
         256,
         furniture_layout=layout,
-        furniture_style="filled_v3",
+        furniture_style="semantic_footprint_v1",
         semantic_palette_version=SEMANTIC_PALETTE_V2,
     )
 
-    assert legacy is not None and current is not None
+    assert current is not None
     category_colors = {
         _semantic_furniture_color("床", SEMANTIC_PALETTE_V2),
         _semantic_furniture_color("床头柜", SEMANTIC_PALETTE_V2),
@@ -197,11 +148,9 @@ def test_palette_v2_distinguishes_bedroom_furniture_while_v1_replays_generic() -
     # 不再回退通用紫色。三件家具的映射本身在上一断言中保证互异。
     assert any(_color_pixels(current, color) for color in category_colors)
     assert not _color_pixels(current, PALETTE["furniture"])
-    assert not any(_color_pixels(legacy, color) for color in category_colors)
-    assert _color_pixels(legacy, PALETTE["furniture"])
 
 
-def test_semantic_footprint_uses_category_outlines_without_filled_proxy_volume() -> None:
+def test_semantic_footprint_uses_category_outlines() -> None:
     model = _model_with_far_wall_openings()
     layout = solve_room_layout(model.rooms[0], "layout-hash", room_label="客餐厅")
     footprint = build_semantic_canvas(
@@ -213,17 +162,7 @@ def test_semantic_footprint_uses_category_outlines_without_filled_proxy_volume()
         furniture_style="semantic_footprint_v1",
         semantic_palette_version=SEMANTIC_PALETTE_V2,
     )
-    filled = build_semantic_canvas(
-        model,
-        "living_room",
-        256,
-        256,
-        furniture_layout=layout,
-        furniture_style="filled_v3",
-        semantic_palette_version=SEMANTIC_PALETTE_V2,
-    )
-
-    assert footprint is not None and filled is not None
+    assert footprint is not None
     furniture_colors = {
         _semantic_furniture_color(item.name, SEMANTIC_PALETTE_V2)
         for item in layout.items
@@ -231,9 +170,7 @@ def test_semantic_footprint_uses_category_outlines_without_filled_proxy_volume()
     footprint_pixels = sum(
         len(_color_pixels(footprint, color)) for color in furniture_colors
     )
-    filled_pixels = sum(len(_color_pixels(filled, color)) for color in furniture_colors)
     assert footprint_pixels > 0
-    assert footprint_pixels < filled_pixels
 
 
 def test_semantic_dining_footprint_separates_table_and_four_chairs() -> None:
@@ -269,47 +206,6 @@ def test_semantic_dining_footprint_separates_table_and_four_chairs() -> None:
             or chair[3] < table[1]
             or chair[1] > table[3]
         )
-
-
-def test_shower_filled_proxy_is_open_frame_not_opaque_volume() -> None:
-    item = solve_room_layout(
-        _square_room(), "layout-hash", room_label="卫生间"
-    ).items
-    shower = next(furniture for furniture in item if furniture.name == "淋浴")
-    proxies = _furniture_proxy_boxes(shower)
-    proxy_volume = sum(
-        width * depth * height
-        for width, depth, _base, height, _front, _tangent in proxies
-    )
-    opaque_volume = shower.width_mm * shower.depth_mm * shower.height_mm
-    assert len(proxies) > 1
-    assert proxy_volume < opaque_volume * 0.1
-
-
-def test_filled_v3_bed_proxy_encodes_headboard_direction_without_changing_v2() -> None:
-    bed = FurnitureItem(
-        slot_id="bedroom:primary:0",
-        name="床",
-        role="primary",
-        x_mm=1800.0,
-        y_mm=2200.0,
-        width_mm=1800,
-        depth_mm=2000,
-        height_mm=500,
-        orientation_deg=0.0,
-    )
-
-    legacy = _furniture_proxy_boxes(bed)
-    current = _furniture_proxy_boxes_v3(bed)
-
-    assert len(legacy) == 1
-    assert len(current) == 3
-    platform, mattress, headboard = current
-    assert platform[:2] == (1800.0, 2000.0)
-    assert mattress[2] > 0  # 床垫位于床架之上
-    assert headboard[1] < bed.depth_mm * 0.1  # 床头板是薄面，不是第二个大体块
-    assert headboard[3] > bed.height_mm  # 高度足以在控制图中明确可见
-    assert headboard[4] < 0  # 负 front_offset = 家具背面/床头方向
 
 
 def test_semantic_palette_coverage() -> None:

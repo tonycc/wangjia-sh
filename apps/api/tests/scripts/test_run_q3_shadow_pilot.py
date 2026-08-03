@@ -37,6 +37,15 @@ def db_session() -> Session:
         session.close()
 
 
+def _current_snapshot() -> dict[str, object]:
+    return {
+        "control_map_style": "solid",
+        "furniture_control_style": "semantic_footprint_v1",
+        "render_mode": "edit",
+        "recovery": {"policy_version": "recovery-v1"},
+    }
+
+
 def _seed_job_graph(db_session: Session, *, tenant_id: str = "tenant-pilot") -> db_models.RenderJob:
     db_session.add_all(
         [
@@ -58,7 +67,7 @@ def _seed_job_graph(db_session: Session, *, tenant_id: str = "tenant-pilot") -> 
         user_id="pilot-user",
         style_template_id="pilot-style",
         status="QUEUED",
-        renderer_config_snapshot_json={"recovery": {"policy_version": "recovery-v1"}},
+        renderer_config_snapshot_json=_current_snapshot(),
     )
     db_session.add_all(
         [
@@ -77,13 +86,13 @@ def _model(*, model_id: str, tenant_id: str, name: str, is_default: bool) -> AiM
         id=model_id,
         tenant_id=tenant_id,
         name=name,
-        provider_preset="openai",
-        protocol="openai_images",
+        provider_preset="wanxiang",
+        protocol="ali_multimodal",
         endpoint_mode="base_url",
         endpoint="https://api.example.test/v1",
         model_id=f"remote-{model_id}",
         api_key_ciphertext="test-ciphertext",
-        parameters_json={"quality": "low"},
+        parameters_json={"quality": "low", "render_mode": "edit"},
         is_default=is_default,
         verification_status="passed",
     )
@@ -213,7 +222,8 @@ def test_recovery_mode_overrides_tenant_and_frozen_job_snapshot(
     assert config.value_json == {"render_recovery_mode": "execute"}
     db_session.refresh(job)
     assert job.renderer_config_snapshot_json == {
-        "recovery": {"policy_version": "recovery-v1", "mode": "execute"}
+        **_current_snapshot(),
+        "recovery": {"policy_version": "recovery-v1", "mode": "execute"},
     }
 
 
@@ -282,7 +292,8 @@ def test_run_case_reuses_failed_execute_candidate_without_duplicate_calls(
     assert scene is not None
     job.status = "FAILED"
     job.renderer_config_snapshot_json = {
-        "recovery": {"policy_version": "recovery-v1", "mode": "execute"}
+        **_current_snapshot(),
+        "recovery": {"policy_version": "recovery-v1", "mode": "execute"},
     }
     scene.status = "FAILED"
     db_session.add(
@@ -325,7 +336,8 @@ def test_run_case_execute_pipeline_does_not_dispatch_post_quality(
 ) -> None:
     job = _seed_job_graph(db_session)
     job.renderer_config_snapshot_json = {
-        "recovery": {"policy_version": "recovery-v1", "mode": "execute"}
+        **_current_snapshot(),
+        "recovery": {"policy_version": "recovery-v1", "mode": "execute"},
     }
     db_session.commit()
 

@@ -89,6 +89,7 @@ interface ApiRequestOptions {
   body?: unknown;
   includeAuth?: boolean;
   query?: Record<string, string | undefined>;
+  retry?: boolean;
 }
 
 export function getErrorMessage(error: unknown, fallback = "操作失败"): string {
@@ -96,34 +97,78 @@ export function getErrorMessage(error: unknown, fallback = "操作失败"): stri
 }
 
 let onUnauthorized: (() => void) | null = null;
+let onTokensRefreshed: ((response: LoginResponse) => void) | null = null;
+let tokenRefreshPromise: Promise<LoginResponse | null> | null = null;
 
 export function setOnUnauthorized(handler: () => void): void {
   onUnauthorized = handler;
 }
 
+export function setOnTokensRefreshed(handler: (response: LoginResponse) => void): void {
+  onTokensRefreshed = handler;
+}
+
+async function refreshAccessToken(): Promise<LoginResponse | null> {
+  const refreshToken = getRefreshToken();
+  if (!refreshToken) return null;
+  if (!tokenRefreshPromise) {
+    tokenRefreshPromise = authRefresh(refreshToken)
+      .then((response) => {
+        // A login/logout may have replaced the session while refresh was in flight.
+        if (getRefreshToken() !== refreshToken) return null;
+        setTokens(response.access_token, response.refresh_token);
+        onTokensRefreshed?.(response);
+        return response;
+      })
+      .catch(() => null)
+      .finally(() => {
+        tokenRefreshPromise = null;
+      });
+  }
+  return tokenRefreshPromise;
+}
+
+interface AuthenticatedFetchInit {
+  method: HttpMethod;
+  headers: Record<string, string>;
+  body?: BodyInit;
+}
+
+async function fetchWithAuth(
+  url: string,
+  init: AuthenticatedFetchInit,
+  authenticate: boolean,
+  retry: boolean,
+): Promise<Response> {
+  const token = authenticate ? getAccessToken() : null;
+  const headers = { ...init.headers };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const response = await fetch(url, { ...init, headers });
+  if (response.status !== 401 || !authenticate || !token || token !== getAccessToken()) {
+    return response;
+  }
+  if (!retry) {
+    const refreshed = await refreshAccessToken();
+    if (refreshed && token !== getAccessToken()) {
+      return fetchWithAuth(url, init, authenticate, true);
+    }
+  }
+  if (token === getAccessToken()) onUnauthorized?.();
+  return response;
+}
+
 export async function apiRequest<TResponse>(options: ApiRequestOptions): Promise<TResponse> {
   const shouldIncludeAuth = options.includeAuth !== false;
-  const token = shouldIncludeAuth ? getAccessToken() : null;
-  const headers: HeadersInit = { "content-type": "application/json" };
-  if (token) headers.Authorization = `Bearer ${token}`;
+  const headers: Record<string, string> = { "content-type": "application/json" };
 
-  const response = await fetch(buildUrl(options.path, options.query), {
+  const response = await fetchWithAuth(buildUrl(options.path, options.query), {
     method: options.method,
     headers,
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
-  });
+  }, shouldIncludeAuth, Boolean(options.retry));
   const data = await parseResponse(response);
 
   if (!response.ok) {
-    if (
-      response.status === 401
-      && shouldIncludeAuth
-      && token
-      && token === getAccessToken()
-      && onUnauthorized
-    ) {
-      onUnauthorized();
-    }
     throw new ApiClientError(formatApiError(response.status, data), response.status);
   }
 
@@ -616,4 +661,133 @@ export function updateStyleReferenceAsset(
     method: "PATCH",
     path: `/api/v1/admin/style-reference-assets/${encodeURIComponent(assetId)}`,
   });
+}
+
+// Design assets (business operations; production storage remains MinIO behind the API)
+export interface DesignAssetLod {
+  id: string;
+  purpose: "plan_2d" | "preview" | "render";
+  format: string;
+  content_version: string;
+  object_path?: string | null;
+  preview_url?: string | null;
+  mime_type?: string | null;
+  content_hash?: string | null;
+  byte_size?: number | null;
+  quality_status: string;
+}
+
+export interface DesignAssetVersion {
+  id: string;
+  content_version: string;
+  status: string;
+  license_status: string;
+  license_name?: string | null;
+  license_source_url?: string | null;
+  quality_status: string;
+  width_mm?: number | null;
+  depth_mm?: number | null;
+  height_mm?: number | null;
+  default_orientation_deg: number;
+  source_uri?: string | null;
+  source_registry?: string | null;
+  canonical_frame_version?: number | null;
+  canonical_bounds_json?: Record<string, unknown> | null;
+  canonical_forward_axis?: string | null;
+  lods: DesignAssetLod[];
+  missing_purposes: string[];
+  activation_issue?: { code: string; message: string } | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DesignAsset {
+  id: string;
+  code: string;
+  name: string;
+  semantic_category: string;
+  asset_kind: string;
+  status: string;
+  active_content_version?: string | null;
+  working_content_version?: string | null;
+  projected_version_id?: string | null;
+  quality_status: string;
+  license_status: string;
+  layout_ready: boolean;
+  resolver_ready: boolean;
+  missing_purposes: string[];
+  activation_issue?: { code: string; message: string } | null;
+  updated_at: string;
+  version?: DesignAssetVersion | null;
+}
+
+export interface CreateDesignAssetRequest {
+  code: string;
+  name: string;
+  semantic_category: string;
+  width_mm?: number | null;
+  depth_mm?: number | null;
+  height_mm?: number | null;
+  default_orientation_deg?: number;
+  license_name?: string | null;
+  license_source_url?: string | null;
+  source_uri?: string | null;
+  source_registry?: string | null;
+  canonical_frame_version?: number | null;
+  source_to_canonical_matrix_json?: number[] | null;
+  canonical_bounds_json?: Record<string, unknown> | null;
+  canonical_forward_axis?: string | null;
+}
+
+export function listDesignAssets(query: Record<string, string | undefined> = {}): Promise<DesignAsset[]> {
+  return apiRequest({ method: "GET", path: "/api/v1/admin/design-assets", query });
+}
+export function getDesignAsset(assetId: string): Promise<DesignAsset> {
+  return apiRequest({ method: "GET", path: `/api/v1/admin/design-assets/${encodeURIComponent(assetId)}` });
+}
+export function createDesignAsset(body: CreateDesignAssetRequest): Promise<DesignAsset> {
+  return apiRequest({ body, method: "POST", path: "/api/v1/admin/design-assets" });
+}
+export function deleteDesignAsset(assetId: string): Promise<void> {
+  return apiRequest({ method: "DELETE", path: `/api/v1/admin/design-assets/${encodeURIComponent(assetId)}` });
+}
+export function activateDesignAsset(assetId: string, versionId: string): Promise<DesignAsset> {
+  return apiRequest({
+    method: "POST",
+    path: `/api/v1/admin/design-assets/${encodeURIComponent(assetId)}/versions/${encodeURIComponent(versionId)}/activate`,
+  });
+}
+export function reviewDesignAsset(
+  assetId: string,
+  versionId: string,
+  body: { decision: "passed" | "failed"; note?: string },
+): Promise<DesignAsset> {
+  return apiRequest({
+    body,
+    method: "POST",
+    path: `/api/v1/admin/design-assets/${encodeURIComponent(assetId)}/versions/${encodeURIComponent(versionId)}/quality-reviews`,
+  });
+}
+export async function uploadDesignAssetLod(
+  assetId: string,
+  versionId: string,
+  purpose: DesignAssetLod["purpose"],
+  file: File,
+): Promise<DesignAsset> {
+  const response = await fetchWithAuth(
+    `${API_BASE_URL}/api/v1/admin/design-assets/${encodeURIComponent(assetId)}/versions/${encodeURIComponent(versionId)}/lods/${purpose}`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": file.type || "application/octet-stream",
+        "X-File-Name": encodeURIComponent(file.name),
+      },
+      body: file,
+    },
+    true,
+    false,
+  );
+  const data = await parseResponse(response);
+  if (!response.ok) throw new ApiClientError(formatApiError(response.status, data), response.status);
+  return data as DesignAsset;
 }

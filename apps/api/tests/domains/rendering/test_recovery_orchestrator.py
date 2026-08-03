@@ -207,7 +207,7 @@ def test_plan_only_accepts_when_q3_passes(db_session, user, storage) -> None:
         db_models.RenderQualityReport(
             id="q3-pass-report", tenant_id=TENANT_ID, render_scene_id=scene.id,
             render_asset_id=asset.id, report_type="semantic",
-            schema_version="semantic-quality-report-v1", policy_version="q3-semantic-shadow-v1",
+            schema_version="semantic-quality-report-v1", policy_version="q3-semantic-shadow-v5",
             mode="shadow", decision="PASS", input_hash="1" * 64,
             input_hashes_json={}, report_hash="2" * 64, rule_versions_json={},
             metrics_json={}, issues_json=[],
@@ -256,7 +256,7 @@ def test_plan_only_defers_on_q3_unknown(db_session, user, storage) -> None:
             render_asset_id=asset.id,
             report_type="semantic",
             schema_version="semantic-quality-report-v1",
-            policy_version="q3-semantic-shadow-v1",
+            policy_version="q3-semantic-shadow-v5",
             mode="shadow",
             decision="UNKNOWN",
             input_hash="u" * 64,
@@ -319,7 +319,7 @@ def test_plan_only_local_repair_reachable_with_instance_bbox(db_session, user, s
         db_models.RenderQualityReport(
             id="q3-local-report", tenant_id=TENANT_ID, render_scene_id=scene.id,
             render_asset_id=asset.id, report_type="semantic",
-            schema_version="semantic-quality-report-v1", policy_version="q3-semantic-shadow-v1",
+            schema_version="semantic-quality-report-v1", policy_version="q3-semantic-shadow-v5",
             mode="shadow", decision="PASS", input_hash="3" * 64,
             input_hashes_json={}, report_hash="4" * 64, rule_versions_json={},
             metrics_json={},

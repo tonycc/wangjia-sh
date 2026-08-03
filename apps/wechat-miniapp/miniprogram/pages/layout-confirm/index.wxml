@@ -6,7 +6,7 @@
   <view wx:else class="layout-canvas">
     <!-- 2D 布局图 / 鸟瞰 3D 切换(整屋娃娃屋);view chip 不用原生 button;左上角与户型确认页一致 -->
     <view
-      wx:if="{{previewStructure && !loading && !previewLoading && !previewError}}"
+      wx:if="{{previewStructure && !loading && !previewError}}"
       class="mode-switch"
     >
       <view
@@ -21,18 +21,20 @@
       >鸟瞰</view>
     </view>
 
-    <view wx:if="{{loading || previewLoading}}" class="layout-loading">
+    <view wx:if="{{loading && !previewStructure}}" class="layout-loading">
       <view class="layout-loading-spinner"></view>
-      <view class="layout-loading-text">正在生成户型布局图</view>
-      <view class="layout-loading-hint">正在按结构排布家具</view>
+      <view class="layout-loading-text">正在生成户型布局图草稿</view>
+      <view class="layout-loading-hint">正在准备布局草稿</view>
     </view>
-    <view wx:elif="{{previewError}}" class="colored-error">{{previewError}}</view>
+    <view wx:elif="{{previewError && !previewStructure}}" class="colored-error">{{previewError}}</view>
     <view wx:elif="{{previewStructure}}" class="colored-stage">
       <view class="geo-stage" hidden="{{viewMode !== '2d'}}">
         <plan-viewer-2d
           theme="decor"
+          decor-style="{{layoutDecorStyle}}"
+          presentation="{{layoutPresentation === 'final' ? 'final' : 'draft'}}"
           gesture="pan"
-          editable="{{true}}"
+          editable="{{layoutPresentation === 'final'}}"
           dimensions="{{previewStructure.dimensions}}"
           rooms="{{previewStructure.rooms}}"
           wall-segments="{{previewStructure.wallSegments}}"
@@ -57,6 +59,19 @@
           bind:scalechange="handleThreeScaleChange"
         />
       </view>
+      <view wx:if="{{previewLoading || layoutPresentation === 'draft'}}" class="layout-stage-mask">
+        <view class="layout-stage-brand">AI</view>
+        <view class="layout-stage-progress-track">
+          <view class="layout-stage-progress-value"></view>
+        </view>
+        <view class="layout-stage-progress-title">
+          {{previewLoading ? 'AI布局计算中' : '正在优化彩平图'}}
+        </view>
+        <view class="layout-stage-progress-hint">
+          {{previewLoading ? '正在按结构排布家具' : '正在加载家具贴图与空间材质'}}
+        </view>
+      </view>
+      <view wx:if="{{previewError}}" class="layout-stage-error">{{previewError}}</view>
     </view>
 
     <view class="space-panel {{spacePanelVisible ? 'space-panel-visible' : ''}}">
@@ -98,7 +113,7 @@
         </view>
       </view>
       <view
-        class="render-action {{creating || loading || rooms.length === 0 ? 'render-action-disabled' : ''}}"
+        class="render-action {{creating || loading || previewLoading || layoutPresentation !== 'final' || rooms.length === 0 ? 'render-action-disabled' : ''}}"
         data-contract-action="createRenderJob"
         bindtap="handleCreateRenderJob"
       >

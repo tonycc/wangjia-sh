@@ -241,7 +241,7 @@ def _built_expectation(
         camera_target_height_m=1.0,
         camera_fov_horizontal_deg=65.0,
         furniture_layout=layout,
-        furniture_style="filled",
+        furniture_style="semantic_footprint_v1",
         scene_spec_hash=HASHES["scene_spec_hash"],
         camera_hash=HASHES["camera_hash"],
         layout_hash=HASHES["layout_hash"],

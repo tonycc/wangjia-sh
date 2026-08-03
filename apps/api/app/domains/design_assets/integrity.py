@@ -22,9 +22,7 @@ def _positive(value: float | None) -> bool:
     return value is not None and math.isfinite(value) and value > 0
 
 
-def lods_by_purpose(
-    db_session: Session, asset: DesignAsset
-) -> dict[str, DesignAssetLod]:
+def lods_by_purpose(db_session: Session, asset: DesignAsset) -> dict[str, DesignAssetLod]:
     lods = db_session.scalars(
         select(DesignAssetLod).where(
             DesignAssetLod.design_asset_id == asset.id,
@@ -36,20 +34,10 @@ def lods_by_purpose(
     return {lod.purpose: lod for lod in lods}
 
 
-def design_asset_integrity_issue(
-    db_session: Session, asset: DesignAsset
-) -> IntegrityIssue | None:
-    if asset.license_status != C.LICENSE_STATUS_VERIFIED:
-        return IntegrityIssue("license_not_verified", "license_status must be verified")
-    if not (asset.license_name or asset.license_source_url):
-        return IntegrityIssue("license_source_missing", "license source required")
+def design_asset_integrity_issue(db_session: Session, asset: DesignAsset) -> IntegrityIssue | None:
     if asset.quality_status != C.QUALITY_STATUS_PASSED:
         return IntegrityIssue("quality_not_passed", "quality_status must be passed")
-    if not (
-        _positive(asset.width_mm)
-        and _positive(asset.depth_mm)
-        and _positive(asset.height_mm)
-    ):
+    if not (_positive(asset.width_mm) and _positive(asset.depth_mm) and _positive(asset.height_mm)):
         return IntegrityIssue("dimensions_incomplete", "asset dimensions must be > 0")
     if not asset.content_version.strip() or not C.is_non_empty_uri(asset.source_uri):
         return IntegrityIssue("source_incomplete", "content_version and source_uri required")
@@ -58,9 +46,12 @@ def design_asset_integrity_issue(
         bounds = asset.canonical_bounds_json
         if asset.canonical_frame_version is None:
             return IntegrityIssue("canonical_frame_missing", "canonical_frame_version required")
-        if not isinstance(matrix, list) or len(matrix) != 16 or not all(
-            isinstance(value, int | float) and math.isfinite(float(value))
-            for value in matrix
+        if (
+            not isinstance(matrix, list)
+            or len(matrix) != 16
+            or not all(
+                isinstance(value, int | float) and math.isfinite(float(value)) for value in matrix
+            )
         ):
             return IntegrityIssue("canonical_matrix_invalid", "valid 4x4 matrix required")
         if not isinstance(bounds, dict) or not {"min_m", "max_m"}.issubset(bounds):

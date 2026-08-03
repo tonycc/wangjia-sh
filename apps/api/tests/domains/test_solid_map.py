@@ -5,7 +5,6 @@ from app.domains.rendering.control_maps import (
     RoomGeometry,
     SpatialModel,
 )
-from app.domains.rendering.furniture_layout import solve_room_layout
 from app.domains.rendering.semantic_map import (
     PALETTE,
     _dilate_black,
@@ -166,61 +165,3 @@ def test_dilate_black_grows_stroke() -> None:
             index = (y * 5 + x) * 3
             assert canvas.pixels[index] == 0
     assert canvas.pixels[0] == 255  # 角落仍白
-
-
-# ---- LI-4 硬约束 spike: 家具体块进 solid 控制图 ----
-
-
-def _living_layout():
-    return solve_room_layout(_square_room(), "h", room_label="客厅")
-
-
-def _count_gray(canvas: RasterCanvas) -> int:
-    total = 0
-    for y in range(canvas.height):
-        for x in range(canvas.width):
-            index = (y * canvas.width + x) * 3
-            if tuple(canvas.pixels[index : index + 3]) == (128, 128, 128):
-                total += 1
-    return total
-
-
-def test_furniture_none_is_byte_identical_to_no_furniture() -> None:
-    # 默认 none: OPT4-2 定稿配方逐字节不变(传布局但不画)
-    without = build_solid_canvas(_model(), "living_room", 128, 128)
-    with_none = build_solid_canvas(
-        _model(), "living_room", 128, 128,
-        furniture_layout=_living_layout(), furniture_style="none",
-    )
-    assert bytes(without.pixels) == bytes(with_none.pixels)
-
-
-def test_furniture_footprint_adds_strokes() -> None:
-    base = _count_black(build_solid_canvas(_model(), "living_room", 128, 128))
-    foot = _count_black(build_solid_canvas(
-        _model(), "living_room", 128, 128,
-        furniture_layout=_living_layout(), furniture_style="footprint",
-    ))
-    assert foot > base  # 家具地面占位框描边增加黑像素
-
-
-def test_furniture_wireframe_denser_than_footprint() -> None:
-    layout = _living_layout()
-    foot = _count_black(build_solid_canvas(
-        _model(), "living_room", 128, 128,
-        furniture_layout=layout, furniture_style="footprint",
-    ))
-    wire = _count_black(build_solid_canvas(
-        _model(), "living_room", 128, 128,
-        furniture_layout=layout, furniture_style="wireframe",
-    ))
-    assert wire > foot  # 3D 盒线框(顶边+竖边)比纯底框密
-
-
-def test_furniture_filled_paints_gray_faces() -> None:
-    none_gray = _count_gray(build_solid_canvas(_model(), "living_room", 128, 128))
-    filled_gray = _count_gray(build_solid_canvas(
-        _model(), "living_room", 128, 128,
-        furniture_layout=_living_layout(), furniture_style="filled",
-    ))
-    assert none_gray == 0 and filled_gray > 0  # filled 画出灰家具面(区别门实心黑)

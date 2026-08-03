@@ -1,14 +1,12 @@
 """阶段 A / Task A8:pipeline 消费冻结输入(SceneSpec + 尺寸契约)+ ControlBundle + preflight。
 
-家具布局测试统一带 furniture_control_style="wireframe":bundle 的 furniture_layout
-参数在家具开关打开时才非 None(pipeline 现状语义,控制图叠块钉摆位)。
+家具布局测试统一使用当前 ``semantic_footprint_v1`` 配方，控制图直接钉住冻结摆位。
 
 钉住的行为契约(设计 §4 原则 #1/#6、§5、§6):
 
 - **冻结布局不被重解**:scene 挂了 scene_spec_snapshot_id 时,pipeline 从 SceneSpec
   的 design 层重建 FurnitureLayout,**不重跑 solve_room_layout**——用户确认过的
-  摆位(layout_revision 已固化进 spec)不得被静默重排(§3.1)。无快照(旧数据/
-  直接构造)才回退现状的运行时求解。
+  摆位(layout_revision 已固化进 spec)不得被静默重排(§3.1)。
 - **冻结机位**:相机只取用户提交后冻结在 SceneSpec V2 viewport contract
   中的完整相机；无快照、旧相机合同和运行时回退均不再支持。
 - **ControlBundle 替换单图分支**:whitebox+semantic 双图、真实 role(非 lineart
@@ -59,12 +57,12 @@ from app.domains.rendering.prompt import (
     RENDER_PROMPT_TEMPLATE_VERSION,
 )
 from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
-from app.domains.rendering.semantic_map import (
-    SEMANTIC_PALETTE_V1,
-    SEMANTIC_PALETTE_VERSION,
+from app.domains.rendering.semantic_map import SEMANTIC_PALETTE_VERSION
+from app.domains.rendering.viewport_contract import (
+    CAMERA_VIEWPORT_CONTRACT_VERSION,
+    build_camera_viewport_contract,
+    render_size_contract,
 )
-from app.domains.rendering.size_contract import build_size_contract
-from app.domains.rendering.viewport_contract import build_camera_viewport_contract
 from app.domains.scenes.builder import SceneSpecBuildInput
 from app.domains.scenes.builder_v2 import build_scene_spec_v2
 from app.domains.scenes.schemas_v2 import (
@@ -127,7 +125,7 @@ def _persist_spec(
         layout=layout,
         camera_xy=camera_xy,
         control_map_style="solid",
-        furniture_control_style="wireframe",
+        furniture_control_style="semantic_footprint_v1",
     )
     return row
 
@@ -137,12 +135,12 @@ def _v2_contract(
     *,
     camera_contract_version: str = CAMERA_CONTRACT_VERSION,
     style_reference_recipe_version: str | None = None,
-    control_map_style: str = "lineart",
-    furniture_control_style: str = "none",
-    render_mode: str = "reference",
+    control_map_style: str = "solid",
+    furniture_control_style: str = "semantic_footprint_v1",
+    render_mode: str = "edit",
     semantic_palette_version: str = SEMANTIC_PALETTE_VERSION,
 ) -> FrozenInputContractV2:
-    size = build_size_contract("1280x1280")
+    size = render_size_contract()
     size_payload = size.to_dict()
     size_hash = hashlib.sha256(
         json.dumps(
@@ -157,6 +155,7 @@ def _v2_contract(
         layout_catalog_version=layout.catalog_version,
         layout_ruleset_version=layout.ruleset_version,
         camera_contract_version=camera_contract_version,
+        viewport_contract_version=CAMERA_VIEWPORT_CONTRACT_VERSION,
         control_bundle_schema_version=CONTROL_BUNDLE_SCHEMA_VERSION,
         control_renderer_version=CONTROL_RENDERER_VERSION,
         semantic_palette_version=semantic_palette_version,
@@ -179,9 +178,9 @@ def _persist_spec_v2(
     layout: FurnitureLayout,
     camera_contract_version: str = CAMERA_CONTRACT_VERSION,
     style_reference: StyleReferenceSnapshotV1 | None = None,
-    control_map_style: str = "lineart",
-    furniture_control_style: str = "none",
-    render_mode: str = "reference",
+    control_map_style: str = "solid",
+    furniture_control_style: str = "semantic_footprint_v1",
+    render_mode: str = "edit",
     semantic_palette_version: str = SEMANTIC_PALETTE_VERSION,
     camera_xy=USER_CAMERA_XY,
 ) -> tuple[db_models.SceneSpecSnapshot, str]:
@@ -339,14 +338,6 @@ def _frozen_job_with_scene(
     )
     return job, scene_id
 
-
-
-
-def _use_square_model(pipeline: RenderPipeline) -> None:
-    """直构 job 的 rooms=[{"id": "A"}] 载荷建不出有效房间;测试用方厅模型旁路。"""
-    pipeline._prepare_spatial_model = lambda current_job: _model()  # type: ignore[method-assign]
-
-
 class _MemStorage:
     """记录 put_bytes;signed_url 返回 https 公网 URL。"""
 
@@ -449,15 +440,9 @@ def test_v2_pipeline_and_retry_use_frozen_structure_prompt_and_style(
         renderer=renderer,
         storage=_MemStorage(),
         model_snapshot=_model_snapshot("ali_multimodal"),
-        control_map_style="lineart",
-        furniture_control_style="none",
-        render_mode="reference",
-    )
-    pipeline._prepare_spatial_model = lambda current_job: SpatialModel(  # type: ignore[method-assign]
-        rooms=[],
-        walls=[],
-        openings=[],
-        structural_elements=[],
+        control_map_style="solid",
+        furniture_control_style="semantic_footprint_v1",
+        render_mode="edit",
     )
     pipeline.run(job.id)
 
@@ -541,11 +526,9 @@ def test_v2_pipeline_sends_frozen_style_reference_as_third_image(
         storage=storage,
         model_snapshot=_model_snapshot("ali_multimodal"),
         control_map_style="solid",
-        furniture_control_style="none",
+        furniture_control_style="semantic_footprint_v1",
         render_mode="edit",
     )
-    _use_square_model(pipeline)
-
     pipeline.run(job.id)
 
     reloaded = db_session.get(db_models.RenderScene, scene_id)
@@ -598,9 +581,9 @@ def test_v2_pipeline_rejects_job_contract_drift_without_calling_provider(
         renderer=renderer,
         storage=_MemStorage(),
         model_snapshot=_model_snapshot("ali_multimodal"),
-        control_map_style="lineart",
-        furniture_control_style="none",
-        render_mode="reference",
+        control_map_style="solid",
+        furniture_control_style="semantic_footprint_v1",
+        render_mode="edit",
     ).run(job.id)
 
     reloaded = db_session.get(db_models.RenderScene, scene_id)
@@ -608,48 +591,6 @@ def test_v2_pipeline_rejects_job_contract_drift_without_calling_provider(
     assert reloaded.status == RenderSceneStatus.FAILED.value
     assert reloaded.failure_code == error_codes.INPUT_SNAPSHOT_INVALID
     assert renderer.requests == []
-
-
-def test_v2_pipeline_accepts_frozen_semantic_palette_v1(
-    db_session: Session,
-) -> None:
-    """运行时升级 v2 后，存量 v1 SceneSpec 仍按冻结语义色板回放。"""
-    snapshot = _structure_snapshot(db_session)
-    job, scene_id = _job_with_scene(
-        db_session,
-        structure_snapshot=snapshot,
-        id_suffix="-semantic-v1",
-    )
-    scene = db_session.get(db_models.RenderScene, scene_id)
-    assert scene is not None
-    layout = _frozen_layout(
-        structure_hash="struct-hash-semantic-v1",
-        with_user_sofa=True,
-    )
-    _persist_spec_v2(
-        db_session,
-        scene,
-        structure_snapshot=snapshot,
-        layout=layout,
-        semantic_palette_version=SEMANTIC_PALETTE_V1,
-    )
-    pipeline = RenderPipeline(
-        db_session=db_session,
-        renderer=_RecordingRenderer(),
-        storage=_MemStorage(),
-        model_snapshot=_model_snapshot("ali_multimodal"),
-        control_map_style="lineart",
-        furniture_control_style="none",
-        render_mode="reference",
-    )
-
-    loaded = pipeline._load_frozen_scene_spec(job, scene)
-
-    assert isinstance(loaded, SceneSpecV2)
-    assert (
-        loaded.metadata.input_contract.semantic_palette_version
-        == SEMANTIC_PALETTE_V1
-    )
 
 
 def test_pipeline_uses_frozen_layout_without_resolving(
@@ -677,9 +618,8 @@ def test_pipeline_uses_frozen_layout_without_resolving(
     pipeline = RenderPipeline(
         db_session=db_session, renderer=renderer, storage=_MemStorage(),
         model_snapshot=_model_snapshot("ali_multimodal"),
-        furniture_control_style="wireframe",
+        furniture_control_style="semantic_footprint_v1",
     )
-    _use_square_model(pipeline)
     pipeline.run(job.id)
 
     reloaded = db_session.get(db_models.RenderScene, scene_id)
@@ -741,9 +681,8 @@ def test_pipeline_uses_frozen_camera_from_scene_spec(
     pipeline = RenderPipeline(
         db_session=db_session, renderer=_RecordingRenderer(), storage=_MemStorage(),
         model_snapshot=_model_snapshot("ali_multimodal"),
-        furniture_control_style="wireframe",
+        furniture_control_style="semantic_footprint_v1",
     )
-    _use_square_model(pipeline)
     pipeline.run(job.id)
 
     assert bundle_cameras == [(frozen_eye, frozen_target)]
@@ -764,7 +703,6 @@ def test_pipeline_sends_control_bundle_with_real_roles_and_trace_fields(
         db_session=db_session, renderer=renderer, storage=storage,
         model_snapshot=_model_snapshot("ali_multimodal"),
     )
-    _use_square_model(pipeline)
     pipeline.run(job.id)
 
     assert len(renderer.requests) == 1
@@ -818,8 +756,6 @@ def test_capability_blocked_when_multi_role_unsupported(
         db_session=db_session, renderer=renderer, storage=_MemStorage(),
         model_snapshot=_model_snapshot("ali_multimodal"),
     )
-    _use_square_model(pipeline)
-
     # 模拟能力矩阵收紧:ali_multimodal 不再声明 semantic → preflight 必拦
     from app.integrations.ai_render.capabilities import ProtocolCapabilities
 
@@ -865,7 +801,6 @@ def test_preflight_passes_ali_multimodal_bundle(db_session: Session) -> None:
         db_session=db_session, renderer=renderer, storage=_MemStorage(),
         model_snapshot=_model_snapshot("ali_multimodal"),
     )
-    pipeline._prepare_spatial_model = lambda current_job: _model()  # type: ignore[method-assign]
     pipeline.run(job.id)
 
     scene = db_session.get(db_models.RenderScene, scene_id)
@@ -913,7 +848,6 @@ def test_pipeline_sends_only_model_input_maps_to_provider(
         db_session=db_session, renderer=renderer, storage=storage,
         model_snapshot=_model_snapshot("ali_multimodal"),
     )
-    _use_square_model(pipeline)
     pipeline.run(job.id)
 
     scene = db_session.get(db_models.RenderScene, scene_id)
@@ -950,7 +884,6 @@ def test_provider_exception_class_names_land_grouped(db_session: Session) -> Non
         db_session=db_session, renderer=_TimeoutRenderer(), storage=_MemStorage(),
         model_snapshot=_model_snapshot("ali_multimodal"),
     )
-    pipeline._prepare_spatial_model = lambda current_job: _model()  # type: ignore[method-assign]
     pipeline.run(job.id)
 
     scene = db_session.get(db_models.RenderScene, scene_id)
@@ -977,7 +910,6 @@ def test_unknown_provider_error_lands_provider_error_not_raw_name(
         db_session=db_session, renderer=_WeirdRenderer(), storage=_MemStorage(),
         model_snapshot=_model_snapshot("ali_multimodal"),
     )
-    pipeline._prepare_spatial_model = lambda current_job: _model()  # type: ignore[method-assign]
     pipeline.run(job.id)
 
     scene = db_session.get(db_models.RenderScene, scene_id)
@@ -1005,27 +937,26 @@ def test_frozen_layout_survives_pipeline_when_solver_would_differ(
 
     from app.domains.rendering import semantic_map as semantic_mod
 
-    solid_layouts: list[FurnitureLayout | None] = []
-    real_solid = semantic_mod.render_room_solid
+    semantic_layouts: list[FurnitureLayout | None] = []
+    real_semantic = semantic_mod.render_room_semantic
 
-    def spy_solid(model_arg, room_type, **kwargs):
-        solid_layouts.append(kwargs.get("furniture_layout"))
-        return real_solid(model_arg, room_type, **kwargs)
+    def spy_semantic(model_arg, room_type, **kwargs):
+        semantic_layouts.append(kwargs.get("furniture_layout"))
+        return real_semantic(model_arg, room_type, **kwargs)
 
     monkeypatch.setattr(
-        "app.domains.rendering.control_bundle.render_room_solid", spy_solid
+        "app.domains.rendering.control_bundle.render_room_semantic", spy_semantic
     )
 
     pipeline = RenderPipeline(
         db_session=db_session, renderer=_RecordingRenderer(), storage=_MemStorage(),
         model_snapshot=_model_snapshot("ali_multimodal"),
-        furniture_control_style="wireframe",
+        furniture_control_style="semantic_footprint_v1",
     )
-    _use_square_model(pipeline)
     pipeline.run(job.id)
 
-    assert len(solid_layouts) == 1
-    used = solid_layouts[0]
+    assert len(semantic_layouts) == 1
+    used = semantic_layouts[0]
     assert used is not None
     sofa = next(item for item in used.items if item.slot_id == "A:primary:0")
     assert (sofa.x_mm, sofa.y_mm) == (1700.0, 1200.0)  # 用户冻结位,非求解器默认位
@@ -1054,7 +985,6 @@ def test_control_map_build_failure_lands_input_grouped_code(
         db_session=db_session, renderer=renderer, storage=_MemStorage(),
         model_snapshot=_model_snapshot("ali_multimodal"),
     )
-    pipeline._prepare_spatial_model = lambda current_job: _model()  # type: ignore[method-assign]
     pipeline.run(job.id)
 
     scene = db_session.get(db_models.RenderScene, scene_id)

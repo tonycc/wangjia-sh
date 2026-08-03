@@ -176,7 +176,7 @@
                     </el-collapse-item>
                   </el-collapse>
                 </template>
-                <div v-else class="empty-evidence">历史任务未记录 SceneSpec 快照。</div>
+                <div v-else class="empty-evidence">SceneSpec 输入快照不可用。</div>
               </article>
 
               <article class="evidence-card">
@@ -212,7 +212,7 @@
                     </el-collapse-item>
                   </el-collapse>
                 </template>
-                <div v-else class="empty-evidence">历史任务未记录模型配置快照。</div>
+                <div v-else class="empty-evidence">模型配置快照不可用。</div>
               </article>
             </div>
           </div>
@@ -948,7 +948,7 @@ function getCameraSummary(scene: RenderScene, spec: Record<string, unknown>): st
     }[source] ?? source;
   }
   if (scene.camera_params) return "用户选定机位";
-  return Object.keys(camera).length ? "SceneSpec 冻结机位" : "系统推导机位";
+  return Object.keys(camera).length ? "SceneSpec 冻结机位" : "机位快照不可用";
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
