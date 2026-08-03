@@ -48,6 +48,10 @@ class User(TimestampMixin, Base):
     quota_entries: Mapped[list["DailyQuotaLedger"]] = relationship(back_populates="user")
     render_jobs: Mapped[list["RenderJob"]] = relationship(back_populates="user")
     consult_leads: Mapped[list["ConsultLead"]] = relationship(back_populates="user")
+    created_structure_snapshots: Mapped[list["StructureSnapshot"]] = relationship(
+        back_populates="created_by_user",
+        foreign_keys="StructureSnapshot.created_by_user_id",
+    )
 
 
 class DailyQuotaLedger(TimestampMixin, Base):
@@ -99,6 +103,21 @@ class FloorPlanSnapshot(TimestampMixin, Base):
 
 class StructureSnapshot(TimestampMixin, Base):
     __tablename__ = "structure_snapshots"
+    __table_args__ = (
+        UniqueConstraint(
+            "created_by_user_id",
+            "edit_request_id",
+            name="uq_structure_snapshots_user_edit_request",
+        ),
+        Index(
+            "ix_structure_snapshots_source_structure_snapshot_id",
+            "source_structure_snapshot_id",
+        ),
+        Index(
+            "ix_structure_snapshots_created_by_user_id",
+            "created_by_user_id",
+        ),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     floor_plan_snapshot_id: Mapped[str] = mapped_column(
@@ -110,9 +129,38 @@ class StructureSnapshot(TimestampMixin, Base):
     openings: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
     element_mesh_summary: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
     raw_snapshot_url: Mapped[str | None] = mapped_column(Text)
+    source_structure_snapshot_id: Mapped[str | None] = mapped_column(
+        ForeignKey("structure_snapshots.id"),
+        nullable=True,
+    )
+    created_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=True,
+    )
+    edit_revision: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+    )
+    edit_request_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    edit_operations: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, nullable=True)
 
     floor_plan_snapshot: Mapped[FloorPlanSnapshot] = relationship(
         back_populates="structure_snapshots"
+    )
+    source_structure_snapshot: Mapped["StructureSnapshot | None"] = relationship(
+        back_populates="derived_structure_snapshots",
+        foreign_keys=[source_structure_snapshot_id],
+        remote_side="StructureSnapshot.id",
+    )
+    derived_structure_snapshots: Mapped[list["StructureSnapshot"]] = relationship(
+        back_populates="source_structure_snapshot",
+        foreign_keys=[source_structure_snapshot_id],
+    )
+    created_by_user: Mapped["User | None"] = relationship(
+        back_populates="created_structure_snapshots",
+        foreign_keys=[created_by_user_id],
     )
     render_jobs: Mapped[list["RenderJob"]] = relationship(back_populates="structure_snapshot")
 

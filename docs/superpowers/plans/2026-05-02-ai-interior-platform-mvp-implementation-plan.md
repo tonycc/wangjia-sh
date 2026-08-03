@@ -1581,7 +1581,7 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 ### 任务 W9.6: 户型确认页墙体删除与移动
 
-状态: 进行中（步骤 2 已完成，下一项为步骤 3 数据模型与迁移）
+状态: 进行中（步骤 3 已完成，下一项为步骤 4 墙体编辑领域引擎）
 
 任务级实施计划:
 [W9.6 户型墙体编辑实施计划](2026-07-28-task-W9.6-floorplan-wall-editing-implementation-plan.md)
@@ -1596,6 +1596,7 @@ uv run alembic revision --autogenerate -m "create core tables"
 - [x] 创建任务级实施计划并登记设计文档。
 - [x] 更新产品原型和页面字段矩阵（确认页默认支持墙体选择，无模式切换）。
 - [x] 建立墙体资格、移动、删除、非法几何和派生快照安全边界的后端失败测试。
+- [x] 增加派生结构快照数据模型、约束和 Alembic 迁移，并保留历史快照原值。
 - [ ] 实现后端派生快照、墙体编辑引擎、API 和安全校验。
 - [ ] 更新 OpenAPI、生成 API client 和共享契约。
 - [ ] 实现小程序编辑交互并贯穿下游页面。
