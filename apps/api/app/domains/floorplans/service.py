@@ -1,7 +1,9 @@
+from copy import deepcopy
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import uuid4
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.logging import log_event
@@ -9,6 +11,7 @@ from app.core.storage import Storage
 from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db import models as db_models
 from app.domains.floorplans.schemas import (
+    ApplyWallEditsResponse,
     CreateSnapshotRequest,
     CreateSnapshotResponse,
     FloorPlanAreaCatalog,
@@ -20,6 +23,14 @@ from app.domains.floorplans.schemas import (
     SaveLayoutOverrideRequest,
     StructureLayoutResponse,
     StructureSnapshot,
+    WallEditCapabilitiesResponse,
+    WallEditCapability,
+)
+from app.domains.floorplans.wall_editing import (
+    WallEditConflictError,
+    WallEditValidationError,
+    apply_wall_edit_operations,
+    build_wall_edit_capabilities,
 )
 from app.domains.rendering.control_maps import SpatialModelBuilder
 from app.domains.rendering.furniture_layout import (
@@ -88,8 +99,8 @@ class FloorPlanService:
     def __init__(
         self,
         db_session: Session,
-        adapter: KujialeAdapter,
-        cache: KujialeCache,
+        adapter: KujialeAdapter | None,
+        cache: KujialeCache | None,
         storage: Storage | None = None,
     ) -> None:
         self.db_session = db_session
@@ -214,6 +225,10 @@ class FloorPlanService:
             select(db_models.StructureSnapshot)
             .join(db_models.StructureSnapshot.floor_plan_snapshot)
             .where(db_models.FloorPlanSnapshot.source_plan_id == floorplan.plan_id)
+            .where(
+                db_models.StructureSnapshot.source_structure_snapshot_id.is_(None),
+                db_models.StructureSnapshot.created_by_user_id.is_(None),
+            )
             .options(selectinload(db_models.StructureSnapshot.floor_plan_snapshot))
             .order_by(
                 db_models.StructureSnapshot.created_at.desc(),
@@ -357,12 +372,171 @@ class FloorPlanService:
             raw_snapshot_url=floorplan.raw_snapshot_url,
         )
 
-    def get_structure_snapshot(self, snapshot_id: str) -> StructureSnapshot:
-        """按 id 读取结构快照本体(供效果页 3D 预览复用 layout-confirm 同一份几何)。"""
+    def _get_accessible_structure_snapshot(
+        self,
+        snapshot_id: str,
+        user_id: str | None,
+    ) -> db_models.StructureSnapshot:
         row = self.db_session.get(db_models.StructureSnapshot, snapshot_id)
-        if row is None:
+        if row is None or (
+            row.created_by_user_id is not None and row.created_by_user_id != user_id
+        ):
             raise FloorPlanNotFoundError(snapshot_id)
+        return row
+
+    def get_structure_snapshot(
+        self,
+        snapshot_id: str,
+        user_id: str | None = None,
+    ) -> StructureSnapshot:
+        """按 id 读取结构快照本体(供效果页 3D 预览复用 layout-confirm 同一份几何)。"""
+        row = self._get_accessible_structure_snapshot(snapshot_id, user_id)
         return self._to_structure_snapshot(row)
+
+    def get_wall_edit_capabilities(
+        self,
+        snapshot_id: str,
+        *,
+        user_id: str,
+    ) -> WallEditCapabilitiesResponse:
+        row = self._get_accessible_structure_snapshot(snapshot_id, user_id)
+        capabilities = build_wall_edit_capabilities(self._structure_payload(row))
+        return WallEditCapabilitiesResponse(
+            structure_snapshot_id=row.id,
+            walls=[
+                WallEditCapability(
+                    wall_id=capability.wall_id,
+                    editable=capability.editable,
+                    allowed_operations=capability.allowed_operations,
+                    blocked_reason=capability.blocked_reason,
+                    adjacent_room_ids=capability.adjacent_room_ids,
+                )
+                for capability in capabilities
+            ],
+        )
+
+    def apply_wall_edits(
+        self,
+        snapshot_id: str,
+        *,
+        user_id: str,
+        idempotency_key: str,
+        operations: list[dict],
+    ) -> ApplyWallEditsResponse:
+        normalized_key = idempotency_key.strip()
+        if not normalized_key or len(normalized_key) > 128:
+            raise WallEditValidationError("IDEMPOTENCY_KEY_INVALID")
+        normalized_operations = deepcopy(operations)
+        existing = self._find_wall_edit_by_idempotency(user_id, normalized_key)
+        if existing is not None:
+            return self._replay_wall_edit(
+                existing,
+                source_snapshot_id=snapshot_id,
+                operations=normalized_operations,
+            )
+
+        source = self._get_accessible_structure_snapshot(snapshot_id, user_id)
+        result = apply_wall_edit_operations(
+            self._structure_payload(source),
+            normalized_operations,
+        )
+        payload = result.structure_snapshot
+        derived = db_models.StructureSnapshot(
+            id=str(uuid4()),
+            floor_plan_snapshot_id=source.floor_plan_snapshot_id,
+            rooms=payload["rooms"],
+            walls=payload["walls"],
+            openings=payload["openings"],
+            element_mesh_summary=payload["element_mesh_summary"],
+            raw_snapshot_url=None,
+            source_structure_snapshot_id=source.id,
+            created_by_user_id=user_id,
+            edit_revision=source.edit_revision + 1,
+            edit_request_id=normalized_key,
+            edit_operations=normalized_operations,
+        )
+        self.db_session.add(derived)
+        try:
+            self.db_session.commit()
+        except IntegrityError:
+            self.db_session.rollback()
+            concurrent = self._find_wall_edit_by_idempotency(user_id, normalized_key)
+            if concurrent is None:
+                raise
+            return self._replay_wall_edit(
+                concurrent,
+                source_snapshot_id=snapshot_id,
+                operations=normalized_operations,
+            )
+        self.db_session.refresh(derived)
+        log_event(
+            "floorplan.wall_edit.applied",
+            user_id=user_id,
+            source_structure_snapshot_id=source.id,
+            structure_snapshot_id=derived.id,
+            edit_revision=derived.edit_revision,
+            operation_types=[operation.get("type") for operation in normalized_operations],
+        )
+        return self._wall_edit_response(source.id, derived, result)
+
+    def _find_wall_edit_by_idempotency(
+        self,
+        user_id: str,
+        idempotency_key: str,
+    ) -> db_models.StructureSnapshot | None:
+        return self.db_session.scalar(
+            select(db_models.StructureSnapshot).where(
+                db_models.StructureSnapshot.created_by_user_id == user_id,
+                db_models.StructureSnapshot.edit_request_id == idempotency_key,
+            )
+        )
+
+    def _replay_wall_edit(
+        self,
+        existing: db_models.StructureSnapshot,
+        *,
+        source_snapshot_id: str,
+        operations: list[dict],
+    ) -> ApplyWallEditsResponse:
+        if (
+            existing.source_structure_snapshot_id != source_snapshot_id
+            or existing.edit_operations != operations
+        ):
+            raise WallEditConflictError("IDEMPOTENCY_PAYLOAD_CONFLICT")
+        source = self._get_accessible_structure_snapshot(
+            existing.source_structure_snapshot_id,
+            existing.created_by_user_id,
+        )
+        result = apply_wall_edit_operations(self._structure_payload(source), operations)
+        return self._wall_edit_response(source.id, existing, result)
+
+    def _wall_edit_response(
+        self,
+        source_snapshot_id: str,
+        derived: db_models.StructureSnapshot,
+        result,
+    ) -> ApplyWallEditsResponse:
+        return ApplyWallEditsResponse(
+            source_structure_snapshot_id=source_snapshot_id,
+            structure_snapshot=self._to_structure_snapshot(derived),
+            edit_revision=derived.edit_revision,
+            changed_room_ids=result.changed_room_ids,
+            removed_room_ids=result.removed_room_ids,
+            removed_opening_ids=result.removed_opening_ids,
+            warnings=result.warnings,
+        )
+
+    @staticmethod
+    def _structure_payload(structure: db_models.StructureSnapshot) -> dict:
+        return {
+            "id": structure.id,
+            "floor_plan_snapshot_id": structure.floor_plan_snapshot_id,
+            "rooms": deepcopy(structure.rooms or []),
+            "walls": deepcopy(structure.walls or []),
+            "openings": deepcopy(structure.openings or []),
+            "element_mesh_summary": deepcopy(structure.element_mesh_summary or []),
+            "raw_snapshot_url": structure.raw_snapshot_url,
+        }
 
     def get_structure_layout(
         self,
@@ -376,15 +550,16 @@ class FloorPlanService:
         匹配则用户钉住件不动、其余绕开重排;快照结构变更致覆盖失效则回退求解器布局并
         标记 override_stale(不静默套用旧摆位)。
         """
-        row = self.db_session.get(db_models.StructureSnapshot, snapshot_id)
-        if row is None:
-            raise FloorPlanNotFoundError(snapshot_id)
+        row = self._get_accessible_structure_snapshot(snapshot_id, user_id)
         source = structure_snapshot_source(row)
         model = SpatialModelBuilder().build(source)
         structure_hash = layout_structure_hash(source)
 
         override = self._load_override(snapshot_id, user_id, tenant_id)
-        override_stale = False
+        override_stale = (
+            override is None
+            and self._has_ancestor_layout_override(row, user_id, tenant_id)
+        )
         revision = 0
         fixed_by_room: dict[str, list[FurnitureItem]] = {}
         if override is not None:
@@ -435,9 +610,7 @@ class FloorPlanService:
         """LI-2 保存用户布局覆盖:逐房校验(非法→LayoutValidationError)→ 乐观锁 upsert
         (版本不匹配→LayoutRevisionConflictError)→ 返回钉住重排后的完整布局。
         """
-        row = self.db_session.get(db_models.StructureSnapshot, snapshot_id)
-        if row is None:
-            raise FloorPlanNotFoundError(snapshot_id)
+        row = self._get_accessible_structure_snapshot(snapshot_id, user_id)
         source = structure_snapshot_source(row)
         model = SpatialModelBuilder().build(source)
         structure_hash = layout_structure_hash(source)
@@ -493,6 +666,25 @@ class FloorPlanService:
             .one_or_none()
         )
 
+    def _has_ancestor_layout_override(
+        self,
+        structure: db_models.StructureSnapshot,
+        user_id: str | None,
+        tenant_id: str,
+    ) -> bool:
+        """派生结构不继承旧摆位，只标记旧覆盖已因结构身份变化而失效。"""
+        if not user_id:
+            return False
+        source_id = structure.source_structure_snapshot_id
+        visited: set[str] = set()
+        while source_id and source_id not in visited:
+            visited.add(source_id)
+            if self._load_override(source_id, user_id, tenant_id) is not None:
+                return True
+            source = self.db_session.get(db_models.StructureSnapshot, source_id)
+            source_id = source.source_structure_snapshot_id if source is not None else None
+        return False
+
     def _to_structure_snapshot(
         self,
         structure: db_models.StructureSnapshot,
@@ -505,4 +697,9 @@ class FloorPlanService:
             openings=structure.openings,
             element_mesh_summary=structure.element_mesh_summary,
             raw_snapshot_url=structure.raw_snapshot_url,
+            source_structure_snapshot_id=structure.source_structure_snapshot_id,
+            created_by_user_id=structure.created_by_user_id,
+            edit_revision=structure.edit_revision,
+            edit_request_id=structure.edit_request_id,
+            edit_operations=structure.edit_operations,
         )

@@ -16,6 +16,7 @@ import {
   listUserRenderJobs,
   saveLatestRenderJob,
   saveSelectedPlan,
+  saveSelectedStructureSnapshot,
   saveSelectedStyleTemplate,
 } from "../../services/api";
 
@@ -329,6 +330,9 @@ Page({
       room_summary: snapshot.room_summary,
       source: "kujiale",
     });
+    if (job.structure_snapshot) {
+      saveSelectedStructureSnapshot(snapshot.source_plan_id, job.structure_snapshot);
+    }
     saveSelectedStyleTemplate(job.style_template);
     wx.navigateTo({
       url: `/pages/render-space/index?snapshotId=${encodeURIComponent(structureSnapshotId)}`,

@@ -188,6 +188,34 @@ describe("render job detail", () => {
     expect(wrapper.text()).toContain("已交付小程序");
   });
 
+  it("shows the derived structure snapshot lineage", async () => {
+    clientMocks.getAdminRenderJob.mockResolvedValueOnce({
+      ...succeededJob,
+      structure_snapshot: {
+        id: "structure-derived-1",
+        floor_plan_snapshot_id: "floorplan-1",
+        rooms: [],
+        walls: [],
+        openings: [],
+        element_mesh_summary: [],
+        source_structure_snapshot_id: "structure-source-1",
+        edit_revision: 2,
+        edit_operations: [
+          { operation_id: "move-1", type: "MOVE_WALL", wall_id: "wall-1" },
+        ],
+      },
+    });
+
+    const wrapper = mountPage();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("用户派生快照");
+    expect(wrapper.text()).toContain("修订 2");
+    expect(wrapper.text()).toContain("structure-source-1");
+    expect(wrapper.text()).toContain("墙体编辑操作");
+    expect(wrapper.text()).toContain("1 项");
+  });
+
   it("keeps explicit retry for a stably failed scene", async () => {
     clientMocks.getAdminRenderJob.mockResolvedValueOnce({
       ...succeededJob,

@@ -80,26 +80,22 @@ def test_seed_imports_two_level_categories_and_tags(
         "厨卫电器",
         "室内装修材料/硬装",
     ]
-    assert len(children) == 27
+    assert len(children) == 37
     assert {child.name for child in children} >= {
         "卫浴五金龙头",
-        "进口洁具",
+        "洁具",
         "油烟机",
-        "进口厨电",
+        "空调",
         "木地板",
-        "室内墙地面砖",
+        "瓷砖",
+        "五金",
     }
-    assert [group.name for group in groups] == ["来源属性", "物料部类"]
+    assert [group.name for group in groups] == ["来源属性", "适用部位"]
     assert {tag.name for tag in tags} == {
         "国产",
         "进口",
-        "墙面",
-        "地面",
-        "五金",
-        "电器",
-        "门",
-        "床品",
-        "智能",
+        "墙砖",
+        "地面砖",
     }
 
 

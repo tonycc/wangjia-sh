@@ -212,6 +212,35 @@ def test_override_marked_stale_after_structure_change(db_session, monkeypatch) -
     assert (stale_sofa.x_mm, stale_sofa.y_mm) != (2500.0, 2000.0)  # 回退求解器布局
 
 
+def test_parent_snapshot_override_is_stale_for_derived_structure(
+    db_session, monkeypatch
+) -> None:
+    _seed_snapshot(db_session)
+    _mock_model(monkeypatch, _living_room_model())
+    service = _service(db_session)
+    service.save_layout_override("snap1", "user1", _sofa_override(service))
+    db_session.add(db_models.StructureSnapshot(
+        id="snap-derived",
+        floor_plan_snapshot_id="fp",
+        rooms=[{"changed": True}],
+        walls=[],
+        openings=[],
+        element_mesh_summary=[],
+        source_structure_snapshot_id="snap1",
+        created_by_user_id="user1",
+        edit_revision=1,
+    ))
+    db_session.commit()
+
+    derived = service.get_structure_layout("snap-derived", user_id="user1")
+
+    assert derived.structure_snapshot_id == "snap-derived"
+    assert derived.override_stale is True
+    assert derived.layout_revision == 0
+    derived_sofa = next(i for r in derived.rooms for i in r.items if i.name == "沙发")
+    assert (derived_sofa.x_mm, derived_sofa.y_mm) != (2500.0, 2000.0)
+
+
 def test_save_is_scoped_per_user(db_session, monkeypatch) -> None:
     _seed_snapshot(db_session)
     _mock_model(monkeypatch, _living_room_model())

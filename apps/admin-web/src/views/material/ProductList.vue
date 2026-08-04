@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import { ElMessageBox } from "element-plus";
 import { useRouter } from "vue-router";
 import { getErrorMessage } from "../../api/client";
-import type { CategoryItem, ProductItem } from "../../api/material";
+import type { CategoryItem, ProductItem, SkuItem } from "../../api/material";
 import { useMaterialStore } from "../../stores/material";
 
 const router = useRouter();
@@ -15,6 +14,8 @@ const secondaryCategoryId = ref("");
 const brandId = ref("");
 const tagId = ref("");
 const statusFilter = ref("");
+const currentPage = ref(1);
+const pageSize = ref(20);
 const submitting = ref(false);
 
 const dialogVisible = ref(false);
@@ -31,6 +32,13 @@ const dialogSkuName = ref("");
 const dialogSkuNameCustomized = ref(false);
 const dialogSkuSpec = ref("");
 const dialogSkuUnit = ref("");
+
+const deleteDialogVisible = ref(false);
+const deleteProductTarget = ref<ProductItem | null>(null);
+const deleteProductSkus = ref<SkuItem[]>([]);
+const deleteSkusLoading = ref(false);
+const deleteSkusError = ref("");
+const deleteSubmitting = ref(false);
 
 const primaryCategories = computed(() => store.categoryTree);
 const secondaryCategories = computed(() => {
@@ -88,6 +96,26 @@ const filteredProducts = computed(() => {
     return true;
   });
 });
+
+const pagedProducts = computed(() => {
+  const start = (currentPage.value - 1) * pageSize.value;
+  return filteredProducts.value.slice(start, start + pageSize.value);
+});
+
+watch(
+  [keyword, primaryCategoryId, secondaryCategoryId, brandId, tagId, statusFilter, pageSize],
+  () => {
+    currentPage.value = 1;
+  },
+);
+
+watch(
+  () => filteredProducts.value.length,
+  (total) => {
+    const maxPage = Math.max(1, Math.ceil(total / pageSize.value));
+    if (currentPage.value > maxPage) currentPage.value = maxPage;
+  },
+);
 
 function selectPrimaryCategory(value: string) {
   primaryCategoryId.value = value;
@@ -180,20 +208,44 @@ async function submitProduct() {
 }
 
 async function removeProduct(product: ProductItem) {
+  deleteProductTarget.value = product;
+  deleteProductSkus.value = [];
+  deleteSkusError.value = "";
+  deleteDialogVisible.value = true;
+  deleteSkusLoading.value = true;
   try {
-    await ElMessageBox.confirm(
-      `确定删除产品「${product.name}」吗？存在启用 SKU 时不能删除。`,
-      "删除产品",
-      { confirmButtonText: "确定", cancelButtonText: "取消", type: "warning" },
-    );
-  } catch {
-    return;
+    deleteProductSkus.value = await store.listProductSkus(product.id);
+  } catch (error) {
+    deleteSkusError.value = getErrorMessage(error);
+  } finally {
+    deleteSkusLoading.value = false;
   }
+}
+
+async function confirmDeleteProduct() {
+  const product = deleteProductTarget.value;
+  if (!product || deleteSkusLoading.value || deleteSkusError.value) return;
+  deleteSubmitting.value = true;
+  errorMsg.value = "";
   try {
     await store.removeProduct(product.id);
+    deleteDialogVisible.value = false;
   } catch (error) {
     errorMsg.value = getErrorMessage(error);
+  } finally {
+    deleteSubmitting.value = false;
   }
+}
+
+function resetDeleteDialog() {
+  deleteProductTarget.value = null;
+  deleteProductSkus.value = [];
+  deleteSkusError.value = "";
+  deleteSkusLoading.value = false;
+}
+
+function skuStatusLabel(status: string) {
+  return status === "active" ? "启用" : "已停用";
 }
 
 function openDetail(product: ProductItem) {
@@ -253,7 +305,7 @@ onMounted(async () => {
 
     <section class="content-panel">
       <el-table
-        :data="filteredProducts"
+        :data="pagedProducts"
         v-loading="store.productsLoading"
         class="data-table"
         empty-text="暂无产品"
@@ -296,6 +348,17 @@ onMounted(async () => {
           </template>
         </el-table-column>
       </el-table>
+      <div v-if="filteredProducts.length > 0" class="product-pagination">
+        <el-pagination
+          v-model:current-page="currentPage"
+          v-model:page-size="pageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="filteredProducts.length"
+          background
+          layout="total, sizes, prev, pager, next"
+          size="small"
+        />
+      </div>
     </section>
 
     <el-dialog v-model="dialogVisible" :title="dialogIsEdit ? '编辑产品' : '新建产品'" width="620px">
@@ -400,12 +463,94 @@ onMounted(async () => {
         <el-button type="primary" :loading="submitting" @click="submitProduct">保存</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog
+      v-model="deleteDialogVisible"
+      title="删除产品"
+      width="760px"
+      :close-on-click-modal="false"
+      @closed="resetDeleteDialog"
+    >
+      <template v-if="deleteProductTarget">
+        <el-alert
+          title="删除产品时，产品下的 SKU 也会一并删除。"
+          type="warning"
+          :closable="false"
+          show-icon
+        />
+        <p class="delete-confirm-copy">
+          确定删除产品「{{ deleteProductTarget.name }}」吗？以下 SKU 将一并删除：
+        </p>
+        <div v-if="deleteSkusLoading" class="delete-sku-loading" v-loading="deleteSkusLoading">
+          正在加载 SKU 信息…
+        </div>
+        <el-alert
+          v-else-if="deleteSkusError"
+          :title="deleteSkusError"
+          type="error"
+          :closable="false"
+          show-icon
+        />
+        <el-table
+          v-else-if="deleteProductSkus.length > 0"
+          :data="deleteProductSkus"
+          class="delete-sku-table"
+          row-key="id"
+        >
+          <el-table-column prop="name" label="SKU 名称" min-width="190" />
+          <el-table-column label="SKU Code" min-width="170">
+            <template #default="{ row }"><span class="code-text">{{ row.code }}</span></template>
+          </el-table-column>
+          <el-table-column prop="spec" label="规格" min-width="150">
+            <template #default="{ row }">{{ row.spec || "—" }}</template>
+          </el-table-column>
+          <el-table-column prop="unit" label="单位" width="90" />
+          <el-table-column label="状态" width="90">
+            <template #default="{ row }">{{ skuStatusLabel(row.status) }}</template>
+          </el-table-column>
+        </el-table>
+        <el-empty v-else description="该产品暂无 SKU" />
+      </template>
+      <template #footer>
+        <el-button @click="deleteDialogVisible = false">取消</el-button>
+        <el-button
+          type="danger"
+          :loading="deleteSubmitting"
+          :disabled="deleteSkusLoading || Boolean(deleteSkusError)"
+          @click="confirmDeleteProduct"
+        >
+          确认删除
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <style scoped>
 .product-filter-bar {
   flex-wrap: wrap;
+}
+
+.product-pagination {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--spacing-card);
+}
+
+.delete-confirm-copy {
+  margin: 16px 0;
+  color: var(--color-text-regular);
+}
+
+.delete-sku-table {
+  margin-top: 12px;
+}
+
+.delete-sku-loading {
+  min-height: 96px;
+  padding: 24px;
+  color: var(--color-text-muted);
+  text-align: center;
 }
 
 .create-button {

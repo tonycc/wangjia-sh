@@ -60,8 +60,21 @@
   <view
     wx:for="{{wallSegments}}"
     wx:key="id"
-    class="plan-line wall-line {{item.kindClass}}"
+    class="plan-line wall-line {{item.kindClass}} {{selectedWallId === item.wallId ? 'wall-line-selected' : ''}} {{selectedWallId === item.wallId && wallMoveInvalid ? 'wall-line-invalid' : ''}}"
     style="{{item.styleText}}"
+  ></view>
+  <view
+    wx:for="{{wallSegments}}"
+    wx:key="id"
+    class="plan-line wall-hit-target {{selectedWallId === item.wallId && wallMoveActive ? 'wall-hit-target-moving' : ''}}"
+    style="{{item.hitStyleText}}"
+    data-wall-id="{{item.wallId}}"
+    data-world-per-stage="{{item.worldPerStage}}"
+    catchtap="handleSelectWall"
+    catchtouchstart="handleWallTouchStart"
+    catchtouchmove="handleWallTouchMove"
+    catchtouchend="handleWallTouchEnd"
+    catchtouchcancel="handleWallTouchEnd"
   ></view>
   <view wx:for="{{dimensions}}" wx:key="id" class="plan-dimension plan-dimension-{{item.kind}}" style="{{item.styleText}}"></view>
   <view wx:for="{{dimensions}}" wx:key="id" class="plan-dimension-label" style="{{item.labelStyleText}}">{{item.labelText}}</view>

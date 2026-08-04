@@ -519,6 +519,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/structure-snapshots/{snapshot_id}/wall-edit-capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Wall Edit Capabilities */
+        get: operations["get_wall_edit_capabilities_api_v1_structure_snapshots__snapshot_id__wall_edit_capabilities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/structure-snapshots/{snapshot_id}/wall-edits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply Wall Edits */
+        post: operations["apply_wall_edits_api_v1_structure_snapshots__snapshot_id__wall_edits_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/structure-snapshots/{snapshot_id}/layout": {
         parameters: {
             query?: never;
@@ -2030,6 +2064,27 @@ export interface components {
             /** Consult Lead Enabled */
             consult_lead_enabled: boolean;
         };
+        /** ApplyWallEditsRequest */
+        ApplyWallEditsRequest: {
+            /** Operations */
+            operations: (components["schemas"]["MoveWallOperation"] | components["schemas"]["DeleteWallOperation"])[];
+        };
+        /** ApplyWallEditsResponse */
+        ApplyWallEditsResponse: {
+            /** Source Structure Snapshot Id */
+            source_structure_snapshot_id: string;
+            structure_snapshot: components["schemas"]["StructureSnapshot"];
+            /** Edit Revision */
+            edit_revision: number;
+            /** Changed Room Ids */
+            changed_room_ids?: string[];
+            /** Removed Room Ids */
+            removed_room_ids?: string[];
+            /** Removed Opening Ids */
+            removed_opening_ids?: string[];
+            /** Warnings */
+            warnings?: string[];
+        };
         /** AuthSession */
         AuthSession: {
             /** User Id */
@@ -2454,6 +2509,23 @@ export interface components {
             recent_render_jobs: components["schemas"]["RenderJob"][];
             /** Recent Leads */
             recent_leads: components["schemas"]["ConsultLead"][];
+        };
+        /** DeleteWallOperation */
+        DeleteWallOperation: {
+            /** Operation Id */
+            operation_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "DELETE_WALL";
+            /** Wall Id */
+            wall_id: string;
+            /**
+             * Remove Hosted Openings
+             * @default false
+             */
+            remove_hosted_openings: boolean;
         };
         /** DesignAssetBinding */
         DesignAssetBinding: {
@@ -3140,6 +3212,22 @@ export interface components {
         ModuleAccessListResponse: {
             /** Modules */
             modules: components["schemas"]["ModuleAccessItem"][];
+        };
+        /** MoveWallOperation */
+        MoveWallOperation: {
+            /** Operation Id */
+            operation_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "MOVE_WALL";
+            /** Wall Id */
+            wall_id: string;
+            /** Delta X Mm */
+            delta_x_mm: number;
+            /** Delta Y Mm */
+            delta_y_mm: number;
         };
         /** OperationVersionCreate */
         OperationVersionCreate: {
@@ -4119,6 +4207,21 @@ export interface components {
             }[];
             /** Raw Snapshot Url */
             raw_snapshot_url?: string | null;
+            /** Source Structure Snapshot Id */
+            source_structure_snapshot_id?: string | null;
+            /** Created By User Id */
+            created_by_user_id?: string | null;
+            /**
+             * Edit Revision
+             * @default 0
+             */
+            edit_revision: number;
+            /** Edit Request Id */
+            edit_request_id?: string | null;
+            /** Edit Operations */
+            edit_operations?: {
+                [key: string]: unknown;
+            }[] | null;
         };
         /**
          * StyleCode
@@ -4557,6 +4660,48 @@ export interface components {
             /** Height */
             height: number;
         };
+        /**
+         * WallEditBlockedReason
+         * @enum {string}
+         */
+        WallEditBlockedReason: "EXTERIOR_WALL" | "CURVED_OR_UNSUPPORTED_WALL" | "LOAD_BEARING_WALL" | "UNKNOWN_LOAD_BEARING" | "INVALID_ADJACENCY" | "STRUCTURAL_ELEMENT_CONFLICT" | "WALL_GEOMETRY_INVALID" | "WALL_TOO_SHORT" | "INVALID_ENDPOINT_SUPPORT";
+        /** WallEditCapabilitiesResponse */
+        WallEditCapabilitiesResponse: {
+            /** Structure Snapshot Id */
+            structure_snapshot_id: string;
+            /** Walls */
+            walls?: components["schemas"]["WallEditCapability"][];
+        };
+        /** WallEditCapability */
+        WallEditCapability: {
+            /** Wall Id */
+            wall_id: string;
+            /** Editable */
+            editable: boolean;
+            /** Allowed Operations */
+            allowed_operations: components["schemas"]["WallEditOperationType"][];
+            blocked_reason?: components["schemas"]["WallEditBlockedReason"] | null;
+            /** Adjacent Room Ids */
+            adjacent_room_ids?: string[];
+        };
+        /**
+         * WallEditErrorCode
+         * @enum {string}
+         */
+        WallEditErrorCode: "EXTERIOR_WALL" | "CURVED_OR_UNSUPPORTED_WALL" | "LOAD_BEARING_WALL" | "UNKNOWN_LOAD_BEARING" | "INVALID_ADJACENCY" | "STRUCTURAL_ELEMENT_CONFLICT" | "WALL_GEOMETRY_INVALID" | "WALL_TOO_SHORT" | "INVALID_ENDPOINT_SUPPORT" | "IDEMPOTENCY_PAYLOAD_CONFLICT" | "IDEMPOTENCY_KEY_INVALID" | "COORDINATE_OUT_OF_RANGE" | "HOSTED_OPENING_CONFIRMATION_REQUIRED" | "MOVE_VECTOR_INVALID" | "MOVE_VECTOR_NOT_NORMAL" | "OPENING_GEOMETRY_INVALID" | "OPENING_HOST_MISSING" | "OPENING_OUTSIDE_HOST_WALL" | "OPERATION_ID_INVALID" | "OPERATION_TYPE_UNSUPPORTED" | "ROOM_AREA_TOO_SMALL" | "ROOM_BOUNDARY_NOT_CLOSED" | "ROOM_CURVE_UNSUPPORTED" | "ROOM_MERGE_TOPOLOGY_INVALID" | "ROOM_OVERLAP" | "ROOM_SELF_INTERSECTION" | "TOO_MANY_OPERATIONS" | "WALL_NOT_EDITABLE" | "WALL_NOT_FOUND" | "WALL_OVERLAP";
+        /** WallEditErrorDetail */
+        WallEditErrorDetail: {
+            code: components["schemas"]["WallEditErrorCode"];
+        };
+        /** WallEditErrorResponse */
+        WallEditErrorResponse: {
+            detail: components["schemas"]["WallEditErrorDetail"];
+        };
+        /**
+         * WallEditOperationType
+         * @enum {string}
+         */
+        WallEditOperationType: "MOVE_WALL" | "DELETE_WALL";
         /** WechatLoginRequest */
         WechatLoginRequest: {
             /**
@@ -5587,7 +5732,9 @@ export interface operations {
     get_structure_snapshot_api_v1_structure_snapshots__snapshot_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                Authorization?: string | null;
+            };
             path: {
                 snapshot_id: string;
             };
@@ -5611,6 +5758,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_wall_edit_capabilities_api_v1_structure_snapshots__snapshot_id__wall_edit_capabilities_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                snapshot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WallEditCapabilitiesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_wall_edits_api_v1_structure_snapshots__snapshot_id__wall_edits_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                Authorization?: string | null;
+            };
+            path: {
+                snapshot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyWallEditsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplyWallEditsResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WallEditErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WallEditErrorResponse"];
                 };
             };
         };

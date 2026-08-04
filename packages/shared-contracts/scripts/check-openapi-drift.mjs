@@ -7,6 +7,7 @@ import ts from "typescript";
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const packageRoot = path.resolve(scriptDir, "..");
 const styleCodesPath = path.join(packageRoot, "src", "style-codes.ts");
+const wallEditingPath = path.join(packageRoot, "src", "wall-editing.ts");
 const openapiPath = path.resolve(packageRoot, "..", "api-client", "openapi.json");
 
 function readJson(filePath) {
@@ -75,15 +76,68 @@ function assertSubset({ sourceName, sourceValues, targetName, targetValues }) {
   }
 }
 
+function assertSameValues({ sourceName, sourceValues, targetName, targetValues }) {
+  assertSubset({ sourceName, sourceValues, targetName, targetValues });
+  assertSubset({
+    sourceName: targetName,
+    sourceValues: targetValues,
+    targetName: sourceName,
+    targetValues: sourceValues,
+  });
+}
+
 const openapi = readJson(openapiPath);
 const styleCodes = extractStringArrayConst(styleCodesPath, "STYLE_CODES");
 const openapiStyleCodes = getOpenApiEnum(openapi, "StyleCode");
+const wallEditOperationTypes = extractStringArrayConst(
+  wallEditingPath,
+  "WALL_EDIT_OPERATION_TYPES",
+);
+const wallEditBlockedReasons = extractStringArrayConst(
+  wallEditingPath,
+  "WALL_EDIT_BLOCKED_REASONS",
+);
+const wallEditErrorCodes = extractStringArrayConst(
+  wallEditingPath,
+  "WALL_EDIT_ERROR_CODES",
+);
+const openapiWallEditErrorCodes = getOpenApiEnum(openapi, "WallEditErrorCode");
+const openapiWallEditOperationTypes = getOpenApiEnum(openapi, "WallEditOperationType");
+const openapiWallEditBlockedReasons = getOpenApiEnum(openapi, "WallEditBlockedReason");
 
 assertSubset({
   sourceName: "STYLE_CODES",
   sourceValues: styleCodes,
   targetName: "OpenAPI StyleCode",
   targetValues: openapiStyleCodes,
+});
+
+assertSameValues({
+  sourceName: "WALL_EDIT_OPERATION_TYPES",
+  sourceValues: wallEditOperationTypes,
+  targetName: "OpenAPI WallEditOperationType",
+  targetValues: openapiWallEditOperationTypes,
+});
+
+assertSameValues({
+  sourceName: "WALL_EDIT_BLOCKED_REASONS",
+  sourceValues: wallEditBlockedReasons,
+  targetName: "OpenAPI WallEditBlockedReason",
+  targetValues: openapiWallEditBlockedReasons,
+});
+
+assertSubset({
+  sourceName: "WALL_EDIT_BLOCKED_REASONS",
+  sourceValues: wallEditBlockedReasons,
+  targetName: "OpenAPI WallEditErrorCode",
+  targetValues: openapiWallEditErrorCodes,
+});
+
+assertSameValues({
+  sourceName: "WALL_EDIT_ERROR_CODES",
+  sourceValues: wallEditErrorCodes,
+  targetName: "OpenAPI WallEditErrorCode",
+  targetValues: openapiWallEditErrorCodes,
 });
 
 console.log("shared-contracts OpenAPI drift check passed");

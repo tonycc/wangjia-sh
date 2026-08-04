@@ -32,6 +32,26 @@ export const CAMERA_STORAGE_PREFIX = "render-space-cameras:v11:";
 // 与后端覆盖机位校验同口径:eye/target 均在房内且间距 ≥300mm
 export const MIN_CAMERA_SEPARATION_MM = 300;
 
+export function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  message: string,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
 export type SpaceState = "idle" | "rendering" | "done" | "failed";
 
 export type RenderedCameraKind = "custom";

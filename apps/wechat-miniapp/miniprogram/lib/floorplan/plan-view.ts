@@ -40,9 +40,12 @@ export type ConfirmRoom = {
 };
 
 export type PlanLine = {
+  hitStyleText: string;
   id: string;
   kindClass: string;
   styleText: string;
+  wallId: string;
+  worldPerStage: number;
 };
 
 export type PlanOpening = {
@@ -80,6 +83,7 @@ export const PLAN_STAGE_HEIGHT = 880;
 export const PLAN_STAGE_WIDTH = 704;
 
 const MIN_WALL_STAGE_THICKNESS = 5;
+const MIN_WALL_HIT_STAGE_THICKNESS = 28;
 const MIN_OPENING_STAGE_THICKNESS = 8;
 const MIN_OPENING_SPAN_MM = 80;
 const DISPLAY_PRIMARY_WALL_THICKNESS_MM = 240;
@@ -473,9 +477,17 @@ function toWallSegments(
       );
       if (styleText) {
         lines.push({
+          hitStyleText: toThickLineStyleText(
+            segment.p0,
+            segment.p1,
+            mapper,
+            Math.max(displayThickness, MIN_WALL_HIT_STAGE_THICKNESS),
+          ),
           id: `${wallId}-${index}`,
           kindClass: presentation.kindClass,
           styleText,
+          wallId,
+          worldPerStage: 1 / mapper.scale,
         });
       }
     }
@@ -561,11 +573,16 @@ function toOpeningHostThickness(
   return thicknessById.get(hostId) ?? DEFAULT_WALL_THICKNESS_MM;
 }
 
+type RoomRole = "interior" | "balcony" | "bathroom" | "outdoor";
+
 // 空间形状缓存:用于判断开门弧应朝向哪一侧。多边形预映射到屏幕坐标,
 // 与门符号渲染同坐标系,翻转/缩放下判定与视觉永远一致
 type RoomShape = {
   area: number;
+  centroid: Point2D;
   points: Point2D[];
+  role: RoomRole;
+  segments: Segment2D[];
 };
 
 // 空调机位:数据中以 room 存在(name 为 "AC"/含"空调"),是户外构造而非室内空间
@@ -573,13 +590,44 @@ export function isAcRoomName(name: string): boolean {
   return /^ac$/i.test(name.trim()) || name.includes("空调");
 }
 
-function toShape(points: Point2D[], mapper: StageMapper): RoomShape {
+function toShape(
+  points: Point2D[],
+  mapper: StageMapper,
+  role: RoomRole = "interior",
+): RoomShape {
   const mapped = points.map((point) => toStagePoint(point, mapper));
-  return { area: Math.abs(polygonArea(mapped)), points: mapped };
+  const centroid = mapped.reduce(
+    (sum, point) => ({ x: sum.x + point.x, y: sum.y + point.y }),
+    { x: 0, y: 0 },
+  );
+  if (mapped.length > 0) {
+    centroid.x /= mapped.length;
+    centroid.y /= mapped.length;
+  }
+  return {
+    area: Math.abs(polygonArea(mapped)),
+    centroid,
+    points: mapped,
+    role,
+    segments: toSegments(mapped),
+  };
 }
 
 function roomName(room: Record<string, unknown>): string {
-  return getString(room.name) || getString(room.roomName);
+  return getString(room.name) ||
+    getString(room.roomName) ||
+    getString(room.roomType) ||
+    getString(room.room_type);
+}
+
+function roomRole(name: string): RoomRole {
+  if (/阳台|balcony|terrace/i.test(name)) {
+    return "balcony";
+  }
+  if (/卫|浴|洗手|bath|toilet|washroom|lavatory/i.test(name)) {
+    return "bathroom";
+  }
+  return "interior";
 }
 
 // 室内空间(门弧朝向/户外墙判定用),空调机位不参与
@@ -589,9 +637,9 @@ function toRoomShapes(
 ): RoomShape[] {
   return sourceRooms
     .filter((room) => !isAcRoomName(roomName(room)))
-    .map(toRoomPoints)
-    .filter((points) => points.length >= 3)
-    .map((points) => toShape(points, mapper));
+    .map((room) => ({ points: toRoomPoints(room), role: roomRole(roomName(room)) }))
+    .filter(({ points }) => points.length >= 3)
+    .map(({ points, role }) => toShape(points, mapper, role));
 }
 
 function toAcShapes(
@@ -602,7 +650,7 @@ function toAcShapes(
     .filter((room) => isAcRoomName(roomName(room)))
     .map(toRoomPoints)
     .filter((points) => points.length >= 3)
-    .map((points) => toShape(points, mapper));
+    .map((points) => toShape(points, mapper, "outdoor"));
 }
 
 // 洞口线段任一侧的采样点是否落入给定形状(识别挂在空调机位上的格栅口)
@@ -646,52 +694,90 @@ function doorSideScore(point: Point2D, roomShapes: RoomShape[]): number {
   return best;
 }
 
-// 数据没有门的内/外开方向,按门洞中点两侧的房间归属确定弧线朝向:
-// 先在靠墙位置多点采样,再以较小的室内空间作为开门侧,避免狭窄房间中
-// 用单个远端采样点误判到墙体/门洞外,导致弧线翻到走廊或户外。
-function doorSideScoreAtDistances(
+type RoomSideInfo = {
+  area: number;
+  role: RoomRole;
+  shape: RoomShape;
+};
+
+function roomRolePriority(role: RoomRole): number {
+  if (role === "bathroom") {
+    return 3;
+  }
+  if (role === "interior") {
+    return 2;
+  }
+  if (role === "balcony") {
+    return 1;
+  }
+  return 0;
+}
+
+function selectRoomSideShape(shapes: RoomShape[]): RoomSideInfo | null {
+  if (shapes.length === 0) {
+    return null;
+  }
+  const selected = [...shapes].sort((left, right) =>
+    roomRolePriority(right.role) - roomRolePriority(left.role) || right.area - left.area,
+  )[0];
+  return { area: selected.area, role: selected.role, shape: selected };
+}
+
+// 门洞两侧的空间归属:优先在靠墙位置采样,失败时使用房间重心兜底。
+function roomSideInfoAtDistances(
   center: Point2D,
   normal: Point2D,
   width: number,
   sign: number,
   wallThickness: number,
   roomShapes: RoomShape[],
-): number {
+): RoomSideInfo | null {
   const nearWall = Math.max(wallThickness + 2, 6);
   const distances = [
     nearWall,
-    Math.max(nearWall, Math.min(width * 0.22, 18)),
-    Math.max(nearWall, Math.min(width * 0.45, 30)),
+    Math.max(nearWall + 4, width * 0.35),
+    Math.max(nearWall + 8, width * 0.75),
+    Math.max(nearWall + 16, width * 1.5),
   ];
   for (const distance of distances) {
-    const score = doorSideScore(
-      {
-        x: center.x + normal.x * distance * sign,
-        y: center.y + normal.y * distance * sign,
-      },
-      roomShapes,
-    );
-    // 近墙采样命中后立即采用,避免更远的采样越过薄房间又命中走廊,
-    // 把门弧错误地吸到面积更大的空间。
-    if (score > 0) {
-      return score;
+    const point = {
+      x: center.x + normal.x * distance * sign,
+      y: center.y + normal.y * distance * sign,
+    };
+    const containingShapes = roomShapes.filter((shape) => pointInPolygon(point, shape.points));
+    const selected = selectRoomSideShape(containingShapes);
+    if (selected) {
+      return selected;
     }
   }
-  return 0;
+
+  return selectRoomSideShape(
+    roomShapes.filter((shape) => {
+      const side =
+        (shape.centroid.x - center.x) * normal.x * sign +
+        (shape.centroid.y - center.y) * normal.y * sign;
+      return side > 0;
+    }),
+  );
 }
 
-function shouldFlipDoorArc(
+type DoorArcDecision = {
+  flip: boolean;
+  roomShape: RoomShape | null;
+};
+
+function resolveDoorArc(
   hinge: Point2D,
   target: Point2D,
   wallThickness: number,
   roomShapes: RoomShape[],
-): boolean {
+): DoorArcDecision {
   const deltaX = target.x - hinge.x;
   const deltaY = target.y - hinge.y;
   const width = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
 
   if (width < 1) {
-    return false;
+    return { flip: false, roomShape: null };
   }
 
   const dirX = deltaX / width;
@@ -703,30 +789,183 @@ function shouldFlipDoorArc(
   const normal = { x: -dirY, y: dirX };
   // CSS 的未翻转弧线位于门洞方向的 normal 正侧;采样应从洞口中点
   // 向两边推进,而不是从铰链沿弧线半径取一个可能落在墙里的点。
-  const plusScore = doorSideScoreAtDistances(
-    center,
-    normal,
-    width,
-    1,
-    wallThickness,
-    roomShapes,
-  );
-  const minusScore = doorSideScoreAtDistances(
-    center,
-    normal,
-    width,
-    -1,
-    wallThickness,
-    roomShapes,
-  );
+  const plusSide = roomSideInfoAtDistances(center, normal, width, 1, wallThickness, roomShapes);
+  const minusSide = roomSideInfoAtDistances(center, normal, width, -1, wallThickness, roomShapes);
 
-  if (minusScore <= 0) {
-    return false;
+  if (!minusSide) {
+    return { flip: false, roomShape: plusSide?.shape ?? null };
   }
-  if (plusScore <= 0) {
-    return true;
+  if (!plusSide) {
+    return { flip: true, roomShape: minusSide.shape };
   }
-  return minusScore < plusScore;
+
+  // 阳台门和卫生间门都优先向所属空间内部开启，再选择靠墙的合页端。
+  if (plusSide.role === "balcony" && minusSide.role !== "balcony") {
+    return { flip: false, roomShape: plusSide.shape };
+  }
+  if (minusSide.role === "balcony" && plusSide.role !== "balcony") {
+    return { flip: true, roomShape: minusSide.shape };
+  }
+  if (plusSide.role === "bathroom" && minusSide.role !== "bathroom") {
+    return { flip: false, roomShape: plusSide.shape };
+  }
+  if (minusSide.role === "bathroom" && plusSide.role !== "bathroom") {
+    return { flip: true, roomShape: minusSide.shape };
+  }
+  return minusSide.area < plusSide.area
+    ? { flip: true, roomShape: minusSide.shape }
+    : { flip: false, roomShape: plusSide.shape };
+}
+
+function pointToSegmentDistance(point: Point2D, segment: Segment2D): number {
+  const deltaX = segment.p1.x - segment.p0.x;
+  const deltaY = segment.p1.y - segment.p0.y;
+  const lengthSquared = deltaX * deltaX + deltaY * deltaY;
+  if (lengthSquared < 1) {
+    const dx = point.x - segment.p0.x;
+    const dy = point.y - segment.p0.y;
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+
+  const projection = Math.max(
+    0,
+    Math.min(
+      1,
+      ((point.x - segment.p0.x) * deltaX +
+        (point.y - segment.p0.y) * deltaY) /
+        lengthSquared,
+    ),
+  );
+  const closest = {
+    x: segment.p0.x + deltaX * projection,
+    y: segment.p0.y + deltaY * projection,
+  };
+  const dx = point.x - closest.x;
+  const dy = point.y - closest.y;
+  return Math.sqrt(dx * dx + dy * dy);
+}
+
+type DoorWallSwing = {
+  distance: number;
+  flip: boolean;
+};
+
+// 优先让合页和门扇朝靠近的垂直墙体侧布置(常规“门扇贴墙”规则)。
+// 返回 null 表示两侧都没有找到可信的邻墙，调用方再回退到房间几何推断。
+function findDoorWallSwing(
+  hinge: Point2D,
+  target: Point2D,
+  wallThickness: number,
+  mapper: StageMapper,
+  otherWallSegments: Segment2D[],
+  roomShapes: RoomShape[],
+  preferredFlip?: boolean,
+  preferredRoomShape?: RoomShape | null,
+): DoorWallSwing | null {
+  const deltaX = target.x - hinge.x;
+  const deltaY = target.y - hinge.y;
+  const width = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
+  if (width < 1) {
+    return null;
+  }
+
+  const doorDirection = { x: deltaX / width, y: deltaY / width };
+  const wallProbeStart = Math.max(wallThickness * 0.65, 4);
+  const wallProbeEnd = width + Math.max(wallThickness, 8);
+  const sampleFractions = [0.32, 0.56, 0.8, 1];
+  // 户型缩放后邻墙与门扇的像素间距可能接近半个门宽，不能只用墙厚作为阈值。
+  const maxClearance = Math.max(wallThickness * 3, width * 0.75, 24);
+  // 特殊空间(卫生间/阳台)只在所属空间轮廓内找贴墙合页,避免被客厅/走廊
+  // 的轮廓线抢走候选端点。没有明确所属空间时再回退到全量墙体。
+  const roomWallSegments = preferredRoomShape
+    ? preferredRoomShape.segments
+    : roomShapes.flatMap((shape) => shape.segments);
+  const wallSegments = preferredRoomShape
+    ? roomWallSegments
+    : [
+        ...otherWallSegments.map((sourceWall) => ({
+          p0: toStagePoint(sourceWall.p0, mapper),
+          p1: toStagePoint(sourceWall.p1, mapper),
+        })),
+        ...roomWallSegments,
+      ];
+  if (wallSegments.length === 0) {
+    return null;
+  }
+
+  function nearestWallDistance(sign: number): number | null {
+    const leafDirection = {
+      x: -doorDirection.y * sign,
+      y: doorDirection.x * sign,
+    };
+    const samples = sampleFractions.map((fraction) => ({
+      x: hinge.x + leafDirection.x * width * fraction,
+      y: hinge.y + leafDirection.y * width * fraction,
+    }));
+    let nearest = Number.POSITIVE_INFINITY;
+
+    for (const wall of wallSegments) {
+      const wallDeltaX = wall.p1.x - wall.p0.x;
+      const wallDeltaY = wall.p1.y - wall.p0.y;
+      const wallLength = Math.sqrt(wallDeltaX * wallDeltaX + wallDeltaY * wallDeltaY);
+      if (wallLength < 1) {
+        continue;
+      }
+
+      // 邻墙应与门扇方向基本平行；否则只是远处的普通墙线，不应改变开门侧。
+      const alignment = Math.abs(
+        (wallDeltaX * leafDirection.x + wallDeltaY * leafDirection.y) / wallLength,
+      );
+      if (alignment < 0.7) {
+        continue;
+      }
+
+      const projections = [wall.p0, wall.p1].map(
+        (point) =>
+          (point.x - hinge.x) * leafDirection.x +
+          (point.y - hinge.y) * leafDirection.y,
+      );
+      const minProjection = Math.min(...projections);
+      const maxProjection = Math.max(...projections);
+      if (
+        maxProjection < wallProbeStart - maxClearance ||
+        minProjection > wallProbeEnd + maxClearance
+      ) {
+        continue;
+      }
+
+      const distance = Math.min(
+        ...samples.map((sample) => pointToSegmentDistance(sample, wall)),
+      );
+      if (distance <= maxClearance) {
+        nearest = Math.min(nearest, distance);
+      }
+    }
+
+    return Number.isFinite(nearest) ? nearest : null;
+  }
+
+  const plusDistance = nearestWallDistance(1);
+  const minusDistance = nearestWallDistance(-1);
+  if (plusDistance === null && minusDistance === null) {
+    return null;
+  }
+  if (preferredFlip !== undefined) {
+    const preferredDistance = preferredFlip ? minusDistance : plusDistance;
+    return preferredDistance === null
+      ? null
+      : { distance: preferredDistance, flip: preferredFlip };
+  }
+  if (plusDistance === null) {
+    return { distance: minusDistance as number, flip: true };
+  }
+  if (minusDistance === null) {
+    return { distance: plusDistance, flip: false };
+  }
+  return {
+    distance: Math.min(plusDistance, minusDistance),
+    flip: minusDistance < plusDistance,
+  };
 }
 
 // 门符号:容器为门宽见方的正方形,origin 固定在铰链角;门扇沿容器左边,弧连接扇末端与墙洞另一端
@@ -737,8 +976,52 @@ function toDoorSymbol(
   wallThickness: number,
   mapper: StageMapper,
   roomShapes: RoomShape[],
+  otherWallSegments: Segment2D[],
 ): PlanOpening | null {
-  const hingeFirst = openSide !== "right";
+  const normalizedOpenSide = openSide.trim().toLowerCase();
+  const hasProviderHinge = normalizedOpenSide === "left" || normalizedOpenSide === "right";
+  const providerHingeFirst = normalizedOpenSide !== "right";
+  let hingeFirst = providerHingeFirst;
+  let wallSwing: DoorWallSwing | null = null;
+
+  // 两个门框端点都尝试一次，选择“室内侧 + 靠墙”的组合。
+  // provider 端点只作为平局时的优先项，避免默认 openSide 把合页固定到错误一端。
+  const candidateHingeOrder = hasProviderHinge
+    ? [providerHingeFirst, !providerHingeFirst]
+    : [true, false];
+  for (const candidateHingeFirst of candidateHingeOrder) {
+    const candidateHinge = toStagePoint(
+      candidateHingeFirst ? span.p0 : span.p1,
+      mapper,
+    );
+    const candidateTarget = toStagePoint(
+      candidateHingeFirst ? span.p1 : span.p0,
+      mapper,
+    );
+    const candidateArc = resolveDoorArc(
+      candidateHinge,
+      candidateTarget,
+      wallThickness,
+      roomShapes,
+    );
+    const candidateSwing = findDoorWallSwing(
+      candidateHinge,
+      candidateTarget,
+      wallThickness,
+      mapper,
+      otherWallSegments,
+      roomShapes,
+      candidateArc.flip,
+      candidateArc.roomShape?.role === "balcony" || candidateArc.roomShape?.role === "bathroom"
+        ? candidateArc.roomShape
+        : null,
+    );
+    if (candidateSwing && (!wallSwing || candidateSwing.distance < wallSwing.distance)) {
+      hingeFirst = candidateHingeFirst;
+      wallSwing = candidateSwing;
+    }
+  }
+
   const hinge = toStagePoint(hingeFirst ? span.p0 : span.p1, mapper);
   const target = toStagePoint(hingeFirst ? span.p1 : span.p0, mapper);
   const deltaX = target.x - hinge.x;
@@ -749,7 +1032,23 @@ function toDoorSymbol(
     return null;
   }
 
-  const flip = shouldFlipDoorArc(hinge, target, wallThickness, roomShapes);
+  const inwardArc = resolveDoorArc(hinge, target, wallThickness, roomShapes);
+  const inwardFlip = inwardArc.flip;
+  // openSide 仅作为供应商端点的平局提示,不等价于门弧的内外开方向。
+  // 门弧必须先落在室内侧，再在该侧优先贴墙，避免翻到走廊或户外。
+  const wallSideSwing = wallSwing ?? findDoorWallSwing(
+    hinge,
+    target,
+    wallThickness,
+    mapper,
+    otherWallSegments,
+    roomShapes,
+    inwardFlip,
+    inwardArc.roomShape?.role === "balcony" || inwardArc.roomShape?.role === "bathroom"
+      ? inwardArc.roomShape
+      : null,
+  );
+  const flip = wallSideSwing?.flip ?? inwardFlip;
   const normal = { x: -deltaY / width, y: deltaX / width };
   // 供应商门洞通常落在墙体中心线;门扇铰链应落在开启侧的墙内边缘,
   // 否则门叶和弧线会有一半嵌在墙厚里。翻转时开启侧为 normal 负侧。
@@ -920,6 +1219,7 @@ function toDoorSymbols(
   wallThickness: number,
   mapper: StageMapper,
   roomShapes: RoomShape[],
+  otherWallSegments: Segment2D[],
 ): (PlanOpening | null)[] {
   if (getNumber(opening.doorType) === SLIDE_DOOR_TYPE) {
     return [toSlideSymbol(id, span, wallThickness, mapper)];
@@ -933,7 +1233,17 @@ function toDoorSymbols(
   if (spanWidth * mapper.scale <= 1) {
     return [];
   }
-  return [toDoorSymbol(id, span, openSide, wallThickness, mapper, roomShapes)];
+  return [
+    toDoorSymbol(
+      id,
+      span,
+      openSide,
+      wallThickness,
+      mapper,
+      roomShapes,
+      otherWallSegments,
+    ),
+  ];
 }
 
 function toOpeningSegments(
@@ -979,7 +1289,18 @@ function toOpeningSegments(
 
     let candidates: (PlanOpening | null)[];
     if (kind === "door") {
-      candidates = toDoorSymbols(id, opening, span, wallThickness, mapper, roomShapes);
+      const otherWallSegments = [...wallSegmentById.entries()]
+        .filter(([wallId]) => wallId !== hostId)
+        .map(([, wallSegment]) => wallSegment);
+      candidates = toDoorSymbols(
+        id,
+        opening,
+        span,
+        wallThickness,
+        mapper,
+        roomShapes,
+        otherWallSegments,
+      );
     } else if (kind === "window" && getNumber(opening.windowType) === BAY_WINDOW_TYPE) {
       candidates = [toBayWindowSymbol(id, span, wallThickness, mapper, roomShapes)];
     } else {

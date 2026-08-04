@@ -21,7 +21,7 @@
 - [阶段 C 针对性重试、局部修复与候选裁决设计](2026-07-26-ai-render-stage-c-retry-local-repair-design.md) — **已确认（2026-07-26，2026-07-28 补充质量门禁模式）**；冻结 `off/plan_only/execute`、Q2/Q3 `off/shadow/enforce`、候选优先质量闸、单 bbox 修复、保护区漂移硬闸、一次全局重生成和生产准入边界
 - [AI 渲染评审维度清单](2026-07-05-ai-render-review-dimensions-checklist.md) — 渲染方案评审维度与检查项
 - [效果图页面用户自主相机设计](2026-08-03-render-space-user-camera-design.md) — **当前已实施方案**：用户在 3D 空间中提交完整相机，预览、SceneSpec 和三类控制图使用同一冻结相机；系统最佳视角和 2D 机位双轨已退出
-- [户型确认页墙体编辑设计](2026-07-28-floorplan-wall-editing-design.md) — **实施中（步骤 3 已完成）**：确认页默认同时支持空间命名和墙体选择，不增加模式切换；仅允许来源明确为非承重的室内直墙移动与删除，并采用用户派生结构快照贯穿 2D、3D、布局、机位和渲染链路；下一项为墙体编辑领域引擎
+- [户型确认页墙体编辑设计](2026-07-28-floorplan-wall-editing-design.md) — **已实施（2026-08-03）**：确认页墙体编辑、派生快照下游贯穿及开发者工具完整渲染验收均已完成
 - [设计资产运营管理设计](2026-08-02-design-asset-operations-management-design.md) — **实施中（阶段 A）**：统一管理家具 `plan_2d`/预览 3D/渲染 3D 资产的上传、质量审核、自动发布、版本和小程序降级，不引入 SKU、价格或库存
 
 ## 当前实施计划入口
@@ -40,7 +40,7 @@
 - [AI-RENDER-600 D6-C 公开生产质量准入](../plans/2026-07-28-task-ai-render-600-d6-c-production-quality-admission-implementation-plan.md) — C0-C1 完成，C2-C3 延期
 - [AI-RENDER-610 受控生产环境上线](../plans/2026-07-28-task-ai-render-610-controlled-production-launch-implementation-plan.md) — L0 `BLOCKED` 为历史快照；用户确认 production 已有真实流量，精确 SHA/config 待 AI-RENDER-620 R0 补证
 - [AI-RENDER-620 真实户型输入保真与三图风格控制整改](../plans/2026-07-29-task-ai-render-620-input-fidelity-style-ref-implementation-plan.md) — R8 本地真实流程缺陷修复完成，待新任务复测
-- [W9.6 户型墙体编辑实施计划](../plans/2026-07-28-task-W9.6-floorplan-wall-editing-implementation-plan.md) — 步骤 3 数据模型与迁移已完成，下一项为步骤 4 墙体编辑领域引擎
+- [W9.6 户型墙体编辑实施计划](../plans/2026-07-28-task-W9.6-floorplan-wall-editing-implementation-plan.md) — 已完成（2026-08-03）
 
 已完成的 AI-RENDER-000/200、B2.5-B2.8、C1-C9、D0-D7-A 和 L0 任务级计划已将关键
 结论合并到上述总记录，原文仅通过 Git 历史追溯。AI-001、供应链 P0/P1 和智能算量 v2

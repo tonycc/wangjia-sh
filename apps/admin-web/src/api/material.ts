@@ -6,6 +6,7 @@ type BrandResponse = components["schemas"]["BrandResponse"];
 type TagResponse = components["schemas"]["TagResponse"];
 type TagGroupResponse = components["schemas"]["TagGroupResponse"];
 type ProductResponse = components["schemas"]["ProductResponse"];
+type SkuResponse = components["schemas"]["SkuResponse"];
 type MaterialSearchResponse = components["schemas"]["MaterialSearchResponse"];
 
 export type CategoryCreateInput = components["schemas"]["CategoryCreate"];
@@ -50,6 +51,10 @@ export interface ProductItem extends Omit<ProductResponse, "brand_id" | "tags"> 
   unit?: string | null;
   price?: string | null;
   brand_name?: string | null;
+}
+
+export interface SkuItem extends SkuResponse {
+  spec: string | null;
 }
 
 export interface CategoryTreeResponse {
@@ -116,6 +121,10 @@ function normalizeProduct(product: ProductResponse): ProductItem {
     description: product.description ?? null,
     tags: (product.tags ?? []).map(normalizeTag),
   };
+}
+
+function normalizeSku(sku: SkuResponse): SkuItem {
+  return { ...sku, spec: sku.spec ?? null };
 }
 
 export async function listMaterialCategories(): Promise<CategoryTreeResponse> {
@@ -306,6 +315,15 @@ export async function getMaterialProduct(productId: string): Promise<ProductItem
     path: `/api/v1/supply/materials/products/${encodeURIComponent(productId)}`,
   });
   return normalizeProduct(response);
+}
+
+export async function listMaterialSkus(productId?: string): Promise<SkuItem[]> {
+  const response = await apiRequest<SkuResponse[]>({
+    method: "GET",
+    path: "/api/v1/supply/materials/skus",
+    query: { product_id: productId },
+  });
+  return response.map(normalizeSku);
 }
 
 export async function getMaterialSku(skuId: string): Promise<ProductItem> {

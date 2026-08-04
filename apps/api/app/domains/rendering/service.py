@@ -236,6 +236,7 @@ class RenderJobService:
         floorplan_snapshot, structure_snapshot = self._resolve_snapshots(
             request.plan_id,
             structure_snapshot_id=request.structure_snapshot_id,
+            user_id=user_id,
         )
         self._require_usable_structure(structure_snapshot, plan_id=request.plan_id)
 
@@ -953,12 +954,17 @@ class RenderJobService:
         plan_id: str,
         *,
         structure_snapshot_id: str | None = None,
+        user_id: str,
     ) -> tuple[db_models.FloorPlanSnapshot, db_models.StructureSnapshot]:
         if structure_snapshot_id is not None:
             normalized_id = structure_snapshot_id.strip()
             if not normalized_id:
                 raise StructureSnapshotNotFoundError(structure_snapshot_id)
-            return self._resolve_explicit_structure_snapshot(plan_id, normalized_id)
+            return self._resolve_explicit_structure_snapshot(
+                plan_id,
+                normalized_id,
+                user_id=user_id,
+            )
 
         reusable_snapshots = self._find_reusable_snapshots(plan_id)
         if reusable_snapshots is not None:
@@ -981,6 +987,8 @@ class RenderJobService:
         self,
         plan_id: str,
         structure_snapshot_id: str,
+        *,
+        user_id: str,
     ) -> tuple[db_models.FloorPlanSnapshot, db_models.StructureSnapshot]:
         structure_snapshot = self.db_session.scalar(
             select(db_models.StructureSnapshot)
@@ -988,6 +996,11 @@ class RenderJobService:
             .options(selectinload(db_models.StructureSnapshot.floor_plan_snapshot))
         )
         if structure_snapshot is None:
+            raise StructureSnapshotNotFoundError(structure_snapshot_id)
+        if (
+            structure_snapshot.created_by_user_id is not None
+            and structure_snapshot.created_by_user_id != user_id
+        ):
             raise StructureSnapshotNotFoundError(structure_snapshot_id)
         floorplan_snapshot = structure_snapshot.floor_plan_snapshot
         if floorplan_snapshot is None:
@@ -1011,7 +1024,9 @@ class RenderJobService:
         structure_snapshot = self.db_session.scalar(
             select(db_models.StructureSnapshot)
             .where(
-                db_models.StructureSnapshot.floor_plan_snapshot_id == floorplan_snapshot.id
+                db_models.StructureSnapshot.floor_plan_snapshot_id == floorplan_snapshot.id,
+                db_models.StructureSnapshot.source_structure_snapshot_id.is_(None),
+                db_models.StructureSnapshot.created_by_user_id.is_(None),
             )
             .order_by(desc(db_models.StructureSnapshot.created_at))
         )
@@ -1116,6 +1131,11 @@ class RenderJobService:
             openings=structure.openings,
             element_mesh_summary=structure.element_mesh_summary,
             raw_snapshot_url=structure.raw_snapshot_url,
+            source_structure_snapshot_id=structure.source_structure_snapshot_id,
+            created_by_user_id=structure.created_by_user_id,
+            edit_revision=structure.edit_revision,
+            edit_request_id=structure.edit_request_id,
+            edit_operations=structure.edit_operations,
         )
 
     def _resolve_initial_scene_rooms(

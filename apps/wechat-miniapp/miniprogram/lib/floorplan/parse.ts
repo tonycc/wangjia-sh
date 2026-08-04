@@ -35,6 +35,11 @@ export function getRecordList(value: unknown): Record<string, unknown>[] {
 }
 
 export function toPoint(value: unknown): Point2D | null {
+  if (Array.isArray(value)) {
+    const x = getNumber(value[0]);
+    const y = getNumber(value[1]);
+    return x === null || y === null ? null : { x, y };
+  }
   const point = getRecord(value);
 
   if (!point) {
@@ -140,6 +145,19 @@ export function toOpeningPoints(opening: Record<string, unknown>): Point2D[] {
     .filter((point): point is Point2D => point !== null);
   if (explicit.length >= 2) {
     return explicit.slice(0, 2);
+  }
+
+  const start = toPoint(opening.start);
+  const end = toPoint(opening.end);
+  if (start && end) {
+    return [start, end];
+  }
+
+  const location = getRecord(opening.location);
+  const locationStart = toPoint(location?.p0);
+  const locationEnd = toPoint(location?.p1);
+  if (locationStart && locationEnd) {
+    return [locationStart, locationEnd];
   }
 
   const points: Point2D[] = [];

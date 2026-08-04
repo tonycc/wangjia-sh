@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
@@ -10,6 +10,8 @@ from app.core.security import get_current_user_id
 from app.core.storage import build_storage
 from app.db.session import get_db_session
 from app.domains.floorplans.schemas import (
+    ApplyWallEditsRequest,
+    ApplyWallEditsResponse,
     CreateSnapshotRequest,
     CreateSnapshotResponse,
     FloorPlanAreaCatalog,
@@ -18,6 +20,8 @@ from app.domains.floorplans.schemas import (
     SaveLayoutOverrideRequest,
     StructureLayoutResponse,
     StructureSnapshot,
+    WallEditCapabilitiesResponse,
+    WallEditErrorResponse,
 )
 from app.domains.floorplans.service import (
     FloorPlanNotFoundError,
@@ -25,6 +29,10 @@ from app.domains.floorplans.service import (
     LayoutRevisionConflictError,
     LayoutValidationError,
     StructureResolutionError,
+)
+from app.domains.floorplans.wall_editing import (
+    WallEditConflictError,
+    WallEditValidationError,
 )
 from app.integrations.kujiale.base import KujialeAdapter
 from app.integrations.kujiale.cache import KujialeCache
@@ -63,6 +71,17 @@ def get_floorplan_service(
         adapter=adapter,
         cache=KujialeCache(db_session),
         storage=build_storage(settings),
+    )
+
+
+def get_structure_snapshot_service(
+    db_session: Annotated[Session, Depends(get_db_session)],
+) -> FloorPlanService:
+    """结构快照读写不触发供应商或对象存储初始化。"""
+    return FloorPlanService(
+        db_session=db_session,
+        adapter=None,
+        cache=None,
     )
 
 
@@ -140,13 +159,74 @@ def create_floorplan_snapshot(
 )
 def get_structure_snapshot(
     snapshot_id: str,
-    service: Annotated[FloorPlanService, Depends(get_floorplan_service)],
+    service: Annotated[FloorPlanService, Depends(get_structure_snapshot_service)],
+    current_user_id: Annotated[str, Depends(get_current_user_id)] = "",
 ) -> StructureSnapshot:
     """读取结构快照本体(墙/房间/洞口),供效果页 3D 预览与布局页共用同一几何。"""
     try:
-        return service.get_structure_snapshot(snapshot_id)
+        return service.get_structure_snapshot(snapshot_id, user_id=current_user_id)
     except FloorPlanNotFoundError as error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
+
+
+@router.get(
+    "/api/v1/structure-snapshots/{snapshot_id}/wall-edit-capabilities",
+    response_model=WallEditCapabilitiesResponse,
+)
+def get_wall_edit_capabilities(
+    snapshot_id: str,
+    service: Annotated[FloorPlanService, Depends(get_structure_snapshot_service)],
+    current_user_id: Annotated[str, Depends(get_current_user_id)] = "",
+) -> WallEditCapabilitiesResponse:
+    try:
+        return service.get_wall_edit_capabilities(
+            snapshot_id,
+            user_id=current_user_id,
+        )
+    except FloorPlanNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
+
+
+@router.post(
+    "/api/v1/structure-snapshots/{snapshot_id}/wall-edits",
+    response_model=ApplyWallEditsResponse,
+    responses={
+        status.HTTP_409_CONFLICT: {"model": WallEditErrorResponse},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": WallEditErrorResponse},
+    },
+)
+def apply_wall_edits(
+    snapshot_id: str,
+    request: ApplyWallEditsRequest,
+    service: Annotated[FloorPlanService, Depends(get_structure_snapshot_service)],
+    idempotency_key: Annotated[
+        str,
+        Header(alias="Idempotency-Key", min_length=1, max_length=128),
+    ],
+    current_user_id: Annotated[str, Depends(get_current_user_id)] = "",
+) -> ApplyWallEditsResponse:
+    try:
+        return service.apply_wall_edits(
+            snapshot_id,
+            user_id=current_user_id,
+            idempotency_key=idempotency_key,
+            operations=[
+                operation.model_dump(mode="python")
+                for operation in request.operations
+            ],
+        )
+    except FloorPlanNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from error
+    except WallEditConflictError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": error.code},
+        ) from error
+    except WallEditValidationError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": error.code},
+        ) from error
 
 
 @router.get(
@@ -155,7 +235,7 @@ def get_structure_snapshot(
 )
 def get_structure_layout(
     snapshot_id: str,
-    service: Annotated[FloorPlanService, Depends(get_floorplan_service)],
+    service: Annotated[FloorPlanService, Depends(get_structure_snapshot_service)],
     current_user_id: Annotated[str, Depends(get_current_user_id)] = "",
 ) -> StructureLayoutResponse:
     """LI-1/LI-2:读取结构快照的家具布局(叠加当前用户覆盖,供结构图页家具图层 + 拖拽)。"""
@@ -172,7 +252,7 @@ def get_structure_layout(
 def save_structure_layout(
     snapshot_id: str,
     request: SaveLayoutOverrideRequest,
-    service: Annotated[FloorPlanService, Depends(get_floorplan_service)],
+    service: Annotated[FloorPlanService, Depends(get_structure_snapshot_service)],
     current_user_id: Annotated[str, Depends(get_current_user_id)] = "",
 ) -> StructureLayoutResponse:
     """LI-2:保存用户拖拽后的家具布局覆盖(校验非法→422,乐观锁冲突→409),

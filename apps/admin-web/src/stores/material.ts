@@ -166,6 +166,10 @@ export const useMaterialStore = defineStore("material", () => {
     }
   }
 
+  async function listProductSkus(productId: string) {
+    return materialRepository.listSkus(productId);
+  }
+
   async function addProduct(data: Parameters<typeof materialRepository.createProduct>[0]) {
     await materialRepository.createProduct(data);
     await loadProducts();
@@ -193,7 +197,8 @@ export const useMaterialStore = defineStore("material", () => {
     loadBrands, addBrand, editBrand, removeBrand,
     loadTagGroups, addTagGroup, editTagGroup, removeTagGroup,
     addTag, editTag, removeTag,
-    loadProducts, searchProducts, loadProduct, addProduct, editProduct, removeProduct,
+    loadProducts, searchProducts, loadProduct, listProductSkus,
+    addProduct, editProduct, removeProduct,
     clearError,
   };
 });

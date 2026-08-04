@@ -1,4 +1,7 @@
-from pydantic import BaseModel, Field
+from enum import StrEnum
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, Field, model_validator
 
 
 class FloorPlanSearchResult(BaseModel):
@@ -33,6 +36,124 @@ class StructureSnapshot(BaseModel):
     openings: list[dict] = Field(default_factory=list)
     element_mesh_summary: list[dict] = Field(default_factory=list)
     raw_snapshot_url: str | None = None
+    source_structure_snapshot_id: str | None = None
+    created_by_user_id: str | None = None
+    edit_revision: int = 0
+    edit_request_id: str | None = None
+    edit_operations: list[dict] | None = None
+
+
+class MoveWallOperation(BaseModel):
+    operation_id: str = Field(min_length=1, max_length=128)
+    type: Literal["MOVE_WALL"]
+    wall_id: str = Field(min_length=1, max_length=128)
+    delta_x_mm: float
+    delta_y_mm: float
+
+
+class DeleteWallOperation(BaseModel):
+    operation_id: str = Field(min_length=1, max_length=128)
+    type: Literal["DELETE_WALL"]
+    wall_id: str = Field(min_length=1, max_length=128)
+    remove_hosted_openings: bool = False
+
+
+WallEditOperation = Annotated[
+    MoveWallOperation | DeleteWallOperation,
+    Field(discriminator="type"),
+]
+
+
+class WallEditOperationType(StrEnum):
+    MOVE_WALL = "MOVE_WALL"
+    DELETE_WALL = "DELETE_WALL"
+
+
+class WallEditBlockedReason(StrEnum):
+    EXTERIOR_WALL = "EXTERIOR_WALL"
+    CURVED_OR_UNSUPPORTED_WALL = "CURVED_OR_UNSUPPORTED_WALL"
+    LOAD_BEARING_WALL = "LOAD_BEARING_WALL"
+    UNKNOWN_LOAD_BEARING = "UNKNOWN_LOAD_BEARING"
+    INVALID_ADJACENCY = "INVALID_ADJACENCY"
+    STRUCTURAL_ELEMENT_CONFLICT = "STRUCTURAL_ELEMENT_CONFLICT"
+    WALL_GEOMETRY_INVALID = "WALL_GEOMETRY_INVALID"
+    WALL_TOO_SHORT = "WALL_TOO_SHORT"
+    INVALID_ENDPOINT_SUPPORT = "INVALID_ENDPOINT_SUPPORT"
+
+
+class WallEditErrorCode(StrEnum):
+    EXTERIOR_WALL = "EXTERIOR_WALL"
+    CURVED_OR_UNSUPPORTED_WALL = "CURVED_OR_UNSUPPORTED_WALL"
+    LOAD_BEARING_WALL = "LOAD_BEARING_WALL"
+    UNKNOWN_LOAD_BEARING = "UNKNOWN_LOAD_BEARING"
+    INVALID_ADJACENCY = "INVALID_ADJACENCY"
+    STRUCTURAL_ELEMENT_CONFLICT = "STRUCTURAL_ELEMENT_CONFLICT"
+    WALL_GEOMETRY_INVALID = "WALL_GEOMETRY_INVALID"
+    WALL_TOO_SHORT = "WALL_TOO_SHORT"
+    INVALID_ENDPOINT_SUPPORT = "INVALID_ENDPOINT_SUPPORT"
+    IDEMPOTENCY_PAYLOAD_CONFLICT = "IDEMPOTENCY_PAYLOAD_CONFLICT"
+    IDEMPOTENCY_KEY_INVALID = "IDEMPOTENCY_KEY_INVALID"
+    COORDINATE_OUT_OF_RANGE = "COORDINATE_OUT_OF_RANGE"
+    HOSTED_OPENING_CONFIRMATION_REQUIRED = "HOSTED_OPENING_CONFIRMATION_REQUIRED"
+    MOVE_VECTOR_INVALID = "MOVE_VECTOR_INVALID"
+    MOVE_VECTOR_NOT_NORMAL = "MOVE_VECTOR_NOT_NORMAL"
+    OPENING_GEOMETRY_INVALID = "OPENING_GEOMETRY_INVALID"
+    OPENING_HOST_MISSING = "OPENING_HOST_MISSING"
+    OPENING_OUTSIDE_HOST_WALL = "OPENING_OUTSIDE_HOST_WALL"
+    OPERATION_ID_INVALID = "OPERATION_ID_INVALID"
+    OPERATION_TYPE_UNSUPPORTED = "OPERATION_TYPE_UNSUPPORTED"
+    ROOM_AREA_TOO_SMALL = "ROOM_AREA_TOO_SMALL"
+    ROOM_BOUNDARY_NOT_CLOSED = "ROOM_BOUNDARY_NOT_CLOSED"
+    ROOM_CURVE_UNSUPPORTED = "ROOM_CURVE_UNSUPPORTED"
+    ROOM_MERGE_TOPOLOGY_INVALID = "ROOM_MERGE_TOPOLOGY_INVALID"
+    ROOM_OVERLAP = "ROOM_OVERLAP"
+    ROOM_SELF_INTERSECTION = "ROOM_SELF_INTERSECTION"
+    TOO_MANY_OPERATIONS = "TOO_MANY_OPERATIONS"
+    WALL_NOT_EDITABLE = "WALL_NOT_EDITABLE"
+    WALL_NOT_FOUND = "WALL_NOT_FOUND"
+    WALL_OVERLAP = "WALL_OVERLAP"
+
+
+class ApplyWallEditsRequest(BaseModel):
+    operations: list[WallEditOperation] = Field(min_length=1, max_length=20)
+
+    @model_validator(mode="after")
+    def validate_unique_operation_ids(self) -> "ApplyWallEditsRequest":
+        operation_ids = [operation.operation_id for operation in self.operations]
+        if len(operation_ids) != len(set(operation_ids)):
+            raise ValueError("operations must not contain duplicate operation_id values")
+        return self
+
+
+class WallEditCapability(BaseModel):
+    wall_id: str
+    editable: bool
+    allowed_operations: list[WallEditOperationType]
+    blocked_reason: WallEditBlockedReason | None = None
+    adjacent_room_ids: list[str] = Field(default_factory=list)
+
+
+class WallEditCapabilitiesResponse(BaseModel):
+    structure_snapshot_id: str
+    walls: list[WallEditCapability] = Field(default_factory=list)
+
+
+class ApplyWallEditsResponse(BaseModel):
+    source_structure_snapshot_id: str
+    structure_snapshot: StructureSnapshot
+    edit_revision: int
+    changed_room_ids: list[str] = Field(default_factory=list)
+    removed_room_ids: list[str] = Field(default_factory=list)
+    removed_opening_ids: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
+class WallEditErrorDetail(BaseModel):
+    code: WallEditErrorCode
+
+
+class WallEditErrorResponse(BaseModel):
+    detail: WallEditErrorDetail
 
 
 class CreateSnapshotRequest(BaseModel):

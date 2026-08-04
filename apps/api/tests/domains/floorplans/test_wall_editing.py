@@ -1,8 +1,4 @@
-"""W9.6 墙体编辑的可执行失败规格。
-
-步骤 2 只冻结行为，不提前放入生产实现。当前用 strict xfail 表示能力缺失；步骤 3-5
-逐层实现后必须移除对应 xfail，XPASS 会作为遗漏收口的硬失败。
-"""
+"""W9.6 墙体编辑领域与服务的可执行规格。"""
 
 from __future__ import annotations
 
@@ -20,11 +16,6 @@ from app.domains.floorplans.service import FloorPlanNotFoundError, FloorPlanServ
 from app.integrations.kujiale.schemas import (
     KujialeFloorPlanDetail,
     KujialeStructureMesh,
-)
-
-pytestmark = pytest.mark.xfail(
-    reason="W9.6 步骤 2：墙体编辑生产实现尚未进入步骤 3-5",
-    strict=True,
 )
 
 
@@ -275,6 +266,18 @@ def test_wall_capability_rejects_unsafe_or_unsupported_walls(
     assert _value(capability, "blocked_reason") == expected_reason
 
 
+def test_capabilities_accept_provider_collection_names() -> None:
+    snapshot = _two_room_snapshot()
+    snapshot["roomInfoList"] = snapshot.pop("rooms")
+    snapshot["wallProfile"] = snapshot.pop("walls")
+    snapshot["holeInfoList"] = snapshot.pop("openings")
+    snapshot["elementMeshInfoList"] = snapshot.pop("element_mesh_summary")
+
+    capability = _capability(snapshot, "wall-shared")
+
+    assert _value(capability, "editable") is True
+
+
 def test_move_wall_updates_connected_geometry_rooms_areas_and_opening() -> None:
     _, apply_operations, _, _ = _engine_api()
     result = apply_operations(
@@ -299,6 +302,56 @@ def test_move_wall_updates_connected_geometry_rooms_areas_and_opening() -> None:
     assert set(_value(result, "changed_room_ids")) == {"room-left", "room-right"}
 
 
+def test_domain_engine_keeps_source_snapshot_immutable() -> None:
+    _, apply_operations, _, _ = _engine_api()
+    source = _two_room_snapshot()
+    original = deepcopy(source)
+
+    apply_operations(
+        source,
+        [_operation("MOVE_WALL", delta_x_mm=500, delta_y_mm=0)],
+    )
+
+    assert source == original
+
+
+def test_move_wall_rejects_non_normal_vector() -> None:
+    Error, apply_operations, _, _ = _engine_api()
+
+    with pytest.raises(Error) as captured:
+        apply_operations(
+            _two_room_snapshot(),
+            [_operation("MOVE_WALL", delta_x_mm=0, delta_y_mm=500)],
+        )
+
+    assert captured.value.code == "MOVE_VECTOR_NOT_NORMAL"
+
+
+def test_edited_snapshot_is_consumable_by_current_spatial_model_builder() -> None:
+    from app.domains.rendering.control_maps import SpatialModelBuilder
+
+    _, apply_operations, _, _ = _engine_api()
+    result = apply_operations(
+        _two_room_snapshot(),
+        [_operation("MOVE_WALL", delta_x_mm=500, delta_y_mm=0)],
+    )
+    snapshot = _result_snapshot(result)
+
+    model = SpatialModelBuilder().build(
+        {
+            "roomInfoList": snapshot["rooms"],
+            "wallProfile": snapshot["walls"],
+            "holeInfoList": snapshot["openings"],
+            "elementMeshInfoList": snapshot["element_mesh_summary"],
+        }
+    )
+
+    assert {room.id for room in model.rooms} == {"room-left", "room-right"}
+    assert next(wall for wall in model.walls if wall.id == "wall-shared").points[
+        0
+    ].x == 4500
+
+
 def test_delete_wall_merges_rooms_inherits_larger_name_and_removes_opening() -> None:
     _, apply_operations, _, _ = _engine_api()
     result = apply_operations(
@@ -314,6 +367,11 @@ def test_delete_wall_merges_rooms_inherits_larger_name_and_removes_opening() -> 
     assert snapshot["rooms"][0]["area"] == pytest.approx(32.0)
     assert set(_value(result, "removed_room_ids")) == {"room-left", "room-right"}
     assert _value(result, "removed_opening_ids") == ["opening-shared"]
+    merged_room_id = snapshot["rooms"][0]["roomId"]
+    assert all(
+        set(wall["adjacent_room_ids"]) <= {merged_room_id}
+        for wall in snapshot["walls"]
+    )
 
 
 def test_delete_wall_generates_deterministic_merged_room_id() -> None:
@@ -376,6 +434,22 @@ def test_validation_rejects_room_below_minimum_area() -> None:
     )
 
     _assert_invalid(snapshot, "ROOM_AREA_TOO_SMALL")
+
+
+def test_validation_rejects_open_room_boundary() -> None:
+    snapshot = _two_room_snapshot()
+    snapshot["rooms"][0]["roomContour"]["curves"].pop()
+
+    _assert_invalid(snapshot, "ROOM_BOUNDARY_NOT_CLOSED")
+
+
+def test_validation_rejects_wall_below_minimum_length() -> None:
+    snapshot = _two_room_snapshot()
+    wall = snapshot["walls"][0]
+    wall["end"] = [0, 50]
+    wall["location"]["p1"] = {"x": 0, "y": 50}
+
+    _assert_invalid(snapshot, "WALL_TOO_SHORT")
 
 
 def test_validation_rejects_structural_element_conflict() -> None:
@@ -471,6 +545,22 @@ def test_service_scopes_derived_snapshot_to_owner(db_session) -> None:
 
     with pytest.raises(FloorPlanNotFoundError):
         _service(db_session).get_wall_edit_capabilities(
+            result.structure_snapshot.id,
+            user_id="user-b",
+        )
+    assert (
+        _service(db_session)
+        .get_structure_snapshot(result.structure_snapshot.id, user_id="user-a")
+        .id
+        == result.structure_snapshot.id
+    )
+    with pytest.raises(FloorPlanNotFoundError):
+        _service(db_session).get_structure_snapshot(
+            result.structure_snapshot.id,
+            user_id="user-b",
+        )
+    with pytest.raises(FloorPlanNotFoundError):
+        _service(db_session).get_structure_layout(
             result.structure_snapshot.id,
             user_id="user-b",
         )

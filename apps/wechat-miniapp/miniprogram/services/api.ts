@@ -13,6 +13,7 @@ export const MINIAPP_STORAGE_KEYS = {
   // v2 只记录用户点击“下一步”确认过的户型，不混入搜索结果。
   selectedPlanHistory: "ai-interior-selected-plan-history:v2",
   selectedRoomNameOverrides: "ai-interior-selected-room-name-overrides",
+  selectedStructureSnapshot: "ai-interior-selected-structure-snapshot:v1",
   selectedStyleTemplate: "ai-interior-selected-style-template",
 } as const;
 
@@ -23,6 +24,14 @@ export type QuotaSummary = components["schemas"]["QuotaSummary"];
 export type FloorPlanSearchResult = components["schemas"]["FloorPlanSearchResult"];
 export type CreateSnapshotResponse = components["schemas"]["CreateSnapshotResponse"];
 export type StructureSnapshot = components["schemas"]["StructureSnapshot"];
+export type WallEditCapability = components["schemas"]["WallEditCapability"];
+export type WallEditBlockedReason = components["schemas"]["WallEditBlockedReason"];
+export type MoveWallOperation = components["schemas"]["MoveWallOperation"];
+export type DeleteWallOperation = components["schemas"]["DeleteWallOperation"];
+export type WallEditOperation = MoveWallOperation | DeleteWallOperation;
+export type WallEditCapabilitiesResponse = components["schemas"]["WallEditCapabilitiesResponse"];
+export type ApplyWallEditsRequest = components["schemas"]["ApplyWallEditsRequest"];
+export type ApplyWallEditsResponse = components["schemas"]["ApplyWallEditsResponse"];
 export type StyleTemplate = components["schemas"]["StyleTemplate"];
 export type RenderJob = components["schemas"]["RenderJob"];
 export type RenderJobListItem = components["schemas"]["RenderJobListItem"];
@@ -32,6 +41,13 @@ export type CreateConsultLeadRequest = components["schemas"]["CreateConsultLeadR
 export interface SelectedRoomNameOverride {
   name: string;
   room_id: string;
+}
+
+export interface SelectedStructureSnapshot {
+  edit_revision: number;
+  plan_id: string;
+  source_structure_snapshot_id: string | null;
+  structure_snapshot_id: string;
 }
 
 export type FloorPlanSearchQuery =
@@ -152,6 +168,7 @@ export function saveSelectedPlan(plan: FloorPlanSearchResult): void {
   saveSelectedPlanHistory([plan]);
   // 换户型后清空下游流程残留，避免旧流程的空间命名/风格模板污染新流程
   wx.removeStorageSync(MINIAPP_STORAGE_KEYS.selectedRoomNameOverrides);
+  wx.removeStorageSync(MINIAPP_STORAGE_KEYS.selectedStructureSnapshot);
   wx.removeStorageSync(MINIAPP_STORAGE_KEYS.selectedStyleTemplate);
 }
 
@@ -167,6 +184,40 @@ export function getSelectedRoomNameOverrides(): SelectedRoomNameOverride[] {
   return readStorage<SelectedRoomNameOverride[]>(
     MINIAPP_STORAGE_KEYS.selectedRoomNameOverrides,
   ) ?? [];
+}
+
+export function saveSelectedStructureSnapshot(
+  planId: string,
+  snapshot: StructureSnapshot,
+): void {
+  writeStorage<SelectedStructureSnapshot>(MINIAPP_STORAGE_KEYS.selectedStructureSnapshot, {
+    edit_revision: snapshot.edit_revision,
+    plan_id: planId,
+    source_structure_snapshot_id: snapshot.source_structure_snapshot_id ?? null,
+    structure_snapshot_id: snapshot.id,
+  });
+}
+
+export function getSelectedStructureSnapshot(
+  planId?: string,
+): SelectedStructureSnapshot | null {
+  const selected = readStorage<SelectedStructureSnapshot>(
+    MINIAPP_STORAGE_KEYS.selectedStructureSnapshot,
+  );
+  if (
+    !selected
+    || typeof selected.plan_id !== "string"
+    || typeof selected.structure_snapshot_id !== "string"
+    || !selected.structure_snapshot_id
+    || (planId && selected.plan_id !== planId)
+  ) {
+    return null;
+  }
+  return selected;
+}
+
+export function clearSelectedStructureSnapshot(): void {
+  wx.removeStorageSync(MINIAPP_STORAGE_KEYS.selectedStructureSnapshot);
 }
 
 export function saveSelectedStyleTemplate(style: StyleTemplate): void {
@@ -187,6 +238,14 @@ export function getLatestRenderJob(): RenderJob | null {
 
 export function getErrorMessage(error: unknown, fallback = "操作失败"): string {
   return error instanceof Error && error.message ? error.message : fallback;
+}
+
+export function getWallEditErrorCode(error: unknown): string | null {
+  if (!(error instanceof ApiError) || typeof error.detail !== "object" || error.detail === null) {
+    return null;
+  }
+  const code = (error.detail as { code?: unknown }).code;
+  return typeof code === "string" && code ? code : null;
 }
 
 export function createIdempotencyKey(scope: string): string {
@@ -481,6 +540,30 @@ export async function getStructureSnapshot(
     auth: true,
     method: "GET",
     path: `/api/v1/structure-snapshots/${encodeURIComponent(snapshotId)}`,
+  });
+}
+
+export function getWallEditCapabilities(
+  snapshotId: string,
+): Promise<WallEditCapabilitiesResponse> {
+  return request<WallEditCapabilitiesResponse>({
+    auth: true,
+    method: "GET",
+    path: `/api/v1/structure-snapshots/${encodeURIComponent(snapshotId)}/wall-edit-capabilities`,
+  });
+}
+
+export function applyWallEdits(
+  snapshotId: string,
+  body: ApplyWallEditsRequest,
+  idempotencyKey: string,
+): Promise<ApplyWallEditsResponse> {
+  return request<ApplyWallEditsResponse>({
+    auth: true,
+    body,
+    headers: { "Idempotency-Key": idempotencyKey },
+    method: "POST",
+    path: `/api/v1/structure-snapshots/${encodeURIComponent(snapshotId)}/wall-edits`,
   });
 }
 

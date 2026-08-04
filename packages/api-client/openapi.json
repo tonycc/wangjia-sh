@@ -1739,6 +1739,22 @@
               "type": "string",
               "title": "Snapshot Id"
             }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
           }
         ],
         "responses": {
@@ -1761,6 +1777,153 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/structure-snapshots/{snapshot_id}/wall-edit-capabilities": {
+      "get": {
+        "tags": [
+          "floorplans"
+        ],
+        "summary": "Get Wall Edit Capabilities",
+        "operationId": "get_wall_edit_capabilities_api_v1_structure_snapshots__snapshot_id__wall_edit_capabilities_get",
+        "parameters": [
+          {
+            "name": "snapshot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Snapshot Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WallEditCapabilitiesResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/structure-snapshots/{snapshot_id}/wall-edits": {
+      "post": {
+        "tags": [
+          "floorplans"
+        ],
+        "summary": "Apply Wall Edits",
+        "operationId": "apply_wall_edits_api_v1_structure_snapshots__snapshot_id__wall_edits_post",
+        "parameters": [
+          {
+            "name": "snapshot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Snapshot Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyWallEditsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplyWallEditsResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WallEditErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WallEditErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
           }
         }
       }
@@ -8849,6 +9012,88 @@
         "title": "AppConfig",
         "description": "Public, non-sensitive runtime flags the miniapp reads to toggle UI entries."
       },
+      "ApplyWallEditsRequest": {
+        "properties": {
+          "operations": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/MoveWallOperation"
+                },
+                {
+                  "$ref": "#/components/schemas/DeleteWallOperation"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "type",
+                "mapping": {
+                  "DELETE_WALL": "#/components/schemas/DeleteWallOperation",
+                  "MOVE_WALL": "#/components/schemas/MoveWallOperation"
+                }
+              }
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Operations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "operations"
+        ],
+        "title": "ApplyWallEditsRequest"
+      },
+      "ApplyWallEditsResponse": {
+        "properties": {
+          "source_structure_snapshot_id": {
+            "type": "string",
+            "title": "Source Structure Snapshot Id"
+          },
+          "structure_snapshot": {
+            "$ref": "#/components/schemas/StructureSnapshot"
+          },
+          "edit_revision": {
+            "type": "integer",
+            "title": "Edit Revision"
+          },
+          "changed_room_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Changed Room Ids"
+          },
+          "removed_room_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Removed Room Ids"
+          },
+          "removed_opening_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Removed Opening Ids"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_structure_snapshot_id",
+          "structure_snapshot",
+          "edit_revision"
+        ],
+        "title": "ApplyWallEditsResponse"
+      },
       "AuthSession": {
         "properties": {
           "user_id": {
@@ -10115,6 +10360,39 @@
           "recent_leads"
         ],
         "title": "DashboardSummary"
+      },
+      "DeleteWallOperation": {
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Operation Id"
+          },
+          "type": {
+            "type": "string",
+            "const": "DELETE_WALL",
+            "title": "Type"
+          },
+          "wall_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Wall Id"
+          },
+          "remove_hosted_openings": {
+            "type": "boolean",
+            "title": "Remove Hosted Openings",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "operation_id",
+          "type",
+          "wall_id"
+        ],
+        "title": "DeleteWallOperation"
       },
       "DesignAssetBinding": {
         "properties": {
@@ -12429,6 +12707,44 @@
           "modules"
         ],
         "title": "ModuleAccessListResponse"
+      },
+      "MoveWallOperation": {
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Operation Id"
+          },
+          "type": {
+            "type": "string",
+            "const": "MOVE_WALL",
+            "title": "Type"
+          },
+          "wall_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Wall Id"
+          },
+          "delta_x_mm": {
+            "type": "number",
+            "title": "Delta X Mm"
+          },
+          "delta_y_mm": {
+            "type": "number",
+            "title": "Delta Y Mm"
+          }
+        },
+        "type": "object",
+        "required": [
+          "operation_id",
+          "type",
+          "wall_id",
+          "delta_x_mm",
+          "delta_y_mm"
+        ],
+        "title": "MoveWallOperation"
       },
       "OperationVersionCreate": {
         "properties": {
@@ -15360,6 +15676,59 @@
               }
             ],
             "title": "Raw Snapshot Url"
+          },
+          "source_structure_snapshot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Structure Snapshot Id"
+          },
+          "created_by_user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By User Id"
+          },
+          "edit_revision": {
+            "type": "integer",
+            "title": "Edit Revision",
+            "default": 0
+          },
+          "edit_request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edit Request Id"
+          },
+          "edit_operations": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edit Operations"
           }
         },
         "type": "object",
@@ -16937,6 +17306,152 @@
           "height"
         ],
         "title": "ViewportSize"
+      },
+      "WallEditBlockedReason": {
+        "type": "string",
+        "enum": [
+          "EXTERIOR_WALL",
+          "CURVED_OR_UNSUPPORTED_WALL",
+          "LOAD_BEARING_WALL",
+          "UNKNOWN_LOAD_BEARING",
+          "INVALID_ADJACENCY",
+          "STRUCTURAL_ELEMENT_CONFLICT",
+          "WALL_GEOMETRY_INVALID",
+          "WALL_TOO_SHORT",
+          "INVALID_ENDPOINT_SUPPORT"
+        ],
+        "title": "WallEditBlockedReason"
+      },
+      "WallEditCapabilitiesResponse": {
+        "properties": {
+          "structure_snapshot_id": {
+            "type": "string",
+            "title": "Structure Snapshot Id"
+          },
+          "walls": {
+            "items": {
+              "$ref": "#/components/schemas/WallEditCapability"
+            },
+            "type": "array",
+            "title": "Walls"
+          }
+        },
+        "type": "object",
+        "required": [
+          "structure_snapshot_id"
+        ],
+        "title": "WallEditCapabilitiesResponse"
+      },
+      "WallEditCapability": {
+        "properties": {
+          "wall_id": {
+            "type": "string",
+            "title": "Wall Id"
+          },
+          "editable": {
+            "type": "boolean",
+            "title": "Editable"
+          },
+          "allowed_operations": {
+            "items": {
+              "$ref": "#/components/schemas/WallEditOperationType"
+            },
+            "type": "array",
+            "title": "Allowed Operations"
+          },
+          "blocked_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WallEditBlockedReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "adjacent_room_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Adjacent Room Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "wall_id",
+          "editable",
+          "allowed_operations"
+        ],
+        "title": "WallEditCapability"
+      },
+      "WallEditErrorCode": {
+        "type": "string",
+        "enum": [
+          "EXTERIOR_WALL",
+          "CURVED_OR_UNSUPPORTED_WALL",
+          "LOAD_BEARING_WALL",
+          "UNKNOWN_LOAD_BEARING",
+          "INVALID_ADJACENCY",
+          "STRUCTURAL_ELEMENT_CONFLICT",
+          "WALL_GEOMETRY_INVALID",
+          "WALL_TOO_SHORT",
+          "INVALID_ENDPOINT_SUPPORT",
+          "IDEMPOTENCY_PAYLOAD_CONFLICT",
+          "IDEMPOTENCY_KEY_INVALID",
+          "COORDINATE_OUT_OF_RANGE",
+          "HOSTED_OPENING_CONFIRMATION_REQUIRED",
+          "MOVE_VECTOR_INVALID",
+          "MOVE_VECTOR_NOT_NORMAL",
+          "OPENING_GEOMETRY_INVALID",
+          "OPENING_HOST_MISSING",
+          "OPENING_OUTSIDE_HOST_WALL",
+          "OPERATION_ID_INVALID",
+          "OPERATION_TYPE_UNSUPPORTED",
+          "ROOM_AREA_TOO_SMALL",
+          "ROOM_BOUNDARY_NOT_CLOSED",
+          "ROOM_CURVE_UNSUPPORTED",
+          "ROOM_MERGE_TOPOLOGY_INVALID",
+          "ROOM_OVERLAP",
+          "ROOM_SELF_INTERSECTION",
+          "TOO_MANY_OPERATIONS",
+          "WALL_NOT_EDITABLE",
+          "WALL_NOT_FOUND",
+          "WALL_OVERLAP"
+        ],
+        "title": "WallEditErrorCode"
+      },
+      "WallEditErrorDetail": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/WallEditErrorCode"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "WallEditErrorDetail"
+      },
+      "WallEditErrorResponse": {
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/WallEditErrorDetail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "WallEditErrorResponse"
+      },
+      "WallEditOperationType": {
+        "type": "string",
+        "enum": [
+          "MOVE_WALL",
+          "DELETE_WALL"
+        ],
+        "title": "WallEditOperationType"
       },
       "WechatLoginRequest": {
         "properties": {

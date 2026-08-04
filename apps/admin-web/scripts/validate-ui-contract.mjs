@@ -58,6 +58,19 @@ const checks = [
     ],
   },
   {
+    file: "src/views/render-jobs/detail.vue",
+    required: [
+      "结构快照 ID",
+      "用户派生快照",
+      "原始快照",
+      "source_structure_snapshot_id",
+      "edit_revision",
+      "edit_operations",
+      "父结构快照",
+      "墙体编辑操作",
+    ],
+  },
+  {
     file: "src/router.ts",
     required: [
       "useAuthStore",

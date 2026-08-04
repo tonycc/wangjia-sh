@@ -20,6 +20,15 @@ type CreateConsultLeadRequest =
 type ConsultLeadResponse =
   paths["/api/v1/leads"]["post"]["responses"][201]["content"]["application/json"];
 
+type WallEditCapabilitiesResponse =
+  paths["/api/v1/structure-snapshots/{snapshot_id}/wall-edit-capabilities"]["get"]["responses"][200]["content"]["application/json"];
+
+type ApplyWallEditsRequest =
+  paths["/api/v1/structure-snapshots/{snapshot_id}/wall-edits"]["post"]["requestBody"]["content"]["application/json"];
+
+type ApplyWallEditsResponse =
+  paths["/api/v1/structure-snapshots/{snapshot_id}/wall-edits"]["post"]["responses"][200]["content"]["application/json"];
+
 export const apiClient = {
   listStyleTemplates(): Promise<StyleTemplatesResponse> {
     return apiRequest<StyleTemplatesResponse>({
@@ -46,6 +55,26 @@ export const apiClient = {
     return apiRequest<RenderJobResponse>({
       method: "GET",
       path: `/api/v1/render-jobs/${jobId}`,
+    });
+  },
+
+  getWallEditCapabilities(snapshotId: string): Promise<WallEditCapabilitiesResponse> {
+    return apiRequest<WallEditCapabilitiesResponse>({
+      method: "GET",
+      path: `/api/v1/structure-snapshots/${snapshotId}/wall-edit-capabilities`,
+    });
+  },
+
+  applyWallEdits(
+    snapshotId: string,
+    body: ApplyWallEditsRequest,
+    idempotencyKey: string,
+  ): Promise<ApplyWallEditsResponse> {
+    return apiRequest<ApplyWallEditsResponse>({
+      method: "POST",
+      path: `/api/v1/structure-snapshots/${snapshotId}/wall-edits`,
+      body,
+      headers: { "Idempotency-Key": idempotencyKey },
     });
   },
 

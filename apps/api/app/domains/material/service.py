@@ -490,7 +490,13 @@ class MaterialService:
         brand = MaterialBrand(
             id=str(uuid4()),
             tenant_id=tenant_id,
-            code=self._generate_internal_code(MaterialBrand, tenant_id, "brand"),
+            code=self._generate_internal_code(
+                MaterialBrand,
+                tenant_id,
+                "brand",
+                random_length=10,
+                uppercase=True,
+            ),
             name=data.name,
             country=data.country,
             description=data.description,
@@ -683,26 +689,31 @@ class MaterialService:
 
     def delete_product(self, tenant_id: str, product_id: str, subject) -> None:
         product = self._get_product_or_raise(product_id, tenant_id)
-        # Reject if active SKUs exist
-        active_sku_count = self.db_session.scalar(
-            select(func.count())
-            .select_from(MaterialSku)
-            .where(
+        # A product is created together with an initial SKU, and the admin UI
+        # does not expose a separate SKU deletion flow.  Keep the deletion
+        # soft and cascade it to every live SKU so the product can be removed
+        # without breaking historical price/quantity references.
+        live_skus = self.db_session.scalars(
+            select(MaterialSku).where(
                 MaterialSku.product_id == product_id,
                 MaterialSku.tenant_id == tenant_id,
                 MaterialSku.deleted_at.is_(None),
-                MaterialSku.status == "active",
             )
-        )
-        if active_sku_count:
-            raise MaterialInUseError("product", product_id, "active SKUs reference it")
+        ).all()
+        deleted_at = datetime.now(UTC)
+        for sku in live_skus:
+            sku.deleted_at = deleted_at
+            sku.updated_by = subject.identity_user_id
+            self._audit.record_event(
+                **_make_audit_data(subject, "sku.delete", "material_sku", sku.id),
+            )
         self.db_session.execute(
             delete(MaterialProductTag).where(
                 MaterialProductTag.tenant_id == tenant_id,
                 MaterialProductTag.product_id == product_id,
             )
         )
-        product.deleted_at = datetime.now(UTC)
+        product.deleted_at = deleted_at
         product.updated_by = subject.identity_user_id
         self.db_session.flush()
         self._audit.record_event(

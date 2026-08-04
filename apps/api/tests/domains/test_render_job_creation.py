@@ -279,6 +279,107 @@ def test_create_render_job_binds_explicit_structure_snapshot(
         )
 
 
+def test_explicit_derived_structure_snapshot_is_scoped_to_creator(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    from app.domains.rendering.service import StructureSnapshotNotFoundError
+
+    service, _ = build_service(db_session)
+    created = service.floorplan_service.create_snapshots("kjl-sz-sunshine-a2")
+    source = db_session.get(
+        db_models.StructureSnapshot,
+        created.structure_snapshot.id,
+    )
+    assert source is not None
+    derived = db_models.StructureSnapshot(
+        id="derived-owner-only",
+        floor_plan_snapshot_id=source.floor_plan_snapshot_id,
+        rooms=source.rooms,
+        walls=source.walls,
+        openings=source.openings,
+        element_mesh_summary=source.element_mesh_summary,
+        source_structure_snapshot_id=source.id,
+        created_by_user_id=user.id,
+        edit_revision=1,
+        edit_request_id="derived-owner-request",
+        edit_operations=[],
+    )
+    db_session.add(derived)
+    db_session.commit()
+
+    _, resolved = service._resolve_explicit_structure_snapshot(
+        "kjl-sz-sunshine-a2",
+        derived.id,
+        user_id=user.id,
+    )
+    assert resolved.id == derived.id
+    projected = service._to_structure_snapshot_schema(resolved)
+    assert projected is not None
+    assert projected.source_structure_snapshot_id == source.id
+    assert projected.created_by_user_id == user.id
+    assert projected.edit_revision == 1
+    assert projected.edit_request_id == "derived-owner-request"
+    assert projected.edit_operations == []
+
+    job = service.create_render_job(
+        user.id,
+        create_request().model_copy(
+            update={"structure_snapshot_id": derived.id}
+        ),
+        tenant_id=DEFAULT_TENANT_ID,
+    )
+    assert job.structure_snapshot is not None
+    assert job.structure_snapshot.id == derived.id
+    assert job.structure_snapshot.source_structure_snapshot_id == source.id
+    scene_spec = db_session.scalar(
+        select(db_models.SceneSpecSnapshot).where(
+            db_models.SceneSpecSnapshot.structure_snapshot_id == derived.id
+        )
+    )
+    assert scene_spec is not None
+
+    with pytest.raises(StructureSnapshotNotFoundError):
+        service._resolve_explicit_structure_snapshot(
+            "kjl-sz-sunshine-a2",
+            derived.id,
+            user_id="another-user",
+        )
+
+
+def test_implicit_render_snapshot_reuse_excludes_user_derived_snapshot(
+    db_session: Session,
+    user: db_models.User,
+) -> None:
+    service, _ = build_service(db_session)
+    created = service.floorplan_service.create_snapshots("kjl-sz-sunshine-a2")
+    source = db_session.get(
+        db_models.StructureSnapshot,
+        created.structure_snapshot.id,
+    )
+    assert source is not None
+    derived = db_models.StructureSnapshot(
+        id="zz-derived-newer",
+        floor_plan_snapshot_id=source.floor_plan_snapshot_id,
+        rooms=source.rooms,
+        walls=source.walls,
+        openings=source.openings,
+        element_mesh_summary=source.element_mesh_summary,
+        source_structure_snapshot_id=source.id,
+        created_by_user_id=user.id,
+        edit_revision=1,
+        edit_request_id="derived-reuse-request",
+        edit_operations=[],
+    )
+    db_session.add(derived)
+    db_session.commit()
+
+    reusable = service._find_reusable_snapshots("kjl-sz-sunshine-a2")
+
+    assert reusable is not None
+    assert reusable[1].id == source.id
+
+
 def test_resolve_initial_scene_rooms_filters_to_selected(
     db_session: Session,
 ) -> None:

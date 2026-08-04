@@ -27,6 +27,7 @@ from app.domains.material.errors import (
 )
 from app.domains.material.models import (
     MaterialCategory,
+    MaterialSku,
 )
 from app.domains.material.schemas import (
     BrandCreate,
@@ -372,7 +373,7 @@ class TestBrandCRUD:
         data = BrandCreate(name="Brand A", country="CN")
         result = service.create_brand(TENANT_ID, data, _make_subject())
         assert result.code.startswith("brand_")
-        assert len(result.code) == 22
+        assert len(result.code) == 16
         assert result.name == "Brand A"
         assert result.country == "CN"
         assert result.status == "active"
@@ -555,11 +556,18 @@ class TestProductCRUD:
         with pytest.raises(ProductNotFoundError):
             service._get_product_or_raise(prod_id, TENANT_ID)
 
-    def test_delete_product_with_active_skus_fails(self, service: MaterialService):
+    def test_delete_product_soft_deletes_all_live_skus(
+        self, service: MaterialService, db_session: Session
+    ):
         prod_id = _create_product(service, "INUSE-PROD", "In Use")
-        _create_sku(service, "ACTIVE-SKU", "Active SKU", product_id=prod_id)
-        with pytest.raises(MaterialInUseError):
-            service.delete_product(TENANT_ID, prod_id, _make_subject())
+        second_sku_id = _create_sku(service, "ACTIVE-SKU", "Active SKU", product_id=prod_id)
+        sku_ids = [sku.id for sku in service.list_skus(TENANT_ID, product_id=prod_id)]
+
+        service.delete_product(TENANT_ID, prod_id, _make_subject())
+
+        assert service.list_skus(TENANT_ID, product_id=prod_id) == []
+        assert all(db_session.get(MaterialSku, sku_id).deleted_at is not None for sku_id in sku_ids)
+        assert db_session.get(MaterialSku, second_sku_id).updated_by == "mock-user-id"
 
     def test_product_not_found(self, service: MaterialService):
         with pytest.raises(ProductNotFoundError):

@@ -16,6 +16,24 @@
   background-size: 52rpx 52rpx;
 }
 
+.layout-notice {
+  position: fixed;
+  z-index: 95;
+  top: calc(24rpx + env(safe-area-inset-top));
+  right: 28rpx;
+  left: 28rpx;
+  padding: 16rpx 20rpx;
+  background: rgba(255, 248, 235, 0.98);
+  border: 1rpx solid #efd7ad;
+  border-radius: 14rpx;
+  color: #765423;
+  font-size: 22rpx;
+  font-weight: 650;
+  line-height: 1.4;
+  text-align: center;
+  box-shadow: 0 8rpx 24rpx rgba(70, 54, 29, 0.1);
+}
+
 .error-panel {
   padding: 32rpx 28rpx;
 }

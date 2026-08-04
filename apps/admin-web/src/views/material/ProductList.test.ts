@@ -6,6 +6,8 @@ import ProductList from "./ProductList.vue";
 
 const push = vi.fn();
 const createProduct = vi.hoisted(() => vi.fn());
+const listSkus = vi.hoisted(() => vi.fn());
+const deleteProduct = vi.hoisted(() => vi.fn());
 vi.mock("vue-router", () => ({ useRouter: () => ({ push }) }));
 vi.mock("../../material/materialRepository", () => ({
   materialRepository: {
@@ -76,6 +78,8 @@ vi.mock("../../material/materialRepository", () => ({
       }],
     })),
     createProduct,
+    listSkus,
+    deleteProduct,
   },
 }));
 
@@ -84,6 +88,8 @@ describe("ProductList", () => {
     setActivePinia(createPinia());
     push.mockReset();
     createProduct.mockReset();
+    listSkus.mockReset();
+    deleteProduct.mockReset();
     createProduct.mockResolvedValue({
       id: "product-created",
       code: "prod_123456789A",
@@ -94,6 +100,20 @@ describe("ProductList", () => {
       status: "active",
       tags: [],
     });
+    listSkus.mockResolvedValue([
+      {
+        id: "sku-fridge",
+        code: "sku_FRIDGE001",
+        name: "进口双门冰箱标准款",
+        product_id: "product-fridge",
+        spec: "600mm",
+        unit: "台",
+        status: "active",
+        created_at: null,
+        updated_at: null,
+      },
+    ]);
+    deleteProduct.mockResolvedValue(undefined);
   });
 
   it("renders products from real-repository-shaped data", async () => {
@@ -106,6 +126,14 @@ describe("ProductList", () => {
     expect(wrapper.text()).toContain("进口");
   });
 
+  it("renders pagination for the filtered product list", async () => {
+    const wrapper = mount(ProductList, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+
+    expect(wrapper.find(".product-pagination").exists()).toBe(true);
+    expect(wrapper.find(".el-pagination__total").text()).toContain("1");
+  });
+
   it("opens product detail", async () => {
     const wrapper = mount(ProductList, { global: { plugins: [ElementPlus] } });
     await flushPromises();
@@ -115,6 +143,33 @@ describe("ProductList", () => {
     await detailButton!.trigger("click");
 
     expect(push).toHaveBeenCalledWith("/supply/materials/products/product-fridge");
+  });
+
+  it("opens a SKU confirmation dialog before deleting a product", async () => {
+    const wrapper = mount(ProductList, {
+      global: {
+        plugins: [ElementPlus],
+        stubs: {
+          teleport: true,
+          ElDialog: {
+            props: ["modelValue"],
+            template: "<div v-if=\"modelValue\"><slot /><slot name=\"footer\" /></div>",
+          },
+        },
+      },
+    });
+    await flushPromises();
+
+    const deleteButton = wrapper.findAll("button").find((button) => button.text() === "删除");
+    expect(deleteButton).toBeDefined();
+    await deleteButton!.trigger("click");
+    await flushPromises();
+
+    expect(listSkus).toHaveBeenCalledWith("product-fridge");
+    expect(wrapper.text()).toContain("进口双门冰箱标准款");
+    expect(wrapper.text()).toContain("sku_FRIDGE001");
+    expect(wrapper.text()).toContain("确认删除");
+    expect(deleteProduct).not.toHaveBeenCalled();
   });
 
   it("uses cascading categories and collects the initial SKU without code inputs", async () => {

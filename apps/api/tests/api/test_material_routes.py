@@ -310,7 +310,7 @@ class TestBrandRoutes:
         assert response.status_code == 201
         data = response.json()
         assert data["code"].startswith("brand_")
-        assert len(data["code"]) == 22
+        assert len(data["code"]) == 16
         assert data["status"] == "active"
 
     def test_create_brands_generate_unique_codes(self, client: TestClient):
@@ -487,6 +487,25 @@ class TestProductRoutes:
         )
         assert response.status_code == 200
         assert response.json()["brand_id"] is None
+
+    def test_delete_product_cascades_live_skus(self, client: TestClient):
+        category_id = _create_leaf_category(client, "P-CAT-DELETE", "Delete Cat")
+        product_id = client.post(
+            "/api/v1/supply/materials/products",
+            json={
+                "name": "Delete Product",
+                "category_id": category_id,
+                "initial_sku": {"name": "Delete SKU", "unit": "piece"},
+            },
+        ).json()["id"]
+
+        response = client.delete(f"/api/v1/supply/materials/products/{product_id}")
+
+        assert response.status_code == 204
+        assert client.get(f"/api/v1/supply/materials/products/{product_id}").status_code == 404
+        assert client.get(
+            "/api/v1/supply/materials/skus", params={"product_id": product_id}
+        ).json() == []
 
 
 # ===================================================================

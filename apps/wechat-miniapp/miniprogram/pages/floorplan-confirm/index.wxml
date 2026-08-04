@@ -23,6 +23,18 @@
       <view class="tip-copy">准确的空间名称生成的效果图精准度更高</view>
     </view>
 
+    <view class="safety-notice">
+      <view class="safety-notice-icon">!</view>
+      <view>结构调整仅用于效果图，不作为拆改或施工依据</view>
+    </view>
+
+    <view wx:if="{{hasEdits}}" class="edit-history-bar">
+      <view class="edit-count">已调整 {{editCount}} 项</view>
+      <button class="history-action" disabled="{{!canUndo}}" bindtap="handleUndo">撤销</button>
+      <button class="history-action" disabled="{{!canRedo}}" bindtap="handleRedo">重做</button>
+      <button class="history-action history-action-danger" bindtap="handleRestoreOriginal">恢复原户型</button>
+    </view>
+
     <view wx:if="{{loading}}" class="layout-loading">
       <view class="layout-loading-spinner"></view>
       <view class="layout-loading-text">正在加载户型结构</view>
@@ -36,10 +48,32 @@
         opening-segments="{{openingSegments}}"
         structure-elements="{{structureElements}}"
         selected-room-id="{{selectedRoomId}}"
+        selected-wall-id="{{selectedWallId}}"
         scale="{{canvasScale}}"
+        wall-move-active="{{wallMoveActive}}"
+        wall-move-invalid="{{wallMoveInvalid}}"
         bind:roomtap="handleRoomTap"
         bind:scalechange="handleViewerScaleChange"
+        bind:wallmove="handleWallMove"
+        bind:walltap="handleWallTap"
       />
+    </view>
+
+    <view wx:if="{{editErrorMessage}}" class="edit-error-message">{{editErrorMessage}}</view>
+
+    <view wx:if="{{viewMode === '2d' && selectedWallId}}" class="wall-action-bar">
+      <view class="wall-action-title">已选中非承重内墙</view>
+      <button
+        class="wall-action {{wallMoveActive ? 'wall-action-active' : ''}}"
+        disabled="{{!canMoveSelectedWall}}"
+        bindtap="handleStartWallMove"
+      >{{wallMoveActive ? '取消移动' : '移动'}}</button>
+      <button
+        class="wall-action wall-action-delete"
+        disabled="{{!canDeleteSelectedWall || wallMoveActive}}"
+        bindtap="handleDeleteWall"
+      >删除</button>
+      <button class="wall-action" bindtap="handleCancelWallSelection">取消选择</button>
     </view>
 
     <view class="three-stage-wrap" hidden="{{viewMode !== '3d'}}">
@@ -79,7 +113,8 @@
     <view class="confirm-actions">
       <button
         class="forest-button next-step-button"
-        disabled="{{loading || rooms.length === 0}}"
+        loading="{{submitting}}"
+        disabled="{{loading || submitting || rooms.length === 0 || wallMoveActive}}"
         bindtap="handleConfirm"
       >下一步</button>
     </view>

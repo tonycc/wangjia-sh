@@ -1166,7 +1166,7 @@ class MaterialMediaAsset(TenantScopedBase):
 - `GET /api/v1/supply/materials/products`
 - `POST /api/v1/supply/materials/products`
 - `PATCH /api/v1/supply/materials/products/{product_id}`
-- `DELETE /api/v1/supply/materials/products/{product_id}`(软删;若有关联 active SKU,返回 `409 MATERIAL_IN_USE`)
+- `DELETE /api/v1/supply/materials/products/{product_id}`(软删;同步软删该产品下所有未删除 SKU,保留历史价格/算量引用)
 - `GET /api/v1/supply/materials/skus`
 - `POST /api/v1/supply/materials/skus`
 - `PATCH /api/v1/supply/materials/skus/{sku_id}`

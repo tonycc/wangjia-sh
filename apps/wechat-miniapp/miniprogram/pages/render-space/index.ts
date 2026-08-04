@@ -41,6 +41,7 @@ import {
   sceneImageUrl,
   selectedCameraForSpace,
   showRenderChargeConfirm,
+  withTimeout,
   writeStoredCameras,
   type RenderJobResult,
 } from "../../lib/render-space/index";
@@ -48,6 +49,7 @@ import type { ThreeFurnitureItem, ThreeSceneData } from "../../lib/floorplan/thr
 import { toThreeFurnitureItems, toThreeSceneData } from "../../lib/floorplan/three-scene";
 const USER_CAMERA_EYE_HEIGHT_MM = 1600;
 const USER_CAMERA_TARGET_HEIGHT_MM = 1000;
+const THUMBNAIL_SNAPSHOT_TIMEOUT_MS = 5000;
 
 interface SpaceItem extends SpaceCore {
   state: SpaceState;
@@ -425,7 +427,11 @@ Page({
           if (this.thumbnailGeneration !== generation) {
             return "";
           }
-          const thumbnailUrl = await viewer.snapshotView(camera);
+          const thumbnailUrl = await withTimeout(
+            viewer.snapshotView(camera),
+            THUMBNAIL_SNAPSHOT_TIMEOUT_MS,
+            "3D 默认机位缩略图导出超时",
+          );
           return thumbnailUrl;
         } catch (error) {
           lastError = error;

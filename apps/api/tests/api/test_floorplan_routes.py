@@ -9,6 +9,8 @@ from sqlalchemy.pool import StaticPool
 from app.core.security import create_session_token
 from app.db.base import Base
 from app.db.session import get_db_session
+from app.domains.floorplans.router import get_structure_snapshot_service
+from app.domains.floorplans.wall_editing import WallEditConflictError
 from app.main import app
 
 
@@ -85,6 +87,163 @@ def test_create_floorplan_snapshot_route_returns_404_for_unknown_plan(
     )
 
     assert response.status_code == 404
+
+
+def test_get_structure_snapshot_route_requires_auth(client: TestClient) -> None:
+    response = client.get("/api/v1/structure-snapshots/snapshot-001")
+
+    assert response.status_code == 401
+
+
+def test_wall_edit_capabilities_route_requires_auth(client: TestClient) -> None:
+    response = client.get(
+        "/api/v1/structure-snapshots/snapshot-001/wall-edit-capabilities"
+    )
+
+    assert response.status_code == 401
+
+
+def test_wall_edit_capabilities_route_returns_service_contract(
+    client: TestClient,
+) -> None:
+    class FakeService:
+        def get_wall_edit_capabilities(self, snapshot_id: str, *, user_id: str):
+            assert snapshot_id == "snapshot-001"
+            assert user_id == "floorplan-route-user"
+            return {
+                "structure_snapshot_id": snapshot_id,
+                "walls": [
+                    {
+                        "wall_id": "wall-shared",
+                        "editable": True,
+                        "allowed_operations": ["MOVE_WALL", "DELETE_WALL"],
+                        "blocked_reason": None,
+                        "adjacent_room_ids": ["room-left", "room-right"],
+                    }
+                ],
+            }
+
+    app.dependency_overrides[get_structure_snapshot_service] = FakeService
+    try:
+        response = client.get(
+            "/api/v1/structure-snapshots/snapshot-001/wall-edit-capabilities",
+            headers=consumer_auth_headers(),
+        )
+    finally:
+        app.dependency_overrides.pop(get_structure_snapshot_service, None)
+
+    assert response.status_code == 200
+    assert response.json()["walls"][0]["wall_id"] == "wall-shared"
+
+
+def test_apply_wall_edits_route_requires_idempotency_key(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/structure-snapshots/snapshot-001/wall-edits",
+        headers=consumer_auth_headers(),
+        json={
+            "operations": [
+                {
+                    "operation_id": "move-001",
+                    "type": "MOVE_WALL",
+                    "wall_id": "wall-shared",
+                    "delta_x_mm": 500,
+                    "delta_y_mm": 0,
+                }
+            ]
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_apply_wall_edits_route_maps_idempotency_conflict(client: TestClient) -> None:
+    class FakeService:
+        def apply_wall_edits(self, *args, **kwargs):
+            raise WallEditConflictError("IDEMPOTENCY_PAYLOAD_CONFLICT")
+
+    app.dependency_overrides[get_structure_snapshot_service] = FakeService
+    try:
+        response = client.post(
+            "/api/v1/structure-snapshots/snapshot-001/wall-edits",
+            headers={
+                **consumer_auth_headers(),
+                "Idempotency-Key": "edit-request-001",
+            },
+            json={
+                "operations": [
+                    {
+                        "operation_id": "move-001",
+                        "type": "MOVE_WALL",
+                        "wall_id": "wall-shared",
+                        "delta_x_mm": 500,
+                        "delta_y_mm": 0,
+                    }
+                ]
+            },
+        )
+    finally:
+        app.dependency_overrides.pop(get_structure_snapshot_service, None)
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "IDEMPOTENCY_PAYLOAD_CONFLICT"
+
+
+def test_apply_wall_edits_route_returns_derived_snapshot(client: TestClient) -> None:
+    captured: dict = {}
+
+    class FakeService:
+        def apply_wall_edits(self, snapshot_id: str, **kwargs):
+            captured.update(snapshot_id=snapshot_id, **kwargs)
+            return {
+                "source_structure_snapshot_id": snapshot_id,
+                "structure_snapshot": {
+                    "id": "snapshot-derived",
+                    "floor_plan_snapshot_id": "floorplan-001",
+                    "rooms": [],
+                    "walls": [],
+                    "openings": [],
+                    "element_mesh_summary": [],
+                    "source_structure_snapshot_id": snapshot_id,
+                    "created_by_user_id": kwargs["user_id"],
+                    "edit_revision": 1,
+                    "edit_request_id": kwargs["idempotency_key"],
+                    "edit_operations": kwargs["operations"],
+                },
+                "edit_revision": 1,
+                "changed_room_ids": ["room-left", "room-right"],
+                "removed_room_ids": [],
+                "removed_opening_ids": [],
+                "warnings": [],
+            }
+
+    app.dependency_overrides[get_structure_snapshot_service] = FakeService
+    try:
+        response = client.post(
+            "/api/v1/structure-snapshots/snapshot-001/wall-edits",
+            headers={
+                **consumer_auth_headers(),
+                "Idempotency-Key": "edit-request-001",
+            },
+            json={
+                "operations": [
+                    {
+                        "operation_id": "move-001",
+                        "type": "MOVE_WALL",
+                        "wall_id": "wall-shared",
+                        "delta_x_mm": 500,
+                        "delta_y_mm": 0,
+                    }
+                ]
+            },
+        )
+    finally:
+        app.dependency_overrides.pop(get_structure_snapshot_service, None)
+
+    assert response.status_code == 200
+    assert response.json()["structure_snapshot"]["id"] == "snapshot-derived"
+    assert captured["user_id"] == "floorplan-route-user"
+    assert captured["idempotency_key"] == "edit-request-001"
+    assert captured["operations"][0]["type"] == "MOVE_WALL"
 
 
 def test_list_floorplan_areas_route_returns_mock_catalog(client: TestClient) -> None:

@@ -20,6 +20,13 @@ type FurnitureDragState = {
   lastY: number;
 };
 
+type WallDragState = {
+  lastX: number;
+  lastY: number;
+  wallId: string;
+  worldPerStage: number;
+};
+
 type PlanViewerState = {
   furnitureDrag: FurnitureDragState | null;
   gesture: ViewportGestureController | null;
@@ -31,6 +38,7 @@ type PlanViewerState = {
   rotationBase: number;
   rpxPerPx: number;
   suppressNextRoomTap: boolean;
+  wallDrag: WallDragState | null;
 };
 
 // 组件实例私有状态（手势控制器等不可序列化对象不放入 data）。
@@ -51,6 +59,7 @@ function getState(component: object): PlanViewerState {
       rotationBase: 0,
       rpxPerPx: 2,
       suppressNextRoomTap: false,
+      wallDrag: null,
     };
     stateMap.set(component, state);
   }
@@ -110,6 +119,10 @@ Component({
       type: String,
       value: "",
     },
+    selectedWallId: {
+      type: String,
+      value: "",
+    },
     structureElements: {
       type: Array,
       value: [] as PlanElement[],
@@ -117,6 +130,14 @@ Component({
     wallSegments: {
       type: Array,
       value: [] as PlanLine[],
+    },
+    wallMoveActive: {
+      type: Boolean,
+      value: false,
+    },
+    wallMoveInvalid: {
+      type: Boolean,
+      value: false,
     },
   },
 
@@ -275,6 +296,86 @@ Component({
         stageDx: 0,
         stageDy: 0,
       });
+    },
+
+    handleWallTouchStart(event: WechatMiniprogram.TouchEvent) {
+      if (!this.properties.wallMoveActive) {
+        return;
+      }
+
+      const wallId = String(event.currentTarget.dataset.wallId ?? "");
+      const worldPerStage = Number(event.currentTarget.dataset.worldPerStage ?? 0);
+      const touch = event.touches[0];
+      if (
+        !touch
+        || !wallId
+        || wallId !== this.properties.selectedWallId
+        || !Number.isFinite(worldPerStage)
+        || worldPerStage <= 0
+      ) {
+        return;
+      }
+
+      getState(this).wallDrag = {
+        lastX: touch.clientX,
+        lastY: touch.clientY,
+        wallId,
+        worldPerStage,
+      };
+      this.triggerEvent("wallmove", { phase: "start", wallId, worldDx: 0, worldDy: 0 });
+    },
+
+    handleWallTouchMove(event: WechatMiniprogram.TouchEvent) {
+      const state = getState(this);
+      const drag = state.wallDrag;
+      const touch = event.touches[0];
+      if (!drag || !touch) {
+        return;
+      }
+
+      const deltaPxX = touch.clientX - drag.lastX;
+      const deltaPxY = touch.clientY - drag.lastY;
+      drag.lastX = touch.clientX;
+      drag.lastY = touch.clientY;
+
+      const scale = clampCanvasScale(this.properties.scale);
+      const rotationRad = (state.rotation * Math.PI) / 180;
+      const rpxX = deltaPxX * state.rpxPerPx;
+      const rpxY = deltaPxY * state.rpxPerPx;
+      const stageDx = (rpxX * Math.cos(rotationRad) + rpxY * Math.sin(rotationRad)) / scale;
+      const stageDy = (-rpxX * Math.sin(rotationRad) + rpxY * Math.cos(rotationRad)) / scale;
+      this.triggerEvent("wallmove", {
+        phase: "move",
+        wallId: drag.wallId,
+        worldDx: stageDx * drag.worldPerStage,
+        worldDy: -stageDy * drag.worldPerStage,
+      });
+    },
+
+    handleWallTouchEnd() {
+      const state = getState(this);
+      const drag = state.wallDrag;
+      if (!drag) {
+        return;
+      }
+
+      state.wallDrag = null;
+      this.triggerEvent("wallmove", {
+        phase: "end",
+        wallId: drag.wallId,
+        worldDx: 0,
+        worldDy: 0,
+      });
+    },
+
+    handleSelectWall(event: WechatMiniprogram.TouchEvent) {
+      if (getState(this).wallDrag) {
+        return;
+      }
+      const wallId = String(event.currentTarget.dataset.wallId ?? "");
+      if (wallId) {
+        this.triggerEvent("walltap", { wallId });
+      }
     },
 
     handleSelectRoom(event: WechatMiniprogram.TouchEvent) {

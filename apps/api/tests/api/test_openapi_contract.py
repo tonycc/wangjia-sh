@@ -82,3 +82,29 @@ def test_openapi_exposes_render_job_room_name_overrides_contract() -> None:
     assert "/api/v1/render-jobs/{job_id}/scenes/{scene_id}/retry" in paths
     assert "/api/v1/render-jobs/{job_id}/quota-reversal" in paths
     assert "/api/v1/structure-snapshots/{snapshot_id}" in paths
+
+
+def test_openapi_exposes_wall_editing_contract() -> None:
+    schema = app.openapi()
+    paths = schema["paths"]
+    components = schema["components"]["schemas"]
+
+    capability_path = (
+        "/api/v1/structure-snapshots/{snapshot_id}/wall-edit-capabilities"
+    )
+    edit_path = "/api/v1/structure-snapshots/{snapshot_id}/wall-edits"
+    assert capability_path in paths
+    assert edit_path in paths
+    capability_parameters = paths[capability_path]["get"]["parameters"]
+    edit_parameters = paths[edit_path]["post"]["parameters"]
+    assert any(parameter["name"] == "Authorization" for parameter in capability_parameters)
+    assert any(parameter["name"] == "Authorization" for parameter in edit_parameters)
+
+    assert components["WallEditOperationType"]["enum"] == [
+        "MOVE_WALL",
+        "DELETE_WALL",
+    ]
+    assert "UNKNOWN_LOAD_BEARING" in components["WallEditBlockedReason"]["enum"]
+    assert "ROOM_SELF_INTERSECTION" in components["WallEditErrorCode"]["enum"]
+    assert "409" in paths[edit_path]["post"]["responses"]
+    assert "422" in paths[edit_path]["post"]["responses"]

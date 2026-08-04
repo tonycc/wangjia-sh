@@ -76,6 +76,138 @@
   min-width: 0;
 }
 
+.safety-notice {
+  position: absolute;
+  z-index: 4;
+  top: 112rpx;
+  right: 28rpx;
+  left: 28rpx;
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  min-height: 48rpx;
+  padding: 8rpx 18rpx;
+  background: rgba(255, 248, 235, 0.96);
+  border: 1rpx solid #efd7ad;
+  border-radius: 14rpx;
+  color: #765423;
+  font-size: 21rpx;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.safety-notice-icon {
+  display: flex;
+  flex: 0 0 30rpx;
+  align-items: center;
+  justify-content: center;
+  width: 30rpx;
+  height: 30rpx;
+  background: #e29a37;
+  border-radius: 50%;
+  color: #ffffff;
+  font-size: 21rpx;
+  font-weight: 800;
+}
+
+.edit-history-bar {
+  position: absolute;
+  z-index: 12;
+  top: 176rpx;
+  right: 28rpx;
+  left: 28rpx;
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  min-height: 56rpx;
+  padding: 8rpx 12rpx 8rpx 18rpx;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1rpx solid #e1e5e1;
+  border-radius: 16rpx;
+  box-shadow: 0 8rpx 22rpx rgba(34, 44, 38, 0.08);
+}
+
+.edit-count {
+  flex: 1;
+  color: #414a43;
+  font-size: 22rpx;
+  font-weight: 700;
+}
+
+.history-action,
+.wall-action {
+  min-width: 72rpx;
+  height: 48rpx;
+  margin: 0;
+  padding: 0 12rpx;
+  background: #f2f4f2;
+  border: 0;
+  border-radius: 12rpx;
+  color: #354039;
+  font-size: 21rpx;
+  font-weight: 700;
+  line-height: 48rpx;
+}
+
+.history-action[disabled],
+.wall-action[disabled] {
+  background: #f5f6f5;
+  color: #b4bab5;
+}
+
+.history-action-danger {
+  color: #9c493e;
+}
+
+.wall-action-bar {
+  position: fixed;
+  z-index: 86;
+  right: 28rpx;
+  bottom: calc(248rpx + env(safe-area-inset-bottom));
+  left: 28rpx;
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 14rpx 16rpx;
+  background: rgba(255, 255, 255, 0.97);
+  border: 1rpx solid #e0e4e0;
+  border-radius: 18rpx;
+  box-shadow: 0 14rpx 38rpx rgba(31, 43, 35, 0.16);
+}
+
+.wall-action-title {
+  flex: 1;
+  color: #39423c;
+  font-size: 21rpx;
+  font-weight: 700;
+}
+
+.wall-action-active {
+  background: #e7953f;
+  color: #ffffff;
+}
+
+.wall-action-delete {
+  color: #b8463d;
+}
+
+.edit-error-message {
+  position: fixed;
+  z-index: 88;
+  right: 28rpx;
+  bottom: calc(326rpx + env(safe-area-inset-bottom));
+  left: 28rpx;
+  padding: 14rpx 18rpx;
+  background: rgba(255, 239, 237, 0.98);
+  border: 1rpx solid #efc4bf;
+  border-radius: 14rpx;
+  color: #a13f36;
+  font-size: 22rpx;
+  font-weight: 650;
+  line-height: 1.4;
+  text-align: center;
+}
+
 .loading-panel {
   position: absolute;
   z-index: 4;

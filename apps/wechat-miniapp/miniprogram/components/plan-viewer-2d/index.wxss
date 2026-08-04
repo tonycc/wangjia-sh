@@ -158,6 +158,28 @@
   background: #6f766f;
 }
 
+.wall-line-selected {
+  z-index: 8;
+  background: #e7953f;
+  box-shadow: 0 0 0 5rpx rgba(231, 149, 63, 0.24);
+}
+
+.wall-line-invalid {
+  background: #d94a45;
+  box-shadow: 0 0 0 5rpx rgba(217, 74, 69, 0.24);
+}
+
+/* 独立透明命中层扩大触摸热区，不改变墙体实际展示厚度。 */
+.wall-hit-target {
+  z-index: 9;
+  background: transparent;
+  pointer-events: auto;
+}
+
+.wall-hit-target-moving {
+  background: rgba(231, 149, 63, 0.08);
+}
+
 /* 开口符号容器:定位与旋转由内联样式给出 */
 .plan-opening {
   position: absolute;

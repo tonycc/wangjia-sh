@@ -523,10 +523,49 @@ for (const snippet of ["saveSelectedRoomNameOverrides", "room_id:", "name: room.
   }
 }
 for (const snippet of [
+  "结构调整仅用于效果图，不作为拆改或施工依据",
+  'bind:walltap="handleWallTap"',
+  'bind:wallmove="handleWallMove"',
+  "handleUndo",
+  "handleRedo",
+  "handleRestoreOriginal",
+  "handleDeleteWall",
+]) {
+  if (!floorplanConfirmMarkup.includes(snippet)) {
+    failures.push(`确认户型页缺少墙体编辑交互或安全提示: ${snippet}`);
+  }
+}
+for (const snippet of [
+  "getWallEditCapabilities",
+  "applyWallEdits",
+  "applyWallEditOperationsLocally",
+  "submitIdempotencyKey",
+  "roomNameOverrides",
+  "saveSelectedStructureSnapshot",
+]) {
+  if (!floorplanConfirmScript.includes(snippet)) {
+    failures.push(`确认户型页缺少墙体编辑草稿或提交链路: ${snippet}`);
+  }
+}
+for (const snippet of [
+  "getWallEditCapabilities",
+  "applyWallEdits",
+  '"Idempotency-Key"',
+  "/wall-edit-capabilities",
+  "/wall-edits",
+]) {
+  if (!miniappApiScript.includes(snippet)) {
+    failures.push(`小程序 API 服务缺少墙体编辑契约: ${snippet}`);
+  }
+}
+for (const snippet of [
   "selectedRoomNameOverrides",
+  "selectedStructureSnapshot",
   "selectedStyleTemplate",
   "saveSelectedRoomNameOverrides",
   "getSelectedRoomNameOverrides",
+  "saveSelectedStructureSnapshot",
+  "getSelectedStructureSnapshot",
   "saveSelectedStyleTemplate",
   "getSelectedStyleTemplate",
 ]) {
@@ -546,7 +585,8 @@ const layoutConfirmScriptPath = "miniprogram/pages/layout-confirm/index.ts";
 if (existsSync(join(root, layoutConfirmScriptPath))) {
   const layoutConfirmScript = readText(layoutConfirmScriptPath);
   for (const snippet of [
-    "createFloorplanSnapshot",
+    "getSelectedStructureSnapshot",
+    "getStructureSnapshot",
     "getSelectedStyleTemplate",
     "getSelectedRoomNameOverrides",
     "/pages/render-space/index?snapshotId=",
@@ -557,9 +597,12 @@ if (existsSync(join(root, layoutConfirmScriptPath))) {
   }
   if (
     !layoutConfirmScript.includes("getSelectedRoomNameOverrides()") ||
-    !layoutConfirmScript.includes("toLayoutPreview(snapshots.structure_snapshot, overrides)")
+    !layoutConfirmScript.includes("toLayoutPreview(structureSnapshot, overrides)")
   ) {
     failures.push("户型布局确认页生成家具布局时必须使用确认户型页保存的空间命名");
+  }
+  if (layoutConfirmScript.includes("createFloorplanSnapshot")) {
+    failures.push("户型布局确认页不得按 plan_id 重新创建原始快照覆盖墙体编辑结果");
   }
 }
 const renderSpaceScriptPath = "miniprogram/pages/render-space/index.ts";
@@ -749,9 +792,14 @@ for (const snippet of ["createFloorplanSnapshot", "structure_snapshot", "rooms: 
     failures.push(`确认户型页必须使用后端户型结构数据: ${snippet}`);
   }
 }
-for (const snippet of ["onShow()", "this.data.plan", "void this.loadStructure(this.data.plan)"]) {
+for (const snippet of [
+  "onShow()",
+  "this.data.plan",
+  "getEditState(this).sourceSnapshot",
+  "void this.loadStructure(this.data.plan)",
+]) {
   if (!floorplanConfirmScript.includes(snippet)) {
-    failures.push(`确认户型页显示时必须重新拉取后端 mesh 数据: ${snippet}`);
+    failures.push(`确认户型页显示时必须保留当前草稿并按需加载后端 mesh 数据: ${snippet}`);
   }
 }
 for (const snippet of ["plan-viewer-2d", "structure-viewer-3d"]) {
@@ -779,9 +827,27 @@ for (const snippet of [
   "toCanvasTransformStyle",
   "scalechange",
   "roomtap",
+  "walltap",
+  "wallmove",
 ]) {
   if (!planViewer2dScript.includes(snippet)) {
     failures.push(`2D 户型组件缺少触摸旋转缩放交互: ${snippet}`);
+  }
+}
+for (const snippet of [
+  "wall-hit-target",
+  "selectedWallId",
+  "handleWallTouchStart",
+  "handleWallTouchMove",
+  "handleWallTouchEnd",
+]) {
+  if (!planViewer2dScript.includes(snippet) && !planViewer2dMarkup.includes(snippet)) {
+    failures.push(`2D 户型组件缺少墙体独立命中或拖动能力: ${snippet}`);
+  }
+}
+for (const snippet of ["wall-line-selected", "wall-line-invalid", "wall-hit-target"]) {
+  if (!planViewer2dStyle.includes(snippet)) {
+    failures.push(`2D 户型组件缺少墙体编辑状态样式: ${snippet}`);
   }
 }
 for (const snippet of [

@@ -6,12 +6,13 @@ import type {
   StyleTemplate,
 } from "../../services/api";
 import {
-  createFloorplanSnapshot,
   getErrorMessage,
   getSelectedPlan,
   getSelectedRoomNameOverrides,
+  getSelectedStructureSnapshot,
   getSelectedStyleTemplate,
   getStructureLayout,
+  getStructureSnapshot,
   saveLayoutOverride,
 } from "../../services/api";
 import { ApiError } from "../../services/api";
@@ -330,6 +331,7 @@ Page({
     previewFurniture: [] as PlanFurniture[],
     previewScale: 1,
     layoutPresentation: "structure" as LayoutPresentation,
+    layoutNotice: "",
     layoutDecorStyle: "modern-minimal" as ReturnType<typeof toLayoutDecorStyle>,
     // 鸟瞰 3D:整屋娃娃屋(木地板+真实家具模型),与 2D 布局图切换。浏览态,家具编辑仍在 2D
     viewMode: "2d" as "2d" | "3d",
@@ -407,15 +409,22 @@ Page({
     this.setData({
       errorMessage: "",
       layoutPresentation: "structure",
+      layoutNotice: "",
       loading: true,
       previewFurniture: [],
       rooms: [],
     });
 
     try {
-      const snapshots = await createFloorplanSnapshot(plan.plan_id);
+      const selectedSnapshot = getSelectedStructureSnapshot(plan.plan_id);
+      if (!selectedSnapshot) {
+        throw new Error("当前流程缺少已确认的户型结构，请返回确认户型");
+      }
+      const structureSnapshot = await getStructureSnapshot(
+        selectedSnapshot.structure_snapshot_id,
+      );
       const overrides = getSelectedRoomNameOverrides();
-      const preview = toLayoutPreview(snapshots.structure_snapshot, overrides);
+      const preview = toLayoutPreview(structureSnapshot, overrides);
 
       if (preview.rooms.length === 0) {
         this.setData({
@@ -426,17 +435,17 @@ Page({
       }
 
       // 结构层与户型确认页同一渲染(墙/门窗/飘窗符号),空间名应用用户命名
-      this.structureSnapshot = snapshots.structure_snapshot;
+      this.structureSnapshot = structureSnapshot;
       this.setData({
         loading: false,
         previewStructure: this.buildStructureView(),
         // 鸟瞰 3D 结构数据(整屋墙体/门窗,与户型确认页 3D 同源);家具随布局到位再补
         threeSceneData: this.buildThreeSceneData(),
         rooms: preview.rooms,
-        structureSnapshotId: snapshots.structure_snapshot.id,
+        structureSnapshotId: structureSnapshot.id,
       });
 
-      void this.loadGeometricPreview(snapshots.structure_snapshot.id);
+      void this.loadGeometricPreview(structureSnapshot.id);
     } catch (error) {
       this.setData({
         errorMessage: getErrorMessage(error, "户型布局加载失败"),
@@ -660,6 +669,9 @@ Page({
       await new Promise<void>((resolve) => {
         this.setData({
           layoutPresentation: "draft",
+          layoutNotice: layout.override_stale
+            ? "户型结构已调整，原家具摆位已失效，已按新户型重新生成布局"
+            : "",
           previewFurniture: draftFurniture,
           // 鸟瞰 3D 家具(含用户覆盖);与 render-space 同源 toThreeFurnitureItems,聚焦时只取该空间
           threeFurniture: toThreeFurnitureItems(layout, this.data.focusRoomId || undefined),
