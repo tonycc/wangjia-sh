@@ -36,6 +36,8 @@ def test_tenant_can_list_read_update_and_compare_quantity_operations():
                 "project": {"code": "XM-ROUTE", "name": "路由项目"},
                 "model_key": "route-model",
                 "source_version": "v1",
+                "model_version_no": "2026.08.05-01",
+                "update_content": "更新客厅墙面算量",
                 "components": [
                     {
                         "code": "component-1",
@@ -128,6 +130,8 @@ def test_tenant_can_list_read_update_and_compare_quantity_operations():
         detail = client.get(f"/api/v1/supply/quantities/{sheet_id}")
         assert detail.status_code == 200
         assert detail.json()["faces"][0]["code"] == "face-1"
+        assert detail.json()["faces"][0]["component_name"] == "组件"
+        assert detail.json()["parts"][0]["component_name"] == "组件"
         operation_id = detail.json()["operation_versions"][0]["id"]
         part_id = detail.json()["parts"][0]["id"]
 
@@ -144,6 +148,7 @@ def test_tenant_can_list_read_update_and_compare_quantity_operations():
             json={"quantity": 2, "notes": "调整数量"},
         )
         assert updated.status_code == 200
+        assert updated.json()["component_name"] == "组件"
         original_detail = client.get(
             f"/api/v1/supply/quantities/{sheet_id}",
             params={"operation_version_id": operation_id},
@@ -174,6 +179,36 @@ def test_tenant_can_list_read_update_and_compare_quantity_operations():
         failures = client.get(f"/api/v1/supply/quantities/{sheet_id}/sync-failures")
         assert failures.status_code == 200
         assert failures.json()[0]["id"] == "failure-route"
+
+        sync_records = client.get("/api/v1/supply/quantities/sync-records")
+        assert sync_records.status_code == 200
+        assert sync_records.json()["total"] == 2
+        assert {item["status"] for item in sync_records.json()["items"]} == {"success", "failed"}
+        failed_record = next(
+            item for item in sync_records.json()["items"] if item["status"] == "failed"
+        )
+        assert failed_record["component_count"] == 1
+        success_record = next(
+            item for item in sync_records.json()["items"] if item["status"] == "success"
+        )
+        assert success_record["component_count"] == 1
+        assert success_record["model_version_no"] == "2026.08.05-01"
+        assert success_record["update_content"] == "更新客厅墙面算量"
+        assert success_record["payload"]["model"] == []
+
+        filtered = client.get(
+            "/api/v1/supply/quantities/sync-records",
+            params={"keyword": "XM-ROUTE", "status": "success"},
+        )
+        assert filtered.status_code == 200
+        assert filtered.json()["total"] == 1
+
+        sync_detail = client.get(
+            f"/api/v1/supply/quantities/sync-records/{success_record['id']}"
+        )
+        assert sync_detail.status_code == 200
+        assert sync_detail.json()["payload"]["model"][0]["name"] == "组件"
+
         retried = client.post(
             f"/api/v1/supply/quantities/{sheet_id}/sync-failures/failure-route/retry"
         )

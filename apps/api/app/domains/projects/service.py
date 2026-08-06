@@ -1,0 +1,660 @@
+from datetime import UTC, datetime
+from uuid import uuid4
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import and_, or_, select
+from sqlalchemy.orm import Session, aliased
+
+from app.domains.identity.audit_schemas import SubjectScope
+from app.domains.identity.audit_service import IdentityAuditService
+from app.domains.material.models import (
+    MaterialBrand,
+    MaterialCategory,
+    MaterialProduct,
+    MaterialProductTag,
+    MaterialTag,
+)
+from app.domains.projects.errors import (
+    MaterialProductNotFoundError,
+    ProjectCodeExistsError,
+    ProjectNotFoundError,
+    ProjectProductCodeExistsError,
+    ProjectProductExistsError,
+    ProjectProductNotFoundError,
+)
+from app.domains.projects.models import Project, ProjectProduct
+from app.domains.projects.schemas import (
+    ProductCatalogFilterOptionsResponse,
+    ProductCatalogItemResponse,
+    ProductCategoryGroupResponse,
+    ProjectCodePreviewResponse,
+    ProjectCreate,
+    ProjectProductAdd,
+    ProjectProductResponse,
+    ProjectResponse,
+    ProjectUpdate,
+)
+
+SHANGHAI = ZoneInfo("Asia/Shanghai")
+
+
+def _make_audit_data(subject, action: str, target_type: str, target_id: str) -> dict:
+    return {
+        "subject_scope": SubjectScope.TENANT,
+        "identity_user_id": subject.identity_user_id,
+        "client_id": subject.client_id,
+        "client_type": subject.client_type,
+        "action": action,
+        "result": "success",
+        "trace_id": "",
+        "tenant_id": subject.tenant_id,
+        "membership_id": subject.membership_id,
+        "target_type": target_type,
+        "target_id": target_id,
+    }
+
+
+def _clean(value: str | None) -> str:
+    return (value or "").strip()
+
+
+class ProjectService:
+    def __init__(self, db_session: Session) -> None:
+        self.db_session = db_session
+        self._audit = IdentityAuditService(db_session)
+
+    # ------------------------------------------------------------------
+    # Projects
+    # ------------------------------------------------------------------
+    def list_projects(self, tenant_id: str, keyword: str | None = None) -> list[ProjectResponse]:
+        stmt = select(Project).where(
+            Project.tenant_id == tenant_id,
+            Project.deleted_at.is_(None),
+        )
+        normalized_keyword = _clean(keyword).lower()
+        if normalized_keyword:
+            pattern = f"%{normalized_keyword}%"
+            stmt = stmt.where(
+                or_(
+                    Project.code.ilike(pattern),
+                    Project.name.ilike(pattern),
+                    Project.client_name.ilike(pattern),
+                    Project.address.ilike(pattern),
+                    Project.designer_name.ilike(pattern),
+                )
+            )
+        projects = self.db_session.scalars(
+            stmt.order_by(Project.created_at.desc(), Project.name)
+        ).all()
+        return [self._to_project_response(project) for project in projects]
+
+    def preview_next_code(self, tenant_id: str) -> ProjectCodePreviewResponse:
+        return ProjectCodePreviewResponse(code=self._next_code(tenant_id))
+
+    def create_project(
+        self,
+        tenant_id: str,
+        data: ProjectCreate,
+        subject,
+    ) -> ProjectResponse:
+        code = _clean(data.code) or self._next_code(tenant_id)
+        self._ensure_code_available(tenant_id, code)
+        name = _clean(data.name)
+        if not name:
+            raise ValueError("项目名称不能为空")
+        project = Project(
+            id=str(uuid4()),
+            tenant_id=tenant_id,
+            code=code,
+            name=name,
+            client_name=_clean(data.client_name),
+            address=_clean(data.address),
+            designer_name=_clean(data.designer_name),
+            phone=_clean(data.phone),
+            remark=_clean(data.remark),
+            created_by=subject.identity_user_id,
+            updated_by=subject.identity_user_id,
+        )
+        self.db_session.add(project)
+        self.db_session.flush()
+        self._audit.record_event(
+            **_make_audit_data(subject, "project.create", "project", project.id),
+        )
+        return self._to_project_response(project)
+
+    def get_project(self, tenant_id: str, project_id: str) -> ProjectResponse:
+        return self._to_project_response(self._get_project_or_raise(project_id, tenant_id))
+
+    def update_project(
+        self,
+        tenant_id: str,
+        project_id: str,
+        data: ProjectUpdate,
+        subject,
+    ) -> ProjectResponse:
+        project = self._get_project_or_raise(project_id, tenant_id)
+        changes = data.model_dump(exclude_unset=True)
+        if "name" in changes:
+            name = _clean(changes.pop("name"))
+            if not name:
+                raise ValueError("项目名称不能为空")
+            project.name = name
+        for field in ("client_name", "address", "designer_name", "phone", "remark"):
+            if field in changes:
+                setattr(project, field, _clean(changes[field]))
+        if changes or "name" in data.model_fields_set:
+            project.updated_by = subject.identity_user_id
+            project.version += 1
+            self.db_session.flush()
+            self._audit.record_event(
+                **_make_audit_data(subject, "project.update", "project", project.id),
+            )
+        return self._to_project_response(project)
+
+    def _get_project_or_raise(self, project_id: str, tenant_id: str) -> Project:
+        project = self.db_session.scalar(
+            select(Project).where(
+                Project.id == project_id,
+                Project.tenant_id == tenant_id,
+                Project.deleted_at.is_(None),
+            )
+        )
+        if project is None:
+            raise ProjectNotFoundError(project_id)
+        return project
+
+    def _next_code(self, tenant_id: str) -> str:
+        today = datetime.now(UTC).astimezone(SHANGHAI)
+        prefix = f"XM-{today:%Y%m%d}-"
+        codes = self.db_session.scalars(
+            select(Project.code).where(
+                Project.tenant_id == tenant_id,
+                Project.deleted_at.is_(None),
+                Project.code.like(f"{prefix}%"),
+            )
+        ).all()
+        highest = 0
+        for code in codes:
+            try:
+                sequence = int(code[len(prefix):])
+            except ValueError:
+                continue
+            highest = max(highest, sequence)
+        return f"{prefix}{highest + 1:03d}"
+
+    def _ensure_code_available(self, tenant_id: str, code: str) -> None:
+        exists = self.db_session.scalar(
+            select(Project.id).where(
+                Project.tenant_id == tenant_id,
+                Project.code == code,
+                Project.deleted_at.is_(None),
+            )
+        )
+        if exists is not None:
+            raise ProjectCodeExistsError(code)
+
+    @staticmethod
+    def _to_project_response(project: Project) -> ProjectResponse:
+        return ProjectResponse.model_validate(project)
+
+    # ------------------------------------------------------------------
+    # Project product library
+    # ------------------------------------------------------------------
+    def list_project_products(
+        self,
+        tenant_id: str,
+        project_id: str,
+        keyword: str | None = None,
+    ) -> list[ProjectProductResponse]:
+        self._get_project_or_raise(project_id, tenant_id)
+        stmt = self._project_product_context_statement(tenant_id, project_id)
+        normalized_keyword = _clean(keyword).lower()
+        if normalized_keyword:
+            pattern = f"%{normalized_keyword}%"
+            stmt = stmt.where(
+                or_(
+                    ProjectProduct.project_product_code.ilike(pattern),
+                    MaterialProduct.code.ilike(pattern),
+                    MaterialProduct.name.ilike(pattern),
+                    MaterialCategory.name.ilike(pattern),
+                    MaterialBrand.name.ilike(pattern),
+                )
+            )
+        rows = self.db_session.execute(
+            stmt.order_by(ProjectProduct.created_at.desc())
+        ).all()
+        return [self._to_project_product_response(*row) for row in rows]
+
+    def list_filter_options(
+        self,
+        tenant_id: str,
+    ) -> ProductCatalogFilterOptionsResponse:
+        product_filter = (
+            MaterialProduct.tenant_id == tenant_id,
+            MaterialProduct.deleted_at.is_(None),
+        )
+        ParentCategory = aliased(MaterialCategory)
+        category_rows = self.db_session.execute(
+            select(ParentCategory.name, MaterialCategory.name)
+            .select_from(MaterialCategory)
+            .join(MaterialProduct, MaterialProduct.category_id == MaterialCategory.id)
+            .outerjoin(
+                ParentCategory,
+                and_(
+                    ParentCategory.id == MaterialCategory.parent_id,
+                    ParentCategory.tenant_id == tenant_id,
+                    ParentCategory.deleted_at.is_(None),
+                ),
+            )
+            .where(
+                *product_filter,
+                MaterialCategory.tenant_id == tenant_id,
+                MaterialCategory.deleted_at.is_(None),
+            )
+            .distinct()
+            .order_by(ParentCategory.name, MaterialCategory.name)
+        ).all()
+        categories: list[str] = []
+        category_groups: dict[str, list[str]] = {}
+        for parent_name, category_name in category_rows:
+            if category_name not in categories:
+                categories.append(category_name)
+            group_name = parent_name or category_name
+            category_groups.setdefault(group_name, [])
+            if category_name not in category_groups[group_name]:
+                category_groups[group_name].append(category_name)
+        brands = self.db_session.scalars(
+            select(MaterialBrand.name)
+            .join(MaterialProduct, MaterialProduct.brand_id == MaterialBrand.id)
+            .where(
+                *product_filter,
+                MaterialBrand.tenant_id == tenant_id,
+                MaterialBrand.deleted_at.is_(None),
+            )
+            .distinct()
+            .order_by(MaterialBrand.name)
+        ).all()
+        tags = self.db_session.scalars(
+            select(MaterialTag.name)
+            .join(MaterialProductTag, MaterialProductTag.tag_id == MaterialTag.id)
+            .join(MaterialProduct, MaterialProduct.id == MaterialProductTag.product_id)
+            .where(
+                *product_filter,
+                MaterialProductTag.tenant_id == tenant_id,
+                MaterialProductTag.deleted_at.is_(None),
+                MaterialTag.tenant_id == tenant_id,
+                MaterialTag.deleted_at.is_(None),
+            )
+            .distinct()
+            .order_by(MaterialTag.name)
+        ).all()
+        return ProductCatalogFilterOptionsResponse(
+            categories=categories,
+            category_groups=[
+                ProductCategoryGroupResponse(name=name, children=children)
+                for name, children in category_groups.items()
+            ],
+            brands=list(brands),
+            tags=list(tags),
+        )
+
+    def list_available_products(
+        self,
+        tenant_id: str,
+        project_id: str,
+        *,
+        keyword: str | None = None,
+        category_parent_name: str | None = None,
+        category_name: str | None = None,
+        brand_name: str | None = None,
+        tag_name: str | None = None,
+    ) -> list[ProductCatalogItemResponse]:
+        self._get_project_or_raise(project_id, tenant_id)
+        assigned_exists = select(ProjectProduct.id).where(
+            ProjectProduct.tenant_id == tenant_id,
+            ProjectProduct.project_id == project_id,
+            ProjectProduct.product_id == MaterialProduct.id,
+            ProjectProduct.deleted_at.is_(None),
+        ).exists()
+        ParentCategory = aliased(MaterialCategory)
+        stmt = (
+            select(MaterialProduct, MaterialCategory, MaterialBrand, ParentCategory)
+            .join(
+                MaterialCategory,
+                and_(
+                    MaterialCategory.id == MaterialProduct.category_id,
+                    MaterialCategory.tenant_id == tenant_id,
+                    MaterialCategory.deleted_at.is_(None),
+                ),
+            )
+            .outerjoin(
+                MaterialBrand,
+                and_(
+                    MaterialBrand.id == MaterialProduct.brand_id,
+                    MaterialBrand.tenant_id == tenant_id,
+                    MaterialBrand.deleted_at.is_(None),
+                ),
+            )
+            .outerjoin(
+                ParentCategory,
+                and_(
+                    ParentCategory.id == MaterialCategory.parent_id,
+                    ParentCategory.tenant_id == tenant_id,
+                    ParentCategory.deleted_at.is_(None),
+                ),
+            )
+            .where(
+                MaterialProduct.tenant_id == tenant_id,
+                MaterialProduct.deleted_at.is_(None),
+                ~assigned_exists,
+            )
+        )
+        normalized_keyword = _clean(keyword).lower()
+        if normalized_keyword:
+            pattern = f"%{normalized_keyword}%"
+            stmt = stmt.where(
+                or_(
+                    MaterialProduct.code.ilike(pattern),
+                    MaterialProduct.name.ilike(pattern),
+                )
+            )
+        if _clean(category_parent_name):
+            stmt = stmt.where(ParentCategory.name == _clean(category_parent_name))
+        if _clean(category_name):
+            stmt = stmt.where(MaterialCategory.name == _clean(category_name))
+        if _clean(brand_name):
+            stmt = stmt.where(MaterialBrand.name == _clean(brand_name))
+        if _clean(tag_name):
+            tag_exists = (
+                select(MaterialProductTag.id)
+                .join(MaterialTag, MaterialTag.id == MaterialProductTag.tag_id)
+                .where(
+                    MaterialProductTag.product_id == MaterialProduct.id,
+                    MaterialProductTag.tenant_id == tenant_id,
+                    MaterialProductTag.deleted_at.is_(None),
+                    MaterialTag.tenant_id == tenant_id,
+                    MaterialTag.deleted_at.is_(None),
+                    MaterialTag.name == _clean(tag_name),
+                )
+                .exists()
+            )
+            stmt = stmt.where(tag_exists)
+        rows = self.db_session.execute(
+            stmt.order_by(MaterialProduct.name)
+        ).all()
+        return [
+            self._to_catalog_item_response(product, category, brand, parent_category)
+            for product, category, brand, parent_category in rows
+        ]
+
+    def add_project_product(
+        self,
+        tenant_id: str,
+        project_id: str,
+        data: ProjectProductAdd,
+        subject,
+    ) -> ProjectProductResponse:
+        return self.add_project_products(tenant_id, project_id, [data], subject)[0]
+
+    def add_project_products(
+        self,
+        tenant_id: str,
+        project_id: str,
+        items: list[ProjectProductAdd],
+        subject,
+    ) -> list[ProjectProductResponse]:
+        self._get_project_or_raise(project_id, tenant_id)
+        product_ids = [item.product_id for item in items]
+        if len(set(product_ids)) != len(product_ids):
+            raise ProjectProductExistsError(product_ids[0])
+        products = self.db_session.scalars(
+            select(MaterialProduct).where(
+                MaterialProduct.tenant_id == tenant_id,
+                MaterialProduct.id.in_(product_ids),
+                MaterialProduct.deleted_at.is_(None),
+            )
+        ).all()
+        products_by_id = {product.id: product for product in products}
+        for product_id in product_ids:
+            if product_id not in products_by_id:
+                raise MaterialProductNotFoundError(product_id)
+
+        assigned_product_ids = set(
+            self.db_session.scalars(
+                select(ProjectProduct.product_id).where(
+                    ProjectProduct.tenant_id == tenant_id,
+                    ProjectProduct.project_id == project_id,
+                    ProjectProduct.deleted_at.is_(None),
+                )
+            ).all()
+        )
+        assigned_codes = set(
+            self.db_session.scalars(
+                select(ProjectProduct.project_product_code).where(
+                    ProjectProduct.tenant_id == tenant_id,
+                    ProjectProduct.project_id == project_id,
+                    ProjectProduct.deleted_at.is_(None),
+                    ProjectProduct.project_product_code != "",
+                )
+            ).all()
+        )
+        selected_codes: set[str] = set()
+        mappings: list[ProjectProduct] = []
+        for item in items:
+            if item.product_id in assigned_product_ids:
+                raise ProjectProductExistsError(item.product_id)
+            code = _clean(item.project_product_code)
+            if code and (code in assigned_codes or code in selected_codes):
+                raise ProjectProductCodeExistsError(code)
+            if code:
+                selected_codes.add(code)
+            mapping = ProjectProduct(
+                id=str(uuid4()),
+                tenant_id=tenant_id,
+                project_id=project_id,
+                product_id=item.product_id,
+                project_product_code=code,
+                created_by=subject.identity_user_id,
+                updated_by=subject.identity_user_id,
+            )
+            mappings.append(mapping)
+            assigned_product_ids.add(item.product_id)
+        self.db_session.add_all(mappings)
+        self.db_session.flush()
+        for mapping in mappings:
+            self._audit.record_event(
+                **_make_audit_data(
+                    subject,
+                    "project_product.create",
+                    "project_product",
+                    mapping.id,
+                ),
+            )
+        return [
+            self._project_product_response_by_id(
+                tenant_id,
+                mapping.project_id,
+                mapping.id,
+            )
+            for mapping in mappings
+        ]
+
+    def update_project_product_code(
+        self,
+        tenant_id: str,
+        project_id: str,
+        project_product_id: str,
+        project_product_code: str,
+        subject,
+    ) -> ProjectProductResponse:
+        mapping = self.db_session.scalar(
+            select(ProjectProduct).where(
+                ProjectProduct.id == project_product_id,
+                ProjectProduct.tenant_id == tenant_id,
+                ProjectProduct.project_id == project_id,
+                ProjectProduct.deleted_at.is_(None),
+            )
+        )
+        if mapping is None:
+            raise ProjectProductNotFoundError(project_product_id)
+        code = _clean(project_product_code)
+        if code:
+            duplicate = self.db_session.scalar(
+                select(ProjectProduct.id).where(
+                    ProjectProduct.tenant_id == tenant_id,
+                    ProjectProduct.project_id == project_id,
+                    ProjectProduct.id != project_product_id,
+                    ProjectProduct.project_product_code == code,
+                    ProjectProduct.deleted_at.is_(None),
+                )
+            )
+            if duplicate is not None:
+                raise ProjectProductCodeExistsError(code)
+        mapping.project_product_code = code
+        mapping.updated_by = subject.identity_user_id
+        mapping.version += 1
+        self.db_session.flush()
+        self._audit.record_event(
+            **_make_audit_data(
+                subject,
+                "project_product.update_code",
+                "project_product",
+                mapping.id,
+            ),
+        )
+        return self._project_product_response_by_id(
+            tenant_id,
+            mapping.project_id,
+            mapping.id,
+        )
+
+    def remove_project_product(
+        self,
+        tenant_id: str,
+        project_id: str,
+        project_product_id: str,
+        subject,
+    ) -> None:
+        mapping = self.db_session.scalar(
+            select(ProjectProduct).where(
+                ProjectProduct.id == project_product_id,
+                ProjectProduct.tenant_id == tenant_id,
+                ProjectProduct.project_id == project_id,
+                ProjectProduct.deleted_at.is_(None),
+            )
+        )
+        if mapping is None:
+            raise ProjectProductNotFoundError(project_product_id)
+        mapping.deleted_at = datetime.now(UTC)
+        mapping.updated_by = subject.identity_user_id
+        mapping.version += 1
+        self.db_session.flush()
+        self._audit.record_event(
+            **_make_audit_data(
+                subject,
+                "project_product.delete",
+                "project_product",
+                mapping.id,
+            ),
+        )
+
+    def _project_product_context_statement(self, tenant_id: str, project_id: str):
+        return (
+            select(ProjectProduct, MaterialProduct, MaterialCategory, MaterialBrand)
+            .join(
+                MaterialProduct,
+                and_(
+                    MaterialProduct.id == ProjectProduct.product_id,
+                    MaterialProduct.tenant_id == tenant_id,
+                    MaterialProduct.deleted_at.is_(None),
+                ),
+            )
+            .join(
+                MaterialCategory,
+                and_(
+                    MaterialCategory.id == MaterialProduct.category_id,
+                    MaterialCategory.tenant_id == tenant_id,
+                    MaterialCategory.deleted_at.is_(None),
+                ),
+            )
+            .outerjoin(
+                MaterialBrand,
+                and_(
+                    MaterialBrand.id == MaterialProduct.brand_id,
+                    MaterialBrand.tenant_id == tenant_id,
+                    MaterialBrand.deleted_at.is_(None),
+                ),
+            )
+            .where(
+                ProjectProduct.tenant_id == tenant_id,
+                ProjectProduct.project_id == project_id,
+                ProjectProduct.deleted_at.is_(None),
+            )
+        )
+
+    def _project_product_response_by_id(
+        self,
+        tenant_id: str,
+        project_id: str,
+        project_product_id: str,
+    ) -> ProjectProductResponse:
+        row = self.db_session.execute(
+            self._project_product_context_statement(tenant_id, project_id)
+            .where(ProjectProduct.id == project_product_id)
+        ).one_or_none()
+        if row is None:
+            raise ProjectProductNotFoundError(project_product_id)
+        return self._to_project_product_response(*row)
+
+    def _to_project_product_response(
+        self,
+        mapping: ProjectProduct,
+        product: MaterialProduct,
+        category: MaterialCategory,
+        brand: MaterialBrand | None,
+    ) -> ProjectProductResponse:
+        return ProjectProductResponse(
+            id=mapping.id,
+            project_id=mapping.project_id,
+            product_id=product.id,
+            catalog_code=product.code,
+            product_name=product.name,
+            category_name=category.name,
+            brand_name=brand.name if brand else "",
+            tag_names=self._get_tag_names(product.tenant_id, product.id),
+            project_product_code=mapping.project_product_code,
+            added_at=mapping.created_at,
+        )
+
+    def _to_catalog_item_response(
+        self,
+        product: MaterialProduct,
+        category: MaterialCategory,
+        brand: MaterialBrand | None,
+        parent_category: MaterialCategory | None,
+    ) -> ProductCatalogItemResponse:
+        return ProductCatalogItemResponse(
+            id=product.id,
+            code=product.code,
+            name=product.name,
+            category_parent_name=parent_category.name if parent_category else "",
+            category_name=category.name,
+            brand_name=brand.name if brand else "",
+            tag_names=self._get_tag_names(product.tenant_id, product.id),
+        )
+
+    def _get_tag_names(self, tenant_id: str, product_id: str) -> list[str]:
+        return list(
+            self.db_session.scalars(
+                select(MaterialTag.name)
+                .join(MaterialProductTag, MaterialProductTag.tag_id == MaterialTag.id)
+                .where(
+                    MaterialTag.tenant_id == tenant_id,
+                    MaterialTag.deleted_at.is_(None),
+                    MaterialProductTag.tenant_id == tenant_id,
+                    MaterialProductTag.product_id == product_id,
+                    MaterialProductTag.deleted_at.is_(None),
+                )
+                .order_by(MaterialTag.sort_order, MaterialTag.name)
+            ).all()
+        )

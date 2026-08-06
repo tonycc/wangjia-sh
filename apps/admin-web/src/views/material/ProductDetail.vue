@@ -66,7 +66,7 @@ onMounted(async () => {
       <section class="content-panel">
         <h2>基础信息</h2>
         <el-descriptions :column="2" border>
-          <el-descriptions-item label="产品 Code">{{ product.code }}</el-descriptions-item>
+          <el-descriptions-item label="产品编号">{{ product.code }}</el-descriptions-item>
           <el-descriptions-item label="产品名称">{{ product.name }}</el-descriptions-item>
           <el-descriptions-item label="所属类目">{{ categoryPath }}</el-descriptions-item>
           <el-descriptions-item label="所属品牌">{{ brandName }}</el-descriptions-item>

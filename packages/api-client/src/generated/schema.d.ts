@@ -1059,6 +1059,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/supply/quantities/sync-records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Quantity Sync Records */
+        get: operations["list_quantity_sync_records_api_v1_supply_quantities_sync_records_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/quantities/sync-records/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Quantity Sync Record */
+        get: operations["get_quantity_sync_record_api_v1_supply_quantities_sync_records__record_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/supply/quantities/{sheet_id}": {
         parameters: {
             query?: never;
@@ -1177,6 +1211,146 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Projects */
+        get: operations["list_projects_api_v1_supply_projects_get"];
+        put?: never;
+        /** Create Project */
+        post: operations["create_project_api_v1_supply_projects_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/projects/next-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview Project Code */
+        get: operations["preview_project_code_api_v1_supply_projects_next_code_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/projects/{project_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Project */
+        get: operations["get_project_api_v1_supply_projects__project_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Project */
+        patch: operations["update_project_api_v1_supply_projects__project_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/supply/projects/{project_id}/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Project Products */
+        get: operations["list_project_products_api_v1_supply_projects__project_id__products_get"];
+        put?: never;
+        /** Add Project Product */
+        post: operations["add_project_product_api_v1_supply_projects__project_id__products_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/projects/{project_id}/products/filter-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Project Product Filter Options */
+        get: operations["list_project_product_filter_options_api_v1_supply_projects__project_id__products_filter_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/projects/{project_id}/products/available": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Available Project Products */
+        get: operations["list_available_project_products_api_v1_supply_projects__project_id__products_available_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/projects/{project_id}/products/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Batch Add Project Products */
+        post: operations["batch_add_project_products_api_v1_supply_projects__project_id__products_batch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supply/projects/{project_id}/products/{project_product_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Project Product */
+        delete: operations["remove_project_product_api_v1_supply_projects__project_id__products__project_product_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Project Product Code */
+        patch: operations["update_project_product_code_api_v1_supply_projects__project_id__products__project_product_id__patch"];
         trace?: never;
     };
     "/api/v1/leads": {
@@ -3302,6 +3476,44 @@ export interface components {
             /** Target Room Id */
             target_room_id: string;
         };
+        /** ProductCatalogFilterOptionsResponse */
+        ProductCatalogFilterOptionsResponse: {
+            /** Categories */
+            categories?: string[];
+            /** Category Groups */
+            category_groups?: components["schemas"]["ProductCategoryGroupResponse"][];
+            /** Brands */
+            brands?: string[];
+            /** Tags */
+            tags?: string[];
+        };
+        /** ProductCatalogItemResponse */
+        ProductCatalogItemResponse: {
+            /** Id */
+            id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /**
+             * Category Parent Name
+             * @default
+             */
+            category_parent_name: string;
+            /** Category Name */
+            category_name: string;
+            /** Brand Name */
+            brand_name: string;
+            /** Tag Names */
+            tag_names?: string[];
+        };
+        /** ProductCategoryGroupResponse */
+        ProductCategoryGroupResponse: {
+            /** Name */
+            name: string;
+            /** Children */
+            children?: string[];
+        };
         /** ProductCreate */
         ProductCreate: {
             /** Name */
@@ -3312,6 +3524,11 @@ export interface components {
             brand_id?: string | null;
             /** Description */
             description?: string | null;
+            /**
+             * Price
+             * @description 首个 SKU 的初始价格，按人民币写入系统生成的初始价目表
+             */
+            price?: number | string | null;
             /** Tag Ids */
             tag_ids?: string[];
             initial_sku: components["schemas"]["InitialSkuCreate"];
@@ -3334,6 +3551,11 @@ export interface components {
             status: string;
             /** Tags */
             tags?: components["schemas"]["TagResponse"][];
+            /**
+             * Price
+             * @description 当前生效价格；产品包含多个 SKU 且价格不同时返回价格区间
+             */
+            price?: string | null;
             /** Created At */
             created_at?: string | null;
             /** Updated At */
@@ -3353,6 +3575,121 @@ export interface components {
             status?: ("active" | "discontinued") | null;
             /** Tag Ids */
             tag_ids?: string[] | null;
+        };
+        /** ProjectCodePreviewResponse */
+        ProjectCodePreviewResponse: {
+            /** Code */
+            code: string;
+        };
+        /** ProjectCreate */
+        ProjectCreate: {
+            /** Code */
+            code?: string | null;
+            /** Name */
+            name: string;
+            /** Client Name */
+            client_name?: string | null;
+            /** Address */
+            address?: string | null;
+            /** Designer Name */
+            designer_name?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Remark */
+            remark?: string | null;
+        };
+        /** ProjectProductAdd */
+        ProjectProductAdd: {
+            /** Product Id */
+            product_id: string;
+            /**
+             * Project Product Code
+             * @default
+             */
+            project_product_code: string;
+        };
+        /** ProjectProductBatchAdd */
+        ProjectProductBatchAdd: {
+            /** Items */
+            items: components["schemas"]["ProjectProductAdd"][];
+        };
+        /** ProjectProductCodeUpdate */
+        ProjectProductCodeUpdate: {
+            /**
+             * Project Product Code
+             * @default
+             */
+            project_product_code: string;
+        };
+        /** ProjectProductResponse */
+        ProjectProductResponse: {
+            /** Id */
+            id: string;
+            /** Project Id */
+            project_id: string;
+            /** Product Id */
+            product_id: string;
+            /** Catalog Code */
+            catalog_code: string;
+            /** Product Name */
+            product_name: string;
+            /** Category Name */
+            category_name: string;
+            /** Brand Name */
+            brand_name: string;
+            /** Tag Names */
+            tag_names?: string[];
+            /** Project Product Code */
+            project_product_code: string;
+            /**
+             * Added At
+             * Format: date-time
+             */
+            added_at: string;
+        };
+        /** ProjectResponse */
+        ProjectResponse: {
+            /** Id */
+            id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Client Name */
+            client_name: string;
+            /** Address */
+            address: string;
+            /** Designer Name */
+            designer_name: string;
+            /** Phone */
+            phone: string;
+            /** Remark */
+            remark: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ProjectUpdate */
+        ProjectUpdate: {
+            /** Name */
+            name?: string | null;
+            /** Client Name */
+            client_name?: string | null;
+            /** Address */
+            address?: string | null;
+            /** Designer Name */
+            designer_name?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Remark */
+            remark?: string | null;
         };
         /** ProviderConnectionTestResult */
         ProviderConnectionTestResult: {
@@ -3423,6 +3760,8 @@ export interface components {
             id: string;
             /** Component Id */
             component_id: string;
+            /** Component Name */
+            component_name?: string | null;
             /** Code */
             code: string;
             /** Material Tag */
@@ -3460,6 +3799,8 @@ export interface components {
             id: string;
             /** Component Id */
             component_id: string;
+            /** Component Name */
+            component_name?: string | null;
             /** Face Id */
             face_id?: string | null;
             /** Code */
@@ -3566,12 +3907,173 @@ export interface components {
             id: string;
             /** Project Code */
             project_code: string;
+            /** Designer Account */
+            designer_account?: string | null;
             /** Error Code */
             error_code: string;
             /** Error Message */
             error_message: string;
             /** Retriable */
             retriable: boolean;
+        };
+        /** QuantitySyncModelComponentResponse */
+        QuantitySyncModelComponentResponse: {
+            /** Id */
+            id: string;
+            /**
+             * Code
+             * @default
+             */
+            code: string;
+            /** Name */
+            name: string;
+            /**
+             * Component Type
+             * @default
+             */
+            component_type: string;
+            /** Quantity Tag */
+            quantity_tag?: string | null;
+            /** Project Product Id */
+            project_product_id?: string | null;
+            /** Project Product Code */
+            project_product_code?: string | null;
+            /** Catalog Code */
+            catalog_code?: string | null;
+            /** Product Name */
+            product_name?: string | null;
+            /** Category Name */
+            category_name?: string | null;
+            /** Brand Name */
+            brand_name?: string | null;
+            /** Tag Names */
+            tag_names?: string[];
+            /** Faces */
+            faces?: components["schemas"]["QuantitySyncModelFaceResponse"][];
+            /** Parts */
+            parts?: components["schemas"]["QuantitySyncModelPartResponse"][];
+        };
+        /** QuantitySyncModelFaceResponse */
+        QuantitySyncModelFaceResponse: {
+            /** Id */
+            id: string;
+            /** Code */
+            code: string;
+            /** Material Tag */
+            material_tag: string;
+            /** Area M2 */
+            area_m2: string;
+        };
+        /** QuantitySyncModelPartResponse */
+        QuantitySyncModelPartResponse: {
+            /** Id */
+            id: string;
+            /** Face Id */
+            face_id?: string | null;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Quantity */
+            quantity: string;
+            /** Unit */
+            unit: string;
+            /** Material Tag */
+            material_tag: string;
+        };
+        /** QuantitySyncPayloadResponse */
+        QuantitySyncPayloadResponse: {
+            /**
+             * Su Plugin Version
+             * @default
+             */
+            su_plugin_version: string;
+            /**
+             * Design Id
+             * @default
+             */
+            design_id: string;
+            /** Design Name */
+            design_name: string;
+            /**
+             * Model Key
+             * @default
+             */
+            model_key: string;
+            /**
+             * Source Version
+             * @default
+             */
+            source_version: string;
+            /** File Size Kb */
+            file_size_kb?: number | null;
+            /** Component Count */
+            component_count: number;
+            /** Face Count */
+            face_count: number;
+            /** Part Count */
+            part_count: number;
+            /**
+             * Checksum
+             * @default
+             */
+            checksum: string;
+            /** Extras */
+            extras?: {
+                [key: string]: string;
+            };
+            /** Model */
+            model?: components["schemas"]["QuantitySyncModelComponentResponse"][];
+        };
+        /** QuantitySyncRecordListResponse */
+        QuantitySyncRecordListResponse: {
+            /** Total */
+            total: number;
+            /** Items */
+            items: components["schemas"]["QuantitySyncRecordResponse"][];
+        };
+        /** QuantitySyncRecordResponse */
+        QuantitySyncRecordResponse: {
+            /** Id */
+            id: string;
+            /** Project Code */
+            project_code: string;
+            /** Sheet Id */
+            sheet_id?: string | null;
+            /** Status */
+            status: string;
+            /** Model Source Version */
+            model_source_version: string;
+            /** Model Version No */
+            model_version_no?: string | null;
+            /** Update Content */
+            update_content?: string | null;
+            /** Designer Account */
+            designer_account?: string | null;
+            /** Component Count */
+            component_count: number;
+            /** Face Count */
+            face_count: number;
+            /** Part Count */
+            part_count: number;
+            /** Duration Ms */
+            duration_ms?: number | null;
+            /** Error Code */
+            error_code?: string | null;
+            /** Error Message */
+            error_message?: string | null;
+            /** Retriable */
+            retriable: boolean;
+            /**
+             * Synced At
+             * Format: date-time
+             */
+            synced_at: string;
+            payload: components["schemas"]["QuantitySyncPayloadResponse"];
+            /** Raw Payload */
+            raw_payload?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** QuotaSummary */
         QuotaSummary: {
@@ -4313,6 +4815,10 @@ export interface components {
             name: string;
             /** Component Type */
             component_type: string;
+            /** Quantity Tag */
+            quantity_tag?: string | null;
+            /** Project Product Id */
+            project_product_id?: string | null;
             /** Faces */
             faces?: components["schemas"]["SuQuantityFace"][];
             /** Parts */
@@ -4323,7 +4829,7 @@ export interface components {
             /** Code */
             code: string;
             /** Material Tag */
-            material_tag: string;
+            material_tag?: string | null;
             /** Area M2 */
             area_m2: number | string;
         };
@@ -4338,7 +4844,7 @@ export interface components {
             /** Unit */
             unit: string;
             /** Material Tag */
-            material_tag: string;
+            material_tag?: string | null;
         };
         /** SuQuantityPayload */
         SuQuantityPayload: {
@@ -4351,6 +4857,10 @@ export interface components {
             model_key: string;
             /** Source Version */
             source_version: string;
+            /** Model Version No */
+            model_version_no?: string | null;
+            /** Update Content */
+            update_content?: string | null;
             /** Components */
             components: components["schemas"]["SuQuantityComponent"][];
         };
@@ -7372,6 +7882,73 @@ export interface operations {
             };
         };
     };
+    list_quantity_sync_records_api_v1_supply_quantities_sync_records_get: {
+        parameters: {
+            query?: {
+                keyword?: string | null;
+                status?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuantitySyncRecordListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_quantity_sync_record_api_v1_supply_quantities_sync_records__record_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuantitySyncRecordResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_quantity_sheet_api_v1_supply_quantities__sheet_id__get: {
         parameters: {
             query?: {
@@ -7645,6 +8222,426 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QuantityComparisonResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_projects_api_v1_supply_projects_get: {
+        parameters: {
+            query?: {
+                keyword?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_project_api_v1_supply_projects_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_project_code_api_v1_supply_projects_next_code_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectCodePreviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_project_api_v1_supply_projects__project_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_project_api_v1_supply_projects__project_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_project_products_api_v1_supply_projects__project_id__products_get: {
+        parameters: {
+            query?: {
+                keyword?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectProductResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_project_product_api_v1_supply_projects__project_id__products_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectProductAdd"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectProductResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_project_product_filter_options_api_v1_supply_projects__project_id__products_filter_options_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductCatalogFilterOptionsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_available_project_products_api_v1_supply_projects__project_id__products_available_get: {
+        parameters: {
+            query?: {
+                keyword?: string | null;
+                category_parent_name?: string | null;
+                category_name?: string | null;
+                brand_name?: string | null;
+                tag_name?: string | null;
+            };
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductCatalogItemResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    batch_add_project_products_api_v1_supply_projects__project_id__products_batch_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectProductBatchAdd"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectProductResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_project_product_api_v1_supply_projects__project_id__products__project_product_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                project_id: string;
+                project_product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_project_product_code_api_v1_supply_projects__project_id__products__project_product_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                project_id: string;
+                project_product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectProductCodeUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectProductResponse"];
                 };
             };
             /** @description Validation Error */

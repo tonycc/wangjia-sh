@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 import { quantityRepository } from "../quantity/quantityRepository";
+import { syncRecordRepository } from "../quantity/syncRecordRepository";
 import type {
   QuantityComparison,
   QuantityExport,
@@ -137,7 +138,7 @@ export const useQuantityStore = defineStore("quantity", () => {
     syncRecordsLoading.value = true;
     error.value = "";
     try {
-      const response = await quantityRepository.listSyncRecords(filters);
+      const response = await syncRecordRepository.listSyncRecords(filters);
       syncRecords.value = response.items;
       syncRecordsTotal.value = response.total;
     } catch (reason) {
@@ -151,7 +152,7 @@ export const useQuantityStore = defineStore("quantity", () => {
     syncRecordLoading.value = true;
     error.value = "";
     try {
-      currentSyncRecord.value = await quantityRepository.getSyncRecord(recordId);
+      currentSyncRecord.value = await syncRecordRepository.getSyncRecord(recordId);
     } catch (reason) {
       currentSyncRecord.value = null;
       error.value = reason instanceof Error ? reason.message : "加载同步记录详情失败";

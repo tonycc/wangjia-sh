@@ -34,6 +34,14 @@ describe("router permission fallback", () => {
     expect(router.currentRoute.value.fullPath).toBe("/supply/sessions");
   });
 
+  it("exposes the project product library route for quantity readers", async () => {
+    identity.hasPermission.mockImplementation((permission: string) => permission === "quantity:read");
+
+    await router.push("/supply/projects/project-001/products");
+
+    expect(router.currentRoute.value.meta.title).toBe("项目产品库");
+  });
+
   describe("quantity detail back target", () => {
     const resolveBack = () => {
       const route = router.currentRoute.value;

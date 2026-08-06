@@ -10,4 +10,36 @@ def test_openapi_exposes_quantity_and_removes_legacy_quote_contract():
     assert "/api/v1/supply/quantities" in paths
     assert "/api/v1/su/quotes" not in paths
     assert "/api/v1/supply/quotes" not in paths
+    assert "/api/v1/supply/quantities/sync-records" in paths
+    assert "/api/v1/supply/quantities/sync-records/{record_id}" in paths
     assert not any(name.startswith("Quote") for name in components)
+
+
+def test_openapi_exposes_project_product_component_binding_and_optional_material_tags():
+    schema = app.openapi()
+    components = schema["components"]["schemas"]
+
+    component = components["SuQuantityComponent"]
+    assert "project_product_id" in component["properties"]
+    assert "project_product_id" not in component["required"]
+    assert "quantity_tag" in component["properties"]
+    assert "quantity_tag" not in component["required"]
+
+    face = components["SuQuantityFace"]
+    part = components["SuQuantityPart"]
+    assert "material_tag" not in face["required"]
+    assert "material_tag" not in part["required"]
+
+
+def test_openapi_exposes_optional_plugin_model_metadata():
+    schema = app.openapi()["components"]["schemas"]
+
+    payload = schema["SuQuantityPayload"]
+    assert "model_version_no" in payload["properties"]
+    assert "update_content" in payload["properties"]
+    assert "model_version_no" not in payload["required"]
+    assert "update_content" not in payload["required"]
+
+    sync_record = schema["QuantitySyncRecordResponse"]
+    assert "model_version_no" in sync_record["properties"]
+    assert "update_content" in sync_record["properties"]

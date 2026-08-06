@@ -175,6 +175,39 @@ const sampleSheets: QuantitySheetDetail[] = [
   },
 ];
 
+const mockComponentNames: Record<string, string> = {
+  "component-living": "客厅",
+  "component-dining": "餐厅",
+  "component-wj-bedroom": "主卧",
+  "component-ch-living": "客厅",
+  "component-ch-dining": "餐厅",
+  "component-bj-bath": "卫生间",
+  "component-xx-living": "客厅",
+  "component-xx-bedroom": "卧室",
+  "component-qj-living": "客厅",
+  "component-qj-dining": "餐厅",
+  "component-qj-kitchen": "厨房",
+  "component-qj-bedroom": "主卧",
+};
+
+function mockComponentName(componentId: string): string {
+  return mockComponentNames[componentId] ?? `组件 ${componentId}`;
+}
+
+function enrichMockComponentNames(sheets: QuantitySheetDetail[]): QuantitySheetDetail[] {
+  return sheets.map((sheet) => ({
+    ...sheet,
+    parts: sheet.parts.map((part) => ({
+      ...part,
+      component_name: part.component_name ?? mockComponentName(part.component_id),
+    })),
+    faces: (sheet.faces ?? []).map((face) => ({
+      ...face,
+      component_name: face.component_name ?? mockComponentName(face.component_id),
+    })),
+  }));
+}
+
 // 列表层展示用的元数据：详情响应不携带推送/更新时间与关联方案名，故在此单独维护，便于演示筛选与时间差异。
 const sheetListMeta: Record<string, { linked_design_name: string | null; last_synced_at: string | null; updated_at: string | null }> = {
   "quantity-sheet-001": { linked_design_name: "云栖样板间现代轻奢方案", last_synced_at: "2026-06-22T10:30:00Z", updated_at: "2026-06-22T11:00:00Z" },
@@ -210,13 +243,21 @@ function buildSyncModel(sourceSheetId: string | null): QuantitySyncModelComponen
   const ensure = (componentId: string): QuantitySyncModelComponent => {
     let comp = components.get(componentId);
     if (!comp) {
-      comp = { id: componentId, name: `组件 ${componentId}`, faces: [], parts: [] };
+      comp = {
+        id: componentId,
+        code: componentId,
+        name: mockComponentName(componentId),
+        component_type: "component_instance",
+        faces: [],
+        parts: [],
+      };
       components.set(componentId, comp);
     }
     return comp;
   };
   for (const face of sheet.faces ?? []) {
-    ensure(face.component_id).faces.push({
+    const component = ensure(face.component_id);
+    (component.faces ??= []).push({
       id: face.id,
       code: face.code,
       material_tag: face.material_tag,
@@ -224,7 +265,8 @@ function buildSyncModel(sourceSheetId: string | null): QuantitySyncModelComponen
     });
   }
   for (const part of sheet.parts) {
-    ensure(part.component_id).parts.push({
+    const component = ensure(part.component_id);
+    (component.parts ??= []).push({
       id: part.id,
       face_id: part.face_id ?? null,
       code: part.code,
@@ -439,6 +481,7 @@ const sampleSyncRecords: QuantitySyncRecord[] = [
   {
     id: "sync-008",
     project_code: "XM-20260625-001",
+    designer_account: "designer01",
     sheet_id: "quantity-sheet-003",
     status: "success",
     model_source_version: "2026.06.25",
@@ -493,6 +536,15 @@ const sampleSyncRecords: QuantitySyncRecord[] = [
     },
   },
 ];
+
+for (const [index, record] of sampleSyncRecords.entries()) {
+  record.model_version_no = `V${Math.floor(index / 2) + 1}.0`;
+  record.update_content = record.status === "failed"
+    ? "插件推送失败，待重试"
+    : index === 0
+      ? "首次同步模型算量数据"
+      : "更新模型算量数据";
+}
 
 // 为每条同步记录注入推送过来的原始模型组件结构：成功记录取自身 sheet_id，
 // 失败记录取 failedSyncModelSourceSheet 回溯（sync-009 因体积超限未解析，留空）。
@@ -623,7 +675,7 @@ function computeProgress(
 }
 
 export function createMockQuantityRepository(): QuantityRepository {
-  const sheets = clone(sampleSheets);
+  const sheets = enrichMockComponentNames(clone(sampleSheets));
   const exportsBySheet = clone(sampleExports);
   const snapshotsByOperation = createInitialSnapshots(sheets);
   const syncRecords = clone(sampleSyncRecords);

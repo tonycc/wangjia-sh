@@ -75,7 +75,7 @@ const componentGroups = computed<ComponentQuantityGroup[]>(() => {
   for (const part of sheet.parts) {
     const group = groups.get(part.component_id) ?? {
       id: part.component_id,
-      label: `组件 ${part.component_id}`,
+      label: part.component_name || `组件 ${part.component_id}`,
       parts: [],
       area: 0,
       length: 0,

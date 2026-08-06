@@ -26,6 +26,7 @@ const dialogPrimaryCategoryId = ref("");
 const dialogCategoryId = ref("");
 const dialogBrandId = ref("");
 const dialogDescription = ref("");
+const dialogPrice = ref("");
 const dialogStatus = ref<"active" | "discontinued">("active");
 const dialogTagIds = ref<string[]>([]);
 const dialogSkuName = ref("");
@@ -70,6 +71,23 @@ const brandById = computed(() => new Map(store.brands.map((brand) => [brand.id, 
 function getBrandName(brandIdValue: string | null) {
   if (!brandIdValue) return "未设置品牌";
   return brandById.value.get(brandIdValue)?.name || "—";
+}
+
+function formatTime(value?: string | null) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  const parts = new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}`;
 }
 
 watch(dialogName, (name) => {
@@ -136,6 +154,7 @@ function openCreate() {
   dialogCategoryId.value = selectedParent ? secondaryCategoryId.value : "";
   dialogBrandId.value = brandId.value;
   dialogDescription.value = "";
+  dialogPrice.value = "";
   dialogStatus.value = "active";
   dialogTagIds.value = [];
   dialogSkuNameCustomized.value = false;
@@ -174,6 +193,11 @@ async function submitProduct() {
       : "请填写产品名称、一级类目、二级类目以及首个 SKU 的名称和单位";
     return;
   }
+  const normalizedPrice = dialogPrice.value.trim();
+  if (normalizedPrice && !/^\d+(\.\d{1,2})?$/.test(normalizedPrice)) {
+    errorMsg.value = "价格必须是大于等于 0 的数字，最多保留两位小数";
+    return;
+  }
   submitting.value = true;
   try {
     if (dialogIsEdit.value) {
@@ -191,6 +215,7 @@ async function submitProduct() {
         category_id: dialogCategoryId.value,
         brand_id: dialogBrandId.value || null,
         description: dialogDescription.value || null,
+        price: normalizedPrice || null,
         tag_ids: dialogTagIds.value,
         initial_sku: {
           name: dialogSkuName.value,
@@ -274,7 +299,7 @@ onMounted(async () => {
 
     <section class="content-panel filter-panel">
       <div class="filter-bar product-filter-bar">
-        <el-input v-model="keyword" clearable placeholder="搜索产品名称或 Code" style="width: 230px" />
+        <el-input v-model="keyword" clearable placeholder="搜索产品名称或产品编号" style="width: 230px" />
         <el-select
           :model-value="primaryCategoryId"
           clearable
@@ -312,7 +337,7 @@ onMounted(async () => {
         row-key="id"
         style="width: 100%"
       >
-        <el-table-column label="产品 Code" width="170">
+        <el-table-column label="产品编号" width="170">
           <template #default="{ row }"><span class="code-text">{{ row.code }}</span></template>
         </el-table-column>
         <el-table-column prop="name" label="产品名称" min-width="210" />
@@ -324,6 +349,9 @@ onMounted(async () => {
         </el-table-column>
         <el-table-column label="品牌" min-width="130">
           <template #default="{ row }">{{ getBrandName(row.brand_id) }}</template>
+        </el-table-column>
+        <el-table-column label="价格" width="140">
+          <template #default="{ row }">{{ row.price || "—" }}</template>
         </el-table-column>
         <el-table-column label="标签" min-width="210">
           <template #default="{ row }">
@@ -339,6 +367,12 @@ onMounted(async () => {
               {{ row.status === "active" ? "启用" : "已停用" }}
             </el-tag>
           </template>
+        </el-table-column>
+        <el-table-column label="创建时间" width="170">
+          <template #default="{ row }">{{ formatTime(row.created_at) }}</template>
+        </el-table-column>
+        <el-table-column label="更新时间" width="170">
+          <template #default="{ row }">{{ formatTime(row.updated_at) }}</template>
         </el-table-column>
         <el-table-column label="操作" width="190" fixed="right">
           <template #default="{ row }">
@@ -400,6 +434,16 @@ onMounted(async () => {
           >
             <el-option v-for="brand in store.brands" :key="brand.id" :label="brand.name" :value="brand.id" />
           </el-select>
+        </el-form-item>
+        <el-form-item v-if="!dialogIsEdit" label="价格（元，选填）">
+          <el-input
+            v-model="dialogPrice"
+            data-field="product-price"
+            min="0"
+            placeholder="如：128.00"
+            step="0.01"
+            type="number"
+          />
         </el-form-item>
         <el-form-item label="产品标签">
           <div class="tag-selector">

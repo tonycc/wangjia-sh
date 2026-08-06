@@ -6,6 +6,10 @@ import QuantitySyncRecords from "./QuantitySyncRecords.vue";
 
 const push = vi.fn();
 vi.mock("vue-router", () => ({ useRouter: () => ({ push }) }));
+vi.mock("../../quantity/syncRecordRepository", async () => {
+  const { createMockQuantityRepository } = await import("../../quantity/mockQuantityRepository");
+  return { syncRecordRepository: createMockQuantityRepository() };
+});
 
 describe("QuantitySyncRecords", () => {
   beforeEach(() => {
@@ -21,8 +25,18 @@ describe("QuantitySyncRecords", () => {
     // 最近推送排在最前：sync-008（翠湖 003，成功）
     expect(wrapper.text()).toContain("XM-20260625-001");
     expect(wrapper.text()).toContain("翠湖天地精装");
+    expect(wrapper.text()).toContain("2026-06-26 00:12");
+    expect(wrapper.text()).toContain("项目");
+    expect(wrapper.text()).toContain("设计师账号");
+    expect(wrapper.text()).toContain("designer01");
+    expect(wrapper.text()).toContain("组件 81");
+    expect(wrapper.text()).not.toContain("项目 / 设计");
+    expect(wrapper.text()).not.toContain("来源版本");
+    expect(wrapper.text()).not.toContain("组件 / 面 / 部品");
     expect(wrapper.text()).toContain("成功");
     expect(wrapper.text()).toContain("失败");
+    expect(wrapper.text()).toContain("V1.0");
+    expect(wrapper.text()).toContain("首次同步模型算量数据");
     // 失败行展示异常码与原因
     expect(wrapper.text()).toContain("INGEST_PAYLOAD_TOO_LARGE");
     expect(wrapper.text()).toContain("推送数据超过单次最大体积限制");

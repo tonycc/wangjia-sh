@@ -17,7 +17,7 @@ const groups = computed(() => Object.entries(
   <aside class="component-tree">
     <button :class="{ active: selectedComponentId === null }" @click="emit('select', null)">全部组件</button>
     <button v-for="[componentId, items] in groups" :key="componentId" :class="{ active: selectedComponentId === componentId }" @click="emit('select', componentId)">
-      <span>组件 {{ componentId.slice(0, 8) }}</span><small>{{ items.length }} 个部品</small>
+      <span>{{ items[0]?.component_name || `组件 ${componentId.slice(0, 8)}` }}</span><small>{{ items.length }} 个部品</small>
     </button>
   </aside>
 </template>

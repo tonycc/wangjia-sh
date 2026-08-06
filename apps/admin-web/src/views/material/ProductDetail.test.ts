@@ -71,6 +71,8 @@ describe("ProductDetail", () => {
     await flushPromises();
 
     expect(wrapper.text()).toContain("恒温淋浴龙头");
+    expect(wrapper.text()).toContain("产品编号");
+    expect(wrapper.text()).not.toContain("产品 Code");
     expect(wrapper.text()).toContain("卫浴五金 / 卫浴五金龙头");
     expect(wrapper.text()).toContain("示例品牌");
     expect(wrapper.text()).toContain("进口");

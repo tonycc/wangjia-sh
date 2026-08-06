@@ -22,7 +22,16 @@ def test_metadata_contains_core_tables() -> None:
         "compiled_scene_artifacts",
         "consult_leads",
         "consult_lead_followups",
+        "projects_projects",
+        "projects_project_products",
     }
+
+
+def test_quantity_model_versions_include_plugin_model_metadata() -> None:
+    model_versions = Base.metadata.tables["quantities_model_versions"]
+
+    assert model_versions.columns["model_version_no"].nullable is True
+    assert model_versions.columns["update_content"].nullable is True
 
 
 def test_metadata_contains_phone_privacy_columns() -> None:
@@ -240,6 +249,18 @@ def test_core_foreign_keys_are_declared() -> None:
             for foreign_key in metadata.tables[table_name].foreign_keys
         }
         assert expected_targets.issubset(actual_targets)
+
+
+def test_quantity_components_reference_project_products() -> None:
+    components = Base.metadata.tables["quantities_components"]
+
+    assert components.columns["project_product_id"].nullable is True
+    assert components.columns["quantity_tag"].nullable is True
+    foreign_key_targets = {
+        f"{foreign_key.column.table.name}.{foreign_key.column.name}"
+        for foreign_key in components.foreign_keys
+    }
+    assert "projects_project_products.id" in foreign_key_targets
 
 
 def test_retired_pbr_and_shadow_tables_are_not_declared() -> None:

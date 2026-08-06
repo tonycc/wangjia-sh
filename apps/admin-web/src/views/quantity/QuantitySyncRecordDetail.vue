@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, watch } from "vue";
 import { useQuantityStore } from "../../stores/quantity";
+import type { QuantitySyncModelComponent } from "../../quantity/quantity.types";
 
 const props = defineProps<{ recordId: string }>();
 const store = useQuantityStore();
@@ -8,10 +9,25 @@ const store = useQuantityStore();
 const record = computed(() => store.currentSyncRecord);
 
 function formatDateTime(value?: string | null) {
-  return value ? value.replace("T", " ").replace("Z", "").slice(0, 19) : "—";
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value.replace("T", " ").replace("Z", "").slice(0, 19);
+  const parts = new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}:${get("second")}`;
 }
 
-function formatDuration(ms: number): string {
+function formatDuration(ms: number | null | undefined): string {
+  if (ms === null || ms === undefined) return "—";
   if (ms < 1000) return `${ms} ms`;
   return `${(ms / 1000).toFixed(1)} s`;
 }
@@ -22,74 +38,106 @@ function statusLabel(status: string): { type: "success" | "danger"; label: strin
     : { type: "danger", label: "失败" };
 }
 
-// 原始数据展示推送过来的模型组件结构，复用算量详情页「按组件查看」的树形视觉：
-// 每个组件一行汇总（▾ + 组件名 + 面数 / 部品数），其下按 1.1 / 1.2 列出面与部品明细。
-interface ModelRow {
+// 每个组件只展示一行，计量结果按部品单位汇总，和算量详情页保持一致。
+type MetricKind = "area" | "length" | "volume" | "count";
+
+interface ComponentSummary {
   key: string;
-  kind: "component" | "face" | "part";
-  index: string;
+  index: number;
   name: string;
-  materialTag?: string;
-  typeLabel: string;
-  metric: string;
-  count?: string;
+  area: number;
+  length: number;
+  volume: number;
+  count: number;
+  metricLabels: string[];
+  projectProductCode?: string | null;
+  catalogCode?: string | null;
+  productName?: string | null;
+  categoryName?: string | null;
+  brandName?: string | null;
+  tagNames: string[];
 }
 
-const modelRows = computed<ModelRow[]>(() => {
+function mappingFor(component: QuantitySyncModelComponent) {
+  return {
+    projectProductCode: component.project_product_code ?? null,
+    catalogCode: component.catalog_code ?? null,
+    productName: component.product_name ?? null,
+    categoryName: component.category_name ?? null,
+    brandName: component.brand_name ?? null,
+    tagNames: component.tag_names ?? [],
+  };
+}
+
+function toNumber(value: unknown): number {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function formatMetric(value: number): string {
+  return value > 0 ? value.toFixed(2) : "-";
+}
+
+function metricKind(unit: string): MetricKind {
+  if (unit === "㎡" || unit === "m²") return "area";
+  if (unit === "mm" || unit === "m") return "length";
+  if (unit === "m³" || unit === "m3") return "volume";
+  return "count";
+}
+
+function metricLabel(kind: MetricKind): string {
+  return {
+    area: "按面积",
+    length: "按长度",
+    volume: "按体积",
+    count: "按个数",
+  }[kind];
+}
+
+const componentRows = computed<ComponentSummary[]>(() => {
   const r = record.value;
   if (!r) return [];
   const components = r.payload.model ?? [];
-  const rows: ModelRow[] = [];
-  components.forEach((comp, ci) => {
-    rows.push({
-      key: `${comp.id}`,
-      kind: "component",
-      index: String(ci + 1),
+  return components.map((comp, index) => {
+    const mapping = mappingFor(comp);
+    const summary: ComponentSummary = {
+      key: comp.id,
+      index: index + 1,
       name: comp.name,
-      typeLabel: "组件",
-      metric: "—",
-      count: `${comp.faces.length} 面 · ${comp.parts.length} 部品`,
-    });
-    let child = 0;
-    for (const face of comp.faces) {
-      child++;
-      rows.push({
-        key: `${comp.id}:${face.id}`,
-        kind: "face",
-        index: `${ci + 1}.${child}`,
-        name: face.code,
-        materialTag: face.material_tag,
-        typeLabel: "面",
-        metric: `${face.area_m2} ㎡`,
-      });
+      area: 0,
+      length: 0,
+      volume: 0,
+      count: 0,
+      metricLabels: [],
+      ...mapping,
+    };
+    const metricKinds = new Set<MetricKind>();
+    for (const part of comp.parts ?? []) {
+      const kind = metricKind(part.unit);
+      summary[kind] += toNumber(part.quantity);
+      metricKinds.add(kind);
     }
-    for (const part of comp.parts) {
-      child++;
-      rows.push({
-        key: `${comp.id}:${part.id}`,
-        kind: "part",
-        index: `${ci + 1}.${child}`,
-        name: part.name,
-        materialTag: part.material_tag,
-        typeLabel: "部品",
-        metric: `${part.quantity} ${part.unit}`,
-      });
-    }
+    const quantityTag = comp.quantity_tag?.trim();
+    summary.metricLabels = quantityTag
+      ? [quantityTag]
+      : metricKinds.size
+        ? [Array.from(metricKinds, metricLabel).join("+")]
+        : [];
+    return summary;
   });
-  return rows;
 });
 
-const componentCount = computed(() => (record.value?.payload.model ?? []).length);
-const faceCount = computed(() =>
-  (record.value?.payload.model ?? []).reduce((total, comp) => total + comp.faces.length, 0),
-);
-const partCount = computed(() =>
-  (record.value?.payload.model ?? []).reduce((total, comp) => total + comp.parts.length, 0),
-);
+const componentCount = computed(() => componentRows.value.length);
 
 const rawJson = computed(() =>
-  record.value ? JSON.stringify(record.value.payload, null, 2) : "",
+  record.value
+    ? JSON.stringify(record.value.raw_payload ?? record.value.payload, null, 2)
+    : "",
 );
+
+function productDisplay(value?: string | null): string {
+  return value || "未关联";
+}
 
 async function load() {
   await store.loadSyncRecord(props.recordId);
@@ -111,7 +159,7 @@ watch(() => props.recordId, () => void load());
           <div>
             <p class="eyebrow">{{ record.project_code }}</p>
             <h2>{{ record.payload.design_name }}</h2>
-            <p class="muted">同步记录详情 · SU 插件推送记录 · 模型来源 {{ record.model_source_version }}</p>
+            <p class="muted">同步记录详情 · SU 插件推送记录</p>
           </div>
           <div class="summary-status">
             <el-tag :type="statusLabel(record.status).type" disable-transitions>
@@ -125,32 +173,43 @@ watch(() => props.recordId, () => void load());
             <dd>{{ formatDateTime(record.synced_at) }}</dd>
           </div>
           <div class="summary-item">
-            <dt>耗时</dt>
+            <dt>处理耗时</dt>
             <dd>{{ formatDuration(record.duration_ms) }}</dd>
           </div>
           <div class="summary-item">
-            <dt>组件 / 面 / 部品</dt>
-            <dd>{{ record.component_count }} / {{ record.face_count }} / {{ record.part_count }}</dd>
+            <dt>组件</dt>
+            <dd>{{ componentCount }} 个</dd>
           </div>
           <div class="summary-item">
-            <dt>关联算量单</dt>
-            <dd>{{ record.sheet_id ?? "未落库" }}</dd>
+            <dt>模型版本号</dt>
+            <dd>{{ record.model_version_no || "—" }}</dd>
+          </div>
+          <div class="summary-item summary-update-content">
+            <dt>更新内容</dt>
+            <dd>{{ record.update_content || "—" }}</dd>
           </div>
           <div v-if="record.status === 'failed'" class="summary-item summary-error">
-            <dt>异常原因</dt>
-            <dd>{{ record.error_code }}：{{ record.error_message }}</dd>
+            <dt>异常信息</dt>
+            <dd>
+              <span class="error-code">{{ record.error_code || "UNKNOWN_ERROR" }}</span>
+              <span>{{ record.error_message || "未提供异常说明" }}</span>
+            </dd>
+          </div>
+          <div v-if="record.status === 'failed'" class="summary-item">
+            <dt>是否可重试</dt>
+            <dd>{{ record.retriable ? "可以重试" : "不可重试" }}</dd>
           </div>
         </dl>
       </section>
 
-      <!-- 原始数据：展示推送过来的模型组件结构，复用算量详情页「按组件查看」样式 -->
+      <!-- 组件数据：按组件汇总计量结果和项目产品映射 -->
       <section class="content-panel quantity-component-panel">
         <div class="panel-heading">
           <div>
             <h3>原始数据</h3>
-            <p class="muted">SU 插件本次推送的模型组件，按组件 → 面 / 部品树形展示。</p>
+            <p class="muted">按组件名称展示项目产品和计量结果。</p>
           </div>
-          <span class="detail-count">{{ componentCount }} 个组件 · {{ faceCount }} 面 · {{ partCount }} 部品</span>
+          <span class="detail-count">{{ componentCount }} 个组件</span>
         </div>
 
         <div class="quantity-table-wrap">
@@ -158,46 +217,54 @@ watch(() => props.recordId, () => void load());
             <thead>
               <tr>
                 <th class="index-cell">#</th>
-                <th>名称 / 材质</th>
-                <th>类型</th>
-                <th class="number-cell">算量</th>
+                <th>组件名称</th>
+                <th>产品信息</th>
+                <th>算量标签</th>
+                <th class="number-cell">面积 (㎡)</th>
+                <th class="number-cell">长度 (mm)</th>
+                <th class="number-cell">体积 (m³)</th>
+                <th class="number-cell">件数</th>
               </tr>
             </thead>
             <tbody>
-              <tr
-                v-for="row in modelRows"
-                :key="row.key"
-                :class="row.kind === 'component' ? 'component-row' : 'part-row'"
-              >
+              <tr v-for="row in componentRows" :key="row.key" class="component-row">
                 <td class="index-cell">{{ row.index }}</td>
                 <td>
-                  <span v-if="row.kind === 'component'" class="tree-toggle">▾</span>
-                  <span v-else class="tree-spacer"></span>
-                  <strong v-if="row.kind === 'component'" class="component-name">{{ row.name }}</strong>
-                  <span v-else class="part-name">{{ row.name }}</span>
-                  <span v-if="row.count" class="row-count">{{ row.count }}</span>
-                  <span v-if="row.materialTag" class="material-pill">{{ row.materialTag }}</span>
+                  <span class="tree-toggle">▾</span>
+                  <strong class="component-name">{{ row.name }}</strong>
                 </td>
                 <td>
-                  <span
-                    class="tag"
-                    :class="{
-                      neutral: row.kind === 'component',
-                      primary: row.kind === 'part',
-                    }"
-                  >{{ row.typeLabel }}</span>
+                  <div v-if="row.productName || row.projectProductCode || row.tagNames.length" class="product-info">
+                    <span class="sku-name">{{ productDisplay(row.productName) }}</span>
+                    <small v-if="row.projectProductCode">项目产品编码：{{ row.projectProductCode }}</small>
+                    <small v-if="row.catalogCode">产品编码：{{ row.catalogCode }}</small>
+                    <small v-if="row.categoryName || row.brandName">
+                      {{ row.categoryName || "—" }}<span v-if="row.brandName"> · {{ row.brandName }}</span>
+                    </small>
+                    <small v-if="row.tagNames.length">产品标签：{{ row.tagNames.join("、") }}</small>
+                  </div>
+                  <span v-else class="muted">未关联产品</span>
                 </td>
-                <td class="number-cell" :class="{ muted: row.metric === '—' }">{{ row.metric }}</td>
+                <td>
+                  <template v-if="row.metricLabels.length">
+                    <span v-for="label in row.metricLabels" :key="label" class="tag primary">{{ label }}</span>
+                  </template>
+                  <span v-else class="muted">—</span>
+                </td>
+                <td class="number-cell">{{ formatMetric(row.area) }}</td>
+                <td class="number-cell">{{ formatMetric(row.length) }}</td>
+                <td class="number-cell">{{ formatMetric(row.volume) }}</td>
+                <td class="number-cell">{{ formatMetric(row.count) }}</td>
               </tr>
-              <tr v-if="modelRows.length === 0">
-                <td colspan="4" class="empty">暂无模型组件数据</td>
+              <tr v-if="componentRows.length === 0">
+                <td colspan="8" class="empty">暂无模型组件数据</td>
               </tr>
             </tbody>
           </table>
         </div>
 
         <details class="raw-json">
-          <summary>查看原始 JSON</summary>
+          <summary>查看原始推送 JSON</summary>
           <pre>{{ rawJson }}</pre>
         </details>
       </section>
@@ -260,11 +327,23 @@ watch(() => props.recordId, () => void load());
   word-break: break-all;
 }
 
-.summary-error dd {
-  color: var(--color-danger);
+.summary-update-content dd {
+  white-space: pre-wrap;
 }
 
-/* 模型组件树形表：复用算量详情页「按组件查看」的表格样式，排版走全局 quantity 排版 */
+.summary-error dd {
+  color: var(--color-danger);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.error-code {
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-title);
+}
+
+/* 组件汇总表：复用算量详情页的计量列和汇总样式 */
 .quantity-component-panel {
   padding: 0;
   overflow: hidden;
@@ -297,7 +376,7 @@ watch(() => props.recordId, () => void load());
 
 .quantity-component-table {
   width: 100%;
-  min-width: 720px;
+  min-width: 980px;
   border-collapse: collapse;
   background: var(--color-bg-base);
 }
@@ -318,7 +397,6 @@ watch(() => props.recordId, () => void load());
   background: #fbfcfe;
 }
 
-.part-row td:first-child,
 .index-cell {
   color: var(--color-text-secondary);
 }
@@ -335,34 +413,26 @@ watch(() => props.recordId, () => void load());
   color: var(--color-primary);
 }
 
-.tree-spacer::before {
-  content: "";
-}
-
-.part-name {
-  color: var(--color-text-heading);
-  font-weight: var(--font-weight-title);
-}
-
-.row-count {
-  display: inline-flex;
-  align-items: center;
-  margin-left: 8px;
-  padding: 2px 7px;
-  border-radius: var(--radius-tag);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-badge);
-  line-height: 1.5;
-  color: var(--color-text-secondary);
-  background: var(--color-bg-subtle);
-}
-
 .component-name {
   color: var(--color-text-heading);
   font-weight: var(--font-weight-heading);
 }
 
-.material-pill,
+.product-info {
+  display: grid;
+  gap: 2px;
+}
+
+.sku-name {
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-title);
+}
+
+small {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
 .tag {
   display: inline-flex;
   align-items: center;
@@ -372,11 +442,6 @@ watch(() => props.recordId, () => void load());
   font-size: var(--font-size-caption);
   font-weight: var(--font-weight-badge);
   line-height: 1.5;
-}
-
-.material-pill {
-  color: #7c3aed;
-  background: #f3e8ff;
 }
 
 .tag {
@@ -390,11 +455,12 @@ watch(() => props.recordId, () => void load());
 }
 
 .tag.neutral {
+  margin-left: 0;
   color: var(--color-text-secondary);
 }
 
 .number-cell {
-  width: 140px;
+  width: 118px;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }

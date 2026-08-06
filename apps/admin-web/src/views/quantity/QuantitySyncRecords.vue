@@ -15,7 +15,7 @@ const statusTabs = [
   { key: "failed", label: "失败" },
 ] as const;
 
-// 状态在前端二次过滤：keyword 走 mock 检索，切 tab 不重新请求，计数也更准。
+// 状态在前端二次过滤：keyword 由后端检索，切 tab 不重新请求，计数也更准。
 const displayedRecords = computed<QuantitySyncRecord[]>(() => {
   return store.syncRecords.filter((record) => {
     const matchStatus = statusFilter.value === "all" || record.status === statusFilter.value;
@@ -39,10 +39,24 @@ function statusTag(status: string): { type: "success" | "danger"; label: string 
 }
 
 function formatDateTime(value?: string | null) {
-  return value ? value.replace("T", " ").replace("Z", "").slice(0, 16) : "—";
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value.replace("T", " ").replace("Z", "").slice(0, 16);
+  const parts = new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}`;
 }
 
-function formatDuration(ms: number): string {
+function formatDuration(ms: number | null | undefined): string {
+  if (ms === null || ms === undefined) return "—";
   if (ms < 1000) return `${ms} ms`;
   return `${(ms / 1000).toFixed(1)} s`;
 }
@@ -111,7 +125,7 @@ onMounted(search);
         <el-table-column label="推送时间" min-width="150">
           <template #default="{ row }">{{ formatDateTime(row.synced_at) }}</template>
         </el-table-column>
-        <el-table-column label="项目 / 设计" min-width="220">
+        <el-table-column label="项目" min-width="220">
           <template #default="{ row }">
             <div class="project-cell">
               <span class="code-text">{{ row.project_code }}</span>
@@ -119,8 +133,21 @@ onMounted(search);
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="模型版本" min-width="120">
-          <template #default="{ row }">{{ row.model_source_version }}</template>
+        <el-table-column label="设计师账号" min-width="150">
+          <template #default="{ row }">{{ row.designer_account || "—" }}</template>
+        </el-table-column>
+        <el-table-column label="模型版本号" min-width="120">
+          <template #default="{ row }">{{ row.model_version_no || "—" }}</template>
+        </el-table-column>
+        <el-table-column label="更新内容" min-width="220">
+          <template #default="{ row }">
+            <span
+              v-if="row.update_content"
+              class="update-content"
+              :title="row.update_content"
+            >{{ row.update_content }}</span>
+            <span v-else class="muted">—</span>
+          </template>
         </el-table-column>
         <el-table-column label="状态" min-width="90">
           <template #default="{ row }">
@@ -129,19 +156,20 @@ onMounted(search);
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="组件 / 面 / 部品" min-width="140">
-          <template #default="{ row }">
-            <span class="count-cell">{{ row.component_count }} / {{ row.face_count }} / {{ row.part_count }}</span>
-          </template>
+        <el-table-column label="组件" min-width="100">
+          <template #default="{ row }">组件 {{ row.component_count }}</template>
         </el-table-column>
-        <el-table-column label="耗时" min-width="90">
+        <el-table-column label="处理耗时" min-width="100">
           <template #default="{ row }">{{ formatDuration(row.duration_ms) }}</template>
         </el-table-column>
         <el-table-column label="异常信息" min-width="240">
           <template #default="{ row }">
             <div v-if="row.status === 'failed'" class="error-cell">
-              <span class="error-code">{{ row.error_code }}</span>
-              <span class="error-message">{{ row.error_message }}</span>
+              <span class="error-code">{{ row.error_code || "UNKNOWN_ERROR" }}</span>
+              <span
+                class="error-message"
+                :title="row.error_message || '未提供异常说明'"
+              >{{ row.error_message || "未提供异常说明" }}</span>
             </div>
             <span v-else class="muted">—</span>
           </template>
@@ -149,7 +177,7 @@ onMounted(search);
         <el-table-column label="操作" min-width="200" fixed="right">
           <template #default="{ row }">
             <div class="operation-actions">
-              <el-button link type="primary" data-action="view-payload" @click="viewPayload(row)">查看原始数据</el-button>
+              <el-button link type="primary" data-action="view-payload" @click="viewPayload(row)">查看详情</el-button>
               <el-button
                 v-if="row.sheet_id"
                 link
@@ -176,9 +204,20 @@ onMounted(search);
   font-weight: var(--font-weight-title);
 }
 
-.count-cell {
+.counts-cell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
   color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
   font-variant-numeric: tabular-nums;
+}
+
+.update-content {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .error-cell {
@@ -195,6 +234,9 @@ onMounted(search);
 .error-message {
   color: var(--color-text-secondary);
   font-size: var(--font-size-caption);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .operation-actions {

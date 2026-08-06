@@ -1,4 +1,6 @@
+from time import perf_counter
 from typing import Annotated
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
@@ -6,8 +8,9 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db_session
 from app.domains.identity.dependencies import CurrentSubject, require_permission, require_subject
-from app.domains.identity.models import TenantModuleAccess
-from app.domains.quantity.models import QuantitySyncFailure
+from app.domains.identity.models import IdentityUser, TenantModuleAccess
+from app.domains.quantity.errors import InvalidProjectProductError
+from app.domains.quantity.models import QuantityModelVersion, QuantitySyncFailure
 from app.domains.quantity.schemas import (
     OperationVersionCreate,
     PartOperationUpdate,
@@ -21,6 +24,8 @@ from app.domains.quantity.schemas import (
     QuantitySheetListItem,
     QuantitySheetListResponse,
     QuantitySyncFailureResponse,
+    QuantitySyncRecordListResponse,
+    QuantitySyncRecordResponse,
 )
 from app.domains.quantity.service import QuantityService
 from app.domains.quantity.su_schemas import SuQuantityPayload
@@ -86,6 +91,13 @@ def require_quantity_ingest_access():
     return dependency
 
 
+def _designer_account_for_subject(db_session: Session, subject: CurrentSubject) -> str:
+    user = db_session.get(IdentityUser, subject.identity_user_id)
+    if user is None:
+        return subject.identity_user_id
+    return user.username or user.email or subject.identity_user_id
+
+
 @router.post("/api/v1/su/quantities", status_code=status.HTTP_200_OK)
 def ingest_quantity(
     payload: SuQuantityPayload,
@@ -93,19 +105,50 @@ def ingest_quantity(
     service: Annotated[QuantityService, Depends(get_quantity_service)],
     db_session: Annotated[Session, Depends(get_db_session)],
 ) -> dict:
+    started_at = perf_counter()
+    designer_account = _designer_account_for_subject(db_session, subject)
     try:
-        result = service.ingest(subject.tenant_id, payload)
+        result = service.ingest(subject.tenant_id, payload, designer_account=designer_account)
+        duration_ms = max(0, int((perf_counter() - started_at) * 1000))
+        model = db_session.get(QuantityModelVersion, result.get("model_version_id"))
+        # 只为新版本写入处理耗时；幂等重放不能覆盖原始同步耗时。
+        if model is not None and model.payload_json is not None and model.duration_ms is None:
+            model.duration_ms = duration_ms
         db_session.commit()
         return result
+    except InvalidProjectProductError as error:
+        duration_ms = max(0, int((perf_counter() - started_at) * 1000))
+        db_session.rollback()
+        db_session.add(
+            QuantitySyncFailure(
+                id=str(uuid4()),
+                tenant_id=subject.tenant_id,
+                project_code=payload.project.code,
+                designer_account=designer_account,
+                error_code="INVALID_PROJECT_PRODUCT",
+                error_message=str(error),
+                duration_ms=duration_ms,
+                payload_json=payload.model_dump(mode="json"),
+            )
+        )
+        db_session.commit()
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": "INVALID_PROJECT_PRODUCT", "message": str(error)},
+        ) from error
     except ValueError as error:
+        duration_ms = max(0, int((perf_counter() - started_at) * 1000))
         db_session.rollback()
         db_session.add(
             QuantitySyncFailure(
                 id=payload.idempotency_key,
                 tenant_id=subject.tenant_id,
                 project_code=payload.project.code,
+                designer_account=designer_account,
                 error_code="INVALID_QUANTITY_PAYLOAD",
                 error_message=str(error),
+                duration_ms=duration_ms,
+                payload_json=payload.model_dump(mode="json"),
             )
         )
         db_session.commit()
@@ -137,7 +180,13 @@ def retry_quantity_failure(
             status_code=status.HTTP_409_CONFLICT, detail={"code": "SYNC_FAILURE_NOT_RETRIABLE"}
         )
     payload = SuQuantityPayload.model_validate(failure.payload_json)
-    result = service.ingest(subject.tenant_id, payload)
+    result = service.ingest(
+        subject.tenant_id,
+        payload,
+        designer_account=failure.designer_account or _designer_account_for_subject(
+            db_session, subject
+        ),
+    )
     failure.retriable = False
     db_session.commit()
     return result
@@ -201,6 +250,49 @@ def list_quantity_sheets(
 
 
 @router.get(
+    "/api/v1/supply/quantities/sync-records",
+    response_model=QuantitySyncRecordListResponse,
+    response_model_exclude_none=True,
+)
+def list_quantity_sync_records(
+    subject: Annotated[CurrentSubject, Depends(require_permission("quantity:read"))],
+    service: Annotated[QuantityService, Depends(get_quantity_service)],
+    keyword: Annotated[str | None, Query()] = None,
+    record_status: Annotated[str | None, Query(alias="status")] = None,
+) -> QuantitySyncRecordListResponse:
+    if record_status not in (None, "success", "failed"):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": "INVALID_SYNC_RECORD_STATUS"},
+        )
+    records = service.list_sync_records(subject.tenant_id, keyword, record_status)
+    return QuantitySyncRecordListResponse(
+        total=len(records),
+        items=[QuantitySyncRecordResponse.model_validate(record) for record in records],
+    )
+
+
+@router.get(
+    "/api/v1/supply/quantities/sync-records/{record_id}",
+    response_model=QuantitySyncRecordResponse,
+    response_model_exclude_none=True,
+)
+def get_quantity_sync_record(
+    record_id: str,
+    subject: Annotated[CurrentSubject, Depends(require_permission("quantity:read"))],
+    service: Annotated[QuantityService, Depends(get_quantity_service)],
+) -> QuantitySyncRecordResponse:
+    try:
+        record = service.get_sync_record(subject.tenant_id, record_id)
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "QUANTITY_SYNC_RECORD_NOT_FOUND"},
+        ) from error
+    return QuantitySyncRecordResponse.model_validate(record)
+
+
+@router.get(
     "/api/v1/supply/quantities/{sheet_id}",
     response_model=QuantitySheetDetailResponse,
     response_model_exclude_none=True,
@@ -233,6 +325,13 @@ def get_quantity_sheet(
         active_operation = operation_versions[0] if operation_versions else None
     active_operation_id = active_operation.id if active_operation else None
     can_read_price = "quantity:price:read" in subject.permissions
+    component_names = (
+        service.get_model_component_names(
+            subject.tenant_id, active_operation.model_version_id
+        )
+        if active_operation
+        else {}
+    )
     parts = []
     for part in (
         service.get_model_parts(subject.tenant_id, active_operation.model_version_id)
@@ -248,6 +347,7 @@ def get_quantity_sheet(
             QuantityPartResponse(
                 id=part.id,
                 component_id=part.component_id,
+                component_name=component_names.get(part.component_id),
                 face_id=part.face_id,
                 code=part.code,
                 name=part.name,
@@ -291,6 +391,7 @@ def get_quantity_sheet(
             QuantityFaceResponse(
                 id=face.id,
                 component_id=face.component_id,
+                component_name=component_names.get(face.component_id),
                 code=face.code,
                 material_tag=face.material_tag,
                 area_m2=face.area_m2,
@@ -403,7 +504,11 @@ def retry_quantity_sync_failure(
         )
     try:
         result = service.ingest(
-            subject.tenant_id, SuQuantityPayload.model_validate(failure.payload_json)
+            subject.tenant_id,
+            SuQuantityPayload.model_validate(failure.payload_json),
+            designer_account=failure.designer_account or _designer_account_for_subject(
+                db_session, subject
+            ),
         )
         failure.retriable = False
         db_session.commit()
@@ -440,15 +545,17 @@ def update_quantity_part(
             data.notes,
             subject,
         )
-        part = service.get_model_parts(
-            subject.tenant_id,
-            service._get_operation(subject.tenant_id, operation_version_id).model_version_id,
-        )
+        operation = service._get_operation(subject.tenant_id, operation_version_id)
+        part = service.get_model_parts(subject.tenant_id, operation.model_version_id)
         selected = next(item for item in part if item.id == part_id)
+        component_names = service.get_model_component_names(
+            subject.tenant_id, operation.model_version_id
+        )
         db_session.commit()
         return QuantityPartResponse(
             id=selected.id,
             component_id=selected.component_id,
+            component_name=component_names.get(selected.component_id),
             face_id=selected.face_id,
             code=selected.code,
             name=selected.name,

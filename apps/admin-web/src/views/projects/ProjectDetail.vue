@@ -1,26 +1,41 @@
 <script setup lang="ts">
-import { onMounted } from "vue";
+import { computed, onMounted } from "vue";
+import { useRouter } from "vue-router";
 import { useProjectStore } from "../../stores/project";
+import { useProjectProductStore } from "../../stores/projectProduct";
 
 const props = defineProps<{ projectId: string }>();
+const router = useRouter();
 const store = useProjectStore();
+const productStore = useProjectProductStore();
+const pageError = computed(() => store.error || productStore.error);
 
-onMounted(() => store.loadProject(props.projectId));
+onMounted(() => Promise.all([
+  store.loadProject(props.projectId),
+  productStore.loadProducts(props.projectId),
+]));
+
+function goProductLibrary() {
+  router.push(`/supply/projects/${encodeURIComponent(props.projectId)}/products`);
+}
 </script>
 
 <template>
   <div class="project-detail-page" v-loading="store.detailLoading">
     <el-alert
-      v-if="store.error"
-      :title="store.error"
+      v-if="pageError"
+      :title="pageError"
       type="error"
       show-icon
-      @close="store.error = ''"
+      @close="store.error = ''; productStore.clearError()"
     />
 
     <template v-else-if="store.currentProject">
       <div class="content-panel">
-        <h3 class="panel-title">项目基础信息</h3>
+        <div class="panel-heading">
+          <h3 class="panel-title">项目基础信息</h3>
+          <el-button type="primary" @click="goProductLibrary">项目产品库</el-button>
+        </div>
         <el-descriptions :column="2" border>
           <el-descriptions-item label="项目编号">
             <span class="code-text">{{ store.currentProject.code }}</span>
@@ -36,10 +51,39 @@ onMounted(() => store.loadProject(props.projectId));
         </el-descriptions>
       </div>
 
-      <div class="content-panel su-guide">
-        <h3 class="panel-title">SU 建模说明</h3>
-        <p>设计师请使用项目编号 <strong>{{ store.currentProject.code }}</strong> 在 SketchUp 中建模。</p>
-        <p class="guide-note">后续接入 SU 推送后，智能算量数据将按该项目编号关联。本期仅展示前端模拟数据。</p>
+      <div class="content-panel">
+        <div class="panel-heading">
+          <h3 class="panel-title">项目产品库</h3>
+          <span class="product-count">共 {{ productStore.products.length }} 个产品</span>
+        </div>
+        <el-table
+          :data="productStore.products"
+          v-loading="productStore.productsLoading"
+          class="data-table"
+          empty-text="暂无项目产品"
+          row-key="id"
+          style="width: 100%"
+        >
+          <el-table-column prop="projectProductCode" label="项目产品编码" min-width="180">
+            <template #default="{ row }">
+              <span class="code-text">{{ row.projectProductCode || "未设置" }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="catalogCode" label="产品编号" width="180">
+            <template #default="{ row }"><span class="code-text">{{ row.catalogCode }}</span></template>
+          </el-table-column>
+          <el-table-column prop="productName" label="产品名称" min-width="220" />
+          <el-table-column prop="categoryName" label="类目" width="140" />
+          <el-table-column prop="brandName" label="品牌" width="130" />
+          <el-table-column label="标签" min-width="190">
+            <template #default="{ row }">
+              <div class="tag-cell">
+                <el-tag v-for="tag in row.tagNames" :key="tag" size="small">{{ tag }}</el-tag>
+                <span v-if="!row.tagNames.length">—</span>
+              </div>
+            </template>
+          </el-table-column>
+        </el-table>
       </div>
     </template>
   </div>
@@ -47,7 +91,8 @@ onMounted(() => store.loadProject(props.projectId));
 
 <style scoped>
 .project-detail-page { display: flex; flex-direction: column; gap: 18px; }
+.panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .panel-title { margin: 0 0 16px; font-size: 16px; color: var(--color-text-heading); }
-.su-guide p { margin: 0 0 8px; color: var(--color-text-secondary); }
-.su-guide .guide-note { margin-bottom: 0; color: var(--color-text-muted); font-size: 13px; }
+.product-count { color: var(--color-text-secondary); font-size: 13px; }
+.tag-cell { display: flex; flex-wrap: wrap; gap: 4px; }
 </style>

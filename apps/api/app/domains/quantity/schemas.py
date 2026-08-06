@@ -36,9 +36,85 @@ class QuantityExportResponse(BaseModel):
 class QuantitySyncFailureResponse(BaseModel):
     id: str
     project_code: str
+    designer_account: str | None = None
     error_code: str
     error_message: str
     retriable: bool
+
+
+class QuantitySyncModelFaceResponse(BaseModel):
+    id: str
+    code: str
+    material_tag: str
+    area_m2: Decimal
+
+
+class QuantitySyncModelPartResponse(BaseModel):
+    id: str
+    face_id: str | None = None
+    code: str
+    name: str
+    quantity: Decimal
+    unit: str
+    material_tag: str
+
+
+class QuantitySyncModelComponentResponse(BaseModel):
+    id: str
+    code: str = ""
+    name: str
+    component_type: str = ""
+    quantity_tag: str | None = None
+    project_product_id: str | None = None
+    project_product_code: str | None = None
+    catalog_code: str | None = None
+    product_name: str | None = None
+    category_name: str | None = None
+    brand_name: str | None = None
+    tag_names: list[str] = Field(default_factory=list)
+    faces: list[QuantitySyncModelFaceResponse] = Field(default_factory=list)
+    parts: list[QuantitySyncModelPartResponse] = Field(default_factory=list)
+
+
+class QuantitySyncPayloadResponse(BaseModel):
+    su_plugin_version: str = ""
+    design_id: str = ""
+    design_name: str
+    model_key: str = ""
+    source_version: str = ""
+    file_size_kb: int | None = None
+    component_count: int
+    face_count: int
+    part_count: int
+    checksum: str = ""
+    extras: dict[str, str] = Field(default_factory=dict)
+    model: list[QuantitySyncModelComponentResponse] = Field(default_factory=list)
+
+
+class QuantitySyncRecordResponse(BaseModel):
+    id: str
+    project_code: str
+    sheet_id: str | None = None
+    status: str
+    model_source_version: str
+    model_version_no: str | None = None
+    update_content: str | None = None
+    designer_account: str | None = None
+    component_count: int
+    face_count: int
+    part_count: int
+    duration_ms: int | None = None
+    error_code: str | None = None
+    error_message: str | None = None
+    retriable: bool
+    synced_at: datetime
+    payload: QuantitySyncPayloadResponse
+    raw_payload: dict[str, object] | None = None
+
+
+class QuantitySyncRecordListResponse(BaseModel):
+    total: int
+    items: list[QuantitySyncRecordResponse]
 
 
 class QuantitySheetListItem(BaseModel):
@@ -83,6 +159,7 @@ class QuantityOperationVersionResponse(BaseModel):
 class QuantityPartResponse(BaseModel):
     id: str
     component_id: str
+    component_name: str | None = None
     face_id: str | None = None
     code: str
     name: str
@@ -100,6 +177,7 @@ class QuantityPartResponse(BaseModel):
 class QuantityFaceResponse(BaseModel):
     id: str
     component_id: str
+    component_name: str | None = None
     code: str
     material_tag: str
     area_m2: Decimal

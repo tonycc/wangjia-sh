@@ -1,4 +1,5 @@
 from datetime import UTC, date, datetime
+from decimal import Decimal
 from uuid import uuid4
 
 from sqlalchemy import and_, delete, desc, func, or_, select
@@ -612,9 +613,10 @@ class MaterialService:
                     MaterialProduct.name.ilike(pattern),
                 )
             )
-        stmt = stmt.order_by(MaterialProduct.name)
+        stmt = stmt.order_by(MaterialProduct.created_at.desc(), MaterialProduct.id)
         products = self.db_session.scalars(stmt).all()
-        return [self._to_product_response(p) for p in products]
+        prices = self._get_current_product_prices(tenant_id, [product.id for product in products])
+        return [self._to_product_response(product, prices.get(product.id)) for product in products]
 
     def create_product(self, tenant_id: str, data: ProductCreate, subject) -> ProductResponse:
         cat = self._require_second_level_category(data.category_id, tenant_id)
@@ -645,7 +647,7 @@ class MaterialService:
         self.db_session.add(product)
         self.db_session.flush()
         self._set_product_tags(tenant_id, product.id, data.tag_ids, subject.identity_user_id)
-        self.create_sku(
+        initial_sku = self.create_sku(
             tenant_id,
             SkuCreate(
                 name=data.initial_sku.name or data.name,
@@ -655,10 +657,70 @@ class MaterialService:
             ),
             subject,
         )
+        if data.price is not None:
+            self._create_initial_price_list(
+                tenant_id=tenant_id,
+                product_name=data.name,
+                sku_id=initial_sku.id,
+                unit_price=data.price,
+                subject=subject,
+            )
         self._audit.record_event(
             **_make_audit_data(subject, "product.create", "material_product", product.id),
         )
         return self._to_product_response(product)
+
+    def _create_initial_price_list(
+        self,
+        *,
+        tenant_id: str,
+        product_name: str,
+        sku_id: str,
+        unit_price: Decimal,
+        subject,
+    ) -> None:
+        price_list = MaterialPriceList(
+            id=str(uuid4()),
+            tenant_id=tenant_id,
+            code=self._generate_internal_code(
+                MaterialPriceList,
+                tenant_id,
+                "price",
+                random_length=10,
+                uppercase=True,
+            ),
+            name=f"{product_name[:116]}初始价格",
+            effective_from=date.today(),
+            status="published",
+            created_by=subject.identity_user_id,
+            updated_by=subject.identity_user_id,
+        )
+        self.db_session.add(price_list)
+        self.db_session.flush()
+        self.db_session.add(
+            MaterialPriceListItem(
+                id=str(uuid4()),
+                tenant_id=tenant_id,
+                price_list_id=price_list.id,
+                sku_id=sku_id,
+                unit_price=unit_price,
+                currency="CNY",
+                created_by=subject.identity_user_id,
+                updated_by=subject.identity_user_id,
+            )
+        )
+        self.db_session.flush()
+        self._audit.record_event(
+            **_make_audit_data(subject, "price_list.create", "material_price_list", price_list.id),
+        )
+        self._audit.record_event(
+            **_make_audit_data(
+                subject,
+                "price_list_item.create",
+                "material_price_list_item",
+                sku_id,
+            ),
+        )
 
     def update_product(
         self, tenant_id: str, product_id: str, data: ProductUpdate, subject
@@ -732,7 +794,11 @@ class MaterialService:
             raise ProductNotFoundError(product_id)
         return product
 
-    def _to_product_response(self, product: MaterialProduct) -> ProductResponse:
+    def _to_product_response(
+        self,
+        product: MaterialProduct,
+        price: str | None = None,
+    ) -> ProductResponse:
         return ProductResponse(
             id=product.id,
             code=product.code,
@@ -742,9 +808,101 @@ class MaterialService:
             description=product.description,
             status=product.status,
             tags=self._get_product_tags(product.tenant_id, product.id),
+            price=price if price is not None else self._get_current_product_prices(
+                product.tenant_id,
+                [product.id],
+            ).get(product.id),
             created_at=product.created_at,
             updated_at=product.updated_at,
         )
+
+    def _get_current_product_prices(
+        self,
+        tenant_id: str,
+        product_ids: list[str],
+    ) -> dict[str, str | None]:
+        if not product_ids:
+            return {}
+
+        today = date.today()
+        rows = self.db_session.execute(
+            select(
+                MaterialSku.product_id,
+                MaterialSku.id.label("sku_id"),
+                MaterialPriceListItem.unit_price,
+                MaterialPriceListItem.currency,
+                MaterialPriceList.effective_from,
+                MaterialPriceList.created_at.label("price_list_created_at"),
+            )
+            .select_from(MaterialPriceListItem)
+            .join(
+                MaterialPriceList,
+                MaterialPriceListItem.price_list_id == MaterialPriceList.id,
+            )
+            .join(MaterialSku, MaterialPriceListItem.sku_id == MaterialSku.id)
+            .where(
+                MaterialSku.product_id.in_(product_ids),
+                MaterialSku.tenant_id == tenant_id,
+                MaterialSku.deleted_at.is_(None),
+                MaterialSku.status == "active",
+                MaterialPriceListItem.tenant_id == tenant_id,
+                MaterialPriceListItem.deleted_at.is_(None),
+                MaterialPriceList.tenant_id == tenant_id,
+                MaterialPriceList.status == "published",
+                MaterialPriceList.effective_from <= today,
+                MaterialPriceList.deleted_at.is_(None),
+                or_(
+                    MaterialPriceList.effective_to.is_(None),
+                    MaterialPriceList.effective_to >= today,
+                ),
+            )
+            .order_by(
+                MaterialSku.product_id,
+                MaterialSku.id,
+                desc(MaterialPriceList.effective_from),
+                desc(MaterialPriceList.created_at),
+            )
+        ).all()
+
+        # Keep only the latest effective price for each SKU, then summarize all
+        # current SKU prices at the product level for the product list.
+        latest_by_sku: dict[str, tuple[str, Decimal]] = {}
+        for row in rows:
+            if row.sku_id not in latest_by_sku:
+                latest_by_sku[row.sku_id] = (row.currency, row.unit_price)
+
+        prices_by_product: dict[str, list[tuple[str, Decimal]]] = {}
+        for row in rows:
+            current = latest_by_sku.get(row.sku_id)
+            if current is None:
+                continue
+            product_prices = prices_by_product.setdefault(row.product_id, [])
+            if current not in product_prices:
+                product_prices.append(current)
+
+        return {
+            product_id: self._format_product_prices(prices_by_product.get(product_id, []))
+            for product_id in product_ids
+        }
+
+    @staticmethod
+    def _format_product_prices(prices: list[tuple[str, Decimal]]) -> str | None:
+        if not prices:
+            return None
+
+        by_currency: dict[str, list[Decimal]] = {}
+        for currency, amount in prices:
+            by_currency.setdefault(currency, []).append(amount)
+
+        formatted: list[str] = []
+        for currency, amounts in sorted(by_currency.items()):
+            values = sorted(set(amounts))
+            symbol = "¥" if currency in {"CNY", "RMB"} else f"{currency} "
+            if len(values) == 1:
+                formatted.append(f"{symbol}{values[0]:.2f}")
+            else:
+                formatted.append(f"{symbol}{values[0]:.2f} ~ {symbol}{values[-1]:.2f}")
+        return " / ".join(formatted)
 
     def _validate_tag_ids(self, tenant_id: str, tag_ids: list[str]) -> list[str]:
         unique_tag_ids = list(dict.fromkeys(tag_ids))

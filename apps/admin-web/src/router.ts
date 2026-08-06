@@ -83,6 +83,16 @@ const router = createRouter({
           meta: { title: "项目管理", permission: "quantity:read" },
         },
         {
+          path: "projects/:id/products",
+          component: () => import("./views/projects/ProjectProductLibrary.vue"),
+          props: (route) => ({ projectId: String(route.params.id || "") }),
+          meta: {
+            title: "项目产品库",
+            permission: "quantity:read",
+            backTo: { label: "返回项目列表", to: "/supply/projects" },
+          },
+        },
+        {
           path: "projects/:id",
           component: () => import("./views/projects/ProjectDetail.vue"),
           props: (route) => ({ projectId: route.params.id }),

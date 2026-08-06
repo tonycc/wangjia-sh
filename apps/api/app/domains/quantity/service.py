@@ -1,14 +1,23 @@
 from decimal import Decimal
 from uuid import uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
 from app.domains.identity.audit_schemas import SubjectScope
 from app.domains.identity.audit_service import IdentityAuditService
-from app.domains.material.models import MaterialBrand, MaterialProduct, MaterialSku
+from app.domains.material.models import (
+    MaterialBrand,
+    MaterialCategory,
+    MaterialProduct,
+    MaterialProductTag,
+    MaterialSku,
+    MaterialTag,
+)
 from app.domains.material.service import MaterialService
 from app.domains.outbox.service import OutboxService
+from app.domains.projects.models import Project, ProjectProduct
+from app.domains.quantity.errors import InvalidProjectProductError
 from app.domains.quantity.models import (
     QuantityComponent,
     QuantityExport,
@@ -22,6 +31,8 @@ from app.domains.quantity.models import (
 )
 from app.domains.quantity.su_schemas import SuQuantityPayload
 
+MISSING_MATERIAL_TAG = "未指定材质"
+
 
 class QuantityService:
     def __init__(self, db_session: Session) -> None:
@@ -29,7 +40,12 @@ class QuantityService:
         self._audit = IdentityAuditService(db_session)
         self._outbox = OutboxService(db_session)
 
-    def ingest(self, tenant_id: str, payload: SuQuantityPayload) -> dict:
+    def ingest(
+        self,
+        tenant_id: str,
+        payload: SuQuantityPayload,
+        designer_account: str | None = None,
+    ) -> dict:
         if payload.protocol_version != 2:
             raise ValueError("Unsupported protocol version")
         existing = self.db_session.scalar(
@@ -40,6 +56,7 @@ class QuantityService:
         )
         if existing:
             return {"sheet_id": existing.sheet_id, "model_version_id": existing.id}
+        self._validate_project_product_ids(tenant_id, payload)
         sheet = self.db_session.scalar(
             select(QuantitySheet).where(
                 QuantitySheet.tenant_id == tenant_id,
@@ -70,7 +87,11 @@ class QuantityService:
             version_no=version_no,
             model_key=payload.model_key,
             source_version=payload.source_version,
+            model_version_no=payload.model_version_no.strip() if payload.model_version_no else None,
+            update_content=payload.update_content.strip() if payload.update_content else None,
+            designer_account=designer_account,
             idempotency_key=payload.idempotency_key,
+            payload_json=payload.model_dump(mode="json"),
         )
         self.db_session.add(model)
         self.db_session.flush()
@@ -82,6 +103,12 @@ class QuantityService:
                 code=component_data.code,
                 name=component_data.name,
                 component_type=component_data.component_type,
+                quantity_tag=(
+                    component_data.quantity_tag.strip()
+                    if component_data.quantity_tag
+                    else None
+                ),
+                project_product_id=component_data.project_product_id,
             )
             self.db_session.add(component)
             self.db_session.flush()
@@ -93,7 +120,7 @@ class QuantityService:
                         model_version_id=model.id,
                         component_id=component.id,
                         code=face_data.code,
-                        material_tag=face_data.material_tag,
+                        material_tag=face_data.material_tag or MISSING_MATERIAL_TAG,
                         area_m2=face_data.area_m2,
                     )
                 )
@@ -108,7 +135,11 @@ class QuantityService:
                         name=part_data.name,
                         quantity=part_data.quantity,
                         unit=part_data.unit,
-                        material_tag=part_data.material_tag,
+                        material_tag=(
+                            part_data.material_tag
+                            or part_data.name
+                            or MISSING_MATERIAL_TAG
+                        ),
                     )
                 )
         operation = QuantityOperationVersion(
@@ -123,8 +154,59 @@ class QuantityService:
         self._inherit_previous_model_mapping(tenant_id, sheet.id, model, operation)
         return {"sheet_id": sheet.id, "model_version_id": model.id}
 
+    def _validate_project_product_ids(
+        self,
+        tenant_id: str,
+        payload: SuQuantityPayload,
+    ) -> None:
+        project_product_ids = sorted(
+            {
+                component.project_product_id
+                for component in payload.components
+                if component.project_product_id is not None
+            }
+        )
+        if not project_product_ids:
+            return
+
+        valid_ids = set(
+            self.db_session.scalars(
+                select(ProjectProduct.id)
+                .join(
+                    Project,
+                    and_(
+                        Project.id == ProjectProduct.project_id,
+                        Project.tenant_id == tenant_id,
+                        Project.deleted_at.is_(None),
+                    ),
+                )
+                .join(
+                    MaterialProduct,
+                    and_(
+                        MaterialProduct.id == ProjectProduct.product_id,
+                        MaterialProduct.tenant_id == tenant_id,
+                        MaterialProduct.deleted_at.is_(None),
+                        MaterialProduct.status == "active",
+                    ),
+                )
+                .where(
+                    ProjectProduct.tenant_id == tenant_id,
+                    ProjectProduct.id.in_(project_product_ids),
+                    ProjectProduct.deleted_at.is_(None),
+                    Project.code == payload.project.code,
+                )
+            ).all()
+        )
+        invalid_ids = sorted(set(project_product_ids) - valid_ids)
+        if invalid_ids:
+            raise InvalidProjectProductError(invalid_ids)
+
     def record_transient_failure(
-        self, tenant_id: str, payload: dict, message: str
+        self,
+        tenant_id: str,
+        payload: dict,
+        message: str,
+        duration_ms: int | None = None,
     ) -> QuantitySyncFailure:
         failure = QuantitySyncFailure(
             id=str(uuid4()),
@@ -132,6 +214,7 @@ class QuantityService:
             project_code=payload["project"]["code"],
             error_code="TRANSIENT_SYNC_FAILURE",
             error_message=message,
+            duration_ms=duration_ms,
             retriable=True,
             payload_json=payload,
         )
@@ -162,6 +245,18 @@ class QuantityService:
                 )
             )
         )
+
+    def get_model_component_names(
+        self, tenant_id: str, model_version_id: str
+    ) -> dict[str, str]:
+        rows = self.db_session.execute(
+            select(QuantityComponent.id, QuantityComponent.name).where(
+                QuantityComponent.tenant_id == tenant_id,
+                QuantityComponent.model_version_id == model_version_id,
+                QuantityComponent.deleted_at.is_(None),
+            )
+        ).all()
+        return {component_id: name for component_id, name in rows}
 
     def get_model_faces(self, tenant_id: str, model_version_id: str) -> list[QuantityFace]:
         return list(
@@ -469,6 +564,460 @@ class QuantityService:
                 .order_by(QuantitySyncFailure.created_at.desc())
             )
         )
+
+    def list_sync_records(
+        self,
+        tenant_id: str,
+        keyword: str | None = None,
+        status: str | None = None,
+    ) -> list[dict]:
+        records: list[dict] = []
+        if status in (None, "success"):
+            models = self.db_session.scalars(
+                select(QuantityModelVersion)
+                .join(QuantitySheet, QuantityModelVersion.sheet_id == QuantitySheet.id)
+                .where(
+                    QuantityModelVersion.tenant_id == tenant_id,
+                    QuantityModelVersion.deleted_at.is_(None),
+                    QuantitySheet.tenant_id == tenant_id,
+                    QuantitySheet.deleted_at.is_(None),
+                )
+                .order_by(QuantityModelVersion.created_at.desc())
+            )
+            for model in models:
+                sheet = self.db_session.get(QuantitySheet, model.sheet_id)
+                if sheet is not None:
+                    records.append(self._build_success_sync_record(sheet, model))
+
+        if status in (None, "failed"):
+            failures = self.db_session.scalars(
+                select(QuantitySyncFailure)
+                .where(
+                    QuantitySyncFailure.tenant_id == tenant_id,
+                    QuantitySyncFailure.deleted_at.is_(None),
+                )
+                .order_by(QuantitySyncFailure.created_at.desc())
+            )
+            records.extend(self._build_failure_sync_record(failure) for failure in failures)
+
+        search = keyword.strip().casefold() if keyword else ""
+        if search:
+            records = [
+                record
+                for record in records
+                if search in record["project_code"].casefold()
+                or search in record["payload"]["design_name"].casefold()
+            ]
+        records.sort(key=lambda record: record["synced_at"], reverse=True)
+        return records
+
+    def get_sync_record(self, tenant_id: str, record_id: str) -> dict:
+        model = self.db_session.scalar(
+            select(QuantityModelVersion)
+            .join(QuantitySheet, QuantityModelVersion.sheet_id == QuantitySheet.id)
+            .where(
+                QuantityModelVersion.id == record_id,
+                QuantityModelVersion.tenant_id == tenant_id,
+                QuantityModelVersion.deleted_at.is_(None),
+                QuantitySheet.tenant_id == tenant_id,
+                QuantitySheet.deleted_at.is_(None),
+            )
+        )
+        if model is not None:
+            sheet = self.db_session.get(QuantitySheet, model.sheet_id)
+            if sheet is not None:
+                return self._build_success_sync_record(sheet, model, include_model=True)
+
+        failure = self.db_session.scalar(
+            select(QuantitySyncFailure).where(
+                QuantitySyncFailure.id == record_id,
+                QuantitySyncFailure.tenant_id == tenant_id,
+                QuantitySyncFailure.deleted_at.is_(None),
+            )
+        )
+        if failure is not None:
+            return self._build_failure_sync_record(failure, include_model=True)
+        raise ValueError("Quantity sync record not found")
+
+    def _build_success_sync_record(
+        self,
+        sheet: QuantitySheet,
+        model: QuantityModelVersion,
+        include_model: bool = False,
+    ) -> dict:
+        model_components = self._get_sync_model_components(model.tenant_id, model.id)
+        component_count = len(model_components)
+        face_count = sum(len(component["faces"]) for component in model_components)
+        part_count = sum(len(component["parts"]) for component in model_components)
+        payload_model = model_components if include_model else []
+        raw_payload = model.payload_json if isinstance(model.payload_json, dict) else {}
+        project = raw_payload.get("project")
+        project = project if isinstance(project, dict) else {}
+        design_name = str(
+            raw_payload.get("design_name") or project.get("name") or sheet.name
+        )
+        return {
+            "id": model.id,
+            "project_code": sheet.project_code,
+            "sheet_id": sheet.id,
+            "status": "success",
+            "model_source_version": model.source_version,
+            "model_version_no": model.model_version_no,
+            "update_content": model.update_content,
+            "designer_account": model.designer_account,
+            "component_count": component_count,
+            "face_count": face_count,
+            "part_count": part_count,
+            "duration_ms": model.duration_ms,
+            "error_code": None,
+            "error_message": None,
+            "retriable": False,
+            "synced_at": model.created_at,
+            "payload": {
+                "su_plugin_version": str(raw_payload.get("su_plugin_version") or ""),
+                "design_id": str(raw_payload.get("design_id") or ""),
+                "design_name": design_name,
+                "model_key": str(raw_payload.get("model_key") or model.model_key),
+                "source_version": str(
+                    raw_payload.get("source_version") or model.source_version
+                ),
+                "file_size_kb": self._to_optional_int(raw_payload.get("file_size_kb")),
+                "component_count": component_count,
+                "face_count": face_count,
+                "part_count": part_count,
+                "checksum": str(raw_payload.get("checksum") or ""),
+                "extras": self._stringify_extras(raw_payload.get("extras")),
+                "model": payload_model,
+            },
+            "raw_payload": raw_payload if include_model and raw_payload else None,
+        }
+
+    def _build_failure_sync_record(
+        self,
+        failure: QuantitySyncFailure,
+        include_model: bool = False,
+    ) -> dict:
+        raw_payload = failure.payload_json if isinstance(failure.payload_json, dict) else {}
+        model_components = self._build_payload_model(raw_payload, failure.tenant_id)
+        payload = self._build_failure_payload(
+            raw_payload,
+            failure.project_code,
+            model_components,
+        )
+        if not include_model:
+            payload["model"] = []
+        return {
+            "id": failure.id,
+            "project_code": failure.project_code,
+            "sheet_id": None,
+            "status": "failed",
+            "model_source_version": payload["source_version"],
+            "model_version_no": raw_payload.get("model_version_no") or None,
+            "update_content": raw_payload.get("update_content") or None,
+            "designer_account": failure.designer_account,
+            "component_count": payload["component_count"],
+            "face_count": payload["face_count"],
+            "part_count": payload["part_count"],
+            "duration_ms": failure.duration_ms,
+            "error_code": failure.error_code,
+            "error_message": failure.error_message,
+            "retriable": failure.retriable,
+            "synced_at": failure.created_at,
+            "payload": payload,
+            "raw_payload": raw_payload if include_model and raw_payload else None,
+        }
+
+    def _get_sync_model_components(self, tenant_id: str, model_version_id: str) -> list[dict]:
+        components = list(
+            self.db_session.scalars(
+                select(QuantityComponent)
+                .where(
+                    QuantityComponent.tenant_id == tenant_id,
+                    QuantityComponent.model_version_id == model_version_id,
+                    QuantityComponent.deleted_at.is_(None),
+                )
+                .order_by(QuantityComponent.code)
+            )
+        )
+        faces = list(
+            self.db_session.scalars(
+                select(QuantityFace)
+                .where(
+                    QuantityFace.tenant_id == tenant_id,
+                    QuantityFace.model_version_id == model_version_id,
+                    QuantityFace.deleted_at.is_(None),
+                )
+                .order_by(QuantityFace.code)
+            )
+        )
+        parts = list(
+            self.db_session.scalars(
+                select(QuantityPart)
+                .where(
+                    QuantityPart.tenant_id == tenant_id,
+                    QuantityPart.model_version_id == model_version_id,
+                    QuantityPart.deleted_at.is_(None),
+                )
+                .order_by(QuantityPart.code)
+            )
+        )
+        faces_by_component: dict[str, list[dict]] = {}
+        parts_by_component: dict[str, list[dict]] = {}
+        for face in faces:
+            faces_by_component.setdefault(face.component_id, []).append(
+                {
+                    "id": face.id,
+                    "code": face.code,
+                    "material_tag": face.material_tag,
+                    "area_m2": face.area_m2,
+                }
+            )
+        for part in parts:
+            parts_by_component.setdefault(part.component_id, []).append(
+                {
+                    "id": part.id,
+                    "face_id": part.face_id,
+                    "code": part.code,
+                    "name": part.name,
+                    "quantity": part.quantity,
+                    "unit": part.unit,
+                    "material_tag": part.material_tag,
+                }
+            )
+        components = [
+            {
+                "id": component.id,
+                "code": component.code,
+                "name": component.name,
+                "component_type": component.component_type,
+                "quantity_tag": component.quantity_tag,
+                "project_product_id": component.project_product_id,
+                "faces": faces_by_component.get(component.id, []),
+                "parts": parts_by_component.get(component.id, []),
+            }
+            for component in components
+        ]
+        return self._enrich_project_product_mappings(tenant_id, components)
+
+    def _enrich_project_product_mappings(
+        self,
+        tenant_id: str | None,
+        components: list[dict],
+    ) -> list[dict]:
+        empty_mapping = {
+            "project_product_code": None,
+            "catalog_code": None,
+            "product_name": None,
+            "category_name": None,
+            "brand_name": None,
+            "tag_names": [],
+        }
+        if tenant_id is None:
+            return [
+                {**component, **empty_mapping.copy()}
+                for component in components
+            ]
+
+        project_product_ids = sorted(
+            {
+                component.get("project_product_id")
+                for component in components
+                if component.get("project_product_id")
+            }
+        )
+        mapping_by_id: dict[str, dict] = {}
+        if project_product_ids:
+            rows = self.db_session.execute(
+                select(ProjectProduct, MaterialProduct, MaterialCategory, MaterialBrand)
+                .join(
+                    MaterialProduct,
+                    and_(
+                        MaterialProduct.id == ProjectProduct.product_id,
+                        MaterialProduct.tenant_id == tenant_id,
+                        MaterialProduct.deleted_at.is_(None),
+                    ),
+                )
+                .join(
+                    MaterialCategory,
+                    and_(
+                        MaterialCategory.id == MaterialProduct.category_id,
+                        MaterialCategory.tenant_id == tenant_id,
+                        MaterialCategory.deleted_at.is_(None),
+                    ),
+                )
+                .outerjoin(
+                    MaterialBrand,
+                    and_(
+                        MaterialBrand.id == MaterialProduct.brand_id,
+                        MaterialBrand.tenant_id == tenant_id,
+                        MaterialBrand.deleted_at.is_(None),
+                    ),
+                )
+                .where(
+                    ProjectProduct.tenant_id == tenant_id,
+                    ProjectProduct.id.in_(project_product_ids),
+                    ProjectProduct.deleted_at.is_(None),
+                )
+            ).all()
+            tag_names_by_product: dict[str, list[str]] = {}
+            product_ids = [product.id for _, product, _, _ in rows]
+            if product_ids:
+                tag_rows = self.db_session.execute(
+                    select(MaterialProductTag.product_id, MaterialTag.name)
+                    .join(
+                        MaterialTag,
+                        and_(
+                            MaterialTag.id == MaterialProductTag.tag_id,
+                            MaterialTag.tenant_id == tenant_id,
+                            MaterialTag.deleted_at.is_(None),
+                        ),
+                    )
+                    .where(
+                        MaterialProductTag.tenant_id == tenant_id,
+                        MaterialProductTag.product_id.in_(product_ids),
+                        MaterialProductTag.deleted_at.is_(None),
+                    )
+                    .order_by(MaterialProductTag.product_id, MaterialTag.name)
+                ).all()
+                for product_id, tag_name in tag_rows:
+                    tag_names_by_product.setdefault(product_id, []).append(tag_name)
+
+            for mapping, product, category, brand in rows:
+                mapping_by_id[mapping.id] = {
+                    "project_product_code": mapping.project_product_code or None,
+                    "catalog_code": product.code,
+                    "product_name": product.name,
+                    "category_name": category.name,
+                    "brand_name": brand.name if brand else None,
+                    "tag_names": tag_names_by_product.get(product.id, []),
+                }
+
+        return [
+            {
+                **component,
+                **empty_mapping,
+                **mapping_by_id.get(component.get("project_product_id"), {}),
+            }
+            for component in components
+        ]
+
+    def _build_failure_payload(
+        self,
+        raw_payload: dict,
+        project_code: str,
+        model_components: list[dict],
+    ) -> dict:
+        project = raw_payload.get("project")
+        project = project if isinstance(project, dict) else {}
+        design_name = str(
+            raw_payload.get("design_name") or project.get("name") or project_code
+        )
+        component_count = len(model_components) or self._to_int(
+            raw_payload.get("component_count")
+        )
+        face_count = sum(len(component["faces"]) for component in model_components) or self._to_int(
+            raw_payload.get("face_count")
+        )
+        part_count = sum(len(component["parts"]) for component in model_components) or self._to_int(
+            raw_payload.get("part_count")
+        )
+        return {
+            "su_plugin_version": str(raw_payload.get("su_plugin_version") or ""),
+            "design_id": str(raw_payload.get("design_id") or ""),
+            "design_name": design_name,
+            "model_key": str(raw_payload.get("model_key") or ""),
+            "source_version": str(raw_payload.get("source_version") or ""),
+            "file_size_kb": self._to_optional_int(raw_payload.get("file_size_kb")),
+            "component_count": component_count,
+            "face_count": face_count,
+            "part_count": part_count,
+            "checksum": str(raw_payload.get("checksum") or ""),
+            "extras": self._stringify_extras(raw_payload.get("extras")),
+            "model": model_components,
+        }
+
+    def _build_payload_model(
+        self,
+        raw_payload: dict,
+        tenant_id: str | None = None,
+    ) -> list[dict]:
+        components = raw_payload.get("components")
+        if not isinstance(components, list):
+            return []
+        result = []
+        for index, component in enumerate(components):
+            if not isinstance(component, dict):
+                continue
+            component_id = str(
+                component.get("code") or component.get("id") or f"component-{index + 1}"
+            )
+            faces = []
+            for face_index, face in enumerate(component.get("faces") or []):
+                if not isinstance(face, dict):
+                    continue
+                face_id = str(face.get("code") or face.get("id") or f"face-{face_index + 1}")
+                faces.append(
+                    {
+                        "id": face_id,
+                        "code": str(face.get("code") or face_id),
+                        "material_tag": str(face.get("material_tag") or ""),
+                        "area_m2": face.get("area_m2") or 0,
+                    }
+                )
+            parts = []
+            for part_index, part in enumerate(component.get("parts") or []):
+                if not isinstance(part, dict):
+                    continue
+                part_id = str(part.get("code") or part.get("id") or f"part-{part_index + 1}")
+                parts.append(
+                    {
+                        "id": part_id,
+                        "face_id": part.get("face_id"),
+                        "code": str(part.get("code") or part_id),
+                        "name": str(part.get("name") or part_id),
+                        "quantity": part.get("quantity") or 0,
+                        "unit": str(part.get("unit") or ""),
+                        "material_tag": str(part.get("material_tag") or ""),
+                    }
+                )
+            result.append(
+                {
+                    "id": component_id,
+                    "code": str(component.get("code") or component_id),
+                    "name": str(component.get("name") or component_id),
+                    "component_type": str(component.get("component_type") or ""),
+                    "quantity_tag": (
+                        str(component.get("quantity_tag")).strip()
+                        if component.get("quantity_tag")
+                        else None
+                    ),
+                    "project_product_id": (
+                        str(component.get("project_product_id"))
+                        if component.get("project_product_id")
+                        else None
+                    ),
+                    "faces": faces,
+                    "parts": parts,
+                }
+            )
+        return self._enrich_project_product_mappings(tenant_id, result)
+
+    @staticmethod
+    def _stringify_extras(value: object) -> dict[str, str]:
+        if not isinstance(value, dict):
+            return {}
+        return {str(key): str(item) for key, item in value.items()}
+
+    @staticmethod
+    def _to_int(value: object) -> int:
+        try:
+            return int(value) if value is not None else 0
+        except (TypeError, ValueError):
+            return 0
+
+    @classmethod
+    def _to_optional_int(cls, value: object) -> int | None:
+        return None if value is None else cls._to_int(value)
 
     def list_sheets(self, tenant_id: str) -> list[QuantitySheet]:
         return list(

@@ -15,7 +15,15 @@ vi.mock("../quantity/quantityRepository", () => ({
   },
 }));
 
+vi.mock("../quantity/syncRecordRepository", () => ({
+  syncRecordRepository: {
+    listSyncRecords: vi.fn(),
+    getSyncRecord: vi.fn(),
+  },
+}));
+
 import { quantityRepository } from "../quantity/quantityRepository";
+import { syncRecordRepository } from "../quantity/syncRecordRepository";
 import { useQuantityStore } from "./quantity";
 
 const detailWithPrices = {
@@ -89,7 +97,7 @@ describe("quantity store", () => {
   });
 
   it("loads sync records through the repository", async () => {
-    vi.mocked(quantityRepository.listSyncRecords).mockResolvedValue({
+    vi.mocked(syncRecordRepository.listSyncRecords).mockResolvedValue({
       total: 2,
       items: [
         {
@@ -126,14 +134,14 @@ describe("quantity store", () => {
 
     await store.loadSyncRecords({ status: "success" });
 
-    expect(quantityRepository.listSyncRecords).toHaveBeenCalledWith({ status: "success" });
+    expect(syncRecordRepository.listSyncRecords).toHaveBeenCalledWith({ status: "success" });
     expect(store.syncRecordsTotal).toBe(2);
     expect(store.syncRecords[0].project_code).toBe("XM-20260618-001");
     expect(store.syncRecordsLoading).toBe(false);
   });
 
   it("loads a single sync record through the repository", async () => {
-    vi.mocked(quantityRepository.getSyncRecord).mockResolvedValue({
+    vi.mocked(syncRecordRepository.getSyncRecord).mockResolvedValue({
       id: "sync-009",
       project_code: "XM-20260625-001",
       sheet_id: null,
@@ -165,7 +173,7 @@ describe("quantity store", () => {
 
     await store.loadSyncRecord("sync-009");
 
-    expect(quantityRepository.getSyncRecord).toHaveBeenCalledWith("sync-009");
+    expect(syncRecordRepository.getSyncRecord).toHaveBeenCalledWith("sync-009");
     expect(store.currentSyncRecord?.id).toBe("sync-009");
     expect(store.currentSyncRecord?.status).toBe("failed");
     expect(store.syncRecordLoading).toBe(false);

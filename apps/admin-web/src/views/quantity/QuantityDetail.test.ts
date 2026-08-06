@@ -41,7 +41,8 @@ describe("QuantityDetail", () => {
     expect(wrapper.text()).toContain("算量标签");
     expect(wrapper.text()).toContain("面积 (㎡)");
     expect(wrapper.text()).toContain("件数");
-    expect(wrapper.text()).toContain("组件 component-living");
+    expect(wrapper.findAll("tr.component-row")[0].text()).toContain("客厅");
+    expect(wrapper.findAll("tr.component-row")[0].text()).not.toContain("component-living");
     expect(wrapper.text()).toContain("客厅墙面漆");
     expect(wrapper.text()).toContain("乳胶漆-暖白");
     expect(wrapper.text()).toContain("橡木餐桌");

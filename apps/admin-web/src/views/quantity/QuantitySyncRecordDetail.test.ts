@@ -1,8 +1,13 @@
 import { createPinia, setActivePinia } from "pinia";
 import ElementPlus from "element-plus";
 import { mount, flushPromises } from "@vue/test-utils";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import QuantitySyncRecordDetail from "./QuantitySyncRecordDetail.vue";
+
+vi.mock("../../quantity/syncRecordRepository", async () => {
+  const { createMockQuantityRepository } = await import("../../quantity/mockQuantityRepository");
+  return { syncRecordRepository: createMockQuantityRepository() };
+});
 
 describe("QuantitySyncRecordDetail", () => {
   beforeEach(() => {
@@ -21,27 +26,39 @@ describe("QuantitySyncRecordDetail", () => {
     expect(wrapper.text()).toContain("XM-20260618-001");
     expect(wrapper.text()).toContain("云栖样板间 A 户型");
     expect(wrapper.text()).toContain("成功");
+    expect(wrapper.text()).toContain("V1.0");
+    expect(wrapper.text()).toContain("首次同步模型算量数据");
+    expect(wrapper.text()).toContain("组件2 个");
+    expect(wrapper.text()).not.toContain("组件 / 面 / 部品");
+    expect(wrapper.text()).not.toContain("SU 插件版本");
+    expect(wrapper.text()).not.toContain("模型标识");
+    expect(wrapper.text()).not.toContain("原始文件大小");
+    expect(wrapper.text()).not.toContain("校验摘要");
+    expect(wrapper.text()).not.toContain("关联算量单");
 
-    // 原始数据展示推送过来的模型组件结构：组件汇总行 + 面 / 部品明细行
-    expect(wrapper.find(".quantity-component-table").exists()).toBe(true);
-    // sheet-001 有 2 个组件：component-living、component-dining
+    // 原始数据按组件汇总展示，不再展开面 / 部品子行
+    const table = wrapper.find(".quantity-component-table");
+    expect(table.exists()).toBe(true);
+    // sheet-001 有 2 个组件：客厅、餐厅
     expect(wrapper.findAll(".component-row").length).toBe(2);
-    // 面 + 部品明细行：living 2 面 + 2 部品，dining 1 面 + 1 部品 = 6
-    expect(wrapper.findAll(".part-row").length).toBe(6);
-    expect(wrapper.text()).toContain("组件 component-living");
-    expect(wrapper.text()).toContain("组件 component-dining");
-    expect(wrapper.text()).toContain("客厅地砖");
-    expect(wrapper.text()).toContain("餐桌");
-    expect(wrapper.text()).toContain("30.95 ㎡");
-    expect(wrapper.text()).toContain("1 张");
-    // 组件 / 面 / 部品计数
+    expect(wrapper.findAll(".part-row").length).toBe(0);
+    expect(wrapper.findAll("tr.component-row")[0].text()).toContain("客厅");
+    expect(wrapper.findAll("tr.component-row")[1].text()).toContain("餐厅");
+    expect(table.text()).not.toContain("component-living");
+    expect(table.text()).not.toContain("1.1");
+    expect(table.text()).not.toContain("0 面");
+    expect(table.text()).not.toContain("2 部品");
+    expect(table.text()).not.toContain("汇总");
+    expect(table.text()).toContain("按面积");
+    expect(table.text()).toContain("按个数");
+    expect(table.text()).toContain("110.50");
+    expect(table.text()).toContain("1.00");
+    // 组件计数
     expect(wrapper.text()).toContain("2 个组件");
-    expect(wrapper.text()).toContain("3 面");
-    expect(wrapper.text()).toContain("3 部品");
 
     // 原始 JSON 折叠块存在
     expect(wrapper.find(".raw-json").exists()).toBe(true);
-    expect(wrapper.text()).toContain("查看原始 JSON");
+    expect(wrapper.text()).toContain("查看原始推送 JSON");
   });
 
   it("shows the error reason for a failed record", async () => {
@@ -54,8 +71,6 @@ describe("QuantitySyncRecordDetail", () => {
     expect(wrapper.text()).toContain("失败");
     expect(wrapper.text()).toContain("INGEST_PAYLOAD_TOO_LARGE");
     expect(wrapper.text()).toContain("推送数据超过单次最大体积限制");
-    // 失败且未落库：关联算量单显示「未落库」
-    expect(wrapper.text()).toContain("未落库");
     // 体积超限未解析出模型结构：原始数据区展示空态
     expect(wrapper.text()).toContain("暂无模型组件数据");
     expect(wrapper.findAll(".component-row").length).toBe(0);

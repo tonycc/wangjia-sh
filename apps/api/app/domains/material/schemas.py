@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -148,6 +149,13 @@ class ProductCreate(BaseModel):
     category_id: str
     brand_id: str | None = None
     description: str | None = None
+    price: Decimal | None = Field(
+        default=None,
+        ge=0,
+        max_digits=12,
+        decimal_places=2,
+        description="首个 SKU 的初始价格，按人民币写入系统生成的初始价目表",
+    )
     tag_ids: list[str] = Field(default_factory=list)
     initial_sku: InitialSkuCreate
 
@@ -180,6 +188,10 @@ class ProductResponse(BaseModel):
     description: str | None = None
     status: str
     tags: list[TagResponse] = Field(default_factory=list)
+    price: str | None = Field(
+        default=None,
+        description="当前生效价格；产品包含多个 SKU 且价格不同时返回价格区间",
+    )
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

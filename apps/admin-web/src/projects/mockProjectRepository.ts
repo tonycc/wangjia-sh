@@ -92,7 +92,7 @@ export function createMockProjectRepository(
     async list(search = ""): Promise<Project[]> {
       const keyword = search.trim().toLowerCase();
       return projects
-        .filter((project) => !keyword || [project.code, project.name, project.clientName]
+        .filter((project) => !keyword || [project.code, project.name, project.address]
           .some((value) => value.toLowerCase().includes(keyword)))
         .map(cloneProject);
     },
@@ -108,9 +108,13 @@ export function createMockProjectRepository(
 
     async create(input: CreateProjectInput): Promise<Project> {
       const timestamp = now();
+      const code = input.code?.trim() || nextCode(timestamp);
+      if (projects.some((project) => project.code === code)) {
+        throw new Error("项目编号已存在");
+      }
       const project: Project = {
         id: `project-${String(nextId).padStart(3, "0")}`,
-        code: nextCode(timestamp),
+        code,
         ...normalizeInput(input),
         createdAt: formatDateTime(timestamp),
         updatedAt: formatDateTime(timestamp),

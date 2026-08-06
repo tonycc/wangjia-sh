@@ -14,6 +14,9 @@ def test_openapi_contains_core_mvp_paths() -> None:
         "/api/v1/render-jobs",
         "/api/v1/render-jobs/{job_id}",
         "/api/v1/leads",
+        "/api/v1/supply/projects",
+        "/api/v1/supply/projects/{project_id}/products",
+        "/api/v1/supply/projects/{project_id}/products/batch",
     }
 
     assert expected_paths.issubset(schema["paths"].keys())
@@ -30,6 +33,9 @@ def test_openapi_contains_core_response_schemas() -> None:
         "RenderScene",
         "RenderAsset",
         "ConsultLead",
+        "ProjectResponse",
+        "ProjectProductResponse",
+        "ProductCatalogItemResponse",
     ]:
         assert schema_name in component_schemas
 

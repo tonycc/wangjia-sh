@@ -84,6 +84,8 @@ SU 插件项目按接入优先级分为以下接口：
 | --- | --- | --- |
 | `GET` | `/api/v1/supply/quantities` | 算量单列表，管理端使用 |
 | `GET` | `/api/v1/supply/quantities/{sheet_id}` | 算量单详情，管理端使用 |
+| `GET` | `/api/v1/supply/quantities/sync-records` | 同步记录列表，支持项目编号/设计名称和状态筛选，并返回同步设计师账号 |
+| `GET` | `/api/v1/supply/quantities/sync-records/{record_id}` | 同步记录详情、同步设计师账号及已保存的组件、面、部品数据 |
 | `GET` | `/api/v1/supply/quantities/{sheet_id}/sync-failures` | 同步失败记录列表，管理端使用 |
 | `POST` | `/api/v1/supply/quantities/{sheet_id}/sync-failures/{failure_id}/retry` | 管理端按算量单重试失败记录 |
 | `POST` | `/api/v1/supply/quantities/{sheet_id}/operation-versions` | 创建运营版本 |
@@ -273,6 +275,8 @@ Authorization: Bearer <access_token>
   },
   "model_key": "sketchup-model-guid",
   "source_version": "2026-07-27T10:30:00+08:00",
+  "model_version_no": "V1.0",
+  "update_content": "首次同步模型算量数据",
   "components": []
 }
 ```
@@ -286,14 +290,21 @@ Authorization: Bearer <access_token>
 | `project.code` | string | 是 | 平台项目编号；同一编号会归入同一算量单 |
 | `project.name` | string | 是 | 项目名称；首次创建算量单时使用 |
 | `model_key` | string | 是 | SU 模型唯一标识 |
-| `source_version` | string | 是 | 插件侧模型版本标识 |
+| `source_version` | string | 是 | 插件侧模型来源版本或内容摘要，用于幂等和版本识别；不是页面展示的用户填写版本号 |
+| `model_version_no` | string | 否 | 用户在插件推送窗口填写的模型版本号，最长 64 个字符；旧插件未发送时后端保存为空 |
+| `update_content` | string | 否 | 用户在插件推送窗口填写的本次更新内容，最长 2000 个字符；旧插件未发送时后端保存为空 |
 | `components` | array | 是 | 组件列表，可以为空数组 |
+
+插件应在用户点击推送后、正式发送请求前展示模型版本号和更新内容输入项，并将用户填写的值放在 payload 顶层。平台内部自动生成的 `version_no` 是算量单内的服务端顺序号，与插件填写的 `model_version_no` 不是同一个字段。
+
+同步记录响应中的 `designer_account` 由后端根据本次 SU 插件登录账号自动保存和返回，不需要插件在 payload 中重复传递；历史记录没有该快照时返回空值。
 
 幂等规则：
 
 - 同一租户下，`idempotency_key` 已存在时，后端返回已有 `sheet_id` 和 `model_version_id`，不会重复创建模型版本。
 - 新的 `idempotency_key` 会创建新的只读模型版本。
 - 同一 `project.code` 会复用已有算量单。
+- 如果模型版本号或更新内容发生变化，插件应将变化纳入业务内容摘要并生成新的 `source_version` 和 `idempotency_key`；否则后端会按幂等规则返回旧记录。
 
 ### 4.4 Component 结构
 
@@ -302,6 +313,8 @@ Authorization: Bearer <access_token>
   "code": "cabinet-1",
   "name": "橱柜",
   "component_type": "cabinet",
+  "quantity_tag": "面积+个数",
+  "project_product_id": "project-product-uuid",
   "faces": [],
   "parts": []
 }
@@ -314,15 +327,20 @@ Authorization: Bearer <access_token>
 | `code` | string | 是 | 组件稳定编码；同一次 payload 内不可重复 |
 | `name` | string | 是 | 组件名称 |
 | `component_type` | string | 是 | 组件类型，例如 `cabinet`、`wall`、`floor` |
+| `quantity_tag` | string | 否 | 组件计量方式；同一组件只传一个标签，组合计量（例如 `面积+个数`）作为一个整体传递 |
+| `project_product_id` | string | 否 | 项目产品库中的项目产品 ID；未选择产品时不发送 |
 | `faces` | array | 否 | 面级明细，默认空数组 |
 | `parts` | array | 否 | 部品清单，默认空数组 |
+
+如果发送 `project_product_id`，后端会校验该项目产品存在、属于当前租户、归属于
+`project.code` 对应项目，且项目产品及其关联产品未删除、未停用。校验失败时返回
+HTTP `422`，错误码为 `INVALID_PROJECT_PRODUCT`。
 
 ### 4.5 Face 结构
 
 ```json
 {
   "code": "face-1",
-  "material_tag": "wood",
   "area_m2": 2.5
 }
 ```
@@ -332,7 +350,7 @@ Authorization: Bearer <access_token>
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `code` | string | 是 | 面稳定编码 |
-| `material_tag` | string | 是 | 材料标签，用于后续 SKU 匹配 |
+| `material_tag` | string | 否 | 材料标签；未发送时后端保存为 `未指定材质`，不会自动匹配 SKU |
 | `area_m2` | decimal | 是 | 面面积，单位平方米 |
 
 ### 4.6 Part 结构
@@ -342,8 +360,7 @@ Authorization: Bearer <access_token>
   "code": "part-1",
   "name": "地柜",
   "quantity": 1,
-  "unit": "套",
-  "material_tag": "wood"
+  "unit": "套"
 }
 ```
 
@@ -355,7 +372,7 @@ Authorization: Bearer <access_token>
 | `name` | string | 是 | 部品名称 |
 | `quantity` | decimal | 是 | 算量结果 |
 | `unit` | string | 是 | 单位，例如 `套`、`件`、`m`、`m2` |
-| `material_tag` | string | 是 | 材料标签，用于后续 SKU 匹配 |
+| `material_tag` | string | 否 | 材料标签；未发送时优先使用部品名称，否则保存为 `未指定材质` |
 
 ### 4.7 完整示例
 
@@ -369,15 +386,18 @@ Authorization: Bearer <access_token>
   },
   "model_key": "model-001",
   "source_version": "v001",
+  "model_version_no": "V1.0",
+  "update_content": "新增卫生间产品关联",
   "components": [
     {
       "code": "cabinet-1",
       "name": "橱柜",
       "component_type": "cabinet",
+      "quantity_tag": "面积+个数",
+      "project_product_id": "project-product-uuid",
       "faces": [
         {
           "code": "face-1",
-          "material_tag": "wood",
           "area_m2": 2.5
         }
       ],
@@ -386,8 +406,7 @@ Authorization: Bearer <access_token>
           "code": "part-1",
           "name": "地柜",
           "quantity": 1,
-          "unit": "套",
-          "material_tag": "wood"
+          "unit": "套"
         }
       ]
     }
@@ -611,6 +630,8 @@ su-<project_code>-<model_guid>-<source_version>
 如果插件支持手动重试，同一次模型版本必须复用同一个 `idempotency_key`。
 
 如果用户修改了模型并重新计算，应生成新的 `source_version` 和新的 `idempotency_key`。
+
+如果用户只修改模型版本号或更新内容，也应生成新的 `source_version` 和新的 `idempotency_key`，确保管理端同步记录保留本次填写的元数据。
 
 ### 9.3 编码稳定性
 

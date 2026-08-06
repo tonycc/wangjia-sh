@@ -37,7 +37,12 @@ class QuantityModelVersion(TenantScopedBase):
     version_no: Mapped[int] = mapped_column(Integer, nullable=False)
     model_key: Mapped[str] = mapped_column(String(128), nullable=False)
     source_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    model_version_no: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    update_content: Mapped[str | None] = mapped_column(Text, nullable=True)
+    designer_account: Mapped[str | None] = mapped_column(String(255), nullable=True)
     idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    payload_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     status: Mapped[str] = mapped_column(String(32), default="completed", nullable=False)
 
 
@@ -51,10 +56,16 @@ class QuantityComponent(TenantScopedBase):
     model_version_id: Mapped[str] = mapped_column(
         ForeignKey("quantities_model_versions.id"), nullable=False
     )
+    project_product_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("projects_project_products.id"),
+        nullable=True,
+    )
     parent_id: Mapped[str | None] = mapped_column(ForeignKey("quantities_components.id"))
     code: Mapped[str] = mapped_column(String(128), nullable=False)
     name: Mapped[str] = mapped_column(String(256), nullable=False)
     component_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    quantity_tag: Mapped[str | None] = mapped_column(String(128), nullable=True)
 
 
 class QuantityFace(TenantScopedBase):
@@ -158,5 +169,7 @@ class QuantitySyncFailure(TenantScopedBase):
     project_code: Mapped[str] = mapped_column(String(64), nullable=False)
     error_code: Mapped[str] = mapped_column(String(64), nullable=False)
     error_message: Mapped[str] = mapped_column(Text, nullable=False)
+    duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    designer_account: Mapped[str | None] = mapped_column(String(255), nullable=True)
     retriable: Mapped[bool] = mapped_column(default=False, nullable=False)
     payload_json: Mapped[dict | None] = mapped_column(JSON)

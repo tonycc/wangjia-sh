@@ -9,6 +9,8 @@ export type QuantityPart = components["schemas"]["QuantityPartResponse"];
 export type QuantityFace = components["schemas"]["QuantityFaceResponse"];
 export type QuantityComparison = components["schemas"]["QuantityComparisonResponse"];
 export type QuantityExport = components["schemas"]["QuantityExportResponse"];
+export type QuantitySyncRecord = components["schemas"]["QuantitySyncRecordResponse"];
+export type QuantitySyncRecordListResponse = components["schemas"]["QuantitySyncRecordListResponse"];
 
 export interface QuantityListFilters {
   keyword?: string;
@@ -95,5 +97,25 @@ export function createQuantityExport(
     body,
     method: "POST",
     path: `/api/v1/supply/quantities/${encodeURIComponent(sheetId)}/exports`,
+  });
+}
+
+export function listQuantitySyncRecords(
+  filters: { keyword?: string; status?: string } = {},
+): Promise<QuantitySyncRecordListResponse> {
+  return apiRequest<QuantitySyncRecordListResponse>({
+    method: "GET",
+    path: "/api/v1/supply/quantities/sync-records",
+    query: {
+      keyword: filters.keyword,
+      status: filters.status,
+    },
+  });
+}
+
+export function getQuantitySyncRecord(recordId: string): Promise<QuantitySyncRecord> {
+  return apiRequest<QuantitySyncRecord>({
+    method: "GET",
+    path: `/api/v1/supply/quantities/sync-records/${encodeURIComponent(recordId)}`,
   });
 }

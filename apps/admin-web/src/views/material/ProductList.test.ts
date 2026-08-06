@@ -65,6 +65,9 @@ vi.mock("../../material/materialRepository", () => ({
         category_id: "fridge",
         brand_id: "brand",
         description: null,
+        price: "¥128.00",
+        created_at: "2026-07-30T10:00:00Z",
+        updated_at: "2026-07-31T12:30:00Z",
         status: "active",
         tags: [{
           id: "imported",
@@ -121,9 +124,16 @@ describe("ProductList", () => {
     await flushPromises();
 
     expect(wrapper.text()).toContain("进口双门冰箱");
+    expect(wrapper.text()).toContain("产品编号");
+    expect(wrapper.text()).not.toContain("产品 Code");
     expect(wrapper.text()).toContain("厨卫电器");
     expect(wrapper.text()).toContain("冰箱");
     expect(wrapper.text()).toContain("进口");
+    expect(wrapper.text()).toContain("¥128.00");
+    expect(wrapper.text()).toContain("创建时间");
+    expect(wrapper.text()).toContain("更新时间");
+    expect(wrapper.text()).toContain("2026-07-30 18:00");
+    expect(wrapper.text()).toContain("2026-07-31 20:30");
   });
 
   it("renders pagination for the filtered product list", async () => {
@@ -209,6 +219,7 @@ describe("ProductList", () => {
     await flushPromises();
 
     await wrapper.get('input[data-field="product-name"]').setValue("新产品");
+    await wrapper.get('input[data-field="product-price"]').setValue("128.00");
     const selects = wrapper.findAllComponents(ElSelect);
     const primarySelect = selects.find(
       (select) => select.attributes("data-field") === "product-primary-category",
@@ -238,6 +249,7 @@ describe("ProductList", () => {
       category_id: "fridge",
       brand_id: null,
       description: null,
+      price: "128.00",
       tag_ids: [],
       initial_sku: {
         name: "新产品",

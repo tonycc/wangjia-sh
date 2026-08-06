@@ -1,6 +1,11 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 import { useProjectStore } from "./project";
+
+vi.mock("../projects/projectRepository", async () => {
+  const { createMockProjectRepository } = await import("../projects/mockProjectRepository");
+  return { projectRepository: createMockProjectRepository() };
+});
 
 describe("project store", () => {
   beforeEach(() => {

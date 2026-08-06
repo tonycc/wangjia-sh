@@ -39,6 +39,30 @@ describe("MockProjectRepository", () => {
     expect(await repository.list()).toHaveLength(0);
   });
 
+  it("searches projects by code, name, or address", async () => {
+    const repository = createMockProjectRepository();
+
+    await expect(repository.list("XM-20260618-001")).resolves.toHaveLength(1);
+    await expect(repository.list("西湖区")).resolves.toHaveLength(1);
+    await expect(repository.list("云栖样板间")).resolves.toHaveLength(1);
+    await expect(repository.list("王女士")).resolves.toHaveLength(0);
+  });
+
+  it("uses a manually entered project code when creating a project", async () => {
+    const repository = createMockProjectRepository({ initialProjects: [] });
+
+    const project = await repository.create({ code: "CUSTOM-001", name: "手工编号项目" });
+
+    expect(project.code).toBe("CUSTOM-001");
+  });
+
+  it("rejects a duplicate manually entered project code", async () => {
+    const repository = createMockProjectRepository();
+
+    await expect(repository.create({ code: "XM-20260618-001", name: "重复编号项目" }))
+      .rejects.toThrow("项目编号已存在");
+  });
+
   it("rejects a project without a name", async () => {
     const repository = createMockProjectRepository({ initialProjects: [] });
 

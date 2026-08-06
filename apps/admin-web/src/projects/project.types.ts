@@ -12,6 +12,7 @@ export interface Project {
 }
 
 export interface CreateProjectInput {
+  code?: string;
   name: string;
   clientName?: string;
   address?: string;

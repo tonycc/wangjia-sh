@@ -70,6 +70,10 @@ async function openEditById(id: string) {
 }
 
 function validateForm(): boolean {
+  if (!dialogCode.value.trim()) {
+    formError.value = "请填写项目编号";
+    return false;
+  }
   if (!form.value.name.trim()) {
     formError.value = "请填写项目名称";
     return false;
@@ -89,7 +93,11 @@ async function submit() {
     if (dialogIsEdit.value) {
       await store.updateProject(dialogProjectId.value, form.value);
     } else {
-      await store.createProject(form.value);
+      await store.createProject({
+        code: dialogCode.value,
+        name: form.value.name,
+        address: form.value.address,
+      });
     }
     dialogVisible.value = false;
     searchKeyword.value = "";
@@ -110,6 +118,10 @@ async function resetSearch() {
 
 function goDetail(project: Project) {
   router.push(`/supply/projects/${encodeURIComponent(project.id)}`);
+}
+
+function goProductLibrary(project: Project) {
+  router.push(`/supply/projects/${encodeURIComponent(project.id)}/products`);
 }
 
 onMounted(async () => {
@@ -140,7 +152,7 @@ onMounted(async () => {
       <div class="filter-bar">
         <el-input
           v-model="searchKeyword"
-          placeholder="搜索项目编号、项目名称或客户名称"
+          placeholder="搜索项目编号、项目名称或项目地址"
           clearable
           style="width: 300px"
           @keyup.enter="search"
@@ -155,30 +167,32 @@ onMounted(async () => {
 
     <div class="content-panel">
       <el-table :data="store.projects" v-loading="store.listLoading" class="data-table" empty-text="暂无匹配项目" style="width: 100%">
-        <el-table-column prop="code" label="项目编号" width="180">
+        <el-table-column prop="code" label="项目编号" width="210">
           <template #default="{ row }"><span class="code-text">{{ row.code }}</span></template>
         </el-table-column>
-        <el-table-column prop="name" label="项目名称" min-width="170" />
-        <el-table-column label="客户" width="130">
-          <template #default="{ row }">{{ row.clientName || "-" }}</template>
-        </el-table-column>
-        <el-table-column label="项目地址" min-width="220">
+        <el-table-column prop="name" label="项目名称" min-width="240" />
+        <el-table-column label="项目地址" min-width="360">
           <template #default="{ row }">{{ row.address || "-" }}</template>
         </el-table-column>
-        <el-table-column label="负责设计师" width="130">
-          <template #default="{ row }">{{ row.designerName || "-" }}</template>
-        </el-table-column>
-        <el-table-column prop="createdAt" label="创建时间" width="170" />
-        <el-table-column label="操作" width="150" fixed="right">
+        <el-table-column label="操作" width="190" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="goDetail(row)">详情</el-button>
+            <el-button
+              link
+              type="primary"
+              size="small"
+              data-action="project-products"
+              @click="goProductLibrary(row)"
+            >
+              产品库
+            </el-button>
             <el-button v-if="canWrite" link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
           </template>
         </el-table-column>
       </el-table>
     </div>
 
-    <el-dialog v-model="dialogVisible" :title="dialogIsEdit ? '编辑项目' : '新建项目'" width="560px">
+    <el-dialog v-model="dialogVisible" :title="dialogIsEdit ? '编辑项目' : '新建项目'" width="480px">
       <el-alert
         v-if="formError"
         :title="formError"
@@ -188,26 +202,28 @@ onMounted(async () => {
         class="form-error"
       />
       <el-form label-position="top">
-        <el-form-item label="项目编号">
-          <el-input v-model="dialogCode" disabled />
-          <div class="field-hint">本期为模拟编号；接入真实 API 后将由服务端生成。</div>
+        <el-form-item label="项目编号" required>
+          <el-input v-model="dialogCode" :disabled="dialogIsEdit" placeholder="请输入项目编号" />
+          <div class="field-hint">
+            {{ dialogIsEdit ? "项目编号创建后不可修改。" : "系统自动生成，可手动修改。" }}
+          </div>
         </el-form-item>
         <el-form-item label="项目名称" required>
           <el-input v-model="form.name" placeholder="请输入项目名称" />
         </el-form-item>
-        <el-form-item label="客户名称（选填）">
+        <el-form-item v-if="dialogIsEdit" label="客户名称（选填）">
           <el-input v-model="form.clientName" placeholder="请输入客户或业主名称" />
         </el-form-item>
         <el-form-item label="项目地址（选填）">
           <el-input v-model="form.address" placeholder="请输入项目地址" />
         </el-form-item>
-        <el-form-item label="负责设计师（选填）">
+        <el-form-item v-if="dialogIsEdit" label="负责设计师（选填）">
           <el-input v-model="form.designerName" placeholder="请输入设计师姓名" />
         </el-form-item>
-        <el-form-item label="联系电话（选填）">
+        <el-form-item v-if="dialogIsEdit" label="联系电话（选填）">
           <el-input v-model="form.phone" placeholder="请输入 11 位手机号码" />
         </el-form-item>
-        <el-form-item label="备注（选填）">
+        <el-form-item v-if="dialogIsEdit" label="备注（选填）">
           <el-input v-model="form.remark" type="textarea" :rows="3" placeholder="请输入补充说明" />
         </el-form-item>
       </el-form>

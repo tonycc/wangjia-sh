@@ -4,6 +4,8 @@ price-list lifecycle, and error handling.
 """
 
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from decimal import Decimal
 from uuid import uuid4
 
 import pytest
@@ -27,6 +29,8 @@ from app.domains.material.errors import (
 )
 from app.domains.material.models import (
     MaterialCategory,
+    MaterialPriceList,
+    MaterialPriceListItem,
     MaterialSku,
 )
 from app.domains.material.schemas import (
@@ -422,10 +426,49 @@ class TestBrandCRUD:
 # ===================================================================
 class TestProductCRUD:
     def test_list_products(self, service: MaterialService):
-        _create_product(service, "P1", "Product 1")
-        _create_product(service, "P2", "Product 2")
+        first_id = _create_product(service, "P1", "Product 1")
+        second_id = _create_product(service, "P2", "Product 2")
+        service._get_product_or_raise(first_id, TENANT_ID).created_at = datetime(
+            2026, 8, 1, 10, tzinfo=UTC
+        )
+        service._get_product_or_raise(second_id, TENANT_ID).created_at = datetime(
+            2026, 8, 2, 10, tzinfo=UTC
+        )
+        service.db_session.flush()
+
         result = service.list_products(TENANT_ID)
+
         assert len(result) == 2
+        assert [product.id for product in result] == [second_id, first_id]
+
+    def test_list_products_includes_current_price(self, service: MaterialService):
+        product_id = _create_product(service, "PRICE", "Priced Product")
+        sku_id = service.list_skus(TENANT_ID, product_id=product_id)[0].id
+        service.db_session.add(
+            MaterialPriceList(
+                id="price-list-product",
+                tenant_id=TENANT_ID,
+                code="price-list-product",
+                name="运营价目表",
+                effective_from=date.today(),
+                status="published",
+            )
+        )
+        service.db_session.add(
+            MaterialPriceListItem(
+                id="price-item-product",
+                tenant_id=TENANT_ID,
+                price_list_id="price-list-product",
+                sku_id=sku_id,
+                unit_price=Decimal("128.00"),
+            )
+        )
+        service.db_session.flush()
+
+        result = service.list_products(TENANT_ID)
+
+        priced_product = next(product for product in result if product.id == product_id)
+        assert priced_product.price == "¥128.00"
 
     def test_list_products_filter_category(self, service: MaterialService):
         cat_id = _create_cat(service, "FILTER-CAT", "Filter")
@@ -466,6 +509,7 @@ class TestProductCRUD:
             name="Product 1",
             category_id=cat_id,
             brand_id=brand_id,
+            price=Decimal("128.00"),
             initial_sku=InitialSkuCreate(
                 name="Product 1 Default",
                 spec="default",
@@ -488,6 +532,7 @@ class TestProductCRUD:
         assert skus[0].name == "Product 1 Default"
         assert skus[0].spec == "default"
         assert skus[0].unit == "set"
+        assert result.price == "¥128.00"
 
     def test_create_products_generate_distinct_codes(self, service: MaterialService):
         cat_id = _create_cat(service, "CAT-DUP-P", "")

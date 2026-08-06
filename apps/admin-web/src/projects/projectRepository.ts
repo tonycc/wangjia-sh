@@ -1,3 +1,3 @@
-import { createMockProjectRepository } from "./mockProjectRepository";
+import { apiProjectRepository } from "./apiProjectRepository";
 
-export const projectRepository = createMockProjectRepository();
+export const projectRepository = apiProjectRepository;
