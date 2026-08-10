@@ -64,8 +64,8 @@ async function revoke(session: SessionItem) {
   if (!tid) return;
   try {
     await ElMessageBox.confirm(
-      `确定要吊销此会话吗？该成员将被强制登出。`,
-      "吊销成员会话",
+      `确定要吊销此会话吗？该用户将被强制登出。`,
+      "吊销用户会话",
       { confirmButtonText: "确定", cancelButtonText: "取消", type: "warning" },
     );
   } catch {
@@ -97,7 +97,7 @@ function findMemberName(memberId: string): string {
 }
 
 const emptyText = computed(() =>
-  selectedMemberId.value ? "该成员暂无活跃会话" : "请选择一个成员以查看其会话",
+  selectedMemberId.value ? "该用户暂无活跃会话" : "请选择一个用户以查看其会话",
 );
 
 onMounted(() => {
@@ -119,7 +119,7 @@ onMounted(() => {
       <div class="filter-bar">
         <el-select
           v-model="selectedMemberId"
-          placeholder="选择成员..."
+          placeholder="选择用户..."
           clearable
           filterable
           style="width: 260px"
@@ -134,14 +134,14 @@ onMounted(() => {
           />
         </el-select>
         <span v-if="selectedMemberId" class="muted">
-          成员: {{ findMemberName(selectedMemberId) }}
+          用户：{{ findMemberName(selectedMemberId) }}
         </span>
       </div>
     </div>
 
     <div class="content-panel">
       <el-table :data="sessions" v-loading="loading" class="data-table" :empty-text="emptyText" style="width: 100%">
-        <el-table-column label="成员" min-width="140">
+        <el-table-column label="用户" min-width="140">
           <template #default="{ row }">
             {{ findMemberName(selectedMemberId) }}
           </template>

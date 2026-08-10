@@ -111,7 +111,16 @@ class AuthService:
             raise AuthError("AUTH_INVALID", "Refresh token expired", 401)
 
         session = self.db.get(UserSession, rt.session_id)
-        if session is None or session.revoked_at is not None:
+        session_expires_at = session.expires_at if session is not None else None
+        if session_expires_at is not None and session_expires_at.tzinfo is None:
+            session_expires_at = session_expires_at.replace(tzinfo=UTC)
+        if (
+            session is None
+            or session.revoked_at is not None
+            or session.deleted_at is not None
+            or session_expires_at is None
+            or session_expires_at <= datetime.now(UTC)
+        ):
             raise AuthError("AUTH_INVALID", "Session revoked", 401)
 
         user = self.db.get(IdentityUser, session.identity_user_id)
@@ -121,7 +130,15 @@ class AuthService:
         # Check permission version match
         if session.membership_id:
             membership = self.db.get(TenantMembership, session.membership_id)
-            if membership and membership.permission_version != getattr(
+            if (
+                membership is None
+                or membership.status != "active"
+                or membership.deleted_at is not None
+                or membership.identity_user_id != user.id
+                or membership.tenant_id != session.tenant_id
+            ):
+                raise AuthError("AUTH_INVALID", "Membership inactive", 401)
+            if membership.permission_version != getattr(
                 session, "_permission_version_at_issue", membership.permission_version
             ):
                 raise AuthError(
@@ -149,6 +166,8 @@ class AuthService:
                 client_id=session.client_id, client_type=session.client_type
             ),
             tenant_id=session.tenant_id,
+            new_session=False,
+            parent_token_id=rt.id,
         )
 
     # ------------------------------------------------------------------
@@ -256,6 +275,7 @@ class AuthService:
                 select(TenantMembership).where(
                     TenantMembership.identity_user_id == user_id,
                     TenantMembership.status == "active",
+                    TenantMembership.deleted_at.is_(None),
                 )
             ).all()
         )
@@ -280,8 +300,10 @@ class AuthService:
                     .join(PlatformUserRole, PlatformUserRole.role_id == Role.id)
                     .where(
                         PlatformUserRole.identity_user_id == user_id,
+                        PlatformUserRole.deleted_at.is_(None),
                         Role.tenant_id.is_(None),
                         Role.scope == "platform",
+                        Role.deleted_at.is_(None),
                     )
                 ).all()
             )
@@ -292,7 +314,11 @@ class AuthService:
                     select(Permission.code)
                     .select_from(RolePermission)
                     .join(Permission, Permission.id == RolePermission.permission_id)
-                    .where(RolePermission.role_id == role.id)
+                    .where(
+                        RolePermission.role_id == role.id,
+                        RolePermission.deleted_at.is_(None),
+                        Permission.deleted_at.is_(None),
+                    )
                 ).all()
                 permission_set.update(rps)
             permissions = list(permission_set)
@@ -301,13 +327,17 @@ class AuthService:
             role_ids = list(
                 self.db.scalars(
                     select(TenantMembershipRole.role_id).where(
-                        TenantMembershipRole.membership_id == membership_id
+                        TenantMembershipRole.membership_id == membership_id,
+                        TenantMembershipRole.deleted_at.is_(None),
                     )
                 ).all()
             )
             resolved_roles = (
                 list(self.db.scalars(
-                    select(Role).where(Role.id.in_(role_ids))
+                    select(Role).where(
+                        Role.id.in_(role_ids),
+                        Role.deleted_at.is_(None),
+                    )
                 ).all())
                 if role_ids
                 else []
@@ -319,7 +349,11 @@ class AuthService:
                     select(Permission.code)
                     .select_from(RolePermission)
                     .join(Permission, Permission.id == RolePermission.permission_id)
-                    .where(RolePermission.role_id == r.id)
+                    .where(
+                        RolePermission.role_id == r.id,
+                        RolePermission.deleted_at.is_(None),
+                        Permission.deleted_at.is_(None),
+                    )
                 ).all()
                 permission_set.update(rps)
             permissions = list(permission_set)
@@ -327,10 +361,10 @@ class AuthService:
         return roles, permissions
 
     def _resolve_permission_version(
-        self, membership_id: str | None
+        self, user: IdentityUser, membership_id: str | None
     ) -> int:
         if membership_id is None:
-            return 1
+            return user.platform_permission_version
         membership = self.db.get(TenantMembership, membership_id)
         return membership.permission_version if membership else 1
 
@@ -507,6 +541,7 @@ class AuthService:
         client: AppClient,
         tenant_id: str | None,
         new_session: bool = True,
+        parent_token_id: str | None = None,
     ) -> LoginResponse:
         if new_session or session is None:
             session = UserSession(
@@ -523,7 +558,7 @@ class AuthService:
             self.db.flush()
 
         subject_scope = "platform" if tenant_id is None else "tenant"
-        permission_version = self._resolve_permission_version(membership_id)
+        permission_version = self._resolve_permission_version(user, membership_id)
 
         access_token = encode_access_token(
             subject_id=user.id,
@@ -540,13 +575,19 @@ class AuthService:
         )
 
         refresh_value = generate_refresh_token_value()
+        refresh_expires_at = datetime.now(UTC) + timedelta(
+            days=self.settings.jwt_refresh_token_expire_days
+        )
+        session_expires_at = session.expires_at
+        if session_expires_at.tzinfo is None:
+            session_expires_at = session_expires_at.replace(tzinfo=UTC)
+        refresh_expires_at = min(refresh_expires_at, session_expires_at)
         rt = RefreshToken(
             id=str(uuid4()),
             session_id=session.id,
             token_hash=hash_token(refresh_value),
-            parent_token_id=None,
-            expires_at=datetime.now(UTC)
-            + timedelta(days=self.settings.jwt_refresh_token_expire_days),
+            parent_token_id=parent_token_id,
+            expires_at=refresh_expires_at,
         )
         self.db.add(rt)
         self.db.flush()

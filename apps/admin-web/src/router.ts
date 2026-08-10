@@ -62,25 +62,32 @@ const router = createRouter({
           meta: { title: "我的会话" },
         },
         {
+          path: "permissions",
+          component: () => import("./views/platform/PermissionCatalog.vue"),
+          meta: { title: "权限目录", permission: "tenant:role:manage" },
+        },
+        {
           path: "roles",
           component: () => import("./views/tenant-admin/RoleManagement.vue"),
           meta: { title: "角色管理", permission: "tenant:role:manage" },
         },
         {
-          path: "members",
-          component: () => import("./views/tenant-admin/MemberRoles.vue"),
-          meta: { title: "成员管理", permission: "tenant:member:manage" },
+          path: "users",
+          component: () => import("./views/tenant-admin/UserManagement.vue"),
+          meta: { title: "用户管理", permission: "tenant:member:manage" },
         },
-        // /supply/members/sessions — member SU session management (differs from /supply/sessions which is the current user's own sessions)
+        // /supply/users/sessions — tenant user session management (differs from /supply/sessions which is the current user's own sessions)
         {
-          path: "members/sessions",
+          path: "users/sessions",
           component: () => import("./views/tenant-admin/MemberSessions.vue"),
-          meta: { title: "成员会话", permission: "tenant:member:manage" },
+          meta: { title: "用户会话", permission: "tenant:member:manage" },
         },
+        { path: "members", redirect: "/supply/users" },
+        { path: "members/sessions", redirect: "/supply/users/sessions" },
         {
           path: "projects",
           component: () => import("./views/projects/ProjectList.vue"),
-          meta: { title: "项目管理", permission: "quantity:read" },
+          meta: { title: "项目管理", permission: "project:read" },
         },
         {
           path: "projects/:id/products",
@@ -88,7 +95,7 @@ const router = createRouter({
           props: (route) => ({ projectId: String(route.params.id || "") }),
           meta: {
             title: "项目产品库",
-            permission: "quantity:read",
+            permission: "project:read",
             backTo: { label: "返回项目列表", to: "/supply/projects" },
           },
         },
@@ -98,7 +105,7 @@ const router = createRouter({
           props: (route) => ({ projectId: route.params.id }),
           meta: {
             title: "项目详情",
-            permission: "quantity:read",
+            permission: "project:read",
             backTo: { label: "返回项目列表", to: "/supply/projects" },
           },
         },
@@ -201,7 +208,7 @@ const router = createRouter({
         {
           path: "admin",
           component: () => import("./views/dashboard/index.vue"),
-          meta: { title: "运营概览", permission: "admin:read" },
+          meta: { title: "运营概览", permission: "analytics:dashboard:read" },
         },
         {
           path: "admin/render-jobs",
@@ -283,9 +290,26 @@ const router = createRouter({
     },
     {
       path: "/platform",
-      name: "platform-home",
-      component: () => import("./views/platform/PlatformHome.vue"),
+      component: () => import("./layouts/PlatformLayout.vue"),
       meta: { scope: "platform" },
+      children: [
+        {
+          path: "",
+          name: "platform-home",
+          component: () => import("./views/platform/PlatformHome.vue"),
+          meta: { title: "平台管理后台", scope: "platform" },
+        },
+        {
+          path: "permissions",
+          name: "platform-permission-catalog",
+          component: () => import("./views/platform/PermissionCatalog.vue"),
+          meta: {
+            title: "权限目录",
+            scope: "platform",
+            permission: "platform:user:manage",
+          },
+        },
+      ],
     },
     {
       path: "/:pathMatch(.*)*",
@@ -325,7 +349,7 @@ router.beforeEach(async (to) => {
 
   const requiredPermission = to.meta.permission as string | undefined;
   if (requiredPermission && !identity.hasPermission(requiredPermission)) {
-    return "/supply/sessions";
+    return to.meta.scope === "platform" ? "/platform" : "/supply/sessions";
   }
 
   return true;

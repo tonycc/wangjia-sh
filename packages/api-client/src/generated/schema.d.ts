@@ -157,6 +157,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/identity/tenants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Tenants */
+        get: operations["list_tenants_api_v1_identity_tenants_get"];
+        put?: never;
+        /** Create Tenant */
+        post: operations["create_tenant_api_v1_identity_tenants_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/tenants/{tenant_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Tenant */
+        patch: operations["update_tenant_api_v1_identity_tenants__tenant_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/identity/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Identity Users */
+        get: operations["list_identity_users_api_v1_identity_users_get"];
+        put?: never;
+        /** Create Identity User */
+        post: operations["create_identity_user_api_v1_identity_users_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Permission Catalog */
+        get: operations["list_permission_catalog_api_v1_identity_permissions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/users/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Identity User */
+        patch: operations["update_identity_user_api_v1_identity_users__user_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/identity/platform-roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Platform Roles */
+        get: operations["list_platform_roles_api_v1_identity_platform_roles_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/users/{user_id}/platform-roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Platform User Roles */
+        put: operations["set_platform_user_roles_api_v1_identity_users__user_id__platform_roles_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/identity/me": {
         parameters: {
             query?: never;
@@ -294,6 +415,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/identity/tenants/{tenant_id}/permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Assignable Permissions */
+        get: operations["list_assignable_permissions_api_v1_identity_tenants__tenant_id__permissions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/identity/tenants/{tenant_id}/roles/{role_id}": {
         parameters: {
             query?: never;
@@ -322,7 +460,25 @@ export interface paths {
         /** List Tenant Members */
         get: operations["list_tenant_members_api_v1_identity_tenants__tenant_id__memberships_get"];
         put?: never;
-        post?: never;
+        /** Create Tenant Membership */
+        post: operations["create_tenant_membership_api_v1_identity_tenants__tenant_id__memberships_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/tenants/{tenant_id}/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Tenant User */
+        post: operations["create_tenant_user_api_v1_identity_tenants__tenant_id__users_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2560,6 +2716,24 @@ export interface components {
             /** Note */
             note?: string | null;
         };
+        /** CreateIdentityUserRequest */
+        CreateIdentityUserRequest: {
+            /** Email */
+            email: string;
+            /** Username */
+            username?: string | null;
+            /** Display Name */
+            display_name?: string | null;
+            /** Password */
+            password: string;
+        };
+        /** CreateMembershipRequest */
+        CreateMembershipRequest: {
+            /** Identity User Id */
+            identity_user_id: string;
+            /** Role Ids */
+            role_ids?: string[];
+        };
         /** CreateRenderJobRequest */
         CreateRenderJobRequest: {
             /** Plan Id */
@@ -2577,8 +2751,6 @@ export interface components {
         };
         /** CreateRoleRequest */
         CreateRoleRequest: {
-            /** Code */
-            code: string;
             /** Name */
             name: string;
             /** Description */
@@ -2651,6 +2823,30 @@ export interface components {
             license_status: "pending" | "approved" | "rejected";
             /** License Name */
             license_name?: string | null;
+        };
+        /** CreateTenantRequest */
+        CreateTenantRequest: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description?: string | null;
+            /** Modules Enabled */
+            modules_enabled?: ("supply" | "render" | "ops")[];
+        };
+        /** CreateTenantUserRequest */
+        CreateTenantUserRequest: {
+            /** Email */
+            email: string;
+            /** Username */
+            username?: string | null;
+            /** Display Name */
+            display_name?: string | null;
+            /** Password */
+            password: string;
+            /** Role Ids */
+            role_ids?: string[];
         };
         /** CurrentUser */
         CurrentUser: {
@@ -3168,6 +3364,35 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** IdentityUserInfo */
+        IdentityUserInfo: {
+            /** Id */
+            id: string;
+            /** Email */
+            email: string;
+            /** Username */
+            username?: string | null;
+            /** Display Name */
+            display_name?: string | null;
+            /** Status */
+            status: string;
+            /** Platform Roles */
+            platform_roles?: string[];
+            /** Memberships */
+            memberships?: components["schemas"]["UserMembershipInfo"][];
+            /** Last Login At */
+            last_login_at?: string | null;
+            /**
+             * Mfa Enabled
+             * @default false
+             */
+            mfa_enabled: boolean;
+        };
+        /** IdentityUserListResponse */
+        IdentityUserListResponse: {
+            /** Users */
+            users: components["schemas"]["IdentityUserInfo"][];
+        };
         /** InitialSkuCreate */
         InitialSkuCreate: {
             /** Name */
@@ -3418,6 +3643,60 @@ export interface components {
             quantity?: number | string | null;
             /** Notes */
             notes?: string | null;
+        };
+        /** PermissionCatalogItem */
+        PermissionCatalogItem: {
+            /** Code */
+            code: string;
+            /** Scope */
+            scope: string;
+            /** Category */
+            category: string;
+            /** Category Name */
+            category_name: string;
+            /** Category Order */
+            category_order: number;
+            /** Description */
+            description?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "inactive";
+            /** Assignable */
+            assignable: boolean;
+            /** System Roles */
+            system_roles?: string[];
+            /**
+             * Custom Role Count
+             * @default 0
+             */
+            custom_role_count: number;
+        };
+        /** PermissionCatalogResponse */
+        PermissionCatalogResponse: {
+            /** Permissions */
+            permissions: components["schemas"]["PermissionCatalogItem"][];
+        };
+        /** PermissionInfo */
+        PermissionInfo: {
+            /** Code */
+            code: string;
+            /** Scope */
+            scope: string;
+            /** Category */
+            category: string;
+            /** Category Name */
+            category_name: string;
+            /** Category Order */
+            category_order: number;
+            /** Description */
+            description?: string | null;
+        };
+        /** PermissionListResponse */
+        PermissionListResponse: {
+            /** Permissions */
+            permissions: components["schemas"]["PermissionInfo"][];
         };
         /** PreviewManifestV1 */
         PreviewManifestV1: {
@@ -4987,6 +5266,26 @@ export interface components {
             /** Code */
             code: string;
         };
+        /** TenantListResponse */
+        TenantListResponse: {
+            /** Tenants */
+            tenants: components["schemas"]["TenantManagementInfo"][];
+        };
+        /** TenantManagementInfo */
+        TenantManagementInfo: {
+            /** Id */
+            id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Status */
+            status: string;
+            /** Description */
+            description?: string | null;
+            /** Modules Enabled */
+            modules_enabled?: string[];
+        };
         /** TokenSubject */
         TokenSubject: {
             /** Identity User Id */
@@ -5082,6 +5381,13 @@ export interface components {
             /** Follow Up Note */
             follow_up_note?: string | null;
         };
+        /** UpdateIdentityUserRequest */
+        UpdateIdentityUserRequest: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Status */
+            status?: ("active" | "disabled") | null;
+        };
         /** UpdateMemberRolesRequest */
         UpdateMemberRolesRequest: {
             /** Role Ids */
@@ -5091,6 +5397,11 @@ export interface components {
         UpdateModuleAccessRequest: {
             /** Enabled */
             enabled: boolean;
+        };
+        /** UpdatePlatformUserRolesRequest */
+        UpdatePlatformUserRolesRequest: {
+            /** Role Ids */
+            role_ids: string[];
         };
         /** UpdateRoleRequest */
         UpdateRoleRequest: {
@@ -5125,6 +5436,15 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /** UpdateTenantRequest */
+        UpdateTenantRequest: {
+            /** Name */
+            name?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Status */
+            status?: ("active" | "suspended") | null;
+        };
         /** UserDetail */
         UserDetail: {
             /** Id */
@@ -5140,6 +5460,19 @@ export interface components {
             recent_render_jobs?: components["schemas"]["RenderJobListItem"][];
             /** Recent Leads */
             recent_leads?: components["schemas"]["ConsultLead"][];
+        };
+        /** UserMembershipInfo */
+        UserMembershipInfo: {
+            /** Membership Id */
+            membership_id: string;
+            /** Tenant Id */
+            tenant_id: string;
+            /** Tenant Name */
+            tenant_name: string;
+            /** Status */
+            status: string;
+            /** Roles */
+            roles?: string[];
         };
         /** ValidationError */
         ValidationError: {
@@ -5508,6 +5841,311 @@ export interface operations {
             };
         };
     };
+    list_tenants_api_v1_identity_tenants_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_tenant_api_v1_identity_tenants_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTenantRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantManagementInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_tenant_api_v1_identity_tenants__tenant_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTenantRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantManagementInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_identity_users_api_v1_identity_users_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityUserListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_identity_user_api_v1_identity_users_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateIdentityUserRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityUserInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_permission_catalog_api_v1_identity_permissions_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionCatalogResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_identity_user_api_v1_identity_users__user_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateIdentityUserRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityUserInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_platform_roles_api_v1_identity_platform_roles_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_platform_user_roles_api_v1_identity_users__user_id__platform_roles_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePlatformUserRolesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityUserInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_me_api_v1_identity_me_get: {
         parameters: {
             query?: never;
@@ -5809,6 +6447,39 @@ export interface operations {
             };
         };
     };
+    list_assignable_permissions_api_v1_identity_tenants__tenant_id__permissions_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     delete_tenant_role_api_v1_identity_tenants__tenant_id__roles__role_id__delete: {
         parameters: {
             query?: never;
@@ -5899,6 +6570,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MembershipsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_tenant_membership_api_v1_identity_tenants__tenant_id__memberships_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMembershipRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_tenant_user_api_v1_identity_tenants__tenant_id__users_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTenantUserRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberInfo"];
                 };
             };
             /** @description Validation Error */

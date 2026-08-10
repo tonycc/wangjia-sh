@@ -319,6 +319,36 @@ export interface RoleListResponse {
   roles: RoleItem[];
 }
 
+export interface PermissionInfo {
+  code: string;
+  scope: string;
+  category: string;
+  category_name: string;
+  category_order: number;
+  description: string | null;
+}
+
+export interface PermissionListResponse {
+  permissions: PermissionInfo[];
+}
+
+export interface PermissionCatalogItem {
+  code: string;
+  scope: string;
+  category: string;
+  category_name: string;
+  category_order: number;
+  description: string | null;
+  status: "active" | "inactive";
+  assignable: boolean;
+  system_roles: string[];
+  custom_role_count: number;
+}
+
+export interface PermissionCatalogResponse {
+  permissions: PermissionCatalogItem[];
+}
+
 export function listTenantRoles(tenantId: string): Promise<RoleListResponse> {
   return apiRequest<RoleListResponse>({
     method: "GET",
@@ -326,8 +356,21 @@ export function listTenantRoles(tenantId: string): Promise<RoleListResponse> {
   });
 }
 
+export function listTenantPermissions(tenantId: string): Promise<PermissionListResponse> {
+  return apiRequest<PermissionListResponse>({
+    method: "GET",
+    path: `/api/v1/identity/tenants/${encodeURIComponent(tenantId)}/permissions`,
+  });
+}
+
+export function listPermissionCatalog(): Promise<PermissionCatalogResponse> {
+  return apiRequest<PermissionCatalogResponse>({
+    method: "GET",
+    path: "/api/v1/identity/permissions",
+  });
+}
+
 export interface CreateRoleRequest {
-  code: string;
   name: string;
   description?: string | null;
   permissions: string[];
@@ -343,7 +386,9 @@ export function createTenantRole(
 }
 
 export function updateTenantRole(
-  tenantId: string, roleId: string, body: { name?: string; description?: string; permissions?: string[] },
+  tenantId: string,
+  roleId: string,
+  body: { name?: string; description?: string | null; permissions?: string[] },
 ): Promise<RoleListResponse> {
   return apiRequest<RoleListResponse>({
     body, method: "PATCH",
@@ -382,6 +427,25 @@ export function listTenantMembers(tenantId: string): Promise<MembershipsResponse
   });
 }
 
+export interface CreateTenantUserInput {
+  email: string;
+  username?: string | null;
+  display_name?: string | null;
+  password: string;
+  role_ids: string[];
+}
+
+export function createTenantUser(
+  tenantId: string,
+  body: CreateTenantUserInput,
+): Promise<MemberInfo> {
+  return apiRequest<MemberInfo>({
+    body,
+    method: "POST",
+    path: `/api/v1/identity/tenants/${encodeURIComponent(tenantId)}/users`,
+  });
+}
+
 export function setMemberRoles(
   tenantId: string, memberId: string, roleIds: string[],
 ): Promise<MemberInfo> {
@@ -408,6 +472,134 @@ export function revokeTenantMemberSession(
   return apiRequest<void>({
     method: "DELETE",
     path: `/api/v1/identity/tenants/${encodeURIComponent(tenantId)}/sessions/${encodeURIComponent(sessionId)}`,
+  });
+}
+
+export interface TenantManagementInfo {
+  id: string;
+  code: string;
+  name: string;
+  status: string;
+  description: string | null;
+  modules_enabled: string[];
+}
+
+export interface TenantListResponse {
+  tenants: TenantManagementInfo[];
+}
+
+export interface UserMembershipInfo {
+  membership_id: string;
+  tenant_id: string;
+  tenant_name: string;
+  status: string;
+  roles: string[];
+}
+
+export interface IdentityUserInfo {
+  id: string;
+  email: string;
+  username: string | null;
+  display_name: string | null;
+  status: string;
+  platform_roles: string[];
+  memberships: UserMembershipInfo[];
+  last_login_at: string | null;
+  mfa_enabled: boolean;
+}
+
+export interface IdentityUserListResponse {
+  users: IdentityUserInfo[];
+}
+
+export function listManagedTenants(): Promise<TenantListResponse> {
+  return apiRequest<TenantListResponse>({ method: "GET", path: "/api/v1/identity/tenants" });
+}
+
+export function createManagedTenant(body: {
+  code: string;
+  name: string;
+  description?: string | null;
+  modules_enabled: string[];
+}): Promise<TenantManagementInfo> {
+  return apiRequest<TenantManagementInfo>({
+    body,
+    method: "POST",
+    path: "/api/v1/identity/tenants",
+  });
+}
+
+export function updateManagedTenant(
+  tenantId: string,
+  body: { name?: string; description?: string | null; status?: "active" | "suspended" },
+): Promise<TenantManagementInfo> {
+  return apiRequest<TenantManagementInfo>({
+    body,
+    method: "PATCH",
+    path: `/api/v1/identity/tenants/${encodeURIComponent(tenantId)}`,
+  });
+}
+
+export function setTenantModule(
+  tenantId: string,
+  moduleCode: string,
+  enabled: boolean,
+): Promise<{ module_code: string; enabled: boolean }> {
+  return apiRequest({
+    body: { enabled },
+    method: "PUT",
+    path: `/api/v1/identity/tenants/${encodeURIComponent(tenantId)}/modules/${encodeURIComponent(moduleCode)}`,
+  });
+}
+
+export function listIdentityUsers(): Promise<IdentityUserListResponse> {
+  return apiRequest<IdentityUserListResponse>({ method: "GET", path: "/api/v1/identity/users" });
+}
+
+export function createIdentityUser(body: {
+  email: string;
+  username?: string | null;
+  display_name?: string | null;
+  password: string;
+}): Promise<IdentityUserInfo> {
+  return apiRequest<IdentityUserInfo>({ body, method: "POST", path: "/api/v1/identity/users" });
+}
+
+export function updateIdentityUser(
+  userId: string,
+  body: { display_name?: string | null; status?: "active" | "disabled" },
+): Promise<IdentityUserInfo> {
+  return apiRequest<IdentityUserInfo>({
+    body,
+    method: "PATCH",
+    path: `/api/v1/identity/users/${encodeURIComponent(userId)}`,
+  });
+}
+
+export function listPlatformRoles(): Promise<RoleListResponse> {
+  return apiRequest<RoleListResponse>({ method: "GET", path: "/api/v1/identity/platform-roles" });
+}
+
+export function setPlatformUserRoles(
+  userId: string,
+  roleIds: string[],
+): Promise<IdentityUserInfo> {
+  return apiRequest<IdentityUserInfo>({
+    body: { role_ids: roleIds },
+    method: "PUT",
+    path: `/api/v1/identity/users/${encodeURIComponent(userId)}/platform-roles`,
+  });
+}
+
+export function createTenantMembership(
+  tenantId: string,
+  identityUserId: string,
+  roleIds: string[],
+): Promise<MemberInfo> {
+  return apiRequest<MemberInfo>({
+    body: { identity_user_id: identityUserId, role_ids: roleIds },
+    method: "POST",
+    path: `/api/v1/identity/tenants/${encodeURIComponent(tenantId)}/memberships`,
   });
 }
 

@@ -9,6 +9,14 @@
 
 ## 修订记录
 
+### 2026-08-06 实现对齐补充
+
+- IAM 当前包含 23 个 permission code；设计资产域新增 `design_asset:*` 四项权限。
+- 系统角色当前为 `platform-admin`、`tenant-admin`、`ops-admin`。其中 `ops-admin` 是后续运营与设计资产规格引入的受控系统角色，不改变租户仍可按业务需要创建细粒度自定义 role 的原则。
+- 平台控制台已提供租户、模块、统一身份、平台角色、跨租户 membership 和只读“权限目录”的最小管理闭环；租户角色可分配权限同样由后端动态返回。
+- 角色 code 唯一约束只作用于未删除记录；软删除角色不可见、不可重新绑定，原 code 可复用。
+- tenant 路由必须同时校验 permission 与 URL `tenant_id`，禁止仅凭 token 权限跨租户访问。
+
 ### v3.0（2026-06-05）— 角色简化 + 租户自治
 
 owner 反馈：5 个 seed role（supply-admin / material-admin / quantity-surveyor / analytics-viewer 等）是把"业务能力"硬编码进平台，违反"业务能力应该灵活组合"原则；且租户规模化后无法支持自定义角色拆分（如"高级算量员/初级算量员"）。
@@ -105,7 +113,7 @@ v1.x 系列经历 8 轮迭代(IAM 模型定稿、scope 体系引入、状态机�
 1. **表分类**:每张新表必须明确归属 `platform` / `global` / `tenant` / `cross-cutting` 四类 scope(见 §5.3)。`tenant` scope 表必带 `tenant_id` 非空 + 索引;其他 scope 不强制
 2. **tenant 纪律**:访问 `tenant` scope 表的 service / repository 必须带 `tenant_id` 过滤,禁止跳过
 3. **身份判断**:基于 `subject_scope + identity_user_id + client_id + (optional tenant_id, membership_id) + permission`,不得硬编码角色名
-4. **角色自治**:平台只 seed 2 个 role(`platform-admin` + `tenant-admin`);业务 role 由 tenant-admin 在租户内自建,组合 permission;新成员零默认权限,必须显式绑定 role
+4. **角色自治**:IAM 治理基线 role 为 `platform-admin` + `tenant-admin`;后续运营规格增加受控系统角色 `ops-admin`;其他业务 role 由 tenant-admin 在租户内自建,组合 permission;新成员零默认权限,必须显式绑定 role
 5. **C 端用户独立**:C 端用户(微信小程序等)不进入 IAM `identity_users`,身份模型方案已定(独立 `consumer_users` 表 + 每租户独立小程序 appid + 单 openid 绑一 tenant,详 §10.6);Phase 0 预留 schema 占位,实际表与 API 在 C 端入口 spec 落地
 
 ### 0.4 核心方针
@@ -358,7 +366,7 @@ apps/api/app/
 
 **层次**:权限点(permission code)是底层授权;角色是权限点集合,用于配置和默认授权模板;业务代码只检查权限点。
 
-**权限点清单**（当前 19 个）:
+**权限点清单**（当前 25 个）:
 
 | 范围 | 权限点 | 用途 |
 |---|---|---|
@@ -370,23 +378,30 @@ apps/api/app/
 | 租户 | `tenant:role:manage` | 创建/修改/删除本租户自定义 role,绑定 permission |
 | 租户 | `tenant:invite` | 邀请新成员加入本租户 |
 | 租户 | `material:read` / `material:write` / `material:price:write` | 材料库相关 |
+| 租户 | `project:read` / `project:write` | 项目查看与维护 |
 | 租户 | `quantity:read` / `quantity:write` / `quantity:price:read` / `quantity:export` / `quantity:ingest` | 智能算量相关 |
-| 租户 | `analytics:dashboard:read` | 看板查看 |
-| 租户 | `admin:read` / `admin:config:write` / `admin:leads:write` | 运营管理 |
+| 租户 | `analytics:dashboard:read` | 运营概览查看 |
+| 租户 | `admin:read` / `admin:leads:write` | 业务管理 |
+| 租户 | `admin:config:write` | 系统设置中的运营配置维护 |
+| 租户 | `design_asset:read` / `design_asset:write` / `design_asset:review` / `design_asset:publish` | 设计资产运营管理 |
 
-**默认 seed 角色**(仅 2 个 — 平台预设):
+权限注册信息同时维护对应管理端一级目录的 `category`、`category_name` 和 `category_order`；权限目录与角色权限配置统一使用后端分类，不从 Code 前缀推导。
+
+**默认 seed 角色**（当前 3 个系统角色）:
 
 | 角色 | Scope | tenant_id | 权限点 | 含义 |
 |---|---|---|---|---|
 | `platform-admin` | platform | null | `platform:tenant:manage`、`platform:module:manage`、`platform:user:manage`、`platform:membership:manage` | 平台运营人员,跨租户管理(含 bootstrap / 兜底操作 membership) |
 | `tenant-admin` | tenant | null(平台模板) | `tenant:member:manage`、`tenant:role:manage`、`tenant:invite` | **租户内的"组织管理员",只管成员与角色,不带任何业务能力** |
+| `ops-admin` | tenant | null(平台模板) | 当前全部租户业务 permission（不含 `tenant:*:manage` / `tenant:invite`） | 默认租户运营后台的全业务权限；由后续运营与设计资产规格引入 |
 
-> 注:平台**不再 seed** 任何业务岗位 role(supply-admin / material-admin / quantity-surveyor / analytics-viewer);这些由租户的 tenant-admin 在租户内自建,组合需要的 permission。
+> 注:除跨域运营所需的受控 `ops-admin` 外，平台**不再 seed**算量员、材料管理员、看板查看者等业务岗位 role；这些由租户的 tenant-admin 自建并组合需要的 permission。
 
 **租户自定义 role**:
 - `roles` 表 `tenant_id` 字段 nullable:**null** = 平台预设模板,**非 null** = 该租户自建
 - tenant-admin 通过 `tenant:role:manage` 权限创建本租户 role,组合任意租户级 permission(`material:*` / `quantity:*` 等),**不能授予 platform:* 或 `tenant:role:manage` / `tenant:member:manage` / `tenant:invite` 这类管理权限**(避免提权)
-- 同一 tenant 内 role.code 唯一(由 `(tenant_id, code)` 约束保证)
+- 自定义 role.code 由后端按 `role-{角色名称缩写}` 自动生成（中文取拼音首字母、英文取各单词首字母、数字保留），重名时追加 `-2`、`-3` 等后缀；Code 创建后不随角色名称修改
+- 同一 tenant 内自定义 role.code 唯一；生成时避开 active 系统模板 Code，避免系统角色语义被遮蔽
 - `tenant-admin` 模板 role 不带业务 permission,租户 admin 若自己也要做业务,需另外绑定自建的业务 role
 
 **tenant-admin 委派规则**(防止超管"传位"失控):
@@ -692,10 +707,10 @@ Phase 3 未冻结，当前不保留历史 Quote 指标、看板组件或功能�
 **目标**:建立统一身份中心、租户 membership、JWT/refresh token、permission code 模型,为后续 phase 提供共同授权基础。
 
 **plan**:
-- **p0-01 identity-foundation**:identity 域 12 张表(含 `tenant_membership_roles`、`identity_audit_events`)+ migration + seed 默认租户/2 个 seed role/当前 permission/模块授权 + C 端占位;TenantScopedBase/PlatformBase 基类;identity-aware audit service
+- **p0-01 identity-foundation**:identity 域当前 13 张表(后续增加 `platform_user_roles`;含 `tenant_membership_roles`、`identity_audit_events`)+ migration + seed 默认租户/当前系统 role/permission/模块授权 + C 端占位;TenantScopedBase/PlatformBase 基类;identity-aware audit service
 - **p0-02 auth-token-permission**:所有 `/api/v1/auth/*` 与 `/api/v1/identity/*` 接口(含租户自定义 role CRUD + membership-role 绑定);JWT 签发/校验;refresh token 轮换;4 个 dependency scope 校验;permission_version bump 机制(6 个本期场景 + 1 个预留场景);租户模块授权 CRUD;防提权与"最少 1 个 tenant-admin"约束;SU 鉴权链路 smoke test
 - **p0-03 supply-auth-ui-shell**:supply-web 登录页(Login/TenantSelect/EntrySelect)、`stores/auth.ts` + `stores/identity.ts`、`MySessions.vue`、基于 permission 的菜单过滤;**零权限新成员场景**(空菜单 + 引导提示)
-- **p0-04 tenant-role-management-ui**(**P1 启动前置**):tenant-admin 在 supply-web 内的"角色与成员管理"页(`views/tenant-admin/RoleManagement.vue` + `MemberRoles.vue`)— 创建/编辑/删除自建 role(含 permission 多选 + 防提权前端校验)、列出本租户成员、整体覆盖式绑定 role;**作为 P1 启动前置条件**:若 p0-04 未完成,Phase 1 实施时算量员/材料管理员等业务角色没法在租户内被创建,等于业务功能无法验证。本 plan 不允许跳过
+- **p0-04 tenant-role-management-ui**(**P1 启动前置**):tenant-admin 在 supply-web 内的"角色管理"与"用户管理"页(`views/tenant-admin/RoleManagement.vue` + `UserManagement.vue`)— 创建/编辑/删除自建 role(含 permission 多选 + 防提权前端校验)、列出和新增本租户用户、整体覆盖式绑定 role;**作为 P1 启动前置条件**:若 p0-04 未完成,Phase 1 实施时算量员/材料管理员等业务角色没法在租户内被创建,等于业务功能无法验证。本 plan 不允许跳过
 
 **高层退出条件**:
 - 三种 subject(平台管理员/供应链业务用户/SU 插件)可分别登录

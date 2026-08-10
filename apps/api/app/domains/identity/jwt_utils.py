@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import jwt
 
@@ -33,6 +34,7 @@ def encode_access_token(
         "client_id": client_id,
         "client_type": client_type,
         "subject_scope": subject_scope,
+        "jti": str(uuid4()),
         "roles": roles,
         "scopes": permissions,
         "permission_version": permission_version,

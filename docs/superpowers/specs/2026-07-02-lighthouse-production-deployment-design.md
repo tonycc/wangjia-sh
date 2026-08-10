@@ -250,10 +250,10 @@ Alembic `upgrade head` 是幂等操作，首次部署或发布流程中因重建
 - `/readyz`：检查 PostgreSQL、Redis，并执行能够证明必要表结构存在的只读查询；该运维端点不进入 OpenAPI 业务契约。
 - Admin 检查：访问 `/admin/` 并确认静态入口成功返回。
 - 认证冒烟：首次 bootstrap 使用 `ADMIN_LOCAL_USERNAME` / `ADMIN_LOCAL_PASSWORD` 创建的初始管理员，通过 Admin Web 的平台登录入口（`client_id=platform-admin-web`）登录并读取 `/api/v1/identity/me` 与 `/api/v1/identity/me/sessions`；首次部署通过后，由管理员创建默认租户下的专用 smoke 用户，后续发布通过 Admin Web 的租户登录入口（`client_id=supply-web`）登录该账号、读取 `/api/v1/identity/me`，并在测试结束后清理本次会话。
-- 关键业务冒烟：后续发布使用专用 smoke 用户的同一会话读取 `/api/v1/admin/dashboard/summary`，覆盖认证、权限、数据库查询与核心管理端响应序列化。首次平台管理员不具备租户侧 `admin:read`，因此使用会话列表查询覆盖平台权限与数据库读取链路。
+- 关键业务冒烟：后续发布使用专用 smoke 用户的同一会话读取 `/api/v1/admin/dashboard/summary`，覆盖认证、权限、数据库查询与核心管理端响应序列化。首次平台管理员不具备租户侧 `analytics:dashboard:read`，因此使用会话列表查询覆盖平台权限与数据库读取链路。
 - HTTPS 检查：从宿主机经正式域名访问，不只检查容器内部地址。
 
-专用 smoke 用户只授予 `/api/v1/admin/dashboard/summary` 所需的 `admin:read` 权限及 `render`、`ops` 模块访问，不授予写权限。其用户名和密码保存在 GitHub Production Environment Secrets，不进入 `.env.production`、部署包或 Git。若 smoke 脚本需要在服务器暂存凭据，必须使用权限为 `600` 的临时文件，并通过 `trap` 在脚本退出时删除。
+专用 smoke 用户只授予 `/api/v1/admin/dashboard/summary` 所需的 `analytics:dashboard:read` 权限及 `render`、`ops` 模块访问，不授予写权限。其用户名和密码保存在 GitHub Production Environment Secrets，不进入 `.env.production`、部署包或 Git。若 smoke 脚本需要在服务器暂存凭据，必须使用权限为 `600` 的临时文件，并通过 `trap` 在脚本退出时删除。
 
 冒烟测试只能发现被覆盖到的故障，不能证明全部业务正确。若新镜像启动成功但未覆盖的业务逻辑错误，自动回滚不会触发；此类问题依赖监控告警与人工回滚。
 

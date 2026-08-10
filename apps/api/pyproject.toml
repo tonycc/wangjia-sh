@@ -27,6 +27,7 @@ dependencies = [
   "sqlalchemy>=2.0.35",
   "gunicorn>=22.0.0",
   "uvicorn[standard]>=0.30.6",
+  "pypinyin>=0.54,<1",
 ]
 
 [dependency-groups]

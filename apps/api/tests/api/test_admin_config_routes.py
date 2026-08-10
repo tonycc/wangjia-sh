@@ -31,7 +31,11 @@ def _make_admin_subject() -> CurrentSubject:
         client_type="web",
         subject_scope="tenant",
         roles=[],
-        permissions=["admin:read", "admin:config:write"],
+        permissions=[
+            "analytics:dashboard:read",
+            "admin:read",
+            "admin:config:write",
+        ],
         permission_version=1,
         session_expires_at=datetime.now(UTC) + timedelta(days=1),
     )
@@ -138,6 +142,25 @@ def test_legacy_ai_provider_routes_return_404(ctx: AdminConfigRouteContext) -> N
         ctx.client.post("/api/v1/admin/config/ai-providers/test-generation").status_code
         == 404
     )
+
+
+def test_dashboard_uses_dedicated_overview_permission(
+    ctx: AdminConfigRouteContext,
+) -> None:
+    app.dependency_overrides[require_subject] = lambda: replace(
+        _make_admin_subject(), permissions=["admin:read"]
+    )
+    try:
+        forbidden = ctx.client.get("/api/v1/admin/dashboard/summary")
+        app.dependency_overrides[require_subject] = lambda: replace(
+            _make_admin_subject(), permissions=["analytics:dashboard:read"]
+        )
+        allowed = ctx.client.get("/api/v1/admin/dashboard/summary")
+    finally:
+        app.dependency_overrides[require_subject] = _make_admin_subject
+
+    assert forbidden.status_code == 403
+    assert allowed.status_code == 200
 
 
 def test_update_quota_config_takes_effect_in_effective_config(

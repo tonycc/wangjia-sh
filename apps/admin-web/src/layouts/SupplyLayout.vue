@@ -55,7 +55,7 @@ const menuGroups = ref<MenuGroup[]>([
     label: "概览",
     collapsed: false,
     items: [
-      { path: "/supply/admin", label: "运营概览", icon: DataAnalysis, permission: "admin:read", module: ["render", "ops"] },
+      { path: "/supply/admin", label: "运营概览", icon: DataAnalysis, permission: "analytics:dashboard:read", module: ["render", "ops"] },
     ],
   },
   {
@@ -72,7 +72,7 @@ const menuGroups = ref<MenuGroup[]>([
     label: "项目管理",
     collapsed: false,
     items: [
-      { path: "/supply/projects", label: "项目列表", icon: Folder, permission: "quantity:read", module: "supply" },
+      { path: "/supply/projects", label: "项目列表", icon: Folder, permission: "project:read", module: "supply" },
     ],
   },
   {
@@ -99,9 +99,10 @@ const menuGroups = ref<MenuGroup[]>([
     items: [
       { path: "/supply/admin/style-templates", label: "风格模板", icon: Brush, permission: "admin:config:write", module: "render" },
       { path: "/supply/admin/config", label: "运营配置", icon: Setting, permission: "admin:config:write", module: ["render", "ops"] },
+      { path: "/supply/permissions", label: "权限目录", icon: Document, permission: "tenant:role:manage" },
       { path: "/supply/roles", label: "角色管理", icon: Key, permission: "tenant:role:manage" },
-      { path: "/supply/members", label: "成员管理", icon: UserFilled, permission: "tenant:member:manage" },
-      { path: "/supply/members/sessions", label: "成员会话", icon: Link, permission: "tenant:member:manage" },
+      { path: "/supply/users", label: "用户管理", icon: UserFilled, permission: "tenant:member:manage" },
+      { path: "/supply/users/sessions", label: "用户会话", icon: Link, permission: "tenant:member:manage" },
     ],
   },
 ]);

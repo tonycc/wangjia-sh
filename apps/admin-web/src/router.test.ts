@@ -25,6 +25,7 @@ import router from "./router";
 describe("router permission fallback", () => {
   beforeEach(async () => {
     identity.hasPermission.mockClear();
+    identity.subjectScope = "tenant";
     await router.replace("/login");
   });
 
@@ -34,12 +35,59 @@ describe("router permission fallback", () => {
     expect(router.currentRoute.value.fullPath).toBe("/supply/sessions");
   });
 
-  it("exposes the project product library route for quantity readers", async () => {
-    identity.hasPermission.mockImplementation((permission: string) => permission === "quantity:read");
+  it("exposes the project product library route for project readers", async () => {
+    identity.hasPermission.mockImplementation((permission: string) => permission === "project:read");
 
     await router.push("/supply/projects/project-001/products");
 
     expect(router.currentRoute.value.meta.title).toBe("项目产品库");
+  });
+
+  it("does not treat quantity read as project read", async () => {
+    identity.hasPermission.mockImplementation((permission: string) => permission === "quantity:read");
+
+    await router.push("/supply/projects");
+
+    expect(router.currentRoute.value.fullPath).toBe("/supply/sessions");
+  });
+
+  it("uses the dedicated overview permission", async () => {
+    identity.hasPermission.mockImplementation(
+      (permission: string) => permission === "analytics:dashboard:read",
+    );
+
+    await router.push("/supply/admin");
+
+    expect(router.currentRoute.value.meta.title).toBe("运营概览");
+  });
+
+  it("uses the renamed tenant user management route", async () => {
+    identity.hasPermission.mockImplementation((permission: string) => permission === "tenant:member:manage");
+
+    await router.push("/supply/users");
+
+    expect(router.currentRoute.value.meta.title).toBe("用户管理");
+  });
+
+  it("exposes the permission catalog to tenant role managers", async () => {
+    identity.hasPermission.mockImplementation(
+      (permission: string) => permission === "tenant:role:manage",
+    );
+
+    await router.push("/supply/permissions");
+
+    expect(router.currentRoute.value.meta.title).toBe("权限目录");
+  });
+
+  it("exposes the platform permission catalog to platform administrators", async () => {
+    identity.subjectScope = "platform";
+    identity.hasPermission.mockImplementation(
+      (permission: string) => permission === "platform:user:manage",
+    );
+
+    await router.push("/platform/permissions");
+
+    expect(router.currentRoute.value.meta.title).toBe("权限目录");
   });
 
   describe("quantity detail back target", () => {

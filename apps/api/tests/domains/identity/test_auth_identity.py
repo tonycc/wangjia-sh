@@ -440,7 +440,11 @@ class TestRefresh:
         token_value = login_resp.refresh_token
 
         # First refresh succeeds
-        auth_service.refresh(RefreshRequest(refresh_token=token_value))
+        refreshed = auth_service.refresh(RefreshRequest(refresh_token=token_value))
+
+        original_claims = decode_access_token(login_resp.access_token, settings)
+        refreshed_claims = decode_access_token(refreshed.access_token, settings)
+        assert refreshed_claims["session_id"] == original_claims["session_id"]
 
         # Second refresh with same token (used_at already set) triggers replay
         with pytest.raises(AuthError) as exc:
@@ -453,6 +457,16 @@ class TestRefresh:
         session_id = claims["session_id"]
         session = auth_service.db.get(UserSession, session_id)
         assert session.revoked_at is not None
+
+        latest_refresh = auth_service.db.scalar(
+            select(RefreshToken).where(
+                RefreshToken.token_hash == hash_token(refreshed.refresh_token)
+            )
+        )
+        assert latest_refresh is not None
+        assert latest_refresh.revoked_at is not None
+        with pytest.raises(AuthError):
+            auth_service.refresh(RefreshRequest(refresh_token=refreshed.refresh_token))
 
     def test_refresh_revoked_token_fails(
         self, auth_service: AuthService, test_user: IdentityUser, settings: Settings
@@ -838,40 +852,102 @@ class TestTenantRoles:
         roles = identity_service.list_tenant_roles(DEFAULT_TENANT_ID)
         codes = {r.code for r in roles}
         assert "tenant-admin" in codes  # platform template with scope=tenant
+        assert "platform-admin" not in codes
 
     def test_create_tenant_role(
         self, identity_service: IdentityService, db_session: Session,
     ):
         role = identity_service.create_tenant_role(
             tenant_id=DEFAULT_TENANT_ID,
-            code="material-editor",
-            name="Material Editor",
+            name="材料管理员",
             description="Can edit materials",
             permissions=["material:read", "material:write"],
         )
-        assert role.code == "material-editor"
+        assert role.code == "role-clgly"
         assert role.scope == "tenant"
         assert role.tenant_id == DEFAULT_TENANT_ID
         assert role.is_system is False
         assert set(role.permissions) == {"material:read", "material:write"}
 
-    def test_create_tenant_role_duplicate_code_fails(
+    def test_create_tenant_role_duplicate_name_adds_numeric_suffix(
         self, identity_service: IdentityService, db_session: Session,
     ):
-        identity_service.create_tenant_role(
+        first = identity_service.create_tenant_role(
             tenant_id=DEFAULT_TENANT_ID,
-            code="dup-role",
-            name="First",
+            name="材料管理员",
             description=None,
             permissions=["material:read"],
         )
-        with pytest.raises(ValueError, match="ROLE_CODE_EXISTS"):
+        second = identity_service.create_tenant_role(
+            tenant_id=DEFAULT_TENANT_ID,
+            name="材料管理员",
+            description=None,
+            permissions=["material:read"],
+        )
+
+        assert first.code == "role-clgly"
+        assert second.code == "role-clgly-2"
+
+    def test_create_tenant_role_uses_english_word_initials(
+        self, identity_service: IdentityService,
+    ):
+        role = identity_service.create_tenant_role(
+            tenant_id=DEFAULT_TENANT_ID,
+            name="Material Price Manager",
+            description=None,
+            permissions=[],
+        )
+
+        assert role.code == "role-mpm"
+
+    def test_create_tenant_role_avoids_system_role_code(
+        self, identity_service: IdentityService, db_session: Session,
+    ):
+        db_session.add(
+            Role(
+                id="generated-code-system-role",
+                tenant_id=None,
+                code="role-clgly",
+                scope="tenant",
+                name="系统材料管理员",
+                is_system=True,
+            )
+        )
+        db_session.flush()
+
+        role = identity_service.create_tenant_role(
+            tenant_id=DEFAULT_TENANT_ID,
+            name="材料管理员",
+            description=None,
+            permissions=[],
+        )
+
+        assert role.code == "role-clgly-2"
+
+    def test_create_and_update_role_reject_duplicate_permissions(
+        self, identity_service: IdentityService,
+    ):
+        with pytest.raises(ValueError, match="INVALID_PERMISSIONS"):
             identity_service.create_tenant_role(
                 tenant_id=DEFAULT_TENANT_ID,
-                code="dup-role",
-                name="Second",
+                name="Duplicate Permissions",
                 description=None,
-                permissions=["material:read"],
+                permissions=["material:read", "material:read"],
+            )
+
+        role = identity_service.create_tenant_role(
+            tenant_id=DEFAULT_TENANT_ID,
+            name="Update Duplicate Permissions",
+            description=None,
+            permissions=["material:read"],
+        )
+        with pytest.raises(ValueError, match="INVALID_PERMISSIONS"):
+            identity_service.update_tenant_role(
+                tenant_id=DEFAULT_TENANT_ID,
+                role_id=role.id,
+                name=None,
+                description=None,
+                permissions=["material:write", "material:write"],
             )
 
     def test_create_tenant_role_blacklisted_platform_permission(
@@ -880,7 +956,6 @@ class TestTenantRoles:
         with pytest.raises(ValueError, match="PERMISSION_PROMOTION_DENIED"):
             identity_service.create_tenant_role(
                 tenant_id=DEFAULT_TENANT_ID,
-                code="bad-role",
                 name="Bad",
                 description=None,
                 permissions=["platform:tenant:manage"],  # platform:* always denied
@@ -892,7 +967,6 @@ class TestTenantRoles:
         with pytest.raises(ValueError, match="PERMISSION_PROMOTION_DENIED"):
             identity_service.create_tenant_role(
                 tenant_id=DEFAULT_TENANT_ID,
-                code="bad-role-2",
                 name="Bad 2",
                 description=None,
                 permissions=["tenant:role:manage"],  # in promotion blacklist
@@ -904,7 +978,6 @@ class TestTenantRoles:
         with pytest.raises(ValueError, match="Unknown permission"):
             identity_service.create_tenant_role(
                 tenant_id=DEFAULT_TENANT_ID,
-                code="bad-role-3",
                 name="Bad 3",
                 description=None,
                 permissions=["nonexistent:perm"],
@@ -915,7 +988,6 @@ class TestTenantRoles:
     ):
         role = identity_service.create_tenant_role(
             tenant_id=DEFAULT_TENANT_ID,
-            code="updatable",
             name="Original",
             description="before",
             permissions=["material:read"],
@@ -931,6 +1003,27 @@ class TestTenantRoles:
         assert updated.name == "Updated Name"
         assert updated.description == "after"
         assert set(updated.permissions) == {"material:read", "material:write"}
+
+    def test_update_tenant_role_can_clear_description(
+        self, identity_service: IdentityService,
+    ):
+        role = identity_service.create_tenant_role(
+            tenant_id=DEFAULT_TENANT_ID,
+            name="Described Role",
+            description="before",
+            permissions=[],
+        )
+
+        updated = identity_service.update_tenant_role(
+            tenant_id=DEFAULT_TENANT_ID,
+            role_id=role.id,
+            name=None,
+            description=None,
+            permissions=None,
+            description_provided=True,
+        )
+
+        assert updated.description is None
 
     def test_update_system_role_fails(
         self, identity_service: IdentityService, db_session: Session,
@@ -952,7 +1045,6 @@ class TestTenantRoles:
     ):
         role = identity_service.create_tenant_role(
             tenant_id=DEFAULT_TENANT_ID,
-            code="deletable",
             name="To Delete",
             description=None,
             permissions=[],
@@ -962,6 +1054,17 @@ class TestTenantRoles:
 
         deleted = db_session.get(Role, role.id)
         assert deleted.deleted_at is not None
+        assert role.id not in {
+            item.id for item in identity_service.list_tenant_roles(DEFAULT_TENANT_ID)
+        }
+
+        recreated = identity_service.create_tenant_role(
+            tenant_id=DEFAULT_TENANT_ID,
+            name="Recreated",
+            description=None,
+            permissions=[],
+        )
+        assert recreated.id != role.id
 
     def test_delete_system_role_fails(
         self, identity_service: IdentityService, db_session: Session,
@@ -979,7 +1082,6 @@ class TestTenantRoles:
         # create a role and assign it to test_user
         role = identity_service.create_tenant_role(
             tenant_id=DEFAULT_TENANT_ID,
-            code="version-test",
             name="Version Test",
             description=None,
             permissions=["material:read"],
@@ -1124,6 +1226,42 @@ class TestMembers:
                 DEFAULT_TENANT_ID, test_user.id, []
             )
 
+    def test_custom_shadow_code_does_not_satisfy_last_admin_constraint(
+        self, identity_service: IdentityService, db_session: Session,
+        test_user: IdentityUser,
+    ):
+        other_user = _make_user(db_session, email="shadow-admin@example.com")
+        _make_membership(db_session, other_user.id, DEFAULT_TENANT_ID)
+        shadow_role = Role(
+            id=str(uuid4()),
+            tenant_id=DEFAULT_TENANT_ID,
+            code="tenant-admin",
+            scope="tenant",
+            name="Legacy Shadow Admin",
+            is_system=False,
+        )
+        db_session.add(shadow_role)
+        db_session.flush()
+
+        system_admin = db_session.scalar(
+            select(Role).where(
+                Role.code == "tenant-admin",
+                Role.tenant_id.is_(None),
+                Role.is_system.is_(True),
+            )
+        )
+        identity_service.set_member_roles(
+            DEFAULT_TENANT_ID, other_user.id, [shadow_role.id]
+        )
+        identity_service.set_member_roles(
+            DEFAULT_TENANT_ID, test_user.id, [system_admin.id]
+        )
+
+        with pytest.raises(ValueError, match="LAST_TENANT_ADMIN_REQUIRED"):
+            identity_service.set_member_roles(
+                DEFAULT_TENANT_ID, test_user.id, [shadow_role.id]
+            )
+
     def test_cross_tenant_role_assignment_fails(
         self, identity_service: IdentityService, db_session: Session,
         test_user: IdentityUser,
@@ -1144,7 +1282,6 @@ class TestMembers:
         t2 = _make_tenant(db_session, "other-tenant")
         role = identity_service.create_tenant_role(
             tenant_id=t2.id,
-            code="other-role",
             name="Other",
             description=None,
             permissions=["material:read"],
@@ -1154,6 +1291,132 @@ class TestMembers:
         with pytest.raises(ValueError, match="CROSS_TENANT_ROLE"):
             identity_service.set_member_roles(
                 DEFAULT_TENANT_ID, test_user.id, [role.id]
+            )
+
+    def test_deleted_role_assignment_fails(
+        self, identity_service: IdentityService, test_user: IdentityUser,
+    ):
+        role = identity_service.create_tenant_role(
+            tenant_id=DEFAULT_TENANT_ID,
+            name="Deleted Assignment",
+            description=None,
+            permissions=["material:read"],
+        )
+        identity_service.delete_tenant_role(DEFAULT_TENANT_ID, role.id)
+
+        with pytest.raises(ValueError, match="Role not found"):
+            identity_service.set_member_roles(
+                DEFAULT_TENANT_ID, test_user.id, [role.id]
+            )
+
+    def test_missing_or_duplicate_role_ids_fail(
+        self, identity_service: IdentityService, db_session: Session,
+        test_user: IdentityUser,
+    ):
+        admin_role = db_session.scalar(
+            select(Role).where(Role.code == "tenant-admin")
+        )
+        with pytest.raises(ValueError, match="Role not found"):
+            identity_service.set_member_roles(
+                DEFAULT_TENANT_ID, test_user.id, ["missing-role"]
+            )
+        with pytest.raises(ValueError, match="INVALID_ROLE_IDS"):
+            identity_service.set_member_roles(
+                DEFAULT_TENANT_ID, test_user.id, [admin_role.id, admin_role.id]
+            )
+
+
+class TestPlatformAdministration:
+    def test_update_identity_user_can_clear_display_name(
+        self, identity_service: IdentityService,
+    ):
+        user = identity_service.create_identity_user(
+            email="clear-name@example.com",
+            username="clear-name",
+            display_name="Before",
+            password_hash=hash_password("password123"),
+        )
+
+        updated = identity_service.update_identity_user(
+            user.id,
+            display_name=None,
+            status=None,
+            display_name_provided=True,
+        )
+
+        assert updated.display_name is None
+
+    def test_tenant_user_membership_bootstrap(
+        self, identity_service: IdentityService, db_session: Session,
+    ):
+        tenant = identity_service.create_tenant(
+            code="managed-tenant",
+            name="Managed Tenant",
+            description="created by platform",
+            modules_enabled=["supply", "render"],
+        )
+        assert set(tenant.modules_enabled) == {"supply", "render"}
+
+        user = identity_service.create_identity_user(
+            email="managed@example.com",
+            username="managed-user",
+            display_name="Managed User",
+            password_hash=hash_password("password123"),
+        )
+        tenant_admin = db_session.scalar(
+            select(Role).where(Role.code == "tenant-admin")
+        )
+        member = identity_service.create_membership(
+            tenant.id, user.id, [tenant_admin.id]
+        )
+        assert member.roles == ["tenant-admin"]
+
+        users = {item.id: item for item in identity_service.list_identity_users()}
+        assert users[user.id].memberships[0].tenant_id == tenant.id
+
+    def test_platform_can_force_remove_last_tenant_admin(
+        self, identity_service: IdentityService, db_session: Session,
+        test_user: IdentityUser,
+    ):
+        tenant_admin = db_session.scalar(
+            select(Role).where(Role.code == "tenant-admin")
+        )
+        identity_service.set_member_roles(
+            DEFAULT_TENANT_ID, test_user.id, [tenant_admin.id]
+        )
+        result = identity_service.set_member_roles(
+            DEFAULT_TENANT_ID,
+            test_user.id,
+            [],
+            allow_remove_last_admin=True,
+        )
+        assert result.roles == []
+
+    def test_assignable_permissions_are_current_and_safe(
+        self, identity_service: IdentityService,
+    ):
+        codes = {
+            item.code for item in identity_service.list_assignable_permissions()
+        }
+        assert "design_asset:publish" in codes
+        assert "admin:config:write" in codes
+        assert "tenant:role:manage" not in codes
+        assert not any(code.startswith("platform:") for code in codes)
+
+    def test_last_platform_admin_cannot_be_removed_or_disabled(
+        self, identity_service: IdentityService, db_session: Session,
+        test_user: IdentityUser,
+    ):
+        _bind_platform_admin(db_session, test_user.id)
+        db_session.commit()
+
+        with pytest.raises(ValueError, match="LAST_PLATFORM_ADMIN_REQUIRED"):
+            identity_service.set_platform_user_roles(test_user.id, [])
+        with pytest.raises(ValueError, match="LAST_PLATFORM_ADMIN_REQUIRED"):
+            identity_service.update_identity_user(
+                test_user.id,
+                display_name=None,
+                status="disabled",
             )
 
 
@@ -1491,7 +1754,6 @@ class TestPermissionVersion:
     ):
         role = identity_service.create_tenant_role(
             tenant_id=DEFAULT_TENANT_ID,
-            code="delete-bump",
             name="Delete Bump",
             description=None,
             permissions=["material:read"],

@@ -63,29 +63,45 @@ _APP_CLIENTS = [
 ]
 
 _PERMISSIONS = [
-    ("platform:tenant:manage", "platform", "创建/禁用租户、维护租户基础信息"),
-    ("platform:module:manage", "platform", "配置租户可用模块"),
-    ("platform:user:manage", "platform", "管理平台级 subject 自身"),
-    ("platform:membership:manage", "platform", "跨租户管理 membership 与 role 绑定"),
-    ("tenant:member:manage", "tenant", "管理租户成员与成员会话"),
-    ("tenant:role:manage", "tenant", "创建/修改/删除本租户自定义 role"),
-    ("tenant:invite", "tenant", "邀请新成员加入本租户"),
-    ("material:read", "tenant", "材料库读取"),
-    ("material:write", "tenant", "材料库写入"),
-    ("material:price:write", "tenant", "价格写入"),
-    ("quantity:read", "tenant", "智能算量读取"),
-    ("quantity:write", "tenant", "智能算量匹配与调整"),
-    ("quantity:price:read", "tenant", "智能算量价格读取"),
-    ("quantity:export", "tenant", "智能算量导出"),
-    ("quantity:ingest", "tenant", "智能算量 SU 同步"),
-    ("analytics:dashboard:read", "tenant", "看板查看"),
-    ("admin:read", "tenant", "运营管理只读"),
-    ("admin:config:write", "tenant", "运营配置写入"),
-    ("admin:leads:write", "tenant", "线索管理写入"),
-    ("design_asset:read", "tenant", "设计资产查看"),
-    ("design_asset:write", "tenant", "设计资产编辑与上传"),
-    ("design_asset:review", "tenant", "设计资产质量审核"),
-    ("design_asset:publish", "tenant", "设计资产发布与生命周期管理"),
+    (
+        "platform:tenant:manage",
+        "platform",
+        "创建/禁用租户、维护租户基础信息",
+        "platform",
+        "平台管理",
+        10,
+    ),
+    ("platform:module:manage", "platform", "配置租户可用模块", "platform", "平台管理", 10),
+    ("platform:user:manage", "platform", "管理平台级 subject 自身", "platform", "平台管理", 10),
+    (
+        "platform:membership:manage",
+        "platform",
+        "跨租户管理 membership 与 role 绑定",
+        "platform",
+        "平台管理",
+        10,
+    ),
+    ("tenant:member:manage", "tenant", "管理租户成员与成员会话", "system", "系统设置", 60),
+    ("tenant:role:manage", "tenant", "创建/修改/删除本租户自定义 role", "system", "系统设置", 60),
+    ("tenant:invite", "tenant", "邀请新成员加入本租户", "system", "系统设置", 60),
+    ("analytics:dashboard:read", "tenant", "运营概览查看", "overview", "概览", 10),
+    ("admin:read", "tenant", "业务管理只读", "business", "业务管理", 20),
+    ("admin:leads:write", "tenant", "线索管理写入", "business", "业务管理", 20),
+    ("design_asset:read", "tenant", "设计资产查看", "business", "业务管理", 20),
+    ("design_asset:write", "tenant", "设计资产编辑与上传", "business", "业务管理", 20),
+    ("design_asset:review", "tenant", "设计资产质量审核", "business", "业务管理", 20),
+    ("design_asset:publish", "tenant", "设计资产发布与生命周期管理", "business", "业务管理", 20),
+    ("project:read", "tenant", "项目查看", "project", "项目管理", 30),
+    ("project:write", "tenant", "项目创建、编辑与产品维护", "project", "项目管理", 30),
+    ("quantity:read", "tenant", "智能算量读取", "quantity", "智能算量", 40),
+    ("quantity:write", "tenant", "智能算量匹配与调整", "quantity", "智能算量", 40),
+    ("quantity:price:read", "tenant", "智能算量价格读取", "quantity", "智能算量", 40),
+    ("quantity:export", "tenant", "智能算量导出", "quantity", "智能算量", 40),
+    ("quantity:ingest", "tenant", "智能算量 SU 同步", "quantity", "智能算量", 40),
+    ("material:read", "tenant", "材料库读取", "material", "物料中心", 50),
+    ("material:write", "tenant", "材料库写入", "material", "物料中心", 50),
+    ("material:price:write", "tenant", "价格写入", "material", "物料中心", 50),
+    ("admin:config:write", "tenant", "运营配置写入", "system", "系统设置", 60),
 ]
 
 _PLATFORM_ADMIN_PERMISSIONS = {
@@ -112,6 +128,8 @@ _OPS_ADMIN_PERMISSIONS = {
     "material:read",
     "material:write",
     "material:price:write",
+    "project:read",
+    "project:write",
     "quantity:read",
     "quantity:write",
     "quantity:price:read",
@@ -165,11 +183,26 @@ def _seed_permissions(db_session: Session) -> dict[str, Permission]:
     existing_codes = {p.code for p in existing}
     permission_map: dict[str, Permission] = {p.code: p for p in existing}
 
-    for code, scope, description in _PERMISSIONS:
+    for code, scope, description, category, category_name, category_order in _PERMISSIONS:
         if code not in existing_codes:
-            perm = Permission(id=str(uuid4()), code=code, scope=scope, description=description)
+            perm = Permission(
+                id=str(uuid4()),
+                code=code,
+                scope=scope,
+                description=description,
+                category=category,
+                category_name=category_name,
+                category_order=category_order,
+            )
             db_session.add(perm)
             permission_map[code] = perm
+        else:
+            permission = permission_map[code]
+            permission.scope = scope
+            permission.description = description
+            permission.category = category
+            permission.category_name = category_name
+            permission.category_order = category_order
     db_session.flush()
     return permission_map
 

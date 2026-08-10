@@ -24,15 +24,9 @@ class IdentityUser(PlatformBase):
     username: Mapped[str | None] = mapped_column(String(64), nullable=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     display_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
-    status: Mapped[str] = mapped_column(
-        String(16), nullable=False, default="active"
-    )
-    platform_permission_version: Mapped[int] = mapped_column(
-        Integer, default=1, nullable=False
-    )
-    last_login_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")
+    platform_permission_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     mfa_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
 
     __table_args__ = (
@@ -64,21 +58,13 @@ class TenantMembership(PlatformBase):
     identity_user_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("identity_users.id"), nullable=False
     )
-    tenant_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("tenants.id"), nullable=False
-    )
+    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False)
     status: Mapped[str] = mapped_column(String(16), default="active")
-    permission_version: Mapped[int] = mapped_column(
-        Integer, default=1, nullable=False
-    )
-    joined_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=now_utc
-    )
+    permission_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
 
     __table_args__ = (
-        UniqueConstraint(
-            "identity_user_id", "tenant_id", name="uq_membership_user_tenant"
-        ),
+        UniqueConstraint("identity_user_id", "tenant_id", name="uq_membership_user_tenant"),
         Index("ix_membership_tenant_status", "tenant_id", "status"),
     )
 
@@ -86,22 +72,14 @@ class TenantMembership(PlatformBase):
 class TenantModuleAccess(PlatformBase):
     __tablename__ = "tenant_module_access"
 
-    tenant_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("tenants.id"), nullable=False
-    )
+    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False)
     module_code: Mapped[str] = mapped_column(String(32), nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
-    enabled_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
-    disabled_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    enabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
-        UniqueConstraint(
-            "tenant_id", "module_code", name="uq_module_access_tenant_module"
-        ),
+        UniqueConstraint("tenant_id", "module_code", name="uq_module_access_tenant_module"),
     )
 
 
@@ -114,9 +92,7 @@ class AppClient(PlatformBase):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
 
-    __table_args__ = (
-        UniqueConstraint("client_id", name="uq_app_clients_client_id"),
-    )
+    __table_args__ = (UniqueConstraint("client_id", name="uq_app_clients_client_id"),)
 
 
 class Role(PlatformBase):
@@ -136,14 +112,16 @@ class Role(PlatformBase):
             "uq_roles_platform_code",
             "code",
             unique=True,
-            postgresql_where=text("tenant_id IS NULL"),
+            postgresql_where=text("tenant_id IS NULL AND deleted_at IS NULL"),
+            sqlite_where=text("tenant_id IS NULL AND deleted_at IS NULL"),
         ),
         Index(
             "uq_roles_tenant_code",
             "tenant_id",
             "code",
             unique=True,
-            postgresql_where=text("tenant_id IS NOT NULL"),
+            postgresql_where=text("tenant_id IS NOT NULL AND deleted_at IS NULL"),
+            sqlite_where=text("tenant_id IS NOT NULL AND deleted_at IS NULL"),
         ),
         Index("ix_roles_tenant", "tenant_id"),
     )
@@ -154,6 +132,9 @@ class Permission(PlatformBase):
 
     code: Mapped[str] = mapped_column(String(64), nullable=False)
     scope: Mapped[str] = mapped_column(String(16), nullable=False)
+    category: Mapped[str] = mapped_column(String(32), nullable=False, default="other")
+    category_name: Mapped[str] = mapped_column(String(64), nullable=False, default="其他")
+    category_order: Mapped[int] = mapped_column(Integer, nullable=False, default=999)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     __table_args__ = (UniqueConstraint("code", name="uq_permissions_code"),)
@@ -162,16 +143,12 @@ class Permission(PlatformBase):
 class RolePermission(PlatformBase):
     __tablename__ = "role_permissions"
 
-    role_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("roles.id"), nullable=False
-    )
+    role_id: Mapped[str] = mapped_column(String(36), ForeignKey("roles.id"), nullable=False)
     permission_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("permissions.id"), nullable=False
     )
 
-    __table_args__ = (
-        UniqueConstraint("role_id", "permission_id", name="uq_role_permission"),
-    )
+    __table_args__ = (UniqueConstraint("role_id", "permission_id", name="uq_role_permission"),)
 
 
 class TenantMembershipRole(PlatformBase):
@@ -180,9 +157,7 @@ class TenantMembershipRole(PlatformBase):
     membership_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("tenant_memberships.id"), nullable=False
     )
-    role_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("roles.id"), nullable=False
-    )
+    role_id: Mapped[str] = mapped_column(String(36), ForeignKey("roles.id"), nullable=False)
 
     __table_args__ = (
         UniqueConstraint("membership_id", "role_id", name="uq_membership_role"),
@@ -204,14 +179,10 @@ class PlatformUserRole(PlatformBase):
     identity_user_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("identity_users.id"), nullable=False
     )
-    role_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("roles.id"), nullable=False
-    )
+    role_id: Mapped[str] = mapped_column(String(36), ForeignKey("roles.id"), nullable=False)
 
     __table_args__ = (
-        UniqueConstraint(
-            "identity_user_id", "role_id", name="uq_platform_user_role"
-        ),
+        UniqueConstraint("identity_user_id", "role_id", name="uq_platform_user_role"),
         Index("ix_platform_user_role_user", "identity_user_id"),
         Index("ix_platform_user_role_role", "role_id"),
     )
@@ -234,18 +205,10 @@ class UserSession(PlatformBase):
     device_label: Mapped[str | None] = mapped_column(String(128), nullable=True)
     user_agent: Mapped[str | None] = mapped_column(Text, nullable=True)
     ip_address: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    issued_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=now_utc
-    )
-    last_seen_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=now_utc
-    )
-    expires_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False
-    )
-    revoked_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     revoked_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     __table_args__ = (
@@ -264,18 +227,10 @@ class RefreshToken(PlatformBase):
     parent_token_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("refresh_tokens.id"), nullable=True
     )
-    issued_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=now_utc
-    )
-    expires_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False
-    )
-    used_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
-    revoked_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
         UniqueConstraint("token_hash", name="uq_refresh_tokens_hash"),

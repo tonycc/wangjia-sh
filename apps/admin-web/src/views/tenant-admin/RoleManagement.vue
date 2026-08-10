@@ -1,26 +1,31 @@
 <script setup lang="ts">
-import { ref, onMounted } from "vue";
+import { onMounted, ref } from "vue";
 import { ElMessageBox } from "element-plus";
 import { useIdentityStore } from "../../stores/identity";
 import {
   listTenantRoles,
+  listTenantPermissions,
   createTenantRole,
   updateTenantRole,
   deleteTenantRole,
   getErrorMessage,
   type RoleItem,
+  type PermissionInfo,
 } from "../../api/client";
 import RoleFormDialog from "../../components/identity/RoleFormDialog.vue";
 
 const identity = useIdentityStore();
 const roles = ref<RoleItem[]>([]);
+const availablePermissions = ref<PermissionInfo[]>([]);
 const loading = ref(false);
 const dialogVisible = ref(false);
 const dialogIsEdit = ref(false);
 const editingRole = ref<RoleItem | null>(null);
 const errorMsg = ref("");
+const successMsg = ref("");
+const formError = ref("");
+const submitting = ref(false);
 
-const dialogInitialCode = ref("");
 const dialogInitialName = ref("");
 const dialogInitialDescription = ref("");
 const dialogInitialPermissions = ref<string[]>([]);
@@ -30,8 +35,12 @@ async function load() {
   if (!tid) return;
   loading.value = true;
   try {
-    const resp = await listTenantRoles(tid);
-    roles.value = resp.roles;
+    const [rolesResp, permissionsResp] = await Promise.all([
+      listTenantRoles(tid),
+      listTenantPermissions(tid),
+    ]);
+    roles.value = rolesResp.roles;
+    availablePermissions.value = permissionsResp.permissions;
   } catch (err) {
     errorMsg.value = getErrorMessage(err);
   } finally {
@@ -42,38 +51,50 @@ async function load() {
 function openCreate() {
   dialogIsEdit.value = false;
   editingRole.value = null;
-  dialogInitialCode.value = "";
   dialogInitialName.value = "";
   dialogInitialDescription.value = "";
   dialogInitialPermissions.value = [];
+  formError.value = "";
   dialogVisible.value = true;
 }
 
 function openEdit(role: RoleItem) {
   dialogIsEdit.value = true;
   editingRole.value = role;
-  dialogInitialCode.value = role.code;
   dialogInitialName.value = role.name;
   dialogInitialDescription.value = role.description || "";
   dialogInitialPermissions.value = [...role.permissions];
+  formError.value = "";
   dialogVisible.value = true;
 }
 
+function formatRoleError(err: unknown): string {
+  const message = getErrorMessage(err);
+  if (message.includes("PERMISSION_PROMOTION_DENIED")) {
+    return "所选权限包含不可授予的管理权限，请刷新权限列表后重试。";
+  }
+  if (message.includes("INVALID_PERMISSIONS")) {
+    return "权限列表存在重复或无效数据，请重新选择。";
+  }
+  return message;
+}
+
 async function handleSubmit(data: {
-  code: string; name: string; description: string; permissions: string[];
+  name: string; description: string; permissions: string[];
 }) {
   const tid = identity.tenantId;
-  if (!tid) return;
+  if (!tid || submitting.value) return;
+  submitting.value = true;
+  formError.value = "";
   try {
     if (dialogIsEdit.value && editingRole.value) {
       await updateTenantRole(tid, editingRole.value.id, {
         name: data.name,
-        description: data.description || undefined,
+        description: data.description || null,
         permissions: data.permissions,
       });
     } else {
       await createTenantRole(tid, {
-        code: data.code,
         name: data.name,
         description: data.description || undefined,
         permissions: data.permissions,
@@ -81,8 +102,11 @@ async function handleSubmit(data: {
     }
     dialogVisible.value = false;
     await load();
+    successMsg.value = dialogIsEdit.value ? "角色更新成功" : "角色创建成功";
   } catch (err) {
-    errorMsg.value = getErrorMessage(err);
+    formError.value = formatRoleError(err);
+  } finally {
+    submitting.value = false;
   }
 }
 
@@ -118,6 +142,13 @@ onMounted(load);
       show-icon
       class="mb-16"
       @close="errorMsg = ''"
+    />
+    <el-alert
+      v-if="successMsg"
+      :title="successMsg"
+      type="success"
+      show-icon
+      @close="successMsg = ''"
     />
 
     <div class="content-panel">
@@ -167,10 +198,13 @@ onMounted(load);
     <RoleFormDialog
       v-model:visible="dialogVisible"
       :is-edit="dialogIsEdit"
-      :initial-code="dialogInitialCode"
       :initial-name="dialogInitialName"
       :initial-description="dialogInitialDescription"
       :initial-permissions="dialogInitialPermissions"
+      :available-permissions="availablePermissions"
+      :submitting="submitting"
+      :form-error="formError"
+      @clear-error="formError = ''"
       @submit="handleSubmit"
     />
   </div>

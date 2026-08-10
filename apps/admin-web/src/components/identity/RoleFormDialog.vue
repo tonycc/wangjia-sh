@@ -1,60 +1,79 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
 import PermissionPicker from "./PermissionPicker.vue";
+import type { PermissionInfo } from "../../api/client";
 
 const props = defineProps<{
   visible: boolean;
   isEdit: boolean;
-  initialCode: string;
   initialName: string;
   initialDescription: string;
   initialPermissions: string[];
+  availablePermissions: PermissionInfo[];
+  submitting: boolean;
+  formError: string;
 }>();
 
 const emit = defineEmits<{
   (e: "update:visible", value: boolean): void;
   (e: "submit", data: {
-    code: string; name: string; description: string; permissions: string[];
+    name: string; description: string; permissions: string[];
   }): void;
+  (e: "clear-error"): void;
 }>();
 
-const formCode = ref("");
 const formName = ref("");
 const formDescription = ref("");
 const formPermissions = ref<string[]>([]);
-const codeError = ref("");
+const nameError = ref("");
 
 watch(
   () => props.visible,
   (v) => {
     if (v) {
-      formCode.value = props.initialCode;
       formName.value = props.initialName;
       formDescription.value = props.initialDescription;
       formPermissions.value = [...props.initialPermissions];
-      codeError.value = "";
+      nameError.value = "";
     }
   },
 );
 
 function handleClose() {
+  if (props.submitting) return;
   emit("update:visible", false);
 }
 
 function handleSubmit() {
-  if (!formCode.value.trim() || !formName.value.trim()) {
-    return;
-  }
-  if (!props.isEdit && !/^[a-z_][a-z0-9_]*$/.test(formCode.value)) {
-    codeError.value = "Code 只能包含小写字母、数字和下划线";
-    return;
-  }
+  if (props.submitting) return;
+  const name = formName.value.trim();
+  nameError.value = name ? "" : "请输入角色名称";
+  if (!name) return;
   emit("submit", {
-    code: formCode.value.trim(),
-    name: formName.value.trim(),
+    name,
     description: formDescription.value.trim() || "",
     permissions: [...formPermissions.value],
   });
+}
+
+function clearNameError() {
+  nameError.value = "";
+  emit("clear-error");
+}
+
+function clearFormError() {
+  emit("clear-error");
+}
+
+function updatePermissions(value: string[]) {
+  formPermissions.value = value;
+  emit("clear-error");
+}
+
+function handleVisibleChange(value: boolean) {
+  if (!props.submitting || value) {
+    emit("update:visible", value);
+  }
 }
 </script>
 
@@ -62,19 +81,31 @@ function handleSubmit() {
   <el-dialog
     :model-value="visible"
     :title="isEdit ? '编辑角色' : '新建角色'"
-    width="520px"
-    @update:model-value="emit('update:visible', $event)"
+    :width="isEdit ? '520px' : '720px'"
+    :close-on-click-modal="!submitting"
+    :close-on-press-escape="!submitting"
+    @update:model-value="handleVisibleChange"
   >
-    <el-form label-position="top">
-      <el-form-item label="角色 Code" :error="codeError">
+    <el-alert
+      v-if="formError"
+      :title="formError"
+      type="error"
+      :closable="false"
+      show-icon
+      class="form-error"
+    />
+    <el-form label-position="top" @submit.prevent="handleSubmit">
+      <el-form-item label="角色名称" required>
         <el-input
-          v-model="formCode"
-          :disabled="isEdit"
-          placeholder="如：material-operator"
+          v-model="formName"
+          placeholder="如：材料管理员"
+          maxlength="128"
+          @input="clearNameError"
         />
-      </el-form-item>
-      <el-form-item label="角色名称">
-        <el-input v-model="formName" placeholder="如：材料管理员" />
+        <div class="field-hint">
+          角色 Code 将由系统根据名称自动生成，创建后保持不变。
+        </div>
+        <div v-if="nameError" class="field-error" role="alert">{{ nameError }}</div>
       </el-form-item>
       <el-form-item label="描述（选填）">
         <el-input
@@ -82,17 +113,38 @@ function handleSubmit() {
           type="textarea"
           :rows="2"
           placeholder="简要说明该角色的职责"
+          @input="clearFormError"
         />
       </el-form-item>
       <el-form-item label="权限点">
-        <PermissionPicker v-model="formPermissions" />
+        <PermissionPicker
+          :model-value="formPermissions"
+          :permissions="availablePermissions"
+          @update:model-value="updatePermissions"
+        />
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button @click="handleClose">取消</el-button>
-      <el-button type="primary" @click="handleSubmit">
+      <el-button :disabled="submitting" @click="handleClose">取消</el-button>
+      <el-button type="primary" :loading="submitting" @click="handleSubmit">
         {{ isEdit ? "保存" : "创建" }}
       </el-button>
     </template>
   </el-dialog>
 </template>
+
+<style scoped>
+.field-hint {
+  margin-top: 6px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
+}
+
+.field-error {
+  margin-top: calc(var(--spacing-card) / 4);
+  color: var(--color-danger);
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
+}
+</style>

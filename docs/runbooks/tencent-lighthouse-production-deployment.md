@@ -385,7 +385,7 @@ curl -fsS https://<PRODUCTION_DOMAIN>/admin/ -o /dev/null
 
 1. 使用 `.env.production` 中的初始管理员登录管理端。
 2. 在默认租户创建独立 smoke 用户。
-3. 只授予 Dashboard 所需的 `admin:read` 权限及 `render`、`ops` 模块访问，不授予写权限。
+3. 只授予 Dashboard 所需的 `analytics:dashboard:read` 权限及 `render`、`ops` 模块访问，不授予写权限。
 4. 记录该用户、密码和租户 ID，并验证可通过 `supply-web` 登录。
 
 ### 9.2 配置 GitHub Environment 与变量

@@ -35,7 +35,7 @@ def _make_subject(*, permissions: list[str] | None = None) -> CurrentSubject:
         roles=[],
         permissions=permissions
         if permissions is not None
-        else ["quantity:read", "quantity:write", "material:read", "material:write"],
+        else ["project:read", "project:write", "material:read", "material:write"],
         permission_version=1,
         session_expires_at=datetime.now(UTC) + timedelta(days=1),
     )
@@ -186,6 +186,23 @@ def test_project_crud_and_generated_code(client: TestClient):
     assert updated.status_code == 200
     assert updated.json()["name"] == "更新后的样板间"
     assert updated.json()["code"] == "PROJECT-001"
+
+
+def test_quantity_permissions_do_not_grant_project_access(client: TestClient):
+    app.dependency_overrides[require_subject] = lambda: _make_subject(
+        permissions=["quantity:read", "quantity:write"]
+    )
+    try:
+        listed = client.get("/api/v1/supply/projects")
+        created = client.post(
+            "/api/v1/supply/projects",
+            json={"name": "不应创建的项目"},
+        )
+    finally:
+        app.dependency_overrides[require_subject] = lambda: _make_subject()
+
+    assert listed.status_code == 403
+    assert created.status_code == 403
 
 
 def test_project_product_filters_batch_edit_and_remove(client: TestClient):

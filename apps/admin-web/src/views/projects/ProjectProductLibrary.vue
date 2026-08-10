@@ -29,7 +29,7 @@ const editCodeDraft = ref("");
 const editFormError = ref("");
 
 const project = computed(() => projectStore.currentProject);
-const canWrite = computed(() => identity.hasPermission("quantity:write"));
+const canWrite = computed(() => identity.hasPermission("project:write"));
 const pageError = computed(() => projectStore.error || productStore.error);
 const availableSecondCategories = computed(() => {
   const group = productStore.filterOptions.categoryGroups.find(

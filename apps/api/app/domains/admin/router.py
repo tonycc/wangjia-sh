@@ -125,7 +125,10 @@ def get_dashboard_summary(
     render_svc: Annotated[RenderJobService, Depends(_get_render_service)],
     lead_svc: Annotated[LeadService, Depends(_get_lead_service)],
     style_svc: Annotated[StyleTemplateService, Depends(_get_style_service)],
-    _subject: Annotated[CurrentSubject, Depends(require_permission("admin:read"))],
+    _subject: Annotated[
+        CurrentSubject,
+        Depends(require_permission("analytics:dashboard:read")),
+    ],
     _module: Annotated[CurrentSubject, Depends(require_module("render", "ops"))],
 ) -> DashboardSummary:
     task_rows = db.execute(

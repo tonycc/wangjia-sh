@@ -6,6 +6,8 @@
 **目的**:为各 phase plan 提供 L3 详细设计参考素材
 **状态**:参考素材库,与主 spec v3.0 核心设计对齐
 
+**2026-08-06 实现对齐**:当前实现为 23 个 permission、3 个系统 role（含后续运营规格引入的 `ops-admin`）和 13 张 identity 表（含后续增加的 `platform_user_roles`）；租户路径强制校验 token tenant，角色软删除后 code 可复用。
+
 ---
 
 ## 0. 文档定位
@@ -52,7 +54,7 @@
 | 表的具体字段、索引、约束 SQL | **L3 ref** | `code: String(64), UniqueConstraint(tenant_id, code)` |
 | API 风格(URL 前缀、auth 方式) | spec | "供应链 API 用 `/api/v1/supply/*`" |
 | API 完整规格(req/resp/error) | **L3 ref** | 完整 OpenAPI 风格规格 |
-| 权限点清单 + 默认角色 | spec | 当前 19 个 permission code + 2 个 seed role |
+| 权限点清单 + 默认角色 | spec | 当前 25 个 permission code + 3 个系统 role |
 | Permission_version bump 触发的具体场景代码 | **L3 ref** | "角色绑定变化时执行 SQL UPDATE..." |
 | Phase 目标 + plan 列表 + 高层退出条件 | spec | "Phase 0 目标:建立 IAM 基础" |
 | Phase 退出 checklist 可执行项 | **L3 ref** | 具体可勾选 checklist |
@@ -114,7 +116,7 @@ class PlatformBase(_AuditedBase):
 | `NO_MEMBERSHIP` | 403 | 用户在目标 tenant 无 active membership | identity (login/switch-entry) |
 | `MODULE_DISABLED` | 403 | 目标 tenant 未启用所需模块 | identity, su |
 | `PERMISSION_PROMOTION_DENIED` | 403 | 租户自建 role 试图包含管理类 permission(`platform:*` / `tenant:role:manage` / `tenant:member:manage` / `tenant:invite`)— 防提权黑名单(v3.0,详 §2.1.6) | identity (role CRUD) |
-| `SYSTEM_ROLE_IMMUTABLE` | 403 | 试图修改/删除 `is_system=True` 的平台预设 role(`platform-admin` / `tenant-admin`)| identity (role PATCH/DELETE) |
+| `SYSTEM_ROLE_IMMUTABLE` | 403 | 试图修改/删除 `is_system=True` 的平台预设 role(`platform-admin` / `tenant-admin` / `ops-admin`)| identity (role PATCH/DELETE) |
 | `CROSS_TENANT_ROLE` | 403 | 试图绑定其他 tenant 的自建 role 给本租户成员(v3.0,详 §2.1.8a 业务约束) | identity (PUT memberships/.../roles) |
 | `TENANT_SELECTION_REQUIRED` | 400 | 多 membership 用户未传 `tenant_id`,返回候选列表 | identity (login/switch-entry) |
 | `NOT_FOUND` | 404 | **通用**:用于跨租户访问防护场景(故意不暴露资源是否存在,避免枚举攻击;如成员 / 会话 / 导出 不属于当前 tenant 时) | identity, quantity |
@@ -125,8 +127,13 @@ class PlatformBase(_AuditedBase):
 | `INVALID_PRICE_LIST` | 422 | 价格表请求非法(如重复 SKU、价格为负、日期范围非法) | material |
 | `PRICE_LIST_NOT_DRAFT` | 409 | 非 draft 价格表不允许编辑或重复 publish | material |
 | `INVALID_PART_UPDATE` | 400 | 算量部品更新不符合运营版本约束 | quantity |
-| `ROLE_CODE_EXISTS` | 409 | 同 tenant 内 role.code 已存在(v3.0,租户自建 role 唯一约束) | identity (POST roles) |
 | `LAST_TENANT_ADMIN_REQUIRED` | 409 | 解绑后该 tenant 将没有任何 active tenant-admin(v3.0 委派规则,详 spec §4.3);仅持有 `platform:membership:manage` 的平台 subject 可强制操作 | identity (PUT memberships/.../roles, DELETE role) |
+| `LAST_PLATFORM_ADMIN_REQUIRED` | 409 | 撤销/禁用后将没有任何 active platform-admin | identity (platform role / user status update) |
+| `TENANT_CODE_EXISTS` | 409 | 租户 code 已存在 | identity (POST tenants) |
+| `IDENTITY_USER_EXISTS` | 409 | 邮箱或用户名已存在 | identity (POST users) |
+| `MEMBERSHIP_EXISTS` | 409 | 用户已加入目标租户 | identity (POST memberships) |
+| `INVALID_ROLE_IDS` | 400 | role_ids 重复或请求格式无效 | identity (role binding) |
+| `INVALID_PERMISSIONS` | 400 | permissions 列表包含重复项或其他无效结构 | identity (role CRUD) |
 
 错误响应统一格式:`{ "code": "<ERROR_CODE>", "message": "<人类可读>", "trace_id": "<...>" }`
 
@@ -256,7 +263,7 @@ v3.0 引入租户自定义 role:`tenant_id` nullable,null = 平台预设模板,�
 ```python
 class Role(PlatformBase):
     __tablename__ = "roles"
-    # tenant_id null = 平台预设 role(platform-admin / tenant-admin)
+    # tenant_id null = 平台预设 role(platform-admin / tenant-admin / ops-admin)
     # tenant_id 非 null = 该租户自建 role,组合业务 permission
     tenant_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("tenants.id"), nullable=True
@@ -300,6 +307,9 @@ class Permission(PlatformBase):
     __tablename__ = "permissions"
     code: Mapped[str] = mapped_column(String(64), nullable=False)  # 如 material:write
     scope: Mapped[str] = mapped_column(String(16), nullable=False)  # platform|tenant
+    category: Mapped[str] = mapped_column(String(32), nullable=False)  # 一级目录编码
+    category_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    category_order: Mapped[int] = mapped_column(Integer, nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     __table_args__ = (UniqueConstraint("code", name="uq_permissions_code"),)
@@ -557,7 +567,7 @@ audit 记录字段:
     "membership_id": "...",
     "subject_scope": "tenant",
     "client_id": "supply-web",
-    "roles": ["material-operator"],  // v3.0:示例为租户自建 role(承载业务能力);平台仅 seed platform-admin/tenant-admin
+    "roles": ["role-clgly"],  // 示例为“材料管理员”租户自建 role；ops-admin 仅用于受控跨域运营
     "permissions": ["material:read", "quantity:write", "..."]
   }
 }
@@ -569,8 +579,8 @@ audit 记录字段:
   "code": "TENANT_SELECTION_REQUIRED",
   "message": "Please select a tenant",
   "available_tenants": [
-    {"tenant_id": "t1", "tenant_name": "Tenant A", "roles": ["material-operator"]},  // v3.0:租户自建 role 示例
-    {"tenant_id": "t2", "tenant_name": "Tenant B", "roles": ["quantity-operator"]}   // 同上
+    {"tenant_id": "t1", "tenant_name": "Tenant A", "roles": ["role-clgly"]},  // “材料管理员”租户自建 role
+    {"tenant_id": "t2", "tenant_name": "Tenant B", "roles": ["role-sly"]}   // “算量员”租户自建 role
   ]
 }
 ```
@@ -641,7 +651,7 @@ audit 记录字段:
   "membership": {"id": "...", "joined_at": "..."},  // tenant scope 时
   "client_id": "...",
   "client_type": "...",
-  "roles": ["material-operator"],  // v3.0:示例为租户自建 role(承载业务能力);平台仅 seed platform-admin/tenant-admin
+  "roles": ["role-clgly"],  // 示例为“材料管理员”租户自建 role；ops-admin 仅用于受控跨域运营
   "permissions": ["material:read", "..."],
   "modules_enabled": ["supply_chain"],  // tenant scope 时,该 tenant 启用的模块
   "session_id": "...",
@@ -704,6 +714,16 @@ audit 记录字段:
 **鉴权**:`require_platform_permission('platform:module:manage')`
 **响应**:返回该 tenant 的所有 module access 记录
 
+#### 平台租户与统一身份管理接口
+
+- `GET /api/v1/identity/tenants`：`platform:tenant:manage`，列出租户及已启用模块。
+- `POST /api/v1/identity/tenants`：`platform:tenant:manage`，创建租户并设置初始 `supply` / `render` / `ops` 模块。
+- `PATCH /api/v1/identity/tenants/{tenant_id}`：`platform:tenant:manage`，更新名称、描述或 `active/suspended` 状态；状态变化 bump 全租户 membership permission_version。
+- `GET /api/v1/identity/users` / `POST /api/v1/identity/users` / `PATCH /api/v1/identity/users/{user_id}`：`platform:user:manage`，维护统一身份及启停状态。
+- `GET /api/v1/identity/permissions`：`platform:user:manage`，返回只读权限目录、可分配性以及系统/自定义角色引用情况。
+- `GET /api/v1/identity/platform-roles` / `PUT /api/v1/identity/users/{user_id}/platform-roles`：`platform:user:manage`，维护平台角色并 bump `platform_permission_version`；禁止移除或禁用最后一个 platform-admin。
+- `POST /api/v1/identity/tenants/{tenant_id}/memberships`：`platform:membership:manage`，为已有 identity user 创建 membership，可同时绑定首批 role；未传 role 时保持零权限。
+
 #### `PUT /api/v1/identity/tenants/{tenant_id}/modules/{module_code}`
 
 **鉴权**:`require_platform_permission('platform:module:manage')`
@@ -734,7 +754,7 @@ audit 记录字段:
     },
     {
       "id": "...",
-      "code": "高级算量员",
+      "code": "role-gjsly",
       "scope": "tenant",
       "name": "高级算量员",
       "is_system": false,
@@ -745,13 +765,34 @@ audit 记录字段:
 }
 ```
 
+#### `GET /api/v1/identity/tenants/{tenant_id}/permissions`
+
+**鉴权**:`require_permission('tenant:role:manage')` 且 URL tenant 必须等于 token tenant。
+**响应**:动态返回当前可授予给租户自定义 role 的 permission；自动排除所有 `platform:*` 和 `tenant:role:manage` / `tenant:member:manage` / `tenant:invite`，管理端不得维护静态权限清单。
+**分类字段**:`category` / `category_name` / `category_order` 由后端权限注册表统一维护，对应管理端一级目录；新建/编辑角色页面必须按该顺序分组展示，不得再按 Code 前缀推导分类。
+**管理端入口**:`/supply/permissions`，位于“系统设置 → 权限目录”；页面结合租户角色列表展示系统角色和自定义角色引用情况。
+租户端角色引用展示角色名称，单类超过 2 个时折叠为 `+N` 并通过悬浮查看完整列表；平台端因跨租户引用可能较多，系统角色与自定义角色均只展示引用数量。
+
+#### `GET /api/v1/identity/permissions`
+
+**鉴权**:`require_platform_permission('platform:user:manage')`
+**用途**:平台管理端“权限目录”只读列表。
+**管理端入口**:`/platform/permissions`。
+**响应字段**:
+- `code` / `scope` / `category` / `category_name` / `category_order` / `description` / `status`
+- `assignable`：是否允许租户自定义角色分配
+- `system_roles`：引用该权限的 active 系统角色 Code
+- `custom_role_count`：引用该权限的 active 自定义角色数量
+
+权限 Code 仍由代码清单注册；权限目录不提供新增、修改 Code 或删除能力。
+权限分类以管理端一级目录为准：`overview`（概览）、`business`（业务管理）、`project`（项目管理）、`quantity`（智能算量）、`material`（物料中心）、`system`（系统设置）；平台权限使用 `platform`（平台管理）。
+
 #### `POST /api/v1/identity/tenants/{tenant_id}/roles`
 
 **鉴权**:`require_permission('tenant:role:manage')`
 **请求**:
 ```json
 {
-  "code": "高级算量员",  // 在该 tenant 内唯一
   "name": "高级算量员",
   "description": "可推 SU + 编辑智能算量 + 看板",
   "permissions": ["material:read", "quantity:read", "quantity:write", "quantity:export", "quantity:ingest", "analytics:dashboard:read"]
@@ -761,8 +802,11 @@ audit 记录字段:
 **响应 201**:同 GET 单条
 **校验**(防提权,在 service 层 + DB 层):
 - 所有 `permissions[]` 必须存在于 `permissions` 表
+- `permissions[]` 不允许重复，且只能绑定 active tenant scope permission；重复返回 `400 INVALID_PERMISSIONS`
 - 不允许包含黑名单 permission(`platform:*` / `tenant:role:manage` / `tenant:member:manage` / `tenant:invite`)— 返回 `403 PERMISSION_PROMOTION_DENIED`
-- `code` 在 (tenant_id, code) 唯一,冲突返回 `409 ROLE_CODE_EXISTS`
+- `code` 不接受客户端传入，由后端按 `role-{角色名称缩写}` 自动生成；中文取拼音首字母，英文取各单词首字母，数字原样保留，例如“高级算量员”生成 `role-gjsly`
+- 生成结果最长 64 字符，并避开本租户 active 自定义角色及 active 系统模板的 Code；重名时依次追加 `-2`、`-3` 等后缀
+- 角色名称后续可以修改，但已生成的 `code` 保持不变；不同租户可复用相同的自定义 Code
 
 #### `PATCH /api/v1/identity/tenants/{tenant_id}/roles/{role_id}`
 
@@ -796,11 +840,11 @@ audit 记录字段:
 - tenant subject 调用时 URL `tenant_id` 必须等于 token `tenant_id`;platform subject 调用时仅允许管理 tenant membership 绑定,不能维护租户自定义 role CRUD
 - bump 该 membership 的 `permission_version`
 
-#### `POST /api/v1/identity/tenants/{tenant_id}/invitations`(可选,v3.0 接口预留)
+#### `POST /api/v1/identity/tenants/{tenant_id}/users`
 
-**鉴权**:`require_permission('tenant:invite')`;平台 bootstrap 首位 tenant-admin 可用 `require_platform_permission('platform:membership:manage')`
-**请求**:`{ "email": "...", "role_ids": [...] }`
-**行为**:发邀请邮件 / 生成邀请链接;具体实现细节由 Phase 0 plan 决定(本期可 stub:直接创建 identity_users + membership + 绑 role,密码用邀请码首次登录设置)。platform subject 调用时只用于 bootstrap / 兜底 membership,不得创建或修改租户自定义 role。
+**鉴权**:`require_permission('tenant:invite')`;URL `tenant_id` 必须等于 token `tenant_id`
+**请求**:`{ "email": "...", "username": "...", "display_name": "...", "password": "...", "role_ids": [...] }`;`username`、`display_name` 与 `role_ids` 可选
+**行为**:在同一事务内创建统一身份、当前租户 membership 并绑定初始 role;未传 role 时保持零权限。邮箱或用户名已存在返回 `409 IDENTITY_USER_EXISTS`,跨租户路径返回 `404 NOT_FOUND`。平台 bootstrap 已有统一身份到租户 membership 仍走 `POST /tenants/{tenant_id}/memberships`。
 
 ### 2.8 入口选择 vs 租户选择 两步独立流程
 
@@ -824,7 +868,7 @@ audit 记录字段:
    - macOS:Keychain
    - Linux:libsecret(若有 DE 环境)
 6. 后续 SU 推送 `POST /api/v1/su/quantities` 用 `Authorization: Bearer <access_token>`;过期时调 `POST /api/v1/auth/refresh`
-7. 用户或管理员可在供应链后台"我的会话"/"成员会话"按 `client_id='su-plugin'` 独立吊销
+7. 用户或管理员可在供应链后台"我的会话"/"用户会话"按 `client_id='su-plugin'` 独立吊销
 
 ### 2.10 SU 推送鉴权 5 项断言
 
@@ -852,7 +896,7 @@ session_max_active_per_user: int = 20  # 单用户最多并发 session 数
 
 ### 2.12 Seed 数据
 
-v3.0 简化:平台只 seed 2 个 role,业务 role 由租户自建。
+v3.0 的 IAM 治理基线为 2 个 role；后续运营与设计资产规格增加受控系统角色 `ops-admin`，其他业务岗位 role 仍由租户自建。
 
 Phase 0 migration 必须 seed:
 
@@ -866,7 +910,7 @@ Phase 0 migration 必须 seed:
 | `wechat-mini-app` | `wechat` | 微信小程序(占位) | **false** | v3.0 占位,Phase 0 不签发 token;`enabled=false` 让 `_validate_app_client_exists` 自然拒绝 |
 | `wechat-h5` | `browser` | 微信公众号 H5(占位) | **false** | 同上 |
 
-**默认 permissions（当前 19 个）**:
+**默认 permissions（当前 25 个）**:
 
 | 范围 | code | scope |
 |---|---|---|
@@ -877,38 +921,47 @@ Phase 0 migration 必须 seed:
 | 租户(管理) | `tenant:member:manage` | tenant |
 | 租户(管理) | `tenant:role:manage` | tenant |
 | 租户(管理) | `tenant:invite` | tenant |
-| 租户(业务) | `material:read` | tenant |
-| 租户(业务) | `material:write` | tenant |
-| 租户(业务) | `material:price:write` | tenant |
-| 租户(业务) | `quantity:read` | tenant |
-| 租户(业务) | `quantity:write` | tenant |
-| 租户(业务) | `quantity:price:read` | tenant |
-| 租户(业务) | `quantity:export` | tenant |
-| 租户(业务) | `quantity:ingest` | tenant |
-| 租户(业务) | `analytics:dashboard:read` | tenant |
-| 租户(运营) | `admin:read` | tenant |
-| 租户(运营) | `admin:config:write` | tenant |
-| 租户(运营) | `admin:leads:write` | tenant |
+| 租户(概览) | `analytics:dashboard:read` | tenant |
+| 租户(业务) | `admin:read` | tenant |
+| 租户(业务) | `admin:leads:write` | tenant |
+| 租户(业务) | `design_asset:read` | tenant |
+| 租户(业务) | `design_asset:write` | tenant |
+| 租户(业务) | `design_asset:review` | tenant |
+| 租户(业务) | `design_asset:publish` | tenant |
+| 租户(项目) | `project:read` | tenant |
+| 租户(项目) | `project:write` | tenant |
+| 租户(算量) | `quantity:read` | tenant |
+| 租户(算量) | `quantity:write` | tenant |
+| 租户(算量) | `quantity:price:read` | tenant |
+| 租户(算量) | `quantity:export` | tenant |
+| 租户(算量) | `quantity:ingest` | tenant |
+| 租户(物料) | `material:read` | tenant |
+| 租户(物料) | `material:write` | tenant |
+| 租户(物料) | `material:price:write` | tenant |
+| 租户(系统设置) | `admin:config:write` | tenant |
 
-**默认 roles(仅 2 个,均 `is_system=true`、`tenant_id=null`)**:
+**默认 roles（当前 3 个，均 `is_system=true`、`tenant_id=null`）**:
 
 | code | scope | 权限点 |
 |---|---|---|
 | `platform-admin` | platform | `platform:tenant:manage` + `platform:module:manage` + `platform:user:manage` + `platform:membership:manage` |
 | `tenant-admin` | tenant | `tenant:member:manage` + `tenant:role:manage` + `tenant:invite` |
+| `ops-admin` | tenant | 当前全部租户业务 permission，不含租户管理类 permission |
 
-> 注:**业务 role**(如算量员、材料管理员、看板查看者)**不 seed**;由 tenant-admin 在租户内通过 `/api/v1/identity/tenants/{tid}/roles` POST 创建。
+> 注:除跨域运营所需的受控 `ops-admin` 外，算量员、材料管理员、看板查看者等业务岗位 role 不 seed；由 tenant-admin 在租户内通过 `/api/v1/identity/tenants/{tid}/roles` POST 创建。
 
 **默认 tenant**:1 个 `system_default` tenant(沿用现有 `DEFAULT_TENANT_ID` 取值)
-**默认 tenant_module_access**:`(system_default, supply_chain, enabled=true)`
-**默认 admin user**:在 `identity_users` 中新建首位后台用户,并在 `system_default` tenant 内绑定 `tenant-admin` role;不从旧 `admin_users` 迁移
+**默认 tenant_module_access**:`system_default` 默认启用 `supply` / `render` / `ops`
+**默认 admin user**:在 `identity_users` 中新建首位后台用户,并在 `system_default` tenant 内绑定 `tenant-admin` + `ops-admin`,同时通过 `platform_user_roles` 绑定 `platform-admin`;不从旧 `admin_users` 迁移
 
 **🔒 防提权权限黑名单**(在 service 层 + DB 触发器二重保证):
 租户自定义 role **不可包含**以下 permission:
 - 所有 `platform:*`
 - `tenant:role:manage`、`tenant:member:manage`、`tenant:invite`(防止 tenant-admin 越级把"管理权"传给业务用户)
 
-允许的业务 permission 包括 `material:*`、`quantity:*`、`analytics:*`、`admin:*` 及未来批准的租户业务前缀；平台权限和租户管理权限仍受防提权黑名单约束。
+允许的业务 permission 包括 `project:*`、`material:*`、`quantity:*`、`analytics:*`、`admin:*` 及未来批准的租户业务前缀；平台权限和租户管理权限仍受防提权黑名单约束。
+
+`260811_permission_categories` migration 将已有 `admin:read` 角色补授 `analytics:dashboard:read`，将已有 `quantity:read/write` 角色分别补授 `project:read/write`，并 bump membership `permission_version`，保证权限拆分后原有用户访问能力不中断。
 
 ### 2.13 IAM 干净切换策略
 
@@ -924,10 +977,10 @@ Phase 0 实施时采用干净切换，不做旧 `admin_users` / `admin_sessions`
 ### 2.14 Phase 0 退出 checklist
 
 #### p0-01 退出(v3.0 调整)
-- [ ] 12 张 identity 表(`identity_users` / `tenants` / `tenant_memberships` / `tenant_membership_roles` / `tenant_module_access` / `app_clients` / `roles` / `permissions` / `role_permissions` / `user_sessions` / `refresh_tokens` / `identity_audit_events`)migration 通过(开发环境 + CI)
+- [ ] 13 张 identity 表(`identity_users` / `tenants` / `tenant_memberships` / `tenant_membership_roles` / `tenant_module_access` / `app_clients` / `roles` / `permissions` / `role_permissions` / `platform_user_roles` / `user_sessions` / `refresh_tokens` / `identity_audit_events`) migration 通过(开发环境 + CI)
 - [ ] `roles` 表含 `tenant_id` nullable + `is_system` 字段;partial unique index 在 PG 生效
 - [ ] `TenantScopedBase` / `PlatformBase` / `_AuditedBase` 基类落地,有单元测试验证字段约束
-- [ ] **Seed 数据**:**5 app_clients**(3 个启用 + 2 个 wechat disabled 占位)+ **15 permissions**(v3.0:4 platform + 3 tenant 管理类 + 8 tenant 业务类)+ **2 seed roles**(platform-admin + tenant-admin)+ role-permissions 映射 + 默认 tenant + 模块授权
+- [ ] **Seed 数据**:**5 app_clients**(3 个启用 + 2 个 wechat disabled 占位)+ **23 permissions**(4 platform + 3 tenant 管理类 + 16 tenant 业务类)+ **3 system roles**(platform-admin + tenant-admin + ops-admin)+ role-permissions 映射 + 默认 tenant + 模块授权
 - [ ] `SubjectScope` enum 含 4 个值(`platform` / `tenant` / `anonymous` / `consumer`);`IdentityAuditService.record(subject_scope=CONSUMER, ...)` 抛 `NotImplementedError`(C 端占位)
 - [ ] identity-aware audit service 抽象完成,subject 四元组写入正常
 - [ ] IAM 干净切换策略落地(详 §2.13),旧 `admin_sessions` 不再作为 API 鉴权来源
@@ -957,7 +1010,7 @@ Phase 0 实施时采用干净切换，不做旧 `admin_users` / `admin_sessions`
 #### p0-04 退出
 - [ ] `views/tenant-admin/RoleManagement.vue` 落地:tenant-admin 可列出/创建/编辑/删除本租户自定义 role
 - [ ] role 创建/编辑 UI 支持 permission 多选,并对 `platform:*` / `tenant:role:manage` / `tenant:member:manage` / `tenant:invite` 等防提权黑名单做前端提示与后端错误展示
-- [ ] `views/tenant-admin/MemberRoles.vue` 落地:tenant-admin 可查看本租户成员、当前 role,并整体覆盖式绑定 role
+- [ ] `views/tenant-admin/UserManagement.vue` 落地:tenant-admin 可查看本租户用户、当前 role,新增用户并整体覆盖式绑定 role
 - [ ] 最少 1 个 tenant-admin 约束在 UI 与 API 错误处理中可见(`409 LAST_TENANT_ADMIN_REQUIRED`)
 - [ ] 零权限新成员场景通过手工 E2E:空菜单 + "请联系本租户管理员授予权限"提示
 - [ ] pytest 全部通过、ruff 0 issue、前端 typecheck 通过

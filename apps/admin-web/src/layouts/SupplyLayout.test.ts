@@ -35,4 +35,13 @@ describe("SupplyLayout", () => {
     expect(wrapper.text()).toContain("物料中心");
     expect(wrapper.text()).not.toContain("材料管理");
   });
+
+  it("uses user terminology for tenant identity management", () => {
+    const wrapper = mount(SupplyLayout, { global: { plugins: [ElementPlus] } });
+
+    expect(wrapper.text()).toContain("用户管理");
+    expect(wrapper.text()).toContain("用户会话");
+    expect(wrapper.text()).toContain("权限目录");
+    expect(wrapper.text()).not.toContain("成员管理");
+  });
 });

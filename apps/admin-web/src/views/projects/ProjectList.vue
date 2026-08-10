@@ -26,7 +26,7 @@ const form = ref({
   remark: "",
 });
 
-const canWrite = computed(() => identity.hasPermission("quantity:write"));
+const canWrite = computed(() => identity.hasPermission("project:write"));
 
 function resetForm() {
   form.value = {

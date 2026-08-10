@@ -9,7 +9,13 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.db.session import get_db_session
 from app.domains.identity.jwt_utils import decode_access_token
-from app.domains.identity.models import TenantMembership, TenantModuleAccess, UserSession
+from app.domains.identity.models import (
+    IdentityUser,
+    Tenant,
+    TenantMembership,
+    TenantModuleAccess,
+    UserSession,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,19 +54,45 @@ def require_subject(
         ) from exc
 
     session = db_session.get(UserSession, claims.get("session_id"))
-    if session is None or session.revoked_at is not None:
+    now = datetime.now(UTC)
+    session_expires_at = session.expires_at if session is not None else None
+    if session_expires_at is not None and session_expires_at.tzinfo is None:
+        session_expires_at = session_expires_at.replace(tzinfo=UTC)
+    if (
+        session is None
+        or session.revoked_at is not None
+        or session.deleted_at is not None
+        or session_expires_at is None
+        or session_expires_at <= now
+    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={"code": "AUTH_INVALID", "message": "Session not found or revoked"},
         )
 
-    # Verify permission_version
+    user = db_session.get(IdentityUser, claims.get("sub"))
+    if user is None or user.status != "active" or user.deleted_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "AUTH_INVALID", "message": "Account is inactive"},
+        )
+
+    # Verify permission_version and the current subject context.
     membership_id = claims.get("membership_id")
     if membership_id:
         membership = db_session.get(TenantMembership, membership_id)
-        if membership and membership.permission_version != claims.get(
-            "permission_version"
+        if (
+            membership is None
+            or membership.status != "active"
+            or membership.deleted_at is not None
+            or membership.identity_user_id != user.id
+            or membership.tenant_id != claims.get("tenant_id")
         ):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail={"code": "AUTH_INVALID", "message": "Membership is inactive"},
+            )
+        if membership.permission_version != claims.get("permission_version"):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail={
@@ -68,9 +100,23 @@ def require_subject(
                     "message": "Permission version changed, please refresh",
                 },
             )
+        tenant = db_session.get(Tenant, membership.tenant_id)
+        if tenant is None or tenant.status != "active" or tenant.deleted_at is not None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail={"code": "AUTH_INVALID", "message": "Tenant is inactive"},
+            )
+    elif user.platform_permission_version != claims.get("permission_version"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={
+                "code": "PERMISSION_VERSION_MISMATCH",
+                "message": "Permission version changed, please refresh",
+            },
+        )
 
     # Update last_seen
-    session.last_seen_at = datetime.now(UTC)
+    session.last_seen_at = now
 
     return CurrentSubject(
         identity_user_id=claims["sub"],

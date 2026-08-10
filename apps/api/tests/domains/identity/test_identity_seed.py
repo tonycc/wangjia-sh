@@ -86,7 +86,7 @@ class TestSeed:
         perms = list(db_session.scalars(select(Permission)).all())
         assert len(perms) == len(_PERMISSIONS)
         codes = {p.code for p in perms}
-        expected_codes = {code for code, _, _ in _PERMISSIONS}
+        expected_codes = {definition[0] for definition in _PERMISSIONS}
         assert codes == expected_codes
 
     def test_permissions_are_idempotent(self, db_session: Session):
@@ -94,6 +94,18 @@ class TestSeed:
         seed_identity(db_session)
         count = db_session.scalar(select(func.count(Permission.id)))
         assert count == len(_PERMISSIONS)
+
+    def test_permissions_include_navigation_category_metadata(
+        self, db_session: Session
+    ):
+        seed_identity(db_session)
+        project_read = db_session.scalar(
+            select(Permission).where(Permission.code == "project:read")
+        )
+        assert project_read is not None
+        assert project_read.category == "project"
+        assert project_read.category_name == "项目管理"
+        assert project_read.category_order == 30
 
     def test_creates_seed_roles(self, db_session: Session):
         seed_identity(db_session)

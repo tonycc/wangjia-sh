@@ -43,7 +43,7 @@ def get_project_service(
 def list_projects(
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("quantity:read")),
+        Depends(require_permission("project:read")),
     ],
     service: Annotated[ProjectService, Depends(get_project_service)],
     keyword: str | None = Query(default=None),
@@ -58,7 +58,7 @@ def list_projects(
 def preview_project_code(
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("quantity:read")),
+        Depends(require_permission("project:read")),
     ],
     service: Annotated[ProjectService, Depends(get_project_service)],
 ) -> ProjectCodePreviewResponse:
@@ -74,7 +74,7 @@ def create_project(
     data: ProjectCreate,
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("quantity:write")),
+        Depends(require_permission("project:write")),
     ],
     service: Annotated[ProjectService, Depends(get_project_service)],
     db: Annotated[Session, Depends(get_db_session)],
@@ -103,7 +103,7 @@ def get_project(
     project_id: str,
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("quantity:read")),
+        Depends(require_permission("project:read")),
     ],
     service: Annotated[ProjectService, Depends(get_project_service)],
 ) -> ProjectResponse:
@@ -125,7 +125,7 @@ def update_project(
     data: ProjectUpdate,
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("quantity:write")),
+        Depends(require_permission("project:write")),
     ],
     service: Annotated[ProjectService, Depends(get_project_service)],
     db: Annotated[Session, Depends(get_db_session)],
@@ -154,7 +154,7 @@ def list_project_products(
     project_id: str,
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("quantity:read")),
+        Depends(require_permission("project:read")),
     ],
     service: Annotated[ProjectService, Depends(get_project_service)],
     keyword: str | None = Query(default=None),
@@ -176,7 +176,7 @@ def list_project_product_filter_options(
     project_id: str,
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("quantity:read")),
+        Depends(require_permission("project:read")),
     ],
     service: Annotated[ProjectService, Depends(get_project_service)],
 ) -> ProductCatalogFilterOptionsResponse:
@@ -198,7 +198,7 @@ def list_available_project_products(
     project_id: str,
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("quantity:read")),
+        Depends(require_permission("project:read")),
     ],
     service: Annotated[ProjectService, Depends(get_project_service)],
     keyword: str | None = Query(default=None),
@@ -234,7 +234,7 @@ def add_project_product(
     data: ProjectProductAdd,
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("quantity:write")),
+        Depends(require_permission("project:write")),
     ],
     service: Annotated[ProjectService, Depends(get_project_service)],
     db: Annotated[Session, Depends(get_db_session)],
@@ -275,7 +275,7 @@ def batch_add_project_products(
     data: ProjectProductBatchAdd,
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("quantity:write")),
+        Depends(require_permission("project:write")),
     ],
     service: Annotated[ProjectService, Depends(get_project_service)],
     db: Annotated[Session, Depends(get_db_session)],
@@ -316,7 +316,7 @@ def update_project_product_code(
     data: ProjectProductCodeUpdate,
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("quantity:write")),
+        Depends(require_permission("project:write")),
     ],
     service: Annotated[ProjectService, Depends(get_project_service)],
     db: Annotated[Session, Depends(get_db_session)],
@@ -352,7 +352,7 @@ def remove_project_product(
     project_product_id: str,
     subject: Annotated[
         CurrentSubject,
-        Depends(require_permission("quantity:write")),
+        Depends(require_permission("project:write")),
     ],
     service: Annotated[ProjectService, Depends(get_project_service)],
     db: Annotated[Session, Depends(get_db_session)],

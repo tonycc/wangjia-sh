@@ -26,22 +26,23 @@
 - 列表页搜索、新建、编辑和查看详情。
 - 新建和编辑表单校验、自动编号、操作反馈与空状态。
 - Pinia store、数据类型、repository 接口和 mock repository。
-- 采用现有 `quantity:read` 和 `quantity:write` 权限控制模块可见性与写操作。
+- 采用独立的 `project:read` 和 `project:write` 权限控制模块可见性与写操作。
 
 ### 2.2 本期不包含
 
-- 后端 domain、表、migration、API、OpenAPI 或 API client 修改。
 - 真实 SU、智能算量单或文件上传关联。
 - 删除、归档、项目状态、成员选择、项目负责人和 identity 成员关系。
 - 真实持久化；刷新页面后数据恢复内置示例。
-- 新增 `project:read`、`project:write` 权限和 IAM 配置。
 
 ## 3. 信息架构与页面
 
 ```text
+概览
+└─ 运营概览
+
 业务管理
 ├─ 渲染任务
-├─ 智能算量
+├─ 设计资产
 ├─ 线索管理
 └─ 用户管理
 
@@ -115,13 +116,11 @@ ProjectRepository（统一接口）
 
 ## 6. 权限与可见性
 
-本期不调整 IAM，复用现有供应链权限：
+项目管理使用独立 IAM 权限，不再与智能算量共享授权：
 
-- `quantity:read`：可见菜单、访问项目列表和详情。
-- `quantity:write`：可见并执行新建和编辑。
+- `project:read`：可见菜单、访问项目列表、详情和项目产品库。
+- `project:write`：可见并执行新建、编辑和项目产品维护。
 - 菜单同时要求租户已启用 `supply` 模块。
-
-后续后端项目领域上线时，应新增 `project:read` 和 `project:write`，再将路由、菜单和写操作切换到专用权限。
 
 ## 7. 异常处理与验收
 

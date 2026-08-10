@@ -1,211 +1,637 @@
 <script setup lang="ts">
-import { useRouter } from "vue-router";
-import { useAuthStore } from "../../stores/auth";
+import { computed, onMounted, ref } from "vue";
+import { ElMessageBox } from "element-plus";
+import {
+  createIdentityUser,
+  createManagedTenant,
+  createTenantMembership,
+  getErrorMessage,
+  listIdentityUsers,
+  listManagedTenants,
+  listPlatformRoles,
+  listTenantRoles,
+  setPlatformUserRoles,
+  setMemberRoles,
+  setTenantModule,
+  updateIdentityUser,
+  updateManagedTenant,
+  type IdentityUserInfo,
+  type RoleItem,
+  type TenantManagementInfo,
+} from "../../api/client";
 import { useIdentityStore } from "../../stores/identity";
 
-const router = useRouter();
-const auth = useAuthStore();
-const identity = useIdentityStore();
-
-// Platform capabilities are the platform:* line — the dedicated console
-// (tenant management, module access, cross-tenant membership) lands separately.
-const upcoming = [
-  { title: "租户管理", desc: "创建 / 停用租户、维护租户基础信息" },
-  { title: "模块授权", desc: "配置各租户可用的业务模块" },
-  { title: "成员与角色", desc: "跨租户管理 membership 与角色绑定" },
+const MODULE_OPTIONS = [
+  { code: "supply", label: "供应链" },
+  { code: "render", label: "渲染" },
+  { code: "ops", label: "运营" },
 ];
 
-async function logout() {
-  await auth.logout();
-  router.replace("/platform/login");
+const identity = useIdentityStore();
+const loading = ref(false);
+const errorMsg = ref("");
+const tenants = ref<TenantManagementInfo[]>([]);
+const users = ref<IdentityUserInfo[]>([]);
+const platformRoles = ref<RoleItem[]>([]);
+
+const tenantDialogVisible = ref(false);
+const tenantForm = ref({
+  code: "",
+  name: "",
+  description: "",
+  modules_enabled: ["supply"],
+});
+
+const userDialogVisible = ref(false);
+const userForm = ref({
+  email: "",
+  username: "",
+  display_name: "",
+  password: "",
+});
+
+const membershipDialogVisible = ref(false);
+const membershipTenant = ref<TenantManagementInfo | null>(null);
+const membershipUserId = ref("");
+const membershipRoleIds = ref<string[]>([]);
+const membershipRoles = ref<RoleItem[]>([]);
+
+const platformRoleDialogVisible = ref(false);
+const platformRoleUser = ref<IdentityUserInfo | null>(null);
+const selectedPlatformRoleIds = ref<string[]>([]);
+
+const memberRoleDialogVisible = ref(false);
+const memberRoleUser = ref<IdentityUserInfo | null>(null);
+const memberRoleTenantId = ref("");
+const memberRoleOptions = ref<RoleItem[]>([]);
+const selectedMemberRoleIds = ref<string[]>([]);
+
+const activeTenantCount = computed(
+  () => tenants.value.filter((tenant) => tenant.status === "active").length,
+);
+const activeUserCount = computed(
+  () => users.value.filter((user) => user.status === "active").length,
+);
+const availableMembershipUsers = computed(() => {
+  const tenantId = membershipTenant.value?.id;
+  if (!tenantId) return users.value;
+  return users.value.filter(
+    (user) => !user.memberships.some((membership) => membership.tenant_id === tenantId),
+  );
+});
+
+async function load() {
+  loading.value = true;
+  errorMsg.value = "";
+  try {
+    const [tenantResponse, userResponse, roleResponse] = await Promise.all([
+      listManagedTenants(),
+      listIdentityUsers(),
+      listPlatformRoles(),
+    ]);
+    tenants.value = tenantResponse.tenants;
+    users.value = userResponse.users;
+    platformRoles.value = roleResponse.roles;
+  } catch (error) {
+    errorMsg.value = getErrorMessage(error, "平台数据加载失败");
+  } finally {
+    loading.value = false;
+  }
 }
+
+function openTenantDialog() {
+  tenantForm.value = {
+    code: "",
+    name: "",
+    description: "",
+    modules_enabled: ["supply"],
+  };
+  tenantDialogVisible.value = true;
+}
+
+async function saveTenant() {
+  if (!tenantForm.value.code.trim() || !tenantForm.value.name.trim()) return;
+  try {
+    await createManagedTenant({
+      code: tenantForm.value.code.trim(),
+      name: tenantForm.value.name.trim(),
+      description: tenantForm.value.description.trim() || undefined,
+      modules_enabled: tenantForm.value.modules_enabled,
+    });
+    tenantDialogVisible.value = false;
+    await load();
+  } catch (error) {
+    errorMsg.value = getErrorMessage(error, "租户创建失败");
+  }
+}
+
+async function toggleTenantStatus(tenant: TenantManagementInfo) {
+  const nextStatus = tenant.status === "active" ? "suspended" : "active";
+  const action = nextStatus === "active" ? "启用" : "停用";
+  try {
+    await ElMessageBox.confirm(
+      `确定要${action}租户「${tenant.name}」吗？`,
+      `${action}租户`,
+      { confirmButtonText: action, cancelButtonText: "取消", type: "warning" },
+    );
+    await updateManagedTenant(tenant.id, { status: nextStatus });
+    await load();
+  } catch (error) {
+    if (error === "cancel" || error === "close") return;
+    errorMsg.value = getErrorMessage(error, `${action}租户失败`);
+  }
+}
+
+async function toggleModule(
+  tenant: TenantManagementInfo,
+  moduleCode: string,
+  enabled: boolean,
+) {
+  try {
+    await setTenantModule(tenant.id, moduleCode, enabled);
+    await load();
+  } catch (error) {
+    errorMsg.value = getErrorMessage(error, "模块授权更新失败");
+  }
+}
+
+function openUserDialog() {
+  userForm.value = { email: "", username: "", display_name: "", password: "" };
+  userDialogVisible.value = true;
+}
+
+async function saveUser() {
+  const email = userForm.value.email.trim();
+  if (!/^\S+@\S+\.\S+$/.test(email)) {
+    errorMsg.value = "请输入有效的邮箱地址";
+    return;
+  }
+  if (userForm.value.password.length < 8) {
+    errorMsg.value = "初始密码至少需要 8 个字符";
+    return;
+  }
+  try {
+    await createIdentityUser({
+      email,
+      username: userForm.value.username.trim() || undefined,
+      display_name: userForm.value.display_name.trim() || undefined,
+      password: userForm.value.password,
+    });
+    userDialogVisible.value = false;
+    await load();
+  } catch (error) {
+    errorMsg.value = getErrorMessage(error, "用户创建失败");
+  }
+}
+
+async function toggleUserStatus(user: IdentityUserInfo) {
+  const nextStatus = user.status === "active" ? "disabled" : "active";
+  const action = nextStatus === "active" ? "启用" : "禁用";
+  try {
+    await ElMessageBox.confirm(
+      `确定要${action}用户「${user.display_name || user.username || user.email}」吗？`,
+      `${action}用户`,
+      { confirmButtonText: action, cancelButtonText: "取消", type: "warning" },
+    );
+    await updateIdentityUser(user.id, { status: nextStatus });
+    await load();
+  } catch (error) {
+    if (error === "cancel" || error === "close") return;
+    errorMsg.value = getErrorMessage(error, `${action}用户失败`);
+  }
+}
+
+function openPlatformRoleDialog(user: IdentityUserInfo) {
+  platformRoleUser.value = user;
+  selectedPlatformRoleIds.value = platformRoles.value
+    .filter((role) => user.platform_roles.includes(role.code))
+    .map((role) => role.id);
+  platformRoleDialogVisible.value = true;
+}
+
+async function savePlatformRoles() {
+  if (!platformRoleUser.value) return;
+  try {
+    await setPlatformUserRoles(platformRoleUser.value.id, selectedPlatformRoleIds.value);
+    platformRoleDialogVisible.value = false;
+    await load();
+  } catch (error) {
+    errorMsg.value = getErrorMessage(error, "平台角色更新失败");
+  }
+}
+
+async function loadExistingMembershipRoles(tenantId: string) {
+  const user = memberRoleUser.value;
+  if (!user || !tenantId) return;
+  const membership = user.memberships.find((item) => item.tenant_id === tenantId);
+  if (!membership) return;
+  try {
+    const response = await listTenantRoles(tenantId);
+    memberRoleOptions.value = response.roles;
+    selectedMemberRoleIds.value = response.roles
+      .filter((role) => membership.roles.includes(role.code))
+      .map((role) => role.id);
+  } catch (error) {
+    errorMsg.value = getErrorMessage(error, "租户角色加载失败");
+  }
+}
+
+async function openMemberRoleDialog(user: IdentityUserInfo) {
+  if (user.memberships.length === 0) return;
+  memberRoleUser.value = user;
+  memberRoleTenantId.value = user.memberships[0].tenant_id;
+  await loadExistingMembershipRoles(memberRoleTenantId.value);
+  memberRoleDialogVisible.value = true;
+}
+
+async function saveExistingMemberRoles() {
+  const user = memberRoleUser.value;
+  if (!user || !memberRoleTenantId.value) return;
+  try {
+    await setMemberRoles(
+      memberRoleTenantId.value,
+      user.id,
+      selectedMemberRoleIds.value,
+    );
+    memberRoleDialogVisible.value = false;
+    await load();
+  } catch (error) {
+    errorMsg.value = getErrorMessage(error, "租户角色更新失败");
+  }
+}
+
+async function openMembershipDialog(tenant: TenantManagementInfo) {
+  membershipTenant.value = tenant;
+  membershipUserId.value = "";
+  membershipRoleIds.value = [];
+  try {
+    const response = await listTenantRoles(tenant.id);
+    membershipRoles.value = response.roles;
+    membershipDialogVisible.value = true;
+  } catch (error) {
+    errorMsg.value = getErrorMessage(error, "租户角色加载失败");
+  }
+}
+
+async function saveMembership() {
+  if (!membershipTenant.value || !membershipUserId.value) return;
+  try {
+    await createTenantMembership(
+      membershipTenant.value.id,
+      membershipUserId.value,
+      membershipRoleIds.value,
+    );
+    membershipDialogVisible.value = false;
+    await load();
+  } catch (error) {
+    errorMsg.value = getErrorMessage(error, "成员添加失败");
+  }
+}
+
+onMounted(load);
 </script>
 
 <template>
-  <div class="platform-page">
-    <header class="platform-bar">
-      <div class="platform-brand">
-        <span class="platform-logo">WJ</span>
-        <span class="platform-name">平台管理后台</span>
+  <div class="platform-home" v-loading="loading">
+      <div class="page-heading">
+        <div>
+          <h2 class="page-title">平台管理后台</h2>
+          <p class="page-subtitle">管理租户、统一身份、平台角色和成员归属</p>
+        </div>
+        <el-button @click="load">刷新</el-button>
       </div>
-      <div class="platform-user">
-        <span class="platform-username">
-          {{ identity.me?.display_name || identity.me?.username || "平台管理员" }}
-        </span>
-        <el-button text size="small" @click="logout">退出登录</el-button>
-      </div>
-    </header>
 
-    <main class="platform-body">
-      <h2 class="page-title">平台管理后台</h2>
-      <p class="page-subtitle">
-        欢迎，{{ identity.me?.display_name || identity.me?.username || "平台管理员" }}
-      </p>
+      <el-alert
+        v-if="errorMsg"
+        :title="errorMsg"
+        type="error"
+        show-icon
+        class="section-note"
+        @close="errorMsg = ''"
+      />
 
       <div class="metric-grid">
         <div class="metric-card">
-          <div class="metric-label">当前身份</div>
-          <div class="metric-value">平台管理员</div>
+          <div class="metric-label">活跃租户</div>
+          <div class="metric-value">{{ activeTenantCount }}</div>
         </div>
         <div class="metric-card">
-          <div class="metric-label">平台角色</div>
-          <div class="metric-value">{{ identity.roles.join("、") || "-" }}</div>
+          <div class="metric-label">活跃 IAM 用户</div>
+          <div class="metric-value">{{ activeUserCount }}</div>
         </div>
         <div class="metric-card">
-          <div class="metric-label">平台权限点数</div>
+          <div class="metric-label">当前平台权限点</div>
           <div class="metric-value">{{ identity.permissions.length }}</div>
         </div>
       </div>
 
       <section class="platform-section">
-        <h3 class="section-title">平台功能</h3>
-        <el-alert
-          title="平台控制台建设中"
-          type="info"
-          description="以下平台级功能将在后续版本开放。"
-          show-icon
-          :closable="false"
-          class="section-note"
-        />
-        <div class="feature-grid">
-          <div v-for="item in upcoming" :key="item.title" class="feature-card">
-            <div class="feature-head">
-              <span class="feature-title">{{ item.title }}</span>
-              <span class="feature-tag">即将开放</span>
-            </div>
-            <p class="feature-desc">{{ item.desc }}</p>
-          </div>
+        <div class="section-heading">
+          <h3 class="section-title">租户与模块授权</h3>
+          <el-button type="primary" @click="openTenantDialog">新建租户</el-button>
         </div>
+        <el-table :data="tenants" border empty-text="暂无租户">
+          <el-table-column prop="name" label="租户" min-width="170">
+            <template #default="{ row }">
+              <div class="primary-text">{{ row.name }}</div>
+              <div class="secondary-text">{{ row.code }}</div>
+            </template>
+          </el-table-column>
+          <el-table-column label="状态" width="90">
+            <template #default="{ row }">
+              <el-tag :type="row.status === 'active' ? 'success' : 'info'" size="small">
+                {{ row.status === "active" ? "活跃" : "已停用" }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="模块授权" min-width="260">
+            <template #default="{ row }">
+              <el-checkbox
+                v-for="module in MODULE_OPTIONS"
+                :key="module.code"
+                :model-value="row.modules_enabled.includes(module.code)"
+                @change="toggleModule(row, module.code, Boolean($event))"
+              >
+                {{ module.label }}
+              </el-checkbox>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="190" fixed="right">
+            <template #default="{ row }">
+              <el-button size="small" text @click="openMembershipDialog(row)">添加成员</el-button>
+              <el-button
+                size="small"
+                text
+                :type="row.status === 'active' ? 'danger' : 'primary'"
+                @click="toggleTenantStatus(row)"
+              >
+                {{ row.status === "active" ? "停用" : "启用" }}
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
       </section>
-    </main>
+
+      <section class="platform-section">
+        <div class="section-heading">
+          <h3 class="section-title">统一身份与平台角色</h3>
+          <el-button type="primary" @click="openUserDialog">新建用户</el-button>
+        </div>
+        <el-table :data="users" border empty-text="暂无用户">
+          <el-table-column label="用户" min-width="210">
+            <template #default="{ row }">
+              <div class="primary-text">{{ row.display_name || row.username || row.email }}</div>
+              <div class="secondary-text">{{ row.email }}</div>
+            </template>
+          </el-table-column>
+          <el-table-column label="状态" width="85">
+            <template #default="{ row }">
+              <el-tag :type="row.status === 'active' ? 'success' : 'info'" size="small">
+                {{ row.status === "active" ? "活跃" : "已禁用" }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="平台角色" min-width="150">
+            <template #default="{ row }">
+              <el-tag v-for="role in row.platform_roles" :key="role" size="small">
+                {{ role }}
+              </el-tag>
+              <span v-if="row.platform_roles.length === 0" class="secondary-text">无</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="租户归属" min-width="220">
+            <template #default="{ row }">
+              <el-tag
+                v-for="membership in row.memberships"
+                :key="membership.membership_id"
+                size="small"
+                type="info"
+                class="membership-tag"
+              >
+                {{ membership.tenant_name }} · {{ membership.roles.join("/") || "零权限" }}
+              </el-tag>
+              <span v-if="row.memberships.length === 0" class="secondary-text">未加入租户</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="260" fixed="right">
+            <template #default="{ row }">
+              <el-button size="small" text @click="openPlatformRoleDialog(row)">平台角色</el-button>
+              <el-button
+                v-if="row.memberships.length > 0"
+                size="small"
+                text
+                @click="openMemberRoleDialog(row)"
+              >
+                租户角色
+              </el-button>
+              <el-button
+                size="small"
+                text
+                :type="row.status === 'active' ? 'danger' : 'primary'"
+                @click="toggleUserStatus(row)"
+              >
+                {{ row.status === "active" ? "禁用" : "启用" }}
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </section>
+    <el-dialog v-model="tenantDialogVisible" title="新建租户" width="520px">
+      <el-form label-position="top">
+        <el-form-item label="租户 Code">
+          <el-input v-model="tenantForm.code" placeholder="如：shanghai-design" />
+        </el-form-item>
+        <el-form-item label="租户名称">
+          <el-input v-model="tenantForm.name" />
+        </el-form-item>
+        <el-form-item label="描述">
+          <el-input v-model="tenantForm.description" type="textarea" :rows="2" />
+        </el-form-item>
+        <el-form-item label="初始模块">
+          <el-checkbox-group v-model="tenantForm.modules_enabled">
+            <el-checkbox v-for="module in MODULE_OPTIONS" :key="module.code" :value="module.code">
+              {{ module.label }}
+            </el-checkbox>
+          </el-checkbox-group>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="tenantDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="saveTenant">创建</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="userDialogVisible" title="新建 IAM 用户" width="520px">
+      <el-form label-position="top">
+        <el-form-item label="邮箱"><el-input v-model="userForm.email" /></el-form-item>
+        <el-form-item label="用户名（选填）"><el-input v-model="userForm.username" /></el-form-item>
+        <el-form-item label="显示名称（选填）"><el-input v-model="userForm.display_name" /></el-form-item>
+        <el-form-item label="初始密码（至少 8 位）">
+          <el-input v-model="userForm.password" type="password" show-password />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="userDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="saveUser">创建</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="membershipDialogVisible" title="添加租户成员" width="520px">
+      <p class="dialog-hint">目标租户：{{ membershipTenant?.name }}</p>
+      <el-form label-position="top">
+        <el-form-item label="用户">
+          <el-select v-model="membershipUserId" filterable style="width: 100%">
+            <el-option
+              v-for="user in availableMembershipUsers"
+              :key="user.id"
+              :label="user.display_name || user.username || user.email"
+              :value="user.id"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="初始角色（可留空，成员将保持零权限）">
+          <el-checkbox-group v-model="membershipRoleIds" class="role-options">
+            <el-checkbox v-for="role in membershipRoles" :key="role.id" :value="role.id">
+              {{ role.name }}
+            </el-checkbox>
+          </el-checkbox-group>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="membershipDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="saveMembership">添加</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="platformRoleDialogVisible" title="编辑平台角色" width="480px">
+      <p class="dialog-hint">
+        用户：{{ platformRoleUser?.display_name || platformRoleUser?.email }}
+      </p>
+      <el-checkbox-group v-model="selectedPlatformRoleIds" class="role-options">
+        <el-checkbox v-for="role in platformRoles" :key="role.id" :value="role.id">
+          {{ role.name }}（{{ role.code }}）
+        </el-checkbox>
+      </el-checkbox-group>
+      <template #footer>
+        <el-button @click="platformRoleDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="savePlatformRoles">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="memberRoleDialogVisible" title="编辑租户角色" width="520px">
+      <p class="dialog-hint">
+        用户：{{ memberRoleUser?.display_name || memberRoleUser?.email }}
+      </p>
+      <el-form label-position="top">
+        <el-form-item label="租户">
+          <el-select
+            v-model="memberRoleTenantId"
+            style="width: 100%"
+            @change="loadExistingMembershipRoles"
+          >
+            <el-option
+              v-for="membership in memberRoleUser?.memberships || []"
+              :key="membership.membership_id"
+              :label="membership.tenant_name"
+              :value="membership.tenant_id"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="角色（整体覆盖，可清空为零权限）">
+          <el-checkbox-group v-model="selectedMemberRoleIds" class="role-options">
+            <el-checkbox v-for="role in memberRoleOptions" :key="role.id" :value="role.id">
+              {{ role.name }}
+            </el-checkbox>
+          </el-checkbox-group>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="memberRoleDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="saveExistingMemberRoles">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <style scoped>
-.platform-page {
-  min-height: 100vh;
-  background: #f9fafb;
-}
-.platform-bar {
-  height: 56px;
-  padding: 0 24px;
-  background: #fff;
-  border-bottom: 1px solid #e5e7eb;
+.section-heading,
+.page-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
-.platform-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.platform-logo {
-  width: 32px;
-  height: 32px;
-  background: #111827;
-  color: #fff;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 13px;
+.section-title,
+.primary-text {
   font-weight: 700;
+  color: #1f2a22;
 }
-.platform-name {
-  font-size: 15px;
-  font-weight: 700;
-  color: #111827;
+.secondary-text,
+.dialog-hint {
+  font-size: 12px;
+  color: #718075;
 }
-.platform-user {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.platform-username {
-  font-size: 13px;
-  color: #4b5563;
-}
-.platform-body {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 32px 24px;
+.page-heading {
+  margin-bottom: 20px;
 }
 .page-title {
-  font-size: 20px;
-  font-weight: 700;
-  color: #111827;
   margin: 0 0 4px;
+  font-size: 22px;
+  color: #1f2a22;
 }
-.page-subtitle {
-  font-size: 13px;
-  color: #9ca3af;
-  margin: 0 0 24px;
+.page-subtitle,
+.dialog-hint {
+  margin: 0;
 }
 .metric-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 16px;
-  margin-bottom: 32px;
+  margin-bottom: 20px;
+}
+.metric-card,
+.platform-section {
+  background: #fff;
+  border: 1px solid #dfe7dd;
+  border-radius: 10px;
 }
 .metric-card {
-  background: #fff;
-  border: 1px solid #e5e7eb;
-  border-radius: 10px;
   padding: 16px 18px;
 }
 .metric-label {
   font-size: 12px;
-  color: #9ca3af;
+  color: #7c887e;
   margin-bottom: 6px;
 }
 .metric-value {
-  font-size: 18px;
+  font-size: 22px;
   font-weight: 700;
-  color: #111827;
+  color: #315c3b;
+}
+.platform-section {
+  padding: 18px;
+  margin-bottom: 20px;
+}
+.section-heading {
+  margin-bottom: 14px;
 }
 .section-title {
-  font-size: 15px;
-  font-weight: 700;
-  color: #111827;
-  margin: 0 0 12px;
+  margin: 0;
+  font-size: 16px;
 }
 .section-note {
   margin-bottom: 16px;
 }
-.feature-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
+.membership-tag {
+  margin: 2px 4px 2px 0;
 }
-.feature-card {
-  background: #fff;
-  border: 1px solid #e5e7eb;
-  border-radius: 10px;
-  padding: 16px 18px;
-}
-.feature-head {
+.role-options {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
+  flex-direction: column;
+  gap: 8px;
 }
-.feature-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: #111827;
-}
-.feature-tag {
-  font-size: 11px;
-  color: #9ca3af;
-  border: 1px solid #e5e7eb;
-  border-radius: 999px;
-  padding: 1px 8px;
-}
-.feature-desc {
-  font-size: 12px;
-  color: #6b7280;
-  margin: 0;
-  line-height: 1.5;
+@media (max-width: 900px) {
+  .metric-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>
