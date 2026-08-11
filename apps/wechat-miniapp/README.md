@@ -1,11 +1,14 @@
 # wangjia-sh-app
 
+> **已冻结（2026-08-11，WX-REPO-001 任务 6）**：小程序源码权威已切换到独立仓库
+> [`tonycc/wangjia-sh-app`](https://github.com/tonycc/wangjia-sh-app)。本目录只读，
+> 不再接受任何改动，并将在迁移收尾（任务 7）时删除。所有小程序开发、验证与发布
+> 均在独立仓库进行。
+
 AI 装修渲染平台 C 端微信小程序仓库。本仓库与平台仓库 `wangjia-sh` 分离，
 独立管理源码权限、分支保护、发布凭据与发布节奏。
 
-> 迁移状态（WX-REPO-001）：本仓库当前为**迁移候选**，唯一源码权威仍是平台仓库
-> `wangjia-sh` 的 `apps/wechat-miniapp/`；在权威切换公告（迁移任务 6）发布前，
-> 所有小程序改动仍提交到平台仓库，请勿向本仓库直接写入。
+> 本目录已冻结（2026-08-11，WX-REPO-001 任务 6），权威版本见独立仓库 tonycc/wangjia-sh-app。
 
 ## 仓库结构
 
@@ -33,7 +36,6 @@ npm run typecheck && npm run lint && npm test && npm run check:ai-render-retired
   仅 `import type` 使用；升级契约版本即修改 `package.json` 并全量验证。
 - 小程序通过 `miniprogram/config/env.ts` 的 API 地址访问平台后端，
   不依赖平台仓库源码。
-- 分支与发布治理目标（迁移任务 5/6 完成后生效）：`main` 为受保护分支，CI 全绿
-  才能合并；发布 tag（`v*`）仅发布管理员创建。
+- 分支与发布治理以独立仓库 `wangjia-sh-app` 的 README 为准（约定式保护）。
 - 任何密钥、上传私钥、AppSecret 不得提交；Secret 仅在受保护 CI 环境或
   发布管理员本机持有。

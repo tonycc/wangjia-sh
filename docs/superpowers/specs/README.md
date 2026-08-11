@@ -41,7 +41,7 @@
 - [AI-RENDER-610 受控生产环境上线](../plans/2026-07-28-task-ai-render-610-controlled-production-launch-implementation-plan.md) — L0 `BLOCKED` 为历史快照；用户确认 production 已有真实流量，精确 SHA/config 待 AI-RENDER-620 R0 补证
 - [AI-RENDER-620 真实户型输入保真与三图风格控制整改](../plans/2026-07-29-task-ai-render-620-input-fidelity-style-ref-implementation-plan.md) — R8 本地真实流程缺陷修复完成，待新任务复测
 - [W9.6 户型墙体编辑实施计划](../plans/2026-07-28-task-W9.6-floorplan-wall-editing-implementation-plan.md) — 已完成（2026-08-03）
-- [WX-REPO-001 微信小程序独立仓库迁移实施计划](../plans/2026-08-11-task-WX-REPO-001-wechat-miniapp-repository-extraction-implementation-plan.md) — 进行中（任务 0-5 已完成，任务 6 为下一项）
+- [WX-REPO-001 微信小程序独立仓库迁移实施计划](../plans/2026-08-11-task-WX-REPO-001-wechat-miniapp-repository-extraction-implementation-plan.md) — 进行中（任务 0-6 已完成，任务 7 为下一项）
 
 已完成的 AI-RENDER-000/200、B2.5-B2.8、C1-C9、D0-D7-A 和 L0 任务级计划已将关键
 结论合并到上述总记录，原文仅通过 Git 历史追溯。AI-001、供应链 P0/P1 和智能算量 v2
