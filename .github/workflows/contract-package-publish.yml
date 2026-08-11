@@ -2,6 +2,13 @@ name: Contract Package Publish
 
 # 由发布负责人推送 contract-v<version> tag 触发；tag 版本必须与
 # packages/api-client/package.json 的 version 一致。已发布版本不可覆盖。
+#
+# 安全约束：
+# - 本 job 使用受保护 Environment `contract-release`（需在仓库 Settings →
+#   Environments 配置 required reviewers 与部署分支规则），发布前需人工审批。
+# - tag 指向的提交必须已经合入受保护的 `main`（本 workflow 会校验祖先关系），
+#   防止未审查分支通过 tag 获得发布 Secret。
+# - 仓库应通过 Rulesets 限制 `contract-v*` tag 的创建权限（仅发布管理员）。
 
 on:
   push:
@@ -15,11 +22,21 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    environment: contract-release
     concurrency:
       group: contract-package-publish
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify tag commit is merged into protected main
+        run: |
+          git fetch origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "tag 指向的提交 $GITHUB_SHA 尚未合入 origin/main，拒绝发布" >&2
+            exit 1
+          fi
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

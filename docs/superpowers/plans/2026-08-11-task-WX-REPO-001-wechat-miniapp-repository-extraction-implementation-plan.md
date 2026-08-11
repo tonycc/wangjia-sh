@@ -4,7 +4,7 @@
 
 任务名称: 微信小程序独立仓库迁移
 
-状态: 进行中（任务 0-1 已完成，任务 2 为下一项）
+状态: 进行中（任务 0-1 已完成，任务 2 进行中：仓库内改造完成，待发布与 registry 安装验证）
 
 计划状态: 已完成（2026-08-11）
 
@@ -149,7 +149,8 @@ packages/api-client/openapi.json
 - `package.json`
 - `package-lock.json`
 - `.github/workflows/deploy.yml`
-- 新增契约包发布 workflow（具体文件名在任务 2 冻结）
+- 新增契约包发布 workflow：`contract-package.yml`（验证）与
+  `contract-package-publish.yml`（tag 触发发布）
 - `.gitignore`
 - `README.md`
 - `AGENTS.md`
@@ -235,7 +236,9 @@ packages/api-client/openapi.json
   全量验证。
 - [x] 干净源提交 SHA：`cd56def`（本地 `main` HEAD，已确认包含本任务开始前小程序全部最新
   改动；当前工作区未提交改动不涉及 `apps/wechat-miniapp/` 与 `packages/api-client/`）。该提交
-  已于 2026-08-11 推送至 `origin/main`，本地与远端一致，历史提取直接基于该已推送提交执行。
+  已于 2026-08-11 推送至 `origin/main`，本地与远端一致。**注意**：`cd56def` 仅是任务 1 的
+  计划基线；任务 3 的自包含改造会新增小程序提交，任务 4 历史提取必须以任务 3 完成并推送后
+  重新冻结的新干净 SHA 为准，确保新仓包含全部自包含改造。
 
 上述输入如发生变更，必须先更新本节再继续实施；不得自行猜测并执行外部变更。
 
@@ -276,8 +279,9 @@ git diff --check
 - [x] 确认第 6 节全部外部输入并记录非敏感结论。
 - [x] 记录当前线上/待发布小程序版本与平台 API 兼容矩阵（小程序尚未正式上线，首个正式版
   pin `@tonycc/api-client@0.1.0`，兼容规则见第 6 节）。
-- [x] 选择干净源提交 SHA，确认其中包含本任务开始前需要保留的小程序改动（`cd56def`，
-  历史提取前推送至 `origin/main`）。
+- [x] 选择干净源提交 SHA，确认其中包含本任务开始前需要保留的小程序改动（`cd56def`
+  为任务 1 计划基线，已推送至 `origin/main`；任务 4 执行前需在任务 3 完成后重新冻结包含
+  全部自包含改造的新 SHA）。
 - [x] 冻结切换时间窗、旧仓库只读时点、责任人和异常升级路径（任务 4 CI 全绿后 1 个
   工作日窗口；责任人为用户本人；异常按第 8 节回滚策略升级处理）。
 - [x] 决定目标仓库创建人、首批管理员和平台团队只读范围（创建人与首批管理员为用户本人；
@@ -340,6 +344,9 @@ git diff --check
 
 - [ ] 将 3 个 `../../../../packages/api-client` 引用替换为已发布契约包的类型导入。
 - [ ] 将契约包作为精确版本 `devDependency` 写入小程序 `package.json` 并更新小程序 lockfile。
+- [ ] 将 `packages/api-client/.npmrc.example` 模板纳入新仓候选根目录（`.npmrc` 不含明文
+  凭据，Token 经 `CONTRACT_PACKAGE_READ_TOKEN` 环境变量注入），并在任务 3 的隔离验证中
+  覆盖私有 registry 解析（无凭据时明确失败、有只读凭据时可安装）。
 - [ ] 将发布手册和小程序当前维护说明迁入 `apps/wechat-miniapp/docs/`。
 - [ ] 修改 `validate-project-config.mjs`，只读取小程序目录内文件。
 - [ ] 迁移小程序所需的 AI 旧路径静态检查配置，避免拆仓后失去既有退出约束。
@@ -365,7 +372,8 @@ git diff --check
 额外隔离验证：把 `apps/wechat-miniapp/` 复制到不包含平台仓库父目录、根 `node_modules` 和根
 lockfile 的临时目录，从零执行相同命令。不得通过软链接或复制平台 `packages/` 规避验证。
 
-退出条件：monorepo 中的小程序目录已经是可独立安装、验证和编译的完整候选仓库。
+退出条件：monorepo 中的小程序目录已经是可独立安装、验证和编译的完整候选仓库；全部
+改造已提交并推送，且已冻结并记录供任务 4 使用的新干净提取 SHA。
 
 ### 任务 4：保留历史并创建独立仓库候选
 
@@ -373,7 +381,9 @@ lockfile 的临时目录，从零执行相同命令。不得通过软链接或�
 
 步骤：
 
-- [ ] 在干净隔离 clone 中基于任务 1 冻结的 SHA 执行路径历史提取。
+- [ ] 在干净隔离 clone 中执行路径历史提取。提取 SHA 不得使用任务 1 的 `cd56def`，
+  必须以任务 3 全部自包含改造提交合并并推送后重新冻结的新干净 SHA 为准，并在提取前核对
+  该 SHA 包含任务 3 的改动。
 - [ ] 优先使用 `git subtree split --prefix=apps/wechat-miniapp` 生成根目录化历史，不在当前
   用户工作区执行破坏性历史重写。
 - [ ] 检查提交作者、时间、文件历史和大文件，确认没有平台密钥或无关目录进入候选历史。

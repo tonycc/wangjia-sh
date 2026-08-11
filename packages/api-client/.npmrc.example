@@ -1,0 +1,5 @@
+# 消费仓库模板：复制为消费仓库根目录的 .npmrc。
+# 不含明文凭据；Token 通过环境变量 CONTRACT_PACKAGE_READ_TOKEN 注入
+# （本地由开发者导出，CI 通过 Secret 注入）。
+@tonycc:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${CONTRACT_PACKAGE_READ_TOKEN}
