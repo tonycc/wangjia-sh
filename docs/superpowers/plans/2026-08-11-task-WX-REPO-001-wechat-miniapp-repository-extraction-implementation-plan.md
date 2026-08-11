@@ -400,24 +400,39 @@ lockfile 的临时目录，从零执行相同命令。不得通过软链接或�
 
 ### 任务 4：保留历史并创建独立仓库候选
 
-状态: 进行中（2026-08-11，提取 SHA `5544857`）
+状态: 进行中（2026-08-11，候选已推送并完成全新 clone 验证；待包级 Actions 授权后新仓 CI 转绿）
+
+执行记录（2026-08-11）：
+
+- 隔离 clone 基于冻结 SHA `5544857` 执行 `git subtree split --prefix=apps/wechat-miniapp`，
+  生成 111 个提交的根目录化历史，候选 tip `8fdd4ce`。
+- 历史扫描通过：作者 3 人（均为仓库所有者账号）、无大于 500KB 的异常文件（仅设计稿 PNG）、
+  无真实密钥（匹配项均为文档说明文字）、无 `project.private.config.json`。
+- 目标仓库 `tonycc/wangjia-sh-app`（Private）已创建，候选历史已推送为 `main`
+  （在任务 5 保护规则生效前仅为候选分支，权威源仍为平台仓库）。
+- 全新 clone 全量验证通过：npm ci、typecheck、lint、test（80）、validate:project、
+  validate:ui、check:ai-render-retired-paths、git diff --check。
+- 新仓 CI 首次运行在 Install dependencies 步骤失败（预期）：GitHub Packages 的 Actions
+  读取授权只能通过 Web UI 配置（REST API 无端点），待用户在包设置中授权后重跑。
 
 步骤：
 
-- [ ] 在干净隔离 clone 中执行路径历史提取。提取 SHA 不得使用任务 1 的 `cd56def`，
+- [x] 在干净隔离 clone 中执行路径历史提取。提取 SHA 不得使用任务 1 的 `cd56def`，
   必须以任务 3 全部自包含改造提交合并并推送后重新冻结的新干净 SHA 为准，并在提取前核对
-  该 SHA 包含任务 3 的改动。
-- [ ] 优先使用 `git subtree split --prefix=apps/wechat-miniapp` 生成根目录化历史，不在当前
+  该 SHA 包含任务 3 的改动（`5544857` → 候选 tip `8fdd4ce`）。
+- [x] 优先使用 `git subtree split --prefix=apps/wechat-miniapp` 生成根目录化历史，不在当前
   用户工作区执行破坏性历史重写。
-- [ ] 检查提交作者、时间、文件历史和大文件，确认没有平台密钥或无关目录进入候选历史。
-- [ ] 由获授权人员创建目标仓库并配置初始团队权限。
+- [x] 检查提交作者、时间、文件历史和大文件，确认没有平台密钥或无关目录进入候选历史。
+- [x] 由获授权人员创建目标仓库并配置初始团队权限（`tonycc/wangjia-sh-app`，Private）。
 - [ ] 在 GitHub Packages 的 `@tonycc/api-client` 包设置中授予新仓库 Actions 读取权限
   （Manage Actions access），使新仓 CI 仅凭短期 `GITHUB_TOKEN` 即可安装契约包，不使用长期 PAT。
+  **待用户手动**：该设置仅支持 Web UI（包设置 → Manage Actions access → 添加
+  `tonycc/wangjia-sh-app`，Role: Read），配置后重跑新仓 CI。
 - [ ] 在包设置中为小程序团队成员授予包级 Read 权限（Collaborators and teams），并由非
   owner 成员使用个人 `read:packages` PAT 完成本地 `npm ci` 验收；仅有 PAT scope 而无包级
-  授权时非 owner 安装会 403。
-- [ ] 推送候选分支；在保护规则和 CI 生效前不得把它声明为正式 `main`。
-- [ ] 在全新 clone 中执行独立安装和全量自动验证。
+  授权时非 owner 安装会 403。**暂缓**：当前无其他团队成员，待成员加入时执行。
+- [x] 推送候选分支；在保护规则和 CI 生效前不得把它声明为正式 `main`。
+- [x] 在全新 clone 中执行独立安装和全量自动验证。
 
 新仓验证：
 
