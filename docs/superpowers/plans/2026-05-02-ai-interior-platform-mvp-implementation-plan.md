@@ -1918,7 +1918,7 @@ R0 基线结论已合并到 AI-RENDER-620 总计划，过程记录通过 Git 历
 
 ### 任务 WX-REPO-001: 微信小程序独立仓库迁移
 
-状态: 进行中（2026-08-11，任务 0-4 已完成，任务 5 为下一项）
+状态: 进行中（2026-08-11，任务 0-4 已完成，任务 5 进行中）
 
 任务级实施计划:
 [WX-REPO-001 微信小程序独立仓库迁移实施计划](2026-08-11-task-WX-REPO-001-wechat-miniapp-repository-extraction-implementation-plan.md)

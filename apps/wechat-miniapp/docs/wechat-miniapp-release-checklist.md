@@ -75,6 +75,9 @@ docker compose -f infra/docker/docker-compose.local.yml down
 
 用微信开发者工具打开本仓库根目录。
 
+首次打开（或每次全新 clone）后必须先执行 **工具 → 构建 npm**，否则依赖
+`threejs-miniprogram` 的 3D 空间预览会显示为空白画布。
+
 本地联调时:
 
 - 开启不校验合法域名、web-view、TLS 版本以及 HTTPS 证书。

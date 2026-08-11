@@ -217,9 +217,11 @@ packages/api-client/openapi.json
   `wangjia-sh-app`，Private。
 - [x] 仓库角色矩阵：当前由用户本人担任 Admin 与发布管理员；后续小程序团队成员加入时
   授予 Write，平台团队成员授予 Read。
-- [x] 分支保护策略：默认分支 `main`；禁止 force push 与删除；必需 CI（typecheck、lint、
-  test、validate:project、validate:ui）全绿方可合并；单人开发期评审人数为 0，但保留 PR
-  流程并禁止直推 `main`；生产发布 tag（`v*`）仅由发布管理员创建。
+- [x] 分支保护策略（2026-08-11 修订为约定式保护）：免费套餐私有仓库不支持分支保护与
+  Rulesets，用户确认采用约定式保护：默认分支 `main`，禁直推、禁 force push 与删除，CI
+  （typecheck、lint、test、validate:project、validate:ui、check:ai-render-retired-paths）
+  全绿才合并，单人期保留 PR 流程自约束；生产发布 tag（`v*`）仅发布管理员创建。
+  团队成员加入或需要强制约束时升级 GitHub Pro 补强为技术强制。
 - [x] 私有 npm registry：GitHub Packages（`npm.pkg.github.com`）；包名
   `@tonycc/api-client`（GitHub Packages 要求 scope 与账号一致，不使用 `@ai-interior`
   scope 发布）；发布者使用平台仓库受保护 Secret `CONTRACT_PACKAGE_PUBLISH_TOKEN`
@@ -452,18 +454,42 @@ git diff --check
 
 ### 任务 5：建立独立权限、CI 和发布闭环
 
-状态: 未开始（下一项）
+状态: 进行中（2026-08-11，仓库侧配置与发布模板已就绪待提交新仓；开发者工具与真机验收、
+体验版演练已通过；约定式保护已决策）
+
+进展记录（2026-08-11）：
+
+- 分支保护与 tag Ruleset **阻塞**：免费套餐的私有仓库不支持分支保护和 Rulesets
+  （API 返回 403 “Upgrade to GitHub Pro”）。待用户决策：升级 Pro / 仓库转 Public /
+  过渡期约定式保护（单人仓库、禁直推 main、CI 全绿才合并的自约束）。
+- CODEOWNERS 草案已在新仓（`* @tonycc`），随保护规则一同生效。
+- 新仓 CI 仅凭短期 `GITHUB_TOKEN` 安装契约包（任务 4 已验证）；fork PR 显式拒绝步骤
+  已在 ci.yml 中（同仓事件才注入凭据）。
+- 发布角色、凭据边界、版本号/tag/SHA/契约包版本约定与发布记录模板已编写为新仓
+  `docs/release-process.md` 与 `docs/release-records/`（在本地 clone 就绪，待提交推送）。
+- 凭据审核：新仓历史中无 AppSecret、上传私钥或 Token（任务 4 扫描 + 持续静态检查）。
+- 2026-08-11：开发者工具验收与真机主链路验收通过；体验版 `0.8.0` 发布演练完成；
+  分支保护经用户决策采用约定式保护（方案 C）。
 
 步骤：
 
-- [ ] 启用默认分支保护、必需状态检查、评审人数和 CODEOWNERS。
-- [ ] 确认新仓 CI 仅凭短期 `GITHUB_TOKEN` 安装契约包（任务 4 的包级 Actions 授权），不配置
+- [x] 启用默认分支保护、必需状态检查、评审人数和 CODEOWNERS。**已决策（2026-08-11）**：
+  采用约定式保护（方案 C）——单人仓库禁直推 `main`、CI 全绿才合并的自约束；CODEOWNERS
+  已在新仓就位但不作技术强制；团队成员加入时升级 GitHub Pro 补强为技术强制。
+- [x] 确认新仓 CI 仅凭短期 `GITHUB_TOKEN` 安装契约包（任务 4 的包级 Actions 授权），不配置
   共享 PAT Secret；fork/外部 PR 在 CI 中被显式拒绝且无任何凭据注入。
-- [ ] 建立开发、体验和正式发布角色；生产发布需要独立审批。
-- [ ] 将 AppID、上传私钥和其他发布凭据放入对应环境或授权人员本地配置，禁止提交。
-- [ ] 固化版本号、tag、提交 SHA、契约包版本、体验版验收和正式发布记录模板。
-- [ ] 用微信开发者工具打开全新 clone，完成 npm 构建、TypeScript 编译和真机主链路验收。
-- [ ] 完成一次不影响正式用户的体验版发布演练，并记录回退方式。
+- [x] 建立开发、体验和正式发布角色；生产发布需要独立审批（角色矩阵见新仓
+  `docs/release-process.md`，单人期均由所有者担任并留痕自查）。
+- [x] 将 AppID、上传私钥和其他发布凭据放入对应环境或授权人员本地配置，禁止提交
+  （历史扫描确认新仓无凭据；`project.private.config.json` 已忽略）。
+- [x] 固化版本号、tag、提交 SHA、契约包版本、体验版验收和正式发布记录模板
+  （新仓 `docs/release-process.md` + `docs/release-records/`，待提交推送）。
+- [x] 用微信开发者工具打开全新 clone，完成 npm 构建、TypeScript 编译和真机主链路验收。
+  进展（2026-08-11）：用户已在全新 clone（`/Users/max/projects/wangjia-sh-app`）完成依赖安装、
+  开发者工具 npm 构建与编译验证，空间预览与主链路显示正常（首次构建前曾遇 threejs-miniprogram
+  未构建导致预览空白，已在文档补充“首次必须构建 npm”说明）；真机主链路验收同日通过。
+- [x] 完成一次不影响正式用户的体验版发布演练，并记录回退方式（2026-08-11：体验版
+  `0.8.0` 已发布，发布记录 `docs/release-records/2026-08-11-v0.8.0.md`，含回退方式）。
 
 人工验收至少覆盖：
 

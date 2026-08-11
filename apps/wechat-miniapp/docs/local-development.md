@@ -57,3 +57,5 @@ npm run check:ai-render-retired-paths  # AI 旧路径/敏感信息静态扫描
 - `project.config.json`：已提交，包含 AppID 与编译设置。
 - `project.private.config.json`：仅本地，已被 `.gitignore` 忽略，不得提交。
 - 上传私钥、AppSecret 等发布凭据只保存在发布管理员本机或受保护 CI Secret 中。
+- **每次全新 clone 后首次打开项目，必须执行“工具 → 构建 npm”**：3D 空间预览组件
+  依赖 `threejs-miniprogram`，未构建 npm 时空间预览画布会空白（页面其他区域正常）。
