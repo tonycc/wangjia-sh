@@ -102,11 +102,7 @@ MinIO Console: http://127.0.0.1:9001/
 
 ## 4. 小程序联调
 
-用微信开发者工具打开:
-
-```text
-apps/wechat-miniapp
-```
+用微信开发者工具打开小程序独立仓库 `wangjia-sh-app` 的本地 clone:
 
 本地联调时可关闭合法域名校验，API 地址使用:
 

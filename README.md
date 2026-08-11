@@ -19,7 +19,7 @@
 - [阶段 C 恢复与候选裁决设计](docs/superpowers/specs/2026-07-26-ai-render-stage-c-retry-local-repair-design.md)
 - [运行时替身清单](docs/runbooks/runtime-substitutes.md)
 - [管理端本地验收清单](docs/runbooks/admin-web-local-acceptance-checklist.md)
-- [小程序发布检查清单](docs/runbooks/wechat-miniapp-release-checklist.md)
+- [小程序发布检查清单](docs/runbooks/wechat-miniapp-release-checklist.md)（已迁移至独立仓库，仅保留指针）
 - [腾讯云轻量应用服务器生产部署操作手册](docs/runbooks/tencent-lighthouse-production-deployment.md)
 - [单机 A 方案向托管 B 方案演进](docs/runbooks/production-a-to-b-migration.md)
 
@@ -29,14 +29,16 @@
 apps/
   api/              FastAPI 后端服务
   admin-web/        Vue 3 管理端
-  wechat-miniapp/   微信原生小程序
 packages/
-  api-client/       OpenAPI 导出与生成的 TypeScript 类型
+  api-client/       OpenAPI 导出与生成的 TypeScript 类型（发布为 @tonycc/api-client）
   shared-contracts/ 前后端共享契约与漂移检查
 infra/docker/       本地开发依赖服务
 infra/production/   生产部署包、脚本、Nginx 与 systemd 工件
 docs/               产品、架构、计划和原型文档
 ```
+
+微信小程序源码已迁移至独立仓库
+[tonycc/wangjia-sh-app](https://github.com/tonycc/wangjia-sh-app)（WX-REPO-001）。
 
 ## 本地开发
 
@@ -52,7 +54,8 @@ npm install
 npm run start:local
 ```
 
-微信小程序开发请用微信开发者工具打开 `apps/wechat-miniapp`。
+微信小程序开发请 clone 独立仓库
+[tonycc/wangjia-sh-app](https://github.com/tonycc/wangjia-sh-app) 并用微信开发者工具打开其根目录。
 
 只检查启动脚本环境，不启动服务：
 
@@ -99,7 +102,6 @@ Phase 0（IAM/RBAC）、Phase 1（材料库）已完成；原 Phase 2（报价�
 ```sh
 cd apps/api && uv run pytest tests && uv run ruff check app tests
 npm --workspace apps/admin-web run typecheck
-npm --workspace apps/wechat-miniapp run typecheck
 git diff --check
 ```
 

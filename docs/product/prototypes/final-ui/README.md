@@ -1,7 +1,7 @@
 # C 端小程序最终 UI 设计稿
 
-本目录沉淀 C 端微信小程序高保真 UI 设计稿。页面清单以
-`apps/wechat-miniapp/miniprogram/app.json` 注册表为准。
+本目录沉淀 C 端微信小程序高保真 UI 设计稿。页面清单以小程序独立仓库
+`wangjia-sh-app` 的 `miniprogram/app.json` 注册表为准。
 
 > 注意：当前 PNG 设计稿仅覆盖早期页面（选择户型、选择风格、AI 渲染中、渲染结果等），
 > 不包含户型确认（floorplan-confirm）、布局确认（layout-confirm）、逐空间渲染

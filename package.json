@@ -5,7 +5,6 @@
   "packageManager": "npm@10.0.0",
   "workspaces": [
     "apps/admin-web",
-    "apps/wechat-miniapp",
     "packages/*"
   ],
   "scripts": {
@@ -15,8 +14,6 @@
     "start:local": "scripts/start-local.sh",
     "start:local:full": "scripts/start-local.sh --full",
     "typecheck:admin": "npm --workspace apps/admin-web run typecheck",
-    "typecheck:wechat": "npm --workspace apps/wechat-miniapp run typecheck",
-    "lint:admin": "npm --workspace apps/admin-web run lint",
-    "lint:wechat": "npm --workspace apps/wechat-miniapp run lint"
+    "lint:admin": "npm --workspace apps/admin-web run lint"
   }
 }

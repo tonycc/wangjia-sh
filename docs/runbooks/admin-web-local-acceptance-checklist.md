@@ -178,7 +178,7 @@ docker compose -f infra/docker/docker-compose.local.yml exec postgres psql -U ai
 
 ## 10. 小程序主链路闭环
 
-- [ ] 用微信开发者工具打开 `apps/wechat-miniapp`。
+- [ ] 用微信开发者工具打开小程序独立仓库 `wangjia-sh-app` 的本地 clone。
 - [ ] 确认小程序微信登录可进入主流程。
 - [ ] 选择户型后可进入风格选择。
 - [ ] 选择风格后可创建渲染任务。
@@ -199,12 +199,11 @@ npm --prefix apps/admin-web run validate:ui
 npm --prefix apps/admin-web run typecheck
 npm --prefix apps/admin-web run lint
 npm --prefix apps/admin-web run build
-npm --prefix apps/wechat-miniapp run validate:project
-npm --prefix apps/wechat-miniapp run validate:ui
-npm --prefix apps/wechat-miniapp run typecheck
-npm --prefix apps/wechat-miniapp run lint
 git diff --check
 ```
+
+小程序验证在独立仓库 `wangjia-sh-app` 根目录执行，命令见该仓库
+`docs/wechat-miniapp-release-checklist.md`。
 
 后端 API 和管理端契约相关验证:
 

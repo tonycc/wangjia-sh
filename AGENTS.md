@@ -2,15 +2,15 @@
 
 ## 项目结构与模块组织
 
-本仓库包含 AI 装修渲染平台的产品文档、后端 API、管理端 Web、微信小程序、共享契约包、生成的 API client，以及供应链扩展相关规格和实施计划。
+本仓库包含 AI 装修渲染平台的产品文档、后端 API、管理端 Web、共享契约包、生成的 API client，以及供应链扩展相关规格和实施计划。微信小程序源码已迁移至独立仓库 `tonycc/wangjia-sh-app`（WX-REPO-001），本仓库仅通过版本化契约包 `@tonycc/api-client` 向小程序交付 API 类型。
 
 - `docs/superpowers/specs/` 存放需求、产品设计、技术架构等规格文档。
 - `docs/superpowers/plans/` 存放 MVP 与供应链扩展实施计划，计划型开发必须以对应计划为准。
 - `docs/product/prototypes/` 存放产品原型说明文档。
-- `docs/product/prototypes/final-ui/` 存放当前已确认的 C 端小程序高保真 UI 设计稿（静态 HTML 原型已不再维护）。
+- `docs/product/prototypes/final-ui/` 存放 C 端小程序高保真 UI 设计稿（历史视觉风格参考；当前维护入口在小程序独立仓库 `docs/design/final-ui/`）。
 - `apps/api/` 存放 FastAPI 后端服务、SQLAlchemy models、Alembic migrations、Celery worker、集成适配与 pytest 测试。
 - `apps/admin-web/` 存放 Vue 3 + TypeScript 管理端应用。
-- `apps/wechat-miniapp/` 存放微信小程序源码、页面、组件、服务封装和项目配置。
+- 微信小程序源码位于独立仓库 `tonycc/wangjia-sh-app`，本仓库不再包含小程序目录。
 - `packages/api-client/` 存放 OpenAPI 导出的 `openapi.json` 与由 `openapi-typescript` 生成的类型。
 - `packages/shared-contracts/` 存放前后端共享的业务常量、契约校验脚本和漂移检查。
 - `scripts/` 存放本地联调脚本，例如 `scripts/start-local.sh`。
@@ -28,9 +28,7 @@ npm run start:local
 npm run start:local:full
 npm run dev:admin
 npm run typecheck:admin
-npm run typecheck:wechat
 npm run lint:admin
-npm run lint:wechat
 npm run check:openapi-drift
 
 cd apps/api && uv run pytest
@@ -55,7 +53,7 @@ Markdown 文档应使用清晰标题、短段落和相对链接。所有项目�
 
 后端 Python 遵循现有 FastAPI domain 分层、SQLAlchemy 2 写法、Pydantic schema 和 ruff 配置。新增数据库结构必须同时包含 model、migration 和测试。
 
-管理端 Vue 代码使用 TypeScript、Vue Router、Pinia 和现有 API client；跨项目通用的管理端设计约束由 Codex 全局 `AGENTS.md` 提供，本项目的具体实现以[管理端 Web 全局设计规范](docs/superpowers/specs/2026-06-28-admin-list-page-style-spec.md)为准，并保持当前管理端的工作台风格。微信小程序代码放在 `apps/wechat-miniapp/miniprogram/` 下，页面由 `.json`、`.wxml`、`.wxss`、`.ts` 配套维护。
+管理端 Vue 代码使用 TypeScript、Vue Router、Pinia 和现有 API client；跨项目通用的管理端设计约束由 Codex 全局 `AGENTS.md` 提供，本项目的具体实现以[管理端 Web 全局设计规范](docs/superpowers/specs/2026-06-28-admin-list-page-style-spec.md)为准，并保持当前管理端的工作台风格。微信小程序代码位于独立仓库 `tonycc/wangjia-sh-app`，其开发约束见该仓库的 `AGENTS.md`。
 
 ## 测试指南
 
@@ -65,7 +63,7 @@ Markdown 文档应使用清晰标题、短段落和相对链接。所有项目�
 
 修改 API request、response、枚举或 OpenAPI 契约后，应执行 OpenAPI 导出、重新生成 `packages/api-client` 类型，并运行契约漂移检查和受影响前端 typecheck。
 
-修改管理端后，先遵循 Codex 全局管理端设计约束，再按本项目的[管理端 Web 全局设计规范](docs/superpowers/specs/2026-06-28-admin-list-page-style-spec.md)落地，运行 `npm run typecheck:admin`，必要时运行 `npm run lint:admin` 和 `npm --workspace apps/admin-web run validate:ui`。新增或改动列表页时，可直接从 `apps/admin-web/templates/ListPage.template.vue` 复制骨架起步；详情、表单、仪表盘和权限页面也必须遵循同一规范中的对应页面模式。修改微信小程序后，应运行 `npm run typecheck:wechat`，必要时运行 `npm run lint:wechat`、`validate:project` 和 `validate:ui`。
+修改管理端后，先遵循 Codex 全局管理端设计约束，再按本项目的[管理端 Web 全局设计规范](docs/superpowers/specs/2026-06-28-admin-list-page-style-spec.md)落地，运行 `npm run typecheck:admin`，必要时运行 `npm run lint:admin` 和 `npm --workspace apps/admin-web run validate:ui`。新增或改动列表页时，可直接从 `apps/admin-web/templates/ListPage.template.vue` 复制骨架起步；详情、表单、仪表盘和权限页面也必须遵循同一规范中的对应页面模式。微信小程序位于独立仓库 `tonycc/wangjia-sh-app`，其验证命令与约束见该仓库文档。
 
 修改原型说明文档后，应检查与 `docs/product/prototypes/final-ui/` 设计稿基准的一致性。
 
@@ -172,7 +170,7 @@ YYYY-MM-DD-task-<任务编号>-<任务英文短名>-implementation-plan.md
 - OpenAPI 导出结果
 - `packages/api-client` 生成结果
 - 管理端调用代码
-- 微信小程序调用代码
+- 小程序独立仓库 `wangjia-sh-app` 的契约包消费（固定精确版本，破坏性变更需兼容迁移）
 - 相关测试
 
 破坏性变更包括删除字段、修改字段名、修改字段类型、修改枚举值、修改状态流转。破坏性变更必须在任务计划中明确说明影响范围。

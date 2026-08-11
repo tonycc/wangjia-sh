@@ -1,7 +1,0 @@
-{
-  "disableScroll": true,
-  "navigationStyle": "custom",
-  "usingComponents": {
-    "structure-viewer-3d": "/components/structure-viewer-3d/index"
-  }
-}

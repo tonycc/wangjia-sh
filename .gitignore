@@ -43,11 +43,7 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-# WeChat Mini Program generated/local files
-apps/wechat-miniapp/miniprogram_npm/
-apps/wechat-miniapp/miniprogram/miniprogram_npm/
-apps/wechat-miniapp/project.private.config.json
-apps/wechat-miniapp/node_modules
+# WeChat Mini Program 已迁移至独立仓库 tonycc/wangjia-sh-app（WX-REPO-001）
 
 # Local runtime storage
 .local/
