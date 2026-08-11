@@ -4,7 +4,7 @@
 
 任务名称: 微信小程序独立仓库迁移
 
-状态: 进行中（任务 0-1 已完成，任务 2 进行中：仓库内改造完成，待发布与 registry 安装验证）
+状态: 进行中（任务 0-2 已完成，任务 3 为下一项）
 
 计划状态: 已完成（2026-08-11）
 
@@ -294,7 +294,7 @@ git diff --check
 
 ### 任务 2：建立可发布的版本化 API 契约包
 
-状态: 进行中（2026-08-11）
+状态: 已完成（2026-08-11，`@tonycc/api-client@0.1.0` 已发布并完成 registry 安装验证）
 
 平台仓库文件：
 
@@ -315,10 +315,11 @@ git diff --check
   模块解析模式均通过）。
 - [x] 定义版本升级规则以及破坏性 API 变更阻断检查（README semver 规则 +
   `check:version-bump` CI 门：契约变更必须同步递增版本）。
-- [ ] 发布前必须人工确认 registry、版本和包内容；不得覆盖已发布版本。**遗留项**：首个
-  `0.1.0` 版本尚未发布；待用户授权后提交代码、推送 `contract-v0.1.0` tag 触发
-  `contract-package-publish.yml`（凭据用 Secret `CONTRACT_PACKAGE_PUBLISH_TOKEN`，缺省回退
-  `GITHUB_TOKEN`），并在隔离环境完成 registry 安装验证后关闭本任务。
+- [x] 发布前必须人工确认 registry、版本和包内容；不得覆盖已发布版本。
+  2026-08-11：`contract-v0.1.0` tag 推送后 `contract-package-publish.yml` 全部步骤通过，
+  `@tonycc/api-client@0.1.0` 已发布到 GitHub Packages；隔离环境使用只读凭据经
+  `.npmrc` 模板完成 registry 安装与 `components`/`paths` 类型导入验证（Bundler 与
+  Node16 模式均通过）。
 
 验证：
 
@@ -333,12 +334,12 @@ git diff --check
 ```
 
 退出条件：独立环境可以只凭 registry 读取权限安装精确版本，并完成 TypeScript 类型导入；
-发布包不含密钥、后端源码或无关产物。（tarball 隔离安装已于 2026-08-11 验证通过；registry
-安装验证待首个版本发布后执行。）
+发布包不含密钥、后端源码或无关产物。（tarball 与 registry 两种隔离安装验证均已于
+2026-08-11 通过。）
 
 ### 任务 3：在 monorepo 内先完成小程序自包含改造
 
-状态: 未开始
+状态: 未开始（下一项）
 
 步骤：
 
