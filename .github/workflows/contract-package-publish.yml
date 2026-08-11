@@ -1,0 +1,52 @@
+name: Contract Package Publish
+
+# 由发布负责人推送 contract-v<version> tag 触发；tag 版本必须与
+# packages/api-client/package.json 的 version 一致。已发布版本不可覆盖。
+
+on:
+  push:
+    tags:
+      - "contract-v*"
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: contract-package-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          registry-url: "https://npm.pkg.github.com"
+      - run: npm ci
+      - name: Verify tag matches package version
+        run: |
+          tag_version="${GITHUB_REF_NAME#contract-v}"
+          package_version="$(node -p "require('./packages/api-client/package.json').version")"
+          if [ "$tag_version" != "$package_version" ]; then
+            echo "tag 版本 $tag_version 与 package.json 版本 $package_version 不一致" >&2
+            exit 1
+          fi
+      - name: Verify contract reproducibility and contents
+        run: |
+          cd apps/api && uv sync --frozen && uv run python scripts/export_openapi.py
+          cd ../.. && npm --workspace packages/api-client run generate
+          git diff --exit-code -- packages/api-client/openapi.json packages/api-client/src/generated
+          npm run check:openapi-drift
+          npm --workspace packages/api-client run typecheck
+          npm --workspace packages/api-client run check:contents
+      - name: Publish @tonycc/api-client to GitHub Packages
+        run: npm --workspace packages/api-client publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.CONTRACT_PACKAGE_PUBLISH_TOKEN || secrets.GITHUB_TOKEN }}

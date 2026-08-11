@@ -1,0 +1,71 @@
+# @tonycc/api-client
+
+AI 装修渲染平台的版本化 API 契约包。包内只包含：
+
+- `openapi.json`：由 FastAPI 后端导出的 OpenAPI 契约。
+- `src/generated/schema.d.ts`：由 `openapi-typescript` 生成的 TypeScript 类型。
+
+不包含任何密钥、后端实现或运行时逻辑；消费方应以 `import type` 方式引用。
+
+## 使用方式
+
+微信小程序等外部消费方在 `devDependencies` 中固定**精确版本**：
+
+```json
+{
+  "devDependencies": {
+    "@tonycc/api-client": "0.1.0"
+  }
+}
+```
+
+```ts
+import type { components, paths } from "@tonycc/api-client";
+```
+
+约束：
+
+- 禁止使用 `*`、`latest` 或浮动版本范围。
+- 仅使用 `import type`，本包不提供运行时导出。
+- 包发布在 GitHub Packages（`npm.pkg.github.com`），安装方需要具有
+  `read:packages` 权限的只读凭据（`CONTRACT_PACKAGE_READ_TOKEN`）。
+
+## 版本升级规则
+
+遵循 semver，版本一经发布不可覆盖、不可删除：
+
+- **补丁（patch）**：文档、注释或不改变类型的元数据修正。
+- **次版本（minor）**：新增接口、新增可选字段、扩展枚举等向后兼容变更。
+- **主版本（major）**：删除字段、修改字段名/类型、收窄枚举、改变状态语义等破坏性变更。
+
+破坏性变更必须先完成服务端兼容（同时支持线上版与待发布版小程序契约），
+再发布新的主版本；旧版本只有在确认不再有受支持客户端消费后才能停止维护。
+
+任何 `openapi.json` 或 `src/generated/` 的变更都必须同步递增 `package.json`
+的 `version`（CI 的 `check:version-bump` 会强制检查）。
+
+## 发布流程
+
+1. 按生成流程更新契约（禁止手工编辑 `src/generated/*`）：
+
+   ```sh
+   (cd apps/api && uv run python scripts/export_openapi.py)
+   npm --workspace packages/api-client run generate
+   ```
+
+2. 递增 `packages/api-client/package.json` 的 `version`，并在本文件变更记录中
+   新增对应条目。
+3. 本地验证：`typecheck`、`check:openapi-drift`、`check:contents`。
+4. 合并到 `main` 后，由发布负责人创建 tag：`contract-v<version>`
+   （例如 `contract-v0.1.0`），触发 `contract-package-publish.yml` 发布。
+5. 发布凭据使用受保护 CI Secret `CONTRACT_PACKAGE_PUBLISH_TOKEN`
+   （缺省时回退到 workflow 内置 `GITHUB_TOKEN`），不在仓库或 `.npmrc`
+   中保存明文凭据。
+
+## 变更记录
+
+### 0.1.0（2026-08-11）
+
+- 首个可审计契约版本，随微信小程序独立仓库迁移（WX-REPO-001）发布。
+- 包名由 workspace 内部的 `@ai-interior/api-client` 更名为 `@tonycc/api-client`，
+  类型内容与 `main` 分支当前 OpenAPI 契约一致。

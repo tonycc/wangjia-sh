@@ -1,11 +1,33 @@
 {
-  "name": "@ai-interior/api-client",
+  "name": "@tonycc/api-client",
   "version": "0.1.0",
-  "private": true,
+  "description": "AI 装修渲染平台版本化 API 契约包（OpenAPI 与生成类型，仅类型依赖）",
+  "license": "UNLICENSED",
   "type": "module",
+  "types": "./src/generated/schema.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/generated/schema.d.ts"
+    },
+    "./openapi.json": "./openapi.json"
+  },
+  "files": [
+    "openapi.json",
+    "src/generated"
+  ],
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tonycc/wangjia-sh.git",
+    "directory": "packages/api-client"
+  },
   "scripts": {
     "generate": "openapi-typescript openapi.json -o src/generated/schema.d.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check:contents": "node scripts/check-package-contents.mjs",
+    "check:version-bump": "node scripts/check-version-bump.mjs"
   },
   "devDependencies": {
     "openapi-typescript": "^7.4.4",

@@ -290,7 +290,7 @@ git diff --check
 
 ### 任务 2：建立可发布的版本化 API 契约包
 
-状态: 未开始（下一项）
+状态: 进行中（2026-08-11）
 
 平台仓库文件：
 
@@ -303,11 +303,18 @@ git diff --check
 
 步骤：
 
-- [ ] 为当前契约生成一个可审计的初始版本和变更说明。
-- [ ] 用 `npm pack --dry-run` 确认包中只包含允许发布的契约文件。
-- [ ] 在隔离临时项目中从 tarball 安装并导入 `components`、`paths`。
-- [ ] 定义版本升级规则以及破坏性 API 变更阻断检查。
-- [ ] 发布前必须人工确认 registry、版本和包内容；不得覆盖已发布版本。
+- [x] 为当前契约生成一个可审计的初始版本和变更说明（`0.1.0`，见
+  `packages/api-client/README.md` 变更记录）。
+- [x] 用 `npm pack --dry-run` 确认包中只包含允许发布的契约文件（`check:contents` 校验：
+  README、package.json、openapi.json、src/generated/schema.d.ts 共 4 个文件）。
+- [x] 在隔离临时项目中从 tarball 安装并导入 `components`、`paths`（Bundler 与 Node16 两种
+  模块解析模式均通过）。
+- [x] 定义版本升级规则以及破坏性 API 变更阻断检查（README semver 规则 +
+  `check:version-bump` CI 门：契约变更必须同步递增版本）。
+- [ ] 发布前必须人工确认 registry、版本和包内容；不得覆盖已发布版本。**遗留项**：首个
+  `0.1.0` 版本尚未发布；待用户授权后提交代码、推送 `contract-v0.1.0` tag 触发
+  `contract-package-publish.yml`（凭据用 Secret `CONTRACT_PACKAGE_PUBLISH_TOKEN`，缺省回退
+  `GITHUB_TOKEN`），并在隔离环境完成 registry 安装验证后关闭本任务。
 
 验证：
 
@@ -322,7 +329,8 @@ git diff --check
 ```
 
 退出条件：独立环境可以只凭 registry 读取权限安装精确版本，并完成 TypeScript 类型导入；
-发布包不含密钥、后端源码或无关产物。
+发布包不含密钥、后端源码或无关产物。（tarball 隔离安装已于 2026-08-11 验证通过；registry
+安装验证待首个版本发布后执行。）
 
 ### 任务 3：在 monorepo 内先完成小程序自包含改造
 

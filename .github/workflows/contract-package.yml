@@ -1,0 +1,54 @@
+name: Contract Package Verify
+
+on:
+  pull_request:
+    paths:
+      - "apps/api/**"
+      - "packages/api-client/**"
+      - "packages/shared-contracts/**"
+      - ".github/workflows/contract-package.yml"
+  push:
+    branches: [main]
+    paths:
+      - "apps/api/**"
+      - "packages/api-client/**"
+      - "packages/shared-contracts/**"
+      - ".github/workflows/contract-package.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: contract-package-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - run: npm ci
+      - name: Export OpenAPI and verify generated types are up to date
+        run: |
+          cd apps/api && uv sync --frozen && uv run python scripts/export_openapi.py
+          cd ../.. && npm --workspace packages/api-client run generate
+          git diff --exit-code -- packages/api-client/openapi.json packages/api-client/src/generated
+      - run: npm run check:openapi-drift
+      - run: npm --workspace packages/api-client run typecheck
+      - run: npm --workspace packages/shared-contracts run typecheck
+      - name: Verify package contents
+        run: npm --workspace packages/api-client run check:contents
+      - name: Require version bump on contract change
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          CONTRACT_BASE_REF: origin/${{ github.base_ref }}
+        run: npm --workspace packages/api-client run check:version-bump
