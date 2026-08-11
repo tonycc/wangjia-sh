@@ -98,11 +98,20 @@ function readTrackedFiles(root, filesFrom) {
       .filter(Boolean);
   }
 
-  const output = execFileSync("git", ["ls-files", "-z"], {
+  const tracked = execFileSync("git", ["ls-files", "-z"], {
     cwd: root,
     encoding: "utf8",
   });
-  const files = output.split("\0").filter(Boolean);
+  // 同时扫描未跟踪文件（--others --exclude-standard）：.npmrc 等新凭据文件在首次提交前
+  // 也必须通过 secret_material / npmrc_plaintext_token 检查，防止明文 Token 进入 Git 历史。
+  const untracked = execFileSync(
+    "git",
+    ["ls-files", "--others", "--exclude-standard", "-z"],
+    { cwd: root, encoding: "utf8" },
+  );
+  const files = [
+    ...new Set([...tracked.split("\0"), ...untracked.split("\0")].filter(Boolean)),
+  ];
 
   for (const localFile of [
     "scripts/check-ai-render-retired-paths.mjs",
@@ -119,9 +128,32 @@ function isTextFile(path) {
   const name = basename(path);
   return (
     TEXT_EXTENSIONS.has(extname(path).toLowerCase()) ||
+    name === ".npmrc" ||
     name === "Dockerfile" ||
     name.startsWith("Dockerfile.")
   );
+}
+
+// .npmrc 中的认证行只允许使用环境变量占位符，禁止明文 Token。
+const NPMRC_AUTH_LINE = /_authToken\s*=\s*(\S+)/;
+const NPMRC_TOKEN_PLACEHOLDER = /^\$\{[A-Z0-9_]+\}$/;
+
+function scanNpmrcCredentials(file, lines) {
+  const failures = [];
+  if (basename(file) !== ".npmrc") {
+    return failures;
+  }
+  for (let index = 0; index < lines.length; index += 1) {
+    const match = NPMRC_AUTH_LINE.exec(lines[index]);
+    if (match && !NPMRC_TOKEN_PLACEHOLDER.test(match[1])) {
+      failures.push({
+        file,
+        line: index + 1,
+        term: "npmrc_plaintext_token",
+      });
+    }
+  }
+  return failures;
 }
 
 function loadAllowlist(path) {
@@ -154,6 +186,11 @@ function loadAllowlist(path) {
 }
 
 function allowedReason(file, termId, rules) {
+  // 真实凭据类命中（secret_material、npmrc_plaintext_token）不允许被任何规则豁免，
+  // 即使规则使用 terms: ["*"]。
+  if (termId === "secret_material" || termId === "npmrc_plaintext_token") {
+    return "";
+  }
   const rule = rules.find(
     (candidate) =>
       candidate.pathRegex.test(file) &&
@@ -169,7 +206,7 @@ function scanFile(root, file, rules) {
   }
 
   const lines = readFileSync(fullPath, "utf8").split(/\r?\n/);
-  const failures = [];
+  const failures = scanNpmrcCredentials(file, lines);
   for (const definition of TERM_DEFINITIONS) {
     const regex = new RegExp(definition.pattern, definition.flags);
     for (let index = 0; index < lines.length; index += 1) {

@@ -4,7 +4,7 @@
 
 任务名称: 微信小程序独立仓库迁移
 
-状态: 进行中（任务 0-2 已完成，任务 3 为下一项）
+状态: 进行中（任务 0-2 已完成，任务 3 进行中：改造与验证完成，待提交）
 
 计划状态: 已完成（2026-08-11）
 
@@ -75,7 +75,8 @@ packages/api-client/openapi.json
 - 契约包版本一经发布不可覆盖；破坏性变更必须发布新的主版本并先完成服务端兼容。
 - 目标 npm registry、包 namespace 和读取凭据已于任务 1 冻结：GitHub Packages
   （`npm.pkg.github.com`）、`@tonycc/api-client`、发布 Secret
-  `CONTRACT_PACKAGE_PUBLISH_TOKEN`、只读 PAT `CONTRACT_PACKAGE_READ_TOKEN`。
+  `CONTRACT_PACKAGE_PUBLISH_TOKEN`（缺省回退 `GITHUB_TOKEN`）、消费端个人只读 PAT 经
+  `CONTRACT_PACKAGE_READ_TOKEN` 环境变量注入（不在 CI 配置共享 PAT Secret）。
 
 ### 2.3 发布边界
 
@@ -221,9 +222,11 @@ packages/api-client/openapi.json
   流程并禁止直推 `main`；生产发布 tag（`v*`）仅由发布管理员创建。
 - [x] 私有 npm registry：GitHub Packages（`npm.pkg.github.com`）；包名
   `@tonycc/api-client`（GitHub Packages 要求 scope 与账号一致，不使用 `@ai-interior`
-  scope 发布）；发布者使用平台仓库受保护 Secret `CONTRACT_PACKAGE_PUBLISH_TOKEN`；
-  消费者使用最小权限只读 PAT `CONTRACT_PACKAGE_READ_TOKEN`（仅 `read:packages`）；首个
-  发布版本 `0.1.0`，沿用 semver，已发布版本不可覆盖。
+  scope 发布）；发布者使用平台仓库受保护 Secret `CONTRACT_PACKAGE_PUBLISH_TOKEN`
+  （缺省回退 workflow 内置 `GITHUB_TOKEN`）；消费端本地开发由获得包级 Read 授权的团队成员
+  使用个人 `read:packages` PAT，经 `CONTRACT_PACKAGE_READ_TOKEN` 环境变量注入；新仓 CI
+  使用短期 `GITHUB_TOKEN`（任务 4 配置包级 Actions 读取权限）；首个发布版本 `0.1.0`，
+  沿用 semver，已发布版本不可覆盖。
 - [x] 微信侧权限：AppID `wx45c678b5087cefe1`；当前开发、体验、正式发布角色均由用户本人
   微信号担任；后续小程序团队成员加入时在微信公众平台后台添加项目成员与体验成员。Secret
   仅记录名称：`WECHAT_APPID`、`WECHAT_UPLOAD_PRIVATE_KEY`（仅发布管理员本地持有，不入
@@ -339,34 +342,51 @@ git diff --check
 
 ### 任务 3：在 monorepo 内先完成小程序自包含改造
 
-状态: 未开始（下一项）
+状态: 进行中（2026-08-11，改造与全部验证已完成；按用户要求暂不提交，提交推送并冻结新提取
+SHA 后关闭）
 
 步骤：
 
-- [ ] 将 3 个 `../../../../packages/api-client` 引用替换为已发布契约包的类型导入。
-- [ ] 将契约包作为精确版本 `devDependency` 写入小程序 `package.json` 并更新小程序 lockfile。
-- [ ] 将 `packages/api-client/.npmrc.example` 模板纳入新仓候选根目录（`.npmrc` 不含明文
+- [x] 将 3 个 `../../../../packages/api-client` 引用替换为已发布契约包的类型导入
+  （`@tonycc/api-client`，`import type`）。
+- [x] 将契约包作为精确版本 `devDependency` 写入小程序 `package.json` 并更新小程序 lockfile
+  （`@tonycc/api-client@0.1.0`，独立 lockfile 经 `--workspaces=false` 重新生成，从 GitHub
+  Packages 解析）。
+- [x] 将 `packages/api-client/.npmrc.example` 模板纳入新仓候选根目录（`.npmrc` 不含明文
   凭据，Token 经 `CONTRACT_PACKAGE_READ_TOKEN` 环境变量注入），并在任务 3 的隔离验证中
-  覆盖私有 registry 解析（无凭据时明确失败、有只读凭据时可安装）。
-- [ ] 将发布手册和小程序当前维护说明迁入 `apps/wechat-miniapp/docs/`。
-- [ ] 修改 `validate-project-config.mjs`，只读取小程序目录内文件。
-- [ ] 迁移小程序所需的 AI 旧路径静态检查配置，避免拆仓后失去既有退出约束。
-- [ ] 新增独立仓库用 `README.md`、`AGENTS.md`、`.gitignore`、CODEOWNERS 草案和 CI 草案。
-- [ ] 审核 `project.config.json` 与 `project.private.config.json`：提交文件不得包含真实发布私钥
-  或仅应本地保存的配置，且必须在微信开发者工具中验证调整后的配置方式。
-- [ ] 为小程序独立本地联调增加说明：平台后端可从另一 clone 启动，小程序只依赖 API URL。
-- [ ] 处理 UI 设计基线：将小程序团队日常维护所需内容放入新仓候选目录，并记录来源提交；
-  平台历史规格保留，不批量改写历史计划。
+  覆盖私有 registry 解析（无凭据时明确 401 失败、有只读凭据时可安装）。
+- [x] 将发布手册和小程序当前维护说明迁入 `apps/wechat-miniapp/docs/`（发布检查手册、
+  本地开发说明，均记录来源提交 `4052936`）。
+- [x] 修改 `validate-project-config.mjs`，只读取小程序目录内文件（发布手册路径改为
+  `docs/wechat-miniapp-release-checklist.md`，不再引用平台仓库）。
+- [x] 迁移小程序所需的 AI 旧路径静态检查配置，避免拆仓后失去既有退出约束（复制扫描器并
+  新增重定根 allowlist，`npm run check:ai-render-retired-paths` 通过）。
+- [x] 新增独立仓库用 `README.md`、`AGENTS.md`、`.gitignore`、CODEOWNERS 草案和 CI 草案
+  （`.github/workflows/ci.yml`，含只读凭据注入与 fork PR 不泄漏说明）。
+- [x] 审核 `project.config.json` 与 `project.private.config.json`：两者均不含真实发布私钥；
+  `project.private.config.json` 仅含 AppID 与本机编译设置，已被平台 `.gitignore` 与新仓候选
+  `.gitignore` 双重忽略；本次未改动配置文件本身，新仓的开发者工具打开验证纳入任务 5 的
+  全新 clone 验收。
+- [x] 为小程序独立本地联调增加说明：平台后端可从另一 clone 启动，小程序只依赖 API URL
+  （`docs/local-development.md`）。
+- [x] 处理 UI 设计基线：将小程序团队日常维护所需内容放入新仓候选目录，并记录来源提交；
+  平台历史规格保留，不批量改写历史计划（`docs/design/final-ui/`，来源 `4052936`）。
+
+附加改动（过渡期必需）：`deploy.yml` 的 verify-wechat job 改为按小程序独立 lockfile
+真实安装（`cd apps/wechat-miniapp && npm ci --workspaces=false`），凭据只使用短期
+`GITHUB_TOKEN`（`packages: read`）并在 step 级注入；admin/contracts 等无关 job 不持有包读取
+权限。平台仓库根不放置 `.npmrc`：根 lockfile 以 workspace link 解析契约包无需 registry 映射，
+且 project 级认证行会以更高优先级覆盖发布 workflow 的 `NODE_AUTH_TOKEN`。
 
 验证：
 
 ```sh
-npm --prefix apps/wechat-miniapp ci
+(cd apps/wechat-miniapp && npm ci --workspaces=false)
 npm --prefix apps/wechat-miniapp run typecheck
 npm --prefix apps/wechat-miniapp run lint
 npm --prefix apps/wechat-miniapp test
 npm --prefix apps/wechat-miniapp run validate:project
-cd apps/wechat-miniapp && npm run validate:ui
+cd apps/wechat-miniapp && npm run validate:ui && npm run check:ai-render-retired-paths && cd ../..
 git diff --check
 ```
 
@@ -389,6 +409,11 @@ lockfile 的临时目录，从零执行相同命令。不得通过软链接或�
   用户工作区执行破坏性历史重写。
 - [ ] 检查提交作者、时间、文件历史和大文件，确认没有平台密钥或无关目录进入候选历史。
 - [ ] 由获授权人员创建目标仓库并配置初始团队权限。
+- [ ] 在 GitHub Packages 的 `@tonycc/api-client` 包设置中授予新仓库 Actions 读取权限
+  （Manage Actions access），使新仓 CI 仅凭短期 `GITHUB_TOKEN` 即可安装契约包，不使用长期 PAT。
+- [ ] 在包设置中为小程序团队成员授予包级 Read 权限（Collaborators and teams），并由非
+  owner 成员使用个人 `read:packages` PAT 完成本地 `npm ci` 验收；仅有 PAT scope 而无包级
+  授权时非 owner 安装会 403。
 - [ ] 推送候选分支；在保护规则和 CI 生效前不得把它声明为正式 `main`。
 - [ ] 在全新 clone 中执行独立安装和全量自动验证。
 
@@ -401,6 +426,7 @@ npm run lint
 npm test
 npm run validate:project
 npm run validate:ui
+npm run check:ai-render-retired-paths
 git diff --check
 ```
 
@@ -413,7 +439,8 @@ git diff --check
 步骤：
 
 - [ ] 启用默认分支保护、必需状态检查、评审人数和 CODEOWNERS。
-- [ ] 将契约 registry 只读凭据配置为最小权限 Secret，并验证 fork/外部 PR 不泄漏 Secret。
+- [ ] 确认新仓 CI 仅凭短期 `GITHUB_TOKEN` 安装契约包（任务 4 的包级 Actions 授权），不配置
+  共享 PAT Secret；fork/外部 PR 在 CI 中被显式拒绝且无任何凭据注入。
 - [ ] 建立开发、体验和正式发布角色；生产发布需要独立审批。
 - [ ] 将 AppID、上传私钥和其他发布凭据放入对应环境或授权人员本地配置，禁止提交。
 - [ ] 固化版本号、tag、提交 SHA、契约包版本、体验版验收和正式发布记录模板。
@@ -481,6 +508,7 @@ npm run lint
 npm test
 npm run validate:project
 npm run validate:ui
+npm run check:ai-render-retired-paths
 git diff --check
 ```
 

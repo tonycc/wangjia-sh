@@ -3,7 +3,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const repoRoot = path.resolve(projectRoot, "../..");
 const projectConfigPath = path.join(projectRoot, "project.config.json");
 const projectConfig = JSON.parse(readFileSync(projectConfigPath, "utf8"));
 const miniprogramRoot = path.join(projectRoot, projectConfig.miniprogramRoot ?? "miniprogram");
@@ -70,8 +69,9 @@ const requiredPages = [
   "pages/lead-success/index",
 ];
 const releaseChecklistPath = path.join(
-  repoRoot,
-  "docs/runbooks/wechat-miniapp-release-checklist.md",
+  projectRoot,
+  "docs",
+  "wechat-miniapp-release-checklist.md",
 );
 const bottomTabPages = [
   "pages/home/index",
@@ -217,7 +217,7 @@ if (!Array.isArray(appJson.requiredPrivateInfos) ||
 }
 
 if (!existsSync(releaseChecklistPath)) {
-  errors.push("缺少微信端发布检查手册: docs/runbooks/wechat-miniapp-release-checklist.md");
+  errors.push("缺少微信端发布检查手册: docs/wechat-miniapp-release-checklist.md");
 }
 
 for (const page of appJson.pages ?? []) {

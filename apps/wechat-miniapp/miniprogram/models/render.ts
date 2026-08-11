@@ -1,4 +1,4 @@
-import type { components } from "../../../../packages/api-client/src/generated/schema";
+import type { components } from "@tonycc/api-client";
 
 export type RenderAsset = components["schemas"]["RenderAsset"];
 export type RenderJob = components["schemas"]["RenderJob"];

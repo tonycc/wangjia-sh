@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# 私有契约包 @tonycc/api-client 的读取使用 workflow 内置短期 GITHUB_TOKEN
+# （packages: read），不使用长期 PAT。前提：契约包已在 GitHub Packages 的
+# 包设置中授予本仓库 Actions 读取权限（迁移任务 4 配置）。
+# fork PR 不注入任何凭据并直接失败，防止生命周期脚本或测试读取 Token；
+# 外部贡献者应在仓库内开分支发起 PR。
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: miniapp-ci-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reject fork pull requests
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        run: |
+          echo "fork PR 不注入包读取凭据；请在仓库内开分支发起 PR" >&2
+          exit 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+        env:
+          CONTRACT_PACKAGE_READ_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run validate:project
+      - run: npm run validate:ui
+      - run: npm run check:ai-render-retired-paths
+      - run: git diff --check

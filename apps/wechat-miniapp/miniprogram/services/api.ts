@@ -1,4 +1,4 @@
-import type { components, paths } from "../../../../packages/api-client/src/generated/schema";
+import type { components, paths } from "@tonycc/api-client";
 import { env } from "../config/env";
 import {
   clearSession,

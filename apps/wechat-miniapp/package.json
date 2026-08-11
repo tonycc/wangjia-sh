@@ -6,12 +6,14 @@
     "dev": "echo \"Open apps/wechat-miniapp in WeChat DevTools\"",
     "validate:project": "node scripts/validate-project-config.mjs",
     "validate:ui": "node scripts/validate-ui-contract.mjs",
+    "check:ai-render-retired-paths": "node scripts/check-ai-render-retired-paths.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint miniprogram --ext .ts",
     "test": "vitest run"
   },
   "devDependencies": {
     "@eslint/js": "^9.11.1",
+    "@tonycc/api-client": "0.1.0",
     "miniprogram-api-typings": "^4.0.8",
     "typescript": "^5.6.2",
     "typescript-eslint": "^8.7.0",

@@ -101,16 +101,23 @@ jobs:
       cancel-in-progress: true
     permissions:
       contents: read
+      packages: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
           cache: npm
-      - run: npm ci
-      - run: npm run typecheck:wechat
-      - run: npm --workspace apps/wechat-miniapp run validate:project
-      - run: npm --workspace apps/wechat-miniapp run validate:ui
+      # 过渡期要求：小程序依赖必须按独立 lockfile 从 GitHub Packages 真实安装，
+      # 而不是通过根 workspace 链接本地 packages/api-client，确保拆仓后安装路径可用。
+      # 凭据只使用短期 GITHUB_TOKEN（packages: read），step 级注入。
+      - name: Install miniapp dependencies from standalone lockfile
+        run: cd apps/wechat-miniapp && npm ci --workspaces=false
+        env:
+          CONTRACT_PACKAGE_READ_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: npm --prefix apps/wechat-miniapp run typecheck
+      - run: npm --prefix apps/wechat-miniapp run validate:project
+      - run: npm --prefix apps/wechat-miniapp run validate:ui
 
   verify-contracts:
     if: ${{ needs.changes.outputs.contracts == 'true' }}

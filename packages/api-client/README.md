@@ -27,8 +27,10 @@ import type { components, paths } from "@tonycc/api-client";
 
 - 禁止使用 `*`、`latest` 或浮动版本范围。
 - 仅使用 `import type`，本包不提供运行时导出。
-- 包发布在 GitHub Packages（`npm.pkg.github.com`），安装方需要具有
-  `read:packages` 权限的只读凭据（`CONTRACT_PACKAGE_READ_TOKEN`）。
+- 包发布在 GitHub Packages（`npm.pkg.github.com`）。安装方必须是已在包设置中获得
+  包级 Read 授权的账号（仅有 PAT scope 而无包级授权会 403），并使用其个人
+  `read:packages` 凭据通过环境变量 `CONTRACT_PACKAGE_READ_TOKEN` 注入；CI 使用
+  workflow 内置短期 `GITHUB_TOKEN`（需在包设置中授予对应仓库 Actions 读取权限）。
 
 ## 消费端 registry 配置
 

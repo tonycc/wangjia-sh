@@ -1,0 +1,28 @@
+# OS and editor files
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Dependencies and build outputs
+node_modules/
+miniprogram_npm/
+dist/
+
+# Local agent/workflow state
+.superpowers/
+.claude/
+test-results/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# 微信开发者工具本地私有配置（AppID 覆盖、本机编译设置）
+project.private.config.json
+
+# Logs
+*.log
+npm-debug.log*
