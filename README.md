@@ -75,9 +75,7 @@ uv run ruff check app tests
 
 ```sh
 npm run typecheck:admin
-npm run typecheck:wechat
 npm run lint:admin
-npm run lint:wechat
 npm run check:openapi-drift
 ```
 
