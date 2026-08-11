@@ -12,7 +12,7 @@
 - [项目管理前端设计](2026-06-21-project-management-frontend-design.md) — 项目主数据前端闭环与智能算量关联入口
 - [智能算量 Mock 数据与紧凑列表设计](2026-06-22-quantity-mock-ui-design.md) — 当前管理端 Quantity repository 与内置验收样例
 - [智能算量只读详情与操作页导航设计](2026-06-23-quantity-readonly-detail-operation-navigation-design.md) — 当前详情、材料匹配、版本、导出与同步异常页面职责
-- [管理端列表页样式规范](2026-06-28-admin-list-page-style-spec.md) — 管理端列表页统一骨架与样式约定
+- [管理端 Web 全局设计规范](2026-06-28-admin-list-page-style-spec.md) — 管理端全局布局、Token、组件模式与列表页统一约定
 - [AI 模型配置中心设计](2026-06-30-ai-model-registry-design.md) — AI 模型注册中心、租户默认模型与渲染协议工厂的权威设计说明
 - [轻量应用服务器规范化生产部署设计](2026-07-02-lighthouse-production-deployment-design.md) — 单机生产加固、不可变镜像发布、显式迁移、异机备份与托管服务演进边界
 - [AI 唯一生产渲染链优化设计](2026-07-24-ai-only-production-rendering-design.md) — **已确认的当前渲染目标态权威规格**：带家具布局 → 同源白模/Semantic/实例图 → 多图 AI 主渲染 → 结构质量闸与局部修复；已删除 PBR/Blender/shadow，Liblib、旧 Refiner 与单图协议在供应商 Spike GO 后退出
@@ -41,6 +41,7 @@
 - [AI-RENDER-610 受控生产环境上线](../plans/2026-07-28-task-ai-render-610-controlled-production-launch-implementation-plan.md) — L0 `BLOCKED` 为历史快照；用户确认 production 已有真实流量，精确 SHA/config 待 AI-RENDER-620 R0 补证
 - [AI-RENDER-620 真实户型输入保真与三图风格控制整改](../plans/2026-07-29-task-ai-render-620-input-fidelity-style-ref-implementation-plan.md) — R8 本地真实流程缺陷修复完成，待新任务复测
 - [W9.6 户型墙体编辑实施计划](../plans/2026-07-28-task-W9.6-floorplan-wall-editing-implementation-plan.md) — 已完成（2026-08-03）
+- [WX-REPO-001 微信小程序独立仓库迁移实施计划](../plans/2026-08-11-task-WX-REPO-001-wechat-miniapp-repository-extraction-implementation-plan.md) — 进行中（任务 0-1 已完成，任务 2 为下一项）
 
 已完成的 AI-RENDER-000/200、B2.5-B2.8、C1-C9、D0-D7-A 和 L0 任务级计划已将关键
 结论合并到上述总记录，原文仅通过 Git 历史追溯。AI-001、供应链 P0/P1 和智能算量 v2

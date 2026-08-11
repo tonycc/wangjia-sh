@@ -7,7 +7,7 @@
 关联规格:
 
 - [AI 唯一生产渲染链优化设计](./2026-07-24-ai-only-production-rendering-design.md)
-- [管理端列表页样式规范](./2026-06-28-admin-list-page-style-spec.md)
+- [管理端 Web 全局设计规范](./2026-06-28-admin-list-page-style-spec.md)
 
 ## 1. 背景
 
@@ -278,7 +278,7 @@ draft ──发布闸通过──> active ──正常退出──> retired
 
 ### 6.1 资产列表
 
-列表遵循管理端列表页样式规范，使用：
+列表遵循管理端 Web 全局设计规范中的列表页章节，使用：
 
 ```text
 .ops-page

@@ -1,14 +1,15 @@
 <!--
-  列表页脚手架模板
+  管理端列表页脚手架模板
   ------------------------------------------------------------------
   新增管理端列表页时，复制本文件到 src/views/<module>/ 下改名使用，
-  按本骨架填充即可满足《管理端列表页样式规范》
+  按本骨架填充即可满足《管理端 Web 全局设计规范》的列表页章节
   (docs/superpowers/specs/2026-06-28-admin-list-page-style-spec.md)。
 
   规范要点：
   - 根容器直接用 .ops-page，不叠加仅重申 gap 的冗余根 class。
   - 提示（el-alert）只放根容器顶部，不在表格 panel 内嵌套 alert。
   - 筛选区/内容区各自包裹在 .content-panel 内。
+  - 内容区默认占满壳层可用宽度，禁止无意义的窄 max-width；主数据列弹性扩展，操作列合理固定。
   - 表格用 <el-table class="data-table"> + v-loading + empty-text，
     禁用原生 <table>，不在表格场景外置 <el-empty>。
   - .status-tabs 系列为全局类（见 styles.css），不要在 scoped 内重复定义。

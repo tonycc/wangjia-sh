@@ -61,7 +61,7 @@ mock repository 返回完整业务状态，但 Store 沿用现有字段裁剪逻
 
 ## 5. 列表视觉规则
 
-列表页必须复用管理端既有视觉系统：
+列表页必须复用[管理端 Web 全局设计规范](./2026-06-28-admin-list-page-style-spec.md)中的列表页章节：
 
 - 使用 `.ops-page`、`.content-panel`、`.filter-bar`、`.data-table` 和全局字号 token；
 - 使用 `el-input`、`el-select`、`el-button`、`el-table size="small"` 与 `el-tag size="small"`，不再使用原生 input、select、table；
