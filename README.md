@@ -6,7 +6,7 @@
 
 - [项目当前进度](docs/project-progress.md) —— 以代码仓库当前 `main` 实际落地为准的权威现状文档
 - [本地开发运行手册](docs/runbooks/local-development.md)
-- [Web 管理端产品方案](docs/product/admin-web-product-solution.md)
+- [Web 管理端产品方案](docs/product/admin-web-product-solution.md)（MVP 阶段历史方案，当前以规格索引为准）
 - [微信小程序高保真 UI 基准](docs/product/prototypes/final-ui/README.md)
 - [OpenAPI 与 API Client 说明](docs/api/openapi-notes.md)
 - [SU 算量插件接口对接文档](docs/api/su-plugin-integration.md)

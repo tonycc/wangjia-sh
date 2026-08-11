@@ -1,5 +1,11 @@
 # 微信小程序 MVP 原型说明
 
+> **历史文档（2026-08-11 标注）**：本文为 MVP 阶段原型说明，页面流程已过期
+> （当前主链路为户型确认 → 风格选择 → 布局确认 → render-space 页内逐空间出图）。
+> 当前依据：小程序独立仓库 `wangjia-sh-app` 的 `docs/wechat-miniapp-release-checklist.md`
+> 与 `docs/design/final-ui/`；`final-ui` PNG 仅作历史视觉风格参考。内容保留供决策追溯，
+> 不再作为开发依据。
+
 - 日期: 2026-05-14
 - 状态: Approved
 - 范围: 最终 UI 设计稿、页面流程、页面字段、状态与接口依赖

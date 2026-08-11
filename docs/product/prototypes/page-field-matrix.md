@@ -1,5 +1,9 @@
 # 页面字段矩阵与 API 契约输入
 
+> **历史文档（2026-08-11 标注）**：本文为 MVP 阶段页面字段与契约输入矩阵，当前 API
+> 契约以后端 FastAPI/OpenAPI 导出（`packages/api-client/openapi.json`）为唯一来源。
+> 内容保留供决策追溯，不再作为契约依据。
+
 - 日期: 2026-05-02
 - 状态: Approved
 - 范围: 小程序、Web 管理端、配置页面组、MVP API 契约输入
