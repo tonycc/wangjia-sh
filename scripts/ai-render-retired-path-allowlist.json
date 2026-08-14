@@ -134,6 +134,20 @@
       "reason": "SceneSpec V2 冻结现行家具控制配方名称，不是已删除的旧渲染链。"
     },
     {
+      "path_pattern": "^infra/model-derivation/(Dockerfile|README\\.md|convert_fbx\\.py|converter_protocol\\.py|verify_smoke\\.py)$",
+      "terms": [
+        "blender"
+      ],
+      "reason": "ASSET-MODEL-003 的隔离 CPU-only Blender 只执行离线设计资产 ETL，不进入 API 镜像或在线效果图渲染链。"
+    },
+    {
+      "path_pattern": "^(apps/api/app/core/config\\.py|infra/production/docker-compose\\.yml|infra/production/scripts/(bootstrap|deploy)\\.sh)$",
+      "terms": [
+        "blender"
+      ],
+      "reason": "这些最小装配文件只配置和验证独立 model-derivation Worker；API Dockerfile与在线渲染领域仍不得包含 Blender。"
+    },
+    {
       "path_pattern": "^apps/admin-web/src/.*\\.vue$",
       "terms": [
         "shadow"

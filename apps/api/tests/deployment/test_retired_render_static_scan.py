@@ -56,3 +56,29 @@ def test_static_scan_fails_closed_for_high_confidence_secret(tmp_path: Path) -> 
 
     assert result.returncode != 0
     assert "secret_material" in result.stderr
+
+
+def test_static_scan_allows_blender_only_in_offline_model_converter(tmp_path: Path) -> None:
+    converter = tmp_path / "infra/model-derivation/convert_fbx.py"
+    converter.parent.mkdir(parents=True)
+    converter.write_text("runtime = 'blender'\n", encoding="utf-8")
+    files = tmp_path / "files.txt"
+    files.write_text("infra/model-derivation/convert_fbx.py\n", encoding="utf-8")
+
+    result = _run_scanner(tmp_path, files)
+
+    assert result.returncode == 0, result.stderr
+
+
+def test_static_scan_still_rejects_blender_in_api_image(tmp_path: Path) -> None:
+    dockerfile = tmp_path / "apps/api/Dockerfile"
+    dockerfile.parent.mkdir(parents=True)
+    dockerfile.write_text("RUN install blender\n", encoding="utf-8")
+    files = tmp_path / "files.txt"
+    files.write_text("apps/api/Dockerfile\n", encoding="utf-8")
+
+    result = _run_scanner(tmp_path, files)
+
+    assert result.returncode != 0
+    assert "apps/api/Dockerfile:1" in result.stderr
+    assert "blender" in result.stderr

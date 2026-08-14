@@ -23,6 +23,9 @@ def test_deploy_workflow_verifies_builds_packages_and_deploys_sha_images() -> No
     assert "smoke is executed inside deploy.sh" in source
     assert "npm run check:ai-render-retired-paths" in source
     assert "command_timeout: 90m" in source
+    assert "wangjia-sh-model-derivation:${{ github.sha }}" in source
+    assert "infra/model-derivation/Dockerfile" in source
+    assert "platforms: linux/amd64" in source
     assert source.count("passphrase: ${{ secrets.DEPLOY_SSH_PASSPHRASE }}") == 2
     assert source.count("needs.verify.result == 'success'") == 2
     assert "needs.build.result == 'success'" in source

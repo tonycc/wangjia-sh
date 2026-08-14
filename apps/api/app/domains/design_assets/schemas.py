@@ -168,10 +168,49 @@ class DesignAssetDerivationJobView(BaseModel):
     profile_version: str
     profile_hash: str
     attempt_count: int
+    max_attempts: int
+    retryable: bool
     error_code: str | None = None
     error_message: str | None = None
     created_at: datetime
     updated_at: datetime
+
+
+class DesignAssetArtifactView(BaseModel):
+    id: str
+    derivation_job_id: str
+    purpose: str
+    variant: str
+    format: str
+    mime_type: str
+    object_path: str
+    content_hash: str
+    byte_size: int
+    triangle_count: int | None = None
+    vertex_count: int | None = None
+    material_count: int | None = None
+    draw_call_count: int | None = None
+    max_texture_edge_px: int | None = None
+    max_image_edge_px: int | None = None
+    profile_version: str
+    profile_hash: str
+    quality_status: str
+    created_at: datetime
+
+
+class DesignAssetValidationReportView(BaseModel):
+    id: str
+    derivation_job_id: str
+    artifact_id: str | None = None
+    report_key: str
+    scope: str
+    status: str
+    profile_version: str
+    profile_hash: str
+    issues: list[Any]
+    metrics: dict[str, Any]
+    report_hash: str
+    created_at: datetime
 
 
 class DesignAssetSourceView(BaseModel):
@@ -203,6 +242,8 @@ class DesignAssetVersionView(BaseModel):
     canonical_forward_axis: str | None = None
     lods: list[DesignAssetLodView]
     derivation_jobs: list[DesignAssetDerivationJobView]
+    artifacts: list[DesignAssetArtifactView]
+    validation_reports: list[DesignAssetValidationReportView]
     missing_purposes: list[str]
     activation_issue: dict[str, str] | None = None
     created_at: datetime

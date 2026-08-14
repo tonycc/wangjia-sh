@@ -9,6 +9,7 @@ WORKER_QUEUE_NAMES = (
     "render",
     "ai",
     "quality",
+    "model-derivation",
 )
 
 
@@ -19,7 +20,11 @@ def create_celery_app() -> Celery:
         broker=settings.redis_url,
         # quality_tasks 独立模块(阶段 B1 异步 shadow):注册即绑定 quality queue;
         # 部署侧 docker-compose/start-local.sh 的 worker -Q 已含 quality。
-        include=("app.workers.tasks", "app.workers.quality_tasks"),
+        include=(
+            "app.workers.tasks",
+            "app.workers.quality_tasks",
+            "app.workers.design_asset_tasks",
+        ),
     )
     app.conf.update(
         task_default_queue="default",
@@ -33,6 +38,11 @@ def create_celery_app() -> Celery:
             "dispatch-outbox-events": {
                 "task": "app.workers.tasks.dispatch_outbox_events",
                 "schedule": settings.outbox_dispatch_interval_seconds,
+                "options": {"queue": "default"},
+            },
+            "dispatch-design-asset-derivations": {
+                "task": "design_asset.dispatch_derivations",
+                "schedule": settings.model_derivation_dispatch_interval_seconds,
                 "options": {"queue": "default"},
             },
         },

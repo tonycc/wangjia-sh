@@ -4,7 +4,7 @@
 
 本文定义 AI 装修渲染平台首次部署到腾讯云轻量应用服务器时的规范化生产方案。当前服务器为全新实例，没有需要迁移的历史数据；现阶段采用单机 Docker Compose 架构，但必须从第一天建立可追溯发布、显式数据库迁移、异机备份、健康检查、失败回滚和向腾讯云托管服务平滑演进的边界。
 
-本文只设计生产部署与运维能力，不改变业务范围、API 契约、计费规则或渲染主链路。具体开发必须在本文确认后另行编写实施计划。
+本文只设计生产部署与运维能力，不改变业务范围、API 契约、计费规则或渲染主链路。具体开发必须在本文确认后另行编写实施计划。2026-08-14 起，ASSET-MODEL-003 在不恢复旧在线 PBR/Blender 渲染链的前提下，增加隔离的 CPU-only 设计模型派生 Worker；其增量约束以[设计模型自动派生优化设计](2026-08-14-design-model-derivation-optimization-design.md)和对应任务计划为准。
 
 ## 2. 背景与问题
 
@@ -23,7 +23,7 @@
 
 ### 3.1 目标
 
-- 单台轻量应用服务器运行 Nginx、API、Admin Web、Celery、PostgreSQL、Redis 和 MinIO。
+- 满足资源门槛时，单台 x86_64 轻量应用服务器运行 Nginx、API、Admin Web、通用 Celery、CPU-only 模型派生 Worker、PostgreSQL、Redis 和 MinIO。
 - 服务器不保存完整源码和 Git 历史，只保存生产部署包、真实环境变量和运行数据。
 - 每个生产镜像都能追溯到唯一 Git SHA。
 - 首次部署与后续发布都保证数据库迁移成功后才启动依赖数据库的进程。
@@ -38,7 +38,7 @@
 - 本阶段不实现多节点高可用、CLB、自动伸缩或跨可用区容灾。
 - 本阶段不引入 Prometheus、Grafana、ELK 等自建重型监控栈。
 - 本阶段不实施 PostgreSQL WAL 归档或分钟级时间点恢复。
-- 本阶段不购买或接入腾讯云托管 PostgreSQL、Redis；COS 仅用于异机备份。
+- 本阶段不购买或接入腾讯云托管 PostgreSQL、Redis；通用业务对象仍使用 MinIO 并异机备份到 COS。设计模型源文件和派生产物是 ASSET-MODEL-003 的专项例外，直接写入独立私有 COS Bucket。
 - 本阶段不改变微信小程序发布流程。
 
 ## 4. 总体架构
@@ -59,12 +59,16 @@ Docker 内部网络
    |-- admin-web
    |-- celery-worker
    |-- celery-beat
+   |-- model-derivation-worker（CPU-only，单并发）
    |-- postgres + 持久化卷
    |-- redis + 持久化卷
    `-- minio + 持久化卷
 
 宿主机 systemd timer
-   `-- backup 脚本 -> 私有 COS Bucket
+   `-- backup 脚本 -> 私有备份 COS Bucket
+
+API / model-derivation-worker
+   `-- 设计模型源与派生产物 -> 私有模型 COS Bucket
 ```
 
 生产 Compose 必须固定使用 `--project-name wangjia-prod`，避免部署目录或文件名变化导致 Compose 创建新的网络和数据卷。
@@ -106,14 +110,17 @@ infra/production/
 其中：
 
 - `.env.production` 保存长期基础设施配置与密钥，权限必须为 `600`。
-- `.release.env` 只保存当前 API 与 Admin Web 的不可变镜像标签，内容固定为：
+- `.release.env` 只保存当前 API、Admin Web 与 Model Derivation Worker 的不可变镜像标签，内容固定为：
 
   ```dotenv
   API_IMAGE=ghcr.io/<owner>/wangjia-sh-api:<git-sha>
   ADMIN_WEB_IMAGE=ghcr.io/<owner>/wangjia-sh-admin-web:<git-sha>
+  MODEL_DERIVATION_IMAGE=ghcr.io/<owner>/wangjia-sh-model-derivation:<git-sha>
+  MODEL_DERIVATION_ENABLED=true
   ```
 
 - `.release.previous.env` 保存上一次成功版本，用于应用镜像回滚。
+- `MODEL_DERIVATION_ENABLED=false` 只用于首次三镜像发布回滚到历史两镜像版本：回滚脚本停止候选模型 Worker，同时保持 release 文件仍可被新 Compose 解析；普通成功版本固定为 `true`。
 - 真实 `.env.production` 不进入 Git、不由 CI 覆盖、不随发布包回传。
 - Admin Web 继续使用 `apps/admin-web/Dockerfile` 构建独立 Nginx 静态文件镜像，并保留 Compose `admin-web` 服务和 `/admin/` 健康检查。
 
@@ -130,17 +137,18 @@ docker compose \
   <command>
 ```
 
-生产 Compose 中 `API_IMAGE` 与 `ADMIN_WEB_IMAGE` 必须使用 `${VAR:?message}`，不得为它们提供 `latest` 默认值。
+生产 Compose 中 `API_IMAGE`、`ADMIN_WEB_IMAGE` 与 `MODEL_DERIVATION_IMAGE` 必须使用 `${VAR:?message}`，不得为它们提供 `latest` 默认值。
 
 ## 6. 镜像与 CI/CD
 
 ### 6.1 镜像规则
 
-API 与 Admin Web 镜像必须同时发布 Git SHA 标签：
+API、Admin Web 与 Model Derivation Worker 镜像必须同时发布 Git SHA 标签：
 
 ```text
 ghcr.io/<owner>/wangjia-sh-api:<git-sha>
 ghcr.io/<owner>/wangjia-sh-admin-web:<git-sha>
+ghcr.io/<owner>/wangjia-sh-model-derivation:<git-sha>
 ```
 
 可以额外维护 `latest` 供人工查看，但生产 Compose 不得使用 `latest`、浮动分支标签或缺省回退值。
@@ -150,7 +158,7 @@ ghcr.io/<owner>/wangjia-sh-admin-web:<git-sha>
 GitHub Actions 拆分为以下顺序：
 
 1. `verify`：运行后端测试与 ruff、管理端 typecheck、微信小程序 typecheck、契约漂移检查，以及部署脚本语法和 Compose 配置检查。
-2. `build`：构建并推送 API、Admin Web 的 Git SHA 镜像。
+2. `build`：构建并推送 API、Admin Web 与固定 `linux/amd64` Model Derivation 的 Git SHA 镜像；模型镜像构建必须真实执行自建 FBX 转换冒烟。
 3. `package`：打包 `infra/production/`，记录部署包版本。
 4. `deploy`：通过 SSH/SCP 更新服务器部署包和 `.release.env`，不执行 `git pull`。
 5. `smoke`：部署后运行冒烟测试并记录结果。
@@ -196,9 +204,9 @@ services:
         condition: service_completed_successfully
 ```
 
-`celery-worker` 与 `celery-beat` 同样依赖 `migration: condition: service_completed_successfully`。即使修改后的 API `entrypoint.sh` 仅执行 `exec "$@"`，migration 仍显式设置 `entrypoint: []`，避免未来 API 镜像入口变化影响一次性迁移任务。
+`celery-worker`、`celery-beat` 与 `model-derivation-worker` 同样依赖 `migration: condition: service_completed_successfully`。即使修改后的 API `entrypoint.sh` 仅执行 `exec "$@"`，migration 仍显式设置 `entrypoint: []`，避免未来 API 镜像入口变化影响一次性迁移任务。
 
-`api`、`celery-worker` 和 `celery-beat` 必须依赖：
+`api`、`celery-worker`、`celery-beat` 和 `model-derivation-worker` 必须依赖：
 
 ```yaml
 condition: service_completed_successfully
@@ -233,10 +241,10 @@ Alembic `upgrade head` 是幂等操作，首次部署或发布流程中因重建
 1. 校验 `.env.production` 与当前模板。
 2. 保存当前 `.release.env` 为 `.release.previous.env`。
 3. 将新 Git SHA 写入同目录的 `.release.env.tmp`，校验字段完整并设置权限为 `600`；拉取、迁移和启动候选版本时显式加载该临时文件。
-4. 拉取新镜像。
+4. 拉取新镜像；在切换应用前执行模型镜像内的 `Blender --version`，确认候选运行时可在当前宿主机启动。
 5. 启动或确认 PostgreSQL、Redis、MinIO 健康。
 6. 显式运行 migration 服务。
-7. 更新 API、Admin Web、Celery Worker 与 Beat。
+7. 更新 API、Admin Web、通用 Celery Worker、Beat 与 Model Derivation Worker；模型 Worker 固定单并发、单预取、非 root、CPU/内存/PID 限制。
 8. 等待容器健康。
 9. 执行外部冒烟测试。
 10. 成功后执行 `mv .release.env.tmp .release.env` 原子替换当前版本；失败则删除临时文件。只有步骤 7 的应用容器切换已经开始时，才加载 `.release.previous.env` 并重新启动旧应用镜像；步骤 1–6 失败不重建仍在运行的旧应用容器。
@@ -261,8 +269,8 @@ Alembic `upgrade head` 是幂等操作，首次部署或发布流程中因重建
 
 - 新镜像拉取失败、迁移失败、容器不健康或冒烟失败：发布失败。
 - 迁移失败发生在应用切换前时，保留旧应用运行。
-- 应用切换后失败时，将 `.release.previous.env` 对应的 API/Admin 镜像重新启动。
-- Celery Worker 与 Beat 必须和 API 使用相同的 API 镜像 SHA 一并回滚。
+- 应用切换后失败时，将 `.release.previous.env` 对应的 API/Admin/Model Derivation 镜像重新启动。
+- 通用 Celery Worker 与 Beat 必须和 API 使用相同的 API 镜像 SHA 一并回滚；Model Derivation Worker 使用同一发布 Git SHA 的独立镜像一并回滚。
 - 数据库迁移不可逆或旧镜像已不兼容新 schema 时，禁止自动回滚，按实施计划中的人工处置流程执行。
 
 ## 9. 对象存储与访问性能
@@ -283,6 +291,18 @@ MinIO Bucket 不设置匿名公共读。现有 `/assets/` 直连 MinIO 和匿名
 私有 Bucket 会使首次图片读取经过 Python API，CPU、连接数和内存开销高于 Nginx 直接代理公共 MinIO。单机低并发阶段接受该成本，并通过 Nginx 缓存减少重复回源。
 
 当图片流量、并发或带宽成为瓶颈时，优先迁移至 COS + CDN 或使用受控签名 URL，而不是继续扩大 Python 代理吞吐。迁移时保持对象 key 和公开域名稳定，避免修改业务表中的资源引用。
+
+### 9.3 设计模型私有 COS
+
+设计模型源文件与派生产物不经过单机 MinIO：API 使用独立 `DESIGN_MODEL_COS_*` 配置签发
+浏览器 PUT 并完成 staging 到不可变源对象的收口，模型 Worker 从同一 Bucket 下载源对象并
+上传内容寻址 GLB/WebP/manifest。Bucket 使用地域级 endpoint、`virtual` 寻址、版本控制、
+默认加密和可信管理端 CORS，不允许公开读。
+
+生产同机模式只支持 `linux/amd64`，发布前检查至少 4 vCPU、8 GiB 宿主机内存和 3 GiB Docker
+盘可用空间；转换容器默认限制 2 CPU / 4 GiB / 256 PID，Celery `concurrency=1`、
+`prefetch=1`。资源不足时停止本机模型 Worker，将同一不可变镜像迁到同地域 x86_64 CVM；
+不得通过降低 Artifact Profile 硬预算或在 ARM 上使用 QEMU 来绕过验收。
 
 ## 10. 备份与完整恢复
 
@@ -333,8 +353,9 @@ Redis 用于缓存和 Celery 队列，不作为业务事实数据源。可启用
 3. 创建全新 PostgreSQL、Redis、MinIO 卷。
 4. 使用 `pg_restore` 恢复 PostgreSQL。
 5. 从 COS 镜像恢复 MinIO 对象。
-6. 显式执行 migration。
-7. 启动应用并运行完整冒烟测试。
+6. 恢复模型 COS 凭据并只读抽查数据库所引用的源对象和派生产物仍存在；模型对象本身已直接位于跨主机 COS，不复制回本地卷。
+7. 显式执行 migration。
+8. 启动应用并运行完整冒烟测试。
 
 每月至少执行一次恢复演练。`CONFIG_ENCRYPTION_KEY`、JWT 密钥、对象存储密钥和管理员凭据必须独立加密备份，不能只存在原服务器或与明文数据备份放在同一位置。
 
@@ -346,7 +367,8 @@ Redis 用于缓存和 Celery 队列，不作为业务事实数据源。可启用
 - 所有必填变量及生成说明。
 - 可选变量、默认值与用途说明。
 - 备份目标 Bucket、地域和稳定的 `BACKUP_SOURCE_ID`。
-- API/Admin 镜像变量只在 `.release.env` 中维护，不与长期密钥混放。
+- 设计模型 COS、Worker 资源门槛、容器限制与转换超时。
+- API/Admin/Model Derivation 镜像变量只在 `.release.env` 中维护，不与长期密钥混放。
 
 发布脚本执行差异检查：
 
@@ -357,7 +379,7 @@ Redis 用于缓存和 Celery 队列，不作为业务事实数据源。可启用
 
 Compose 对必填变量使用 `${VAR:?message}`，避免空密钥或空密码静默启动。发布脚本不得自动覆盖、删除或打印真实密钥。
 
-备份目标 Bucket、COS Endpoint、SecretID/SecretKey 与 `BACKUP_SOURCE_ID` 属于正式生产 bootstrap 的必填项。宿主机准备可以在 COS 尚未就绪时提前完成，但缺少异机备份配置的实例不得通过 bootstrap 并被标记为生产就绪。
+备份目标与模型目标 Bucket、COS Endpoint、SecretID/SecretKey 及 `BACKUP_SOURCE_ID` 属于正式生产 bootstrap 的必填项。宿主机准备可以在 COS 尚未就绪时提前完成，但缺少异机备份或模型私有存储配置的实例不得通过 bootstrap 并被标记为生产就绪。
 
 ## 12. 监控、日志与安全
 
@@ -368,7 +390,8 @@ Compose 对必填变量使用 `${VAR:?message}`，避免空密钥或空密码静
 - CPU、内存、系统盘和公网流量。
 - 宿主机存活、Docker 服务状态。
 - `/healthz`、`/readyz`、`/admin/` 和正式 HTTPS 域名。
-- PostgreSQL、Redis、MinIO 容器健康。
+- PostgreSQL、Redis、MinIO 与 Model Derivation Worker 容器健康。
+- 模型任务耗时、失败码、Worker 重启/OOM、临时磁盘和转换期间其他核心服务健康。
 - 备份生成、校验和 COS 上传结果。
 - TLS 证书剩余有效期。
 
@@ -409,6 +432,7 @@ Docker 日志必须轮转，初始建议单文件 10 MB、最多 5 个文件。�
 
 - `.github/workflows/`：验证、构建、部署流水线。
 - `infra/production/`：新增生产部署包。
+- `infra/model-derivation/`：固定 Blender LTS、真实构建冒烟和非 root CPU-only Worker 镜像。
 - `infra/docker/docker-compose.prod.yml`：标记旧入口或收敛迁移说明，避免双生产入口。
 - `infra/nginx/default.conf`：与新生产 Nginx 配置职责对齐。
 - `scripts/deploy.sh`：替换或迁移为新的 bootstrap/deploy 职责。

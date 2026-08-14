@@ -132,7 +132,8 @@ docker run --rm --user "$(id -u):$(id -g)" \
   '
 
 "${compose[@]}" run --rm migration
-"${compose[@]}" up -d --no-deps api admin-web celery-worker celery-beat
+"${compose[@]}" up -d --no-deps --wait --wait-timeout 180 \
+  api admin-web celery-worker celery-beat model-derivation-worker
 SMOKE_BASE_URL="http://127.0.0.1:$API_HOST_PORT" \
 SMOKE_ADMIN_BASE_URL="http://127.0.0.1:$ADMIN_HOST_PORT" \
   "$SCRIPT_DIR/smoke-test.sh"

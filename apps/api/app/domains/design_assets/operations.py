@@ -12,7 +12,7 @@ import json
 import logging
 import math
 from datetime import UTC, datetime, timedelta
-from typing import Literal, cast
+from typing import Literal, Protocol, cast
 from uuid import uuid4
 
 from sqlalchemy import select
@@ -35,6 +35,7 @@ from app.domains.design_assets.models import (
     DesignAssetVersion,
 )
 from app.domains.design_assets.schemas import (
+    DesignAssetArtifactView,
     DesignAssetCreateRequest,
     DesignAssetDerivationJobView,
     DesignAssetLodView,
@@ -44,6 +45,7 @@ from app.domains.design_assets.schemas import (
     DesignAssetSourceUploadIntentView,
     DesignAssetSourceView,
     DesignAssetUpdateRequest,
+    DesignAssetValidationReportView,
     DesignAssetVersionCreateRequest,
     DesignAssetVersionUpdateRequest,
     DesignAssetVersionView,
@@ -71,10 +73,24 @@ class AssetOperationsNotFound(AssetOperationsError):
         super().__init__("DESIGN_ASSET_NOT_FOUND", message, 404)
 
 
+class DesignAssetDerivationQueue(Protocol):
+    def enqueue_design_asset_derivation(self, job_id: str) -> None: ...
+
+
 class DesignAssetOperationsService:
-    def __init__(self, db: Session, storage: Storage | None = None) -> None:
+    def __init__(
+        self,
+        db: Session,
+        storage: Storage | None = None,
+        derivation_queue: DesignAssetDerivationQueue | None = None,
+        derivation_max_attempts: int = 3,
+    ) -> None:
+        if derivation_max_attempts <= 0:
+            raise ValueError("derivation max attempts must be positive")
         self.db = db
         self.storage = storage
+        self.derivation_queue = derivation_queue
+        self.derivation_max_attempts = derivation_max_attempts
 
     def list_assets(
         self,
@@ -558,6 +574,11 @@ class DesignAssetOperationsService:
             self.storage.delete_object(intent.staging_object_path)
         except StorageBackendError:
             logger.warning("failed to remove source staging object %s", intent.staging_object_path)
+        if self.derivation_queue is not None and job.status == "queued":
+            try:
+                self.derivation_queue.enqueue_design_asset_derivation(job.id)
+            except Exception:  # noqa: BLE001 - periodic dispatcher recovers durable queued work
+                logger.exception("failed to enqueue design asset derivation job %s", job.id)
         return self.get_asset(tenant_id=tenant_id, asset_id=asset_id)
 
     def list_derivation_jobs(
@@ -565,6 +586,111 @@ class DesignAssetOperationsService:
     ) -> list[DesignAssetDerivationJobView]:
         version = self._version(tenant_id, asset_id, version_id)
         return [self._derivation_job_view(job) for job in self._derivation_jobs(version)]
+
+    def retry_derivation_job(
+        self,
+        *,
+        tenant_id: str,
+        asset_id: str,
+        version_id: str,
+        job_id: str,
+        actor_id: str,
+    ) -> DesignAssetDerivationJobView:
+        version = self._version(tenant_id, asset_id, version_id)
+        if version.status != C.ASSET_STATUS_DRAFT:
+            raise AssetOperationsError(
+                "ASSET_VERSION_NOT_DRAFT", "只有草稿版本可重试模型派生", 409
+            )
+        job = self.db.scalar(
+            select(DesignAssetDerivationJob)
+            .where(
+                DesignAssetDerivationJob.id == job_id,
+                DesignAssetDerivationJob.tenant_id == tenant_id,
+                DesignAssetDerivationJob.design_asset_id == asset_id,
+                DesignAssetDerivationJob.design_asset_version_id == version_id,
+                DesignAssetDerivationJob.deleted_at.is_(None),
+            )
+            .with_for_update()
+        )
+        if job is None:
+            raise AssetOperationsError("DERIVATION_JOB_NOT_FOUND", "模型派生任务不存在", 404)
+        if job.status != "failed":
+            raise AssetOperationsError(
+                "DERIVATION_JOB_NOT_FAILED", "只有失败的模型派生任务可重试", 409
+            )
+        if job.attempt_count >= self.derivation_max_attempts:
+            raise AssetOperationsError(
+                "DERIVATION_ATTEMPTS_EXHAUSTED", "模型派生重试次数已耗尽", 409
+            )
+        if (
+            version.source_object_path != job.source_object_path
+            or version.source_content_hash != job.source_content_hash
+            or job.profile_version != DERIVATION_PROFILE_VERSION
+            or job.profile_hash != derivation_profile_hash()
+        ):
+            raise AssetOperationsError(
+                "DERIVATION_JOB_IDENTITY_CHANGED",
+                "源模型或派生配置已变化，请创建新的内容版本",
+                409,
+            )
+        existing_artifact = self.db.scalar(
+            select(DesignAssetArtifact.id).where(
+                DesignAssetArtifact.tenant_id == tenant_id,
+                DesignAssetArtifact.derivation_job_id == job_id,
+                DesignAssetArtifact.deleted_at.is_(None),
+            )
+        )
+        if existing_artifact is not None:
+            raise AssetOperationsError(
+                "DERIVATION_ARTIFACT_CONFLICT", "任务已存在派生产物，不能重新执行", 409
+            )
+
+        failure_issue = {
+            "code": job.error_code or "DERIVATION_FAILED",
+            "message": job.error_message or "模型派生失败",
+        }
+        report_document = {
+            "scope": "job",
+            "status": "failed",
+            "profile_hash": job.profile_hash,
+            "metrics": {"attempt_count": job.attempt_count},
+            "issues": [failure_issue],
+        }
+        self.db.add(
+            DesignAssetValidationReport(
+                id=str(uuid4()),
+                tenant_id=tenant_id,
+                design_asset_id=asset_id,
+                design_asset_version_id=version_id,
+                derivation_job_id=job.id,
+                artifact_id=None,
+                report_key=f"retry-evidence:{job.attempt_count}",
+                scope="job",
+                status="failed",
+                profile_version=job.profile_version,
+                profile_hash=job.profile_hash,
+                issues_json=[failure_issue],
+                metrics_json={"attempt_count": job.attempt_count},
+                report_hash=self._canonical_hash(report_document),
+                created_by=actor_id,
+                updated_by=actor_id,
+            )
+        )
+        job.status = "queued"
+        job.current_stage = "queued"
+        job.result_manifest_json = None
+        job.error_code = None
+        job.error_message = None
+        job.started_at = None
+        job.finished_at = None
+        job.updated_by = actor_id
+        self.db.commit()
+        if self.derivation_queue is not None:
+            try:
+                self.derivation_queue.enqueue_design_asset_derivation(job.id)
+            except Exception:  # noqa: BLE001 - periodic dispatcher recovers durable queued work
+                logger.exception("failed to enqueue retried design asset derivation job %s", job.id)
+        return self._derivation_job_view(job)
 
     def upload_lod(
         self,
@@ -808,11 +934,28 @@ class DesignAssetOperationsService:
     def _artifacts(self, version: DesignAssetVersion) -> list[DesignAssetArtifact]:
         return list(
             self.db.scalars(
-                select(DesignAssetArtifact).where(
+                select(DesignAssetArtifact)
+                .where(
                     DesignAssetArtifact.tenant_id == version.tenant_id,
                     DesignAssetArtifact.design_asset_version_id == version.id,
                     DesignAssetArtifact.deleted_at.is_(None),
                 )
+                .order_by(DesignAssetArtifact.purpose, DesignAssetArtifact.variant)
+            ).all()
+        )
+
+    def _validation_reports(
+        self, version: DesignAssetVersion
+    ) -> list[DesignAssetValidationReport]:
+        return list(
+            self.db.scalars(
+                select(DesignAssetValidationReport)
+                .where(
+                    DesignAssetValidationReport.tenant_id == version.tenant_id,
+                    DesignAssetValidationReport.design_asset_version_id == version.id,
+                    DesignAssetValidationReport.deleted_at.is_(None),
+                )
+                .order_by(DesignAssetValidationReport.report_key)
             ).all()
         )
 
@@ -858,6 +1001,8 @@ class DesignAssetOperationsService:
             return None
         lods = self._lods(version)
         jobs = self._derivation_jobs(version)
+        artifacts = self._artifacts(version)
+        reports = self._validation_reports(version)
         missing = [
             purpose
             for purpose in sorted(C.LOD_PURPOSES)
@@ -917,6 +1062,8 @@ class DesignAssetOperationsService:
                 for lod in lods
             ],
             derivation_jobs=[self._derivation_job_view(job) for job in jobs],
+            artifacts=[self._artifact_view(artifact) for artifact in artifacts],
+            validation_reports=[self._validation_report_view(report) for report in reports],
             missing_purposes=missing,
             activation_issue=self._activation_issue(version),
             created_at=version.created_at,
@@ -1003,8 +1150,9 @@ class DesignAssetOperationsService:
             expires_at=intent.expires_at,
         )
 
-    @staticmethod
-    def _derivation_job_view(job: DesignAssetDerivationJob) -> DesignAssetDerivationJobView:
+    def _derivation_job_view(
+        self, job: DesignAssetDerivationJob
+    ) -> DesignAssetDerivationJobView:
         return DesignAssetDerivationJobView(
             id=job.id,
             status=job.status,
@@ -1013,10 +1161,57 @@ class DesignAssetOperationsService:
             profile_version=job.profile_version,
             profile_hash=job.profile_hash,
             attempt_count=job.attempt_count,
+            max_attempts=self.derivation_max_attempts,
+            retryable=(
+                job.status == "failed" and job.attempt_count < self.derivation_max_attempts
+            ),
             error_code=job.error_code,
             error_message=job.error_message,
             created_at=job.created_at,
             updated_at=job.updated_at,
+        )
+
+    @staticmethod
+    def _artifact_view(artifact: DesignAssetArtifact) -> DesignAssetArtifactView:
+        return DesignAssetArtifactView(
+            id=artifact.id,
+            derivation_job_id=artifact.derivation_job_id,
+            purpose=artifact.purpose,
+            variant=artifact.variant,
+            format=artifact.format,
+            mime_type=artifact.mime_type,
+            object_path=artifact.object_path,
+            content_hash=artifact.content_hash,
+            byte_size=artifact.byte_size,
+            triangle_count=artifact.triangle_count,
+            vertex_count=artifact.vertex_count,
+            material_count=artifact.material_count,
+            draw_call_count=artifact.draw_call_count,
+            max_texture_edge_px=artifact.max_texture_edge_px,
+            max_image_edge_px=artifact.max_image_edge_px,
+            profile_version=artifact.profile_version,
+            profile_hash=artifact.profile_hash,
+            quality_status=artifact.quality_status,
+            created_at=artifact.created_at,
+        )
+
+    @staticmethod
+    def _validation_report_view(
+        report: DesignAssetValidationReport,
+    ) -> DesignAssetValidationReportView:
+        return DesignAssetValidationReportView(
+            id=report.id,
+            derivation_job_id=report.derivation_job_id,
+            artifact_id=report.artifact_id,
+            report_key=report.report_key,
+            scope=report.scope,
+            status=report.status,
+            profile_version=report.profile_version,
+            profile_hash=report.profile_hash,
+            issues=list(report.issues_json),
+            metrics=dict(report.metrics_json),
+            report_hash=report.report_hash,
+            created_at=report.created_at,
         )
 
     def _record_source_validation_report(

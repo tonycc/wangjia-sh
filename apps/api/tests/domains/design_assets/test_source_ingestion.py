@@ -1,12 +1,14 @@
 import io
 import stat
 import zipfile
+from pathlib import Path
 
 import pytest
 
 from app.domains.design_assets.source_ingestion import (
     MAX_ZIP_FILE_COUNT,
     SourceIngestionError,
+    extract_staged_source_archive,
     inspect_source_object,
     validate_source_upload_request,
 )
@@ -114,6 +116,50 @@ def test_zip_rejects_excessive_entry_count() -> None:
             expected_byte_size=len(oversized_catalog),
             source_format="zip",
         )
+
+
+def test_worker_extracts_only_fbx_and_supported_local_textures(tmp_path: Path) -> None:
+    archive_path = tmp_path / "source.zip"
+    archive_path.write_bytes(
+        _zip_bytes(
+            {
+                "chair/model.fbx": VALID_BINARY_FBX,
+                "chair/textures/base-color.png": b"png",
+                "chair/readme.txt": b"not needed by the converter",
+                "chair/bootstrap.py": b"must never be materialized",
+            }
+        )
+    )
+    extracted = tmp_path / "extracted"
+    extracted.mkdir()
+
+    fbx_path = extract_staged_source_archive(archive_path, extracted)
+
+    assert fbx_path == extracted / "chair/model.fbx"
+    assert fbx_path.read_bytes() == VALID_BINARY_FBX
+    assert (extracted / "chair/textures/base-color.png").read_bytes() == b"png"
+    assert not (extracted / "chair/readme.txt").exists()
+    assert not (extracted / "chair/bootstrap.py").exists()
+
+
+def test_worker_rejects_case_colliding_archive_paths(tmp_path: Path) -> None:
+    archive_path = tmp_path / "source.zip"
+    archive_path.write_bytes(
+        _zip_bytes(
+            {
+                "chair/model.fbx": VALID_BINARY_FBX,
+                "chair/Texture.png": b"one",
+                "chair/texture.png": b"two",
+            }
+        )
+    )
+    extracted = tmp_path / "extracted"
+    extracted.mkdir()
+
+    with pytest.raises(SourceIngestionError) as captured:
+        extract_staged_source_archive(archive_path, extracted)
+
+    assert captured.value.code == "SOURCE_ARCHIVE_UNSAFE_PATH"
 
 
 def test_source_stream_rejects_size_or_signature_mismatch() -> None:

@@ -9,6 +9,7 @@ import {
   getAccessToken,
   listAdminAiModelPresets,
   listAdminAiModels,
+  retryDesignAssetDerivationJob,
   setOnUnauthorized,
   setOnTokensRefreshed,
   setAdminAiModelDefault,
@@ -140,6 +141,30 @@ describe("design asset direct source upload", () => {
     ]);
     expect(fetchMock.mock.calls[2][0]).toBe(
       "/api/v1/admin/design-assets/asset-1/versions/version-1/source-upload-completions",
+    );
+  });
+
+  it("queues an explicit retry for the exact failed derivation job", async () => {
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            id: "job-1",
+            status: "queued",
+            current_stage: "queued",
+            retryable: false,
+          }),
+          { status: 200 },
+        ),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await retryDesignAssetDerivationJob("asset/1", "version/1", "job/1");
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/admin/design-assets/asset%2F1/versions/version%2F1/derivation-jobs/job%2F1/retry",
+      expect.objectContaining({ method: "POST" }),
     );
   });
 });

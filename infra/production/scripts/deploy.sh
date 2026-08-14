@@ -64,6 +64,7 @@ on_error() {
 trap on_error ERR
 
 "$SCRIPT_DIR/check-env.sh" "$ENV_FILE" "$TEMPLATE_FILE"
+"$SCRIPT_DIR/check-model-derivation-host.sh" "$ENV_FILE"
 [[ -f "$COMPOSE_FILE" ]] || {
   echo "ERROR: missing $COMPOSE_FILE" >&2
   exit 1
@@ -73,16 +74,20 @@ umask 077
 printf '%s\n' \
   "API_IMAGE=$IMAGE_REGISTRY/$IMAGE_OWNER/wangjia-sh-api:$GIT_SHA" \
   "ADMIN_WEB_IMAGE=$IMAGE_REGISTRY/$IMAGE_OWNER/wangjia-sh-admin-web:$GIT_SHA" \
+  "MODEL_DERIVATION_IMAGE=$IMAGE_REGISTRY/$IMAGE_OWNER/wangjia-sh-model-derivation:$GIT_SHA" \
+  "MODEL_DERIVATION_ENABLED=true" \
   > "$CANDIDATE"
 chmod 600 "$CANDIDATE"
 
-if [[ "$(grep -c ":$GIT_SHA$" "$CANDIDATE")" -ne 2 ]]; then
+if [[ "$(grep -c ":$GIT_SHA$" "$CANDIDATE")" -ne 3 ]]; then
   echo "ERROR: candidate images do not use the requested SHA" >&2
   exit 1
 fi
 compose=(docker compose --project-name "$COMPOSE_PROJECT_NAME" --file "$COMPOSE_FILE" \
   --env-file "$ENV_FILE" --env-file "$CANDIDATE")
-"${compose[@]}" pull --quiet api admin-web
+"${compose[@]}" pull --quiet api admin-web model-derivation-worker
+"${compose[@]}" run --rm --no-deps --entrypoint /opt/blender/blender \
+  model-derivation-worker --version
 "${compose[@]}" up -d postgres redis minio
 "${compose[@]}" run --rm migration
 
@@ -91,7 +96,8 @@ if [[ -f "$CURRENT" ]]; then
   chmod 600 "$PREVIOUS"
 fi
 application_switch_started=1
-"${compose[@]}" up -d --no-deps api admin-web celery-worker celery-beat
+"${compose[@]}" up -d --no-deps --wait --wait-timeout 180 \
+  api admin-web celery-worker celery-beat model-derivation-worker
 API_HOST_PORT=$(get_env_value API_HOST_PORT || printf '8000')
 ADMIN_HOST_PORT=$(get_env_value ADMIN_HOST_PORT || printf '8080')
 SMOKE_BASE_URL=${SMOKE_BASE_URL:-"http://127.0.0.1:$API_HOST_PORT"} \

@@ -7,7 +7,12 @@ import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.core.storage import StoragePathError, build_storage, normalize_storage_path
+from app.core.storage import (
+    StoragePathError,
+    build_design_model_storage,
+    build_storage,
+    normalize_storage_path,
+)
 from app.core.storage_s3 import S3Storage
 from app.core.storage_signing import verify_storage_signature
 from app.core.tenancy import DEFAULT_TENANT_ID
@@ -332,6 +337,51 @@ def test_build_storage_returns_s3() -> None:
     )()
 
     assert isinstance(build_storage(settings, s3_client=FakeS3Client()), S3Storage)
+
+
+def test_design_model_storage_uses_dedicated_cos_bucket_when_configured() -> None:
+    settings = type(
+        "Settings",
+        (),
+        {
+            "design_model_storage_access_key_id": "cos-secret-id",
+            "design_model_storage_addressing_style": "virtual",
+            "design_model_storage_bucket": "models-1234567890",
+            "design_model_storage_endpoint_url": "https://cos.ap-guangzhou.myqcloud.com",
+            "design_model_storage_region": "ap-guangzhou",
+            "design_model_storage_secret_access_key": "cos-secret-key",
+            "environment": "production",
+            "jwt_secret_key": "signing-secret",
+            "storage_url_expire_seconds": 900,
+        },
+    )()
+
+    storage = build_design_model_storage(settings, s3_client=FakeS3Client())
+
+    assert isinstance(storage, S3Storage)
+    assert storage.bucket == "models-1234567890"
+
+
+def test_design_model_storage_falls_back_to_general_storage() -> None:
+    settings = type(
+        "Settings",
+        (),
+        {
+            "design_model_storage_bucket": None,
+            "object_storage_access_key_id": "access-key",
+            "object_storage_backend": "s3",
+            "object_storage_bucket": "general",
+            "object_storage_endpoint_url": "https://s3.test",
+            "object_storage_public_base_url": None,
+            "object_storage_region": "ap-southeast-1",
+            "object_storage_secret_access_key": "secret-key",
+        },
+    )()
+
+    storage = build_design_model_storage(settings, s3_client=FakeS3Client())
+
+    assert isinstance(storage, S3Storage)
+    assert storage.bucket == "general"
 
 
 def test_floorplan_service_stores_raw_snapshots_to_s3(

@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
-from app.core.storage import build_storage
+from app.core.storage import build_design_model_storage
 from app.db.session import get_db_session
 from app.domains.design_assets.artifact_profiles import (
     derivation_profile_document,
@@ -33,6 +33,7 @@ from app.domains.design_assets.schemas import (
     DesignAssetVersionUpdateRequest,
 )
 from app.domains.identity.dependencies import CurrentSubject, require_module, require_permission
+from app.workers.design_asset_tasks import CeleryDesignAssetDerivationQueue
 
 router = APIRouter(prefix="/api/v1/admin/design-assets", tags=["admin-design-assets"])
 
@@ -41,7 +42,12 @@ def _service(
     db: Annotated[Session, Depends(get_db_session)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> DesignAssetOperationsService:
-    return DesignAssetOperationsService(db, build_storage(settings))
+    return DesignAssetOperationsService(
+        db,
+        build_design_model_storage(settings),
+        CeleryDesignAssetDerivationQueue(),
+        derivation_max_attempts=settings.model_derivation_max_attempts,
+    )
 
 
 def _raise(error: AssetOperationsError) -> None:
@@ -255,6 +261,30 @@ def list_design_asset_derivation_jobs(
             tenant_id=subject.tenant_id or "",
             asset_id=asset_id,
             version_id=version_id,
+        )
+    except AssetOperationsError as error:
+        _raise(error)
+
+
+@router.post(
+    "/{asset_id}/versions/{version_id}/derivation-jobs/{job_id}/retry",
+    response_model=DesignAssetDerivationJobView,
+)
+def retry_design_asset_derivation_job(
+    asset_id: str,
+    version_id: str,
+    job_id: str,
+    svc: Annotated[DesignAssetOperationsService, Depends(_service)],
+    subject: Annotated[CurrentSubject, Depends(require_permission("design_asset:write"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
+) -> DesignAssetDerivationJobView:
+    try:
+        return svc.retry_derivation_job(
+            tenant_id=subject.tenant_id or "",
+            asset_id=asset_id,
+            version_id=version_id,
+            job_id=job_id,
+            actor_id=subject.identity_user_id,
         )
     except AssetOperationsError as error:
         _raise(error)

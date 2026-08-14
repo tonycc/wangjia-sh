@@ -106,3 +106,34 @@ def build_storage(settings: Any, s3_client: Any | None = None) -> Storage:
             addressing_style=getattr(settings, "object_storage_addressing_style", None),
         )
     raise ValueError(f"unsupported object storage backend: {backend}")
+
+
+def build_design_model_storage(settings: Any, s3_client: Any | None = None) -> Storage:
+    """Build private storage for design-model source and derived artifacts.
+
+    Local development and existing installations keep using the general S3-compatible
+    backend until ``design_model_storage_bucket`` is explicitly configured. Production
+    can therefore move only the model ETL objects to COS without migrating unrelated
+    render and business objects.
+    """
+
+    bucket = getattr(settings, "design_model_storage_bucket", None)
+    if not bucket:
+        return build_storage(settings, s3_client=s3_client)
+
+    from app.core.storage_s3 import S3Storage
+
+    return S3Storage(
+        access_key_id=getattr(settings, "design_model_storage_access_key_id", None),
+        bucket=bucket,
+        client=s3_client,
+        endpoint_url=getattr(settings, "design_model_storage_endpoint_url", None),
+        public_base_url=None,
+        region=getattr(settings, "design_model_storage_region", None) or "us-east-1",
+        secret_access_key=getattr(settings, "design_model_storage_secret_access_key", None),
+        api_public_base_url=None,
+        environment=getattr(settings, "environment", "local"),
+        signing_secret=getattr(settings, "jwt_secret_key", None),
+        url_expire_seconds=getattr(settings, "storage_url_expire_seconds", 86400),
+        addressing_style=getattr(settings, "design_model_storage_addressing_style", None),
+    )

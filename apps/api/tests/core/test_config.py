@@ -61,6 +61,15 @@ class TestProductionSecretValidation:
         )
         assert settings.environment == "production"
 
+    def test_production_rejects_partial_design_model_cos_config(self) -> None:
+        with pytest.raises(ValidationError, match="design_model_storage_region"):
+            Settings(
+                environment="production",
+                jwt_secret_key="real-jwt-secret-at-least-32-chars-long",
+                phone_hash_secret="real-phone-hash-secret",
+                design_model_storage_bucket="models-1234567890",
+            )
+
     def test_local_allows_default_secrets(self) -> None:
         settings = Settings(environment="local")
         assert settings.jwt_secret_key == "local-dev-jwt-secret-change-in-production"

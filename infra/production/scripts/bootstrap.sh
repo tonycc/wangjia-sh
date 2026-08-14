@@ -29,6 +29,7 @@ if [[ "$owner" != "wangjia-deploy" ]]; then
 fi
 
 "$SCRIPT_DIR/check-env.sh" "$ENV_FILE" "$TEMPLATE_FILE"
+"$SCRIPT_DIR/check-model-derivation-host.sh" "$ENV_FILE"
 [[ -f "$RELEASE_FILE" ]] || {
   echo "ERROR: missing $RELEASE_FILE" >&2
   exit 1
@@ -38,6 +39,8 @@ chmod 600 "$ENV_FILE" "$RELEASE_FILE"
 compose=(docker compose --project-name wangjia-prod --file "$COMPOSE_FILE" \
   --env-file "$ENV_FILE" --env-file "$RELEASE_FILE")
 "${compose[@]}" pull
+"${compose[@]}" run --rm --no-deps --entrypoint /opt/blender/blender \
+  model-derivation-worker --version
 "${compose[@]}" up -d
 
 for endpoint in healthz readyz; do

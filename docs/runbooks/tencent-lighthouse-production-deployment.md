@@ -1,6 +1,6 @@
 # 腾讯云轻量应用服务器生产部署操作手册
 
-本文是当前项目生产部署的唯一顺序式操作入口，适用于一台全新的腾讯云轻量应用服务器。请从第 1 步开始逐项执行，不要跳过成功标准。服务器只保存 `infra/production/` 生成的部署包、真实环境变量和 release 状态，不拉取完整项目源码。
+本文是当前项目生产部署的唯一顺序式操作入口，适用于一台全新的腾讯云轻量应用服务器。请从第 1 步开始逐项执行，不要跳过成功标准。服务器只保存 `infra/production/` 生成的部署包、真实环境变量和 release 状态，不拉取完整项目源码。设计模型 FBX 自动派生使用独立 CPU-only Worker 镜像；它只负责离线资产 ETL，不属于用户效果图的在线 AI 渲染链。
 
 后续如果单机资源不足，再参考[单机 A 方案向托管 B 方案演进](production-a-to-b-migration.md)。
 
@@ -32,6 +32,7 @@ recovery `off` 启动，普通租户保持关闭；专用租户的真实供应�
 | `<GITHUB_USER>` | 可读取 GHCR 私有镜像的账号 | `deploy-bot` |
 | `<COS_ENDPOINT>` | COS 地域级 S3 兼容 endpoint；脚本强制 virtual-hosted-style | `https://cos.ap-guangzhou.myqcloud.com` |
 | `<COS_BUCKET>` | 带 APPID 后缀的私有 Bucket 名 | `wangjia-backup-1250000000` |
+| `<MODEL_COS_BUCKET>` | 设计模型源文件与派生产物的私有 Bucket | `wangjia-models-1250000000` |
 | `<BACKUP_SOURCE_ID>` | 当前服务器的唯一备份来源标识 | `lighthouse-guangzhou-01` |
 | `<POSTGRES_USER>` / `<POSTGRES_DB>` | `.env.production` 中的数据库用户和库名 | `ai_interior` |
 | `<OBJECT_STORAGE_BUCKET>` | `.env.production` 中的业务对象桶 | `ai-interior-prod` |
@@ -50,9 +51,10 @@ recovery `off` 启动，普通租户保持关闭；专用租户的真实供应�
 
 **执行位置：腾讯云控制台**
 
-1. 创建中国内地轻量应用服务器，选择 Ubuntu LTS 系统镜像。
-2. 记录公网 IP，并确认系统盘容量满足当前数据与 Docker 镜像增长需求。
-3. 如果需要使用该实例办理备案，确认购买时长与剩余有效期满足腾讯云当前备案要求，参见[备案云资源](https://cloud.tencent.com/document/product/243/18908)。
+1. 创建中国内地轻量应用服务器，选择 Ubuntu LTS `x86_64` 系统镜像；当前固定 Blender 运行时不支持在 ARM 实例上生产运行。
+2. 设计模型 Worker 与 API 同机时，实例至少准备 `4 vCPU / 8 GiB`，并为 Docker 数据目录保留至少 `3 GiB` 可用空间；低于该规格时先升级实例或把 Worker 迁移到同地域独立 x86_64 CVM，不要用 QEMU 硬撑生产转换。
+3. 记录公网 IP，并确认系统盘容量满足当前数据、约 707 MB 的模型 Worker 镜像、单任务临时文件与后续镜像增长需求。
+4. 如果需要使用该实例办理备案，确认购买时长与剩余有效期满足腾讯云当前备案要求，参见[备案云资源](https://cloud.tencent.com/document/product/243/18908)。
 
 成功标准：服务器状态为“运行中”，可通过腾讯云 Web 终端登录。
 
@@ -89,14 +91,16 @@ dig +short <PRODUCTION_DOMAIN>
 
 成功标准：命令返回 `<SERVER_IP>`。
 
-### 1.4 创建 COS 备份 Bucket 与 CAM 凭据
+### 1.4 创建 COS 备份/模型 Bucket 与 CAM 凭据
 
 **执行位置：腾讯云控制台 → 对象存储 COS**
 
-1. 创建与服务器同地域的私有 Bucket。
-2. 开启版本控制；官方路径见[版本控制配置](https://cloud.tencent.com/document/product/436/19884)。
-3. 开启默认服务端加密，建议使用 SSE-COS；原理与可选方式见[数据安全性提升](https://cloud.tencent.com/document/product/436/118303)。
-4. 设置生命周期规则，按业务要求保留历史备份版本。
+1. 创建与服务器同地域的私有备份 Bucket `<COS_BUCKET>`。
+2. 另建私有设计模型 Bucket `<MODEL_COS_BUCKET>`，用于不可变 FBX/ZIP 源对象、GLB/WebP 派生产物和 manifest；不要与公开图片 Bucket 混用。
+3. 两个 Bucket 均开启版本控制；官方路径见[版本控制配置](https://cloud.tencent.com/document/product/436/19884)。
+4. 开启默认服务端加密，建议使用 SSE-COS；原理与可选方式见[数据安全性提升](https://cloud.tencent.com/document/product/436/118303)。
+5. 为备份设置保留周期；为模型 Bucket 设置仅清理未完成分块上传和经确认的孤儿对象的生命周期规则，不自动删除数据库仍引用的内容寻址产物。
+6. 模型 Bucket CORS 只允许可信管理端 Origin 的 `PUT/GET/HEAD`，允许 `Content-Type`、boto3 预签名实际要求的 `x-amz-meta-upload-intent-id` 及业务使用的 `x-cos-meta-*` 请求头，并暴露 `ETag`；不配置公开读。
 
 **执行位置：腾讯云控制台 → 访问管理 CAM**
 
@@ -113,20 +117,27 @@ dig +short <PRODUCTION_DOMAIN>
 
 Bucket 读取权限作用于 `<COS_BUCKET>`，对象权限只作用于 `<COS_BUCKET>/<BACKUP_SOURCE_ID>/*`。备份流程不需要删除 COS 对象，不授予 `cos:DeleteObject`。
 
+为模型链路创建另一组 CAM 凭据，只允许 `<MODEL_COS_BUCKET>/design-assets/*`：API 需要
+`GetObject`、`HeadObject`、`PutObject` 和 `DeleteObject`（删除仅用于已确认上传后的 staging
+对象）；模型 Worker 需要 `GetObject`、`HeadObject` 和 `PutObject`，不授予 Bucket 策略修改、
+公开 ACL 或跨 Bucket 权限。当前 Compose 为 API 与 Worker 注入同一组模型凭据，因此生产可先
+使用上述权限并把进一步拆分 API/Worker 身份列为后续加固项。
+
 COS 支持资源级 CAM 授权，权限粒度说明见[CAM 对象存储授权](https://cloud.tencent.com/document/product/598/69901)。
 2024 年后创建的 Bucket 不支持 path-style；备份与恢复脚本通过 `mc --path off` 强制 virtual-hosted-style，规则见[腾讯云 COS 域名合规问题](https://cloud.tencent.com/document/product/436/102489)。`COS_BACKUP_ENDPOINT` 保持地域级 endpoint，不要在其中重复填写 Bucket 名。
 
-成功标准：已获得 `<COS_ENDPOINT>`、`<COS_BUCKET>`、SecretId、SecretKey 和 `<BACKUP_SOURCE_ID>`，Bucket 保持私有。
+成功标准：已获得 `<COS_ENDPOINT>`、两个 Bucket、两组 CAM 凭据和 `<BACKUP_SOURCE_ID>`；两个 Bucket 均保持私有，模型 Bucket 的浏览器预签名 PUT CORS 已配置。
 
 ## 2. 触发首次镜像和部署包构建
 
 生产服务器不编译项目。GitHub Actions 负责验证源码、构建 GHCR 镜像并生成部署包。
 
 发布 verify 会执行 `npm run check:ai-render-retired-paths`，确认部署依赖和跟踪文件中没有
-已删除的 Liblib、旧 Refiner、单图控制、PBR/Blender 生产链或高置信度密钥。允许保留的
+已删除的 Liblib、旧 Refiner、单图控制、PBR/Blender 在线渲染链或高置信度密钥。允许保留的
 历史 migration、负向测试、Q0-Q3 shadow、glTF PBR 和 UI shadow 边界见
 [AI 渲染旧链静态退出检查](ai-render-retired-path-static-scan.md)。该检查失败时不得构建或
-发布镜像。
+发布镜像。`infra/model-derivation/` 中固定版本的 Blender 是隔离的离线设计资产转换器，不是
+上述退出检查所禁止的在线渲染回退。
 
 **执行位置：GitHub**
 
@@ -136,7 +147,7 @@ COS 支持资源级 CAM 授权，权限粒度说明见[CAM 对象存储授权](h
 4. 等待 `verify`、`build`、`package` 成功；此时 `deploy` 被跳过是正常现象。
 5. 记录 Run ID、完整 Git SHA，并确认 artifact 名称为 `production-deploy-<FULL_GIT_SHA>`。
 
-成功标准：两个 GHCR 镜像和部署 artifact 均对应同一个完整 Git SHA。
+成功标准：API、Admin Web、Model Derivation 三个 GHCR 镜像和部署 artifact 均对应同一个完整 Git SHA；Model Derivation 镜像平台为 `linux/amd64`，构建阶段的真实 FBX 转换冒烟已通过。
 
 ## 3. 安装服务器基础依赖
 
@@ -291,6 +302,8 @@ nano /opt/wangjia-sh/.env.production
 - `PUBLIC_API_BASE_URL=https://<PRODUCTION_DOMAIN>`。
 - `CORS_ALLOWED_ORIGINS=https://<PRODUCTION_DOMAIN>`；如有多个可信前端域名，按后端支持格式填写，不使用 `*`。
 - COS endpoint、Bucket、SecretId、SecretKey、`BACKUP_SOURCE_ID`。
+- `DESIGN_MODEL_COS_*`：填写模型专用 Bucket/CAM，endpoint 使用地域级地址，寻址方式保持 `virtual`。
+- `MODEL_DERIVATION_*`：同机部署固定保留默认 `4 vCPU / 8 GiB` 宿主机门槛、`2 CPU / 4g` 容器限制、单并发和 `1200s` 转换超时；本阶段不执行服务器并发压力和资源峰值测试，如需调整必须单独评审配置及故障隔离影响。
 - `OBJECT_STORAGE_BUCKET` 等业务存储配置。
 
 ### 6.4 编辑 `.release.env`
@@ -304,6 +317,8 @@ nano /opt/wangjia-sh/.release.env
 ```dotenv
 API_IMAGE=ghcr.io/<GITHUB_OWNER>/wangjia-sh-api:<FULL_GIT_SHA>
 ADMIN_WEB_IMAGE=ghcr.io/<GITHUB_OWNER>/wangjia-sh-admin-web:<FULL_GIT_SHA>
+MODEL_DERIVATION_IMAGE=ghcr.io/<GITHUB_OWNER>/wangjia-sh-model-derivation:<FULL_GIT_SHA>
+MODEL_DERIVATION_ENABLED=true
 ```
 
 ### 6.5 登录 GHCR 并校验配置
@@ -316,6 +331,7 @@ printf '%s' "$GHCR_TOKEN" | docker login ghcr.io \
   -u '<GITHUB_USER>' --password-stdin
 unset GHCR_TOKEN
 ./scripts/check-env.sh .env.production .env.production.example
+./scripts/check-model-derivation-host.sh .env.production
 ```
 
 成功标准：输出 `Production environment validation passed.`，两个文件权限均为 `600`：
@@ -333,7 +349,7 @@ cd /opt/wangjia-sh
 ./scripts/bootstrap.sh
 ```
 
-bootstrap 会依次拉取镜像、启动 PostgreSQL/Redis/MinIO、通过一次性 `minio-init` 创建私有业务 Bucket、执行 migration、启动 API/Admin/Worker/Beat，并使用初始平台管理员执行认证冒烟。
+bootstrap 会先执行 x86_64/CPU/内存/Docker 磁盘预检，拉取三个应用镜像，并在候选模型镜像内执行 `Blender --version` 以捕获宿主机指令集或运行库不兼容；随后启动 PostgreSQL/Redis/MinIO、通过一次性 `minio-init` 创建私有业务 Bucket、执行 migration、启动 API/Admin/通用 Worker/Beat/Model Derivation Worker，并使用初始平台管理员执行认证冒烟。
 
 检查容器与端点：
 
@@ -347,7 +363,7 @@ curl -fsS http://127.0.0.1/readyz
 curl -fsS http://127.0.0.1/admin/ -o /dev/null
 ```
 
-成功标准：migration 成功退出；API、Admin、PostgreSQL、Redis、MinIO healthy；Worker、Beat 正常运行；三个 curl 均成功。
+成功标准：migration 成功退出；API、Admin、PostgreSQL、Redis、MinIO 和 `model-derivation-worker` healthy；通用 Worker、Beat 正常运行；Blender 输出固定 LTS 版本；三个 curl 均成功。
 
 失败时不要重复运行迁移或删除数据卷，先查看：
 
@@ -355,7 +371,7 @@ curl -fsS http://127.0.0.1/admin/ -o /dev/null
 docker compose --project-name wangjia-prod \
   --file docker-compose.yml \
   --env-file .env.production \
-  --env-file .release.env logs --tail=200 api postgres migration
+  --env-file .release.env logs --tail=200 api postgres migration model-derivation-worker
 ```
 
 ## 8. 配置 HTTPS
@@ -621,12 +637,16 @@ docker compose --project-name wangjia-restore-drill \
 - `.release.env.tmp`：候选版本，失败时删除。
 - `.release.previous.env`：migration 成功后、应用切换前保存的上一版本。
 
+`MODEL_DERIVATION_ENABLED` 是三镜像发布状态的一部分。正常 M2 版本固定为 `true`；如果首次
+三镜像发布从历史两镜像版本回滚，脚本会写入 `false`、停止并移除候选模型 Worker，只恢复
+旧 API/Admin/通用 Worker/Beat。下一次成功发布会重新写回 `true`，无需手工伪造旧模型镜像。
+
 正常流程：
 
 1. 代码合并到 `main`。
 2. GitHub Actions 执行 verify、build、package、deploy。
-3. 服务器拉取同一 Git SHA 的 API/Admin 镜像。
-4. migration 成功后切换应用容器。
+3. 服务器拉取同一 Git SHA 的 API/Admin/Model Derivation 镜像，并先验证候选 Blender 运行时可在当前 x86_64 宿主机启动。
+4. migration 成功后切换 API、Admin、通用 Worker、Beat 和 Model Derivation Worker。
 5. smoke 成功后提交 `.release.env`；失败则保持或恢复上一应用版本。
 
 优先在 GitHub Actions 页面重跑失败 job。确需手工发布时，以交互方式读取 smoke 密码：
@@ -653,7 +673,7 @@ cd /opt/wangjia-sh
 ./scripts/rollback.sh
 ```
 
-回滚只恢复 API、Admin、Worker、Beat 镜像，不执行 Alembic downgrade，也不修改 PostgreSQL、Redis、MinIO 卷。若旧代码不兼容新 schema，停止自动重试，发布兼容修复镜像或在新卷执行受控恢复。
+回滚只恢复 API、Admin、通用 Worker、Beat 和 Model Derivation Worker 镜像，不执行 Alembic downgrade，也不修改 PostgreSQL、Redis、MinIO 卷或 COS 对象。若旧代码不兼容新 schema，停止自动重试，发布兼容修复镜像或在新卷执行受控恢复。
 
 ### 13.2 常用排障命令
 
@@ -665,6 +685,9 @@ docker compose --project-name wangjia-prod --file docker-compose.yml \
   --env-file .env.production --env-file .release.env logs --tail=200 api
 docker compose --project-name wangjia-prod --file docker-compose.yml \
   --env-file .env.production --env-file .release.env logs --tail=200 celery-worker celery-beat
+docker compose --project-name wangjia-prod --file docker-compose.yml \
+  --env-file .env.production --env-file .release.env logs --tail=200 model-derivation-worker
+./scripts/check-model-derivation-host.sh .env.production
 journalctl -u nginx -n 200 --no-pager
 journalctl -u wangjia-backup.service -n 100 --no-pager
 curl -fsS https://<PRODUCTION_DOMAIN>/healthz
@@ -681,6 +704,7 @@ curl -fsS https://<PRODUCTION_DOMAIN>/readyz
 
 - 系统盘使用率达到 70% 告警、85% 紧急告警。
 - 内存使用率连续 5 分钟达到 85%。
+- `model-derivation-worker` 重启、OOM 或连续派生失败；转换时同时观察 API、PostgreSQL 和 Redis 是否仍健康。
 - 外部 HTTPS 探测 `/healthz` 或 `/readyz` 连续 3 次失败。
 - TLS 证书剩余有效期不足 20 天。
 - `wangjia-backup.service` 失败，或 7 小时内没有成功备份。
@@ -706,9 +730,11 @@ SSH 应禁用密码登录和 root 远程登录；部署密钥、GHCR Token、COS
 - [ ] 域名已备案并解析到服务器。
 - [ ] 私有 COS Bucket 已启用版本控制、加密和生命周期。
 - [ ] CAM 备份身份只允许目标 Bucket/前缀。
+- [ ] 模型专用 COS Bucket/CORS 已配置，CAM 只允许 `design-assets/*` 所需对象操作。
+- [ ] 宿主机为 x86_64 且至少 4 vCPU / 8 GiB，模型 Worker 资源预检与 Blender 版本检查通过。
 - [ ] 服务器只保存部署包，没有完整源码仓库。
 - [ ] `.env.production`、`.release.env` 权限为 `600`。
-- [ ] bootstrap、migration、容器健康、认证 smoke 全部通过。
+- [ ] bootstrap、migration、模型 Worker 健康、认证 smoke 全部通过。
 - [ ] HTTPS 与证书自动续期测试通过。
 - [ ] GitHub 自动发布成功。
 - [ ] 首次备份在 COS 中可见。

@@ -9786,6 +9786,82 @@
         }
       }
     },
+    "/api/v1/admin/design-assets/{asset_id}/versions/{version_id}/derivation-jobs/{job_id}/retry": {
+      "post": {
+        "tags": [
+          "admin-design-assets"
+        ],
+        "summary": "Retry Design Asset Derivation Job",
+        "operationId": "retry_design_asset_derivation_job_api_v1_admin_design_assets__asset_id__versions__version_id__derivation_jobs__job_id__retry_post",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Version Id"
+            }
+          },
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DesignAssetDerivationJobView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/design-assets/{asset_id}/versions/{version_id}/lods/{purpose}": {
       "post": {
         "tags": [
@@ -12658,6 +12734,146 @@
         ],
         "title": "DesignAssetArtifactProfileView"
       },
+      "DesignAssetArtifactView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "derivation_job_id": {
+            "type": "string",
+            "title": "Derivation Job Id"
+          },
+          "purpose": {
+            "type": "string",
+            "title": "Purpose"
+          },
+          "variant": {
+            "type": "string",
+            "title": "Variant"
+          },
+          "format": {
+            "type": "string",
+            "title": "Format"
+          },
+          "mime_type": {
+            "type": "string",
+            "title": "Mime Type"
+          },
+          "object_path": {
+            "type": "string",
+            "title": "Object Path"
+          },
+          "content_hash": {
+            "type": "string",
+            "title": "Content Hash"
+          },
+          "byte_size": {
+            "type": "integer",
+            "title": "Byte Size"
+          },
+          "triangle_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Triangle Count"
+          },
+          "vertex_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vertex Count"
+          },
+          "material_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material Count"
+          },
+          "draw_call_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draw Call Count"
+          },
+          "max_texture_edge_px": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Texture Edge Px"
+          },
+          "max_image_edge_px": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Image Edge Px"
+          },
+          "profile_version": {
+            "type": "string",
+            "title": "Profile Version"
+          },
+          "profile_hash": {
+            "type": "string",
+            "title": "Profile Hash"
+          },
+          "quality_status": {
+            "type": "string",
+            "title": "Quality Status"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "derivation_job_id",
+          "purpose",
+          "variant",
+          "format",
+          "mime_type",
+          "object_path",
+          "content_hash",
+          "byte_size",
+          "profile_version",
+          "profile_hash",
+          "quality_status",
+          "created_at"
+        ],
+        "title": "DesignAssetArtifactView"
+      },
       "DesignAssetBinding": {
         "properties": {
           "status": {
@@ -12989,6 +13205,14 @@
             "type": "integer",
             "title": "Attempt Count"
           },
+          "max_attempts": {
+            "type": "integer",
+            "title": "Max Attempts"
+          },
+          "retryable": {
+            "type": "boolean",
+            "title": "Retryable"
+          },
           "error_code": {
             "anyOf": [
               {
@@ -13031,6 +13255,8 @@
           "profile_version",
           "profile_hash",
           "attempt_count",
+          "max_attempts",
+          "retryable",
           "created_at",
           "updated_at"
         ],
@@ -13746,6 +13972,83 @@
         "type": "object",
         "title": "DesignAssetUpdateRequest"
       },
+      "DesignAssetValidationReportView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "derivation_job_id": {
+            "type": "string",
+            "title": "Derivation Job Id"
+          },
+          "artifact_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artifact Id"
+          },
+          "report_key": {
+            "type": "string",
+            "title": "Report Key"
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "profile_version": {
+            "type": "string",
+            "title": "Profile Version"
+          },
+          "profile_hash": {
+            "type": "string",
+            "title": "Profile Hash"
+          },
+          "issues": {
+            "items": {},
+            "type": "array",
+            "title": "Issues"
+          },
+          "metrics": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metrics"
+          },
+          "report_hash": {
+            "type": "string",
+            "title": "Report Hash"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "derivation_job_id",
+          "report_key",
+          "scope",
+          "status",
+          "profile_version",
+          "profile_hash",
+          "issues",
+          "metrics",
+          "report_hash",
+          "created_at"
+        ],
+        "title": "DesignAssetValidationReportView"
+      },
       "DesignAssetVersionCreateRequest": {
         "properties": {
           "content_version": {
@@ -14194,6 +14497,20 @@
             "type": "array",
             "title": "Derivation Jobs"
           },
+          "artifacts": {
+            "items": {
+              "$ref": "#/components/schemas/DesignAssetArtifactView"
+            },
+            "type": "array",
+            "title": "Artifacts"
+          },
+          "validation_reports": {
+            "items": {
+              "$ref": "#/components/schemas/DesignAssetValidationReportView"
+            },
+            "type": "array",
+            "title": "Validation Reports"
+          },
           "missing_purposes": {
             "items": {
               "type": "string"
@@ -14236,6 +14553,8 @@
           "default_orientation_deg",
           "lods",
           "derivation_jobs",
+          "artifacts",
+          "validation_reports",
           "missing_purposes",
           "created_at",
           "updated_at"

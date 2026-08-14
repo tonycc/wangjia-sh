@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import Depends
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -13,6 +13,10 @@ from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db.base import Base
 from app.db.session import get_db_session
 from app.domains.design_assets import router as design_asset_router
+from app.domains.design_assets.models import (
+    DesignAssetDerivationJob,
+    DesignAssetValidationReport,
+)
 from app.domains.design_assets.operations import DesignAssetOperationsService
 from app.domains.identity.dependencies import CurrentSubject, require_subject
 from app.domains.identity.models import TenantModuleAccess
@@ -99,6 +103,14 @@ class MemoryBody:
         pass
 
 
+class MemoryDerivationQueue:
+    def __init__(self) -> None:
+        self.job_ids: list[str] = []
+
+    def enqueue_design_asset_derivation(self, job_id: str) -> None:
+        self.job_ids.append(job_id)
+
+
 def _subject() -> CurrentSubject:
     return CurrentSubject(
         identity_user_id="operator",
@@ -140,6 +152,7 @@ def test_design_asset_operations_create_upload_review_and_publish() -> None:
         session.commit()
 
     storage = MemoryStorage()
+    derivation_queue = MemoryDerivationQueue()
 
     def override_db() -> Generator[Session, None, None]:
         session = sessions()
@@ -152,7 +165,7 @@ def test_design_asset_operations_create_upload_review_and_publish() -> None:
     def override_service(
         db: Annotated[Session, Depends(get_db_session)],
     ) -> DesignAssetOperationsService:
-        return DesignAssetOperationsService(db, storage)
+        return DesignAssetOperationsService(db, storage, derivation_queue)
 
     app.dependency_overrides[get_db_session] = override_db
     app.dependency_overrides[require_subject] = _subject
@@ -267,6 +280,9 @@ def test_design_asset_operations_create_upload_review_and_publish() -> None:
         assert completed_payload["version"]["source"]["file_name"] == "chair-v2.fbx"
         assert len(completed_payload["version"]["source"]["content_hash"]) == 64
         assert len(completed_payload["version"]["derivation_jobs"]) == 1
+        assert derivation_queue.job_ids == [
+            completed_payload["version"]["derivation_jobs"][0]["id"]
+        ]
         assert intent["object_path"] not in storage.objects
 
         premature_review = client.post(
@@ -293,6 +309,64 @@ def test_design_asset_operations_create_upload_review_and_publish() -> None:
         assert jobs.status_code == 200
         assert len(jobs.json()) == 1
         assert jobs.json()[0]["status"] == "queued"
+        derivation_job_id = jobs.json()[0]["id"]
+        with sessions() as session:
+            failed_job = session.get(DesignAssetDerivationJob, derivation_job_id)
+            assert failed_job is not None
+            failed_job.status = "failed"
+            failed_job.current_stage = "failed"
+            failed_job.attempt_count = 1
+            failed_job.error_code = "DERIVATION_TIMEOUT"
+            failed_job.error_message = "模型转换超时"
+            failed_job.finished_at = datetime.now(UTC)
+            session.commit()
+
+        retried = client.post(
+            f"/api/v1/admin/design-assets/{source_asset_id}/versions/{source_version_id}/"
+            f"derivation-jobs/{derivation_job_id}/retry"
+        )
+        assert retried.status_code == 200
+        assert retried.json()["status"] == "queued"
+        assert retried.json()["attempt_count"] == 1
+        assert retried.json()["max_attempts"] == 3
+        assert retried.json()["retryable"] is False
+        assert retried.json()["error_code"] is None
+        assert derivation_queue.job_ids == [derivation_job_id, derivation_job_id]
+        with sessions() as session:
+            retry_evidence = session.scalar(
+                select(DesignAssetValidationReport).where(
+                    DesignAssetValidationReport.derivation_job_id == derivation_job_id,
+                    DesignAssetValidationReport.report_key == "retry-evidence:1",
+                )
+            )
+            assert retry_evidence is not None
+            assert retry_evidence.status == "failed"
+            assert retry_evidence.issues_json == [
+                {"code": "DERIVATION_TIMEOUT", "message": "模型转换超时"}
+            ]
+
+        duplicate_retry = client.post(
+            f"/api/v1/admin/design-assets/{source_asset_id}/versions/{source_version_id}/"
+            f"derivation-jobs/{derivation_job_id}/retry"
+        )
+        assert duplicate_retry.status_code == 409
+        assert duplicate_retry.json()["detail"]["code"] == "DERIVATION_JOB_NOT_FAILED"
+
+        with sessions() as session:
+            exhausted_job = session.get(DesignAssetDerivationJob, derivation_job_id)
+            assert exhausted_job is not None
+            exhausted_job.status = "failed"
+            exhausted_job.current_stage = "failed"
+            exhausted_job.attempt_count = 3
+            exhausted_job.error_code = "DERIVATION_TIMEOUT"
+            exhausted_job.error_message = "模型转换超时"
+            session.commit()
+        exhausted_retry = client.post(
+            f"/api/v1/admin/design-assets/{source_asset_id}/versions/{source_version_id}/"
+            f"derivation-jobs/{derivation_job_id}/retry"
+        )
+        assert exhausted_retry.status_code == 409
+        assert exhausted_retry.json()["detail"]["code"] == "DERIVATION_ATTEMPTS_EXHAUSTED"
 
         created = client.post(
             "/api/v1/admin/design-assets",

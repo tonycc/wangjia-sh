@@ -11,7 +11,7 @@ SMOKE_TEST = SCRIPTS / "smoke-test.sh"
 
 def _valid_env() -> str:
     return """\
-ENV_SCHEMA_VERSION=1
+ENV_SCHEMA_VERSION=2
 POSTGRES_USER=ai_interior
 POSTGRES_PASSWORD=postgres-secret-value
 POSTGRES_DB=ai_interior
@@ -19,6 +19,12 @@ MINIO_ROOT_USER=wangjia-minio
 MINIO_ROOT_PASSWORD=minio-secret-value
 OBJECT_STORAGE_BUCKET=ai-interior-prod
 OBJECT_STORAGE_REGION=us-east-1
+DESIGN_MODEL_COS_ENDPOINT=https://cos.ap-guangzhou.myqcloud.com
+DESIGN_MODEL_COS_REGION=ap-guangzhou
+DESIGN_MODEL_COS_BUCKET=wangjia-models-1234567890
+DESIGN_MODEL_COS_SECRET_ID=model-cos-secret-id-value
+DESIGN_MODEL_COS_SECRET_KEY=model-cos-secret-key-value
+DESIGN_MODEL_COS_ADDRESSING_STYLE=virtual
 PUBLIC_API_BASE_URL=https://api.wangjia.test
 CORS_ALLOWED_ORIGINS=https://admin.wangjia.test
 JWT_SECRET_KEY=jwt-secret-value
@@ -26,6 +32,15 @@ PHONE_HASH_SECRET=phone-secret-value
 CONFIG_ENCRYPTION_KEY=config-secret-value
 ADMIN_LOCAL_USERNAME=admin
 ADMIN_LOCAL_PASSWORD=admin-secret-value
+MODEL_DERIVATION_MIN_HOST_CPU_CORES=4
+MODEL_DERIVATION_MIN_HOST_MEMORY_BYTES=8589934592
+MODEL_DERIVATION_MIN_FREE_BYTES=3221225472
+MODEL_DERIVATION_CPU_LIMIT=2.0
+MODEL_DERIVATION_MEMORY_LIMIT=4g
+MODEL_DERIVATION_PIDS_LIMIT=256
+MODEL_DERIVATION_TIMEOUT_SECONDS=1200
+MODEL_DERIVATION_STALE_AFTER_SECONDS=1800
+MODEL_DERIVATION_MAX_ATTEMPTS=3
 COS_BACKUP_ENDPOINT=https://cos.ap-guangzhou.myqcloud.com
 COS_BACKUP_BUCKET=wangjia-backups
 COS_BACKUP_SECRET_ID=cos-secret-id-value
@@ -36,6 +51,27 @@ ADMIN_HOST_PORT=8080
 MINIO_API_HOST_PORT=9000
 MINIO_CONSOLE_HOST_PORT=9001
 """
+
+
+def _write_model_host_tools(fake_bin: Path) -> None:
+    commands = {
+        "uname": "#!/bin/sh\necho x86_64\n",
+        "nproc": "#!/bin/sh\necho 8\n",
+        "free": (
+            "#!/bin/sh\n"
+            "echo '              total        used        free'\n"
+            "echo 'Mem:    17179869184  1073741824 16106127360'\n"
+        ),
+        "df": (
+            "#!/bin/sh\n"
+            "echo 'Filesystem 1-blocks Used Available Capacity Mounted on'\n"
+            "echo '/dev/test 21474836480 1073741824 20401094656 5% /tmp'\n"
+        ),
+    }
+    for name, source in commands.items():
+        path = fake_bin / name
+        path.write_text(source, encoding="utf-8")
+        path.chmod(0o755)
 
 
 def _run_check(env_file: Path) -> subprocess.CompletedProcess[str]:
@@ -72,7 +108,7 @@ def test_check_env_rejects_missing_required_secret(tmp_path: Path) -> None:
 def test_check_env_rejects_schema_version_mismatch(tmp_path: Path) -> None:
     env_file = tmp_path / ".env.production"
     env_file.write_text(
-        _valid_env().replace("ENV_SCHEMA_VERSION=1", "ENV_SCHEMA_VERSION=2"),
+        _valid_env().replace("ENV_SCHEMA_VERSION=2", "ENV_SCHEMA_VERSION=3"),
         encoding="utf-8",
     )
 
@@ -117,7 +153,11 @@ def test_release_scripts_define_atomic_switch_and_safe_deployment_user() -> None
     assert ".env.production" in deploy_source
     assert ".release.env" in deploy_source
     assert "run --rm migration" in deploy_source
-    assert '"${compose[@]}" pull --quiet api admin-web' in deploy_source
+    assert '"${compose[@]}" pull --quiet api admin-web model-derivation-worker' in deploy_source
+    assert "--entrypoint /opt/blender/blender" in deploy_source
+    assert "model-derivation-worker --version" in deploy_source
+    assert '"MODEL_DERIVATION_ENABLED=true"' in deploy_source
+    assert "check-model-derivation-host.sh" in deploy_source
     assert 'mv "$CANDIDATE" "$CURRENT"' in deploy_source
     assert "application_switch_started=0" in deploy_source
     assert 'if [ "$application_switch_started" -eq 1 ]' in deploy_source
@@ -143,11 +183,14 @@ def test_deploy_keeps_current_release_when_smoke_fails(tmp_path: Path) -> None:
     original_release = (
         "API_IMAGE=ghcr.io/acme/wangjia-sh-api:1111111\n"
         "ADMIN_WEB_IMAGE=ghcr.io/acme/wangjia-sh-admin-web:1111111\n"
+        "MODEL_DERIVATION_IMAGE=ghcr.io/acme/wangjia-sh-model-derivation:1111111\n"
+        "MODEL_DERIVATION_ENABLED=true\n"
     )
     current.write_text(original_release, encoding="utf-8")
 
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
+    _write_model_host_tools(fake_bin)
     fake_docker = fake_bin / "docker"
     fake_docker.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
     fake_docker.chmod(0o755)
@@ -166,6 +209,7 @@ def test_deploy_keeps_current_release_when_smoke_fails(tmp_path: Path) -> None:
         env={
             "DEPLOY_DIR": str(deploy_dir),
             "PATH": f"{fake_bin}:/usr/bin:/bin",
+            "MODEL_DERIVATION_DOCKER_ROOT": "/tmp",
             "SMOKE_USERNAME": "smoke-user",
             "SMOKE_PASSWORD": "smoke-password",
             "SMOKE_CLIENT_ID": "platform-admin-web",
@@ -191,12 +235,15 @@ def test_deploy_commits_candidate_only_after_successful_smoke(tmp_path: Path) ->
     current = deploy_dir / ".release.env"
     current.write_text(
         "API_IMAGE=ghcr.io/acme/wangjia-sh-api:1111111\n"
-        "ADMIN_WEB_IMAGE=ghcr.io/acme/wangjia-sh-admin-web:1111111\n",
+        "ADMIN_WEB_IMAGE=ghcr.io/acme/wangjia-sh-admin-web:1111111\n"
+        "MODEL_DERIVATION_IMAGE=ghcr.io/acme/wangjia-sh-model-derivation:1111111\n"
+        "MODEL_DERIVATION_ENABLED=true\n",
         encoding="utf-8",
     )
 
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
+    _write_model_host_tools(fake_bin)
     docker_log = tmp_path / "docker.log"
     fake_docker = fake_bin / "docker"
     fake_docker.write_text(
@@ -231,6 +278,7 @@ def test_deploy_commits_candidate_only_after_successful_smoke(tmp_path: Path) ->
             "COMPOSE_PROJECT_NAME": "wangjia-isolated",
             "IMAGE_REGISTRY": "127.0.0.1:15000",
             "PATH": f"{fake_bin}:/usr/bin:/bin",
+            "MODEL_DERIVATION_DOCKER_ROOT": "/tmp",
             "SMOKE_USERNAME": "smoke-user",
             "SMOKE_PASSWORD": "smoke-password",
             "SMOKE_CLIENT_ID": "platform-admin-web",
@@ -241,10 +289,12 @@ def test_deploy_commits_candidate_only_after_successful_smoke(tmp_path: Path) ->
     assert current.read_text(encoding="utf-8") == (
         "API_IMAGE=127.0.0.1:15000/acme/wangjia-sh-api:2222222\n"
         "ADMIN_WEB_IMAGE=127.0.0.1:15000/acme/wangjia-sh-admin-web:2222222\n"
+        "MODEL_DERIVATION_IMAGE=127.0.0.1:15000/acme/wangjia-sh-model-derivation:2222222\n"
+        "MODEL_DERIVATION_ENABLED=true\n"
     )
     docker_commands = docker_log.read_text(encoding="utf-8")
     assert "--project-name wangjia-isolated" in docker_commands
-    assert "pull --quiet api admin-web" in docker_commands
+    assert "pull --quiet api admin-web model-derivation-worker" in docker_commands
     smoke_requests = curl_log.read_text(encoding="utf-8")
     assert "http://127.0.0.1:8000/healthz" in smoke_requests
     assert "http://127.0.0.1:8000/readyz" in smoke_requests
@@ -344,6 +394,57 @@ def test_smoke_test_uses_platform_authorized_endpoint_for_initial_admin(
     assert "/api/v1/admin/dashboard/summary" not in requests
 
 
+def test_rollback_disables_model_worker_for_legacy_two_image_release(tmp_path: Path) -> None:
+    deploy_dir = tmp_path / "deployment"
+    deploy_dir.mkdir()
+    (deploy_dir / ".env.production").write_text(_valid_env(), encoding="utf-8")
+    (deploy_dir / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
+    legacy_release = (
+        "API_IMAGE=ghcr.io/acme/wangjia-sh-api:1111111\n"
+        "ADMIN_WEB_IMAGE=ghcr.io/acme/wangjia-sh-admin-web:1111111\n"
+    )
+    (deploy_dir / ".release.env").write_text(legacy_release, encoding="utf-8")
+    (deploy_dir / ".release.previous.env").write_text(legacy_release, encoding="utf-8")
+
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    docker_log = tmp_path / "docker.log"
+    fake_docker = fake_bin / "docker"
+    fake_docker.write_text(
+        '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$DOCKER_LOG"\nexit 0\n',
+        encoding="utf-8",
+    )
+    fake_docker.chmod(0o755)
+
+    result = subprocess.run(
+        ["bash", str(SCRIPTS / "rollback.sh")],
+        text=True,
+        capture_output=True,
+        check=False,
+        env={
+            "DEPLOY_DIR": str(deploy_dir),
+            "DOCKER_LOG": str(docker_log),
+            "PATH": f"{fake_bin}:/usr/bin:/bin",
+        },
+    )
+
+    assert result.returncode == 0, result.stderr
+    normalized = (deploy_dir / ".release.env").read_text(encoding="utf-8")
+    assert legacy_release in normalized
+    assert (
+        "MODEL_DERIVATION_IMAGE="
+        "disabled.local/wangjia-sh-model-derivation:legacy-disabled\n"
+    ) in normalized
+    assert "MODEL_DERIVATION_ENABLED=false\n" in normalized
+    docker_commands = docker_log.read_text(encoding="utf-8")
+    assert "stop model-derivation-worker" in docker_commands
+    assert "rm --stop --force model-derivation-worker" in docker_commands
+    assert (
+        "up -d --no-deps --wait --wait-timeout 180 "
+        "api admin-web celery-worker celery-beat"
+    ) in docker_commands
+
+
 def test_migration_failure_does_not_trigger_application_rollback(tmp_path: Path) -> None:
     deploy_dir = tmp_path / "deployment"
     deploy_dir.mkdir()
@@ -356,17 +457,22 @@ def test_migration_failure_does_not_trigger_application_rollback(tmp_path: Path)
     original_release = (
         "API_IMAGE=ghcr.io/acme/wangjia-sh-api:1111111\n"
         "ADMIN_WEB_IMAGE=ghcr.io/acme/wangjia-sh-admin-web:1111111\n"
+        "MODEL_DERIVATION_IMAGE=ghcr.io/acme/wangjia-sh-model-derivation:1111111\n"
+        "MODEL_DERIVATION_ENABLED=true\n"
     )
     current.write_text(original_release, encoding="utf-8")
     previous = deploy_dir / ".release.previous.env"
     previous_release = (
         "API_IMAGE=ghcr.io/acme/wangjia-sh-api:0000000\n"
         "ADMIN_WEB_IMAGE=ghcr.io/acme/wangjia-sh-admin-web:0000000\n"
+        "MODEL_DERIVATION_IMAGE=ghcr.io/acme/wangjia-sh-model-derivation:0000000\n"
+        "MODEL_DERIVATION_ENABLED=true\n"
     )
     previous.write_text(previous_release, encoding="utf-8")
 
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
+    _write_model_host_tools(fake_bin)
     fake_docker = fake_bin / "docker"
     fake_docker.write_text(
         '#!/bin/sh\ncase "$*" in *"run --rm migration"*) exit 23 ;; *) exit 0 ;; esac\n',
@@ -379,7 +485,11 @@ def test_migration_failure_does_not_trigger_application_rollback(tmp_path: Path)
         text=True,
         capture_output=True,
         check=False,
-        env={"DEPLOY_DIR": str(deploy_dir), "PATH": f"{fake_bin}:/usr/bin:/bin"},
+        env={
+            "DEPLOY_DIR": str(deploy_dir),
+            "PATH": f"{fake_bin}:/usr/bin:/bin",
+            "MODEL_DERIVATION_DOCKER_ROOT": "/tmp",
+        },
     )
 
     assert result.returncode != 0

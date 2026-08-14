@@ -2083,6 +2083,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/design-assets/{asset_id}/versions/{version_id}/derivation-jobs/{job_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Design Asset Derivation Job */
+        post: operations["retry_design_asset_derivation_job_api_v1_admin_design_assets__asset_id__versions__version_id__derivation_jobs__job_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/design-assets/{asset_id}/versions/{version_id}/lods/{purpose}": {
         parameters: {
             query?: never;
@@ -3011,6 +3028,50 @@ export interface components {
             /** External Upload */
             external_upload: boolean;
         };
+        /** DesignAssetArtifactView */
+        DesignAssetArtifactView: {
+            /** Id */
+            id: string;
+            /** Derivation Job Id */
+            derivation_job_id: string;
+            /** Purpose */
+            purpose: string;
+            /** Variant */
+            variant: string;
+            /** Format */
+            format: string;
+            /** Mime Type */
+            mime_type: string;
+            /** Object Path */
+            object_path: string;
+            /** Content Hash */
+            content_hash: string;
+            /** Byte Size */
+            byte_size: number;
+            /** Triangle Count */
+            triangle_count?: number | null;
+            /** Vertex Count */
+            vertex_count?: number | null;
+            /** Material Count */
+            material_count?: number | null;
+            /** Draw Call Count */
+            draw_call_count?: number | null;
+            /** Max Texture Edge Px */
+            max_texture_edge_px?: number | null;
+            /** Max Image Edge Px */
+            max_image_edge_px?: number | null;
+            /** Profile Version */
+            profile_version: string;
+            /** Profile Hash */
+            profile_hash: string;
+            /** Quality Status */
+            quality_status: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** DesignAssetBinding */
         DesignAssetBinding: {
             /**
@@ -3100,6 +3161,10 @@ export interface components {
             profile_hash: string;
             /** Attempt Count */
             attempt_count: number;
+            /** Max Attempts */
+            max_attempts: number;
+            /** Retryable */
+            retryable: boolean;
             /** Error Code */
             error_code?: string | null;
             /** Error Message */
@@ -3350,6 +3415,38 @@ export interface components {
             /** Semantic Category */
             semantic_category?: string | null;
         };
+        /** DesignAssetValidationReportView */
+        DesignAssetValidationReportView: {
+            /** Id */
+            id: string;
+            /** Derivation Job Id */
+            derivation_job_id: string;
+            /** Artifact Id */
+            artifact_id?: string | null;
+            /** Report Key */
+            report_key: string;
+            /** Scope */
+            scope: string;
+            /** Status */
+            status: string;
+            /** Profile Version */
+            profile_version: string;
+            /** Profile Hash */
+            profile_hash: string;
+            /** Issues */
+            issues: unknown[];
+            /** Metrics */
+            metrics: {
+                [key: string]: unknown;
+            };
+            /** Report Hash */
+            report_hash: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** DesignAssetVersionCreateRequest */
         DesignAssetVersionCreateRequest: {
             /** Content Version */
@@ -3454,6 +3551,10 @@ export interface components {
             lods: components["schemas"]["DesignAssetLodView"][];
             /** Derivation Jobs */
             derivation_jobs: components["schemas"]["DesignAssetDerivationJobView"][];
+            /** Artifacts */
+            artifacts: components["schemas"]["DesignAssetArtifactView"][];
+            /** Validation Reports */
+            validation_reports: components["schemas"]["DesignAssetValidationReportView"][];
             /** Missing Purposes */
             missing_purposes: string[];
             /** Activation Issue */
@@ -11185,6 +11286,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DesignAssetDerivationJobView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_design_asset_derivation_job_api_v1_admin_design_assets__asset_id__versions__version_id__derivation_jobs__job_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                asset_id: string;
+                version_id: string;
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignAssetDerivationJobView"];
                 };
             };
             /** @description Validation Error */

@@ -747,6 +747,7 @@ def test_celery_app_uses_redis_broker_and_declares_worker_queues() -> None:
         "render",
         "ai",
         "quality",
+        "model-derivation",
     }
     assert set(WORKER_QUEUE_NAMES).issubset(queue_names)
     assert celery_app.conf.task_default_queue == "default"
@@ -770,6 +771,16 @@ def test_celery_app_declares_outbox_dispatch_beat_schedule() -> None:
         "app.workers.tasks.dispatch_outbox_events"
     )
     assert schedule["dispatch-outbox-events"]["options"]["queue"] == "default"
+
+
+def test_celery_app_declares_design_asset_derivation_dispatch() -> None:
+    schedule = celery_app.conf.beat_schedule
+
+    assert "dispatch-design-asset-derivations" in schedule
+    assert schedule["dispatch-design-asset-derivations"]["task"] == (
+        "design_asset.dispatch_derivations"
+    )
+    assert schedule["dispatch-design-asset-derivations"]["options"]["queue"] == "default"
 
 
 def test_expire_stale_render_jobs_task_expires_active_jobs(

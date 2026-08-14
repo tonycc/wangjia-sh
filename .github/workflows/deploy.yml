@@ -33,10 +33,12 @@ jobs:
               - 'package.json'
               - 'package-lock.json'
               - 'infra/production/**'
+              - 'infra/model-derivation/**'
               - '.github/workflows/deploy.yml'
               - '.dockerignore'
             api:
               - 'apps/api/**'
+              - 'infra/model-derivation/**'
             admin:
               - 'apps/admin-web/**'
               - 'packages/api-client/**'
@@ -213,6 +215,16 @@ jobs:
           tags: ${{ env.REGISTRY }}/${{ github.repository_owner }}/wangjia-sh-admin-web:${{ github.sha }}
           cache-from: type=gha,scope=admin-web
           cache-to: type=gha,mode=max,scope=admin-web
+      - name: Build and push Model Derivation image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/model-derivation/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.REGISTRY }}/${{ github.repository_owner }}/wangjia-sh-model-derivation:${{ github.sha }}
+          cache-from: type=gha,scope=model-derivation
+          cache-to: type=gha,mode=max,scope=model-derivation
 
   package:
     if: >-

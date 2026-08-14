@@ -23,7 +23,7 @@
 - [效果图页面用户自主相机设计](2026-08-03-render-space-user-camera-design.md) — **当前已实施方案**：用户在 3D 空间中提交完整相机，预览、SceneSpec 和三类控制图使用同一冻结相机；系统最佳视角和 2D 机位双轨已退出
 - [户型确认页墙体编辑设计](2026-07-28-floorplan-wall-editing-design.md) — **已实施（2026-08-03）**：确认页墙体编辑、派生快照下游贯穿及开发者工具完整渲染验收均已完成
 - [设计资产运营管理设计](2026-08-02-design-asset-operations-management-design.md) — **实施中（阶段 A）**：资产身份、版本、审核、生命周期和运营权限基线；模型输入与派生规则已由 ASSET-MODEL-001 覆盖
-- [设计模型自动派生优化设计](2026-08-14-design-model-derivation-optimization-design.md) — **已确认，实施中（M0、M1 已完成，M2 下一阶段）**：FBX 单源上传、COS 自动入库、`preview_lod1/lod2` 小程序交付、`ai_control` 与外观参考分离；明确不生成 `preview_lod0`
+- [设计模型自动派生优化设计](2026-08-14-design-model-derivation-optimization-design.md) — **已确认，实施中（M0、M1 已完成，M2 已启动）**：FBX 单源上传、COS 自动入库、`preview_lod1/lod2` 小程序交付、`ai_control` 与外观参考分离；明确不生成 `preview_lod0`
 
 ## 当前实施计划入口
 
@@ -45,6 +45,7 @@
 - [WX-REPO-001 微信小程序独立仓库迁移实施计划](../plans/2026-08-11-task-WX-REPO-001-wechat-miniapp-repository-extraction-implementation-plan.md) — 已完成（2026-08-11）
 - [ASSET-MODEL-001 派生产物配置契约实施计划](../plans/2026-08-14-task-ASSET-MODEL-001-artifact-profile-contract-implementation-plan.md) — 已完成；设计模型自动派生 M0
 - [ASSET-MODEL-002 FBX 源文件直传与加工任务实施计划](../plans/2026-08-14-task-ASSET-MODEL-002-fbx-source-ingestion-implementation-plan.md) — 已完成；设计模型自动派生 M1
+- [ASSET-MODEL-003 FBX 自动派生实施计划](../plans/2026-08-14-task-ASSET-MODEL-003-fbx-auto-derivation-implementation-plan.md) — 进行中；设计模型自动派生 M2
 
 已完成的 AI-RENDER-000/200、B2.5-B2.8、C1-C9、D0-D7-A 和 L0 任务级计划已将关键
 结论合并到上述总记录，原文仅通过 Git 历史追溯。AI-001、供应链 P0/P1 和智能算量 v2

@@ -1,6 +1,6 @@
 # AI 渲染旧链静态退出检查
 
-本检查用于阻止已删除的 PBR/Blender 渲染链、Liblib、旧 Refiner、单图控制兼容和旧资产变体重新进入可发布代码。生产部署 CI 在构建镜像前执行：
+本检查用于阻止已删除的在线 PBR/Blender 渲染链、Liblib、旧 Refiner、单图控制兼容和旧资产变体重新进入可发布代码。生产部署 CI 在构建镜像前执行：
 
 ```sh
 npm run check:ai-render-retired-paths
@@ -16,7 +16,7 @@ npm run check:ai-render-retired-paths
 - `render_refiner_model_name`、`_maybe_refine`。
 - `control_image_bytes` 单图兼容。
 - `ai_enhanced` 旧资产变体。
-- Blender、旧 PBR pipeline 和旧双链 shadow 装配标识。
+- 在线 Blender、旧 PBR pipeline 和旧双链 shadow 装配标识。
 
 新增命中默认失败。不得通过改名、拆字符串或扩大目录 allowlist 绕过检查；仍有业务价值的能力应先证明属于新链，再使用语义明确的当前命名。
 
@@ -30,6 +30,7 @@ npm run check:ai-render-retired-paths
 - Q0-Q3 质量评测使用的 `shadow`、`wireframe` 语义。
 - glTF 2.0 PBR 材质字段。
 - CSS、Element Plus 和 Three.js 的界面/光照 shadow。
+- `infra/model-derivation/` 中 ASSET-MODEL-003 使用的固定 Blender LTS，以及独立 Worker 的最小配置/部署装配。它只执行离线设计资产 ETL；API Dockerfile 和在线 rendering 领域仍禁止 Blender。
 
 高置信度密钥命中不允许通过历史文档、migration 或测试 allowlist 放行。新增允许项时应先收窄到单文件或最小目录，并补充回归测试。
 

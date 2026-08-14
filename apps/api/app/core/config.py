@@ -1,7 +1,7 @@
 import time
 from typing import Literal
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _INSECURE_DEFAULTS = {
@@ -25,6 +25,14 @@ class Settings(BaseSettings):
     object_storage_secret_access_key: str | None = None
     # S3 寻址风格:None=boto3 auto(MinIO/本地走 path-style);腾讯云 COS 禁 path-style 须设 "virtual"
     object_storage_addressing_style: str | None = None
+    # 设计模型源文件与派生产物可独立落到私有 COS；未配置 bucket 时兼容复用通用存储。
+    # 独立配置避免为了模型链路迁移其他历史 MinIO 对象。
+    design_model_storage_bucket: str | None = None
+    design_model_storage_endpoint_url: str | None = None
+    design_model_storage_region: str | None = None
+    design_model_storage_access_key_id: str | None = None
+    design_model_storage_secret_access_key: str | None = None
+    design_model_storage_addressing_style: str | None = None
     kujiale_mode: Literal["mock", "real"] = "mock"
     kujiale_app_key: str | None = None
     kujiale_app_secret: str | None = None
@@ -93,6 +101,16 @@ class Settings(BaseSettings):
     wechat_session_token_expire_minutes: int = 7 * 24 * 60
     storage_url_expire_seconds: int = 24 * 3600
     cors_allowed_origins: str = "http://localhost:5173,http://localhost:5174"
+    # Design-model derivation runs in a dedicated CPU-only worker image/queue.
+    model_derivation_blender_executable: str = "/opt/blender/blender"
+    model_derivation_converter_script: str = "/app/infra/model-derivation/convert_fbx.py"
+    model_derivation_workspace_root: str = "/var/tmp/model-derivation"
+    model_derivation_timeout_seconds: int = Field(default=1200, ge=60, le=7200)
+    model_derivation_stale_after_seconds: int = Field(default=1800, ge=120, le=10800)
+    model_derivation_min_free_bytes: int = Field(default=3 * 1024 * 1024 * 1024, ge=0)
+    model_derivation_max_attempts: int = Field(default=3, ge=1, le=10)
+    model_derivation_dispatch_interval_seconds: int = Field(default=60, ge=10, le=3600)
+    model_derivation_dispatch_batch_size: int = Field(default=50, ge=1, le=500)
 
     # `.env` 中已移除的旧渲染变量不参与加载，显式传入的未知配置仍须报错。
     model_config = SettingsConfigDict(
@@ -103,8 +121,29 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _reject_insecure_defaults_in_production(self) -> "Settings":
+        if self.model_derivation_stale_after_seconds < (
+            self.model_derivation_timeout_seconds + 300
+        ):
+            raise ValueError(
+                "model_derivation_stale_after_seconds must be at least "
+                "model_derivation_timeout_seconds + 300"
+            )
         if self.environment != "production":
             return self
+        model_storage_fields = {
+            "design_model_storage_bucket": self.design_model_storage_bucket,
+            "design_model_storage_endpoint_url": self.design_model_storage_endpoint_url,
+            "design_model_storage_region": self.design_model_storage_region,
+            "design_model_storage_access_key_id": self.design_model_storage_access_key_id,
+            "design_model_storage_secret_access_key": self.design_model_storage_secret_access_key,
+            "design_model_storage_addressing_style": self.design_model_storage_addressing_style,
+        }
+        if any(model_storage_fields.values()) and not all(model_storage_fields.values()):
+            missing = sorted(key for key, value in model_storage_fields.items() if not value)
+            raise ValueError(
+                "Production design-model storage configuration is incomplete: "
+                f"{', '.join(missing)}"
+            )
         bad = [k for k, v in _INSECURE_DEFAULTS.items() if getattr(self, k) == v]
         if bad:
             raise ValueError(

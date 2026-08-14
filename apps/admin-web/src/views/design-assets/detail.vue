@@ -8,6 +8,13 @@
       @close="errorMessage = ''"
     />
     <el-alert
+      v-if="successMessage"
+      :title="successMessage"
+      type="success"
+      show-icon
+      @close="successMessage = ''"
+    />
+    <el-alert
       v-if="sourceUploadWarning"
       :title="sourceUploadWarning"
       type="warning"
@@ -144,18 +151,119 @@
           <el-table-column label="当前阶段" min-width="150">
             <template #default="{ row }">{{ jobStageLabel(row.current_stage) }}</template>
           </el-table-column>
-          <el-table-column label="尝试次数" width="100" prop="attempt_count" />
+          <el-table-column label="尝试次数" width="100">
+            <template #default="{ row }">{{ row.attempt_count }} / {{ row.max_attempts }}</template>
+          </el-table-column>
           <el-table-column label="创建时间" width="170">
             <template #default="{ row }">{{ formatDateTime(row.created_at) }}</template>
           </el-table-column>
           <el-table-column label="结果" min-width="220">
             <template #default="{ row }">
-              <span v-if="row.error_message" class="danger-note">{{ row.error_message }}</span>
+              <div v-if="row.error_message" class="stack-cell">
+                <code v-if="row.error_code" class="code-text">{{ row.error_code }}</code>
+                <span class="danger-note">{{ row.error_message }}</span>
+              </div>
               <span v-else class="muted">{{ jobResultLabel(row.status) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column v-if="canWrite" label="操作" width="100" fixed="right">
+            <template #default="{ row }">
+              <el-button
+                v-if="row.retryable && asset.status === 'draft'"
+                link
+                type="primary"
+                size="small"
+                data-action="retry-derivation"
+                :loading="retryingJobId === row.id"
+                @click="retryDerivation(row)"
+              >
+                重新派生
+              </el-button>
+              <span v-else class="muted">—</span>
             </template>
           </el-table-column>
         </el-table>
         <el-empty v-else description="上传源模型后会自动创建派生任务" :image-size="80" />
+      </section>
+
+      <section v-if="asset.version?.artifacts.length" class="content-panel">
+        <div class="section-heading">
+          <div>
+            <h3>派生产物证据</h3>
+            <p class="muted">产物已由服务端复核并自动上传至私有 COS，不接受外部手工替换。</p>
+          </div>
+        </div>
+        <el-table :data="asset.version.artifacts" class="data-table" size="small">
+          <el-table-column label="用途" min-width="170">
+            <template #default="{ row }">
+              <div class="stack-cell">
+                <strong>{{ artifactPurposeLabel(row.purpose) }}</strong>
+                <code class="code-text">{{ row.purpose }} · {{ row.variant }}</code>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="格式与大小" width="140">
+            <template #default="{ row }">
+              {{ row.format.toUpperCase() }} · {{ formatSize(row.byte_size) }}
+            </template>
+          </el-table-column>
+          <el-table-column label="质量指标" min-width="230">
+            <template #default="{ row }">{{ artifactMetricLabel(row) }}</template>
+          </el-table-column>
+          <el-table-column label="检查" width="100">
+            <template #default="{ row }">
+              <span :class="['status-tag', row.quality_status === 'passed' ? 'success' : 'failed']">
+                {{ qualityLabel(row.quality_status) }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column label="私有对象键" min-width="280">
+            <template #default="{ row }">
+              <code class="code-text evidence-path">{{ row.object_path }}</code>
+            </template>
+          </el-table-column>
+        </el-table>
+      </section>
+
+      <section v-if="asset.version?.validation_reports.length" class="content-panel">
+        <div class="section-heading">
+          <div>
+            <h3>自动检查报告</h3>
+            <p class="muted">报告哈希、配置版本和指标用于审核与故障追踪。</p>
+          </div>
+        </div>
+        <el-table :data="asset.version.validation_reports" class="data-table" size="small">
+          <el-table-column label="报告" min-width="220">
+            <template #default="{ row }">
+              <div class="stack-cell">
+                <strong>{{ row.report_key }}</strong>
+                <span class="muted">{{ row.scope }}</span>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="结果" width="100">
+            <template #default="{ row }">
+              <span :class="['status-tag', row.status === 'passed' ? 'success' : 'failed']">
+                {{ row.status === "passed" ? "已通过" : "未通过" }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column label="关键指标" min-width="260">
+            <template #default="{ row }">
+              <div class="stack-cell">
+                <span>{{ validationMetricLabel(row.metrics) }}</span>
+                <span v-if="row.issues.length" class="danger-note">
+                  {{ validationIssueLabel(row.issues) }}
+                </span>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="报告哈希" min-width="260">
+            <template #default="{ row }">
+              <code class="code-text evidence-path">{{ row.report_hash }}</code>
+            </template>
+          </el-table-column>
+        </el-table>
       </section>
 
       <section class="content-panel">
@@ -249,9 +357,12 @@ import {
   createDesignAssetSourceUploadIntent,
   getDesignAsset,
   getErrorMessage,
+  retryDesignAssetDerivationJob,
   reviewDesignAsset,
   uploadDesignAssetSourceFile,
   type DesignAsset,
+  type DesignAssetArtifact,
+  type DesignAssetDerivationJob,
 } from "../../api/client";
 import { useIdentityStore } from "../../stores/identity";
 
@@ -262,7 +373,9 @@ const identity = useIdentityStore();
 const asset = ref<DesignAsset | null>(null);
 const loading = ref(false);
 const uploadingSource = ref(false);
+const retryingJobId = ref("");
 const errorMessage = ref("");
+const successMessage = ref("");
 const sourceUploadWarning = ref("");
 const sourceUploadStage = ref("");
 const sourceFile = ref<File | null>(null);
@@ -298,6 +411,7 @@ function derivationStatusLabel(status: string) {
     validating: "自动检查",
     awaiting_review: "待审核",
     succeeded: "已完成",
+    processing: "处理中",
     failed: "失败",
   } as Record<string, string>)[status] || status;
 }
@@ -313,6 +427,11 @@ function derivationStatusClass(status: string) {
 function jobStageLabel(stage: string) {
   return ({
     queued: "等待转换 Worker",
+    downloading: "下载源对象",
+    extracting: "安全解包",
+    converting: "模型转换",
+    uploading: "上传派生产物",
+    finalizing: "登记产物证据",
     inspecting: "检查源文件",
     normalizing: "标准化坐标与材质",
     deriving: "生成用途产物",
@@ -325,8 +444,59 @@ function jobStageLabel(stage: string) {
 
 function jobResultLabel(status: string) {
   if (status === "queued") return "任务已登记，将由后续转换 Worker 消费";
-  if (status === "succeeded") return "派生产物已生成并登记";
+  if (status === "awaiting_review" || status === "succeeded") return "派生产物已生成并登记";
   return "暂无错误";
+}
+
+function artifactPurposeLabel(purpose: string) {
+  return ({
+    canonical: "标准化主模型",
+    plan_2d: "2D 平面图",
+    preview_lod1: "小程序标准预览",
+    preview_lod2: "小程序轻量预览",
+    ai_control: "AI 控制模型",
+    appearance_ref: "外观参考图",
+  } as Record<string, string>)[purpose] || purpose;
+}
+
+function artifactMetricLabel(artifact: DesignAssetArtifact) {
+  const metrics: string[] = [];
+  if (artifact.triangle_count != null) metrics.push(`${artifact.triangle_count} 三角面`);
+  if (artifact.draw_call_count != null) metrics.push(`${artifact.draw_call_count} Draw Call`);
+  if (artifact.max_texture_edge_px != null) {
+    metrics.push(`贴图最长边 ${artifact.max_texture_edge_px}px`);
+  }
+  if (artifact.max_image_edge_px != null) {
+    metrics.push(`图片最长边 ${artifact.max_image_edge_px}px`);
+  }
+  return metrics.join(" · ") || "—";
+}
+
+function validationMetricLabel(metrics: Record<string, unknown>) {
+  const labels: Array<[string, string]> = [
+    ["attempt_count", "失败尝试"],
+    ["byte_size", "字节"],
+    ["triangle_count", "三角面"],
+    ["draw_call_count", "Draw Call"],
+    ["max_texture_edge_px", "贴图最长边"],
+    ["max_image_edge_px", "图片最长边"],
+  ];
+  const values = labels
+    .filter(([key]) => metrics[key] !== null && metrics[key] !== undefined)
+    .map(([key, label]) => `${label} ${String(metrics[key])}`);
+  return values.join(" · ") || "无异常";
+}
+
+function validationIssueLabel(issues: unknown[]) {
+  return issues
+    .map((issue) => {
+      if (!issue || typeof issue !== "object") return String(issue);
+      const item = issue as Record<string, unknown>;
+      const code = typeof item.code === "string" ? item.code : "VALIDATION_FAILED";
+      const message = typeof item.message === "string" ? item.message : "自动检查未通过";
+      return `${code}：${message}`;
+    })
+    .join("；");
 }
 
 function legacyPurposeLabel(purpose: string) {
@@ -416,6 +586,21 @@ async function uploadSource() {
   } finally {
     uploadingSource.value = false;
     sourceUploadStage.value = "";
+  }
+}
+
+async function retryDerivation(job: DesignAssetDerivationJob) {
+  if (!asset.value?.version || !canWrite.value || !job.retryable) return;
+  retryingJobId.value = job.id;
+  try {
+    await retryDesignAssetDerivationJob(asset.value.id, asset.value.version.id, job.id);
+    await load();
+    successMessage.value = "失败任务已重新排队，转换 Worker 将继续处理。";
+    errorMessage.value = "";
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error, "模型派生重试失败，请检查任务状态后重试");
+  } finally {
+    retryingJobId.value = "";
   }
 }
 
@@ -593,6 +778,13 @@ onMounted(() => {
   display: block;
   overflow: hidden;
   margin-top: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.evidence-path {
+  display: block;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

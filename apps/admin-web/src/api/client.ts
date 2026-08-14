@@ -886,10 +886,49 @@ export interface DesignAssetDerivationJob {
   profile_version: string;
   profile_hash: string;
   attempt_count: number;
+  max_attempts: number;
+  retryable: boolean;
   error_code?: string | null;
   error_message?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface DesignAssetArtifact {
+  id: string;
+  derivation_job_id: string;
+  purpose: string;
+  variant: string;
+  format: string;
+  mime_type: string;
+  object_path: string;
+  content_hash: string;
+  byte_size: number;
+  triangle_count?: number | null;
+  vertex_count?: number | null;
+  material_count?: number | null;
+  draw_call_count?: number | null;
+  max_texture_edge_px?: number | null;
+  max_image_edge_px?: number | null;
+  profile_version: string;
+  profile_hash: string;
+  quality_status: string;
+  created_at: string;
+}
+
+export interface DesignAssetValidationReport {
+  id: string;
+  derivation_job_id: string;
+  artifact_id?: string | null;
+  report_key: string;
+  scope: string;
+  status: string;
+  profile_version: string;
+  profile_hash: string;
+  issues: unknown[];
+  metrics: Record<string, unknown>;
+  report_hash: string;
+  created_at: string;
 }
 
 export interface DesignAssetSourceUploadIntent {
@@ -928,6 +967,8 @@ export interface DesignAssetVersion {
   canonical_forward_axis?: string | null;
   lods: DesignAssetLod[];
   derivation_jobs: DesignAssetDerivationJob[];
+  artifacts: DesignAssetArtifact[];
+  validation_reports: DesignAssetValidationReport[];
   missing_purposes: string[];
   activation_issue?: { code: string; message: string } | null;
   created_at: string;
@@ -1051,6 +1092,16 @@ export function listDesignAssetDerivationJobs(
   return apiRequest({
     method: "GET",
     path: `/api/v1/admin/design-assets/${encodeURIComponent(assetId)}/versions/${encodeURIComponent(versionId)}/derivation-jobs`,
+  });
+}
+export function retryDesignAssetDerivationJob(
+  assetId: string,
+  versionId: string,
+  jobId: string,
+): Promise<DesignAssetDerivationJob> {
+  return apiRequest({
+    method: "POST",
+    path: `/api/v1/admin/design-assets/${encodeURIComponent(assetId)}/versions/${encodeURIComponent(versionId)}/derivation-jobs/${encodeURIComponent(jobId)}/retry`,
   });
 }
 export async function uploadDesignAssetLod(

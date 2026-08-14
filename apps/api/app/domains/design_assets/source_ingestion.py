@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import stat
 import zipfile
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from tempfile import SpooledTemporaryFile
 from typing import BinaryIO, Protocol
 
@@ -15,6 +15,23 @@ SOURCE_UPLOAD_URL_EXPIRES_SECONDS = 15 * 60
 MAX_ZIP_UNCOMPRESSED_BYTES = 1024 * 1024 * 1024
 MAX_ZIP_COMPRESSION_RATIO = 100
 MAX_ZIP_FILE_COUNT = 4096
+ZIP_EXTRACTION_CHUNK_SIZE = 1024 * 1024
+
+_EXTRACTED_ASSET_EXTENSIONS = frozenset(
+    {
+        ".fbx",
+        ".bmp",
+        ".exr",
+        ".hdr",
+        ".jpeg",
+        ".jpg",
+        ".png",
+        ".tga",
+        ".tif",
+        ".tiff",
+        ".webp",
+    }
+)
 
 _FBX_MIME_TYPES = frozenset(
     {
@@ -121,47 +138,7 @@ def _validate_fbx_stream(source_file: BinaryIO) -> None:
 def _validate_zip_stream(source_file: BinaryIO) -> None:
     try:
         with zipfile.ZipFile(source_file) as archive:
-            entries = archive.infolist()
-            if len(entries) > MAX_ZIP_FILE_COUNT:
-                raise SourceIngestionError(
-                    "SOURCE_ARCHIVE_FILE_COUNT_INVALID", "ZIP 文件数量超过安全上限"
-                )
-            total_uncompressed = 0
-            fbx_files: list[zipfile.ZipInfo] = []
-            for item in entries:
-                normalized = item.filename.replace("\\", "/")
-                path = PurePosixPath(normalized)
-                unix_mode = item.external_attr >> 16
-                if (
-                    not normalized
-                    or path.is_absolute()
-                    or (path.parts and path.parts[0].endswith(":"))
-                    or ".." in path.parts
-                    or stat.S_ISLNK(unix_mode)
-                ):
-                    raise SourceIngestionError(
-                        "SOURCE_ARCHIVE_UNSAFE_PATH", "ZIP 包含不安全路径或符号链接"
-                    )
-                if item.is_dir():
-                    continue
-                total_uncompressed += item.file_size
-                if total_uncompressed > MAX_ZIP_UNCOMPRESSED_BYTES:
-                    raise SourceIngestionError(
-                        "SOURCE_ARCHIVE_TOO_LARGE", "ZIP 解压后内容超过安全上限"
-                    )
-                if item.file_size and (
-                    item.compress_size <= 0
-                    or item.file_size / item.compress_size > MAX_ZIP_COMPRESSION_RATIO
-                ):
-                    raise SourceIngestionError(
-                        "SOURCE_ARCHIVE_RATIO_INVALID", "ZIP 压缩比超过安全上限"
-                    )
-                if path.suffix.lower() == ".fbx":
-                    fbx_files.append(item)
-            if len(fbx_files) != SOURCE_ASSET_PROFILE.zip_fbx_file_count:
-                raise SourceIngestionError(
-                    "SOURCE_ARCHIVE_FBX_COUNT_INVALID", "ZIP 中必须且只能包含一个 FBX"
-                )
+            _, fbx_files = _validated_zip_entries(archive)
             with archive.open(fbx_files[0]) as fbx_stream:
                 _validate_fbx_stream(fbx_stream)
     except zipfile.BadZipFile as error:
@@ -170,3 +147,129 @@ def _validate_zip_stream(source_file: BinaryIO) -> None:
         raise SourceIngestionError(
             "SOURCE_ARCHIVE_UNREADABLE", "ZIP 内容无法安全读取"
         ) from error
+
+
+def validate_staged_fbx(path: Path) -> None:
+    """Re-check a worker-local FBX before passing it to the converter."""
+
+    try:
+        with path.open("rb") as source_file:
+            _validate_fbx_stream(source_file)
+    except OSError as error:
+        raise SourceIngestionError("SOURCE_UNREADABLE", "FBX 源文件无法读取") from error
+
+
+def extract_staged_source_archive(archive_path: Path, destination: Path) -> Path:
+    """Safely expand an admitted ZIP and return its single local FBX path.
+
+    Only the FBX and supported local image textures are materialized. Every
+    byte is copied through bounded counters instead of ``extractall``.
+    """
+
+    destination_root = destination.resolve(strict=True)
+    try:
+        with zipfile.ZipFile(archive_path) as archive:
+            entries, fbx_files = _validated_zip_entries(archive)
+            extracted_fbx: Path | None = None
+            total_written = 0
+            for item, relative in entries:
+                if item.is_dir() or relative.suffix.lower() not in _EXTRACTED_ASSET_EXTENSIONS:
+                    continue
+                target = destination_root.joinpath(*relative.parts)
+                resolved_target = target.resolve(strict=False)
+                if not resolved_target.is_relative_to(destination_root):
+                    raise SourceIngestionError(
+                        "SOURCE_ARCHIVE_UNSAFE_PATH", "ZIP 解压路径越界"
+                    )
+                target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                item_written = 0
+                with archive.open(item) as source, target.open("xb") as output:
+                    while chunk := source.read(ZIP_EXTRACTION_CHUNK_SIZE):
+                        item_written += len(chunk)
+                        total_written += len(chunk)
+                        if (
+                            item_written > item.file_size
+                            or total_written > MAX_ZIP_UNCOMPRESSED_BYTES
+                        ):
+                            raise SourceIngestionError(
+                                "SOURCE_ARCHIVE_TOO_LARGE", "ZIP 解压后内容超过安全上限"
+                            )
+                        output.write(chunk)
+                if item_written != item.file_size:
+                    raise SourceIngestionError(
+                        "SOURCE_ARCHIVE_UNREADABLE", "ZIP 条目实际大小不匹配"
+                    )
+                if item == fbx_files[0]:
+                    extracted_fbx = target
+            if extracted_fbx is None:
+                raise SourceIngestionError(
+                    "SOURCE_ARCHIVE_FBX_COUNT_INVALID", "ZIP 中必须且只能包含一个 FBX"
+                )
+            validate_staged_fbx(extracted_fbx)
+            return extracted_fbx
+    except zipfile.BadZipFile as error:
+        raise SourceIngestionError("SOURCE_SIGNATURE_INVALID", "ZIP 文件签名无效") from error
+    except (RuntimeError, NotImplementedError, OSError) as error:
+        raise SourceIngestionError(
+            "SOURCE_ARCHIVE_UNREADABLE", "ZIP 内容无法安全读取"
+        ) from error
+
+
+def _validated_zip_entries(
+    archive: zipfile.ZipFile,
+) -> tuple[list[tuple[zipfile.ZipInfo, PurePosixPath]], list[zipfile.ZipInfo]]:
+    raw_entries = archive.infolist()
+    if len(raw_entries) > MAX_ZIP_FILE_COUNT:
+        raise SourceIngestionError(
+            "SOURCE_ARCHIVE_FILE_COUNT_INVALID", "ZIP 文件数量超过安全上限"
+        )
+    total_uncompressed = 0
+    fbx_files: list[zipfile.ZipInfo] = []
+    entries: list[tuple[zipfile.ZipInfo, PurePosixPath]] = []
+    normalized_names: set[str] = set()
+    for item in raw_entries:
+        normalized = item.filename.replace("\\", "/")
+        path = PurePosixPath(normalized)
+        unix_mode = item.external_attr >> 16
+        file_type = stat.S_IFMT(unix_mode)
+        if (
+            not normalized
+            or path.is_absolute()
+            or (path.parts and path.parts[0].endswith(":"))
+            or ".." in path.parts
+            or stat.S_ISLNK(unix_mode)
+            or (file_type and not (stat.S_ISREG(unix_mode) or stat.S_ISDIR(unix_mode)))
+            or item.flag_bits & 0x1
+        ):
+            raise SourceIngestionError(
+                "SOURCE_ARCHIVE_UNSAFE_PATH",
+                "ZIP 包含不安全路径、符号链接、加密条目或特殊文件",
+            )
+        normalized_key = str(path).casefold()
+        if normalized_key in normalized_names:
+            raise SourceIngestionError(
+                "SOURCE_ARCHIVE_UNSAFE_PATH", "ZIP 包含重复或大小写冲突路径"
+            )
+        normalized_names.add(normalized_key)
+        entries.append((item, path))
+        if item.is_dir():
+            continue
+        total_uncompressed += item.file_size
+        if total_uncompressed > MAX_ZIP_UNCOMPRESSED_BYTES:
+            raise SourceIngestionError(
+                "SOURCE_ARCHIVE_TOO_LARGE", "ZIP 解压后内容超过安全上限"
+            )
+        if item.file_size and (
+            item.compress_size <= 0
+            or item.file_size / item.compress_size > MAX_ZIP_COMPRESSION_RATIO
+        ):
+            raise SourceIngestionError(
+                "SOURCE_ARCHIVE_RATIO_INVALID", "ZIP 压缩比超过安全上限"
+            )
+        if path.suffix.lower() == ".fbx":
+            fbx_files.append(item)
+    if len(fbx_files) != SOURCE_ASSET_PROFILE.zip_fbx_file_count:
+        raise SourceIngestionError(
+            "SOURCE_ARCHIVE_FBX_COUNT_INVALID", "ZIP 中必须且只能包含一个 FBX"
+        )
+    return entries, fbx_files

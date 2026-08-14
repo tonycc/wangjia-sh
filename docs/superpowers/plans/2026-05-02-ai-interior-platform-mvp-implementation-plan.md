@@ -1959,6 +1959,39 @@ API client/shared-contracts/admin typecheck、ESLint、UI 契约、管理端生�
 `git diff --check` 均通过。仓库级 `alembic check` 仅报告既有非本任务 schema 漂移。
 下一阶段为 M2 FBX 自动派生，开始前需单独创建任务级实施计划。
 
+### 任务 ASSET-MODEL-003: FBX 自动派生
+
+状态: 进行中（2026-08-14；代码闭环已完成，待多类固定样本与真实腾讯云验收）
+
+任务级实施计划:
+[ASSET-MODEL-003 FBX 自动派生实施计划](2026-08-14-task-ASSET-MODEL-003-fbx-auto-derivation-implementation-plan.md)
+
+目标: 由独立 `model-derivation` Worker 消费 M1 的 `queued` 任务，安全下载并解析 FBX/ZIP，
+真实生成、校验和上传 `canonical`、`plan_2d`、`preview_lod1`、`preview_lod2`、
+`ai_control` 与 `appearance_ref`，保存 manifest 和诊断证据，不产生 `preview_lod0`；以 CPU-only
+单并发独立镜像接入当前腾讯云生产 Compose，并保留平移到同地域独立 CVM 的能力。
+
+- [x] 复核 M0/M1、Celery/Storage/部署现状，冻结运行时隔离和转换器协议。
+- [x] 实现 Worker 编排、临时工作区、状态机、幂等和失败诊断。
+- [x] 实现派生产物格式/容量/指标门禁、内容寻址上传和数据库提交。
+- [x] 落地 Blender LTS 独立镜像、真实 FBX 转换脚本和构建期 FBX/ZIP 确定性冒烟。
+- [ ] 完成多类别无版权固定样本集及业务模型质量验收。
+- [x] 完成腾讯云宿主机预检、资源隔离、独立 COS 配置、CI/CD、生产装配和回滚代码。
+- [ ] 在真实腾讯云宿主机完成预检、单样本功能冒烟、COS/CORS/CAM、故障隔离和回滚验收；
+  不执行服务器并发压力和资源峰值测试。
+- [x] 接入可靠投递/重试、管理端证据，完成代码级全链验证并同步 M3 前置条件。
+
+启动记录（2026-08-14）：M0/M1 已提交为 `b5343a8`；本机没有 Blender、`gltfpack` 或
+Assimp，先实现测试转换器可验证的编排闭环，再在固定镜像中完成真实 FBX 验收，禁止以替身
+测试代替 M2 退出条件。
+
+代码级验收记录（2026-08-14）：独立 `linux/amd64` 非 root 镜像固定 Blender `4.5.12 LTS`，
+构建期直接 FBX 与 ZIP 解包输入均完成真实转换、服务端门禁和逐产物 SHA-256 一致性检查；后端
+全量 `2320 passed`、管理端全量 `126 passed`，Ruff、类型检查、ESLint、UI 契约、OpenAPI
+漂移、生产 Compose、Shell 语法、旧在线渲染链静态退出检查和差异检查均通过。真实腾讯云资源、
+COS/CORS/CAM、单样本功能冒烟与回滚证据尚未取得，因此任务继续保持进行中。服务器并发压力
+和资源峰值测试已按产品决策移出验收范围。
+
 ## 仓库治理与发布解耦
 
 ### 任务 WX-REPO-001: 微信小程序独立仓库迁移
