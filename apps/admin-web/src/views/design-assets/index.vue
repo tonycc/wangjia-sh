@@ -1,7 +1,14 @@
 <template>
   <section class="ops-page">
-    <el-alert v-if="errorMessage" :title="errorMessage" type="error" show-icon :closable="false" />
-    <div class="content-panel filter-panel">
+    <el-alert
+      v-if="errorMessage"
+      :title="errorMessage"
+      type="error"
+      show-icon
+      @close="errorMessage = ''"
+    />
+
+    <section class="content-panel filter-panel">
       <div class="status-tabs">
         <button
           v-for="tab in tabs"
@@ -14,110 +21,214 @@
         </button>
       </div>
       <div class="filter-bar">
-        <el-input v-model="keyword" clearable placeholder="搜索名称或编码" size="small" style="width: 260px" />
-        <el-select v-model="category" clearable placeholder="语义类别" size="small" style="width: 150px">
+        <el-input
+          v-model="keyword"
+          clearable
+          placeholder="搜索名称或编码"
+          size="small"
+          style="width: 260px"
+        />
+        <el-select
+          v-model="category"
+          clearable
+          placeholder="语义类别"
+          size="small"
+          style="width: 150px"
+        >
           <el-option v-for="item in categories" :key="item" :label="item" :value="item" />
         </el-select>
-        <el-button type="primary" size="small" @click="createVisible = true">新建设计资产</el-button>
+        <el-button
+          v-if="canWrite"
+          class="create-button"
+          type="primary"
+          size="small"
+          @click="createVisible = true"
+        >
+          新建设计资产
+        </el-button>
       </div>
-    </div>
+    </section>
 
-    <div class="content-panel">
-      <el-table :data="filteredAssets" v-loading="loading" class="data-table" empty-text="暂无设计资产">
-        <el-table-column label="资产" min-width="230">
+    <section class="content-panel">
+      <el-table
+        :data="filteredAssets"
+        v-loading="loading"
+        class="data-table"
+        empty-text="暂无设计资产"
+      >
+        <el-table-column label="资产" min-width="220">
           <template #default="{ row }">
-            <router-link class="asset-name" :to="`/admin/design-assets/${row.id}`">{{ row.name }}</router-link>
+            <router-link class="asset-name" :to="`/admin/design-assets/${row.id}`">
+              {{ row.name }}
+            </router-link>
             <div class="muted code-text">{{ row.code }} · {{ row.semantic_category }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="交付文件" min-width="190">
+        <el-table-column label="源模型" width="120">
           <template #default="{ row }">
-            <span v-for="purpose in purposes" :key="purpose" class="lod-chip" :class="{ ready: !row.missing_purposes.includes(purpose) }">
-              {{ purposeLabel(purpose) }}
+            <span :class="['status-tag', row.source_ready ? 'success' : 'closed']">
+              {{ row.source_ready ? "已入库" : "待上传" }}
             </span>
           </template>
         </el-table-column>
-        <el-table-column label="审核" width="160">
+        <el-table-column label="自动派生" min-width="150">
           <template #default="{ row }">
-            <div>{{ qualityLabel(row.quality_status) }}</div>
-            <div v-if="row.activation_issue" class="muted">{{ row.activation_issue.message }}</div>
+            <div class="stack-cell">
+              <span :class="['status-tag', derivationStatusClass(row.derivation_status)]">
+                {{ derivationStatusLabel(row.derivation_status) }}
+              </span>
+              <span v-if="row.derivation_status === 'queued'" class="status-note">
+                等待转换 Worker
+              </span>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="交付就绪" min-width="240">
+          <template #default="{ row }">
+            <div class="readiness-tags">
+              <el-tag size="small" :type="row.catalog_ready ? 'success' : 'info'">
+                目录{{ row.catalog_ready ? "就绪" : "待派生" }}
+              </el-tag>
+              <el-tag size="small" :type="row.mobile_ready ? 'success' : 'info'">
+                小程序{{ row.mobile_ready ? "就绪" : "待派生" }}
+              </el-tag>
+              <el-tag size="small" :type="row.ai_ready ? 'success' : 'info'">
+                AI{{ row.ai_ready ? "就绪" : "待派生" }}
+              </el-tag>
+            </div>
           </template>
         </el-table-column>
         <el-table-column label="状态" width="110">
-          <template #default="{ row }"><span class="status-tag" :class="`status-${row.status}`">{{ statusLabel(row.status) }}</span></template>
+          <template #default="{ row }">
+            <span :class="['status-tag', assetStatusClass(row.status)]">
+              {{ statusLabel(row.status) }}
+            </span>
+          </template>
         </el-table-column>
-        <el-table-column label="版本" width="110">
+        <el-table-column label="版本" width="100">
           <template #default="{ row }">{{ row.working_content_version || "—" }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="150" fixed="right">
+        <el-table-column label="操作" width="160" fixed="right">
           <template #default="{ row }">
             <div class="action-buttons">
-              <el-button link type="primary" size="small" @click="router.push(`/admin/design-assets/${row.id}`)">查看详情</el-button>
-              <el-button link type="danger" size="small" @click="removeAsset(row)">删除</el-button>
+              <el-button
+                link
+                type="primary"
+                size="small"
+                @click="router.push(`/admin/design-assets/${row.id}`)"
+              >
+                查看详情
+              </el-button>
+              <el-button
+                v-if="canWrite"
+                link
+                type="danger"
+                size="small"
+                @click="removeAsset(row)"
+              >
+                删除
+              </el-button>
             </div>
           </template>
         </el-table-column>
       </el-table>
-      <div class="table-footer"><span class="footer-total">共 {{ filteredAssets.length }} 条</span></div>
-    </div>
+      <div class="table-footer">
+        <span class="footer-total">共 {{ filteredAssets.length }} 条</span>
+      </div>
+    </section>
 
-    <el-dialog v-model="createVisible" title="新建设计资产" width="680px" class="design-asset-create-dialog" @closed="resetCreateForm">
-      <el-form label-width="100px">
-        <el-form-item label="资产编码"><el-input v-model="form.code" placeholder="例如 sofa-modern-01" /></el-form-item>
-        <el-form-item label="名称"><el-input v-model="form.name" /></el-form-item>
-        <el-form-item label="语义类别"><el-input v-model="form.semantic_category" placeholder="sofa / bed / table" /></el-form-item>
+    <el-dialog
+      v-model="createVisible"
+      title="新建设计资产"
+      width="620px"
+      class="design-asset-create-dialog"
+      @closed="resetCreateForm"
+    >
+      <el-form label-position="top">
+        <el-alert
+          v-if="formError"
+          class="form-error"
+          :title="formError"
+          type="error"
+          :closable="false"
+          show-icon
+        />
+        <el-form-item label="资产编码" required>
+          <el-input v-model="form.code" placeholder="例如 sofa-modern-01" />
+        </el-form-item>
+        <el-form-item label="名称" required>
+          <el-input v-model="form.name" placeholder="请输入资产名称" />
+        </el-form-item>
+        <el-form-item label="语义类别" required>
+          <el-input v-model="form.semantic_category" placeholder="例如 sofa / bed / table" />
+        </el-form-item>
         <div class="form-grid">
-          <div class="dimension-field">
-            <label for="asset-width">宽(mm)</label>
-            <el-input-number id="asset-width" v-model="form.width_mm" :min="1" controls-position="right" />
-          </div>
-          <div class="dimension-field">
-            <label for="asset-depth">深(mm)</label>
-            <el-input-number id="asset-depth" v-model="form.depth_mm" :min="1" controls-position="right" />
-          </div>
-          <div class="dimension-field">
-            <label for="asset-height">高(mm)</label>
-            <el-input-number id="asset-height" v-model="form.height_mm" :min="1" controls-position="right" />
-          </div>
+          <el-form-item label="宽（mm）">
+            <el-input-number v-model="form.width_mm" :min="1" controls-position="right" />
+          </el-form-item>
+          <el-form-item label="深（mm）">
+            <el-input-number v-model="form.depth_mm" :min="1" controls-position="right" />
+          </el-form-item>
+          <el-form-item label="高（mm）">
+            <el-input-number v-model="form.height_mm" :min="1" controls-position="right" />
+          </el-form-item>
         </div>
-        <el-form-item label="素材来源"><el-input v-model="form.source_uri" placeholder="素材来源地址或内部登记位置" /></el-form-item>
-        <el-form-item label="交付文件">
-          <div class="delivery-upload-grid">
-            <div v-for="purpose in purposes" :key="purpose" class="delivery-upload-field">
-              <div class="delivery-upload-label"><strong>{{ purposeLabel(purpose) }}</strong><span>{{ fileHint(purpose) }}</span></div>
-              <input type="file" :accept="fileAccept(purpose)" @change="selectDeliveryFile(purpose, $event)" />
-              <div class="selected-file">{{ deliveryFiles[purpose]?.name || "请选择文件" }}</div>
-            </div>
-          </div>
-          <div class="upload-help">三个交付文件均需上传，创建后会自动写入同一内容版本。</div>
+        <el-form-item label="源模型（FBX/ZIP）" required>
+          <input
+            id="design-asset-source-file"
+            class="file-input"
+            type="file"
+            accept=".fbx,.zip,application/zip,application/octet-stream"
+            @change="selectSourceFile"
+          />
+          <div class="selected-file">{{ sourceFile?.name || "尚未选择文件" }}</div>
+          <p class="field-hint">
+            支持单个 FBX，或仅含一个 FBX 与本地贴图的 ZIP，最大 200 MiB。系统会自动派生
+            2D、小程序预览和 AI 控制产物，无需分别上传。
+          </p>
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="createVisible = false">取消</el-button>
-        <el-button type="primary" :loading="creating" @click="createAsset">创建草稿</el-button>
+        <el-button :disabled="creating" @click="createVisible = false">取消</el-button>
+        <el-button type="primary" :loading="creating" @click="createAsset">
+          {{ uploadStage || "创建并上传" }}
+        </el-button>
       </template>
     </el-dialog>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { ElMessageBox } from "element-plus";
 import { useRouter } from "vue-router";
-import { createDesignAsset, deleteDesignAsset, getErrorMessage, listDesignAssets, uploadDesignAssetLod, type CreateDesignAssetRequest, type DesignAsset, type DesignAssetLod } from "../../api/client";
+import {
+  completeDesignAssetSourceUpload,
+  createDesignAsset,
+  createDesignAssetSourceUploadIntent,
+  deleteDesignAsset,
+  getErrorMessage,
+  listDesignAssets,
+  uploadDesignAssetSourceFile,
+  type CreateDesignAssetRequest,
+  type DesignAsset,
+} from "../../api/client";
+import { useIdentityStore } from "../../stores/identity";
 
+const MAX_SOURCE_BYTES = 200 * 1024 * 1024;
 const router = useRouter();
+const identity = useIdentityStore();
 const assets = ref<DesignAsset[]>([]);
 const loading = ref(false);
 const creating = ref(false);
 const errorMessage = ref("");
+const formError = ref("");
+const uploadStage = ref("");
 const keyword = ref("");
 const category = ref("");
 const statusFilter = ref("");
 const createVisible = ref(false);
-type DeliveryPurpose = DesignAssetLod["purpose"];
-const purposes: DeliveryPurpose[] = ["plan_2d", "preview", "render"];
-const deliveryFiles = ref<Record<DeliveryPurpose, File | null>>({ plan_2d: null, preview: null, render: null });
+const sourceFile = ref<File | null>(null);
 const tabs = [
   { value: "", label: "全部" },
   { value: "draft", label: "草稿" },
@@ -125,8 +236,19 @@ const tabs = [
   { value: "retired", label: "已退役" },
   { value: "blocked", label: "已阻断" },
 ];
-const form = ref<CreateDesignAssetRequest>({ code: "", name: "", semantic_category: "", width_mm: null, depth_mm: null, height_mm: null, source_uri: "" });
-const categories = computed(() => [...new Set(assets.value.map((item) => item.semantic_category))].sort());
+const form = ref<CreateDesignAssetRequest>({
+  code: "",
+  name: "",
+  semantic_category: "",
+  width_mm: null,
+  depth_mm: null,
+  height_mm: null,
+});
+
+const canWrite = computed(() => identity.hasPermission("design_asset:write"));
+const categories = computed(() => (
+  [...new Set(assets.value.map((item) => item.semantic_category))].sort()
+));
 const filteredAssets = computed(() => assets.value.filter((item) => {
   const search = keyword.value.trim().toLowerCase();
   return (!search || item.name.toLowerCase().includes(search) || item.code.toLowerCase().includes(search))
@@ -134,23 +256,110 @@ const filteredAssets = computed(() => assets.value.filter((item) => {
     && (!statusFilter.value || item.status === statusFilter.value);
 }));
 
-function countFor(status: string) { return status ? assets.value.filter((item) => item.status === status).length : assets.value.length; }
-function purposeLabel(purpose: string) { return purpose === "plan_2d" ? "2D" : purpose === "preview" ? "预览3D" : "渲染3D"; }
-function fileHint(purpose: DeliveryPurpose) { return purpose === "plan_2d" ? "PNG/WebP" : "GLB"; }
-function fileAccept(purpose: DeliveryPurpose) { return purpose === "plan_2d" ? "image/png,image/webp" : ".glb,model/gltf-binary"; }
-function statusLabel(status: string) { return ({ draft: "草稿", active: "已发布", retired: "已退役", blocked: "已阻断" } as Record<string, string>)[status] || status; }
-function qualityLabel(status: string) { return ({ pending: "质量待审", passed: "质量通过", failed: "质量失败" } as Record<string, string>)[status] || status; }
-function selectDeliveryFile(purpose: DeliveryPurpose, event: Event) {
-  deliveryFiles.value[purpose] = (event.target as HTMLInputElement).files?.[0] || null;
+function countFor(status: string) {
+  return status ? assets.value.filter((item) => item.status === status).length : assets.value.length;
 }
+
+function statusLabel(status: string) {
+  return ({
+    draft: "草稿",
+    active: "已发布",
+    retired: "已退役",
+    blocked: "已阻断",
+  } as Record<string, string>)[status] || status;
+}
+
+function assetStatusClass(status: string) {
+  return status === "active" ? "success" : status === "draft" ? "pending" : "closed";
+}
+
+function derivationStatusLabel(status: string) {
+  return ({
+    not_started: "未开始",
+    queued: "已排队",
+    inspecting: "检查源文件",
+    normalizing: "标准化",
+    deriving: "生成产物",
+    validating: "自动检查",
+    awaiting_review: "待审核",
+    succeeded: "已完成",
+    failed: "失败",
+  } as Record<string, string>)[status] || status;
+}
+
+function derivationStatusClass(status: string) {
+  if (status === "succeeded") return "success";
+  if (status === "failed") return "failed";
+  if (status === "not_started") return "closed";
+  if (status === "awaiting_review") return "pending";
+  return "processing";
+}
+
+function selectSourceFile(event: Event) {
+  sourceFile.value = (event.target as HTMLInputElement).files?.[0] || null;
+  formError.value = "";
+}
+
 function resetCreateForm() {
-  form.value = { code: "", name: "", semantic_category: "", width_mm: null, depth_mm: null, height_mm: null, source_uri: "" };
-  deliveryFiles.value = { plan_2d: null, preview: null, render: null };
+  form.value = {
+    code: "",
+    name: "",
+    semantic_category: "",
+    width_mm: null,
+    depth_mm: null,
+    height_mm: null,
+  };
+  sourceFile.value = null;
+  formError.value = "";
+  uploadStage.value = "";
 }
+
+function sourceMimeType(file: File) {
+  return file.name.toLowerCase().endsWith(".zip") ? "application/zip" : "application/octet-stream";
+}
+
+function createIdempotencyKey() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `source-${crypto.randomUUID()}`;
+  }
+  return `source-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function validateCreateForm(): File | null {
+  if (!form.value.code.trim() || !form.value.name.trim() || !form.value.semantic_category.trim()) {
+    formError.value = "请填写资产编码、名称和语义类别";
+    return null;
+  }
+  const file = sourceFile.value;
+  if (!file) {
+    formError.value = "请选择一个 FBX 或 ZIP 源模型";
+    return null;
+  }
+  const lowerName = file.name.toLowerCase();
+  if (!lowerName.endsWith(".fbx") && !lowerName.endsWith(".zip")) {
+    formError.value = "源模型只支持 FBX 或 ZIP 格式";
+    return null;
+  }
+  if (file.size <= 0 || file.size > MAX_SOURCE_BYTES) {
+    formError.value = "源模型必须大于 0 且不超过 200 MiB";
+    return null;
+  }
+  formError.value = "";
+  return file;
+}
+
 async function load() {
   loading.value = true;
-  try { assets.value = await listDesignAssets(); errorMessage.value = ""; } catch (error) { errorMessage.value = getErrorMessage(error, "设计资产加载失败"); } finally { loading.value = false; }
+  try {
+    assets.value = await listDesignAssets();
+    errorMessage.value = "";
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error, "设计资产加载失败");
+  } finally {
+    loading.value = false;
+  }
 }
+
 async function removeAsset(asset: DesignAsset) {
   try {
     await ElMessageBox.confirm(
@@ -158,81 +367,140 @@ async function removeAsset(asset: DesignAsset) {
       "删除设计资产",
       { confirmButtonText: "确认删除", cancelButtonText: "取消", type: "warning" },
     );
-  } catch { return; }
+  } catch {
+    return;
+  }
   loading.value = true;
   try {
     await deleteDesignAsset(asset.id);
     assets.value = assets.value.filter((item) => item.id !== asset.id);
-  } catch (error) { errorMessage.value = getErrorMessage(error, "删除失败"); } finally { loading.value = false; }
-}
-async function createAsset() {
-  if (!form.value.code || !form.value.name || !form.value.semantic_category || !form.value.source_uri?.trim()) {
-    errorMessage.value = "请填写编码、名称、语义类别和素材来源";
-    return;
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error, "删除失败");
+  } finally {
+    loading.value = false;
   }
-  const missingFiles = purposes.filter((purpose) => !deliveryFiles.value[purpose]);
-  if (missingFiles.length) { errorMessage.value = `请上传${missingFiles.map(purposeLabel).join("、")}交付文件`; return; }
+}
+
+async function createAsset() {
+  const file = validateCreateForm();
+  if (!file) return;
   creating.value = true;
   let createdAsset: DesignAsset | null = null;
   try {
-    const width = Number(form.value.width_mm || 0) / 1000;
-    const depth = Number(form.value.depth_mm || 0) / 1000;
-    const height = Number(form.value.height_mm || 0) / 1000;
+    uploadStage.value = "创建草稿";
     createdAsset = await createDesignAsset({
       ...form.value,
-      canonical_frame_version: 1,
-      canonical_forward_axis: "+X",
-      source_to_canonical_matrix_json: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
-      canonical_bounds_json: { min_m: [0, 0, 0], max_m: [width, depth, height] },
+      code: form.value.code.trim(),
+      name: form.value.name.trim(),
+      semantic_category: form.value.semantic_category.trim(),
     });
     if (!createdAsset.version) throw new Error("资产版本创建失败");
-    let uploadedAsset = createdAsset;
-    for (const purpose of purposes) {
-      uploadedAsset = await uploadDesignAssetLod(
-        createdAsset.id,
-        createdAsset.version.id,
-        purpose,
-        deliveryFiles.value[purpose]!,
-      );
-    }
-    assets.value = [uploadedAsset, ...assets.value.filter((item) => item.id !== uploadedAsset.id)];
+
+    uploadStage.value = "申请直传";
+    const intent = await createDesignAssetSourceUploadIntent(
+      createdAsset.id,
+      createdAsset.version.id,
+      {
+        file_name: file.name,
+        mime_type: sourceMimeType(file),
+        byte_size: file.size,
+        idempotency_key: createIdempotencyKey(),
+      },
+    );
+    uploadStage.value = "上传源模型";
+    await uploadDesignAssetSourceFile(intent, file);
+    uploadStage.value = "校验并入库";
+    const completedAsset = await completeDesignAssetSourceUpload(
+      createdAsset.id,
+      createdAsset.version.id,
+      intent.id,
+    );
+    assets.value = [completedAsset, ...assets.value.filter((item) => item.id !== completedAsset.id)];
     createVisible.value = false;
-    await router.push(`/admin/design-assets/${uploadedAsset.id}`);
+    await router.push(`/admin/design-assets/${completedAsset.id}`);
   } catch (error) {
     if (createdAsset) {
       createVisible.value = false;
-      errorMessage.value = `资产已创建，但交付文件上传未完成：${getErrorMessage(error, "请进入详情页补传")}`;
-      try { assets.value = await listDesignAssets(); } catch { /* 保留上传错误提示 */ }
+      await router.push({
+        path: `/admin/design-assets/${createdAsset.id}`,
+        query: { sourceUpload: "failed" },
+      });
     } else {
-      errorMessage.value = getErrorMessage(error, "创建失败");
+      formError.value = getErrorMessage(error, "设计资产创建失败");
     }
-  } finally { creating.value = false; }
+  } finally {
+    creating.value = false;
+    uploadStage.value = "";
+  }
 }
-watch([keyword, category, statusFilter], () => undefined);
+
 onMounted(load);
 </script>
 
 <style scoped>
-.asset-name { color: var(--color-primary); font-weight: 600; text-decoration: none; }
-.lod-chip { display: inline-block; margin-right: 5px; padding: 2px 6px; color: #9ca3af; border: 1px solid #e5e7eb; border-radius: 4px; font-size: 12px; }
-.lod-chip.ready { color: #15803d; border-color: #bbf7d0; background: #f0fdf4; }
-.status-draft { color: #a16207; background: #fef9c3; }
-.status-active { color: #15803d; background: #dcfce7; }
-.status-retired, .status-blocked { color: #6b7280; background: #f3f4f6; }
-.action-buttons { display: flex; align-items: center; gap: 4px; }
-.form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 18px; }
-.dimension-field { min-width: 0; }
-.dimension-field label { display: block; margin-bottom: 7px; color: var(--color-text-body); font-size: 14px; line-height: 1.2; }
-.dimension-field :deep(.el-input-number) { width: 100%; }
-.delivery-upload-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; width: 100%; }
-.delivery-upload-field { min-width: 0; padding: 10px; border: 1px solid #e5e7eb; border-radius: 8px; background: #fafafa; }
-.delivery-upload-label { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; color: var(--color-text-body); font-size: 12px; }
-.delivery-upload-label span { color: #9ca3af; }
-.delivery-upload-field input { width: 100%; max-width: 100%; font-size: 12px; }
-.selected-file { overflow: hidden; margin-top: 6px; color: #6b7280; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-.upload-help { margin-top: 8px; color: #9ca3af; font-size: 12px; line-height: 1.5; }
-.design-asset-create-dialog :deep(.el-dialog__body) { padding-top: 4px; padding-bottom: 8px; }
+.asset-name {
+  color: var(--color-primary);
+  font-weight: var(--font-weight-title);
+  text-decoration: none;
+}
+
+.create-button {
+  margin-left: auto;
+}
+
+.readiness-tags,
+.action-buttons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.form-error {
+  margin-bottom: var(--spacing-card);
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--spacing-card);
+}
+
+.form-grid :deep(.el-input-number) {
+  width: 100%;
+}
+
+.file-input {
+  width: 100%;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+}
+
+.selected-file {
+  overflow: hidden;
+  width: 100%;
+  margin-top: 8px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.field-hint {
+  margin: 6px 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  line-height: 1.5;
+}
+
+.design-asset-create-dialog :deep(.el-dialog__body) {
+  padding-top: 4px;
+  padding-bottom: 8px;
+}
+
 @media (max-width: 620px) {
-  .form-grid, .delivery-upload-grid { grid-template-columns: 1fr; gap: 8px; }
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

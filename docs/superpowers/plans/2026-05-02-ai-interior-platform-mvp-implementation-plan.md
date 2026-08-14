@@ -1914,6 +1914,51 @@ R0 基线结论已合并到 AI-RENDER-620 总计划，过程记录通过 Git 历
 - [ ] R8：功能开发完成后直接走真实小程序、真实酷家乐、真实后端和真实供应商全链路
   实测；不设置双图/三图 A/B、固定样本量或统计准入门槛。
 
+## 设计模型自动派生优化
+
+目标态规格：[设计模型自动派生优化设计](../specs/2026-08-14-design-model-derivation-optimization-design.md)
+
+### 任务 ASSET-MODEL-001: 派生产物配置契约
+
+状态: 已完成（2026-08-14；M0 契约基线）
+
+任务级实施计划:
+[ASSET-MODEL-001 派生产物配置契约实施计划](2026-08-14-task-ASSET-MODEL-001-artifact-profile-contract-implementation-plan.md)
+
+目标: 冻结 FBX 单源输入、无 `preview_lod0`、双移动预览 LOD、AI 控制模型、外观参考、
+COS 可见性和各用途容量预算，形成后续源直传、转换 Worker 与小程序 manifest 共用的机器契约。
+
+- [x] 盘点现有三文件上传和模型用途冲突，形成权威优化规格。
+- [x] 实现版本化 Artifact Profile 与只读 API。
+- [x] 增加 purpose、容量、可见性和路由回归测试。
+- [x] 同步 OpenAPI、生成 client 并完成验证。
+
+验证记录（2026-08-14）：设计资产定向测试 `15 passed`，Ruff、OpenAPI 漂移检查、
+API client typecheck、管理端 typecheck 和 `git diff --check` 均通过。下一阶段为 M1
+FBX 源文件直传与加工任务，开始前单独创建任务级实施计划。
+
+### 任务 ASSET-MODEL-002: FBX 源文件直传与加工任务
+
+状态: 已完成（2026-08-14；M1 源文件接入基础）
+
+任务级实施计划:
+[ASSET-MODEL-002 FBX 源文件直传与加工任务实施计划](2026-08-14-task-ASSET-MODEL-002-fbx-source-ingestion-implementation-plan.md)
+
+目标: 管理端只选择一个 FBX/ZIP，通过预签名 PUT 直传 COS/S3 兼容对象存储；完成接口
+流式复核源对象并幂等创建 `queued` 派生任务，同时建立 Artifact 和 ValidationReport 数据基础。
+
+- [x] 冻结上传协议、数据结构、幂等和安全校验边界。
+- [x] 实现 Storage 直传能力、模型与 migration。
+- [x] 实现源上传 API、完成复核和派生任务查询。
+- [x] 管理端切换单文件上传和任务状态展示。
+- [x] 同步 OpenAPI/client，完成迁移和全链验证。
+
+验证记录（2026-08-14）：定向后端测试 `30 passed`、后端全量测试 `2279 passed`、管理端
+全量测试 `124 passed`；Ruff、Alembic upgrade 与本任务 schema 复核、OpenAPI 漂移检查、
+API client/shared-contracts/admin typecheck、ESLint、UI 契约、管理端生产构建、Shell 语法和
+`git diff --check` 均通过。仓库级 `alembic check` 仅报告既有非本任务 schema 漂移。
+下一阶段为 M2 FBX 自动派生，开始前需单独创建任务级实施计划。
+
 ## 仓库治理与发布解耦
 
 ### 任务 WX-REPO-001: 微信小程序独立仓库迁移

@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   apiRequest,
   clearTokens,
+  completeDesignAssetSourceUpload,
   createAdminAiModel,
+  createDesignAssetSourceUploadIntent,
   deleteAdminAiModel,
   getAccessToken,
   listAdminAiModelPresets,
@@ -13,6 +15,7 @@ import {
   setTokens,
   testAdminAiModelConnection,
   testAdminAiModelGeneration,
+  uploadDesignAssetSourceFile,
   updateAdminAiModel,
 } from "./client";
 
@@ -91,6 +94,53 @@ describe("api client unauthorized handling", () => {
     expect(fetchMock.mock.calls[2][1]).toEqual(expect.objectContaining({
       headers: expect.objectContaining({ Authorization: "Bearer refreshed-access-token" }),
     }));
+  });
+});
+
+describe("design asset direct source upload", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("uses the API for intent/completion and sends the file directly to the signed URL", async () => {
+    const intent = {
+      id: "intent-1",
+      status: "pending" as const,
+      upload_url: "https://cos.example.com/source-staging/intent-1.fbx?signature=test",
+      object_path: "source-staging/intent-1.fbx",
+      required_headers: {
+        "Content-Type": "application/octet-stream",
+        "x-amz-meta-upload-intent-id": "intent-1",
+      },
+      expires_at: "2026-08-14T12:00:00Z",
+    };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(intent), { status: 201 }))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: "asset-1" }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const file = new File(["fbx"], "chair.fbx", { type: "application/octet-stream" });
+
+    const createdIntent = await createDesignAssetSourceUploadIntent("asset-1", "version-1", {
+      file_name: file.name,
+      mime_type: "application/octet-stream",
+      byte_size: file.size,
+      idempotency_key: "source-upload-1",
+    });
+    await uploadDesignAssetSourceFile(createdIntent, file);
+    await completeDesignAssetSourceUpload("asset-1", "version-1", createdIntent.id);
+
+    expect(fetchMock.mock.calls[1]).toEqual([
+      intent.upload_url,
+      {
+        method: "PUT",
+        headers: intent.required_headers,
+        body: file,
+      },
+    ]);
+    expect(fetchMock.mock.calls[2][0]).toBe(
+      "/api/v1/admin/design-assets/asset-1/versions/version-1/source-upload-completions",
+    );
   });
 });
 

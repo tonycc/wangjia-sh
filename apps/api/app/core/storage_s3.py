@@ -4,13 +4,14 @@ import logging
 from typing import Any
 from urllib.parse import urlparse
 
-from botocore.exceptions import ClientError
+from botocore.exceptions import BotoCoreError, ClientError
 
 from app.core.storage import (
     StorageBackendError,
     StorageDownload,
     StorageObject,
     StorageObjectNotFoundError,
+    StorageObjectStat,
     normalize_storage_path,
 )
 from app.core.storage_signing import sign_storage_url
@@ -90,6 +91,8 @@ class S3Storage:
             if error_code in {"NoSuchKey", "NoSuchBucket", "404"} or status_code == 404:
                 raise StorageObjectNotFoundError(normalized_path) from error
             raise StorageBackendError(normalized_path) from error
+        except BotoCoreError as error:
+            raise StorageBackendError(normalized_path) from error
         return StorageDownload(
             body=response["Body"],
             content_type=response.get("ContentType") or "application/octet-stream",
@@ -134,6 +137,91 @@ class S3Storage:
             },
             ExpiresIn=expires_seconds,
         )
+
+    def presigned_put_url(
+        self,
+        path: str,
+        content_type: str,
+        expires_seconds: int,
+        *,
+        metadata: dict[str, str] | None = None,
+    ) -> str:
+        normalized_path = normalize_storage_path(path)
+        params: dict[str, Any] = {
+            "Bucket": self.bucket,
+            "ContentType": content_type,
+            "Key": normalized_path,
+        }
+        if metadata:
+            params["Metadata"] = metadata
+        try:
+            return self.client.generate_presigned_url(
+                "put_object",
+                Params=params,
+                ExpiresIn=expires_seconds,
+            )
+        except (BotoCoreError, ClientError) as error:
+            raise StorageBackendError(normalized_path) from error
+
+    def stat_object(self, path: str) -> StorageObjectStat:
+        normalized_path = normalize_storage_path(path)
+        try:
+            response = self.client.head_object(Bucket=self.bucket, Key=normalized_path)
+        except ClientError as error:
+            error_code = str(error.response.get("Error", {}).get("Code", ""))
+            status_code = error.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+            if error_code in {"NoSuchKey", "NoSuchBucket", "404"} or status_code == 404:
+                raise StorageObjectNotFoundError(normalized_path) from error
+            raise StorageBackendError(normalized_path) from error
+        except BotoCoreError as error:
+            raise StorageBackendError(normalized_path) from error
+        return StorageObjectStat(
+            path=normalized_path,
+            content_type=response.get("ContentType") or "application/octet-stream",
+            size_bytes=int(response.get("ContentLength") or 0),
+            metadata={str(key): str(value) for key, value in response.get("Metadata", {}).items()},
+        )
+
+    def copy_object(
+        self,
+        source_path: str,
+        destination_path: str,
+        content_type: str,
+        *,
+        metadata: dict[str, str] | None = None,
+    ) -> StorageObject:
+        normalized_source = normalize_storage_path(source_path)
+        normalized_destination = normalize_storage_path(destination_path)
+        kwargs: dict[str, Any] = {}
+        if metadata is not None:
+            kwargs = {
+                "ContentType": content_type,
+                "Metadata": metadata,
+                "MetadataDirective": "REPLACE",
+            }
+        try:
+            self.client.copy_object(
+                Bucket=self.bucket,
+                CopySource={"Bucket": self.bucket, "Key": normalized_source},
+                Key=normalized_destination,
+                **kwargs,
+            )
+        except (BotoCoreError, ClientError) as error:
+            raise StorageBackendError(normalized_destination) from error
+        stat = self.stat_object(normalized_destination)
+        return StorageObject(
+            path=normalized_destination,
+            url=self._object_url(normalized_destination),
+            content_type=stat.content_type,
+            size_bytes=stat.size_bytes,
+        )
+
+    def delete_object(self, path: str) -> None:
+        normalized_path = normalize_storage_path(path)
+        try:
+            self.client.delete_object(Bucket=self.bucket, Key=normalized_path)
+        except (BotoCoreError, ClientError) as error:
+            raise StorageBackendError(normalized_path) from error
 
     def _create_client(
         self,

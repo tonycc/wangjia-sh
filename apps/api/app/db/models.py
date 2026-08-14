@@ -784,8 +784,12 @@ from app.domains.ai_models.models import AiModelConfig  # noqa: E402, F401
 # Design asset catalog (ASSET-001)
 from app.domains.design_assets.models import (  # noqa: E402, F401
     DesignAsset,
+    DesignAssetArtifact,
+    DesignAssetDerivationJob,
     DesignAssetLod,
     DesignAssetReview,
+    DesignAssetSourceUploadIntent,
+    DesignAssetValidationReport,
     DesignAssetVersion,
 )
 from app.domains.identity.models import (  # noqa: E402, F401

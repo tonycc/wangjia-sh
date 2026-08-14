@@ -8,7 +8,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.core.storage import StorageObject
+from app.core.storage import StorageDownload, StorageObject, StorageObjectStat
 from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db.base import Base
 from app.db.session import get_db_session
@@ -22,16 +22,81 @@ from app.main import app
 class MemoryStorage:
     def __init__(self) -> None:
         self.objects: dict[str, bytes] = {}
+        self.content_types: dict[str, str] = {}
+        self.metadata: dict[str, dict[str, str]] = {}
 
     def put_bytes(
         self, path: str, content_type: str, data: bytes, *, public_read: bool = False
     ) -> StorageObject:
         del public_read
         self.objects[path] = data
+        self.content_types[path] = content_type
         return StorageObject(path, f"memory://{path}", content_type, len(data))
 
     def signed_url(self, path: str, expires_seconds: int) -> str:
         return f"https://assets.test/{path}?expires={expires_seconds}"
+
+    def presigned_put_url(
+        self,
+        path: str,
+        content_type: str,
+        expires_seconds: int,
+        *,
+        metadata: dict[str, str] | None = None,
+    ) -> str:
+        self.content_types[path] = content_type
+        self.metadata[path] = metadata or {}
+        return f"https://uploads.test/{path}?expires={expires_seconds}"
+
+    def stat_object(self, path: str) -> StorageObjectStat:
+        return StorageObjectStat(
+            path=path,
+            content_type=self.content_types[path],
+            size_bytes=len(self.objects[path]),
+            metadata=self.metadata.get(path, {}),
+        )
+
+    def open_object(self, path: str) -> StorageDownload:
+        return StorageDownload(
+            body=MemoryBody(self.objects[path]),
+            content_type=self.content_types[path],
+            content_length=len(self.objects[path]),
+        )
+
+    def copy_object(
+        self,
+        source_path: str,
+        destination_path: str,
+        content_type: str,
+        *,
+        metadata: dict[str, str] | None = None,
+    ) -> StorageObject:
+        self.objects[destination_path] = self.objects[source_path]
+        self.content_types[destination_path] = content_type
+        self.metadata[destination_path] = metadata or {}
+        return StorageObject(
+            destination_path,
+            f"memory://{destination_path}",
+            content_type,
+            len(self.objects[destination_path]),
+        )
+
+    def delete_object(self, path: str) -> None:
+        self.objects.pop(path, None)
+        self.content_types.pop(path, None)
+        self.metadata.pop(path, None)
+
+
+class MemoryBody:
+    def __init__(self, data: bytes) -> None:
+        self.data = data
+
+    def iter_chunks(self, chunk_size: int = 1024 * 1024):
+        del chunk_size
+        yield self.data
+
+    def close(self) -> None:
+        pass
 
 
 def _subject() -> CurrentSubject:
@@ -94,6 +159,141 @@ def test_design_asset_operations_create_upload_review_and_publish() -> None:
     app.dependency_overrides[design_asset_router._service] = override_service
     try:
         client = TestClient(app)
+        profile_response = client.get("/api/v1/admin/design-assets/derivation-profile")
+        assert profile_response.status_code == 200
+        profile = profile_response.json()
+        assert profile["profile_version"] == "design-model-derivation-v1"
+        assert [item["purpose"] for item in profile["artifacts"]] == [
+            "canonical",
+            "plan_2d",
+            "preview_lod1",
+            "preview_lod2",
+            "ai_control",
+            "appearance_ref",
+        ]
+
+        source_created = client.post(
+            "/api/v1/admin/design-assets",
+            json={
+                "code": "chair-fbx-source",
+                "name": "FBX 源模型椅子",
+                "semantic_category": "chair",
+                "width_mm": 500,
+                "depth_mm": 500,
+                "height_mm": 900,
+                "canonical_frame_version": 1,
+                "source_to_canonical_matrix_json": [1, 0, 0, 0] * 4,
+                "canonical_bounds_json": {"min_m": [0, 0, 0], "max_m": [0.5, 0.5, 0.9]},
+                "canonical_forward_axis": "+X",
+            },
+        )
+        assert source_created.status_code == 201
+        source_asset = source_created.json()
+        source_asset_id = source_asset["id"]
+        source_version_id = source_asset["version"]["id"]
+        fbx_bytes = b"Kaydara FBX Binary  \x00\x1a\x00" + b"model"
+        intent_response = client.post(
+            f"/api/v1/admin/design-assets/{source_asset_id}/versions/"
+            f"{source_version_id}/source-upload-intents",
+            json={
+                "file_name": "chair.fbx",
+                "mime_type": "application/octet-stream",
+                "byte_size": len(fbx_bytes),
+                "idempotency_key": "source-upload-0001",
+            },
+        )
+        assert intent_response.status_code == 201
+        intent = intent_response.json()
+        assert intent["status"] == "pending"
+        assert intent["upload_url"].startswith("https://uploads.test/")
+        assert intent["required_headers"]["x-amz-meta-upload-intent-id"] == intent["id"]
+
+        same_file_retry = client.post(
+            f"/api/v1/admin/design-assets/{source_asset_id}/versions/"
+            f"{source_version_id}/source-upload-intents",
+            json={
+                "file_name": "chair.fbx",
+                "mime_type": "application/octet-stream",
+                "byte_size": len(fbx_bytes),
+                "idempotency_key": "source-upload-0002",
+            },
+        )
+        assert same_file_retry.status_code == 201
+        assert same_file_retry.json()["id"] == intent["id"]
+
+        replaced_intent_response = client.post(
+            f"/api/v1/admin/design-assets/{source_asset_id}/versions/"
+            f"{source_version_id}/source-upload-intents",
+            json={
+                "file_name": "chair-v2.fbx",
+                "mime_type": "application/octet-stream",
+                "byte_size": len(fbx_bytes),
+                "idempotency_key": "source-upload-0003",
+            },
+        )
+        assert replaced_intent_response.status_code == 201
+        replaced_intent = replaced_intent_response.json()
+        assert replaced_intent["id"] != intent["id"]
+        expired_completion = client.post(
+            f"/api/v1/admin/design-assets/{source_asset_id}/versions/"
+            f"{source_version_id}/source-upload-completions",
+            json={"upload_intent_id": intent["id"]},
+        )
+        assert expired_completion.status_code == 409
+        intent = replaced_intent
+
+        storage.objects[intent["object_path"]] = fbx_bytes
+        storage.metadata[intent["object_path"]] = {}
+        metadata_mismatch = client.post(
+            f"/api/v1/admin/design-assets/{source_asset_id}/versions/"
+            f"{source_version_id}/source-upload-completions",
+            json={"upload_intent_id": intent["id"]},
+        )
+        assert metadata_mismatch.status_code == 422
+        assert metadata_mismatch.json()["detail"]["code"] == "UPLOAD_OBJECT_MISMATCH"
+        storage.metadata[intent["object_path"]] = {"upload-intent-id": intent["id"]}
+        completed = client.post(
+            f"/api/v1/admin/design-assets/{source_asset_id}/versions/"
+            f"{source_version_id}/source-upload-completions",
+            json={"upload_intent_id": intent["id"]},
+        )
+        assert completed.status_code == 200
+        completed_payload = completed.json()
+        assert completed_payload["source_ready"] is True
+        assert completed_payload["derivation_status"] == "queued"
+        assert completed_payload["catalog_ready"] is False
+        assert completed_payload["mobile_ready"] is False
+        assert completed_payload["ai_ready"] is False
+        assert completed_payload["version"]["source"]["file_name"] == "chair-v2.fbx"
+        assert len(completed_payload["version"]["source"]["content_hash"]) == 64
+        assert len(completed_payload["version"]["derivation_jobs"]) == 1
+        assert intent["object_path"] not in storage.objects
+
+        premature_review = client.post(
+            f"/api/v1/admin/design-assets/{source_asset_id}/versions/"
+            f"{source_version_id}/quality-reviews",
+            json={"decision": "passed"},
+        )
+        assert premature_review.status_code == 422
+        assert "自动派生" in premature_review.json()["detail"]["message"]
+        source_detail = client.get(f"/api/v1/admin/design-assets/{source_asset_id}").json()
+        assert source_detail["status"] == "draft"
+        assert source_detail["quality_status"] == "pending"
+
+        repeated_completion = client.post(
+            f"/api/v1/admin/design-assets/{source_asset_id}/versions/"
+            f"{source_version_id}/source-upload-completions",
+            json={"upload_intent_id": intent["id"]},
+        )
+        assert repeated_completion.status_code == 200
+        jobs = client.get(
+            f"/api/v1/admin/design-assets/{source_asset_id}/versions/"
+            f"{source_version_id}/derivation-jobs"
+        )
+        assert jobs.status_code == 200
+        assert len(jobs.json()) == 1
+        assert jobs.json()[0]["status"] == "queued"
+
         created = client.post(
             "/api/v1/admin/design-assets",
             json={

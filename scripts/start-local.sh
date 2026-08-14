@@ -293,6 +293,24 @@ policy = {
     ],
 }
 c.put_bucket_policy(Bucket=s.object_storage_bucket, Policy=json.dumps(policy))
+c.put_bucket_cors(
+    Bucket=s.object_storage_bucket,
+    CORSConfiguration={
+        "CORSRules": [
+            {
+                "AllowedHeaders": ["*"],
+                "AllowedMethods": ["PUT"],
+                "AllowedOrigins": [
+                    origin.strip()
+                    for origin in s.cors_allowed_origins.split(",")
+                    if origin.strip()
+                ],
+                "ExposeHeaders": ["ETag"],
+                "MaxAgeSeconds": 900,
+            }
+        ]
+    },
+)
 '
   )
 }

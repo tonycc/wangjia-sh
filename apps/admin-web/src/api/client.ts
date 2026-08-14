@@ -855,7 +855,7 @@ export function updateStyleReferenceAsset(
   });
 }
 
-// Design assets (business operations; production storage remains MinIO behind the API)
+// Design assets (production COS / local S3-compatible storage stays behind the API)
 export interface DesignAssetLod {
   id: string;
   purpose: "plan_2d" | "preview" | "render";
@@ -867,6 +867,45 @@ export interface DesignAssetLod {
   content_hash?: string | null;
   byte_size?: number | null;
   quality_status: string;
+}
+
+export interface DesignAssetSource {
+  file_name: string;
+  format: "fbx" | "zip";
+  mime_type: string;
+  object_path: string;
+  content_hash: string;
+  byte_size: number;
+}
+
+export interface DesignAssetDerivationJob {
+  id: string;
+  status: string;
+  current_stage: string;
+  source_content_hash: string;
+  profile_version: string;
+  profile_hash: string;
+  attempt_count: number;
+  error_code?: string | null;
+  error_message?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DesignAssetSourceUploadIntent {
+  id: string;
+  status: "pending" | "completed" | "expired";
+  upload_url?: string | null;
+  object_path: string;
+  required_headers: Record<string, string>;
+  expires_at: string;
+}
+
+export interface CreateDesignAssetSourceUploadIntentRequest {
+  file_name: string;
+  mime_type: string;
+  byte_size: number;
+  idempotency_key: string;
 }
 
 export interface DesignAssetVersion {
@@ -883,10 +922,12 @@ export interface DesignAssetVersion {
   default_orientation_deg: number;
   source_uri?: string | null;
   source_registry?: string | null;
+  source?: DesignAssetSource | null;
   canonical_frame_version?: number | null;
   canonical_bounds_json?: Record<string, unknown> | null;
   canonical_forward_axis?: string | null;
   lods: DesignAssetLod[];
+  derivation_jobs: DesignAssetDerivationJob[];
   missing_purposes: string[];
   activation_issue?: { code: string; message: string } | null;
   created_at: string;
@@ -907,6 +948,11 @@ export interface DesignAsset {
   license_status: string;
   layout_ready: boolean;
   resolver_ready: boolean;
+  source_ready: boolean;
+  catalog_ready: boolean;
+  mobile_ready: boolean;
+  ai_ready: boolean;
+  derivation_status: string;
   missing_purposes: string[];
   activation_issue?: { code: string; message: string } | null;
   updated_at: string;
@@ -958,6 +1004,53 @@ export function reviewDesignAsset(
     body,
     method: "POST",
     path: `/api/v1/admin/design-assets/${encodeURIComponent(assetId)}/versions/${encodeURIComponent(versionId)}/quality-reviews`,
+  });
+}
+export function createDesignAssetSourceUploadIntent(
+  assetId: string,
+  versionId: string,
+  body: CreateDesignAssetSourceUploadIntentRequest,
+): Promise<DesignAssetSourceUploadIntent> {
+  return apiRequest({
+    body,
+    method: "POST",
+    path: `/api/v1/admin/design-assets/${encodeURIComponent(assetId)}/versions/${encodeURIComponent(versionId)}/source-upload-intents`,
+  });
+}
+export async function uploadDesignAssetSourceFile(
+  intent: DesignAssetSourceUploadIntent,
+  file: File,
+): Promise<void> {
+  if (intent.status !== "pending" || !intent.upload_url) {
+    throw new ApiClientError("源文件上传凭证不可用，请重新选择文件", 409);
+  }
+  const response = await fetch(intent.upload_url, {
+    method: "PUT",
+    headers: intent.required_headers,
+    body: file,
+  });
+  if (!response.ok) {
+    throw new ApiClientError(`源文件直传失败（${response.status}）`, response.status);
+  }
+}
+export function completeDesignAssetSourceUpload(
+  assetId: string,
+  versionId: string,
+  uploadIntentId: string,
+): Promise<DesignAsset> {
+  return apiRequest({
+    body: { upload_intent_id: uploadIntentId },
+    method: "POST",
+    path: `/api/v1/admin/design-assets/${encodeURIComponent(assetId)}/versions/${encodeURIComponent(versionId)}/source-upload-completions`,
+  });
+}
+export function listDesignAssetDerivationJobs(
+  assetId: string,
+  versionId: string,
+): Promise<DesignAssetDerivationJob[]> {
+  return apiRequest({
+    method: "GET",
+    path: `/api/v1/admin/design-assets/${encodeURIComponent(assetId)}/versions/${encodeURIComponent(versionId)}/derivation-jobs`,
   });
 }
 export async function uploadDesignAssetLod(

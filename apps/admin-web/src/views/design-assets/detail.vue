@@ -1,50 +1,240 @@
 <template>
   <section class="ops-page" v-loading="loading">
-    <el-alert v-if="errorMessage" :title="errorMessage" type="error" show-icon :closable="false" />
+    <el-alert
+      v-if="errorMessage"
+      :title="errorMessage"
+      type="error"
+      show-icon
+      @close="errorMessage = ''"
+    />
+    <el-alert
+      v-if="sourceUploadWarning"
+      :title="sourceUploadWarning"
+      type="warning"
+      show-icon
+      @close="sourceUploadWarning = ''"
+    />
+
     <template v-if="asset">
       <section class="content-panel page-heading">
         <div>
           <p class="eyebrow">{{ asset.code }} · {{ asset.semantic_category }}</p>
           <h2>{{ asset.name }}</h2>
-          <p class="muted">工作版本 {{ asset.working_content_version || "—" }} · {{ statusLabel(asset.status) }}</p>
+          <p class="muted">
+            工作版本 {{ asset.working_content_version || "—" }} · {{ statusLabel(asset.status) }}
+          </p>
         </div>
         <div class="heading-actions">
           <el-button @click="router.push('/admin/design-assets')">返回列表</el-button>
-          <span v-if="asset.status === 'draft'" class="muted">质量审核通过后自动发布</span>
+          <span v-if="asset.status === 'draft'" class="muted">
+            自动派生和质量审核完成后才能发布
+          </span>
         </div>
       </section>
 
       <section class="content-panel">
-        <div class="section-heading"><h3>基础信息</h3><span class="muted">生产对象存储：MinIO</span></div>
-        <div class="info-grid">
-          <div><span class="label">生命周期</span><strong>{{ statusLabel(asset.status) }}</strong></div>
-          <div><span class="label">质量审核</span><strong>{{ qualityLabel(asset.quality_status) }}</strong></div>
-          <div><span class="label">发布状态</span><strong :class="{ pass: asset.status === 'active' }">{{ asset.status === "active" ? "已自动发布" : (asset.activation_issue?.message || "待质量审核") }}</strong></div>
+        <div class="section-heading">
+          <h3>基础信息</h3>
+          <span class="muted">生产 COS / 本地 S3 兼容对象存储</span>
         </div>
-      </section>
-
-      <section v-if="asset.version" class="content-panel">
-        <div class="section-heading"><div><h3>交付文件</h3><p class="muted">同一内容版本下分别维护 2D 彩平、预览 3D 和渲染 3D。</p></div></div>
-        <div class="lod-grid">
-          <div v-for="purpose in purposes" :key="purpose" class="lod-card">
-            <div class="lod-card-title"><strong>{{ purposeLabel(purpose) }}</strong><span :class="['status-tag', lodFor(purpose)?.quality_status === 'passed' ? 'status-active' : 'status-draft']">{{ qualityLabel(lodFor(purpose)?.quality_status || 'pending') }}</span></div>
-            <el-image v-if="purpose === 'plan_2d' && lodFor(purpose)?.preview_url" class="lod-preview" :src="lodFor(purpose)?.preview_url || ''" fit="contain" preview-teleported />
-            <div v-else class="lod-placeholder">{{ lodFor(purpose) ? `${lodFor(purpose)?.format.toUpperCase()} · ${formatSize(lodFor(purpose)?.byte_size)}` : "尚未上传" }}</div>
-            <div class="lod-path">{{ lodFor(purpose)?.object_path || "—" }}</div>
-            <input class="file-input" type="file" :accept="purpose === 'plan_2d' ? 'image/png,image/webp' : '.glb,model/gltf-binary'" @change="(event) => upload(purpose, event)" />
+        <div class="info-grid">
+          <div>
+            <span class="label">生命周期</span>
+            <strong>{{ statusLabel(asset.status) }}</strong>
+          </div>
+          <div>
+            <span class="label">质量审核</span>
+            <strong>{{ qualityLabel(asset.quality_status) }}</strong>
+          </div>
+          <div>
+            <span class="label">源模型</span>
+            <strong>{{ asset.source_ready ? "已入库" : "待上传" }}</strong>
+          </div>
+          <div>
+            <span class="label">自动派生</span>
+            <strong>{{ derivationStatusLabel(asset.derivation_status) }}</strong>
           </div>
         </div>
       </section>
 
       <section v-if="asset.version" class="content-panel">
-        <div class="section-heading"><h3>质量审核</h3><span class="muted">审核通过后自动发布当前版本</span></div>
+        <div class="section-heading">
+          <div>
+            <h3>源模型</h3>
+            <p class="muted">源文件不可变；替换模型时需要创建新的内容版本。</p>
+          </div>
+          <span :class="['status-tag', asset.source_ready ? 'success' : 'closed']">
+            {{ asset.source_ready ? "已入库" : "待上传" }}
+          </span>
+        </div>
+
+        <div v-if="asset.version.source" class="source-details">
+          <div>
+            <span class="label">文件名</span>
+            <strong>{{ asset.version.source.file_name }}</strong>
+          </div>
+          <div>
+            <span class="label">格式与大小</span>
+            <strong>
+              {{ asset.version.source.format.toUpperCase() }} ·
+              {{ formatSize(asset.version.source.byte_size) }}
+            </strong>
+          </div>
+          <div class="wide-field">
+            <span class="label">SHA-256</span>
+            <code class="code-text">{{ asset.version.source.content_hash }}</code>
+          </div>
+          <div class="wide-field">
+            <span class="label">私有对象键</span>
+            <code class="code-text">{{ asset.version.source.object_path }}</code>
+          </div>
+        </div>
+
+        <div v-else class="source-empty">
+          <el-empty description="当前版本尚未上传源模型" :image-size="80" />
+          <div v-if="canWrite && asset.status === 'draft'" class="source-upload">
+            <input
+              :key="sourceInputKey"
+              class="file-input"
+              type="file"
+              accept=".fbx,.zip,application/zip,application/octet-stream"
+              @change="selectSourceFile"
+            />
+            <el-button
+              type="primary"
+              :loading="uploadingSource"
+              :disabled="!sourceFile"
+              @click="uploadSource"
+            >
+              {{ sourceUploadStage || "上传源模型" }}
+            </el-button>
+            <p class="field-hint">
+              支持单个 FBX，或仅含一个 FBX 与本地贴图的 ZIP，最大 200 MiB。
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section v-if="asset.version" class="content-panel">
+        <div class="section-heading">
+          <div>
+            <h3>自动派生任务</h3>
+            <p class="muted">
+              系统将源模型转换为 2D、小程序双 LOD 预览、标准模型和 AI 控制证据。
+            </p>
+          </div>
+          <span :class="['status-tag', derivationStatusClass(asset.derivation_status)]">
+            {{ derivationStatusLabel(asset.derivation_status) }}
+          </span>
+        </div>
+
+        <el-table
+          v-if="asset.version.derivation_jobs.length"
+          :data="asset.version.derivation_jobs"
+          class="data-table"
+          size="small"
+        >
+          <el-table-column label="状态" width="120">
+            <template #default="{ row }">
+              <span :class="['status-tag', derivationStatusClass(row.status)]">
+                {{ derivationStatusLabel(row.status) }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column label="当前阶段" min-width="150">
+            <template #default="{ row }">{{ jobStageLabel(row.current_stage) }}</template>
+          </el-table-column>
+          <el-table-column label="尝试次数" width="100" prop="attempt_count" />
+          <el-table-column label="创建时间" width="170">
+            <template #default="{ row }">{{ formatDateTime(row.created_at) }}</template>
+          </el-table-column>
+          <el-table-column label="结果" min-width="220">
+            <template #default="{ row }">
+              <span v-if="row.error_message" class="danger-note">{{ row.error_message }}</span>
+              <span v-else class="muted">{{ jobResultLabel(row.status) }}</span>
+            </template>
+          </el-table-column>
+        </el-table>
+        <el-empty v-else description="上传源模型后会自动创建派生任务" :image-size="80" />
+      </section>
+
+      <section class="content-panel">
+        <div class="section-heading">
+          <div>
+            <h3>交付就绪状态</h3>
+            <p class="muted">目录、小程序和 AI 能力独立判定，避免由单个“渲染模型”混合表达。</p>
+          </div>
+        </div>
+        <div class="readiness-grid">
+          <div class="readiness-card">
+            <span class="label">资产目录</span>
+            <strong>{{ asset.catalog_ready ? "已就绪" : "待派生" }}</strong>
+            <p class="muted">源模型、标准模型、尺寸与坐标血缘</p>
+          </div>
+          <div class="readiness-card">
+            <span class="label">微信小程序</span>
+            <strong>{{ asset.mobile_ready ? "已就绪" : "待派生" }}</strong>
+            <p class="muted">2D 平面图、preview_lod1、preview_lod2</p>
+          </div>
+          <div class="readiness-card">
+            <span class="label">AI 渲染辅助</span>
+            <strong>{{ asset.ai_ready ? "已就绪" : "待派生" }}</strong>
+            <p class="muted">ai_control 与 appearance_ref</p>
+          </div>
+        </div>
+      </section>
+
+      <section v-if="asset.version?.lods.length" class="content-panel">
+        <div class="section-heading">
+          <div>
+            <h3>历史交付文件</h3>
+            <p class="muted">旧版 2D / preview / render 文件仅供兼容查看，不再作为新建入口。</p>
+          </div>
+        </div>
+        <div class="lod-grid">
+          <div v-for="lod in asset.version.lods" :key="lod.id" class="lod-card">
+            <div class="lod-card-title">
+              <strong>{{ legacyPurposeLabel(lod.purpose) }}</strong>
+              <span :class="['status-tag', lod.quality_status === 'passed' ? 'success' : 'pending']">
+                {{ qualityLabel(lod.quality_status) }}
+              </span>
+            </div>
+            <el-image
+              v-if="lod.purpose === 'plan_2d' && lod.preview_url"
+              class="lod-preview"
+              :src="lod.preview_url"
+              fit="contain"
+              preview-teleported
+            />
+            <div v-else class="lod-placeholder">
+              {{ lod.format.toUpperCase() }} · {{ formatSize(lod.byte_size) }}
+            </div>
+            <code class="code-text lod-path">{{ lod.object_path || "—" }}</code>
+          </div>
+        </div>
+      </section>
+
+      <section v-if="asset.version" class="content-panel">
+        <div class="section-heading">
+          <h3>质量审核</h3>
+          <span class="muted">移动交付产物完成自动检查后才可人工审核</span>
+        </div>
         <div class="review-row">
-          <div><strong>质量</strong><span>{{ qualityLabel(asset.version.quality_status) }}</span></div>
-          <template v-if="asset.status === 'draft'">
-            <el-button size="small" type="success" @click="review('passed')">通过质量</el-button>
-            <el-button size="small" type="danger" plain @click="review('failed')">质量不通过</el-button>
+          <div>
+            <strong>整体质量</strong>
+            <span>{{ qualityLabel(asset.version.quality_status) }}</span>
+          </div>
+          <template v-if="asset.status === 'draft' && canReview && asset.mobile_ready">
+            <el-button size="small" type="success" @click="review('passed')">
+              通过质量
+            </el-button>
+            <el-button size="small" type="danger" plain @click="review('failed')">
+              质量不通过
+            </el-button>
           </template>
-          <span v-else class="muted">当前版本已自动发布</span>
+          <span v-else-if="asset.status !== 'draft'" class="muted">当前版本已结束草稿审核</span>
+          <span v-else-if="!asset.mobile_ready" class="muted">等待小程序交付产物就绪</span>
+          <span v-else class="muted">当前账号无质量审核权限</span>
         </div>
       </section>
     </template>
@@ -52,57 +242,387 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { getDesignAsset, getErrorMessage, reviewDesignAsset, uploadDesignAssetLod, type DesignAsset, type DesignAssetLod } from "../../api/client";
+import {
+  completeDesignAssetSourceUpload,
+  createDesignAssetSourceUploadIntent,
+  getDesignAsset,
+  getErrorMessage,
+  reviewDesignAsset,
+  uploadDesignAssetSourceFile,
+  type DesignAsset,
+} from "../../api/client";
+import { useIdentityStore } from "../../stores/identity";
 
+const MAX_SOURCE_BYTES = 200 * 1024 * 1024;
 const route = useRoute();
 const router = useRouter();
+const identity = useIdentityStore();
 const asset = ref<DesignAsset | null>(null);
 const loading = ref(false);
+const uploadingSource = ref(false);
 const errorMessage = ref("");
-const purposes: DesignAssetLod["purpose"][] = ["plan_2d", "preview", "render"];
-function purposeLabel(purpose: string) { return purpose === "plan_2d" ? "2D 彩平图" : purpose === "preview" ? "预览 3D" : "渲染 3D"; }
-function statusLabel(status: string) { return ({ draft: "草稿", active: "已发布", retired: "已退役", blocked: "已阻断" } as Record<string, string>)[status] || status; }
-function qualityLabel(status: string) { return ({ pending: "待审核", passed: "已通过", failed: "未通过" } as Record<string, string>)[status] || status; }
-function formatSize(size?: number | null) { if (!size) return "—"; return size > 1024 * 1024 ? `${(size / 1024 / 1024).toFixed(1)} MiB` : `${Math.round(size / 1024)} KiB`; }
-function lodFor(purpose: string) { return asset.value?.version?.lods.find((lod) => lod.purpose === purpose); }
+const sourceUploadWarning = ref("");
+const sourceUploadStage = ref("");
+const sourceFile = ref<File | null>(null);
+const sourceInputKey = ref(0);
+
+const canWrite = computed(() => identity.hasPermission("design_asset:write"));
+const canReview = computed(() => identity.hasPermission("design_asset:review"));
+
+function statusLabel(status: string) {
+  return ({
+    draft: "草稿",
+    active: "已发布",
+    retired: "已退役",
+    blocked: "已阻断",
+  } as Record<string, string>)[status] || status;
+}
+
+function qualityLabel(status: string) {
+  return ({
+    pending: "待审核",
+    passed: "已通过",
+    failed: "未通过",
+  } as Record<string, string>)[status] || status;
+}
+
+function derivationStatusLabel(status: string) {
+  return ({
+    not_started: "未开始",
+    queued: "已排队",
+    inspecting: "检查源文件",
+    normalizing: "标准化",
+    deriving: "生成产物",
+    validating: "自动检查",
+    awaiting_review: "待审核",
+    succeeded: "已完成",
+    failed: "失败",
+  } as Record<string, string>)[status] || status;
+}
+
+function derivationStatusClass(status: string) {
+  if (status === "succeeded") return "success";
+  if (status === "failed") return "failed";
+  if (status === "not_started") return "closed";
+  if (status === "awaiting_review") return "pending";
+  return "processing";
+}
+
+function jobStageLabel(stage: string) {
+  return ({
+    queued: "等待转换 Worker",
+    inspecting: "检查源文件",
+    normalizing: "标准化坐标与材质",
+    deriving: "生成用途产物",
+    validating: "检查大小与质量",
+    awaiting_review: "等待人工审核",
+    completed: "已完成",
+    failed: "失败",
+  } as Record<string, string>)[stage] || stage;
+}
+
+function jobResultLabel(status: string) {
+  if (status === "queued") return "任务已登记，将由后续转换 Worker 消费";
+  if (status === "succeeded") return "派生产物已生成并登记";
+  return "暂无错误";
+}
+
+function legacyPurposeLabel(purpose: string) {
+  return purpose === "plan_2d" ? "2D 彩平图" : purpose === "preview" ? "旧预览 3D" : "旧渲染 3D";
+}
+
+function formatSize(size?: number | null) {
+  if (!size) return "—";
+  if (size >= 1024 * 1024) return `${(size / 1024 / 1024).toFixed(1)} MiB`;
+  return `${Math.max(1, Math.round(size / 1024))} KiB`;
+}
+
+function formatDateTime(value: string) {
+  return value ? value.replace("T", " ").replace("Z", "").slice(0, 16) : "—";
+}
+
+function sourceMimeType(file: File) {
+  return file.name.toLowerCase().endsWith(".zip") ? "application/zip" : "application/octet-stream";
+}
+
+function createIdempotencyKey() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `source-${crypto.randomUUID()}`;
+  }
+  return `source-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function selectSourceFile(event: Event) {
+  sourceFile.value = (event.target as HTMLInputElement).files?.[0] || null;
+  errorMessage.value = "";
+}
+
+function validateSourceFile(file: File) {
+  const name = file.name.toLowerCase();
+  if (!name.endsWith(".fbx") && !name.endsWith(".zip")) {
+    throw new Error("源模型只支持 FBX 或 ZIP 格式");
+  }
+  if (file.size <= 0 || file.size > MAX_SOURCE_BYTES) {
+    throw new Error("源模型必须大于 0 且不超过 200 MiB");
+  }
+}
+
 async function load() {
   loading.value = true;
-  try { asset.value = await getDesignAsset(String(route.params.id)); errorMessage.value = ""; } catch (error) { errorMessage.value = getErrorMessage(error, "资产加载失败"); } finally { loading.value = false; }
+  try {
+    asset.value = await getDesignAsset(String(route.params.id));
+    errorMessage.value = "";
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error, "资产加载失败");
+  } finally {
+    loading.value = false;
+  }
 }
-async function upload(purpose: DesignAssetLod["purpose"], event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0];
+
+async function uploadSource() {
+  const file = sourceFile.value;
   if (!file || !asset.value?.version) return;
-  loading.value = true;
-  try { asset.value = await uploadDesignAssetLod(asset.value.id, asset.value.version.id, purpose, file); } catch (error) { errorMessage.value = getErrorMessage(error, "上传失败"); } finally { loading.value = false; }
+  uploadingSource.value = true;
+  try {
+    validateSourceFile(file);
+    sourceUploadStage.value = "申请直传";
+    const intent = await createDesignAssetSourceUploadIntent(
+      asset.value.id,
+      asset.value.version.id,
+      {
+        file_name: file.name,
+        mime_type: sourceMimeType(file),
+        byte_size: file.size,
+        idempotency_key: createIdempotencyKey(),
+      },
+    );
+    sourceUploadStage.value = "上传中";
+    await uploadDesignAssetSourceFile(intent, file);
+    sourceUploadStage.value = "校验入库";
+    asset.value = await completeDesignAssetSourceUpload(
+      asset.value.id,
+      asset.value.version.id,
+      intent.id,
+    );
+    sourceFile.value = null;
+    sourceInputKey.value += 1;
+    sourceUploadWarning.value = "";
+    errorMessage.value = "";
+    await router.replace({ path: route.path });
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error, "源模型上传失败，请检查文件后重试");
+  } finally {
+    uploadingSource.value = false;
+    sourceUploadStage.value = "";
+  }
 }
+
 async function review(decision: "passed" | "failed") {
-  if (!asset.value?.version) return;
+  if (!asset.value?.version || !canReview.value || !asset.value.mobile_ready) return;
   loading.value = true;
-  try { asset.value = await reviewDesignAsset(asset.value.id, asset.value.version.id, { decision }); } catch (error) { errorMessage.value = getErrorMessage(error, "审核提交失败"); } finally { loading.value = false; }
+  try {
+    asset.value = await reviewDesignAsset(asset.value.id, asset.value.version.id, { decision });
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error, "审核提交失败");
+  } finally {
+    loading.value = false;
+  }
 }
-onMounted(load);
+
+onMounted(() => {
+  if (route.query.sourceUpload === "failed") {
+    sourceUploadWarning.value = "资产草稿已创建，但源模型上传未完成，请在本页重新选择文件上传。";
+  }
+  void load();
+});
 </script>
 
 <style scoped>
-.page-heading { display: flex; justify-content: space-between; align-items: flex-start; }
-.heading-actions { display: flex; gap: 8px; }
-.section-heading { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 16px; }
-.section-heading h3 { margin: 0; }
-.info-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
-.info-grid > div { display: flex; flex-direction: column; gap: 6px; }
-.label { color: #6b7280; font-size: 12px; }
-.pass { color: #15803d; }
-.lod-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-.lod-card { min-height: 220px; padding: 14px; border: 1px solid #e5e7eb; border-radius: 8px; }
-.lod-card-title, .review-row { display: flex; align-items: center; gap: 10px; }
-.lod-card-title { justify-content: space-between; margin-bottom: 10px; }
-.lod-preview, .lod-placeholder { width: 100%; height: 130px; background: repeating-conic-gradient(#f3f4f6 0 25%, #fff 0 50%) 50% / 16px 16px; }
-.lod-placeholder { display: grid; place-items: center; color: #6b7280; font-size: 13px; }
-.lod-path { overflow: hidden; margin: 8px 0; color: #9ca3af; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-.file-input { width: 100%; font-size: 12px; }
-.review-row { padding: 12px 0; border-bottom: 1px solid #f3f4f6; }
-.review-row > div { display: flex; gap: 8px; flex: 1; }
-@media (max-width: 900px) { .lod-grid, .info-grid { grid-template-columns: 1fr; } .page-heading { gap: 12px; flex-direction: column; } }
+.page-heading,
+.section-heading,
+.heading-actions,
+.review-row,
+.lod-card-title {
+  display: flex;
+  align-items: center;
+}
+
+.page-heading,
+.section-heading,
+.lod-card-title {
+  justify-content: space-between;
+}
+
+.page-heading {
+  align-items: flex-start;
+}
+
+.page-heading h2,
+.section-heading h3,
+.section-heading p,
+.eyebrow {
+  margin: 0;
+}
+
+.heading-actions,
+.review-row,
+.lod-card-title {
+  gap: 10px;
+}
+
+.section-heading {
+  gap: var(--spacing-card);
+  margin-bottom: var(--spacing-card);
+}
+
+.section-heading > div {
+  display: grid;
+  gap: 4px;
+}
+
+.info-grid,
+.source-details,
+.readiness-grid,
+.lod-grid {
+  display: grid;
+  gap: var(--spacing-card);
+}
+
+.info-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.source-details {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.info-grid > div,
+.source-details > div,
+.readiness-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wide-field {
+  grid-column: 1 / -1;
+}
+
+.label {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.source-empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--spacing-card);
+}
+
+.source-upload {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: min(100%, 680px);
+  padding: var(--spacing-card);
+  background: var(--color-bg-page);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+.file-input {
+  min-width: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+}
+
+.field-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  line-height: 1.5;
+}
+
+.readiness-grid,
+.lod-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.readiness-card,
+.lod-card {
+  padding: var(--spacing-card);
+  background: var(--color-bg-page);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+.readiness-card p {
+  margin: 0;
+  font-size: var(--font-size-caption);
+  line-height: 1.5;
+}
+
+.lod-card {
+  min-width: 0;
+}
+
+.lod-card-title {
+  margin-bottom: 10px;
+}
+
+.lod-preview,
+.lod-placeholder {
+  width: 100%;
+  height: 130px;
+  background: var(--color-bg-subtle);
+  border-radius: var(--radius-tag);
+}
+
+.lod-placeholder {
+  display: grid;
+  place-items: center;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+}
+
+.lod-path {
+  display: block;
+  overflow: hidden;
+  margin-top: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-row {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--color-bg-subtle);
+}
+
+.review-row > div {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+}
+
+@media (max-width: 900px) {
+  .info-grid,
+  .source-details,
+  .readiness-grid,
+  .lod-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .wide-field {
+    grid-column: auto;
+  }
+
+  .page-heading {
+    flex-direction: column;
+    gap: 12px;
+  }
+}
 </style>

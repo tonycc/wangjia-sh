@@ -9,16 +9,25 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.core.storage import build_storage
 from app.db.session import get_db_session
+from app.domains.design_assets.artifact_profiles import (
+    derivation_profile_document,
+    derivation_profile_hash,
+)
 from app.domains.design_assets.operations import (
     AssetOperationsError,
     DesignAssetOperationsService,
 )
 from app.domains.design_assets.schemas import (
     DesignAssetCreateRequest,
+    DesignAssetDerivationJobView,
+    DesignAssetDerivationProfileView,
     DesignAssetLifecycleRequest,
     DesignAssetOperationsDetail,
     DesignAssetOperationsView,
     DesignAssetReviewRequest,
+    DesignAssetSourceUploadCompletionRequest,
+    DesignAssetSourceUploadIntentRequest,
+    DesignAssetSourceUploadIntentView,
     DesignAssetUpdateRequest,
     DesignAssetVersionCreateRequest,
     DesignAssetVersionUpdateRequest,
@@ -74,6 +83,18 @@ def create_design_asset(
         )
     except AssetOperationsError as error:
         _raise(error)
+
+
+@router.get("/derivation-profile", response_model=DesignAssetDerivationProfileView)
+def get_design_asset_derivation_profile(
+    _subject: Annotated[CurrentSubject, Depends(require_permission("design_asset:read"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
+) -> DesignAssetDerivationProfileView:
+    document = derivation_profile_document()
+    return DesignAssetDerivationProfileView(
+        **document,
+        profile_hash=derivation_profile_hash(),
+    )
 
 
 @router.delete("/{asset_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -164,6 +185,76 @@ def update_design_asset_version(
             version_id=version_id,
             data=body,
             actor_id=subject.identity_user_id,
+        )
+    except AssetOperationsError as error:
+        _raise(error)
+
+
+@router.post(
+    "/{asset_id}/versions/{version_id}/source-upload-intents",
+    response_model=DesignAssetSourceUploadIntentView,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_design_asset_source_upload_intent(
+    asset_id: str,
+    version_id: str,
+    body: DesignAssetSourceUploadIntentRequest,
+    svc: Annotated[DesignAssetOperationsService, Depends(_service)],
+    subject: Annotated[CurrentSubject, Depends(require_permission("design_asset:write"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
+) -> DesignAssetSourceUploadIntentView:
+    try:
+        return svc.create_source_upload_intent(
+            tenant_id=subject.tenant_id or "",
+            asset_id=asset_id,
+            version_id=version_id,
+            data=body,
+            actor_id=subject.identity_user_id,
+        )
+    except AssetOperationsError as error:
+        _raise(error)
+
+
+@router.post(
+    "/{asset_id}/versions/{version_id}/source-upload-completions",
+    response_model=DesignAssetOperationsDetail,
+)
+def complete_design_asset_source_upload(
+    asset_id: str,
+    version_id: str,
+    body: DesignAssetSourceUploadCompletionRequest,
+    svc: Annotated[DesignAssetOperationsService, Depends(_service)],
+    subject: Annotated[CurrentSubject, Depends(require_permission("design_asset:write"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
+) -> DesignAssetOperationsDetail:
+    try:
+        return svc.complete_source_upload(
+            tenant_id=subject.tenant_id or "",
+            asset_id=asset_id,
+            version_id=version_id,
+            upload_intent_id=body.upload_intent_id,
+            actor_id=subject.identity_user_id,
+        )
+    except AssetOperationsError as error:
+        _raise(error)
+
+
+@router.get(
+    "/{asset_id}/versions/{version_id}/derivation-jobs",
+    response_model=list[DesignAssetDerivationJobView],
+)
+def list_design_asset_derivation_jobs(
+    asset_id: str,
+    version_id: str,
+    svc: Annotated[DesignAssetOperationsService, Depends(_service)],
+    subject: Annotated[CurrentSubject, Depends(require_permission("design_asset:read"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
+) -> list[DesignAssetDerivationJobView]:
+    try:
+        return svc.list_derivation_jobs(
+            tenant_id=subject.tenant_id or "",
+            asset_id=asset_id,
+            version_id=version_id,
         )
     except AssetOperationsError as error:
         _raise(error)

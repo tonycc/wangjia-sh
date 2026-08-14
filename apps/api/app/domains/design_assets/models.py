@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from sqlalchemy import (
     JSON,
+    DateTime,
     Float,
     ForeignKey,
     Index,
@@ -127,6 +130,9 @@ class DesignAssetVersion(TenantScopedBase):
     source_object_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
     source_content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     source_byte_size: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    source_file_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    source_format: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    source_mime_type: Mapped[str | None] = mapped_column(String(128), nullable=True)
 
 
 class DesignAssetReview(TenantScopedBase):
@@ -148,3 +154,173 @@ class DesignAssetReview(TenantScopedBase):
     note: Mapped[str | None] = mapped_column(String(2000), nullable=True)
     evidence_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     policy_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class DesignAssetSourceUploadIntent(TenantScopedBase):
+    """One-time direct-upload authorization for a version source package."""
+
+    __tablename__ = "design_asset_source_upload_intents"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "design_asset_version_id",
+            "idempotency_key",
+            name="uq_design_asset_source_intents_version_idempotency",
+        ),
+        Index(
+            "ix_design_asset_source_intents_tenant_version",
+            "tenant_id",
+            "design_asset_version_id",
+        ),
+        Index("ix_design_asset_source_intents_tenant_status", "tenant_id", "status"),
+    )
+
+    design_asset_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("design_assets.id"), nullable=False
+    )
+    design_asset_version_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("design_asset_versions.id"), nullable=False
+    )
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    request_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    file_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    source_format: Mapped[str] = mapped_column(String(16), nullable=False)
+    mime_type: Mapped[str] = mapped_column(String(128), nullable=False)
+    byte_size: Mapped[int] = mapped_column(Integer, nullable=False)
+    staging_object_path: Mapped[str] = mapped_column(String(512), nullable=False)
+    final_object_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    source_content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class DesignAssetDerivationJob(TenantScopedBase):
+    """Version-level derivation job; M2 workers consume queued rows."""
+
+    __tablename__ = "design_asset_derivation_jobs"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "design_asset_version_id",
+            "source_content_hash",
+            "profile_hash",
+            name="uq_design_asset_derivation_jobs_source_profile",
+        ),
+        Index(
+            "ix_design_asset_derivation_jobs_tenant_version",
+            "tenant_id",
+            "design_asset_version_id",
+        ),
+        Index("ix_design_asset_derivation_jobs_tenant_status", "tenant_id", "status"),
+    )
+
+    design_asset_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("design_assets.id"), nullable=False
+    )
+    design_asset_version_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("design_asset_versions.id"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="queued")
+    current_stage: Mapped[str] = mapped_column(String(24), nullable=False, default="queued")
+    source_object_path: Mapped[str] = mapped_column(String(512), nullable=False)
+    source_content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    profile_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    profile_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    result_manifest_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(String(2000), nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class DesignAssetArtifact(TenantScopedBase):
+    """Immutable derived artifact emitted by one derivation job."""
+
+    __tablename__ = "design_asset_artifacts"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "derivation_job_id",
+            "purpose",
+            "variant",
+            name="uq_design_asset_artifacts_job_purpose_variant",
+        ),
+        Index(
+            "ix_design_asset_artifacts_tenant_version",
+            "tenant_id",
+            "design_asset_version_id",
+        ),
+        Index("ix_design_asset_artifacts_tenant_purpose", "tenant_id", "purpose"),
+    )
+
+    design_asset_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("design_assets.id"), nullable=False
+    )
+    design_asset_version_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("design_asset_versions.id"), nullable=False
+    )
+    derivation_job_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("design_asset_derivation_jobs.id"), nullable=False
+    )
+    derived_from_artifact_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("design_asset_artifacts.id"), nullable=True
+    )
+    purpose: Mapped[str] = mapped_column(String(32), nullable=False)
+    variant: Mapped[str] = mapped_column(String(64), nullable=False, default="default")
+    format: Mapped[str] = mapped_column(String(16), nullable=False)
+    object_path: Mapped[str] = mapped_column(String(512), nullable=False)
+    mime_type: Mapped[str] = mapped_column(String(128), nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    byte_size: Mapped[int] = mapped_column(Integer, nullable=False)
+    triangle_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    vertex_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    material_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    draw_call_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    max_texture_edge_px: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    max_image_edge_px: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    profile_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    profile_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    quality_status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+
+
+class DesignAssetValidationReport(TenantScopedBase):
+    """Immutable validation facts for a source, version, or derived artifact."""
+
+    __tablename__ = "design_asset_validation_reports"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "derivation_job_id",
+            "report_key",
+            name="uq_design_asset_validation_reports_job_key",
+        ),
+        Index(
+            "ix_design_asset_validation_reports_tenant_job",
+            "tenant_id",
+            "derivation_job_id",
+        ),
+    )
+
+    design_asset_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("design_assets.id"), nullable=False
+    )
+    design_asset_version_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("design_asset_versions.id"), nullable=False
+    )
+    derivation_job_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("design_asset_derivation_jobs.id"), nullable=False
+    )
+    artifact_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("design_asset_artifacts.id"), nullable=True
+    )
+    report_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    scope: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    profile_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    profile_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    issues_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    metrics_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    report_hash: Mapped[str] = mapped_column(String(64), nullable=False)

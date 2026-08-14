@@ -1962,6 +1962,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/design-assets/derivation-profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Design Asset Derivation Profile */
+        get: operations["get_design_asset_derivation_profile_api_v1_admin_design_assets_derivation_profile_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/design-assets/{asset_id}": {
         parameters: {
             query?: never;
@@ -2013,6 +2030,57 @@ export interface paths {
         head?: never;
         /** Update Design Asset Version */
         patch: operations["update_design_asset_version_api_v1_admin_design_assets__asset_id__versions__version_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/design-assets/{asset_id}/versions/{version_id}/source-upload-intents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Design Asset Source Upload Intent */
+        post: operations["create_design_asset_source_upload_intent_api_v1_admin_design_assets__asset_id__versions__version_id__source_upload_intents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/design-assets/{asset_id}/versions/{version_id}/source-upload-completions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Complete Design Asset Source Upload */
+        post: operations["complete_design_asset_source_upload_api_v1_admin_design_assets__asset_id__versions__version_id__source_upload_completions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/design-assets/{asset_id}/versions/{version_id}/derivation-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Design Asset Derivation Jobs */
+        get: operations["list_design_asset_derivation_jobs_api_v1_admin_design_assets__asset_id__versions__version_id__derivation_jobs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/admin/design-assets/{asset_id}/versions/{version_id}/lods/{purpose}": {
@@ -2897,6 +2965,52 @@ export interface components {
              */
             remove_hosted_openings: boolean;
         };
+        /** DesignAssetArtifactProfileView */
+        DesignAssetArtifactProfileView: {
+            /**
+             * Purpose
+             * @enum {string}
+             */
+            purpose: "canonical" | "plan_2d" | "preview_lod1" | "preview_lod2" | "ai_control" | "appearance_ref";
+            /** Label */
+            label: string;
+            /** Allowed Formats */
+            allowed_formats: ("glb" | "png" | "webp")[];
+            /** Mime Types */
+            mime_types: string[];
+            /** Target Byte Size */
+            target_byte_size: number;
+            /** Max Byte Size */
+            max_byte_size: number;
+            /** Target Triangle Count */
+            target_triangle_count: number | null;
+            /** Max Triangle Count */
+            max_triangle_count: number | null;
+            /** Max Texture Edge Px */
+            max_texture_edge_px: number | null;
+            /** Max Image Edge Px */
+            max_image_edge_px: number | null;
+            /** Max Material Count */
+            max_material_count: number | null;
+            /** Max Draw Calls */
+            max_draw_calls: number | null;
+            /** Max Variant Count */
+            max_variant_count: number;
+            /**
+             * Delivery Scope
+             * @enum {string}
+             */
+            delivery_scope: "internal" | "miniapp";
+            /** Readiness Dimensions */
+            readiness_dimensions: ("catalog_ready" | "mobile_ready" | "ai_ready")[];
+            /**
+             * Storage Visibility
+             * @constant
+             */
+            storage_visibility: "private";
+            /** External Upload */
+            external_upload: boolean;
+        };
         /** DesignAssetBinding */
         DesignAssetBinding: {
             /**
@@ -2970,6 +3084,50 @@ export interface components {
             /** Canonical Forward Axis */
             canonical_forward_axis?: string | null;
         };
+        /** DesignAssetDerivationJobView */
+        DesignAssetDerivationJobView: {
+            /** Id */
+            id: string;
+            /** Status */
+            status: string;
+            /** Current Stage */
+            current_stage: string;
+            /** Source Content Hash */
+            source_content_hash: string;
+            /** Profile Version */
+            profile_version: string;
+            /** Profile Hash */
+            profile_hash: string;
+            /** Attempt Count */
+            attempt_count: number;
+            /** Error Code */
+            error_code?: string | null;
+            /** Error Message */
+            error_message?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** DesignAssetDerivationProfileView */
+        DesignAssetDerivationProfileView: {
+            /**
+             * Profile Version
+             * @constant
+             */
+            profile_version: "design-model-derivation-v1";
+            /** Profile Hash */
+            profile_hash: string;
+            source: components["schemas"]["DesignAssetSourceProfileView"];
+            /** Artifacts */
+            artifacts: components["schemas"]["DesignAssetArtifactProfileView"][];
+        };
         /** DesignAssetLifecycleRequest */
         DesignAssetLifecycleRequest: {
             /** Reason */
@@ -3030,6 +3188,16 @@ export interface components {
             layout_ready: boolean;
             /** Resolver Ready */
             resolver_ready: boolean;
+            /** Source Ready */
+            source_ready: boolean;
+            /** Catalog Ready */
+            catalog_ready: boolean;
+            /** Mobile Ready */
+            mobile_ready: boolean;
+            /** Ai Ready */
+            ai_ready: boolean;
+            /** Derivation Status */
+            derivation_status: string;
             /** Missing Purposes */
             missing_purposes: string[];
             /** Activation Issue */
@@ -3071,6 +3239,16 @@ export interface components {
             layout_ready: boolean;
             /** Resolver Ready */
             resolver_ready: boolean;
+            /** Source Ready */
+            source_ready: boolean;
+            /** Catalog Ready */
+            catalog_ready: boolean;
+            /** Mobile Ready */
+            mobile_ready: boolean;
+            /** Ai Ready */
+            ai_ready: boolean;
+            /** Derivation Status */
+            derivation_status: string;
             /** Missing Purposes */
             missing_purposes: string[];
             /** Activation Issue */
@@ -3094,6 +3272,76 @@ export interface components {
             note?: string | null;
             /** Policy Version */
             policy_version?: string | null;
+        };
+        /** DesignAssetSourceProfileView */
+        DesignAssetSourceProfileView: {
+            /** Accepted Extensions */
+            accepted_extensions: ("fbx" | "zip")[];
+            /** Max Byte Size */
+            max_byte_size: number;
+            /** Zip Fbx File Count */
+            zip_fbx_file_count: number;
+            /** Static Mesh Only */
+            static_mesh_only: boolean;
+            /** External Upload */
+            external_upload: boolean;
+        };
+        /** DesignAssetSourceUploadCompletionRequest */
+        DesignAssetSourceUploadCompletionRequest: {
+            /** Upload Intent Id */
+            upload_intent_id: string;
+        };
+        /** DesignAssetSourceUploadIntentRequest */
+        DesignAssetSourceUploadIntentRequest: {
+            /** File Name */
+            file_name: string;
+            /** Mime Type */
+            mime_type: string;
+            /** Byte Size */
+            byte_size: number;
+            /** Idempotency Key */
+            idempotency_key: string;
+        };
+        /** DesignAssetSourceUploadIntentView */
+        DesignAssetSourceUploadIntentView: {
+            /** Id */
+            id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "completed" | "expired";
+            /** Upload Url */
+            upload_url: string | null;
+            /** Object Path */
+            object_path: string;
+            /** Required Headers */
+            required_headers: {
+                [key: string]: string;
+            };
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
+        /** DesignAssetSourceView */
+        DesignAssetSourceView: {
+            /** File Name */
+            file_name: string;
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "fbx" | "zip";
+            /** Mime Type */
+            mime_type: string;
+            /** Object Path */
+            object_path: string;
+            /** Content Hash */
+            content_hash: string;
+            /** Byte Size */
+            byte_size: number;
         };
         /** DesignAssetUpdateRequest */
         DesignAssetUpdateRequest: {
@@ -3193,6 +3441,7 @@ export interface components {
             source_uri?: string | null;
             /** Source Registry */
             source_registry?: string | null;
+            source?: components["schemas"]["DesignAssetSourceView"] | null;
             /** Canonical Frame Version */
             canonical_frame_version?: number | null;
             /** Canonical Bounds Json */
@@ -3203,6 +3452,8 @@ export interface components {
             canonical_forward_axis?: string | null;
             /** Lods */
             lods: components["schemas"]["DesignAssetLodView"][];
+            /** Derivation Jobs */
+            derivation_jobs: components["schemas"]["DesignAssetDerivationJobView"][];
             /** Missing Purposes */
             missing_purposes: string[];
             /** Activation Issue */
@@ -10630,6 +10881,37 @@ export interface operations {
             };
         };
     };
+    get_design_asset_derivation_profile_api_v1_admin_design_assets_derivation_profile_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignAssetDerivationProfileView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_design_asset_api_v1_admin_design_assets__asset_id__get: {
         parameters: {
             query?: never;
@@ -10793,6 +11075,116 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DesignAssetOperationsDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_design_asset_source_upload_intent_api_v1_admin_design_assets__asset_id__versions__version_id__source_upload_intents_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                asset_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesignAssetSourceUploadIntentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignAssetSourceUploadIntentView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    complete_design_asset_source_upload_api_v1_admin_design_assets__asset_id__versions__version_id__source_upload_completions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                asset_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesignAssetSourceUploadCompletionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignAssetOperationsDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_design_asset_derivation_jobs_api_v1_admin_design_assets__asset_id__versions__version_id__derivation_jobs_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                asset_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignAssetDerivationJobView"][];
                 };
             };
             /** @description Validation Error */

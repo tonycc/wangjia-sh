@@ -1,38 +1,61 @@
 """Operations-facing design asset workflow.
 
-This layer deliberately uses the existing S3-compatible Storage abstraction. In
-production that abstraction points at the private MinIO service; no COS SDK or
-storage endpoint is leaked into the operations API.
+This layer deliberately uses the existing S3-compatible Storage abstraction.
+Production can point it at private COS and local development at MinIO; no vendor
+SDK or storage endpoint is leaked into the domain API.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
+import logging
 import math
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from typing import Literal, cast
 from uuid import uuid4
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.storage import Storage
+from app.core.storage import Storage, StorageBackendError, StorageObjectNotFoundError
 from app.domains.design_assets import constants as C
+from app.domains.design_assets.artifact_profiles import (
+    DERIVATION_PROFILE_VERSION,
+    derivation_profile_hash,
+)
 from app.domains.design_assets.models import (
     DesignAsset,
+    DesignAssetArtifact,
+    DesignAssetDerivationJob,
     DesignAssetLod,
     DesignAssetReview,
+    DesignAssetSourceUploadIntent,
+    DesignAssetValidationReport,
     DesignAssetVersion,
 )
 from app.domains.design_assets.schemas import (
     DesignAssetCreateRequest,
+    DesignAssetDerivationJobView,
     DesignAssetLodView,
     DesignAssetOperationsDetail,
     DesignAssetOperationsView,
+    DesignAssetSourceUploadIntentRequest,
+    DesignAssetSourceUploadIntentView,
+    DesignAssetSourceView,
     DesignAssetUpdateRequest,
     DesignAssetVersionCreateRequest,
     DesignAssetVersionUpdateRequest,
     DesignAssetVersionView,
 )
+from app.domains.design_assets.source_ingestion import (
+    SOURCE_UPLOAD_URL_EXPIRES_SECONDS,
+    SourceIngestionError,
+    inspect_source_object,
+    validate_source_upload_request,
+)
+
+logger = logging.getLogger(__name__)
 
 
 class AssetOperationsError(Exception):
@@ -275,6 +298,274 @@ class DesignAssetOperationsService:
         self.db.flush()
         return self.get_asset(tenant_id=tenant_id, asset_id=asset_id)
 
+    def create_source_upload_intent(
+        self,
+        *,
+        tenant_id: str,
+        asset_id: str,
+        version_id: str,
+        data: DesignAssetSourceUploadIntentRequest,
+        actor_id: str,
+    ) -> DesignAssetSourceUploadIntentView:
+        if self.storage is None:
+            raise AssetOperationsError("OBJECT_STORAGE_UNAVAILABLE", "对象存储未配置", 503)
+        version = self._version(tenant_id, asset_id, version_id, for_update=True)
+        if version.status != C.ASSET_STATUS_DRAFT:
+            raise AssetOperationsError("ASSET_VERSION_NOT_DRAFT", "只有草稿版本可上传源文件", 409)
+        try:
+            source_format = validate_source_upload_request(
+                data.file_name, data.mime_type, data.byte_size
+            )
+        except SourceIngestionError as error:
+            raise AssetOperationsError(error.code, error.message) from error
+
+        normalized_file_name = data.file_name.strip()
+        normalized_mime_type = data.mime_type.split(";", 1)[0].strip().lower()
+        request_hash = self._canonical_hash(
+            {
+                "byte_size": data.byte_size,
+                "file_name": normalized_file_name,
+                "mime_type": normalized_mime_type,
+            }
+        )
+        existing = self.db.scalar(
+            select(DesignAssetSourceUploadIntent).where(
+                DesignAssetSourceUploadIntent.tenant_id == tenant_id,
+                DesignAssetSourceUploadIntent.design_asset_version_id == version_id,
+                DesignAssetSourceUploadIntent.idempotency_key == data.idempotency_key,
+                DesignAssetSourceUploadIntent.deleted_at.is_(None),
+            )
+        )
+        if existing is not None:
+            if existing.request_hash != request_hash:
+                raise AssetOperationsError(
+                    "UPLOAD_IDEMPOTENCY_CONFLICT",
+                    "相同幂等键对应了不同源文件请求",
+                    409,
+                )
+            return self._source_upload_intent_view(existing)
+        if self._source_ready(version):
+            raise AssetOperationsError(
+                "SOURCE_ALREADY_UPLOADED",
+                "当前版本已完成源文件上传，请创建新版本后替换",
+                409,
+            )
+
+        now = datetime.now(UTC)
+        pending = self.db.scalar(
+            select(DesignAssetSourceUploadIntent).where(
+                DesignAssetSourceUploadIntent.tenant_id == tenant_id,
+                DesignAssetSourceUploadIntent.design_asset_version_id == version_id,
+                DesignAssetSourceUploadIntent.status == "pending",
+                DesignAssetSourceUploadIntent.deleted_at.is_(None),
+            )
+        )
+        if pending is not None:
+            if self._as_utc(pending.expires_at) > now:
+                if pending.request_hash == request_hash:
+                    return self._source_upload_intent_view(pending)
+                # A new operator choice supersedes the previous authorization.
+                # The old signed URL may remain usable until its short expiry, but
+                # its intent can no longer be completed and never becomes a source.
+                pending.status = "expired"
+                pending.updated_by = actor_id
+            else:
+                pending.status = "expired"
+                pending.updated_by = actor_id
+
+        intent_id = str(uuid4())
+        staging_path = (
+            f"design-assets/{tenant_id}/{asset_id}/{version_id}/"
+            f"source-staging/{intent_id}.{source_format}"
+        )
+        intent = DesignAssetSourceUploadIntent(
+            id=intent_id,
+            tenant_id=tenant_id,
+            design_asset_id=asset_id,
+            design_asset_version_id=version_id,
+            idempotency_key=data.idempotency_key,
+            request_hash=request_hash,
+            status="pending",
+            file_name=normalized_file_name,
+            source_format=source_format,
+            mime_type=normalized_mime_type,
+            byte_size=data.byte_size,
+            staging_object_path=staging_path,
+            expires_at=now + timedelta(seconds=SOURCE_UPLOAD_URL_EXPIRES_SECONDS),
+            created_by=actor_id,
+            updated_by=actor_id,
+        )
+        self.db.add(intent)
+        self.db.flush()
+        return self._source_upload_intent_view(intent)
+
+    def complete_source_upload(
+        self,
+        *,
+        tenant_id: str,
+        asset_id: str,
+        version_id: str,
+        upload_intent_id: str,
+        actor_id: str,
+    ) -> DesignAssetOperationsDetail:
+        if self.storage is None:
+            raise AssetOperationsError("OBJECT_STORAGE_UNAVAILABLE", "对象存储未配置", 503)
+        version = self._version(tenant_id, asset_id, version_id, for_update=True)
+        intent = self.db.scalar(
+            select(DesignAssetSourceUploadIntent)
+            .where(
+                DesignAssetSourceUploadIntent.id == upload_intent_id,
+                DesignAssetSourceUploadIntent.tenant_id == tenant_id,
+                DesignAssetSourceUploadIntent.design_asset_id == asset_id,
+                DesignAssetSourceUploadIntent.design_asset_version_id == version_id,
+                DesignAssetSourceUploadIntent.deleted_at.is_(None),
+            )
+            .with_for_update()
+        )
+        if intent is None:
+            raise AssetOperationsError("UPLOAD_INTENT_NOT_FOUND", "源文件上传意图不存在", 404)
+        if intent.status == "completed":
+            return self.get_asset(tenant_id=tenant_id, asset_id=asset_id)
+        if version.status != C.ASSET_STATUS_DRAFT:
+            raise AssetOperationsError("ASSET_VERSION_NOT_DRAFT", "只有草稿版本可完成源上传", 409)
+        if intent.status != "pending" or self._as_utc(intent.expires_at) <= datetime.now(UTC):
+            intent.status = "expired"
+            intent.updated_by = actor_id
+            self.db.flush()
+            raise AssetOperationsError("UPLOAD_INTENT_EXPIRED", "源文件上传意图已过期", 409)
+
+        try:
+            stat = self.storage.stat_object(intent.staging_object_path)
+        except StorageObjectNotFoundError as error:
+            raise AssetOperationsError(
+                "UPLOAD_OBJECT_MISSING", "未找到已上传的源文件对象", 422
+            ) from error
+        except StorageBackendError as error:
+            raise AssetOperationsError(
+                "OBJECT_STORAGE_UNAVAILABLE", "对象存储读取失败", 503
+            ) from error
+        if stat.size_bytes != intent.byte_size:
+            raise AssetOperationsError(
+                "UPLOAD_OBJECT_MISMATCH", "对象大小与上传意图不一致", 422
+            )
+        actual_mime = stat.content_type.split(";", 1)[0].strip().lower()
+        if actual_mime != intent.mime_type:
+            raise AssetOperationsError(
+                "UPLOAD_OBJECT_MISMATCH", "对象 MIME 与上传意图不一致", 422
+            )
+        if stat.metadata.get("upload-intent-id") != intent.id:
+            raise AssetOperationsError(
+                "UPLOAD_OBJECT_MISMATCH", "对象上传意图元数据不匹配", 422
+            )
+
+        try:
+            opened = self.storage.open_object(intent.staging_object_path)
+            source_hash = inspect_source_object(
+                opened.body,
+                expected_byte_size=intent.byte_size,
+                source_format=intent.source_format,
+            )
+        except SourceIngestionError as error:
+            raise AssetOperationsError(error.code, error.message, 422) from error
+        except (StorageObjectNotFoundError, StorageBackendError) as error:
+            raise AssetOperationsError(
+                "OBJECT_STORAGE_UNAVAILABLE", "对象存储读取失败", 503
+            ) from error
+
+        final_path = (
+            f"design-assets/{tenant_id}/{asset_id}/{version_id}/"
+            f"source/{source_hash}.{intent.source_format}"
+        )
+        try:
+            copied = self.storage.copy_object(
+                intent.staging_object_path,
+                final_path,
+                intent.mime_type,
+                metadata={
+                    "sha256": source_hash,
+                    "upload-intent-id": intent.id,
+                },
+            )
+        except StorageBackendError as error:
+            raise AssetOperationsError(
+                "OBJECT_STORAGE_UNAVAILABLE", "源文件归档失败", 503
+            ) from error
+        if copied.size_bytes != intent.byte_size or copied.content_type != intent.mime_type:
+            raise AssetOperationsError("UPLOAD_OBJECT_MISMATCH", "归档源文件元数据异常", 422)
+
+        version.source_file_name = intent.file_name
+        version.source_format = intent.source_format
+        version.source_mime_type = intent.mime_type
+        version.source_object_path = final_path
+        version.source_content_hash = source_hash
+        version.source_byte_size = intent.byte_size
+        version.source_uri = f"storage://{final_path}"
+        version.source_registry = "managed_object_storage"
+        version.quality_status = C.QUALITY_STATUS_PENDING
+        version.updated_by = actor_id
+
+        intent.status = "completed"
+        intent.final_object_path = final_path
+        intent.source_content_hash = source_hash
+        intent.completed_at = datetime.now(UTC)
+        intent.updated_by = actor_id
+
+        profile_hash = derivation_profile_hash()
+        job = self.db.scalar(
+            select(DesignAssetDerivationJob).where(
+                DesignAssetDerivationJob.tenant_id == tenant_id,
+                DesignAssetDerivationJob.design_asset_version_id == version_id,
+                DesignAssetDerivationJob.source_content_hash == source_hash,
+                DesignAssetDerivationJob.profile_hash == profile_hash,
+                DesignAssetDerivationJob.deleted_at.is_(None),
+            )
+        )
+        if job is None:
+            job = DesignAssetDerivationJob(
+                id=str(uuid4()),
+                tenant_id=tenant_id,
+                design_asset_id=asset_id,
+                design_asset_version_id=version_id,
+                status="queued",
+                current_stage="queued",
+                source_object_path=final_path,
+                source_content_hash=source_hash,
+                profile_version=DERIVATION_PROFILE_VERSION,
+                profile_hash=profile_hash,
+                idempotency_key=self._canonical_hash(
+                    {
+                        "profile_hash": profile_hash,
+                        "source_content_hash": source_hash,
+                        "version_id": version_id,
+                    }
+                ),
+                created_by=actor_id,
+                updated_by=actor_id,
+            )
+            self.db.add(job)
+            self.db.flush()
+            self._record_source_validation_report(
+                version=version,
+                job=job,
+                actor_id=actor_id,
+            )
+
+        # External object finalization has no cross-system transaction. Commit the
+        # durable source/job identity before deleting the exact staging object;
+        # a cleanup failure leaves an auditable orphan, never a missing source.
+        self.db.commit()
+        try:
+            self.storage.delete_object(intent.staging_object_path)
+        except StorageBackendError:
+            logger.warning("failed to remove source staging object %s", intent.staging_object_path)
+        return self.get_asset(tenant_id=tenant_id, asset_id=asset_id)
+
+    def list_derivation_jobs(
+        self, *, tenant_id: str, asset_id: str, version_id: str
+    ) -> list[DesignAssetDerivationJobView]:
+        version = self._version(tenant_id, asset_id, version_id)
+        return [self._derivation_job_view(job) for job in self._derivation_jobs(version)]
+
     def upload_lod(
         self,
         *,
@@ -453,15 +744,23 @@ class DesignAssetOperationsService:
             raise AssetOperationsNotFound()
         return asset
 
-    def _version(self, tenant_id: str, asset_id: str, version_id: str) -> DesignAssetVersion:
-        version = self.db.scalar(
-            select(DesignAssetVersion).where(
-                DesignAssetVersion.id == version_id,
-                DesignAssetVersion.tenant_id == tenant_id,
-                DesignAssetVersion.design_asset_id == asset_id,
-                DesignAssetVersion.deleted_at.is_(None),
-            )
+    def _version(
+        self,
+        tenant_id: str,
+        asset_id: str,
+        version_id: str,
+        *,
+        for_update: bool = False,
+    ) -> DesignAssetVersion:
+        stmt = select(DesignAssetVersion).where(
+            DesignAssetVersion.id == version_id,
+            DesignAssetVersion.tenant_id == tenant_id,
+            DesignAssetVersion.design_asset_id == asset_id,
+            DesignAssetVersion.deleted_at.is_(None),
         )
+        if for_update:
+            stmt = stmt.with_for_update()
+        version = self.db.scalar(stmt)
         if version is None:
             raise AssetOperationsError("DESIGN_ASSET_VERSION_NOT_FOUND", "内容版本不存在", 404)
         return version
@@ -493,9 +792,35 @@ class DesignAssetOperationsService:
             ).all()
         )
 
+    def _derivation_jobs(self, version: DesignAssetVersion) -> list[DesignAssetDerivationJob]:
+        return list(
+            self.db.scalars(
+                select(DesignAssetDerivationJob)
+                .where(
+                    DesignAssetDerivationJob.tenant_id == version.tenant_id,
+                    DesignAssetDerivationJob.design_asset_version_id == version.id,
+                    DesignAssetDerivationJob.deleted_at.is_(None),
+                )
+                .order_by(DesignAssetDerivationJob.created_at.desc())
+            ).all()
+        )
+
+    def _artifacts(self, version: DesignAssetVersion) -> list[DesignAssetArtifact]:
+        return list(
+            self.db.scalars(
+                select(DesignAssetArtifact).where(
+                    DesignAssetArtifact.tenant_id == version.tenant_id,
+                    DesignAssetArtifact.design_asset_version_id == version.id,
+                    DesignAssetArtifact.deleted_at.is_(None),
+                )
+            ).all()
+        )
+
     def _asset_view(self, asset: DesignAsset) -> DesignAssetOperationsView:
         version = self._projected_version(asset)
         version_view = self._version_view(version) if version else None
+        readiness = self._readiness(version) if version else self._empty_readiness()
+        jobs = self._derivation_jobs(version) if version else []
         return DesignAssetOperationsView(
             id=asset.id,
             code=asset.code,
@@ -516,6 +841,11 @@ class DesignAssetOperationsService:
                 and version_view.activation_issue is None
             ),
             resolver_ready=asset.status == C.ASSET_STATUS_ACTIVE,
+            source_ready=readiness["source_ready"],
+            catalog_ready=readiness["catalog_ready"],
+            mobile_ready=readiness["mobile_ready"],
+            ai_ready=readiness["ai_ready"],
+            derivation_status=(jobs[0].status if jobs else "not_started"),
             missing_purposes=(
                 version_view.missing_purposes if version_view else list(C.LOD_PURPOSES)
             ),
@@ -527,6 +857,7 @@ class DesignAssetOperationsService:
         if version is None:
             return None
         lods = self._lods(version)
+        jobs = self._derivation_jobs(version)
         missing = [
             purpose
             for purpose in sorted(C.LOD_PURPOSES)
@@ -549,6 +880,18 @@ class DesignAssetOperationsService:
             default_orientation_deg=version.default_orientation_deg,
             source_uri=version.source_uri,
             source_registry=version.source_registry,
+            source=(
+                DesignAssetSourceView(
+                    file_name=version.source_file_name or "",
+                    format=cast(Literal["fbx", "zip"], version.source_format),
+                    mime_type=version.source_mime_type or "application/octet-stream",
+                    object_path=version.source_object_path or "",
+                    content_hash=version.source_content_hash or "",
+                    byte_size=version.source_byte_size or 0,
+                )
+                if self._source_ready(version)
+                else None
+            ),
             canonical_frame_version=version.canonical_frame_version,
             canonical_bounds_json=version.canonical_bounds_json,
             canonical_forward_axis=version.canonical_forward_axis,
@@ -573,6 +916,7 @@ class DesignAssetOperationsService:
                 )
                 for lod in lods
             ],
+            derivation_jobs=[self._derivation_job_view(job) for job in jobs],
             missing_purposes=missing,
             activation_issue=self._activation_issue(version),
             created_at=version.created_at,
@@ -607,6 +951,19 @@ class DesignAssetOperationsService:
         bounds = version.canonical_bounds_json
         if not isinstance(bounds, dict) or not {"min_m", "max_m"}.issubset(bounds):
             return {"code": "canonical_bounds_missing", "message": "必须提供规范包围盒"}
+        if self._source_ready(version):
+            readiness = self._readiness(version)
+            if not readiness["catalog_ready"]:
+                return {
+                    "code": "catalog_artifacts_incomplete",
+                    "message": "标准化主模型尚未完成自动派生与检查",
+                }
+            if not readiness["mobile_ready"]:
+                return {
+                    "code": "mobile_artifacts_incomplete",
+                    "message": "小程序 2D 与双 LOD 预览尚未完成自动派生与检查",
+                }
+            return None
         lods = {lod.purpose: lod for lod in self._lods(version)}
         for purpose in sorted(C.LOD_PURPOSES):
             lod = lods.get(purpose)
@@ -615,6 +972,168 @@ class DesignAssetOperationsService:
             if not lod.object_path or not lod.content_hash or not lod.byte_size:
                 return {"code": "lod_invalid", "message": f"{purpose} 文件元数据不完整"}
         return None
+
+    def _source_upload_intent_view(
+        self, intent: DesignAssetSourceUploadIntent
+    ) -> DesignAssetSourceUploadIntentView:
+        if self.storage is None:
+            raise AssetOperationsError("OBJECT_STORAGE_UNAVAILABLE", "对象存储未配置", 503)
+        now = datetime.now(UTC)
+        if intent.status == "pending" and self._as_utc(intent.expires_at) <= now:
+            intent.status = "expired"
+        upload_url = None
+        required_headers: dict[str, str] = {}
+        if intent.status == "pending":
+            required_headers = {
+                "Content-Type": intent.mime_type,
+                "x-amz-meta-upload-intent-id": intent.id,
+            }
+            upload_url = self.storage.presigned_put_url(
+                intent.staging_object_path,
+                intent.mime_type,
+                SOURCE_UPLOAD_URL_EXPIRES_SECONDS,
+                metadata={"upload-intent-id": intent.id},
+            )
+        return DesignAssetSourceUploadIntentView(
+            id=intent.id,
+            status=intent.status,
+            upload_url=upload_url,
+            object_path=intent.staging_object_path,
+            required_headers=required_headers,
+            expires_at=intent.expires_at,
+        )
+
+    @staticmethod
+    def _derivation_job_view(job: DesignAssetDerivationJob) -> DesignAssetDerivationJobView:
+        return DesignAssetDerivationJobView(
+            id=job.id,
+            status=job.status,
+            current_stage=job.current_stage,
+            source_content_hash=job.source_content_hash,
+            profile_version=job.profile_version,
+            profile_hash=job.profile_hash,
+            attempt_count=job.attempt_count,
+            error_code=job.error_code,
+            error_message=job.error_message,
+            created_at=job.created_at,
+            updated_at=job.updated_at,
+        )
+
+    def _record_source_validation_report(
+        self,
+        *,
+        version: DesignAssetVersion,
+        job: DesignAssetDerivationJob,
+        actor_id: str,
+    ) -> None:
+        metrics = {
+            "byte_size": version.source_byte_size,
+            "source_format": version.source_format,
+        }
+        report_document = {
+            "issues": [],
+            "metrics": metrics,
+            "profile_hash": job.profile_hash,
+            "profile_version": job.profile_version,
+            "scope": "source",
+            "status": "passed",
+        }
+        self.db.add(
+            DesignAssetValidationReport(
+                id=str(uuid4()),
+                tenant_id=version.tenant_id,
+                design_asset_id=version.design_asset_id,
+                design_asset_version_id=version.id,
+                derivation_job_id=job.id,
+                artifact_id=None,
+                report_key="source-ingestion-v1",
+                scope="source",
+                status="passed",
+                profile_version=job.profile_version,
+                profile_hash=job.profile_hash,
+                issues_json=[],
+                metrics_json=metrics,
+                report_hash=self._canonical_hash(report_document),
+                created_by=actor_id,
+                updated_by=actor_id,
+            )
+        )
+
+    def _readiness(self, version: DesignAssetVersion) -> dict[str, bool]:
+        artifacts = [
+            artifact
+            for artifact in self._artifacts(version)
+            if artifact.quality_status == C.QUALITY_STATUS_PASSED
+            and artifact.profile_hash == derivation_profile_hash()
+        ]
+        purposes = {artifact.purpose for artifact in artifacts}
+        source_ready = self._source_ready(version)
+        return {
+            "source_ready": source_ready,
+            "catalog_ready": (
+                source_ready
+                and "canonical" in purposes
+                and self._canonical_metadata_ready(version)
+            ),
+            "mobile_ready": {"plan_2d", "preview_lod1", "preview_lod2"}.issubset(purposes),
+            "ai_ready": "ai_control" in purposes and "appearance_ref" in purposes,
+        }
+
+    @staticmethod
+    def _empty_readiness() -> dict[str, bool]:
+        return {
+            "source_ready": False,
+            "catalog_ready": False,
+            "mobile_ready": False,
+            "ai_ready": False,
+        }
+
+    @staticmethod
+    def _source_ready(version: DesignAssetVersion) -> bool:
+        return bool(
+            version.source_file_name
+            and version.source_format in {"fbx", "zip"}
+            and version.source_mime_type
+            and version.source_object_path
+            and C.is_sha256_hex(version.source_content_hash)
+            and version.source_byte_size
+            and version.source_byte_size > 0
+        )
+
+    @classmethod
+    def _canonical_metadata_ready(cls, version: DesignAssetVersion) -> bool:
+        matrix = version.source_to_canonical_matrix_json
+        bounds = version.canonical_bounds_json
+        return bool(
+            all(
+                cls._positive(value)
+                for value in (version.width_mm, version.depth_mm, version.height_mm)
+            )
+            and version.canonical_frame_version is not None
+            and version.canonical_forward_axis in {"+X", "-X", "+Z", "-Z"}
+            and isinstance(matrix, list)
+            and len(matrix) == 16
+            and all(
+                isinstance(value, int | float) and math.isfinite(float(value))
+                for value in matrix
+            )
+            and isinstance(bounds, dict)
+            and {"min_m", "max_m"}.issubset(bounds)
+        )
+
+    @staticmethod
+    def _canonical_hash(document: dict[str, object]) -> str:
+        encoded = json.dumps(
+            document,
+            ensure_ascii=False,
+            separators=(",", ":"),
+            sort_keys=True,
+        ).encode("utf-8")
+        return hashlib.sha256(encoded).hexdigest()
+
+    @staticmethod
+    def _as_utc(value: datetime) -> datetime:
+        return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
     @staticmethod
     def _positive(value: float | None) -> bool:

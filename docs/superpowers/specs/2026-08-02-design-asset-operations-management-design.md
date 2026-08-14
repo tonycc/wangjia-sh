@@ -1,13 +1,18 @@
 # 设计资产运营管理设计
 
-状态: 实施中（阶段 A 管理闭环）
+状态: 实施中（阶段 A 管理闭环；模型输入与派生规则已被 ASSET-MODEL-001 部分取代）
 
 设计编号: ASSET-OPS-001
 
 关联规格:
 
+- [设计模型自动派生优化设计](./2026-08-14-design-model-derivation-optimization-design.md)
 - [AI 唯一生产渲染链优化设计](./2026-07-24-ai-only-production-rendering-design.md)
 - [管理端 Web 全局设计规范](./2026-06-28-admin-list-page-style-spec.md)
+
+> 覆盖关系：本规格中的资产身份、版本、租户隔离、权限、审核、生命周期和审计规则继续
+> 有效；模型输入、`plan_2d/preview/render` 三文件上传、加工流程、生产存储和小程序交付规则
+> 以 ASSET-MODEL-001 为准。新版本不得继续把 `preview` 或 `render` 作为目标产物。
 
 ## 1. 背景
 

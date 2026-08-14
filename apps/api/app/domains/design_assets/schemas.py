@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class DesignAssetCreate(BaseModel):
@@ -160,6 +160,29 @@ class DesignAssetLodView(BaseModel):
     quality_status: str
 
 
+class DesignAssetDerivationJobView(BaseModel):
+    id: str
+    status: str
+    current_stage: str
+    source_content_hash: str
+    profile_version: str
+    profile_hash: str
+    attempt_count: int
+    error_code: str | None = None
+    error_message: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class DesignAssetSourceView(BaseModel):
+    file_name: str
+    format: Literal["fbx", "zip"]
+    mime_type: str
+    object_path: str
+    content_hash: str
+    byte_size: int
+
+
 class DesignAssetVersionView(BaseModel):
     id: str
     content_version: str
@@ -174,10 +197,12 @@ class DesignAssetVersionView(BaseModel):
     default_orientation_deg: float
     source_uri: str | None = None
     source_registry: str | None = None
+    source: DesignAssetSourceView | None = None
     canonical_frame_version: int | None = None
     canonical_bounds_json: dict[str, Any] | None = None
     canonical_forward_axis: str | None = None
     lods: list[DesignAssetLodView]
+    derivation_jobs: list[DesignAssetDerivationJobView]
     missing_purposes: list[str]
     activation_issue: dict[str, str] | None = None
     created_at: datetime
@@ -198,6 +223,11 @@ class DesignAssetOperationsView(BaseModel):
     license_status: str
     layout_ready: bool
     resolver_ready: bool
+    source_ready: bool
+    catalog_ready: bool
+    mobile_ready: bool
+    ai_ready: bool
+    derivation_status: str
     missing_purposes: list[str]
     activation_issue: dict[str, str] | None = None
     updated_at: datetime
@@ -205,3 +235,75 @@ class DesignAssetOperationsView(BaseModel):
 
 class DesignAssetOperationsDetail(DesignAssetOperationsView):
     version: DesignAssetVersionView | None = None
+
+
+class DesignAssetSourceProfileView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    accepted_extensions: list[Literal["fbx", "zip"]]
+    max_byte_size: int
+    zip_fbx_file_count: int
+    static_mesh_only: bool
+    external_upload: bool
+
+
+class DesignAssetArtifactProfileView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    purpose: Literal[
+        "canonical",
+        "plan_2d",
+        "preview_lod1",
+        "preview_lod2",
+        "ai_control",
+        "appearance_ref",
+    ]
+    label: str
+    allowed_formats: list[Literal["glb", "png", "webp"]]
+    mime_types: list[str]
+    target_byte_size: int
+    max_byte_size: int
+    target_triangle_count: int | None
+    max_triangle_count: int | None
+    max_texture_edge_px: int | None
+    max_image_edge_px: int | None
+    max_material_count: int | None
+    max_draw_calls: int | None
+    max_variant_count: int
+    delivery_scope: Literal["internal", "miniapp"]
+    readiness_dimensions: list[Literal["catalog_ready", "mobile_ready", "ai_ready"]]
+    storage_visibility: Literal["private"]
+    external_upload: bool
+
+
+class DesignAssetDerivationProfileView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    profile_version: Literal["design-model-derivation-v1"]
+    profile_hash: str
+    source: DesignAssetSourceProfileView
+    artifacts: list[DesignAssetArtifactProfileView]
+
+
+class DesignAssetSourceUploadIntentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    file_name: str = Field(min_length=1, max_length=255)
+    mime_type: str = Field(min_length=1, max_length=128)
+    byte_size: int = Field(gt=0)
+    idempotency_key: str = Field(min_length=8, max_length=128)
+
+
+class DesignAssetSourceUploadIntentView(BaseModel):
+    id: str
+    status: Literal["pending", "completed", "expired"]
+    upload_url: str | None
+    object_path: str
+    required_headers: dict[str, str]
+    expires_at: datetime
+
+
+class DesignAssetSourceUploadCompletionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    upload_intent_id: str

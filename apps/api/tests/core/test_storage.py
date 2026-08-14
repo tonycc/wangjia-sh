@@ -29,9 +29,13 @@ class FakeS3Client:
     def __init__(self) -> None:
         self.get_calls: list[dict] = []
         self.get_response: dict = {}
+        self.head_calls: list[dict] = []
         self.put_calls: list[dict] = []
+        self.copy_calls: list[dict] = []
+        self.delete_calls: list[dict] = []
         self.presign_calls: list[dict] = []
         self.objects: dict[str, tuple[str, bytes]] = {}
+        self.object_metadata: dict[str, dict[str, str]] = {}
 
     def get_object(self, **kwargs):
         self.get_calls.append(kwargs)
@@ -50,6 +54,30 @@ class FakeS3Client:
             kwargs["ContentType"],
             kwargs["Body"],
         )
+        self.object_metadata[kwargs["Key"]] = kwargs.get("Metadata", {})
+
+    def head_object(self, **kwargs):
+        self.head_calls.append(kwargs)
+        content_type, data = self.objects[kwargs["Key"]]
+        return {
+            "ContentLength": len(data),
+            "ContentType": content_type,
+            "Metadata": self.object_metadata.get(kwargs["Key"], {}),
+        }
+
+    def copy_object(self, **kwargs) -> None:
+        self.copy_calls.append(kwargs)
+        source_key = kwargs["CopySource"]["Key"]
+        content_type, data = self.objects[source_key]
+        self.objects[kwargs["Key"]] = (kwargs.get("ContentType", content_type), data)
+        self.object_metadata[kwargs["Key"]] = kwargs.get(
+            "Metadata", self.object_metadata.get(source_key, {})
+        )
+
+    def delete_object(self, **kwargs) -> None:
+        self.delete_calls.append(kwargs)
+        self.objects.pop(kwargs["Key"], None)
+        self.object_metadata.pop(kwargs["Key"], None)
 
     def generate_presigned_url(
         self,
@@ -126,6 +154,8 @@ def test_start_local_configures_minio_bucket_public_read_policy() -> None:
     assert "put_bucket_policy" in source
     assert '"s3:GetObject"' in source
     assert '"arn:aws:s3:::%s/*" % s.object_storage_bucket' in source
+    assert "put_bucket_cors" in source
+    assert '"AllowedMethods": ["PUT"]' in source
 
 
 def test_s3_storage_puts_objects_and_generates_signed_urls() -> None:
@@ -155,6 +185,64 @@ def test_s3_storage_puts_objects_and_generates_signed_urls() -> None:
     ]
     assert url == "https://signed.test/ai-interior-test/snapshots/raw.json?expires=120"
     assert client.presign_calls[0]["ClientMethod"] == "get_object"
+
+
+def test_s3_storage_supports_direct_upload_finalize_and_exact_cleanup() -> None:
+    client = FakeS3Client()
+    storage = S3Storage(
+        bucket="ai-interior-test",
+        region="ap-guangzhou",
+        endpoint_url="https://cos.ap-guangzhou.myqcloud.com",
+        public_base_url=None,
+        access_key_id="access-key",
+        secret_access_key="secret-key",
+        client=client,
+    )
+    staging_path = "design-assets/tenant/asset/version/source-staging/intent/model.fbx"
+    final_path = "design-assets/tenant/asset/version/source/abc.fbx"
+
+    url = storage.presigned_put_url(
+        staging_path,
+        "application/octet-stream",
+        900,
+        metadata={"upload-intent-id": "intent"},
+    )
+    assert url.endswith("?expires=900")
+    assert client.presign_calls[-1] == {
+        "ClientMethod": "put_object",
+        "ExpiresIn": 900,
+        "Params": {
+            "Bucket": "ai-interior-test",
+            "ContentType": "application/octet-stream",
+            "Key": staging_path,
+            "Metadata": {"upload-intent-id": "intent"},
+        },
+    }
+
+    client.put_object(
+        Body=b"fbx-bytes",
+        Bucket="ai-interior-test",
+        ContentType="application/octet-stream",
+        Key=staging_path,
+        Metadata={"upload-intent-id": "intent"},
+    )
+    stat = storage.stat_object(staging_path)
+    assert stat.size_bytes == 9
+    assert stat.metadata == {"upload-intent-id": "intent"}
+
+    copied = storage.copy_object(
+        staging_path,
+        final_path,
+        "application/octet-stream",
+        metadata={"sha256": "abc"},
+    )
+    assert copied.path == final_path
+    assert client.objects[final_path][1] == b"fbx-bytes"
+    assert client.object_metadata[final_path] == {"sha256": "abc"}
+
+    storage.delete_object(staging_path)
+    assert staging_path not in client.objects
+    assert client.delete_calls == [{"Bucket": "ai-interior-test", "Key": staging_path}]
 
 
 def test_s3_storage_uses_signed_api_proxy_for_private_object_urls() -> None:

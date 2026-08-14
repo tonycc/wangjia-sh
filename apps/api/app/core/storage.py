@@ -11,6 +11,14 @@ class StorageObject:
     size_bytes: int
 
 
+@dataclass(frozen=True)
+class StorageObjectStat:
+    path: str
+    content_type: str
+    size_bytes: int
+    metadata: dict[str, str]
+
+
 class StoragePathError(ValueError):
     pass
 
@@ -42,6 +50,32 @@ class Storage(Protocol):
         pass
 
     def signed_url(self, path: str, expires_seconds: int) -> str:
+        pass
+
+    def presigned_put_url(
+        self,
+        path: str,
+        content_type: str,
+        expires_seconds: int,
+        *,
+        metadata: dict[str, str] | None = None,
+    ) -> str:
+        pass
+
+    def stat_object(self, path: str) -> StorageObjectStat:
+        pass
+
+    def copy_object(
+        self,
+        source_path: str,
+        destination_path: str,
+        content_type: str,
+        *,
+        metadata: dict[str, str] | None = None,
+    ) -> StorageObject:
+        pass
+
+    def delete_object(self, path: str) -> None:
         pass
 
 

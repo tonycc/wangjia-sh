@@ -391,6 +391,30 @@ const checks = [
     ],
   },
   {
+    file: "src/views/design-assets/index.vue",
+    required: [
+      "源模型（FBX/ZIP）",
+      "createDesignAssetSourceUploadIntent",
+      "uploadDesignAssetSourceFile",
+      "completeDesignAssetSourceUpload",
+      "小程序",
+      "AI",
+    ],
+    forbidden: ["uploadDesignAssetLod", "delivery-upload-grid"],
+  },
+  {
+    file: "src/views/design-assets/detail.vue",
+    required: [
+      "自动派生任务",
+      "交付就绪状态",
+      "历史交付文件",
+      "preview_lod1",
+      "ai_control",
+      "design_asset:review",
+    ],
+    forbidden: ["uploadDesignAssetLod", "生产对象存储：MinIO"],
+  },
+  {
     file: "src/styles.css",
     required: [
       ".ops-page",
