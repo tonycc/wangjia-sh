@@ -35,7 +35,12 @@
           size="small"
           style="width: 150px"
         >
-          <el-option v-for="item in categories" :key="item" :label="item" :value="item" />
+          <el-option
+            v-for="item in categoryOptions"
+            :key="item.code"
+            :label="item.label"
+            :value="item.code"
+          />
         </el-select>
         <el-button
           v-if="canWrite"
@@ -61,7 +66,9 @@
             <router-link class="asset-name" :to="`/admin/design-assets/${row.id}`">
               {{ row.name }}
             </router-link>
-            <div class="muted code-text">{{ row.code }} · {{ row.semantic_category }}</div>
+            <div class="muted code-text">
+              {{ row.code }} · {{ categoryLabel(row.semantic_category) }}
+            </div>
           </template>
         </el-table-column>
         <el-table-column label="源模型" width="120">
@@ -153,45 +160,62 @@
           :closable="false"
           show-icon
         />
-        <el-form-item label="资产编码" required>
-          <el-input v-model="form.code" placeholder="例如 sofa-modern-01" />
-        </el-form-item>
+        <el-alert
+          v-if="formNotice"
+          class="form-notice"
+          :title="formNotice"
+          type="info"
+          :closable="false"
+          show-icon
+        />
         <el-form-item label="名称" required>
           <el-input v-model="form.name" placeholder="请输入资产名称" />
         </el-form-item>
         <el-form-item label="语义类别" required>
-          <el-input v-model="form.semantic_category" placeholder="例如 sofa / bed / table" />
+          <el-select
+            v-model="form.semantic_category"
+            data-field="semantic-category"
+            filterable
+            placeholder="请选择语义类别"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="item in semanticCategories"
+              :key="item.code"
+              :label="`${item.label}（${item.code}）`"
+              :value="item.code"
+            />
+          </el-select>
         </el-form-item>
-        <div class="form-grid">
-          <el-form-item label="宽（mm）">
-            <el-input-number v-model="form.width_mm" :min="1" controls-position="right" />
-          </el-form-item>
-          <el-form-item label="深（mm）">
-            <el-input-number v-model="form.depth_mm" :min="1" controls-position="right" />
-          </el-form-item>
-          <el-form-item label="高（mm）">
-            <el-input-number v-model="form.height_mm" :min="1" controls-position="right" />
-          </el-form-item>
-        </div>
-        <el-form-item label="源模型（FBX/ZIP）" required>
+        <p class="derived-field-hint">
+          资产编码由系统自动生成；长、宽、高将在源模型转换后自动识别，无需手工填写。
+        </p>
+        <el-form-item label="源模型（FBX/OBJ/ZIP）" required>
           <input
             id="design-asset-source-file"
             class="file-input"
             type="file"
-            accept=".fbx,.zip,application/zip,application/octet-stream"
+            accept=".fbx,.obj,.zip,model/obj,text/plain,application/zip,application/octet-stream"
+            :disabled="creating"
             @change="selectSourceFile"
           />
           <div class="selected-file">{{ sourceFile?.name || "尚未选择文件" }}</div>
           <p class="field-hint">
-            支持单个 FBX，或仅含一个 FBX 与本地贴图的 ZIP，最大 200 MiB。系统会自动派生
-            2D、小程序预览和 AI 控制产物，无需分别上传。
+            支持单个 Binary FBX、单个 OBJ，或仅含一个 FBX/OBJ、MTL 与本地贴图的 ZIP，
+            最大 200 MiB。OBJ 如需保留完整材质请使用 ZIP，并按 1 单位 = 1 米、Y-up、-Z 前方
+            导出。系统会自动派生 2D、小程序预览和 AI 控制产物，无需分别上传。
           </p>
         </el-form-item>
       </el-form>
       <template #footer>
         <el-button :disabled="creating" @click="createVisible = false">取消</el-button>
-        <el-button type="primary" :loading="creating" @click="createAsset">
-          {{ uploadStage || "创建并上传" }}
+        <el-button
+          type="primary"
+          :loading="creating || sourceFileChecking"
+          :disabled="sourceFileChecking"
+          @click="createAsset"
+        >
+          {{ sourceFileChecking ? "检查文件" : uploadStage || "创建并上传" }}
         </el-button>
       </template>
     </el-dialog>
@@ -208,27 +232,33 @@ import {
   createDesignAssetSourceUploadIntent,
   deleteDesignAsset,
   getErrorMessage,
+  getDesignAssetSemanticCategories,
   listDesignAssets,
   uploadDesignAssetSourceFile,
   type CreateDesignAssetRequest,
   type DesignAsset,
+  type DesignAssetSemanticCategory,
 } from "../../api/client";
 import { useIdentityStore } from "../../stores/identity";
+import { preflightDesignAssetSourceFile } from "./source-file-preflight";
 
-const MAX_SOURCE_BYTES = 200 * 1024 * 1024;
 const router = useRouter();
 const identity = useIdentityStore();
 const assets = ref<DesignAsset[]>([]);
+const semanticCategories = ref<DesignAssetSemanticCategory[]>([]);
 const loading = ref(false);
 const creating = ref(false);
+const sourceFileChecking = ref(false);
 const errorMessage = ref("");
 const formError = ref("");
+const formNotice = ref("");
 const uploadStage = ref("");
 const keyword = ref("");
 const category = ref("");
 const statusFilter = ref("");
 const createVisible = ref(false);
 const sourceFile = ref<File | null>(null);
+let sourceFileCheckSequence = 0;
 const tabs = [
   { value: "", label: "全部" },
   { value: "draft", label: "草稿" },
@@ -237,18 +267,23 @@ const tabs = [
   { value: "blocked", label: "已阻断" },
 ];
 const form = ref<CreateDesignAssetRequest>({
-  code: "",
   name: "",
   semantic_category: "",
-  width_mm: null,
-  depth_mm: null,
-  height_mm: null,
 });
 
 const canWrite = computed(() => identity.hasPermission("design_asset:write"));
-const categories = computed(() => (
-  [...new Set(assets.value.map((item) => item.semantic_category))].sort()
-));
+const categoryOptions = computed(() => {
+  const options = new Map(semanticCategories.value.map((item) => [item.code, item]));
+  for (const asset of assets.value) {
+    if (!options.has(asset.semantic_category)) {
+      options.set(asset.semantic_category, {
+        code: asset.semantic_category,
+        label: asset.semantic_category,
+      });
+    }
+  }
+  return [...options.values()];
+});
 const filteredAssets = computed(() => assets.value.filter((item) => {
   const search = keyword.value.trim().toLowerCase();
   return (!search || item.name.toLowerCase().includes(search) || item.code.toLowerCase().includes(search))
@@ -258,6 +293,10 @@ const filteredAssets = computed(() => assets.value.filter((item) => {
 
 function countFor(status: string) {
   return status ? assets.value.filter((item) => item.status === status).length : assets.value.length;
+}
+
+function categoryLabel(code: string) {
+  return categoryOptions.value.find((item) => item.code === code)?.label || code;
 }
 
 function statusLabel(status: string) {
@@ -281,41 +320,61 @@ function derivationStatusLabel(status: string) {
     normalizing: "标准化",
     deriving: "生成产物",
     validating: "自动检查",
-    awaiting_review: "待审核",
+    awaiting_review: "已完成",
     succeeded: "已完成",
+    completed: "已完成",
     failed: "失败",
   } as Record<string, string>)[status] || status;
 }
 
 function derivationStatusClass(status: string) {
-  if (status === "succeeded") return "success";
+  if (["awaiting_review", "succeeded", "completed"].includes(status)) return "success";
   if (status === "failed") return "failed";
   if (status === "not_started") return "closed";
-  if (status === "awaiting_review") return "pending";
   return "processing";
 }
 
-function selectSourceFile(event: Event) {
-  sourceFile.value = (event.target as HTMLInputElement).files?.[0] || null;
+async function selectSourceFile(event: Event) {
+  const file = (event.target as HTMLInputElement).files?.[0] || null;
+  const sequence = ++sourceFileCheckSequence;
+  sourceFile.value = file;
   formError.value = "";
+  formNotice.value = "";
+  if (!file) return;
+
+  sourceFileChecking.value = true;
+  try {
+    const result = await preflightDesignAssetSourceFile(file);
+    if (sequence !== sourceFileCheckSequence) return;
+    if (result.ignoredArchiveMetadataCount > 0) {
+      formNotice.value = `文件预检通过；已识别并会忽略 ${result.ignoredArchiveMetadataCount} 个 macOS 隐藏文件。`;
+    }
+  } catch (error) {
+    if (sequence !== sourceFileCheckSequence) return;
+    formError.value = getErrorMessage(error, "源模型文件预检失败，请重新选择文件");
+  } finally {
+    if (sequence === sourceFileCheckSequence) sourceFileChecking.value = false;
+  }
 }
 
 function resetCreateForm() {
+  sourceFileCheckSequence += 1;
   form.value = {
-    code: "",
     name: "",
     semantic_category: "",
-    width_mm: null,
-    depth_mm: null,
-    height_mm: null,
   };
   sourceFile.value = null;
+  sourceFileChecking.value = false;
   formError.value = "";
+  formNotice.value = "";
   uploadStage.value = "";
 }
 
 function sourceMimeType(file: File) {
-  return file.name.toLowerCase().endsWith(".zip") ? "application/zip" : "application/octet-stream";
+  const name = file.name.toLowerCase();
+  if (name.endsWith(".zip")) return "application/zip";
+  if (name.endsWith(".obj")) return "model/obj";
+  return "application/octet-stream";
 }
 
 function createIdempotencyKey() {
@@ -326,22 +385,13 @@ function createIdempotencyKey() {
 }
 
 function validateCreateForm(): File | null {
-  if (!form.value.code.trim() || !form.value.name.trim() || !form.value.semantic_category.trim()) {
-    formError.value = "请填写资产编码、名称和语义类别";
+  if (!form.value.name.trim() || !form.value.semantic_category) {
+    formError.value = "请填写名称并选择语义类别";
     return null;
   }
   const file = sourceFile.value;
   if (!file) {
-    formError.value = "请选择一个 FBX 或 ZIP 源模型";
-    return null;
-  }
-  const lowerName = file.name.toLowerCase();
-  if (!lowerName.endsWith(".fbx") && !lowerName.endsWith(".zip")) {
-    formError.value = "源模型只支持 FBX 或 ZIP 格式";
-    return null;
-  }
-  if (file.size <= 0 || file.size > MAX_SOURCE_BYTES) {
-    formError.value = "源模型必须大于 0 且不超过 200 MiB";
+    formError.value = "请选择一个 FBX、OBJ 或 ZIP 源模型";
     return null;
   }
   formError.value = "";
@@ -351,7 +401,12 @@ function validateCreateForm(): File | null {
 async function load() {
   loading.value = true;
   try {
-    assets.value = await listDesignAssets();
+    const [assetRows, categoryCatalog] = await Promise.all([
+      listDesignAssets(),
+      getDesignAssetSemanticCategories(),
+    ]);
+    assets.value = assetRows;
+    semanticCategories.value = categoryCatalog.categories;
     errorMessage.value = "";
   } catch (error) {
     errorMessage.value = getErrorMessage(error, "设计资产加载失败");
@@ -387,12 +442,15 @@ async function createAsset() {
   creating.value = true;
   let createdAsset: DesignAsset | null = null;
   try {
+    uploadStage.value = "检查文件";
+    const preflightResult = await preflightDesignAssetSourceFile(file);
+    formNotice.value = preflightResult.ignoredArchiveMetadataCount > 0
+      ? `文件预检通过；已识别并会忽略 ${preflightResult.ignoredArchiveMetadataCount} 个 macOS 隐藏文件。`
+      : "";
     uploadStage.value = "创建草稿";
     createdAsset = await createDesignAsset({
-      ...form.value,
-      code: form.value.code.trim(),
       name: form.value.name.trim(),
-      semantic_category: form.value.semantic_category.trim(),
+      semantic_category: form.value.semantic_category,
     });
     if (!createdAsset.version) throw new Error("资产版本创建失败");
 
@@ -420,10 +478,14 @@ async function createAsset() {
     await router.push(`/admin/design-assets/${completedAsset.id}`);
   } catch (error) {
     if (createdAsset) {
+      const sourceUploadReason = getErrorMessage(
+        error,
+        "源模型上传失败，请检查文件后重试",
+      ).slice(0, 500);
       createVisible.value = false;
       await router.push({
         path: `/admin/design-assets/${createdAsset.id}`,
-        query: { sourceUpload: "failed" },
+        query: { sourceUpload: "failed", sourceUploadReason },
       });
     } else {
       formError.value = getErrorMessage(error, "设计资产创建失败");
@@ -456,18 +518,9 @@ onMounted(load);
   gap: 6px;
 }
 
-.form-error {
+.form-error,
+.form-notice {
   margin-bottom: var(--spacing-card);
-}
-
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--spacing-card);
-}
-
-.form-grid :deep(.el-input-number) {
-  width: 100%;
 }
 
 .file-input {
@@ -493,14 +546,15 @@ onMounted(load);
   line-height: 1.5;
 }
 
+.derived-field-hint {
+  margin: 0 0 var(--spacing-card);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: 1.5;
+}
+
 .design-asset-create-dialog :deep(.el-dialog__body) {
   padding-top: 4px;
   padding-bottom: 8px;
-}
-
-@media (max-width: 620px) {
-  .form-grid {
-    grid-template-columns: 1fr;
-  }
 }
 </style>

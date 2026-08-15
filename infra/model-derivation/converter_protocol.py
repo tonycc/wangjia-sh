@@ -58,7 +58,9 @@ def load_request(request_path: Path) -> ConversionRequest:
     except ConversionFailure:
         raise
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise ConversionFailure("DERIVATION_REQUEST_INVALID", "request cannot be decoded") from error
+        raise ConversionFailure(
+            "DERIVATION_REQUEST_INVALID", "request cannot be decoded"
+        ) from error
 
     if not isinstance(document, dict) or document.get("schema_version") != REQUEST_SCHEMA_VERSION:
         raise ConversionFailure("DERIVATION_REQUEST_INVALID", "request schema version is invalid")

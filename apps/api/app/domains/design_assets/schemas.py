@@ -72,12 +72,8 @@ class DesignAssetView(BaseModel):
 class DesignAssetCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    code: str
     name: str
     semantic_category: str
-    width_mm: float | None = None
-    depth_mm: float | None = None
-    height_mm: float | None = None
     default_orientation_deg: float = 0.0
     license_name: str | None = None
     license_source_url: str | None = None
@@ -184,6 +180,7 @@ class DesignAssetArtifactView(BaseModel):
     format: str
     mime_type: str
     object_path: str
+    preview_url: str | None = None
     content_hash: str
     byte_size: int
     triangle_count: int | None = None
@@ -215,7 +212,7 @@ class DesignAssetValidationReportView(BaseModel):
 
 class DesignAssetSourceView(BaseModel):
     file_name: str
-    format: Literal["fbx", "zip"]
+    format: Literal["fbx", "obj", "zip"]
     mime_type: str
     object_path: str
     content_hash: str
@@ -278,12 +275,30 @@ class DesignAssetOperationsDetail(DesignAssetOperationsView):
     version: DesignAssetVersionView | None = None
 
 
+class DesignAssetSemanticCategoryView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str
+    label: str
+
+
+class DesignAssetSemanticCategoryCatalogView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: Literal["design-asset-semantic-categories-v1"]
+    categories: list[DesignAssetSemanticCategoryView]
+
+
 class DesignAssetSourceProfileView(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    accepted_extensions: list[Literal["fbx", "zip"]]
+    accepted_extensions: list[Literal["fbx", "obj", "zip"]]
     max_byte_size: int
-    zip_fbx_file_count: int
+    zip_model_file_count: int
+    zip_fbx_file_count: int = Field(
+        deprecated=True,
+        description="兼容旧客户端的 FBX ZIP 计数字段；新客户端必须使用 zip_model_file_count。",
+    )
     static_mesh_only: bool
     external_upload: bool
 

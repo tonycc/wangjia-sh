@@ -12,6 +12,9 @@ worker_pid=""
 mode="local"
 check_only="false"
 with_minio="auto"
+with_model_derivation="auto"
+local_redis_port=""
+local_timezone=""
 api_host="${AI_INTERIOR_LOCAL_API_HOST:-${API_HOST:-127.0.0.1}}"
 api_port="${AI_INTERIOR_LOCAL_API_PORT:-${API_PORT:-8001}}"
 api_base_url="http://${api_host}:${api_port}"
@@ -19,22 +22,26 @@ api_base_url="http://${api_host}:${api_port}"
 usage() {
   cat <<'EOF'
 用法:
-  scripts/start-local.sh                         启动本地服务（PostgreSQL、Redis、MinIO、worker）
+  scripts/start-local.sh                         启动本地服务（含模型派生 Worker）
   scripts/start-local.sh --full                  兼容旧命令，等同于默认本地服务
   scripts/start-local.sh --with-minio            显式启动 MinIO 并创建本地 bucket
   scripts/start-local.sh --no-minio              使用外部 S3，不启动 MinIO
+  scripts/start-local.sh --no-model-derivation   跳过本地 Blender 模型派生 Worker
   scripts/start-local.sh --check                 只检查本地模式所需命令和关键文件
   scripts/start-local.sh --help                  显示帮助
 
 模式说明:
-  local: 使用 PostgreSQL、Redis、Celery worker 和 S3 后端；除酷家乐临时样本外不启用运行时替身。
+  local: 使用 PostgreSQL、Redis、Celery worker、模型派生 Worker 和 S3 后端；除酷家乐临时样本外不启用运行时替身。
   当对象存储 endpoint 为空或指向 localhost:9000 时，脚本会自动启动本地 MinIO。
+  模型派生 Worker 首次启动会构建固定 Blender LTS 的 linux/amd64 镜像，后续使用 Docker 缓存。
 
 启动后:
   API:    http://127.0.0.1:8001
 
 常用端口覆盖:
   API_PORT=8002 scripts/start-local.sh
+  AI_INTERIOR_LOCAL_REDIS_PORT=16380 scripts/start-local.sh
+  AI_INTERIOR_LOCAL_TIMEZONE=UTC scripts/start-local.sh
 EOF
 }
 
@@ -106,6 +113,9 @@ parse_args() {
         mode="local"
         with_minio="false"
         ;;
+      "--no-model-derivation")
+        with_model_derivation="false"
+        ;;
       "--check")
         check_only="true"
         ;;
@@ -132,8 +142,31 @@ configure_mode() {
     set +a
   fi
 
+  local_timezone="${AI_INTERIOR_LOCAL_TIMEZONE:-${TZ:-Asia/Shanghai}}"
+  export AI_INTERIOR_LOCAL_TIMEZONE="$local_timezone"
+  export TZ="$local_timezone"
+
+  local_redis_port="${AI_INTERIOR_LOCAL_REDIS_PORT:-16379}"
+  if ! [[ "$local_redis_port" =~ ^[0-9]+$ ]] ||
+    [ "$local_redis_port" -lt 1 ] || [ "$local_redis_port" -gt 65535 ]; then
+    printf "AI_INTERIOR_LOCAL_REDIS_PORT 必须是 1 到 65535 之间的端口号。\n" >&2
+    exit 64
+  fi
+  export AI_INTERIOR_LOCAL_REDIS_PORT="$local_redis_port"
+
   export AI_INTERIOR_DATABASE_URL="${AI_INTERIOR_DATABASE_URL:-postgresql+psycopg://ai_interior:ai_interior@localhost:15432/ai_interior}"
-  export AI_INTERIOR_REDIS_URL="${AI_INTERIOR_REDIS_URL:-redis://localhost:6379/0}"
+  export AI_INTERIOR_REDIS_URL="${AI_INTERIOR_REDIS_URL:-redis://127.0.0.1:${local_redis_port}/0}"
+  if [ "$local_redis_port" != "6379" ] && {
+    [[ "$AI_INTERIOR_REDIS_URL" == *"localhost:6379"* ]] ||
+      [[ "$AI_INTERIOR_REDIS_URL" == *"127.0.0.1:6379"* ]];
+  }; then
+    printf "检测到旧的本地 Redis 端口 6379，自动切换到 Compose 端口 %s。\n" "$local_redis_port"
+    AI_INTERIOR_REDIS_URL="$(
+      replace_local_service_address \
+        "$AI_INTERIOR_REDIS_URL" 6379 "127.0.0.1:${local_redis_port}"
+    )"
+    export AI_INTERIOR_REDIS_URL
+  fi
   export AI_INTERIOR_RENDER_JOB_QUEUE_BACKEND="${AI_INTERIOR_RENDER_JOB_QUEUE_BACKEND:-celery}"
   export AI_INTERIOR_OBJECT_STORAGE_BACKEND="${AI_INTERIOR_OBJECT_STORAGE_BACKEND:-s3}"
   export AI_INTERIOR_OBJECT_STORAGE_BUCKET="${AI_INTERIOR_OBJECT_STORAGE_BUCKET:-ai-interior-local}"
@@ -162,6 +195,53 @@ configure_mode() {
     export AI_INTERIOR_OBJECT_STORAGE_SECRET_ACCESS_KEY="${AI_INTERIOR_OBJECT_STORAGE_SECRET_ACCESS_KEY:-minioadmin}"
     export AI_INTERIOR_OBJECT_STORAGE_PUBLIC_BASE_URL="${AI_INTERIOR_OBJECT_STORAGE_PUBLIC_BASE_URL:-http://127.0.0.1:9000/${AI_INTERIOR_OBJECT_STORAGE_BUCKET}}"
   fi
+
+  if [ "$with_model_derivation" = "auto" ]; then
+    with_model_derivation="${AI_INTERIOR_LOCAL_MODEL_DERIVATION_ENABLED:-true}"
+  fi
+  if [ "$with_model_derivation" != "true" ] && [ "$with_model_derivation" != "false" ]; then
+    printf "AI_INTERIOR_LOCAL_MODEL_DERIVATION_ENABLED 只能为 true 或 false。\n" >&2
+    exit 64
+  fi
+}
+
+replace_local_service_address() {
+  local value="$1"
+  local host_port="$2"
+  local service_address="$3"
+  value="${value//localhost:${host_port}/${service_address}}"
+  value="${value//127.0.0.1:${host_port}/${service_address}}"
+  printf "%s" "$value"
+}
+
+configure_model_derivation_environment() {
+  export AI_INTERIOR_MODEL_WORKER_DATABASE_URL
+  AI_INTERIOR_MODEL_WORKER_DATABASE_URL="$(
+    replace_local_service_address "$AI_INTERIOR_DATABASE_URL" 15432 "postgres:5432"
+  )"
+  export AI_INTERIOR_MODEL_WORKER_REDIS_URL
+  AI_INTERIOR_MODEL_WORKER_REDIS_URL="$(
+    replace_local_service_address "$AI_INTERIOR_REDIS_URL" "$local_redis_port" "redis:6379"
+  )"
+
+  if [ "$with_minio" = "true" ]; then
+    export AI_INTERIOR_MODEL_WORKER_OBJECT_STORAGE_ENDPOINT_URL="http://minio:9000"
+    export AI_INTERIOR_MODEL_WORKER_OBJECT_STORAGE_ADDRESSING_STYLE="path"
+  else
+    export AI_INTERIOR_MODEL_WORKER_OBJECT_STORAGE_ENDPOINT_URL="${AI_INTERIOR_OBJECT_STORAGE_ENDPOINT_URL:-}"
+    export AI_INTERIOR_MODEL_WORKER_OBJECT_STORAGE_ADDRESSING_STYLE="${AI_INTERIOR_OBJECT_STORAGE_ADDRESSING_STYLE:-auto}"
+  fi
+
+  local design_model_endpoint="${AI_INTERIOR_DESIGN_MODEL_STORAGE_ENDPOINT_URL:-}"
+  local design_model_style="${AI_INTERIOR_DESIGN_MODEL_STORAGE_ADDRESSING_STYLE:-}"
+  if [ "$with_minio" = "true" ] && [ -n "$design_model_endpoint" ]; then
+    design_model_endpoint="$(
+      replace_local_service_address "$design_model_endpoint" 9000 "minio:9000"
+    )"
+    design_model_style="${design_model_style:-path}"
+  fi
+  export AI_INTERIOR_MODEL_WORKER_DESIGN_MODEL_STORAGE_ENDPOINT_URL="$design_model_endpoint"
+  export AI_INTERIOR_MODEL_WORKER_DESIGN_MODEL_STORAGE_ADDRESSING_STYLE="$design_model_style"
 }
 
 cleanup() {
@@ -195,6 +275,18 @@ run_checks() {
 
   require_command docker
   require_file "$COMPOSE_FILE"
+  docker compose -f "$COMPOSE_FILE" --profile model-derivation config --quiet
+}
+
+start_model_derivation_worker() {
+  if [ "$with_model_derivation" != "true" ]; then
+    log "跳过模型派生 Worker"
+    return
+  fi
+
+  log "构建并启动模型派生 Worker"
+  docker compose -f "$COMPOSE_FILE" --profile model-derivation \
+    up -d --build --wait --wait-timeout 180 model-derivation-worker
 }
 
 http_ok() {
@@ -293,24 +385,6 @@ policy = {
     ],
 }
 c.put_bucket_policy(Bucket=s.object_storage_bucket, Policy=json.dumps(policy))
-c.put_bucket_cors(
-    Bucket=s.object_storage_bucket,
-    CORSConfiguration={
-        "CORSRules": [
-            {
-                "AllowedHeaders": ["*"],
-                "AllowedMethods": ["PUT"],
-                "AllowedOrigins": [
-                    origin.strip()
-                    for origin in s.cors_allowed_origins.split(",")
-                    if origin.strip()
-                ],
-                "ExposeHeaders": ["ETag"],
-                "MaxAgeSeconds": 900,
-            }
-        ]
-    },
-)
 '
   )
 }
@@ -331,7 +405,11 @@ start_worker_if_needed() {
   log "启动 Celery worker"
   (
     cd "$API_DIR"
-    uv run celery -A app.workers.tasks:celery_app worker --loglevel=INFO -Q default,kujiale,render,ai,quality
+    uv run celery -A app.workers.tasks:celery_app worker \
+      --loglevel=INFO \
+      --pool=solo \
+      --concurrency=1 \
+      -Q default,kujiale,render,ai,quality
   ) &
   worker_pid=$!
 }
@@ -341,18 +419,25 @@ print_ready_message() {
 
 本地服务启动中（模式: ${mode}）:
   API:    ${api_base_url}
+  模型派生 Worker: ${with_model_derivation}
 
 按 Ctrl+C 停止本脚本启动的 API 和 worker。
 EOF
 
   cat <<'EOF'
-Docker 依赖会继续运行；如需停止依赖，执行:
-  docker compose -f infra/docker/docker-compose.local.yml down
+Docker 依赖和模型派生 Worker 会继续运行；如需全部停止，执行:
+  docker compose -f infra/docker/docker-compose.local.yml \
+    --profile object-storage --profile model-derivation down
+
+查看模型派生日志:
+  docker compose -f infra/docker/docker-compose.local.yml \
+    --profile model-derivation logs -f model-derivation-worker
 EOF
 }
 
 parse_args "$@"
 configure_mode
+configure_model_derivation_environment
 run_checks
 
 if [ "$check_only" = "true" ]; then
@@ -371,6 +456,8 @@ log "执行数据库迁移"
   cd "$API_DIR"
   uv run alembic upgrade head
 )
+
+start_model_derivation_worker
 
 if http_ok "${api_base_url}/healthz"; then
   log "API 已在 ${api_port} 端口运行，复用现有服务"

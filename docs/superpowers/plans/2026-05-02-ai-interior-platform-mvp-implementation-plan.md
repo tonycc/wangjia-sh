@@ -1944,7 +1944,7 @@ FBX 源文件直传与加工任务，开始前单独创建任务级实施计划�
 任务级实施计划:
 [ASSET-MODEL-002 FBX 源文件直传与加工任务实施计划](2026-08-14-task-ASSET-MODEL-002-fbx-source-ingestion-implementation-plan.md)
 
-目标: 管理端只选择一个 FBX/ZIP，通过预签名 PUT 直传 COS/S3 兼容对象存储；完成接口
+目标: 管理端只选择一个 FBX/OBJ/ZIP，通过预签名 PUT 直传 COS/S3 兼容对象存储；完成接口
 流式复核源对象并幂等创建 `queued` 派生任务，同时建立 Artifact 和 ValidationReport 数据基础。
 
 - [x] 冻结上传协议、数据结构、幂等和安全校验边界。
@@ -1957,16 +1957,16 @@ FBX 源文件直传与加工任务，开始前单独创建任务级实施计划�
 全量测试 `124 passed`；Ruff、Alembic upgrade 与本任务 schema 复核、OpenAPI 漂移检查、
 API client/shared-contracts/admin typecheck、ESLint、UI 契约、管理端生产构建、Shell 语法和
 `git diff --check` 均通过。仓库级 `alembic check` 仅报告既有非本任务 schema 漂移。
-下一阶段为 M2 FBX 自动派生，开始前需单独创建任务级实施计划。
+下一阶段为 M2 FBX/OBJ 自动派生，开始前需单独创建任务级实施计划。
 
-### 任务 ASSET-MODEL-003: FBX 自动派生
+### 任务 ASSET-MODEL-003: FBX/OBJ 自动派生
 
-状态: 进行中（2026-08-14；代码闭环已完成，待多类固定样本与真实腾讯云验收）
+状态: 进行中（2026-08-15；FBX/OBJ 代码闭环已完成，待多类固定样本与真实腾讯云验收）
 
 任务级实施计划:
-[ASSET-MODEL-003 FBX 自动派生实施计划](2026-08-14-task-ASSET-MODEL-003-fbx-auto-derivation-implementation-plan.md)
+[ASSET-MODEL-003 FBX/OBJ 自动派生实施计划](2026-08-14-task-ASSET-MODEL-003-fbx-auto-derivation-implementation-plan.md)
 
-目标: 由独立 `model-derivation` Worker 消费 M1 的 `queued` 任务，安全下载并解析 FBX/ZIP，
+目标: 由独立 `model-derivation` Worker 消费 M1 的 `queued` 任务，安全下载并解析 FBX/OBJ/ZIP，
 真实生成、校验和上传 `canonical`、`plan_2d`、`preview_lod1`、`preview_lod2`、
 `ai_control` 与 `appearance_ref`，保存 manifest 和诊断证据，不产生 `preview_lod0`；以 CPU-only
 单并发独立镜像接入当前腾讯云生产 Compose，并保留平移到同地域独立 CVM 的能力。
@@ -1974,7 +1974,10 @@ API client/shared-contracts/admin typecheck、ESLint、UI 契约、管理端生�
 - [x] 复核 M0/M1、Celery/Storage/部署现状，冻结运行时隔离和转换器协议。
 - [x] 实现 Worker 编排、临时工作区、状态机、幂等和失败诊断。
 - [x] 实现派生产物格式/容量/指标门禁、内容寻址上传和数据库提交。
-- [x] 落地 Blender LTS 独立镜像、真实 FBX 转换脚本和构建期 FBX/ZIP 确定性冒烟。
+- [x] 收敛新建资产契约：自动生成编码、受控语义类别、新建时不录入尺寸并改由源模型派生。
+- [x] 接入本地 Compose 模型派生 Worker，使一键本地环境可消费上传后创建的转换任务。
+- [x] 落地 Blender LTS 独立镜像、真实 FBX/OBJ 转换脚本和构建期四输入路径确定性冒烟。
+- [x] 增加独立 OBJ 与“单个 OBJ + MTL/贴图”ZIP 的安全准入、依赖复核和管理端上传入口。
 - [ ] 完成多类别无版权固定样本集及业务模型质量验收。
 - [x] 完成腾讯云宿主机预检、资源隔离、独立 COS 配置、CI/CD、生产装配和回滚代码。
 - [ ] 在真实腾讯云宿主机完成预检、单样本功能冒烟、COS/CORS/CAM、故障隔离和回滚验收；
@@ -1987,10 +1990,27 @@ Assimp，先实现测试转换器可验证的编排闭环，再在固定镜像�
 
 代码级验收记录（2026-08-14）：独立 `linux/amd64` 非 root 镜像固定 Blender `4.5.12 LTS`，
 构建期直接 FBX 与 ZIP 解包输入均完成真实转换、服务端门禁和逐产物 SHA-256 一致性检查；后端
-全量 `2320 passed`、管理端全量 `126 passed`，Ruff、类型检查、ESLint、UI 契约、OpenAPI
+全量 `2326 passed`、管理端全量 `128 passed`，Ruff、类型检查、ESLint、UI 契约、OpenAPI
 漂移、生产 Compose、Shell 语法、旧在线渲染链静态退出检查和差异检查均通过。真实腾讯云资源、
 COS/CORS/CAM、单样本功能冒烟与回滚证据尚未取得，因此任务继续保持进行中。服务器并发压力
 和资源峰值测试已按产品决策移出验收范围。
+
+新建契约收敛记录（2026-08-14）：后端自动生成不可变资产编码并拒绝创建请求中的手工编码与
+尺寸；语义类别改为版本化受控目录，管理端使用选择器；长宽高继续由源模型 canonical bounds
+派生。OpenAPI/client、管理端和规格文档已同步，验证计入上述最新全量结果。
+
+本地运行接入记录（2026-08-14）：本地 Compose 新增独立 `model-derivation` profile，默认由
+`npm run start:local` 在迁移后构建固定 Blender 镜像并等待健康；实际镜像构建、直接 FBX/ZIP
+转换冒烟、Worker 健康检查及容器到 PostgreSQL/MinIO 的只读连通性检查均通过，部署与设计
+资产定向回归 `87 passed`。该接入不改变生产 Compose，也不把尚未完成的多类别样本和真实
+腾讯云验收提前标记为完成。
+
+OBJ 增量记录（2026-08-15）：源契约、上传入口和独立 Worker 已增加独立 OBJ 与
+“一个 OBJ + MTL/本地贴图”ZIP；Binary FBX、FBX ZIP、OBJ、OBJ ZIP 四条构建期真实转换均
+通过 Artifact 门禁，OBJ ZIP 还通过 MTL/PNG 加载与 canonical 非零纹理指标检查；本地最终
+Worker healthy。设计资产/Worker/本地部署回归 `67 passed`、
+管理端定向测试 `8 passed`，Ruff、类型检查、ESLint、UI 契约、OpenAPI 漂移以及本地/脱敏生产
+Compose 展开均通过；未执行服务器并发压力或资源峰值测试。
 
 ## 仓库治理与发布解耦
 

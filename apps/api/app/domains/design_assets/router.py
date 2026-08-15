@@ -25,12 +25,16 @@ from app.domains.design_assets.schemas import (
     DesignAssetOperationsDetail,
     DesignAssetOperationsView,
     DesignAssetReviewRequest,
+    DesignAssetSemanticCategoryCatalogView,
     DesignAssetSourceUploadCompletionRequest,
     DesignAssetSourceUploadIntentRequest,
     DesignAssetSourceUploadIntentView,
     DesignAssetUpdateRequest,
     DesignAssetVersionCreateRequest,
     DesignAssetVersionUpdateRequest,
+)
+from app.domains.design_assets.semantic_categories import (
+    semantic_category_catalog_document,
 )
 from app.domains.identity.dependencies import CurrentSubject, require_module, require_permission
 from app.workers.design_asset_tasks import CeleryDesignAssetDerivationQueue
@@ -101,6 +105,17 @@ def get_design_asset_derivation_profile(
         **document,
         profile_hash=derivation_profile_hash(),
     )
+
+
+@router.get(
+    "/semantic-categories",
+    response_model=DesignAssetSemanticCategoryCatalogView,
+)
+def get_design_asset_semantic_categories(
+    _subject: Annotated[CurrentSubject, Depends(require_permission("design_asset:read"))],
+    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
+) -> DesignAssetSemanticCategoryCatalogView:
+    return DesignAssetSemanticCategoryCatalogView(**semantic_category_catalog_document())
 
 
 @router.delete("/{asset_id}", status_code=status.HTTP_204_NO_CONTENT)

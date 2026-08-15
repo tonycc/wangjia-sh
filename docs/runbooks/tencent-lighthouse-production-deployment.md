@@ -96,7 +96,7 @@ dig +short <PRODUCTION_DOMAIN>
 **执行位置：腾讯云控制台 → 对象存储 COS**
 
 1. 创建与服务器同地域的私有备份 Bucket `<COS_BUCKET>`。
-2. 另建私有设计模型 Bucket `<MODEL_COS_BUCKET>`，用于不可变 FBX/ZIP 源对象、GLB/WebP 派生产物和 manifest；不要与公开图片 Bucket 混用。
+2. 另建私有设计模型 Bucket `<MODEL_COS_BUCKET>`，用于不可变 FBX/OBJ/ZIP 源对象、GLB/WebP 派生产物和 manifest；不要与公开图片 Bucket 混用。
 3. 两个 Bucket 均开启版本控制；官方路径见[版本控制配置](https://cloud.tencent.com/document/product/436/19884)。
 4. 开启默认服务端加密，建议使用 SSE-COS；原理与可选方式见[数据安全性提升](https://cloud.tencent.com/document/product/436/118303)。
 5. 为备份设置保留周期；为模型 Bucket 设置仅清理未完成分块上传和经确认的孤儿对象的生命周期规则，不自动删除数据库仍引用的内容寻址产物。

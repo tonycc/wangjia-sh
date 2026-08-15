@@ -9243,6 +9243,55 @@
         }
       }
     },
+    "/api/v1/admin/design-assets/semantic-categories": {
+      "get": {
+        "tags": [
+          "admin-design-assets"
+        ],
+        "summary": "Get Design Asset Semantic Categories",
+        "operationId": "get_design_asset_semantic_categories_api_v1_admin_design_assets_semantic_categories_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DesignAssetSemanticCategoryCatalogView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/design-assets/{asset_id}": {
       "delete": {
         "tags": [
@@ -12764,6 +12813,17 @@
             "type": "string",
             "title": "Object Path"
           },
+          "preview_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Url"
+          },
           "content_hash": {
             "type": "string",
             "title": "Content Hash"
@@ -13023,10 +13083,6 @@
       },
       "DesignAssetCreateRequest": {
         "properties": {
-          "code": {
-            "type": "string",
-            "title": "Code"
-          },
           "name": {
             "type": "string",
             "title": "Name"
@@ -13034,39 +13090,6 @@
           "semantic_category": {
             "type": "string",
             "title": "Semantic Category"
-          },
-          "width_mm": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Width Mm"
-          },
-          "depth_mm": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Depth Mm"
-          },
-          "height_mm": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Height Mm"
           },
           "default_orientation_deg": {
             "type": "number",
@@ -13169,7 +13192,6 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "code",
           "name",
           "semantic_category"
         ],
@@ -13756,6 +13778,48 @@
         ],
         "title": "DesignAssetReviewRequest"
       },
+      "DesignAssetSemanticCategoryCatalogView": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "design-asset-semantic-categories-v1",
+            "title": "Schema Version"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/DesignAssetSemanticCategoryView"
+            },
+            "type": "array",
+            "title": "Categories"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "categories"
+        ],
+        "title": "DesignAssetSemanticCategoryCatalogView"
+      },
+      "DesignAssetSemanticCategoryView": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "label"
+        ],
+        "title": "DesignAssetSemanticCategoryView"
+      },
       "DesignAssetSourceProfileView": {
         "properties": {
           "accepted_extensions": {
@@ -13763,6 +13827,7 @@
               "type": "string",
               "enum": [
                 "fbx",
+                "obj",
                 "zip"
               ]
             },
@@ -13773,9 +13838,15 @@
             "type": "integer",
             "title": "Max Byte Size"
           },
+          "zip_model_file_count": {
+            "type": "integer",
+            "title": "Zip Model File Count"
+          },
           "zip_fbx_file_count": {
             "type": "integer",
-            "title": "Zip Fbx File Count"
+            "title": "Zip Fbx File Count",
+            "description": "兼容旧客户端的 FBX ZIP 计数字段；新客户端必须使用 zip_model_file_count。",
+            "deprecated": true
           },
           "static_mesh_only": {
             "type": "boolean",
@@ -13791,6 +13862,7 @@
         "required": [
           "accepted_extensions",
           "max_byte_size",
+          "zip_model_file_count",
           "zip_fbx_file_count",
           "static_mesh_only",
           "external_upload"
@@ -13911,6 +13983,7 @@
             "type": "string",
             "enum": [
               "fbx",
+              "obj",
               "zip"
             ],
             "title": "Format"

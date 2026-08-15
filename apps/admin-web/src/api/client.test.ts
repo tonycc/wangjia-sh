@@ -7,6 +7,7 @@ import {
   createDesignAssetSourceUploadIntent,
   deleteAdminAiModel,
   getAccessToken,
+  getDesignAssetSemanticCategories,
   listAdminAiModelPresets,
   listAdminAiModels,
   retryDesignAssetDerivationJob,
@@ -141,6 +142,23 @@ describe("design asset direct source upload", () => {
     ]);
     expect(fetchMock.mock.calls[2][0]).toBe(
       "/api/v1/admin/design-assets/asset-1/versions/version-1/source-upload-completions",
+    );
+  });
+
+  it("loads the versioned semantic category catalog", async () => {
+    const catalog = {
+      schema_version: "design-asset-semantic-categories-v1",
+      categories: [{ code: "chair", label: "椅子" }],
+    };
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify(catalog), { status: 200 })),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getDesignAssetSemanticCategories()).resolves.toEqual(catalog);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/admin/design-assets/semantic-categories",
+      expect.objectContaining({ method: "GET" }),
     );
   });
 

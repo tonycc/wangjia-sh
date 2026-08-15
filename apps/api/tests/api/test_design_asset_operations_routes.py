@@ -1,3 +1,4 @@
+import re
 from collections.abc import Generator
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
@@ -176,6 +177,9 @@ def test_design_asset_operations_create_upload_review_and_publish() -> None:
         assert profile_response.status_code == 200
         profile = profile_response.json()
         assert profile["profile_version"] == "design-model-derivation-v1"
+        assert profile["source"]["accepted_extensions"] == ["fbx", "obj", "zip"]
+        assert profile["source"]["zip_model_file_count"] == 1
+        assert profile["source"]["zip_fbx_file_count"] == 1
         assert [item["purpose"] for item in profile["artifacts"]] == [
             "canonical",
             "plan_2d",
@@ -185,15 +189,46 @@ def test_design_asset_operations_create_upload_review_and_publish() -> None:
             "appearance_ref",
         ]
 
+        category_response = client.get(
+            "/api/v1/admin/design-assets/semantic-categories"
+        )
+        assert category_response.status_code == 200
+        category_catalog = category_response.json()
+        assert category_catalog["schema_version"] == (
+            "design-asset-semantic-categories-v1"
+        )
+        assert {item["code"] for item in category_catalog["categories"]} >= {
+            "chair",
+            "coffee_table",
+            "sofa",
+            "wardrobe",
+        }
+
+        invalid_category = client.post(
+            "/api/v1/admin/design-assets",
+            json={"name": "未知资产", "semantic_category": "custom-category"},
+        )
+        assert invalid_category.status_code == 422
+        assert invalid_category.json()["detail"]["code"] == (
+            "DESIGN_ASSET_SEMANTIC_CATEGORY_INVALID"
+        )
+
+        manual_derived_fields = client.post(
+            "/api/v1/admin/design-assets",
+            json={
+                "code": "manual-code",
+                "name": "手工字段资产",
+                "semantic_category": "chair",
+                "width_mm": 500,
+            },
+        )
+        assert manual_derived_fields.status_code == 422
+
         source_created = client.post(
             "/api/v1/admin/design-assets",
             json={
-                "code": "chair-fbx-source",
                 "name": "FBX 源模型椅子",
                 "semantic_category": "chair",
-                "width_mm": 500,
-                "depth_mm": 500,
-                "height_mm": 900,
                 "canonical_frame_version": 1,
                 "source_to_canonical_matrix_json": [1, 0, 0, 0] * 4,
                 "canonical_bounds_json": {"min_m": [0, 0, 0], "max_m": [0.5, 0.5, 0.9]},
@@ -202,6 +237,10 @@ def test_design_asset_operations_create_upload_review_and_publish() -> None:
         )
         assert source_created.status_code == 201
         source_asset = source_created.json()
+        assert re.fullmatch(r"DA-[0-9A-F]{32}", source_asset["code"])
+        assert source_asset["version"]["width_mm"] is None
+        assert source_asset["version"]["depth_mm"] is None
+        assert source_asset["version"]["height_mm"] is None
         source_asset_id = source_asset["id"]
         source_version_id = source_asset["version"]["id"]
         fbx_bytes = b"Kaydara FBX Binary  \x00\x1a\x00" + b"model"
@@ -371,12 +410,8 @@ def test_design_asset_operations_create_upload_review_and_publish() -> None:
         created = client.post(
             "/api/v1/admin/design-assets",
             json={
-                "code": "sofa-ops-01",
                 "name": "运营沙发",
                 "semantic_category": "sofa",
-                "width_mm": 2000,
-                "depth_mm": 900,
-                "height_mm": 800,
                 "source_uri": "internal://design-assets/sofa-ops-01.glb",
                 "canonical_frame_version": 1,
                 "source_to_canonical_matrix_json": [1, 0, 0, 0] * 4,
@@ -388,6 +423,12 @@ def test_design_asset_operations_create_upload_review_and_publish() -> None:
         payload = created.json()
         asset_id = payload["id"]
         version_id = payload["version"]["id"]
+        assert payload["code"] != source_asset["code"]
+        version_updated = client.patch(
+            f"/api/v1/admin/design-assets/{asset_id}/versions/{version_id}",
+            json={"width_mm": 2000, "depth_mm": 900, "height_mm": 800},
+        )
+        assert version_updated.status_code == 200
 
         for purpose, filename, content_type, content in (
             ("plan_2d", "sofa.webp", "image/webp", b"RIFFWEBP"),
@@ -420,7 +461,7 @@ def test_design_asset_operations_create_upload_review_and_publish() -> None:
 
         draft = client.post(
             "/api/v1/admin/design-assets",
-            json={"code": "sofa-ops-draft", "name": "待删除沙发", "semantic_category": "sofa"},
+            json={"name": "待删除沙发", "semantic_category": "sofa"},
         )
         assert draft.status_code == 201
         draft_id = draft.json()["id"]

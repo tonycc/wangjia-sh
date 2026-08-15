@@ -13,7 +13,7 @@ _INSECURE_DEFAULTS = {
 class Settings(BaseSettings):
     environment: Literal["local", "production"] = "local"
     database_url: str = "postgresql+psycopg://ai_interior:ai_interior@localhost:15432/ai_interior"
-    redis_url: str = "redis://localhost:6379/0"
+    redis_url: str = "redis://127.0.0.1:16379/0"
     render_job_queue_backend: Literal["celery"] = "celery"
     object_storage_backend: Literal["s3"] = "s3"
     object_storage_bucket: str = "ai-interior-local"

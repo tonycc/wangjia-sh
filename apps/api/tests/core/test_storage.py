@@ -152,15 +152,18 @@ def test_storage_path_normalization_rejects_unsafe_paths() -> None:
             normalize_storage_path(unsafe_path)
 
 
-def test_start_local_configures_minio_bucket_public_read_policy() -> None:
+def test_start_local_configures_minio_bucket_policy_and_global_cors() -> None:
     script = Path(__file__).resolve().parents[4] / "scripts" / "start-local.sh"
+    compose = Path(__file__).resolve().parents[4] / "infra" / "docker" / "docker-compose.local.yml"
     source = script.read_text(encoding="utf-8")
+    compose_source = compose.read_text(encoding="utf-8")
 
     assert "put_bucket_policy" in source
     assert '"s3:GetObject"' in source
     assert '"arn:aws:s3:::%s/*" % s.object_storage_bucket' in source
-    assert "put_bucket_cors" in source
-    assert '"AllowedMethods": ["PUT"]' in source
+    assert "put_bucket_cors" not in source
+    assert "MINIO_API_CORS_ALLOW_ORIGIN" in compose_source
+    assert "http://localhost:5173,http://localhost:5174" in compose_source
 
 
 def test_s3_storage_puts_objects_and_generates_signed_urls() -> None:

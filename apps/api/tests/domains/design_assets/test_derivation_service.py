@@ -31,6 +31,12 @@ from app.domains.design_assets.models import (
 from app.domains.design_assets.operations import DesignAssetOperationsService
 
 VALID_BINARY_FBX = b"Kaydara FBX Binary  \x00\x1a\x00" + b"\x01\x02\x03\x04"
+VALID_OBJ = b"""# license-free triangle
+v 0.0 0.0 0.0
+v 1.0 0.0 0.0
+v 0.0 1.0 0.0
+f 1 2 3
+"""
 
 
 class MemoryBody:
@@ -72,6 +78,9 @@ class MemoryStorage:
     def put_json(self, path: str, data) -> StorageObject:
         encoded = json.dumps(data, separators=(",", ":"), sort_keys=True).encode()
         return self.put_bytes(path, "application/json", encoded)
+
+    def signed_url(self, path: str, expires_seconds: int) -> str:
+        return f"https://assets.test/{path}?expires={expires_seconds}"
 
     def stat_object(self, path: str) -> StorageObjectStat:
         return StorageObjectStat(
@@ -252,6 +261,8 @@ def _session_and_job(
                 source_mime_type=(
                     "application/zip"
                     if source_format == "zip"
+                    else "model/obj"
+                    if source_format == "obj"
                     else "application/octet-stream"
                 ),
             )
@@ -281,6 +292,13 @@ def _zip_source() -> bytes:
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("chair/model.fbx", VALID_BINARY_FBX)
         archive.writestr("chair/textures/base-color.png", b"png")
+    return output.getvalue()
+
+
+def _obj_zip_source() -> bytes:
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("chair/model.obj", VALID_OBJ)
     return output.getvalue()
 
 
@@ -348,6 +366,11 @@ def test_run_derives_uploads_and_atomically_records_artifacts(tmp_path: Path) ->
             "ai_control",
             "appearance_ref",
         }
+        assert all(
+            item.preview_url
+            == f"https://assets.test/{item.object_path}?expires=600"
+            for item in detail.version.artifacts
+        )
         assert all(report.status == "passed" for report in detail.version.validation_reports)
 
     assert converter.calls == 1
@@ -391,6 +414,59 @@ def test_zip_source_keeps_package_hash_separate_from_extracted_fbx_hash(
     assert request.conversion_input_hash == hashlib.sha256(VALID_BINARY_FBX).hexdigest()
     assert request.source_content_hash != request.conversion_input_hash
     assert all(body.closed for body in storage.bodies)
+    assert list(workspaces.iterdir()) == []
+
+
+def test_obj_source_is_admitted_and_sent_to_the_converter(tmp_path: Path) -> None:
+    Session, source_path = _session_and_job(
+        tmp_path,
+        source_data=VALID_OBJ,
+        source_format="obj",
+    )
+    storage = MemoryStorage()
+    storage.objects[source_path] = VALID_OBJ
+    storage.content_types[source_path] = "model/obj"
+    converter = FixtureConverter()
+    workspaces = tmp_path / "obj-workspaces"
+    workspaces.mkdir()
+
+    with Session() as db:
+        result = DesignAssetDerivationService(
+            db, storage, converter, workspace_root=workspaces
+        ).run("job")
+
+    assert result.status == "awaiting_review"
+    assert len(converter.requests) == 1
+    assert converter.requests[0].conversion_input_hash == hashlib.sha256(VALID_OBJ).hexdigest()
+    assert list(workspaces.iterdir()) == []
+
+
+def test_obj_zip_keeps_package_hash_separate_from_extracted_obj_hash(
+    tmp_path: Path,
+) -> None:
+    source_data = _obj_zip_source()
+    Session, source_path = _session_and_job(
+        tmp_path,
+        source_data=source_data,
+        source_format="zip",
+    )
+    storage = MemoryStorage()
+    storage.objects[source_path] = source_data
+    storage.content_types[source_path] = "application/zip"
+    converter = FixtureConverter()
+    workspaces = tmp_path / "obj-zip-workspaces"
+    workspaces.mkdir()
+
+    with Session() as db:
+        result = DesignAssetDerivationService(
+            db, storage, converter, workspace_root=workspaces
+        ).run("job")
+
+    assert result.status == "awaiting_review"
+    request = converter.requests[0]
+    assert request.source_content_hash == hashlib.sha256(source_data).hexdigest()
+    assert request.conversion_input_hash == hashlib.sha256(VALID_OBJ).hexdigest()
+    assert request.source_content_hash != request.conversion_input_hash
     assert list(workspaces.iterdir()) == []
 
 

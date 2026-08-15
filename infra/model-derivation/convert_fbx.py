@@ -1,4 +1,4 @@
-"""Blender 4.5 LTS entrypoint for static FBX design-model derivation.
+"""Blender 4.5 LTS entrypoint for static FBX/OBJ design-model derivation.
 
 Run only through the fixed worker command. The parent process owns cloud
 credentials and validates every output again before upload.
@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -28,8 +28,10 @@ from converter_protocol import (  # noqa: E402 - Blender script directory is exp
     write_manifest,
 )
 
-CONVERTER_VERSION = "fbx-derivation-v1"
-OPTIMIZER_VERSION = "blender-decimate-v1"
+CONVERTER_VERSION = "fbx-obj-derivation-v3"
+OPTIMIZER_VERSION = "blender-mobile-budget-v3"
+CANONICAL_TEXTURE_EDGE = 4096
+MIN_TEXTURE_EDGE = 128
 PLAN_RESOLUTION = 1024
 APPEARANCE_RESOLUTION = 768
 APPEARANCE_VARIANTS = (
@@ -44,13 +46,26 @@ def main() -> None:
     arguments = _arguments()
     request = load_request(Path(arguments.request))
     _reset_scene()
-    _import_fbx(request)
+    _import_source_model(request)
     objects, source_images = _validate_and_normalize_scene(request)
-    blender_bounds, canonical_bounds, transform = _canonicalize(objects)
+    source_scale = _normalize_source_scale(request, objects)
+    blender_bounds, canonical_bounds, transform = _canonicalize(
+        objects,
+        source_scale=source_scale,
+    )
 
     artifacts: list[dict[str, Any]] = []
     canonical_path = request.output_directory / "canonical.glb"
-    artifacts.append(_export_glb(request, objects, "canonical", canonical_path))
+    artifacts.append(
+        _export_glb_with_texture_fallback(
+            request,
+            objects,
+            source_images,
+            "canonical",
+            canonical_path,
+            max_texture_edge=CANONICAL_TEXTURE_EDGE,
+        )
+    )
 
     _configure_cpu_renderer(blender_bounds)
     plan_path = request.output_directory / "plan_2d.webp"
@@ -82,20 +97,39 @@ def main() -> None:
         )
         artifacts.append(_image_artifact(request, "appearance_ref", variant, path))
 
-    _resize_source_images(source_images, _texture_limit(request, "preview_lod1"))
+    objects = _join_mesh_objects(objects)
+    _consolidate_materials(objects, _material_limit(request, "preview_lod1"))
     _simplify_to_target(objects, _triangle_target(request, "preview_lod1"))
     lod1_path = request.output_directory / "preview_lod1.glb"
-    artifacts.append(_export_glb(request, objects, "preview_lod1", lod1_path))
+    artifacts.append(
+        _export_glb_with_texture_fallback(
+            request,
+            objects,
+            source_images,
+            "preview_lod1",
+            lod1_path,
+            max_texture_edge=_texture_limit(request, "preview_lod1"),
+        )
+    )
 
     ai_path = request.output_directory / "ai_control.glb"
     artifacts.append(
         _export_glb(request, objects, "ai_control", ai_path, export_materials="NONE")
     )
 
-    _resize_source_images(source_images, _texture_limit(request, "preview_lod2"))
+    _consolidate_materials(objects, _material_limit(request, "preview_lod2"))
     _simplify_to_target(objects, _triangle_target(request, "preview_lod2"))
     lod2_path = request.output_directory / "preview_lod2.glb"
-    artifacts.append(_export_glb(request, objects, "preview_lod2", lod2_path))
+    artifacts.append(
+        _export_glb_with_texture_fallback(
+            request,
+            objects,
+            source_images,
+            "preview_lod2",
+            lod2_path,
+            max_texture_edge=_texture_limit(request, "preview_lod2"),
+        )
+    )
 
     manifest = {
         "schema_version": MANIFEST_SCHEMA_VERSION,
@@ -124,7 +158,9 @@ def _arguments() -> argparse.Namespace:
     try:
         separator = sys.argv.index("--")
     except ValueError as error:
-        raise ConversionFailure("DERIVATION_REQUEST_INVALID", "missing argument separator") from error
+        raise ConversionFailure(
+            "DERIVATION_REQUEST_INVALID", "missing argument separator"
+        ) from error
     parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument("--request", required=True)
     return parser.parse_args(sys.argv[separator + 1 :])
@@ -150,6 +186,20 @@ def _reset_scene() -> None:
     scene.frame_set(0)
 
 
+def _import_source_model(request: ConversionRequest) -> None:
+    suffix = request.source_file.suffix.lower()
+    if suffix == ".fbx":
+        _import_fbx(request)
+        return
+    if suffix == ".obj":
+        _import_obj(request)
+        return
+    raise ConversionFailure(
+        "DERIVATION_SOURCE_FORMAT_UNSUPPORTED",
+        f"unsupported source model format: {suffix or 'missing'}",
+    )
+
+
 def _import_fbx(request: ConversionRequest) -> None:
     try:
         result = bpy.ops.import_scene.fbx(
@@ -163,9 +213,33 @@ def _import_fbx(request: ConversionRequest) -> None:
             use_custom_props=False,
         )
     except Exception as error:
-        raise ConversionFailure("DERIVATION_FBX_IMPORT_FAILED", "Blender cannot import FBX") from error
+        raise ConversionFailure(
+            "DERIVATION_FBX_IMPORT_FAILED", "Blender cannot import FBX"
+        ) from error
     if "FINISHED" not in result:
         raise ConversionFailure("DERIVATION_FBX_IMPORT_FAILED", "FBX import did not finish")
+
+
+def _import_obj(request: ConversionRequest) -> None:
+    try:
+        result = bpy.ops.wm.obj_import(
+            filepath=str(request.source_file),
+            global_scale=1.0,
+            clamp_size=0.0,
+            forward_axis="NEGATIVE_Z",
+            up_axis="Y",
+            use_split_objects=True,
+            use_split_groups=False,
+            import_vertex_groups=False,
+            validate_meshes=True,
+            close_spline_loops=False,
+        )
+    except Exception as error:
+        raise ConversionFailure(
+            "DERIVATION_OBJ_IMPORT_FAILED", "Blender cannot import OBJ"
+        ) from error
+    if "FINISHED" not in result:
+        raise ConversionFailure("DERIVATION_OBJ_IMPORT_FAILED", "OBJ import did not finish")
 
 
 def _validate_and_normalize_scene(
@@ -173,7 +247,7 @@ def _validate_and_normalize_scene(
 ) -> tuple[list[bpy.types.Object], list[bpy.types.Image]]:
     if bpy.data.actions:
         raise ConversionFailure(
-            "DERIVATION_STATIC_MESH_REQUIRED", "animated FBX is not supported"
+            "DERIVATION_STATIC_MESH_REQUIRED", "animated source models are not supported"
         )
     unsupported = sorted(
         {obj.type for obj in bpy.context.scene.objects if obj.type not in {"MESH", "EMPTY"}}
@@ -181,7 +255,7 @@ def _validate_and_normalize_scene(
     if unsupported:
         raise ConversionFailure(
             "DERIVATION_STATIC_MESH_REQUIRED",
-            f"FBX contains unsupported object types: {','.join(unsupported)}",
+            f"source model contains unsupported object types: {','.join(unsupported)}",
         )
 
     objects = sorted(
@@ -189,7 +263,7 @@ def _validate_and_normalize_scene(
         key=lambda item: item.name,
     )
     if not objects:
-        raise ConversionFailure("DERIVATION_STATIC_MESH_REQUIRED", "FBX contains no mesh")
+        raise ConversionFailure("DERIVATION_STATIC_MESH_REQUIRED", "source model contains no mesh")
     for obj in objects:
         if obj.animation_data is not None or obj.data.shape_keys is not None:
             raise ConversionFailure(
@@ -211,11 +285,11 @@ def _validate_and_normalize_scene(
                 resolved = raw_path.resolve(strict=True)
             except OSError as error:
                 raise ConversionFailure(
-                    "DERIVATION_TEXTURE_MISSING", "FBX texture is missing"
+                    "DERIVATION_TEXTURE_MISSING", "source model texture is missing"
                 ) from error
             if not resolved.is_relative_to(request.workspace):
                 raise ConversionFailure(
-                    "DERIVATION_TEXTURE_UNSAFE", "FBX texture escaped workspace"
+                    "DERIVATION_TEXTURE_UNSAFE", "source model texture escaped workspace"
                 )
 
     for empty in [obj for obj in bpy.context.scene.objects if obj.type == "EMPTY"]:
@@ -246,8 +320,42 @@ def _validate_and_normalize_scene(
     return objects, source_images
 
 
+def _normalize_source_scale(
+    request: ConversionRequest,
+    objects: list[bpy.types.Object],
+) -> float:
+    if request.source_file.suffix.lower() != ".obj":
+        return 1.0
+    minimum, maximum = _bounds(objects)
+    max_dimension = max(maximum - minimum)
+    if not math.isfinite(max_dimension) or max_dimension <= 1e-9:
+        raise ConversionFailure("DERIVATION_CANONICAL_BOUNDS_INVALID", "mesh bounds are invalid")
+    # OBJ has no unit metadata. Choose among the common m/cm/mm conventions so
+    # a single design asset lands near furniture scale without changing the source package.
+    candidates = (1.0, 0.01, 0.001)
+    target_dimension = 2.0
+    minimum_dimension = 0.02
+    maximum_dimension = 20.0
+    scale = min(
+        candidates,
+        key=lambda candidate: (
+            not minimum_dimension <= max_dimension * candidate <= maximum_dimension,
+            abs(math.log(max(max_dimension * candidate, 1e-12) / target_dimension)),
+            candidates.index(candidate),
+        ),
+    )
+    if scale != 1.0:
+        matrix = Matrix.Scale(scale, 4)
+        for obj in objects:
+            obj.data.transform(matrix)
+            obj.data.update()
+    return scale
+
+
 def _canonicalize(
     objects: list[bpy.types.Object],
+    *,
+    source_scale: float,
 ) -> tuple[
     tuple[tuple[float, float, float], tuple[float, float, float]],
     tuple[tuple[float, float, float], tuple[float, float, float]],
@@ -279,16 +387,16 @@ def _canonicalize(
         float(-normalized_minimum.y),
     )
     transform = [
-        1.0,
+        source_scale,
         0.0,
         0.0,
         float(offset.x),
         0.0,
         0.0,
-        1.0,
+        source_scale,
         float(offset.z),
         0.0,
-        -1.0,
+        -source_scale,
         0.0,
         float(-offset.y),
         0.0,
@@ -307,8 +415,6 @@ def _canonicalize(
 
 
 def _translation_matrix(offset: Vector):
-    from mathutils import Matrix
-
     return Matrix.Translation(offset)
 
 
@@ -330,6 +436,46 @@ def _export_glb(
     *,
     export_materials: str = "EXPORT",
 ) -> dict[str, Any]:
+    metrics = _write_glb(objects, purpose, path, export_materials=export_materials)
+    enforce_budget(path, request.profiles[purpose], metrics)
+    return _glb_artifact(request, purpose, path, metrics)
+
+
+def _export_glb_with_texture_fallback(
+    request: ConversionRequest,
+    objects: list[bpy.types.Object],
+    images: list[bpy.types.Image],
+    purpose: str,
+    path: Path,
+    *,
+    max_texture_edge: int,
+) -> dict[str, Any]:
+    profile = request.profiles[purpose]
+    max_bytes = _required_int(profile, "max_byte_size")
+    edges = _texture_fallback_edges(max_texture_edge) if images else (0,)
+    for index, edge in enumerate(edges):
+        if edge:
+            _resize_source_images(images, edge)
+        metrics = _write_glb(objects, purpose, path)
+        if 0 < path.stat().st_size <= max_bytes:
+            enforce_budget(path, profile, metrics)
+            return _glb_artifact(request, purpose, path, metrics)
+        if index == len(edges) - 1:
+            enforce_budget(path, profile, metrics)
+        path.unlink(missing_ok=True)
+    raise ConversionFailure(
+        "DERIVATION_ARTIFACT_BUDGET_EXCEEDED",
+        f"{path.name} cannot satisfy the artifact budget",
+    )
+
+
+def _write_glb(
+    objects: list[bpy.types.Object],
+    purpose: str,
+    path: Path,
+    *,
+    export_materials: str = "EXPORT",
+) -> dict[str, int]:
     _select(objects)
     try:
         result = bpy.ops.export_scene.gltf(
@@ -358,8 +504,15 @@ def _export_glb(
         ) from error
     if "FINISHED" not in result or not path.is_file():
         raise ConversionFailure("DERIVATION_GLB_EXPORT_FAILED", f"{purpose} export failed")
-    metrics = inspect_glb(path)
-    enforce_budget(path, request.profiles[purpose], metrics)
+    return inspect_glb(path)
+
+
+def _glb_artifact(
+    request: ConversionRequest,
+    purpose: str,
+    path: Path,
+    metrics: dict[str, int],
+) -> dict[str, Any]:
     return {
         "purpose": purpose,
         "variant": "default",
@@ -450,8 +603,11 @@ def _render_view(
     scene.render.image_settings.color_mode = "RGBA" if transparent else "RGB"
     camera_data.type = "ORTHO" if orthographic else "PERSP"
     normalized_direction = direction.normalized()
-    camera.location = center + normalized_direction * max(radius * 3.2, 1.0)
+    camera_distance = max(radius * 3.2, 1.0)
+    camera.location = center + normalized_direction * camera_distance
     camera.rotation_euler = (center - camera.location).to_track_quat("-Z", "Y").to_euler()
+    camera_data.clip_start = max(min(radius * 0.001, camera_distance * 0.01), 0.0001)
+    camera_data.clip_end = max(camera_distance + radius * 4.0, 10.0)
     if orthographic:
         camera_data.ortho_scale = max(dimensions.x, dimensions.y, 0.1) * 1.25
     else:
@@ -459,7 +615,9 @@ def _render_view(
     try:
         bpy.ops.render.render(write_still=False)
     except Exception as error:
-        raise ConversionFailure("DERIVATION_IMAGE_RENDER_FAILED", f"cannot render {path.name}") from error
+        raise ConversionFailure(
+            "DERIVATION_IMAGE_RENDER_FAILED", f"cannot render {path.name}"
+        ) from error
     render_result = bpy.data.images.get("Render Result")
     if render_result is None:
         raise ConversionFailure("DERIVATION_IMAGE_RENDER_FAILED", "render result is missing")
@@ -507,6 +665,133 @@ def _resize_source_images(images: list[bpy.types.Image], max_edge: int) -> None:
             raise ConversionFailure(
                 "DERIVATION_TEXTURE_PROCESSING_FAILED", f"cannot resize texture: {image.name}"
             ) from error
+
+
+def _texture_fallback_edges(max_edge: int) -> tuple[int, ...]:
+    edges: list[int] = []
+    current = max_edge
+    while True:
+        edges.append(current)
+        if current <= MIN_TEXTURE_EDGE:
+            return tuple(edges)
+        current = max(MIN_TEXTURE_EDGE, current // 2)
+
+
+def _join_mesh_objects(objects: list[bpy.types.Object]) -> list[bpy.types.Object]:
+    if len(objects) <= 1:
+        return objects
+    _select(objects)
+    active = objects[0]
+    try:
+        result = bpy.ops.object.join()
+    except Exception as error:
+        raise ConversionFailure(
+            "DERIVATION_LOD_GENERATION_FAILED", "cannot join meshes for mobile LOD"
+        ) from error
+    if "FINISHED" not in result:
+        raise ConversionFailure(
+            "DERIVATION_LOD_GENERATION_FAILED", "mesh join did not finish"
+        )
+    active.name = "DerivationMobileMesh"
+    active.data.name = "DerivationMobileMesh"
+    return [active]
+
+
+def _consolidate_materials(objects: list[bpy.types.Object], max_materials: int) -> None:
+    fallback = _fallback_material()
+    usage: dict[int, list[Any]] = {}
+    polygon_materials: dict[int, list[bpy.types.Material]] = {}
+    for obj in objects:
+        slots = list(obj.data.materials)
+        assigned: list[bpy.types.Material] = []
+        for polygon in obj.data.polygons:
+            material = (
+                slots[polygon.material_index]
+                if 0 <= polygon.material_index < len(slots)
+                and slots[polygon.material_index] is not None
+                else fallback
+            )
+            assigned.append(material)
+            key = material.as_pointer()
+            if key not in usage:
+                usage[key] = [material, 0]
+            usage[key][1] += 1
+        polygon_materials[obj.as_pointer()] = assigned
+
+    ranked = sorted(
+        (entry[0] for entry in usage.values()),
+        key=lambda material: (
+            -int(usage[material.as_pointer()][1]),
+            material.name_full,
+        ),
+    )
+    kept = ranked[:max_materials]
+    kept_keys = {material.as_pointer() for material in kept}
+    for obj in objects:
+        replacements = [
+            material
+            if material.as_pointer() in kept_keys
+            else _nearest_material(material, kept)
+            for material in polygon_materials[obj.as_pointer()]
+        ]
+        used_keys = {material.as_pointer() for material in replacements}
+        local_materials = [
+            material for material in kept if material.as_pointer() in used_keys
+        ]
+        local_indices = {
+            material.as_pointer(): index for index, material in enumerate(local_materials)
+        }
+        obj.data.materials.clear()
+        for material in local_materials:
+            obj.data.materials.append(material)
+        for polygon, material in zip(obj.data.polygons, replacements, strict=True):
+            polygon.material_index = local_indices[material.as_pointer()]
+
+
+def _fallback_material() -> bpy.types.Material:
+    material = bpy.data.materials.get("DerivationFallbackMaterial")
+    if material is None:
+        material = bpy.data.materials.new("DerivationFallbackMaterial")
+        material.diffuse_color = (0.5, 0.5, 0.5, 1.0)
+    return material
+
+
+def _nearest_material(
+    source: bpy.types.Material,
+    candidates: list[bpy.types.Material],
+) -> bpy.types.Material:
+    if not candidates:
+        raise ConversionFailure(
+            "DERIVATION_LOD_GENERATION_FAILED", "mobile LOD has no material candidate"
+        )
+    source_color = _material_color(source)
+    return min(
+        candidates,
+        key=lambda candidate: (
+            sum(
+                (left - right) ** 2
+                for left, right in zip(
+                    source_color,
+                    _material_color(candidate),
+                    strict=True,
+                )
+            ),
+            candidate.name_full,
+        ),
+    )
+
+
+def _material_color(material: bpy.types.Material) -> tuple[float, float, float, float]:
+    if material.use_nodes and material.node_tree is not None:
+        principled = next(
+            (node for node in material.node_tree.nodes if node.type == "BSDF_PRINCIPLED"),
+            None,
+        )
+        if principled is not None:
+            base_color = principled.inputs.get("Base Color")
+            if base_color is not None:
+                return tuple(float(value) for value in base_color.default_value)
+    return tuple(float(value) for value in material.diffuse_color)
 
 
 def _simplify_to_target(objects: list[bpy.types.Object], target: int) -> None:
@@ -563,6 +848,10 @@ def _triangle_target(request: ConversionRequest, purpose: str) -> int:
 
 def _texture_limit(request: ConversionRequest, purpose: str) -> int:
     return _required_int(request.profiles[purpose], "max_texture_edge_px")
+
+
+def _material_limit(request: ConversionRequest, purpose: str) -> int:
+    return _required_int(request.profiles[purpose], "max_material_count")
 
 
 def _required_int(profile: dict[str, Any], field: str) -> int:

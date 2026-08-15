@@ -24,6 +24,8 @@ DERIVATION_PROFILE_VERSION = "design-model-derivation-v1"
 class SourceAssetProfile:
     accepted_extensions: tuple[str, ...]
     max_byte_size: int
+    zip_model_file_count: int
+    # 兼容已发布的 v1 profile 字段；新代码统一使用 zip_model_file_count。
     zip_fbx_file_count: int
     static_mesh_only: bool
     external_upload: bool
@@ -51,8 +53,9 @@ class ArtifactProfile:
 
 
 SOURCE_ASSET_PROFILE = SourceAssetProfile(
-    accepted_extensions=("fbx", "zip"),
+    accepted_extensions=("fbx", "obj", "zip"),
     max_byte_size=200 * 1024 * 1024,
+    zip_model_file_count=1,
     zip_fbx_file_count=1,
     static_mesh_only=True,
     external_upload=True,

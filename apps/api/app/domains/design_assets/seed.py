@@ -33,8 +33,8 @@ class SeedFurnitureModel:
 
 # 与 miniprogram/lib/gltf/furniture-models.ts MODEL_OFFSETS 对齐
 SEED_FURNITURE_MODELS: tuple[SeedFurnitureModel, ...] = (
-    SeedFurnitureModel("closet_m34223", 90.0, "closet", "衣柜"),
-    SeedFurnitureModel("coffee_table_marina", 0.0, "table", "茶几"),
+    SeedFurnitureModel("closet_m34223", 90.0, "wardrobe", "衣柜"),
+    SeedFurnitureModel("coffee_table_marina", 0.0, "coffee_table", "茶几"),
     SeedFurnitureModel("designer_vessel_on_wooden_vanity_unit", 180.0, "vanity", "浴室柜"),
     SeedFurnitureModel("dlx_-_wooden_sideboard", 90.0, "sideboard", "餐边柜"),
     SeedFurnitureModel("dining_set", 90.0, "dining", "餐桌椅"),
@@ -42,7 +42,7 @@ SEED_FURNITURE_MODELS: tuple[SeedFurnitureModel, ...] = (
     SeedFurnitureModel("lamp", 0.0, "lighting", "灯具"),
     SeedFurnitureModel("low_poly_bedside_table", 90.0, "nightstand", "床头柜"),
     SeedFurnitureModel("sofa", 90.0, "sofa", "沙发"),
-    SeedFurnitureModel("toilet", 0.0, "bathroom", "马桶"),
+    SeedFurnitureModel("toilet", 0.0, "toilet", "马桶"),
     SeedFurnitureModel("tv_stand_merlin", 90.0, "tv_stand", "电视柜"),
 )
 

@@ -4,13 +4,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DesignAsset, DesignAssetDerivationJob } from "../../api/client";
 
+const routeMock = vi.hoisted(() => ({
+  params: { id: "asset-1" },
+  path: "/admin/design-assets/asset-1",
+  query: {} as Record<string, string>,
+}));
 const clientMocks = vi.hoisted(() => ({
   getDesignAsset: vi.fn(),
   retryDesignAssetDerivationJob: vi.fn(),
+  reviewDesignAsset: vi.fn(),
 }));
 
 vi.mock("vue-router", () => ({
-  useRoute: () => ({ params: { id: "asset-1" }, path: "/admin/design-assets/asset-1", query: {} }),
+  useRoute: () => routeMock,
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
@@ -25,6 +31,7 @@ vi.mock("../../api/client", async () => {
     getDesignAsset: clientMocks.getDesignAsset,
     getErrorMessage: (error: unknown) => (error instanceof Error ? error.message : "error"),
     retryDesignAssetDerivationJob: clientMocks.retryDesignAssetDerivationJob,
+    reviewDesignAsset: clientMocks.reviewDesignAsset,
   };
 });
 
@@ -124,8 +131,106 @@ const asset: DesignAsset = {
   },
 };
 
+const reviewableAsset: DesignAsset = {
+  ...asset,
+  catalog_ready: true,
+  mobile_ready: true,
+  ai_ready: true,
+  derivation_status: "awaiting_review",
+  version: {
+    ...asset.version!,
+    width_mm: 620,
+    depth_mm: 680,
+    height_mm: 840,
+    derivation_jobs: [
+      {
+        ...failedJob,
+        status: "awaiting_review",
+        current_stage: "awaiting_review",
+        attempt_count: 2,
+        retryable: false,
+        error_code: null,
+        error_message: null,
+      },
+    ],
+    artifacts: [
+      {
+        ...asset.version!.artifacts[0],
+        preview_url: "https://assets.test/preview-lod1.glb?expires=600",
+      },
+      {
+        ...asset.version!.artifacts[0],
+        id: "artifact-2",
+        purpose: "preview_lod2",
+        object_path: "design-assets/preview-lod2.glb",
+        preview_url: "https://assets.test/preview-lod2.glb?expires=600",
+      },
+      {
+        ...asset.version!.artifacts[0],
+        id: "artifact-3",
+        purpose: "plan_2d",
+        format: "webp",
+        mime_type: "image/webp",
+        object_path: "design-assets/plan-2d.webp",
+        preview_url: "https://assets.test/plan-2d.webp?expires=600",
+        triangle_count: null,
+        draw_call_count: null,
+        max_texture_edge_px: null,
+        max_image_edge_px: 1024,
+      },
+      {
+        ...asset.version!.artifacts[0],
+        id: "artifact-4",
+        purpose: "appearance_ref",
+        variant: "iso",
+        format: "webp",
+        mime_type: "image/webp",
+        object_path: "design-assets/appearance-iso.webp",
+        preview_url: "https://assets.test/appearance-iso.webp?expires=600",
+        triangle_count: null,
+        draw_call_count: null,
+        max_texture_edge_px: null,
+        max_image_edge_px: 768,
+      },
+    ],
+    validation_reports: [
+      {
+        ...asset.version!.validation_reports[0],
+        status: "passed",
+        issues: [],
+      },
+    ],
+  },
+};
+
+function mountDetail() {
+  return mount(DesignAssetDetail, {
+    global: {
+      plugins: [ElementPlus],
+      stubs: {
+        teleport: true,
+        ElDialog: {
+          props: ["modelValue", "title"],
+          template: `
+            <div v-if="modelValue" class="dialog-stub">
+              <h2>{{ title }}</h2>
+              <slot />
+              <slot name="footer" />
+            </div>
+          `,
+        },
+        DesignAssetModelViewer: {
+          props: ["src", "alt"],
+          template: '<div data-testid="model-viewer">{{ src }}</div>',
+        },
+      },
+    },
+  });
+}
+
 describe("design asset derivation detail", () => {
   beforeEach(() => {
+    routeMock.query = {};
     clientMocks.getDesignAsset.mockReset().mockResolvedValue(asset);
     clientMocks.retryDesignAssetDerivationJob.mockReset().mockResolvedValue({
       ...failedJob,
@@ -135,17 +240,26 @@ describe("design asset derivation detail", () => {
       error_code: null,
       error_message: null,
     });
+    clientMocks.reviewDesignAsset.mockReset().mockResolvedValue({
+      ...reviewableAsset,
+      status: "active",
+      quality_status: "passed",
+      version: {
+        ...reviewableAsset.version!,
+        status: "active",
+        quality_status: "passed",
+      },
+    });
   });
 
-  it("shows derivation evidence and explicitly retries a failed job", async () => {
-    const wrapper = mount(DesignAssetDetail, {
-      global: { plugins: [ElementPlus] },
-    });
+  it("keeps diagnostics collapsed and explicitly retries a failed job", async () => {
+    const wrapper = mountDetail();
     await flushPromises();
 
-    expect(wrapper.text()).toContain("派生产物证据");
+    expect(wrapper.text()).toContain("资产预览");
+    expect(wrapper.text()).toContain("技术信息");
+    expect(wrapper.text()).toContain("派生产物指标");
     expect(wrapper.text()).toContain("自动检查报告");
-    expect(wrapper.text()).toContain("DERIVATION_TIMEOUT");
     const retryButton = wrapper.find('[data-action="retry-derivation"]');
     expect(retryButton.exists()).toBe(true);
 
@@ -158,5 +272,63 @@ describe("design asset derivation detail", () => {
       "job-1",
     );
     expect(wrapper.text()).toContain("失败任务已重新排队");
+  });
+
+  it("shows the concrete source upload failure reason from the create flow", async () => {
+    routeMock.query = {
+      sourceUpload: "failed",
+      sourceUploadReason: "ZIP 中必须且只能包含一个 FBX 或 OBJ",
+    };
+
+    const wrapper = mountDetail();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("ZIP 中必须且只能包含一个 FBX 或 OBJ");
+    expect(wrapper.text()).toContain("请在本页重新选择文件上传");
+  });
+
+  it("previews derived assets and requires an explicit review acknowledgement", async () => {
+    clientMocks.getDesignAsset.mockResolvedValue(reviewableAsset);
+    const wrapper = mountDetail();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("3D 标准预览");
+    expect(wrapper.text()).toContain("自动派生完成");
+    expect(wrapper.get('[data-testid="model-viewer"]').text()).toContain(
+      "https://assets.test/preview-lod1.glb?expires=600",
+    );
+    expect(wrapper.text()).toContain("审核通过并发布");
+
+    await wrapper.get('[data-preview-purpose="plan_2d"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.get(".asset-image-preview img").attributes("src")).toBe(
+      "https://assets.test/plan-2d.webp?expires=600",
+    );
+
+    await wrapper.get('[data-action="open-review-pass"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.text()).toContain("我已查看当前可用的 3D 预览、2D 平面图和外观参考图");
+    await wrapper.get('.el-checkbox input[type="checkbox"]').setValue(true);
+    await wrapper.get('[data-action="submit-review"]').trigger("click");
+    await flushPromises();
+
+    expect(clientMocks.reviewDesignAsset).toHaveBeenCalledWith(
+      "asset-1",
+      "version-1",
+      { decision: "passed", note: undefined },
+    );
+    expect(wrapper.text()).toContain("质量审核已通过，当前版本已发布");
+  });
+
+  it("does not offer publish approval before the catalog gate is ready", async () => {
+    clientMocks.getDesignAsset.mockResolvedValue({
+      ...reviewableAsset,
+      catalog_ready: false,
+    });
+    const wrapper = mountDetail();
+    await flushPromises();
+
+    expect(wrapper.find('[data-action="open-review-pass"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain("等待标准化主模型、尺寸与坐标信息完成自动检查");
   });
 });

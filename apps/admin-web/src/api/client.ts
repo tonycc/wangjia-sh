@@ -871,7 +871,7 @@ export interface DesignAssetLod {
 
 export interface DesignAssetSource {
   file_name: string;
-  format: "fbx" | "zip";
+  format: "fbx" | "obj" | "zip";
   mime_type: string;
   object_path: string;
   content_hash: string;
@@ -902,6 +902,7 @@ export interface DesignAssetArtifact {
   format: string;
   mime_type: string;
   object_path: string;
+  preview_url?: string | null;
   content_hash: string;
   byte_size: number;
   triangle_count?: number | null;
@@ -1001,12 +1002,8 @@ export interface DesignAsset {
 }
 
 export interface CreateDesignAssetRequest {
-  code: string;
   name: string;
   semantic_category: string;
-  width_mm?: number | null;
-  depth_mm?: number | null;
-  height_mm?: number | null;
   default_orientation_deg?: number;
   license_name?: string | null;
   license_source_url?: string | null;
@@ -1018,6 +1015,16 @@ export interface CreateDesignAssetRequest {
   canonical_forward_axis?: string | null;
 }
 
+export interface DesignAssetSemanticCategory {
+  code: string;
+  label: string;
+}
+
+export interface DesignAssetSemanticCategoryCatalog {
+  schema_version: "design-asset-semantic-categories-v1";
+  categories: DesignAssetSemanticCategory[];
+}
+
 export function listDesignAssets(query: Record<string, string | undefined> = {}): Promise<DesignAsset[]> {
   return apiRequest({ method: "GET", path: "/api/v1/admin/design-assets", query });
 }
@@ -1026,6 +1033,9 @@ export function getDesignAsset(assetId: string): Promise<DesignAsset> {
 }
 export function createDesignAsset(body: CreateDesignAssetRequest): Promise<DesignAsset> {
   return apiRequest({ body, method: "POST", path: "/api/v1/admin/design-assets" });
+}
+export function getDesignAssetSemanticCategories(): Promise<DesignAssetSemanticCategoryCatalog> {
+  return apiRequest({ method: "GET", path: "/api/v1/admin/design-assets/semantic-categories" });
 }
 export function deleteDesignAsset(assetId: string): Promise<void> {
   return apiRequest({ method: "DELETE", path: `/api/v1/admin/design-assets/${encodeURIComponent(assetId)}` });

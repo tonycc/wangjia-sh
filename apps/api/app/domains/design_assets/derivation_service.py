@@ -49,6 +49,7 @@ from app.domains.design_assets.source_ingestion import (
     SourceIngestionError,
     extract_staged_source_archive,
     validate_staged_fbx,
+    validate_staged_obj,
 )
 
 DERIVATION_RESULT_SCHEMA_VERSION = "design-asset-derivation-result-v1"
@@ -130,9 +131,16 @@ class DesignAssetDerivationService:
                     extracted = workspace / "extracted"
                     extracted.mkdir(mode=0o700)
                     source_file = extract_staged_source_archive(staged_source, extracted)
-                else:
+                elif claimed.source_format == "fbx":
                     validate_staged_fbx(staged_source)
                     source_file = staged_source
+                elif claimed.source_format == "obj":
+                    validate_staged_obj(staged_source)
+                    source_file = staged_source
+                else:
+                    raise SourceIngestionError(
+                        "SOURCE_FORMAT_UNSUPPORTED", "不支持的源文件格式"
+                    )
 
                 output = workspace / "output"
                 output.mkdir(mode=0o700)
@@ -215,7 +223,7 @@ class DesignAssetDerivationService:
             or version.source_object_path != job.source_object_path
             or version.source_content_hash != job.source_content_hash
             or version.source_byte_size is None
-            or version.source_format not in {"fbx", "zip"}
+            or version.source_format not in {"fbx", "obj", "zip"}
         ):
             job.status = "failed"
             job.current_stage = "failed"

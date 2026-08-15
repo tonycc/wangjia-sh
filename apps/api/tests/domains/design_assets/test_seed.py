@@ -56,6 +56,12 @@ def test_manifest_covers_exactly_eleven_miniapp_models() -> None:
         "toilet",
         "tv_stand_merlin",
     }
+    categories_by_code = {
+        row["code"]: row["semantic_category"] for row in manifest
+    }
+    assert categories_by_code["closet_m34223"] == "wardrobe"
+    assert categories_by_code["coffee_table_marina"] == "coffee_table"
+    assert categories_by_code["toilet"] == "toilet"
     for row in manifest:
         assert row["status"] == C.ASSET_STATUS_DRAFT
         assert row["license_status"] == C.LICENSE_STATUS_UNVERIFIED

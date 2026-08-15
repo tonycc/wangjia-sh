@@ -73,8 +73,8 @@ RUN groupadd --gid 10001 model-worker \
 
 USER model-worker:model-worker
 
-# Build-time smoke proves that the pinned Blender can import direct and ZIP-packaged
-# binary FBX, render WebP, export all GLBs, pass server-side gates, and reproduce hashes.
+# Build-time smoke proves that the pinned Blender can import direct/ZIP FBX and OBJ,
+# render WebP, export all GLBs, pass server-side gates, and reproduce FBX package hashes.
 RUN mkdir -p /tmp/model-derivation-image-smoke \
     && /opt/blender/blender --background --factory-startup --disable-autoexec \
       --python-exit-code 70 --python /app/infra/model-derivation/generate_smoke_fbx.py \
@@ -94,6 +94,21 @@ RUN mkdir -p /tmp/model-derivation-image-smoke \
     && uv run python /app/infra/model-derivation/verify_smoke.py \
       --request /tmp/model-derivation-image-smoke/zip-case/request.json \
       --compare-request /tmp/model-derivation-image-smoke/request.json \
+    && uv run python /app/infra/model-derivation/prepare_smoke_request.py \
+      --workspace /tmp/model-derivation-image-smoke --case obj \
+    && /opt/blender/blender --background --factory-startup --disable-autoexec \
+      --python-exit-code 70 --python /app/infra/model-derivation/convert_fbx.py \
+      -- --request /tmp/model-derivation-image-smoke/obj-case/request.json \
+    && uv run python /app/infra/model-derivation/verify_smoke.py \
+      --request /tmp/model-derivation-image-smoke/obj-case/request.json \
+    && uv run python /app/infra/model-derivation/prepare_smoke_request.py \
+      --workspace /tmp/model-derivation-image-smoke --case obj-zip \
+    && /opt/blender/blender --background --factory-startup --disable-autoexec \
+      --python-exit-code 70 --python /app/infra/model-derivation/convert_fbx.py \
+      -- --request /tmp/model-derivation-image-smoke/obj-zip-case/request.json \
+    && uv run python /app/infra/model-derivation/verify_smoke.py \
+      --request /tmp/model-derivation-image-smoke/obj-zip-case/request.json \
+      --require-texture --require-mobile-optimization \
     && rm -rf /tmp/model-derivation-image-smoke
 
 CMD ["uv", "run", "celery", "-A", "app.workers.celery_app:celery_app", "worker", "--loglevel=info", "--queues=model-derivation", "--concurrency=1", "--prefetch-multiplier=1", "--max-tasks-per-child=1"]

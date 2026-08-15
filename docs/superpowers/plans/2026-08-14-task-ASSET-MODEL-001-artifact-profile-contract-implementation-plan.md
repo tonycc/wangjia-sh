@@ -47,7 +47,7 @@ git diff --check
 
 ## 5. 上下游影响
 
-- 上游：M1 的 FBX upload-intent 和加工任务只能引用该 profile version，不能复制阈值。
+- 上游：M1 的源文件 upload-intent 和加工任务只能引用该 profile version，不能复制阈值。
 - 下游：M2 Worker 的派生 manifest、M3 小程序资产清单和 M4 AI 控制 provenance 使用同一 purpose。
 - 兼容性：本任务新增只读 API，不删除现有上传接口；旧 purpose 的正式退出在 M2/M3
   产物与交付链切换时处理。
@@ -60,7 +60,7 @@ git diff --check
 - 新增 `design-model-derivation-v1` 机器契约和稳定 SHA-256。
 - 新增 `GET /api/v1/admin/design-assets/derivation-profile`，要求 `design_asset:read` 和
   `render` 模块权限。
-- 契约明确只有源 FBX/ZIP 可以外部上传；所有 Artifact 均为系统派生且私有存储。
+- 契约明确只有源 FBX/OBJ/ZIP 可以外部上传；所有 Artifact 均为系统派生且私有存储。
 - 契约钉住 `canonical/plan_2d/preview_lod1/preview_lod2/ai_control/appearance_ref`，明确
   排除 `preview_lod0/preview/render`。
 
@@ -76,4 +76,4 @@ git diff --check
 - `git diff --check`：通过。
 
 M1 已于 2026-08-14 完成源文件直传、Artifact/DerivationJob 数据结构和管理端单文件上传
-流程；下一阶段为 M2 FBX 自动派生。
+流程；下一阶段为 M2 FBX/OBJ 自动派生。

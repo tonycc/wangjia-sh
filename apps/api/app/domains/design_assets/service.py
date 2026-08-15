@@ -22,6 +22,7 @@ from app.domains.design_assets.schemas import (
     DesignAssetCreate,
     DesignAssetLodCreate,
 )
+from app.domains.design_assets.semantic_categories import normalize_semantic_category
 
 
 class DesignAssetNotFoundError(Exception):
@@ -100,12 +101,18 @@ class DesignAssetCatalogService:
             license_status=data.license_status,
             quality_status=data.quality_status,
         )
+        try:
+            semantic_category = normalize_semantic_category(data.semantic_category)
+        except ValueError as error:
+            raise DesignAssetActivationError(
+                "invalid_semantic_category", "unsupported semantic category"
+            ) from error
         asset = DesignAsset(
             id=str(uuid4()),
             tenant_id=tenant_id,
             code=data.code,
             name=data.name,
-            semantic_category=data.semantic_category,
+            semantic_category=semantic_category,
             asset_kind=data.asset_kind,
             content_version=data.content_version,
             status=C.ASSET_STATUS_DRAFT,

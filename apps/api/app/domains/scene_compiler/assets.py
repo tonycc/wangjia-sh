@@ -22,6 +22,7 @@ from app.domains.scenes.schemas_v2 import SceneSpecV2
 # 版本化语义别名：左为 StyleKit/布局类别，右为 DesignAsset.semantic_category 候选
 SEMANTIC_CATEGORY_ALIASES_V1: dict[str, tuple[str, ...]] = {
     "sofa": ("sofa",),
+    "chair": ("chair",),
     "coffee_table": ("coffee_table", "table"),
     "table": ("table", "coffee_table"),
     "tv_stand": ("tv_stand",),

@@ -18,7 +18,7 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "${AI_INTERIOR_LOCAL_REDIS_PORT:-16379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -33,11 +33,84 @@ services:
     environment:
       MINIO_ROOT_USER: minioadmin
       MINIO_ROOT_PASSWORD: minioadmin
+      MINIO_API_CORS_ALLOW_ORIGIN: "${AI_INTERIOR_CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:5174,http://127.0.0.1:5173,http://127.0.0.1:5174}"
     ports:
       - "9000:9000"
       - "9001:9001"
     volumes:
       - minio_data:/data
+
+  model-derivation-worker:
+    profiles:
+      - model-derivation
+    image: ${AI_INTERIOR_LOCAL_MODEL_DERIVATION_IMAGE:-wangjia-sh-model-derivation:local}
+    build:
+      context: ../..
+      dockerfile: infra/model-derivation/Dockerfile
+    platform: linux/amd64
+    command:
+      - uv
+      - run
+      - celery
+      - -A
+      - app.workers.celery_app:celery_app
+      - worker
+      - --loglevel=info
+      - --queues=model-derivation
+      - --concurrency=1
+      - --prefetch-multiplier=1
+      - --max-tasks-per-child=1
+    environment:
+      TZ: ${AI_INTERIOR_LOCAL_TIMEZONE:-Asia/Shanghai}
+      AI_INTERIOR_ENVIRONMENT: local
+      AI_INTERIOR_DATABASE_URL: ${AI_INTERIOR_MODEL_WORKER_DATABASE_URL:-postgresql+psycopg://ai_interior:ai_interior@postgres:5432/ai_interior}
+      AI_INTERIOR_REDIS_URL: ${AI_INTERIOR_MODEL_WORKER_REDIS_URL:-redis://redis:6379/0}
+      AI_INTERIOR_RENDER_JOB_QUEUE_BACKEND: celery
+      AI_INTERIOR_OBJECT_STORAGE_BACKEND: ${AI_INTERIOR_OBJECT_STORAGE_BACKEND:-s3}
+      AI_INTERIOR_OBJECT_STORAGE_BUCKET: ${AI_INTERIOR_OBJECT_STORAGE_BUCKET:-ai-interior-local}
+      AI_INTERIOR_OBJECT_STORAGE_ENDPOINT_URL: ${AI_INTERIOR_MODEL_WORKER_OBJECT_STORAGE_ENDPOINT_URL-http://minio:9000}
+      AI_INTERIOR_OBJECT_STORAGE_REGION: ${AI_INTERIOR_OBJECT_STORAGE_REGION:-us-east-1}
+      AI_INTERIOR_OBJECT_STORAGE_ACCESS_KEY_ID: ${AI_INTERIOR_OBJECT_STORAGE_ACCESS_KEY_ID:-minioadmin}
+      AI_INTERIOR_OBJECT_STORAGE_SECRET_ACCESS_KEY: ${AI_INTERIOR_OBJECT_STORAGE_SECRET_ACCESS_KEY:-minioadmin}
+      AI_INTERIOR_OBJECT_STORAGE_ADDRESSING_STYLE: ${AI_INTERIOR_MODEL_WORKER_OBJECT_STORAGE_ADDRESSING_STYLE-path}
+      AI_INTERIOR_DESIGN_MODEL_STORAGE_BUCKET: ${AI_INTERIOR_DESIGN_MODEL_STORAGE_BUCKET-}
+      AI_INTERIOR_DESIGN_MODEL_STORAGE_ENDPOINT_URL: ${AI_INTERIOR_MODEL_WORKER_DESIGN_MODEL_STORAGE_ENDPOINT_URL-}
+      AI_INTERIOR_DESIGN_MODEL_STORAGE_REGION: ${AI_INTERIOR_DESIGN_MODEL_STORAGE_REGION-}
+      AI_INTERIOR_DESIGN_MODEL_STORAGE_ACCESS_KEY_ID: ${AI_INTERIOR_DESIGN_MODEL_STORAGE_ACCESS_KEY_ID-}
+      AI_INTERIOR_DESIGN_MODEL_STORAGE_SECRET_ACCESS_KEY: ${AI_INTERIOR_DESIGN_MODEL_STORAGE_SECRET_ACCESS_KEY-}
+      AI_INTERIOR_DESIGN_MODEL_STORAGE_ADDRESSING_STYLE: ${AI_INTERIOR_MODEL_WORKER_DESIGN_MODEL_STORAGE_ADDRESSING_STYLE-}
+      AI_INTERIOR_MODEL_DERIVATION_BLENDER_EXECUTABLE: /opt/blender/blender
+      AI_INTERIOR_MODEL_DERIVATION_CONVERTER_SCRIPT: /app/infra/model-derivation/convert_fbx.py
+      AI_INTERIOR_MODEL_DERIVATION_WORKSPACE_ROOT: /var/tmp/model-derivation
+      AI_INTERIOR_MODEL_DERIVATION_TIMEOUT_SECONDS: ${AI_INTERIOR_MODEL_DERIVATION_TIMEOUT_SECONDS:-1200}
+      AI_INTERIOR_MODEL_DERIVATION_STALE_AFTER_SECONDS: ${AI_INTERIOR_MODEL_DERIVATION_STALE_AFTER_SECONDS:-1800}
+      AI_INTERIOR_MODEL_DERIVATION_MIN_FREE_BYTES: ${AI_INTERIOR_MODEL_DERIVATION_MIN_FREE_BYTES:-3221225472}
+      AI_INTERIOR_MODEL_DERIVATION_MAX_ATTEMPTS: ${AI_INTERIOR_MODEL_DERIVATION_MAX_ATTEMPTS:-3}
+      PYTHONDONTWRITEBYTECODE: "1"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    init: true
+    user: "10001:10001"
+    cpus: ${AI_INTERIOR_LOCAL_MODEL_DERIVATION_CPU_LIMIT:-2.0}
+    mem_limit: ${AI_INTERIOR_LOCAL_MODEL_DERIVATION_MEMORY_LIMIT:-4g}
+    pids_limit: ${AI_INTERIOR_LOCAL_MODEL_DERIVATION_PIDS_LIMIT:-256}
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - uv run celery -A app.workers.celery_app:celery_app inspect ping --destination celery@$${HOSTNAME} --timeout=5 | grep -q pong
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
 
 volumes:
   postgres_data:

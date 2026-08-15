@@ -8,9 +8,10 @@ from app.domains.design_assets.artifact_profiles import (
 )
 
 
-def test_derivation_profile_freezes_fbx_first_and_excludes_legacy_purposes() -> None:
+def test_derivation_profile_accepts_fbx_obj_and_excludes_legacy_purposes() -> None:
     assert DERIVATION_PROFILE_VERSION == "design-model-derivation-v1"
-    assert SOURCE_ASSET_PROFILE.accepted_extensions == ("fbx", "zip")
+    assert SOURCE_ASSET_PROFILE.accepted_extensions == ("fbx", "obj", "zip")
+    assert SOURCE_ASSET_PROFILE.zip_model_file_count == 1
     assert SOURCE_ASSET_PROFILE.zip_fbx_file_count == 1
     assert SOURCE_ASSET_PROFILE.external_upload is True
 
@@ -28,6 +29,10 @@ def test_derivation_profile_freezes_fbx_first_and_excludes_legacy_purposes() -> 
 
 
 def test_mobile_profiles_enforce_the_agreed_size_and_complexity_budgets() -> None:
+    canonical = ARTIFACT_PROFILE_BY_PURPOSE["canonical"]
+    assert canonical.max_byte_size == 50 * 1024 * 1024
+    assert canonical.max_texture_edge_px is None
+
     lod1 = ARTIFACT_PROFILE_BY_PURPOSE["preview_lod1"]
     assert lod1.target_byte_size == 2 * 1024 * 1024
     assert lod1.max_byte_size == 3 * 1024 * 1024
@@ -72,5 +77,5 @@ def test_profile_document_and_hash_are_deterministic() -> None:
 
     assert first == second
     assert derivation_profile_hash() == (
-        "0b80a91827e0ea881ccd0e2c7166d17abd7735694e12c28cd160a2cfd6daab53"
+        "404f53bcc8b8f04b880538dcc371ae14e86c151dc0c79123304844419cd10732"
     )

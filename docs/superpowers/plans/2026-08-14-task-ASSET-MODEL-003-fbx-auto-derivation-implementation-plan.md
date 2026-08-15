@@ -1,6 +1,6 @@
-# ASSET-MODEL-003 FBX 自动派生实施计划
+# ASSET-MODEL-003 FBX/OBJ 自动派生实施计划
 
-状态: 进行中（2026-08-14；代码闭环已完成，待多类固定样本与真实腾讯云验收）
+状态: 进行中（2026-08-15；FBX/OBJ 代码闭环已完成，待多类固定样本与真实腾讯云验收）
 
 对应规格:
 
@@ -14,7 +14,7 @@
 ## 1. 任务目标
 
 完成设计模型自动派生优化的 M2：由独立 `model-derivation` Celery Worker 消费 M1 创建的
-`queued` 任务，将不可变 FBX/ZIP 源对象下载到单任务临时目录，完成静态网格解析、米制/Y-up/
+`queued` 任务，将不可变 FBX/OBJ/ZIP 源对象下载到单任务临时目录，完成静态网格解析、米制/Y-up/
 `+Z` 正面轴标准化，并真实生成、校验和上传以下派生产物：
 
 - `canonical.glb`
@@ -57,13 +57,13 @@
 - API 镜像不安装 Blender。转换器使用独立镜像和 `model-derivation` 队列；Blender LTS 的
   patch 版本、下载地址与 SHA-256 在镜像落地步骤中固定。
 - Worker 以 `--background --factory-startup --disable-autoexec` 启动 Blender，转换子进程通过
-  参数数组执行，不启用 shell，不读取 FBX 内脚本，不访问外部贴图 URL。
+  参数数组执行，不启用 shell，不执行源文件内脚本，不访问外部贴图 URL。
 
 ### 3.2 转换器协议
 
 - Worker 写入 `derivation-request-v1.json`，其中只包含本地输入路径、本地输出目录、冻结的
-  profile 文档/hash 和任务身份；`source_content_hash` 标识不可变 FBX/ZIP 源包，
-  `conversion_input_hash` 单独校验传给 Blender 的 FBX（ZIP 场景为解包后输入）；转换器只允许
+  profile 文档/hash 和任务身份；`source_content_hash` 标识不可变 FBX/OBJ/ZIP 源包，
+  `conversion_input_hash` 单独校验传给 Blender 的 FBX 或 OBJ 主模型（ZIP 场景为解包后输入）；转换器只允许
   在该输出目录写文件。
 - 转换器返回 `derivation-manifest-v1.json`，逐项声明 purpose、variant、相对文件名、MIME、
   网格/材质/贴图/图片指标和标准化 bounds；Worker 不信任声明值，重新计算文件哈希、大小并
@@ -120,9 +120,14 @@
 - [x] 实现 GLB/WebP 结构复核、Artifact Profile 容量/指标门禁、内容寻址上传和报告落库。
 - [x] 实现 Celery 独立队列、完成上传后的直接投递与 `queued`/失联 Worker 补偿扫描。
 - [x] 实现失败重试 API，并保持失败证据和最多 3 次尝试边界。
-- [x] 实现 Blender LTS 独立镜像与静态 FBX 转换脚本，真实生成六类用途产物。
-- [ ] 建立多类别无版权固定 FBX/ZIP 样本集，验证确定性、失败诊断、重试和无本地持久副本；
-  当前仅完成构建期自生成立方体的 FBX/ZIP 双输入确定性冒烟。
+- [x] 收敛管理端新建契约：后端自动生成编码、语义类别使用版本化受控目录、长宽高由
+  源模型派生结果自动写入，新建表单和创建请求不再接收这些手工字段。
+- [x] 将固定 Blender 的 `model-derivation` Worker 接入本地 Compose 独立 profile，并由
+  `start-local.sh` 在迁移完成后自动构建、启动和等待健康，使本地上传可以完成真实转换。
+- [x] 实现 Blender LTS 独立镜像与静态 FBX/OBJ 转换脚本，真实生成六类用途产物。
+- [x] 增加独立 OBJ 与“单个 OBJ + MTL/贴图”ZIP 的安全准入、依赖复核、转换和管理端上传入口。
+- [ ] 建立多类别无版权固定 FBX/OBJ/ZIP 样本集，验证确定性、失败诊断、重试和无本地持久副本；
+  当前仅完成构建期自生成立方体的 FBX、FBX ZIP、OBJ、OBJ ZIP 四路径确定性冒烟。
 - [x] 接入腾讯云生产 Compose/CI/CD，增加 x86_64、CPU/内存/磁盘预检、候选 Blender
   宿主机启动检查、资源限制、独立 COS 配置、发布和回滚装配。
 - [ ] 在真实腾讯云宿主机完成预检、单样本功能冒烟、COS 读写/CORS/CAM、故障隔离和回滚
@@ -143,6 +148,8 @@ npm run typecheck:admin
 npm --workspace apps/admin-web run lint
 npm --workspace apps/admin-web run validate:ui
 docker compose -f infra/docker/docker-compose.local.yml config
+scripts/start-local.sh --check
+cd apps/api && uv run pytest tests/deployment/test_local_model_derivation_compose.py
 docker compose -f infra/production/docker-compose.yml config
 docker buildx build --platform linux/amd64 -f infra/model-derivation/Dockerfile \
   -t wangjia-sh-model-derivation:local-smoke --load .
@@ -152,7 +159,7 @@ npm run check:ai-render-retired-paths
 git diff --check
 ```
 
-真实转换验收还必须在固定镜像内执行 Blender 版本检查和 FBX 样本批处理，并对每次结果比较
+真实转换验收还必须在固定镜像内执行 Blender 版本检查和 FBX/OBJ 样本批处理，并对每次结果比较
 manifest、文件 SHA-256、GLB 指标和临时目录残留。没有真实 Blender 样本执行记录时，不得将
 “测试转换器通过”标记为 M2 完成。腾讯云生产验收还需记录宿主机架构和资源预检结果、
 单样本转换成功、失败后的其他服务健康状态、COS 上传/读取以及镜像回滚结果；
@@ -174,7 +181,7 @@ manifest、文件 SHA-256、GLB 指标和临时目录残留。没有真实 Blend
 2026-08-14 已完成实施前盘点和架构冻结。仓库具备 M1 的不可变源对象、DerivationJob、
 Artifact、ValidationReport、Artifact Profile 和 Celery 基础；本机未安装 Blender、`gltfpack`
 或 Assimp，因此首轮先实现可由测试转换器验证的 Worker 编排闭环，再落地固定 Blender LTS
-镜像和真实 FBX 样本验收。该顺序不会把测试替身结果当作真实转换完成证据。
+镜像和真实 FBX/OBJ 样本验收。该顺序不会把测试替身结果当作真实转换完成证据。
 
 同日补充腾讯云部署要求：M2 将以 CPU-only、单并发独立镜像接入现有单机 Compose；生产镜像
 必须先通过宿主机架构/资源预检和单样本功能冒烟。当前部署文档没有记录真实服务器的 CPU
@@ -186,7 +193,7 @@ variant 完整性检查、输出目录/符号链接边界，以及无 shell、�
 适配器。定向测试 `9 passed`，Ruff 通过；尚未接入真实 DerivationJob 和 Blender。
 
 第二个实现步骤已完成：DerivationService 可行锁认领 `queued` 任务，重新核对不可变源对象的
-大小/SHA-256，安全展开 ZIP 中唯一 FBX 和白名单贴图，在一次性目录调用转换器；随后重新解析
+大小/SHA-256，安全展开 ZIP 中唯一 FBX/OBJ 主模型及白名单 MTL/贴图，在一次性目录调用转换器；随后重新解析
 GLB/WebP、执行全部硬预算、按内容哈希上传对象与 manifest，并在单个数据库事务中登记
 Artifact、ValidationReport、canonical 元数据和 `awaiting_review` 成功终态。失败统一收敛为
 稳定错误码，临时目录在所有路径清理。相关定向测试累计 `23 passed`，Ruff 通过；当前仍由
@@ -223,11 +230,35 @@ virtual-hosted addressing；操作手册已补充 Bucket/CORS/CAM、三镜像和
 release，停止并移除候选模型 Worker，只恢复旧 API/Admin/通用 Worker/Beat，避免旧 release
 缺少第三个镜像变量导致回滚解析失败。
 
-最终代码级验证（2026-08-14）：后端全量 `2320 passed`，管理端全量 `126 passed`；完整 Ruff、
+最终代码级验证（2026-08-14）：后端全量 `2326 passed`，管理端全量 `128 passed`；完整 Ruff、
 管理端 TypeScript/ESLint/UI 契约、API client/shared-contracts typecheck、Shell 语法、生产
 Compose 展开、OpenAPI 漂移、旧在线渲染链静态退出检查（903 个跟踪文件、17 条最小
 allowlist）和 `git diff --check` 均通过。`linux/amd64` 镜像完成直接 FBX 与 ZIP 解包输入的真实
 Blender 转换、服务端门禁及逐产物哈希一致性检查。
+
+同日完成新建入口收敛：`POST /design-assets` 不再接收手工编码与长宽高，服务端按资产 UUID
+生成不可变编码；新增版本化受控语义类别目录，管理端改为选择器并兼容展示历史类别；源模型
+派生服务继续从 canonical bounds 写入版本尺寸。OpenAPI、`@tonycc/api-client`、管理端交互测试
+与设计文档已同步，后端全量、管理端全量与生产构建均通过。
+
+同日本地 Compose 接入已完成：新增独立 `model-derivation` profile，默认由
+`npm run start:local` 在数据库迁移后构建固定 `linux/amd64` 镜像并等待 Worker 健康；本地
+PostgreSQL、Redis 和 MinIO 地址会转换为容器网络地址，源文件与派生产物继续写入对象存储，
+不挂载持久模型目录。实际构建已再次通过直接 FBX/ZIP 真实转换冒烟，四个本地 Compose 服务
+均健康，Worker 日志显示只监听 `model-derivation` 队列，容器内 PostgreSQL 与 MinIO 只读
+连通性检查通过。部署与设计资产定向回归 `87 passed`，Ruff、Shell 语法、Compose 展开、
+启动脚本检查、旧在线渲染链静态检查（907 个文件、18 条最小允许规则）和差异检查均通过；
+首次构建可用 `--no-model-derivation` 临时跳过，Apple Silicon 仅用于本地 `amd64` 模拟。
+
+OBJ 增量验收记录（2026-08-15）：源输入契约扩展为 `fbx/obj/zip`，支持独立 OBJ 几何输入，
+以及恰好包含一个 OBJ 主模型和其 MTL/本地贴图依赖的 ZIP；混合或多主模型、危险路径、缺失依赖、
+大小写不一致依赖和 ASCII FBX 会在进入 Blender 前返回稳定错误码。OBJ 固定按
+`1 unit = 1 m`、`Y-up`、`-Z` 前方解释。构建期自生成样本已通过 Binary FBX、FBX ZIP、OBJ、
+OBJ ZIP 四条真实 Blender 转换路径及全部 Artifact 门禁；OBJ ZIP 额外验证 MTL 引用、本地 PNG
+加载和 canonical GLB 非零纹理指标。最终本地 Worker 已切换到新镜像并保持 healthy。设计资产/
+Worker/本地部署回归 `67 passed`，管理端定向测试 `8 passed`；Ruff、管理端
+typecheck/ESLint/UI 契约、API client/shared-contracts typecheck、OpenAPI 漂移、本地与脱敏生产
+Compose 展开、Shell 语法和差异检查均通过。未执行服务器并发压力或资源峰值测试。
 
 M3 可以基于当前 Artifact/manifest 契约设计签名 URL、双 LOD 加载与降级，但不得把 M2 标记为
 已完成或进入生产发布，直至多类别固定样本通过质量/确定性验收，并在真实腾讯云服务器完成

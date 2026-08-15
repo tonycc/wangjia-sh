@@ -1979,6 +1979,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/design-assets/semantic-categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Design Asset Semantic Categories */
+        get: operations["get_design_asset_semantic_categories_api_v1_admin_design_assets_semantic_categories_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/design-assets/{asset_id}": {
         parameters: {
             query?: never;
@@ -3044,6 +3061,8 @@ export interface components {
             mime_type: string;
             /** Object Path */
             object_path: string;
+            /** Preview Url */
+            preview_url?: string | null;
             /** Content Hash */
             content_hash: string;
             /** Byte Size */
@@ -3109,18 +3128,10 @@ export interface components {
         };
         /** DesignAssetCreateRequest */
         DesignAssetCreateRequest: {
-            /** Code */
-            code: string;
             /** Name */
             name: string;
             /** Semantic Category */
             semantic_category: string;
-            /** Width Mm */
-            width_mm?: number | null;
-            /** Depth Mm */
-            depth_mm?: number | null;
-            /** Height Mm */
-            height_mm?: number | null;
             /**
              * Default Orientation Deg
              * @default 0
@@ -3338,13 +3349,36 @@ export interface components {
             /** Policy Version */
             policy_version?: string | null;
         };
+        /** DesignAssetSemanticCategoryCatalogView */
+        DesignAssetSemanticCategoryCatalogView: {
+            /**
+             * Schema Version
+             * @constant
+             */
+            schema_version: "design-asset-semantic-categories-v1";
+            /** Categories */
+            categories: components["schemas"]["DesignAssetSemanticCategoryView"][];
+        };
+        /** DesignAssetSemanticCategoryView */
+        DesignAssetSemanticCategoryView: {
+            /** Code */
+            code: string;
+            /** Label */
+            label: string;
+        };
         /** DesignAssetSourceProfileView */
         DesignAssetSourceProfileView: {
             /** Accepted Extensions */
-            accepted_extensions: ("fbx" | "zip")[];
+            accepted_extensions: ("fbx" | "obj" | "zip")[];
             /** Max Byte Size */
             max_byte_size: number;
-            /** Zip Fbx File Count */
+            /** Zip Model File Count */
+            zip_model_file_count: number;
+            /**
+             * Zip Fbx File Count
+             * @deprecated
+             * @description 兼容旧客户端的 FBX ZIP 计数字段；新客户端必须使用 zip_model_file_count。
+             */
             zip_fbx_file_count: number;
             /** Static Mesh Only */
             static_mesh_only: boolean;
@@ -3398,7 +3432,7 @@ export interface components {
              * Format
              * @enum {string}
              */
-            format: "fbx" | "zip";
+            format: "fbx" | "obj" | "zip";
             /** Mime Type */
             mime_type: string;
             /** Object Path */
@@ -11000,6 +11034,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DesignAssetDerivationProfileView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_design_asset_semantic_categories_api_v1_admin_design_assets_semantic_categories_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignAssetSemanticCategoryCatalogView"];
                 };
             };
             /** @description Validation Error */

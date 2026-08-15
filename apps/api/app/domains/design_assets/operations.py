@@ -50,6 +50,7 @@ from app.domains.design_assets.schemas import (
     DesignAssetVersionUpdateRequest,
     DesignAssetVersionView,
 )
+from app.domains.design_assets.semantic_categories import normalize_semantic_category
 from app.domains.design_assets.source_ingestion import (
     SOURCE_UPLOAD_URL_EXPIRES_SECONDS,
     SourceIngestionError,
@@ -130,23 +131,22 @@ class DesignAssetOperationsService:
         data: DesignAssetCreateRequest,
         actor_id: str,
     ) -> DesignAssetOperationsDetail:
-        duplicate = self.db.scalar(
-            select(DesignAsset).where(
-                DesignAsset.tenant_id == tenant_id,
-                DesignAsset.code == data.code,
-                DesignAsset.deleted_at.is_(None),
-            )
-        )
-        if duplicate:
-            raise AssetOperationsError("DESIGN_ASSET_CODE_CONFLICT", "资产编码已存在", 409)
+        try:
+            semantic_category = normalize_semantic_category(data.semantic_category)
+        except ValueError as error:
+            raise AssetOperationsError(
+                "DESIGN_ASSET_SEMANTIC_CATEGORY_INVALID",
+                "请选择受支持的语义类别",
+            ) from error
         version_id = str(uuid4())
-        asset_id = str(uuid4())
+        asset_uuid = uuid4()
+        asset_id = str(asset_uuid)
         asset = DesignAsset(
             id=asset_id,
             tenant_id=tenant_id,
-            code=data.code,
+            code=f"DA-{asset_uuid.hex.upper()}",
             name=data.name,
-            semantic_category=data.semantic_category,
+            semantic_category=semantic_category,
             asset_kind=C.ASSET_KIND_FURNITURE,
             content_version="v1",
             status=C.ASSET_STATUS_DRAFT,
@@ -165,9 +165,6 @@ class DesignAssetOperationsService:
             license_name=data.license_name,
             license_source_url=data.license_source_url,
             quality_status=C.QUALITY_STATUS_PENDING,
-            width_mm=data.width_mm,
-            depth_mm=data.depth_mm,
-            height_mm=data.height_mm,
             default_orientation_deg=data.default_orientation_deg,
             source_uri=data.source_uri,
             source_registry=data.source_registry,
@@ -227,7 +224,13 @@ class DesignAssetOperationsService:
         if data.name is not None:
             asset.name = data.name
         if data.semantic_category is not None:
-            asset.semantic_category = data.semantic_category
+            try:
+                asset.semantic_category = normalize_semantic_category(data.semantic_category)
+            except ValueError as error:
+                raise AssetOperationsError(
+                    "DESIGN_ASSET_SEMANTIC_CATEGORY_INVALID",
+                    "请选择受支持的语义类别",
+                ) from error
         asset.updated_by = actor_id
         self.db.flush()
         return self.get_asset(tenant_id=tenant_id, asset_id=asset_id)
@@ -1028,7 +1031,7 @@ class DesignAssetOperationsService:
             source=(
                 DesignAssetSourceView(
                     file_name=version.source_file_name or "",
-                    format=cast(Literal["fbx", "zip"], version.source_format),
+                    format=cast(Literal["fbx", "obj", "zip"], version.source_format),
                     mime_type=version.source_mime_type or "application/octet-stream",
                     object_path=version.source_object_path or "",
                     content_hash=version.source_content_hash or "",
@@ -1073,6 +1076,19 @@ class DesignAssetOperationsService:
     def _activation_issue(self, version: DesignAssetVersion) -> dict[str, str] | None:
         if version.quality_status != C.QUALITY_STATUS_PASSED:
             return {"code": "quality_not_passed", "message": "整体质量审核必须通过"}
+        if self._source_ready(version):
+            readiness = self._readiness(version)
+            if not readiness["catalog_ready"]:
+                return {
+                    "code": "catalog_artifacts_incomplete",
+                    "message": "标准化主模型尚未完成自动派生与检查",
+                }
+            if not readiness["mobile_ready"]:
+                return {
+                    "code": "mobile_artifacts_incomplete",
+                    "message": "小程序 2D 与双 LOD 预览尚未完成自动派生与检查",
+                }
+            return None
         if not all(
             self._positive(v) for v in (version.width_mm, version.depth_mm, version.height_mm)
         ):
@@ -1098,19 +1114,6 @@ class DesignAssetOperationsService:
         bounds = version.canonical_bounds_json
         if not isinstance(bounds, dict) or not {"min_m", "max_m"}.issubset(bounds):
             return {"code": "canonical_bounds_missing", "message": "必须提供规范包围盒"}
-        if self._source_ready(version):
-            readiness = self._readiness(version)
-            if not readiness["catalog_ready"]:
-                return {
-                    "code": "catalog_artifacts_incomplete",
-                    "message": "标准化主模型尚未完成自动派生与检查",
-                }
-            if not readiness["mobile_ready"]:
-                return {
-                    "code": "mobile_artifacts_incomplete",
-                    "message": "小程序 2D 与双 LOD 预览尚未完成自动派生与检查",
-                }
-            return None
         lods = {lod.purpose: lod for lod in self._lods(version)}
         for purpose in sorted(C.LOD_PURPOSES):
             lod = lods.get(purpose)
@@ -1171,8 +1174,7 @@ class DesignAssetOperationsService:
             updated_at=job.updated_at,
         )
 
-    @staticmethod
-    def _artifact_view(artifact: DesignAssetArtifact) -> DesignAssetArtifactView:
+    def _artifact_view(self, artifact: DesignAssetArtifact) -> DesignAssetArtifactView:
         return DesignAssetArtifactView(
             id=artifact.id,
             derivation_job_id=artifact.derivation_job_id,
@@ -1181,6 +1183,11 @@ class DesignAssetOperationsService:
             format=artifact.format,
             mime_type=artifact.mime_type,
             object_path=artifact.object_path,
+            preview_url=(
+                self.storage.signed_url(artifact.object_path, 600)
+                if self.storage
+                else None
+            ),
             content_hash=artifact.content_hash,
             byte_size=artifact.byte_size,
             triangle_count=artifact.triangle_count,
@@ -1287,7 +1294,7 @@ class DesignAssetOperationsService:
     def _source_ready(version: DesignAssetVersion) -> bool:
         return bool(
             version.source_file_name
-            and version.source_format in {"fbx", "zip"}
+            and version.source_format in {"fbx", "obj", "zip"}
             and version.source_mime_type
             and version.source_object_path
             and C.is_sha256_hex(version.source_content_hash)

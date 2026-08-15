@@ -77,9 +77,10 @@
 
 复用当前 `design_assets` 作为稳定的逻辑资产身份，第一阶段保留以下主记录字段语义：
 
-- `code`：租户内稳定业务编码。
+- `code`：后端在创建时自动生成的租户内稳定业务编码，创建后不可修改。
 - `name`：运营可读名称。
-- `semantic_category`：`sofa`、`bed`、`wardrobe` 等稳定语义类别。
+- `semantic_category`：从版本化受控目录中选择的稳定语义类别，例如 `sofa`、`bed`、
+  `wardrobe`；新建与编辑接口拒绝自由文本类别。
 - `asset_kind`：第一阶段只允许 `furniture`。
 - `status`：逻辑资产生命周期。
 - `active_version_id`：当前线上版本；首次发布前为空。
@@ -118,7 +119,7 @@ design_asset_style_bindings
 - status                   # draft / active / retired / blocked
 - legacy license_status / license_name / license_source_url  # 仅兼容旧数据和来源登记，不参与审核/发布
 - quality_status
-- width_mm / depth_mm / height_mm
+- width_mm / depth_mm / height_mm  # 由规范化模型包围盒自动派生，运营界面只读
 - default_orientation_deg
 - anchor_json / bounding_box_json
 - canonical_frame_version
@@ -314,7 +315,7 @@ draft ──发布闸通过──> active ──正常退出──> retired
 
 详情页使用五个面板或标签页：
 
-1. **基础信息**：编码、名称、类别、尺寸、默认朝向、适用风格、来源。
+1. **基础信息**：自动编码、名称、受控类别、派生尺寸、默认朝向、适用风格、来源；编码和尺寸只读。
 2. **交付文件**：`plan_2d`、`preview`、`render` 的预览、版本、哈希、大小和质量状态。
 3. **标准坐标**：包围盒、正面轴、锚点和标准化矩阵；只允许高级编辑权限修改。
 4. **质量审核**：质量审核结果、自动检查项和人工审核备注；来源信息仅作登记展示。
@@ -325,11 +326,16 @@ draft ──发布闸通过──> active ──正常退出──> retired
 
 ### 6.3 新建与上传
 
-新建窗口直接收集元数据和三个交付文件：
+新建窗口只收集名称、受控语义类别和一个 FBX/OBJ/ZIP 源模型；独立 OBJ 仅保证几何导入，
+需要保留 MTL 与贴图时应上传包含一个 OBJ 主模型及其依赖的 ZIP：
 
-1. 填写编码、名称、语义类别、尺寸和来源。
-2. 同时选择 `plan_2d`、`preview`、`render` 三个用途文件；前端先创建草稿，再按同一内容版本依次上传。
-3. 任一上传失败时保留草稿并进入详情页补传，不自动删除已创建的资产。
+1. 管理端从 `GET /api/v1/admin/design-assets/semantic-categories` 读取版本化类别目录，只允许
+   选择目录内的规范 code，不提供自由创建选项。
+2. 前端创建草稿时不提交 `code` 或长宽高；后端生成不可变编码，同时创建第一个 `draft`
+   版本，初始尺寸为空。
+3. 源模型直传完成后，独立派生 Worker 从规范包围盒自动写入长、宽、高，并生成 2D、
+   小程序双 LOD 预览和 AI 控制产物，无需逐个外部上传派生文件。
+4. 任一上传或派生步骤失败时保留草稿并进入详情页诊断或重试，不自动删除已创建的资产。
 
 大文件不以 Base64 经过 FastAPI。管理端先申请短时上传凭证，直接上传对象存储，再调用
 完成接口让后端执行 HEAD、哈希、类型和大小复核。上传未完成或完成复核失败时不得创建
@@ -441,18 +447,21 @@ GET /api/v1/admin/design-assets/{asset_id}
 ### 8.2 创建和编辑
 
 ```http
+GET   /api/v1/admin/design-assets/semantic-categories
 POST  /api/v1/admin/design-assets
 PATCH /api/v1/admin/design-assets/{asset_id}
 POST  /api/v1/admin/design-assets/{asset_id}/versions
 PATCH /api/v1/admin/design-assets/{asset_id}/versions/{version_id}
 ```
 
-- 新建逻辑资产时同时创建第一个 `draft` 版本。
-- 资产 `PATCH` 只修改名称、类别和风格绑定等主记录元数据。
-- 版本 `PATCH` 只允许修改 `draft` 版本的尺寸、朝向、源和审核前元数据，并携带
-  `expected_updated_at` 或等价并发令牌。
+- 类别目录是创建与编辑的服务端权威输入；历史 `closet`、`bathroom`、`lamp` 仅在兼容层
+  归一化，不作为管理端选项返回。
+- 新建逻辑资产时由服务端生成编码并同时创建第一个 `draft` 版本；创建请求不接受编码或尺寸。
+- 资产 `PATCH` 只修改名称、受控类别和风格绑定等主记录元数据。
+- 常规尺寸和标准坐标由源模型派生服务写入。版本 `PATCH` 中的旧尺寸字段只作为历史兼容与
+  运维修复入口保留，不在管理端新建流程暴露；修复正式交付内容时应重新派生新版本。
 - 已发布资产需要变更交付内容时，通过 `/versions` 创建新内容版本；旧版本继续可读。
-- 编码和租户不可修改。
+- 自动编码和租户不可修改。
 
 ### 8.3 上传
 

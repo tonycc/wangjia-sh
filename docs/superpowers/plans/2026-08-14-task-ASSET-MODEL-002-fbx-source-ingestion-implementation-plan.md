@@ -1,4 +1,4 @@
-# ASSET-MODEL-002 FBX 源文件直传与加工任务实施计划
+# ASSET-MODEL-002 FBX/OBJ 源文件直传与加工任务实施计划
 
 状态: 已完成（2026-08-14）
 
@@ -12,7 +12,8 @@
 
 ## 1. 任务目标
 
-完成设计模型自动派生优化的 M1：管理端只选择一个 FBX 或“单 FBX + 本地贴图”的 ZIP，
+完成设计模型自动派生优化的 M1：管理端只选择一个 Binary FBX、一个独立 OBJ，或包含一个
+FBX/OBJ 主模型及其本地 MTL/贴图依赖的 ZIP，
 通过短时预签名 PUT 直接上传到生产 COS / 本地 S3 兼容对象存储；后端完成接口流式复核
 对象大小、真实 SHA-256、文件签名与 ZIP 安全规则，登记不可变源文件并幂等创建 `queued`
 派生任务。
@@ -60,9 +61,9 @@ GET  /api/v1/admin/design-assets/{asset_id}/versions/{version_id}/derivation-job
 - [x] 冻结 M1 数据模型、上传协议、流式校验、幂等和暂存对象处理边界。
 - [x] 扩展 S3 兼容 Storage，支持预签名 PUT、HEAD、复制和精确删除，并增加核心测试。
 - [x] 新增上传意图、Artifact、DerivationJob、ValidationReport models 与 Alembic migration。
-- [x] 实现 FBX/ZIP 源文件安全校验、上传意图、完成复核和任务幂等创建服务。
+- [x] 实现 FBX/OBJ/ZIP 源文件安全校验、上传意图、完成复核和任务幂等创建服务。
 - [x] 暴露上传与任务查询 API，扩展资产详情的源文件和派生状态响应。
-- [x] 管理端新建/详情切换为单个 FBX/ZIP 直传，移除正常流程的三个交付文件选择器。
+- [x] 管理端新建/详情切换为单个 FBX/OBJ/ZIP 直传，移除正常流程的三个交付文件选择器。
 - [x] 导出 OpenAPI、生成 API client，并运行迁移、后端、管理端和契约验证。
 - [x] 同步主计划、本计划状态、验证记录及 M2 前置条件。
 
@@ -98,10 +99,10 @@ git diff --check
 
 完成内容：
 
-- 管理端正常流程只选择一个 FBX/ZIP；浏览器使用 15 分钟预签名 PUT 直传对象存储，文件字节
+- 管理端正常流程只选择一个 FBX/OBJ/ZIP；浏览器使用 15 分钟预签名 PUT 直传对象存储，文件字节
   不经过 FastAPI。
-- 完成接口执行 HEAD、上传意图元数据、MIME、大小、流式 SHA-256、FBX 签名和 ZIP 路径、
-  文件数、压缩比及解压总量检查，再复制到内容哈希不可变对象键。
+- 完成接口执行 HEAD、上传意图元数据、MIME、大小、流式 SHA-256、Binary FBX/OBJ 结构和
+  ZIP 路径、主模型数量、依赖、压缩比及解压总量检查，再复制到内容哈希不可变对象键。
 - 同文件重试复用有效意图；换文件会使旧意图失效；完成请求、源登记和 DerivationJob 创建
   均保持幂等，并通过版本行锁收敛同版本并发。
 - 新增四张 M1 基础表和版本源元数据；源入库后只创建真实 `queued` 任务，不伪造 Artifact。
@@ -120,6 +121,9 @@ git diff --check
 - `bash -n scripts/start-local.sh` 与 `git diff --check`：通过。
 - 额外执行的仓库级 `alembic check` 仍报告任务开始前已存在的家具布局索引、酷家乐外键和
   渲染表字段漂移；输出未包含本任务新增表或字段。该既有漂移不在 ASSET-MODEL-002 范围内。
+
+OBJ 增量验证（2026-08-15）：上传准入和完成复核已扩展至独立 OBJ 与 OBJ 依赖 ZIP，定向及
+相关设计资产/Worker/部署回归共 `67 passed`；OpenAPI/client、管理端上传入口和当前规格已同步。
 
 M2 前置条件已满足。下一阶段需要单独创建任务级计划，由转换 Worker 消费 `queued`
 DerivationJob，真实生成、校验并上传 `canonical`、`plan_2d`、`preview_lod1`、

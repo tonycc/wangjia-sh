@@ -10,11 +10,15 @@ from pathlib import Path
 from app.domains.design_assets.artifact_validation import validate_converter_artifacts
 from app.domains.design_assets.derivation import DerivationRequestV1, load_derivation_manifest
 
+EXPECTED_CANONICAL_TEXTURE_EDGE = 4096
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument("--request", type=Path, required=True)
     parser.add_argument("--compare-request", type=Path)
+    parser.add_argument("--require-texture", action="store_true")
+    parser.add_argument("--require-mobile-optimization", action="store_true")
     arguments = parser.parse_args()
     request = DerivationRequestV1.model_validate_json(arguments.request.read_bytes())
     manifest, artifacts = load_derivation_manifest(
@@ -38,6 +42,35 @@ def main() -> None:
         raise RuntimeError("worker image smoke used an invalid canonical frame")
     if manifest.canonical_forward_axis != "+Z":
         raise RuntimeError("worker image smoke produced an invalid forward axis")
+    if arguments.require_texture:
+        canonical = next(
+            artifact.declaration
+            for artifact in validated
+            if artifact.declaration.purpose == "canonical"
+        )
+        if not canonical.max_texture_edge_px:
+            raise RuntimeError("worker image smoke did not preserve the OBJ package texture")
+    if arguments.require_mobile_optimization:
+        declarations = {
+            artifact.declaration.purpose: artifact.declaration
+            for artifact in validated
+            if artifact.declaration.purpose != "appearance_ref"
+        }
+        profiles = {
+            profile["purpose"]: profile
+            for profile in request.profile["artifacts"]
+        }
+        canonical = declarations["canonical"]
+        lod1 = declarations["preview_lod1"]
+        lod2 = declarations["preview_lod2"]
+        if canonical.max_texture_edge_px != EXPECTED_CANONICAL_TEXTURE_EDGE:
+            raise RuntimeError("worker image smoke did not resize the oversized texture")
+        if not (
+            canonical.material_count > lod1.material_count > lod2.material_count
+            and lod1.material_count <= profiles["preview_lod1"]["max_material_count"]
+            and lod2.material_count <= profiles["preview_lod2"]["max_material_count"]
+        ):
+            raise RuntimeError("worker image smoke did not consolidate mobile materials")
     expected_bounds = ((-0.5, 0.0, -0.4), (0.5, 1.0, 0.4))
     actual_bounds = (manifest.canonical_bounds.min_m, manifest.canonical_bounds.max_m)
     if any(
@@ -56,7 +89,7 @@ def main() -> None:
             expected_source_hash=comparison_request.source_content_hash,
         )
         if request.source_content_hash == request.conversion_input_hash:
-            raise RuntimeError("ZIP smoke did not preserve separate package and FBX hashes")
+            raise RuntimeError("ZIP smoke did not preserve separate package and model hashes")
         actual_hashes = _artifact_hashes(validated)
         comparison_hashes = _artifact_hashes(
             validate_converter_artifacts(comparison_artifacts)

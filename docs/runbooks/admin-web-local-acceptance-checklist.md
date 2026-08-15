@@ -16,6 +16,15 @@ npm install
 npm run start:local
 ```
 
+- [ ] 在另一个终端启动管理端开发服务器:
+
+```sh
+npm run dev:admin
+```
+
+- [ ] 首次启动确认固定 Blender 镜像构建成功，`model-derivation-worker` 健康；上传 FBX/OBJ/ZIP
+  后任务不应长期停留在 `queued`。
+
 - [ ] 如果使用本地 MinIO，确认启动脚本已自动启动；也可显式使用:
 
 ```sh
