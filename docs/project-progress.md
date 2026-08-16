@@ -1,6 +1,6 @@
 # 项目当前状态
 
-更新日期：2026-08-03
+更新日期：2026-08-16
 
 本文档只描述当前代码和当前待办。已退出方案、逐任务过程和历史验证记录通过 Git 历史
 追溯，不再在此维护。
@@ -9,10 +9,12 @@
 
 项目由以下运行组件组成：
 
-- 微信小程序：用户登录、户型搜索、结构确认、空间命名、家具布局、用户自主相机、
-  渲染任务、结果查看和咨询线索。
+- 微信小程序（独立仓库 `wangjia-sh-app`）：用户登录、户型搜索、结构确认、空间命名、
+  家具布局、用户自主相机、渲染任务、结果查看和咨询线索。
 - FastAPI API：身份、租户、户型、布局、渲染、质量报告、设计资产、材料和智能算量。
 - Celery worker：AI 渲染、质量评测、任务收敛、通知和导出。
+- 独立 `model-derivation` Worker（CPU-only 固定 Blender 镜像）：消费 FBX/OBJ/ZIP
+  上传后的派生任务，离线生成设计模型各类交付产物。
 - Vue 管理端：业务运营、渲染管理、设计资产、IAM、材料和智能算量。
 - PostgreSQL、Redis 和 S3 兼容对象存储；当前生产架构使用私有 MinIO。
 
@@ -60,12 +62,17 @@ PBR、Blender、PBR shadow、Liblib、旧 Refiner、单图协议、系统最佳�
 ## 4. 当前数据与资产架构
 
 - 户型、结构快照、布局 revision、SceneSpec 和渲染资产均保存到后端数据库。
-- 渲染图片和上传文件保存到 S3 兼容对象存储，通过受控签名 URL 访问。
+- 渲染图片、上传源文件和派生交付产物保存到 S3 兼容对象存储，通过受控签名 URL 访问；
+  数据库 manifest 只存 `storage://` 内部句柄，签名 URL 在 API 出参边界动态翻译。
 - 设计资产元数据位于 `design_assets`、`design_asset_versions`、
-  `design_asset_lods` 和 `design_asset_reviews`。
+  `design_asset_lods`、`design_asset_reviews` 和 `design_asset_artifacts`。
+- 设计模型以 FBX/OBJ/ZIP 单源上传，由 `model-derivation` Worker 派生 `canonical`、
+  `plan_2d`、`preview_lod1`、`preview_lod2`、`ai_control` 和 `appearance_ref`
+  （不生成 `preview_lod0`）；派生成功将 `preview_lod1`/`canonical` 桥接为场景编译目录
+  识别的 `preview`/`render` LOD。
 - 一个可发布设计资产需要 `plan_2d`、`preview`、`render` 三类交付文件和完整尺寸、
   来源及质量审核。
-- 质量审核通过后自动发布；已发布资产不可直接删除。
+- 质量审核通过后自动发布；已发布资产须先下线（retire）后方可删除。
 - Alembic 历史迁移是生产数据库升级链的一部分，必须保留，不能按“历史文件”删除。
 
 ## 5. 当前管理端
@@ -75,11 +82,13 @@ PBR、Blender、PBR shadow、Liblib、旧 Refiner、单图协议、系统最佳�
 - 统一身份、角色、权限和审计。
 - 用户、线索、渲染任务、风格模板和运行时配置。
 - 材料库与智能算量。
-- 设计资产列表、详情、新建、交付文件上传、质量审核、自动发布和删除。
+- 设计资产列表、详情、新建、源文件上传触发自动派生、派生证据、质量审核、自动发布、
+  下线和删除。
 - access token 过期后使用 refresh token 自动续期并重试原请求。
 
-设计资产运营管理仍处于阶段 A 闭环，当前工作区包含尚未提交的后端迁移、管理 API、
-管理端页面和历史状态对账修复。
+设计资产运营管理阶段 A 闭环已落地；模型输入与派生规则由 ASSET-MODEL 系列（M0–M3）
+覆盖，派生 GLB 经场景编译签名 URL 下发的小程序交付服务端链路已打通，真机接入在
+小程序独立仓库侧待实施。
 
 ## 6. 当前环境
 
@@ -93,30 +102,29 @@ PBR、Blender、PBR shadow、Liblib、旧 Refiner、单图协议、系统最佳�
 
 ## 7. 当前待办
 
-1. 完成并提交设计资产运营管理阶段 A，执行生产 Alembic migration 和历史数据对账。
-2. 使用新任务完成 AI-RENDER-620 R8 真实小程序、酷家乐、对象存储和供应商链路复测。
-3. 完成户型墙体编辑设计中尚未实施的安全编辑能力。
-4. 继续验证布局草稿到彩平预览的加载速度、家具素材质量和跨端一致性。
-5. 配置微信订阅消息模板，或确认移除未启用的订阅通知能力。
-6. 提交并按功能边界拆分当前工作区改动，形成可发布候选 SHA。
+1. 完成 ASSET-MODEL-003 剩余验收：任务层显式重试与 attempt 证据/任务级清理、真实业务
+   模型质量复核、真实腾讯云宿主机验收（含 COS/CORS/CAM 与故障隔离回滚）。
+2. 小程序独立仓库接入 3D 查看器，消费 `preview_lod.uri`/`glb_url` 签名 URL 完成真机
+   加载验收（ASSET-MODEL-004 / M3 退出条件）。
+3. 使用新任务完成 AI-RENDER-620 R8 真实小程序、酷家乐、对象存储和供应商链路复测。
+4. 完成户型墙体编辑设计中尚未实施的安全编辑能力。
+5. 继续验证布局草稿到彩平预览的加载速度、家具素材质量和跨端一致性。
+6. 配置微信订阅消息模板，或确认移除未启用的订阅通知能力。
 
 ## 8. 当前验证基线
 
-第二轮历史清理后的完整本地验证：
+发布/合并前按受影响范围执行以下验证（具体通过数以代码当前 `main` 实测为准）：
 
-- 后端 pytest：`2190 passed`，`0 warnings`。
-- 后端 Ruff：通过。
-- 管理端测试：24 个文件、84 项测试通过。
-- 管理端 typecheck、lint、UI 校验：通过。
-- 小程序测试：12 个文件、68 项测试通过。
-- 小程序 typecheck、lint、项目配置与 UI 校验：通过。
-- OpenAPI drift、API client 与共享契约 typecheck：通过。
-- Alembic 单一 head 校验：通过。
-- AI 退役路径静态扫描：通过。
-- `git diff --check`：通过。
+- 后端 pytest 全量、Ruff。
+- 管理端 typecheck、ESLint、单元测试与 UI 契约校验。
+- OpenAPI drift、`packages/api-client` 重生成与共享契约 typecheck。
+- Alembic 单一 head 校验、空库与现有库升级。
+- AI 退役路径静态扫描（阻止已删除渲染链回归）。
+- 生产部署 smoke 与本地/生产 Compose 展开。
+- `git diff --check`。
 
-发布前仍需按受影响范围执行 OpenAPI drift、管理端 UI 校验、小程序 lint/test/UI 校验、
-Alembic 空库与现有库升级，以及生产部署 smoke。
+小程序已迁移至独立仓库 `wangjia-sh-app`，其测试、typecheck、lint 与发布校验在该
+仓库执行，不再计入本仓库验证基线。
 
 ## 9. 权威入口
 
@@ -124,5 +132,6 @@ Alembic 空库与现有库升级，以及生产部署 smoke。
 - 当前 AI 渲染架构：[AI 唯一生产渲染链](superpowers/specs/2026-07-24-ai-only-production-rendering-design.md)
 - 当前相机方案：[效果图页面用户自主相机设计](superpowers/specs/2026-08-03-render-space-user-camera-design.md)
 - 当前设计资产方案：[设计资产运营管理设计](superpowers/specs/2026-08-02-design-asset-operations-management-design.md)
+- 当前模型派生方案：[设计模型自动派生优化设计](superpowers/specs/2026-08-14-design-model-derivation-optimization-design.md)
 - 本地开发：[本地开发 runbook](runbooks/local-development.md)
 - 生产部署：[腾讯云轻量应用服务器部署 runbook](runbooks/tencent-lighthouse-production-deployment.md)
