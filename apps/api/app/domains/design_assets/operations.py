@@ -28,7 +28,6 @@ from app.domains.design_assets.models import (
     DesignAsset,
     DesignAssetArtifact,
     DesignAssetDerivationJob,
-    DesignAssetLod,
     DesignAssetReview,
     DesignAssetSourceUploadIntent,
     DesignAssetValidationReport,
@@ -200,16 +199,6 @@ class DesignAssetOperationsService:
         for version in versions:
             version.deleted_at = deleted_at
             version.updated_by = actor_id
-        lods = self.db.scalars(
-            select(DesignAssetLod).where(
-                DesignAssetLod.tenant_id == tenant_id,
-                DesignAssetLod.design_asset_id == asset_id,
-                DesignAssetLod.deleted_at.is_(None),
-            )
-        ).all()
-        for lod in lods:
-            lod.deleted_at = deleted_at
-            lod.updated_by = actor_id
         self.db.flush()
 
     def update_asset(
@@ -695,72 +684,6 @@ class DesignAssetOperationsService:
                 logger.exception("failed to enqueue retried design asset derivation job %s", job.id)
         return self._derivation_job_view(job)
 
-    def upload_lod(
-        self,
-        *,
-        tenant_id: str,
-        asset_id: str,
-        version_id: str,
-        purpose: str,
-        file_name: str,
-        mime_type: str,
-        content: bytes,
-        actor_id: str,
-    ) -> DesignAssetOperationsDetail:
-        if self.storage is None:
-            raise AssetOperationsError("OBJECT_STORAGE_UNAVAILABLE", "对象存储未配置", 503)
-        version = self._version(tenant_id, asset_id, version_id)
-        if version.status != C.ASSET_STATUS_DRAFT:
-            raise AssetOperationsError("ASSET_VERSION_NOT_DRAFT", "只有草稿版本可上传", 409)
-        fmt = self._validate_file(purpose, file_name, mime_type, content)
-        digest = hashlib.sha256(content).hexdigest()
-        path = (
-            f"design-assets/{tenant_id}/{asset_id}/{version.content_version}/"
-            f"{purpose}/{digest}.{fmt}"
-        )
-        self.storage.put_bytes(path, mime_type, content, public_read=False)
-        lod = self.db.scalar(
-            select(DesignAssetLod).where(
-                DesignAssetLod.tenant_id == tenant_id,
-                DesignAssetLod.design_asset_id == asset_id,
-                DesignAssetLod.design_asset_version_id == version_id,
-                DesignAssetLod.purpose == purpose,
-                DesignAssetLod.deleted_at.is_(None),
-            )
-        )
-        if lod is None:
-            lod = DesignAssetLod(
-                id=str(uuid4()),
-                tenant_id=tenant_id,
-                design_asset_id=asset_id,
-                design_asset_version_id=version_id,
-                purpose=purpose,
-                format=fmt,
-                content_version=version.content_version,
-                uri=f"storage://{path}",
-                object_path=path,
-                mime_type=mime_type,
-                content_hash=digest,
-                byte_size=len(content),
-                quality_status=C.QUALITY_STATUS_PENDING,
-                created_by=actor_id,
-                updated_by=actor_id,
-            )
-            self.db.add(lod)
-        else:
-            lod.format = fmt
-            lod.uri = f"storage://{path}"
-            lod.object_path = path
-            lod.mime_type = mime_type
-            lod.content_hash = digest
-            lod.byte_size = len(content)
-            lod.quality_status = C.QUALITY_STATUS_PENDING
-            lod.updated_by = actor_id
-        version.quality_status = C.QUALITY_STATUS_PENDING
-        version.updated_by = actor_id
-        self.db.flush()
-        return self.get_asset(tenant_id=tenant_id, asset_id=asset_id)
-
     def review(
         self,
         *,
@@ -779,9 +702,8 @@ class DesignAssetOperationsService:
         if review_type != "quality" or decision not in {"passed", "failed"}:
             raise AssetOperationsError("INVALID_REVIEW_DECISION", "质量审核结论无效")
         version.quality_status = decision
-        for lod in self._lods(version):
-            lod.quality_status = decision
-            lod.updated_by = actor_id
+        # ASSET-ROOT-001：人审结论只落在 version.quality_status / 后续 asset 状态；
+        # artifacts 不可变、派生即 passed，产物层不再叠加人审（原 lods 循环已删除）。
         self.db.add(
             DesignAssetReview(
                 id=str(uuid4()),
@@ -909,18 +831,6 @@ class DesignAssetOperationsService:
             .order_by(DesignAssetVersion.created_at.desc())
         )
 
-    def _lods(self, version: DesignAssetVersion) -> list[DesignAssetLod]:
-        return list(
-            self.db.scalars(
-                select(DesignAssetLod).where(
-                    DesignAssetLod.tenant_id == version.tenant_id,
-                    DesignAssetLod.design_asset_id == version.design_asset_id,
-                    DesignAssetLod.design_asset_version_id == version.id,
-                    DesignAssetLod.deleted_at.is_(None),
-                )
-            ).all()
-        )
-
     def _derivation_jobs(self, version: DesignAssetVersion) -> list[DesignAssetDerivationJob]:
         return list(
             self.db.scalars(
@@ -993,7 +903,7 @@ class DesignAssetOperationsService:
             ai_ready=readiness["ai_ready"],
             derivation_status=(jobs[0].status if jobs else "not_started"),
             missing_purposes=(
-                version_view.missing_purposes if version_view else list(C.LOD_PURPOSES)
+                version_view.missing_purposes if version_view else list(C.ARTIFACT_PURPOSES)
             ),
             activation_issue=(version_view.activation_issue if version_view else None),
             updated_at=asset.updated_at,
@@ -1002,16 +912,16 @@ class DesignAssetOperationsService:
     def _version_view(self, version: DesignAssetVersion | None) -> DesignAssetVersionView | None:
         if version is None:
             return None
-        lods = self._lods(version)
         jobs = self._derivation_jobs(version)
         artifacts = self._artifacts(version)
         reports = self._validation_reports(version)
+        default_artifacts = [a for a in artifacts if a.variant == "default"]
         missing = [
             purpose
-            for purpose in sorted(C.LOD_PURPOSES)
+            for purpose in sorted(C.ARTIFACT_PURPOSES)
             if not any(
-                lod.purpose == purpose and lod.quality_status == C.QUALITY_STATUS_PASSED
-                for lod in lods
+                a.purpose == purpose and a.quality_status == C.QUALITY_STATUS_PASSED
+                for a in default_artifacts
             )
         ]
         return DesignAssetVersionView(
@@ -1045,24 +955,24 @@ class DesignAssetOperationsService:
             canonical_forward_axis=version.canonical_forward_axis,
             lods=[
                 DesignAssetLodView(
-                    id=lod.id,
-                    purpose=lod.purpose,
-                    format=lod.format,
-                    content_version=lod.content_version,
-                    object_path=lod.object_path,
+                    id=a.id,
+                    purpose=a.purpose,
+                    format=a.format,
+                    content_version=version.content_version,
+                    object_path=a.object_path,
                     preview_url=(
-                        self.storage.signed_url(lod.object_path, 600)
-                        if self.storage and lod.object_path
+                        self.storage.signed_url(a.object_path, 600)
+                        if self.storage and a.object_path
                         else None
                     ),
-                    mime_type=lod.mime_type,
-                    pixel_width=lod.pixel_width,
-                    pixel_height=lod.pixel_height,
-                    content_hash=lod.content_hash,
-                    byte_size=lod.byte_size,
-                    quality_status=lod.quality_status,
+                    mime_type=a.mime_type,
+                    pixel_width=None,
+                    pixel_height=None,
+                    content_hash=a.content_hash,
+                    byte_size=a.byte_size,
+                    quality_status=a.quality_status,
                 )
-                for lod in lods
+                for a in default_artifacts
             ],
             derivation_jobs=[self._derivation_job_view(job) for job in jobs],
             artifacts=[self._artifact_view(artifact) for artifact in artifacts],
@@ -1114,12 +1024,17 @@ class DesignAssetOperationsService:
         bounds = version.canonical_bounds_json
         if not isinstance(bounds, dict) or not {"min_m", "max_m"}.issubset(bounds):
             return {"code": "canonical_bounds_missing", "message": "必须提供规范包围盒"}
-        lods = {lod.purpose: lod for lod in self._lods(version)}
-        for purpose in sorted(C.LOD_PURPOSES):
-            lod = lods.get(purpose)
-            if lod is None or lod.quality_status != C.QUALITY_STATUS_PASSED:
+        arts = {
+            a.purpose: a for a in self._artifacts(version) if a.variant == "default"
+        }
+        # 激活必需集合：preview_lod2 初期为可选下发（见 C 端交付计划），不计入激活闸，
+        # 避免存量已激活/待激活资产因缺 preview_lod2 被 lod_missing 挡住。
+        activation_purposes = sorted(C.ARTIFACT_PURPOSES - {C.ARTIFACT_PURPOSE_PREVIEW_LOD2})
+        for purpose in activation_purposes:
+            art = arts.get(purpose)
+            if art is None or art.quality_status != C.QUALITY_STATUS_PASSED:
                 return {"code": "lod_missing", "message": f"{purpose} 文件需先完成质量审核"}
-            if not lod.object_path or not lod.content_hash or not lod.byte_size:
+            if not art.object_path or not art.content_hash or not art.byte_size:
                 return {"code": "lod_invalid", "message": f"{purpose} 文件元数据不完整"}
         return None
 
@@ -1340,23 +1255,3 @@ class DesignAssetOperationsService:
     @staticmethod
     def _positive(value: float | None) -> bool:
         return value is not None and math.isfinite(value) and value > 0
-
-    @staticmethod
-    def _validate_file(purpose: str, file_name: str, mime_type: str, content: bytes) -> str:
-        if purpose not in C.LOD_PURPOSES:
-            raise AssetOperationsError("INVALID_LOD_PURPOSE", "不支持的交付文件用途")
-        suffix = file_name.rsplit(".", 1)[-1].lower() if "." in file_name else ""
-        if purpose == C.LOD_PURPOSE_PLAN_2D:
-            if suffix not in {"png", "webp"} or mime_type not in {"image/png", "image/webp"}:
-                raise AssetOperationsError("UPLOAD_TYPE_INVALID", "2D 文件必须是 PNG 或 WebP")
-            if not (content.startswith(b"\x89PNG") or content.startswith(b"RIFF")):
-                raise AssetOperationsError("UPLOAD_SIGNATURE_INVALID", "2D 文件签名无效")
-        else:
-            if suffix != "glb" or mime_type not in {
-                "model/gltf-binary",
-                "application/octet-stream",
-            }:
-                raise AssetOperationsError("UPLOAD_TYPE_INVALID", "3D 文件必须是 GLB")
-            if not content.startswith(b"glTF"):
-                raise AssetOperationsError("UPLOAD_SIGNATURE_INVALID", "GLB 文件签名无效")
-        return suffix

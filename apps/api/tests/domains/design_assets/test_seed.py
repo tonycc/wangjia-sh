@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.tenancy import DEFAULT_TENANT_ID
 from app.domains.design_assets import constants as C
-from app.domains.design_assets.models import DesignAsset, DesignAssetLod
+from app.domains.design_assets.models import DesignAsset
 from app.domains.design_assets.seed import (
     SEED_FURNITURE_MODELS,
     seed_furniture_manifest,
@@ -75,11 +75,8 @@ def test_manifest_covers_exactly_eleven_miniapp_models() -> None:
 def test_seed_is_idempotent_and_preserves_manual_fields(db_session: Session) -> None:
     first = seed_miniapp_furniture_design_assets(db_session)
     assert first["assets"] == 11
-    assert first["lods"] == 11
     asset_count = db_session.scalar(select(func.count()).select_from(DesignAsset))
-    lod_count = db_session.scalar(select(func.count()).select_from(DesignAssetLod))
     assert asset_count == 11
-    assert lod_count == 11
 
     sofa = db_session.scalar(
         select(DesignAsset).where(
@@ -98,7 +95,6 @@ def test_seed_is_idempotent_and_preserves_manual_fields(db_session: Session) -> 
 
     second = seed_miniapp_furniture_design_assets(db_session)
     assert second["assets"] == 0
-    assert second["lods"] == 0
     assert db_session.scalar(select(func.count()).select_from(DesignAsset)) == 11
 
     reloaded = db_session.scalar(
@@ -162,18 +158,12 @@ def test_seed_revives_soft_deleted_original_seed_state(db_session: Session) -> N
     # 仍保持 draft/unverified/pending
     assert sofa.status == C.ASSET_STATUS_DRAFT
     sofa.deleted_at = now_utc()
-    lod = db_session.scalar(
-        select(DesignAssetLod).where(DesignAssetLod.design_asset_id == sofa.id)
-    )
-    assert lod is not None
-    lod.deleted_at = now_utc()
     db_session.commit()
 
     result = seed_miniapp_furniture_design_assets(
         db_session, tenant_id=DEFAULT_TENANT_ID
     )
     assert result["revived_assets"] == 1
-    assert result["revived_lods"] == 1
     assert result["assets"] == 0
     assert result["skipped_soft_deleted"] == []
 
@@ -185,11 +175,6 @@ def test_seed_revives_soft_deleted_original_seed_state(db_session: Session) -> N
     )
     assert reloaded is not None
     assert reloaded.deleted_at is None
-    lod_reloaded = db_session.scalar(
-        select(DesignAssetLod).where(DesignAssetLod.design_asset_id == sofa.id)
-    )
-    assert lod_reloaded is not None
-    assert lod_reloaded.deleted_at is None
 
 
 def test_seed_skips_soft_deleted_manual_assets(db_session: Session) -> None:
@@ -235,11 +220,6 @@ def test_seed_skips_soft_deleted_manual_assets(db_session: Session) -> None:
     assert sofa is not None
     assert sofa.deleted_at is not None
     assert sofa.source_registry == "manual"
-    assert db_session.scalar(
-        select(func.count()).select_from(DesignAssetLod).where(
-            DesignAssetLod.design_asset_id == sofa.id
-        )
-    ) == 0
 
 
 def test_seed_skips_live_manual_same_code_without_attaching_lod(
@@ -271,7 +251,6 @@ def test_seed_skips_live_manual_same_code_without_attaching_lod(
     )
     assert "sofa" in result["skipped_non_seed"]
     assert result["assets"] == 10
-    assert result["lods"] == 10
     sofa = db_session.scalar(
         select(DesignAsset).where(
             DesignAsset.tenant_id == DEFAULT_TENANT_ID,
@@ -280,23 +259,12 @@ def test_seed_skips_live_manual_same_code_without_attaching_lod(
     )
     assert sofa is not None
     assert sofa.source_registry == "manual"
-    assert db_session.scalar(
-        select(func.count()).select_from(DesignAssetLod).where(
-            DesignAssetLod.design_asset_id == sofa.id
-        )
-    ) == 0
 
 
-def test_seed_does_not_revive_soft_deleted_lod_on_active_seed_asset(
+def test_active_seed_asset_without_artifacts_hidden_from_resolver(
     db_session: Session,
 ) -> None:
-    from app.domains.design_assets.constants import (
-        LOD_PURPOSE_PREVIEW,
-        LOD_PURPOSE_RENDER,
-        QUALITY_STATUS_PASSED,
-    )
-    from app.domains.identity.base import now_utc
-
+    """seed 资产即便人工置为 active，因无 artifacts（编译读 artifacts）仍不进 resolver。"""
     seed_miniapp_furniture_design_assets(db_session, tenant_id=DEFAULT_TENANT_ID)
     sofa = db_session.scalar(
         select(DesignAsset).where(
@@ -307,37 +275,14 @@ def test_seed_does_not_revive_soft_deleted_lod_on_active_seed_asset(
     assert sofa is not None
     sofa.status = C.ASSET_STATUS_ACTIVE
     sofa.license_status = C.LICENSE_STATUS_VERIFIED
-    sofa.license_name = "reviewed"
     sofa.quality_status = C.QUALITY_STATUS_PASSED
     sofa.width_mm = 2200
     sofa.depth_mm = 900
     sofa.height_mm = 800
-
-    preview = db_session.scalar(
-        select(DesignAssetLod).where(
-            DesignAssetLod.design_asset_id == sofa.id,
-            DesignAssetLod.purpose == LOD_PURPOSE_PREVIEW,
-        )
-    )
-    assert preview is not None
-    preview.content_hash = "a" * 64
-    preview.quality_status = QUALITY_STATUS_PASSED
-    preview.deleted_at = now_utc()
-
-    # 补齐 render LOD 使激活态完整；软删 preview 后 resolver 应隐藏
-    db_session.add(
-        DesignAssetLod(
-            id=f"{sofa.id}-render",
-            tenant_id=DEFAULT_TENANT_ID,
-            design_asset_id=sofa.id,
-            purpose=LOD_PURPOSE_RENDER,
-            format=C.LOD_FORMAT_GLB,
-            content_version=C.SEED_CONTENT_VERSION,
-            uri=sofa.source_uri or "https://example.com/sofa-render.glb",
-            content_hash="b" * 64,
-            quality_status=QUALITY_STATUS_PASSED,
-        )
-    )
+    sofa.canonical_frame_version = 1
+    sofa.source_to_canonical_matrix_json = [1.0 if i % 5 == 0 else 0.0 for i in range(16)]
+    sofa.canonical_bounds_json = {"min_m": [0, 0, 0], "max_m": [1, 1, 1]}
+    sofa.canonical_forward_axis = "+Z"
     db_session.commit()
 
     from app.domains.design_assets.service import (
@@ -346,17 +291,7 @@ def test_seed_does_not_revive_soft_deleted_lod_on_active_seed_asset(
     )
 
     svc = DesignAssetCatalogService(db_session)
-    with pytest.raises(DesignAssetNotFoundError):
-        svc.get_design_asset(tenant_id=DEFAULT_TENANT_ID, asset_id=sofa.id)
-
-    result = seed_miniapp_furniture_design_assets(
-        db_session, tenant_id=DEFAULT_TENANT_ID
-    )
-    assert result["revived_lods"] == 0
-    assert result["assets"] == 0
-
-    db_session.refresh(preview)
-    assert preview.deleted_at is not None
+    # 无 artifacts → integrity 报 lod_missing → resolver 隐藏
     with pytest.raises(DesignAssetNotFoundError):
         svc.get_design_asset(tenant_id=DEFAULT_TENANT_ID, asset_id=sofa.id)
 

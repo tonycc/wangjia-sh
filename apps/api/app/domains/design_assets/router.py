@@ -1,9 +1,8 @@
 from __future__ import annotations
 
 from typing import Annotated
-from urllib.parse import unquote
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
@@ -299,40 +298,6 @@ def retry_design_asset_derivation_job(
             asset_id=asset_id,
             version_id=version_id,
             job_id=job_id,
-            actor_id=subject.identity_user_id,
-        )
-    except AssetOperationsError as error:
-        _raise(error)
-
-
-@router.post(
-    "/{asset_id}/versions/{version_id}/lods/{purpose}", response_model=DesignAssetOperationsDetail
-)
-async def upload_design_asset_lod(
-    request: Request,
-    asset_id: str,
-    version_id: str,
-    purpose: str,
-    svc: Annotated[DesignAssetOperationsService, Depends(_service)],
-    subject: Annotated[CurrentSubject, Depends(require_permission("design_asset:write"))],
-    _module: Annotated[CurrentSubject, Depends(require_module("render"))],
-) -> DesignAssetOperationsDetail:
-    limits = {"plan_2d": 8, "preview": 15, "render": 80}
-    limit = limits.get(purpose)
-    if limit is None:
-        _raise(AssetOperationsError("INVALID_LOD_PURPOSE", "不支持的交付文件用途"))
-    content = await request.body()
-    if len(content) > limit * 1024 * 1024:
-        _raise(AssetOperationsError("UPLOAD_TOO_LARGE", f"{purpose} 文件超过 {limit} MiB"))
-    try:
-        return svc.upload_lod(
-            tenant_id=subject.tenant_id or "",
-            asset_id=asset_id,
-            version_id=version_id,
-            purpose=purpose,
-            file_name=unquote(request.headers.get("x-file-name", "upload")),
-            mime_type=request.headers.get("content-type", "application/octet-stream"),
-            content=content,
             actor_id=subject.identity_user_id,
         )
     except AssetOperationsError as error:

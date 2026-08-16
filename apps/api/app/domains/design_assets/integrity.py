@@ -5,11 +5,15 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.domains.design_assets import constants as C
-from app.domains.design_assets.models import DesignAsset, DesignAssetLod
+from app.domains.design_assets.active_artifacts import (
+    PURPOSE_CANONICAL,
+    PURPOSE_PREVIEW_LOD1,
+    resolve_active_artifacts,
+)
+from app.domains.design_assets.models import DesignAsset
 
 
 @dataclass(frozen=True)
@@ -20,18 +24,6 @@ class IntegrityIssue:
 
 def _positive(value: float | None) -> bool:
     return value is not None and math.isfinite(value) and value > 0
-
-
-def lods_by_purpose(db_session: Session, asset: DesignAsset) -> dict[str, DesignAssetLod]:
-    lods = db_session.scalars(
-        select(DesignAssetLod).where(
-            DesignAssetLod.design_asset_id == asset.id,
-            DesignAssetLod.tenant_id == asset.tenant_id,
-            DesignAssetLod.deleted_at.is_(None),
-            DesignAssetLod.content_version == asset.content_version,
-        )
-    )
-    return {lod.purpose: lod for lod in lods}
 
 
 def design_asset_integrity_issue(db_session: Session, asset: DesignAsset) -> IntegrityIssue | None:
@@ -58,14 +50,14 @@ def design_asset_integrity_issue(db_session: Session, asset: DesignAsset) -> Int
             return IntegrityIssue("canonical_bounds_missing", "canonical bounds required")
         if asset.canonical_forward_axis not in {"+X", "-X", "+Z", "-Z"}:
             return IntegrityIssue("canonical_forward_axis_invalid", "valid forward axis required")
-    for purpose in (C.LOD_PURPOSE_PREVIEW, C.LOD_PURPOSE_RENDER):
-        lod = lods_by_purpose(db_session, asset).get(purpose)
-        if lod is None or lod.quality_status != C.QUALITY_STATUS_PASSED:
-            return IntegrityIssue("lod_missing", f"passed {purpose} LOD required")
-        if not C.is_non_empty_uri(lod.uri) or not C.is_sha256_hex(lod.content_hash):
-            return IntegrityIssue("lod_invalid", f"valid {purpose} LOD metadata required")
-        if lod.byte_size is None or lod.byte_size <= 0:
-            return IntegrityIssue("lod_byte_size_missing", f"{purpose} LOD byte_size required")
+    for purpose in (PURPOSE_PREVIEW_LOD1, PURPOSE_CANONICAL):
+        artifact = resolve_active_artifacts(db_session, asset).get(purpose)
+        if artifact is None or artifact.quality_status != C.QUALITY_STATUS_PASSED:
+            return IntegrityIssue("lod_missing", f"passed {purpose} artifact required")
+        if not artifact.object_path.strip() or not C.is_sha256_hex(artifact.content_hash):
+            return IntegrityIssue("lod_invalid", f"valid {purpose} artifact metadata required")
+        if artifact.byte_size is None or artifact.byte_size <= 0:
+            return IntegrityIssue("lod_byte_size_missing", f"{purpose} artifact byte_size required")
     return None
 
 

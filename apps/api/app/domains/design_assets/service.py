@@ -16,11 +16,9 @@ from app.domains.design_assets.integrity import (
 )
 from app.domains.design_assets.models import (
     DesignAsset,
-    DesignAssetLod,
 )
 from app.domains.design_assets.schemas import (
     DesignAssetCreate,
-    DesignAssetLodCreate,
 )
 from app.domains.design_assets.semantic_categories import normalize_semantic_category
 
@@ -139,47 +137,6 @@ class DesignAssetCatalogService:
         self.db_session.add(asset)
         self.db_session.flush()
         return asset
-
-    def add_design_asset_lod(
-        self,
-        *,
-        tenant_id: str,
-        design_asset_id: str,
-        data: DesignAssetLodCreate,
-        actor_id: str | None = None,
-    ) -> DesignAssetLod:
-        asset = self.get_design_asset(
-            tenant_id=tenant_id,
-            asset_id=design_asset_id,
-            include_non_active=True,
-        )
-        if data.purpose not in C.LOD_PURPOSES:
-            raise DesignAssetActivationError(
-                "invalid_lod_purpose", f"unsupported purpose {data.purpose!r}"
-            )
-        if data.format not in C.LOD_FORMATS:
-            raise DesignAssetActivationError(
-                "invalid_lod_format", f"unsupported format {data.format!r}"
-            )
-        lod = DesignAssetLod(
-            id=str(uuid4()),
-            tenant_id=tenant_id,
-            design_asset_id=asset.id,
-            purpose=data.purpose,
-            format=data.format,
-            content_version=data.content_version,
-            uri=data.uri,
-            content_hash=data.content_hash,
-            byte_size=data.byte_size,
-            triangle_count=data.triangle_count,
-            vertex_count=data.vertex_count,
-            quality_status=data.quality_status,
-            created_by=actor_id,
-            updated_by=actor_id,
-        )
-        self.db_session.add(lod)
-        self.db_session.flush()
-        return lod
 
     def activate_design_asset(
         self, *, tenant_id: str, asset_id: str, actor_id: str | None = None

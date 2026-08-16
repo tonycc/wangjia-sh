@@ -14,7 +14,12 @@ from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db.base import Base
 from app.db.session import get_db_session
 from app.domains.design_assets import router as design_asset_router
+from app.domains.design_assets.artifact_profiles import (
+    DERIVATION_PROFILE_VERSION,
+    derivation_profile_hash,
+)
 from app.domains.design_assets.models import (
+    DesignAssetArtifact,
     DesignAssetDerivationJob,
     DesignAssetValidationReport,
 )
@@ -430,23 +435,59 @@ def test_design_asset_operations_create_upload_review_and_publish() -> None:
         )
         assert version_updated.status_code == 200
 
-        for purpose, filename, content_type, content in (
-            ("plan_2d", "sofa.webp", "image/webp", b"RIFFWEBP"),
-            ("preview", "sofa.glb", "model/gltf-binary", b"glTFpreview"),
-            ("render", "sofa.glb", "model/gltf-binary", b"glTFrender"),
-        ):
-            response = client.post(
-                f"/api/v1/admin/design-assets/{asset_id}/versions/{version_id}/lods/{purpose}",
-                content=content,
-                headers={"content-type": content_type, "x-file-name": filename},
-            )
-            assert response.status_code == 200
-
         legacy_review = client.post(
             f"/api/v1/admin/design-assets/{asset_id}/versions/{version_id}/license-reviews",
             json={"decision": "verified"},
         )
         assert legacy_review.status_code == 404
+
+        # ASSET-ROOT-001：手工上传 LOD 路径已废弃。为让激活闸（读 artifacts）通过，
+        # 直接为该版本 seed 派生产物（canonical/preview_lod1/plan_2d）。
+        with sessions() as session:
+            profile_hash = derivation_profile_hash()
+            job_id = f"job-{asset_id}"
+            session.add(
+                DesignAssetDerivationJob(
+                    id=job_id,
+                    tenant_id=DEFAULT_TENANT_ID,
+                    design_asset_id=asset_id,
+                    design_asset_version_id=version_id,
+                    status="awaiting_review",
+                    current_stage="awaiting_review",
+                    source_object_path="sources/sofa.fbx",
+                    source_content_hash="c" * 64,
+                    profile_version=DERIVATION_PROFILE_VERSION,
+                    profile_hash=profile_hash,
+                    idempotency_key=f"idem-{asset_id}",
+                    attempt_count=1,
+                )
+            )
+            for purpose, fmt, size in (
+                ("canonical", "glb", 5_000_000),
+                ("preview_lod1", "glb", 2_000_000),
+                ("preview_lod2", "glb", 800_000),
+                ("plan_2d", "webp", 200_000),
+            ):
+                session.add(
+                    DesignAssetArtifact(
+                        id=f"artifact-{asset_id}-{purpose}",
+                        tenant_id=DEFAULT_TENANT_ID,
+                        design_asset_id=asset_id,
+                        design_asset_version_id=version_id,
+                        derivation_job_id=job_id,
+                        purpose=purpose,
+                        variant="default",
+                        format=fmt,
+                        object_path=f"assets/{asset_id}/{purpose}.{fmt}",
+                        mime_type="model/gltf-binary" if fmt == "glb" else "image/webp",
+                        content_hash="a" * 64,
+                        byte_size=size,
+                        profile_version=DERIVATION_PROFILE_VERSION,
+                        profile_hash=profile_hash,
+                        quality_status="passed",
+                    )
+                )
+            session.commit()
 
         reviewed = client.post(
             f"/api/v1/admin/design-assets/{asset_id}/versions/{version_id}/quality-reviews",

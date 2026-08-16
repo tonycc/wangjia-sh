@@ -42,7 +42,30 @@ QUALITY_STATUSES = frozenset(
 LOD_PURPOSE_PREVIEW = "preview"
 LOD_PURPOSE_RENDER = "render"
 LOD_PURPOSE_PLAN_2D = "plan_2d"
-LOD_PURPOSES = frozenset({LOD_PURPOSE_PLAN_2D, LOD_PURPOSE_PREVIEW, LOD_PURPOSE_RENDER})
+LOD_PURPOSE_PREVIEW_LOD2 = "preview_lod2"
+LOD_PURPOSES = frozenset(
+    {
+        LOD_PURPOSE_PLAN_2D,
+        LOD_PURPOSE_PREVIEW,
+        LOD_PURPOSE_RENDER,
+        LOD_PURPOSE_PREVIEW_LOD2,
+    }
+)
+
+# ASSET-ROOT-001：C 端交付的派生产物 purpose（artifacts 表的真实词汇）。
+# 激活/完整性/missing 检查统一用这套新词汇，不再用旧 LOD preview/render 投影名。
+ARTIFACT_PURPOSE_CANONICAL = "canonical"
+ARTIFACT_PURPOSE_PREVIEW_LOD1 = "preview_lod1"
+ARTIFACT_PURPOSE_PREVIEW_LOD2 = "preview_lod2"
+ARTIFACT_PURPOSE_PLAN_2D = "plan_2d"
+ARTIFACT_PURPOSES = frozenset(
+    {
+        ARTIFACT_PURPOSE_CANONICAL,
+        ARTIFACT_PURPOSE_PREVIEW_LOD1,
+        ARTIFACT_PURPOSE_PREVIEW_LOD2,
+        ARTIFACT_PURPOSE_PLAN_2D,
+    }
+)
 
 LOD_FORMAT_PNG = "png"
 LOD_FORMAT_WEBP = "webp"

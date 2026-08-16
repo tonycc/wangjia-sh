@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any
 from uuid import UUID, uuid5
 
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.tenancy import DEFAULT_TENANT_ID
@@ -15,12 +15,10 @@ from app.domains.design_assets.integrity import (
     is_seed_lifecycle_draft,
     matches_seed_identity,
 )
-from app.domains.design_assets.models import DesignAsset, DesignAssetLod, DesignAssetVersion
+from app.domains.design_assets.models import DesignAsset, DesignAssetVersion
 
 # 固定命名空间，保证同一 (tenant_id, code) 生成稳定 ID
 _SEED_NS = UUID("a7e0c3f1-2b4d-4e8a-9c1f-0d5e6a7b8c9d")
-
-EnsureResult = Literal["created", "revived", "exists", "skipped"]
 
 
 @dataclass(frozen=True)
@@ -49,10 +47,6 @@ SEED_FURNITURE_MODELS: tuple[SeedFurnitureModel, ...] = (
 
 def seed_design_asset_id(tenant_id: str, code: str) -> str:
     return str(uuid5(_SEED_NS, f"design-asset:{tenant_id}:{code}"))
-
-
-def seed_design_asset_lod_id(tenant_id: str, code: str, purpose: str) -> str:
-    return str(uuid5(_SEED_NS, f"design-asset-lod:{tenant_id}:{code}:{purpose}"))
 
 
 def seed_design_asset_version_id(tenant_id: str, code: str) -> str:
@@ -92,49 +86,6 @@ def seed_furniture_manifest() -> list[dict[str, Any]]:
     return rows
 
 
-def _ensure_preview_lod(
-    db_session: Session,
-    *,
-    tenant_id: str,
-    asset: DesignAsset,
-    code: str,
-    lod_meta: dict[str, Any],
-    allow_revive: bool,
-) -> EnsureResult:
-    lod = db_session.scalar(
-        select(DesignAssetLod).where(
-            DesignAssetLod.tenant_id == tenant_id,
-            DesignAssetLod.design_asset_id == asset.id,
-            DesignAssetLod.purpose == lod_meta["purpose"],
-            DesignAssetLod.content_version == lod_meta["content_version"],
-        )
-    )
-    if lod is None:
-        db_session.add(
-            DesignAssetLod(
-                id=seed_design_asset_lod_id(tenant_id, code, lod_meta["purpose"]),
-                tenant_id=tenant_id,
-                design_asset_id=asset.id,
-                purpose=lod_meta["purpose"],
-                format=lod_meta["format"],
-                content_version=lod_meta["content_version"],
-                uri=lod_meta["uri"],
-                content_hash=None,
-                byte_size=None,
-                triangle_count=None,
-                vertex_count=None,
-                quality_status=lod_meta["quality_status"],
-            )
-        )
-        return "created"
-    if lod.deleted_at is not None:
-        if not allow_revive:
-            return "skipped"
-        lod.deleted_at = None
-        return "revived"
-    return "exists"
-
-
 def _ensure_seed_version(db_session: Session, *, tenant_id: str, asset: DesignAsset) -> None:
     version = db_session.scalar(
         select(DesignAssetVersion).where(
@@ -167,16 +118,6 @@ def _ensure_seed_version(db_session: Session, *, tenant_id: str, asset: DesignAs
         )
         db_session.add(version)
         db_session.flush()
-    db_session.execute(
-        update(DesignAssetLod)
-        .where(
-            DesignAssetLod.tenant_id == tenant_id,
-            DesignAssetLod.design_asset_id == asset.id,
-            DesignAssetLod.content_version == asset.content_version,
-            DesignAssetLod.design_asset_version_id.is_(None),
-        )
-        .values(design_asset_version_id=version.id)
-    )
     if asset.status == C.ASSET_STATUS_ACTIVE and asset.active_version_id is None:
         asset.active_version_id = version.id
 
@@ -186,17 +127,16 @@ def seed_miniapp_furniture_design_assets(
     *,
     tenant_id: str = DEFAULT_TENANT_ID,
 ) -> dict[str, int | list[str]]:
-    """幂等导入 11 个 draft 资产 + preview LOD。
+    """幂等导入 11 个 draft 资产（本地样本，不含可交付产物）。
 
+    ASSET-ROOT-001 起不再写入 `design_asset_lods`：编译/下发读 artifacts，seed 资产
+    无对应派生产物，仅作为本地 draft 样本，不会进入 ready 目录。
     - 任何 existing 记录先校验 seed 身份；不匹配则跳过并报告（含未删除的手工行）。
-    - 仅 draft/unverified/pending 的 seed 行可创建/恢复 preview LOD。
     - 软删除且非原始 seed 生命周期的行跳过，避免绕过下架。
     - 稳定 ID 含 tenant_id，支持多租户并存。
     """
     created_assets = 0
-    created_lods = 0
     revived_assets = 0
-    revived_lods = 0
     skipped_soft_deleted: list[str] = []
     skipped_non_seed: list[str] = []
 
@@ -227,22 +167,10 @@ def seed_miniapp_furniture_design_assets(
                 existing.deleted_at = None
                 revived_assets += 1
 
-            # 已晋升（active 等）的 seed 行：不碰 LOD，避免复活人工删除的 preview
+            # 已晋升（active 等）的 seed 行：跳过，避免复活人工删除的样本
             if not is_seed_lifecycle_draft(existing):
                 continue
 
-            lod_result = _ensure_preview_lod(
-                db_session,
-                tenant_id=tenant_id,
-                asset=existing,
-                code=code,
-                lod_meta=item["preview_lod"],
-                allow_revive=True,
-            )
-            if lod_result == "created":
-                created_lods += 1
-            elif lod_result == "revived":
-                revived_lods += 1
             _ensure_seed_version(db_session, tenant_id=tenant_id, asset=existing)
             continue
 
@@ -268,27 +196,13 @@ def seed_miniapp_furniture_design_assets(
         )
         db_session.add(asset)
         created_assets += 1
-        lod_result = _ensure_preview_lod(
-            db_session,
-            tenant_id=tenant_id,
-            asset=asset,
-            code=code,
-            lod_meta=item["preview_lod"],
-            allow_revive=True,
-        )
-        if lod_result == "created":
-            created_lods += 1
-        elif lod_result == "revived":
-            revived_lods += 1
         _ensure_seed_version(db_session, tenant_id=tenant_id, asset=asset)
 
-    if created_assets or created_lods or revived_assets or revived_lods:
+    if created_assets or revived_assets:
         db_session.commit()
     return {
         "assets": created_assets,
-        "lods": created_lods,
         "revived_assets": revived_assets,
-        "revived_lods": revived_lods,
         "skipped_soft_deleted": skipped_soft_deleted,
         "skipped_non_seed": skipped_non_seed,
     }
