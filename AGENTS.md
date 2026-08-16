@@ -7,7 +7,7 @@
 - `docs/superpowers/specs/` 存放需求、产品设计、技术架构等规格文档。
 - `docs/superpowers/plans/` 存放 MVP 与供应链扩展实施计划，计划型开发必须以对应计划为准。
 - `docs/product/prototypes/` 存放产品原型说明文档。
-- `docs/product/prototypes/final-ui/` 存放 C 端小程序高保真 UI 设计稿（历史视觉风格参考；当前维护入口在小程序独立仓库 `docs/design/final-ui/`）。
+- C 端小程序高保真 UI 设计稿维护在小程序独立仓库 `wangjia-sh-app` 的 `docs/design/final-ui/`，本仓库不再保留副本。
 - `apps/api/` 存放 FastAPI 后端服务、SQLAlchemy models、Alembic migrations、Celery worker、集成适配与 pytest 测试。
 - `apps/admin-web/` 存放 Vue 3 + TypeScript 管理端应用。
 - 微信小程序源码位于独立仓库 `tonycc/wangjia-sh-app`，本仓库不再包含小程序目录。
@@ -41,7 +41,7 @@ npm --workspace packages/api-client run typecheck
 npm --workspace packages/shared-contracts run typecheck
 ```
 
-C 端原型现以 `docs/product/prototypes/final-ui/` 下的高保真设计稿为基准，静态 HTML 原型已不再维护。
+C 端原型高保真设计稿以小程序独立仓库 `wangjia-sh-app` 的 `docs/design/final-ui/` 为基准，静态 HTML 原型已不再维护。
 
 除非构建流程明确要求，不要提交 `dist/`、缓存、测试临时文件或其他编译输出。`packages/api-client/src/generated/*` 是生成产物，只能通过生成脚本更新。
 
@@ -65,7 +65,7 @@ Markdown 文档应使用清晰标题、短段落和相对链接。所有项目�
 
 修改管理端后，先遵循 Codex 全局管理端设计约束，再按本项目的[管理端 Web 全局设计规范](docs/superpowers/specs/2026-06-28-admin-list-page-style-spec.md)落地，运行 `npm run typecheck:admin`，必要时运行 `npm run lint:admin` 和 `npm --workspace apps/admin-web run validate:ui`。新增或改动列表页时，可直接从 `apps/admin-web/templates/ListPage.template.vue` 复制骨架起步；详情、表单、仪表盘和权限页面也必须遵循同一规范中的对应页面模式。微信小程序位于独立仓库 `tonycc/wangjia-sh-app`，其验证命令与约束见该仓库文档。
 
-修改原型说明文档后，应检查与 `docs/product/prototypes/final-ui/` 设计稿基准的一致性。
+修改小程序原型说明文档后，应检查与小程序独立仓库 `wangjia-sh-app` 的 `docs/design/final-ui/` 设计稿基准的一致性。
 
 ## 提交与 Pull Request 规范
 

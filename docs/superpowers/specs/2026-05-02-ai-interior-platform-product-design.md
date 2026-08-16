@@ -331,9 +331,10 @@ AI 主要负责:
 
 ## 12. 产品原型与页面字段确认
 
-任务 0 已将小程序和 Web 管理端拆成低保真原型和页面字段矩阵，后续接口 schema 和前端实现应以这些原型文档为输入:
+任务 0 已将小程序和 Web 管理端拆成低保真原型和页面字段矩阵。小程序已迁移至独立仓库
+`wangjia-sh-app`，其原型与字段矩阵以该仓库为准；Web 管理端接口 schema 和前端实现仍以
+本仓库原型文档为输入:
 
-- [微信小程序 MVP 原型说明](../../product/prototypes/wechat-miniapp-prototype.md)
 - [Web 管理端 MVP 原型说明](../../product/prototypes/admin-web-prototype.md)
 - [页面字段矩阵与 API 契约输入](../../product/prototypes/page-field-matrix.md)
 

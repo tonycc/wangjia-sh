@@ -169,15 +169,14 @@ API request / response 类型不在 `shared-contracts` 中手写维护。它们�
 
 状态: 已完成
 
-进度说明: 低保真页面流程、字段矩阵、MVP 范围确认已完成；旧静态 HTML 原型已于 2026-05-14 删除以避免与最终 UI 设计稿混淆；C 端最终 UI 设计稿已沉淀到 `docs/product/prototypes/final-ui/`，并已通过任务 16 完成小程序落地验收。Web 管理端不再补做高保真原型，后续直接按技术架构要求使用 Vue 3 + Element Plus 实施，页面结构固定为左侧导航栏 + 右侧内容区域。
+进度说明: 低保真页面流程、字段矩阵、MVP 范围确认已完成；旧静态 HTML 原型已于 2026-05-14 删除以避免与最终 UI 设计稿混淆；C 端最终 UI 设计稿曾沉淀到本仓库，已通过任务 16 完成小程序落地验收，现随小程序迁移至独立仓库 `wangjia-sh-app` 的 `docs/design/final-ui/`（本仓库副本已删除）。Web 管理端不再补做高保真原型，后续直接按技术架构要求使用 Vue 3 + Element Plus 实施，页面结构固定为左侧导航栏 + 右侧内容区域。
 
 **文件:**
 
-- 新增: `docs/product/prototypes/wechat-miniapp-prototype.md`
+- 新增: `docs/product/prototypes/wechat-miniapp-prototype.md`（后随小程序迁移删除）
 - 新增: `docs/product/prototypes/admin-web-prototype.md`
 - 新增: `docs/product/prototypes/page-field-matrix.md`
-- 新增: `docs/product/prototypes/final-ui/README.md`
-- 新增: `docs/product/prototypes/final-ui/wechat-miniapp-final-ui.png`
+- 新增: `docs/product/prototypes/final-ui/`（小程序高保真设计稿，后随小程序迁移删除）
 - 修改: `docs/superpowers/specs/2026-05-02-ai-interior-platform-product-design.md`
 
 - [x] **步骤 1: 梳理小程序页面流程**
@@ -267,7 +266,7 @@ API request / response 类型不在 `shared-contracts` 中手写维护。它们�
 - LLM / AI 供应商、每日额度、渲染策略、酷家乐接入、运营开关独立配置页面
 - 页面字段矩阵入口
 
-最终 C 端 UI 设计稿确认后，旧静态 HTML 原型已删除，避免后续开发误以其作为视觉和交互基准。正式小程序高保真落地以 `docs/product/prototypes/final-ui/` 和任务 16 为准。
+最终 C 端 UI 设计稿确认后，旧静态 HTML 原型已删除，避免后续开发误以其作为视觉和交互基准。正式小程序高保真落地以任务 16 为准；设计稿现维护在小程序独立仓库 `wangjia-sh-app` 的 `docs/design/final-ui/`。
 
 - [x] **步骤 8: 完成小程序高保真原型**
 
@@ -1092,7 +1091,7 @@ uv run alembic revision --autogenerate -m "create core tables"
 
 **文件:**
 
-- 修改: `docs/product/prototypes/wechat-miniapp-prototype.md`
+- 修改: `docs/product/prototypes/wechat-miniapp-prototype.md`（后随小程序迁移删除）
 - 修改: `docs/product/prototypes/page-field-matrix.md`
 - 修改: `apps/wechat-miniapp/package.json`
 - 新增: `apps/wechat-miniapp/scripts/validate-ui-contract.mjs`
@@ -2056,8 +2055,7 @@ glTF（与派生 byte_size 一致）。后端全量 `2342 passed`、Ruff、OpenA
 
 状态: 已完成（2026-08-11）
 
-任务级实施计划:
-[WX-REPO-001 微信小程序独立仓库迁移实施计划](2026-08-11-task-WX-REPO-001-wechat-miniapp-repository-extraction-implementation-plan.md)
+任务级实施计划: 已随小程序迁移清理，原文通过 Git 历史追溯（文件 `2026-08-11-task-WX-REPO-001-wechat-miniapp-repository-extraction-implementation-plan.md`）
 
 目标: 将微信小程序从当前 npm workspace 迁移为保留历史的独立仓库，使小程序团队可以
 独立管理源码权限、分支保护、微信发布凭据和发布节奏；平台通过版本化 API 契约包提供类型，
