@@ -1040,6 +1040,13 @@ export function getDesignAssetSemanticCategories(): Promise<DesignAssetSemanticC
 export function deleteDesignAsset(assetId: string): Promise<void> {
   return apiRequest({ method: "DELETE", path: `/api/v1/admin/design-assets/${encodeURIComponent(assetId)}` });
 }
+export function retireDesignAsset(assetId: string, reason: string): Promise<DesignAsset> {
+  return apiRequest({
+    body: { reason },
+    method: "POST",
+    path: `/api/v1/admin/design-assets/${encodeURIComponent(assetId)}/retire`,
+  });
+}
 export function activateDesignAsset(assetId: string, versionId: string): Promise<DesignAsset> {
   return apiRequest({
     method: "POST",

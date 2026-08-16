@@ -721,7 +721,7 @@ function statusLabel(status: string) {
   return ({
     draft: "草稿",
     active: "已发布",
-    retired: "已退役",
+    retired: "已下线",
     blocked: "已阻断",
   } as Record<string, string>)[status] || status;
 }

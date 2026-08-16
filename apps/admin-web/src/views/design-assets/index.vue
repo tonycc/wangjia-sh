@@ -127,6 +127,15 @@
                 查看详情
               </el-button>
               <el-button
+                v-if="canPublish && row.status === 'active'"
+                link
+                type="warning"
+                size="small"
+                @click="retireAsset(row)"
+              >
+                下线
+              </el-button>
+              <el-button
                 v-if="canWrite"
                 link
                 type="danger"
@@ -234,6 +243,7 @@ import {
   getErrorMessage,
   getDesignAssetSemanticCategories,
   listDesignAssets,
+  retireDesignAsset,
   uploadDesignAssetSourceFile,
   type CreateDesignAssetRequest,
   type DesignAsset,
@@ -263,7 +273,7 @@ const tabs = [
   { value: "", label: "全部" },
   { value: "draft", label: "草稿" },
   { value: "active", label: "已发布" },
-  { value: "retired", label: "已退役" },
+  { value: "retired", label: "已下线" },
   { value: "blocked", label: "已阻断" },
 ];
 const form = ref<CreateDesignAssetRequest>({
@@ -272,6 +282,7 @@ const form = ref<CreateDesignAssetRequest>({
 });
 
 const canWrite = computed(() => identity.hasPermission("design_asset:write"));
+const canPublish = computed(() => identity.hasPermission("design_asset:publish"));
 const categoryOptions = computed(() => {
   const options = new Map(semanticCategories.value.map((item) => [item.code, item]));
   for (const asset of assets.value) {
@@ -303,7 +314,7 @@ function statusLabel(status: string) {
   return ({
     draft: "草稿",
     active: "已发布",
-    retired: "已退役",
+    retired: "已下线",
     blocked: "已阻断",
   } as Record<string, string>)[status] || status;
 }
@@ -415,10 +426,40 @@ async function load() {
   }
 }
 
+async function retireAsset(asset: DesignAsset) {
+  let reason: string;
+  try {
+    const result = await ElMessageBox.prompt(
+      `确定下线设计资产「${asset.name}」吗？下线后资产将从可用列表移除，删除前必须先下线。`,
+      "资产下线",
+      {
+        confirmButtonText: "确认下线",
+        cancelButtonText: "取消",
+        type: "warning",
+        inputPlaceholder: "请填写下线原因",
+        inputValidator: (value: string) =>
+          value && value.trim() ? true : "必须填写下线原因",
+      },
+    );
+    reason = result.value.trim();
+  } catch {
+    return;
+  }
+  loading.value = true;
+  try {
+    await retireDesignAsset(asset.id, reason);
+    await load();
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error, "下线失败");
+  } finally {
+    loading.value = false;
+  }
+}
+
 async function removeAsset(asset: DesignAsset) {
   try {
     await ElMessageBox.confirm(
-      `确定删除设计资产「${asset.name}」吗？删除后将从列表隐藏，已发布资产需要先退役。`,
+      `确定删除设计资产「${asset.name}」吗？删除后将从列表隐藏，已发布资产需要先下线。`,
       "删除设计资产",
       { confirmButtonText: "确认删除", cancelButtonText: "取消", type: "warning" },
     );
