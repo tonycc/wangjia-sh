@@ -5366,6 +5366,75 @@
         }
       }
     },
+    "/api/v1/structure-snapshots/{structure_snapshot_id}/preview-artifact": {
+      "post": {
+        "tags": [
+          "scene-compiler"
+        ],
+        "summary": "Post Room Preview Artifact",
+        "description": "免费 3D 预览：不创建 RenderJob、不扣额度、不触发 AI。",
+        "operationId": "post_room_preview_artifact_api_v1_structure_snapshots__structure_snapshot_id__preview_artifact_post",
+        "parameters": [
+          {
+            "name": "structure_snapshot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Structure Snapshot Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomPreviewArtifactRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompiledPreviewArtifactResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/su/quantities": {
       "post": {
         "tags": [
@@ -13067,6 +13136,36 @@
               }
             ]
           },
+          "plan_2d": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LodBinding"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "preview_lod1": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LodBinding"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "preview_lod2": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LodBinding"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "match_rule_version": {
             "type": "string",
             "title": "Match Rule Version",
@@ -15165,6 +15264,119 @@
         ],
         "title": "InitialSkuCreate"
       },
+      "LayoutAssetBinding": {
+        "properties": {
+          "slot_id": {
+            "type": "string",
+            "title": "Slot Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          },
+          "design_asset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Design Asset Id"
+          },
+          "content_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Version"
+          },
+          "plan_2d": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LayoutAssetLod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "preview_lod2": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LayoutAssetLod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "slot_id",
+          "status"
+        ],
+        "title": "LayoutAssetBinding",
+        "description": "layout 时点按 slot 的资产绑定(无 style_kit 口径,仅供 2D 展示)。"
+      },
+      "LayoutAssetLod": {
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "title": "Purpose"
+          },
+          "uri": {
+            "type": "string",
+            "title": "Uri"
+          },
+          "content_hash": {
+            "type": "string",
+            "title": "Content Hash"
+          },
+          "content_version": {
+            "type": "string",
+            "title": "Content Version"
+          },
+          "format": {
+            "type": "string",
+            "title": "Format"
+          },
+          "byte_size": {
+            "type": "integer",
+            "title": "Byte Size"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "purpose",
+          "uri",
+          "content_hash",
+          "content_version",
+          "format",
+          "byte_size"
+        ],
+        "title": "LayoutAssetLod",
+        "description": "layout 下发的单个资产产物(签名 URL,出参边界翻译)。"
+      },
       "LodBinding": {
         "properties": {
           "lod_id": {
@@ -16090,7 +16302,7 @@
           "compiler_version": {
             "type": "string",
             "title": "Compiler Version",
-            "default": "scene-compiler-v7"
+            "default": "scene-compiler-v8"
           },
           "geometry_rules_version": {
             "type": "string",
@@ -19441,6 +19653,20 @@
         ],
         "title": "RoomLayoutView"
       },
+      "RoomPreviewArtifactRequest": {
+        "properties": {
+          "room_id": {
+            "type": "string",
+            "title": "Room Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "room_id"
+        ],
+        "title": "RoomPreviewArtifactRequest"
+      },
       "SaveLayoutOverrideRequest": {
         "properties": {
           "expected_revision": {
@@ -19835,6 +20061,13 @@
             "type": "boolean",
             "title": "Override Stale",
             "default": false
+          },
+          "asset_bindings": {
+            "items": {
+              "$ref": "#/components/schemas/LayoutAssetBinding"
+            },
+            "type": "array",
+            "title": "Asset Bindings"
           }
         },
         "type": "object",

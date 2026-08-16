@@ -60,6 +60,19 @@ DERIVATION_TERMINAL_STATUSES = frozenset({DERIVATION_SUCCESS_STATUS, "completed"
 DERIVATION_MAX_ATTEMPTS = 3
 
 
+class DerivationJobNotFoundError(Exception):
+    def __init__(self, job_id: str) -> None:
+        super().__init__(f"derivation job not found: {job_id}")
+        self.job_id = job_id
+
+
+class DerivationJobNotTerminalError(Exception):
+    def __init__(self, job_id: str, status: str) -> None:
+        super().__init__(f"derivation job {job_id} not terminal (status={status})")
+        self.job_id = job_id
+        self.status = status
+
+
 class DerivationConverter(Protocol):
     def convert(
         self,
@@ -523,6 +536,8 @@ class DesignAssetDerivationService:
     _CATALOG_LOD_SOURCES: tuple[tuple[str, str], ...] = (
         ("preview_lod1", "preview"),
         ("canonical", "render"),
+        ("preview_lod2", "preview_lod2"),
+        ("plan_2d", "plan_2d"),
     )
 
     def _sync_catalog_lods(
@@ -532,10 +547,11 @@ class DesignAssetDerivationService:
         artifacts: tuple[ValidatedArtifact, ...],
         result_manifest: dict,
     ) -> None:
-        """把派生的 preview_lod1/canonical 产物同步为 catalog 认的 preview/render LOD。
+        """把派生产物同步为 catalog 认的 LOD（preview/render/preview_lod2/plan_2d）。
 
         一处写入同时满足管理端激活闸与场景编译完整性闸；资产暴露仍受
         review()+activate() 控制（catalog 要求 ACTIVE），派生置 passed 不会提前暴露。
+        按 (tenant, asset, purpose, content_version) upsert，手工上传行被派生覆盖。
         """
         result_by_identity = {
             (item["purpose"], item["variant"]): item
@@ -593,6 +609,78 @@ class DesignAssetDerivationService:
                 lod.vertex_count = artifact.vertex_count
                 lod.quality_status = "passed"
                 lod.updated_by = DERIVATION_SYSTEM_ACTOR
+
+    def resync_catalog_lods(self, job_id: str) -> int:
+        """从 DB 重投影一个已完成派生任务的 catalog LOD（幂等 upsert）。
+
+        用途：`_CATALOG_LOD_SOURCES` 扩展新 purpose 后，把存量派生产物补同步到
+        `design_asset_lods`，无需重跑派生转换器、无需手工回填脚本。仅对终态
+        （awaiting_review/completed）任务有效；返回写入/更新的 LOD 行数。
+        """
+        job = self.db.scalar(
+            select(DesignAssetDerivationJob).where(
+                DesignAssetDerivationJob.id == job_id,
+                DesignAssetDerivationJob.deleted_at.is_(None),
+            )
+        )
+        if job is None:
+            raise DerivationJobNotFoundError(job_id)
+        if job.status not in DERIVATION_TERMINAL_STATUSES:
+            raise DerivationJobNotTerminalError(job_id, job.status)
+        version = self.db.scalar(
+            select(DesignAssetVersion).where(
+                DesignAssetVersion.id == job.design_asset_version_id,
+                DesignAssetVersion.deleted_at.is_(None),
+            )
+        )
+        if version is None:
+            raise DerivationJobNotFoundError(job_id)
+        artifacts = list(
+            self.db.scalars(
+                select(DesignAssetArtifact).where(
+                    DesignAssetArtifact.derivation_job_id == job.id,
+                    DesignAssetArtifact.deleted_at.is_(None),
+                )
+            ).all()
+        )
+        artifact_by_identity = {(a.purpose, a.variant): a for a in artifacts}
+        written = 0
+        for source_purpose, lod_purpose in self._CATALOG_LOD_SOURCES:
+            artifact = artifact_by_identity.get((source_purpose, "default"))
+            if artifact is None:
+                continue
+            lod = self.db.scalar(
+                select(DesignAssetLod).where(
+                    DesignAssetLod.tenant_id == job.tenant_id,
+                    DesignAssetLod.design_asset_id == job.design_asset_id,
+                    DesignAssetLod.purpose == lod_purpose,
+                    DesignAssetLod.content_version == version.content_version,
+                )
+            )
+            if lod is None:
+                lod = DesignAssetLod(
+                    id=str(uuid4()),
+                    tenant_id=job.tenant_id,
+                    design_asset_id=job.design_asset_id,
+                    purpose=lod_purpose,
+                    content_version=version.content_version,
+                    created_by=DERIVATION_SYSTEM_ACTOR,
+                )
+                self.db.add(lod)
+            lod.design_asset_version_id = version.id
+            lod.format = artifact.format
+            lod.uri = f"storage://{artifact.object_path}"
+            lod.object_path = artifact.object_path
+            lod.mime_type = artifact.mime_type
+            lod.content_hash = artifact.content_hash
+            lod.byte_size = artifact.byte_size
+            lod.triangle_count = artifact.triangle_count
+            lod.vertex_count = artifact.vertex_count
+            lod.quality_status = "passed"
+            lod.updated_by = DERIVATION_SYSTEM_ACTOR
+            written += 1
+        self.db.commit()
+        return written
 
     def _fail(self, job_id: str, code: str, message: str) -> DerivationRunResult:
         self.db.rollback()

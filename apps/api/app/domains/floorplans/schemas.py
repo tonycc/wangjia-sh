@@ -1,7 +1,7 @@
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class FloorPlanSearchResult(BaseModel):
@@ -229,6 +229,35 @@ class StructureLayoutResponse(BaseModel):
     rooms: list[RoomLayoutView]
     layout_revision: int = 0     # 用户覆盖版本(乐观锁);无覆盖=0
     override_stale: bool = False  # 结构快照变更致旧覆盖失效,已回退求解器布局(不静默套用)
+    # 按 slot 索引的资产绑定(2D 平面图/缩略图用);非最终 3D 编译真源,可能与 manifest 偏差
+    asset_bindings: list["LayoutAssetBinding"] = Field(default_factory=list)
+
+
+class LayoutAssetLod(BaseModel):
+    """layout 下发的单个资产产物(签名 URL,出参边界翻译)。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    purpose: str
+    uri: str
+    content_hash: str
+    content_version: str
+    format: str
+    byte_size: int
+
+
+class LayoutAssetBinding(BaseModel):
+    """layout 时点按 slot 的资产绑定(无 style_kit 口径,仅供 2D 展示)。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    slot_id: str
+    status: str  # resolved | unresolved
+    reason_code: str | None = None
+    design_asset_id: str | None = None
+    content_version: str | None = None
+    plan_2d: LayoutAssetLod | None = None
+    preview_lod2: LayoutAssetLod | None = None
 
 
 # 布局覆盖保存(LI-2):用户拖拽后的摆位 → 钉住重排 + 乐观锁持久化

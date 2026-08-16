@@ -5,6 +5,7 @@ import struct
 import zipfile
 from pathlib import Path
 
+import pytest
 from PIL import Image
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
@@ -20,7 +21,10 @@ from app.domains.design_assets.derivation import (
     DerivationError,
     load_derivation_manifest,
 )
-from app.domains.design_assets.derivation_service import DesignAssetDerivationService
+from app.domains.design_assets.derivation_service import (
+    DerivationJobNotTerminalError,
+    DesignAssetDerivationService,
+)
 from app.domains.design_assets.models import (
     DesignAsset,
     DesignAssetArtifact,
@@ -391,7 +395,7 @@ def test_run_derives_uploads_and_atomically_records_artifacts(tmp_path: Path) ->
 
 
 def test_run_syncs_preview_and_render_catalog_lods(tmp_path: Path) -> None:
-    """派生成功时把 preview_lod1/canonical 产物同步为 catalog 认的 preview/render LOD。"""
+    """派生成功时把产物同步为 catalog 认的 LOD（preview/render/preview_lod2/plan_2d）。"""
     Session, source_path = _session_and_job(tmp_path)
     storage = MemoryStorage()
     storage.objects[source_path] = VALID_BINARY_FBX
@@ -411,7 +415,7 @@ def test_run_syncs_preview_and_render_catalog_lods(tmp_path: Path) -> None:
                 select(DesignAssetLod).where(DesignAssetLod.design_asset_id == "asset")
             ).all()
         }
-        assert set(lods) == {"preview", "render"}
+        assert set(lods) == {"preview", "render", "preview_lod2", "plan_2d"}
 
         artifact_by_purpose = {
             a.purpose: a
@@ -423,6 +427,8 @@ def test_run_syncs_preview_and_render_catalog_lods(tmp_path: Path) -> None:
         }
         preview_src = artifact_by_purpose["preview_lod1"]
         render_src = artifact_by_purpose["canonical"]
+        preview_lod2_src = artifact_by_purpose["preview_lod2"]
+        plan_2d_src = artifact_by_purpose["plan_2d"]
 
         preview = lods["preview"]
         assert preview.uri == f"storage://{preview_src.object_path}"
@@ -443,9 +449,93 @@ def test_run_syncs_preview_and_render_catalog_lods(tmp_path: Path) -> None:
         assert render.content_hash == render_src.content_hash
         assert render.quality_status == "passed"
 
+        preview_lod2 = lods["preview_lod2"]
+        assert preview_lod2.object_path == preview_lod2_src.object_path
+        assert preview_lod2.content_hash == preview_lod2_src.content_hash
+        assert preview_lod2.format == "glb"
+        assert preview_lod2.content_version == "v1"
+        assert preview_lod2.quality_status == "passed"
+
+        plan_2d = lods["plan_2d"]
+        assert plan_2d.object_path == plan_2d_src.object_path
+        assert plan_2d.content_hash == plan_2d_src.content_hash
+        assert plan_2d.content_version == "v1"
+        assert plan_2d.quality_status == "passed"
+
         # 同步后完整性闸（场景编译 catalog 入口）对该版本不再报 lod_missing
         version = db.get(DesignAssetVersion, "version")
         assert version is not None
+
+
+def test_resync_catalog_lods_backfills_and_is_idempotent(tmp_path: Path) -> None:
+    """终态任务可从 DB 重投影 catalog LOD：补齐缺失行且重复调用幂等。"""
+    Session, source_path = _session_and_job(tmp_path)
+    storage = MemoryStorage()
+    storage.objects[source_path] = VALID_BINARY_FBX
+    storage.content_types[source_path] = "application/octet-stream"
+    converter = FixtureConverter()
+    workspaces = tmp_path / "workspaces"
+    workspaces.mkdir()
+
+    with Session() as db:
+        service = DesignAssetDerivationService(
+            db, storage, converter, workspace_root=workspaces
+        )
+        service.run("job")
+
+        # 模拟「旧任务缺投影」：删掉 plan_2d / preview_lod2 的 LOD 行
+        for purpose in ("plan_2d", "preview_lod2"):
+            row = db.scalar(
+                select(DesignAssetLod).where(
+                    DesignAssetLod.design_asset_id == "asset",
+                    DesignAssetLod.purpose == purpose,
+                )
+            )
+            assert row is not None
+            db.delete(row)
+        db.commit()
+        remaining = {
+            lod.purpose
+            for lod in db.scalars(
+                select(DesignAssetLod).where(DesignAssetLod.design_asset_id == "asset")
+            ).all()
+        }
+        assert remaining == {"preview", "render"}
+
+        # 重投影补齐
+        written = service.resync_catalog_lods("job")
+        assert written == 4  # preview/render/preview_lod2/plan_2d 全量 upsert
+        restored = {
+            lod.purpose
+            for lod in db.scalars(
+                select(DesignAssetLod).where(DesignAssetLod.design_asset_id == "asset")
+            ).all()
+        }
+        assert restored == {"preview", "render", "preview_lod2", "plan_2d"}
+
+        # 幂等：再调一次不新增行
+        count_before = len(
+            db.scalars(
+                select(DesignAssetLod).where(DesignAssetLod.design_asset_id == "asset")
+            ).all()
+        )
+        service.resync_catalog_lods("job")
+        count_after = len(
+            db.scalars(
+                select(DesignAssetLod).where(DesignAssetLod.design_asset_id == "asset")
+            ).all()
+        )
+        assert count_before == count_after == 4
+
+
+def test_resync_catalog_lods_rejects_non_terminal_job(tmp_path: Path) -> None:
+    """非终态（queued/processing/failed）任务不允许重投影。"""
+    Session, _ = _session_and_job(tmp_path)
+    storage = MemoryStorage()
+    with Session() as db:
+        service = DesignAssetDerivationService(db, storage, FixtureConverter())
+        with pytest.raises(DerivationJobNotTerminalError):
+            service.resync_catalog_lods("job")
 
 
 def test_zip_source_keeps_package_hash_separate_from_extracted_fbx_hash(

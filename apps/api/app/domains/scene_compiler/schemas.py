@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-COMPILER_VERSION = "scene-compiler-v7"
+COMPILER_VERSION = "scene-compiler-v8"
 GEOMETRY_RULES_VERSION = "scene-geometry-v3"
 ASSET_MATCH_RULES_VERSION = "scene-asset-match-v6"
 GLB_WRITER_VERSION = "scene-glb-writer-v2"
@@ -75,6 +75,10 @@ class DesignAssetBinding(BaseModel):
     default_orientation_deg: float | None = None
     preview_lod: LodBinding | None = None
     render_lod: LodBinding | None = None
+    # 显式三产物（方案 A）；preview_lod1 ≡ preview_lod，初期可选下发
+    plan_2d: LodBinding | None = None
+    preview_lod1: LodBinding | None = None
+    preview_lod2: LodBinding | None = None
     match_rule_version: str = ASSET_MATCH_RULES_VERSION
 
 
@@ -129,3 +133,9 @@ class CompiledPreviewArtifactResponse(BaseModel):
     glb_url: str
     manifest: PreviewManifestV1
     reused: bool
+
+
+class RoomPreviewArtifactRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    room_id: str

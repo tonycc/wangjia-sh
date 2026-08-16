@@ -249,3 +249,76 @@ def test_save_is_scoped_per_user(db_session, monkeypatch) -> None:
     # 另一用户读同快照 → 无覆盖(隔离)
     other = service.get_structure_layout("snap1", user_id="user2")
     assert other.layout_revision == 0
+
+
+# ---------- P1-4: layout 接口按件资产绑定(plan_2d/preview_lod2 签名 URL) ----------
+
+from app.core.tenancy import DEFAULT_TENANT_ID  # noqa: E402
+from tests.domains.design_assets._ready_asset import seed_ready_asset  # noqa: E402
+
+_IDENT_4X4 = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+_BOUNDS = {"min_m": [0.0, 0.0, 0.0], "max_m": [1.0, 1.0, 1.0]}
+
+
+class _FakeStorage:
+    """最小 signed_url 实现（layout 资产签名用）。"""
+
+    def __init__(self) -> None:
+        self.signed: list[str] = []
+
+    def signed_url(self, path: str, expires_seconds: int) -> str:
+        self.signed.append(path)
+        return f"https://cdn/{path}?expires={expires_seconds}"
+
+
+def _layout_service(session, storage=None) -> FloorPlanService:
+    return FloorPlanService(
+        session, adapter=None, cache=None, design_model_storage=storage
+    )
+
+
+def _seed_sofa_asset(session, *, with_plan_2d: bool) -> None:
+    seed_ready_asset(
+        session,
+        tenant_id=DEFAULT_TENANT_ID,
+        asset_id="asset-sofa",
+        code="sofa",
+        with_optional=with_plan_2d,
+    )
+
+
+def test_layout_bindings_resolved_with_signed_plan_2d(db_session, monkeypatch) -> None:
+    """有 plan_2d 的就绪沙发资产 → layout 绑 resolved 且 plan_2d 为签名 URL。"""
+    _seed_snapshot(db_session)
+    _mock_model(monkeypatch, _living_room_model())
+    _seed_sofa_asset(db_session, with_plan_2d=True)
+    storage = _FakeStorage()
+    resp = _layout_service(db_session, storage).get_structure_layout("snap1")
+
+    assert resp.asset_bindings, "layout 响应应含资产绑定"
+    sofa = next(b for b in resp.asset_bindings if b.design_asset_id == "asset-sofa")
+    assert sofa.status == "resolved"
+    assert sofa.plan_2d is not None
+    assert sofa.plan_2d.purpose == "plan_2d"
+    assert sofa.plan_2d.uri.startswith("https://cdn/assets/plan_2d.webp")
+    assert "assets/plan_2d.webp" in storage.signed  # 确认走了签名路径
+
+
+def test_layout_bindings_skipped_without_storage(db_session, monkeypatch) -> None:
+    """无 design_model_storage（如结构快照依赖）→ asset_bindings 为空，不阻塞布局。"""
+    _seed_snapshot(db_session)
+    _mock_model(monkeypatch, _living_room_model())
+    resp = _service(db_session).get_structure_layout("snap1")
+    assert resp.asset_bindings == []
+    assert resp.rooms  # 布局仍正常返回
+
+
+def test_layout_bindings_unresolved_when_no_candidate(db_session, monkeypatch) -> None:
+    """无匹配资产（只 seed 了无 plan_2d 且无 sofa 之外类别）→ unresolved 占位。"""
+    _seed_snapshot(db_session)
+    _mock_model(monkeypatch, _living_room_model())
+    # 不 seed 任何资产 → 所有 slot 无候选
+    resp = _layout_service(db_session, _FakeStorage()).get_structure_layout("snap1")
+    assert resp.asset_bindings
+    assert all(b.status == "unresolved" for b in resp.asset_bindings)
+    assert all(b.plan_2d is None for b in resp.asset_bindings)

@@ -135,3 +135,5 @@ PBR、Blender、PBR shadow、Liblib、旧 Refiner、单图协议、系统最佳�
 - 当前模型派生方案：[设计模型自动派生优化设计](superpowers/specs/2026-08-14-design-model-derivation-optimization-design.md)
 - 本地开发：[本地开发 runbook](runbooks/local-development.md)
 - 生产部署：[腾讯云轻量应用服务器部署 runbook](runbooks/tencent-lighthouse-production-deployment.md)
+- 小程序接口对接：[微信小程序接口对接文档](api/miniapp-integration.md)
+- SU 插件接口对接：[SU 算量插件接口对接文档](api/su-plugin-integration.md)

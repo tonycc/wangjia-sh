@@ -14,7 +14,7 @@ AI 装修渲染平台的版本化 API 契约包。包内只包含：
 ```json
 {
   "devDependencies": {
-    "@tonycc/api-client": "0.1.0"
+    "@tonycc/api-client": "0.2.0"
   }
 }
 ```
@@ -90,6 +90,18 @@ Packages。将本包根目录的 `.npmrc.example` 复制为消费仓库根目录
    中保存明文凭据。
 
 ## 变更记录
+
+### 0.2.0（2026-08-16）
+
+- 新增免费 3D 预览接口 `POST /api/v1/structure-snapshots/{snapshot_id}/preview-artifact`
+  （不建渲染任务、不扣额度、不触发 AI），请求体含 `room_id`。
+- manifest `DesignAssetBinding` 新增三个**可选**产物字段（向后兼容）：
+  `plan_2d`（俯视 2D）、`preview_lod1`（标准 3D，≡既有 `preview_lod`）、
+  `preview_lod2`（轻量 3D）。存量资产缺 `plan_2d`/`preview_lod2` 时字段为 `null`，
+  不改变 `resolved` 状态。
+- 兼容字段 `preview_lod`（≡`preview_lod1`）与 `render_lod` 保留，语义不变。
+- 场景编译器版本升级为 `scene-compiler-v8`，旧编译产物按需重编译。
+- 均为新增接口 / 新增可选字段，属向后兼容的 minor 变更。
 
 ### 0.1.0（2026-08-11）
 

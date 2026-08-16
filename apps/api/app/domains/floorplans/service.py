@@ -19,6 +19,8 @@ from app.domains.floorplans.schemas import (
     FloorPlanSearchResult,
     FloorPlanSnapshot,
     FurnitureItemView,
+    LayoutAssetBinding,
+    LayoutAssetLod,
     RoomLayoutView,
     SaveLayoutOverrideRequest,
     StructureLayoutResponse,
@@ -44,6 +46,8 @@ from app.domains.rendering.furniture_layout import (
     validate_layout,
 )
 from app.domains.rendering.structure_validation import structure_snapshot_source
+from app.domains.scene_compiler.assets import resolve_slot_binding
+from app.domains.scene_compiler.catalog import load_ready_design_assets
 from app.integrations.kujiale.base import KujialeAdapter
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.schemas import (
@@ -102,11 +106,15 @@ class FloorPlanService:
         adapter: KujialeAdapter | None,
         cache: KujialeCache | None,
         storage: Storage | None = None,
+        design_model_storage: Storage | None = None,
+        storage_url_expire_seconds: int = 600,
     ) -> None:
         self.db_session = db_session
         self.adapter = adapter
         self.cache = cache
         self.storage = storage
+        self.design_model_storage = design_model_storage
+        self.storage_url_expire_seconds = storage_url_expire_seconds
 
     def search_floorplans(
         self,
@@ -594,11 +602,77 @@ class FloorPlanService:
                 items=[FurnitureItemView(**item.to_dict()) for item in layout.items],
                 skipped=layout.skipped,
             ))
+
+        asset_bindings = self._resolve_layout_asset_bindings(rooms)
         return StructureLayoutResponse(
             structure_snapshot_id=snapshot_id, structure_hash=structure_hash,
             schema_version=SCHEMA_VERSION, rooms=rooms,
             layout_revision=revision, override_stale=override_stale,
+            asset_bindings=asset_bindings,
         )
+
+    def _resolve_layout_asset_bindings(
+        self, rooms: list[RoomLayoutView]
+    ) -> list[LayoutAssetBinding]:
+        """按 slot 解析 2D 展示用资产绑定；无 design_model_storage 时跳过(不阻塞布局)。
+
+        与编译 manifest 共用 resolve_slot_binding 事实源;layout 时点 style_kit=None
+        (用户可能未选风格),结果仅供 2D,可能与最终 manifest 偏差(见计划 P1-4)。
+        """
+        if self.design_model_storage is None:
+            return []
+        ready_assets = load_ready_design_assets(
+            self.db_session, tenant_id=DEFAULT_TENANT_ID
+        )
+        bindings: list[LayoutAssetBinding] = []
+        for room in rooms:
+            room_type = room.room_label or ""
+            for item in room.items:
+                binding = resolve_slot_binding(
+                    slot_id=item.slot_id,
+                    name=item.name,
+                    role=item.role,
+                    asset_id=None,
+                    width_mm=float(item.width_mm),
+                    depth_mm=float(item.depth_mm),
+                    height_mm=float(item.height_mm),
+                    room_type=room_type,
+                    ready_assets=ready_assets,
+                    style_kit=None,
+                )
+                bindings.append(
+                    LayoutAssetBinding(
+                        slot_id=binding.slot_id,
+                        status=binding.status,
+                        reason_code=binding.reason_code,
+                        design_asset_id=binding.design_asset_id,
+                        content_version=binding.content_version,
+                        plan_2d=self._layout_lod(binding.plan_2d),
+                        preview_lod2=self._layout_lod(binding.preview_lod2),
+                    )
+                )
+        return bindings
+
+    def _layout_lod(self, lod) -> LayoutAssetLod | None:  # noqa: ANN001
+        if lod is None:
+            return None
+        return LayoutAssetLod(
+            purpose=lod.purpose,
+            uri=self._sign_layout_uri(lod.uri),
+            content_hash=lod.content_hash,
+            content_version=lod.content_version,
+            format=lod.format,
+            byte_size=lod.byte_size,
+        )
+
+    def _sign_layout_uri(self, uri: str) -> str:
+        # 出参边界把 storage:// 句柄换成限时签名 URL;非 storage 句柄原样返回
+        if uri.startswith("storage://") and self.design_model_storage is not None:
+            return self.design_model_storage.signed_url(
+                uri[len("storage://"):],
+                expires_seconds=self.storage_url_expire_seconds,
+            )
+        return uri
 
     def save_layout_override(
         self,

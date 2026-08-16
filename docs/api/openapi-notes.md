@@ -96,3 +96,10 @@ uv run pytest tests/api/test_openapi_contract.py
 cd ../..
 npm --workspace packages/api-client run typecheck
 ```
+
+## 7. 对接指南
+
+面向外部消费方的对接文档：
+
+- 微信小程序：[miniapp-integration.md](miniapp-integration.md)
+- SU 算量插件：[su-plugin-integration.md](su-plugin-integration.md)

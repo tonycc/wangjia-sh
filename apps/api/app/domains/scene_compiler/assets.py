@@ -16,7 +16,7 @@ from app.domains.scene_compiler.schemas import (
     DesignAssetBinding,
     LodBinding,
 )
-from app.domains.scenes.schemas import FurnitureInstance
+from app.domains.scenes.schemas import FurnitureInstance, ValueSource
 from app.domains.scenes.schemas_v2 import SceneSpecV2
 
 # 版本化语义别名：左为 StyleKit/布局类别，右为 DesignAsset.semantic_category 候选
@@ -80,6 +80,9 @@ class ReadyDesignAsset:
     default_orientation_deg: float
     preview_lod: ReadyLod
     render_lod: ReadyLod
+    # 可选下发（初期存量资产可能缺失，缺失不降级 resolved）
+    preview_lod2: ReadyLod | None = None
+    plan_2d: ReadyLod | None = None
     canonical_frame_version: int | None = None
     source_to_canonical_matrix: tuple[float, ...] | None = None
     canonical_bounds: dict[str, Any] | None = None
@@ -115,6 +118,10 @@ def _lod_binding(lod: ReadyLod) -> LodBinding:
         license_id=lod.license_id,
         quality_version=lod.quality_version,
     )
+
+
+def _optional_lod_binding(lod: ReadyLod | None) -> LodBinding | None:
+    return _lod_binding(lod) if lod is not None else None
 
 
 def _unresolved_furniture(
@@ -183,25 +190,109 @@ def _categories_for_instance(
     return ordered
 
 
+def _resolved_binding(asset: ReadyDesignAsset, slot_id: str) -> DesignAssetBinding:
+    return DesignAssetBinding(
+        status="resolved",
+        slot_id=slot_id,
+        design_asset_id=asset.id,
+        design_asset_code=asset.code,
+        content_version=asset.content_version,
+        semantic_category=asset.semantic_category,
+        width_mm=asset.width_mm,
+        depth_mm=asset.depth_mm,
+        height_mm=asset.height_mm,
+        default_orientation_deg=asset.default_orientation_deg,
+        preview_lod=_lod_binding(asset.preview_lod),
+        render_lod=_lod_binding(asset.render_lod),
+        preview_lod1=_lod_binding(asset.preview_lod),
+        preview_lod2=_optional_lod_binding(asset.preview_lod2),
+        plan_2d=_optional_lod_binding(asset.plan_2d),
+    )
+
+
+def resolve_slot_binding(
+    *,
+    slot_id: str,
+    name: str,
+    role: str,
+    asset_id: str | None,
+    width_mm: float,
+    depth_mm: float,
+    height_mm: float,
+    room_type: str,
+    ready_assets: list[ReadyDesignAsset],
+    style_kit: dict[str, Any] | None,
+) -> DesignAssetBinding:
+    """单 slot 资产匹配（编译器与 layout 共用同一事实源）。
+
+    asset_id 命中则精确绑定（不允许重绑）；否则按 名称/StyleKit/role 类别 +
+    尺寸误差 排序选首个 ready 资产。layout 时点 style_kit 可为 None（用户未选风格），
+    仅用于 2D 展示，不代表最终编译结果。
+    """
+    by_id = {asset.id: asset for asset in ready_assets}
+    if asset_id:
+        asset = by_id.get(asset_id)
+        if asset is None:
+            return _unresolved_furniture(slot_id, CompileIssueCode.ASSET_NOT_READY)
+        return _resolved_binding(asset, slot_id)
+
+    probe = FurnitureInstance(
+        slot_id=slot_id,
+        name=name,
+        role=role,
+        x_mm=0.0,
+        y_mm=0.0,
+        world_x_mm=0.0,
+        world_z_mm=0.0,
+        width_mm=width_mm,
+        depth_mm=depth_mm,
+        height_mm=height_mm,
+        orientation_deg=0.0,
+        source=ValueSource.LAYOUT_SOLVER,
+    )
+    categories = _categories_for_instance(probe, style_kit=style_kit, room_type=room_type)
+    candidates = [a for a in ready_assets if a.semantic_category in categories]
+    if not candidates:
+        return _unresolved_furniture(slot_id, CompileIssueCode.ASSET_NO_CANDIDATE)
+    category_rank = {category: index for index, category in enumerate(categories)}
+    candidates.sort(
+        key=lambda asset: (
+            category_rank.get(asset.semantic_category, len(categories)),
+            _size_error(asset, probe),
+            asset.code,
+            asset.id,
+        )
+    )
+    return _resolved_binding(candidates[0], slot_id)
+
+
 def resolve_furniture_bindings(
     spec: SceneSpecV2,
     *,
     ready_assets: list[ReadyDesignAsset],
     style_kit: dict[str, Any] | None,
 ) -> tuple[list[DesignAssetBinding], list[CompileIssue]]:
-    by_id = {asset.id: asset for asset in ready_assets}
     issues: list[CompileIssue] = []
     bindings: list[DesignAssetBinding] = []
     target = next(r for r in spec.structure.rooms if r.is_target)
     room_type = target.room_type or target.name or ""
 
     for item in sorted(spec.design.furniture_instances, key=lambda x: x.slot_id):
-        if item.asset_id:
-            asset = by_id.get(item.asset_id)
-            if asset is None:
-                bindings.append(
-                    _unresolved_furniture(item.slot_id, CompileIssueCode.ASSET_NOT_READY)
-                )
+        binding = resolve_slot_binding(
+            slot_id=item.slot_id,
+            name=item.name,
+            role=item.role,
+            asset_id=item.asset_id,
+            width_mm=item.width_mm,
+            depth_mm=item.depth_mm,
+            height_mm=item.height_mm,
+            room_type=room_type,
+            ready_assets=ready_assets,
+            style_kit=style_kit,
+        )
+        bindings.append(binding)
+        if binding.status == "unresolved":
+            if binding.reason_code == CompileIssueCode.ASSET_NOT_READY.value:
                 issues.append(
                     CompileIssue(
                         code=CompileIssueCode.ASSET_NOT_READY.value,
@@ -213,73 +304,14 @@ def resolve_furniture_bindings(
                         subject_id=item.slot_id,
                     )
                 )
-                continue
-            bindings.append(
-                DesignAssetBinding(
-                    status="resolved",
-                    slot_id=item.slot_id,
-                    design_asset_id=asset.id,
-                    design_asset_code=asset.code,
-                    content_version=asset.content_version,
-                    semantic_category=asset.semantic_category,
-                    width_mm=asset.width_mm,
-                    depth_mm=asset.depth_mm,
-                    height_mm=asset.height_mm,
-                    default_orientation_deg=asset.default_orientation_deg,
-                    preview_lod=_lod_binding(asset.preview_lod),
-                    render_lod=_lod_binding(asset.render_lod),
+            else:
+                issues.append(
+                    CompileIssue(
+                        code=CompileIssueCode.FURNITURE_UNRESOLVED.value,
+                        severity=CompileIssueSeverity.WARNING,
+                        message=f"no production-ready candidate for {item.slot_id}",
+                        subject_id=item.slot_id,
+                    )
                 )
-            )
-            continue
-
-        categories = _categories_for_instance(
-            item, style_kit=style_kit, room_type=room_type
-        )
-        candidates = [
-            asset
-            for asset in ready_assets
-            if asset.semantic_category in categories
-        ]
-        if not candidates:
-            bindings.append(
-                _unresolved_furniture(item.slot_id, CompileIssueCode.ASSET_NO_CANDIDATE)
-            )
-            issues.append(
-                CompileIssue(
-                    code=CompileIssueCode.FURNITURE_UNRESOLVED.value,
-                    severity=CompileIssueSeverity.WARNING,
-                    message=f"no production-ready candidate for {item.slot_id}",
-                    subject_id=item.slot_id,
-                )
-            )
-            continue
-        category_rank = {
-            category: index for index, category in enumerate(categories)
-        }
-        candidates.sort(
-            key=lambda asset: (
-                category_rank.get(asset.semantic_category, len(categories)),
-                _size_error(asset, item),
-                asset.code,
-                asset.id,
-            )
-        )
-        chosen = candidates[0]
-        bindings.append(
-            DesignAssetBinding(
-                status="resolved",
-                slot_id=item.slot_id,
-                design_asset_id=chosen.id,
-                design_asset_code=chosen.code,
-                content_version=chosen.content_version,
-                semantic_category=chosen.semantic_category,
-                width_mm=chosen.width_mm,
-                depth_mm=chosen.depth_mm,
-                height_mm=chosen.height_mm,
-                default_orientation_deg=chosen.default_orientation_deg,
-                preview_lod=_lod_binding(chosen.preview_lod),
-                render_lod=_lod_binding(chosen.render_lod),
-            )
-        )
 
     return bindings, issues

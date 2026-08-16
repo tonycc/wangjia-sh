@@ -1164,6 +1164,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/structure-snapshots/{structure_snapshot_id}/preview-artifact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Room Preview Artifact
+         * @description 免费 3D 预览：不创建 RenderJob、不扣额度、不触发 AI。
+         */
+        post: operations["post_room_preview_artifact_api_v1_structure_snapshots__structure_snapshot_id__preview_artifact_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/su/quantities": {
         parameters: {
             query?: never;
@@ -3120,6 +3140,9 @@ export interface components {
             default_orientation_deg?: number | null;
             preview_lod?: components["schemas"]["LodBinding"] | null;
             render_lod?: components["schemas"]["LodBinding"] | null;
+            plan_2d?: components["schemas"]["LodBinding"] | null;
+            preview_lod1?: components["schemas"]["LodBinding"] | null;
+            preview_lod2?: components["schemas"]["LodBinding"] | null;
             /**
              * Match Rule Version
              * @default scene-asset-match-v6
@@ -3788,6 +3811,42 @@ export interface components {
             /** Unit */
             unit: string;
         };
+        /**
+         * LayoutAssetBinding
+         * @description layout 时点按 slot 的资产绑定(无 style_kit 口径,仅供 2D 展示)。
+         */
+        LayoutAssetBinding: {
+            /** Slot Id */
+            slot_id: string;
+            /** Status */
+            status: string;
+            /** Reason Code */
+            reason_code?: string | null;
+            /** Design Asset Id */
+            design_asset_id?: string | null;
+            /** Content Version */
+            content_version?: string | null;
+            plan_2d?: components["schemas"]["LayoutAssetLod"] | null;
+            preview_lod2?: components["schemas"]["LayoutAssetLod"] | null;
+        };
+        /**
+         * LayoutAssetLod
+         * @description layout 下发的单个资产产物(签名 URL,出参边界翻译)。
+         */
+        LayoutAssetLod: {
+            /** Purpose */
+            purpose: string;
+            /** Uri */
+            uri: string;
+            /** Content Hash */
+            content_hash: string;
+            /** Content Version */
+            content_version: string;
+            /** Format */
+            format: string;
+            /** Byte Size */
+            byte_size: number;
+        };
         /** LodBinding */
         LodBinding: {
             /** Lod Id */
@@ -4100,7 +4159,7 @@ export interface components {
             artifact_kind: "preview";
             /**
              * Compiler Version
-             * @default scene-compiler-v7
+             * @default scene-compiler-v8
              */
             compiler_version: string;
             /**
@@ -5206,6 +5265,11 @@ export interface components {
             /** Skipped */
             skipped?: string[];
         };
+        /** RoomPreviewArtifactRequest */
+        RoomPreviewArtifactRequest: {
+            /** Room Id */
+            room_id: string;
+        };
         /** SaveLayoutOverrideRequest */
         SaveLayoutOverrideRequest: {
             /**
@@ -5349,6 +5413,8 @@ export interface components {
              * @default false
              */
             override_stale: boolean;
+            /** Asset Bindings */
+            asset_bindings?: components["schemas"]["LayoutAssetBinding"][];
         };
         /** StructureSnapshot */
         StructureSnapshot: {
@@ -8889,6 +8955,43 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompiledPreviewArtifactResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_room_preview_artifact_api_v1_structure_snapshots__structure_snapshot_id__preview_artifact_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                Authorization?: string | null;
+            };
+            path: {
+                structure_snapshot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomPreviewArtifactRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

@@ -7,7 +7,7 @@ from app.core.config import Settings, get_settings
 from app.core.logging import log_event
 from app.core.runtime_config import get_effective_config
 from app.core.security import get_current_user_id
-from app.core.storage import build_storage
+from app.core.storage import build_design_model_storage, build_storage
 from app.db.session import get_db_session
 from app.domains.floorplans.schemas import (
     ApplyWallEditsRequest,
@@ -82,6 +82,20 @@ def get_structure_snapshot_service(
         db_session=db_session,
         adapter=None,
         cache=None,
+    )
+
+
+def get_layout_service(
+    db_session: Annotated[Session, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> FloorPlanService:
+    """布局读取需 design_model_storage 以签名下发 plan_2d/preview_lod2 资产 URL。"""
+    return FloorPlanService(
+        db_session=db_session,
+        adapter=None,
+        cache=None,
+        design_model_storage=build_design_model_storage(settings),
+        storage_url_expire_seconds=settings.storage_url_expire_seconds,
     )
 
 
@@ -235,7 +249,7 @@ def apply_wall_edits(
 )
 def get_structure_layout(
     snapshot_id: str,
-    service: Annotated[FloorPlanService, Depends(get_structure_snapshot_service)],
+    service: Annotated[FloorPlanService, Depends(get_layout_service)],
     current_user_id: Annotated[str, Depends(get_current_user_id)] = "",
 ) -> StructureLayoutResponse:
     """LI-1/LI-2:读取结构快照的家具布局(叠加当前用户覆盖,供结构图页家具图层 + 拖拽)。"""
@@ -252,7 +266,7 @@ def get_structure_layout(
 def save_structure_layout(
     snapshot_id: str,
     request: SaveLayoutOverrideRequest,
-    service: Annotated[FloorPlanService, Depends(get_structure_snapshot_service)],
+    service: Annotated[FloorPlanService, Depends(get_layout_service)],
     current_user_id: Annotated[str, Depends(get_current_user_id)] = "",
 ) -> StructureLayoutResponse:
     """LI-2:保存用户拖拽后的家具布局覆盖(校验非法→422,乐观锁冲突→409),
