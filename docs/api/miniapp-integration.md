@@ -326,7 +326,8 @@ Authorization: Bearer <session_token>
 
 ## 8. 契约包版本对齐
 
-- 小程序通过版本化包 `@tonycc/api-client`（当前 `0.2.0`）获取 TypeScript 类型，固定使用精确版本。
+- 小程序通过版本化包 `@tonycc/api-client`（当前 `0.3.0`）获取 TypeScript 类型，固定使用精确版本。
+- `0.2.0 → 0.3.0` 为破坏性（0.x 阶段 minor 即 breaking）：删除的是**管理端运维契约**的 `DesignAssetVersionView.lods` 响应字段与 `DesignAssetLodView` 类型（该字段本就面向管理端，非小程序 manifest）。小程序 manifest 侧的 `preview_lod`/`render_lod` 兼容别名在 0.3.0 内**仍保留且语义不变**，旧版小程序不受本次删除影响。
 - 平台对 API request/response/枚举/状态机的破坏性变更（删字段、改名、改类型、改枚举、改状态流转）会先发新版契约包并保留兼容窗口；小程序升级到新版前，平台对线上当前版与待发布版维持向后兼容。
 - 小程序**不要**自行拼接口路径以外的内部结构（如 COS 对象键、`storage://` 句柄），一律使用响应里给出的字段。
 
