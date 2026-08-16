@@ -1,6 +1,6 @@
 # ASSET-MODEL-003 FBX/OBJ 自动派生实施计划
 
-状态: 进行中（2026-08-15；FBX/OBJ 代码闭环已完成，待多类固定样本与真实腾讯云验收）
+状态: 进行中（2026-08-15；多类别固定样本集结构化验收已完成，重试链路与真实业务模型质量验收、腾讯云宿主机验收待完成）
 
 对应规格:
 
@@ -126,8 +126,13 @@
   `start-local.sh` 在迁移完成后自动构建、启动和等待健康，使本地上传可以完成真实转换。
 - [x] 实现 Blender LTS 独立镜像与静态 FBX/OBJ 转换脚本，真实生成六类用途产物。
 - [x] 增加独立 OBJ 与“单个 OBJ + MTL/贴图”ZIP 的安全准入、依赖复核、转换和管理端上传入口。
-- [ ] 建立多类别无版权固定 FBX/OBJ/ZIP 样本集，验证确定性、失败诊断、重试和无本地持久副本；
-  当前仅完成构建期自生成立方体的 FBX、FBX ZIP、OBJ、OBJ ZIP 四路径确定性冒烟。
+- [x] 建立多类别无版权固定 FBX/OBJ/ZIP 样本集，验证转换确定性与失败诊断；样本在构建期
+  程序化生成，经真实转换边界双跑比对 SHA-256、校验冻结 bounds 与服务端门禁，负样本以稳定
+  错误码拒绝且无本地持久副本。
+- [ ] 用固定样本验证任务层显式重试、attempt 证据与任务级临时目录清理；当前 runner 只直接
+  调用转换器并自行删除目录，未覆盖 DerivationJob 重试链路。
+- [ ] 完成真实业务模型的质量验收；程序化基础几何与结构门禁不足以替代真实家具模型的
+  拓扑/材质/比例质量复核。
 - [x] 接入腾讯云生产 Compose/CI/CD，增加 x86_64、CPU/内存/磁盘预检、候选 Blender
   宿主机启动检查、资源限制、独立 COS 配置、发布和回滚装配。
 - [ ] 在真实腾讯云宿主机完成预检、单样本功能冒烟、COS 读写/CORS/CAM、故障隔离和回滚
@@ -259,6 +264,28 @@ OBJ ZIP 四条真实 Blender 转换路径及全部 Artifact 门禁；OBJ ZIP 额
 Worker/本地部署回归 `67 passed`，管理端定向测试 `8 passed`；Ruff、管理端
 typecheck/ESLint/UI 契约、API client/shared-contracts typecheck、OpenAPI 漂移、本地与脱敏生产
 Compose 展开、Shell 语法和差异检查均通过。未执行服务器并发压力或资源峰值测试。
+
+多类别固定样本集验收记录（2026-08-15）：新增 `sample_catalog.py`（版本
+`design-model-sample-set-v1`）、`generate_sample_library.py` 与 `run_sample_acceptance.py`，
+样本集接入固定镜像构建。样本全部在构建期程序化生成，不提交任何第三方模型或贴图，覆盖沙发、
+椅子、桌类、床、衣柜、灯具、茶几七个语义类别，跨越 FBX、OBJ、FBX ZIP、OBJ ZIP 四种输入路径
+与 m/cm/mm 三种单位。`run_sample_acceptance.py` 经与生产一致的 `SubprocessDerivationConverter`
+边界将每个正样本连续转换两次，逐产物比较 SHA-256 证明确定性，校验冻结的 canonical bounds 与
+全部服务端门禁；带贴图的床样本额外检查 canonical 纹理保留与 `plan_2d` 透明剪影，约 24.5 万
+三角形的高细分茶几样本强制 LOD1/LOD2 收敛到 5 万/1.5 万以内。两个负样本（动画 FBX、多主模型
+ZIP）分别以 `DERIVATION_STATIC_MESH_REQUIRED` 和 `SOURCE_ARCHIVE_MODEL_COUNT_INVALID` 拒绝，
+诊断信息保持有界且不泄露堆栈。每个样本运行目录在验收后强制删除，报告确认无本地持久副本。
+`--no-cache` 完整镜像构建通过：四路径冒烟与样本集验收全部成功，验收结果为
+`7 converted, 2 rejected, deterministic=7, residue_free=9`，JSON 报告写入构建日志。后端全量
+`2337 passed`，Ruff、部署测试（`30 passed`）、本地与脱敏生产 Compose 展开、OpenAPI 漂移、
+API client typecheck、Shell 语法、旧在线渲染链静态扫描（allowlist 已纳入三个样本集文件）和
+`git diff --check` 均通过。真实腾讯云宿主机预检、COS/CORS/CAM、单样本功能冒烟与回滚仍未验收。
+
+2026-08-15 复核修正：cm/mm OBJ 源生成改为同步缩放网格顶点与对象位移，修正了此前把部件
+位置留在米制数值、只放大尺寸的畸形装配；table/bed 预期 bounds 由固化的 0.71/0.84 更正为
+正确装配的 0.75/1.0。多模型 ZIP 负样本的诊断长度由仅记录改为立即断言，并纳入汇总通过条件。
+该样本集只证明结构化几何与转换/门禁/确定性/失败诊断，不覆盖任务层显式重试、attempt 证据与
+任务级清理，也不构成真实业务模型质量验收；对应步骤已拆分为独立的未完成项。
 
 M3 可以基于当前 Artifact/manifest 契约设计签名 URL、双 LOD 加载与降级，但不得把 M2 标记为
 已完成或进入生产发布，直至多类别固定样本通过质量/确定性验收，并在真实腾讯云服务器完成

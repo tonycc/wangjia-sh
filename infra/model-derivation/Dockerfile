@@ -111,4 +111,19 @@ RUN mkdir -p /tmp/model-derivation-image-smoke \
       --require-texture --require-mobile-optimization \
     && rm -rf /tmp/model-derivation-image-smoke
 
+# Multi-category sample-set acceptance (ASSET-MODEL-003): procedurally generate
+# the license-free catalog, convert each positive sample twice through the real
+# converter boundary, prove byte-identical artifacts and frozen bounds, reject
+# the negative samples with their stable error codes, then remove every local
+# copy. The JSON report stays in the image build log as acceptance evidence.
+RUN mkdir -p /tmp/model-derivation-sample-acceptance \
+    && PATH="/opt/blender:${PATH}" /opt/blender/blender --background --factory-startup --disable-autoexec \
+      --python-exit-code 70 --python /app/infra/model-derivation/generate_sample_library.py \
+      -- --workspace /tmp/model-derivation-sample-acceptance/library \
+    && PATH="/opt/blender:${PATH}" uv run python /app/infra/model-derivation/run_sample_acceptance.py \
+      --workspace /tmp/model-derivation-sample-acceptance \
+      --report /tmp/model-derivation-sample-acceptance/sample-acceptance-report.json \
+    && cat /tmp/model-derivation-sample-acceptance/sample-acceptance-report.json \
+    && rm -rf /tmp/model-derivation-sample-acceptance
+
 CMD ["uv", "run", "celery", "-A", "app.workers.celery_app:celery_app", "worker", "--loglevel=info", "--queues=model-derivation", "--concurrency=1", "--prefetch-multiplier=1", "--max-tasks-per-child=1"]

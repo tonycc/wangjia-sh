@@ -1961,7 +1961,7 @@ API client/shared-contracts/admin typecheck、ESLint、UI 契约、管理端生�
 
 ### 任务 ASSET-MODEL-003: FBX/OBJ 自动派生
 
-状态: 进行中（2026-08-15；FBX/OBJ 代码闭环已完成，待多类固定样本与真实腾讯云验收）
+状态: 进行中（2026-08-15；多类别固定样本集结构化验收已完成，重试链路与真实业务模型质量验收、腾讯云宿主机验收待完成）
 
 任务级实施计划:
 [ASSET-MODEL-003 FBX/OBJ 自动派生实施计划](2026-08-14-task-ASSET-MODEL-003-fbx-auto-derivation-implementation-plan.md)
@@ -1978,7 +1978,9 @@ API client/shared-contracts/admin typecheck、ESLint、UI 契约、管理端生�
 - [x] 接入本地 Compose 模型派生 Worker，使一键本地环境可消费上传后创建的转换任务。
 - [x] 落地 Blender LTS 独立镜像、真实 FBX/OBJ 转换脚本和构建期四输入路径确定性冒烟。
 - [x] 增加独立 OBJ 与“单个 OBJ + MTL/贴图”ZIP 的安全准入、依赖复核和管理端上传入口。
-- [ ] 完成多类别无版权固定样本集及业务模型质量验收。
+- [x] 完成多类别无版权固定样本集的结构化转换验收（确定性、门禁、失败诊断、无本地持久副本）。
+- [ ] 用固定样本验证任务层显式重试、attempt 证据与任务级清理。
+- [ ] 完成真实业务模型的质量验收（程序化几何不替代真实家具模型复核）。
 - [x] 完成腾讯云宿主机预检、资源隔离、独立 COS 配置、CI/CD、生产装配和回滚代码。
 - [ ] 在真实腾讯云宿主机完成预检、单样本功能冒烟、COS/CORS/CAM、故障隔离和回滚验收；
   不执行服务器并发压力和资源峰值测试。
@@ -2011,6 +2013,18 @@ OBJ 增量记录（2026-08-15）：源契约、上传入口和独立 Worker 已�
 Worker healthy。设计资产/Worker/本地部署回归 `67 passed`、
 管理端定向测试 `8 passed`，Ruff、类型检查、ESLint、UI 契约、OpenAPI 漂移以及本地/脱敏生产
 Compose 展开均通过；未执行服务器并发压力或资源峰值测试。
+
+样本集验收记录（2026-08-15）：多类别无版权固定样本集（`design-model-sample-set-v1`）接入固定
+镜像构建，样本全部构建期程序化生成、无第三方版权资产，覆盖沙发/椅子/桌类/床/衣柜/灯具/茶几
+七个语义类别与 FBX/OBJ/ZIP 四种输入路径、m/cm/mm 三种单位。每个正样本经真实转换边界双跑并逐
+产物比较 SHA-256 证明确定性，校验冻结 canonical bounds 与全部服务端门禁；约 24.5 万三角形
+茶几样本强制 LOD1/LOD2 收敛到 5 万/1.5 万以内；动画 FBX 与多主模型 ZIP 两个负样本分别以
+`DERIVATION_STATIC_MESH_REQUIRED`、`SOURCE_ARCHIVE_MODEL_COUNT_INVALID` 拒绝；验收后删除全部
+本地副本。`--no-cache` 完整镜像构建通过，结果 `7 converted, 2 rejected, deterministic=7,
+residue_free=9`；后端全量 `2337 passed`、部署测试 `30 passed`，Ruff、OpenAPI 漂移、
+Compose 展开与静态扫描均通过。复核后修正 cm/mm 源生成同步缩放对象位移（table/bed 正确 bounds
+为 0.75/1.0），并将 ZIP 诊断长度纳入强制门禁。该记录仅为结构化转换验收，不含任务层显式重试、
+attempt 证据/任务级清理与真实业务模型质量验收，后两者保留为未完成项。
 
 ## 仓库治理与发布解耦
 

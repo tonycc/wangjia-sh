@@ -60,3 +60,37 @@ def test_local_environment_example_documents_the_shared_timezone() -> None:
     source = ENV_EXAMPLE.read_text(encoding="utf-8")
 
     assert "AI_INTERIOR_LOCAL_TIMEZONE=Asia/Shanghai" in source
+
+
+def test_worker_image_build_runs_the_multi_category_sample_acceptance() -> None:
+    dockerfile = (ROOT / "infra/model-derivation/Dockerfile").read_text(encoding="utf-8")
+
+    assert "generate_sample_library.py" in dockerfile
+    assert "run_sample_acceptance.py" in dockerfile
+    assert "sample-acceptance-report.json" in dockerfile
+    assert dockerfile.index("generate_sample_library.py") < dockerfile.index(
+        "run_sample_acceptance.py"
+    )
+
+    catalog = (ROOT / "infra/model-derivation/sample_catalog.py").read_text(encoding="utf-8")
+    for name in (
+        "sofa-fbx",
+        "chair-fbx-zip",
+        "table-obj",
+        "bed-obj-zip",
+        "wardrobe-fbx",
+        "lighting-obj",
+        "coffee-table-heavy-fbx",
+        "animated-chair-fbx",
+        "multi-model-zip",
+    ):
+        assert f'name="{name}"' in catalog
+    assert 'expect_error="DERIVATION_STATIC_MESH_REQUIRED"' in catalog
+    assert 'expect_error="SOURCE_ARCHIVE_MODEL_COUNT_INVALID"' in catalog
+
+    acceptance = (ROOT / "infra/model-derivation/run_sample_acceptance.py").read_text(
+        encoding="utf-8"
+    )
+    assert "validate_converter_artifacts" in acceptance
+    assert "deterministic" in acceptance
+    assert "residue_free" in acceptance

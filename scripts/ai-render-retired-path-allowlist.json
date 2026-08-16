@@ -134,7 +134,7 @@
       "reason": "SceneSpec V2 冻结现行家具控制配方名称，不是已删除的旧渲染链。"
     },
     {
-      "path_pattern": "^infra/model-derivation/(Dockerfile|README\\.md|convert_fbx\\.py|converter_protocol\\.py|verify_smoke\\.py)$",
+      "path_pattern": "^infra/model-derivation/(Dockerfile|README\\.md|convert_fbx\\.py|converter_protocol\\.py|verify_smoke\\.py|generate_sample_library\\.py|run_sample_acceptance\\.py|sample_catalog\\.py)$",
       "terms": [
         "blender"
       ],
