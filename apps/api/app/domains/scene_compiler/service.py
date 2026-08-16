@@ -12,6 +12,14 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.core.storage import Storage, StorageBackendError, StorageObjectNotFoundError
 from app.db import models as db_models
+from app.domains.rendering.control_maps import SpatialModelBuilder
+from app.domains.rendering.furniture_layout import (
+    kitchen_hint_from_rooms,
+    layout_structure_hash,
+    solve_room_layout,
+)
+from app.domains.rendering.structure_validation import structure_snapshot_source
+from app.domains.rendering.viewport_contract import build_camera_viewport_contract
 from app.domains.scene_compiler.canonical import sha256_hex
 from app.domains.scene_compiler.catalog import (
     load_ready_design_assets,
@@ -24,6 +32,13 @@ from app.domains.scene_compiler.schemas import (
     CompiledPreviewArtifactResponse,
     PreviewManifestV1,
 )
+from app.domains.scenes.builder import SceneSpecBuildInput
+from app.domains.scenes.builder_v2 import build_scene_spec_v2
+from app.domains.scenes.freezing import (
+    USER_SELECTED_CAMERA_PRESET_VERSION,
+    _load_override_fixed_items,
+)
+from app.domains.scenes.preview_contract import build_preview_input_contract
 from app.domains.scenes.service import SceneSpecSnapshotService
 from app.domains.scenes.validation import SceneSpecValidationError
 
@@ -116,10 +131,18 @@ class SceneCompilerService:
         if existing is not None:
             return self._to_response(existing, reused=True)
 
+        return self._compile_for_snapshot(
+            tenant_id=tenant_id, snapshot_id=scene.scene_spec_snapshot_id
+        )
+
+    def _compile_for_snapshot(
+        self, *, tenant_id: str, snapshot_id: str
+    ) -> CompiledPreviewArtifactResponse:
+        """按 SceneSpec 快照编译并持久化 preview artifact；不区分渲染/预览入口。"""
         try:
             spec = SceneSpecSnapshotService(self.db_session).load_spec(
                 tenant_id=tenant_id,
-                snapshot_id=scene.scene_spec_snapshot_id,
+                snapshot_id=snapshot_id,
             )
         except SceneSpecValidationError as exc:
             raise SceneCompilerError(
@@ -134,7 +157,7 @@ class SceneCompilerService:
 
         glb_path, manifest_path = artifact_object_paths(
             tenant_id=tenant_id,
-            snapshot_id=scene.scene_spec_snapshot_id,
+            snapshot_id=snapshot_id,
             compiler_version=COMPILER_VERSION,
             glb_hash=compiled.glb_content_hash,
             manifest_hash=compiled.manifest_content_hash,
@@ -154,7 +177,7 @@ class SceneCompilerService:
         row = CompiledSceneArtifact(
             id=str(uuid4()),
             tenant_id=tenant_id,
-            scene_spec_snapshot_id=scene.scene_spec_snapshot_id,
+            scene_spec_snapshot_id=snapshot_id,
             artifact_kind=ARTIFACT_KIND_PREVIEW,
             compiler_version=COMPILER_VERSION,
             scene_spec_content_hash=compiled.manifest.scene_spec_content_hash,
@@ -175,7 +198,7 @@ class SceneCompilerService:
             self.db_session.rollback()
             existing = self._get_artifact(
                 tenant_id=tenant_id,
-                snapshot_id=scene.scene_spec_snapshot_id,
+                snapshot_id=snapshot_id,
             )
             if existing is None:
                 raise SceneCompilerError(
@@ -186,6 +209,130 @@ class SceneCompilerService:
 
         self.db_session.refresh(row)
         return self._to_response(row, reused=False)
+
+    def ensure_room_preview_artifact(
+        self,
+        *,
+        user_id: str,
+        tenant_id: str,
+        structure_snapshot_id: str,
+        room_id: str,
+    ) -> CompiledPreviewArtifactResponse:
+        """免费 3D 预览：直接由结构快照 + 布局覆盖编译单房间 preview artifact。
+
+        不创建 RenderJob、不扣额度、不触发 AI。预览是自由漫游场景，相机由客户端
+        漫游决定，这里用房间几何中心合成占位机位仅为满足 SceneSpecV2 冻结契约。
+        产物按 scene_spec_content_hash 幂等缓存：布局/结构未变则复用，变了重编译。
+        """
+        structure_snapshot = self.db_session.get(
+            db_models.StructureSnapshot, structure_snapshot_id
+        )
+        if structure_snapshot is None or (
+            structure_snapshot.created_by_user_id is not None
+            and structure_snapshot.created_by_user_id != user_id
+        ):
+            raise SceneCompilerNotFoundError(
+                "structure_snapshot_not_found", "structure snapshot not found"
+            )
+
+        source = structure_snapshot_source(structure_snapshot)
+        spatial_model = SpatialModelBuilder().build(source)
+        structure_hash = layout_structure_hash(source)
+        target_room = next(
+            (room for room in spatial_model.rooms if room.id == room_id), None
+        )
+        if target_room is None:
+            raise SceneCompilerNotFoundError(
+                "room_not_found", f"room {room_id!r} not in structure snapshot"
+            )
+
+        fixed_by_room, layout_revision = _load_override_fixed_items(
+            self.db_session,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            structure_snapshot=structure_snapshot,
+            structure_hash=structure_hash,
+        )
+        fixed_items = fixed_by_room.get(target_room.id) or []
+        kitchen_hint = kitchen_hint_from_rooms(spatial_model.rooms)
+        layout = solve_room_layout(
+            target_room,
+            structure_hash=structure_hash,
+            room_label=target_room.name or target_room.room_type,
+            layout_revision=layout_revision,
+            openings=spatial_model.openings,
+            fixed_items=fixed_items or None,
+            kitchen_hint=kitchen_hint,
+        )
+        known_slots = {item.slot_id for item in layout.items}
+        user_override_slot_ids = frozenset(
+            item.slot_id for item in fixed_items if item.slot_id in known_slots
+        )
+
+        # 占位机位：房间多边形中心，满足 SceneSpecV2 冻结契约；客户端漫游不使用它。
+        xs = [p.x for p in target_room.polygon]
+        ys = [p.y for p in target_room.polygon]
+        cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+        camera_xy = ((cx - 300.0, cy - 300.0), (cx + 300.0, cy + 300.0))
+        viewport_contract = build_camera_viewport_contract(
+            room=target_room,
+            spatial_model=spatial_model,
+            layout=layout,
+            structure_hash=structure_hash,
+            layout_revision=layout_revision,
+            camera_preset_id=f"{USER_SELECTED_CAMERA_PRESET_VERSION}:{target_room.id}",
+            camera_xy=camera_xy,
+            eye_height_mm=1600.0,
+            target_height_mm=1000.0,
+            fov_horizontal_deg=65.0,
+        )
+
+        build_input = SceneSpecBuildInput(
+            structure_snapshot_id=structure_snapshot.id,
+            structure_hash=structure_hash,
+            spatial_model=spatial_model,
+            target_room_id=target_room.id,
+            furniture_layout=layout,
+            camera_xy=camera_xy,
+            viewport_contract=viewport_contract,
+            output_width=viewport_contract.logical_viewport.width,
+            output_height=viewport_contract.logical_viewport.height,
+            user_override_slot_ids=user_override_slot_ids,
+        )
+        try:
+            spec = build_scene_spec_v2(
+                build_input,
+                input_contract=build_preview_input_contract(),
+                style_name="",
+                room_type=target_room.room_type or target_room.name or "room",
+            )
+        except SceneSpecValidationError as exc:
+            raise SceneCompilerError(
+                getattr(exc, "code", "scene_spec_invalid") or "scene_spec_invalid",
+                str(exc),
+            ) from exc
+
+        # 预览幂等：spec content_hash 命中既有快照则复用其 artifact，否则新建快照。
+        content_hash_value = spec.metadata.content_hash
+        snapshot_row = self.db_session.scalar(
+            select(db_models.SceneSpecSnapshot).where(
+                db_models.SceneSpecSnapshot.tenant_id == tenant_id,
+                db_models.SceneSpecSnapshot.content_hash == content_hash_value,
+            )
+        )
+        if snapshot_row is None:
+            snapshot_row = SceneSpecSnapshotService(self.db_session).create(
+                tenant_id=tenant_id, spec=spec
+            )
+            self.db_session.commit()
+        existing = self._get_artifact(
+            tenant_id=tenant_id, snapshot_id=snapshot_row.id
+        )
+        if existing is not None:
+            return self._to_response(existing, reused=True)
+        return self._compile_for_snapshot(
+            tenant_id=tenant_id, snapshot_id=snapshot_row.id
+        )
 
     def _get_artifact(
         self, *, tenant_id: str, snapshot_id: str
@@ -307,19 +454,21 @@ class SceneCompilerService:
         )
         # 出参翻译：把 furniture_bindings 内 LOD 的 storage:// 句柄换成签名 URL，
         # 让 C 端可直接加载；canonical manifest（库中存储）保持 storage:// 不变。
+        def _tx(lod):  # noqa: ANN001, ANN202
+            return (
+                lod.model_copy(update={"uri": self._resolve_lod_uri(lod.uri)})
+                if lod is not None
+                else None
+            )
+
         translated_bindings = [
             binding.model_copy(
                 update={
-                    "preview_lod": binding.preview_lod.model_copy(
-                        update={"uri": self._resolve_lod_uri(binding.preview_lod.uri)}
-                    )
-                    if binding.preview_lod is not None
-                    else None,
-                    "render_lod": binding.render_lod.model_copy(
-                        update={"uri": self._resolve_lod_uri(binding.render_lod.uri)}
-                    )
-                    if binding.render_lod is not None
-                    else None,
+                    "preview_lod": _tx(binding.preview_lod),
+                    "render_lod": _tx(binding.render_lod),
+                    "preview_lod1": _tx(binding.preview_lod1),
+                    "preview_lod2": _tx(binding.preview_lod2),
+                    "plan_2d": _tx(binding.plan_2d),
                 }
             )
             for binding in manifest.furniture_bindings

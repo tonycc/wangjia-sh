@@ -1,0 +1,143 @@
+"""免费 3D 预览端点测试：不建 RenderJob、不扣额度、不触发 AI。"""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.core.tenancy import DEFAULT_TENANT_ID
+from app.db import models as db_models
+from app.db.base import Base
+from app.domains.floorplans.service import FloorPlanService
+from app.domains.scene_compiler.service import SceneCompilerService
+from app.integrations.kujiale.cache import KujialeCache
+from app.integrations.kujiale.mock import MockKujialeAdapter
+from tests.helpers.ai_models import seed_default_ai_model
+
+from .test_service import MemoryStorage
+
+
+@pytest.fixture
+def db_session() -> Session:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    session = sessionmaker(bind=engine, autoflush=False, autocommit=False)()
+    try:
+        yield session
+    finally:
+        session.close()
+
+
+@pytest.fixture
+def user(db_session: Session) -> db_models.User:
+    user = db_models.User(id="user-001", openid="mock-openid-001")
+    db_session.add(user)
+    db_session.commit()
+    return user
+
+
+@pytest.fixture(autouse=True)
+def default_ai_model(db_session: Session) -> None:
+    seed_default_ai_model(db_session)
+
+
+def _compiler(db_session: Session) -> SceneCompilerService:
+    return SceneCompilerService(
+        db_session,
+        storage=MemoryStorage(prefix="compiled"),
+        settings=SimpleNamespace(storage_url_expire_seconds=600),
+        design_model_storage=MemoryStorage(prefix="design"),
+    )
+
+
+def _structure_snapshot_id(db_session: Session) -> str:
+    fp = FloorPlanService(
+        db_session=db_session,
+        adapter=MockKujialeAdapter(),
+        cache=KujialeCache(db_session),
+    )
+    snapshots = fp.create_snapshots("kjl-sz-sunshine-a2")
+    return snapshots.structure_snapshot.id
+
+
+def _render_jobs(db_session: Session) -> list[db_models.RenderJob]:
+    return list(db_session.scalars(select(db_models.RenderJob)))
+
+
+def test_room_preview_creates_no_render_job_and_signs_urls(
+    db_session: Session, user: db_models.User
+) -> None:
+    snapshot_id = _structure_snapshot_id(db_session)
+    db_session.commit()
+
+    response = _compiler(db_session).ensure_room_preview_artifact(
+        user_id=user.id,
+        tenant_id=DEFAULT_TENANT_ID,
+        structure_snapshot_id=snapshot_id,
+        room_id="843",
+    )
+
+    # 不产生 RenderJob / RenderScene（即不扣额度、不进入 AI 队列）
+    assert _render_jobs(db_session) == []
+    # 出参签名 URL：整体 GLB 来自编译桶
+    assert response.glb_url.startswith("https://compiled/")
+    assert response.scene_spec_snapshot_id
+    assert response.manifest.target_room_id == "843"
+
+
+def test_room_preview_is_idempotent_reused(
+    db_session: Session, user: db_models.User
+) -> None:
+    snapshot_id = _structure_snapshot_id(db_session)
+    db_session.commit()
+    service = _compiler(db_session)
+
+    first = service.ensure_room_preview_artifact(
+        user_id=user.id,
+        tenant_id=DEFAULT_TENANT_ID,
+        structure_snapshot_id=snapshot_id,
+        room_id="843",
+    )
+    second = service.ensure_room_preview_artifact(
+        user_id=user.id,
+        tenant_id=DEFAULT_TENANT_ID,
+        structure_snapshot_id=snapshot_id,
+        room_id="843",
+    )
+
+    assert first.reused is False
+    assert second.reused is True
+    assert first.glb_content_hash == second.glb_content_hash
+    assert first.artifact_id == second.artifact_id
+
+
+def test_room_preview_unknown_room_404(db_session: Session, user: db_models.User) -> None:
+    snapshot_id = _structure_snapshot_id(db_session)
+    db_session.commit()
+    with pytest.raises(Exception) as excinfo:
+        _compiler(db_session).ensure_room_preview_artifact(
+            user_id=user.id,
+            tenant_id=DEFAULT_TENANT_ID,
+            structure_snapshot_id=snapshot_id,
+            room_id="no-such-room",
+        )
+    assert getattr(excinfo.value, "code", "") == "room_not_found"
+
+
+def test_room_preview_wrong_user_404(db_session: Session, user: db_models.User) -> None:
+    snapshot_id = _structure_snapshot_id(db_session)
+    # 把快照标记为他人私有，验证越权访问被拦截
+    snap = db_session.get(db_models.StructureSnapshot, snapshot_id)
+    snap.created_by_user_id = "owner-x"
+    db_session.commit()
+    with pytest.raises(Exception) as excinfo:
+        _compiler(db_session).ensure_room_preview_artifact(
+            user_id="someone-else",
+            tenant_id=DEFAULT_TENANT_ID,
+            structure_snapshot_id=snapshot_id,
+            room_id="843",
+        )
+    assert getattr(excinfo.value, "code", "") == "structure_snapshot_not_found"
