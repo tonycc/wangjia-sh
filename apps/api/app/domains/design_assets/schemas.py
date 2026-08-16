@@ -35,20 +35,6 @@ class DesignAssetCreate(BaseModel):
     canonical_forward_axis: str | None = None
 
 
-class DesignAssetLodCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    purpose: str
-    format: str = "glb"
-    content_version: str
-    uri: str
-    content_hash: str | None = None
-    byte_size: int | None = None
-    triangle_count: int | None = None
-    vertex_count: int | None = None
-    quality_status: str = "pending"
-
-
 class DesignAssetView(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

@@ -2,7 +2,6 @@
 
 from app.domains.design_assets.models import (
     DesignAsset,
-    DesignAssetLod,
     DesignAssetReview,
     DesignAssetVersion,
 )
@@ -16,7 +15,6 @@ __all__ = [
     "DesignAsset",
     "DesignAssetActivationError",
     "DesignAssetCatalogService",
-    "DesignAssetLod",
     "DesignAssetReview",
     "DesignAssetVersion",
     "DesignAssetNotFoundError",
