@@ -127,21 +127,6 @@ class DesignAssetLifecycleRequest(BaseModel):
     reason: str
 
 
-class DesignAssetLodView(BaseModel):
-    id: str
-    purpose: str
-    format: str
-    content_version: str
-    object_path: str | None = None
-    preview_url: str | None = None
-    mime_type: str | None = None
-    pixel_width: int | None = None
-    pixel_height: int | None = None
-    content_hash: str | None = None
-    byte_size: int | None = None
-    quality_status: str
-
-
 class DesignAssetDerivationJobView(BaseModel):
     id: str
     status: str
@@ -223,7 +208,6 @@ class DesignAssetVersionView(BaseModel):
     canonical_frame_version: int | None = None
     canonical_bounds_json: dict[str, Any] | None = None
     canonical_forward_axis: str | None = None
-    lods: list[DesignAssetLodView]
     derivation_jobs: list[DesignAssetDerivationJobView]
     artifacts: list[DesignAssetArtifactView]
     validation_reports: list[DesignAssetValidationReportView]

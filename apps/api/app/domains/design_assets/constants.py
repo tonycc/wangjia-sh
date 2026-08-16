@@ -75,13 +75,6 @@ LOD_FORMATS = frozenset({LOD_FORMAT_PNG, LOD_FORMAT_WEBP, LOD_FORMAT_GLB})
 ASSET_KIND_FURNITURE = "furniture"
 
 # 当前小程序 COS 家具模型基址（与 miniprogram/config/env.ts 对齐）
-FURNITURE_MODEL_BASE_URL = (
-    "https://wj-control-pic-1255807932.cos.ap-guangzhou.myqcloud.com/models/"
-)
-
-SEED_CONTENT_VERSION = "v1"
-SEED_SOURCE_REGISTRY = "wechat_miniapp_furniture_models"
-
 # 激活闸与 resolver 共用的内容身份格式：64 位十六进制 SHA-256
 _SHA256_HEX_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 

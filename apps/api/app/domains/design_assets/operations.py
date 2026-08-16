@@ -37,7 +37,6 @@ from app.domains.design_assets.schemas import (
     DesignAssetArtifactView,
     DesignAssetCreateRequest,
     DesignAssetDerivationJobView,
-    DesignAssetLodView,
     DesignAssetOperationsDetail,
     DesignAssetOperationsView,
     DesignAssetSourceUploadIntentRequest,
@@ -953,27 +952,6 @@ class DesignAssetOperationsService:
             canonical_frame_version=version.canonical_frame_version,
             canonical_bounds_json=version.canonical_bounds_json,
             canonical_forward_axis=version.canonical_forward_axis,
-            lods=[
-                DesignAssetLodView(
-                    id=a.id,
-                    purpose=a.purpose,
-                    format=a.format,
-                    content_version=version.content_version,
-                    object_path=a.object_path,
-                    preview_url=(
-                        self.storage.signed_url(a.object_path, 600)
-                        if self.storage and a.object_path
-                        else None
-                    ),
-                    mime_type=a.mime_type,
-                    pixel_width=None,
-                    pixel_height=None,
-                    content_hash=a.content_hash,
-                    byte_size=a.byte_size,
-                    quality_status=a.quality_status,
-                )
-                for a in default_artifacts
-            ],
             derivation_jobs=[self._derivation_job_view(job) for job in jobs],
             artifacts=[self._artifact_view(artifact) for artifact in artifacts],
             validation_reports=[self._validation_report_view(report) for report in reports],

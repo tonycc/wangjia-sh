@@ -2,7 +2,7 @@
 
 - 任务编号：ASSET-ROOT-001
 - 日期：2026-08-16
-- 状态：进行中（P1、P2、P3第一阶段 已完成；待 alembic upgrade head 确认与 P4）
+- 状态：进行中（P1、P2、P3第一阶段、P4 已完成；待启动 P5）
 - 类型：架构重构（含 DB migration 与 API 契约 major 变更）
 
 > 本文档已经两轮评审（v1→v2 见 §10；v2→v3 修订见 §11），第二轮发现的「profile 升级黑屏」消歧缺陷与「编译缓存滞后」第二成因已修订。**未经确认前不改动任何代码。** 评审通过后按 P1→P5 逐个落地，每步验证后再推进。
@@ -187,11 +187,11 @@ manifest `furniture_bindings[]` 现有字段：`preview_lod`（≡lod1，兼容�
 - 验证：`alembic upgrade head` 通过；`db/test_models` 通过。
 
 **P3 实施记录（第一阶段 deprecate 已完成，第二阶段 drop 待一个发布周期后）**：
-- 新增 migration `260816_deprecate_design_asset_lods`（no-op，仅登记废弃与数据处置说明；物理表保留一个发布周期）。
+- 新增 migration `260816_retire_design_lods`（no-op，仅登记废弃与数据处置说明；物理表保留一个发布周期）。注：revision ID 须 ≤32 字符（`alembic_version.version_num` 为 varchar(32)），故用短名。
 - 删除 `design_assets/models.py` 的 `DesignAssetLod` 类与 `db/models.py` 的对应 re-export —— 代码层面再无任何 `design_asset_lods` 引用（编译读侧/激活闸/运维视图在 P1 已改读 artifacts）。
 - `test_derivation_service.py` 的投影断言改为 `assert "design_asset_lods" not in Base.metadata.tables`。
-- 验证：`ruff check app tests` 通过；`pytest tests/domains/design_assets tests/domains/scene_compiler tests/domains/floorplans` 72 passed。
-- 待办：`alembic upgrade head` 需对本地 Postgres（`localhost:15432`）执行，涉及对运行库的 schema 链变更，留待用户在发布窗口确认执行；第二阶段 `2608xx_drop` 按计划在观察一个发布周期无引用后另行落地。
+- 验证：`ruff check app tests` 通过；`pytest tests/domains/design_assets tests/domains/scene_compiler tests/domains/floorplans` 72 passed；`alembic upgrade head` 通过（head=`260816_retire_design_lods`）。
+- 待办：第二阶段 `2608xx_drop` 按计划在观察一个发布周期无引用后另行落地（配合 P4「彻底改干净、不留历史包袱」定案，drop 时无需保留 seed 豁免查询，直接整表删除）。
 
 ### P4：契约 major 变更与管理端改造（原 T6）
 
@@ -202,6 +202,14 @@ manifest `furniture_bindings[]` 现有字段：`preview_lod`（≡lod1，兼容�
   - 契约包版本 **0.2.0 → 0.3.0**（0.x 阶段 minor 即 breaking，npm semver 惯例；`1.0.0` 留到小程序正式上线、对外承诺契约稳定时）。
   - 管理端 LOD 上传/展示 UI 下线，改为 artifacts 展示（与 `validate-ui-contract.mjs` 现有 forbidden/require 一致）。
 - 验证：OpenAPI 导出、`api-client` 重生成、漂移检查、`admin-web` typecheck + `validate:ui`。
+
+**P4 实施记录（已完成）**：
+- 后端契约：删 `DesignAssetVersionView.lods` 响应字段与 `schemas.DesignAssetLodView`；`operations._version_view` 移除 `lods` 构造（ artifacts 展示已在 `artifacts` 字段）。
+- seed 彻底移除（Q3 定案）：删 `seed.py`、`scripts/seed_design_assets.py`、`test_seed.py`；删 integrity 的 `matches_seed_identity`/`is_seed_lifecycle_draft`/`is_original_seed_state`；删 constants 的 `SEED_CONTENT_VERSION`/`SEED_SOURCE_REGISTRY`/`FURNITURE_MODEL_BASE_URL`。
+- 管理端（Q4 定案）：`detail.vue` 移除「历史交付文件」LOD 折叠区、`legacyPurposeLabel` 及全部 `lod-*` CSS；artifacts 表格（既有）即为只读展示。同步 `validate-ui-contract.mjs`：移除 `required` 中的「历史交付文件」（与计划「forbidden/require 一致」对齐）。
+- 契约包 0.2.0 → 0.3.0：OpenAPI 导出、`api-client` 重生成（openapi.json / schema.d.ts 已无 `lods`/`DesignAssetLodView`）。
+- 验证：`ruff check app tests scripts` 通过；受影响后端域 119 passed；`api-client` typecheck 通过；`check:openapi-drift` 通过；`admin-web` typecheck 通过；`validate:ui` 通过。
+- 兼容说明：manifest binding 的 `preview_lod`/`render_lod` deprecated 别名**仍保留**（`purpose` 填旧值 `"preview"`/`"render"`），物理移除排下一个 major；本次删的是运维视图的 `lods` 字段（管理端契约），非小程序 manifest。
 
 ### P5：编译缓存滞后修复 + 失效与回归（原 T7，v3 扩范围）
 
@@ -240,12 +248,12 @@ manifest `furniture_bindings[]` 现有字段：`preview_lod`（≡lod1，兼容�
 | **编译缓存返回旧 manifest**（v3 纳入） | 资产激活/目录变化后快照 stuck 旧 binding | P5 命中时重算 `asset_bindings_hash` 比对，漂移即重编译；另递增 `COMPILER_VERSION` 强制全量重编译 |
 | 种子/外部 URI 资产无法编译 | 本地样本失效 | P1 同批改造种子；确认无生产外部 URI 资产（前提 §1.5） |
 
-## 8. 开放问题（评审已定案 1、2；3、4 待定）
+## 8. 开放问题（全部已定案）
 
 1. ~~`design_asset_lods` 分两阶段还是单次 drop~~ → **已定：两阶段**（先 deprecate 观察一发布周期，再 drop）。
 2. ~~契约版本号~~ → **已定：0.2.0 → 0.3.0**（0.x 阶段 minor 即 breaking；`1.0.0` 留到小程序正式上线、对外承诺契约稳定时）。
-3. 种子样本是否仍需保留（本地联调用），还是改为「首次启动自动派生一批样本」？（待定，P1 实施前确认）
-4. 管理端是否需要保留「查看某版本所有 artifacts」的只读页（替代原 LOD 列表）？（待定，P4 实施前确认）
+3. ~~种子样本是否保留~~ → **已定（2026-08-16，按「彻底改干净、不留历史包袱」）：彻底移除**。seed 外部 URI 样本在纯 artifacts 下发下永远无源、无法激活，属死数据；integrity 的 seed 特判（`is_seed_lifecycle_draft`/`matches_seed_identity`/`is_original_seed_state`）正是历史包袱本体。删除 `seed.py`、`scripts/seed_design_assets.py`、integrity seed 函数与相关测试；drop 阶段整表删 `design_asset_lods`，无需 seed 豁免查询。需要样本时走真实派生（`_ready_asset.py` 为范式）。
+4. ~~管理端是否保留 artifacts 只读页~~ → **已定（2026-08-16）：保留 artifacts 只读展示，下线 LOD 概念**。派生-审核工作流需要看到版本的 artifacts 清单与质检状态，否则运营审核黑盒；管理端把原「LOD 列表」展示改为读 `DesignAssetVersionView.artifacts`（换数据源，非新功能），LOD 上传/展示 UI 随 `lods` 响应字段一并删除。
 
 ## 9. 与既有文档的关系
 

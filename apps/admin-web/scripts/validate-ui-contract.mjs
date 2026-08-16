@@ -421,7 +421,6 @@ const checks = [
       "技术信息",
       "自动派生任务",
       "交付就绪状态",
-      "历史交付文件",
       "preview_lod1",
       "ai_control",
       "design_asset:review",

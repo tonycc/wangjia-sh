@@ -2137,23 +2137,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/design-assets/{asset_id}/versions/{version_id}/lods/{purpose}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Upload Design Asset Lod */
-        post: operations["upload_design_asset_lod_api_v1_admin_design_assets__asset_id__versions__version_id__lods__purpose__post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/admin/design-assets/{asset_id}/versions/{version_id}/quality-reviews": {
         parameters: {
             query?: never;
@@ -3232,33 +3215,6 @@ export interface components {
             /** Reason */
             reason: string;
         };
-        /** DesignAssetLodView */
-        DesignAssetLodView: {
-            /** Id */
-            id: string;
-            /** Purpose */
-            purpose: string;
-            /** Format */
-            format: string;
-            /** Content Version */
-            content_version: string;
-            /** Object Path */
-            object_path?: string | null;
-            /** Preview Url */
-            preview_url?: string | null;
-            /** Mime Type */
-            mime_type?: string | null;
-            /** Pixel Width */
-            pixel_width?: number | null;
-            /** Pixel Height */
-            pixel_height?: number | null;
-            /** Content Hash */
-            content_hash?: string | null;
-            /** Byte Size */
-            byte_size?: number | null;
-            /** Quality Status */
-            quality_status: string;
-        };
         /** DesignAssetOperationsDetail */
         DesignAssetOperationsDetail: {
             /** Id */
@@ -3604,8 +3560,6 @@ export interface components {
             } | null;
             /** Canonical Forward Axis */
             canonical_forward_axis?: string | null;
-            /** Lods */
-            lods: components["schemas"]["DesignAssetLodView"][];
             /** Derivation Jobs */
             derivation_jobs: components["schemas"]["DesignAssetDerivationJobView"][];
             /** Artifacts */
@@ -11489,41 +11443,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DesignAssetDerivationJobView"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    upload_design_asset_lod_api_v1_admin_design_assets__asset_id__versions__version_id__lods__purpose__post: {
-        parameters: {
-            query?: never;
-            header?: {
-                Authorization?: string | null;
-            };
-            path: {
-                asset_id: string;
-                version_id: string;
-                purpose: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DesignAssetOperationsDetail"];
                 };
             };
             /** @description Validation Error */

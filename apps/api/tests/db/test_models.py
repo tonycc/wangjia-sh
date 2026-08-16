@@ -18,7 +18,6 @@ def test_metadata_contains_core_tables() -> None:
         "render_quality_reports",
         "scene_spec_snapshots",
         "design_assets",
-        "design_asset_lods",
         "compiled_scene_artifacts",
         "consult_leads",
         "consult_lead_followups",
@@ -233,7 +232,6 @@ def test_core_foreign_keys_are_declared() -> None:
             "render_assets.id",
             "render_attempts.id",
         },
-        "design_asset_lods": {"design_assets.id"},
         "consult_leads": {
             "users.id",
             "render_jobs.id",

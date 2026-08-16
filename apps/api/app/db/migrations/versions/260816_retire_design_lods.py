@@ -10,13 +10,13 @@ backfill (their source artifacts already exist). Seed-created rows with
 ``content_hash IS NULL`` (external-URI samples) have no artifact source and are
 expected to disappear with the table; they are exempt from the artifact-parity check.
 
-Revision ID: 260816_deprecate_design_asset_lods
+Revision ID: 260816_retire_design_lods
 Revises: 260814_design_model_ingestion
 """
 
 from collections.abc import Sequence
 
-revision: str = "260816_deprecate_design_asset_lods"
+revision: str = "260816_retire_design_lods"
 down_revision: str | None = "260814_design_model_ingestion"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None

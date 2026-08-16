@@ -9980,82 +9980,6 @@
         }
       }
     },
-    "/api/v1/admin/design-assets/{asset_id}/versions/{version_id}/lods/{purpose}": {
-      "post": {
-        "tags": [
-          "admin-design-assets"
-        ],
-        "summary": "Upload Design Asset Lod",
-        "operationId": "upload_design_asset_lod_api_v1_admin_design_assets__asset_id__versions__version_id__lods__purpose__post",
-        "parameters": [
-          {
-            "name": "asset_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Asset Id"
-            }
-          },
-          {
-            "name": "version_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Version Id"
-            }
-          },
-          {
-            "name": "purpose",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Purpose"
-            }
-          },
-          {
-            "name": "Authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DesignAssetOperationsDetail"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/admin/design-assets/{asset_id}/versions/{version_id}/quality-reviews": {
       "post": {
         "tags": [
@@ -13429,116 +13353,6 @@
         ],
         "title": "DesignAssetLifecycleRequest"
       },
-      "DesignAssetLodView": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "purpose": {
-            "type": "string",
-            "title": "Purpose"
-          },
-          "format": {
-            "type": "string",
-            "title": "Format"
-          },
-          "content_version": {
-            "type": "string",
-            "title": "Content Version"
-          },
-          "object_path": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Object Path"
-          },
-          "preview_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Preview Url"
-          },
-          "mime_type": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Mime Type"
-          },
-          "pixel_width": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pixel Width"
-          },
-          "pixel_height": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pixel Height"
-          },
-          "content_hash": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Hash"
-          },
-          "byte_size": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Byte Size"
-          },
-          "quality_status": {
-            "type": "string",
-            "title": "Quality Status"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "purpose",
-          "format",
-          "content_version",
-          "quality_status"
-        ],
-        "title": "DesignAssetLodView"
-      },
       "DesignAssetOperationsDetail": {
         "properties": {
           "id": {
@@ -14655,13 +14469,6 @@
             ],
             "title": "Canonical Forward Axis"
           },
-          "lods": {
-            "items": {
-              "$ref": "#/components/schemas/DesignAssetLodView"
-            },
-            "type": "array",
-            "title": "Lods"
-          },
           "derivation_jobs": {
             "items": {
               "$ref": "#/components/schemas/DesignAssetDerivationJobView"
@@ -14723,7 +14530,6 @@
           "license_status",
           "quality_status",
           "default_orientation_deg",
-          "lods",
           "derivation_jobs",
           "artifacts",
           "validation_reports",

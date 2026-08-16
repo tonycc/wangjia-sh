@@ -484,38 +484,6 @@
             </el-table>
             <el-empty v-else description="尚无自动检查报告" :image-size="72" />
           </el-collapse-item>
-
-          <el-collapse-item v-if="asset.version.lods.length" name="legacy">
-            <template #title>
-              <div class="collapse-title">
-                <strong>历史交付文件</strong>
-                <span class="muted">{{ asset.version.lods.length }} 个兼容文件</span>
-              </div>
-            </template>
-            <p class="muted legacy-note">
-              旧版 2D / preview / render 文件仅供兼容查看，不再作为新建入口。
-            </p>
-            <div class="lod-grid">
-              <div v-for="lod in asset.version.lods" :key="lod.id" class="lod-card">
-                <div class="lod-card-title">
-                  <strong>{{ legacyPurposeLabel(lod.purpose) }}</strong>
-                  <span :class="['status-tag', lod.quality_status === 'passed' ? 'success' : 'pending']">
-                    {{ qualityLabel(lod.quality_status) }}
-                  </span>
-                </div>
-                <el-image
-                  v-if="lod.purpose === 'plan_2d' && lod.preview_url"
-                  class="lod-preview"
-                  :src="lod.preview_url"
-                  fit="contain"
-                  preview-teleported
-                />
-                <div v-else class="lod-placeholder">
-                  {{ lod.format.toUpperCase() }} · {{ formatSize(lod.byte_size) }}
-                </div>
-              </div>
-            </div>
-          </el-collapse-item>
         </el-collapse>
       </section>
     </template>
@@ -856,10 +824,6 @@ function validationIssueLabel(issues: unknown[]) {
     .join("；");
 }
 
-function legacyPurposeLabel(purpose: string) {
-  return purpose === "plan_2d" ? "2D 彩平图" : purpose === "preview" ? "旧预览 3D" : "旧渲染 3D";
-}
-
 function formatSize(size?: number | null) {
   if (!size) return "—";
   if (size >= 1024 * 1024) return `${(size / 1024 / 1024).toFixed(1)} MiB`;
@@ -1059,16 +1023,14 @@ onMounted(() => {
 .asset-summary-heading,
 .section-heading,
 .summary-actions,
-.preview-caption,
-.lod-card-title {
+.preview-caption {
   display: flex;
   align-items: center;
 }
 
 .asset-summary-heading,
 .section-heading,
-.preview-caption,
-.lod-card-title {
+.preview-caption {
   justify-content: space-between;
 }
 
@@ -1080,8 +1042,7 @@ onMounted(() => {
 .asset-summary-heading h2,
 .section-heading h3,
 .section-heading p,
-.eyebrow,
-.legacy-note {
+.eyebrow {
   margin: 0;
 }
 
@@ -1099,8 +1060,7 @@ onMounted(() => {
 .summary-actions,
 .delivery-readiness,
 .preview-selector,
-.review-actions,
-.lod-card-title {
+.review-actions {
   gap: calc(var(--spacing-card) / 2);
 }
 
@@ -1336,40 +1296,6 @@ onMounted(() => {
   grid-column: 1 / -1;
 }
 
-.lod-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--spacing-card);
-  margin-top: var(--spacing-card);
-}
-
-.lod-card {
-  min-width: 0;
-  padding: var(--spacing-card);
-  background: var(--color-bg-page);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-}
-
-.lod-card-title {
-  margin-bottom: calc(var(--spacing-card) / 2);
-}
-
-.lod-preview,
-.lod-placeholder {
-  width: 100%;
-  height: 130px;
-  background: var(--color-bg-subtle);
-  border-radius: var(--radius-tag);
-}
-
-.lod-placeholder {
-  display: grid;
-  place-items: center;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-body);
-}
-
 @media (max-width: 1180px) {
   .review-workspace {
     grid-template-columns: 1fr;
@@ -1382,8 +1308,7 @@ onMounted(() => {
 
 @media (max-width: 900px) {
   .summary-grid,
-  .source-details,
-  .lod-grid {
+  .source-details {
     grid-template-columns: 1fr;
   }
 
