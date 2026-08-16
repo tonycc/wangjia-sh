@@ -19,7 +19,7 @@
 - [阶段 C 恢复与候选裁决设计](docs/superpowers/specs/2026-07-26-ai-render-stage-c-retry-local-repair-design.md)
 - [运行时替身清单](docs/runbooks/runtime-substitutes.md)
 - [管理端本地验收清单](docs/runbooks/admin-web-local-acceptance-checklist.md)
-- [小程序发布检查清单](docs/runbooks/wechat-miniapp-release-checklist.md)（已迁移至独立仓库，仅保留指针）
+- 小程序发布检查清单：已迁移至独立仓库 `wangjia-sh-app` 的 `docs/wechat-miniapp-release-checklist.md`，本仓库不再保留副本
 - [腾讯云轻量应用服务器生产部署操作手册](docs/runbooks/tencent-lighthouse-production-deployment.md)
 - [单机 A 方案向托管 B 方案演进](docs/runbooks/production-a-to-b-migration.md)
 
