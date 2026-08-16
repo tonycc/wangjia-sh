@@ -2026,6 +2026,30 @@ Compose 展开与静态扫描均通过。复核后修正 cm/mm 源生成同步�
 为 0.75/1.0），并将 ZIP 诊断长度纳入强制门禁。该记录仅为结构化转换验收，不含任务层显式重试、
 attempt 证据/任务级清理与真实业务模型质量验收，后两者保留为未完成项。
 
+### 任务 ASSET-MODEL-004: 派生 GLB 场景编译与小程序交付（M3）
+
+状态: 进行中（2026-08-16；服务端链路已完成并通过真实 MinIO 验证，真机加载与小程序仓库侧接入待实施）
+
+任务级实施计划:
+[路线 B 派生 GLB 接入场景编译 preview_lod 实施计划](2026-08-16-task-ASSET-MODEL-B-derived-preview-lod-implementation-plan.md)
+
+目标: 打通派生 GLB 到小程序的交付链路——派生产物桥接为场景编译目录识别的 preview/render LOD，
+场景编译出参下发限时签名 URL，小程序据此加载真实模型；对应设计模型自动派生 M3（管理审核与
+小程序交付）。
+
+- [x] 诊断并确认两套激活闸不一致（管理端可激活但场景编译过滤派生资产）为路线 B 核心断点。
+- [x] 派生成功时将 `preview_lod1`/`canonical` 产物桥接为 `preview`/`render` DesignAssetLod。
+- [x] 场景编译出参把 LOD `storage://` 句柄翻译为限时签名 URL，canonical manifest hash 语义不变。
+- [x] 管理端新增资产"下线"操作（退役生命周期入口），统一 `retired` 文案为"已下线"。
+- [ ] 小程序独立仓库接入 3D 查看器，消费 `preview_lod.uri`/`glb_url` 签名 URL 完成真机加载验收。
+- [ ] 平台发布版本化小程序 manifest API（如路线 A 单资产预览仍不需要则维持 scene_compiler 现状）。
+
+服务端链路记录（2026-08-16）：路线 B 全链路在真实 MinIO 环境验证通过——上传 FBX/OBJ → 派生 →
+LOD 桥接（preview/render 两行 passed）→ 审核激活 → 通过完整性闸进入场景编译目录 → 出参
+`preview_lod.uri` 由 `storage://` 翻译为签名 URL → curl 实测 HTTP 200 下载 2800832 字节合法
+glTF（与派生 byte_size 一致）。后端全量 `2342 passed`、Ruff、OpenAPI 漂移、api-client 重生成、
+管理端 typecheck/ESLint 均通过。MinIO 实机外的腾讯云 COS 验收并入 ASSET-MODEL-003 宿主机验收。
+
 ## 仓库治理与发布解耦
 
 ### 任务 WX-REPO-001: 微信小程序独立仓库迁移
