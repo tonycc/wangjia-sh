@@ -42,6 +42,7 @@ from app.domains.design_assets.derivation import (
 from app.domains.design_assets.models import (
     DesignAssetArtifact,
     DesignAssetDerivationJob,
+    DesignAssetLod,
     DesignAssetValidationReport,
     DesignAssetVersion,
 )
@@ -515,7 +516,83 @@ class DesignAssetDerivationService:
         job.error_message = None
         job.finished_at = datetime.now(UTC)
         job.updated_by = DERIVATION_SYSTEM_ACTOR
+        self._sync_catalog_lods(claimed, version, artifacts, result_manifest)
         self.db.commit()
+
+    # 派生产物 purpose → catalog DesignAssetLod purpose（场景编译完整性闸认这两个）
+    _CATALOG_LOD_SOURCES: tuple[tuple[str, str], ...] = (
+        ("preview_lod1", "preview"),
+        ("canonical", "render"),
+    )
+
+    def _sync_catalog_lods(
+        self,
+        claimed: _ClaimedJob,
+        version: DesignAssetVersion,
+        artifacts: tuple[ValidatedArtifact, ...],
+        result_manifest: dict,
+    ) -> None:
+        """把派生的 preview_lod1/canonical 产物同步为 catalog 认的 preview/render LOD。
+
+        一处写入同时满足管理端激活闸与场景编译完整性闸；资产暴露仍受
+        review()+activate() 控制（catalog 要求 ACTIVE），派生置 passed 不会提前暴露。
+        """
+        result_by_identity = {
+            (item["purpose"], item["variant"]): item
+            for item in result_manifest["artifacts"]
+        }
+        artifact_by_identity = {
+            (a.declaration.purpose, a.declaration.variant): a for a in artifacts
+        }
+        for source_purpose, lod_purpose in self._CATALOG_LOD_SOURCES:
+            key = (source_purpose, "default")
+            artifact = artifact_by_identity.get(key)
+            result = result_by_identity.get(key)
+            if artifact is None or result is None:
+                continue
+            declaration = artifact.declaration
+            object_path = result["object_path"]
+            lod = self.db.scalar(
+                select(DesignAssetLod).where(
+                    DesignAssetLod.tenant_id == claimed.tenant_id,
+                    DesignAssetLod.design_asset_id == claimed.design_asset_id,
+                    DesignAssetLod.purpose == lod_purpose,
+                    DesignAssetLod.content_version == version.content_version,
+                )
+            )
+            if lod is None:
+                lod = DesignAssetLod(
+                    id=str(uuid4()),
+                    tenant_id=claimed.tenant_id,
+                    design_asset_id=claimed.design_asset_id,
+                    design_asset_version_id=version.id,
+                    purpose=lod_purpose,
+                    format=declaration.format,
+                    content_version=version.content_version,
+                    uri=f"storage://{object_path}",
+                    object_path=object_path,
+                    mime_type=declaration.mime_type,
+                    content_hash=artifact.content_hash,
+                    byte_size=artifact.byte_size,
+                    triangle_count=artifact.triangle_count,
+                    vertex_count=artifact.vertex_count,
+                    quality_status="passed",
+                    created_by=DERIVATION_SYSTEM_ACTOR,
+                    updated_by=DERIVATION_SYSTEM_ACTOR,
+                )
+                self.db.add(lod)
+            else:
+                lod.design_asset_version_id = version.id
+                lod.format = declaration.format
+                lod.uri = f"storage://{object_path}"
+                lod.object_path = object_path
+                lod.mime_type = declaration.mime_type
+                lod.content_hash = artifact.content_hash
+                lod.byte_size = artifact.byte_size
+                lod.triangle_count = artifact.triangle_count
+                lod.vertex_count = artifact.vertex_count
+                lod.quality_status = "passed"
+                lod.updated_by = DERIVATION_SYSTEM_ACTOR
 
     def _fail(self, job_id: str, code: str, message: str) -> DerivationRunResult:
         self.db.rollback()

@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.security import get_current_user_id
-from app.core.storage import build_storage
+from app.core.storage import build_design_model_storage, build_storage
 from app.core.tenancy import DEFAULT_TENANT_ID
 from app.db.session import get_db_session
 from app.domains.scene_compiler.schemas import CompiledPreviewArtifactResponse
@@ -30,6 +30,7 @@ def get_scene_compiler_service(
         db_session,
         storage=build_storage(settings),
         settings=settings,
+        design_model_storage=build_design_model_storage(settings),
     )
 
 

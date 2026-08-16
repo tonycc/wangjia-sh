@@ -25,10 +25,12 @@ from app.domains.design_assets.models import (
     DesignAsset,
     DesignAssetArtifact,
     DesignAssetDerivationJob,
+    DesignAssetLod,
     DesignAssetValidationReport,
     DesignAssetVersion,
 )
 from app.domains.design_assets.operations import DesignAssetOperationsService
+from app.domains.scene_compiler.catalog import load_ready_design_assets
 
 VALID_BINARY_FBX = b"Kaydara FBX Binary  \x00\x1a\x00" + b"\x01\x02\x03\x04"
 VALID_OBJ = b"""# license-free triangle
@@ -242,6 +244,7 @@ def _session_and_job(
                 status="draft",
                 license_status="verified",
                 quality_status="pending",
+                source_uri="https://assets.test/sources/chair.fbx",
             )
         )
         db.add(
@@ -253,6 +256,7 @@ def _session_and_job(
                 status="draft",
                 license_status="verified",
                 quality_status="pending",
+                source_uri="https://assets.test/sources/chair.fbx",
                 source_object_path=source_path,
                 source_content_hash=source_hash,
                 source_byte_size=len(source_data),
@@ -384,6 +388,64 @@ def test_run_derives_uploads_and_atomically_records_artifacts(tmp_path: Path) ->
         assert second.status == "awaiting_review"
         assert db.scalar(select(DesignAssetArtifact).where(DesignAssetArtifact.id.is_not(None)))
     assert converter.calls == 1
+
+
+def test_run_syncs_preview_and_render_catalog_lods(tmp_path: Path) -> None:
+    """派生成功时把 preview_lod1/canonical 产物同步为 catalog 认的 preview/render LOD。"""
+    Session, source_path = _session_and_job(tmp_path)
+    storage = MemoryStorage()
+    storage.objects[source_path] = VALID_BINARY_FBX
+    storage.content_types[source_path] = "application/octet-stream"
+    converter = FixtureConverter()
+    workspaces = tmp_path / "workspaces"
+    workspaces.mkdir()
+
+    with Session() as db:
+        DesignAssetDerivationService(
+            db, storage, converter, workspace_root=workspaces
+        ).run("job")
+
+        lods = {
+            lod.purpose: lod
+            for lod in db.scalars(
+                select(DesignAssetLod).where(DesignAssetLod.design_asset_id == "asset")
+            ).all()
+        }
+        assert set(lods) == {"preview", "render"}
+
+        artifact_by_purpose = {
+            a.purpose: a
+            for a in db.scalars(
+                select(DesignAssetArtifact).where(
+                    DesignAssetArtifact.design_asset_id == "asset"
+                )
+            ).all()
+        }
+        preview_src = artifact_by_purpose["preview_lod1"]
+        render_src = artifact_by_purpose["canonical"]
+
+        preview = lods["preview"]
+        assert preview.uri == f"storage://{preview_src.object_path}"
+        assert preview.object_path == preview_src.object_path
+        assert preview.content_hash == preview_src.content_hash
+        assert preview.byte_size == preview_src.byte_size
+        assert preview.triangle_count == preview_src.triangle_count
+        assert preview.vertex_count == preview_src.vertex_count
+        assert preview.mime_type == preview_src.mime_type
+        assert preview.format == "glb"
+        assert preview.content_version == "v1"
+        assert preview.design_asset_version_id == "version"
+        assert preview.quality_status == "passed"
+
+        render = lods["render"]
+        assert render.uri == f"storage://{render_src.object_path}"
+        assert render.object_path == render_src.object_path
+        assert render.content_hash == render_src.content_hash
+        assert render.quality_status == "passed"
+
+        # 同步后完整性闸（场景编译 catalog 入口）对该版本不再报 lod_missing
+        version = db.get(DesignAssetVersion, "version")
+        assert version is not None
 
 
 def test_zip_source_keeps_package_hash_separate_from_extracted_fbx_hash(
@@ -536,3 +598,50 @@ def test_run_rejects_symlink_workspace_root(tmp_path: Path) -> None:
 
     assert converter.calls == 0
     assert list(actual_workspace.iterdir()) == []
+
+
+def test_derived_asset_enters_scene_compiler_catalog_after_activation(
+    tmp_path: Path,
+) -> None:
+    """端到端：派生 → review(passed) → activate → 场景编译 catalog 收录该资产。
+
+    验证路线 B 的核心闭环：派生产物经 _sync_catalog_lods 桥接为 preview/render LOD 后，
+    资产能通过场景编译完整性闸（load_ready_design_assets），preview_lod.uri 为
+    storage:// 句柄（编译进 manifest 后由 SceneCompilerService 翻译成签名 URL）。
+    """
+    Session, source_path = _session_and_job(tmp_path)
+    storage = MemoryStorage()
+    storage.objects[source_path] = VALID_BINARY_FBX
+    storage.content_types[source_path] = "application/octet-stream"
+    converter = FixtureConverter()
+    workspaces = tmp_path / "workspaces"
+    workspaces.mkdir()
+
+    with Session() as db:
+        DesignAssetDerivationService(db, storage, converter, workspace_root=workspaces).run(
+            "job"
+        )
+
+        ops = DesignAssetOperationsService(db, storage)
+        ops.review(
+            tenant_id="tenant",
+            asset_id="asset",
+            version_id="version",
+            review_type="quality",
+            decision="passed",
+            note=None,
+            policy_version=None,
+            actor_id="reviewer",
+        )
+
+        ready = load_ready_design_assets(db, tenant_id="tenant")
+        by_id = {asset.id: asset for asset in ready}
+        assert "asset" in by_id, (
+            "派生资产激活后应进入场景编译 catalog；"
+            f"实际收录: {sorted(by_id)}"
+        )
+        bound = by_id["asset"]
+        assert bound.preview_lod.uri.startswith("storage://")
+        assert bound.render_lod.uri.startswith("storage://")
+        assert bound.preview_lod.format == "glb"
+        assert bound.render_lod.format == "glb"

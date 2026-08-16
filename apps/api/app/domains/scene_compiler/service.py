@@ -58,10 +58,24 @@ class SceneCompilerService:
         *,
         storage: Storage,
         settings: Settings,
+        design_model_storage: Storage | None = None,
     ) -> None:
         self.db_session = db_session
         self.storage = storage
         self.settings = settings
+        # 设计模型私有桶：派生/上传 GLB 的 storage:// 句柄在此签名。缺省时回退通用桶。
+        self.design_model_storage = (
+            design_model_storage if design_model_storage is not None else storage
+        )
+
+    def _resolve_lod_uri(self, uri: str) -> str:
+        # 仅出参翻译；canonical manifest 中的 storage:// 句柄保持不变（hash 语义锁定）。
+        if uri.startswith("storage://"):
+            return self.design_model_storage.signed_url(
+                uri[len("storage://") :],
+                expires_seconds=self.settings.storage_url_expire_seconds,
+            )
+        return uri
 
     def ensure_preview_artifact(
         self,
@@ -291,6 +305,28 @@ class SceneCompilerService:
             row.glb_object_path,
             expires_seconds=self.settings.storage_url_expire_seconds,
         )
+        # 出参翻译：把 furniture_bindings 内 LOD 的 storage:// 句柄换成签名 URL，
+        # 让 C 端可直接加载；canonical manifest（库中存储）保持 storage:// 不变。
+        translated_bindings = [
+            binding.model_copy(
+                update={
+                    "preview_lod": binding.preview_lod.model_copy(
+                        update={"uri": self._resolve_lod_uri(binding.preview_lod.uri)}
+                    )
+                    if binding.preview_lod is not None
+                    else None,
+                    "render_lod": binding.render_lod.model_copy(
+                        update={"uri": self._resolve_lod_uri(binding.render_lod.uri)}
+                    )
+                    if binding.render_lod is not None
+                    else None,
+                }
+            )
+            for binding in manifest.furniture_bindings
+        ]
+        response_manifest = manifest.model_copy(
+            update={"furniture_bindings": translated_bindings}
+        )
         return CompiledPreviewArtifactResponse(
             artifact_id=row.id,
             artifact_kind=row.artifact_kind,
@@ -301,6 +337,6 @@ class SceneCompilerService:
             glb_content_hash=row.glb_content_hash,
             glb_byte_size=row.glb_byte_size,
             glb_url=glb_url,
-            manifest=manifest,
+            manifest=response_manifest,
             reused=reused,
         )
