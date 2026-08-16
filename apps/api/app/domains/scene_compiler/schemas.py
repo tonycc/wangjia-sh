@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-COMPILER_VERSION = "scene-compiler-v8"
+COMPILER_VERSION = "scene-compiler-v9"
 GEOMETRY_RULES_VERSION = "scene-geometry-v3"
 ASSET_MATCH_RULES_VERSION = "scene-asset-match-v6"
 GLB_WRITER_VERSION = "scene-glb-writer-v2"

@@ -114,6 +114,53 @@ def test_room_preview_is_idempotent_reused(
     assert first.artifact_id == second.artifact_id
 
 
+def test_room_preview_recompiles_when_catalog_changes(
+    db_session: Session, user: db_models.User
+) -> None:
+    """ASSET-ROOT-001 P5：目录变化后命中缓存须重编译，而非 stuck 旧 manifest。
+
+    房间 843 有 1 个 slot（storage）。首次空目录编译 → binding unresolved；
+    随后 seed 一个 storage 类 active 资产 → 二次请求应触发重编译（reused=False），
+    且新 manifest 的 asset_bindings_hash 与旧行不同。
+    """
+    from tests.domains.design_assets._ready_asset import seed_ready_asset
+
+    snapshot_id = _structure_snapshot_id(db_session)
+    db_session.commit()
+    service = _compiler(db_session)
+
+    first = service.ensure_room_preview_artifact(
+        user_id=user.id,
+        tenant_id=DEFAULT_TENANT_ID,
+        structure_snapshot_id=snapshot_id,
+        room_id="843",
+    )
+    assert first.reused is False
+    first_binding = first.manifest.furniture_bindings[0]
+    assert first_binding.status == "unresolved"
+
+    # 目录变化：上线一个能匹配该 slot 的资产
+    seed_ready_asset(
+        db_session,
+        tenant_id=DEFAULT_TENANT_ID,
+        asset_id="cab-1",
+        code="cabinet",
+        name="储物柜",
+        semantic_category="storage",
+    )
+
+    second = service.ensure_room_preview_artifact(
+        user_id=user.id,
+        tenant_id=DEFAULT_TENANT_ID,
+        structure_snapshot_id=snapshot_id,
+        room_id="843",
+    )
+    assert second.reused is False, "目录变化后仍返回缓存旧 manifest（stuck）"
+    assert second.artifact_id != first.artifact_id
+    assert second.manifest.asset_bindings_hash != first.manifest.asset_bindings_hash
+    assert second.manifest.furniture_bindings[0].status == "resolved"
+
+
 def test_room_preview_unknown_room_404(db_session: Session, user: db_models.User) -> None:
     snapshot_id = _structure_snapshot_id(db_session)
     db_session.commit()

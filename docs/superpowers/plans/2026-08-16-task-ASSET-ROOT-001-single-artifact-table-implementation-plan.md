@@ -2,7 +2,7 @@
 
 - 任务编号：ASSET-ROOT-001
 - 日期：2026-08-16
-- 状态：进行中（P1、P2、P3第一阶段、P4 已完成；待启动 P5）
+- 状态：全部完成（P1–P5 已落地并通过全量回归；P4b 小程序仓库升级 0.3.0 为跨仓库联调，单列跟踪）
 - 类型：架构重构（含 DB migration 与 API 契约 major 变更）
 
 > 本文档已经两轮评审（v1→v2 见 §10；v2→v3 修订见 §11），第二轮发现的「profile 升级黑屏」消歧缺陷与「编译缓存滞后」第二成因已修订。**未经确认前不改动任何代码。** 评审通过后按 P1→P5 逐个落地，每步验证后再推进。
@@ -220,6 +220,14 @@ manifest `furniture_bindings[]` 现有字段：`preview_lod`（≡lod1，兼容�
   - `COMPILER_VERSION` 递增（v8→v9），令历史缓存在新版本下整体重编译出统一命名结构。
   - 全量回归 + 端到端验证真实资产三产物下发。
 - 验证：`uv run pytest`、`ruff`、`alembic upgrade head`、OpenAPI 链路、端到端编译验证；**新增用例：资产激活状态变化后，同一快照再次请求返回重编译的新 manifest（不再 stuck 旧 binding）**。
+
+**P5 实施记录（已完成）**：
+- 缓存命中加 bindings 漂移校验：新增 `SceneCompilerService._get_fresh_artifact`（命中后 `load_spec` + `load_ready_design_assets` + 重算 `asset_bindings_hash` 与缓存行比对），两个主缓存命中入口（`ensure_preview_artifact`、`ensure_room_preview_artifact`）改用它；`_compile_for_snapshot` 内 IntegrityError 竞态兜底保留原样（同事务并发，不重复重算）。
+- 复用口径抽取：`compiler.py` 新增 `compute_furniture_bindings_hash(spec, ready_assets=...)`，与 `compile_preview_scene` 共用 `resolve_furniture_bindings`+`compile_bindings_hash`，保证漂移校验与编译口径一致。
+- **关键缺陷修复（实施中发现）**：唯一约束 `uq_...(tenant,snapshot,kind,compiler_version)` 导致漂移后重编译的新行撞旧行 → IntegrityError → 落入竞态兜底返回旧 manifest。已在漂移分支删除过期行（`delete`+`flush`）再重编译。
+- `COMPILER_VERSION` v8→v9：历史缓存整体失效，重编译出统一命名结构。
+- 新增回归用例 `test_room_preview_recompiles_when_catalog_changes`：空目录编译（binding unresolved）→ 上线匹配 slot 的 storage 资产 → 二次请求 `reused=False`、新 artifact_id、`asset_bindings_hash` 变化、binding 变 `resolved`。
+- 验证：`ruff check app tests scripts` 通过；scene_compiler/design_assets/floorplans + 相关路由 122 passed；**全量回归 2344 passed / 0 failed**。
 
 ## 5. 验证方式
 

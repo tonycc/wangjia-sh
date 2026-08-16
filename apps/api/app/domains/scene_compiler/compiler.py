@@ -43,6 +43,20 @@ class CompileResult:
     manifest_content_hash: str
 
 
+def compute_furniture_bindings_hash(
+    spec: SceneSpecV2,
+    *,
+    ready_assets: list[ReadyDesignAsset],
+) -> str:
+    """按当前资产目录重算家具绑定哈希（编译与缓存漂移校验共用口径）。"""
+    furniture_bindings, _ = resolve_furniture_bindings(
+        spec,
+        ready_assets=ready_assets,
+        style_kit=spec.design.style_kit,
+    )
+    return compile_bindings_hash(furniture_bindings)
+
+
 def compile_preview_scene(
     spec: SceneSpecV2,
     *,

@@ -24,7 +24,11 @@ from app.domains.scene_compiler.canonical import sha256_hex
 from app.domains.scene_compiler.catalog import (
     load_ready_design_assets,
 )
-from app.domains.scene_compiler.compiler import CompileError, compile_preview_scene
+from app.domains.scene_compiler.compiler import (
+    CompileError,
+    compile_preview_scene,
+    compute_furniture_bindings_hash,
+)
 from app.domains.scene_compiler.models import CompiledSceneArtifact
 from app.domains.scene_compiler.schemas import (
     ARTIFACT_KIND_PREVIEW,
@@ -124,7 +128,7 @@ class SceneCompilerService:
                 "scene has no frozen SceneSpecSnapshot",
             )
 
-        existing = self._get_artifact(
+        existing = self._get_fresh_artifact(
             tenant_id=tenant_id,
             snapshot_id=scene.scene_spec_snapshot_id,
         )
@@ -325,7 +329,7 @@ class SceneCompilerService:
                 tenant_id=tenant_id, spec=spec
             )
             self.db_session.commit()
-        existing = self._get_artifact(
+        existing = self._get_fresh_artifact(
             tenant_id=tenant_id, snapshot_id=snapshot_row.id
         )
         if existing is not None:
@@ -345,6 +349,34 @@ class SceneCompilerService:
                 CompiledSceneArtifact.compiler_version == COMPILER_VERSION,
             )
         )
+
+    def _get_fresh_artifact(
+        self, *, tenant_id: str, snapshot_id: str
+    ) -> CompiledSceneArtifact | None:
+        """命中缓存后校验资产绑定是否漂移（ASSET-ROOT-001 P5）。
+
+        缓存命中键只含 (tenant, snapshot, kind, compiler_version)，不含目录状态；
+        资产激活/下线后旧 manifest 会 stuck。此处用当前目录重算 asset_bindings_hash
+        与缓存行比对，漂移则视为未命中（返回 None 触发重编译）。
+        """
+        existing = self._get_artifact(tenant_id=tenant_id, snapshot_id=snapshot_id)
+        if existing is None:
+            return None
+        try:
+            spec = SceneSpecSnapshotService(self.db_session).load_spec(
+                tenant_id=tenant_id,
+                snapshot_id=snapshot_id,
+            )
+        except SceneSpecValidationError:
+            return None
+        ready_assets = load_ready_design_assets(self.db_session, tenant_id=tenant_id)
+        current_hash = compute_furniture_bindings_hash(spec, ready_assets=ready_assets)
+        if current_hash != existing.asset_bindings_hash:
+            # 漂移即过期：删除旧行，避免重编译时撞 (tenant,snapshot,kind,version) 唯一约束
+            self.db_session.delete(existing)
+            self.db_session.flush()
+            return None
+        return existing
 
     def _read_object_bytes(self, path: str, *, missing_code: str) -> bytes:
         try:
