@@ -2,7 +2,7 @@
 
 - 任务编号：ASSET-ROOT-001
 - 日期：2026-08-16
-- 状态：进行中（P1 已完成，待启动 P2）
+- 状态：进行中（P1、P2、P3第一阶段 已完成；待 alembic upgrade head 确认与 P4）
 - 类型：架构重构（含 DB migration 与 API 契约 major 变更）
 
 > 本文档已经两轮评审（v1→v2 见 §10；v2→v3 修订见 §11），第二轮发现的「profile 升级黑屏」消歧缺陷与「编译缓存滞后」第二成因已修订。**未经确认前不改动任何代码。** 评审通过后按 P1→P5 逐个落地，每步验证后再推进。
@@ -164,9 +164,18 @@ manifest `furniture_bindings[]` 现有字段：`preview_lod`（≡lod1，兼容�
 ### P2：删除派生投影与 catalog LOD 写入路径（原 T3）
 
 - 文件：`design_assets/derivation_service.py`、`design_assets/schemas.py`、`design_assets/router.py`、`design_assets/__init__.py`
-- 内容：删 `_sync_catalog_lods`、`resync_catalog_lods`、`_CATALOG_LOD_SOURCES`；删 `schemas.DesignAssetLodCreate`/`DesignAssetLodView`、路由 `upload_design_asset_lod`、`__init__` 的 `DesignAssetLod` 导出。
+- 内容：删 `_sync_catalog_lods`、`resync_catalog_lods`、`_CATALOG_LOD_SOURCES`；删 `schemas.DesignAssetLodCreate`、`__init__` 的 `DesignAssetLod` 导出。
+- **`DesignAssetLodView` 保留到 P4**（实施修正）：该 schema 是 `DesignAssetVersionView.lods` 响应字段的类型，P1 已把 `lods` 内容改为从 artifacts 映射，但字段本身仍是现行契约；从响应删除属 P4 的契约 major 变更，故 P2 不删 `DesignAssetLodView`。
 - 前置：P1 已切走所有 lods 读方。
-- 验证：派生 worker 测试通过；相关路由测试移除/更新；全仓库无 `DesignAssetLod` 引用（除 migration 历史）。
+- 验证：派生 worker 测试通过；相关路由测试移除/更新；全仓库无 `DesignAssetLod` 代码引用（除 models 定义与 migration 历史，表本身 P3 删）。
+
+**P2 实施记录（已完成）**：
+- `derivation_service.py`：删 `_sync_catalog_lods`、`resync_catalog_lods`、`_CATALOG_LOD_SOURCES`，及 `_finalize` 中的同步调用；删因此不再被引用的 `DerivationJobNotFoundError`/`DerivationJobNotTerminalError` 与 `DesignAssetLod` 导入。
+- `schemas.py`：删 `DesignAssetLodCreate`（手工上传请求体，已随 P1 路由删除失去引用）。
+- `__init__.py`：移除 `DesignAssetLod` 导出。
+- 测试：`test_derivation_service.py` 删 `test_run_syncs_preview_and_render_catalog_lods`、`test_resync_catalog_lods_backfills_and_is_idempotent`、`test_resync_catalog_lods_rejects_non_terminal_job` 三个投影用例，替换为 `test_run_writes_artifacts_without_catalog_lod_projection`（断言派生只写 artifacts、不产生任何 catalog LOD 投影行）；端到端用例 docstring 去除对 `_sync_catalog_lods` 的引用。
+- 说明：`upload_design_asset_lod` 路由已于 P1 删除；`DesignAssetLodView` 按上条保留到 P4；`DesignAssetLod` model 保留到 P3 删表。
+- 验证：`uv run ruff check app tests` 通过；`uv run pytest` 全量 2352 passed（净减 1：删 3 个投影用例、新增 1 个 artifacts 用例）。
 
 ### P3：DB migration 废弃 lods 表（原 T5）
 
@@ -176,6 +185,13 @@ manifest `furniture_bindings[]` 现有字段：`preview_lod`（≡lod1，兼容�
   - **分两阶段**（开放问题 1 已定为两阶段）：先 `2608xx_deprecate`（保留表、代码不再引用）→ 观察一个发布周期无引用 → 再 `2608xx_drop`。
 - 前置：P2 已删所有代码引用。
 - 验证：`alembic upgrade head` 通过；`db/test_models` 通过。
+
+**P3 实施记录（第一阶段 deprecate 已完成，第二阶段 drop 待一个发布周期后）**：
+- 新增 migration `260816_deprecate_design_asset_lods`（no-op，仅登记废弃与数据处置说明；物理表保留一个发布周期）。
+- 删除 `design_assets/models.py` 的 `DesignAssetLod` 类与 `db/models.py` 的对应 re-export —— 代码层面再无任何 `design_asset_lods` 引用（编译读侧/激活闸/运维视图在 P1 已改读 artifacts）。
+- `test_derivation_service.py` 的投影断言改为 `assert "design_asset_lods" not in Base.metadata.tables`。
+- 验证：`ruff check app tests` 通过；`pytest tests/domains/design_assets tests/domains/scene_compiler tests/domains/floorplans` 72 passed。
+- 待办：`alembic upgrade head` 需对本地 Postgres（`localhost:15432`）执行，涉及对运行库的 schema 链变更，留待用户在发布窗口确认执行；第二阶段 `2608xx_drop` 按计划在观察一个发布周期无引用后另行落地。
 
 ### P4：契约 major 变更与管理端改造（原 T6）
 

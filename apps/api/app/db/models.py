@@ -786,7 +786,6 @@ from app.domains.design_assets.models import (  # noqa: E402, F401
     DesignAsset,
     DesignAssetArtifact,
     DesignAssetDerivationJob,
-    DesignAssetLod,
     DesignAssetReview,
     DesignAssetSourceUploadIntent,
     DesignAssetValidationReport,

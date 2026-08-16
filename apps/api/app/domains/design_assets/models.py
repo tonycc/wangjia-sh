@@ -56,41 +56,6 @@ class DesignAsset(TenantScopedBase):
     )
 
 
-class DesignAssetLod(TenantScopedBase):
-    __tablename__ = "design_asset_lods"
-
-    design_asset_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("design_assets.id"), nullable=False
-    )
-    design_asset_version_id: Mapped[str | None] = mapped_column(
-        String(36), ForeignKey("design_asset_versions.id"), nullable=True
-    )
-    purpose: Mapped[str] = mapped_column(String(16), nullable=False)
-    format: Mapped[str] = mapped_column(String(16), nullable=False, default="glb")
-    content_version: Mapped[str] = mapped_column(String(64), nullable=False)
-    uri: Mapped[str] = mapped_column(String(512), nullable=False)
-    object_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
-    mime_type: Mapped[str | None] = mapped_column(String(128), nullable=True)
-    pixel_width: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    pixel_height: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    byte_size: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    triangle_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    vertex_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    quality_status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
-
-    __table_args__ = (
-        UniqueConstraint(
-            "tenant_id",
-            "design_asset_id",
-            "purpose",
-            "content_version",
-            name="uq_design_asset_lods_asset_purpose_version",
-        ),
-        Index("ix_design_asset_lods_tenant_asset", "tenant_id", "design_asset_id"),
-    )
-
-
 class DesignAssetVersion(TenantScopedBase):
     """Immutable content snapshot used by the operations workflow."""
 
