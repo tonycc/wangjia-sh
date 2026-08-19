@@ -148,6 +148,13 @@
       "reason": "这些最小装配文件只配置和验证独立 model-derivation Worker；API Dockerfile与在线渲染领域仍不得包含 Blender。"
     },
     {
+      "path_pattern": "^apps/api/scripts/run_appearance_fidelity_eval\\.py$",
+      "terms": [
+        "blender"
+      ],
+      "reason": "商品保真评测 runner 仅在说明中写明真实 Blender 派生不在本脚本内嵌，不调用在线效果图 Blender 链。"
+    },
+    {
       "path_pattern": "^(infra/docker/docker-compose\\.local\\.yml|scripts/start-local\\.sh)$",
       "terms": [
         "blender"
