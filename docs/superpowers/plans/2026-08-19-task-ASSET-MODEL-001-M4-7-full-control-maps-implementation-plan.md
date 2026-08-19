@@ -5,7 +5,7 @@
 - 关联主计划：[M4 AI 控制接入实施计划 §7 M4-7](./2026-08-17-task-ASSET-MODEL-001-M4-ai-control-integration-implementation-plan.md)
 - 关联规格：[设计模型自动派生优化设计 §4 / §10](../specs/2026-08-14-design-model-derivation-optimization-design.md)
 - 上游已完成：M4-1～M4-6（绑定冻结、GLB 栅格、control-renderer-v6、appearance_ref、provenance、binding_token）；新任务默认冻 v6
-- 状态：未开始（下一项）
+- 状态：进行中
 
 ---
 
@@ -136,7 +136,7 @@ PNG，禁止对同一网格跑三遍三角循环。
 
 ### 步骤 1：词表 + 协议 roles + 版本闸骨架
 
-- [ ] 词表、协议 roles、v7 常量与 freeze 选择器落地，capabilities 单测通过
+- [x] 词表、协议 roles、v7 常量与 freeze 选择器落地，capabilities 单测通过
 
 - `CONTROL_MAP_ROLES` 增 `"normal"`、`"silhouette"`（`depth` 已在）。
 - `ali_multimodal.roles` 增 `"depth"`、`"normal"`、`"silhouette"`。

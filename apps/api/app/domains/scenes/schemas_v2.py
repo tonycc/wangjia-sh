@@ -55,7 +55,9 @@ class FrozenInputContractV2(BaseModel):
     camera_contract_version: str
     viewport_contract_version: Literal["camera-viewport-v2"]
     control_bundle_schema_version: Literal["control-bundle-v3"]
-    control_renderer_version: Literal["control-renderer-v5", "control-renderer-v6"]
+    control_renderer_version: Literal[
+        "control-renderer-v5", "control-renderer-v6", "control-renderer-v7"
+    ]
     semantic_palette_version: Literal["semantic-palette-v2"]
     control_map_style: Literal["solid"]
     furniture_control_style: Literal["semantic_footprint_v1"]

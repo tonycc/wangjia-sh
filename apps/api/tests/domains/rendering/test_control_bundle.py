@@ -17,14 +17,25 @@ import pytest
 from PIL import Image
 
 from app.domains.rendering.control_bundle import (
+    APPEARANCE_REF_TOP_K,
     CONTROL_BUNDLE_SCHEMA_VERSION,
     CONTROL_RENDERER_VERSION,
+    CONTROL_RENDERER_VERSION_V5,
+    CONTROL_RENDERER_VERSION_V6,
+    CONTROL_RENDERER_VERSION_V7,
+    ROLE_NORMAL,
+    ROLE_SILHOUETTE,
+    SUPPORTED_CONTROL_RENDERER_VERSIONS,
     ControlBundle,
     ControlMapAsset,
     ControlMapBuildError,
     StyleReferenceInput,
+    appearance_ref_top_k,
     build_control_bundle,
     bundle_for_delivery,
+    freeze_control_renderer_version,
+    uses_ai_control_renderer,
+    uses_geometry_control_maps,
 )
 from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
 from app.domains.rendering.error_codes import INPUT_CONTROL_MAP_FAILED
@@ -417,3 +428,72 @@ class TestFailureSemantics:
         with pytest.raises(ControlMapBuildError) as exc_info:
             _build(room_id="room-not-exist", room_type="kitchen")
         assert exc_info.value.error_code == "input_control_map_failed"
+
+
+def _renderer_gate_settings(*, v6: bool, v7: bool):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        control_renderer_v6_enabled=v6,
+        control_renderer_v7_enabled=v7,
+    )
+
+
+class TestControlRendererV7Gate:
+    """M4-7 步骤 1：v7 词表 / 版本闸骨架，默认仍冻 v6。"""
+
+    def test_v7_constants_and_roles_land(self) -> None:
+        assert CONTROL_RENDERER_VERSION == CONTROL_RENDERER_VERSION_V5
+        assert CONTROL_RENDERER_VERSION_V7 == "control-renderer-v7"
+        assert CONTROL_RENDERER_VERSION_V7 in SUPPORTED_CONTROL_RENDERER_VERSIONS
+        assert ROLE_NORMAL == "normal"
+        assert ROLE_SILHOUETTE == "silhouette"
+        assert APPEARANCE_REF_TOP_K == 3
+
+    def test_uses_ai_control_renderer_true_for_v6_and_v7(self) -> None:
+        assert uses_ai_control_renderer(CONTROL_RENDERER_VERSION_V6) is True
+        assert uses_ai_control_renderer(CONTROL_RENDERER_VERSION_V7) is True
+        assert uses_ai_control_renderer(CONTROL_RENDERER_VERSION_V5) is False
+
+    def test_uses_geometry_control_maps_true_only_for_v7(self) -> None:
+        assert uses_geometry_control_maps(CONTROL_RENDERER_VERSION_V7) is True
+        assert uses_geometry_control_maps(CONTROL_RENDERER_VERSION_V6) is False
+        assert uses_geometry_control_maps(CONTROL_RENDERER_VERSION_V5) is False
+
+    def test_appearance_ref_top_k_is_3_for_v6_and_2_for_v7(self) -> None:
+        assert appearance_ref_top_k(CONTROL_RENDERER_VERSION_V6) == 3
+        assert appearance_ref_top_k(CONTROL_RENDERER_VERSION_V7) == 2
+        assert appearance_ref_top_k(CONTROL_RENDERER_VERSION_V5) == 3
+        assert APPEARANCE_REF_TOP_K == appearance_ref_top_k(CONTROL_RENDERER_VERSION_V6)
+
+    def test_freeze_defaults_to_v6_when_v7_disabled(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from app.core.config import Settings, get_settings
+
+        get_settings.cache_clear()
+        assert Settings().control_renderer_v6_enabled is True
+        assert Settings().control_renderer_v7_enabled is False
+        monkeypatch.setattr(
+            "app.core.config.get_settings",
+            lambda: _renderer_gate_settings(v6=True, v7=False),
+        )
+        assert freeze_control_renderer_version() == CONTROL_RENDERER_VERSION_V6
+
+    def test_freeze_returns_v5_when_v6_disabled_even_if_v7_enabled(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            "app.core.config.get_settings",
+            lambda: _renderer_gate_settings(v6=False, v7=True),
+        )
+        assert freeze_control_renderer_version() == CONTROL_RENDERER_VERSION_V5
+
+    def test_freeze_returns_v7_when_v6_and_v7_enabled(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            "app.core.config.get_settings",
+            lambda: _renderer_gate_settings(v6=True, v7=True),
+        )
+        assert freeze_control_renderer_version() == CONTROL_RENDERER_VERSION_V7

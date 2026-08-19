@@ -1,6 +1,9 @@
 from dataclasses import replace
 
-from app.domains.rendering.control_bundle import CONTROL_RENDERER_VERSION_V6
+from app.domains.rendering.control_bundle import (
+    CONTROL_RENDERER_VERSION_V6,
+    CONTROL_RENDERER_VERSION_V7,
+)
 from app.domains.scenes.builder import SceneSpecBuildInput
 from app.domains.scenes.builder_v2 import build_scene_spec_v2
 from app.domains.scenes.schemas import ValueSource
@@ -194,3 +197,89 @@ def test_v5_freeze_omits_appearance_plan_despite_artifacts(
         room_type="客厅",
     )
     assert spec.design.appearance_delivery_plan == []
+
+
+def test_frozen_input_contract_accepts_control_renderer_v7(
+    rect_input: SceneSpecBuildInput,
+) -> None:
+    contract = _contract(current_v2_input(rect_input)).model_copy(
+        update={"control_renderer_version": CONTROL_RENDERER_VERSION_V7}
+    )
+    assert contract.control_renderer_version == "control-renderer-v7"
+
+
+def test_appearance_delivery_top_k_follows_frozen_renderer_version(
+    rect_input: SceneSpecBuildInput,
+) -> None:
+    """冻结时一次按版本取 K：v6=3 主推，v7=2 主推 + 余下进 sheet。"""
+    from app.domains.rendering.furniture_layout import FurnitureItem
+    from app.domains.scenes.builder import SlotArtifactRef, SlotAssetResolution
+
+    rect_input = current_v2_input(rect_input)
+    room = next(
+        room
+        for room in rect_input.spatial_model.rooms
+        if room.id == rect_input.target_room_id
+    )
+    items = [
+        FurnitureItem(
+            slot_id=f"{room.id}:primary:{i}",
+            name=f"家具{i}",
+            role="primary",
+            x_mm=1000.0 + 400 * i,
+            y_mm=800.0,
+            width_mm=2200 - 200 * i,
+            depth_mm=900,
+            height_mm=800,
+            orientation_deg=90.0,
+        )
+        for i in range(3)
+    ]
+    layout = replace(rect_input.furniture_layout, items=items)
+
+    def _appearance_ref(slot_id: str) -> SlotArtifactRef:
+        return SlotArtifactRef(
+            purpose="appearance_ref",
+            content_hash="b" * 64,
+            object_path=f"assets/{slot_id}.webp",
+            mime_type="image/webp",
+            byte_size=100,
+        )
+
+    slot_bindings = {
+        item.slot_id: SlotAssetResolution(
+            asset_id=f"asset-{item.slot_id}",
+            design_asset_version_id=f"version-{item.slot_id}",
+            resolved=True,
+            artifacts=(_appearance_ref(item.slot_id),),
+        )
+        for item in items
+    }
+    inp = replace(rect_input, furniture_layout=layout, slot_bindings=slot_bindings)
+
+    v6 = build_scene_spec_v2(
+        inp,
+        input_contract=_contract(inp).model_copy(
+            update={"control_renderer_version": CONTROL_RENDERER_VERSION_V6}
+        ),
+        style_name="现代简约",
+        room_type="客厅",
+    )
+    v6_plan = v6.design.appearance_delivery_plan
+    assert [item.delivery_kind for item in v6_plan] == ["primary", "primary", "primary"]
+
+    v7 = build_scene_spec_v2(
+        inp,
+        input_contract=_contract(inp).model_copy(
+            update={"control_renderer_version": CONTROL_RENDERER_VERSION_V7}
+        ),
+        style_name="现代简约",
+        room_type="客厅",
+    )
+    v7_plan = v7.design.appearance_delivery_plan
+    assert [item.delivery_kind for item in v7_plan] == [
+        "primary",
+        "primary",
+        "contact_sheet",
+    ]
+    assert v7_plan[2].slot_ids == [items[2].slot_id]

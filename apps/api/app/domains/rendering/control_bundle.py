@@ -56,36 +56,57 @@ SUPPORTED_CONTROL_BUNDLE_SCHEMA_VERSIONS = frozenset(
 )
 # v5：semantic 家具层走 2D footprint，不消费 ai_control / appearance_ref。
 # v6(M4-3 / 阶段 B1)：家具层改为 ai_control 真几何实体填充 + appearance_ref 投递。
+# v7(M4-7 / 阶段 B2)：v6 + depth/normal/silhouette 几何控制图；默认仍冻 v6。
 # M4-5 在线闸：微信实测通过后新任务默认冻结 v6；Settings.control_renderer_v6_enabled=false
-# 可回退冻结 v5。运行时同时支持 v5/v6，按冻结版本选择配方。
+# 可回退冻结 v5。v7 须 v6 同时打开才会冻结。运行时同时支持 v5/v6/v7，按冻结版本选择配方。
 CONTROL_RENDERER_VERSION_V5 = "control-renderer-v5"
 CONTROL_RENDERER_VERSION_V6 = "control-renderer-v6"
+CONTROL_RENDERER_VERSION_V7 = "control-renderer-v7"
 CONTROL_RENDERER_VERSION = CONTROL_RENDERER_VERSION_V5
 SUPPORTED_CONTROL_RENDERER_VERSIONS = frozenset(
-    {CONTROL_RENDERER_VERSION_V5, CONTROL_RENDERER_VERSION_V6}
+    {
+        CONTROL_RENDERER_VERSION_V5,
+        CONTROL_RENDERER_VERSION_V6,
+        CONTROL_RENDERER_VERSION_V7,
+    }
 )
 
 
 def uses_ai_control_renderer(version: str) -> bool:
-    """冻结版本是否消费 ai_control / appearance_ref（v6 在线链）。"""
-    return version == CONTROL_RENDERER_VERSION_V6
+    """冻结版本是否消费 ai_control / appearance_ref（v6/v7 在线链）。"""
+    return version in {CONTROL_RENDERER_VERSION_V6, CONTROL_RENDERER_VERSION_V7}
+
+
+def uses_geometry_control_maps(version: str) -> bool:
+    """冻结版本是否装配 depth/normal/silhouette（仅 v7）。"""
+    return version == CONTROL_RENDERER_VERSION_V7
 
 
 def freeze_control_renderer_version() -> str:
     """新任务冻结用的 control_renderer_version（发布选择器，默认 v6）。"""
     from app.core.config import get_settings
 
-    if get_settings().control_renderer_v6_enabled:
-        return CONTROL_RENDERER_VERSION_V6
-    return CONTROL_RENDERER_VERSION_V5
+    if not get_settings().control_renderer_v6_enabled:
+        return CONTROL_RENDERER_VERSION_V5
+    if get_settings().control_renderer_v7_enabled:
+        return CONTROL_RENDERER_VERSION_V7
+    return CONTROL_RENDERER_VERSION_V6
 
 
 STYLE_REFERENCE_RECIPE_VERSION = "style-reference-recipe-v2"
 # appearance_ref 投递 recipe（M4-4/D3）：主推逐张归一 + 次要 contact sheet 固定网格拼版。
 # 版本入 ControlMapAsset.parameters → bundle_hash；拼版/归一/webp→PNG 规则变更时递增。
 APPEARANCE_REF_RECIPE_VERSION = "appearance-ref-recipe-v1"
-# 主推家具直投上限（D3 定案 K=3；基础 3 张 + 主推 3 + sheet 1 = 7/9 槽位预算）
+# 主推家具直投上限：v6 别名 K=3（基础 3 张 + 主推 3 + sheet 1 = 7/9）；
+# v7 几何三图入槽后改为 K=2（基础 3 + 几何 3 + 主推 2 + sheet 1 = 9）。
 APPEARANCE_REF_TOP_K = 3
+
+
+def appearance_ref_top_k(version: str) -> int:
+    """按冻结 renderer 版本取 appearance_ref 主推条数。"""
+    return 2 if version == CONTROL_RENDERER_VERSION_V7 else 3
+
+
 # ali_multimodal max_control_images=9（与 capabilities 同源，槽位防护 fail-closed 用）
 _MAX_CONTROL_IMAGES = 9
 
@@ -105,6 +126,8 @@ ROLE_WHITEBOX = "whitebox"  # 白模几何(消隐墙线 + 门黑洞 + 窗描边)
 ROLE_SEMANTIC = "semantic"  # 语义分区平涂(地/天/墙/门/窗固定配色)
 ROLE_INSTANCE = "instance"
 ROLE_DEPTH = "depth"
+ROLE_NORMAL = "normal"
+ROLE_SILHOUETTE = "silhouette"
 ROLE_STYLE_REF = "style_ref"
 ROLE_APPEARANCE_REF = "appearance_ref"  # 家具级外观参考（M4-4/D3：主推直投 + 次要 contact sheet）
 
