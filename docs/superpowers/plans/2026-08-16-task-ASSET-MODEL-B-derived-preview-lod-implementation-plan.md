@@ -2,7 +2,7 @@
 
 > **For agentic workers:** 使用 superpowers:executing-plans 逐任务执行。步骤用 `- [ ]` 追踪。
 
-**状态：** 已完成（Task 1–6 全部实现并验证；MinIO 实机实测按用户决定跳过，留待真实环境验收）
+**状态：** 已完成（Task 1–6 服务端已实现；2026-08-20 小程序真机加载人工验收通过）
 
 **目标：** 让派生/上传的 GLB 以 C 端可加载的签名 URL 进入场景编译 manifest 的 `preview_lod.uri`，使小程序能加载真实模型。
 

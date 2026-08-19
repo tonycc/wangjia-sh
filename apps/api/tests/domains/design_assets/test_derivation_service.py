@@ -223,6 +223,31 @@ class FixtureConverter:
         )
 
 
+class OnceFailingConverter(FixtureConverter):
+    """第一次转换失败并留下临时文件，第二次走正常 fixture 产物。"""
+
+    def convert(self, *, request_path: Path, request, workspace: Path):
+        if self.calls == 0:
+            self.calls += 1
+            self.requests.append(request)
+            (workspace / "leftover.bin").write_bytes(b"catalog-sample-scratch")
+            raise DerivationError(
+                "DERIVATION_STATIC_MESH_REQUIRED",
+                "animated-chair-fbx must be rejected",
+            )
+        return super().convert(
+            request_path=request_path, request=request, workspace=workspace
+        )
+
+
+class RecordingDerivationQueue:
+    def __init__(self) -> None:
+        self.job_ids: list[str] = []
+
+    def enqueue_design_asset_derivation(self, job_id: str) -> None:
+        self.job_ids.append(job_id)
+
+
 def _session_and_job(
     tmp_path: Path,
     *,
@@ -623,3 +648,93 @@ def test_derived_asset_enters_scene_compiler_catalog_after_activation(
         assert bound.render_lod.uri.startswith("storage://")
         assert bound.preview_lod.format == "glb"
         assert bound.render_lod.format == "glb"
+
+
+def test_catalog_sample_job_retry_records_attempt_and_clears_workspace(
+    tmp_path: Path,
+) -> None:
+    """固定样本 sofa-fbx 走 DerivationJob：失败 → 显式重试证据 → 再跑成功，目录清空。
+
+    对应 ASSET-MODEL-003 未覆盖项：验收 runner 只直接调转换器，不覆盖任务层重试链路。
+    源身份对齐 sample_catalog.sofa-fbx；首次失败码对齐负样本 animated-chair-fbx。
+    """
+    Session, source_path = _session_and_job(tmp_path)
+    storage = MemoryStorage()
+    storage.objects[source_path] = VALID_BINARY_FBX
+    storage.content_types[source_path] = "application/octet-stream"
+    converter = OnceFailingConverter()
+    workspaces = tmp_path / "workspaces"
+    workspaces.mkdir()
+    queue = RecordingDerivationQueue()
+
+    with Session() as db:
+        first = DesignAssetDerivationService(
+            db, storage, converter, workspace_root=workspaces
+        ).run("job")
+        job = db.get(DesignAssetDerivationJob, "job")
+        assert first.status == "failed"
+        assert first.error_code == "DERIVATION_STATIC_MESH_REQUIRED"
+        assert job is not None
+        assert job.status == "failed"
+        assert job.attempt_count == 1
+        assert job.error_message == "animated-chair-fbx must be rejected"
+        assert db.scalar(select(DesignAssetArtifact)) is None
+        assert list(workspaces.iterdir()) == []
+
+        retried = DesignAssetOperationsService(
+            db,
+            storage,
+            derivation_queue=queue,
+            derivation_max_attempts=3,
+        ).retry_derivation_job(
+            tenant_id="tenant",
+            asset_id="asset",
+            version_id="version",
+            job_id="job",
+            actor_id="operator",
+        )
+        assert retried.status == "queued"
+        assert retried.attempt_count == 1
+        assert retried.error_code is None
+        assert queue.job_ids == ["job"]
+        evidence = db.scalar(
+            select(DesignAssetValidationReport).where(
+                DesignAssetValidationReport.derivation_job_id == "job",
+                DesignAssetValidationReport.report_key == "retry-evidence:1",
+            )
+        )
+        assert evidence is not None
+        assert evidence.status == "failed"
+        assert evidence.metrics_json == {"attempt_count": 1}
+        assert evidence.issues_json == [
+            {
+                "code": "DERIVATION_STATIC_MESH_REQUIRED",
+                "message": "animated-chair-fbx must be rejected",
+            }
+        ]
+
+        second = DesignAssetDerivationService(
+            db, storage, converter, workspace_root=workspaces
+        ).run("job")
+        job = db.get(DesignAssetDerivationJob, "job")
+        assert second.status == "awaiting_review"
+        assert job is not None
+        assert job.status == "awaiting_review"
+        assert job.attempt_count == 2
+        artifacts = list(db.scalars(select(DesignAssetArtifact)).all())
+        assert {item.purpose for item in artifacts} == {
+            "canonical",
+            "plan_2d",
+            "preview_lod1",
+            "preview_lod2",
+            "ai_control",
+            "appearance_ref",
+        }
+        keys = {
+            report.report_key
+            for report in db.scalars(select(DesignAssetValidationReport)).all()
+        }
+        assert "retry-evidence:1" in keys
+
+    assert converter.calls == 2
+    assert list(workspaces.iterdir()) == []
