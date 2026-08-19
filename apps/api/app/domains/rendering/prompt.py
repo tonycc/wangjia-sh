@@ -269,10 +269,29 @@ def _caption_for_sent_map(item, index: int) -> str:
             slot_ids = source.get("slot_ids") or []
             count = len(slot_ids) if isinstance(slot_ids, list) else 0
             return f"其余{count}件家具的外观拼图"
-        if name:
-            return f"{name}的外观参考图"
-        return "家具外观参考图"
+        caption = f"{name}的外观参考图" if name else "家具外观参考图"
+        region = _appearance_region_caption(source)
+        if region:
+            caption += region
+        return caption
     return f"第{index}张控制图"
+
+
+def _appearance_region_caption(source: dict) -> str:
+    """主推 appearance_ref 的屏幕区域句；缺键或无法解析为整数则不加。"""
+    raw = [
+        source.get("bbox_x1"),
+        source.get("bbox_y1"),
+        source.get("bbox_x2"),
+        source.get("bbox_y2"),
+    ]
+    if any(value is None or value == "" for value in raw):
+        return ""
+    try:
+        x1, y1, x2, y2 = (int(value) for value in raw)
+    except (TypeError, ValueError):
+        return ""
+    return f"，该家具约在画面区域 ({x1},{y1})-({x2},{y2})"
 
 
 def _inventory_sentence(figures: list[ControlFigure]) -> str:

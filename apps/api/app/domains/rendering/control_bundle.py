@@ -472,6 +472,7 @@ def build_control_bundle(
                 height=height,
             )
         )
+    appearance_bbox_by_slot: dict[str, tuple[int, int, int, int] | None] = {}
     if furniture_layout is not None:
         instance = render_instance_map(
             spatial_model,
@@ -490,6 +491,9 @@ def build_control_bundle(
                 "instance 质量图构建失败: "
                 f"room_id={room_id!r} room_type={room_type!r}"
             )
+        appearance_bbox_by_slot = {
+            record.slot_id: record.bbox for record in instance.instances
+        }
         assets.append(
             _make_asset(
                 "instance",
@@ -545,7 +549,14 @@ def build_control_bundle(
     # M4-4/D3：appearance_ref 混合投递——主推逐张直投 + 次要 contact sheet。
     # 图序固定在 whitebox/semantic/style_ref 之后，供 prompt 按图序显式点名（A1）。
     for ref in appearance_primary:
-        assets.append(_make_appearance_ref_asset(ref, width=width, height=height))
+        assets.append(
+            _make_appearance_ref_asset(
+                ref,
+                width=width,
+                height=height,
+                bbox=appearance_bbox_by_slot.get(ref.slot_id),
+            )
+        )
     if appearance_sheet_refs:
         sheet_png = build_appearance_contact_sheet(
             appearance_sheet_refs, width=width, height=height
@@ -687,11 +698,31 @@ def _make_style_reference_asset(
     )
 
 
+def _clamp_screen_bbox(
+    bbox: tuple[int, int, int, int] | None,
+    *,
+    width: int,
+    height: int,
+) -> tuple[int, int, int, int] | None:
+    """屏幕轴对齐 bbox 夹紧到画幅（含端点）。无可见像素或退化则省略。"""
+    if bbox is None or width <= 0 or height <= 0:
+        return None
+    x1, y1, x2, y2 = (int(value) for value in bbox)
+    x1 = max(0, min(width - 1, x1))
+    y1 = max(0, min(height - 1, y1))
+    x2 = max(0, min(width - 1, x2))
+    y2 = max(0, min(height - 1, y2))
+    if x2 < x1 or y2 < y1:
+        return None
+    return (x1, y1, x2, y2)
+
+
 def _make_appearance_ref_asset(
     source: AppearanceRefInput,
     *,
     width: int,
     height: int,
+    bbox: tuple[int, int, int, int] | None = None,
 ) -> ControlMapAsset:
     """主推家具 appearance_ref 逐张直投：归一（EXIF 转正 + contain 居中白底 + PNG）。
 
@@ -720,20 +751,32 @@ def _make_appearance_ref_asset(
         ) from exc
     output = io.BytesIO()
     normalized.save(output, format="PNG", optimize=True)
+    parameters: list[tuple[str, str]] = [
+        ("slot_id", source.slot_id),
+        ("furniture_name", source.furniture_name),
+        ("source_content_hash", source.content_hash),
+        ("source_object_path", source.object_path),
+        ("recipe", APPEARANCE_REF_RECIPE_VERSION),
+        ("delivery_kind", "primary"),
+    ]
+    clamped = _clamp_screen_bbox(bbox, width=width, height=height)
+    if clamped is not None:
+        x1, y1, x2, y2 = clamped
+        parameters.extend(
+            (
+                ("bbox_x1", str(x1)),
+                ("bbox_y1", str(y1)),
+                ("bbox_x2", str(x2)),
+                ("bbox_y2", str(y2)),
+            )
+        )
     return _make_asset(
         appearance_primary_map_id(source.slot_id),
         ROLE_APPEARANCE_REF,
         output.getvalue(),
         width,
         height,
-        parameters=(
-            ("slot_id", source.slot_id),
-            ("furniture_name", source.furniture_name),
-            ("source_content_hash", source.content_hash),
-            ("source_object_path", source.object_path),
-            ("recipe", APPEARANCE_REF_RECIPE_VERSION),
-            ("delivery_kind", "primary"),
-        ),
+        parameters=tuple(parameters),
     )
 
 

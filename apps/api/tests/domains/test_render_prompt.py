@@ -9,6 +9,7 @@ from app.domains.rendering.control_maps import (
 from app.domains.rendering.perspective import FurnitureSpot, VisibleOpening
 from app.domains.rendering.prompt import (
     RenderPromptBuilder,
+    _caption_for_sent_map,
     planned_control_figures,
     planned_control_figures_from_spec,
     planned_model_input_map_ids_from_spec,
@@ -784,3 +785,62 @@ def test_planned_figures_from_v7_spec_agree_on_map_ids() -> None:
         "silhouette",
         "appearance_ref:primary:s1",
     ]
+
+
+def test_primary_appearance_caption_includes_screen_region() -> None:
+    item = type(
+        "Map",
+        (),
+        {
+            "role": "appearance_ref",
+            "source": {
+                "delivery_kind": "primary",
+                "furniture_name": "沙发",
+                "bbox_x1": "12",
+                "bbox_y1": "34",
+                "bbox_x2": "210",
+                "bbox_y2": "400",
+            },
+        },
+    )()
+    caption = _caption_for_sent_map(item, 4)
+    assert "该家具约在画面区域 (" in caption
+    assert "(12,34)-(210,400)" in caption
+    assert caption.startswith("沙发的外观参考图")
+
+
+def test_primary_appearance_caption_omits_region_without_bbox() -> None:
+    item = type(
+        "Map",
+        (),
+        {
+            "role": "appearance_ref",
+            "source": {"delivery_kind": "primary", "furniture_name": "沙发"},
+        },
+    )()
+    caption = _caption_for_sent_map(item, 4)
+    assert caption == "沙发的外观参考图"
+    assert "该家具约在画面区域" not in caption
+    assert "0,0" not in caption
+
+
+def test_contact_sheet_caption_omits_region_sentence() -> None:
+    item = type(
+        "Map",
+        (),
+        {
+            "role": "appearance_ref",
+            "source": {
+                "delivery_kind": "contact_sheet",
+                "slot_ids": ["x1", "x2"],
+                "bbox_x1": "0",
+                "bbox_y1": "0",
+                "bbox_x2": "10",
+                "bbox_y2": "10",
+            },
+        },
+    )()
+    caption = _caption_for_sent_map(item, 6)
+    assert caption == "其余2件家具的外观拼图"
+    assert "该家具约在画面区域" not in caption
+    assert "0,0" not in caption
