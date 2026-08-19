@@ -12,6 +12,7 @@ from app.domains.rendering.control_bundle import (
     APPEARANCE_REF_RECIPE_VERSION,
     APPEARANCE_REF_TOP_K,
     CONTROL_RENDERER_VERSION_V6,
+    CONTROL_RENDERER_VERSION_V7,
     AppearanceRefInput,
     ControlMapBuildError,
     _make_appearance_ref_asset,
@@ -20,6 +21,10 @@ from app.domains.rendering.control_bundle import (
 )
 from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
 from app.domains.rendering.furniture_layout import FurnitureItem, FurnitureLayout
+from app.domains.rendering.glb_rasterizer import (
+    GEOMETRY_CONTROL_RECIPE_VERSION,
+    GeometryControlMaps,
+)
 from app.domains.rendering.instance_map import render_instance_map
 from app.domains.rendering.materialized_input import source_from_parameters
 from app.domains.rendering.prompt import (
@@ -163,6 +168,31 @@ _CAM = dict(
 )
 
 
+def _geometry_maps(size: tuple[int, int] = (640, 640)) -> GeometryControlMaps:
+    def _png(color: tuple[int, int, int]) -> bytes:
+        buf = io.BytesIO()
+        Image.new("RGB", size, color).save(buf, format="PNG")
+        return buf.getvalue()
+
+    return GeometryControlMaps(
+        depth_png=_png((255, 255, 255)),
+        normal_png=_png((128, 128, 255)),
+        silhouette_png=_png((0, 0, 0)),
+        width=size[0],
+        height=size[1],
+        recipe_version=GEOMETRY_CONTROL_RECIPE_VERSION,
+    )
+
+
+def _v7_kwargs() -> dict:
+    size = _size_contract()
+    return {
+        **_CAM,
+        "control_renderer_version": CONTROL_RENDERER_VERSION_V7,
+        "geometry_maps": _geometry_maps(size.provider_input),
+    }
+
+
 def _size_contract():
     from app.domains.rendering.size_contract import SizeContract
 
@@ -283,7 +313,7 @@ def test_primary_appearance_parameters_match_instance_bbox() -> None:
         furniture_layout=layout,
         appearance_primary=(_ref("living:sofa:0", "沙发", (200, 30, 30)),),
         appearance_sheet_refs=(_ref("x1", "次要", (0, 99, 0)),),
-        **_CAM,
+        **_v7_kwargs(),
     )
     primary = next(
         a
@@ -338,7 +368,7 @@ def test_invisible_primary_appearance_omits_bbox_keys() -> None:
             _ref("living:storage:0", "高柜", (10, 20, 30)),
             _ref("living:central:0", "矮柜", (40, 50, 60)),
         ),
-        **_CAM,
+        **_v7_kwargs(),
     )
     by_slot = {
         dict(a.parameters)["slot_id"]: dict(a.parameters)
@@ -373,6 +403,31 @@ def test_invisible_primary_appearance_omits_bbox_keys() -> None:
     assert visible_params["bbox_y1"] == str(visible.bbox[1])
     assert visible_params["bbox_x2"] == str(visible.bbox[2])
     assert visible_params["bbox_y2"] == str(visible.bbox[3])
+
+
+def test_v6_primary_appearance_omits_bbox_and_keeps_stable_hash() -> None:
+    layout = _visible_sofa_layout()
+    kwargs = dict(
+        spatial_model=_bundle_model(),
+        room_type="living_room",
+        size_contract=_size_contract(),
+        room_id="A",
+        furniture_layout=layout,
+        appearance_primary=(_ref("living:sofa:0", "沙发", (200, 30, 30)),),
+        **_CAM,
+    )
+    first = build_control_bundle(**kwargs)
+    second = build_control_bundle(**kwargs)
+    assert first.bundle_hash == second.bundle_hash
+    primary = next(
+        a
+        for a in first.control_maps
+        if a.role == "appearance_ref"
+        and dict(a.parameters).get("delivery_kind") == "primary"
+    )
+    params = dict(primary.parameters)
+    assert all(key not in params for key in _BBOX_KEYS)
+    assert "depth" not in {a.role for a in first.control_maps}
 
 
 def test_build_bundle_fails_when_exceeding_slot_budget() -> None:

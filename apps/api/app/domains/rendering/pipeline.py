@@ -61,8 +61,8 @@ from app.domains.rendering.perspective import (
 from app.domains.rendering.preflight import check_camera, run_preflight
 from app.domains.rendering.prompt import (
     RenderPrompt,
-    apply_appearance_region_sentences,
     planned_model_input_map_ids_from_spec,
+    sent_prompt_with_appearance_regions,
 )
 from app.domains.rendering.quality import (
     QualityChecker,
@@ -1089,9 +1089,10 @@ class RenderPipeline:
                     control_maps=sent_assets,
                 )
                 render_prompt = RenderPrompt(
-                    prompt=apply_appearance_region_sentences(
+                    prompt=sent_prompt_with_appearance_regions(
                         frozen_spec.design.frozen_prompt,
                         sent_assets,
+                        frozen_spec.metadata.input_contract.control_renderer_version,
                     ),
                     negative_prompt=frozen_spec.design.frozen_negative_prompt,
                 )
@@ -1921,9 +1922,14 @@ class RenderPipeline:
         snapshot = self.backup_snapshot if kind == "backup" else self.model_snapshot
         # A2 必须发送与初次生成同源的冻结 ControlBundle（结构一致性的唯一来源）——
         # 缺 control_maps 会让阿里适配器退化为纯文本生成（审核 P1）。
-        bundle, control_maps, input_hash, frozen_prompt, frozen_negative = (
-            self._regenerate_control_inputs(scene, kind)
-        )
+        (
+            bundle,
+            control_maps,
+            input_hash,
+            frozen_prompt,
+            frozen_negative,
+            control_renderer_version,
+        ) = self._regenerate_control_inputs(scene, kind)
         delivery_bundle = bundle_for_delivery(bundle) if bundle is not None else None
         expected_model_input = (
             [
@@ -1942,8 +1948,10 @@ class RenderPipeline:
         # negative_prompt 沿用冻结版（家具排他约束）。input_hash 仍取 bundle 口径
         # （prompt delta 不进 hash，避免 A2 报 bundle_mismatch——见 _regenerate_control_inputs）。
         overlay_maps = bundle.control_maps if bundle is not None else ()
-        sent_frozen_prompt = apply_appearance_region_sentences(
-            frozen_prompt, overlay_maps
+        sent_frozen_prompt = sent_prompt_with_appearance_regions(
+            frozen_prompt,
+            overlay_maps,
+            control_renderer_version,
         )
         prompt = (
             f"{sent_frozen_prompt}\n\n"
@@ -2110,7 +2118,14 @@ class RenderPipeline:
         input_hash = bundle_for_delivery(bundle).bundle_hash
         frozen_prompt = getattr(frozen_spec.design, "frozen_prompt", "") or ""
         frozen_negative = getattr(frozen_spec.design, "frozen_negative_prompt", "") or ""
-        return bundle, control_maps, input_hash, frozen_prompt, frozen_negative
+        return (
+            bundle,
+            control_maps,
+            input_hash,
+            frozen_prompt,
+            frozen_negative,
+            control_renderer_version,
+        )
 
     def _sign_control_maps(self, job, scene, bundle, attempt_no: int) -> list:
         """与初次生成同源的 control_maps 签名投递（URL 失败即确定性失败）。

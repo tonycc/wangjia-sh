@@ -155,6 +155,16 @@ class ControlFigure:
     caption: str
 
 
+_GEOMETRY_CONTROL_FIGURES = (
+    ("depth", "深度控制图"),
+    ("normal", "法线控制图"),
+    ("silhouette", "轮廓控制图"),
+)
+_GEOMETRY_CONTROL_FIGURE_SIGNATURE = tuple(
+    caption for _role, caption in _GEOMETRY_CONTROL_FIGURES
+)
+
+
 def planned_control_figures(
     *,
     has_style_reference: bool,
@@ -172,10 +182,9 @@ def planned_control_figures(
         figures.append(ControlFigure(next_index, "style_ref", "风格参考图"))
         next_index += 1
     if include_geometry_maps:
-        figures.append(ControlFigure(next_index, "depth", "深度控制图"))
-        figures.append(ControlFigure(next_index + 1, "normal", "法线控制图"))
-        figures.append(ControlFigure(next_index + 2, "silhouette", "轮廓控制图"))
-        next_index += 3
+        for offset, (role, caption) in enumerate(_GEOMETRY_CONTROL_FIGURES):
+            figures.append(ControlFigure(next_index + offset, role, caption))
+        next_index += len(_GEOMETRY_CONTROL_FIGURES)
     for name in appearance_primary_names or []:
         if not name:
             continue
@@ -309,14 +318,19 @@ def _source_from_sent_map(item) -> dict[str, Any]:
 
 
 def apply_appearance_region_sentences(prompt: str, maps: Sequence) -> str:
-    """Replace `{name}的外观参考图` with caption+region for each primary that has bbox.
+    """按实发 model_input 图号，把主推 appearance 的区域句叠到冻结 prompt。
 
-    Deterministic, no double-append if region already present.
-    Skip contact_sheet, skip missing/unparsable bbox, skip missing furniture_name.
-    Maps may be MaterializedControlMap (`.source`) or ControlMapAsset (`.parameters` / role).
+    只替换 ``图N是{name}的外观参考图``（inventory 与外观说明各一处可一起命中）。
+    跳过 quality_only；缺 bbox / 缺家具名 / contact_sheet 不加句。
+    已含区域句则不再追加。
     """
     updated = prompt
+    figure_index = 0
     for item in maps:
+        delivery = getattr(item, "delivery", "model_input") or "model_input"
+        if delivery != "model_input":
+            continue
+        figure_index += 1
         role = getattr(item, "role", "") or ""
         if role != "appearance_ref":
             continue
@@ -329,7 +343,7 @@ def apply_appearance_region_sentences(prompt: str, maps: Sequence) -> str:
         region = _appearance_region_caption(source)
         if not region:
             continue
-        needle = f"{name}的外观参考图"
+        needle = f"图{figure_index}是{name}的外观参考图"
         replacement = needle + region
         pieces: list[str] = []
         cursor = 0
@@ -348,6 +362,17 @@ def apply_appearance_region_sentences(prompt: str, maps: Sequence) -> str:
                 cursor = after
         updated = "".join(pieces)
     return updated
+
+
+def sent_prompt_with_appearance_regions(
+    frozen_prompt: str,
+    maps: Sequence,
+    control_renderer_version: str,
+) -> str:
+    """v7 才叠加区域句；v5/v6 原样返回冻结 prompt。"""
+    if not uses_geometry_control_maps(control_renderer_version):
+        return frozen_prompt
+    return apply_appearance_region_sentences(frozen_prompt, maps)
 
 
 def _inventory_sentence(figures: list[ControlFigure]) -> str:
@@ -526,7 +551,7 @@ _FURNITURE_MIXED_CONSTRAINT = (
     "或其他代理几何。图1只约束墙地顶和门窗结构。"
 )
 
-RENDER_PROMPT_TEMPLATE_VERSION = "render-prompt-v10"
+RENDER_PROMPT_TEMPLATE_VERSION = "render-prompt-v11"
 RENDER_PROMPT_TEMPLATE_HASH = hashlib.sha256(
     json.dumps(
         {
@@ -540,6 +565,7 @@ RENDER_PROMPT_TEMPLATE_HASH = hashlib.sha256(
             "furniture_footprint_constraint": _FURNITURE_FOOTPRINT_CONSTRAINT,
             "furniture_solid_constraint": _FURNITURE_SOLID_CONSTRAINT,
             "furniture_mixed_constraint": _FURNITURE_MIXED_CONSTRAINT,
+            "geometry_control_figures": list(_GEOMETRY_CONTROL_FIGURE_SIGNATURE),
             "semantic_palette_version": SEMANTIC_PALETTE_VERSION,
             "semantic_palette_legend": SEMANTIC_PALETTE_LEGEND,
         },

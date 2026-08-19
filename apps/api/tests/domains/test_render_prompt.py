@@ -8,12 +8,16 @@ from app.domains.rendering.control_maps import (
 )
 from app.domains.rendering.perspective import FurnitureSpot, VisibleOpening
 from app.domains.rendering.prompt import (
+    _GEOMETRY_CONTROL_FIGURE_SIGNATURE,
+    RENDER_PROMPT_TEMPLATE_HASH,
+    RENDER_PROMPT_TEMPLATE_VERSION,
     RenderPromptBuilder,
     _caption_for_sent_map,
     apply_appearance_region_sentences,
     planned_control_figures,
     planned_control_figures_from_spec,
     planned_model_input_map_ids_from_spec,
+    sent_prompt_with_appearance_regions,
 )
 
 
@@ -847,6 +851,10 @@ def test_contact_sheet_caption_omits_region_sentence() -> None:
     assert "0,0" not in caption
 
 
+def _model_input(role: str, **source):
+    return type("Map", (), {"role": role, "delivery": "model_input", "source": source})()
+
+
 def test_apply_appearance_region_sentences_overlays_both_occurrences() -> None:
     frozen = (
         "输入按顺序共4张图：图1是白模结构控制图；图2是同机位语义分区图；"
@@ -855,46 +863,40 @@ def test_apply_appearance_region_sentences_overlays_both_occurrences() -> None:
         "请按对应外观参考图渲染这些家具的颜色、材质和造型，保持与参考图一致。"
     )
     region = "，该家具约在画面区域 (12,34)-(210,400)"
-    primary = type(
-        "Map",
-        (),
-        {
-            "role": "appearance_ref",
-            "source": {
-                "delivery_kind": "primary",
-                "furniture_name": "沙发",
-                "bbox_x1": "12",
-                "bbox_y1": "34",
-                "bbox_x2": "210",
-                "bbox_y2": "400",
-            },
-        },
-    )()
-    sheet = type(
-        "Map",
-        (),
-        {
-            "role": "appearance_ref",
-            "source": {
-                "delivery_kind": "contact_sheet",
-                "slot_ids": ["x1", "x2"],
-                "bbox_x1": "0",
-                "bbox_y1": "0",
-                "bbox_x2": "10",
-                "bbox_y2": "10",
-            },
-        },
-    )()
-    overlaid = apply_appearance_region_sentences(frozen, [primary, sheet])
-    assert overlaid.count("沙发的外观参考图") == 2
-    assert overlaid.count(f"沙发的外观参考图{region}") == 2
+    whitebox = _model_input("whitebox")
+    semantic = _model_input("semantic")
+    primary = _model_input(
+        "appearance_ref",
+        delivery_kind="primary",
+        furniture_name="沙发",
+        bbox_x1="12",
+        bbox_y1="34",
+        bbox_x2="210",
+        bbox_y2="400",
+    )
+    sheet = _model_input(
+        "appearance_ref",
+        delivery_kind="contact_sheet",
+        slot_ids=["x1", "x2"],
+        bbox_x1="0",
+        bbox_y1="0",
+        bbox_x2="10",
+        bbox_y2="10",
+    )
+    overlaid = apply_appearance_region_sentences(
+        frozen, [whitebox, semantic, primary, sheet]
+    )
+    assert overlaid.count("图3是沙发的外观参考图") == 2
+    assert overlaid.count(f"图3是沙发的外观参考图{region}") == 2
     assert overlaid.count("该家具约在画面区域") == 2
     assert overlaid.count("其余2件家具的外观拼图") == frozen.count(
         "其余2件家具的外观拼图"
     )
     assert "0,0" not in overlaid
 
-    again = apply_appearance_region_sentences(overlaid, [primary, sheet])
+    again = apply_appearance_region_sentences(
+        overlaid, [whitebox, semantic, primary, sheet]
+    )
     assert again == overlaid
 
     param_map = type(
@@ -902,6 +904,7 @@ def test_apply_appearance_region_sentences_overlays_both_occurrences() -> None:
         (),
         {
             "role": "appearance_ref",
+            "delivery": "model_input",
             "parameters": (
                 ("delivery_kind", "primary"),
                 ("furniture_name", "沙发"),
@@ -912,17 +915,139 @@ def test_apply_appearance_region_sentences_overlays_both_occurrences() -> None:
             ),
         },
     )()
-    assert apply_appearance_region_sentences(frozen, [param_map, sheet]) == overlaid
+    assert (
+        apply_appearance_region_sentences(
+            frozen, [whitebox, semantic, param_map, sheet]
+        )
+        == overlaid
+    )
 
-    no_bbox = type(
-        "Map",
-        (),
-        {
-            "role": "appearance_ref",
-            "source": {"delivery_kind": "primary", "furniture_name": "沙发"},
-        },
-    )()
-    unchanged = apply_appearance_region_sentences(frozen, [no_bbox, sheet])
+    no_bbox = _model_input(
+        "appearance_ref", delivery_kind="primary", furniture_name="沙发"
+    )
+    unchanged = apply_appearance_region_sentences(
+        frozen, [whitebox, semantic, no_bbox, sheet]
+    )
     assert unchanged == frozen
     assert "该家具约在画面区域" not in unchanged
     assert "0,0" not in unchanged
+
+
+def test_apply_appearance_region_sentences_keeps_duplicate_names_on_own_figure() -> None:
+    frozen = (
+        "图1是白模结构控制图；图2是同机位语义分区图；"
+        "图3是床头柜的外观参考图；图4是床头柜的外观参考图。"
+        "本场景附带家具外观参考：图3是床头柜的外观参考图；图4是床头柜的外观参考图。"
+    )
+    left = _model_input(
+        "appearance_ref",
+        delivery_kind="primary",
+        furniture_name="床头柜",
+        bbox_x1="10",
+        bbox_y1="20",
+        bbox_x2="30",
+        bbox_y2="40",
+    )
+    right = _model_input(
+        "appearance_ref",
+        delivery_kind="primary",
+        furniture_name="床头柜",
+        bbox_x1="50",
+        bbox_y1="60",
+        bbox_x2="70",
+        bbox_y2="80",
+    )
+    overlaid = apply_appearance_region_sentences(
+        frozen,
+        [_model_input("whitebox"), _model_input("semantic"), left, right],
+    )
+    assert overlaid.count("图3是床头柜的外观参考图，该家具约在画面区域 (10,20)-(30,40)") == 2
+    assert overlaid.count("图4是床头柜的外观参考图，该家具约在画面区域 (50,60)-(70,80)") == 2
+    assert "(10,20)-(30,40)" in overlaid
+    assert "(50,60)-(70,80)" in overlaid
+
+
+def test_apply_appearance_region_sentences_does_not_steal_suffix_names() -> None:
+    frozen = (
+        "图1是白模结构控制图；图2是同机位语义分区图；"
+        "图3是床的外观参考图；图4是儿童床的外观参考图。"
+    )
+    bed = _model_input(
+        "appearance_ref",
+        delivery_kind="primary",
+        furniture_name="床",
+        bbox_x1="1",
+        bbox_y1="2",
+        bbox_x2="3",
+        bbox_y2="4",
+    )
+    child = _model_input(
+        "appearance_ref",
+        delivery_kind="primary",
+        furniture_name="儿童床",
+        bbox_x1="5",
+        bbox_y1="6",
+        bbox_x2="7",
+        bbox_y2="8",
+    )
+    instance = type(
+        "Map",
+        (),
+        {"role": "instance", "delivery": "quality_only", "source": {}},
+    )()
+    overlaid = apply_appearance_region_sentences(
+        frozen,
+        [_model_input("whitebox"), _model_input("semantic"), instance, bed, child],
+    )
+    assert "图3是床的外观参考图，该家具约在画面区域 (1,2)-(3,4)" in overlaid
+    assert "图4是儿童床的外观参考图，该家具约在画面区域 (5,6)-(7,8)" in overlaid
+    assert "图3是儿童床" not in overlaid
+    assert "图4是床的外观参考图，该家具约在画面区域 (1,2)-(3,4)" not in overlaid
+
+
+def test_v6_sent_prompt_does_not_overlay_appearance_regions() -> None:
+    frozen = "图1是白模结构控制图；图3是沙发的外观参考图。"
+    primary = _model_input(
+        "appearance_ref",
+        delivery_kind="primary",
+        furniture_name="沙发",
+        bbox_x1="12",
+        bbox_y1="34",
+        bbox_x2="210",
+        bbox_y2="400",
+    )
+    assert (
+        sent_prompt_with_appearance_regions(
+            frozen,
+            [_model_input("whitebox"), _model_input("semantic"), primary],
+            "control-renderer-v6",
+        )
+        == frozen
+    )
+    assert "该家具约在画面区域" not in frozen
+    overlaid = sent_prompt_with_appearance_regions(
+        frozen,
+        [_model_input("whitebox"), _model_input("semantic"), primary],
+        "control-renderer-v7",
+    )
+    assert overlaid != frozen
+    assert "图3是沙发的外观参考图，该家具约在画面区域 (12,34)-(210,400)" in overlaid
+
+
+def test_prompt_template_v11_includes_geometry_figure_signature() -> None:
+    assert RENDER_PROMPT_TEMPLATE_VERSION == "render-prompt-v11"
+    assert len(RENDER_PROMPT_TEMPLATE_HASH) == 64
+    assert _GEOMETRY_CONTROL_FIGURE_SIGNATURE == (
+        "深度控制图",
+        "法线控制图",
+        "轮廓控制图",
+    )
+    figures = planned_control_figures(
+        has_style_reference=True,
+        appearance_primary_names=["沙发"],
+        include_geometry_maps=True,
+    )
+    captions = [item.caption for item in figures]
+    assert captions[2] == "风格参考图"
+    assert captions[3:6] == list(_GEOMETRY_CONTROL_FIGURE_SIGNATURE)
+    assert captions[6] == "沙发的外观参考图"

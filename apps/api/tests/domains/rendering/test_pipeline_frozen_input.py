@@ -38,6 +38,7 @@ from app.domains.rendering.control_bundle import (
     CONTROL_BUNDLE_SCHEMA_VERSION,
     CONTROL_RENDERER_VERSION,
     CONTROL_RENDERER_VERSION_V6,
+    CONTROL_RENDERER_VERSION_V7,
     DELIVERY_ARCHIVE_ONLY,
     DELIVERY_MODEL_INPUT,
     DELIVERY_QUALITY_ONLY,
@@ -57,7 +58,6 @@ from app.domains.rendering.pipeline import RenderPipeline
 from app.domains.rendering.prompt import (
     RENDER_PROMPT_TEMPLATE_HASH,
     RENDER_PROMPT_TEMPLATE_VERSION,
-    apply_appearance_region_sentences,
 )
 from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
 from app.domains.rendering.semantic_map import SEMANTIC_PALETTE_VERSION
@@ -526,7 +526,7 @@ def test_v2_pipeline_overlays_appearance_region_on_sent_prompt(
         scene,
         structure_snapshot=snapshot,
         layout=layout,
-        control_renderer_version=CONTROL_RENDERER_VERSION_V6,
+        control_renderer_version=CONTROL_RENDERER_VERSION_V7,
         slot_bindings=slot_bindings,
     )
     assert "沙发的外观参考图" in frozen_prompt
@@ -572,26 +572,9 @@ def test_v2_pipeline_overlays_appearance_region_on_sent_prompt(
         if record.slot_id == "A:primary:0"
     )
     assert bbox is not None
-    sent_maps = [
-        type(
-            "Map",
-            (),
-            {
-                "role": "appearance_ref",
-                "source": {
-                    "delivery_kind": "primary",
-                    "furniture_name": "沙发",
-                    "bbox_x1": str(bbox[0]),
-                    "bbox_y1": str(bbox[1]),
-                    "bbox_x2": str(bbox[2]),
-                    "bbox_y2": str(bbox[3]),
-                },
-            },
-        )()
-    ]
     sent_prompt = renderer.requests[0].prompt
     assert "该家具约在画面区域" in sent_prompt
-    assert sent_prompt == apply_appearance_region_sentences(frozen_prompt, sent_maps)
+    assert f"({bbox[0]},{bbox[1]})-({bbox[2]},{bbox[3]})" in sent_prompt
     attempt = db_session.scalar(select(db_models.RenderAttempt))
     assert attempt is not None
     assert attempt.prompt == sent_prompt
@@ -601,6 +584,74 @@ def test_v2_pipeline_overlays_appearance_region_on_sent_prompt(
     )
     assert loaded.design.frozen_prompt == frozen_prompt
     assert "该家具约在画面区域" not in loaded.design.frozen_prompt
+
+
+def test_v2_pipeline_keeps_v6_sent_prompt_without_region(
+    db_session: Session,
+) -> None:
+    snapshot = _structure_snapshot(db_session)
+    job, scene_id = _job_with_scene(
+        db_session,
+        structure_snapshot=snapshot,
+        id_suffix="-appearance-region-v6",
+    )
+    scene = db_session.get(db_models.RenderScene, scene_id)
+    assert scene is not None
+    layout = _frozen_layout(
+        structure_hash="struct-hash-appearance-region-v6",
+        with_user_sofa=True,
+    )
+    appearance_bytes = io.BytesIO()
+    Image.new("RGB", (64, 64), (200, 30, 30)).save(appearance_bytes, format="PNG")
+    sofa_png = appearance_bytes.getvalue()
+    sofa_path = "assets/A-primary-0-v6.png"
+    slot_bindings = {
+        "A:primary:0": SlotAssetResolution(
+            asset_id="asset-sofa-v6",
+            design_asset_version_id="ver-sofa-v6",
+            resolved=True,
+            artifacts=(
+                SlotArtifactRef(
+                    purpose="appearance_ref",
+                    content_hash=hashlib.sha256(sofa_png).hexdigest(),
+                    object_path=sofa_path,
+                    mime_type="image/png",
+                    byte_size=len(sofa_png),
+                ),
+            ),
+        )
+    }
+    _row, frozen_prompt = _persist_spec_v2(
+        db_session,
+        scene,
+        structure_snapshot=snapshot,
+        layout=layout,
+        control_renderer_version=CONTROL_RENDERER_VERSION_V6,
+        slot_bindings=slot_bindings,
+    )
+    assert "沙发的外观参考图" in frozen_prompt
+    storage = _MemStorage()
+    storage.objects[sofa_path] = sofa_png
+    renderer = _RecordingRenderer()
+    pipeline = RenderPipeline(
+        db_session=db_session,
+        renderer=renderer,
+        storage=storage,
+        model_snapshot=_model_snapshot("ali_multimodal"),
+        control_map_style="solid",
+        furniture_control_style="semantic_footprint_v1",
+        render_mode="edit",
+    )
+    pipeline.run(job.id)
+    reloaded = db_session.get(db_models.RenderScene, scene_id)
+    assert reloaded is not None
+    assert len(renderer.requests) == 1, (
+        reloaded.failure_code,
+        reloaded.failure_reason,
+    )
+    sent_prompt = renderer.requests[0].prompt
+    assert sent_prompt == frozen_prompt
+    assert "该家具约在画面区域" not in sent_prompt
 
 
 def test_v2_pipeline_sends_frozen_style_reference_as_third_image(

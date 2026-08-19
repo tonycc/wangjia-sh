@@ -549,12 +549,17 @@ def build_control_bundle(
     # M4-4/D3：appearance_ref 混合投递——主推逐张直投 + 次要 contact sheet。
     # 图序固定在 whitebox/semantic/style_ref 之后，供 prompt 按图序显式点名（A1）。
     for ref in appearance_primary:
+        bbox = (
+            appearance_bbox_by_slot.get(ref.slot_id)
+            if uses_geometry_control_maps(control_renderer_version)
+            else None
+        )
         assets.append(
             _make_appearance_ref_asset(
                 ref,
                 width=width,
                 height=height,
-                bbox=appearance_bbox_by_slot.get(ref.slot_id),
+                bbox=bbox,
             )
         )
     if appearance_sheet_refs:
