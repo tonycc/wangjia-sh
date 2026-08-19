@@ -61,6 +61,7 @@ from app.domains.rendering.perspective import (
 from app.domains.rendering.preflight import check_camera, run_preflight
 from app.domains.rendering.prompt import (
     RenderPrompt,
+    apply_appearance_region_sentences,
     planned_model_input_map_ids_from_spec,
 )
 from app.domains.rendering.quality import (
@@ -1088,7 +1089,10 @@ class RenderPipeline:
                     control_maps=sent_assets,
                 )
                 render_prompt = RenderPrompt(
-                    prompt=frozen_spec.design.frozen_prompt,
+                    prompt=apply_appearance_region_sentences(
+                        frozen_spec.design.frozen_prompt,
+                        sent_assets,
+                    ),
                     negative_prompt=frozen_spec.design.frozen_negative_prompt,
                 )
                 style_code = frozen_spec.metadata.style_template_code or ""
@@ -1934,10 +1938,15 @@ class RenderPipeline:
             raise RuntimeError("A2 存在 model_input 但无法生成可投递控制图")
         # P1：A2 保留冻结 prompt（含 appearance_ref 逐图家具点名/图序说明），在其后
         # 追加版本化重生成指令；否则供应商不知道每张 appearance_ref 对应哪件家具。
+        # 区域句在 generate 时叠加（bbox 来自 bundle 物化，不写入冻结 frozen_prompt）。
         # negative_prompt 沿用冻结版（家具排他约束）。input_hash 仍取 bundle 口径
         # （prompt delta 不进 hash，避免 A2 报 bundle_mismatch——见 _regenerate_control_inputs）。
+        overlay_maps = bundle.control_maps if bundle is not None else ()
+        sent_frozen_prompt = apply_appearance_region_sentences(
+            frozen_prompt, overlay_maps
+        )
         prompt = (
-            f"{frozen_prompt}\n\n"
+            f"{sent_frozen_prompt}\n\n"
             f"[regenerate-v1:{kind}] 重新生成该空间效果图，严格保持房间类型、"
             "相机视角、墙体、门窗与核心家具位置及上述外观参考图与家具的对应关系不变。"
         )

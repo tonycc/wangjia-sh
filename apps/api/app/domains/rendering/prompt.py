@@ -7,6 +7,7 @@ from typing import Any
 
 from app.domains.rendering.control_bundle import uses_geometry_control_maps
 from app.domains.rendering.control_maps import Point2D, SpatialModel, select_target_room
+from app.domains.rendering.materialized_input import source_from_parameters
 from app.domains.rendering.perspective import FurnitureSpot, VisibleOpening
 from app.domains.rendering.room_openings import openings_for_room
 from app.domains.rendering.semantic_map import (
@@ -292,6 +293,61 @@ def _appearance_region_caption(source: dict) -> str:
     except (TypeError, ValueError):
         return ""
     return f"，该家具约在画面区域 ({x1},{y1})-({x2},{y2})"
+
+
+_REGION_SENTENCE_MARKER = "，该家具约在画面区域"
+
+
+def _source_from_sent_map(item) -> dict[str, Any]:
+    source = getattr(item, "source", None)
+    if isinstance(source, dict) and source:
+        return source
+    parameters = getattr(item, "parameters", None)
+    if parameters:
+        return source_from_parameters(parameters)
+    return {}
+
+
+def apply_appearance_region_sentences(prompt: str, maps: Sequence) -> str:
+    """Replace `{name}的外观参考图` with caption+region for each primary that has bbox.
+
+    Deterministic, no double-append if region already present.
+    Skip contact_sheet, skip missing/unparsable bbox, skip missing furniture_name.
+    Maps may be MaterializedControlMap (`.source`) or ControlMapAsset (`.parameters` / role).
+    """
+    updated = prompt
+    for item in maps:
+        role = getattr(item, "role", "") or ""
+        if role != "appearance_ref":
+            continue
+        source = _source_from_sent_map(item)
+        if source.get("delivery_kind") == "contact_sheet":
+            continue
+        name = source.get("furniture_name")
+        if not isinstance(name, str) or not name:
+            continue
+        region = _appearance_region_caption(source)
+        if not region:
+            continue
+        needle = f"{name}的外观参考图"
+        replacement = needle + region
+        pieces: list[str] = []
+        cursor = 0
+        while True:
+            index = updated.find(needle, cursor)
+            if index < 0:
+                pieces.append(updated[cursor:])
+                break
+            pieces.append(updated[cursor:index])
+            after = index + len(needle)
+            if updated.startswith(_REGION_SENTENCE_MARKER, after):
+                pieces.append(needle)
+                cursor = after
+            else:
+                pieces.append(replacement)
+                cursor = after
+        updated = "".join(pieces)
+    return updated
 
 
 def _inventory_sentence(figures: list[ControlFigure]) -> str:

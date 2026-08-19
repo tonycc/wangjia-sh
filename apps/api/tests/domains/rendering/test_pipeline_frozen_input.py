@@ -37,6 +37,7 @@ from app.domains.rendering import error_codes
 from app.domains.rendering.control_bundle import (
     CONTROL_BUNDLE_SCHEMA_VERSION,
     CONTROL_RENDERER_VERSION,
+    CONTROL_RENDERER_VERSION_V6,
     DELIVERY_ARCHIVE_ONLY,
     DELIVERY_MODEL_INPUT,
     DELIVERY_QUALITY_ONLY,
@@ -50,11 +51,13 @@ from app.domains.rendering.control_maps import (
     SpatialModel,
 )
 from app.domains.rendering.furniture_layout import FurnitureItem, FurnitureLayout
+from app.domains.rendering.instance_map import render_instance_map
 from app.domains.rendering.perspective import CAMERA_CONTRACT_VERSION
 from app.domains.rendering.pipeline import RenderPipeline
 from app.domains.rendering.prompt import (
     RENDER_PROMPT_TEMPLATE_HASH,
     RENDER_PROMPT_TEMPLATE_VERSION,
+    apply_appearance_region_sentences,
 )
 from app.domains.rendering.schemas import RenderJobStatus, RenderSceneStatus
 from app.domains.rendering.semantic_map import SEMANTIC_PALETTE_VERSION
@@ -63,7 +66,11 @@ from app.domains.rendering.viewport_contract import (
     build_camera_viewport_contract,
     render_size_contract,
 )
-from app.domains.scenes.builder import SceneSpecBuildInput
+from app.domains.scenes.builder import (
+    SceneSpecBuildInput,
+    SlotArtifactRef,
+    SlotAssetResolution,
+)
 from app.domains.scenes.builder_v2 import build_scene_spec_v2
 from app.domains.scenes.schemas_v2 import (
     FrozenInputContractV2,
@@ -139,6 +146,7 @@ def _v2_contract(
     furniture_control_style: str = "semantic_footprint_v1",
     render_mode: str = "edit",
     semantic_palette_version: str = SEMANTIC_PALETTE_VERSION,
+    control_renderer_version: str = CONTROL_RENDERER_VERSION,
 ) -> FrozenInputContractV2:
     size = render_size_contract()
     size_payload = size.to_dict()
@@ -157,7 +165,7 @@ def _v2_contract(
         camera_contract_version=camera_contract_version,
         viewport_contract_version=CAMERA_VIEWPORT_CONTRACT_VERSION,
         control_bundle_schema_version=CONTROL_BUNDLE_SCHEMA_VERSION,
-        control_renderer_version=CONTROL_RENDERER_VERSION,
+        control_renderer_version=control_renderer_version,
         semantic_palette_version=semantic_palette_version,
         control_map_style=control_map_style,
         furniture_control_style=furniture_control_style,
@@ -183,6 +191,8 @@ def _persist_spec_v2(
     render_mode: str = "edit",
     semantic_palette_version: str = SEMANTIC_PALETTE_VERSION,
     camera_xy=USER_CAMERA_XY,
+    control_renderer_version: str = CONTROL_RENDERER_VERSION,
+    slot_bindings: dict | None = None,
 ) -> tuple[db_models.SceneSpecSnapshot, str]:
     contract = _v2_contract(
         layout,
@@ -194,6 +204,7 @@ def _persist_spec_v2(
         furniture_control_style=furniture_control_style,
         render_mode=render_mode,
         semantic_palette_version=semantic_palette_version,
+        control_renderer_version=control_renderer_version,
     )
     build_input = SceneSpecBuildInput(
             structure_snapshot_id=structure_snapshot.id,
@@ -205,6 +216,7 @@ def _persist_spec_v2(
             style_template_code="modern_minimal",
             style_prompt_config={"style_keywords": ["冻结风格"]},
             camera_xy=camera_xy,
+            slot_bindings=slot_bindings or {},
         )
     viewport_contract = build_camera_viewport_contract(
         room=_model().rooms[0],
@@ -472,6 +484,123 @@ def test_v2_pipeline_and_retry_use_frozen_structure_prompt_and_style(
         "modern_minimal",
         "modern_minimal",
     ]
+
+
+def test_v2_pipeline_overlays_appearance_region_on_sent_prompt(
+    db_session: Session,
+) -> None:
+    snapshot = _structure_snapshot(db_session)
+    job, scene_id = _job_with_scene(
+        db_session,
+        structure_snapshot=snapshot,
+        id_suffix="-appearance-region",
+    )
+    scene = db_session.get(db_models.RenderScene, scene_id)
+    assert scene is not None
+    layout = _frozen_layout(
+        structure_hash="struct-hash-appearance-region",
+        with_user_sofa=True,
+    )
+    appearance_bytes = io.BytesIO()
+    Image.new("RGB", (64, 64), (200, 30, 30)).save(appearance_bytes, format="PNG")
+    sofa_png = appearance_bytes.getvalue()
+    sofa_path = "assets/A-primary-0.png"
+    slot_bindings = {
+        "A:primary:0": SlotAssetResolution(
+            asset_id="asset-sofa",
+            design_asset_version_id="ver-sofa",
+            resolved=True,
+            artifacts=(
+                SlotArtifactRef(
+                    purpose="appearance_ref",
+                    content_hash=hashlib.sha256(sofa_png).hexdigest(),
+                    object_path=sofa_path,
+                    mime_type="image/png",
+                    byte_size=len(sofa_png),
+                ),
+            ),
+        )
+    }
+    _row, frozen_prompt = _persist_spec_v2(
+        db_session,
+        scene,
+        structure_snapshot=snapshot,
+        layout=layout,
+        control_renderer_version=CONTROL_RENDERER_VERSION_V6,
+        slot_bindings=slot_bindings,
+    )
+    assert "沙发的外观参考图" in frozen_prompt
+    assert "该家具约在画面区域" not in frozen_prompt
+
+    storage = _MemStorage()
+    storage.objects[sofa_path] = sofa_png
+    renderer = _RecordingRenderer()
+    pipeline = RenderPipeline(
+        db_session=db_session,
+        renderer=renderer,
+        storage=storage,
+        model_snapshot=_model_snapshot("ali_multimodal"),
+        control_map_style="solid",
+        furniture_control_style="semantic_footprint_v1",
+        render_mode="edit",
+    )
+    pipeline.run(job.id)
+
+    reloaded = db_session.get(db_models.RenderScene, scene_id)
+    assert reloaded is not None
+    assert len(renderer.requests) == 1, (
+        reloaded.failure_code,
+        reloaded.failure_reason,
+    )
+    size = render_size_contract()
+    instance = render_instance_map(
+        _model(),
+        scene.room_type,
+        layout,
+        size.provider_input[0],
+        size.provider_input[1],
+        room_id=ROOM_ID,
+        camera_xy=USER_CAMERA_XY,
+        camera_eye_height_m=USER_CAMERA_PARAMS["eye_height_mm"] / 1000,
+        camera_target_height_m=USER_CAMERA_PARAMS["target_height_mm"] / 1000,
+        camera_fov_horizontal_deg=USER_CAMERA_PARAMS["fov_horizontal_deg"],
+    )
+    assert instance is not None
+    bbox = next(
+        record.bbox
+        for record in instance.instances
+        if record.slot_id == "A:primary:0"
+    )
+    assert bbox is not None
+    sent_maps = [
+        type(
+            "Map",
+            (),
+            {
+                "role": "appearance_ref",
+                "source": {
+                    "delivery_kind": "primary",
+                    "furniture_name": "沙发",
+                    "bbox_x1": str(bbox[0]),
+                    "bbox_y1": str(bbox[1]),
+                    "bbox_x2": str(bbox[2]),
+                    "bbox_y2": str(bbox[3]),
+                },
+            },
+        )()
+    ]
+    sent_prompt = renderer.requests[0].prompt
+    assert "该家具约在画面区域" in sent_prompt
+    assert sent_prompt == apply_appearance_region_sentences(frozen_prompt, sent_maps)
+    attempt = db_session.scalar(select(db_models.RenderAttempt))
+    assert attempt is not None
+    assert attempt.prompt == sent_prompt
+    loaded = SceneSpecSnapshotService(db_session).load_spec(
+        tenant_id=TENANT,
+        snapshot_id=scene.scene_spec_snapshot_id,
+    )
+    assert loaded.design.frozen_prompt == frozen_prompt
+    assert "该家具约在画面区域" not in loaded.design.frozen_prompt
 
 
 def test_v2_pipeline_sends_frozen_style_reference_as_third_image(

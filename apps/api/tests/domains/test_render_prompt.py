@@ -10,6 +10,7 @@ from app.domains.rendering.perspective import FurnitureSpot, VisibleOpening
 from app.domains.rendering.prompt import (
     RenderPromptBuilder,
     _caption_for_sent_map,
+    apply_appearance_region_sentences,
     planned_control_figures,
     planned_control_figures_from_spec,
     planned_model_input_map_ids_from_spec,
@@ -844,3 +845,84 @@ def test_contact_sheet_caption_omits_region_sentence() -> None:
     assert caption == "其余2件家具的外观拼图"
     assert "该家具约在画面区域" not in caption
     assert "0,0" not in caption
+
+
+def test_apply_appearance_region_sentences_overlays_both_occurrences() -> None:
+    frozen = (
+        "输入按顺序共4张图：图1是白模结构控制图；图2是同机位语义分区图；"
+        "图3是沙发的外观参考图；图4是其余2件家具的外观拼图。"
+        "本场景附带家具外观参考：图3是沙发的外观参考图；图4是其余2件家具的外观拼图。"
+        "请按对应外观参考图渲染这些家具的颜色、材质和造型，保持与参考图一致。"
+    )
+    region = "，该家具约在画面区域 (12,34)-(210,400)"
+    primary = type(
+        "Map",
+        (),
+        {
+            "role": "appearance_ref",
+            "source": {
+                "delivery_kind": "primary",
+                "furniture_name": "沙发",
+                "bbox_x1": "12",
+                "bbox_y1": "34",
+                "bbox_x2": "210",
+                "bbox_y2": "400",
+            },
+        },
+    )()
+    sheet = type(
+        "Map",
+        (),
+        {
+            "role": "appearance_ref",
+            "source": {
+                "delivery_kind": "contact_sheet",
+                "slot_ids": ["x1", "x2"],
+                "bbox_x1": "0",
+                "bbox_y1": "0",
+                "bbox_x2": "10",
+                "bbox_y2": "10",
+            },
+        },
+    )()
+    overlaid = apply_appearance_region_sentences(frozen, [primary, sheet])
+    assert overlaid.count("沙发的外观参考图") == 2
+    assert overlaid.count(f"沙发的外观参考图{region}") == 2
+    assert overlaid.count("该家具约在画面区域") == 2
+    assert overlaid.count("其余2件家具的外观拼图") == frozen.count(
+        "其余2件家具的外观拼图"
+    )
+    assert "0,0" not in overlaid
+
+    again = apply_appearance_region_sentences(overlaid, [primary, sheet])
+    assert again == overlaid
+
+    param_map = type(
+        "Asset",
+        (),
+        {
+            "role": "appearance_ref",
+            "parameters": (
+                ("delivery_kind", "primary"),
+                ("furniture_name", "沙发"),
+                ("bbox_x1", "12"),
+                ("bbox_y1", "34"),
+                ("bbox_x2", "210"),
+                ("bbox_y2", "400"),
+            ),
+        },
+    )()
+    assert apply_appearance_region_sentences(frozen, [param_map, sheet]) == overlaid
+
+    no_bbox = type(
+        "Map",
+        (),
+        {
+            "role": "appearance_ref",
+            "source": {"delivery_kind": "primary", "furniture_name": "沙发"},
+        },
+    )()
+    unchanged = apply_appearance_region_sentences(frozen, [no_bbox, sheet])
+    assert unchanged == frozen
+    assert "该家具约在画面区域" not in unchanged
+    assert "0,0" not in unchanged
