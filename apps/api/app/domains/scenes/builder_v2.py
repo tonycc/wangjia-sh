@@ -112,6 +112,7 @@ def build_scene_spec_v2(
         appearance_ref_top_k,
         appearance_sheet_map_id,
         uses_ai_control_renderer,
+        uses_geometry_control_maps,
     )
 
     online_v6 = uses_ai_control_renderer(input_contract.control_renderer_version)
@@ -205,6 +206,9 @@ def build_scene_spec_v2(
         semantic_palette_version=input_contract.semantic_palette_version,
         appearance_primary_names=appearance_primary_names,
         appearance_sheet_count=appearance_sheet_count,
+        include_geometry_maps=uses_geometry_control_maps(
+            input_contract.control_renderer_version
+        ),
         real_geometry_names=real_geometry_names,
         footprint_names=footprint_names,
     )

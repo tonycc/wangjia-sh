@@ -7,7 +7,12 @@ from app.domains.rendering.control_maps import (
     SpatialModel,
 )
 from app.domains.rendering.perspective import FurnitureSpot, VisibleOpening
-from app.domains.rendering.prompt import RenderPromptBuilder
+from app.domains.rendering.prompt import (
+    RenderPromptBuilder,
+    planned_control_figures,
+    planned_control_figures_from_spec,
+    planned_model_input_map_ids_from_spec,
+)
 
 
 def _vo(
@@ -622,3 +627,110 @@ def test_prompt_solid_style_declares_black_door_semantics() -> None:
     )
     assert "黑色实心矩形是门洞" in result.prompt
     assert "不得画成窗" in result.prompt
+
+
+def test_prompt_inserts_geometry_maps_after_style_ref() -> None:
+    figures = planned_control_figures(
+        has_style_reference=True,
+        appearance_primary_names=["沙发"],
+        include_geometry_maps=True,
+    )
+    assert [item.role for item in figures] == [
+        "whitebox",
+        "semantic",
+        "style_ref",
+        "depth",
+        "normal",
+        "silhouette",
+        "appearance_ref",
+    ]
+    by_role = {item.role: item for item in figures}
+    assert by_role["depth"].caption == "深度控制图"
+    assert by_role["normal"].caption == "法线控制图"
+    assert by_role["silhouette"].caption == "轮廓控制图"
+    result = RenderPromptBuilder().build(
+        model=None,
+        room_type="客厅",
+        style_name="现代简约",
+        style_prompt_config=None,
+        has_control_image=True,
+        has_style_reference=True,
+        appearance_primary_names=["沙发"],
+        include_geometry_maps=True,
+    )
+    assert "图4是深度控制图" in result.prompt
+    assert "图5是法线控制图" in result.prompt
+    assert "图6是轮廓控制图" in result.prompt
+    assert "图7是沙发的外观参考图" in result.prompt
+
+
+def test_prompt_inserts_geometry_maps_after_semantic_without_style_ref() -> None:
+    figures = planned_control_figures(
+        has_style_reference=False,
+        include_geometry_maps=True,
+    )
+    assert [item.role for item in figures] == [
+        "whitebox",
+        "semantic",
+        "depth",
+        "normal",
+        "silhouette",
+    ]
+
+
+def test_planned_figures_from_v7_spec_agree_on_map_ids() -> None:
+    spec = type(
+        "Spec",
+        (),
+        {
+            "design": type(
+                "Design",
+                (),
+                {
+                    "style_reference": object(),
+                    "appearance_delivery_plan": [
+                        type(
+                            "Item",
+                            (),
+                            {
+                                "delivery_kind": "primary",
+                                "furniture_names": ["沙发"],
+                                "map_id": "appearance_ref:primary:s1",
+                                "slot_ids": ["s1"],
+                            },
+                        )(),
+                    ],
+                },
+            )(),
+            "metadata": type(
+                "Meta",
+                (),
+                {
+                    "input_contract": type(
+                        "Contract",
+                        (),
+                        {"control_renderer_version": "control-renderer-v7"},
+                    )(),
+                },
+            )(),
+        },
+    )()
+    figures = planned_control_figures_from_spec(spec)
+    assert [item.role for item in figures] == [
+        "whitebox",
+        "semantic",
+        "style_ref",
+        "depth",
+        "normal",
+        "silhouette",
+        "appearance_ref",
+    ]
+    assert planned_model_input_map_ids_from_spec(spec) == [
+        "whitebox",
+        "semantic",
+        "style_ref",
+        "depth",
+        "normal",
+        "silhouette",
+        "appearance_ref:primary:s1",
+    ]

@@ -1332,6 +1332,21 @@ def _materialize_replay_context(
         real_geo_slots, footprint_slots = pipeline_module._geometry_source_slots(
             layout, furniture_meshes
         )
+        geometry_maps = pipeline_module._rasterize_geometry_maps_for_bundle(
+            control_renderer_version=(
+                frozen_spec.metadata.input_contract.control_renderer_version
+            ),
+            spatial_model=spatial_model,
+            room_type=scene.room_type,
+            size_contract=size_contract,
+            room_id=scene.structure_room_id,
+            camera_xy=camera_xy,
+            furniture_layout=layout,
+            camera_eye_height_m=camera_eye_height_m,
+            camera_target_height_m=camera_target_height_m,
+            camera_fov_horizontal_deg=camera_fov_horizontal_deg,
+            furniture_meshes=furniture_meshes,
+        )
         full_bundle = build_control_bundle(
             spatial_model,
             scene.room_type,
@@ -1365,6 +1380,7 @@ def _materialize_replay_context(
             appearance_sheet_refs=tuple(appearance_sheet),
             real_geometry_slot_ids=real_geo_slots,
             footprint_slot_ids=footprint_slots,
+            geometry_maps=geometry_maps,
         )
         bundle = bundle_for_delivery(full_bundle)
     except StorageBackendError:

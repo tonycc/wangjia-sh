@@ -164,7 +164,10 @@ class AliMultimodalRenderAdapter:
             "semantic": "语义分区控制图",
             "instance": "实例分区控制图",
             "depth": "深度控制图",
+            "normal": "法线控制图",
+            "silhouette": "轮廓控制图",
             "style_ref": "风格参考图",
+            "appearance_ref": "外观参考图",
             "base_image": "待编辑底图",
         }
         return labels.get(role, role)

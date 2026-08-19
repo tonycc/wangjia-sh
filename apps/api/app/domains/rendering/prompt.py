@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from app.domains.rendering.control_bundle import uses_geometry_control_maps
 from app.domains.rendering.control_maps import Point2D, SpatialModel, select_target_room
 from app.domains.rendering.perspective import FurnitureSpot, VisibleOpening
 from app.domains.rendering.room_openings import openings_for_room
@@ -158,6 +159,7 @@ def planned_control_figures(
     has_style_reference: bool,
     appearance_primary_names: list[str] | None = None,
     appearance_sheet_count: int = 0,
+    include_geometry_maps: bool = False,
 ) -> list[ControlFigure]:
     """按冻结计划生成与实发 model_input 一致的图序（不含 quality_only）。"""
     figures = [
@@ -168,6 +170,11 @@ def planned_control_figures(
     if has_style_reference:
         figures.append(ControlFigure(next_index, "style_ref", "风格参考图"))
         next_index += 1
+    if include_geometry_maps:
+        figures.append(ControlFigure(next_index, "depth", "深度控制图"))
+        figures.append(ControlFigure(next_index + 1, "normal", "法线控制图"))
+        figures.append(ControlFigure(next_index + 2, "silhouette", "轮廓控制图"))
+        next_index += 3
     for name in appearance_primary_names or []:
         if not name:
             continue
@@ -206,6 +213,7 @@ def planned_control_figures_from_spec(spec) -> list[ControlFigure]:
         has_style_reference=getattr(design, "style_reference", None) is not None,
         appearance_primary_names=primary,
         appearance_sheet_count=sheet_count,
+        include_geometry_maps=_spec_uses_geometry_control_maps(spec),
     )
 
 
@@ -215,6 +223,8 @@ def planned_model_input_map_ids_from_spec(spec) -> list[str]:
     map_ids = ["whitebox", "semantic"]
     if getattr(design, "style_reference", None) is not None:
         map_ids.append("style_ref")
+    if _spec_uses_geometry_control_maps(spec):
+        map_ids.extend(["depth", "normal", "silhouette"])
     for item in getattr(design, "appearance_delivery_plan", None) or []:
         map_id = getattr(item, "map_id", None)
         if isinstance(map_id, str) and map_id:
@@ -246,6 +256,12 @@ def _caption_for_sent_map(item, index: int) -> str:
         return "同机位语义分区图"
     if role == "style_ref":
         return "风格参考图"
+    if role == "depth":
+        return "深度控制图"
+    if role == "normal":
+        return "法线控制图"
+    if role == "silhouette":
+        return "轮廓控制图"
     if role == "appearance_ref":
         kind = source.get("delivery_kind")
         name = source.get("furniture_name")
@@ -264,19 +280,32 @@ def _inventory_sentence(figures: list[ControlFigure]) -> str:
     return _CONTROL_INVENTORY_TEMPLATE.format(n=len(figures), parts=parts)
 
 
+def _spec_uses_geometry_control_maps(spec) -> bool:
+    """冻结 SceneSpec 是否按 v7 插入 depth/normal/silhouette。"""
+    version = getattr(
+        getattr(getattr(spec, "metadata", None), "input_contract", None),
+        "control_renderer_version",
+        "",
+    )
+    return uses_geometry_control_maps(str(version or ""))
+
+
 def _appearance_ref_sentence(
     has_style_reference: bool,
     primary_names: list[str] | None,
     sheet_count: int,
+    include_geometry_maps: bool = False,
 ) -> str | None:
     """appearance_ref 图序显式点名（M4-4/D3 A1）：声明图序与家具对应。
 
-    图序固定：whitebox=1、semantic=2、style_ref=3(若有)、主推 4..、contact sheet 最后。
+    图序固定：whitebox=1、semantic=2、style_ref(若有)、几何三图(v7)、主推、contact sheet。
     """
     primary = [n for n in (primary_names or []) if n]
     if not primary and sheet_count <= 0:
         return None
     base = 3 if has_style_reference else 2  # 已占用图数
+    if include_geometry_maps:
+        base += 3
     clauses: list[str] = []
     for index, name in enumerate(primary):
         clauses.append(f"图{base + 1 + index}是{name}的外观参考图")
@@ -503,6 +532,7 @@ class RenderPromptBuilder:
         semantic_palette_version: str = SEMANTIC_PALETTE_VERSION,
         appearance_primary_names: list[str] | None = None,
         appearance_sheet_count: int = 0,
+        include_geometry_maps: bool = False,
         real_geometry_names: list[str] | None = None,
         footprint_names: list[str] | None = None,
     ) -> RenderPrompt:
@@ -542,6 +572,7 @@ class RenderPromptBuilder:
                 has_style_reference=has_style_reference,
                 appearance_primary_names=appearance_primary_names,
                 appearance_sheet_count=appearance_sheet_count,
+                include_geometry_maps=include_geometry_maps,
             )
             sentences.append(_inventory_sentence(figures))
             if has_style_reference:
@@ -550,6 +581,7 @@ class RenderPromptBuilder:
                 has_style_reference,
                 appearance_primary_names,
                 appearance_sheet_count,
+                include_geometry_maps=include_geometry_maps,
             )
             if appearance_sentence:
                 sentences.append(appearance_sentence)

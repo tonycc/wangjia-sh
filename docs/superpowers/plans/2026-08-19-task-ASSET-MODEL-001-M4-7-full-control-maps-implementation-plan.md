@@ -204,7 +204,7 @@ return CONTROL_RENDERER_VERSION_V6
 
 ### 步骤 4：pipeline / prompt / preflight 接 v7 图序
 
-- [ ] 冻结图序、实发 map_id、preflight role 序列与 v7 对齐
+- [x] 冻结图序、实发 map_id、preflight role 序列与 v7 对齐
 
 - pipeline 在 v7 且已有 layout/相机时调用步骤 2，把结果传入 `build_control_bundle`。
 - `planned_control_figures` 增加 `include_geometry_maps: bool`：true 时在 style_ref 后插入
