@@ -228,7 +228,7 @@ return CONTROL_RENDERER_VERSION_V6
 
 ### 步骤 6：A2 bbox 写入主推 appearance（不改 generate）
 
-- [ ] 主推 parameters/prompt 带屏幕 bbox；主渲染请求无 bbox_list
+- [x] 主推 parameters/prompt 带屏幕 bbox；主渲染请求无 bbox_list
 
 - 在已调用 `render_instance_map` 的路径读取对应 slot 的 `bbox`（若此次 bundle 未画
   instance 图，允许为 appearance 主推单独取 instance 统计，但相机/尺寸必须与控制图同源）。
@@ -238,7 +238,7 @@ return CONTROL_RENDERER_VERSION_V6
 
 ### 步骤 7：验证命令
 
-- [ ] 下列 pytest + ruff 通过；若契约变化则 OpenAPI 导出/生成/漂移检查通过
+- [x] 下列 pytest + ruff 通过；若契约变化则 OpenAPI 导出/生成/漂移检查通过
 
 在 `apps/api`：
 
