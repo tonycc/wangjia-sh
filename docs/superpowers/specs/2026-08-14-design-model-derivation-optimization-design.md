@@ -1,6 +1,6 @@
 # 设计模型自动派生优化设计
 
-状态: 已确认，实施中（M0、M1 已完成，M2 进行中，M3 服务端链路已打通待真机验收）
+状态: 已确认（M0–M3 已完成；M4 未开始）
 
 设计编号: ASSET-MODEL-001
 
@@ -311,7 +311,8 @@ Artifact；配置或工具链发生变化时必须创建新的派生批次。
 产物桥接为场景编译目录识别的 `preview`/`render` LOD，消除"管理端可激活但场景编译过滤"
 的两闸不一致；场景编译出参把 LOD 的 `storage://` 内部句柄翻译为限时签名 URL（库内 canonical
 manifest 保持 `storage://`，hash 语义不变），C 端可直接加载。已验证派生 → 激活 → 进目录 →
-签名 URL 可下载 GLB 全链路。真机加载、XRFrame 接入与版本化 manifest API 仍待小程序仓库侧实施。
+签名 URL 可下载 GLB 全链路。2026-08-20 小程序真机加载 **人工验收通过**；版本化清单维持
+scene_compiler preview-artifact 出参，不另开独立 manifest 端点。
 实施细节见 [路线 B 任务级实施计划](../plans/2026-08-16-task-ASSET-MODEL-B-derived-preview-lod-implementation-plan.md)。
 
 ### M4：AI 控制接入

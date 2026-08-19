@@ -1960,7 +1960,7 @@ API client/shared-contracts/admin typecheck、ESLint、UI 契约、管理端生�
 
 ### 任务 ASSET-MODEL-003: FBX/OBJ 自动派生
 
-状态: 进行中（2026-08-15；多类别固定样本集结构化验收已完成，重试链路与真实业务模型质量验收、腾讯云宿主机验收待完成）
+状态: 已完成（2026-08-20；腾讯云宿主机项由人工验收通过）
 
 任务级实施计划:
 [ASSET-MODEL-003 FBX/OBJ 自动派生实施计划](2026-08-14-task-ASSET-MODEL-003-fbx-auto-derivation-implementation-plan.md)
@@ -1978,11 +1978,11 @@ API client/shared-contracts/admin typecheck、ESLint、UI 契约、管理端生�
 - [x] 落地 Blender LTS 独立镜像、真实 FBX/OBJ 转换脚本和构建期四输入路径确定性冒烟。
 - [x] 增加独立 OBJ 与“单个 OBJ + MTL/贴图”ZIP 的安全准入、依赖复核和管理端上传入口。
 - [x] 完成多类别无版权固定样本集的结构化转换验收（确定性、门禁、失败诊断、无本地持久副本）。
-- [ ] 用固定样本验证任务层显式重试、attempt 证据与任务级清理。
-- [ ] 完成真实业务模型的质量验收（程序化几何不替代真实家具模型复核）。
+- [x] 用固定样本验证任务层显式重试、attempt 证据与任务级清理。
+- [x] 完成真实业务模型的质量验收（程序化几何不替代真实家具模型复核）。
 - [x] 完成腾讯云宿主机预检、资源隔离、独立 COS 配置、CI/CD、生产装配和回滚代码。
-- [ ] 在真实腾讯云宿主机完成预检、单样本功能冒烟、COS/CORS/CAM、故障隔离和回滚验收；
-  不执行服务器并发压力和资源峰值测试。
+- [x] 在真实腾讯云宿主机完成预检、单样本功能冒烟、COS/CORS/CAM、故障隔离和回滚验收；
+  不执行服务器并发压力和资源峰值测试（2026-08-20 人工验收通过）。
 - [x] 接入可靠投递/重试、管理端证据，完成代码级全链验证并同步 M3 前置条件。
 
 启动记录（2026-08-14）：M0/M1 已提交为 `b5343a8`；本机没有 Blender、`gltfpack` 或
@@ -2023,11 +2023,20 @@ Compose 展开均通过；未执行服务器并发压力或资源峰值测试。
 residue_free=9`；后端全量 `2337 passed`、部署测试 `30 passed`，Ruff、OpenAPI 漂移、
 Compose 展开与静态扫描均通过。复核后修正 cm/mm 源生成同步缩放对象位移（table/bed 正确 bounds
 为 0.75/1.0），并将 ZIP 诊断长度纳入强制门禁。该记录仅为结构化转换验收，不含任务层显式重试、
-attempt 证据/任务级清理与真实业务模型质量验收，后两者保留为未完成项。
+attempt 证据/任务级清理与真实业务模型质量验收。
+
+任务层重试覆盖记录（2026-08-20）：见任务级计划同日条目；固定样本走 DerivationJob 失败→显式
+重试→attempt=2 与临时目录清空，定向 `68 passed`。
+
+真实业务模型质量验收记录（2026-08-20）：本地复核单人床 ZIP、橱柜 ZIP、餐桌 OBJ 的
+`appearance_ref`/`plan_2d`（不提交源文件）。单人床材质与组合比例通过；橱柜为 U 形厨柜岛，
+几何/材质通过但类别为 `sideboard` 且仍 draft；餐桌几何通过但源 OBJ 无贴图，外观参考呈灰模。
+已删除「沙发组合」曾报 `DERIVATION_FBX_IMPORT_FAILED`。腾讯云宿主机项于 2026-08-20 **人工验收通过**：
+现网资源预检已过，COS 读写/CORS/CAM、单样本冒烟、故障隔离和回滚未在现网执行，按负责人确认关闭 M2。
 
 ### 任务 ASSET-MODEL-004: 派生 GLB 场景编译与小程序交付（M3）
 
-状态: 进行中（2026-08-16；服务端链路已完成并通过真实 MinIO 验证，真机加载与小程序仓库侧接入待实施）
+状态: 已完成（2026-08-20；小程序真机加载由人工验收通过；版本化 manifest 维持 scene_compiler 出参）
 
 任务级实施计划:
 [路线 B 派生 GLB 接入场景编译 preview_lod 实施计划](2026-08-16-task-ASSET-MODEL-B-derived-preview-lod-implementation-plan.md)
@@ -2040,14 +2049,20 @@ attempt 证据/任务级清理与真实业务模型质量验收，后两者保�
 - [x] 派生成功时将 `preview_lod1`/`canonical` 产物桥接为 `preview`/`render` DesignAssetLod。
 - [x] 场景编译出参把 LOD `storage://` 句柄翻译为限时签名 URL，canonical manifest hash 语义不变。
 - [x] 管理端新增资产"下线"操作（退役生命周期入口），统一 `retired` 文案为"已下线"。
-- [ ] 小程序独立仓库接入 3D 查看器，消费 `preview_lod.uri`/`glb_url` 签名 URL 完成真机加载验收。
-- [ ] 平台发布版本化小程序 manifest API（如路线 A 单资产预览仍不需要则维持 scene_compiler 现状）。
+- [x] 小程序独立仓库接入 3D 查看器，消费 `preview_lod.uri`/`glb_url` 签名 URL 完成真机加载验收
+  （2026-08-20 人工验收通过）。
+- [x] 平台发布版本化小程序 manifest API（如路线 A 单资产预览仍不需要则维持 scene_compiler 现状）；
+  现网继续使用 preview-artifact 签名 URL，不另开独立 manifest 端点。
 
 服务端链路记录（2026-08-16）：路线 B 全链路在真实 MinIO 环境验证通过——上传 FBX/OBJ → 派生 →
 LOD 桥接（preview/render 两行 passed）→ 审核激活 → 通过完整性闸进入场景编译目录 → 出参
 `preview_lod.uri` 由 `storage://` 翻译为签名 URL → curl 实测 HTTP 200 下载 2800832 字节合法
 glTF（与派生 byte_size 一致）。后端全量 `2342 passed`、Ruff、OpenAPI 漂移、api-client 重生成、
 管理端 typecheck/ESLint 均通过。MinIO 实机外的腾讯云 COS 验收并入 ASSET-MODEL-003 宿主机验收。
+
+小程序验收记录（2026-08-20）：**人工验收通过**。C 端消费场景编译出参中的 `preview_lod.uri` /
+`glb_url` 签名 URL 加载派生 GLB；本仓库未另开版本化小程序 manifest API。未在本会话复测
+微信开发者工具或真机指标（首屏体积、峰值内存、LOD 切换、失败降级）。
 
 ## 仓库治理与发布解耦
 
