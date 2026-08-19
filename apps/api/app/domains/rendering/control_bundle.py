@@ -37,6 +37,10 @@ from app.core.storage import Storage
 from app.domains.rendering import error_codes
 from app.domains.rendering.control_maps import SpatialModel
 from app.domains.rendering.furniture_layout import FurnitureLayout
+from app.domains.rendering.glb_rasterizer import (
+    GEOMETRY_CONTROL_RECIPE_VERSION,
+    GeometryControlMaps,
+)
 from app.domains.rendering.instance_map import render_instance_map
 from app.domains.rendering.perspective import CameraXY
 from app.domains.rendering.semantic_map import (
@@ -357,12 +361,14 @@ def build_control_bundle(
     appearance_sheet_refs: tuple[AppearanceRefInput, ...] = (),
     real_geometry_slot_ids: tuple[str, ...] = (),
     footprint_slot_ids: tuple[str, ...] = (),
+    geometry_maps: GeometryControlMaps | None = None,
 ) -> ControlBundle:
     """按冻结 schema 构建可回放 ControlBundle。
 
     当前契约可含第三张 style_ref:model_input，并在有冻结家具布局时加入
-    instance:quality_only。whitebox/semantic/instance
-    在同一份参数(尺寸取 size_contract.provider_input、
+    instance:quality_only。v7 在 appearance_ref 之前装配 depth/normal/silhouette
+    三张 model_input（由调用方传入 geometry_maps；缺图 fail-closed）。
+    whitebox/semantic/instance 在同一份参数(尺寸取 size_contract.provider_input、
     同一 room_id、同一 camera_xy、同一 ceiling_height)下各渲染一次,不存在
     "各图各自推导机位"的缝隙。
 
@@ -492,6 +498,47 @@ def build_control_bundle(
                 width,
                 height,
                 delivery=DELIVERY_QUALITY_ONLY,
+            )
+        )
+
+    # M4-7：v7 装配 depth/normal/silhouette，插在 appearance_ref 之前。
+    # v5/v6 忽略传入的 geometry_maps，不得发出这三张 role。
+    if uses_geometry_control_maps(control_renderer_version):
+        if geometry_maps is None:
+            raise ControlMapBuildError(
+                "v7 缺少 geometry_maps，不得发出缺几何控制图的 bundle"
+            )
+        geometry_parameters = (
+            ("recipe_version", GEOMETRY_CONTROL_RECIPE_VERSION),
+        )
+        assets.append(
+            _make_asset(
+                "depth",
+                ROLE_DEPTH,
+                geometry_maps.depth_png,
+                width,
+                height,
+                parameters=geometry_parameters,
+            )
+        )
+        assets.append(
+            _make_asset(
+                "normal",
+                ROLE_NORMAL,
+                geometry_maps.normal_png,
+                width,
+                height,
+                parameters=geometry_parameters,
+            )
+        )
+        assets.append(
+            _make_asset(
+                "silhouette",
+                ROLE_SILHOUETTE,
+                geometry_maps.silhouette_png,
+                width,
+                height,
+                parameters=geometry_parameters,
             )
         )
 

@@ -192,7 +192,7 @@ return CONTROL_RENDERER_VERSION_V6
 
 ### 步骤 3：bundle 装配 + 槽位防护
 
-- [ ] v7 装配三张几何图且 ≤9；v5/v6 忽略 geometry_maps
+- [x] v7 装配三张几何图且 ≤9；v5/v6 忽略 geometry_maps
 
 - `build_control_bundle` 增加可选 `geometry_maps: GeometryControlMaps | None`。
 - 仅当 `uses_geometry_control_maps(control_renderer_version)` 时装配三张
