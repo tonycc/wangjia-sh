@@ -170,9 +170,15 @@ def _categories_for_instance(
                     categories.append(cat)
     # 名称推导优先于 StyleKit（插入列表前端），避免宽泛规则抢占精确类别
     name_categories: list[str] = []
-    for needle, cat in NAME_HINTS_V1:
-        if needle in item.name:
-            name_categories.append(cat)
+    used_needles: list[str] = []
+    # 长词优先,避免「床」命中「床头柜」后把床模型绑到床头柜
+    for needle, cat in sorted(NAME_HINTS_V1, key=lambda pair: len(pair[0]), reverse=True):
+        if needle not in item.name:
+            continue
+        if any(needle != used and needle in used for used in used_needles):
+            continue
+        used_needles.append(needle)
+        name_categories.append(cat)
     categories = [*name_categories, *categories]
     if item.role:
         categories.append(item.role)
