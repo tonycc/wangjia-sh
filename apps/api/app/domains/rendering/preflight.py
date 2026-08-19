@@ -36,7 +36,10 @@ from app.domains.rendering.control_bundle import (
     DELIVERY_MODEL_INPUT,
     DELIVERY_QUALITY_ONLY,
     ROLE_APPEARANCE_REF,
+    ROLE_DEPTH,
+    ROLE_NORMAL,
     ROLE_SEMANTIC,
+    ROLE_SILHOUETTE,
     ROLE_STYLE_REF,
     ROLE_WHITEBOX,
     SUPPORTED_CONTROL_BUNDLE_SCHEMA_VERSIONS,
@@ -149,7 +152,7 @@ def check_control_bundle(
     能力:协议不在能力矩阵内 → CAPABILITY_PROTOCOL_UNKNOWN;model_input 图数
     超 caps.max_control_images → CAPABILITY_MULTI_IMAGE_UNSUPPORTED;model_input
     图的 role 不在 caps.roles → CAPABILITY_CONTROL_ROLE_UNSUPPORTED。比对按
-    真实 role 直接进行、fail-closed:bundle 扩出的新 role(如 depth/instance/
+    真实 role 直接进行、fail-closed:bundle 扩出的新 role(如 instance/
     style_ref)须先在协议 roles 里显式声明,否则被拦,不做隐式类别映射。
     """
     if bundle.schema_version not in SUPPORTED_CONTROL_BUNDLE_SCHEMA_VERSIONS:
@@ -223,6 +226,8 @@ def check_control_bundle(
     if bundle.schema_version == CONTROL_BUNDLE_SCHEMA_VERSION:
         # M4-4：appearance_ref 图序固定在 whitebox/semantic[/style_ref] 之后，
         # 数量动态（top-K 主推 + 可选 1 张 contact sheet），按实发个数计入期望配方。
+        # M4-7：若出现任一几何控制图，则必须是 depth/normal/silhouette 三张一组，
+        # 插在 style_ref 之后、appearance_ref 之前。
         expected_roles = [ROLE_WHITEBOX, ROLE_SEMANTIC]
         if ROLE_STYLE_REF in roles:
             expected_roles.append(ROLE_STYLE_REF)
@@ -232,6 +237,9 @@ def check_control_bundle(
                 "三图 style_ref 配方只允许 edit 模式: "
                 f"render_mode={render_mode!r}",
             )
+        geometry_roles = [ROLE_DEPTH, ROLE_NORMAL, ROLE_SILHOUETTE]
+        if any(role in roles for role in geometry_roles):
+            expected_roles.extend(geometry_roles)
         appearance_count = sum(1 for r in roles if r == ROLE_APPEARANCE_REF)
         expected_roles.extend([ROLE_APPEARANCE_REF] * appearance_count)
         if roles != expected_roles:

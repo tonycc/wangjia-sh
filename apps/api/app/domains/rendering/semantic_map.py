@@ -535,16 +535,25 @@ def _semantic_footprints(
 
 
 def _draw_furniture(
-    canvas: RasterCanvas, zbuffer: list, layout: FurnitureLayout,
-    camera, basis, width: int, height: int,
+    canvas: RasterCanvas | None,
+    zbuffer: list,
+    layout: FurnitureLayout,
+    camera,
+    basis,
+    width: int,
+    height: int,
     semantic_palette_version: str = SEMANTIC_PALETTE_VERSION,
     furniture_meshes: dict[str, object] | None = None,
+    *,
+    normals: list | None = None,
+    furniture_mask: bytearray | None = None,
+    write_furniture: bool = False,
+    fill_footprint: bool = False,
 ) -> None:
-    """家具层：有真几何网格的 slot 实体填充（M4-2/B1），无的回退 footprint 轮廓（D4 混绘）。
+    """家具层：有真几何网格的 slot 实体填充（M4-2/B1），无的回退 footprint。
 
-    furniture_meshes: slot_id -> canonical 局部帧三角网格（GlbMesh，含 vertices/triangles）。
-    变换统一取自冻结 spec 的家具位姿（item.x_mm/y_mm/orientation_deg + layout origin，
-    G2 同源）；未命中的 slot 走 footprint。
+    默认 footprint 为语义轮廓描边（D4 混绘）。几何控制图传入 fill_footprint=True
+    时改为占地三角填充，并写入 normals / furniture_mask。
     """
     from app.domains.rendering.glb_rasterizer import (
         placement_matrix,
@@ -554,8 +563,13 @@ def _draw_furniture(
 
     origin_x, origin_y = layout.origin_world_x, layout.origin_world_y
     meshes = furniture_meshes or {}
+    dummy_color = (0, 0, 0)
     for item in layout.items:
-        color = _semantic_furniture_color(item.name, semantic_palette_version)
+        color = (
+            dummy_color
+            if canvas is None
+            else _semantic_furniture_color(item.name, semantic_palette_version)
+        )
         mesh = meshes.get(item.slot_id)
         if mesh is not None:
             # origin_world_x/y 与 item.x_mm/y_mm 同为毫米（furniture_layout
@@ -570,8 +584,19 @@ def _draw_furniture(
             )
             world_vertices = transform_vertices(mesh, matrix)
             rasterize_mesh_solid(
-                canvas, zbuffer, world_vertices, mesh.triangles, color,
-                camera, basis, width, height, bias=_FURNITURE_DEPTH_BIAS,
+                canvas,
+                zbuffer,
+                world_vertices,
+                mesh.triangles,
+                color,
+                camera,
+                basis,
+                width,
+                height,
+                bias=_FURNITURE_DEPTH_BIAS,
+                normals=normals,
+                furniture_mask=furniture_mask,
+                write_furniture=write_furniture,
             )
             continue
         for semantic_footprint in _semantic_footprints(
@@ -579,13 +604,34 @@ def _draw_furniture(
             origin_x,
             origin_y,
         ):
-            semantic_base = [_to_world(point, 0.0) for point in semantic_footprint]
+            corners = [_to_world(point, 0.0) for point in semantic_footprint]
+            if fill_footprint:
+                if len(corners) < 3:
+                    continue
+                for index in range(1, len(corners) - 1):
+                    _raster_triangle(
+                        canvas,
+                        zbuffer,
+                        (corners[0], corners[index], corners[index + 1]),
+                        color,
+                        camera,
+                        basis,
+                        width,
+                        height,
+                        bias=_FURNITURE_DEPTH_BIAS,
+                        normals=normals,
+                        furniture_mask=furniture_mask,
+                        write_furniture=write_furniture,
+                    )
+                continue
+            if canvas is None or len(corners) < 4:
+                continue
             for i in range(4):
                 _draw_zline(
                     canvas,
                     zbuffer,
-                    semantic_base[i],
-                    semantic_base[(i + 1) % 4],
+                    corners[i],
+                    corners[(i + 1) % 4],
                     camera,
                     basis,
                     width,
@@ -798,9 +844,50 @@ def _clip_near_polygon(camera_verts: list[Vec3], near: float) -> list[Vec3]:
     return out
 
 
+def _triangle_camera_normal(tri, basis) -> tuple[float, float, float] | None:
+    """世界空间三角几何法线 → 相机空间单位法线。退化三角返回 None。"""
+    v0, v1, v2 = tri
+    e1 = (v1[0] - v0[0], v1[1] - v0[1], v1[2] - v0[2])
+    e2 = (v2[0] - v0[0], v2[1] - v0[1], v2[2] - v0[2])
+    nx = e1[1] * e2[2] - e1[2] * e2[1]
+    ny = e1[2] * e2[0] - e1[0] * e2[2]
+    nz = e1[0] * e2[1] - e1[1] * e2[0]
+    length = math.sqrt(nx * nx + ny * ny + nz * nz)
+    if length < 1e-12:
+        return None
+    nx, ny, nz = nx / length, ny / length, nz / length
+    forward, right, true_up = basis
+    n_cam = (
+        nx * right[0] + ny * right[1] + nz * right[2],
+        nx * true_up[0] + ny * true_up[1] + nz * true_up[2],
+        nx * forward[0] + ny * forward[1] + nz * forward[2],
+    )
+    nlen = math.sqrt(n_cam[0] * n_cam[0] + n_cam[1] * n_cam[1] + n_cam[2] * n_cam[2])
+    if nlen < 1e-12:
+        return None
+    return (n_cam[0] / nlen, n_cam[1] / nlen, n_cam[2] / nlen)
+
+
 def _raster_triangle(
-    canvas, zbuffer, tri, color, camera, basis, width, height, *, bias: float = 0.0
+    canvas,
+    zbuffer,
+    tri,
+    color,
+    camera,
+    basis,
+    width,
+    height,
+    *,
+    bias: float = 0.0,
+    normals: list | None = None,
+    furniture_mask: bytearray | None = None,
+    write_furniture: bool = False,
 ) -> None:
+    aux_normal = None
+    if normals is not None:
+        aux_normal = _triangle_camera_normal(tri, basis)
+        if aux_normal is None:
+            return
     camera_verts = [to_camera_space(v, camera, basis) for v in tri]
     clipped = _clip_near_polygon(camera_verts, _NEAR)
     if len(clipped) < 3:
@@ -808,11 +895,38 @@ def _raster_triangle(
     screen = [(*project_camera_space(cv, camera), 1.0 / cv[2]) for cv in clipped]
     for i in range(1, len(screen) - 1):
         _fill_triangle(
-            canvas, zbuffer, screen[0], screen[i], screen[i + 1], color, width, height, bias=bias
+            canvas,
+            zbuffer,
+            screen[0],
+            screen[i],
+            screen[i + 1],
+            color,
+            width,
+            height,
+            bias=bias,
+            aux_normal=aux_normal,
+            normals=normals,
+            furniture_mask=furniture_mask,
+            write_furniture=write_furniture,
         )
 
 
-def _fill_triangle(canvas, zbuffer, v0, v1, v2, color, width, height, *, bias: float = 0.0) -> None:
+def _fill_triangle(
+    canvas,
+    zbuffer,
+    v0,
+    v1,
+    v2,
+    color,
+    width,
+    height,
+    *,
+    bias: float = 0.0,
+    aux_normal: tuple[float, float, float] | None = None,
+    normals: list | None = None,
+    furniture_mask: bytearray | None = None,
+    write_furniture: bool = False,
+) -> None:
     x0, y0, w0 = v0
     x1, y1, w1 = v1
     x2, y2, w2 = v2
@@ -823,6 +937,7 @@ def _fill_triangle(canvas, zbuffer, v0, v1, v2, color, width, height, *, bias: f
     denom = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
     if abs(denom) < 1e-9:
         return
+    furniture_bit = 1 if write_furniture else 0
     for y in range(min_y, max_y + 1):
         for x in range(min_x, max_x + 1):
             l0 = ((y1 - y2) * (x - x2) + (x2 - x1) * (y - y2)) / denom
@@ -835,7 +950,12 @@ def _fill_triangle(canvas, zbuffer, v0, v1, v2, color, width, height, *, bias: f
             # bias>0(门窗):共面平局也胜出;存真实 w 保持后续描边 z-test 正确
             if w * (1.0 + bias) > zbuffer[index]:
                 zbuffer[index] = w
-                canvas.set_pixel(x, y, color)
+                if canvas is not None:
+                    canvas.set_pixel(x, y, color)
+                if normals is not None and aux_normal is not None:
+                    normals[index] = aux_normal
+                if furniture_mask is not None:
+                    furniture_mask[index] = furniture_bit
 
 
 def _draw_outline(

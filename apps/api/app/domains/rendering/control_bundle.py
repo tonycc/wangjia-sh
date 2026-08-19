@@ -37,6 +37,10 @@ from app.core.storage import Storage
 from app.domains.rendering import error_codes
 from app.domains.rendering.control_maps import SpatialModel
 from app.domains.rendering.furniture_layout import FurnitureLayout
+from app.domains.rendering.glb_rasterizer import (
+    GEOMETRY_CONTROL_RECIPE_VERSION,
+    GeometryControlMaps,
+)
 from app.domains.rendering.instance_map import render_instance_map
 from app.domains.rendering.perspective import CameraXY
 from app.domains.rendering.semantic_map import (
@@ -56,36 +60,57 @@ SUPPORTED_CONTROL_BUNDLE_SCHEMA_VERSIONS = frozenset(
 )
 # v5：semantic 家具层走 2D footprint，不消费 ai_control / appearance_ref。
 # v6(M4-3 / 阶段 B1)：家具层改为 ai_control 真几何实体填充 + appearance_ref 投递。
+# v7(M4-7 / 阶段 B2)：v6 + depth/normal/silhouette 几何控制图；默认仍冻 v6。
 # M4-5 在线闸：微信实测通过后新任务默认冻结 v6；Settings.control_renderer_v6_enabled=false
-# 可回退冻结 v5。运行时同时支持 v5/v6，按冻结版本选择配方。
+# 可回退冻结 v5。v7 须 v6 同时打开才会冻结。运行时同时支持 v5/v6/v7，按冻结版本选择配方。
 CONTROL_RENDERER_VERSION_V5 = "control-renderer-v5"
 CONTROL_RENDERER_VERSION_V6 = "control-renderer-v6"
+CONTROL_RENDERER_VERSION_V7 = "control-renderer-v7"
 CONTROL_RENDERER_VERSION = CONTROL_RENDERER_VERSION_V5
 SUPPORTED_CONTROL_RENDERER_VERSIONS = frozenset(
-    {CONTROL_RENDERER_VERSION_V5, CONTROL_RENDERER_VERSION_V6}
+    {
+        CONTROL_RENDERER_VERSION_V5,
+        CONTROL_RENDERER_VERSION_V6,
+        CONTROL_RENDERER_VERSION_V7,
+    }
 )
 
 
 def uses_ai_control_renderer(version: str) -> bool:
-    """冻结版本是否消费 ai_control / appearance_ref（v6 在线链）。"""
-    return version == CONTROL_RENDERER_VERSION_V6
+    """冻结版本是否消费 ai_control / appearance_ref（v6/v7 在线链）。"""
+    return version in {CONTROL_RENDERER_VERSION_V6, CONTROL_RENDERER_VERSION_V7}
+
+
+def uses_geometry_control_maps(version: str) -> bool:
+    """冻结版本是否装配 depth/normal/silhouette（仅 v7）。"""
+    return version == CONTROL_RENDERER_VERSION_V7
 
 
 def freeze_control_renderer_version() -> str:
-    """新任务冻结用的 control_renderer_version（发布选择器，默认 v6）。"""
+    """新任务冻结用的 control_renderer_version（发布选择器，默认 v7）。"""
     from app.core.config import get_settings
 
-    if get_settings().control_renderer_v6_enabled:
-        return CONTROL_RENDERER_VERSION_V6
-    return CONTROL_RENDERER_VERSION_V5
+    if not get_settings().control_renderer_v6_enabled:
+        return CONTROL_RENDERER_VERSION_V5
+    if get_settings().control_renderer_v7_enabled:
+        return CONTROL_RENDERER_VERSION_V7
+    return CONTROL_RENDERER_VERSION_V6
 
 
 STYLE_REFERENCE_RECIPE_VERSION = "style-reference-recipe-v2"
 # appearance_ref 投递 recipe（M4-4/D3）：主推逐张归一 + 次要 contact sheet 固定网格拼版。
 # 版本入 ControlMapAsset.parameters → bundle_hash；拼版/归一/webp→PNG 规则变更时递增。
 APPEARANCE_REF_RECIPE_VERSION = "appearance-ref-recipe-v1"
-# 主推家具直投上限（D3 定案 K=3；基础 3 张 + 主推 3 + sheet 1 = 7/9 槽位预算）
+# 主推家具直投上限：v6 别名 K=3（基础 3 张 + 主推 3 + sheet 1 = 7/9）；
+# v7 几何三图入槽后改为 K=2（基础 3 + 几何 3 + 主推 2 + sheet 1 = 9）。
 APPEARANCE_REF_TOP_K = 3
+
+
+def appearance_ref_top_k(version: str) -> int:
+    """按冻结 renderer 版本取 appearance_ref 主推条数。"""
+    return 2 if version == CONTROL_RENDERER_VERSION_V7 else 3
+
+
 # ali_multimodal max_control_images=9（与 capabilities 同源，槽位防护 fail-closed 用）
 _MAX_CONTROL_IMAGES = 9
 
@@ -105,6 +130,8 @@ ROLE_WHITEBOX = "whitebox"  # 白模几何(消隐墙线 + 门黑洞 + 窗描边)
 ROLE_SEMANTIC = "semantic"  # 语义分区平涂(地/天/墙/门/窗固定配色)
 ROLE_INSTANCE = "instance"
 ROLE_DEPTH = "depth"
+ROLE_NORMAL = "normal"
+ROLE_SILHOUETTE = "silhouette"
 ROLE_STYLE_REF = "style_ref"
 ROLE_APPEARANCE_REF = "appearance_ref"  # 家具级外观参考（M4-4/D3：主推直投 + 次要 contact sheet）
 
@@ -334,12 +361,14 @@ def build_control_bundle(
     appearance_sheet_refs: tuple[AppearanceRefInput, ...] = (),
     real_geometry_slot_ids: tuple[str, ...] = (),
     footprint_slot_ids: tuple[str, ...] = (),
+    geometry_maps: GeometryControlMaps | None = None,
 ) -> ControlBundle:
     """按冻结 schema 构建可回放 ControlBundle。
 
     当前契约可含第三张 style_ref:model_input，并在有冻结家具布局时加入
-    instance:quality_only。whitebox/semantic/instance
-    在同一份参数(尺寸取 size_contract.provider_input、
+    instance:quality_only。v7 在 appearance_ref 之前装配 depth/normal/silhouette
+    三张 model_input（由调用方传入 geometry_maps；缺图 fail-closed）。
+    whitebox/semantic/instance 在同一份参数(尺寸取 size_contract.provider_input、
     同一 room_id、同一 camera_xy、同一 ceiling_height)下各渲染一次,不存在
     "各图各自推导机位"的缝隙。
 
@@ -443,6 +472,7 @@ def build_control_bundle(
                 height=height,
             )
         )
+    appearance_bbox_by_slot: dict[str, tuple[int, int, int, int] | None] = {}
     if furniture_layout is not None:
         instance = render_instance_map(
             spatial_model,
@@ -461,6 +491,9 @@ def build_control_bundle(
                 "instance 质量图构建失败: "
                 f"room_id={room_id!r} room_type={room_type!r}"
             )
+        appearance_bbox_by_slot = {
+            record.slot_id: record.bbox for record in instance.instances
+        }
         assets.append(
             _make_asset(
                 "instance",
@@ -472,10 +505,63 @@ def build_control_bundle(
             )
         )
 
+    # M4-7：v7 装配 depth/normal/silhouette，插在 appearance_ref 之前。
+    # v5/v6 忽略传入的 geometry_maps，不得发出这三张 role。
+    if uses_geometry_control_maps(control_renderer_version):
+        if geometry_maps is None:
+            raise ControlMapBuildError(
+                "v7 缺少 geometry_maps，不得发出缺几何控制图的 bundle"
+            )
+        geometry_parameters = (
+            ("recipe_version", GEOMETRY_CONTROL_RECIPE_VERSION),
+        )
+        assets.append(
+            _make_asset(
+                "depth",
+                ROLE_DEPTH,
+                geometry_maps.depth_png,
+                width,
+                height,
+                parameters=geometry_parameters,
+            )
+        )
+        assets.append(
+            _make_asset(
+                "normal",
+                ROLE_NORMAL,
+                geometry_maps.normal_png,
+                width,
+                height,
+                parameters=geometry_parameters,
+            )
+        )
+        assets.append(
+            _make_asset(
+                "silhouette",
+                ROLE_SILHOUETTE,
+                geometry_maps.silhouette_png,
+                width,
+                height,
+                parameters=geometry_parameters,
+            )
+        )
+
     # M4-4/D3：appearance_ref 混合投递——主推逐张直投 + 次要 contact sheet。
     # 图序固定在 whitebox/semantic/style_ref 之后，供 prompt 按图序显式点名（A1）。
     for ref in appearance_primary:
-        assets.append(_make_appearance_ref_asset(ref, width=width, height=height))
+        bbox = (
+            appearance_bbox_by_slot.get(ref.slot_id)
+            if uses_geometry_control_maps(control_renderer_version)
+            else None
+        )
+        assets.append(
+            _make_appearance_ref_asset(
+                ref,
+                width=width,
+                height=height,
+                bbox=bbox,
+            )
+        )
     if appearance_sheet_refs:
         sheet_png = build_appearance_contact_sheet(
             appearance_sheet_refs, width=width, height=height
@@ -617,11 +703,31 @@ def _make_style_reference_asset(
     )
 
 
+def _clamp_screen_bbox(
+    bbox: tuple[int, int, int, int] | None,
+    *,
+    width: int,
+    height: int,
+) -> tuple[int, int, int, int] | None:
+    """屏幕轴对齐 bbox 夹紧到画幅（含端点）。无可见像素或退化则省略。"""
+    if bbox is None or width <= 0 or height <= 0:
+        return None
+    x1, y1, x2, y2 = (int(value) for value in bbox)
+    x1 = max(0, min(width - 1, x1))
+    y1 = max(0, min(height - 1, y1))
+    x2 = max(0, min(width - 1, x2))
+    y2 = max(0, min(height - 1, y2))
+    if x2 < x1 or y2 < y1:
+        return None
+    return (x1, y1, x2, y2)
+
+
 def _make_appearance_ref_asset(
     source: AppearanceRefInput,
     *,
     width: int,
     height: int,
+    bbox: tuple[int, int, int, int] | None = None,
 ) -> ControlMapAsset:
     """主推家具 appearance_ref 逐张直投：归一（EXIF 转正 + contain 居中白底 + PNG）。
 
@@ -650,20 +756,32 @@ def _make_appearance_ref_asset(
         ) from exc
     output = io.BytesIO()
     normalized.save(output, format="PNG", optimize=True)
+    parameters: list[tuple[str, str]] = [
+        ("slot_id", source.slot_id),
+        ("furniture_name", source.furniture_name),
+        ("source_content_hash", source.content_hash),
+        ("source_object_path", source.object_path),
+        ("recipe", APPEARANCE_REF_RECIPE_VERSION),
+        ("delivery_kind", "primary"),
+    ]
+    clamped = _clamp_screen_bbox(bbox, width=width, height=height)
+    if clamped is not None:
+        x1, y1, x2, y2 = clamped
+        parameters.extend(
+            (
+                ("bbox_x1", str(x1)),
+                ("bbox_y1", str(y1)),
+                ("bbox_x2", str(x2)),
+                ("bbox_y2", str(y2)),
+            )
+        )
     return _make_asset(
         appearance_primary_map_id(source.slot_id),
         ROLE_APPEARANCE_REF,
         output.getvalue(),
         width,
         height,
-        parameters=(
-            ("slot_id", source.slot_id),
-            ("furniture_name", source.furniture_name),
-            ("source_content_hash", source.content_hash),
-            ("source_object_path", source.object_path),
-            ("recipe", APPEARANCE_REF_RECIPE_VERSION),
-            ("delivery_kind", "primary"),
-        ),
+        parameters=tuple(parameters),
     )
 
 

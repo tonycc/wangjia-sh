@@ -12,6 +12,7 @@ from app.domains.rendering.control_bundle import (
     APPEARANCE_REF_RECIPE_VERSION,
     APPEARANCE_REF_TOP_K,
     CONTROL_RENDERER_VERSION_V6,
+    CONTROL_RENDERER_VERSION_V7,
     AppearanceRefInput,
     ControlMapBuildError,
     _make_appearance_ref_asset,
@@ -19,14 +20,24 @@ from app.domains.rendering.control_bundle import (
     build_control_bundle,
 )
 from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
+from app.domains.rendering.furniture_layout import FurnitureItem, FurnitureLayout
+from app.domains.rendering.glb_rasterizer import (
+    GEOMETRY_CONTROL_RECIPE_VERSION,
+    GeometryControlMaps,
+)
+from app.domains.rendering.instance_map import render_instance_map
+from app.domains.rendering.materialized_input import source_from_parameters
 from app.domains.rendering.prompt import (
     RenderPromptBuilder,
     _appearance_ref_sentence,
+    _caption_for_sent_map,
 )
 from app.integrations.ai_render.capabilities import (
     CONTROL_MAP_ROLES,
     get_capabilities,
 )
+
+_BBOX_KEYS = ("bbox_x1", "bbox_y1", "bbox_x2", "bbox_y2")
 
 
 def _webp_bytes(color: tuple[int, int, int], size: tuple[int, int] = (64, 64)) -> bytes:
@@ -67,6 +78,33 @@ def test_make_appearance_ref_asset_normalizes_and_hashes() -> None:
     assert params["furniture_name"] == "沙发"
     assert params["recipe"] == APPEARANCE_REF_RECIPE_VERSION
     assert params["delivery_kind"] == "primary"
+    assert "bbox_x1" not in params
+    assert "bbox_y1" not in params
+    assert "bbox_x2" not in params
+    assert "bbox_y2" not in params
+
+
+def test_make_appearance_ref_asset_writes_clamped_inclusive_bbox() -> None:
+    ref = _ref("s1", "沙发", (200, 30, 30))
+    asset = _make_appearance_ref_asset(
+        ref, width=128, height=96, bbox=(-4, 10, 200, 90)
+    )
+    params = dict(asset.parameters)
+    assert params["bbox_x1"] == "0"
+    assert params["bbox_y1"] == "10"
+    assert params["bbox_x2"] == "127"
+    assert params["bbox_y2"] == "90"
+
+
+def test_make_appearance_ref_asset_omits_none_and_degenerate_bbox() -> None:
+    ref = _ref("s1", "沙发", (200, 30, 30))
+    omitted = _make_appearance_ref_asset(ref, width=128, height=128, bbox=None)
+    assert all(key not in dict(omitted.parameters) for key in _BBOX_KEYS)
+    # 夹紧后 x2 < x1，不得写占位框。
+    degenerate = _make_appearance_ref_asset(
+        ref, width=128, height=128, bbox=(200, 10, 10, 20)
+    )
+    assert all(key not in dict(degenerate.parameters) for key in _BBOX_KEYS)
 
 
 def test_make_appearance_ref_asset_rejects_hash_mismatch() -> None:
@@ -130,6 +168,31 @@ _CAM = dict(
 )
 
 
+def _geometry_maps(size: tuple[int, int] = (640, 640)) -> GeometryControlMaps:
+    def _png(color: tuple[int, int, int]) -> bytes:
+        buf = io.BytesIO()
+        Image.new("RGB", size, color).save(buf, format="PNG")
+        return buf.getvalue()
+
+    return GeometryControlMaps(
+        depth_png=_png((255, 255, 255)),
+        normal_png=_png((128, 128, 255)),
+        silhouette_png=_png((0, 0, 0)),
+        width=size[0],
+        height=size[1],
+        recipe_version=GEOMETRY_CONTROL_RECIPE_VERSION,
+    )
+
+
+def _v7_kwargs() -> dict:
+    size = _size_contract()
+    return {
+        **_CAM,
+        "control_renderer_version": CONTROL_RENDERER_VERSION_V7,
+        "geometry_maps": _geometry_maps(size.provider_input),
+    }
+
+
 def _size_contract():
     from app.domains.rendering.size_contract import SizeContract
 
@@ -161,6 +224,210 @@ def test_build_bundle_includes_primary_and_sheet() -> None:
         if dict(a.parameters)["delivery_kind"] == "contact_sheet"
     )
     assert dict(sheet_asset.parameters)["recipe"] == APPEARANCE_REF_RECIPE_VERSION
+
+
+def _visible_sofa_layout() -> FurnitureLayout:
+    return FurnitureLayout(
+        room_id="A",
+        items=[
+            FurnitureItem(
+                slot_id="living:sofa:0",
+                name="沙发",
+                role="primary",
+                x_mm=2200,
+                y_mm=2200,
+                width_mm=1800,
+                depth_mm=800,
+                height_mm=850,
+                orientation_deg=0,
+            )
+        ],
+        structure_hash="fixture",
+        origin_world_x=0,
+        origin_world_y=0,
+    )
+
+
+def _occluded_pair_layout() -> FurnitureLayout:
+    """与 instance_map 遮挡 fixture 同几何：近处高柜挡住远处矮柜。"""
+    return FurnitureLayout(
+        room_id="A",
+        items=[
+            FurnitureItem(
+                slot_id="living:storage:0",
+                name="高柜",
+                role="storage",
+                x_mm=1400,
+                y_mm=2800,
+                width_mm=1400,
+                depth_mm=600,
+                height_mm=2200,
+                orientation_deg=0,
+            ),
+            FurnitureItem(
+                slot_id="living:central:0",
+                name="矮柜",
+                role="central",
+                x_mm=2800,
+                y_mm=2200,
+                width_mm=700,
+                depth_mm=500,
+                height_mm=500,
+                orientation_deg=0,
+            ),
+        ],
+        structure_hash="fixture",
+        origin_world_x=0,
+        origin_world_y=0,
+    )
+
+
+def _instance_kwargs() -> dict:
+    size = _size_contract()
+    width, height = size.provider_input
+    return {
+        "model": _bundle_model(),
+        "room_type": "living_room",
+        "width": width,
+        "height": height,
+        "room_id": "A",
+        "camera_xy": _CAM["camera_xy"],
+        "camera_eye_height_m": _CAM["camera_eye_height_m"],
+        "camera_target_height_m": _CAM["camera_target_height_m"],
+        "camera_fov_horizontal_deg": _CAM["camera_fov_horizontal_deg"],
+    }
+
+
+def test_primary_appearance_parameters_match_instance_bbox() -> None:
+    layout = _visible_sofa_layout()
+    instance = render_instance_map(layout=layout, **_instance_kwargs())
+    assert instance is not None
+    expected = next(r.bbox for r in instance.instances if r.slot_id == "living:sofa:0")
+    assert expected is not None
+
+    bundle = build_control_bundle(
+        _bundle_model(),
+        "living_room",
+        _size_contract(),
+        room_id="A",
+        furniture_layout=layout,
+        appearance_primary=(_ref("living:sofa:0", "沙发", (200, 30, 30)),),
+        appearance_sheet_refs=(_ref("x1", "次要", (0, 99, 0)),),
+        **_v7_kwargs(),
+    )
+    primary = next(
+        a
+        for a in bundle.control_maps
+        if a.role == "appearance_ref"
+        and dict(a.parameters).get("delivery_kind") == "primary"
+    )
+    params = dict(primary.parameters)
+    assert params["bbox_x1"] == str(expected[0])
+    assert params["bbox_y1"] == str(expected[1])
+    assert params["bbox_x2"] == str(expected[2])
+    assert params["bbox_y2"] == str(expected[3])
+    caption = _caption_for_sent_map(
+        type(
+            "Map",
+            (),
+            {
+                "role": primary.role,
+                "source": source_from_parameters(primary.parameters),
+            },
+        )(),
+        3,
+    )
+    assert "该家具约在画面区域 (" in caption
+    assert f"({expected[0]},{expected[1]})-({expected[2]},{expected[3]})" in caption
+
+    sheet = next(
+        a
+        for a in bundle.control_maps
+        if a.role == "appearance_ref"
+        and dict(a.parameters).get("delivery_kind") == "contact_sheet"
+    )
+    assert all(key not in dict(sheet.parameters) for key in _BBOX_KEYS)
+
+
+def test_invisible_primary_appearance_omits_bbox_keys() -> None:
+    layout = _occluded_pair_layout()
+    instance = render_instance_map(layout=layout, **_instance_kwargs())
+    assert instance is not None
+    hidden = next(r for r in instance.instances if r.slot_id == "living:central:0")
+    visible = next(r for r in instance.instances if r.slot_id == "living:storage:0")
+    assert hidden.bbox is None
+    assert visible.bbox is not None
+
+    bundle = build_control_bundle(
+        _bundle_model(),
+        "living_room",
+        _size_contract(),
+        room_id="A",
+        furniture_layout=layout,
+        appearance_primary=(
+            _ref("living:storage:0", "高柜", (10, 20, 30)),
+            _ref("living:central:0", "矮柜", (40, 50, 60)),
+        ),
+        **_v7_kwargs(),
+    )
+    by_slot = {
+        dict(a.parameters)["slot_id"]: dict(a.parameters)
+        for a in bundle.control_maps
+        if a.role == "appearance_ref"
+        and dict(a.parameters).get("delivery_kind") == "primary"
+    }
+    hidden_params = by_slot["living:central:0"]
+    assert all(key not in hidden_params for key in _BBOX_KEYS)
+    hidden_item = next(
+        a
+        for a in bundle.control_maps
+        if a.role == "appearance_ref"
+        and dict(a.parameters).get("slot_id") == "living:central:0"
+    )
+    hidden_caption = _caption_for_sent_map(
+        type(
+            "Map",
+            (),
+            {
+                "role": hidden_item.role,
+                "source": source_from_parameters(hidden_item.parameters),
+            },
+        )(),
+        4,
+    )
+    assert hidden_caption == "矮柜的外观参考图"
+    assert "该家具约在画面区域" not in hidden_caption
+    assert "0,0" not in hidden_caption
+    visible_params = by_slot["living:storage:0"]
+    assert visible_params["bbox_x1"] == str(visible.bbox[0])
+    assert visible_params["bbox_y1"] == str(visible.bbox[1])
+    assert visible_params["bbox_x2"] == str(visible.bbox[2])
+    assert visible_params["bbox_y2"] == str(visible.bbox[3])
+
+
+def test_v6_primary_appearance_omits_bbox_and_keeps_stable_hash() -> None:
+    layout = _visible_sofa_layout()
+    kwargs = dict(
+        spatial_model=_bundle_model(),
+        room_type="living_room",
+        size_contract=_size_contract(),
+        room_id="A",
+        furniture_layout=layout,
+        appearance_primary=(_ref("living:sofa:0", "沙发", (200, 30, 30)),),
+        **_CAM,
+    )
+    first = build_control_bundle(**kwargs)
+    second = build_control_bundle(**kwargs)
+    assert first.bundle_hash == second.bundle_hash
+    primary = next(
+        a
+        for a in first.control_maps
+        if a.role == "appearance_ref"
+        and dict(a.parameters).get("delivery_kind") == "primary"
+    )
+    params = dict(primary.parameters)
+    assert all(key not in params for key in _BBOX_KEYS)
+    assert "depth" not in {a.role for a in first.control_maps}
 
 
 def test_build_bundle_fails_when_exceeding_slot_budget() -> None:

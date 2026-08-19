@@ -16,7 +16,17 @@ from dataclasses import dataclass, field
 # lineart 保留为历史配置值(现状 pipeline 与存量模型配置的 control_map_role 仍用它),
 # 代表线稿/消隐类控制信号。
 CONTROL_MAP_ROLES = frozenset(
-    {"whitebox", "semantic", "instance", "depth", "style_ref", "lineart", "appearance_ref"}
+    {
+        "whitebox",
+        "semantic",
+        "instance",
+        "depth",
+        "style_ref",
+        "lineart",
+        "appearance_ref",
+        "normal",
+        "silhouette",
+    }
 )
 
 
@@ -42,7 +52,17 @@ CAPABILITIES: dict[str, ProtocolCapabilities] = {
     # M4-4(阶段 B1)新增 appearance_ref：家具级外观约束，供应商无原生协议语义（G5），
     # 靠 A1 多图顺序 + prompt 显式点名承载；效果在微信开发者工具实测收口（M4-5）。
     "ali_multimodal": ProtocolCapabilities(
-        roles=frozenset({"whitebox", "semantic", "style_ref", "appearance_ref"}),
+        roles=frozenset(
+            {
+                "whitebox",
+                "semantic",
+                "style_ref",
+                "appearance_ref",
+                "depth",
+                "normal",
+                "silhouette",
+            }
+        ),
         supports_edit=True,
         max_control_images=9,
         supports_multi_image=True,

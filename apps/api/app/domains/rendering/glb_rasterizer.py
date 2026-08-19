@@ -43,6 +43,21 @@ class GlbRasterizeError(Exception):
     """GLB 解析/变换不可用（调用方据此回退 footprint）。"""
 
 
+GEOMETRY_CONTROL_RECIPE_VERSION = "geometry-control-recipe-v1"
+
+
+@dataclass(frozen=True)
+class GeometryControlMaps:
+    """一次共享 z-buffer 派生的 depth / normal / silhouette PNG。"""
+
+    depth_png: bytes
+    normal_png: bytes
+    silhouette_png: bytes
+    width: int
+    height: int
+    recipe_version: str
+
+
 @dataclass(frozen=True)
 class GlbMesh:
     """解析出的三角形网格（canonical 局部帧，单位米）。
@@ -368,6 +383,9 @@ def rasterize_mesh_solid(
     height: int,
     *,
     bias: float = 0.0,
+    normals: list | None = None,
+    furniture_mask: bytearray | None = None,
+    write_furniture: bool = False,
 ) -> None:
     """把世界坐标三角网格按语义色实体填充进 canvas（与房间外壳共享 z-buffer）。
 
@@ -383,5 +401,186 @@ def rasterize_mesh_solid(
         v1 = tuple(float(c) for c in world_vertices[i1])
         v2 = tuple(float(c) for c in world_vertices[i2])
         _raster_triangle(
-            canvas, zbuffer, (v0, v1, v2), color, camera, basis, width, height, bias=bias
+            canvas,
+            zbuffer,
+            (v0, v1, v2),
+            color,
+            camera,
+            basis,
+            width,
+            height,
+            bias=bias,
+            normals=normals,
+            furniture_mask=furniture_mask,
+            write_furniture=write_furniture,
         )
+
+
+def _filter0_rows(width: int, height: int, pixels: bytes, channels: int) -> bytes:
+    raw_rows = bytearray()
+    stride = width * channels
+    for row in range(height):
+        raw_rows.append(0)
+        start = row * stride
+        raw_rows.extend(pixels[start : start + stride])
+    return bytes(raw_rows)
+
+
+def _encode_unit_channel(value: float) -> int:
+    return max(0, min(255, int(round((value + 1.0) * 127.5))))
+
+
+def _encode_depth_png(zbuffer: list[float], width: int, height: int) -> bytes:
+    from app.domains.rendering.control_maps import encode_gray_png
+
+    pixels = bytearray(width * height)
+    hits = [w for w in zbuffer if w > 0.0]
+    if hits:
+        wmin = min(hits)
+        wmax = max(hits)
+        if wmin == wmax:
+            for index, w in enumerate(zbuffer):
+                if w > 0.0:
+                    pixels[index] = 128
+        else:
+            scale = 255.0 / (wmax - wmin)
+            for index, w in enumerate(zbuffer):
+                if w > 0.0:
+                    pixels[index] = max(0, min(255, int(round((w - wmin) * scale))))
+    return encode_gray_png(width, height, _filter0_rows(width, height, bytes(pixels), 1))
+
+
+def _encode_normal_png(
+    zbuffer: list[float],
+    normals: list[tuple[float, float, float]],
+    width: int,
+    height: int,
+) -> bytes:
+    from app.domains.rendering.control_maps import encode_rgb_png
+
+    pixels = bytearray(width * height * 3)
+    for index, w in enumerate(zbuffer):
+        offset = index * 3
+        if w <= 0.0:
+            pixels[offset] = 128
+            pixels[offset + 1] = 128
+            pixels[offset + 2] = 255
+            continue
+        nx, ny, nz = normals[index]
+        pixels[offset] = _encode_unit_channel(nx)
+        pixels[offset + 1] = _encode_unit_channel(ny)
+        pixels[offset + 2] = _encode_unit_channel(nz)
+    return encode_rgb_png(width, height, _filter0_rows(width, height, bytes(pixels), 3))
+
+
+def _encode_silhouette_png(furniture_mask: bytearray, width: int, height: int) -> bytes:
+    from app.domains.rendering.control_maps import encode_rgb_png
+
+    pixels = bytearray(width * height * 3)
+    for y in range(height):
+        row = y * width
+        for x in range(width):
+            current = furniture_mask[row + x]
+            edge = False
+            if x + 1 < width and furniture_mask[row + x + 1] != current:
+                edge = True
+            elif x > 0 and furniture_mask[row + x - 1] != current:
+                edge = True
+            elif y + 1 < height and furniture_mask[row + width + x] != current:
+                edge = True
+            elif y > 0 and furniture_mask[row - width + x] != current:
+                edge = True
+            elif current and (x == 0 or y == 0 or x == width - 1 or y == height - 1):
+                edge = True
+            if edge:
+                offset = (row + x) * 3
+                pixels[offset] = 255
+                pixels[offset + 1] = 255
+                pixels[offset + 2] = 255
+    return encode_rgb_png(width, height, _filter0_rows(width, height, bytes(pixels), 3))
+
+
+def rasterize_geometry_control_maps(
+    model,
+    room_type: str,
+    width: int,
+    height: int,
+    ceiling_height: float = 2.8,
+    room_id: str | None = None,
+    camera_xy=None,
+    furniture_layout=None,
+    camera_eye_height_m: float | None = None,
+    camera_target_height_m: float | None = None,
+    camera_fov_horizontal_deg: float | None = None,
+    furniture_meshes: dict[str, GlbMesh] | None = None,
+) -> GeometryControlMaps | None:
+    """房间外壳 + 家具一次 z-buffer，派生 depth / normal / silhouette PNG。
+
+    相机与 `render_room_solid` / `build_semantic_canvas` 同源。找不到目标房间返回 None。
+    """
+    from app.domains.rendering.control_maps import select_target_room
+    from app.domains.rendering.perspective import camera_basis
+    from app.domains.rendering.semantic_map import (
+        _assemble_faces,
+        _draw_furniture,
+        _raster_triangle,
+        control_camera_for_room,
+    )
+
+    room = select_target_room(model.rooms, room_id, room_type)
+    if room is None:
+        return None
+    camera = control_camera_for_room(
+        room,
+        width,
+        height,
+        camera_xy=camera_xy,
+        eye_height_m=camera_eye_height_m,
+        target_height_m=camera_target_height_m,
+        fov_horizontal_deg=camera_fov_horizontal_deg,
+    )
+    basis = camera_basis(camera)
+    zbuffer = [0.0] * (width * height)
+    normals: list[tuple[float, float, float]] = [(0.0, 0.0, 1.0)] * (width * height)
+    furniture_mask = bytearray(width * height)
+    dummy_color = (0, 0, 0)
+
+    for tri, _color, is_opening in _assemble_faces(model, room, ceiling_height):
+        if is_opening:
+            continue
+        _raster_triangle(
+            None,
+            zbuffer,
+            tri,
+            dummy_color,
+            camera,
+            basis,
+            width,
+            height,
+            normals=normals,
+        )
+
+    if furniture_layout is not None:
+        _draw_furniture(
+            None,
+            zbuffer,
+            furniture_layout,
+            camera,
+            basis,
+            width,
+            height,
+            furniture_meshes=furniture_meshes,
+            normals=normals,
+            furniture_mask=furniture_mask,
+            write_furniture=True,
+            fill_footprint=True,
+        )
+
+    return GeometryControlMaps(
+        depth_png=_encode_depth_png(zbuffer, width, height),
+        normal_png=_encode_normal_png(zbuffer, normals, width, height),
+        silhouette_png=_encode_silhouette_png(furniture_mask, width, height),
+        width=width,
+        height=height,
+        recipe_version=GEOMETRY_CONTROL_RECIPE_VERSION,
+    )

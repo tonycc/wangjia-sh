@@ -17,18 +17,34 @@ import pytest
 from PIL import Image
 
 from app.domains.rendering.control_bundle import (
+    APPEARANCE_REF_TOP_K,
     CONTROL_BUNDLE_SCHEMA_VERSION,
     CONTROL_RENDERER_VERSION,
+    CONTROL_RENDERER_VERSION_V5,
+    CONTROL_RENDERER_VERSION_V6,
+    CONTROL_RENDERER_VERSION_V7,
+    ROLE_DEPTH,
+    ROLE_NORMAL,
+    ROLE_SILHOUETTE,
+    SUPPORTED_CONTROL_RENDERER_VERSIONS,
     ControlBundle,
     ControlMapAsset,
     ControlMapBuildError,
     StyleReferenceInput,
+    appearance_ref_top_k,
     build_control_bundle,
     bundle_for_delivery,
+    freeze_control_renderer_version,
+    uses_ai_control_renderer,
+    uses_geometry_control_maps,
 )
 from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
 from app.domains.rendering.error_codes import INPUT_CONTROL_MAP_FAILED
 from app.domains.rendering.furniture_layout import FurnitureItem, FurnitureLayout
+from app.domains.rendering.glb_rasterizer import (
+    GEOMETRY_CONTROL_RECIPE_VERSION,
+    GeometryControlMaps,
+)
 from app.domains.rendering.perspective import CameraXY
 from app.domains.rendering.size_contract import SizeContract, build_size_contract
 
@@ -417,3 +433,179 @@ class TestFailureSemantics:
         with pytest.raises(ControlMapBuildError) as exc_info:
             _build(room_id="room-not-exist", room_type="kitchen")
         assert exc_info.value.error_code == "input_control_map_failed"
+
+
+def _renderer_gate_settings(*, v6: bool, v7: bool):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        control_renderer_v6_enabled=v6,
+        control_renderer_v7_enabled=v7,
+    )
+
+
+class TestControlRendererV7Gate:
+    """M4-7：v7 词表 / 版本闸；验收后新任务默认冻 v7。"""
+
+    def test_v7_constants_and_roles_land(self) -> None:
+        assert CONTROL_RENDERER_VERSION == CONTROL_RENDERER_VERSION_V5
+        assert CONTROL_RENDERER_VERSION_V7 == "control-renderer-v7"
+        assert CONTROL_RENDERER_VERSION_V7 in SUPPORTED_CONTROL_RENDERER_VERSIONS
+        assert ROLE_NORMAL == "normal"
+        assert ROLE_SILHOUETTE == "silhouette"
+        assert APPEARANCE_REF_TOP_K == 3
+
+    def test_uses_ai_control_renderer_true_for_v6_and_v7(self) -> None:
+        assert uses_ai_control_renderer(CONTROL_RENDERER_VERSION_V6) is True
+        assert uses_ai_control_renderer(CONTROL_RENDERER_VERSION_V7) is True
+        assert uses_ai_control_renderer(CONTROL_RENDERER_VERSION_V5) is False
+
+    def test_uses_geometry_control_maps_true_only_for_v7(self) -> None:
+        assert uses_geometry_control_maps(CONTROL_RENDERER_VERSION_V7) is True
+        assert uses_geometry_control_maps(CONTROL_RENDERER_VERSION_V6) is False
+        assert uses_geometry_control_maps(CONTROL_RENDERER_VERSION_V5) is False
+
+    def test_appearance_ref_top_k_is_3_for_v6_and_2_for_v7(self) -> None:
+        assert appearance_ref_top_k(CONTROL_RENDERER_VERSION_V6) == 3
+        assert appearance_ref_top_k(CONTROL_RENDERER_VERSION_V7) == 2
+        assert appearance_ref_top_k(CONTROL_RENDERER_VERSION_V5) == 3
+        assert APPEARANCE_REF_TOP_K == appearance_ref_top_k(CONTROL_RENDERER_VERSION_V6)
+
+    def test_freeze_defaults_to_v7_when_gates_enabled(self) -> None:
+        from app.core.config import Settings, get_settings
+
+        assert Settings.model_fields["control_renderer_v6_enabled"].default is True
+        assert Settings.model_fields["control_renderer_v7_enabled"].default is True
+        get_settings.cache_clear()
+        assert freeze_control_renderer_version() == CONTROL_RENDERER_VERSION_V7
+
+    def test_freeze_falls_back_to_v6_when_v7_disabled(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            "app.core.config.get_settings",
+            lambda: _renderer_gate_settings(v6=True, v7=False),
+        )
+        assert freeze_control_renderer_version() == CONTROL_RENDERER_VERSION_V6
+
+    def test_freeze_returns_v5_when_v6_disabled_even_if_v7_enabled(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            "app.core.config.get_settings",
+            lambda: _renderer_gate_settings(v6=False, v7=True),
+        )
+        assert freeze_control_renderer_version() == CONTROL_RENDERER_VERSION_V5
+
+    def test_freeze_returns_v7_when_v6_and_v7_enabled(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            "app.core.config.get_settings",
+            lambda: _renderer_gate_settings(v6=True, v7=True),
+        )
+        assert freeze_control_renderer_version() == CONTROL_RENDERER_VERSION_V7
+
+
+def _tiny_png(color: tuple[int, int, int], size: tuple[int, int] = (128, 128)) -> bytes:
+    output = io.BytesIO()
+    Image.new("RGB", size, color).save(output, format="PNG")
+    return output.getvalue()
+
+
+def _geometry_maps(size: tuple[int, int] = (128, 128)) -> GeometryControlMaps:
+    return GeometryControlMaps(
+        depth_png=_tiny_png((255, 255, 255), size),
+        normal_png=_tiny_png((128, 128, 255), size),
+        silhouette_png=_tiny_png((0, 0, 0), size),
+        width=size[0],
+        height=size[1],
+        recipe_version=GEOMETRY_CONTROL_RECIPE_VERSION,
+    )
+
+
+class TestGeometryMapsInBundle:
+    """M4-7 步骤 3：v7 装配 depth/normal/silhouette；v5/v6 忽略；超额 fail-closed。"""
+
+    def test_v7_style_two_primary_sheet_and_geometry_fills_nine_slots(self) -> None:
+        from tests.domains.rendering.test_appearance_ref import _ref
+
+        bundle = _build(
+            control_renderer_version=CONTROL_RENDERER_VERSION_V7,
+            style_reference=_style_reference(),
+            furniture_layout=_empty_layout(),
+            geometry_maps=_geometry_maps(),
+            appearance_primary=(
+                _ref("p0", "沙发", (10, 0, 0)),
+                _ref("p1", "茶几", (0, 10, 0)),
+            ),
+            appearance_sheet_refs=(_ref("x1", "次要", (0, 0, 10)),),
+        )
+        model_input = [a for a in bundle.control_maps if a.delivery == "model_input"]
+        assert [a.role for a in model_input] == [
+            "whitebox",
+            "semantic",
+            "style_ref",
+            ROLE_DEPTH,
+            ROLE_NORMAL,
+            ROLE_SILHOUETTE,
+            "appearance_ref",
+            "appearance_ref",
+            "appearance_ref",
+        ]
+        assert len(model_input) == 9
+        assert [a.map_id for a in model_input[3:6]] == ["depth", "normal", "silhouette"]
+        recipe = ("recipe_version", GEOMETRY_CONTROL_RECIPE_VERSION)
+        for asset in model_input[3:6]:
+            assert recipe in asset.parameters
+        assert [a.role for a in bundle.control_maps] == [
+            "whitebox",
+            "semantic",
+            "style_ref",
+            "instance",
+            ROLE_DEPTH,
+            ROLE_NORMAL,
+            ROLE_SILHOUETTE,
+            "appearance_ref",
+            "appearance_ref",
+            "appearance_ref",
+        ]
+
+    def test_v7_over_budget_with_extra_primary_raises(self) -> None:
+        from tests.domains.rendering.test_appearance_ref import _ref
+
+        with pytest.raises(ControlMapBuildError, match="model_input 控制图超预算"):
+            _build(
+                control_renderer_version=CONTROL_RENDERER_VERSION_V7,
+                style_reference=_style_reference(),
+                furniture_layout=_empty_layout(),
+                geometry_maps=_geometry_maps(),
+                appearance_primary=(
+                    _ref("p0", "沙发", (10, 0, 0)),
+                    _ref("p1", "茶几", (0, 10, 0)),
+                    _ref("p2", "电视柜", (0, 0, 10)),
+                ),
+                appearance_sheet_refs=(_ref("x1", "次要", (9, 9, 9)),),
+            )
+
+    def test_v6_ignores_geometry_maps(self) -> None:
+        from tests.domains.rendering.test_appearance_ref import _ref
+
+        bundle = _build(
+            control_renderer_version=CONTROL_RENDERER_VERSION_V6,
+            style_reference=_style_reference(),
+            furniture_layout=_empty_layout(),
+            geometry_maps=_geometry_maps(),
+            appearance_primary=(_ref("p0", "沙发", (10, 0, 0)),),
+        )
+        roles = [a.role for a in bundle.control_maps if a.delivery == "model_input"]
+        assert ROLE_DEPTH not in roles
+        assert ROLE_NORMAL not in roles
+        assert ROLE_SILHOUETTE not in roles
+        assert "depth" not in {a.map_id for a in bundle.control_maps}
+        assert "normal" not in {a.map_id for a in bundle.control_maps}
+        assert "silhouette" not in {a.map_id for a in bundle.control_maps}
+
+    def test_v7_without_geometry_maps_raises(self) -> None:
+        with pytest.raises(ControlMapBuildError, match="geometry_maps"):
+            _build(control_renderer_version=CONTROL_RENDERER_VERSION_V7)

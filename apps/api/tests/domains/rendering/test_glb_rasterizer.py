@@ -12,10 +12,12 @@ import pytest
 from app.domains.rendering.control_maps import Point2D, RoomGeometry, SpatialModel
 from app.domains.rendering.furniture_layout import FurnitureItem, FurnitureLayout
 from app.domains.rendering.glb_rasterizer import (
+    GEOMETRY_CONTROL_RECIPE_VERSION,
     GlbMesh,
     GlbRasterizeError,
     parse_glb_mesh,
     placement_matrix,
+    rasterize_geometry_control_maps,
     transform_vertices,
 )
 from app.domains.rendering.semantic_map import (
@@ -726,3 +728,303 @@ def test_semantic_asset_carries_geometry_source_provenance() -> None:
     # 排序确定性
     assert params["real_geometry_slot_ids"] == "s0,s1"
     assert params["footprint_slot_ids"] == "s2"
+
+
+# --- M4-7 / 步骤 2：共享 z-buffer 几何控制图 ---
+
+_GEOM_SIZE = 160
+
+
+def _geom_kwargs(**extra):
+    model, layout = _semantic_model_and_layout()
+    args = dict(
+        model=model,
+        room_type="living_room",
+        width=_GEOM_SIZE,
+        height=_GEOM_SIZE,
+        room_id="room-living",
+        furniture_layout=layout,
+        **_CAM,
+    )
+    args.update(extra)
+    return args
+
+
+def _open_png(data: bytes):
+    from io import BytesIO
+
+    from PIL import Image
+
+    image = Image.open(BytesIO(data))
+    image.load()
+    return image
+
+
+def _filter0_rows(width: int, height: int, pixels: bytes, channels: int) -> bytes:
+    raw_rows = bytearray()
+    stride = width * channels
+    for row in range(height):
+        raw_rows.append(0)
+        start = row * stride
+        raw_rows.extend(pixels[start : start + stride])
+    return bytes(raw_rows)
+
+
+def _layout_with_items(*items: FurnitureItem) -> FurnitureLayout:
+    return FurnitureLayout(
+        room_id="room-living",
+        items=list(items),
+        structure_hash="h",
+        origin_world_x=0.0,
+        origin_world_y=0.0,
+    )
+
+
+def _sofa_item(slot_id: str, x_mm: float, y_mm: float) -> FurnitureItem:
+    return FurnitureItem(
+        slot_id=slot_id,
+        name="沙发",
+        role="sofa",
+        x_mm=x_mm,
+        y_mm=y_mm,
+        width_mm=1000,
+        depth_mm=1000,
+        height_mm=1000,
+        orientation_deg=0.0,
+    )
+
+
+def test_geometry_control_maps_are_byte_stable() -> None:
+    from app.domains.rendering.control_maps import encode_gray_png, encode_rgb_png
+
+    kwargs = _geom_kwargs(furniture_meshes={"room-living:sofa:0": _cube_mesh(1.0)})
+    first = rasterize_geometry_control_maps(**kwargs)
+    second = rasterize_geometry_control_maps(**kwargs)
+    assert first is not None and second is not None
+    assert first.recipe_version == GEOMETRY_CONTROL_RECIPE_VERSION
+    assert first.depth_png == second.depth_png
+    assert first.normal_png == second.normal_png
+    assert first.silhouette_png == second.silhouette_png
+
+    depth = _open_png(first.depth_png)
+    assert depth.mode == "L"
+    assert first.depth_png == encode_gray_png(
+        first.width,
+        first.height,
+        _filter0_rows(first.width, first.height, depth.tobytes(), 1),
+    )
+    normal = _open_png(first.normal_png)
+    assert first.normal_png == encode_rgb_png(
+        first.width,
+        first.height,
+        _filter0_rows(first.width, first.height, normal.convert("RGB").tobytes(), 3),
+    )
+    silhouette = _open_png(first.silhouette_png)
+    assert first.silhouette_png == encode_rgb_png(
+        first.width,
+        first.height,
+        _filter0_rows(first.width, first.height, silhouette.convert("RGB").tobytes(), 3),
+    )
+
+
+def test_nearer_triangle_depth_pixels_are_greater_than_farther() -> None:
+    from app.domains.rendering.perspective import project_point
+    from app.domains.rendering.semantic_map import control_camera_for_room
+
+    model, _ = _semantic_model_and_layout()
+    near = _sofa_item("near", 1800.0, 3000.0)
+    far = _sofa_item("far", 3000.0, 2200.0)
+    maps = rasterize_geometry_control_maps(
+        model,
+        "living_room",
+        _GEOM_SIZE,
+        _GEOM_SIZE,
+        room_id="room-living",
+        furniture_layout=_layout_with_items(near, far),
+        furniture_meshes={"near": _cube_mesh(0.8), "far": _cube_mesh(0.8)},
+        **_CAM,
+    )
+    assert maps is not None
+    depth = _open_png(maps.depth_png)
+    assert depth.mode == "L"
+    camera = control_camera_for_room(
+        model.rooms[0],
+        _GEOM_SIZE,
+        _GEOM_SIZE,
+        camera_xy=_CAM["camera_xy"],
+        eye_height_m=_CAM["camera_eye_height_m"],
+        target_height_m=_CAM["camera_target_height_m"],
+        fov_horizontal_deg=_CAM["camera_fov_horizontal_deg"],
+    )
+    near_px = project_point((1.8, 0.4, 3.0), camera)
+    far_px = project_point((3.0, 0.4, 2.2), camera)
+    assert near_px is not None and far_px is not None
+    assert 0 <= near_px[0] < _GEOM_SIZE and 0 <= near_px[1] < _GEOM_SIZE
+    assert 0 <= far_px[0] < _GEOM_SIZE and 0 <= far_px[1] < _GEOM_SIZE
+    near_val = depth.getpixel(near_px)
+    far_val = depth.getpixel(far_px)
+    assert near_val > far_val
+
+
+def test_camera_facing_plane_normal_encodes_near_128_128_255() -> None:
+    from app.domains.rendering.perspective import camera_basis
+    from app.domains.rendering.semantic_map import control_camera_for_room
+
+    model, layout = _semantic_model_and_layout()
+    item = layout.items[0]
+    camera = control_camera_for_room(
+        model.rooms[0],
+        _GEOM_SIZE,
+        _GEOM_SIZE,
+        camera_xy=_CAM["camera_xy"],
+        eye_height_m=_CAM["camera_eye_height_m"],
+        target_height_m=_CAM["camera_target_height_m"],
+        fov_horizontal_deg=_CAM["camera_fov_horizontal_deg"],
+    )
+    basis = camera_basis(camera)
+    forward, right, true_up = basis
+    eye = camera.eye
+
+    def cam_to_world(xc: float, yc: float, zc: float) -> tuple[float, float, float]:
+        return (
+            eye[0] + xc * right[0] + yc * true_up[0] + zc * forward[0],
+            eye[1] + xc * right[1] + yc * true_up[1] + zc * forward[1],
+            eye[2] + xc * right[2] + yc * true_up[2] + zc * forward[2],
+        )
+
+    world = [
+        cam_to_world(-0.45, -0.35, 1.8),
+        cam_to_world(0.45, -0.35, 1.8),
+        cam_to_world(0.0, 0.4, 1.8),
+    ]
+    e1 = tuple(world[1][i] - world[0][i] for i in range(3))
+    e2 = tuple(world[2][i] - world[0][i] for i in range(3))
+    n_world = (
+        e1[1] * e2[2] - e1[2] * e2[1],
+        e1[2] * e2[0] - e1[0] * e2[2],
+        e1[0] * e2[1] - e1[1] * e2[0],
+    )
+    n_cam_z = n_world[0] * forward[0] + n_world[1] * forward[1] + n_world[2] * forward[2]
+    assert n_cam_z > 0
+
+    matrix = placement_matrix(
+        orientation_deg=item.orientation_deg,
+        world_x_m=(layout.origin_world_x + item.x_mm) / 1000.0,
+        world_z_m=(layout.origin_world_y + item.y_mm) / 1000.0,
+    )
+    inverse = np.linalg.inv(matrix)
+    local = np.array(
+        [inverse[:3, :3] @ np.array(vertex) + inverse[:3, 3] for vertex in world],
+        dtype=np.float32,
+    )
+    mesh = GlbMesh(vertices=local, triangles=np.array([[0, 1, 2]], dtype=np.int64))
+    maps = rasterize_geometry_control_maps(
+        **_geom_kwargs(model=model, furniture_layout=layout, furniture_meshes={item.slot_id: mesh})
+    )
+    assert maps is not None
+    empty = rasterize_geometry_control_maps(
+        **_geom_kwargs(model=model, furniture_layout=None, furniture_meshes=None)
+    )
+    assert empty is not None
+    filled = _open_png(maps.normal_png)
+    baseline = _open_png(empty.normal_png)
+    assert filled.mode == "RGB"
+    hits: list[tuple[int, int, int]] = []
+    for y in range(_GEOM_SIZE):
+        for x in range(_GEOM_SIZE):
+            if filled.getpixel((x, y)) != baseline.getpixel((x, y)):
+                hits.append(filled.getpixel((x, y)))
+    assert hits
+    mean = tuple(sum(channel) / len(hits) for channel in zip(*hits, strict=True))
+    assert abs(mean[0] - 128) < 20
+    assert abs(mean[1] - 128) < 20
+    assert abs(mean[2] - 255) < 20
+
+
+def test_silhouette_black_without_furniture_and_white_edges_with_furniture() -> None:
+    model, layout = _semantic_model_and_layout()
+    empty = rasterize_geometry_control_maps(
+        model,
+        "living_room",
+        _GEOM_SIZE,
+        _GEOM_SIZE,
+        room_id="room-living",
+        furniture_layout=None,
+        **_CAM,
+    )
+    assert empty is not None
+    empty_img = _open_png(empty.silhouette_png)
+    assert empty_img.mode == "RGB"
+    assert empty_img.getextrema() == ((0, 0), (0, 0), (0, 0))
+
+    filled = rasterize_geometry_control_maps(
+        **_geom_kwargs(
+            model=model,
+            furniture_layout=layout,
+            furniture_meshes={layout.items[0].slot_id: _cube_mesh(0.6)},
+        )
+    )
+    assert filled is not None
+    sil = _open_png(filled.silhouette_png)
+    whites: list[tuple[int, int]] = []
+    for y in range(_GEOM_SIZE):
+        for x in range(_GEOM_SIZE):
+            pixel = sil.getpixel((x, y))
+            assert pixel in ((0, 0, 0), (255, 255, 255))
+            if pixel == (255, 255, 255):
+                whites.append((x, y))
+    assert whites
+    assert len(whites) < _GEOM_SIZE * _GEOM_SIZE * 0.25
+    xs = [p[0] for p in whites]
+    ys = [p[1] for p in whites]
+    cx, cy = (min(xs) + max(xs)) // 2, (min(ys) + max(ys)) // 2
+    assert sil.getpixel((cx, cy)) == (0, 0, 0)
+    corners = (
+        (0, 0),
+        (_GEOM_SIZE - 1, 0),
+        (0, _GEOM_SIZE - 1),
+        (_GEOM_SIZE - 1, _GEOM_SIZE - 1),
+    )
+    for corner in corners:
+        assert sil.getpixel(corner) == (0, 0, 0)
+
+
+def test_invalid_mesh_raises_glb_error_and_rasterize_skips_missing() -> None:
+    with pytest.raises(GlbRasterizeError):
+        parse_glb_mesh(b"not-a-glb")
+    parse_glb_mesh(_minimal_glb())
+
+    model, layout = _semantic_model_and_layout()
+    empty_mesh = GlbMesh(
+        vertices=np.zeros((0, 3), dtype=np.float32),
+        triangles=np.zeros((0, 3), dtype=np.int64),
+    )
+    skipped = rasterize_geometry_control_maps(
+        **_geom_kwargs(
+            model=model,
+            furniture_layout=layout,
+            furniture_meshes={layout.items[0].slot_id: empty_mesh},
+        )
+    )
+    assert skipped is not None
+    assert skipped.depth_png and skipped.normal_png and skipped.silhouette_png
+    assert skipped.width == _GEOM_SIZE and skipped.height == _GEOM_SIZE
+
+    missing = rasterize_geometry_control_maps(
+        **_geom_kwargs(model=model, furniture_layout=layout, furniture_meshes={})
+    )
+    assert missing is not None
+    assert missing.depth_png and missing.normal_png and missing.silhouette_png
+
+    shell_only = rasterize_geometry_control_maps(
+        model,
+        "living_room",
+        _GEOM_SIZE,
+        _GEOM_SIZE,
+        room_id="room-living",
+        furniture_layout=None,
+        **_CAM,
+    )
+    assert shell_only is not None
+    sil = _open_png(shell_only.silhouette_png)
+    assert sil.getextrema() == ((0, 0), (0, 0), (0, 0))

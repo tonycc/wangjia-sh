@@ -636,9 +636,22 @@ def test_delete_non_default_model_succeeds(db_session: Session) -> None:
 
 
 def test_create_rejects_unsupported_control_map_role(db_session: Session) -> None:
-    payload = create_payload().model_copy(update={"parameters": {"control_map_role": "depth"}})
+    payload = create_payload().model_copy(
+        update={"parameters": {"control_map_role": "instance"}}
+    )
     with pytest.raises(AiModelCapabilityError, match="控制图角色"):
         AiModelService(db_session).create_model(tenant_id="tenant-1", data=payload)
+
+
+@pytest.mark.parametrize("role", ["depth", "normal", "silhouette"])
+def test_create_accepts_geometry_control_map_roles(
+    db_session: Session, role: str
+) -> None:
+    payload = create_payload().model_copy(
+        update={"name": f"Geometry {role}", "parameters": {"control_map_role": role}}
+    )
+    result = AiModelService(db_session).create_model(tenant_id="tenant-1", data=payload)
+    assert result.parameters["control_map_role"] == role
 
 
 def test_create_rejects_edit_when_protocol_lacks_support(
@@ -676,8 +689,23 @@ def test_create_rejects_retired_reference_mode(db_session: Session) -> None:
 def test_update_rejects_unsupported_role(db_session: Session) -> None:
     service = AiModelService(db_session)
     created = service.create_model(tenant_id="tenant-1", data=create_payload())
-    with pytest.raises(AiModelCapabilityError):
+    with pytest.raises(AiModelCapabilityError, match="控制图角色"):
         service.update_model(
-            tenant_id="tenant-1", model_id=created.id,
-            data=AiModelUpdate(parameters={"control_map_role": "depth"}),
+            tenant_id="tenant-1",
+            model_id=created.id,
+            data=AiModelUpdate(parameters={"control_map_role": "instance"}),
         )
+
+
+@pytest.mark.parametrize("role", ["depth", "normal", "silhouette"])
+def test_update_accepts_geometry_control_map_roles(
+    db_session: Session, role: str
+) -> None:
+    service = AiModelService(db_session)
+    created = service.create_model(tenant_id="tenant-1", data=create_payload())
+    updated = service.update_model(
+        tenant_id="tenant-1",
+        model_id=created.id,
+        data=AiModelUpdate(parameters={"control_map_role": role}),
+    )
+    assert updated.parameters["control_map_role"] == role

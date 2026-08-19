@@ -3,8 +3,8 @@
 - 任务编号：ASSET-MODEL-001 M4（接续 ASSET-ROOT-001 之后）
 - 任务名称：把派生产物 `ai_control` / `appearance_ref` 真正接入 AI 渲染主链
 - 关联规格：[设计模型自动派生优化设计 §10 / M4](../specs/2026-08-14-design-model-derivation-optimization-design.md)
-- 本计划性质：实施计划（M4-1~M4-6 已落地；M4-7 阶段 B2 全量控制图已有任务级计划、尚未开工）。
-- 状态：M4-1~M4-6 已完成（M4-5 于 2026-08-19 微信实测后收口，新任务默认 v6）；M4-7（全量控制图 / 阶段 B2）未开始（下一项）
+- 本计划性质：实施计划（M4-1~M4-7 已落地）。
+- 状态：M4-1~M4-7 已完成（M4-7 于 2026-08-19 微信实测后收口，新任务默认 v7）
 
 ---
 
@@ -383,7 +383,10 @@ spec 已明确设计意图，本计划据此落地，不另起争议：
   （含 `depth`；协议扩展集中在此阶段），栅格化器产出 depth/normal/silhouette；9 图槽位重新
   分配（D3）；按需引入 A2 bbox 引导；微信开发者工具实测后并入 model_input。
   - 任务级实施计划：[M4-7 全量控制图（阶段 B2）](./2026-08-19-task-ASSET-MODEL-001-M4-7-full-control-maps-implementation-plan.md)
-  - 状态：未开始（下一项）
+  - 状态：已完成（2026-08-19。微信开发者工具任务 `0f6bf626-bb4a-4f4c-88ba-f15cbbffe650`
+    冻 `control-renderer-v7`，`control_maps_sent` 含 depth/normal/silhouette；用户确认效果可接受。
+    新任务默认冻结 control-renderer-v7。`control_renderer_v7_enabled=false` 可回退 v6；
+    再关 v6 回退 v5）
 
 ---
 

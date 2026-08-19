@@ -4,8 +4,8 @@
 - 任务名称：把 `depth` / `normal` / `silhouette` 从栅格化器产出并在实测通过后并入 `model_input`
 - 关联主计划：[M4 AI 控制接入实施计划 §7 M4-7](./2026-08-17-task-ASSET-MODEL-001-M4-ai-control-integration-implementation-plan.md)
 - 关联规格：[设计模型自动派生优化设计 §4 / §10](../specs/2026-08-14-design-model-derivation-optimization-design.md)
-- 上游已完成：M4-1～M4-6（绑定冻结、GLB 栅格、control-renderer-v6、appearance_ref、provenance、binding_token）；新任务默认冻 v6
-- 状态：未开始（下一项）
+- 上游已完成：M4-1～M4-6（绑定冻结、GLB 栅格、control-renderer-v6、appearance_ref、provenance、binding_token）
+- 状态：已完成（2026-08-19 微信实测通过，新任务默认冻 control-renderer-v7）
 
 ---
 
@@ -18,11 +18,11 @@
 - 新增冻结版本 `control-renderer-v7`。v7 = v6（真几何 semantic + appearance_ref）**再加上**
   depth / normal / silhouette 作为 `model_input`。
 - 运行时继续同时支持 v5 / v6 / v7；旧任务只认自己冻结的版本，不得随开关升级。
-- 新任务默认**仍冻 v6**。新增 `Settings.control_renderer_v7_enabled`，默认 `False`。
+- 新任务开发期间默认仍冻 v6。新增 `Settings.control_renderer_v7_enabled`。
   仅当该开关为 true **且** `control_renderer_v6_enabled` 为 true 时，才冻 v7。
   v6 关掉时即使 v7 打开也冻 v5（与现网回退口径一致）。
-- 微信开发者工具实测通过后，才把 `control_renderer_v7_enabled` 默认改为 `True`（本任务最后一步，
-  不得在栅格化/协议未验证前打开）。
+- 2026-08-19 微信实测通过后，`control_renderer_v7_enabled` 默认改为 `True`（步骤 8）。
+  回退 v6 设 `AI_INTERIOR_CONTROL_RENDERER_V7_ENABLED=false`。
 
 ### 0.2 9 图槽位重分配（D3）
 
@@ -120,7 +120,7 @@ PNG，禁止对同一网格跑三遍三角循环。
 | 栅格 | `apps/api/app/domains/rendering/glb_rasterizer.py` | 共享 z-buffer 一次填充，派生 depth/normal/silhouette PNG |
 | 三角填充 | `apps/api/app/domains/rendering/semantic_map.py` | `_fill_triangle` 可选写入法线/占位副缓冲；或新增 aux 填充函数，禁止复制一套投影 |
 | bundle | `apps/api/app/domains/rendering/control_bundle.py` | `ROLE_NORMAL` / `ROLE_SILHOUETTE`；v7 常量与 freeze；K 按版本；装配三张几何图 |
-| 配置 | `apps/api/app/core/config.py`、`.env.example` | `control_renderer_v7_enabled: bool = False` |
+| 配置 | `apps/api/app/core/config.py`、`.env.example` | `control_renderer_v7_enabled: bool = True`（验收后） |
 | 冻结契约 | `apps/api/app/domains/scenes/schemas_v2.py` | `control_renderer_version` Literal 增 v7 |
 | 冻结构建 | `apps/api/app/domains/scenes/builder_v2.py` | v7 用 K=2；`uses_ai_control_renderer` 含 v7 |
 | prompt | `apps/api/app/domains/rendering/prompt.py` | v7 图序插入 depth/normal/silhouette；主推 bbox 文案 |
@@ -136,7 +136,7 @@ PNG，禁止对同一网格跑三遍三角循环。
 
 ### 步骤 1：词表 + 协议 roles + 版本闸骨架
 
-- [ ] 词表、协议 roles、v7 常量与 freeze 选择器落地，capabilities 单测通过
+- [x] 词表、协议 roles、v7 常量与 freeze 选择器落地，capabilities 单测通过
 
 - `CONTROL_MAP_ROLES` 增 `"normal"`、`"silhouette"`（`depth` 已在）。
 - `ali_multimodal.roles` 增 `"depth"`、`"normal"`、`"silhouette"`。
@@ -166,7 +166,7 @@ return CONTROL_RENDERER_VERSION_V6
 
 ### 步骤 2：共享 z-buffer 派生三张几何图（TDD）
 
-- [ ] 失败单测先红，再实现一次三角循环派生三张 PNG，确定性单测通过
+- [x] 失败单测先红，再实现一次三角循环派生三张 PNG，确定性单测通过
 
 测试文件：`apps/api/tests/domains/rendering/test_glb_rasterizer.py`（已有 mesh 夹具）。
 
@@ -192,7 +192,7 @@ return CONTROL_RENDERER_VERSION_V6
 
 ### 步骤 3：bundle 装配 + 槽位防护
 
-- [ ] v7 装配三张几何图且 ≤9；v5/v6 忽略 geometry_maps
+- [x] v7 装配三张几何图且 ≤9；v5/v6 忽略 geometry_maps
 
 - `build_control_bundle` 增加可选 `geometry_maps: GeometryControlMaps | None`。
 - 仅当 `uses_geometry_control_maps(control_renderer_version)` 时装配三张
@@ -204,7 +204,7 @@ return CONTROL_RENDERER_VERSION_V6
 
 ### 步骤 4：pipeline / prompt / preflight 接 v7 图序
 
-- [ ] 冻结图序、实发 map_id、preflight role 序列与 v7 对齐
+- [x] 冻结图序、实发 map_id、preflight role 序列与 v7 对齐
 
 - pipeline 在 v7 且已有 layout/相机时调用步骤 2，把结果传入 `build_control_bundle`。
 - `planned_control_figures` 增加 `include_geometry_maps: bool`：true 时在 style_ref 后插入
@@ -218,7 +218,7 @@ return CONTROL_RENDERER_VERSION_V6
 
 ### 步骤 5：冻结链 K=2 + 契约 Literal
 
-- [ ] v7 冻 K=2；v6 回归 K=3 且不含几何图
+- [x] v7 冻 K=2；v6 回归 K=3 且不含几何图
 
 - `builder_v2`：`online = uses_ai_control_renderer(...)`；主推条数用
   `appearance_ref_top_k(version)`。
@@ -228,7 +228,7 @@ return CONTROL_RENDERER_VERSION_V6
 
 ### 步骤 6：A2 bbox 写入主推 appearance（不改 generate）
 
-- [ ] 主推 parameters/prompt 带屏幕 bbox；主渲染请求无 bbox_list
+- [x] 主推 parameters/prompt 带屏幕 bbox；主渲染请求无 bbox_list
 
 - 在已调用 `render_instance_map` 的路径读取对应 slot 的 `bbox`（若此次 bundle 未画
   instance 图，允许为 appearance 主推单独取 instance 统计，但相机/尺寸必须与控制图同源）。
@@ -238,7 +238,7 @@ return CONTROL_RENDERER_VERSION_V6
 
 ### 步骤 7：验证命令
 
-- [ ] 下列 pytest + ruff 通过；若契约变化则 OpenAPI 导出/生成/漂移检查通过
+- [x] 下列 pytest + ruff 通过；若契约变化则 OpenAPI 导出/生成/漂移检查通过
 
 在 `apps/api`：
 
@@ -272,7 +272,7 @@ npm run check:openapi-drift
 
 ### 步骤 8：微信实测后开闸（本任务收口，需用户确认）
 
-- [ ] 用户实测通过后才把 v7 默认打开，并更新本计划与主计划状态
+- [x] 用户实测通过后才把 v7 默认打开，并更新本计划与主计划状态
 
 - 本地打开 `AI_INTERIOR_CONTROL_RENDERER_V7_ENABLED=true` 并**重启 API/worker**，新建任务。
 - 核对该任务 `input_contract.control_renderer_version == control-renderer-v7`，
@@ -282,6 +282,13 @@ npm run check:openapi-drift
   更新本计划状态为已完成、主计划 M4-7 为已完成。
 - **不通过**：保持默认 false，v6 继续作为在线配方；在本计划「实施记录」写明失败现象，
   不得把几何图偷偷改成 quality_only 却声称 B2 完成。
+
+### 实施记录（2026-08-19）
+
+- 任务 `0f6bf626-bb4a-4f4c-88ba-f15cbbffe650`（主卧，SUCCEEDED）：
+  `input_contract.control_renderer_version == control-renderer-v7`；
+  `control_maps_sent` 含 depth / normal / silhouette（均为 `model_input`，64 位 content_hash）。
+- 用户确认微信效果图可接受，已将默认闸改为 True。
 
 ---
 

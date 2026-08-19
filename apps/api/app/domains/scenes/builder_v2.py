@@ -108,19 +108,20 @@ def build_scene_spec_v2(
     # prompt 图号与运行时实发都从同一份 plan 派生——禁止运行时重排序/跳图导致图序错位。
     # M4-5 在线闸：v5 不声明 appearance_ref / 真几何，prompt 与 footprint 运行时一致。
     from app.domains.rendering.control_bundle import (
-        APPEARANCE_REF_TOP_K,
         appearance_primary_map_id,
+        appearance_ref_top_k,
         appearance_sheet_map_id,
         uses_ai_control_renderer,
+        uses_geometry_control_maps,
     )
 
-    online_v6 = uses_ai_control_renderer(input_contract.control_renderer_version)
+    online = uses_ai_control_renderer(input_contract.control_renderer_version)
     appearance_delivery_plan: list[AppearanceDeliveryItemV1] = []
     appearance_primary_names: list[str] = []
     appearance_sheet_count = 0
     real_geometry_names: list[str] = []
     footprint_names: list[str] = [item.name for item in inp.furniture_layout.items]
-    if online_v6:
+    if online:
         appearance_slots = [
             item
             for item in inp.furniture_layout.items
@@ -136,8 +137,9 @@ def build_scene_spec_v2(
         appearance_slots.sort(
             key=lambda it: (-(float(it.width_mm) * float(it.depth_mm)), it.slot_id)
         )
-        primary_items = appearance_slots[:APPEARANCE_REF_TOP_K]
-        sheet_items = appearance_slots[APPEARANCE_REF_TOP_K:]
+        top_k = appearance_ref_top_k(input_contract.control_renderer_version)
+        primary_items = appearance_slots[:top_k]
+        sheet_items = appearance_slots[top_k:]
         appearance_delivery_plan = [
             AppearanceDeliveryItemV1(
                 map_id=appearance_primary_map_id(it.slot_id),
@@ -204,6 +206,9 @@ def build_scene_spec_v2(
         semantic_palette_version=input_contract.semantic_palette_version,
         appearance_primary_names=appearance_primary_names,
         appearance_sheet_count=appearance_sheet_count,
+        include_geometry_maps=uses_geometry_control_maps(
+            input_contract.control_renderer_version
+        ),
         real_geometry_names=real_geometry_names,
         footprint_names=footprint_names,
     )

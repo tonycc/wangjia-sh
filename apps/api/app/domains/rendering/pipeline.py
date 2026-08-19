@@ -26,6 +26,7 @@ from app.domains.rendering.control_bundle import (
     build_control_bundle,
     bundle_for_delivery,
     load_style_reference_input,
+    uses_geometry_control_maps,
 )
 from app.domains.rendering.control_maps import (
     OpeningGeometry,
@@ -42,9 +43,11 @@ from app.domains.rendering.furniture_layout import (
     layout_structure_hash,
 )
 from app.domains.rendering.glb_rasterizer import (
+    GeometryControlMaps,
     GlbMesh,
     GlbRasterizeError,
     parse_glb_mesh,
+    rasterize_geometry_control_maps,
 )
 from app.domains.rendering.materialized_input import (
     CONTROL_MAPS_SENT_SCHEMA_V3,
@@ -59,6 +62,7 @@ from app.domains.rendering.preflight import check_camera, run_preflight
 from app.domains.rendering.prompt import (
     RenderPrompt,
     planned_model_input_map_ids_from_spec,
+    sent_prompt_with_appearance_regions,
 )
 from app.domains.rendering.quality import (
     QualityChecker,
@@ -235,6 +239,47 @@ def _spec_uses_ai_control_renderer(spec: SceneSpecV2) -> bool:
     if version is None:
         return True
     return uses_ai_control_renderer(version)
+
+
+def _rasterize_geometry_maps_for_bundle(
+    *,
+    control_renderer_version: str,
+    spatial_model: SpatialModel,
+    room_type: str,
+    size_contract: SizeContract,
+    room_id: str | None,
+    camera_xy: CameraXY | None,
+    furniture_layout: FurnitureLayout | None,
+    camera_eye_height_m: float | None,
+    camera_target_height_m: float | None,
+    camera_fov_horizontal_deg: float | None,
+    furniture_meshes: dict[str, GlbMesh] | None,
+) -> GeometryControlMaps | None:
+    """v7 且 layout/相机齐全时栅格化几何控制图；v5/v6 不调用。缺图 fail-closed。"""
+    if not uses_geometry_control_maps(control_renderer_version):
+        return None
+    if furniture_layout is None or camera_xy is None:
+        return None
+    width, height = size_contract.provider_input
+    geometry_maps = rasterize_geometry_control_maps(
+        spatial_model,
+        room_type,
+        width,
+        height,
+        room_id=room_id,
+        camera_xy=camera_xy,
+        furniture_layout=furniture_layout,
+        camera_eye_height_m=camera_eye_height_m,
+        camera_target_height_m=camera_target_height_m,
+        camera_fov_horizontal_deg=camera_fov_horizontal_deg,
+        furniture_meshes=furniture_meshes,
+    )
+    if geometry_maps is None:
+        raise ControlMapBuildError(
+            "v7 几何控制图栅格化失败: "
+            f"room_id={room_id!r} room_type={room_type!r}"
+        )
+    return geometry_maps
 
 
 def _load_furniture_meshes_from_storage(
@@ -822,6 +867,22 @@ class RenderPipeline:
                     real_geo_slots, footprint_slots = self._geometry_source_slots(
                         layout, furniture_meshes
                     )
+                    control_renderer_version = (
+                        frozen_spec.metadata.input_contract.control_renderer_version
+                    )
+                    geometry_maps = _rasterize_geometry_maps_for_bundle(
+                        control_renderer_version=control_renderer_version,
+                        spatial_model=scene_spatial_model,
+                        room_type=scene.room_type,
+                        size_contract=size_contract,
+                        room_id=scene.structure_room_id,
+                        camera_xy=scene_camera_xy,
+                        furniture_layout=layout,
+                        camera_eye_height_m=camera_eye_height_m,
+                        camera_target_height_m=camera_target_height_m,
+                        camera_fov_horizontal_deg=camera_fov_horizontal_deg,
+                        furniture_meshes=furniture_meshes,
+                    )
                     bundle = build_control_bundle(
                         scene_spatial_model,
                         scene.room_type,
@@ -850,9 +911,7 @@ class RenderPipeline:
                         semantic_palette_version=(
                             frozen_spec.metadata.input_contract.semantic_palette_version
                         ),
-                        control_renderer_version=(
-                            frozen_spec.metadata.input_contract.control_renderer_version
-                        ),
+                        control_renderer_version=control_renderer_version,
                         camera_eye_height_m=camera_eye_height_m,
                         camera_target_height_m=camera_target_height_m,
                         camera_fov_horizontal_deg=camera_fov_horizontal_deg,
@@ -861,6 +920,7 @@ class RenderPipeline:
                         appearance_sheet_refs=tuple(appearance_sheet),
                         real_geometry_slot_ids=real_geo_slots,
                         footprint_slot_ids=footprint_slots,
+                        geometry_maps=geometry_maps,
                     )
                 except ControlMapBuildError as error:
                     # 理论不可达:结构闸已确认目标房间存在且有效。显式失败而非无控制图裸跑。
@@ -1029,7 +1089,11 @@ class RenderPipeline:
                     control_maps=sent_assets,
                 )
                 render_prompt = RenderPrompt(
-                    prompt=frozen_spec.design.frozen_prompt,
+                    prompt=sent_prompt_with_appearance_regions(
+                        frozen_spec.design.frozen_prompt,
+                        sent_assets,
+                        frozen_spec.metadata.input_contract.control_renderer_version,
+                    ),
                     negative_prompt=frozen_spec.design.frozen_negative_prompt,
                 )
                 style_code = frozen_spec.metadata.style_template_code or ""
@@ -1858,9 +1922,14 @@ class RenderPipeline:
         snapshot = self.backup_snapshot if kind == "backup" else self.model_snapshot
         # A2 必须发送与初次生成同源的冻结 ControlBundle（结构一致性的唯一来源）——
         # 缺 control_maps 会让阿里适配器退化为纯文本生成（审核 P1）。
-        bundle, control_maps, input_hash, frozen_prompt, frozen_negative = (
-            self._regenerate_control_inputs(scene, kind)
-        )
+        (
+            bundle,
+            control_maps,
+            input_hash,
+            frozen_prompt,
+            frozen_negative,
+            control_renderer_version,
+        ) = self._regenerate_control_inputs(scene, kind)
         delivery_bundle = bundle_for_delivery(bundle) if bundle is not None else None
         expected_model_input = (
             [
@@ -1875,10 +1944,17 @@ class RenderPipeline:
             raise RuntimeError("A2 存在 model_input 但无法生成可投递控制图")
         # P1：A2 保留冻结 prompt（含 appearance_ref 逐图家具点名/图序说明），在其后
         # 追加版本化重生成指令；否则供应商不知道每张 appearance_ref 对应哪件家具。
+        # 区域句在 generate 时叠加（bbox 来自 bundle 物化，不写入冻结 frozen_prompt）。
         # negative_prompt 沿用冻结版（家具排他约束）。input_hash 仍取 bundle 口径
         # （prompt delta 不进 hash，避免 A2 报 bundle_mismatch——见 _regenerate_control_inputs）。
+        overlay_maps = bundle.control_maps if bundle is not None else ()
+        sent_frozen_prompt = sent_prompt_with_appearance_regions(
+            frozen_prompt,
+            overlay_maps,
+            control_renderer_version,
+        )
         prompt = (
-            f"{frozen_prompt}\n\n"
+            f"{sent_frozen_prompt}\n\n"
             f"[regenerate-v1:{kind}] 重新生成该空间效果图，严格保持房间类型、"
             "相机视角、墙体、门窗与核心家具位置及上述外观参考图与家具的对应关系不变。"
         )
@@ -1991,6 +2067,22 @@ class RenderPipeline:
         real_geo_slots, footprint_slots = self._geometry_source_slots(
             layout, furniture_meshes
         )
+        control_renderer_version = (
+            frozen_spec.metadata.input_contract.control_renderer_version
+        )
+        geometry_maps = _rasterize_geometry_maps_for_bundle(
+            control_renderer_version=control_renderer_version,
+            spatial_model=spatial_model,
+            room_type=scene.room_type,
+            size_contract=size_contract,
+            room_id=scene.structure_room_id,
+            camera_xy=camera_xy,
+            furniture_layout=layout,
+            camera_eye_height_m=camera_eye_height_m,
+            camera_target_height_m=camera_target_height_m,
+            camera_fov_horizontal_deg=camera_fov_horizontal_deg,
+            furniture_meshes=furniture_meshes,
+        )
         bundle = build_control_bundle(
             spatial_model,
             scene.room_type,
@@ -2008,7 +2100,7 @@ class RenderPipeline:
                 self.storage,
             ),
             semantic_palette_version=frozen_spec.metadata.input_contract.semantic_palette_version,
-            control_renderer_version=frozen_spec.metadata.input_contract.control_renderer_version,
+            control_renderer_version=control_renderer_version,
             camera_eye_height_m=camera_eye_height_m,
             camera_target_height_m=camera_target_height_m,
             camera_fov_horizontal_deg=camera_fov_horizontal_deg,
@@ -2017,6 +2109,7 @@ class RenderPipeline:
             appearance_sheet_refs=tuple(appearance_sheet),
             real_geometry_slot_ids=real_geo_slots,
             footprint_slot_ids=footprint_slots,
+            geometry_maps=geometry_maps,
         )
         control_maps = self._sign_control_maps(job, scene, bundle, self._next_attempt_no(scene.id))
         # A2 input_hash 与 Q0 契约一致:重建 bundle 的 _derive_bundle_hash(与初次生成
@@ -2025,7 +2118,14 @@ class RenderPipeline:
         input_hash = bundle_for_delivery(bundle).bundle_hash
         frozen_prompt = getattr(frozen_spec.design, "frozen_prompt", "") or ""
         frozen_negative = getattr(frozen_spec.design, "frozen_negative_prompt", "") or ""
-        return bundle, control_maps, input_hash, frozen_prompt, frozen_negative
+        return (
+            bundle,
+            control_maps,
+            input_hash,
+            frozen_prompt,
+            frozen_negative,
+            control_renderer_version,
+        )
 
     def _sign_control_maps(self, job, scene, bundle, attempt_no: int) -> list:
         """与初次生成同源的 control_maps 签名投递（URL 失败即确定性失败）。

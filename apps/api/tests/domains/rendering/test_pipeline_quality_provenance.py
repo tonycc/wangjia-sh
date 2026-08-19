@@ -31,7 +31,9 @@ from app.domains.floorplans.service import FloorPlanService
 from app.domains.outbox.models import OutboxEvent
 from app.domains.outbox.service import OutboxService
 from app.domains.quotas.service import QuotaService
+from app.domains.rendering.control_bundle import uses_geometry_control_maps
 from app.domains.rendering.pipeline import RenderPipeline
+from app.domains.rendering.prompt import planned_control_figures_from_spec
 from app.domains.rendering.quality import (
     QualityChecker,
     QualityCheckError,
@@ -44,6 +46,7 @@ from app.domains.rendering.schemas import (
     RenderSceneStatus,
 )
 from app.domains.rendering.service import RenderJobService
+from app.domains.scenes.service import SceneSpecSnapshotService
 from app.integrations.ai_render.base import AiRenderRequest, AiRenderResult
 from app.integrations.kujiale.cache import KujialeCache
 from app.integrations.kujiale.mock import MockKujialeAdapter
@@ -58,7 +61,7 @@ class FakeRenderJobQueue:
 
 
 class FakeAiRenderAdapter:
-    """协议声明 ali_multimodal:preflight 放行 whitebox+semantic 双图 bundle。"""
+    """协议声明 ali_multimodal：preflight 按冻结版本放行 model_input 控制图。"""
 
     protocol = "ali_multimodal"
 
@@ -287,7 +290,22 @@ def test_selected_asset_carries_full_quality_provenance(
         source = entry.get("source") or {}
         assert "real_geometry_slot_ids" in source
         assert "footprint_slot_ids" in source
-    assert sorted(entry["role"] for entry in sent) == ["semantic", "whitebox"]
+    input_contract = (job.renderer_config_snapshot_json or {}).get("input_contract") or {}
+    frozen_version = str(input_contract.get("control_renderer_version") or "")
+    assert frozen_version, "建单必须冻结 control_renderer_version"
+    assert scene.scene_spec_snapshot_id is not None
+    spec = SceneSpecSnapshotService(db_session).load_spec(
+        tenant_id=TENANT_ID,
+        snapshot_id=scene.scene_spec_snapshot_id,
+    )
+    assert spec.metadata.input_contract.control_renderer_version == frozen_version
+    expected_roles = [item.role for item in planned_control_figures_from_spec(spec)]
+    geometry_roles = {"depth", "normal", "silhouette"}
+    if uses_geometry_control_maps(frozen_version):
+        assert geometry_roles <= set(expected_roles)
+    else:
+        assert geometry_roles.isdisjoint(expected_roles)
+    assert [entry["role"] for entry in sent] == expected_roles
     assert all(entry["delivery"] == "model_input" for entry in sent)
     assert all(len(entry["content_hash"]) == 64 for entry in sent)
 

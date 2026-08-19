@@ -13,7 +13,7 @@
 - check_control_bundle:model_input 图尺寸 != provider_input →
   input_control_size_mismatch(provider_input 已与 requested_output 同宽高比,
   像素相等即蕴含宽高比一致);未知协议 → capability_protocol_unknown;role
-  不在能力矩阵(含词表内但协议未声明的 depth/instance,fail-closed)→
+  不在能力矩阵(含词表内但协议未声明的 lineart/instance,fail-closed)→
   capability_control_role_unsupported;model_input 图数超 max_control_images →
   capability_multi_image_supported 的反面 capability_multi_image_unsupported;
   quality_only/archive_only 图不校验尺寸、不占多图配额;
@@ -395,16 +395,16 @@ class TestCheckControlBundleCapability:
         assert result.failure_reason and "no_such_protocol" in result.failure_reason
 
     def test_unsupported_role_rejected(self) -> None:
-        # ali_multimodal 声明 whitebox/semantic,depth 不在其 roles 内
-        bundle = _bundle(_asset("depth"))
+        # lineart 在全局词表内,但不在 ali_multimodal.roles
+        bundle = _bundle(_asset("lineart"))
         result = check_control_bundle(bundle, _size_contract(), "ali_multimodal")
         assert result.ok is False
         assert result.failure_code == error_codes.CAPABILITY_CONTROL_ROLE_UNSUPPORTED
-        assert result.failure_reason and "depth" in result.failure_reason
+        assert result.failure_reason and "lineart" in result.failure_reason
 
-    @pytest.mark.parametrize("role", ["depth", "instance"])
+    @pytest.mark.parametrize("role", ["lineart", "instance"])
     def test_undeclared_vocabulary_role_fail_closed(self, role: str) -> None:
-        # fail-closed:depth/instance 虽在 §7.2 词表内,但协议未声明
+        # fail-closed:lineart/instance 虽在 §7.2 词表内,但协议未声明
         # 支持 → 一律拦下,不做 role→信号类别的隐式映射(映射放行正是被修掉的缺陷)
         bundle = _bundle(_asset(role))
         result = check_control_bundle(bundle, _size_contract(), "ali_multimodal")
@@ -503,6 +503,43 @@ class TestV2ControlBundleContract:
             render_mode="edit",
         )
         assert result.ok is True
+
+    def test_lone_depth_is_incomplete_recipe(self) -> None:
+        # depth 已是 ali_multimodal 支持 role；单独出现仍缺 whitebox/semantic/normal/
+        # silhouette，按不完整配方拦下，而不是 capability_control_role_unsupported。
+        result = check_control_bundle(
+            _bundle(_asset("depth")),
+            _size_contract(),
+            "ali_multimodal",
+        )
+        assert result.ok is False
+        assert result.failure_code == error_codes.INPUT_CONTROL_BUNDLE_INVALID
+
+    def test_v7_geometry_recipe_passes_in_edit_mode(self) -> None:
+        result = check_control_bundle(
+            _v2_bundle(
+                "whitebox",
+                "semantic",
+                "style_ref",
+                "depth",
+                "normal",
+                "silhouette",
+                "appearance_ref",
+            ),
+            _size_contract(),
+            "ali_multimodal",
+            render_mode="edit",
+        )
+        assert result.ok is True
+
+    def test_incomplete_geometry_recipe_is_rejected(self) -> None:
+        result = check_control_bundle(
+            _v2_bundle("whitebox", "semantic", "depth"),
+            _size_contract(),
+            "ali_multimodal",
+            render_mode="edit",
+        )
+        assert result.failure_code == error_codes.INPUT_CONTROL_BUNDLE_INVALID
 
     def test_wrong_role_order_fails_before_provider(self) -> None:
         result = check_control_bundle(

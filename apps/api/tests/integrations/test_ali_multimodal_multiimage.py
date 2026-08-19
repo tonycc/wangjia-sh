@@ -167,3 +167,18 @@ def test_typed_repair_emits_single_image_three_layer_bbox_list() -> None:
     assert "mask" not in parameters
     assert "seed" not in parameters
     assert "instance_map" not in parameters
+
+
+def test_main_generate_payload_omits_bbox_list() -> None:
+    captured: list[httpx.Request] = []
+    adapter = _adapter(_multi_image_handler(captured))
+    adapter.render_scene(
+        _request(
+            control_maps=[
+                _control_map("whitebox", "https://ctrl.example/whitebox.png", "whitebox"),
+                _control_map("semantic", "https://ctrl.example/semantic.png", "semantic"),
+            ]
+        )
+    )
+    parameters = json.loads(captured[0].content)["parameters"]
+    assert "bbox_list" not in parameters

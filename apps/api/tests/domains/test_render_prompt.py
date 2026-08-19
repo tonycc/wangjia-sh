@@ -7,7 +7,18 @@ from app.domains.rendering.control_maps import (
     SpatialModel,
 )
 from app.domains.rendering.perspective import FurnitureSpot, VisibleOpening
-from app.domains.rendering.prompt import RenderPromptBuilder
+from app.domains.rendering.prompt import (
+    _GEOMETRY_CONTROL_FIGURE_SIGNATURE,
+    RENDER_PROMPT_TEMPLATE_HASH,
+    RENDER_PROMPT_TEMPLATE_VERSION,
+    RenderPromptBuilder,
+    _caption_for_sent_map,
+    apply_appearance_region_sentences,
+    planned_control_figures,
+    planned_control_figures_from_spec,
+    planned_model_input_map_ids_from_spec,
+    sent_prompt_with_appearance_regions,
+)
 
 
 def _vo(
@@ -622,3 +633,421 @@ def test_prompt_solid_style_declares_black_door_semantics() -> None:
     )
     assert "黑色实心矩形是门洞" in result.prompt
     assert "不得画成窗" in result.prompt
+
+
+def test_prompt_inserts_geometry_maps_after_style_ref() -> None:
+    figures = planned_control_figures(
+        has_style_reference=True,
+        appearance_primary_names=["沙发"],
+        include_geometry_maps=True,
+    )
+    assert [item.role for item in figures] == [
+        "whitebox",
+        "semantic",
+        "style_ref",
+        "depth",
+        "normal",
+        "silhouette",
+        "appearance_ref",
+    ]
+    by_role = {item.role: item for item in figures}
+    assert by_role["depth"].caption == "深度控制图"
+    assert by_role["normal"].caption == "法线控制图"
+    assert by_role["silhouette"].caption == "轮廓控制图"
+    result = RenderPromptBuilder().build(
+        model=None,
+        room_type="客厅",
+        style_name="现代简约",
+        style_prompt_config=None,
+        has_control_image=True,
+        has_style_reference=True,
+        appearance_primary_names=["沙发"],
+        include_geometry_maps=True,
+    )
+    assert "图4是深度控制图" in result.prompt
+    assert "图5是法线控制图" in result.prompt
+    assert "图6是轮廓控制图" in result.prompt
+    assert "图7是沙发的外观参考图" in result.prompt
+
+
+def test_prompt_inserts_geometry_maps_after_semantic_without_style_ref() -> None:
+    figures = planned_control_figures(
+        has_style_reference=False,
+        include_geometry_maps=True,
+    )
+    assert [item.role for item in figures] == [
+        "whitebox",
+        "semantic",
+        "depth",
+        "normal",
+        "silhouette",
+    ]
+
+
+def test_planned_figures_from_v6_spec_omit_geometry_maps() -> None:
+    spec = type(
+        "Spec",
+        (),
+        {
+            "design": type(
+                "Design",
+                (),
+                {
+                    "style_reference": object(),
+                    "appearance_delivery_plan": [
+                        type(
+                            "Item",
+                            (),
+                            {
+                                "delivery_kind": "primary",
+                                "furniture_names": ["沙发"],
+                                "map_id": "appearance_ref:primary:s1",
+                                "slot_ids": ["s1"],
+                            },
+                        )(),
+                    ],
+                },
+            )(),
+            "metadata": type(
+                "Meta",
+                (),
+                {
+                    "input_contract": type(
+                        "Contract",
+                        (),
+                        {"control_renderer_version": "control-renderer-v6"},
+                    )(),
+                },
+            )(),
+        },
+    )()
+    figures = planned_control_figures_from_spec(spec)
+    assert [item.role for item in figures] == [
+        "whitebox",
+        "semantic",
+        "style_ref",
+        "appearance_ref",
+    ]
+    map_ids = planned_model_input_map_ids_from_spec(spec)
+    assert "depth" not in map_ids
+    assert "normal" not in map_ids
+    assert "silhouette" not in map_ids
+
+
+def test_planned_figures_from_v7_spec_agree_on_map_ids() -> None:
+    spec = type(
+        "Spec",
+        (),
+        {
+            "design": type(
+                "Design",
+                (),
+                {
+                    "style_reference": object(),
+                    "appearance_delivery_plan": [
+                        type(
+                            "Item",
+                            (),
+                            {
+                                "delivery_kind": "primary",
+                                "furniture_names": ["沙发"],
+                                "map_id": "appearance_ref:primary:s1",
+                                "slot_ids": ["s1"],
+                            },
+                        )(),
+                    ],
+                },
+            )(),
+            "metadata": type(
+                "Meta",
+                (),
+                {
+                    "input_contract": type(
+                        "Contract",
+                        (),
+                        {"control_renderer_version": "control-renderer-v7"},
+                    )(),
+                },
+            )(),
+        },
+    )()
+    figures = planned_control_figures_from_spec(spec)
+    assert [item.role for item in figures] == [
+        "whitebox",
+        "semantic",
+        "style_ref",
+        "depth",
+        "normal",
+        "silhouette",
+        "appearance_ref",
+    ]
+    assert planned_model_input_map_ids_from_spec(spec) == [
+        "whitebox",
+        "semantic",
+        "style_ref",
+        "depth",
+        "normal",
+        "silhouette",
+        "appearance_ref:primary:s1",
+    ]
+
+
+def test_primary_appearance_caption_includes_screen_region() -> None:
+    item = type(
+        "Map",
+        (),
+        {
+            "role": "appearance_ref",
+            "source": {
+                "delivery_kind": "primary",
+                "furniture_name": "沙发",
+                "bbox_x1": "12",
+                "bbox_y1": "34",
+                "bbox_x2": "210",
+                "bbox_y2": "400",
+            },
+        },
+    )()
+    caption = _caption_for_sent_map(item, 4)
+    assert "该家具约在画面区域 (" in caption
+    assert "(12,34)-(210,400)" in caption
+    assert caption.startswith("沙发的外观参考图")
+
+
+def test_primary_appearance_caption_omits_region_without_bbox() -> None:
+    item = type(
+        "Map",
+        (),
+        {
+            "role": "appearance_ref",
+            "source": {"delivery_kind": "primary", "furniture_name": "沙发"},
+        },
+    )()
+    caption = _caption_for_sent_map(item, 4)
+    assert caption == "沙发的外观参考图"
+    assert "该家具约在画面区域" not in caption
+    assert "0,0" not in caption
+
+
+def test_contact_sheet_caption_omits_region_sentence() -> None:
+    item = type(
+        "Map",
+        (),
+        {
+            "role": "appearance_ref",
+            "source": {
+                "delivery_kind": "contact_sheet",
+                "slot_ids": ["x1", "x2"],
+                "bbox_x1": "0",
+                "bbox_y1": "0",
+                "bbox_x2": "10",
+                "bbox_y2": "10",
+            },
+        },
+    )()
+    caption = _caption_for_sent_map(item, 6)
+    assert caption == "其余2件家具的外观拼图"
+    assert "该家具约在画面区域" not in caption
+    assert "0,0" not in caption
+
+
+def _model_input(role: str, **source):
+    return type("Map", (), {"role": role, "delivery": "model_input", "source": source})()
+
+
+def test_apply_appearance_region_sentences_overlays_both_occurrences() -> None:
+    frozen = (
+        "输入按顺序共4张图：图1是白模结构控制图；图2是同机位语义分区图；"
+        "图3是沙发的外观参考图；图4是其余2件家具的外观拼图。"
+        "本场景附带家具外观参考：图3是沙发的外观参考图；图4是其余2件家具的外观拼图。"
+        "请按对应外观参考图渲染这些家具的颜色、材质和造型，保持与参考图一致。"
+    )
+    region = "，该家具约在画面区域 (12,34)-(210,400)"
+    whitebox = _model_input("whitebox")
+    semantic = _model_input("semantic")
+    primary = _model_input(
+        "appearance_ref",
+        delivery_kind="primary",
+        furniture_name="沙发",
+        bbox_x1="12",
+        bbox_y1="34",
+        bbox_x2="210",
+        bbox_y2="400",
+    )
+    sheet = _model_input(
+        "appearance_ref",
+        delivery_kind="contact_sheet",
+        slot_ids=["x1", "x2"],
+        bbox_x1="0",
+        bbox_y1="0",
+        bbox_x2="10",
+        bbox_y2="10",
+    )
+    overlaid = apply_appearance_region_sentences(
+        frozen, [whitebox, semantic, primary, sheet]
+    )
+    assert overlaid.count("图3是沙发的外观参考图") == 2
+    assert overlaid.count(f"图3是沙发的外观参考图{region}") == 2
+    assert overlaid.count("该家具约在画面区域") == 2
+    assert overlaid.count("其余2件家具的外观拼图") == frozen.count(
+        "其余2件家具的外观拼图"
+    )
+    assert "0,0" not in overlaid
+
+    again = apply_appearance_region_sentences(
+        overlaid, [whitebox, semantic, primary, sheet]
+    )
+    assert again == overlaid
+
+    param_map = type(
+        "Asset",
+        (),
+        {
+            "role": "appearance_ref",
+            "delivery": "model_input",
+            "parameters": (
+                ("delivery_kind", "primary"),
+                ("furniture_name", "沙发"),
+                ("bbox_x1", "12"),
+                ("bbox_y1", "34"),
+                ("bbox_x2", "210"),
+                ("bbox_y2", "400"),
+            ),
+        },
+    )()
+    assert (
+        apply_appearance_region_sentences(
+            frozen, [whitebox, semantic, param_map, sheet]
+        )
+        == overlaid
+    )
+
+    no_bbox = _model_input(
+        "appearance_ref", delivery_kind="primary", furniture_name="沙发"
+    )
+    unchanged = apply_appearance_region_sentences(
+        frozen, [whitebox, semantic, no_bbox, sheet]
+    )
+    assert unchanged == frozen
+    assert "该家具约在画面区域" not in unchanged
+    assert "0,0" not in unchanged
+
+
+def test_apply_appearance_region_sentences_keeps_duplicate_names_on_own_figure() -> None:
+    frozen = (
+        "图1是白模结构控制图；图2是同机位语义分区图；"
+        "图3是床头柜的外观参考图；图4是床头柜的外观参考图。"
+        "本场景附带家具外观参考：图3是床头柜的外观参考图；图4是床头柜的外观参考图。"
+    )
+    left = _model_input(
+        "appearance_ref",
+        delivery_kind="primary",
+        furniture_name="床头柜",
+        bbox_x1="10",
+        bbox_y1="20",
+        bbox_x2="30",
+        bbox_y2="40",
+    )
+    right = _model_input(
+        "appearance_ref",
+        delivery_kind="primary",
+        furniture_name="床头柜",
+        bbox_x1="50",
+        bbox_y1="60",
+        bbox_x2="70",
+        bbox_y2="80",
+    )
+    overlaid = apply_appearance_region_sentences(
+        frozen,
+        [_model_input("whitebox"), _model_input("semantic"), left, right],
+    )
+    assert overlaid.count("图3是床头柜的外观参考图，该家具约在画面区域 (10,20)-(30,40)") == 2
+    assert overlaid.count("图4是床头柜的外观参考图，该家具约在画面区域 (50,60)-(70,80)") == 2
+    assert "(10,20)-(30,40)" in overlaid
+    assert "(50,60)-(70,80)" in overlaid
+
+
+def test_apply_appearance_region_sentences_does_not_steal_suffix_names() -> None:
+    frozen = (
+        "图1是白模结构控制图；图2是同机位语义分区图；"
+        "图3是床的外观参考图；图4是儿童床的外观参考图。"
+    )
+    bed = _model_input(
+        "appearance_ref",
+        delivery_kind="primary",
+        furniture_name="床",
+        bbox_x1="1",
+        bbox_y1="2",
+        bbox_x2="3",
+        bbox_y2="4",
+    )
+    child = _model_input(
+        "appearance_ref",
+        delivery_kind="primary",
+        furniture_name="儿童床",
+        bbox_x1="5",
+        bbox_y1="6",
+        bbox_x2="7",
+        bbox_y2="8",
+    )
+    instance = type(
+        "Map",
+        (),
+        {"role": "instance", "delivery": "quality_only", "source": {}},
+    )()
+    overlaid = apply_appearance_region_sentences(
+        frozen,
+        [_model_input("whitebox"), _model_input("semantic"), instance, bed, child],
+    )
+    assert "图3是床的外观参考图，该家具约在画面区域 (1,2)-(3,4)" in overlaid
+    assert "图4是儿童床的外观参考图，该家具约在画面区域 (5,6)-(7,8)" in overlaid
+    assert "图3是儿童床" not in overlaid
+    assert "图4是床的外观参考图，该家具约在画面区域 (1,2)-(3,4)" not in overlaid
+
+
+def test_v6_sent_prompt_does_not_overlay_appearance_regions() -> None:
+    frozen = "图1是白模结构控制图；图3是沙发的外观参考图。"
+    primary = _model_input(
+        "appearance_ref",
+        delivery_kind="primary",
+        furniture_name="沙发",
+        bbox_x1="12",
+        bbox_y1="34",
+        bbox_x2="210",
+        bbox_y2="400",
+    )
+    assert (
+        sent_prompt_with_appearance_regions(
+            frozen,
+            [_model_input("whitebox"), _model_input("semantic"), primary],
+            "control-renderer-v6",
+        )
+        == frozen
+    )
+    assert "该家具约在画面区域" not in frozen
+    overlaid = sent_prompt_with_appearance_regions(
+        frozen,
+        [_model_input("whitebox"), _model_input("semantic"), primary],
+        "control-renderer-v7",
+    )
+    assert overlaid != frozen
+    assert "图3是沙发的外观参考图，该家具约在画面区域 (12,34)-(210,400)" in overlaid
+
+
+def test_prompt_template_v11_includes_geometry_figure_signature() -> None:
+    assert RENDER_PROMPT_TEMPLATE_VERSION == "render-prompt-v11"
+    assert len(RENDER_PROMPT_TEMPLATE_HASH) == 64
+    assert _GEOMETRY_CONTROL_FIGURE_SIGNATURE == (
+        "深度控制图",
+        "法线控制图",
+        "轮廓控制图",
+    )
+    figures = planned_control_figures(
+        has_style_reference=True,
+        appearance_primary_names=["沙发"],
+        include_geometry_maps=True,
+    )
+    captions = [item.caption for item in figures]
+    assert captions[2] == "风格参考图"
+    assert captions[3:6] == list(_GEOMETRY_CONTROL_FIGURE_SIGNATURE)
+    assert captions[6] == "沙发的外观参考图"

@@ -5,7 +5,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from app.domains.rendering.control_bundle import uses_geometry_control_maps
 from app.domains.rendering.control_maps import Point2D, SpatialModel, select_target_room
+from app.domains.rendering.materialized_input import source_from_parameters
 from app.domains.rendering.perspective import FurnitureSpot, VisibleOpening
 from app.domains.rendering.room_openings import openings_for_room
 from app.domains.rendering.semantic_map import (
@@ -153,11 +155,22 @@ class ControlFigure:
     caption: str
 
 
+_GEOMETRY_CONTROL_FIGURES = (
+    ("depth", "深度控制图"),
+    ("normal", "法线控制图"),
+    ("silhouette", "轮廓控制图"),
+)
+_GEOMETRY_CONTROL_FIGURE_SIGNATURE = tuple(
+    caption for _role, caption in _GEOMETRY_CONTROL_FIGURES
+)
+
+
 def planned_control_figures(
     *,
     has_style_reference: bool,
     appearance_primary_names: list[str] | None = None,
     appearance_sheet_count: int = 0,
+    include_geometry_maps: bool = False,
 ) -> list[ControlFigure]:
     """按冻结计划生成与实发 model_input 一致的图序（不含 quality_only）。"""
     figures = [
@@ -168,6 +181,10 @@ def planned_control_figures(
     if has_style_reference:
         figures.append(ControlFigure(next_index, "style_ref", "风格参考图"))
         next_index += 1
+    if include_geometry_maps:
+        for offset, (role, caption) in enumerate(_GEOMETRY_CONTROL_FIGURES):
+            figures.append(ControlFigure(next_index + offset, role, caption))
+        next_index += len(_GEOMETRY_CONTROL_FIGURES)
     for name in appearance_primary_names or []:
         if not name:
             continue
@@ -206,6 +223,7 @@ def planned_control_figures_from_spec(spec) -> list[ControlFigure]:
         has_style_reference=getattr(design, "style_reference", None) is not None,
         appearance_primary_names=primary,
         appearance_sheet_count=sheet_count,
+        include_geometry_maps=_spec_uses_geometry_control_maps(spec),
     )
 
 
@@ -215,6 +233,8 @@ def planned_model_input_map_ids_from_spec(spec) -> list[str]:
     map_ids = ["whitebox", "semantic"]
     if getattr(design, "style_reference", None) is not None:
         map_ids.append("style_ref")
+    if _spec_uses_geometry_control_maps(spec):
+        map_ids.extend(["depth", "normal", "silhouette"])
     for item in getattr(design, "appearance_delivery_plan", None) or []:
         map_id = getattr(item, "map_id", None)
         if isinstance(map_id, str) and map_id:
@@ -246,6 +266,12 @@ def _caption_for_sent_map(item, index: int) -> str:
         return "同机位语义分区图"
     if role == "style_ref":
         return "风格参考图"
+    if role == "depth":
+        return "深度控制图"
+    if role == "normal":
+        return "法线控制图"
+    if role == "silhouette":
+        return "轮廓控制图"
     if role == "appearance_ref":
         kind = source.get("delivery_kind")
         name = source.get("furniture_name")
@@ -253,10 +279,100 @@ def _caption_for_sent_map(item, index: int) -> str:
             slot_ids = source.get("slot_ids") or []
             count = len(slot_ids) if isinstance(slot_ids, list) else 0
             return f"其余{count}件家具的外观拼图"
-        if name:
-            return f"{name}的外观参考图"
-        return "家具外观参考图"
+        caption = f"{name}的外观参考图" if name else "家具外观参考图"
+        region = _appearance_region_caption(source)
+        if region:
+            caption += region
+        return caption
     return f"第{index}张控制图"
+
+
+def _appearance_region_caption(source: dict) -> str:
+    """主推 appearance_ref 的屏幕区域句；缺键或无法解析为整数则不加。"""
+    raw = [
+        source.get("bbox_x1"),
+        source.get("bbox_y1"),
+        source.get("bbox_x2"),
+        source.get("bbox_y2"),
+    ]
+    if any(value is None or value == "" for value in raw):
+        return ""
+    try:
+        x1, y1, x2, y2 = (int(value) for value in raw)
+    except (TypeError, ValueError):
+        return ""
+    return f"，该家具约在画面区域 ({x1},{y1})-({x2},{y2})"
+
+
+_REGION_SENTENCE_MARKER = "，该家具约在画面区域"
+
+
+def _source_from_sent_map(item) -> dict[str, Any]:
+    source = getattr(item, "source", None)
+    if isinstance(source, dict) and source:
+        return source
+    parameters = getattr(item, "parameters", None)
+    if parameters:
+        return source_from_parameters(parameters)
+    return {}
+
+
+def apply_appearance_region_sentences(prompt: str, maps: Sequence) -> str:
+    """按实发 model_input 图号，把主推 appearance 的区域句叠到冻结 prompt。
+
+    只替换 ``图N是{name}的外观参考图``（inventory 与外观说明各一处可一起命中）。
+    跳过 quality_only；缺 bbox / 缺家具名 / contact_sheet 不加句。
+    已含区域句则不再追加。
+    """
+    updated = prompt
+    figure_index = 0
+    for item in maps:
+        delivery = getattr(item, "delivery", "model_input") or "model_input"
+        if delivery != "model_input":
+            continue
+        figure_index += 1
+        role = getattr(item, "role", "") or ""
+        if role != "appearance_ref":
+            continue
+        source = _source_from_sent_map(item)
+        if source.get("delivery_kind") == "contact_sheet":
+            continue
+        name = source.get("furniture_name")
+        if not isinstance(name, str) or not name:
+            continue
+        region = _appearance_region_caption(source)
+        if not region:
+            continue
+        needle = f"图{figure_index}是{name}的外观参考图"
+        replacement = needle + region
+        pieces: list[str] = []
+        cursor = 0
+        while True:
+            index = updated.find(needle, cursor)
+            if index < 0:
+                pieces.append(updated[cursor:])
+                break
+            pieces.append(updated[cursor:index])
+            after = index + len(needle)
+            if updated.startswith(_REGION_SENTENCE_MARKER, after):
+                pieces.append(needle)
+                cursor = after
+            else:
+                pieces.append(replacement)
+                cursor = after
+        updated = "".join(pieces)
+    return updated
+
+
+def sent_prompt_with_appearance_regions(
+    frozen_prompt: str,
+    maps: Sequence,
+    control_renderer_version: str,
+) -> str:
+    """v7 才叠加区域句；v5/v6 原样返回冻结 prompt。"""
+    if not uses_geometry_control_maps(control_renderer_version):
+        return frozen_prompt
+    return apply_appearance_region_sentences(frozen_prompt, maps)
 
 
 def _inventory_sentence(figures: list[ControlFigure]) -> str:
@@ -264,19 +380,32 @@ def _inventory_sentence(figures: list[ControlFigure]) -> str:
     return _CONTROL_INVENTORY_TEMPLATE.format(n=len(figures), parts=parts)
 
 
+def _spec_uses_geometry_control_maps(spec) -> bool:
+    """冻结 SceneSpec 是否按 v7 插入 depth/normal/silhouette。"""
+    version = getattr(
+        getattr(getattr(spec, "metadata", None), "input_contract", None),
+        "control_renderer_version",
+        "",
+    )
+    return uses_geometry_control_maps(str(version or ""))
+
+
 def _appearance_ref_sentence(
     has_style_reference: bool,
     primary_names: list[str] | None,
     sheet_count: int,
+    include_geometry_maps: bool = False,
 ) -> str | None:
     """appearance_ref 图序显式点名（M4-4/D3 A1）：声明图序与家具对应。
 
-    图序固定：whitebox=1、semantic=2、style_ref=3(若有)、主推 4..、contact sheet 最后。
+    图序固定：whitebox=1、semantic=2、style_ref(若有)、几何三图(v7)、主推、contact sheet。
     """
     primary = [n for n in (primary_names or []) if n]
     if not primary and sheet_count <= 0:
         return None
     base = 3 if has_style_reference else 2  # 已占用图数
+    if include_geometry_maps:
+        base += 3
     clauses: list[str] = []
     for index, name in enumerate(primary):
         clauses.append(f"图{base + 1 + index}是{name}的外观参考图")
@@ -422,7 +551,7 @@ _FURNITURE_MIXED_CONSTRAINT = (
     "或其他代理几何。图1只约束墙地顶和门窗结构。"
 )
 
-RENDER_PROMPT_TEMPLATE_VERSION = "render-prompt-v10"
+RENDER_PROMPT_TEMPLATE_VERSION = "render-prompt-v11"
 RENDER_PROMPT_TEMPLATE_HASH = hashlib.sha256(
     json.dumps(
         {
@@ -436,6 +565,7 @@ RENDER_PROMPT_TEMPLATE_HASH = hashlib.sha256(
             "furniture_footprint_constraint": _FURNITURE_FOOTPRINT_CONSTRAINT,
             "furniture_solid_constraint": _FURNITURE_SOLID_CONSTRAINT,
             "furniture_mixed_constraint": _FURNITURE_MIXED_CONSTRAINT,
+            "geometry_control_figures": list(_GEOMETRY_CONTROL_FIGURE_SIGNATURE),
             "semantic_palette_version": SEMANTIC_PALETTE_VERSION,
             "semantic_palette_legend": SEMANTIC_PALETTE_LEGEND,
         },
@@ -503,6 +633,7 @@ class RenderPromptBuilder:
         semantic_palette_version: str = SEMANTIC_PALETTE_VERSION,
         appearance_primary_names: list[str] | None = None,
         appearance_sheet_count: int = 0,
+        include_geometry_maps: bool = False,
         real_geometry_names: list[str] | None = None,
         footprint_names: list[str] | None = None,
     ) -> RenderPrompt:
@@ -542,6 +673,7 @@ class RenderPromptBuilder:
                 has_style_reference=has_style_reference,
                 appearance_primary_names=appearance_primary_names,
                 appearance_sheet_count=appearance_sheet_count,
+                include_geometry_maps=include_geometry_maps,
             )
             sentences.append(_inventory_sentence(figures))
             if has_style_reference:
@@ -550,6 +682,7 @@ class RenderPromptBuilder:
                 has_style_reference,
                 appearance_primary_names,
                 appearance_sheet_count,
+                include_geometry_maps=include_geometry_maps,
             )
             if appearance_sentence:
                 sentences.append(appearance_sentence)
